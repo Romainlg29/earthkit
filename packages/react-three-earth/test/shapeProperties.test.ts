@@ -16,6 +16,7 @@ const processWith = async (layers: object[], tile: Uint8Array) => {
   const { fetch } = createFakeFetch({ 'https://maps.test/tiles/10/1/2.pbf': tile })
   const style = { version: 8, sources: { base: { type: 'vector', tiles: [tileUrl], maxzoom: 14 } }, layers }
   const processor = await MapStyleProcessor.create({ style, baseUrl, requestHeaders: {}, localFontFamily: 'x' }, { fetch, drawLocalGlyph })
+
   return { processor, bucket: await processor.processTile({ sourceId: 'base', x: 1, y: 2, z: 10, zoom: 10 }) }
 }
 
@@ -23,10 +24,12 @@ const processWith = async (layers: object[], tile: Uint8Array) => {
 const minimumCorner = (positions: Float32Array): { x: number; y: number } => {
   let x = Infinity
   let y = Infinity
+
   for (let index = 0; index < positions.length; index += 2) {
     x = Math.min(x, positions[index]!)
     y = Math.min(y, positions[index + 1]!)
   }
+
   return { x, y }
 }
 
@@ -62,6 +65,7 @@ describe('translate', () => {
       },
       { name: 'places', features: [{ type: 'Point', geometry: [[[3000, 1000]]] }] },
     ])
+
     for (const [type, sourceLayer, paint, expected] of [
       ['fill', 'water', { 'fill-color': '#00f' }, { x: 1000, y: 1000 }],
       ['line', 'roads', { 'line-color': '#f00', 'line-width': 2 }, { x: 1000, y: 3000 - UNITS_PER_PIXEL }],
@@ -72,6 +76,7 @@ describe('translate', () => {
         tile,
       )
       const corner = minimumCorner(bucket.shapes!.positions)
+
       expect(corner.x).toBeCloseTo(expected.x + 10 * UNITS_PER_PIXEL, 3)
       expect(corner.y).toBeCloseTo(expected.y - 5 * UNITS_PER_PIXEL, 3)
     }
@@ -92,8 +97,10 @@ describe('translate', () => {
       [{ id: 'water', type: 'fill', source: 'base', 'source-layer': 'water', paint: { 'fill-translate': [4, 0], 'fill-translate-anchor': 'viewport' } }],
       tile,
     )
+
     expect(minimumCorner(bucket.shapes!.positions).x).toBeCloseTo(1000 + 4 * UNITS_PER_PIXEL, 3)
     const translateWarnings = warn.mock.calls.filter(([message]) => String(message).includes('translate-anchor'))
+
     expect(translateWarnings).toHaveLength(1)
     expect(translateWarnings[0]![0]).toContain('Use "map"')
   })
@@ -128,10 +135,13 @@ describe('sort keys', () => {
     const shapes = bucket.shapes!
     // The colours in the order their vertices were added.
     const order: number[][] = []
+
     for (let vertex = 0; vertex < shapes.colors.length / 4; vertex++) {
       const color = [...shapes.colors.subarray(vertex * 4, vertex * 4 + 3)]
+
       if (order.at(-1)?.join() !== color.join()) order.push(color)
     }
+
     expect(order).toEqual([
       [0, 255, 0],
       [255, 255, 255],
@@ -160,12 +170,14 @@ describe('blur', () => {
       },
     ])
     const sharp = await processWith([{ id: 'roads', type: 'line', source: 'base', 'source-layer': 'roads', paint: { 'line-width': 4 } }], tile)
+
     expect(sharp.bucket.shapes!.edges).toBeNull()
     const blurred = await processWith(
       [{ id: 'roads', type: 'line', source: 'base', 'source-layer': 'roads', paint: { 'line-width': 4, 'line-blur': 1 } }],
       tile,
     )
     const edges = blurred.bucket.shapes!.edges!
+
     expect(edges.length).toBe(blurred.bucket.shapes!.positions.length)
     // Blur 1 px over a 2-pixel half width: half the band fades.
     for (let index = 0; index < edges.length; index += 2) {
@@ -181,6 +193,7 @@ describe('blur', () => {
       tile,
     )
     const edges = bucket.shapes!.edges!
+
     expect(edges[0]).toBe(0)
     expect(edges[1]).toBeCloseTo(0.4, 6)
     expect(edges[2]).toBe(1)
@@ -188,6 +201,7 @@ describe('blur', () => {
 
   it("fades a casing's sides only at their outer edges, the gap side staying sharp", () => {
     const builder = new ShapeBuilder()
+
     builder.setGroup(0)
     builder.addLine(
       [
@@ -197,11 +211,14 @@ describe('blur', () => {
       { width: 4, gapWidth: 10, blurWidth: 2 },
     )
     const { positions, edges } = builder.build()!
+
     for (let vertex = 0; vertex < positions.length / 2; vertex++) {
       const across = Math.abs(positions[vertex * 2 + 1]!) // the line runs along y = 0
       const edge = edges![vertex * 2]!
+
       if (across === 5) expect(edge).toBe(0) // along the gap: sharp
       else expect(Math.abs(edge)).toBeCloseTo(1, 6) // the outer edge, 9 units out
+
       expect(edges![vertex * 2 + 1]).toBeCloseTo(2 / 4, 6) // blur over the side's whole width
     }
   })
@@ -214,12 +231,14 @@ describe('blur', () => {
     )
     const edges = bucket.shapes!.edges!
     const circleVertices = 17
+
     expect(edges[1]).toBeCloseTo(0.5, 6) // the stroke disc, radius 8
     expect(edges[circleVertices * 2 + 1]).toBeCloseTo(1, 6) // the fill disc, radius 4: 4 units of 4
   })
 
   it('keeps shapes added before and after a blurred one sharp', () => {
     const builder = new ShapeBuilder()
+
     builder.setGroup(0)
     builder.addCircle({ x: 0, y: 0 }, 10)
     builder.addLine(
@@ -232,12 +251,16 @@ describe('blur', () => {
     builder.addCircle({ x: 50, y: 50 }, 10)
     const mesh = builder.build()!
     const circleVertices = 17
+
     expect([...mesh.edges!.subarray(0, circleVertices * 2)].every(value => value === 0)).toBe(true)
     // The round cap's pivot is the band's middle; its rim is the band's edge.
     const blurShares = new Set<number>()
+
     for (let index = circleVertices * 2 + 1; index < mesh.edges!.length - circleVertices * 2; index += 2) blurShares.add(mesh.edges![index]!)
+
     expect([...blurShares]).toEqual([1])
     const after = mesh.edges!.subarray(mesh.edges!.length - circleVertices * 2)
+
     expect([...after].filter((_, index) => index % 2 === 1).every(value => value === 0)).toBe(true)
   })
 })

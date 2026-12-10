@@ -52,14 +52,17 @@ export class Controls {
     this.element = container.ownerDocument.createElement('div')
     this.element.setAttribute(CONTROLS_ATTRIBUTE, '')
     for (const type of STOPPED_EVENTS) this.element.addEventListener(type, stop, { passive: true })
+
     container.append(this.element)
   }
 
   /** Removes the element. */
   dispose(): void {
     if (this.disposed) return
+
     this.disposed = true
     for (const type of STOPPED_EVENTS) this.element.removeEventListener(type, stop)
+
     this.element.remove()
     releaseContainerPosition(this.container)
   }
@@ -117,8 +120,10 @@ export abstract class MapControl<State extends object> {
       this.attach()
       this.update()
     }
+
     return () => {
       if (!this.listeners.delete(listener) || this.listeners.size > 0 || !this.attached) return
+
       this.attached = false
       this.detach()
     }
@@ -133,12 +138,14 @@ export abstract class MapControl<State extends object> {
   dispose(): void {
     this.listeners.clear()
     if (!this.attached) return
+
     this.attached = false
     this.detach()
   }
 
   protected setState(next: State): void {
     if (shallowEqual(this.state, next)) return
+
     this.state = next
     for (const listener of [...this.listeners]) listener(next)
   }
@@ -153,7 +160,10 @@ export abstract class MapControl<State extends object> {
 
 const shallowEqual = (a: object, b: object): boolean => {
   const aKeys = Object.keys(a)
+
   if (aKeys.length !== Object.keys(b).length) return false
+
   for (const key of aKeys) if (!Object.is((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key])) return false
+
   return true
 }

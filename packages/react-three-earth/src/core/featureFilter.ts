@@ -29,6 +29,7 @@ export type FeatureFilterTest = (feature: FilterableFeature, zoom?: number) => b
  */
 export const createFeatureFilter = (filter: unknown): FeatureFilterTest => {
   let compiled: ReturnType<typeof featureFilter>
+
   try {
     compiled = featureFilter(filter as never, 'filter')
   } catch (error) {
@@ -37,6 +38,7 @@ export const createFeatureFilter = (filter: unknown): FeatureFilterTest => {
       { cause: error },
     )
   }
+
   return (feature, zoom = 0) => {
     // As the map reads GeoJSON (through geojson-vt): a MultiPolygon is a 'Polygon', and so on.
     const styleFeature = {
@@ -44,6 +46,7 @@ export const createFeatureFilter = (filter: unknown): FeatureFilterTest => {
       properties: feature.properties ?? {},
       ...(feature.id !== undefined && feature.id !== null ? { id: feature.id } : {}),
     }
+
     return compiled.filter({ zoom }, styleFeature as never)
   }
 }

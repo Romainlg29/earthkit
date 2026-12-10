@@ -16,6 +16,7 @@ describe('prefersWebGLBackend', () => {
     expect(prefersWebGLBackend(iphoneChrome, 5)).toBe(true)
     // iPadOS reports a Mac: Chrome and Safari on an iPad, told apart from a Mac by the touch screen
     const ipadChrome = chrome.replace('Chrome/142.0.0.0', 'CriOS/142.0.0.0')
+
     expect(prefersWebGLBackend(ipadChrome, 5)).toBe(true)
     expect(prefersWebGLBackend(safari, 5)).toBe(true)
     expect(prefersWebGLBackend(chrome, 0)).toBe(false)

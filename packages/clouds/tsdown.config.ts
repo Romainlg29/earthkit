@@ -5,6 +5,7 @@ const workerUrl = {
   name: 'earthkit-clouds:worker-url',
   transform(code: string, id: string) {
     if (id.endsWith('noise.ts')) return code.replace("new URL('./noiseWorker.ts', import.meta.url)", "new URL('./noise-worker.js', import.meta.url)")
+
     return null
   },
 }

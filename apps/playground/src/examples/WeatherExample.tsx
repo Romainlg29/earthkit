@@ -58,10 +58,12 @@ export const WeatherExample = () => {
   const state = useMemo(() => resolveWeatherState(settings), [settings])
   const commitVisibility = () => {
     if (visibilityDraft === null) return
+
     setSettings({ ...settings, visibilityMeters: visibilityDraft })
     setVisibilityDraft(null)
   }
   const visibility = visibilityDraft ?? state.visibilityMeters
+
   useEffect(() => {
     window.setWeatherSettings = setSettings
   }, [])
@@ -74,6 +76,7 @@ export const WeatherExample = () => {
         options={VIEW_OPTIONS}
         onValueChange={name => {
           const place = VIEWS.find(candidate => candidate.name === name)!
+
           setView(place)
           flyToPlace(earth, place)
         }}

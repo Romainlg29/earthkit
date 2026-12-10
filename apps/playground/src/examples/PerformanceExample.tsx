@@ -26,11 +26,13 @@ declare global {
 /** Inside `<Earth>`: `usePerformanceSample` there, the sample lifted out to the sidebar. */
 const FrameStatistics = ({ onSample }: { onSample: (sample: PerformanceSample) => void }) => {
   const sample = usePerformanceSample({ refreshesPerSecond: 2 })
+
   useEffect(() => {
     window.performanceSample = sample
     if (sample !== null) onSample(sample)
   }, [sample, onSample])
   useEffect(() => () => void (window.performanceSample = undefined), [])
+
   return null
 }
 
@@ -55,6 +57,7 @@ const FrameRateChart = ({ history }: { history: number[] }) => {
   const points = history
     .map((value, index) => `${((index + HISTORY_LENGTH - history.length) / (HISTORY_LENGTH - 1)) * width},${height - (value / top) * (height - 2) - 1}`)
     .join(' ')
+
   return (
     <svg
       viewBox={`0 0 ${width} ${height}`}
@@ -141,6 +144,7 @@ export const PerformanceExample = () => {
             options={VIEWS.map(place => ({ value: place.name, label: place.name }))}
             onValueChange={name => {
               const place = VIEWS.find(candidate => candidate.name === name)!
+
               setView(place)
               flyToPlace(earth, place)
             }}

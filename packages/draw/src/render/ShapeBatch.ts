@@ -48,6 +48,7 @@ export class ShapeBatch {
    */
   constructor({ flipY, premultipliedAlpha = false }: { flipY: boolean; premultipliedAlpha?: boolean }) {
     const material = new MeshBasicNodeMaterial({ transparent: true, blending: NormalBlending, depthTest: false, depthWrite: false, side: DoubleSide })
+
     if (premultipliedAlpha) {
       material.blending = CustomBlending
       material.blendSrc = OneFactor
@@ -55,14 +56,17 @@ export class ShapeBatch {
       material.blendSrcAlpha = OneFactor
       material.blendDstAlpha = OneMinusSrcAlphaFactor
     }
+
     const pixel = attribute<'vec2'>('shapePixel', 'vec2')
     const ndc = pixel.div(this.sizePixels).mul(2).sub(1)
+
     material.vertexNode = vec4(ndc.x, flipY ? ndc.y.negate() : ndc.y, 0, 1)
     const color = attribute<'vec4'>('shapeColor', 'vec4')
     const offset = attribute<'vec2'>('shapeOffset', 'vec2')
     const radius = attribute<'float'>('shapeRadius', 'float')
     const coverage = clamp(radius.sub(length(offset)).add(0.5), float(0), float(1))
     const alpha = color.a.mul(coverage)
+
     material.colorNode = premultipliedAlpha ? vec4(color.rgb.mul(alpha), alpha) : vec4(color.rgb, alpha)
     this.mesh = new Mesh(new BufferGeometry(), material)
     this.mesh.frustumCulled = false
@@ -80,11 +84,14 @@ export class ShapeBatch {
   protected vertex(x: number, y: number, color: readonly [number, number, number], alpha: number, offsetX: number, offsetY: number, radius: number): void {
     if ((this.vertexCount + 1) * STRIDE > this.data.length) {
       const grown = new Float32Array(this.data.length * 2)
+
       grown.set(this.data)
       this.data = grown
     }
+
     const data = this.data
     let index = this.vertexCount * STRIDE
+
     data[index++] = x
     data[index++] = y
     data[index++] = color[0]
@@ -107,7 +114,9 @@ export class ShapeBatch {
   /** A circle of `radius` pixels. */
   circle(x: number, y: number, radius: number, color: readonly [number, number, number], alpha: number): void {
     if (radius <= 0 || alpha <= 0) return
+
     const r = radius + 1 // a pixel of margin for the fade
+
     this.vertex(x - r, y - r, color, alpha, -r, -r, radius)
     this.vertex(x + r, y - r, color, alpha, r, -r, radius)
     this.vertex(x + r, y + r, color, alpha, r, r, radius)
@@ -121,11 +130,14 @@ export class ShapeBatch {
     const dx = bx - ax
     const dy = by - ay
     const length = Math.hypot(dx, dy)
+
     if (length === 0 || width <= 0 || alpha <= 0) return
+
     const half = width / 2
     const reach = half + 1
     const nx = (-dy / length) * reach
     const ny = (dx / length) * reach
+
     this.vertex(ax + nx, ay + ny, color, alpha, reach, 0, half)
     this.vertex(bx + nx, by + ny, color, alpha, reach, 0, half)
     this.vertex(bx - nx, by - ny, color, alpha, -reach, 0, half)
@@ -137,11 +149,14 @@ export class ShapeBatch {
   /** A line through `points` (flat x, y pairs), with round joins and caps. */
   polyline(points: ArrayLike<number>, width: number, color: readonly [number, number, number], alpha: number): void {
     const count = points.length / 2
+
     for (let index = 0; index + 1 < count; index++) {
       this.segment(points[index * 2]!, points[index * 2 + 1]!, points[index * 2 + 2]!, points[index * 2 + 3]!, width, color, alpha)
     }
+
     // Round joins only where a line is thick enough for gaps to show.
     if (width < 2.5) return
+
     for (let index = 0; index < count; index++) this.circle(points[index * 2]!, points[index * 2 + 1]!, width / 2, color, alpha)
   }
 
@@ -154,11 +169,13 @@ export class ShapeBatch {
     const needed = this.vertexCount
     let geometry = this.mesh.geometry
     let replaced: BufferGeometry | null = null
+
     if (fresh) {
       replaced = geometry
       this.capacity = 0
       geometry = this.mesh.geometry = new BufferGeometry()
     }
+
     if (needed > this.capacity || this.capacity === 0) {
       // GPU buffers cannot grow: a new geometry, twice as large as needed (exactly as large when fresh).
       geometry.dispose()
@@ -170,8 +187,10 @@ export class ShapeBatch {
       geometry.setAttribute('shapeOffset', new BufferAttribute(new Float32Array(this.capacity * 2), 2))
       geometry.setAttribute('shapeRadius', new BufferAttribute(new Float32Array(this.capacity), 1))
       for (const name of ['shapePixel', 'shapeColor', 'shapeOffset', 'shapeRadius']) (geometry.getAttribute(name) as BufferAttribute).setUsage(DynamicDrawUsage)
+
       this.mesh.geometry = geometry
     }
+
     const pixel = geometry.getAttribute('shapePixel') as BufferAttribute
     const color = geometry.getAttribute('shapeColor') as BufferAttribute
     const offset = geometry.getAttribute('shapeOffset') as BufferAttribute
@@ -181,8 +200,10 @@ export class ShapeBatch {
     const offsets = offset.array as Float32Array
     const radii = radius.array as Float32Array
     const data = this.data
+
     for (let vertex = 0; vertex < needed; vertex++) {
       const source = vertex * STRIDE
+
       pixels[vertex * 2] = data[source]!
       pixels[vertex * 2 + 1] = data[source + 1]!
       colors[vertex * 4] = data[source + 2]!
@@ -193,13 +214,16 @@ export class ShapeBatch {
       offsets[vertex * 2 + 1] = data[source + 7]!
       radii[vertex] = data[source + 8]!
     }
+
     for (const attributeToUpload of [pixel, color, offset, radius]) {
       attributeToUpload.clearUpdateRanges()
       attributeToUpload.addUpdateRange(0, needed * attributeToUpload.itemSize)
       attributeToUpload.needsUpdate = true
     }
+
     geometry.setDrawRange(0, needed)
     this.mesh.visible = needed > 0
+
     return replaced
   }
 

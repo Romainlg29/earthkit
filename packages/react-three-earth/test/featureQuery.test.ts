@@ -46,6 +46,7 @@ const drawLocalGlyph = (_fontStack: string, codePoint: number): Glyph => ({
 describe('hit tests', () => {
   it('finds points in polygons, not in their holes', () => {
     const rings = [square(0, 100).map(([x, y]) => ({ x, y })), hole(40, 60).map(([x, y]) => ({ x, y }))]
+
     expect(polygonIntersectsRings([{ x: 20, y: 20 }], rings)).toBe(true)
     expect(polygonIntersectsRings([{ x: 50, y: 50 }], rings)).toBe(false)
     expect(polygonIntersectsRings([{ x: 120, y: 50 }], rings)).toBe(false)
@@ -72,6 +73,7 @@ describe('hit tests', () => {
         { x: 100, y: 0 },
       ],
     ]
+
     expect(polygonIntersectsBufferedLines([{ x: 50, y: 4 }], line, 5)).toBe(true)
     expect(polygonIntersectsBufferedLines([{ x: 50, y: 6 }], line, 5)).toBe(false)
     expect(polygonIntersectsBufferedLines([{ x: 104, y: 0 }], line, 5)).toBe(true) // round enough at the ends
@@ -114,12 +116,14 @@ describe('hit tests', () => {
       ],
       2,
     )
+
     expect(corner!.x).toBeCloseTo(8)
     expect(corner!.y).toBeCloseTo(2)
   })
 
   it('tests label boxes widened by the tolerance', () => {
     const boxes = [{ minimumX: 10, minimumY: 10, maximumX: 20, maximumY: 20 }]
+
     expect(polygonIntersectsBoxes([{ x: 15, y: 15 }], boxes, 0)).toBe(true)
     expect(polygonIntersectsBoxes([{ x: 22, y: 15 }], boxes, 0)).toBe(false)
     expect(polygonIntersectsBoxes([{ x: 22, y: 15 }], boxes, 3)).toBe(true)
@@ -132,6 +136,7 @@ describe('hit tests', () => {
       { x: 100, y: 200 },
       { x: -100, y: 200 },
     ])
+
     expect(Math.min(...clipped.map(point => point.x))).toBe(0)
     expect(clipQueryToTile([{ x: -1, y: 5 }])).toEqual([])
   })
@@ -148,6 +153,7 @@ describe('hit tests', () => {
       },
     ])
     const index = new TileFeatureIndex(new VectorTile(new Pbf(bytes)).layers.shapes!)
+
     expect(index.query(10, 10, 20, 20)).toEqual([2, 0])
     expect(index.query(3050, 3050, 3060, 3060)).toEqual([2, 1])
   })
@@ -163,7 +169,9 @@ describe('screen queries', () => {
     // Columns of pixels map to longitudes 170° to 190° (wrapped to -170°) on the right half of the screen.
     const unproject = ({ xPixels, yPixels }: { xPixels: number; yPixels: number }) => {
       if (yPixels < 10) return null // sky
+
       const longitude = 170 + xPixels / 5
+
       return [longitude > 180 ? longitude - 360 : longitude, -yPixels / 10] as [number, number]
     }
     const polygon = screenToMercatorQuery(
@@ -173,8 +181,10 @@ describe('screen queries', () => {
       ],
       unproject,
     )!
+
     expect(polygon.length).toBeGreaterThanOrEqual(3)
     const xs = polygon.map(point => point.x)
+
     // One continuous polygon 20° wide, not two halves 340° apart
     expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(20 / 360)
     expect(screenToMercatorQuery({ xPixels: 50, yPixels: 5 }, unproject)).toBeNull()
@@ -191,8 +201,10 @@ describe('screen queries', () => {
       ],
       unproject,
     )!
+
     expect(polygon.length).toBeGreaterThanOrEqual(3)
     const xs = polygon.map(point => point.x)
+
     expect(Math.min(...xs)).toBeLessThan(0.4)
     expect(Math.max(...xs)).toBeGreaterThan(0.6)
   })
@@ -268,6 +280,7 @@ const createQueryProcessor = async () => {
       tolerancePixels: 0,
       ...extra,
     })
+
   return { processor, query, tileZero }
 }
 
@@ -277,24 +290,29 @@ describe('queryRenderedFeatures in the worker', () => {
   it('returns the features under a point, top style layer first, as GeoJSON in degrees', async () => {
     const { query } = await createQueryProcessor()
     const features = await query([[512, 512]])
+
     expect(describeHits(features)).toEqual(['roads:4', 'buildings:7'])
     const building = features[1]!
+
     expect(building).toMatchObject({ type: 'Feature', id: 7, properties: { ref: 'b-7' }, source: 'base', sourceLayer: 'buildings', state: {} })
     expect(building.layer).toMatchObject({ id: 'buildings', type: 'fill' })
     expect(building.geometry.type).toBe('Polygon')
     const longitudes = (building.geometry.coordinates as number[][][])[0]!.map(([longitude]) => longitude!)
+
     expect(Math.min(...longitudes)).toBeCloseTo(-180)
     expect(Math.max(...longitudes)).toBeCloseTo(-90)
   })
 
   it('leaves out holes and hidden layers', async () => {
     const { query } = await createQueryProcessor()
+
     expect(describeHits(await query([[2100, 2100]]))).toEqual(['buildings:8'])
     expect(await query([[2560, 2560]])).toEqual([])
   })
 
   it('hits lines within their half width, and further with a tolerance', async () => {
     const { query } = await createQueryProcessor()
+
     // 4 pixels wide: 2 pixels (16 units) each side
     expect(describeHits(await query([[2000, 3512]]))).toEqual(['roads:3'])
     expect(await query([[2000, 3524]])).toEqual([])
@@ -303,6 +321,7 @@ describe('queryRenderedFeatures in the worker', () => {
 
   it('hits circles within their radius and stroke', async () => {
     const { query } = await createQueryProcessor()
+
     // 5 + 1 pixels: 48 units
     expect(describeHits(await query([[3540, 1000]]))).toEqual(['pois:9'])
     expect(await query([[3556, 1000]])).toEqual([])
@@ -312,6 +331,7 @@ describe('queryRenderedFeatures in the worker', () => {
     const { query } = await createQueryProcessor()
     // The label is below the buildings in the style, but labels draw on top
     const features = await query([[1600, 1600]])
+
     expect(describeHits(features)).toEqual(['labels:11'])
     expect(features[0]!.geometry).toMatchObject({ type: 'Point' })
   })
@@ -319,6 +339,7 @@ describe('queryRenderedFeatures in the worker', () => {
   it('reads only the labels of ring tiles', async () => {
     const { processor, tileZero } = await createQueryProcessor()
     const geometry = [{ x: 512 / 4096, y: 1 - 512 / 4096 }]
+
     expect(
       await processor.queryRenderedFeatures({ geometry, tiles: [{ ...tileZero, labelsOnly: true }], layers: null, filter: null, tolerancePixels: 0 }),
     ).toEqual([])
@@ -326,6 +347,7 @@ describe('queryRenderedFeatures in the worker', () => {
 
   it('narrows by layers and filter, and rejects a bad filter with the fix', async () => {
     const { query } = await createQueryProcessor()
+
     expect(describeHits(await query([[512, 512]], { layers: ['buildings'] }))).toEqual(['buildings:7'])
     expect(describeHits(await query([[512, 512]], { filter: ['==', ['get', 'ref'], 'b-7'] }))).toEqual(['buildings:7'])
     await expect(query([[512, 512]], { filter: ['nonsense-operator'] })).rejects.toThrow(/valid MapLibre filter/)
@@ -333,6 +355,7 @@ describe('queryRenderedFeatures in the worker', () => {
 
   it('lists a feature once per layer across tiles, with its state', async () => {
     const { processor, query, tileZero } = await createQueryProcessor()
+
     processor.applyFeatureStates([{ key: featureKey('base', 'buildings', 7), state: { hover: true } }])
     const box: Array<[number, number]> = [
       [100, 100],
@@ -341,12 +364,14 @@ describe('queryRenderedFeatures in the worker', () => {
       [100, 900],
     ]
     const features = await query(box, { layers: ['buildings'], tiles: [tileZero, tileZero] })
+
     expect(describeHits(features)).toEqual(['buildings:7'])
     expect(features[0]!.state).toEqual({ hover: true })
   })
 
   it('lays out a tile again when its labels were not kept', async () => {
     const { processor, query } = await createQueryProcessor()
+
     expect(describeHits(await query([[1600, 1600]]))).toEqual(['labels:11'])
     // A style change makes the kept boxes stale
     await processor.applyCommands([{ command: 'setLayoutProperty', args: ['labels', 'text-size', 48] }])
@@ -358,11 +383,13 @@ describe('querySourceFeatures in the worker', () => {
   it('reads every feature of a source layer, drawn or not, with a filter', async () => {
     const { processor } = await createQueryProcessor()
     const tiles = [{ x: 0, y: 0, z: 0 }]
+
     expect((await processor.querySourceFeatures({ sourceId: 'base', sourceLayer: 'buildings', filter: null, tiles })).map(feature => feature.id)).toEqual([
       7, 8,
     ])
     expect(await processor.querySourceFeatures({ sourceId: 'base', sourceLayer: null, filter: null, tiles })).toHaveLength(6)
     const filtered = await processor.querySourceFeatures({ sourceId: 'base', sourceLayer: 'buildings', filter: ['==', ['get', 'ref'], 'b-8'], tiles })
+
     expect(filtered.map(feature => feature.id)).toEqual([8])
     expect(filtered[0]!.geometry.type).toBe('Polygon')
   })
@@ -396,6 +423,7 @@ describe('layer events', () => {
     const query = vi.spyOn(earth, 'queryRenderedFeatures').mockResolvedValue(features)
     const roads: LayerPointerEvent[] = []
     const parks: LayerPointerEvent[] = []
+
     earth.layerEvents.addEventListener('click', event => roads.push(event), { layers: ['roads'] })
     earth.layerEvents.addEventListener('click', event => parks.push(event), { layers: ['parks'] })
     earth.dispatchEvent(pointerEvent('click') as never)
@@ -411,14 +439,17 @@ describe('layer events', () => {
   it('fires pointerenter and pointerleave on crossing a layer, and leaves when the pointer exits the map', async () => {
     const earth = new Earth()
     let under: RenderedFeature[] = []
+
     vi.spyOn(earth, 'queryRenderedFeatures').mockImplementation(async () => under)
     const events: string[] = []
+
     earth.layerEvents.addEventListener('pointerenter', event => events.push(`enter ${event.features.length}`), { layers: ['water'] })
     earth.layerEvents.addEventListener('pointerleave', event => events.push(`leave ${event.features.length}`), { layers: ['water'] })
     const move = async () => {
       earth.dispatchEvent(pointerEvent('pointermove') as never)
       await flush()
     }
+
     await move()
     under = [renderedFeature('water', 1)]
     await move()
@@ -436,8 +467,10 @@ describe('layer events', () => {
     const earth = new Earth()
     const resolvers: Array<(features: RenderedFeature[]) => void> = []
     const query = vi.spyOn(earth, 'queryRenderedFeatures').mockImplementation(() => new Promise(resolve => resolvers.push(resolve)))
+
     earth.layerEvents.addEventListener('pointermove', () => {}, { layers: ['water'] })
     for (let x = 0; x < 5; x++) earth.dispatchEvent(pointerEvent('pointermove', x) as never)
+
     expect(query).toHaveBeenCalledTimes(1)
     resolvers.shift()!([])
     await flush()
@@ -452,6 +485,7 @@ describe('layer events', () => {
       .mockImplementation(async (_screen, options) => (options?.tolerancePixels === 12 ? [renderedFeature('roads', 1), renderedFeature('pois', 2)] : []))
     const pois: LayerPointerEvent[] = []
     const roads: LayerPointerEvent[] = []
+
     earth.layerEvents.addEventListener('click', event => roads.push(event), { layers: ['roads'], tolerancePixels: 12 })
     earth.layerEvents.addEventListener('click', event => pois.push(event), { layers: ['pois'] })
     earth.dispatchEvent(pointerEvent('click') as never)
@@ -464,6 +498,7 @@ describe('layer events', () => {
   it('clears hover state when the earth is disposed', async () => {
     const earth = new Earth()
     const setFeatureState = vi.fn()
+
     vi.spyOn(earth, 'queryRenderedFeatures').mockResolvedValue([renderedFeature('water', 1, setFeatureState)])
     earth.layerEvents.addHoverState(['water'])
     earth.dispatchEvent(pointerEvent('pointermove') as never)
@@ -476,6 +511,7 @@ describe('layer events', () => {
     const earth = new Earth()
     const query = vi.spyOn(earth, 'queryRenderedFeatures').mockResolvedValue([])
     const remove = earth.layerEvents.addEventListener('click', () => {}, { layers: ['roads'] })
+
     remove()
     earth.dispatchEvent(pointerEvent('click') as never)
     await flush()
@@ -487,12 +523,14 @@ describe('layer events', () => {
     const earth = new Earth()
     const setFeatureState = vi.fn()
     let under: RenderedFeature[] = []
+
     vi.spyOn(earth, 'queryRenderedFeatures').mockImplementation(async () => under)
     const remove = earth.layerEvents.addHoverState(['water'])
     const move = async () => {
       earth.dispatchEvent(pointerEvent('pointermove') as never)
       await flush()
     }
+
     under = [renderedFeature('water', 1, setFeatureState), renderedFeature('water', 2, setFeatureState)]
     await move()
     await move() // still the same feature: nothing to do
@@ -504,6 +542,7 @@ describe('layer events', () => {
     await move()
     remove()
     const calls = setFeatureState.mock.calls.map(([feature, state]) => `${feature.id} ${state.hover}`)
+
     expect(calls).toEqual(['1 true', '1 false', '2 true', '2 false', '3 true', '3 false'])
     expect(setFeatureState.mock.calls[0]![0]).toEqual({ source: 'base', sourceLayer: 'water', id: 1 })
   })
@@ -511,10 +550,13 @@ describe('layer events', () => {
   it('shows a cursor over a layer and restores the element’s own', async () => {
     const earth = new Earth()
     const element = { style: { cursor: 'grab' } } as unknown as HTMLElement
+
     Object.defineProperty(earth, 'pointerEventsElement', { get: () => element })
     let under: RenderedFeature[] = []
+
     vi.spyOn(earth, 'queryRenderedFeatures').mockImplementation(async () => under)
     const remove = earth.layerEvents.addCursor(['water'])
+
     under = [renderedFeature('water', 1)]
     earth.dispatchEvent(pointerEvent('pointermove') as never)
     await flush()

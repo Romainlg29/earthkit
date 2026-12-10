@@ -158,13 +158,18 @@ export class RasterDemTerrainPlugin {
   async loadRootTileset(): Promise<object> {
     const tiles = this.tiles!
     const { tileJsonUrl } = this.options
+
     if (tileJsonUrl !== undefined) {
       const absoluteUrl = absolute(tileJsonUrl, pageUrl())
       const response = (await tiles.invokeOnePlugin(plugin => plugin.fetchData?.(absoluteUrl, tiles.fetchOptions))) as Response
+
       if (!response.ok) throw new Error(`RasterDemSource: the TileJSON at ${absoluteUrl} answered ${response.status}; check the URL.`)
+
       const info = readTileJson(await response.json(), absoluteUrl, 'RasterDemSource')
+
       this.template = info.url
       if (this.options.maximumZoom === undefined && info.levels !== undefined) this.maximumZoom = info.levels - 1
+
       this.options.onTileJson?.(info)
     } else {
       this.template = absolute(this.template, pageUrl())
@@ -181,7 +186,9 @@ export class RasterDemTerrainPlugin {
         children: [level0, this.createCap('north'), this.createCap('south')],
       },
     }
+
     tiles.preprocessTileset(tileset, tiles.rootURL)
+
     return tileset
   }
 
@@ -191,61 +198,81 @@ export class RasterDemTerrainPlugin {
    */
   fetchData(url: string, options?: RequestInit): ArrayBuffer | Promise<Response | ArrayBuffer> | undefined {
     const retained = this.takeRetained(url)
+
     if (retained !== undefined) return retained
+
     const substitute = this.substitutes.get(url)
+
     if (substitute !== undefined) return this.fetchAncestor(url, substitute.x, substitute.y, substitute.z + 1, options)
+
     const coordinates = this.tileCoordinates.get(url)
+
     if (coordinates === undefined || coordinates.z === 0) return undefined
+
     return fetch(url, options).then(response => {
       if (!MISSING_TILE_STATUSES.has(response.status)) return response
+
       this.warnMissing(coordinates.z)
+
       return this.fetchAncestor(url, coordinates.x, coordinates.y, coordinates.z, options, response)
     })
   }
 
   parseToMesh(buffer: ArrayBuffer, tile: Tile & DemTile, _extension: string, url: string, abortSignal: AbortSignal): Promise<Object3D | null> | undefined {
     const info = tile[DEM_TILE]
+
     // Not a promise: other plugins get the tiles this one did not make.
     if (info === undefined) return undefined
+
     return this.parseDemTile(buffer, tile, info, url, abortSignal)
   }
 
   protected async parseDemTile(buffer: ArrayBuffer, tile: Tile & DemTile, info: DemTileInfo, url: string, abortSignal: AbortSignal): Promise<Object3D | null> {
     const substitute = this.substitutes.get(url)
+
     if (substitute !== undefined && info.sourceZ === info.z) {
       info.sourceX = substitute.x
       info.sourceY = substitute.y
       info.sourceZ = substitute.z
     }
+
     // Keep the raster when descendants will read it: at the data's deepest zoom, or standing in for a missing tile.
-    if (info.cap === null && (info.z >= this.maximumZoom || info.sourceZ < info.z))
+    if (info.cap === null && (info.z >= this.maximumZoom || info.sourceZ < info.z)) {
       this.retainRaster(this.tileUrl(info.sourceX, info.sourceY, info.sourceZ), buffer)
+    }
+
     const task = this.taskFor(tile, info)
     const seafloorBytes = task.kind === 'tile' ? await this.seafloorFor(info, task, buffer) : undefined
+
     if (abortSignal.aborted) return null
 
     let surface: TerrainSurface
     let rasterWidth: number
+
     try {
       // Transferred to the worker: the tile renderer does not read the buffer again, and `retainRaster` kept a copy.
       ;({ surface, rasterWidth } = await this.builder.build(buffer, task, seafloorBytes))
     } catch (error) {
       if ((error as Error).name === 'AbortError' || abortSignal.aborted) return null
+
       throw new Error(
         `RasterDemSource: the elevation tile ${url} could not be decoded (${(error as Error).message}); check that the URL serves PNG or WebP tiles in the source's encoding.`,
         { cause: error },
       )
     }
+
     if (abortSignal.aborted) return null
 
     this.extraLevels ??= Math.max(0, Math.round(Math.log2(rasterWidth / DEM_TILE_SEGMENTS)))
     const region = tile.boundingVolume.region
+
     region[4] = surface.minimumHeightMeters
     region[5] = surface.maximumHeightMeters
     ;(
       (tile as unknown as { engineData: unknown }).engineData as { boundingVolume: { setRegionData(ellipsoid: unknown, ...region: number[]): void } }
     ).boundingVolume.setRegionData(this.tiles!.ellipsoid, ...region)
     if (info.cap === null) this.expandChildren(tile, info, surface)
+
     return createMesh(surface)
   }
 
@@ -258,7 +285,8 @@ export class RasterDemTerrainPlugin {
 
   protected taskFor(tile: DemTile, info: DemTileInfo): DemTask {
     const floorHeightMeters = this.options.floorHeightMeters ?? null
-    if (info.cap !== null)
+
+    if (info.cap !== null) {
       return {
         kind: 'cap',
         north: info.cap === 'north',
@@ -267,9 +295,12 @@ export class RasterDemTerrainPlugin {
         skirtLengthMeters: CAP_SKIRT_LENGTH_METERS,
         floorHeightMeters,
       }
+    }
+
     const scale = 2 ** (info.z - info.sourceZ)
     const west = (info.x - info.sourceX * scale) / scale
     const top = (info.y - info.sourceY * scale) / scale
+
     return {
       kind: 'tile',
       x: info.x,
@@ -289,9 +320,13 @@ export class RasterDemTerrainPlugin {
    */
   protected async seafloorFor(info: DemTileInfo, task: DemTask & { kind: 'tile' }, buffer: ArrayBuffer): Promise<ArrayBuffer | undefined> {
     const zoom = this.options.seafloorMaximumZoom
+
     if (zoom === undefined || task.floorHeightMeters === null || task.floorHeightMeters === undefined) return undefined
+
     if (info.sourceZ === zoom && info.z === zoom) this.keepSeafloor(this.tileUrl(info.x, info.y, zoom), Promise.resolve(buffer.slice(0)))
+
     if (info.sourceZ <= zoom) return undefined
+
     const scale = 2 ** (info.z - zoom)
     const ancestorX = Math.floor(info.x / scale)
     const ancestorY = Math.floor(info.y / scale)
@@ -299,25 +334,33 @@ export class RasterDemTerrainPlugin {
     const top = (info.y - ancestorY * scale) / scale
     const url = this.tileUrl(ancestorX, ancestorY, zoom)
     let raster = this.seafloorRasters.get(url)
+
     if (raster !== undefined) this.keepSeafloor(url, raster)
     else {
       // A server that failed is asked again only after a while, not by every tile under it.
       const failedAt = this.seafloorFailures.get(url)
+
       if (failedAt !== undefined && performance.now() - failedAt < SEAFLOOR_RETRY_MILLISECONDS) return undefined
+
       raster = fetch(url, this.tiles?.fetchOptions)
         .then(response => (response.ok ? response.arrayBuffer() : null))
         .catch(() => null)
       this.keepSeafloor(url, raster)
     }
+
     const bytes = await raster
+
     if (bytes === null) {
       if (this.seafloorRasters.get(url) === raster) {
         this.seafloorRasters.delete(url)
         this.seafloorFailures.set(url, performance.now())
       }
+
       return undefined
     }
+
     task.seafloorSubview = [west, top, west + 1 / scale, top + 1 / scale]
+
     return bytes.slice(0)
   }
 
@@ -329,9 +372,12 @@ export class RasterDemTerrainPlugin {
 
   protected takeRetained(url: string): ArrayBuffer | undefined {
     const retained = this.retainedRasters.get(url)
+
     if (retained === undefined) return undefined
+
     this.retainedRasters.delete(url)
     this.retainedRasters.set(url, retained)
+
     return retained.slice(0)
   }
 
@@ -345,22 +391,29 @@ export class RasterDemTerrainPlugin {
     fallback?: Response,
   ): Promise<Response | ArrayBuffer> {
     let response = fallback
+
     for (let level = z - 1, ancestorX = x >> 1, ancestorY = y >> 1; level >= 0; level--, ancestorX >>= 1, ancestorY >>= 1) {
       const ancestorUrl = this.tileUrl(ancestorX, ancestorY, level)
       const retained = this.takeRetained(ancestorUrl)
+
       if (retained === undefined) {
         response = await fetch(ancestorUrl, options)
         if (MISSING_TILE_STATUSES.has(response.status)) continue
+
         if (!response.ok) return response
       }
+
       this.substitutes.set(url, { x: ancestorX, y: ancestorY, z: level })
+
       return retained ?? response!.arrayBuffer()
     }
+
     return response ?? fetch(url, options)
   }
 
   protected warnMissing(z: number): void {
     if (this.warnedMissingZooms.has(z)) return
+
     this.warnedMissingZooms.add(z)
     console.warn(
       `RasterDemSource: the server has no elevation tiles at zoom ${z} here (404); their parents' rasters stand in. ` +
@@ -377,14 +430,18 @@ export class RasterDemTerrainPlugin {
   /** Adds a loaded tile's four children, once: kept when the tile unloads, like a static tile set's. */
   protected expandChildren(tile: DemTile, info: DemTileInfo, surface: TerrainSurface): void {
     if (tile[CHILDREN_EXPANDED] === true) return
+
     tile[CHILDREN_EXPANDED] = true
     // Past the data (its deepest zoom, or an ancestor standing in for a missing tile), children read the same raster
     // until a cell spans a pixel.
     const pastData = info.z >= this.maximumZoom || info.sourceZ < info.z
+
     if (pastData && info.z >= info.sourceZ + (this.extraLevels ?? 0)) return
+
     const source = pastData ? info : null
     // Children start from this tile's heights, widened: their finer grids reach peaks and pits this one smooths over.
     const margin = Math.max(100, 0.25 * (surface.maximumHeightMeters - surface.minimumHeightMeters))
+
     for (let dy = 0; dy < 2; dy++) {
       for (let dx = 0; dx < 2; dx++) {
         tile.children.push(
@@ -399,7 +456,9 @@ export class RasterDemTerrainPlugin {
     const sourceX = source?.sourceX ?? x
     const sourceY = source?.sourceY ?? y
     const sourceZ = source?.sourceZ ?? z
+
     if (source === null) this.tileCoordinates.set(this.tileUrl(x, y, z), { x, y, z })
+
     return {
       refine: 'REPLACE',
       geometricError: demTileGeometricError(x, y, z, DEM_TILE_SEGMENTS),
@@ -415,6 +474,7 @@ export class RasterDemTerrainPlugin {
       cap === 'north'
         ? [-Math.PI, WEB_MERCATOR_MAX_LATITUDE_RADIANS, Math.PI, Math.PI / 2]
         : [-Math.PI, -Math.PI / 2, Math.PI, -WEB_MERCATOR_MAX_LATITUDE_RADIANS]
+
     return {
       refine: 'REPLACE',
       geometricError: 0,
@@ -437,17 +497,21 @@ export class RasterDemTerrainPlugin {
 
 const createMesh = ({ positions, normals, uvs, indices, center, elevations }: TerrainSurface): Mesh => {
   const geometry = new BufferGeometry()
+
   geometry.setAttribute('position', new BufferAttribute(positions, 3))
   geometry.setAttribute('normal', new BufferAttribute(normals, 3))
   geometry.setAttribute('uv', new BufferAttribute(uvs, 2))
   // The true heights where the floor lifted the ground: `FlatMapPlugin` writes them into `terrainSurface`.
   if (elevations !== undefined) geometry.setAttribute(TERRAIN_ELEVATION_ATTRIBUTE, new BufferAttribute(elevations, 1))
+
   geometry.setIndex(new BufferAttribute(indices, 1))
   geometry.computeBoundingBox()
   geometry.computeBoundingSphere()
   // Replaced by the terrain's material (TileMaterialReplacementPlugin).
   const mesh = new Mesh(geometry, new MeshBasicMaterial())
+
   mesh.position.set(...center)
+
   return mesh
 }
 

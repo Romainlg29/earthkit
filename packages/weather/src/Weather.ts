@@ -287,13 +287,17 @@ const inRange = (value: number, minimum: number, maximum: number): boolean => Nu
  */
 export const resolveWeatherState = (settings: WeatherSettings = {}): WeatherState => {
   const preset = settings.preset ?? 'fair'
+
   if (!Object.hasOwn(WEATHER_PRESETS, preset)) {
     throw new Error(`Weather: unknown preset '${String(preset)}'; use one of ${Object.keys(WEATHER_PRESETS).join(', ')}.`)
   }
+
   const values = WEATHER_PRESETS[preset]
   const cloudCover = settings.cloudCover ?? values.cloudCover
   const precipitation = settings.precipitation ?? values.precipitation
+
   if (!PRECIPITATIONS.has(precipitation)) throw new Error(`Weather: unknown precipitation '${String(precipitation)}'; use 'none', 'rain' or 'snow'.`)
+
   const state: WeatherState = {
     preset,
     cloudCover,
@@ -311,33 +315,59 @@ export const resolveWeatherState = (settings: WeatherSettings = {}): WeatherStat
     fogScaleHeightMeters: settings.fogScaleHeightMeters ?? values.fogScaleHeightMeters,
     lightningFlashesPerMinute: settings.lightningFlashesPerMinute ?? values.lightningFlashesPerMinute,
   }
+
   if (!inRange(state.cloudCover, 0, 1)) throw new Error(`Weather: cloudCover must be between 0 (clear) and 1 (overcast), got ${String(state.cloudCover)}.`)
-  if (!inRange(state.windSpeedMetersPerSecond, 0, 60))
+
+  if (!inRange(state.windSpeedMetersPerSecond, 0, 60)) {
     throw new Error(`Weather: windSpeedMetersPerSecond must be between 0 and 60, got ${String(state.windSpeedMetersPerSecond)}.`)
-  if (!Number.isFinite(state.windDirectionDegrees))
+  }
+
+  if (!Number.isFinite(state.windDirectionDegrees)) {
     throw new Error(`Weather: windDirectionDegrees must be a finite number (270: from the west), got ${String(state.windDirectionDegrees)}.`)
-  if (!inRange(state.visibilityMeters, 1000, 300_000))
+  }
+
+  if (!inRange(state.visibilityMeters, 1000, 300_000)) {
     throw new Error(`Weather: visibilityMeters must be between 1000 and 300000 (10000 is a hazy day), got ${String(state.visibilityMeters)}.`)
-  if (!Object.hasOwn(AEROSOL_TYPES, state.aerosol))
+  }
+
+  if (!Object.hasOwn(AEROSOL_TYPES, state.aerosol)) {
     throw new Error(`Weather: unknown aerosol '${String(state.aerosol)}'; use one of ${Object.keys(AEROSOL_TYPES).join(', ')}.`)
-  if (!inRange(state.cloudAltitudeMeters, 100, 20_000))
+  }
+
+  if (!inRange(state.cloudAltitudeMeters, 100, 20_000)) {
     throw new Error(`Weather: cloudAltitudeMeters must be between 100 and 20000, got ${String(state.cloudAltitudeMeters)}.`)
-  if (!inRange(state.cloudThicknessMeters, 0, 10_000))
+  }
+
+  if (!inRange(state.cloudThicknessMeters, 0, 10_000)) {
     throw new Error(`Weather: cloudThicknessMeters must be between 0 (a flat sheet) and 10000, got ${String(state.cloudThicknessMeters)}.`)
-  if (!(Number.isFinite(state.cloudDensityScale) && state.cloudDensityScale >= 0))
+  }
+
+  if (!(Number.isFinite(state.cloudDensityScale) && state.cloudDensityScale >= 0)) {
     throw new Error(`Weather: cloudDensityScale must be 0 or more (1 is the clouds' default), got ${String(state.cloudDensityScale)}.`)
-  if (!inRange(state.precipitationMillimetersPerHour, 0, 100))
+  }
+
+  if (!inRange(state.precipitationMillimetersPerHour, 0, 100)) {
     throw new Error(
       `Weather: precipitationMillimetersPerHour must be between 0 and 100 (4 is moderate rain), got ${String(state.precipitationMillimetersPerHour)}.`,
     )
-  if (!inRange(state.lightningFlashesPerMinute, 0, 60))
+  }
+
+  if (!inRange(state.lightningFlashesPerMinute, 0, 60)) {
     throw new Error(`Weather: lightningFlashesPerMinute must be between 0 (none) and 60, got ${String(state.lightningFlashesPerMinute)}.`)
-  if (!(state.fogVisibilityMeters >= 10))
+  }
+
+  if (!(state.fogVisibilityMeters >= 10)) {
     throw new Error(`Weather: fogVisibilityMeters must be 10 or more (Infinity for no fog), got ${String(state.fogVisibilityMeters)}.`)
-  if (!inRange(state.fogAltitudeMeters, -1000, 10_000))
+  }
+
+  if (!inRange(state.fogAltitudeMeters, -1000, 10_000)) {
     throw new Error(`Weather: fogAltitudeMeters must be between -1000 and 10000, got ${String(state.fogAltitudeMeters)}.`)
-  if (!inRange(state.fogScaleHeightMeters, 1, 10_000))
+  }
+
+  if (!inRange(state.fogScaleHeightMeters, 1, 10_000)) {
     throw new Error(`Weather: fogScaleHeightMeters must be between 1 and 10000 (100 pools in valleys), got ${String(state.fogScaleHeightMeters)}.`)
+  }
+
   return state
 }
 
@@ -345,14 +375,20 @@ const PRECIPITATIONS: ReadonlySet<WeatherPrecipitation> = new Set<WeatherPrecipi
 
 /** The rate for a kind: none falls at 0; a kind the preset brings at its rate, another at its default rate. */
 const precipitationRate = (precipitation: WeatherPrecipitation, rate: number | undefined, preset: Readonly<WeatherPresetValues>): number => {
-  if (rate !== undefined && !inRange(rate, 0, 100))
+  if (rate !== undefined && !inRange(rate, 0, 100)) {
     throw new Error(`Weather: precipitationMillimetersPerHour must be between 0 and 100 (4 is moderate rain), got ${String(rate)}.`)
+  }
+
   if (precipitation === 'none') {
-    if (rate !== undefined && rate > 0)
+    if (rate !== undefined && rate > 0) {
       throw new Error(`Weather: precipitationMillimetersPerHour is ${String(rate)} but nothing falls in this weather; set precipitation: 'rain' or 'snow' too.`)
+    }
+
     return 0
   }
+
   if (rate !== undefined) return rate
+
   return preset.precipitation === precipitation ? preset.precipitationMillimetersPerHour : PRECIPITATION_DEFAULT_MILLIMETERS_PER_HOUR[precipitation]
 }
 
@@ -370,6 +406,7 @@ const precipitationRate = (precipitation: WeatherPrecipitation, rate: number | u
 export const cloudSettingsForWeather = (state: WeatherState): WeatherCloudSettings => {
   // The wind blows from windDirectionDegrees: from the west (270) it carries the clouds east.
   const eastward = -Math.sin((state.windDirectionDegrees * Math.PI) / 180) * state.windSpeedMetersPerSecond * CLOUD_WIND_FACTOR
+
   return {
     coverage: state.cloudCover,
     densityScale: state.cloudDensityScale,
@@ -489,6 +526,7 @@ export const LENS_WETNESS_IN_DOWNPOUR = 0.6
  */
 export const lensDropletsSettingsForWeather = (state: WeatherState): WeatherLensDropletsSettings => {
   const amount = state.precipitation === 'rain' ? precipitationDensity('rain', state.precipitationMillimetersPerHour) * LENS_WETNESS_IN_DOWNPOUR : 0
+
   return { amount, ceilingMeters: state.cloudAltitudeMeters }
 }
 
@@ -612,12 +650,19 @@ export class Weather {
     this.stateValue = resolveWeatherState(settings)
     this.settingsValue = { ...settings }
     for (const clouds of this.clouds) this.applyToClouds(clouds)
+
     for (const [water, options] of this.waters) this.applyToWater(water, options)
+
     for (const atmosphere of this.atmospheres) atmosphere.sunOcclusion = sunOcclusionForWeather(this.stateValue)
+
     for (const precipitation of this.precipitations) this.applyToPrecipitation(precipitation)
+
     for (const atmosphere of this.fogs) atmosphere.heightFog.set(this.getHeightFog())
+
     for (const atmosphere of this.hazes) this.applyHaze(atmosphere)
+
     for (const lightning of this.lightnings) mergeSettings(lightning, lightningSettingsForWeather(this.stateValue))
+
     for (const lens of this.lenses) mergeSettings(lens, lensDropletsSettingsForWeather(this.stateValue))
   }
 
@@ -628,6 +673,7 @@ export class Weather {
   driveClouds(clouds: WeatherTarget<Partial<WeatherCloudSettings>>): () => void {
     this.clouds.add(clouds)
     this.applyToClouds(clouds)
+
     return () => {
       this.clouds.delete(clouds)
     }
@@ -640,6 +686,7 @@ export class Weather {
   driveWater(water: WeatherTarget<Partial<WeatherWaterSettings>>, options: WeatherWaterOptions = {}): () => void {
     this.waters.set(water, { ...options })
     this.applyToWater(water, options)
+
     return () => {
       this.waters.delete(water)
     }
@@ -653,6 +700,7 @@ export class Weather {
   driveAtmosphere(atmosphere: WeatherAtmosphereTarget): () => void {
     this.atmospheres.add(atmosphere)
     atmosphere.sunOcclusion = sunOcclusionForWeather(this.stateValue)
+
     return () => {
       this.atmospheres.delete(atmosphere)
     }
@@ -666,6 +714,7 @@ export class Weather {
   drivePrecipitation(precipitation: WeatherTarget<Partial<WeatherPrecipitationSettings>>): () => void {
     this.precipitations.add(precipitation)
     this.applyToPrecipitation(precipitation)
+
     return () => {
       this.precipitations.delete(precipitation)
     }
@@ -680,6 +729,7 @@ export class Weather {
   driveHaze(atmosphere: WeatherHazeTarget): () => void {
     this.hazes.add(atmosphere)
     this.applyHaze(atmosphere)
+
     return () => {
       this.hazes.delete(atmosphere)
     }
@@ -688,6 +738,7 @@ export class Weather {
   protected applyHaze(atmosphere: WeatherHazeTarget): void {
     const haze: readonly string[] = HAZE_PARAMETERS
     const overrides = Object.fromEntries(Object.entries(atmosphere.parameters).filter(([key]) => !haze.includes(key))) as AtmosphereParametersOverrides
+
     // Unchanged haze: `setParameters` compares the values and does nothing.
     atmosphere.setParameters(atmosphereParametersForWeather(this.stateValue, overrides))
   }
@@ -699,6 +750,7 @@ export class Weather {
   driveHeightFog(atmosphere: WeatherHeightFogTarget): () => void {
     this.fogs.add(atmosphere)
     atmosphere.heightFog.set(this.getHeightFog())
+
     return () => {
       this.fogs.delete(atmosphere)
     }
@@ -727,6 +779,7 @@ export class Weather {
   ): () => void {
     targets.add(target)
     mergeSettings(target, settings())
+
     return () => {
       targets.delete(target)
     }

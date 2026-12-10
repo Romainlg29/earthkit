@@ -27,6 +27,7 @@ const PRESETS: WeatherPreset[] = ['clear', 'fair', 'hazy', 'foggy', 'overcast', 
 /** One weather setting driving the clouds, the sea, the haze, the fog and the rain or snow together, over the coast of Brittany. */
 export default function WeatherPresets() {
   const [preset, setPreset] = useState<WeatherPreset>('fair')
+
   return (
     <EarthProvider initialView={{ center: [-4.75, 48.33], zoom: 13, headingDegrees: 250, pitchDegrees: -35 }}>
       <Canvas

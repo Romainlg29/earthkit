@@ -23,9 +23,12 @@ const place = (options: Partial<ScatterOptions>, heightMeters: number) => {
     maximumDistanceMeters: 20_000,
     ...options,
   })
+
   scatter.install(harness.context)
   const at = (height: number) => tile.center.clone().add(up(0.1 + 1000 / 6_371_000, 0.7 + 1000 / 6_371_000).multiplyScalar(height))
+
   harness.settle(at(heightMeters))
+
   return { scatter, harness, at, meshes: () => harness.meshes() as InstancedMesh[] }
 }
 
@@ -36,8 +39,10 @@ describe('Scatter levels of detail', () => {
       { distanceMeters: 5000, geometry: card },
     ]
     const { scatter, harness, at, meshes } = place({ levelsOfDetail: levels }, 50)
+
     expect(meshes()).toHaveLength(3)
     const [near, middle, far] = meshes()
+
     expect(near!.geometry.getAttribute('position')).toBe(geometry.getAttribute('position'))
     expect(middle!.geometry.getAttribute('position')).toBe(low.getAttribute('position'))
     expect(far!.geometry.getAttribute('position')).toBe(card.getAttribute('position'))
@@ -58,6 +63,7 @@ describe('Scatter levels of detail', () => {
     const cards = new MeshStandardNodeMaterial()
     const { scatter, harness, meshes } = place({ levelsOfDetail: [{ distanceMeters: 300, geometry: card, material: cards }] }, 50)
     const [near, far] = meshes()
+
     expect(near!.material).toBe(scatter.material)
     expect(far!.material).not.toBe(cards)
     expect((near!.material as MeshStandardNodeMaterial).maskNode).not.toBeNull()
@@ -65,6 +71,7 @@ describe('Scatter levels of detail', () => {
     harness.dispose()
     // Without levels: no mask, as before.
     const plain = place({}, 50)
+
     expect((plain.meshes()[0]!.material as MeshStandardNodeMaterial).maskNode).toBeNull()
     plain.harness.dispose()
   })
@@ -72,6 +79,7 @@ describe('Scatter levels of detail', () => {
   it('takes an array per geometry, null for one without', () => {
     const box = new BoxGeometry(1, 2, 1).translate(0, 1, 0)
     const { harness, meshes } = place({ geometry: [geometry, box], levelsOfDetail: [[{ distanceMeters: 300, geometry: low }], null] }, 50)
+
     expect(meshes().map(mesh => mesh.geometry.getAttribute('position'))).toEqual([
       geometry.getAttribute('position'),
       low.getAttribute('position'),

@@ -11,6 +11,7 @@ const demHeightMeters = (longitudeDegrees: number, latitudeDegrees: number): num
   const dy = latitudeDegrees - Math.round(latitudeDegrees / 0.1) * 0.1
   const distance = Math.hypot(dx, dy)
   const hill = distance < 0.04 ? Math.cos((Math.PI * distance) / 0.08) ** 2 : 0
+
   return fixtureHeightMeters(longitudeDegrees, latitudeDegrees) + 1200 * hill
 }
 
@@ -21,6 +22,7 @@ const demHeightMeters = (longitudeDegrees: number, latitudeDegrees: number): num
 export const terrariumTile = (z: number, x: number, y: number, { hills = true, water = false }: { hills?: boolean; water?: boolean } = {}): Uint8Array => {
   const height = water ? fixtureWaterHeightMeters : hills ? demHeightMeters : fixtureHeightMeters
   const size = 256
+
   return encodePng(size, size, (px, py) => {
     const longitude = ((x + (px + 0.5) / size) / 2 ** z) * 360 - 180
     const n = Math.PI - (2 * Math.PI * (y + (py + 0.5) / size)) / 2 ** z
@@ -29,6 +31,7 @@ export const terrariumTile = (z: number, x: number, y: number, { hills = true, w
     const red = Math.floor(value / 256)
     const green = Math.floor(value) % 256
     const blue = Math.floor((value - Math.floor(value)) * 256)
+
     return [red, green, blue]
   })
 }

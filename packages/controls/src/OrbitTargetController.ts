@@ -85,6 +85,7 @@ export class OrbitTargetController implements CameraController {
 
   set enabled(value: boolean) {
     if (value === this.enabledValue) return
+
     this.enabledValue = value
     this.look.enabled = value
   }
@@ -95,6 +96,7 @@ export class OrbitTargetController implements CameraController {
 
   attach(domElement: HTMLElement): void {
     if (this.element !== null) this.detach()
+
     this.element = domElement
     this.look.attach(domElement)
     domElement.addEventListener('wheel', this.handleWheel, { passive: false })
@@ -114,21 +116,29 @@ export class OrbitTargetController implements CameraController {
 
   update(deltaSeconds = 1 / 60): void {
     const camera = this.camera
+
     if (!this.enabledValue || camera === null || this.target === null) return
+
     const position = typeof this.target === 'function' ? this.target() : this.target
+
     if (position === null) {
       this.look.take(look)
+
       return
     }
+
     const seconds = Math.min(deltaSeconds, 0.1)
+
     this.look.take(look)
     this.headingRadians += look.xPixels * this.lookRadiansPerPixel + this.autoRotateRadiansPerSecond * seconds
     this.pitchRadians = MathUtils.clamp(this.pitchRadians + look.yPixels * this.lookRadiansPerPixel, MathUtils.degToRad(-89), MathUtils.degToRad(-1))
     const ease = this.followPerSecond === Infinity ? 1 : 1 - Math.exp(-this.followPerSecond * seconds)
+
     toCartesian(position, center)
     // A target far away is jumped to: easing there would pass through the Earth.
     if (this.hasFollowed && this.followed.distanceToSquared(center) < (20 * this.distanceMeters) ** 2) this.followed.lerp(center, ease)
     else this.followed.copy(center)
+
     this.hasFollowed = true
     this.distanceMeters += (this.targetDistanceMeters - this.distanceMeters) * ease
     localFrameAt(this.followed, east, north, up)
@@ -142,8 +152,10 @@ export class OrbitTargetController implements CameraController {
 
   protected readonly handleWheel = (event: WheelEvent): void => {
     if (!this.enabledValue) return
+
     event.preventDefault()
     const pixels = event.deltaMode === 2 ? event.deltaY * 800 : event.deltaMode === 1 ? event.deltaY * 40 : event.deltaY
+
     // A notch (100 pixels) is 12 % closer or farther.
     this.targetDistanceMeters = MathUtils.clamp(this.targetDistanceMeters * Math.exp(pixels * 0.0012), this.minimumDistanceMeters, this.maximumDistanceMeters)
     this.onStart?.()

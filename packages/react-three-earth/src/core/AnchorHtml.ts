@@ -95,6 +95,7 @@ export class AnchorHtml implements ScreenOverlayItem {
 
   constructor(options: AnchorHtmlOptions) {
     const [longitudeDegrees, latitudeDegrees, heightMeters = 'terrain'] = options.position
+
     this.longitudeDegrees = longitudeDegrees
     this.latitudeDegrees = latitudeDegrees
     this.heightOption = heightMeters
@@ -125,10 +126,12 @@ export class AnchorHtml implements ScreenOverlayItem {
    */
   addTo(earth: Earth, container: HTMLElement): this {
     if (this.earth !== null) this.remove()
+
     this.earth = earth
     this.container = container
     acquireScreenLayer(container).append(this.element)
     ScreenOverlay.of(earth).add(this)
+
     return this
   }
 
@@ -136,9 +139,11 @@ export class AnchorHtml implements ScreenOverlayItem {
   remove(): this {
     const earth = this.earth
     const container = this.container
+
     this.earth = null
     this.container = null
     if (earth === null || container === null) return this
+
     ScreenOverlay.of(earth).delete(this)
     this.element.remove()
     releaseScreenLayer(container)
@@ -146,6 +151,7 @@ export class AnchorHtml implements ScreenOverlayItem {
     this.element.dataset.visibility = 'hidden'
     this.element.style.visibility = 'hidden'
     this.lastTransform = ''
+
     return this
   }
 
@@ -174,9 +180,11 @@ export class AnchorHtml implements ScreenOverlayItem {
    */
   get geographicPosition(): ElevatedTuple {
     const position = this.resolvedPosition
+
     position[0] = this.longitudeDegrees
     position[1] = this.latitudeDegrees
     position[2] = this.resolvedHeightMeters
+
     return position
   }
 
@@ -193,6 +201,7 @@ export class AnchorHtml implements ScreenOverlayItem {
     const [longitudeDegrees, latitudeDegrees, heightMeters = 'terrain'] = position
     const moved = longitudeDegrees !== this.longitudeDegrees || latitudeDegrees !== this.latitudeDegrees
     const heightChanged = heightMeters !== this.heightOption
+
     this.longitudeDegrees = longitudeDegrees
     this.latitudeDegrees = latitudeDegrees
     this.heightOption = heightMeters
@@ -207,37 +216,44 @@ export class AnchorHtml implements ScreenOverlayItem {
       this.terrainHeightCheck = staleTerrainCheck()
       this.occlusionCheck = staleTerrainCheck()
     }
+
     return this.refresh()
   }
 
   setAnchor(anchor: ScreenAnchor): this {
     this.anchor = anchor
     this.element.style.transformOrigin = anchorTransformOrigin(anchor)
+
     return this.refresh()
   }
 
   setOffset(offsetPixels: ScreenOffset): this {
     this.offset = offsetPixels
+
     return this.refresh()
   }
 
   setRotation(rotationDegrees: number): this {
     this.rotationDegrees = rotationDegrees
+
     return this.refresh()
   }
 
   setRotationAlignment(alignment: AnchorAlignment): this {
     this.rotationAlignment = alignment
+
     return this.refresh()
   }
 
   setPitchAlignment(alignment: AnchorAlignment): this {
     this.pitchAlignment = alignment
+
     return this.refresh()
   }
 
   setOccludedOpacity(opacity: number): this {
     this.occludedOpacity = opacity
+
     return this.refresh()
   }
 
@@ -249,38 +265,51 @@ export class AnchorHtml implements ScreenOverlayItem {
   /** Places the element for a frame. Called by `ScreenOverlay` at the end of every `earth.update`. */
   updateScreen(frame: ScreenOverlayFrame): void {
     const earth = this.earth
+
     if (earth === null) return
+
     let point = this.project(frame)
     // Behind the horizon or the camera: no terrain work for an element nobody sees, except a first read of its
     // height, which may lift it above the horizon (a far summit seen from low down).
     const neverRead = this.heightOption === 'terrain' && this.terrainHeightMeters === null
+
     if (point === null && !neverRead) {
       this.setVisibility('hidden')
+
       return
     }
+
     if (this.heightOption === 'terrain' && earth.terrain !== null && startTerrainCheck(frame, this.terrainHeightCheck, this.terrainCheckIntervalMilliseconds)) {
       // Where no tile is loaded yet, keep the last height rather than dropping to the ellipsoid.
       const heightMeters = earth.camera.queryTerrainElevation([this.longitudeDegrees, this.latitudeDegrees]) ?? this.terrainHeightMeters
+
       if (heightMeters !== this.terrainHeightMeters) {
         this.terrainHeightMeters = heightMeters
         point = this.project(frame)
       }
     }
+
     if (point === null) {
       this.setVisibility('hidden')
+
       return
     }
+
     if (startTerrainCheck(frame, this.occlusionCheck, this.terrainCheckIntervalMilliseconds)) {
       const distanceMeters = point.distanceTo(frame.cameraPosition)
+
       // The element's own ground, read at the level of detail loaded, must not hide it.
       this.occludedByTerrain = isBehindTerrain(frame, point, Math.max(5, distanceMeters * 0.002))
     }
+
     this.setVisibility(this.occludedByTerrain ? 'occluded' : 'visible')
 
     let rotation = this.rotationDegrees
     let tilt = 0
+
     if (this.rotationAlignment === 'map' || this.pitchAlignment === 'map') {
       const { headingDegrees, pitchDegrees } = localHeadingAndPitch(frame, this.longitudeDegrees, this.latitudeDegrees)
+
       ;({ rotationDegrees: rotation, tiltDegrees: tilt } = anchorRotation(
         this.rotationDegrees,
         this.rotationAlignment,
@@ -289,7 +318,9 @@ export class AnchorHtml implements ScreenOverlayItem {
         pitchDegrees,
       ))
     }
+
     const transform = anchoredTransform(this.screenPosition, this.anchor, this.offset, rotation, tilt)
+
     if (transform !== this.lastTransform) {
       this.element.style.transform = transform
       this.lastTransform = transform
@@ -300,6 +331,7 @@ export class AnchorHtml implements ScreenOverlayItem {
   protected project(frame: ScreenOverlayFrame): Vector3 | null {
     const point = frame.earth.camera.toScenePosition(this.geographicPosition, scenePoint)
     const inFront = sceneToScreen(frame, point, this.screenPosition)
+
     return !inFront || isBehindHorizon(frame, point) ? null : point
   }
 
@@ -309,7 +341,9 @@ export class AnchorHtml implements ScreenOverlayItem {
       this.element.dataset.visibility = visibility
       this.element.style.visibility = visibility === 'hidden' ? 'hidden' : ''
     }
+
     const opacity = visibility === 'occluded' ? String(this.occludedOpacity) : ''
+
     if (opacity !== this.lastOpacity) {
       this.element.style.opacity = opacity
       this.lastOpacity = opacity
@@ -319,8 +353,10 @@ export class AnchorHtml implements ScreenOverlayItem {
   /** Re-places the element now from the last frame's camera, and asks for a frame. */
   protected refresh(): this {
     if (this.earth === null) return this
+
     ScreenOverlay.of(this.earth).refresh(this)
     this.earth.requestFrame()
+
     return this
   }
 }

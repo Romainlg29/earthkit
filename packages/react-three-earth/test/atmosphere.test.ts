@@ -14,6 +14,7 @@ const FUJI: [number, number] = [138.7274, 35.3606]
 describe('AtmosphereParameters', () => {
   it('defaults to Earth', () => {
     const parameters = new AtmosphereParameters()
+
     expect(parameters.bottomRadiusMeters).toBe(6_360_000)
     expect(parameters.topRadiusMeters).toBe(6_420_000)
     expect(parameters.rayleighScaleHeightMeters).toBe(8000)
@@ -22,8 +23,10 @@ describe('AtmosphereParameters', () => {
 
   it('packs the 4D scattering lookup into a mobile-sized 3D texture', () => {
     const size = new AtmosphereParameters().getScatteringTextureSizeTexels()
+
     expect(size.toArray()).toEqual([256, 128, 32])
     const halfFloatBytes = size.x * size.y * size.z * 4 * 2
+
     expect(halfFloatBytes).toBeLessThanOrEqual(8 * 1024 * 1024)
   })
 
@@ -31,13 +34,16 @@ describe('AtmosphereParameters', () => {
     class Thin extends AtmosphereParameters {
       override topRadiusMeters = 6_400_000
     }
+
     const parameters = Thin.create({ topRadiusMeters: 6_410_000 })
+
     expect(parameters).toBeInstanceOf(Thin)
     expect(parameters.topRadiusMeters).toBe(6_410_000)
   })
 
   it('rejects constructor overrides, which plain JavaScript would otherwise silently drop', () => {
     const Construct = AtmosphereParameters as unknown as new (overrides: object) => AtmosphereParameters
+
     expect(() => new Construct({ scatteringOrders: 2 })).toThrow(/create/)
   })
 
@@ -48,6 +54,7 @@ describe('AtmosphereParameters', () => {
   it('scales luminance so that the sun colour has unit luminance per unit radiance', () => {
     const parameters = new AtmosphereParameters()
     const luminance = parameters.sunRadianceToLuminanceLumensPerWatt.dot(new Vector3(0.2126, 0.7152, 0.0722)) * parameters.getLuminanceScale()
+
     expect(luminance).toBeCloseTo(1, 12)
   })
 })
@@ -57,9 +64,11 @@ describe('Atmosphere', () => {
     const atmosphere = new Atmosphere()
     const date = new Date('2026-11-22T07:00:00Z')
     const camera = new PerspectiveCamera()
+
     setCameraView(camera, { center: FUJI, distanceMeters: 60_000, pitchDegrees: -25 })
     atmosphere.update(camera, date)
     const expected = getSunDirectionECEF(date)
+
     expect(atmosphere.sunDirectionECEF.distanceTo(expected)).toBeLessThan(1e-12)
     expect(atmosphere.light.position.clone().normalize().distanceTo(expected)).toBeLessThan(1e-12)
   })
@@ -77,15 +86,18 @@ describe('Atmosphere', () => {
     const atmosphere = new Atmosphere()
     const position = toCartesian([138.7, latitudeDegrees, heightMeters])
     const altitudeMeters = atmosphere.context.toAtmosphereFrameKilometers(position).length() * 1000 - atmosphere.parameters.bottomRadiusMeters
+
     // Radial and normal heights differ by h(1 - cos δ), δ ≤ 0.19°: 6 µm per metre of height.
     expect(Math.abs(altitudeMeters - heightMeters)).toBeLessThanOrEqual(1e-3 + heightMeters * 6e-6)
   })
 
   it('keeps the ground at the bottom of the atmosphere everywhere, seen from any altitude', () => {
     const atmosphere = new Atmosphere()
+
     for (let latitudeDegrees = -90; latitudeDegrees <= 90; latitudeDegrees += 15) {
       const ground = toCartesian([0, latitudeDegrees])
       const altitudeMeters = atmosphere.context.toAtmosphereFrameKilometers(ground).length() * 1000 - atmosphere.parameters.bottomRadiusMeters
+
       expect(Math.abs(altitudeMeters)).toBeLessThan(1e-3)
     }
   })
@@ -96,6 +108,7 @@ describe('Atmosphere', () => {
     const node = atmosphere.createAerialPerspective(atmosphere.context.sunDirection, atmosphere.context.sunDirection, camera) as unknown as {
       camera: unknown
     }
+
     expect(node.camera).toBe(camera)
   })
 })
@@ -104,11 +117,14 @@ describe('Atmosphere', () => {
 const findHorizonElevation = (isBelowHorizon: (elevation: number) => boolean): number => {
   let low = -0.3
   let high = 0.01
+
   for (let iteration = 0; iteration < 60; iteration++) {
     const middle = (low + high) / 2
+
     if (isBelowHorizon(middle)) low = middle
     else high = middle
   }
+
   return (low + high) / 2
 }
 
@@ -138,13 +154,16 @@ describe('model horizon', () => {
         const ray = direction(elevation)
         const scaled = new Vector3(ray.x / radii.x, ray.y / radii.y, ray.z / radii.z)
         const b = origin.dot(scaled)
+
         return b < 0 && b * b - scaled.lengthSq() * (origin.lengthSq() - 1) >= 0
       }
       const hitsModelGround = (elevation: number) => {
         const cosine = direction(elevation).applyQuaternion(rotation).dot(cameraModel) / cameraModelRadius
+
         return cosine <= horizonCosine
       }
       const differenceDegrees = (Math.abs(findHorizonElevation(hitsEllipsoid) - findHorizonElevation(hitsModelGround)) * 180) / Math.PI
+
       expect(differenceDegrees).toBeLessThan(0.01)
     }
   })
@@ -155,6 +174,7 @@ describe('AtmosphereLight', () => {
     const context = new AtmosphereContext(new AtmosphereParameters())
     const light = new AtmosphereLight(context)
     const copy = light.clone()
+
     expect(copy).toBeInstanceOf(AtmosphereLight)
     expect(copy.atmosphere).toBe(context)
     expect(copy.castShadow).toBe(false)

@@ -14,8 +14,10 @@ const renderer = { getSize: (target: { set(x: number, y: number): void }) => tar
 const createEarth = (options: ConstructorParameters<typeof Earth>[0] = {}) => {
   const earth = new Earth(options)
   const camera = new PerspectiveCamera(60, WIDTH_PIXELS / HEIGHT_PIXELS, 1, 1e8)
+
   earth.camera.setCamera(camera)
   earth.camera.setViewportSize(WIDTH_PIXELS, HEIGHT_PIXELS)
+
   return { earth, camera }
 }
 
@@ -51,6 +53,7 @@ describe('camera limits, pure', () => {
       maximumBounds: { westDegrees: -5, southDegrees: 40, eastDegrees: 10, northDegrees: 52 },
     }
     const inside = { center: [2, 48] as [number, number], zoom: 8, pitchDegrees: -60 }
+
     expect(constrainView(inside, limits)).toBe(inside)
     expect(constrainView({ center: [20, 30], zoom: 15, pitchDegrees: -10 }, limits)).toEqual({
       center: [10, 40],
@@ -62,6 +65,7 @@ describe('camera limits, pure', () => {
 
   it('drops limits that cannot hold, with a warning that states the fix', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
     expect(validateCameraLimits({ minimumZoom: 10, maximumZoom: 4, maximumTiltDegrees: 50 })).toEqual({ maximumTiltDegrees: 50 })
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('Swap them'))
     expect(validateCameraLimits({ maximumBounds: { westDegrees: 0, southDegrees: 10, eastDegrees: 5, northDegrees: 0 } })).toEqual({})
@@ -76,8 +80,10 @@ describe('camera limits, pure', () => {
 describe('camera limits on EarthCamera', () => {
   it('holds jumpTo inside the limits at once', () => {
     const { earth } = createEarth({ cameraLimits: { minimumZoom: 4, maximumZoom: 14, maximumTiltDegrees: 50 } })
+
     earth.camera.jumpTo({ center: [6.86, 45.83], zoom: 18, headingDegrees: 30, pitchDegrees: -10 })
     let view = earth.camera.getView()
+
     expect(view.zoom).toBeCloseTo(14, 6)
     expect(view.pitchDegrees).toBeCloseTo(-40, 4)
     expect(view.headingDegrees).toBeCloseTo(30, 4)
@@ -91,22 +97,27 @@ describe('camera limits on EarthCamera', () => {
     const { earth, camera } = createEarth({
       cameraLimits: { maximumBounds: { westDegrees: -5, southDegrees: 41, eastDegrees: 10, northDegrees: 51 }, maximumZoom: 12 },
     })
+
     setCameraView(camera, { center: [20, 60], distanceMeters: 500, pitchDegrees: -90 })
     earth.update(camera, renderer, 1 / 60)
     const view = earth.camera.getView()
+
     expect(view.center[0]).toBeCloseTo(10, 6)
     expect(view.center[1]).toBeCloseTo(51, 6)
     expect(view.zoom).toBeCloseTo(12, 6)
     // Nothing moved since: the camera stays exactly where it is.
     const before = camera.matrixWorld.clone()
+
     earth.update(camera, renderer, 1 / 60)
     expect(camera.matrixWorld.equals(before)).toBe(true)
   })
 
   it('applies new limits on the next frame, and removes them with {}', () => {
     const { earth, camera } = createEarth()
+
     earth.camera.jumpTo({ center: [0, 0], zoom: 10, pitchDegrees: -90 })
     const requested = vi.fn()
+
     earth.addEventListener('framerequest', requested)
     earth.camera.setLimits({ maximumZoom: 8 })
     expect(requested).toHaveBeenCalled()
@@ -119,12 +130,15 @@ describe('camera limits on EarthCamera', () => {
 
   it('ends animations inside the limits, and holds a flight above the minimum zoom on the way', () => {
     const { earth, camera } = createEarth({ cameraLimits: { minimumZoom: 5, maximumZoom: 13 } })
+
     earth.camera.jumpTo({ center: [2.35, 48.86], zoom: 12, pitchDegrees: -90 })
     let lowestZoom = Infinity
+
     earth.addEventListener('move', () => (lowestZoom = Math.min(lowestZoom, earth.camera.getView().zoom)))
     void earth.camera.flyTo({ center: [139.69, 35.69], zoom: 17 }, { durationSeconds: 2 })
     runAnimation(earth, camera)
     const view = earth.camera.getView()
+
     expect(view.zoom).toBeCloseTo(13, 6)
     expect(view.center[0]).toBeCloseTo(139.69, 4)
     expect(lowestZoom).toBeGreaterThan(5 - 1e-6)
@@ -132,16 +146,19 @@ describe('camera limits on EarthCamera', () => {
 
   it('stops a zoom towards an off-centre point at the limit, without sliding the centre', () => {
     const { earth, camera } = createEarth({ cameraLimits: { maximumZoom: 12 } })
+
     earth.camera.jumpTo({ center: [2.35, 48.86], zoom: 12, pitchDegrees: -90 })
     earth.update(camera, renderer, 1 / 60)
     const before = earth.camera.getView()
     // A wheel tick at the screen's corner: the camera moves 30% of the way towards the ground there.
     const corner = earth.camera.unproject({ xPixels: 50, yPixels: 50 })!
     const target = earth.camera.toScenePosition(corner)
+
     camera.position.lerp(target, 0.3)
     camera.updateMatrixWorld()
     earth.update(camera, renderer, 1 / 60)
     const after = earth.camera.getView()
+
     expect(after.zoom).toBeCloseTo(12, 2)
     expect(after.center[0]).toBeCloseTo(before.center[0], 6)
     expect(after.center[1]).toBeCloseTo(before.center[1], 6)
@@ -149,6 +166,7 @@ describe('camera limits on EarthCamera', () => {
 
   it('keeps a pan moving at the minimum zoom, though zoom falls towards the pole at the same height', () => {
     const { earth, camera } = createEarth({ cameraLimits: { minimumZoom: 6 } })
+
     earth.camera.jumpTo({ center: [10, 50], zoom: 6, pitchDegrees: -90 })
     earth.update(camera, renderer, 1 / 60)
     for (let frame = 0; frame < 10; frame++) {
@@ -158,13 +176,16 @@ describe('camera limits on EarthCamera', () => {
       camera.updateMatrixWorld()
       earth.update(camera, renderer, 1 / 60)
     }
+
     const view = earth.camera.getView()
+
     expect(view.center[1]).toBeGreaterThan(50.5)
     expect(view.zoom).toBeGreaterThanOrEqual(6 - 1e-6)
   })
 
   it("leaves a fresh camera alone until something places it, so a style's start view still applies", () => {
     const { earth, camera } = createEarth({ cameraLimits: { minimumZoom: 4 } })
+
     earth.update(camera, renderer, 1 / 60)
     expect(camera.position.length()).toBeLessThan(1000)
   })
@@ -172,11 +193,13 @@ describe('camera limits on EarthCamera', () => {
   it("narrows the globe controls' tilt to the tilt limits, and restores their own without limits", () => {
     const { earth, camera } = createEarth()
     const controls = new EarthViewControls(earth)
+
     controls.setCamera(camera)
     earth.camera.jumpTo({ center: [0, 0], zoom: 10, pitchDegrees: -90 })
     // The range a turn (and a two-finger tilt) keeps to, worked out as each starts.
     const globe = controls.globe as unknown as { updateTiltRange(): void; minimumTiltRadians: number; rangeMaximumTiltRadians: number }
     const ownMaximum = controls.globe.maximumTiltRadians
+
     earth.camera.setLimits({ minimumTiltDegrees: 10, maximumTiltDegrees: 45 })
     globe.updateTiltRange()
     expect(globe.rangeMaximumTiltRadians).toBeCloseTo(Math.PI / 4, 9)
@@ -194,12 +217,14 @@ describe('camera limits on the flat map', () => {
     const { earth, camera } = createEarth({
       cameraLimits: { maximumZoom: 9, maximumBounds: { westDegrees: -10, southDegrees: 35, eastDegrees: 30, northDegrees: 60 } },
     })
+
     earth.camera.jumpTo({ center: [0, 45], zoom: 6, pitchDegrees: -90 })
     earth.setView('2d', { durationSeconds: 0 })
     earth.view.update(camera, 0)
     earth.view.updateWorldCopies(camera)
     earth.camera.jumpTo({ center: [40, 50], zoom: 11 })
     const view = earth.camera.getView()
+
     expect(view.center[0]).toBeCloseTo(30, 5)
     expect(view.center[1]).toBeCloseTo(50, 5)
     expect(view.zoom).toBeCloseTo(9, 5)

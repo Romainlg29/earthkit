@@ -22,11 +22,13 @@ const METERS_PER_NAUTICAL_MILE = 1852
  */
 export const roundScaleLength = (value: number): number => {
   if (!(value > 0) || !Number.isFinite(value)) return 0
+
   const power = 10 ** Math.floor(Math.log10(value))
   // Guards against log10 landing just below an exact power of ten (log10(1000) can be 2.9999999999999996)
   const corrected = value / power >= 10 ? power * 10 : power
   const fraction = value / corrected
   const step = fraction >= 5 ? 5 : fraction >= 3 ? 3 : fraction >= 2 ? 2 : 1
+
   return Number((corrected * step).toPrecision(12))
 }
 
@@ -55,12 +57,15 @@ export interface ScaleBar {
  */
 export const computeScaleBar = (groundMetersPerPixel: number, maximumWidthPixels: number, unit: ScaleUnit): ScaleBar => {
   const maximumMeters = groundMetersPerPixel * maximumWidthPixels
+
   if (!(maximumMeters > 0) || !Number.isFinite(maximumMeters)) return { widthPixels: 0, length: 0, unitKey: 'unitMeters' }
 
   let unitKey: ScaleBar['unitKey']
   let metersPerUnit: number
+
   if (unit === 'imperial') {
     const maximumFeet = maximumMeters / METERS_PER_FOOT
+
     if (maximumFeet >= FEET_PER_MILE) [unitKey, metersPerUnit] = ['unitMiles', FEET_PER_MILE * METERS_PER_FOOT]
     else [unitKey, metersPerUnit] = ['unitFeet', METERS_PER_FOOT]
   } else if (unit === 'nautical') {
@@ -70,7 +75,9 @@ export const computeScaleBar = (groundMetersPerPixel: number, maximumWidthPixels
   } else {
     ;[unitKey, metersPerUnit] = ['unitMeters', 1]
   }
+
   const length = roundScaleLength(maximumMeters / metersPerUnit)
+
   return { widthPixels: (length * metersPerUnit) / groundMetersPerPixel, length, unitKey }
 }
 

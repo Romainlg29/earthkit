@@ -122,15 +122,20 @@ export interface RegisteredRenderPass {
 /** Checks a definition, throwing an error that states the fix. */
 const validateRenderPass = (definition: RenderPassDefinition): void => {
   const name = definition?.name
+
   if (typeof name !== 'string' || name.length === 0) throw new Error('registerRenderPass: give the pass a non-empty `name`.')
+
   if (!RENDER_PASS_STAGES.includes(definition.stage)) {
     throw new Error(`registerRenderPass("${name}"): \`stage\` must be 'scene', 'radiance' or 'display', not ${JSON.stringify(definition.stage)}.`)
   }
+
   if (definition.order !== undefined && !Number.isFinite(definition.order)) {
     throw new Error(`registerRenderPass("${name}"): \`order\` must be a finite number, such as 10 or -1; leave it out for 0.`)
   }
-  if (typeof definition.build !== 'function')
+
+  if (typeof definition.build !== 'function') {
     throw new Error(`registerRenderPass("${name}"): \`build\` must be a function returning the stage's new colour node.`)
+  }
 }
 
 /**
@@ -177,11 +182,15 @@ export class RenderPassRegistry {
     if (this.passes.has(definition.name)) {
       throw new Error(`registerRenderPass: a render pass named "${definition.name}" is already registered; pick another name or remove the other pass first.`)
     }
+
     const entry: RegisteredRenderPass = { definition, order: definition.order ?? 0, sequence: ++this.sequence }
+
     this.passes.set(definition.name, entry)
     this.notify()
+
     return () => {
       if (this.passes.get(definition.name) !== entry) return
+
       this.passes.delete(definition.name)
       this.notify()
     }
@@ -195,12 +204,16 @@ export class RenderPassRegistry {
    */
   retainTranslucentPass(): () => void {
     if (this.translucentHolders === 0) this.removeTranslucentPass = this.register(TRANSLUCENT_RENDER_PASS)
+
     this.translucentHolders++
     let released = false
+
     return () => {
       if (released) return
+
       released = true
       if (--this.translucentHolders > 0) return
+
       this.removeTranslucentPass?.()
       this.removeTranslucentPass = null
     }
@@ -236,6 +249,7 @@ export class RenderPassRegistry {
     for (const report of this.buildReports.values()) {
       for (const entry of report) if (entry.name === name && entry.active) return true
     }
+
     return false
   }
 
@@ -251,15 +265,19 @@ export class RenderPassRegistry {
    */
   inspect(): RenderPassInspection[] {
     const result = new Map<string, RenderPassInspection>()
+
     for (const report of this.buildReports.values()) {
       for (const entry of report) {
         const seen = result.get(entry.name)
+
         if (seen === undefined || (!seen.active && entry.active)) result.set(entry.name, { ...entry })
       }
     }
+
     for (const { definition, order } of sortRenderPasses(this.passes.values())) {
       if (!result.has(definition.name)) result.set(definition.name, { name: definition.name, stage: definition.stage, order, active: false, timing: 'fused' })
     }
+
     return [...result.values()]
   }
 

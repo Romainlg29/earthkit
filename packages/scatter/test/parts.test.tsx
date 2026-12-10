@@ -14,6 +14,7 @@ describe('scatter parts', () => {
   it('turn their settings on while mounted, keep each other and the rest, and restore the defaults', () => {
     const scatter = new Scatter({ geometry, createWorker: null, spacingMeters: 40 })
     const root = createRoot(document.createElement('div'))
+
     act(() =>
       root.render(
         <ScatterContext value={scatter}>
@@ -39,6 +40,7 @@ describe('scatter parts', () => {
   it('throws, stating the fix, outside <Scatter>', () => {
     const root = createRoot(document.createElement('div'))
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+
     expect(() => act(() => root.render(<ScatterWindSway />))).toThrow('<ScatterWindSway> must sit inside <Scatter>.')
     error.mockRestore()
   })

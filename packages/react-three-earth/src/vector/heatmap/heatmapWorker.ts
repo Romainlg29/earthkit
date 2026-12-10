@@ -53,25 +53,36 @@ export const createHeatmapWorkerLayerType = (host: WorkerLayerTypeHost): WorkerL
           radii.push(radiusPixels)
         }
       }
+
       return {
         addFeature(feature, geometry) {
           const weight = layer.evaluate<number>('paint', 'heatmap-weight', zoom, feature)
           const radiusPixels = layer.evaluate<number>('paint', 'heatmap-radius', zoom, feature)
+
           if (!(weight > 0) || !(radiusPixels > 0)) return
+
           const extentPixels = host.clampReach(radiusPixels * heatmapExtentRadii(weight * intensity))
+
           if (!(extentPixels > 0)) return
+
           const halfSize = extentPixels * unitsPerPixel
+
           for (const ring of geometry) for (const point of ring) if (host.isInsideTile(point)) addPoint(point, weight, radiusPixels, halfSize)
         },
         finish() {
           const quads = positions.length / 8
+
           if (quads === 0) return null
+
           const indices = quads * 4 > 65_535 ? new Uint32Array(quads * 6) : new Uint16Array(quads * 6)
-          for (let quad = 0; quad < quads; quad++)
+
+          for (let quad = 0; quad < quads; quad++) {
             indices.set(
               [0, 1, 2, 0, 2, 3].map(corner => quad * 4 + corner),
               quad * 6,
             )
+          }
+
           return {
             attributes: {
               position: { array: Float32Array.from(positions), itemSize: 2 },
@@ -101,20 +112,26 @@ const CORNERS = [
 export const summarizeHeatmapLayer = (layer: CompiledStyleLayer, maximumZoom: number): HeatmapLayerSummary => {
   const colorRamp = new Uint8Array(HEATMAP_COLOR_RAMP_SIZE * 4)
   const byte = (value: number) => Math.round(Math.min(Math.max(value, 0), 1) * 255)
+
   for (let index = 0; index < HEATMAP_COLOR_RAMP_SIZE; index++) {
     // The style specification's colours are premultiplied already.
     const color = layer.evaluateWithGlobals<Color | undefined>('paint', 'heatmap-color', { zoom: 0, heatmapDensity: index / (HEATMAP_COLOR_RAMP_SIZE - 1) })
+
     if (color !== undefined) colorRamp.set([byte(color.r), byte(color.g), byte(color.b), byte(color.a)], index * 4)
   }
+
   const zooms = Array.from({ length: maximumZoom + 1 }, (_, zoom) => zoom)
   // A radius or weight read from the features could be anything: those layers reach as far as the region ring.
   const featureDependent = layer.isFeatureDependent('paint', 'heatmap-radius') || layer.isFeatureDependent('paint', 'heatmap-weight')
   const reachAt = (zoom: number) => {
     if (featureDependent) return HEATMAP_MAXIMUM_REACH_PIXELS
+
     const weightTimesIntensity =
       layer.evaluate<number>('paint', 'heatmap-weight', zoom) * Math.max(layer.evaluate<number>('paint', 'heatmap-intensity', zoom), 0)
+
     return Math.min(layer.evaluate<number>('paint', 'heatmap-radius', zoom) * heatmapExtentRadii(weightTimesIntensity), HEATMAP_MAXIMUM_REACH_PIXELS)
   }
+
   return {
     id: layer.id,
     colorRamp,

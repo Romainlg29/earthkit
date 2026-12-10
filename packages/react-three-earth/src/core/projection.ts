@@ -39,12 +39,16 @@ const closestPoint = new Vector3()
  */
 export const isOccludedByEllipsoid = (cameraPosition: Vector3, point: Vector3): boolean => {
   const radius = WGS84_ELLIPSOID.radius
+
   scaledCamera.copy(cameraPosition).divide(radius)
   scaledPoint.copy(point).divide(radius)
   const horizonDistanceSquared = scaledCamera.lengthSq() - 1
+
   if (horizonDistanceSquared <= 0) return false // the camera is inside the ellipsoid
+
   const toPoint = scaledPoint.sub(scaledCamera)
   const alongCamera = -toPoint.dot(scaledCamera)
+
   return alongCamera > horizonDistanceSquared && (alongCamera * alongCamera) / toPoint.lengthSq() > horizonDistanceSquared
 }
 
@@ -57,10 +61,14 @@ export const isOccludedByEllipsoid = (cameraPosition: Vector3, point: Vector3): 
  */
 export const intersectEllipsoidOrHorizon = (ray: Ray, target: Vector3): { point: Vector3; hit: boolean } | null => {
   if (WGS84_ELLIPSOID.intersectRay(ray, target) !== null) return { point: target, hit: true }
+
   const along = -ray.origin.dot(ray.direction)
+
   if (along <= 0) return null
+
   ray.at(along, closestPoint)
   WGS84_ELLIPSOID.getPositionToSurfacePoint(closestPoint, target)
+
   return { point: target, hit: false }
 }
 
@@ -77,16 +85,22 @@ const horizonAxisV = new Vector3()
  */
 export const ellipsoidHorizonPoint = (cameraPosition: Vector3, angleRadians: number, target: Vector3): Vector3 | null => {
   const radius = WGS84_ELLIPSOID.radius
+
   scaledCamera.copy(cameraPosition).divide(radius)
   const distanceSquared = scaledCamera.lengthSq()
+
   if (distanceSquared <= 1) return null
+
   horizonCenter.copy(scaledCamera).divideScalar(distanceSquared)
   const circleRadius = Math.sqrt(1 - 1 / distanceSquared)
+
   // Two axes across the camera direction.
   horizonAxisU.set(0, 0, 1).cross(scaledCamera)
   if (horizonAxisU.lengthSq() < 1e-12) horizonAxisU.set(1, 0, 0).cross(scaledCamera)
+
   horizonAxisU.normalize()
   horizonAxisV.crossVectors(scaledCamera, horizonAxisU).normalize()
+
   return target
     .copy(horizonCenter)
     .addScaledVector(horizonAxisU, circleRadius * Math.cos(angleRadians))
@@ -114,6 +128,7 @@ export const headingAndPitch = (
   const sign = pitchRadians < 0 ? 1 : -1
   const eastward = steep ? sign * cameraUp.dot(east) : forward.dot(east)
   const northward = steep ? sign * cameraUp.dot(north) : forward.dot(north)
+
   return { headingRadians: Math.atan2(eastward, northward), pitchRadians }
 }
 

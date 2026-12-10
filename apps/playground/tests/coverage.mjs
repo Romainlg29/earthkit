@@ -14,18 +14,26 @@ const PLAYGROUND = path.join(ROOT, 'apps/playground')
 /** Repository-relative path, with forward slashes, of a file inside the repository and outside node_modules; else null. */
 export const repositoryPath = absolutePath => {
   const relative = path.relative(ROOT, absolutePath)
+
   if (relative.startsWith('..') || path.isAbsolute(relative) || relative.split(path.sep).includes('node_modules')) return null
+
   if (!existsSync(absolutePath) || !statSync(absolutePath).isFile()) return null
+
   return relative.split(path.sep).join('/')
 }
 
 /** Repository path of a script URL that Vite serves (`/src/…`, `/@fs/…`) or a file URL; null for dependencies and Vite's own modules. */
 export const scriptPath = (url, origin) => {
   if (url.startsWith('file://')) return repositoryPath(fileURLToPath(url))
+
   if (!url.startsWith(origin)) return null
+
   const pathname = decodeURIComponent(new URL(url).pathname)
+
   if (pathname.startsWith('/@fs/')) return repositoryPath(pathname.slice('/@fs'.length))
+
   if (pathname.startsWith('/@') || pathname.startsWith('/node_modules/')) return null
+
   return repositoryPath(path.join(PLAYGROUND, pathname))
 }
 
@@ -38,36 +46,51 @@ export const scriptPath = (url, origin) => {
  */
 const coverageSweep = (functions, topLevelRan) => {
   const ranges = []
+
   for (const coverage of functions) {
     const topLevel = coverage.functionName === '' && coverage.ranges[0]?.startOffset === 0
+
     coverage.ranges.forEach((range, index) =>
       ranges.push({ start: range.startOffset, end: range.endOffset, count: range.count, topLevel, functionRange: index === 0 }),
     )
   }
+
   ranges.sort((a, b) => a.start - b.start || b.end - a.end)
   const stack = []
   let next = 0
+
   return offset => {
     while (next < ranges.length && ranges[next].start <= offset) {
       while (stack.length > 0 && stack.at(-1).end <= ranges[next].start) stack.pop()
+
       stack.push(ranges[next++])
     }
+
     while (stack.length > 0 && stack.at(-1).end <= offset) stack.pop()
+
     const innermost = stack.at(-1)
     const functionIndex = stack.findLastIndex(range => range.functionRange)
     const topLevel = stack[functionIndex]?.topLevel === true
     const inFunctionNeverCalled = functionIndex !== -1 && !topLevel && stack[functionIndex].count === 0
+
     if (innermost === undefined) return { ran: false, topLevel }
+
     if (!topLevelRan && inFunctionNeverCalled) return { ran: false, topLevel, inFunctionNeverCalled }
+
     if (innermost.count > 0) return { ran: true, topLevel }
+
     if (!topLevelRan) return { ran: false, topLevel }
+
     // A block of the top level that did not run this time still counts
     if (topLevel) return { ran: true, topLevel }
+
     // A function Node never called inside one it did: a callback that runs in the browser (`page.evaluate(() => …)`)
     if (stack[functionIndex].count === 0) {
       const enclosing = stack.slice(0, functionIndex).some(range => range.functionRange && !range.topLevel && range.count > 0)
+
       return { ran: enclosing, topLevel }
     }
+
     return { ran: false, topLevel }
   }
 }
@@ -81,15 +104,20 @@ function* decodeMappings(mappings) {
   let originalLine = 0,
     sourceIndex = 0
   let line = 0
+
   for (const lineMappings of mappings.split(';')) {
     let column = 0
+
     for (const segment of lineMappings.split(',')) {
       if (segment === '') continue
+
       const fields = []
       let shift = 0,
         value = 0
+
       for (const character of segment) {
         const digit = BASE64_VALUES.get(character)
+
         value += (digit & 31) << shift
         if (digit & 32) {
           shift += 5
@@ -99,6 +127,7 @@ function* decodeMappings(mappings) {
           shift = 0
         }
       }
+
       column += fields[0]
       if (fields.length >= 4) {
         sourceIndex += fields[1]
@@ -106,13 +135,16 @@ function* decodeMappings(mappings) {
         yield [line, column, sourceIndex, originalLine]
       }
     }
+
     line++
   }
 }
 
 const lineStarts = source => {
   const starts = [0]
+
   for (let index = source.indexOf('\n'); index !== -1; index = source.indexOf('\n', index + 1)) starts.push(index + 1)
+
   return starts
 }
 
@@ -127,8 +159,10 @@ export const linesRan = (scriptCoverage, source, file, { topLevelRan = false, wh
   const starts = lineStarts(source)
   const sourceMap = INLINE_SOURCE_MAP.exec(source)
   const byFile = new Map()
+
   if (sourceMap === null) {
     if (wholeWithoutMap) return new Map([[file, '*']])
+
     // A top-level line where a function starts (a `['labels/webgl2', () => …]` entry, an expectation's `r => [`)
     // belongs to that function: it ran when the function ran in this check, or before the first check.
     const nestedFunctions = scriptCoverage.functions
@@ -137,38 +171,54 @@ export const linesRan = (scriptCoverage, source, file, { topLevelRan = false, wh
       .sort((a, b) => a.start - b.start)
     let nextFunction = 0
     const lines = new Set()
+
     starts.forEach((start, index) => {
       const end = starts[index + 1] ?? source.length
       const startingHere = []
+
       while (nextFunction < nestedFunctions.length && nestedFunctions[nextFunction].start < end) startingHere.push(nestedFunctions[nextFunction++])
+
       const firstCharacter = source.slice(start, end).search(/\S/)
+
       if (firstCharacter === -1) return
+
       const { ran, topLevel } = at(start + firstCharacter)
+
       if (startingHere.length > 0 ? startingHere.some(nested => nested.ran) || (ran && !topLevel) : ran) lines.add(index + 1)
     })
+
     return new Map([[file, lines]])
   }
+
   const map = JSON.parse(Buffer.from(sourceMap[1], 'base64').toString('utf8'))
   const lineStates = new Map()
   const directory = path.dirname(path.join(ROOT, file))
   const sources = map.sources.map(source => {
     if (source.startsWith('file://')) return repositoryPath(fileURLToPath(source))
+
     return repositoryPath(path.isAbsolute(source) && existsSync(source) ? source : path.resolve(directory, map.sourceRoot ?? '', source))
   })
+
   for (const [line, column, sourceIndex, originalLine] of decodeMappings(map.mappings)) {
     const original = sources[sourceIndex]
+
     if (original === null || original === undefined) continue
+
     if (!lineStates.has(original)) lineStates.set(original, new Map())
+
     const states = lineStates.get(original)
     const { ran, topLevel, inFunctionNeverCalled } = at(starts[line] + column)
+
     // Bit 1: code inside a function ran. Bit 2: top-level code ran. Bit 4: a function that never ran.
     states.set(originalLine + 1, (states.get(originalLine + 1) ?? 0) | (ran ? (topLevel ? 2 : 1) : 0) | (inFunctionNeverCalled ? 4 : 0))
   }
+
   // `export function shapeText(`: the `export` is top-level code that ran, the function never did. A line where a
   // function that never ran starts counts as run only when code inside a function on it ran.
   for (const [original, states] of lineStates) {
     byFile.set(original, new Set([...states].filter(([, state]) => state & 1 || (state & 2 && !(state & 4))).map(([line]) => line)))
   }
+
   return byFile
 }
 
@@ -176,34 +226,46 @@ export const linesRan = (scriptCoverage, source, file, { topLevelRan = false, wh
 export const mergeLines = (into, byFile) => {
   for (const [file, lines] of byFile) {
     const existing = into.get(file)
+
     if (existing === '*' || lines === '*') into.set(file, '*')
     else if (existing === undefined) into.set(file, new Set(lines))
     else for (const line of lines) existing.add(line)
   }
+
   return into
 }
 
 /** `1-4,7,9-12` from a set of line numbers. */
 export const formatRanges = lines => {
   if (lines === '*') return '*'
+
   const sorted = [...lines].sort((a, b) => a - b)
   const parts = []
+
   for (let index = 0; index < sorted.length; index++) {
     const start = sorted[index]
+
     while (sorted[index + 1] === sorted[index] + 1) index++
+
     parts.push(start === sorted[index] ? `${start}` : `${start}-${sorted[index]}`)
   }
+
   return parts.join(',')
 }
 
 export const parseRanges = text => {
   if (text === '*') return '*'
+
   const lines = new Set()
+
   for (const part of text.split(',')) {
     if (part === '') continue
+
     const [start, end = start] = part.split('-').map(Number)
+
     for (let line = start; line <= end; line++) lines.add(line)
   }
+
   return lines
 }
 
@@ -221,11 +283,13 @@ export const contentHash = content => {
 export const fingerprint = content => {
   let inBlockComment = false
   let result = ''
+
   for (const rawLine of content.split('\n')) {
     const line = rawLine.trim()
     // Only whole-line comments are quiet: `/* note */ code()` is code. Inside a block comment every line starts
     // with `*` (the style here), so a `/*` in a template literal cannot hide the code lines after it.
     let quiet = line === '' || line.startsWith('//')
+
     if (inBlockComment && (line.startsWith('*') || line.endsWith('*/'))) {
       quiet = true
       inBlockComment = !line.includes('*/')
@@ -236,8 +300,10 @@ export const fingerprint = content => {
         inBlockComment = !line.includes('*/')
       }
     }
+
     result += quiet ? QUIET_LINE : createHash('sha1').update(line).digest('base64url').slice(0, LINE_FINGERPRINT_LENGTH)
   }
+
   return result
 }
 
@@ -265,6 +331,7 @@ export class CoverageRecorder {
     this.session.connect()
     await this.session.post('Profiler.enable')
     await this.session.post('Profiler.startPreciseCoverage', { callCount: true, detailed: true })
+
     return this
   }
 
@@ -274,17 +341,23 @@ export class CoverageRecorder {
    */
   instrument(browser) {
     const newContext = browser.newContext.bind(browser)
+
     browser.newContext = async (...options) => {
       const context = await newContext(...options)
       const contextNewPage = context.newPage.bind(context)
+
       context.newPage = async (...pageOptions) => this.attach(await contextNewPage(...pageOptions))
       const close = context.close.bind(context)
+
       context.close = async (...closeOptions) => {
         for (const entry of [...this.pages]) if (entry.page.context() === context) await this.collect(entry)
+
         return close(...closeOptions)
       }
+
       return context
     }
+
     return browser
   }
 
@@ -292,9 +365,12 @@ export class CoverageRecorder {
     const session = await page.context().newCDPSession(page)
     const entry = { page, session, workers: new Map() }
     const pendingReplies = new Map()
+
     session.on('Target.receivedMessageFromTarget', ({ message }) => {
       const reply = JSON.parse(message)
+
       if (reply.id === undefined || !pendingReplies.has(reply.id)) return
+
       pendingReplies.get(reply.id).resolve(reply)
       pendingReplies.delete(reply.id)
     })
@@ -303,9 +379,11 @@ export class CoverageRecorder {
       const send = (method, params = {}) =>
         new Promise(resolve => {
           const id = ++this.messageId
+
           pendingReplies.set(id, { sessionId, resolve })
           session.send('Target.sendMessageToTarget', { sessionId, message: JSON.stringify({ id, method, params }) }).catch(() => resolve({}))
         })
+
       try {
         if (targetInfo.type === 'worker') {
           await send('Profiler.enable')
@@ -319,10 +397,13 @@ export class CoverageRecorder {
     session.on('Target.detachedFromTarget', ({ sessionId }) => {
       // A worker the page terminated (a StrictMode remount, a replaced style) took its coverage with it
       const worker = entry.workers.get(sessionId)
+
       if (worker !== undefined) this.lostWorkers.add(worker.url)
+
       entry.workers.delete(sessionId)
       for (const [id, pending] of pendingReplies) {
         if (pending.sessionId !== sessionId) continue
+
         pending.resolve({})
         pendingReplies.delete(id)
       }
@@ -334,34 +415,43 @@ export class CoverageRecorder {
 
     // Take the coverage before it goes: closing, navigating and reloading discard the page's scripts.
     const close = page.close.bind(page)
+
     page.close = async (...options) => {
       await this.collect(entry)
+
       return close(...options)
     }
     for (const method of ['goto', 'reload', 'goBack', 'goForward']) {
       const original = page[method].bind(page)
+
       page[method] = async (...options) => {
         await this.take(entry)
         entry.workers.clear() // they end with the document, after their coverage was taken
+
         return original(...options)
       }
     }
+
     return page
   }
 
   async take(entry) {
     try {
       const { result } = await entry.session.send('Profiler.takePreciseCoverage')
+
       this.collected.push(...result)
     } catch {}
+
     for (const { url, send } of entry.workers.values()) {
       const reply = await send('Profiler.takePreciseCoverage')
+
       if (reply.result !== undefined) this.collected.push(...reply.result.result.map(script => ({ ...script, worker: url })))
     }
   }
 
   async collect(entry) {
     if (!this.pages.delete(entry)) return
+
     await this.take(entry)
     entry.workers.clear() // they end with the page, after their coverage was taken
   }
@@ -381,11 +471,14 @@ export class CoverageRecorder {
     this.lostWorkers = new Set()
     this.checkStartedMilliseconds = Date.now()
     const { result } = await this.session.post('Profiler.takePreciseCoverage')
+
     if (this.ranBeforeChecks !== undefined) return
+
     // What the Node scripts ran before the first check (their setup) counts for every check
     this.ranBeforeChecks = new Map()
     for (const script of result) {
       if (!this.scripts.has(script.url)) continue
+
       this.ranBeforeChecks.set(
         script.url,
         new Set(script.functions.filter(coverage => coverage.ranges[0].count > 0).map(coverage => coverage.ranges[0].startOffset)),
@@ -400,34 +493,54 @@ export class CoverageRecorder {
    */
   async endCheck() {
     const { result: node } = await this.session.post('Profiler.takePreciseCoverage')
+
     for (const entry of [...this.pages]) await this.take(entry)
+
     const byFile = new Map()
+
     for (const script of node) {
       const file = this.scripts.get(script.url)
+
       if (file === undefined) continue
+
       const ranBeforeChecks = this.ranBeforeChecks?.get(script.url)
+
       mergeLines(byFile, linesRan(script, readFileSync(path.join(ROOT, file), 'utf8'), file, { topLevelRan: true, wholeWithoutMap: false, ranBeforeChecks }))
     }
+
     const workersSeen = new Set(this.collected.map(script => script.worker).filter(Boolean))
     const browserFiles = new Set()
+
     for (const script of this.collected) {
       const file = this.origin === null ? null : scriptPath(script.url, this.origin)
+
       if (file === null) continue
+
       browserFiles.add(file)
       const source = await this.source(script.url)
+
       if (source === null) continue
+
       // A sibling of a terminated worker ran its scripts too, but maybe not the same lines: count them whole
       const lines = linesRan(script, source, file)
+
       mergeLines(byFile, this.lostWorkers.has(script.worker) ? new Map([...lines.keys()].map(key => [key, '*'])) : lines)
     }
+
     const lost = [...this.lostWorkers].find(url => !workersSeen.has(url))
+
     if (lost !== undefined) byFile.incomplete = `a terminated worker (${lost}) left no coverage`
+
     const edited = [...byFile.keys()].find(file => {
       const since = browserFiles.has(file) ? this.checkStartedMilliseconds : performance.timeOrigin
+
       return statSync(path.join(ROOT, file)).mtimeMs > since
     })
+
     if (edited !== undefined) byFile.incomplete ??= `${edited} was edited during the run`
+
     this.collected = []
+
     return byFile
   }
 
@@ -441,6 +554,7 @@ export class CoverageRecorder {
           .catch(() => null),
       )
     }
+
     return this.sources.get(url)
   }
 }

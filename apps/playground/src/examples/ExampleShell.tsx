@@ -30,6 +30,7 @@ const requestedDate = new Date(searchParams.get('date') ?? Number.NaN)
 const date = Number.isNaN(requestedDate.getTime()) ? undefined : requestedDate
 /** `?time=HH:MM`: local solar time at the example's starting view, on the UTC day of `?date`, or today. */
 const requestedTimeOfDay = parseTimeOfDay(searchParams.get('time'))
+
 /** `?timings`: GPU timestamps (where the device has them), for the examples that show per-pass times. */
 export const trackTimestamp = searchParams.has('timings')
 /** `?shafts`: the sun shadows (clouds) shadow the haze too, for light shafts. */
@@ -46,12 +47,14 @@ declare global {
 
 const initialDate = (view: CameraView): Date => {
   const startView = cameraFromParams(view)
+
   return requestedTimeOfDay === null ? (date ?? new Date()) : dateAtLocalSolarHours(requestedTimeOfDay, startView.center[0], date)
 }
 
 const InitialView = ({ view, onEarth }: { view: CameraView; onEarth?: (earth: EarthImpl) => void }) => {
   const camera = useThree(state => state.camera)
   const earth = useEarth()
+
   useLayoutEffect(() => {
     setCameraView(camera, cameraFromParams(view))
     window.earth = earth // the browser checks read earth.inspect()
@@ -59,6 +62,7 @@ const InitialView = ({ view, onEarth }: { view: CameraView; onEarth?: (earth: Ea
     onEarth?.(earth)
     // Once: the camera is the user's after this
   }, [camera, earth])
+
   return null
 }
 
@@ -66,6 +70,7 @@ const InitialView = ({ view, onEarth }: { view: CameraView; onEarth?: (earth: Ea
 const ShellControls = ({ create, ...props }: ComponentProps<typeof EarthControls> & { create?: (earth: EarthImpl) => CameraController }) => {
   const earth = useEarth()
   const [globe] = useState(() => create?.(earth))
+
   return <EarthControls globe={globe} {...props} />
 }
 
@@ -163,6 +168,7 @@ export const ExampleShell = ({
   const [longitudeDegrees, setLongitudeDegrees] = useState(() => cameraFromParams(camera).center[0])
   // The browser checks clear the map of the sidebar and the time bar (`?details=0`, or `setExampleDetailsHidden`).
   const [detailsHidden, setDetailsHidden] = useState(hideDetails)
+
   useEffect(() => {
     window.setExampleDetailsHidden = setDetailsHidden
   }, [])
@@ -177,13 +183,18 @@ export const ExampleShell = ({
     setEarth(mounted)
     onEarth?.(mounted)
   }
+
   // The slider reads local solar time where the camera came to rest: follow it after each move.
   useEffect(() => {
     if (!earth) return
+
     const follow = () => setLongitudeDegrees(current => cameraLongitude(earth, current))
+
     earth.addEventListener('moveend', follow)
+
     return () => earth.removeEventListener('moveend', follow)
   }, [earth])
+
   return (
     <EarthProvider date={dateOverride ?? sunDate}>
       <PluginProvider>

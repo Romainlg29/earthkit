@@ -72,9 +72,11 @@ export const Terrain = ({
         imageryCompositionBudgetMilliseconds,
         exaggeration,
       })
+
       earth.setTerrain(terrain)
       // With frameloop="demand", tile loads and queued imagery compositions still get their frames.
       const removeFrameRequestListener = terrain.addFrameRequestListener(() => invalidateLatest())
+
       return {
         layer: terrain,
         release() {
@@ -88,6 +90,7 @@ export const Terrain = ({
 
   useLayoutEffect(() => {
     if (built.current === null) return
+
     built.current.layer.exaggeration = exaggeration
     invalidateLatest()
   }, [built, exaggeration, invalidateLatest])

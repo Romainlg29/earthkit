@@ -47,7 +47,9 @@ export class TerrainStyle {
 
   constructor({ color, roughness = 1 }: TerrainStyleOptions) {
     if (!Number.isFinite(roughness) || roughness < 0 || roughness > 1) throw new Error(`TerrainStyle: roughness must be between 0 and 1, got ${roughness}.`)
+
     const expression = typeof color === 'string' && Object.hasOwn(TERRAIN_STYLE_PRESETS, color) ? TERRAIN_STYLE_PRESETS[color as TerrainStylePreset] : color
+
     this.expression = parseTerrainExpression(expression, 'color')
     this.colorNode = compileTerrainColor(this.expression)
     this.roughness = roughness
@@ -56,7 +58,9 @@ export class TerrainStyle {
   /** Builds one terrain tile's material. Bound, so it can be passed on as is. */
   readonly material: MaterialFactory = (): Material => {
     const material = new MeshStandardNodeMaterial({ roughness: this.roughness, metalness: 0 })
+
     material.colorNode = this.colorNode
+
     return material
   }
 }

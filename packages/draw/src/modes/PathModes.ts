@@ -48,7 +48,9 @@ export class PointMode extends DrawMode {
   override click(event: DrawPointerEvent): void {
     const context = this.context
     const ground = event.geographic
+
     if (context === null || ground === null) return
+
     context.create([
       { type: 'Feature', id: context.createId(), properties: { ...this.properties }, geometry: { type: 'Point', coordinates: this.rememberGround(ground) } },
     ])
@@ -117,8 +119,11 @@ export abstract class PathMode extends DrawMode {
   /** True when a tap at `event` lands on the vertex at `index`. */
   protected hits(event: DrawPointerEvent, index: number): boolean {
     const vertex = this.vertices[index]
+
     if (vertex === undefined || this.context === null) return false
+
     const screen = this.context.project(vertex)
+
     return screen !== null && Math.hypot(screen.x - event.screen.xPixels, screen.y - event.screen.yPixels) <= hitTolerancePixels(event.pointerType)
   }
 
@@ -129,15 +134,22 @@ export abstract class PathMode extends DrawMode {
 
   override click(event: DrawPointerEvent): void {
     const context = this.context
+
     if (context === null) return
+
     if (this.completes(event)) {
       this.finish()
+
       return
     }
+
     // A tap on the last vertex of a feature too short to finish places nothing (a double tap's second tap).
     if (this.vertices.length > 0 && this.hits(event, this.vertices.length - 1)) return
+
     const ground = event.geographic
+
     if (ground === null) return
+
     this.vertices.push(this.rememberGround(ground))
     this.vertexHeights.push(ground[2])
     context.changed()
@@ -150,8 +162,11 @@ export abstract class PathMode extends DrawMode {
 
   override hover(event: DrawPointerEvent): void {
     const ground = event.geographic
+
     if (ground === null && this.hoverPosition === null) return
+
     const next = this.rememberGround(ground)
+
     this.hoverPosition = next
     if (this.vertices.length > 0) this.context?.changed()
   }
@@ -159,33 +174,45 @@ export abstract class PathMode extends DrawMode {
   override keyDown(event: KeyboardEvent): boolean {
     if (event.key === 'Escape' && this.vertices.length > 0) {
       this.cancel()
+
       return true
     }
+
     if (event.key === 'Enter' && this.vertices.length >= this.minimumVertices) {
       this.finish()
+
       return true
     }
+
     if (event.key === 'Backspace' && this.vertices.length > 0) {
       this.undo()
+
       return true
     }
+
     return false
   }
 
   override finish(): void {
     const context = this.context
+
     if (context === null || this.vertices.length < this.minimumVertices) return
+
     const height = this.heightMeters
     let geometry: LineString | Polygon | MultiPolygon
+
     if (height !== undefined && height > 0) {
       // The terrain under each vertex sampled now (finer tiles may have loaded since its tap), else the height remembered
       // for it (its tap's), else the tap's height kept with the vertex.
       const bases = this.vertices.map(([longitude, latitude], index) =>
         context.heights.heightAt(longitude, latitude, this.vertexHeights[index] ?? 0, { immediate: true }),
       )
+
       geometry = this.toMesh([...this.vertices], bases, height)
     } else geometry = this.toGeometry([...this.vertices])
+
     const feature: DrawFeature = { type: 'Feature', id: context.createId(), properties: this.featureProperties(), geometry }
+
     this.vertices.length = 0
     this.vertexHeights.length = 0
     context.create([feature])
@@ -194,6 +221,7 @@ export abstract class PathMode extends DrawMode {
 
   override cancel(): void {
     if (this.vertices.length === 0) return
+
     this.vertices.length = 0
     this.vertexHeights.length = 0
     this.context?.changed()
@@ -206,18 +234,23 @@ export abstract class PathMode extends DrawMode {
 
   override status(): DrawModeStatus {
     if (this.vertices.length === 0) return IDLE_STATUS
+
     return { drawing: true, vertexCount: this.vertices.length, canFinish: this.vertices.length >= this.minimumVertices, canUndo: true }
   }
 
   override overlay(content: OverlayContent): void {
     const context = this.context
+
     if (context === null || this.vertices.length === 0) return
+
     const withHover = this.hoverPosition === null ? this.vertices : [...this.vertices, this.hoverPosition]
     const feature: DrawFeature = { type: 'Feature', id: IN_PROGRESS_ID, properties: { ...this.properties }, geometry: this.inProgressGeometry(withHover) }
     const style = context.style(feature, { selected: false, drawing: true })
+
     content.features.push({ feature, style })
     this.vertices.forEach((position, index) => {
       const closing = this.closesOnVertex(index)
+
       content.handles.push({
         position,
         radiusPixels: closing ? style.vertexRadiusPixels + 2 : style.vertexRadiusPixels,

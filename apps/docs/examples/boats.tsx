@@ -26,6 +26,7 @@ const METERS_PER_DEGREE_LATITUDE = 111_132
 /** A point some metres east and north of the centre. */
 const offset = (eastMeters: number, northMeters: number) => {
   const metersPerDegreeLongitude = METERS_PER_DEGREE_LATITUDE * Math.cos((LATITUDE * Math.PI) / 180)
+
   return { position: [LONGITUDE + eastMeters / metersPerDegreeLongitude, LATITUDE + northMeters / METERS_PER_DEGREE_LATITUDE] as [number, number] }
 }
 
@@ -42,6 +43,7 @@ const rateOfTurn = (speedMetersPerSecond: number, radiusMeters: number) => {
 const motorboatPaint = new MeshStandardNodeMaterial({ color: '#b8202f', roughness: 0.5 })
 const trawlerPaint = new MeshStandardNodeMaterial({ color: '#1d3557', roughness: 0.5 })
 const wheelhousePaint = new MeshStandardNodeMaterial({ color: '#f2f0ea', roughness: 0.4 })
+
 // Compiled in the background: the boats show a few frames late instead of freezing the page as they appear.
 for (const paint of [motorboatPaint, trawlerPaint, wheelhousePaint]) compileInBackground(paint, { onlyBeforeFirstDraw: true })
 
@@ -76,6 +78,7 @@ const Hull = ({
 export default function Boats() {
   const [speed, setSpeed] = useState(9)
   const froude = speed / Math.sqrt(9.81 * 11)
+
   return (
     <EarthProvider initialView={{ center: [LONGITUDE, LATITUDE, 0], distanceMeters: 350, headingDegrees: 20, pitchDegrees: -55 }}>
       <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>

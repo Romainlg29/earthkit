@@ -17,11 +17,15 @@ import { CloudsContext } from './context.js'
  */
 export const CloudShadows = (): null => {
   const clouds = use(CloudsContext)
+
   if (clouds === null) throw new Error('<CloudShadows> must sit inside <Clouds>.')
+
   useLayoutEffect(() => {
     // `setSettings` replaces: keep the parent's settings.
     clouds.setSettings({ ...clouds.settings, shadows: true })
+
     return () => clouds.setSettings({ ...clouds.settings, shadows: false })
   }, [clouds])
+
   return null
 }

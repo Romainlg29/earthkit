@@ -40,6 +40,7 @@ const Scene = () => {
     setCameraView(camera, { center: point, distanceMeters: 0.05, headingDegrees: 0, pitchDegrees: -1 })
     const right = new Vector3(1, 0, 0).applyQuaternion(camera.quaternion)
     const summit = toCartesian(point)
+
     return {
       a: summit.clone().addScaledVector(right, -SEPARATION_METERS / 2),
       b: summit.clone().addScaledVector(right, SEPARATION_METERS / 2),
@@ -58,8 +59,10 @@ const Scene = () => {
         camera.updateMatrixWorld()
         const project = (v: Vector3): [number, number] => {
           const ndc = v.clone().project(camera)
+
           return [((ndc.x + 1) / 2) * size.width, ((1 - ndc.y) / 2) * size.height]
         }
+
         return { red: project(a), blue: project(b) }
       },
       nudge: meters => {

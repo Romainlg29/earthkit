@@ -64,6 +64,7 @@ const PAGE_COVER_STYLE: ReadonlyArray<readonly [string, string]> = [
  */
 export const fullscreenSupported = (document: Document): boolean => {
   const target = document as FullscreenDocument
+
   return target.fullscreenEnabled || target.webkitFullscreenEnabled === true
 }
 
@@ -115,6 +116,7 @@ export class FullscreenControl extends MapControl<FullscreenControlState> {
 
   protected detach(): void {
     if (this.state.active) this.exit()
+
     this.document.removeEventListener('fullscreenchange', this.onFullscreenChange)
     this.document.removeEventListener('webkitfullscreenchange', this.onFullscreenChange)
   }
@@ -122,7 +124,9 @@ export class FullscreenControl extends MapControl<FullscreenControlState> {
   /** Makes the map fullscreen. Resolves once the browser agreed (covering the page is immediate). */
   enter = async (): Promise<void> => {
     if (this.isActive()) return
+
     const element = this.container as FullscreenElement
+
     if (fullscreenSupported(this.document)) {
       // The browser can refuse (a user gesture is needed), which leaves the page as it was
       try {
@@ -133,14 +137,17 @@ export class FullscreenControl extends MapControl<FullscreenControlState> {
     } else if (this.unsupported === 'fixed') {
       this.pageCovered = true
       const style = this.container.style
+
       this.styleBeforeCover = PAGE_COVER_STYLE.map(([property]) => ({
         property,
         value: style.getPropertyValue(property),
         priority: style.getPropertyPriority(property),
       }))
       for (const [property, value] of PAGE_COVER_STYLE) this.container.style.setProperty(property, value, 'important')
+
       this.document.addEventListener('keydown', this.onKeyDown)
     }
+
     this.changed()
   }
 
@@ -153,12 +160,15 @@ export class FullscreenControl extends MapControl<FullscreenControlState> {
         if (value === '') this.container.style.removeProperty(property)
         else this.container.style.setProperty(property, value, priority)
       }
+
       this.styleBeforeCover = []
       this.document.removeEventListener('keydown', this.onKeyDown)
     } else if (this.fullscreenElement() !== null) {
       const document = this.document as FullscreenDocument
+
       void (document.exitFullscreen?.() ?? document.webkitExitFullscreen?.())
     }
+
     this.changed()
   }
 
@@ -171,6 +181,7 @@ export class FullscreenControl extends MapControl<FullscreenControlState> {
   /** Leaves fullscreen and lets go for good. */
   override dispose(): void {
     if (this.isActive()) this.exit()
+
     super.dispose()
   }
 
@@ -180,6 +191,7 @@ export class FullscreenControl extends MapControl<FullscreenControlState> {
 
   protected fullscreenElement(): Element | null {
     const document = this.document as FullscreenDocument
+
     return document.fullscreenElement ?? document.webkitFullscreenElement ?? null
   }
 
@@ -197,6 +209,7 @@ export class FullscreenControl extends MapControl<FullscreenControlState> {
 
   protected computeState(): FullscreenControlState {
     const active = this.isActive()
+
     return {
       active,
       available: fullscreenSupported(this.document) || this.unsupported === 'fixed',

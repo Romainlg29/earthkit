@@ -23,13 +23,16 @@ const fakeEarth = () => {
     addEventListener: (_type: 'load', listener: () => void) => void listeners.add(listener),
     removeEventListener: (_type: 'load', listener: () => void) => void listeners.delete(listener),
   }
+
   earth.store = createStore({ instance: earth })
   const load = async (): Promise<void> => {
     earth.loaded = true
     for (const listener of listeners) listener()
+
     finish()
     await promise
   }
+
   return { earth: earth as unknown as Earth, load }
 }
 
@@ -39,6 +42,7 @@ const Status = () => {
 
 const Suspended = () => {
   useEarthLoaded({ suspend: true })
+
   return createElement('span', null, 'ready')
 }
 
@@ -47,6 +51,7 @@ describe('useEarthLoaded', () => {
     const { earth, load } = fakeEarth()
     const container = document.createElement('div')
     const root = createRoot(container)
+
     await act(async () => root.render(createElement(EarthContext, { value: earth }, createElement(Status))))
     expect(container.textContent).toBe('loading')
     await act(load)
@@ -59,6 +64,7 @@ describe('useEarthLoaded', () => {
     const container = document.createElement('div')
     const root = createRoot(container)
     const tree = createElement(EarthContext, { value: earth }, createElement(Suspense, { fallback: 'waiting' }, createElement(Suspended)))
+
     await act(async () => root.render(tree))
     expect(container.textContent).toBe('waiting')
     await act(load)

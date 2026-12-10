@@ -47,12 +47,15 @@ export const correctPositionForEllipsoid = (
   target = new Vector3(),
 ): Vector3 => {
   const radius = positionMeters.length()
+
   if (radius === 0) return target.set(0, 0, bottomRadiusMeters)
+
   const x = positionMeters.x / radius
   const y = positionMeters.y / radius
   const z = positionMeters.z / radius
   const radii = ellipsoidRadiiMeters
   const ellipsoidRadius = 1 / Math.sqrt((x * x) / radii.x ** 2 + (y * y) / radii.y ** 2 + (z * z) / radii.z ** 2)
+
   return target.set(x, y, z).multiplyScalar(radius - ellipsoidRadius + bottomRadiusMeters)
 }
 
@@ -76,9 +79,12 @@ const radialScratch = /*#__PURE__*/ new Vector3()
  */
 export const getEllipsoidToAtmosphereRotation = (positionMeters: Vector3, ellipsoidRadiiMeters: Vector3, target = new Quaternion()): Quaternion => {
   if (positionMeters.lengthSq() === 0) return target.identity()
+
   const radii = ellipsoidRadiiMeters
+
   normalScratch.set(positionMeters.x / radii.x ** 2, positionMeters.y / radii.y ** 2, positionMeters.z / radii.z ** 2).normalize()
   radialScratch.copy(positionMeters).normalize()
+
   return target.setFromUnitVectors(normalScratch, radialScratch)
 }
 
@@ -157,6 +163,7 @@ export const OVERCAST_DIFFUSE_TRANSMITTANCE = 0.25
  */
 export const getOvercastSkyIlluminance = (sky: number, sunOnHorizontal: number, skyFactor: number, sunOcclusion: number): number => {
   const overcast = (sky + sunOnHorizontal * skyFactor) * OVERCAST_DIFFUSE_TRANSMITTANCE
+
   return sky + (overcast - sky) * sunOcclusion
 }
 
@@ -239,6 +246,7 @@ export class AtmosphereContext {
     this.standInSky = standInSky
     this.model = new AtmosphereModel(parameters)
     const radii = parameters.ellipsoidRadiiMeters
+
     this.inverseSquaredRadii = vec3((LENGTH_UNIT_METERS / radii.x) ** 2, (LENGTH_UNIT_METERS / radii.y) ** 2, (LENGTH_UNIT_METERS / radii.z) ** 2)
     this.sunShadowMap = new SunShadowMap(radii)
     this.skyLayerMap = new SkyLayerMap(radii)
@@ -277,8 +285,11 @@ export class AtmosphereContext {
     let lastFollowed: Camera | undefined
     const update = (frame: NodeFrame): void => {
       const followed = camera ?? frame.camera
+
       if (followed == null) return
+
       if (frame === lastFrame && frame.renderId === lastRenderId && followed === lastFollowed) return
+
       lastFrame = frame
       lastRenderId = frame.renderId
       lastFollowed = followed
@@ -289,10 +300,12 @@ export class AtmosphereContext {
       getEllipsoidToAtmosphereRotation(cameraPositionScratch, this.parameters.ellipsoidRadiiMeters, rotationScratch)
       directionRotation.value.setFromMatrix4(matrixScratch.makeRotationFromQuaternion(rotationScratch))
     }
+
     // Whichever of them a shader uses keeps all three current.
     positionKilometers.onRenderUpdate(update)
     atmospherePosition.onRenderUpdate(update)
     directionRotation.onRenderUpdate(update)
+
     return { positionKilometers, atmospherePosition, directionRotation }
   }
 
@@ -302,6 +315,7 @@ export class AtmosphereContext {
    */
   prepare(renderer: Renderer): void {
     const filterable = renderer.hasFeature('float32-filterable')
+
     this.model.hardwareFiltering = filterable
     this.textures.setHardwareFiltering(filterable)
   }
@@ -314,6 +328,7 @@ export class AtmosphereContext {
   /** CPU counterpart of `toAtmosphereFrame`, for an ECEF position in metres. Returns kilometres. */
   toAtmosphereFrameKilometers(positionECEFMeters: Vector3, target = new Vector3()): Vector3 {
     const { ellipsoidRadiiMeters, bottomRadiusMeters } = this.parameters
+
     return correctPositionForEllipsoid(positionECEFMeters, ellipsoidRadiiMeters, bottomRadiusMeters, target).divideScalar(LENGTH_UNIT_METERS)
   }
 
@@ -325,6 +340,7 @@ export class AtmosphereContext {
     const radius = positionKilometers.length().toConst()
     const direction = positionKilometers.div(radius).toConst()
     const ellipsoidRadius = inverseSqrt(direction.mul(direction).dot(this.inverseSquaredRadii))
+
     return direction.mul(radius.sub(ellipsoidRadius).add(this.model.bottomRadiusKilometers))
   }
 
@@ -355,9 +371,11 @@ export class AtmosphereContext {
     const moonSky = moonlit('sky', this.skyLuminanceFactor)
     const clearSky = sky.mul(this.skyLuminanceFactor).add(moonSky).toConst()
     const fallbackSky = unattenuated.mul(FALLBACK_SKY_SHARE)
+
     if (options.overcast === false) {
       return { sun: this.fromTextures(ready, sun.mul(this.sunLuminanceFactor), unattenuated), sky: this.fromTextures(ready, clearSky, fallbackSky), moon }
     }
+
     // Under an overcast, the covered share of the sky gives the deck's diffuse light (`getOvercastSkyIlluminance`): the
     // sun's and the Moon's light on the deck pass through it as skylight.
     const skyFactor = (normal ?? up).dot(up).mul(0.5).add(0.5)
@@ -366,6 +384,7 @@ export class AtmosphereContext {
       .mul(max(up.dot(this.sunDirection), 0))
       .add(moon.mul(max(up.dot(this.nightSky.moonDirection), 0)))
     const overcastSky = clearSky.add(onHorizontal.mul(skyFactor)).mul(OVERCAST_DIFFUSE_TRANSMITTANCE)
+
     return {
       sun: this.fromTextures(ready, sun.mul(this.sunLuminanceFactor), unattenuated),
       sky: this.fromTextures(ready, mix(clearSky, overcastSky, this.sunOcclusion), fallbackSky),
@@ -401,6 +420,7 @@ export class AtmosphereContext {
     // Under an overcast, the haze is lit by the deck: towards its light, as much as the air hides (an even sky's limit).
     const clear = between.radiance.add(moonlit).mul(this.skyLuminanceFactor)
     const overcast = this.getOvercastRadiance(positionKilometers).mul(vec3(1).sub(transmittance))
+
     return {
       transmittance: select(ready, transmittance, vec3(1)),
       radiance: select(ready, mix(clear, overcast, this.getSeenOcclusion(camera)), vec3(0)),
@@ -416,12 +436,15 @@ export class AtmosphereContext {
   getOvercastRadiance(positionKilometers: Node<'vec3'>): Node<'vec3'> {
     return Fn(() => {
       const radiance = vec3(0).toVar()
+
       If(this.sunOcclusion.greaterThan(0), () => {
         const { sun, sky, moon } = this.getSunAndSkyIlluminance(positionKilometers, undefined, { overcast: false })
         const up = this.ellipsoidNormal(positionKilometers).toConst()
         const onHorizontal = sun.mul(max(up.dot(this.sunDirection), 0)).add(moon.mul(max(up.dot(this.nightSky.moonDirection), 0)))
+
         radiance.assign(sky.add(onHorizontal).mul(OVERCAST_DIFFUSE_TRANSMITTANCE / Math.PI))
       })
+
       return radiance
     })() as Node<'vec3'>
   }
@@ -432,6 +455,7 @@ export class AtmosphereContext {
    */
   getSeenOcclusion(camera: AtmosphereCameraNodes): Node<'float'> {
     const altitude = camera.atmospherePosition.length().sub(this.model.bottomRadiusKilometers)
+
     return this.sunOcclusion.mul(float(1).sub(smoothstep(this.overcastTopKilometers.sub(0.5), this.overcastTopKilometers, altitude)))
   }
 
@@ -454,6 +478,7 @@ export class AtmosphereContext {
     const unattenuated = this.model.solarIrradianceWattsPerSquareMeterNanometer.mul(this.sunLuminanceFactor)
     const ready = this.texturesReady.greaterThan(0.5)
     const clear = sky.radiance.add(this.getMoonlitSkyRadiance(position, direction, directionRotation)).mul(this.skyLuminanceFactor)
+
     // Under an overcast, the covered share of the sky is the deck's underside.
     return select(ready, mix(clear, this.getOvercastRadiance(positionKilometers), this.sunOcclusion), unattenuated.mul(FALLBACK_SKY_SHARE / Math.PI))
   }
@@ -481,9 +506,11 @@ export class AtmosphereContext {
   protected whenMoonlit(light: () => Node<'vec3'>): Node<'vec3'> {
     return Fn(() => {
       const moonlit = vec3(0).toVar()
+
       If(this.texturesReady.greaterThan(0.5).and(this.moonlightOn), () => {
         moonlit.assign(light().mul(this.nightSky.moonlight))
       })
+
       return moonlit
     })() as Node<'vec3'>
   }
@@ -494,6 +521,7 @@ export class AtmosphereContext {
    */
   protected fromTextures(ready: Node<'bool'>, lit: Node<'vec3'>, fallback: Node<'vec3'>): Node<'vec3'> {
     if (this.standInSky === null) return select(ready, lit, fallback)
+
     return select(ready, mix(lit, fallback, this.standInSky.share), fallback)
   }
 
@@ -505,12 +533,14 @@ export class AtmosphereContext {
   /** Factor from sky radiance to scaled luminance. */
   get skyLuminanceFactor(): Node<'vec3'> {
     const value = this.parameters.skyRadianceToLuminanceLumensPerWatt
+
     return vec3(value.x, value.y, value.z).mul(this.parameters.getLuminanceScale())
   }
 
   /** Factor from sun radiance or irradiance to scaled luminance or illuminance. */
   get sunLuminanceFactor(): Node<'vec3'> {
     const value = this.parameters.sunRadianceToLuminanceLumensPerWatt
+
     return vec3(value.x, value.y, value.z).mul(this.parameters.getLuminanceScale())
   }
 
@@ -520,10 +550,12 @@ export class AtmosphereContext {
    */
   getAerialPerspectiveVolume(camera: Camera): AerialPerspectiveVolume {
     let volume = this.volumes.get(camera)
+
     if (volume === undefined) {
       volume = new AerialPerspectiveVolume(this, camera)
       this.volumes.set(camera, volume)
     }
+
     return volume
   }
 
@@ -535,10 +567,13 @@ export class AtmosphereContext {
   /** Undoes `retainAerialPerspectiveVolume`; the last release frees the camera's volume. */
   releaseAerialPerspectiveVolume(camera: Camera): void {
     const references = (this.volumeReferences.get(camera) ?? 0) - 1
+
     if (references > 0) {
       this.volumeReferences.set(camera, references)
+
       return
     }
+
     this.volumeReferences.delete(camera)
     this.volumes.get(camera)?.dispose()
     this.volumes.delete(camera)
@@ -549,6 +584,7 @@ export class AtmosphereContext {
     this.textures.dispose()
     this.standInSky?.dispose()
     for (const volume of this.volumes.values()) volume.dispose()
+
     this.volumes.clear()
     this.volumeReferences.clear()
     this.sunShadowMap.dispose()

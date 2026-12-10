@@ -35,6 +35,7 @@ const context = await browser.newContext({ viewport: { width: 1280, height: 720 
 const measure = async (camera, atmosphere) => {
   const page = await context.newPage()
   const errors = []
+
   page.on('pageerror', error => errors.push(String(error)))
   page.on('console', message => {
     if (message.type() === 'error') errors.push(message.text())
@@ -45,6 +46,7 @@ const measure = async (camera, atmosphere) => {
   await page.waitForFunction(
     () => {
       const inspection = window.earth?.inspect()
+
       return inspection?.loaded === true && (inspection.atmosphere?.ready ?? true)
     },
     null,
@@ -54,23 +56,29 @@ const measure = async (camera, atmosphere) => {
   const times = await page.evaluate(async count => {
     const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve))
     const result = []
+
     for (let frame = 0; frame < count + 3; frame++) {
       window.earth.requestFrame()
       await nextFrame()
       await nextFrame()
       const milliseconds = await window.renderer.resolveTimestampsAsync('render')
+
       // The first frames compile pipelines.
       if (frame >= 3 && typeof milliseconds === 'number' && milliseconds > 0) result.push(milliseconds)
     }
+
     return result
   }, frames)
+
   await page.close()
   times.sort((a, b) => a - b)
+
   return { gpuMillisecondsMedian: times.length === 0 ? null : times[(times.length - 1) >> 1], frames: times.length, errors }
 }
 
 const round = value => (value === null ? null : Math.round(value * 100) / 100)
 const results = []
+
 for (const [index, view] of VIEWS.entries()) {
   // Alternate which setting goes first, so that warming up does not favour one.
   const first = await measure(view.camera, index % 2 === 0)
@@ -80,6 +88,7 @@ for (const [index, view] of VIEWS.entries()) {
     withAtmosphere.gpuMillisecondsMedian !== null && without.gpuMillisecondsMedian !== null
       ? withAtmosphere.gpuMillisecondsMedian - without.gpuMillisecondsMedian
       : null
+
   results.push({
     view: view.name,
     camera: view.camera,
@@ -91,5 +100,6 @@ for (const [index, view] of VIEWS.entries()) {
     errors: [...withAtmosphere.errors, ...without.errors],
   })
 }
+
 console.log(JSON.stringify({ renderer: gpu ? 'gpu' : 'swiftshader', data: live ? 'live' : 'fixtures', results }, null, 1))
 await browser.close()

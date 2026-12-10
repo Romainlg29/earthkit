@@ -29,6 +29,7 @@ export type PaddingPixels = number | Partial<ViewPadding>
  */
 export const toViewPadding = (padding: PaddingPixels | undefined): ViewPadding => {
   if (typeof padding === 'number') return { topPixels: padding, rightPixels: padding, bottomPixels: padding, leftPixels: padding }
+
   return {
     topPixels: padding?.topPixels ?? 0,
     rightPixels: padding?.rightPixels ?? 0,
@@ -108,28 +109,42 @@ export const cubicBezier = (x1: number, y1: number, x2: number, y2: number): ((t
   const sampleX = (t: number) => ((ax * t + bx) * t + cx) * t
   const sampleY = (t: number) => ((ay * t + by) * t + cy) * t
   const slopeX = (t: number) => (3 * ax * t + 2 * bx) * t + cx
+
   return (time: number) => {
     if (time <= 0) return 0
+
     if (time >= 1) return 1
+
     // Newton's method, then bisection where the slope is too flat.
     let t = time
+
     for (let iteration = 0; iteration < 8; iteration++) {
       const error = sampleX(t) - time
+
       if (Math.abs(error) < 1e-7) return sampleY(t)
+
       const slope = slopeX(t)
+
       if (Math.abs(slope) < 1e-6) break
+
       t -= error / slope
     }
+
     let low = 0
     let high = 1
+
     t = time
     for (let iteration = 0; iteration < 40; iteration++) {
       const x = sampleX(t)
+
       if (Math.abs(x - time) < 1e-7) break
+
       if (x < time) low = t
       else high = t
+
       t = (low + high) / 2
     }
+
     return sampleY(t)
   }
 }
@@ -205,8 +220,10 @@ export type CenterPath = (amount: number) => GeographicTuple
 export const mercatorCenterPath = (from: GeographicTuple, to: GeographicTuple): CenterPath => {
   const start = toMercatorMeters(from[0], from[1])
   const end = toMercatorMeters(from[0] + wrapLongitudeDegrees(to[0] - from[0]), to[1])
+
   return amount => {
     if (amount >= 1) return [to[0], to[1]]
+
     return fromMercatorMeters(MathUtils.lerp(start.xMeters, end.xMeters, amount), MathUtils.lerp(start.yMeters, end.yMeters, amount))
   }
 }
@@ -219,21 +236,27 @@ export const greatCircleCenterPath = (from: GeographicTuple, to: GeographicTuple
   const unit = ([longitudeDegrees, latitudeDegrees]: GeographicTuple) => {
     const longitude = MathUtils.degToRad(longitudeDegrees)
     const latitude = MathUtils.degToRad(latitudeDegrees)
+
     return [Math.cos(latitude) * Math.cos(longitude), Math.cos(latitude) * Math.sin(longitude), Math.sin(latitude)] as const
   }
   const a = unit(from)
   const b = unit(to)
   const angle = Math.acos(Math.min(1, Math.max(-1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2])))
+
   // Nearly the same point, or exactly opposite (no single great circle): the map's straight line.
   if (angle < 1e-9 || Math.PI - angle < 1e-6) return mercatorCenterPath(from, to)
+
   const sine = Math.sin(angle)
+
   return amount => {
     if (amount >= 1) return [to[0], to[1]]
+
     const weightA = Math.sin((1 - amount) * angle) / sine
     const weightB = Math.sin(amount * angle) / sine
     const x = weightA * a[0] + weightB * b[0]
     const y = weightA * a[1] + weightB * b[1]
     const z = weightA * a[2] + weightB * b[2]
+
     return [MathUtils.radToDeg(Math.atan2(y, x)), MathUtils.radToDeg(Math.atan2(z, Math.hypot(x, y)))]
   }
 }
@@ -245,6 +268,7 @@ export const greatCircleCenterPath = (from: GeographicTuple, to: GeographicTuple
 export const mercatorDistancePixels = (from: GeographicTuple, to: GeographicTuple, zoom: number): number => {
   const start = toMercatorMeters(from[0], from[1])
   const end = toMercatorMeters(from[0] + wrapLongitudeDegrees(to[0] - from[0]), to[1])
+
   return Math.hypot(end.xMeters - start.xMeters, end.yMeters - start.yMeters) / zoomToMercatorMetersPerPixel(zoom)
 }
 
@@ -292,22 +316,29 @@ export const createFlightPath = ({
   const w1 = w0 / 2 ** zoomChange
   const u1 = distancePixels
   let rho = curve
+
   if (minimumZoomChange !== undefined && u1 > 0) {
     const widestPixels = w0 / 2 ** Math.min(minimumZoomChange, 0, zoomChange)
+
     rho = Math.sqrt((widestPixels / u1) * 2)
   }
+
   const rho2 = rho * rho
   /** r(0) at the start, r(1) at the end: the curve's parameter where the view is w0 and w1 wide. */
   const r = (end: 0 | 1) => {
     const b = (w1 * w1 - w0 * w0 + (end === 1 ? -1 : 1) * rho2 * rho2 * u1 * u1) / (2 * (end === 1 ? w1 : w0) * rho2 * u1)
+
     return Math.log(Math.sqrt(b * b + 1) - b)
   }
   const r0 = r(0)
   const length = (r(1) - r0) / rho
+
   if (Math.abs(u1) < 1e-6 || !Number.isFinite(length)) {
     // No pan: zoom only, exponentially.
     if (Math.abs(w0 - w1) < 1e-6) return { length: 0, curve: rho, centerAmount: () => 1, zoomChange: s => (s > 0 ? zoomChange : 0) }
+
     const direction = w1 < w0 ? -1 : 1
+
     return {
       length: Math.abs(Math.log(w1 / w0)) / rho,
       curve: rho,
@@ -316,6 +347,7 @@ export const createFlightPath = ({
       zoomChange: s => -(direction * rho * s) / Math.LN2,
     }
   }
+
   return {
     length,
     curve: rho,
@@ -338,6 +370,7 @@ export const createFlightPath = ({
 export const flightDurationSeconds = (path: FlightPath, { speed = 1.2, screenSpeed }: Pick<FlyToOptions, 'speed' | 'screenSpeed'>): number => {
   // Divided by the curvature actually flown, which `minimumZoom` may have replaced.
   const velocity = screenSpeed !== undefined ? screenSpeed / path.curve : speed
+
   return path.length / velocity
 }
 
@@ -369,7 +402,9 @@ export const fitBoundsOnMap = (
 ): { center: GeographicTuple; zoom: number } | null => {
   const availableWidth = widthPixels - padding.leftPixels - padding.rightPixels
   const availableHeight = heightPixels - padding.topPixels - padding.bottomPixels
+
   if (availableWidth <= 0 || availableHeight <= 0) return null
+
   // East unwrapped past west, so a box across the antimeridian stays one box.
   const eastDegrees = bounds.eastDegrees < bounds.westDegrees ? bounds.eastDegrees + 360 : bounds.eastDegrees
   const southWest = toMercatorMeters(bounds.westDegrees, bounds.southDegrees)
@@ -382,16 +417,19 @@ export const fitBoundsOnMap = (
   let maximumX = -Infinity
   let minimumY = Infinity
   let maximumY = -Infinity
+
   for (const x of [southWest.xMeters, northEast.xMeters]) {
     for (const y of [southWest.yMeters, northEast.yMeters]) {
       const right = x * cosine - y * sine
       const up = x * sine + y * cosine
+
       minimumX = Math.min(minimumX, right)
       maximumX = Math.max(maximumX, right)
       minimumY = Math.min(minimumY, up)
       maximumY = Math.max(maximumY, up)
     }
   }
+
   // Metres per pixel that fit both sides; zoom from it.
   const metersPerPixel = Math.max((maximumX - minimumX) / availableWidth, (maximumY - minimumY) / availableHeight)
   const zoom = Math.min(maximumZoom, metersPerPixel > 0 ? Math.log2(zoomToMercatorMetersPerPixel(0) / metersPerPixel) : Infinity)
@@ -405,5 +443,6 @@ export const fitBoundsOnMap = (
   const centerUp = (minimumY + maximumY) / 2 + extraDown * pixelMeters
   const x = centerRight * cosine + centerUp * sine
   const y = -centerRight * sine + centerUp * cosine
+
   return { center: fromMercatorMeters(x, y), zoom }
 }

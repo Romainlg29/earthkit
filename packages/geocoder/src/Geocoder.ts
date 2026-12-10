@@ -169,16 +169,21 @@ export class Geocoder extends EventDispatcher<GeocoderEventMap> implements Earth
     this.name = options.name ?? 'geocoder'
     this.providers = Array.isArray(options.provider) ? [...(options.provider as readonly GeocoderService[])] : [options.provider as GeocoderService]
     if (this.providers.length === 0) throw new Error('Geocoder: no provider; pass one in `provider`, for example `new PhotonProvider({ url })`.')
+
     const names = new Set<string>()
+
     for (const provider of this.providers) {
       if (names.has(provider.name)) throw new Error(`Geocoder: two providers are named "${provider.name}"; give one another \`name\` in its options.`)
+
       names.add(provider.name)
     }
+
     if (options.reverseOnClick === true && !this.providers.some(provider => provider.reverse !== undefined)) {
       throw new Error(
         `Geocoder: \`reverseOnClick\` needs a provider that can reverse geocode, and none of ${this.providers.map(provider => provider.name).join(', ')} can; add one with a \`reverse\` method (all bundled providers have one).`,
       )
     }
+
     this.state = {
       query: '',
       status: 'idle',
@@ -199,9 +204,11 @@ export class Geocoder extends EventDispatcher<GeocoderEventMap> implements Earth
     if (this.options.reverseOnClick === true) {
       context.addEventListener('click', event => {
         const position = event.geographic
+
         if (position !== null) void this.reverse(position)
       })
     }
+
     context.onDispose(() => {
       this.earth = null
     })
@@ -214,8 +221,10 @@ export class Geocoder extends EventDispatcher<GeocoderEventMap> implements Earth
     this.reverseNumber++
     // Answers in flight are dropped: nothing is loading any more.
     if (this.state.status === 'loading') this.setState({ status: this.state.results.length > 0 ? 'success' : 'idle' })
-    if (this.state.reverse.status === 'loading')
+
+    if (this.state.reverse.status === 'loading') {
       this.setState({ reverse: { ...this.state.reverse, status: this.state.reverse.results.length > 0 ? 'success' : 'idle' } })
+    }
   }
 
   /** Forgets the cached answers, for example after a provider's data changed. */
@@ -225,6 +234,7 @@ export class Geocoder extends EventDispatcher<GeocoderEventMap> implements Earth
 
   inspect(): unknown {
     const { query, status, results, selected, open } = this.state
+
     return {
       query,
       status,
@@ -243,6 +253,7 @@ export class Geocoder extends EventDispatcher<GeocoderEventMap> implements Earth
   /** Calls `listener` on each change of state, and returns the function that stops it. */
   subscribe = (listener: GeocoderStateListener): (() => void) => {
     this.listeners.add(listener)
+
     return () => this.listeners.delete(listener)
   }
 
@@ -259,13 +270,17 @@ export class Geocoder extends EventDispatcher<GeocoderEventMap> implements Earth
    */
   setQuery(query: string): void {
     if (query === this.state.query) return
+
     this.cancelSearch()
     this.closedByUser = false
     const typed = query.trim().length >= this.minimumQueryLength && this.providers.some(provider => provider.autocomplete)
+
     if (!typed) {
       this.setState({ query, status: 'idle', results: NO_RESULTS, resultsQuery: query, activeIndex: -1, open: false, error: null })
+
       return
     }
+
     this.setState({ query, activeIndex: -1 })
     this.debounceTimer = setTimeout(() => {
       this.debounceTimer = null
@@ -281,6 +296,7 @@ export class Geocoder extends EventDispatcher<GeocoderEventMap> implements Earth
     this.cancelSearch()
     this.closedByUser = false
     if (query !== this.state.query) this.setState({ query, activeIndex: -1 })
+
     return this.runSearch(query, false)
   }
 
@@ -290,8 +306,10 @@ export class Geocoder extends EventDispatcher<GeocoderEventMap> implements Earth
     // `search` numbered its search before its first await.
     const number = this.searchNumber
     const results = await searching
+
     // A newer search or a clear since: leave them be.
     if (number !== this.searchNumber || results[0] === undefined) return null
+
     return this.select(results[0])
   }
 
@@ -302,6 +320,7 @@ export class Geocoder extends EventDispatcher<GeocoderEventMap> implements Earth
   /** Stops the pending search as you type and the requests in flight. */
   protected cancelSearch(): void {
     if (this.debounceTimer !== null) clearTimeout(this.debounceTimer)
+
     this.debounceTimer = null
     this.searchController?.abort()
     this.searchController = null
@@ -312,13 +331,18 @@ export class Geocoder extends EventDispatcher<GeocoderEventMap> implements Earth
     const number = ++this.searchNumber
     const trimmed = query.trim()
     const providers = autocomplete ? this.providers.filter(provider => provider.autocomplete) : this.providers
+
     if (trimmed.length < this.minimumQueryLength || providers.length === 0) {
       this.setState({ status: 'idle', results: NO_RESULTS, resultsQuery: query, activeIndex: -1, open: false, error: null })
+
       return []
     }
+
     const controller = new AbortController()
+
     this.searchController = controller
     if (this.state.status !== 'loading') this.setState({ status: 'loading' })
+
     const options: GeocoderSearchOptions = {
       signal: controller.signal,
       limit: this.options.limit ?? 5,
@@ -329,12 +353,15 @@ export class Geocoder extends EventDispatcher<GeocoderEventMap> implements Earth
     }
     const settled = await Promise.allSettled(providers.map(provider => this.searchProvider(provider, trimmed, options)))
     const results = settled.flatMap(outcome => (outcome.status === 'fulfilled' ? outcome.value : []))
+
     if (number !== this.searchNumber) return results
+
     this.searchController = null
     const failures = settled.flatMap((outcome, index) =>
       outcome.status === 'rejected' && !isAbortError(outcome.reason) ? [{ error: toError(outcome.reason), provider: providers[index]?.name ?? '' }] : [],
     )
     const failed = failures.length === providers.length
+
     this.setState({
       status: failed ? 'error' : 'success',
       results: failed ? NO_RESULTS : results,
@@ -344,7 +371,9 @@ export class Geocoder extends EventDispatcher<GeocoderEventMap> implements Earth
       error: failed ? (failures[0]?.error ?? null) : null,
     })
     for (const failure of failures) this.dispatchEvent({ type: 'error', query, ...failure })
+
     if (!failed) this.dispatchEvent({ type: 'results', query, results, autocomplete })
+
     return results
   }
 
@@ -358,29 +387,40 @@ export class Geocoder extends EventDispatcher<GeocoderEventMap> implements Earth
       options.language ?? '',
       proximity === null || proximity === undefined ? null : [proximity[0].toFixed(2), proximity[1].toFixed(2)],
     ])
+
     if (provider.cacheable === false) return provider.search(query, options)
+
     const cached = this.cache.get(key)
+
     if (cached !== undefined) {
       // Most recently used last.
       this.cache.delete(key)
       this.cache.set(key, cached)
+
       return cached
     }
+
     const results = await provider.search(query, options)
     const size = this.options.cacheSize ?? 64
+
     if (size > 0) {
       this.cache.set(key, results)
       while (this.cache.size > size) this.cache.delete(this.cache.keys().next().value as string)
     }
+
     return results
   }
 
   /** The view's centre when zoomed in enough for `proximity`, or null. */
   protected proximity(): GeographicTuple | null {
     const earth = this.earth
+
     if (this.options.proximity === false || earth === null || !earth.camera.ready) return null
+
     const view = earth.camera.readEllipsoidView()
+
     if (view.zoom < (this.options.proximityMinimumZoom ?? 9)) return null
+
     return [view.center[0], view.center[1]]
   }
 
@@ -389,21 +429,28 @@ export class Geocoder extends EventDispatcher<GeocoderEventMap> implements Earth
   /** Picks a result for the arrow keys (`aria-activedescendant`), -1 for none, and shows the list. */
   setActiveIndex(index: number): void {
     const activeIndex = index >= 0 && index < this.state.results.length ? index : -1
-    if (activeIndex !== this.state.activeIndex || (activeIndex >= 0 && !this.state.open))
+
+    if (activeIndex !== this.state.activeIndex || (activeIndex >= 0 && !this.state.open)) {
       this.setState({ activeIndex, open: activeIndex >= 0 ? true : this.state.open })
+    }
   }
 
   /** Moves the picked result down (1) or up (-1), wrapping around, and shows the list. */
   moveActive(step: number): void {
     const count = this.state.results.length
+
     if (count === 0) return
+
     if (!this.state.open) {
       this.closedByUser = false
       this.setState({ open: true, activeIndex: step > 0 ? 0 : count - 1 })
+
       return
     }
+
     const from = this.state.activeIndex
     const next = from < 0 ? (step > 0 ? 0 : count - 1) : (((from + step) % count) + count) % count
+
     this.setState({ activeIndex: next })
   }
 
@@ -427,6 +474,7 @@ export class Geocoder extends EventDispatcher<GeocoderEventMap> implements Earth
   handleKeyDown(event: GeocoderKeyboardEvent): boolean {
     // Keys typed into an input method editor (Japanese, Chinese) belong to it.
     if (event.isComposing === true || event.nativeEvent?.isComposing === true) return false
+
     switch (event.key) {
       case 'ArrowDown':
         this.moveActive(1)
@@ -437,16 +485,20 @@ export class Geocoder extends EventDispatcher<GeocoderEventMap> implements Earth
       case 'Enter':
         if (this.state.open && this.state.activeIndex >= 0) this.select()
         else if (this.state.query.trim() !== '') void this.submit()
+
         break
       case 'Escape':
         if (this.state.open) this.close()
         else if (this.state.query !== '') this.clear()
         else return false
+
         break
       default:
         return false
     }
+
     event.preventDefault()
+
     return true
   }
 
@@ -457,7 +509,9 @@ export class Geocoder extends EventDispatcher<GeocoderEventMap> implements Earth
    */
   select(target: GeocoderResult | number = this.state.activeIndex): GeocoderResult | null {
     const result = typeof target === 'number' ? this.state.results[target] : target
+
     if (result === undefined) return null
+
     this.cancelSearch()
     this.setState({
       selected: result,
@@ -467,7 +521,9 @@ export class Geocoder extends EventDispatcher<GeocoderEventMap> implements Earth
       status: this.state.status === 'loading' ? 'success' : this.state.status,
     })
     if (this.options.flyTo !== false) void this.flyTo(result, this.options.flyTo === true ? undefined : this.options.flyTo)
+
     this.dispatchEvent({ type: 'select', result })
+
     return result
   }
 
@@ -477,9 +533,12 @@ export class Geocoder extends EventDispatcher<GeocoderEventMap> implements Earth
    */
   flyTo(result: GeocoderResult, options: GeocoderFlyToOptions = {}): Promise<boolean> {
     const earth = this.earth
+
     if (earth === null) return Promise.resolve(false)
+
     const merged = { ...DEFAULT_FIT, ...options }
     let moved: Promise<boolean>
+
     if (result.bounds === null) {
       // A point: its centre at `pointZoom`, with the heading, pitch and `linear` of a fit (padding needs an extent).
       const change = {
@@ -488,11 +547,14 @@ export class Geocoder extends EventDispatcher<GeocoderEventMap> implements Earth
         ...(merged.headingDegrees === undefined ? {} : { headingDegrees: merged.headingDegrees }),
         ...(merged.pitchDegrees === undefined ? {} : { pitchDegrees: merged.pitchDegrees }),
       }
+
       moved = merged.linear === true ? earth.camera.easeTo(change, merged) : earth.camera.flyTo(change, merged)
     } else {
       moved = earth.camera.fitBounds(result.bounds, merged)
     }
+
     earth.requestFrame()
+
     return moved
   }
 
@@ -511,27 +573,35 @@ export class Geocoder extends EventDispatcher<GeocoderEventMap> implements Earth
    */
   async reverse(position: GeographicTuple): Promise<GeocoderResult[]> {
     const providers = this.providers.filter(provider => provider.reverse !== undefined)
-    if (providers.length === 0)
+
+    if (providers.length === 0) {
       throw new Error(
         `Geocoder.reverse: none of the providers (${this.providers.map(provider => provider.name).join(', ')}) can reverse geocode; add one with a \`reverse\` method.`,
       )
+    }
+
     this.reverseController?.abort()
     const controller = new AbortController()
+
     this.reverseController = controller
     const number = ++this.reverseNumber
     const point: GeographicTuple = [position[0], position[1]]
+
     this.setState({ reverse: { status: 'loading', position: point, results: this.state.reverse.results, error: null } })
     const earth = this.earth
     const zoom = earth?.camera.ready ? earth.camera.readEllipsoidView().zoom : undefined
     const options = { signal: controller.signal, limit: this.options.limit ?? 5, language: this.options.language, zoom }
     const settled = await Promise.allSettled(providers.map(provider => provider.reverse!(point, options)))
     const results = settled.flatMap(outcome => (outcome.status === 'fulfilled' ? outcome.value : []))
+
     if (number !== this.reverseNumber) return results
+
     this.reverseController = null
     const failures = settled.flatMap((outcome, index) =>
       outcome.status === 'rejected' && !isAbortError(outcome.reason) ? [{ error: toError(outcome.reason), provider: providers[index]?.name ?? '' }] : [],
     )
     const failed = failures.length === providers.length
+
     this.setState({
       reverse: {
         status: failed ? 'error' : 'success',
@@ -541,7 +611,9 @@ export class Geocoder extends EventDispatcher<GeocoderEventMap> implements Earth
       },
     })
     for (const failure of failures) this.dispatchEvent({ type: 'error', query: '', ...failure })
+
     if (!failed) this.dispatchEvent({ type: 'reverse', position: point, results })
+
     return results
   }
 }

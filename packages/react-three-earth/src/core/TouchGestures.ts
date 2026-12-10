@@ -76,10 +76,12 @@ export class TouchGestures {
     { clientX: 0, clientY: 0 },
     { clientX: 0, clientY: 0 },
   ]
+
   protected readonly frameStart: [Finger, Finger] = [
     { clientX: 0, clientY: 0 },
     { clientX: 0, clientY: 0 },
   ]
+
   protected readonly synthetic = new WeakSet<Event>()
   /** Fingers the controls never saw (a third finger): their events stay hidden until they lift. */
   protected readonly hiddenPointerIds = new Set<number>()
@@ -102,6 +104,7 @@ export class TouchGestures {
 
   detach(): void {
     if (this.element === null) return
+
     window.removeEventListener('pointerdown', this.handlePointerDown, { capture: true })
     window.removeEventListener('pointermove', this.handlePointerMove, { capture: true })
     window.removeEventListener('pointerup', this.handlePointerUp, { capture: true })
@@ -126,10 +129,14 @@ export class TouchGestures {
   takeFrame(): TwoFingerFrame | null {
     const ids = this.gesturePointerIds
     const element = this.element
+
     if (ids === null || element === null || this.mode === null) return null
+
     const first = this.fingers.get(ids[0])
     const second = this.fingers.get(ids[1])
+
     if (first === undefined || second === undefined) return null
+
     const rect = element.getBoundingClientRect()
     const frame: TwoFingerFrame = {
       mode: this.mode,
@@ -137,26 +144,36 @@ export class TouchGestures {
       current: [toScreenPoint(first, rect), toScreenPoint(second, rect)],
       heightPixels: rect.height,
     }
+
     copyFinger(first, this.frameStart[0])
     copyFinger(second, this.frameStart[1])
+
     return frame
   }
 
   protected pointerDown(event: PointerEvent): void {
     if (this.synthetic.has(event) || event.pointerType !== 'touch' || this.element === null) return
+
     if (!this.enabled && this.gesturePointerIds === null) return
+
     if (!(event.target instanceof Node) || !this.element.contains(event.target)) return
+
     this.fingers.set(event.pointerId, { clientX: event.clientX, clientY: event.clientY })
     if (this.gesturePointerIds !== null) {
       // A third finger: ignored, and hidden from the controls until it lifts.
       this.hiddenPointerIds.add(event.pointerId)
       event.stopImmediatePropagation()
+
       return
     }
+
     // The fingers the controls see: hidden ones (a third finger left from an earlier gesture) never count.
     const visibleIds = [...this.fingers.keys()].filter(id => !this.hiddenPointerIds.has(id))
+
     if (visibleIds.length !== 2) return
+
     const [firstId, secondId] = visibleIds as [number, number]
+
     this.gesturePointerIds = [firstId, secondId]
     this.mode = null
     this.handedBackPointerId = null
@@ -173,15 +190,21 @@ export class TouchGestures {
 
   protected pointerMove(event: PointerEvent): void {
     if (this.synthetic.has(event) || event.pointerType !== 'touch') return
+
     const finger = this.fingers.get(event.pointerId)
+
     if (finger === undefined) return
+
     finger.clientX = event.clientX
     finger.clientY = event.clientY
     if (this.hiddenPointerIds.has(event.pointerId)) {
       event.stopImmediatePropagation()
+
       return
     }
+
     if (this.gesturePointerIds === null) return
+
     event.stopImmediatePropagation()
     event.preventDefault()
     if (this.mode === null) this.mode = this.decideMode()
@@ -189,32 +212,44 @@ export class TouchGestures {
 
   protected pointerUp(event: PointerEvent): void {
     if (this.synthetic.has(event) || event.pointerType !== 'touch') return
+
     const finger = this.fingers.get(event.pointerId)
+
     if (finger === undefined) return
+
     finger.clientX = event.clientX
     finger.clientY = event.clientY
     this.fingers.delete(event.pointerId)
     if (this.hiddenPointerIds.delete(event.pointerId)) {
       event.stopImmediatePropagation()
+
       return
     }
+
     if (event.pointerId === this.handedBackPointerId) {
       // The controls' tap detection reads button 0 on lift: end the drag with a lift that is no tap.
       this.handedBackPointerId = null
       event.stopImmediatePropagation()
       this.dispatchSynthetic('pointerup', event.pointerId, finger)
+
       return
     }
+
     const ids = this.gesturePointerIds
+
     if (ids === null) return
+
     event.stopImmediatePropagation()
     if (event.pointerId !== ids[0] && event.pointerId !== ids[1]) return
+
     this.gesturePointerIds = null
     this.mode = null
     // One finger left on the glass: hand it back to the controls, from where it is now.
     const remainingId = event.pointerId === ids[0] ? ids[1] : ids[0]
     const remaining = this.fingers.get(remainingId)
+
     if (remaining === undefined) return
+
     this.handedBackPointerId = remainingId
     this.dispatchSynthetic('pointerdown', remainingId, remaining)
   }
@@ -231,9 +266,12 @@ export class TouchGestures {
     const dy1 = second.clientY - start1.clientY
     const travel0 = Math.hypot(dx0, dy0)
     const travel1 = Math.hypot(dx1, dy1)
+
     if (Math.max(travel0, travel1) < GESTURE_DECISION_PIXELS) return null
+
     // Each finger's move arrives as its own event: wait for the other one, unless it stays put (a twist).
     if (Math.min(travel0, travel1) < GESTURE_DECISION_PIXELS / 2 && Math.max(travel0, travel1) < 3 * GESTURE_DECISION_PIXELS) return null
+
     const spreadChange = Math.abs(fingerDistance(first, second) - fingerDistance(start0, start1))
     const vertical = Math.min(Math.abs(dy0), Math.abs(dy1))
     const tilting =
@@ -242,12 +280,15 @@ export class TouchGestures {
       Math.abs(dy0) > 1.5 * Math.abs(dx0) &&
       Math.abs(dy1) > 1.5 * Math.abs(dx1) &&
       spreadChange < 0.5 * vertical
+
     return tilting ? 'tilt' : 'transform'
   }
 
   protected dispatchSynthetic(type: 'pointerdown' | 'pointerup', pointerId: number, finger: Finger): void {
     const element = this.element
+
     if (element === null) return
+
     // button -1: no button changed, so the controls do not count it as a tap (double tap to zoom).
     const event = new PointerEvent(type, {
       pointerId,
@@ -260,6 +301,7 @@ export class TouchGestures {
       bubbles: true,
       cancelable: true,
     })
+
     this.synthetic.add(event)
     SYNTHETIC_TOUCH_EVENTS.add(event)
     try {
@@ -302,6 +344,7 @@ export const getScreenRay = (camera: Camera, point: ScreenPoint, target = ray): 
   camera.updateMatrixWorld()
   target.origin.setFromMatrixPosition(camera.matrixWorld)
   target.direction.set(point.x, point.y, 0.5).unproject(camera).sub(target.origin).normalize()
+
   return target
 }
 
@@ -321,16 +364,21 @@ const signedAngle = (from: Vector3, to: Vector3, axis: Vector3): number => {
 export const applyTwoFingerTransformOnPlane = (camera: Camera, plane: Plane, frame: TwoFingerFrame, limits: DistanceLimits = {}): boolean => {
   const [previous0, previous1, current0, current1] = planeHits
   const points = [frame.previous[0], frame.previous[1], frame.current[0], frame.current[1]]
+
   for (let index = 0; index < 4; index++) {
     if (getScreenRay(camera, points[index]!).intersectPlane(plane, planeHits[index]!) === null) return false
   }
+
   spanPrevious.subVectors(previous1, previous0)
   spanCurrent.subVectors(current1, current0)
   const currentLength = spanCurrent.length()
+
   if (currentLength < 1e-9) return false
+
   const normal = plane.normal
   let scale = spanPrevious.length() / currentLength
   const angle = signedAngle(spanCurrent, spanPrevious, normal)
+
   middlePrevious.addVectors(previous0, previous1).multiplyScalar(0.5)
   middleCurrent.addVectors(current0, current1).multiplyScalar(0.5)
   scale = clampScale(scale, Math.abs(plane.distanceToPoint(camera.position)), limits)
@@ -339,6 +387,7 @@ export const applyTwoFingerTransformOnPlane = (camera: Camera, plane: Plane, fra
   camera.position.sub(middleCurrent).applyQuaternion(scratchQuaternion).multiplyScalar(scale).add(middlePrevious)
   camera.quaternion.premultiply(scratchQuaternion)
   camera.updateMatrixWorld()
+
   return true
 }
 
@@ -352,6 +401,7 @@ export interface DistanceLimits {
 
 const clampScale = (scale: number, heightMeters: number, { minimumHeightMeters = 1, maximumHeightMeters = Infinity }: DistanceLimits): number => {
   if (heightMeters <= 0) return scale
+
   return MathUtils.clamp(scale, minimumHeightMeters / heightMeters, maximumHeightMeters / heightMeters)
 }
 
@@ -371,19 +421,26 @@ export const applyTwoFingerTransformOnGlobe = (camera: Camera, frame: TwoFingerF
   const [previous0, previous1, current0, current1] = globeHits
   const points = [frame.previous[0], frame.previous[1], frame.current[0], frame.current[1]]
   let allHit = true
+
   for (let index = 0; index < 4; index++) {
     if (WGS84_ELLIPSOID.intersectRay(getScreenRay(camera, points[index]!), globeHits[index]!) === null) allHit = false
   }
+
   const spreadPrevious = frame.previous[0].distanceTo(frame.previous[1])
   const spreadCurrent = frame.current[0].distanceTo(frame.current[1])
+
   if (!allHit) {
     if (spreadCurrent < 1e-9) return
+
     const altitude = camera.position.length() - WGS84_ELLIPSOID.radius.x
     const scale = clampScale(spreadPrevious / spreadCurrent, altitude, limits)
+
     camera.position.setLength(WGS84_ELLIPSOID.radius.x + altitude * scale)
     camera.updateMatrixWorld()
+
     return
   }
+
   // Pan: turn about the Earth's centre, taking the midpoint now under the fingers back to where it was.
   middlePrevious.addVectors(previous0, previous1).multiplyScalar(0.5)
   middleCurrent.addVectors(current0, current1).multiplyScalar(0.5)
@@ -397,17 +454,22 @@ export const applyTwoFingerTransformOnGlobe = (camera: Camera, frame: TwoFingerF
   spanPrevious.subVectors(previous1, previous0).projectOnPlane(upAtMiddle)
   spanCurrent.subVectors(current1, current0).projectOnPlane(upAtMiddle)
   const currentLength = spanCurrent.length()
+
   if (currentLength < 1e-9) {
     camera.updateMatrixWorld()
+
     return
   }
+
   const angle = signedAngle(spanCurrent, spanPrevious, upAtMiddle)
+
   scratchQuaternion.setFromAxisAngle(upAtMiddle, angle)
   camera.position.sub(middlePrevious).applyQuaternion(scratchQuaternion)
   camera.quaternion.premultiply(scratchQuaternion)
   // Pinch: towards or away from the midpoint.
   const height = Math.max(camera.position.dot(upAtMiddle), 0)
   const scale = clampScale(spanPrevious.length() / currentLength, height, limits)
+
   // Along the line to the midpoint, turning with the ground crossed: from far out, a pinch would otherwise come down
   // tilted sideways, and levelling it would spin the view.
   camera.position.add(middlePrevious)
@@ -415,7 +477,9 @@ export const applyTwoFingerTransformOnGlobe = (camera: Camera, frame: TwoFingerF
   // The height above was measured from the midpoint's tangent plane, which near the limb understates the
   // altitude: hold the zoom-out cap against the distance from the Earth's centre too.
   const maximumDistance = WGS84_ELLIPSOID.radius.x + (limits.maximumHeightMeters ?? Infinity)
+
   if (camera.position.length() > maximumDistance) camera.position.setLength(maximumDistance)
+
   camera.updateMatrixWorld()
 }
 
@@ -425,6 +489,7 @@ export const applyTwoFingerTransformOnGlobe = (camera: Camera, frame: TwoFingerF
  */
 export const getTiltRadians = (camera: Camera, up: Vector3): number => {
   const forward = scratchVector.set(0, 0, -1).transformDirection(camera.matrixWorld)
+
   return Math.acos(MathUtils.clamp(-forward.dot(up), -1, 1))
 }
 
@@ -443,7 +508,9 @@ export const applyTwoFingerTilt = (camera: Camera, frame: TwoFingerFrame, pivot:
   const requested = (travel * Math.PI) / 2
   const tilt = getTiltRadians(camera, up)
   const angle = MathUtils.clamp(tilt + requested, 0, maximumTiltRadians) - tilt
+
   if (angle === 0) return
+
   right.set(1, 0, 0).transformDirection(camera.matrixWorld)
   scratchQuaternion.setFromAxisAngle(right, angle)
   camera.position.sub(pivot).applyQuaternion(scratchQuaternion).add(pivot)

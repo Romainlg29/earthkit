@@ -35,6 +35,7 @@ export interface ScreenOffset {
 export const anchorFraction = (anchor: ScreenAnchor): { x: number; y: number } => {
   const x = anchor === 'left' || anchor.endsWith('-left') ? 0 : anchor === 'right' || anchor.endsWith('-right') ? 1 : 0.5
   const y = anchor.startsWith('top') ? 0 : anchor.startsWith('bottom') ? 1 : 0.5
+
   return { x, y }
 }
 
@@ -66,8 +67,11 @@ export const anchoredTransform = (
   const left = Math.round(point.xPixels + offset.xPixels)
   const top = Math.round(point.yPixels + offset.yPixels)
   let transform = `translate(${left}px, ${top}px) translate(${-x * 100}%, ${-y * 100}%)`
+
   if (tiltDegrees !== 0) transform += ` rotateX(${round(tiltDegrees)}deg)`
+
   if (rotationDegrees !== 0) transform += ` rotateZ(${round(rotationDegrees)}deg)`
+
   return transform
 }
 
@@ -85,6 +89,7 @@ export const anchoredTransform = (
  */
 export const anchorTransformOrigin = (anchor: ScreenAnchor): string => {
   const { x, y } = anchorFraction(anchor)
+
   return `${x * 100}% ${y * 100}%`
 }
 
@@ -110,6 +115,7 @@ export const anchorRotation = (
 ): { rotationDegrees: number; tiltDegrees: number } => {
   const rotationOnMap = rotationAlignment === 'map'
   const pitchOnMap = pitchAlignment === 'map' || (pitchAlignment === 'auto' && rotationOnMap)
+
   return {
     rotationDegrees: rotationOnMap ? rotationDegrees - headingDegrees : rotationDegrees,
     // Pitch -90 looks straight down: no tilt. Clamped short of edge-on, where the element would vanish.

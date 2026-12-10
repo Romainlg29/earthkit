@@ -22,10 +22,13 @@ declare const process: { memoryUsage(): { heapUsed: number } }
 declare const gc: (() => void) | undefined
 
 const collect = (): number => {
-  if (typeof gc !== 'function')
+  if (typeof gc !== 'function') {
     throw new Error('expectNoAllocations needs node --expose-gc: run the tests through `vitest run`, whose package config passes it.')
+  }
+
   gc()
   gc()
+
   return process.memoryUsage().heapUsed
 }
 
@@ -35,12 +38,17 @@ const collect = (): number => {
  */
 const measure = (fn: () => void, iterations: number): number => {
   let grown = 0
+
   for (let done = 0; done < iterations; done += CHUNK_CALLS) {
     const before = process.memoryUsage().heapUsed
+
     for (let index = 0; index < CHUNK_CALLS; index++) fn()
+
     const delta = process.memoryUsage().heapUsed - before
+
     if (delta > 0) grown += delta
   }
+
   return grown
 }
 
@@ -56,13 +64,17 @@ const measure = (fn: () => void, iterations: number): number => {
 export const expectNoAllocations = (fn: () => void, iterations = MINIMUM_ITERATIONS): void => {
   const calls = Math.max(iterations, MINIMUM_ITERATIONS)
   const warmupEnd = performance.now() + WARMUP_MILLISECONDS
+
   for (let index = 0; index < WARMUP_CALLS || performance.now() < warmupEnd; index++) fn()
+
   let grown = 0
+
   for (let window = 0; window < WINDOWS; window++) {
     collect()
     grown = measure(fn, calls)
     if (grown <= NOISE_BYTES) return
   }
+
   throw new Error(
     `expected no allocations, but ${calls} calls grew the heap by ${grown} bytes (${(grown / calls).toFixed(1)} per call), in each of ${WINDOWS} windows. Reuse objects and arrays across calls instead of creating them.`,
   )

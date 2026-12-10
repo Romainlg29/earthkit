@@ -19,6 +19,7 @@ const sourceCandidates = (packageName, key) => {
   const candidates = [`${name}.ts`, `${name}.tsx`, `${name}/index.ts`, `${name}/index.tsx`]
 
   if (name === 'react') candidates.unshift('react/index.tsx', 'react/index.ts')
+
   if (name.endsWith('/react')) candidates.unshift(`${name}.tsx`)
 
   return candidates.map(candidate => join(base, candidate))
@@ -44,6 +45,7 @@ for (const entry of readdirSync(join(workspaceDirectory, 'packages'))) {
 // Only the files the JSDoc lint rules cover (the jsPlugins override of .oxlintrc.json) are checked: the documentation PRs add their files there
 const expandBraces = pattern => {
   const match = pattern.match(/\{([^{}]*)\}/)
+
   return match ? match[1].split(',').flatMap(option => expandBraces(pattern.replace(match[0], option))) : [pattern]
 }
 const globToRegExp = glob =>

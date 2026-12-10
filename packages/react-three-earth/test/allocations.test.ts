@@ -19,6 +19,7 @@ const renderer = { getSize: (target: { set(x: number, y: number): void }) => tar
 describe('expectNoAllocations', () => {
   it('passes for a function that allocates nothing', () => {
     let sum = 0
+
     expectNoAllocations(() => {
       sum += 1
     })
@@ -27,6 +28,7 @@ describe('expectNoAllocations', () => {
 
   it('fails for a function that allocates an object per call', () => {
     const kept: unknown[] = []
+
     expect(() =>
       expectNoAllocations(() => {
         kept.length = 0
@@ -40,11 +42,13 @@ describe('allocation-free hot paths', () => {
   const restingCamera = () => {
     const earth = new Earth({ view: '3d' })
     const camera = new PerspectiveCamera(60, WIDTH_PIXELS / HEIGHT_PIXELS, 1, 1e8)
+
     earth.camera.setCamera(camera)
     earth.camera.setViewportSize(WIDTH_PIXELS, HEIGHT_PIXELS)
     setCameraView(camera, { center: [8, 47], distanceMeters: 50_000, headingDegrees: 30, pitchDegrees: -45 })
     earth.camera.setLimits({ minimumZoom: 2, maximumZoom: 18 })
     earth.update(camera, renderer, 1 / 60)
+
     return { earth, camera }
   }
 
@@ -53,6 +57,7 @@ describe('allocation-free hot paths', () => {
     const motion = new CameraMotionDetector()
     const events = new EarthEventTracker()
     const state = { cameraMoved: false, busy: false }
+
     expectNoAllocations(() => {
       earth.camera.advanceAnimation(0)
       earth.camera.applyLimits()
@@ -67,6 +72,7 @@ describe('allocation-free hot paths', () => {
   // alone once it does not: it then fails to say so. https://github.com/romainlg29/earthkit/issues/346
   it('the camera: a whole `earth.update` at rest still allocates', () => {
     const { earth, camera } = restingCamera()
+
     expect(() => expectNoAllocations(() => void earth.update(camera, renderer, 1 / 60), 2_000)).toThrow('expected no allocations')
   })
 
@@ -74,10 +80,12 @@ describe('allocation-free hot paths', () => {
     const cameraPosition = toCartesian([0, 0, 400_000], new Vector3())
     const points = Array.from({ length: 64 }, (_, index) => toCartesian([index * 5.6 - 180, index - 32, 0], new Vector3()))
     const camera = new PerspectiveCamera(60, 4 / 3, 1, 1e8)
+
     camera.position.copy(cameraPosition)
     camera.lookAt(0, 0, 0)
     camera.updateMatrixWorld()
     const frustum = new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+
     expectNoAllocations(() => {
       for (const point of points) if (!isOccludedByEllipsoid(cameraPosition, point)) frustum.containsPoint(point)
     }, 2_000)
@@ -88,6 +96,7 @@ describe('allocation-free hot paths', () => {
     const compositor = new ImageryCompositor()
     const target = compositor.createTarget(4)
     const task = () => {}
+
     expectNoAllocations(() => {
       compositor.runBeforeNextRender(task)
       compositor.render(renderer)
@@ -100,6 +109,7 @@ describe('allocation-free hot paths', () => {
     const candidates = Array.from({ length: 200 }, (_, index): PlacementCandidate => {
       const x = (index % 20) * 38 + 10
       const y = Math.floor(index / 20) * 50 + 10
+
       return {
         key: `label-${index % 150}`,
         xPixels: x,
@@ -124,6 +134,7 @@ describe('allocation-free hot paths', () => {
         match: null,
       }
     })
+
     expectNoAllocations(() => {
       placement.place(candidates, WIDTH_PIXELS, HEIGHT_PIXELS)
       // No time passes: V8 boxes a fractional number in the call and the division (16 bytes a frame, inherent), so only
@@ -139,6 +150,7 @@ describe('sortInPlace', () => {
       const items = Array.from({ length: trial }, (_, index) => ({ key: Math.floor(Math.random() * 20), index }))
       const compare = (a: { key: number; index: number }, b: { key: number; index: number }) => a.key - b.key || a.index - b.index
       const expected = [...items].sort(compare)
+
       sortInPlace(items, compare)
       expect(items).toEqual(expected)
     }

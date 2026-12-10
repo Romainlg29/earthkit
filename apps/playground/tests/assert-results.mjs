@@ -13,6 +13,7 @@ const recorder = await new CoverageRecorder({ scripts: [import.meta.filename] })
 const results = JSON.parse(readFileSync(new URL('../test-results/results.json', import.meta.url), 'utf8'))
 // A run of some checks (the default, or named ones) skips the others: only a full run reports them missing.
 let selection = { every: true }
+
 try {
   selection = JSON.parse(readFileSync(new URL('../test-results/selection.json', import.meta.url), 'utf8'))
 } catch {}
@@ -536,6 +537,7 @@ const expectations = {
   ),
   'camera and events with fixtures': r => {
     const angle = (a, b) => Math.abs(((((a - b + 180) % 360) + 360) % 360) - 180)
+
     return [
       ['unproject then project lands within 1 px', r.worstProjectErrorPixels < 1],
       ['unproject lands on the terrain queryTerrainElevation reports (within 1 m)', r.worstElevationErrorMeters < 1],
@@ -598,6 +600,7 @@ const expectations = {
       angle(flight.view.headingDegrees, r.target.headingDegrees) < 0.01 &&
       Math.abs(flight.view.pitchDegrees - pitchDegrees) < 0.01
     const click = r.clicks[0]
+
     return [
       ['flyTo Tokyo → Paris ends at the requested view on the globe', endsAt(r.globe, -50)],
       ['flyTo Tokyo → Paris ends at the requested view on the flat map', endsAt(r.flat, -90)],
@@ -640,6 +643,7 @@ const expectations = {
   'sdf shapes plugin, far, atmosphere on': r => {
     const near = results.find(other => other.check === 'sdf shapes plugin, near, atmosphere on')
     const saturation = sample => sample[0] - sample[2]
+
     return [['hazed with distance: less saturated far away than near', near !== undefined && saturation(r.samples[0]) < saturation(near.samples[0]) - 20]]
   },
   'sdf shapes plugin, 2d': r => [
@@ -648,6 +652,7 @@ const expectations = {
   ],
   'sdf shapes plugin, webgl2': r => {
     const webgpu = results.find(other => other.check === 'sdf shapes plugin, near, atmosphere off')
+
     return [
       [
         'WebGL2 draws the same shape as WebGPU',
@@ -659,6 +664,7 @@ const expectations = {
   'style layer types, webgpu': r => styleLayerExpectations(r),
   'style layer types, webgl2': r => {
     const webgpu = results.find(other => other.check === 'style layer types, webgpu')
+
     return [
       ...styleLayerExpectations(r),
       ['WebGL2 draws the same glow as WebGPU', webgpu !== undefined && Math.abs(r.magentaShare - webgpu.magentaShare) <= webgpu.magentaShare * 0.1],
@@ -674,6 +680,7 @@ const expectations = {
   'render passes and draped layers, webgpu': r => effectExpectations(r, { glowIsMagenta: true }),
   'render passes and draped layers, webgl2': r => {
     const webgpu = results.find(other => other.check === 'render passes and draped layers, webgpu')
+
     return [
       ...effectExpectations(r, { glowIsMagenta: true }),
       [
@@ -723,6 +730,7 @@ const expectations = {
       `heatmap layers, ${name}`,
       r => {
         const webgpu = results.find(other => other.check === 'heatmap layers, 2d')
+
         return [
           ['the quake heatmap draws, with its red core', r.heatShare > 0.02 && r.redShare > (name === '3d' ? 0.0001 : 0.005)],
           ['the sensor heatmap draws in its own magenta ramp', r.magentaShare > 0.0005],
@@ -752,6 +760,7 @@ const expectations = {
       r => {
         const live = entry => entry.calls === 1
         const countOf = (disposals, kind) => disposals.filter(entry => entry.kind === kind).length
+
         return [
           ['terrain, imagery and the plugin are in place after the first mount', r.first.terrain && r.first.imageryOnTerrain === 1 && r.first.plugins === 1],
           [
@@ -784,6 +793,7 @@ const expectations = {
   ],
   'sdf shapes plugin, strict mode': r => {
     const plain = results.find(other => other.check === 'sdf shapes plugin, near, atmosphere off')
+
     return [
       [
         'one shape, one pipeline, no error',
@@ -797,6 +807,7 @@ const expectations = {
 /** The `?glow` layers as drawn: glow along primary roads only, stripes of both blues in the lakes. */
 const styleLayerExpectations = r => {
   const magenta = ([red, green, blue]) => red > 110 && blue > 80 && red > green + 60 && blue > green + 40
+
   return [
     ['the glow covers part of the map (over 3 % magenta pixels)', r.magentaShare > 0.03],
     ['beside a primary road: glow', magenta(r.samples[0])],
@@ -809,6 +820,7 @@ const styleLayerExpectations = r => {
 const effectExpectations = (r, { glowIsMagenta }) => {
   const pink = ([red, green, blue]) => (glowIsMagenta ? red > 110 && blue > 80 && red > green + 60 && blue > green + 40 : red > green + 30 && blue > green + 15)
   const pluginPasses = inspection => inspection.renderPasses.filter(pass => pass.name !== 'fxaa')
+
   return [
     [
       'the vignette darkens the corners (by over 15 %) and leaves the middle',
@@ -881,13 +893,16 @@ const screenLabels = (r, textShare = 0.005) => [
   ...(textShare === null ? [] : [['red pins and the blue summit disc draw', r.redPixels > 20 && r.bluePixels > 20]]),
   ['a feature query at a label answers its town', r.queryAtLabel !== null && r.queryAtLabel.names[0] === r.queryAtLabel.text],
 ]
+
 for (const name of ['top-down', 'pitched', 'webgl2', 'strict mode']) expectations[`screen-space labels, ${name}`] = r => screenLabels(r)
+
 // The haze covers the text colour: no text-pixel count, but the same placement as without it.
 expectations['screen-space labels, atmosphere on'] = r => screenLabels(r, null)
 // Unlit on the flat map: the same placement as the top-down globe, thinner text against the grey land.
 expectations['screen-space labels, 2d'] = r => screenLabels(r, 0.002)
 // Place names in other scripts: each shows, reported as the style gives it, and draws text.
 const SCRIPT_NAMES = ['القاهرة', 'תל אביב', 'شارع السلام 12', 'Haifa (חיפה)', 'नई दिल्ली', 'ถนนสุขุมวิท']
+
 for (const name of ['top-down', 'webgl2']) {
   expectations[`script labels, ${name}`] = r => [
     ['every script label shows, with its text in reading order', SCRIPT_NAMES.every(text => r.labels.some(l => l.text === text))],
@@ -898,6 +913,7 @@ for (const name of ['top-down', 'webgl2']) {
     ],
   ]
 }
+
 for (const name of ['road names, pitched', 'road names, top-down']) {
   expectations[`screen-space labels, ${name}`] = r => [
     ['road names show along their roads, none upside down', r.roadNames >= 2 && r.roadNamesUpsideDown === 0],
@@ -907,6 +923,7 @@ for (const name of ['road names, pitched', 'road names, top-down']) {
     ['all terrain heights read', r.inspection?.elevationsPending === 0],
   ]
 }
+
 expectations['screen-space labels, draped'] = r => [
   ['no label faces the viewer', r.labelsShown === 0 && r.inspection === null && r.queryAtLabel === null],
   ['labels are drawn on the ground instead', r.textShare > 0.005],
@@ -926,7 +943,9 @@ const pitchedBuildings = r => [
   ['walls and roofs draw: over 3 % red pixels (footprints alone: under 1 %)', r.redShare > 0.03],
   ['the translucent glass tower draws', r.blueShare > 0.003],
 ]
+
 for (const name of ['pitched', 'webgl2', 'strict mode']) expectations[`3d buildings, ${name}`] = pitchedBuildings
+
 // `Imagery.screenClip`: the kept half is unchanged, the clipped half loses its imagery, labels and buildings. `top` on
 // WebGL2 proves the screen's v runs downwards on both backends.
 for (const name of ['buildings', 'labels', 'webgl2']) {
@@ -936,6 +955,7 @@ for (const name of ['buildings', 'labels', 'webgl2']) {
     ['no label or building is left in the clipped half (under 1 % of its pixels stand out)', r.clippedStandingOutShare < 0.01],
   ]
 }
+
 expectations['3d buildings, atmosphere on'] = r => [...standing(r), ['lit and hazed walls and roofs draw', r.redShare > 0.03]]
 expectations['3d buildings, top-down'] = r => [
   ...standing(r),
@@ -1157,6 +1177,7 @@ for (const [name, globe] of [
   expectations[`transforming, ${name}`] = r => {
     const near = (a, b, tolerance) => Math.abs(a - b) <= tolerance
     const turned = (a, b) => Math.abs(((a - b + 540) % 360) - 180)
+
     return [
       ['a tap where the box stands in 3D selects it, with its gizmo', r.selected && r.gizmoShown],
       [
@@ -1214,6 +1235,7 @@ for (const name of ['globe, mouse', 'globe, touch']) {
   expectations[`mesh editing, ${name}`] = r => {
     const near = (a, b, tolerance) => Math.abs(a - b) <= tolerance
     const { before, after } = r.pull
+
     return [
       [
         "a double tap on the box's top enters edit mode with that face picked, its arrow shown",
@@ -1246,70 +1268,93 @@ let failures = 0
 let skipped = 0
 /** result name → whether every assertion passed, and the lines of this script its assertions ran. */
 const outcomes = new Map()
+
 for (const [check, assertions] of Object.entries(expectations)) {
   const result = results.find(r => r.check === check)
+
   if (result === undefined && !selection.every) {
     skipped++
     continue
   }
+
   if (result === undefined) {
     console.error(`✗ ${check}: missing from results.json`)
     failures++
     continue
   }
+
   await recorder.beginCheck()
   const all = [...assertions(result), ['no console errors', result.errors.length === 0]]
   let passed = true
+
   for (const [description, passes] of all) {
     console.log(`${passes ? '✓' : '✗'} ${check}: ${description}`)
     if (!passes) failures++
+
     passed &&= Boolean(passes)
   }
+
   if (result.errors.length > 0) console.error(result.errors.join('\n'))
+
   outcomes.set(check, { passed, lines: await recorder.endCheck() })
 }
 
 // A check that threw pushed no result (or not all): fail it, whatever was selected, so it runs again next time.
 const crashed = Object.entries(selection.crashed ?? {})
+
 for (const [id, message] of crashed) {
   console.error(`✗ ${id}: threw before it finished (${message})`)
   failures++
 }
 
-if (skipped > 0)
+if (skipped > 0) {
   console.log(
     `\n${skipped} result(s) outside the ${selection.checks?.length ?? 0} check(s) that ran skipped: no line they ran has changed since they last passed.`,
   )
+}
 
 // Keep the coverage of the checks that passed, with the lines of this script their assertions ran. Mark those that
 // failed, so that they run again whatever the baseline says.
 if (existsSync(PENDING)) {
   const pending = readRecord(PENDING)
   const local = readRecord(LOCAL)
+
   local.fingerprints = { ...local.fingerprints, ...pending.fingerprints }
   const names = Object.values(pending.checks).flatMap(record => record.results)
+
   for (const name of new Set(names.filter((name, index) => names.indexOf(name) !== index))) {
     console.error(`✗ ${name}: pushed more than once, so its results cannot be told apart: give each check its own result name`)
     failures++
   }
+
   for (const [id, record] of Object.entries(pending.checks)) {
     const asserted = record.results.filter(name => name in expectations).map(name => outcomes.get(name))
+
     if (asserted.some(outcome => outcome === undefined || !outcome.passed) || record.results.some(name => names.indexOf(name) !== names.lastIndexOf(name))) {
       local.checks[id] = { failed: true }
       continue
     }
+
     if (asserted.length === 0) console.log(`${id}: no expectation names its results, so only a crash fails it`)
+
     const lines = new Map()
+
     for (const outcome of asserted) mergeLines(lines, outcome.lines)
+
     const assertion = checkRecord([], lines, {}, local.fingerprints)
+
     local.checks[id] = { ...record, files: { ...record.files, ...assertion.files } }
     if (assertion.alwaysRun !== undefined) local.checks[id].alwaysRun ??= assertion.alwaysRun
   }
+
   for (const [id] of crashed) local.checks[id] = { failed: true }
+
   writeRecord(LOCAL, local)
 }
+
 if (process.argv.includes('--save-baseline')) {
   const records = readRecords({ passingOnly: true })
+
   writeRecord(BASELINE, records)
   console.log(`Saved the coverage of ${Object.keys(records.checks).length} check(s) to ${BASELINE}: commit it so other clones skip unchanged checks too.`)
 }

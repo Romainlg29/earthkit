@@ -42,6 +42,7 @@ export interface LoadedLayerType {
 const toSpecification = (property: StyleLayerPropertyDefinition, kind: 'paint' | 'layout'): PropertySpecification => {
   const dataDriven = property.dataDriven ?? true
   const parameters = dataDriven ? (kind === 'paint' ? ['zoom', 'feature', 'feature-state'] : ['zoom', 'feature']) : ['zoom']
+
   return {
     type: property.type,
     default: property.default,
@@ -66,6 +67,7 @@ const getBuiltInLayerTypes = (): ReadonlyMap<string, LoadedLayerType> => {
       { descriptor: HEATMAP_DESCRIPTOR, ...HEATMAP_SPECIFICATIONS, module: createHeatmapWorkerLayerType(createHost(HEATMAP_DESCRIPTOR)) },
     ],
   ])
+
   return builtInLayerTypes
 }
 
@@ -87,17 +89,25 @@ export const loadLayerTypes = async (
       .filter(descriptor => !builtIns.has(descriptor.type))
       .map(async (descriptor): Promise<LoadedLayerType | null> => {
         const kept = previous.get(descriptor.type)
+
         if (kept !== undefined && kept.descriptor.revision === descriptor.revision) return kept
+
         // A module that failed is retried only when its type is registered again (a new revision).
         if (failedRevisions.get(descriptor.type) === descriptor.revision) return null
+
         let module: WorkerLayerType | null = null
+
         if (descriptor.module !== null) {
           const { href, exportName } = descriptor.module
+
           try {
             const exports = await importWithTimeout(href)
             const factory = exports[exportName]
-            if (typeof factory !== 'function')
+
+            if (typeof factory !== 'function') {
               throw new Error(`it has no export "${exportName}" that is a function; export the WorkerLayerTypeFactory under that name.`)
+            }
+
             module = (factory as WorkerLayerTypeFactory)(createHost(descriptor))
             if (typeof module?.createTileBuilder !== 'function') throw new Error(`"${exportName}" must return an object with createTileBuilder(options).`)
           } catch (error) {
@@ -105,14 +115,18 @@ export const loadLayerTypes = async (
               `MapStyleSource: the worker module of layer type "${descriptor.type}" (${href}) did not load, its layers are skipped: ${(error as Error).message}`,
             )
             failedRevisions.set(descriptor.type, descriptor.revision)
+
             return null
           }
         }
+
         const specifications = (kind: 'paint' | 'layout') =>
           Object.fromEntries(Object.entries(descriptor[kind]).map(([name, property]) => [name, toSpecification(property, kind)]))
+
         return { descriptor, paint: specifications('paint'), layout: specifications('layout'), module }
       }),
   )
+
   return new Map([...builtIns, ...loaded.flatMap(type => (type === null ? [] : [[type.descriptor.type, type] as const]))])
 }
 
@@ -132,6 +146,7 @@ const importWithTimeout = async (href: string): Promise<Record<string, unknown>>
       WORKER_MODULE_TIMEOUT_MILLISECONDS,
     )
   })
+
   try {
     return (await Promise.race([import(/* @vite-ignore */ /* webpackIgnore: true */ href), timeout])) as Record<string, unknown>
   } finally {
@@ -164,6 +179,7 @@ export interface CustomLayerBuilderOptions {
 const warned = new Set<string>()
 const warnOnce = (key: string, message: string, error?: unknown): void => {
   if (warned.has(key)) return
+
   warned.add(key)
   console.warn(message, ...(error === undefined ? [] : [error]))
 }
@@ -189,9 +205,12 @@ class PaintColumns {
     for (const { name, property, values } of this.columns) {
       if (property.type === 'color') {
         const [r, g, b, a] = this.layer.evaluateColor(name, zoom, feature, 1, state)
+
         for (let vertex = 0; vertex < count; vertex++) values.push(r, g, b, a)
+
         continue
       }
+
       const value = this.layer.evaluate<unknown>('paint', name, zoom, feature, state)
       const number =
         property.type === 'enum'
@@ -201,6 +220,7 @@ class PaintColumns {
               ? 1
               : 0
             : Number(value)
+
       for (let vertex = 0; vertex < count; vertex++) values.push(number)
     }
   }
@@ -227,17 +247,22 @@ class MaterialTierBuilder implements CustomLayerBuilder {
   ) {
     this.paint = new PaintColumns(layer, type)
     for (const kind of ['paint', 'layout'] as const) {
-      for (const [name, property] of Object.entries(type.descriptor[kind]))
+      for (const [name, property] of Object.entries(type.descriptor[kind])) {
         if (property.geometryInput !== undefined) this.inputs.set(property.geometryInput, `${kind}\u0000${name}`)
+      }
     }
+
     this.shapes.setColor([255, 255, 255, 255])
   }
 
   /** A geometry input's value for a feature, or the fallback when no property feeds it. */
   protected input<T>(input: string, fallback: T, feature: StyleFeature, state: FeatureState): T {
     const key = this.inputs.get(input)
+
     if (key === undefined) return fallback
+
     const [kind, name] = key.split('\u0000') as ['paint' | 'layout', string]
+
     return this.layer.evaluate<T>(kind, name, this.options.zoom, feature, state) ?? fallback
   }
 
@@ -245,33 +270,46 @@ class MaterialTierBuilder implements CustomLayerBuilder {
     const { zoom, unitsPerPixel } = this.options
     const before = this.shapes.vertexCount
     const geometryKind = this.type.descriptor.geometry
+
     if (geometryKind === 'fill') {
       if (feature.type !== 3) return
+
       this.shapes.addPolygons(classifyRings(geometry as never, 500) as unknown as Point[][][])
     } else if (geometryKind === 'line') {
       if (feature.type !== 2 && feature.type !== 3) return
+
       const widthPixels = this.input<number>('line-width', 1, feature, state)
+
       if (!(widthPixels > 0)) return
+
       const style = {
         width: widthPixels * unitsPerPixel,
         offset: this.input<number>('line-offset', 0, feature, state) * unitsPerPixel,
         cap: this.input<LineCap>('line-cap', 'butt', feature, state),
         join: this.input<LineJoin>('line-join', 'miter', feature, state),
       }
+
       for (const line of geometry) this.shapes.addLine(line, style)
     } else {
       if (feature.type !== 1) return
+
       const radius = this.input<number>('circle-radius', 5, feature, state) * unitsPerPixel
+
       if (!(radius > 0)) return
+
       for (const ring of geometry) for (const point of ring) this.shapes.addCircle(point, radius)
     }
+
     const added = this.shapes.vertexCount - before
+
     if (added > 0) this.paint.push(feature, state, zoom, added)
   }
 
   finish(): CustomLayerMesh | null {
     const mesh = this.shapes.build()
+
     if (mesh === null || mesh.indices.length === 0) return null
+
     return {
       layerId: this.layer.id,
       layerType: this.layer.type,
@@ -292,13 +330,21 @@ const ATTRIBUTE_ARRAYS = [Float32Array, Uint8Array, Uint16Array, Int16Array, Uin
 /** Why an attribute has no WebGPU vertex format, or null when it has one. */
 const attributeProblem = (attribute: { array: unknown; itemSize: number; normalized?: boolean }): string | null => {
   const { array, itemSize, normalized = false } = attribute
-  if (!ATTRIBUTE_ARRAYS.some(constructor => array instanceof constructor))
+
+  if (!ATTRIBUTE_ARRAYS.some(constructor => array instanceof constructor)) {
     return 'needs a typed array (Float32Array, Uint8Array, Uint16Array, Int16Array, Uint32Array or Int32Array)'
+  }
+
   if (![1, 2, 3, 4].includes(itemSize)) return `needs an itemSize of 1 to 4, not ${itemSize}`
+
   const bytes = (array as Float32Array).BYTES_PER_ELEMENT
+
   if (bytes < 4 && itemSize === 3) return 'of 8 or 16 bits needs an itemSize of 1, 2 or 4 (WebGPU has no 3-component format for them); pad it to 4'
+
   if (normalized && bytes === 4) return 'cannot be normalized with 32-bit values; drop `normalized`, or use 8 or 16 bits'
+
   if (normalized && itemSize === 1) return 'normalized with 8 or 16 bits needs an itemSize of 2 or 4 (WebGPU has no 1-component format for them); use floats'
+
   return null
 }
 
@@ -341,12 +387,14 @@ class GeometryTierBuilder implements CustomLayerBuilder {
 
   addFeature(feature: StyleFeature, state: FeatureState, geometry: Point[][]): void {
     if (this.failed || this.builder === null) return
+
     const workerFeature: WorkerFeature = {
       type: feature.type as 1 | 2 | 3,
       properties: feature.properties as Record<string, unknown>,
       state,
       ...(feature.id !== undefined ? { id: feature.id as string | number } : {}),
     }
+
     try {
       this.builder.addFeature(workerFeature, geometry)
     } catch (error) {
@@ -356,59 +404,85 @@ class GeometryTierBuilder implements CustomLayerBuilder {
 
   finish(): CustomLayerMesh | null {
     if (this.failed || this.builder === null) return null
+
     let geometry
+
     try {
       geometry = this.builder.finish()
     } catch (error) {
       this.fail('finish threw', error)
+
       return null
     }
+
     if (geometry === null || geometry === undefined) return null
+
     const position = geometry.attributes.position
+
     if (!(position?.array instanceof Float32Array) || position.itemSize !== 2) {
       this.fail('finish() needs a `position` attribute of 2 floats per vertex (tile units)')
+
       return null
     }
+
     const vertexCount = position.array.length / 2
     const paintNames = Object.keys(this.type.descriptor.paint)
     const attributes: CustomLayerAttribute[] = []
     const entries = Object.entries(geometry.attributes)
+
     if (entries.length > MAXIMUM_VERTEX_ATTRIBUTES) {
       this.fail(`finish() returned ${entries.length} attributes; at most ${MAXIMUM_VERTEX_ATTRIBUTES} including \`position\` (WebGPU vertex buffers)`)
+
       return null
     }
+
     for (const [name, attribute] of entries) {
       const paintIndex = paintNames.indexOf(name)
       const shaderName = paintIndex === -1 ? name : `paint${paintIndex}`
+
       if (!IDENTIFIER.test(shaderName) || (paintIndex === -1 && /^paint\d+$/.test(name))) {
         this.fail(`attribute "${name}" is neither a paint property nor a shader identifier (letters, digits, _; not paintN)`)
+
         return null
       }
+
       const problem = attributeProblem(attribute)
+
       if (problem !== null) {
         this.fail(`attribute "${name}" ${problem}`)
+
         return null
       }
+
       if (attribute.array.length !== vertexCount * attribute.itemSize) {
         this.fail(`attribute "${name}" has ${attribute.array.length} values for ${vertexCount} vertices of ${attribute.itemSize}`)
+
         return null
       }
+
       // Copied: the module may reuse its arrays across tiles, or hand views into WebAssembly or shared memory,
       // none of which can be transferred.
       attributes.push({ name: shaderName, array: attribute.array.slice(), itemSize: attribute.itemSize, normalized: attribute.normalized ?? false })
     }
+
     if (!(geometry.indices instanceof Uint16Array || geometry.indices instanceof Uint32Array)) {
       this.fail('finish() needs `indices` as a Uint16Array or Uint32Array')
+
       return null
     }
+
     const indices = geometry.indices.slice()
+
     for (let index = 0; index < indices.length; index++) {
       if (indices[index]! >= vertexCount) {
         this.fail(`index ${indices[index]} is past the ${vertexCount} vertices`)
+
         return null
       }
     }
+
     if (indices.length === 0) return null
+
     return { layerId: this.layer.id, layerType: this.layer.type, group: this.layer.group, attributes, indices }
   }
 }

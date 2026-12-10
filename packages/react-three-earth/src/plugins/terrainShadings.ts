@@ -50,10 +50,13 @@ export interface TerrainShadingDefinition {
 /** Checks a definition, throwing an error that states the fix. */
 const validateTerrainShading = (definition: TerrainShadingDefinition): void => {
   const { name } = definition
+
   if (typeof name !== 'string' || name.length === 0) throw new Error('registerTerrainShading: give the shading a non-empty `name`.')
+
   if (typeof definition.shade !== 'function') {
     throw new Error(`registerTerrainShading("${name}"): \`shade\` must be a function returning the slots it changes ({ color, roughness, … }).`)
   }
+
   if (definition.order !== undefined && !Number.isFinite(definition.order)) {
     throw new Error(`registerTerrainShading("${name}"): \`order\` must be a finite number (lower runs first), got ${definition.order}.`)
   }
@@ -93,10 +96,13 @@ export class TerrainShadingRegistry {
     if (this.definitions.has(definition.name)) {
       throw new Error(`registerTerrainShading: the terrain shading "${definition.name}" is already registered by another plugin; remove that plugin first.`)
     }
+
     this.definitions.set(definition.name, definition)
     this.notify()
+
     return () => {
       if (this.definitions.get(definition.name) !== definition) return
+
       this.definitions.delete(definition.name)
       this.notify()
     }

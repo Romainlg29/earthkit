@@ -22,6 +22,7 @@ export const scatterRandom = (salt = 0): Node<'float'> => {
   // From the object's rank (its level and a random number of its cell): global, so the same under any tile, any
   // exaggeration, any load; scrambled, so not tied to the order distance thins objects in.
   const rank = attribute(INSTANCE_ATTRIBUTE, 'vec4').w
+
   return fract(
     sin(fract(rank).mul(12.9898 + salt * 78.233))
       .mul(43758.5453)
@@ -68,8 +69,11 @@ export const createFoliageMaterial = ({
   roughness = 0.85,
 }: FoliageMaterialOptions = {}): MeshStandardNodeMaterial => {
   if (!(colorVariation >= 0 && colorVariation <= 1)) throw new Error(`createFoliageMaterial: colorVariation must be between 0 and 1, got ${colorVariation}.`)
+
   if (!(baseShade >= 0 && baseShade <= 1)) throw new Error(`createFoliageMaterial: baseShade must be between 0 and 1, got ${baseShade}.`)
+
   if (!(shadeHeightMeters > 0)) throw new Error(`createFoliageMaterial: shadeHeightMeters must be above 0, got ${shadeHeightMeters}.`)
+
   // The vertex colours are read in the colour node, not by the material's own flag (which would apply them twice, and
   // which an impostor's bake does not copy).
   const material = new MeshStandardNodeMaterial({ roughness, metalness: 0 })
@@ -84,6 +88,8 @@ export const createFoliageMaterial = ({
   const warmth = scatterRandom(2).sub(0.5).mul(colorVariation)
   const varied = albedo.mul(brightness).mul(vec3(warmth.add(1), 1, warmth.negate().add(1)))
   const shade = mix(float(baseShade), float(1), smoothstep(0, shadeHeightMeters, positionGeometry.y))
+
   material.colorNode = clamp(varied.mul(shade), 0, 1)
+
   return material
 }

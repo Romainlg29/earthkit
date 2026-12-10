@@ -12,6 +12,7 @@ export const EARTH_MEAN_RADIUS_METERS = 6_371_008.8
 export const WGS84_SEMI_MAJOR_AXIS_METERS = 6_378_137
 const WGS84_FLATTENING = 1 / 298.257223563
 const WGS84_SEMI_MINOR_AXIS_METERS = WGS84_SEMI_MAJOR_AXIS_METERS * (1 - WGS84_FLATTENING)
+
 /**
  * The WGS84 ellipsoid's first eccentricity squared. For the library's own unrolled loops.
  *
@@ -44,6 +45,7 @@ export const greatCircleDistanceMeters = (from: Readonly<GeographicTuple>, to: R
   const sinLatitude = Math.sin((toLatitude - fromLatitude) / 2)
   const sinLongitude = Math.sin(((to[0] - from[0]) * RADIANS_PER_DEGREE) / 2)
   const haversine = sinLatitude * sinLatitude + Math.cos(fromLatitude) * Math.cos(toLatitude) * sinLongitude * sinLongitude
+
   return 2 * EARTH_MEAN_RADIUS_METERS * Math.asin(Math.min(1, Math.sqrt(haversine)))
 }
 
@@ -73,6 +75,7 @@ export const geodeticToEarthCentered = (
   const sinLatitude = Math.sin(latitudeRadians)
   const cosLatitude = Math.cos(latitudeRadians)
   const primeVerticalRadius = WGS84_SEMI_MAJOR_AXIS_METERS / Math.sqrt(1 - WGS84_FIRST_ECCENTRICITY_SQUARED * sinLatitude * sinLatitude)
+
   target[offset] = (primeVerticalRadius + heightMeters) * cosLatitude * Math.cos(longitudeRadians)
   target[offset + 1] = (primeVerticalRadius + heightMeters) * cosLatitude * Math.sin(longitudeRadians)
   target[offset + 2] = (primeVerticalRadius * (1 - WGS84_FIRST_ECCENTRICITY_SQUARED) + heightMeters) * sinLatitude
@@ -96,12 +99,15 @@ export const earthCenteredToGeodetic = (x: number, y: number, z: number, target:
   const b = WGS84_SEMI_MINOR_AXIS_METERS
   const p = Math.hypot(x, y)
   const longitude = Math.atan2(y, x)
+
   if (p < 1e-9) {
     target.longitude = 0
     target.latitude = z >= 0 ? Math.PI / 2 : -Math.PI / 2
     target.heightMeters = Math.abs(z) - b
+
     return target
   }
+
   const theta = Math.atan2(z * a, p * b)
   const sinTheta = Math.sin(theta)
   const cosTheta = Math.cos(theta)
@@ -115,9 +121,11 @@ export const earthCenteredToGeodetic = (x: number, y: number, z: number, target:
   // Away from the poles divide by cos; near them by sin, which stays well conditioned.
   const height =
     Math.abs(cosLatitude) > 1e-3 ? p / cosLatitude - primeVerticalRadius : z / sinLatitude - primeVerticalRadius * (1 - WGS84_FIRST_ECCENTRICITY_SQUARED)
+
   target.longitude = longitude
   target.latitude = latitude
   target.heightMeters = height
+
   return target
 }
 
@@ -135,6 +143,7 @@ export const earthCenteredToGeodetic = (x: number, y: number, z: number, target:
 export const meridianRadiusOfCurvatureMeters = (latitudeRadians: number): number => {
   const sinLatitude = Math.sin(latitudeRadians)
   const denominator = 1 - WGS84_FIRST_ECCENTRICITY_SQUARED * sinLatitude * sinLatitude
+
   return (WGS84_SEMI_MAJOR_AXIS_METERS * (1 - WGS84_FIRST_ECCENTRICITY_SQUARED)) / denominator ** 1.5
 }
 
@@ -152,5 +161,6 @@ export const meridianRadiusOfCurvatureMeters = (latitudeRadians: number): number
  */
 export const primeVerticalRadiusOfCurvatureMeters = (latitudeRadians: number): number => {
   const sinLatitude = Math.sin(latitudeRadians)
+
   return WGS84_SEMI_MAJOR_AXIS_METERS / Math.sqrt(1 - WGS84_FIRST_ECCENTRICITY_SQUARED * sinLatitude * sinLatitude)
 }

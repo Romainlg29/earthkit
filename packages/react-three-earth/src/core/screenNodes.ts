@@ -32,6 +32,7 @@ export interface ScreenCameraNodes {
  */
 export const createScreenCameraNodes = (camera: Camera): ScreenCameraNodes => {
   const perspective = camera as PerspectiveCamera
+
   return {
     projectionMatrixInverse: uniform(new Matrix4()).onRenderUpdate((_, self) => void self.value.copy(camera.projectionMatrixInverse)),
     worldMatrix: uniform(new Matrix4()).onRenderUpdate((_, self) => void self.value.copy(camera.matrixWorld)),
@@ -91,6 +92,7 @@ export const viewZFromDepth = Fn(
     builder: { renderer: { reversedDepthBuffer?: boolean; logarithmicDepthBuffer?: boolean } },
   ) => {
     const { reversedDepthBuffer = false, logarithmicDepthBuffer = false } = builder.renderer
+
     return logarithmicDepthBuffer && !reversedDepthBuffer ? logarithmicDepthToViewZ(depth, near, far) : perspectiveDepthToViewZ(depth, near, far)
   },
 ) as unknown as (depth: Node<'float'>, near: Node<'float'>, far: Node<'float'>) => Node<'float'>
@@ -113,6 +115,7 @@ export const viewZFromDepth = Fn(
  */
 export const interleavedGradientNoise = (offset?: Node<'float'>): Node<'float'> => {
   const noise = fract(screenCoordinate.xy.dot(vec2(0.06711056, 0.00583715))).mul(52.9829189)
+
   return fract(offset === undefined ? noise : noise.add(offset)) as Node<'float'>
 }
 
@@ -133,5 +136,6 @@ export const interleavedGradientNoise = (offset?: Node<'float'>): Node<'float'> 
  */
 export const henyeyGreenstein = (cosine: Node<'float'>, asymmetry: number): Node<'float'> => {
   const g = asymmetry
+
   return float((1 - g * g) / (4 * Math.PI)).div(pow(max(float(1 + g * g).sub(cosine.mul(2 * g)), 1e-4), 1.5)) as Node<'float'>
 }

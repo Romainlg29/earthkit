@@ -14,6 +14,7 @@ export interface SdfShapeProps extends SdfShapeOptions {
 export const SdfShape = ({ plugin, position, headingDegrees, halfSizeMeters, distanceFunction, color, maximumMarchSteps }: SdfShapeProps) => {
   const [longitudeDegrees, latitudeDegrees, heightMeters] = position
   const [x, y, z] = halfSizeMeters
+
   useLayoutEffect(() => {
     const shape = new SdfShapeImpl({
       position: [longitudeDegrees, latitudeDegrees, heightMeters],
@@ -23,9 +24,12 @@ export const SdfShape = ({ plugin, position, headingDegrees, halfSizeMeters, dis
       color,
       maximumMarchSteps,
     })
+
     // Passed in rather than looked up: children's effects run before the plugin provider installs it, and add() queues.
     plugin.add(shape)
+
     return () => plugin.remove(shape)
   }, [plugin, longitudeDegrees, latitudeDegrees, heightMeters, headingDegrees, x, y, z, distanceFunction, color, maximumMarchSteps])
+
   return null
 }

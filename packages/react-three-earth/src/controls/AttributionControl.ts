@@ -136,8 +136,10 @@ export class AttributionControl extends MapControl<AttributionControlState> {
     // The same array while the credits do not change, so the state compares by identity
     const key = strings.join('\0')
     const entries = previous !== undefined && this.entriesKey === key ? previous : strings.map(parseAttribution)
+
     this.entriesKey = key
     const compact = resolveCompact(this.compactOption, this.containerWidthPixels)
+
     return {
       entries,
       visible: strings.length > 0,
@@ -173,15 +175,19 @@ const toList = (customAttribution: string | readonly string[] | undefined): read
  */
 export const appendAttribution = (element: HTMLElement, entries: AttributionControlState['entries'], separator = ' | '): void => {
   const document = element.ownerDocument
+
   element.replaceChildren()
   entries.forEach((entry, index) => {
     if (index > 0) element.append(separator)
+
     for (const segment of entry) {
       if (segment.href === undefined) {
         element.append(segment.text)
         continue
       }
+
       const link = document.createElement('a')
+
       link.href = segment.href
       link.target = '_blank'
       link.rel = 'noopener noreferrer'

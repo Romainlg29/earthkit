@@ -49,6 +49,7 @@ export class FlatMapController extends PointerCameraController {
 
   protected override beginFrame(camera: PerspectiveCamera): void {
     const view = this.earth.view
+
     this.plane.setFromNormalAndCoplanarPoint(view.anchorUp, view.anchorPosition)
     this.updateTerrainHeight(camera)
   }
@@ -59,21 +60,30 @@ export class FlatMapController extends PointerCameraController {
    */
   protected pointUnder(clientX: number, clientY: number, target: Vector3): Vector3 | null {
     const element = this.element
+
     if (element === null || this.camera === null) return null
+
     if (this.pickObject(clientX, clientY, target) !== null) return target
+
     const onPlane = this.screenRay(clientX, clientY).intersectPlane(this.plane, planeHit)
+
     if (this.earth.camera.ready) {
       const rect = element.getBoundingClientRect()
       const position = this.earth.unproject({ xPixels: clientX - rect.left, yPixels: clientY - rect.top })
+
       if (position !== null) {
         const view = this.earth.view
+
         view.geodeticToFlat(MathUtils.degToRad(position[0]), MathUtils.degToRad(position[1]), position[2], pointFlat)
         // The copy of the world under the pointer, not the one nearest the camera: far out, the screen spans several.
         const reference = cameraFlat.copy(onPlane ?? this.camera.position).applyMatrix4(view.earthToFlat).x
+
         pointFlat.x = wrapMercatorXNear(pointFlat.x, reference)
+
         return target.copy(pointFlat).applyMatrix4(view.flatToEarth)
       }
     }
+
     return onPlane === null ? null : target.copy(onPlane)
   }
 
@@ -90,9 +100,12 @@ export class FlatMapController extends PointerCameraController {
   protected drag(camera: PerspectiveCamera, point: Vector3, ray: Ray, travelSeconds: number, smoothing: number): void {
     dragPlane.setFromNormalAndCoplanarPoint(this.plane.normal, point)
     if (ray.intersectPlane(dragPlane, hit) === null) return
+
     offset.subVectors(point, hit)
     const maximumStep = MAXIMUM_DRAG_STEP_PER_HEIGHT * Math.max(this.plane.distanceToPoint(camera.position), this.minimumHeightMeters)
+
     if (offset.length() > maximumStep) offset.setLength(maximumStep)
+
     camera.position.add(offset)
     camera.updateMatrixWorld()
     if (travelSeconds > 0) this.panVelocity.lerp(offset.divideScalar(travelSeconds), smoothing)
@@ -111,6 +124,7 @@ export class FlatMapController extends PointerCameraController {
     const pointer = this.pointer
     const point = pointer === null ? null : this.pointUnder(pointer.xPixels, pointer.yPixels, zoomPoint)
     const share = pixels < 0 ? 1 - Math.exp(-pixels * WHEEL_SCALE_PER_PIXEL) : Math.exp(-pixels * WHEEL_SCALE_PER_PIXEL) - 1
+
     if (point !== null) {
       if (pixels < 0) zoomTowards(camera, point, share, this.minimumHeightMeters)
       else {
@@ -119,17 +133,21 @@ export class FlatMapController extends PointerCameraController {
         const pointHeight = this.plane.distanceToPoint(point)
         const room = this.earth.view.maximumFlatCameraHeightMeters(camera) - pointHeight
         const limitedShare = height - pointHeight > 0 ? Math.min(share, room / (height - pointHeight) - 1) : 0
-        if (limitedShare > 0)
+
+        if (limitedShare > 0) {
           camera.position
             .sub(point)
             .multiplyScalar(1 + limitedShare)
             .add(point)
+        }
       }
     } else {
       const height = Math.max(this.plane.distanceToPoint(camera.position), this.minimumHeightMeters)
+
       forward.set(0, 0, -1).transformDirection(camera.matrixWorld)
       camera.position.addScaledVector(forward, (pixels < 0 ? share : -share) * height)
     }
+
     camera.updateMatrixWorld()
   }
 
@@ -137,22 +155,28 @@ export class FlatMapController extends PointerCameraController {
     // Not while dragging or flinging: the grabbed point and the fling's pivot are world points that would not follow
     // a wrap back to the middle copy of the world.
     const busy = this.press !== null || this.fling !== 'none'
+
     // A fling into the poles' bound would push against it for nothing, and hold off the wrap.
     if (this.earth.view.constrainFlatCamera(camera, { wrap: !busy }) && this.fling === 'pan') this.fling = 'none'
+
     // The map is not raycast, so the camera is kept out of the relief by hand.
     this.updateTerrainHeight(camera)
     const height = this.plane.distanceToPoint(camera.position)
     const lowest = this.terrainHeightMeters + this.minimumHeightMeters
+
     if (height < lowest) {
       camera.position.addScaledVector(this.plane.normal, lowest - height)
       camera.updateMatrixWorld()
     }
+
     fitClippingPlanes(camera, Math.max(height, lowest) - this.terrainHeightMeters)
   }
 
   applyTwoFingerGesture(gesture: TwoFingerFrame): void {
     const camera = this.camera as PerspectiveCamera | null
+
     if (camera === null || !camera.isPerspectiveCamera) return
+
     this.beginFrame(camera)
     this.stopMotion()
     if (gesture.mode === 'transform') {
@@ -160,9 +184,12 @@ export class FlatMapController extends PointerCameraController {
         minimumHeightMeters: this.terrainHeightMeters + this.minimumHeightMeters,
         maximumHeightMeters: this.earth.view.maximumFlatCameraHeightMeters(camera),
       })
+
       return
     }
+
     if (getScreenRay(camera, screenCenter).intersectPlane(this.plane, gesturePivot) === null) return
+
     this.updateTiltRange()
     applyTwoFingerTilt(camera, gesture, gesturePivot, this.plane.normal, this.rangeMaximumTiltRadians)
   }
@@ -174,19 +201,25 @@ export class FlatMapController extends PointerCameraController {
   protected updateTerrainHeight(camera: PerspectiveCamera): void {
     const terrain = this.earth.terrain
     const tiles = terrain?.tiles
+
     if (terrain === null || terrain === undefined || tiles === undefined) {
       this.terrainHeightMeters = 0
+
       return
     }
+
     const view = this.earth.view
+
     cameraFlat.copy(camera.position).applyMatrix4(view.earthToFlat)
     if (
       cameraFlat.x === this.terrainCameraX &&
       cameraFlat.y === this.terrainCameraY &&
       terrain.visibleTilesVersion === this.terrainTilesVersion &&
       terrain === this.terrainSource
-    )
+    ) {
       return
+    }
+
     this.terrainCameraX = cameraFlat.x
     this.terrainCameraY = cameraFlat.y
     this.terrainTilesVersion = terrain.visibleTilesVersion
@@ -194,13 +227,19 @@ export class FlatMapController extends PointerCameraController {
     const longitudeRadians = MathUtils.euclideanModulo(mercatorXToLongitude(cameraFlat.x) + Math.PI, 2 * Math.PI) - Math.PI
     const latitudeRadians = mercatorYToLatitude(cameraFlat.y)
     let highest = 0
+
     for (const tile of tiles.visibleTiles as Set<{ boundingVolume?: { region?: number[] } }>) {
       const region = tile.boundingVolume?.region
+
       if (region === undefined) continue
+
       const [west, south, east, north, , maximumHeight] = region as [number, number, number, number, number, number]
+
       if (longitudeRadians < west || longitudeRadians > east || latitudeRadians < south || latitudeRadians > north) continue
+
       highest = Math.max(highest, maximumHeight)
     }
+
     // The ground as drawn: exaggerated (raw tile regions hold the data's heights).
     this.terrainHeightMeters = highest * (terrain.exaggeration ?? 1) * mercatorScaleFactor(latitudeRadians) * view.scale
   }
@@ -214,7 +253,9 @@ export const fitClippingPlanes = (camera: Camera & { near: number; far: number; 
   const height = Math.max(Math.abs(heightMeters), 1)
   const near = Math.max(0.1, height * 1e-3)
   const far = Math.max(height * 100, 1e8)
+
   if (camera.near === near && camera.far === far) return
+
   camera.near = near
   camera.far = far
   camera.updateProjectionMatrix?.()

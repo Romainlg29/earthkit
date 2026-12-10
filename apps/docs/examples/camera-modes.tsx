@@ -29,7 +29,9 @@ const MODES = {
   fly: (earth: EarthInstance) => new FlyController(earth),
   orbit: (earth: EarthInstance) => {
     const orbit = new OrbitTargetController(earth, { target: MONT_BLANC, distanceMeters: 6000, pitchDegrees: -25 })
+
     orbit.autoRotateRadiansPerSecond = 0.1
+
     return orbit
   },
 } satisfies Record<string, ((earth: EarthInstance) => CameraController) | null>
@@ -39,6 +41,7 @@ type Mode = keyof typeof MODES
 /** `<EarthControls>` with one of the package's controllers. Its arrows would fight the controller, so the keyboard part is left out. */
 const CustomControls = ({ create }: { create: (earth: EarthInstance) => CameraController }) => {
   const controller = useCameraController(create)
+
   return (
     <EarthControls globe={controller}>
       <EarthControlsBoxZoom />
@@ -51,6 +54,7 @@ const CustomControls = ({ create }: { create: (earth: EarthInstance) => CameraCo
 export default function CameraModes() {
   const [mode, setMode] = useState<Mode>('fly')
   const create = MODES[mode]
+
   return (
     <EarthProvider initialView={{ center: [6.87, 45.9], zoom: 12.5, headingDegrees: 200, pitchDegrees: -20 }}>
       <Canvas

@@ -14,6 +14,7 @@
 export const compassRotation = (headingDegrees: number, pitchDegrees: number, visualizePitch: boolean): { rotateDegrees: number; tiltDegrees: number } => {
   // Tilt is the angle away from looking straight down, 0 to 90
   const tiltDegrees = visualizePitch ? Math.min(Math.max(pitchDegrees + 90, 0), 90) : 0
+
   return { rotateDegrees: -headingDegrees, tiltDegrees }
 }
 
@@ -33,6 +34,7 @@ export const compassRotation = (headingDegrees: number, pitchDegrees: number, vi
 export const compassTransform = (headingDegrees: number, pitchDegrees: number, visualizePitch: boolean): string => {
   const { rotateDegrees, tiltDegrees } = compassRotation(headingDegrees, pitchDegrees, visualizePitch)
   const roundedRotate = Math.round(rotateDegrees * 10) / 10
+
   return visualizePitch ? `perspective(100px) rotateX(${tiltDegrees}deg) rotateZ(${roundedRotate}deg)` : `rotate(${roundedRotate}deg)`
 }
 
@@ -48,5 +50,6 @@ export const compassTransform = (headingDegrees: number, pitchDegrees: number, v
  */
 export const compassIsReset = (headingDegrees: number, pitchDegrees: number, visualizePitch: boolean): boolean => {
   const heading = (((headingDegrees % 360) + 540) % 360) - 180
+
   return Math.abs(heading) < 0.01 && (!visualizePitch || pitchDegrees <= -89.99)
 }

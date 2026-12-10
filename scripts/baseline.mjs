@@ -14,6 +14,7 @@ const run = (command, args) => {
   } catch (error) {
     // knip exits non-zero when it finds something; its report is still on stdout
     if (error.stdout) return error.stdout
+
     throw error
   }
 }
@@ -23,10 +24,13 @@ const findDuplication = () => {
   run('pnpm', ['exec', 'jscpd', '--config', '.jscpd.json'])
   const report = JSON.parse(readFileSync(resolve(root, 'node_modules/.cache/jscpd/jscpd-report.json'), 'utf8'))
   const counts = {}
+
   for (const clone of report.duplicates) {
     const key = [clone.firstFile.name, clone.secondFile.name].sort().join(' | ')
+
     counts[key] = (counts[key] ?? 0) + 1
   }
+
   return counts
 }
 
@@ -51,15 +55,18 @@ const findDeadCode = () => {
     'catalogReferences',
     'subpaths',
   ]
+
   for (const issue of report.issues) {
     for (const kind of kinds) {
       for (const finding of issue[kind]) {
         const names = Array.isArray(finding) ? finding.map(symbol => symbol.name) : [finding.name]
         const key = `${kind}: ${issue.file}: ${names.join(',')}`
+
         counts[key] = (counts[key] ?? 0) + 1
       }
     }
   }
+
   return counts
 }
 
@@ -74,18 +81,22 @@ const checks = {
 
 const name = process.argv[2]
 const check = checks[name]
+
 if (!check) {
   console.error(`Usage: node scripts/baseline.mjs <${Object.keys(checks).join('|')}> [--update]`)
   process.exit(2)
 }
+
 const path = resolve(root, check.file)
 let baseline = {}
 let baselineExists = true
+
 try {
   baseline = JSON.parse(readFileSync(path, 'utf8'))
 } catch {
   baselineExists = false
 }
+
 const current = check.find()
 const added = Object.keys(current).filter(key => current[key] > (baseline[key] ?? 0))
 const fixed = Object.keys(baseline).filter(key => (current[key] ?? 0) < baseline[key])
@@ -95,8 +106,10 @@ if (process.argv.includes('--update')) {
     console.error(`Refusing to grow ${check.file}; ${added.length} new finding(s):\n${added.map(key => `  ${key}`).join('\n')}\n${check.fix}`)
     process.exit(1)
   }
+
   mkdirSync(dirname(path), { recursive: true })
   const sorted = Object.fromEntries(Object.entries(current).sort(([a], [b]) => (a < b ? -1 : 1)))
+
   writeFileSync(path, `${JSON.stringify(sorted, null, 2)}\n`)
   console.log(`${check.file}: ${Object.keys(sorted).length} entries`)
   process.exit(0)
@@ -106,8 +119,11 @@ if (added.length > 0) {
   console.error(`${added.length} new ${name} finding(s) not in ${check.file}:\n${added.map(key => `  ${key}`).join('\n')}\n${check.fix}`)
   process.exit(1)
 }
-if (fixed.length > 0)
+
+if (fixed.length > 0) {
   console.log(
     `${fixed.length} baselined finding(s) are gone: run \`pnpm ${name === 'duplication' ? 'duplication' : 'dead-code'}:update\` to shrink ${check.file}.`,
   )
+}
+
 console.log(`${name}: no new findings (${Object.keys(current).length} baselined).`)

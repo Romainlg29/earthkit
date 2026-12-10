@@ -65,10 +65,12 @@ export class RefCountedCache<Value> {
   acquire(key: string): Lease<Value> {
     const entry = this.lockEntry(key)
     let released = false
+
     return {
       promise: entry.promise,
       release: () => {
         if (released) return
+
         released = true
         this.releaseEntry(key, entry)
       },
@@ -81,23 +83,31 @@ export class RefCountedCache<Value> {
    */
   discard(key: string): void {
     const entry = this.entries.get(key)
+
     if (entry === undefined) return
+
     if (entry.count === 0) {
       this.revive(key, entry)
       this.drop(key, entry)
+
       return
     }
+
     this.entries.delete(key)
     entry.discarded = true
   }
 
   protected lockEntry(key: string): Entry<Value> {
     const entry = this.entries.get(key)
+
     if (entry !== undefined) {
       if (entry.count === 0) this.revive(key, entry)
+
       entry.count++
+
       return entry
     }
+
     const controller = new AbortController()
     const created: Entry<Value> = {
       count: 1,
@@ -109,67 +119,82 @@ export class RefCountedCache<Value> {
       bytes: 0,
       discarded: false,
     }
+
     created.promise = this.options.load(key, controller.signal).then(value => {
       if (controller.signal.aborted) {
         this.options.dispose(value, key)
+
         throw controller.signal.reason
       }
+
       created.value = value
       created.resolved = true
       created.bytes = this.options.getByteLength(value)
+
       return value
     })
     // A failed load stays (as upstream DataCache does) until its last lock goes, then the next lock retries.
     created.promise.catch(() => void (created.failed = true))
     this.entries.set(key, created)
+
     return created
   }
 
   /** The pending or loaded value of a locked key, without taking a lock. */
   peek(key: string): Promise<Value> | null {
     const entry = this.entries.get(key)
+
     return entry !== undefined && entry.count > 0 ? entry.promise : null
   }
 
   /** Whether this key is locked and its value still loading (neither loaded nor failed). */
   isLoading(key: string): boolean {
     const entry = this.entries.get(key)
+
     return entry !== undefined && entry.count > 0 && !entry.resolved && !entry.failed
   }
 
   /** The loaded value, if this key is locked and done loading. */
   get(key: string): Value | null {
     const entry = this.entries.get(key)
+
     return entry !== undefined && entry.resolved && entry.count > 0 ? entry.value! : null
   }
 
   /** The loaded value of a key, locked or kept for reuse; null when absent, loading or failed. */
   getLoaded(key: string): Value | null {
     const entry = this.entries.get(key)
+
     return entry?.resolved ? entry.value! : null
   }
 
   /** Whether this key's value is still loading, locked or not. */
   isPending(key: string): boolean {
     const entry = this.entries.get(key)
+
     return entry !== undefined && !entry.resolved && !entry.failed
   }
 
   release(key: string): void {
     const entry = this.entries.get(key)
+
     if (entry !== undefined) this.releaseEntry(key, entry)
   }
 
   protected releaseEntry(key: string, entry: Entry<Value>): void {
     if (entry.count === 0) return
+
     entry.count--
     if (entry.count > 0) return
+
     if (entry.resolved && !entry.discarded && this.options.retainedBytes > 0) {
       this.unused.set(key, entry)
       this.unusedBytes += entry.bytes
       this.trim()
+
       return
     }
+
     this.drop(key, entry)
   }
 
@@ -180,6 +205,7 @@ export class RefCountedCache<Value> {
       entry.discarded = true
       this.drop(key, entry)
     }
+
     this.unused.clear()
     this.unusedBytes = 0
   }
@@ -191,6 +217,7 @@ export class RefCountedCache<Value> {
   protected trim(): void {
     for (const [key, entry] of this.unused) {
       if (this.unusedBytes <= this.options.retainedBytes) break
+
       this.unused.delete(key)
       this.unusedBytes -= entry.bytes
       this.drop(key, entry)
@@ -199,6 +226,7 @@ export class RefCountedCache<Value> {
 
   protected drop(key: string, entry: Entry<Value>): void {
     if (this.entries.get(key) === entry) this.entries.delete(key)
+
     if (entry.resolved) this.options.dispose(entry.value!, key)
     else entry.controller.abort(new DOMException('RefCountedCache: released', 'AbortError'))
   }

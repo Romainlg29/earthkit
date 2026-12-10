@@ -13,6 +13,7 @@ const production = (() => {
 
 const sameValue = (a: unknown, b: unknown): boolean => {
   if (Object.is(a, b)) return true
+
   try {
     return JSON.stringify(a) === JSON.stringify(b)
   } catch {
@@ -38,8 +39,10 @@ const sameValue = (a: unknown, b: unknown): boolean => {
 export const useWarnWhenInitialPropChanges = (componentName: string, propName: string, value: unknown): void => {
   const mounted = useRef(value)
   const warned = useRef(false)
+
   useEffect(() => {
     if (production || warned.current || sameValue(mounted.current, value)) return
+
     warned.current = true
     console.warn(
       `<${componentName}>: \`${propName}\` only applies when the component mounts, so this change is ignored. ` +

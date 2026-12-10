@@ -26,11 +26,12 @@ export const useStableCallback = <Arguments extends unknown[], Result>(
   callback: (...callbackArguments: Arguments) => Result,
 ): ((...callbackArguments: Arguments) => Result) => {
   const event = useEffectEvent(callback)
-  // oxlint-disable-next-line react-hooks/rules-of-hooks -- every effect event of one component calls the latest callback; this one is only a stable handle on it
   const [stable] = useState(
     () =>
       (...callbackArguments: Arguments) =>
+        // oxlint-disable-next-line react-hooks/rules-of-hooks -- every effect event of one component calls the latest callback; this one is only a stable handle on it
         event(...callbackArguments),
   )
+
   return stable
 }

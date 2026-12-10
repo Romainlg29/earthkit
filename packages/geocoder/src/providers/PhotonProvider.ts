@@ -52,6 +52,7 @@ export class PhotonProvider implements GeocoderService {
       }),
       signal,
     )
+
     return featuresOf(this.name, json).flatMap(feature => this.toResult(feature))
   }
 
@@ -60,6 +61,7 @@ export class PhotonProvider implements GeocoderService {
       buildUrl(this.options.url, 'reverse', { lon: longitudeDegrees, lat: latitudeDegrees, limit, lang: photonLanguage(language), ...this.options.parameters }),
       signal,
     )
+
     return featuresOf(this.name, json).flatMap(feature => this.toResult(feature))
   }
 
@@ -70,7 +72,9 @@ export class PhotonProvider implements GeocoderService {
   protected toResult(feature: Record<string, unknown>): GeocoderResult[] {
     const point = pointOf(feature)
     const properties = (feature.properties ?? {}) as Record<string, unknown>
+
     if (point === null) return []
+
     const street = asString(properties.street)
     const houseNumber = asString(properties.housenumber)
     const address = street === null ? null : houseNumber === null ? street : `${houseNumber} ${street}`
@@ -79,6 +83,7 @@ export class PhotonProvider implements GeocoderService {
     const extent = Array.isArray(properties.extent) ? properties.extent : []
     const osmType = asString(properties.osm_type)
     const osmId = asString(properties.osm_id)
+
     return [
       {
         id: `${this.name}:${osmType ?? ''}${osmId ?? `${point[0]},${point[1]}`}`,
@@ -107,5 +112,6 @@ export class PhotonProvider implements GeocoderService {
  */
 const photonLanguage = (language: string | undefined): string | undefined => {
   if (language === undefined || language === '') return undefined
+
   return language.split(/[-_]/)[0]?.toLowerCase()
 }

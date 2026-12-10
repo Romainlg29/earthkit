@@ -36,6 +36,7 @@ export class WaveBathymetry {
   constructor(options: WaterBathymetry) {
     this.options = options
     const source = new RasterDemSource({ ...options, flattenBelowSeaLevel: false })
+
     this.terrain = new Terrain({
       sources: [source],
       fade: false,

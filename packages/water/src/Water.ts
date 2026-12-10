@@ -272,14 +272,20 @@ export const isSoftwareRenderer = (renderer: WebGPURenderer): boolean => {
     | { device?: { adapterInfo?: { isFallbackAdapter?: boolean; vendor?: string; architecture?: string; description?: string } }; gl?: WebGL2RenderingContext }
     | undefined
   const info = backend?.device?.adapterInfo
+
   if (info !== undefined) {
     if (info.isFallbackAdapter === true) return true
+
     return SOFTWARE_RENDERER.test(`${info.vendor ?? ''} ${info.architecture ?? ''} ${info.description ?? ''}`)
   }
+
   const gl = backend?.gl
+
   if (gl === undefined) return false
+
   const extension = gl.getExtension('WEBGL_debug_renderer_info')
   const name: unknown = gl.getParameter(extension === null ? gl.RENDERER : extension.UNMASKED_RENDERER_WEBGL)
+
   return typeof name === 'string' && SOFTWARE_RENDERER.test(name)
 }
 
@@ -297,6 +303,7 @@ const SOFTWARE_RENDERER = /swiftshader|llvmpipe|softpipe|software|basic render/i
  */
 export const detectWaterQuality = (): WaterQuality => {
   const query = (globalThis as { matchMedia?: (query: string) => { matches: boolean } }).matchMedia
+
   return typeof query === 'function' && query('(pointer: coarse)').matches ? 'low' : 'high'
 }
 
@@ -506,18 +513,23 @@ export class Water implements StatefulPlugin<WaterSnapshot> {
     probesMilliseconds: null,
     interactionMilliseconds: null,
   }
+
   protected framesSinceGpuTimes = 0
   protected gpuTimesPending = false
 
   constructor({ name = 'water', quality = 'auto', adaptiveQuality = true, ...settings }: WaterOptions = {}) {
     if (typeof name !== 'string' || name.length === 0) throw new Error('Water: give it a non-empty `name`, or leave it out for "water".')
-    if (quality !== 'auto' && !Object.hasOwn(WATER_QUALITY_LEVELS, quality))
+
+    if (quality !== 'auto' && !Object.hasOwn(WATER_QUALITY_LEVELS, quality)) {
       throw new Error(`Water: quality must be 'auto', 'high', 'low' or 'minimal', got ${String(quality)}.`)
+    }
+
     this.name = name
     this.autoQuality = quality === 'auto'
     this.adaptiveQuality = adaptiveQuality
     this.qualityValue = quality === 'auto' ? detectWaterQuality() : quality
     const level = WATER_QUALITY_LEVELS[this.qualityValue]
+
     this.meshAllowed = level.mesh
     this.waveSurface = new WaveSurface({ computeGridSize: level.computeGridSize, framesPerSimulationStep: level.framesPerSimulationStep, detail: level.detail })
     this.settingsValue = {}
@@ -543,6 +555,7 @@ export class Water implements StatefulPlugin<WaterSnapshot> {
    */
   setQuality(quality: WaterQuality): void {
     if (!Object.hasOwn(WATER_QUALITY_LEVELS, quality)) throw new Error(`Water: quality must be 'high', 'low' or 'minimal', got ${String(quality)}.`)
+
     this.adaptiveQuality = false
     this.applyQuality(quality)
   }
@@ -550,6 +563,7 @@ export class Water implements StatefulPlugin<WaterSnapshot> {
   /** Switches to a quality level (for `setQuality` and `adaptiveQuality`). */
   protected applyQuality(quality: WaterQuality): void {
     const level = WATER_QUALITY_LEVELS[quality]
+
     this.qualityValue = quality
     this.meshAllowed = level.mesh
     this.waveSurface.setLevel(level)
@@ -570,32 +584,44 @@ export class Water implements StatefulPlugin<WaterSnapshot> {
       if (this.autoQuality && this.qualityValue !== 'minimal' && isSoftwareRenderer(renderer)) {
         this.applyQuality('minimal')
         console.info("Water: the renderer draws in software (no GPU), so the sea draws at quality 'minimal'. Pass quality: 'high' or 'low' to choose.")
+
         return
       }
     }
+
     // A frame after a pause (a hidden tab, a demand frame loop) says nothing about the frame rate.
     if (!this.adaptiveQuality || !(deltaSeconds > 0) || deltaSeconds > 0.5) return
+
     // Judged only while the sea's costly part draws: slow frames over land or from high up are not the sea's.
     if (!costlyPartDrawn) {
       this.slowSeconds = 0
+
       return
     }
+
     this.secondsSinceQualityChange += deltaSeconds
     if (this.secondsSinceQualityChange < ADAPTIVE_SETTLE_SECONDS) {
       this.averageFrameSeconds = deltaSeconds
+
       return
     }
+
     // About half a second's memory.
     this.averageFrameSeconds += (deltaSeconds - this.averageFrameSeconds) * Math.min(1, deltaSeconds / 0.5)
     this.slowSeconds = this.averageFrameSeconds > WATER_SLOW_FRAME_SECONDS ? this.slowSeconds + deltaSeconds : 0
     if (this.slowSeconds < WATER_SLOW_SECONDS) return
+
     const step = ADAPTIVE_QUALITY_ORDER.indexOf(this.qualityValue)
     const lower = step < 0 ? undefined : ADAPTIVE_QUALITY_ORDER[step + 1]
+
     if (lower === undefined) {
       this.slowSeconds = 0
+
       return
     }
+
     const milliseconds = Math.round(this.averageFrameSeconds * 1000)
+
     this.applyQuality(lower)
     console.info(`Water: frames took ${milliseconds} ms, so the sea now draws at quality '${lower}'. Pass adaptiveQuality: false to keep the quality given.`)
   }
@@ -616,6 +642,7 @@ export class Water implements StatefulPlugin<WaterSnapshot> {
   /** Calls `listener` with the new state after each change (`setSettings`, `setFeature`, a change of quality); returns the function that stops it. */
   subscribe = (listener: (state: WaterSnapshot) => void): (() => void) => {
     this.stateListeners.add(listener)
+
     return () => void this.stateListeners.delete(listener)
   }
 
@@ -633,13 +660,16 @@ export class Water implements StatefulPlugin<WaterSnapshot> {
    */
   setFeature(feature: WaterFeature, enabled: boolean | null): void {
     const previous = this.featureOverrides[feature]
+
     if (enabled === null) delete this.featureOverrides[feature]
     else this.featureOverrides[feature] = enabled
+
     try {
       this.setSettings(this.settingsValue)
     } catch (error) {
       if (previous === undefined) delete this.featureOverrides[feature]
       else this.featureOverrides[feature] = previous
+
       throw error
     }
   }
@@ -657,6 +687,7 @@ export class Water implements StatefulPlugin<WaterSnapshot> {
    */
   setSettings(settings: WaterSettings): void {
     const state = resolveState({ ...settings, ...this.featureOverrides })
+
     this.setBathymetry(settings.bathymetry ?? null)
     this.settingsValue = { ...settings }
     this.stateValue = state
@@ -669,14 +700,17 @@ export class Water implements StatefulPlugin<WaterSnapshot> {
     const preset = WATER_PRESETS[state.preset]
     const fixedColor = settings.color === undefined ? preset.color : settings.color
     const flatMapColor = settings.flatMapColor === undefined ? (fixedColor ?? DEFAULT_FLAT_MAP_COLOR) : settings.flatMapColor
+
     this.flatMapColorWeight.value = flatMapColor === null ? 0 : 1
     if (flatMapColor !== null) this.flatMapColor.value.set(flatMapColor)
+
     this.depthWeight.value = state.depthFromElevation ? 1 : 0
     this.seaLevelMeters.value = settings.seaLevelMeters ?? 0
     this.seafloorAlbedo.value.set(settings.seafloorColor ?? DEFAULT_SEAFLOOR_COLOR).multiplyScalar(SURFACE_TRANSMITTANCE)
     this.surfZoneWeight.value = fixedColor === null ? 1 : 0
     this.diffuseAttenuation.value.set(...state.diffuseAttenuationPerMeter)
     const [red, green, blue] = state.diffuseAttenuationPerMeter
+
     // The light down to the seafloor and back: exp(-2 K z), the band that reaches farthest.
     this.seafloorVisibleDepthMeters.value = Math.log(1 / SEAFLOOR_VISIBLE_SHARE) / (2 * Math.max(Math.min(red, green, blue), 1e-3))
     this.causticStrength.value = state.caustics
@@ -684,6 +718,7 @@ export class Water implements StatefulPlugin<WaterSnapshot> {
     this.crestColor.value.setRGB(...state.crestTransmittance)
     this.bubbleColor.value.setRGB(...bubbleCloudAlbedo(state.diffuseAttenuationPerMeter))
     const fixedRoughness = settings.roughness === undefined ? preset.roughness : settings.roughness
+
     this.fixedRoughnessWeight.value = fixedRoughness === null ? 0 : 1
     this.meanSquareSlope.value = surfaceMeanSquareSlope(state.windSpeedMetersPerSecond)
     this.waveSurface.setSurfaceMeanSquareSlope(this.meanSquareSlope.value)
@@ -698,6 +733,7 @@ export class Water implements StatefulPlugin<WaterSnapshot> {
     this.sunThroughClouds = 1 - state.cloudCover
     this.waveSurface.setWind(state.windSpeedMetersPerSecond, state.windDirectionDegrees)
     if (state.waves) this.waveSurface.setSeaState(seaStateOf(state))
+
     this.earth?.requestFrame()
     this.commitState()
   }
@@ -706,8 +742,11 @@ export class Water implements StatefulPlugin<WaterSnapshot> {
   protected setBathymetry(options: WaterBathymetry | null): void {
     // A worker factory has no JSON: compared by reference.
     const key = options === null ? '' : JSON.stringify(options)
+
     if (key === this.bathymetryKey && options?.createWorker === this.bathymetryCreateWorker) return
+
     const bathymetry = options === null ? null : new WaveBathymetry(options)
+
     this.removeBathymetryObject?.()
     this.removeBathymetryObject = null
     this.bathymetry?.dispose()
@@ -719,13 +758,16 @@ export class Water implements StatefulPlugin<WaterSnapshot> {
 
   install(context: PluginContext): void {
     const { earth } = context
+
     this.earth = earth
     this.addObject = object => context.addObject(object)
     if (this.bathymetry !== null) this.removeBathymetryObject = context.addObject(this.bathymetry.object)
+
     context.registerTerrainShading(this.createShading())
     context.addObject(this.waveMesh.mesh)
     // The sea's shaders compile in the background: the earth counts them as loading, and draws again once each is ready.
     const hooks = this.waveSurface.compilationHooks
+
     hooks.onStart = compiled => context.trackLoading(compiled)
     hooks.onReady = () => earth.requestFrame()
     // Animates only while waves can show: not on the flat map, not from high above (the frames stop there too).
@@ -743,24 +785,31 @@ export class Water implements StatefulPlugin<WaterSnapshot> {
       // The gloss follows a new wind on the flat map too, where the waves do not update.
       this.waveSurface.followSeaState()
       const animating = this.stateValue.waves && morph < 1 && this.waveSurface.update(deltaSeconds, camera, earth, renderer)
+
       this.followPlane()
       this.wavesAnimated = animating
       this.glitterTime.value = this.waveSurface.timeSeconds % GLITTER_PERIOD_SECONDS
       // The mesh only on the globe: on the way to the flat map the terrain bends away from its plane.
       const meshWanted = animating && this.stateValue.waveMesh && this.meshAllowed && morph === 0
+
       // The bathymetry's tiles load only while the mesh, which alone reads them, may show (never on WebGL2).
-      if (meshWanted && this.waveMesh.cameraNearSurface && this.waveSurface.compute !== null && renderer !== undefined)
+      if (meshWanted && this.waveMesh.cameraNearSurface && this.waveSurface.compute !== null && renderer !== undefined) {
         this.bathymetry?.update(camera, renderer)
+      }
+
       this.waveMesh.update(meshWanted, { renderer, terrain: earth.terrain, earth, bathymetry: this.bathymetry, camera })
       // While the mesh may draw, even with none of its blocks in view this frame: a look at the sky keeps the wakes.
       this.waveInteraction.update(deltaSeconds, renderer, this.waveMesh.cameraNearSurface && this.waveSurface.compute !== null, this.waveMesh.centre.value)
       this.probePoolValue?.update(renderer)
       for (const buoyancy of this.buoyancies) buoyancy.update(deltaSeconds)
+
       if (renderer !== undefined) this.measureGpuTimes(renderer)
+
       return animating
     })
     context.onDispose(() => {
       if (this.earth === earth) this.earth = null
+
       hooks.onStart = null
       hooks.onReady = null
       this.addObject = null
@@ -780,6 +829,7 @@ export class Water implements StatefulPlugin<WaterSnapshot> {
   protected measureGpuTimes(renderer: WebGPURenderer): void {
     // Asking three without timestamp tracking logs a warning, so only ask when it records them.
     if (!tracksGpuTimestamps(renderer) || this.gpuTimesPending || ++this.framesSinceGpuTimes < WATER_GPU_TIME_RESOLVE_FRAMES) return
+
     this.framesSinceGpuTimes = 0
     this.gpuTimesPending = true
     renderer
@@ -787,12 +837,17 @@ export class Water implements StatefulPlugin<WaterSnapshot> {
       .then(() => {
         const times = this.gpuTimesValue
         const field = this.waveSurface.compute
+
         if (field !== null) times.waveFieldMilliseconds = computeGroupMilliseconds(renderer, field.computeNodes) ?? times.waveFieldMilliseconds
+
         times.depthCacheMilliseconds = computeGroupMilliseconds(renderer, this.waveMesh.ground.computeNodes) ?? times.depthCacheMilliseconds
         times.surfRefractionMilliseconds = computeGroupMilliseconds(renderer, this.waveMesh.refraction.computeNodes) ?? times.surfRefractionMilliseconds
         const interaction = this.waveInteraction.computeNodes
+
         if (interaction.length > 0) times.interactionMilliseconds = computeGroupMilliseconds(renderer, interaction) ?? times.interactionMilliseconds
+
         const probes = this.probePoolValue?.computeNode ?? null
+
         if (probes !== null) times.probesMilliseconds = computeGroupMilliseconds(renderer, probes) ?? times.probesMilliseconds
       })
       .catch(() => {})
@@ -809,7 +864,9 @@ export class Water implements StatefulPlugin<WaterSnapshot> {
   createProbe(options?: WaveProbeOptions): WaveProbe {
     this.probePoolValue ??= new WaveProbePool(this.waveSurface, this.waveMesh)
     const probe = new WaveProbe(this.waveSurface, this.waveMesh, options, disposed => this.probes.delete(disposed), this.probePoolValue)
+
     this.probes.add(probe)
+
     return probe
   }
 
@@ -819,7 +876,9 @@ export class Water implements StatefulPlugin<WaterSnapshot> {
    */
   createBuoyancy(hull: WaveBuoyancyHull, options?: WaveBuoyancyOptions): WaveBuoyancy {
     const buoyancy = new WaveBuoyancy(this.createProbe({ capacity: 4 }), hull, options, disposed => this.buoyancies.delete(disposed))
+
     this.buoyancies.add(buoyancy)
+
     return buoyancy
   }
 
@@ -844,13 +903,16 @@ export class Water implements StatefulPlugin<WaterSnapshot> {
   protected waterRoughness(resolvedMeanSquareSlope: Node<'float'>, foam: Node<'float'>): Node<'float'> {
     const residual = pow(max(this.meanSquareSlope.sub(resolvedMeanSquareSlope), 1e-4), 0.25)
     const withFoam = residual.add(float(1).sub(residual).mul(foam))
+
     return mix(withFoam, this.roughness, this.fixedRoughnessWeight) as unknown as Node<'float'>
   }
 
   /** Frees the wave textures, mesh and probes. Call when the plugin will not be installed again. */
   dispose(): void {
     for (const buoyancy of [...this.buoyancies]) buoyancy.dispose()
+
     for (const probe of [...this.probes]) probe.dispose()
+
     this.probePoolValue?.dispose()
     this.probePoolValue = null
     this.waveSurface.dispose()
@@ -863,7 +925,9 @@ export class Water implements StatefulPlugin<WaterSnapshot> {
   /** Places the wave plane in ECEF for the sun shadows, after the surface laid (or moved) it this frame. */
   protected followPlane(): void {
     const surface = this.waveSurface
+
     if (surface.planeOrigin(this.planeOriginKilometers.value) === null) return
+
     this.planeOriginKilometers.value.multiplyScalar(1 / 1000)
     surface.planeDirectionToEarth(this.planeEast.value.set(1, 0, 0))
     surface.planeDirectionToEarth(this.planeNorth.value.set(0, 1, 0))
@@ -872,7 +936,9 @@ export class Water implements StatefulPlugin<WaterSnapshot> {
   /** Builds the mesh's material again when the atmosphere (and so its sun shadow map) changed since it was built. */
   protected followSunShadowMap(earth: Earth): void {
     const map = earth.atmosphere?.context.sunShadowMap ?? null
+
     if (this.builtSunShadowMap === undefined || this.builtSunShadowMap === map) return
+
     this.builtSunShadowMap = undefined
     this.waveMesh.material.needsUpdate = true
   }
@@ -881,11 +947,14 @@ export class Water implements StatefulPlugin<WaterSnapshot> {
   protected followSun(earth: Earth): void {
     const { atmosphere } = earth
     const surface = this.waveSurface
+
     if (atmosphere === null || !Number.isFinite(surface.cameraHeightMeters)) {
       this.sunIlluminance.value.set(0, 0, 0)
       this.followSunUnderWater(DIRECT_SUN_SHARE_WITHOUT_SKY)
+
       return
     }
+
     surface.directionToPlane(atmosphere.sunDirectionECEF, this.sunInPlane.value)
     this.sunDirection.value.copy(atmosphere.sunDirectionECEF)
     const position = earthCenteredFromGeographic(
@@ -895,10 +964,12 @@ export class Water implements StatefulPlugin<WaterSnapshot> {
       scratchPosition,
     )
     const { sun, sky, skyAvailable } = atmosphere.getSunAndSkyIlluminance(position, scratchIlluminance)
+
     this.sunIlluminance.value.copy(sun).multiplyScalar(atmosphere.opacity * this.sunThroughClouds)
     // The sun's light on the level seafloor against the sky's: caustics focus the sun's alone.
     const direct = luminance(this.sunIlluminance.value) * Math.max(this.sunInPlane.value.z, 0)
     const diffuse = luminance(sky) * atmosphere.opacity
+
     this.followSunUnderWater(skyAvailable ? direct / Math.max(direct + diffuse, 1e-9) : this.sunInPlane.value.z > 0 ? DIRECT_SUN_SHARE_WITHOUT_SKY : 0)
   }
 
@@ -926,6 +997,7 @@ export class Water implements StatefulPlugin<WaterSnapshot> {
     const throughCrests = (this.crestColor as unknown as Node<'vec3'>).mul(crest.mul(behind).mul(turnedAway).mul(SCATTER_THROUGH_CRESTS))
     const towardsCamera = (this.scatterColor as unknown as Node<'vec3'>).mul(facing.mul(SCATTER_TOWARDS_CAMERA))
     const daylight = saturate(sun.z.mul(4))
+
     return throughCrests
       .add(towardsCamera)
       .mul(this.sunIlluminance as unknown as Node<'vec3'>)
@@ -973,6 +1045,7 @@ export class Water implements StatefulPlugin<WaterSnapshot> {
     const chance = hash(floor(second.mul(1048576)).add(flash).add(level.mul(977)))
     const flashing = step(chance, GLITTER_SHARE)
     const daylight = saturate(sun.z.mul(4))
+
     return (this.sunIlluminance as unknown as Node<'vec3'>).mul(
       highlight.mul(flashing).mul(GLITTER_GAIN).mul(daylight).mul(float(1).sub(foam)),
     ) as unknown as Node<'vec3'>
@@ -984,6 +1057,7 @@ export class Water implements StatefulPlugin<WaterSnapshot> {
    */
   protected undersideLight(): Node<'vec3'> {
     const daylight = saturate(this.sunInPlane.z.mul(4))
+
     return (this.crestColor as unknown as Node<'vec3'>)
       .mul(this.sunIlluminance as unknown as Node<'vec3'>)
       .mul(daylight.mul(UNDERSIDE_BRIGHTNESS)) as unknown as Node<'vec3'>
@@ -997,11 +1071,14 @@ export class Water implements StatefulPlugin<WaterSnapshot> {
   protected sunShadow(plane: Node<'vec2'>): Node<'float'> {
     return Fn(() => {
       const map = this.earth?.atmosphere?.context.sunShadowMap ?? null
+
       this.builtSunShadowMap = map
       if (map === null) return float(1)
+
       const positionKilometers = (this.planeOriginKilometers as unknown as Node<'vec3'>)
         .add((this.planeEast as unknown as Node<'vec3'>).mul(plane.x.div(1000)))
         .add((this.planeNorth as unknown as Node<'vec3'>).mul(plane.y.div(1000))) as unknown as Node<'vec3'>
+
       // The sea is at the bottom of the air, under every caster.
       return map.transmittance(positionKilometers, float(0))
     })() as unknown as Node<'float'>
@@ -1010,11 +1087,14 @@ export class Water implements StatefulPlugin<WaterSnapshot> {
   /** The light the mesh sends out: scattered through the crests, and with `detail`, the sun's glitter; dimmed in a sun shadow. */
   protected emissiveLight(waves: WaveSurfaceNodes, view: WaveMeshView, shadow: Node<'float'>): Node<'vec3'> {
     const scattered = this.scatteredSunlight(view, waves.foam)
+
     return Fn(() => {
       const light = vec3(scattered).toVar()
+
       If(this.waveSurface.detailWeight.greaterThan(0.5), () => {
         light.addAssign(this.sunGlitter(waves, view, waves.foam))
       })
+
       return light.mul(shadow)
     })() as unknown as Node<'vec3'>
   }
@@ -1024,6 +1104,7 @@ export class Water implements StatefulPlugin<WaterSnapshot> {
     const shadow = this.sunShadow(waves.plane)
     const seafloor = this.seafloorThroughWaves(waves, ground, view, shadow)
     const body = this.waterBody(seafloor.x as unknown as Node<'float'>, ground.seafloorWeight, seafloor.y as unknown as Node<'float'>)
+
     return {
       emissive: this.emissiveLight(waves, view, shadow),
       color: mix(
@@ -1064,8 +1145,10 @@ export class Water implements StatefulPlugin<WaterSnapshot> {
     const depthDown = dFdy(depth).toVar()
     const footprint = max(fwidth(plane.x), fwidth(plane.y)).toVar()
     const surface = this.waveSurface
+
     return Fn(() => {
       const result = vec2(depth, 1).toVar()
+
       If(ground.seafloorWeight.greaterThan(0.01).and(depth.lessThan(this.seafloorVisibleDepthMeters)), () => {
         const offset = refractedSeafloorOffsetNode(view.toCamera, view.normal, depth)
         // The depth's gradient along the plane: the pixel's derivatives of the depth through the inverse of the plane's.
@@ -1077,6 +1160,7 @@ export class Water implements StatefulPlugin<WaterSnapshot> {
         ).div(safe)
         const bounded = gradient.mul(min(float(1).div(max(length(gradient), 1e-6)), 1))
         const seen = max(depth.add(dot(bounded, offset)), 0).toVar()
+
         result.x.assign(seen)
         If(this.causticStrength.greaterThan(0).and(this.directSunShare.greaterThan(0)).and(seen.lessThan(CAUSTIC_FADE_END_METERS)), () => {
           // Up the sun's refracted ray from the seafloor to the surface it came through.
@@ -1090,9 +1174,11 @@ export class Water implements StatefulPlugin<WaterSnapshot> {
           const fade = float(1).sub(smoothstep(CAUSTIC_FADE_START_METERS, CAUSTIC_FADE_END_METERS, seen))
           // Faded in with the mesh's shallows (`shallowsWeight`): the terrain's sea it gives way to draws none.
           const weight = this.causticStrength.mul(this.directSunShare).mul(shadow).mul(fade).mul(this.waveMesh.shallowsWeight)
+
           result.y.assign(max(intensity.sub(1).mul(weight).add(1), 0))
         })
       })
+
       return result
     })() as unknown as Node<'vec2'>
   }
@@ -1103,6 +1189,7 @@ export class Water implements StatefulPlugin<WaterSnapshot> {
    */
   protected surfZoneBody(body: Node<'vec3'>, surfZone: Node<'float'>): Node<'vec3'> {
     const sediment = (this.seafloorAlbedo as unknown as Node<'vec3'>).mul(SURF_ZONE_SEDIMENT_BRIGHTNESS)
+
     return mix(body, sediment, surfZone.mul(this.surfZoneWeight).mul(SURF_ZONE_TURBIDITY)) as unknown as Node<'vec3'>
   }
 
@@ -1123,6 +1210,7 @@ export class Water implements StatefulPlugin<WaterSnapshot> {
   protected waterBody(depth: Node<'float'>, known: Node<'float'>, seafloorLight?: Node<'float'>): Node<'vec3'> {
     const seafloorShare = exp(this.diffuseAttenuation.mul(depth).mul(-2)).mul(known)
     const seafloor = seafloorLight === undefined ? this.seafloorAlbedo : this.seafloorAlbedo.mul(seafloorLight)
+
     return mix(this.albedo, seafloor, seafloorShare) as unknown as Node<'vec3'>
   }
 
@@ -1162,6 +1250,7 @@ export class Water implements StatefulPlugin<WaterSnapshot> {
         const onGlobe = mix(surface, ground, this.imageryOpacity)
         const onFlatMap = mix(ground, this.flatMapColor, this.flatMapColorWeight)
         const sea = mix(onGlobe, onFlatMap, terrainFlatMorph)
+
         return {
           color: vec4(mix(ground, sea, terrainWaterMask), inputs.color.a) as unknown as Node<'vec4'>,
           roughness: mix(
@@ -1194,6 +1283,7 @@ const isKnownColor = (value: string): boolean => {
   const first = new Color(1, 0, 0)
   const second = new Color(0, 0, 1)
   const warn = console.warn
+
   console.warn = () => {}
   try {
     first.setStyle(value)
@@ -1201,6 +1291,7 @@ const isKnownColor = (value: string): boolean => {
   } finally {
     console.warn = warn
   }
+
   return first.equals(second)
 }
 
@@ -1223,15 +1314,22 @@ const inRange = (value: number, minimum: number, maximum: number): boolean => {
 /** A swell setting with its defaults filled in, null for none (or no height). Throws, stating the fix, out of range. */
 const resolveSwell = (swell: WaterSwell | null, windDirectionDegrees: number): SwellOptions | null => {
   if (swell === null) return null
+
   const periodSeconds = swell.periodSeconds ?? DEFAULT_SWELL_PERIOD_SECONDS
   const directionDegrees = swell.directionDegrees ?? windDirectionDegrees
+
   if (!inRange(swell.heightMeters, 0, 15)) throw new Error(`Water: swell.heightMeters must be between 0 and 15 (null for no swell), got ${swell.heightMeters}.`)
+
   // The longest cascade (800 m) samples long waves coarsely (its longest are 22.6 s, then about 19 s and 16 s): past
   // 20 s a swell would hardly be drawn at its own period.
   if (!inRange(periodSeconds, 4, 20)) throw new Error(`Water: swell.periodSeconds must be between 4 and 20, got ${periodSeconds}.`)
-  if (!Number.isFinite(directionDegrees))
+
+  if (!Number.isFinite(directionDegrees)) {
     throw new Error(`Water: swell.directionDegrees must be a finite number (270: from the west), got ${directionDegrees}.`)
+  }
+
   if (swell.heightMeters === 0) return null
+
   return { heightMeters: swell.heightMeters, periodSeconds, directionDegrees }
 }
 
@@ -1247,6 +1345,7 @@ const resolveSwell = (swell: WaterSwell | null, windDirectionDegrees: number): S
  */
 export const resolveState = (settings: WaterSettings): WaterState => {
   const presetName = settings.preset ?? 'breeze'
+
   if (!Object.hasOwn(WATER_PRESETS, presetName)) {
     throw new Error(
       `Water: unknown preset "${presetName}". Use one of ${Object.keys(WATER_PRESETS)
@@ -1254,6 +1353,7 @@ export const resolveState = (settings: WaterSettings): WaterState => {
         .join(', ')}.`,
     )
   }
+
   const preset = WATER_PRESETS[presetName]
   const windSpeedMetersPerSecond = settings.windSpeedMetersPerSecond ?? preset.windSpeedMetersPerSecond
   const chlorophyllMilligramsPerCubicMeter = settings.chlorophyllMilligramsPerCubicMeter ?? preset.chlorophyllMilligramsPerCubicMeter
@@ -1269,37 +1369,57 @@ export const resolveState = (settings: WaterSettings): WaterState => {
   const swellSetting = settings.swell === undefined ? preset.swell : settings.swell
 
   if (!inRange(windSpeedMetersPerSecond, 0, 60)) throw new Error(`Water: windSpeedMetersPerSecond must be between 0 and 60, got ${windSpeedMetersPerSecond}.`)
+
   if (!inRange(chlorophyllMilligramsPerCubicMeter, 0, 100)) {
     throw new Error(`Water: chlorophyllMilligramsPerCubicMeter must be between 0 and 100 (0.1 for open ocean), got ${chlorophyllMilligramsPerCubicMeter}.`)
   }
-  if (!inRange(salinityPartsPerThousand, 0, 45))
+
+  if (!inRange(salinityPartsPerThousand, 0, 45)) {
     throw new Error(`Water: salinityPartsPerThousand must be between 0 (fresh) and 45, got ${salinityPartsPerThousand}.`)
+  }
+
   if (!inRange(imageryOpacity, 0, 1)) throw new Error(`Water: imageryOpacity must be between 0 and 1, got ${imageryOpacity}.`)
-  if (fixedRoughness !== null && !inRange(fixedRoughness, 0, 1))
+
+  if (fixedRoughness !== null && !inRange(fixedRoughness, 0, 1)) {
     throw new Error(`Water: roughness must be between 0 and 1, or null for the wind's, got ${fixedRoughness}.`)
-  if (!Number.isFinite(windDirectionDegrees))
+  }
+
+  if (!Number.isFinite(windDirectionDegrees)) {
     throw new Error(`Water: windDirectionDegrees must be a finite number (270: from the west), got ${windDirectionDegrees}.`)
+  }
+
   if (!inRange(fetchKilometers, 0.1, 5000)) throw new Error(`Water: fetchKilometers must be between 0.1 and 5000, got ${fetchKilometers}.`)
+
   if (!inRange(temperatureCelsius, -2, 40)) throw new Error(`Water: temperatureCelsius must be between -2 and 40 (liquid seawater), got ${temperatureCelsius}.`)
+
   if (!inRange(cloudCover, 0, 1)) throw new Error(`Water: cloudCover must be between 0 (clear) and 1 (overcast), got ${cloudCover}.`)
+
   if (!Number.isSafeInteger(waveSeed)) throw new Error(`Water: waveSeed must be an integer (the same seed draws the same sea), got ${waveSeed}.`)
+
   const swell = resolveSwell(swellSetting, windDirectionDegrees)
+
   checkColor('color', fixedColor)
   checkColor('flatMapColor', settings.flatMapColor)
   checkColor('seafloorColor', settings.seafloorColor)
   if (settings.surfHeightMeters !== undefined && !inRange(settings.surfHeightMeters, 0, 30)) {
     throw new Error(`Water: surfHeightMeters must be between 0 (no surf) and 30, got ${settings.surfHeightMeters}.`)
   }
+
   if (settings.surfDirectionDegrees !== undefined && !Number.isFinite(settings.surfDirectionDegrees)) {
     throw new Error(`Water: surfDirectionDegrees must be a finite number (270: from the west), got ${settings.surfDirectionDegrees}.`)
   }
+
   if (settings.surfPeriodSeconds !== undefined && !inRange(settings.surfPeriodSeconds, 2, 30)) {
     throw new Error(`Water: surfPeriodSeconds must be between 2 and 30, got ${settings.surfPeriodSeconds}.`)
   }
+
   const seafloorSlope = settings.seafloorSlope ?? SURF_BEACH_SLOPE
   const caustics = settings.caustics ?? 1
+
   if (!inRange(caustics, 0, 4)) throw new Error(`Water: caustics must be between 0 (none) and 4 (1 is physical), got ${caustics}.`)
+
   if (!inRange(seafloorSlope, 0.002, 0.5)) throw new Error(`Water: seafloorSlope must be between 0.002 and 0.5 (0.03, a sandy beach), got ${seafloorSlope}.`)
+
   if (settings.seaLevelMeters !== undefined && !Number.isFinite(settings.seaLevelMeters)) {
     throw new Error(`Water: seaLevelMeters must be a finite number, got ${settings.seaLevelMeters}.`)
   }
@@ -1317,6 +1437,7 @@ export const resolveState = (settings: WaterSettings): WaterState => {
   const swellHeight = swell?.heightMeters ?? 0
   const swellLeads = swell !== null && swellHeight >= windSurfHeight
   const peakPeriod = swellLeads ? swell.periodSeconds : peakPeriodSeconds(windSpeedMetersPerSecond, fetchKilometers * 1000)
+
   return {
     preset: presetName,
     windSpeedMetersPerSecond,

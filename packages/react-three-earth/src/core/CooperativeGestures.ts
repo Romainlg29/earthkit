@@ -67,7 +67,9 @@ const TOUCH_OVERLAYS = '[data-earthkit-anchor][data-draggable], [data-earthkit-c
 /** True for targets inside one of the overlays over the map that `selector` names. */
 const isInsideOverlay = (target: EventTarget | null, selector: string): boolean => {
   const element = target as Element | null
+
   if (element === null || typeof element.closest !== 'function') return false
+
   return element.closest(selector) !== null
 }
 
@@ -75,6 +77,7 @@ const isInsideOverlay = (target: EventTarget | null, selector: string): boolean 
 const isApplePlatform = (): boolean => {
   const navigatorWithData = globalThis.navigator as (Navigator & { userAgentData?: { platform?: string } }) | undefined
   const platform = navigatorWithData?.userAgentData?.platform ?? navigatorWithData?.platform ?? ''
+
   return /mac|iphone|ipad|ipod/i.test(platform)
 }
 
@@ -118,10 +121,14 @@ export class CooperativeGestures {
 
   set enabled(value: boolean) {
     if (value === this.isEnabled) return
+
     const domElement = this.domElement
+
     if (domElement !== null) this.stop(domElement)
+
     this.isEnabled = value
     if (domElement !== null) this.start(domElement)
+
     this.onEnabledChange?.()
   }
 
@@ -138,12 +145,14 @@ export class CooperativeGestures {
 
   detach(): void {
     if (this.domElement === null) return
+
     this.stop(this.domElement)
     this.domElement = null
   }
 
   protected start(domElement: HTMLElement): void {
     if (!this.isEnabled) return
+
     // Capture on the element, so the wheel and the first finger are stopped before the pointer controls see them
     domElement.addEventListener('wheel', this.onWheel, { capture: true, passive: true })
     domElement.addEventListener('pointerdown', this.onPointerDown, { capture: true })
@@ -153,6 +162,7 @@ export class CooperativeGestures {
     this.savedTouchAction = domElement.style.touchAction
     domElement.style.touchAction = 'pan-x pan-y'
     const hint = domElement.ownerDocument.createElement('div')
+
     hint.className = 'earthkit-cooperative-hint'
     hint.setAttribute('role', 'status')
     hint.setAttribute('aria-live', 'polite')
@@ -180,27 +190,34 @@ export class CooperativeGestures {
 
   protected stop(domElement: HTMLElement): void {
     if (!this.isEnabled) return
+
     domElement.removeEventListener('wheel', this.onWheel, { capture: true })
     domElement.removeEventListener('pointerdown', this.onPointerDown, { capture: true })
     domElement.removeEventListener('touchstart', this.onTouch)
     domElement.removeEventListener('touchmove', this.onTouch)
     domElement.style.touchAction = this.savedTouchAction
     if (this.hintTimer !== null) clearTimeout(this.hintTimer)
+
     this.hintTimer = null
     if (this.hint !== null) {
       this.hint.remove()
       releaseContainerPosition(domElement)
     }
+
     this.hint = null
   }
 
   /** Shows a hint for `hintDurationSeconds`. */
   showHint(text: string): void {
     const hint = this.hint
+
     if (hint === null) return
+
     if (hint.textContent !== text) hint.textContent = text
+
     hint.style.opacity = '1'
     if (this.hintTimer !== null) clearTimeout(this.hintTimer)
+
     this.hintTimer = setTimeout(() => {
       this.hintTimer = null
       hint.style.opacity = '0'
@@ -212,6 +229,7 @@ export class CooperativeGestures {
   protected onWheel = (event: WheelEvent): void => {
     // A control scrolls itself
     if (wheelDecision(event) === 'map' || isInsideOverlay(event.target, WHEEL_OVERLAYS)) return
+
     // Not prevented: the page scrolls. Stopped: the pointer controls do not zoom.
     event.stopImmediatePropagation()
     this.showHint(isApplePlatform() ? this.locale.wheelApple : this.locale.wheel)
@@ -231,8 +249,10 @@ export class CooperativeGestures {
     if (touchDecision(event.touches.length) === 'map') {
       // Two fingers: the map's, so the page neither pans nor zooms
       if (event.cancelable) event.preventDefault()
+
       return
     }
+
     if (event.type === 'touchmove') this.showHint(this.locale.touch)
   }
 

@@ -44,14 +44,18 @@ export type XYZImageryOverlayOptions = ConstructorParameters<typeof XYZTilesOver
 export const readTileJson = (tileJson: unknown, tileJsonUrl: string, sourceName = 'RasterTileSource'): TileJsonInfo => {
   const { tiles, maxzoom, scheme, attribution } = (tileJson ?? {}) as { tiles?: unknown; maxzoom?: unknown; scheme?: unknown; attribution?: unknown }
   const template = Array.isArray(tiles) ? tiles.find((entry): entry is string => typeof entry === 'string') : undefined
-  if (template === undefined)
+
+  if (template === undefined) {
     throw new Error(
       `${sourceName}: the TileJSON at ${tileJsonUrl} has no \`tiles\`; pass a TileJSON with a tile URL template, or the template itself as \`url\`.`,
     )
+  }
+
   // `new URL` percent-encodes braces: protect the placeholders through the resolution.
   const absolute = new URL(template.replaceAll('{', '__open__').replaceAll('}', '__close__'), tileJsonUrl).href
     .replaceAll('__open__', '{')
     .replaceAll('__close__', '}')
+
   return {
     url: scheme === 'tms' ? absolute.replaceAll('{y}', '{-y}') : absolute,
     levels: typeof maxzoom === 'number' ? maxzoom + 1 : undefined,
@@ -99,6 +103,7 @@ export class XYZImageryOverlay extends XYZTilesOverlay implements GpuComposedOve
   // Upstream `TiledImageOverlay._init` creates the region source; it is private API (pinned to 0.5.x).
   async _init(): Promise<void> {
     if (this.tileJsonUrl !== undefined) await this.loadTileJson(this.tileJsonUrl)
+
     await upstream._init.call(this)
     if (this.regionImageSource !== null) this.regionComposition = composeRegionsOnGpu(this.regionImageSource, () => this.compositor)
   }
@@ -109,10 +114,14 @@ export class XYZImageryOverlay extends XYZTilesOverlay implements GpuComposedOve
    */
   protected async loadTileJson(tileJsonUrl: string): Promise<void> {
     const response = await this.fetch(tileJsonUrl, this.fetchOptions ?? {})
+
     if (!response.ok) throw new Error(`RasterTileSource: the TileJSON at ${tileJsonUrl} answered ${response.status}; check the URL.`)
+
     const info = readTileJson(await response.json(), tileJsonUrl)
+
     this.imageSource.url = info.url
     if (!this.levelsGiven && info.levels !== undefined) this.imageSource.levels = info.levels
+
     this.onTileJson?.(info)
   }
 
@@ -120,6 +129,7 @@ export class XYZImageryOverlay extends XYZTilesOverlay implements GpuComposedOve
   // visible tiles first), well after locking it at download start. Pinned to 0.5.x like `_init`.
   getTexture(range: NormalizedRange, level = upstream.calculateLevel.call(this, range)): Promise<Texture | null> | Texture | null {
     this.regionComposition?.prioritize([...range, level])
+
     return upstream.getTexture.call(this, range, level)
   }
 

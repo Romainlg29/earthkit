@@ -15,6 +15,7 @@ declare global {
 /** A magenta area west of Mount Fuji, `offset` degrees east of its start. */
 const area = (offsetDegrees: number): FeatureCollection => {
   const [west, south, east, north] = [138.58 + offsetDegrees, 35.29, 138.66 + offsetDegrees, 35.35]
+
   return {
     type: 'FeatureCollection',
     features: [
@@ -83,9 +84,12 @@ const stations: FeatureCollection = {
 export const GeoJsonExample = () => {
   const [offsetDegrees, setOffsetDegrees] = useState(0)
   const sources = (window.geoJsonSources ??= {})
+
   window.moveGeoJsonArea = setOffsetDegrees
   const [areaData] = useState(() => new Map<number, FeatureCollection>())
+
   if (!areaData.has(offsetDegrees)) areaData.set(offsetDegrees, area(offsetDegrees)) // memoised: one object per position
+
   return (
     <>
       <GeoJsonSource id="area" data={areaData.get(offsetDegrees)!} ref={source => void (sources.area = source)}>

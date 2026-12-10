@@ -26,7 +26,9 @@ export const RenderPipelineContext = createContext<EarthRenderPipeline | null>(n
  */
 export const useEarthRenderPipeline = (): EarthRenderPipeline => {
   const pipeline = use(RenderPipelineContext)
+
   if (pipeline === null) throw new Error('This component draws through the render pipeline: put it inside <RenderPipeline>, inside <Earth>.')
+
   return pipeline
 }
 
@@ -83,6 +85,7 @@ export const RenderPipeline = ({ antialiasing = 'fxaa', dithering = true, childr
   useLayoutEffect(() => {
     // Under StrictMode the set-up runs again without the pipeline callback: rebuild through it.
     if (!pipeline.isAttached) rebuild()
+
     return () => pipeline.detach()
   }, [pipeline, rebuild])
 

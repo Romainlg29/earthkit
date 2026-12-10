@@ -9,6 +9,7 @@ describe('Atmosphere.store', () => {
   it('mirrors the features, so a part that turns one on is read by whoever watches the store', () => {
     const atmosphere = new Atmosphere({ cache: false, standInSky: true })
     const listener = vi.fn()
+
     atmosphere.store.subscribe(listener)
     expect(atmosphere.store.getState()).toMatchObject({
       stars: true,
@@ -35,6 +36,7 @@ describe('Atmosphere.store', () => {
 
   it('is ready for a feature until what the render pipeline shows differs from it, then again once it shows', () => {
     const atmosphere = new Atmosphere({ cache: false })
+
     atmosphere.reportDrawn({ aerialPerspectiveVolume: false, lightShafts: false })
     expect(atmosphere.store.getState()).toMatchObject({ lightShafts: false, lightShaftsReady: true })
     atmosphere.lightShafts = true
@@ -52,6 +54,7 @@ describe('Atmosphere.store', () => {
     const atmosphere = new Atmosphere({ cache: false })
     const pipeline = new EarthRenderPipeline(earth, { atmosphere })
     const invalidate = vi.spyOn(pipeline, 'invalidate')
+
     atmosphere.starIntensity = 0
     atmosphere.standInSky = false
     expect(invalidate).not.toHaveBeenCalled()
@@ -71,8 +74,10 @@ describe('Atmosphere.store', () => {
 describe('Earth.atmosphereStore', () => {
   it('is empty before an atmosphere is set, follows the one set, and empties again', () => {
     const earth = new Earth()
+
     expect(earth.atmosphereStore.getState()).toMatchObject({ instance: null, lightShafts: false, ready: false })
     const atmosphere = new Atmosphere({ cache: false })
+
     earth.setAtmosphere(atmosphere)
     expect(earth.atmosphereStore.getState()).toMatchObject({ instance: atmosphere, standInSky: true })
     atmosphere.lightShafts = true
@@ -86,12 +91,15 @@ describe('Earth.atmosphereStore', () => {
   it('keeps a haze set before the atmosphere exists and gives it to the one that is set', () => {
     const earth = new Earth()
     const hazy = AtmosphereParameters.fromVisibility(8000)
+
     earth.atmosphereStore.getState().setHaze(hazy)
     const atmosphere = new Atmosphere({ cache: false })
+
     earth.setAtmosphere(atmosphere)
     expect(atmosphere.parameters.mieExtinctionPerMeter.equals(hazy.mieExtinctionPerMeter)).toBe(true)
     // And live afterwards.
     const clear = AtmosphereParameters.fromVisibility(60_000)
+
     earth.atmosphereStore.getState().setHaze(clear)
     expect(atmosphere.parameters.mieExtinctionPerMeter.equals(clear.mieExtinctionPerMeter)).toBe(true)
   })
@@ -99,6 +107,7 @@ describe('Earth.atmosphereStore', () => {
   it('warns, stating the fix, for parameters that change more than the haze', () => {
     const earth = new Earth()
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
     earth.setAtmosphere(new Atmosphere({ cache: false }))
     earth.atmosphereStore.getState().setHaze(AtmosphereParameters.create({ bottomRadiusMeters: 3_000_000 }))
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('initialParameters'))

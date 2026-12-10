@@ -28,7 +28,9 @@ const glossy: TerrainShadingDefinition = { name: 'glossy', shade: () => ({ rough
 
 const setOf = (...definitions: TerrainShadingDefinition[]): TerrainShadingSet => {
   const set = new TerrainShadingSet()
+
   set.setDefinitions(definitions)
+
   return set
 }
 
@@ -40,8 +42,10 @@ describe('TerrainShadingRegistry', () => {
   it('registers, refuses a taken name with the fix, and removes', () => {
     const registry = new TerrainShadingRegistry()
     const listener = vi.fn()
+
     registry.subscribe(listener)
     const remove = registry.register(glossy)
+
     expect(registry.get('glossy')).toBe(glossy)
     expect(() => registry.register({ ...glossy })).toThrow('the terrain shading "glossy" is already registered by another plugin; remove that plugin first')
     remove()
@@ -51,6 +55,7 @@ describe('TerrainShadingRegistry', () => {
 
   it('checks definitions', () => {
     const registry = new TerrainShadingRegistry()
+
     expect(() => registry.register({ name: '', shade: glossy.shade })).toThrow('non-empty `name`')
     expect(() => registry.register({ name: 'x' } as TerrainShadingDefinition)).toThrow('`shade` must be a function')
     expect(() => registry.register({ name: 'x', order: Number.NaN, shade: glossy.shade })).toThrow('`order` must be a finite number')
@@ -58,6 +63,7 @@ describe('TerrainShadingRegistry', () => {
 
   it('orders by order, then by registration', () => {
     const registry = new TerrainShadingRegistry()
+
     registry.register({ name: 'a', order: 1, shade: () => ({}) })
     registry.register({ name: 'b', shade: () => ({}) })
     registry.register({ name: 'c', order: -1, shade: () => ({}) })
@@ -67,6 +73,7 @@ describe('TerrainShadingRegistry', () => {
 
   it('is undone with the plugin that registered it, and shows in inspect', () => {
     const earth = new Earth()
+
     earth.addPlugin({ name: 'sea', apiVersion: PLUGIN_API_VERSION, install: context => void context.registerTerrainShading(glossy) })
     expect(earth.terrainShadings.get('glossy')).toBe(glossy)
     expect(earth.inspect().terrainShadings).toEqual(['glossy'])
@@ -83,6 +90,7 @@ describe('terrain material slots', () => {
       name: 'first',
       shade: inputs => {
         seen.push(inputs)
+
         return { color: vec4(1, 0, 0, 1) as unknown as Node<'vec4'>, roughness: float(0.2) as unknown as Node<'float'> }
       },
     }
@@ -90,10 +98,12 @@ describe('terrain material slots', () => {
       name: 'second',
       shade: inputs => {
         seen.push(inputs)
+
         return { metalness: float(0.5) as unknown as Node<'float'> }
       },
     }
     const material = new MeshStandardNodeMaterial()
+
     material.colorNode = base
     attachTerrainShadings(material, setOf(first, second))
 
@@ -108,12 +118,14 @@ describe('terrain material slots', () => {
 
   it('discard fragments only where a shading masks them', () => {
     const plain = new MeshStandardNodeMaterial()
+
     attachTerrainShadings(plain, setOf(glossy))
     // No shading masked: no discard in the shader.
     expect(plain.maskNode).toBeNull()
     const hole = float(0.5).greaterThan(0.25) as unknown as Node<'bool'>
     const masking: TerrainShadingDefinition = { name: 'masking', shade: inputs => ({ mask: inputs.mask.and(hole) as unknown as Node<'bool'> }) }
     const masked = new MeshStandardNodeMaterial()
+
     attachTerrainShadings(masked, setOf(glossy, masking))
     expect(masked.maskNode).not.toBeNull()
   })
@@ -122,6 +134,7 @@ describe('terrain material slots', () => {
     const base = color('#88aa66')
     const roughness = float(0.4)
     const material = new MeshStandardNodeMaterial()
+
     material.colorNode = base
     material.roughnessNode = roughness
     attachTerrainShadings(material, setOf())
@@ -134,11 +147,13 @@ describe('terrain material slots', () => {
     let input: Node | null = null
     const set = setOf({ name: 'read', shade: inputs => ((input = inputs.color), {}) })
     const shaded = new MeshStandardNodeMaterial()
+
     attachTerrainShadings(shaded, set)
     wrapOverlaysNodeMaterial(shaded)
     layerCount(shaded, 1)
 
     const plain = new MeshStandardNodeMaterial()
+
     wrapOverlaysNodeMaterial(plain)
     layerCount(plain, 1)
     // `plain` holds the blend itself; the shading read it, wrapped as a vec4.
@@ -152,12 +167,15 @@ describe('terrain material slots', () => {
     const base = color('#336699')
     const materials = [0, 1].map(() => {
       const material = new MeshStandardNodeMaterial()
+
       material.colorNode = base
       attachTerrainShadings(material, set)
       wrapOverlaysNodeMaterial(material)
       layerCount(material, 2)
+
       return material
     })
+
     expect(materials[0]!.colorNode).toBe(materials[1]!.colorNode)
     expect(materials[0]!.roughnessNode).toBe(materials[1]!.roughnessNode)
     expect(materials[0]!.customProgramCacheKey()).toBe(materials[1]!.customProgramCacheKey())
@@ -168,12 +186,14 @@ describe('terrain material slots', () => {
     const set = setOf({ name: 'count', shade })
     const base = color('#88aa66')
     const material = new MeshStandardNodeMaterial()
+
     material.colorNode = base
     attachTerrainShadings(material, set)
     wrapOverlaysNodeMaterial(material)
     layerCount(material, 1)
 
     const clone = material.clone()
+
     attachTerrainShadings(clone, set)
     wrapOverlaysNodeMaterial(clone)
     layerCount(clone, 1)
@@ -185,10 +205,12 @@ describe('terrain material slots', () => {
   it('keep the factory colour under the layers on a clone without shadings (a terrain style on split tiles)', () => {
     const base = color('#88aa66')
     const material = new MeshStandardNodeMaterial()
+
     material.colorNode = base
     wrapOverlaysNodeMaterial(material)
     layerCount(material, 1)
     const clone = material.clone()
+
     wrapOverlaysNodeMaterial(clone)
     layerCount(clone, 1)
     expect(getTerrainMaterialBase(clone, 'color')).toBe(base)
@@ -199,15 +221,19 @@ describe('terrain material slots', () => {
     const base = color('#88aa66')
     const [withNormal, without] = [vec3(0, 1, 0), null].map(normal => {
       const material = new MeshStandardNodeMaterial()
+
       material.colorNode = base
       wrapOverlaysNodeMaterial(material)
       setTerrainMaterialBase(material, 'normal', normal)
       layerCount(material, 1)
+
       return material
     })
+
     expect(withNormal!.colorNode).toBe(without!.colorNode)
     for (const material of [withNormal!, without!]) {
       const clone = material.clone()
+
       wrapOverlaysNodeMaterial(clone)
       layerCount(clone, 1)
       expect(getTerrainMaterialBase(clone, 'normal')).toBe(getTerrainMaterialBase(material, 'normal'))
@@ -219,8 +245,10 @@ describe('terrain material slots', () => {
     let normal: Node | null = null
     const set = setOf({ name: 'read', shade: inputs => ((normal = inputs.normal), { normal: vec3(0, 0, 1) as unknown as Node<'vec3'> }) })
     const material = new MeshStandardNodeMaterial()
+
     attachTerrainShadings(material, set)
     const morphed = vec3(0, 1, 0)
+
     setTerrainMaterialBase(material, 'normal', morphed)
     expect(normal).toBe(morphed)
     expect(material.normalNode).not.toBe(morphed)
@@ -229,9 +257,11 @@ describe('terrain material slots', () => {
   it('rebuild after the shadings change, with a new program key', () => {
     const set = setOf()
     const material = new MeshStandardNodeMaterial()
+
     attachTerrainShadings(material, set)
     const before = material.customProgramCacheKey()
     const version = material.version
+
     set.setDefinitions([glossy])
     recomposeTerrainMaterial(material)
     expect(material.roughnessNode).not.toBeNull()
@@ -242,12 +272,15 @@ describe('terrain material slots', () => {
   it('build a recomposed copy to compile before the swap, with the nodes and program key the material gets after', () => {
     const set = setOf()
     const material = new MeshStandardNodeMaterial()
+
     wrapOverlaysNodeMaterial(material)
     layerCount(material, 2)
     attachTerrainShadings(material, set)
     const before = { key: material.customProgramCacheKey(), color: material.colorNode, roughness: material.roughnessNode }
+
     set.setDefinitions([glossy])
     const copy = cloneRecomposedTerrainMaterial(material) as MeshStandardNodeMaterial
+
     // The material itself keeps drawing with its shader meanwhile.
     expect(material.customProgramCacheKey()).toBe(before.key)
     expect(material.roughnessNode).toBe(before.roughness)
@@ -263,6 +296,7 @@ describe('terrain material slots', () => {
 
     // A factory whose material has no defines until the imagery wraps it: the same order still.
     const basic = new MeshBasicNodeMaterial()
+
     attachTerrainShadings(basic, set)
     wrapOverlaysNodeMaterial(basic)
     expect(Object.keys(cloneRecomposedTerrainMaterial(basic)!)).toEqual(Object.keys(basic))
@@ -280,6 +314,7 @@ describe('terrain material slots', () => {
       glossy,
     )
     const material = new MeshStandardNodeMaterial()
+
     attachTerrainShadings(material, set)
     expect(error).toHaveBeenCalledWith(expect.stringContaining('Terrain shading "broken": shade threw'), expect.any(Error))
     expect(material.roughnessNode).not.toBeNull()
@@ -287,6 +322,7 @@ describe('terrain material slots', () => {
 
   it('leave classic materials alone', () => {
     const material = new MeshStandardMaterial()
+
     attachTerrainShadings(material, setOf(glossy))
     expect(getTerrainMaterialBase(material, 'color')).toBeNull()
   })
@@ -296,14 +332,17 @@ describe('Terrain with shadings', () => {
   const lateMeshMaterial = (replacement: TileMaterialReplacementPlugin): unknown => {
     const mesh = new Mesh(new BufferGeometry(), new MeshStandardMaterial())
     const scene = new Group()
+
     scene.add(mesh)
     replacement.processTileModel(scene, {} as never)
+
     return mesh.material
   }
 
   it('applies the shadings to new tile materials and to loaded ones when the earth registry changes', () => {
     const earth = new Earth()
     const terrain = new Terrain({ sources: [new QuantizedMeshSource({ url: 'https://example.com/terrain' })] })
+
     earth.setTerrain(terrain)
 
     // A tile loaded before the shading: TileMaterialReplacementPlugin gives it the terrain's set.
@@ -312,18 +351,21 @@ describe('Terrain with shadings', () => {
     ) as TileMaterialReplacementPlugin
     const scene = new Group()
     const mesh = new Mesh(new BufferGeometry(), new MeshStandardMaterial())
+
     scene.add(mesh)
     replacement.processTileModel(scene, {} as never)
     vi.spyOn(terrain.tiles, 'forEachLoadedModel').mockImplementation(callback => callback(scene, {} as never))
     const material = mesh.material as unknown as MeshStandardNodeMaterial
     // The default factory's roughness: one constant node for every tile, so tiles share their shader build.
     const matte = material.roughnessNode
+
     expect(isMatte(material)).toBe(true)
 
     const remove = earth.terrainShadings.register({
       name: 'wet',
       shade: ({ roughness }) => ({ roughness: mix(roughness, float(0.2), 0.5) as unknown as Node<'float'> }),
     })
+
     expect(material.roughnessNode).not.toBe(matte)
     expect(isMatte(material)).toBe(false)
     remove()
@@ -333,10 +375,12 @@ describe('Terrain with shadings', () => {
     // A tile its plugins were still processing when the shadings changed catches up when it loads.
     const late = new Group()
     const lateMesh = new Mesh(new BufferGeometry(), new MeshStandardMaterial())
+
     late.add(lateMesh)
     replacement.processTileModel(late, {} as never)
     earth.terrainShadings.register({ name: 'late', shade: () => ({ metalness: float(0.3) as unknown as Node<'float'> }) })
     const lateMaterial = lateMesh.material as unknown as MeshStandardNodeMaterial
+
     expect(lateMaterial.metalnessNode).toBeNull()
     ;(terrain.tiles as unknown as { dispatchEvent(event: object): void }).dispatchEvent({ type: 'load-model', scene: late, tile: {} })
     expect(lateMaterial.metalnessNode).not.toBeNull()

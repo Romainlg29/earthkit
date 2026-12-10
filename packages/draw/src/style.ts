@@ -60,8 +60,11 @@ const DEFAULT_SELECTED_DRAW_STYLE: Readonly<DrawStyle> = { ...DEFAULT_DRAW_STYLE
  */
 export const resolveStyle = (input: DrawStyleInput | undefined, feature: DrawFeature, state: DrawStyleState): DrawStyle => {
   const defaults = state.selected ? DEFAULT_SELECTED_DRAW_STYLE : DEFAULT_DRAW_STYLE
+
   if (input === undefined) return defaults
+
   const values = typeof input === 'function' ? input(feature, state) : input
+
   return { ...defaults, ...values }
 }
 
@@ -75,11 +78,14 @@ const scratch = new Color()
  */
 export const linearColor = (css: string): readonly [number, number, number] => {
   let color = colors.get(css)
+
   if (color === undefined) {
     scratch.set(css)
     color = [scratch.r, scratch.g, scratch.b]
     if (colors.size > 256) colors.clear()
+
     colors.set(css, color)
   }
+
   return color
 }

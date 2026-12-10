@@ -35,12 +35,19 @@ const SCORE_ALL_WORDS = 4
  */
 export const matchScore = (text: string, query: string, queryWords?: readonly string[]): number => {
   if (text === query) return SCORE_EXACT
+
   if (text.startsWith(query)) return SCORE_PREFIX
+
   if (text.includes(` ${query}`)) return SCORE_WORD_PREFIX
+
   if (text.includes(query)) return SCORE_CONTAINS
+
   // A query of one word has matched above or not at all: its words cannot each start a word of the text otherwise.
   const wanted = queryWords ?? (query.includes(' ') ? query.split(' ') : null)
+
   if (wanted === null || wanted.length < 2) return Number.POSITIVE_INFINITY
+
   const words = text.split(' ')
+
   return wanted.every(queryWord => words.some(word => word.startsWith(queryWord))) ? SCORE_ALL_WORDS : Number.POSITIVE_INFINITY
 }

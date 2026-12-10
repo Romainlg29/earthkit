@@ -64,6 +64,7 @@ const controlledProvider = (name: string, { autocomplete = true } = {}) => {
         options.signal?.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })))
       }),
   }
+
   return { provider, calls }
 }
 
@@ -85,6 +86,7 @@ describe('GeoJSONProvider', () => {
 
   it('finds names without accents or case, the closest match first', async () => {
     const results = await local().search('mont', options)
+
     // Names starting with it, then a word starting with it.
     expect(results.map(each => each.name)).toEqual(['Montreux', 'Mont Blanc', 'Chamonix-Mont-Blanc'])
     expect((await local().search('geneve', options))[0]?.name).toBe('Genève')
@@ -95,15 +97,19 @@ describe('GeoJSONProvider', () => {
   it('breaks ties by distance to the proximity', async () => {
     // 'Montreux' and 'Mont Blanc' both start with 'mont': the one nearer the view wins.
     const nearMontreux = await local().search('mont', { ...options, proximity: [6.9, 46.4] })
+
     expect(nearMontreux.map(each => each.name)).toEqual(['Montreux', 'Mont Blanc', 'Chamonix-Mont-Blanc'])
     const nearBlanc = await local().search('mont', { ...options, proximity: [6.86, 45.83] })
+
     expect(nearBlanc.map(each => each.name)).toEqual(['Mont Blanc', 'Montreux', 'Chamonix-Mont-Blanc'])
   })
 
   it('makes results with the description, the bounds of non-points, and skips features with no name', async () => {
     const provider = local()
+
     expect(provider.size).toBe(6)
     const [chamonix] = await provider.search('chamonix', options)
+
     expect(chamonix).toMatchObject({
       id: 'geojson:chamonix',
       description: 'Haute-Savoie',
@@ -112,20 +118,25 @@ describe('GeoJSONProvider', () => {
       position: [6.87, expect.anything()],
     })
     const [lake] = await provider.search('leman', options)
+
     expect(lake).toMatchObject({ bounds: { westDegrees: 6.1, southDegrees: 46.2, eastDegrees: 6.9, northDegrees: 46.5 }, position: [6.5, 46.35] })
   })
 
   it('keeps to the bounds', async () => {
     const results = await local().search('mont', { ...options, bounds: { westDegrees: 6.8, southDegrees: 45.8, eastDegrees: 6.88, northDegrees: 46 } })
+
     expect(results.map(each => each.name)).toEqual(['Mont Blanc', 'Chamonix-Mont-Blanc'])
   })
 
   it('reverse geocodes: near points and lines first, then the polygons around', async () => {
     const onLake = await local().reverse([6.15, 46.205], { limit: 5 })
+
     expect(onLake.map(each => each.name)).toEqual(['Lac Léman'])
     const nearGeneva = await local().reverse([6.1405, 46.2], { limit: 5 })
+
     expect(nearGeneva.map(each => each.name)).toEqual(['Genève', 'Lac Léman'])
     const onTrail = await local().reverse([6.55, 46.001], { limit: 5 })
+
     expect(onTrail.map(each => each.name)).toEqual(['Tour du Lac'])
     expect(await local().reverse([0, 0], { limit: 5 })).toEqual([])
   })
@@ -138,6 +149,7 @@ describe('Geocoder', () => {
   it('searches as you type after a pause, once', async () => {
     const { provider, calls } = controlledProvider('remote')
     const geocoder = new Geocoder({ provider, debounceMilliseconds: 200 })
+
     geocoder.setQuery('c')
     geocoder.setQuery('ch')
     geocoder.setQuery('cha')
@@ -156,6 +168,7 @@ describe('Geocoder', () => {
   it('searches nothing below the minimum length, and clears the results', async () => {
     const { provider, calls } = controlledProvider('remote')
     const geocoder = new Geocoder({ provider, minimumQueryLength: 3 })
+
     geocoder.setQuery('ch ')
     await vi.runAllTimersAsync()
     expect(calls).toHaveLength(0)
@@ -165,6 +178,7 @@ describe('Geocoder', () => {
   it('drops the answer to an older query and aborts its request', async () => {
     const { provider, calls } = controlledProvider('remote')
     const geocoder = new Geocoder({ provider })
+
     geocoder.setQuery('gen')
     await vi.runAllTimersAsync()
     geocoder.setQuery('gene')
@@ -182,12 +196,14 @@ describe('Geocoder', () => {
     const typed = controlledProvider('typed')
     const submitted = controlledProvider('submitted', { autocomplete: false })
     const geocoder = new Geocoder({ provider: [typed.provider, submitted.provider] })
+
     geocoder.setQuery('paris')
     await vi.runAllTimersAsync()
     expect([typed.calls.length, submitted.calls.length]).toEqual([1, 0])
     typed.calls[0]!.resolve([result('Paris, typed')])
     await vi.runAllTimersAsync()
     const searching = geocoder.search()
+
     expect([typed.calls.length, submitted.calls.length]).toEqual([2, 1])
     expect(typed.calls[1]!.options.autocomplete).toBe(false)
     submitted.calls[0]!.resolve([result('Paris, submitted')])
@@ -198,10 +214,12 @@ describe('Geocoder', () => {
   it('caches answers, so retyping a query asks nothing', async () => {
     const search = vi.fn(async (query: string) => [result(query)])
     const geocoder = new Geocoder({ provider: { name: 'counted', autocomplete: true, search } })
+
     for (const query of ['gen', 'gene', 'gen']) {
       geocoder.setQuery(query)
       await vi.runAllTimersAsync()
     }
+
     expect(search).toHaveBeenCalledTimes(2)
     expect(geocoder.getState().results[0]?.name).toBe('gen')
   })
@@ -216,6 +234,7 @@ describe('Geocoder', () => {
     }
     const geocoder = new Geocoder({ provider: [local(), failing] })
     const errors: string[] = []
+
     geocoder.addEventListener('error', event => errors.push(`${event.provider}: ${event.error.message}`))
     await geocoder.search('montreux')
     expect(geocoder.getState()).toMatchObject({ status: 'success', error: null })
@@ -223,6 +242,7 @@ describe('Geocoder', () => {
     expect(errors).toEqual(['down: 503'])
     // Every provider failing is an error.
     const broken = new Geocoder({ provider: failing })
+
     await broken.search('montreux')
     expect(broken.getState()).toMatchObject({ status: 'error', open: false, results: [] })
     expect(broken.getState().error?.message).toBe('503')
@@ -230,10 +250,13 @@ describe('Geocoder', () => {
 
   it('moves the picked result with the arrow keys, wrapping, and selects it with Enter', async () => {
     const geocoder = new Geocoder({ provider: local() })
+
     await geocoder.search('mont')
     const selected: string[] = []
+
     geocoder.addEventListener('select', event => selected.push(event.result.name))
     const down = key('ArrowDown')
+
     expect(geocoder.handleKeyDown(down)).toBe(true)
     expect(down.preventDefault).toHaveBeenCalled()
     expect(geocoder.getState().activeIndex).toBe(0)
@@ -253,6 +276,7 @@ describe('Geocoder', () => {
 
   it('Enter with nothing picked searches with every provider and selects the best result', async () => {
     const geocoder = new Geocoder({ provider: local() })
+
     geocoder.setQuery('montreux')
     geocoder.handleKeyDown(key('Enter'))
     await vi.runAllTimersAsync()
@@ -261,6 +285,7 @@ describe('Geocoder', () => {
 
   it('Escape closes the list, then clears everything', async () => {
     const geocoder = new Geocoder({ provider: local() })
+
     await geocoder.search('mont')
     geocoder.select(0)
     geocoder.open()
@@ -268,6 +293,7 @@ describe('Geocoder', () => {
     geocoder.handleKeyDown(key('Escape'))
     expect(geocoder.getState()).toMatchObject({ open: false, query: 'Montreux' })
     const cleared = vi.fn()
+
     geocoder.addEventListener('clear', cleared)
     geocoder.handleKeyDown(key('Escape'))
     expect(geocoder.getState()).toMatchObject({ query: '', results: [], selected: null })
@@ -278,8 +304,10 @@ describe('Geocoder', () => {
   it('notifies subscribers with a new state on each change only', async () => {
     const geocoder = new Geocoder({ provider: local() })
     const states = new Set()
+
     geocoder.subscribe(state => states.add(state))
     const first = geocoder.getState()
+
     geocoder.close()
     expect(geocoder.getState()).toBe(first)
     await geocoder.search('mont')
@@ -290,6 +318,7 @@ describe('Geocoder', () => {
   it('keeps the list closed when an answer arrives after Escape or blur, and closed with no results', async () => {
     const { provider, calls } = controlledProvider('remote')
     const geocoder = new Geocoder({ provider })
+
     geocoder.setQuery('paris')
     await vi.runAllTimersAsync()
     geocoder.close()
@@ -313,6 +342,7 @@ describe('Geocoder', () => {
       features: [{ type: 'Feature', properties: { name: 'Old Store' }, geometry: { type: 'Point', coordinates: [0, 0] } }],
     })
     const geocoder = new Geocoder({ provider })
+
     expect((await geocoder.search('store')).map(each => each.name)).toEqual(['Old Store'])
     provider.setFeatures([{ type: 'Feature', properties: { name: 'New Store' }, geometry: { type: 'Point', coordinates: [0, 0] } }])
     expect((await geocoder.search('store')).map(each => each.name)).toEqual(['New Store'])
@@ -345,12 +375,14 @@ describe('Geocoder', () => {
         addEventListener: (type: string, listener: (event: unknown) => void) => listeners.set(type, listener),
         onDispose: (callback: () => void) => disposers.push(callback),
       } as unknown as PluginContext
+
       return { earth, camera, context, listeners, disposers }
     }
 
     it('fits the camera to a place with bounds, flies to a point at the point zoom', async () => {
       const { camera, context } = fakeEarth()
       const geocoder = new Geocoder({ provider: local(), pointZoom: 15, flyTo: { durationSeconds: 1 } })
+
       geocoder.install(context)
       await geocoder.search('leman')
       geocoder.select(0)
@@ -374,9 +406,11 @@ describe('Geocoder', () => {
           ),
       }
       const geocoder = new Geocoder({ provider: reversing })
+
       geocoder.install(context)
       void geocoder.search('paris')
       const reverse = vi.fn()
+
       geocoder.addEventListener('reverse', reverse)
       void geocoder.reverse([2, 48])
       geocoder.uninstall()
@@ -390,6 +424,7 @@ describe('Geocoder', () => {
     it('keeps the heading and pitch asked for when flying to a point', async () => {
       const { camera, context } = fakeEarth()
       const geocoder = new Geocoder({ provider: local(), flyTo: { pitchDegrees: -45 } })
+
       geocoder.install(context)
       await geocoder.search('montreux')
       geocoder.select(0)
@@ -399,6 +434,7 @@ describe('Geocoder', () => {
     it('leaves the camera with flyTo: false', async () => {
       const { camera, context } = fakeEarth()
       const geocoder = new Geocoder({ provider: local(), flyTo: false })
+
       geocoder.install(context)
       await geocoder.search('montreux')
       geocoder.select(0)
@@ -408,11 +444,13 @@ describe('Geocoder', () => {
     it('ranks near the view once zoomed in, not from far out', async () => {
       const near = controlledProvider('near')
       const geocoder = new Geocoder({ provider: near.provider })
+
       geocoder.install(fakeEarth(12).context)
       void geocoder.search('x1')
       expect(near.calls[0]!.options.proximity).toEqual([6.86, 45.83])
       const far = controlledProvider('far')
       const farGeocoder = new Geocoder({ provider: far.provider })
+
       farGeocoder.install(fakeEarth(3).context)
       void farGeocoder.search('x1')
       expect(far.calls[0]!.options.proximity).toBeNull()
@@ -421,8 +459,10 @@ describe('Geocoder', () => {
     it('reverse geocodes each click with reverseOnClick', async () => {
       const { context, listeners } = fakeEarth()
       const geocoder = new Geocoder({ provider: local(), reverseOnClick: true })
+
       geocoder.install(context)
       const answers: string[][] = []
+
       geocoder.addEventListener('reverse', event => answers.push(event.results.map(each => each.name)))
       listeners.get('click')!({ geographic: [6.1405, 46.2, 400] })
       listeners.get('click')!({ geographic: null })
@@ -433,6 +473,7 @@ describe('Geocoder', () => {
 
     it('says which providers to add when none can reverse geocode', async () => {
       const geocoder = new Geocoder({ provider: { name: 'forward', autocomplete: true, search: async () => [] } })
+
       await expect(geocoder.reverse([0, 0])).rejects.toThrow(/none of the providers \(forward\) can reverse geocode/)
     })
   })

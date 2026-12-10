@@ -118,6 +118,7 @@ export class QuantizedMeshSource extends AttributionTracker implements TerrainSo
   createPlugins(): object[] {
     // Always there, so the mask can be switched on later without a new source.
     this.maskPlugin = new TerrainWaterMaskPlugin({ tileMasks: this.waterMaskValue })
+
     return [
       new QuantizedMeshPlugin({
         useRecommendedSettings: true,
@@ -220,29 +221,37 @@ export class RasterDemSource extends AttributionTracker implements TerrainSource
   constructor(options: RasterDemSourceOptions) {
     super(options.attribution)
     const { url, tileJsonUrl } = options
+
     if ((url === undefined) === (tileJsonUrl === undefined)) {
       throw new Error('RasterDemSource: pass either `url` (an elevation tile URL template) or `tileJsonUrl` (a TileJSON document).')
     }
+
     if (url !== undefined && (!url.includes('{z}') || !url.includes('{x}') || !/{-?y}/.test(url))) {
       throw new Error(
         `RasterDemSource: the url needs {z}, {x} and {y} (or {-y}) placeholders, got "${url}". For a TileJSON document, pass it as \`tileJsonUrl\`.`,
       )
     }
+
     const { seaLevelMeters = 0, flattenBelowSeaLevel = false, seafloorMaximumZoom } = options
+
     if (seaLevelMeters !== null && !Number.isFinite(seaLevelMeters)) {
       throw new Error(`RasterDemSource: seaLevelMeters must be a finite number of metres, or null for no water, got ${seaLevelMeters}.`)
     }
+
     if (flattenBelowSeaLevel && seaLevelMeters === null) {
       throw new Error('RasterDemSource: flattenBelowSeaLevel needs a sea level; pass seaLevelMeters (0 for tiles holding heights above sea level).')
     }
+
     if (seafloorMaximumZoom !== undefined) {
       if (!Number.isInteger(seafloorMaximumZoom) || seafloorMaximumZoom < 0) {
         throw new Error(
           `RasterDemSource: seafloorMaximumZoom must be a zoom level, a whole number from 0 (10 for Terrarium on AWS), got ${seafloorMaximumZoom}.`,
         )
       }
+
       if (!flattenBelowSeaLevel) throw new Error('RasterDemSource: seafloorMaximumZoom keeps the seafloor under a flat sea; pass flattenBelowSeaLevel too.')
     }
+
     this.url = (url ?? tileJsonUrl)!
     this.options = options
     this.factors = demUnpackFactors(options)
@@ -250,6 +259,7 @@ export class RasterDemSource extends AttributionTracker implements TerrainSource
 
   createPlugins(): object[] {
     const { url, tileJsonUrl, maximumZoom, createWorker, seaLevelMeters = 0, flattenBelowSeaLevel = false, seafloorMaximumZoom } = this.options
+
     return [
       new RasterDemTerrainPlugin({
         factors: this.factors,
@@ -326,12 +336,14 @@ export class RasterTileSource extends AttributionTracker implements ImagerySourc
     if ((url === undefined) === (tileJsonUrl === undefined)) {
       throw new Error('RasterTileSource: pass either `url` (a tile URL template) or `tileJsonUrl` (a TileJSON document).')
     }
+
     if (url !== undefined && (!url.includes('{z}') || !url.includes('{x}') || !/{-?y}/.test(url))) {
       throw new Error(
         `RasterTileSource: the url needs {z}, {x} and {y} (or {-y}) placeholders, got "${url}". ` +
           `For a TileJSON document, pass it as \`tileJsonUrl\`; for a WMTS capabilities URL, use a WMTS source instead.`,
       )
     }
+
     this.url = url ?? ''
     this.tileJsonUrl = tileJsonUrl
     this.levels = levels ?? 20
@@ -405,6 +417,7 @@ export class ImageSource extends AttributionTracker implements ImagerySource {
   constructor({ url, coordinates, attribution }: ImageSourceOptions) {
     super(attribution)
     if (typeof url !== 'string' || url.length === 0) throw new Error("ImageSource: pass the picture's `url`.")
+
     validateCorners(coordinates, 'ImageSource')
     this._url = url
     this._coordinates = coordinates
@@ -420,15 +433,18 @@ export class ImageSource extends AttributionTracker implements ImagerySource {
 
   createOverlay({ opacity }: { opacity: number }): GeoreferencedImageOverlay {
     const overlay = new GeoreferencedImageOverlay({ coordinates: this._coordinates, opacity, label: 'ImageSource' })
+
     this.overlays.add(overlay)
     overlay.disposers.push(() => this.overlays.delete(overlay))
     this.load(overlay, this._url)
+
     return overlay
   }
 
   /** Shows another picture in the same corners, once it has loaded (the old one stays until then). */
   setUrl(url: string): void {
     if (url === this._url) return
+
     this._url = url
     for (const overlay of this.overlays) this.load(overlay, url)
   }
@@ -442,6 +458,7 @@ export class ImageSource extends AttributionTracker implements ImagerySource {
 
   protected load(overlay: GeoreferencedImageOverlay, url: string): void {
     const loader = new TextureLoader()
+
     loader.setCrossOrigin('anonymous')
     loader.load(
       url,
@@ -449,10 +466,13 @@ export class ImageSource extends AttributionTracker implements ImagerySource {
         // Superseded by a newer URL, or the overlay is gone.
         if (url !== this._url || !this.overlays.has(overlay)) {
           texture.dispose()
+
           return
         }
+
         texture.colorSpace = SRGBColorSpace
         const previous = (overlay as { loadedTexture?: Texture }).loadedTexture
+
         overlay.setTexture(texture)
         previous?.dispose()
         ;(overlay as { loadedTexture?: Texture }).loadedTexture = texture
@@ -461,6 +481,7 @@ export class ImageSource extends AttributionTracker implements ImagerySource {
       undefined,
       () => {
         if (this.failedUrls.has(url)) return
+
         this.failedUrls.add(url)
         console.error(
           `ImageSource: the picture at ${url} did not load. Check the URL, and that a picture on another origin is served with CORS headers (Access-Control-Allow-Origin).`,
@@ -531,6 +552,7 @@ export class VideoSource extends AttributionTracker implements ImagerySource {
   constructor({ urls, coordinates, autoplay = true, loop = true, attribution }: VideoSourceOptions) {
     super(attribution)
     if (!Array.isArray(urls) || urls.length === 0) throw new Error('VideoSource: pass `urls`, a list of video URLs (for example an MP4 and a WebM).')
+
     validateCorners(coordinates, 'VideoSource')
     this.urls = urls
     this.autoplay = autoplay
@@ -565,6 +587,7 @@ export class VideoSource extends AttributionTracker implements ImagerySource {
     const video = this.ensureElement()
     const overlay = new GeoreferencedImageOverlay({ coordinates: this._coordinates, opacity, label: 'VideoSource' })
     const texture = new VideoTexture(video)
+
     texture.colorSpace = SRGBColorSpace
     overlay.setTexture(texture)
     this.overlays.add(overlay)
@@ -577,12 +600,15 @@ export class VideoSource extends AttributionTracker implements ImagerySource {
         this.releaseElement()
       }
     })
+
     return overlay
   }
 
   protected ensureElement(): HTMLVideoElement {
     if (this.element !== null) return this.element
+
     const video = document.createElement('video')
+
     video.crossOrigin = 'anonymous'
     video.muted = true
     video.loop = this.loop
@@ -590,9 +616,11 @@ export class VideoSource extends AttributionTracker implements ImagerySource {
     video.preload = 'auto'
     for (const url of this.urls) {
       const source = document.createElement('source')
+
       source.src = url
       video.append(source)
     }
+
     // With `<source>` children the browser reports a failure on the last one, not on the video.
     video.lastElementChild?.addEventListener(
       'error',
@@ -608,13 +636,16 @@ export class VideoSource extends AttributionTracker implements ImagerySource {
         if ((error as Error).name === 'NotAllowedError') console.warn('VideoSource: the browser blocked autoplay; call `source.play()` from a user gesture.')
       })
     }
+
     return video
   }
 
   /** Stops decoding and downloading once no layer shows the video; a later layer makes a new element. */
   protected releaseElement(): void {
     const video = this.element
+
     if (video === null) return
+
     video.pause()
     video.replaceChildren()
     video.removeAttribute('src')
@@ -625,21 +656,28 @@ export class VideoSource extends AttributionTracker implements ImagerySource {
   /** One redraw per decoded frame (`requestVideoFrameCallback`; `requestAnimationFrame` where it is missing). */
   protected startFrameLoop(): void {
     const video = this.element
+
     if (video === null || this.frameCallback !== null) return
+
     let lastTime = -1
     const onFrame = (): void => {
       this.frameCallback = null
       if (this.overlays.size === 0) return
+
       // `VideoTexture` registered first, so it has flagged its upload before this redraw is queued. A frame that
       // arrives while the last one is still being drawn is skipped: replacing a draw in flight would starve the
       // regions on a slow device, so the video's rate follows what the compositor can draw.
       let drawing = false
+
       for (const overlay of this.overlays) drawing ||= overlay.recompositionsPending > 0
+
       const changed = video.currentTime !== lastTime
+
       if (!drawing && changed) {
         lastTime = video.currentTime
         for (const overlay of this.overlays) overlay.invalidate(overlay.layer.readBounds() ?? undefined)
       }
+
       // A skipped frame is retried each animation frame: a paused video fires no more video frame callbacks.
       schedule(drawing && changed)
     }
@@ -647,15 +685,18 @@ export class VideoSource extends AttributionTracker implements ImagerySource {
       this.frameCallbackIsVideo = !retry && 'requestVideoFrameCallback' in video
       this.frameCallback = this.frameCallbackIsVideo ? video.requestVideoFrameCallback(onFrame) : requestAnimationFrame(onFrame)
     }
+
     schedule()
   }
 
   protected stopFrameLoop(): void {
     if (this.frameCallback === null || this.element === null) return
+
     // Cancel only the kind that was scheduled (a retry uses an animation frame): the ids of the two are separate
     // integer spaces, so the other cancel could end an unrelated callback.
     if (this.frameCallbackIsVideo) this.element.cancelVideoFrameCallback(this.frameCallback)
     else cancelAnimationFrame(this.frameCallback)
+
     this.frameCallback = null
   }
 }
@@ -783,8 +824,10 @@ export class MapStyleSource extends AttributionTracker implements ImagerySource 
     if ((options.url === undefined) === (options.style === undefined)) {
       throw new Error('MapStyleSource: pass either `url` (a style URL) or `style` (a style document).')
     }
+
     this.options = options
     const { url, style, baseUrl, requestHeaders, transformRequest, protocols } = options
+
     this.mapStyle = new MapStyle({
       style: (url ?? style)!,
       ...(baseUrl !== undefined ? { baseUrl } : {}),
@@ -812,9 +855,11 @@ export class MapStyleSource extends AttributionTracker implements ImagerySource 
       onSummaryChange: summary => this.setLoadedAttributions(summary.attributions),
       onStyleImageMissing: imageId => this.reportMissingImage(imageId),
     })
+
     this.pruneDisposedOverlays()
     this.overlays.add(overlay)
     for (const resolve of this.overlayWaiters.splice(0)) resolve(overlay)
+
     return overlay
   }
 
@@ -842,6 +887,7 @@ export class MapStyleSource extends AttributionTracker implements ImagerySource 
    */
   addImage(id: string, image: StyleImageInput, options: StyleImageOptions = {}): void {
     if (this.images.has(id)) throw new Error(`MapStyleSource.addImage: an image named "${id}" already exists; call updateImage("${id}", image) to replace it.`)
+
     this.setImage(id, toStyleImage(id, image, options))
   }
 
@@ -852,8 +898,11 @@ export class MapStyleSource extends AttributionTracker implements ImagerySource 
    */
   updateImage(id: string, image: StyleImageInput, options?: StyleImageOptions): void {
     const previous = this.images.get(id)
+
     if (previous === undefined) throw new Error(`MapStyleSource.updateImage: no image named "${id}"; call addImage("${id}", image) first.`)
+
     const { pixelRatio, sdf, stretchX, stretchY, content } = previous
+
     this.setImage(
       id,
       toStyleImage(
@@ -867,6 +916,7 @@ export class MapStyleSource extends AttributionTracker implements ImagerySource 
   /** Removes an image added with `addImage`; a sprite image of the same id shows again. Does nothing for other ids. */
   removeImage(id: string): void {
     if (!this.images.delete(id)) return
+
     this.reportedMissingImages.delete(id)
     this.pruneDisposedOverlays()
     for (const overlay of this.overlays) overlay.setImage(id, null).catch(warnUnlessAborted)
@@ -875,6 +925,7 @@ export class MapStyleSource extends AttributionTracker implements ImagerySource 
   /** Whether an image of this id exists: added with `addImage`, or in the style's sprite once it has loaded. */
   hasImage(id: string): boolean {
     this.pruneDisposedOverlays()
+
     return this.images.has(id) || [...this.overlays].some(overlay => overlay.hasImage(id))
   }
 
@@ -887,6 +938,7 @@ export class MapStyleSource extends AttributionTracker implements ImagerySource 
 
   protected reportMissingImage(imageId: string): void {
     if (this.reportedMissingImages.has(imageId) || this.images.has(imageId)) return
+
     this.reportedMissingImages.add(imageId)
     this.options.onStyleImageMissing?.(imageId)
   }
@@ -913,9 +965,12 @@ export class MapStyleSource extends AttributionTracker implements ImagerySource 
     if (options?.bounds !== undefined) {
       sourceQueryTiles(options.bounds, options.zoom) // throws on a wrong query now rather than once loaded
       const overlay = await this.loadedOverlay()
+
       return overlay === null ? [] : overlay.querySourceFeatures(sourceId, options)
     }
+
     const overlay = [...this.overlays].find(candidate => candidate.summary !== null) ?? [...this.overlays][0]
+
     return overlay === undefined ? [] : overlay.querySourceFeatures(sourceId, options)
   }
 
@@ -928,8 +983,11 @@ export class MapStyleSource extends AttributionTracker implements ImagerySource 
       this.pruneDisposedOverlays()
       const overlays = [...this.overlays]
       const loaded = overlays.find(candidate => candidate.summary !== null)
+
       if (loaded !== undefined) return loaded
+
       if (overlays.some(candidate => candidate.isBackendSettled)) return null // settled without a style: it failed to load
+
       await Promise.race([new Promise<unknown>(resolve => this.overlayWaiters.push(resolve)), ...overlays.map(candidate => candidate.whenBackendReady())])
     }
   }
@@ -937,7 +995,9 @@ export class MapStyleSource extends AttributionTracker implements ImagerySource 
   /** Regions waiting to be redrawn after `invalidate`, over every layer using this source. */
   get recompositionsPending(): number {
     let count = 0
+
     for (const overlay of this.overlays) if (!overlay.isDisposed) count += overlay.recompositionsPending
+
     return count
   }
 
@@ -961,6 +1021,7 @@ export class MapStyleSource extends AttributionTracker implements ImagerySource 
     const style = this.mapStyle.getStyle()
     const baseUrl = this.mapStyle.getBaseUrl()
     const customRequests = this.options.requestHeaders !== undefined || this.options.transformRequest !== undefined
+
     return style === null || baseUrl === null ? null : readStyleRoot(style, baseUrl, { customRequests })
   }
 
@@ -1150,5 +1211,6 @@ const isStyleLayer = (layer: object): layer is StyleLayer => {
 /** Image changes cut short by `dispose` are expected; anything else is worth a warning. */
 const warnUnlessAborted = (error: unknown): void => {
   if ((error as Error | undefined)?.name === 'AbortError') return
+
   console.warn(`MapStyleSource: an image change failed; call updateImage again to retry. ${(error as Error).message}`)
 }

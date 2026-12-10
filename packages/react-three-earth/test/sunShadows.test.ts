@@ -36,6 +36,7 @@ const fakeAtmosphere = () => {
     store: createStore({}),
     canSetParameters: () => true,
   } as unknown as Atmosphere
+
   return { atmosphere, update }
 }
 
@@ -43,8 +44,10 @@ describe('SunShadowRegistry', () => {
   it('registers, refuses a taken name with the fix, and removes', () => {
     const registry = new SunShadowRegistry()
     const listener = vi.fn()
+
     registry.subscribe(listener)
     const remove = registry.register(half)
+
     expect(registry.has('half')).toBe(true)
     expect(() => registry.register({ ...half })).toThrow('the sun shadow "half" is already registered by another plugin; remove that plugin first')
     remove()
@@ -54,20 +57,24 @@ describe('SunShadowRegistry', () => {
 
   it('checks definitions', () => {
     const registry = new SunShadowRegistry()
+
     expect(() => registry.register({ name: '', transmittance: half.transmittance })).toThrow('non-empty `name`')
     expect(() => registry.register({ name: 'x' } as SunShadowDefinition)).toThrow('`transmittance` must be a function')
   })
 
   it('gives no node without shadows, one shadow as it is, and multiplies several', () => {
     const registry = new SunShadowRegistry()
+
     expect(registry.transmittance(inputs)).toBeNull()
     const first = float(0.5) as unknown as Node<'float'>
     const product = float(0.125) as unknown as Node<'float'>
     const multiply = vi.spyOn(first, 'mul').mockReturnValue(product as never)
+
     registry.register({ name: 'first', transmittance: () => first })
     expect(registry.transmittance(inputs)).toBe(first)
     const second = float(0.25) as unknown as Node<'float'>
     const read = vi.fn(() => second)
+
     registry.register({ name: 'second', transmittance: read })
     expect(registry.transmittance(inputs)).toBe(product)
     expect(multiply).toHaveBeenCalledWith(second)
@@ -77,6 +84,7 @@ describe('SunShadowRegistry', () => {
   it('leaves out a shadow that throws, naming it', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     const registry = new SunShadowRegistry()
+
     registry.register({
       name: 'broken',
       transmittance: () => {
@@ -101,6 +109,7 @@ describe('Earth.sunShadows', () => {
     // An initialised renderer, as far as background compilation goes: the earth draws the map only on one.
     const _pipelines = { getForRender() {}, _releasePipeline() {}, _releaseProgram() {}, dispose() {} }
     const backend = { destroyPipeline() {} }
+
     return {
       renderer: {
         getSize: (target: { set(x: number, y: number): void }) => target.set(800, 600),
@@ -115,12 +124,15 @@ describe('Earth.sunShadows', () => {
   it('draws the registry into the atmosphere shadow map each update, and rebuilds no shader when a plugin registers or removes a shadow', () => {
     const earth = new Earth()
     const { atmosphere, update } = fakeAtmosphere()
+
     earth.setAtmosphere(atmosphere)
     const { renderer: drawing, contextNode } = renderer()
     const camera = new PerspectiveCamera(60, 800 / 600, 1, 1e8)
+
     earth.update(camera, drawing)
     expect(update).toHaveBeenLastCalledWith(drawing, camera, earth.sunShadows, expect.any(Vector3), expect.any(Vector3), expect.closeTo(1, 6))
     const plugin = { name: 'shade', apiVersion: PLUGIN_API_VERSION, install: (context: PluginContext) => void context.registerSunShadow(half) }
+
     earth.addPlugin(plugin)
     expect(earth.sunShadows.ordered().map(definition => definition.name)).toEqual(['half'])
     earth.update(camera, drawing)
@@ -133,6 +145,7 @@ describe('Earth.sunShadows', () => {
   it('draws no shadow on the flat map, which is unlit', () => {
     const earth = new Earth({ view: '2d' })
     const { atmosphere, update } = fakeAtmosphere()
+
     earth.setAtmosphere(atmosphere)
     earth.update(new PerspectiveCamera(), renderer().renderer)
     expect(update.mock.calls[0]![2]).toBeNull()
@@ -141,8 +154,10 @@ describe('Earth.sunShadows', () => {
   it('draws nothing before the renderer is initialised, which could not draw it', () => {
     const earth = new Earth()
     const { atmosphere, update } = fakeAtmosphere()
+
     earth.setAtmosphere(atmosphere)
     const uninitialised = { getSize: (target: { set(x: number, y: number): void }) => target.set(800, 600) } as unknown as WebGPURenderer
+
     earth.update(new PerspectiveCamera(), uninitialised)
     expect(update).not.toHaveBeenCalled()
   })
@@ -151,9 +166,11 @@ describe('Earth.sunShadows', () => {
 describe('SunShadowRegistry version and top altitude', () => {
   it('counts changes, and gives the highest top or null when any shadow has none', () => {
     const registry = new SunShadowRegistry()
+
     expect(registry.topAltitudeKilometers()).toBeNull()
     let cloudTop = 2000
     const removeLow = registry.register({ ...half, name: 'low', topAltitudeMeters: () => cloudTop })
+
     registry.register({ ...half, name: 'high', topAltitudeMeters: 1500 })
     expect(registry.version).toBe(2)
     expect(registry.topAltitudeKilometers()).toBe(2)

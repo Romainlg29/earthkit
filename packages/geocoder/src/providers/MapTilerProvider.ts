@@ -58,6 +58,7 @@ export class MapTilerProvider implements GeocoderService {
       }),
       signal,
     )
+
     return featuresOf(this.name, json).flatMap(feature => this.toResult(feature))
   }
 
@@ -71,6 +72,7 @@ export class MapTilerProvider implements GeocoderService {
       }),
       signal,
     )
+
     return featuresOf(this.name, json).flatMap(feature => this.toResult(feature))
   }
 
@@ -82,7 +84,9 @@ export class MapTilerProvider implements GeocoderService {
     const center = Array.isArray(feature.center) ? feature.center : null
     const longitude = center === null ? (pointOf(feature)?.[0] ?? null) : asNumber(center[0])
     const latitude = center === null ? (pointOf(feature)?.[1] ?? null) : asNumber(center[1])
+
     if (longitude === null || latitude === null) return []
+
     const point: [number, number] = [longitude, latitude]
     const name = asString(feature.text) ?? asString(feature.place_name) ?? ''
     const placeName = asString(feature.place_name) ?? name
@@ -90,6 +94,7 @@ export class MapTilerProvider implements GeocoderService {
     const description = placeName.startsWith(`${name}, `) ? placeName.slice(name.length + 2) : placeName === name ? '' : placeName
     const bbox = Array.isArray(feature.bbox) ? feature.bbox : []
     const placeType = Array.isArray(feature.place_type) ? asString(feature.place_type[0]) : null
+
     return [
       {
         id: `${this.name}:${asString(feature.id) ?? `${point[0]},${point[1]}`}`,

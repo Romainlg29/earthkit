@@ -9,8 +9,10 @@ const place = (options: Partial<ScatterOptions>) => {
   const tile = createTile(300, 0)
   const harness = createHarness([tile])
   const scatter = new Scatter({ geometry, createWorker: null, name: 'trees', patchCoverage: 1, density: 1, spacingMeters: 20, ...options })
+
   scatter.install(harness.context)
   harness.settle(tile.center.clone().add(up(0.1, 0.7).multiplyScalar(200)))
+
   return { scatter, harness, meshes: harness.meshes() as InstancedMesh[] }
 }
 
@@ -26,17 +28,21 @@ describe('Scatter attributes', () => {
       variant: ['step', ['random', 1], 0, 0.5, 1],
       attributes: { height: ['elevation'], kind: ['step', ['random', 1], 0, 0.5, 1], hue: ['random'] },
     })
+
     expect(meshes).toHaveLength(2)
     for (const [variant, mesh] of meshes.entries()) {
       const heights = values(mesh, 'height')
+
       expect(heights).toHaveLength(mesh.instanceMatrix.count)
       expect(heights.every(height => Math.abs(height - 300) < 1)).toBe(true)
       // The same random number picks the variant and gives `kind`: each mesh holds only its own.
       expect(values(mesh, 'kind').every(kind => kind === variant)).toBe(true)
       const hues = values(mesh, 'hue')
+
       expect(hues.every(hue => hue >= 0 && hue < 1)).toBe(true)
       expect(new Set(hues).size).toBeGreaterThan(hues.length / 2)
     }
+
     harness.dispose()
   })
 

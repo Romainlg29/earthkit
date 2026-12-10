@@ -183,6 +183,7 @@ export class WaveDepthCache {
     { west: 0, south: 0, width: 0, height: 0 },
     { west: 0, south: 0, width: 0, height: 0 },
   ]
+
   protected stripCount = 0
   /** The square's south-west corner as last laid, in texels of the plane (`Infinity`: never). */
   protected laidWest = Infinity
@@ -207,6 +208,7 @@ export class WaveDepthCache {
   constructor(surface: WaveSurface, cellsAcross: number) {
     this.surface = surface
     const size = cellsAcross * WAVE_DEPTH_CACHE_TEXELS_PER_CELL
+
     this.texels = size
     // Full floats: the shores' heights keep their centimetres up a mountain lake (only loaded, never filtered).
     this.target = new RenderTarget(size, size, { type: FloatType, format: RGBAFormat, generateMipmaps: false, depthBuffer: true })
@@ -256,6 +258,7 @@ export class WaveDepthCache {
         },
       })
     }
+
     // A tile whose own shader (another geometry, another material's position) still compiled in the background was
     // skipped in a draw after the first: drawn whole again as compiles settle, while the earth loads.
     this.stopListening = onBackgroundCompilationSettled(() => {
@@ -272,10 +275,12 @@ export class WaveDepthCache {
     const index = instanceIndex.toInt()
     const x = index.mod(this.stripWidth)
     const y = index.div(this.stripWidth)
+
     return Fn(() => {
       // The last workgroup runs past the strip.
       If(y.lessThan(this.stripHeight), () => {
         const texel = drawn.load(ivec2(x, this.stripHeight.sub(1).sub(y))) as unknown as Node<'vec4'>
+
         write(this.stripColumn.add(x).mod(size) as unknown as Node<'int'>, this.stripRow.add(y).mod(size) as unknown as Node<'int'>, texel)
       })
     })().compute(size * size)
@@ -323,6 +328,7 @@ export class WaveDepthCache {
       const north = load(column, row.add(1))
       const south = load(column, row.sub(1))
       const drawn = (texel: Node<'vec4'>) => texel.w.greaterThan(0.5)
+
       filled.element(index).assign(select(drawn(here), here, select(drawn(east), east, select(drawn(west), west, select(drawn(north), north, south)))))
     })().compute(count)
 
@@ -334,6 +340,7 @@ export class WaveDepthCache {
           .or(isLand(read(column, row.add(1)) as unknown as Node<'vec4'>))
           .or(isLand(read(column, row.sub(1)) as unknown as Node<'vec4'>)),
       )
+
       first.element(index).assign(select(shore, uint(row).mul(65536).add(uint(column)), uint(NO_SEED)))
     })().compute(count)
 
@@ -355,24 +362,30 @@ export class WaveDepthCache {
         .and(flatTo(read(column.sub(1), row)))
         .and(flatTo(read(column, row.add(1))))
         .and(flatTo(read(column, row.sub(1))))
+
       levelsFirst.element(index).assign(select(flat, level, float(NO_LEVEL)))
     })().compute(count)
     // Spread to every texel without one (water near the coasts, and the land beside them) in passes of doubling steps:
     // each takes the lowest level found at the step, so the nearest flat water wins, out to 63 texels.
     const levelSteps: ComputeNode[] = []
     let levelSource = 0
+
     for (const step of WATER_LEVEL_STEPS) {
       const from = this.shoreLevels[levelSource]!
       const to = this.shoreLevels[1 - levelSource]!
+
       levelSteps.push(
         Fn(() => {
           const level = from.element(index).toVar()
+
           If(level.greaterThan(NO_LEVEL / 2), () => {
             for (const ox of [-step, 0, step]) {
               for (const oy of [-step, 0, step]) {
                 if (ox === 0 && oy === 0) continue
+
                 const x = clamp(column.add(ox) as never, 0, size - 1) as unknown as Node<'int'>
                 const y = clamp(row.add(oy) as never, 0, size - 1) as unknown as Node<'int'>
+
                 level.assign(min(level, from.element(y.mul(size).add(x))))
               }
             }
@@ -382,33 +395,42 @@ export class WaveDepthCache {
       )
       levelSource = 1 - levelSource
     }
+
     const levels = this.shoreLevels[levelSource]!
 
     const steps: ComputeNode[] = []
     let source = 0
+
     for (let step = 2 ** Math.ceil(Math.log2(size)) / 2; step >= 1; step /= 2) {
       const from = this.seeds[source]!
       const to = this.seeds[1 - source]!
+
       steps.push(
         Fn(() => {
           const best = from.element(index).toVar()
           const bestDistance = float(1e12).toVar()
+
           If(best.notEqual(uint(NO_SEED)), () => {
             const dx = float(best.mod(65536)).sub(float(column))
             const dy = float(best.div(65536)).sub(float(row))
+
             bestDistance.assign(dx.mul(dx).add(dy.mul(dy)))
           })
           for (const ox of [-step, 0, step]) {
             for (const oy of [-step, 0, step]) {
               if (ox === 0 && oy === 0) continue
+
               const x = column.add(ox)
               const y = row.add(oy)
+
               If(x.greaterThanEqual(0).and(x.lessThan(size)).and(y.greaterThanEqual(0)).and(y.lessThan(size)), () => {
                 const candidate = from.element(y.mul(size).add(x))
+
                 If(candidate.notEqual(uint(NO_SEED)), () => {
                   const dx = float(candidate.mod(65536)).sub(float(column))
                   const dy = float(candidate.div(65536)).sub(float(row))
                   const distance = dx.mul(dx).add(dy.mul(dy))
+
                   If(distance.lessThan(bestDistance), () => {
                     bestDistance.assign(distance)
                     best.assign(candidate)
@@ -417,11 +439,13 @@ export class WaveDepthCache {
               })
             }
           }
+
           to.element(index).assign(best)
         })().compute(count),
       )
       source = 1 - source
     }
+
     const nearest = this.seeds[source]!
 
     const shoreRaw = this.shoreBuffers[0]!
@@ -433,6 +457,7 @@ export class WaveDepthCache {
       const found = shoreSeed.notEqual(uint(NO_SEED)).and(drawn)
       const towards = vec2(0).toVar()
       const distance = float(0).toVar()
+
       If(found, () => {
         const shoreColumn = int(shoreSeed.mod(65536))
         const shoreRow = int(shoreSeed.div(65536))
@@ -443,6 +468,7 @@ export class WaveDepthCache {
         const offset = shorePlane.sub(herePlane)
         const water = isWater(here)
         const reach = offset.length().add(metresPerTexel.mul(0.5))
+
         towards.assign(select(water, offset, offset.negate()))
         distance.assign(select(water, reach, reach.negate()))
       })
@@ -452,9 +478,11 @@ export class WaveDepthCache {
       const spread = levels.element(index)
       const levelKnown = spread.lessThan(NO_LEVEL / 2)
       const seedLevel = float(0).toVar()
+
       If(found, () => {
         const seedIndex = shoreSeed.div(65536).mul(uint(size)).add(shoreSeed.mod(65536))
         const seedSpread = levels.element(seedIndex)
+
         seedLevel.assign(select(seedSpread.lessThan(NO_LEVEL / 2), seedSpread, read(int(shoreSeed.mod(65536)), int(shoreSeed.div(65536))).y))
       })
       const water = isWater(here)
@@ -468,6 +496,7 @@ export class WaveDepthCache {
         levelWeight,
         select(drawn, max(here.z.negate(), 0), float(UNKNOWN_DEPTH_METERS)),
       )
+
       storageTexture(this.ground, wrappedTexel, value).toStack()
       shoreRaw.element(index).assign(vec4(towards.mul(shoreWeight), distance.mul(shoreWeight), shoreWeight))
     })().compute(count)
@@ -477,11 +506,14 @@ export class WaveDepthCache {
     const blur = (from: StorageBufferNode<'vec4'>, along: [number, number], write: (value: Node<'vec4'>) => void) =>
       Fn(() => {
         const sum = vec4(0).toVar()
+
         for (const [offset, weight] of SHORE_BLUR) {
           const x = clamp(column.add(along[0] * offset) as never, 0, size - 1) as unknown as Node<'int'>
           const y = clamp(row.add(along[1] * offset) as never, 0, size - 1) as unknown as Node<'int'>
+
           sum.addAssign(from.element(y.mul(size).add(x)).mul(weight))
         }
+
         write(sum)
       })().compute(count)
     const across = blur(shoreRaw, [1, 0], value => shoreBlurred.element(index).assign(value))
@@ -504,6 +536,7 @@ export class WaveDepthCache {
   ): void {
     // Nothing drawn until the kernels compiled in the background: the depth is unknown (`valid` 0) meanwhile.
     if (renderer !== undefined && !this.compilation.ready(renderer, this.allKernels)) return
+
     const { surface, texels } = this
     const texelMeters = (2 * halfSizeMeters) / texels
     // On whole texels, so the strips drawn at different times line up texel for texel.
@@ -524,10 +557,13 @@ export class WaveDepthCache {
     const settled = now - this.laidAtMilliseconds >= WAVE_DEPTH_CACHE_REFRESH_SECONDS * 1000
     const tilesChanged = terrain !== null && terrain.visibleTilesVersion !== this.laidTilesVersion && settled
     const bathymetryChanged = bathymetry !== null && bathymetry.terrain.visibleTilesVersion !== this.laidBathymetryVersion && settled
+
     if (!reframed && !moved && !tilesChanged && !bathymetryChanged) return
+
     // Nothing kept to scroll (never drawn, or nothing could be), or nothing of it still in place.
     const far = Math.abs(west - this.laidWest) >= texels || Math.abs(south - this.laidSouth) >= texels
     const whole = reframed || tilesChanged || bathymetryChanged || far || this.valid.value === 0
+
     this.planStrips(whole, west, south)
     this.laidWest = west
     this.laidSouth = south
@@ -545,44 +581,54 @@ export class WaveDepthCache {
     if (renderer === undefined || terrain === null) {
       this.valid.value = 0
       this.bathymetryValid.value = 0
+
       return
     }
+
     // A refresh of the whole square is what the tiles' interval waits for; a strip refreshes only itself.
     if (whole) {
       this.laidAtMilliseconds = now
       this.laidTilesVersion = terrain.visibleTilesVersion
       if (bathymetry !== null) this.laidBathymetryVersion = bathymetry.terrain.visibleTilesVersion
     }
+
     this.seaLevel.value = surface.seaLevelMeters
     this.exaggeration.value = exaggeration
     this.bathymetrySeaLevel.value = bathymetrySeaLevelMeters
     // The bathymetry's strips only add to a square drawn whole before.
     let bathymetryDrawn = bathymetry !== null && (whole || this.bathymetryValid.value === 1)
     let drawn = true
+
     for (let index = 0; index < this.stripCount && drawn; index++) {
       const strip = this.strips[index]!
+
       this.layCamera(earth, strip, texelMeters)
       this.target.viewport.set(0, 0, strip.width, strip.height)
       // Cleared to nothing drawn (alpha 0).
       drawn = terrain.renderTiles(renderer, this.camera, this.target, this.material, CLEAR_COLOR, 0)
       if (drawn) this.copyStrip(renderer, this.copyTiles, strip)
+
       if (drawn && bathymetryDrawn) {
         // Cleared to nothing drawn, elevation 0: filtered, the elevation blends weighted by whether drawn.
         bathymetryDrawn = bathymetry!.terrain.renderTiles(renderer, this.camera, this.target, this.bathymetryMaterial, BATHYMETRY_CLEAR_COLOR, 0)
         if (bathymetryDrawn) this.copyStrip(renderer, this.copySeafloor, strip)
       }
     }
+
     this.target.viewport.set(0, 0, texels, texels)
     // A draw skipped while its material compiles drew nothing: invalid until it is ready, which draws the whole square.
     if (!this.materialReady(renderer, this.material) || (bathymetryDrawn && !this.materialReady(renderer, this.bathymetryMaterial))) {
       this.valid.value = 0
       this.bathymetryValid.value = 0
+
       return
     }
+
     if (drawn) {
       void renderer.compute(this.kernels)
       this.versionValue++
     }
+
     this.valid.value = drawn ? 1 : 0
     this.bathymetryValid.value = drawn && bathymetryDrawn ? 1 : 0
   }
@@ -593,16 +639,21 @@ export class WaveDepthCache {
    */
   protected planStrips(whole: boolean, west: number, south: number): void {
     const { texels, strips } = this
+
     if (whole) {
       setStrip(strips[0]!, west, south, texels, texels)
       this.stripCount = 1
+
       return
     }
+
     const eastward = west - this.laidWest
     const northward = south - this.laidSouth
     let count = 0
+
     if (eastward !== 0) setStrip(strips[count++]!, eastward > 0 ? this.laidWest + texels : west, south, Math.abs(eastward), texels)
-    if (northward !== 0)
+
+    if (northward !== 0) {
       setStrip(
         strips[count++]!,
         Math.max(west, this.laidWest),
@@ -610,6 +661,8 @@ export class WaveDepthCache {
         texels - Math.abs(eastward),
         Math.abs(northward),
       )
+    }
+
     this.stripCount = count
   }
 
@@ -618,6 +671,7 @@ export class WaveDepthCache {
     const { camera } = this
     const halfWidthMeters = (strip.width * texelMeters) / 2
     const halfHeightMeters = (strip.height * texelMeters) / 2
+
     camera.left = -halfWidthMeters
     camera.right = halfWidthMeters
     camera.top = halfHeightMeters
@@ -628,6 +682,7 @@ export class WaveDepthCache {
     // Over the strip's centre, axes along the plane's (x east, y north, z up).
     const x = strip.west * texelMeters + halfWidthMeters
     const y = strip.south * texelMeters + halfHeightMeters
+
     camera.matrixWorld.multiplyMatrices(earth.matrixWorld, this.surface.planeFrame).multiply(scratchMatrix.makeTranslation(x, y, CAMERA_HEIGHT_METERS))
     camera.matrixWorldInverse.copy(camera.matrixWorld).invert()
   }
@@ -651,8 +706,11 @@ export class WaveDepthCache {
     const texelMeters = (2 * halfSizeMeters) / this.texels
     const x = Math.floor((plane.x - this.centre.value.x + halfSizeMeters) / texelMeters)
     const y = Math.floor((plane.y - this.centre.value.y + halfSizeMeters) / texelMeters)
+
     if (x < 0 || y < 0 || x >= this.texels || y >= this.texels) return false
+
     target.set(wrap(this.originColumn.value + x, this.texels), wrap(this.originRow.value + y, this.texels))
+
     return true
   }
 
@@ -668,6 +726,7 @@ export class WaveDepthCache {
     const halfTexel = this.halfSizeMeters.div(this.texels)
     const held = clamp(local, halfTexel, extent.sub(halfTexel))
     const origin = vec2(float(this.originColumn), float(this.originRow)).div(this.texels)
+
     return { uv: fract(held.div(extent).add(origin)) as unknown as Node<'vec2'>, inside: inside as unknown as Node<'bool'> }
   }
 
@@ -679,6 +738,7 @@ export class WaveDepthCache {
     const { uv, inside } = this.wrappedUv(plane)
     const texel = this.seafloorSampler.sample(uv).level(float(0))
     const known = texel.w.mul(this.bathymetryValid).mul(select(inside, float(1), float(0)))
+
     return {
       elevationMeters: texel.x.div(max(texel.w, 1e-4)) as unknown as Node<'float'>,
       known: smoothstep(0.5, 1, known) as unknown as Node<'float'>,
@@ -693,6 +753,7 @@ export class WaveDepthCache {
     const { uv, inside } = this.wrappedUv(plane)
     const texel = this.sampler.sample(uv).level(float(0))
     const trusted = this.valid.mul(select(inside, float(1), float(0)))
+
     // Levels come weighted by whether they are known, so filtering blends towards sea level where they are not.
     return {
       water: float(1).add(texel.x.sub(1).mul(trusted)) as unknown as Node<'float'>,
@@ -711,6 +772,7 @@ export class WaveDepthCache {
     const texel = this.shoreSampler.sample(uv).level(float(0))
     const found = texel.w.mul(this.valid).mul(select(inside, float(1), float(0)))
     const towards = texel.xy
+
     return {
       distanceMeters: texel.z.div(max(texel.w, 1e-4)) as unknown as Node<'float'>,
       towardsShore: towards.div(max(towards.length(), 1e-6)) as unknown as Node<'vec2'>,
@@ -744,12 +806,16 @@ export class WaveDepthCache {
 
   protected disposeResources(): void {
     for (const kernel of this.kernels) kernel.dispose()
+
     this.copyTiles.dispose()
     this.copySeafloor.dispose()
     this.tiles.value.dispose()
     for (const seeds of this.seeds) seeds.value.dispose()
+
     for (const buffer of this.shoreBuffers) buffer.value.dispose()
+
     for (const levels of this.shoreLevels) levels.value.dispose()
+
     this.target.dispose()
     this.ground.dispose()
     this.shore.dispose()
@@ -782,6 +848,7 @@ const wrap = (value: number, size: number): number => {
 /** A half float texture the shore pass writes, filtered and wrapping round the square. */
 const createWrappingTexture = (size: number, name: string): StorageTexture => {
   const created = new StorageTexture(size, size)
+
   created.type = HalfFloatType
   created.minFilter = LinearFilter
   created.magFilter = LinearFilter
@@ -789,6 +856,7 @@ const createWrappingTexture = (size: number, name: string): StorageTexture => {
   created.wrapT = RepeatWrapping
   created.generateMipmaps = false
   created.name = name
+
   return created
 }
 

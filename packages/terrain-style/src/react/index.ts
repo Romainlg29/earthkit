@@ -23,5 +23,6 @@ import { TerrainStyle, type TerrainStyleOptions } from '../TerrainStyle.js'
  */
 export const useTerrainStyle = (options: TerrainStyleOptions): MaterialFactory => {
   const key = JSON.stringify(options)
+
   return useMemo(() => new TerrainStyle(options).material, [key])
 }

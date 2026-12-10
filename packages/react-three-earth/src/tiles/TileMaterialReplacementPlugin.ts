@@ -26,7 +26,9 @@ export type MaterialFactory = () => Material
 const MATTE_ROUGHNESS = float(1)
 const defaultMaterialFactory: MaterialFactory = () => {
   const material = new MeshStandardNodeMaterial({ roughness: 1, metalness: 0 })
+
   material.roughnessNode = MATTE_ROUGHNESS
+
   return material
 }
 
@@ -66,16 +68,22 @@ export class TileMaterialReplacementPlugin {
   processTileModel(scene: Object3D, _tile: Tile): void {
     scene.traverse(object => {
       if (!(object instanceof Mesh)) return
+
       const previous = object.material as Material & { map?: unknown }
+
       if (Array.isArray(previous)) throw new Error('TileMaterialReplacementPlugin: multi-material meshes are not supported yet.')
+
       const next = this.createMaterial() as Material & { map?: unknown }
+
       if ('map' in previous && previous.map != null && 'map' in next) next.map = previous.map
+
       attachTerrainShadings(next, this.shadings)
       // The terrain's shader is large (the atmosphere's light, the sun shadows): the first tiles wait for its compile
       // instead of freezing the frame, as they wait for their imagery. Once a tile is drawn, a change compiles at once.
       // A material the app's factory marked itself keeps its own options (and the terrain waits for no group).
       if (!compilesInBackground(next)) compileInBackground(next, { onlyBeforeFirstDraw: this.compilationGroup })
       else this.compilationGroup.drawn = true
+
       object.material = next
       previous.dispose()
     })

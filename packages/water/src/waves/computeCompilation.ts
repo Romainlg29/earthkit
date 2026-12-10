@@ -44,33 +44,41 @@ export class ComputeCompilation {
    */
   ready(renderer: WebGPURenderer, group: ComputeNode | readonly ComputeNode[]): boolean {
     if (group === this.group) return this.readyValue
+
     this.group = group
     const generation = ++this.generation
+
     // Without `compileComputeAsync` (a stand-in renderer), the dispatch compiles, as before.
     if ((renderer.backend as { isWebGPUBackend?: boolean } | undefined)?.isWebGPUBackend !== true || typeof renderer.compileComputeAsync !== 'function') {
       this.readyValue = true
       this.compiled = Promise.resolve()
+
       return true
     }
+
     this.readyValue = false
     const nodes = Array.isArray(group) ? [...(group as readonly ComputeNode[])] : [group as ComputeNode]
     const succeed = (): void => {
       if (generation !== this.generation) return
+
       this.readyValue = true
       this.hooks.onReady?.()
     }
     // A failed compile (three reports the error) stays not ready: dispatching it would throw every frame.
     const compiled = renderer.compileComputeAsync(nodes).then(succeed, () => {})
+
     this.compiled = compiled
     this.inFlight.add(compiled)
     void compiled.then(() => this.inFlight.delete(compiled))
     this.hooks.onStart?.(compiled)
+
     return false
   }
 
   /** Starts compiling `group` as `ready` does, and settles once it is ready. */
   whenReady(renderer: WebGPURenderer, group: ComputeNode | readonly ComputeNode[]): Promise<void> {
     this.ready(renderer, group)
+
     return this.compiled
   }
 

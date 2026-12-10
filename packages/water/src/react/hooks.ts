@@ -30,18 +30,23 @@ export const useWaveProbe = (points: ReadonlyArray<WaveProbePoint>, options?: Wa
   const water = useWater()
   const [probe, setProbe] = useState<WaveProbe | null>(null)
   const capacity = options?.capacity
+
   useEffect(() => {
     const created = water.createProbe(capacity === undefined ? undefined : { capacity })
+
     setProbe(created)
+
     return () => {
       created.dispose()
       setProbe(current => (current === created ? null : current))
     }
   }, [water, capacity])
   const stablePoints = useStableValue(points.map(([longitudeDegrees, latitudeDegrees]) => [longitudeDegrees, latitudeDegrees] as WaveProbePoint))
+
   useLayoutEffect(() => {
     probe?.setPoints(stablePoints)
   }, [probe, stablePoints])
+
   return probe
 }
 
@@ -71,9 +76,12 @@ export const useWaveBuoyancy = (hull: WaveBuoyancyHull, options?: WaveBuoyancyOp
   const [buoyancy, setBuoyancy] = useState<WaveBuoyancy | null>(null)
   const stableOptions = useStableValue(options)
   const stableHull = useStableValue(hull)
+
   useEffect(() => {
     const created = water.createBuoyancy(stableHull, stableOptions)
+
     setBuoyancy(created)
+
     return () => {
       created.dispose()
       setBuoyancy(current => (current === created ? null : current))
@@ -84,6 +92,7 @@ export const useWaveBuoyancy = (hull: WaveBuoyancyHull, options?: WaveBuoyancyOp
   useLayoutEffect(() => {
     buoyancy?.setHull(stableHull)
   }, [buoyancy, stableHull])
+
   return buoyancy
 }
 
@@ -107,9 +116,12 @@ export const useWavePressure = (options: WavePressureOptions): WavePressure | nu
   const water = useWater()
   const [pressure, setPressure] = useState<WavePressure | null>(null)
   const stableOptions = useStableValue(options)
+
   useEffect(() => {
     const created = water.createWavePressure(stableOptions)
+
     setPressure(created)
+
     return () => {
       created.dispose()
       setPressure(current => (current === created ? null : current))
@@ -120,5 +132,6 @@ export const useWavePressure = (options: WavePressureOptions): WavePressure | nu
   useLayoutEffect(() => {
     pressure?.setOptions(stableOptions)
   }, [pressure, stableOptions])
+
   return pressure
 }

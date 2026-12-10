@@ -158,6 +158,7 @@ export const getMoonlightShare = (phaseAngleRadians: number, moonDistanceKilomet
   const half = Math.min(Math.max(phaseAngleRadians, 0), Math.PI) / 2
   // 1 - sin(α/2) tan(α/2) ln(cot(α/4)): its limits are 1 at α = 0 and 0 at α = π.
   const phase = half < 1e-6 ? 1 : half > Math.PI / 2 - 1e-6 ? 0 : 1 - Math.sin(half) * Math.tan(half) * Math.log(1 / Math.tan(half / 2))
+
   return MOON_GEOMETRIC_ALBEDO * (MOON_RADIUS_KILOMETERS / moonDistanceKilometers) ** 2 * Math.max(phase, 0)
 }
 
@@ -194,6 +195,7 @@ export const getAirglowPathKilometers = (position: Vector3, direction: Vector3, 
   const outer = bottom + AIRGLOW_ALTITUDE_KILOMETERS + AIRGLOW_THICKNESS_KILOMETERS / 2
   const inOuter = Math.max(Math.min(exit(outer), end) - entry(outer), 0)
   const inInner = Math.max(Math.min(exit(inner), end) - Math.min(entry(inner), end), 0)
+
   return Math.max(inOuter - inInner, 0)
 }
 
@@ -252,10 +254,14 @@ export class NightSky {
       starMap.wrapS = RepeatWrapping
       starMap.needsUpdate = true
     }
+
     this.starMapScale = uniform(0).onRenderUpdate(() => {
       const image = this.starMap?.image as { width?: number; height?: number } | null | undefined
+
       if (!image?.width || !image.height) return 0
+
       const texelSolidAngle = (2 * Math.PI * Math.PI) / (image.width * image.height)
+
       return (10 ** (0.4 * SUN_MAGNITUDE) * STAR_DARK_ADAPTATION_GAIN) / texelSolidAngle
     })
   }
@@ -266,15 +272,18 @@ export class NightSky {
   update(date: Date, sunDirection?: Vector3): void {
     const moon = getMoonPositionECEF(date, this.moonPosition.value)
     const distance = moon.length()
+
     this.moonDirection.value.copy(moon).divideScalar(distance)
     if (sunDirection !== undefined) {
       // The phase angle, seen from the Moon: between the sun (as far as parallel rays) and the Earth's centre.
       toSunScratch.copy(sunDirection)
       this.moonlightShare = getMoonlightShare(Math.acos(Math.min(Math.max(-toSunScratch.dot(this.moonDirection.value), -1), 1)), distance)
     }
+
     const angle = getGreenwichMeanSiderealTime(date)
     const cosine = Math.cos(angle)
     const sine = Math.sin(angle)
+
     // The inverse of rotateECIToECEF: a rotation by +GMST about the pole.
     this.celestialRotation.value.set(cosine, -sine, 0, sine, cosine, 0, 0, 0, 1)
   }
@@ -283,6 +292,7 @@ export class NightSky {
   get drawnMoonlightShare(): number {
     const share = this.moonlightShare * this.moonlightAdaptation * Math.max(this.moonlightIntensity.value, 0)
     const fade = Math.min(Math.max((share - MOONLIGHT_MINIMUM_SHARE) / (3 * MOONLIGHT_MINIMUM_SHARE), 0), 1)
+
     return share * fade * fade * (3 - 2 * fade)
   }
 
@@ -299,6 +309,7 @@ export class NightSky {
     const sunElevationSine = up.dot(sunDirection)
     const darkness = Math.min(Math.max(-sunElevationSine / Math.sin(FULL_DARK_ADAPTATION_SUN_ELEVATION_RADIANS), 0), 1)
     const smooth = darkness * darkness * (3 - 2 * darkness)
+
     this.moonlightAdaptation = MOONLIGHT_DARK_ADAPTATION_GAIN ** smooth
   }
 
@@ -339,6 +350,7 @@ export class NightSky {
     const incidence = max(normal.dot(sunDirection), 0)
     const emergence = max(normal.dot(towardsCamera), 1e-3)
     const reflectance = incidence.div(incidence.add(emergence)).mul(MOON_LOMMEL_SEELIGER_ALBEDO)
+
     return { radiance: sunIrradiance.mul(reflectance.mul(coverage)), coverage }
   }
 
@@ -356,13 +368,16 @@ export class NightSky {
       const visibility = float(1)
         .sub(smoothstep(STARS_FULLY_VISIBLE_BELOW, STARS_HIDDEN_ABOVE, skyLuminance))
         .toConst()
+
       // The stars' hashes and transcendentals run only where they show: not by day, nor with the stars off. Nothing in
       // them takes a derivative or an implicit mip level, so they may sit in this per-pixel branch.
       If(visibility.greaterThan(0).and(this.starIntensity.greaterThan(0)), () => {
         const celestial = this.celestialRotation.mul(worldDirection).toConst()
         const stars = this.starMap === null ? this.proceduralStars(celestial, sunIrradiance, pixelAngleRadians) : this.mappedStars(celestial, sunIrradiance)
+
         radiance.assign(stars.mul(visibility).mul(this.starIntensity))
       })
+
       return radiance
     })() as Node<'vec3'>
   }
@@ -394,6 +409,7 @@ export class NightSky {
   ): Node<'vec3'> {
     return Fn(() => {
       const radiance = vec3(0).toVar()
+
       If(this.airglowIntensity.greaterThan(0), () => {
         const along = position.dot(direction).toConst()
         const squaredRadius = position.dot(position).toConst()
@@ -432,12 +448,14 @@ export class NightSky {
         const lowest = position.add(direction.mul(max(along.negate(), 0))).normalize()
         const darkness = smoothstep(0, -AIRGLOW_FULL_DARKNESS_SUN_ELEVATION_SINE, lowest.dot(sunDirection).negate())
         const sunLuminance = sunIrradiance.dot(vec3(0.2126, 0.7152, 0.0722))
+
         radiance.assign(
           vec3(...AIRGLOW_COLOR)
             .mul(extinction)
             .mul(sunLuminance.mul(AIRGLOW_ZENITH_SHARE).mul(brightening).mul(darkness).mul(this.airglowIntensity)),
         )
       })
+
       return radiance
     })() as Node<'vec3'>
   }
@@ -485,6 +503,7 @@ export class NightSky {
     const profile = exp(angle.mul(angle).div(width.mul(width).mul(-2))).div(width.mul(width).mul(2 * Math.PI))
     // From blue-white to orange, the spread of the brighter stars' colours.
     const tint = mix(vec3(0.75, 0.85, 1.15), vec3(1.15, 0.9, 0.65), hash(seed, 4))
+
     return select(exists, sunIrradiance.mul(tint).mul(irradiance.mul(profile)), vec3(0))
   }
 
@@ -494,6 +513,7 @@ export class NightSky {
     // 0h at the centre, right ascension increasing to the left: the sky seen from inside, as published star maps are.
     const coordinates = vec2(fract(float(0.5).sub(rightAscension.div(2 * Math.PI))), declination.div(Math.PI).add(0.5))
     const value = texture(this.starMap!, coordinates).level(float(0)).rgb
+
     return sunIrradiance.mul(value).mul(this.starMapScale)
   }
 }
@@ -502,5 +522,6 @@ export class NightSky {
 const hash = (cell: Node<'vec3'>, channel: number): Node<'float'> => {
   const point = fract(cell.add(channel * 17.13).mul(vec3(0.1031, 0.103, 0.0973))).toConst()
   const mixed = point.add(point.dot(point.yzx.add(33.33)))
+
   return fract(mixed.x.add(mixed.y).mul(mixed.z))
 }

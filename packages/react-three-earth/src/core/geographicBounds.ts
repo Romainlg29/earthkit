@@ -34,7 +34,9 @@ export const geographicBoundsOf = (input: BoundsInput): GeographicBounds | null 
   let north = -Infinity
   const add = (longitudeDegrees: unknown, latitudeDegrees: unknown) => {
     if (typeof longitudeDegrees !== 'number' || typeof latitudeDegrees !== 'number') return
+
     if (!Number.isFinite(longitudeDegrees) || !Number.isFinite(latitudeDegrees)) return
+
     // Wrapped only when outside, so longitudes come back exactly as given.
     longitudes.push(longitudeDegrees >= -180 && longitudeDegrees < 180 ? longitudeDegrees : wrapLongitudeDegrees(longitudeDegrees))
     south = Math.min(south, latitudeDegrees)
@@ -42,29 +44,38 @@ export const geographicBoundsOf = (input: BoundsInput): GeographicBounds | null 
   }
   const visitCoordinates = (coordinates: unknown): void => {
     if (!Array.isArray(coordinates)) return
+
     if (typeof coordinates[0] === 'number') add(coordinates[0], coordinates[1])
     else for (const child of coordinates) visitCoordinates(child)
   }
   const visitGeometry = (geometry: Geometry | null | undefined): void => {
     if (geometry === null || geometry === undefined) return
+
     if (geometry.type === 'GeometryCollection') for (const child of geometry.geometries) visitGeometry(child)
     else visitCoordinates(geometry.coordinates)
   }
   const visit = (item: unknown): void => {
     if (item === null || typeof item !== 'object') return
+
     if (Array.isArray(item)) {
       if (typeof item[0] === 'number') add(item[0], item[1])
       else for (const child of item) visit(child)
+
       return
     }
+
     const object = item as { type?: unknown }
+
     if (object.type === 'FeatureCollection') for (const feature of (item as { features: unknown[] }).features) visit(feature)
     else if (object.type === 'Feature') visitGeometry((item as { geometry: Geometry | null }).geometry)
     else if (typeof object.type === 'string') visitGeometry(item as Geometry)
   }
+
   visit(input)
   if (longitudes.length === 0) return null
+
   const { westDegrees, eastDegrees } = shortestLongitudeRange(longitudes)
+
   return { westDegrees, southDegrees: south, eastDegrees, northDegrees: north }
 }
 
@@ -80,14 +91,17 @@ const shortestLongitudeRange = (longitudes: number[]): { westDegrees: number; ea
   let widestGap = first + 360 - last
   let westDegrees = first
   let eastDegrees = last
+
   for (let index = 1; index < longitudes.length; index++) {
     const gap = longitudes[index]! - longitudes[index - 1]!
+
     if (gap > widestGap) {
       widestGap = gap
       westDegrees = longitudes[index]!
       eastDegrees = longitudes[index - 1]!
     }
   }
+
   return { westDegrees, eastDegrees }
 }
 
@@ -97,7 +111,9 @@ const shortestLongitudeRange = (longitudes: number[]): { westDegrees: number; ea
  */
 export const isGeographicBounds = (input: unknown): input is GeographicBounds => {
   if (input === null || typeof input !== 'object' || Array.isArray(input)) return false
+
   const box = input as Partial<GeographicBounds>
+
   return (
     typeof box.westDegrees === 'number' && typeof box.southDegrees === 'number' && typeof box.eastDegrees === 'number' && typeof box.northDegrees === 'number'
   )

@@ -87,6 +87,7 @@ export class ScaleControl extends MapControl<ScaleControlState> {
       : computeScaleBar(0, 0, this.unit)
     const visible = bar.widthPixels > 0
     const label = visible ? formatScaleBar(bar, this.locale) : ''
+
     return { ...bar, widthPixels: Math.round(bar.widthPixels), visible, label, accessibleLabel: `${this.locale.scale}: ${label}` }
   }
 }

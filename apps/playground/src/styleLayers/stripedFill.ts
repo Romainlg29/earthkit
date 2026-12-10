@@ -22,7 +22,9 @@ export const stripedFill = (): EarthPlugin => {
           const pixels = tile.position.x.add(tile.position.y).mul(tile.pixelsPerTileUnit)
           const stripe = step(0.5, fract(pixels.div(paint.number('striped-fill-stripe-width-pixels').mul(2))))
           const material = new MeshBasicNodeMaterial()
+
           material.colorNode = mix(paint.color('striped-fill-color'), paint.color('striped-fill-stripe-color'), stripe)
+
           return material
         },
       })

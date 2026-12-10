@@ -15,15 +15,20 @@ const STARTS: Record<string, string> = {
 /** One docs page. */
 const Page = async (props: PageProps<'/docs/[[...slug]]'>) => {
   const { slug } = await props.params
+
   if (!slug) redirect(STARTS.globe!)
+
   const start = slug.length === 1 ? STARTS[slug[0]!] : undefined
+
   if (start) redirect(start)
 
   const page = source.getPage(slug)
+
   if (!page) notFound()
 
   const MDX = page.data.body
   const markdown = pageMarkdown(page).url
+
   return (
     <DocsPage toc={page.data.toc} full={page.data.full}>
       <DocsTitle>{page.data.title}</DocsTitle>
@@ -46,6 +51,8 @@ export const generateStaticParams = () => [{ slug: [] }, ...Object.keys(STARTS).
 export const generateMetadata = async (props: PageProps<'/docs/[[...slug]]'>): Promise<Metadata> => {
   const { slug } = await props.params
   const page = slug ? source.getPage(slug) : undefined
+
   if (!page) return {}
+
   return { title: page.data.title, description: page.data.description }
 }

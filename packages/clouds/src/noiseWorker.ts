@@ -10,6 +10,7 @@ scope.onmessage = () => {
   try {
     const shape = new Uint8Array(CLOUD_SHAPE_NOISE_SIZE ** 3)
     const detail = new Uint8Array(CLOUD_DETAIL_NOISE_SIZE ** 3)
+
     fillCloudNoise(shape, detail)
     scope.postMessage({ shape, detail }, [shape.buffer, detail.buffer])
   } catch (error) {

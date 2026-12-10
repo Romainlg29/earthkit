@@ -32,7 +32,9 @@ const longitudeToX = (longitudeDegrees: number): number => {
 /** Latitudes past the projection's edge clamp to it (0 or 1). */
 const latitudeToY = (latitudeDegrees: number): number => {
   if (latitudeDegrees >= WEB_MERCATOR_MAX_LATITUDE_DEGREES) return 1
+
   if (latitudeDegrees <= -WEB_MERCATOR_MAX_LATITUDE_DEGREES) return 0
+
   return latitudeDegreesToNormalizedMercatorY(latitudeDegrees)
 }
 
@@ -45,19 +47,25 @@ export const boundsToMercatorRectangles = ({ westDegrees, southDegrees, eastDegr
   for (const [name, value] of Object.entries({ westDegrees, southDegrees, eastDegrees, northDegrees })) {
     if (!Number.isFinite(value)) throw new Error(`invalidate: \`${name}\` is ${value}; pass finite degrees, or no bounds to redraw everything.`)
   }
+
   if (southDegrees > northDegrees) {
     throw new Error(`invalidate: southDegrees (${southDegrees}) is north of northDegrees (${northDegrees}); swap them.`)
   }
+
   const pointY = southDegrees === northDegrees ? POINT_HALF_SIZE : 0
   const minimumY = latitudeToY(southDegrees) - pointY
   const maximumY = latitudeToY(northDegrees) + pointY
   const crossesWithoutWrapping = westDegrees > eastDegrees
   const spanDegrees = crossesWithoutWrapping ? eastDegrees + 360 - westDegrees : eastDegrees - westDegrees
+
   if (spanDegrees >= 360) return [{ minimumX: 0, minimumY, maximumX: 1, maximumY }]
+
   const pointX = spanDegrees === 0 ? POINT_HALF_SIZE : 0
   const west = longitudeToX(wrapLongitudeDegrees(westDegrees)) - pointX
   const east = west + spanDegrees / 360 + 2 * pointX
+
   if (east <= 1) return [{ minimumX: west, minimumY, maximumX: east, maximumY }]
+
   return [
     { minimumX: west, minimumY, maximumX: 1, maximumY },
     { minimumX: 0, minimumY, maximumX: east - 1, maximumY },
@@ -72,13 +80,16 @@ export const rectanglesOverlap = (a: MercatorRectangle, b: MercatorRectangle): b
 /** The rectangle of tile x, y (rows from the north) at zoom z. */
 const tileRectangle = (x: number, y: number, z: number): MercatorRectangle => {
   const size = 1 / 2 ** z
+
   return { minimumX: x * size, minimumY: 1 - (y + 1) * size, maximumX: (x + 1) * size, maximumY: 1 - y * size }
 }
 
 /** Whether tile x, y, z overlaps any of the rectangles; `null` stands for everywhere. */
 export const tileOverlaps = (x: number, y: number, z: number, rectangles: readonly MercatorRectangle[] | null): boolean => {
   if (rectangles === null) return true
+
   const tile = tileRectangle(x, y, z)
+
   return rectangles.some(rectangle => rectanglesOverlap(tile, rectangle))
 }
 
@@ -88,9 +99,11 @@ export const tileOverlaps = (x: number, y: number, z: number, rectangles: readon
  */
 export const tileOverlapsWithMargin = (x: number, y: number, z: number, rectangles: readonly MercatorRectangle[] | null, marginTiles: number): boolean => {
   if (rectangles === null) return true
+
   const tile = tileRectangle(x, y, z)
   const margin = marginTiles / 2 ** z
   const widened = { minimumX: tile.minimumX - margin, minimumY: tile.minimumY - margin, maximumX: tile.maximumX + margin, maximumY: tile.maximumY + margin }
+
   return rectangles.some(
     rectangle =>
       rectanglesOverlap(widened, rectangle) ||

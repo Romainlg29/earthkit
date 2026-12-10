@@ -143,16 +143,20 @@ export class GeoJsonSource {
       filter,
     }
     const hidden = this.hiddenIds.length > 0 ? { hiddenFeatureIds: [...this.hiddenIds] } : {}
+
     return { type: 'geojson', data: this.data, ...Object.fromEntries(Object.entries(optional).filter(([, value]) => value !== undefined)), ...hidden }
   }
 
   /** Adds the source to a `MapStyleSource`'s style, replacing a source of the same id (its layers keep reading it). */
   addTo(host: GeoJsonSourceHost): this {
     if (this.style !== null) throw new Error(`GeoJsonSource "${this.id}" is already added; remove() it first.`)
+
     const style = host.getMapStyle()
+
     style.setSource(this.id, this.toSpecification())
     style.manageSource(this)
     this.style = style
+
     return this
   }
 
@@ -162,19 +166,25 @@ export class GeoJsonSource {
    */
   remove(): void {
     const style = this.style
+
     if (style === null) return
+
     this.style = null
     style.unmanageSource(this)
     const removeIfUnread = (): void => {
       // Added again meanwhile (React StrictMode), or replaced by another GeoJsonSource of the same id
       if (this.style !== null || style.isSourceManaged(this.id)) return
+
       // Still loading (or a setStyle pending): the queued setSource applies first, so check again then.
       if (!style.isSettled) {
         void style.whenSettled().then(removeIfUnread)
+
         return
       }
+
       if (style.hasSource(this.id) && style.getLayerIdsReadingSource(this.id).length === 0) style.removeSource(this.id)
     }
+
     queueMicrotask(removeIfUnread)
   }
 
@@ -184,14 +194,18 @@ export class GeoJsonSource {
    */
   update(next: GeoJsonSourceOptions): void {
     if (next.id !== this.id) throw new Error(`GeoJsonSource.update: the id cannot change ("${this.id}" to "${next.id}"); create another GeoJsonSource.`)
+
     const previous = this.options
     const optionsChanged = OPTION_NAMES.some(name => !same(previous[name], next[name]))
     const dataChanged = this.suppliedData !== next.data
+
     if (!optionsChanged && !dataChanged) return
+
     // Same data object: keep the `updateData` changes applied since.
     this.options = dataChanged ? { ...next } : { ...next, data: previous.data }
     this.suppliedData = next.data
     if (this.style === null) return
+
     if (optionsChanged) this.style.setSource(this.id, this.toSpecification())
     else this.style.setGeoJsonSourceData(this.id, next.data)
   }
@@ -220,13 +234,16 @@ export class GeoJsonSource {
    */
   updateData(diff: GeoJsonSourceDiff): void {
     const { data, promoteId } = this.options
+
     if (typeof data === 'string') {
       throw new Error(
         `GeoJsonSource.updateData: source "${this.id}" loads its data from a URL; fetch it in the app and pass the object with setData, then update it by id.`,
       )
     }
+
     // Applied here first, so a diff naming no feature throws to the caller and changes nothing.
     const { features } = applyGeoJsonDiff(toFeatures(data), diff, promoteId, this.id)
+
     this.options = { ...this.options, data: { type: 'FeatureCollection', features } }
     this.style?.updateGeoJsonSourceData(this.id, diff)
   }
@@ -244,6 +261,7 @@ export class GeoJsonSource {
    */
   setHiddenFeatureIds(ids: readonly GeoJsonFeatureId[]): void {
     if (ids.length === this.hiddenIds.length && ids.every((id, index) => id === this.hiddenIds[index])) return
+
     this.hiddenIds = [...ids]
     this.style?.setGeoJsonSourceHiddenFeatures(this.id, this.hiddenIds)
   }
@@ -265,6 +283,7 @@ export class GeoJsonSource {
 
   protected requireStyle(method: string): MapStyle {
     if (this.style === null) throw new Error(`GeoJsonSource.${method}: source "${this.id}" is not added to a MapStyleSource; call addTo(mapStyleSource) first.`)
+
     return this.style
   }
 }

@@ -33,10 +33,13 @@ export type QueryParameters = Record<string, string | number | boolean | null | 
  */
 export const buildUrl = (base: string, path: string, parameters: QueryParameters): string => {
   const search = new URLSearchParams()
+
   for (const [key, value] of Object.entries(parameters)) if (value !== undefined && value !== null) search.set(key, String(value))
+
   const query = search.toString()
   const trimmedBase = base.replace(/\/+$/, '')
   const trimmedPath = path.replace(/^\/+/, '')
+
   return `${trimmedPath === '' ? trimmedBase : `${trimmedBase}/${trimmedPath}`}${query === '' ? '' : `?${query}`}`
 }
 
@@ -55,13 +58,17 @@ export const fetchJson = async (
   { fetch = globalThis.fetch, headers, signal }: { fetch?: FetchFunction; headers?: Record<string, string>; signal?: AbortSignal },
 ): Promise<unknown> => {
   if (typeof fetch !== 'function') throw new GeocoderError(`${provider}: no fetch here; pass one in the provider's \`fetch\` option.`, provider)
+
   const response = await fetch(url, { headers: { Accept: 'application/json', ...headers }, signal })
-  if (!response.ok)
+
+  if (!response.ok) {
     throw new GeocoderError(
       `${provider}: the service answered ${response.status} ${response.statusText} for ${url}; check the provider's \`url\` and key.`,
       provider,
       response.status,
     )
+  }
+
   try {
     return await response.json()
   } catch {
@@ -76,6 +83,7 @@ export const fetchJson = async (
  */
 export const boundsParameter = (bounds: GeographicBounds | null | undefined): string | undefined => {
   if (bounds === null || bounds === undefined) return undefined
+
   return `${bounds.westDegrees},${bounds.southDegrees},${bounds.eastDegrees},${bounds.northDegrees}`
 }
 
@@ -86,10 +94,15 @@ export const boundsParameter = (bounds: GeographicBounds | null | undefined): st
  */
 export const toBounds = (west: unknown, south: unknown, east: unknown, north: unknown): GeographicBounds | null => {
   const values = [west, south, east, north].map(value => (typeof value === 'string' ? Number.parseFloat(value) : value))
+
   if (!values.every((value): value is number => typeof value === 'number' && Number.isFinite(value))) return null
+
   const [westDegrees, southDegrees, eastDegrees, northDegrees] = values as [number, number, number, number]
+
   if (northDegrees < southDegrees) return null
+
   if (westDegrees === eastDegrees && southDegrees === northDegrees) return null
+
   return { westDegrees, southDegrees, eastDegrees, northDegrees }
 }
 
@@ -101,11 +114,14 @@ export const toBounds = (west: unknown, south: unknown, east: unknown, north: un
 export const joinDescription = (name: string, parts: ReadonlyArray<unknown>): string => {
   const seen = new Set([name])
   const kept: string[] = []
+
   for (const part of parts) {
     if (typeof part !== 'string' || part === '' || seen.has(part)) continue
+
     seen.add(part)
     kept.push(part)
   }
+
   return kept.join(', ')
 }
 
@@ -143,6 +159,7 @@ export const asString = (value: unknown): string | null => {
  */
 export const asNumber = (value: unknown): number | null => {
   const number = typeof value === 'string' ? Number.parseFloat(value) : value
+
   return typeof number === 'number' && Number.isFinite(number) ? number : null
 }
 
@@ -152,8 +169,10 @@ export const asNumber = (value: unknown): number | null => {
  * @internal
  */
 export const featuresOf = (provider: string, json: unknown): Record<string, unknown>[] => {
-  if (!isRecord(json) || !Array.isArray(json.features))
+  if (!isRecord(json) || !Array.isArray(json.features)) {
     throw new GeocoderError(`${provider}: the answer is not a GeoJSON FeatureCollection; check that \`url\` points at the service's API.`, provider)
+  }
+
   return json.features.filter(isRecord)
 }
 
@@ -164,8 +183,11 @@ export const featuresOf = (provider: string, json: unknown): Record<string, unkn
  */
 export const pointOf = (feature: Record<string, unknown>): [number, number] | null => {
   const geometry = feature.geometry
+
   if (!isRecord(geometry) || geometry.type !== 'Point' || !Array.isArray(geometry.coordinates)) return null
+
   const longitude = asNumber(geometry.coordinates[0])
   const latitude = asNumber(geometry.coordinates[1])
+
   return longitude === null || latitude === null ? null : [longitude, latitude]
 }

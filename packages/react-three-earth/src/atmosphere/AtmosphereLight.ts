@@ -70,8 +70,11 @@ export class AtmosphereLightNode extends AnalyticLightNode<AtmosphereLight> {
 
   override setupDirect(builder: NodeBuilder): DirectLightData | undefined {
     const light = this.light
+
     if (light == null) return undefined
+
     const context = light.atmosphere
+
     context.prepare(builder.renderer)
     this.camera ??= context.createCameraNodes()
 
@@ -90,6 +93,7 @@ export class AtmosphereLightNode extends AnalyticLightNode<AtmosphereLight> {
       radiance: { addAssign(node: unknown): void }
       lightingModel?: unknown
     }
+
     lighting.irradiance.addAssign(ambient.mul(this.colorNode))
     // Only the physically based model reads the reflected light (Lambert and Phong would leave roughness unset, at 0
     // in WGSL, and pay for a lookup they never use).
@@ -97,6 +101,7 @@ export class AtmosphereLightNode extends AnalyticLightNode<AtmosphereLight> {
     // even sky without the mirror branch: compiled, that branch costs the sky layers' (clouds') whole lookup in the shader.
     if (lighting.lightingModel instanceof PhysicalLightingModel) {
       const reflected = isMatte(builder.material) ? ambient.div(Math.PI) : this.skyReflection(positionKilometers, offsetWorld, ambient)
+
       lighting.radiance.addAssign(reflected.mul(this.colorNode))
     }
 
@@ -105,6 +110,7 @@ export class AtmosphereLightNode extends AnalyticLightNode<AtmosphereLight> {
     // The sun shadows (clouds) dim the sunlight only: they are cast along the sun's direction.
     const moonOutshinesSun = luminance(moon).greaterThan(luminance(direct))
     const direction = select(moonOutshinesSun, context.nightSky.moonDirection, context.sunDirection)
+
     return {
       lightDirection: cameraViewMatrix.mul(vec4(direction, 0)).xyz.normalize(),
       lightColor: direct.add(moon).mul(this.colorNode),
@@ -128,6 +134,7 @@ const SKY_REFLECTION_MAXIMUM_ROUGHNESS = 0.6
  */
 export const isMatte = (material: unknown): boolean => {
   const node = (material as { roughnessNode?: { isConstNode?: boolean; value?: unknown } | null } | null)?.roughnessNode
+
   return node?.isConstNode === true && typeof node.value === 'number' && node.value >= SKY_REFLECTION_MAXIMUM_ROUGHNESS
 }
 
@@ -151,11 +158,14 @@ const skyReflectionNode = (
 ): Node<'vec3'> => {
   const evenSky = skyIrradiance.div(Math.PI).toVar()
   const reflected = evenSky.toVar()
+
   If(roughness.lessThan(SKY_REFLECTION_MAXIMUM_ROUGHNESS), () => {
     const mirror = reflect(offsetWorld.normalize(), normalWorld).toConst()
     const sky = skyThroughLayers(context.getSkyRadiance(camera, positionKilometers, mirror), context.skyLayerMap, positionKilometers, mirror)
+
     reflected.assign(mix(sky, evenSky, smoothstep(0, SKY_REFLECTION_MAXIMUM_ROUGHNESS, roughness)))
   })
+
   return reflected as unknown as Node<'vec3'>
 }
 
@@ -183,12 +193,16 @@ export const skyThroughLayers = (
   direction: Node<'vec3'>,
 ): Node<'vec3'> => {
   if (skyLayerMap === null) return sky
+
   return Fn(() => {
     const seen = vec3(sky).toVar()
+
     If(skyLayerMap.active.greaterThan(0.5).and(dot(direction, positionKilometers.normalize()).greaterThan(SKY_LAYER_LOWEST_ELEVATION_SINE)), () => {
       const layers = skyLayerMap.radiance(positionKilometers, direction).toConst()
+
       seen.assign(seen.mul(layers.w).add(layers.xyz))
     })
+
     return seen
   })() as unknown as Node<'vec3'>
 }
@@ -234,6 +248,7 @@ export class AtmosphereLight extends DirectionalLight {
   /** A copy lit by the same atmosphere (three's default clone calls the constructor without arguments). */
   override clone(): this {
     const Constructor = this.constructor as new (atmosphere: AtmosphereContext) => this
+
     // DirectionalLight.copy always copies children (it takes no `recursive` flag).
     return new Constructor(this.atmosphere).copy(this)
   }

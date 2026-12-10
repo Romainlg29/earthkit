@@ -2,10 +2,12 @@ import { zxyToTileId } from 'pmtiles'
 
 const varint = (out: number[], value: number): void => {
   let remaining = value
+
   while (remaining > 0x7f) {
     out.push((remaining & 0x7f) | 0x80)
     remaining = Math.floor(remaining / 128)
   }
+
   out.push(remaining)
 }
 
@@ -32,12 +34,15 @@ export interface TestGlyph {
 /** A glyph range PBF with solid bitmaps (every byte 255), as a glyph server would send. */
 export const encodeGlyphRange = (fontStack: string, range: string, glyphs: TestGlyph[]): Uint8Array => {
   const stack: number[] = []
+
   field(stack, 1, [...new TextEncoder().encode(fontStack)])
   field(stack, 2, [...new TextEncoder().encode(range)])
   for (const glyph of glyphs) {
     const bytes: number[] = []
+
     varintField(bytes, 1, glyph.id)
     if (glyph.width > 0) field(bytes, 2, new Array((glyph.width + 6) * (glyph.height + 6)).fill(255))
+
     varintField(bytes, 3, glyph.width)
     varintField(bytes, 4, glyph.height)
     varintField(bytes, 5, (glyph.left << 1) ^ (glyph.left >> 31))
@@ -45,8 +50,11 @@ export const encodeGlyphRange = (fontStack: string, range: string, glyphs: TestG
     varintField(bytes, 7, glyph.advance)
     field(stack, 3, bytes)
   }
+
   const out: number[] = []
+
   field(out, 1, stack)
+
   return new Uint8Array(out)
 }
 
@@ -60,14 +68,19 @@ export const encodePMTiles = (
 ): Uint8Array => {
   const entries = tiles.map(tile => ({ id: zxyToTileId(tile.z, tile.x, tile.y), data: tile.data })).sort((a, b) => a.id - b.id)
   const directory: number[] = []
+
   varint(directory, entries.length)
   let previousId = 0
+
   for (const entry of entries) {
     varint(directory, entry.id - previousId)
     previousId = entry.id
   }
+
   for (let index = 0; index < entries.length; index++) varint(directory, 1) // run lengths
+
   for (const entry of entries) varint(directory, entry.data.length)
+
   entries.forEach((entry, index) => varint(directory, index === 0 ? 1 : 0)) // offset + 1, then contiguous
   const metadata = [...new TextEncoder().encode(metadataJson)]
   const headerLength = 127
@@ -77,9 +90,11 @@ export const encodePMTiles = (
   const dataLength = entries.reduce((sum, entry) => sum + entry.data.length, 0)
   const archive = new Uint8Array(dataOffset + dataLength)
   const view = new DataView(archive.buffer)
+
   archive.set(new TextEncoder().encode('PMTiles'), 0)
   archive[7] = 3
   const u64 = (offset: number, value: number) => view.setBigUint64(offset, BigInt(value), true)
+
   u64(8, rootOffset)
   u64(16, directory.length)
   u64(24, metadataOffset)
@@ -105,10 +120,12 @@ export const encodePMTiles = (
   archive.set(directory, rootOffset)
   archive.set(metadata, metadataOffset)
   let offset = dataOffset
+
   for (const entry of entries) {
     archive.set(entry.data, offset)
     offset += entry.data.length
   }
+
   return archive
 }
 
@@ -118,16 +135,24 @@ export const createFakeFetch = (files: Record<string, Uint8Array | object>) => {
   const fakeFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
     const headers = (init?.headers ?? {}) as Record<string, string>
+
     requests.push({ url, headers })
     init?.signal?.throwIfAborted()
     const file = files[url]
+
     if (file === undefined) return new Response(null, { status: 404 })
+
     if (!(file instanceof Uint8Array)) return new Response(JSON.stringify(file), { status: 200, headers: { 'Content-Type': 'application/json' } })
+
     const range = /bytes=(\d+)-(\d+)/.exec(headers.range ?? '')
+
     if (range === null) return new Response(file as BodyInit, { status: 200 })
+
     const start = Number(range[1])
     const end = Math.min(Number(range[2]), file.length - 1)
+
     return new Response(file.slice(start, end + 1) as BodyInit, { status: 206 })
   }) as typeof fetch
+
   return { fetch: fakeFetch, requests }
 }

@@ -35,8 +35,10 @@ export class PointerLook {
 
   set enabled(value: boolean) {
     if (value === this.enabledValue) return
+
     this.enabledValue = value
     if (value) return
+
     this.pointerId = null
     this.yawPixels = 0
     this.pitchPixels = 0
@@ -50,6 +52,7 @@ export class PointerLook {
 
   attach(element: HTMLElement): void {
     if (this.element !== null) this.detach()
+
     this.element = element
     this.savedTouchAction = element.style.touchAction
     element.style.touchAction = 'none'
@@ -61,13 +64,16 @@ export class PointerLook {
 
   detach(): void {
     const element = this.element
+
     if (element === null) return
+
     element.style.touchAction = this.savedTouchAction
     element.removeEventListener('pointerdown', this.handlePointerDown)
     window.removeEventListener('pointermove', this.handlePointerMove)
     window.removeEventListener('pointerup', this.handlePointerUp)
     window.removeEventListener('pointercancel', this.handlePointerUp)
     if (document.pointerLockElement === element) document.exitPointerLock()
+
     this.element = null
     this.pointerId = null
     this.yawPixels = 0
@@ -80,22 +86,27 @@ export class PointerLook {
     target.yPixels = this.pitchPixels
     this.yawPixels = 0
     this.pitchPixels = 0
+
     return target
   }
 
   protected readonly handlePointerDown = (event: PointerEvent): void => {
     if (!this.enabledValue || !event.isPrimary || event.button !== 0 || this.element === null) return
+
     // A press gives the map focus, so the keys move the camera: the default it prevents below would have.
     this.element.focus({ preventScroll: true })
     if (this.pointerLock && event.pointerType === 'mouse') {
       if (document.pointerLockElement !== this.element) {
         // Refused right after Escape, for example: the next click asks again.
         const request = this.element.requestPointerLock?.() as Promise<void> | undefined
+
         request?.catch?.(() => {})
         this.onStart?.()
       }
+
       return
     }
+
     event.preventDefault()
     this.pointerId = event.pointerId
     this.lastX = event.clientX
@@ -105,17 +116,23 @@ export class PointerLook {
 
   protected readonly handlePointerMove = (event: PointerEvent): void => {
     if (!this.enabledValue) return
+
     if (this.element !== null && document.pointerLockElement === this.element) {
       this.yawPixels += event.movementX
       this.pitchPixels += event.movementY
+
       return
     }
+
     if (event.pointerId !== this.pointerId) return
+
     // A release the page never saw (over an iframe, outside the window).
     if (event.pointerType === 'mouse' && (event.buttons & 1) === 0) {
       this.pointerId = null
+
       return
     }
+
     this.yawPixels += event.clientX - this.lastX
     this.pitchPixels += event.clientY - this.lastY
     this.lastX = event.clientX

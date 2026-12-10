@@ -39,7 +39,9 @@ export const sdfGlow = ({ workerModuleUrl = new URL('./sdfGlowWorker.js', import
             .mul(paint.number('sdf-glow-intensity'))
           const color = paint.color('sdf-glow-color')
           const material = new MeshBasicNodeMaterial()
+
           material.colorNode = vec4(color.rgb, strength.mul(color.a))
+
           return material
         },
       })

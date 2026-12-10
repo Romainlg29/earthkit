@@ -90,6 +90,7 @@ export const PRECIPITATION_APPEARANCES: Readonly<Record<PrecipitationKind, Reado
  */
 export const precipitationDensity = (kind: PrecipitationKind, millimetersPerHour: number): number => {
   const half = PRECIPITATION_APPEARANCES[kind].halfDensityMillimetersPerHour
+
   return millimetersPerHour <= 0 ? 0 : millimetersPerHour / (millimetersPerHour + half)
 }
 
@@ -103,18 +104,27 @@ export const precipitationDensity = (kind: PrecipitationKind, millimetersPerHour
  */
 export const resolvePrecipitationSettings = (settings: PrecipitationSettings = {}): Required<PrecipitationSettings> => {
   const resolved = { ...PRECIPITATION_DEFAULTS, ...withoutUndefined(settings) }
+
   if (!Object.hasOwn(PRECIPITATION_APPEARANCES, resolved.kind)) throw new Error(`Precipitation: unknown kind '${String(resolved.kind)}'; use 'rain' or 'snow'.`)
+
   if (!(Number.isFinite(resolved.millimetersPerHour) && resolved.millimetersPerHour >= 0 && resolved.millimetersPerHour <= 100)) {
     throw new Error(`Precipitation: millimetersPerHour must be between 0 (none) and 100, got ${String(resolved.millimetersPerHour)}.`)
   }
+
   if (!(Number.isFinite(resolved.windSpeedMetersPerSecond) && resolved.windSpeedMetersPerSecond >= 0)) {
     throw new Error(`Precipitation: windSpeedMetersPerSecond must be 0 or more, got ${String(resolved.windSpeedMetersPerSecond)}.`)
   }
-  if (!Number.isFinite(resolved.windDirectionDegrees))
+
+  if (!Number.isFinite(resolved.windDirectionDegrees)) {
     throw new Error(`Precipitation: windDirectionDegrees must be a finite number (270: from the west), got ${String(resolved.windDirectionDegrees)}.`)
+  }
+
   if (Number.isNaN(resolved.ceilingMeters)) throw new Error('Precipitation: ceilingMeters must be a number (Infinity for no ceiling), got NaN.')
-  if (!(Number.isFinite(resolved.intensity) && resolved.intensity >= 0))
+
+  if (!(Number.isFinite(resolved.intensity) && resolved.intensity >= 0)) {
     throw new Error(`Precipitation: intensity must be 0 or more (1 is the default), got ${String(resolved.intensity)}.`)
+  }
+
   return resolved
 }
 

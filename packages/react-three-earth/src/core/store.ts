@@ -31,19 +31,24 @@ export interface Store<State extends object> {
 export const createStore = <State extends object>(initialState: State): Store<State> => {
   let state = initialState
   const listeners = new Set<StoreListener<State>>()
+
   return {
     getState: () => state,
     setState(partial) {
       const changes = typeof partial === 'function' ? partial(state) : partial
       let changed = false
+
       for (const key in changes) {
         if (!Object.is(changes[key], state[key])) {
           changed = true
           break
         }
       }
+
       if (!changed) return
+
       const previousState = state
+
       state = { ...state, ...changes }
       // A Set visits what is added during the walk and skips what is deleted, so a listener may (un)subscribe.
       for (const listener of listeners) listener(state, previousState)
@@ -53,6 +58,7 @@ export const createStore = <State extends object>(initialState: State): Store<St
     },
     subscribe(listener) {
       listeners.add(listener)
+
       return () => {
         listeners.delete(listener)
       }
@@ -73,22 +79,34 @@ export const createStore = <State extends object>(initialState: State): Store<St
  */
 export const shallowEqual = <Value>(left: Value, right: Value): boolean => {
   if (Object.is(left, right)) return true
+
   if (typeof left !== 'object' || typeof right !== 'object' || left === null || right === null) return false
+
   if (Array.isArray(left) || Array.isArray(right)) {
     if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) return false
+
     for (let index = 0; index < left.length; index++) if (!Object.is(left[index], right[index])) return false
+
     return true
   }
+
   const leftPrototype = Object.getPrototypeOf(left)
+
   if (leftPrototype !== Object.prototype && leftPrototype !== null) return false
+
   if (Object.getPrototypeOf(right) !== leftPrototype) return false
+
   const leftRecord = left as Record<string, unknown>
   const rightRecord = right as Record<string, unknown>
   let count = 0
+
   for (const key in leftRecord) {
     if (!Object.hasOwn(rightRecord, key) || !Object.is(leftRecord[key], rightRecord[key])) return false
+
     count++
   }
+
   for (const _key in rightRecord) count--
+
   return count === 0
 }

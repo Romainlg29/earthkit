@@ -27,6 +27,7 @@ import { useStableCallback } from './useStableCallback.js'
 export const useEarthFrame = (callback: (earth: Earth, deltaSeconds: number) => void): void => {
   const earth = useEarth()
   const onFrame = useStableCallback((deltaSeconds: number) => callback(earth, deltaSeconds))
+
   useFrame((_, deltaSeconds) => onFrame(deltaSeconds), { phase: 'update', after: 'earth:update' })
 }
 
@@ -61,12 +62,15 @@ export const useEarthLoaded = (options: UseEarthLoadedOptions = {}): boolean => 
   const subscribe = useCallback(
     (onChange: () => void) => {
       earth.addEventListener('load', onChange)
+
       return () => earth.removeEventListener('load', onChange)
     },
     [earth],
   )
   const loaded = useSyncExternalStore(subscribe, () => earth.loaded)
+
   if (options.suspend === true && !loaded) use(earth.whenLoaded())
+
   return loaded
 }
 
@@ -107,9 +111,12 @@ export const useEarthCamera = (): EarthCamera => {
 export const useEarthEvent = <T extends EarthEventType>(type: T, handler: (event: EarthEventMap[T] & { type: T; target: Earth }) => void): void => {
   const earth = useEarth()
   const onEvent = useEffectEvent(handler)
+
   useEffect(() => {
     const listener = (event: unknown) => onEvent(event as never)
+
     earth.addEventListener(type, listener as never)
+
     return () => earth.removeEventListener(type, listener as never)
   }, [earth, type])
 }
@@ -134,8 +141,10 @@ export const useEarthEvent = <T extends EarthEventType>(type: T, handler: (event
  */
 export const useInstallPlugin = (plugin: EarthPlugin): void => {
   const earth = useEarth()
+
   useLayoutEffect(() => {
     earth.addPlugin(plugin)
+
     return () => earth.removePlugin(plugin)
   }, [earth, plugin])
 }

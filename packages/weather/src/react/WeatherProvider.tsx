@@ -61,8 +61,10 @@ export const WeatherProvider = ({ atmosphereOverrides, children, ...settings }: 
   const cloudLayers = useInstance(createCloudLayerRegistry, [])
   // Resolved here too, so a setting out of range throws in render, with the fix, rather than in an effect.
   const state = useMemo(() => resolveWeatherState(stableSettings), [stableSettings])
+
   useLayoutEffect(() => weather.setSettings(stableSettings), [weather, stableSettings])
   const value = useMemo<WeatherContextValue>(() => ({ weather, state, cloudLayers }), [weather, state, cloudLayers])
+
   return (
     <WeatherContext value={value}>
       <WeatherAtmosphere atmosphereOverrides={atmosphereOverrides} />
@@ -80,12 +82,17 @@ const WeatherAtmosphere = ({ atmosphereOverrides }: { atmosphereOverrides: Atmos
   // Remade only when the haze or the overrides change.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const parameters = useMemo(() => atmosphereParametersForWeather(state, overrides), [hazeKey, overrides])
+
   useLayoutEffect(() => setHaze(parameters), [setHaze, parameters])
   const invalidate = useThree(threeState => threeState.invalidate)
+
   useLayoutEffect(() => {
     if (atmosphere === null) return
+
     const stop = weather.driveHeightFog(atmosphere)
+
     invalidate()
+
     return () => {
       stop()
       atmosphere.heightFog.set({})
@@ -96,15 +103,19 @@ const WeatherAtmosphere = ({ atmosphereOverrides }: { atmosphereOverrides: Atmos
   useLayoutEffect(() => invalidate(), [state, invalidate])
   // A cloud layer sets `sunOcclusion` itself.
   const layers = useSyncExternalStore(cloudLayers.subscribe, cloudLayers.count)
+
   useLayoutEffect(() => {
     if (atmosphere === null || layers > 0) return
+
     const stop = weather.driveAtmosphere(atmosphere)
+
     return () => {
       stop()
       atmosphere.sunOcclusion = 0
       invalidate()
     }
   }, [weather, atmosphere, layers, invalidate])
+
   return null
 }
 
@@ -132,5 +143,6 @@ export const useWeather: {
   <Selected>(selector: (weather: WeatherStoreState) => Selected): Selected
 } = <Selected,>(selector?: (weather: WeatherStoreState) => Selected): Weather | Selected => {
   const { weather, state } = useWeatherContext('useWeather')
+
   return selector === undefined ? weather : selector({ state, instance: weather })
 }

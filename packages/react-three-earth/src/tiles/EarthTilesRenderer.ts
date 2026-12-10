@@ -75,6 +75,7 @@ export const getFlatRegionBox = (region: readonly number[], view: ViewMorph, tar
   const lowSmallest = minimumHeight * smallestScaleFactor
   const highLargest = maximumHeight * largestScaleFactor
   const highSmallest = maximumHeight * smallestScaleFactor
+
   target.min.set(
     (longitudeToMercatorX(west) - anchorX) * scale,
     (latitudeToMercatorY(south) - anchorY) * scale,
@@ -85,6 +86,7 @@ export const getFlatRegionBox = (region: readonly number[], view: ViewMorph, tar
     (latitudeToMercatorY(north) - anchorY) * scale,
     Math.max(lowLargest, lowSmallest, highLargest, highSmallest) * scale,
   )
+
   return largestScaleFactor
 }
 
@@ -136,6 +138,7 @@ export class EarthTilesRenderer extends TilesRendererWithInternals {
 
   set exaggeration(value: number) {
     if (value === this.exaggerationValue) return
+
     this.exaggerationValue = value
     this.traverse(tile => void this.fitExaggeratedVolume(tile), null, false)
   }
@@ -155,10 +158,15 @@ export class EarthTilesRenderer extends TilesRendererWithInternals {
     const regionTile = tile as RegionTile
     const region = regionTile.boundingVolume?.region
     const volume = regionTile.engineData?.boundingVolume
+
     if (region === undefined || volume === undefined) return
+
     const exaggeration = this.exaggerationValue
+
     if (exaggeration === 1 && regionTile[EXAGGERATED] !== true) return
+
     const [west, south, east, north, minimumHeight, maximumHeight] = region as [number, number, number, number, number, number]
+
     volume.setRegionData(this.ellipsoid, west, south, east, north, minimumHeight * exaggeration, maximumHeight * exaggeration)
     regionTile[EXAGGERATED] = exaggeration !== 1
   }
@@ -166,18 +174,24 @@ export class EarthTilesRenderer extends TilesRendererWithInternals {
   override prepareForTraversal(): void {
     super.prepareForTraversal()
     const view = this.view
+
     if (view === null || view.morph === 0) return
+
     // Upstream's frustum and camera position are already in the tile set's frame (ECEF), like the anchor
     // frame. That frame is rigid, so distances measured in it are world distances.
     groupToAnchor.copy(view.anchorFrame).invert()
     while (this.flatCameraInfo.length < this.cameraInfo.length) this.flatCameraInfo.push({ frustum: new Frustum(), position: new Vector3() })
+
     this.flatCameraInfo.length = this.cameraInfo.length
     for (let index = 0; index < this.cameraInfo.length; index++) {
       const info = this.cameraInfo[index]!
       const flat = this.flatCameraInfo[index]!
+
       flat.frustum.copy(info.frustum)
       const planes = flat.frustum.planes
+
       for (let plane = 0; plane < planes.length; plane++) planes[plane]!.applyMatrix4(groupToAnchor)
+
       flat.position.copy(info.position).applyMatrix4(groupToAnchor)
     }
   }
@@ -186,14 +200,19 @@ export class EarthTilesRenderer extends TilesRendererWithInternals {
     const view = this.view
     const morph = view?.morph ?? 0
     const region = (tile.boundingVolume as { region?: number[] } | undefined)?.region
+
     if (view === null || morph === 0 || region === undefined) {
       super.calculateTileViewError(tile, target)
+
       return
     }
+
     if (morph === 1) {
       this.calculateFlatTileViewError(tile, region, view, target)
+
       return
     }
+
     super.calculateTileViewError(tile, target)
     this.calculateFlatTileViewError(tile, region, view, flatError)
     if (target.inView && flatError.inView) {
@@ -218,15 +237,19 @@ export class EarthTilesRenderer extends TilesRendererWithInternals {
     const worldWidthMeters = 2 * WEB_MERCATOR_HALF_EXTENT_METERS * view.scale
     const baseMinimumX = flatBox.min.x
     const baseMaximumX = flatBox.max.x
+
     for (let copy = view.firstWorldCopy; copy < view.firstWorldCopy + view.worldCopyCount; copy++) {
       flatBox.min.x = baseMinimumX + copy * worldWidthMeters
       flatBox.max.x = baseMaximumX + copy * worldWidthMeters
       for (let index = 0; index < this.cameraInfo.length; index++) {
         const info = this.cameraInfo[index]!
         const flat = this.flatCameraInfo[index]
+
         if (flat === undefined) continue
+
         let error: number
         let distance: number
+
         if (info.isOrthographic) {
           error = geometricError / info.pixelSize
           distance = Infinity
@@ -234,15 +257,18 @@ export class EarthTilesRenderer extends TilesRendererWithInternals {
           distance = flatBox.distanceToPoint(flat.position)
           error = distance === 0 ? Infinity : geometricError / (distance * info.sseDenominator)
         }
+
         if (flat.frustum.intersectsBox(flatBox)) {
           inView = true
           inViewError = Math.max(inViewError, error)
           inViewDistance = Math.min(inViewDistance, distance)
         }
+
         maxError = Math.max(maxError, error)
         minDistance = Math.min(minDistance, distance)
       }
     }
+
     target.inView = inView
     target.error = inView ? inViewError : maxError
     target.distanceFromCamera = inView ? inViewDistance : minDistance

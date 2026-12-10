@@ -53,12 +53,14 @@ export const getAfterburnerLighting = (atmosphere: Atmosphere, positionMeters: V
   const { sun, sky } = atmosphere.getSunAndSkyIlluminance(positionMeters, scratch)
   const sunDirection = atmosphere.sunDirectionECEF
   const radii = parameters.ellipsoidRadiiMeters
+
   up.set(positionMeters.x / radii.x ** 2, positionMeters.y / radii.y ** 2, positionMeters.z / radii.z ** 2).normalize()
   const sunLuminance = sun.dot(LUMINANCE)
   const skyLuminance = sky.dot(LUMINANCE)
   const groundLuminance = parameters.groundAlbedo.dot(LUMINANCE) * (sunLuminance * Math.max(up.dot(sunDirection), 0) + skyLuminance)
 
   const result = target as AfterburnerLighting
+
   result.exposure = sceneUnitsPerRadianceUnit
   // No auto-exposure for a dim burner: it would brighten the flame (and its lit smoke) above the scene.
   result.adaptation = 0
@@ -67,6 +69,7 @@ export const getAfterburnerLighting = (atmosphere: Atmosphere, positionMeters: V
   result.sunDirection = [sunDirection.x, sunDirection.y, sunDirection.z]
   result.altitudeM = getHeightAboveEllipsoid(positionMeters, radii)
   result.temperatureOffsetK = parameters.temperatureOffsetKelvin
+
   return result
 }
 
@@ -76,6 +79,7 @@ const getHeightAboveEllipsoid = (positionMeters: Vector3, radii: Vector3): numbe
   const x = positionMeters.x / radius
   const y = positionMeters.y / radius
   const z = positionMeters.z / radius
+
   return radius - 1 / Math.sqrt((x * x) / radii.x ** 2 + (y * y) / radii.y ** 2 + (z * z) / radii.z ** 2)
 }
 
@@ -87,10 +91,12 @@ const getHeightAboveEllipsoid = (positionMeters: Vector3, radii: Vector3): numbe
  */
 export const createAerialPerspectiveHook = (atmosphere: Atmosphere): NonNullable<AfterburnerHooks['radiance']> => {
   const alongRay = atmosphere.createAerialPerspectiveAlongRay()
+
   return (rgb, pixel) => {
     const distanceMeters = max(pixel.span.x.add(pixel.span.y).mul(0.5), 0)
     const { transmittance, radiance } = alongRay(distanceMeters)
     const coverage = float(1).sub(dot(pixel.transmittance, vec3(0.2126, 0.7152, 0.0722)))
+
     return rgb.mul(transmittance).add(radiance.mul(coverage))
   }
 }

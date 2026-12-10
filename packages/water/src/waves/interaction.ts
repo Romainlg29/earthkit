@@ -78,6 +78,7 @@ export const interactionStepCoefficients = <T>(
   const frequency = squareRoot(multiply(constant(WAVE_INTERACTION_GRAVITY), k))
   const phase = multiply(frequency, deltaSeconds)
   const sinePhase = sine(phase)
+
   return {
     cosine: cosine(phase),
     heightFromPotential: multiply(divide(k, frequency), sinePhase),
@@ -99,6 +100,7 @@ export const shortWaveKept = <T>(wavenumber: T, nyquistWavenumber: number, delta
   const relative = multiply(wavenumber, constant(1 / nyquistWavenumber))
   const squared = multiply(relative, relative)
   const fourth = multiply(squared, squared)
+
   return arithmetic.exponential(multiply(multiply(fourth, fourth), multiply(deltaSeconds, constant(-WAVE_INTERACTION_SHORT_WAVE_DAMPING_PER_SECOND))))
 }
 
@@ -116,6 +118,7 @@ export const pressureWeight = <T>(along: T, across: T, halfLengthMeters: T, half
   const u = divide(along, halfLengthMeters)
   const v = divide(across, halfWidthMeters)
   const inside = maximum(subtract(constant(1), add(multiply(u, u), multiply(v, v))), constant(0))
+
   return multiply(inside, inside)
 }
 
@@ -133,6 +136,7 @@ export const spongeKept = <T>(distanceTexels: T, size: number, deltaSeconds: T, 
   const width = size * WAVE_INTERACTION_SPONGE_SHARE
   const depth = minimum(maximum(divide(subtract(constant(width), distanceTexels), constant(width)), constant(0)), constant(1))
   const rate = multiply(multiply(depth, depth), multiply(constant(WAVE_INTERACTION_SPONGE_RATE_PER_SECOND), deltaSeconds))
+
   return arithmetic.exponential(multiply(rate, constant(-1)))
 }
 
@@ -231,29 +235,36 @@ export const stepInteractionGrid = (grid: InteractionGrid, deltaSeconds: number,
   const texel = lengthMeters / size
   const plan = createFourierPlan(size)
   const packed = new Float64Array(size * size * 2)
+
   for (let row = 0; row < size; row++) {
     for (let column = 0; column < size; column++) {
       const index = row * size + column
       const x = (column + 0.5) * texel
       const y = (row + 0.5) * texel
       let forcing = 0
+
       for (const pressure of pressures) {
         const dx = x - pressure.xMeters
         const dy = y - pressure.yMeters
         const along = dx * Math.cos(pressure.headingRadians) + dy * Math.sin(pressure.headingRadians)
         const across = dx * Math.sin(pressure.headingRadians) - dy * Math.cos(pressure.headingRadians)
+
         forcing += pressure.pressurePascals * pressureWeight(along, across, pressure.halfLengthMeters, pressure.halfWidthMeters, arithmetic)
       }
+
       const distance = Math.min(column + 0.5, row + 0.5, size - column - 0.5, size - row - 0.5)
       const kept = spongeKept(distance, size, deltaSeconds, arithmetic)
+
       // The conjugate of h + iφ: its inverse transform, conjugated, is the forward one.
       packed[index * 2] = height[index]! * kept
       packed[index * 2 + 1] = -(potential[index]! - (deltaSeconds * forcing) / WAVE_INTERACTION_WATER_DENSITY) * kept
     }
   }
+
   inverseTransform2D(packed, plan)
   const stepped = new Float64Array(size * size * 2)
   const normalisation = 1 / (size * size)
+
   for (let row = 0; row < size; row++) {
     for (let column = 0; column < size; column++) {
       const index = row * size + column
@@ -271,17 +282,21 @@ export const stepInteractionGrid = (grid: InteractionGrid, deltaSeconds: number,
       const kx = interactionWavenumber(column, size, lengthMeters)
       const ky = interactionWavenumber(row, size, lengthMeters)
       const k = Math.hypot(kx, ky)
+
       if (k === 0) continue
+
       const { cosine, heightFromPotential, potentialFromHeight } = interactionStepCoefficients(k, deltaSeconds, arithmetic)
       const kept = shortWaveKept(k, Math.PI / texel, deltaSeconds, arithmetic)
       const nextHeightReal = (cosine * heightReal + heightFromPotential * potentialReal) * kept
       const nextHeightImaginary = (cosine * heightImaginary + heightFromPotential * potentialImaginary) * kept
       const nextPotentialReal = (cosine * potentialReal - potentialFromHeight * heightReal) * kept
       const nextPotentialImaginary = (cosine * potentialImaginary - potentialFromHeight * heightImaginary) * kept
+
       stepped[index * 2] = nextHeightReal - nextPotentialImaginary
       stepped[index * 2 + 1] = nextHeightImaginary + nextPotentialReal
     }
   }
+
   inverseTransform2D(stepped, plan)
   for (let index = 0; index < size * size; index++) {
     height[index] = stepped[index * 2]!

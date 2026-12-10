@@ -82,10 +82,15 @@ const defaultMinimumZoom = (tiles: ScatterDensityTiles): number => {
  */
 export const validateScatterDensityMapOptions = (options: ScatterDensityMapOptions): void => {
   const { url, tiles, bounds, channel = 'luminance', lowValue = 0, highValue = 1, colors, colorTolerance = 8, outsideWeight = 0 } = options
-  if ((url === undefined) === (tiles === undefined))
+
+  if ((url === undefined) === (tiles === undefined)) {
     throw new Error('ScatterDensityMap: pass either `url` (one image over `bounds`) or `tiles` (a URL template and a zoom), not both or neither.')
-  if (url !== undefined && (typeof url !== 'string' || url.length === 0))
+  }
+
+  if (url !== undefined && (typeof url !== 'string' || url.length === 0)) {
     throw new Error('ScatterDensityMap: `url` must be a non-empty URL of a plate carrée image.')
+  }
+
   if (
     bounds !== undefined &&
     !(bounds.west < bounds.east && bounds.south < bounds.north && bounds.south >= -90 && bounds.north <= 90 && bounds.west >= -180 && bounds.east <= 180)
@@ -94,6 +99,7 @@ export const validateScatterDensityMapOptions = (options: ScatterDensityMapOptio
       `ScatterDensityMap: \`bounds\` must have west < east and south < north, longitudes within ±180 and latitudes within ±90 (degrees), got ${JSON.stringify(bounds)}; split an image that crosses the antimeridian in two maps.`,
     )
   }
+
   if (tiles !== undefined) {
     if (
       typeof tiles.url !== 'string' ||
@@ -105,27 +111,40 @@ export const validateScatterDensityMapOptions = (options: ScatterDensityMapOptio
         'ScatterDensityMap: `tiles.url` must be a template with {z}, {x} and {y} (or {-y}), such as "https://example.com/landcover/{z}/{x}/{y}.png".',
       )
     }
-    if (!Number.isInteger(tiles.zoom) || tiles.zoom < 0 || tiles.zoom > 24)
+
+    if (!Number.isInteger(tiles.zoom) || tiles.zoom < 0 || tiles.zoom > 24) {
       throw new Error(`ScatterDensityMap: \`tiles.zoom\` must be an integer from 0 to 24, got ${String(tiles.zoom)}.`)
+    }
+
     const minimumZoom = defaultMinimumZoom(tiles)
+
     if (!Number.isInteger(minimumZoom) || minimumZoom < 0 || minimumZoom > tiles.zoom) {
       throw new Error(`ScatterDensityMap: \`tiles.minimumZoom\` must be an integer from 0 to \`tiles.zoom\` (${tiles.zoom}), got ${String(tiles.minimumZoom)}.`)
     }
   }
-  if (!['luminance', 'red', 'green', 'blue', 'alpha'].includes(channel))
+
+  if (!['luminance', 'red', 'green', 'blue', 'alpha'].includes(channel)) {
     throw new Error(`ScatterDensityMap: \`channel\` must be 'luminance', 'red', 'green', 'blue' or 'alpha', got ${String(channel)}.`)
+  }
+
   if (!(lowValue >= 0 && lowValue <= 1 && highValue >= 0 && highValue <= 1) || lowValue === highValue) {
     throw new Error(`ScatterDensityMap: \`lowValue\` and \`highValue\` must be different values from 0 to 1, got ${String(lowValue)} and ${String(highValue)}.`)
   }
+
   if (colors !== undefined) {
     for (const [color, weight] of Object.entries(colors)) {
       if (parseColor(color) === null) throw new Error(`ScatterDensityMap: \`colors\` keys must be hex colours such as '#006400', got '${color}'.`)
-      if (!(weight >= 0 && weight <= 1))
+
+      if (!(weight >= 0 && weight <= 1)) {
         throw new Error(`ScatterDensityMap: the weight of '${color}' in \`colors\` must be from 0 to 1, got ${String(weight)}.`)
+      }
     }
   }
-  if (!(colorTolerance >= 0 && colorTolerance <= 255))
+
+  if (!(colorTolerance >= 0 && colorTolerance <= 255)) {
     throw new Error(`ScatterDensityMap: \`colorTolerance\` must be from 0 to 255, got ${String(colorTolerance)}.`)
+  }
+
   if (!(outsideWeight >= 0 && outsideWeight <= 1)) throw new Error(`ScatterDensityMap: \`outsideWeight\` must be from 0 to 1, got ${String(outsideWeight)}.`)
 }
 
@@ -138,8 +157,11 @@ export const validateScatterDensityMapOptions = (options: ScatterDensityMapOptio
  */
 export const parseColor = (color: string): [number, number, number] | null => {
   const match = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(color.trim())
+
   if (match === null) return null
+
   const hex = match[1]!.length === 3 ? [...match[1]!].map(digit => digit + digit).join('') : match[1]!
+
   return [Number.parseInt(hex.slice(0, 2), 16), Number.parseInt(hex.slice(2, 4), 16), Number.parseInt(hex.slice(4, 6), 16)]
 }
 
@@ -152,6 +174,7 @@ export const parseColor = (color: string): [number, number, number] | null => {
  */
 export const mercatorFromGeographic = (longitudeRadians: number, latitudeRadians: number): [number, number] => {
   const latitude = Math.max(-MERCATOR_LATITUDE_LIMIT_RADIANS, Math.min(MERCATOR_LATITUDE_LIMIT_RADIANS, latitudeRadians))
+
   return [longitudeRadians / (2 * Math.PI) + 0.5, 0.5 - Math.log(Math.tan(Math.PI / 4 + latitude / 2)) / (2 * Math.PI)]
 }
 
@@ -168,12 +191,15 @@ export const mercatorFromGeographic = (longitudeRadians: number, latitudeRadians
 export const zoomForRegion = (west: number, south: number, east: number, north: number, zoom: number, minimumZoom: number): number => {
   const [left, bottom] = mercatorFromGeographic(west, south)
   const [right, top] = mercatorFromGeographic(east, north)
+
   for (let level = zoom; level > minimumZoom; level--) {
     const scale = 2 ** level
     const columns = Math.floor(right * scale - 1e-9) - Math.floor(left * scale) + 1
     const rows = Math.floor(bottom * scale - 1e-9) - Math.floor(top * scale) + 1
+
     if (columns * rows <= SCATTER_DENSITY_TILES_PER_REGION) return level
   }
+
   return minimumZoom
 }
 
@@ -217,9 +243,12 @@ export class ScatterDensityMap {
    */
   async sample(region: readonly [number, number, number, number], size: number): Promise<Float32Array> {
     const [west, south, east, north] = region
+
     if (this.disposed) throw new Error('ScatterDensityMap: sample() after dispose(); call scatter.setDensityMap(null) before densityMap.dispose().')
+
     const grid = new Float32Array(size * size)
     const outside = this.options.outsideWeight ?? 0
+
     if (this.options.url !== undefined) {
       const image = await (this.image ??= this.load(this.options.url, () => (this.image = null)))
       const bounds = this.options.bounds ?? { west: -180, south: -90, east: 180, north: 90 }
@@ -228,15 +257,19 @@ export class ScatterDensityMap {
       const widthRadians = (bounds.east - bounds.west) * toRadians
       const northRadians = bounds.north * toRadians
       const heightRadians = (bounds.north - bounds.south) * toRadians
+
       for (let row = 0; row < size; row++) {
         const latitude = south + ((row + 0.5) / size) * (north - south)
         const v = (northRadians - latitude) / heightRadians
+
         for (let column = 0; column < size; column++) {
           const longitude = west + ((column + 0.5) / size) * (east - west)
           const u = (longitude - westRadians) / widthRadians
+
           grid[row * size + column] = image === null || u < 0 || u >= 1 || v < 0 || v >= 1 ? outside : this.weightAt(image, u, v)
         }
       }
+
       return grid
     }
 
@@ -247,34 +280,45 @@ export class ScatterDensityMap {
     const keys = new Array<string>(size * size)
     const needed = new Map<string, Promise<ScatterPixels | null>>()
     const positions = new Float64Array(size * size * 2)
+
     for (let row = 0; row < size; row++) {
       const latitude = south + ((row + 0.5) / size) * (north - south)
+
       for (let column = 0; column < size; column++) {
         const longitude = west + ((column + 0.5) / size) * (east - west)
+
         // Web Mercator stops short of the poles: no data there.
         if (Math.abs(latitude) > MERCATOR_LATITUDE_LIMIT_RADIANS) continue
+
         const [x, y] = mercatorFromGeographic(longitude, latitude)
         const tileX = Math.min(scale - 1, Math.max(0, Math.floor(x * scale)))
         const tileY = Math.min(scale - 1, Math.max(0, Math.floor(y * scale)))
         const key = `${level}/${tileX}/${tileY}`
         const index = row * size + column
+
         keys[index] = key
         positions[index * 2] = x * scale - tileX
         positions[index * 2 + 1] = y * scale - tileY
         if (!needed.has(key)) needed.set(key, this.tile(url, level, tileX, tileY, scale))
       }
     }
+
     const loaded = new Map<string, ScatterPixels | null>()
+
     await Promise.all([...needed].map(async ([key, pixels]) => loaded.set(key, await pixels)))
     for (let index = 0; index < size * size; index++) {
       const key = keys[index]
+
       if (key === undefined) {
         grid[index] = outside
         continue
       }
+
       const pixels = loaded.get(key) ?? null
+
       grid[index] = pixels === null ? outside : this.weightAt(pixels, positions[index * 2]!, positions[index * 2 + 1]!)
     }
+
     return grid
   }
 
@@ -296,15 +340,20 @@ export class ScatterDensityMap {
     const green = data[at + 1]!
     const blue = data[at + 2]!
     const alpha = data[at + 3]! / 255
+
     if (this.colorEntries.length > 0) {
       // A transparent pixel is no class.
       if (alpha === 0) return 0
+
       const tolerance = this.options.colorTolerance ?? 8
+
       for (const [classRed, classGreen, classBlue, weight] of this.colorEntries) {
         if (Math.abs(red - classRed) <= tolerance && Math.abs(green - classGreen) <= tolerance && Math.abs(blue - classBlue) <= tolerance) return weight
       }
+
       return 0
     }
+
     const { channel = 'luminance', lowValue = 0, highValue = 1 } = this.options
     // Colour channels are read as composited over black: a transparent overlay counts by its opacity.
     const value =
@@ -312,29 +361,36 @@ export class ScatterDensityMap {
         ? alpha
         : ((channel === 'luminance' ? 0.2126 * red + 0.7152 * green + 0.0722 * blue : channel === 'red' ? red : channel === 'green' ? green : blue) / 255) *
           alpha
+
     return Math.min(1, Math.max(0, (value - lowValue) / (highValue - lowValue)))
   }
 
   protected tile(template: string, zoom: number, x: number, y: number, rows: number): Promise<ScatterPixels | null> {
     const key = `${zoom}/${x}/${y}`
     let pixels = this.tiles.get(key)
+
     if (pixels !== undefined) {
       // Most recently used last.
       this.tiles.delete(key)
       this.tiles.set(key, pixels)
+
       return pixels
     }
+
     const url = template
       .replaceAll('{z}', String(zoom))
       .replaceAll('{x}', String(x))
       .replaceAll('{-y}', String(rows - 1 - y))
       .replaceAll('{y}', String(y))
+
     pixels = this.load(url, () => {
       if (this.tiles.get(key) === failed) this.tiles.delete(key)
     })
     const failed = pixels
+
     this.tiles.set(key, pixels)
     while (this.tiles.size > TILE_CACHE_SIZE) this.tiles.delete(this.tiles.keys().next().value!)
+
     return pixels
   }
 
@@ -345,13 +401,16 @@ export class ScatterDensityMap {
   protected load(url: string, forget: () => void): Promise<ScatterPixels | null> {
     return this.loadPixels(url, this.abort.signal).catch((error: unknown) => {
       if (this.disposed) return null
+
       if (!this.warned) {
         this.warned = true
         console.warn(
           `${error instanceof Error ? error.message : String(error)} Where it has no data the density map weighs outsideWeight (${this.options.outsideWeight ?? 0}); it tries again in ${RETRY_MILLISECONDS / 1000} s.`,
         )
       }
+
       setTimeout(forget, RETRY_MILLISECONDS)
+
       return null
     })
   }
@@ -369,7 +428,9 @@ export const fetchPixels = async (url: string, signal: AbortSignal): Promise<Sca
   const response = await fetch(url, { signal }).catch((error: unknown) => {
     throw new Error(`ScatterDensityMap: could not fetch ${url} (${String(error)}); check the URL and that the server sends CORS headers.`)
   })
+
   if (!response.ok) throw new Error(`ScatterDensityMap: ${url} answered ${response.status}; check the URL.`)
+
   const blob = await response.blob()
   const bitmap = await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }).catch(() => {
     throw new Error(
@@ -382,9 +443,12 @@ export const fetchPixels = async (url: string, signal: AbortSignal): Promise<Sca
       : Object.assign(document.createElement('canvas'), { width: bitmap.width, height: bitmap.height })
   // Kept on the CPU: the pixels are read once, where a GPU canvas would read them back from the GPU, a frame's stall.
   const context = canvas.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null
+
   if (context === null) throw new Error('ScatterDensityMap: this browser gives no 2D canvas to read the image in.')
+
   context.drawImage(bitmap, 0, 0)
   bitmap.close()
   const { data, width, height } = context.getImageData(0, 0, canvas.width, canvas.height)
+
   return { data, width, height }
 }

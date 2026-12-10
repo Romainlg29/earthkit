@@ -50,19 +50,26 @@ export const noAllocationInHotCode = defineRule(
     const taggedHot = node => {
       for (let current = node; current; current = current.parent) {
         const text = sourceCode.text
+
         if (hotComments.some(comment => comment.range[1] <= current.range[0] && text.slice(comment.range[1], current.range[0]).trim() === '')) return true
+
         if (
           !/^(?:VariableDeclarator|VariableDeclaration|ExportNamedDeclaration|MethodDefinition|PropertyDefinition|Property)$/.test(current.parent?.type ?? '')
-        )
+        ) {
           return false
+        }
       }
+
       return false
     }
 
     const isFrameCallback = node => {
       const { parent } = node
+
       if (parent.type === 'CallExpression') return parent.arguments[0] === node && frameHooks.has(calleeName(parent.callee) ?? '')
+
       if (parent.type === 'AssignmentExpression') return parent.right === node && frameHooks.has(calleeName(parent.left) ?? '')
+
       return /^(?:Property|MethodDefinition|PropertyDefinition)$/.test(parent.type) && parent.value === node && frameHooks.has(keyName(parent) ?? '')
     }
 
@@ -70,6 +77,7 @@ export const noAllocationInHotCode = defineRule(
 
     const enterFunction = node => {
       if (hotDepth > 0) report(node, 'A closure', 'hoist it to module level, or pass the state in as an argument')
+
       if (wholeFileHot || isFrameCallback(node) || taggedHot(node)) {
         hotFunctions.add(node)
         hotDepth += 1
@@ -103,16 +111,21 @@ export const noAllocationInHotCode = defineRule(
       BinaryExpression: inHot(node => concatenates(node) && report(node, 'String concatenation', 'build the string outside the per-frame path')),
       NewExpression: inHot(node => {
         const name = calleeName(node.callee)
+
         if (name !== undefined && mathTypes.has(name)) report(node, `new ${name}`, 'use a module-level scratch object')
       }),
       CallExpression: inHot(node => {
         const { callee } = node
+
         if (callee.type !== 'MemberExpression' || callee.computed) return
+
         const name = callee.property.name
         const owner = callee.object.type === 'Identifier' ? callee.object.name : undefined
+
         if (owner !== undefined && staticCalls.get(owner)?.has(name)) report(node, `${owner}.${name}`, 'loop with an index over typed arrays or a Map')
-        else if (arrayMethods.has(name) && !(owner !== undefined && staticCalls.has(owner)))
+        else if (arrayMethods.has(name) && !(owner !== undefined && staticCalls.has(owner))) {
           report(node, `.${name}()`, 'use an indexed loop over a typed array sized up front')
+        }
       }),
     }
   },

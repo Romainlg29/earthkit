@@ -18,13 +18,17 @@ export const formatViewHash = (view: Pick<MapView, 'zoom' | 'center' | 'headingD
   const decimals = Math.ceil((view.zoom * Math.LN2 + Math.log(512 / 360 / 0.5)) / Math.LN10)
   const round = (value: number, places: number) => {
     const factor = 10 ** Math.max(0, places)
+
     return String(Math.round(value * factor) / factor)
   }
   const bearing = Math.round(view.headingDegrees * 10) / 10
   const pitch = Math.round((view.pitchDegrees + 90) * 10) / 10
   let hash = `#${round(view.zoom, 2)}/${round(view.center[1], decimals)}/${round(view.center[0], decimals)}`
+
   if (bearing !== 0 || pitch !== 0) hash += `/${bearing === 0 ? 0 : bearing}`
+
   if (pitch !== 0) hash += `/${pitch}`
+
   return hash
 }
 
@@ -40,10 +44,16 @@ export const formatViewHash = (view: Pick<MapView, 'zoom' | 'center' | 'headingD
  */
 export const parseViewHash = (hash: string): MapViewChange | null => {
   const parts = hash.replace(/^#/, '').split('/')
+
   if (parts.length < 3 || parts.length > 5) return null
+
   const numbers = parts.map(Number)
+
   if (numbers.some(value => !Number.isFinite(value))) return null
+
   const [zoom, latitudeDegrees, longitudeDegrees, bearing = 0, pitch = 0] = numbers as [number, number, number, number?, number?]
+
   if (Math.abs(latitudeDegrees) > 90) return null
+
   return { zoom, center: [longitudeDegrees, latitudeDegrees], headingDegrees: bearing, pitchDegrees: pitch - 90 }
 }

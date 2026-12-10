@@ -26,6 +26,7 @@ const MODES = [
 /** The tools. `useDraw` re-renders on every change; the toolbar could as well live outside the canvas. */
 const Toolbar = () => {
   const { mode, canFinish, canUndo, features, setMode, finish, undo, clear } = useDraw(state => state)
+
   return (
     <Controls className="example-panel">
       {MODES.map(({ mode: name, label }) => (

@@ -1,6 +1,7 @@
 /** Adds a listener to a plugin registry's set and returns the function that removes it. Internal. */
 export const addListener = <Listener extends () => void>(listeners: Set<Listener>, listener: Listener): (() => void) => {
   listeners.add(listener)
+
   return () => {
     listeners.delete(listener)
   }

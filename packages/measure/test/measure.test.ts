@@ -29,6 +29,7 @@ const B = A * (1 - F)
 const zoneArea = (latitudeDegrees: number): number => {
   const sin = Math.sin((latitudeDegrees * Math.PI) / 180)
   const e = Math.sqrt(E2)
+
   return ((B * B) / 2) * (sin / (1 - E2 * sin * sin) + Math.log((1 + e * sin) / (1 - e * sin)) / (2 * e))
 }
 
@@ -56,6 +57,7 @@ describe('geodesics on WGS84', () => {
   it('measures areas whatever the winding, open or closed, holes taken out', () => {
     // An octant of the ellipsoid: its sides are a meridian, the equator and a meridian, all geodesics.
     const octant = (4 * Math.PI * zoneArea(90)) / 8
+
     expect(
       ringAreaSquareMeters([
         [0, 0],
@@ -79,6 +81,7 @@ describe('geodesics on WGS84', () => {
       [0.01, 0.01],
       [0, 0.01],
     ]
+
     expect(Math.abs(ringAreaSquareMeters(ring) / cell - 1)).toBeLessThan(1e-6)
     const hole = [
       [0.004, 0.004],
@@ -86,6 +89,7 @@ describe('geodesics on WGS84', () => {
       [0.006, 0.006],
       [0.004, 0.006],
     ]
+
     expect(polygonAreaSquareMeters([ring, hole])).toBeCloseTo(ringAreaSquareMeters(ring) - ringAreaSquareMeters(hole), 3)
     expect(
       ringAreaSquareMeters([
@@ -112,6 +116,7 @@ describe('geodesics on WGS84', () => {
 
   it('finds midpoints and densifies along the geodesic, keeping every vertex', () => {
     const [longitude, latitude] = geodesicMidpoint([0, 0], [0, 10])
+
     expect(longitude).toBeCloseTo(0, 9)
     expect(latitude).toBeCloseTo(5, 1)
     const dense = densifyPath(
@@ -121,6 +126,7 @@ describe('geodesics on WGS84', () => {
       ],
       100_000,
     )
+
     expect(dense.length).toBe(57) // 5552 km in 56 steps of under 100 km
     expect(dense[0]).toEqual([-73.8, 40.6])
     expect(dense.at(-1)).toEqual([-0.5, 51.6])
@@ -135,6 +141,7 @@ describe('geodesics on WGS84', () => {
       ],
       500_000,
     )
+
     expect(across.every((position, index) => index === 0 || Math.abs(position[0] - across[index - 1]![0]) < 10)).toBe(true)
     expect(across.at(-1)).toEqual([190, 0])
     expect(geodesicMidpoint([179, 0], [-177, 0])[0]).toBeCloseTo(-179, 6)
@@ -148,6 +155,7 @@ describe('geodesics on WGS84', () => {
       [0, 2],
       [0, 0],
     ])
+
     expect(x).toBeCloseTo(1, 9)
     expect(y).toBeCloseTo(1, 9)
     // A thin U: its centroid falls in the gap between the arms.
@@ -163,6 +171,7 @@ describe('geodesics on WGS84', () => {
     ]
     const label = ringLabelPosition(u)
     const insideArm = (label[0] > 0 && label[0] < 1) || (label[0] > 9 && label[0] < 10) || label[1] < 1
+
     expect(insideArm).toBe(true)
     // Across the antimeridian: the label stays between the vertices, wrapped.
     const [longitude] = ringLabelPosition([
@@ -171,6 +180,7 @@ describe('geodesics on WGS84', () => {
       [-179, 2],
       [179, 2],
     ])
+
     expect(Math.abs(longitude)).toBeCloseTo(180, 6)
   })
 })
@@ -188,6 +198,7 @@ describe('elevation profiles', () => {
       longitude => hill(longitude),
       { sampleCount: 11 },
     )
+
     expect(profile.samples.length).toBe(11)
     expect(profile.lengthMeters).toBeCloseTo((A * Math.PI) / 180, 3)
     expect(profile.samples[0]!.distanceMeters).toBe(0)
@@ -209,6 +220,7 @@ describe('elevation profiles', () => {
       longitude => (longitude < 0.5 ? 10 : null),
       { sampleCount: 5 },
     )
+
     expect(profile.samples.map(sample => sample.heightMeters)).toEqual([10, 10, null, null, null])
     expect(profile.complete).toBe(false)
     expect(profile.minimumHeightMeters).toBe(10)
@@ -261,6 +273,7 @@ const createContext = () => {
     holdDoubleClickZoom: vi.fn(),
     releaseDoubleClickZoom: vi.fn(),
   }
+
   return context
 }
 
@@ -305,6 +318,7 @@ describe('Measure', () => {
       ],
     })
     const [road, field] = measure.getState().measurements
+
     expect(measure.getState().measurements.length).toBe(2)
     expect(road?.kind).toBe('distance')
     expect(road?.kind === 'distance' && road.lengthMeters).toBeCloseTo(
@@ -347,6 +361,7 @@ describe('Measure', () => {
     })
     const [a, b] = measure.getState().measurements
     const changes = vi.fn()
+
     measure.addEventListener('change', changes)
     measure.draw.addFeatures([
       line('b', [
@@ -355,6 +370,7 @@ describe('Measure', () => {
       ]),
     ])
     const [a2, b2] = measure.getState().measurements
+
     expect(a2).toBe(a)
     expect(b2).not.toBe(b)
     expect(changes).toHaveBeenCalledTimes(1)
@@ -368,8 +384,10 @@ describe('Measure', () => {
   it('measures the path being drawn live, through the pointer', () => {
     const measure = new Measure({ mode: 'distance' })
     const states: unknown[] = []
+
     measure.subscribe(state => states.push(state.live))
     const mode = measure.draw.getMode() as DistanceMode
+
     expect(mode).toBeInstanceOf(DistanceMode)
     // Entered by hand: the measure is not installed on an earth here.
     mode.enter(createContext())
@@ -377,6 +395,7 @@ describe('Measure', () => {
     expect(measure.getState().live).toMatchObject({ id: LIVE_MEASUREMENT_ID, kind: 'distance', lengthMeters: 0 })
     mode.hover(pointer(1, 0))
     const live = measure.getState().live
+
     expect(live?.kind === 'distance' && live.lengthMeters).toBeCloseTo((A * Math.PI) / 180, 3)
     expect(live?.positions).toEqual([
       [0, 0],
@@ -390,19 +409,24 @@ describe('Measure', () => {
   it('measures the area being drawn live', () => {
     const measure = new Measure({ mode: 'area' })
     const mode = measure.draw.getMode() as AreaMode
+
     mode.enter(createContext())
     mode.click(pointer(0, 0))
     mode.hover(pointer(0.01, 0))
     // Two positions: the open path, not twice the segment.
     const two = measure.getState().live
+
     expect(two?.kind === 'area' && two.perimeterMeters).toBeCloseTo(geodesicDistanceMeters([0, 0], [0.01, 0]), 6)
     for (const [longitude, latitude] of [
       [0.01, 0],
       [0.01, 0.01],
-    ] as const)
+    ] as const) {
       mode.click(pointer(longitude, latitude))
+    }
+
     mode.hover(pointer(0, 0.01))
     const live = measure.getState().live
+
     expect(live?.kind).toBe('area')
     expect(live?.kind === 'area' && live.areaSquareMeters).toBeCloseTo(
       ringAreaSquareMeters([
@@ -424,6 +448,7 @@ describe('Measure', () => {
         ]),
       ],
     })
+
     expect(() => measure.elevationProfile('a')).toThrow(/earth\.addPlugin\(measure\)/)
   })
 })
@@ -455,17 +480,23 @@ describe('geodesics solved once', () => {
     for (const path of paths) {
       for (const spacing of [1000, 50_000, 1_000_000]) {
         const old: [number, number][] = []
+
         path.forEach((position, index) => {
           if (index === 0) return void old.push([position[0], position[1]])
+
           const previous = old.at(-1)!
           const target: [number, number] = [unwrapLongitudeNear(position[0], previous[0]), position[1]]
           const length = geodesicDistanceMeters(previous, target)
           const steps = Math.ceil(length / spacing)
+
           for (let step = 1; step < steps; step++) old.push(geodesicPointAt(previous, target, (length * step) / steps))
+
           old.push(target)
         })
         const first: [number, number] = [path[0]![0], path[0]![1]]
+
         if (old.length === 0) old.push(first)
+
         expect(densifyPath(path, spacing)).toEqual(old)
       }
     }
@@ -477,6 +508,7 @@ describe('geodesics solved once', () => {
         const [from, to] = [path[index - 1]!, path[index]!]
         const [oldLongitude, oldLatitude] = geodesicPointAt(from, to, geodesicDistanceMeters(from, to) / 2)
         const [longitude, latitude] = geodesicMidpoint(from, to)
+
         expect(longitude).toBeCloseTo(wrapLongitude(oldLongitude), 9)
         expect(latitude).toBeCloseTo(oldLatitude, 9)
       }
@@ -487,7 +519,9 @@ describe('geodesics solved once', () => {
     for (const path of paths) {
       const feature: DrawFeature = { type: 'Feature', id: 'p', properties: {}, geometry: { type: 'LineString', coordinates: path } }
       const measurement = measureFeature(feature)!
+
       if (measurement.kind !== 'distance') throw new Error('expected a distance')
+
       expect(measurement.lengthMeters).toBe(pathLengthMeters(path))
     }
   })

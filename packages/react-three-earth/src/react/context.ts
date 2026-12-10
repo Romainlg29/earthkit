@@ -11,7 +11,9 @@ export const EarthContext = createContext<Earth | null>(null)
 
 const useEarthInstance = (): Earth => {
   const earth = use(EarthContext)
+
   if (earth === null) throw new Error('useEarth: call it inside <EarthProvider>.')
+
   return earth
 }
 
@@ -33,6 +35,7 @@ export function useEarth(): Earth
 export function useEarth<Selected>(selector: (state: EarthState) => Selected): Selected
 export function useEarth<Selected>(selector?: (state: EarthState) => Selected): Earth | Selected {
   const earth = useEarthInstance()
+
   // Always the same hook calls. Without a selector it picks the (never changing) instance, so nothing renders again.
   return useStore<EarthState, Earth | Selected>(earth.store, selector ?? selectInstance)
 }
@@ -56,8 +59,10 @@ const selectInstance = (state: EarthState): Earth => state.instance
  */
 export const useEarthView = <Selected>(selector: (view: EarthViewState) => Selected): Selected => {
   const earth = useEarthInstance()
+
   // The view store skips work while nobody listens, so ask for one frame on mount to catch up under frameloop="demand"
   useLayoutEffect(() => earth.requestFrame(), [earth])
+
   return useStore(earth.viewStore, selector)
 }
 
@@ -148,21 +153,26 @@ export interface SourceList<T> extends SourceRegistry<T> {
  */
 export const useSourceRegistry = <T>(onChange: (sources: T[]) => void): SourceList<T> => {
   const callback = useRef(onChange)
+
   useLayoutEffect(() => {
     callback.current = onChange
   })
+
   return useMemo(() => {
     let sources: readonly T[] = []
     const change = (next: T[]) => {
       sources = next
       callback.current([...next])
     }
+
     return {
       current: () => sources,
       register(source: T) {
         change([...sources, source])
+
         return () => {
           const remaining = [...sources]
+
           remaining.splice(remaining.indexOf(source), 1)
           change(remaining)
         }
@@ -177,6 +187,7 @@ export const useSourceRegistry = <T>(onChange: (sources: T[]) => void): SourceLi
  */
 export const useRegisterSource = <T>(registry: SourceRegistry<T> | null, source: T, componentName: string, layerName: string): void => {
   if (registry === null) throw new Error(`<${componentName}> must sit inside <${layerName}>.`)
+
   useLayoutEffect(() => registry.register(source), [registry, source])
 }
 
@@ -247,7 +258,9 @@ export const usePointerElement = (): HTMLElement => {
 export const useElementClassName = (element: HTMLElement, className: string | undefined): void => {
   useLayoutEffect(() => {
     const names = className?.split(/\s+/).filter(Boolean) ?? []
+
     element.classList.add(...names)
+
     return () => element.classList.remove(...names)
   }, [element, className])
 }

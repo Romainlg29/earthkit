@@ -23,6 +23,7 @@ describe('GPU times', () => {
       ['r:0:12:f11', 9],
     ])
     const renderer = rendererWith(timestamps)
+
     expect(computeGroupMilliseconds(renderer, [node(5), node(6), node(7)])).toBeCloseTo(0.3)
     expect(computeGroupMilliseconds(renderer, node(12))).toBeCloseTo(0.05)
     expect(computeGroupMilliseconds(renderer, [node(8)])).toBeNull()
@@ -41,18 +42,21 @@ describe('GPU times', () => {
     const timestamps = new Map<string, number>()
     let resolves = 0
     const renderer = rendererWith(timestamps)
+
     Object.assign(renderer, {
       resolveTimestampsAsync: async (type: string) => {
         expect(type).toBe('compute')
         resolves++
         timestamps.clear()
         if (resolves === 1) timestamps.set(`c:0:${depthCache}:f3`, 1.25)
+
         return 1.25
       },
     })
     const measure = (times: number) => {
       for (let frame = 0; frame < times; frame++) (water as unknown as { measureGpuTimes(renderer: WebGPURenderer): void }).measureGpuTimes(renderer)
     }
+
     measure(WATER_GPU_TIME_RESOLVE_FRAMES - 1)
     expect(resolves).toBe(0)
     measure(1)
@@ -68,9 +72,12 @@ describe('GPU times', () => {
     // Without timestamps, it never asks (three would warn).
     const untracked = rendererWith(null, false)
     let asked = 0
+
     Object.assign(untracked, { resolveTimestampsAsync: async () => void asked++ })
-    for (let frame = 0; frame < 2 * WATER_GPU_TIME_RESOLVE_FRAMES; frame++)
-      (water as unknown as { measureGpuTimes(renderer: WebGPURenderer): void }).measureGpuTimes(untracked)
+    for (let frame = 0; frame < 2 * WATER_GPU_TIME_RESOLVE_FRAMES; frame++) {
+      ;(water as unknown as { measureGpuTimes(renderer: WebGPURenderer): void }).measureGpuTimes(untracked)
+    }
+
     expect(asked).toBe(0)
     water.dispose()
   })

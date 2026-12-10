@@ -78,12 +78,15 @@ const examples = {
   effects: RenderPassesExample,
   afterburner: AfterburnerExample,
 }
+
 type ExampleName = keyof typeof examples
 const isExample = (name: string | null): name is ExampleName => name !== null && name !== 'embedded' && Object.hasOwn(examples, name)
 /** The gallery example an address opens: `?example=<name>`, or the first one for the bare address. */
 const galleryExample = (search: string): ExampleName | null => {
   if (search === '' || search === '?') return 'earth'
+
   const name = new URLSearchParams(search).get('example')
+
   return isExample(name) ? name : null
 }
 
@@ -93,13 +96,17 @@ const galleryExample = (search: string): ExampleName | null => {
  */
 const Gallery = ({ initial }: { initial: ExampleName }) => {
   const [current, setCurrent] = useState(initial)
+
   useEffect(() => {
     const follow = () => {
       const name = galleryExample(location.search)
+
       if (name !== null) setCurrent(name)
       else location.reload()
     }
+
     addEventListener('popstate', follow)
+
     return () => removeEventListener('popstate', follow)
   }, [])
   const navigation = useMemo<ExampleNavigation>(
@@ -107,6 +114,7 @@ const Gallery = ({ initial }: { initial: ExampleName }) => {
       current,
       open: (example, href) => {
         if (!isExample(example) || example === current) return
+
         history.pushState(null, '', href)
         setCurrent(example)
       },
@@ -114,6 +122,7 @@ const Gallery = ({ initial }: { initial: ExampleName }) => {
     [current],
   )
   const Example = examples[current]
+
   return (
     <ExampleNavigationContext.Provider value={navigation}>
       <Example key={current} />

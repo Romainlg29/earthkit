@@ -21,11 +21,15 @@ const place = () => {
   })
   const placed: ScatterTileEvent[] = []
   const removed: ScatterTileEvent[] = []
+
   scatter.onTilePlaced(event => placed.push(event))
   const stop = scatter.onTileRemoved(event => removed.push(event))
+
   scatter.install(harness.context)
   const at = tile.center.clone().add(up(0.1 + 1000 / 6_371_000, 0.7 + 1000 / 6_371_000).multiplyScalar(50))
+
   harness.settle(at)
+
   return { scatter, harness, tile, placed, removed, stop, at }
 }
 
@@ -33,10 +37,12 @@ describe('Scatter queries and events', () => {
   it('finds the placed objects near a point, nearest first, with their variant and scale', () => {
     const { scatter, harness, tile } = place()
     const mesh = harness.meshes()[0] as InstancedMesh
+
     mesh.updateWorldMatrix(true, false)
     const origin = mesh.geometry.getAttribute('scatterInstance')
     const first = new Vector3(origin.getX(0), origin.getY(0), origin.getZ(0)).applyMatrix4(mesh.matrixWorld)
     const near = scatter.objectsWithin(first, 100)
+
     expect(near.length).toBeGreaterThan(1)
     expect(near[0]!.position.distanceTo(first)).toBeLessThan(1e-3)
     expect(near[0]!.distanceMeters).toBeLessThan(1e-3)
@@ -54,6 +60,7 @@ describe('Scatter queries and events', () => {
 
   it('tells when a tile is placed and when its objects go', () => {
     const { scatter, harness, tile, placed, removed, stop, at } = place()
+
     expect(placed).toHaveLength(1)
     expect(placed[0]!.tile).toBe(tile.tile)
     expect(placed[0]!.objectCount).toBe(scatter.inspect().instances || placed[0]!.objectCount)
@@ -72,6 +79,7 @@ describe('Scatter queries and events', () => {
 describe('createFoliageMaterial', () => {
   it('makes a matte node material with a colour node, and states the fix for wrong options', () => {
     const material = createFoliageMaterial({ color: '#335522', vertexColors: true })
+
     expect(material).toBeInstanceOf(MeshStandardNodeMaterial)
     expect(material.colorNode).not.toBeNull()
     // Read in the colour node, not applied a second time by the material.

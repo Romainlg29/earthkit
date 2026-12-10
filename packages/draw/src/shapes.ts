@@ -52,6 +52,7 @@ export const destination = (origin: readonly number[], distanceMeters: number, b
   const latitude2 = Math.asin(Math.sin(latitude1) * Math.cos(angular) + Math.cos(latitude1) * Math.sin(angular) * Math.cos(bearing))
   const longitude2 =
     longitude1 + Math.atan2(Math.sin(bearing) * Math.sin(angular) * Math.cos(latitude1), Math.cos(angular) - Math.sin(latitude1) * Math.sin(latitude2))
+
   // Unwrapped: a shape over the antimeridian keeps continuous longitudes, as drawn.
   return [longitude2 / DEGREES, latitude2 / DEGREES]
 }
@@ -71,12 +72,14 @@ export const bearingDegrees = (from: readonly number[], to: readonly number[]): 
   const deltaLongitude = (to[0]! - from[0]!) * DEGREES
   const y = Math.sin(deltaLongitude) * Math.cos(latitude2)
   const x = Math.cos(latitude1) * Math.sin(latitude2) - Math.sin(latitude1) * Math.cos(latitude2) * Math.cos(deltaLongitude)
+
   return (((Math.atan2(y, x) / DEGREES) % 360) + 360) % 360
 }
 
 /** The position `eastMeters` east and `northMeters` north of `center`, on the ground. */
 const offset = (center: LongitudeLatitude, eastMeters: number, northMeters: number): LongitudeLatitude => {
   const distance = Math.hypot(eastMeters, northMeters)
+
   return distance === 0 ? [center[0], center[1]] : destination(center, distance, Math.atan2(eastMeters, northMeters) / DEGREES)
 }
 
@@ -85,13 +88,16 @@ const rotate = (x: number, y: number, rotationDegrees: number): [east: number, n
   const angle = rotationDegrees * DEGREES
   const cos = Math.cos(angle)
   const sin = Math.sin(angle)
+
   return [x * cos + y * sin, -x * sin + y * cos]
 }
 
 /** The altitude `baseHeightMeters` gives a position (0 without one). */
 const baseHeightOf = (baseHeightMeters: number | GroundHeight | undefined): ((position: Position) => number) => {
   if (baseHeightMeters === undefined) return () => 0
+
   if (typeof baseHeightMeters === 'number') return () => baseHeightMeters
+
   return position => baseHeightMeters(position[0]!, position[1]!)
 }
 
@@ -102,12 +108,16 @@ const baseHeightOf = (baseHeightMeters: number | GroundHeight | undefined): ((po
 const polygonFeature = (ring: LongitudeLatitude[], options: ShapeOptions): ShapeFeature => {
   const properties: Record<string, unknown> = { ...options.properties }
   let geometry: Polygon | MultiPolygon
+
   if (options.heightMeters !== undefined) geometry = prismMesh([ring], baseHeightOf(options.baseHeightMeters), options.heightMeters)
   else if (options.baseHeightMeters !== undefined) {
     const base = baseHeightOf(options.baseHeightMeters)
+
     geometry = { type: 'Polygon', coordinates: [closeRing(ring).map(position => [position[0], position[1], base(position)])] }
   } else geometry = { type: 'Polygon', coordinates: [closeRing(ring)] }
+
   const feature = { type: 'Feature' as const, properties, geometry }
+
   return options.id === undefined ? feature : { ...feature, id: options.id }
 }
 
@@ -128,12 +138,15 @@ export const ellipseRing = (
   steps = 64,
 ): LongitudeLatitude[] => {
   const ring: LongitudeLatitude[] = []
+
   for (let step = 0; step < steps; step++) {
     const angle = (step / steps) * 2 * Math.PI
     // x across (the "minor" semi-axis), y along (the "major" one, towards the rotation); either may be the longer.
     const [east, north] = rotate(semiMinorAxisMeters * Math.cos(angle), semiMajorAxisMeters * Math.sin(angle), rotationDegrees)
+
     ring.push(offset(center, east, north))
   }
+
   return ring
 }
 
@@ -150,6 +163,7 @@ export const ellipseRing = (
 export const createCircle = (center: LongitudeLatitude, radiusMeters: number, options: RoundShapeOptions = {}): ShapeFeature => {
   requirePositive('createCircle', 'radiusMeters', radiusMeters)
   const ring = ellipseRing(center, radiusMeters, radiusMeters, 0, options.steps ?? 64)
+
   return polygonFeature(ring, options)
 }
 
@@ -172,6 +186,7 @@ export const createEllipse = (
   requirePositive('createEllipse', 'semiMajorAxisMeters', semiMajorAxisMeters)
   requirePositive('createEllipse', 'semiMinorAxisMeters', semiMinorAxisMeters)
   const ring = ellipseRing(center, semiMajorAxisMeters, semiMinorAxisMeters, rotationDegrees, options.steps ?? 64)
+
   return polygonFeature(ring, options)
 }
 
@@ -203,6 +218,7 @@ export const createRectangle = (
     [-halfWidth, halfLength],
   ]
   const ring = corners.map(([x, y]) => offset(center, ...rotate(x, y, rotationDegrees)))
+
   return polygonFeature(ring, options)
 }
 
@@ -223,9 +239,12 @@ export const createRegularPolygon = (
 ): ShapeFeature => {
   requirePositive('createRegularPolygon', 'radiusMeters', radiusMeters)
   if (!Number.isInteger(sides) || sides < 3) throw new Error(`createRegularPolygon: sides is ${sides}; give a whole number of 3 or more.`)
+
   const ring: LongitudeLatitude[] = []
+
   // Counter-clockwise: bearings decrease.
   for (let side = 0; side < sides; side++) ring.push(destination(center, radiusMeters, rotationDegrees - (side / sides) * 360))
+
   return polygonFeature(ring, options)
 }
 
@@ -259,6 +278,7 @@ export const createSphere = (
   requirePositive('createSphere', 'radiusMeters', radiusMeters)
   const base = baseHeightOf(baseHeightMeters)(center)
   const feature = { type: 'Feature' as const, properties: { ...properties }, geometry: sphereMesh(center, radiusMeters, base + radiusMeters, mesh) }
+
   return id === undefined ? feature : { ...feature, id }
 }
 

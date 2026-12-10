@@ -9,8 +9,10 @@ const layer = (): Imagery => {
 
 const installed = (compare: Compare): Earth => {
   const earth = new Earth()
+
   earth.camera.setViewportSize(800, 600)
   earth.addPlugin(compare)
+
   return earth
 }
 
@@ -20,8 +22,10 @@ describe('Compare', () => {
     const after = layer()
     const shared = layer()
     const compare = new Compare({ before: [before], after: [after], positionFraction: 0.3 })
+
     expect(before.screenClip).toBeNull() // not installed yet
     const earth = installed(compare)
+
     expect(before.screenClip).toEqual({ side: 'left', positionFraction: 0.3 })
     expect(after.screenClip).toEqual({ side: 'right', positionFraction: 0.3 })
     expect(shared.screenClip).toBeNull()
@@ -39,6 +43,7 @@ describe('Compare', () => {
   it('moves a layer between sides, and shows a removed layer everywhere again', () => {
     const imagery = layer()
     const compare = new Compare()
+
     installed(compare)
     compare.addImagery(imagery, 'before')
     expect(imagery.screenClip?.side).toBe('left')
@@ -55,8 +60,10 @@ describe('Compare', () => {
     const states: CompareState[] = []
     const unsubscribe = compare.subscribe(state => states.push(state))
     const slide = vi.fn()
+
     compare.addEventListener('slide', slide)
     const first = compare.getState()
+
     compare.setPosition(1.4)
     expect(compare.positionFraction).toBe(1)
     expect(compare.getState()).not.toBe(first)
@@ -77,6 +84,7 @@ describe('Compare', () => {
   it('follows the pointer over the map when asked', () => {
     const compare = new Compare({ followPointer: true })
     const earth = installed(compare)
+
     earth.dispatchEvent({ type: 'pointermove', screen: { xPixels: 200, yPixels: 300 } } as never)
     expect(compare.positionFraction).toBe(0.25)
     compare.followPointer = false
@@ -87,6 +95,7 @@ describe('Compare', () => {
   it('reports itself in earth.inspect()', () => {
     const compare = new Compare({ before: [layer()], positionFraction: 0.4 })
     const earth = installed(compare)
+
     expect(earth.inspect().plugins.compare?.details).toMatchObject({ orientation: 'vertical', positionFraction: 0.4, beforeLayers: 1, afterLayers: 0 })
   })
 })
@@ -100,6 +109,7 @@ describe('Compare.attachHandle', () => {
     const compare = new Compare({ positionFraction: 0.375 })
     const handle = document.createElement('div')
     const detach = compare.attachHandle(handle)
+
     expect(handle.getAttribute('role')).toBe('slider')
     expect(handle.tabIndex).toBe(0)
     expect(handle.getAttribute('aria-label')).toBe('Comparison position')
@@ -117,6 +127,7 @@ describe('Compare.attachHandle', () => {
 
   it('keeps a label the app gave', () => {
     const handle = document.createElement('div')
+
     handle.setAttribute('aria-label', 'Before and after')
     new Compare().attachHandle(handle)
     expect(handle.getAttribute('aria-label')).toBe('Before and after')
@@ -124,15 +135,19 @@ describe('Compare.attachHandle', () => {
 
   it('moves the line by the drag over the canvas, without letting the map see the pointer', () => {
     const compare = new Compare()
+
     installed(compare)
     const container = document.createElement('div')
     const handle = document.createElement('div')
+
     container.append(handle)
     const mapSawPointer = vi.fn()
+
     container.addEventListener('pointerdown', mapSawPointer)
     container.addEventListener('pointermove', mapSawPointer)
     compare.attachHandle(handle)
     const events: string[] = []
+
     compare.addEventListener('slidestart', () => events.push('start'))
     compare.addEventListener('slideend', () => events.push('end'))
 
@@ -151,8 +166,10 @@ describe('Compare.attachHandle', () => {
   it('moves with the keyboard', () => {
     const compare = new Compare({ keyboardStepFraction: 0.05 })
     const handle = document.createElement('div')
+
     compare.attachHandle(handle)
     const key = (name: string) => handle.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }))
+
     key('ArrowRight')
     expect(compare.positionFraction).toBeCloseTo(0.55)
     key('PageDown')
@@ -166,6 +183,7 @@ describe('Compare.attachHandle', () => {
   it('refuses the same element twice', () => {
     const compare = new Compare()
     const handle = document.createElement('div')
+
     compare.attachHandle(handle)
     expect(() => compare.attachHandle(handle)).toThrow(/already a handle/)
   })
@@ -173,8 +191,10 @@ describe('Compare.attachHandle', () => {
   it('moves a horizontal line the way the keys point, its value growing upwards', () => {
     const compare = new Compare({ orientation: 'horizontal', positionFraction: 0.5, keyboardStepFraction: 0.1 })
     const handle = document.createElement('div')
+
     compare.attachHandle(handle)
     const key = (name: string) => handle.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }))
+
     key('ArrowUp')
     expect(compare.positionFraction).toBeCloseTo(0.4) // towards the top edge
     expect(handle.getAttribute('aria-valuenow')).toBe('60')
@@ -191,6 +211,7 @@ describe('Compare.attachHandle', () => {
     const compare = new Compare()
     const handle = document.createElement('div')
     const detach = compare.attachHandle(handle)
+
     compare.followPointer = true
     expect(handle.style.pointerEvents).toBe('none')
     compare.followPointer = false
@@ -202,10 +223,12 @@ describe('Compare.attachHandle', () => {
 
   it('ends a drag when the handle is detached during it', () => {
     const compare = new Compare()
+
     installed(compare)
     const handle = document.createElement('div')
     const detach = compare.attachHandle(handle)
     const ended = vi.fn()
+
     compare.addEventListener('slideend', ended)
     handle.dispatchEvent(pointer('pointerdown', { clientX: 400 }))
     detach()
@@ -215,9 +238,11 @@ describe('Compare.attachHandle', () => {
 
   it('stays dragging while another handle is still dragged', () => {
     const compare = new Compare()
+
     installed(compare)
     const first = document.createElement('div')
     const second = document.createElement('div')
+
     compare.attachHandle(first)
     compare.attachHandle(second)
     first.dispatchEvent(pointer('pointerdown', { clientX: 400, pointerId: 1 }))

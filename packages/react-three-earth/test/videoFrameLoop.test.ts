@@ -27,10 +27,12 @@ class FrameLoopProbe extends VideoSource {
 
 const fakeVideo = (withVideoFrames: boolean) => {
   const video = { currentTime: 0 } as Record<string, unknown>
+
   if (withVideoFrames) {
     video.requestVideoFrameCallback = vi.fn(() => 7)
     video.cancelVideoFrameCallback = vi.fn()
   }
+
   return video
 }
 
@@ -42,10 +44,12 @@ describe('VideoSource frame loop', () => {
   it('cancels only the video frame callback it scheduled', () => {
     const requestAnimationFrame = vi.fn(() => 7)
     const cancelAnimationFrame = vi.fn()
+
     vi.stubGlobal('requestAnimationFrame', requestAnimationFrame)
     vi.stubGlobal('cancelAnimationFrame', cancelAnimationFrame)
     const video = fakeVideo(true)
     const probe = new FrameLoopProbe(video)
+
     probe.start()
     probe.stop()
     expect(video.cancelVideoFrameCallback).toHaveBeenCalledWith(7)
@@ -59,9 +63,11 @@ describe('VideoSource frame loop', () => {
       vi.fn(() => 9),
     )
     const cancelAnimationFrame = vi.fn()
+
     vi.stubGlobal('cancelAnimationFrame', cancelAnimationFrame)
     const video = fakeVideo(false)
     const probe = new FrameLoopProbe(video)
+
     probe.start()
     probe.stop()
     expect(cancelAnimationFrame).toHaveBeenCalledExactlyOnceWith(9)
@@ -69,23 +75,29 @@ describe('VideoSource frame loop', () => {
 
   it('cancels the animation frame of a retry, not a video frame callback', () => {
     let nextAnimationFrame: (() => void) | null = null
+
     vi.stubGlobal(
       'requestAnimationFrame',
       vi.fn((callback: () => void) => {
         nextAnimationFrame = callback
+
         return 3
       }),
     )
     const cancelAnimationFrame = vi.fn()
+
     vi.stubGlobal('cancelAnimationFrame', cancelAnimationFrame)
     const video = fakeVideo(true)
     const probe = new FrameLoopProbe(video)
     // A layer is showing and its last draw is still pending, so a decoded frame is retried on the next animation frame.
     const pending = { recompositionsPending: 1, invalidate: vi.fn(), layer: { readBounds: () => null } }
+
     ;(probe as unknown as { overlays: Set<unknown> }).overlays.add(pending)
     let onVideoFrame: () => void = () => {}
+
     video.requestVideoFrameCallback = vi.fn((callback: () => void) => {
       onVideoFrame = callback
+
       return 7
     })
     video.currentTime = 1

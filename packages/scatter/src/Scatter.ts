@@ -456,6 +456,7 @@ const objectAxes = (matrices: Float32Array): { up: InstancedBufferAttribute; for
   const up = new Float32Array(count * 4)
   const forward = new Float32Array(count * 3)
   const right = new Float32Array(count * 3)
+
   for (let index = 0; index < count; index++) {
     const m = index * 16
     const xx = matrices[m]!,
@@ -463,6 +464,7 @@ const objectAxes = (matrices: Float32Array): { up: InstancedBufferAttribute; for
       xz = matrices[m + 2]!
     const xLength = Math.hypot(xx, xy, xz)
     const xInverse = xLength > 0 ? 1 / xLength : 0
+
     right[index * 3] = xx * xInverse
     right[index * 3 + 1] = xy * xInverse
     right[index * 3 + 2] = xz * xInverse
@@ -476,6 +478,7 @@ const objectAxes = (matrices: Float32Array): { up: InstancedBufferAttribute; for
     const zLength = Math.hypot(zx, zy, zz)
     const inverse = scale > 0 ? 1 / scale : 0
     const zInverse = zLength > 0 ? 1 / zLength : 0
+
     up[index * 4] = yx * inverse
     up[index * 4 + 1] = yy * inverse
     up[index * 4 + 2] = yz * inverse
@@ -484,6 +487,7 @@ const objectAxes = (matrices: Float32Array): { up: InstancedBufferAttribute; for
     forward[index * 3 + 1] = zy * zInverse
     forward[index * 3 + 2] = zz * zInverse
   }
+
   return { up: new InstancedBufferAttribute(up, 4), forward: new InstancedBufferAttribute(forward, 3), right: new InstancedBufferAttribute(right, 3) }
 }
 
@@ -516,7 +520,9 @@ const poolGeometry = (pool: CullingPool, handle: CullingHandle, level: ScatterLe
 const horizontalRadius = (geometry: BufferGeometry): number => {
   const positions = geometry.getAttribute('position')
   let reach = 0
+
   for (let index = 0; index < (positions?.count ?? 0); index++) reach = Math.max(reach, Math.hypot(positions!.getX(index), positions!.getZ(index)))
+
   return Math.max(reach, 1e-3)
 }
 
@@ -547,12 +553,15 @@ const createContactShadowMaterial = (
   const radius = shadow.radius.mul(uniform(objectRadius)).mul(ground.w).mul(size)
   // Lifted off the ground by a little more with distance, so depth precision keeps it in front.
   const lift = distance.mul(0.002).add(0.03).mul(groundOffset.w)
+
   material.positionNode = center.add(normal.mul(lift)).add(tangent.mul(corner.x).add(bitangent.mul(corner.y)).mul(radius))
   const fromCenter = varying(corner, 'scatterShadowCorner').length()
   // Full over the inner third (mostly under the object), soft out to the edge.
   const falloff = float(1).sub(smoothstep(0.35, 1, fromCenter))
   const fade = float(1).sub(smoothstep(shadow.distance.mul(0.75), shadow.distance, varying(distance, 'scatterShadowDistance')))
+
   material.opacityNode = falloff.mul(shadow.opacity).mul(fade)
+
   return material
 }
 
@@ -565,6 +574,7 @@ const impostorQuad = (): BufferGeometry => {
     sharedImpostorQuad.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3))
     sharedImpostorQuad.setIndex([0, 1, 2, 0, 2, 3])
   }
+
   return sharedImpostorQuad
 }
 
@@ -617,11 +627,14 @@ class SharedPlacementWorker {
 
   static acquire(createWorker: () => Worker, user: Scatter): SharedPlacementWorker {
     let shared = SharedPlacementWorker.workers.get(createWorker)
+
     if (shared === undefined) {
       shared = new SharedPlacementWorker(createWorker)
       SharedPlacementWorker.workers.set(createWorker, shared)
     }
+
     shared.users.add(user)
+
     return shared
   }
 
@@ -629,9 +642,12 @@ class SharedPlacementWorker {
     this.worker = createWorker()
     this.worker.onmessage = ({ data }: MessageEvent<PlacementResponse>) => {
       const owner = this.owners.get(data.id)
+
       this.owners.delete(data.id)
       if (owner !== undefined) this.posted.set(owner, Math.max(0, (this.posted.get(owner) ?? 0) - 1))
+
       const user = this.requests.get(data.id)
+
       this.requests.delete(data.id)
       user?.respond(data)
     }
@@ -659,11 +675,13 @@ class SharedPlacementWorker {
     this.users.delete(user)
     this.posted.delete(user)
     for (const [id, waiting] of this.requests) if (waiting === user) this.requests.delete(id)
+
     if (this.users.size === 0) this.end()
   }
 
   protected end(): void {
     if (SharedPlacementWorker.workers.get(this.createWorker) === this) SharedPlacementWorker.workers.delete(this.createWorker)
+
     this.worker.terminate()
   }
 }
@@ -774,6 +792,7 @@ export class Scatter implements EarthPlugin {
     placement: 'worker',
     culling: 'tiles',
   }
+
   protected readonly onDisposeModel = ({ tile }: { tile: TerrainTile }): void => this.disposeTile(tile)
   protected surfaceValue: Object3D | null
   /** The surface's meshes this frame, and the set of them (reused). */
@@ -805,22 +824,29 @@ export class Scatter implements EarthPlugin {
     ...settings
   }: ScatterOptions) {
     const geometries: readonly BufferGeometry[] = Array.isArray(geometry) ? geometry : [geometry as BufferGeometry]
+
     if (geometries.length === 0 || geometries.some(each => (each as Partial<BufferGeometry> | undefined)?.isBufferGeometry !== true)) {
       throw new Error(
         'Scatter: geometry is required: pass the object to scatter, a BufferGeometry standing on y = 0 with +y up, in metres (the package ships none), or an array of them.',
       )
     }
+
     if (!(maximumInstancesPerTile >= 1)) throw new Error(`Scatter: maximumInstancesPerTile must be 1 or more, got ${maximumInstancesPerTile}.`)
+
     const materials: readonly (Material | undefined)[] = Array.isArray(material) ? material : geometries.map(() => material as Material | undefined)
+
     if (materials.length !== geometries.length) {
       throw new Error(
         `Scatter: material must be one material, or an array with one per geometry; got ${materials.length} materials for ${geometries.length} geometries.`,
       )
     }
+
     if (materials.some(each => each !== undefined && (each as Partial<NodeMaterial>).isNodeMaterial !== true)) {
       throw new Error('Scatter: material must be a node material (MeshStandardNodeMaterial from three/webgpu), not a classic one such as MeshStandardMaterial.')
     }
+
     const levelLists = resolveLevelsOfDetail(levelsOfDetail, geometries.length)
+
     this.name = name ?? (++defaultNameCount === 1 ? '@earthkit/scatter' : `@earthkit/scatter-${defaultNameCount}`)
     this.geometries = geometries
     this.geometry = geometries[0]!
@@ -834,10 +860,12 @@ export class Scatter implements EarthPlugin {
     // One clone per material passed for the geometries drawn alike at every distance, which share it; a level of
     // detail has its own (its switch distances are its own uniforms).
     const clones = new Map<unknown, NodeMaterial>()
+
     this.levels = geometries.map((each, index) => {
       const source = materials[index]
       const simpler = levelLists[index] ?? []
       const levels: ScatterLevel[] = []
+
       for (let at = 0; at <= simpler.length; at++) {
         const spec = at === 0 ? null : simpler[at - 1]!
         const startMeters = spec?.distanceMeters ?? 0
@@ -846,6 +874,7 @@ export class Scatter implements EarthPlugin {
           start: startMeters > 0 ? (uniform(startMeters) as FloatUniform) : null,
           end: endMeters < Infinity ? (uniform(endMeters) as FloatUniform) : null,
         }
+
         if (spec?.impostor !== undefined) {
           const given = spec.impostor
           const options: ScatterImpostorOptions = given === true || given instanceof ScatterImpostor ? {} : given
@@ -853,8 +882,11 @@ export class Scatter implements EarthPlugin {
             given instanceof ScatterImpostor
               ? given
               : new ScatterImpostor({ ...options, geometry: options.geometry ?? each, material: options.material ?? source })
+
           if (!(given instanceof ScatterImpostor)) this.ownedImpostors.push(impostor)
+
           const material = createImpostorMaterial(impostor, (impostor.material ?? source) as NodeMaterial | undefined, uniforms, band)
+
           levels.push({
             geometry: impostorQuad(),
             material,
@@ -866,22 +898,28 @@ export class Scatter implements EarthPlugin {
           })
           continue
         }
+
         const geometry = spec?.geometry ?? each
         const levelMaterial = spec?.material ?? source
         const vertexColors = geometry.hasAttribute('color')
         let material: NodeMaterial
+
         if (simpler.length === 0) {
           const key = levelMaterial ?? (vertexColors ? 'default with vertex colours' : 'default')
+
           material = clones.get(key) ?? createFadingMaterial(levelMaterial as NodeMaterial | undefined, vertexColors, uniforms)
           clones.set(key, material)
         } else {
           // Objects still by the time impostors (drawn upright) take over: no doubled crown across the crossfade.
           const impostorSpec = simpler.find(each => each.impostor !== undefined)
           const stillFrom = impostorSpec === undefined ? null : (uniform(impostorSpec.distanceMeters) as FloatUniform)
+
           material = createFadingMaterial(levelMaterial as NodeMaterial | undefined, vertexColors, uniforms, band, stillFrom)
         }
+
         levels.push({ geometry, material, startMeters, endMeters, band, impostor: null, impostorState: null })
       }
+
       return levels
     })
     this.materials = this.levels.map(levels => levels[0]!.material)
@@ -893,7 +931,9 @@ export class Scatter implements EarthPlugin {
         radius: this.contactShadowRadius,
         distance: this.contactShadowDistance,
       })
+
       compileInBackground(material, { onlyBeforeFirstDraw: true })
+
       return { geometry: impostorQuad(), material, startMeters: 0, endMeters: Infinity, band, impostor: null, impostorState: null, contactShadow: true }
     })
     // Objects appear with their tiles: until the shader has compiled, they wait rather than stall the frame. Once drawn,
@@ -901,12 +941,15 @@ export class Scatter implements EarthPlugin {
     // other scatters whose clones build the same pipelines (the same material, the same kind of distance band and
     // geometry attributes), which an undrawn one would otherwise start compiling in the background under the drawn one's objects.
     const compiled = new Map<NodeMaterial, { sourceKey: object; band: string; signatures: Set<string> }>()
+
     this.levels.forEach((levels, index) => {
       levels.forEach((level, levelIndex) => {
         const source = (levelIndex === 0 ? undefined : levelLists[index]![levelIndex - 1]!.material) ?? materials[index]
         let entry = compiled.get(level.material)
+
         if (entry === undefined) {
           const sourceKey = level.impostor ?? source ?? (level.material.vertexColors ? DEFAULT_VERTEX_COLOURS_KEY : DEFAULT_KEY)
+
           compiled.set(
             level.material,
             (entry = {
@@ -916,14 +959,17 @@ export class Scatter implements EarthPlugin {
             }),
           )
         }
+
         entry.signatures.add(attributeSignature(level.geometry))
       })
     })
     for (const [clone, { sourceKey, band, signatures }] of compiled) {
       const group = compilationGroup(sourceKey, `${band}|${[...signatures].sort().join(';')}`)
+
       this.compilationGroups.set(clone, group)
       compileInBackground(clone, { onlyBeforeFirstDraw: group })
     }
+
     this.material = this.materials[0]!
     this.maximumInstancesPerTile = Math.floor(maximumInstancesPerTile)
     this.createWorker = createWorker
@@ -932,7 +978,9 @@ export class Scatter implements EarthPlugin {
     this.objectRadius = Math.max(
       ...this.levels.flat().map(({ geometry: each, impostor }) => {
         if (impostor !== null) return impostor.center.length() + impostor.viewRadius
+
         if (each.boundingSphere === null) each.computeBoundingSphere()
+
         return (each.boundingSphere?.center.length() ?? 0) + (each.boundingSphere?.radius ?? 0)
       }),
     )
@@ -948,12 +996,14 @@ export class Scatter implements EarthPlugin {
    */
   onTilePlaced(listener: (event: ScatterTileEvent) => void): () => void {
     this.tilePlacedListeners.add(listener)
+
     return () => this.tilePlacedListeners.delete(listener)
   }
 
   /** Calls `listener` each time a placed tile's objects go (the tile unloaded, or placed again under new settings). Returns the function that stops it. */
   onTileRemoved(listener: (event: ScatterTileEvent) => void): () => void {
     this.tileRemovedListeners.add(listener)
+
     return () => this.tileRemovedListeners.delete(listener)
   }
 
@@ -965,26 +1015,34 @@ export class Scatter implements EarthPlugin {
    */
   objectsWithin(center: Vector3, radiusMeters: number, limit = Number.POSITIVE_INFINITY): ScatterObject[] {
     if (!(radiusMeters >= 0)) throw new Error(`Scatter "${this.name}": objectsWithin needs a radius of 0 metres or more, got ${radiusMeters}.`)
+
     const found: ScatterObject[] = []
     const point = new Vector3()
     const tileSphere = new Sphere()
+
     this.group.updateWorldMatrix(true, true)
     for (const state of this.tiles.values()) {
       // Only the tiles seen this frame: a tile hidden since (a parent the terrain refined) holds the same objects as the
       // tiles that replaced it, at its old exaggeration.
       if (state.meshes === null || state.meshes.length === 0 || state.seenFrame !== this.frame) continue
+
       // The tile as a whole first, from its mesh's bounding sphere grown by its objects and the exaggeration's lift.
       const geometry = state.terrainMesh.geometry
+
       if (geometry.boundingSphere === null) geometry.computeBoundingSphere()
+
       if (geometry.boundingSphere !== null) {
         tileSphere.copy(geometry.boundingSphere).applyMatrix4(state.terrainMesh.matrixWorld)
         const lift = Math.abs(state.exaggeration - 1) * Math.max(Math.abs(state.region[4] ?? 0), Math.abs(state.region[5] ?? 0))
+
         if (
           tileSphere.center.distanceTo(center) >
           tileSphere.radius + radiusMeters + lift + state.maximumHeightOffsetMeters + this.objectRadius * state.maximumScale
-        )
+        ) {
           continue
+        }
       }
+
       for (const { levels, ranks, instances, matrices } of state.meshes) {
         const mesh = levels[0]!.mesh
         const elements = mesh.matrixWorld.elements
@@ -994,17 +1052,23 @@ export class Scatter implements EarthPlugin {
           0,
           this.levels.findIndex(each => each[0] === levels[0]!.level),
         )
+
         for (let index = 0; index < ranks.length; index++) {
           point.set(instances[index * 4]!, instances[index * 4 + 1]!, instances[index * 4 + 2]!).applyMatrix4(mesh.matrixWorld)
           const distanceMeters = point.distanceTo(center)
+
           if (distanceMeters > radiusMeters) continue
+
           const scale = Math.hypot(matrices[index * 16]!, matrices[index * 16 + 1]!, matrices[index * 16 + 2]!) * metersPerUnit
+
           found.push({ position: point.clone(), distanceMeters, variant, scale, tile: state.tile })
         }
       }
     }
+
     found.sort((first, second) => first.distanceMeters - second.distanceMeters)
     if (found.length > limit) found.length = Math.max(0, Math.floor(limit))
+
     return found
   }
 
@@ -1021,33 +1085,46 @@ export class Scatter implements EarthPlugin {
    */
   setAvoid(avoid: readonly ScatterAvoidance[]): void {
     const next = this.resolveAvoid(avoid)
+
     if (
       next.length === this.avoidList.length &&
       next.every((each, index) => each.scatter === this.avoidList[index]!.scatter && each.distanceMeters === this.avoidList[index]!.distanceMeters)
-    )
+    ) {
       return
+    }
+
     if (this.context !== null) for (const { scatter } of this.avoidList) scatter.avoidedBy.delete(this)
+
     this.avoidList = next
     if (this.context !== null) for (const { scatter } of this.avoidList) scatter.avoidedBy.add(this)
+
     this.clearTiles()
     this.earth?.requestFrame()
   }
 
   /** The avoidances checked, with their defaults: errors name the fix. */
   protected resolveAvoid(avoid: readonly ScatterAvoidance[]): Required<ScatterAvoidance>[] {
-    if (!Array.isArray(avoid))
+    if (!Array.isArray(avoid)) {
       throw new Error(`Scatter "${this.name}": avoid must be an array of { scatter, distanceMeters }, such as [{ scatter: trees, distanceMeters: 2 }].`)
+    }
+
     return avoid.map(({ scatter, distanceMeters = 0 }) => {
-      if (!(scatter instanceof Scatter))
+      if (!(scatter instanceof Scatter)) {
         throw new Error(`Scatter "${this.name}": each avoid entry needs a scatter (a Scatter plugin, such as the ref of a <Scatter>).`)
+      }
+
       if (scatter === this) throw new Error(`Scatter "${this.name}": a scatter cannot avoid itself; spacingMeters spaces its own objects.`)
-      if (!(distanceMeters >= 0) || !Number.isFinite(distanceMeters))
+
+      if (!(distanceMeters >= 0) || !Number.isFinite(distanceMeters)) {
         throw new Error(`Scatter "${this.name}": avoid's distanceMeters must be a finite number of metres, 0 or more, got ${distanceMeters}.`)
+      }
+
       if (scatter.keepsClearOf(this)) {
         throw new Error(
           `Scatter "${this.name}" and "${scatter.name}" would wait for each other's tiles: only one of two scatters can avoid the other. Keep the avoid on the one placed around the other.`,
         )
       }
+
       return { scatter, distanceMeters }
     })
   }
@@ -1055,7 +1132,9 @@ export class Scatter implements EarthPlugin {
   /** Whether this scatter keeps clear of another, directly or through those it avoids. */
   protected keepsClearOf(other: Scatter, seen = new Set<Scatter>()): boolean {
     if (seen.has(this)) return false
+
     seen.add(this)
+
     return this.avoidList.some(({ scatter }) => scatter === other || scatter.keepsClearOf(other, seen))
   }
 
@@ -1076,10 +1155,13 @@ export class Scatter implements EarthPlugin {
       shadowsToggled ||
       next.gpuCulling !== this.settingsValue.gpuCulling ||
       PLACEMENT_KEYS.some(key => JSON.stringify(next[key]) !== JSON.stringify(this.settingsValue[key]))
+
     this.settingsValue = next
     this.applyDistances()
     if (replace) this.clearTiles()
+
     if (this.culling !== null) this.culling.version++
+
     this.earth?.requestFrame()
   }
 
@@ -1096,6 +1178,7 @@ export class Scatter implements EarthPlugin {
   /** Places objects on the meshes of an object (or on the terrain with null): every object is placed again. */
   setSurface(surface: Object3D | null): void {
     if (surface === this.surfaceValue) return
+
     this.surfaceValue = surface
     this.applyGroundTint()
     this.clearTiles()
@@ -1105,6 +1188,7 @@ export class Scatter implements EarthPlugin {
   /** Places objects from a density map (or the procedural patches with null): every tile's objects are placed again. */
   setDensityMap(densityMap: ScatterDensitySampler | null): void {
     if (densityMap === this.densityMapValue) return
+
     this.densityMapValue = densityMap
     this.applyGroundTint()
     this.clearTiles()
@@ -1118,11 +1202,15 @@ export class Scatter implements EarthPlugin {
     context.addObject(this.group)
     context.onUpdate(frame => this.update(frame))
     const stopWaiting = this.holdImpostors()
+
     for (const { scatter } of this.avoidList) scatter.avoidedBy.add(this)
+
     context.onDispose(() => {
       stopWaiting()
       for (const { scatter } of this.avoidList) scatter.avoidedBy.delete(this)
+
       for (const avoider of [...this.avoidedBy]) avoider.avoidedRemoved(this)
+
       // The context undoes its registrations itself.
       this.context = null
       this.removeGroundTint = null
@@ -1147,6 +1235,7 @@ export class Scatter implements EarthPlugin {
 
   uninstall(): void {
     for (const level of new Set([...this.levels.flat(), ...this.shadowLevels].map(each => each.material))) level.dispose()
+
     for (const impostor of this.ownedImpostors) impostor.dispose()
   }
 
@@ -1157,10 +1246,13 @@ export class Scatter implements EarthPlugin {
    */
   protected holdImpostors(): () => void {
     const stops: (() => void)[] = []
+
     for (const levels of this.levels) {
       levels.forEach((level, at) => {
         const impostor = level.impostor
+
         if (impostor === null) return
+
         const previous = levels[at - 1]!
         const state = level.impostorState!
         const update = (state.update = (): void => {
@@ -1169,8 +1261,10 @@ export class Scatter implements EarthPlugin {
           previous.band.end!.value = state.released ? previous.endMeters : NO_SWITCH_METERS
           // The culling packs by these distances: it runs again even under a still camera.
           if (this.culling !== null) this.culling.version++
+
           if (state.released) this.earth?.requestFrame()
         })
+
         state.compiled = false
         update()
         compileInBackground(level.material, {
@@ -1184,6 +1278,7 @@ export class Scatter implements EarthPlugin {
         stops.push(impostor.onBaked(update))
       })
     }
+
     return () => stops.forEach(stop => stop())
   }
 
@@ -1191,12 +1286,14 @@ export class Scatter implements EarthPlugin {
     const baking = new Set(
       this.levels.flat().flatMap(level => (level.impostor !== null && !level.impostor.baked && !level.impostor.failed ? [level.impostor] : [])),
     ).size
+
     return { ...this.statistics, tiles: this.tiles.size, impostorsBaking: baking }
   }
 
   /** Starts or stops culling on the GPU: the tiles placed for the other way are placed again. */
   protected useCulling(on: boolean): void {
     if (on === (this.culling !== null)) return
+
     this.clearTiles()
     this.culling?.dispose()
     this.culling = on
@@ -1231,6 +1328,7 @@ export class Scatter implements EarthPlugin {
     this.contactShadowRadius.value = this.settingsValue.contactShadowRadius
     this.contactShadowDistance.value = this.settingsValue.contactShadowDistanceMeters
     const { windSwayDegrees, windDirectionDegrees } = this.settingsValue
+
     ;(this.wind.lean as FloatUniform).value = (windSwayDegrees * Math.PI) / 180
     ;(this.wind.north as FloatUniform).value = Math.cos((windDirectionDegrees * Math.PI) / 180)
     ;(this.wind.east as FloatUniform).value = Math.sin((windDirectionDegrees * Math.PI) / 180)
@@ -1243,8 +1341,10 @@ export class Scatter implements EarthPlugin {
     const settings = this.settingsValue
     const tint = this.groundTintUniforms
     const procedural = this.densityMapValue === null && this.surfaceValue === null
+
     tint.opacity.value = settings.groundTint !== null && procedural ? settings.groundTintOpacity : 0
     if (settings.groundTint !== null) tint.color.value.set(settings.groundTint)
+
     tint.density.value = typeof settings.density === 'number' ? Math.min(1, Math.max(0, settings.density)) : 0.75
     tint.coverage.value = settings.patchCoverage
     tint.noiseCellMeters.value = Math.max(1, settings.patchSizeMeters * 2)
@@ -1263,6 +1363,7 @@ export class Scatter implements EarthPlugin {
 
   protected attachTerrain(terrain: Terrain | null): void {
     if (this.terrain === terrain) return
+
     this.clearTiles()
     ;(this.terrain?.tiles as unknown as TileEventDispatcher | undefined)?.removeEventListener('dispose-model', this.onDisposeModel)
     this.terrain = terrain
@@ -1273,8 +1374,10 @@ export class Scatter implements EarthPlugin {
     this.attachTerrain(earth.terrain)
     // Impostors bake once, in the background (their shaders compile first); the bake keeps the first.
     if (renderer !== undefined) for (const levels of this.levels) for (const { impostor } of levels) impostor?.bake(renderer)
+
     const terrain = this.terrain
     const surface = this.surfaceValue
+
     this.statistics = {
       tiles: this.tiles.size,
       tilesDrawn: 0,
@@ -1289,15 +1392,18 @@ export class Scatter implements EarthPlugin {
     this.swayingDrawn = 0
     // The sway's cycle, from this frame's time step (a pause after rendering on demand only skips ahead).
     const phase = this.wind.phase as FloatUniform
+
     phase.value = (phase.value + this.settingsValue.windSwayFrequencyHertz * Math.PI * 2 * Math.min(deltaSeconds ?? 0, 1)) % (Math.PI * 2)
     // On the flat map the terrain is laid flat in its vertex shader; the objects are not (yet).
     this.group.visible = (surface !== null || terrain !== null) && morph === 0
     if (!this.group.visible) return false
+
     this.useCulling(this.settingsValue.gpuCulling && supportsGpuCulling(renderer))
     this.statistics.culling = this.culling === null ? 'tiles' : 'gpu'
 
     const frame = ++this.frame
     const exaggeration = surface === null ? terrain!.exaggeration : 1
+
     cameraPosition.setFromMatrixPosition(camera.matrixWorld)
     cameraInverse.copy(camera.matrixWorld).invert()
     this.group.updateWorldMatrix(true, false)
@@ -1308,18 +1414,23 @@ export class Scatter implements EarthPlugin {
       // The shader shears each vertex by its height times the lean in radians.
       const radius = this.objectRadius * (1 + (windSwayDegrees * Math.PI) / 180)
       let lowest = 0
+
       for (const state of this.tiles.values()) lowest = Math.max(lowest, state.maximumHeightOffsetMeters)
+
       const shadowReach = contactShadowOpacity > 0 ? contactShadowRadius * this.objectRadius + lowest : 0
       // Adjacent crossfades overlap when the next switch's starts before this one's ends.
       const half = this.settingsValue.levelOfDetailCrossfade / 2
       let overlap = 0
+
       for (const levels of this.levels) {
         for (let index = 2; index < levels.length; index++) {
           const previous = levels[index - 1]!.band.start?.value ?? NO_SWITCH_METERS
           const next = levels[index]!.band.start?.value ?? NO_SWITCH_METERS
+
           if (next < NO_SWITCH_METERS && next * (1 - half) - 2e-3 <= previous * (1 + half) + 2e-3) overlap = 1
         }
       }
+
       if (this.cullingRadius.value !== radius || this.cullingShadowReach.value !== shadowReach || this.cullingCrossfadesOverlap.value !== overlap) {
         this.cullingRadius.value = radius
         this.cullingShadowReach.value = shadowReach
@@ -1327,13 +1438,18 @@ export class Scatter implements EarthPlugin {
         this.culling.version++
       }
     }
+
     const waiting: TileScatter[] = []
+
     if (surface === null) {
       for (const tile of terrain!.tiles.visibleTiles as Iterable<TerrainTile>) {
         const region = tile.boundingVolume?.region
         const scene = tile.engineData?.scene
+
         if (region === undefined || scene == null) continue
+
         const terrainMesh = this.tiles.get(tile)?.terrainMesh ?? findMesh(scene)
+
         if (terrainMesh !== null) this.visit(tile, terrainMesh, region, false, exaggeration, frame, waiting)
       }
     } else {
@@ -1345,21 +1461,28 @@ export class Scatter implements EarthPlugin {
         this.walked.add(mesh)
         // A mesh moved, or given another geometry, is placed again.
         const held = this.tiles.get(mesh)
+
         if (held !== undefined && (held.geometry !== mesh.geometry || !sameElements(held.matrixWorld, mesh.matrixWorld.elements))) this.disposeTile(mesh)
+
         this.visit(mesh, mesh, null, true, exaggeration, frame, waiting)
       }
+
       // Meshes gone from the surface (unloaded, removed, hidden) are dropped at once: their owner may dispose them.
       // Deleting the entry at hand while iterating a Map is safe: `disposeTile` removes only that one.
       for (const state of this.tiles.values()) if (state.surface && !this.walked.has(state.tile)) this.disposeTile(state.tile)
     }
 
     let hidden: TileScatter[] = []
+
     for (const state of this.tiles.values()) {
       this.statistics.instances += state.instanceCount
       if (state.seenFrame === frame) continue
+
       for (const { levels } of state.meshes ?? []) for (const { mesh } of levels) mesh.visible = false
+
       hidden.push(state)
     }
+
     if (hidden.length > MAXIMUM_HIDDEN_TILES) {
       hidden = hidden.sort((first, second) => first.seenFrame - second.seenFrame)
       for (const state of hidden.slice(0, hidden.length - MAXIMUM_HIDDEN_TILES)) this.disposeTile(state.tile)
@@ -1372,13 +1495,18 @@ export class Scatter implements EarthPlugin {
       // With a density map, tiles read it first (a few at once, fetching its tiles), then wait their turn to be placed.
       const now = performance.now()
       const unread = densityMap === null ? [] : waiting.filter(state => state.densityGrid === null && state.samplingId === null && now >= state.densityRetryAt)
+
       for (const state of unread.slice(0, Math.max(0, SAMPLES_IN_FLIGHT - this.sampling))) this.readDensityMap(state, densityMap!)
+
       const ready = densityMap === null ? waiting : waiting.filter(state => state.densityGrid !== null)
       // Counted from what the worker still has, answered or dropped here, so stale requests hold their slot until done.
       const slots = this.usesWorker() ? REQUESTS_IN_FLIGHT - (this.worker?.outstanding(this) ?? 0) : 1
+
       for (const state of ready.slice(0, Math.max(0, slots))) this.requestPlacement(state, exaggeration)
     }
+
     this.culling?.run(renderer, camera)
+
     // Swaying objects move every frame.
     return this.statistics.tilesPending > 0 || (this.settingsValue.windSwayDegrees > 0 && this.swayingDrawn > 0)
   }
@@ -1405,8 +1533,11 @@ export class Scatter implements EarthPlugin {
     const distanceMeters = surface
       ? distanceToSphere(surfaceSphere(terrainMesh, sphere), cameraPosition)
       : distanceToMesh(terrainMesh, cameraPosition, region?.[5] ?? 0, exaggeration)
+
     if (distanceMeters > maximumDistanceMeters) return
+
     let state = this.tiles.get(key)
+
     if (state === undefined) {
       state = {
         tile: key,
@@ -1432,17 +1563,23 @@ export class Scatter implements EarthPlugin {
       }
       this.tiles.set(key, state)
     }
+
     state.seenFrame = frame
     state.distanceMeters = distanceMeters
     if (state.meshes === null) {
       this.statistics.tilesPending++
       if (state.requestId === null && state.samplingId === null && !this.waitsForAvoided(state)) waiting.push(state)
+
       return
     }
+
     if (state.exaggeration !== exaggeration) this.liftInstances(state, exaggeration)
+
     // A surface's mesh is walked in view or not: culled here with its sphere, grown by the objects at their largest.
     const growth = Math.max(1, distanceMeters / fullDensityDistanceMeters) ** thinningCompensation
+
     if (surface) sphere.radius += this.objectRadius * state.maximumScale * growth + state.maximumHeightOffsetMeters
+
     const inView = !surface || frustum.intersectsSphere(sphere)
     // The distances its objects stand at, as far as its levels of detail go: those a tile cannot reach are not drawn.
     const reach = this.objectRadius * state.maximumScale * growth + state.maximumHeightOffsetMeters
@@ -1450,22 +1587,27 @@ export class Scatter implements EarthPlugin {
     const farthest = Math.min(farthestMeters + reach, maximumDistanceMeters)
     const halfCrossfade = levelOfDetailCrossfade / 2
     let drawn = 0
+
     for (const { levels, ranks, culling } of state.meshes) {
       const count = visibleCount(ranks, ranks.length, distanceMeters, fullDensityDistanceMeters)
       let shown = false
       let swaying = 0
+
       for (const { mesh, level } of levels) {
         mesh.count = count
         if (level.contactShadow === true) {
           // Last of the variant's meshes: drawn only under objects drawn this frame.
           mesh.visible = shown && contactShadowOpacity > 0 && nearest <= contactShadowDistanceMeters
           if (mesh.visible) this.statistics.drawCalls++
+
           continue
         }
+
         const startMeters = level.band.start?.value ?? 0
         const endMeters = level.band.end?.value ?? Infinity
         // An impostor held off is drawn (collapsed) only to compile its shader, where it will take over.
         const compiling = level.impostorState !== null && !level.impostorState.compiled && farthest >= level.startMeters * (1 - halfCrossfade)
+
         mesh.visible = count > 0 && inView && (compiling || (farthest >= startMeters * (1 - halfCrossfade) && nearest <= endMeters * (1 + halfCrossfade)))
         if (mesh.visible) {
           shown = true
@@ -1473,7 +1615,9 @@ export class Scatter implements EarthPlugin {
           if (level.impostor === null) swaying = count
         }
       }
+
       if (shown) drawn += count
+
       this.swayingDrawn += swaying
       // Its candidates, culled on the GPU this frame (seen through the tile's mesh).
       if (shown && culling !== null) {
@@ -1481,6 +1625,7 @@ export class Scatter implements EarthPlugin {
         culling.pool.queue(culling, count, modelView)
       }
     }
+
     if (drawn > 0) {
       this.statistics.tilesDrawn++
       this.statistics.instancesDrawn += drawn
@@ -1494,18 +1639,22 @@ export class Scatter implements EarthPlugin {
   /** Reads the density map over a tile's region, for its placement in a later frame. */
   protected readDensityMap(state: TileScatter, densityMap: ScatterDensitySampler): void {
     const id = nextRequestId++
+
     state.samplingId = id
     this.sampling++
     const [west = 0, south = 0, east = 0, north = 0] = state.region
     // A tile disposed, or placed again under new settings or another map, while the map read it, is left alone.
     const current = (): boolean => state.samplingId === id && this.tiles.get(state.tile) === state && this.densityMapValue === densityMap
+
     densityMap.sample([west, south, east, north], DENSITY_GRID_SIZE).then(
       grid => {
         this.sampling--
         if (!current()) return
+
         state.samplingId = null
         // The weights alone (any array of numbers), or with numbers by name.
         const sample = ArrayBuffer.isView(grid) || Array.isArray(grid) ? { weights: grid, properties: null } : grid
+
         state.densityGrid = Float32Array.from(sample.weights as ArrayLike<number>)
         state.propertyGrids = sample.properties ?? null
         this.earth?.requestFrame()
@@ -1513,6 +1662,7 @@ export class Scatter implements EarthPlugin {
       (error: unknown) => {
         this.sampling--
         if (!current()) return
+
         state.samplingId = null
         // Read again later: the data may not be there yet (a style still loading, a source being added).
         state.densityRetryAt = performance.now() + DENSITY_RETRY_MILLISECONDS
@@ -1522,6 +1672,7 @@ export class Scatter implements EarthPlugin {
             `Scatter "${this.name}": the density map failed (${error instanceof Error ? error.message : String(error)}); its tiles stay empty and are read again every ${DENSITY_RETRY_MILLISECONDS / 1000} s.`,
           )
         }
+
         setTimeout(() => this.earth?.requestFrame(), DENSITY_RETRY_MILLISECONDS)
       },
     )
@@ -1542,26 +1693,34 @@ export class Scatter implements EarthPlugin {
     if (request === null) {
       // A mesh without positions or triangles holds nothing: an empty mesh keeps it from being asked again.
       this.receive(emptyResult(exaggeration), state)
+
       return
     }
+
     state.requestId = request.id
     this.requests.set(request.id, state)
     const worker = this.usesWorker() ? this.startWorker() : null
+
     if (worker === null) {
       this.respond({ id: request.id, result: runPlacement(request) })
+
       return
     }
+
     worker.post(request, this)
   }
 
   protected startWorker(): SharedPlacementWorker | null {
     if (this.worker !== null) return this.worker
+
     try {
       this.worker = SharedPlacementWorker.acquire(this.createWorker!, this)
     } catch (error) {
       this.failWorker((error as Error).message)
+
       return null
     }
+
     return this.worker
   }
 
@@ -1575,6 +1734,7 @@ export class Scatter implements EarthPlugin {
     this.worker?.release(this)
     this.worker = null
     for (const state of this.requests.values()) state.requestId = null
+
     this.requests.clear()
     this.earth?.requestFrame()
   }
@@ -1582,14 +1742,17 @@ export class Scatter implements EarthPlugin {
   /** Takes the worker's answer for one of its tiles. Called by the shared worker. */
   respond(response: PlacementResponse): void {
     const state = this.requests.get(response.id)
+
     this.requests.delete(response.id)
     // A tile disposed, or placed again under new settings, since it was asked.
     if (state === undefined || !this.isCurrent(state, response.id)) return
+
     state.requestId = null
     if ('error' in response) {
       console.warn(`Scatter "${this.name}": placing a tile failed (${response.error}); it is left empty.`)
       this.receive(emptyResult(state.exaggeration), state)
     } else this.receive(response.result, state)
+
     this.earth?.requestFrame()
   }
 
@@ -1603,11 +1766,15 @@ export class Scatter implements EarthPlugin {
     const { terrainMesh, region } = state
     const geometry = terrainMesh.geometry
     const positions = copyAttribute(geometry.getAttribute('position'))
+
     if (positions === null) return null
+
     const index = geometry.index === null ? sequence(positions.length / 3) : (geometry.index.array as Uint16Array | Uint32Array).slice()
+
     terrainMesh.updateWorldMatrix(true, false)
     const { spacingMeters, density, patchCoverage, patchSizeMeters, slopeDegrees, elevationMeters, seed } = this.settingsValue
     const { scale, rotationDegrees, alignToSurface, tiltDegrees, tiltDirectionDegrees, heightOffsetMeters, variant, attributes } = this.settingsValue
+
     return {
       id: nextRequestId++,
       region: [region[0] ?? 0, region[1] ?? 0, region[2] ?? 0, region[3] ?? 0],
@@ -1653,15 +1820,22 @@ export class Scatter implements EarthPlugin {
   protected waitsForAvoided(state: TileScatter): boolean {
     for (const { scatter } of this.avoidList) {
       if (scatter.context === null || scatter.surfaceValue !== this.surfaceValue || scatter.terrain !== this.terrain || !scatter.seesTiles()) continue
+
       if (state.distanceMeters > scatter.settingsValue.maximumDistanceMeters) continue
+
       const theirs = scatter.tiles.get(state.tile)
+
       // Not seen yet: it visits the tile in its next update.
       if (theirs === undefined) return true
+
       if (theirs.meshes !== null) continue
+
       const visiting = theirs.seenFrame >= scatter.frame - 1
       const readable = theirs.densityRetryAt <= performance.now()
+
       if (theirs.requestId !== null || theirs.samplingId !== null || (visiting && readable)) return true
     }
+
     return false
   }
 
@@ -1673,21 +1847,29 @@ export class Scatter implements EarthPlugin {
   /** The avoided scatters' objects on a tile, for its request, and which of their placements they come from. */
   protected avoidRequest(state: TileScatter): Pick<PlacementRequest, 'avoid' | 'footprintRadii'> {
     if (this.avoidList.length === 0) return { avoid: null, footprintRadii: this.footprintRadii }
+
     state.avoided = new Map()
     const placed: { scatter: Scatter; theirs: TileScatter; distanceMeters: number }[] = []
     let count = 0
+
     for (const { scatter, distanceMeters } of this.avoidList) {
       const theirs = scatter.context !== null && scatter.surfaceValue === this.surfaceValue ? scatter.tiles.get(state.tile) : undefined
       const done = theirs !== undefined && theirs.meshes !== null
+
       state.avoided.set(scatter, done ? theirs.placement : -1)
       if (!done) continue
+
       placed.push({ scatter, theirs, distanceMeters })
       for (const { ranks } of theirs.meshes!) count += ranks.length
     }
+
     if (count === 0) return { avoid: null, footprintRadii: this.footprintRadii }
+
     const avoid = new Float32Array(count * 5)
     let offset = 0
+
     for (const { scatter, theirs, distanceMeters } of placed) offset = scatter.writeFootprints(theirs, distanceMeters, avoid, offset)
+
     return { avoid, footprintRadii: this.footprintRadii }
   }
 
@@ -1697,12 +1879,15 @@ export class Scatter implements EarthPlugin {
    */
   protected writeFootprints(state: TileScatter, gapMeters: number, target: Float32Array, offset: number): number {
     const excess = state.exaggeration - 1
+
     for (const { levels, lifts, ranks, instances, matrices } of state.meshes!) {
       const variant = this.levels.findIndex(each => each[0] === levels[0]!.level)
       const radius = this.footprintRadii[Math.max(0, variant)]!
+
       for (let index = 0; index < ranks.length; index++) {
         // Its scale in mesh units: the length of its matrix's first axis.
         const scale = Math.hypot(matrices[index * 16]!, matrices[index * 16 + 1]!, matrices[index * 16 + 2]!)
+
         target[offset] = instances[index * 4]! - lifts[index * 3]! * excess
         target[offset + 1] = instances[index * 4 + 1]! - lifts[index * 3 + 1]! * excess
         target[offset + 2] = instances[index * 4 + 2]! - lifts[index * 3 + 2]! * excess
@@ -1711,27 +1896,34 @@ export class Scatter implements EarthPlugin {
         offset += 5
       }
     }
+
     return offset
   }
 
   /** Told by an avoided scatter going away: its tiles kept clear of objects that are gone, so they are placed again. */
   protected avoidedRemoved(scatter: Scatter): void {
     let changed = false
+
     for (const [tile, state] of [...this.tiles]) {
       if ((state.avoided?.get(scatter) ?? -1) < 0) continue
+
       this.disposeTile(tile)
       changed = true
     }
+
     if (changed) this.earth?.requestFrame()
   }
 
   /** Told by a scatter this one avoids that it placed a tile: a tile of this one placed without it is placed again. */
   protected avoidedTilePlaced(scatter: Scatter, tile: object, placement: number): void {
     const state = this.tiles.get(tile)
+
     // Not `state?.avoided === null`: with no state that is false, and the method must return
     // oxlint-disable-next-line typescript/prefer-optional-chain
     if (state === undefined || state.avoided === null) return
+
     if (state.avoided.get(scatter) === placement) return
+
     this.disposeTile(tile)
     this.earth?.requestFrame()
   }
@@ -1740,6 +1932,7 @@ export class Scatter implements EarthPlugin {
   protected receive(result: PlacementResult, state: TileScatter): void {
     // A tile let go meanwhile (a listener changing the settings while others are placed) is not built.
     if (this.tiles.get(state.tile) !== state) return
+
     state.densityGrid = null
     state.propertyGrids = null
     state.instanceCount = result.ranks.length
@@ -1751,18 +1944,23 @@ export class Scatter implements EarthPlugin {
     const attributeNames = Object.keys(this.settingsValue.attributes)
     const counts = result.variantCounts ?? new Uint32Array([result.ranks.length])
     let first = 0
+
     for (let variant = 0; variant < counts.length && variant < this.geometries.length; variant++) {
       const count = counts[variant]!
       const start = first
+
       first += count
       if (count === 0) continue
+
       // Its own copies when the tile holds several variants (a view into the shared buffers would upload all of them).
       const whole = count === result.ranks.length
       const part = <T extends Float32Array>(array: T, size: number): T => (whole ? array : (array.slice(start * size, (start + count) * size) as T))
       const instanceValues = part(result.instances, 4)
       const matrixValues = part(result.matrices, 16)
       const attributeValues = new Float32Array(count * attributeNames.length)
+
       for (let at = 0; at < count * attributeNames.length; at++) attributeValues[at] = result.attributes[start * attributeNames.length + at]!
+
       // Contact shadows only while on, so that off they cost no mesh at all.
       const levels = this.settingsValue.contactShadowOpacity > 0 ? [...this.levels[variant]!, this.shadowLevels[variant]!] : this.levels[variant]!
       const levelCount = this.levels[variant]!.length
@@ -1778,6 +1976,7 @@ export class Scatter implements EarthPlugin {
       const createMesh = (level: ScatterLevel, levelIndex: number, geometry: BufferGeometry, matrices: InstancedBufferAttribute): void => {
         // Made empty, then given the worker's matrices (the constructor would fill a buffer of its own).
         const mesh = new InstancedMesh(geometry, level.material, 0)
+
         mesh.instanceMatrix = matrices
         mesh.count = 0
         mesh.visible = false
@@ -1792,6 +1991,7 @@ export class Scatter implements EarthPlugin {
         variantMesh.levels.push({ mesh, level })
         this.group.add(mesh)
       }
+
       if (this.culling !== null) {
         // Into the variant's pool: its meshes draw the objects the culling packs into its range, indirectly.
         const pool = this.culling.pool(variant, cullingLayout(levels, attributeNames))
@@ -1815,48 +2015,63 @@ export class Scatter implements EarthPlugin {
             }
           },
         )
+
         variantMesh.culling = handle
         levels.forEach((level, levelIndex) => createMesh(level, levelIndex, poolGeometry(pool, handle, level, levelIndex), pool.matrices))
         this.culling.version++
         state.meshes.push(variantMesh)
         continue
       }
+
       // The per-object attributes, shared by every level of detail's mesh (uploaded once).
       const instances = new InstancedBufferAttribute(instanceValues, 4)
       const matrices = new InstancedBufferAttribute(matrixValues, 16)
       const appAttributes = attributeNames.map((attributeName, index) => {
         const values = new Float32Array(count)
+
         for (let at = 0; at < count; at++) values[at] = attributeValues[at * attributeNames.length + index]!
+
         return [scatterAttributeName(attributeName), new InstancedBufferAttribute(values, 1)] as const
       })
       // An impostor faces the camera in the object's own frame: its axes per object, from the matrices.
       const impostorAttributes = levels.some(level => level.impostor !== null) ? objectAxes(matrixValues) : null
+
       levels.forEach((level, levelIndex) => {
         // A geometry per tile, sharing the object's attributes, for the tile's own per-instance attributes.
         const geometry = new BufferGeometry()
+
         geometry.setIndex(level.geometry.index)
         for (const [attributeName, value] of Object.entries(level.geometry.attributes)) geometry.setAttribute(attributeName, value)
+
         geometry.setAttribute(INSTANCE_ATTRIBUTE, instances)
         for (const [attributeName, value] of appAttributes) geometry.setAttribute(attributeName, value)
+
         if (level.contactShadow === true) {
           geometry.setAttribute(GROUND_ATTRIBUTE, new InstancedBufferAttribute(part(result.grounds, 4), 4))
           geometry.setAttribute(GROUND_OFFSET_ATTRIBUTE, new InstancedBufferAttribute(part(result.groundOffsets, 4), 4))
         }
+
         if (level.impostor !== null && impostorAttributes !== null) {
           geometry.setAttribute(IMPOSTOR_UP_ATTRIBUTE, impostorAttributes.up)
           geometry.setAttribute(IMPOSTOR_FORWARD_ATTRIBUTE, impostorAttributes.forward)
           geometry.setAttribute(IMPOSTOR_RIGHT_ATTRIBUTE, impostorAttributes.right)
         }
+
         createMesh(level, levelIndex, geometry, matrices)
       })
       state.meshes.push(variantMesh)
     }
+
     // The exaggeration may have changed while the worker placed it.
     const exaggeration = state.surface ? 1 : (this.terrain?.exaggeration ?? 1)
+
     if (state.exaggeration !== exaggeration) this.liftInstances(state, exaggeration)
+
     for (const avoider of this.avoidedBy) avoider.avoidedTilePlaced(this, state.tile, state.placement)
+
     if (this.tilePlacedListeners.size > 0) {
       const event: ScatterTileEvent = { tile: state.tile, objectCount: state.instanceCount }
+
       for (const listener of this.tilePlacedListeners) listener(event)
     }
   }
@@ -1864,23 +2079,29 @@ export class Scatter implements EarthPlugin {
   /** Moves a tile's objects to the terrain's new exaggeration: each by its height times the change. */
   protected liftInstances(state: TileScatter, exaggeration: number): void {
     if (state.meshes === null) return
+
     const change = exaggeration - state.exaggeration
+
     state.exaggeration = exaggeration
     for (const { levels, lifts, instances, matrices, culling } of state.meshes) {
       for (let index = 0; index < lifts.length / 3; index++) {
         for (let axis = 0; axis < 3; axis++) {
           const offset = lifts[index * 3 + axis]! * change
+
           matrices[index * 16 + 12 + axis]! += offset
           instances[index * 4 + axis]! += offset
         }
       }
+
       if (culling !== null) {
         culling.pool.update(culling)
         this.culling!.version++
         continue
       }
+
       // Every level shares these two attributes.
       const mesh = levels[0]!.mesh
+
       mesh.instanceMatrix.needsUpdate = true
       mesh.geometry.getAttribute(INSTANCE_ATTRIBUTE).needsUpdate = true
     }
@@ -1888,36 +2109,47 @@ export class Scatter implements EarthPlugin {
 
   protected disposeTile(tile: object): void {
     const state = this.tiles.get(tile)
+
     if (state === undefined) return
+
     this.tiles.delete(tile)
     if (state.requestId !== null) this.requests.delete(state.requestId)
+
     if (state.meshes !== null && this.tileRemovedListeners.size > 0) {
       const event: ScatterTileEvent = { tile, objectCount: state.instanceCount }
+
       for (const listener of this.tileRemovedListeners) listener(event)
     }
+
     // The tile's own: its instance attribute and the app's numbers, not the object's attributes.
     const shared = new Set([...this.levels.flat(), ...this.shadowLevels].flatMap(level => Object.values(level.geometry.attributes)))
     const freed = new Set<unknown>()
+
     for (const { levels, culling } of state.meshes ?? []) {
       if (culling !== null) {
         // The pool's buffers stay, for the other tiles: only the tile's range is let go.
         culling.pool.release(culling)
         if (this.culling !== null) this.culling.version++
+
         for (const { mesh } of levels) {
           this.group.remove(mesh)
           mesh.dispatchEvent({ type: 'dispose' })
         }
+
         continue
       }
+
       for (const { mesh } of levels) {
         this.group.remove(mesh)
         // The wrapper geometry is not disposed: that would free the object's attributes, which the other tiles (and the app)
         // share. Only the tile's own buffers are freed, once each; the wrapper is garbage collected.
         for (const value of Object.values(mesh.geometry.attributes)) {
           if (shared.has(value) || freed.has(value)) continue
+
           freed.add(value)
           ;(value as { dispose?: () => void }).dispose?.()
         }
+
         mesh.dispose()
       }
     }
@@ -1987,18 +2219,22 @@ export const resolveScatterSettings = (settings: Partial<ScatterSettings>): Scat
   const resolved: ScatterSettings = { ...DEFAULT_SETTINGS, ...defined }
   const positive = (key: keyof ScatterSettings): void => {
     const value = resolved[key] as number
+
     if (!(Number.isFinite(value) && value > 0)) throw new Error(`Scatter: ${key} must be a number above 0, got ${value}.`)
   }
   const share = (key: keyof ScatterSettings): void => {
     const value = resolved[key] as number
+
     if (!(value >= 0 && value <= 1)) throw new Error(`Scatter: ${key} must be between 0 and 1, got ${value}.`)
   }
   const range = (key: keyof ScatterSettings): void => {
     const value = resolved[key] as readonly [number, number]
+
     if (!Array.isArray(value) || value.length !== 2 || !(value[0] <= value[1])) {
       throw new Error(`Scatter: ${key} must be [minimum, maximum] with the minimum no larger, got ${JSON.stringify(value)}.`)
     }
   }
+
   positive('spacingMeters')
   positive('patchSizeMeters')
   positive('fullDensityDistanceMeters')
@@ -2013,19 +2249,27 @@ export const resolveScatterSettings = (settings: Partial<ScatterSettings>): Scat
   share('contactShadowOpacity')
   positive('contactShadowRadius')
   positive('contactShadowDistanceMeters')
-  if (!(resolved.windSwayDegrees >= 0 && resolved.windSwayDegrees <= 15))
+  if (!(resolved.windSwayDegrees >= 0 && resolved.windSwayDegrees <= 15)) {
     throw new Error(`Scatter: windSwayDegrees must be between 0 and 15, got ${resolved.windSwayDegrees}.`)
-  if (!Number.isFinite(resolved.windDirectionDegrees))
+  }
+
+  if (!Number.isFinite(resolved.windDirectionDegrees)) {
     throw new Error(`Scatter: windDirectionDegrees must be a number of degrees (0 north, 90 east), got ${resolved.windDirectionDegrees}.`)
+  }
+
   positive('windSwayFrequencyHertz')
   if (typeof resolved.gpuCulling !== 'boolean') throw new Error(`Scatter: gpuCulling must be true or false, got ${JSON.stringify(resolved.gpuCulling)}.`)
-  if (resolved.groundTint !== null && typeof resolved.groundTint !== 'string')
+
+  if (resolved.groundTint !== null && typeof resolved.groundTint !== 'string') {
     throw new Error(`Scatter: groundTint must be a CSS colour string or null, got ${JSON.stringify(resolved.groundTint)}.`)
+  }
+
   range('slopeDegrees')
   range('elevationMeters')
   // Each object setting compiles here, so a mistake throws when set, not in the worker.
   compileObjectSettings(resolved)
   if (!Number.isInteger(resolved.seed)) throw new Error(`Scatter: seed must be an integer, got ${resolved.seed}.`)
+
   return resolved
 }
 
@@ -2036,9 +2280,13 @@ const compilationGroups = new WeakMap<object, Map<string, BackgroundCompilationG
 
 const compilationGroup = (sourceKey: object, signature: string): BackgroundCompilationGroup => {
   let bySignature = compilationGroups.get(sourceKey)
+
   if (bySignature === undefined) compilationGroups.set(sourceKey, (bySignature = new Map()))
+
   let group = bySignature.get(signature)
+
   if (group === undefined) bySignature.set(signature, (group = new BackgroundCompilationGroup()))
+
   return group
 }
 
@@ -2061,39 +2309,51 @@ const resolveLevelsOfDetail = (
   geometryCount: number,
 ): readonly (readonly ScatterLevelOfDetail[] | null)[] => {
   if (levelsOfDetail == null || levelsOfDetail.length === 0) return []
+
   const nested = levelsOfDetail.every(each => each === null || Array.isArray(each))
+
   if (!nested && levelsOfDetail.some(each => each === null || Array.isArray(each))) {
     throw new Error('Scatter: levelsOfDetail must be an array of levels, or an array with one per geometry (an array of levels, or null); not both.')
   }
+
   if (!nested && geometryCount > 1) {
     throw new Error(
       'Scatter: with several geometries, levelsOfDetail needs one array of levels per geometry (null for one without), not a flat array of levels.',
     )
   }
+
   const lists = (nested ? levelsOfDetail : [levelsOfDetail]) as readonly (readonly ScatterLevelOfDetail[] | null)[]
+
   if (lists.length !== geometryCount) {
     throw new Error(
       `Scatter: levelsOfDetail must have one entry per geometry (an array of levels, or null) when it is nested; got ${lists.length} for ${geometryCount} geometries.`,
     )
   }
+
   for (const list of lists) {
     let previous = 0
+
     for (const [at, level] of (list ?? []).entries()) {
       if (level?.impostor !== undefined) {
         if (level.geometry !== undefined) throw new Error('Scatter: a level of detail takes a geometry or an impostor, not both.')
+
         if (at !== list!.length - 1) throw new Error('Scatter: an impostor must be the last of levelsOfDetail: nothing is simpler.')
       } else if ((level?.geometry as Partial<BufferGeometry> | undefined)?.isBufferGeometry !== true) {
         throw new Error('Scatter: each of levelsOfDetail needs a geometry, a BufferGeometry standing on y = 0 with +y up, in metres, or an impostor.')
       }
+
       if (!(Number.isFinite(level.distanceMeters) && level.distanceMeters > previous)) {
         throw new Error(`Scatter: levelsOfDetail's distanceMeters must be above 0 and increasing, got ${level.distanceMeters} after ${previous}.`)
       }
+
       if (level.material !== undefined && (level.material as Partial<NodeMaterial>).isNodeMaterial !== true) {
         throw new Error("Scatter: a level of detail's material must be a node material (MeshStandardNodeMaterial from three/webgpu), not a classic one.")
       }
+
       previous = level.distanceMeters
     }
   }
+
   return lists
 }
 
@@ -2137,8 +2397,10 @@ const GUST_LENGTH_METERS = 45
  */
 const windOffset = (origin: Node<'vec3'>, base: Node<'vec3'>, uniforms: FadeUniforms, stillFrom: Node<'float'> | null): Node<'vec3'> => {
   const wind = uniforms.wind
+
   return Fn(() => {
     const offset = vec3(0, 0, 0).toVar()
+
     If(wind.lean.greaterThan(0), () => {
       // The ground's up, north and east at the object, in the world (the earth's centre at its origin); east from the
       // x axis at the poles, where the polar axis is up.
@@ -2166,12 +2428,16 @@ const windOffset = (origin: Node<'vec3'>, base: Node<'vec3'>, uniforms: FadeUnif
         .mul(Math.PI * 2)
       const sway = sin(wind.phase.sub(phase))
       let lean: Node<'float'> = wind.lean
+
       if (stillFrom !== null) {
         const distance = modelViewMatrix.mul(vec4(origin, 1)).xyz.length()
+
         lean = lean.mul(float(1).sub(smoothstep(stillFrom.mul(0.6), stillFrom.mul(float(1).sub(uniforms.crossfade.mul(0.5))), distance))) as Node<'float'>
       }
+
       offset.assign(towards.mul(height.mul(lean).mul(sway.mul(0.325).add(0.675))))
     })
+
     return offset
   })() as Node<'vec3'>
 }
@@ -2198,21 +2464,26 @@ const objectFade = (
   let fade: Node<'float'> = float(1).sub(smoothstep(reach.mul(0.75), reach, distance))
   const growth = pow(max(distance.div(fullDensityDistance), 1), thinningCompensation)
   let mask: Node<'bool'> | null = null
+
   if (band !== null && (band.start !== null || band.end !== null)) {
     // How far each object is through the crossfade into this level (1: fully in) and out of it (1: fully out).
     const through = (switchDistance: Node<'float'>): Node<'float'> => {
       const width = max(crossfade.mul(switchDistance), 1e-3)
+
       return clamp(distance.sub(switchDistance.sub(width.mul(0.5))).div(width), 0, 1) as Node<'float'>
     }
     const into = band.start !== null ? through(band.start) : float(1)
     const outOf = band.end !== null ? through(band.end) : float(0)
+
     fade = fade.mul(select(into.greaterThan(0).and(outOf.lessThan(1)), float(1), float(0))) as Node<'float'>
     const blend = varying(vec2(into, outOf), 'scatterLevelBlend')
     // Per pixel, shifted per object (the same for its levels) so neighbours do not share one pattern.
     const hash = fract(origin.dot(vec3(0.1031, 0.103, 0.0973)).mul(43.7585))
     const noise = fract(interleavedGradientNoise().add(varying(hash, 'scatterLevelHash')))
+
     mask = noise.lessThan(blend.x).and(noise.greaterThanEqual(blend.y)) as Node<'bool'>
   }
+
   return { size: fade.mul(growth) as Node<'float'>, mask }
 }
 
@@ -2230,9 +2501,13 @@ const createFadingMaterial = (
   // After instancing (three assigns `positionNode` past it): in the tile mesh's frame.
   const base = (material.positionNode ?? positionLocal) as Node<'vec3'>
   const { size, mask } = objectFade(origin, instance.w, uniforms, band)
+
   if (mask !== null) material.maskNode = material.maskNode === null ? mask : mask.and(material.maskNode as Node<'bool'>)
+
   const placed = origin.add(base.sub(origin).mul(size))
+
   material.positionNode = placed.add(windOffset(origin, placed, uniforms, stillFrom))
+
   return material
 }
 
@@ -2267,6 +2542,7 @@ const createImpostorMaterial = (impostor: ScatterImpostor, source: NodeMaterial 
   const [quadRight, quadUp] = viewBasisNode(seen)
   const corner = positionGeometry.xy
   const offset = quadRight.mul(corner.x).add(quadUp.mul(corner.y)).mul(impostor.viewRadius)
+
   material.positionNode = center.add(toTile(offset).mul(scale))
   // The four views around the direction, and where this corner falls on each.
   const grid = gridPositionNode(seen, frames)
@@ -2275,6 +2551,7 @@ const createImpostorMaterial = (impostor: ScatterImpostor, source: NodeMaterial 
   const cells = [vec2(0, 0), vec2(1, 0), vec2(0, 1), vec2(1, 1)].map(step => cell.add(step))
   const local = cells.map(each => {
     const [right, up] = viewBasisNode(viewDirectionNode(each, frames))
+
     return vec2(offset.dot(right), offset.dot(up))
       .div(impostor.viewRadius * 2)
       .add(0.5)
@@ -2292,18 +2569,25 @@ const createImpostorMaterial = (impostor: ScatterImpostor, source: NodeMaterial 
   const locals = [localFirst.xy, localFirst.zw, localSecond.xy, localSecond.zw].map(each => clamp(each, 0, 1))
   let color: Node<'vec4'> = vec4(0) as Node<'vec4'>
   let normal: Node<'vec4'> = vec4(0) as Node<'vec4'>
+
   for (let index = 0; index < 4; index++) {
     const at = fragmentCell.add(cells[index]!.sub(cell)) as Node<'vec2'>
+
     color = color.add(sampleView(impostor, impostor.colorTexture, at, locals[index]!).mul(weights[index]!)) as Node<'vec4'>
     normal = normal.add(sampleView(impostor, impostor.normalTexture, at, locals[index]!).mul(weights[index]!)) as Node<'vec4'>
   }
+
   // The atlases are premultiplied by coverage (cleared to transparent black): divide it out.
   const coverage = max(color.w, 1e-4)
+
   material.colorNode = color.xyz.div(coverage)
   const objectNormal = normalize(normal.xyz.div(max(normal.w, 1e-4)).mul(2).sub(1))
+
   material.normalNode = transformNormalToView(axisX.mul(objectNormal.x).add(axisY.mul(objectNormal.y)).add(axisZ.mul(objectNormal.z)))
   const covered = color.w.greaterThan(0.5)
+
   material.maskNode = mask === null ? covered : covered.and(mask)
+
   return material
 }
 
@@ -2315,8 +2599,10 @@ const collectSurfaceMeshes = (surface: Object3D, own: Object3D, meshes: Mesh[]):
   meshes.length = 0
   const walk = (object: Object3D): void => {
     if (!object.visible || object === own) return
+
     const mesh = object as Mesh
     const geometry = mesh.isMesh ? mesh.geometry : undefined
+
     if (
       geometry !== undefined &&
       (mesh as Partial<InstancedMesh>).isInstancedMesh !== true &&
@@ -2325,33 +2611,42 @@ const collectSurfaceMeshes = (surface: Object3D, own: Object3D, meshes: Mesh[]):
     ) {
       meshes.push(mesh)
     }
+
     for (const child of object.children) walk(child)
   }
+
   walk(surface)
 }
 
 const sameElements = (first: readonly number[], second: ArrayLike<number>): boolean => {
   for (let index = 0; index < 16; index++) if (first[index] !== second[index]) return false
+
   return true
 }
 
 /** A mesh's bounding sphere in the world, into `target`. */
 const surfaceSphere = (mesh: Mesh, target: Sphere): Sphere => {
   const geometry = mesh.geometry
+
   if (geometry.boundingSphere === null) geometry.computeBoundingSphere()
+
   return target.copy(geometry.boundingSphere!).applyMatrix4(mesh.matrixWorld)
 }
 
 const distanceToSphere = (target: Sphere, point: Vector3): number => {
   const centre = target.center.distanceTo(point)
+
   farthestMeters = centre + target.radius
+
   return Math.max(0, centre - target.radius)
 }
 
 /** A mesh's region, radians (west, south, east, north, lowest, highest height): about its bounding sphere. */
 const surfaceRegion = (mesh: Mesh): number[] => {
   const geometry = mesh.geometry
+
   if (geometry.boundingSphere === null) geometry.computeBoundingSphere()
+
   mesh.updateWorldMatrix(true, false)
   const bounds = geometry.boundingSphere!.clone().applyMatrix4(mesh.matrixWorld)
   const [longitude, latitude] = toGeodetic(bounds.center.x, bounds.center.y, bounds.center.z, [0, 0])
@@ -2361,15 +2656,19 @@ const surfaceRegion = (mesh: Mesh): number[] => {
   const north = Math.min(Math.PI / 2, latitude! + angle)
   const cosine = Math.cos(Math.max(Math.abs(south), Math.abs(north)))
   const halfWidth = cosine * Math.PI < angle ? Math.PI : angle / cosine
+
   return [longitude! - halfWidth, south, longitude! + halfWidth, north, 0, 0]
 }
 
 const findMesh = (scene: Object3D): Mesh | null => {
   if ((scene as Mesh).isMesh) return scene as Mesh
+
   for (const child of scene.children) {
     const mesh = findMesh(child)
+
     if (mesh !== null) return mesh
   }
+
   return null
 }
 
@@ -2381,27 +2680,39 @@ const worldSpheres = new WeakMap<Mesh, Sphere>()
  */
 const distanceToMesh = (mesh: Mesh, point: Vector3, maximumHeightMeters: number, exaggeration: number): number => {
   let sphere = worldSpheres.get(mesh)
+
   if (sphere === undefined) {
     const geometry = mesh.geometry
+
     if (geometry.boundingSphere === null) geometry.computeBoundingSphere()
+
     mesh.updateWorldMatrix(true, false)
     sphere = geometry.boundingSphere!.clone().applyMatrix4(mesh.matrixWorld)
     worldSpheres.set(mesh, sphere)
   }
+
   const lift = Math.abs(exaggeration - 1) * Math.max(0, maximumHeightMeters)
   const centre = sphere.center.distanceTo(point)
+
   farthestMeters = centre + sphere.radius + lift
+
   return Math.max(0, centre - sphere.radius - lift)
 }
 
 /** A copy of a vertex attribute's values as plain floats (unpacking normalised or interleaved ones), or null without it. */
 const copyAttribute = (values: BufferAttribute | InterleavedBufferAttribute | undefined): Float32Array | null => {
   if (values === undefined) return null
-  if (!(values as InterleavedBufferAttribute).isInterleavedBufferAttribute && !values.normalized && values.array instanceof Float32Array)
+
+  if (!(values as InterleavedBufferAttribute).isInterleavedBufferAttribute && !values.normalized && values.array instanceof Float32Array) {
     return values.array.slice()
+  }
+
   const copy = new Float32Array(values.count * values.itemSize)
-  for (let index = 0; index < values.count; index++)
+
+  for (let index = 0; index < values.count; index++) {
     for (let component = 0; component < values.itemSize; component++) copy[index * values.itemSize + component] = values.getComponent(index, component)
+  }
+
   return copy
 }
 

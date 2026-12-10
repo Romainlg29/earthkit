@@ -38,11 +38,15 @@ export interface SkyLayerDefinition {
 /** Checks a definition, throwing an error that states the fix. */
 const validateSkyLayer = (definition: SkyLayerDefinition): void => {
   const { name } = definition
+
   if (typeof name !== 'string' || name.length === 0) throw new Error('registerSkyLayer: give the sky layer a non-empty `name`.')
+
   if (typeof definition.radiance !== 'function') {
     throw new Error(`registerSkyLayer("${name}"): \`radiance\` must be a function returning a vec4 node (premultiplied light, transmittance).`)
   }
+
   const { altitudeMeters } = definition
+
   if (altitudeMeters !== undefined && typeof altitudeMeters !== 'function' && !Number.isFinite(altitudeMeters)) {
     throw new Error(`registerSkyLayer("${name}"): \`altitudeMeters\` must be a finite number of metres or a function returning one.`)
   }
@@ -90,10 +94,13 @@ export class SkyLayerRegistry {
     if (this.definitions.has(definition.name)) {
       throw new Error(`registerSkyLayer: the sky layer "${definition.name}" is already registered by another plugin; remove that plugin first.`)
     }
+
     this.definitions.set(definition.name, definition)
     this.notify()
+
     return () => {
       if (this.definitions.get(definition.name) !== definition) return
+
       this.definitions.delete(definition.name)
       this.notify()
     }
@@ -118,8 +125,10 @@ export class SkyLayerRegistry {
    */
   radiance(inputs: SkyLayerInputs): Node<'vec4'> | null {
     let composed: Node<'vec4'> | null = null
+
     for (const definition of this.definitions.values()) {
       let layer: Node<'vec4'>
+
       try {
         layer = definition.radiance(inputs)
       } catch (error) {
@@ -127,19 +136,25 @@ export class SkyLayerRegistry {
         console.error(`registerSkyLayer("${definition.name}"): \`radiance\` threw, so the layer is left out; fix it or remove its plugin.`, error)
         continue
       }
+
       composed = composed === null ? layer : composeBehind(composed, layer)
     }
+
     return composed
   }
 
   /** The lowest layer's height (`altitudeMeters`), kilometres: null when no layer gives one. */
   altitudeKilometers(): number | null {
     let lowest: number | null = null
+
     for (const { altitudeMeters } of this.definitions.values()) {
       if (altitudeMeters === undefined) continue
+
       const meters = typeof altitudeMeters === 'function' ? altitudeMeters() : altitudeMeters
+
       if (Number.isFinite(meters) && (lowest === null || meters < lowest)) lowest = meters
     }
+
     return lowest === null ? null : lowest / 1000
   }
 

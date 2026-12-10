@@ -110,19 +110,26 @@ export const useElevationProfile = (id: string | null | undefined, { sampleCount
   // The measurement itself: a new object whenever it changes, so the profile follows edits.
   const measurement = useMeasure(selectMeasurementById(id))
   const [terrainVersion, setTerrainVersion] = useState(0)
+
   useEffect(() => {
     const onTerrain = () => setTerrainVersion(version => version + 1)
+
     measure.addEventListener('terrainchange', onTerrain)
+
     return () => measure.removeEventListener('terrainchange', onTerrain)
   }, [measure])
   const [profile, setProfile] = useState<ElevationProfile | null>(null)
+
   useEffect(() => {
     if (measurement === null) {
       setProfile(null)
+
       return
     }
+
     // Not installed yet: install fires terrainchange, which samples it then.
     setProfile(measure.installed ? measure.elevationProfile(measurement.id, { sampleCount }) : null)
   }, [measure, measurement, sampleCount, terrainVersion])
+
   return profile
 }

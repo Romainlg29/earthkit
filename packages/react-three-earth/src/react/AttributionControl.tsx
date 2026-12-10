@@ -53,11 +53,13 @@ export const useAttributionControl = (options: UseAttributionControlOptions = {}
     [earth, parent, localeKey(locale)],
   )
   const customKey = typeof customAttribution === 'string' ? customAttribution : customAttribution?.join('\0')
+
   // Applied without rebuilding, so the user's expanded state stays
   useLayoutEffect(() => control.setCompact(compact), [control, compact])
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useLayoutEffect(() => control.setCustomAttribution(customAttribution), [control, customKey])
   const state = useControlState(control)
+
   return {
     ...state,
     control,
@@ -134,6 +136,7 @@ export const AttributionControl = ({ className, style, container, ...options }: 
 
 const AttributionContent = (options: UseAttributionControlOptions) => {
   const attribution = useAttributionControl(options)
+
   return (
     <div {...attribution.groupProps}>
       <span className="earthkit-attribution-text" hidden={!attribution.textVisible}>

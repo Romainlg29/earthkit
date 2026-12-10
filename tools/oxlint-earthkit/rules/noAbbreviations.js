@@ -19,8 +19,11 @@ const bannedWord = name => words(name).find(word => banned.has(word.toLowerCase(
 export const noAbbreviations = defineRule('no-abbreviations', 'Names are spelled out: no Ms, Deg, Rad, Lng, Lat, Pos, Opts, Cfg or Btn.', context => {
   const check = node => {
     if (node?.type !== 'Identifier') return
+
     const word = bannedWord(node.name)
+
     if (word === undefined) return
+
     context.report({
       node,
       message: `Spell out ${node.name}: write ${banned.get(word.toLowerCase())} in full, and put the unit in the name (\`heightMeters\`).`,
@@ -28,6 +31,7 @@ export const noAbbreviations = defineRule('no-abbreviations', 'Names are spelled
   }
   const checkPattern = node => {
     if (!node) return
+
     if (node.type === 'Identifier') check(node)
     else if (node.type === 'AssignmentPattern') checkPattern(node.left)
     else if (node.type === 'RestElement') checkPattern(node.argument)
@@ -37,6 +41,7 @@ export const noAbbreviations = defineRule('no-abbreviations', 'Names are spelled
     }
   }
   const checkParameters = node => node.params.forEach(checkPattern)
+
   return {
     VariableDeclarator: node => checkPattern(node.id),
     FunctionDeclaration: node => {

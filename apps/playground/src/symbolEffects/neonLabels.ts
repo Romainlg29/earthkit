@@ -18,6 +18,7 @@ export const neonLabels = ({ coreColor = '#39ff14', outlineColor = '#ff2bd6' }: 
   // Uniforms: changing a colour needs no new pipeline. Color converts the sRGB string to linear, as the inputs are.
   const core = uniform(new Color(coreColor))
   const outline = uniform(new Color(outlineColor))
+
   return {
     name: 'neon-labels',
     apiVersion: PLUGIN_API_VERSION,
@@ -33,6 +34,7 @@ export const neonLabels = ({ coreColor = '#39ff14', outlineColor = '#ff2bd6' }: 
           // is only 3 px of a 24 px font).
           const outlineEdge = max(min(haloEdge, edge.sub(distancePerPixel)), 0.05)
           const outlined = smoothstep(outlineEdge.sub(smoothing), outlineEdge.add(smoothing), distance)
+
           return vec4(mix(outline, core, inside), max(inside, outlined).mul(fillColor.a))
         },
       })

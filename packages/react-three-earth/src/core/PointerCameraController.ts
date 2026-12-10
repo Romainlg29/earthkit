@@ -204,8 +204,10 @@ export abstract class PointerCameraController implements CameraController {
 
   set enabled(value: boolean) {
     if (value === this.enabledValue) return
+
     this.enabledValue = value
     if (value) return
+
     this.endPress()
     this.stopMotion()
     this.resetVelocity()
@@ -221,6 +223,7 @@ export abstract class PointerCameraController implements CameraController {
 
   attach(domElement: HTMLElement): void {
     if (this.element !== null) this.detach()
+
     this.element = domElement
     this.savedTouchAction = domElement.style.touchAction
     domElement.style.touchAction = 'none'
@@ -235,7 +238,9 @@ export abstract class PointerCameraController implements CameraController {
 
   detach(): void {
     const element = this.element
+
     if (element === null) return
+
     element.style.touchAction = this.savedTouchAction
     element.removeEventListener('pointerdown', this.handlePointerDown)
     element.removeEventListener('wheel', this.handleWheel)
@@ -257,23 +262,32 @@ export abstract class PointerCameraController implements CameraController {
 
   protected readonly handlePointerDown = (event: PointerEvent): void => {
     const camera = this.camera as PerspectiveCamera | null
+
     if (!this.enabled || !event.isPrimary || camera === null || !camera.isPerspectiveCamera) return
+
     if (this.press !== null) {
       // A press whose lift never came (the same pointer, or the mouse, pressing again) gives way; another pointer's waits.
       if (event.pointerId !== this.press.pointerId && event.pointerType !== 'mouse') return
+
       this.endPress()
     }
+
     // `Shift` + drag reaches here only with box zoom off, which gives it back to turning.
     const rotate = event.button === 2 || (event.button === 0 && (event.ctrlKey || event.shiftKey))
+
     if (event.button !== 0 && !rotate) return
+
     // No text selection when a drag crosses the page.
     event.preventDefault()
     this.setPointer(event.clientX, event.clientY)
     // The surface for this press: the flat map's plane follows its anchor.
     this.beginFrame(camera)
     const point = rotate ? this.pointUnder(event.clientX, event.clientY, new Vector3()) : this.grabPoint(event.clientX, event.clientY, new Vector3())
+
     if (point === null) return
+
     const groundUp = this.groundUpAt(point, new Vector3())
+
     this.press = {
       mode: rotate ? 'rotate' : 'pan',
       pointerId: event.pointerId,
@@ -286,6 +300,7 @@ export abstract class PointerCameraController implements CameraController {
       buttonBit: event.pointerType === 'mouse' ? (event.button === 2 ? 2 : 1) : 0,
     }
     if (rotate && event.pointerType === 'mouse') this.showPivotMarker(point)
+
     this.pointerMoved = false
     this.stopMotion()
     this.resetVelocity()
@@ -294,30 +309,41 @@ export abstract class PointerCameraController implements CameraController {
 
   protected readonly handlePointerMove = (event: PointerEvent): void => {
     if (this.element === null) return
+
     const press = this.press
+
     if (press !== null && event.pointerId !== press.pointerId) return
+
     // A lift the page never saw (released over an iframe, or away from the window), or the press's button let go while
     // another stays down, ends the drag.
     if (press !== null && press.buttonBit !== 0 && (event.buttons & press.buttonBit) === 0) {
       this.endPress()
+
       return
     }
+
     const previous = this.pointer
+
     if (press?.mode === 'rotate' && previous !== null) {
       press.pendingXPixels += event.clientX - previous.xPixels
       press.pendingYPixels += event.clientY - previous.yPixels
     }
+
     this.setPointer(event.clientX, event.clientY)
     if (press === null) return
+
     this.pointerMoved = true
   }
 
   protected readonly handlePointerUp = (event: PointerEvent): void => {
     const press = this.press
+
     if (press === null || event.pointerId !== press.pointerId) return
+
     // The travel since the last frame still moves the camera, and means the press was still moving.
     const pointer = this.pointer
     const camera = this.camera as PerspectiveCamera | null
+
     if (
       this.enabled &&
       camera !== null &&
@@ -327,23 +353,31 @@ export abstract class PointerCameraController implements CameraController {
     ) {
       if (press.mode === 'rotate') this.rotate(camera, press)
       else this.drag(camera, press.point, this.screenRay(pointer.xPixels, pointer.yPixels), 0, 0)
+
       this.stillSeconds = 0
       this.stillFrames = 0
     }
+
     this.pointerMoved = false
     this.endPress()
     // A synthetic lift is the touch gestures taking over from one finger: no fling, and no tap.
     if (event.button < 0) return
+
     const travelledPixels = Math.hypot(event.clientX - press.startX, event.clientY - press.startY)
     const paused = this.isPaused()
+
     // A tap (or a double click's second press) never flings.
     if (!paused && travelledPixels > TAP_TOLERANCE_PIXELS && this.movingFrames >= FLING_MINIMUM_MOVING_FRAMES) this.startFling(press)
+
     // A turn is never a tap.
     if (press.mode === 'rotate') return
+
     if (travelledPixels > TAP_TOLERANCE_PIXELS) {
       this.lastTap = null
+
       return
     }
+
     this.handleTap(event.clientX, event.clientY, event.timeStamp)
   }
 
@@ -361,6 +395,7 @@ export abstract class PointerCameraController implements CameraController {
     this.stillFrames = 0
     this.movingFrames = 0
     const pointer = this.pointer
+
     this.appliedXPixels = pointer?.xPixels ?? 0
     this.appliedYPixels = pointer?.yPixels ?? 0
   }
@@ -373,15 +408,22 @@ export abstract class PointerCameraController implements CameraController {
   /** Lets the drag or the turn just released go on, slowing down, when `damping` is on and it was moving. */
   protected startFling(press: PointerPress): void {
     if (!this.damping || !this.enabled || this.dampingFactor <= 0) return
+
     if (press.mode === 'pan') {
       const speed = this.panVelocity.length()
+
       if (speed === 0) return
+
       this.fling = 'pan'
       this.flingStopSpeed = speed * FLING_STOP_SHARE
+
       return
     }
+
     const speed = Math.hypot(this.spinHeadingRadiansPerSecond, this.spinTiltRadiansPerSecond)
+
     if (speed === 0) return
+
     this.fling = 'spin'
     this.flingStopSpeed = speed * FLING_STOP_SHARE
     this.spinPivot.copy(press.point)
@@ -391,6 +433,7 @@ export abstract class PointerCameraController implements CameraController {
   /** Keeps the pointer's latest position, in client pixels, in place. */
   protected setPointer(xPixels: number, yPixels: number): void {
     const pointer = (this.pointer ??= { xPixels, yPixels })
+
     pointer.xPixels = xPixels
     pointer.yPixels = yPixels
   }
@@ -398,6 +441,7 @@ export abstract class PointerCameraController implements CameraController {
   /** Shows the ring at the pivot (drawn facing the screen). */
   protected showPivotMarker(point: Vector3): void {
     const marker = (this.pivotMarker ??= createPivotMarker())
+
     marker.position.copy(point)
     marker.updateMatrixWorld()
     this.earth.add(marker)
@@ -409,22 +453,28 @@ export abstract class PointerCameraController implements CameraController {
       last !== null &&
       timeMilliseconds - last.timeMilliseconds < DOUBLE_CLICK_MILLISECONDS &&
       Math.hypot(xPixels - last.xPixels, yPixels - last.yPixels) < DOUBLE_CLICK_PIXELS
+
     this.lastTap = isDouble ? null : { timeMilliseconds, xPixels, yPixels }
     if (!isDouble || !this.doubleClickZoom || this.camera === null) return
+
     const point = this.pointUnder(xPixels, yPixels, new Vector3())
+
     if (point === null) return
+
     this.doubleClick = { point, startDistanceMeters: this.camera.position.distanceTo(point), elapsedSeconds: 0 }
     this.onStart?.()
   }
 
   protected readonly handleWheel = (event: WheelEvent): void => {
     if (!this.enabled) return
+
     event.preventDefault()
     this.setPointer(event.clientX, event.clientY)
     this.doubleClick = null
     // A fling would only speed up on screen as the camera nears the ground.
     this.fling = 'none'
     const pixels = event.deltaMode === 2 ? event.deltaY * 800 : event.deltaMode === 1 ? event.deltaY * 40 : event.deltaY
+
     this.wheelPixels += pixels
     this.onStart?.()
   }
@@ -435,13 +485,17 @@ export abstract class PointerCameraController implements CameraController {
 
   update(deltaSeconds = 1 / 60): void {
     const camera = this.camera as PerspectiveCamera | null
+
     if (camera === null || !camera.isPerspectiveCamera) return
+
     if (!this.enabled) {
       // Handed to the other view (or a morph): input from before stays there.
       this.endPress()
       this.stopMotion()
+
       return
     }
+
     camera.updateMatrixWorld()
     this.beginFrame(camera)
     let moved = false
@@ -450,15 +504,19 @@ export abstract class PointerCameraController implements CameraController {
     // A move that did not travel (pressure only, or the same place again) measures nothing.
     const travelled =
       press !== null && this.pointerMoved && pointer !== null && (pointer.xPixels !== this.appliedXPixels || pointer.yPixels !== this.appliedYPixels)
+
     if (press !== null) this.stillSeconds += deltaSeconds
+
     if (travelled) {
       // The travel took the time since the last one, not one frame: events and frames come at their own rates.
       const travelSeconds = this.stillSeconds
       const smoothing = 1 - (1 - VELOCITY_SMOOTHING) ** (travelSeconds * 60)
+
       if (press.mode === 'pan') {
         this.drag(camera, press.point, this.screenRay(pointer.xPixels, pointer.yPixels), travelSeconds, smoothing)
         moved = true
       } else this.rotate(camera, press, travelSeconds, smoothing)
+
       this.appliedXPixels = pointer.xPixels
       this.appliedYPixels = pointer.yPixels
       this.pointerMoved = false
@@ -478,16 +536,20 @@ export abstract class PointerCameraController implements CameraController {
     } else if (this.fling !== 'none') {
       moved = this.stepFling(camera, deltaSeconds)
     }
+
     if (this.wheelPixels !== 0) {
       const pixels = this.wheelPixels
+
       this.wheelPixels = 0
       this.zoom(camera, pixels)
       moved = true
     }
+
     if (this.doubleClick !== null) {
       this.stepDoubleClickZoom(camera, deltaSeconds)
       moved = true
     }
+
     this.settle(camera, moved)
   }
 
@@ -499,6 +561,7 @@ export abstract class PointerCameraController implements CameraController {
     const radiansPerPixel = (2 * Math.PI) / Math.max(this.element?.clientHeight ?? 1, 1)
     const headingRadians = press.pendingXPixels * radiansPerPixel
     const tiltRadians = -press.pendingYPixels * radiansPerPixel
+
     this.updateTiltRange()
     // The tilt a limit held back is not part of the speed.
     const appliedTiltRadians = rotateAroundPivot(
@@ -510,9 +573,11 @@ export abstract class PointerCameraController implements CameraController {
       this.minimumTiltRadians,
       this.rangeMaximumTiltRadians,
     )
+
     press.pendingXPixels = 0
     press.pendingYPixels = 0
     if (travelSeconds <= 0) return
+
     this.spinHeadingRadiansPerSecond = MathUtils.lerp(this.spinHeadingRadiansPerSecond, headingRadians / travelSeconds, smoothing)
     this.spinTiltRadiansPerSecond = MathUtils.lerp(this.spinTiltRadiansPerSecond, appliedTiltRadians / travelSeconds, smoothing)
   }
@@ -523,12 +588,15 @@ export abstract class PointerCameraController implements CameraController {
    */
   protected stepFling(camera: PerspectiveCamera, deltaSeconds: number): boolean {
     const retention = dampingRetention(this.dampingFactor, deltaSeconds)
+
     if (this.fling === 'pan') {
       this.stepPanFling(camera, deltaSeconds)
       this.panVelocity.multiplyScalar(retention)
       if (this.panVelocity.length() < this.flingStopSpeed) this.fling = 'none'
+
       return true
     }
+
     this.updateTiltRange()
     rotateAroundPivot(
       camera,
@@ -542,6 +610,7 @@ export abstract class PointerCameraController implements CameraController {
     this.spinHeadingRadiansPerSecond *= retention
     this.spinTiltRadiansPerSecond *= retention
     if (Math.hypot(this.spinHeadingRadiansPerSecond, this.spinTiltRadiansPerSecond) < this.flingStopSpeed) this.fling = 'none'
+
     return false
   }
 
@@ -555,6 +624,7 @@ export abstract class PointerCameraController implements CameraController {
     const minimumTiltRadians = minimumTiltDegrees === undefined ? 0 : Math.max(0, MathUtils.degToRad(minimumTiltDegrees))
     const maximumTiltRadians =
       maximumTiltDegrees === undefined ? this.maximumTiltRadians : Math.min(this.maximumTiltRadians, MathUtils.degToRad(maximumTiltDegrees))
+
     this.minimumTiltRadians = minimumTiltRadians
     this.rangeMaximumTiltRadians = Math.max(maximumTiltRadians, minimumTiltRadians)
   }
@@ -562,11 +632,14 @@ export abstract class PointerCameraController implements CameraController {
   /** Halves the distance to the double-clicked point over `DOUBLE_CLICK_ZOOM_SECONDS`, easing out. */
   protected stepDoubleClickZoom(camera: Camera, deltaSeconds: number): void {
     const zoom = this.doubleClick!
+
     zoom.elapsedSeconds = Math.min(zoom.elapsedSeconds + deltaSeconds, DOUBLE_CLICK_ZOOM_SECONDS)
     const progress = 1 - (1 - zoom.elapsedSeconds / DOUBLE_CLICK_ZOOM_SECONDS) ** 3
     const targetDistance = Math.max(zoom.startDistanceMeters * 0.5 ** progress, this.minimumHeightMeters)
     const distance = camera.position.distanceTo(zoom.point)
+
     if (distance > 0) camera.position.lerp(zoom.point, 1 - targetDistance / distance)
+
     camera.updateMatrixWorld()
     if (zoom.elapsedSeconds >= DOUBLE_CLICK_ZOOM_SECONDS) this.doubleClick = null
   }
@@ -574,19 +647,24 @@ export abstract class PointerCameraController implements CameraController {
   /** The nearest point of `pickableObjects` under the pointer (client pixels), into `target`; null when none is there. */
   protected pickObject(clientX: number, clientY: number, target: Vector3): Vector3 | null {
     if (this.pickableObjects.length === 0 || this.element === null || this.camera === null) return null
+
     raycaster.ray.copy(this.screenRay(clientX, clientY))
     raycaster.camera = this.camera
     intersections.length = 0
     raycaster.intersectObjects(this.pickableObjects, true, intersections)
     const nearest = intersections[0]
+
     intersections.length = 0
+
     return nearest === undefined ? null : target.copy(nearest.point)
   }
 
   /** The ray from the camera through a point of the element, in client pixels. */
   protected screenRay(clientX: number, clientY: number): Ray {
     const rect = this.element!.getBoundingClientRect()
+
     screenPoint.set(((clientX - rect.left) / rect.width) * 2 - 1, 1 - ((clientY - rect.top) / rect.height) * 2)
+
     return getScreenRay(this.camera!, screenPoint)
   }
 

@@ -12,25 +12,31 @@ const HeroGlobe = dynamic(() => import('./hero-globe'), { ssr: false })
 /** True once the page has loaded and the main thread is idle, so the title and buttons paint and answer first. */
 const useIdle = () => {
   const [idle, setIdle] = useState(false)
+
   useEffect(() => {
     let cancel = () => {}
     const start = () => {
       // Safari has no requestIdleCallback: a short timeout after load does the same job there
       if (typeof requestIdleCallback === 'function') {
         const handle = requestIdleCallback(() => setIdle(true), { timeout: 2000 })
+
         cancel = () => cancelIdleCallback(handle)
       } else {
         const handle = setTimeout(() => setIdle(true), 300)
+
         cancel = () => clearTimeout(handle)
       }
     }
+
     if (document.readyState === 'complete') start()
     else addEventListener('load', start, { once: true })
+
     return () => {
       removeEventListener('load', start)
       cancel()
     }
   }, [])
+
   return idle
 }
 
@@ -38,6 +44,7 @@ const useIdle = () => {
 export const Hero = () => {
   const idle = useIdle()
   const [ready, setReady] = useState(false)
+
   return (
     <section className="hero">
       {/* Hidden until its first stages are done, then faded in over the dawn gradient */}

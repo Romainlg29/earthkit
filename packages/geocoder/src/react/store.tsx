@@ -55,7 +55,9 @@ const GeocoderIdContext = createContext<string | null>(null)
  */
 export const useGeocoderIds = (part: string): { inputId: string; listboxId: string; optionId: (index: number) => string } => {
   const baseId = use(GeocoderIdContext)
+
   if (baseId === null) throw new Error(`${part}: put it inside <GeocoderProvider>, which sits inside <EarthProvider>.`)
+
   return { inputId: `${baseId}-input`, listboxId: `${baseId}-listbox`, optionId: (index: number) => `${baseId}-option-${index}` }
 }
 
@@ -83,6 +85,7 @@ export const useGeocoderIds = (part: string): { inputId: string; listboxId: stri
  */
 export const GeocoderProvider = ({ children, ...options }: GeocoderProviderProps): ReactNode => {
   const baseId = useId()
+
   return (
     <geocoderStore.Provider {...options}>
       <GeocoderIdContext value={baseId}>{children}</GeocoderIdContext>
@@ -127,9 +130,12 @@ export const useGeocoderEvent = <T extends keyof GeocoderEventMap>(
 ): void => {
   const geocoder = useGeocoder()
   const onEvent = useEffectEvent(handler)
+
   useEffect(() => {
     const listener = (event: GeocoderEventMap[T] & { type: T; target: Geocoder }) => onEvent(event)
+
     geocoder.addEventListener(type, listener as never)
+
     return () => geocoder.removeEventListener(type, listener as never)
   }, [geocoder, type])
 }

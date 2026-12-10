@@ -13,7 +13,9 @@ const attachedPipeline = (earth: Earth) => {
   const color = vec4(1, 1, 1, 1) as unknown as Node
   const scenePass = { getTextureNode: (name: string) => (name === 'output' ? color : float(0.5)) } as unknown as PassNode
   const pipeline = new EarthRenderPipeline(earth)
+
   pipeline.attach(renderPipeline, scenePass, new PerspectiveCamera())
+
   return pipeline
 }
 
@@ -21,11 +23,14 @@ describe('LightningSchedule', () => {
   it('repeats the same storm from the same seed, at about the rate asked', () => {
     const times = (seed: number) => {
       const schedule = new LightningSchedule(6, seed)
+
       return Array.from({ length: 600 }, () => schedule.next().startSeconds)
     }
+
     expect(times(3)).toEqual(times(3))
     expect(times(3)).not.toEqual(times(4))
     const all = times(3)
+
     expect(all.every((time, index) => index === 0 || time > all[index - 1]!)).toBe(true)
     // 600 flashes at 6 a minute: about 100 minutes.
     expect(all.at(-1)! / 60).toBeGreaterThan(80)
@@ -35,12 +40,14 @@ describe('LightningSchedule', () => {
   it('keeps flashes a second apart and still holds the rate at 60 a minute', () => {
     const schedule = new LightningSchedule(60, 2)
     const starts = Array.from({ length: 600 }, () => schedule.next().startSeconds)
+
     expect(starts.every((time, index) => index === 0 || time - starts[index - 1]! >= 1 - 1e-9)).toBe(true)
     expect(starts.at(-1)! / 60).toBeCloseTo(10, 0)
   })
 
   it('flickers: two to four strokes within half a second, each fading fast', () => {
     const flash = new LightningSchedule(6, 1).next()
+
     expect(flash.strokeSeconds.length).toBeGreaterThanOrEqual(2)
     expect(flash.strokeSeconds.length).toBeLessThanOrEqual(4)
     expect(flash.strokeSeconds.at(-1)!).toBeLessThan(0.7)
@@ -55,12 +62,14 @@ describe('Lightning and LensDroplets', () => {
     const earth = new Earth()
     const lightning = new Lightning()
     const lens = new LensDroplets()
+
     earth.addPlugin(lightning)
     earth.addPlugin(lens)
     const pipeline = attachedPipeline(earth)
     const lightningPass = earth.renderPasses.get('lightning')
     const lensPass = earth.renderPasses.get('lens-droplets')
     const texture = () => (lens as unknown as { sceneTexture: { autoUpdate: boolean } }).sceneTexture
+
     expect(texture().autoUpdate).toBe(true)
     lightning.setSettings({ flashesPerMinute: 0 })
     lens.setSettings({ amount: 0 })
@@ -81,10 +90,12 @@ describe('Lightning and LensDroplets', () => {
     const earth = new Earth()
     const lightning = new Lightning()
     const lens = new LensDroplets()
+
     earth.addPlugin(lightning)
     earth.addPlugin(lens)
     const pipeline = attachedPipeline(earth)
     const report = pipeline.inspect()
+
     expect(report).toContainEqual(expect.objectContaining({ name: 'lightning', stage: 'radiance', active: true, timing: 'fused' }))
     expect(report).toContainEqual(expect.objectContaining({ name: 'lens-droplets', stage: 'radiance', active: true, timing: 'unavailable' }))
     lightning.setSettings({ flashesPerMinute: 0 })
@@ -104,9 +115,11 @@ describe('Lightning and LensDroplets', () => {
     const earth = new Earth()
     const lightning = new Lightning()
     const lens = new LensDroplets()
+
     earth.addPlugin(lightning)
     earth.addPlugin(lens)
     const weather = new Weather({ preset: 'storm' })
+
     weather.driveLightning(lightning)
     weather.driveLensDroplets(lens)
     expect(lightning.settings.flashesPerMinute).toBe(6)

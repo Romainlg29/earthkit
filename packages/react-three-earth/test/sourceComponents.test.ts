@@ -15,11 +15,13 @@ const terrainSource: TerrainSource = { kind: 'terrain', url: 'https://example.co
 
 const TenantImagerySource = () => {
   useRegisterImagerySource(imagerySource, 'TenantImagerySource')
+
   return null
 }
 
 const TenantTerrainSource = () => {
   useRegisterTerrainSource(terrainSource, 'TenantTerrainSource')
+
   return null
 }
 
@@ -30,6 +32,7 @@ afterEach(() => {
 const createRegistry = <T>() => {
   const unregister = vi.fn()
   const registry: SourceRegistry<T> = { register: vi.fn(() => unregister) }
+
   return { registry, unregister }
 }
 
@@ -37,13 +40,16 @@ const roots = new Set<ReturnType<typeof createRoot>>()
 
 const render = (element: ReactNode) => {
   const root = createRoot(document.createElement('div'))
+
   roots.add(root)
   act(() => root.render(element))
+
   return root
 }
 
 afterEach(() => {
   for (const root of roots) act(() => root.unmount())
+
   roots.clear()
 })
 
@@ -51,6 +57,7 @@ describe('third-party source components', () => {
   it('register an imagery source with the surrounding <Imagery> and unregister it on unmount', () => {
     const { registry, unregister } = createRegistry<ImagerySource>()
     const root = render(createElement(ImagerySourceContext, { value: registry }, createElement(TenantImagerySource)))
+
     expect(registry.register).toHaveBeenCalledExactlyOnceWith(imagerySource)
     expect(unregister).not.toHaveBeenCalled()
     act(() => root.unmount())
@@ -60,6 +67,7 @@ describe('third-party source components', () => {
 
   it('register a terrain source with the surrounding <Terrain>', () => {
     const { registry } = createRegistry<TerrainSource>()
+
     render(createElement(TerrainSourceContext, { value: registry }, createElement(TenantTerrainSource)))
     expect(registry.register).toHaveBeenCalledExactlyOnceWith(terrainSource)
   })
@@ -69,9 +77,11 @@ describe('third-party source components', () => {
     const otherSource: ImagerySource = { kind: 'imagery', createOverlay: () => ({}) }
     const Switching = ({ source }: { source: ImagerySource }) => {
       useRegisterImagerySource(source, 'Switching')
+
       return null
     }
     const root = render(createElement(ImagerySourceContext, { value: registry }, createElement(Switching, { source: imagerySource })))
+
     act(() => root.render(createElement(ImagerySourceContext, { value: registry }, createElement(Switching, { source: otherSource }))))
     expect(unregister).toHaveBeenCalledOnce()
     expect(registry.register).toHaveBeenLastCalledWith(otherSource)

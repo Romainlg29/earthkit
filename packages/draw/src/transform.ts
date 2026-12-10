@@ -15,6 +15,7 @@ const mapPositions = (feature: DrawFeature, map: (position: Position) => Longitu
     ...feature,
     geometry: mapGeometryPositions(feature.geometry, position => {
       const [longitude, latitude] = map(position)
+
       return position.length > 2 ? [longitude, latitude, position[2]!] : [longitude, latitude]
     }),
   }
@@ -26,19 +27,27 @@ const mapPositions = (feature: DrawFeature, map: (position: Position) => Longitu
  */
 const footprintVertices = (feature: DrawFeature): Position[] => {
   const geometry = feature.geometry
+
   if (geometry.type === 'Point') return [geometry.coordinates]
+
   if (geometry.type === 'LineString') return geometry.coordinates
+
   if (geometry.type === 'Polygon') return openRing(geometry.coordinates[0] ?? [])
+
   const seen = new Set<string>()
   const vertices: Position[] = []
+
   for (const polygon of geometry.coordinates) {
     for (const position of openRing(polygon[0] ?? [])) {
       const key = `${position[0]},${position[1]}`
+
       if (seen.has(key)) continue
+
       seen.add(key)
       vertices.push(position)
     }
   }
+
   return vertices
 }
 
@@ -56,14 +65,18 @@ const footprintVertices = (feature: DrawFeature): Position[] => {
  */
 export const featureCenter = (feature: DrawFeature): LongitudeLatitude => {
   const positions = footprintVertices(feature)
+
   if (positions.length === 0) return [0, 0]
+
   const reference = positions[0]![0]!
   let longitude = 0
   let latitude = 0
+
   for (const position of positions) {
     longitude += unwrapLongitudeNear(position[0]!, reference)
     latitude += position[1]!
   }
+
   return [longitude / positions.length, latitude / positions.length]
 }
 
@@ -84,8 +97,10 @@ const NORTH_PREFERENCE = 3e-3
  */
 export const featureRotationDegrees = (feature: DrawFeature): number => {
   if (feature.geometry.type === 'Point') return 0
+
   const center = featureCenter(feature)
   const turn = tightestRectangleTurn(footprintVertices(feature).map(position => positionInFrame(center, position, 0)))
+
   // Counter-clockwise from east is clockwise from north, negated (and never -0).
   return turn === 0 ? 0 : -turn
 }
@@ -96,64 +111,86 @@ export const featureRotationDegrees = (feature: DrawFeature): number => {
  */
 const tightestRectangleTurn = (points: Array<[number, number]>): number => {
   const hull = convexHull(points)
+
   if (hull.length < 2) return 0
+
   const areaAt = (turnDegrees: number) => {
     let minimumX = Infinity
     let maximumX = -Infinity
     let minimumY = Infinity
     let maximumY = -Infinity
+
     for (const [px, py] of hull) {
       const [x, y] = toFrame(px, py, -turnDegrees)
+
       minimumX = Math.min(minimumX, x)
       maximumX = Math.max(maximumX, x)
       minimumY = Math.min(minimumY, y)
       maximumY = Math.max(maximumY, y)
     }
+
     const width = maximumX - minimumX
     const length = maximumY - minimumY
+
     // A straight line has no area: the tightest box then runs along it, the longest way.
     return width * length - 1e-9 * Math.max(width, length) ** 2
   }
   let best = 0
   let bestArea = areaAt(0)
   const unturnedArea = bestArea
+
   for (let index = 0; index < hull.length; index++) {
     const [ax, ay] = hull[index]!
     const [bx, by] = hull[(index + 1) % hull.length]!
+
     if (ax === bx && ay === by) continue
+
     const turn = normalizeQuarterTurn((Math.atan2(by - ay, bx - ax) * 180) / Math.PI)
     const area = areaAt(turn)
+
     if (area < bestArea - Math.abs(bestArea) * 1e-12) {
       best = turn
       bestArea = area
     }
   }
+
   if (unturnedArea > 0 && unturnedArea <= bestArea + Math.abs(bestArea) * NORTH_PREFERENCE) return 0
+
   return best
 }
 
 /** An angle in degrees, brought to -45° to 45° by quarter turns. */
 const normalizeQuarterTurn = (degrees: number): number => {
   const turned = ((degrees % 90) + 90) % 90
+
   return turned > 45 ? turned - 90 : turned
 }
 
 /** The convex hull of points (Andrew's monotone chain), counter-clockwise. */
 const convexHull = (points: Array<[number, number]>): Array<[number, number]> => {
   const sorted = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1])
+
   if (sorted.length < 3) return sorted
+
   const cross = (o: [number, number], a: [number, number], b: [number, number]) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
   const lower: Array<[number, number]> = []
+
   for (const point of sorted) {
     while (lower.length >= 2 && cross(lower.at(-2)!, lower.at(-1)!, point) <= 0) lower.pop()
+
     lower.push(point)
   }
+
   const upper: Array<[number, number]> = []
+
   for (let index = sorted.length - 1; index >= 0; index--) {
     const point = sorted[index]!
+
     while (upper.length >= 2 && cross(upper.at(-2)!, upper.at(-1)!, point) <= 0) upper.pop()
+
     upper.push(point)
   }
+
   return [...lower.slice(0, -1), ...upper.slice(0, -1)]
 }
 
@@ -170,8 +207,10 @@ const convexHull = (points: Array<[number, number]>): Array<[number, number]> =>
  */
 export const rotateFeature = (feature: DrawFeature, center: LongitudeLatitude, angleDegrees: number): DrawFeature => {
   if (angleDegrees % 360 === 0) return feature
+
   return mapPositions(feature, position => {
     const distance = distanceMeters(center, position)
+
     return distance === 0 ? [position[0]!, position[1]!] : destination(center, distance, bearingDegrees(center, position) + angleDegrees)
   })
 }
@@ -191,15 +230,20 @@ export const rotateFeature = (feature: DrawFeature, center: LongitudeLatitude, a
  */
 export const scaleFeature = (feature: DrawFeature, center: LongitudeLatitude, factor: number): DrawFeature => {
   if (!(factor > 0) || !Number.isFinite(factor)) throw new Error(`scaleFeature: factor is ${factor}; give a positive number.`)
+
   if (factor === 1) return feature
+
   const geometry = feature.geometry
   const base = isMeshGeometry(geometry) ? meshAltitudeRange(geometry).minimumMeters : (altitudeRangeOf(feature)?.minimumMeters ?? null)
+
   return {
     ...feature,
     geometry: mapGeometryPositions(geometry, position => {
       const distance = distanceMeters(center, position)
       const [longitude, latitude] = distance === 0 ? [position[0]!, position[1]!] : destination(center, distance * factor, bearingDegrees(center, position))
+
       if (!hasAltitude(position)) return position.length > 2 ? [longitude, latitude, position[2]!] : [longitude, latitude]
+
       return [longitude, latitude, base === null ? position[2]! : base + (position[2]! - base) * factor]
     }),
   }
@@ -222,15 +266,21 @@ export const scaleFeature = (feature: DrawFeature, center: LongitudeLatitude, fa
  */
 export const extrudeFeature = (feature: DrawFeature, heightMeters: number, groundHeightMeters: number | GroundHeight = 0): DrawFeature => {
   const geometry = feature.geometry
+
   if (geometry.type === 'Point' || isMeshGeometry(geometry)) return feature
+
   const ground: GroundHeight = typeof groundHeightMeters === 'number' ? () => groundHeightMeters : groundHeightMeters
   const base = (position: Position) => (hasAltitude(position) ? position[2]! : ground(position[0]!, position[1]!))
+
   if (geometry.type === 'LineString') return { ...feature, geometry: wallMesh(geometry.coordinates, base, heightMeters) }
+
   if (geometry.type === 'Polygon') return { ...feature, geometry: prismMesh(geometry.coordinates, base, heightMeters) }
+
   // Each polygon's highest base (holes too, as `prismMesh` counts them), so every prism's top lands at one altitude.
   const highest = geometry.coordinates.map(polygon => Math.max(...polygon.flatMap(ring => openRing(ring).map(base))))
   const topMeters = Math.max(...highest) + heightMeters
   const coordinates = geometry.coordinates.flatMap((polygon, index) => prismMesh(polygon, base, topMeters - highest[index]!).coordinates)
+
   return { ...feature, geometry: { type: 'MultiPolygon', coordinates } }
 }
 
@@ -265,8 +315,11 @@ const MINIMUM_TOP_GAP_METERS = 1
  */
 export const moveMeshTop = (feature: DrawFeature, deltaMeters: number): DrawFeature => {
   if (!Number.isFinite(deltaMeters)) throw new Error(`moveMeshTop: deltaMeters is ${deltaMeters}; give a finite number of metres.`)
+
   const top = meshTopOf(feature)
+
   if (top === null || !isMeshGeometry(feature.geometry)) return feature
+
   return { ...feature, geometry: setMeshTop(feature.geometry, top.topMeters + deltaMeters, MINIMUM_TOP_GAP_METERS) }
 }
 
@@ -326,6 +379,7 @@ export interface TransformFrame {
 /** Turns an east, north offset (metres) into the frame turned `rotationDegrees` clockwise: x across, y along. */
 const toFrame = (east: number, north: number, rotationDegrees: number): [number, number] => {
   const angle = (rotationDegrees * Math.PI) / 180
+
   return [east * Math.cos(angle) - north * Math.sin(angle), east * Math.sin(angle) + north * Math.cos(angle)]
 }
 
@@ -335,14 +389,18 @@ const fromFrame = (center: LongitudeLatitude, x: number, y: number, rotationDegr
   const east = x * Math.cos(angle) + y * Math.sin(angle)
   const north = -x * Math.sin(angle) + y * Math.cos(angle)
   const distance = Math.hypot(east, north)
+
   return distance === 0 ? [center[0], center[1]] : destination(center, distance, (Math.atan2(east, north) * 180) / Math.PI)
 }
 
 /** A position in the frame turned `rotationDegrees` around `center`: metres across and along. */
 const positionInFrame = (center: LongitudeLatitude, position: Position, rotationDegrees: number): [number, number] => {
   const distance = distanceMeters(center, position)
+
   if (distance === 0) return [0, 0]
+
   const bearing = (bearingDegrees(center, position) * Math.PI) / 180
+
   return toFrame(distance * Math.sin(bearing), distance * Math.cos(bearing), rotationDegrees)
 }
 
@@ -370,19 +428,25 @@ export const transformFrame = (feature: DrawFeature): TransformFrame => {
   const altitudes = altitudeRangeOf(feature)
   const baseHeightMeters = altitudes?.minimumMeters ?? null
   const topHeightMeters = altitudes?.maximumMeters ?? null
-  if (feature.geometry.type === 'Point')
+
+  if (feature.geometry.type === 'Point') {
     return { center, rotationDegrees, corners: [], sideHandles: [], rotationHandle: null, baseHeightMeters, topHeightMeters }
+  }
+
   let minimumX = Infinity
   let maximumX = -Infinity
   let minimumY = Infinity
   let maximumY = -Infinity
+
   for (const position of footprintVertices(feature)) {
     const [x, y] = positionInFrame(center, position, rotationDegrees)
+
     minimumX = Math.min(minimumX, x)
     maximumX = Math.max(maximumX, x)
     minimumY = Math.min(minimumY, y)
     maximumY = Math.max(maximumY, y)
   }
+
   const corners = [
     fromFrame(center, minimumX, minimumY, rotationDegrees),
     fromFrame(center, maximumX, minimumY, rotationDegrees),
@@ -399,12 +463,18 @@ export const transformFrame = (feature: DrawFeature): TransformFrame => {
   const largest = Math.max(maximumX - minimumX, maximumY - minimumY)
   const hasLength = maximumY - minimumY > largest * MINIMUM_EXTENT_FRACTION
   const hasWidth = maximumX - minimumX > largest * MINIMUM_EXTENT_FRACTION
+
   if (hasLength) sideHandles.push({ position: bottom, oppositePosition: top, axis: 'along', sideMeters: minimumY, fixedMeters: maximumY })
+
   if (hasWidth) sideHandles.push({ position: right, oppositePosition: left, axis: 'across', sideMeters: maximumX, fixedMeters: minimumX })
+
   if (hasLength) sideHandles.push({ position: top, oppositePosition: bottom, axis: 'along', sideMeters: maximumY, fixedMeters: minimumY })
+
   if (hasWidth) sideHandles.push({ position: left, oppositePosition: right, axis: 'across', sideMeters: minimumX, fixedMeters: maximumX })
+
   const length = Math.max(maximumY - minimumY, maximumX - minimumX)
   const rotationHandle = fromFrame(center, middleX, maximumY + length * 0.25, rotationDegrees)
+
   return { center, rotationDegrees, corners, sideHandles, rotationHandle, baseHeightMeters, topHeightMeters }
 }
 
@@ -430,10 +500,14 @@ export const stretchFeature = (
   factor: number,
 ): DrawFeature => {
   if (!(factor > 0) || !Number.isFinite(factor)) throw new Error(`stretchFeature: factor is ${factor}; give a positive number.`)
+
   if (factor === 1 || feature.geometry.type === 'Point') return feature
+
   const { center, rotationDegrees } = frame
+
   return mapPositions(feature, position => {
     const [x, y] = positionInFrame(center, position, rotationDegrees)
+
     return axis === 'across'
       ? fromFrame(center, fixedMeters + (x - fixedMeters) * factor, y, rotationDegrees)
       : fromFrame(center, x, fixedMeters + (y - fixedMeters) * factor, rotationDegrees)
@@ -455,13 +529,18 @@ export const stretchFeature = (
  */
 export const liftFeature = (feature: DrawFeature, deltaMeters: number, groundHeightMeters: number | GroundHeight = 0): DrawFeature => {
   if (!Number.isFinite(deltaMeters)) throw new Error(`liftFeature: deltaMeters is ${deltaMeters}; give a finite number of metres.`)
+
   const ground: GroundHeight = typeof groundHeightMeters === 'number' ? () => groundHeightMeters : groundHeightMeters
+
   return {
     ...feature,
     geometry: mapGeometryPositions(feature.geometry, position => {
       const start = hasAltitude(position) ? position[2]! : ground(position[0]!, position[1]!)
-      if (!Number.isFinite(start))
+
+      if (!Number.isFinite(start)) {
         throw new Error(`liftFeature: no terrain height at ${position[0]}, ${position[1]}; give groundHeightMeters a finite number of metres.`)
+      }
+
       return [position[0]!, position[1]!, start + deltaMeters]
     }),
   }
@@ -480,6 +559,7 @@ export const liftFeature = (feature: DrawFeature, deltaMeters: number, groundHei
  */
 export const placeOnTerrain = (feature: DrawFeature): DrawFeature => {
   if (isMeshGeometry(feature.geometry)) return feature
+
   return { ...feature, geometry: mapGeometryPositions(feature.geometry, position => (position.length > 2 ? [position[0]!, position[1]!] : position)) }
 }
 
@@ -496,11 +576,14 @@ export const placeOnTerrain = (feature: DrawFeature): DrawFeature => {
 export const altitudeRangeOf = (feature: DrawFeature): { minimumMeters: number; maximumMeters: number } | null => {
   let minimumMeters = Infinity
   let maximumMeters = -Infinity
+
   for (const position of storedPositions(feature.geometry)) {
     if (!hasAltitude(position)) continue
+
     minimumMeters = Math.min(minimumMeters, position[2]!)
     maximumMeters = Math.max(maximumMeters, position[2]!)
   }
+
   return Number.isFinite(minimumMeters) ? { minimumMeters, maximumMeters } : null
 }
 
@@ -539,6 +622,7 @@ export const WORLD_AXES: readonly [LocalPoint, LocalPoint, LocalPoint] = Object.
 /** A vector of unit length, or null for a zero vector. */
 const unitVector = (vector: readonly number[]): LocalPoint | null => {
   const length = Math.hypot(vector[0]!, vector[1]!, vector[2]!)
+
   return length > 0 && Number.isFinite(length) ? [vector[0]! / length, vector[1]! / length, vector[2]! / length] : null
 }
 
@@ -576,13 +660,18 @@ export const offsetFeature = (
   [east, north, up]: readonly [number, number, number],
   groundHeightMeters: number | GroundHeight = 0,
 ): DrawFeature => {
-  if (!Number.isFinite(east) || !Number.isFinite(north) || !Number.isFinite(up))
+  if (!Number.isFinite(east) || !Number.isFinite(north) || !Number.isFinite(up)) {
     throw new Error(`offsetFeature: the offset is ${east}, ${north}, ${up}; give finite metres.`)
+  }
+
   // Lifted first, so the terrain is read under the positions as they were (a drag samples it once, at the press).
   const result = up === 0 ? feature : liftFeature(feature, up, groundHeightMeters)
   const horizontal = Math.hypot(east, north)
+
   if (horizontal === 0) return result
+
   const center = featureCenter(feature)
+
   return translateFeature(result, center, destination(center, horizontal, (Math.atan2(east, north) * 180) / Math.PI))
 }
 
@@ -613,10 +702,15 @@ export const rotateFeatureAroundAxis = (
   groundHeightMeters: number | GroundHeight = 0,
 ): DrawFeature => {
   if (!Number.isFinite(angleDegrees)) throw new Error(`rotateFeatureAroundAxis: angleDegrees is ${angleDegrees}; give a finite number of degrees.`)
+
   const unit = unitVector(axis)
+
   if (unit === null) throw new Error(`rotateFeatureAroundAxis: the axis ${axis.join(', ')} has no length; give an east, north, up direction such as [0, 0, 1].`)
+
   if (angleDegrees % 360 === 0) return feature
+
   if (Math.hypot(unit[0], unit[1]) < AXIS_EPSILON) return rotateFeature(feature, [center[0]!, center[1]!], unit[2] > 0 ? -angleDegrees : angleDegrees)
+
   const frame = new LocalFrame(center[0]!, center[1]!, center[2] ?? 0)
   const ground = groundFunction(groundHeightMeters)
   // Rodrigues' rotation matrix.
@@ -636,11 +730,13 @@ export const rotateFeatureAroundAxis = (
     z * y * k + x * sine,
     cosine + z * z * k,
   ]
+
   return {
     ...feature,
     geometry: mapGeometryPositions(feature.geometry, position => {
       const altitude = hasAltitude(position) ? position[2]! : ground(position[0]!, position[1]!)
       const [east, north, up] = frame.toLocal(position[0]!, position[1]!, altitude)
+
       return frame.toGeographic(
         matrix[0]! * east + matrix[1]! * north + matrix[2]! * up,
         matrix[3]! * east + matrix[4]! * north + matrix[5]! * up,
@@ -676,34 +772,46 @@ export const scaleFeatureAlongAxis = (
   groundHeightMeters: number | GroundHeight = 0,
 ): DrawFeature => {
   if (!(factor > 0) || !Number.isFinite(factor)) throw new Error(`scaleFeatureAlongAxis: factor is ${factor}; give a positive number.`)
+
   const unit = unitVector(axis)
+
   if (unit === null) throw new Error(`scaleFeatureAlongAxis: the axis ${axis.join(', ')} has no length; give an east, north, up direction such as [1, 0, 0].`)
+
   if (factor === 1 || feature.geometry.type === 'Point') return feature
+
   if (Math.abs(unit[2]) < AXIS_EPSILON) {
     // The frame's x axis (`across`) turned clockwise from east by the axis's angle counter-clockwise, negated.
     const rotationDegrees = (-Math.atan2(unit[1], unit[0]) * 180) / Math.PI
+
     return stretchFeature(feature, { center: [center[0]!, center[1]!], rotationDegrees }, 'across', 0, factor)
   }
+
   const ground = groundFunction(groundHeightMeters)
+
   if (Math.hypot(unit[0], unit[1]) < AXIS_EPSILON) {
     // Along the vertical: altitudes scale around the center's, the footprint stays.
     const pivot = center[2] ?? 0
+
     return {
       ...feature,
       geometry: mapGeometryPositions(feature.geometry, position => {
         const altitude = hasAltitude(position) ? position[2]! : ground(position[0]!, position[1]!)
+
         return [position[0]!, position[1]!, pivot + (altitude - pivot) * factor]
       }),
     }
   }
+
   const frame = new LocalFrame(center[0]!, center[1]!, center[2] ?? 0)
   const grow = factor - 1
+
   return {
     ...feature,
     geometry: mapGeometryPositions(feature.geometry, position => {
       const altitude = hasAltitude(position) ? position[2]! : ground(position[0]!, position[1]!)
       const local = frame.toLocal(position[0]!, position[1]!, altitude)
       const along = dot(local, unit) * grow
+
       return frame.toGeographic(local[0] + unit[0] * along, local[1] + unit[1] * along, local[2] + unit[2] * along)
     }),
   }
@@ -735,48 +843,63 @@ const MINIMUM_FIRST_DIRECTION_SHARE = 0.1
  */
 export const featureAxes = (feature: DrawFeature): [LocalPoint, LocalPoint, LocalPoint] => {
   const geometry = feature.geometry
-  if (geometry.type === 'Point')
+
+  if (geometry.type === 'Point') {
     return [
       [1, 0, 0],
       [0, 1, 0],
       [0, 0, 1],
     ]
+  }
+
   const center = featureCenter(feature)
   const range = altitudeRangeOf(feature)
   const frame = new LocalFrame(center[0], center[1], range === null ? 0 : (range.minimumMeters + range.maximumMeters) / 2)
   const toLocal = (position: Position): LocalPoint =>
     frame.toLocal(position[0]!, position[1]!, hasAltitude(position) ? position[2]! : (range?.minimumMeters ?? 0))
   let z: LocalPoint = [0, 0, 1]
+
   if (range !== null && (geometry.type === 'Polygon' || geometry.type === 'MultiPolygon')) {
     const faces: Array<{ normal: LocalPoint; area: number }> = []
+
     for (const polygon of geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates) {
       const ring = openRing(polygon[0] ?? [])
+
       if (ring.length < 3 || !ring.every(hasAltitude)) continue
+
       const normal = newellNormal(ring.map(toLocal))
       const unit = unitVector(normal)
+
       if (unit !== null) faces.push({ normal: unit, area: Math.hypot(normal[0], normal[1], normal[2]) / 2 })
     }
+
     const mesh = isMeshGeometry(geometry) ? indexMesh(geometry) : null
     const first = faces[0]
+
     if (first !== undefined && mesh !== null && isClosedMesh(mesh)) {
       let total = 0
       let along = 0
+
       for (const face of faces) {
         total += face.area
         if (Math.abs(dot(face.normal, first.normal)) >= SAME_DIRECTION_COSINE) along += face.area
       }
+
       z = along >= total * MINIMUM_FIRST_DIRECTION_SHARE ? first.normal : upwardNormal(faces)
     } else if (first !== undefined && mesh === null && faces.length === 1) {
       z = first.normal[2] < 0 ? [-first.normal[0], -first.normal[1], -first.normal[2]] : first.normal
     } else if (first !== undefined) z = upwardNormal(faces)
   }
+
   // Level within a millionth: straight up, so turns around it keep features on the terrain there.
   if (Math.abs(z[0]) < 1e-6 && Math.abs(z[1]) < 1e-6 && z[2] > 0) z = [0, 0, 1]
+
   // A basis of the plane across z, from east (north when z lies along east).
   const eastInPlane = unitVector([1 - z[0] * z[0], -z[0] * z[1], -z[0] * z[2]]) ?? unitVector([-z[1] * z[0], 1 - z[1] * z[1], -z[1] * z[2]])!
   const northInPlane = cross(z, eastInPlane)
   const points = storedPositions(geometry).map(position => {
     const local = toLocal(position)
+
     return [dot(local, eastInPlane), dot(local, northInPlane)] as [number, number]
   })
   const turn = (tightestRectangleTurn(points) * Math.PI) / 180
@@ -787,17 +910,21 @@ export const featureAxes = (feature: DrawFeature): [LocalPoint, LocalPoint, Loca
   ]
   // Without negative zeros, which compare unequal.
   const clean = (vector: LocalPoint): LocalPoint => [vector[0] + 0, vector[1] + 0, vector[2] + 0]
+
   return [clean(x), clean(cross(z, x)), clean(z)]
 }
 
 /** The area-weighted sum of the upward-facing normals, of unit length; straight up when none faces up. */
 const upwardNormal = (faces: ReadonlyArray<{ normal: LocalPoint; area: number }>): LocalPoint => {
   const sum: LocalPoint = [0, 0, 0]
+
   for (const { normal, area } of faces) {
     if (normal[2] <= 1e-9) continue
+
     sum[0] += normal[0] * area
     sum[1] += normal[1] * area
     sum[2] += normal[2] * area
   }
+
   return unitVector(sum) ?? [0, 0, 1]
 }

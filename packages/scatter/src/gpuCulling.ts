@@ -120,32 +120,41 @@ export class RangeAllocator {
   /** The start of a free range of `size`, or -1 when none fits (grow, then try again). */
   allocate(size: number): number {
     const free = this.free
+
     for (let index = 0; index < free.length; index += 2) {
       const start = free[index]!
       const available = free[index + 1]!
+
       if (available < size) continue
+
       if (available === size) free.splice(index, 2)
       else {
         free[index] = start + size
         free[index + 1] = available - size
       }
+
       return start
     }
+
     return -1
   }
 
   release(start: number, size: number): void {
     if (size <= 0) return
+
     const free = this.free
     let index = 0
+
     while (index < free.length && free[index]! < start) index += 2
+
     free.splice(index, 0, start, size)
     // With the next, then the previous.
     if (index + 2 < free.length && start + size === free[index + 2]) {
       free[index + 1]! += free[index + 3]!
       free.splice(index + 2, 2)
     }
-    if (index >= 2 && free[index - 2]! + free[index - 1]! === start) {
+
+    if (index >= 2 && start === free[index - 2]! + free[index - 1]!) {
       free[index - 1]! += free[index + 1]!
       free.splice(index, 2)
     }
@@ -154,6 +163,7 @@ export class RangeAllocator {
   /** Grows to at least `capacity`, the new end free. */
   grow(capacity: number): void {
     if (capacity <= this.capacity) return
+
     this.release(this.capacity, capacity - this.capacity)
     this.capacity = capacity
   }
@@ -162,7 +172,9 @@ export class RangeAllocator {
   used(): number {
     const free = this.free
     const length = free.length
-    if (length >= 2 && free[length - 2]! + free[length - 1]! === this.capacity) return free[length - 2]!
+
+    if (length >= 2 && this.capacity === free[length - 2]! + free[length - 1]!) return free[length - 2]!
+
     return this.capacity
   }
 }
@@ -217,14 +229,17 @@ export class GpuCulling {
   /** The pool for a variant, built anew when its layout changed (its tiles must all have been released). */
   pool(variant: number, layout: CullingLayout): CullingPool {
     let pool = this.pools[variant] ?? null
+
     if (pool !== null && !sameLayout(pool.layout, layout)) {
       pool.dispose()
       pool = null
     }
+
     if (pool === null) {
       pool = new CullingPool(layout, this.uniforms, this.planes, this.names)
       this.pools[variant] = pool
     }
+
     return pool
   }
 
@@ -237,32 +252,43 @@ export class GpuCulling {
     // The same tiles, counts and model-view matrices as last time (a tile shown again may hold counts from another
     // view; the earth may move under a still camera), the same projection, nothing placed or moved since.
     let changed = this.lastVersion !== this.version || !this.lastProjection.equals(camera.projectionMatrix)
+
     for (const pool of this.pools) {
       if (pool === null) continue
+
       queued += pool.queuedChunks()
       // Each pool compares (and keeps) its own queue: every one is checked, so each keeps this frame's.
       if (pool.queueChanged()) changed = true
     }
+
     const unchanged = !changed
+
     if (unchanged || queued === 0) {
       for (const pool of this.pools) pool?.clearQueue()
+
       return
     }
+
     this.lastVersion = this.version
     this.lastProjection.copy(camera.projectionMatrix)
     frustum.setFromProjectionMatrix(camera.projectionMatrix)
     for (let index = 0; index < 4; index++) {
       const plane = frustum.planes[index]!
+
       this.planes[index]!.value.set(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant)
     }
+
     const kernels = this.kernels
+
     kernels.length = 0
     for (const pool of this.pools) pool?.collect(kernels)
+
     if (kernels.length > 0) void renderer.compute(kernels)
   }
 
   dispose(): void {
     for (const pool of this.pools) pool?.dispose()
+
     this.pools.length = 0
   }
 }
@@ -275,11 +301,14 @@ export class GpuCulling {
  */
 export const supportsGpuCulling = (renderer: WebGPURenderer | undefined): boolean => {
   if (renderer === undefined || !renderer.hasInitialized()) return false
+
   const backend = renderer.backend as { isWebGPUBackend?: boolean }
   // Not under a velocity output (temporal anti-aliasing, motion blur): three would copy each mesh's whole pooled
   // matrices every frame for the previous positions, which the packing reorders anyway.
   const mrt = (renderer as { getMRT?: () => { has?: (name: string) => boolean } | null }).getMRT?.()
+
   if (mrt?.has?.('velocity') === true) return false
+
   return backend.isWebGPUBackend === true && renderer.hasFeature('indirect-first-instance')
 }
 
@@ -368,6 +397,7 @@ export class CullingPool {
     const meshLevels = layout.levels.length - (layout.shadow ? 1 : 0)
     const buckets = (this.buckets = 2 * meshLevels - 1)
     const counterStride = 2 * buckets
+
     this.allocateObjects(1024)
     this.allocateSlots(32)
     this.work = new StorageBufferAttribute(new Uint32Array(64 * 4), 4)
@@ -376,12 +406,15 @@ export class CullingPool {
 
     const bind = <T extends Node>(create: (value: never) => T, get: () => unknown): T => {
       const node = create(get() as never)
+
       this.nodes.push({ node: node as unknown as { value: unknown }, get })
+
       return node
     }
     const storageOf = (get: () => unknown, type: string, atomic = false): Node =>
       bind(value => {
         const node = storage(value as FloatStorage, type as 'float', 0)
+
         return (atomic ? node.toAtomic() : node) as unknown as Node
       }, get)
     const element = (buffer: Node, index: Node): Node => (buffer as unknown as { element: (index: Node) => Node }).element(index)
@@ -396,8 +429,10 @@ export class CullingPool {
     // turn the counts into each bucket's start and each level's draw arguments, place each object, copy the rest.
     const counters = storageOf(() => this.counters, 'uint', true)
     const entryCount = this.entryCount
+
     this.resetKernel = Fn(() => {
       const entry = globalId.x
+
       If(entry.lessThan(entryCount), () => {
         atomicStore(element(counters, entry) as never, uint(0))
       })
@@ -419,6 +454,7 @@ export class CullingPool {
         const chunkIndex = workgroupId.x.add(workgroupId.y.mul(MAXIMUM_WORKGROUPS_PER_ROW))
         const chunk = element(work, chunkIndex) as Node<'uvec4'>
         const local = localId.x
+
         If(chunkIndex.lessThan(chunkCount).and(local.lessThan(chunk.y)), () => body(chunk, chunk.x.add(local) as Node<'uint'>))
       })().computeKernel([CHUNK_SIZE])
 
@@ -439,19 +475,23 @@ export class CullingPool {
       const extent = max(radius.mul(scale), shadowReach).mul(growth).negate()
       const inside = (plane: Node<'vec4'>) => plane.xyz.dot(center).add(plane.w).greaterThan(extent)
       const visible = distance.lessThan(reach).and(inside(plane0)).and(inside(plane1)).and(inside(plane2)).and(inside(plane3))
+
       If(visible, () => {
         // As `objectFade`'s crossfade: in level k from `switch − width / 2`, out of level k − 1 from `switch + width / 2`.
         let bucket: Node<'uint'> = uint(0)
+
         layout.switches.forEach((switchDistance, index) => {
           // A little wider than the shader's (which measures the distance in another order): an object a hair inside
           // a crossfade is drawn by both levels, whose masks still decide, never by neither.
           const half = max(crossfade.mul(switchDistance), 1e-3)
             .mul(0.5 * (1 + 1e-4))
             .add(1e-3)
+
           bucket = select(distance.greaterThan(switchDistance.sub(half)), uint(2 * index + 1), bucket) as Node<'uint'>
           bucket = select(distance.greaterThan(switchDistance.add(half)), uint(2 * index + 2), bucket) as Node<'uint'>
         })
         const bucketValue = (bucket as unknown as { toVar: () => Node<'uint'> }).toVar()
+
         atomicAdd(element(counters, chunk.z.mul(counterStride).add(bucketValue)) as never, uint(1))
         assign(objectSlots, source, bucketValue)
       }).Else(() => assign(objectSlots, source, uint(NO_SLOT)))
@@ -460,14 +500,17 @@ export class CullingPool {
     const drawArguments = storageOf(() => this.drawArguments, 'uint')
     const starts = storageOf(() => this.starts, 'uint')
     const slotCount = this.slotCount
+
     this.prefixKernel = Fn(() => {
       const slot = globalId.x
+
       If(slot.lessThan(slotCount), () => {
         const start = element(starts, slot) as Node<'uint'>
         const base = slot.mul(counterStride)
         // Each bucket's first place in the tile's range, and where its objects end.
         const firsts: Node<'uint'>[] = []
         let running: Node<'uint'> = uint(0)
+
         for (let bucket = 0; bucket < buckets; bucket++) {
           firsts.push(running)
           atomicStore(element(counters, base.add(buckets + bucket)) as never, start.add(running))
@@ -475,8 +518,10 @@ export class CullingPool {
             running.add(atomicLoad(element(counters, base.add(bucket)) as never) as unknown as Node<'uint'>) as unknown as { toVar: () => Node<'uint'> }
           ).toVar()
         }
+
         const total = running
         const entries = slot.mul(levelCount * ARGUMENTS_STRIDE)
+
         layout.levels.forEach((level, index) => {
           const shadow = layout.shadow && index === levelCount - 1
           // A level draws its own bucket and the crossfades on either side; the contact shadows, every object.
@@ -489,6 +534,7 @@ export class CullingPool {
           const first = shadow ? uint(0) : (select(overlapping, wideFirst, narrowFirst) as Node<'uint'>)
           const end = shadow ? total : (select(overlapping, wideEnd, narrowEnd) as Node<'uint'>)
           const entry = entries.add(index * ARGUMENTS_STRIDE)
+
           assign(drawArguments, entry.add(1), end.sub(first))
           assign(drawArguments, entry.add(level.indexed ? 4 : 3), start.add(first))
         })
@@ -497,8 +543,10 @@ export class CullingPool {
 
     this.placeKernel = eachObject((chunk, source) => {
       const bucket = element(objectSlots, source) as Node<'uint'>
+
       If(bucket.notEqual(uint(NO_SLOT)), () => {
         const target = atomicAdd(element(counters, chunk.z.mul(counterStride).add(buckets).add(bucket)) as never, uint(1)) as unknown as Node<'uint'>
+
         assign(matrices, target, element(sourceMatrices, source))
         assign(instances, target, element(sourceInstances, source))
         assign(objectSlots, source, target)
@@ -513,36 +561,44 @@ export class CullingPool {
           const chunkIndex = workgroupId.x.add(workgroupId.y.mul(MAXIMUM_WORKGROUPS_PER_ROW))
           const chunk = element(work, chunkIndex) as Node<'uvec4'>
           const local = localId.x
+
           If(chunkIndex.lessThan(chunkCount).and(local.lessThan(chunk.y)), () => {
             const source = chunk.x.add(local) as Node<'uint'>
             const target = element(objectSlots, source) as Node<'uint'>
+
             If(target.notEqual(uint(NO_SLOT)), () => body(source, target))
           })
         })().computeKernel([CHUNK_SIZE])
+
       if (layout.impostor) {
         const up = storageOf(() => this.up, 'vec4')
         const forward = storageOf(() => this.forward, 'vec4')
         const right = storageOf(() => this.right, 'vec4')
+
         // As `objectAxes`: the matrix's +y (unit) with its length, its +z and +x (unit).
         this.extraKernels.push(
           copy((source, target) => {
             const matrix = element(sourceMatrices, source) as Node<'mat4'>
             const y = matrix.mul(vec4Of(0, 1, 0, 0)).xyz
             const scale = y.length()
+
             assign(up, target, vec4(y.div(max(scale, 1e-30)), scale))
             // As `objectAxes`, a zero axis stays zero (normalising it would give NaN).
             const z = matrix.mul(vec4Of(0, 0, 1, 0)).xyz
             const x = matrix.mul(vec4Of(1, 0, 0, 0)).xyz
+
             assign(forward, target, vec4(z.div(max(z.length(), 1e-30)), 0))
             assign(right, target, vec4(x.div(max(x.length(), 1e-30)), 0))
           }),
         )
       }
+
       if (layout.shadow) {
         const sourceGrounds = storageOf(() => this.sourceGrounds, 'vec4')
         const sourceGroundOffsets = storageOf(() => this.sourceGroundOffsets, 'vec4')
         const grounds = storageOf(() => this.grounds, 'vec4')
         const groundOffsets = storageOf(() => this.groundOffsets, 'vec4')
+
         this.extraKernels.push(
           copy((source, target) => {
             assign(grounds, target, element(sourceGrounds, source))
@@ -550,11 +606,14 @@ export class CullingPool {
           }),
         )
       }
+
       const attributeCount = layout.attributeNames.length
+
       // Five destinations per kernel, with the slots, the work and the source.
       for (let first = 0; first < attributeCount; first += 5) {
         const sourceAttributes = storageOf(() => this.sourceAttributes, 'float')
         const targets = layout.attributeNames.slice(first, first + 5).map((_, offset) => storageOf(() => this.attributes[first + offset], 'float'))
+
         this.extraKernels.push(
           copy((source, target) => {
             targets.forEach((buffer, offset) => assign(buffer, target, element(sourceAttributes, source.mul(attributeCount).add(first + offset))))
@@ -570,25 +629,30 @@ export class CullingPool {
     let start = this.objects.allocate(count)
     let slot = this.slots.allocate(1)
     const grows = start < 0 || slot < 0
+
     if (start < 0) {
       this.allocateObjects(Math.max(this.objects.capacity * 2, this.objects.used() + count))
       start = this.objects.allocate(count)
     }
+
     if (slot < 0) {
       this.allocateSlots(this.slots.capacity * 2)
       slot = this.slots.allocate(1)
     }
+
     handle.start = start
     handle.slot = slot
     this.handles.add(handle)
     this.writeSource(handle)
     this.writeArguments(handle)
     if (grows) for (const each of this.handles) if (each !== handle) each.rebind()
+
     return handle
   }
 
   release(handle: CullingHandle): void {
     if (!this.handles.delete(handle)) return
+
     this.objects.release(handle.start, handle.count)
     this.slots.release(handle.slot, 1)
   }
@@ -606,30 +670,39 @@ export class CullingPool {
   /** Queues a tile to be culled this frame: its first `count` objects (by rank), seen through `modelView`. */
   queue(handle: CullingHandle, count: number, modelView: Matrix4): void {
     if (count <= 0) return
+
     const views = this.views.array as Float32Array
+
     views.set(modelView.elements, handle.slot * 16)
     let work = this.work.array as Uint32Array
     const chunks = Math.ceil(count / CHUNK_SIZE)
+
     if ((this.workCount + chunks) * 4 > work.length) {
       const grown = new Uint32Array(Math.max(work.length * 2, (this.workCount + chunks) * 4))
+
       grown.set(work)
       this.work.dispose()
       this.work = new StorageBufferAttribute(grown, 4)
       work = grown
     }
+
     for (let chunk = 0; chunk < chunks; chunk++) {
       const at = (this.workCount + chunk) * 4
+
       work[at] = handle.start + chunk * CHUNK_SIZE
       work[at + 1] = Math.min(CHUNK_SIZE, count - chunk * CHUNK_SIZE)
       work[at + 2] = handle.slot
       work[at + 3] = handle.start
     }
+
     this.workCount += chunks
     if ((this.viewCount + 1) * 16 > this.viewsThisFrame.length) {
       const grown = new Float32Array(this.viewsThisFrame.length * 2)
+
       grown.set(this.viewsThisFrame)
       this.viewsThisFrame = grown
     }
+
     this.viewsThisFrame.set(modelView.elements, this.viewCount * 16)
     this.viewCount++
   }
@@ -639,12 +712,16 @@ export class CullingPool {
     const work = (this.work.array as Uint32Array).subarray(0, this.workCount * 4)
     const views = this.viewsThisFrame.subarray(0, this.viewCount * 16)
     let changed = work.length !== this.lastWork.length || views.length !== this.lastViews.length
+
     for (let index = 0; !changed && index < work.length; index++) changed = work[index] !== this.lastWork[index]
+
     for (let index = 0; !changed && index < views.length; index++) changed = views[index] !== this.lastViews[index]
+
     if (changed) {
       this.lastWork = work.slice()
       this.lastViews = views.slice()
     }
+
     return changed
   }
 
@@ -660,23 +737,29 @@ export class CullingPool {
   /** This frame's kernels, their buffers uploaded; the queue emptied. */
   collect(kernels: ComputeNode[]): void {
     if (this.workCount === 0) return this.clearQueue()
+
     for (const { node, get } of this.nodes) node.value = get()
+
     const work = this.work
+
     work.clearUpdateRanges()
     work.addUpdateRange(0, this.workCount * 4)
     work.needsUpdate = true
     const views = this.views
+
     views.clearUpdateRanges()
     views.addUpdateRange(0, this.slots.used() * 16)
     views.needsUpdate = true
     const slots = this.slots.used()
     const entries = slots * 2 * this.buckets
+
     this.entryCount.value = entries
     this.resetKernel.dispatchSize = [Math.max(1, Math.ceil(entries / CHUNK_SIZE)), 1, 1]
     this.slotCount.value = slots
     this.prefixKernel.dispatchSize = [Math.max(1, Math.ceil(slots / CHUNK_SIZE)), 1, 1]
     this.chunkCount.value = this.workCount
     const dispatch = [Math.min(this.workCount, MAXIMUM_WORKGROUPS_PER_ROW), Math.ceil(this.workCount / MAXIMUM_WORKGROUPS_PER_ROW), 1]
+
     this.classifyKernel.dispatchSize = dispatch
     this.placeKernel.dispatchSize = dispatch
     kernels.push(this.resetKernel, this.classifyKernel, this.prefixKernel, this.placeKernel)
@@ -684,14 +767,17 @@ export class CullingPool {
       kernel.dispatchSize = dispatch
       kernels.push(kernel)
     }
+
     this.clearQueue()
   }
 
   /** A geometry drawing a level's objects from this pool: `level`'s own attributes, the pool's per-object ones, indirect. */
   createGeometry(handle: CullingHandle, levelIndex: number, levelGeometry: BufferGeometry, impostor: boolean, shadow: boolean): BufferGeometry {
     const geometry = new BufferGeometry()
+
     geometry.setIndex(levelGeometry.index)
     for (const [name, value] of Object.entries(levelGeometry.attributes)) geometry.setAttribute(name, value)
+
     geometry.setAttribute(this.names.instance, this.instances)
     this.layout.attributeNames.forEach((name, index) => geometry.setAttribute(name, this.attributes[index]!))
     if (impostor && this.up !== null) {
@@ -699,16 +785,20 @@ export class CullingPool {
       geometry.setAttribute(this.names.forward, this.forward!)
       geometry.setAttribute(this.names.right, this.right!)
     }
+
     if (shadow && this.grounds !== null) {
       geometry.setAttribute(this.names.ground, this.grounds)
       geometry.setAttribute(this.names.groundOffset, this.groundOffsets!)
     }
+
     geometry.setIndirect(this.drawArguments, this.argumentsOffset(handle, levelIndex))
+
     return geometry
   }
 
   dispose(): void {
     for (const attribute of this.ownBuffers()) attribute?.dispose()
+
     this.drawArguments.dispose()
     this.views.dispose()
     this.work.dispose()
@@ -719,6 +809,7 @@ export class CullingPool {
     this.counters.dispose()
     this.starts.dispose()
     for (const kernel of this.extraKernels) kernel.dispose()
+
     this.handles.clear()
   }
 
@@ -748,9 +839,12 @@ export class CullingPool {
     const attributeCount = attributeNames.length
     const copy = (old: StorageBufferAttribute | null | undefined, valuesPerObject: number, itemSize = valuesPerObject): StorageBufferAttribute => {
       const array = new Float32Array(capacity * valuesPerObject)
+
       if (old != null) array.set((old.array as Float32Array).subarray(0, Math.min(old.array.length, array.length)))
+
       return new StorageBufferAttribute(array, itemSize)
     }
+
     this.sourceInstances = copy(this.sourceInstances, 4)
     this.sourceMatrices = copy(this.sourceMatrices, 16)
     // Flat (item size 1, read at object × count + index): three pads a storage attribute of item size 3 to 4.
@@ -759,6 +853,7 @@ export class CullingPool {
     this.sourceGroundOffsets = shadow ? copy(this.sourceGroundOffsets, 4) : null
     const destination = (itemSize: number): StorageInstancedBufferAttribute =>
       new StorageInstancedBufferAttribute(new Float32Array(capacity * itemSize), itemSize)
+
     this.instances = destination(4)
     this.matrices = destination(16)
     this.attributes = attributeNames.map(() => destination(1))
@@ -769,6 +864,7 @@ export class CullingPool {
     this.groundOffsets = shadow ? destination(4) : null
     this.objectSlots = new StorageBufferAttribute(new Uint32Array(capacity), 1)
     for (const attribute of previous) attribute?.dispose()
+
     this.objects.grow(capacity)
   }
 
@@ -776,25 +872,31 @@ export class CullingPool {
   protected allocateSlots(capacity: number): void {
     const levelCount = this.layout.levels.length
     const views = new Float32Array(capacity * 16)
+
     if (this.views !== undefined) {
       views.set(this.views.array as Float32Array)
       this.views.dispose()
     }
+
     this.views = new StorageBufferAttribute(views, 16)
     const drawArguments = new Uint32Array(capacity * levelCount * ARGUMENTS_STRIDE)
+
     if (this.drawArguments !== undefined) {
       drawArguments.set(this.drawArguments.array as Uint32Array)
       this.drawArguments.dispose()
     }
+
     this.drawArguments = new IndirectStorageBufferAttribute(drawArguments, 1)
     // Only the GPU writes the counters: new ones start empty (the next frame counts again).
     this.counters?.dispose()
     this.counters = new StorageBufferAttribute(new Uint32Array(capacity * 2 * this.buckets), 1)
     const starts = new Uint32Array(capacity)
+
     if (this.starts !== undefined) {
       starts.set(this.starts.array as Uint32Array)
       this.starts.dispose()
     }
+
     this.starts = new StorageBufferAttribute(starts, 1)
     this.slots.grow(capacity)
   }
@@ -804,10 +906,12 @@ export class CullingPool {
     const { start, count, source } = handle
     const write = (attribute: StorageBufferAttribute | null, values: Float32Array | null, itemSize: number): void => {
       if (attribute === null || values === null) return
+
       ;(attribute.array as Float32Array).set(values.subarray(0, count * itemSize), start * itemSize)
       attribute.addUpdateRange(start * itemSize, count * itemSize)
       attribute.needsUpdate = true
     }
+
     write(this.sourceInstances, source.instances, 4)
     write(this.sourceMatrices, source.matrices, 16)
     write(this.sourceAttributes, source.attributes, this.layout.attributeNames.length)
@@ -818,8 +922,10 @@ export class CullingPool {
   /** Writes a tile's draw arguments: each level's count of indices (or vertices), and its range's start. */
   protected writeArguments(handle: CullingHandle): void {
     const array = this.drawArguments.array as Uint32Array
+
     this.layout.levels.forEach((level, index) => {
       const at = (handle.slot * this.layout.levels.length + index) * ARGUMENTS_STRIDE
+
       array[at] = level.count
       array[at + 1] = 0
       array[at + 2] = 0
@@ -828,6 +934,7 @@ export class CullingPool {
       array[at + 4] = level.indexed ? handle.start : 0
     })
     const levels = this.layout.levels.length
+
     this.drawArguments.addUpdateRange(handle.slot * levels * ARGUMENTS_STRIDE, levels * ARGUMENTS_STRIDE)
     this.drawArguments.needsUpdate = true
     ;(this.starts.array as Uint32Array)[handle.slot] = handle.start

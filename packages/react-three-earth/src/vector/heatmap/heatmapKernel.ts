@@ -19,7 +19,9 @@ export const heatmapKernel = (weightTimesIntensity: number, distanceRadii: numbe
  */
 export const heatmapExtentRadii = (weightTimesIntensity: number): number => {
   const peak = weightTimesIntensity * HEATMAP_GAUSS_COEFFICIENT
+
   if (!(peak > HEATMAP_ZERO_DENSITY)) return 0
+
   return Math.sqrt(-2 * Math.log(HEATMAP_ZERO_DENSITY / peak)) / 3
 }
 

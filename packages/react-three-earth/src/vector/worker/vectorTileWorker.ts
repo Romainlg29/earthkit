@@ -19,12 +19,14 @@ const hooks: MapStyleProcessorHooks = {
     new Promise<ResourceAnswer>((resolve, reject) => {
       signal?.throwIfAborted()
       const id = nextResourceId++
+
       resourceRequests.set(id, { resolve, reject })
       scope.postMessage({ type: 'resource', id, request } satisfies WorkerResponse)
       signal?.addEventListener(
         'abort',
         () => {
           if (!resourceRequests.delete(id)) return
+
           scope.postMessage({ type: 'resource-cancel', id } satisfies WorkerResponse)
           reject(signal.reason)
         },
@@ -40,18 +42,22 @@ const hooks: MapStyleProcessorHooks = {
 const post = (created: MapStyleProcessor | null, response: WorkerResponse, transfer: Transferable[] = []): void => {
   if (created !== null && response.type === 'result') {
     const imageAtlas = created.takeImageAtlasUpdate()
+
     if (imageAtlas !== null) {
       response.imageAtlas = imageAtlas
       transfer.push(...collectImageAtlasTransferables(imageAtlas))
     }
   }
+
   if (created !== null && (response.type === 'result' || response.type === 'error')) {
     const featureColors = created.takeFeatureColorUpdate()
+
     if (featureColors !== null) {
       response.featureColors = featureColors
       transfer.push(featureColors.slots.buffer as ArrayBuffer, featureColors.colors.buffer as ArrayBuffer)
     }
   }
+
   try {
     scope.postMessage(response, transfer)
   } catch (error) {
@@ -64,6 +70,7 @@ const post = (created: MapStyleProcessor | null, response: WorkerResponse, trans
 
 const fail = (id: number, error: unknown): void => {
   const { name = 'Error', message = String(error) } = error instanceof Error || error instanceof DOMException ? error : {}
+
   post(null, { type: 'error', id, name, message })
 }
 
@@ -79,19 +86,25 @@ scope.onmessage = ({ data }: MessageEvent<WorkerRequest>) => {
   switch (data.type) {
     case 'features': {
       let pieces = receivedFeatures.get(data.transfer)
+
       if (pieces === undefined) receivedFeatures.set(data.transfer, (pieces = []))
+
       pieces.push(data.features)
+
       return
     }
     case 'discardFeatures':
       for (const transfer of data.transfers) receivedFeatures.delete(transfer)
+
       return
     case 'init':
     case 'reload': {
       if (receivedFeatures.size > 0) data.options = { ...data.options, style: mapStyleGeoJsonData(data.options.style, restore) }
+
       // A reload keeps the glyph atlas and colour slots of the processor it replaces: buckets still drawn use them.
       const previous = data.type === 'reload' ? (processor?.catch(() => loaded) ?? Promise.resolve(loaded)) : Promise.resolve(undefined)
       const next = previous.then(old => MapStyleProcessor.create(data.options, hooks, old))
+
       processor = next
       next.then(
         created => {
@@ -101,31 +114,38 @@ scope.onmessage = ({ data }: MessageEvent<WorkerRequest>) => {
         error => {
           // A failed reload leaves the last style drawing: later requests go to it.
           if (processor === next && loaded !== undefined) processor = Promise.resolve(loaded)
+
           fail(data.id, error)
         },
       )
+
       return
     }
     case 'invalidate':
       // Messages arrive in order: tile requests sent after this one fetch again.
       processor?.then(created => created.invalidate(data.rectangles)).catch(() => {})
+
       return
     case 'style': {
       const commands = receivedFeatures.size > 0 ? mapCommandGeoJsonData(data.commands, restore) : data.commands
+
       requireProcessor()
         .then(async created => post(created, { type: 'result', id: data.id, value: await created.applyCommands(commands) }))
         .catch(error => fail(data.id, error))
+
       return
     }
     case 'layerTypes':
       requireProcessor()
         .then(async created => post(created, { type: 'result', id: data.id, value: await created.setLayerTypes(data.layerTypes) }))
         .catch(error => fail(data.id, error))
+
       return
     case 'sourceQuery':
       requireProcessor()
         .then(async created => post(created, { type: 'result', id: data.id, value: await created.querySource(data.sourceId, data.query) }))
         .catch(error => fail(data.id, error))
+
       return
     case 'featureState':
       requireProcessor()
@@ -134,43 +154,55 @@ scope.onmessage = ({ data }: MessageEvent<WorkerRequest>) => {
           post(created, { type: 'result', id: data.id, value: null })
         })
         .catch(error => fail(data.id, error))
+
       return
     case 'queryRendered':
       requireProcessor()
         .then(async created => post(created, { type: 'result', id: data.id, value: await created.queryRenderedFeatures(data.query) }))
         .catch(error => fail(data.id, error))
+
       return
     case 'querySource':
       requireProcessor()
         .then(async created => post(created, { type: 'result', id: data.id, value: await created.querySourceFeatures(data.query) }))
         .catch(error => fail(data.id, error))
+
       return
     case 'image': {
       const { id, imageId, image } = data
+
       requireProcessor()
         .then(created => post(created, { type: 'result', id, value: created.setImage(imageId, image) }))
         .catch(error => fail(id, error))
+
       return
     }
     case 'resource': {
       const pending = resourceRequests.get(data.id)
+
       if (pending === undefined) return
+
       resourceRequests.delete(data.id)
       if (data.answer === null) pending.reject(new Error(data.error ?? 'MapStyleSource: the request was refused'))
       else pending.resolve(data.answer)
+
       return
     }
     case 'cancel':
       controllers.get(data.id)?.abort(new DOMException('cancelled', 'AbortError'))
       controllers.delete(data.id)
+
       return
     case 'tile': {
       const controller = new AbortController()
+
       controllers.set(data.id, controller)
       const { id, request } = data
+
       requireProcessor()
         .then(async created => {
           const bucket: TileBucket = await created.processTile(request, controller.signal)
+
           // Taken right before posting, so a bucket always arrives after the glyphs it uses.
           bucket.atlas = created.takeAtlasUpdate()
           post(created, { type: 'result', id, value: bucket }, collectTransferables(bucket))

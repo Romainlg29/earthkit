@@ -76,6 +76,7 @@ const CELL_ASPECT = 4
  * and the camera's motion add can wrap around without a seam (and stays precise in 32-bit floats).
  */
 const PATTERN_PERIOD_METERS = 512
+
 /** The render pass's order in the `radiance` stage: after the clouds (-100), before bloom. */
 export const PRECIPITATION_PASS_ORDER = -50
 /** Light without an atmosphere, as on a map: white from above. */
@@ -174,6 +175,7 @@ export class Precipitation extends ScreenEffect {
    */
   override inspect(): PrecipitationInspection {
     if (!this.isDrawing) this.catchUp()
+
     return { ...super.inspect(), visibility: this.visibility.value, cameraHeightMeters: this.cameraHeightMeters.value }
   }
 
@@ -188,8 +190,10 @@ export class Precipitation extends ScreenEffect {
    */
   protected override syncPass(): void {
     const wasDrawing = this.isDrawing
+
     super.syncPass()
     if (wasDrawing || !this.isDrawing) return
+
     // The drops' pattern starts over where the camera is: it did not follow the camera while the pass was off.
     this.hasLastCameraPosition = false
     this.catchUp()
@@ -198,13 +202,16 @@ export class Precipitation extends ScreenEffect {
   /** Follows the last frame's camera, if there was a frame on this earth. */
   protected catchUp(): void {
     if (this.lastFrameCamera === null || this.context === null) return
+
     const earth = this.context.earth
+
     this.followCamera(this.lastFrameCamera, earth.view.morph, earth.atmosphere)
   }
 
   protected applySettings(): void {
     const { kind, millimetersPerHour, ceilingMeters, intensity } = this.settingsValue
     const appearance = PRECIPITATION_APPEARANCES[kind]
+
     this.density.value = precipitationDensity(kind, millimetersPerHour)
     // Heavier falls look a little denser in each drop's streak as well as in their number.
     this.opacity.value = appearance.opacity * intensity * (0.6 + 0.4 * this.density.value)
@@ -223,6 +230,7 @@ export class Precipitation extends ScreenEffect {
   protected windVelocity(): [number, number] {
     const { windSpeedMetersPerSecond, windDirectionDegrees } = this.settingsValue
     const radians = (windDirectionDegrees * Math.PI) / 180
+
     return [-Math.sin(radians) * windSpeedMetersPerSecond, -Math.cos(radians) * windSpeedMetersPerSecond]
   }
 
@@ -233,21 +241,25 @@ export class Precipitation extends ScreenEffect {
   protected update({ deltaSeconds, morph, camera, earth }: PluginFrame): boolean {
     this.lastFrameCamera = camera
     if (!this.isDrawing) return false
+
     const position = this.followCamera(camera, morph, earth.atmosphere)
 
     // A drop keeps its place in the world while the camera moves, and moves with the air.
     // A slow frame moves the drops a quarter of a second at most: a stall does not make them jump.
     const seconds = Math.min(Math.max(deltaSeconds, 0), 0.25)
     const offset = this.patternOffset.value
+
     if (this.hasLastCameraPosition) {
       scratchDisplacement.subVectors(position, this.lastCameraPosition)
       offset.x += scratchDisplacement.dot(scratchEast)
       offset.y += scratchDisplacement.dot(scratchNorth)
       offset.z += scratchDisplacement.dot(scratchUp)
     }
+
     this.lastCameraPosition.copy(position)
     this.hasLastCameraPosition = true
     const fall = PRECIPITATION_APPEARANCES[this.settingsValue.kind].fallSpeedMetersPerSecond
+
     offset.x = wrap(offset.x - this.windEastMetersPerSecond * seconds)
     offset.y = wrap(offset.y - this.windNorthMetersPerSecond * seconds)
     offset.z = wrap(offset.z + fall * seconds)
@@ -263,23 +275,30 @@ export class Precipitation extends ScreenEffect {
   protected followCamera(camera: Camera, morph: number, atmosphere: Earth['atmosphere']): Vector3 {
     camera.updateMatrixWorld()
     const position = scratchPosition.setFromMatrixPosition(camera.matrixWorld)
+
     // Near a pole east turns quickly as the camera moves, so the pattern of drops turns with it there: unseen in rain.
     getEastNorthUpAxes(position, scratchEast, scratchNorth, scratchUp)
     // Matrix3.set takes rows: each row is an axis, so the matrix takes world directions to the camera's axes.
     this.toLocal.value.set(scratchEast.x, scratchEast.y, scratchEast.z, scratchNorth.x, scratchNorth.y, scratchNorth.z, scratchUp.x, scratchUp.y, scratchUp.z)
     this.cameraKilometers.value.copy(position).divideScalar(1000)
     const heightMeters = getHeightAboveEllipsoidMeters(position)
+
     this.cameraHeightMeters.value = heightMeters
     const belowCeiling = shareBelowCeiling(heightMeters, this.settingsValue.ceilingMeters)
+
     this.visibility.value = (1 - morph) * belowCeiling * (this.density.value > 0 ? 1 : 0)
     if (atmosphere !== null) this.sunDirection.value.copy(atmosphere.sunDirectionECEF).normalize()
+
     return position
   }
 
   protected build({ color, depth, camera, atmosphere }: RenderPassInputs): Node {
     const perspective = camera as PerspectiveCamera
-    if (!perspective.isPerspectiveCamera)
+
+    if (!perspective.isPerspectiveCamera) {
       throw new Error('Precipitation: only perspective cameras are supported; render the earth with a PerspectiveCamera, or remove the effect.')
+    }
+
     const { projectionMatrixInverse, worldMatrix, near, far } = createScreenCameraNodes(camera)
     // The projection's vertical scale: one over the tangent of half the field of view.
     const focal = uniform(1).onRenderUpdate(() => camera.projectionMatrix.elements[5])
@@ -287,6 +306,7 @@ export class Precipitation extends ScreenEffect {
 
     return Fn(() => {
       const result = vec4(color).toVar()
+
       If(this.visibility.greaterThan(0), () => {
         const viewDirection = screenViewDirection(screenUV, projectionMatrixInverse).toConst()
         const worldDirection = viewToWorldDirection(viewDirection, worldMatrix).toConst()
@@ -299,13 +319,16 @@ export class Precipitation extends ScreenEffect {
         // Straight up or down, the shells are met far away and the grid is stretched: fade there.
         const sideways = smoothstep(0.08, 0.3, horizontal).toConst()
         const transmittance = float(1).toVar()
+
         SHELL_DISTANCES_METERS.forEach((distanceMeters, shell) => {
           const coverage = this.dropCoverage(shell, distanceMeters, direction, horizontal, sceneDistance, pixelPerMeter)
+
           transmittance.mulAssign(coverage.mul(sideways).oneMinus())
         })
         // The light a drop or flake sends to the camera: the sky's from all round, the sun's by its phase function.
         const phase = (lightDirection: Node<'vec3'>): Node<'float'> => {
           const cosine = dot(worldDirection, lightDirection)
+
           return mix(
             henyeyGreenstein(cosine, PRECIPITATION_APPEARANCES.rain.asymmetry),
             henyeyGreenstein(cosine, PRECIPITATION_APPEARANCES.snow.asymmetry),
@@ -313,19 +336,23 @@ export class Precipitation extends ScreenEffect {
           ) as unknown as Node<'float'>
         }
         let radiance: Node<'vec3'>
+
         if (lighting !== null && atmosphere !== null) {
           // The direct sun only through the share of the sky the clouds leave (the clouds shadow the scene, not the drops);
           // the moonlight is already dimmed so.
           const sun = lighting.sun.mul(atmosphere.context.uncovered).mul(phase(this.sunDirection))
           const moon = lighting.moon.mul(phase(atmosphere.context.nightSky.moonDirection))
+
           radiance = lighting.sky.div(Math.PI).add(sun).add(moon) as unknown as Node<'vec3'>
         } else {
           radiance = vec3(UNLIT_SKY / Math.PI).add(vec3(UNLIT_SUN).mul(phase(this.sunDirection))) as unknown as Node<'vec3'>
         }
+
         radiance = radiance.mul(this.albedo) as unknown as Node<'vec3'>
         // Over a transparent background (no atmosphere, a canvas over the page) the drops are opaque where they cover it.
         result.assign(vec4(mix(radiance, color.rgb, transmittance), transmittance.oneMinus().add(color.a.mul(transmittance))))
       })
+
       return result
     })() as unknown as Node
   }
@@ -408,6 +435,7 @@ export class Precipitation extends ScreenEffect {
     const inFront = dropDistance.lessThan(sceneDistance).and(dropDistance.greaterThan(0))
     const height = this.cameraHeightMeters.add(middle.z)
     const underCeiling = clamp(this.ceilingMeters.sub(height).div(CEILING_FADE_METERS), 0, 1)
+
     return shape.mul(this.opacity).mul(underCeiling).mul(this.visibility).mul(present.and(inFront).select(1, 0)) as unknown as Node<'float'>
   }
 }

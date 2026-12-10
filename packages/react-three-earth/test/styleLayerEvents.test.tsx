@@ -9,6 +9,7 @@ import { useStyleLayerEvents } from '../src/react/styleLayerEvents.js'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 const mocks = vi.hoisted(() => ({ earth: null as unknown }))
+
 vi.mock('../src/react/context.js', () => ({ useEarth: () => mocks.earth }))
 
 describe('useStyleLayerEvents', () => {
@@ -19,13 +20,16 @@ describe('useStyleLayerEvents', () => {
     )
     const addCursor = vi.fn(() => removes[2]!)
     const earth = { layerEvents: { addEventListener, addCursor, addHoverState: vi.fn() } }
+
     mocks.earth = earth
     const Probe = ({ onClick }: { onClick: () => void }) => {
       useStyleLayerEvents('roads', { onClick, onPointerEnter: onClick, cursor: 'pointer' })
+
       return null
     }
     const root = createRoot(document.createElement('div'))
     const render = (onClick: () => void) => act(() => root.render(<Probe onClick={onClick} />))
+
     render(() => {})
     expect(addEventListener.mock.calls.map(call => [call[0], call[2].layers])).toEqual([
       ['click', ['roads']],

@@ -155,14 +155,18 @@ let warnedAboutStandInSky = false
 /** A deep copy of a field of `AtmosphereParameters`: vectors cloned, plain objects (`textureSizesTexels`) copied. */
 const copyField = (value: unknown): unknown => {
   if (value === null || typeof value !== 'object') return value
+
   if ('clone' in value && typeof value.clone === 'function') return (value.clone as () => unknown).call(value)
+
   return Object.fromEntries(Object.entries(value).map(([key, field]) => [key, copyField(field)]))
 }
 
 /** A copy of the parameters, of the same class, that the atmosphere owns: `setParameters` changes it, never the app's. */
 const copyParameters = <Parameters extends AtmosphereParameters>(parameters: Parameters): Parameters => {
   const copy = Object.create(Object.getPrototypeOf(parameters) as object) as Record<string, unknown>
+
   for (const [key, value] of Object.entries(parameters)) copy[key] = copyField(value)
+
   return copy as unknown as Parameters
 }
 
@@ -185,12 +189,16 @@ const fieldsBeyondHaze = (current: AtmosphereParameters, parameters: AtmosphereP
   const haze: readonly string[] = HAZE_PARAMETERS
   const keys = new Set([...Object.keys(current), ...Object.keys(parameters)])
   const fields: string[] = []
+
   for (const key of keys) {
     if (haze.includes(key)) continue
+
     const a: unknown = (current as unknown as Record<string, unknown>)[key]
     const b: unknown = (parameters as unknown as Record<string, unknown>)[key]
+
     if (a !== b && JSON.stringify(a) !== JSON.stringify(b)) fields.push(key)
   }
+
   return fields
 }
 
@@ -324,6 +332,7 @@ export class Atmosphere {
 
   protected computeFeatures(): AtmosphereFeatures {
     const drawn = this.drawn
+
     return {
       ready: this.context.texturesReady.value === 1,
       stars: this.starIntensity > 0,
@@ -367,6 +376,7 @@ export class Atmosphere {
     if (generationBudgetMillisecondsPerFrame !== undefined && generationBudgetMillisecondsPerFrame > 0) {
       this.context.textures.budgetMillisecondsPerFrame = generationBudgetMillisecondsPerFrame
     }
+
     this.light = new AtmosphereLight(this.context)
     this.illuminance = new AtmosphereIlluminance(parameters)
     this.textureCache = resolveCache(cache)
@@ -396,17 +406,23 @@ export class Atmosphere {
   ): Promise<AtmosphereTextureData | null> {
     try {
       let buffer: ArrayBuffer
+
       if (typeof source === 'string' || source instanceof URL) {
         const download = this.precomputedTexturesDownload
+
         if (download?.source === source) buffer = download.buffer
         else {
           const response = await fetch(source, { signal })
+
           if (!response.ok) throw new Error(`${response.status} ${response.statusText} for ${String(source)}`)
+
           buffer = await response.arrayBuffer()
           this.precomputedTexturesDownload = { source, buffer }
         }
       } else buffer = source
+
       const data = await readAtmosphereTextureFile(buffer, parameters)
+
       if (data === 'format') console.warn('Atmosphere: precomputedTextures is not a file from atmosphere.exportTextures(); generating the textures instead.')
       else if (data === 'decompression') {
         console.warn(
@@ -424,6 +440,7 @@ export class Atmosphere {
     } catch (error) {
       if (!signal.aborted) console.warn('Atmosphere: precomputedTextures did not load; generating the textures instead.', error)
     }
+
     return null
   }
 
@@ -440,16 +457,25 @@ export class Atmosphere {
   async exportTextures(): Promise<ArrayBuffer> {
     const renderer = this.renderer
     const ready = this.ready
-    if (ready === null || renderer === null)
+
+    if (ready === null || renderer === null) {
       throw new Error('Atmosphere: exportTextures needs the atmosphere installed on a renderer (inside <Atmosphere>, or after install).')
-    if (!(await ready))
+    }
+
+    if (!(await ready)) {
       throw new Error('Atmosphere: exportTextures needs the lookup textures, which failed to generate or were cancelled (a reload or dispose meanwhile).')
+    }
+
     const data = await this.context.textures.readBack(renderer)
+
     // A reload during the read-back refills the textures: what was read may be half of each.
     if (this.ready !== ready) throw new Error('Atmosphere: the textures loaded again (reload) while exportTextures read them back; export again once ready.')
+
     // WebGL 2 does not guarantee half-float reads: a failed one leaves zeros, which must never ship to every visitor.
-    if (!isPlausible(data))
+    if (!isPlausible(data)) {
       throw new Error('Atmosphere: exportTextures read the textures back wrong on this device (WebGL 2 half floats); export them on a WebGPU browser.')
+    }
+
     return gzipAtmosphereTextures(encodeAtmosphereTextures(data, this.parameters))
   }
 
@@ -486,6 +512,7 @@ export class Atmosphere {
 
   set standInSky(value: boolean) {
     const standInSky = this.context.standInSky
+
     if (standInSky !== null) {
       standInSky.enabled = value
       this.syncStore()
@@ -504,6 +531,7 @@ export class Atmosphere {
 
   set starIntensity(value: number) {
     const wasOn = this.starIntensity > 0
+
     this.context.nightSky.starIntensity.value = value
     // A fade calls this every frame: only the flag's change is news.
     if (wasOn !== value > 0) this.syncStore()
@@ -552,6 +580,7 @@ export class Atmosphere {
 
   set overcastTopMeters(value: number) {
     if (!Number.isFinite(value)) throw new Error(`Atmosphere: overcastTopMeters must be a finite number of metres, got ${String(value)}.`)
+
     this.context.overcastTopKilometers.value = value / 1000
   }
 
@@ -596,6 +625,7 @@ export class Atmosphere {
     this.renderer = renderer
     this.warnAboutDepthBuffer(renderer)
     if (this.ready === null) this.startLoad(renderer)
+
     return () => {}
   }
 
@@ -618,14 +648,18 @@ export class Atmosphere {
    */
   setParameters(parameters: AtmosphereParameters): void {
     const fields = fieldsBeyondHaze(this.parameters, parameters)
+
     if (fields.length > 0) {
       throw new Error(
         `Atmosphere.setParameters: only the haze (${HAZE_PARAMETERS.join(', ')}) changes live, and ${fields.join(', ')} differ too. Make a new Atmosphere with these parameters (in React, remount <Atmosphere> with a key).`,
       )
     }
+
     // The same haze again: nothing, unless it waits for a load that failed (then this tries again).
     if (sameHaze(this.pendingHaze ?? this.parameters, parameters) && (this.pendingHaze === null || this.generationRunning)) return
+
     const haze = {} as Haze
+
     copyHaze(parameters, haze)
     this.pendingHaze = haze
     this.restartLoad(true)
@@ -637,7 +671,9 @@ export class Atmosphere {
   /** Puts the waiting haze into the parameters and the uniforms (`AtmosphereModel.updateHaze`). */
   protected applyPendingHaze(): void {
     const haze = this.pendingHaze
+
     if (haze === null) return
+
     this.pendingHaze = null
     copyHaze(haze, this.parameters)
     this.context.model.updateHaze()
@@ -650,7 +686,9 @@ export class Atmosphere {
   /** Lets the staging set go, once its write to the cache (reading it back) has settled. */
   protected releaseStaging(): void {
     const staging = this.staging
+
     if (staging === null) return
+
     this.staging = null
     void (staging.textures.storing ?? Promise.resolve()).finally(() => staging.textures.dispose())
   }
@@ -658,12 +696,16 @@ export class Atmosphere {
   /** The staging set, made or reused, set up for the haze to come. */
   protected prepareStaging(): { parameters: AtmosphereParameters; model: AtmosphereModel; textures: AtmosphereTextures } {
     const live = this.context
+
     if (this.staging === null) {
       const parameters = copyParameters(this.parameters)
       const model = new AtmosphereModel(parameters)
+
       this.staging = { parameters, model, textures: new AtmosphereTextures(model) }
     }
+
     const { parameters, model, textures } = this.staging
+
     copyHaze(this.pendingHaze ?? this.parameters, parameters)
     model.updateHaze()
     model.hardwareFiltering = live.model.hardwareFiltering
@@ -671,6 +713,7 @@ export class Atmosphere {
     textures.budgetMillisecondsPerFrame = live.textures.budgetMillisecondsPerFrame
     textures.untimedUnitsPerFrame = live.textures.untimedUnitsPerFrame
     textures.maximumGpuWaitMilliseconds = live.textures.maximumGpuWaitMilliseconds
+
     return this.staging
   }
 
@@ -684,28 +727,37 @@ export class Atmosphere {
    */
   reload(options: AtmosphereReloadOptions = {}): void {
     if (options.cache !== undefined) this.textureCache = resolveCache(options.cache)
+
     if (options.precomputedTextures !== undefined) {
       this.precomputedTextures = options.precomputedTextures
       // The haze it was given for: the one to come, if a `setParameters` waits.
       const forParameters = copyParameters(this.parameters)
+
       if (this.pendingHaze !== null) copyHaze(this.pendingHaze, forParameters)
+
       this.precomputedTexturesKey = createAtmosphereCacheKey(forParameters, true)
     }
+
     this.restartLoad(options.keepSky ?? true)
   }
 
   /** Cancels a pending load and starts another, aside (`keepSky`, while a sky shows) or in place. */
   protected restartLoad(keepSky: boolean): void {
     const renderer = this.renderer
+
     if (renderer === null || this.ready === null) {
       this.applyPendingHaze()
+
       return
     }
+
     this.generation?.abort()
     if (keepSky && this.context.texturesReady.value === 1) {
       this.startLoad(renderer, true)
+
       return
     }
+
     this.applyPendingHaze()
     this.releaseStaging()
     this.context.texturesReady.value = 0
@@ -714,6 +766,7 @@ export class Atmosphere {
     this.illuminance.reset()
     // Null again until this load is ready, as before the first.
     const textures = this.context.textures
+
     textures.generationTimeMilliseconds = null
     textures.generationFrames = null
     textures.loadedFromCache = false
@@ -730,8 +783,10 @@ export class Atmosphere {
   /** Starts a load, reporting its end to `onLoad`. */
   protected startLoad(renderer: WebGPURenderer, aside = false): void {
     const generation = new AbortController()
+
     this.generation = generation
     const ready = this.generate(renderer, generation.signal, aside)
+
     this.ready = ready
     void ready.then(loaded => {
       if (this.ready === ready) this.onLoad?.(loaded)
@@ -754,6 +809,7 @@ export class Atmosphere {
     try {
       await renderer.init()
       if (signal.aborted) return false
+
       this.context.prepare(renderer)
       const staging = aside ? this.prepareStaging() : null
       const textures = staging?.textures ?? this.context.textures
@@ -763,8 +819,10 @@ export class Atmosphere {
       const serves = source !== null && this.precomputedTexturesKey === createAtmosphereCacheKey(parameters, true)
       const precomputed = !serves ? null : () => this.loadPrecomputedTextures(source, signal, parameters)
       const milliseconds = await textures.generate(renderer, signal, { cache: this.textureCache, precomputed })
+
       // Aborted after the textures finished (a `reload` meanwhile): the new load owns them now.
       if (milliseconds === null || signal.aborted) return false
+
       if (staging !== null) {
         this.context.textures.copyFrom(renderer, staging.textures)
         // Its memory goes once the cache has read it back (the copy is queued on the GPU first); the next load aside makes
@@ -772,20 +830,24 @@ export class Atmosphere {
         this.releaseStaging()
         this.applyPendingHaze()
       }
+
       this.context.texturesReady.value = 1
       this.syncStore()
       // The skylight's CPU copy (4 KB). Sunlight on the CPU needs no texture. A failure here leaves the
       // rendering intact: only `getSunAndSkyIlluminance` goes without skylight.
       if (signal.aborted) return false
+
       try {
         await this.illuminance.readBack(renderer, this.context, signal)
       } catch (error) {
         console.warn('Atmosphere: reading the skylight back to the CPU failed; getSunAndSkyIlluminance has no skylight.', error)
       }
+
       return !signal.aborted
     } catch (error) {
       console.error('Atmosphere: generating the lookup textures failed.', error)
       if (aside && !signal.aborted) this.releaseStaging()
+
       return false
     } finally {
       // A `reload` started another load meanwhile: it is still running.
@@ -796,6 +858,7 @@ export class Atmosphere {
   protected warnAboutDepthBuffer(renderer: WebGPURenderer): void {
     // A logarithmic depth buffer resolves long ranges well too.
     if (renderer.reversedDepthBuffer || renderer.logarithmicDepthBuffer || warnedAboutDepthBuffer) return
+
     warnedAboutDepthBuffer = true
     console.warn('Atmosphere: create the renderer with `reversedDepthBuffer: true`, or the haze bands on distant terrain.')
   }
@@ -810,17 +873,22 @@ export class Atmosphere {
   update(camera: Camera, date: Date): boolean {
     const sunDirection = getSunDirectionECEF(date, this.context.sunDirection.value)
     const nightSky = this.context.nightSky
+
     nightSky.update(date, sunDirection)
     camera.updateMatrixWorld()
     const cameraPosition = cameraPositionScratch.setFromMatrixPosition(camera.matrixWorld)
+
     nightSky.updateAdaptation(cameraPosition, sunDirection)
     this.light.position.copy(sunDirection)
     this.light.updateMatrixWorld()
     const standInSky = this.context.standInSky
+
     if (standInSky === null || !standInSky.active) return false
+
     const { ellipsoidRadiiMeters, bottomRadiusMeters } = this.parameters
     const sunZenithCosine = StandInSky.sunZenithCosine(cameraPosition, ellipsoidRadiiMeters, sunDirection)
     const modelPosition = correctPositionForEllipsoid(cameraPosition, ellipsoidRadiiMeters, bottomRadiusMeters, modelPositionScratch)
+
     return standInSky.update(modelPosition, sunZenithCosine, this.context.texturesReady.value === 1)
   }
 
@@ -831,6 +899,7 @@ export class Atmosphere {
    */
   createAerialPerspective(colorNode: Node, depthNode: Node, camera: Camera, options: AerialPerspectiveOptions = {}): Node {
     const { volume = this.aerialPerspectiveVolume, lightShafts = this.lightShafts, ...rest } = options
+
     return new AerialPerspectiveNode(this.context, colorNode as Node<'vec4'>, depthNode as Node<'vec4'>, camera, {
       ...rest,
       volume,
@@ -871,9 +940,11 @@ export class Atmosphere {
     // With a given camera, the pixel's ray comes from that camera too, not from whichever is being rendered.
     const { projectionMatrixInverse, worldMatrix } =
       camera === undefined ? { projectionMatrixInverse: cameraProjectionMatrixInverse, worldMatrix: cameraWorldMatrix } : createScreenCameraNodes(camera)
+
     return (distanceMeters, worldDirection) => {
       cameraNodes ??= this.context.createCameraNodes(camera)
       const direction = worldDirection ?? viewToWorldDirection(screenViewDirection(screenUV, projectionMatrixInverse), worldMatrix)
+
       return this.context.getAerialPerspective(cameraNodes, direction, distanceMeters.div(LENGTH_UNIT_METERS))
     }
   }
@@ -893,18 +964,21 @@ export class Atmosphere {
     const sunDirection = this.context.sunDirection.value
     const result = this.illuminance.getSunAndSkyIlluminance(positionMeters, sunDirection, target)
     const sunOcclusion = this.sunOcclusion
+
     if (sunOcclusion > 0 && result.skyAvailable) {
       // As the shaders do: the covered share of the sky gives the deck's diffuse light.
       const radii = this.context.parameters.ellipsoidRadiiMeters
       const up = upScratch.set(positionMeters.x / radii.x ** 2, positionMeters.y / radii.y ** 2, positionMeters.z / radii.z ** 2).normalize()
       const sunCosine = Math.max(up.dot(sunDirection), 0)
       const { sun, sky } = result
+
       sky.set(
         getOvercastSkyIlluminance(sky.x, sun.x * sunCosine, 1, sunOcclusion),
         getOvercastSkyIlluminance(sky.y, sun.y * sunCosine, 1, sunOcclusion),
         getOvercastSkyIlluminance(sky.z, sun.z * sunCosine, 1, sunOcclusion),
       )
     }
+
     return result
   }
 

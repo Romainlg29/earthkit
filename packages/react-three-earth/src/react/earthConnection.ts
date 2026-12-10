@@ -11,11 +11,13 @@ const disposeWhenDisconnected = new WeakSet<Earth>()
 /** Called by `<Earth>` when it connects the instance to its canvas. */
 export const markConnected = (earth: Earth): void => {
   const count = (connections.get(earth) ?? 0) + 1
+
   connections.set(earth, count)
-  if (count > 1)
+  if (count > 1) {
     console.warn(
       '<Earth>: a second <Earth> is connected to the same <EarthProvider>. One provider serves one canvas: give each <Canvas> its own <EarthProvider>.',
     )
+  }
 }
 
 /** Called by `<Earth>` as it leaves the canvas: a disposal the provider asked for meanwhile happens once the commit's cleanups are done. */

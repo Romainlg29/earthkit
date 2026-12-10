@@ -18,6 +18,7 @@ import { encodeVectorTile } from './helpers/encodeVectorTile.js'
 const fakeRenderer = (): WebGPURenderer => {
   let target: RenderTarget | null = null
   let mrt: object | null = null
+
   return {
     autoClear: false,
     getRenderTarget: () => target,
@@ -41,6 +42,7 @@ const toDegrees = (x: number, y: number): { longitudeDegrees: number; latitudeDe
 const boundsAround = (minimumX: number, minimumY: number, maximumX: number, maximumY: number): GeographicBounds => {
   const southWest = toDegrees(minimumX, minimumY)
   const northEast = toDegrees(maximumX, maximumY)
+
   return {
     westDegrees: southWest.longitudeDegrees,
     southDegrees: southWest.latitudeDegrees,
@@ -93,9 +95,12 @@ class TestOverlay extends MapStyleOverlay {
       init: async () => this.summary!,
       processTile: async (request: TileRequest) => {
         const key = bucketKey(request)
+
         this.processed.push(key)
         const version = this.serverVersions.get(key) ?? 1 // read when the request is made, as a fetch would
+
         if (this.holdTiles) await new Promise<void>(resolve => this.heldTiles.push(resolve))
+
         return {
           shapes: null,
           text: null,
@@ -120,6 +125,7 @@ class TestOverlay extends MapStyleOverlay {
       querySource: async () => null,
       dispose: () => {},
     }
+
     this.backend = backend
     this.imagesSent = true
     this.resolveBackendReady()
@@ -139,6 +145,7 @@ class TestOverlay extends MapStyleOverlay {
 
   drawsOf(range: number[]): Draw[] {
     const region = range.join('_')
+
     return this.draws.filter(draw => draw.region.startsWith(`${region}_`))
   }
 
@@ -152,6 +159,7 @@ class TestOverlay extends MapStyleOverlay {
     buckets: ReadonlyArray<{ bucket: TileBucket }>,
   ): void {
     const versions = new Map(tiles.map((tile, index) => [tile.key, buckets[index]!.bucket.byteLength]))
+
     this.draws.push({ region: `${range.join('_')}_${level}`, output, versions })
   }
 }
@@ -167,6 +175,7 @@ const tile21 = bucketKey({ sourceId: 'base', x: 2, y: 1, z: 2, zoom: 2 })
 describe('boundsToMercatorRectangles', () => {
   it('splits bounds crossing the antimeridian and spans every longitude past 360°', () => {
     const [east, west] = boundsToMercatorRectangles({ westDegrees: 170, southDegrees: -10, eastDegrees: -170, northDegrees: 10 })
+
     expect(east!.minimumX).toBeCloseTo(350 / 360)
     expect(east!.maximumX).toBe(1)
     expect(west!.minimumX).toBe(0)
@@ -174,6 +183,7 @@ describe('boundsToMercatorRectangles', () => {
     expect(east!.minimumY).toBeCloseTo(west!.minimumY)
     expect(boundsToMercatorRectangles({ westDegrees: 190, southDegrees: 0, eastDegrees: 200, northDegrees: 1 })[0]!.minimumX).toBeCloseTo(10 / 360) // 190° E is 170° W
     const whole = boundsToMercatorRectangles({ westDegrees: -180, southDegrees: -90, eastDegrees: 180, northDegrees: 90 })
+
     expect(whole).toHaveLength(1)
     expect(whole[0]!.minimumX).toBe(0)
     expect(whole[0]!.maximumX).toBe(1)
@@ -183,6 +193,7 @@ describe('boundsToMercatorRectangles', () => {
 
   it('keeps a point on the tiles it lies on, and leaves out tiles that only share an edge with the bounds', () => {
     const point = boundsToMercatorRectangles({ westDegrees: 0, southDegrees: 0, eastDegrees: 0, northDegrees: 0 })
+
     // The point (0, 0) is the corner of the four zoom 1 tiles.
     expect([tileOverlaps(0, 0, 1, point), tileOverlaps(1, 0, 1, point), tileOverlaps(0, 1, 1, point), tileOverlaps(1, 1, 1, point)]).toEqual([
       true,
@@ -191,6 +202,7 @@ describe('boundsToMercatorRectangles', () => {
       true,
     ])
     const eastHalf = boundsToMercatorRectangles({ westDegrees: 0, southDegrees: -80, eastDegrees: 180, northDegrees: 80 })
+
     expect(tileOverlaps(0, 0, 1, eastHalf)).toBe(false)
     expect(tileOverlaps(1, 0, 1, eastHalf)).toBe(true)
   })
@@ -207,9 +219,11 @@ describe('RefCountedCache.discard', () => {
     const dispose = vi.fn()
     const cache = new RefCountedCache({ load: async () => ({ version: ++version }), dispose, getByteLength: () => 1, retainedBytes: 100 })
     const old = cache.acquire('a')
+
     expect(await old.promise).toEqual({ version: 1 })
     cache.discard('a')
     const fresh = cache.acquire('a')
+
     expect(await fresh.promise).toEqual({ version: 2 })
     expect(dispose).not.toHaveBeenCalled()
     old.release()
@@ -229,6 +243,7 @@ describe('RefCountedCache.dispose', () => {
     const dispose = vi.fn()
     const cache = new RefCountedCache({ load: async () => ({}), dispose, getByteLength: () => 1, retainedBytes: 100 })
     const lease = cache.acquire('a')
+
     await lease.promise
     cache.dispose()
     lease.release()
@@ -245,6 +260,7 @@ describe('ImageryCompositor queues', () => {
       compositor.enqueueRender(new RenderTarget(1, 1), () => void order.push(name), undefined, priority)
     const done = Promise.all([queue('preload', 'preload'), queue('recomposition', 'recomposition'), queue('waited', 'waited')])
     const task = vi.fn(() => void order.push('task'))
+
     compositor.runBeforeNextRender(task)
     compositor.runBeforeNextRender(task)
     expect(compositor.pendingCount).toBe(3)
@@ -262,14 +278,17 @@ describe('ImageryCompositor queues', () => {
       new RenderTarget(1, 1),
       () => {
         if (!ready) return COMPOSITION_DEFERRED
+
         order.push('deferred')
       },
       undefined,
       'waited',
     )
     const settled = vi.fn()
+
     void deferred.then(settled)
     const later = compositor.enqueueRender(new RenderTarget(1, 1), () => void order.push('later'), undefined, 'waited')
+
     expect(compositor.render(fakeRenderer())).toBe(1)
     await later
     expect(order).toEqual(['later'])
@@ -281,11 +300,13 @@ describe('ImageryCompositor queues', () => {
       new RenderTarget(1, 1),
       () => {
         aborted.abort() // aborted while it defers: not queued again
+
         return COMPOSITION_DEFERRED
       },
       aborted.signal,
       'waited',
     )
+
     void cancelled.catch(() => {})
     ready = true
     expect(compositor.render(fakeRenderer())).toBe(1)
@@ -302,15 +323,18 @@ describe('MapStyleOverlay.invalidate', () => {
     const textures = await Promise.all(
       [A, B, C, D].map(range => {
         const locked = overlay.lockTexture(range)
+
         return overlay.settle().then(() => locked)
       }),
     )
+
     expect(overlay.draws).toHaveLength(4)
     overlay.draws.length = 0
     overlay.processed.length = 0
 
     overlay.serverVersions.set(tile31, 2)
     const bounds = boundsAround(0.8, 0.55, 0.85, 0.6) // inside tile (3, 1)
+
     overlay.invalidate(bounds)
     overlay.invalidate(bounds) // coalesced with the first
     expect(overlay.recompositionsPending).toBe(2)
@@ -336,10 +360,12 @@ describe('MapStyleOverlay.invalidate', () => {
     const west = [0, 0.5, size, 0.5 + size]
     const east = [1 - size, 0.5, 1, 0.5 + size]
     const middle = [0.5, 0.5, 0.5 + size, 0.5 + size]
+
     for (const range of [west, east, middle]) {
       void overlay.lockTexture(range)
       await overlay.settle()
     }
+
     overlay.draws.length = 0
     overlay.invalidate({ westDegrees: 175, southDegrees: 1, eastDegrees: -175, northDegrees: 2 })
     await overlay.settle()
@@ -350,8 +376,10 @@ describe('MapStyleOverlay.invalidate', () => {
 
   it('ends with fresh content when invalidated while a region is still loading', async () => {
     const overlay = new TestOverlay()
+
     overlay.holdTiles = true
     const texture = overlay.lockTexture(A)
+
     await overlay.settle()
     expect(overlay.draws).toHaveLength(0)
     // The tiles were requested at version 1; the data changes, then they arrive (stale).
@@ -363,6 +391,7 @@ describe('MapStyleOverlay.invalidate', () => {
     await overlay.settle()
     await texture
     const draws = overlay.drawsOf(A)
+
     expect(draws.map(draw => draw.versions.get(tile21))).toEqual([1, 2]) // shown at once, then redrawn
     expect(draws[1]!.output).toBe(draws[0]!.output)
     expect(overlay.recompositionsPending).toBe(0)
@@ -370,6 +399,7 @@ describe('MapStyleOverlay.invalidate', () => {
 
   it('redraws once more when invalidated during a redraw, and stops redrawing a released region', async () => {
     const overlay = new TestOverlay()
+
     void overlay.lockTexture(A)
     await overlay.settle()
     overlay.holdTiles = true
@@ -401,6 +431,7 @@ describe('MapStyleSource.invalidate', () => {
     const second = source.createOverlay({ opacity: 1 })
     const firstInvalidate = vi.spyOn(first, 'invalidate')
     const secondInvalidate = vi.spyOn(second, 'invalidate')
+
     second.dispose()
     source.invalidate({ westDegrees: 0, southDegrees: 0, eastDegrees: 1, northDegrees: 1 })
     expect(firstInvalidate).toHaveBeenCalledTimes(1)
@@ -446,6 +477,7 @@ describe('MapStyleProcessor.invalidate', () => {
       { fetch: fetchSpy as typeof globalThis.fetch },
     )
     const process = (x: number, z: number) => processor.processTile({ sourceId: 'base', x, y: 0, z, zoom: z })
+
     await Promise.all([process(0, 1), process(1, 1)])
     expect(fetchSpy).toHaveBeenCalledTimes(2)
     processor.invalidate(boundsToMercatorRectangles({ westDegrees: 10, southDegrees: 10, eastDegrees: 20, northDegrees: 20 }))
@@ -472,18 +504,22 @@ describe('MapStyleProcessor.invalidate', () => {
 describe('MapStyleOverlay.setImage', () => {
   const loadedOverlay = async () => {
     const overlay = new TestOverlay()
+
     overlay.tileImages.set(tile21, ['stripes'])
     for (const range of [A, B, C, D]) {
       void overlay.lockTexture(range)
       await overlay.settle()
     }
+
     overlay.draws.length = 0
     overlay.processed.length = 0
+
     return overlay
   }
 
   it('rebuilds the tiles that use an image which appeared or changed size, and redraws only their regions', async () => {
     const overlay = await loadedOverlay()
+
     await overlay.setImage('stripes', { width: 2, height: 2, data: new Uint8Array(16), pixelRatio: 1, sdf: false })
     await overlay.settle()
     // A and B draw tile (2, 1)'s shapes. D draws it only for labels, which patterns do not change; C not at all.
@@ -496,6 +532,7 @@ describe('MapStyleOverlay.setImage', () => {
 
   it('only redraws, without rebuilding, when the image was rewritten in place', async () => {
     const overlay = await loadedOverlay()
+
     overlay.nextImageChange = { rebuild: false, backgroundPatternByZoom: [], missingBackgroundImages: [] }
     await overlay.setImage('stripes', { width: 2, height: 2, data: new Uint8Array(16), pixelRatio: 1, sdf: false })
     await overlay.settle()
@@ -513,7 +550,9 @@ describe('MapStyleOverlay.setImage', () => {
   it('still finds regions whose buckets left the cache', async () => {
     const overlay = await loadedOverlay()
     const buckets = (overlay as unknown as { buckets: RefCountedCache<unknown> }).buckets
+
     for (const key of [...buckets.keys()]) buckets.discard(key) // evicted: unlocked, so freed now
+
     expect(buckets.size).toBe(0)
     await overlay.setImage('stripes', { width: 2, height: 2, data: new Uint8Array(16), pixelRatio: 1, sdf: false })
     await overlay.settle()
@@ -524,6 +563,7 @@ describe('MapStyleOverlay.setImage', () => {
 
   it('keeps the record of a cached bucket whose regions were released, for when a region takes it back', async () => {
     const overlay = new TestOverlay()
+
     overlay.tileImages.set(tile21, ['stripes'])
     void overlay.lockTexture(A)
     await overlay.settle()
@@ -540,6 +580,7 @@ describe('MapStyleOverlay.setImage', () => {
   it('redraws every region when the background pattern uses the image', async () => {
     const overlay = await loadedOverlay()
     const rectangle = { x: 1, y: 1, width: 2, height: 2, pixelRatio: 1 }
+
     overlay.nextImageChange = { rebuild: false, backgroundPatternByZoom: [{ imageId: 'paper', rectangle, opacity: 1 }], missingBackgroundImages: [] }
     await overlay.setImage('paper', { width: 2, height: 2, data: new Uint8Array(16), pixelRatio: 1, sdf: false })
     await overlay.settle()
@@ -557,6 +598,7 @@ describe('MapStyleOverlay.setImage', () => {
       onStyleImageMissing: id => missing.push(id),
     })
     const report = (ids: string[]) => (overlay as unknown as { reportMissingImages(ids: string[]): void }).reportMissingImages(ids)
+
     report(['a', 'b'])
     report(['a'])
     expect(missing).toEqual(['a', 'b'])
@@ -570,6 +612,7 @@ describe('MapStyleOverlay.setImage', () => {
 describe('MapStyleSource images', () => {
   it('hands images to overlays created later, and states the fix for duplicate or unknown ids', () => {
     const source = new MapStyleSource({ style: { version: 8, sources: {}, layers: [] }, baseUrl: 'https://maps.test/', createWorker: null })
+
     source.addImage('dot', { width: 1, height: 1, data: new Uint8Array([255, 0, 0, 255]) }, { pixelRatio: 2 })
     expect(source.hasImage('dot')).toBe(true)
     expect(() => source.addImage('dot', { width: 1, height: 1, data: new Uint8Array(4) })).toThrow(/updateImage\("dot"/)
@@ -577,6 +620,7 @@ describe('MapStyleSource images', () => {
     expect(() => source.addImage('bad', { width: 2, height: 2, data: new Uint8Array(4) })).toThrow(/width × height × 4 = 16/)
     source.updateImage('dot', { width: 1, height: 1, data: new Uint8Array([0, 255, 0, 255]) })
     const overlay = source.createOverlay({ opacity: 1 }) as unknown as { images: Map<string, { pixelRatio: number; data: Uint8Array }> }
+
     expect(overlay.images.get('dot')!.pixelRatio).toBe(2) // options kept by updateImage
     expect([...overlay.images.get('dot')!.data]).toEqual([0, 255, 0, 255])
     source.removeImage('dot')

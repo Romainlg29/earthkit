@@ -12,5 +12,6 @@ export const PlaygroundRedirect = () => {
   useEffect(() => {
     if (location.search) location.replace(`${playgroundUrl}${location.search}${location.hash}`)
   }, [])
+
   return null
 }

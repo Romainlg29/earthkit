@@ -40,14 +40,18 @@ const packages = readdirSync(join(root, 'packages'))
   .filter(({ manifest }) => !manifest.private)
 
 const versions = new Set(packages.map(({ manifest }) => manifest.version))
+
 if (versions.size !== 1) {
   throw new Error(`The @earthkit packages are versioned in lockstep, but they are at ${[...versions].join(', ')}.`)
 }
+
 const [version] = versions
 
 const published = []
+
 for (const { directory, manifest } of packages) {
   const id = `${manifest.name}@${manifest.version}`
+
   if (isOnNpm(manifest.name, manifest.version)) {
     console.log(`${id} is already on npm, skipped.`)
     continue
@@ -56,16 +60,22 @@ for (const { directory, manifest } of packages) {
   const manifestPath = join(directory, 'package.json')
   const original = readFileSync(manifestPath, 'utf8')
   let tarball
+
   try {
     const { scripts, devDependencies, ...installable } = manifest
+
     writeFileSync(manifestPath, `${JSON.stringify(installable, null, 2)}\n`)
     tarball = basename(JSON.parse(run('pnpm', ['pack', '--json'], directory)).filename)
     const packed = run('tar', ['-xOzf', tarball, 'package/package.json'], directory)
+
     if (packed.includes('"workspace:')) throw new Error(`The packed package.json of ${id} still names a workspace: version.`)
 
     const args = ['publish', tarball, '--access', 'public', '--tag', distTag, '--ignore-scripts']
+
     if (provenance) args.push('--provenance')
+
     if (dryRun) args.push('--dry-run')
+
     console.log(`npm ${args.join(' ')}`)
     execFileSync('npm', args, { cwd: directory, shell, stdio: 'inherit' })
     published.push(id)

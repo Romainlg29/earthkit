@@ -86,6 +86,7 @@ export class HeightFog {
 
   set visibilityMeters(value: number) {
     const enabled = this.enabled
+
     this.extinctionPerKilometer.value = Number.isFinite(value) && value > 0 ? (KOSCHMIEDER_CONSTANT * 1000) / value : 0
     if (enabled !== this.enabled) this.onChange?.()
   }
@@ -145,6 +146,7 @@ export class HeightFog {
     const altitudeAt = (distance: Node<'float'>): Node<'float'> => {
       const squaredRadiusChange = radiusTimesCosine.mul(2).add(distance).mul(distance)
       const radiusThere = radius.mul(radius).add(squaredRadiusChange).max(0).sqrt()
+
       return cameraAltitude.add(squaredRadiusChange.div(radiusThere.add(radius)))
     }
     // Where the ray meets the sphere at an altitude: the discriminant, and the near and far distances.
@@ -154,6 +156,7 @@ export class HeightFog {
         .sub(cameraAltitude.sub(altitude).mul(radius.add(altitude).add(bottomRadius)))
         .toConst()
       const root = discriminant.max(0).sqrt()
+
       return { discriminant, near: radiusTimesCosine.negate().sub(root).toConst(), far: radiusTimesCosine.negate().add(root).toConst() }
     }
 
@@ -174,6 +177,7 @@ export class HeightFog {
     let previousHeight = heightAt(start)
     let opticalDepth: Node<'float'> = float(0)
     let seenDistance: Node<'float'> = float(0)
+
     for (let segment = 1; segment <= FOG_SEGMENTS; segment += 1) {
       const distance = start.add(length.mul(segment / FOG_SEGMENTS)).toConst()
       const height = heightAt(distance)
@@ -184,11 +188,13 @@ export class HeightFog {
       const segmentDepth = this.extinctionPerKilometer.mul(length.div(FOG_SEGMENTS)).mul(meanDensity)
       const nextDepth = opticalDepth.add(segmentDepth).toConst()
       const seen = exp(opticalDepth.negate()).sub(exp(nextDepth.negate()))
+
       seenDistance = seenDistance.add(seen.mul(previousDistance.add(distance).mul(0.5)))
       opticalDepth = nextDepth
       previousDistance = distance
       previousHeight = height
     }
+
     const transmittance = exp(opticalDepth.negate()).toConst()
     const opacity = float(1).sub(transmittance).toConst()
     const lightingDistance = select(opacity.greaterThan(1e-6), seenDistance.div(opacity), start)
@@ -209,6 +215,7 @@ export class HeightFog {
     const direct = sun
       .mul(henyeyGreenstein(worldDirection.dot(context.sunDirection), FOG_PHASE_ASYMMETRY))
       .add(light.moon.mul(henyeyGreenstein(worldDirection.dot(moonDirection), FOG_PHASE_ASYMMETRY)))
+
     return { transmittance, radiance: direct.add(ambient).mul(opacity) }
   }
 }

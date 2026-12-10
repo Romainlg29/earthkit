@@ -36,7 +36,9 @@ export interface EarthProps {
  */
 export const Earth = ({ children }: EarthProps) => {
   const earth = use(EarthContext)
+
   if (earth === null) throw new Error('<Earth> must sit inside <EarthProvider>, outside <Canvas>: wrap the canvas in <EarthProvider>.')
+
   const renderer = useThree(state => state.renderer) as unknown as WebGPURenderer
   const scene = useThree(state => state.scene)
   const invalidate = useThree(state => state.invalidate)
@@ -47,6 +49,7 @@ export const Earth = ({ children }: EarthProps) => {
     earth.connect(renderer)
     scene.add(earth)
     markConnected(earth)
+
     return () => {
       scene.remove(earth)
       markDisconnected(earth)
@@ -56,13 +59,16 @@ export const Earth = ({ children }: EarthProps) => {
   useLayoutEffect(() => {
     // `click`, `doubleclick`, `contextmenu` and `pointermove`, with the position on Earth.
     earth.attachPointerEvents(domElement, { canvas })
+
     return () => earth.detachPointerEvents()
   }, [earth, domElement, canvas])
 
   useLayoutEffect(() => {
     // With frameloop="demand", changes made between frames (earth.camera.jumpTo, flyTo) still get drawn.
     const listener = () => invalidate()
+
     earth.addEventListener('framerequest', listener)
+
     return () => earth.removeEventListener('framerequest', listener)
   }, [earth, invalidate])
 

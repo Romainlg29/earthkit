@@ -37,6 +37,7 @@ const Pin = ({ label, color, onClick }: { label: string; color: string; onClick?
 /** A pin the user drags; the place is kept in the app's state. */
 const DraggablePin = ({ onDragEnd }: { onDragEnd: (position: [number, number]) => void }) => {
   const { dragging, handlers } = useAnchorDrag({ onDragEnd })
+
   return (
     <button
       type="button"
@@ -60,6 +61,7 @@ export const AnchorsDemo = ({ fixtures }: { fixtures: boolean }) => {
   const [dragged, setDragged] = useState<[number, number]>([peak.longitude + 0.05, peak.latitude - 0.05])
   const anchors = (window.anchors ??= {})
   const [selected, setSelected] = useState<string | null>(null)
+
   window.selectedPlace = selected
   const places = [
     { id: 'peak', name: peak.name, position: [peak.longitude, peak.latitude] as [number, number], color: '#3fb1ce', detail: `${peak.heightMeters} m` },
@@ -67,6 +69,7 @@ export const AnchorsDemo = ({ fixtures }: { fixtures: boolean }) => {
     { id: 'west', name: 'Place west', position: [peak.longitude - 0.06, peak.latitude - 0.04] as [number, number], color: '#7048e8', detail: '' },
   ]
   const open = places.find(place => place.id === selected)
+
   return (
     <>
       {places.map(place => (

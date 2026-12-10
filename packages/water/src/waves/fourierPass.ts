@@ -72,6 +72,7 @@ export const fourierPass = ({ size, layers = 1, horizontal, twiddles, lanes, loa
   const stages = createFourierStages(size)
   const quarter = size / 4
   const cells = size * size
+
   return Fn(() => {
     const index = instanceIndex.toInt()
     const invocation = index.mod(quarter) as unknown as Node<'int'>
@@ -88,8 +89,10 @@ export const fourierPass = ({ size, layers = 1, horizontal, twiddles, lanes, loa
     const memory = Array.from({ length: lanes }, () => workgroupArray('vec4', size) as unknown as WorkgroupLane)
     let values: Node<'vec4'>[][] = []
     let positions: Node<'int'>[] = []
+
     stages.forEach((stage, stageIndex) => {
       const indices = fourierStageIndices(stage, size, invocation, integerArithmetic)
+
       positions = indices.elements.map(position => position.toVar() as unknown as Node<'int'>)
       values =
         stageIndex === 0
@@ -98,8 +101,10 @@ export const fourierPass = ({ size, layers = 1, horizontal, twiddles, lanes, loa
       const twiddleValues = indices.twiddles.map(twiddle =>
         twiddle === 0 ? null : (twiddles.element(typeof twiddle === 'number' ? int(twiddle) : twiddle).toVar() as unknown as Node<'vec2'>),
       )
+
       for (const step of FOURIER_STAGE_STEPS[stage.radix]) {
         const next = values.slice()
+
         for (const [top, bottom, twiddleIndex] of step) {
           const twiddle = twiddleValues[twiddleIndex]!
           const product = (value: Node<'vec4'>): Node<'vec4'> =>
@@ -110,12 +115,16 @@ export const fourierPass = ({ size, layers = 1, horizontal, twiddles, lanes, loa
                   multiply(twiddle, value.zw as unknown as Node<'vec2'>),
                 ).toVar()) as unknown as Node<'vec4'>
           const products = values[bottom]!.map(product)
+
           next[top] = values[top]!.map((value, lane) => value.add(products[lane]!).toVar() as unknown as Node<'vec4'>)
           next[bottom] = values[top]!.map((value, lane) => value.sub(products[lane]!).toVar() as unknown as Node<'vec4'>)
         }
+
         values = next
       }
+
       if (stageIndex === stages.length - 1) return
+
       // Each invocation writes back the elements it read, so one barrier keeps the stages apart.
       positions.forEach((position, slot) => {
         memory.forEach((lane, laneIndex) => lane.element(position).assign(values[slot]![laneIndex]!))
@@ -159,14 +168,19 @@ export interface FourierStage {
  */
 export const createFourierStages = (size: number): FourierStage[] => {
   const bits = Math.log2(size)
+
   if (!Number.isInteger(bits) || size < 4) throw new Error(`createFourierStages: the size must be a power of two of at least 4, got ${size}.`)
+
   const stages: FourierStage[] = []
   let half = 1
+
   if (bits % 2 === 1) {
     stages.push({ radix: 2, half })
     half *= 2
   }
+
   for (; half < size; half *= 4) stages.push({ radix: 4, half })
+
   return stages
 }
 
@@ -230,22 +244,28 @@ export const fourierStageIndices = <T>(
   const place = (group: T): T | null => (half === 1 ? null : modulo(group, half))
   const twiddle = (offset: T | null, extra: number, span: number): T | number =>
     offset === null ? extra * (size / span) : multiply(add(offset, extra), size / span)
+
   if (stage.radix === 2) {
     // Two pairs, `size / 4` apart: the first element of pair t is 2t - (t mod half).
     const pairs = [invocation, add(invocation, size / 4)]
     const elements: T[] = []
     const twiddles: Array<T | number> = []
+
     for (const pair of pairs) {
       const offset = place(pair)
       const first = offset === null ? multiply(pair, 2) : add(multiply(pair, 2), multiply(offset, -1))
+
       elements.push(first, add(first, half))
       twiddles.push(twiddle(offset, 0, half * 2))
     }
+
     return { elements, twiddles }
   }
+
   // Four elements `half` apart, from 4g - 3 (g mod half): stage half pairs (0, 1) and (2, 3), stage 2 half (0, 2), (1, 3).
   const offset = place(invocation)
   const first = offset === null ? multiply(invocation, 4) : add(multiply(invocation, 4), multiply(offset, -3))
+
   return {
     elements: [first, add(first, half), add(first, half * 2), add(first, half * 3)],
     twiddles: [twiddle(offset, 0, half * 2), twiddle(offset, 0, half * 4), twiddle(offset, half, half * 4)],
@@ -269,9 +289,12 @@ export const fourierStageIndices = <T>(
 export const bitReversed = <T>(position: T, size: number, arithmetic: IndexArithmetic<T>): T => {
   const bits = Math.log2(size)
   let reversed: T | null = null
+
   for (let bit = 0; bit < bits; bit++) {
     const value = arithmetic.multiply(arithmetic.modulo(arithmetic.divide(position, 2 ** bit), 2), 2 ** (bits - 1 - bit))
+
     reversed = reversed === null ? value : arithmetic.add(reversed, value)
   }
+
   return reversed!
 }

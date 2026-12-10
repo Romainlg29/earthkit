@@ -22,6 +22,7 @@ type EffectName = 'bloom' | 'grading' | 'vignette'
 export default function ScreenEffects() {
   const [enabled, setEnabled] = useState<Record<EffectName, boolean>>({ bloom: true, grading: true, vignette: true })
   const toggle = (name: EffectName) => setEnabled(current => ({ ...current, [name]: !current[name] }))
+
   return (
     <EarthProvider initialView={{ center: [7.66, 45.98], zoom: 12, headingDegrees: 200, pitchDegrees: -20 }}>
       <Canvas

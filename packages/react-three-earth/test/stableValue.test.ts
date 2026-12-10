@@ -12,6 +12,7 @@ describe('valuesEqual', () => {
 
   it('treats functions and class instances as equal only to themselves', () => {
     const create = () => 1
+
     expect(valuesEqual({ create }, { create })).toBe(true)
     expect(valuesEqual({ create }, { create: () => 1 })).toBe(false)
     expect(valuesEqual(new Date(0), new Date(0))).toBe(false)

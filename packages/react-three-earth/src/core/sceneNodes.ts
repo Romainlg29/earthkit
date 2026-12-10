@@ -29,12 +29,15 @@ const WGS84_POLAR_RADIUS_METERS = 6_356_752.314245
  */
 export const getHeightAboveEllipsoidMeters = (positionMeters: Vector3): number => {
   const radius = positionMeters.length()
+
   if (radius === 0) return -WGS84_POLAR_RADIUS_METERS
+
   const x = positionMeters.x / radius
   const y = positionMeters.y / radius
   const z = positionMeters.z / radius
   const a = WGS84_EQUATORIAL_RADIUS_METERS
   const b = WGS84_POLAR_RADIUS_METERS
+
   return radius - 1 / Math.sqrt((x * x + y * y) / (a * a) + (z * z) / (b * b))
 }
 
@@ -61,11 +64,14 @@ export const getHeightAboveEllipsoidMeters = (positionMeters: Vector3): number =
 export const getEastNorthUpAxes = (positionMeters: Vector3, east: Vector3, north: Vector3, up: Vector3): void => {
   const a2 = WGS84_EQUATORIAL_RADIUS_METERS * WGS84_EQUATORIAL_RADIUS_METERS
   const b2 = WGS84_POLAR_RADIUS_METERS * WGS84_POLAR_RADIUS_METERS
+
   up.set(positionMeters.x / a2, positionMeters.y / a2, positionMeters.z / b2)
   if (up.lengthSq() === 0) up.set(0, 0, 1)
+
   up.normalize()
   east.set(-up.y, up.x, 0)
   if (east.lengthSq() < 1e-24) east.set(1, 0, 0)
+
   east.normalize()
   north.crossVectors(up, east)
 }
@@ -87,6 +93,7 @@ export const getEastNorthUpAxes = (positionMeters: Vector3, east: Vector3, north
  */
 export const getLocalCameraPosition = (object: Object3D, camera: Camera, target = new Vector3()): Vector3 => {
   cameraWorld.setFromMatrixPosition(camera.matrixWorld)
+
   return target.copy(cameraWorld).applyMatrix4(inverseWorld.copy(object.matrixWorld).invert())
 }
 
@@ -114,8 +121,10 @@ export const getLocalCameraPosition = (object: Object3D, camera: Camera, target 
  */
 export const createLocalCameraPositionNode = (): UniformNode<'vec3', Vector3> => {
   const node = uniform(new Vector3())
+
   return node.onObjectUpdate(({ object, camera }) => {
     if (object !== null && object !== undefined && camera !== null && camera !== undefined) getLocalCameraPosition(object, camera, node.value)
+
     return node.value
   }) as UniformNode<'vec3', Vector3>
 }
@@ -130,8 +139,11 @@ export const createLocalCameraPositionNode = (): UniformNode<'vec3', Vector3> =>
  */
 export const depthFromViewZ = Fn(([viewZ]: [Node<'float'>], builder: { renderer: { reversedDepthBuffer?: boolean; logarithmicDepthBuffer?: boolean } }) => {
   const { reversedDepthBuffer = false, logarithmicDepthBuffer = false } = builder.renderer
+
   if (reversedDepthBuffer) return viewZToReversedPerspectiveDepth(viewZ, cameraNear, cameraFar)
+
   if (logarithmicDepthBuffer) return viewZToLogarithmicDepth(viewZ, cameraNear, cameraFar)
+
   return viewZToPerspectiveDepth(viewZ, cameraNear, cameraFar)
 }) as unknown as (viewZ: Node<'float'>) => Node<'float'>
 
@@ -154,5 +166,6 @@ export const depthFromViewZ = Fn(([viewZ]: [Node<'float'>], builder: { renderer:
  */
 export const createFlatMapEmissionNode = (colorNode: Node, view: ViewMorph): Node<'vec3'> => {
   const emission = uniform(0).onRenderUpdate(() => view.morph * view.flatMapLuminance)
+
   return (colorNode as Node<'vec4'>).rgb.mul(emission) as Node<'vec3'>
 }

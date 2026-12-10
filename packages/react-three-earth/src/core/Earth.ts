@@ -171,6 +171,7 @@ export interface EarthInspection {
 
 const inspectImagery = (terrain: Terrain) => {
   const { lastFrame, total } = terrain.overlays.statistics
+
   return {
     imageryTilesComposited: lastFrame.tilesComposited,
     imageryMainThreadMilliseconds: lastFrame.mainThreadMilliseconds,
@@ -320,6 +321,7 @@ export class Earth extends Group<EarthEventMap> {
     viewMorph: 0,
     viewTransitioning: false,
   })
+
   /** The attached controls and the features they have on, read in React with `useEarthControls(selector)`. Written by `EarthViewControls`. */
   readonly controlsStore: Store<EarthControlsState> = createStore<EarthControlsState>({
     instance: null,
@@ -328,6 +330,7 @@ export class Earth extends Group<EarthEventMap> {
     doubleClickZoom: false,
     cooperativeGestures: false,
   })
+
   /**
    * The atmosphere's features, its instance and `setHaze`, read in React with `useAtmosphere(selector)`, also outside the canvas
    * and before `<Atmosphere>` mounts. Mirrors the atmosphere set with `setAtmosphere`.
@@ -337,6 +340,7 @@ export class Earth extends Group<EarthEventMap> {
     instance: null,
     setHaze: parameters => this.setAtmosphereHaze(parameters),
   })
+
   /** The last haze given to `setAtmosphereHaze`, for an atmosphere set later. */
   protected atmosphereHaze: AtmosphereParameters | null = null
   /** True while `setHaze` applies a haze, which warns about fields it cannot change; an atmosphere set later skips it silently. */
@@ -351,6 +355,7 @@ export class Earth extends Group<EarthEventMap> {
     pitchDegrees: 0,
     distanceMeters: 0,
   })
+
   /** Main-thread time of the last `update()`, in milliseconds. */
   lastUpdateMilliseconds = 0
   /** The installed plugins, in install order. Add and remove them with `addPlugin` and `removePlugin`. */
@@ -430,8 +435,10 @@ export class Earth extends Group<EarthEventMap> {
     this.pendingInitialView = initialView ?? null
     this.initialViewSettled = initialView !== undefined
     if (cameraLimits !== undefined) this.camera.setLimits(cameraLimits)
+
     this.viewChosen = view !== undefined
     if (view === '2d') this.view.setMode('2d', { durationSeconds: 0 })
+
     // Both are drawn into the atmosphere's maps each frame (`drawAtmosphereMaps`): a change needs a frame, no shader rebuild.
     this.skyLayers.subscribe(() => this.requestFrame())
     this.sunShadows.subscribe(() => this.requestFrame())
@@ -450,6 +457,7 @@ export class Earth extends Group<EarthEventMap> {
     const dispatch = (type: 'click' | 'doubleclick' | 'contextmenu' | 'pointermove' | 'pointerout', originalEvent: MouseEvent) => {
       // Nothing to measure without a listener (pointermove fires constantly; the rectangle can force a layout).
       if (!this.hasListeners(type)) return
+
       const rectangle = canvas.getBoundingClientRect()
       const screen = { xPixels: originalEvent.clientX - rectangle.left, yPixels: originalEvent.clientY - rectangle.top }
       const camera = this.camera
@@ -460,9 +468,11 @@ export class Earth extends Group<EarthEventMap> {
         originalEvent,
         get geographic() {
           if (geographic === undefined) geographic = camera.ready ? camera.unproject(screen) : null
+
           return geographic
         },
       }
+
       this.dispatchEvent(event as never)
     }
     const onPointerDown = (event: PointerEvent) => {
@@ -471,6 +481,7 @@ export class Earth extends Group<EarthEventMap> {
     const onClick = (event: MouseEvent) => {
       // A drag that ends over the canvas still fires `click`: only a press and release in place counts.
       const moved = down === null ? 0 : Math.hypot(event.clientX - down.x, event.clientY - down.y)
+
       down = null
       if (moved <= CLICK_TOLERANCE_PIXELS) dispatch('click', event)
     }
@@ -478,6 +489,7 @@ export class Earth extends Group<EarthEventMap> {
     const onContextMenu = (event: MouseEvent) => dispatch('contextmenu', event)
     const onPointerMove = (event: PointerEvent) => dispatch('pointermove', event)
     const onPointerLeave = (event: PointerEvent) => dispatch('pointerout', event)
+
     element.addEventListener('pointerdown', onPointerDown)
     element.addEventListener('pointerleave', onPointerLeave)
     element.addEventListener('click', onClick)
@@ -502,6 +514,7 @@ export class Earth extends Group<EarthEventMap> {
   /** True when a listener waits for this event type. */
   protected hasListeners(type: string): boolean {
     const listeners = (this as unknown as { _listeners?: Record<string, unknown[] | undefined> })._listeners
+
     return (listeners?.[type]?.length ?? 0) > 0
   }
 
@@ -560,7 +573,9 @@ export class Earth extends Group<EarthEventMap> {
    */
   createAnchor(position: GeographicTuple, options?: AnchorOptions): Anchor {
     const anchor = new Anchor(position, options)
+
     this.trackAnchor(anchor)
+
     return anchor
   }
 
@@ -577,12 +592,14 @@ export class Earth extends Group<EarthEventMap> {
    */
   setTerrain(terrain: Terrain | null): void {
     if (this.appTerrain === terrain && this.terrain === (terrain ?? this.styleTerrain?.terrain ?? null)) return
+
     this.appTerrain = terrain
     this.updateStyleTerrain()
   }
 
   protected attachTerrain(terrain: Terrain | null): void {
     if (this.terrain === terrain) return
+
     if (this.terrain !== null) {
       this.unsubscribeAttributions(this.terrain)
       this.terrain.setView(null)
@@ -591,10 +608,12 @@ export class Earth extends Group<EarthEventMap> {
       this.terrain.setTerrainShadings(null)
       this.terrain.setDrapedLayers(null)
       for (const imagery of this.imagery) this.terrain.removeImagery(imagery)
+
       this.remove(this.terrain.object)
       this.remove(this.terrain.symbols)
       this.remove(this.terrain.extrusions)
     }
+
     this.terrain = terrain
     if (terrain !== null) {
       this.subscribeAttributions(terrain)
@@ -613,8 +632,10 @@ export class Earth extends Group<EarthEventMap> {
           console.error(error)
         }
       }
+
       terrain.setDrapedLayers(this.drapedLayers)
     }
+
     this.dispatchEvent({ type: 'attributionchange' })
   }
 
@@ -622,6 +643,7 @@ export class Earth extends Group<EarthEventMap> {
   addImagery(imagery: Imagery): void {
     this.terrain?.addImagery(imagery)
     if (!this.imagery.has(imagery)) this.subscribeAttributions(imagery)
+
     this.imagery.add(imagery)
     this.followStyles()
     this.dispatchEvent({ type: 'attributionchange' })
@@ -645,14 +667,19 @@ export class Earth extends Group<EarthEventMap> {
   /** Starts following the root properties of new map styles, stops for those gone, and updates the style terrain. */
   protected followStyles(): void {
     const current = new Set(this.mapStyleSources())
+
     for (const [source, followed] of this.followedStyles) {
       if (current.has(source)) continue
+
       followed.stop()
       this.followedStyles.delete(source)
     }
+
     for (const source of current) {
       if (this.followedStyles.has(source)) continue
+
       const onStyleData = () => this.applyStyleRoot(source)
+
       source.addEventListener('styledata', onStyleData)
       this.followedStyles.set(source, { root: null, stop: () => source.removeEventListener('styledata', onStyleData) })
       if (source.getStyle() !== null) {
@@ -665,26 +692,34 @@ export class Earth extends Group<EarthEventMap> {
           .catch((error: unknown) => console.warn(`MapStyleSource: the style could not load, so its root properties are not read. ${(error as Error).message}`))
       }
     }
+
     this.updateStyleTerrain()
   }
 
   /** Follows a style's root `projection`, `center`… (first load only) and `terrain`, after it loaded or changed. */
   protected applyStyleRoot(source: MapStyleSource): void {
     const followed = this.followedStyles.get(source)
+
     if (followed === undefined) return
+
     const root = source.getStyleRoot()
+
     followed.root = root
     if (root === null) return
+
     for (const warning of root.warnings) {
       if (this.styleRootWarnings.has(warning)) continue
+
       this.styleRootWarnings.add(warning)
       console.warn(warning)
     }
+
     if (!this.viewChosen && root.view !== null && root.view !== this.styleView) {
       // The first style's projection applies at once; a later change morphs, as `setView` does.
       this.view.setMode(root.view, this.styleView === null ? { durationSeconds: 0 } : undefined)
       this.styleView = root.view
     }
+
     if (!this.initialViewSettled && root.initialView !== null) {
       this.initialViewSettled = true
       if (this.cameraUnplaced()) {
@@ -692,6 +727,7 @@ export class Earth extends Group<EarthEventMap> {
         this.requestFrame()
       }
     }
+
     this.updateStyleTerrain()
     this.requestFrame()
   }
@@ -711,13 +747,17 @@ export class Earth extends Group<EarthEventMap> {
    */
   protected cameraUnplaced(): boolean {
     if (this.camera.hasPlacedView) return false
+
     const camera = this.lastCamera
+
     if (camera === null) return true
+
     camera.updateMatrixWorld()
     const elements = camera.matrixWorld.elements
     const x = elements[12]!
     const y = elements[13]!
     const z = elements[14]!
+
     // Not `Math.hypot`: it allocates on every call, and this runs every frame.
     return x * x + y * y + z * z < UNPLACED_CAMERA_DISTANCE_METERS * UNPLACED_CAMERA_DISTANCE_METERS
   }
@@ -728,23 +768,31 @@ export class Earth extends Group<EarthEventMap> {
    */
   protected updateStyleTerrain(): void {
     let wanted: { source: MapStyleSource; key: string; root: StyleRoot } | null = null
+
     if (this.appTerrain === null) {
       for (const source of this.mapStyleSources()) {
         const root = this.followedStyles.get(source)?.root
+
         if (root?.terrain == null) continue
+
         wanted = { source, key: JSON.stringify([root.terrain.sourceId, root.terrain.source]), root }
         break
       }
     }
+
     const previous = this.styleTerrain
+
     if (wanted !== null && previous !== null && previous.source === wanted.source && previous.key === wanted.key) {
       previous.terrain.exaggeration = wanted.root.terrain!.exaggeration
+
       return
     }
+
     this.styleTerrain = null
     if (wanted !== null) {
       const { source, exaggeration } = wanted.root.terrain!
       let terrain: Terrain
+
       try {
         terrain = new Terrain({ sources: [new RasterDemSource(source)], exaggeration })
       } catch (error) {
@@ -757,11 +805,15 @@ export class Earth extends Group<EarthEventMap> {
           previous.removeFrameRequestListener()
           previous.terrain.dispose()
         }
+
         return
       }
+
       const removeFrameRequestListener = terrain.addFrameRequestListener(() => this.requestFrame())
+
       this.styleTerrain = { source: wanted.source, key: wanted.key, terrain, removeFrameRequestListener }
     }
+
     this.attachTerrain(this.appTerrain ?? this.styleTerrain?.terrain ?? null)
     if (previous !== null && previous !== this.styleTerrain) {
       previous.removeFrameRequestListener()
@@ -780,6 +832,7 @@ export class Earth extends Group<EarthEventMap> {
 
   protected subscribeAttributions(provider: AttributionProvider): void {
     const remove = provider.addAttributionListener?.(() => this.dispatchEvent({ type: 'attributionchange' }))
+
     if (remove !== undefined) this.attributionSubscriptions.set(provider, remove)
   }
 
@@ -792,6 +845,7 @@ export class Earth extends Group<EarthEventMap> {
     if (this.atmosphere !== null) {
       this.remove(this.atmosphere.light)
     }
+
     this.stopMirroringAtmosphere?.()
     this.stopMirroringAtmosphere = null
     this.atmosphere = atmosphere
@@ -800,12 +854,14 @@ export class Earth extends Group<EarthEventMap> {
       this.applyAtmosphereHaze(atmosphere)
       this.stopMirroringAtmosphere = atmosphere.store.subscribe(() => this.mirrorAtmosphere())
     }
+
     this.mirrorAtmosphere()
   }
 
   /** Copies the atmosphere's features into `atmosphereStore` (all off without one). */
   protected mirrorAtmosphere(): void {
     const atmosphere = this.atmosphere
+
     this.atmosphereStore.setState({ ...(atmosphere?.store.getState() ?? NO_ATMOSPHERE_FEATURES), instance: atmosphere })
   }
 
@@ -814,18 +870,22 @@ export class Earth extends Group<EarthEventMap> {
     this.atmosphereHaze = parameters
     this.settingHaze = true
     if (this.atmosphere !== null) this.applyAtmosphereHaze(this.atmosphere)
+
     this.settingHaze = false
   }
 
   protected applyAtmosphereHaze(atmosphere: Atmosphere): void {
     const haze = this.atmosphereHaze
+
     if (haze === null) return
+
     if (atmosphere.canSetParameters(haze)) atmosphere.setParameters(haze)
     // An atmosphere set later was built on purpose with other compiled-in fields: the remembered haze stays out.
-    else if (atmosphere === this.atmosphere && this.settingHaze)
+    else if (atmosphere === this.atmosphere && this.settingHaze) {
       console.warn(
         'setHaze: these parameters change more than the haze, which is compiled into the shaders. Give <Atmosphere initialParameters> the new parameters and remount it with a key that changes with them.',
       )
+    }
   }
 
   /**
@@ -834,14 +894,18 @@ export class Earth extends Group<EarthEventMap> {
    */
   protected drawAtmosphereMaps(camera: Camera, renderer: WebGPURenderer): void {
     const atmosphere = this.atmosphere
+
     // Not before the renderer is initialised (it draws nothing until then): `enableBackgroundCompilation` succeeded.
     if (atmosphere === null || this.backgroundCompilationRenderer !== renderer) return
+
     const { context } = atmosphere
     // The flat map is unlit: nothing reads the maps there.
     const globe = this.view.morph < 1
+
     camera.updateMatrixWorld()
     mapCameraScratch.setFromMatrixPosition(camera.matrixWorld)
     const altitudeKilometers = context.toAtmosphereFrameKilometers(mapCameraScratch, mapAtmosphereScratch).length() - context.model.bottomRadiusKilometers
+
     context.sunShadowMap.update(renderer, camera, globe ? this.sunShadows : null, mapCameraScratch, context.sunDirection.value, altitudeKilometers)
     context.skyLayerMap.update(renderer, camera, globe ? this.skyLayers : null, mapCameraScratch, altitudeKilometers)
   }
@@ -854,11 +918,14 @@ export class Earth extends Group<EarthEventMap> {
   update(camera: Camera, renderer: WebGPURenderer, deltaSeconds?: number): boolean {
     const now = performance.now()
     const delta = deltaSeconds ?? (this.lastUpdateTimestamp === null ? 0 : (now - this.lastUpdateTimestamp) / 1000)
+
     this.lastUpdateTimestamp = now
     this.frameEllipsoidView = null
     renderer.getSize(this.viewportSize)
     if (this.backgroundCompilationRenderer !== renderer && enableBackgroundCompilation(renderer)) this.watchBackgroundCompilation(renderer)
+
     if (this.backgroundCompilationRenderer === renderer) releaseUnusedPipelines(renderer, now)
+
     this.camera.setCamera(camera)
     this.camera.setViewportSize(this.viewportSize.x, this.viewportSize.y)
     this.lastCamera = camera
@@ -866,16 +933,21 @@ export class Earth extends Group<EarthEventMap> {
       this.camera.jumpToInitialView(this.pendingInitialView)
       this.pendingInitialView = null
     }
+
     // Before the morph and the tiles, so they follow this frame's camera.
     const animating = this.camera.advanceAnimation(delta)
+
     // After the animation and the controls (which ran before this update), so every move keeps to the limits. Not
     // before the camera is placed: a fresh camera inside the Earth would be moved out, and a style's start view lost.
     if (this.camera.hasLimits && this.pendingInitialView === null && !this.cameraUnplaced()) this.camera.applyLimits()
+
     const morphing = this.view.update(camera, Math.min(delta, 0.1))
+
     this.view.updateWorldCopies(camera)
     this.updateAnchors()
     this.terrain?.update(camera, renderer)
     let atmosphereNeedsFrame = false
+
     if (this.atmosphere !== null) {
       // The sky and haze belong to the globe: they fade out on the flat map.
       this.atmosphere.opacity = 1 - this.view.morph
@@ -884,15 +956,19 @@ export class Earth extends Group<EarthEventMap> {
       // True while the stand-in sky fades into the real one.
       atmosphereNeedsFrame = this.atmosphere.update(camera, this.date)
     }
+
     const symbolsNeedFrame = this.updateSymbols(camera, delta, now)
     const cameraMoved = this.dispatchFrameEvents(camera, morphing)
+
     this.syncStores(cameraMoved)
     const pluginsNeedFrame = this.plugins.update(camera, delta, renderer)
+
     // After the plugins, so the shadows' own uniforms (the clouds' wind) are this frame's.
     this.drawAtmosphereMaps(camera, renderer)
     this.dispatchEvent({ type: 'update' })
     this.frameEllipsoidView = null
     this.lastUpdateMilliseconds = performance.now() - now
+
     // After a move, one more frame tells whether the camera stopped (`moveend`).
     return morphing || this.view.transitioning || cameraMoved || animating || pluginsNeedFrame || symbolsNeedFrame || atmosphereNeedsFrame
   }
@@ -903,8 +979,11 @@ export class Earth extends Group<EarthEventMap> {
    */
   protected updateSymbols(camera: Camera, deltaSeconds: number, timeMilliseconds: number): boolean {
     const terrain = this.terrain
+
     if (terrain === null || (!terrain.hasScreenSymbols && !terrain.hasExtrusions) || !this.camera.ready) return false
+
     const view = this.camera.readEllipsoidView()
+
     // The camera does not move for the rest of this update: `sampleView` reads this view too.
     this.frameEllipsoidView = view
     // The view on the ellipsoid (no raycast), brought up to the terrain at the screen centre with one height read: on a
@@ -940,6 +1019,7 @@ export class Earth extends Group<EarthEventMap> {
         terrainVersion: terrain.visibleTilesVersion,
         elevationBudget: { remaining: EXTRUSION_ELEVATION_READS_PER_FRAME, milliseconds: EXTRUSION_ELEVATION_MILLISECONDS_PER_FRAME },
       })
+
     return symbolsNeedFrame || extrusionsNeedFrame
   }
 
@@ -956,20 +1036,28 @@ export class Earth extends Group<EarthEventMap> {
     const state = this.store.getState()
     const { loaded, idle } = this.events
     const { mode, morph, transitioning } = this.view
+
     if (state.loaded !== loaded || state.idle !== idle || state.viewMode !== mode || state.viewMorph !== morph || state.viewTransitioning !== transitioning) {
       this.store.setState({ loaded, idle, viewMode: mode, viewMorph: morph, viewTransitioning: transitioning })
     }
+
     if (!this.camera.ready) return
+
     // Nobody reads the view store: skip the camera read, and catch up when the first listener subscribes.
     if (this.viewStore.listenerCount === 0) {
       this.viewStoreStale ||= cameraMoved
+
       return
     }
+
     const current = this.viewStore.getState()
+
     if (!cameraMoved && current.ready && !this.viewStoreStale) return
+
     this.viewStoreStale = false
     // The view on the ellipsoid, as `sampleView` reads it: no terrain raycast.
     const view = this.frameEllipsoidView ?? this.camera.readEllipsoidView()
+
     if (
       current.ready &&
       current.center[0] === view.center[0] &&
@@ -979,8 +1067,10 @@ export class Earth extends Group<EarthEventMap> {
       current.headingDegrees === view.headingDegrees &&
       current.pitchDegrees === view.pitchDegrees &&
       current.distanceMeters === view.distanceMeters
-    )
+    ) {
       return
+    }
+
     this.viewStore.setState({
       ready: true,
       center: view.center,
@@ -1000,28 +1090,35 @@ export class Earth extends Group<EarthEventMap> {
     const view = (cameraMoved || this.events.needsViewSample) && this.camera.ready ? this.sampleView() : undefined
     // One state object for every frame, not a literal: the frame loop allocates nothing at rest.
     const state = this.frameState
+
     state.cameraMoved = cameraMoved
     state.busy = busy
     state.view = view
     for (const type of this.events.update(state)) this.dispatchEvent({ type })
+
     return cameraMoved
   }
 
   /** The scale, heading and pitch at the centre, on the ellipsoid (cheap: no terrain raycast). */
   protected sampleView(): ViewSample {
     const view = this.frameEllipsoidView ?? this.camera.readEllipsoidView()
+
     this.viewSample.groundMetersPerPixel = this.camera.distanceToGroundMetersPerPixel(view.distanceMeters)
     this.viewSample.headingDegrees = view.headingDegrees
     this.viewSample.pitchDegrees = view.pitchDegrees
+
     return this.viewSample
   }
 
   /** True while terrain tiles or imagery are loading or waiting to be composed, shaders compile in the background, or the atmosphere is generating. */
   protected isLoading(): boolean {
     if (this.terrain?.loading === true) return true
+
     if (this.plugins.loading) return true
+
     // Shaders compiling in the background: what they draw is not on screen yet.
     if (this.backgroundCompilationRenderer !== null && (backgroundCompilationsPending() > 0 || this.terrain?.waitingForFirstCompile === true)) return true
+
     // A failed generation leaves the atmosphere off for good: it must not hold `idle` back.
     return this.atmosphere !== null && this.atmosphere.generating && this.atmosphere.context.texturesReady.value !== 1
   }
@@ -1046,8 +1143,10 @@ export class Earth extends Group<EarthEventMap> {
             this.removeEventListener('load', onLoad)
             resolve()
           }
+
           this.addEventListener('load', onLoad)
         })
+
     return this.loadedPromise
   }
 
@@ -1084,6 +1183,7 @@ export class Earth extends Group<EarthEventMap> {
    */
   async queryRenderedFeatures(geometry?: ScreenQueryGeometry, options: RenderedFeatureQueryOptions = {}): Promise<RenderedFeature[]> {
     if (!this.camera.ready) return []
+
     const screen =
       geometry ??
       ([
@@ -1091,7 +1191,9 @@ export class Earth extends Group<EarthEventMap> {
         { xPixels: this.viewportSize.x, yPixels: this.viewportSize.y },
       ] as const)
     const mercator = screenToMercatorQuery(screen, position => this.camera.unproject(position))
+
     if (mercator === null) return []
+
     // Where the query lies on the screen: labels facing the viewer are hit there.
     const corners = 'xPixels' in screen ? [screen, screen] : screen
     const screenBox = [
@@ -1102,28 +1204,38 @@ export class Earth extends Group<EarthEventMap> {
     ] as const
     const queries: Array<Promise<RenderedFeature[]>> = []
     const styles: MapStyleSource[] = []
+
     // Top-most first: imagery layers stack in the order they were added, and sources within a layer bottom to top.
     for (const imagery of [...this.imagery].reverse()) {
       for (let index = imagery.sources.length - 1; index >= 0; index--) {
         const overlay = imagery.overlays[index] as Partial<QueryableOverlay> | undefined
+
         if (typeof overlay?.queryRenderedFeatures !== 'function') continue
+
         const source = imagery.sources[index] as MapStyleSource
+
         styles.push(source)
         if (imagery.opacity <= 0) continue // not drawn
+
         if (!this.screenBoxOverlapsClip(imagery, screenBox)) continue // clipped away there (`screenClip`)
+
         const answer = overlay
           .queryRenderedFeatures(mercator, options, screenBox)
           .then(features => features.map(feature => Object.assign(feature, { mapStyleSource: source })))
+
         // A source disposed meanwhile (its layer unmounted, a style swap) answers nothing rather than failing the rest.
         queries.push(
           answer.catch((error: unknown) => {
             if ((error as Error)?.name === 'AbortError') return []
+
             throw error
           }),
         )
       }
     }
+
     this.warnUnknownQueryLayers(options.layers, styles)
+
     return (await Promise.all(queries)).flat()
   }
 
@@ -1131,15 +1243,19 @@ export class Earth extends Group<EarthEventMap> {
   protected screenBoxOverlapsClip(imagery: Imagery, [left, top, right, bottom]: readonly [number, number, number, number]): boolean {
     const clip = imagery.screenClip
     const { x: width, y: height } = this.viewportSize
+
     if (clip === null || width <= 0 || height <= 0) return true
+
     return [left, right].some(x => [top, bottom].some(y => screenClipKeeps(clip, x / width, y / height)))
   }
 
   /** Warns once per id that no loaded style has, as MapLibre reports layers it cannot query. */
   protected warnUnknownQueryLayers(layers: readonly string[] | undefined, styles: readonly MapStyleSource[]): void {
     if (layers === undefined || styles.length === 0 || styles.some(style => style.getStyle() === null)) return
+
     for (const id of layers) {
       if (this.unknownQueryLayers.has(id) || styles.some(style => style.getLayer(id) !== undefined)) continue
+
       this.unknownQueryLayers.add(id)
       console.warn(`Earth.queryRenderedFeatures: no style has a layer "${id}"; check the id against source.getLayerIds().`)
     }
@@ -1160,6 +1276,7 @@ export class Earth extends Group<EarthEventMap> {
           lruCache: { cachedBytes: number; maxBytesSize: number }
         })
       | undefined
+
     return {
       date: this.date.toISOString(),
       updateMilliseconds: this.lastUpdateMilliseconds,
@@ -1210,12 +1327,15 @@ export class Earth extends Group<EarthEventMap> {
     this.plugins.clear()
     // The stores keep their last values and their listeners: React unsubscribes them as the components unmount.
     for (const anchor of this.anchors) anchor.dispose()
+
     this.anchors.clear()
     this.detachPointerEvents()
     this.camera.stop()
     for (const remove of this.attributionSubscriptions.values()) remove()
+
     this.attributionSubscriptions.clear()
     for (const followed of this.followedStyles.values()) followed.stop()
+
     this.followedStyles.clear()
     this.styleTerrain?.removeFrameRequestListener()
     this.terrain?.dispose()

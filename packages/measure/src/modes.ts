@@ -34,12 +34,14 @@ export const isMeasureDrawMode = (mode: unknown): mode is MeasureDrawMode => {
 /** The context with `changed` also telling the mode's listener; everything else read through, lazily. */
 const relayChanges = (context: DrawModeContext, mode: MeasureDrawMode): DrawModeContext => {
   const relayed = Object.create(context) as DrawModeContext & { changed: () => void }
+
   Object.defineProperty(relayed, 'changed', {
     value: () => {
       context.changed()
       mode.onLiveChange?.()
     },
   })
+
   return relayed
 }
 
@@ -69,6 +71,7 @@ export class DistanceMode extends LineStringMode implements MeasureDrawMode {
 
   livePositions(): LongitudeLatitude[] {
     if (this.vertices.length === 0) return []
+
     return this.hoverPosition === null ? [...this.vertices] : [...this.vertices, this.hoverPosition]
   }
 }
@@ -99,6 +102,7 @@ export class AreaMode extends PolygonMode implements MeasureDrawMode {
 
   livePositions(): LongitudeLatitude[] {
     if (this.vertices.length === 0) return []
+
     return this.hoverPosition === null ? [...this.vertices] : [...this.vertices, this.hoverPosition]
   }
 }

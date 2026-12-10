@@ -103,8 +103,10 @@ export class WaveProbe {
     onDispose: (probe: WaveProbe) => void = () => {},
     pool?: WaveProbePool,
   ) {
-    if (!Number.isInteger(capacity) || capacity < 1 || capacity > 4096)
+    if (!Number.isInteger(capacity) || capacity < 1 || capacity > 4096) {
       throw new Error(`WaveProbe: capacity must be a whole number from 1 to 4096, got ${capacity}.`)
+    }
+
     this.surface = surface
     this.mesh = mesh
     this.capacity = capacity
@@ -114,6 +116,7 @@ export class WaveProbe {
     // The member's getters are accessors, which an arrow function cannot be
     // oxlint-disable-next-line typescript/no-this-alias
     const probe = this
+
     this.member = {
       get version() {
         return probe.pointsVersion
@@ -135,31 +138,42 @@ export class WaveProbe {
    */
   setPoints(points: ReadonlyArray<WaveProbePoint>): void {
     if (this.disposed) throw new Error('WaveProbe: it was disposed; create another with `water.createProbe()`.')
-    if (points.length > this.capacity)
+
+    if (points.length > this.capacity) {
       throw new Error(`WaveProbe: ${points.length} points given, but it holds ${this.capacity}; create it with a larger \`capacity\`.`)
-    for (const [longitudeDegrees, latitudeDegrees] of points) {
-      if (!Number.isFinite(longitudeDegrees) || !Number.isFinite(latitudeDegrees))
-        throw new Error(`WaveProbe: points need finite [longitudeDegrees, latitudeDegrees], got [${longitudeDegrees}, ${latitudeDegrees}].`)
     }
+
+    for (const [longitudeDegrees, latitudeDegrees] of points) {
+      if (!Number.isFinite(longitudeDegrees) || !Number.isFinite(latitudeDegrees)) {
+        throw new Error(`WaveProbe: points need finite [longitudeDegrees, latitudeDegrees], got [${longitudeDegrees}, ${latitudeDegrees}].`)
+      }
+    }
+
     // The ECEF position of each point is converted once here and kept when the points moved only a little.
     let moved = points.length === this.points.length
+
     for (let index = 0; moved && index < points.length; index++) {
       const [longitudeDegrees, latitudeDegrees] = points[index]!
       const converted = (this.converted[index] ??= new Vector3())
+
       moved =
         earthCenteredFromGeographic(longitudeDegrees, latitudeDegrees, 0, converted).distanceTo(this.earthCentered[index]!) < WAVE_PROBE_KEPT_READING_METERS
     }
+
     if (moved) {
       // In place: no allocation for a probe that moves every frame.
       for (let index = 0; index < points.length; index++) {
         const point = this.points[index]!
+
         point[0] = points[index]![0]
         point[1] = points[index]![1]
         eastNorthAt(this.earthCentered[index]!.copy(this.converted[index]!), this.frames[index])
       }
+
       // A reading in flight still lands: taken a few metres back, as late as any.
       return
     }
+
     this.points.length = 0
     this.frames.length = 0
     this.earthCentered.length = 0
@@ -167,10 +181,12 @@ export class WaveProbe {
     for (const [longitudeDegrees, latitudeDegrees] of points) {
       this.points.push([longitudeDegrees, latitudeDegrees])
       const position = earthCenteredFromGeographic(longitudeDegrees, latitudeDegrees, 0, new Vector3())
+
       this.earthCentered.push(position)
       this.frames.push(eastNorthAt(position))
       this.samples.push({ heightMeters: this.surface.seaLevelMeters, waveHeightMeters: 0, onWater: true, normal: new Vector3(0, 0, 1), ready: false })
     }
+
     this.pointsVersion++
   }
 
@@ -180,6 +196,7 @@ export class WaveProbe {
    */
   update(renderer: WebGPURenderer | undefined): void {
     if (this.disposed) return
+
     this.pool.update(renderer)
   }
 
@@ -187,26 +204,33 @@ export class WaveProbe {
   protected writeTargets(targets: Float32Array, offset: number): number {
     const plane = scratchPlane
     const positions = this.earthCentered
+
     for (let index = 0; index < positions.length; index++) {
       this.surface.planePosition(positions[index]!, plane)
       targets[(offset + index) * 2] = plane.x
       targets[(offset + index) * 2 + 1] = plane.y
     }
+
     return positions.length
   }
 
   /** Turns the GPU's readings (wave height and slopes in the plane's frame) from slot `offset` into samples at each point. */
   protected read(readings: Float32Array, offset = 0): void {
     const seaLevel = this.surface.seaLevelMeters
+
     this.samples.forEach((sample, point) => {
       const index = offset + point
       const written = readings[index * 4 + 3]
+
       if (written !== 1 && written !== 2) return
+
       const height = readings[index * 4]!
       const normal = scratchNormal.set(-readings[index * 4 + 1]!, -readings[index * 4 + 2]!, 1).normalize()
+
       // From the plane's frame (at the anchor) to the point's own: a turn of at most a few tenths of a degree.
       this.surface.planeDirectionToEarth(normal)
       const { east, north, up } = this.frames[point]!
+
       sample.normal.set(normal.dot(east), normal.dot(north), normal.dot(up)).normalize()
       sample.waveHeightMeters = height
       sample.onWater = written === 1
@@ -218,16 +242,19 @@ export class WaveProbe {
   /** The probe's compute node, shared with the other probes of its pool: for GPU timings. */
   get computeNode(): ComputeNode {
     this.computeNodeValue = this.pool.computeNode ?? this.computeNodeValue
+
     return this.computeNodeValue
   }
 
   /** Stops sampling and frees the GPU buffers. */
   dispose(): void {
     if (this.disposed) return
+
     this.disposed = true
     this.pointsVersion++
     this.pool.remove(this.member)
     if (this.ownsPool) this.pool.dispose()
+
     this.onDispose(this)
   }
 }

@@ -29,12 +29,14 @@ const SHAPES: Record<string, { label: string; distanceFunction: DistanceFunction
   },
   carved: { label: 'Carved cube', distanceFunction: subtract(roundedBox([320, 320, 320], 40), sphere(400)) },
 }
+
 type ShapeName = keyof typeof SHAPES
 
 /** The starting view: the summit from the south-west, close enough to see the shape cut into it. */
 const VIEW: CameraView = { center: PEAK, distanceMeters: 4500, headingDegrees: 30, pitchDegrees: -20 }
 
 const COLORS = { orange: '#ff5a1f', white: '#f5f5f5', blue: '#2f7fd8' }
+
 type ColorName = keyof typeof COLORS
 
 /**
@@ -46,6 +48,7 @@ export const SdfShapesExample = () => {
   const [shape, setShape] = useState<ShapeName>('beacon')
   const [color, setColor] = useState<ColorName>('orange')
   const style = useMemo(() => rasterBasemapStyle(), [])
+
   return (
     <ExampleShell
       title="SDF shapes"

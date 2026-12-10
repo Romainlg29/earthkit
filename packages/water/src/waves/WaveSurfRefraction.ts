@@ -170,14 +170,18 @@ export class WaveSurfRefraction {
   protected phaseOrigin = 0
 
   constructor(cache: WaveDepthCache, surface: WaveSurface, groundAt: (plane: Node<'vec2'>) => SurfRefractionGround) {
-    if (cache.texels % SURF_REFRACTION_COARSENING !== 0)
+    if (cache.texels % SURF_REFRACTION_COARSENING !== 0) {
       throw new Error(`WaveSurfRefraction: the depth cache's texels (${cache.texels}) must be a multiple of ${SURF_REFRACTION_COARSENING}.`)
+    }
+
     this.cache = cache
     this.surface = surface
     const samples = cache.texels / SURF_REFRACTION_COARSENING
+
     this.samples = samples
     this.iterations = surfRefractionIterations(samples)
     const count = samples * samples
+
     this.field = new StorageTexture(samples, samples)
     // Full floats: the phase deviation reaches hundreds of radians, to be kept to a hundredth. Unfilterable on most
     // devices: three filters it in the shader (four loads) where the device cannot.
@@ -208,6 +212,7 @@ export class WaveSurfRefraction {
     const index = instanceIndex.toInt()
     const column = index.mod(samples)
     const row = index.div(samples)
+
     return {
       index,
       column,
@@ -222,6 +227,7 @@ export class WaveSurfRefraction {
   /** The depth and the water read into the solve's own square, the plane wave laid as its first guess. */
   protected createPrepare(groundAt: (plane: Node<'vec2'>) => SurfRefractionGround): ComputeNode {
     const { column, row, index } = this.indices()
+
     return Fn(() => {
       const plane = vec2(float(column).add(0.5), float(row).add(0.5)).mul(this.solveSampleMeters).add(this.solveCorner) as unknown as Node<'vec2'>
       const ground = groundAt(plane)
@@ -232,6 +238,7 @@ export class WaveSurfRefraction {
       // the map's full resolution finds inside a coarse sample of land lies at the very shore.
       const shoreWavenumber = dispersionWavenumber(deep, float(0) as unknown as Node<'float'>, nodeArithmetic)
       const shallowness = surfRefractionShallowness(deep, ground.depthMeters, nodeArithmetic)
+
       this.statics
         .element(index)
         .assign(vec4(select(water, wavenumber, shoreWavenumber).mul(this.solveSampleMeters), shallowness, select(water, float(1), float(0)), 0))
@@ -245,12 +252,14 @@ export class WaveSurfRefraction {
     const { samples } = this
     const read = (inside: Node<'bool'>, at: Node<'int'>, ghost: Node<'int'>) => {
       const value = select(inside, source.element(at), this.ghosts.element(ghost))
+
       return [value.x, value.y] as unknown as [Node<'float'>, Node<'float'>]
     }
     const [westPhase, westLit] = read(column.greaterThan(0) as never, west as never, row as never)
     const [eastPhase, eastLit] = read(column.lessThan(samples - 1) as never, east as never, row.add(samples) as never)
     const [southPhase, southLit] = read(row.greaterThan(0) as never, south as never, column.add(2 * samples) as never)
     const [northPhase, northLit] = read(row.lessThan(samples - 1) as never, north as never, column.add(3 * samples) as never)
+
     return { west: westPhase, east: eastPhase, south: southPhase, north: northPhase, westLit, eastLit, southLit, northLit }
   }
 
@@ -271,17 +280,20 @@ export class WaveSurfRefraction {
     ] as unknown as Node<'float'>
     const open = [this.openEdges.x, this.openEdges.y, this.openEdges.z, this.openEdges.w][side]!
     const unreached = vec2(SURF_REFRACTION_UNREACHED, 0)
+
     return Fn(() => {
       const forward = planeStepAlong.greaterThanEqual(0)
       const line = float(0).toVar()
       const blocked = float(0).toVar()
       const first = float(1).toVar()
       const deepStep = this.solveDeepWavenumber.mul(this.solveSampleMeters).mul(1 + SURF_REFRACTION_DEEP_SHARE)
+
       Loop(samples, ({ i }: { i: Node<'int'> }) => {
         const along = select(forward, i, int(last).sub(i)) as unknown as Node<'int'>
         const at = sampleAt(along)
         const ghost = this.ghosts.element(along.add(side * samples))
         const here = this.statics.element(at)
+
         If(open.lessThan(0.5), () => {
           ghost.assign(unreached)
         })
@@ -293,6 +305,7 @@ export class WaveSurfRefraction {
             const step = here.x
             const neighbourStep = (inside: Node<'bool'>, index: Node<'int'>) => {
               const neighbour = this.statics.element(select(inside, index, at))
+
               return select(inside.and(neighbour.z.greaterThan(0.5)), neighbour.x, step)
             }
             const before = neighbourStep(along.greaterThan(0) as never, at.sub(alongOffset) as never)
@@ -306,6 +319,7 @@ export class WaveSurfRefraction {
               planeStepInward,
               nodeArithmetic,
             )
+
             If(step.lessThanEqual(deepStep), () => {
               line.assign(0)
               blocked.assign(0)
@@ -322,8 +336,10 @@ export class WaveSurfRefraction {
   /** One iteration over every sample over water, in place (`surfRefractionUpdate`). */
   protected createIterate(): ComputeNode {
     const { index } = this.indices()
+
     return Fn(() => {
       const statics = this.statics.element(index)
+
       If(statics.z.greaterThan(0.5), () => {
         const next = surfRefractionUpdate(
           this.neighbours(this.state),
@@ -337,6 +353,7 @@ export class WaveSurfRefraction {
           },
           nodeArithmetic,
         )
+
         this.state.element(index).assign(vec2(next.phase, next.lit))
       })
     })().compute(this.samples * this.samples)
@@ -366,6 +383,7 @@ export class WaveSurfRefraction {
         this.solvePlaneStep.y as unknown as Node<'float'>,
         nodeArithmetic,
       )
+
       this.results[0]!.element(index).assign(select(reached, vec4(here.x, x, y, here.y), unreached))
     })().compute(count)
     const spread = (from: StorageBufferNode<'vec4'>, write: (value: Node<'vec4'>) => void) =>
@@ -375,14 +393,17 @@ export class WaveSurfRefraction {
         const found = float(0).toVar()
         const gather = (inside: Node<'bool'>, at: Node<'int'>, offsetX: number, offsetY: number) => {
           const value = from.element(at)
+
           If(inside.and(value.x.lessThan(SURF_REFRACTION_UNREACHED / 2)), () => {
             // The phase one sample on, along the wave: `k h` along its way, less the plane wave's own step.
             const step = this.statics.element(at).x
             const rise = value.y.mul(step).sub(this.solvePlaneStep.x).mul(offsetX).add(value.z.mul(step).sub(this.solvePlaneStep.y).mul(offsetY))
+
             sum.addAssign(vec4(value.x.add(rise), value.y, value.z, value.w))
             found.addAssign(1)
           })
         }
+
         If(here.x.lessThan(SURF_REFRACTION_UNREACHED / 2), () => {
           write(here as unknown as Node<'vec4'>)
         }).Else(() => {
@@ -392,14 +413,17 @@ export class WaveSurfRefraction {
           gather(row.lessThan(samples - 1) as never, north as never, 0, -1)
           const mean = sum.div(max(found, 1))
           const way = mean.yz.div(max(mean.yz.length(), 1e-6))
+
           write(select(found.greaterThan(0), vec4(mean.x, way, mean.w), unreached) as unknown as Node<'vec4'>)
         })
       })().compute(count)
     const first = spread(this.results[0]!, value => this.results[1]!.element(index).assign(value))
     const last = spread(this.results[1]!, value => {
       const known = value.x.lessThan(SURF_REFRACTION_UNREACHED / 2)
+
       storageTexture(this.field, ivec2(column, row), select(known, value, vec4(0, this.solveDirection, 0))).toStack()
     })
+
     return [direct, first, last]
   }
 
@@ -411,18 +435,26 @@ export class WaveSurfRefraction {
   update(renderer: WebGPURenderer, deepWavenumber: number, directionRadians: number): void {
     const { cache, surface } = this
     const now = performance.now()
+
     this.transition.value = Math.min(Math.max((now - this.transitionStartMilliseconds) / (SURF_REFRACTION_TRANSITION_SECONDS * 1000), 0), 1)
     // The plane was laid again: the published solve moves with it, and a running one starts over.
     if (this.publishedAnchorVersion !== surface.anchorVersion) this.reproject()
+
     if (this.solving && this.solveAnchorVersion !== surface.anchorVersion) this.solving = false
+
     // No solve until the kernels compiled in the background: the surf runs straight in from offshore meanwhile.
     if (!this.compilation.ready(renderer, this.allKernels)) return
+
     const wanted = cache.version !== this.solveCacheVersion || deepWavenumber !== this.solveDeep || directionRadians !== this.solveDirectionRadians
+
     if (!this.solving && wanted && cache.valid.value === 1) this.start(renderer, deepWavenumber, directionRadians)
+
     if (!this.solving) return
+
     void renderer.compute(this.iterationBatch)
     this.iterationsLeft -= SURF_REFRACTION_ITERATIONS_PER_FRAME
     if (this.iterationsLeft > 0) return
+
     void renderer.compute(this.finish)
     this.solving = false
     this.publish(now)
@@ -440,6 +472,7 @@ export class WaveSurfRefraction {
     this.deepWavenumber.value = this.solveDeep
     this.direction.value.copy(this.solveDirection.value)
     const cornerPhase = this.phaseOrigin + this.solveDeep * (this.solveDirection.value.x * this.solveCornerX + this.solveDirection.value.y * this.solveCornerY)
+
     this.cornerPhase.value = cornerPhase - 2 * Math.PI * Math.floor(cornerPhase / (2 * Math.PI))
     this.publishedAnchorVersion = this.solveAnchorVersion
     this.valid.value = 1
@@ -455,15 +488,20 @@ export class WaveSurfRefraction {
    */
   protected reproject(): void {
     const { surface } = this
+
     this.publishedAnchorVersion = surface.anchorVersion
     if (this.valid.value === 0) return
+
     if (surface.planePosition(this.referenceEarth, scratchPlane) === null) {
       this.valid.value = 0
       this.previousValid.value = 0
+
       return
     }
+
     const shiftX = scratchPlane.x - this.referencePlane.x
     const shiftY = scratchPlane.y - this.referencePlane.y
+
     this.corner.value.x += shiftX
     this.corner.value.y += shiftY
     this.previousCorner.value.x += shiftX
@@ -471,14 +509,18 @@ export class WaveSurfRefraction {
     this.referencePlane.copy(scratchPlane)
     // The plane wave k₀ d·x keeps its phase on the Earth: x grew by the shift.
     const origin = this.phaseOrigin - this.deepWavenumber.value * (this.direction.value.x * shiftX + this.direction.value.y * shiftY)
+
     this.phaseOrigin = origin - 2 * Math.PI * Math.floor(origin / (2 * Math.PI))
   }
 
   /** A point of the plane in ECEF, into `target` (the plane's origin when it is not laid yet). */
   protected planeToEarth(plane: Vector2, target: Vector3): Vector3 {
     const { surface } = this
+
     if (surface.planeOrigin(target) === null) return target.set(0, 0, 0)
+
     target.addScaledVector(surface.planeDirectionToEarth(scratchEast.set(1, 0, 0)), plane.x)
+
     return target.addScaledVector(surface.planeDirectionToEarth(scratchNorth.set(0, 1, 0)), plane.y)
   }
 
@@ -489,6 +531,7 @@ export class WaveSurfRefraction {
     const sampleMeters = (2 * halfSize) / this.samples
     const directionX = Math.cos(directionRadians)
     const directionY = Math.sin(directionRadians)
+
     this.solveCacheVersion = cache.version
     this.solveDeep = deepWavenumber
     this.solveDirectionRadians = directionRadians
@@ -502,6 +545,7 @@ export class WaveSurfRefraction {
     this.solveDirection.value.set(directionX, directionY)
     this.solvePlaneStep.value.set(deepWavenumber * sampleMeters * directionX, deepWavenumber * sampleMeters * directionY)
     const [west, east, south, north] = surfRefractionOpenEdges(directionX, directionY)
+
     this.openEdges.value.set(west ? 1 : 0, east ? 1 : 0, south ? 1 : 0, north ? 1 : 0)
     void renderer.compute(this.prepare)
     void renderer.compute(this.edgeKernels)
@@ -525,6 +569,7 @@ export class WaveSurfRefraction {
     const length = way.length()
     const current = this.valid.mul(this.edgeFade(local, size))
     const previous = this.previousValid.mul(this.edgeFade(plane.sub(this.previousCorner), this.previousSizeMeters))
+
     return {
       phase: phase as unknown as Node<'float'>,
       towards: select(length.greaterThan(1e-4), way.div(max(length, 1e-4)), this.direction) as unknown as Node<'vec2'>,
@@ -536,6 +581,7 @@ export class WaveSurfRefraction {
   /** 1 inside a square (`local` from its south-west corner, `size` its side), falling to 0 over `SURF_REFRACTION_EDGE_SAMPLES` to its edge. */
   protected edgeFade(local: Node<'vec2'>, size: Node<'float'>): Node<'float'> {
     const inside = min(min(local.x, local.y), min(size.sub(local.x), size.sub(local.y)))
+
     return smoothstep(0, size.mul(SURF_REFRACTION_EDGE_SAMPLES / this.samples), inside) as unknown as Node<'float'>
   }
 
@@ -556,12 +602,15 @@ export class WaveSurfRefraction {
   protected disposeResources(): void {
     this.prepare.dispose()
     for (const kernel of this.edgeKernels) kernel.dispose()
+
     this.ghosts.value.dispose()
     this.iterate.dispose()
     for (const kernel of this.finish) kernel.dispose()
+
     this.statics.value.dispose()
     this.state.value.dispose()
     for (const buffer of this.results) buffer.value.dispose()
+
     this.field.dispose()
   }
 }

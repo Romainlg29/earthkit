@@ -45,6 +45,7 @@ const WAVE_TILE_VARIATION_COINCIDENCE_TILES = [0.12, 0.32] as const
 const noiseTerms = (index: number): { x: number; y: number; frequency: number; phase: number }[] => {
   return WAVE_TILE_VARIATION_WAVELENGTHS.map((wavelength, term) => {
     const direction = WAVE_TILE_VARIATION_DIRECTIONS_RADIANS[term]! + index * WAVE_TILE_VARIATION_TURN_PER_CASCADE_RADIANS
+
     return { x: Math.cos(direction), y: Math.sin(direction), frequency: (2 * Math.PI) / wavelength, phase: 1.3 * term + 0.7 * index }
   })
 }
@@ -54,6 +55,7 @@ const LAG_PER_TILE = 1 - 1 / WAVE_TILE_VARIATION_SCALE
 
 const smoothstepNumber = (edge0: number, edge1: number, x: number): number => {
   const t = Math.min(Math.max((x - edge0) / (edge1 - edge0), 0), 1)
+
   return t * t * (3 - 2 * t)
 }
 
@@ -69,7 +71,9 @@ const smoothstepNumber = (edge0: number, edge1: number, x: number): number => {
  */
 export const tileVariationWeights = (index: number, tileX: number, tileY: number): [number, number] => {
   let sum = 0
+
   for (const term of noiseTerms(index)) sum += Math.sin((term.x * tileX + term.y * tileY) * term.frequency + term.phase)
+
   const lagX = tileX * LAG_PER_TILE - WAVE_TILE_VARIATION_OFFSET[0]
   const lagY = tileY * LAG_PER_TILE - WAVE_TILE_VARIATION_OFFSET[1]
   const fromCoincidence = Math.hypot(lagX - Math.floor(lagX + 0.5), lagY - Math.floor(lagY + 0.5))
@@ -77,6 +81,7 @@ export const tileVariationWeights = (index: number, tileX: number, tileY: number
     smoothstepNumber(-WAVE_TILE_VARIATION_MIX_RANGE, WAVE_TILE_VARIATION_MIX_RANGE, sum) *
     smoothstepNumber(...WAVE_TILE_VARIATION_COINCIDENCE_TILES, fromCoincidence) *
     (Math.PI / 2)
+
   return [Math.cos(angle), Math.sin(angle) / WAVE_TILE_VARIATION_SCALE]
 }
 
@@ -88,13 +93,16 @@ export const tileVariationWeights = (index: number, tileX: number, tileY: number
  */
 export const tileVariationWeightsNode = (index: number, tile: Node<'vec2'>): Node<'vec2'> => {
   let sum: Node = float(0)
+
   for (const term of noiseTerms(index)) {
     sum = (sum as Node<'float'>).add(sin(tile.x.mul(term.x).add(tile.y.mul(term.y)).mul(term.frequency).add(term.phase)))
   }
+
   const lag = tile.mul(LAG_PER_TILE).sub(vec2(...WAVE_TILE_VARIATION_OFFSET))
   const fromCoincidence = length(fract(lag.add(0.5)).sub(0.5))
   const angle = smoothstep(-WAVE_TILE_VARIATION_MIX_RANGE, WAVE_TILE_VARIATION_MIX_RANGE, sum as Node<'float'>)
     .mul(smoothstep(...WAVE_TILE_VARIATION_COINCIDENCE_TILES, fromCoincidence))
     .mul(Math.PI / 2)
+
   return vec2(cos(angle), sin(angle).div(WAVE_TILE_VARIATION_SCALE)) as unknown as Node<'vec2'>
 }

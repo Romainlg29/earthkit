@@ -71,6 +71,7 @@ export const EarthExample = () => {
             options={VIEWS.map(place => ({ value: place.name, label: place.name }))}
             onValueChange={name => {
               const place = VIEWS.find(candidate => candidate.name === name)!
+
               setView(place)
               flyToPlace(earth, place)
             }}

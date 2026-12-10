@@ -62,8 +62,10 @@ const Boat = ({ longitudeDegrees, latitudeDegrees, headingDegrees }: BoatProps) 
   // Made in the effect, not in state: a disposed anchor is no longer placed, and StrictMode runs effects twice.
   useLayoutEffect(() => {
     const created = createBoat(earth, longitudeDegrees, latitudeDegrees)
+
     earth.add(created.anchor)
     setBoat(created)
+
     return () => {
       earth.remove(created.anchor)
       created.anchor.dispose()
@@ -73,11 +75,14 @@ const Boat = ({ longitudeDegrees, latitudeDegrees, headingDegrees }: BoatProps) 
 
   useFrame(() => {
     const state = buoyancy?.state
+
     if (boat === null || state === undefined || !state.ready) return
+
     boat.anchor.setPosition([longitudeDegrees, latitudeDegrees, state.heightMeters], headingDegrees)
     // The hull's frame: x starboard, y forward, z up. Bow up turns about x, starboard up about y (the other way).
     boat.hull.rotation.set(state.pitchRadians, -state.rollRadians, 0)
   })
+
   return null
 }
 
@@ -88,21 +93,27 @@ const createBoat = (earth: EarthImpl, longitudeDegrees: number, latitudeDegrees:
   const white = new MeshStandardNodeMaterial({ color: '#f2f0ea', roughness: 0.4 })
   const blue = new MeshStandardNodeMaterial({ color: '#1d3557', roughness: 0.5 })
   const body = new Mesh(new BoxGeometry(3.6, 11, 1.4), blue)
+
   body.position.z = 0.2
   const deck = new Mesh(new BoxGeometry(3.4, 10.6, 0.2), white)
+
   deck.position.z = 1
   const cabin = new Mesh(new BoxGeometry(2.4, 3.5, 1.4), white)
+
   cabin.position.set(0, -1, 1.8)
   const mast = new Mesh(new CylinderGeometry(0.08, 0.1, 9), white)
+
   mast.rotation.x = Math.PI / 2
   mast.position.set(0, 1.5, 5.5)
   hull.add(body, deck, cabin, mast)
   anchor.add(hull)
   const dispose = () => {
     for (const mesh of [body, deck, cabin, mast]) mesh.geometry.dispose()
+
     white.dispose()
     blue.dispose()
   }
+
   return { anchor, hull, dispose }
 }
 
@@ -191,6 +202,7 @@ export const SeaExample = () => {
  */
 const QualityPicker = () => {
   const [quality, setQuality] = useWater(state => [state.quality, state.setQuality] as const)
+
   return (
     <SegmentedControl
       label="Quality"
@@ -212,14 +224,18 @@ const QualityPicker = () => {
 const GpuTimes = () => {
   const water = useWater()
   const [text, setText] = useState('GPU times: waiting')
+
   useEffect(() => {
     const format = (milliseconds: number | null) => (milliseconds === null ? 'n/a' : `${milliseconds.toFixed(2)} ms`)
     const timer = setInterval(() => {
       const { waveFieldMilliseconds, depthCacheMilliseconds, probesMilliseconds } = water.gpuTimes
+
       setText(`GPU: waves ${format(waveFieldMilliseconds)}, depth cache ${format(depthCacheMilliseconds)}, probes ${format(probesMilliseconds)}`)
     }, 500)
+
     return () => clearInterval(timer)
   }, [water])
+
   return <ControlStatus>{text}</ControlStatus>
 }
 
@@ -228,6 +244,7 @@ const SeaState = () => {
   const [significantWaveHeightMeters, whitecapCoverage, waves] = useWater(
     state => [state.significantWaveHeightMeters, state.whitecapCoverage, state.waves] as const,
   )
+
   return (
     <ControlStatus>
       {waves ? `Waves of ${significantWaveHeightMeters.toFixed(1)} m (significant height)` : 'No waves'}, {(whitecapCoverage * 100).toFixed(1)} % whitecaps.
@@ -246,6 +263,7 @@ const SeaSettingsContext = createContext<SeaSettings | null>(null)
 /** The sea the example's panel and map share: its settings come from the example's state. */
 const SeaWater = ({ children }: { children?: ReactNode }) => {
   const { settings, elevationSeafloor } = use(SeaSettingsContext)!
+
   return (
     <Water {...settings}>
       <SeaParts elevationSeafloor={elevationSeafloor} />

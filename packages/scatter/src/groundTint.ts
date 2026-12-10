@@ -71,16 +71,19 @@ const hashIntegersNode = (a: Node<'uint'>, b: Node<'uint'>, c: Node<'uint'>, d: 
     .bitXor(multiply(b, 0x85ebca77))
     .bitXor(multiply(c, 0xc2b2ae3d))
     .bitXor(uint(Math.imul(d | 0, 0x27d4eb2f) >>> 0)) as Node<'uint'>
+
   hash = hash.bitXor(hash.shiftRight(uint(16))) as Node<'uint'>
   hash = multiply(hash, 0x85ebca6b)
   hash = hash.bitXor(hash.shiftRight(uint(13))) as Node<'uint'>
   hash = multiply(hash, 0xc2b2ae35)
+
   return hash.bitXor(hash.shiftRight(uint(16))) as Node<'uint'>
 }
 
 /** `cellRandom` (`placement.ts`) in TSL, for the salt of the patches' noise (11). */
 const cellRandomNode = (column: Node<'int'>, row: Node<'int'>, seed: Node<'uint'>, salt: number): Node<'float'> => {
   const seedPart = seed.add(uint(Math.imul(salt, 0x632be5ab) >>> 0)) as Node<'uint'>
+
   return float(hashIntegersNode(uint(column), uint(row), seedPart, salt ^ 0x5bd1e995)).div(4_294_967_296) as Node<'float'>
 }
 
@@ -96,6 +99,7 @@ const valueNoiseNode = Fn(([x, y, seed]: [Node<'float'>, Node<'float'>, Node<'ui
   const v10 = cellRandomNode(column.add(1), row, seed, 11)
   const v01 = cellRandomNode(column, row.add(1), seed, 11)
   const v11 = cellRandomNode(column.add(1), row.add(1), seed, 11)
+
   return mix(mix(v00, v10, smoothX), mix(v01, v11, smoothX), smoothY)
 }) as unknown as (x: Node<'float'>, y: Node<'float'>, seed: Node<'uint'>) => Node<'float'>
 
@@ -113,6 +117,7 @@ const patchWeightNode = (longitude: Node<'float'>, latitude: Node<'float'>, unif
     .add(valueNoiseNode(x.mul(4.11).sub(3.7), y.mul(4.11).add(9.2), seed).mul(0.1))
   const threshold = float(0.5).add(float(0.5).sub(uniforms.coverage).mul(0.5))
   const weight = smoothstep(threshold.sub(0.02), threshold.add(0.02), noise)
+
   return uniforms.coverage.greaterThanEqual(1).select(float(1), uniforms.coverage.lessThanEqual(0).select(float(0), weight)) as Node<'float'>
 }
 
@@ -155,6 +160,7 @@ export const createGroundTintShading = (name: string, uniforms: GroundTintUnifor
         .mul(uniforms.opacity)
         .mul(fade)
         .mul(float(1).sub(terrainFlatMorph))
+
       return { color: vec4(mix(color.xyz, uniforms.color, weight), color.w) }
     },
   }

@@ -48,6 +48,8 @@ export const DEFAULT_ORBIT_DEGREES_PER_SECOND = 6
  */
 export const readCameraTarget = (target: CameraTarget): GroundedTuple | null => {
   if (typeof target === 'function') return target() ?? null
+
   if (!Array.isArray(target)) return (target as { readonly geographicPosition: GroundedTuple }).geographicPosition
+
   return target as GroundedTuple
 }

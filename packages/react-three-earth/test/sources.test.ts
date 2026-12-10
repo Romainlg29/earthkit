@@ -11,6 +11,7 @@ describe('QuantizedMeshSource', () => {
 
   it('creates a fresh plugin for each terrain that uses it', () => {
     const source = new QuantizedMeshSource({ url: 'https://example.com/terrain/' })
+
     expect(source.createPlugins()[0]).not.toBe(source.createPlugins()[0])
   })
 })
@@ -22,6 +23,7 @@ describe('RasterTileSource', () => {
 
   it('defaults to Web Mercator 256 px tiles', () => {
     const source = new RasterTileSource({ url: 'https://example.com/{z}/{x}/{y}.png' })
+
     expect(source).toMatchObject({ projection: 'EPSG:3857', tileDimensionPixels: 256, levels: 20 })
   })
 })
@@ -31,11 +33,13 @@ describe('Imagery', () => {
 
   it('creates one overlay per source, in order, with the layer opacity', () => {
     const imagery = new Imagery({ sources: [fakeSource(), fakeSource()], opacity: 0.5 })
+
     expect(imagery.overlays.map(overlay => overlay.opacity)).toEqual([0.5, 0.5])
   })
 
   it('updates every overlay when the opacity changes', () => {
     const imagery = new Imagery({ sources: [fakeSource(), fakeSource()] })
+
     imagery.opacity = 0.25
     expect(imagery.opacity).toBe(0.25)
     expect(imagery.overlays.map(overlay => overlay.opacity)).toEqual([0.25, 0.25])

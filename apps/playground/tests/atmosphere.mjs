@@ -11,10 +11,12 @@ const browser = await chromium.launch({
 })
 const context = await browser.newContext()
 const runs = []
+
 // Two loads in the same browser profile: the second one can hit the persistent cache.
 for (let run = 0; run < (query.includes('cache') ? 2 : 1); run++) {
   const page = await context.newPage()
   const errors = []
+
   page.on('console', m => {
     if (m.type() === 'error' || m.type() === 'warning') errors.push(m.text())
   })
@@ -24,6 +26,7 @@ for (let run = 0; run < (query.includes('cache') ? 2 : 1); run++) {
   const result = await page.evaluate(() => window.atmosphereTest)
   const intervals = result.frameIntervalsMilliseconds ?? []
   const sorted = [...intervals].sort((a, b) => a - b)
+
   runs.push({
     ...result,
     frameIntervalsMilliseconds: undefined,
@@ -41,5 +44,6 @@ for (let run = 0; run < (query.includes('cache') ? 2 : 1); run++) {
   })
   await page.close()
 }
+
 console.log(JSON.stringify(runs, null, 1))
 await browser.close()

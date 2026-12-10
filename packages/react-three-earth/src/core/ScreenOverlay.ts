@@ -103,10 +103,12 @@ export class ScreenOverlay {
   /** The overlay of an earth, created on first use. */
   static of(earth: Earth): ScreenOverlay {
     let overlay = overlays.get(earth)
+
     if (overlay === undefined) {
       overlay = new ScreenOverlay(earth)
       overlays.set(earth, overlay)
     }
+
     return overlay
   }
 
@@ -129,7 +131,9 @@ export class ScreenOverlay {
 
   add(item: ScreenOverlayItem): void {
     if (this.items.includes(item)) return
+
     if (this.items.length === 0) this.earth.addEventListener('update', this.onUpdate)
+
     this.items.push(item)
     // Placed at once when the earth has drawn a frame, so an element added between frames shows in place; its
     // terrain checks wait for the next frame's budget, which it asks for.
@@ -139,27 +143,35 @@ export class ScreenOverlay {
 
   delete(item: ScreenOverlayItem): void {
     const index = this.items.indexOf(item)
+
     if (index === -1) return
+
     this.items.splice(index, 1)
     if (this.items.length > 0) return
+
     this.earth.removeEventListener('update', this.onUpdate)
     if (this.followUpTimer !== null) clearTimeout(this.followUpTimer)
+
     this.followUpTimer = null
   }
 
   /** Places one item now, from the last frame's camera. False before the earth's first `update`. */
   refresh(item: ScreenOverlayItem): boolean {
     if (!this.prepareFrame()) return false
+
     // Between frames there is no raycast budget: terrain checks wait for the next frame.
     this.frame.raycastsLeft = 0
     item.updateScreen(this.frame)
+
     return true
   }
 
   /** Places every item. Called for you at the end of every `earth.update`. */
   update(): void {
     const frame = this.frame
+
     if (!this.prepareFrame()) return
+
     this.updateSceneVersion()
     frame.raycastsLeft = TERRAIN_RAYCASTS_PER_FRAME
     frame.followUpDelayMilliseconds = Infinity
@@ -167,12 +179,16 @@ export class ScreenOverlay {
     const count = this.items.length
     const start = count === 0 ? 0 : this.cursor % count
     let next = -1
+
     for (let offset = 0; offset < count; offset++) {
       const index = (start + offset) % count
+
       this.items[index]!.updateScreen(frame)
       if (next === -1 && frame.raycastsLeft === 0) next = (index + 1) % count
     }
+
     if (next !== -1) this.cursor = next
+
     // With on-demand rendering no frame may come: ask for one when a stale check had to wait.
     if (frame.followUpDelayMilliseconds !== Infinity && this.followUpTimer === null) {
       this.followUpTimer = setTimeout(() => {
@@ -189,10 +205,13 @@ export class ScreenOverlay {
   protected updateSceneVersion(): void {
     const elements = this.frame.camera.matrixWorld.elements
     let changed = false
+
     for (let index = 0; index < 16; index++) {
       if (elements[index] !== this.lastCameraMatrix[index]) changed = true
+
       this.lastCameraMatrix[index] = elements[index]!
     }
+
     const terrain = this.earth.terrain
     const loading = terrain?.loading === true
     // Runtime fields 3DTilesRenderer's typings leave out.
@@ -200,18 +219,24 @@ export class ScreenOverlay {
     const tileCount = (tiles?.stats?.loaded ?? 0) * 100_003 + (tiles?.visibleTiles?.size ?? 0)
     const exaggeration = terrain?.exaggeration ?? 1
     const tilesChanged = tileCount !== this.lastTerrainTileCount || loading !== this.terrainWasLoading || exaggeration !== this.lastTerrainExaggeration
+
     this.lastTerrainExaggeration = exaggeration
     if (changed || tilesChanged || this.earth.view.transitioning) this.frame.sceneVersion++
+
     this.terrainWasLoading = loading
     this.lastTerrainTileCount = tileCount
   }
 
   protected prepareFrame(): boolean {
     const earthCamera = this.earth.camera
+
     if (!earthCamera.ready) return false
+
     const camera = earthCamera.camera!
+
     camera.updateMatrixWorld()
     const frame = this.frame
+
     frame.camera = camera
     frame.cameraPosition.setFromMatrixPosition(camera.matrixWorld)
     frame.cameraForward.set(0, 0, -1).transformDirection(camera.matrixWorld)
@@ -220,6 +245,7 @@ export class ScreenOverlay {
     frame.heightPixels = earthCamera.viewportHeightPixels
     frame.onFlatMap = earthCamera.onFlatMap
     frame.timeMilliseconds = performance.now()
+
     return true
   }
 }
@@ -233,25 +259,34 @@ export class ScreenOverlay {
  */
 export const startTerrainCheck = (frame: ScreenOverlayFrame, state: TerrainCheckState, intervalMilliseconds = TERRAIN_CHECK_INTERVAL_MILLISECONDS): boolean => {
   if (state.lastCheckSceneVersion === frame.sceneVersion) return false
+
   const waitMilliseconds = intervalMilliseconds - (frame.timeMilliseconds - state.lastCheckMilliseconds)
+
   if (waitMilliseconds > 0) {
     frame.followUpDelayMilliseconds = Math.min(frame.followUpDelayMilliseconds, waitMilliseconds)
+
     return false
   }
+
   // Out of budget: the next frame serves the next items in turn, at once.
   if (!takeRaycast(frame)) {
     frame.followUpDelayMilliseconds = 0
+
     return false
   }
+
   state.lastCheckMilliseconds = frame.timeMilliseconds
   state.lastCheckSceneVersion = frame.sceneVersion
+
   return true
 }
 
 /** Takes one terrain raycast from the frame's budget. False when the budget is spent: try next frame. */
 const takeRaycast = (frame: ScreenOverlayFrame): boolean => {
   if (frame.raycastsLeft <= 0) return false
+
   frame.raycastsLeft--
+
   return true
 }
 
@@ -265,11 +300,14 @@ const viewPoint = new Vector3()
  */
 export const sceneToScreen = (frame: ScreenOverlayFrame, point: Vector3, target: ScreenPosition): boolean => {
   const camera = frame.camera
+
   viewPoint.copy(point).applyMatrix4(camera.matrixWorldInverse)
   const inFront = viewPoint.z < 0
+
   viewPoint.applyMatrix4(camera.projectionMatrix)
   target.xPixels = ((viewPoint.x + 1) / 2) * frame.widthPixels
   target.yPixels = ((1 - viewPoint.y) / 2) * frame.heightPixels
+
   return inFront
 }
 
@@ -294,17 +332,23 @@ const toPoint = new Vector3()
  */
 export const isBehindTerrain = (frame: ScreenOverlayFrame, point: Vector3, toleranceMeters: number): boolean => {
   const terrain = frame.earth.terrain
+
   if (terrain === null || frame.earth.view.morph !== 0) return false
+
   toPoint.subVectors(point, frame.cameraPosition)
   const distance = toPoint.length()
+
   if (distance <= toleranceMeters) return false
+
   raycaster.ray.set(frame.cameraPosition, toPoint.divideScalar(distance))
   raycaster.near = 0
   raycaster.far = distance - toleranceMeters
   hits.length = 0
   raycaster.intersectObject(terrain.object, true, hits)
   const hidden = hits.length > 0
+
   hits.length = 0
+
   return hidden
 }
 
@@ -324,6 +368,7 @@ export const localHeadingAndPitch = (
   latitudeDegrees: number,
 ): { headingDegrees: number; pitchDegrees: number } => {
   const view = frame.earth.view
+
   if (frame.onFlatMap) {
     east.setFromMatrixColumn(view.anchorFrame, 0)
     north.setFromMatrixColumn(view.anchorFrame, 1)
@@ -331,7 +376,9 @@ export const localHeadingAndPitch = (
   } else {
     WGS84_ELLIPSOID.getEastNorthUpAxes(MathUtils.degToRad(latitudeDegrees), MathUtils.degToRad(longitudeDegrees), east, north, up)
   }
+
   const { headingRadians, pitchRadians } = headingAndPitch(frame.cameraForward, frame.cameraUp, east, north, up)
+
   return { headingDegrees: MathUtils.radToDeg(headingRadians), pitchDegrees: MathUtils.radToDeg(pitchRadians) }
 }
 
@@ -357,16 +404,21 @@ const layers = new WeakMap<HTMLElement, { element: HTMLElement; users: number }>
  */
 export const acquireScreenLayer = (container: HTMLElement): HTMLElement => {
   const existing = layers.get(container)
+
   if (existing !== undefined) {
     existing.users++
+
     return existing.element
   }
+
   holdContainerPosition(container)
   const element = container.ownerDocument.createElement('div')
+
   element.setAttribute('data-earthkit-anchors', '')
   Object.assign(element.style, { position: 'absolute', inset: '0', zIndex: '1', overflow: 'hidden', pointerEvents: 'none' })
   container.append(element)
   layers.set(container, { element, users: 1 })
+
   return element
 }
 
@@ -385,8 +437,11 @@ export const acquireScreenLayer = (container: HTMLElement): HTMLElement => {
  */
 export const releaseScreenLayer = (container: HTMLElement): void => {
   const layer = layers.get(container)
+
   if (layer === undefined) return
+
   if (--layer.users > 0) return
+
   layer.element.remove()
   layers.delete(container)
   releaseContainerPosition(container)

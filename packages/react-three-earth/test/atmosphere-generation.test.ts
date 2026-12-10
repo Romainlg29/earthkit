@@ -15,6 +15,7 @@ describe('GenerationPacer', () => {
 
   it('fits batches to the budget from the measured cost per weight', () => {
     const pacer = new GenerationPacer(4)
+
     pacer.maximumGrowth = Infinity
     pacer.observe(10, 1) // 0.1 ms per weight
     expect(pacer.plan([10, 10, 10, 10, 10, 10], 0)).toBe(4) // 4 × 1 ms fits, 5 does not
@@ -24,18 +25,21 @@ describe('GenerationPacer', () => {
 
   it('always runs at least one unit, however costly', () => {
     const pacer = new GenerationPacer(4)
+
     pacer.observe(1, 100)
     expect(pacer.plan([5, 5], 0)).toBe(1)
   })
 
   it('grows batches at most by maximumGrowth over the last measured one', () => {
     const pacer = new GenerationPacer(1000)
+
     pacer.observe(1, 1e-9) // a fence that signalled almost at once
     expect(pacer.plan(new Array(100).fill(1), 0)).toBe(2)
   })
 
   it('never plans a batch heavier than maximumWeight', () => {
     const pacer = new GenerationPacer(1000)
+
     pacer.maximumGrowth = Infinity
     pacer.maximumWeight = 25
     pacer.observe(10, 1e-9)
@@ -44,6 +48,7 @@ describe('GenerationPacer', () => {
 
   it('follows a costlier measurement at once and a cheaper one gradually', () => {
     const pacer = new GenerationPacer(4)
+
     pacer.observe(1, 1)
     pacer.observe(1, 3)
     expect(pacer.millisecondsPerWeight).toBe(3)
@@ -53,6 +58,7 @@ describe('GenerationPacer', () => {
 
   it('ignores empty batches and invalid times', () => {
     const pacer = new GenerationPacer(4)
+
     pacer.observe(0, 5)
     pacer.observe(1, Number.NaN)
     pacer.observe(1, 0) // no slower than the waiter's own latency
@@ -61,6 +67,7 @@ describe('GenerationPacer', () => {
   })
   it('estimates the remaining GPU time once a batch is measured', () => {
     const pacer = new GenerationPacer(4)
+
     expect(pacer.estimateRemaining([10, 10, 10], 0)).toBe(Infinity)
     pacer.observe(10, 1) // 0.1 ms per weight
     expect(pacer.estimateRemaining([10, 10, 10], 1)).toBeCloseTo(2)
@@ -71,19 +78,23 @@ describe('GenerationPacer', () => {
 describe('createAtmosphereCacheKey', () => {
   it('is equal for equal parameters and differs when any parameter or the storage type does', () => {
     const key = createAtmosphereCacheKey(new AtmosphereParameters(), true)
+
     expect(createAtmosphereCacheKey(new AtmosphereParameters(), true)).toBe(key)
     expect(createAtmosphereCacheKey(new AtmosphereParameters(), false)).not.toBe(key)
     expect(createAtmosphereCacheKey(AtmosphereParameters.create({ mieScaleHeightMeters: 1500 }), true)).not.toBe(key)
     const resized = new AtmosphereParameters()
+
     resized.textureSizesTexels.scatteringAltitude = 16
     expect(createAtmosphereCacheKey(resized, true)).not.toBe(key)
     const recoloured = new AtmosphereParameters()
+
     recoloured.groundAlbedo.x = 0.3
     expect(createAtmosphereCacheKey(recoloured, true)).not.toBe(key)
   })
 
   it('keeps the keys of iterated textures cached before multipleScattering existed, and tells the approximation apart', () => {
     const key = createAtmosphereCacheKey(AtmosphereParameters.create({ multipleScattering: 'iterated' }), true)
+
     expect(key).not.toContain('multipleScattering')
     expect(createAtmosphereCacheKey(new AtmosphereParameters(), true)).not.toBe(key)
     expect(createAtmosphereCacheKey(AtmosphereParameters.create({ multipleScattering: 'approximated' }), true)).toBe(
@@ -122,6 +133,7 @@ describe('isPlausible', () => {
     expect(isPlausible({ ...valid(), irradiance: new Float32Array([0, Number.POSITIVE_INFINITY, 0, 1]) })).toBe(false)
     expect(isPlausible({ ...valid(), scattering: new Uint16Array([0x3c00, 0, 0, 0, 0xbc00]) })).toBe(false) // odd tail
     const unaligned = new Uint16Array(new ArrayBuffer(12), 2, 5)
+
     unaligned.set([0x3c00, 0, 0, 0, 0x7c00])
     expect(isPlausible({ ...valid(), scattering: unaligned })).toBe(false)
     unaligned[4] = 0x3c00
@@ -138,6 +150,7 @@ describe('ATMOSPHERE_PRECOMPUTE_VERSION', () => {
 
   it('is reviewed whenever the code that generates the lookup textures changes', () => {
     const source = [modelSource, precomputeSource, texturesSource].map(text => text.replaceAll('\r\n', '\n')).join('\n')
+
     expect({ version: ATMOSPHERE_PRECOMPUTE_VERSION, sourceHash: hashString(source) }).toEqual(recorded)
   })
 })

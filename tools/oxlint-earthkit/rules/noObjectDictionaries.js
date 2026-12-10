@@ -9,7 +9,9 @@ const isObjectCreateNull = node =>
 /** The name a member's object goes by: `table` for `table[key]`, `cache` for `this.cache[key]`. */
 const holderName = member => {
   const { object } = member
+
   if (object.type === 'Identifier') return object.name
+
   return object.type === 'MemberExpression' && !object.computed && object.object.type === 'ThisExpression' ? object.property.name : undefined
 }
 
@@ -26,7 +28,9 @@ export const noObjectDictionaries = defineRule(
     const declare = (id, annotationOrNull, init) => {
       const annotation = annotationOrNull ?? undefined
       const name = id?.type === 'Identifier' ? id.name : id?.type === 'PrivateIdentifier' ? undefined : id?.name
+
       if (name === undefined) return
+
       const isDictionary =
         (annotation !== undefined &&
           dictionaryType.test(
@@ -37,16 +41,22 @@ export const noObjectDictionaries = defineRule(
           )) ||
         (init?.type === 'ObjectExpression' && init.properties.length === 0 && annotation === undefined) ||
         isObjectCreateNull(init)
+
       if (isDictionary) dictionaries.add(name)
     }
     const use = (node, member) => {
       if (member.type === 'MemberExpression' && member.computed) uses.push({ node, name: holderName(member) })
     }
+
     return {
       VariableDeclarator: node => declare(node.id, node.id.typeAnnotation, node.init),
       Identifier(node) {
-        if (node.typeAnnotation && /^(?:FunctionDeclaration|FunctionExpression|ArrowFunctionExpression|TSEmptyBodyFunctionExpression)$/.test(node.parent?.type))
+        if (
+          node.typeAnnotation &&
+          /^(?:FunctionDeclaration|FunctionExpression|ArrowFunctionExpression|TSEmptyBodyFunctionExpression)$/.test(node.parent?.type)
+        ) {
           declare(node, node.typeAnnotation, undefined)
+        }
       },
       PropertyDefinition: node => declare(node.key, node.typeAnnotation, node.value ?? undefined),
       AssignmentExpression: node => use(node, node.left),

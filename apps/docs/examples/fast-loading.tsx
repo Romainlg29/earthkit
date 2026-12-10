@@ -26,6 +26,7 @@ const IMAGERY_URL = 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/
 /** Whether the first view has loaded: tiles, imagery, shaders and the sky's lookup textures. */
 const LoadingStatus = () => {
   const loaded = useEarthLoaded()
+
   return <span>{loaded ? 'Loaded' : 'Loading the view…'}</span>
 }
 
@@ -40,6 +41,7 @@ const ExportButton = () => {
     try {
       const file = await atmosphere.exportTextures() // waits until the textures are ready
       const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([file])), download: 'atmosphere.bin.gz' })
+
       link.click()
       setTimeout(() => URL.revokeObjectURL(link.href), 1000) // some browsers read it after the click returns
     } catch (failure) {
@@ -49,6 +51,7 @@ const ExportButton = () => {
       setBusy(false)
     }
   }
+
   return (
     <>
       <button type="button" onClick={() => void save()} disabled={busy}>

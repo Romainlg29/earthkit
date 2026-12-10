@@ -123,11 +123,13 @@ const clampFraction = (value: number): number => {
 
 const validateFraction = (value: number, what: string): number => {
   if (!Number.isFinite(value)) throw new Error(`Compare: ${what} must be a number from 0 to 1, not ${String(value)}.`)
+
   return clampFraction(value)
 }
 
 const validateOrientation = (value: CompareOrientation): CompareOrientation => {
   if (value !== 'vertical' && value !== 'horizontal') throw new Error(`Compare: orientation must be 'vertical' or 'horizontal', not ${JSON.stringify(value)}.`)
+
   return value
 }
 
@@ -187,6 +189,7 @@ export class Compare extends EventDispatcher<CompareEventMap> implements EarthPl
       after: [],
     }
     for (const imagery of before) this.addImagery(imagery, 'before')
+
     for (const imagery of after) this.addImagery(imagery, 'after')
   }
 
@@ -198,6 +201,7 @@ export class Compare extends EventDispatcher<CompareEventMap> implements EarthPl
   /** Calls `listener` after every change. Returns a function that removes it. */
   subscribe = (listener: CompareStateListener): (() => void) => {
     this.listeners.add(listener)
+
     return () => this.listeners.delete(listener)
   }
 
@@ -212,7 +216,9 @@ export class Compare extends EventDispatcher<CompareEventMap> implements EarthPl
   /** Moves the line, from 0 to 1 of the canvas's width (or height); values outside are clamped. */
   setPosition(positionFraction: number, input: CompareInput = 'code'): void {
     const next = validateFraction(positionFraction, 'positionFraction')
+
     if (next === this.state.positionFraction) return
+
     this.setState({ positionFraction: next })
     this.dispatchEvent({ type: 'slide', positionFraction: next, input })
   }
@@ -223,7 +229,9 @@ export class Compare extends EventDispatcher<CompareEventMap> implements EarthPl
    */
   setPositionFromScreen(screen: { xPixels: number; yPixels: number }, input: CompareInput = 'code'): void {
     const length = this.canvasLength()
+
     if (length <= 0) return
+
     this.setPosition((this.state.orientation === 'vertical' ? screen.xPixels : screen.yPixels) / length, input)
   }
 
@@ -233,6 +241,7 @@ export class Compare extends EventDispatcher<CompareEventMap> implements EarthPl
 
   set orientation(value: CompareOrientation) {
     if (validateOrientation(value) === this.state.orientation) return
+
     this.setState({ orientation: value })
   }
 
@@ -243,6 +252,7 @@ export class Compare extends EventDispatcher<CompareEventMap> implements EarthPl
   /** While true, the line follows the pointer over the map. */
   set followPointer(value: boolean) {
     if (value === this.state.followPointer) return
+
     this.setState({ followPointer: value })
     this.updatePointerListener()
   }
@@ -250,13 +260,16 @@ export class Compare extends EventDispatcher<CompareEventMap> implements EarthPl
   /** Shows `imagery` on one side only. A layer already on the other side moves. Takes effect at once when installed. */
   addImagery(imagery: Imagery, side: CompareSide): void {
     const other = side === 'before' ? 'after' : 'before'
+
     if (this.state[side].includes(imagery)) return
+
     this.setState({ [other]: this.state[other].filter(layer => layer !== imagery), [side]: [...this.state[side], imagery] })
   }
 
   /** Shows `imagery` on the whole canvas again. */
   removeImagery(imagery: Imagery): void {
     if (!this.state.before.includes(imagery) && !this.state.after.includes(imagery)) return
+
     this.setState({ before: this.state.before.filter(layer => layer !== imagery), after: this.state.after.filter(layer => layer !== imagery) })
   }
 
@@ -276,8 +289,10 @@ export class Compare extends EventDispatcher<CompareEventMap> implements EarthPl
    * ```
    */
   attachHandle(element: HTMLElement, { label = DEFAULT_LABEL }: AttachHandleOptions = {}): () => void {
-    if (this.handles.has(element))
+    if (this.handles.has(element)) {
       throw new Error('Compare: this element is already a handle. Call the function attachHandle returned before attaching it again.')
+    }
+
     const previous = {
       role: element.getAttribute('role'),
       tabIndex: element.getAttribute('tabindex'),
@@ -285,9 +300,12 @@ export class Compare extends EventDispatcher<CompareEventMap> implements EarthPl
       touchAction: element.style.touchAction,
       pointerEvents: element.style.pointerEvents,
     }
+
     element.setAttribute('role', 'slider')
     if (previous.tabIndex === null) element.tabIndex = 0
+
     if (previous.label === null && !element.hasAttribute('aria-labelledby')) element.setAttribute('aria-label', label)
+
     element.style.touchAction = 'none'
     this.handles.add(element)
     this.updateHandle(element)
@@ -297,22 +315,29 @@ export class Compare extends EventDispatcher<CompareEventMap> implements EarthPl
     const clientAlong = (event: PointerEvent, vertical: boolean) => (vertical ? event.clientX : event.clientY)
     const endDrag = () => {
       if (drag === null) return
+
       if (element.hasPointerCapture?.(drag.pointerId)) element.releasePointerCapture(drag.pointerId)
+
       drag = null
       this.activeDrags--
       if (this.activeDrags === 0) this.setState({ dragging: false })
+
       this.dispatchEvent({ type: 'slideend', positionFraction: this.state.positionFraction })
     }
     const onPointerDown = (event: PointerEvent) => {
       if (drag !== null || (event.pointerType === 'mouse' && event.button !== 0)) return
+
       // Measured once per drag: the canvas's size, else the handle's container (before the first frame).
       const container = element.offsetParent ?? element.parentElement
       const length = this.canvasLength() || (this.state.orientation === 'vertical' ? container?.clientWidth : container?.clientHeight) || 0
+
       if (length <= 0) return
+
       event.preventDefault()
       event.stopPropagation()
       element.setPointerCapture?.(event.pointerId)
       const vertical = this.state.orientation === 'vertical'
+
       drag = { pointerId: event.pointerId, vertical, startClient: clientAlong(event, vertical), startFraction: this.state.positionFraction, length }
       this.activeDrags++
       this.setState({ dragging: true })
@@ -320,11 +345,13 @@ export class Compare extends EventDispatcher<CompareEventMap> implements EarthPl
     }
     const onPointerMove = (event: PointerEvent) => {
       if (drag === null || event.pointerId !== drag.pointerId) return
+
       event.stopPropagation()
       this.setPosition(drag.startFraction + (clientAlong(event, drag.vertical) - drag.startClient) / drag.length, 'drag')
     }
     const onPointerEnd = (event: PointerEvent) => {
       if (drag === null || event.pointerId !== drag.pointerId) return
+
       endDrag()
     }
     const onKeyDown = (event: KeyboardEvent) => {
@@ -346,12 +373,15 @@ export class Compare extends EventDispatcher<CompareEventMap> implements EarthPl
           End: horizontal ? 0 : 1,
         } as Record<string, number>
       )[event.key]
+
       if (next === undefined) return
+
       // The arrows move the map too (keyboard controls): this key is the slider's.
       event.preventDefault()
       event.stopPropagation()
       this.setPosition(next, 'keyboard')
     }
+
     element.addEventListener('pointerdown', onPointerDown)
     element.addEventListener('pointermove', onPointerMove)
     element.addEventListener('pointerup', onPointerEnd)
@@ -361,6 +391,7 @@ export class Compare extends EventDispatcher<CompareEventMap> implements EarthPl
 
     return () => {
       if (!this.handles.delete(element)) return
+
       element.removeEventListener('pointerdown', onPointerDown)
       element.removeEventListener('pointermove', onPointerMove)
       element.removeEventListener('pointerup', onPointerEnd)
@@ -372,6 +403,7 @@ export class Compare extends EventDispatcher<CompareEventMap> implements EarthPl
       restoreAttribute(element, 'tabindex', previous.tabIndex)
       restoreAttribute(element, 'aria-label', previous.label)
       for (const name of ['aria-valuemin', 'aria-valuemax', 'aria-valuenow', 'aria-valuetext', 'aria-orientation']) element.removeAttribute(name)
+
       element.style.touchAction = previous.touchAction
       element.style.pointerEvents = previous.pointerEvents
       element.style.removeProperty(COMPARE_POSITION_PROPERTY)
@@ -391,6 +423,7 @@ export class Compare extends EventDispatcher<CompareEventMap> implements EarthPl
 
   inspect(): unknown {
     const { orientation, positionFraction, followPointer, dragging, before, after } = this.state
+
     return { orientation, positionFraction, followPointer, dragging, beforeLayers: before.length, afterLayers: after.length }
   }
 
@@ -398,7 +431,9 @@ export class Compare extends EventDispatcher<CompareEventMap> implements EarthPl
     this.state = { ...this.state, ...change }
     this.applyClips()
     for (const handle of this.handles) this.updateHandle(handle)
+
     for (const listener of [...this.listeners]) listener(this.state)
+
     this.dispatchEvent({ type: 'change', state: this.state })
   }
 
@@ -417,6 +452,7 @@ export class Compare extends EventDispatcher<CompareEventMap> implements EarthPl
             [after, 'bottom'],
           ]
     const listed = new Set<Imagery>()
+
     if (installed) {
       for (const [layers, side] of sides) {
         for (const imagery of layers) {
@@ -426,11 +462,14 @@ export class Compare extends EventDispatcher<CompareEventMap> implements EarthPl
         }
       }
     }
+
     for (const imagery of this.clipped) {
       if (listed.has(imagery)) continue
+
       imagery.screenClip = null
       this.clipped.delete(imagery)
     }
+
     this.earth?.requestFrame()
   }
 
@@ -439,6 +478,7 @@ export class Compare extends EventDispatcher<CompareEventMap> implements EarthPl
     // A slider's value grows to the right, or upwards: from the bottom edge for a horizontal line.
     const value = orientation === 'vertical' ? positionFraction : 1 - positionFraction
     const percent = Math.round(value * 1000) / 10
+
     element.setAttribute('aria-valuemin', '0')
     element.setAttribute('aria-valuemax', '100')
     element.setAttribute('aria-valuenow', String(percent))
@@ -454,22 +494,29 @@ export class Compare extends EventDispatcher<CompareEventMap> implements EarthPl
   /** The canvas's width (vertical line) or height, in CSS pixels; 0 before the first frame. */
   protected canvasLength(): number {
     const camera = this.earth?.camera
+
     if (camera === undefined) return 0
+
     return this.state.orientation === 'vertical' ? camera.viewportWidthPixels : camera.viewportHeightPixels
   }
 
   protected updatePointerListener(): void {
     const wanted = this.earth !== null && this.state.followPointer
+
     if (wanted === (this.removePointerListener !== null)) return
+
     if (!wanted) {
       this.removePointerListener?.()
       this.removePointerListener = null
+
       return
     }
+
     const earth = this.earth!
     const listener = ({ screen }: { screen: { xPixels: number; yPixels: number } }) => {
       if (!this.state.dragging) this.setPositionFromScreen(screen, 'pointer')
     }
+
     earth.addEventListener('pointermove', listener)
     this.removePointerListener = () => earth.removeEventListener('pointermove', listener)
   }

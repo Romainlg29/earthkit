@@ -26,6 +26,7 @@ const COVERAGE = [
 /** A global cloud layer seen from orbit, lit by the sun and hazed by the atmosphere. Drag to the terminator. */
 export default function CloudLayer() {
   const [coverage, setCoverage] = useState(0.45)
+
   return (
     <EarthProvider initialView={{ center: [-20, 30], zoom: 3.2, headingDegrees: 0, pitchDegrees: -60 }}>
       <Canvas

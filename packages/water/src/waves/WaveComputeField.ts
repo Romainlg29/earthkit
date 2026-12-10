@@ -122,6 +122,7 @@ export class WaveComputeField {
     const layers = field.cascades.length
     const cells = size * size
     const count = cells * layers
+
     this.surfaceTexture = createStorageTexture(size, layers, true)
     this.foldTexture = createStorageTexture(size, layers, false)
     this.foamTexture = createStorageTexture(size, layers, true)
@@ -163,6 +164,7 @@ export class WaveComputeField {
       // D itself: -i kx/|k| h east plus i times -i ky/|k| h north, packed as one complex value.
       const displacementReal = kx.mul(heightImaginary).add(ky.mul(heightReal)).mul(wave.w)
       const displacementImaginary = ky.mul(heightImaginary).sub(kx.mul(heightReal)).mul(wave.w)
+
       return [
         vec4(
           ky.negate().mul(heightReal).sub(kx.mul(heightImaginary)),
@@ -206,6 +208,7 @@ export class WaveComputeField {
       )
       let foam: Node = float(0)
       let bubbles: Node = float(0)
+
       for (let rowStep = 0; rowStep < 4; rowStep++) {
         const rowStart = start
           .add(
@@ -217,20 +220,25 @@ export class WaveComputeField {
           .toVar()
         let foamRow: Node = float(0)
         let bubbleRow: Node = float(0)
+
         for (let columnStep = 0; columnStep < 4; columnStep++) {
           const value = this.foam.element(rowStart.add(columns[columnStep]!)).toVar()
+
           foamRow = (foamRow as Node<'float'>).add(value.x.mul(foamColumns[columnStep]!))
           bubbleRow = (bubbleRow as Node<'float'>).add(value.y.mul(bubbleColumns[columnStep]!))
         }
+
         foam = (foam as Node<'float'>).add((foamRow as Node<'float'>).mul(foamRows[rowStep]!))
         bubbles = (bubbles as Node<'float'>).add((bubbleRow as Node<'float'>).mul(bubbleRows[rowStep]!))
       }
+
       return vec2(foam as Node<'float'>, bubbles as Node<'float'>) as unknown as Node<'vec2'>
     }
 
     // What the column pass leaves of the cell `index`, (column, row) of `cascade`: the three textures and the foam.
     const resolve = (index: Node<'int'>, cascade: Node<'int'>, column: Node<'int'>, row: Node<'int'>, [value, folded]: Lanes): void => {
       const texel = ivec2(column, row)
+
       storageTexture(this.surfaceTexture, texel, value).depth(cascade).toStack()
       storageTexture(this.foldTexture, texel, folded).depth(cascade).toStack()
       // This cascade's own Jacobian: its crests break where it folds, past its own spread (see foam.ts).
@@ -246,6 +254,7 @@ export class WaveComputeField {
       const carried = gatherFoam(cascade, column, row)
       const foam = max(carried.x.mul(this.foamKept), breaking)
       const bubbles = max(carried.y.mul(this.bubblesKept), breaking)
+
       this.foam.element(int(count).sub(this.foamReadOffset).add(index)).assign(vec2(foam, bubbles))
       storageTexture(this.foamTexture, texel, vec4(foam, folded.x, bubbles, value.x.mul(value.x).add(value.y.mul(value.y))))
         .depth(cascade)
@@ -264,11 +273,14 @@ export class WaveComputeField {
         lanes: 2,
         load: (along, line) => {
           const at = line.element(along)
+
           if (horizontal) return advance(at.toVar() as unknown as Node<'int'>)
+
           return [surface.element(at) as unknown as Node<'vec4'>, fold.element(at) as unknown as Node<'vec4'>]
         },
         store: (position, values, line) => {
           const at = line.element(position)
+
           if (horizontal) {
             surface.element(at).assign(values[0]!)
             fold.element(at).assign(values[1]!)
@@ -287,12 +299,15 @@ export class WaveComputeField {
         const node = storageTexture(texture)
           .setMipLevel(level - 1)
           .toReadOnly()
+
         // Its own binding: merged by the texture with the write below, it would bind that level, write-only.
         ;(node as unknown as { mergeable: boolean }).mergeable = false
+
         return node
       }
       const surfaceAbove = source(this.surfaceTexture)
       const foamAbove = source(this.foamTexture)
+
       return Fn(() => {
         const index = instanceIndex.toInt()
         const cascade = index.div(side * side).toVar()
@@ -301,6 +316,7 @@ export class WaveComputeField {
         const row = within.div(side).toVar()
         const mean = (above: typeof surfaceAbove): Node<'vec4'> => {
           let sum: Node = vec4(0)
+
           for (const [dx, dy] of [
             [0, 0],
             [1, 0],
@@ -309,9 +325,11 @@ export class WaveComputeField {
           ] as const) {
             sum = (sum as Node<'vec4'>).add(above.load(ivec2(column.mul(2).add(dx), row.mul(2).add(dy))).depth(cascade))
           }
+
           return (sum as Node<'vec4'>).mul(0.25) as unknown as Node<'vec4'>
         }
         const texel = ivec2(column, row)
+
         storageTexture(this.surfaceTexture, texel, mean(surfaceAbove)).depth(cascade).setMipLevel(level).toStack()
         storageTexture(this.foamTexture, texel, mean(foamAbove)).depth(cascade).setMipLevel(level).toStack()
       })().compute(side * side * layers, [Math.min(64, side * side)])
@@ -339,19 +357,23 @@ export class WaveComputeField {
       this.waves.value.needsUpdate = true
       this.uploadedDispersionVersion = this.field.dispersionVersion
     }
+
     if (this.uploadedVersion !== this.field.seaStateVersion) {
       this.field.writeSpectrum(this.spectrum.value.array as Float32Array)
       this.spectrum.value.needsUpdate = true
       const spreads = this.cascadeSpreads.value.array as Float32Array
+
       this.field.cascades.forEach((cascade, index) => {
         spreads[index] = Math.sqrt(cascade.meanSquareSlope)
       })
       this.cascadeSpreads.value.needsUpdate = true
       this.uploadedVersion = this.field.seaStateVersion
     }
+
     this.periodShare.value = (timeSeconds % WAVE_REPEAT_PERIOD_SECONDS) / WAVE_REPEAT_PERIOD_SECONDS
     const deltaSeconds = this.lastTimeSeconds === null ? null : timeSeconds - this.lastTimeSeconds
     const stepSeconds = foamStepSeconds(deltaSeconds)
+
     this.foamKept.value = foamKept(deltaSeconds)
     this.bubblesKept.value = foamKept(deltaSeconds, WAVE_BUBBLE_LIFETIME_SECONDS)
     this.foamBackTraceMeters.value.copy(this.foamDriftMetersPerSecond).multiplyScalar(stepSeconds)
@@ -360,10 +382,12 @@ export class WaveComputeField {
     const bubbleTarget = foamDiffusionWeight(WAVE_BUBBLE_SPREAD_SHARE * size, WAVE_BUBBLE_LIFETIME_SECONDS, stepSeconds)
     const diffusion = this.cascadeDiffusionWeights.value.array as Float32Array
     const backTrace = this.foamBackTraceMeters.value
+
     this.field.cascades.forEach((cascade, index) => {
       const texelsPerMeter = size / cascade.lengthMeters
       const east = foamTraceFraction(backTrace.x * texelsPerMeter)
       const north = foamTraceFraction(backTrace.y * texelsPerMeter)
+
       diffusion[index * 4] = foamResampledDiffusionWeight(foamTarget, east)
       diffusion[index * 4 + 1] = foamResampledDiffusionWeight(foamTarget, north)
       diffusion[index * 4 + 2] = foamResampledDiffusionWeight(bubbleTarget, east)
@@ -384,7 +408,9 @@ export class WaveComputeField {
 
   dispose(): void {
     for (const kernel of this.kernels) kernel.dispose()
+
     for (const buffer of this.buffers) buffer.value.dispose()
+
     this.surfaceTexture.dispose()
     this.foldTexture.dispose()
     this.foamTexture.dispose()
@@ -407,6 +433,7 @@ type Lanes = [surface: Node<'vec4'>, fold: Node<'vec4'>]
  */
 export const foamKept = (deltaSeconds: number | null, lifetimeSeconds = WAVE_FOAM_LIFETIME_SECONDS): number => {
   if (deltaSeconds === null || !(deltaSeconds >= 0)) return 0
+
   return Math.exp(-foamStepSeconds(deltaSeconds) / lifetimeSeconds)
 }
 
@@ -419,6 +446,7 @@ const nodeArithmetic: FoamArithmetic<Node<'float'>> = {
 /** A half-float RGBA array texture of `layers` cascades, repeating; with its whole mip chain (which the field builds itself) when `mipmapped`. */
 const createStorageTexture = (size: number, layers: number, mipmapped: boolean): StorageArrayTexture => {
   const texture = new StorageArrayTexture(size, size, layers)
+
   texture.type = HalfFloatType
   texture.wrapS = RepeatWrapping
   texture.wrapT = RepeatWrapping
@@ -426,6 +454,7 @@ const createStorageTexture = (size: number, layers: number, mipmapped: boolean):
   texture.magFilter = LinearFilter
   // The levels are allocated, never generated by the renderer: `mipmapsAutoUpdate` stays false.
   texture.generateMipmaps = mipmapped
+
   return texture
 }
 

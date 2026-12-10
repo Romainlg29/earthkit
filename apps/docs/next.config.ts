@@ -73,6 +73,7 @@ const config: NextConfig = {
         ]),
       ),
     }
+
     return webpackConfig
   },
 }

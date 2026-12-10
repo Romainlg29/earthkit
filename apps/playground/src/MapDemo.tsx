@@ -104,7 +104,9 @@ const initialView: ViewMode = params.get('view') === '2d' ? '2d' : '3d'
 // and removes it at runtime (window.neonLabelsPlugin).
 const showNeonLabels = params.has('neon')
 const neonLabelsPlugin = neonLabels()
+
 if (showNeonLabels) Object.assign(window, { neonLabelsPlugin })
+
 const liveFixtures = useFixtures && params.get('test') === 'invalidate'
 // `?map=relief` (with `?fixtures`) adds a raster layer, colour relief and hillshade from Terrarium elevation tiles;
 // `?map=hillshade` the hillshade alone on mid-grey, for the seam check. `?map=labels` adds a dense grid of towns.
@@ -133,8 +135,11 @@ const symbolPlacement = params.get('symbols') === 'draped' ? 'draped' : 'screen'
 // `?map=buildings` (with `?fixtures`) adds 3D buildings on the fixture peak (-90°, 0°, 3900 m); `?extrusions=draped`
 // draws their footprints flat instead.
 const extrusionMode = params.get('extrusions') === 'draped' ? 'draped' : '3d'
-if (params.get('map') === 'vector' && mapStyleUrl === undefined)
+
+if (params.get('map') === 'vector' && mapStyleUrl === undefined) {
   console.warn('Set VITE_MAP_STYLE_URL in apps/playground/.env for ?map=vector; showing raster imagery.')
+}
+
 // The atmosphere's lookup textures are cached between page loads, in dev too: the cache key holds
 // ATMOSPHERE_PRECOMPUTE_VERSION, which a unit test makes you bump when the generating shaders change.
 // `?nocache` always generates them, for timing generation on a device.
@@ -205,15 +210,20 @@ const georefCorners = [
   [-89.985, -0.005],
   [-90.025, -0.01],
 ] as const
+
 if (georef !== null) Object.assign(window, { georefCorners })
+
 const PluginProvider = pluginProvider([
   ...(showSdfShapes ? [sdfShapesPlugin] : []),
   ...(showStyleLayerTypes && params.get('glow') !== 'late' ? styleLayerTypePlugins : []),
   ...(showEffects && params.get('effects') !== 'late' ? [effectPlugins.vignette, effectPlugins.selectionGlow] : []),
   ...(showNeonLabels && params.get('neon') !== 'late' ? [neonLabelsPlugin] : []),
 ])
+
 if (showStyleLayerTypes) Object.assign(window, { styleLayerTypePlugins })
+
 if (showEffects) Object.assign(window, { effectPlugins })
+
 // `?geojson` (with `?fixtures&map=vector`) adds app data through <GeoJsonSource>: an area, a route with a gradient and
 // clustered stations (src/geojson/). The browser check moves the area (`window.moveGeoJsonArea`) and queries clusters.
 const showGeoJson = params.has('geojson')
@@ -240,8 +250,10 @@ const readCameraView = (): CameraView => {
   // Empty or non-numeric fields keep their default
   const [longitudeDegrees, latitudeDegrees, heightMeters, distanceMeters, headingDegrees, pitchDegrees] = defaults.map((fallback, index) => {
     const value = Number.parseFloat(given[index] ?? '')
+
     return Number.isFinite(value) ? value : fallback
   }) as [number, number, number, number, number, number]
+
   return { center: [longitudeDegrees, latitudeDegrees, heightMeters], distanceMeters, headingDegrees, pitchDegrees }
 }
 
@@ -265,13 +277,16 @@ const InitialView = () => {
   const camera = useThree(state => state.camera)
   const renderer = useThree(state => state.renderer) as unknown as import('three/webgpu').WebGPURenderer
   const earth = useEarth()
+
   useLayoutEffect(() => {
     window.renderer = renderer
     // `?terrain=style` without `?camera`: the style's root view places the camera.
     if (rootStyle === undefined || params.has('camera')) setCameraView(camera, readCameraView())
+
     window.earth = earth // agents and tests read earth.inspect()
     window.camera = camera
   }, [camera, earth, renderer])
+
   return null
 }
 
@@ -317,6 +332,7 @@ const HoverLayer = () => {
 /** The `?hover` interactions: hover state on lakes, a pointer over lakes and roads, clicks logged. */
 const FeatureInteractions = () => {
   const earth = useEarth()
+
   // Layers of the style document have no <StyleLayer> to carry props, so they use the vanilla layer events.
   useEffect(() => {
     const { layerEvents } = earth
@@ -329,8 +345,10 @@ const FeatureInteractions = () => {
       layerEvents.addEventListener('pointerenter', event => void (window.hoveredFeatures = event.features), { layers: ['water'] }),
       layerEvents.addEventListener('pointerleave', () => void (window.hoveredFeatures = []), { layers: ['water'] }),
     ]
+
     return () => removals.forEach(remove => remove())
   }, [earth])
+
   return null
 }
 
@@ -340,17 +358,22 @@ const FeatureInteractions = () => {
  */
 const SdfShapes = () => {
   const peak: ElevatedTuple = useFixtures ? [-90, 0, 3900] : [138.7274, 35.3606, 3776]
+
   return <SdfShape plugin={sdfShapesPlugin} position={peak} halfSizeMeters={[480, 480, 1000]} distanceFunction={beacon} color="#ff5a1f" />
 }
 
 /** Plain lights for the atmosphere-off check, faded out on the flat map like the atmosphere's sun. */
 const PlainLights = () => {
   const [lights] = useState(() => ({ ambient: { current: null as { intensity: number } | null }, sun: { current: null as { intensity: number } | null } }))
+
   useEarthFrame(earth => {
     const lit = 1 - earth.view.morph
+
     if (lights.ambient.current) lights.ambient.current.intensity = 0.6 * lit
+
     if (lights.sun.current) lights.sun.current.intensity = 2 * lit
   })
+
   return (
     <>
       <ambientLight ref={lights.ambient as never} intensity={0.6} />
@@ -362,26 +385,36 @@ const PlainLights = () => {
 /** How the atmosphere's lookup textures were made, for reading timings off a phone. */
 const AtmosphereStatus = () => {
   const [text, setText] = useState('')
+
   useEffect(() => {
     const startMilliseconds = performance.now()
     const interval = setInterval(() => {
       const atmosphere = window.earth?.inspect().atmosphere
+
       if (atmosphere == null) return setText('')
+
       if (!atmosphere.ready) return setText(`Atmosphere: generating… ${((performance.now() - startMilliseconds) / 1000).toFixed(0)} s`)
+
       const seconds = ((atmosphere.generationTimeMilliseconds ?? 0) / 1000).toFixed(2)
+
       setText(`Atmosphere: ${atmosphere.loadedFromCache ? 'loaded from cache' : 'generated'} in ${seconds} s, ${atmosphere.generationFrames} frames`)
       clearInterval(interval)
     }, 250)
+
     return () => clearInterval(interval)
   }, [])
+
   return text === '' ? null : <div style={{ position: 'absolute', bottom: 8, left: 8, opacity: 0.8 }}>{text}</div>
 }
 
 export const MapDemo = () => {
   const [view, setView] = useState<ViewMode>(initialView)
+
   window.setView = setView // tests switch the view like the button does
   const [exaggeration, setExaggeration] = useState(initialExaggeration)
+
   window.setExaggeration = setExaggeration
+
   return (
     <>
       <EarthProvider date={date} view={view}>

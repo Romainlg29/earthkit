@@ -56,14 +56,18 @@ export class SymbolStateTexture {
   allocate(count: number): number {
     for (;;) {
       const index = this.free.findIndex(range => range.count >= count)
+
       if (index !== -1) {
         const range = this.free[index]!
         const start = range.start
+
         range.start += count
         range.count -= count
         if (range.count === 0) this.free.splice(index, 1)
+
         return start
       }
+
       this.grow()
     }
   }
@@ -71,18 +75,24 @@ export class SymbolStateTexture {
   /** Returns slots to the pool; they read as hidden until reused. */
   release(start: number, count: number): void {
     if (count <= 0) return
+
     this.data.fill(0, start * 4, (start + count) * 4)
     this.dirty = true
     let index = this.free.findIndex(range => range.start > start)
+
     if (index === -1) index = this.free.length
+
     this.free.splice(index, 0, { start, count })
     // Merge with the neighbours.
     const next = this.free[index + 1]
+
     if (start + count === next?.start) {
       this.free[index]!.count += next.count
       this.free.splice(index + 1, 1)
     }
+
     const previous = this.free[index - 1]
+
     if (previous !== undefined && previous.start + previous.count === start) {
       previous.count += this.free[index]!.count
       this.free.splice(index, 1)
@@ -92,14 +102,17 @@ export class SymbolStateTexture {
   write(slot: number, xPixels: number, yPixels: number, scale: number, opacity: number): void {
     const offset = slot * 4
     const data = this.data
+
     // Compared as stored: float32.
     if (
       data[offset] === Math.fround(xPixels) &&
       data[offset + 1] === Math.fround(yPixels) &&
       data[offset + 2] === Math.fround(scale) &&
       data[offset + 3] === Math.fround(opacity)
-    )
+    ) {
       return
+    }
+
     data[offset] = xPixels
     data[offset + 1] = yPixels
     data[offset + 2] = scale
@@ -109,6 +122,7 @@ export class SymbolStateTexture {
 
   hide(slot: number): void {
     if (this.data[slot * 4 + 3] === 0) return
+
     this.data[slot * 4 + 3] = 0
     this.dirty = true
   }
@@ -116,6 +130,7 @@ export class SymbolStateTexture {
   /** Sends the state to the GPU when a value changed since the last upload. */
   upload(): void {
     if (!this.dirty) return
+
     this.texture.needsUpdate = true
     this.dirty = false
   }
@@ -126,20 +141,24 @@ export class SymbolStateTexture {
 
   protected grow(): void {
     const previousCapacity = this.capacity
+
     this.rows *= 2
     const data = new Float32Array(this.capacity * 4)
+
     data.set(this.data)
     this.data = data
     this.texture.dispose()
     this.texture = this.createTexture()
     this.node.value = this.texture
     const last = this.free.at(-1)
+
     if (last !== undefined && last.start + last.count === previousCapacity) last.count += this.capacity - previousCapacity
     else this.free.push({ start: previousCapacity, count: this.capacity - previousCapacity })
   }
 
   protected createTexture(): DataTexture {
     const state = new DataTexture(this.data, SYMBOL_STATE_WIDTH, this.rows, RGBAFormat, FloatType)
+
     state.colorSpace = NoColorSpace
     state.minFilter = NearestFilter
     state.magFilter = NearestFilter
@@ -147,6 +166,7 @@ export class SymbolStateTexture {
     state.flipY = false
     state.name = 'MapStyleSymbolState'
     state.needsUpdate = true
+
     return state
   }
 }
@@ -160,6 +180,7 @@ export interface SymbolMeshUserData {
 
 const linearColor = (name: string) => {
   const color = attribute<'vec4'>(name, 'vec4')
+
   return vec4(sRGBTransferEOTF(color.rgb) as unknown as Node<'vec3'>, color.a)
 }
 
@@ -170,13 +191,16 @@ const linearColor = (name: string) => {
 const shadeWithEffect = (effect: SymbolEffectDefinition, inputs: SymbolEffectInputs): Node<'vec4'> => {
   try {
     const color = effect.shade(inputs) as unknown
+
     if (color !== null && typeof color === 'object' && (color as { isNode?: boolean }).isNode === true) return color as Node<'vec4'>
+
     console.error(
       `Symbol effect "${effect.name}": \`shade\` returned ${String(color)}, not a node; return a vec4 colour such as \`vec4(rgb, alpha)\`. Drawing the standard look.`,
     )
   } catch (error) {
     console.error(`Symbol effect "${effect.name}": \`shade\` threw; fix it in the plugin that registers it. Drawing the standard look.`, error)
   }
+
   return inputs.standardColor
 }
 
@@ -202,6 +226,7 @@ export const createSymbolMaterial = (
   compilationGroup: BackgroundCompilationGroup | true = true,
 ): MeshBasicNodeMaterial => {
   const material = new MeshBasicNodeMaterial({ transparent: true, blending: NormalBlending, depthTest: false, depthWrite: false, side: DoubleSide })
+
   material.name = effect === null ? 'MapStyleSymbols' : `MapStyleSymbols:${effect.name}`
   const viewport = uniform(viewportPixels.value).onRenderUpdate(() => viewportPixels.value) as unknown as Node<'vec2'>
   const slotBase = uniform(0).onObjectUpdate(
@@ -212,6 +237,7 @@ export const createSymbolMaterial = (
   ) as unknown as Node<'float'>
   const brightness = uniform(1).onRenderUpdate(() => luminance.value) as unknown as Node<'float'>
   const layerOpacity = uniform(1).onRenderUpdate(() => opacity.value) as unknown as Node<'float'>
+
   // The imagery layer's `screenClip`: labels outside the part of the canvas it keeps are cut off at the line.
   prepareScreenClipMask(
     material,
@@ -240,6 +266,7 @@ export const createSymbolMaterial = (
   const icon = labelState.xy.add(corner)
   const pixels = select(glyphIndex.lessThan(-1.5), icon, select(glyphIndex.lessThan(0), pointText, glyph.xy.add(turned)))
   const ndc = vec2(pixels.x.div(viewport.x).mul(2).sub(1), float(1).sub(pixels.y.div(viewport.y).mul(2)))
+
   // Hidden labels collapse outside the clip volume.
   material.vertexNode = vec4(select(labelState.w.greaterThan(0), ndc, vec2(4, 4)), 0, 1)
 
@@ -247,6 +274,7 @@ export const createSymbolMaterial = (
   const labelScale = varying(quadScale)
   const kind = varying(glyphIndex)
   const haloEdge = varying(max(float(GLYPH_EDGE).sub(attribute<'float'>('haloWidth', 'float').div(max(quadScale, float(1e-3)).mul(8))), float(0.05)))
+
   material.colorNode = Fn(() => {
     const uv = attribute<'vec2'>('atlasUv', 'vec2')
     const isIcon = kind.lessThan(-1.5)
@@ -284,12 +312,14 @@ export const createSymbolMaterial = (
     // A colour icon: its own colours (straight, linear), faded by icon-opacity (the fill colour's alpha).
     const straight = sRGBTransferEOTF(image.rgb.div(max(image.a, float(1 / 255)))) as unknown as Node<'vec3'>
     const colorIcon = vec4(straight.mul(brightness), image.a.mul(fill.a).mul(labelOpacity).mul(layerOpacity))
+
     return select(isColorIcon, colorIcon, sdfColor)
   })()
   // Drawn on screen every frame: the labels of a style added at runtime show once the shader has compiled, instead of a
   // frame stalling while the driver compiles it. Once a material of `compilationGroup` has been drawn, a new shader (a
   // later change, an effect's material) compiles at once, as before, so labels on screen never blink out.
   compileInBackground(material, { onlyBeforeFirstDraw: compilationGroup })
+
   return material
 }
 
@@ -298,10 +328,12 @@ export const createSymbolTileMesh = (symbols: SymbolMesh, material: MeshBasicNod
   const geometry = new BufferGeometry()
   const vertexCount = symbols.labelIndices.length
   const positions = new Float32Array(vertexCount * 3)
+
   for (let index = 0; index < vertexCount; index++) {
     positions[index * 3] = symbols.corners[index * 2]!
     positions[index * 3 + 1] = symbols.corners[index * 2 + 1]!
   }
+
   geometry.setAttribute('position', new BufferAttribute(positions, 3))
   geometry.setAttribute('atlasUv', new BufferAttribute(symbols.uvs, 2))
   geometry.setAttribute('labelIndex', new BufferAttribute(symbols.labelIndices, 1))
@@ -311,11 +343,13 @@ export const createSymbolTileMesh = (symbols: SymbolMesh, material: MeshBasicNod
   geometry.setAttribute('haloWidth', new BufferAttribute(symbols.haloWidths, 1))
   geometry.setIndex(new BufferAttribute(symbols.indices, 1))
   const mesh = new Mesh(geometry, material)
+
   mesh.name = 'MapStyleSymbolTile'
   mesh.frustumCulled = false
   mesh.matrixAutoUpdate = false
   mesh.renderOrder = 1_000_000
   // Screen-space quads: never a raycast hit (terrain queries raycast the scene graph).
   mesh.raycast = () => {}
+
   return mesh
 }

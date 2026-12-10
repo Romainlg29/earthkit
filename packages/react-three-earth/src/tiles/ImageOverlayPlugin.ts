@@ -150,6 +150,7 @@ export class ImageOverlayPlugin extends ImageOverlayPluginBase implements Overla
 
   constructor({ compositionBudgetMilliseconds, resolutionPixels, overlays = [], enableTileSplitting, shadings = null }: ImageOverlayPluginOptions = {}) {
     const options = { resolution: resolutionPixels, enableTileSplitting, overlays: [], renderer: null as never }
+
     super(options as ConstructorParameters<typeof ImageOverlayPluginBase>[0])
     this.shadings = shadings
     this.compositor = new ImageryCompositor({ budgetMilliseconds: compositionBudgetMilliseconds })
@@ -166,7 +167,9 @@ export class ImageOverlayPlugin extends ImageOverlayPluginBase implements Overla
     this.statistics.endFrame()
     const startMilliseconds = performance.now()
     const count = this.compositor.render(renderer)
+
     if (count === 0) return
+
     this.statistics.addTime('compositionMilliseconds', performance.now() - startMilliseconds)
     this.statistics.addTilesComposited(count)
     this.tiles?.dispatchEvent({ type: 'needs-render' })
@@ -211,6 +214,7 @@ export class ImageOverlayPlugin extends ImageOverlayPluginBase implements Overla
   /** Draws the draped layers plugins register (`earth.drapedLayers`) above every imagery overlay, now and later. */
   setDrapedLayers(registry: DrapedLayerRegistry | null): void {
     if (this.drapedLayers === registry) return
+
     this.unsubscribeDrapedLayers?.()
     this.unsubscribeDrapedLayers = null
     this.drapedLayers = registry
@@ -220,11 +224,13 @@ export class ImageOverlayPlugin extends ImageOverlayPluginBase implements Overla
       const removeValidator = registry.addValidator(({ id }) => {
         if (this.freeLayerSlots < 1) throw terrainFullError(`draped layer "${id}"`)
       })
+
       this.unsubscribeDrapedLayers = () => {
         unsubscribe()
         removeValidator()
       }
     }
+
     this.syncDrapedLayers()
   }
 
@@ -236,27 +242,36 @@ export class ImageOverlayPlugin extends ImageOverlayPluginBase implements Overla
   /** Draped regions waiting for, or in, a redraw after `invalidate`. Read every frame: no allocation. */
   get drapedRecompositionsPending(): number {
     let count = 0
+
     for (const overlay of this.drapedLayerOverlays.values()) count += overlay.recompositionsPending
+
     return count
   }
 
   protected syncDrapedLayers(): void {
     const layers = new Set(this.drapedLayers?.values() ?? [])
+
     for (const [layer, overlay] of this.drapedLayerOverlays) {
       if (layers.has(layer)) continue
+
       this.drapedLayerOverlays.delete(layer)
       this.deleteOverlay(overlay as never)
       overlay.dispose()
     }
+
     for (const layer of layers) {
       if (this.drapedLayerOverlays.has(layer)) continue
+
       if (this.freeLayerSlots < 1) {
         // Only on a terrain change: registration refuses layers past the slots.
         if (!this.refusedDrapedLayers.has(layer)) console.error(terrainFullError(`draped layer "${layer.id}"`).message)
+
         this.refusedDrapedLayers.add(layer)
         continue
       }
+
       const overlay = new DrapedLayerOverlay(layer)
+
       overlay.onTargetsResized = this.recountBytes
       this.drapedLayerOverlays.set(layer, overlay)
       this.addOverlay(overlay as never, DRAPED_LAYER_ORDER_START + layer.sequence)
@@ -265,24 +280,32 @@ export class ImageOverlayPlugin extends ImageOverlayPluginBase implements Overla
 
   override addOverlay(overlay: Parameters<ImageOverlayPluginBase['addOverlay']>[0], order?: number): void {
     if (this.overlays.includes(overlay)) return
+
     if (this.freeLayerSlots < 1) throw terrainFullError(overlay instanceof DrapedLayerOverlay ? `draped layer "${overlay.layer.id}"` : 'imagery source')
+
     // Imagery counts up below the draped layers, whenever it is added. A georeferenced picture is imagery drawn
     // the way a draped layer is.
     const isImagery = !(overlay instanceof DrapedLayerOverlay) || overlay instanceof GeoreferencedImageOverlay
+
     if (overlay instanceof GeoreferencedImageOverlay) overlay.onTargetsResized = this.recountBytes
+
     if (order === undefined && isImagery) {
       order = 0
       for (const other of this.overlays) {
         const otherOrder = this.overlayInfo.get(other)?.order ?? 0
+
         if (otherOrder < DRAPED_LAYER_ORDER_START) order = Math.max(order, otherOrder + 1)
       }
     }
+
     if (isGpuComposedOverlay(overlay)) overlay.compositor = this.compositor
+
     if (isStyleLayerTypeConsumer(overlay)) {
       this.styleLayerOverlays.add(overlay)
       overlay.setStyleLayerTypes(this.styleLayerTypes)
       overlay.setSymbolEffects(this.symbolEffects)
     }
+
     upstream.addOverlay.call(this, overlay, order ?? null)
   }
 
@@ -290,13 +313,17 @@ export class ImageOverlayPlugin extends ImageOverlayPluginBase implements Overla
     if (this.processQueue === null) {
       // Before the plugin joined a tiles renderer, upstream's clean-up would throw on its missing queue: only unlist it.
       const index = this.overlays.indexOf(overlay)
+
       if (index !== -1) this.overlays.splice(index, 1)
+
       this.overlayInfo.delete(overlay)
     } else upstream.deleteOverlay.call(this, overlay)
+
     if (isStyleLayerTypeConsumer(overlay) && this.styleLayerOverlays.delete(overlay)) {
       overlay.setStyleLayerTypes(null)
       overlay.setSymbolEffects(null)
     }
+
     if (isGpuComposedOverlay(overlay) && overlay.compositor === this.compositor) overlay.compositor = null
   }
 
@@ -305,6 +332,7 @@ export class ImageOverlayPlugin extends ImageOverlayPluginBase implements Overla
     this.unsubscribeDrapedLayers = null
     upstream.dispose.call(this)
     for (const overlay of this.drapedLayerOverlays.values()) overlay.dispose()
+
     this.drapedLayerOverlays.clear()
     this.compositor.dispose()
   }
@@ -314,6 +342,7 @@ export class ImageOverlayPlugin extends ImageOverlayPluginBase implements Overla
       if (object instanceof Mesh) {
         attachTerrainShadings(object.material, this.shadings)
         const params = wrapOverlaysNodeMaterial(object.material, this)
+
         this.meshParams.set(object, params)
       }
     })
@@ -326,22 +355,29 @@ export class ImageOverlayPlugin extends ImageOverlayPluginBase implements Overla
 
   shaderLayerCount(tileLayerCount: number): number {
     if (tileLayerCount <= this.shaderLayers) return this.shaderLayers
+
     const wanted = Math.max(this.wantedShaderLayers, tileLayerCount)
+
     if (wanted === this.wantedShaderLayers) return this.shaderLayers
+
     this.wantedShaderLayers = wanted
     if (this.onShaderLayersWanted?.(wanted) === false) return this.shaderLayers
+
     this.takeWantedShaderLayers()
+
     return this.shaderLayers
   }
 
   /** Builds every loaded tile's shader for the wanted layer count: call once its stand-ins have compiled. */
   takeWantedShaderLayers(): void {
     if (this.wantedShaderLayers <= this.shaderLayers) return void (this.wantedShaderLayers = 0)
+
     this.shaderLayers = this.wantedShaderLayers
     this.wantedShaderLayers = 0
     for (const tile of this.processedTiles) {
       tile.engineData?.scene?.traverse(object => {
         if (!this.meshParams.has(object)) return
+
         padLayerAttributes((object as Mesh).geometry as BufferGeometry, this.shaderLayers)
         refreshOverlayShaderLayers((object as Mesh).material as never)
       })
@@ -351,6 +387,7 @@ export class ImageOverlayPlugin extends ImageOverlayPluginBase implements Overla
   _updateLayers(tile: object): void {
     this.statistics.measure('layerSetupMilliseconds', () => {
       const scene = this.sceneOf(tile)
+
       // Upstream sets a layer's UVs again, and frees the geometry's buffers, unless it finds its own attribute there.
       scene?.traverse(object => {
         if (this.meshParams.has(object)) unpackLayerAttributes((object as Mesh).geometry as BufferGeometry)
@@ -359,19 +396,27 @@ export class ImageOverlayPlugin extends ImageOverlayPluginBase implements Overla
       // Upstream sets the length on the parameters' holder, not on its array: without this, a slot a shader keeps after
       // its layer went would still draw the layer, from its released texture.
       const count = this.overlays.length
+
       scene?.traverse(object => {
         const params = this.meshParams.get(object)
+
         if (params === undefined) return
+
         const { layerMaps, layerInfo } = params
+
         if (layerMaps.value.length > count) layerMaps.value.length = count
+
         if (layerInfo.value.length > count) layerInfo.value.length = count
+
         // A slot whose overlay is still loading on this tile keeps what it held before the layers moved (a layer
         // removed below it, one inserted): empty it until its own overlay fills it.
         for (let index = 0; index < layerInfo.value.length; index++) {
           if (layerInfo.value[index] === this.overlays[index]) continue
+
           layerInfo.value[index] = null as never
           layerMaps.value[index] = null
         }
+
         padLayerAttributes((object as Mesh).geometry as BufferGeometry, this.shaderLayers)
       })
     })
@@ -393,7 +438,9 @@ export class ImageOverlayPlugin extends ImageOverlayPluginBase implements Overla
     // Upstream reads the tile's controller and scene without checking: a tile unloaded before an overlay added at runtime
     // reached it has neither, and upstream's rejection would surface as an unhandled error.
     if (scene === null || scene === undefined || !this.tileControllers.has(tile)) return Promise.resolve()
+
     if (overlay === undefined || Array.isArray(overlay)) return upstream._initTileSceneOverlayInfo.call(this, scene, tile, overlay)
+
     return this.statistics.measure('layerSetupMilliseconds', () => upstream._initTileSceneOverlayInfo.call(this, scene, tile, overlay))
   }
 
@@ -429,34 +476,47 @@ const isPackedView = (attribute: unknown, packed: PackedLayers | undefined): boo
  */
 export const padLayerAttributes = (geometry: BufferGeometry, layerCount: number): void => {
   if (layerCount === 0) return
+
   const packed = packedLayers.get(geometry)
   const sources: Array<BufferAttribute | null> = []
   let changed = packed === undefined || packed.sources.length !== layerCount
+
   for (let index = 0; index < layerCount; index++) {
     const attribute = geometry.getAttribute(`layer_uv_${index}`)
     const source = isPackedView(attribute, packed) ? (packed!.sources[index] ?? null) : attribute instanceof BufferAttribute ? attribute : null
+
     if (!changed && packed!.sources[index] !== source) changed = true
+
     sources.push(source)
   }
+
   if (!changed) return void setPackedViews(geometry, packed!, layerCount)
+
   const vertexCount = geometry.getAttribute('position')?.count ?? 0
   const stride = layerCount * 3
   const array = new Float32Array(vertexCount * stride)
+
   for (let index = 0; index < layerCount; index++) {
     const source = sources[index]
+
     if (source === null || source === undefined) continue
+
     const values = source.array
     const offset = index * 3
     const count = Math.min(vertexCount, source.count)
+
     for (let vertex = 0; vertex < count; vertex++) {
       const from = vertex * 3
       const to = vertex * stride + offset
+
       array[to] = values[from]!
       array[to + 1] = values[from + 1]!
       array[to + 2] = values[from + 2]!
     }
   }
+
   const next: PackedLayers = { buffer: new InterleavedBuffer(array, stride), sources }
+
   packedLayers.set(geometry, next)
   setPackedViews(geometry, next, layerCount)
   geometry.dispose()
@@ -466,7 +526,9 @@ const setPackedViews = (geometry: BufferGeometry, packed: PackedLayers, layerCou
   for (let index = 0; index < layerCount; index++) {
     const name = `layer_uv_${index}`
     const current = geometry.getAttribute(name)
+
     if (current instanceof InterleavedBufferAttribute && current.data === packed.buffer && current.offset === index * 3) continue
+
     geometry.setAttribute(name, new InterleavedBufferAttribute(packed.buffer, 3, index * 3))
   }
 }
@@ -479,10 +541,14 @@ const setPackedViews = (geometry: BufferGeometry, packed: PackedLayers, layerCou
  */
 export const unpackLayerAttributes = (geometry: BufferGeometry): void => {
   const packed = packedLayers.get(geometry)
+
   if (packed === undefined) return
+
   packed.sources.forEach((source, index) => {
     const name = `layer_uv_${index}`
+
     if (!isPackedView(geometry.getAttribute(name), packed)) return
+
     if (source === null) geometry.deleteAttribute(name)
     else geometry.attributes[name] = source
   })

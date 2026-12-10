@@ -62,6 +62,7 @@ export const Boat = ({ ref, children, ...options }: BoatProps) => {
   // By value: an inline array puts the boat back only when its numbers change.
   const stablePosition = useStableValue(position)
   const boat = useInstance(() => new BoatImpl({ water, ...options, wake: false, spray: false }), [water])
+
   useInstallPlugin(boat)
   useLayoutEffect(() => {
     boat.setPosition({ position: stablePosition, headingDegrees })
@@ -80,5 +81,6 @@ export const Boat = ({ ref, children, ...options }: BoatProps) => {
     })
   }, [boat, lengthMeters, beamMeters, draftMeters, blockCoefficient, responseSeconds])
   useImperativeHandle(ref, () => boat, [boat])
+
   return <BoatContext value={boat}>{createPortal(children, boat.hull)}</BoatContext>
 }

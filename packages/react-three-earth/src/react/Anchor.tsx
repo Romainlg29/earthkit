@@ -41,11 +41,13 @@ export const Anchor = ({ position, headingDegrees = 0, children, ref }: AnchorPr
   const earth = useEarth()
   const [longitudeDegrees, latitudeDegrees, heightMeters = 0] = position
   const anchor = useInstance(() => new AnchorImpl([longitudeDegrees, latitudeDegrees, heightMeters], { headingDegrees }), [])
+
   useImperativeHandle(ref, () => anchor, [anchor])
 
   useLayoutEffect(() => {
     earth.trackAnchor(anchor)
     earth.add(anchor)
+
     return () => void earth.remove(anchor)
   }, [earth, anchor])
   useLayoutEffect(() => {
@@ -70,5 +72,6 @@ export const Anchor = ({ position, headingDegrees = 0, children, ref }: AnchorPr
     }),
     [earth, anchor],
   )
+
   return createPortal(<AnchorContext value={placement}>{children}</AnchorContext>, anchor)
 }

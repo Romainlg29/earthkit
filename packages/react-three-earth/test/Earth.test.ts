@@ -10,6 +10,7 @@ describe('Earth.inspect', () => {
   it('reports an empty earth as plain JSON', () => {
     const earth = new Earth({ date: new Date('2026-11-22T07:00:00Z') })
     const inspection = earth.inspect()
+
     expect(inspection).toEqual({
       date: '2026-11-22T07:00:00.000Z',
       updateMilliseconds: 0,
@@ -36,6 +37,7 @@ describe('Earth.inspect', () => {
 
   it('reports the terrain url and memory budget before any tile loads', () => {
     const earth = new Earth()
+
     earth.setTerrain(new Terrain({ sources: [new QuantizedMeshSource({ url: 'https://example.com/terrain' })], memoryBudgetBytes: 100e6 }))
     expect(earth.inspect().terrain).toMatchObject({ tilesLoaded: 0, tilesDownloading: 0, memoryBudgetBytes: 100e6 })
   })
@@ -45,12 +47,15 @@ describe('Earth.dispose', () => {
   it('leaves the terrain and atmosphere it disposed safe to detach and dispose again, as <Terrain> and <Atmosphere> do after it', () => {
     const earth = new Earth()
     const terrain = new Terrain({ sources: [new QuantizedMeshSource({ url: 'https://example.com/terrain' })] })
+
     earth.setTerrain(terrain)
     earth.addImagery(new Imagery({ sources: [new RasterTileSource({ url: 'https://example.com/{z}/{x}/{y}.png' })] }))
     const atmosphere = new Atmosphere()
+
     earth.setAtmosphere(atmosphere)
     const tilesDispose = vi.spyOn((terrain as unknown as { tiles: { dispose(): void } }).tiles, 'dispose')
     const atmosphereDispose = vi.spyOn(atmosphere.context, 'dispose')
+
     // <Earth>'s clean-up runs before its children's: it disposes the terrain and atmosphere they own.
     earth.dispose()
     expect(tilesDispose).toHaveBeenCalledTimes(1)

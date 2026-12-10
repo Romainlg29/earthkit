@@ -62,18 +62,23 @@ export class DrapedFeatures {
   /** Replaces the features to drape. Unchanged features (same object, same style) keep their triangulation. */
   setFeatures(features: Iterable<{ feature: DrawFeature; style: DrawStyle }>): void {
     const next = new Map<string, PreparedFeature>()
+
     for (const { feature, style } of features) {
       const previous = this.prepared.get(feature.id)
+
       next.set(feature.id, previous?.feature === feature ? { ...previous, style } : prepare(feature, style))
     }
+
     this.prepared = next
   }
 
   /** Where the features are, for the layer's `bounds`: null with none. */
   bounds(): GeographicBounds | null {
     let bounds: GeographicBounds | null = null
+
     for (const { feature } of this.prepared.values()) {
       const own = geometryBounds(feature.geometry)
+
       bounds =
         bounds === null
           ? own
@@ -84,6 +89,7 @@ export class DrapedFeatures {
               northDegrees: Math.max(bounds.northDegrees, own.northDegrees),
             }
     }
+
     return bounds
   }
 
@@ -96,27 +102,38 @@ export class DrapedFeatures {
     // Texels per CSS pixel of the map at the region's zoom (the world is 512 × 2^zoom pixels wide).
     const texelsPerPixel = resolution / (512 * 2 ** region.zoom * width)
     const batch = this.batch
+
     batch.clear()
     for (const prepared of this.prepared.values()) {
       const reach = (reachPixels(prepared.style) * texelsPerPixel * width) / resolution
       const [featureWest, featureSouth, featureEast, featureNorth] = prepared.mercatorBounds
+
       if (featureSouth - reach > north || featureNorth + reach < south) continue
+
       // The copy of the world (whole turns in x) that falls on the region, if any.
       const shift = Math.round((west + east) / 2 - (featureWest + featureEast) / 2)
+
       if (featureWest + shift - reach > east || featureEast + shift + reach < west) continue
+
       const toX = (x: number) => ((x + shift - west) / width) * resolution
       const toY = (y: number) => ((y - south) / height) * resolution
+
       drawPrepared(batch, prepared, toX, toY, texelsPerPixel)
     }
+
     if (batch.empty) return
+
     batch.sizePixels.value.set(resolution, resolution)
     const previous = batch.upload({ fresh: true })
+
     if (previous !== null) this.retired.push({ geometry: previous, frame: this.frame })
+
     renderer.render(this.scene, region.camera)
   }
 
   dispose(): void {
     for (const { geometry } of this.retired) geometry.dispose()
+
     this.retired.length = 0
     this.batch.dispose()
   }
@@ -126,11 +143,14 @@ const prepare = (feature: DrawFeature, style: DrawStyle): PreparedFeature => {
   const geometry = feature.geometry
   const lines = geometryLines(geometry).map(line => {
     const flat = new Float64Array(line.length * 2)
+
     line.forEach((position, index) => {
       const { x, y } = toMercator(position)
+
       flat[index * 2] = x
       flat[index * 2 + 1] = y
     })
+
     return flat
   })
   const fill = triangulateFill(geometry)
@@ -142,24 +162,34 @@ const prepare = (feature: DrawFeature, style: DrawStyle): PreparedFeature => {
     mercatorBounds[2] = Math.max(mercatorBounds[2], x)
     mercatorBounds[3] = Math.max(mercatorBounds[3], y)
   }
+
   for (const line of lines) for (let index = 0; index < line.length; index += 2) extend(line[index]!, line[index + 1]!)
+
   if (point !== null) extend(point.x, point.y)
+
   return { feature, style, mercatorBounds, lines, fill, point }
 }
 
 /** The triangles of a polygon's or multipolygon's fill, in one list; null for points and lines. */
 const triangulateFill = (geometry: DrawFeature['geometry']): { vertices: number[]; indices: number[] } | null => {
   const polygons = geometryPolygons(geometry).filter(rings => rings.length > 0)
+
   if (polygons.length === 0) return null
+
   if (polygons.length === 1) return triangulatePolygon(polygons[0]!)
+
   const vertices: number[] = []
   const indices: number[] = []
+
   for (const rings of polygons) {
     const part = triangulatePolygon(rings)
     const offset = vertices.length / 2
+
     for (const value of part.vertices) vertices.push(value)
+
     for (const index of part.indices) indices.push(index + offset)
   }
+
   return { vertices, indices }
 }
 
@@ -173,10 +203,12 @@ const drawPrepared = (
   if (fill !== null && style.fillOpacity > 0) {
     const color = linearColor(style.fillColor)
     const { vertices, indices } = fill
+
     for (let index = 0; index < indices.length; index += 3) {
       const a = indices[index]! * 2
       const b = indices[index + 1]! * 2
       const c = indices[index + 2]! * 2
+
       batch.triangle(
         toX(vertices[a]!),
         toY(vertices[a + 1]!),
@@ -189,20 +221,26 @@ const drawPrepared = (
       )
     }
   }
+
   if (lines.length > 0 && style.lineOpacity > 0 && style.lineWidthPixels > 0) {
     const color = linearColor(style.lineColor)
+
     for (const line of lines) {
       const pixels = new Float64Array(line.length)
+
       for (let index = 0; index < line.length; index += 2) {
         pixels[index] = toX(line[index]!)
         pixels[index + 1] = toY(line[index + 1]!)
       }
+
       batch.polyline(pixels, style.lineWidthPixels * texelsPerPixel, color, style.lineOpacity)
     }
   }
+
   if (point !== null) {
     const x = toX(point.x)
     const y = toY(point.y)
+
     batch.circle(x, y, (style.pointRadiusPixels + style.pointOutlineWidthPixels) * texelsPerPixel, linearColor(style.pointOutlineColor), 1)
     batch.circle(x, y, style.pointRadiusPixels * texelsPerPixel, linearColor(style.pointColor), 1)
   }

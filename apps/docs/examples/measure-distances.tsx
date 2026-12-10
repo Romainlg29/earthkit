@@ -23,6 +23,7 @@ const figure = (measurement: Measurement) =>
 /** A label at each measurement, the one being drawn included. */
 const Labels = () => {
   const [measurements, live] = useMeasure(state => [state.measurements, state.live] as const)
+
   return (live === null ? measurements : [...measurements, live]).map(measurement => (
     <AnchorHtml
       key={measurement.id}
@@ -39,6 +40,7 @@ const Labels = () => {
 
 const Toolbar = () => {
   const { mode, canFinish, measurements, setMode, finish, clear } = useMeasure(state => state)
+
   return (
     <Controls className="example-panel">
       <button type="button" aria-pressed={mode === 'distance'} onClick={() => setMode(mode === 'distance' ? 'static' : 'distance')}>

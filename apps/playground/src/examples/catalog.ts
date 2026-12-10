@@ -66,10 +66,14 @@ const KEPT_PARAMETERS = ['fixtures', 'webgl', 'webgpu', 'timings', 'atmosphere',
 export const entryHref = (entry: CatalogEntry): string => {
   const next = new URLSearchParams(`?example=${entry.example}`)
   const current = new URLSearchParams(location.search)
+
   for (const name of KEPT_PARAMETERS) {
     const value = current.get(name)
+
     if (value !== null && !next.has(name)) next.set(name, value)
   }
+
   const query = next.toString().replaceAll(/=(?=&|$)/g, '')
+
   return `${import.meta.env.BASE_URL}${query === '' ? '' : `?${query}`}`
 }

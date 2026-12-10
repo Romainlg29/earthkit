@@ -56,8 +56,10 @@ const ROUND_SEGMENTS = 8
 const CIRCLE_SEGMENTS = ROUND_SEGMENTS * 2
 const CIRCLE_COSINES = new Float64Array(CIRCLE_SEGMENTS)
 const CIRCLE_SINES = new Float64Array(CIRCLE_SEGMENTS)
+
 for (let index = 0; index < CIRCLE_SEGMENTS; index++) {
   const angle = (index / CIRCLE_SEGMENTS) * Math.PI * 2
+
   CIRCLE_COSINES[index] = Math.cos(angle)
   CIRCLE_SINES[index] = Math.sin(angle)
 }
@@ -98,8 +100,11 @@ export class ShapeBuilder {
   /** Starts or continues the draw group of the layers about to be added. */
   setGroup(group: number): void {
     const last = this.groups.at(-1)
+
     if (last?.group === group) return
+
     if (last !== undefined) last.count = this.indices.length - last.start
+
     this.groups.push({ group, start: this.indices.length, count: 0 })
   }
 
@@ -129,10 +134,13 @@ export class ShapeBuilder {
   setPattern(rectangle: PatternRectangle | null, mapping: PatternMapping = { kind: 'line' }): void {
     if (rectangle === null) {
       this.pattern = null
+
       return
     }
+
     if (this.patternRectangles === null) {
       const count = this.vertexCount
+
       this.patternRectangles = new Growable(size => new Uint16Array(size))
       this.patternCoordinates = new Growable(size => new Float32Array(size))
       this.patternRectangles.reserve(count * 4)
@@ -140,6 +148,7 @@ export class ShapeBuilder {
       this.patternRectangles.length = count * 4 // zero-filled: coloured
       this.patternCoordinates!.length = count * 2
     }
+
     this.pattern = { rectangle, mapping }
   }
 
@@ -148,15 +157,23 @@ export class ShapeBuilder {
     for (const polygon of polygons) {
       const coordinates: number[] = []
       const holes: number[] = []
+
       for (const ring of polygon) {
         if (ring.length < 3) continue
+
         if (coordinates.length > 0) holes.push(coordinates.length / 2)
+
         for (const point of ring) coordinates.push(point.x, point.y)
       }
+
       if (coordinates.length < 6) continue
+
       const first = this.vertexCount
+
       for (let index = 0; index < coordinates.length; index += 2) this.addVertex(coordinates[index]!, coordinates[index + 1]!)
+
       const triangles = earcut(coordinates, holes)
+
       for (let index = 0; index < triangles.length; index += 3) {
         this.indices.push3(first + triangles[index]!, first + triangles[index + 1]!, first + triangles[index + 2]!)
       }
@@ -168,8 +185,11 @@ export class ShapeBuilder {
     this.useBlur(blurShare)
     const segments = CIRCLE_SEGMENTS
     const first = this.addVertex(center.x, center.y, 0)
+
     for (let index = 0; index < segments; index++) this.addVertex(center.x + CIRCLE_COSINES[index]! * radius, center.y + CIRCLE_SINES[index]! * radius, 1)
+
     for (let index = 0; index < segments; index++) this.indices.push3(first, first + 1 + index, first + 1 + ((index + 1) % segments))
+
     this.useBlur(0)
   }
 
@@ -179,8 +199,11 @@ export class ShapeBuilder {
    */
   protected edgeAt(distance: number): number {
     const { left, right, fadingEdges } = this.band
+
     if (fadingEdges === 'right') return (distance - left) / (right - left)
+
     if (fadingEdges === 'left') return (distance - right) / (right - left)
+
     return (distance - (left + right) / 2) / ((right - left) / 2)
   }
 
@@ -197,20 +220,28 @@ export class ShapeBuilder {
   /** Adds a stroked polyline. Closed rings repeat their first point at the end. */
   addLine(points: readonly Point[], style: LineStyle): void {
     let line = removeDuplicatePoints(points)
+
     if (line.length < 2 || style.width <= 0) return
+
     if (style.gradient !== undefined) line = subdivideLine(line, style.gradient.stepUnits)
+
     const pieces = style.dashes !== undefined && style.dashes.length >= 2 && style.gradient === undefined ? splitIntoDashes(line, style.dashes) : [line]
     const offset = style.offset ?? 0
     const gap = style.gapWidth ?? 0
+
     for (const dash of pieces) {
       // The undashed line is free of repeated points already (a gradient's subdivision may add some).
       const piece = dash === line && style.gradient === undefined ? line : removeDuplicatePoints(dash)
+
       if (piece.length < 2) {
         // A zero-length dash (`line-dasharray: [0, 2]` with round caps) is a dot.
-        if (piece.length === 1 && dash.length >= 2 && style.cap === 'round')
+        if (piece.length === 1 && dash.length >= 2 && style.cap === 'round') {
           this.addCircle(piece[0]!, style.width / 2, ((style.blurWidth ?? 0) * 2) / style.width)
+        }
+
         continue
       }
+
       if (gap > 0) {
         // A casing's two sides fade only at their outer edges; the edges along the gap stay sharp.
         this.addStroke(piece, offset + gap / 2, offset + gap / 2 + style.width, style, 'right')
@@ -221,8 +252,11 @@ export class ShapeBuilder {
 
   build(): ShapeMesh | null {
     if (this.indices.length === 0) return null
+
     const last = this.groups.at(-1)
+
     if (last !== undefined) last.count = this.indices.length - last.start
+
     return {
       positions: this.positions.toArray(),
       colors: this.colors.toArray(),
@@ -238,27 +272,35 @@ export class ShapeBuilder {
   /** Adds a vertex; `edge` is where it sits across its shape (see `edges`), read only by blurred shapes. */
   protected addVertex(x: number, y: number, edge = 0): number {
     const [r, g, b, a] = this.color
+
     this.positions.push2(x, y)
     this.colors.push4(r, g, b, a)
     this.colorSlots?.push1(this.colorSlot)
     this.edges?.push2(edge, this.blurShare)
     if (this.patternRectangles !== null) this.addPatternVertex(x, y)
+
     return this.vertexCount - 1
   }
 
   protected addPatternVertex(x: number, y: number): void {
     const pattern = this.pattern
+
     if (pattern === null) {
       this.patternRectangles!.push4(0, 0, 0, 0)
       this.patternCoordinates!.push2(0, 0)
+
       return
     }
+
     const { rectangle, mapping } = pattern
+
     this.patternRectangles!.push4(rectangle.x, rectangle.y, rectangle.width, rectangle.height)
     if (mapping.kind === 'plane') {
       this.patternCoordinates!.push2(mapping.originX + x * mapping.imagePixelsPerUnit, mapping.originY + y * mapping.imagePixelsPerUnit)
+
       return
     }
+
     // Along the line from its start, and across from its left edge, in image pixels (height = line width).
     const frame = this.lineFrame
     const dx = x - frame.originX
@@ -266,12 +308,14 @@ export class ShapeBuilder {
     const along = frame.distance + dx * frame.directionX + dy * frame.directionY
     const across = (dx * -frame.directionY + dy * frame.directionX) / frame.acrossScale
     const imagePixelsPerUnit = rectangle.height / (frame.right - frame.left)
+
     this.patternCoordinates!.push2(along * imagePixelsPerUnit, (across - frame.left) * imagePixelsPerUnit)
   }
 
   /** Sets the frame line vertices added next map through: an origin on the line, its direction, distance so far. */
   protected setLineFrame(originX: number, originY: number, normal: Point, distance: number, acrossScale = 1): void {
     const frame = this.lineFrame
+
     frame.originX = originX
     frame.originY = originY
     // Normals point right of the direction in y-down space: direction = (normal.y, -normal.x).
@@ -288,6 +332,7 @@ export class ShapeBuilder {
   protected addStroke(line: readonly Point[], left: number, right: number, style: LineStyle, fadingEdges: FadingEdges = 'both'): void {
     const halfWidth = (right - left) / 2
     const center = (left + right) / 2
+
     this.band.left = left
     this.band.right = right
     this.band.fadingEdges = fadingEdges
@@ -302,12 +347,15 @@ export class ShapeBuilder {
 
     // Unit normals (to the right in y-down tile space) of each segment.
     const normals: Point[] = []
+
     for (let index = 0; index < count - 1; index++) normals.push(segmentNormal(line[index]!, line[index + 1]!))
+
     // Distance along the line at each point, for patterns and gradients.
     const patterned = this.pattern?.mapping.kind === 'line'
     const gradient = style.gradient
     const along = patterned || gradient !== undefined ? cumulativeDistances(line) : null
     const distances = patterned ? along : null
+
     if (patterned) {
       this.lineFrame.left = left
       this.lineFrame.right = right
@@ -315,19 +363,25 @@ export class ShapeBuilder {
 
     let previousLeft = -1
     let previousRight = -1
+
     for (let index = 0; index < count; index++) {
       const point = line[index]!
       const incoming = index > 0 ? normals[index - 1]! : closed ? normals[count - 2]! : null
       const outgoing = index < count - 1 ? normals[index]! : closed ? normals[0]! : null
       const isEndpoint = incoming === null || outgoing === null
+
       if (gradient !== undefined) this.color = gradient.colorAt(along![index]!)
 
       if (isEndpoint) {
         const normal = (incoming ?? outgoing)!
+
         if (distances !== null) this.setLineFrame(point.x, point.y, normal, distances[index]!)
+
         const leftVertex = this.addVertex(point.x + normal.x * left, point.y + normal.y * left, leftEdge)
         const rightVertex = this.addVertex(point.x + normal.x * right, point.y + normal.y * right, rightEdge)
+
         if (previousLeft !== -1) this.addQuad(previousLeft, previousRight, leftVertex, rightVertex)
+
         this.addCap(point, normal, center, halfWidth, style.cap ?? 'butt', incoming === null)
         previousLeft = leftVertex
         previousRight = rightVertex
@@ -340,15 +394,21 @@ export class ShapeBuilder {
       const bisectorLength = Math.hypot(bisectorX, bisectorY)
       const cosine = bisectorLength / 2 // cos of half the turn angle
       const miterScale = bisectorLength > 1e-6 ? 1 / cosine : Infinity
+
       if (join === 'miter' ? miterScale <= miterLimit : miterScale <= 1.05) {
         const miterX = (bisectorX / bisectorLength) * miterScale
         const miterY = (bisectorY / bisectorLength) * miterScale
+
         // The mitre points along the normals' bisector: the frame of the mean direction, stretched by the mitre.
-        if (distances !== null)
+        if (distances !== null) {
           this.setLineFrame(point.x, point.y, { x: bisectorX / bisectorLength, y: bisectorY / bisectorLength }, distances[index]!, miterScale)
+        }
+
         const leftVertex = this.addVertex(point.x + miterX * left, point.y + miterY * left, leftEdge)
         const rightVertex = this.addVertex(point.x + miterX * right, point.y + miterY * right, rightEdge)
+
         if (previousLeft !== -1) this.addQuad(previousLeft, previousRight, leftVertex, rightVertex)
+
         previousLeft = leftVertex
         previousRight = rightVertex
         continue
@@ -357,16 +417,22 @@ export class ShapeBuilder {
       // Bevel or round: end the incoming segment, start the outgoing one, and fill the wedge between them on
       // the outer side only (the inner side is covered by both segments), around the line's own vertex.
       if (distances !== null) this.setLineFrame(point.x, point.y, incoming, distances[index]!)
+
       const endLeft = this.addVertex(point.x + incoming.x * left, point.y + incoming.y * left, leftEdge)
       const endRight = this.addVertex(point.x + incoming.x * right, point.y + incoming.y * right, rightEdge)
+
       if (previousLeft !== -1) this.addQuad(previousLeft, previousRight, endLeft, endRight)
+
       if (distances !== null) this.setLineFrame(point.x, point.y, outgoing, distances[index]!)
+
       const startLeft = this.addVertex(point.x + outgoing.x * left, point.y + outgoing.y * left, leftEdge)
       const startRight = this.addVertex(point.x + outgoing.x * right, point.y + outgoing.y * right, rightEdge)
+
       this.addJoinWedge(point, left, right, incoming, outgoing, join === 'round')
       previousLeft = startLeft
       previousRight = startRight
     }
+
     this.useBlur(0)
   }
 
@@ -378,8 +444,10 @@ export class ShapeBuilder {
   /** A round or square cap at a line end; `isStart` caps point backwards. */
   protected addCap(point: Point, normal: Point, center: number, halfWidth: number, cap: LineCap, isStart: boolean): void {
     if (cap === 'butt') return
+
     const direction = isStart ? { x: -normal.y, y: normal.x } : { x: normal.y, y: -normal.x } // along the line, outwards
     const base = { x: point.x + normal.x * center, y: point.y + normal.y * center }
+
     if (cap === 'square') {
       const leftEdge = this.edgeAt(center - halfWidth)
       const rightEdge = this.edgeAt(center + halfWidth)
@@ -387,18 +455,23 @@ export class ShapeBuilder {
       const b = this.addVertex(base.x + normal.x * halfWidth, base.y + normal.y * halfWidth, rightEdge)
       const c = this.addVertex(base.x + normal.x * halfWidth + direction.x * halfWidth, base.y + normal.y * halfWidth + direction.y * halfWidth, rightEdge)
       const d = this.addVertex(base.x - normal.x * halfWidth + direction.x * halfWidth, base.y - normal.y * halfWidth + direction.y * halfWidth, leftEdge)
+
       this.indices.push3(a, b, c)
       this.indices.push3(a, c, d)
+
       return
     }
+
     // Fades radially from the band's middle (a casing side's round cap fades all round, as its outer edge does).
     const pivot = this.addVertex(base.x, base.y, this.edgeAt(center))
     const start = Math.atan2(normal.y, normal.x)
     const sweep = isStart ? Math.PI : -Math.PI
     let previous = this.addVertex(base.x + normal.x * halfWidth, base.y + normal.y * halfWidth, 1)
+
     for (let step = 1; step <= ROUND_SEGMENTS; step++) {
       const angle = start + (sweep * step) / ROUND_SEGMENTS
       const next = this.addVertex(base.x + Math.cos(angle) * halfWidth, base.y + Math.sin(angle) * halfWidth, 1)
+
       this.indices.push3(pivot, previous, next)
       previous = next
     }
@@ -413,24 +486,32 @@ export class ShapeBuilder {
     const outgoingDirection = { x: outgoing.y, y: -outgoing.x }
     const side = outgoingDirection.x * incoming.x + outgoingDirection.y * incoming.y > 0 ? -1 : 1
     const outerRadius = Math.max(side * left, side * right)
+
     if (outerRadius <= 0) return
+
     const innerRadius = Math.max(0, Math.min(side * left, side * right))
     const from = Math.atan2(incoming.y * side, incoming.x * side)
     let turn = Math.atan2(outgoing.y * side, outgoing.x * side) - from
+
     if (turn > Math.PI) turn -= Math.PI * 2
+
     if (turn < -Math.PI) turn += Math.PI * 2
+
     const steps = round ? Math.max(1, Math.ceil((Math.abs(turn) / Math.PI) * ROUND_SEGMENTS)) : 1
     // Across the band: from the ring's signed distance right of the line.
     const ring = (radius: number, angle: number) =>
       this.addVertex(point.x + Math.cos(angle) * radius, point.y + Math.sin(angle) * radius, this.edgeAt(side * radius))
     let previousInner = ring(innerRadius, from)
     let previousOuter = ring(outerRadius, from)
+
     for (let step = 1; step <= steps; step++) {
       const angle = from + (turn * step) / steps
       const inner = ring(innerRadius, angle)
       const outer = ring(outerRadius, angle)
+
       this.indices.push3(previousInner, previousOuter, outer)
       if (innerRadius > 0) this.indices.push3(previousInner, outer, inner)
+
       previousInner = inner
       previousOuter = outer
     }
@@ -440,22 +521,29 @@ export class ShapeBuilder {
 /** Inserts points so that no segment is longer than `step` (a gradient is sampled at every point). */
 const subdivideLine = (line: readonly Point[], step: number): Point[] => {
   if (!(step > 0)) return line.slice()
+
   const result: Point[] = [line[0]!]
+
   for (let index = 1; index < line.length; index++) {
     const from = line[index - 1]!
     const to = line[index]!
     const pieces = Math.min(1024, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / step))
+
     for (let piece = 1; piece < pieces; piece++) result.push({ x: from.x + ((to.x - from.x) * piece) / pieces, y: from.y + ((to.y - from.y) * piece) / pieces })
+
     result.push(to)
   }
+
   return result
 }
 
 const cumulativeDistances = (line: readonly Point[]): number[] => {
   const distances = [0]
+
   for (let index = 1; index < line.length; index++) {
     distances.push(distances[index - 1]! + Math.hypot(line[index]!.x - line[index - 1]!.x, line[index]!.y - line[index - 1]!.y))
   }
+
   return distances
 }
 
@@ -463,49 +551,62 @@ const segmentNormal = (from: Point, to: Point): Point => {
   const dx = to.x - from.x
   const dy = to.y - from.y
   const length = Math.hypot(dx, dy)
+
   return { x: -dy / length, y: dx / length }
 }
 
 const removeDuplicatePoints = (points: readonly Point[]): Point[] => {
   const result: Point[] = []
+
   for (const point of points) {
     const last = result.at(-1)
+
     if (last === undefined || last.x !== point.x || last.y !== point.y) result.push(point)
   }
+
   return result
 }
 
 /** Splits a polyline into its dashes. `pattern` alternates dash and gap lengths, in tile units. */
 export const splitIntoDashes = (line: readonly Point[], pattern: readonly number[]): Point[][] => {
   const total = pattern.reduce((sum, length) => sum + length, 0)
+
   if (!(total > 0)) return [line.slice()]
+
   const dashes: Point[][] = []
   let patternIndex = 0
   let remaining = pattern[0]!
   let on = true
   let current: Point[] = [line[0]!]
+
   for (let index = 0; index < line.length - 1; index++) {
     const from = line[index]!
     const to = line[index + 1]!
     const length = Math.hypot(to.x - from.x, to.y - from.y)
     let travelled = 0
+
     while (length - travelled > remaining) {
       travelled += remaining
       const t = travelled / length
       const point = { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t }
+
       if (on) {
         current.push(point)
         if (current.length >= 2) dashes.push(current)
       }
+
       current = [point]
       on = !on
       patternIndex = (patternIndex + 1) % pattern.length
       remaining = pattern[patternIndex]!
     }
+
     remaining -= length - travelled
     if (on) current.push(to)
     else current = [to]
   }
+
   if (on && current.length >= 2) dashes.push(current)
+
   return dashes
 }

@@ -153,6 +153,7 @@ export const CLOUD_TYPES = ['cirrus', 'stratus', 'stratocumulus', 'cumulus'] as 
 export type CloudType = (typeof CLOUD_TYPES)[number]
 /** How heaped each type's clouds are, 0 (a flat sheet) to 1 (towering): the share of the thickness they rise to follows. */
 const CLOUD_TYPE_HEAPING: Record<CloudType, number> = { cirrus: 0, stratus: 0, stratocumulus: 0.5, cumulus: 1 }
+
 /** Cirrus' optical depth against the other types' at the same `densityScale`: thin ice that lets most light through. */
 export const CIRRUS_OPTICAL_DEPTH_SHARE = 0.025
 /** How much narrower cirrus' noise is north to south than east to west: streaks along the high winds. */
@@ -235,6 +236,7 @@ export const CLOUD_MAXIMUM_OPTICAL_DEPTH = 32
  */
 export const cloudSunOcclusion = (coverage: number, densityScale: number): number => {
   const opacity = 1 - Math.exp(-0.5 * CLOUD_MAXIMUM_OPTICAL_DEPTH * Math.max(densityScale, 0))
+
   return Math.min(Math.max(coverage, 0), 1) * opacity
 }
 
@@ -253,6 +255,7 @@ export const cloudSunOcclusion = (coverage: number, densityScale: number): numbe
  */
 export const cloudDriftMeters = (windMetersPerSecond: number, deltaSeconds: number, dateChangeSeconds: number | null, freeDriftMeters: number): number => {
   if (dateChangeSeconds !== null) return windMetersPerSecond * dateChangeSeconds - freeDriftMeters
+
   return deltaSeconds > 0 && deltaSeconds < 1 ? windMetersPerSecond * deltaSeconds : 0
 }
 
@@ -318,7 +321,9 @@ const DEFAULTS: CloudState = {
  */
 export const detectCloudQuality = (): CloudQuality => {
   const query = (globalThis as { matchMedia?: (query: string) => { matches: boolean } }).matchMedia
+
   if (typeof query !== 'function') return 'high'
+
   return query('(pointer: coarse)').matches ? 'low' : 'ultra'
 }
 
@@ -343,7 +348,9 @@ const MEASURED_FRAME_LONGEST_SECONDS = 2
  */
 export const framesTooSlow = (samples: readonly number[]): boolean => {
   if (samples.length === 0) return false
+
   const sorted = [...samples].sort((a, b) => a - b)
+
   return sorted[Math.floor(sorted.length / 2)]! > CLOUD_SLOWEST_FRAME_SECONDS
 }
 
@@ -357,44 +364,64 @@ export const framesTooSlow = (samples: readonly number[]): boolean => {
  */
 export const resolveCloudState = (settings: CloudSettings): CloudState => {
   const state: Record<keyof CloudState, unknown> = { ...DEFAULTS }
+
   for (const key of Object.keys(DEFAULTS) as (keyof CloudState)[]) {
     const value = settings[key]
+
     if (value !== undefined) state[key] = value
   }
+
   return checkCloudState(state as unknown as CloudState)
 }
 
 /** Checks resolved settings, throwing an error that states the fix. */
 const checkCloudState = (state: CloudState): CloudState => {
   const { altitudeMeters, coverage, densityScale, windMetersPerSecond, weatherSizeMeters, cloudSizeMeters, seed } = state
+
   if (!Number.isFinite(state.thicknessMeters) || state.thicknessMeters < 0 || state.thicknessMeters > 10_000) {
     throw new Error(`Clouds: thicknessMeters must be between 0 (a flat sheet) and 10000, got ${String(state.thicknessMeters)}.`)
   }
+
   if (!Number.isFinite(altitudeMeters) || altitudeMeters < 100 || altitudeMeters > 20_000) {
     throw new Error(`Clouds: altitudeMeters must be between 100 and 20000 (clouds form in the troposphere), got ${String(altitudeMeters)}.`)
   }
-  if (!Number.isFinite(coverage) || coverage < 0 || coverage > 1)
+
+  if (!Number.isFinite(coverage) || coverage < 0 || coverage > 1) {
     throw new Error(`Clouds: coverage must be between 0 (clear) and 1 (overcast), got ${String(coverage)}.`)
-  if (!Number.isFinite(densityScale) || densityScale < 0)
+  }
+
+  if (!Number.isFinite(densityScale) || densityScale < 0) {
     throw new Error(`Clouds: densityScale must be 0 or more (1 is the default thickness), got ${String(densityScale)}.`)
-  if (!Number.isFinite(windMetersPerSecond))
+  }
+
+  if (!Number.isFinite(windMetersPerSecond)) {
     throw new Error(`Clouds: windMetersPerSecond must be a finite number of metres per second, got ${String(windMetersPerSecond)}.`)
+  }
+
   if (!Number.isFinite(cloudSizeMeters) || cloudSizeMeters < 500) {
     throw new Error(`Clouds: cloudSizeMeters must be at least 500 (single clouds are a few kilometres), got ${String(cloudSizeMeters)}.`)
   }
+
   if (!Number.isFinite(weatherSizeMeters) || weatherSizeMeters < cloudSizeMeters) {
     throw new Error(
       `Clouds: weatherSizeMeters must be at least cloudSizeMeters (weather systems are hundreds of kilometres), got ${String(weatherSizeMeters)}.`,
     )
   }
+
   if (typeof state.windFollowsDate !== 'boolean') throw new Error(`Clouds: windFollowsDate must be true or false, got ${String(state.windFollowsDate)}.`)
+
   if (typeof state.shadows !== 'boolean') throw new Error(`Clouds: shadows must be true or false, got ${String(state.shadows)}.`)
+
   if (typeof state.overcast !== 'boolean') throw new Error(`Clouds: overcast must be true or false, got ${String(state.overcast)}.`)
-  if (!Number.isInteger(seed) || seed < 0 || seed > MAXIMUM_SEED)
+
+  if (!Number.isInteger(seed) || seed < 0 || seed > MAXIMUM_SEED) {
     throw new Error(`Clouds: seed must be an integer from 0 to ${MAXIMUM_SEED}, got ${String(seed)}.`)
+  }
+
   if (state.cloudType !== 'varied' && !(CLOUD_TYPES as readonly string[]).includes(state.cloudType)) {
     throw new Error(`Clouds: cloudType must be 'varied' or one of ${CLOUD_TYPES.map(type => `'${type}'`).join(', ')}, got ${String(state.cloudType)}.`)
   }
+
   return state
 }
 
@@ -434,6 +461,7 @@ export interface CloudHit {
 
 /** Bound until a coverage map loads: one clear texel. */
 const PLACEHOLDER_TEXTURE = new DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1)
+
 // Filtered as the maps are, so that swapping one in never changes the shader's cache key.
 PLACEHOLDER_TEXTURE.minFilter = LinearFilter
 PLACEHOLDER_TEXTURE.magFilter = LinearFilter
@@ -560,8 +588,11 @@ export class Clouds implements EarthPlugin {
 
   constructor({ name = 'clouds', quality = 'auto', createNoiseWorker = createCloudNoiseWorker, ...settings }: CloudOptions = {}) {
     if (typeof name !== 'string' || name.length === 0) throw new Error('Clouds: give it a non-empty `name`, or leave it out for "clouds".')
-    if (quality !== 'auto' && !Object.hasOwn(CLOUD_QUALITY_LEVELS, quality))
+
+    if (quality !== 'auto' && !Object.hasOwn(CLOUD_QUALITY_LEVELS, quality)) {
       throw new Error(`Clouds: quality must be 'auto', 'ultra', 'high' or 'low', got ${String(quality)}.`)
+    }
+
     this.name = name
     this.createNoiseWorker = createNoiseWorker
     this.qualityValue = quality === 'auto' ? detectCloudQuality() : quality
@@ -591,14 +622,17 @@ export class Clouds implements EarthPlugin {
    */
   setSettings(settings: CloudSettings): void {
     const state = resolveCloudState(settings)
+
     this.settingsValue = { ...settings }
     // The same state resolved again (a weather change that left the clouds as they were): nothing to apply, and no
     // frames to settle.
     if (this.stateApplied && sameCloudState(this.stateValue, state)) return
+
     this.stateApplied = true
     this.stateValue = state
     const baseKilometers = state.altitudeMeters / 1000
     const thicknessKilometers = state.thicknessMeters / 1000
+
     setInverseRadii(this.inverseRadii.value, baseKilometers + thicknessKilometers / 2, 1)
     setInverseRadii(this.inverseSquaredRadii.value, baseKilometers + thicknessKilometers / 2, 2)
     setInverseRadii(this.inverseBaseRadii.value, baseKilometers, 1)
@@ -618,9 +652,12 @@ export class Clouds implements EarthPlugin {
     this.streaks.value = state.cloudType === 'cirrus' ? 1 : 0
     // Far apart in the noise for neighbouring seeds; small enough to keep float32 precision.
     const seed = state.seed
+
     this.seedOffset.value.set(fractional(seed * 0.618034) * 97, fractional(seed * 0.414214) * 89, fractional(seed * 0.732051) * 83)
     if (this.context !== null) this.followShadowSetting(this.context)
+
     if (this.earth !== null) orderSkyLayers(this.earth)
+
     this.earth?.requestFrame()
   }
 
@@ -631,6 +668,7 @@ export class Clouds implements EarthPlugin {
       this.volumeNoiseReady &&
       this.stateValue.cloudType !== 'cirrus' &&
       this.stateValue.thicknessMeters / 1000 >= VOLUME_SMALLEST_THICKNESS_KILOMETERS
+
     this.volumeRangeKilometers.value = volumetric ? CLOUD_VOLUME_RANGE_METERS / 1000 : 0
   }
 
@@ -641,12 +679,13 @@ export class Clouds implements EarthPlugin {
    */
   protected followShadowSetting(context: PluginContext): void {
     this.shadowsOn.value = this.stateValue.shadows ? 1 : 0
-    if (this.stateValue.shadows)
+    if (this.stateValue.shadows) {
       this.removeShadow ??= context.registerSunShadow({
         name: this.name,
         transmittance: inputs => this.sunTransmittance(inputs),
         topAltitudeMeters: () => this.layerMiddleMeters(),
       })
+    }
   }
 
   /** The coverage map given with `setCoverageMap`, loaded or not; null for the procedural weather. */
@@ -663,11 +702,13 @@ export class Clouds implements EarthPlugin {
    */
   setCoverageMap(map: CloudCoverageMap | null): void {
     if (map === this.coverageMapValue) return
+
     this.coverageMapValue = map
     this.coverageMapFailed = false
     this.mapWeight.value = 0
     this.coverageTexture.value = PLACEHOLDER_TEXTURE
     if (map !== null && this.context !== null) this.loadCoverageMap(map, this.context)
+
     this.earth?.requestFrame()
   }
 
@@ -685,9 +726,12 @@ export class Clouds implements EarthPlugin {
   protected followOvercast(atmosphere: Atmosphere | null): void {
     if (this.overcastAtmosphere !== atmosphere) {
       if (this.overcastAtmosphere !== null) leaveOvercast(this.overcastAtmosphere, this)
+
       this.overcastAtmosphere = atmosphere
     }
+
     if (atmosphere === null) return
+
     const { coverage, densityScale, altitudeMeters, thicknessMeters, cloudType } = this.stateValue
     // A set type's clouds stop at its top; varied ones may reach the layer's.
     const topMeters = altitudeMeters + thicknessMeters * (cloudType === 'varied' ? 1 : heapedTopShare(CLOUD_TYPE_HEAPING[cloudType]))
@@ -697,6 +741,7 @@ export class Clouds implements EarthPlugin {
     const nearness = 1 - MathUtils.smoothstep(metersAboveTop, OVERCAST_FADE_START_METERS, OVERCAST_FADE_END_METERS)
     const sunOcclusion = cloudSunOcclusion(this.coverAboveCamera(coverage), typeDensityScale(densityScale, cloudType)) * this.morphVisibility * nearness
     const before = atmosphere.sunOcclusion
+
     joinOvercast(atmosphere, this, sunOcclusion, topMeters, metersAboveTop + topMeters)
     // Set before this frame's render, but a change (a jump, the map loading) asks for one more to settle on it.
     if (Math.abs(atmosphere.sunOcclusion - before) > 1e-3) this.earth?.requestFrame()
@@ -715,21 +760,30 @@ export class Clouds implements EarthPlugin {
    */
   protected followLayerOrder(context: PluginContext): void {
     const earth = this.earth
+
     if (earth === null || this.removePass === null) return
+
     const cameraHeight = getHeightAboveEllipsoidMeters(this.cameraPositionMeters)
     const distance = (layer: Clouds): number => Math.abs(cameraHeight - layer.layerMiddleMeters())
     const mine = distance(this)
     let nearer = 0
     let undecided = false
+
     for (const layer of layersOf(earth)) {
       if (layer === this) continue
+
       const theirs = distance(layer)
+
       if (theirs < mine || (theirs === mine && layer.name < this.name)) nearer++
+
       if (Math.abs(theirs - mine) < LAYER_ORDER_MARGIN_METERS && theirs !== mine) undecided = true
     }
+
     const order = CLOUD_PASS_ORDER - nearer
+
     // Near the middle between two layers the order holds, so a camera hovering there does not rebuild the pipeline each frame.
     if (order === this.passOrder || undecided) return
+
     this.passOrder = order
     this.removePass()
     this.registerPass(context)
@@ -767,13 +821,18 @@ export class Clouds implements EarthPlugin {
   /** The share of the sky the clouds cover over the camera, 0 to 1. */
   protected coverAboveCamera(coverage: number): number {
     const map = this.coverageMapValue
+
     if (map === null || this.mapWeight.value < 0.5) return coverage
+
     const position = this.cameraPositionMeters
+
     if (position.lengthSq() === 0) return coverage
+
     // As the shader reads the map: drifted by the wind since it loaded, at the geocentric latitude.
     const longitudeDegrees = ((Math.atan2(position.y, position.x) - (this.windAngleRadians - this.mapLoadAngleRadians)) * 180) / Math.PI
     const latitudeDegrees = (Math.asin(position.z / position.length()) * 180) / Math.PI
     const mapped = map.coverageAt(latitudeDegrees, longitudeDegrees)
+
     return mapped === null ? coverage : Math.min(Math.max(mapped + (coverage - 0.5) * 2, 0), 1)
   }
 
@@ -788,6 +847,7 @@ export class Clouds implements EarthPlugin {
     const loading = map.load().then(
       texture => {
         if (this.coverageMapValue !== map) return
+
         this.coverageTexture.value = texture
         this.mapWeight.value = 1
         // The map drifts with the wind from now on, not by however far the wind has turned since the install.
@@ -797,18 +857,22 @@ export class Clouds implements EarthPlugin {
       },
       (error: unknown) => {
         if (this.coverageMapValue !== map) return
+
         this.coverageMapFailed = true
         console.warn(`Clouds: the coverage map did not load, so the weather stays procedural. ${error instanceof Error ? error.message : String(error)}`)
       },
     )
+
     context.trackLoading(loading)
   }
 
   install(context: PluginContext): void {
     const { earth } = context
+
     this.earth = earth
     this.context = context
     if (this.coverageMapValue !== null && this.mapWeight.value === 0 && !this.coverageMapFailed) this.loadCoverageMap(this.coverageMapValue, context)
+
     this.passOrder = CLOUD_PASS_ORDER
     // Throws on a name already taken (a second layer without its own `name`): before joining the earth's layers.
     this.registerPass(context)
@@ -830,6 +894,7 @@ export class Clouds implements EarthPlugin {
         ),
       )
     }
+
     orderSkyLayers(earth)
     this.followShadowSetting(context)
     context.onUpdate(({ deltaSeconds, morph, camera }) => {
@@ -839,6 +904,7 @@ export class Clouds implements EarthPlugin {
         windFollowsDate && Number.isFinite(this.lastDateMilliseconds) && Number.isFinite(dateMilliseconds) && dateMilliseconds !== this.lastDateMilliseconds
       const dateChangeSeconds = dateChanged ? (dateMilliseconds - this.lastDateMilliseconds) / 1000 : null
       const advanceMeters = cloudDriftMeters(windMetersPerSecond, deltaSeconds, dateChangeSeconds, this.freeDriftMeters)
+
       this.freeDriftMeters = windFollowsDate && !dateChanged ? this.freeDriftMeters + advanceMeters : 0
       this.lastDateMilliseconds = dateMilliseconds
       // Nothing to move while the wind is still or the frame has no usable time: the uniforms already hold the angle.
@@ -849,28 +915,38 @@ export class Clouds implements EarthPlugin {
         this.updateMapWind()
         // Signed by the time (the drift against the wind's direction), so the clouds unform as the date goes back. Kept within [0, EVOLUTION_PERIOD).
         const evolution = (this.evolution.value + (advanceMeters * Math.sign(windMetersPerSecond) * EVOLUTION_RATE) / cloudSizeMeters) % EVOLUTION_PERIOD
+
         this.evolution.value = evolution < 0 ? evolution + EVOLUTION_PERIOD : evolution
       }
+
       this.morphVisibility = 1 - morph
       this.shadowVisibility.value = this.morphVisibility
       const atmosphere = earth.atmosphere
+
       if (atmosphere !== null) {
         scratchSun.copy(atmosphere.sunDirectionECEF).normalize()
         if (!scratchSun.equals(this.sunDirection.value)) this.settleFrames = SETTLE_FRAMES
+
         this.sunDirection.value.copy(scratchSun)
       }
+
       camera.updateMatrixWorld()
       this.cameraPositionMeters.setFromMatrixPosition(camera.matrixWorld)
       this.followOvercast(this.stateValue.overcast ? atmosphere : null)
       this.followLayerOrder(context)
       const showing = this.morphVisibility > 0 && this.lastVisibility > 0 && this.stateValue.coverage > 0
+
       // Not before the first view has loaded: parsing and composing its tiles slows frames the clouds do not cost. (Tiles
       // loading later, as the camera moves, are counted: they may never stop while it does.)
       if (this.adaptiveQuality && showing && this.askedForFrame && earth.loaded && this.compilingMaterial === null) this.measureFrame(deltaSeconds)
+
       const settling = this.settleFrames > 0 && CLOUD_QUALITY_LEVELS[this.qualityValue].resolutionScale < 1
+
       this.drawingSettleFrame = settling
       if (this.settleFrames > 0) this.settleFrames--
+
       this.askedForFrame = showing && (windMetersPerSecond !== 0 || settling)
+
       return this.askedForFrame
     })
     context.onDispose(() => {
@@ -884,6 +960,7 @@ export class Clouds implements EarthPlugin {
       this.lastDateMilliseconds = Number.NaN
       this.freeDriftMeters = 0
       if (this.earth === earth) this.earth = null
+
       if (this.context === context) {
         this.context = null
         // The context removes the shadow itself.
@@ -902,17 +979,24 @@ export class Clouds implements EarthPlugin {
    */
   protected measureFrame(deltaSeconds: number): void {
     if (this.qualityValue !== 'ultra' || this.volumeRangeKilometers.value === 0) return
+
     const { altitudeMeters, thicknessMeters } = this.stateValue
+
     if (getHeightAboveEllipsoidMeters(this.cameraPositionMeters) - altitudeMeters - thicknessMeters > CLOUD_VOLUME_RANGE_METERS) return
+
     if (!(deltaSeconds > 0 && deltaSeconds < MEASURED_FRAME_LONGEST_SECONDS)) return
+
     this.frameSamples.push(deltaSeconds)
     if (this.frameSamples.length < CLOUD_FRAME_SAMPLES) return
+
     const slow = framesTooSlow(this.frameSamples)
     const medianMilliseconds = [...this.frameSamples].sort((a, b) => a - b)[this.frameSamples.length >> 1]! * 1000
+
     this.frameSamples = []
     // Either way, decided: a fast GPU keeps ultra without measuring again.
     this.adaptiveQuality = false
     if (!slow) return
+
     console.info(
       `Clouds: frames near the volumetric clouds took ${medianMilliseconds.toFixed(1)} ms, so 'auto' now draws them as at 'high'; pass quality="ultra" to keep them volumetric, or quality="high" to skip this.`,
     )
@@ -937,6 +1021,7 @@ export class Clouds implements EarthPlugin {
           : this.volumeRangeKilometers.value > 0
             ? 'on'
             : 'flat'
+
     return { ...this.stateValue, quality: this.qualityValue, coverageMap, volume }
   }
 
@@ -963,7 +1048,9 @@ export class Clouds implements EarthPlugin {
     const lastMatrixWorld = new Matrix4()
     const follow = (frame: { renderId?: number; frameId?: number }): void => {
       const render = frame.renderId ?? frame.frameId
+
       if (render !== undefined && render === lastRender) return
+
       lastRender = render ?? null
       camera.updateMatrixWorld()
       // While the view changes, and a few frames after, the clouds rebuilt from the frames before are still converging. So
@@ -972,7 +1059,9 @@ export class Clouds implements EarthPlugin {
         lastMatrixWorld.copy(camera.matrixWorld)
         this.settleFrames = SETTLE_FRAMES
       }
+
       const position = scratchPosition.setFromMatrixPosition(camera.matrixWorld)
+
       nodes.cameraKilometers.value.copy(position).divideScalar(1000)
       nodes.scaledOffset.value = scale(nodes.scaledCamera.value, position, this.inverseRadii.value)
       nodes.scaledOffsetBase.value = scale(nodes.scaledCameraBase.value, position, this.inverseBaseRadii.value)
@@ -981,17 +1070,22 @@ export class Clouds implements EarthPlugin {
       const height = getHeightAboveEllipsoidMeters(position)
       const { altitudeMeters, thicknessMeters } = this.stateValue
       const metersFromLayer = Math.max(altitudeMeters - height, height - altitudeMeters - thicknessMeters, 0)
+
       nodes.visibility.value = this.morphVisibility * (this.volumeRangeKilometers.value > 0 ? 1 : cloudNearFade(metersFromLayer))
       this.lastVisibility = nodes.visibility.value
     }
+
     for (const node of Object.values(nodes)) (node as UniformNode<'float', number>).onRenderUpdate(follow)
+
     return nodes
   }
 
   /** The render pass: the clouds over the stage's colour (the scene with its sky and haze). */
   protected build({ color, depth, camera, atmosphere, disposeOnRebuild }: RenderPassInputs): Node {
     const perspective = camera as PerspectiveCamera
+
     if (!perspective.isPerspectiveCamera) throw new Error('Clouds: only perspective cameras are supported.')
+
     const { projectionMatrixInverse, worldMatrix, near, far } = createScreenCameraNodes(camera)
     const view = this.createViewNodes(camera)
     const { cameraKilometers, scaledCamera, scaledOffset, visibility } = view
@@ -1045,10 +1139,12 @@ export class Clouds implements EarthPlugin {
         const marchPixels = float(0).toVar()
         // The ray against the mid-height shell, scaled to a unit sphere: |o' + t d'|² = 1.
         const sheet = shellCrossing(scaledCamera, scaledOffset, direction.mul(this.inverseRadii))
+
         If(sheet.hits, () => {
           const outside = scaledOffset.greaterThan(0)
           // Above the shell its top (the near hit), under it its base (the far hit).
           const distanceKilometers = select(outside, sheet.near, sheet.far).toConst()
+
           If(distanceKilometers.greaterThan(0), () => {
             const point = cameraKilometers.add(direction.mul(distanceKilometers)).toConst()
             const up = point.mul(this.inverseSquaredRadii).normalize().toConst()
@@ -1062,6 +1158,7 @@ export class Clouds implements EarthPlugin {
               : distanceKilometers.lessThan(sceneKilometers)
             const sampleSheet = (): void => {
               const density = this.density(point, footprintKilometers).toConst()
+
               If(density.greaterThan(0), () => {
                 hit.distanceKilometers.assign(distanceKilometers)
                 hit.point.assign(point)
@@ -1071,6 +1168,7 @@ export class Clouds implements EarthPlugin {
                 hit.fromAbove.assign(select(outside, saturate(density.mul(DOME_TOP_LIGHT_GAIN)), float(0)))
               })
             }
+
             if (thicknessSteps === 0) If(inFront, sampleSheet)
             else {
               // How far apart on the screen the layer's base and top are along this pixel, in pixels: its thickness only
@@ -1079,6 +1177,7 @@ export class Clouds implements EarthPlugin {
                 .mul(sqrt(float(1).sub(incidence.mul(incidence))))
                 .div(incidence)
                 .div(footprintKilometers)
+
               // Terrain in front of the mid-height shell may still stand in the layer (a mountain): clouds can hide its slopes.
               If(inFront.and(thicknessPixels.lessThan(2)), sampleSheet).Else(() => {
                 marchPixels.assign(max(thicknessPixels, 2))
@@ -1096,27 +1195,36 @@ export class Clouds implements EarthPlugin {
             this.marchThickness(view, direction, farStartKilometers, farJitter, sceneKilometers, pixelPerKilometer, marchPixels, thicknessSteps, hit)
           })
         }
+
         const alpha = float(0).toVar()
         const light = vec3(0).toVar()
+
         If(hit.distanceKilometers.greaterThanEqual(0), () => {
           alpha.assign(cloudOpacity(hit.viewOpticalDepth).mul(visibility))
           const up = hit.point.mul(this.inverseSquaredRadii).normalize()
+
           light.assign(this.light(atmosphere, hit.point, up, direction, hit.opticalDepth, hit.viewOpticalDepth, alpha, hit.fromAbove, visibility))
         })
         const hazeKilometers = hit.distanceKilometers
+
         If(alpha.greaterThan(0), () => {
           const hazed = vec3(light).toVar()
+
           if (alongRay !== null) {
             const air = alongRay(hazeKilometers.mul(1000), direction)
+
             hazed.assign(light.mul(air.transmittance).add(air.radiance.mul(alpha)))
           }
+
           result.assign(vec4(hazed, alpha))
         })
         if (volumetric) {
           // The volume in front of the far layer: its light, and the share of what is behind it that it lets through.
           const volume: CloudVolume = { radiance: vec3(0).toVar(), transmittance: float(1).toVar(), distanceKilometers: float(0).toVar() }
+
           If(this.volumeRangeKilometers.greaterThan(0), () => {
             const slab = this.slabSegment(view, direction)
+
             If(slab.hits, () => {
               this.marchVolume(view, direction, slab.enter, min(slab.leave, sceneKilometers), pixelPerKilometer, atmosphere, volumetricSteps, jitter, volume)
             })
@@ -1124,14 +1232,18 @@ export class Clouds implements EarthPlugin {
           If(volume.transmittance.lessThan(1), () => {
             const volumeAlpha = float(1).sub(volume.transmittance).mul(visibility).toConst()
             const hazed = volume.radiance.mul(visibility).toVar()
+
             if (alongRay !== null) {
               const air = alongRay(volume.distanceKilometers.mul(1000), direction)
+
               hazed.assign(hazed.mul(air.transmittance).add(air.radiance.mul(volumeAlpha)))
             }
+
             result.assign(vec4(result.rgb.mul(float(1).sub(volumeAlpha)).add(hazed), result.a.add(volumeAlpha.mul(float(1).sub(result.a)))))
           })
         }
       })
+
       return result
     })()
 
@@ -1139,41 +1251,51 @@ export class Clouds implements EarthPlugin {
     // 1 once this build's pass has compiled (it compiles in the background), 0 before: one per build, so that an output
     // still showing an earlier build keeps its clouds while this one compiles.
     const layerShown = uniform(1)
+
     if (temporal) {
       const lowResolution = rtt(clouds, null, null, { resolutionScale, type: HalfFloatType })
+
       disposeOnRebuild(lowResolution as unknown as { dispose(): void })
       // The clouds' shader is the largest of the frame (seconds for the driver to compile, tens on WebGL 2): it compiles
       // in the background, and the layer stays clear until it is ready instead of freezing the frame. Reads three r187's
       // RTTNode `_quadMesh`.
       const quad = (lowResolution as unknown as { _quadMesh?: { material?: Material } })._quadMesh
+
       if (quad?.material !== undefined) {
         const material = quad.material
+
         this.compilingMaterial = material
         layerShown.value = 0
         compileInBackground(material, {
           onReady: () => {
             layerShown.value = 1
             if (this.compilingMaterial !== material) return
+
             this.compilingMaterial = null
             this.requestSettledFrames()
           },
         })
       }
+
       // Reprojected at the layer's mid-height shell, where most of the clouds' light comes from. The volume's clouds are
       // nearer: a little past where the ray enters the layer (inside it, a little ahead of the camera), within its range.
       const reprojectionDistance = (direction: Node<'vec3'>): Node<'float'> => {
         const sheet = shellCrossing(scaledCamera, scaledOffset, direction.mul(this.inverseRadii))
         const sheetKilometers = select(scaledOffset.greaterThan(0), sheet.near, sheet.far)
         const distanceKilometers = select(sheet.hits.and(sheetKilometers.greaterThan(0)), max(sheetKilometers, 1), float(1e5)).toVar()
+
         if (volumetric) {
           const slab = this.slabSegment(view, direction)
+
           If(this.volumeRangeKilometers.greaterThan(0).and(slab.hits).and(slab.enter.lessThan(this.volumeRangeKilometers)), () => {
             distanceKilometers.assign(min(distanceKilometers, max(slab.enter, 0).add(VOLUME_REPROJECTION_DEPTH_KILOMETERS)))
           })
         }
+
         return distanceKilometers as unknown as Node<'float'>
       }
       const rebuilt = new CloudTemporalNode(lowResolution as unknown as TextureNode, camera, frameOffset as unknown as Node<'vec2'>, reprojectionDistance)
+
       disposeOnRebuild(rebuilt)
       layer = rebuilt as unknown as Node<'vec4'>
     } else {
@@ -1184,19 +1306,23 @@ export class Clouds implements EarthPlugin {
     return Fn(() => {
       // Until the low-resolution pass has compiled its target holds the renderer's clear colour, not clouds.
       const cloud = vec4(layer).mul(layerShown).toVar()
+
       if (temporal) {
         // The low-resolution clouds spill a pixel over the edges of terrain in front of them: none in front of the layer.
         const viewDirection = screenViewDirection(screenUV, projectionMatrixInverse).toConst()
         const direction = viewToWorldDirection(viewDirection, worldMatrix).toConst()
+
         If(isBackgroundDepth(depth).not(), () => {
           const viewZ = viewZFromDepth(depth, near, far)
           const sceneKilometers = viewZ.div(viewDirection.z).div(1000)
           const slab = this.slabSegment(view, direction)
+
           If(slab.hits.not().or(sceneKilometers.lessThan(slab.enter)), () => {
             cloud.assign(vec4(0))
           })
         })
       }
+
       return vec4(color.rgb.mul(float(1).sub(cloud.a)).add(cloud.rgb), color.a.add(cloud.a.mul(float(1).sub(color.a))))
     })()
   }
@@ -1224,6 +1350,7 @@ export class Clouds implements EarthPlugin {
     const slab = this.slabSegment(view, direction)
     const enter = max(slab.enter, startKilometers).toConst()
     const leave = min(slab.leave, sceneKilometers).toConst()
+
     If(slab.hits.and(leave.greaterThan(enter)).and(leave.greaterThan(0)), () => {
       const steps = clamp(ceil(thicknessPixels.div(3)), 3, maximumSteps).toConst()
       const stepKilometers = leave.sub(enter).div(steps).toConst()
@@ -1233,6 +1360,7 @@ export class Clouds implements EarthPlugin {
       const previousGap = float(0).toVar()
       const previousDistance = float(0).toVar()
       const previousDensity = float(0).toVar()
+
       // Parallax occlusion mapping through the height field: each step's cloud rises from the base to the thickness
       // times its density; the first step inside one ends the search, and the crossing is found between it and the step
       // before (the secant), so the clouds' outlines are smooth without more steps.
@@ -1258,6 +1386,7 @@ export class Clouds implements EarthPlugin {
           farJitter === null
             ? density.greaterThan(MARCH_SMALLEST_DENSITY)
             : density.greaterThan(MARCH_SMALLEST_DENSITY).and(this.farWeight(distanceKilometers).greaterThan(farJitter))
+
         If(gap.lessThanEqual(0).and(counts), () => {
           If(i.equal(0).or(previousGap.lessThanEqual(0)), () => {
             // Already inside a cloud where the ray enters the layer (its base, seen from below), or after a step in air
@@ -1266,6 +1395,7 @@ export class Clouds implements EarthPlugin {
             hitDensity.assign(density)
           }).Else(() => {
             const share = saturate(previousGap.div(previousGap.sub(gap)))
+
             hitDistance.assign(previousDistance.add(stepKilometers.mul(share)))
             hitDensity.assign(mix(previousDensity, density, share))
           })
@@ -1283,6 +1413,7 @@ export class Clouds implements EarthPlugin {
           this.density(point, max(hitDistance.mul(pixelPerKilometer), stepKilometers.div(SMALLEST_OCTAVE_PIXELS))),
           hitDensity.mul(MARCH_SEARCH_DENSITY_FLOOR),
         ).toConst()
+
         hit.distanceKilometers.assign(hitDistance)
         hit.point.assign(point)
         hit.opticalDepth.assign(density.mul(this.maximumOpticalDepth))
@@ -1336,6 +1467,7 @@ export class Clouds implements EarthPlugin {
   ): (distanceKilometers: Node<'float'>) => Node<'float'> {
     const sampleAt = (distanceKilometers: Node<'float'>): Node<'float'> => {
       const point = cameraKilometers.add(direction.mul(distanceKilometers)).toConst()
+
       return sample(point, this.driftedPoint(point), distanceKilometers.mul(pixelPerKilometer)).toConst() as unknown as Node<'float'>
     }
     // The three reads in a loop in the shader rather than three copies: shader compilers inline every noise call, and
@@ -1344,10 +1476,12 @@ export class Clouds implements EarthPlugin {
     const middle = float(0).toVar()
     const last = float(0).toVar()
     const halfway = start.add(end).mul(0.5).toConst()
+
     Loop(loopBound(3), ({ i }) => {
       // A constant before the reads: their own noise loops count with an `i` of their own, which would shadow this one.
       const distanceKilometers = select(i.equal(0), start, select(i.equal(1), halfway, end)).toConst() as unknown as Node<'float'>
       const value = sampleAt(distanceKilometers).toConst()
+
       If(i.equal(0), () => {
         first.assign(value)
       })
@@ -1361,9 +1495,11 @@ export class Clouds implements EarthPlugin {
     const inverseLength = float(1)
       .div(max(end.sub(start), 1e-6))
       .toConst()
+
     return distanceKilometers => {
       // 0 to 2 along the ray: the first half mixes the first two reads, the second half the last two.
       const along = saturate(distanceKilometers.sub(start).mul(inverseLength)).mul(2).toConst()
+
       return select(along.lessThan(1), mix(first, middle, along), mix(middle, last, along.sub(1))) as unknown as Node<'float'>
     }
   }
@@ -1374,13 +1510,16 @@ export class Clouds implements EarthPlugin {
    */
   protected heaping(drifted: Node<'vec3'>, footprintKilometers: Node<'float'>): Node<'float'> {
     const heaping = float(0).toVar()
+
     heaping.assign(this.fixedHeaping)
     // Free with a set type: the noise is read only when the type varies.
     If(this.heapingVaries.greaterThan(0.5), () => {
       const sizeKilometers = this.weatherSizeKilometers.mul(HEAPING_REGION_SHARE).toConst()
       const noise = this.fractalNoise(drifted.div(sizeKilometers).add(this.seedOffset.zyx), sizeKilometers, footprintKilometers, 2, 300, 0, 0.5)
+
       heaping.assign(saturate(noise.value.sub(0.5).mul(HEAPING_CONTRAST).add(0.5)))
     })
+
     return heaping as unknown as Node<'float'>
   }
 
@@ -1397,6 +1536,7 @@ export class Clouds implements EarthPlugin {
     const belowBase = scaledOffsetBase.lessThan(0)
     // Looking down onto the base from above it, the ray leaves the layer there; otherwise through the top.
     const meetsBase = base.hits.and(base.near.greaterThan(0)).and(belowBase.not())
+
     return {
       hits: top.hits,
       enter: select(aboveTop, top.near, select(belowBase, base.far, float(0))).toConst() as unknown as Node<'float'>,
@@ -1411,6 +1551,7 @@ export class Clouds implements EarthPlugin {
   protected farWeight(distanceKilometers: Node<'float'>): Node<'float'> {
     const range = this.volumeRangeKilometers
     const share = saturate(distanceKilometers.sub(range.mul(1 - CLOUD_VOLUME_FADE_SHARE)).div(range.mul(CLOUD_VOLUME_FADE_SHARE).add(1e-3)))
+
     return share.mul(share).mul(float(3).sub(share.mul(2))) as unknown as Node<'float'>
   }
 
@@ -1437,6 +1578,7 @@ export class Clouds implements EarthPlugin {
     // A ray going away from the layer still meets its shells behind the camera: only ahead counts.
     const start = max(enter, 0).toConst()
     const end = min(leave, this.volumeRangeKilometers).toConst()
+
     If(end.greaterThan(start), () => {
       const textures = cloudNoiseTextures()
       const coverageAlong = this.weatherAlongRay(cameraKilometers, direction, start, end, pixelPerKilometer)
@@ -1446,6 +1588,7 @@ export class Clouds implements EarthPlugin {
       const middle = cameraKilometers.add(direction.mul(halfway)).toConst()
       const up = middle.mul(this.inverseSquaredRadii).normalize().toConst()
       let moon: Node<'vec3'>, moonDirection: Node<'vec3'>, sky: Node<'vec3'>, sun: Node<'vec3'>, sunDirection: Node<'vec3'>
+
       if (atmosphere !== null) {
         ;({ sun, sky, moon } = atmosphere.getSunAndSkyIlluminanceNode(middle, up, { overcast: false }))
         sunDirection = this.sunDirection
@@ -1458,6 +1601,7 @@ export class Clouds implements EarthPlugin {
         sunDirection = up
         moonDirection = up
       }
+
       // Whether the sun and the Moon light the clouds at all (the same over the screen, so the branches cost nothing).
       const sunLit = dot(sun, vec3(1)).greaterThan(0).toConst()
       const moonLit = dot(moon, vec3(1)).greaterThan(0).toConst()
@@ -1470,9 +1614,11 @@ export class Clouds implements EarthPlugin {
       const moonPhases = MULTIPLE_SCATTERING_OCTAVES.map(({ asymmetryScale }) => dualLobePhase(moonScatteringCosine, asymmetryScale).toConst())
       const scattered = (opticalDepth: Node<'float'>, phases: Node<'float'>[]): Node<'float'> => {
         let sum: Node<'float'> = float(0)
+
         MULTIPLE_SCATTERING_OCTAVES.forEach(({ share, depthScale }, index) => {
           sum = sum.add(exp(opticalDepth.mul(-depthScale)).mul(phases[index]!.mul(share))) as unknown as Node<'float'>
         })
+
         // The orders past the octaves, together: about isotropic, and deep into the cloud.
         return sum.add(exp(opticalDepth.mul(-REMAINING_SCATTERING_DEPTH_SCALE)).mul(REMAINING_SCATTERING_SHARE / (4 * Math.PI))) as unknown as Node<'float'>
       }
@@ -1499,6 +1645,7 @@ export class Clouds implements EarthPlugin {
         const profile = saturate(height.div(VOLUME_BASE_SOFTNESS)).mul(float(1).sub(smoothstep(envelope.top.mul(narrowing), envelope.top, height)))
         const noise = texture3D(textures.shape, noisePoint.div(VOLUME_SHAPE_TILE_KILOMETERS).add(vec3(0, 0, this.evolution.mul(0.5)))).level(float(0)).r
         const shape = mix(noise.mul(1 - STRATUS_SHAPE_FLOOR).add(STRATUS_SHAPE_FLOOR), noise, envelope.lumpiness)
+
         return saturate(shape.mul(profile).sub(float(1).sub(envelope.coverage)).mul(VOLUME_DENSITY_CONTRAST)) as unknown as Node<'float'>
       }
       const transmittance = float(1).toVar()
@@ -1516,6 +1663,7 @@ export class Clouds implements EarthPlugin {
       // The steps the march took to reach this sample: a sample reached by a stride is only a probe.
       const advance = float(1).toVar()
       const clearSteps = float(0).toVar()
+
       Loop(maximumSteps + VOLUME_STEP_BACK_BUDGET, () => {
         If(transmittance.lessThan(VOLUME_OPAQUE_TRANSMITTANCE).or(index.greaterThanEqual(steps)), () => {
           Break()
@@ -1541,10 +1689,12 @@ export class Clouds implements EarthPlugin {
           lumpiness: float(0).toVar(),
         } as unknown as CloudEnvelope
         const inColumn = float(0).toVar()
+
         If(height.greaterThan(0).and(height.lessThan(1)), () => {
           const coverage = coverageAlong(distance)
           // The layer's clouds here: how much of the sky the 3D noise covers, and how high it may rise.
           const here = this.volumeEnvelope(drifted, coverage, heapingAlong(distance).toConst() as unknown as Node<'float'>, footprintKilometers)
+
           envelope.coverage.assign(here.coverage)
           envelope.top.assign(here.top)
           envelope.heaping.assign(here.heaping)
@@ -1576,6 +1726,7 @@ export class Clouds implements EarthPlugin {
             const columnExtinction = this.volumeExtinction.div(heapedTop(envelope.heaping)).toConst()
             const noisePoint = drifted.add(this.seedOffset.zxy.mul(VOLUME_SHAPE_TILE_KILOMETERS)).toConst()
             const lumps = cloudAt(noisePoint, height, envelope).toConst()
+
             If(lumps.greaterThan(0), () => {
               const noise = texture3D(textures.detail, noisePoint.div(VOLUME_DETAIL_TILE_KILOMETERS).add(vec3(0, this.evolution, 0))).level(float(0)).r
               // Wisps at the base, billows above (Schneider 2015): the detail noise eats the base as it is, the top inverted.
@@ -1596,6 +1747,7 @@ export class Clouds implements EarthPlugin {
                 .mul(columnExtinction)
                 .mul(float(1).sub(this.farWeight(distance)))
                 .toConst()
+
               If(extinction.greaterThan(0), () => {
                 const stepTransmittance = exp(extinction.mul(step).negate()).toConst()
                 // Each step's share of the light, integrated over the step: exact for a constant density.
@@ -1611,6 +1763,7 @@ export class Clouds implements EarthPlugin {
                     const far = VOLUME_LIGHT_MARCH_KILOMETERS * ((index + 1) / lightSteps) ** 2
                     const middleKilometers = (near + far) / 2
                     const lightHeight = height.add(sunRise.mul(middleKilometers)).toConst()
+
                     If(
                       lightHeight
                         .greaterThan(0)
@@ -1622,6 +1775,7 @@ export class Clouds implements EarthPlugin {
                     )
                   }
                 }
+
                 If(sunLit.and(absorbed.greaterThan(VOLUME_FAINTEST_STEP)), () => {
                   If(distance.greaterThan(VOLUME_FULL_LIGHT_MARCH_KILOMETERS), () => marchTowardsSun(FAR_LIGHT_STEPS)).Else(() => marchTowardsSun(LIGHT_STEPS))
                 })
@@ -1632,6 +1786,7 @@ export class Clouds implements EarthPlugin {
                 // The whole path at the mean density, on top of the steps (TSL builds the march's branch after this line, so
                 // the steps' reach was never subtracted: kept so the clouds look as they did).
                 const rest = min(aboveKilometers.div(sunCosine), VOLUME_LONGEST_LIGHT_PATH_KILOMETERS)
+
                 sunDepth.addAssign(rest.mul(meanExtinction))
                 const moonDepth = min(aboveKilometers.div(moonCosine), VOLUME_LONGEST_LIGHT_PATH_KILOMETERS).mul(meanExtinction)
                 // The sky lights the tops more than the bases, and less deep inside the cloud.
@@ -1664,6 +1819,7 @@ export class Clouds implements EarthPlugin {
                       .mul(groundShare),
                   )
                   .toVar()
+
                 If(moonLit, () => {
                   inScattered.addAssign(moon.mul(scattered(moonDepth, moonPhases).mul(powderFor(moonScatteringCosine))))
                 })
@@ -1694,14 +1850,19 @@ export class Clouds implements EarthPlugin {
    */
   reflectionRadiance({ positionKilometers, direction }: SkyLayerInputs): Node<'vec4'> {
     const atmosphere = this.earth?.atmosphere ?? null
+
     // The air is measured from the point, with the rendered camera's turn into the atmosphere's frame (within a fraction
     // of a degree for a point in its view).
     // One set for every material that reflects the clouds, per atmosphere: each set updates on every render.
-    if (atmosphere !== null && this.reflectionCamera?.atmosphere !== atmosphere)
+    if (atmosphere !== null && this.reflectionCamera?.atmosphere !== atmosphere) {
       this.reflectionCamera = { atmosphere, nodes: atmosphere.context.createCameraNodes() }
+    }
+
     const cameraNodes = atmosphere === null ? null : this.reflectionCamera!.nodes
+
     return Fn(() => {
       const result = vec4(0, 0, 0, 1).toVar()
+
       If(this.coverage.greaterThan(0).and(this.shadowVisibility.greaterThan(0)), () => {
         // In float32, the point's height against the shell comes out within a metre near the ground.
         const scaledOrigin = positionKilometers.mul(this.inverseRadii).toConst()
@@ -1717,18 +1878,21 @@ export class Clouds implements EarthPlugin {
           .and(ground.near.greaterThan(0))
           .and(ground.near.lessThan(distanceKilometers))
           .or(dot(direction, groundUp).lessThan(0).and(ground.far.greaterThan(0)).and(ground.near.lessThanEqual(0)))
+
         If(sheet.hits.and(distanceKilometers.greaterThan(0)).and(throughGround.not()), () => {
           const point = positionKilometers.add(direction.mul(distanceKilometers)).toConst()
           const up = point.mul(this.inverseSquaredRadii).normalize().toConst()
           const incidence = max(abs(dot(direction, up)), 0.02).toConst()
           const footprintKilometers = max(distanceKilometers.mul(REFLECTION_DETAIL_SHARE), 0.05).div(incidence)
           const density = this.density(point, footprintKilometers).toConst()
+
           If(density.greaterThan(0), () => {
             const opticalDepth = density.mul(this.maximumOpticalDepth).toConst()
             const viewOpticalDepth = opticalDepth.div(incidence).toConst()
             const alpha = cloudOpacity(viewOpticalDepth).mul(this.shadowVisibility).toConst()
             const fromAbove = select(outside, saturate(density.mul(DOME_TOP_LIGHT_GAIN)), float(0))
             const light = vec3(this.light(atmosphere, point, up, direction, opticalDepth, viewOpticalDepth, alpha, fromAbove, this.shadowVisibility)).toVar()
+
             if (atmosphere !== null && cameraNodes !== null) {
               const from = {
                 positionKilometers,
@@ -1736,12 +1900,15 @@ export class Clouds implements EarthPlugin {
                 directionRotation: cameraNodes.directionRotation,
               }
               const air = atmosphere.context.getAerialPerspective(from, direction, distanceKilometers)
+
               light.assign(light.mul(air.transmittance).add(air.radiance.mul(alpha)))
             }
+
             result.assign(vec4(light, float(1).sub(alpha)))
           })
         })
       })
+
       return result
     })() as unknown as Node<'vec4'>
   }
@@ -1755,6 +1922,7 @@ export class Clouds implements EarthPlugin {
   protected sunTransmittance({ positionKilometers, lightDirection, pixelSizeKilometers }: SunShadowInputs): Node<'float'> {
     return Fn(() => {
       const transmittance = float(1).toVar()
+
       If(this.coverage.greaterThan(0).and(this.shadowVisibility.greaterThan(0)).and(this.shadowsOn.greaterThan(0.5)), () => {
         // The ray against the shell scaled to a unit sphere, from beneath it: the far root. In float32, the fragment's
         // height under the shell comes out within a metre.
@@ -1763,6 +1931,7 @@ export class Clouds implements EarthPlugin {
         const a = dot(scaledDirection, scaledDirection).toConst()
         const b = dot(scaledOrigin, scaledDirection).toConst()
         const scaledOffset = dot(scaledOrigin, scaledOrigin).sub(1).toConst()
+
         If(scaledOffset.lessThan(0), () => {
           const distanceKilometers = b
             .negate()
@@ -1771,13 +1940,16 @@ export class Clouds implements EarthPlugin {
           const point = positionKilometers.add(lightDirection.mul(distanceKilometers)).toConst()
           const up = point.mul(this.inverseSquaredRadii).normalize()
           const density = this.density(point, pixelSizeKilometers).toConst()
+
           If(density.greaterThan(0), () => {
             const slantOpticalDepth = density.mul(this.maximumOpticalDepth).div(max(dot(lightDirection, up), 0.05))
             const transmitted = diffuseTransmittance(slantOpticalDepth)
+
             transmittance.assign(mix(float(1), pow(transmitted, 3), this.shadowVisibility))
           })
         })
       })
+
       return transmittance
     })() as unknown as Node<'float'>
   }
@@ -1791,6 +1963,7 @@ export class Clouds implements EarthPlugin {
   protected density(point: Node<'vec3'>, footprintKilometers: Node<'float'>): Node<'float'> {
     const drifted = this.driftedPoint(point)
     const { cloudOctaves } = CLOUD_QUALITY_LEVELS[this.qualityValue]
+
     return this.cloudField(drifted, this.localCoverage(point, drifted, footprintKilometers), footprintKilometers, cloudOctaves)
   }
 
@@ -1807,6 +1980,7 @@ export class Clouds implements EarthPlugin {
   protected localCoverage(point: Node<'vec3'>, drifted: Node<'vec3'>, footprintKilometers: Node<'float'>): Node<'float'> {
     const { weatherOctaves } = CLOUD_QUALITY_LEVELS[this.qualityValue]
     const localCoverage = float(0).toVar()
+
     If(this.mapWeight.greaterThan(0.5), () => {
       // The map in plate carrée, drifted by the wind since it loaded, at the point's longitude and (geocentric, within 0.2° of geodetic) latitude.
       const mapPoint = vec3(
@@ -1819,6 +1993,7 @@ export class Clouds implements EarthPlugin {
       // At level 0, as every lookup here: the cloud textures have no mipmaps, so it reads the same, and a lookup with
       // implicit derivatives inside the marches' loops makes shader compilers unroll them (seconds per pipeline).
       const mapped = this.coverageTexture.sample(vec2(longitude.div(2 * Math.PI).add(0.5), float(0.5).sub(latitude.div(Math.PI)))).level(float(0)).r
+
       localCoverage.assign(saturate(mapped.add(this.coverage.sub(0.5).mul(2))))
     }).Else(() => {
       const weather = this.fractalNoise(
@@ -1830,8 +2005,10 @@ export class Clouds implements EarthPlugin {
         0,
         0.5,
       )
+
       localCoverage.assign(saturate(this.weatherCoverage.add(weather.value.sub(0.5).mul(WEATHER_CONTRAST))))
     })
+
     return localCoverage as unknown as Node<'float'>
   }
 
@@ -1846,6 +2023,7 @@ export class Clouds implements EarthPlugin {
     const edgeWidth = mix(float(UNRESOLVED_EDGE_WIDTH), float(RESOLVED_EDGE_WIDTH), shown).toConst()
     const edge = smoothstep(threshold.sub(edgeWidth), threshold.add(edgeWidth), value)
     const core = saturate(value.sub(threshold).div(COVERAGE_NOISE_SPREAD)).mul(0.6).add(0.4)
+
     return edge.mul(core).mul(saturate(this.coverage.mul(50))) as unknown as Node<'float'>
   }
 
@@ -1887,6 +2065,7 @@ export class Clouds implements EarthPlugin {
     const folded = saturate(abs(cloud.value.sub(0.5)).div(COVERAGE_NOISE_SPREAD))
     const ridged = float(0.5 + COVERAGE_NOISE_SPREAD).sub(pow(folded, RIDGE_EVENING_POWER).mul(2 * COVERAGE_NOISE_SPREAD))
     const value = mix(cloud.value, ridged, this.streaks) as unknown as Node<'float'>
+
     return { value, threshold, shown: cloud.shown }
   }
 
@@ -1902,6 +2081,7 @@ export class Clouds implements EarthPlugin {
     const lumpiness = smoothstep(0, 0.5, heaping).toConst() as unknown as Node<'float'>
     const coverageGain = mix(float(STRATUS_COVERAGE_GAIN), float(VOLUME_COVERAGE_GAIN), lumpiness)
     const edgeCoverage = mix(float(0.5), float(VOLUME_EDGE_COVERAGE), lumpiness)
+
     return {
       coverage: saturate(margin.mul(coverageGain).add(edgeCoverage))
         .mul(saturate(this.coverage.mul(50)))
@@ -1933,16 +2113,20 @@ export class Clouds implements EarthPlugin {
     const shown = float(0).toVar()
     // Normalised over `normalizingOctaves`: fewer octaves read are the full noise without its finest detail.
     let amplitudes = 0
+
     for (let octave = 0; octave < normalizingOctaves; octave++) amplitudes += persistence ** octave
+
     // A loop in the shader, not one unrolled here: shader compilers inline every noise call, and unrolled, the octaves
     // of every fractal in both marches made the clouds' pass take seconds to compile (over a minute on WebGL 2). The
     // octaves only get finer, so the first one too fine to show ends it, as skipping every later one did.
     const frequency = float(1).toVar()
     const amplitude = float(1).toVar()
+
     // Its counter shadows the `i` of a march that calls this, which WGSL and GLSL allow: nothing passed in reads it.
     Loop(loopBound(octaves), ({ i }) => {
       const octave = float(i).toConst()
       const weight = saturate(sizeKilometers.div(frequency).div(footprintKilometers.mul(SMALLEST_OCTAVE_PIXELS)).sub(1)).toConst()
+
       If(weight.lessThanEqual(0), () => {
         Break()
       })
@@ -1950,11 +2134,13 @@ export class Clouds implements EarthPlugin {
       const corner = vec3(octave.mul(17.13), octave.mul(31.71), octave.mul(7.37))
         .add(offset)
         .add(vec3(0, 0, this.evolution.mul(float(evolution).div(octave.add(1)))))
+
       sum.addAssign(mx_noise_float(position.mul(frequency).add(corner)).mul(weight.mul(amplitude)))
       shown.addAssign(weight.mul(amplitude))
       frequency.mulAssign(2)
       amplitude.mulAssign(persistence)
     })
+
     return { value: sum.div(amplitudes).mul(NOISE_GAIN).add(0.5), shown: shown.div(amplitudes) }
   }
 
@@ -1976,10 +2162,13 @@ export class Clouds implements EarthPlugin {
     visibility: Node<'float'>,
   ): Node<'vec3'> {
     const transmitted = diffuseTransmittance(opticalDepth).toConst()
+
     if (atmosphere === null) {
       const shade = mix(float(UNLIT_BASE).add(transmitted.mul(UNLIT_TOP - UNLIT_BASE)), float(UNLIT_TOP), fromAbove)
+
       return vec3(shade).mul(alpha) as unknown as Node<'vec3'>
     }
+
     const { sun, sky, moon } = atmosphere.getSunAndSkyIlluminanceNode(point, up, { overcast: false })
     const sunCosine = dot(up, this.sunDirection).toConst()
     // The Moon lights the tops as a faint sun from its own direction (0 by day), so night clouds stand out against the moonlit sky.
@@ -2004,6 +2193,7 @@ export class Clouds implements EarthPlugin {
         )
         .mul(visibility),
     )
+
     return diffuse.add(forward) as unknown as Node<'vec3'>
   }
 }
@@ -2012,6 +2202,7 @@ export class Clouds implements EarthPlugin {
 const setInverseRadii = (target: Vector3, altitudeKilometers: number, power: number): void => {
   const equatorial = WGS84_EQUATORIAL_RADIUS_METERS / 1000 + altitudeKilometers
   const polar = WGS84_POLAR_RADIUS_METERS / 1000 + altitudeKilometers
+
   target.set(1 / equatorial ** power, 1 / equatorial ** power, 1 / polar ** power)
 }
 
@@ -2213,8 +2404,10 @@ const remainingScatteringShare = (): number => {
   const octaves = MULTIPLE_SCATTERING_OCTAVES.reduce((sum, { share, depthScale, asymmetryScale }) => {
     const backPhase =
       FORWARD_LOBE_SHARE * phase(-1, FORWARD_LOBE_ASYMMETRY * asymmetryScale) + (1 - FORWARD_LOBE_SHARE) * phase(-1, BACKWARD_LOBE_ASYMMETRY * asymmetryScale)
+
     return sum + (share * backPhase) / (1 + depthScale)
   }, 0)
+
   return Math.max(1 / Math.PI - octaves, 0) * (1 + REMAINING_SCATTERING_DEPTH_SCALE) * 4 * Math.PI
 }
 
@@ -2259,6 +2452,7 @@ const diffuseTransmittance = (opticalDepth: Node<'float'>): Node<'float'> => {
  */
 const cloudOpacity = (viewOpticalDepth: Node<'float'>): Node<'float'> => {
   const transmitted = diffuseTransmittance(viewOpticalDepth)
+
   return float(1).sub(pow(transmitted, 3)) as unknown as Node<'float'>
 }
 
@@ -2275,6 +2469,7 @@ const shellCrossing = (
   const b = dot(scaledCamera, scaledDirection).toConst()
   const discriminant = b.mul(b).sub(a.mul(scaledOffset)).toConst()
   const root = sqrt(max(discriminant, 0)).toConst()
+
   return {
     hits: discriminant.greaterThanEqual(0) as unknown as Node<'bool'>,
     near: b.negate().sub(root).div(a).toConst() as unknown as Node<'float'>,
@@ -2294,13 +2489,16 @@ const layersByEarth = new WeakMap<Earth, Set<Clouds>>()
 
 const layersOf = (earth: Earth): Set<Clouds> => {
   let layers = layersByEarth.get(earth)
+
   if (layers === undefined) layersByEarth.set(earth, (layers = new Set()))
+
   return layers
 }
 
 /** Whether two resolved states are the same in every setting. */
 const sameCloudState = (a: CloudState, b: CloudState): boolean => {
   for (const key of Object.keys(a) as (keyof CloudState)[]) if (a[key] !== b[key]) return false
+
   return true
 }
 
@@ -2316,9 +2514,13 @@ const orderSkyLayers = (earth: Earth): void => {
   const registered = skyLayerOrderByEarth.get(earth) ?? []
   // The layers registered in that order, without the ones uninstalled since (their context removed theirs).
   const current = registered.filter(name => wanted.includes(name))
+
   if (layers.every(layer => layer.hasSkyLayer) && current.length === wanted.length && current.every((name, index) => name === wanted[index])) return
+
   for (const layer of layers) layer.setSkyLayerRegistered(false)
+
   for (const layer of layers) layer.setSkyLayerRegistered(true)
+
   skyLayerOrderByEarth.set(earth, wanted)
 }
 
@@ -2340,29 +2542,37 @@ const overcastByAtmosphere = new WeakMap<Atmosphere, OvercastEntry>()
  */
 const joinOvercast = (atmosphere: Atmosphere, layer: Clouds, sunOcclusion: number, topMeters: number, cameraHeightMeters: number): void => {
   let entry = overcastByAtmosphere.get(atmosphere)
+
   if (entry === undefined) {
     entry = { before: { sunOcclusion: atmosphere.sunOcclusion, overcastTopMeters: atmosphere.overcastTopMeters }, layers: new Map(), cameraHeightMeters }
     overcastByAtmosphere.set(atmosphere, entry)
   }
+
   entry.cameraHeightMeters = cameraHeightMeters
   const joined = entry.layers.get(layer)
+
   if (joined === undefined) entry.layers.set(layer, { sunOcclusion, topMeters })
   else {
     // In place: this runs every frame.
     joined.sunOcclusion = sunOcclusion
     joined.topMeters = topMeters
   }
+
   applyOvercast(atmosphere, entry)
 }
 
 /** Takes a layer out of an atmosphere's overcast; the last one out puts back the values from before. */
 const leaveOvercast = (atmosphere: Atmosphere, layer: Clouds): void => {
   const entry = overcastByAtmosphere.get(atmosphere)
+
   if (entry === undefined || !entry.layers.delete(layer)) return
+
   if (entry.layers.size > 0) {
     applyOvercast(atmosphere, entry)
+
     return
   }
+
   atmosphere.sunOcclusion = entry.before.sunOcclusion
   atmosphere.overcastTopMeters = entry.before.overcastTopMeters
   overcastByAtmosphere.delete(atmosphere)
@@ -2374,16 +2584,21 @@ const leaveOvercast = (atmosphere: Atmosphere, layer: Clouds): void => {
  */
 const applyOvercast = (atmosphere: Atmosphere, { layers, cameraHeightMeters }: OvercastEntry): void => {
   let under = false
+
   for (const { topMeters } of layers.values()) if (topMeters > cameraHeightMeters) under = true
+
   let through = 1
   let topMeters = -Infinity
   let anyTop = -Infinity
+
   for (const { sunOcclusion, topMeters: top } of layers.values()) {
     if (under && top <= cameraHeightMeters) continue
+
     through *= 1 - sunOcclusion
     anyTop = Math.max(anyTop, top)
     if (sunOcclusion > 1e-4) topMeters = Math.max(topMeters, top)
   }
+
   atmosphere.sunOcclusion = 1 - through
   atmosphere.overcastTopMeters = Number.isFinite(topMeters) ? topMeters : anyTop
 }

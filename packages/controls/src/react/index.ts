@@ -21,5 +21,6 @@ import { useState } from 'react'
 export const useCameraController = <Controller extends CameraController>(create: (earth: Earth) => Controller): Controller => {
   const earth = useEarth()
   const [controller] = useState(() => create(earth))
+
   return controller
 }

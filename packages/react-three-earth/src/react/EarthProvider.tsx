@@ -63,14 +63,17 @@ export interface EarthProviderProps {
  */
 export const EarthProvider = ({ date, view, viewTransitionSeconds, initialView, cameraLimits, children }: EarthProviderProps) => {
   const earth = useInstance(() => new EarthImpl({ date, view, initialView, cameraLimits }), [], disposeEarth)
+
   useWarnWhenInitialPropChanges('EarthProvider', 'initialView', initialView)
 
   // By value: an inline object does not reset the limits on every render.
   // The constructor applied the first value; the key holds every value the closure reads.
   const cameraLimitsKey = JSON.stringify(cameraLimits ?? {})
   const appliedCameraLimitsKey = useRef(cameraLimitsKey)
+
   useLayoutEffect(() => {
     if (appliedCameraLimitsKey.current === cameraLimitsKey) return
+
     appliedCameraLimitsKey.current = cameraLimitsKey
     earth.camera.setLimits(JSON.parse(cameraLimitsKey) as CameraLimits)
   }, [earth, cameraLimitsKey])
@@ -82,6 +85,7 @@ export const EarthProvider = ({ date, view, viewTransitionSeconds, initialView, 
   useLayoutEffect(() => {
     // Without `view`, the style's root `projection` (or the globe) stands.
     if (view === undefined) return
+
     earth.setView(view, { durationSeconds: viewTransitionSeconds })
     earth.requestFrame()
   }, [earth, view, viewTransitionSeconds])

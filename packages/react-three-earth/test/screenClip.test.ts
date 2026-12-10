@@ -8,6 +8,7 @@ import { MapStyleSource, RasterTileSource } from '../src/core/sources.js'
 /** Whether the half-plane keeps the pixel at (u, v), the canvas's normalised coordinates from the top left. */
 const keeps = (clip: ScreenClip | null, u: number, v: number): boolean => {
   const plane = screenClipPlane(clip)
+
   return plane.x * u + plane.y * v >= plane.z
 }
 
@@ -17,8 +18,9 @@ describe('screenClipPlane', () => {
       [0, 0],
       [1, 1],
       [0.5, 0.2],
-    ] as const)
+    ] as const) {
       expect(keeps(null, u, v)).toBe(true)
+    }
   })
 
   it('keeps the named side of a vertical or horizontal line', () => {
@@ -37,6 +39,7 @@ describe('screenClipPlane', () => {
     for (let u = 0; u <= 1; u += 0.05) {
       const left = keeps({ side: 'left', positionFraction: 0.45 }, u, 0.5)
       const right = keeps({ side: 'right', positionFraction: 0.45 }, u, 0.5)
+
       expect(left || right).toBe(true)
     }
   })
@@ -55,6 +58,7 @@ describe('Imagery.screenClip', () => {
       screenClip: { side: 'left', positionFraction: 0.25 },
     })
     const planes = imagery.overlays.map(overlay => (overlay as { screenClipPlane?: unknown }).screenClipPlane)
+
     expect(planes[0]).toBe(planes[1])
     expect(planes[0]).toMatchObject({ x: -1, y: 0, z: -0.25 })
 
@@ -68,6 +72,7 @@ describe('Imagery.screenClip', () => {
   it('copies the value, so changing the object afterwards does nothing', () => {
     const imagery = new Imagery({ sources: [new RasterTileSource({ url: 'https://a.test/{z}/{x}/{y}.png' })] })
     const clip: ScreenClip = { side: 'right', positionFraction: 0.5 }
+
     imagery.screenClip = clip
     clip.positionFraction = 0.9
     expect(imagery.screenClip).toEqual({ side: 'right', positionFraction: 0.5 })
@@ -75,6 +80,7 @@ describe('Imagery.screenClip', () => {
 
   it('states the fix for an invalid clip', () => {
     const imagery = new Imagery({ sources: [new RasterTileSource({ url: 'https://a.test/{z}/{x}/{y}.png' })] })
+
     expect(() => (imagery.screenClip = { side: 'middle' as never, positionFraction: 0.5 })).toThrow(/side must be 'left', 'right', 'top' or 'bottom'/)
     expect(() => (imagery.screenClip = { side: 'left', positionFraction: Number.NaN })).toThrow(/positionFraction must be a number from 0 to 1/)
   })
@@ -97,6 +103,7 @@ describe('screenClipKeeps', () => {
 describe('feature queries on a clipped layer', () => {
   it('skip the layer where the query box lies in its clipped part', () => {
     const earth = new Earth()
+
     ;(earth as unknown as { viewportSize: { set(x: number, y: number): void } }).viewportSize.set(800, 600)
     const imagery = new Imagery({
       sources: [new RasterTileSource({ url: 'https://a.test/{z}/{x}/{y}.png' })],
@@ -107,6 +114,7 @@ describe('feature queries on a clipped layer', () => {
         imagery,
         box,
       )
+
     expect(overlaps([100, 100, 100, 100])).toBe(true)
     expect(overlaps([600, 100, 600, 100])).toBe(false)
     expect(overlaps([380, 100, 420, 140])).toBe(true) // straddles the line

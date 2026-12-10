@@ -12,6 +12,7 @@ describe('style-spec types', () => {
     expectTypeOf<StyleLayerLayout<'line'>>().toHaveProperty('line-join')
     expectTypeOf<StyleLayerLayout<'line'>>().not.toHaveProperty('text-field')
     const fill: StyleLayerOptions = { id: 'water', type: 'fill', source: 'map', paint: { 'fill-color': '#2a6fdb', 'fill-opacity': 0.5 } }
+
     expect(new StyleLayerImpl(fill).id).toBe('water')
   })
 
@@ -24,6 +25,7 @@ describe('style-spec types', () => {
     const wrongValue: StyleLayerOptions = { id: 'c', type: 'fill', source: 'map', paint: { 'fill-opacity': 'half' } }
     // @ts-expect-error the type `watter` is not a built-in layer type
     const wrongName: StyleLayerOptions = { id: 'd', type: 'watter', source: 'map' }
+
     expect([wrongType, misspelled, wrongValue, wrongName]).toHaveLength(4)
   })
 
@@ -38,6 +40,7 @@ describe('style-spec types', () => {
     void new StyleLayerImpl({ id: 'd', type: 'fill', source: 'map', paint: { 'fill-colour': '#fff' } })
     // @ts-expect-error a built-in type cannot be passed as a custom one
     const shadow: StyleLayerOptions<'fill'> = { id: 'e', type: 'fill', source: 'map', paint: { 'fill-colour': '#fff' } }
+
     expect(shadow).toBeDefined()
   })
 
@@ -45,6 +48,7 @@ describe('style-spec types', () => {
     const background: StyleLayerOptions = { id: 'sea', type: 'background', paint: { 'background-color': '#9fc4e4' } }
     // @ts-expect-error a background layer reads no source
     const withSource: StyleLayerOptions = { id: 'sea', type: 'background', source: 'map' }
+
     expect([background, withSource]).toHaveLength(2)
   })
 
@@ -53,6 +57,7 @@ describe('style-spec types', () => {
     const expression: StyleFilter = ['all', ['has', 'name'], ['>', ['get', 'rank'], 3]]
     // @ts-expect-error a filter is an array or a boolean
     const wrong: StyleFilter = 'class == city'
+
     expectTypeOf(legacy).toMatchTypeOf<StyleLayerOptions['filter']>()
     expect([legacy, expression, wrong]).toHaveLength(3)
   })
@@ -66,6 +71,7 @@ describe('style-spec types', () => {
     }
     // @ts-expect-error the type is not registered as a generic argument
     const unnamed: StyleLayerOptions = { id: 'lake', type: 'striped-fill', source: 'map' }
+
     expectTypeOf<StyleLayerProps<'striped-fill'>>().toExtend<StyleLayerOptions<'striped-fill'>>()
     expect([custom, unnamed]).toHaveLength(2)
   })

@@ -32,6 +32,7 @@ type Pair = 'map-satellite' | 'years'
 /** A light street map with names and 3D buildings: everything a map style draws is clipped to its side. */
 const streetStyle = (): StyleSpecification => {
   const { source, water, roads, majorRoadClasses, places, buildings, buildingHeight, buildingBase } = vectorSchema
+
   return {
     version: 8,
     sources: { map: source },
@@ -86,6 +87,7 @@ const SplitControls = ({ pair, onPair }: { pair: Pair; onPair: (pair: Pair) => v
   const [orientation, setOrientation, followPointer, setFollowPointer] = useCompare(
     state => [state.orientation, state.setOrientation, state.followPointer, state.setFollowPointer] as const,
   )
+
   return (
     <>
       <SegmentedControl
@@ -144,6 +146,7 @@ export const CompareExample = () => {
             options={PLACES.map(entry => ({ value: entry.name, label: entry.name }))}
             onValueChange={name => {
               const entry = PLACES.find(candidate => candidate.name === name)!
+
               setPlace(entry)
               flyToPlace(earth, entry)
             }}

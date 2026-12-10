@@ -39,9 +39,11 @@ describe('two-finger gestures on the map', () => {
   const plane = new Plane(new Vector3(0, 0, 1), 0)
   const topDown = (): PerspectiveCamera => {
     const camera = new PerspectiveCamera(60, 0.6, 1, 1e8)
+
     camera.position.set(0, 0, 10_000)
     camera.lookAt(0, 0, 0)
     camera.updateMatrixWorld()
+
     return camera
   }
 
@@ -50,6 +52,7 @@ describe('two-finger gestures on the map', () => {
     const gesture = frame([-0.2, 0, 0.2, 0], [-0.1, 0.3, 0.5, 0.1])
     const ground0 = groundOnPlane(camera, plane, -0.2, 0)
     const ground1 = groundOnPlane(camera, plane, 0.2, 0)
+
     expect(applyTwoFingerTransformOnPlane(camera, plane, gesture)).toBe(true)
     expect(groundOnPlane(camera, plane, -0.1, 0.3).distanceTo(ground0)).toBeLessThan(1e-6 * 10_000)
     expect(groundOnPlane(camera, plane, 0.5, 0.1).distanceTo(ground1)).toBeLessThan(1e-6 * 10_000)
@@ -57,6 +60,7 @@ describe('two-finger gestures on the map', () => {
 
   it('keeps the same tilt and stays within the height limits', () => {
     const camera = topDown()
+
     // Fingers pinch in ten times: zoom out, capped
     applyTwoFingerTransformOnPlane(camera, plane, frame([-0.5, 0, 0.5, 0], [-0.05, 0, 0.05, 0]), { maximumHeightMeters: 20_000 })
     expect(camera.position.z).toBeCloseTo(20_000, 3)
@@ -66,6 +70,7 @@ describe('two-finger gestures on the map', () => {
   it('tilts towards the horizon when both fingers move up the screen, within the limit', () => {
     const camera = topDown()
     const pivot = new Vector3()
+
     applyTwoFingerTilt(camera, frame([-0.2, -0.5, 0.2, -0.5], [-0.2, 0, 0.2, 0], 'tilt'), pivot, plane.normal, Math.PI / 3)
     expect(getTiltRadians(camera, plane.normal)).toBeCloseTo(Math.PI / 4, 6)
     // Still looking at the pivot, from the same distance
@@ -83,9 +88,11 @@ describe('two-finger gestures on the globe', () => {
 
   it('keeps the ground under the fingers when zoomed in', () => {
     const camera = new PerspectiveCamera(60, 0.6, 1, 1e8)
+
     setCameraView(camera, { center: [2.35, 48.85], distanceMeters: 20_000, pitchDegrees: -90 })
     const ground0 = groundOnGlobe(camera, -0.2, 0)
     const ground1 = groundOnGlobe(camera, 0.2, 0)
+
     applyTwoFingerTransformOnGlobe(camera, frame([-0.2, 0, 0.2, 0], [-0.3, 0.2, 0.3, -0.1]))
     // Within a few metres over a ~10 km span: the globe is not quite a plane
     expect(groundOnGlobe(camera, -0.3, 0.2).distanceTo(ground0)).toBeLessThan(20)
@@ -96,28 +103,36 @@ describe('two-finger gestures on the globe', () => {
   // reached the ground tilted sideways, and levelling it spun the view.
   it('pinches in from far out without turning or tilting the view', () => {
     const camera = new PerspectiveCamera(60, 0.6, 1, 1e9)
+
     setCameraView(camera, { center: [0, 0], distanceMeters: 2e7, pitchDegrees: -90 })
     const north = new Vector3(0, 0, 1)
+
     for (let step = 0; step < 60; step++) {
       const middle = groundOnGlobe(camera, 0.1, 0.25)
+
       applyTwoFingerTransformOnGlobe(camera, frame([0, 0.25, 0.2, 0.25], [-0.01, 0.25, 0.21, 0.25]))
       levelCamera(camera)
       expect(groundOnGlobe(camera, 0.1, 0.25).distanceTo(middle) / camera.position.distanceTo(middle)).toBeLessThan(1e-3)
       const up = WGS84_ELLIPSOID.getPositionToNormal(camera.position, new Vector3())
       const forward = new Vector3(0, 0, -1).transformDirection(camera.matrixWorld)
+
       expect(getTiltRadians(camera, up)).toBeLessThan(MathUtils.degToRad(0.5))
       // The top of the screen stays within a few degrees of north (the meridians close in a little on the way).
       const screenUp = new Vector3(0, 1, 0).transformDirection(camera.matrixWorld)
       const northOnScreen = north.clone().projectOnPlane(up).projectOnPlane(forward).normalize()
+
       expect(MathUtils.radToDeg(screenUp.angleTo(northOnScreen))).toBeLessThan(10)
     }
+
     expect(WGS84_ELLIPSOID.getPositionElevation(camera.position)).toBeLessThan(500_000)
   })
 
   it('zooms towards the Earth from orbit when the fingers miss the globe', () => {
     const camera = new PerspectiveCamera(60, 0.6, 1, 1e9)
+
     setCameraView(camera, { center: [0, 0], distanceMeters: 40_000_000, pitchDegrees: -90 })
     const altitude = camera.position.length() - WGS84_ELLIPSOID.radius.x
+
     applyTwoFingerTransformOnGlobe(camera, frame([-0.9, 0, 0.9, 0], [-0.95, 0, 0.95, 0]))
     expect((camera.position.length() - WGS84_ELLIPSOID.radius.x) / altitude).toBeCloseTo(0.9 / 0.95, 6)
   })
@@ -133,7 +148,9 @@ describe('wheel zoom on the globe', () => {
 
   const heightMeters = (position: Vector3): number => {
     const cartographic = { lat: 0, lon: 0, height: 0 }
+
     WGS84_ELLIPSOID.getPositionToCartographic(position, cartographic)
+
     return cartographic.height
   }
 
@@ -144,10 +161,12 @@ describe('wheel zoom on the globe', () => {
   const wheel = (pixels: number, steps: number, cursor: [number, number], view: MapViewChange = ALPS, hillRadiusMeters?: number) => {
     const earth = new Earth()
     const camera = new PerspectiveCamera(60, widthPixels / heightPixels, 1, 1e8)
+
     earth.camera.setCamera(camera)
     earth.camera.setViewportSize(widthPixels, heightPixels)
     earth.camera.jumpTo(view)
     const controls = new EarthViewControls(earth)
+
     controls.setCamera(camera)
     const globe = controls.globe as unknown as {
       element: object | null
@@ -156,31 +175,42 @@ describe('wheel zoom on the globe', () => {
       screenRay(clientX: number, clientY: number): Ray
       pointUnder(clientX: number, clientY: number, target: Vector3): Vector3 | null
     }
+
     globe.element = { clientHeight: heightPixels, getBoundingClientRect: () => ({ left: 0, top: 0, width: widthPixels, height: heightPixels }) }
     globe.setPointer(cursor[0], cursor[1])
     let pointHeightMeters = 0
+
     if (hillRadiusMeters !== undefined) {
       const hill = new Sphere(earth.camera.toScenePosition(view.center as [number, number]), hillRadiusMeters)
+
       globe.pointUnder = (clientX, clientY, target) => {
         const ray = globe.screenRay(clientX, clientY)
         const onHill = ray.intersectSphere(hill, target)
+
         if (onHill !== null) pointHeightMeters = Math.max(pointHeightMeters, heightMeters(onHill))
+
         return onHill ?? WGS84_ELLIPSOID.intersectRay(ray, target)
       }
     }
+
     earth.update(camera, renderer, 1 / 60)
     const before = { ...earth.camera.getView(), heightMeters: heightMeters(camera.position) }
     const underPointer = earth.camera.unproject({ xPixels: cursor[0], yPixels: cursor[1] })
+
     for (let frame = 0; frame < steps + 10; frame++) {
       if (frame < steps) globe.wheelPixels += pixels
+
       controls.update(1 / 60)
       earth.update(camera, renderer, 1 / 60)
     }
+
     const after = { ...earth.camera.getView(), heightMeters: heightMeters(camera.position) }
     const pointer = underPointer === null ? null : earth.camera.project(underPointer)
+
     // Never attached: nothing to detach from.
     globe.element = null
     controls.dispose()
+
     return {
       before,
       after,
@@ -191,6 +221,7 @@ describe('wheel zoom on the globe', () => {
 
   it('zooms out over a tilted view keeping the pitch and the ground under the pointer', () => {
     const { before, after, pointerSlipPixels } = wheel(100, 3, [700, 200])
+
     expect(after.heightMeters / before.heightMeters).toBeGreaterThan(1.15)
     expect(Math.abs(after.pitchDegrees - before.pitchDegrees)).toBeLessThan(0.5)
     // The view's centre moves tens of kilometres east as the camera rises about the point at the right: north turns
@@ -201,6 +232,7 @@ describe('wheel zoom on the globe', () => {
 
   it('keeps zooming out with the pointer towards the horizon, rather than sliding the map', () => {
     const { before, after } = wheel(100, 20, [400, 120])
+
     expect(after.heightMeters / before.heightMeters).toBeGreaterThan(2.5)
     // Over 20 steps, the view's centre moves far enough that the ground's curve tilts it a few degrees.
     expect(Math.abs(after.pitchDegrees - before.pitchDegrees)).toBeLessThan(7)
@@ -210,6 +242,7 @@ describe('wheel zoom on the globe', () => {
     // highest hit is above the camera)
     const view: MapViewChange = { center: [7.1, 45.35, 0], distanceMeters: 5000, pitchDegrees: -5, headingDegrees: 15 }
     const { before, after, pointHeightMeters } = wheel(100, 5, [400, 60], view, 3000)
+
     expect(pointHeightMeters).toBeGreaterThan(before.heightMeters)
     // Not held at its height by the hill above it: five notches raise it by about half its height.
     expect(after.heightMeters - before.heightMeters).toBeGreaterThan(180)
@@ -239,16 +272,19 @@ describe("EarthViewControls with an app's own controller", () => {
         calls.stopped++
       },
     }
+
     return { controller, calls }
   }
 
   it('drives the controller of the view shown, and ends a camera animation when its input starts', async () => {
     const earth = new Earth()
     const camera = new PerspectiveCamera(60, 4 / 3, 1, 1e8)
+
     earth.camera.setCamera(camera)
     earth.camera.setViewportSize(800, 600)
     const { controller, calls } = createController()
     const controls = new EarthViewControls(earth, { globe: controller })
+
     controls.setCamera(camera)
     controls.update(1 / 60)
     expect(controller.enabled).toBe(true)
@@ -259,6 +295,7 @@ describe("EarthViewControls with an app's own controller", () => {
     // No two-finger gestures of its own: every touch reaches it as it is
     expect(controls.touchGestures.enabled).toBe(false)
     const flight = earth.camera.flyTo({ center: [2.35, 48.86], zoom: 10 })
+
     controller.onStart?.()
     await expect(flight).resolves.toBe(false)
     controls.dispose()
@@ -282,19 +319,24 @@ describe("the default globe controller's pointer input", () => {
   const createGlobe = () => {
     const earth = new Earth()
     const camera = new PerspectiveCamera(60, widthPixels / heightPixels, 1, 1e8)
+
     earth.camera.setCamera(camera)
     earth.camera.setViewportSize(widthPixels, heightPixels)
     earth.camera.jumpTo({ center: [2.35, 48.86], zoom: 10, pitchDegrees: -90 })
     const controls = new EarthViewControls(earth)
+
     controls.setCamera(camera)
     const input = controls.globe as unknown as PointerInput
+
     input.element = { clientHeight: heightPixels, getBoundingClientRect: () => ({ left: 0, top: 0, width: widthPixels, height: heightPixels }) }
     let starts = 0
+
     controls.globe.onStart = () => starts++
     const frame = () => {
       controls.update(1 / 60)
       earth.update(camera, renderer, 1 / 60)
     }
+
     frame()
     const press = (clientX: number, clientY: number, button = 0) =>
       input.handlePointerDown({
@@ -315,12 +357,14 @@ describe("the default globe controller's pointer input", () => {
       input.element = null
       controls.dispose()
     }
+
     return { earth, controls, frame, press, move, release, dispose, starts: () => starts }
   }
 
   it('drags the point grabbed under the pointer, flings on after a release while moving, then stops', () => {
     const { earth, controls, frame, press, move, release, dispose, starts } = createGlobe()
     const grabbed = earth.camera.unproject({ xPixels: 400, yPixels: 300 })!
+
     press(400, 300)
     expect(controls.globe.panning).toBe(true)
     expect(starts()).toBe(1)
@@ -328,17 +372,24 @@ describe("the default globe controller's pointer input", () => {
       move(400 + step * 20, 300)
       frame()
     }
+
     const seen = earth.camera.project(grabbed)!
+
     expect(Math.hypot(seen.xPixels - 500, seen.yPixels - 300)).toBeLessThan(1)
     release(500, 300)
     expect(controls.globe.panning).toBe(false)
     const atRelease = earth.camera.getView()
+
     for (let step = 0; step < 5; step++) frame()
+
     const flung = earth.camera.getView()
+
     // On past the release, the way the drag went: the pointer moved right, so the camera goes west.
     expect(flung.center[0]).toBeLessThan(atRelease.center[0])
     for (let step = 0; step < 120; step++) frame()
+
     const stopped = earth.camera.getView()
+
     frame()
     expect(earth.camera.getView().center[0]).toBe(stopped.center[0])
     dispose()
@@ -346,15 +397,20 @@ describe("the default globe controller's pointer input", () => {
 
   it('flings nothing after a press held still, and ends a press when turned off', () => {
     const { earth, controls, frame, press, move, release, dispose } = createGlobe()
+
     press(400, 300)
     for (let step = 1; step <= 5; step++) {
       move(400 + step * 20, 300)
       frame()
     }
+
     for (let step = 0; step < 10; step++) frame()
+
     release(500, 300)
     const atRelease = earth.camera.getView()
+
     for (let step = 0; step < 10; step++) frame()
+
     expect(earth.camera.getView().center[0]).toBe(atRelease.center[0])
     press(400, 300)
     controls.globe.enabled = false
@@ -364,14 +420,17 @@ describe("the default globe controller's pointer input", () => {
 
   it("turns with the right button, held at the camera's tilt limit", () => {
     const { earth, frame, press, move, release, dispose } = createGlobe()
+
     earth.camera.setLimits({ maximumTiltDegrees: 45 })
     press(400, 300, 2)
     for (let step = 1; step <= 30; step++) {
       move(400 + step * 2, 300 - step * 10, 2)
       frame()
     }
+
     release(460, 0, 2)
     const view = earth.camera.getView()
+
     expect(view.pitchDegrees).toBeGreaterThan(-90 + 30)
     expect(view.pitchDegrees).toBeLessThanOrEqual(-45 + 0.1)
     expect(Math.abs(view.headingDegrees)).toBeGreaterThan(5)

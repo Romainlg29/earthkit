@@ -36,7 +36,9 @@ export const WeatherContext = createContext<WeatherContextValue | null>(null)
  */
 export const useWeatherContext = (part: string): WeatherContextValue => {
   const value = use(WeatherContext)
+
   if (value === null) throw new Error(`${part} must sit inside <WeatherProvider>.`)
+
   return value
 }
 
@@ -51,10 +53,12 @@ export const createCloudLayerRegistry = (): CloudLayerRegistry => {
   const layers = new Set<() => boolean>()
   const listeners = new Set<() => void>()
   const notify = () => listeners.forEach(listener => listener())
+
   return {
     add: shadows => {
       layers.add(shadows)
       notify()
+
       return () => {
         layers.delete(shadows)
         notify()
@@ -62,11 +66,13 @@ export const createCloudLayerRegistry = (): CloudLayerRegistry => {
     },
     shades: () => {
       for (const shadows of layers) if (shadows()) return true
+
       return false
     },
     count: () => layers.size,
     subscribe: listener => {
       listeners.add(listener)
+
       return () => listeners.delete(listener)
     },
   }

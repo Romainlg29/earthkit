@@ -17,16 +17,20 @@ const sampleData = (halfFloat: boolean): AtmosphereTextureData => {
   const irradiance = Float32Array.from({ length: 8 }, (_, index) => index * 0.5)
   const values = Array.from({ length: 16 }, (_, index) => index * 0.25)
   const scattering = halfFloat ? Uint16Array.from(values, value => DataUtils.toHalfFloat(value)) : Float32Array.from(values)
+
   return { transmittance, irradiance, scattering, scatteringHalfFloat: halfFloat }
 }
 
 describe('atmosphere texture files', () => {
   it('round-trips the textures, with the scattering in half floats', () => {
     const parameters = new AtmosphereParameters()
+
     for (const halfFloat of [true, false]) {
       const data = sampleData(halfFloat)
       const decoded = decodeAtmosphereTextures(encodeAtmosphereTextures(data, parameters), parameters)
+
       if (typeof decoded === 'string') throw new Error(decoded)
+
       expect(Array.from(decoded.transmittance)).toEqual(Array.from(data.transmittance))
       expect(Array.from(decoded.irradiance)).toEqual(Array.from(data.irradiance))
       expect(decoded.scatteringHalfFloat).toBe(true)
@@ -38,6 +42,7 @@ describe('atmosphere texture files', () => {
     const parameters = new AtmosphereParameters()
     const file = encodeAtmosphereTextures(sampleData(true), parameters)
     const other = new AtmosphereParameters()
+
     other.groundAlbedo.set(0.3, 0.3, 0.3)
     expect(decodeAtmosphereTextures(file, other)).toBe('parameters')
     expect(decodeAtmosphereTextures(new ArrayBuffer(4), parameters)).toBe('format')
@@ -51,12 +56,15 @@ describe('atmosphere texture files', () => {
     const count = size.x * size.y * size.z * 4
     // A smooth field, like the real textures, with an edge.
     const values = new Float32Array(count)
+
     for (let index = 0; index < count; index++) {
       const texel = index >> 2
       const x = texel % size.x
       const y = Math.floor(texel / size.x) % size.y
+
       values[index] = Math.exp(-x / 60) * (1 + (index & 3)) * (y < 64 ? 1 : 0.4) + 1e-3
     }
+
     const data: AtmosphereTextureData = {
       transmittance: new Float32Array(16),
       irradiance: new Float32Array(16),
@@ -65,13 +73,19 @@ describe('atmosphere texture files', () => {
     }
     const file = encodeAtmosphereTextures(data, parameters)
     const decoded = decodeAtmosphereTextures(file, parameters)
+
     if (typeof decoded === 'string') throw new Error(decoded)
+
     const expected = Uint16Array.from(values, value => DataUtils.toHalfFloat(value))
+
     expect(decoded.scattering).toEqual(expected)
     const gzipped = await gzipAtmosphereTextures(file)
+
     expect(gzipped.byteLength).toBeLessThan(file.byteLength / 2)
     const read = await readAtmosphereTextureFile(gzipped, parameters)
+
     if (typeof read === 'string') throw new Error(read)
+
     expect(read.scattering).toEqual(expected)
   })
 
@@ -82,19 +96,24 @@ describe('atmosphere texture files', () => {
     const bytes = new Uint8Array(file)
     const headerLength = new DataView(file).getUint32(8, true)
     const header = JSON.parse(new TextDecoder().decode(bytes.subarray(12, 12 + headerLength))) as Record<string, unknown>
+
     delete header.scatteringRowValues
     const headerBytes = new TextEncoder().encode(JSON.stringify(header))
     const start = (12 + headerBytes.length + 3) & ~3
     const version1 = new Uint8Array(start + 12 * 4 + 8 * 4 + 16 * 2)
+
     version1.set(new TextEncoder().encode('EKATMOS1'))
     new DataView(version1.buffer).setUint32(8, headerBytes.length, true)
     version1.set(headerBytes, 12)
     const data = sampleData(true)
+
     new Float32Array(version1.buffer, start, 12).set(data.transmittance)
     new Float32Array(version1.buffer, start + 48, 8).set(data.irradiance)
     new Uint16Array(version1.buffer, start + 80, 16).set(data.scattering as Uint16Array)
     const decoded = decodeAtmosphereTextures(version1.buffer, parameters)
+
     if (typeof decoded === 'string') throw new Error(decoded)
+
     expect(Array.from(decoded.scattering)).toEqual(Array.from(data.scattering))
     expect(await readAtmosphereTextureFile(new Uint8Array([0x1f, 0x8b, 1, 2, 3]).buffer, parameters)).toBe('format')
   })
@@ -102,10 +121,12 @@ describe('atmosphere texture files', () => {
   it('predicts and restores any half floats exactly, for any row length', () => {
     let seed = 1
     const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+
     for (const rowValues of [1, 3, 4, 5, 8, 13]) {
       for (const rows of [0, 1, 2, 5]) {
         const values = Uint16Array.from({ length: rowValues * rows }, (_, index) => (index % 7 === 0 ? 65535 : Math.floor(random() * 65536)))
         const bytes = new Uint8Array(values.length * 2)
+
         encodeScattering(values, rowValues, bytes)
         expect(decodeScattering(bytes, values.length, rowValues)).toEqual(values)
       }
@@ -119,14 +140,20 @@ describe('atmosphere texture files', () => {
       const bytes = new Uint8Array(file)
       const headerLength = new DataView(file).getUint32(8, true)
       const header = JSON.parse(new TextDecoder().decode(bytes.subarray(12, 12 + headerLength))) as Record<string, unknown>
+
       header.scatteringRowValues = rowValues
       // The same length, so the arrays stay where they are.
       const text = JSON.stringify(header).padEnd(headerLength, ' ')
+
       if (text.length !== headerLength) throw new Error('header grew')
+
       const copy = file.slice(0)
+
       new Uint8Array(copy).set(new TextEncoder().encode(text), 12)
+
       return copy
     }
+
     for (const bad of [-1, 0, 5, 32]) expect(decodeAtmosphereTextures(withRowValues(bad), parameters)).toBe('format')
   })
 
@@ -134,6 +161,7 @@ describe('atmosphere texture files', () => {
     const parameters = new AtmosphereParameters()
     const gzipped = await gzipAtmosphereTextures(encodeAtmosphereTextures(sampleData(true), parameters))
     const original = globalThis.DecompressionStream
+
     // @ts-expect-error: a browser without it
     delete globalThis.DecompressionStream
     try {

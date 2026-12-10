@@ -18,6 +18,7 @@ const ring = (altitude?: number) =>
 /** A tap that misses (a hover over empty map, the common case): a hit returns its distance, a number the engine boxes on the heap. */
 const input = (): HitTestInput => {
   const projected = { x: 0, y: 0 }
+
   return {
     ground: [50, 50],
     screen: { x: 500, y: 500 },
@@ -26,6 +27,7 @@ const input = (): HitTestInput => {
     project: position => {
       projected.x = position[0]! * 10
       projected.y = position[1]! * 10
+
       return projected
     },
   }
@@ -61,6 +63,7 @@ describe('draw hit test allocates nothing', () => {
     ['a polygon at an altitude', feature({ type: 'Polygon', coordinates: [ring(100)] })],
     ['a multipolygon', feature({ type: 'MultiPolygon', coordinates: [[ring()], [ring()]] })],
   ]
+
   it.each(features)('%s', (_name, subject) => {
     expectNoAllocations(() => void hitFeature(subject, tap), 5_000)
   })

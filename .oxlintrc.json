@@ -10,7 +10,8 @@
   "jsPlugins": [
     { "name": "earthkit", "specifier": "./tools/oxlint-earthkit/index.js" },
     { "name": "jsdoc-js", "specifier": "eslint-plugin-jsdoc" },
-    { "name": "sonarjs", "specifier": "eslint-plugin-sonarjs" }
+    { "name": "sonarjs", "specifier": "eslint-plugin-sonarjs" },
+    { "name": "stylistic", "specifier": "@stylistic/eslint-plugin" }
   ],
   "extends": ["./.oxlint-allowlist.json"],
   "options": {
@@ -35,6 +36,23 @@
     "tools/oxlint-earthkit/test/fixtures/**"
   ],
   "rules": {
+    // Blank lines between statements and class members: oxfmt keeps the ones that are there but never adds one.
+    // `block-like` is left out: oxlint's JS plugin API cannot resolve it yet, so the block statements are listed.
+    "stylistic/padding-line-between-statements": [
+      "error",
+      { "blankLine": "always", "prev": "*", "next": ["return", "throw", "function", "class"] },
+      {
+        "blankLine": "always",
+        "prev": ["function", "class", "if", "for", "while", "do", "switch", "try", "block", "multiline-const", "multiline-let"],
+        "next": "*"
+      },
+      { "blankLine": "always", "prev": ["const", "let", "var"], "next": "*" },
+      { "blankLine": "any", "prev": ["const", "let", "var"], "next": ["const", "let", "var"] },
+      { "blankLine": "always", "prev": "import", "next": "*" },
+      { "blankLine": "any", "prev": "import", "next": "import" },
+      { "blankLine": "always", "prev": "directive", "next": "*" }
+    ],
+    "stylistic/lines-between-class-members": ["error", "always", { "exceptAfterSingleLine": true }],
     // The earthkit plugin (tools/oxlint-earthkit): a file that cannot be fixed yet sits in its allowlist.json, which only shrinks.
     "earthkit/comment-length": "error",
     "earthkit/no-abbreviations": "error",

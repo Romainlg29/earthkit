@@ -33,6 +33,7 @@ describe('Terrain.renderTiles', () => {
     const scene = new Scene()
     const earth = new Group()
     const marker = new Mesh()
+
     // Not in a scene yet: nothing drawn.
     expect(terrain.renderTiles(renderer as unknown as WebGPURenderer, camera, target, material, new Color(1, 0, 0), 0)).toBe(false)
     scene.background = new Color('white')
@@ -63,6 +64,7 @@ describe('Terrain.renderTiles', () => {
   it('puts every tile mesh on the terrain layer as it loads', () => {
     const terrain = new Terrain({ sources: [new QuantizedMeshSource({ url: 'https://t.test/' })] })
     const tile = new Mesh()
+
     ;(terrain.tiles as unknown as { dispatchEvent(event: object): void }).dispatchEvent({ type: 'load-model', scene: tile, tile: {} })
     expect(tile.layers.isEnabled(TERRAIN_LAYER)).toBe(true)
     expect(tile.layers.isEnabled(0)).toBe(true)

@@ -81,10 +81,12 @@ const WaterSettingsSync = ({ settings }: { settings: WaterSettings }) => {
     bathymetry: typeof bathymetry?.createWorker === 'function' ? { ...bathymetry, createWorker } : bathymetry,
     ...FEATURES_OFF,
   })
+
   // Before the plugin is installed: this component sits below the provider, so its effect runs first.
   useLayoutEffect(() => {
     if (!valuesEqual(water.settings, next)) water.setSettings(next)
   }, [water, next])
+
   return null
 }
 

@@ -5,7 +5,9 @@ import { BoatContext } from './Boat.js'
 
 const useBoat = (part: string): Boat => {
   const boat = use(BoatContext)
+
   if (boat === null) throw new Error(`<${part}> must sit inside <Boat>.`)
+
   return boat
 }
 
@@ -24,10 +26,13 @@ const useBoat = (part: string): Boat => {
  */
 export const BoatWake = (): null => {
   const boat = useBoat('BoatWake')
+
   useLayoutEffect(() => {
     boat.setShape({ wake: true })
+
     return () => boat.setShape({ wake: false })
   }, [boat])
+
   return null
 }
 
@@ -47,9 +52,12 @@ export const BoatWake = (): null => {
  */
 export const BoatSpray = (): null => {
   const boat = useBoat('BoatSpray')
+
   useLayoutEffect(() => {
     boat.setShape({ spray: true })
+
     return () => boat.setShape({ spray: false })
   }, [boat])
+
   return null
 }

@@ -60,8 +60,11 @@ export class ColorGrading extends ScreenEffect {
   /** Changes the settings given, leaving the others. */
   setSettings({ brightness, contrast, saturation }: ColorGradingSettings): void {
     if (brightness !== undefined) this.brightness.value = brightness
+
     if (contrast !== undefined) this.contrast.value = contrast
+
     if (saturation !== undefined) this.saturation.value = saturation
+
     this.changed()
   }
 
@@ -69,6 +72,7 @@ export class ColorGrading extends ScreenEffect {
     const bright = color.rgb.mul(this.brightness)
     const contrasted = bright.sub(0.5).mul(this.contrast).add(0.5)
     const graded = mix(vec3(luminance(contrasted)), contrasted, this.saturation)
+
     return vec4(max(graded, vec3(0)), color.a) as unknown as Node
   }
 }

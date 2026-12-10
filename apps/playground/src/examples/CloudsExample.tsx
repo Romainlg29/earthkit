@@ -34,6 +34,7 @@ const paintClimateCoverage = async (): Promise<string> => {
   const canvas = new OffscreenCanvas(512, 256)
   const context = canvas.getContext('2d', { willReadFrequently: true })!
   const gradient = context.createLinearGradient(0, 0, 0, 256)
+
   // Latitude 90° N at the top to 90° S at the bottom: grey values are the cover.
   for (const [latitude, cover] of [
     [90, 0.5],
@@ -50,28 +51,35 @@ const paintClimateCoverage = async (): Promise<string> => {
     [-90, 0.4],
   ] as const) {
     const grey = Math.round(cover * 255)
+
     gradient.addColorStop((90 - latitude) / 180, `rgb(${grey}, ${grey}, ${grey})`)
   }
+
   context.fillStyle = gradient
   context.fillRect(0, 0, 512, 256)
   // Breaks along the belts, so the map is not a set of rings.
   for (let index = 0; index < 60; index++) {
     const x = (index * 197) % 512
     const y = 20 + ((index * 89) % 216)
+
     context.fillStyle = index % 2 === 0 ? 'rgba(0, 0, 0, 0.35)' : 'rgba(255, 255, 255, 0.25)'
     context.beginPath()
     context.ellipse(x, y, 30 + (index % 5) * 8, 10 + (index % 3) * 5, 0, 0, Math.PI * 2)
     context.fill()
   }
+
   return URL.createObjectURL(await canvas.convertToBlob({ type: 'image/png' }))
 }
 
 /** The painted coverage map's URL while `mapped`, null otherwise (painted once, freed when the example unmounts). */
 const useClimateCoverage = (mapped: boolean): string | null => {
   const [url, setUrl] = useState<string | null>(null)
+
   useEffect(() => {
     if (!mapped || url !== null) return
+
     let cancelled = false
+
     void paintClimateCoverage().then(
       painted => {
         if (cancelled) URL.revokeObjectURL(painted)
@@ -79,9 +87,11 @@ const useClimateCoverage = (mapped: boolean): string | null => {
       },
       (error: unknown) => console.warn('The example could not paint its coverage map.', error),
     )
+
     return () => void (cancelled = true)
   }, [mapped, url])
   useEffect(() => () => void (url !== null && URL.revokeObjectURL(url)), [url])
+
   return mapped ? url : null
 }
 
@@ -117,6 +127,7 @@ export const CloudsExample = () => {
 
   useEffect(() => {
     if (clouds === null) return
+
     window.clouds = clouds // the browser checks read clouds.state
     window.CloudCoverageMap = CloudCoverageMap // and give it coverage maps
   }, [clouds])
@@ -135,6 +146,7 @@ export const CloudsExample = () => {
             options={VIEWS.map(place => ({ value: place.name, label: place.name }))}
             onValueChange={name => {
               const place = VIEWS.find(candidate => candidate.name === name)!
+
               setView(place)
               flyToPlace(earth, place)
             }}

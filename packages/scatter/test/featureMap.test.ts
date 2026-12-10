@@ -16,13 +16,16 @@ const square = (west: number, south: number, east: number, north: number, proper
     [west, north],
     [west, south],
   ]
+
   return { type: 'Feature', properties, geometry: { type: 'Polygon', coordinates: hole === undefined ? [ring] : [ring, hole] } }
 }
 
 /** The grid as rows of digits, north first, for readable expectations. */
 const picture = (grid: Float32Array, size: number): string[] => {
   const rows: string[] = []
+
   for (let row = size - 1; row >= 0; row--) rows.push([...grid.subarray(row * size, row * size + size)].map(value => String(Math.round(value * 9))).join(''))
+
   return rows
 }
 
@@ -35,12 +38,14 @@ describe('fillPolygon', () => {
     const grid = new Float32Array(64)
     const outer = square(1, 1, 7, 7, {}).geometry as { coordinates: number[][][] }
     const hole = square(3, 3, 5, 5, {}).geometry as { coordinates: number[][][] }
+
     fillPolygon(grid, 8, [outer.coordinates[0]!, hole.coordinates[0]!], 1, 0, 0, 8, 8)
     expect(picture(grid, 8)).toEqual(['00000000', '09999990', '09999990', '09900990', '09900990', '09999990', '09999990', '00000000'])
   })
 
   it('fills a triangle by cell centres', () => {
     const grid = new Float32Array(16)
+
     fillPolygon(
       grid,
       4,
@@ -74,6 +79,7 @@ describe('ScatterFeatureMap', () => {
     }
     const map = new ScatterFeatureMap({ data, filter: ['==', ['get', 'landuse'], 'forest'], outsideWeight: 0.2 })
     const grid = (await map.sample(region, 4)).weights
+
     // The west half is forest; the meadow is not picked, and a point holds no objects.
     expect(picture(grid, 4)).toEqual(['9922', '9922', '9922', '9922'])
   })
@@ -81,8 +87,10 @@ describe('ScatterFeatureMap', () => {
   it('gives each feature its weight from a function, the highest where they overlap, and 0 can carve features out', async () => {
     const data = { type: 'FeatureCollection' as const, features: [square(0, 0, 8, 8, { class: 'scrub' }), square(0, 0, 4, 4, { class: 'wood' })] }
     const map = new ScatterFeatureMap({ data, weight: feature => (feature.properties?.class === 'wood' ? 1 : 1 / 3) })
+
     expect(picture((await map.sample(region, 2)).weights, 2)).toEqual(['33', '93'])
     const lakes = new ScatterFeatureMap({ data: square(0, 0, 4, 4, {}).geometry!, weight: 0, outsideWeight: 1 })
+
     expect(picture((await lakes.sample(region, 2)).weights, 2)).toEqual(['99', '09'])
   })
 
@@ -97,6 +105,7 @@ describe('ScatterFeatureMap', () => {
       properties: { height: 'height', broadleaf: feature => (feature.properties?.leaf === 'broad' ? 1 : 0) },
     })
     const { weights, properties } = await map.sample(region, 2)
+
     expect(picture(weights, 2)).toEqual(['95', '95'])
     // The broadleaf square weighs most on the west; its height is not a number, so 0. The east half takes the needle
     // square's 20 below, the last feature's 5 above (an equal weight: the last read gives them).
@@ -112,8 +121,10 @@ describe('ScatterFeatureMap', () => {
     const mapStyleSource = { querySourceFeatures } as unknown as MapStyleSource
     const filter = ['==', ['get', 'class'], 'wood']
     const map = new ScatterFeatureMap({ source: { mapStyleSource, sourceId: 'base', sourceLayer: 'landcover', maximumZoom: 12 }, filter })
+
     expect(picture((await map.sample(region, 2)).weights, 2)).toEqual(['90', '90'])
     const [sourceId, options] = querySourceFeatures.mock.calls[0]!
+
     expect(sourceId).toBe('base')
     expect(options).toMatchObject({ sourceLayer: 'landcover', filter, bounds: { westDegrees: 0, southDegrees: 0 } })
     expect(options!.bounds!.eastDegrees).toBeCloseTo(8)
@@ -129,6 +140,7 @@ describe('ScatterFeatureMap', () => {
       },
     } as unknown as MapStyleSource
     const map = new ScatterFeatureMap({ source: { mapStyleSource, sourceId: 'base' }, outsideWeight: 0.5 })
+
     await expect(map.sample(region, 2)).rejects.toThrow(/could not read "base": the style has no source/)
     failure = new Error('MapStyleSource.querySourceFeatures: these bounds cover more than 64 tiles at zoom 6; pass a lower `zoom` or smaller bounds.')
     expect([...(await map.sample(region, 2)).weights]).toEqual([0.5, 0.5, 0.5, 0.5])
@@ -140,9 +152,11 @@ describe('ScatterFeatureMap', () => {
       const mapStyleSource = { querySourceFeatures: () => new Promise(() => {}) } as unknown as MapStyleSource
       const map = new ScatterFeatureMap({ source: { mapStyleSource, sourceId: 'base' } })
       const late = expect(map.sample(region, 2)).rejects.toThrow(/no answer within 15 s; put the MapStyleSource holding "base" in an <Imagery>/)
+
       await vi.advanceTimersByTimeAsync(15_000)
       await late
       const disposed = expect(map.sample(region, 2)).rejects.toThrow(/disposed/)
+
       map.dispose()
       await disposed
     } finally {
@@ -172,8 +186,10 @@ describe('Scatter on a ScatterFeatureMap', () => {
     }
     const densityMap = new ScatterFeatureMap({ data, filter: ['==', ['get', 'landuse'], 'forest'] })
     const scatter = new Scatter({ geometry, createWorker: null, name: 'trees', patchCoverage: 0, density: 1, spacingMeters: 20, densityMap })
+
     scatter.install(harness.context)
     const camera = tile.center.clone().add(up(0.1, 0.7).multiplyScalar(200))
+
     harness.run(camera)
     await new Promise(resolve => setTimeout(resolve, 0))
     harness.settle(camera)
@@ -181,16 +197,20 @@ describe('Scatter on a ScatterFeatureMap', () => {
     const [mesh] = harness.meshes()
     const array = mesh!.instanceMatrix.array
     const cell = (east - west) / 128
+
     for (let index = 0; index < mesh!.count; index++) {
       const origin = new Vector3(array[index * 16 + 12]!, array[index * 16 + 13]!, array[index * 16 + 14]!).applyMatrix4(mesh!.matrix)
+
       expect(Math.atan2(origin.y, origin.x) / RADIANS).toBeLessThan(middle + cell)
     }
+
     harness.dispose()
   })
 
   it('reads a tile again after a failed reading, rather than leaving it empty', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const now = vi.spyOn(performance, 'now')
+
     now.mockReturnValue(0)
     const tile = createTile(300, 0)
     const harness = createHarness([tile])
@@ -200,8 +220,10 @@ describe('Scatter on a ScatterFeatureMap', () => {
         ++calls === 1 ? Promise.reject(new Error('not loaded yet')) : new Float32Array(size * size).fill(1),
     }
     const scatter = new Scatter({ geometry, createWorker: null, name: 'trees', patchCoverage: 0, density: 1, spacingMeters: 20, densityMap })
+
     scatter.install(harness.context)
     const camera = tile.center.clone().add(up(0.1, 0.7).multiplyScalar(200))
+
     harness.run(camera)
     await new Promise(resolve => setTimeout(resolve, 0))
     harness.settle(camera)
@@ -242,8 +264,10 @@ describe('Scatter on a ScatterFeatureMap', () => {
       spacingMeters: 20,
       densityMap,
     })
+
     scatter.install(harness.context)
     const camera = tile.center.clone().add(up(0.1, 0.7).multiplyScalar(200))
+
     harness.run(camera)
     await new Promise(resolve => setTimeout(resolve, 0))
     harness.settle(camera)
@@ -251,11 +275,14 @@ describe('Scatter on a ScatterFeatureMap', () => {
     const [mesh] = harness.meshes()
     const array = mesh!.instanceMatrix.array
     const cell = (east - west) / 128
+
     for (let index = 0; index < mesh!.count; index++) {
       const origin = new Vector3(array[index * 16 + 12]!, array[index * 16 + 13]!, array[index * 16 + 14]!).applyMatrix4(mesh!.matrix)
+
       expect(Math.atan2(origin.y, origin.x) / RADIANS).toBeLessThan(middle + cell)
       expect(new Vector3(array[index * 16 + 4], array[index * 16 + 5], array[index * 16 + 6]).length()).toBeCloseTo(2, 4)
     }
+
     harness.dispose()
   })
 
@@ -268,8 +295,10 @@ describe('Scatter on a ScatterFeatureMap', () => {
       const harness = createHarness([tile])
       const densityMap = { sample: async (_region: readonly [number, number, number, number], size: number) => make(size) as never }
       const scatter = new Scatter({ geometry, createWorker: null, name: 'trees', patchCoverage: 0, density: 1, spacingMeters: 20, densityMap })
+
       scatter.install(harness.context)
       const camera = tile.center.clone().add(up(0.1, 0.7).multiplyScalar(200))
+
       harness.run(camera)
       await new Promise(resolve => setTimeout(resolve, 0))
       harness.settle(camera)

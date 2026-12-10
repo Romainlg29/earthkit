@@ -7,8 +7,10 @@ const fakeFetch = (body: unknown, status = 200): FetchFunction & { urls: string[
   const urls: string[] = []
   const fetch = async (url: string) => {
     urls.push(url)
+
     return new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, statusText: status === 200 ? 'OK' : 'Error' })
   }
+
   return Object.assign(fetch, { urls })
 }
 
@@ -41,6 +43,7 @@ describe('NominatimProvider', () => {
     const provider = new NominatimProvider({ url: 'https://nominatim.example', fetch, email: 'me@example.com' })
     const [result] = await provider.search('Chamonix', { ...searchOptions, language: 'fr', proximity: [6.8, 45.9] })
     const url = new URL(fetch.urls[0]!)
+
     expect(url.pathname).toBe('/search')
     expect(url.searchParams.get('q')).toBe('Chamonix')
     expect(url.searchParams.get('format')).toBe('jsonv2')
@@ -70,6 +73,7 @@ describe('NominatimProvider', () => {
       address: { house_number: '12', road: 'Rue de Rivoli', city: 'Paris' },
     }
     const [result] = await new NominatimProvider({ url: 'https://nominatim.example', fetch: fakeFetch([house]) }).search('12 rue de rivoli', searchOptions)
+
     expect(result).toMatchObject({ name: '12 Rue de Rivoli', description: 'Paris, France', bounds: null })
   })
 
@@ -81,15 +85,18 @@ describe('NominatimProvider', () => {
   it('reverse geocodes one place, and none at sea', async () => {
     const fetch = fakeFetch(place)
     const provider = new NominatimProvider({ url: 'https://nominatim.example', fetch })
+
     expect(await provider.reverse([6.87, 45.92], { limit: 5, zoom: 25.4 })).toHaveLength(1)
     expect(new URL(fetch.urls[0]!).searchParams.get('zoom')).toBe('18')
     const sea = new NominatimProvider({ url: 'https://nominatim.example', fetch: fakeFetch({ error: 'Unable to geocode' }) })
+
     expect(await sea.reverse([-30, 40], { limit: 5 })).toEqual([])
   })
 
   it('names the provider and the status when the service fails', async () => {
     const provider = new NominatimProvider({ url: 'https://nominatim.example', fetch: fakeFetch('busy', 429) })
     const error = await provider.search('x', searchOptions).catch((caught: unknown) => caught)
+
     expect(error).toBeInstanceOf(GeocoderError)
     expect(error).toMatchObject({ status: 429, provider: 'nominatim' })
   })
@@ -129,6 +136,7 @@ describe('PhotonProvider', () => {
       proximity: [6, 45],
       bounds: { westDegrees: 5, southDegrees: 44, eastDegrees: 8, northDegrees: 47 },
     })
+
     expect(fetch.urls[0]).toBe('https://photon.example/api?q=cham&limit=5&lon=6&lat=45&bbox=5%2C44%2C8%2C47')
     expect(results[0]).toMatchObject({
       id: 'photon:R79227',
@@ -143,6 +151,7 @@ describe('PhotonProvider', () => {
 
   it('reverse geocodes through /reverse', async () => {
     const fetch = fakeFetch(answer)
+
     await new PhotonProvider({ url: 'https://photon.example', fetch }).reverse([6.87, 45.92], { limit: 1 })
     expect(fetch.urls[0]).toBe('https://photon.example/reverse?lon=6.87&lat=45.92&limit=1')
     await new PhotonProvider({ url: 'https://photon.example', fetch }).search('x', { ...searchOptions, language: 'fr-CH' })
@@ -151,6 +160,7 @@ describe('PhotonProvider', () => {
 
   it('says when the answer is not GeoJSON', async () => {
     const provider = new PhotonProvider({ url: 'https://photon.example', fetch: fakeFetch({ results: [] }) })
+
     await expect(provider.search('x', searchOptions)).rejects.toThrow(/not a GeoJSON FeatureCollection/)
   })
 })
@@ -172,6 +182,7 @@ describe('PeliasProvider', () => {
     const fetch = fakeFetch(answer)
     const provider = new PeliasProvider({ url: 'https://pelias.example/v1', apiKey: 'key', fetch })
     const [typed] = await provider.search('cham', { ...searchOptions, autocomplete: true })
+
     await provider.search('cham', searchOptions)
     expect(fetch.urls.map(url => new URL(url).pathname)).toEqual(['/v1/autocomplete', '/v1/search'])
     expect(new URL(fetch.urls[0]!).searchParams.get('api_key')).toBe('key')
@@ -206,6 +217,7 @@ describe('MapTilerProvider', () => {
     const provider = new MapTilerProvider({ url: 'https://maptiler.example/geocoding', key: 'abc', fetch })
     const [result] = await provider.search('Cham onix', { ...searchOptions, proximity: [6, 45] })
     const url = new URL(fetch.urls[0]!)
+
     expect(url.pathname).toBe('/geocoding/Cham%20onix.json')
     expect(url.searchParams.get('key')).toBe('abc')
     expect(url.searchParams.get('proximity')).toBe('6,45')

@@ -30,6 +30,7 @@ const phytoplanktonAbsorption440 = (chlorophyll: number): number => {
 const phytoplanktonShape = (wavelength: number): number => {
   const shape = (nanometres: number) =>
     Math.exp(-(((nanometres - 440) / 40) ** 2)) + 0.35 * Math.exp(-(((nanometres - 495) / 55) ** 2)) + 0.45 * Math.exp(-(((nanometres - 675) / 15) ** 2))
+
   return shape(wavelength) / shape(440)
 }
 
@@ -90,15 +91,18 @@ export const inherentOpticalProperties = (
   const waterScattering = PURE_WATER_SCATTERING_500 * (1 + (0.3 * salinity) / SEAWATER_SCATTERING_SALINITY) * (wavelength / 500) ** -4.32
   let particleBackscattering = 0
   let particleScattering = 0
+
   if (chlorophyll > 0) {
     // Morel & Maritorena 2001: particle scattering, its backscattered share and its spectral slope from chlorophyll.
     const logChlorophyll = Math.log10(chlorophyll)
     const scattering550 = 0.416 * chlorophyll ** 0.766
     const slope = chlorophyll < 2 ? 0.5 * (logChlorophyll - 0.3) : 0
     const backscatteredShare = 0.002 + 0.01 * (0.5 - 0.25 * logChlorophyll)
+
     particleScattering = scattering550 * (wavelength / 550) ** slope
     particleBackscattering = backscatteredShare * particleScattering
   }
+
   return {
     absorptionPerMeter: water + phytoplankton + dissolved,
     backscatteringPerMeter: 0.5 * waterScattering + particleBackscattering,
@@ -122,11 +126,13 @@ export const computeWaterOptics = (options: WaterOpticsOptions): WaterOptics => 
   const deepAlbedo: [number, number, number] = [0, 0, 0]
   const diffuseAttenuationPerMeter: [number, number, number] = [0, 0, 0]
   const crestTransmittance: [number, number, number] = [0, 0, 0]
+
   BANDS.forEach(([from, to], band) => {
     const inBand = WAVELENGTHS.filter(wavelength => wavelength >= from && wavelength <= to)
     let albedo = 0
     let attenuation = 0
     let throughCrest = 0
+
     for (const wavelength of inBand) {
       const {
         absorptionPerMeter: absorption,
@@ -138,18 +144,22 @@ export const computeWaterOptics = (options: WaterOpticsOptions): WaterOptics => 
       // as a diffuse albedo: π × Rrs gives the water-leaving radiance from a Lambertian surface.
       const below = backscatteredShare * (0.0949 + 0.0794 * backscatteredShare)
       const above = (0.52 * below) / (1 - 1.7 * below)
+
       albedo += Math.PI * above
       // Diffuse attenuation for a high sun (Gordon 1989).
       attenuation += 1.0395 * (absorption + backscattering)
       // Single scattering through the crest: what is scattered, of what is not absorbed or scattered away on the way.
       const extinction = absorption + scattering
+
       throughCrest +=
         (1 - Math.exp(-extinction * WATER_CREST_THICKNESS_METERS)) * (scattering / extinction) * Math.exp(-extinction * WATER_CREST_THICKNESS_METERS * 0.5)
     }
+
     deepAlbedo[band] = albedo / inBand.length
     diffuseAttenuationPerMeter[band] = attenuation / inBand.length
     crestTransmittance[band] = throughCrest / inBand.length
   })
+
   return { deepAlbedo, diffuseAttenuationPerMeter, crestTransmittance }
 }
 
@@ -197,6 +207,7 @@ export const surfaceMeanSquareSlope = (windSpeedMetersPerSecond: number): number
  */
 export const whitecapCoverage = (windSpeedMetersPerSecond: number): number => {
   if (windSpeedMetersPerSecond < 3) return 0
+
   return Math.min(3.84e-6 * windSpeedMetersPerSecond ** 3.41, 1)
 }
 

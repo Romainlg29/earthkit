@@ -78,6 +78,7 @@ export class ViewControl extends MapControl<ViewControlState> {
   /** Switches to the other view. */
   toggle = (): void => {
     const mode: ViewMode = this.earth.view.mode === '3d' ? '2d' : '3d'
+
     this.earth.setView(mode, this.transition)
     this.earth.requestFrame()
     this.events.dispatchEvent({ type: 'viewchange', mode })
@@ -87,6 +88,7 @@ export class ViewControl extends MapControl<ViewControlState> {
   protected computeState(): ViewControlState {
     const mode = this.earth.view.mode
     const toFlat = mode === '3d'
+
     return {
       mode,
       nextMode: toFlat ? '2d' : '3d',

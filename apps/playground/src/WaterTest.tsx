@@ -32,6 +32,7 @@ const fromElevation = params.get('terrain') === 'dem'
 const view: ViewMode = params.get('view') === '2d' ? '2d' : '3d'
 const [longitudeDegrees, latitudeDegrees, heightMeters, distanceMeters, headingDegrees, pitchDegrees] = [-90, 0, 0, 400_000, 0, -90].map((fallback, index) => {
   const value = Number.parseFloat(params.get('camera')?.split(',')[index] ?? '')
+
   return Number.isFinite(value) ? value : fallback
 }) as [number, number, number, number, number, number]
 
@@ -53,12 +54,17 @@ const bathymetry = params.has('bathymetry')
 const material = () => {
   if (shade !== null) {
     const material = new MeshStandardNodeMaterial({ metalness: 0 })
+
     material.colorNode = shade === 'water' ? litLand : litColor
     material.roughnessNode = litRoughness
+
     return material
   }
+
   const material = new MeshBasicNodeMaterial()
+
   material.colorNode = waterColor
+
   return material
 }
 
@@ -71,22 +77,27 @@ declare global {
 const InitialView = () => {
   const camera = useThree(state => state.camera)
   const earth = useEarth()
+
   useLayoutEffect(() => {
     setCameraView(camera, { center: [longitudeDegrees, latitudeDegrees, heightMeters], distanceMeters, headingDegrees, pitchDegrees })
     window.earth = earth
   }, [camera, earth])
+
   return null
 }
 
 /** The browser checks read the sea from `window.water`. */
 const ExposeWater = () => {
   const water = useWater()
+
   useEffect(() => {
     ;(window as { water?: unknown }).water = water
+
     return () => {
       ;(window as { water?: unknown }).water = undefined
     }
   }, [water])
+
   return null
 }
 

@@ -46,8 +46,11 @@ export type GeoJsonBounds = [number, number, number, number]
  */
 export const toFeatures = (data: GeoJSON | null | undefined): Feature[] => {
   if (data === null || data === undefined || typeof data !== 'object') return []
+
   if (data.type === 'FeatureCollection') return Array.isArray(data.features) ? data.features : []
+
   if (data.type === 'Feature') return [data]
+
   return [{ type: 'Feature', geometry: data, properties: {} }]
 }
 
@@ -58,6 +61,7 @@ export const toFeatures = (data: GeoJSON | null | undefined): Feature[] => {
  */
 export const geoJsonFeatureId = (feature: Feature, promoteId: string | undefined): GeoJsonFeatureId | undefined => {
   const id = promoteId === undefined ? feature.id : (feature.properties?.[promoteId] as unknown)
+
   return typeof id === 'string' || typeof id === 'number' ? id : undefined
 }
 
@@ -92,11 +96,14 @@ export const applyGeoJsonDiff = (
   const before: Feature[] = []
   const after: Feature[] = []
   let byId: Map<GeoJsonFeatureId, Feature>
+
   if (diff.removeAll === true) {
     for (const feature of features) before.push(feature)
+
     byId = new Map()
   } else {
     const index = featureIndexes.get(features)
+
     featureIndexes.delete(features)
     // A size mismatch means the list was changed in place (a push or a splice): rebuild the index.
     if (index !== undefined && index.promoteId === promoteId && index.byId.size === features.length) byId = index.byId
@@ -104,43 +111,63 @@ export const applyGeoJsonDiff = (
       byId = new Map()
       for (const feature of features) {
         const id = geoJsonFeatureId(feature, promoteId)
+
         if (id === undefined) throw new Error(missingId)
+
         byId.set(id, feature)
       }
     }
   }
+
   for (const id of diff.remove ?? []) {
     const removed = byId.get(id)
+
     if (removed === undefined) continue
+
     byId.delete(id)
     before.push(removed)
   }
+
   for (const feature of diff.add ?? []) {
     const id = geoJsonFeatureId(feature, promoteId)
+
     if (id === undefined) throw new Error(missingId)
+
     const replaced = byId.get(id)
+
     if (replaced !== undefined) before.push(replaced)
+
     byId.set(id, feature)
     after.push(feature)
   }
+
   for (const update of diff.update ?? []) {
     const current = byId.get(update.id)
+
     if (current === undefined) {
       throw new Error(`updateGeoJsonSourceData: source "${sourceId}" has no feature with id ${JSON.stringify(update.id)} to update; add it with \`add\` first.`)
     }
+
     let properties: GeoJsonProperties = update.removeAllProperties === true ? {} : { ...current.properties }
+
     for (const name of update.removeProperties ?? []) delete properties[name]
+
     if (update.addOrUpdateProperties !== undefined) {
       properties = { ...properties }
       for (const { key, value } of update.addOrUpdateProperties) properties[key] = value
     }
+
     const next: Feature = { ...current, geometry: update.newGeometry ?? current.geometry, properties }
+
     byId.set(update.id, next)
     before.push(current)
     after.push(next)
   }
+
   const result = [...byId.values()]
+
   featureIndexes.set(result, { promoteId, byId })
+
   return { features: result, before, after }
 }
 
@@ -153,23 +180,31 @@ export const geoJsonBounds = (features: readonly Feature[]): GeoJsonBounds | nul
   const bounds: GeoJsonBounds = [Infinity, Infinity, -Infinity, -Infinity]
   const visit = (coordinates: unknown): void => {
     if (!Array.isArray(coordinates)) return
+
     if (typeof coordinates[0] === 'number') {
       const [longitude, latitude] = coordinates as number[]
+
       if (!Number.isFinite(longitude) || !Number.isFinite(latitude)) return
+
       bounds[0] = Math.min(bounds[0], longitude!)
       bounds[1] = Math.min(bounds[1], latitude!)
       bounds[2] = Math.max(bounds[2], longitude!)
       bounds[3] = Math.max(bounds[3], latitude!)
+
       return
     }
+
     for (const child of coordinates) visit(child)
   }
   const visitGeometry = (geometry: Geometry | null | undefined): void => {
     if (geometry === null || geometry === undefined) return
+
     if (geometry.type === 'GeometryCollection') for (const child of geometry.geometries) visitGeometry(child)
     else visit(geometry.coordinates)
   }
+
   for (const feature of features) visitGeometry(feature.geometry)
+
   return bounds[0] <= bounds[2] ? bounds : null
 }
 
@@ -184,12 +219,17 @@ const MAXIMUM_RECTANGLES = 32
  */
 export const featureRectangles = (features: readonly Feature[]): MercatorRectangle[] => {
   const rectangles: MercatorRectangle[] = []
+
   for (const feature of features) {
     const bounds = geoJsonBounds([feature])
+
     if (bounds !== null) rectangles.push(...boundsRectangles(bounds))
   }
+
   if (rectangles.length <= MAXIMUM_RECTANGLES) return rectangles
+
   const all = geoJsonBounds(features)
+
   return all === null ? [] : boundsRectangles(all)
 }
 
@@ -201,7 +241,9 @@ export const featureRectangles = (features: readonly Feature[]): MercatorRectang
 export const boundsRectangles = ([west, south, east, north]: GeoJsonBounds): MercatorRectangle[] => {
   const clampedSouth = Math.max(-90, Math.min(90, south))
   const clampedNorth = Math.max(-90, Math.min(90, north))
+
   // A box wider than the world spans every longitude; otherwise the span runs east from `west`.
   if (east - west >= 360) return boundsToMercatorRectangles({ westDegrees: -180, southDegrees: clampedSouth, eastDegrees: 180, northDegrees: clampedNorth })
+
   return boundsToMercatorRectangles({ westDegrees: west, southDegrees: clampedSouth, eastDegrees: west + (east - west), northDegrees: clampedNorth })
 }

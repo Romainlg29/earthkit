@@ -32,8 +32,10 @@ export const QuantizedMeshSource = ({ url, skirtLengthMeters, smoothSkirtNormals
     () => new QuantizedMeshSourceImpl({ url, skirtLengthMeters, smoothSkirtNormals, waterMask: false, attribution }),
     [url, skirtLengthMeters, smoothSkirtNormals],
   )
+
   useAttribution(source, attribution)
   useRegisterSource(use(TerrainSourceContext), source, 'QuantizedMeshSource', 'Terrain')
+
   return <QuantizedMeshSourceContext value={source}>{children}</QuantizedMeshSourceContext>
 }
 
@@ -54,10 +56,14 @@ export const QuantizedMeshSource = ({ url, skirtLengthMeters, smoothSkirtNormals
  */
 export const QuantizedMeshWaterMask = () => {
   const source = use(QuantizedMeshSourceContext)
+
   if (source === null) throw new Error('<QuantizedMeshWaterMask> must sit inside <QuantizedMeshSource>.')
+
   useLayoutEffect(() => {
     source.setWaterMask(true)
+
     return () => source.setWaterMask(false)
   }, [source])
+
   return null
 }

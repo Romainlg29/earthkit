@@ -48,13 +48,16 @@ export class Vignette extends ScreenEffect {
   /** Changes the settings given, leaving the others. */
   setSettings({ strength, start }: VignetteSettings): void {
     if (strength !== undefined) this.strength.value = strength
+
     if (start !== undefined) this.start.value = start
+
     this.changed()
   }
 
   protected build({ color }: RenderPassInputs): Node {
     const distance = screenUV.sub(0.5).length().mul(Math.SQRT2) // 0 at the centre, 1 in the corners
     const darkening = smoothstep(this.start, 1, distance).mul(this.strength).oneMinus()
+
     return vec4(color.rgb.mul(darkening), color.a) as unknown as Node
   }
 }

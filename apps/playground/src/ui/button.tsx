@@ -34,5 +34,6 @@ export const Button = ({
   ...props
 }: ComponentProps<'button'> & VariantProps<typeof buttonVariants> & { asChild?: boolean }) => {
   const Component = asChild ? Slot.Root : 'button'
+
   return <Component data-slot="button" className={cn(buttonVariants({ variant, size, className }))} {...props} />
 }

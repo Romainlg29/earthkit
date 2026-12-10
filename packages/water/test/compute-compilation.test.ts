@@ -10,6 +10,7 @@ const renderer = () => {
     backend: { isWebGPUBackend: true },
     compileComputeAsync: () => new Promise<void>((resolve, reject) => void finishes.push({ resolve, reject })),
   } as unknown as WebGPURenderer
+
   return { renderer: value, finishes }
 }
 
@@ -22,6 +23,7 @@ describe('ComputeCompilation', () => {
     const onStart = vi.fn()
     const onReady = vi.fn()
     const compilation = new ComputeCompilation({ onStart, onReady })
+
     expect(compilation.ready(r, group)).toBe(false)
     expect(compilation.ready(r, group)).toBe(false)
     expect(finishes).toHaveLength(1)
@@ -35,6 +37,7 @@ describe('ComputeCompilation', () => {
   it('stays not ready after a failed compile, so the group is never dispatched', async () => {
     const { renderer: r, finishes } = renderer()
     const compilation = new ComputeCompilation()
+
     compilation.ready(r, group)
     finishes[0]!.reject()
     await settle()
@@ -45,6 +48,7 @@ describe('ComputeCompilation', () => {
     const { renderer: r, finishes } = renderer()
     const compilation = new ComputeCompilation()
     const disposed = vi.fn()
+
     compilation.afterCompile(disposed)
     expect(disposed).toHaveBeenCalledTimes(1)
     compilation.ready(r, group)
@@ -61,6 +65,7 @@ describe('ComputeCompilation', () => {
 
   it('is ready at once off WebGPU', () => {
     const compilation = new ComputeCompilation()
+
     expect(compilation.ready({ backend: { isWebGLBackend: true } } as unknown as WebGPURenderer, group)).toBe(true)
   })
 })

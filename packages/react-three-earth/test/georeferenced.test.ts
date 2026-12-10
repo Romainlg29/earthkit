@@ -6,6 +6,7 @@ import { squareToQuad, unwrapCorners, validateCorners, type GeoreferencedCorners
 const apply = (matrix: number[], u: number, v: number): [number, number] => {
   const [a, b, c, d, e, f, g, h] = matrix as [number, number, number, number, number, number, number, number]
   const w = g * u + h * v + 1
+
   return [(a * u + b * v + c) / w, (d * u + e * v + f) / w]
 }
 
@@ -18,6 +19,7 @@ describe('squareToQuad', () => {
       { x: 0.2, y: 0.9 },
     ]
     const matrix = squareToQuad(quad)!
+
     for (const [index, [u, v]] of [
       [0, 0],
       [1, 0],
@@ -25,6 +27,7 @@ describe('squareToQuad', () => {
       [0, 1],
     ].entries()) {
       const [x, y] = apply(matrix, u!, v!)
+
       expect(x).toBeCloseTo(quad[index]!.x, 12)
       expect(y).toBeCloseTo(quad[index]!.y, 12)
     }
@@ -37,6 +40,7 @@ describe('squareToQuad', () => {
       { x: 3, y: 1 },
       { x: 1, y: 1 },
     ])!
+
     expect(matrix[6]).toBe(0)
     expect(matrix[7]).toBe(0)
     expect(apply(matrix, 0.5, 0.5)[0]).toBeCloseTo(1.5, 12)
@@ -94,6 +98,7 @@ describe('corners', () => {
 
   it('bounds a picture inside the world', () => {
     const { bounds } = unwrapCorners(corners)
+
     expect(bounds).toEqual({ westDegrees: -1, southDegrees: -1, eastDegrees: 1, northDegrees: 1 })
   })
 
@@ -104,6 +109,7 @@ describe('corners', () => {
       [-179, -1],
       [179, -1],
     ])
+
     expect(longitudes).toEqual([179, 181, 181, 179])
     expect(bounds.westDegrees).toBe(179)
     expect(bounds.eastDegrees).toBe(-179)

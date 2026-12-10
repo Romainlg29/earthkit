@@ -42,6 +42,7 @@ const pickGizmo = (state: DrawStoreState) => ({
 export const DrawGizmoToolbar = () => {
   const { gizmoTool, gizmoSpace, editingVertices, elementMode, canExtrude, setElementMode, setGizmoTool, setGizmoSpace, selectAllElements, extrude } =
     useDraw(pickGizmo)
+
   if (editingVertices) {
     return (
       <>
@@ -60,6 +61,7 @@ export const DrawGizmoToolbar = () => {
       </>
     )
   }
+
   return (
     <>
       <SegmentedControl

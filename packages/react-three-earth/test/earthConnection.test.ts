@@ -8,12 +8,14 @@ const fakeEarth = () => ({ dispose: vi.fn() }) as unknown as Earth & { dispose: 
 describe('earthConnection', () => {
   it('disposes at once when no <Earth> is connected', () => {
     const earth = fakeEarth()
+
     disposeEarth(earth)
     expect(earth.dispose).toHaveBeenCalledTimes(1)
   })
 
   it('waits for <Earth> to leave the canvas, then disposes once', async () => {
     const earth = fakeEarth()
+
     markConnected(earth)
     disposeEarth(earth)
     expect(earth.dispose).not.toHaveBeenCalled()
@@ -24,6 +26,7 @@ describe('earthConnection', () => {
 
   it('does not dispose when <Earth> reconnects in the same commit', async () => {
     const earth = fakeEarth()
+
     markConnected(earth)
     disposeEarth(earth)
     markDisconnected(earth)

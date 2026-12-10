@@ -8,7 +8,9 @@ import { EarthControlsContext } from './context.js'
 
 const useEarthViewControls = (part: string): EarthViewControls<CameraController, CameraController> => {
   const controls = use(EarthControlsContext)
+
   if (controls === null) throw new Error(`<${part}> must sit inside <EarthControls>.`)
+
   return controls
 }
 
@@ -21,12 +23,16 @@ const claims = new WeakMap<object, Map<string, number>>()
 const useFeatureClaim = (controls: object, feature: string, turn: (on: boolean) => void, dependencies: readonly unknown[]) => {
   useLayoutEffect(() => {
     const counts = claims.get(controls) ?? new Map<string, number>()
+
     claims.set(controls, counts)
     const count = (counts.get(feature) ?? 0) + 1
+
     counts.set(feature, count)
     turn(true)
+
     return () => {
       const remaining = (counts.get(feature) ?? 1) - 1
+
       counts.set(feature, remaining)
       if (remaining === 0) turn(false)
     }
@@ -49,15 +55,18 @@ const useFeatureClaim = (controls: object, feature: string, turn: (on: boolean) 
 export const EarthControlsKeyboard = (options: KeyboardControlsOptions) => {
   const controls = useEarthViewControls('EarthControlsKeyboard')
   const { panStepPixels, zoomStep, rotateStepDegrees, pitchStepDegrees, durationSeconds } = { ...DEFAULT_KEYBOARD_OPTIONS, ...options }
+
   useFeatureClaim(
     controls,
     'keyboard',
     on => {
       if (on) controls.keyboard.setOptions({ panStepPixels, zoomStep, rotateStepDegrees, pitchStepDegrees, durationSeconds })
+
       controls.keyboard.enabled = on
     },
     [panStepPixels, zoomStep, rotateStepDegrees, pitchStepDegrees, durationSeconds],
   )
+
   return null
 }
 
@@ -74,7 +83,9 @@ export const EarthControlsKeyboard = (options: KeyboardControlsOptions) => {
  */
 export const EarthControlsBoxZoom = () => {
   const controls = useEarthViewControls('EarthControlsBoxZoom')
+
   useFeatureClaim(controls, 'boxZoom', on => (controls.boxZoom.enabled = on), [])
+
   return null
 }
 
@@ -91,7 +102,9 @@ export const EarthControlsBoxZoom = () => {
  */
 export const EarthControlsDoubleClickZoom = () => {
   const controls = useEarthViewControls('EarthControlsDoubleClickZoom')
+
   useFeatureClaim(controls, 'doubleClickZoom', on => (controls.doubleClickZoom = on), [])
+
   return null
 }
 
@@ -113,19 +126,23 @@ export const EarthControlsDoubleClickZoom = () => {
 export const EarthControlsCooperativeGestures = ({ locale, hintDurationSeconds = 1.5 }: CooperativeGesturesOptions) => {
   const controls = useEarthViewControls('EarthControlsCooperativeGestures')
   const { wheel, wheelApple, touch } = { ...DEFAULT_COOPERATIVE_GESTURES_LOCALE, ...locale }
+
   useFeatureClaim(
     controls,
     'cooperativeGestures',
     on => {
       const { cooperativeGestures } = controls
+
       if (on) {
         cooperativeGestures.setLocale({ wheel, wheelApple, touch })
         cooperativeGestures.hintDurationSeconds = hintDurationSeconds
       }
+
       cooperativeGestures.enabled = on
     },
     [wheel, wheelApple, touch, hintDurationSeconds],
   )
+
   return null
 }
 

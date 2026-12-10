@@ -24,9 +24,11 @@ const define = (codePoint: number, joining: 'dual' | 'right', forms: Forms): voi
   // For each letter: 'u' no joining (hamza), 'r' right-joining (2 forms), 'd' dual-joining (4 forms).
   const letters = 'urrrrdrdrdddddrrrrdddddddd'
   let form = 0xfe80
+
   for (let index = 0; index < letters.length; index++) {
     const codePoint = 0x0621 + index
     const kind = letters[index]
+
     if (kind === 'u') {
       FORMS.set(codePoint, [form, 0, 0, 0])
       form += 1
@@ -38,11 +40,14 @@ const define = (codePoint: number, joining: 'dual' | 'right', forms: Forms): voi
       form += 4
     }
   }
+
   // U+0641–U+064A after tatweel (U+0640) and the gap of U+063B–U+063F.
   const after = 'dddddddrrd' // feh qaf kaf lam meem noon heh waw alef-maksura yeh
+
   form = 0xfed1
   for (let index = 0; index < after.length; index++) {
     const codePoint = 0x0641 + index
+
     if (after[index] === 'r') {
       define(codePoint, 'right', [form, form + 1, 0, 0])
       form += 2
@@ -51,6 +56,7 @@ const define = (codePoint: number, joining: 'dual' | 'right', forms: Forms): voi
       form += 4
     }
   }
+
   // Alef maksura joins on both sides; its initial and medial forms live in Presentation Forms-A.
   define(0x0649, 'dual', [0xfeef, 0xfef0, 0xfbe8, 0xfbe9])
 }
@@ -58,6 +64,7 @@ const define = (codePoint: number, joining: 'dual' | 'right', forms: Forms): voi
 // Persian, Urdu, Pashto, Kurdish and other extended letters with forms in Arabic Presentation Forms-A.
 const right = (codePoint: number, form: number) => define(codePoint, 'right', [form, form + 1, 0, 0])
 const dual = (codePoint: number, form: number) => define(codePoint, 'dual', [form, form + 1, form + 2, form + 3])
+
 right(0x0671, 0xfb50) // alef wasla
 dual(0x067b, 0xfb52) // beeh
 dual(0x067e, 0xfb56) // peh
@@ -137,6 +144,7 @@ const JOINING_RANGES: ReadonlyArray<readonly [number, number, 'dual' | 'right']>
   [0x0778, 0x0779, 'right'],
   [0x077a, 0x077f, 'dual'],
 ]
+
 JOINING.set(0x0640, 'causing') // tatweel
 JOINING.set(0x200d, 'causing') // zero width joiner
 
@@ -164,9 +172,13 @@ const LAM = 0x0644
 
 const joiningOf = (codePoint: number): JoiningType | null => {
   const joining = JOINING.get(codePoint)
+
   if (joining !== undefined) return joining
+
   for (const [start, end] of TRANSPARENT_RANGES) if (codePoint >= start && codePoint <= end) return 'transparent'
+
   for (const [start, end, type] of JOINING_RANGES) if (codePoint >= start && codePoint <= end) return type
+
   return null
 }
 
@@ -185,8 +197,10 @@ export const isArabicScript = (codePoint: number): boolean => {
 export const needsArabicShaping = (text: string): boolean => {
   for (let index = 0; index < text.length; index++) {
     const code = text.charCodeAt(index)
+
     if ((code >= 0x0620 && code <= 0x06ff) || (code >= 0x0750 && code <= 0x077f)) return true
   }
+
   return false
 }
 
@@ -200,35 +214,44 @@ export const shapeArabicCodePoints = (codePoints: readonly number[]): { codePoin
   const previous = new Int32Array(codePoints.length).fill(-1)
   const next = new Int32Array(codePoints.length).fill(-1)
   let last = -1
+
   for (let index = 0; index < codePoints.length; index++) {
     previous[index] = last
     if (joinings[index] !== 'transparent') last = index
   }
+
   last = -1
   for (let index = codePoints.length - 1; index >= 0; index--) {
     next[index] = last
     if (joinings[index] !== 'transparent') last = index
   }
+
   const joinsForward = (index: number) => index >= 0 && (joinings[index] === 'dual' || joinings[index] === 'causing')
   const joinsBackward = (index: number) => index >= 0 && (joinings[index] === 'dual' || joinings[index] === 'right' || joinings[index] === 'causing')
 
   const output: number[] = []
   const sources: number[] = []
   const dropped = new Set<number>()
+
   for (let index = 0; index < codePoints.length; index++) {
     if (dropped.has(index)) continue
+
     const codePoint = codePoints[index]!
     const joining = joinings[index]
     const forms = FORMS.get(codePoint)
+
     if (forms === undefined || joining === 'transparent' || joining === null) {
       // Hamza (U+0621) has an isolated form only; everything else is kept as it is.
       output.push(forms?.[0] || codePoint)
       sources.push(index)
       continue
     }
+
     const joinsPrevious = joinsBackward(index) && joinsForward(previous[index]!)
+
     if (codePoint === LAM && next[index]! >= 0) {
       const ligature = LAM_ALEF.get(codePoints[next[index]!]!)
+
       if (ligature !== undefined) {
         output.push(joinsPrevious ? ligature[1] : ligature[0])
         sources.push(index)
@@ -236,18 +259,23 @@ export const shapeArabicCodePoints = (codePoints: readonly number[]): { codePoin
         continue
       }
     }
+
     const joinsNext = joinsForward(index) && joinsBackward(next[index]!)
     const form = joinsPrevious && joinsNext ? forms[3] : joinsPrevious ? forms[1] : joinsNext ? forms[2] : forms[0]
+
     // A missing form (a right-joining letter has no initial or medial) falls back to the nearest that exists.
     output.push(form || (joinsPrevious ? forms[1] : 0) || forms[0] || codePoint)
     sources.push(index)
   }
+
   return { codePoints: output, sources }
 }
 
 /** Shapes the Arabic letters of a string; other text is returned unchanged. */
 export const shapeArabic = (text: string): string => {
   if (!needsArabicShaping(text)) return text
+
   const codePoints = Array.from(text, character => character.codePointAt(0)!)
+
   return String.fromCodePoint(...shapeArabicCodePoints(codePoints).codePoints)
 }

@@ -119,13 +119,17 @@ export class SymbolBuilder {
   add(label: ScreenLabel): void {
     if (label.line !== undefined) {
       this.addLineLabel(label, label.line)
+
       return
     }
+
     const { quads, boxes } =
       label.shaped === null ? { quads: [], boxes: [] } : layoutPointLabel(label.shaped, { x: 0, y: 0 }, 1, label.offset, label.rotationRadians, 0)
     const icon = label.icon
     const textBox = quads.length === 0 ? undefined : boxes[0]
+
     if (textBox === undefined && icon === undefined) return
+
     const labelIndex = this.keys.length
     // The text's box; an icon alone puts its own here.
     const box = textBox ?? icon!.box
@@ -134,6 +138,7 @@ export class SymbolBuilder {
       (label.ignorePlacement ? SYMBOL_IGNORE_PLACEMENT : 0) |
       (icon === undefined ? 0 : SYMBOL_ICON) |
       (textBox === undefined ? SYMBOL_ICON_ONLY : 0)
+
     this.addLabelData(label, box.minimumX, box.minimumY, box.maximumX, box.maximumY, flags, icon)
     this.lineStarts.push(0)
     this.lineLengths.push(0)
@@ -144,6 +149,7 @@ export class SymbolBuilder {
     // The icon first: drawn under its text.
     if (icon !== undefined) {
       const { x, y, width, height } = icon.rectangle
+
       this.addQuad(
         labelIndex,
         icon.sdf ? SDF_ICON_GLYPH_INDEX : ICON_GLYPH_INDEX,
@@ -157,6 +163,7 @@ export class SymbolBuilder {
         icon.haloWidthPixels,
       )
     }
+
     for (const { corners, glyph } of quads) this.addGlyphQuad(label, labelIndex, -1, glyph, corners)
   }
 
@@ -166,9 +173,12 @@ export class SymbolBuilder {
    */
   protected addLineLabel(label: ScreenLabel, line: NonNullable<ScreenLabel['line']>): void {
     const shaped = label.shaped
+
     if (shaped === null || shaped.glyphs.length === 0) return
+
     const labelIndex = this.keys.length
     const middle = (shaped.left + shaped.right) / 2
+
     this.addLabelData(
       label,
       shaped.left - middle,
@@ -185,16 +195,19 @@ export class SymbolBuilder {
     this.lineAnchors.push(line.anchorIndex)
     this.maximumAngles.push(line.maximumAngleRadians)
     for (const { x, y } of line.points) this.linePoints.push2(x, y)
+
     this.glyphStarts.push(this.glyphOffsets.length)
     this.glyphCounts.push(shaped.glyphs.length)
     for (const { glyph, x, y, scale, centerX } of shaped.glyphs) {
       const glyphIndex = this.glyphOffsets.length
       const width = (glyph.width + GLYPH_BUFFER * 2) * scale
       const height = (glyph.height + GLYPH_BUFFER * 2) * scale
+
       this.glyphOffsets.push1(centerX - middle)
       // The advance, not the bitmap with its SDF buffer, so neighbouring labels pack as tightly as the text.
       this.glyphHalfWidths.push1(Math.max((glyph.advance * scale) / 2, 1))
       const left = x - centerX
+
       this.addGlyphQuad(label, labelIndex, glyphIndex, glyph, [
         { x: left, y },
         { x: left + width, y },
@@ -218,6 +231,7 @@ export class SymbolBuilder {
     this.sourceLayers.push(label.sourceLayer)
     this.featureIndices.push(label.featureIndex)
     const shifts = label.anchorShifts ?? []
+
     this.anchorShiftStarts.push(this.anchorShifts.length / 2)
     this.anchorShiftCounts.push(shifts.length / 2)
     for (const shift of shifts) this.anchorShifts.push(shift)
@@ -226,6 +240,7 @@ export class SymbolBuilder {
   protected addGlyphQuad(label: ScreenLabel, labelIndex: number, glyphIndex: number, glyph: AtlasGlyph, corners: readonly Point[]): void {
     const right = glyph.x + (glyph.width + GLYPH_BUFFER * 2)
     const bottom = glyph.y + (glyph.height + GLYPH_BUFFER * 2)
+
     this.addQuad(labelIndex, glyphIndex, corners, glyph.x, glyph.y, right, bottom, label.color, label.haloColor, label.haloWidthPixels)
   }
 
@@ -249,6 +264,7 @@ export class SymbolBuilder {
     const b = corners[1]!
     const c = corners[2]!
     const d = corners[3]!
+
     this.corners.push4(a.x, a.y, b.x, b.y)
     this.corners.push4(c.x, c.y, d.x, d.y)
     this.uvs.push4(left, top, right, top)
@@ -260,13 +276,16 @@ export class SymbolBuilder {
       this.haloColors.push4(haloRed, haloGreen, haloBlue, haloAlpha)
       this.haloWidths.push1(haloWidthPixels)
     }
+
     this.indices.push3(first, first + 1, first + 2)
     this.indices.push3(first, first + 2, first + 3)
   }
 
   build(): SymbolMesh | null {
     if (this.keys.length === 0) return null
+
     const vertexCount = this.labelIndices.length
+
     return {
       anchors: new Float32Array(this.anchors),
       sizes: new Float32Array(this.sizes),
@@ -307,6 +326,7 @@ export class SymbolBuilder {
 /** Bytes a symbol mesh holds, for cache budgets. */
 export const symbolMeshByteLength = (mesh: SymbolMesh | null): number => {
   if (mesh === null) return 0
+
   const arrays = [
     mesh.anchors,
     mesh.sizes,
@@ -339,12 +359,14 @@ export const symbolMeshByteLength = (mesh: SymbolMesh | null): number => {
     mesh.haloWidths,
     mesh.indices,
   ]
+
   return arrays.reduce((sum, array) => sum + array.byteLength, 0) + [...mesh.keys, ...mesh.sourceLayers].reduce((sum, key) => sum + key.length * 2, 0)
 }
 
 /** Typed arrays of a symbol mesh, to transfer. */
 export const symbolMeshBuffers = (mesh: SymbolMesh | null): ArrayBufferLike[] => {
   if (mesh === null) return []
+
   return [
     mesh.anchors,
     mesh.sizes,

@@ -27,6 +27,7 @@ import { useWorkerFactory } from './workerFactory.js'
  */
 export const useAttribution = (source: AttributionTracker, attribution: string | readonly string[] | undefined): void => {
   const key = typeof attribution === 'string' ? attribution : attribution?.join('\0')
+
   useLayoutEffect(() => source.setAttribution(attribution), [source, key])
 }
 
@@ -85,8 +86,10 @@ export const RasterDemSource = ({
       }),
     [url, tileJsonUrl, encoding, redFactor, greenFactor, blueFactor, baseShift, maximumZoom, way, seaLevelMeters, flattenBelowSeaLevel, seafloorMaximumZoom],
   )
+
   useAttribution(source, attribution)
   useRegisterSource(use(TerrainSourceContext), source, 'RasterDemSource', 'Terrain')
+
   return null
 }
 
@@ -114,8 +117,10 @@ export const RasterTileSource = ({ url, tileJsonUrl, levels, tileDimensionPixels
     () => new RasterTileSourceImpl({ url, tileJsonUrl, levels, tileDimensionPixels, projection, attribution }),
     [url, tileJsonUrl, levels, tileDimensionPixels, projection],
   )
+
   useAttribution(source, attribution)
   useRegisterSource(use(ImagerySourceContext), source, 'RasterTileSource', 'Imagery')
+
   return null
 }
 
@@ -213,28 +218,37 @@ export const MapStyleSource = ({
     ],
   )
   const applied = useRef<{ source: MapStyleSourceImpl; style: unknown } | null>(null)
+
   useEffect(() => {
     const previous = applied.current
+
     applied.current = { source, style: styleInput }
     if (previous === null || previous.source !== source || previous.style === styleInput || styleInput === undefined) return
+
     // The first style never loaded (a wrong URL, say): start over with the new one.
     if (source.getMapStyle().loadFailed) {
       setRetries(count => count + 1)
+
       return
     }
+
     source.setStyle(styleInput).catch((error: unknown) => {
       if (applied.current?.source !== source) return // a newer source took over meanwhile
+
       // The first style failed while this one waited for it: start over with this one.
       if (source.getMapStyle().loadFailed) {
         setRetries(count => count + 1)
+
         return
       }
+
       console.warn(`MapStyleSource: the new style could not be applied. ${(error as Error).message}`)
     })
   }, [source, styleInput])
   useAttribution(source, attribution)
   useImperativeHandle(ref, () => source, [source])
   useRegisterSource(use(ImagerySourceContext), source, 'MapStyleSource', 'Imagery')
+
   return <MapStyleSourceContext value={source}>{children}</MapStyleSourceContext>
 }
 
@@ -279,24 +293,29 @@ export const StyleLayer = <Custom extends string = never>({
   ...layerProps
 }: StyleLayerProps<NoInfer<Custom>>) => {
   const source = use(MapStyleSourceContext)
+
   if (source === null) throw new Error('<StyleLayer> must sit inside <MapStyleSource>.')
+
   // Inside <GeoJsonSource>, layers read it unless they name another source
   const geoJsonSourceId = use(GeoJsonSourceContext)
   const props: AnyStyleLayerOptions =
     layerProps.source === undefined && geoJsonSourceId !== null && layerProps.type !== 'background'
       ? ({ ...layerProps, source: geoJsonSourceId } as AnyStyleLayerOptions)
       : layerProps
+
   useStyleLayerEvents(props.id, { onClick, onDoubleClick, onContextMenu, onPointerMove, onPointerEnter, onPointerLeave, cursor, hoverState, tolerancePixels })
   const layer = useInstance(() => new StyleLayerImpl<string>(props as StyleLayerOptions<string>), [props.id])
   // A change that does not apply (a `beforeId` naming no layer, for example) is reported as an `error` event
   // on the source rather than thrown, so it cannot take the React tree down.
   const report = (error: unknown) => source.getMapStyle().reportError(error as Error)
+
   useLayoutEffect(() => {
     try {
       layer.addTo(source)
     } catch (error) {
       report(error)
     }
+
     return () => layer.remove()
   }, [layer, source])
   useLayoutEffect(() => {
@@ -306,6 +325,7 @@ export const StyleLayer = <Custom extends string = never>({
       report(error)
     }
   })
+
   return null
 }
 
@@ -342,12 +362,14 @@ export const ImageSource = ({ url, coordinates, attribution }: ImageSourceProps)
   // The corners are applied below without rebuilding; the key is by value, so an inline array does not rebuild.
   const source = useInstance(() => new ImageSourceImpl({ url, coordinates, attribution }), [])
   const cornersKey = JSON.stringify(coordinates)
+
   useLayoutEffect(() => {
     source.setUrl(url)
   }, [source, url])
   useLayoutEffect(() => source.setCoordinates(coordinates), [source, cornersKey])
   useAttribution(source, attribution)
   useRegisterSource(use(ImagerySourceContext), source, 'ImageSource', 'Imagery')
+
   return null
 }
 
@@ -389,9 +411,11 @@ export const VideoSource = ({ ref, urls, coordinates, autoplay, loop, attributio
     [urlsKey, autoplay, loop],
   )
   const cornersKey = JSON.stringify(coordinates)
+
   useLayoutEffect(() => source.setCoordinates(coordinates), [source, cornersKey])
   useAttribution(source, attribution)
   useImperativeHandle(ref, () => source, [source])
   useRegisterSource(use(ImagerySourceContext), source, 'VideoSource', 'Imagery')
+
   return null
 }

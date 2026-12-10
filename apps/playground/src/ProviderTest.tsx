@@ -23,9 +23,11 @@ const base = import.meta.env.BASE_URL
 
 const Report = ({ map, side }: { map: number; side: Side }) => {
   const earth = useEarth()
+
   useLayoutEffect(() => {
     ;(window.providerTest.earths[map] ??= {})[side] = earth
   }, [earth, map, side])
+
   return null
 }
 
@@ -53,9 +55,11 @@ class Catch extends Component<{ children: ReactNode }, { failed: boolean }> {
   static getDerivedStateFromError() {
     return { failed: true }
   }
+
   override componentDidCatch(error: Error, _info: ErrorInfo) {
     window.providerTest.missingProviderMessage = error.message
   }
+
   override render() {
     return this.state.failed ? null : this.props.children
   }

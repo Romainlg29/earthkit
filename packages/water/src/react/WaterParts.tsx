@@ -9,17 +9,22 @@ const claims = new WeakMap<Water, Map<WaterFeature, number>>()
 const useWaterFeatures = (features: readonly WaterFeature[]): void => {
   const water = useWater()
   const key = features.join()
+
   useLayoutEffect(() => {
     const counts = claims.get(water) ?? new Map<WaterFeature, number>()
+
     claims.set(water, counts)
     const claimed = key.split(',') as WaterFeature[]
+
     for (const feature of claimed) {
       counts.set(feature, (counts.get(feature) ?? 0) + 1)
       water.setFeature(feature, true)
     }
+
     return () => {
       for (const feature of claimed) {
         const remaining = (counts.get(feature) ?? 1) - 1
+
         counts.set(feature, remaining)
         if (remaining === 0) water.setFeature(feature, null)
       }
@@ -43,6 +48,7 @@ const useWaterFeatures = (features: readonly WaterFeature[]): void => {
  */
 export const WaterWaves = (): null => {
   useWaterFeatures(['waves'])
+
   return null
 }
 
@@ -63,6 +69,7 @@ export const WaterWaves = (): null => {
  */
 export const WaterWaveMesh = (): null => {
   useWaterFeatures(['waveMesh'])
+
   return null
 }
 
@@ -95,5 +102,6 @@ export interface WaterSeafloorProps {
  */
 export const WaterSeafloor = ({ source = 'shore' }: WaterSeafloorProps): null => {
   useWaterFeatures(source === 'elevation' ? ['seafloorFromShore', 'depthFromElevation'] : ['seafloorFromShore'])
+
   return null
 }

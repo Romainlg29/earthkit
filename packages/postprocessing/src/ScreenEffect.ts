@@ -103,6 +103,7 @@ export abstract class ScreenEffect implements EarthPlugin {
   /** Registers or removes the pass: the pipeline is rebuilt once. */
   set active(value: boolean) {
     if (this._active === value) return
+
     this._active = value
     this.syncPass()
   }
@@ -113,6 +114,7 @@ export abstract class ScreenEffect implements EarthPlugin {
       this.syncPass()
     } catch (error) {
       this.context = null
+
       throw error
     }
   }
@@ -158,8 +160,10 @@ export abstract class ScreenEffect implements EarthPlugin {
    */
   protected syncPass(): void {
     const drawing = this.context !== null && this.wantsPass()
+
     this.drawing.value = drawing ? 1 : 0
     const wanted = drawing || (this.context !== null && this.standby && this._active)
+
     if (wanted && this.removePass === null) {
       this.removePass = this.context!.earth.renderPasses.register({
         name: this.name,
@@ -176,11 +180,14 @@ export abstract class ScreenEffect implements EarthPlugin {
   /** `build` behind the `drawing` branch: the stage's colour as it came while the effect stands by. */
   protected buildWithStandby(inputs: RenderPassInputs): Node {
     const effect = this.build(inputs) as Node<'vec4'>
+
     return Fn(() => {
       const result = vec4(inputs.color).toVar()
+
       If(this.drawing.greaterThan(0.5), () => {
         result.assign(effect)
       })
+
       return result
     })() as unknown as Node
   }

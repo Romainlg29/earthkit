@@ -8,6 +8,7 @@ describe('setRegionVisibleBalanced', () => {
     const overlay = new XYZTilesOverlay({ url: 'https://example.com/{z}/{x}/{y}.png' })
     const counts = (overlay as unknown as { _visibleRegionCounts: Map<string, { count: number }> })._visibleRegionCounts
     const range = [0, 0, 0.5, 0.5]
+
     expect(() => (overlay as unknown as { setRegionVisible(range: number[], visible: boolean): void }).setRegionVisible(range, false)).toThrow()
     counts.clear()
     expect(() => setRegionVisibleBalanced(overlay, range, false)).not.toThrow()

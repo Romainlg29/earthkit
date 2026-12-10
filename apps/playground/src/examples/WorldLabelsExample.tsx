@@ -56,6 +56,7 @@ const CITIES: City[] = placesFor<City>(
 const labelStyle = (language: string, vertical: boolean): StyleSpecification => {
   const { source, water, roads, roadNames, majorRoadClasses, places } = vectorSchema
   const name: ExpressionSpecification = ['coalesce', ['get', `name:${language}`], ['get', 'name']]
+
   return {
     version: 8,
     sources: { map: source },
@@ -107,6 +108,7 @@ export const WorldLabelsExample = () => {
   const [city, setCity] = useState<City>(CITIES[0]!)
   const [vertical, setVertical] = useState(false)
   const style = useMemo(() => labelStyle(city.language, vertical), [city.language, vertical])
+
   return (
     <ExampleShell
       title="Labels in every script"
@@ -125,6 +127,7 @@ export const WorldLabelsExample = () => {
             options={CITIES.map(place => ({ value: place.name, label: place.name }))}
             onValueChange={name => {
               const place = CITIES.find(candidate => candidate.name === name)!
+
               setCity(place)
               flyToPlace(earth, place)
             }}

@@ -100,9 +100,12 @@ export const useCompareEvent = <T extends keyof CompareEventMap>(
 ): void => {
   const compare = useCompare()
   const onEvent = useEffectEvent(handler)
+
   useEffect(() => {
     const listener = (event: CompareEventMap[T] & { type: T; target: Compare }) => onEvent(event)
+
     compare.addEventListener(type, listener as never)
+
     return () => compare.removeEventListener(type, listener as never)
   }, [compare, type])
 }

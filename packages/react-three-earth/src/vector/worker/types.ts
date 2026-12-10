@@ -678,24 +678,38 @@ export type WorkerResponse =
  */
 export const collectTransferables = (bucket: TileBucket | null): Transferable[] => {
   if (bucket === null) return []
+
   const buffers: ArrayBufferLike[] = []
   const { shapes, text, atlas, layers, raster, symbols, extrusions } = bucket
+
   if (raster?.kind === 'dem') buffers.push(raster.elevations.buffer)
+
   if (shapes !== null) buffers.push(shapes.positions.buffer, shapes.colors.buffer, shapes.indices.buffer)
+
   if (shapes?.colorSlots) buffers.push(shapes.colorSlots.buffer)
+
   if (shapes?.patterns != null && shapes.patternCoordinates !== null) buffers.push(shapes.patterns.buffer, shapes.patternCoordinates.buffer)
+
   if (shapes?.edges) buffers.push(shapes.edges.buffer)
-  if (text !== null)
+
+  if (text !== null) {
     buffers.push(text.positions.buffer, text.uvs.buffer, text.colors.buffer, text.haloColors.buffer, text.haloEdges.buffer, text.indices.buffer)
+  }
+
   if (atlas !== null) for (const glyph of atlas.glyphs) buffers.push(glyph.data.buffer)
+
   if (symbols != null) buffers.push(...symbolMeshBuffers(symbols))
+
   buffers.push(...extrusionMeshBuffers(extrusions))
   for (const layer of layers) {
     buffers.push(layer.indices.buffer)
     for (const attribute of layer.attributes) buffers.push(attribute.array.buffer)
   }
+
   const transferables = [...new Set(buffers)] as Transferable[]
+
   if (raster?.kind === 'image' && typeof ImageBitmap !== 'undefined' && raster.image instanceof ImageBitmap) transferables.push(raster.image)
+
   return transferables
 }
 

@@ -35,6 +35,7 @@ const Icon = ({ path, className }: { path: string; className?: string }) => {
 
 const Navigation = () => {
   const navigation = useNavigationControl({ visualizePitch: true })
+
   return (
     <div className="map-control-group" {...navigation.groupProps}>
       <button className="map-control-button" {...navigation.zoomInButtonProps}>
@@ -55,6 +56,7 @@ const Navigation = () => {
 
 const ViewSwitch = ({ onViewChange }: { onViewChange?: (mode: ViewMode) => void }) => {
   const view = useViewControl({ onViewChange })
+
   return (
     <div className="map-control-group">
       <button className="map-control-button" {...view.buttonProps}>
@@ -69,6 +71,7 @@ const Geolocate = () => {
   const geolocate = useGeolocateControl({ trackUser: true })
   const location = geolocate.userLocation
   const diameter = geolocate.accuracyDiameterPixels
+
   return (
     <div className="map-control-group">
       <button className="map-control-button" data-status={geolocate.permissionDenied ? 'error' : geolocate.status} {...geolocate.buttonProps}>
@@ -94,6 +97,7 @@ const Geolocate = () => {
 
 const Fullscreen = () => {
   const fullscreen = useFullscreenControl()
+
   return (
     <div className="map-control-group">
       <button className="map-control-button" {...fullscreen.buttonProps}>
@@ -105,6 +109,7 @@ const Fullscreen = () => {
 
 const Scale = () => {
   const scale = useScaleControl()
+
   return (
     <div className="map-scale" {...scale.scaleProps} style={{ width: scale.widthPixels }}>
       {scale.label}

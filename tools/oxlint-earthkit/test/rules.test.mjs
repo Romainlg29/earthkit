@@ -93,15 +93,19 @@ const report = JSON.parse(
 )
 
 const found = new Map()
+
 for (const { code, filename, labels } of report.diagnostics) {
   const file = filename.replaceAll('\\', '/').split('fixtures/')[1]
+
   if (!found.has(file)) found.set(file, [])
+
   found.get(file).push([labels[0].span.line, code.slice('earthkit('.length, -1)])
 }
 
 for (const [file, pairs] of Object.entries(expected)) {
   void test(file, () => {
     const key = pair => pair.join(' ')
+
     assert.deepEqual((found.get(file) ?? []).map(key).sort(), pairs.map(key).sort())
   })
 }

@@ -64,9 +64,11 @@ export const getSunEclipticCoordinates = (
   const meanLongitudeDegrees = 280.46 + 0.9856474 * days
   const meanAnomaly = wrapDegrees(357.528 + 0.9856003 * days) * RADIANS_PER_DEGREE
   const eclipticLongitudeDegrees = meanLongitudeDegrees + 1.915 * Math.sin(meanAnomaly) + 0.02 * Math.sin(2 * meanAnomaly)
+
   target.eclipticLongitudeRadians = wrapDegrees(eclipticLongitudeDegrees) * RADIANS_PER_DEGREE
   target.obliquityRadians = (23.439 - 4e-7 * days) * RADIANS_PER_DEGREE
   target.distanceAstronomicalUnits = 1.00014 - 0.01671 * Math.cos(meanAnomaly) - 0.00014 * Math.cos(2 * meanAnomaly)
+
   return target
 }
 
@@ -85,6 +87,7 @@ const eclipticScratch: SunEclipticCoordinates = { eclipticLongitudeRadians: 0, o
  */
 export const getSunDirectionECI = (date: Date, target = new Vector3()): Vector3 => {
   const { eclipticLongitudeRadians: longitude, obliquityRadians: obliquity } = getSunEclipticCoordinates(date, eclipticScratch)
+
   return target.set(Math.cos(longitude), Math.cos(obliquity) * Math.sin(longitude), Math.sin(obliquity) * Math.sin(longitude))
 }
 
@@ -102,6 +105,7 @@ export const getGreenwichMeanSiderealTime = (date: Date): number => {
   const days = getDaysSinceJ2000(date)
   const centuries = days / DAYS_PER_JULIAN_CENTURY
   const degrees = 280.46061837 + 360.98564736629 * days + 0.000387933 * centuries ** 2 - centuries ** 3 / 38_710_000
+
   return wrapDegrees(degrees) * RADIANS_PER_DEGREE
 }
 
@@ -122,6 +126,7 @@ export const rotateECIToECEF = (vector: Vector3, date: Date): Vector3 => {
   const angle = getGreenwichMeanSiderealTime(date)
   const cosine = Math.cos(angle)
   const sine = Math.sin(angle)
+
   return vector.set(cosine * vector.x + sine * vector.y, -sine * vector.x + cosine * vector.y, vector.z)
 }
 
@@ -152,11 +157,13 @@ export const getSunDirectionECEF = (date: Date, target = new Vector3()): Vector3
  */
 export const getSubsolarPoint = (date: Date): [longitudeDegrees: number, latitudeDegrees: number] => {
   const direction = getSunDirectionECEF(date)
+
   return [Math.atan2(direction.y, direction.x) / RADIANS_PER_DEGREE, Math.asin(direction.z) / RADIANS_PER_DEGREE]
 }
 
 /** Mean equatorial radius of the Earth used by the Almanac's lunar parallax, in kilometres. */
 const EARTH_RADIUS_FOR_PARALLAX_KILOMETERS = 6378.14
+
 /** Mean radius of the Moon, in kilometres. */
 export const MOON_RADIUS_KILOMETERS = 1737.4
 
@@ -210,9 +217,11 @@ export const getMoonEclipticCoordinates = (
     0.0095 * cosDegrees(259.3 - 413_335.36 * centuries) +
     0.0078 * cosDegrees(235.7 + 890_534.22 * centuries) +
     0.0028 * cosDegrees(269.9 + 954_397.74 * centuries)
+
   target.eclipticLongitudeRadians = wrapDegrees(longitudeDegrees) * RADIANS_PER_DEGREE
   target.eclipticLatitudeRadians = latitudeDegrees * RADIANS_PER_DEGREE
   target.distanceKilometers = EARTH_RADIUS_FOR_PARALLAX_KILOMETERS / sinDegrees(parallaxDegrees)
+
   return target
 }
 
@@ -237,6 +246,7 @@ export const getMoonPositionECI = (date: Date, target = new Vector3()): Vector3 
   const eclipticX = Math.cos(latitude) * Math.cos(longitude)
   const eclipticY = Math.cos(latitude) * Math.sin(longitude)
   const eclipticZ = Math.sin(latitude)
+
   return target
     .set(eclipticX, Math.cos(obliquity) * eclipticY - Math.sin(obliquity) * eclipticZ, Math.sin(obliquity) * eclipticY + Math.cos(obliquity) * eclipticZ)
     .multiplyScalar(distanceKilometers)
@@ -278,6 +288,7 @@ const moonDirectionScratch = /*#__PURE__*/ new Vector3()
 export const getMoonIlluminatedFraction = (date: Date): number => {
   getSunDirectionECI(date, sunScratch)
   getMoonPositionECI(date, moonDirectionScratch).normalize()
+
   // The phase angle (sun, Moon, Earth) is the supplement of the Moon-Earth-sun elongation.
   return (1 - sunScratch.dot(moonDirectionScratch)) / 2
 }

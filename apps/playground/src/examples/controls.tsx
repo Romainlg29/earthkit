@@ -57,6 +57,7 @@ export const SelectControl = <Value extends string>({
   placeholder?: string
 }) => {
   const id = useId()
+
   return (
     <ControlGroup label={label} labelFor={id}>
       <Select value={value} onValueChange={next => onValueChange(next as Value)} disabled={disabled}>
@@ -133,6 +134,7 @@ export const SwitchControl = ({
   description?: ReactNode
 }) => {
   const id = useId()
+
   return (
     <div className="mt-3 flex items-center justify-between gap-3">
       <label htmlFor={id} className={cn('min-w-0 text-[13px]', disabled && 'opacity-50')}>
@@ -168,6 +170,7 @@ export const SliderControl = ({
   disabled?: boolean
 }) => {
   const id = useId()
+
   return (
     <div className="example-slider mt-4">
       <div className="mb-1 flex items-baseline justify-between text-[12px] font-medium text-muted-foreground">

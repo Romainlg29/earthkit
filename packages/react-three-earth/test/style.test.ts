@@ -86,6 +86,7 @@ const tileFiles = () => {
     },
   ])
   const other = encodeVectorTile([{ name: 'parks', features: [{ type: 'Polygon', geometry: [square(0, 4096)] }] }])
+
   return { 'https://maps.test/0/0/0.pbf': base, 'https://other.test/0/0/0.pbf': other }
 }
 
@@ -97,6 +98,7 @@ const createProcessor = async (style: object = baseStyle(), extra: object = {}) 
     { fetch: fetchSpy as typeof globalThis.fetch },
   )
   const process = (sourceId = 'base') => processor.processTile({ sourceId, x: 0, y: 0, z: 0, zoom: 0 })
+
   return { processor, process, fetchSpy }
 }
 
@@ -104,21 +106,27 @@ const createProcessor = async (style: object = baseStyle(), extra: object = {}) 
 const bakedColors = (bucket: TileBucket): string[] => {
   const shapes = bucket.shapes!
   const colors = new Set<string>()
+
   for (let vertex = 0; vertex < shapes.colors.length / 4; vertex++) {
     if ((shapes.colorSlots?.[vertex] ?? 0) !== 0) continue
+
     colors.add([...shapes.colors.subarray(vertex * 4, vertex * 4 + 4)].join(','))
   }
+
   return [...colors]
 }
 
 describe('style commands in the worker', () => {
   it('re-evaluates a changed paint property and rebuilds only the source of that layer', async () => {
     const { processor, process } = await createProcessor()
+
     expect(bakedColors(await process())).toContain('0,255,0,255')
     const result = await processor.applyCommands([{ command: 'setPaintProperty', args: ['roads', 'line-color', '#ffffff'] }])
+
     expect(result.rebuiltSources).toEqual(['base'])
     expect(result.errors).toEqual([])
     const colors = bakedColors(await process())
+
     expect(colors).toContain('255,255,255,255')
     expect(colors).not.toContain('0,255,0,255')
   })
@@ -126,12 +134,14 @@ describe('style commands in the worker', () => {
   it('changes the background summary without rebuilding any source', async () => {
     const { processor } = await createProcessor()
     const result = await processor.applyCommands([{ command: 'setPaintProperty', args: ['background', 'background-color', '#ffffff'] }])
+
     expect(result.rebuiltSources).toEqual([])
     expect(result.summary.backgroundByZoom[3]).toEqual([255, 255, 255, 255])
   })
 
   it('hides a layer, filters it and limits its zoom range', async () => {
     const { processor, process } = await createProcessor()
+
     await processor.applyCommands([{ command: 'setLayoutProperty', args: ['roads', 'visibility', 'none'] }])
     expect(bakedColors(await process())).not.toContain('0,255,0,255')
     await processor.applyCommands([
@@ -154,25 +164,31 @@ describe('style commands in the worker', () => {
         args: [{ id: 'outline', type: 'line', source: 'base', 'source-layer': 'buildings', paint: { 'line-color': '#ffff00' } }, undefined],
       },
     ])
+
     expect(added.rebuiltSources).toEqual(['base'])
     expect(bakedColors(await process())).toContain('255,255,0,255')
     // Moving a base layer above the "other" layer changes base's groups only
     const moved = await processor.applyCommands([{ command: 'moveLayer', args: ['roads', 'outline'] }])
+
     expect(moved.rebuiltSources).toEqual(['base'])
     // A new layer of another source between base layers renumbers the groups above it
     const split = await processor.applyCommands([
       { command: 'addLayer', args: [{ id: 'more-parks', type: 'fill', source: 'other', 'source-layer': 'parks' }, 'buildings'] },
     ])
+
     expect(split.rebuiltSources.sort()).toEqual(['base', 'other'])
     const removed = await processor.applyCommands([{ command: 'removeLayer', args: ['outline'] }])
+
     expect(removed.rebuiltSources).toContain('base')
     expect(bakedColors(await process())).not.toContain('255,255,0,255')
   })
 
   it('loads a source added at runtime once a layer reads it, and drops a removed one', async () => {
     const style = baseStyle()
+
     style.layers = style.layers.filter(layer => (layer as StyleDocumentLayer).source !== 'other')
     const { processor, process } = await createProcessor(style)
+
     expect(processor.summary.sources.map(source => source.id)).toEqual(['base'])
     const result = await processor.applyCommands([
       { command: 'addSource', args: ['extra', { type: 'vector', tiles: ['https://other.test/{z}/{x}/{y}.pbf'], attribution: 'Extra data' }] },
@@ -181,6 +197,7 @@ describe('style commands in the worker', () => {
         args: [{ id: 'extra-parks', type: 'fill', source: 'extra', 'source-layer': 'parks', paint: { 'fill-color': '#123456' } }, undefined],
       },
     ])
+
     expect(result.summary.sources.map(source => source.id)).toEqual(['base', 'extra'])
     expect(result.summary.attributions).toEqual(['Extra data'])
     expect(bakedColors(await process('extra'))).toEqual(['18,52,86,255'])
@@ -188,16 +205,20 @@ describe('style commands in the worker', () => {
       { command: 'removeLayer', args: ['extra-parks'] },
       { command: 'removeSource', args: ['extra'] },
     ])
+
     expect(removed.summary.sources.map(source => source.id)).toEqual(['base'])
   })
 
   it('does not fetch a failed source again on unrelated changes, only once it is replaced', async () => {
     const style = baseStyle()
+
     style.sources.other = { type: 'vector', url: 'https://maps.test/missing.json' } as never
     const { processor, fetchSpy } = await createProcessor(style)
     const calls = () => fetchSpy.mock.calls.filter(([url]) => String(url).includes('missing.json')).length
+
     expect(calls()).toBe(1)
     const result = await processor.applyCommands([{ command: 'setPaintProperty', args: ['background', 'background-color', '#000000'] }])
+
     expect(result.errors).toEqual([])
     expect(calls()).toBe(1)
   })
@@ -206,6 +227,7 @@ describe('style commands in the worker', () => {
     const { processor } = await createProcessor()
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const result = await processor.applyCommands([{ command: 'setPaintProperty', args: ['roads', 'line-width', ['interpolate', ['linear'], ['zoom']]] }])
+
     warn.mockRestore()
     expect(result.errors[0]).toMatch(/roads/)
     expect(result.summary.skippedLayers).toContain('roads')
@@ -213,11 +235,14 @@ describe('style commands in the worker', () => {
 
   it('evaluates global-state and rebuilds only sources whose layers read the changed name', async () => {
     const { processor, process } = await createProcessor()
+
     expect((await process('other')).shapes).toBeNull()
     const result = await processor.applyCommands([{ command: 'setGlobalStateProperty', args: ['highlight', 'parks'] }])
+
     expect(result.rebuiltSources).toEqual(['other'])
     expect(bakedColors(await process('other'))).toEqual(['0,0,255,255'])
     const unrelated = await processor.applyCommands([{ command: 'setGlobalStateProperty', args: ['unused', 1] }])
+
     expect(unrelated.rebuiltSources).toEqual([])
     // Back to the default from the style root `state`
     await processor.applyCommands([{ command: 'setGlobalStateProperty', args: ['highlight', undefined] }])
@@ -226,6 +251,7 @@ describe('style commands in the worker', () => {
 
   it('starts from global-state values set before it loaded', async () => {
     const { process } = await createProcessor(baseStyle(), { globalState: { highlight: 'parks' } })
+
     expect(bakedColors(await process('other'))).toEqual(['0,0,255,255'])
   })
 })
@@ -238,13 +264,16 @@ describe('feature-state in the worker', () => {
     const { processor, process } = await createProcessor()
     const bucket = await process()
     const slots = bucket.shapes!.colorSlots!
+
     expect(slots).not.toBeNull()
     const slotted = [...new Set(slots)].filter(slot => slot !== 0)
+
     expect(slotted).toHaveLength(1) // the building with an id; the one without stays baked (and transparent: not drawn)
     expect(bucket.featureStateKeys).toEqual([hoverKey])
     expect(processor.takeFeatureColorUpdate()).toBeNull() // transparent, as the main thread's table starts
     processor.applyFeatureStates([{ key: hoverKey, state: { hover: true } }])
     const update = processor.takeFeatureColorUpdate()!
+
     expect([...update.slots]).toEqual(slotted)
     expect([...update.colors]).toEqual([255, 0, 0, 255])
     processor.applyFeatureStates([{ key: hoverKey, state: null }])
@@ -254,28 +283,35 @@ describe('feature-state in the worker', () => {
   it('lists features whose state changes geometry, and draws them with their current state', async () => {
     const { processor, process } = await createProcessor(baseStyle(), { featureStates: [[roadKey, { selected: true }]], featureStateVersion: 5 })
     const wide = await process()
+
     expect(wide.rebuildFeatureKeys).toEqual([roadKey])
     expect(wide.featureStateVersion).toBe(5)
     processor.applyFeatureStates([{ key: roadKey, state: { selected: false } }])
     const narrow = await process()
+
     expect(narrow.featureStateVersion).toBe(6)
     expect(narrow.shapes!.positions.length).toBe(wide.shapes!.positions.length) // same vertices, narrower band
     const height = (bucket: TileBucket) => {
       const ys = [...bucket.shapes!.positions].filter((_, index) => index % 2 === 1 && bucket.shapes!.colors[(index - 1) * 2 + 1] === 255)
+
       return Math.max(...ys) - Math.min(...ys)
     }
+
     expect(height(wide)).toBeGreaterThan(height(narrow) * 3)
   })
 
   it('reads feature ids from a property with promoteId', async () => {
     const style = baseStyle()
+
     ;(style.sources.base as Record<string, unknown>).promoteId = { buildings: 'ref' }
     const { process } = await createProcessor(style)
+
     expect((await process()).featureStateKeys).toEqual([featureKey('base', 'buildings', 'b-7')])
   })
 
   it('bakes the colour once the slot table is full', () => {
     const table = new FeatureColorTable()
+
     ;(table as unknown as { slots: unknown[] }).slots.length = 1024 * 1024
     expect(table.allocate('feature', 'slot', () => [1, 2, 3, 4], {})).toBe(0)
   })
@@ -284,6 +320,7 @@ describe('feature-state in the worker', () => {
 describe('style documents', () => {
   it('checks commands against the document and states the fix', () => {
     const document = copyStyleDocument(baseStyle())
+
     expect(() => applyStyleCommand(document, { command: 'setPaintProperty', args: ['nope', 'fill-color', 'red'] })).toThrow(/no layer "nope".*addLayer/)
     expect(() => applyStyleCommand(document, { command: 'addLayer', args: [{ id: 'roads', type: 'line', source: 'base' }, undefined] })).toThrow(
       /already exists/,
@@ -299,6 +336,7 @@ describe('style documents', () => {
   it('never edits the style object the app passed', () => {
     const style = baseStyle()
     const document = copyStyleDocument(style)
+
     applyStyleCommand(document, { command: 'setPaintProperty', args: ['roads', 'line-color', '#123456'] })
     expect(style.layers[2]!.paint).toEqual(baseStyle().layers[2]!.paint)
   })
@@ -308,8 +346,10 @@ describe('style documents', () => {
 const loadedStyle = async (style: StyleSpecification = baseStyle()) => {
   const mapStyle = new MapStyle({ style, baseUrl: 'https://maps.test/' })
   const changes: SequencedStyleChange[] = []
+
   mapStyle.subscribe(batch => changes.push(...batch))
   await mapStyle.load()
+
   return { mapStyle, changes, commands: () => changes.flatMap(({ change }) => (change.type === 'command' ? [change.command] : [])) }
 }
 
@@ -319,6 +359,7 @@ describe('MapStyle', () => {
   it('keeps changes made before load, applies them once loaded and reports those that fail', async () => {
     const mapStyle = new MapStyle({ style: baseStyle(), baseUrl: 'https://maps.test/' })
     const errors: Error[] = []
+
     mapStyle.addEventListener('error', ({ error }) => errors.push(error))
     mapStyle.setPaintProperty('roads', 'line-color', '#ffffff')
     mapStyle.removeLayer('nope')
@@ -327,6 +368,7 @@ describe('MapStyle', () => {
     await mapStyle.load()
     await microtask()
     const snapshot = mapStyle.snapshot()
+
     expect(snapshot.style.layers[2]!.paint!['line-color']).toBe('#ffffff')
     expect(snapshot.globalState).toEqual({ highlight: 'parks' })
     expect(snapshot.featureStates).toEqual([[featureKey('base', 'buildings', 7), { hover: true }]])
@@ -335,6 +377,7 @@ describe('MapStyle', () => {
 
   it('batches changes per microtask, numbered, and throws on a bad change once loaded', async () => {
     const { mapStyle, changes } = await loadedStyle()
+
     await microtask()
     changes.length = 0
     mapStyle.setPaintProperty('roads', 'line-color', '#ffffff')
@@ -349,6 +392,7 @@ describe('MapStyle', () => {
   it('merges and removes feature-state as MapLibre does, and checks the feature', async () => {
     const { mapStyle, changes } = await loadedStyle()
     const building = { source: 'base', sourceLayer: 'buildings', id: 7 }
+
     mapStyle.setFeatureState(building, { hover: true })
     mapStyle.setFeatureState(building, { selected: 1 })
     mapStyle.setFeatureState(building, { selected: 1 }) // no change, nothing sent
@@ -362,6 +406,7 @@ describe('MapStyle', () => {
     expect(() => mapStyle.setFeatureState({ source: 'nope', sourceLayer: 'x', id: 1 }, {})).toThrow(/no source "nope"/)
     await microtask()
     const states = changes.flatMap(({ change }) => (change.type === 'featureState' ? [[change.key.split('\u001F')[2], change.state]] : []))
+
     expect(states).toEqual([
       ['7', { hover: true }],
       ['7', { hover: true, selected: 1 }],
@@ -382,10 +427,12 @@ describe('MapStyle', () => {
       paint: { 'line-color': '#ff00ff' },
       beforeId: 'parks',
     })
+
     highlight.addTo({ getMapStyle: () => mapStyle })
     await microtask()
     changes.length = 0
     const next = baseStyle()
+
     next.layers[2]!.paint!['line-color'] = '#ffffff'
     await mapStyle.setStyle(next)
     await microtask()
@@ -402,8 +449,10 @@ describe('MapStyle', () => {
   it('copies the style for reading, keeping GeoJSON data by reference', async () => {
     const { mapStyle } = await loadedStyle()
     const data = { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [1, 2] } }] }
+
     mapStyle.addSource('points', { type: 'geojson', data, cluster: false })
     const style = mapStyle.getStyle()!
+
     expect((style.sources.points as unknown as { data: unknown }).data).toBe(data)
     expect((mapStyle.getSource('points') as { data: unknown }).data).toBe(data)
     // The rest is a copy: editing it leaves the style alone.
@@ -416,6 +465,7 @@ describe('MapStyle', () => {
   it('takes layer metadata from setStyle, which the diff leaves out (symbol effects read it)', async () => {
     const { mapStyle, commands } = await loadedStyle()
     const next = baseStyle()
+
     Object.assign(next.layers[2]!, { metadata: { 'react-three-earth:symbol-effect': 'neon' } })
     await mapStyle.setStyle(next)
     await microtask()
@@ -428,16 +478,21 @@ describe('MapStyle', () => {
   it('applies changes made during setStyle to the new style, and lets the last of overlapping calls win', async () => {
     const { mapStyle } = await loadedStyle()
     const first = baseStyle()
+
     first.layers[2]!.paint!['line-color'] = '#111111'
     const second = baseStyle()
+
     second.layers[2]!.paint!['line-color'] = '#222222'
     const replaced = mapStyle.setStyle(first)
     const latest = mapStyle.setStyle(second)
+
     // Made while both are pending: applied after the new style, not undone by its diff.
     mapStyle.setLayerVisibility('parks', false)
     const layer = new StyleLayer({ id: 'late', type: 'line', source: 'base', sourceLayer: 'roads' })
+
     layer.addTo({ getMapStyle: () => mapStyle })
     const removed = new StyleLayer({ id: 'gone', type: 'line', source: 'base', sourceLayer: 'roads' })
+
     removed.addTo({ getMapStyle: () => mapStyle })
     removed.remove()
     expect(mapStyle.isSettled).toBe(false)
@@ -452,18 +507,23 @@ describe('MapStyle', () => {
   it('keeps a change made while setStyle waits for the first load, and removes a StyleLayer quietly', async () => {
     const mapStyle = new MapStyle({ style: baseStyle(), baseUrl: 'https://maps.test/' })
     const errors: Error[] = []
+
     mapStyle.addEventListener('error', ({ error }) => errors.push(error))
     const loading = mapStyle.load()
     const next = baseStyle()
+
     next.layers[2]!.paint!['line-color'] = '#222222'
     const replaced = mapStyle.setStyle(next)
+
     mapStyle.setPaintProperty('roads', 'line-width', 5)
     await Promise.all([loading, replaced])
     expect(mapStyle.getPaintProperty('roads', 'line-width')).toBe(5)
     // Added while settled, removed while a setStyle is pending: the diff drops it, the held removal is a no-op.
     const layer = new StyleLayer({ id: 'hl', type: 'line', source: 'base', sourceLayer: 'roads' })
+
     layer.addTo({ getMapStyle: () => mapStyle })
     const again = mapStyle.setStyle(baseStyle())
+
     layer.remove()
     await again
     await microtask()
@@ -474,9 +534,11 @@ describe('MapStyle', () => {
   it('says when the first load failed, so a new source can start over', async () => {
     const mapStyle = new MapStyle({ style: 'https://maps.test/missing.json' })
     const errors: Error[] = []
+
     mapStyle.addEventListener('error', ({ error }) => errors.push(error))
     const loading = mapStyle.load(async () => new Response('', { status: 404 }))
     const replaced = mapStyle.setStyle(baseStyle())
+
     mapStyle.setPaintProperty('roads', 'line-width', 5)
     await expect(loading).rejects.toThrow(/404/)
     await expect(replaced).rejects.toThrow(/404/)
@@ -488,6 +550,7 @@ describe('MapStyle', () => {
   it('updates a StyleLayer by sending only what changed', async () => {
     const { mapStyle, changes, commands } = await loadedStyle()
     const layer = new StyleLayer({ id: 'extra', type: 'line', source: 'base', sourceLayer: 'roads', paint: { 'line-color': '#ff00ff', 'line-width': 2 } })
+
     layer.addTo({ getMapStyle: () => mapStyle })
     await microtask()
     changes.length = 0
@@ -518,6 +581,7 @@ describe('MapStyle', () => {
       transformRequest: (url, kind) => (kind === 'Tile' ? { url: url.replace('maps.test', 'cdn.test'), headers: { Authorization: 'token' } } : undefined),
       protocols: { offline: loader },
     })
+
     await mapStyle.load()
     expect(loader).toHaveBeenCalledWith(expect.objectContaining({ url: 'offline://style.json', kind: 'Style' }))
     expect(await mapStyle.resolveResource({ url: 'https://maps.test/1/2/3.pbf', kind: 'Tile', headers: { range: 'bytes=0-9' } })).toEqual({
@@ -569,6 +633,7 @@ describe('MapStyleProcessor request routing', () => {
       { fetch: fetchSpy as typeof globalThis.fetch, resolveResource },
     )
     const bucket = await processor.processTile({ sourceId: 'base', x: 0, y: 0, z: 0, zoom: 0 })
+
     expect(bucket.shapes).not.toBeNull()
     expect(resolveResource.mock.calls.map(([request]) => [request.url, request.kind])).toEqual([
       ['offline://tiles.json', 'Source'],
@@ -582,6 +647,7 @@ describe('MapStyleProcessor request routing', () => {
 const fakeRenderer = (): WebGPURenderer => {
   let target: RenderTarget | null = null
   let mrt: object | null = null
+
   return {
     autoClear: false,
     getRenderTarget: () => target,
@@ -631,9 +697,11 @@ class StyleTestOverlay extends MapStyleOverlay {
       reload: async () => summary,
       processTile: async (request: TileRequest) => {
         const key = bucketKey(request)
+
         this.processed.push(key)
         const hot = request.sourceId === 'base' && request.x === 2 && request.y === 1
         const wide = request.sourceId === 'base' && request.x === 0 && request.y === 3
+
         return {
           shapes: null,
           text: null,
@@ -650,6 +718,7 @@ class StyleTestOverlay extends MapStyleOverlay {
       invalidate: () => {},
       updateStyle: async commands => {
         this.sentCommands.push(commands)
+
         return { summary, rebuiltSources: this.rebuiltSources, errors: [] }
       },
       updateFeatureStates: async changes => void this.sentStates.push(changes),
@@ -660,6 +729,7 @@ class StyleTestOverlay extends MapStyleOverlay {
       querySource: async () => null,
       dispose: () => {},
     }
+
     this.backend = backend
     this.summary = summary
     this.snapshotSequence = 0
@@ -688,18 +758,22 @@ describe('MapStyleOverlay style changes', () => {
       style: { version: 8, sources: { base: { type: 'vector', tiles: [TILES] }, other: { type: 'vector', tiles: [TILES] } }, layers: [] },
       baseUrl: 'https://maps.test/',
     })
+
     await mapStyle.load()
     const overlay = new StyleTestOverlay(mapStyle)
+
     void overlay.lockTexture(A)
     void overlay.lockTexture(C)
     await overlay.settle()
     overlay.processed.length = 0
     overlay.drawnRegions.length = 0
+
     return { mapStyle, overlay }
   }
 
   it('redraws only the regions drawing a feature whose slot colour changed, without processing tiles', async () => {
     const { mapStyle, overlay } = await setUp()
+
     // Feature keys are opaque to the overlay: emit one directly, as setFeatureState would
     ;(mapStyle as unknown as { emit(change: object): void }).emit({ type: 'featureState', key: 'hot', state: { hover: true } })
     await overlay.settle()
@@ -710,6 +784,7 @@ describe('MapStyleOverlay style changes', () => {
 
   it('processes again the tiles of a feature whose state changes geometry', async () => {
     const { mapStyle, overlay } = await setUp()
+
     ;(mapStyle as unknown as { emit(change: object): void }).emit({ type: 'featureState', key: 'wide', state: { selected: true } })
     await overlay.settle()
     expect(overlay.processed).toEqual([bucketKey({ sourceId: 'base', x: 0, y: 3, z: 2, zoom: 2 })])
@@ -718,14 +793,18 @@ describe('MapStyleOverlay style changes', () => {
 
   it('forgets feature-state changes that no tile in flight can have missed', async () => {
     const { mapStyle, overlay } = await setUp()
-    for (let id = 0; id < 50; id++)
-      (mapStyle as unknown as { emit(change: object): void }).emit({ type: 'featureState', key: `feature ${id}`, state: { hover: true } })
+
+    for (let id = 0; id < 50; id++) {
+      ;(mapStyle as unknown as { emit(change: object): void }).emit({ type: 'featureState', key: `feature ${id}`, state: { hover: true } })
+    }
+
     await overlay.settle()
     expect((overlay as unknown as { featureStateChangedAt: Map<string, number> }).featureStateChangedAt.size).toBe(0)
   })
 
   it('sends a burst of style changes as one message and processes again only the rebuilt source', async () => {
     const { mapStyle, overlay } = await setUp()
+
     mapStyle.addLayer({ id: 'roads', type: 'line', source: 'other', 'source-layer': 'roads' })
     mapStyle.setPaintProperty('roads', 'line-color', '#ff0000')
     overlay.rebuiltSources = ['other']
@@ -744,24 +823,30 @@ describe('MapStyleOverlay feature queries', () => {
       style: { version: 8, sources: { base: { type: 'vector', tiles: [TILES] }, other: { type: 'vector', tiles: [TILES] } }, layers: [] },
       baseUrl: 'https://maps.test/',
     })
+
     await mapStyle.load()
     const overlay = new StyleTestOverlay(mapStyle)
+
     void overlay.lockTexture(A)
     void overlay.lockTexture(C)
     await overlay.settle()
     const backend = (overlay as unknown as { backend: MapStyleBackend }).backend
     const rendered = vi.spyOn(backend, 'queryRenderedFeatures')
     const source = vi.spyOn(backend, 'querySourceFeatures')
+
     return { overlay, rendered, source }
   }
 
   it('asks the worker about the tiles drawn under the point, at the drawn zoom, with a ring for labels', async () => {
     const { overlay, rendered } = await setUp()
+
     await overlay.queryRenderedFeatures([{ x: 0.56, y: 0.56 }], { layers: ['roads'], tolerancePixels: 3 })
     const query = rendered.mock.calls[0]![0]
+
     expect(query.layers).toEqual(['roads'])
     expect(query.tolerancePixels).toBe(3)
     const covered = query.tiles.filter(tile => !tile.labelsOnly)
+
     expect(covered).toEqual([
       { sourceId: 'base', x: 2, y: 1, z: 2, zoom: 2, column: 2, labelsOnly: false },
       { sourceId: 'other', x: 2, y: 1, z: 2, zoom: 2, column: 2, labelsOnly: false },
@@ -771,12 +856,14 @@ describe('MapStyleOverlay feature queries', () => {
 
   it('answers nothing where no texture is drawn, without asking the worker', async () => {
     const { overlay, rendered } = await setUp()
+
     expect(await overlay.queryRenderedFeatures([{ x: 0.9, y: 0.9 }])).toEqual([])
     expect(rendered).not.toHaveBeenCalled()
   })
 
   it('wraps columns of a box crossing the antimeridian, keeping them unwrapped for the geometry', async () => {
     const { overlay, rendered } = await setUp()
+
     void overlay.lockTexture([0.875, 0.5, 1, 0.625]) // tile (3, 1)
     void overlay.lockTexture([0, 0.5, 0.125, 0.625]) // tile (0, 1)
     await overlay.settle()
@@ -787,6 +874,7 @@ describe('MapStyleOverlay feature queries', () => {
       { x: 0.95, y: 0.55 },
     ])
     const covered = rendered.mock.calls[0]![0].tiles.filter(tile => tile.sourceId === 'base' && !tile.labelsOnly)
+
     expect(covered.map(tile => [tile.x, tile.column])).toEqual([
       [3, 3],
       [0, 4],
@@ -795,6 +883,7 @@ describe('MapStyleOverlay feature queries', () => {
 
   it('reads only regions on visible terrain tiles once visibility is reported', async () => {
     const { overlay, rendered } = await setUp()
+
     overlay.setRegionVisible(C, true)
     // Region A is still loaded (its terrain tile is cached) but not shown: it does not answer
     expect(await overlay.queryRenderedFeatures([{ x: 0.56, y: 0.56 }])).toEqual([])
@@ -808,8 +897,10 @@ describe('MapStyleOverlay feature queries', () => {
 
   it('reads the source features of the tiles drawn now, and names the sources when the id is wrong', async () => {
     const { overlay, source } = await setUp()
+
     await overlay.querySourceFeatures('base', { sourceLayer: 'roads' })
     const query = source.mock.calls[0]![0]
+
     expect(query.sourceLayer).toBe('roads')
     expect(query.tiles).toEqual(
       expect.arrayContaining([
@@ -823,6 +914,7 @@ describe('MapStyleOverlay feature queries', () => {
 
   it('reads the tiles over bounds at the zoom asked, drawn or not, clamped to the source range', async () => {
     const { overlay, source } = await setUp()
+
     ;(overlay as unknown as { resolveBackendReady: () => void }).resolveBackendReady()
     // The north-east quarter of the world's west half at zoom 2: columns 0 and 1, rows 0 and 1.
     await overlay.querySourceFeatures('base', {
@@ -832,6 +924,7 @@ describe('MapStyleOverlay feature queries', () => {
       zoom: 2,
     })
     const query = source.mock.calls[0]![0]
+
     expect(query.filter).toEqual(['==', ['get', 'class'], 'forest'])
     expect(query.tiles).toEqual(
       expect.arrayContaining([
@@ -845,12 +938,14 @@ describe('MapStyleOverlay feature queries', () => {
     // Past the source's maximum zoom (14) it reads at 14; across the antimeridian it reads both sides.
     await overlay.querySourceFeatures('base', { bounds: { westDegrees: 179.99, southDegrees: 0, eastDegrees: -179.99, northDegrees: 0.01 }, zoom: 20 })
     const wrapped = source.mock.calls[1]![0].tiles
+
     expect(new Set(wrapped.map(tile => tile.z))).toEqual(new Set([14]))
     expect(new Set(wrapped.map(tile => tile.x))).toEqual(new Set([0, 2 ** 14 - 1]))
   })
 
   it('refuses bounds that reach too many tiles, or the wrong way round, stating the fix', async () => {
     const { overlay } = await setUp()
+
     ;(overlay as unknown as { resolveBackendReady: () => void }).resolveBackendReady()
     await expect(overlay.querySourceFeatures('base', { bounds: { westDegrees: -180, southDegrees: -80, eastDegrees: 180, northDegrees: 80 } })).rejects.toThrow(
       /more than 64 tiles at zoom 14; pass a lower `zoom`/,
@@ -872,8 +967,10 @@ describe('MapStyleOverlay feature queries', () => {
       },
       baseUrl: 'https://maps.test/',
     })
+
     await mapStyle.load()
     const overlay = new StyleTestOverlay(mapStyle)
+
     ;(overlay as unknown as { resolveBackendReady: () => void }).resolveBackendReady()
     await expect(overlay.querySourceFeatures('zones', { bounds: { westDegrees: 0, southDegrees: 0, eastDegrees: 1, northDegrees: 1 } })).rejects.toThrow(
       /no style layer reads source "zones".*visibility: 'none'/,
@@ -886,8 +983,10 @@ describe('MapStyleSource style API', () => {
     const source = new MapStyleSource({ style: baseStyle(), baseUrl: 'https://maps.test/' })
     const first = source.createOverlay({ opacity: 1 })
     const second = source.createOverlay({ opacity: 1 })
+
     expect(first.mapStyle).toBe(second.mapStyle)
     const events: string[] = []
+
     source.addEventListener('styledata', () => events.push('styledata'))
     source.addEventListener('sourcedata', ({ sourceId, change }) => events.push(`${change} ${sourceId}`))
     source.setPaintProperty('roads', 'line-color', '#ffffff') // before load: kept

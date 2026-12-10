@@ -20,10 +20,12 @@ import { useWeatherContext } from './context.js'
 export const WeatherClouds = (): null => {
   const { weather, cloudLayers } = useWeatherContext('<WeatherClouds>')
   const clouds = useCloudsInstance()
+
   // After the render, every render: `<Clouds>` and `<Water>` replace their settings in a layout effect that runs after their
   // children's, so a passive effect is what puts the weather back over them.
   useEffect(() => weather.driveClouds(clouds))
   useLayoutEffect(() => cloudLayers.add(() => clouds.state.shadows), [cloudLayers, clouds])
+
   return null
 }
 
@@ -45,6 +47,8 @@ export const WeatherWater = (): null => {
   const { weather, cloudLayers } = useWeatherContext('<WeatherWater>')
   const water = useWater()
   const cloudShadows = useSyncExternalStore(cloudLayers.subscribe, cloudLayers.shades)
+
   useEffect(() => weather.driveWater(water, { cloudShadows }))
+
   return null
 }

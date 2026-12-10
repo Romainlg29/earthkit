@@ -58,6 +58,7 @@ export class PeliasProvider implements GeocoderService {
       }),
       signal,
     )
+
     // `/autocomplete` ignores `size` and returns up to 10.
     return featuresOf(this.name, json)
       .flatMap(feature => this.toResult(feature))
@@ -76,6 +77,7 @@ export class PeliasProvider implements GeocoderService {
       }),
       signal,
     )
+
     return featuresOf(this.name, json).flatMap(feature => this.toResult(feature))
   }
 
@@ -85,10 +87,13 @@ export class PeliasProvider implements GeocoderService {
 
   protected toResult(feature: Record<string, unknown>): GeocoderResult[] {
     const point = pointOf(feature)
+
     if (point === null) return []
+
     const properties = (feature.properties ?? {}) as Record<string, unknown>
     const name = asString(properties.name) ?? asString(properties.label) ?? ''
     const bbox = Array.isArray(feature.bbox) ? feature.bbox : []
+
     return [
       {
         id: `${this.name}:${asString(properties.gid) ?? asString(properties.id) ?? `${point[0]},${point[1]}`}`,

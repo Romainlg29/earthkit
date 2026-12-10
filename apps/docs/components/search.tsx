@@ -22,6 +22,7 @@ const client = staticClient({ from: `${basePath}/search.json` })
 /** The search dialog, over the static index. */
 export const SearchDialog = (props: SharedProps) => {
   const { search, setSearch, query } = useDocsSearch({ client })
+
   return (
     <Dialog search={search} onSearchChange={setSearch} isLoading={query.isLoading} {...props}>
       <SearchDialogOverlay />

@@ -22,18 +22,23 @@ interface AtmosphereStatus {
 
 const readStatus = (earth: EarthImpl | null, fromDefaultFile: boolean): AtmosphereStatus | null => {
   const atmosphere = earth?.atmosphere
+
   if (atmosphere == null) return null
+
   const file = fromDefaultFile ? 'the default baked file' : 'the baked file'
   const source = atmosphere.loadedFromPrecomputed ? file : atmosphere.loadedFromCache ? 'the cache' : 'generated'
+
   return { generating: atmosphere.generating, milliseconds: atmosphere.generationTimeMilliseconds, source }
 }
 
 /** `useEarthLoaded()` inside `<Earth>`: true once the first view has loaded (tiles, imagery, shaders and the sky). */
 const MapLoaded = ({ onLoaded }: { onLoaded: (milliseconds: number) => void }) => {
   const loaded = useEarthLoaded()
+
   useEffect(() => {
     if (loaded) onLoaded(performance.now())
   }, [loaded, onLoaded])
+
   return null
 }
 
@@ -66,10 +71,13 @@ export const LoadingExample = () => {
   // A switch or Restart loads the sky again in place (`atmosphere.reload`): no remount, so no lit shader compiles and the
   // frame never stalls. Read through a ref, so that a new export applies at the next restart, not at once.
   const loadingRef = useRef({ cache: cacheOn, precomputedTextures: precomputedTextures ?? null })
+
   loadingRef.current = { cache: cacheOn, precomputedTextures: precomputedTextures ?? null }
   const loadedKeyRef = useRef(loadKey)
+
   useEffect(() => {
     if (loadedKeyRef.current === loadKey) return
+
     loadedKeyRef.current = loadKey
     // `keepSky: false`: refilled in place, so each load shows as on a first visit (the stand-in, or no sky).
     earth?.atmosphere?.reload({ ...loadingRef.current, keepSky: false })
@@ -85,14 +93,17 @@ export const LoadingExample = () => {
           previous.generating === next.generating &&
           previous.milliseconds === next.milliseconds &&
           previous.source === next.source
+
         return same ? previous : next
       })
     const timer = setInterval(poll, 250)
+
     return () => clearInterval(timer)
   }, [earth, useDefaultBakedFile])
 
   const exportTextures = async () => {
     if (earth?.atmosphere == null) return
+
     setExporting(true)
     setExportError(null)
     try {
@@ -106,7 +117,9 @@ export const LoadingExample = () => {
   }
   const download = () => {
     if (bakedFile === null) return
+
     const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([bakedFile])), download: 'atmosphere.bin.gz' })
+
     link.click()
     // Later: some browsers read the URL after the click returns.
     setTimeout(() => URL.revokeObjectURL(link.href), 1000)

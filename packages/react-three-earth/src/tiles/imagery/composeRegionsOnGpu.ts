@@ -59,6 +59,7 @@ const forEachTileInBounds = (
     clampedLevel,
     true,
   )
+
   for (let x = fromX; x <= toX; x++) {
     for (let y = fromY; y <= toY; y++) callback(x, y, clampedLevel)
   }
@@ -70,10 +71,14 @@ export const getCompositeDraws = (range: NormalizedRange, level: number, source:
   const width = maximumX - minimumX
   const height = maximumY - minimumY
   const draws: CompositeDraw[] = []
+
   forEachTileInBounds(range, level, source.tiling, (x, y, tileLevel) => {
     const texture = source.get(x, y, tileLevel)
+
     if (texture === null) return
+
     const bounds = source.tiling.getTileBounds(x, y, tileLevel, true, false)
+
     draws.push({
       texture,
       minimumX: (bounds[0] - minimumX) / width,
@@ -82,16 +87,20 @@ export const getCompositeDraws = (range: NormalizedRange, level: number, source:
       maximumY: (bounds[3] - minimumY) / height,
     })
   })
+
   return draws
 }
 
 /** The single tile whose bounds are exactly the range, if there is one. */
 const findExactTile = (range: NormalizedRange, level: number, tiling: TilingSchemeLike): [number, number, number] | null => {
   let exact: [number, number, number] | null = null
+
   forEachTileInBounds(range, level, tiling, (x, y, tileLevel) => {
     const bounds = tiling.getTileBounds(x, y, tileLevel, true, false)
+
     if (bounds.every((value, index) => Math.abs(value - range[index]!) <= BOUNDS_EPSILON)) exact = [x, y, tileLevel]
   })
+
   return exact
 }
 
@@ -129,13 +138,17 @@ export const composeRegionsOnGpu = (regionSource: TiledRegionImageSourceLike, ge
 
   const fetchItem = async (tokens: number[], signal?: AbortSignal): Promise<Texture | null> => {
     const compositor = getCompositor()
+
     if (compositor === null) return upstreamFetchItem(tokens, signal)
+
     const key = tokens.join('_')
+
     fetchingKeys.set(key, (fetchingKeys.get(key) ?? 0) + 1)
     try {
       return await composeRegion(compositor, key, tokens, signal)
     } finally {
       const count = (fetchingKeys.get(key) ?? 1) - 1
+
       if (count > 0) fetchingKeys.set(key, count)
       else {
         fetchingKeys.delete(key)
@@ -155,17 +168,22 @@ export const composeRegionsOnGpu = (regionSource: TiledRegionImageSourceLike, ge
     // Fast path: one tile covers the range exactly, so the terrain shows the source tile itself. Not a clone:
     // on WebGPU three keys GPU textures by Texture object, so a clone would upload a second copy.
     const exact = findExactTile(range, level, tiledImageSource.tiling)
+
     if (exact !== null) {
       const texture = tiledImageSource.get(...exact)
+
       if (texture === null) return null
+
       compositor.configureSampling(texture)
       ownItems.add(texture)
       compositor.retainTexture(texture)
       signal?.addEventListener('abort', () => compositor.releaseTexture(texture), { once: true })
+
       return texture
     }
 
     const target = compositor.createTarget(regionSource.resolution)
+
     ownItems.add(target.texture)
     signal?.addEventListener('abort', () => target.dispose(), { once: true })
     queuedTargets.set(key, target)
@@ -173,6 +191,7 @@ export const composeRegionsOnGpu = (regionSource: TiledRegionImageSourceLike, ge
       return await compositor.enqueue(target, getCompositeDraws(range, level, tiledImageSource), signal, waitedKeys.has(key) ? 'waited' : 'preload')
     } catch (error) {
       target.dispose() // the cache gets no item; safe to call twice
+
       throw error
     } finally {
       if (queuedTargets.get(key) === target) queuedTargets.delete(key)
@@ -189,6 +208,7 @@ export const composeRegionsOnGpu = (regionSource: TiledRegionImageSourceLike, ge
       const key = tokens.join('_')
       const target = queuedTargets.get(key)
       const compositor = getCompositor()
+
       if (target !== undefined && compositor !== null) compositor.prioritize(target)
       // Still downloading its source tiles: queue it as waited for when it gets there.
       else if (fetchingKeys.has(key)) waitedKeys.add(key)

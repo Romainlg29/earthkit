@@ -37,13 +37,17 @@ const webgpu = (extra: object = {}) => ({ backend: { isWebGPUBackend: true }, co
 /** A surface laid under a camera `heightMeters` over the sea at longitude 0, latitude 0, on the GPU path. */
 const laidSurface = (heightMeters: number, renderer: WebGPURenderer = webgpu()): WaveSurface => {
   const surface = new WaveSurface()
+
   surface.setSeaState(openOcean)
   const earth = new Group()
+
   earth.updateMatrixWorld()
   const camera = new PerspectiveCamera()
+
   camera.position.set(6378137 + heightMeters, 0, 0)
   camera.updateMatrixWorld()
   surface.update(0.016, camera, earth, renderer)
+
   return surface
 }
 
@@ -55,10 +59,12 @@ describe('createRings', () => {
     const levels = 3
     const geometry = createRings(resolution, levels)
     const side = 2 * resolution + 1
+
     expect(geometry.getAttribute('position').count).toBe(levels * side * side)
     const fullCells = (2 * resolution) ** 2
     const hole = resolution / 2 - 1
     const ringCells = fullCells - (2 * hole) ** 2
+
     expect(geometry.getIndex()!.count).toBe(6 * (fullCells + (levels - 1) * ringCells))
     // Ring 1's hole edge (in its cells, twice ring 0's) lies one of its cells inside ring 0's edge.
     expect(2 * hole).toBe(resolution - 2)
@@ -70,15 +76,18 @@ describe('createRings', () => {
     const blocks = geometry.userData.blocks as WaveMeshBlock[]
     const index = geometry.getIndex()!
     const position = geometry.getAttribute('position')
+
     // Ring 0 is whole; the outer rings keep their middle blocks' one-cell border, so no block is empty.
     expect(blocks.length).toBe(3 * 16)
     let next = 0
+
     for (const block of blocks) {
       expect(block.start).toBe(next)
       next += block.count
       expect(block.maximumX - block.minimumX).toBe(resolution / 2)
       for (let item = block.start; item < block.start + block.count; item++) {
         const vertex = index.getX(item)
+
         expect(position.getX(vertex)).toBeGreaterThanOrEqual(block.minimumX)
         expect(position.getX(vertex)).toBeLessThanOrEqual(block.maximumX)
         expect(position.getY(vertex)).toBeGreaterThanOrEqual(block.minimumY)
@@ -86,10 +95,13 @@ describe('createRings', () => {
         expect(position.getZ(vertex)).toBe(block.level)
       }
     }
+
     expect(next).toBe(index.count)
     // Every cell once: no triangle repeats.
     const triangles = new Set<string>()
+
     for (let item = 0; item < index.count; item += 3) triangles.add(`${index.getX(item)},${index.getX(item + 1)},${index.getX(item + 2)}`)
+
     expect(triangles.size).toBe(index.count / 3)
     // Without a camera, one group draws it all.
     expect(geometry.groups).toEqual([{ start: 0, count: index.count, materialIndex: 0 }])
@@ -104,6 +116,7 @@ describe('createRings', () => {
 describe('WaveMesh', () => {
   it('refuses a resolution or level count it cannot lay', () => {
     const surface = new WaveSurface()
+
     expect(() => new WaveMesh(surface, shade, { resolution: 10 })).toThrow(/multiple of 4/)
     expect(() => new WaveMesh(surface, shade, { resolution: 16 })).toThrow(/at least 24/)
     expect(() => new WaveMesh(surface, shade, { levels: 0 })).toThrow(/levels/)
@@ -114,13 +127,16 @@ describe('WaveMesh', () => {
     expect(shallowsWeightAt(10)).toBe(1)
     expect(shallowsWeightAt(WAVE_MESH_MAXIMUM_CAMERA_HEIGHT_METERS)).toBe(0)
     const middle = shallowsWeightAt((WAVE_MESH_SHALLOWS_FULL_HEIGHT_METERS + WAVE_MESH_MAXIMUM_CAMERA_HEIGHT_METERS) / 2)
+
     expect(middle).toBeCloseTo(0.5, 6)
 
     let now = 1000
     const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+
     onTestFinished(() => clock.mockRestore())
     const surface = laidSurface(30)
     const mesh = new WaveMesh(surface, shade)
+
     // Shown: from nothing, eased in rather than all at once.
     mesh.update(true)
     expect(mesh.shallowsWeight.value).toBe(0)
@@ -132,6 +148,7 @@ describe('WaveMesh', () => {
       now += 16
       mesh.update(true)
     }
+
     expect(mesh.shallowsWeight.value).toBe(1)
     // A long pause (a hidden tab) jumps no further than a quarter second's easing.
     surface.cameraHeightAboveSeaMeters = WAVE_MESH_MAXIMUM_CAMERA_HEIGHT_METERS - 1
@@ -146,10 +163,12 @@ describe('WaveMesh', () => {
   it('shows only on the GPU path, low over the sea, with finer cells nearer the water', () => {
     const surface = laidSurface(30)
     const mesh = new WaveMesh(surface, shade)
+
     mesh.update(true)
     expect(mesh.mesh.visible).toBe(true)
     expect(mesh.active.value).toBe(1)
     const cellSize = (mesh as unknown as { cellSize: { value: number } }).cellSize
+
     // About a 96th of the height, a power of two.
     expect(cellSize.value).toBe(1 / 4)
     surface.cameraHeightAboveSeaMeters = 2
@@ -165,6 +184,7 @@ describe('WaveMesh', () => {
     expect(mesh.mesh.visible).toBe(false)
     const cpu = laidSurface(30, { backend: { isWebGLBackend: true } } as unknown as WebGPURenderer)
     const cpuMesh = new WaveMesh(cpu, shade)
+
     cpuMesh.update(true)
     expect(cpuMesh.mesh.visible).toBe(false)
   })
@@ -175,10 +195,13 @@ describe('wave mesh culling', () => {
   const culledFor = (east: number, north: number, up: number, heightMeters = 30) => {
     const renderer = webgpu()
     const surface = new WaveSurface()
+
     surface.setSeaState(openOcean)
     const earth = new Group()
+
     earth.updateMatrixWorld()
     const camera = new PerspectiveCamera(50, 1, 0.1, 100_000)
+
     // In ECEF there, up is +x, east +y and north +z.
     camera.position.set(6378137 + heightMeters, 0, 0)
     camera.up.set(1, 0, 0)
@@ -186,40 +209,50 @@ describe('wave mesh culling', () => {
     camera.updateMatrixWorld()
     surface.update(0.016, camera, earth, renderer)
     const mesh = new WaveMesh(surface, shade)
+
     earth.add(mesh.mesh)
     mesh.update(true, { renderer, terrain: null, earth, camera })
     const geometry = mesh.mesh.geometry
     const blocks = geometry.userData.blocks as WaveMeshBlock[]
     const drawn = (block: WaveMeshBlock) => geometry.groups.some(group => block.start >= group.start && block.start < group.start + group.count)
+
     return { mesh, geometry, blocks, drawn, camera }
   }
 
   /** How far north of the plane's anchor a block reaches, metres, as its ring snaps. */
   const northEdge = (mesh: WaveMesh, block: WaveMeshBlock): number => {
     const cell = (mesh as unknown as { cellSize: { value: number } }).cellSize.value * 2 ** block.level
+
     return Math.floor(mesh.centre.value.y / (2 * cell)) * 2 * cell + block.maximumY * cell
   }
 
   it('skips the blocks behind the camera and keeps those it looks at', () => {
     const north = culledFor(0, 1000, 0)
+
     expect(north.mesh.mesh.visible).toBe(true)
     // The finest ring lies ahead, in view.
     for (const block of north.blocks.filter(block => block.level === 0)) expect(north.drawn(block)).toBe(true)
+
     // Well behind the camera (south of it), nothing.
     const behind = north.blocks.filter(block => northEdge(north.mesh, block) < -1000)
+
     expect(behind.length).toBeGreaterThan(0)
     for (const block of behind) expect(north.drawn(block)).toBe(false)
+
     const drawnCount = north.geometry.groups.reduce((sum, group) => sum + group.count, 0)
+
     expect(drawnCount).toBeLessThan(north.geometry.getIndex()!.count)
     expect(drawnCount).toBeGreaterThan(0)
     // Looking south instead: those blocks come into view.
     const south = culledFor(0, -1000, 0)
+
     expect(behind.some(block => south.drawn(block))).toBe(true)
   })
 
   it('never skips a block whose sea is in view, from low or high, looking level or down', () => {
     const point = new Vector3()
     const frustum = new Frustum()
+
     for (const [heightMeters, up] of [
       [30, 0],
       [30, -1000],
@@ -227,28 +260,35 @@ describe('wave mesh culling', () => {
       [1300, -2000],
     ] as const) {
       const { mesh, blocks, drawn, camera } = culledFor(0, 1000, up, heightMeters)
+
       frustum.setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
       const world = mesh.mesh.matrix.clone().premultiply(mesh.mesh.parent!.matrixWorld)
       const curvature = (mesh as unknown as { curvature: { value: number } }).curvature.value
       const cellSize = (mesh as unknown as { cellSize: { value: number } }).cellSize.value
       let seen = 0
+
       for (const block of blocks) {
         const cell = cellSize * 2 ** block.level
         const centreX = Math.floor(mesh.centre.value.x / (2 * cell)) * 2 * cell
         const centreY = Math.floor(mesh.centre.value.y / (2 * cell)) * 2 * cell
         let inView = false
+
         // The block's flat sea, bent with the Earth, sampled every few cells.
         for (let x = block.minimumX; x <= block.maximumX && !inView; x += 2) {
           for (let y = block.minimumY; y <= block.maximumY && !inView; y += 2) {
             const east = centreX + x * cell
             const north = centreY + y * cell
+
             inView = frustum.containsPoint(point.set(east, north, -(east * east + north * north) * curvature).applyMatrix4(world))
           }
         }
+
         if (!inView) continue
+
         seen++
         expect(drawn(block), `level ${block.level} block at ${block.minimumX}, ${block.minimumY}, ${heightMeters} m up`).toBe(true)
       }
+
       expect(seen).toBeGreaterThan(0)
     }
   })
@@ -256,15 +296,18 @@ describe('wave mesh culling', () => {
   it('merges adjacent blocks in view into one group', () => {
     const { geometry, blocks, drawn } = culledFor(1000, 0, -1000)
     const groups = geometry.groups
+
     expect(groups.length).toBeGreaterThan(0)
     expect(groups.length).toBeLessThan(blocks.filter(drawn).length)
     for (let index = 1; index < groups.length; index++) {
       // Runs never touch: adjacent ones were merged.
       expect(groups[index]!.start).toBeGreaterThan(groups[index - 1]!.start + groups[index - 1]!.count)
     }
+
     // Each group is a whole run of blocks.
     for (const group of groups) {
       const covered = blocks.filter(block => block.start >= group.start && block.start < group.start + group.count)
+
       expect(covered.reduce((sum, block) => sum + block.count, 0)).toBe(group.count)
     }
   })
@@ -274,6 +317,7 @@ describe('lookAhead', () => {
   it('centres the rings ahead along the view, never past a few camera heights, and under a camera looking down', () => {
     const camera = new Vector2(100, -50)
     const target = new Vector2()
+
     // Looking east, 45° down from 10 m: the view meets the sea 10 m ahead.
     lookAhead(camera, new Vector3(1, 0, -1).normalize(), 10, target)
     expect(target.x).toBeCloseTo(100 + 10 * WAVE_MESH_LOOK_AHEAD_SHARE, 9)
@@ -289,6 +333,7 @@ describe('lookAhead', () => {
 describe('wave mesh material', () => {
   it('reflects as water does, and glows with the light its shading scatters', () => {
     const plain = new WaveMesh(laidSurface(30), shade)
+
     expect(plain.material.ior).toBe(WATER_INDEX_OF_REFRACTION)
     expect(plain.material.metalness).toBe(0)
     // Both sides: a crest over the camera shows its underside rather than a hole.
@@ -297,8 +342,10 @@ describe('wave mesh material', () => {
     let seen: Parameters<ConstructorParameters<typeof WaveMesh>[1]>[2] | undefined
     const glowing = new WaveMesh(laidSurface(30), (_waves, _ground, view) => {
       seen = view
+
       return { ...shade(), emissive: glow }
     })
+
     expect(glowing.material.emissiveNode).not.toBeNull()
     expect(seen?.significantWaveHeightMeters).toBe(glowing.significantWaveHeightMeters)
   })
@@ -307,10 +354,12 @@ describe('wave mesh material', () => {
 describe('wave seed and time', () => {
   it('draws another sea for another seed, and the same one back', () => {
     const field = new WaveField({ seed: 1 })
+
     field.setSeaState(openOcean)
     field.update(5)
     const first = Array.from(field.cascades[1]!.slopes)
     const version = field.seaStateVersion
+
     field.setSeed(2)
     expect(field.seed).toBe(2)
     expect(field.seaStateVersion).not.toBe(version)
@@ -323,6 +372,7 @@ describe('wave seed and time', () => {
 
   it('takes a seed and a clock from the water settings', () => {
     const water = new Water({ waveSeed: 42 })
+
     expect(water.waveSurface.seed).toBe(42)
     expect(water.state.waveSeed).toBe(42)
     expect(() => water.setSettings({ waveSeed: 1.5 })).toThrow(/integer/)
@@ -335,6 +385,7 @@ describe('wave seed and time', () => {
 describe('WaveProbeSlots', () => {
   it('gives each probe its own range, reuses freed ones first fit, merges neighbours and shortens the end', () => {
     const slots = new WaveProbeSlots()
+
     expect([slots.allocate(4), slots.allocate(4), slots.allocate(2), slots.allocate(4)]).toEqual([0, 4, 8, 10])
     expect(slots.extent).toBe(14)
     slots.free(4, 4)
@@ -363,10 +414,12 @@ describe('WaveProbe', () => {
   it('places geographic points on the plane under the camera', () => {
     const point = earthCenteredFromGeographic(0.001, 0.002, 12, new Vector3())
     const { latitude, height } = geodeticLatitudeAndHeight(point)
+
     expect((latitude * 180) / Math.PI).toBeCloseTo(0.002, 9)
     expect(height).toBeCloseTo(12, 6)
     const surface = laidSurface(30)
     const plane = surface.planePosition(point, new Vector2())!
+
     // At the equator and the prime meridian, east is +y and north +z.
     expect(plane.x).toBeCloseTo(111.32, 1)
     expect(plane.y).toBeCloseTo(221.15, 0)
@@ -376,6 +429,7 @@ describe('WaveProbe', () => {
   it("puts the plane's origin at sea level under the camera, not at the camera (for the sun shadows)", () => {
     const surface = laidSurface(800)
     const origin = surface.planeOrigin(new Vector3())!
+
     expect(origin.x).toBeCloseTo(6378137, 3)
     expect(Math.hypot(origin.y, origin.z)).toBeCloseTo(0, 6)
     // East and north turned to ECEF: at the equator and the prime meridian, +y and +z.
@@ -390,15 +444,19 @@ describe('WaveProbe', () => {
 
   it('reads the GPU back into heights and normals at each point', async () => {
     const readings = new Float32Array(16)
+
     // Point 0: 1.5 m up, sloping up eastwards. Point 1: not written yet. Point 2: on land, 12 m up.
     readings.set([1.5, 0.2, 0, 1], 0)
     readings.set([12, 0, 0, 2], 8)
     const renderer = webgpu({ getArrayBufferAsync: vi.fn(async () => readings.buffer) })
     const surface = laidSurface(30, renderer)
+
     surface.seaLevelMeters = 2
     const mesh = new WaveMesh(surface, shade)
+
     mesh.update(true)
     const probe = new WaveProbe(surface, mesh, { capacity: 4 })
+
     probe.setPoints([
       [0.001, 0],
       [0.002, 0],
@@ -411,6 +469,7 @@ describe('WaveProbe', () => {
     expect(renderer.getArrayBufferAsync).toHaveBeenCalledTimes(1)
     await vi.waitFor(() => expect(probe.samples[0]!.ready).toBe(true))
     const [sample, unwritten] = probe.samples
+
     expect(sample!.waveHeightMeters).toBeCloseTo(1.5, 6)
     expect(sample!.heightMeters).toBeCloseTo(3.5, 6)
     expect(sample!.normal.x).toBeCloseTo(-0.2 / Math.hypot(0.2, 1), 4)
@@ -419,6 +478,7 @@ describe('WaveProbe', () => {
     expect(unwritten!.ready).toBe(false)
     expect(probe.samples[2]).toMatchObject({ onWater: false, waveHeightMeters: 12, ready: true })
     const targets = (probe as unknown as { pool: WaveProbePool }).pool.targets!
+
     expect(targets[0]).toBeCloseTo(111.32, 1)
     probe.dispose()
   })
@@ -428,11 +488,13 @@ describe('WaveProbe', () => {
     const renderer = webgpu({ getArrayBufferAsync: vi.fn(() => new Promise<ArrayBuffer>(done => (resolve = done))) })
     const surface = laidSurface(30, renderer)
     const mesh = new WaveMesh(surface, shade)
+
     mesh.update(true)
     const pool = new WaveProbePool(surface, mesh)
     const first = new WaveProbe(surface, mesh, { capacity: 4 }, undefined, pool)
     const second = new WaveProbe(surface, mesh, { capacity: 4 }, undefined, pool)
     const idle = new WaveProbe(surface, mesh, { capacity: 2 }, undefined, pool)
+
     expect(first.computeNode).toBe(second.computeNode)
     first.setPoints([[0.001, 0]])
     second.setPoints([
@@ -441,6 +503,7 @@ describe('WaveProbe', () => {
     ])
     const compute = vi.mocked(renderer.compute)
     const computed = compute.mock.calls.length
+
     pool.update(renderer)
     // Every probe of the frame in one: the probe's own update is the pool's.
     first.update(renderer)
@@ -451,8 +514,10 @@ describe('WaveProbe', () => {
     expect(pool.targets![8]).toBeCloseTo(222.64, 1)
     // A probe added while the reading is in flight: the buffers grow, the old ones are read and then freed.
     const late = new WaveProbe(surface, mesh, { capacity: 8 }, undefined, pool)
+
     expect(pool.targets!.length).toBe(2 * 32)
     const readings = new Float32Array(10 * 4)
+
     readings.set([0.5, 0, 0, 1], 0)
     readings.set([1.5, 0, 0, 1], 16)
     readings.set([2.5, 0, 0, 2], 20)
@@ -466,12 +531,14 @@ describe('WaveProbe', () => {
     expect(renderer.getArrayBufferAsync).toHaveBeenCalledTimes(2)
     first.dispose()
     const next = new WaveProbe(surface, mesh, { capacity: 4 }, undefined, pool)
+
     expect((next as unknown as { offset: number }).offset).toBe(0)
     next.setPoints([[0.004, 0]])
     resolve(new Float32Array(20 * 4).fill(1).buffer)
     await vi.waitFor(() => expect(second.samples[0]!.waveHeightMeters).toBe(1))
     expect(next.samples[0]!.ready).toBe(false)
     for (const probe of [second, idle, late, next]) probe.dispose()
+
     pool.dispose()
     expect(pool.computeNode).toBeNull()
   })
@@ -482,8 +549,10 @@ describe('WaveProbe', () => {
     const renderer = webgpu({ getArrayBufferAsync: vi.fn(() => new Promise<ArrayBuffer>(done => (resolve = done))) })
     const surface = laidSurface(30, renderer)
     const mesh = new WaveMesh(surface, shade)
+
     mesh.update(true)
     const probe = new WaveProbe(surface, mesh, { capacity: 2 })
+
     probe.setPoints([[0.001, 0]])
     probe.update(renderer)
     // Moved while its reading is in flight: the reading still lands.
@@ -507,9 +576,11 @@ describe('WaveProbe', () => {
 
   it('reports a flat sea without the GPU path, and refuses more points than it holds', () => {
     const surface = laidSurface(30, { backend: { isWebGLBackend: true } } as unknown as WebGPURenderer)
+
     surface.seaLevelMeters = -1
     const water = new Water()
     const probe = new WaveProbe(surface, new WaveMesh(surface, shade), { capacity: 1 })
+
     expect(() =>
       probe.setPoints([
         [0, 0],
@@ -525,6 +596,7 @@ describe('WaveProbe', () => {
     // The plugin's probes stop with it.
     const owned = water.createProbe()
     const dispose = vi.spyOn(owned, 'dispose')
+
     water.dispose()
     expect(dispose).toHaveBeenCalled()
   })
@@ -548,6 +620,7 @@ describe('WaveDepthCache', () => {
     const earth = new Group()
     const source = { renderer, terrain: terrain as never, earth }
     const now = vi.spyOn(performance, 'now').mockReturnValue(1000)
+
     mesh.update(true, source)
     expect(terrain.renderTiles).toHaveBeenCalledTimes(1)
     expect(mesh.ground.valid.value).toBe(1)
@@ -590,6 +663,7 @@ describe('WaveDepthCache', () => {
     const earth = new Group()
     const source = { renderer, terrain: terrain as never, earth, bathymetry: bathymetry as never }
     const now = vi.spyOn(performance, 'now').mockReturnValue(1000)
+
     mesh.update(true, source)
     expect(bathymetry.terrain.renderTiles).toHaveBeenCalledTimes(1)
     expect(mesh.ground.bathymetryValid.value).toBe(1)
@@ -597,6 +671,7 @@ describe('WaveDepthCache', () => {
     // 0, so it filters weighted by what was drawn.
     expect((mesh.ground.seafloor.image as { width: number }).width).toBe(mesh.ground.texels)
     const call = bathymetry.terrain.renderTiles.mock.lastCall as unknown as [unknown, unknown, unknown, unknown, Color, number]
+
     expect(call[2]).toBe(mesh.ground.target)
     expect(call[4].getHex()).toBe(0)
     expect(call[5]).toBe(0)
@@ -630,6 +705,7 @@ describe('WaveDepthCache', () => {
         // The camera's place on the plane: its world matrix over the plane's frame (the earth's is the identity here).
         const local = new Matrix4().copy(surface.planeFrame).invert().multiply(camera.matrixWorld)
         const position = new Vector3().setFromMatrixPosition(local)
+
         draws.push({
           width: target.viewport.z,
           height: target.viewport.w,
@@ -638,6 +714,7 @@ describe('WaveDepthCache', () => {
           east: position.x,
           north: position.y,
         })
+
         return true
       }
       const terrain = { visibleTilesVersion: 0, exaggeration: 1, renderTiles: vi.fn(record) }
@@ -645,12 +722,14 @@ describe('WaveDepthCache', () => {
       const earth = new Group()
       const update = (east: number, north: number) =>
         ground.update(renderer, terrain as never, earth, new Vector2(east, north), halfSizeMeters, seafloor as never)
+
       return { renderer, surface, ground, terrain, seafloor, draws, update }
     }
     const area = (draws: { width: number; height: number }[]) => draws.reduce((sum, draw) => sum + draw.width * draw.height, 0)
 
     it('draws only the strips a move uncovers, each from a camera over it alone', () => {
       const { renderer, ground, draws, update } = scrollingCache()
+
       update(0, 0)
       expect(draws).toHaveLength(1)
       expect(area(draws)).toBe(768 * 768)
@@ -662,6 +741,7 @@ describe('WaveDepthCache', () => {
       ])
       // Copied out, then the shore pass over the whole square.
       const copy = vi.mocked(renderer.compute).mock.calls.at(-2)![0] as unknown as { count: number }
+
       expect(copy.count).toBe(16 * 768)
       expect((vi.mocked(renderer.compute).mock.lastCall![0] as unknown[]).length).toBe(22)
       draws.length = 0
@@ -682,6 +762,7 @@ describe('WaveDepthCache', () => {
     it('draws the whole square for a move longer than it, a plane laid again, or tiles changed', () => {
       const { surface, terrain, seafloor, draws, update } = scrollingCache(true)
       const now = vi.spyOn(performance, 'now').mockReturnValue(1000)
+
       update(0, 0)
       draws.length = 0
       update(768 * texelMeters, 0)
@@ -710,6 +791,7 @@ describe('WaveDepthCache', () => {
 
     it('keeps each point of the plane in the same texel as it scrolls, its edges on whole texels', () => {
       const { ground, update } = scrollingCache()
+
       // Off the texel grid: laid on it.
       update(5, -3)
       expect(ground.centre.value.x).toBe(0)
@@ -717,6 +799,7 @@ describe('WaveDepthCache', () => {
       const point = new Vector2(1234.5, -2345.25)
       const before = new Vector2()
       const after = new Vector2()
+
       expect(ground.texelOf(point, before)).toBe(true)
       // The texel is the point's on the plane, modulo the square: whichever way the square scrolls.
       expect(before.x).toBe(((Math.floor(point.x / texelMeters) % 768) + 768) % 768)
@@ -734,10 +817,12 @@ describe('WaveDepthCache', () => {
 
   it('sizes the mesh by the camera height over the ground drawn under it, a lake below sea level included', () => {
     const surface = laidSurface(30)
+
     surface.cameraHeightMeters = -400
     surface.cameraHeightAboveSeaMeters = -400
     const mesh = new WaveMesh(surface, shade)
     const cellSize = (mesh as unknown as { cellSize: { value: number } }).cellSize
+
     // 30 m over the Dead Sea's surface at -430 m.
     mesh.update(true, { renderer: webgpu(), terrain: fakeTerrain(-430) as never, earth: new Group() })
     expect(mesh.mesh.visible).toBe(true)

@@ -41,17 +41,23 @@ export const PeaksExample = () => {
   // Each layer acts on its own features only, so a click near both does one thing.
   const onPick = (layerId: string) => (event: LayerPointerEvent<'click'>) => {
     const feature = event.features[0]
+
     if (feature?.geometry.type !== 'Point' || feature.layer.id !== layerId) return
+
     const [longitudeDegrees, latitudeDegrees] = feature.geometry.coordinates as [number, number]
+
     if (layerId === 'peak-clusters') {
       void source.current
         ?.getClusterExpansionZoom(feature.properties.cluster_id as number)
         .then(zoom => event.target.camera.flyTo({ center: [longitudeDegrees, latitudeDegrees], zoom: zoom + 0.5 }))
+
       return
     }
+
     setSelected({ ...(feature.properties as unknown as PeakProperties), longitudeDegrees, latitudeDegrees })
   }
   const style = useMemo(() => rasterBasemapStyle({ 'raster-saturation': -0.5, 'raster-brightness-max': 0.9 }), [])
+
   return (
     <ExampleShell
       title="GeoJSON, clusters and popups"

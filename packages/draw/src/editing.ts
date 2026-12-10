@@ -48,9 +48,13 @@ const MINIMUM_RING_VERTICES = 3
  */
 const openRings = (feature: DrawFeature): Position[][] => {
   const geometry = feature.geometry
+
   if (geometry.type === 'Point') return [[geometry.coordinates]]
+
   if (geometry.type === 'LineString') return [geometry.coordinates]
+
   if (geometry.type === 'MultiPolygon') return []
+
   return geometry.coordinates.map(ring => (ring.length > 1 && samePosition(ring[0]!, ring.at(-1)!) ? ring.slice(0, -1) : ring))
 }
 
@@ -61,9 +65,13 @@ const samePosition = (a: Position, b: Position): boolean => {
 /** A feature with new open rings: closes polygon rings again. Keeps the id and properties. */
 const withRings = (feature: DrawFeature, rings: Position[][]): DrawFeature => {
   const geometry = feature.geometry
+
   if (geometry.type === 'Point') return { ...feature, geometry: { type: 'Point', coordinates: rings[0]![0]! } }
+
   if (geometry.type === 'LineString') return { ...feature, geometry: { type: 'LineString', coordinates: rings[0]! } }
+
   if (geometry.type === 'MultiPolygon') return feature
+
   return { ...feature, geometry: { type: 'Polygon', coordinates: rings.map(ring => [...ring, [...ring[0]!]]) } }
 }
 
@@ -73,6 +81,7 @@ const withRings = (feature: DrawFeature, rings: Position[][]): DrawFeature => {
  */
 const moved = (original: Position, to: LongitudeLatitude): Position => {
   const longitude = unwrapLongitudeNear(to[0], original[0]!)
+
   return original.length > 2 ? [longitude, to[1], original[2]!] : [longitude, to[1]]
 }
 
@@ -88,7 +97,9 @@ const moved = (original: Position, to: LongitudeLatitude): Position => {
  */
 export const featureVertices = (feature: DrawFeature): FeatureVertex[] => {
   const vertices: FeatureVertex[] = []
+
   openRings(feature).forEach((ring, ringIndex) => ring.forEach((position, index) => vertices.push({ path: { ring: ringIndex, index }, position })))
+
   return vertices
 }
 
@@ -104,19 +115,25 @@ export const featureVertices = (feature: DrawFeature): FeatureVertex[] => {
  */
 export const featureMidpoints = (feature: DrawFeature): FeatureMidpoint[] => {
   if (feature.geometry.type === 'Point' || feature.geometry.type === 'MultiPolygon') return []
+
   const closed = feature.geometry.type === 'Polygon'
   const midpoints: FeatureMidpoint[] = []
+
   openRings(feature).forEach((ring, ringIndex) => {
     const edges = closed ? ring.length : ring.length - 1
+
     for (let index = 0; index < edges; index++) {
       const from = ring[index]!
       const to = ring[(index + 1) % ring.length]!
       const toLongitude = unwrapLongitudeNear(to[0]!, from[0]!)
       const midpoint: FeatureMidpoint = { path: { ring: ringIndex, index: index + 1 }, position: [(from[0]! + toLongitude) / 2, (from[1]! + to[1]!) / 2] }
+
       if (from.length > 2 && to.length > 2 && Number.isFinite(from[2]) && Number.isFinite(to[2])) midpoint.heightMeters = (from[2]! + to[2]!) / 2
+
       midpoints.push(midpoint)
     }
   })
+
   return midpoints
 }
 
@@ -134,8 +151,11 @@ export const moveVertex = (feature: DrawFeature, path: VertexPath, position: Lon
   const rings = openRings(feature).map(ring => [...ring])
   const ring = rings[path.ring]
   const original = ring?.[path.index]
+
   if (ring === undefined || original === undefined) return feature
+
   ring[path.index] = moved(original, position)
+
   return withRings(feature, rings)
 }
 
@@ -154,15 +174,21 @@ export const moveVertex = (feature: DrawFeature, path: VertexPath, position: Lon
 export const moveVertices = (feature: DrawFeature, paths: readonly VertexPath[], from: LongitudeLatitude, to: LongitudeLatitude): DrawFeature => {
   const rings = openRings(feature).map(ring => [...ring])
   const distance = distanceMeters(from, to)
+
   if (distance === 0) return feature
+
   const bearing = bearingDegrees(from, to)
   let changed = false
+
   for (const path of paths) {
     const original = rings[path.ring]?.[path.index]
+
     if (original === undefined) continue
+
     rings[path.ring]![path.index] = moved(original, destination(original, distance, bearing))
     changed = true
   }
+
   return changed ? withRings(feature, rings) : feature
 }
 
@@ -188,29 +214,40 @@ export const offsetVertices = (
   groundHeightMeters: number | GroundHeight = 0,
 ): DrawFeature => {
   if (!offset.every(Number.isFinite)) throw new Error(`offsetVertices: the offset is ${offset.join(', ')}; give finite metres east, north and up.`)
+
   const [east, north, up] = offset
+
   if (paths.length === 0 || (east === 0 && north === 0 && up === 0)) return feature
+
   const ground: GroundHeight = typeof groundHeightMeters === 'number' ? () => groundHeightMeters : groundHeightMeters
   let rings = openRings(feature).map(ring => [...ring])
   // Positions without an altitude stand at the lowest one when the feature has any (as drawn), else on the terrain.
   const lowest = lowestAltitude(feature.geometry)
-  if (up !== 0)
+
+  if (up !== 0) {
     rings = rings.map(ring =>
       ring.map(position => (hasAltitude(position) ? position : [position[0]!, position[1]!, lowest ?? ground(position[0]!, position[1]!)])),
     )
+  }
+
   // Positions on the terrain move at the frame's own height (its origin's).
   const frameHeight = frame.toGeographic(0, 0, 0)[2]
   let changed = false
+
   for (const path of new Map(paths.map(path => [`${path.ring}/${path.index}`, path])).values()) {
     const original = rings[path.ring]?.[path.index]
+
     if (original === undefined) continue
+
     const altitude = hasAltitude(original)
     const local = frame.toLocal(original[0]!, original[1]!, altitude ? original[2]! : frameHeight)
     const [longitude, latitude, height] = frame.toGeographic(local[0] + east, local[1] + north, local[2] + up)
     const unwrapped = unwrapLongitudeNear(longitude, original[0]!)
+
     rings[path.ring]![path.index] = altitude ? [unwrapped, latitude, height] : [unwrapped, latitude]
     changed = true
   }
+
   return changed || up !== 0 ? withRings(feature, rings) : feature
 }
 
@@ -227,14 +264,19 @@ export const offsetVertices = (
  */
 export const insertVertex = (feature: DrawFeature, path: VertexPath, position: LongitudeLatitude): DrawFeature => {
   if (feature.geometry.type === 'Point' || feature.geometry.type === 'MultiPolygon') return feature
+
   const rings = openRings(feature).map(ring => [...ring])
   const ring = rings[path.ring]
+
   if (ring === undefined || path.index < 0 || path.index > ring.length) return feature
+
   const before = ring[path.index - 1] ?? ring.at(-1)!
   const after = ring[path.index] ?? ring[0]!
   const longitude = unwrapLongitudeNear(position[0], before[0]!)
   const vertex: Position = before.length > 2 && after.length > 2 ? [longitude, position[1], (before[2]! + after[2]!) / 2] : [longitude, position[1]]
+
   ring.splice(path.index, 0, vertex)
+
   return withRings(feature, rings)
 }
 
@@ -251,11 +293,16 @@ export const insertVertex = (feature: DrawFeature, path: VertexPath, position: L
  */
 export const removeVertex = (feature: DrawFeature, path: VertexPath): DrawFeature | null => {
   if (feature.geometry.type === 'Point' || feature.geometry.type === 'MultiPolygon') return null
+
   const rings = openRings(feature).map(ring => [...ring])
   const ring = rings[path.ring]
+
   if (ring?.[path.index] === undefined) return null
+
   if (ring.length <= (feature.geometry.type === 'Polygon' ? MINIMUM_RING_VERTICES : MINIMUM_LINE_VERTICES)) return null
+
   ring.splice(path.index, 1)
+
   return withRings(feature, rings)
 }
 
@@ -301,13 +348,16 @@ const ringY: number[] = []
 /** Whether a screen point lies inside the screen polygon in `ringX` and `ringY` (even-odd). */
 const insideScreenRing = (x: number, y: number, count: number): boolean => {
   let inside = false
+
   for (let index = 0, previous = count - 1; index < count; previous = index++) {
     const ax = ringX[index]!
     const ay = ringY[index]!
     const bx = ringX[previous]!
     const by = ringY[previous]!
+
     if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) inside = !inside
   }
+
   return inside
 }
 
@@ -318,15 +368,21 @@ const insideScreenRing = (x: number, y: number, count: number): boolean => {
 const insideFace = (rings: readonly Position[][], input: HitTestInput): boolean => {
   for (let ringIndex = 0; ringIndex < rings.length; ringIndex++) {
     const ring = rings[ringIndex]!
+
     for (let index = 0; index < ring.length; index++) {
       const point = input.project(ring[index]!)
+
       if (point === null) return false
+
       ringX[index] = point.x
       ringY[index] = point.y
     }
+
     const inside = insideScreenRing(input.screen.x, input.screen.y, ring.length)
+
     if (ringIndex === 0 ? !inside : inside) return false
   }
+
   return rings.length > 0
 }
 
@@ -344,7 +400,9 @@ const groundBoxes = new WeakMap<DrawFeature, GroundBox | null>()
  */
 export const groundBox = (feature: DrawFeature): GroundBox | null => {
   const cached = groundBoxes.get(feature)
+
   if (cached !== undefined) return cached
+
   let west = Infinity
   let south = Infinity
   let east = -Infinity
@@ -352,10 +410,12 @@ export const groundBox = (feature: DrawFeature): GroundBox | null => {
   let box: GroundBox | null = null
   const visit = (position: Position): boolean => {
     if (hasAltitude(position)) return false
+
     west = Math.min(west, position[0]!)
     east = Math.max(east, position[0]!)
     south = Math.min(south, position[1]!)
     north = Math.max(north, position[1]!)
+
     return true
   }
   const geometry = feature.geometry
@@ -367,8 +427,11 @@ export const groundBox = (feature: DrawFeature): GroundBox | null => {
         : geometry.type === 'Polygon'
           ? geometry.coordinates
           : geometry.coordinates.flat()
+
   if (lines.every(line => line.every(visit))) box = [west, south, east, north]
+
   groundBoxes.set(feature, box)
+
   return box
 }
 
@@ -379,9 +442,13 @@ export const groundBox = (feature: DrawFeature): GroundBox | null => {
  */
 export const groundBoxWithinReach = (box: GroundBox, ground: LongitudeLatitude, reachLongitudeDegrees: number, reachLatitudeDegrees: number): boolean => {
   const [longitude, latitude] = ground
+
   if (latitude < box[1] - reachLatitudeDegrees || latitude > box[3] + reachLatitudeDegrees) return false
-  for (const shifted of [longitude, longitude + 360, longitude - 360])
+
+  for (const shifted of [longitude, longitude + 360, longitude - 360]) {
     if (shifted >= box[0] - reachLongitudeDegrees && shifted <= box[2] + reachLongitudeDegrees) return true
+  }
+
   return false
 }
 
@@ -404,26 +471,34 @@ export const groundBoxWithinReach = (box: GroundBox, ground: LongitudeLatitude, 
  */
 export const hitFeature = (feature: DrawFeature, input: HitTestInput): number | null => {
   const geometry = feature.geometry
+
   if (geometry.type === 'Point') {
     const screen = input.project(geometry.coordinates)
+
     if (screen === null) return null
+
     // Not `Math.hypot`: it allocates on every call, and this runs on every pointer move.
     const distance = Math.sqrt((screen.x - input.screen.x) ** 2 + (screen.y - input.screen.y) ** 2)
+
     return distance <= input.tolerancePixels ? distance : null
   }
+
   // With any altitude, the feature stands where it is drawn: positions without one at its lowest (see `isSolidFeature`).
   const lowest = lowestAltitude(geometry)
   const placed = lowest === null || everyPositionHasAltitude(geometry) ? geometry : atLowestAltitude(geometry, lowest)
+
   if (placed.type === 'Polygon') {
     if (insideRings(placed.coordinates, lowest, input)) return 0
   } else if (placed.type === 'MultiPolygon') {
     for (const rings of placed.coordinates) if (insideRings(rings, lowest, input)) return 0
   }
+
   // Lines, and outlines tapped from just outside, where they are drawn.
   nearest[0] = Infinity
   if (placed.type === 'LineString') closestOnLine(placed.coordinates, input)
   else if (placed.type === 'Polygon') for (const ring of placed.coordinates) closestOnLine(ring, input)
   else if (placed.type === 'MultiPolygon') for (const rings of placed.coordinates) for (const ring of rings) closestOnLine(ring, input)
+
   return nearest[0]! <= input.tolerancePixels ? nearest[0]! : null
 }
 
@@ -445,13 +520,17 @@ const closestOnLine = (line: readonly Position[], input: HitTestInput): void => 
   let previous = input.project(line[0]!)
   let previousX = previous === null ? 0 : previous.x
   let previousY = previous === null ? 0 : previous.y
+
   for (let index = 1; index < line.length; index++) {
     // `project` may return one object for every call: read it before the next.
     const current = input.project(line[index]!)
+
     if (previous !== null && current !== null) {
       const distance = distanceToSegment(input.screen.x, input.screen.y, previousX, previousY, current.x, current.y)
+
       if (distance < nearest[0]!) nearest[0] = distance
     }
+
     previous = current
     previousX = current === null ? 0 : current.x
     previousY = current === null ? 0 : current.y

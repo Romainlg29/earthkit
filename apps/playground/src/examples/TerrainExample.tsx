@@ -29,6 +29,7 @@ type Look = 'relief' | 'map' | 'stylized'
  */
 const terrainStyle = (look: Look): StyleSpecification | null => {
   if (look === 'stylized') return null
+
   const demSource: RasterDEMSourceSpecification = {
     type: 'raster-dem',
     tiles: [elevationTilesUrl],
@@ -43,6 +44,7 @@ const terrainStyle = (look: Look): StyleSpecification | null => {
     source: 'dem',
     paint: { 'hillshade-exaggeration': exaggeration, 'hillshade-shadow-color': '#2b2140' },
   })
+
   if (look === 'map') {
     return {
       version: 8,
@@ -50,6 +52,7 @@ const terrainStyle = (look: Look): StyleSpecification | null => {
       layers: [{ id: 'basemap', type: 'raster', source: 'basemap' }, hillshade(0.35)],
     }
   }
+
   return {
     version: 8,
     sources: { dem: demSource },
@@ -103,6 +106,7 @@ export const TerrainExample = () => {
   const style = useMemo(() => terrainStyle(look), [look])
   // A new preset is a new material factory: the terrain reloads its tiles with it.
   const createTerrainMaterial = useTerrainStyle({ color: preset })
+
   return (
     <ExampleShell
       title="Terrain and relief"
@@ -121,6 +125,7 @@ export const TerrainExample = () => {
             options={MOUNTAINS.map(place => ({ value: place.name, label: place.name }))}
             onValueChange={name => {
               const place = MOUNTAINS.find(candidate => candidate.name === name)!
+
               setMountain(place)
               flyToPlace(earth, place)
             }}

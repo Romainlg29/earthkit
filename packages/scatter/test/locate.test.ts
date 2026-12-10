@@ -28,10 +28,12 @@ describe('locate', () => {
     const grid = buildGrid(positions, index, matrix, longitude - size, longitude + 3 * size)!
     const vertices = [0, 0, 0]
     const weights = [0, 0, 0]
+
     expect(locate(grid, index, longitude, latitude, vertices, weights, { positions, m: matrix })).toBe(true)
     expect(vertices).toEqual([0, 1, 2])
     // The weights belong to the vertices: they put the point back where it was.
     const at = (values: Float64Array) => weights[0]! * values[vertices[0]!]! + weights[1]! * values[vertices[1]!]! + weights[2]! * values[vertices[2]!]!
+
     expect(at(grid.longitudes)).toBeCloseTo(longitude, 12)
     expect(at(grid.latitudes)).toBeCloseTo(latitude, 12)
     expect(Math.min(...weights)).toBeGreaterThanOrEqual(0)
@@ -46,10 +48,12 @@ describe('locate', () => {
         .sub(center)
         .toArray(),
     )
+
     raised.set(shifted, 9)
     const grid = buildGrid(raised, covered, matrix, longitude - size, longitude + 3 * size)!
     const vertices = [0, 0, 0]
     const weights = [0, 0, 0]
+
     expect(locate(grid, covered, longitude, latitude, vertices, weights, { positions: raised, m: matrix })).toBe(true)
     expect(vertices).toEqual([3, 4, 5])
   })

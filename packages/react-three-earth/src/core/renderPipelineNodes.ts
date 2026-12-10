@@ -20,14 +20,19 @@ export const createFxaaEntry = (onComposite: (material: Material) => void): Regi
       // FXAA samples neighbours, so it needs a texture. 8 bits are enough for display-referred colour: a quarter
       // of the default half-float target's memory.
       if ((color as Node & { isTextureNode?: boolean }).isTextureNode === true) return fxaa(color as never) as unknown as Node
+
       const input = rtt(color, null, null, { type: UnsignedByteType })
+
       disposeOnRebuild(input as unknown as RenderPassResource)
       // Three r187's RTTNode draws with its `_quadMesh`.
       const material = (input as unknown as { _quadMesh?: { material?: Material } })._quadMesh?.material
+
       if (material !== undefined) onComposite(material)
+
       return fxaa(input as never) as unknown as Node
     },
   }
+
   return { definition, order: Number.MAX_SAFE_INTEGER, sequence: 0 }
 }
 
@@ -38,5 +43,6 @@ export const createFxaaEntry = (onComposite: (material: Material) => void): Regi
 export const dither = (color: Node): Node => {
   const offset = interleavedGradientNoise().sub(0.5).div(255)
   const rgba = color as Node<'vec4'>
+
   return vec4(rgba.rgb.add(vec3(offset)), rgba.a) as unknown as Node
 }

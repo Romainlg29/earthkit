@@ -21,6 +21,7 @@ import { useState } from 'react'
 /** A combobox: the input and the list wire the keyboard, the focus and the ARIA roles; the markup and styles are yours. */
 const SearchBox = () => {
   const status = useGeocoder(state => state.status)
+
   return (
     <Controls className="example-panel example-search">
       <GeocoderInput placeholder="Search places" aria-label="Search places" />
@@ -39,7 +40,9 @@ const SearchBox = () => {
 /** The selected place, drawn by the app: the geocoder only holds it in its state. */
 const SelectedPlace = () => {
   const selected = useGeocoder(state => state.selected)
+
   if (selected === null) return null
+
   return (
     <AnchorHtml position={selected.position} anchor="bottom">
       <div
@@ -61,6 +64,7 @@ const SelectedPlace = () => {
 /** Search as you type with Photon (OpenStreetMap data); picking a place flies there and pins it. */
 export default function SearchPlaces() {
   const [photon] = useState(() => new PhotonProvider({ url: 'https://photon.komoot.io' }))
+
   return (
     <EarthProvider initialView={{ center: [10, 30], zoom: 1.6, headingDegrees: 0, pitchDegrees: -90 }}>
       <GeocoderProvider provider={photon}>

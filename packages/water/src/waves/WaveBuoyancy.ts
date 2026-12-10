@@ -85,10 +85,14 @@ export class WaveBuoyancy {
     { responseSeconds = WAVE_BUOYANCY_RESPONSE_SECONDS, draftMeters = 0 }: WaveBuoyancyOptions = {},
     onDispose: (buoyancy: WaveBuoyancy) => void = () => {},
   ) {
-    if (!(responseSeconds >= 0) || !Number.isFinite(responseSeconds))
+    if (!(responseSeconds >= 0) || !Number.isFinite(responseSeconds)) {
       throw new Error(`WaveBuoyancy: responseSeconds must be a finite number of 0 or more, got ${responseSeconds}.`)
+    }
+
     if (!Number.isFinite(draftMeters)) throw new Error(`WaveBuoyancy: draftMeters must be a finite number, got ${draftMeters}.`)
+
     if (probe.capacity < 4) throw new Error(`WaveBuoyancy: its probe holds ${probe.capacity} points; it needs 4, one per corner.`)
+
     this.probe = probe
     this.responseSeconds = responseSeconds
     this.draftMeters = draftMeters
@@ -104,19 +108,24 @@ export class WaveBuoyancy {
   /** Moves, turns or resizes the hull: its corners are sampled anew, and the state follows from the next reading. */
   setHull(hull: WaveBuoyancyHull): void {
     if (this.disposed) throw new Error('WaveBuoyancy: it was disposed; create another with `water.createBuoyancy()`.')
+
     const {
       position: [longitudeDegrees, latitudeDegrees],
       headingDegrees,
       lengthMeters,
       beamMeters,
     } = hull
+
     if (![longitudeDegrees, latitudeDegrees, headingDegrees].every(Number.isFinite)) {
       throw new Error(`WaveBuoyancy: the hull needs a finite position and headingDegrees, got [${longitudeDegrees}, ${latitudeDegrees}] and ${headingDegrees}.`)
     }
+
     if (!(lengthMeters > 0) || !(beamMeters > 0) || !Number.isFinite(lengthMeters) || !Number.isFinite(beamMeters)) {
       throw new Error(`WaveBuoyancy: the hull needs a positive lengthMeters and beamMeters, got ${lengthMeters} and ${beamMeters}.`)
     }
+
     const held = this.hullValue
+
     // Called every frame by a moving boat, often with a hull that did not move: nothing to sample anew then.
     if (
       this.cornersValue !== null &&
@@ -125,8 +134,10 @@ export class WaveBuoyancy {
       held.headingDegrees === headingDegrees &&
       held.lengthMeters === lengthMeters &&
       held.beamMeters === beamMeters
-    )
+    ) {
       return
+    }
+
     held.position[0] = longitudeDegrees
     held.position[1] = latitudeDegrees
     held.headingDegrees = headingDegrees
@@ -139,9 +150,13 @@ export class WaveBuoyancy {
   /** Follows the corners' latest reading over `deltaSeconds`. `Water` calls it every frame. */
   update(deltaSeconds: number): void {
     if (this.disposed) return
+
     const [bowPort, bowStarboard, sternPort, sternStarboard] = this.probe.samples
+
     if (bowPort === undefined || bowStarboard === undefined || sternPort === undefined || sternStarboard === undefined) return
+
     if (!bowPort.ready || !bowStarboard.ready || !sternPort.ready || !sternStarboard.ready) return
+
     const { lengthMeters, beamMeters } = this.hullValue
     const bow = (bowPort.heightMeters + bowStarboard.heightMeters) / 2
     const stern = (sternPort.heightMeters + sternStarboard.heightMeters) / 2
@@ -153,6 +168,7 @@ export class WaveBuoyancy {
     const { state } = this
     // The first reading places the hull; after it, an exponential follow (exact for any frame time).
     const follow = state.ready && this.responseSeconds > 0 ? 1 - Math.exp(-Math.max(deltaSeconds, 0) / this.responseSeconds) : 1
+
     state.heightMeters += (height - state.heightMeters) * follow
     state.pitchRadians += (pitch - state.pitchRadians) * follow
     state.rollRadians += (roll - state.rollRadians) * follow
@@ -162,6 +178,7 @@ export class WaveBuoyancy {
   /** Stops sampling and frees the probe. */
   dispose(): void {
     if (this.disposed) return
+
     this.disposed = true
     this.probe.dispose()
     this.onDispose(this)
@@ -187,6 +204,7 @@ export const hullCorners = (
   const parallelRadius = Math.max(primeVerticalRadiusOfCurvatureMeters(latitude) * Math.cos(latitude), 1e-6)
   const headingSine = Math.sin(heading)
   const headingCosine = Math.cos(heading)
+
   for (let index = 0; index < CORNERS.length; index++) {
     const corner = CORNERS[index]!
     const starboard = corner[0] * beamMeters
@@ -194,9 +212,12 @@ export const hullCorners = (
     const east = forward * headingSine + starboard * headingCosine
     const north = forward * headingCosine - starboard * headingSine
     const point = (target[index] ??= [0, 0])
+
     point[0] = longitudeDegrees + ((east / parallelRadius) * 180) / Math.PI
     point[1] = latitudeDegrees + ((north / meridianRadius) * 180) / Math.PI
   }
+
   target.length = CORNERS.length
+
   return target
 }

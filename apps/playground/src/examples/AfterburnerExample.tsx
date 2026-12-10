@@ -15,10 +15,12 @@ export const AfterburnerExample = () => {
   const [plume, setPlume] = useState(() => new URLSearchParams(location.search).get('plume') !== '0')
   // As in ExampleShell: `?details=0` and `setExampleDetailsHidden` clear the map of the sidebar for the browser checks.
   const [detailsHidden, setDetailsHidden] = useState(() => new URLSearchParams(location.search).get('details') === '0')
+
   useEffect(() => {
     document.title = 'Afterburner · earthkit playground'
     window.setExampleDetailsHidden = setDetailsHidden
   }, [])
+
   return (
     <div className="example-canvas">
       <AfterburnerCanvas throttle={throttle} plume={plume} />

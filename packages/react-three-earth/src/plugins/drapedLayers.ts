@@ -140,12 +140,16 @@ export class RegisteredDrapedLayer {
   /** The bounds now, or null when it draws nowhere. Errors in a bounds function count as nowhere, reported. */
   readBounds(): GeographicBounds | null {
     const { bounds } = this.definition
+
     if (bounds === undefined) return EVERYWHERE
+
     if (typeof bounds !== 'function') return bounds
+
     try {
       return bounds()
     } catch (error) {
       console.error(`Draped layer "${this.id}": its bounds function threw, so it draws nowhere until the next invalidate(). Fix the function.`, error)
+
       return null
     }
   }
@@ -153,6 +157,7 @@ export class RegisteredDrapedLayer {
   /** Adds a drawer (an overlay on a terrain). Returns a function that removes it. */
   addDrawer(drawer: DrapedLayerDrawer): () => void {
     this.drawers.add(drawer)
+
     return () => this.drawers.delete(drawer)
   }
 
@@ -163,10 +168,12 @@ export class RegisteredDrapedLayer {
   inspect(): DrapedLayerInspection {
     let regions = 0
     let regionsDrawn = 0
+
     for (const drawer of this.drawers) {
       regions += drawer.regionCount
       regionsDrawn += drawer.drawnRegionCount
     }
+
     return { id: this.id, regions, regionsDrawn }
   }
 }
@@ -180,9 +187,13 @@ export type DrapedLayerListener = () => void
 /** Checks a definition, throwing an error that states the fix. */
 const validateDrapedLayer = (definition: DrapedLayerDefinition): void => {
   const id = definition?.id
+
   if (typeof id !== 'string' || id.length === 0) throw new Error('registerDrapedLayer: give the layer a non-empty `id`.')
+
   if (typeof definition.draw !== 'function') throw new Error(`registerDrapedLayer("${id}"): \`draw\` must be a function that draws one region into its target.`)
+
   const { bounds } = definition
+
   if (bounds !== undefined && bounds !== null && typeof bounds !== 'function' && typeof bounds !== 'object') {
     throw new Error(`registerDrapedLayer("${id}"): \`bounds\` must be geographic bounds, null, or a function returning them.`)
   }
@@ -221,6 +232,7 @@ export class DrapedLayerRegistry {
    */
   addValidator(validator: (definition: DrapedLayerDefinition) => void): () => void {
     this.validators.add(validator)
+
     return () => this.validators.delete(validator)
   }
 
@@ -228,12 +240,18 @@ export class DrapedLayerRegistry {
   register(definition: DrapedLayerDefinition): DrapedLayerHandle {
     validateDrapedLayer(definition)
     const { id } = definition
-    if (this.layers.has(id))
+
+    if (this.layers.has(id)) {
       throw new Error(`registerDrapedLayer: a draped layer with id "${id}" is already registered; pick another id or remove the other layer first.`)
+    }
+
     for (const validator of this.validators) validator(definition)
+
     const layer = new RegisteredDrapedLayer(definition, ++this.sequence)
+
     this.layers.set(id, layer)
     this.notify()
+
     return {
       id,
       invalidate: bounds => {
@@ -241,6 +259,7 @@ export class DrapedLayerRegistry {
       },
       remove: () => {
         if (this.layers.get(id) !== layer) return
+
         this.layers.delete(id)
         this.notify()
       },

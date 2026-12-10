@@ -11,7 +11,9 @@ import { encodeVectorTile } from './helpers/encodeVectorTile.js'
 /** A solid RGBA image. */
 const solid = (width: number, height: number, [r, g, b, a]: [number, number, number, number], pixelRatio = 1): StyleImage => {
   const data = new Uint8Array(width * height * 4)
+
   for (let index = 0; index < data.length; index += 4) data.set([r, g, b, a], index)
+
   return { width, height, data, pixelRatio, sdf: false }
 }
 
@@ -42,6 +44,7 @@ describe('sprite URLs and index', () => {
       broken: { x: 0, y: 0, width: 0, height: 8 },
       fractional: { x: 0.5, y: 0, width: 8, height: 8 },
     })
+
     expect([...index.keys()]).toEqual(['dots', 'sign'])
     expect(index.get('dots')).toEqual({ x: 0, y: 0, width: 8, height: 8, pixelRatio: 2, sdf: false })
     expect(index.get('sign')).toMatchObject({ pixelRatio: 1, sdf: true, stretchX: [[2, 18]], content: [2, 2, 18, 8] })
@@ -54,6 +57,7 @@ describe('ImageAtlas', () => {
     const image: StyleImage = { width: 2, height: 1, data: new Uint8Array([255, 0, 0, 255, 255, 255, 255, 128]), pixelRatio: 1, sdf: false }
     const padded = padAndPremultiply(image)
     const width = 2 + IMAGE_ATLAS_PADDING * 2
+
     expect(pixel(padded, width, 1, 1)).toEqual([255, 0, 0, 255])
     expect(pixel(padded, width, 2, 1)).toEqual([128, 128, 128, 128])
     // Left padding repeats the right edge, right padding the left edge, rows wrap the same way.
@@ -66,6 +70,7 @@ describe('ImageAtlas', () => {
     const image: StyleImage = { width: 2, height: 1, data: new Uint8Array([255, 0, 0, 255, 255, 255, 255, 128]), pixelRatio: 1, sdf: false }
     const padded = padAndPremultiply(image, false)
     const width = 2 + IMAGE_ATLAS_PADDING * 2
+
     expect(pixel(padded, width, 1, 1)).toEqual([255, 0, 0, 255])
     expect(pixel(padded, width, 0, 1)).toEqual([0, 0, 0, 0])
     expect(pixel(padded, width, 3, 1)).toEqual([0, 0, 0, 0])
@@ -75,8 +80,10 @@ describe('ImageAtlas', () => {
   it('packs images, rewrites one of the same size in place, reuses freed slots and grows', () => {
     const atlas = new ImageAtlas()
     const first = atlas.add('a', solid(8, 8, [255, 0, 0, 255]))!
+
     expect(first).toEqual({ x: IMAGE_ATLAS_PADDING, y: IMAGE_ATLAS_PADDING, width: 8, height: 8 })
     const update = atlas.takeUpdate()!
+
     expect(update.images).toHaveLength(1)
     expect(atlas.takeUpdate()).toBeNull()
 
@@ -84,12 +91,14 @@ describe('ImageAtlas', () => {
     expect(atlas.takeUpdate()!.images[0]!.x).toBe(0)
 
     const second = atlas.add('b', solid(8, 8, [0, 0, 255, 255]))!
+
     expect(second.x).toBeGreaterThan(first.x)
     atlas.remove('a')
     expect(atlas.get('a')).toBeNull()
     expect(atlas.add('c', solid(6, 6, [0, 0, 0, 255]))!.x).toBe(first.x) // fits in a's freed slot
 
     const tall = atlas.add('tall', solid(4, 200, [0, 0, 0, 255]))!
+
     expect(tall.height).toBe(200)
     expect(atlas.height).toBeGreaterThanOrEqual(202 + 10)
     expect(atlas.takeUpdate()!.height).toBe(atlas.height)
@@ -99,9 +108,11 @@ describe('ImageAtlas', () => {
 describe('ShapeBuilder patterns', () => {
   it('maps fills onto the plane and lines along their length, leaving earlier vertices coloured', () => {
     const builder = new ShapeBuilder()
+
     builder.setColor([255, 0, 0, 255])
     builder.addCircle({ x: 0, y: 0 }, 1) // before any pattern: 17 vertices
     const rectangle = { x: 10, y: 20, width: 16, height: 8, pixelRatio: 1 }
+
     builder.setPattern(rectangle, { kind: 'plane', imagePixelsPerUnit: 0.5, originX: 3, originY: 1 })
     builder.addPolygons([
       [
@@ -125,6 +136,7 @@ describe('ShapeBuilder patterns', () => {
     builder.addCircle({ x: 0, y: 0 }, 1)
     const mesh = builder.build()!
     const vertices = mesh.positions.length / 2
+
     expect(mesh.patterns!.length).toBe(vertices * 4)
     expect(mesh.patternCoordinates!.length).toBe(vertices * 2)
     expect([...mesh.patterns!.subarray(0, 4)]).toEqual([0, 0, 0, 0])
@@ -133,12 +145,14 @@ describe('ShapeBuilder patterns', () => {
     expect([...mesh.patternCoordinates!.subarray(17 * 2, 19 * 2)]).toEqual([3, 1, 8, 1])
     // Line: 4 units wide, image 8 px high, so 2 image px per unit. The end vertices are 100 units along.
     const line = mesh.patternCoordinates!.subarray(21 * 2, 25 * 2)
+
     expect([...line]).toEqual([0, 0, 0, 8, 200, 0, 200, 8])
     expect([...mesh.patterns!.subarray(-4)]).toEqual([0, 0, 0, 0])
   })
 
   it('keeps the across coordinate within the line at mitred corners', () => {
     const builder = new ShapeBuilder()
+
     builder.setPattern({ x: 0, y: 0, width: 4, height: 4, pixelRatio: 1 })
     builder.addLine(
       [
@@ -149,6 +163,7 @@ describe('ShapeBuilder patterns', () => {
       { width: 2, join: 'miter' },
     )
     const across = [...builder.build()!.patternCoordinates!].filter((_, index) => index % 2 === 1)
+
     for (const value of across) expect(Math.min(Math.abs(value), Math.abs(value - 4))).toBeLessThan(1e-4)
   })
 })
@@ -159,6 +174,7 @@ describe('fill pattern mapping', () => {
     const unitsPerPixel = 8 // 4096 units over 512 px
     const left = planePatternMapping(rectangle, { x: 1000003, y: 5, tileSizePixels: 512 }, unitsPerPixel)
     const right = planePatternMapping(rectangle, { x: 1000004, y: 5, tileSizePixels: 512 }, unitsPerPixel)
+
     expect(left.originX).toBeLessThan(16)
     // The left tile's right edge (4096 units) lands where the right tile starts, modulo the image.
     expect((left.originX + 4096 * left.imagePixelsPerUnit) % 16).toBeCloseTo(right.originX)
@@ -231,22 +247,27 @@ describe('MapStyleProcessor sprites and patterns', () => {
       { style: style('/sprite'), baseUrl, requestHeaders: {}, localFontFamily: 'x', spritePixelRatio: 2 },
       { fetch, decodeImage },
     )
+
     expect(requests.map(request => request.url)).toContain('https://maps.test/sprite@2x.json')
     expect(processor.summary.spriteImageIds).toEqual(['dots', 'stripes'])
     const background = processor.summary.backgroundPatternByZoom[10]!
+
     expect(background).toMatchObject({ imageId: 'stripes', opacity: 0.5, rectangle: { width: 8, height: 4, pixelRatio: 2 } })
     expect(processor.summary.backgroundByZoom[10]).toBeNull() // the pattern replaces the colour
 
     const bucket = await processor.processTile({ sourceId: 'base', x: 1, y: 2, z: 10, zoom: 10 })
+
     expect(bucket.images.sort()).toEqual(['arrows', 'dots'])
     expect(bucket.missingImages).toEqual(['arrows']) // the line draws nothing
     const shapes = bucket.shapes!
+
     expect(shapes.patterns).not.toBeNull()
     expect(processor.takeImageAtlasUpdate()!.images).toHaveLength(2) // stripes (background), dots
     expect(shapes.patterns![2]).toBe(8) // dots: 8 px wide
     expect(shapes.colors[3]).toBe(Math.round(0.8 * 255)) // the opacity rides in the vertex alpha
     // 2 image px per map pixel, 8 units per map pixel: the 4096-unit tile spans 1024 image px.
     const xs = [...shapes.patternCoordinates!].filter((_, index) => index % 2 === 0)
+
     expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(1024)
   })
 
@@ -268,13 +289,16 @@ describe('MapStyleProcessor sprites and patterns', () => {
       },
       { fetch, decodeImage },
     )
+
     warn.mockRestore()
     expect(processor.summary.spriteImageIds).toEqual(['roads:dots', 'roads:stripes'])
     expect(processor.summary.backgroundPatternByZoom[10]).toBeNull() // "stripes" is "roads:stripes" here
     let bucket = await processor.processTile({ sourceId: 'base', x: 1, y: 2, z: 10, zoom: 10 })
+
     expect(bucket.missingImages).toEqual([])
     const vertices = bucket.shapes!.positions.length / 2
     const patterned = [...new Array(vertices).keys()].filter(index => bucket.shapes!.patterns![index * 4 + 2]! > 0)
+
     expect(patterned.length).toBe(vertices) // fill and line both patterned
 
     // Same size: rewritten in place. Another size: meshes must be rebuilt. Removed: rebuilt, then missing.
@@ -301,9 +325,11 @@ describe('MapStyleProcessor sprites and patterns', () => {
         { fetch, decodeImage },
       )
     const found = await create('dots')
+
     expect(found.summary.backgroundByZoom[3]).toEqual([51, 102, 153, 255])
     expect(found.summary.backgroundPatternByZoom[3]!.imageId).toBe('dots') // the transparent layer above is skipped
     const missing = await create('paper-texture')
+
     expect(missing.summary.backgroundPatternByZoom[3]).toBeNull()
     expect(missing.summary.missingBackgroundImages).toEqual(['paper-texture'])
     expect(missing.setImage('paper-texture', solid(2, 2, [0, 0, 0, 255])).missingBackgroundImages).toEqual([])
@@ -313,10 +339,12 @@ describe('MapStyleProcessor sprites and patterns', () => {
     const { fetch } = createFakeFetch({ 'https://maps.test/tiles/10/1/2.pbf': tile })
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const processor = await MapStyleProcessor.create({ style: style('/nothing'), baseUrl, requestHeaders: {}, localFontFamily: 'x' }, { fetch, decodeImage })
+
     expect(warn).toHaveBeenCalledWith(expect.stringMatching(/sprite "default" .* could not load/))
     warn.mockRestore()
     expect(processor.summary.spriteImageIds).toEqual([])
     const bucket = await processor.processTile({ sourceId: 'base', x: 1, y: 2, z: 10, zoom: 10 })
+
     expect(bucket.shapes).toBeNull()
     expect(bucket.missingImages.sort()).toEqual(['arrows', 'dots'])
   })

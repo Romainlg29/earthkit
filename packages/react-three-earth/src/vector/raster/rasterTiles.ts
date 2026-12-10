@@ -48,10 +48,13 @@ export const demUnpackFactors = (source: DemSourceSpecification): DemUnpackFacto
 export const decodeDemPixels = (rgba: ArrayLike<number>, width: number, height: number, factors: DemUnpackFactors): Float32Array => {
   const elevations = new Float32Array(width * height)
   const { red, green, blue, baseShift } = factors
+
   for (let index = 0; index < elevations.length; index++) {
     const offset = index * 4
+
     elevations[index] = rgba[offset]! * red + rgba[offset + 1]! * green + rgba[offset + 2]! * blue - baseShift
   }
+
   return elevations
 }
 
@@ -81,9 +84,12 @@ export const decodeRasterTile = async (
     const factors = demUnpackFactors(source)
     const copy = bytes.slice().buffer
     const { width, height, data } = await decoders.decodePixels(copy)
+
     return { kind: 'dem', width, height, elevations: decodeDemPixels(data, width, height, factors) }
   }
+
   const image = await decoders.decodeImage(bytes)
+
   return { kind: 'image', width: image.width, height: image.height, image }
 }
 

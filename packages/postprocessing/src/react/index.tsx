@@ -39,6 +39,7 @@ export const Effect = ({ effect, active = true }: EffectProps) => {
     effect.active = active
   }, [effect, active])
   useInstallPlugin(effect)
+
   return null
 }
 
@@ -63,16 +64,19 @@ export const useScreenEffect = <T extends ScreenEffect & { setSettings(settings:
 ): T => {
   useEarthRenderPipeline()
   const effect = useInstance(create, [])
+
   // Before the plugin is installed, so an inactive effect never registers a pass to remove it again.
   useLayoutEffect(() => {
     effect.active = active
   }, [effect, active])
   useInstallPlugin(effect)
   const key = JSON.stringify(settings)
+
   useLayoutEffect(() => {
     effect.setSettings({ ...defaults, ...withoutUndefined(settings) } as S)
   }, [effect, key])
   useImperativeHandle(ref, () => effect, [effect])
+
   return effect
 }
 
@@ -103,6 +107,7 @@ export interface BloomProps extends BloomOptions {
  */
 export const Bloom = ({ ref, name, order, ...settings }: BloomProps) => {
   useScreenEffect(() => new BloomImpl({ name, order, ...settings }), BLOOM_DEFAULTS, settings, ref)
+
   return null
 }
 
@@ -128,6 +133,7 @@ export interface ColorGradingProps extends ColorGradingOptions {
  */
 export const ColorGrading = ({ ref, name, order, ...settings }: ColorGradingProps) => {
   useScreenEffect(() => new ColorGradingImpl({ name, order, ...settings }), COLOR_GRADING_DEFAULTS, settings, ref)
+
   return null
 }
 
@@ -153,5 +159,6 @@ export interface VignetteProps extends VignetteOptions {
  */
 export const Vignette = ({ ref, name, order, ...settings }: VignetteProps) => {
   useScreenEffect(() => new VignetteImpl({ name, order, ...settings }), VIGNETTE_DEFAULTS, settings, ref)
+
   return null
 }

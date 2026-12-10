@@ -142,6 +142,7 @@ export class GeolocateControl extends MapControl<GeolocateControlState> {
   protected attach(): void {
     // In the capture phase, so gestures that stop these events from the pointer controls (box zoom) still count
     for (const type of USER_INPUT_EVENTS) this.container?.addEventListener(type, this.onUserInput, { passive: true, capture: true })
+
     this.earth.addEventListener('zoom', this.update)
     this.earth.addEventListener('moveend', this.update)
     void this.watchPermission()
@@ -150,6 +151,7 @@ export class GeolocateControl extends MapControl<GeolocateControlState> {
   protected detach(): void {
     this.stop()
     for (const type of USER_INPUT_EVENTS) this.container?.removeEventListener(type, this.onUserInput, { capture: true })
+
     this.earth.removeEventListener('zoom', this.update)
     this.earth.removeEventListener('moveend', this.update)
     this.permissionStatus?.removeEventListener('change', this.onPermissionChange)
@@ -160,35 +162,47 @@ export class GeolocateControl extends MapControl<GeolocateControlState> {
   /** What pressing the button does. */
   trigger = (): void => {
     if (!geolocationAvailable() || this.permissionDenied) return
+
     if (this.trackUser) {
       if (this.status === 'tracking') {
         this.stop()
         this.clearPosition()
+
         return
       }
+
       if (this.status === 'waiting') {
         this.stop()
+
         return
       }
+
       if (this.status === 'error' && this.watchIdentifier !== null) {
         // The watch is alive after a lost fix: carry on following
         this.setStatus('tracking')
         if (this.lastPosition !== null) this.flyToPosition(this.lastPosition, false)
+
         return
       }
+
       // 'background' and 'off' start (or resume) following
       if (this.status === 'background' && this.lastPosition !== null) {
         this.setStatus('tracking')
         this.flyToPosition(this.lastPosition, false)
+
         return
       }
+
       this.start()
+
       return
     }
+
     // One fix per press: the position stays, the map goes there
     this.firstFixPending = true
     this.setStatus('waiting')
     const token = ++this.requestToken
+
     navigator.geolocation.getCurrentPosition(
       position => token === this.requestToken && this.onPosition(position),
       error => token === this.requestToken && this.onError(error),
@@ -204,6 +218,7 @@ export class GeolocateControl extends MapControl<GeolocateControlState> {
       this.trackingStarted = false
       this.events.dispatchEvent({ type: 'trackuserlocationend' })
     }
+
     this.setStatus('off')
   }
 
@@ -232,6 +247,7 @@ export class GeolocateControl extends MapControl<GeolocateControlState> {
 
   protected clearWatch(): void {
     if (this.watchIdentifier === null) return
+
     navigator.geolocation.clearWatch(this.watchIdentifier)
     this.watchIdentifier = null
   }
@@ -243,11 +259,13 @@ export class GeolocateControl extends MapControl<GeolocateControlState> {
     if (this.trackUser) {
       if (this.status === 'waiting') this.status = 'tracking'
       else if (this.status === 'error') this.status = this.statusBeforeError === 'background' ? 'background' : 'tracking'
+
       if (this.status === 'tracking') this.flyToPosition(position, !this.firstFixPending)
     } else {
       this.flyToPosition(position, false)
       this.status = 'off'
     }
+
     this.firstFixPending = false
     this.update()
   }
@@ -263,6 +281,7 @@ export class GeolocateControl extends MapControl<GeolocateControlState> {
     } else {
       this.stop()
     }
+
     this.setStatus('error')
     this.events.dispatchEvent({ type: 'error', error })
   }
@@ -270,10 +289,13 @@ export class GeolocateControl extends MapControl<GeolocateControlState> {
   /** Moves the camera to a position: a flight on the first fix, otherwise a short ease keeping the zoom. */
   protected flyToPosition(position: GeolocationPosition, keepZoom: boolean): void {
     const earth = this.earth
+
     if (!earth.camera.ready) return
+
     const { longitude, latitude, accuracy } = position.coords
     const camera = earth.camera
     const target = { center: [longitude, latitude] as GeographicTuple }
+
     if (keepZoom) {
       void camera.easeTo(target, { durationSeconds: 0.5, easing: t => t })
     } else {
@@ -281,8 +303,10 @@ export class GeolocateControl extends MapControl<GeolocateControlState> {
       // Zoom in enough to see the accuracy circle, never closer than `fitMaximumZoom`, never farther out than now
       const metersPerPixelWanted = Math.max(accuracy, 1) / 60
       const zoom = Math.min(this.fitMaximumZoom, Math.max(view.zoom, groundMetersPerPixelToZoom(metersPerPixelWanted, latitude)))
+
       void camera.flyTo({ ...target, zoom }, {})
     }
+
     earth.requestFrame()
   }
 
@@ -290,7 +314,9 @@ export class GeolocateControl extends MapControl<GeolocateControlState> {
   protected onUserInput = (event: Event): void => {
     // A press on a control (the geolocate button among them) is not the user taking the map
     const target = event.target as Element | null
+
     if (typeof target?.closest === 'function' && target.closest(`[${CONTROLS_ATTRIBUTE}]`) !== null) return
+
     if (this.status === 'tracking') this.setStatus('background')
   }
 
@@ -317,10 +343,13 @@ export class GeolocateControl extends MapControl<GeolocateControlState> {
                 : locale.geolocate
     const camera = this.earth.camera
     let accuracyDiameterPixels = 0
+
     if (lastPosition !== null && camera.ready) {
       const metersPerPixel = camera.getGroundResolutionMetersPerPixel()
+
       accuracyDiameterPixels = Math.round(Math.min(Math.max((lastPosition.coords.accuracy * 2) / metersPerPixel, 0), 4096))
     }
+
     return {
       status,
       available,
@@ -340,8 +369,11 @@ export class GeolocateControl extends MapControl<GeolocateControlState> {
   /** The same object while the position does not change, so the state compares by identity. */
   protected userLocation(): UserLocation | null {
     const position = this.lastPosition
+
     if (position === null) return null
+
     const previous = this.state?.userLocation
+
     if (
       previous !== undefined &&
       previous !== null &&
@@ -349,8 +381,10 @@ export class GeolocateControl extends MapControl<GeolocateControlState> {
       previous.position[0] === position.coords.longitude &&
       previous.position[1] === position.coords.latitude &&
       previous.accuracyMeters === position.coords.accuracy
-    )
+    ) {
       return previous
+    }
+
     return { position: [position.coords.longitude, position.coords.latitude], accuracyMeters: position.coords.accuracy, timestamp: position.timestamp }
   }
 
@@ -358,7 +392,9 @@ export class GeolocateControl extends MapControl<GeolocateControlState> {
   protected async watchPermission(): Promise<void> {
     try {
       const status = await navigator.permissions?.query({ name: 'geolocation' })
+
       if (status === undefined || !this.attached) return
+
       this.permissionStatus?.removeEventListener('change', this.onPermissionChange)
       this.permissionStatus = status
       status.addEventListener('change', this.onPermissionChange)
@@ -370,9 +406,12 @@ export class GeolocateControl extends MapControl<GeolocateControlState> {
 
   protected onPermissionChange = (): void => {
     const denied = this.permissionStatus?.state === 'denied'
+
     if (denied === this.permissionDenied) return
+
     this.permissionDenied = denied
     if (denied) this.stop()
+
     this.update()
   }
 }

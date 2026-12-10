@@ -14,6 +14,7 @@ export const fixtureHeightMeters = (longitudeDegrees: number, latitudeDegrees: n
   const lon = (longitudeDegrees * Math.PI) / 180
   const lat = (latitudeDegrees * Math.PI) / 180
   const ridges = Math.sin(lon * 7) * Math.cos(lat * 9) + 0.5 * Math.sin(lon * 31 + lat * 17)
+
   return Math.max(0, ridges) * 2600
 }
 
@@ -24,6 +25,7 @@ export const fixtureHeightMeters = (longitudeDegrees: number, latitudeDegrees: n
 export const fixtureWaterHeightMeters = (longitudeDegrees: number, latitudeDegrees: number): number => {
   const lon = (longitudeDegrees * Math.PI) / 180
   const lat = (latitudeDegrees * Math.PI) / 180
+
   return (Math.sin(lon * 7) * Math.cos(lat * 9) + 0.5 * Math.sin(lon * 31 + lat * 17)) * 2600
 }
 
@@ -35,20 +37,26 @@ const WATER_MASK_SIZE = 256
  */
 const waterMaskExtension = (west: number, south: number, span: number): Uint8Array => {
   const mask = new Uint8Array(WATER_MASK_SIZE * WATER_MASK_SIZE)
+
   for (let row = 0; row < WATER_MASK_SIZE; row++) {
     const latitude = south + span - ((row + 0.5) / WATER_MASK_SIZE) * span
+
     for (let column = 0; column < WATER_MASK_SIZE; column++) {
       const longitude = west + ((column + 0.5) / WATER_MASK_SIZE) * span
+
       mask[row * WATER_MASK_SIZE + column] = fixtureWaterHeightMeters(longitude, latitude) < 0 ? 255 : 0
     }
   }
+
   const uniform = mask.every(value => value === mask[0])
   const body = uniform ? mask.subarray(0, 1) : mask
   const extension = new Uint8Array(5 + body.length)
   const view = new DataView(extension.buffer)
+
   view.setUint8(0, 2) // extension id: water mask
   view.setUint32(1, body.length, true)
   extension.set(body, 5)
+
   return extension
 }
 
@@ -56,6 +64,7 @@ const toECEF = (lonDeg: number, latDeg: number, h: number): [number, number, num
   const lon = (lonDeg * Math.PI) / 180
   const lat = (latDeg * Math.PI) / 180
   const n = WGS84_A / Math.sqrt(1 - WGS84_E2 * Math.sin(lat) ** 2)
+
   return [(n + h) * Math.cos(lat) * Math.cos(lon), (n + h) * Math.cos(lat) * Math.sin(lon), (n * (1 - WGS84_E2) + h) * Math.sin(lat)]
 }
 
@@ -71,6 +80,7 @@ export const encodeQuantizedMeshTile = (level: number, x: number, y: number, { w
   const us: number[] = []
   const vs: number[] = []
   const heights: number[] = []
+
   for (let j = 0; j < GRID; j++) {
     for (let i = 0; i < GRID; i++) {
       us.push(Math.round((i / (GRID - 1)) * MAX))
@@ -78,35 +88,44 @@ export const encodeQuantizedMeshTile = (level: number, x: number, y: number, { w
       heights.push(heightMeters(west + (i / (GRID - 1)) * span, south + (j / (GRID - 1)) * span))
     }
   }
+
   const minHeight = Math.min(...heights)
   const maxHeight = Math.max(...heights, minHeight + 1)
   const hs = heights.map(h => Math.round(((h - minHeight) / (maxHeight - minHeight)) * MAX))
 
   const center = toECEF(west + span / 2, south + span / 2, (minHeight + maxHeight) / 2)
   let radius = 0
+
   for (let k = 0; k < us.length; k++) {
     const p = toECEF(west + ((us[k] ?? 0) / MAX) * span, south + ((vs[k] ?? 0) / MAX) * span, heights[k] ?? 0)
+
     radius = Math.max(radius, Math.hypot(p[0] - center[0], p[1] - center[1], p[2] - center[2]))
   }
 
   const triangles: number[] = []
+
   for (let j = 0; j < GRID - 1; j++) {
     for (let i = 0; i < GRID - 1; i++) {
       const a = j * GRID + i
       const b = a + 1
       const c = a + GRID
       const d = c + 1
+
       triangles.push(a, b, d, a, d, c)
     }
   }
+
   // High-water-mark encoding expects indices to appear in increasing first-use order.
   const remap = new Map<number, number>()
   const order: number[] = []
-  for (const t of triangles)
+
+  for (const t of triangles) {
     if (!remap.has(t)) {
       remap.set(t, order.length)
       order.push(t)
     }
+  }
+
   const vertexCount = order.length
   const indices = triangles.map(t => remap.get(t) ?? 0)
 
@@ -114,6 +133,7 @@ export const encodeQuantizedMeshTile = (level: number, x: number, y: number, { w
     south_ = [] as number[],
     east_ = [] as number[],
     north_ = [] as number[]
+
   for (let k = 0; k < GRID; k++) {
     west_.push(remap.get(k * GRID) ?? 0)
     east_.push(remap.get(k * GRID + GRID - 1) ?? 0)
@@ -152,34 +172,46 @@ export const encodeQuantizedMeshTile = (level: number, x: number, y: number, { w
   u32(vertexCount)
   for (const channel of [us, vs, hs]) {
     let previous = 0
+
     for (const original of order) {
       const value = channel[original] ?? 0
+
       u16(zigZag(value - previous))
       previous = value
     }
   }
+
   if (p % 2 !== 0) p += 1
+
   u32(indices.length / 3)
   let highest = 0
+
   for (const index of indices) {
     u16(highest - index)
     if (index === highest) highest++
   }
+
   for (const edge of [west_, south_, east_, north_]) {
     u32(edge.length)
     edge.forEach(u16)
   }
+
   const tile = new Uint8Array(buffer, 0, p)
+
   if (!water) return tile
+
   const extension = waterMaskExtension(west, south, span)
   const withMask = new Uint8Array(tile.length + extension.length)
+
   withMask.set(tile)
   withMask.set(extension, tile.length)
+
   return withMask
 }
 
 export const layerJson = ({ water = false }: { water?: boolean } = {}): object => {
   const available = Array.from({ length: FIXTURE_MAX_LEVEL + 1 }, (_, level) => [{ startX: 0, startY: 0, endX: 2 ** (level + 1) - 1, endY: 2 ** level - 1 }])
+
   return {
     tilejson: '2.1.0',
     name: 'react-three-earth fixture terrain',

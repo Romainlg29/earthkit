@@ -14,7 +14,9 @@ export const AtmosphereContext = createContext<Atmosphere | null>(null)
  */
 export const useAtmospherePart = (part: string): Atmosphere => {
   const atmosphere = use(AtmosphereContext)
+
   if (atmosphere === null) throw new Error(`<${part}> must sit inside <Atmosphere>.`)
+
   return atmosphere
 }
 
@@ -38,6 +40,8 @@ export const useAtmospherePart = (part: string): Atmosphere => {
  */
 export const useAtmosphereInstance = (): Atmosphere => {
   const atmosphere = use(AtmosphereContext)
+
   if (atmosphere === null) throw new Error('useAtmosphereInstance: call it inside <Atmosphere>.')
+
   return atmosphere
 }

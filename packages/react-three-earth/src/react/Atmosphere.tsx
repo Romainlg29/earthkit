@@ -16,6 +16,7 @@ import { useInstance } from './useInstance.js'
 /** The parameters without the haze's fields, for comparing what is compiled in. */
 const withoutHaze = (parameters: AtmosphereParameters): object => {
   const haze: readonly string[] = HAZE_PARAMETERS
+
   return Object.fromEntries(Object.entries(parameters).filter(([key]) => !haze.includes(key)))
 }
 
@@ -100,6 +101,7 @@ export const Atmosphere = ({
 }: AtmosphereProps) => {
   const earth = useEarth()
   const renderer = useThree(state => state.renderer) as unknown as WebGPURenderer
+
   // The haze applies live (`setHaze`), so only the fields compiled into the shaders count as a change.
   useWarnWhenInitialPropChanges('Atmosphere', 'initialParameters', initialParameters === undefined ? undefined : withoutHaze(initialParameters))
   useWarnWhenInitialPropChanges('Atmosphere', 'initialCache', initialCache)
@@ -114,7 +116,9 @@ export const Atmosphere = ({
       generationBudgetMillisecondsPerFrame,
       stars: { starMap: initialStarMap, starIntensity: 0, airglowIntensity: 0 },
     })
+
     created.standInSky = false
+
     return created
   }, [])
 
@@ -123,10 +127,13 @@ export const Atmosphere = ({
   }, [atmosphere, moonlightIntensity])
 
   const invalidate = useThree(state => state.invalidate)
+
   useLayoutEffect(() => {
     if (sunOcclusion === undefined) return
+
     atmosphere.sunOcclusion = sunOcclusion
     invalidate()
+
     return () => {
       atmosphere.sunOcclusion = 0
       invalidate()
@@ -143,6 +150,7 @@ export const Atmosphere = ({
     // Set first: a haze given to `setHaze` before this mounted applies before the textures start to generate.
     earth.setAtmosphere(atmosphere)
     const uninstall = atmosphere.install(renderer)
+
     return () => {
       earth.setAtmosphere(null)
       atmosphere.onLoad = null
@@ -154,10 +162,12 @@ export const Atmosphere = ({
     const previousToneMapping = renderer.toneMapping
     const previousExposure = renderer.toneMappingExposure
     const previousFlatMapLuminance = earth.view.flatMapLuminance
+
     renderer.toneMapping = AgXToneMapping
     renderer.toneMappingExposure = exposure
     // The flat map shows imagery unlit: undo the exposure so it keeps its colours.
     earth.view.flatMapLuminance = FLAT_MAP_LUMINANCE_UNDER_AGX / exposure
+
     return () => {
       renderer.toneMapping = previousToneMapping
       renderer.toneMappingExposure = previousExposure
@@ -167,9 +177,12 @@ export const Atmosphere = ({
 
   // Joins the pipeline it sits in; without one the app composes it.
   const pipeline = use(RenderPipelineContext)
+
   useLayoutEffect(() => {
     if (pipeline === null) return
+
     pipeline.atmosphere = atmosphere
+
     return () => {
       pipeline.atmosphere = null
     }

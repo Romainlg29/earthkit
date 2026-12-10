@@ -34,6 +34,7 @@ const useNavigationLabel = (options: Omit<NavigationControlOptions, 'earth'>, pi
     () => pick(control.getState()),
     () => pick(control.getState()),
   )
+
   return { control, label }
 }
 
@@ -63,6 +64,7 @@ export type NavigationZoomProps = ButtonAttributes<UseNavigationControlOptions> 
  */
 export const NavigationZoomIn = ({ zoomStep, durationSeconds, locale, children, className, ...attributes }: NavigationZoomProps) => {
   const { control, label } = useNavigationLabel({ zoomStep, durationSeconds, locale }, state => state.zoomInLabel)
+
   return (
     <button {...attributes} {...buttonProps(label, control.zoomIn)} className={withClass('earthkit-navigation-zoom-in', className)}>
       {children ?? '+'}
@@ -83,6 +85,7 @@ export const NavigationZoomIn = ({ zoomStep, durationSeconds, locale, children, 
  */
 export const NavigationZoomOut = ({ zoomStep, durationSeconds, locale, children, className, ...attributes }: NavigationZoomProps) => {
   const { control, label } = useNavigationLabel({ zoomStep, durationSeconds, locale }, state => state.zoomOutLabel)
+
   return (
     <button {...attributes} {...buttonProps(label, control.zoomOut)} className={withClass('earthkit-navigation-zoom-out', className)}>
       {children ?? '−'}
@@ -118,6 +121,7 @@ export const NavigationCompass = ({ visualizePitch, durationSeconds, locale, chi
   const navigation = useNavigationControl({ visualizePitch, durationSeconds, locale })
   const needleStyle = useMemo(() => ({ transform: navigation.compassTransform }), [navigation.compassTransform])
   const needle = typeof children === 'function' ? children(navigation) : (children ?? <span style={needleStyle}>▲</span>)
+
   return (
     <button
       data-north={navigation.north || undefined}
@@ -143,6 +147,7 @@ export const NavigationCompass = ({ visualizePitch, durationSeconds, locale, chi
  */
 export const NavigationGroup = ({ children, className, ...attributes }: Omit<ComponentProps<'div'>, 'role'>) => {
   const { label } = useNavigationLabel({}, state => state.groupLabel)
+
   return (
     <div {...attributes} role="group" aria-label={label} className={withClass('earthkit-navigation-group', className)}>
       {children}
@@ -168,6 +173,7 @@ export type NavigationScaleProps = Omit<ComponentProps<'div'>, 'role' | 'childre
 export const NavigationScale = ({ unit, maximumWidthPixels, locale, style, className, ...attributes }: NavigationScaleProps) => {
   const { scaleProps, widthPixels, label } = useScaleControl({ unit, maximumWidthPixels, locale })
   const barStyle = useMemo(() => ({ ...style, width: widthPixels }), [style, widthPixels])
+
   return (
     <div {...attributes} {...scaleProps} className={withClass('earthkit-navigation-scale', className)} style={barStyle}>
       {label}
@@ -191,6 +197,7 @@ export type NavigationViewProps = ButtonAttributes<UseViewControlOptions> & UseV
  */
 export const NavigationView = ({ transition, locale, onViewChange, children, className, ...attributes }: NavigationViewProps) => {
   const { buttonProps: viewButtonProps, label } = useViewControl({ transition, locale, onViewChange })
+
   return (
     <button {...attributes} {...viewButtonProps} className={withClass('earthkit-navigation-view', className)}>
       {children ?? label}
@@ -215,6 +222,7 @@ export type NavigationFullscreenProps = ButtonAttributes<UseFullscreenControlOpt
  */
 export const NavigationFullscreen = ({ container, unsupported, locale, children, className, ...attributes }: NavigationFullscreenProps) => {
   const { buttonProps: fullscreenButtonProps } = useFullscreenControl({ container, unsupported, locale })
+
   return (
     <button {...attributes} {...fullscreenButtonProps} className={withClass('earthkit-navigation-fullscreen', className)}>
       {children ?? '⛶'}
@@ -261,6 +269,7 @@ export const NavigationGeolocate = ({
     onTrackUserLocationStart,
     onTrackUserLocationEnd,
   })
+
   return (
     <button {...attributes} {...geolocateButtonProps} className={withClass('earthkit-navigation-geolocate', className)}>
       {children ?? '◎'}

@@ -4,10 +4,14 @@ import { defineConfig } from 'tsdown'
 const workerUrl = {
   name: 'react-three-earth:vector-worker-url',
   transform(code: string, id: string) {
-    if (id.endsWith('MapStyleBackend.ts'))
+    if (id.endsWith('MapStyleBackend.ts')) {
       return code.replace("new URL('./worker/vectorTileWorker.ts', import.meta.url)", "new URL('./vector-worker.js', import.meta.url)")
-    if (id.endsWith('DemMeshBuilder.ts'))
+    }
+
+    if (id.endsWith('DemMeshBuilder.ts')) {
       return code.replace("new URL('./rasterDemWorker.ts', import.meta.url)", "new URL('./terrain-worker.js', import.meta.url)")
+    }
+
     return null
   },
 }

@@ -131,14 +131,19 @@ export class LensDroplets extends ScreenEffect {
     // frame that wets it.
     if (!this._active || this.settingsValue.amount === 0) {
       this.wetness.value = 0
+
       return false
     }
+
     camera.updateMatrixWorld()
     const heightMeters = getHeightAboveEllipsoidMeters(scratchPosition.setFromMatrixPosition(camera.matrixWorld))
+
     this.wetness.value = this.amount.value * (1 - morph) * shareBelowCeiling(heightMeters, this.settingsValue.ceilingMeters)
     const wasDropped = this.secondsDry >= DRY_SECONDS_BEFORE_DROP
+
     this.secondsDry = this.wetness.value > 0 ? 0 : this.secondsDry + Math.min(Math.max(deltaSeconds, 0), 0.25)
     if (wasDropped !== this.secondsDry >= DRY_SECONDS_BEFORE_DROP) this.syncPass()
+
     // While drying, keep drawing until the pass is dropped.
     return this.isDrawing && (this.wetness.value > 0 || !wasDropped)
   }
@@ -146,13 +151,16 @@ export class LensDroplets extends ScreenEffect {
   protected build({ color, disposeOnRebuild }: RenderPassInputs): Node {
     // The stage as a texture, read at the drops' offsets.
     const scene = rtt(color)
+
     disposeOnRebuild(scene)
     // Rendered once now (compiling its shader with the rebuild, not when the drops first show), then only while they draw.
     scene.textureNeedsUpdate = true
     scene.autoUpdate = this.drawing.value > 0
     this.sceneTexture = scene
+
     return Fn(() => {
       const result = vec4(scene).toVar()
+
       If(this.wetness.greaterThan(0), () => {
         const aspect = screenSize.x.div(screenSize.y)
         // Square cells over the screen, in heights of the screen.
@@ -160,6 +168,7 @@ export class LensDroplets extends ScreenEffect {
         const offset = vec2(0).toVar()
         const rim = float(0).toVar()
         const covered = float(0).toVar()
+
         DROP_LAYERS.forEach((share, layer) => {
           const radius = this.radius.mul(share)
           // A cell three radii across holds at most one drop.
@@ -199,10 +208,12 @@ export class LensDroplets extends ScreenEffect {
           const fromCentre = point.sub(centre).div(max(size, 1e-5)).toConst()
           const distance = fromCentre.length()
           const inside = present.and(distance.lessThan(1)).and(life.greaterThan(0))
+
           If(inside, () => {
             // A spherical cap: steeper towards the rim, where it bends the light most.
             const height = sqrt(max(float(1).sub(dot(fromCentre, fromCentre)), 0))
             const coverage = smoothstep(0.92, 1, distance).oneMinus()
+
             // A drop on another hides what it covers, but its soft edge never cuts into the one beneath.
             If(coverage.greaterThan(covered), () => {
               offset.assign(
@@ -225,9 +236,11 @@ export class LensDroplets extends ScreenEffect {
           const sampled = scene.sample(clamp(screenUV.add(vec2(offset.x.div(aspect), offset.y)), 0, 1)).rgb
           // The rim catches less light; the drop's body shows the scene a touch dimmer, as through water.
           const through = sampled.mul(mix(float(0.92), float(0.45), rim))
+
           result.assign(vec4(mix(result.rgb, through, covered), result.a))
         })
       })
+
       return result
     })() as unknown as Node
   }

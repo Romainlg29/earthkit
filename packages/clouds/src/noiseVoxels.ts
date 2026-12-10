@@ -20,7 +20,9 @@ export type CloudNoiseResponse = { shape: CloudNoiseVoxels; detail: CloudNoiseVo
  */
 export const fillCloudNoise = (shape: CloudNoiseVoxels, detail: CloudNoiseVoxels): void => {
   for (const slice of cloudNoiseSlices(shape, CLOUD_SHAPE_NOISE_SIZE, shapeNoise)) slice()
+
   for (const slice of cloudNoiseSlices(detail, CLOUD_DETAIL_NOISE_SIZE, detailNoise)) slice()
+
   stretchVoxels(shape)
   stretchVoxels(detail)
 }
@@ -35,16 +37,19 @@ export const fillCloudNoise = (shape: CloudNoiseVoxels, detail: CloudNoiseVoxels
  */
 export const cloudNoiseSlices = (voxels: CloudNoiseVoxels, size: number, noise: (x: number, y: number, z: number) => number): (() => void)[] => {
   const slices: (() => void)[] = []
+
   for (let z = 0; z < size; z++) {
     slices.push(() => {
       for (let y = 0; y < size; y++) {
         for (let x = 0; x < size; x++) {
           const value = noise((x + 0.5) / size, (y + 0.5) / size, (z + 0.5) / size)
+
           voxels[x + size * (y + size * z)] = Math.round(Math.min(Math.max(value, 0), 1) * 255)
         }
       }
     })
   }
+
   return slices
 }
 
@@ -58,17 +63,22 @@ export const cloudNoiseSlices = (voxels: CloudNoiseVoxels, size: number, noise: 
  */
 export const stretchVoxels = (voxels: CloudNoiseVoxels): void => {
   const histogram = new Uint32Array(256)
+
   for (const value of voxels) histogram[value]!++
+
   const percentile = (share: number): number => {
     let count = 0
+
     for (let value = 0; value < 256; value++) {
       count += histogram[value]!
       if (count >= voxels.length * share) return value
     }
+
     return 255
   }
   const low = percentile(0.01)
   const high = Math.max(percentile(0.99), low + 1)
+
   for (let index = 0; index < voxels.length; index++) voxels[index] = Math.round(saturate((voxels[index]! - low) / (high - low)) * 255)
 }
 
@@ -90,6 +100,7 @@ export const shapeNoise = (x: number, y: number, z: number): number => {
   const billows = worley4 * 0.625 + worley8 * 0.25 + worley16 * 0.125
   const carving = worley8 * 0.625 + worley16 * 0.25 + worley32 * 0.125
   const perlinWorley = remap(saturate(perlin * 0.5 + 0.5), 0, 1, billows, 1)
+
   return remap(perlinWorley, carving - 1, 1, 0, 1)
 }
 
@@ -125,6 +136,7 @@ export const periodicWorley = (x: number, y: number, z: number, cells: number): 
   const cy = Math.floor(py)
   const cz = Math.floor(pz)
   let nearest = Infinity
+
   for (let dz = -1; dz <= 1; dz++) {
     for (let dy = -1; dy <= 1; dy++) {
       for (let dx = -1; dx <= 1; dx++) {
@@ -139,10 +151,12 @@ export const periodicWorley = (x: number, y: number, z: number, cells: number): 
         const fy = iy + hash(wx, wy, wz, cells, 1) - py
         const fz = iz + hash(wx, wy, wz, cells, 2) - pz
         const distance = fx * fx + fy * fy + fz * fz
+
         if (distance < nearest) nearest = distance
       }
     }
   }
+
   return saturate(1 - Math.sqrt(nearest))
 }
 
@@ -173,6 +187,7 @@ export const periodicPerlin = (x: number, y: number, z: number, period: number):
     const v = ty - dy
     const w = tz - dz
     const [gx, gy, gz] = GRADIENTS[gradient]!
+
     return gx * u + gy * v + gz * w
   }
   const sx = fade(tx)
@@ -182,6 +197,7 @@ export const periodicPerlin = (x: number, y: number, z: number, period: number):
   const x10 = lerp(corner(0, 1, 0), corner(1, 1, 0), sx)
   const x01 = lerp(corner(0, 0, 1), corner(1, 0, 1), sx)
   const x11 = lerp(corner(0, 1, 1), corner(1, 1, 1), sx)
+
   return lerp(lerp(x00, x10, sy), lerp(x01, x11, sy), sz)
 }
 
@@ -203,9 +219,11 @@ const GRADIENTS: readonly (readonly [number, number, number])[] = [
 /** A deterministic value in [0, 1) for a lattice cell, a lattice size and a channel. */
 const hash = (x: number, y: number, z: number, size: number, channel: number): number => {
   let h = Math.imul(x, 0x8da6b343) ^ Math.imul(y, 0xd8163841) ^ Math.imul(z, 0xcb1ab31f) ^ Math.imul(size, 0x165667b1) ^ Math.imul(channel + 1, 0x27d4eb2d)
+
   h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d)
   h = Math.imul(h ^ (h >>> 12), 0x297a2d39)
   h ^= h >>> 15
+
   return (h >>> 0) / 4294967296
 }
 

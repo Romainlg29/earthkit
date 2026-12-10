@@ -69,6 +69,7 @@ export class NominatimProvider implements GeocoderService {
       }),
       signal,
     )
+
     return Array.isArray(json) ? json.flatMap(item => this.toResult(item)) : []
   }
 
@@ -87,6 +88,7 @@ export class NominatimProvider implements GeocoderService {
       }),
       signal,
     )
+
     // Nothing there (the sea): `{ "error": "Unable to geocode" }`.
     return this.toResult(json)
   }
@@ -98,9 +100,12 @@ export class NominatimProvider implements GeocoderService {
   /** A Nominatim place as a result: none when it has no position. */
   protected toResult(item: unknown): GeocoderResult[] {
     if (!isRecord(item)) return []
+
     const longitudeDegrees = asNumber(item.lon)
     const latitudeDegrees = asNumber(item.lat)
+
     if (longitudeDegrees === null || latitudeDegrees === null) return []
+
     const displayName = asString(item.display_name) ?? ''
     const parts = displayName.split(', ')
     // An address has an empty `name`: its number and road name it, not the number alone.
@@ -113,6 +118,7 @@ export class NominatimProvider implements GeocoderService {
     const box = Array.isArray(item.boundingbox) ? item.boundingbox : []
     const osmType = asString(item.osm_type)
     const osmId = asString(item.osm_id)
+
     return [
       {
         id: `${this.name}:${osmType !== null && osmId !== null ? `${osmType}/${osmId}` : (asString(item.place_id) ?? displayName)}`,

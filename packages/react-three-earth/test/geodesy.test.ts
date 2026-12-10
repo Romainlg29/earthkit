@@ -26,6 +26,7 @@ describe('geodesy', () => {
     const target = new Float64Array(6)
     const expected = new Vector3()
     const geodetic: GeodeticRadians = { longitude: 0, latitude: 0, heightMeters: 0 }
+
     for (const [longitude, latitude, height] of [
       [0, 0, 0],
       [2.35, 48.85, 35],
@@ -45,6 +46,7 @@ describe('geodesy', () => {
   it('gives the ellipsoid radii of curvature at the equator and the pole', () => {
     const a = 6_378_137
     const b = a * (1 - 1 / 298.257223563)
+
     expect(meridianRadiusOfCurvatureMeters(0)).toBeCloseTo((b * b) / a, 6)
     expect(primeVerticalRadiusOfCurvatureMeters(0)).toBe(a)
     // At a pole both equal a² / b.

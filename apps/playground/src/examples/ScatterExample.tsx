@@ -54,6 +54,7 @@ const CONIFER_LEVELS = [
 const BROADLEAF_LEVELS = [{ distanceMeters: 800, impostor: { attributeValues: { shade: 1 } } }]
 /** The broadleaves' material: each tree's colour shaded by its own number (`attributes.shade`), read per object. */
 const BROADLEAF_MATERIAL = new MeshStandardNodeMaterial({ roughness: 0.9 })
+
 BROADLEAF_MATERIAL.colorNode = vertexColor().mul(scatterAttribute('shade'))
 
 /**
@@ -101,6 +102,7 @@ const MASK = (() => {
   const [longitudeDegrees, latitudeDegrees] = VIEWS[0]!.view.center
   const half = 0.04
   const squares = 8
+
   return { west: longitudeDegrees - half, south: latitudeDegrees - half, east: longitudeDegrees + half, north: latitudeDegrees + half, squares }
 })()
 
@@ -119,6 +121,7 @@ const LANDUSE = (() => {
     [x + west, y + north],
     [x + west, y + south],
   ]
+
   return {
     type: 'FeatureCollection' as const,
     features: [
@@ -158,7 +161,9 @@ const createModel = (earth: EarthImpl): Anchor => {
   const terraces = MODEL_TERRACES.map(({ widthMeters, bottomMeters, topMeters }) =>
     new BoxGeometry(widthMeters, widthMeters, topMeters - bottomMeters).translate(0, 0, (topMeters + bottomMeters) / 2),
   )
+
   anchor.add(new Mesh(mergeGeometries(terraces), new MeshStandardNodeMaterial({ color: '#b9b2a6', roughness: 0.95 })))
+
   return anchor
 }
 
@@ -174,6 +179,7 @@ const paintMask = async (): Promise<string> => {
   const canvas = new OffscreenCanvas(MASK.squares * pixelsPerSquare, MASK.squares * pixelsPerSquare)
   // A canvas on the CPU: a GPU one takes a while to set up on its first use, in the frame.
   const context = canvas.getContext('2d', { willReadFrequently: true })!
+
   context.fillStyle = '#000'
   context.fillRect(0, 0, canvas.width, canvas.height)
   context.fillStyle = '#fff'
@@ -183,6 +189,7 @@ const paintMask = async (): Promise<string> => {
       if ((column + row) % 2 === 0) context.fillRect(column * pixelsPerSquare, (MASK.squares - 1 - row) * pixelsPerSquare, pixelsPerSquare, pixelsPerSquare)
     }
   }
+
   return URL.createObjectURL(await canvas.convertToBlob({ type: 'image/png' }))
 }
 
@@ -213,6 +220,7 @@ export const ScatterExample = () => {
   // the forests faintly only then (a hidden layer still loads the source).
   const style = useMemo((): StyleSpecification => {
     const base = rasterBasemapStyle()
+
     return {
       ...base,
       sources: { ...base.sources, landuse: { type: 'geojson', data: LANDUSE } },
@@ -232,21 +240,28 @@ export const ScatterExample = () => {
   // One map shared by both kinds of trees, so the image is decoded once (a <ScatterDensitySource> inside each would read it
   // twice). Left to the garbage collector: it holds no fetch once the image is read.
   const [densityMap, setDensityMap] = useState<ScatterDensityMap | null>(null)
+
   useEffect(() => {
     if (!fromMap) return setDensityMap(null)
+
     let current = true
+
     createMaskUrl().then(
       url => current && setDensityMap(new ScatterDensityMap({ url, bounds: MASK })),
       (error: unknown) => console.error('Scatter example: could not paint the forest mask', error),
     )
+
     return () => void (current = false)
   }, [fromMap])
 
   useEffect(() => {
     if (earth === null || !onModel) return
+
     const anchor = createModel(earth)
+
     earth.add(anchor)
     setModel(anchor)
+
     return () => {
       setModel(null)
       earth.remove(anchor)
@@ -282,6 +297,7 @@ export const ScatterExample = () => {
             options={VIEWS.map(place => ({ value: place.name, label: place.name }))}
             onValueChange={name => {
               const place = VIEWS.find(candidate => candidate.name === name)!
+
               setView(place)
               flyToPlace(earth, place)
             }}

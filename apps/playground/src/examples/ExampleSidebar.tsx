@@ -8,12 +8,16 @@ import { useExampleNavigation } from './navigation'
 
 export const useMediaQuery = (query: string): boolean => {
   const [matches, setMatches] = useState(() => matchMedia(query).matches)
+
   useEffect(() => {
     const list = matchMedia(query)
     const follow = () => setMatches(list.matches)
+
     list.addEventListener('change', follow)
+
     return () => list.removeEventListener('change', follow)
   }, [query])
+
   return matches
 }
 
@@ -46,23 +50,31 @@ export const ExampleSidebar = ({ title, description, panel, footer }: ExampleSid
     setFilterState(value)
   }
   const nav = useRef<HTMLElement>(null)
+
   // After an in-place switch: the list where it was, and the focus on the link just followed.
   useLayoutEffect(() => {
     const list = nav.current
+
     if (list === null) return
+
     const active = list.querySelector<HTMLElement>('a[aria-current="page"]')
+
     // The first time, the open example at the top of the list (its controls below it); after that, where it was.
     if (sidebarMemory.scrollTop === null) list.scrollTop = active === null ? 0 : Math.max(0, active.offsetTop - list.offsetTop - 8)
     else list.scrollTop = sidebarMemory.scrollTop
+
     if (sidebarMemory.refocus && active !== null) {
       active.focus({ preventScroll: true })
       // The list only, not scrollIntoView: that would also scroll the phone's bottom sheet (.example-sheet) to another height
       const top = active.offsetTop - list.offsetTop
+
       if (top < list.scrollTop) list.scrollTop = top
       else if (top + active.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = top + active.offsetHeight - list.clientHeight
     }
+
     sidebarMemory.refocus = false
   }, [])
+
   return (
     // On a phone, `.example-sheet` is the bottom sheet's scroller (examples.css): dragging the card scrolls it between
     // the stops, with the browser's own momentum and snapping. Elsewhere it lays out as if it were not there.
@@ -113,16 +125,21 @@ export const ExampleSidebar = ({ title, description, panel, footer }: ExampleSid
 
 const ExampleFilter = ({ value, onChange }: { value: string; onChange: (value: string) => void }) => {
   const input = useRef<HTMLInputElement>(null)
+
   // `/` jumps to the filter, as on most documentation sites.
   useEffect(() => {
     const focus = (event: KeyboardEvent) => {
       if (event.key !== '/' || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return
+
       event.preventDefault()
       input.current?.focus()
     }
+
     addEventListener('keydown', focus)
+
     return () => removeEventListener('keydown', focus)
   }, [])
+
   return (
     <label className="mx-3 mb-1 flex h-8 items-center gap-2 rounded-md border bg-background/40 px-2.5 text-muted-foreground focus-within:ring-[3px] focus-within:ring-ring/50">
       <Search className="size-3.5" aria-hidden="true" />
@@ -146,13 +163,16 @@ const ExampleList = ({ filter, detail }: { filter: string; detail: ReactNode }) 
   const groups = catalog
     .map(group => ({ ...group, entries: group.entries.filter(entry => query === '' || entry.title.toLowerCase().includes(query)) }))
     .filter(group => group.entries.length > 0)
+
   if (groups.length === 0) return <p className="px-2 pt-4 text-muted-foreground">No example matches “{filter}”.</p>
+
   return groups.map(group => (
     <div key={group.title} className="mt-3.5">
       <h2 className="mb-1 px-2 text-[11.5px] font-medium text-muted-foreground">{group.title}</h2>
       <ul>
         {group.entries.map(entry => {
           const active = entry.example === navigation?.current
+
           return (
             <li key={entry.title} className={cn(active && 'my-1 rounded-lg bg-white/[0.05] ring-1 ring-border')}>
               <ExampleLink entry={entry} active={active} />
@@ -169,12 +189,14 @@ const ExampleList = ({ filter, detail }: { filter: string; detail: ReactNode }) 
 const ExampleLink = memo(({ entry, active }: { entry: CatalogEntry; active: boolean }) => {
   const navigation = useExampleNavigation()
   const href = entryHref(entry)
+
   return (
     <a
       href={href}
       aria-current={active ? 'page' : undefined}
       onClick={event => {
         if (navigation === null || event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return
+
         event.preventDefault()
         sidebarMemory.refocus = true
         navigation.open(entry.example, href)
@@ -189,6 +211,7 @@ const ExampleLink = memo(({ entry, active }: { entry: CatalogEntry; active: bool
     </a>
   )
 })
+
 ExampleLink.displayName = 'ExampleLink'
 
 const ExampleDetail = ({ description, panel, footer }: { description: ReactNode; panel?: ReactNode; footer?: ReactNode }) => {

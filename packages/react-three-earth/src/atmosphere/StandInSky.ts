@@ -38,6 +38,7 @@ const upScratch = /*#__PURE__*/ new Vector3()
 
 const createTexture = (texels: Uint16Array, name: string): DataTexture => {
   const texture = new DataTexture(texels, AZIMUTH_TEXELS, ZENITH_TEXELS, RGBAFormat, HalfFloatType)
+
   texture.name = name
   texture.minFilter = LinearFilter
   texture.magFilter = LinearFilter
@@ -45,11 +46,13 @@ const createTexture = (texels: Uint16Array, name: string): DataTexture => {
   texture.wrapT = ClampToEdgeWrapping
   texture.colorSpace = NoColorSpace
   texture.generateMipmaps = false
+
   return texture
 }
 
 const smoothstepNumber = (edge0: number, edge1: number, value: number): number => {
   const t = Math.min(Math.max((value - edge0) / (edge1 - edge0), 0), 1)
+
   return t * t * (3 - 2 * t)
 }
 
@@ -155,6 +158,7 @@ export class StandInSky {
 
   set enabled(value: boolean) {
     if (value === this.isEnabled) return
+
     this.isEnabled = value
     this.restart()
   }
@@ -183,16 +187,21 @@ export class StandInSky {
    */
   update(cameraPositionModelMeters: Vector3, sunZenithCosine: number, ready: boolean, now = performance.now()): boolean {
     if (this.share.value <= 0) return false
+
     if (ready) {
       // Ready before the stand-in was drawn, or soon after (the cache): straight to the real sky.
       if (this.readyAtMilliseconds === null && (this.shownAtMilliseconds === null || now - this.shownAtMilliseconds < NO_FADE_WITHIN_MILLISECONDS)) {
         this.share.value = 0
+
         return false
       }
+
       this.readyAtMilliseconds ??= now
       this.share.value = Math.max(1 - (now - this.readyAtMilliseconds) / STAND_IN_SKY_FADE_MILLISECONDS, 0)
+
       return this.share.value > 0
     }
+
     this.shownAtMilliseconds ??= now
     const radius = cameraPositionModelMeters.length()
     const altitude = Math.max(radius - this.parameters.bottomRadiusMeters, 0)
@@ -200,11 +209,13 @@ export class StandInSky {
     const altitudeChanged = Math.abs(altitude - filledAltitude) > Math.max(REFILL_ALTITUDE_METERS, filledAltitude * REFILL_ALTITUDE_SHARE)
     const sunChanged = Math.abs(sunZenithCosine - this.filledSunCosine) > REFILL_SUN_COSINE
     const first = this.filledRadiusMeters < 0
+
     if (first || ((altitudeChanged || sunChanged) && now - this.lastFillMilliseconds >= REFILL_INTERVAL_MILLISECONDS)) {
       this.fill(radius, sunZenithCosine)
       this.lastFillMilliseconds = now
       this.refillPending = false
     } else this.refillPending = altitudeChanged || sunChanged
+
     // A refill held back by the interval needs a frame of its own once the interval has passed (on-demand rendering).
     return this.refillPending
   }
@@ -213,6 +224,7 @@ export class StandInSky {
   static sunZenithCosine(cameraPositionMeters: Vector3, ellipsoidRadiiMeters: Vector3, sunDirection: Vector3): number {
     const radii = ellipsoidRadiiMeters
     const up = upScratch.set(cameraPositionMeters.x / radii.x ** 2, cameraPositionMeters.y / radii.y ** 2, cameraPositionMeters.z / radii.z ** 2).normalize()
+
     return Math.min(Math.max(up.dot(sunDirection), -1), 1)
   }
 
@@ -240,10 +252,12 @@ export class StandInSky {
     const bottom = parameters.bottomRadiusMeters
     const top = parameters.topRadiusMeters
     const radius = Math.max(radiusMeters, bottom + 1)
+
     this.filledRadiusMeters = radius
     this.filledSunCosine = sunZenithCosine
     this.radiusKilometers.value = radius / LENGTH_UNIT_METERS
     const sunTransmittance = this.sunTransmittanceScratch
+
     this.lookUpTransmittanceToSun(transmittances, Math.min(radius, top), sunZenithCosine, sunTransmittance)
     this.sunTransmittance.value.fromArray(sunTransmittance)
 
@@ -280,6 +294,7 @@ export class StandInSky {
       let depthR = 0
       let depthG = 0
       let depthB = 0
+
       for (let index = 0; index < VIEW_SAMPLES; index++) {
         const distance = start + (index + 0.5) * step
         const sampleRadius = Math.sqrt(distance * distance + 2 * b * distance + radius * radius)
@@ -288,21 +303,25 @@ export class StandInSky {
         const mie = densities[offset + 1]!
         const ozone = densities[offset + 2]!
         const halfStep = step * 0.5
+
         depthR += (rayleighR * rayleigh + mieExtinctionR * mie + ozoneR * ozone) * halfStep
         depthG += (rayleighG * rayleigh + mieExtinctionG * mie + ozoneG * ozone) * halfStep
         depthB += (rayleighB * rayleigh + mieExtinctionB * mie + ozoneB * ozone) * halfStep
         const transmittanceR = Math.exp(-depthR) * step
         const transmittanceG = Math.exp(-depthG) * step
         const transmittanceB = Math.exp(-depthB) * step
+
         samples.distance[index] = distance
         samples.radius[index] = sampleRadius
         const lookupRadius = Math.min(Math.max(sampleRadius, bottom + 1), top)
         const horizon = this.horizonCosine(lookupRadius)
+
         samples.horizon[index] = horizon
         samples.inverseRange[index] = 1 / (1 - horizon)
         samples.halfWidth[index] = (bottom / lookupRadius) * parameters.sunAngularRadiusRadians
         const radiusTexel = Math.sqrt((lookupRadius - bottom) / (top - bottom)) * (TRANSMITTANCE_RADIUS_TEXELS - 1)
         const tableRow = Math.min(Math.floor(radiusTexel), TRANSMITTANCE_RADIUS_TEXELS - 2)
+
         samples.rowOffset[index] = tableRow * TRANSMITTANCE_COSINE_TEXELS * 3
         samples.rowWeight[index] = radiusTexel - tableRow
         samples.rayleigh[index * 3] = transmittanceR * rayleighR * rayleigh
@@ -315,6 +334,7 @@ export class StandInSky {
         depthG += (rayleighG * rayleigh + mieExtinctionG * mie + ozoneG * ozone) * halfStep
         depthB += (rayleighB * rayleigh + mieExtinctionB * mie + ozoneB * ozone) * halfStep
       }
+
       const groundR = Math.exp(-depthR)
       const groundG = Math.exp(-depthG)
       const groundB = Math.exp(-depthB)
@@ -336,14 +356,18 @@ export class StandInSky {
         let groundLightR = 0
         let groundLightG = 0
         let groundLightB = 0
+
         if (hitsGround) {
           const groundSunCosine = (radius * sunZenithCosine + end * viewSunCosine) / bottom
+
           this.lookUpTransmittanceToSun(transmittances, bottom, groundSunCosine, sunTransmittance)
           const lit = Math.max(groundSunCosine, 0) / Math.PI
+
           groundLightR = albedo.x * lit * solar.x * sunTransmittance[0]! * groundR
           groundLightG = albedo.y * lit * solar.y * sunTransmittance[1]! * groundG
           groundLightB = albedo.z * lit * solar.z * sunTransmittance[2]! * groundB
         }
+
         groundTexels[offset] = DataUtils.toHalfFloat(groundLightR)
         groundTexels[offset + 1] = DataUtils.toHalfFloat(groundLightG)
         groundTexels[offset + 2] = DataUtils.toHalfFloat(groundLightB)
@@ -353,6 +377,7 @@ export class StandInSky {
         texels[offset + 3] = DataUtils.toHalfFloat(groundG)
       }
     }
+
     this.texture.needsUpdate = true
     this.groundTexture.needsUpdate = true
   }
@@ -370,12 +395,15 @@ export class StandInSky {
     let radianceR = 0
     let radianceG = 0
     let radianceB = 0
+
     for (let index = 0; index < VIEW_SAMPLES; index++) {
       // `lookUpTransmittanceToSun`, inlined, with the radius's share computed per row.
       const sampleSunCosine = (radialSun + distance[index]! * viewSunCosine) / radius[index]!
       const aboveHorizon = sampleSunCosine - horizon[index]!
       const halfWidth = halfWidths[index]!
+
       if (aboveHorizon <= -halfWidth) continue
+
       const visibleUnit = Math.min((aboveHorizon + halfWidth) / (2 * halfWidth), 1)
       const visible = visibleUnit * visibleUnit * (3 - 2 * visibleUnit)
       const cosineTexel = Math.sqrt(Math.min(Math.max(aboveHorizon * inverseRange[index]!, 0), 1)) * (TRANSMITTANCE_COSINE_TEXELS - 1)
@@ -389,6 +417,7 @@ export class StandInSky {
       const w01 = (1 - fx) * fy * visible
       const w11 = fx * fy * visible
       const i = index * 3
+
       radianceR +=
         (rayleigh[i]! * rayleighPhase + mie[i]! * miePhase) *
         (transmittances[a]! * w00 + transmittances[a + 3]! * w10 + transmittances[c]! * w01 + transmittances[c + 3]! * w11)
@@ -399,10 +428,13 @@ export class StandInSky {
         (rayleigh[i + 2]! * rayleighPhase + mie[i + 2]! * miePhase) *
         (transmittances[a + 2]! * w00 + transmittances[a + 5]! * w10 + transmittances[c + 2]! * w01 + transmittances[c + 5]! * w11)
     }
+
     const result = this.scatteredScratch
+
     result[0] = radianceR
     result[1] = radianceG
     result[2] = radianceB
+
     return result
   }
 
@@ -410,6 +442,7 @@ export class StandInSky {
 
   protected densityOffset(altitudeMeters: number): number {
     const last = this.densities!.length / 3 - 1
+
     return Math.min(Math.max(Math.round(altitudeMeters / DENSITY_STEP_METERS), 0), last) * 3
   }
 
@@ -417,18 +450,22 @@ export class StandInSky {
     const parameters = this.parameters
     const count = Math.ceil((parameters.topRadiusMeters - parameters.bottomRadiusMeters) / DENSITY_STEP_METERS) + 1
     const densities = new Float32Array(count * 3)
+
     for (let index = 0; index < count; index++) {
       const altitude = index * DENSITY_STEP_METERS
+
       densities[index * 3] = getRayleighDensity(parameters, altitude)
       densities[index * 3 + 1] = getMieDensity(parameters, altitude)
       densities[index * 3 + 2] = getOzoneDensity(parameters, altitude)
     }
+
     return densities
   }
 
   /** The cosine of the horizon's zenith angle at a radius. */
   protected horizonCosine(radiusMeters: number): number {
     const sine = Math.min(this.parameters.bottomRadiusMeters / radiusMeters, 1)
+
     return -Math.sqrt(1 - sine * sine)
   }
 
@@ -437,9 +474,11 @@ export class StandInSky {
     const bottom = parameters.bottomRadiusMeters
     const top = parameters.topRadiusMeters
     const table = new Float32Array(TRANSMITTANCE_RADIUS_TEXELS * TRANSMITTANCE_COSINE_TEXELS * 3)
+
     for (let row = 0; row < TRANSMITTANCE_RADIUS_TEXELS; row++) {
       const radius = bottom + (top - bottom) * (row / (TRANSMITTANCE_RADIUS_TEXELS - 1)) ** 2
       const horizon = this.horizonCosine(radius)
+
       for (let column = 0; column < TRANSMITTANCE_COSINE_TEXELS; column++) {
         const cosine = horizon + (1 - horizon) * (column / (TRANSMITTANCE_COSINE_TEXELS - 1)) ** 2
         const b = radius * cosine
@@ -448,15 +487,19 @@ export class StandInSky {
         let rayleigh = 0
         let mie = 0
         let ozone = 0
+
         for (let index = 0; index <= TRANSMITTANCE_STEPS; index++) {
           const along = index * step
           const offset = this.densityOffset(Math.sqrt(along * along + 2 * b * along + radius * radius) - bottom)
           const weight = index === 0 || index === TRANSMITTANCE_STEPS ? 0.5 : 1
+
           rayleigh += densities[offset]! * weight
           mie += densities[offset + 1]! * weight
           ozone += densities[offset + 2]! * weight
         }
+
         const offset = (row * TRANSMITTANCE_COSINE_TEXELS + column) * 3
+
         for (let channel = 0; channel < 3; channel++) {
           const component = channel === 0 ? 'x' : channel === 1 ? 'y' : 'z'
           const depth =
@@ -464,10 +507,12 @@ export class StandInSky {
               parameters.mieExtinctionPerMeter[component] * mie +
               parameters.ozoneAbsorptionPerMeter[component] * ozone) *
             step
+
           table[offset + channel] = Math.exp(-depth)
         }
       }
     }
+
     return table
   }
 
@@ -486,6 +531,7 @@ export class StandInSky {
     let r = 0
     let g = 0
     let b = 0
+
     if (visible > 0) {
       const radiusTexel = Math.sqrt((radius - bottom) / (top - bottom)) * (TRANSMITTANCE_RADIUS_TEXELS - 1)
       const cosineUnit = Math.min(Math.max((sunZenithCosine - horizon) / (1 - horizon), 0), 1)
@@ -500,10 +546,12 @@ export class StandInSky {
       const w10 = fx * (1 - fy)
       const w01 = (1 - fx) * fy
       const w11 = fx * fy
+
       r = (table[a]! * w00 + table[a + 3]! * w10 + table[c]! * w01 + table[c + 3]! * w11) * visible
       g = (table[a + 1]! * w00 + table[a + 4]! * w10 + table[c + 1]! * w01 + table[c + 4]! * w11) * visible
       b = (table[a + 2]! * w00 + table[a + 5]! * w10 + table[c + 2]! * w01 + table[c + 5]! * w11) * visible
     }
+
     target[0] = r
     target[1] = g
     target[2] = b
@@ -538,6 +586,7 @@ export class StandInSky {
       v.mul((ZENITH_TEXELS - 1) / ZENITH_TEXELS).add(0.5 / ZENITH_TEXELS),
     )
     const texel = texture(this.texture, coordinates).toConst()
+
     return { radiance: texel.rgb, ground: texture(this.groundTexture, coordinates).rgb, transmittance: texel.a }
   }
 
@@ -570,6 +619,7 @@ export class StandInSky {
     const meanDensity = (scaleHeightKilometers: Node<'float'> | number) => {
       const a = startAltitude.div(scaleHeightKilometers).toConst()
       const z = endAltitude.div(scaleHeightKilometers).toConst()
+
       return select(z.sub(a).abs().lessThan(1e-3), exp(a.add(z).mul(-0.5)), exp(a.negate()).sub(exp(z.negate())).div(z.sub(a)))
     }
     const rayleigh = meanDensity(parameters.rayleighScaleHeightMeters / LENGTH_UNIT_METERS)
@@ -585,6 +635,7 @@ export class StandInSky {
       0,
       1,
     )
+
     return { transmittance, radiance: ray.radiance.mul(share).mul(smoothstep(0, 1e-3, length)) }
   }
 

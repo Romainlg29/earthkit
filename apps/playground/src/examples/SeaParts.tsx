@@ -6,6 +6,7 @@ import { elevationAttribution, elevationTilesUrl, useFixtures } from './data'
 /** `?quality=minimal`, `low` or `high` forces the sea's quality level; by default the device decides. */
 export const requestedQuality = (() => {
   const quality = new URLSearchParams(location.search).get('quality')
+
   return quality === 'minimal' || quality === 'low' || quality === 'high' ? quality : 'auto'
 })()
 

@@ -105,6 +105,7 @@ export class PerformanceMonitor {
   /** Marks the end of a frame, after the render is submitted. Ignored when no frame is open. */
   endFrame(now = performance.now()): void {
     if (Number.isNaN(this.currentFrameStart)) return
+
     this.cpuFrameMilliseconds.push(now - this.currentFrameStart)
     this.cpuUpdateMilliseconds.push(this.currentRenderStart - this.currentFrameStart)
     this.currentFrameStart = Number.NaN
@@ -119,6 +120,7 @@ export class PerformanceMonitor {
     const updates = this.cpuUpdateMilliseconds.filter(value => !Number.isNaN(value))
     const updateAverage = updates.length === 0 ? null : average(updates)
     const { render, memory } = this.renderer.info
+
     return {
       framesPerSecond: (this.frameStarts.length * 1000) / this.windowMilliseconds,
       frameIntervalMillisecondsAverage: average(intervals),
@@ -151,33 +153,41 @@ export class PerformanceMonitor {
 
   protected frameIntervals(): number[] {
     const intervals: number[] = []
+
     for (let index = 1; index < this.frameStarts.length; index++) {
       intervals.push(this.frameStarts[index]! - this.frameStarts[index - 1]!)
     }
+
     return intervals
   }
 
   /** Drops samples older than the window. CPU frame times are kept in step with frame starts. */
   protected trim(now: number): void {
     const oldest = now - this.windowMilliseconds
+
     while (this.frameStarts.length > 0 && this.frameStarts[0]! < oldest) this.frameStarts.shift()
+
     while (this.cpuFrameMilliseconds.length > this.frameStarts.length) {
       this.cpuFrameMilliseconds.shift()
       this.cpuUpdateMilliseconds.shift()
     }
+
     while (this.longTaskEnds.length > 0 && this.longTaskEnds[0]! < oldest) this.longTaskEnds.shift()
   }
 
   /** True when the renderer records GPU timestamps (`trackTimestamp: true` and a device that supports them). */
   protected get tracksTimestamps(): boolean {
     const backend = (this.renderer as unknown as { backend?: { trackTimestamp?: boolean } }).backend
+
     return backend?.trackTimestamp === true
   }
 
   protected resolveGpuTimeEveryFewFrames(): void {
     // Asking three without timestamp tracking logs a warning, so only ask when it records them.
     if (!this.tracksTimestamps) return
+
     if (this.gpuResolvePending || ++this.framesSinceGpuResolve < this.gpuResolveIntervalFrames) return
+
     this.framesSinceGpuResolve = 0
     this.gpuResolvePending = true
     this.renderer
@@ -194,7 +204,9 @@ export class PerformanceMonitor {
 
   protected observeLongTasks(): void {
     if (typeof PerformanceObserver === 'undefined') return
+
     if (!PerformanceObserver.supportedEntryTypes?.includes('longtask')) return
+
     this.longTaskObserver = new PerformanceObserver(list => {
       for (const entry of list.getEntries()) this.longTaskEnds.push(entry.startTime + entry.duration)
     })
@@ -204,13 +216,18 @@ export class PerformanceMonitor {
 
 const average = (values: readonly number[]): number => {
   if (values.length === 0) return 0
+
   let sum = 0
+
   for (const value of values) sum += value
+
   return sum / values.length
 }
 
 const maximum = (values: readonly number[]): number => {
   let result = 0
+
   for (const value of values) if (value > result) result = value
+
   return result
 }

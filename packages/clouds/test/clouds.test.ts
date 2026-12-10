@@ -24,6 +24,7 @@ describe('intersectCloudShell', () => {
   it('meets the shell top below a camera above it, looking down', () => {
     const origin = new Vector3(WGS84_EQUATORIAL_RADIUS_METERS + 10_000, 0, 0)
     const hit = intersectCloudShell(origin, new Vector3(-1, 0, 0), radii)
+
     expect(hit?.outside).toBe(true)
     expect(hit?.distance).toBeCloseTo(7000, 3)
   })
@@ -31,12 +32,14 @@ describe('intersectCloudShell', () => {
   it('meets the shell base above a camera under it, looking up', () => {
     const origin = new Vector3(0, 0, WGS84_POLAR_RADIUS_METERS + 100)
     const hit = intersectCloudShell(origin, new Vector3(0, 0, 1), radii)
+
     expect(hit?.outside).toBe(false)
     expect(hit?.distance).toBeCloseTo(2900, 3)
   })
 
   it('misses when looking away from the shell above it', () => {
     const origin = new Vector3(WGS84_EQUATORIAL_RADIUS_METERS + 10_000, 0, 0)
+
     expect(intersectCloudShell(origin, new Vector3(1, 0, 0), radii)).toBeNull()
     expect(intersectCloudShell(new Vector3(WGS84_EQUATORIAL_RADIUS_METERS * 3, 0, 0), new Vector3(0, 1, 0), radii)).toBeNull()
   })
@@ -44,6 +47,7 @@ describe('intersectCloudShell', () => {
   it('follows the ellipsoid: the shell is 21 km lower at the poles', () => {
     const atPole = intersectCloudShell(new Vector3(0, 0, 2e7), new Vector3(0, 0, -1), radii)
     const atEquator = intersectCloudShell(new Vector3(2e7, 0, 0), new Vector3(-1, 0, 0), radii)
+
     expect(atPole!.distance - atEquator!.distance).toBeCloseTo(WGS84_EQUATORIAL_RADIUS_METERS - WGS84_POLAR_RADIUS_METERS, 3)
   })
 })
@@ -67,6 +71,7 @@ describe('cloud optics', () => {
     expect(cloudNearFade(CLOUD_FADE_END_METERS)).toBe(1)
     expect(cloudNearFade(-50_000)).toBe(1)
     const middle = cloudNearFade((CLOUD_FADE_START_METERS + CLOUD_FADE_END_METERS) / 2)
+
     expect(middle).toBeCloseTo(0.5, 5)
   })
 })
@@ -76,12 +81,14 @@ describe('wind', () => {
     const angle = 0.1
     const east = new Vector3(Math.cos(angle), Math.sin(angle), 0)
     const read = noisePointForWind(east, angle, new Vector3())
+
     expect(read.x).toBeCloseTo(1, 12)
     expect(read.y).toBeCloseTo(0, 12)
   })
 
   it('blows by the change of the date, so scrubbing the time of day moves the clouds and scrubbing back returns them', () => {
     const forward = cloudDriftMeters(10, 0.016, 6 * 3600, 0)
+
     expect(forward).toBe(216_000)
     expect(forward + cloudDriftMeters(10, 0.016, -6 * 3600, 0)).toBe(0)
   })
@@ -89,7 +96,9 @@ describe('wind', () => {
   it('blows by the frame time while the date stays, and takes it into account at the next change', () => {
     // A clock ticking once a second at 60 frames per second: 59 frames by frame time, then the tick.
     let free = 0
+
     for (let frame = 0; frame < 59; frame++) free += cloudDriftMeters(10, 1 / 60, null, free)
+
     expect(free).toBeCloseTo(59 / 6, 9)
     expect(free + cloudDriftMeters(10, 1 / 60, 1, free)).toBeCloseTo(10, 9)
     // A pause (a hidden tab) is no frame time.
@@ -100,6 +109,7 @@ describe('wind', () => {
 describe('settings', () => {
   it('fills in the defaults with no input', () => {
     const state = resolveCloudState({})
+
     expect(state).toMatchObject({
       altitudeMeters: 3000,
       coverage: 0.5,
@@ -132,6 +142,7 @@ describe('settings', () => {
     expect(() => new Clouds({ name: '' })).toThrow(/non-empty `name`/)
     expect(() => new Clouds({ quality: 'medium' as 'high' })).toThrow(/quality must be 'auto', 'ultra', 'high' or 'low'/)
     const clouds = new Clouds({ coverage: 0.3 })
+
     expect(() => clouds.setSettings({ coverage: 2 })).toThrow()
     expect(clouds.state.coverage).toBe(0.3)
     clouds.setSettings({ ...clouds.settings, altitudeMeters: 6000 })
