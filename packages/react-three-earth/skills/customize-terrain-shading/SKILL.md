@@ -44,7 +44,7 @@ out of the shader, which compiles faster and runs lighter. With a `roughnessNode
 import { QuantizedMeshSource, Terrain } from '@earthkit/globe/react'
 import { MeshStandardNodeMaterial } from 'three/webgpu'
 
-// Module level: a stable function, so <Terrain> is not rebuilt on every render
+// Called for each tile that loads; an inline function would do too
 const material = () => new MeshStandardNodeMaterial({ color: '#c8c8c8', roughness: 0.9, metalness: 0 })
 
 export function GreyGround() {

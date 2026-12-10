@@ -156,7 +156,8 @@ export const legend = [0, 1000, 2000, 3000, 4000].map(elevation => ({
 ### HIGH: Changing the style every render
 
 `useTerrainStyle` compares the options by value, so an inline object is fine, but each new style is a new material
-factory and reloads every terrain tile. Switch styles on a user action, not per frame. For a smoothly changing
+factory, which only tiles loaded afterwards use: tiles on screen keep the old look, a mixed globe. Remount
+`<Terrain key={style}>` to restyle everything, on a user action, not per frame. For a smoothly changing
 look, write your own material with a TSL `uniform` (`customize-terrain-shading`).
 
 ### HIGH: A MapLibre `color-relief` expression with `['get', …]` or `zoom`
