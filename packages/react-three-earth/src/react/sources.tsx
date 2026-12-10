@@ -16,7 +16,7 @@ import {
 } from '../core/sources.js'
 import type { AttributionTracker } from '../core/attribution.js'
 import type { TransformRequest } from '../vector/MapStyle.js'
-import { StyleLayer as StyleLayerImpl, type StyleLayerOptions } from '../vector/StyleLayer.js'
+import { StyleLayer as StyleLayerImpl, type AnyStyleLayerOptions, type StyleLayerOptions } from '../vector/StyleLayer.js'
 import { GeoJsonSourceContext, ImagerySourceContext, MapStyleSourceContext, TerrainSourceContext, useRegisterSource } from './context.js'
 import { useInstance } from './useInstance.js'
 
@@ -177,21 +177,23 @@ export function MapStyleSource({
   return <MapStyleSourceContext value={source}>{children}</MapStyleSourceContext>
 }
 
-export type StyleLayerProps = StyleLayerOptions
+/** The props of `<StyleLayer>`: `StyleLayerOptions`, a union on `type`. */
+export type StyleLayerProps<Custom extends string = never> = StyleLayerOptions<Custom>
 
 /**
  * A style layer the app adds to its `<MapStyleSource>`, MapLibre style: `<StyleLayer id="hover" type="fill"
  * source="base" sourceLayer="buildings" paint={{ 'fill-color': '#f80' }} />`. Prop changes send only what changed;
  * `beforeId` places it below another layer. Inside a `<GeoJsonSource>`, `source` defaults to it. Wraps the vanilla
- * `StyleLayer`.
+ * `StyleLayer`. A custom layer type is named as the generic argument:
+ * `<StyleLayer<'striped-fill'> id="lake" type="striped-fill" source="base" paint={{ 'striped-fill-color': '#2f7fd8' }} />`.
  */
-export function StyleLayer(layerProps: StyleLayerProps) {
+export function StyleLayer<Custom extends string = never>(layerProps: StyleLayerProps<NoInfer<Custom>>) {
   const source = use(MapStyleSourceContext)
   if (source === null) throw new Error('<StyleLayer> must sit inside <MapStyleSource>.')
   // Inside <GeoJsonSource>, layers read it unless they name another source
   const geoJsonSourceId = use(GeoJsonSourceContext)
-  const props = layerProps.source === undefined && geoJsonSourceId !== null && layerProps.type !== 'background' ? { ...layerProps, source: geoJsonSourceId } : layerProps
-  const layer = useInstance(() => new StyleLayerImpl(props), [props.id])
+  const props: AnyStyleLayerOptions = layerProps.source === undefined && geoJsonSourceId !== null && layerProps.type !== 'background' ? ({ ...layerProps, source: geoJsonSourceId } as AnyStyleLayerOptions) : layerProps
+  const layer = useInstance(() => new StyleLayerImpl<string>(props as StyleLayerOptions<string>), [props.id])
   // A change that does not apply (a `beforeId` naming no layer, for example) is reported as an `error` event
   // on the source rather than thrown, so it cannot take the React tree down.
   const report = (error: unknown) => source.getMapStyle().reportError(error as Error)
@@ -205,7 +207,7 @@ export function StyleLayer(layerProps: StyleLayerProps) {
   }, [layer, source])
   useLayoutEffect(() => {
     try {
-      layer.update(props)
+      layer.update(props as StyleLayerOptions<string>)
     } catch (error) {
       report(error)
     }

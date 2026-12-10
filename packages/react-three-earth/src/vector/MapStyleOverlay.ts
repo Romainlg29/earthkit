@@ -11,6 +11,7 @@ import { setRegionVisibleBalanced } from '../tiles/regionVisibility.js'
 import type { StyleLayerTypeDefinition, StyleLayerTypeRegistry } from '../plugins/styleLayerTypes.js'
 import type { SymbolEffectRegistry } from '../plugins/symbolEffects.js'
 import type { GpuComposedOverlay } from '../tiles/imagery/XYZImageryOverlay.js'
+import type { StyleSpecification } from './styleTypes.js'
 import { createCompositeMaterial, createCustomLayerMaterial, setCustomLayerDrawValues } from './customLayerMaterials.js'
 import { HeatmapLayers } from './heatmap/HeatmapLayers.js'
 import { HEATMAP_LAYER_TYPE } from './heatmap/heatmapWorker.js'
@@ -55,7 +56,7 @@ import {
 
 export interface MapStyleOverlayOptions {
   /** A style URL, the style document itself, or a `MapStyle` shared with other overlays (`MapStyleSource` passes its own). */
-  style: string | object | MapStyle
+  style: string | StyleSpecification | MapStyle
   /** Base URL for relative URLs inside a style passed as an object. Default: the page's URL. */
   baseUrl?: string
   /** 0 to 1. Default: 1. */

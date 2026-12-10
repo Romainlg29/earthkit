@@ -501,7 +501,7 @@ describe('MapStyleOverlay', () => {
 describe('MapStyleSource', () => {
   it('needs exactly one of url and style', () => {
     expect(() => new MapStyleSource({})).toThrow(/either/)
-    expect(() => new MapStyleSource({ url: 'a', style: {} })).toThrow(/either/)
+    expect(() => new MapStyleSource({ url: 'a', style: { version: 8, sources: {}, layers: [] } })).toThrow(/either/)
     expect(new MapStyleSource({ url: 'https://maps.test/style.json' }).createOverlay({ opacity: 0.5 })).toBeInstanceOf(MapStyleOverlay)
   })
 })
