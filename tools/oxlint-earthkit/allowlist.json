@@ -13,7 +13,6 @@
     "apps/playground/tests/run.mjs": 1,
     "apps/playground/tests/selection.mjs": 1,
     "packages/baked-atmosphere/scripts/bake.mjs": 1,
-    "packages/baked-atmosphere/src/index.ts": 1,
     "packages/boats/src/Boat.ts": 1,
     "packages/boats/src/BoatSpray.ts": 1,
     "packages/clouds/src/Clouds.ts": 6,
@@ -93,18 +92,12 @@
     "packages/water/src/waves/WaveMesh.ts": 3,
     "packages/water/src/waves/WaveProbe.ts": 1,
     "packages/water/src/waves/WaveSurface.ts": 3,
-    "packages/water/src/waves/WaveSurfRefraction.ts": 1,
-    "packages/weather/src/react/WeatherProvider.tsx": 1,
-    "scripts/baseline.mjs": 1,
-    "scripts/check-examples.mjs": 1,
-    "scripts/publish.mjs": 1
+    "packages/water/src/waves/WaveSurfRefraction.ts": 1
   },
   "no-abbreviations": {
     "apps/playground/fixtures/quantizedMesh.ts": 5,
     "apps/playground/tests/atmosphere.mjs": 1,
     "apps/playground/tests/run.mjs": 2,
-    "packages/geocoder/src/providers/NominatimProvider.ts": 1,
-    "packages/geocoder/src/providers/PhotonProvider.ts": 2,
     "packages/geocoder/test/providers.test.ts": 2,
     "packages/react-three-earth/src/core/EarthCamera.ts": 1,
     "packages/react-three-earth/src/core/globe/globeMotion.ts": 1,
@@ -119,7 +112,6 @@
     "packages/react-three-earth/test/view.test.ts": 2
   },
   "no-allocation-in-hot-code": {
-    "apps/docs/components/landing/hero-globe.tsx": 1,
     "apps/playground/src/AfterburnerDemo.tsx": 2,
     "apps/playground/src/examples/SeaExample.tsx": 1,
     "apps/playground/src/styleLayers/sdfGlowWorker.js": 41,
@@ -128,14 +120,13 @@
     "packages/react-three-earth/src/tiles/dem/rasterDemWorker.ts": 5,
     "packages/react-three-earth/src/vector/heatmap/heatmapWorker.ts": 37,
     "packages/react-three-earth/src/vector/worker/vectorTileWorker.ts": 48,
-    "packages/scatter/src/placementTask.ts": 84,
+    "packages/scatter/src/placementTask.ts": 79,
     "packages/scatter/src/scatterWorker.ts": 2
   },
   "no-filler-comments": {
     "packages/draw/src/Draw.ts": 9,
     "packages/draw/src/modes/SelectMode.ts": 7,
     "packages/draw/src/transform.ts": 1,
-    "packages/geocoder/src/Geocoder.ts": 5,
     "packages/measure/src/Measure.ts": 4,
     "packages/react-three-earth/src/core/EarthCamera.ts": 1,
     "packages/react-three-earth/src/core/ScreenOverlay.ts": 1
@@ -149,7 +140,6 @@
     "packages/scatter/src/ScatterDensityMap.ts": 1
   },
   "no-new-in-render": {
-    "apps/docs/examples/search-places.tsx": 1,
     "apps/playground/src/examples/ShapesExample.tsx": 7,
     "apps/playground/src/geojson/GeoJsonExample.tsx": 1
   },
@@ -165,8 +155,6 @@
     "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts": 2,
     "packages/react-three-earth/test/vector.test.ts": 3,
     "packages/scatter/src/placementTask.ts": 1,
-    "packages/water/src/waves/surfRefraction.ts": 5,
-    "scripts/baseline.mjs": 2,
-    "scripts/check-examples.mjs": 1
+    "packages/water/src/waves/surfRefraction.ts": 5
   }
 }

@@ -135,6 +135,6 @@ export const resolvePrecipitationSettings = (settings: PrecipitationSettings = {
  * // no-check
  * // Usage sketch: const resolved = { ...DEFAULTS, ...withoutUndefined(settings) }
  */
-export const withoutUndefined = <T extends object>(settings: T): Partial<T> => {
-  return Object.fromEntries(Object.entries(settings).filter(([, value]) => value !== undefined)) as Partial<T>
+export const withoutUndefined = <Settings extends object>(settings: Settings): Partial<Settings> => {
+  return Object.fromEntries(Object.entries(settings).filter(([, value]) => value !== undefined)) as Partial<Settings>
 }

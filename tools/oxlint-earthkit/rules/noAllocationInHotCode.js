@@ -36,6 +36,35 @@ const keyName = node => (node.key?.type === 'Identifier' && !node.computed ? nod
 const concatenates = node =>
   node.operator === '+' && [node.left, node.right].some(side => (side.type === 'Literal' && typeof side.value === 'string') || side.type === 'TemplateLiteral')
 
+/** Whether the right side of a `+=` is a string: a string literal, a template literal or a concatenation (`+=` of numbers is not). */
+const stringOperand = node =>
+  (node.type === 'Literal' && typeof node.value === 'string') || node.type === 'TemplateLiteral' || (node.type === 'BinaryExpression' && concatenates(node))
+
+// `/** @hot */` sits above the statement, member or export that holds the function
+const taggedHot = (node, sourceCode, hotComments) => {
+  for (let current = node; current; current = current.parent) {
+    const text = sourceCode.text
+
+    if (hotComments.some(comment => comment.range[1] <= current.range[0] && text.slice(comment.range[1], current.range[0]).trim() === '')) return true
+
+    if (!/^(?:VariableDeclarator|VariableDeclaration|ExportNamedDeclaration|MethodDefinition|PropertyDefinition|Property)$/.test(current.parent?.type ?? '')) {
+      return false
+    }
+  }
+
+  return false
+}
+
+const isFrameCallback = node => {
+  const { parent } = node
+
+  if (parent.type === 'CallExpression') return parent.arguments[0] === node && frameHooks.has(calleeName(parent.callee) ?? '')
+
+  if (parent.type === 'AssignmentExpression') return parent.right === node && frameHooks.has(calleeName(parent.left) ?? '')
+
+  return /^(?:Property|MethodDefinition|PropertyDefinition)$/.test(parent.type) && parent.value === node && frameHooks.has(keyName(parent) ?? '')
+}
+
 export const noAllocationInHotCode = defineRule(
   'no-allocation-in-hot-code',
   'Hot code (`@hot`, `useFrame`, `onBeforeRender`, worker tasks) allocates nothing per call.',
@@ -46,39 +75,12 @@ export const noAllocationInHotCode = defineRule(
     let hotDepth = 0
     const hotFunctions = new WeakSet()
 
-    // `/** @hot */` sits above the statement, member or export that holds the function
-    const taggedHot = node => {
-      for (let current = node; current; current = current.parent) {
-        const text = sourceCode.text
-
-        if (hotComments.some(comment => comment.range[1] <= current.range[0] && text.slice(comment.range[1], current.range[0]).trim() === '')) return true
-
-        if (
-          !/^(?:VariableDeclarator|VariableDeclaration|ExportNamedDeclaration|MethodDefinition|PropertyDefinition|Property)$/.test(current.parent?.type ?? '')
-        ) {
-          return false
-        }
-      }
-
-      return false
-    }
-
-    const isFrameCallback = node => {
-      const { parent } = node
-
-      if (parent.type === 'CallExpression') return parent.arguments[0] === node && frameHooks.has(calleeName(parent.callee) ?? '')
-
-      if (parent.type === 'AssignmentExpression') return parent.right === node && frameHooks.has(calleeName(parent.left) ?? '')
-
-      return /^(?:Property|MethodDefinition|PropertyDefinition)$/.test(parent.type) && parent.value === node && frameHooks.has(keyName(parent) ?? '')
-    }
-
     const report = (node, what, fix) => context.report({ node, message: `${what} in hot code allocates on every call: ${fix}.` })
 
     const enterFunction = node => {
       if (hotDepth > 0) report(node, 'A closure', 'hoist it to module level, or pass the state in as an argument')
 
-      if (wholeFileHot || isFrameCallback(node) || taggedHot(node)) {
+      if (wholeFileHot || isFrameCallback(node) || taggedHot(node, sourceCode, hotComments)) {
         hotFunctions.add(node)
         hotDepth += 1
       }
@@ -105,8 +107,7 @@ export const noAllocationInHotCode = defineRule(
       ArrayPattern: inHot(node => report(node, 'Array destructuring', 'read the items by index')),
       TemplateLiteral: inHot(node => report(node, 'A template string', 'build the string outside the per-frame path')),
       AssignmentExpression: inHot(
-        node =>
-          node.operator === '+=' && node.right.type !== 'Identifier' && report(node, 'String building with +=', 'build the string outside the per-frame path'),
+        node => node.operator === '+=' && stringOperand(node.right) && report(node, 'String building with +=', 'build the string outside the per-frame path'),
       ),
       BinaryExpression: inHot(node => concatenates(node) && report(node, 'String concatenation', 'build the string outside the per-frame path')),
       NewExpression: inHot(node => {

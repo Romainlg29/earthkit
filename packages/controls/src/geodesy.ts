@@ -44,7 +44,8 @@ const scratch: Geodetic = { longitudeRadians: 0, latitudeRadians: 0, heightMeter
  * console.log(geodetic.heightMeters)
  * ```
  */
-export const geodeticFromCartesian = (position: Vector3, target: Geodetic = { longitudeRadians: 0, latitudeRadians: 0, heightMeters: 0 }): Geodetic => {
+export const geodeticFromCartesian = (position: Vector3, target?: Geodetic): Geodetic => {
+  const output: Geodetic = target ?? { longitudeRadians: 0, latitudeRadians: 0, heightMeters: 0 }
   const { x, y, z } = position
   const horizontal = Math.hypot(x, y)
   const theta = Math.atan2(z * EQUATORIAL_RADIUS_METERS, horizontal * POLAR_RADIUS_METERS)
@@ -56,13 +57,13 @@ export const geodeticFromCartesian = (position: Vector3, target: Geodetic = { lo
   )
   const latitudeSine = Math.sin(latitude)
 
-  target.longitudeRadians = Math.atan2(y, x)
-  target.latitudeRadians = latitude
+  output.longitudeRadians = Math.atan2(y, x)
+  output.latitudeRadians = latitude
   // Stable at the poles, unlike horizontal / cos(latitude) - N.
-  target.heightMeters =
+  output.heightMeters =
     horizontal * Math.cos(latitude) + z * latitudeSine - EQUATORIAL_RADIUS_METERS * Math.sqrt(1 - ECCENTRICITY_SQUARED * latitudeSine * latitudeSine)
 
-  return target
+  return output
 }
 
 /**

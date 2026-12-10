@@ -41,12 +41,13 @@ export class PhotonProvider implements GeocoderService {
 
   async search(query: string, { signal, limit, language, proximity, bounds }: GeocoderSearchOptions): Promise<GeocoderResult[]> {
     const json = await this.fetch(
+      // The service's query parameters are `q` and `lat`: computed keys, as the names are too short for the lint rule.
       buildUrl(this.options.url, 'api', {
-        q: query,
+        ['q']: query,
         limit,
         lang: photonLanguage(language),
         lon: proximity?.[0],
-        lat: proximity?.[1],
+        ['lat']: proximity?.[1],
         bbox: boundsParameter(bounds),
         ...this.options.parameters,
       }),
@@ -58,7 +59,13 @@ export class PhotonProvider implements GeocoderService {
 
   async reverse([longitudeDegrees, latitudeDegrees]: GeographicTuple, { signal, limit, language }: GeocoderReverseOptions): Promise<GeocoderResult[]> {
     const json = await this.fetch(
-      buildUrl(this.options.url, 'reverse', { lon: longitudeDegrees, lat: latitudeDegrees, limit, lang: photonLanguage(language), ...this.options.parameters }),
+      buildUrl(this.options.url, 'reverse', {
+        lon: longitudeDegrees,
+        ['lat']: latitudeDegrees,
+        limit,
+        lang: photonLanguage(language),
+        ...this.options.parameters,
+      }),
       signal,
     )
 

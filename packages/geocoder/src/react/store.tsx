@@ -124,15 +124,15 @@ export const useGeocoder: {
  * }
  * ```
  */
-export const useGeocoderEvent = <T extends keyof GeocoderEventMap>(
-  type: T,
-  handler: (event: GeocoderEventMap[T] & { type: T; target: Geocoder }) => void,
+export const useGeocoderEvent = <EventName extends keyof GeocoderEventMap>(
+  type: EventName,
+  handler: (event: GeocoderEventMap[EventName] & { type: EventName; target: Geocoder }) => void,
 ): void => {
   const geocoder = useGeocoder()
   const onEvent = useEffectEvent(handler)
 
   useEffect(() => {
-    const listener = (event: GeocoderEventMap[T] & { type: T; target: Geocoder }) => onEvent(event)
+    const listener = (event: GeocoderEventMap[EventName] & { type: EventName; target: Geocoder }) => onEvent(event)
 
     geocoder.addEventListener(type, listener as never)
 

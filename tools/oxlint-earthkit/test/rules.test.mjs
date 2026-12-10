@@ -70,6 +70,8 @@ const expected = {
     [14, 1],
     [16, 1],
     [17, 1],
+    [27, 1],
+    [28, 2],
   ].flatMap(([line, count]) => Array.from({ length: count }, () => [line, 'no-allocation-in-hot-code'])),
   'hotTag.ts': [
     [4, 'no-allocation-in-hot-code'],
@@ -106,7 +108,7 @@ for (const [file, pairs] of Object.entries(expected)) {
   void test(file, () => {
     const key = pair => pair.join(' ')
 
-    assert.deepEqual((found.get(file) ?? []).map(key).sort(), pairs.map(key).sort())
+    assert.deepEqual((found.get(file) ?? []).map(pair => key(pair)).sort(), pairs.map(pair => key(pair)).sort())
   })
 }
 

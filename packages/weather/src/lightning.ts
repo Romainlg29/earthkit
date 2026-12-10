@@ -98,12 +98,12 @@ export class LightningSchedule {
   /** Mulberry32: small, fast and the same everywhere. */
   protected random(): number {
     this.state = (this.state + 0x6d2b79f5) >>> 0
-    let t = this.state
+    let mixed = this.state
 
-    t = Math.imul(t ^ (t >>> 15), t | 1)
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    mixed = Math.imul(mixed ^ (mixed >>> 15), mixed | 1)
+    mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), mixed | 61)
 
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296
   }
 }
 

@@ -86,6 +86,7 @@ class TerrainExpressionError extends Error {
 }
 
 const scratchColor = new Color()
+const scratchRgb = new Color()
 
 const parseColor = (text: string, path: string): TerrainColor => {
   // three's parser warns and leaves the colour unchanged on an unknown string: detect that with two starting values.
@@ -110,11 +111,9 @@ const parseColor = (text: string, path: string): TerrainColor => {
 
   scratchColor.setStyle(text, 'srgb')
   // getRGB in sRGB, since setStyle converted to linear working space.
-  const rgb = { r: 0, g: 0, b: 0 }
+  scratchColor.getRGB(scratchRgb, 'srgb')
 
-  scratchColor.getRGB(rgb, 'srgb')
-
-  return [rgb.r, rgb.g, rgb.b]
+  return [scratchRgb.r, scratchRgb.g, scratchRgb.b]
 }
 
 const expectType = (node: TerrainExpressionNode, types: readonly TerrainValueType[], path: string, what: string): void => {
@@ -134,6 +133,19 @@ const outputType = (nodes: readonly TerrainExpressionNode[], path: string, opera
   return first.type
 }
 
+const checkArity = (operator: string, expectedCount: number, actualCount: number, path: string): void => {
+  if (actualCount !== expectedCount) {
+    throw new TerrainExpressionError(`"${operator}" takes ${expectedCount} argument${expectedCount === 1 ? '' : 's'}, got ${actualCount}`, path)
+  }
+}
+
+/** `operands` are the expression's items from index 1, so a child at `index` sits at path index + 1. */
+const parseChild = (operands: readonly TerrainExpression[], index: number, path: string): TerrainExpressionNode =>
+  parseExpressionAt(operands[index]!, `${path}[${index + 1}]`)
+
+const parseChildren = (operands: readonly TerrainExpression[], path: string): TerrainExpressionNode[] =>
+  operands.map((_operand, index) => parseChild(operands, index, path))
+
 /** `items` are the operator's operands: the expression's items from index 1, so a path adds one. */
 const parseStops = (items: readonly TerrainExpression[], start: number, path: string, operator: string): [number, TerrainExpressionNode][] => {
   const stops: [number, TerrainExpressionNode][] = []
@@ -151,13 +163,178 @@ const parseStops = (items: readonly TerrainExpression[], start: number, path: st
 
     if (index + 1 >= items.length) throw new TerrainExpressionError(`stop ${stop} of "${operator}" has no output after it`, path)
 
-    stops.push([stop, parseAt(items[index + 1]!, `${path}[${index + 2}]`)])
+    stops.push([stop, parseExpressionAt(items[index + 1]!, `${path}[${index + 2}]`)])
   }
 
   return stops
 }
 
-const parseAt = (expression: TerrainExpression, path: string): TerrainExpressionNode => {
+const UNARY_MATH_OPERATORS = new Set<string>(['abs', 'sqrt', 'sin', 'cos'])
+const VARIADIC_MATH_OPERATORS = new Set<string>(['+', '*', 'min', 'max'])
+
+const checkMathArity = (operator: MathOperator, operandCount: number, path: string): void => {
+  if (UNARY_MATH_OPERATORS.has(operator)) checkArity(operator, 1, operandCount, path)
+  else if (operator === '-') {
+    if (operandCount !== 1) checkArity(operator, 2, operandCount, path)
+  } else if (VARIADIC_MATH_OPERATORS.has(operator)) {
+    if (operandCount < 2) throw new TerrainExpressionError(`"${operator}" takes 2 or more arguments, got ${operandCount}`, path)
+  } else checkArity(operator, 2, operandCount, path)
+}
+
+const parseMath = (operator: MathOperator, operands: readonly TerrainExpression[], path: string): TerrainExpressionNode => {
+  checkMathArity(operator, operands.length, path)
+
+  const parsed = parseChildren(operands, path)
+
+  parsed.forEach((node, index) => expectType(node, ['number'], `${path}[${index + 1}]`, `an argument of "${operator}"`))
+
+  return { kind: 'math', type: 'number', operator, operands: parsed }
+}
+
+const parseComparison = (operator: ComparisonOperator, operands: readonly TerrainExpression[], path: string): TerrainExpressionNode => {
+  checkArity(operator, 2, operands.length, path)
+  const left = parseChild(operands, 0, path)
+  const right = parseChild(operands, 1, path)
+
+  expectType(left, ['number'], `${path}[1]`, `the left side of "${operator}"`)
+  expectType(right, ['number'], `${path}[2]`, `the right side of "${operator}"`)
+
+  return { kind: 'compare', type: 'boolean', operator, left, right }
+}
+
+const parseLogic = (operator: 'all' | 'any' | '!', operands: readonly TerrainExpression[], path: string): TerrainExpressionNode => {
+  if (operator === '!') checkArity(operator, 1, operands.length, path)
+  else if (operands.length === 0) throw new TerrainExpressionError(`"${operator}" takes 1 or more conditions`, path)
+
+  const parsed = parseChildren(operands, path)
+
+  parsed.forEach((node, index) => expectType(node, ['boolean'], `${path}[${index + 1}]`, `a condition of "${operator}"`))
+
+  return { kind: 'logic', type: 'boolean', operator, operands: parsed }
+}
+
+const parseRgb = (operands: readonly TerrainExpression[], path: string): TerrainExpressionNode => {
+  checkArity('rgb', 3, operands.length, path)
+  const channels = [parseChild(operands, 0, path), parseChild(operands, 1, path), parseChild(operands, 2, path)] as const
+
+  channels.forEach((node, index) => expectType(node, ['number'], `${path}[${index + 1}]`, 'a channel of "rgb" (0 to 255)'))
+
+  return { kind: 'rgb', type: 'color', channels }
+}
+
+const parseCase = (operands: readonly TerrainExpression[], path: string): TerrainExpressionNode => {
+  if (operands.length < 3 || operands.length % 2 === 0) {
+    throw new TerrainExpressionError('"case" takes condition, output pairs and a fallback: ["case", condition, output, …, fallback]', path)
+  }
+
+  const branches: [TerrainExpressionNode, TerrainExpressionNode][] = []
+
+  for (let index = 0; index < operands.length - 1; index += 2) {
+    const condition = parseChild(operands, index, path)
+
+    expectType(condition, ['boolean'], `${path}[${index + 1}]`, 'a condition of "case"')
+    branches.push([condition, parseChild(operands, index + 1, path)])
+  }
+
+  const fallback = parseChild(operands, operands.length - 1, path)
+  const type = outputType([...branches.map(([, output]) => output), fallback], path, 'case')
+
+  return { kind: 'case', type, branches, fallback }
+}
+
+const parseStep = (operands: readonly TerrainExpression[], path: string): TerrainExpressionNode => {
+  if (operands.length < 2 || operands.length % 2 !== 0) {
+    throw new TerrainExpressionError('"step" takes an input, a base output, then stop, output pairs: ["step", ["elevation"], base, 1000, output, …]', path)
+  }
+
+  const input = parseChild(operands, 0, path)
+
+  expectType(input, ['number'], `${path}[1]`, 'the input of "step"')
+  const base = parseChild(operands, 1, path)
+  const stops = parseStops(operands, 2, path, 'step')
+  const type = outputType([base, ...stops.map(([, output]) => output)], path, 'step')
+
+  return { kind: 'step', type, input, base, stops }
+}
+
+/** The exponential base of an `interpolate` expression's first item: 1 for linear. */
+const parseInterpolation = (interpolation: TerrainExpression | undefined, path: string): number => {
+  if (Array.isArray(interpolation) && interpolation[0] === 'linear' && interpolation.length === 1) return 1
+
+  if (
+    Array.isArray(interpolation) &&
+    interpolation[0] === 'exponential' &&
+    interpolation.length === 2 &&
+    typeof interpolation[1] === 'number' &&
+    interpolation[1] > 0
+  ) {
+    return interpolation[1]
+  }
+
+  throw new TerrainExpressionError('"interpolate" takes ["linear"] or ["exponential", base] first (cubic-bezier is not supported)', `${path}[1]`)
+}
+
+const parseInterpolate = (operands: readonly TerrainExpression[], path: string): TerrainExpressionNode => {
+  const exponentialBase = parseInterpolation(operands[0], path)
+
+  if (operands.length < 4 || operands.length % 2 !== 0) {
+    throw new TerrainExpressionError(
+      '"interpolate" takes an interpolation, an input, then stop, output pairs: ["interpolate", ["linear"], ["elevation"], 0, output, 3000, output]',
+      path,
+    )
+  }
+
+  const input = parseChild(operands, 1, path)
+
+  expectType(input, ['number'], `${path}[2]`, 'the input of "interpolate"')
+  const stops = parseStops(operands, 2, path, 'interpolate')
+  const type = outputType(
+    stops.map(([, output]) => output),
+    path,
+    'interpolate',
+  )
+
+  return { kind: 'interpolate', type, exponentialBase, input, stops }
+}
+
+const parseOperator = (operator: string, operands: readonly TerrainExpression[], path: string): TerrainExpressionNode => {
+  if ((TERRAIN_INPUTS as readonly string[]).includes(operator)) {
+    checkArity(operator, 0, operands.length, path)
+
+    return { kind: 'input', type: 'number', name: operator as TerrainInput }
+  }
+
+  if ((MATH_OPERATORS as readonly string[]).includes(operator)) return parseMath(operator as MathOperator, operands, path)
+
+  if ((COMPARISON_OPERATORS as readonly string[]).includes(operator)) {
+    return parseComparison(operator as ComparisonOperator, operands, path)
+  }
+
+  switch (operator) {
+    case 'all':
+    case 'any':
+    case '!':
+      return parseLogic(operator, operands, path)
+    case 'rgb':
+      return parseRgb(operands, path)
+    case 'case':
+      return parseCase(operands, path)
+    case 'step':
+      return parseStep(operands, path)
+    case 'interpolate':
+      return parseInterpolate(operands, path)
+    default:
+      throw new TerrainExpressionError(`unknown operator "${operator}"; supported: ${SUPPORTED}`, path)
+  }
+}
+
+/**
+ * Parses one expression (a number, a boolean, a colour string or an operator array) into its typed node, recursing into the
+ * operands. `path` is the location (`[2][1]`) that an error names.
+ *
+ * @internal
+ */
+export const parseExpressionAt = (expression: TerrainExpression, path: string): TerrainExpressionNode => {
   if (typeof expression === 'number') {
     if (!Number.isFinite(expression)) throw new TerrainExpressionError(`${expression} is not a finite number`, path)
 
@@ -173,138 +350,8 @@ const parseAt = (expression: TerrainExpression, path: string): TerrainExpression
   }
 
   const [operator, ...operands] = expression as [string, ...TerrainExpression[]]
-  const child = (index: number) => parseAt(operands[index]!, `${path}[${index + 1}]`)
-  const arity = (count: number) => {
-    if (operands.length !== count) {
-      throw new TerrainExpressionError(`"${operator}" takes ${count} argument${count === 1 ? '' : 's'}, got ${operands.length}`, path)
-    }
-  }
 
-  if ((TERRAIN_INPUTS as readonly string[]).includes(operator)) {
-    arity(0)
-
-    return { kind: 'input', type: 'number', name: operator as TerrainInput }
-  }
-
-  if ((MATH_OPERATORS as readonly string[]).includes(operator)) {
-    const unary = operator === 'abs' || operator === 'sqrt' || operator === 'sin' || operator === 'cos'
-
-    if (unary) arity(1)
-    else if (operator === '-' && operands.length === 1) {
-      // Negation
-    } else if (operator === '+' || operator === '*' || operator === 'min' || operator === 'max') {
-      if (operands.length < 2) throw new TerrainExpressionError(`"${operator}" takes 2 or more arguments, got ${operands.length}`, path)
-    } else arity(2)
-
-    const parsed = operands.map((_, index) => child(index))
-
-    parsed.forEach((node, index) => expectType(node, ['number'], `${path}[${index + 1}]`, `an argument of "${operator}"`))
-
-    return { kind: 'math', type: 'number', operator: operator as MathOperator, operands: parsed }
-  }
-
-  if ((COMPARISON_OPERATORS as readonly string[]).includes(operator)) {
-    arity(2)
-    const left = child(0)
-    const right = child(1)
-
-    expectType(left, ['number'], `${path}[1]`, `the left side of "${operator}"`)
-    expectType(right, ['number'], `${path}[2]`, `the right side of "${operator}"`)
-
-    return { kind: 'compare', type: 'boolean', operator: operator as ComparisonOperator, left, right }
-  }
-
-  switch (operator) {
-    case 'all':
-    case 'any':
-    case '!': {
-      if (operator === '!') arity(1)
-      else if (operands.length === 0) throw new TerrainExpressionError(`"${operator}" takes 1 or more conditions`, path)
-
-      const parsed = operands.map((_, index) => child(index))
-
-      parsed.forEach((node, index) => expectType(node, ['boolean'], `${path}[${index + 1}]`, `a condition of "${operator}"`))
-
-      return { kind: 'logic', type: 'boolean', operator, operands: parsed }
-    }
-    case 'rgb': {
-      arity(3)
-      const channels = [child(0), child(1), child(2)] as const
-
-      channels.forEach((node, index) => expectType(node, ['number'], `${path}[${index + 1}]`, 'a channel of "rgb" (0 to 255)'))
-
-      return { kind: 'rgb', type: 'color', channels }
-    }
-    case 'case': {
-      if (operands.length < 3 || operands.length % 2 === 0) {
-        throw new TerrainExpressionError('"case" takes condition, output pairs and a fallback: ["case", condition, output, …, fallback]', path)
-      }
-
-      const branches: [TerrainExpressionNode, TerrainExpressionNode][] = []
-
-      for (let index = 0; index < operands.length - 1; index += 2) {
-        const condition = child(index)
-
-        expectType(condition, ['boolean'], `${path}[${index + 1}]`, 'a condition of "case"')
-        branches.push([condition, child(index + 1)])
-      }
-
-      const fallback = child(operands.length - 1)
-      const type = outputType([...branches.map(([, output]) => output), fallback], path, 'case')
-
-      return { kind: 'case', type, branches, fallback }
-    }
-    case 'step': {
-      if (operands.length < 2 || operands.length % 2 !== 0) {
-        throw new TerrainExpressionError('"step" takes an input, a base output, then stop, output pairs: ["step", ["elevation"], base, 1000, output, …]', path)
-      }
-
-      const input = child(0)
-
-      expectType(input, ['number'], `${path}[1]`, 'the input of "step"')
-      const base = child(1)
-      const stops = parseStops(operands, 2, path, 'step')
-      const type = outputType([base, ...stops.map(([, output]) => output)], path, 'step')
-
-      return { kind: 'step', type, input, base, stops }
-    }
-    case 'interpolate': {
-      const interpolation = operands[0]
-      let exponentialBase = 1
-
-      if (Array.isArray(interpolation) && interpolation[0] === 'linear' && interpolation.length === 1) exponentialBase = 1
-      else if (
-        Array.isArray(interpolation) &&
-        interpolation[0] === 'exponential' &&
-        interpolation.length === 2 &&
-        typeof interpolation[1] === 'number' &&
-        interpolation[1] > 0
-      ) {
-        exponentialBase = interpolation[1]
-      } else throw new TerrainExpressionError('"interpolate" takes ["linear"] or ["exponential", base] first (cubic-bezier is not supported)', `${path}[1]`)
-
-      if (operands.length < 4 || operands.length % 2 !== 0) {
-        throw new TerrainExpressionError(
-          '"interpolate" takes an interpolation, an input, then stop, output pairs: ["interpolate", ["linear"], ["elevation"], 0, output, 3000, output]',
-          path,
-        )
-      }
-
-      const input = child(1)
-
-      expectType(input, ['number'], `${path}[2]`, 'the input of "interpolate"')
-      const stops = parseStops(operands, 2, path, 'interpolate')
-      const type = outputType(
-        stops.map(([, output]) => output),
-        path,
-        'interpolate',
-      )
-
-      return { kind: 'interpolate', type, exponentialBase, input, stops }
-    }
-    default:
-      throw new TerrainExpressionError(`unknown operator "${operator}"; supported: ${SUPPORTED}`, path)
-  }
+  return parseOperator(operator, operands, path)
 }
 
 /**
@@ -318,186 +365,13 @@ const parseAt = (expression: TerrainExpression, path: string): TerrainExpression
  * console.log(node.type)
  */
 export const parseTerrainExpression = (expression: TerrainExpression, expectedType: 'number' | 'color' = 'color'): TerrainExpressionNode => {
-  const node = parseAt(expression, '')
+  const node = parseExpressionAt(expression, '')
 
   if (node.type !== expectedType) {
     throw new TerrainExpressionError(`the expression must give a ${expectedType}, but it gives a ${node.type}`, '')
   }
 
   return node
-}
-
-/**
- * Where `x` lies between two interpolation stops: 0 at `low`, 1 at `high`, as MapLibre computes it.
- *
- * @example
- * import { interpolationFactor } from '@earthkit/terrain-style'
- *
- * // Halfway between stops at 0 m and 2000 m on a linear ramp.
- * const factor = interpolationFactor(1000, 0, 2000, 1)
- */
-export const interpolationFactor = (x: number, low: number, high: number, exponentialBase: number): number => {
-  const difference = high - low
-  const progress = x - low
-
-  if (difference === 0) return 0
-
-  if (exponentialBase === 1) return Math.min(Math.max(progress / difference, 0), 1)
-
-  if (exponentialBase > 1) {
-    // (b^progress - 1) / (b^difference - 1), divided through by b^difference: b^difference overflows over metres
-    // (1.5^1000), its inverse only underflows to 0.
-    const inverse = exponentialBase ** -difference
-
-    return Math.min(Math.max((exponentialBase ** (x - high) - inverse) / (1 - inverse), 0), 1)
-  }
-
-  return Math.min(Math.max((exponentialBase ** progress - 1) / (exponentialBase ** difference - 1), 0), 1)
-}
-
-type Value = number | boolean | TerrainColor
-
-const mixValues = (a: Value, b: Value, t: number): Value => {
-  if (typeof a === 'number') return a + ((b as number) - a) * t
-
-  const colorA = a as TerrainColor
-  const colorB = b as TerrainColor
-
-  return [colorA[0] + (colorB[0] - colorA[0]) * t, colorA[1] + (colorB[1] - colorA[1]) * t, colorA[2] + (colorB[2] - colorA[2]) * t]
-}
-
-const evaluateNode = (node: TerrainExpressionNode, inputs: TerrainInputValues): Value => {
-  switch (node.kind) {
-    case 'number':
-    case 'boolean':
-    case 'color':
-      return node.value
-    case 'input':
-      return inputs[node.name]
-    case 'math': {
-      const values = node.operands.map(operand => evaluateNode(operand, inputs) as number)
-
-      switch (node.operator) {
-        case '+':
-          return values.reduce((sum, value) => sum + value, 0)
-        case '-':
-          return values.length === 1 ? -values[0]! : values[0]! - values[1]!
-        case '*':
-          return values.reduce((product, value) => product * value, 1)
-        case '/':
-          return values[0]! / values[1]!
-        case '%':
-          return values[0]! % values[1]!
-        case '^':
-          return values[0]! ** values[1]!
-        case 'min':
-          return Math.min(...values)
-        case 'max':
-          return Math.max(...values)
-        case 'abs':
-          return Math.abs(values[0]!)
-        case 'sqrt':
-          return Math.sqrt(values[0]!)
-        case 'sin':
-          return Math.sin(values[0]!)
-        case 'cos':
-          return Math.cos(values[0]!)
-      }
-
-      break
-    }
-    case 'compare': {
-      const left = evaluateNode(node.left, inputs) as number
-      const right = evaluateNode(node.right, inputs) as number
-
-      switch (node.operator) {
-        case '<':
-          return left < right
-        case '<=':
-          return left <= right
-        case '>':
-          return left > right
-        case '>=':
-          return left >= right
-        case '==':
-          return left === right
-        case '!=':
-          return left !== right
-      }
-
-      break
-    }
-    case 'logic': {
-      const values = node.operands.map(operand => evaluateNode(operand, inputs) as boolean)
-
-      if (node.operator === '!') return !values[0]
-
-      return node.operator === 'all' ? values.every(Boolean) : values.some(Boolean)
-    }
-    case 'rgb': {
-      const [red, green, blue] = node.channels.map(channel => Math.min(Math.max((evaluateNode(channel, inputs) as number) / 255, 0), 1))
-
-      return [red!, green!, blue!]
-    }
-    case 'case': {
-      for (const [condition, output] of node.branches) if (evaluateNode(condition, inputs) as boolean) return evaluateNode(output, inputs)
-
-      return evaluateNode(node.fallback, inputs)
-    }
-    case 'step': {
-      const x = evaluateNode(node.input, inputs) as number
-      let result = node.base
-
-      for (const [stop, output] of node.stops) if (x >= stop) result = output
-
-      return evaluateNode(result, inputs)
-    }
-    case 'interpolate': {
-      const x = evaluateNode(node.input, inputs) as number
-      const { stops } = node
-
-      if (x <= stops[0]![0]) return evaluateNode(stops[0]![1], inputs)
-
-      for (let index = 0; index < stops.length - 1; index++) {
-        const [low, lowOutput] = stops[index]!
-        const [high, highOutput] = stops[index + 1]!
-
-        if (x <= high) {
-          return mixValues(evaluateNode(lowOutput, inputs), evaluateNode(highOutput, inputs), interpolationFactor(x, low, high, node.exponentialBase))
-        }
-      }
-
-      return evaluateNode(stops.at(-1)![1], inputs)
-    }
-  }
-
-  throw new Error('TerrainStyle: unreachable expression node.')
-}
-
-/**
- * The value of an expression at given inputs, on the CPU, exactly as the terrain shader computes it: for legends,
- * tooltips ("what colour is 2500 m at 35°?") and tests. Colours come back as sRGB channels from 0 to 1.
- *
- * @example
- * import { evaluateTerrainExpression } from '@earthkit/terrain-style'
- *
- * const color = evaluateTerrainExpression(['interpolate', ['linear'], ['elevation'], 0, '#4f7f45', 2000, '#c4ad7e'], { elevation: 1000 })
- */
-export const evaluateTerrainExpression = (
-  expression: TerrainExpression | TerrainExpressionNode,
-  inputs: Partial<TerrainInputValues>,
-): number | boolean | TerrainColor => {
-  const node = isParsedTerrainExpression(expression) ? expression : parseAt(expression, '')
-  const values: TerrainInputValues = {
-    elevation: 0,
-    slope: 0,
-    'slope-percent': Math.tan(((inputs.slope ?? 0) * Math.PI) / 180) * 100,
-    aspect: 0,
-    water: 0,
-    ...inputs,
-  }
-
-  return evaluateNode(node, values)
 }
 
 /**

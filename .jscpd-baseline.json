@@ -2,7 +2,6 @@
   "controls/src/PointerLook.ts | react-three-earth/src/core/PointerCameraController.ts": 1,
   "geocoder/src/providers/MapTilerProvider.ts | geocoder/src/providers/PeliasProvider.ts": 1,
   "geocoder/src/providers/MapTilerProvider.ts | geocoder/src/providers/PhotonProvider.ts": 1,
-  "geocoder/src/providers/PeliasProvider.ts | geocoder/src/providers/PhotonProvider.ts": 1,
   "measure/src/modes.ts | measure/src/modes.ts": 1,
   "playground/src/examples/CityExample.tsx | playground/src/examples/CompareExample.tsx": 1,
   "playground/src/examples/CityExample.tsx | playground/src/examples/WorldLabelsExample.tsx": 1,
