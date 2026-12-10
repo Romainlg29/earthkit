@@ -4,6 +4,7 @@ import type { Node, UniformNode } from 'three/webgpu'
 
 import { ScreenEffect, type ScreenEffectOptions } from '../ScreenEffect.js'
 
+/** What a `Vignette` can change while it runs (`setSettings`); a setting left out keeps its value. */
 export interface VignetteSettings {
   /** How dark the corners get: 0 leaves them, 1 makes them black. Default: 0.5. */
   strength?: number
@@ -11,6 +12,9 @@ export interface VignetteSettings {
   start?: number
 }
 
+/**
+ * The options of a `Vignette`: its settings, and the name, order and `active` every screen effect takes.
+ */
 export interface VignetteOptions extends ScreenEffectOptions, VignetteSettings {}
 
 /** The settings a `Vignette` starts from. */
@@ -21,6 +25,8 @@ export const VIGNETTE_DEFAULTS: Readonly<Required<VignetteSettings>> = { strengt
  * changing them rebuilds nothing, except a strength reaching or leaving 0, which adds or drops the pass.
  *
  * @example
+ * import { Vignette } from '@earthkit/postprocessing'
+ *
  * earth.addPlugin(new Vignette({ strength: 0.4 }))
  */
 export class Vignette extends ScreenEffect {

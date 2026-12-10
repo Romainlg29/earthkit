@@ -17,6 +17,11 @@ const SWIRL_PERIOD = 3
  *
  * `FOAM_TEXTURE_CELLS` cells across a tile; every channel tiles seamlessly, and the mipmaps average the pattern away
  * with distance.
+ * @example
+ * import { createFoamTexture } from '@earthkit/water/nodes'
+ *
+ * // Build once and share: the pattern costs about a tenth of a second on the CPU.
+ * const foamTexture = createFoamTexture()
  */
 export const createFoamTexture = (size = FOAM_TEXTURE_SIZE): DataTexture => {
   const texture = new DataTexture(createFoamTextureData(size), size, size, RGBAFormat, UnsignedByteType)
@@ -32,7 +37,12 @@ export const createFoamTexture = (size = FOAM_TEXTURE_SIZE): DataTexture => {
 
 const foamTextureData = new Map<number, Uint8Array>()
 
-/** The foam texture's texels (RGBA, 8 bits), worked out once per size and shared: about a tenth of a second's work. */
+/**
+ * Internal. The foam texture's texels (RGBA, 8 bits), worked out once per size and shared: about a tenth of a second's work.
+ * @example
+ * // no-check
+ * // const texels = createFoamTextureData(256) // RGBA bytes, shared per size
+ */
 export const createFoamTextureData = (size = FOAM_TEXTURE_SIZE): Uint8Array => {
   const cached = foamTextureData.get(size)
   if (cached !== undefined) return cached

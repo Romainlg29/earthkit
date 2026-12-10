@@ -8,6 +8,7 @@ import { asNumber, asString, buildUrl, fetchJson, isRecord, joinDescription, lan
  *
  * @example
  * ```ts
+ * import { type NominatimProviderOptions } from '@earthkit/geocoder'
  * const options: NominatimProviderOptions = { url: 'https://nominatim.openstreetmap.org', email: 'you@example.com' }
  * ```
  */
@@ -30,6 +31,7 @@ export interface NominatimProviderOptions extends HttpProviderOptions {
  *
  * @example
  * ```ts
+ * import { Geocoder, NominatimProvider } from '@earthkit/geocoder'
  * const geocoder = new Geocoder({ provider: new NominatimProvider({ url: 'https://nominatim.openstreetmap.org' }) })
  * ```
  */

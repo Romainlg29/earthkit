@@ -13,6 +13,7 @@ export interface FourierLine {
   element(along: Node<'int'>): Node<'int'>
 }
 
+/** What `fourierPass` takes: the size and layout of the grids, and how it reads and writes their elements. */
 export interface FourierPassOptions {
   /** Elements a line, a power of two of at least 4. */
   size: number
@@ -30,7 +31,14 @@ export interface FourierPassOptions {
   store(position: Node<'int'>, values: Node<'vec4'>[], line: FourierLine): void
 }
 
-/** e^(+2πi j / size) for j below size / 2, as a storage buffer for `fourierPass`. */
+/**
+ * e^(+2πi j / size) for j below size / 2, as a storage buffer for `fourierPass`.
+ * @example
+ * import { createFourierTwiddles } from '@earthkit/water/nodes'
+ *
+ * // One buffer per grid size, shared by every pass of that size.
+ * const twiddles = createFourierTwiddles(256)
+ */
 export const createFourierTwiddles = (size: number): StorageBufferNode<'vec2'> => {
   return instancedArray(Float32Array.from(createFourierPlan(size).twiddles), 'vec2')
 }
@@ -41,6 +49,24 @@ export const createFourierTwiddles = (size: number): StorageBufferNode<'vec2'> =
  * four elements each through two radix-2 stages at once (one alone first when log2(size) is odd), one barrier per pair
  * of stages. The first stage reads in bit-reversed order through `load`, the last hands what it leaves in registers to
  * `store`. A forward transform is the inverse one of the conjugate, conjugated: `load` and `store` conjugate.
+ * @example
+ * import { createFourierTwiddles, fourierPass } from '@earthkit/water/nodes'
+ * import { instancedArray } from 'three/tsl'
+ * import type { Node } from 'three/webgpu'
+ *
+ * const size = 256
+ * const grid = instancedArray(size * size, 'vec4')
+ * // An in-place transform of every row of one grid of complex values.
+ * const rows = fourierPass({
+ *   size,
+ *   horizontal: true,
+ *   twiddles: createFourierTwiddles(size),
+ *   lanes: 1,
+ *   load: (along, line) => [grid.element(line.element(along)) as unknown as Node<'vec4'>],
+ *   store: (position, values, line) => {
+ *     grid.element(line.element(position)).assign(values[0]!)
+ *   },
+ * })
  */
 export const fourierPass = ({ size, layers = 1, horizontal, twiddles, lanes, load, store }: FourierPassOptions): ComputeNode => {
   const stages = createFourierStages(size)
@@ -120,6 +146,11 @@ export interface FourierStage {
 /**
  * The stages of an inverse FFT of `size` on the GPU, a power of two of at least 4: radix 4 (two radix-2 stages per
  * workgroup barrier), with one radix-2 stage first when log2(size) is odd.
+ * @example
+ * import { createFourierStages } from '@earthkit/water/nodes'
+ *
+ * // 256 takes four radix-4 stages; 512 one radix-2 stage first.
+ * const stages = createFourierStages(256)
  */
 export const createFourierStages = (size: number): FourierStage[] => {
   const bits = Math.log2(size)
@@ -170,6 +201,17 @@ export interface IndexArithmetic<T> {
  * What invocation `invocation` (of `size / 4` per line) of a stage reads and writes: four element positions, and the
  * twiddles of `FOURIER_STAGE_STEPS` as indices into e^(+2πi j / size), j below size / 2 (0, the number, is 1). The
  * invocations of a stage share out every position once, and those of the last stage are invocation + k · size / 4.
+ * @example
+ * import { createFourierStages, fourierStageIndices, type IndexArithmetic } from '@earthkit/water/nodes'
+ *
+ * const numbers: IndexArithmetic<number> = {
+ *   add: (value, other) => value + other,
+ *   multiply: (value, factor) => value * factor,
+ *   divide: (value, divisor) => Math.floor(value / divisor),
+ *   modulo: (value, divisor) => value % divisor,
+ * }
+ * // The four elements and three twiddles that invocation 5 handles in the first stage.
+ * const { elements, twiddles } = fourierStageIndices(createFourierStages(256)[0]!, 256, 5, numbers)
  */
 export const fourierStageIndices = <T>(stage: FourierStage, size: number, invocation: T, arithmetic: IndexArithmetic<T>): { elements: T[]; twiddles: Array<T | number> } => {
   const { half } = stage
@@ -199,7 +241,20 @@ export const fourierStageIndices = <T>(stage: FourierStage, size: number, invoca
   }
 }
 
-/** `position` with its log2(size) bits reversed, from the arithmetic alone. */
+/**
+ * `position` with its log2(size) bits reversed, from the arithmetic alone.
+ * @example
+ * import { bitReversed, type IndexArithmetic } from '@earthkit/water/nodes'
+ *
+ * const numbers: IndexArithmetic<number> = {
+ *   add: (value, other) => value + other,
+ *   multiply: (value, factor) => value * factor,
+ *   divide: (value, divisor) => Math.floor(value / divisor),
+ *   modulo: (value, divisor) => value % divisor,
+ * }
+ * // Of 8 elements, position 1 (001) goes to 4 (100).
+ * const position = bitReversed(1, 8, numbers)
+ */
 export const bitReversed = <T>(position: T, size: number, arithmetic: IndexArithmetic<T>): T => {
   const bits = Math.log2(size)
   let reversed: T | null = null

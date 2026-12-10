@@ -68,6 +68,15 @@ export interface SurfRefractionSample {
  * Cost per solve on the default map: 1 + 4 + 384 + 3 dispatches over 36 864 samples (14.2 million sample iterations,
  * and 4 × 192 along the edges), over 12 frames; nothing between solves. One float RGBA texture of 192² (576 KiB) holds
  * the result.
+ * @example
+ * import { Water } from '@earthkit/water'
+ *
+ * const water = new Water({ preset: 'open-ocean', waves: true, waveMesh: true })
+ * earth.addPlugin(water)
+ *
+ * // The mesh owns the solver; it runs while a swell comes in over a coast.
+ * const refraction = water.waveMesh.refraction
+ * const samples = refraction.samples
  */
 export class WaveSurfRefraction {
   /** Samples a side. */

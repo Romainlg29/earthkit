@@ -9,40 +9,66 @@ import type { Node } from 'three/webgpu'
  * (rougher on a steep patch, glossier on a calm one) instead of the cascade's average.
  */
 
-/** Levels of a wave texture's mip chain at `gridSize` texels a side, down to 1 × 1: log2(size) + 1. */
+/**
+ * Internal. Levels of a wave texture's mip chain at `gridSize` texels a side, down to 1 × 1: log2(size) + 1.
+ * @example
+ * // no-check
+ * // const levels = waveMipLevelCount(256) // 9
+ */
 export const waveMipLevelCount = (gridSize: number): number => {
   return Math.floor(Math.log2(gridSize)) + 1
 }
 
-/** Texels a side of level `level` of a wave texture of `gridSize`, at least 1. */
+/**
+ * Internal. Texels a side of level `level` of a wave texture of `gridSize`, at least 1.
+ * @example
+ * // no-check
+ * // const size = waveMipLevelSize(256, 3) // 32
+ */
 export const waveMipLevelSize = (gridSize: number, level: number): number => {
   return Math.max(gridSize >> level, 1)
 }
 
 /**
- * The mip level a pixel spanning `footprintMeters` on the plane reads from a cascade of `texelMeters` texels: log2 of
+ * Internal. The mip level a pixel spanning `footprintMeters` on the plane reads from a cascade of `texelMeters` texels: log2 of
  * the texels it covers, as the hardware chooses it, never below 0.
+ * @example
+ * // no-check
+ * // const level = cascadeMipLevel(footprintMeters, texelMeters)
  */
 export const cascadeMipLevel = (footprintMeters: number, texelMeters: number): number => {
   return Math.max(Math.log2(footprintMeters / texelMeters), 0)
 }
 
-/** `cascadeMipLevel` in a shader. */
+/**
+ * Internal. `cascadeMipLevel` in a shader.
+ * @example
+ * // no-check
+ * // const level = cascadeMipLevelNode(footprintMeters, texelMeters) // nodes in, a float node out
+ */
 export const cascadeMipLevelNode = (footprintMeters: Node<'float'>, texelMeters: Node<'float'>): Node<'float'> => {
   return max(log2(footprintMeters.div(texelMeters)), 0) as unknown as Node<'float'>
 }
 
 /**
- * The slope variance inside a pixel from the filtered moments at mip level `level`: the mean square slope less the
+ * Internal. The slope variance inside a pixel from the filtered moments at mip level `level`: the mean square slope less the
  * square of the mean slope, never negative (half floats round both). Taken in full from level 1 on, and none at level
  * 0, where a pixel covers at most a texel: there, bilinear filtering between neighbours only would make variance of the
  * interpolation, of slopes the drawn normals already resolve.
+ * @example
+ * // no-check
+ * // const variance = filteredSlopeVariance(meanSquareSlope, meanSlopeEast, meanSlopeNorth, level)
  */
 export const filteredSlopeVariance = (meanSquareSlope: number, meanSlopeEast: number, meanSlopeNorth: number, level: number): number => {
   return Math.max(meanSquareSlope - meanSlopeEast * meanSlopeEast - meanSlopeNorth * meanSlopeNorth, 0) * Math.min(Math.max(level, 0), 1)
 }
 
-/** `filteredSlopeVariance` in a shader. */
+/**
+ * Internal. `filteredSlopeVariance` in a shader.
+ * @example
+ * // no-check
+ * // const variance = filteredSlopeVarianceNode(meanSquareSlope, meanSlope, level) // nodes in, a float node out
+ */
 export const filteredSlopeVarianceNode = (meanSquareSlope: Node<'float'>, meanSlope: Node<'vec2'>, level: Node<'float'>): Node<'float'> => {
   return max(meanSquareSlope.sub(dot(meanSlope, meanSlope)), 0).mul(min(max(level, 0), 1)) as unknown as Node<'float'>
 }

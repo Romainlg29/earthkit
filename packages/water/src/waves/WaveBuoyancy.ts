@@ -16,6 +16,7 @@ export interface WaveBuoyancyHull {
   beamMeters: number
 }
 
+/** How a hull follows the sea. */
 export interface WaveBuoyancyOptions {
   /**
    * How long the hull takes to follow the sea, seconds: a heavy boat lags and smooths out the short chop, a light one
@@ -56,6 +57,16 @@ const CORNERS = [
  * the wave mesh draws, a frame or two late.
  *
  * Create it with `water.createBuoyancy(hull)`, which updates it every frame; `dispose` stops it.
+ * @example
+ * import { Water } from '@earthkit/water'
+ *
+ * const water = new Water({ preset: 'open-ocean', waves: true, waveMesh: true })
+ * earth.addPlugin(water)
+ *
+ * const buoyancy = water.createBuoyancy({ position: [0.19, 49.71], headingDegrees: 90, lengthMeters: 11, beamMeters: 3.6 }, { draftMeters: 0.4 })
+ * // Each frame, once `ready`: the keel's height above the ellipsoid, bow up, starboard up.
+ * const { ready, heightMeters, pitchRadians, rollRadians } = buoyancy.state
+ * buoyancy.dispose()
  */
 export class WaveBuoyancy {
   readonly state: WaveBuoyancyState = { heightMeters: 0, pitchRadians: 0, rollRadians: 0, ready: false }
@@ -141,6 +152,11 @@ export class WaveBuoyancy {
 /**
  * A hull's four corners as geographic points: bow port, bow starboard, stern port, stern starboard. Offsets in metres
  * turn into degrees with the ellipsoid's radii of curvature at the hull's latitude.
+ * @example
+ * import { hullCorners } from '@earthkit/water'
+ *
+ * // Bow port, bow starboard, stern port, stern starboard, as [longitudeDegrees, latitudeDegrees].
+ * const corners = hullCorners({ position: [0.19, 49.71], headingDegrees: 90, lengthMeters: 11, beamMeters: 3.6 })
  */
 export const hullCorners = (
   { position: [longitudeDegrees, latitudeDegrees], headingDegrees, lengthMeters, beamMeters }: WaveBuoyancyHull,

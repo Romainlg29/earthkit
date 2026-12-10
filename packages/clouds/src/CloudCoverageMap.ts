@@ -3,6 +3,7 @@ import { DataTexture, LinearFilter, NoColorSpace, RepeatWrapping, ClampToEdgeWra
 /** Which part of a pixel holds the cloud cover. */
 export type CloudCoverageChannel = 'luminance' | 'red' | 'green' | 'blue' | 'alpha'
 
+/** What a `CloudCoverageMap` reads: one global image (`url`) or tiles at one zoom level (`tiles`), and which channel holds the cover. */
 export interface CloudCoverageMapOptions {
   /**
    * One image of the whole globe in plate carrée (equirectangular): longitude -180° to 180° left to right, latitude 90°
@@ -21,6 +22,7 @@ export interface CloudCoverageMapOptions {
   widthPixels?: number
 }
 
+/** Tiles at one zoom level that make a global cloud cover map. */
 export interface CloudCoverageTiles {
   /** URL template with `{z}`, `{x}` and `{y}` (or `{-y}` for rows counted from the south). */
   url: string
@@ -38,7 +40,14 @@ export const CLOUD_COVERAGE_MAXIMUM_TILES = 256
 /** The latitude Web Mercator tiles reach, degrees. */
 const MERCATOR_LATITUDE_LIMIT_DEGREES = 85.0511287798
 
-/** Checks the options, throwing an error that states the fix. */
+/**
+ * Checks the options, throwing an error that states the fix.
+ *
+ * @example
+ * import { validateCloudCoverageMapOptions } from '@earthkit/clouds'
+ *
+ * validateCloudCoverageMapOptions({ url: 'https://example.com/cloud-cover.png', widthPixels: 4096 })
+ */
 export const validateCloudCoverageMapOptions = (options: CloudCoverageMapOptions): void => {
   const { url, tiles, channel = 'luminance', clearValue = 0, overcastValue = 1, widthPixels = 2048 } = options
   if ((url === undefined) === (tiles === undefined)) throw new Error('CloudCoverageMap: pass either `url` (one global image) or `tiles` (a URL template and a zoom), not both or neither.')
@@ -60,12 +69,26 @@ export const validateCloudCoverageMapOptions = (options: CloudCoverageMapOptions
   if (!Number.isInteger(widthPixels) || widthPixels % 2 !== 0 || widthPixels < 64 || widthPixels > 8192) throw new Error(`CloudCoverageMap: \`widthPixels\` must be an even integer from 64 to 8192 (4096 is the safe limit on older phones), got ${String(widthPixels)}.`)
 }
 
-/** How many tiles a zoom level holds in a tiling projection. */
+/**
+ * How many tiles a zoom level holds in a tiling projection.
+ *
+ * @example
+ * import { tileCount } from '@earthkit/clouds'
+ *
+ * const count = tileCount(2, 'EPSG:3857')
+ */
 export const tileCount = (zoom: number, projection: 'EPSG:3857' | 'EPSG:4326'): number => {
   return projection === 'EPSG:3857' ? 4 ** zoom : 2 * 4 ** zoom
 }
 
-/** A tile's URL from the template. */
+/**
+ * A tile's URL from the template (`{-y}` counts rows from the south, so it needs `rows`, the tile rows at the zoom).
+ *
+ * @example
+ * import { tileUrl } from '@earthkit/clouds'
+ *
+ * const url = tileUrl('https://example.com/clouds/{z}/{x}/{y}.png', 2, 1, 0, 4)
+ */
 export const tileUrl = (template: string, zoom: number, x: number, y: number, rows: number): string => {
   return template.replaceAll('{z}', String(zoom)).replaceAll('{x}', String(x)).replaceAll('{-y}', String(rows - 1 - y)).replaceAll('{y}', String(y))
 }
@@ -73,13 +96,25 @@ export const tileUrl = (template: string, zoom: number, x: number, y: number, ro
 /**
  * The Web Mercator row coordinate, 0 at the top (85.05° N) to 1 at the bottom, of a latitude in degrees: where a plate
  * carrée row reads from a Mercator mosaic.
+ *
+ * @example
+ * import { mercatorRowFromLatitude } from '@earthkit/clouds'
+ *
+ * const row = mercatorRowFromLatitude(0)
  */
 export const mercatorRowFromLatitude = (latitudeDegrees: number): number => {
   const latitude = (Math.max(-MERCATOR_LATITUDE_LIMIT_DEGREES, Math.min(MERCATOR_LATITUDE_LIMIT_DEGREES, latitudeDegrees)) * Math.PI) / 180
   return 0.5 - Math.log(Math.tan(Math.PI / 4 + latitude / 2)) / (2 * Math.PI)
 }
 
-/** The coverage, 0 to 1, a channel value means: `clearValue` and below clear, `overcastValue` and above overcast. */
+/**
+ * The coverage, 0 to 1, a channel value means: `clearValue` and below clear, `overcastValue` and above overcast.
+ *
+ * @example
+ * import { coverageFromValue } from '@earthkit/clouds'
+ *
+ * const coverage = coverageFromValue(0.5, 0.2, 0.8)
+ */
 export const coverageFromValue = (value: number, clearValue: number, overcastValue: number): number => {
   return Math.min(Math.max((value - clearValue) / (overcastValue - clearValue), 0), 1)
 }
@@ -91,6 +126,15 @@ export const coverageFromValue = (value: number, clearValue: number, overcastVal
  * when the clouds install it (`clouds.setCoverageMap(map)`); `<CloudCoverageSource>` does both in React.
  *
  * The texture holds the cover in its red channel, 0 to 1. Images from another origin need CORS headers.
+ *
+ * @example
+ * import { CloudCoverageMap, Clouds } from '@earthkit/clouds'
+ *
+ * const clouds = new Clouds()
+ * earth.addPlugin(clouds)
+ * const map = new CloudCoverageMap({ url: 'https://example.com/cloud-cover.png' })
+ * clouds.setCoverageMap(map)
+ * map.load().then(() => console.log(map.coverageAt(48.85, 2.35)))
  */
 export class CloudCoverageMap {
   readonly options: Readonly<CloudCoverageMapOptions>

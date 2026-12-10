@@ -8,6 +8,7 @@ import { asString, buildUrl, featuresOf, fetchJson, joinDescription, languagePar
  *
  * @example
  * ```ts
+ * import { type PeliasProviderOptions } from '@earthkit/geocoder'
  * const options: PeliasProviderOptions = { url: 'https://api.geocode.earth/v1', apiKey: 'YOUR_KEY' }
  * ```
  */
@@ -25,6 +26,7 @@ export interface PeliasProviderOptions extends HttpProviderOptions {
  *
  * @example
  * ```ts
+ * import { Geocoder, PeliasProvider } from '@earthkit/geocoder'
  * const geocoder = new Geocoder({ provider: new PeliasProvider({ url: 'https://api.geocode.earth/v1', apiKey: 'YOUR_KEY' }) })
  * ```
  */

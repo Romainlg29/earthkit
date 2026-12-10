@@ -5,6 +5,8 @@ import { LineStringMode, PolygonMode, type DrawModeContext, type LongitudeLatitu
  *
  * @example
  * ```ts
+ * import { DrawMode } from '@earthkit/draw'
+ * import { isMeasureDrawMode } from '@earthkit/measure'
  * const draws = (mode: DrawMode): string => (isMeasureDrawMode(mode) ? `${mode.livePositions().length} live positions` : 'not a measure mode')
  * ```
  */
@@ -20,6 +22,7 @@ export interface MeasureDrawMode {
  *
  * @example
  * ```ts
+ * import { DistanceMode, isMeasureDrawMode } from '@earthkit/measure'
  * const mode: unknown = new DistanceMode()
  * if (isMeasureDrawMode(mode)) mode.onLiveChange = () => console.log(mode.livePositions())
  * ```
@@ -46,6 +49,8 @@ const relayChanges = (context: DrawModeContext, mode: MeasureDrawMode): DrawMode
  *
  * @example
  * ```ts
+ * import { Measure, DistanceMode, AreaMode } from '@earthkit/measure'
+ * import { StaticMode } from '@earthkit/draw'
  * const measure = new Measure({ modes: [new StaticMode(), new DistanceMode(), new AreaMode()] })
  * measure.setMode('distance')
  * ```
@@ -74,6 +79,8 @@ export class DistanceMode extends LineStringMode implements MeasureDrawMode {
  *
  * @example
  * ```ts
+ * import { Measure, AreaMode } from '@earthkit/measure'
+ * import { StaticMode } from '@earthkit/draw'
  * const measure = new Measure({ modes: [new StaticMode(), new AreaMode()] })
  * measure.setMode('area')
  * ```

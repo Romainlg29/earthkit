@@ -21,6 +21,7 @@ const createMeasureActions = (measure: Measure) => ({
  * (`setMode`, `finish`, `undo`, …) and `instance`, the `Measure` itself.
  * @example
  * ```ts
+ * import { type MeasureStoreState } from '@earthkit/measure/react'
  * const pick = (state: MeasureStoreState) => state.live
  * ```
  */
@@ -30,6 +31,7 @@ export type MeasureStoreState = PluginState<Measure, ReturnType<typeof createMea
  * The props of `<MeasureProvider>`: the `Measure`'s options, read once at mount, and the children.
  * @example
  * ```ts
+ * import { type MeasureProviderProps } from '@earthkit/measure/react'
  * const props: MeasureProviderProps = { keyboard: true }
  * ```
  */
@@ -42,6 +44,9 @@ const measureStore = createPluginStore({ name: 'Measure', hookName: 'useMeasure'
  * `Measure`'s options, read once at mount. Everything under it, inside or outside `<Canvas>`, reads it with `useMeasure`.
  * @example
  * ```tsx
+ * import { useMeasure, MeasureProvider } from '@earthkit/measure/react'
+ * import { EarthProvider, Earth } from '@earthkit/globe/react'
+ * import { Canvas } from '@react-three/fiber'
  * const Readout = () => <output>{useMeasure(state => state.live?.kind ?? 'idle')}</output>
  *
  * const App = () => (
@@ -62,6 +67,8 @@ export const MeasureProvider: (props: MeasureProviderProps) => ReactNode = measu
  * an inline tuple is fine. Works anywhere under the provider, inside or outside the canvas.
  * @example
  * ```tsx
+ * import { useMeasure } from '@earthkit/measure/react'
+ * import { Measure } from '@earthkit/measure'
  * const Toolbar = () => {
  *   const [mode, setMode] = useMeasure(state => [state.mode, state.setMode])
  *   const live = useMeasure(state => state.live)
@@ -83,6 +90,7 @@ const selectMeasurementById = (id: string | null | undefined) => (state: Measure
  * settles (`terrainchange`), so it gets finer as terrain loads. `sampleCount` defaults to 256.
  * @example
  * ```tsx
+ * import { useElevationProfile } from '@earthkit/measure/react'
  * const Profile = ({ selectedId }: { selectedId: string | null }) => {
  *   const profile = useElevationProfile(selectedId, { sampleCount: 128 })
  *   if (profile === null) return null

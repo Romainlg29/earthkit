@@ -8,6 +8,7 @@ import { asNumber, asString, boundsParameter, buildUrl, featuresOf, fetchJson, l
  *
  * @example
  * ```ts
+ * import { type MapTilerProviderOptions } from '@earthkit/geocoder'
  * const options: MapTilerProviderOptions = { url: 'https://api.maptiler.com/geocoding', key: 'YOUR_KEY', countryCodes: ['fr', 'ch'] }
  * ```
  */
@@ -27,6 +28,7 @@ export interface MapTilerProviderOptions extends HttpProviderOptions {
  *
  * @example
  * ```ts
+ * import { Geocoder, MapTilerProvider } from '@earthkit/geocoder'
  * const geocoder = new Geocoder({ provider: new MapTilerProvider({ url: 'https://api.maptiler.com/geocoding', key: 'YOUR_KEY' }) })
  * ```
  */

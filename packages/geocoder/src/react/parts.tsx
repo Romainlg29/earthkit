@@ -12,6 +12,7 @@ export type GeocoderInputProps = Omit<ComponentProps<'input'>, 'value' | 'defaul
  * input's props (your own `onChange` and the other handlers run first).
  * @example
  * ```tsx
+ * import { GeocoderInput } from '@earthkit/geocoder/react'
  * const Search = () => <GeocoderInput placeholder="Search places" className="search" />
  * ```
  */
@@ -88,6 +89,7 @@ export interface GeocoderResultsProps extends Omit<ComponentProps<'ul'>, 'childr
  * each result's content; clicks, hover and `aria-selected` are handled. Unstyled: style the active one with `[aria-selected="true"]`.
  * @example
  * ```tsx
+ * import { GeocoderResults } from '@earthkit/geocoder/react'
  * const Results = () => (
  *   <GeocoderResults className="results">
  *     {result => <><strong>{result.name}</strong> {result.description}</>}

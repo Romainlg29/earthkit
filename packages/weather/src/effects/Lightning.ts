@@ -9,6 +9,7 @@ import { lightningBrightness, LightningSchedule, resolveLightningSettings, type 
 import { withoutUndefined } from '../precipitation.js'
 import { shareBelowCeiling } from './ceiling.js'
 
+/** What `new Lightning(...)` takes: the settings (`LightningSettings`) and the pass's `name`, `order` and `active`. */
 export interface LightningOptions extends ScreenEffectOptions, LightningSettings {}
 
 /** What `Lightning.inspect()` reports, read in `earth.inspect().plugins`. */
@@ -41,9 +42,10 @@ const scratchUp = new Vector3()
  * `PRECIPITATION_MAXIMUM_HEIGHT_METERS` (10 km), where the storm is far below. Its settings are uniforms; at a rate or an
  * intensity of 0 the pass stands by (built in).
  *
- * ```ts
+ * @example
+ * import { Lightning } from '@earthkit/weather/effects'
+ *
  * earth.addPlugin(new Lightning({ flashesPerMinute: 6 }))
- * ```
  */
 export class Lightning extends ScreenEffect {
   protected settingsValue: Required<LightningSettings>

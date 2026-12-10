@@ -37,4 +37,5 @@ export const WATER_PRESETS = {
   coastal: { windSpeedMetersPerSecond: 4, chlorophyllMilligramsPerCubicMeter: 3, salinityPartsPerThousand: 33, fetchKilometers: 30, temperatureCelsius: 16, waves: true, color: null, roughness: null, cloudCover: 0, swell: null },
 } as const satisfies Record<string, WaterPresetValues>
 
+/** The name of a preset in `WATER_PRESETS`: `'map'`, `'calm'`, `'breeze'`, `'open-ocean'`, `'storm'` or `'coastal'`. */
 export type WaterPreset = keyof typeof WATER_PRESETS

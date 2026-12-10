@@ -155,28 +155,6 @@
       }
     },
     {
-      // PR 14: every export carries JSDoc with an @example. Each documenting PR adds its package directories.
-      "files": [
-        "packages/draw/src/**/*.{ts,tsx}",
-        "packages/measure/src/**/*.{ts,tsx}",
-        "packages/geocoder/src/**/*.{ts,tsx}",
-        "packages/compare/src/**/*.{ts,tsx}",
-        "packages/controls/src/**/*.{ts,tsx}"
-      ],
-      "jsPlugins": [{ "name": "jsdoc-js", "specifier": "eslint-plugin-jsdoc" }],
-      "rules": {
-        "jsdoc-js/require-jsdoc": [
-          "error",
-          {
-            "publicOnly": true,
-            "require": { "FunctionDeclaration": true, "ClassDeclaration": true, "ArrowFunctionExpression": true, "FunctionExpression": true },
-            "contexts": ["ExportNamedDeclaration > TSInterfaceDeclaration", "ExportNamedDeclaration > TSTypeAliasDeclaration", "ExportNamedDeclaration > VariableDeclaration"]
-          }
-        ],
-        "jsdoc-js/require-example": ["error", { "exemptedBy": ["internal", "inheritdoc"], "contexts": ["ExportNamedDeclaration > FunctionDeclaration", "ExportNamedDeclaration > ClassDeclaration", "ExportNamedDeclaration > VariableDeclaration"] }]
-      }
-    },
-    {
       "files": [
         "**/*.config.ts",
         "**/*.config.mjs",
@@ -235,6 +213,48 @@
       // The attribution list has no stable id to key on yet
       "files": ["packages/react-three-earth/src/react/AttributionControl.tsx"],
       "rules": { "react/no-array-index-key": "off" }
+    },
+    {
+      // Every export of these packages carries JSDoc, and every exported function, class and component an @example (class members need neither) (the documentation PRs add the rest of the packages)
+      "files": [
+        "packages/water/src/**",
+        "packages/boats/src/**",
+        "packages/clouds/src/**",
+        "packages/scatter/src/**",
+        "packages/weather/src/**",
+        "packages/terrain-style/src/**",
+        "packages/postprocessing/src/**",
+        "packages/baked-atmosphere/src/**",
+        "packages/draw/src/**",
+        "packages/measure/src/**",
+        "packages/geocoder/src/**",
+        "packages/compare/src/**",
+        "packages/controls/src/**"
+      ],
+      "jsPlugins": [{ "name": "jsdoc-js", "specifier": "eslint-plugin-jsdoc" }],
+      "rules": {
+        "jsdoc-js/require-jsdoc": [
+          "error",
+          {
+            "publicOnly": { "esm": true },
+            "require": { "FunctionDeclaration": true, "ClassDeclaration": true, "ArrowFunctionExpression": true, "FunctionExpression": true },
+            "contexts": ["TSInterfaceDeclaration", "TSTypeAliasDeclaration", "TSEnumDeclaration", "ExportNamedDeclaration > VariableDeclaration"]
+          }
+        ],
+        "jsdoc-js/require-example": [
+          "error",
+          {
+            "contexts": [
+              "ExportNamedDeclaration > FunctionDeclaration",
+              "ExportNamedDeclaration > ClassDeclaration",
+              "ExportNamedDeclaration > VariableDeclaration > VariableDeclarator > ArrowFunctionExpression"
+            ],
+            "exemptedBy": ["internal", "inheritdoc"],
+            "checkConstructors": false,
+            "exemptNoArguments": false
+          }
+        ]
+      }
     },
     // Today's offenders of max-lines. This list only shrinks: split a file, then delete its line. Never add one.
     {

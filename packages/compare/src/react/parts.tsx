@@ -29,6 +29,8 @@ const CompareSideLayer = ({ side, ...props }: CompareSideProps & { side: Compare
  * comparison's clip. Its children are imagery sources. Put it inside `<Earth>`, under the `<CompareProvider>`.
  * @example
  * ```tsx
+ * import { CompareBefore } from '@earthkit/compare/react'
+ * import { MapStyleSource } from '@earthkit/globe/react'
  * const Streets = () => (
  *   <CompareBefore>
  *     <MapStyleSource url="https://tiles.openfreemap.org/styles/liberty" />
@@ -43,6 +45,8 @@ export const CompareBefore = (props: CompareSideProps): ReactNode => <CompareSid
  * comparison's clip. Its children are imagery sources. Put it inside `<Earth>`, under the `<CompareProvider>`.
  * @example
  * ```tsx
+ * import { CompareAfter } from '@earthkit/compare/react'
+ * import { RasterTileSource } from '@earthkit/globe/react'
  * const Satellite = () => (
  *   <CompareAfter>
  *     <RasterTileSource url="https://example.com/satellite/{z}/{x}/{y}.jpg" levels={15} />
@@ -64,6 +68,7 @@ export interface CompareHandleProps extends Omit<ComponentProps<'div'>, 'ref'> {
  * are your grip. Put it over the canvas, in the box the canvas fills.
  * @example
  * ```tsx
+ * import { CompareHandle } from '@earthkit/compare/react'
  * // .swiper { left: var(--compare-position) }
  * const Handle = () => <CompareHandle label="Street map and satellite" className="swiper" />
  * ```

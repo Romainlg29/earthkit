@@ -8,6 +8,7 @@ import { asString, boundsParameter, buildUrl, featuresOf, fetchJson, joinDescrip
  *
  * @example
  * ```ts
+ * import { type PhotonProviderOptions } from '@earthkit/geocoder'
  * const options: PhotonProviderOptions = { url: 'https://photon.komoot.io' }
  * ```
  */
@@ -23,6 +24,7 @@ export interface PhotonProviderOptions extends HttpProviderOptions {
  *
  * @example
  * ```ts
+ * import { Geocoder, PhotonProvider } from '@earthkit/geocoder'
  * const geocoder = new Geocoder({ provider: new PhotonProvider({ url: 'https://photon.komoot.io' }) })
  * ```
  */

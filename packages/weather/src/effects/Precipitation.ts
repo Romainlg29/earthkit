@@ -9,6 +9,7 @@ import type { Node } from 'three/webgpu'
 import { CEILING_FADE_METERS, effectiveCeilingMeters, PRECIPITATION_MAXIMUM_HEIGHT_METERS, shareBelowCeiling } from './ceiling.js'
 import { PRECIPITATION_APPEARANCES, precipitationDensity, resolvePrecipitationSettings, withoutUndefined, type PrecipitationSettings } from '../precipitation.js'
 
+/** What `new Precipitation(...)` takes: the settings (`PrecipitationSettings`) and the pass's `name`, `order` and `active`. */
 export interface PrecipitationOptions extends ScreenEffectOptions, PrecipitationSettings {}
 
 /** What `Precipitation.inspect()` reports, read in `earth.inspect().plugins`. */
@@ -56,11 +57,13 @@ const scratchDisplacement = new Vector3()
  * rebuilds nothing; at a rate or an intensity of 0 the pass stands by (built in: skipped by a
  * uniform branch, so rain starts without a shader compile), and every per-frame cost stops.
  *
- * ```ts
+ * @example
+ * import { Weather } from '@earthkit/weather'
+ * import { Precipitation } from '@earthkit/weather/effects'
+ *
  * const rain = new Precipitation({ millimetersPerHour: 6, windSpeedMetersPerSecond: 8 })
  * earth.addPlugin(rain)
- * weather.drivePrecipitation(rain) // or follow a weather
- * ```
+ * new Weather({ preset: 'rain' }).drivePrecipitation(rain) // or follow a weather
  */
 export class Precipitation extends ScreenEffect {
   protected settingsValue: Required<PrecipitationSettings>

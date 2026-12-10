@@ -29,6 +29,7 @@ const createDrawActions = (draw: Draw) => ({
  * `undo`, …) and `instance`, the `Draw` itself.
  * @example
  * ```ts
+ * import { type DrawStoreState } from '@earthkit/draw/react'
  * const pick = (state: DrawStoreState) => state.canFinish
  * ```
  */
@@ -38,6 +39,7 @@ export type DrawStoreState = PluginState<Draw, ReturnType<typeof createDrawActio
  * The props of `<DrawProvider>`: the `Draw`'s options, read once at mount, and the children.
  * @example
  * ```ts
+ * import { type DrawProviderProps } from '@earthkit/draw/react'
  * const props: DrawProviderProps = { keyboard: true }
  * ```
  */
@@ -50,6 +52,10 @@ const drawStore = createPluginStore({ name: 'Draw', hookName: 'useDraw', create:
  * options, read once at mount. Everything under it, inside or outside `<Canvas>`, reads it with `useDraw`.
  * @example
  * ```tsx
+ * import { useDraw, DrawProvider } from '@earthkit/draw/react'
+ * import { type Polygon } from 'geojson'
+ * import { EarthProvider, Earth } from '@earthkit/globe/react'
+ * import { Canvas } from '@react-three/fiber'
  * const Toolbar = () => {
  *   const setMode = useDraw(state => state.setMode)
  *   return <button onClick={() => setMode('polygon')}>Polygon</button>
@@ -73,6 +79,8 @@ export const DrawProvider: (props: DrawProviderProps) => ReactNode = drawStore.P
  * inline tuple is fine. Works anywhere under the provider, inside or outside the canvas.
  * @example
  * ```tsx
+ * import { useDraw } from '@earthkit/draw/react'
+ * import { type Polygon } from 'geojson'
  * const Toolbar = () => {
  *   const [mode, setMode] = useDraw(state => [state.mode, state.setMode])
  *   const canFinish = useDraw(state => state.canFinish)
@@ -96,6 +104,7 @@ export const useDraw: {
  * while mounted. The latest handler is called, so an inline function is free.
  * @example
  * ```tsx
+ * import { useDrawEvent } from '@earthkit/draw/react'
  * const Saver = () => {
  *   useDrawEvent('create', ({ features }) => localStorage.setItem('features', JSON.stringify(features)))
  *   return null

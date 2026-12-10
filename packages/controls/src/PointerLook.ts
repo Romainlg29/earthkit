@@ -6,6 +6,8 @@
  *
  * @example
  * ```ts
+ * import { PointerLook } from '@earthkit/controls'
+ * const canvas = document.createElement('canvas')
  * const look = new PointerLook()
  * look.attach(document.createElement('canvas'))
  * look.detach()

@@ -3,6 +3,7 @@
  *
  * @example
  * ```ts
+ * import { normalizeText } from '@earthkit/geocoder'
  * normalizeText('Genève ') // 'geneve'
  * ```
  */
@@ -23,6 +24,7 @@ const SCORE_ALL_WORDS = 4
  *
  * @example
  * ```ts
+ * import { matchScore, normalizeText } from '@earthkit/geocoder'
  * const score = matchScore(normalizeText('Mont Blanc'), normalizeText('blanc')) // 2: the query starts a word
  * ```
  */

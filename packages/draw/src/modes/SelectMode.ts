@@ -20,6 +20,7 @@ export type GizmoSpace = 'world' | 'local'
  *
  * @example
  * ```ts
+ * import { GIZMO_TOOLS } from '@earthkit/draw'
  * const next = GIZMO_TOOLS[(GIZMO_TOOLS.indexOf('all') + 1) % GIZMO_TOOLS.length]
  * ```
  */
@@ -29,6 +30,7 @@ export const GIZMO_TOOLS: readonly GizmoTool[] = Object.freeze(['all', 'move', '
  *
  * @example
  * ```ts
+ * import { GIZMO_SPACES } from '@earthkit/draw'
  * const spaces = GIZMO_SPACES.map(space => `${space} axes`)
  * ```
  */
@@ -63,6 +65,7 @@ export type ElementMode = 'vertex' | 'edge' | 'face'
  *
  * @example
  * ```ts
+ * import { ELEMENT_MODES } from '@earthkit/draw'
  * const buttons = ELEMENT_MODES.map(mode => `Pick ${mode}s`)
  * ```
  */
@@ -379,6 +382,7 @@ const HALF_ARC_SAMPLES = 24
  *
  * @example
  * ```ts
+ * import { Draw, StaticMode, PolygonMode, SelectMode } from '@earthkit/draw'
  * const draw = new Draw({ modes: [new StaticMode(), new PolygonMode(), new SelectMode({ snapping: true, gizmoSizePixels: 96 })] })
  * draw.setMode('select')
  * ```

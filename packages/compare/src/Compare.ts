@@ -16,6 +16,7 @@ export type CompareSide = 'before' | 'after'
  *
  * @example
  * ```ts
+ * import { Compare } from '@earthkit/compare'
  * const compare = new Compare({ orientation: 'horizontal', positionFraction: 0.3, followPointer: true })
  * ```
  */
@@ -53,6 +54,7 @@ export interface CompareState {
  *
  * @example
  * ```ts
+ * import { Compare } from '@earthkit/compare'
  * const compare = new Compare()
  * const stop = compare.subscribe(state => console.log(state.positionFraction))
  * stop()
@@ -68,6 +70,7 @@ export type CompareInput = 'drag' | 'keyboard' | 'pointer' | 'code'
  *
  * @example
  * ```ts
+ * import { Compare } from '@earthkit/compare'
  * const compare = new Compare()
  * compare.addEventListener('slide', event => console.log(event.positionFraction, event.input))
  * ```
@@ -88,6 +91,7 @@ export interface CompareEventMap {
  *
  * @example
  * ```ts
+ * import { Compare } from '@earthkit/compare'
  * const compare = new Compare()
  * const detach = compare.attachHandle(document.createElement('div'), { label: 'Street map and satellite' })
  * detach()
@@ -103,6 +107,7 @@ export interface AttachHandleOptions {
  *
  * @example
  * ```ts
+ * import { Compare, COMPARE_POSITION_PROPERTY } from '@earthkit/compare'
  * const element = document.createElement('div')
  * new Compare().attachHandle(element)
  * console.log(element.style.getPropertyValue(COMPARE_POSITION_PROPERTY))
@@ -137,6 +142,8 @@ const validateOrientation = (value: CompareOrientation): CompareOrientation => {
  *
  * @example
  * ```ts
+ * import { Imagery, MapStyleSource, RasterTileSource } from '@earthkit/globe'
+ * import { Compare } from '@earthkit/compare'
  * const streets = new Imagery({ sources: [new MapStyleSource({ url: 'https://tiles.openfreemap.org/styles/liberty' })] })
  * const satellite = new Imagery({ sources: [new RasterTileSource({ url: 'https://example.com/satellite/{z}/{x}/{y}.jpg' })] })
  * const compare = new Compare({ before: [streets], after: [satellite] })
@@ -254,6 +261,7 @@ export class Compare extends EventDispatcher<CompareEventMap> implements EarthPl
    *
    * @example
    * ```ts
+   * import { Compare } from '@earthkit/compare'
    * // CSS: #swiper { position: absolute; top: 0; bottom: 0; left: var(--compare-position); }
    * const compare = new Compare()
    * const detach = compare.attachHandle(document.querySelector<HTMLElement>('#swiper')!)

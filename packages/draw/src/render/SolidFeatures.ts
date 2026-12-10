@@ -35,6 +35,8 @@ const SMOOTH_THRESHOLD_DEGREES = 30
  *
  * @example
  * ```ts
+ * import { isSolidFeature } from '@earthkit/draw'
+ * import { createRectangle } from '@earthkit/draw/geometry'
  * isSolidFeature({ ...createRectangle([6.14, 46.2], 20, 30, { heightMeters: 10 }), id: 'box' }) // true
  * ```
  */
@@ -576,6 +578,8 @@ const outlineEdges = (geometry: Polygon | MultiPolygon, mesh: IndexedMesh | null
  *
  * @example
  * ```ts
+ * import { createRectangle, LocalFrame } from '@earthkit/draw/geometry'
+ * import { buildSolidGeometry } from '@earthkit/draw'
  * const box = { ...createRectangle([6.14, 46.2], 20, 30, { heightMeters: 10 }), id: 'box' }
  * const solid = buildSolidGeometry(box, new LocalFrame(6.14, 46.2, 0))
  * ```
@@ -632,6 +636,8 @@ const EDGE_KEY_BASE = 2 ** 26
  *
  * @example
  * ```ts
+ * import { LocalFrame } from '@earthkit/draw/geometry'
+ * import { refineTriangles } from '@earthkit/draw'
  * const frame = new LocalFrame(6.14, 46.2, 0)
  * const positions: Array<[number, number, number]> = [[6.14, 46.2, 0], [6.15, 46.2, 0], [6.14, 46.21, 0]]
  * const local = positions.map(position => frame.toLocal(...position))
@@ -761,6 +767,7 @@ const sameSolidStyle = (a: DrawStyle, b: DrawStyle): boolean => {
  *
  * @example
  * ```ts
+ * import { SolidFeatures } from '@earthkit/draw'
  * const solids = new SolidFeatures(earth)
  * ```
  */

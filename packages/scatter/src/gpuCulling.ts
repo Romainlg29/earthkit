@@ -57,7 +57,13 @@ export interface CullingAttributeNames {
   readonly groundOffset: string
 }
 
-/** A tile's place in a variant's pool. */
+/**
+ * Internal: a tile's place in a variant's pool: its range of objects and its slot in the per-tile arrays.
+ * @example
+ * // no-check
+ * const handle = pool.add(count, source, rebind)
+ * pool.release(handle)
+ */
 export class CullingHandle {
   /** Its range of objects. */
   start = 0
@@ -72,7 +78,15 @@ export class CullingHandle {
   ) {}
 }
 
-/** First-fit allocator of ranges in `[0, capacity)`, merging freed neighbours. */
+/**
+ * Internal: a first-fit allocator of ranges in `[0, capacity)`, merging freed neighbours.
+ * @example
+ * // no-check
+ * const allocator = new RangeAllocator()
+ * allocator.grow(1024)
+ * const start = allocator.allocate(64)
+ * allocator.release(start, 64)
+ */
 export class RangeAllocator {
   /** Free ranges, sorted by start: `[start, size]` pairs. */
   protected free: number[] = []
@@ -148,7 +162,13 @@ export interface CullingUniforms {
 
 const frustum = new Frustum()
 
-/** The culling of one scatter: its pools (one per variant), its frustum, its compute call. */
+/**
+ * Internal: the culling of one scatter: its pools (one per variant), its frustum, its compute call.
+ * @example
+ * // no-check
+ * const culling = new GpuCulling(uniforms, names)
+ * const pool = culling.pool(0, layout)
+ */
 export class GpuCulling {
   readonly pools: (CullingPool | null)[] = []
   /**
@@ -219,7 +239,12 @@ export class GpuCulling {
   }
 }
 
-/** Whether a renderer can cull on the GPU: WebGPU, initialised, with indirect draws that start past the first instance. */
+/**
+ * Internal: whether a renderer can cull on the GPU: WebGPU, initialised, with indirect draws that start past the first instance.
+ * @example
+ * // no-check
+ * const culls = settings.gpuCulling && supportsGpuCulling(renderer)
+ */
 export const supportsGpuCulling = (renderer: WebGPURenderer | undefined): boolean => {
   if (renderer === undefined || !renderer.hasInitialized()) return false
   const backend = renderer.backend as { isWebGPUBackend?: boolean }
@@ -245,7 +270,13 @@ const sameLayout = (first: CullingLayout, second: CullingLayout): boolean => {
 
 type FloatStorage = StorageBufferAttribute | StorageInstancedBufferAttribute
 
-/** One variant's pooled buffers, its tiles' ranges in them, and the kernels that cull them. */
+/**
+ * Internal: one variant's pooled buffers, its tiles' ranges in them, and the kernels that cull them.
+ * @example
+ * // no-check
+ * const pool = culling.pool(variant, layout)
+ * const handle = pool.add(count, source, rebind)
+ */
 export class CullingPool {
   protected readonly objects = new RangeAllocator()
   protected readonly slots = new RangeAllocator()

@@ -58,7 +58,7 @@ export interface WaveShore {
 }
 
 /**
- * A map of the ground under the wave mesh, drawn from above (Crest's "sea floor depth cache"): per texel, whether the
+ * Internal. A map of the ground under the wave mesh, drawn from above (Crest's "sea floor depth cache"): per texel, whether the
  * terrain is water there, the water's level and the seafloor's depth. The mesh reads it to draw only over water, at the
  * water's own level, and to calm its waves in the shallows; the terrain's sea gives way under the mesh by the same map, so
  * the two never leave a gap.
@@ -77,6 +77,9 @@ export interface WaveShore {
  * over the whole square after: twenty-two compute dispatches, after one or two copies of the strips drawn (four with the
  * bathymetry; outside `computeNodes`, so outside `gpuTimes`). Half floats, filtered: two samples a vertex (the ground and
  * the shore). It also keeps the distance and way to the nearest shore, for the surf.
+ * @example
+ * // no-check
+ * // const cache = new WaveDepthCache(waveSurface, 2 * resolution) // made by `WaveMesh`
  */
 export class WaveDepthCache {
   /**

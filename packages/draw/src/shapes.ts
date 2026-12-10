@@ -40,6 +40,7 @@ export interface RoundShapeOptions extends ShapeOptions {
  *
  * @example
  * ```ts
+ * import { destination } from '@earthkit/draw/geometry'
  * const summit = destination([6.14, 46.2], 1000, 90) // 1 km east
  * ```
  */
@@ -59,6 +60,7 @@ export const destination = (origin: readonly number[], distanceMeters: number, b
  *
  * @example
  * ```ts
+ * import { bearingDegrees } from '@earthkit/draw/geometry'
  * const degrees = bearingDegrees([6.14, 46.2], [6.15, 46.2]) // about 90
  * ```
  */
@@ -113,6 +115,7 @@ const polygonFeature = (ring: LongitudeLatitude[], options: ShapeOptions): Shape
  *
  * @example
  * ```ts
+ * import { ellipseRing } from '@earthkit/draw/geometry'
  * const ring = ellipseRing([6.14, 46.2], 200, 100, 45, 32)
  * ```
  */
@@ -132,6 +135,7 @@ export const ellipseRing = (center: LongitudeLatitude, semiMajorAxisMeters: numb
  *
  * @example
  * ```ts
+ * import { createCircle } from '@earthkit/draw/geometry'
  * const pond = createCircle([6.14, 46.2], 50)
  * const silo = createCircle([6.14, 46.2], 5, { heightMeters: 20 }) // a cylinder
  * ```
@@ -148,6 +152,7 @@ export const createCircle = (center: LongitudeLatitude, radiusMeters: number, op
  *
  * @example
  * ```ts
+ * import { createEllipse } from '@earthkit/draw/geometry'
  * const field = createEllipse([6.14, 46.2], 200, 100, { rotationDegrees: 30 })
  * ```
  */
@@ -168,6 +173,7 @@ export const createEllipse = (
  *
  * @example
  * ```ts
+ * import { createRectangle } from '@earthkit/draw/geometry'
  * const lot = createRectangle([6.14, 46.2], 20, 30, { rotationDegrees: 15 })
  * const shed = createRectangle([6.14, 46.2], 6, 4, { heightMeters: 3 }) // a box
  * ```
@@ -193,6 +199,7 @@ export const createRectangle = (
  *
  * @example
  * ```ts
+ * import { createRegularPolygon } from '@earthkit/draw/geometry'
  * const hexagon = createRegularPolygon([6.14, 46.2], 100, 6)
  * ```
  */
@@ -228,6 +235,7 @@ export interface SphereOptions extends SphereMeshOptions {
  *
  * @example
  * ```ts
+ * import { createSphere } from '@earthkit/draw/geometry'
  * const ball = createSphere([6.14, 46.2], 10, { baseHeightMeters: 5 })
  * ```
  */

@@ -27,6 +27,7 @@ export type QueryParameters = Record<string, string | number | boolean | null | 
  *
  * @example
  * ```ts
+ * import { buildUrl } from '@earthkit/geocoder'
  * buildUrl('https://photon.komoot.io/', 'api', { q: 'geneva', limit: 5, lang: undefined }) // 'https://photon.komoot.io/api?q=geneva&limit=5'
  * ```
  */
@@ -44,6 +45,7 @@ export const buildUrl = (base: string, path: string, parameters: QueryParameters
  *
  * @example
  * ```ts
+ * import { fetchJson, buildUrl } from '@earthkit/geocoder'
  * const json = await fetchJson('photon', buildUrl('https://photon.komoot.io', 'api', { q: 'geneva' }), { signal: AbortSignal.timeout(5000) })
  * ```
  */

@@ -19,6 +19,7 @@ let fallbackCounter = 0
  *
  * @example
  * ```ts
+ * import { createFeatureId } from '@earthkit/draw'
  * const id = createFeatureId()
  * ```
  */
@@ -34,6 +35,8 @@ export const createFeatureId = (): string => {
  *
  * @example
  * ```ts
+ * import { FeatureStore } from '@earthkit/draw'
+ * import { type Feature, type Point } from 'geojson'
  * const store = new FeatureStore()
  * store.set([{ type: 'Feature', id: 'home', properties: {}, geometry: { type: 'Point', coordinates: [6.14, 46.2] } }])
  * const stop = store.subscribe(change => console.log(change))
@@ -143,6 +146,9 @@ export const isDrawableFeature = (feature: DrawFeature): boolean => {
  *
  * @example
  * ```ts
+ * import { validateFeature } from '@earthkit/draw'
+ * import { type Feature, type LineString } from 'geojson'
+ * import { error } from 'three'
  * try {
  *   validateFeature({ type: 'Feature', id: 'bad', properties: {}, geometry: { type: 'LineString', coordinates: [[0, 0]] } })
  * } catch (error) {

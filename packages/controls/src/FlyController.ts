@@ -20,6 +20,8 @@ const here: Geodetic = { longitudeRadians: 0, latitudeRadians: 0, heightMeters: 
  *
  * @example
  * ```ts
+ * import { EarthViewControls } from '@earthkit/globe'
+ * import { FlyController } from '@earthkit/controls'
  * const controls = new EarthViewControls(earth, { globe: new FlyController(earth) })
  * controls.keyboard.enabled = false // its arrows would stop the flight's momentum
  * ```

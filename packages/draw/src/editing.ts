@@ -72,6 +72,7 @@ const moved = (original: Position, to: LongitudeLatitude): Position => {
  *
  * @example
  * ```ts
+ * import { createRectangle, featureVertices } from '@earthkit/draw/geometry'
  * const plot = { ...createRectangle([6.14, 46.2], 20, 30), id: 'plot' }
  * const vertices = featureVertices(plot)
  * ```
@@ -87,6 +88,7 @@ export const featureVertices = (feature: DrawFeature): FeatureVertex[] => {
  *
  * @example
  * ```ts
+ * import { createRectangle, featureMidpoints } from '@earthkit/draw/geometry'
  * const plot = { ...createRectangle([6.14, 46.2], 20, 30), id: 'plot' }
  * const midpoints = featureMidpoints(plot)
  * ```
@@ -114,6 +116,7 @@ export const featureMidpoints = (feature: DrawFeature): FeatureMidpoint[] => {
  *
  * @example
  * ```ts
+ * import { createRectangle, moveVertex } from '@earthkit/draw/geometry'
  * const plot = { ...createRectangle([6.14, 46.2], 20, 30), id: 'plot' }
  * const edited = moveVertex(plot, { ring: 0, index: 0 }, [6.1401, 46.2001])
  * ```
@@ -134,6 +137,7 @@ export const moveVertex = (feature: DrawFeature, path: VertexPath, position: Lon
  *
  * @example
  * ```ts
+ * import { createRectangle, moveVertices } from '@earthkit/draw/geometry'
  * const plot = { ...createRectangle([6.14, 46.2], 20, 30), id: 'plot' }
  * const edited = moveVertices(plot, [{ ring: 0, index: 0 }, { ring: 0, index: 1 }], [6.14, 46.2], [6.141, 46.201])
  * ```
@@ -162,6 +166,7 @@ export const moveVertices = (feature: DrawFeature, paths: readonly VertexPath[],
  *
  * @example
  * ```ts
+ * import { createRectangle, offsetVertices, LocalFrame } from '@earthkit/draw/geometry'
  * const plot = { ...createRectangle([6.14, 46.2], 20, 30), id: 'plot' }
  * const edited = offsetVertices(plot, [{ ring: 0, index: 0 }], [5, 0, 0], new LocalFrame(6.14, 46.2, 0))
  * ```
@@ -196,6 +201,7 @@ export const offsetVertices = (feature: DrawFeature, paths: readonly VertexPath[
  *
  * @example
  * ```ts
+ * import { createRectangle, featureMidpoints, insertVertex } from '@earthkit/draw/geometry'
  * const plot = { ...createRectangle([6.14, 46.2], 20, 30), id: 'plot' }
  * const [midpoint] = featureMidpoints(plot)
  * const edited = midpoint === undefined ? plot : insertVertex(plot, midpoint.path, midpoint.position)
@@ -220,6 +226,7 @@ export const insertVertex = (feature: DrawFeature, path: VertexPath, position: L
  *
  * @example
  * ```ts
+ * import { createRectangle, removeVertex } from '@earthkit/draw/geometry'
  * const plot = { ...createRectangle([6.14, 46.2], 20, 30), id: 'plot' }
  * const edited = removeVertex(plot, { ring: 0, index: 0 }) // null when too few vertices would remain
  * ```
@@ -240,6 +247,7 @@ export const removeVertex = (feature: DrawFeature, path: VertexPath): DrawFeatur
  *
  * @example
  * ```ts
+ * import { createRectangle, translateFeature } from '@earthkit/draw/geometry'
  * const plot = { ...createRectangle([6.14, 46.2], 20, 30), id: 'plot' }
  * const moved = translateFeature(plot, [6.14, 46.2], [6.141, 46.2])
  * ```
@@ -353,6 +361,7 @@ export const groundBoxWithinReach = (box: GroundBox, ground: LongitudeLatitude, 
  *
  * @example
  * ```ts
+ * import { createRectangle, hitFeature } from '@earthkit/draw/geometry'
  * const plot = { ...createRectangle([6.14, 46.2], 20, 30), id: 'plot' }
  * const hit = hitFeature(plot, {
  *   ground: [6.14, 46.2],

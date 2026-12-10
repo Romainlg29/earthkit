@@ -17,6 +17,10 @@ const look = { xPixels: 0, yPixels: 0 }
  *
  * @example
  * ```ts
+ * import { PerspectiveCamera } from 'three'
+ * import { LookController } from '@earthkit/controls'
+ * import { Camera } from 'three'
+ * const camera = new PerspectiveCamera()
  * class SlideController extends LookController {
  *   speedMetersPerSecond = 3
  *   protected move(camera: Camera, deltaSeconds: number): void {

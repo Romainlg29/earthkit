@@ -17,6 +17,7 @@ export type LocalPoint = [east: number, north: number, up: number]
  *
  * @example
  * ```ts
+ * import { LocalFrame } from '@earthkit/draw/geometry'
  * const frame = new LocalFrame(6.14, 46.2, 0)
  * const [east, north, up] = frame.toLocal(6.141, 46.201, 0)
  * const [longitude, latitude] = frame.toGeographic(east, north, up)

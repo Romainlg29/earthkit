@@ -9,6 +9,9 @@ import { useState } from 'react'
  *
  * @example
  * ```tsx
+ * import { useCameraController } from '@earthkit/controls/react'
+ * import { FlyController } from '@earthkit/controls'
+ * import { EarthControls, EarthControlsBoxZoom } from '@earthkit/globe/react'
  * const Controls = () => {
  *   const fly = useCameraController(earth => new FlyController(earth))
  *   return <EarthControls globe={fly}><EarthControlsBoxZoom /></EarthControls>

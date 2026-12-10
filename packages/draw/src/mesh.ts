@@ -42,6 +42,7 @@ export type MeshGeometry = MultiPolygon & { readonly [meshBrand]: true }
  *
  * @example
  * ```ts
+ * import { wallMesh, isMeshGeometry } from '@earthkit/draw/geometry'
  * const wall = wallMesh([[6.14, 46.2], [6.141, 46.2]], 0, 5)
  * isMeshGeometry(wall) // true
  * ```
@@ -77,6 +78,7 @@ const isSteepFace = (polygon: readonly Position[][]): boolean => {
  *
  * @example
  * ```ts
+ * import { createRectangle, isMeshFeature, meshTop } from '@earthkit/draw/geometry'
  * const box = { ...createRectangle([6.14, 46.2], 20, 30, { heightMeters: 10 }), id: 'box' }
  * if (isMeshFeature(box)) console.log(meshTop(box.geometry))
  * ```
@@ -90,6 +92,7 @@ export const isMeshFeature = (feature: Pick<DrawFeature, 'geometry'>): feature i
  *
  * @example
  * ```ts
+ * import { openRing } from '@earthkit/draw/geometry'
  * openRing([[0, 0], [1, 0], [1, 1], [0, 0]]) // [[0, 0], [1, 0], [1, 1]]
  * ```
  */
@@ -117,6 +120,7 @@ const positionHash = (position: Position): number => {
  *
  * @example
  * ```ts
+ * import { meshFaces, prismMesh } from '@earthkit/draw/geometry'
  * const faces = meshFaces(prismMesh([[[0, 0], [0.0002, 0], [0.0002, 0.0002], [0, 0.0002]]], 0, 10)) // six faces
  * ```
  */
@@ -129,6 +133,7 @@ export const meshFaces = (geometry: MultiPolygon): Position[][][] => {
  *
  * @example
  * ```ts
+ * import { indexMesh, prismMesh } from '@earthkit/draw/geometry'
  * const mesh = indexMesh(prismMesh([[[0, 0], [0.0002, 0], [0.0002, 0.0002], [0, 0.0002]]], 0, 10))
  * console.log(mesh.vertices.length) // 8
  * ```
@@ -159,6 +164,7 @@ export const indexMesh = (geometry: MultiPolygon): IndexedMesh => {
  *
  * @example
  * ```ts
+ * import { indexMesh, prismMesh, meshFromIndexed } from '@earthkit/draw/geometry'
  * const mesh = indexMesh(prismMesh([[[0, 0], [0.0002, 0], [0.0002, 0.0002], [0, 0.0002]]], 0, 10))
  * const geometry = meshFromIndexed(mesh)
  * ```
@@ -172,6 +178,7 @@ export const meshFromIndexed = (mesh: IndexedMesh): MultiPolygon => {
  *
  * @example
  * ```ts
+ * import { indexMesh, prismMesh, meshEdges } from '@earthkit/draw/geometry'
  * const mesh = indexMesh(prismMesh([[[0, 0], [0.0002, 0], [0.0002, 0.0002], [0, 0.0002]]], 0, 10))
  * const edges = meshEdges(mesh) // 12
  * ```
@@ -203,6 +210,7 @@ export const meshEdges = (mesh: IndexedMesh): Array<[number, number]> => {
  *
  * @example
  * ```ts
+ * import { indexMesh, prismMesh, isClosedMesh } from '@earthkit/draw/geometry'
  * const mesh = indexMesh(prismMesh([[[0, 0], [0.0002, 0], [0.0002, 0.0002], [0, 0.0002]]], 0, 10))
  * isClosedMesh(mesh) // true
  * ```
@@ -241,6 +249,7 @@ const meshFrame = (vertices: readonly Position[]): LocalFrame => {
  *
  * @example
  * ```ts
+ * import { indexMesh, prismMesh, meshVolume } from '@earthkit/draw/geometry'
  * const mesh = indexMesh(prismMesh([[[0, 0], [0.0002, 0], [0.0002, 0.0002], [0, 0.0002]]], 0, 10))
  * const cubicMeters = meshVolume(mesh)
  * ```
@@ -267,6 +276,7 @@ export const meshVolume = (mesh: IndexedMesh): number => {
  *
  * @example
  * ```ts
+ * import { newellNormal } from '@earthkit/draw/geometry'
  * const normal = newellNormal([[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]]) // [0, 0, 2]
  * ```
  */
@@ -290,6 +300,7 @@ export const newellNormal = (ring: readonly LocalPoint[]): LocalPoint => {
  *
  * @example
  * ```ts
+ * import { indexMesh, prismMesh, meshSharpEdges } from '@earthkit/draw/geometry'
  * const mesh = indexMesh(prismMesh([[[0, 0], [0.0002, 0], [0.0002, 0.0002], [0, 0.0002]]], 0, 10))
  * const outline = meshSharpEdges(mesh, 45)
  * ```
@@ -338,6 +349,7 @@ const dot = (a: readonly number[], b: readonly number[]): number => {
  *
  * @example
  * ```ts
+ * import { meshAltitudeRange, prismMesh } from '@earthkit/draw/geometry'
  * const range = meshAltitudeRange(prismMesh([[[0, 0], [0.0002, 0], [0.0002, 0.0002], [0, 0.0002]]], 0, 10)) // 0 to 10
  * ```
  */
@@ -365,6 +377,7 @@ const LEVEL_TOLERANCE_METERS = 1e-6
  *
  * @example
  * ```ts
+ * import { meshTop, prismMesh } from '@earthkit/draw/geometry'
  * const top = meshTop(prismMesh([[[0, 0], [0.0002, 0], [0.0002, 0.0002], [0, 0.0002]]], 0, 10)) // { topMeters: 10, belowMeters: 0 }
  * ```
  */
@@ -384,6 +397,7 @@ export const meshTop = (geometry: MultiPolygon): { topMeters: number; belowMeter
  *
  * @example
  * ```ts
+ * import { setMeshTop, prismMesh } from '@earthkit/draw/geometry'
  * const taller = setMeshTop(prismMesh([[[0, 0], [0.0002, 0], [0.0002, 0.0002], [0, 0.0002]]], 0, 10), 25)
  * ```
  */
@@ -439,6 +453,7 @@ const requireHeight = (name: string, heightMeters: number): void => {
  *
  * @example
  * ```ts
+ * import { prismMesh } from '@earthkit/draw/geometry'
  * const prism = prismMesh([[[0, 0], [0.0002, 0], [0.0002, 0.0002], [0, 0.0002]]], 0, 10) // 10 m tall from the ellipsoid
  * ```
  */
@@ -478,6 +493,7 @@ export const prismMesh = (rings: readonly (readonly Position[])[], baseOf: BaseH
  *
  * @example
  * ```ts
+ * import { wallMesh } from '@earthkit/draw/geometry'
  * const wall = wallMesh([[6.14, 46.2], [6.141, 46.2]], 0, 3)
  * ```
  */
@@ -507,6 +523,7 @@ export interface SphereMeshOptions {
  *
  * @example
  * ```ts
+ * import { sphereMesh } from '@earthkit/draw/geometry'
  * const ball = sphereMesh([6.14, 46.2], 10, 15, { segments: 32, rings: 16 })
  * ```
  */

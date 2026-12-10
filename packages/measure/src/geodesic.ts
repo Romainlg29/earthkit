@@ -16,6 +16,7 @@ const LONGITUDE_UNROLLED = geographiclib.Geodesic.LATITUDE | geographiclib.Geode
  *
  * @example
  * ```ts
+ * import { geodesicDistanceMeters } from '@earthkit/measure'
  * const geneva = [6.14, 46.2]
  * const paris = [2.35, 48.86]
  * geodesicDistanceMeters(geneva, paris) // about 411 000
@@ -30,6 +31,7 @@ export const geodesicDistanceMeters = (from: readonly number[], to: readonly num
  *
  * @example
  * ```ts
+ * import { segmentLengthsMeters } from '@earthkit/measure'
  * const geneva = [6.14, 46.2]
  * const paris = [2.35, 48.86]
  * const [first, second] = segmentLengthsMeters([geneva, paris, [2.35, 51.5]])
@@ -46,6 +48,7 @@ export const segmentLengthsMeters = (positions: readonly (readonly number[])[]):
  *
  * @example
  * ```ts
+ * import { pathLengthMeters } from '@earthkit/measure'
  * const geneva = [6.14, 46.2]
  * const paris = [2.35, 48.86]
  * const totalMeters = pathLengthMeters([geneva, paris, [2.35, 51.5]])
@@ -73,6 +76,7 @@ export const withoutClosingPosition = <T extends readonly number[]>(ring: readon
  *
  * @example
  * ```ts
+ * import { ringAreaSquareMeters } from '@earthkit/measure'
  * const areaSquareMeters = ringAreaSquareMeters([[0, 0], [0.1, 0], [0.1, 0.1], [0, 0.1]])
  * ```
  */
@@ -90,6 +94,7 @@ export const ringAreaSquareMeters = (ring: readonly (readonly number[])[]): numb
  *
  * @example
  * ```ts
+ * import { polygonAreaSquareMeters } from '@earthkit/measure'
  * const outer = [[0, 0], [0.2, 0], [0.2, 0.2], [0, 0.2], [0, 0]]
  * const hole = [[0.05, 0.05], [0.1, 0.05], [0.1, 0.1], [0.05, 0.1], [0.05, 0.05]]
  * const areaSquareMeters = polygonAreaSquareMeters([outer, hole])
@@ -107,6 +112,7 @@ export const polygonAreaSquareMeters = (rings: readonly (readonly (readonly numb
  *
  * @example
  * ```ts
+ * import { ringPerimeterMeters } from '@earthkit/measure'
  * const perimeterMeters = ringPerimeterMeters([[0, 0], [0.1, 0], [0.1, 0.1], [0, 0.1]])
  * ```
  */
@@ -122,6 +128,7 @@ export const ringPerimeterMeters = (ring: readonly (readonly number[])[]): numbe
  *
  * @example
  * ```ts
+ * import { geodesicPointAt } from '@earthkit/measure'
  * const geneva = [6.14, 46.2]
  * const paris = [2.35, 48.86]
  * const [longitude, latitude] = geodesicPointAt(geneva, paris, 100_000)
@@ -156,6 +163,7 @@ const positionAlong = (line: ReturnType<typeof inverseLine>): (distanceMeters: n
  *
  * @example
  * ```ts
+ * import { geodesicMidpoint } from '@earthkit/measure'
  * const geneva = [6.14, 46.2]
  * const paris = [2.35, 48.86]
  * const middle = geodesicMidpoint(geneva, paris)
@@ -175,6 +183,7 @@ export const geodesicMidpoint = (from: readonly number[], to: readonly number[])
  *
  * @example
  * ```ts
+ * import { densifyPath } from '@earthkit/measure'
  * const geneva = [6.14, 46.2]
  * const paris = [2.35, 48.86]
  * const smooth = densifyPath([geneva, paris], 10_000)
@@ -211,6 +220,7 @@ export const densifyPath = (positions: readonly (readonly number[])[], spacingMe
  *
  * @example
  * ```ts
+ * import { ringLabelPosition } from '@earthkit/measure'
  * const labelAt = ringLabelPosition([[0, 0], [0.1, 0], [0.1, 0.1], [0, 0.1]])
  * ```
  */

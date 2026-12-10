@@ -5,6 +5,9 @@
  *
  * @example
  * ```ts
+ * import { KeyState } from '@earthkit/controls'
+ * import { is } from '@react-three/fiber'
+ * const canvas = document.createElement('canvas')
  * const keys = new KeyState()
  * keys.attach(document.createElement('canvas'))
  * const forward = keys.axis('KeyW', 'KeyS') // 1 while W is held, -1 while S is

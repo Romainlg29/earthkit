@@ -25,6 +25,7 @@ export type DrawFeatureInput = FeatureCollection<DrawGeometry> | ReadonlyArray<O
  *
  * @example
  * ```ts
+ * import { Draw } from '@earthkit/draw'
  * const draw = new Draw({ mode: 'static', keyboard: true, style: { lineColor: '#38bdf8' } })
  * ```
  */
@@ -117,6 +118,7 @@ const INVALIDATE_PADDING_DEGREES = 0.5
  *
  * @example
  * ```ts
+ * import { Draw } from '@earthkit/draw'
  * const draw = new Draw()
  * const polygonButton = document.createElement('button')
  * const finishButton = document.createElement('button')

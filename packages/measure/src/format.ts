@@ -6,6 +6,7 @@ export type UnitSystem = 'metric' | 'imperial'
  *
  * @example
  * ```ts
+ * import { formatLength } from '@earthkit/measure'
  * const label = formatLength(1234, { unitSystem: 'imperial', locale: 'en-US', significantDigits: 2 })
  * ```
  */
@@ -32,6 +33,7 @@ const SQUARE_METERS_PER_SQUARE_MILE = METERS_PER_MILE * METERS_PER_MILE
  *
  * @example
  * ```ts
+ * import { formatLength } from '@earthkit/measure'
  * formatLength(850) // '850 m'
  * formatLength(1234) // '1.23 km'
  * formatLength(1234, { unitSystem: 'imperial' }) // '4,049 ft'
@@ -55,6 +57,7 @@ export const formatLength = (lengthMeters: number, { unitSystem = 'metric', loca
  *
  * @example
  * ```ts
+ * import { formatArea } from '@earthkit/measure'
  * formatArea(950) // '950 m²'
  * formatArea(42_000) // '4.2 ha'
  * ```

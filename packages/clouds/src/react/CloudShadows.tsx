@@ -7,9 +7,13 @@ import { CloudsContext } from './context.js'
  * many noise reads per lit pixel as the clouds take per sky pixel. On while mounted (it needs an atmosphere);
  * unmounting turns it off with a uniform, the shadow staying registered.
  * @example
- * <Clouds coverage={0.6}>
- *   <CloudShadows />
- * </Clouds>
+ * import { CloudShadows, Clouds } from '@earthkit/clouds/react'
+ *
+ * const View = () => (
+ *   <Clouds coverage={0.6}>
+ *     <CloudShadows />
+ *   </Clouds>
+ * )
  */
 export const CloudShadows = (): null => {
   const clouds = use(CloudsContext)

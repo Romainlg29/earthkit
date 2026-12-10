@@ -7,6 +7,9 @@ import { MathUtils, Vector3, type Camera } from 'three'
  *
  * @example
  * ```ts
+ * import { PerspectiveCamera } from 'three'
+ * import { type HeadingPitch, orientCamera } from '@earthkit/controls'
+ * const camera = new PerspectiveCamera()
  * const view: HeadingPitch = { headingRadians: Math.PI / 2, pitchRadians: -0.3 }
  * orientCamera(camera, view.headingRadians, view.pitchRadians)
  * ```
@@ -27,6 +30,9 @@ const cameraUp = new Vector3()
  *
  * @example
  * ```ts
+ * import { PerspectiveCamera } from 'three'
+ * import { MAXIMUM_LOOK_PITCH_RADIANS, readHeadingPitch } from '@earthkit/controls'
+ * const camera = new PerspectiveCamera()
  * const pitchRadians = Math.min(MAXIMUM_LOOK_PITCH_RADIANS, readHeadingPitch(camera).pitchRadians + 0.1)
  * ```
  */
@@ -38,6 +44,9 @@ export const MAXIMUM_LOOK_PITCH_RADIANS = MathUtils.degToRad(89)
  *
  * @example
  * ```ts
+ * import { PerspectiveCamera } from 'three'
+ * import { readHeadingPitch, orientCamera } from '@earthkit/controls'
+ * const camera = new PerspectiveCamera()
  * const { headingRadians, pitchRadians } = readHeadingPitch(camera)
  * orientCamera(camera, headingRadians + 0.1, pitchRadians)
  * ```
@@ -60,6 +69,9 @@ export const readHeadingPitch = (camera: Camera, target: HeadingPitch = { headin
  *
  * @example
  * ```ts
+ * import { PerspectiveCamera } from 'three'
+ * import { orientCamera } from '@earthkit/controls'
+ * const camera = new PerspectiveCamera()
  * // Looking east, a little down.
  * orientCamera(camera, Math.PI / 2, -0.2)
  * ```
@@ -74,6 +86,10 @@ export const orientCamera = (camera: Camera, headingRadians: number, pitchRadian
  *
  * @example
  * ```ts
+ * import { PerspectiveCamera } from 'three'
+ * import { Vector3 } from 'three'
+ * import { localFrameAt } from '@earthkit/controls'
+ * const camera = new PerspectiveCamera()
  * const east = new Vector3()
  * const north = new Vector3()
  * const up = new Vector3()

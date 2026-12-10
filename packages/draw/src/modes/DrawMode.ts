@@ -71,6 +71,7 @@ export interface DrawModeStatus {
  *
  * @example
  * ```ts
+ * import { Draw, IDLE_STATUS } from '@earthkit/draw'
  * const idle = new Draw().getState().drawing === IDLE_STATUS.drawing
  * ```
  */
@@ -81,6 +82,7 @@ export const IDLE_STATUS: DrawModeStatus = Object.freeze({ drawing: false, verte
  *
  * @example
  * ```ts
+ * import { Draw, NO_FEATURE_IDS } from '@earthkit/draw'
  * const draw = new Draw()
  * const nothingSelected = draw.getState().selectedIds === NO_FEATURE_IDS
  * ```
@@ -92,6 +94,7 @@ export const NO_FEATURE_IDS: readonly string[] = Object.freeze([])
  *
  * @example
  * ```ts
+ * import { hitTolerancePixels } from '@earthkit/draw'
  * const tolerancePixels = hitTolerancePixels('touch') // 22
  * ```
  */
@@ -109,6 +112,7 @@ export const hitTolerancePixels = (pointerType: string): number => {
  *
  * @example
  * ```ts
+ * import { DrawMode, type DrawPointerEvent, Draw, StaticMode } from '@earthkit/draw'
  * class DotMode extends DrawMode {
  *   readonly name = 'dot'
  *   override click(event: DrawPointerEvent): boolean {
@@ -228,6 +232,7 @@ export abstract class DrawMode {
  *
  * @example
  * ```ts
+ * import { Draw, StaticMode, PointMode } from '@earthkit/draw'
  * const draw = new Draw({ modes: [new StaticMode(), new PointMode()], mode: 'static' })
  * ```
  */

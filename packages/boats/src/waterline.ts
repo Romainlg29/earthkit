@@ -31,7 +31,15 @@ export const BOAT_WATERLINE_MAXIMUM_ENTRANCE_SHARE = 0.4
 /** Stations a measured waterline holds unless told otherwise. */
 export const BOAT_WATERLINE_STATIONS = 64
 
-/** A waterline from its half-widths at evenly spaced stations, `sternForwardMeters` to `stemForwardMeters`. */
+/**
+ * A waterline from its half-widths at evenly spaced stations, `sternForwardMeters` to `stemForwardMeters`.
+ *
+ * @example
+ * import { createWaterline } from '@earthkit/boats/hull'
+ *
+ * // A box 10 m long and 4 m wide, at three stations.
+ * const waterline = createWaterline(-5, 5, new Float32Array([2, 2, 2]))
+ */
 export const createWaterline = (sternForwardMeters: number, stemForwardMeters: number, halfWidthMeters: Float32Array): HullWaterline => {
   if (halfWidthMeters.length < 2) throw new Error(`createWaterline: pass at least two half-widths, got ${halfWidthMeters.length}.`)
   if (!(stemForwardMeters > sternForwardMeters)) throw new Error(`createWaterline: the stem (${stemForwardMeters} m) must lie ahead of the stern's end (${sternForwardMeters} m).`)
@@ -48,6 +56,11 @@ export const createWaterline = (sternForwardMeters: number, stemForwardMeters: n
 /**
  * The waterline a hull's size gives without a model: its full beam aft, narrowing as a parabola to a point at the bow
  * over its front `BOAT_BOW_ENTRANCE_SHARE`, the length centred on the hull's centre.
+ *
+ * @example
+ * import { waterlineFromShape } from '@earthkit/boats/hull'
+ *
+ * const waterline = waterlineFromShape({ lengthMeters: 12, beamMeters: 4 })
  */
 export const waterlineFromShape = (shape: Pick<HullShape, 'lengthMeters' | 'beamMeters'>, stations = 33): HullWaterline => {
   const { lengthMeters, beamMeters } = shape
@@ -61,7 +74,15 @@ export const waterlineFromShape = (shape: Pick<HullShape, 'lengthMeters' | 'beam
   return createWaterline(-lengthMeters / 2, lengthMeters / 2, halfWidths)
 }
 
-/** A waterline's half-width `forwardMeters` ahead of the hull's centre, metres: 0 beyond its ends. */
+/**
+ * A waterline's half-width `forwardMeters` ahead of the hull's centre, metres: 0 beyond its ends.
+ *
+ * @example
+ * import { waterlineFromShape, waterlineHalfWidthAt } from '@earthkit/boats/hull'
+ *
+ * const waterline = waterlineFromShape({ lengthMeters: 12, beamMeters: 4 })
+ * const halfWidthMeters = waterlineHalfWidthAt(waterline, 3)
+ */
 export const waterlineHalfWidthAt = (waterline: HullWaterline, forwardMeters: number): number => {
   const { sternForwardMeters, stemForwardMeters, halfWidthMeters } = waterline
   if (forwardMeters < sternForwardMeters || forwardMeters > stemForwardMeters) return 0
@@ -78,6 +99,16 @@ const scratchMatrix = new Matrix4()
  * (for a boat, `boat.hull` at its draft: x starboard, y forward, z up, the keel at 0), in `root`'s own frame (its own
  * transform left out, so a hull pitched or rolled measures the same). Hidden meshes are skipped. Null when no mesh
  * reaches the plane. It reads every vertex once: measure when the model changes, not every frame.
+ *
+ * @example
+ * import { measureWaterline } from '@earthkit/boats/hull'
+ * import { BoxGeometry, Group, Mesh } from 'three'
+ *
+ * const hull = new Group()
+ * const box = new Mesh(new BoxGeometry(4, 12, 2))
+ * box.position.z = 0.5
+ * hull.add(box)
+ * const waterline = measureWaterline(hull, 0.6)
  */
 export const measureWaterline = (root: Object3D, heightMeters: number, stations = BOAT_WATERLINE_STATIONS): HullWaterline | null => {
   if (!Number.isInteger(stations) || stations < 2) throw new Error(`measureWaterline: stations must be a whole number of at least 2, got ${stations}.`)

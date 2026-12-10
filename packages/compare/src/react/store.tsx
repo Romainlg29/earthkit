@@ -19,6 +19,7 @@ const createCompareActions = (compare: Compare) => ({
  * `before`, `after`), its setters and `instance`, the `Compare` itself.
  * @example
  * ```ts
+ * import { type CompareStoreState } from '@earthkit/compare/react'
  * const pick = (state: CompareStoreState) => state.orientation
  * ```
  */
@@ -28,6 +29,7 @@ export type CompareStoreState = PluginState<Compare, ReturnType<typeof createCom
  * The props of `<CompareProvider>`: the `Compare`'s options, read once at mount, and the children.
  * @example
  * ```ts
+ * import { type CompareProviderProps } from '@earthkit/compare/react'
  * const props: CompareProviderProps = { orientation: 'horizontal', positionFraction: 0.3 }
  * ```
  */
@@ -41,6 +43,9 @@ const compareStore = createPluginStore({ name: 'Compare', hookName: 'useCompare'
  * `<CompareHandle>` anywhere under the provider.
  * @example
  * ```tsx
+ * import { EarthProvider, Earth, MapStyleSource, RasterTileSource } from '@earthkit/globe/react'
+ * import { CompareProvider, CompareHandle, CompareBefore, CompareAfter } from '@earthkit/compare/react'
+ * import { Canvas } from '@react-three/fiber'
  * const Swipe = () => (
  *   <EarthProvider>
  *     <CompareProvider orientation="vertical">
@@ -63,6 +68,7 @@ export const CompareProvider: (props: CompareProviderProps) => ReactNode = compa
  * its store that renders again only when that value changed, compared one level deep. The position changes every frame
  * of a drag: read it in a small component, or place the handle with the `--compare-position` CSS property instead.
  * @example
+ * import { useCompare } from '@earthkit/compare/react'
  * const [orientation, setOrientation] = useCompare(state => [state.orientation, state.setOrientation])
  * const dragging = useCompare(state => state.dragging)
  */
@@ -76,6 +82,7 @@ export const useCompare: {
  * mounted. The latest handler is called, so an inline function is free.
  * @example
  * ```tsx
+ * import { useCompareEvent } from '@earthkit/compare/react'
  * const Saver = () => {
  *   useCompareEvent('slideend', ({ positionFraction }) => localStorage.setItem('compare', String(positionFraction)))
  *   return null

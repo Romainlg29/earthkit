@@ -78,6 +78,8 @@ export type FetchFunction = (input: string, init?: RequestInit) => Promise<Respo
  *
  * @example
  * ```ts
+ * import { fetchJson, GeocoderError } from '@earthkit/geocoder'
+ * import { error } from 'three'
  * try {
  *   await fetchJson('photon', 'https://photon.komoot.io/api?q=geneva', {})
  * } catch (error) {

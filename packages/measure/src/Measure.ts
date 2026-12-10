@@ -42,6 +42,7 @@ export interface AreaMeasurement extends MeasurementBase {
  *
  * @example
  * ```ts
+ * import { type Measurement, formatLength, formatArea } from '@earthkit/measure'
  * const describe = (measurement: Measurement): string => (measurement.kind === 'distance' ? formatLength(measurement.lengthMeters) : formatArea(measurement.areaSquareMeters))
  * ```
  */
@@ -52,6 +53,7 @@ export type Measurement = DistanceMeasurement | AreaMeasurement
  *
  * @example
  * ```ts
+ * import { Measure, type Measurement, LIVE_MEASUREMENT_ID } from '@earthkit/measure'
  * const measure = new Measure()
  * const isLive = (measurement: Measurement) => measurement.id === LIVE_MEASUREMENT_ID
  * ```
@@ -63,6 +65,7 @@ export const LIVE_MEASUREMENT_ID = 'measure:live'
  *
  * @example
  * ```ts
+ * import { Measure } from '@earthkit/measure'
  * const measure = new Measure({ keyboard: true, style: { lineColor: '#38bdf8' } })
  * ```
  */
@@ -142,6 +145,7 @@ const DEFAULT_MEASURE_STYLE: DrawStyleInput = (_feature, { selected }) => ({
  *
  * @example
  * ```ts
+ * import { Measure, formatLength } from '@earthkit/measure'
  * const measure = new Measure()
  * earth.addPlugin(measure)
  * const distanceButton = document.createElement('button')
@@ -363,6 +367,8 @@ export class Measure extends EventDispatcher<MeasureEventMap> implements Statefu
  *
  * @example
  * ```ts
+ * import { measureFeature } from '@earthkit/measure'
+ * import { type Feature, type LineString } from 'geojson'
  * const measurement = measureFeature({
  *   type: 'Feature',
  *   id: 'walk',

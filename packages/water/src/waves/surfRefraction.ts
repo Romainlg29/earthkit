@@ -37,6 +37,11 @@ const DEEP_PRODUCT = 10
  * Iterations a solve takes on a map of `samples` a side: twice across it, so a front reaches every sample by a path
  * twice the map's width, as round an island or into a bay (each iteration carries it a sample at least). A multiple of
  * `SURF_REFRACTION_ITERATIONS_PER_FRAME`.
+ * @example
+ * import { surfRefractionIterations } from '@earthkit/water/physics'
+ *
+ * // A map 64 samples a side takes 128 iterations, 4 frames of 32.
+ * const iterations = surfRefractionIterations(64)
  */
 export const surfRefractionIterations = (samples: number): number => {
   return Math.ceil((2 * samples) / SURF_REFRACTION_ITERATIONS_PER_FRAME) * SURF_REFRACTION_ITERATIONS_PER_FRAME
@@ -44,34 +49,57 @@ export const surfRefractionIterations = (samples: number): number => {
 
 /** Arithmetic on a value of type T (and its booleans B): numbers on the CPU, shader nodes on the GPU. */
 export interface SurfRefractionArithmetic<T, B> {
+  /** `value + other`. */
   add(value: T, other: T | number): T
+  /** `value - other`. */
   subtract(value: T, other: T | number): T
+  /** `value * other`. */
   multiply(value: T, other: T | number): T
+  /** `value / other`. */
   divide(value: T, other: T | number): T
+  /** The smaller of the two. */
   minimum(value: T, other: T | number): T
+  /** The larger of the two. */
   maximum(value: T, other: T | number): T
+  /** `|value|`. */
   absolute(value: T): T
+  /** `√value`. */
   squareRoot(value: T): T
+  /** `value ^ exponent`. */
   power(value: T, exponent: number): T
+  /** `tanh(value)`. */
   hyperbolicTangent(value: T): T
   /** `value >= other`. */
   atLeast(value: T, other: T | number): B
+  /** `whenTrue` where `condition` holds, else `whenFalse`. */
   select(condition: B, whenTrue: T, whenFalse: T): T
 }
 
 /** `SurfRefractionArithmetic` on numbers. */
 export const numberSurfRefractionArithmetic: SurfRefractionArithmetic<number, boolean> = {
+  /** `value + other`. */
   add: (value, other) => value + other,
+  /** `value - other`. */
   subtract: (value, other) => value - other,
+  /** `value * other`. */
   multiply: (value, other) => value * other,
+  /** `value / other`. */
   divide: (value, other) => value / other,
+  /** The smaller of the two. */
   minimum: (value, other) => Math.min(value, other),
+  /** The larger of the two. */
   maximum: (value, other) => Math.max(value, other),
+  /** `|value|`. */
   absolute: value => Math.abs(value),
+  /** `√value`. */
   squareRoot: value => Math.sqrt(value),
+  /** `value ^ exponent`. */
   power: (value, exponent) => value ** exponent,
+  /** `tanh(value)`. */
   hyperbolicTangent: value => Math.tanh(value),
+  /** `value >= other`. */
   atLeast: (value, other) => value >= other,
+  /** `whenTrue` where `condition` holds, else `whenFalse`. */
   select: (condition, whenTrue, whenFalse) => (condition ? whenTrue : whenFalse),
 }
 
@@ -80,6 +108,11 @@ export const numberSurfRefractionArithmetic: SurfRefractionArithmetic<number, bo
  * linear dispersion relation `ω² = g k tanh(k h)` solved by Fenton & McKee's (1990) explicit approximation,
  * `k₀ / tanh((k₀ h)^¾)^⅔` (within 1.5 %), refined by two Newton steps (to about 1e-7). Exactly `k₀` in deep water (`k₀ h` from 10), `ω / √(g h)`
  * in the shallows.
+ * @example
+ * import { deepWavenumber, dispersionWavenumber, numberSurfRefractionArithmetic } from '@earthkit/water/physics'
+ *
+ * // The generic form runs on numbers here; the sea's GPU solver runs it on shader nodes.
+ * const wavenumber = dispersionWavenumber(deepWavenumber(10), 4, numberSurfRefractionArithmetic)
  */
 export const dispersionWavenumber = <T, B>(deep: T, depthMeters: T, arithmetic: SurfRefractionArithmetic<T, B>): T => {
   const { add, subtract, multiply, divide, minimum, maximum, power, hyperbolicTangent, atLeast, select } = arithmetic
@@ -98,7 +131,14 @@ export const dispersionWavenumber = <T, B>(deep: T, depthMeters: T, arithmetic: 
   return select(atLeast(multiply(deep, depth), DEEP_PRODUCT), deep, wavenumber)
 }
 
-/** `dispersionWavenumber` on numbers. */
+/**
+ * `dispersionWavenumber` on numbers.
+ * @example
+ * import { deepWavenumber, dispersionWavenumberOf } from '@earthkit/water/physics'
+ *
+ * // 10 s waves in 4 m of water, rad/m.
+ * const wavenumber = dispersionWavenumberOf(deepWavenumber(10), 4)
+ */
 export const dispersionWavenumberOf = (deep: number, depthMeters: number): number => {
   return dispersionWavenumber(deep, depthMeters, numberSurfRefractionArithmetic)
 }
@@ -106,6 +146,11 @@ export const dispersionWavenumberOf = (deep: number, depthMeters: number): numbe
 /**
  * How much the rays follow the phase rather than the swell's straight course, 0 to 1: 1 in the shallows, where waves
  * refract, 0 in water deeper than half the deep-water wavelength, where they do not feel the bottom.
+ * @example
+ * import { deepWavenumber, numberSurfRefractionArithmetic, surfRefractionShallowness } from '@earthkit/water/physics'
+ *
+ * // 1 in the shallows, 0 in water deeper than half the wavelength.
+ * const shallowness = surfRefractionShallowness(deepWavenumber(10), 3, numberSurfRefractionArithmetic)
  */
 export const surfRefractionShallowness = <T, B>(deep: T, depthMeters: T, arithmetic: SurfRefractionArithmetic<T, B>): T => {
   const { add, subtract, multiply, minimum, maximum } = arithmetic
@@ -147,6 +192,12 @@ export interface SurfRefractionSample<T> {
  * along its ray, `lit`. The neighbours' phases are taken relative to this sample's plane wave; the smaller of each pair
  * is the upwind one, and the two-sided solution holds where both axes are upwind within a step of each other (the front
  * crosses the sample at a slant), the one-sided otherwise. A plane wave over deep water is exact under it, at any angle.
+ * @example
+ * import { numberSurfRefractionArithmetic, surfRefractionUpdate } from '@earthkit/water/physics'
+ *
+ * const neighbours = { west: 0, east: 0, south: 0, north: 0, westLit: 1, eastLit: 1, southLit: 1, northLit: 1 }
+ * const sample = { step: 0.5, shallowness: 0, planeStepX: 0.5, planeStepY: 0, directionX: 1, directionY: 0 }
+ * const { phase, lit } = surfRefractionUpdate(neighbours, sample, numberSurfRefractionArithmetic)
  */
 export const surfRefractionUpdate = <T, B>(neighbours: SurfRefractionNeighbours<T>, sample: SurfRefractionSample<T>, arithmetic: SurfRefractionArithmetic<T, B>): { phase: T; lit: T } => {
   const { add, subtract, multiply, divide, minimum, maximum, absolute, squareRoot, atLeast, select } = arithmetic
@@ -178,6 +229,12 @@ export const surfRefractionUpdate = <T, B>(neighbours: SurfRefractionNeighbours<
 /**
  * The share of the swell carried to a sample along a ray running `rayX`, `rayY`: the upwind neighbours' along each axis,
  * weighted by how much the ray runs along it (first-order upwind transport).
+ * @example
+ * import { numberSurfRefractionArithmetic, upwindTransport } from '@earthkit/water/physics'
+ *
+ * const neighbours = { west: 0, east: 0, south: 0, north: 0, westLit: 1, eastLit: 0, southLit: 1, northLit: 0 }
+ * // A ray running north-east takes the south-west neighbours' light.
+ * const lit = upwindTransport(0.7, 0.7, neighbours, numberSurfRefractionArithmetic)
  */
 export const upwindTransport = <T, B>(rayX: T, rayY: T, neighbours: SurfRefractionNeighbours<T>, arithmetic: SurfRefractionArithmetic<T, B>): T => {
   const { add, multiply, divide, absolute, atLeast, select } = arithmetic
@@ -192,6 +249,11 @@ export const upwindTransport = <T, B>(rayX: T, rayY: T, neighbours: SurfRefracti
  * The way the waves run at a reached sample, unit (east, north): the phase's gradient by central differences where both
  * neighbours of an axis are reached, one-sided where one is, the swell's plane wave included. `here` and the neighbours
  * are phase deviations; `planeStepX`, `planeStepY` the plane wave's step (`k₀ h d`).
+ * @example
+ * import { numberSurfRefractionArithmetic, surfRefractionDirection } from '@earthkit/water/physics'
+ *
+ * const neighbours = { west: 0, east: 0.1, south: 0, north: 0 }
+ * const [directionX, directionY] = surfRefractionDirection(0.05, neighbours, 0.5, 0, numberSurfRefractionArithmetic)
  */
 export const surfRefractionDirection = <T, B>(here: T, neighbours: Pick<SurfRefractionNeighbours<T>, 'west' | 'east' | 'south' | 'north'>, planeStepX: T | number, planeStepY: T | number, arithmetic: SurfRefractionArithmetic<T, B>): [T, T] => {
   const { add, subtract, multiply, divide, maximum, squareRoot, atLeast, select } = arithmetic
@@ -218,10 +280,13 @@ export interface SurfRefractionGrid {
   /** The swell's deep-water wavenumber, rad/m (`deepWavenumber(period)`). */
   deepWavenumber: number
   /** The way the swell runs (unit, east and north). */
+  /** East component of the way the swell runs. */
   directionX: number
+  /** North component of the way the swell runs. */
   directionY: number
 }
 
+/** What `solveSurfRefraction` returns, per sample (row-major, rows from the south). */
 export interface SurfRefractionSolution {
   /** The phase's deviation from the plane wave `k₀ d·x` (x from the centre of the south-west sample), radians. */
   phase: Float64Array
@@ -242,6 +307,11 @@ export const SURF_REFRACTION_EDGE_TOLERANCE = 1e-6
  * beyond them. Those it leaves by are closed (nothing beyond), whose values would otherwise run back against it. Within
  * `SURF_REFRACTION_EDGE_TOLERANCE` of running along an edge counts as along it, so a direction's rounding (2e-16 off
  * east) never closes one.
+ * @example
+ * import { surfRefractionOpenEdges } from '@earthkit/water/physics'
+ *
+ * // A swell running east comes in over the west edge and leaves by the east edge; north and south run along it.
+ * const [west, east, south, north] = surfRefractionOpenEdges(1, 0)
  */
 export const surfRefractionOpenEdges = (directionX: number, directionY: number): [boolean, boolean, boolean, boolean] => {
   const tolerance = -SURF_REFRACTION_EDGE_TOLERANCE
@@ -254,6 +324,10 @@ export const surfRefractionOpenEdges = (directionX: number, directionY: number):
  * swell's own, `k₀ d·c`; the rest of `k` runs across them, the way the swell does). The contours run across the
  * gradient of `k h` (`alongGradient`, `inwardGradient`: its differences along the edge and inwards); where the depth is
  * even, as along the edge, so the swell keeps its wavenumber along the edge. In deep water it is the swell's own, `k₀ h d`.
+ * @example
+ * import { numberSurfRefractionArithmetic, surfRefractionEdgeWave } from '@earthkit/water/physics'
+ *
+ * const wave = surfRefractionEdgeWave(0.6, 0.02, 0.05, 0.5, 0.2, numberSurfRefractionArithmetic)
  */
 export const surfRefractionEdgeWave = <T, B>(step: T, alongGradient: T, inwardGradient: T, planeStepAlong: T | number, planeStepInward: T | number, arithmetic: SurfRefractionArithmetic<T, B>): { along: T; inward: T } => {
   const { add, subtract, multiply, divide, maximum, squareRoot, atLeast, select } = arithmetic
@@ -282,6 +356,14 @@ export const surfRefractionEdgeWave = <T, B>(step: T, alongGradient: T, inwardGr
  * coast or a shoal crossing the edge carries its refracted phase out past it, where the plane wave of deep water would
  * be too early and run back in along the shallows. Unreached past land along the edge, until deep water again.
  * `deepStep` is `k₀ h`. Writes `phase` and `lit` (1 or 0) for each sample.
+ * @example
+ * import { surfRefractionEdgeGhosts } from '@earthkit/water/physics'
+ *
+ * const step = [0.5, 0.5, 0.6]
+ * const inwardStep = [0.5, 0.55, 0.6]
+ * const phase = new Float64Array(3)
+ * const lit = new Float64Array(3)
+ * surfRefractionEdgeGhosts(step, inwardStep, 0.5, 0.5, 0.2, phase, lit)
  */
 export const surfRefractionEdgeGhosts = (
   step: ArrayLike<number>,
@@ -331,6 +413,20 @@ export const SURF_REFRACTION_DEEP_SHARE = 1e-3
  * runs Zhao's (2005) fast sweeping (Gauss–Seidel in the four diagonal orders) until nothing changes by more than
  * `tolerance`; `'jacobi'` runs `iterations` simultaneous updates, as the GPU's dispatches do at worst (its in-place
  * updates only converge faster).
+ * @example
+ * import { deepWavenumber, solveSurfRefraction } from '@earthkit/water/physics'
+ *
+ * // A 16 by 16 map of 100 m samples whose water shoals from 30 m in the west to 2 m in the east.
+ * const depthMeters = Array.from({ length: 16 * 16 }, (_, index) => 30 - (28 * (index % 16)) / 15)
+ * const solution = solveSurfRefraction({
+ *   columns: 16,
+ *   rows: 16,
+ *   sampleMeters: 100,
+ *   depthMeters,
+ *   deepWavenumber: deepWavenumber(10),
+ *   directionX: 1,
+ *   directionY: 0,
+ * })
  */
 export const solveSurfRefraction = (grid: SurfRefractionGrid, { ordering = 'sweeps', iterations = 400, tolerance = 1e-10 }: { ordering?: 'sweeps' | 'jacobi'; iterations?: number; tolerance?: number } = {}): SurfRefractionSolution => {
   const { columns, rows, sampleMeters, depthMeters, deepWavenumber, directionX, directionY } = grid

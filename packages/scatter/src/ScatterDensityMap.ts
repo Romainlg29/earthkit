@@ -22,6 +22,9 @@ export interface ScatterDensityBounds {
   north: number
 }
 
+/**
+ * What a `ScatterDensityMap` reads: one image over bounds or raster tiles, and which channel or colours hold the density.
+ */
 export interface ScatterDensityMapOptions {
   /** One image in plate carrée (equirectangular) over `bounds`, north up. Pass this or `tiles`. */
   url?: string
@@ -69,7 +72,14 @@ const defaultMinimumZoom = (tiles: ScatterDensityTiles): number => {
   return tiles.minimumZoom ?? Math.max(0, tiles.zoom - 4)
 }
 
-/** Checks the options, throwing an error that states the fix. */
+/**
+ * Checks the options, throwing an error that states the fix.
+ * @example
+ * import { validateScatterDensityMapOptions } from '@earthkit/scatter'
+ *
+ * // Throws an error stating the fix when the options are wrong.
+ * validateScatterDensityMapOptions({ tiles: { url: 'https://example.com/landcover/{z}/{x}/{y}.png', zoom: 13 }, colors: { '#006400': 1 } })
+ */
 export const validateScatterDensityMapOptions = (options: ScatterDensityMapOptions): void => {
   const { url, tiles, bounds, channel = 'luminance', lowValue = 0, highValue = 1, colors, colorTolerance = 8, outsideWeight = 0 } = options
   if ((url === undefined) === (tiles === undefined)) throw new Error('ScatterDensityMap: pass either `url` (one image over `bounds`) or `tiles` (a URL template and a zoom), not both or neither.')
@@ -103,7 +113,13 @@ export const validateScatterDensityMapOptions = (options: ScatterDensityMapOptio
   if (!(outsideWeight >= 0 && outsideWeight <= 1)) throw new Error(`ScatterDensityMap: \`outsideWeight\` must be from 0 to 1, got ${String(outsideWeight)}.`)
 }
 
-/** A '#rgb' or '#rrggbb' colour as [red, green, blue] out of 255, or null. */
+/**
+ * A '#rgb' or '#rrggbb' colour as [red, green, blue] out of 255, or null.
+ * @example
+ * import { parseColor } from '@earthkit/scatter'
+ *
+ * const [red, green, blue] = parseColor('#006400') ?? [0, 0, 0] // [0, 100, 0]
+ */
 export const parseColor = (color: string): [number, number, number] | null => {
   const match = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(color.trim())
   if (match === null) return null
@@ -111,7 +127,13 @@ export const parseColor = (color: string): [number, number, number] | null => {
   return [Number.parseInt(hex.slice(0, 2), 16), Number.parseInt(hex.slice(2, 4), 16), Number.parseInt(hex.slice(4, 6), 16)]
 }
 
-/** The Web Mercator x and y, 0 to 1 from the west and the top, of a longitude and latitude in radians. */
+/**
+ * The Web Mercator x and y, 0 to 1 from the west and the top, of a longitude and latitude in radians.
+ * @example
+ * import { mercatorFromGeographic } from '@earthkit/scatter'
+ *
+ * const [x, y] = mercatorFromGeographic((10 * Math.PI) / 180, (50 * Math.PI) / 180)
+ */
 export const mercatorFromGeographic = (longitudeRadians: number, latitudeRadians: number): [number, number] => {
   const latitude = Math.max(-MERCATOR_LATITUDE_LIMIT_RADIANS, Math.min(MERCATOR_LATITUDE_LIMIT_RADIANS, latitudeRadians))
   return [longitudeRadians / (2 * Math.PI) + 0.5, 0.5 - Math.log(Math.tan(Math.PI / 4 + latitude / 2)) / (2 * Math.PI)]
@@ -120,6 +142,12 @@ export const mercatorFromGeographic = (longitudeRadians: number, latitudeRadians
 /**
  * The zoom to read a region (radians) at: `zoom`, or coarser until it covers at most `SCATTER_DENSITY_TILES_PER_REGION`
  * tiles, not below `minimumZoom`.
+ * @example
+ * import { zoomForRegion } from '@earthkit/scatter'
+ *
+ * const degrees = Math.PI / 180
+ * // A region a few degrees wide reads a coarser zoom than 13, so it covers at most 16 tiles.
+ * const zoom = zoomForRegion(10 * degrees, 50 * degrees, 12 * degrees, 52 * degrees, 13, 9)
  */
 export const zoomForRegion = (west: number, south: number, east: number, north: number, zoom: number, minimumZoom: number): number => {
   const [left, bottom] = mercatorFromGeographic(west, south)
@@ -138,6 +166,16 @@ export const zoomForRegion = (west: number, south: number, east: number, north: 
  * forest mask) read near the camera. Each terrain tile asks it for a grid of weights over its region, which multiply
  * the scatter's `density` in place of its procedural patches. Fetches only the URLs given, when a terrain tile needs
  * them; `<ScatterDensitySource>` makes one in React. Images from another origin need CORS headers.
+ * @example
+ * import { Scatter, ScatterDensityMap } from '@earthkit/scatter'
+ * import { ConeGeometry } from 'three'
+ *
+ * const forest = new ScatterDensityMap({
+ *   tiles: { url: 'https://example.com/landcover/{z}/{x}/{y}.png', zoom: 13 },
+ *   colors: { '#006400': 1, '#ffbb22': 0.3 },
+ * })
+ * const trees = new Scatter({ geometry: new ConeGeometry(2, 8, 6).translate(0, 4, 0), densityMap: forest })
+ * earth.addPlugin(trees)
  */
 export class ScatterDensityMap {
   readonly options: Readonly<ScatterDensityMapOptions>
@@ -298,7 +336,14 @@ export class ScatterDensityMap {
   }
 }
 
-/** Fetches an image and decodes its pixels with the browser. */
+/**
+ * Fetches an image and decodes its pixels with the browser.
+ * @example
+ * import { ScatterDensityMap, fetchPixels } from '@earthkit/scatter'
+ *
+ * // The default loader; wrap it to add headers or a cache.
+ * const map = new ScatterDensityMap({ url: 'https://example.com/forest.png' }, (url, signal) => fetchPixels(url, signal))
+ */
 export const fetchPixels = async (url: string, signal: AbortSignal): Promise<ScatterPixels> => {
   const response = await fetch(url, { signal }).catch((error: unknown) => {
     throw new Error(`ScatterDensityMap: could not fetch ${url} (${String(error)}); check the URL and that the server sends CORS headers.`)

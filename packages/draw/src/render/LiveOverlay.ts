@@ -80,6 +80,7 @@ const cameraPosition = new Vector3()
  *
  * @example
  * ```ts
+ * import { HeightSampler } from '@earthkit/draw'
  * const heights = new HeightSampler(earth)
  * ```
  */
@@ -155,6 +156,7 @@ export class HeightSampler {
  *
  * @example
  * ```ts
+ * import { LiveOverlay } from '@earthkit/draw'
  * const overlay = new LiveOverlay(earth)
  * ```
  */

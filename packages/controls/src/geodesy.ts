@@ -13,6 +13,9 @@ const SECOND_ECCENTRICITY_SQUARED = (EQUATORIAL_RADIUS_METERS * EQUATORIAL_RADIU
  *
  * @example
  * ```ts
+ * import { PerspectiveCamera } from 'three'
+ * import { type Geodetic, geodeticFromCartesian } from '@earthkit/controls'
+ * const camera = new PerspectiveCamera()
  * const here: Geodetic = { longitudeRadians: 0, latitudeRadians: 0, heightMeters: 0 }
  * geodeticFromCartesian(camera.position, here)
  * ```
@@ -34,6 +37,9 @@ const scratch: Geodetic = { longitudeRadians: 0, latitudeRadians: 0, heightMeter
  *
  * @example
  * ```ts
+ * import { PerspectiveCamera } from 'three'
+ * import { geodeticFromCartesian } from '@earthkit/controls'
+ * const camera = new PerspectiveCamera()
  * const geodetic = geodeticFromCartesian(camera.position)
  * console.log(geodetic.heightMeters)
  * ```
@@ -59,6 +65,10 @@ export const geodeticFromCartesian = (position: Vector3, target: Geodetic = { lo
  *
  * @example
  * ```ts
+ * import { PerspectiveCamera } from 'three'
+ * import { groundHeightMeters } from '@earthkit/controls'
+ * import { is } from '@react-three/fiber'
+ * const camera = new PerspectiveCamera()
  * const groundMeters = groundHeightMeters(earth, camera.position) // null where no tile is loaded
  * ```
  */
@@ -75,6 +85,9 @@ export const groundHeightMeters = (earth: Earth, position: Vector3): number | nu
  *
  * @example
  * ```ts
+ * import { PerspectiveCamera } from 'three'
+ * import { clampAboveTerrain } from '@earthkit/controls'
+ * const camera = new PerspectiveCamera()
  * // At the end of a controller's update: keep the eyes 2 m above the ground.
  * clampAboveTerrain(earth, camera, 2)
  * ```

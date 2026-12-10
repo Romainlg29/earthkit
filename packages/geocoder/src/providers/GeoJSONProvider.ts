@@ -10,6 +10,7 @@ import type { GeocoderService, GeocoderResult, GeocoderReverseOptions, GeocoderS
  *
  * @example
  * ```ts
+ * import { type FeatureText } from '@earthkit/geocoder'
  * const byProperty: FeatureText = 'name'
  * const byFunction: FeatureText = feature => String(feature.properties?.title ?? '')
  * ```
@@ -21,6 +22,8 @@ export type FeatureText = string | ((feature: Feature) => string | null | undefi
  *
  * @example
  * ```ts
+ * import { type GeoJSONProviderOptions } from '@earthkit/geocoder'
+ * import { type Feature, type Point } from 'geojson'
  * const options: GeoJSONProviderOptions = {
  *   features: [{ type: 'Feature', properties: { name: 'Mont Blanc' }, geometry: { type: 'Point', coordinates: [6.865, 45.833] } }],
  *   searchProperties: ['alias'],
@@ -63,6 +66,8 @@ const RADIANS = Math.PI / 180
  *
  * @example
  * ```ts
+ * import { GeoJSONProvider, Geocoder, PhotonProvider } from '@earthkit/geocoder'
+ * import { type Feature, type Point } from 'geojson'
  * const places = new GeoJSONProvider({ features: [{ type: 'Feature', properties: { name: 'Home' }, geometry: { type: 'Point', coordinates: [6.14, 46.2] } }] })
  * const geocoder = new Geocoder({ provider: [places, new PhotonProvider({ url: 'https://photon.komoot.io' })] })
  * ```
@@ -197,6 +202,8 @@ const positionsOf = (geometry: Geometry): Position[] => {
  *
  * @example
  * ```ts
+ * import { geometryBounds } from '@earthkit/geocoder'
+ * import { type LineString } from 'geojson'
  * const bounds = geometryBounds({ type: 'LineString', coordinates: [[6.1, 46.1], [6.3, 46.3]] })
  * ```
  */
@@ -262,6 +269,7 @@ const polygonContains = (polygons: Position[][][], position: GeographicTuple): b
  *
  * @example
  * ```ts
+ * import { distanceMeters } from '@earthkit/geocoder'
  * const meters = distanceMeters([6.14, 46.2], [2.35, 48.86])
  * ```
  */

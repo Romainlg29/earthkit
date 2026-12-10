@@ -21,6 +21,7 @@ const createGeocoderActions = (geocoder: Geocoder) => ({
  * actions (`setQuery`, `select`, `openList`, `clear`, …) and `instance`, the `Geocoder` itself.
  * @example
  * ```ts
+ * import { type GeocoderStoreState } from '@earthkit/geocoder/react'
  * const pick = (state: GeocoderStoreState) => state.results
  * ```
  */
@@ -30,6 +31,8 @@ export type GeocoderStoreState = PluginState<Geocoder, ReturnType<typeof createG
  * The props of `<GeocoderProvider>`: the `Geocoder`'s options (`provider` is required), read once at mount, and the children.
  * @example
  * ```ts
+ * import { type GeocoderProviderProps } from '@earthkit/geocoder/react'
+ * import { PhotonProvider } from '@earthkit/geocoder'
  * const props: GeocoderProviderProps = { provider: new PhotonProvider({ url: 'https://photon.komoot.io' }) }
  * ```
  */
@@ -56,6 +59,10 @@ export const useGeocoderIds = (part: string): { inputId: string; listboxId: stri
  * `Geocoder`'s options, read once at mount. Everything under it, inside or outside `<Canvas>`, reads it with `useGeocoder`.
  * @example
  * ```tsx
+ * import { PhotonProvider } from '@earthkit/geocoder'
+ * import { EarthProvider, Earth } from '@earthkit/globe/react'
+ * import { GeocoderProvider, GeocoderInput, GeocoderResults } from '@earthkit/geocoder/react'
+ * import { Canvas } from '@react-three/fiber'
  * const provider = new PhotonProvider({ url: 'https://photon.komoot.io' })
  *
  * const App = () => (
@@ -84,6 +91,7 @@ export const GeocoderProvider = ({ children, ...options }: GeocoderProviderProps
  * an inline tuple is fine. Works anywhere under the provider, inside or outside the canvas.
  * @example
  * ```tsx
+ * import { useGeocoder } from '@earthkit/geocoder/react'
  * const Title = () => {
  *   const selected = useGeocoder(state => state.selected)
  *   const [query, setQuery] = useGeocoder(state => [state.query, state.setQuery])
@@ -101,6 +109,7 @@ export const useGeocoder: {
  * while mounted. The latest handler is called, so an inline function is free.
  * @example
  * ```tsx
+ * import { useGeocoderEvent } from '@earthkit/geocoder/react'
  * const Logger = () => {
  *   useGeocoderEvent('select', ({ result }) => console.log(result.name))
  *   return null

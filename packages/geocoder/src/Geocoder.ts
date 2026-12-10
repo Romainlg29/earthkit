@@ -15,6 +15,7 @@ export type GeocoderFlyToOptions = FitBoundsOptions & FlyToOptions
  *
  * @example
  * ```ts
+ * import { type GeocoderOptions, PhotonProvider } from '@earthkit/geocoder'
  * const options: GeocoderOptions = {
  *   provider: new PhotonProvider({ url: 'https://photon.komoot.io' }),
  *   limit: 8,
@@ -133,6 +134,7 @@ const toError = (error: unknown): Error => {
  *
  * @example
  * ```ts
+ * import { Geocoder, PhotonProvider } from '@earthkit/geocoder'
  * const geocoder = new Geocoder({ provider: new PhotonProvider({ url: 'https://photon.komoot.io' }) })
  * earth.addPlugin(geocoder)
  * const input = document.createElement('input')

@@ -49,6 +49,7 @@ const footprintVertices = (feature: DrawFeature): Position[] => {
  *
  * @example
  * ```ts
+ * import { createRectangle, featureCenter } from '@earthkit/draw/geometry'
  * const plot = { ...createRectangle([6.14, 46.2], 20, 30), id: 'plot' }
  * const [longitude, latitude] = featureCenter(plot)
  * ```
@@ -76,6 +77,7 @@ const NORTH_PREFERENCE = 3e-3
  *
  * @example
  * ```ts
+ * import { createRectangle, featureRotationDegrees, rotateFeature, featureCenter } from '@earthkit/draw/geometry'
  * const plot = { ...createRectangle([6.14, 46.2], 20, 30), id: 'plot' }
  * const degrees = featureRotationDegrees(rotateFeature(plot, featureCenter(plot), 30))
  * ```
@@ -161,6 +163,7 @@ const convexHull = (points: Array<[number, number]>): Array<[number, number]> =>
  *
  * @example
  * ```ts
+ * import { createRectangle, rotateFeature, featureCenter } from '@earthkit/draw/geometry'
  * const plot = { ...createRectangle([6.14, 46.2], 20, 30), id: 'plot' }
  * const turned = rotateFeature(plot, featureCenter(plot), 45)
  * ```
@@ -181,6 +184,7 @@ export const rotateFeature = (feature: DrawFeature, center: LongitudeLatitude, a
  *
  * @example
  * ```ts
+ * import { createRectangle, scaleFeature, featureCenter } from '@earthkit/draw/geometry'
  * const plot = { ...createRectangle([6.14, 46.2], 20, 30), id: 'plot' }
  * const doubled = scaleFeature(plot, featureCenter(plot), 2)
  * ```
@@ -211,6 +215,7 @@ export const scaleFeature = (feature: DrawFeature, center: LongitudeLatitude, fa
  *
  * @example
  * ```ts
+ * import { createRectangle, extrudeFeature } from '@earthkit/draw/geometry'
  * const plot = { ...createRectangle([6.14, 46.2], 20, 30), id: 'plot' }
  * const prism = extrudeFeature(plot, 12) // a mesh 12 m tall
  * ```
@@ -235,6 +240,7 @@ export const extrudeFeature = (feature: DrawFeature, heightMeters: number, groun
  *
  * @example
  * ```ts
+ * import { createRectangle, meshTopOf } from '@earthkit/draw/geometry'
  * const box = { ...createRectangle([6.14, 46.2], 20, 30, { heightMeters: 10 }), id: 'box' }
  * const top = meshTopOf(box) // { topMeters: 10, belowMeters: 0 }
  * ```
@@ -252,6 +258,7 @@ const MINIMUM_TOP_GAP_METERS = 1
  *
  * @example
  * ```ts
+ * import { createRectangle, moveMeshTop } from '@earthkit/draw/geometry'
  * const box = { ...createRectangle([6.14, 46.2], 20, 30, { heightMeters: 10 }), id: 'box' }
  * const taller = moveMeshTop(box, 5)
  * ```
@@ -271,6 +278,7 @@ export type TransformAxis = 'across' | 'along'
  *
  * @example
  * ```ts
+ * import { createRectangle, type TransformSideHandle, transformFrame } from '@earthkit/draw/geometry'
  * const plot = { ...createRectangle([6.14, 46.2], 20, 30), id: 'plot' }
  * const handle: TransformSideHandle | undefined = transformFrame(plot).sideHandles[0]
  * ```
@@ -291,6 +299,7 @@ export interface TransformSideHandle {
  *
  * @example
  * ```ts
+ * import { createRectangle, type TransformFrame, transformFrame } from '@earthkit/draw/geometry'
  * const plot = { ...createRectangle([6.14, 46.2], 20, 30), id: 'plot' }
  * const frame: TransformFrame = transformFrame(plot)
  * ```
@@ -350,6 +359,7 @@ const MINIMUM_EXTENT_FRACTION = 1e-3
  *
  * @example
  * ```ts
+ * import { createRectangle, transformFrame } from '@earthkit/draw/geometry'
  * const plot = { ...createRectangle([6.14, 46.2], 20, 30), id: 'plot' }
  * const { center, rotationDegrees } = transformFrame(plot)
  * ```
@@ -405,6 +415,7 @@ export const transformFrame = (feature: DrawFeature): TransformFrame => {
  *
  * @example
  * ```ts
+ * import { createRectangle, transformFrame, stretchFeature } from '@earthkit/draw/geometry'
  * const plot = { ...createRectangle([6.14, 46.2], 20, 30), id: 'plot' }
  * const frame = transformFrame(plot)
  * const longer = stretchFeature(plot, frame, 'along', 0, 1.5)
@@ -428,6 +439,7 @@ export const stretchFeature = (feature: DrawFeature, frame: Pick<TransformFrame,
  *
  * @example
  * ```ts
+ * import { createRectangle, liftFeature } from '@earthkit/draw/geometry'
  * const plot = { ...createRectangle([6.14, 46.2], 20, 30), id: 'plot' }
  * const raised = liftFeature(plot, 100) // every position gets an altitude
  * ```
@@ -451,6 +463,7 @@ export const liftFeature = (feature: DrawFeature, deltaMeters: number, groundHei
  *
  * @example
  * ```ts
+ * import { createRectangle, placeOnTerrain, liftFeature } from '@earthkit/draw/geometry'
  * const plot = { ...createRectangle([6.14, 46.2], 20, 30), id: 'plot' }
  * const draped = placeOnTerrain(liftFeature(plot, 100))
  * ```
@@ -465,6 +478,7 @@ export const placeOnTerrain = (feature: DrawFeature): DrawFeature => {
  *
  * @example
  * ```ts
+ * import { createRectangle, altitudeRangeOf, liftFeature } from '@earthkit/draw/geometry'
  * const plot = { ...createRectangle([6.14, 46.2], 20, 30), id: 'plot' }
  * const range = altitudeRangeOf(liftFeature(plot, 100)) // { minimumMeters: 100, maximumMeters: 100 }
  * ```
@@ -486,6 +500,7 @@ export const altitudeRangeOf = (feature: DrawFeature): { minimumMeters: number; 
  *
  * @example
  * ```ts
+ * import { createRectangle, baseAltitudeOf, liftFeature } from '@earthkit/draw/geometry'
  * const plot = { ...createRectangle([6.14, 46.2], 20, 30), id: 'plot' }
  * const base = baseAltitudeOf(liftFeature(plot, 100)) // 100
  * ```
@@ -501,6 +516,7 @@ export const baseAltitudeOf = (feature: DrawFeature): number | null => {
  *
  * @example
  * ```ts
+ * import { WORLD_AXES } from '@earthkit/draw/geometry'
  * const [east, north, up] = WORLD_AXES
  * ```
  */
@@ -540,6 +556,7 @@ const groundFunction = (groundHeightMeters: number | GroundHeight): GroundHeight
  *
  * @example
  * ```ts
+ * import { createRectangle, offsetFeature } from '@earthkit/draw/geometry'
  * const plot = { ...createRectangle([6.14, 46.2], 20, 30), id: 'plot' }
  * const moved = offsetFeature(plot, [10, 0, 5]) // 10 m east, 5 m up
  * ```
@@ -567,6 +584,7 @@ export const offsetFeature = (feature: DrawFeature, [east, north, up]: readonly 
  *
  * @example
  * ```ts
+ * import { createRectangle, featureCenter, rotateFeatureAroundAxis } from '@earthkit/draw/geometry'
  * const box = { ...createRectangle([6.14, 46.2], 20, 30, { heightMeters: 10 }), id: 'box' }
  * const [longitude, latitude] = featureCenter(box)
  * const tilted = rotateFeatureAroundAxis(box, [longitude, latitude, 0], [1, 0, 0], 15) // around the east axis
@@ -617,6 +635,7 @@ export const rotateFeatureAroundAxis = (feature: DrawFeature, center: readonly n
  *
  * @example
  * ```ts
+ * import { createRectangle, featureCenter, scaleFeatureAlongAxis } from '@earthkit/draw/geometry'
  * const box = { ...createRectangle([6.14, 46.2], 20, 30, { heightMeters: 10 }), id: 'box' }
  * const [longitude, latitude] = featureCenter(box)
  * const taller = scaleFeatureAlongAxis(box, [longitude, latitude, 0], [0, 0, 1], 2)
@@ -676,6 +695,7 @@ const MINIMUM_FIRST_DIRECTION_SHARE = 0.1
  *
  * @example
  * ```ts
+ * import { createRectangle, featureAxes } from '@earthkit/draw/geometry'
  * const box = { ...createRectangle([6.14, 46.2], 20, 30, { heightMeters: 10 }), id: 'box' }
  * const [x, y, z] = featureAxes(box)
  * ```

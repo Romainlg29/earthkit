@@ -26,6 +26,7 @@ export interface PlacementModeOptions {
  *
  * @example
  * ```ts
+ * import { Draw, StaticMode, PointMode } from '@earthkit/draw'
  * const draw = new Draw({ modes: [new StaticMode(), new PointMode({ properties: { kind: 'pin' } })] })
  * ```
  */
@@ -59,6 +60,9 @@ export class PointMode extends DrawMode {
  *
  * @example
  * ```ts
+ * import { PathMode, type LongitudeLatitude } from '@earthkit/draw'
+ * import { type LineString, type MultiPolygon } from 'geojson'
+ * import { wallMesh } from '@earthkit/draw/geometry'
  * class RouteMode extends PathMode {
  *   readonly name = 'route'
  *   protected readonly minimumVertices = 2
@@ -241,6 +245,7 @@ export abstract class PathMode extends DrawMode {
  *
  * @example
  * ```ts
+ * import { Draw, StaticMode, LineStringMode } from '@earthkit/draw'
  * const draw = new Draw({ modes: [new StaticMode(), new LineStringMode({ heightMeters: 3 })] }) // walls 3 m tall
  * ```
  */
@@ -267,6 +272,7 @@ export class LineStringMode extends PathMode {
  *
  * @example
  * ```ts
+ * import { Draw, StaticMode, PolygonMode } from '@earthkit/draw'
  * const draw = new Draw({ modes: [new StaticMode(), new PolygonMode({ heightMeters: 10 })] }) // prisms 10 m tall
  * ```
  */

@@ -21,6 +21,8 @@ export type OrbitTarget = GeographicTuple | (() => GeographicTuple | null)
  *
  * @example
  * ```ts
+ * import { OrbitTargetController } from '@earthkit/controls'
+ * import { EarthViewControls } from '@earthkit/globe'
  * const boat = { longitude: 6.8, latitude: 45.8 }
  * const orbit = new OrbitTargetController(earth, { target: () => [boat.longitude, boat.latitude, 0] })
  * const controls = new EarthViewControls(earth, { globe: orbit })

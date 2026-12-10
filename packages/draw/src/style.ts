@@ -7,6 +7,7 @@ import type { DrawFeature, DrawStyle, DrawStyleInput, DrawStyleState } from './t
  *
  * @example
  * ```ts
+ * import { type DrawStyleInput, DEFAULT_DRAW_STYLE } from '@earthkit/draw'
  * const style: DrawStyleInput = { ...DEFAULT_DRAW_STYLE, lineWidthPixels: 4 }
  * ```
  */
@@ -32,6 +33,7 @@ export const DEFAULT_DRAW_STYLE: Readonly<DrawStyle> = {
  *
  * @example
  * ```ts
+ * import { type DrawStyleInput, DEFAULT_SELECTED_STYLE } from '@earthkit/draw'
  * const style: DrawStyleInput = (_feature, { selected }) => ({ ...(selected ? DEFAULT_SELECTED_STYLE : {}), lineWidthPixels: 4 })
  * ```
  */
@@ -49,6 +51,8 @@ const DEFAULT_SELECTED_DRAW_STYLE: Readonly<DrawStyle> = { ...DEFAULT_DRAW_STYLE
  *
  * @example
  * ```ts
+ * import { createCircle } from '@earthkit/draw/geometry'
+ * import { resolveStyle } from '@earthkit/draw'
  * const circle = { ...createCircle([6.14, 46.2], 100), id: 'circle' }
  * const style = resolveStyle({ lineColor: '#38bdf8' }, circle, { selected: true, drawing: false })
  * console.log(style.lineColor)

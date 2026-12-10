@@ -40,6 +40,15 @@ import { WAVE_REPEAT_PERIOD_SECONDS, type WaveField } from './WaveField.js'
  * the mean of the 2 × 2 above it, every cascade at once), with the square of the slopes in the foam texture's w: a
  * fragment far away reads the slopes' mean and their mean square at the level of its footprint, and the difference is
  * the slope variance inside the pixel (LEAN mapping, `slopeFiltering.ts`).
+ * @example
+ * import { Water } from '@earthkit/water'
+ *
+ * const water = new Water({ preset: 'open-ocean', waves: true })
+ * earth.addPlugin(water)
+ *
+ * // The GPU simulation exists once a WebGPU renderer has run the sea's update.
+ * const compute = water.waveSurface.compute
+ * const slopeTexture = compute?.surfaceTexture
  */
 export class WaveComputeField {
   /**
@@ -348,6 +357,12 @@ type Lanes = [surface: Node<'vec4'>, fold: Node<'vec4'>]
  * What the foam keeps of itself over `deltaSeconds` of the waves' clock: exp(-Δt / lifetime). None on the first frame or
  * when the clock jumps back (the foam then is not this sea's); a jump forward of more than a second counts as one
  * (`foamStepSeconds`).
+ * @example
+ * import { foamKept } from '@earthkit/water/nodes'
+ *
+ * // What foam keeps over a 1/60 s frame; 0 on the first frame, when there is no earlier clock.
+ * const kept = foamKept(1 / 60)
+ * const first = foamKept(null)
  */
 export const foamKept = (deltaSeconds: number | null, lifetimeSeconds = WAVE_FOAM_LIFETIME_SECONDS): number => {
   if (deltaSeconds === null || !(deltaSeconds >= 0)) return 0

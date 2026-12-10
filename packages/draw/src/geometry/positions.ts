@@ -10,6 +10,7 @@ import type { DrawGeometry, LongitudeLatitude } from '../types.js'
  *
  * @example
  * ```ts
+ * import { EARTH_RADIUS_METERS } from '@earthkit/draw/geometry'
  * const circumferenceMeters = 2 * Math.PI * EARTH_RADIUS_METERS
  * ```
  */
@@ -28,6 +29,7 @@ export interface MercatorCoordinate {
  *
  * @example
  * ```ts
+ * import { toMercator } from '@earthkit/draw/geometry'
  * const { x, y } = toMercator([6.14, 46.2])
  * ```
  */
@@ -41,6 +43,7 @@ export const toMercator = ([longitudeDegrees, latitudeDegrees]: readonly number[
  *
  * @example
  * ```ts
+ * import { fromMercator } from '@earthkit/draw/geometry'
  * const [longitude, latitude] = fromMercator({ x: 0.5, y: 0.5 }) // [0, 0]
  * ```
  */
@@ -53,6 +56,7 @@ export const fromMercator = ({ x, y }: MercatorCoordinate): LongitudeLatitude =>
  *
  * @example
  * ```ts
+ * import { unwrapLongitudeNear } from '@earthkit/draw/geometry'
  * unwrapLongitudeNear(-179, 179) // 181
  * ```
  */
@@ -65,6 +69,7 @@ export const unwrapLongitudeNear = (longitude: number, reference: number): numbe
  *
  * @example
  * ```ts
+ * import { wrapLongitude } from '@earthkit/draw/geometry'
  * wrapLongitude(181) // -179
  * ```
  */
@@ -78,6 +83,7 @@ export const wrapLongitude = (longitude: number): number => {
  *
  * @example
  * ```ts
+ * import { unwrapPositions } from '@earthkit/draw/geometry'
  * unwrapPositions([[179, 0], [-179, 1]]) // [[179, 0], [181, 1]]
  * ```
  */
@@ -97,6 +103,7 @@ export const unwrapPositions = (positions: readonly (readonly number[])[]): Long
  *
  * @example
  * ```ts
+ * import { distanceMeters } from '@earthkit/draw/geometry'
  * const meters = distanceMeters([6.14, 46.2], [2.35, 48.86])
  * ```
  */
@@ -110,6 +117,9 @@ export const distanceMeters = (from: readonly number[], to: readonly number[]): 
  *
  * @example
  * ```ts
+ * import { type DrawGeometry } from '@earthkit/draw'
+ * import { type Polygon } from 'geojson'
+ * import { geometryLines } from '@earthkit/draw/geometry'
  * const polygon: DrawGeometry = { type: 'Polygon', coordinates: [[[6.14, 46.2], [6.15, 46.2], [6.15, 46.21], [6.14, 46.21], [6.14, 46.2]]] }
  * const lines = geometryLines(polygon) // one closed ring
  * ```
@@ -126,6 +136,9 @@ export const geometryLines = (geometry: DrawGeometry): LongitudeLatitude[][] => 
  *
  * @example
  * ```ts
+ * import { type DrawGeometry } from '@earthkit/draw'
+ * import { type Polygon } from 'geojson'
+ * import { geometryPolygons } from '@earthkit/draw/geometry'
  * const polygon: DrawGeometry = { type: 'Polygon', coordinates: [[[6.14, 46.2], [6.15, 46.2], [6.15, 46.21], [6.14, 46.21], [6.14, 46.2]]] }
  * const polygons = geometryPolygons(polygon)
  * ```
@@ -141,6 +154,9 @@ export const geometryPolygons = (geometry: DrawGeometry): LongitudeLatitude[][][
  *
  * @example
  * ```ts
+ * import { type DrawGeometry } from '@earthkit/draw'
+ * import { type Polygon } from 'geojson'
+ * import { storedPositions } from '@earthkit/draw/geometry'
  * const polygon: DrawGeometry = { type: 'Polygon', coordinates: [[[6.14, 46.2], [6.15, 46.2], [6.15, 46.21], [6.14, 46.21], [6.14, 46.2]]] }
  * const positions = storedPositions(polygon)
  * ```
@@ -157,6 +173,9 @@ export const storedPositions = (geometry: DrawGeometry): Position[] => {
  *
  * @example
  * ```ts
+ * import { type DrawGeometry } from '@earthkit/draw'
+ * import { type Polygon } from 'geojson'
+ * import { mapGeometryPositions } from '@earthkit/draw/geometry'
  * const polygon: DrawGeometry = { type: 'Polygon', coordinates: [[[6.14, 46.2], [6.15, 46.2], [6.15, 46.21], [6.14, 46.21], [6.14, 46.2]]] }
  * const raised = mapGeometryPositions(polygon, ([longitude, latitude]) => [longitude!, latitude!, 100])
  * ```
@@ -178,6 +197,7 @@ export const mapGeometryPositions = <G extends DrawGeometry>(geometry: G, map: (
  *
  * @example
  * ```ts
+ * import { hasAltitude } from '@earthkit/draw/geometry'
  * hasAltitude([6.14, 46.2, 100]) // true
  * ```
  */
@@ -247,6 +267,9 @@ export const storedLines = (geometry: DrawGeometry): Position[][] => {
  *
  * @example
  * ```ts
+ * import { type DrawGeometry } from '@earthkit/draw'
+ * import { type Polygon } from 'geojson'
+ * import { geometryPositions } from '@earthkit/draw/geometry'
  * const polygon: DrawGeometry = { type: 'Polygon', coordinates: [[[6.14, 46.2], [6.15, 46.2], [6.15, 46.21], [6.14, 46.21], [6.14, 46.2]]] }
  * const positions = geometryPositions(polygon)
  * ```
@@ -261,6 +284,9 @@ export const geometryPositions = (geometry: DrawGeometry): LongitudeLatitude[] =
  *
  * @example
  * ```ts
+ * import { type DrawGeometry } from '@earthkit/draw'
+ * import { type Polygon } from 'geojson'
+ * import { geometryBounds } from '@earthkit/draw/geometry'
  * const polygon: DrawGeometry = { type: 'Polygon', coordinates: [[[6.14, 46.2], [6.15, 46.2], [6.15, 46.21], [6.14, 46.21], [6.14, 46.2]]] }
  * const { westDegrees, southDegrees, eastDegrees, northDegrees } = geometryBounds(polygon)
  * ```
@@ -317,6 +343,7 @@ export const unionBounds = (a: GeographicBounds | null, b: GeographicBounds | nu
  *
  * @example
  * ```ts
+ * import { triangulatePolygon } from '@earthkit/draw/geometry'
  * const { vertices, indices } = triangulatePolygon([[[0, 0], [1, 0], [1, 1], [0, 1]]])
  * ```
  */
@@ -341,6 +368,7 @@ export const triangulatePolygon = (rings: readonly LongitudeLatitude[][]): { ver
  *
  * @example
  * ```ts
+ * import { pointInPolygon } from '@earthkit/draw/geometry'
  * const inside = pointInPolygon([0.5, 0.5], [[[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]]) // true
  * ```
  */
@@ -366,6 +394,7 @@ export const pointInPolygon = (point: readonly number[], rings: readonly (readon
  *
  * @example
  * ```ts
+ * import { distanceToSegment } from '@earthkit/draw/geometry'
  * const pixels = distanceToSegment(5, 5, 0, 0, 10, 0) // 5
  * ```
  */
@@ -385,6 +414,7 @@ export const distanceToSegment = (px: number, py: number, ax: number, ay: number
  *
  * @example
  * ```ts
+ * import { closeRing } from '@earthkit/draw/geometry'
  * closeRing([[0, 0], [1, 0], [1, 1]]) // [[0, 0], [1, 0], [1, 1], [0, 0]]
  * ```
  */

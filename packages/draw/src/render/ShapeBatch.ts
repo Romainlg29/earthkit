@@ -15,6 +15,7 @@ const SOLID_RADIUS = 1e9
  *
  * @example
  * ```ts
+ * import { ShapeBatch } from '@earthkit/draw'
  * const batch = new ShapeBatch({ flipY: true })
  * batch.circle(100, 100, 12, [1, 1, 1], 1)
  * batch.segment(0, 0, 200, 100, 3, [1, 0.8, 0], 1)

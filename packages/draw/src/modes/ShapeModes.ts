@@ -25,6 +25,8 @@ export interface ShapeModeOptions {
  *
  * @example
  * ```ts
+ * import { TwoTapShapeMode, type LongitudeLatitude, type GroundHeight } from '@earthkit/draw'
+ * import { type ShapeFeature, distanceMeters, createRectangle } from '@earthkit/draw/geometry'
  * class SquareMode extends TwoTapShapeMode {
  *   readonly name = 'square'
  *   protected build(start: LongitudeLatitude, end: LongitudeLatitude, ground: GroundHeight): ShapeFeature | null {
@@ -177,6 +179,7 @@ export abstract class TwoTapShapeMode extends DrawMode {
  *
  * @example
  * ```ts
+ * import { Draw, StaticMode, CircleMode } from '@earthkit/draw'
  * const draw = new Draw({ modes: [new StaticMode(), new CircleMode({ heightMeters: 5 })] }) // cylinders
  * ```
  */
@@ -195,6 +198,7 @@ export class CircleMode extends TwoTapShapeMode {
  *
  * @example
  * ```ts
+ * import { Draw, StaticMode, RectangleMode } from '@earthkit/draw'
  * const draw = new Draw({ modes: [new StaticMode(), new RectangleMode({ heightMeters: 8 })] }) // boxes
  * ```
  */
@@ -218,6 +222,7 @@ export class RectangleMode extends TwoTapShapeMode {
  *
  * @example
  * ```ts
+ * import { Draw, StaticMode, SphereMode } from '@earthkit/draw'
  * const draw = new Draw({ modes: [new StaticMode(), new SphereMode()] })
  * ```
  */

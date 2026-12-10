@@ -32,6 +32,8 @@ const reachPixels = (style: DrawStyle): number => {
  *
  * @example
  * ```ts
+ * import { DrapedFeatures, resolveStyle } from '@earthkit/draw'
+ * import { createCircle } from '@earthkit/draw/geometry'
  * const draped = new DrapedFeatures()
  * draped.setFeatures([{ feature: { ...createCircle([6.14, 46.2], 100), id: 'circle' }, style: resolveStyle(undefined, { ...createCircle([6.14, 46.2], 100), id: 'circle' }, { selected: false, drawing: false }) }])
  * ```

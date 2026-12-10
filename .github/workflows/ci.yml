@@ -37,8 +37,8 @@ jobs:
       - run: pnpm dead-code
       # Frontmatter, size limits, links, and every TypeScript example in the skills typechecked against the source
       - run: pnpm -r --if-present validate:skills
-      # @example blocks in JSDoc typecheck against the source (packages opt in with earthkit.checkExamples)
-      - run: pnpm check:examples
+      # Every @example in a package's JSDoc typechecked against the source
+      - run: pnpm -r --if-present check:examples
       - run: pnpm build
       # The docs site, with its live examples built from the libraries' source
       - run: pnpm --filter docs build

@@ -37,6 +37,7 @@ export type HeightQuery = (longitudeDegrees: number, latitudeDegrees: number) =>
  *
  * @example
  * ```ts
+ * import { type ElevationProfileOptions } from '@earthkit/measure'
  * const options: ElevationProfileOptions = { sampleCount: 64 }
  * ```
  */
@@ -50,6 +51,7 @@ export interface ElevationProfileOptions {
  *
  * @example
  * ```ts
+ * import { type ElevationProfileOptions, DEFAULT_PROFILE_SAMPLE_COUNT } from '@earthkit/measure'
  * const options: ElevationProfileOptions = { sampleCount: DEFAULT_PROFILE_SAMPLE_COUNT / 2 }
  * ```
  */
@@ -61,6 +63,7 @@ export const DEFAULT_PROFILE_SAMPLE_COUNT = 256
  *
  * @example
  * ```ts
+ * import { elevationProfile } from '@earthkit/measure'
  * const profile = elevationProfile([[6.86, 45.83], [6.9, 45.9]], () => 1000, { sampleCount: 64 })
  * console.log(profile.samples.length)
  * ```

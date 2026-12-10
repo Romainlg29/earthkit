@@ -50,6 +50,7 @@ const meshVertexFaces = (mesh: IndexedMesh): readonly (readonly number[])[] => {
  *
  * @example
  * ```ts
+ * import { indexMesh, prismMesh, meshFaceVertices } from '@earthkit/draw/geometry'
  * const mesh = indexMesh(prismMesh([[[0, 0], [0.0002, 0], [0.0002, 0.0002], [0, 0.0002]]], 0, 10))
  * const corners = meshFaceVertices(mesh, 0)
  * ```
@@ -66,6 +67,7 @@ export const meshFaceVertices = (mesh: IndexedMesh, faceIndex: number): number[]
  *
  * @example
  * ```ts
+ * import { indexMesh, prismMesh, meshElementFrame, meshFaceVertices } from '@earthkit/draw/geometry'
  * const mesh = indexMesh(prismMesh([[[0, 0], [0.0002, 0], [0.0002, 0.0002], [0, 0.0002]]], 0, 10))
  * const frame = meshElementFrame(mesh, meshFaceVertices(mesh, 0))
  * ```
@@ -96,6 +98,7 @@ const toLocal = (frame: LocalFrame, position: Position): LocalPoint => {
  *
  * @example
  * ```ts
+ * import { indexMesh, prismMesh, meshFaceNormal } from '@earthkit/draw/geometry'
  * const mesh = indexMesh(prismMesh([[[0, 0], [0.0002, 0], [0.0002, 0.0002], [0, 0.0002]]], 0, 10))
  * const [east, north, up] = meshFaceNormal(mesh, 0)
  * ```
@@ -112,6 +115,7 @@ export const meshFaceNormal = (mesh: IndexedMesh, faceIndex: number, frame: Loca
  *
  * @example
  * ```ts
+ * import { indexMesh, prismMesh, meshFaceArea } from '@earthkit/draw/geometry'
  * const mesh = indexMesh(prismMesh([[[0, 0], [0.0002, 0], [0.0002, 0.0002], [0, 0.0002]]], 0, 10))
  * const squareMeters = meshFaceArea(mesh, 0)
  * ```
@@ -171,6 +175,7 @@ const faceSize = (points: readonly LocalPoint[][]): number => {
  *
  * @example
  * ```ts
+ * import { indexMesh, prismMesh, meshFaceTriangles } from '@earthkit/draw/geometry'
  * const mesh = indexMesh(prismMesh([[[0, 0], [0.0002, 0], [0.0002, 0.0002], [0, 0.0002]]], 0, 10))
  * const triangles = meshFaceTriangles(mesh, 0)
  * ```
@@ -224,6 +229,7 @@ const triangulateFace = (vertices: readonly Position[], face: readonly number[][
  *
  * @example
  * ```ts
+ * import { indexMesh, prismMesh, moveMeshVertices, meshFaceVertices } from '@earthkit/draw/geometry'
  * const mesh = indexMesh(prismMesh([[[0, 0], [0.0002, 0], [0.0002, 0.0002], [0, 0.0002]]], 0, 10))
  * const shifted = moveMeshVertices(mesh, meshFaceVertices(mesh, 0), [0, 0, 2]) // 2 m up
  * ```
@@ -298,6 +304,7 @@ const neighboursOfFace = (mesh: IndexedMesh, faceIndex: number): Set<number> => 
  *
  * @example
  * ```ts
+ * import { indexMesh, prismMesh, pushMeshFace } from '@earthkit/draw/geometry'
  * const mesh = indexMesh(prismMesh([[[0, 0], [0.0002, 0], [0.0002, 0.0002], [0, 0.0002]]], 0, 10))
  * const grown = pushMeshFace(mesh, 0, 5) // the face moves 5 m along its normal
  * ```
@@ -333,6 +340,7 @@ export const pushMeshFace = (mesh: IndexedMesh, faceIndex: number, distanceMeter
  *
  * @example
  * ```ts
+ * import { indexMesh, prismMesh, extrudeMeshFace } from '@earthkit/draw/geometry'
  * const mesh = indexMesh(prismMesh([[[0, 0], [0.0002, 0], [0.0002, 0.0002], [0, 0.0002]]], 0, 10))
  * const extruded = extrudeMeshFace(mesh, 0, 5)
  * ```
@@ -374,6 +382,7 @@ export const extrudeMeshFace = (mesh: IndexedMesh, faceIndex: number, distanceMe
  *
  * @example
  * ```ts
+ * import { indexMesh, prismMesh, extrudeMeshFaces } from '@earthkit/draw/geometry'
  * const mesh = indexMesh(prismMesh([[[0, 0], [0.0002, 0], [0.0002, 0.0002], [0, 0.0002]]], 0, 10))
  * const extruded = extrudeMeshFaces(mesh, [0, 1], 5)
  * ```
@@ -444,6 +453,7 @@ export const extrudeMeshFaces = (mesh: IndexedMesh, faceIndices: readonly number
  *
  * @example
  * ```ts
+ * import { indexMesh, prismMesh, extrudeMeshEdges, meshEdges } from '@earthkit/draw/geometry'
  * const mesh = indexMesh(prismMesh([[[0, 0], [0.0002, 0], [0.0002, 0.0002], [0, 0.0002]]], 0, 10))
  * const result = extrudeMeshEdges(mesh, meshEdges(mesh).slice(0, 1), [0, 0, 3])
  * ```
