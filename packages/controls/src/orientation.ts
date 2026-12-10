@@ -2,7 +2,15 @@ import { getEastNorthUpAxes } from '@earthkit/globe/nodes'
 import { placeCameraAround } from '@earthkit/globe'
 import { MathUtils, Vector3, type Camera } from 'three'
 
-/** Where a camera looks, in its local frame: heading clockwise from north, pitch above the horizon (negative down). */
+/**
+ * Where a camera looks, in its local frame: heading clockwise from north, pitch above the horizon (negative down).
+ *
+ * @example
+ * ```ts
+ * const view: HeadingPitch = { headingRadians: Math.PI / 2, pitchRadians: -0.3 }
+ * orientCamera(camera, view.headingRadians, view.pitchRadians)
+ * ```
+ */
 export interface HeadingPitch {
   headingRadians: number
   pitchRadians: number
@@ -14,12 +22,25 @@ const up = new Vector3()
 const forward = new Vector3()
 const cameraUp = new Vector3()
 
-/** Steepest pitch up or down a look reaches, in radians: just short of straight up or down, where heading is lost. */
+/**
+ * Steepest pitch up or down a look reaches, in radians: just short of straight up or down, where heading is lost.
+ *
+ * @example
+ * ```ts
+ * const pitchRadians = Math.min(MAXIMUM_LOOK_PITCH_RADIANS, readHeadingPitch(camera).pitchRadians + 0.1)
+ * ```
+ */
 export const MAXIMUM_LOOK_PITCH_RADIANS = MathUtils.degToRad(89)
 
 /**
  * The heading and pitch a camera looks at, in the local frame at its position, into `target`. Looking straight down
  * (or up), the heading is where the top of the screen points.
+ *
+ * @example
+ * ```ts
+ * const { headingRadians, pitchRadians } = readHeadingPitch(camera)
+ * orientCamera(camera, headingRadians + 0.1, pitchRadians)
+ * ```
  */
 export const readHeadingPitch = (camera: Camera, target: HeadingPitch = { headingRadians: 0, pitchRadians: 0 }): HeadingPitch => {
   camera.updateMatrixWorld()
@@ -36,13 +57,29 @@ export const readHeadingPitch = (camera: Camera, target: HeadingPitch = { headin
 /**
  * Turns the camera, where it stands, to look at a heading and pitch in the local frame at its position, level (no
  * roll). Call it after moving the camera, so it stays level with the ground as it travels around the planet.
+ *
+ * @example
+ * ```ts
+ * // Looking east, a little down.
+ * orientCamera(camera, Math.PI / 2, -0.2)
+ * ```
  */
 export const orientCamera = (camera: Camera, headingRadians: number, pitchRadians: number): void => {
   getEastNorthUpAxes(camera.position, east, north, up)
   placeCameraAround(camera, forward.copy(camera.position), east, north, up, headingRadians, pitchRadians, 0)
 }
 
-/** The local east, north and up directions at the camera, into the three targets. */
+/**
+ * The local east, north and up directions at the camera, into the three targets.
+ *
+ * @example
+ * ```ts
+ * const east = new Vector3()
+ * const north = new Vector3()
+ * const up = new Vector3()
+ * localFrameAt(camera.position, east, north, up)
+ * ```
+ */
 export const localFrameAt = (position: Vector3, eastTarget: Vector3, northTarget: Vector3, upTarget: Vector3): void => {
   getEastNorthUpAxes(position, eastTarget, northTarget, upTarget)
 }

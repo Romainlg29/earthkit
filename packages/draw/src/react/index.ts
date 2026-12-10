@@ -27,13 +27,19 @@ const createDrawActions = (draw: Draw) => ({
 /**
  * What `useDraw` selects from: the `Draw`'s state (`mode`, `features`, `canFinish`, …), its actions (`setMode`, `finish`,
  * `undo`, …) and `instance`, the `Draw` itself.
- * @example const pick = (state: DrawStoreState) => state.canFinish
+ * @example
+ * ```ts
+ * const pick = (state: DrawStoreState) => state.canFinish
+ * ```
  */
 export type DrawStoreState = PluginState<Draw, ReturnType<typeof createDrawActions>>
 
 /**
  * The props of `<DrawProvider>`: the `Draw`'s options, read once at mount, and the children.
- * @example const props: DrawProviderProps = { keyboard: true }
+ * @example
+ * ```ts
+ * const props: DrawProviderProps = { keyboard: true }
+ * ```
  */
 export type DrawProviderProps = DrawOptions & { children?: ReactNode }
 
@@ -43,12 +49,21 @@ const drawStore = createPluginStore({ name: 'Draw', hookName: 'useDraw', create:
  * Makes a `Draw`, installs it on the nearest `<EarthProvider>` and disposes it at unmount. Its props are the `Draw`'s
  * options, read once at mount. Everything under it, inside or outside `<Canvas>`, reads it with `useDraw`.
  * @example
- * <EarthProvider>
- *   <DrawProvider keyboard>
- *     <Toolbar />
- *     <Canvas><Earth>…</Earth></Canvas>
- *   </DrawProvider>
- * </EarthProvider>
+ * ```tsx
+ * const Toolbar = () => {
+ *   const setMode = useDraw(state => state.setMode)
+ *   return <button onClick={() => setMode('polygon')}>Polygon</button>
+ * }
+ *
+ * const App = () => (
+ *   <EarthProvider>
+ *     <DrawProvider keyboard>
+ *       <Toolbar />
+ *       <Canvas><Earth>…</Earth></Canvas>
+ *     </DrawProvider>
+ *   </EarthProvider>
+ * )
+ * ```
  */
 export const DrawProvider: (props: DrawProviderProps) => ReactNode = drawStore.Provider
 
@@ -57,9 +72,19 @@ export const DrawProvider: (props: DrawProviderProps) => ReactNode = drawStore.P
  * store (state, actions and `instance`) that renders again only when that value changed, compared one level deep, so an
  * inline tuple is fine. Works anywhere under the provider, inside or outside the canvas.
  * @example
- * const [mode, setMode] = useDraw(state => [state.mode, state.setMode])
- * const canFinish = useDraw(state => state.canFinish)
- * const draw = useDraw()
+ * ```tsx
+ * const Toolbar = () => {
+ *   const [mode, setMode] = useDraw(state => [state.mode, state.setMode])
+ *   const canFinish = useDraw(state => state.canFinish)
+ *   const draw = useDraw()
+ *   return (
+ *     <>
+ *       <button onClick={() => setMode(mode === 'polygon' ? 'static' : 'polygon')}>Polygon</button>
+ *       <button disabled={!canFinish} onClick={() => draw.finish()}>Finish</button>
+ *     </>
+ *   )
+ * }
+ * ```
  */
 export const useDraw: {
   (): Draw
@@ -69,7 +94,13 @@ export const useDraw: {
 /**
  * Listens to an event of the nearest `<DrawProvider>`'s `Draw` (`create`, `update`, `delete`, `modechange`, `change`)
  * while mounted. The latest handler is called, so an inline function is free.
- * @example useDrawEvent('create', ({ features }) => save(features))
+ * @example
+ * ```tsx
+ * const Saver = () => {
+ *   useDrawEvent('create', ({ features }) => localStorage.setItem('features', JSON.stringify(features)))
+ *   return null
+ * }
+ * ```
  */
 export const useDrawEvent = <T extends keyof DrawEventMap>(type: T, handler: (event: DrawEventMap[T] & { type: T; target: Draw }) => void): void => {
   const draw = useDraw()

@@ -45,6 +45,9 @@
   "publishConfig": {
     "access": "public"
   },
+  "earthkit": {
+    "checkExamples": true
+  },
   "scripts": {
     "build": "tsdown",
     "typecheck": "tsc --noEmit",

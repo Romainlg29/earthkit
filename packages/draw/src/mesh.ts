@@ -39,6 +39,12 @@ export type MeshGeometry = MultiPolygon & { readonly [meshBrand]: true }
  * with at least one steep face (steeper than 60°: a wall, a sphere's side) or closed (`isClosedMesh`). Any other
  * multipolygon is a set of flat polygons: draped on the terrain, or standing at their altitudes when they have them
  * (like a polygon with altitudes, even lifted over relief), and placing it back on the terrain drapes it again.
+ *
+ * @example
+ * ```ts
+ * const wall = wallMesh([[6.14, 46.2], [6.141, 46.2]], 0, 5)
+ * isMeshGeometry(wall) // true
+ * ```
  */
 export const isMeshGeometry = (geometry: DrawGeometry): geometry is MeshGeometry => {
   if (geometry.type !== 'MultiPolygon' || geometry.coordinates.length === 0) return false
@@ -66,12 +72,27 @@ const isSteepFace = (polygon: readonly Position[][]): boolean => {
   return length > 0 && Math.abs(normal[2]) < STEEP_FACE_UP * length
 }
 
-/** Whether a feature is a mesh (see `isMeshGeometry`). */
+/**
+ * Whether a feature is a mesh (see `isMeshGeometry`).
+ *
+ * @example
+ * ```ts
+ * const box = { ...createRectangle([6.14, 46.2], 20, 30, { heightMeters: 10 }), id: 'box' }
+ * if (isMeshFeature(box)) console.log(meshTop(box.geometry))
+ * ```
+ */
 export const isMeshFeature = (feature: Pick<DrawFeature, 'geometry'>): feature is MeshFeature => {
   return isMeshGeometry(feature.geometry)
 }
 
-/** A ring without its closing position (the first, repeated at the end). */
+/**
+ * A ring without its closing position (the first, repeated at the end).
+ *
+ * @example
+ * ```ts
+ * openRing([[0, 0], [1, 0], [1, 1], [0, 0]]) // [[0, 0], [1, 0], [1, 1]]
+ * ```
+ */
 export const openRing = <P extends Position>(ring: readonly P[]): P[] => {
   if (ring.length > 1 && samePosition(ring[0]!, ring.at(-1)!)) return ring.slice(0, -1)
   return [...ring]
@@ -91,12 +112,27 @@ const positionHash = (position: Position): number => {
   return position[0]! * 92_821 + position[1]! * 1_000_003 + (position[2] ?? 0.5) * 7.919
 }
 
-/** The faces of a mesh, each as its rings without their closing position. */
+/**
+ * The faces of a mesh, each as its rings without their closing position.
+ *
+ * @example
+ * ```ts
+ * const faces = meshFaces(prismMesh([[[0, 0], [0.0002, 0], [0.0002, 0.0002], [0, 0.0002]]], 0, 10)) // six faces
+ * ```
+ */
 export const meshFaces = (geometry: MultiPolygon): Position[][][] => {
   return geometry.coordinates.map(polygon => polygon.map(ring => openRing(ring)))
 }
 
-/** The mesh with each vertex once, shared by the faces that use it (equal coordinates make one vertex). */
+/**
+ * The mesh with each vertex once, shared by the faces that use it (equal coordinates make one vertex).
+ *
+ * @example
+ * ```ts
+ * const mesh = indexMesh(prismMesh([[[0, 0], [0.0002, 0], [0.0002, 0.0002], [0, 0.0002]]], 0, 10))
+ * console.log(mesh.vertices.length) // 8
+ * ```
+ */
 export const indexMesh = (geometry: MultiPolygon): IndexedMesh => {
   const vertices: Position[] = []
   // The vertices with each hash: almost always one.
@@ -118,12 +154,28 @@ export const indexMesh = (geometry: MultiPolygon): IndexedMesh => {
   return { vertices, faces }
 }
 
-/** The multipolygon of an indexed mesh: each face's rings closed, positions copied. */
+/**
+ * The multipolygon of an indexed mesh: each face's rings closed, positions copied.
+ *
+ * @example
+ * ```ts
+ * const mesh = indexMesh(prismMesh([[[0, 0], [0.0002, 0], [0.0002, 0.0002], [0, 0.0002]]], 0, 10))
+ * const geometry = meshFromIndexed(mesh)
+ * ```
+ */
 export const meshFromIndexed = (mesh: IndexedMesh): MultiPolygon => {
   return { type: 'MultiPolygon', coordinates: mesh.faces.map(face => face.map(ring => closedRing(ring.map(index => [...mesh.vertices[index]!])))) }
 }
 
-/** Each edge of a mesh once, as the indices of its two vertices (the smaller first). */
+/**
+ * Each edge of a mesh once, as the indices of its two vertices (the smaller first).
+ *
+ * @example
+ * ```ts
+ * const mesh = indexMesh(prismMesh([[[0, 0], [0.0002, 0], [0.0002, 0.0002], [0, 0.0002]]], 0, 10))
+ * const edges = meshEdges(mesh) // 12
+ * ```
+ */
 export const meshEdges = (mesh: IndexedMesh): Array<[number, number]> => {
   const seen = new Set<number>()
   const edges: Array<[number, number]> = []
@@ -148,6 +200,12 @@ export const meshEdges = (mesh: IndexedMesh): Array<[number, number]> => {
 /**
  * Whether a mesh is closed with a consistent winding: every edge is used by exactly two faces, once in each direction.
  * Its faces then all face outwards, or all inwards (`meshVolume` tells which).
+ *
+ * @example
+ * ```ts
+ * const mesh = indexMesh(prismMesh([[[0, 0], [0.0002, 0], [0.0002, 0.0002], [0, 0.0002]]], 0, 10))
+ * isClosedMesh(mesh) // true
+ * ```
  */
 export const isClosedMesh = (mesh: IndexedMesh): boolean => {
   // Each directed edge (a to b) as a × vertices + b, counted.
@@ -180,6 +238,12 @@ const meshFrame = (vertices: readonly Position[]): LocalFrame => {
 /**
  * The signed volume of a mesh, in cubic metres: positive when its faces wind counter-clockwise seen from outside (the
  * convention), negative when they all face inwards. Only meaningful for a closed mesh.
+ *
+ * @example
+ * ```ts
+ * const mesh = indexMesh(prismMesh([[[0, 0], [0.0002, 0], [0.0002, 0.0002], [0, 0.0002]]], 0, 10))
+ * const cubicMeters = meshVolume(mesh)
+ * ```
  */
 export const meshVolume = (mesh: IndexedMesh): number => {
   const frame = meshFrame(mesh.vertices)
@@ -198,7 +262,14 @@ export const meshVolume = (mesh: IndexedMesh): number => {
   return volume / 6
 }
 
-/** Newell's normal of a ring (not normalised): its length is twice the ring's area. */
+/**
+ * Newell's normal of a ring (not normalised): its length is twice the ring's area.
+ *
+ * @example
+ * ```ts
+ * const normal = newellNormal([[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]]) // [0, 0, 2]
+ * ```
+ */
 export const newellNormal = (ring: readonly LocalPoint[]): LocalPoint => {
   let x = 0
   let y = 0
@@ -216,6 +287,12 @@ export const newellNormal = (ring: readonly LocalPoint[]): LocalPoint => {
 /**
  * The edges worth outlining: those on the boundary of an open mesh (one face) and those between faces meeting at more
  * than `thresholdDegrees` (a box's twelve edges, a cylinder's rims, none on a sphere).
+ *
+ * @example
+ * ```ts
+ * const mesh = indexMesh(prismMesh([[[0, 0], [0.0002, 0], [0.0002, 0.0002], [0, 0.0002]]], 0, 10))
+ * const outline = meshSharpEdges(mesh, 45)
+ * ```
  */
 export const meshSharpEdges = (mesh: IndexedMesh, thresholdDegrees = 30): Array<[number, number]> => {
   const frame = meshFrame(mesh.vertices)
@@ -256,7 +333,14 @@ const dot = (a: readonly number[], b: readonly number[]): number => {
   return a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!
 }
 
-/** The lowest and highest altitudes of a mesh's positions. */
+/**
+ * The lowest and highest altitudes of a mesh's positions.
+ *
+ * @example
+ * ```ts
+ * const range = meshAltitudeRange(prismMesh([[[0, 0], [0.0002, 0], [0.0002, 0.0002], [0, 0.0002]]], 0, 10)) // 0 to 10
+ * ```
+ */
 export const meshAltitudeRange = (geometry: MultiPolygon): { minimumMeters: number; maximumMeters: number } => {
   let minimumMeters = Infinity
   let maximumMeters = -Infinity
@@ -278,6 +362,11 @@ const LEVEL_TOLERANCE_METERS = 1e-6
 /**
  * The top of a mesh with a level top face (a prism's): its altitude, and the highest altitude below it (the base of the
  * shortest wall). Null for a mesh without a face whose every vertex is at the highest altitude (a sphere, a wall).
+ *
+ * @example
+ * ```ts
+ * const top = meshTop(prismMesh([[[0, 0], [0.0002, 0], [0.0002, 0.0002], [0, 0.0002]]], 0, 10)) // { topMeters: 10, belowMeters: 0 }
+ * ```
  */
 export const meshTop = (geometry: MultiPolygon): { topMeters: number; belowMeters: number } | null => {
   const { maximumMeters } = meshAltitudeRange(geometry)
@@ -292,6 +381,11 @@ export const meshTop = (geometry: MultiPolygon): { topMeters: number; belowMeter
 /**
  * The mesh with its top vertices (those at its highest altitude) moved to `topMeters`, kept at least `minimumGapMeters`
  * above every other vertex. Returns the geometry unchanged when it has no level top face (`meshTop`).
+ *
+ * @example
+ * ```ts
+ * const taller = setMeshTop(prismMesh([[[0, 0], [0.0002, 0], [0.0002, 0.0002], [0, 0.0002]]], 0, 10), 25)
+ * ```
  */
 export const setMeshTop = (geometry: MultiPolygon, topMeters: number, minimumGapMeters = 1): MultiPolygon => {
   const top = meshTop(geometry)
@@ -342,6 +436,11 @@ const requireHeight = (name: string, heightMeters: number): void => {
  * altitude `baseOf` gives each vertex (the terrain under it, say) and a level top `heightMeters` above the highest of
  * them, so the shortest wall is that tall. Faces: the top (counter-clockwise from above), the bottom (clockwise from
  * above, so it faces down) and a wall per edge, all facing outwards whatever the rings' winding.
+ *
+ * @example
+ * ```ts
+ * const prism = prismMesh([[[0, 0], [0.0002, 0], [0.0002, 0.0002], [0, 0.0002]]], 0, 10) // 10 m tall from the ellipsoid
+ * ```
  */
 export const prismMesh = (rings: readonly (readonly Position[])[], baseOf: BaseHeightOf | number, heightMeters: number): MultiPolygon => {
   requireHeight('prismMesh', heightMeters)
@@ -376,6 +475,11 @@ export const prismMesh = (rings: readonly (readonly Position[])[], baseOf: BaseH
  * A wall along a line (altitudes ignored): a quad per segment from the altitude `baseOf` gives each vertex up to
  * `heightMeters` above it, so the top follows the base. An open mesh: each quad winds counter-clockwise seen from the
  * right of the line's direction.
+ *
+ * @example
+ * ```ts
+ * const wall = wallMesh([[6.14, 46.2], [6.141, 46.2]], 0, 3)
+ * ```
  */
 export const wallMesh = (line: readonly Position[], baseOf: BaseHeightOf | number, heightMeters: number): MultiPolygon => {
   requireHeight('wallMesh', heightMeters)
@@ -400,6 +504,11 @@ export interface SphereMeshOptions {
  * A UV sphere of `radiusMeters` centred `centerHeightMeters` above the ellipsoid at `center`, built in the local
  * east-north-up frame there: a triangle fan at each pole and quads between (each planar), all facing outwards. A closed
  * mesh of `segments × rings` faces.
+ *
+ * @example
+ * ```ts
+ * const ball = sphereMesh([6.14, 46.2], 10, 15, { segments: 32, rings: 16 })
+ * ```
  */
 export const sphereMesh = (center: readonly number[], radiusMeters: number, centerHeightMeters: number, { segments = 24, rings = 12 }: SphereMeshOptions = {}): MultiPolygon => {
   if (!(radiusMeters > 0) || !Number.isFinite(radiusMeters)) throw new Error(`sphereMesh: radiusMeters is ${radiusMeters}; give a positive number of metres.`)

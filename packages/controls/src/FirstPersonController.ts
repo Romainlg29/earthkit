@@ -16,6 +16,7 @@ const here: Geodetic = { longitudeRadians: 0, latitudeRadians: 0, heightMeters: 
  * (a drag, or every move with `pointerLock`), and the eyes stay `eyeHeightMeters` above the ground under them. From
  * high up, the camera comes down to the ground in about a third of a second (`heightFollowPerSecond`).
  *
+ * @example
  * ```ts
  * const controls = new EarthViewControls(earth, { globe: new FirstPersonController(earth) })
  * controls.keyboard.enabled = false // its arrows would turn the view against the walk

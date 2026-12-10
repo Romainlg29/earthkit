@@ -2,6 +2,14 @@
  * The keys held down on an element, by `KeyboardEvent.code` (`KeyW`, `ShiftLeft`, `Space`: where the key sits, whatever
  * the layout), for controllers that move while a key is held. It listens on the element (focused, as the map is once
  * clicked or tabbed to), and lets every key go when the element loses focus, so none stays held.
+ *
+ * @example
+ * ```ts
+ * const keys = new KeyState()
+ * keys.attach(document.createElement('canvas'))
+ * const forward = keys.axis('KeyW', 'KeyS') // 1 while W is held, -1 while S is
+ * keys.detach()
+ * ```
  */
 export class KeyState {
   /** Called on the first key down of a press, the moment input begins. */

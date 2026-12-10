@@ -14,6 +14,13 @@ export type LocalPoint = [east: number, north: number, up: number]
  * Converts positions to and from the east-north-up frame of an origin (x east, y north, z up, metres), on the WGS84
  * ellipsoid: the frame of a `Anchor` at that origin. Exact on the globe, both ways. On the flat map the anchor
  * keeps this curved geometry, so solids hundreds of kilometres wide droop at their edges there.
+ *
+ * @example
+ * ```ts
+ * const frame = new LocalFrame(6.14, 46.2, 0)
+ * const [east, north, up] = frame.toLocal(6.141, 46.201, 0)
+ * const [longitude, latitude] = frame.toGeographic(east, north, up)
+ * ```
  */
 export class LocalFrame {
   protected readonly origin: [number, number, number]

@@ -37,11 +37,35 @@ export interface AreaMeasurement extends MeasurementBase {
   perimeterMeters: number
 }
 
+/**
+ * A distance or an area, told apart by `kind`.
+ *
+ * @example
+ * ```ts
+ * const describe = (measurement: Measurement): string => (measurement.kind === 'distance' ? formatLength(measurement.lengthMeters) : formatArea(measurement.areaSquareMeters))
+ * ```
+ */
 export type Measurement = DistanceMeasurement | AreaMeasurement
 
-/** The id of `state.live`, the measurement being drawn. */
+/**
+ * The id of `state.live`, the measurement being drawn.
+ *
+ * @example
+ * ```ts
+ * const measure = new Measure()
+ * const isLive = (measurement: Measurement) => measurement.id === LIVE_MEASUREMENT_ID
+ * ```
+ */
 export const LIVE_MEASUREMENT_ID = 'measure:live'
 
+/**
+ * The options of a `Measure`, all optional.
+ *
+ * @example
+ * ```ts
+ * const measure = new Measure({ keyboard: true, style: { lineColor: '#38bdf8' } })
+ * ```
+ */
 export interface MeasureOptions {
   /** The plugin's name, unique on an earth; also the prefix of its draped layer. Change it to install two. Default: 'measure'. */
   name?: string
@@ -116,9 +140,12 @@ const DEFAULT_MEASURE_STYLE: DrawStyleInput = (_feature, { selected }) => ({
  * numbers from `getState()` (with `formatLength` and `formatArea`) where your app wants them, on the map with
  * `<AnchorHtml>` at each measurement's `labelPosition`, or in a panel.
  *
+ * @example
  * ```ts
  * const measure = new Measure()
  * earth.addPlugin(measure)
+ * const distanceButton = document.createElement('button')
+ * const readout = document.createElement('output')
  * distanceButton.onclick = () => measure.setMode('distance')
  * measure.subscribe(({ live, measurements }) => {
  *   const last = live ?? measurements.at(-1)
@@ -331,7 +358,20 @@ export class Measure extends EventDispatcher<MeasureEventMap> implements Statefu
   }
 }
 
-/** A line string's distance or a polygon's area; null for other geometries (points, meshes). */
+/**
+ * A line string's distance or a polygon's area; null for other geometries (points, meshes).
+ *
+ * @example
+ * ```ts
+ * const measurement = measureFeature({
+ *   type: 'Feature',
+ *   id: 'walk',
+ *   properties: {},
+ *   geometry: { type: 'LineString', coordinates: [[6.14, 46.2], [6.15, 46.21]] },
+ * })
+ * if (measurement?.kind === 'distance') console.log(measurement.lengthMeters)
+ * ```
+ */
 export const measureFeature = (feature: DrawFeature): Measurement | null => {
   const geometry = feature.geometry
   if (geometry.type === 'LineString') return measurePath(feature.id, geometry.coordinates.map(([longitude, latitude]) => [longitude!, latitude!] as LongitudeLatitude))

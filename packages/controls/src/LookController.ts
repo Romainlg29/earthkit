@@ -14,6 +14,17 @@ const look = { xPixels: 0, yPixels: 0 }
  *
  * Each frame it reads where the camera looks, so a camera animation or another controller in between is picked up,
  * adds the look, calls `move`, then levels the camera where it now stands.
+ *
+ * @example
+ * ```ts
+ * class SlideController extends LookController {
+ *   speedMetersPerSecond = 3
+ *   protected move(camera: Camera, deltaSeconds: number): void {
+ *     const direction = this.keys.axis('KeyD', 'KeyA')
+ *     camera.position.x += direction * this.speedMetersPerSecond * deltaSeconds
+ *   }
+ * }
+ * ```
  */
 export abstract class LookController implements CameraController {
   onStart: (() => void) | null = null

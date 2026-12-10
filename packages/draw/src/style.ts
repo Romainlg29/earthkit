@@ -19,7 +19,14 @@ export const DEFAULT_DRAW_STYLE: Readonly<DrawStyle> = {
   vertexOutlineWidthPixels: 2,
 }
 
-/** What changes on a selected feature by default: amber lines, points and handle rings. */
+/**
+ * What changes on a selected feature by default: amber lines, points and handle rings.
+ *
+ * @example
+ * ```ts
+ * const style: DrawStyleInput = (_feature, { selected }) => ({ ...(selected ? DEFAULT_SELECTED_STYLE : {}), lineWidthPixels: 4 })
+ * ```
+ */
 export const DEFAULT_SELECTED_STYLE: Readonly<Partial<DrawStyle>> = {
   fillColor: '#f59e0b',
   lineColor: '#f59e0b',
@@ -29,7 +36,16 @@ export const DEFAULT_SELECTED_STYLE: Readonly<Partial<DrawStyle>> = {
 
 const DEFAULT_SELECTED_DRAW_STYLE: Readonly<DrawStyle> = { ...DEFAULT_DRAW_STYLE, ...DEFAULT_SELECTED_STYLE }
 
-/** The full style of a feature: the input's values over the defaults (amber when selected). */
+/**
+ * The full style of a feature: the input's values over the defaults (amber when selected).
+ *
+ * @example
+ * ```ts
+ * const circle = { ...createCircle([6.14, 46.2], 100), id: 'circle' }
+const style = resolveStyle({ lineColor: '#38bdf8' }, circle, { selected: true, drawing: false })
+ * console.log(style.lineColor)
+ * ```
+ */
 export const resolveStyle = (input: DrawStyleInput | undefined, feature: DrawFeature, state: DrawStyleState): DrawStyle => {
   const defaults = state.selected ? DEFAULT_SELECTED_DRAW_STYLE : DEFAULT_DRAW_STYLE
   if (input === undefined) return defaults
@@ -40,7 +56,11 @@ export const resolveStyle = (input: DrawStyleInput | undefined, feature: DrawFea
 const colors = new Map<string, readonly [number, number, number]>()
 const scratch = new Color()
 
-/** A CSS colour in the renderer's linear working space, cached. */
+/**
+ * A CSS colour in the renderer's linear working space, cached.
+ *
+ * @internal
+ */
 export const linearColor = (css: string): readonly [number, number, number] => {
   let color = colors.get(css)
   if (color === undefined) {

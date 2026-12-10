@@ -155,6 +155,28 @@
       }
     },
     {
+      // PR 14: every export carries JSDoc with an @example. Each documenting PR adds its package directories.
+      "files": [
+        "packages/draw/src/**/*.{ts,tsx}",
+        "packages/measure/src/**/*.{ts,tsx}",
+        "packages/geocoder/src/**/*.{ts,tsx}",
+        "packages/compare/src/**/*.{ts,tsx}",
+        "packages/controls/src/**/*.{ts,tsx}"
+      ],
+      "jsPlugins": [{ "name": "jsdoc-js", "specifier": "eslint-plugin-jsdoc" }],
+      "rules": {
+        "jsdoc-js/require-jsdoc": [
+          "error",
+          {
+            "publicOnly": true,
+            "require": { "FunctionDeclaration": true, "ClassDeclaration": true, "ArrowFunctionExpression": true, "FunctionExpression": true },
+            "contexts": ["ExportNamedDeclaration > TSInterfaceDeclaration", "ExportNamedDeclaration > TSTypeAliasDeclaration"]
+          }
+        ],
+        "jsdoc-js/require-example": ["error", { "exemptedBy": ["internal", "inheritdoc"], "contexts": ["ExportNamedDeclaration > FunctionDeclaration", "ExportNamedDeclaration > ClassDeclaration", "ExportNamedDeclaration > VariableDeclaration"] }]
+      }
+    },
+    {
       "files": [
         "**/*.config.ts",
         "**/*.config.mjs",

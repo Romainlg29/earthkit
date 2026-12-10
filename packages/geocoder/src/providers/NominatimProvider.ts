@@ -3,6 +3,14 @@ import type { GeographicTuple } from '@earthkit/globe'
 import type { GeocoderService, GeocoderResult, GeocoderReverseOptions, GeocoderSearchOptions } from '../types.js'
 import { asNumber, asString, buildUrl, fetchJson, isRecord, joinDescription, languageParameter, toBounds, type HttpProviderOptions } from './http.js'
 
+/**
+ * The options of a `NominatimProvider`.
+ *
+ * @example
+ * ```ts
+ * const options: NominatimProviderOptions = { url: 'https://nominatim.openstreetmap.org', email: 'you@example.com' }
+ * ```
+ */
 export interface NominatimProviderOptions extends HttpProviderOptions {
   /**
    * Whether search as you type may call it. Default: false, as the public server's usage policy forbids
@@ -19,6 +27,11 @@ export interface NominatimProviderOptions extends HttpProviderOptions {
  * Nominatim (OpenStreetMap's geocoder): the public server at `https://nominatim.openstreetmap.org`, or your own.
  * The public server allows at most one request a second and no search as you type, which is why `autocomplete`
  * is false by default: the geocoder asks it only when the user presses Enter.
+ *
+ * @example
+ * ```ts
+ * const geocoder = new Geocoder({ provider: new NominatimProvider({ url: 'https://nominatim.openstreetmap.org' }) })
+ * ```
  */
 export class NominatimProvider implements GeocoderService {
   readonly name: string

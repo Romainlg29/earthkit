@@ -18,6 +18,7 @@ const here: Geodetic = { longitudeRadians: 0, latitudeRadians: 0, heightMeters: 
  * down, `Shift` faster; the mouse looks. The speed grows with the height above the ground, so the same keys cross a
  * street low down and a country from orbit. It speeds up and slows down smoothly, and stays above the terrain.
  *
+ * @example
  * ```ts
  * const controls = new EarthViewControls(earth, { globe: new FlyController(earth) })
  * controls.keyboard.enabled = false // its arrows would stop the flight's momentum

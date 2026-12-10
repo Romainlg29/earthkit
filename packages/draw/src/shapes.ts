@@ -35,7 +35,14 @@ export interface RoundShapeOptions extends ShapeOptions {
   steps?: number
 }
 
-/** The position `distanceMeters` along the ground from `origin`, towards `bearingDegrees` (clockwise from north). */
+/**
+ * The position `distanceMeters` along the ground from `origin`, towards `bearingDegrees` (clockwise from north).
+ *
+ * @example
+ * ```ts
+ * const summit = destination([6.14, 46.2], 1000, 90) // 1 km east
+ * ```
+ */
 export const destination = (origin: readonly number[], distanceMeters: number, bearingDegrees: number): LongitudeLatitude => {
   const angular = distanceMeters / EARTH_RADIUS_METERS
   const bearing = bearingDegrees * DEGREES
@@ -47,7 +54,14 @@ export const destination = (origin: readonly number[], distanceMeters: number, b
   return [longitude2 / DEGREES, latitude2 / DEGREES]
 }
 
-/** Initial bearing from one position to another, in degrees clockwise from north. */
+/**
+ * Initial bearing from one position to another, in degrees clockwise from north.
+ *
+ * @example
+ * ```ts
+ * const degrees = bearingDegrees([6.14, 46.2], [6.15, 46.2]) // about 90
+ * ```
+ */
 export const bearingDegrees = (from: readonly number[], to: readonly number[]): number => {
   const latitude1 = from[1]! * DEGREES
   const latitude2 = to[1]! * DEGREES
@@ -94,7 +108,14 @@ const polygonFeature = (ring: LongitudeLatitude[], options: ShapeOptions): Shape
   return options.id === undefined ? feature : { ...feature, id: options.id }
 }
 
-/** The outline of an ellipse, counter-clockwise (as GeoJSON exterior rings should be), not closed. */
+/**
+ * The outline of an ellipse, counter-clockwise (as GeoJSON exterior rings should be), not closed.
+ *
+ * @example
+ * ```ts
+ * const ring = ellipseRing([6.14, 46.2], 200, 100, 45, 32)
+ * ```
+ */
 export const ellipseRing = (center: LongitudeLatitude, semiMajorAxisMeters: number, semiMinorAxisMeters: number, rotationDegrees = 0, steps = 64): LongitudeLatitude[] => {
   const ring: LongitudeLatitude[] = []
   for (let step = 0; step < steps; step++) {
@@ -106,7 +127,15 @@ export const ellipseRing = (center: LongitudeLatitude, semiMajorAxisMeters: numb
   return ring
 }
 
-/** A circle on the ground, as a polygon with `steps` vertices; with `heightMeters`, a cylinder mesh. */
+/**
+ * A circle on the ground, as a polygon with `steps` vertices; with `heightMeters`, a cylinder mesh.
+ *
+ * @example
+ * ```ts
+ * const pond = createCircle([6.14, 46.2], 50)
+ * const silo = createCircle([6.14, 46.2], 5, { heightMeters: 20 }) // a cylinder
+ * ```
+ */
 export const createCircle = (center: LongitudeLatitude, radiusMeters: number, options: RoundShapeOptions = {}): ShapeFeature => {
   requirePositive('createCircle', 'radiusMeters', radiusMeters)
   const ring = ellipseRing(center, radiusMeters, radiusMeters, 0, options.steps ?? 64)
@@ -116,6 +145,11 @@ export const createCircle = (center: LongitudeLatitude, radiusMeters: number, op
 /**
  * An ellipse on the ground: `semiMajorAxisMeters` along `rotationDegrees` (0: north), `semiMinorAxisMeters` across it.
  * Nothing requires the first to be the longer.
+ *
+ * @example
+ * ```ts
+ * const field = createEllipse([6.14, 46.2], 200, 100, { rotationDegrees: 30 })
+ * ```
  */
 export const createEllipse = (
   center: LongitudeLatitude,
@@ -129,7 +163,15 @@ export const createEllipse = (
   return polygonFeature(ring, options)
 }
 
-/** A rectangle on the ground, `widthMeters` across and `lengthMeters` along `rotationDegrees` (0: north); with `heightMeters`, a box mesh. */
+/**
+ * A rectangle on the ground, `widthMeters` across and `lengthMeters` along `rotationDegrees` (0: north); with `heightMeters`, a box mesh.
+ *
+ * @example
+ * ```ts
+ * const lot = createRectangle([6.14, 46.2], 20, 30, { rotationDegrees: 15 })
+ * const shed = createRectangle([6.14, 46.2], 6, 4, { heightMeters: 3 }) // a box
+ * ```
+ */
 export const createRectangle = (
   center: LongitudeLatitude,
   widthMeters: number,
@@ -146,7 +188,14 @@ export const createRectangle = (
   return polygonFeature(ring, options)
 }
 
-/** A regular polygon (triangle, hexagon…) whose vertices are `radiusMeters` from the center, the first towards `rotationDegrees`. */
+/**
+ * A regular polygon (triangle, hexagon…) whose vertices are `radiusMeters` from the center, the first towards `rotationDegrees`.
+ *
+ * @example
+ * ```ts
+ * const hexagon = createRegularPolygon([6.14, 46.2], 100, 6)
+ * ```
+ */
 export const createRegularPolygon = (
   center: LongitudeLatitude,
   radiusMeters: number,
@@ -174,7 +223,14 @@ export interface SphereOptions extends SphereMeshOptions {
   id?: string
 }
 
-/** A sphere of `radiusMeters` resting on its base altitude: a closed UV sphere mesh (see `sphereMesh`). */
+/**
+ * A sphere of `radiusMeters` resting on its base altitude: a closed UV sphere mesh (see `sphereMesh`).
+ *
+ * @example
+ * ```ts
+ * const ball = createSphere([6.14, 46.2], 10, { baseHeightMeters: 5 })
+ * ```
+ */
 export const createSphere = (center: LongitudeLatitude, radiusMeters: number, { baseHeightMeters, properties, id, ...mesh }: SphereOptions = {}): ShapeFeature<MultiPolygon> => {
   requirePositive('createSphere', 'radiusMeters', radiusMeters)
   const base = baseHeightOf(baseHeightMeters)(center)

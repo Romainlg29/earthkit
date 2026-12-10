@@ -352,6 +352,12 @@ const HALF_ARC_SAMPLES = 24
  * Every edit writes new positions: nothing else describes a shape. A press anywhere else still pans the map,
  * so one finger pans between edits. Each edit fires `update` (`delete` for deletions) once, on release; `undo()` takes
  * edits back.
+ *
+ * @example
+ * ```ts
+ * const draw = new Draw({ modes: [new StaticMode(), new PolygonMode(), new SelectMode({ snapping: true, gizmoSizePixels: 96 })] })
+ * draw.setMode('select')
+ * ```
  */
 export class SelectMode extends DrawMode {
   readonly name: string = 'select'

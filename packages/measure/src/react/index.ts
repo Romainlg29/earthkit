@@ -19,13 +19,19 @@ const createMeasureActions = (measure: Measure) => ({
 /**
  * What `useMeasure` selects from: the `Measure`'s state (`mode`, `measurements`, `live`, `canFinish`, …), its actions
  * (`setMode`, `finish`, `undo`, …) and `instance`, the `Measure` itself.
- * @example const pick = (state: MeasureStoreState) => state.live
+ * @example
+ * ```ts
+ * const pick = (state: MeasureStoreState) => state.live
+ * ```
  */
 export type MeasureStoreState = PluginState<Measure, ReturnType<typeof createMeasureActions>>
 
 /**
  * The props of `<MeasureProvider>`: the `Measure`'s options, read once at mount, and the children.
- * @example const props: MeasureProviderProps = { keyboard: true }
+ * @example
+ * ```ts
+ * const props: MeasureProviderProps = { keyboard: true }
+ * ```
  */
 export type MeasureProviderProps = MeasureOptions & { children?: ReactNode }
 
@@ -35,12 +41,18 @@ const measureStore = createPluginStore({ name: 'Measure', hookName: 'useMeasure'
  * Makes a `Measure`, installs it on the nearest `<EarthProvider>` and disposes it at unmount. Its props are the
  * `Measure`'s options, read once at mount. Everything under it, inside or outside `<Canvas>`, reads it with `useMeasure`.
  * @example
- * <EarthProvider>
- *   <MeasureProvider keyboard>
- *     <Readout />
- *     <Canvas><Earth>…</Earth></Canvas>
- *   </MeasureProvider>
- * </EarthProvider>
+ * ```tsx
+ * const Readout = () => <output>{useMeasure(state => state.live?.kind ?? 'idle')}</output>
+ *
+ * const App = () => (
+ *   <EarthProvider>
+ *     <MeasureProvider keyboard>
+ *       <Readout />
+ *       <Canvas><Earth>…</Earth></Canvas>
+ *     </MeasureProvider>
+ *   </EarthProvider>
+ * )
+ * ```
  */
 export const MeasureProvider: (props: MeasureProviderProps) => ReactNode = measureStore.Provider
 
@@ -49,8 +61,13 @@ export const MeasureProvider: (props: MeasureProviderProps) => ReactNode = measu
  * its store (state, actions and `instance`) that renders again only when that value changed, compared one level deep, so
  * an inline tuple is fine. Works anywhere under the provider, inside or outside the canvas.
  * @example
- * const [mode, setMode] = useMeasure(state => [state.mode, state.setMode])
- * const live = useMeasure(state => state.live)
+ * ```tsx
+ * const Toolbar = () => {
+ *   const [mode, setMode] = useMeasure(state => [state.mode, state.setMode])
+ *   const live = useMeasure(state => state.live)
+ *   return <button onClick={() => setMode(mode === 'distance' ? 'static' : 'distance')}>{live === null ? 'Measure' : 'Drawing'}</button>
+ * }
+ * ```
  */
 export const useMeasure: {
   (): Measure
@@ -65,8 +82,13 @@ const selectMeasurementById = (id: string | null | undefined) => (state: Measure
  * id, an unknown id, or the measure not installed yet). Sampled again when the measurement changes and whenever the earth
  * settles (`terrainchange`), so it gets finer as terrain loads. `sampleCount` defaults to 256.
  * @example
- * const profile = useElevationProfile(selectedId, { sampleCount: 128 })
- * if (profile !== null) chart(profile.samples.map(sample => [sample.distanceMeters, sample.heightMeters]))
+ * ```tsx
+ * const Profile = ({ selectedId }: { selectedId: string | null }) => {
+ *   const profile = useElevationProfile(selectedId, { sampleCount: 128 })
+ *   if (profile === null) return null
+ *   return <output>{profile.samples.map(sample => Math.round(sample.heightMeters ?? 0)).join(', ')}</output>
+ * }
+ * ```
  */
 export const useElevationProfile = (id: string | null | undefined, { sampleCount }: ElevationProfileOptions = {}): ElevationProfile | null => {
   const measure = useMeasure()

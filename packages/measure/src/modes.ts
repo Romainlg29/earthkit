@@ -1,6 +1,13 @@
 import { LineStringMode, PolygonMode, type DrawModeContext, type LongitudeLatitude, type PlacementModeOptions } from '@earthkit/draw'
 
-/** A mode that draws a measurement: it shows what is being drawn, through the pointer, as it moves. */
+/**
+ * A mode that draws a measurement: it shows what is being drawn, through the pointer, as it moves.
+ *
+ * @example
+ * ```ts
+ * const draws = (mode: DrawMode): string => (isMeasureDrawMode(mode) ? `${mode.livePositions().length} live positions` : 'not a measure mode')
+ * ```
+ */
 export interface MeasureDrawMode {
   /** The vertices placed so far, then the pointer's position when it is over the map. Empty when nothing is being drawn. */
   livePositions(): LongitudeLatitude[]
@@ -8,7 +15,15 @@ export interface MeasureDrawMode {
   onLiveChange: (() => void) | null
 }
 
-/** True for the measure package's drawing modes (and subclasses). */
+/**
+ * True for the measure package's drawing modes (and subclasses).
+ *
+ * @example
+ * ```ts
+ * const mode: unknown = new DistanceMode()
+ * if (isMeasureDrawMode(mode)) mode.onLiveChange = () => console.log(mode.livePositions())
+ * ```
+ */
 export const isMeasureDrawMode = (mode: unknown): mode is MeasureDrawMode => {
   return typeof mode === 'object' && mode !== null && typeof (mode as Partial<MeasureDrawMode>).livePositions === 'function' && 'onLiveChange' in mode
 }
@@ -28,6 +43,12 @@ const relayChanges = (context: DrawModeContext, mode: MeasureDrawMode): DrawMode
 /**
  * Measures a path: a tap per vertex, a tap on the last vertex (or Enter, a double click, `finish()`) completes it as a
  * line string. Its length shows live, through the pointer, while drawing.
+ *
+ * @example
+ * ```ts
+ * const measure = new Measure({ modes: [new StaticMode(), new DistanceMode(), new AreaMode()] })
+ * measure.setMode('distance')
+ * ```
  */
 export class DistanceMode extends LineStringMode implements MeasureDrawMode {
   override readonly name: string = 'distance'
@@ -50,6 +71,12 @@ export class DistanceMode extends LineStringMode implements MeasureDrawMode {
 /**
  * Measures an area: a tap per vertex, a tap on the first or last vertex (or Enter, a double click, `finish()`) closes
  * it as a polygon. Its area and perimeter show live, through the pointer, while drawing.
+ *
+ * @example
+ * ```ts
+ * const measure = new Measure({ modes: [new StaticMode(), new AreaMode()] })
+ * measure.setMode('area')
+ * ```
  */
 export class AreaMode extends PolygonMode implements MeasureDrawMode {
   override readonly name: string = 'area'

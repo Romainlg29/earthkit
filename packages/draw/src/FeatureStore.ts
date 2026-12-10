@@ -14,7 +14,14 @@ export type FeatureStoreListener = (change: FeatureStoreChange) => void
 
 let fallbackCounter = 0
 
-/** A new feature id: a random UUID where the browser has one, a counter otherwise. */
+/**
+ * A new feature id: a random UUID where the browser has one, a counter otherwise.
+ *
+ * @example
+ * ```ts
+ * const id = createFeatureId()
+ * ```
+ */
 export const createFeatureId = (): string => {
   const crypto = globalThis.crypto as Crypto | undefined
   if (typeof crypto?.randomUUID === 'function') return crypto.randomUUID()
@@ -24,6 +31,15 @@ export const createFeatureId = (): string => {
 /**
  * The features a `Draw` holds, in drawing order (later on top). Features are replaced, never changed in place, so the
  * collection `toFeatureCollection` returns can be compared by identity.
+ *
+ * @example
+ * ```ts
+ * const store = new FeatureStore()
+ * store.set([{ type: 'Feature', id: 'home', properties: {}, geometry: { type: 'Point', coordinates: [6.14, 46.2] } }])
+ * const stop = store.subscribe(change => console.log(change))
+ * store.remove(['home'])
+ * stop()
+ * ```
  */
 export class FeatureStore {
   protected readonly features = new Map<string, DrawFeature>()
@@ -108,7 +124,11 @@ export class FeatureStore {
 
 const GEOMETRY_TYPES = new Set(['Point', 'LineString', 'Polygon', 'MultiPolygon'])
 
-/** Whether a `Draw` can hold a feature (`validateFeature` would not throw). */
+/**
+ * Whether a `Draw` can hold a feature (`validateFeature` would not throw).
+ *
+ * @internal
+ */
 export const isDrawableFeature = (feature: DrawFeature): boolean => {
   try {
     validateFeature(feature)
@@ -118,7 +138,18 @@ export const isDrawableFeature = (feature: DrawFeature): boolean => {
   }
 }
 
-/** Throws, stating the fix, for a feature a `Draw` cannot hold. */
+/**
+ * Throws, stating the fix, for a feature a `Draw` cannot hold.
+ *
+ * @example
+ * ```ts
+ * try {
+ *   validateFeature({ type: 'Feature', id: 'bad', properties: {}, geometry: { type: 'LineString', coordinates: [[0, 0]] } })
+ * } catch (error) {
+ *   console.log(String(error)) // a line needs two positions
+ * }
+ * ```
+ */
 export const validateFeature = (feature: DrawFeature): void => {
   if (feature?.type !== 'Feature') throw new Error('Draw: features must be GeoJSON features ({ type: "Feature", geometry, properties }).')
   if (typeof feature.id !== 'string' || feature.id.length === 0) throw new Error('Draw: give every feature a string `id` (createFeatureId() makes one).')

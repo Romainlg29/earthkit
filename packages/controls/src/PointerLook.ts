@@ -3,6 +3,13 @@
  * `pitchPixels`, which a controller spends each frame (`take`). A drag that leaves the element goes on (the window's
  * moves). With `pointerLock`, a click locks the pointer instead, and every move looks until `Escape` (first-person
  * games).
+ *
+ * @example
+ * ```ts
+ * const look = new PointerLook()
+ * look.attach(document.createElement('canvas'))
+ * look.detach()
+ * ```
  */
 export class PointerLook {
   /** Lock the pointer on a click, so the mouse looks without a drag. Default: false. */

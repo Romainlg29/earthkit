@@ -46,6 +46,12 @@ const footprintVertices = (feature: DrawFeature): Position[] => {
  * The point a feature turns and scales around: a point's position, or else the average of its vertices (each once,
  * longitudes unwrapped, so it holds over the antimeridian). Turning or scaling a feature around it leaves it in place,
  * so repeated turns keep the same pivot.
+ *
+ * @example
+ * ```ts
+ * const plot = { ...createRectangle([6.14, 46.2], 20, 30), id: 'plot' }
+ * const [longitude, latitude] = featureCenter(plot)
+ * ```
  */
 export const featureCenter = (feature: DrawFeature): LongitudeLatitude => {
   const positions = footprintVertices(feature)
@@ -67,6 +73,12 @@ const NORTH_PREFERENCE = 3e-3
  * The turn of a feature's gizmo, in degrees clockwise from north, between -45° and 45°: the turn of the smallest
  * rectangle around its footprint, so a turned box gets a box turned with it. Shapes nearly as tight facing north (a
  * circle) face north. 0 for points.
+ *
+ * @example
+ * ```ts
+ * const plot = { ...createRectangle([6.14, 46.2], 20, 30), id: 'plot' }
+ * const degrees = featureRotationDegrees(rotateFeature(plot, featureCenter(plot), 30))
+ * ```
  */
 export const featureRotationDegrees = (feature: DrawFeature): number => {
   if (feature.geometry.type === 'Point') return 0
@@ -146,6 +158,12 @@ const convexHull = (points: Array<[number, number]>): Array<[number, number]> =>
 /**
  * The feature turned by `angleDegrees` clockwise around the vertical through `center`: every position keeps its
  * distance in metres from the center and its altitude, so shapes and meshes keep their size.
+ *
+ * @example
+ * ```ts
+ * const plot = { ...createRectangle([6.14, 46.2], 20, 30), id: 'plot' }
+ * const turned = rotateFeature(plot, featureCenter(plot), 45)
+ * ```
  */
 export const rotateFeature = (feature: DrawFeature, center: LongitudeLatitude, angleDegrees: number): DrawFeature => {
   if (angleDegrees % 360 === 0) return feature
@@ -160,6 +178,12 @@ export const rotateFeature = (feature: DrawFeature, center: LongitudeLatitude, a
  * A feature with altitudes (a mesh, a polygon in the air) scales in 3D, around the point on its base (its lowest
  * altitude) under the center: its altitudes above the base are multiplied too, so a sphere stays round and resting where
  * it was, and a tilted polygon keeps its slope. Positions without an altitude stay on the terrain.
+ *
+ * @example
+ * ```ts
+ * const plot = { ...createRectangle([6.14, 46.2], 20, 30), id: 'plot' }
+ * const doubled = scaleFeature(plot, featureCenter(plot), 2)
+ * ```
  */
 export const scaleFeature = (feature: DrawFeature, center: LongitudeLatitude, factor: number): DrawFeature => {
   if (!(factor > 0) || !Number.isFinite(factor)) throw new Error(`scaleFeature: factor is ${factor}; give a positive number.`)
@@ -184,6 +208,12 @@ export const scaleFeature = (feature: DrawFeature, center: LongitudeLatitude, fa
  * (`wallMesh`). The base is each position's altitude, or the terrain's height under it (`groundHeightMeters`: one
  * height, or a function). Holes become inner walls. Other features (points, meshes) are returned unchanged. Properties
  * and id are kept.
+ *
+ * @example
+ * ```ts
+ * const plot = { ...createRectangle([6.14, 46.2], 20, 30), id: 'plot' }
+ * const prism = extrudeFeature(plot, 12) // a mesh 12 m tall
+ * ```
  */
 export const extrudeFeature = (feature: DrawFeature, heightMeters: number, groundHeightMeters: number | GroundHeight = 0): DrawFeature => {
   const geometry = feature.geometry
@@ -202,6 +232,12 @@ export const extrudeFeature = (feature: DrawFeature, heightMeters: number, groun
 /**
  * The top of a mesh with a level top face (a prism, a box): the top's altitude, and the highest altitude under it (the
  * base of its shortest wall). Null for other features and for meshes without one (a sphere, a wall).
+ *
+ * @example
+ * ```ts
+ * const box = { ...createRectangle([6.14, 46.2], 20, 30, { heightMeters: 10 }), id: 'box' }
+ * const top = meshTopOf(box) // { topMeters: 10, belowMeters: 0 }
+ * ```
  */
 export const meshTopOf = (feature: DrawFeature): { topMeters: number; belowMeters: number } | null => {
   return isMeshGeometry(feature.geometry) ? meshTop(feature.geometry) : null
@@ -213,6 +249,12 @@ const MINIMUM_TOP_GAP_METERS = 1
 /**
  * The mesh with its top face (the vertices at its highest altitude) moved up by `deltaMeters` (down when negative),
  * never closer than 1 m above its other vertices. Features without a level top face (`meshTopOf`) are returned unchanged.
+ *
+ * @example
+ * ```ts
+ * const box = { ...createRectangle([6.14, 46.2], 20, 30, { heightMeters: 10 }), id: 'box' }
+ * const taller = moveMeshTop(box, 5)
+ * ```
  */
 export const moveMeshTop = (feature: DrawFeature, deltaMeters: number): DrawFeature => {
   if (!Number.isFinite(deltaMeters)) throw new Error(`moveMeshTop: deltaMeters is ${deltaMeters}; give a finite number of metres.`)
@@ -224,7 +266,15 @@ export const moveMeshTop = (feature: DrawFeature, deltaMeters: number): DrawFeat
 /** An axis of a transform frame: `across` (x, the width of a rectangle) or `along` (y, its length, towards the rotation). */
 export type TransformAxis = 'across' | 'along'
 
-/** A side handle of the gizmo: the middle of one edge of the box, which stretches the feature along one axis. */
+/**
+ * A side handle of the gizmo: the middle of one edge of the box, which stretches the feature along one axis.
+ *
+ * @example
+ * ```ts
+ * const plot = { ...createRectangle([6.14, 46.2], 20, 30), id: 'plot' }
+ * const handle: TransformSideHandle | undefined = transformFrame(plot).sideHandles[0]
+ * ```
+ */
 export interface TransformSideHandle {
   position: LongitudeLatitude
   /** The middle of the opposite edge, which stays where it is while this side is dragged. */
@@ -236,7 +286,15 @@ export interface TransformSideHandle {
   fixedMeters: number
 }
 
-/** The gizmo of a feature, in geographic positions: where its handles go. */
+/**
+ * The gizmo of a feature, in geographic positions: where its handles go.
+ *
+ * @example
+ * ```ts
+ * const plot = { ...createRectangle([6.14, 46.2], 20, 30), id: 'plot' }
+ * const frame: TransformFrame = transformFrame(plot)
+ * ```
+ */
 export interface TransformFrame {
   center: LongitudeLatitude
   /** The turn of the frame (see `featureRotationDegrees`), degrees clockwise from north. */
@@ -289,6 +347,12 @@ const MINIMUM_EXTENT_FRACTION = 1e-3
  * Where a feature's gizmo handles go: a box around its vertices, turned with it (`featureRotationDegrees`), with a scale
  * handle at each corner, a stretch handle in the middle of each edge, and a rotation knob a quarter of its length beyond
  * the top edge. A mesh's box is drawn at its base, its lowest altitude.
+ *
+ * @example
+ * ```ts
+ * const plot = { ...createRectangle([6.14, 46.2], 20, 30), id: 'plot' }
+ * const { center, rotationDegrees } = transformFrame(plot)
+ * ```
  */
 export const transformFrame = (feature: DrawFeature): TransformFrame => {
   const center = featureCenter(feature)
@@ -338,6 +402,13 @@ export const transformFrame = (feature: DrawFeature): TransformFrame => {
  * `frame.rotationDegrees`), keeping the line `fixedMeters` from the center on that axis where it is: each position's
  * distance from that line, in metres, is multiplied. Dragging one side of the gizmo's box this way keeps the opposite
  * side fixed. Altitudes are kept; points are returned unchanged.
+ *
+ * @example
+ * ```ts
+ * const plot = { ...createRectangle([6.14, 46.2], 20, 30), id: 'plot' }
+ * const frame = transformFrame(plot)
+ * const longer = stretchFeature(plot, frame, 'along', 0, 1.5)
+ * ```
  */
 export const stretchFeature = (feature: DrawFeature, frame: Pick<TransformFrame, 'center' | 'rotationDegrees'>, axis: TransformAxis, fixedMeters: number, factor: number): DrawFeature => {
   if (!(factor > 0) || !Number.isFinite(factor)) throw new Error(`stretchFeature: factor is ${factor}; give a positive number.`)
@@ -354,6 +425,12 @@ export const stretchFeature = (feature: DrawFeature, frame: Pick<TransformFrame,
  * above the WGS84 ellipsoid, as GeoJSON allows. Positions that already have one (all of a mesh's) rise by
  * `deltaMeters`; positions on the terrain start from the terrain's height under them (`groundHeightMeters`: one height,
  * or the height under each position, so a lifted shape keeps the relief's offsets).
+ *
+ * @example
+ * ```ts
+ * const plot = { ...createRectangle([6.14, 46.2], 20, 30), id: 'plot' }
+ * const raised = liftFeature(plot, 100) // every position gets an altitude
+ * ```
  */
 export const liftFeature = (feature: DrawFeature, deltaMeters: number, groundHeightMeters: number | GroundHeight = 0): DrawFeature => {
   if (!Number.isFinite(deltaMeters)) throw new Error(`liftFeature: deltaMeters is ${deltaMeters}; give a finite number of metres.`)
@@ -371,13 +448,27 @@ export const liftFeature = (feature: DrawFeature, deltaMeters: number, groundHei
 /**
  * The feature without altitudes (third coordinates): back on the terrain, where it drapes. Meshes are returned
  * unchanged: a solid needs its altitudes (lift it down with `liftFeature` instead).
+ *
+ * @example
+ * ```ts
+ * const plot = { ...createRectangle([6.14, 46.2], 20, 30), id: 'plot' }
+ * const draped = placeOnTerrain(liftFeature(plot, 100))
+ * ```
  */
 export const placeOnTerrain = (feature: DrawFeature): DrawFeature => {
   if (isMeshGeometry(feature.geometry)) return feature
   return { ...feature, geometry: mapGeometryPositions(feature.geometry, position => (position.length > 2 ? [position[0]!, position[1]!] : position)) }
 }
 
-/** The lowest and highest altitudes among a feature's positions (third coordinates), or null when none has one. */
+/**
+ * The lowest and highest altitudes among a feature's positions (third coordinates), or null when none has one.
+ *
+ * @example
+ * ```ts
+ * const plot = { ...createRectangle([6.14, 46.2], 20, 30), id: 'plot' }
+ * const range = altitudeRangeOf(liftFeature(plot, 100)) // { minimumMeters: 100, maximumMeters: 100 }
+ * ```
+ */
 export const altitudeRangeOf = (feature: DrawFeature): { minimumMeters: number; maximumMeters: number } | null => {
   let minimumMeters = Infinity
   let maximumMeters = -Infinity
@@ -392,6 +483,12 @@ export const altitudeRangeOf = (feature: DrawFeature): { minimumMeters: number; 
 /**
  * The altitude of a feature's base: the lowest third coordinate among its positions (a mesh's bottom), or null for a
  * feature on the terrain. A feature with any altitude stands at it, as `isSolidFeature` says.
+ *
+ * @example
+ * ```ts
+ * const plot = { ...createRectangle([6.14, 46.2], 20, 30), id: 'plot' }
+ * const base = baseAltitudeOf(liftFeature(plot, 100)) // 100
+ * ```
  */
 export const baseAltitudeOf = (feature: DrawFeature): number | null => {
   return altitudeRangeOf(feature)?.minimumMeters ?? null
@@ -399,7 +496,14 @@ export const baseAltitudeOf = (feature: DrawFeature): number | null => {
 
 // ---- 3D transforms, in the east-north-up frame of a pivot ----
 
-/** The east, north and up axes: the default gizmo axes. */
+/**
+ * The east, north and up axes: the default gizmo axes.
+ *
+ * @example
+ * ```ts
+ * const [east, north, up] = WORLD_AXES
+ * ```
+ */
 export const WORLD_AXES: readonly [LocalPoint, LocalPoint, LocalPoint] = Object.freeze([
   [1, 0, 0],
   [0, 1, 0],
@@ -433,6 +537,12 @@ const groundFunction = (groundHeightMeters: number | GroundHeight): GroundHeight
  * terrain get an altitude, the terrain's height under them where they were (`groundHeightMeters`) plus `up`. The
  * horizontal part keeps each position's distance and bearing from the feature's center (`translateFeature`), and
  * altitudes.
+ *
+ * @example
+ * ```ts
+ * const plot = { ...createRectangle([6.14, 46.2], 20, 30), id: 'plot' }
+ * const moved = offsetFeature(plot, [10, 0, 5]) // 10 m east, 5 m up
+ * ```
  */
 export const offsetFeature = (feature: DrawFeature, [east, north, up]: readonly [number, number, number], groundHeightMeters: number | GroundHeight = 0): DrawFeature => {
   if (!Number.isFinite(east) || !Number.isFinite(north) || !Number.isFinite(up)) throw new Error(`offsetFeature: the offset is ${east}, ${north}, ${up}; give finite metres.`)
@@ -454,6 +564,13 @@ export const offsetFeature = (feature: DrawFeature, [east, north, up]: readonly 
  * other axis (a tilt) every position is turned in the center's east-north-up frame (`LocalFrame`), exactly, so
  * distances and flat faces are kept; every position gets an altitude, those on the terrain starting from its height
  * under them (`groundHeightMeters`: one height, or a function).
+ *
+ * @example
+ * ```ts
+ * const box = { ...createRectangle([6.14, 46.2], 20, 30, { heightMeters: 10 }), id: 'box' }
+ * const [longitude, latitude] = featureCenter(box)
+ * const tilted = rotateFeatureAroundAxis(box, [longitude, latitude, 0], [1, 0, 0], 15) // around the east axis
+ * ```
  */
 export const rotateFeatureAroundAxis = (feature: DrawFeature, center: readonly number[], axis: readonly [number, number, number], angleDegrees: number, groundHeightMeters: number | GroundHeight = 0): DrawFeature => {
   if (!Number.isFinite(angleDegrees)) throw new Error(`rotateFeatureAroundAxis: angleDegrees is ${angleDegrees}; give a finite number of degrees.`)
@@ -497,6 +614,13 @@ export const rotateFeatureAroundAxis = (feature: DrawFeature, center: readonly n
  * there. Along the vertical, altitudes scale around the center's and the footprint stays. Along any other axis
  * positions move in the center's east-north-up frame. Both give every position an altitude, those on the terrain
  * starting from its height under them (`groundHeightMeters`).
+ *
+ * @example
+ * ```ts
+ * const box = { ...createRectangle([6.14, 46.2], 20, 30, { heightMeters: 10 }), id: 'box' }
+ * const [longitude, latitude] = featureCenter(box)
+ * const taller = scaleFeatureAlongAxis(box, [longitude, latitude, 0], [0, 0, 1], 2)
+ * ```
  */
 export const scaleFeatureAlongAxis = (feature: DrawFeature, center: readonly number[], axis: readonly [number, number, number], factor: number, groundHeightMeters: number | GroundHeight = 0): DrawFeature => {
   if (!(factor > 0) || !Number.isFinite(factor)) throw new Error(`scaleFeatureAlongAxis: factor is ${factor}; give a positive number.`)
@@ -549,6 +673,12 @@ const MINIMUM_FIRST_DIRECTION_SHARE = 0.1
  *   lines, walls).
  * - x and y: the edges of the smallest rectangle around the vertices seen along z (as `featureRotationDegrees` finds on
  *   the ground), x the one closest to east; east and north when nearly as tight (a circle).
+ *
+ * @example
+ * ```ts
+ * const box = { ...createRectangle([6.14, 46.2], 20, 30, { heightMeters: 10 }), id: 'box' }
+ * const [x, y, z] = featureAxes(box)
+ * ```
  */
 export const featureAxes = (feature: DrawFeature): [LocalPoint, LocalPoint, LocalPoint] => {
   const geometry = feature.geometry

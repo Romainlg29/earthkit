@@ -15,7 +15,11 @@ import { newellNormal, type IndexedMesh } from './mesh.js'
 /** Below this (metres), a face that was planar and is no longer gets split into triangles: 1 mm, or a millionth of its size. */
 const PLANAR_TOLERANCE_METERS = 1e-3
 const PLANAR_TOLERANCE_SHARE = 1e-6
-/** Faces whose area-weighted normals sum to less than this share of their area point every way (a box's top and bottom). */
+/**
+ * Faces whose area-weighted normals sum to less than this share of their area point every way (a box's top and bottom).
+ *
+ * @internal
+ */
 export const PARALLEL_NORMALS_SHARE = 1e-3
 /** Neighbours closer than this to a face's plane (metres) do not limit how far it is pushed in: they lie beside it. */
 const BESIDE_FACE_METERS = 1e-3
@@ -41,7 +45,15 @@ const meshVertexFaces = (mesh: IndexedMesh): readonly (readonly number[])[] => {
   return map
 }
 
-/** Each vertex index of a face once: its exterior ring, then its holes. */
+/**
+ * Each vertex index of a face once: its exterior ring, then its holes.
+ *
+ * @example
+ * ```ts
+ * const mesh = indexMesh(prismMesh([[[0, 0], [0.0002, 0], [0.0002, 0.0002], [0, 0.0002]]], 0, 10))
+ * const corners = meshFaceVertices(mesh, 0)
+ * ```
+ */
 export const meshFaceVertices = (mesh: IndexedMesh, faceIndex: number): number[] => {
   const face = mesh.faces[faceIndex]
   if (face === undefined) throw new Error(`meshFaceVertices: the mesh has no face ${faceIndex}; give an index below ${mesh.faces.length}.`)
@@ -51,6 +63,12 @@ export const meshFaceVertices = (mesh: IndexedMesh, faceIndex: number): number[]
 /**
  * The east-north-up frame at the middle of some vertices of a mesh (the mean of their longitudes, unwrapped, latitudes
  * and altitudes): the frame element edits measure their offsets and normals in.
+ *
+ * @example
+ * ```ts
+ * const mesh = indexMesh(prismMesh([[[0, 0], [0.0002, 0], [0.0002, 0.0002], [0, 0.0002]]], 0, 10))
+ * const frame = meshElementFrame(mesh, meshFaceVertices(mesh, 0))
+ * ```
  */
 export const meshElementFrame = (mesh: IndexedMesh, vertexIndices: readonly number[]): LocalFrame => {
   if (vertexIndices.length === 0) throw new Error('meshElementFrame: give at least one vertex index.')
@@ -75,6 +93,12 @@ const toLocal = (frame: LocalFrame, position: Position): LocalPoint => {
 /**
  * The outward unit normal of a face (its exterior ring counter-clockwise seen from outside, by the right-hand rule), in
  * `frame` (default: `meshElementFrame` of the face). [0, 0, 0] for a face without area.
+ *
+ * @example
+ * ```ts
+ * const mesh = indexMesh(prismMesh([[[0, 0], [0.0002, 0], [0.0002, 0.0002], [0, 0.0002]]], 0, 10))
+ * const [east, north, up] = meshFaceNormal(mesh, 0)
+ * ```
  */
 export const meshFaceNormal = (mesh: IndexedMesh, faceIndex: number, frame: LocalFrame = meshElementFrame(mesh, meshFaceVertices(mesh, faceIndex))): LocalPoint => {
   const ring = mesh.faces[faceIndex]?.[0] ?? []
@@ -83,7 +107,15 @@ export const meshFaceNormal = (mesh: IndexedMesh, faceIndex: number, frame: Loca
   return length > 0 ? [normal[0] / length, normal[1] / length, normal[2] / length] : [0, 0, 0]
 }
 
-/** The area of a face in square metres (its exterior less its holes). */
+/**
+ * The area of a face in square metres (its exterior less its holes).
+ *
+ * @example
+ * ```ts
+ * const mesh = indexMesh(prismMesh([[[0, 0], [0.0002, 0], [0.0002, 0.0002], [0, 0.0002]]], 0, 10))
+ * const squareMeters = meshFaceArea(mesh, 0)
+ * ```
+ */
 export const meshFaceArea = (mesh: IndexedMesh, faceIndex: number): number => {
   const face = mesh.faces[faceIndex] ?? []
   const frame = meshElementFrame(mesh, meshFaceVertices(mesh, faceIndex))
@@ -136,6 +168,12 @@ const faceSize = (points: readonly LocalPoint[][]): number => {
 /**
  * The triangles of a face (its holes left out), as vertex index triples wound like the face: counter-clockwise seen
  * from outside. Measured in `frame` (default: the face's own), across the face's normal.
+ *
+ * @example
+ * ```ts
+ * const mesh = indexMesh(prismMesh([[[0, 0], [0.0002, 0], [0.0002, 0.0002], [0, 0.0002]]], 0, 10))
+ * const triangles = meshFaceTriangles(mesh, 0)
+ * ```
  */
 export const meshFaceTriangles = (mesh: IndexedMesh, faceIndex: number, frame?: LocalFrame): Array<[number, number, number]> => {
   const face = mesh.faces[faceIndex] ?? []
@@ -183,6 +221,12 @@ const triangulateFace = (vertices: readonly Position[], face: readonly number[][
  * into triangles, the first in its place and the others after the last face, so face indices hold. Vertex indices hold
  * too, and when no face is split the result shares the input's `faces` array. Only the faces using the moved vertices
  * are visited.
+ *
+ * @example
+ * ```ts
+ * const mesh = indexMesh(prismMesh([[[0, 0], [0.0002, 0], [0.0002, 0.0002], [0, 0.0002]]], 0, 10))
+ * const shifted = moveMeshVertices(mesh, meshFaceVertices(mesh, 0), [0, 0, 2]) // 2 m up
+ * ```
  */
 export const moveMeshVertices = (mesh: IndexedMesh, vertexIndices: readonly number[], offset: readonly [number, number, number], frame?: LocalFrame): IndexedMesh => {
   if (!offset.every(Number.isFinite)) throw new Error(`moveMeshVertices: the offset is ${offset.join(', ')}; give finite metres east, north and up.`)
@@ -251,6 +295,12 @@ const neighboursOfFace = (mesh: IndexedMesh, faceIndex: number): Set<number> => 
  * as a box grows when its top is pulled. Pushed in, the face stops `minimumGapMeters` short of the nearest vertex joined
  * to it behind it (a box's bottom), so the solid never turns inside out; already that close, it stays. Pulled out, it
  * goes the whole way.
+ *
+ * @example
+ * ```ts
+ * const mesh = indexMesh(prismMesh([[[0, 0], [0.0002, 0], [0.0002, 0.0002], [0, 0.0002]]], 0, 10))
+ * const grown = pushMeshFace(mesh, 0, 5) // the face moves 5 m along its normal
+ * ```
  */
 export const pushMeshFace = (mesh: IndexedMesh, faceIndex: number, distanceMeters: number, minimumGapMeters = 0.01): IndexedMesh => {
   if (!Number.isFinite(distanceMeters)) throw new Error(`pushMeshFace: distanceMeters is ${distanceMeters}; give a finite number of metres.`)
@@ -280,6 +330,12 @@ export const pushMeshFace = (mesh: IndexedMesh, faceIndex: number, distanceMeter
  * extrude: the face moves out on new vertices and a four-sided wall joins each of its edges to where it was, wound to
  * face outwards. The moved face keeps its index (pick it again to push it further); the walls come after the last
  * face, and the new vertices after the last vertex.
+ *
+ * @example
+ * ```ts
+ * const mesh = indexMesh(prismMesh([[[0, 0], [0.0002, 0], [0.0002, 0.0002], [0, 0.0002]]], 0, 10))
+ * const extruded = extrudeMeshFace(mesh, 0, 5)
+ * ```
  */
 export const extrudeMeshFace = (mesh: IndexedMesh, faceIndex: number, distanceMeters: number): IndexedMesh => {
   if (!Number.isFinite(distanceMeters) || distanceMeters === 0) {
@@ -315,6 +371,12 @@ export const extrudeMeshFace = (mesh: IndexedMesh, faceIndex: number, distanceMe
  * and a four-sided wall joins each edge of the region's outline (an edge only one of them uses) to where it was, wound
  * to face outwards. Edges between two of the faces get no wall, and vertices inside the region move in place. The faces
  * keep their indices; the walls come after the last face, and the outline's new vertices after the last vertex. One face is `extrudeMeshFace`.
+ *
+ * @example
+ * ```ts
+ * const mesh = indexMesh(prismMesh([[[0, 0], [0.0002, 0], [0.0002, 0.0002], [0, 0.0002]]], 0, 10))
+ * const extruded = extrudeMeshFaces(mesh, [0, 1], 5)
+ * ```
  */
 export const extrudeMeshFaces = (mesh: IndexedMesh, faceIndices: readonly number[], distanceMeters: number): IndexedMesh => {
   if (!Number.isFinite(distanceMeters) || distanceMeters === 0) {
@@ -379,6 +441,12 @@ export const extrudeMeshFaces = (mesh: IndexedMesh, faceIndices: readonly number
  * already using it, so a wall's top edge extruded up continues the wall; an edge no face uses (a line's) runs from
  * its first vertex to its second. Returns the mesh and the copied edges, in the order given (the new vertices come after
  * the last vertex, the new faces after the last face).
+ *
+ * @example
+ * ```ts
+ * const mesh = indexMesh(prismMesh([[[0, 0], [0.0002, 0], [0.0002, 0.0002], [0, 0.0002]]], 0, 10))
+ * const result = extrudeMeshEdges(mesh, meshEdges(mesh).slice(0, 1), [0, 0, 3])
+ * ```
  */
 export const extrudeMeshEdges = (mesh: IndexedMesh, edges: ReadonlyArray<readonly [number, number]>, offset: readonly [number, number, number], frame?: LocalFrame): { mesh: IndexedMesh; edges: Array<[number, number]> } => {
   if (!offset.every(Number.isFinite) || offset.every(value => value === 0)) {

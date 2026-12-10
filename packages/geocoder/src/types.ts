@@ -73,7 +73,18 @@ export interface GeocoderService {
 /** The `fetch` a provider calls: the global one by default, or a stand-in for tests, proxies and auth headers. */
 export type FetchFunction = (input: string, init?: RequestInit) => Promise<Response>
 
-/** A service answered with an error, or something that was not the expected JSON. */
+/**
+ * A service answered with an error, or something that was not the expected JSON.
+ *
+ * @example
+ * ```ts
+ * try {
+ *   await fetchJson('photon', 'https://photon.komoot.io/api?q=geneva', {})
+ * } catch (error) {
+ *   if (error instanceof GeocoderError) console.log(error.provider, error.status)
+ * }
+ * ```
+ */
 export class GeocoderError extends Error {
   /** The HTTP status, or null for an error that was not one (invalid JSON). */
   readonly status: number | null

@@ -29,6 +29,12 @@ const reachPixels = (style: DrawStyle): number => {
  * Drapes finished features on the terrain through a draped layer: fills, lines and points, drawn per terrain region
  * with straight edges on the map (as GeoJSON is drawn in Web Mercator). Static, like every draped layer: a feature that
  * changes is redrawn by invalidating its bounds, once, not every frame.
+ *
+ * @example
+ * ```ts
+ * const draped = new DrapedFeatures()
+ * draped.setFeatures([{ feature: { ...createCircle([6.14, 46.2], 100), id: 'circle' }, style: resolveStyle(undefined, { ...createCircle([6.14, 46.2], 100), id: 'circle' }, { selected: false, drawing: false }) }])
+ * ```
  */
 export class DrapedFeatures {
   protected readonly batch = new ShapeBatch({ flipY: false, premultipliedAlpha: true })
