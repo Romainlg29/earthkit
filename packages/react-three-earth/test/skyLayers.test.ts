@@ -75,7 +75,7 @@ describe('SkyLayerRegistry', () => {
   })
 })
 
-describe('Earth.skyLayers', () => {
+describe('Earth.skyLayers (1 of 2)', () => {
   it('draws the layers into the atmosphere sky layer map each update, and rebuilds no shader when a plugin registers or removes one', () => {
     const earth = new Earth()
     const update = vi.fn()
@@ -122,7 +122,9 @@ describe('Earth.skyLayers', () => {
     expect(update).toHaveBeenCalledTimes(2)
     expect(contextNode.version).toBe(0)
   })
+})
 
+describe('Earth.skyLayers (2 of 2)', () => {
   it('counts its changes in version, and gives the lowest layer height or null', () => {
     const registry = new SkyLayerRegistry()
     const remove = registry.register(veil)

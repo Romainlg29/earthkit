@@ -156,7 +156,7 @@ describe('StyleLayerTypeRegistry', () => {
   })
 })
 
-describe('custom style layer types in the worker', () => {
+describe('custom style layer types in the worker (1 of 3)', () => {
   it('material tier: tessellates with the built-in fill, paint values per vertex, in its own draw group', async () => {
     const { process } = await createProcessor(
       [{ id: 'striped', type: 'stripes', source: 'base', 'source-layer': 'buildings', paint: { 'stripes-color': ['to-color', ['get', 'tone'], '#ff0000'] } }],
@@ -208,7 +208,9 @@ describe('custom style layer types in the worker', () => {
 
     expect((await process()).layers).toEqual([])
   })
+})
 
+describe('custom style layer types in the worker (2 of 3)', () => {
   it('skips layers of a type nobody provides, and draws them once it is registered, without fetching again', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const { processor, process, fetchSpy } = await createProcessor([{ id: 'striped', type: 'stripes', source: 'base', 'source-layer': 'buildings' }])
@@ -257,7 +259,9 @@ describe('custom style layer types in the worker', () => {
     // Registered, so not reported as a missing plugin: the warning above names the module instead.
     expect(processor.summary.missingLayerTypes).toEqual([])
   })
+})
 
+describe('custom style layer types in the worker (3 of 3)', () => {
   it('rebuilds the other sources whose draw groups a custom layer renumbers', async () => {
     const tile = encodeVectorTile([{ name: 'buildings', features: [{ type: 'Polygon', id: 1, geometry: [square(0, 1024)], properties: {} }] }])
     const { fetch } = createFakeFetch({ 'https://a.test/0/0/0.pbf': tile, 'https://b.test/0/0/0.pbf': tile })

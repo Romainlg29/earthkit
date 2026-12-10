@@ -40,7 +40,7 @@ const drawLocalGlyph = (_fontStack: string, codePoint: number): Glyph => ({
   advance: 12,
 })
 
-describe('hit tests', () => {
+describe('hit tests (1 of 3)', () => {
   it('finds points in polygons, not in their holes', () => {
     const rings = [square(0, 100).map(([x, y]) => ({ x, y })), hole(40, 60).map(([x, y]) => ({ x, y }))]
 
@@ -90,7 +90,9 @@ describe('hit tests', () => {
     expect(polygonIntersectsBufferedPoint([{ x: 3, y: 4 }], { x: 0, y: 0 }, 5)).toBe(true)
     expect(polygonIntersectsBufferedPoint([{ x: 3, y: 4.1 }], { x: 0, y: 0 }, 5)).toBe(false)
   })
+})
 
+describe('hit tests (2 of 3)', () => {
   it('offsets lines to the right of their direction', () => {
     expect(
       offsetLine(
@@ -137,7 +139,9 @@ describe('hit tests', () => {
     expect(Math.min(...clipped.map(point => point.x))).toBe(0)
     expect(clipQueryToTile([{ x: -1, y: 5 }])).toEqual([])
   })
+})
 
+describe('hit tests (3 of 3)', () => {
   it('indexes features in a grid and returns the candidates top-most first', () => {
     const bytes = encodeVectorTile([
       {
@@ -283,7 +287,7 @@ const createQueryProcessor = async () => {
 
 const describeHits = (features: Array<{ layer: { id: string }; id: unknown }>) => features.map(feature => `${feature.layer.id}:${String(feature.id)}`)
 
-describe('queryRenderedFeatures in the worker', () => {
+describe('queryRenderedFeatures in the worker (1 of 2)', () => {
   it('returns the features under a point, top style layer first, as GeoJSON in degrees', async () => {
     const { query } = await createQueryProcessor()
     const features = await query([[512, 512]])
@@ -341,7 +345,9 @@ describe('queryRenderedFeatures in the worker', () => {
       await processor.queryRenderedFeatures({ geometry, tiles: [{ ...tileZero, labelsOnly: true }], layers: null, filter: null, tolerancePixels: 0 }),
     ).toEqual([])
   })
+})
 
+describe('queryRenderedFeatures in the worker (2 of 2)', () => {
   it('narrows by layers and filter, and rejects a bad filter with the fix', async () => {
     const { query } = await createQueryProcessor()
 

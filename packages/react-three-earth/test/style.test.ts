@@ -116,7 +116,7 @@ const bakedColors = (bucket: TileBucket): string[] => {
   return [...colors]
 }
 
-describe('style commands in the worker', () => {
+describe('style commands in the worker (1 of 3)', () => {
   it('re-evaluates a changed paint property and rebuilds only the source of that layer', async () => {
     const { processor, process } = await createProcessor()
 
@@ -155,7 +155,9 @@ describe('style commands in the worker', () => {
     ])
     expect(bakedColors(await process())).not.toContain('0,255,0,255')
   })
+})
 
+describe('style commands in the worker (2 of 3)', () => {
   it('adds, moves and removes layers, rebuilding the sources whose order or groups changed', async () => {
     const { processor, process } = await createProcessor()
     const added = await processor.applyCommands([
@@ -208,7 +210,9 @@ describe('style commands in the worker', () => {
 
     expect(removed.summary.sources.map(source => source.id)).toEqual(['base'])
   })
+})
 
+describe('style commands in the worker (3 of 3)', () => {
   it('does not fetch a failed source again on unrelated changes, only once it is replaced', async () => {
     const style = baseStyle()
 
@@ -358,7 +362,7 @@ const microtask = () =>
     queueMicrotask(resolve)
   })
 
-describe('MapStyle', () => {
+describe('MapStyle (1 of 5)', () => {
   it('keeps changes made before load, applies them once loaded and reports those that fail', async () => {
     const mapStyle = new MapStyle({ style: baseStyle(), baseUrl: 'https://maps.test/' })
     const errors: Error[] = []
@@ -391,7 +395,9 @@ describe('MapStyle', () => {
     expect(changes.map(change => change.sequence)).toEqual([mapStyle.sequence - 1, mapStyle.sequence])
     expect(mapStyle.getLayoutProperty('parks', 'visibility')).toBe('none')
   })
+})
 
+describe('MapStyle (2 of 5)', () => {
   it('merges and removes feature-state as MapLibre does, and checks the feature', async () => {
     const { mapStyle, changes } = await loadedStyle()
     const building = { source: 'base', sourceLayer: 'buildings', id: 7 }
@@ -448,7 +454,9 @@ describe('MapStyle', () => {
     expect(mapStyle.getStyle()!.glyphs).toBe('https://fonts.test/{fontstack}/{range}.pbf')
     expect(mapStyle.getLayerIds()).toContain('highlight')
   })
+})
 
+describe('MapStyle (3 of 5)', () => {
   it('copies the style for reading, keeping GeoJSON data by reference', async () => {
     const { mapStyle } = await loadedStyle()
     const data = { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [1, 2] } }] }
@@ -506,7 +514,9 @@ describe('MapStyle', () => {
     expect(mapStyle.getLayerIds()).toContain('late')
     expect(mapStyle.getLayerIds()).not.toContain('gone')
   })
+})
 
+describe('MapStyle (4 of 5)', () => {
   it('keeps a change made while setStyle waits for the first load, and removes a StyleLayer quietly', async () => {
     const mapStyle = new MapStyle({ style: baseStyle(), baseUrl: 'https://maps.test/' })
     const errors: Error[] = []
@@ -549,7 +559,9 @@ describe('MapStyle', () => {
     await microtask()
     expect(errors).toEqual([])
   })
+})
 
+describe('MapStyle (5 of 5)', () => {
   it('updates a StyleLayer by sending only what changed', async () => {
     const { mapStyle, changes, commands } = await loadedStyle()
     const layer = new StyleLayer({ id: 'extra', type: 'line', source: 'base', sourceLayer: 'roads', paint: { 'line-color': '#ff00ff', 'line-width': 2 } })
@@ -759,25 +771,25 @@ class StyleTestOverlay extends MapStyleOverlay {
 const tileCenter = [0.5, 0.5, 0.625, 0.625] // tile (2, 1)
 const farAway = [0, 0, 0.125, 0.125] // tile (0, 3)
 
+const setUp = async () => {
+  const mapStyle = new MapStyle({
+    style: { version: 8, sources: { base: { type: 'vector', tiles: [TILES] }, other: { type: 'vector', tiles: [TILES] } }, layers: [] },
+    baseUrl: 'https://maps.test/',
+  })
+
+  await mapStyle.load()
+  const overlay = new StyleTestOverlay(mapStyle)
+
+  void overlay.lockTexture(tileCenter)
+  void overlay.lockTexture(farAway)
+  await overlay.settle()
+  overlay.processed.length = 0
+  overlay.drawnRegions.length = 0
+
+  return { mapStyle, overlay }
+}
+
 describe('MapStyleOverlay style changes', () => {
-  const setUp = async () => {
-    const mapStyle = new MapStyle({
-      style: { version: 8, sources: { base: { type: 'vector', tiles: [TILES] }, other: { type: 'vector', tiles: [TILES] } }, layers: [] },
-      baseUrl: 'https://maps.test/',
-    })
-
-    await mapStyle.load()
-    const overlay = new StyleTestOverlay(mapStyle)
-
-    void overlay.lockTexture(tileCenter)
-    void overlay.lockTexture(farAway)
-    await overlay.settle()
-    overlay.processed.length = 0
-    overlay.drawnRegions.length = 0
-
-    return { mapStyle, overlay }
-  }
-
   it('redraws only the regions drawing a feature whose slot colour changed, without processing tiles', async () => {
     const { mapStyle, overlay } = await setUp()
 
@@ -824,28 +836,28 @@ describe('MapStyleOverlay style changes', () => {
   })
 })
 
-describe('MapStyleOverlay feature queries', () => {
-  const setUp = async () => {
-    const mapStyle = new MapStyle({
-      style: { version: 8, sources: { base: { type: 'vector', tiles: [TILES] }, other: { type: 'vector', tiles: [TILES] } }, layers: [] },
-      baseUrl: 'https://maps.test/',
-    })
+const setUpOfMapstyleoverlayFeatureQueries = async () => {
+  const mapStyle = new MapStyle({
+    style: { version: 8, sources: { base: { type: 'vector', tiles: [TILES] }, other: { type: 'vector', tiles: [TILES] } }, layers: [] },
+    baseUrl: 'https://maps.test/',
+  })
 
-    await mapStyle.load()
-    const overlay = new StyleTestOverlay(mapStyle)
+  await mapStyle.load()
+  const overlay = new StyleTestOverlay(mapStyle)
 
-    void overlay.lockTexture(tileCenter)
-    void overlay.lockTexture(farAway)
-    await overlay.settle()
-    const backend = (overlay as unknown as { backend: MapStyleBackend }).backend
-    const rendered = vi.spyOn(backend, 'queryRenderedFeatures')
-    const source = vi.spyOn(backend, 'querySourceFeatures')
+  void overlay.lockTexture(tileCenter)
+  void overlay.lockTexture(farAway)
+  await overlay.settle()
+  const backend = (overlay as unknown as { backend: MapStyleBackend }).backend
+  const rendered = vi.spyOn(backend, 'queryRenderedFeatures')
+  const source = vi.spyOn(backend, 'querySourceFeatures')
 
-    return { overlay, rendered, source }
-  }
+  return { overlay, rendered, source }
+}
 
+describe('MapStyleOverlay feature queries (1 of 3)', () => {
   it('asks the worker about the tiles drawn under the point, at the drawn zoom, with a ring for labels', async () => {
-    const { overlay, rendered } = await setUp()
+    const { overlay, rendered } = await setUpOfMapstyleoverlayFeatureQueries()
 
     await overlay.queryRenderedFeatures([{ x: 0.56, y: 0.56 }], { layers: ['roads'], tolerancePixels: 3 })
     const query = rendered.mock.calls[0]![0]
@@ -862,14 +874,14 @@ describe('MapStyleOverlay feature queries', () => {
   })
 
   it('answers nothing where no texture is drawn, without asking the worker', async () => {
-    const { overlay, rendered } = await setUp()
+    const { overlay, rendered } = await setUpOfMapstyleoverlayFeatureQueries()
 
     expect(await overlay.queryRenderedFeatures([{ x: 0.9, y: 0.9 }])).toEqual([])
     expect(rendered).not.toHaveBeenCalled()
   })
 
   it('wraps columns of a box crossing the antimeridian, keeping them unwrapped for the geometry', async () => {
-    const { overlay, rendered } = await setUp()
+    const { overlay, rendered } = await setUpOfMapstyleoverlayFeatureQueries()
 
     void overlay.lockTexture([0.875, 0.5, 1, 0.625]) // tile (3, 1)
     void overlay.lockTexture([0, 0.5, 0.125, 0.625]) // tile (0, 1)
@@ -889,7 +901,7 @@ describe('MapStyleOverlay feature queries', () => {
   })
 
   it('reads only regions on visible terrain tiles once visibility is reported', async () => {
-    const { overlay, rendered } = await setUp()
+    const { overlay, rendered } = await setUpOfMapstyleoverlayFeatureQueries()
 
     overlay.setRegionVisible(farAway, true)
     // Region A is still loaded (its terrain tile is cached) but not shown: it does not answer
@@ -901,9 +913,11 @@ describe('MapStyleOverlay feature queries', () => {
     overlay.setRegionVisible(tileCenter, false)
     expect(await overlay.queryRenderedFeatures([{ x: 0.56, y: 0.56 }])).toEqual([])
   })
+})
 
+describe('MapStyleOverlay feature queries (2 of 3)', () => {
   it('reads the source features of the tiles drawn now, and names the sources when the id is wrong', async () => {
-    const { overlay, source } = await setUp()
+    const { overlay, source } = await setUpOfMapstyleoverlayFeatureQueries()
 
     await overlay.querySourceFeatures('base', { sourceLayer: 'roads' })
     const query = source.mock.calls[0]![0]
@@ -920,7 +934,7 @@ describe('MapStyleOverlay feature queries', () => {
   })
 
   it('reads the tiles over bounds at the zoom asked, drawn or not, clamped to the source range', async () => {
-    const { overlay, source } = await setUp()
+    const { overlay, source } = await setUpOfMapstyleoverlayFeatureQueries()
 
     ;(overlay as unknown as { resolveBackendReady: () => void }).resolveBackendReady()
     // The north-east quarter of the world's west half at zoom 2: columns 0 and 1, rows 0 and 1.
@@ -949,9 +963,11 @@ describe('MapStyleOverlay feature queries', () => {
     expect(new Set(wrapped.map(tile => tile.z))).toEqual(new Set([14]))
     expect(new Set(wrapped.map(tile => tile.x))).toEqual(new Set([0, 2 ** 14 - 1]))
   })
+})
 
+describe('MapStyleOverlay feature queries (3 of 3)', () => {
   it('refuses bounds that reach too many tiles, or the wrong way round, stating the fix', async () => {
-    const { overlay } = await setUp()
+    const { overlay } = await setUpOfMapstyleoverlayFeatureQueries()
 
     ;(overlay as unknown as { resolveBackendReady: () => void }).resolveBackendReady()
     await expect(overlay.querySourceFeatures('base', { bounds: { westDegrees: -180, southDegrees: -80, eastDegrees: 180, northDegrees: 80 } })).rejects.toThrow(

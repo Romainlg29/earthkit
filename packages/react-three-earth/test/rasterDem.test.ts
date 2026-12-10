@@ -70,7 +70,7 @@ const triangleUps = (surface: TerrainSurface, gridCount: number): number[] => {
   return ups
 }
 
-describe('terrain surfaces from elevation rasters', () => {
+describe('terrain surfaces from elevation rasters (1 of 6)', () => {
   it('builds a grid with skirts hanging below its edges, facing up', () => {
     const longitudes = [0, 0.01, 0.02]
     const latitudes = [0.5, 0.51]
@@ -97,7 +97,9 @@ describe('terrain surfaces from elevation rasters', () => {
       expect(Math.hypot(surface.normals[index * 3]!, surface.normals[index * 3 + 1]!, surface.normals[index * 3 + 2]!)).toBeCloseTo(1, 5)
     }
   })
+})
 
+describe('terrain surfaces from elevation rasters (2 of 6)', () => {
   it('turns skirt walls outwards on every edge', () => {
     const size = 4
     const longitudes = Array.from({ length: size }, (_value, index) => index * 0.001)
@@ -142,7 +144,9 @@ describe('terrain surfaces from elevation rasters', () => {
     // Within half a pixel of the edge, the edge pixels' values.
     expect(sampleRaster(raster, 0, 0)).toBeCloseTo(125 + 1.25, 4)
   })
+})
 
+describe('terrain surfaces from elevation rasters (3 of 6)', () => {
   it('lays a tile on its Web Mercator bounds, at the raster heights', () => {
     const raster = rasterOf(256, () => 1234)
     const surface = buildDemTileSurface(raster, { x: 3, y: 2, z: 3, subview: [0, 0, 1, 1], segments: 8, skirtLengthMeters: 20 })
@@ -183,7 +187,9 @@ describe('terrain surfaces from elevation rasters', () => {
     // The flattened sea faces straight up.
     expect(Math.min(...triangleUps(flat, 81))).toBeGreaterThan(0)
   })
+})
 
+describe('terrain surfaces from elevation rasters (4 of 6)', () => {
   it("fills a sea held at sea level with an ancestor's seafloor, keeping the coast and the ground as drawn", () => {
     // The west quarter land at 50 m, a real hollow 5 m deep in the far east, the rest the sea filled with sea level.
     const raster = rasterOf(256, unitX => (unitX < 0.25 ? 50 : unitX > 0.9 ? -5 : 0))
@@ -218,7 +224,9 @@ describe('terrain surfaces from elevation rasters', () => {
     expect(Array.from(buildDemTileSurface(raster, { ...request, floorHeightMeters: null }, seafloor).positions)).not.toEqual(Array.from(own.positions))
     expect(buildDemTileSurface(raster, { ...request, floorHeightMeters: null }, seafloor).elevations).toBeUndefined()
   })
+})
 
+describe('terrain surfaces from elevation rasters (5 of 6)', () => {
   it('judges a coast on a tile edge from both sides, and decodes a seafloor only over a filled sea', () => {
     // Land past the tile's west edge only (the raster's west fifth, the tile reading its east three quarters).
     const raster = rasterOf(256, unitX => (unitX < 0.2 ? 50 : 0))
@@ -272,7 +280,9 @@ describe('terrain surfaces from elevation rasters', () => {
       }
     }
   })
+})
 
+describe('terrain surfaces from elevation rasters (6 of 6)', () => {
   it('closes the globe with caps from the edge of Web Mercator to the poles', () => {
     const raster = rasterOf(256, (unitX, unitY) => (unitY < 0.5 ? 100 + 100 * unitX : 2000))
 
@@ -367,33 +377,33 @@ const fakeTiles = () => {
 
 type PluginTile = Parameters<RasterDemTerrainPlugin['parseToMesh']>[1]
 
-describe('RasterDemTerrainPlugin', () => {
-  const start = async (maximumZoom: number) => {
-    const plugin = new RasterDemTerrainPlugin({
-      url: 'https://example.com/dem/{z}/{x}/{-y}.png',
-      maximumZoom,
-      factors: demUnpackFactors({ encoding: 'terrarium' }),
-      createWorker: null,
-      decodeImage: terrariumDecoder(500),
-    })
-    const tiles = fakeTiles()
+const start = async (maximumZoom: number) => {
+  const plugin = new RasterDemTerrainPlugin({
+    url: 'https://example.com/dem/{z}/{x}/{-y}.png',
+    maximumZoom,
+    factors: demUnpackFactors({ encoding: 'terrarium' }),
+    createWorker: null,
+    decodeImage: terrariumDecoder(500),
+  })
+  const tiles = fakeTiles()
 
-    plugin.init(tiles as never)
-    const tileset = (await plugin.loadRootTileset()) as { root: { children: PluginTile[] } }
+  plugin.init(tiles as never)
+  const tileset = (await plugin.loadRootTileset()) as { root: { children: PluginTile[] } }
 
-    return { plugin, tiles, tileset }
-  }
+  return { plugin, tiles, tileset }
+}
 
-  const parse = async (plugin: RasterDemTerrainPlugin, tile: PluginTile) => {
-    const setRegionData = vi.fn()
+const parse = async (plugin: RasterDemTerrainPlugin, tile: PluginTile) => {
+  const setRegionData = vi.fn()
 
-    ;(tile as unknown as { engineData: object }).engineData = { boundingVolume: { setRegionData } }
-    const url = tile.content!.uri
-    const mesh = await plugin.parseToMesh(new ArrayBuffer(8), tile, 'png', url, new AbortController().signal)
+  ;(tile as unknown as { engineData: object }).engineData = { boundingVolume: { setRegionData } }
+  const url = tile.content!.uri
+  const mesh = await plugin.parseToMesh(new ArrayBuffer(8), tile, 'png', url, new AbortController().signal)
 
-    return { mesh, setRegionData }
-  }
+  return { mesh, setRegionData }
+}
 
+describe('RasterDemTerrainPlugin (1 of 5)', () => {
   it('starts from zoom 0 and two polar caps', async () => {
     const { tiles, tileset } = await start(3)
 
@@ -437,7 +447,9 @@ describe('RasterDemTerrainPlugin', () => {
     expect(await parse(plugin, cap).then(result => result.mesh)).toBeTruthy()
     expect(cap.children).toHaveLength(0)
   })
+})
 
+describe('RasterDemTerrainPlugin (2 of 5)', () => {
   it('draws past the data from kept rasters, down to a cell per pixel', async () => {
     const { plugin, tileset } = await start(0)
     const level0 = tileset.root.children[0]!
@@ -493,7 +505,9 @@ describe('RasterDemTerrainPlugin', () => {
       warn.mockRestore()
     }
   })
+})
 
+describe('RasterDemTerrainPlugin (3 of 5)', () => {
   it('reads the template, zoom range and attribution from a TileJSON', async () => {
     const onTileJson = vi.fn()
     const plugin = new RasterDemTerrainPlugin({ tileJsonUrl: 'https://example.com/tiles.json', factors: demUnpackFactors({}), createWorker: null, onTileJson })
@@ -508,7 +522,9 @@ describe('RasterDemTerrainPlugin', () => {
     expect(tileset.root.children[0]!.content!.uri).toBe('https://example.com/dem/0/0/0.webp')
     expect(onTileJson).toHaveBeenCalledWith(expect.objectContaining({ attribution: '© DEM', levels: 13 }))
   })
+})
 
+describe('RasterDemTerrainPlugin (4 of 5)', () => {
   it("fills deeper tiles' sea from the seafloor zoom's raster, kept or fetched once", async () => {
     // Bytes starting with 1 hold a seafloor 30 m down; others the sea filled with sea level.
     const decodeImage: DemImageDecoder = bytes => Promise.resolve(terrariumDecoder(new Uint8Array(bytes)[0] === 1 ? -30 : 0)(bytes))
@@ -580,7 +596,9 @@ describe('RasterDemTerrainPlugin', () => {
       fetchMock.mockRestore()
     }
   })
+})
 
+describe('RasterDemTerrainPlugin (5 of 5)', () => {
   it('names the source when a tile cannot be decoded', async () => {
     const plugin = new RasterDemTerrainPlugin({
       url: 'https://example.com/{z}/{x}/{y}.png',

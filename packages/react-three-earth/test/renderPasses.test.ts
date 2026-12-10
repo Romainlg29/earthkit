@@ -86,7 +86,7 @@ describe('RenderPassRegistry', () => {
   })
 })
 
-describe('translucent pass', () => {
+describe('translucent pass (1 of 2)', () => {
   it('stays registered while anyone holds it, first in radiance', () => {
     const registry = new RenderPassRegistry()
     const releaseFirst = registry.retainTranslucentPass()
@@ -142,7 +142,9 @@ describe('translucent pass', () => {
     expect(pipeline.inspect()[0]).toMatchObject({ active: false, error: expect.stringContaining('attach(renderPipeline, scenePass, camera)') })
     pipeline.dispose()
   })
+})
 
+describe('translucent pass (2 of 2)', () => {
   it('renders only the translucent layer', () => {
     const pass = new TranslucentPassNode(new Scene(), camera)
 
@@ -155,7 +157,7 @@ describe('translucent pass', () => {
   })
 })
 
-describe('EarthRenderPipeline', () => {
+describe('EarthRenderPipeline (1 of 7)', () => {
   it('outputs the scene colour as it is with no passes and no atmosphere', () => {
     const earth = new Earth()
     const color = vec4(0.5) as unknown as Node
@@ -196,7 +198,9 @@ describe('EarthRenderPipeline', () => {
       'display:vignette',
     ])
   })
+})
 
+describe('EarthRenderPipeline (2 of 7)', () => {
   it('dithers after the output transform and before the display passes, only while an atmosphere is composited', () => {
     const earth = new Earth()
     const color = vec4(0.5) as unknown as Node
@@ -251,7 +255,9 @@ describe('EarthRenderPipeline', () => {
       ['fxaa', true],
     ])
   })
+})
 
+describe('EarthRenderPipeline (3 of 7)', () => {
   it('skips a pass whose build throws, reporting it with the fix', () => {
     const earth = new Earth()
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -308,7 +314,9 @@ describe('EarthRenderPipeline', () => {
     pipeline.dispose()
     expect(resources[1]!.dispose).toHaveBeenCalledTimes(1)
   })
+})
 
+describe('EarthRenderPipeline (4 of 7)', () => {
   it('rebuilds only the passes after one added or removed, keeping those before with what they own', () => {
     const earth = new Earth()
     const owned = { dispose: vi.fn() }
@@ -363,7 +371,9 @@ describe('EarthRenderPipeline', () => {
     pipeline.dispose()
     expect(kept.dispose).toHaveBeenCalledTimes(1)
   })
+})
 
+describe('EarthRenderPipeline (5 of 7)', () => {
   it('rebuilds an attached pipeline once when passes change, never per frame, and stops when detached', async () => {
     const earth = new Earth()
     const frameRequests = vi.fn()
@@ -415,7 +425,9 @@ describe('EarthRenderPipeline', () => {
     expect(builds).toHaveBeenCalledTimes(5)
     expect(earth.inspect().renderPasses.every(entry => !entry.active)).toBe(true)
   })
+})
 
+describe('EarthRenderPipeline (6 of 7)', () => {
   it('keeps the output shown while a new composite compiles, for a pass added, registered again or removed', async () => {
     vi.useFakeTimers()
     try {
@@ -473,7 +485,9 @@ describe('EarthRenderPipeline', () => {
       vi.useRealTimers()
     }
   })
+})
 
+describe('EarthRenderPipeline (7 of 7)', () => {
   it('takes plugin passes, removed with the plugin', async () => {
     const earth = new Earth()
     const renderPipeline = fakeRenderPipeline()

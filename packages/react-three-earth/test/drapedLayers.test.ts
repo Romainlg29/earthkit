@@ -78,7 +78,7 @@ const overlayFor = async (definition: Omit<DrapedLayerDefinition, 'draw'> & { dr
   return { overlay, handle, draws, ...recording }
 }
 
-describe('DrapedLayerRegistry', () => {
+describe('DrapedLayerRegistry (1 of 2)', () => {
   it('rejects invalid definitions and taken ids, stating the fix', () => {
     const registry = new DrapedLayerRegistry()
 
@@ -124,7 +124,9 @@ describe('DrapedLayerRegistry', () => {
     expect(registry.get('broken')!.readBounds()).toBeNull()
     expect(error.mock.calls[0]![0]).toMatch(/Draped layer "broken": its bounds function threw.*Fix the function/)
   })
+})
 
+describe('DrapedLayerRegistry (2 of 2)', () => {
   it('is registered through the plugin context and removed with the plugin', () => {
     const earth = new Earth()
     let handleId = ''
@@ -142,7 +144,7 @@ describe('DrapedLayerRegistry', () => {
   })
 })
 
-describe('DrapedLayerOverlay', () => {
+describe('DrapedLayerOverlay (1 of 3)', () => {
   it('draws regions inside its bounds through the compositor, and gives the others a 1 × 1 target with no draw', async () => {
     const { overlay, jobs, drawAll, draws } = await overlayFor({
       id: 'glow',
@@ -187,7 +189,9 @@ describe('DrapedLayerOverlay', () => {
     void overlay.getTexture(WEST_HALF)
     expect(compositor.prioritize).toHaveBeenCalledTimes(1)
   })
+})
 
+describe('DrapedLayerOverlay (2 of 3)', () => {
   it('redraws only regions within the invalidated bounds, in place, resizing those that enter or leave its bounds', async () => {
     let bounds = { westDegrees: -170, southDegrees: 10, eastDegrees: -160, northDegrees: 20 }
     const { overlay, handle, jobs, drawAll, runFrameTasks } = await overlayFor({ id: 'glow', bounds: () => bounds })
@@ -233,7 +237,9 @@ describe('DrapedLayerOverlay', () => {
     expect(error).toHaveBeenCalledTimes(1)
     expect(error.mock.calls[0]![0]).toMatch(/Draped layer "glow": draw threw.*Fix the layer's draw function/)
   })
+})
 
+describe('DrapedLayerOverlay (3 of 3)', () => {
   it('frees a region when its last terrain tile releases it', async () => {
     const { overlay } = await overlayFor({ id: 'glow', bounds: null })
     const texture = await overlay.lockTexture(EAST_QUARTER)

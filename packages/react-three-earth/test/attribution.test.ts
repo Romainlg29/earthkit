@@ -55,7 +55,7 @@ describe('collecting attribution', () => {
   })
 })
 
-describe('attributionchange', () => {
+describe('attributionchange (1 of 2)', () => {
   it('fires when terrain or imagery is added or removed', () => {
     const earth = new Earth()
     let count = 0
@@ -110,7 +110,9 @@ describe('attributionchange', () => {
     expect(count).toBe(1)
     expect(earth.getAttributions()).toEqual(['Mine', '© Style'])
   })
+})
 
+describe('attributionchange (2 of 2)', () => {
   it('AttributionTracker keeps provided and loaded credits apart', () => {
     const tracker = new AttributionTracker('A')
 
@@ -118,7 +120,7 @@ describe('attributionchange', () => {
   })
 })
 
-describe('parseAttribution', () => {
+describe('parseAttribution (1 of 2)', () => {
   it('keeps plain text', () => {
     expect(parseAttribution('© Someone')).toEqual([{ text: '© Someone' }])
     expect(parseAttribution('')).toEqual([])
@@ -179,7 +181,9 @@ describe('parseAttribution', () => {
       { text: ' out' },
     ])
   })
+})
 
+describe('parseAttribution (2 of 2)', () => {
   it('does not nest links: a new <a> ends the previous one', () => {
     expect(parseAttribution('<a href="https://a.test/">a<a href="https://b.test/">b</a>c</a>d')).toEqual([
       { text: 'a', href: 'https://a.test/' },

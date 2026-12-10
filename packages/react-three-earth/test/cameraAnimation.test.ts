@@ -573,7 +573,7 @@ const createElement = () => {
   }
 }
 
-describe('pointer events', () => {
+describe('pointer events (1 of 2)', () => {
   it('report the screen position and the position on Earth, and tell clicks from drags', () => {
     const { earth } = createEarth()
     const element = createElement()
@@ -622,7 +622,9 @@ describe('pointer events', () => {
     source.fire('pointermove', { clientX: 120, clientY: 75 })
     expect(screen).toEqual({ xPixels: 10, yPixels: 5 })
   })
+})
 
+describe('pointer events (2 of 2)', () => {
   it('reports null on sky', () => {
     const { earth } = createEarth()
 

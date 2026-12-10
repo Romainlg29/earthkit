@@ -77,7 +77,7 @@ describe('camera limits, pure', () => {
   })
 })
 
-describe('camera limits on EarthCamera', () => {
+describe('camera limits on EarthCamera (1 of 3)', () => {
   it('holds jumpTo inside the limits at once', () => {
     const { earth } = createEarth({ cameraLimits: { minimumZoom: 4, maximumZoom: 14, maximumTiltDegrees: 50 } })
 
@@ -127,7 +127,9 @@ describe('camera limits on EarthCamera', () => {
     earth.camera.jumpTo({ zoom: 10 })
     expect(earth.camera.getView().zoom).toBeCloseTo(10, 6)
   })
+})
 
+describe('camera limits on EarthCamera (2 of 3)', () => {
   it('ends animations inside the limits, and holds a flight above the minimum zoom on the way', () => {
     const { earth, camera } = createEarth({ cameraLimits: { minimumZoom: 5, maximumZoom: 13 } })
 
@@ -182,7 +184,9 @@ describe('camera limits on EarthCamera', () => {
     expect(view.center[1]).toBeGreaterThan(50.5)
     expect(view.zoom).toBeGreaterThanOrEqual(6 - 1e-6)
   })
+})
 
+describe('camera limits on EarthCamera (3 of 3)', () => {
   it("leaves a fresh camera alone until something places it, so a style's start view still applies", () => {
     const { earth, camera } = createEarth({ cameraLimits: { minimumZoom: 4 } })
 

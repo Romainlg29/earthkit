@@ -151,7 +151,7 @@ describe('sort keys', () => {
   })
 })
 
-describe('blur', () => {
+describe('blur (1 of 3)', () => {
   it("marks a blurred line's vertices across its band, and leaves sharp tiles without edges", async () => {
     const tile = encodeVectorTile([
       {
@@ -198,7 +198,9 @@ describe('blur', () => {
     expect(edges[1]).toBeCloseTo(0.4, 6)
     expect(edges[2]).toBe(1)
   })
+})
 
+describe('blur (2 of 3)', () => {
   it("fades a casing's sides only at their outer edges, the gap side staying sharp", () => {
     const builder = new ShapeBuilder()
 
@@ -235,7 +237,9 @@ describe('blur', () => {
     expect(edges[1]).toBeCloseTo(0.5, 6) // the stroke disc, radius 8
     expect(edges[circleVertices * 2 + 1]).toBeCloseTo(1, 6) // the fill disc, radius 4: 4 units of 4
   })
+})
 
+describe('blur (3 of 3)', () => {
   it('keeps shapes added before and after a blurred one sharp', () => {
     const builder = new ShapeBuilder()
 

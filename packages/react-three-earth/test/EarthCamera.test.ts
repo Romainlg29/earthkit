@@ -45,7 +45,7 @@ describe('zoom', () => {
   })
 })
 
-describe('EarthCamera on the globe', () => {
+describe('EarthCamera on the globe (1 of 2)', () => {
   it('reads back the view setCameraView placed, looking straight down too', () => {
     const { earth, camera } = createEarth()
 
@@ -91,7 +91,9 @@ describe('EarthCamera on the globe', () => {
 
     expect(view).toMatchObject({ zoom: expect.closeTo(12, 6), headingDegrees: expect.closeTo(15, 4), pitchDegrees: expect.closeTo(-40, 4) })
   })
+})
 
+describe('EarthCamera on the globe (2 of 2)', () => {
   it('projects the centre to the middle of the screen, and round-trips project / unproject within a pixel', () => {
     const { earth } = createEarth()
 
@@ -194,7 +196,7 @@ describe('EarthCamera bounds and edge cases', () => {
   })
 })
 
-describe('EarthCamera on the flat map', () => {
+describe('EarthCamera on the flat map (1 of 2)', () => {
   it('keeps centre, zoom and heading through the morph to 2D', () => {
     const { earth, camera } = createEarth()
 
@@ -244,7 +246,9 @@ describe('EarthCamera on the flat map', () => {
       expect(Math.hypot(back.xPixels - xPixels, back.yPixels - yPixels)).toBeLessThan(1)
     }
   })
+})
 
+describe('EarthCamera on the flat map (2 of 2)', () => {
   it('jumps across the antimeridian onto the world copy next to the anchor', () => {
     const { earth, camera } = createEarth()
 
@@ -316,7 +320,7 @@ const attachCountingTerrain = (earth: Earth, heightMeters = 0) => {
   return { terrain, raycast, sampleElevation }
 }
 
-describe('EarthCamera terrain reads', () => {
+describe('EarthCamera terrain reads (1 of 2)', () => {
   it('raycasts the terrain once for repeated reads of a still camera, again once it or the tiles change', () => {
     const { earth, camera } = createEarth()
     const { terrain, raycast } = attachCountingTerrain(earth)
@@ -359,7 +363,9 @@ describe('EarthCamera terrain reads', () => {
     expect(raycast).not.toHaveBeenCalled()
     expect(sampleElevation).toHaveBeenCalled()
   })
+})
 
+describe('EarthCamera terrain reads (2 of 2)', () => {
   it('reads the relief of another copy of the world at its longitude within ±180°', () => {
     const { earth, camera } = createEarth()
 

@@ -113,7 +113,7 @@ const values = (mesh: CustomLayerMesh, name: string): number[] => {
   return [...mesh.attributes.find(entry => entry.name === name)!.array]
 }
 
-describe('heatmap layers in the worker', () => {
+describe('heatmap layers in the worker (1 of 2)', () => {
   it('are drawn, not skipped: one kernel quad per point the tile owns, in a draw group of their own', async () => {
     const { processor, process } = await createProcessor()
 
@@ -165,7 +165,9 @@ describe('heatmap layers in the worker', () => {
 
     expect(position[4]! - position[0]!).toBeCloseTo(2 * 512 * 8, 3) // 512 px each way at most
   })
+})
 
+describe('heatmap layers in the worker (2 of 2)', () => {
   it('summarises what colours each layer: the colour ramp, opacity, intensity and reach per zoom', async () => {
     const { processor } = await createProcessor(
       {

@@ -22,7 +22,7 @@ const style = (root: Record<string, unknown> = {}): StyleSpecification => {
   } as StyleSpecification
 }
 
-describe('readStyleRoot', () => {
+describe('readStyleRoot (1 of 3)', () => {
   it('reads nothing from a style without root properties', () => {
     expect(readStyleRoot(style(), BASE_URL)).toEqual({ initialView: null, view: null, terrain: null, warnings: [] })
   })
@@ -62,7 +62,9 @@ describe('readStyleRoot', () => {
     })
     expect(() => new RasterDemSource(root.terrain!.source)).not.toThrow()
   })
+})
 
+describe('readStyleRoot (2 of 3)', () => {
   it('reads a TileJSON url, TMS rows and custom factors', () => {
     const tileJson = style({ terrain: { source: 'dem' } })
 
@@ -94,7 +96,9 @@ describe('readStyleRoot', () => {
       baseShift: 5,
     })
   })
+})
 
+describe('readStyleRoot (3 of 3)', () => {
   it('ignores a terrain it cannot load, with a warning that states the fix', () => {
     const cases: Array<[Record<string, unknown>, RegExp]> = [
       [{ terrain: {} }, /needs a `source`/],
@@ -130,17 +134,19 @@ describe('readStyleRoot', () => {
   })
 })
 
-describe('Earth following a style root', () => {
-  afterEach(() => vi.restoreAllMocks())
+const styleSource = (root: Record<string, unknown>) => {
+  return new MapStyleSource({ style: style(root), baseUrl: BASE_URL, createWorker: null })
+}
 
-  const styleSource = (root: Record<string, unknown>) => {
-    return new MapStyleSource({ style: style(root), baseUrl: BASE_URL, createWorker: null })
-  }
+const loaded = async (source: MapStyleSource): Promise<void> => {
+  await vi.waitFor(() => expect(source.getStyle()).not.toBeNull())
+  await Promise.resolve()
+}
 
-  const loaded = async (source: MapStyleSource): Promise<void> => {
-    await vi.waitFor(() => expect(source.getStyle()).not.toBeNull())
-    await Promise.resolve()
-  }
+const earthFollowingAStyleRootAfterEach = () => vi.restoreAllMocks()
+
+describe('Earth following a style root (1 of 2)', () => {
+  afterEach(earthFollowingAStyleRootAfterEach)
 
   it("builds terrain from the style's terrain when the app sets none, and gives way to the app's", async () => {
     const earth = new Earth()
@@ -186,6 +192,10 @@ describe('Earth following a style root', () => {
     earth.removeImagery(imagery)
     expect(earth.terrain).toBeNull()
   })
+})
+
+describe('Earth following a style root (2 of 2)', () => {
+  afterEach(earthFollowingAStyleRootAfterEach)
 
   it("takes the style's projection and view unless the app chose them", async () => {
     const earth = new Earth()

@@ -35,7 +35,7 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-describe('PointerInteractions', () => {
+describe('PointerInteractions (1 of 4)', () => {
   it('lets presses nobody takes reach the controls', () => {
     const { interactions, controls, fire } = setup()
 
@@ -82,7 +82,9 @@ describe('PointerInteractions', () => {
     canvas.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     expect(clicks).toHaveBeenCalledTimes(1)
   })
+})
 
+describe('PointerInteractions (2 of 4)', () => {
   it('offers presses to the interaction added last first, and only on the map surface', () => {
     const { element, interactions, fire } = setup()
     const order: string[] = []
@@ -108,7 +110,9 @@ describe('PointerInteractions', () => {
     expect(cancel).toHaveBeenCalledTimes(1)
     expect(interactions.active).toBe(false)
   })
+})
 
+describe('PointerInteractions (3 of 4)', () => {
   it('cancels a taken touch press when a pinch starts, with the touch gestures listening first', () => {
     const element = document.createElement('div')
     const canvas = document.createElement('canvas')
@@ -161,7 +165,9 @@ describe('PointerInteractions', () => {
     canvas.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
     expect(doubleClicks).not.toHaveBeenCalled()
   })
+})
 
+describe('PointerInteractions (4 of 4)', () => {
   it('lets a click elsewhere through right after a taken release', () => {
     const { element, interactions, fire } = setup()
 

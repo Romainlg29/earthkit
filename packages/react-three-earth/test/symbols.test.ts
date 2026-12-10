@@ -105,7 +105,7 @@ const labelTile = () => {
   ])
 }
 
-describe('labels facing the viewer, in the worker', () => {
+describe('labels facing the viewer, in the worker (1 of 4)', () => {
   it('keeps the feature each label belongs to, and answers feature queries for labels hit on the screen', async () => {
     const { fetch } = createFakeFetch({ 'https://maps.test/tiles/10/1/2.pbf': labelTile() })
     const processor = await MapStyleProcessor.create(
@@ -149,7 +149,9 @@ describe('labels facing the viewer, in the worker', () => {
       }),
     ).toEqual([])
   })
+})
 
+describe('labels facing the viewer, in the worker (2 of 4)', () => {
   it('lays out point labels around their anchor for symbol requests, with sizes at the tile zoom and the next', async () => {
     const { fetch } = createFakeFetch({ 'https://maps.test/tiles/10/1/2.pbf': labelTile() })
     const processor = await MapStyleProcessor.create(
@@ -194,7 +196,9 @@ describe('labels facing the viewer, in the worker', () => {
     expect([...symbols.colors.subarray(fujiVertex * 4, fujiVertex * 4 + 4)]).toEqual([16, 32, 48, 128])
     expect(symbols.haloWidths[fujiVertex]).toBe(2)
   })
+})
 
+describe('labels facing the viewer, in the worker (3 of 4)', () => {
   it('leaves every label out of draped tiles when labels face the viewer', async () => {
     const { fetch } = createFakeFetch({ 'https://maps.test/tiles/10/1/2.pbf': labelTile() })
     const draped = await MapStyleProcessor.create({ style: labelStyle(), baseUrl, requestHeaders: {}, localFontFamily: 'x' }, { fetch, drawLocalGlyph })
@@ -247,7 +251,9 @@ describe('labels facing the viewer, in the worker', () => {
 
     expect(features.map(feature => [feature.id, feature.properties.name])).toEqual([[7, 'Peak']])
   })
+})
 
+describe('labels facing the viewer, in the worker (4 of 4)', () => {
   it('stores the road around each line label anchor and every glyph offset along it', async () => {
     const { fetch } = createFakeFetch({ 'https://maps.test/tiles/10/1/2.pbf': labelTile() })
     const processor = await MapStyleProcessor.create(
@@ -337,7 +343,7 @@ describe('CollisionGrid', () => {
   })
 })
 
-describe('SymbolPlacement', () => {
+describe('SymbolPlacement (1 of 2)', () => {
   it('places top layers first, then by sort key, and hides what collides', () => {
     const placement = new SymbolPlacement()
     const low = candidate('a', 100, 100, { layerIndex: 1 })
@@ -389,7 +395,9 @@ describe('SymbolPlacement', () => {
     placement.fade(0.1)
     expect(replacement.fade!.opacity).toBeCloseTo(1)
   })
+})
 
+describe('SymbolPlacement (2 of 2)', () => {
   it('keeps a label that shows over an equal one that would replace it', () => {
     const placement = new SymbolPlacement({ fadeDurationSeconds: 0 })
     const shown = candidate('a', 100, 100, { order: 5 })
@@ -641,32 +649,32 @@ describe('labels behind terrain', () => {
   })
 })
 
-describe('icons', () => {
-  /** A 16 × 16 image at pixel ratio 2 (8 × 8 map pixels). */
-  const pin = { width: 16, height: 16, data: new Uint8Array(16 * 16 * 4).fill(255), pixelRatio: 2, sdf: false }
-  const peak = { ...pin, sdf: true }
+/** A 16 × 16 image at pixel ratio 2 (8 × 8 map pixels). */
+const pin = { width: 16, height: 16, data: new Uint8Array(16 * 16 * 4).fill(255), pixelRatio: 2, sdf: false }
+const peak = { ...pin, sdf: true }
 
-  const iconSymbols = async (layers: object[]) => {
-    const style = { ...labelStyle(), layers }
-    const { fetch } = createFakeFetch({ 'https://maps.test/tiles/10/1/2.pbf': labelTile() })
-    const processor = await MapStyleProcessor.create(
-      {
-        style,
-        baseUrl,
-        requestHeaders: {},
-        localFontFamily: 'x',
-        screenSymbols: true,
-        images: [
-          ['pin', pin],
-          ['peak', peak],
-        ],
-      },
-      { fetch, drawLocalGlyph },
-    )
+const iconSymbols = async (layers: object[]) => {
+  const style = { ...labelStyle(), layers }
+  const { fetch } = createFakeFetch({ 'https://maps.test/tiles/10/1/2.pbf': labelTile() })
+  const processor = await MapStyleProcessor.create(
+    {
+      style,
+      baseUrl,
+      requestHeaders: {},
+      localFontFamily: 'x',
+      screenSymbols: true,
+      images: [
+        ['pin', pin],
+        ['peak', peak],
+      ],
+    },
+    { fetch, drawLocalGlyph },
+  )
 
-    return processor.processTile({ sourceId: 'base', x: 1, y: 2, z: 10, zoom: 10, symbols: true })
-  }
+  return processor.processTile({ sourceId: 'base', x: 1, y: 2, z: 10, zoom: 10, symbols: true })
+}
 
+describe('icons (1 of 2)', () => {
   it('lays an icon at the point under its text, from the image atlas, sized by icon-size', async () => {
     const bucket = await iconSymbols([
       {
@@ -721,7 +729,9 @@ describe('icons', () => {
     // icon-padding is a Padding (four sides): its widest side, MapLibre's default 2.
     expect(symbols.paddings[0]).toBe(2)
   })
+})
 
+describe('icons (2 of 2)', () => {
   it('reads icon-padding as its widest side', () => {
     expect(iconPaddingPixels({ values: [1, 6, 2, 3] })).toBe(6)
     expect(iconPaddingPixels(4)).toBe(4)
@@ -741,36 +751,36 @@ describe('icons', () => {
   })
 })
 
-describe('SymbolBuilder', () => {
-  const glyph = { width: 10, height: 14, left: 1, top: -6, advance: 12, x: 40, y: 60 }
-  const shaped = (count: number) => ({
-    glyphs: Array.from({ length: count }, (_value, index) => ({ glyph, codePoint: 65, x: index * 12 - 3, y: -20, scale: 1, centerX: index * 12 + 6 })),
-    left: 0,
-    top: -20,
-    right: count * 12,
-    bottom: 0,
-  })
-  const label = (overrides: Partial<ScreenLabel> = {}): ScreenLabel => ({
-    anchor: { x: 100, y: 200 },
-    shaped: shaped(2),
-    offset: { x: 0, y: 0 },
-    rotationRadians: 0,
-    sizePixels: 12,
-    nextZoomSizePixels: 14,
-    paddingPixels: 2,
-    allowOverlap: false,
-    ignorePlacement: false,
-    layerIndex: 3,
-    sortKey: 0,
-    color: [10, 20, 30, 255],
-    haloColor: [255, 255, 255, 128],
-    haloWidthPixels: 1.5,
-    key: 'label',
-    sourceLayer: 'places',
-    featureIndex: 7,
-    ...overrides,
-  })
+const glyph = { width: 10, height: 14, left: 1, top: -6, advance: 12, x: 40, y: 60 }
+const shaped = (count: number) => ({
+  glyphs: Array.from({ length: count }, (_value, index) => ({ glyph, codePoint: 65, x: index * 12 - 3, y: -20, scale: 1, centerX: index * 12 + 6 })),
+  left: 0,
+  top: -20,
+  right: count * 12,
+  bottom: 0,
+})
+const label = (overrides: Partial<ScreenLabel> = {}): ScreenLabel => ({
+  anchor: { x: 100, y: 200 },
+  shaped: shaped(2),
+  offset: { x: 0, y: 0 },
+  rotationRadians: 0,
+  sizePixels: 12,
+  nextZoomSizePixels: 14,
+  paddingPixels: 2,
+  allowOverlap: false,
+  ignorePlacement: false,
+  layerIndex: 3,
+  sortKey: 0,
+  color: [10, 20, 30, 255],
+  haloColor: [255, 255, 255, 128],
+  haloWidthPixels: 1.5,
+  key: 'label',
+  sourceLayer: 'places',
+  featureIndex: 7,
+  ...overrides,
+})
 
+describe('SymbolBuilder', () => {
   it('hands out exactly sized arrays of the mesh types, 16-bit indices up to 65535 vertices and 32-bit past them', () => {
     const builder = new SymbolBuilder()
 

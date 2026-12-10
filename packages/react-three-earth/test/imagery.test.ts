@@ -194,26 +194,26 @@ describe('ImageryCompositor', () => {
   })
 })
 
-describe('composeRegionsOnGpu', () => {
-  const regionSource = (source = tileSource()) => {
-    const upstreamDispose = vi.fn()
-    const region: TiledRegionImageSourceLike = {
-      tiledImageSource: source,
-      resolution: 256,
-      fetchItem: vi.fn(() => Promise.resolve(null)),
-      disposeItem: upstreamDispose,
-      _markImages: () => null,
-    }
-
-    return { region, upstreamDispose, source }
+const regionSource = (source = tileSource()) => {
+  const upstreamDispose = vi.fn()
+  const region: TiledRegionImageSourceLike = {
+    tiledImageSource: source,
+    resolution: 256,
+    fetchItem: vi.fn(() => Promise.resolve(null)),
+    disposeItem: upstreamDispose,
+    _markImages: () => null,
   }
 
-  /** Lets `fetchItem` get past its awaits up to queueing the composition. */
-  const settle = () =>
-    new Promise(resolve => {
-      setTimeout(resolve)
-    })
+  return { region, upstreamDispose, source }
+}
 
+/** Lets `fetchItem` get past its awaits up to queueing the composition. */
+const settle = () =>
+  new Promise(resolve => {
+    setTimeout(resolve)
+  })
+
+describe('composeRegionsOnGpu (1 of 3)', () => {
   it('composes a range covered by several tiles on the GPU and frees the target when the cache drops it', async () => {
     const compositor = new ImageryCompositor()
     const { region, upstreamDispose } = regionSource()
@@ -264,7 +264,9 @@ describe('composeRegionsOnGpu', () => {
     expect(compositor.pendingCount).toBe(0)
     expect(disposed).toHaveBeenCalled()
   })
+})
 
+describe('composeRegionsOnGpu (2 of 3)', () => {
   it('shows the source tile itself when it covers the range exactly, without disposing it', async () => {
     const compositor = new ImageryCompositor()
     const { region, source, upstreamDispose } = regionSource()
@@ -311,7 +313,9 @@ describe('composeRegionsOnGpu', () => {
     await settle()
     expect(order).toEqual(['waited', 'preload'])
   })
+})
 
+describe('composeRegionsOnGpu (3 of 3)', () => {
   it('queues a region as waited for when it is waited for before its source tiles arrive', async () => {
     const compositor = new ImageryCompositor()
     const enqueue = vi.spyOn(compositor, 'enqueue')

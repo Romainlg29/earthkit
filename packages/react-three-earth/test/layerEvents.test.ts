@@ -31,7 +31,7 @@ const flush = () =>
     setTimeout(resolve, 0)
   })
 
-describe('layer events', () => {
+describe('layer events (1 of 2)', () => {
   it('calls listeners only over features of their layers, with those features', async () => {
     const earth = new Earth()
     const features = [renderedFeature('roads', 1), renderedFeature('water', 2)]
@@ -77,7 +77,9 @@ describe('layer events', () => {
     earth.dispatchEvent(pointerEvent('pointerout') as never)
     expect(events).toEqual(['enter 1', 'leave 0', 'enter 1', 'leave 0'])
   })
+})
 
+describe('layer events (2 of 2)', () => {
   it('keeps one move query in flight and queries the latest move next', async () => {
     const earth = new Earth()
     const resolvers: Array<(features: RenderedFeature[]) => void> = []

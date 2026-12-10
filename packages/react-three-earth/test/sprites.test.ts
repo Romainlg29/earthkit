@@ -105,7 +105,7 @@ describe('ImageAtlas', () => {
   })
 })
 
-describe('ShapeBuilder patterns', () => {
+describe('ShapeBuilder patterns (1 of 2)', () => {
   it('maps fills onto the plane and lines along their length, leaving earlier vertices coloured', () => {
     const builder = new ShapeBuilder()
 
@@ -149,7 +149,9 @@ describe('ShapeBuilder patterns', () => {
     expect([...line]).toEqual([0, 0, 0, 8, 200, 0, 200, 8])
     expect([...mesh.patterns!.subarray(-4)]).toEqual([0, 0, 0, 0])
   })
+})
 
+describe('ShapeBuilder patterns (2 of 2)', () => {
   it('keeps the across coordinate within the line at mitred corners', () => {
     const builder = new ShapeBuilder()
 
@@ -182,61 +184,61 @@ describe('fill pattern mapping', () => {
   })
 })
 
-describe('MapStyleProcessor sprites and patterns', () => {
-  const baseUrl = 'https://maps.test/style.json'
-  const tiles = ['https://maps.test/tiles/{z}/{x}/{y}.pbf']
-  // A 16 × 8 sheet: "dots" on the left half, "stripes" on the right half (pixel ratio 2).
-  const sheet: DecodedImage = { width: 16, height: 8, data: new Uint8Array(16 * 8 * 4).fill(255) }
-  const spriteIndex = { dots: { x: 0, y: 0, width: 8, height: 8, pixelRatio: 2 }, stripes: { x: 8, y: 0, width: 8, height: 4, pixelRatio: 2 } }
-  const tile = encodeVectorTile([
-    {
-      name: 'land',
-      features: [
-        {
-          type: 'Polygon',
-          geometry: [
-            [
-              [0, 0],
-              [4096, 0],
-              [4096, 4096],
-              [0, 4096],
-              [0, 0],
-            ],
+const baseUrl = 'https://maps.test/style.json'
+const tiles = ['https://maps.test/tiles/{z}/{x}/{y}.pbf']
+// A 16 × 8 sheet: "dots" on the left half, "stripes" on the right half (pixel ratio 2).
+const sheet: DecodedImage = { width: 16, height: 8, data: new Uint8Array(16 * 8 * 4).fill(255) }
+const spriteIndex = { dots: { x: 0, y: 0, width: 8, height: 8, pixelRatio: 2 }, stripes: { x: 8, y: 0, width: 8, height: 4, pixelRatio: 2 } }
+const tile = encodeVectorTile([
+  {
+    name: 'land',
+    features: [
+      {
+        type: 'Polygon',
+        geometry: [
+          [
+            [0, 0],
+            [4096, 0],
+            [4096, 4096],
+            [0, 4096],
+            [0, 0],
           ],
-          properties: { pattern: 'dots' },
-        },
-      ],
-    },
-    {
-      name: 'roads',
-      features: [
-        {
-          type: 'LineString',
-          geometry: [
-            [
-              [0, 2000],
-              [4096, 2000],
-            ],
+        ],
+        properties: { pattern: 'dots' },
+      },
+    ],
+  },
+  {
+    name: 'roads',
+    features: [
+      {
+        type: 'LineString',
+        geometry: [
+          [
+            [0, 2000],
+            [4096, 2000],
           ],
-          properties: {},
-        },
-      ],
-    },
-  ])
-  const style = (sprite: unknown, fillPattern: unknown = ['get', 'pattern']) => {
-    return {
-      version: 8,
-      sprite,
-      sources: { base: { type: 'vector', tiles, maxzoom: 14 } },
-      layers: [
-        { id: 'paper', type: 'background', paint: { 'background-pattern': 'stripes', 'background-opacity': 0.5 } },
-        { id: 'land', type: 'fill', source: 'base', 'source-layer': 'land', paint: { 'fill-pattern': fillPattern, 'fill-opacity': 0.8 } },
-        { id: 'roads', type: 'line', source: 'base', 'source-layer': 'roads', paint: { 'line-pattern': 'arrows', 'line-width': 4 } },
-      ],
-    }
+        ],
+        properties: {},
+      },
+    ],
+  },
+])
+const style = (sprite: unknown, fillPattern: unknown = ['get', 'pattern']) => {
+  return {
+    version: 8,
+    sprite,
+    sources: { base: { type: 'vector', tiles, maxzoom: 14 } },
+    layers: [
+      { id: 'paper', type: 'background', paint: { 'background-pattern': 'stripes', 'background-opacity': 0.5 } },
+      { id: 'land', type: 'fill', source: 'base', 'source-layer': 'land', paint: { 'fill-pattern': fillPattern, 'fill-opacity': 0.8 } },
+      { id: 'roads', type: 'line', source: 'base', 'source-layer': 'roads', paint: { 'line-pattern': 'arrows', 'line-width': 4 } },
+    ],
   }
-  const decodeImage = vi.fn(() => Promise.resolve(sheet))
+}
+const decodeImage = vi.fn(() => Promise.resolve(sheet))
 
+describe('MapStyleProcessor sprites and patterns (1 of 3)', () => {
   it('loads the @2x sprite, draws fill patterns and the background pattern, and reports missing images', async () => {
     const { fetch, requests } = createFakeFetch({
       'https://maps.test/sprite@2x.json': spriteIndex,
@@ -270,7 +272,9 @@ describe('MapStyleProcessor sprites and patterns', () => {
 
     expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(1024)
   })
+})
 
+describe('MapStyleProcessor sprites and patterns (2 of 3)', () => {
   it('names array sprites, falls back to the 1x sheet, and applies runtime images', async () => {
     const { fetch } = createFakeFetch({
       'https://maps.test/roads.json': spriteIndex,
@@ -311,7 +315,9 @@ describe('MapStyleProcessor sprites and patterns', () => {
     expect(processor.setImage('roads:dots', solid(2, 2, [0, 0, 0, 255])).rebuild).toBe(true)
     expect(processor.setImage('roads:dots', null).rebuild).toBe(true)
   })
+})
 
+describe('MapStyleProcessor sprites and patterns (3 of 3)', () => {
   it('draws a background pattern over the colour below it, and lists a missing background image', async () => {
     const { fetch } = createFakeFetch({ 'https://maps.test/sprite.json': spriteIndex, 'https://maps.test/sprite.png': new Uint8Array([1]) })
     const layers = (pattern: string) => [

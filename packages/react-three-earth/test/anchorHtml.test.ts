@@ -80,7 +80,7 @@ describe('anchors and offsets', () => {
   })
 })
 
-describe('AnchorHtml', () => {
+describe('AnchorHtml (1 of 2)', () => {
   it('lands on the point earth.camera.project gives, and follows the camera in the same update', () => {
     const { earth, camera, container } = createMap()
     const anchored = anchorHtml([2, 1, 0], { anchor: 'bottom' }).addTo(earth, container)
@@ -134,7 +134,9 @@ describe('AnchorHtml', () => {
     expect(container.querySelector('[data-earthkit-anchors]')).toBeNull()
     expect(container.style.position).toBe('')
   })
+})
 
+describe('AnchorHtml (2 of 2)', () => {
   it('only places: an attribute to find it by, inline styles, and no stylesheet', () => {
     const { earth, container } = createMap()
     const placed = anchorHtml([0, 0]).addTo(earth, container)

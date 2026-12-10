@@ -56,7 +56,7 @@ afterEach(() => {
   roots.clear()
 })
 
-describe('useInstance', () => {
+describe('useInstance (1 of 2)', () => {
   it('makes one instance, available in the first render, and keeps it across renders', () => {
     const { created, seen, Probe } = setup()
     const root = render(createElement(Probe))
@@ -102,7 +102,9 @@ describe('useInstance', () => {
     await flushMicrotasks()
     expect(kept.disposeCount).toBe(1)
   })
+})
 
+describe('useInstance (2 of 2)', () => {
   it('lets a child effect cleanup still use the instance when the parent unmounts', async () => {
     const calls: number[] = []
     const Child = ({ thing }: { thing: Thing }) => {

@@ -96,7 +96,7 @@ const colors = (bucket: TileBucket): Set<string> => {
   return result
 }
 
-describe('GeoJSON data helpers', () => {
+describe('GeoJSON data helpers (1 of 2)', () => {
   it('applies a diff in MapLibre order: removeAll, remove, add, update', () => {
     const features = [point(1, 0, 0, { name: 'a' }), point(2, 1, 1, { name: 'b', speed: 3 })]
     const applied = applyGeoJsonDiff(
@@ -152,7 +152,9 @@ describe('GeoJSON data helpers', () => {
     expect(() => applyGeoJsonDiff([{ ...square, id: undefined }], { remove: [1] }, undefined, 'parks')).toThrow(/give every feature an `id`/)
     expect(() => applyGeoJsonDiff(features, { update: [{ id: 'nope' }] }, undefined, 'test')).toThrow(/no feature with id "nope"/)
   })
+})
 
+describe('GeoJSON data helpers (2 of 2)', () => {
   it('bounds features, and splits rectangles at the antimeridian', () => {
     expect(geoJsonBounds([square, route])).toEqual([-100, -20, 100, 20])
     const crossing: Feature = {
@@ -185,7 +187,7 @@ describe('GeoJSON data helpers', () => {
   })
 })
 
-describe('GeoJSON sources in the worker', () => {
+describe('GeoJSON sources in the worker (1 of 8)', () => {
   it('tiles polygons and lines, read by every layer of the source whatever its source-layer', async () => {
     const processor = await createProcessor({ shapes: { type: 'geojson', data: collection(square, route) } }, [
       { id: 'parks', type: 'fill', source: 'shapes', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#00ff00' } },
@@ -235,7 +237,9 @@ describe('GeoJSON sources in the worker', () => {
 
     expect(bucket.featureStateKeys).toEqual([featureKey('places', undefined, 'P1')])
   })
+})
 
+describe('GeoJSON sources in the worker (2 of 8)', () => {
   it('clusters points, with point_count, cluster properties and cluster queries', async () => {
     const data = collection(
       point(1, 10, 10, { seats: 2 }),
@@ -281,7 +285,9 @@ describe('GeoJSON sources in the worker', () => {
 
     expect(bucket.shapes).not.toBeNull()
   })
+})
 
+describe('GeoJSON sources in the worker (3 of 8)', () => {
   it('clusters each point of a MultiPoint, and widens changed areas by the cluster radius', async () => {
     const multi: Feature = {
       type: 'Feature',
@@ -334,7 +340,9 @@ describe('GeoJSON sources in the worker', () => {
 
     expect(features.map(feature => feature.id)).toEqual(['square'])
   })
+})
 
+describe('GeoJSON sources in the worker (4 of 8)', () => {
   it('answers queries on a source no layer reads, and states the fix for an unclustered source', async () => {
     const processor = await createProcessor({ plain: { type: 'geojson', data: collection(point(1, 0, 0)) } }, [])
 
@@ -382,7 +390,9 @@ describe('GeoJSON sources in the worker', () => {
 
     expect(box.some(rectangle => rectangle.minimumX < 0.1)).toBe(true) // clusters can move anywhere in the data
   })
+})
 
+describe('GeoJSON sources in the worker (5 of 8)', () => {
   it('hides features by id without tiling again, redrawing only around them, and keeps them across a reload', async () => {
     const data = collection(point(1, -150, 0), point(2, 150, 0))
     const processor = await createProcessor({ shapes: { type: 'geojson', data } }, [{ id: 'dots', type: 'circle', source: 'shapes' }])
@@ -436,7 +446,9 @@ describe('GeoJSON sources in the worker', () => {
     expect((await clustered.processTile(east)).shapes).toBeNull()
     expect((await clustered.processTile({ sourceId: 'shapes', x: 1, y: 7, z: 4, zoom: 4 })).shapes).not.toBeNull()
   })
+})
 
+describe('GeoJSON sources in the worker (6 of 8)', () => {
   it('cuts only the changed features on updateData, over the base cut once, and cuts everything again past a share', async () => {
     const many = Array.from({ length: 300 }, (_value, index) => point(`p${index}`, -170 + index * 0.01, -60))
     const processor = await createProcessor({ shapes: { type: 'geojson', data: collection(point(1, -150, 0), point(2, 150, 0), ...many), generateId: true } }, [
@@ -496,7 +508,9 @@ describe('GeoJSON sources in the worker', () => {
     expect(await ids(east)).toHaveLength(0) // still hidden
     expect(await ids(west)).toHaveLength(1)
   })
+})
 
+describe('GeoJSON sources in the worker (7 of 8)', () => {
   it('keeps the previous data when a new URL fails, and reports it', async () => {
     const processor = await createProcessor({ shapes: { type: 'geojson', data: collection(point(1, 0, 0)) } }, [
       { id: 'dots', type: 'circle', source: 'shapes' },
@@ -538,7 +552,9 @@ describe('GeoJSON sources in the worker', () => {
     expect(Math.min(...east)).toBeLessThan(80)
     expect(Math.max(...east)).toBeGreaterThan(250)
   })
+})
 
+describe('GeoJSON sources in the worker (8 of 8)', () => {
   it('draws a line-gradient layer with line-color when the source has no line metrics', async () => {
     const processor = await createProcessor({ routes: { type: 'geojson', data: collection(route) } }, [
       {
@@ -557,7 +573,7 @@ describe('GeoJSON sources in the worker', () => {
   })
 })
 
-describe('GeoJSON in the style document and MapStyle', () => {
+describe('GeoJSON in the style document and MapStyle (1 of 2)', () => {
   it('sets and updates data in the document, and refuses updates to URL data with the fix', () => {
     const document = copyStyleDocument({
       version: 8,
@@ -590,7 +606,9 @@ describe('GeoJSON in the style document and MapStyle', () => {
     await Promise.resolve()
     expect(commands.map(command => command.command)).toEqual(['setGeoJSONSourceData', 'setGeoJSONSourceData'])
   })
+})
 
+describe('GeoJSON in the style document and MapStyle (2 of 2)', () => {
   it('routes cluster queries to a renderer after the changes made before them, and after a pending setStyle', async () => {
     const style = new MapStyle({
       style: { version: 8, sources: { points: { type: 'geojson', data: collection() } }, layers: [] },
@@ -643,18 +661,18 @@ describe('GeoJSON in the style document and MapStyle', () => {
   })
 })
 
-describe('GeoJsonSource', () => {
-  const setUp = async () => {
-    const source = new MapStyleSource({
-      style: { version: 8, sources: { route: { type: 'geojson', data: collection() } }, layers: [{ id: 'route-line', type: 'line', source: 'route' }] },
-      baseUrl: 'https://maps.test/',
-    })
+const setUp = async () => {
+  const source = new MapStyleSource({
+    style: { version: 8, sources: { route: { type: 'geojson', data: collection() } }, layers: [{ id: 'route-line', type: 'line', source: 'route' }] },
+    baseUrl: 'https://maps.test/',
+  })
 
-    await source.getMapStyle().load()
+  await source.getMapStyle().load()
 
-    return source
-  }
+  return source
+}
 
+describe('GeoJsonSource (1 of 3)', () => {
   it('replaces a style source of the same id, its layers still reading it, and maps options to MapLibre names', async () => {
     const source = await setUp()
     const geoJson = new GeoJsonSource({ id: 'route', data: collection(route), lineMetrics: true, clusterRadiusPixels: 30, bufferPixels: 64, maximumZoom: 12 })
@@ -709,7 +727,9 @@ describe('GeoJsonSource', () => {
     await Promise.resolve()
     expect(commands).toEqual(['setSource', 'setGeoJSONSourceHiddenFeatures', 'setSource', 'setGeoJSONSourceHiddenFeatures'])
   })
+})
 
+describe('GeoJsonSource (2 of 3)', () => {
   it('keeps updateData changes when only other options change', async () => {
     const source = await setUp()
     const data = collection(point(1, 0, 0))
@@ -752,7 +772,9 @@ describe('GeoJsonSource', () => {
     })
     expect((source.getSource('route') as { data: FeatureCollection }).data.features).toHaveLength(1)
   })
+})
 
+describe('GeoJsonSource (3 of 3)', () => {
   it('removes its source once the layers reading it are gone, and keeps it while the style still reads it', async () => {
     const source = await setUp()
     const added = new GeoJsonSource({ id: 'extra', data: collection() })

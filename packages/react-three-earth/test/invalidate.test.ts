@@ -259,7 +259,7 @@ describe('RefCountedCache.dispose', () => {
   })
 })
 
-describe('ImageryCompositor queues', () => {
+describe('ImageryCompositor queues (1 of 2)', () => {
   it('draws first textures of visible tiles, then recompositions, then preloads, and runs frame tasks once first', async () => {
     const compositor = new ImageryCompositor({ budgetMilliseconds: Infinity })
     const order: string[] = []
@@ -276,7 +276,9 @@ describe('ImageryCompositor queues', () => {
     expect(order).toEqual(['task', 'waited', 'recomposition', 'preload'])
     expect(task).toHaveBeenCalledTimes(1)
   })
+})
 
+describe('ImageryCompositor queues (2 of 2)', () => {
   it('keeps a deferred composition queued at its place, unsettled, and draws it once it can', async () => {
     const compositor = new ImageryCompositor({ budgetMilliseconds: Infinity })
     const order: string[] = []
@@ -324,7 +326,7 @@ describe('ImageryCompositor queues', () => {
   })
 })
 
-describe('MapStyleOverlay.invalidate', () => {
+describe('MapStyleOverlay.invalidate (1 of 2)', () => {
   it('redraws in place only the regions whose tiles (labels of neighbours included) overlap the bounds', async () => {
     const overlay = new TestOverlay()
     const textures = await Promise.all(
@@ -380,7 +382,9 @@ describe('MapStyleOverlay.invalidate', () => {
     expect(overlay.drawsOf(east)).toHaveLength(1)
     expect(overlay.drawsOf(middle)).toHaveLength(0)
   })
+})
 
+describe('MapStyleOverlay.invalidate (2 of 2)', () => {
   it('ends with fresh content when invalidated while a region is still loading', async () => {
     const overlay = new TestOverlay()
 
@@ -508,22 +512,22 @@ describe('MapStyleProcessor.invalidate', () => {
   })
 })
 
-describe('MapStyleOverlay.setImage', () => {
-  const loadedOverlay = async () => {
-    const overlay = new TestOverlay()
+const loadedOverlay = async () => {
+  const overlay = new TestOverlay()
 
-    overlay.tileImages.set(tile21, ['stripes'])
-    for (const range of [tileCenter, neighbour, farAway, outOfReach]) {
-      void overlay.lockTexture(range)
-      await overlay.settle()
-    }
-
-    overlay.draws.length = 0
-    overlay.processed.length = 0
-
-    return overlay
+  overlay.tileImages.set(tile21, ['stripes'])
+  for (const range of [tileCenter, neighbour, farAway, outOfReach]) {
+    void overlay.lockTexture(range)
+    await overlay.settle()
   }
 
+  overlay.draws.length = 0
+  overlay.processed.length = 0
+
+  return overlay
+}
+
+describe('MapStyleOverlay.setImage (1 of 2)', () => {
   it('rebuilds the tiles that use an image which appeared or changed size, and redraws only their regions', async () => {
     const overlay = await loadedOverlay()
 
@@ -567,7 +571,9 @@ describe('MapStyleOverlay.setImage', () => {
     expect(overlay.drawsOf(neighbour)).toHaveLength(1)
     expect(overlay.drawsOf(outOfReach)).toHaveLength(0)
   })
+})
 
+describe('MapStyleOverlay.setImage (2 of 2)', () => {
   it('keeps the record of a cached bucket whose regions were released, for when a region takes it back', async () => {
     const overlay = new TestOverlay()
 

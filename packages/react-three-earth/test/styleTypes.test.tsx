@@ -5,7 +5,7 @@ import { StyleLayer as StyleLayerImpl } from '../src/vector/index.js'
 import { StyleLayer, type StyleLayerProps } from '../src/react/index.js'
 
 // The types are checked by `pnpm typecheck` (the @ts-expect-error lines must fail to compile); vitest runs the file for the runtime asserts.
-describe('style-spec types', () => {
+describe('style-spec types (1 of 2)', () => {
   it('types paint and layout per layer type', () => {
     expectTypeOf<StyleLayerPaint<'fill'>['fill-color']>().not.toBeAny()
     expectTypeOf<StyleLayerPaint<'fill'>>().not.toHaveProperty('line-color')
@@ -61,7 +61,9 @@ describe('style-spec types', () => {
     expectTypeOf(legacy).toMatchTypeOf<StyleLayerOptions['filter']>()
     expect([legacy, expression, wrong]).toHaveLength(3)
   })
+})
 
+describe('style-spec types (2 of 2)', () => {
   it('names custom layer types as a generic argument', () => {
     const custom: StyleLayerOptions<'striped-fill'> = {
       id: 'lake',

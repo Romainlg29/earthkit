@@ -20,7 +20,7 @@ class RecordingAtmosphere extends Atmosphere {
 
 const renderer = { reversedDepthBuffer: true } as unknown as WebGPURenderer
 
-describe('Atmosphere.setParameters (a new haze, live)', () => {
+describe('Atmosphere.setParameters (a new haze, live) (1 of 3)', () => {
   it("keeps its own copy of the parameters, so the app's object never changes", () => {
     const given = AtmosphereParameters.fromVisibility(40_000)
     const atmosphere = new Atmosphere({ parameters: given, cache: false })
@@ -74,7 +74,9 @@ describe('Atmosphere.setParameters (a new haze, live)', () => {
     expect(atmosphere.parameters.bottomRadiusMeters).toBe(6_360_000)
     expect(atmosphere.loads).toBe(1)
   })
+})
 
+describe('Atmosphere.setParameters (a new haze, live) (2 of 3)', () => {
   it("refreshes the stand-in sky's tables for the new haze", () => {
     const atmosphere = new Atmosphere({ cache: false })
     const standInSky = atmosphere.context.standInSky!
@@ -83,7 +85,9 @@ describe('Atmosphere.setParameters (a new haze, live)', () => {
     atmosphere.setParameters(AtmosphereParameters.fromVisibility(5000))
     expect(updateHaze).toHaveBeenCalledOnce()
   })
+})
 
+describe('Atmosphere.setParameters (a new haze, live) (3 of 3)', () => {
   it('keeps the sky on screen while the new haze loads aside, then swaps textures and uniforms together', async () => {
     // The real load path, with the GPU work stubbed: each set's `generate` waits for the test.
     const finishes = new Map<AtmosphereTextures, (milliseconds: number) => void>()

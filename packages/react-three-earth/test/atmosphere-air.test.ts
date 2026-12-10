@@ -101,14 +101,14 @@ describe('the shared air', () => {
   })
 })
 
-describe('AtmosphereIlluminance', () => {
-  const zenithDepth = (parameters: AtmosphereParameters): Vector3 => {
-    const illuminance = new AtmosphereIlluminance(parameters)
-    const transmittance = illuminance.getTransmittanceToTopAtmosphereBoundary(parameters.bottomRadiusMeters, 1)
+const zenithDepth = (parameters: AtmosphereParameters): Vector3 => {
+  const illuminance = new AtmosphereIlluminance(parameters)
+  const transmittance = illuminance.getTransmittanceToTopAtmosphereBoundary(parameters.bottomRadiusMeters, 1)
 
-    return new Vector3(-Math.log(transmittance.x), -Math.log(transmittance.y), -Math.log(transmittance.z))
-  }
+  return new Vector3(-Math.log(transmittance.x), -Math.log(transmittance.y), -Math.log(transmittance.z))
+}
 
+describe('AtmosphereIlluminance (1 of 3)', () => {
   it('integrates the exponential profiles to their analytic optical depths', () => {
     const parameters = AtmosphereParameters.create({ rayleighDensityProfile: 'exponential' })
     const depth = zenithDepth(parameters)
@@ -154,7 +154,9 @@ describe('AtmosphereIlluminance', () => {
 
     expect(night.sun.toArray()).toEqual([0, 0, 0])
   })
+})
 
+describe('AtmosphereIlluminance (2 of 3)', () => {
   it('orders read-back rows by their tags and looks up skylight between texel centres', () => {
     const parameters = new AtmosphereParameters()
     const { x: width, y: height } = parameters.textureSizesTexels.irradiance
@@ -181,7 +183,9 @@ describe('AtmosphereIlluminance', () => {
 
     expect(sample.x).toBeCloseTo((height - 1) / 2, 5)
   })
+})
 
+describe('AtmosphereIlluminance (3 of 3)', () => {
   it('restores the render target, cube face and mip level before the read-back, and leaves a later target alone', async () => {
     const parameters = new AtmosphereParameters()
     const { x: width, y: height } = parameters.textureSizesTexels.irradiance

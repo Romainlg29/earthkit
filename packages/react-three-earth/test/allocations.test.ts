@@ -38,20 +38,24 @@ describe('expectNoAllocations', () => {
   })
 })
 
-describe('allocation-free hot paths', () => {
-  const restingCamera = () => {
-    const earth = new Earth({ view: '3d' })
-    const camera = new PerspectiveCamera(60, WIDTH_PIXELS / HEIGHT_PIXELS, 1, 1e8)
+const restingCamera = () => {
+  const earth = new Earth({ view: '3d' })
+  const camera = new PerspectiveCamera(60, WIDTH_PIXELS / HEIGHT_PIXELS, 1, 1e8)
 
-    earth.camera.setCamera(camera)
-    earth.camera.setViewportSize(WIDTH_PIXELS, HEIGHT_PIXELS)
-    setCameraView(camera, { center: [8, 47], distanceMeters: 50_000, headingDegrees: 30, pitchDegrees: -45 })
-    earth.camera.setLimits({ minimumZoom: 2, maximumZoom: 18 })
-    earth.update(camera, renderer, 1 / 60)
+  earth.camera.setCamera(camera)
+  earth.camera.setViewportSize(WIDTH_PIXELS, HEIGHT_PIXELS)
+  setCameraView(camera, { center: [8, 47], distanceMeters: 50_000, headingDegrees: 30, pitchDegrees: -45 })
+  earth.camera.setLimits({ minimumZoom: 2, maximumZoom: 18 })
+  earth.update(camera, renderer, 1 / 60)
 
-    return { earth, camera }
-  }
+  return { earth, camera }
+}
 
+// Known gap: a whole `Earth.update` still allocates about 50 bytes a frame at rest: boxed doubles (`performance.now()` and
+// the timestamps and deltas kept in fields), found with V8's sampling heap profiler. Change this test to `expectNoAllocations`
+// alone once it does not: it then fails to say so. https://github.com/romainlg29/earthkit/issues/346
+
+describe('allocation-free hot paths (1 of 2)', () => {
   it('the camera: the steps of a frame with the camera at rest', () => {
     const { earth, camera } = restingCamera()
     const motion = new CameraMotionDetector()
@@ -67,9 +71,6 @@ describe('allocation-free hot paths', () => {
     }, 2_000)
   })
 
-  // Known gap: a whole `Earth.update` still allocates about 50 bytes a frame at rest: boxed doubles (`performance.now()` and
-  // the timestamps and deltas kept in fields), found with V8's sampling heap profiler. Change this test to `expectNoAllocations`
-  // alone once it does not: it then fails to say so. https://github.com/romainlg29/earthkit/issues/346
   it('the camera: a whole `earth.update` at rest still allocates', () => {
     const { earth, camera } = restingCamera()
 
@@ -103,7 +104,9 @@ describe('allocation-free hot paths', () => {
       compositor.prioritize(target)
     }, 10_000)
   })
+})
 
+describe('allocation-free hot paths (2 of 2)', () => {
   it('label collision: placing and fading a screen of labels', () => {
     const placement = new SymbolPlacement()
     const candidates = Array.from({ length: 200 }, (_value, index): PlacementCandidate => {

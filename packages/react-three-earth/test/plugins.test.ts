@@ -27,7 +27,7 @@ const plugin = (name: string, install: (context: PluginContext) => void | Promis
 
 afterEach(() => vi.restoreAllMocks())
 
-describe('earth.addPlugin / removePlugin', () => {
+describe('earth.addPlugin / removePlugin (1 of 4)', () => {
   it('installs, lists and removes a plugin, undoing its registrations in reverse order', () => {
     const earth = new Earth()
     const order: string[] = []
@@ -81,7 +81,9 @@ describe('earth.addPlugin / removePlugin', () => {
     )
     expect(() => earth.addPlugin({} as EarthPlugin)).toThrow(/non-empty `name`/)
   })
+})
 
+describe('earth.addPlugin / removePlugin (2 of 4)', () => {
   it('undoes a partial install when install throws, and rethrows with the plugin name', () => {
     const earth = new Earth()
     const object = new Mesh()
@@ -120,7 +122,9 @@ describe('earth.addPlugin / removePlugin', () => {
     earth.removePlugin('early')
     expect(object.parent).toBeNull()
   })
+})
 
+describe('earth.addPlugin / removePlugin (3 of 4)', () => {
   it('does not report an error when an asynchronous install settles after its plugin was removed and added again', async () => {
     const earth = new Earth()
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -171,7 +175,9 @@ describe('earth.addPlugin / removePlugin', () => {
     earth.addPlugin(plugin('outer', () => earth.addPlugin(inner)))
     expect([...earth.plugins].map(installed => installed.name)).toEqual(['outer', 'inner'])
   })
+})
 
+describe('earth.addPlugin / removePlugin (4 of 4)', () => {
   it('removes every plugin, last installed first, on dispose', () => {
     const earth = new Earth()
     const order: string[] = []
@@ -184,7 +190,7 @@ describe('earth.addPlugin / removePlugin', () => {
   })
 })
 
-describe('plugin frames, loading and inspection', () => {
+describe('plugin frames, loading and inspection (1 of 3)', () => {
   it('runs onUpdate callbacks each frame and asks for another frame when one returns true', () => {
     const earth = new Earth()
     const camera = createCamera()
@@ -223,7 +229,9 @@ describe('plugin frames, loading and inspection', () => {
     expect(() => earth.update(createCamera(), renderer, 0.016)).not.toThrow()
     expect(error.mock.calls[0]?.[0]).toMatch(/Plugin "thrower": an onUpdate callback threw/)
   })
+})
 
+describe('plugin frames, loading and inspection (2 of 3)', () => {
   it('holds idle while an asynchronous install or a tracked promise is pending', async () => {
     const earth = new Earth()
     let finishInstall = () => {}
@@ -277,7 +285,9 @@ describe('plugin frames, loading and inspection', () => {
     expect(earth.plugins.has('rejecter')).toBe(false)
     expect(object.parent).toBeNull()
   })
+})
 
+describe('plugin frames, loading and inspection (3 of 3)', () => {
   it('reports each plugin in earth.inspect() as plain JSON', () => {
     const earth = new Earth()
 
@@ -291,10 +301,10 @@ describe('plugin frames, loading and inspection', () => {
   })
 })
 
-describe('Anchor', () => {
-  const position: [number, number, number] = [10, 45, 1000]
-  const place: [number, number, number] = [10, 45, 1000]
+const position: [number, number, number] = [10, 45, 1000]
+const place: [number, number, number] = [10, 45, 1000]
 
+describe('Anchor (1 of 2)', () => {
   it('sits at the position, east-north-up, on the globe', () => {
     const anchor = new Anchor(position)
 
@@ -337,7 +347,9 @@ describe('Anchor', () => {
     expect(up.dot(earth.view.anchorUp)).toBeCloseTo(1, 6)
     expect(anchor.scale.x).toBeCloseTo(earth.view.scale * mercatorScaleFactor((45 * Math.PI) / 180), 9)
   })
+})
 
+describe('Anchor (2 of 2)', () => {
   it('is disposed with the plugin that added it, and stops updating', () => {
     const earth = new Earth()
     let anchor: Anchor | null = null

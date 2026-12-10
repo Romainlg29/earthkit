@@ -82,7 +82,10 @@ const screenPointOf = (camera: PerspectiveCamera, point: Vector3): Vector2 => {
   return new Vector2(projected.x, projected.y)
 }
 
-describe('globe camera moves', () => {
+// Regression: from far out, the camera came down along the line to the point keeping its direction in space, so it
+// reached the ground tilted sideways and levelling it spun the view (a north-up view ended 139° round).
+
+describe('globe camera moves (1 of 6)', () => {
   it('meets the sphere, or its horizon beside it', () => {
     const camera = cameraAt({ center: [0, 0], distanceMeters: 2e7, pitchDegrees: -90 })
     const onGlobe = intersectSphereOrHorizon(getScreenRay(camera, new Vector2(0, 0)), EARTH_RADIUS_METERS, new Vector3())
@@ -123,7 +126,9 @@ describe('globe camera moves', () => {
     zoomTowards(camera, point, 5, 10)
     expect(camera.position.distanceTo(point)).toBeCloseTo(10, 3)
   })
+})
 
+describe('globe camera moves (2 of 6)', () => {
   it('zooms in on the globe keeping heading, pitch and the point under the pointer', () => {
     const camera = cameraAt({ center: [10, 45], distanceMeters: 100_000, pitchDegrees: -50, headingDegrees: 70 })
     const pitch = pitchFromDownDegrees(camera)
@@ -168,9 +173,9 @@ describe('globe camera moves', () => {
       expect(seen.y).toBeCloseTo(pointer.y, 5)
     }
   })
+})
 
-  // Regression: from far out, the camera came down along the line to the point keeping its direction in space, so it
-  // reached the ground tilted sideways and levelling it spun the view (a north-up view ended 139° round).
+describe('globe camera moves (3 of 6)', () => {
   it('zooms in from far out without turning or tilting the view', () => {
     const camera = cameraAt({ center: [0, 0], distanceMeters: 2.5e7, pitchDegrees: -90 })
     const pointer = new Vector2(0.15, 0.1)
@@ -227,7 +232,9 @@ describe('globe camera moves', () => {
 
     expect(forward.dot(camera.position.clone().negate().normalize())).toBeGreaterThan(0.999)
   })
+})
 
+describe('globe camera moves (4 of 6)', () => {
   it('levels the camera and keeps it above the ground', () => {
     const camera = cameraAt({ center: [0, 0], distanceMeters: 2000, pitchDegrees: -30 })
 
@@ -256,6 +263,7 @@ describe('globe camera moves', () => {
     expect(space.near).toBeGreaterThan(1e7)
     expect(space.far).toBeGreaterThan(3e7)
   })
+
   it('drags from below the grabbed point without swinging across the planet', () => {
     // A camera in a valley, 1500 m up, grabbing a slope at 4000 m.
     const camera = cameraAt({ center: [6.87, 45.92, 1000], distanceMeters: 600, pitchDegrees: -60 })
@@ -283,6 +291,9 @@ describe('globe camera moves', () => {
     zoomOutFromCenter(camera, -0.1, Infinity)
     expect(camera.position.length()).toBeCloseTo(before - (before - EARTH_RADIUS_METERS) * 0.1, -1)
   })
+})
+
+describe('globe camera moves (5 of 6)', () => {
   it('turns and tilts about the pivot, within the tilt range', () => {
     const camera = cameraAt({ center: [6.86, 45.83, 1000], distanceMeters: 8000, pitchDegrees: -60, headingDegrees: 10 })
     const pivot = toCartesian([6.86, 45.83, 1000])
@@ -306,6 +317,7 @@ describe('globe camera moves', () => {
     rotateAroundPivot(camera, pivot, up, 0, -3, 0.1, Math.PI / 3)
     expect(tiltAtRadians(camera, up)).toBeCloseTo(0.1, 6)
   })
+
   it('keeps the camera above a pivot that sits high on the screen while tilting to the horizon', () => {
     const camera = cameraAt({ center: [6.86, 45.83], distanceMeters: 2000, pitchDegrees: -50 })
     // The point 2 km away along the ray through the top of the screen.
@@ -316,6 +328,9 @@ describe('globe camera moves', () => {
 
     expect(camera.position.clone().sub(pivot).dot(up)).toBeGreaterThan(0)
   })
+})
+
+describe('globe camera moves (6 of 6)', () => {
   it('measures a drag turn as an angular velocity, and a fling goes on along it', () => {
     const turn = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), 0.01)
     const velocity = angularVelocityOf(turn, 1 / 60, new Vector3())
@@ -343,6 +358,7 @@ describe('globe camera moves', () => {
     expect(camera.position.distanceTo(dragged)).toBeCloseTo(dragged.distanceTo(before), 1)
     expect(camera.position.clone().sub(dragged).dot(dragged.clone().sub(before))).toBeGreaterThan(0)
   })
+
   it('damps a fling the same over a second at any frame rate', () => {
     expect(dampingRetention(0.15, 1 / 60)).toBeCloseTo(0.85, 12)
     expect(dampingRetention(0.15, 1 / 120) ** 120).toBeCloseTo(dampingRetention(0.15, 1 / 30) ** 30, 12)

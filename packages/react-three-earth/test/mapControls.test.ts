@@ -357,34 +357,34 @@ describe('FullscreenControl', () => {
   })
 })
 
-describe('GeolocateControl', () => {
-  const stubGeolocation = () => {
-    const watchers: Array<{ success: PositionCallback; error: PositionErrorCallback }> = []
-    const geolocation = {
-      getCurrentPosition: vi.fn((success: PositionCallback, error: PositionErrorCallback) => watchers.push({ success, error })),
-      watchPosition: vi.fn((success: PositionCallback, error: PositionErrorCallback) => {
-        watchers.push({ success, error })
+const stubGeolocation = () => {
+  const watchers: Array<{ success: PositionCallback; error: PositionErrorCallback }> = []
+  const geolocation = {
+    getCurrentPosition: vi.fn((success: PositionCallback, error: PositionErrorCallback) => watchers.push({ success, error })),
+    watchPosition: vi.fn((success: PositionCallback, error: PositionErrorCallback) => {
+      watchers.push({ success, error })
 
-        return watchers.length
-      }),
-      clearWatch: vi.fn(),
-    }
-
-    vi.stubGlobal('navigator', { geolocation })
-    const position = (longitude: number, latitude: number, accuracy = 20) =>
-      ({ coords: { longitude, latitude, accuracy }, timestamp: 1 }) as unknown as GeolocationPosition
-
-    return { geolocation, watchers, position }
+      return watchers.length
+    }),
+    clearWatch: vi.fn(),
   }
 
-  const geolocateSetup = (trackUser = false) => {
-    const fake = setup()
-    const geolocate = new GeolocateControl({ earth: fake.earth, container: fake.container, trackUser })
-    const unsubscribe = geolocate.subscribe(() => {})
+  vi.stubGlobal('navigator', { geolocation })
+  const position = (longitude: number, latitude: number, accuracy = 20) =>
+    ({ coords: { longitude, latitude, accuracy }, timestamp: 1 }) as unknown as GeolocationPosition
 
-    return { ...fake, geolocate, unsubscribe }
-  }
+  return { geolocation, watchers, position }
+}
 
+const geolocateSetup = (trackUser = false) => {
+  const fake = setup()
+  const geolocate = new GeolocateControl({ earth: fake.earth, container: fake.container, trackUser })
+  const unsubscribe = geolocate.subscribe(() => {})
+
+  return { ...fake, geolocate, unsubscribe }
+}
+
+describe('GeolocateControl (1 of 3)', () => {
   it('is unavailable where the browser has no geolocation', () => {
     vi.stubGlobal('navigator', {})
     const { geolocate } = geolocateSetup()
@@ -420,7 +420,9 @@ describe('GeolocateControl', () => {
     watchers[0]!.success(position(1, 1))
     expect(camera.flyTo).not.toHaveBeenCalled()
   })
+})
 
+describe('GeolocateControl (2 of 3)', () => {
   it('follows with trackUser, pauses when the user moves the map, and stops on a second trigger', () => {
     const { watchers, geolocation, position } = stubGeolocation()
     const { geolocate, container, camera } = geolocateSetup(true)
@@ -467,7 +469,9 @@ describe('GeolocateControl', () => {
     expect(failed).toHaveBeenCalledOnce()
     expect(geolocate.getState()).toMatchObject({ disabled: true, permissionDenied: true, label: 'Location access is turned off for this site' })
   })
+})
 
+describe('GeolocateControl (3 of 3)', () => {
   it("never leaves a watch running: a second trigger while waiting stops, and a lost fix keeps the user's choice", () => {
     const { watchers, geolocation, position } = stubGeolocation()
     const { geolocate, container, unsubscribe } = geolocateSetup(true)

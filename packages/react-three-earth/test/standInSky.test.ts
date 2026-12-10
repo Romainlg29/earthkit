@@ -22,7 +22,7 @@ const texel = (sky: StandInSky, azimuth: number, zenith: number): [number, numbe
   return [DataUtils.fromHalfFloat(data[offset]!), DataUtils.fromHalfFloat(data[offset + 1]!), DataUtils.fromHalfFloat(data[offset + 2]!)]
 }
 
-describe('StandInSky', () => {
+describe('StandInSky (1 of 3)', () => {
   it('fills a blue day sky, brighter towards the sun near the horizon, dark at night', () => {
     const sky = new StandInSky(parameters)
 
@@ -70,7 +70,9 @@ describe('StandInSky', () => {
     expect(sky.share.value).toBe(0)
     expect(sky.active).toBe(false)
   })
+})
 
+describe('StandInSky (2 of 3)', () => {
   it('never fades when the textures are ready before its first frame or soon after (the cache)', () => {
     const sky = new StandInSky(parameters)
 
@@ -122,7 +124,9 @@ describe('StandInSky', () => {
     expect(new Atmosphere().context.standInSky).toBeInstanceOf(StandInSky)
     expect(new Atmosphere({ standInSky: false }).context.standInSky).toBeNull()
   })
+})
 
+describe('StandInSky (3 of 3)', () => {
   it('turns off and on at run time without a new shader: off shows the scene as without one, on shows it again until ready', () => {
     const sky = new StandInSky(parameters)
 

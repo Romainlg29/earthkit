@@ -47,7 +47,7 @@ const tile = (uri: string | null, parent: FakeTile | null = null, virtual = fals
   return result
 }
 
-describe('terrain water mask', () => {
+describe('terrain water mask (1 of 3)', () => {
   it('turns the loader mask into one channel of water, rows from the north as stored', () => {
     // The north-west quarter is water: the first rows of the mask are the tile's north edge.
     const texture = toMaskTexture(loaderMask((column, row) => column < 2 && row < 2) as never)
@@ -85,7 +85,9 @@ describe('terrain water mask', () => {
     plugin.disposeTile(root as never)
     expect(disposed).toBe(true)
   })
+})
 
+describe('terrain water mask (2 of 3)', () => {
   it('gives tiles split past the data the quadrant of their parent mask, at any depth', () => {
     const plugin = new TerrainWaterMaskPlugin({ tileMasks: true })
     const root = tile('5/10/10.terrain')
@@ -132,7 +134,9 @@ describe('terrain water mask', () => {
     plugin.dispose()
     expect(disposed).toBe(true)
   })
+})
 
+describe('terrain water mask (3 of 3)', () => {
   it("gives tiles the imagery split off the same mask, their uv being the parent tile's", () => {
     const plugin = new TerrainWaterMaskPlugin({ tileMasks: true })
     const root = tile('3/1/1.terrain')

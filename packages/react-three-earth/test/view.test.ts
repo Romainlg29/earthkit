@@ -95,7 +95,7 @@ describe('earthCenteredToGeodetic', () => {
   })
 })
 
-describe('ViewMorph frames', () => {
+describe('ViewMorph frames (1 of 4)', () => {
   it('lays the map tangent at the anchor, true to scale there', () => {
     const view = new ViewMorph()
 
@@ -128,7 +128,9 @@ describe('ViewMorph frames', () => {
 
     expect(summit.sub(view.anchorPosition).dot(view.anchorUp)).toBeCloseTo(3776, 6)
   })
+})
 
+describe('ViewMorph frames (2 of 4)', () => {
   it('turns top-down while the map unrolls, anchored where the camera looks, ending where it started', () => {
     const view = new ViewMorph()
     const camera = new PerspectiveCamera(60, 1, 1, 1e8)
@@ -153,7 +155,9 @@ describe('ViewMorph frames', () => {
     expect(forward.dot(view.anchorUp)).toBeCloseTo(-1, 9)
     expect(camera.position.distanceTo(view.anchorPosition)).toBeCloseTo(60_000, 3)
   })
+})
 
+describe('ViewMorph frames (3 of 4)', () => {
   it('from orbit, eases down to where the whole map fits, and plays backwards when reversed', () => {
     const view = new ViewMorph()
     const camera = new PerspectiveCamera(60, 1, 1, 1e9)
@@ -186,7 +190,9 @@ describe('ViewMorph frames', () => {
     view.update(camera, 6)
     expect(view.morph).toBe(1)
   })
+})
 
+describe('ViewMorph frames (4 of 4)', () => {
   it('re-anchors under the screen centre on the way back, without moving the view', () => {
     const view = new ViewMorph()
     const camera = new PerspectiveCamera(60, 1, 1, 1e8)
@@ -284,44 +290,44 @@ describe('computeFlatPositions', () => {
   })
 })
 
+/** A one-vertex mesh at a position, with its normal tilted from the local up by `slopeDegrees` towards `aspectDegrees` (downhill). */
+const surfaceOf = (
+  latitudeDegrees: number,
+  longitudeDegrees: number,
+  heightMeters: number,
+  slopeDegrees: number,
+  aspectDegrees: number,
+  meshToEarth = new Matrix4(),
+) => {
+  const east = new Vector3()
+  const north = new Vector3()
+  const up = new Vector3()
+
+  WGS84_ELLIPSOID.getEastNorthUpAxes(degrees(latitudeDegrees), degrees(longitudeDegrees), east, north, up)
+  const slope = degrees(slopeDegrees)
+  const aspect = degrees(aspectDegrees)
+  const normalEarth = up
+    .clone()
+    .multiplyScalar(Math.cos(slope))
+    .add(east.multiplyScalar(Math.sin(slope) * Math.sin(aspect)))
+    .add(north.multiplyScalar(Math.sin(slope) * Math.cos(aspect)))
+  const positionEarth = WGS84_ELLIPSOID.getCartographicToPosition(degrees(latitudeDegrees), degrees(longitudeDegrees), heightMeters, new Vector3())
+  const earthToMesh = meshToEarth.clone().invert()
+  const geometry = new BufferGeometry()
+
+  geometry.setAttribute('position', new BufferAttribute(new Float32Array(positionEarth.clone().applyMatrix4(earthToMesh).toArray()), 3))
+  geometry.setAttribute('normal', new BufferAttribute(new Float32Array(normalEarth.clone().transformDirection(earthToMesh).toArray()), 3))
+  computeFlatPositions(geometry, meshToEarth, null)
+  const surface = geometry.getAttribute(TERRAIN_SURFACE_ATTRIBUTE)
+  const normalEast = surface.getY(0)
+  const normalNorth = surface.getZ(0)
+  const normalUp = Math.sqrt(Math.max(0, 1 - normalEast ** 2 - normalNorth ** 2))
+  const aspectOut = (MathUtils.radToDeg(Math.atan2(normalEast, normalNorth)) + 360) % 360
+
+  return { elevation: surface.getX(0), slope: MathUtils.radToDeg(Math.atan2(Math.hypot(normalEast, normalNorth), normalUp)), aspect: aspectOut }
+}
+
 describe('terrain surface attribute', () => {
-  /** A one-vertex mesh at a position, with its normal tilted from the local up by `slopeDegrees` towards `aspectDegrees` (downhill). */
-  const surfaceOf = (
-    latitudeDegrees: number,
-    longitudeDegrees: number,
-    heightMeters: number,
-    slopeDegrees: number,
-    aspectDegrees: number,
-    meshToEarth = new Matrix4(),
-  ) => {
-    const east = new Vector3()
-    const north = new Vector3()
-    const up = new Vector3()
-
-    WGS84_ELLIPSOID.getEastNorthUpAxes(degrees(latitudeDegrees), degrees(longitudeDegrees), east, north, up)
-    const slope = degrees(slopeDegrees)
-    const aspect = degrees(aspectDegrees)
-    const normalEarth = up
-      .clone()
-      .multiplyScalar(Math.cos(slope))
-      .add(east.multiplyScalar(Math.sin(slope) * Math.sin(aspect)))
-      .add(north.multiplyScalar(Math.sin(slope) * Math.cos(aspect)))
-    const positionEarth = WGS84_ELLIPSOID.getCartographicToPosition(degrees(latitudeDegrees), degrees(longitudeDegrees), heightMeters, new Vector3())
-    const earthToMesh = meshToEarth.clone().invert()
-    const geometry = new BufferGeometry()
-
-    geometry.setAttribute('position', new BufferAttribute(new Float32Array(positionEarth.clone().applyMatrix4(earthToMesh).toArray()), 3))
-    geometry.setAttribute('normal', new BufferAttribute(new Float32Array(normalEarth.clone().transformDirection(earthToMesh).toArray()), 3))
-    computeFlatPositions(geometry, meshToEarth, null)
-    const surface = geometry.getAttribute(TERRAIN_SURFACE_ATTRIBUTE)
-    const normalEast = surface.getY(0)
-    const normalNorth = surface.getZ(0)
-    const normalUp = Math.sqrt(Math.max(0, 1 - normalEast ** 2 - normalNorth ** 2))
-    const aspectOut = (MathUtils.radToDeg(Math.atan2(normalEast, normalNorth)) + 360) % 360
-
-    return { elevation: surface.getX(0), slope: MathUtils.radToDeg(Math.atan2(Math.hypot(normalEast, normalNorth), normalUp)), aspect: aspectOut }
-  }
-
   it('stores the elevation and the normal in east-north-up, from which slope and aspect come back', () => {
     const summit = surfaceOf(35.3606, 138.7274, 3776, 30, 135)
 
@@ -360,51 +366,51 @@ describe('terrain surface attribute', () => {
   })
 })
 
+/** A one-triangle tile around Fuji's summit (3776 m), with the plugin's attributes. */
+const summitTile = () => {
+  const points = [
+    [138.72, 35.35],
+    [138.74, 35.35],
+    [138.73, 35.37],
+  ].map(([longitude, latitude]) => WGS84_ELLIPSOID.getCartographicToPosition(degrees(latitude!), degrees(longitude!), 3776, new Vector3()))
+  const origin = points[0]!.clone()
+  const geometry = new BufferGeometry()
+
+  geometry.setAttribute('position', new BufferAttribute(new Float32Array(points.flatMap(point => point.clone().sub(origin).toArray())), 3))
+  geometry.setIndex([0, 1, 2])
+  computeFlatPositions(geometry, new Matrix4().makeTranslation(origin), null)
+  const mesh = new Mesh(geometry, new MeshBasicMaterial({ side: DoubleSide }))
+
+  mesh.position.copy(origin)
+  mesh.updateMatrixWorld()
+  const scene = new Group()
+
+  scene.add(mesh)
+
+  return scene
+}
+
+/** Height above the ellipsoid where a ray straight down at the triangle's centre hits it. */
+const hitHeight = (plugin: FlatMapPlugin, scene: Group): number | null => {
+  const up = new Vector3()
+
+  WGS84_ELLIPSOID.getEastNorthUpAxes(degrees(35.357), degrees(138.73), new Vector3(), new Vector3(), up)
+  const origin = WGS84_ELLIPSOID.getCartographicToPosition(degrees(35.357), degrees(138.73), 50_000, new Vector3())
+  const raycaster = new Raycaster(origin, up.clone().negate())
+  const hits: Intersection[] = []
+
+  if (!plugin.raycastTile({} as never, scene, raycaster, hits)) raycaster.intersectObject(scene, true, hits)
+
+  if (hits.length === 0) return null
+
+  const cartographic = { lat: 0, lon: 0, height: 0 }
+
+  WGS84_ELLIPSOID.getPositionToCartographic(hits[0]!.point, cartographic)
+
+  return cartographic.height
+}
+
 describe('terrain exaggeration', () => {
-  /** A one-triangle tile around Fuji's summit (3776 m), with the plugin's attributes. */
-  const summitTile = () => {
-    const points = [
-      [138.72, 35.35],
-      [138.74, 35.35],
-      [138.73, 35.37],
-    ].map(([longitude, latitude]) => WGS84_ELLIPSOID.getCartographicToPosition(degrees(latitude!), degrees(longitude!), 3776, new Vector3()))
-    const origin = points[0]!.clone()
-    const geometry = new BufferGeometry()
-
-    geometry.setAttribute('position', new BufferAttribute(new Float32Array(points.flatMap(point => point.clone().sub(origin).toArray())), 3))
-    geometry.setIndex([0, 1, 2])
-    computeFlatPositions(geometry, new Matrix4().makeTranslation(origin), null)
-    const mesh = new Mesh(geometry, new MeshBasicMaterial({ side: DoubleSide }))
-
-    mesh.position.copy(origin)
-    mesh.updateMatrixWorld()
-    const scene = new Group()
-
-    scene.add(mesh)
-
-    return scene
-  }
-
-  /** Height above the ellipsoid where a ray straight down at the triangle's centre hits it. */
-  const hitHeight = (plugin: FlatMapPlugin, scene: Group): number | null => {
-    const up = new Vector3()
-
-    WGS84_ELLIPSOID.getEastNorthUpAxes(degrees(35.357), degrees(138.73), new Vector3(), new Vector3(), up)
-    const origin = WGS84_ELLIPSOID.getCartographicToPosition(degrees(35.357), degrees(138.73), 50_000, new Vector3())
-    const raycaster = new Raycaster(origin, up.clone().negate())
-    const hits: Intersection[] = []
-
-    if (!plugin.raycastTile({} as never, scene, raycaster, hits)) raycaster.intersectObject(scene, true, hits)
-
-    if (hits.length === 0) return null
-
-    const cartographic = { lat: 0, lon: 0, height: 0 }
-
-    WGS84_ELLIPSOID.getPositionToCartographic(hits[0]!.point, cartographic)
-
-    return cartographic.height
-  }
-
   it('raycasts the ground as drawn', () => {
     const plugin = new FlatMapPlugin()
     const scene = summitTile()
@@ -477,18 +483,18 @@ describe('terrain height reads', () => {
   })
 })
 
-describe('flat map like MapLibre', () => {
-  const flatMapCamera = (longitudeDegrees: number, latitudeDegrees: number, distanceMeters: number) => {
-    const view = new ViewMorph()
-    const camera = new PerspectiveCamera(60, 2, 1, 1e9)
+const flatMapCamera = (longitudeDegrees: number, latitudeDegrees: number, distanceMeters: number) => {
+  const view = new ViewMorph()
+  const camera = new PerspectiveCamera(60, 2, 1, 1e9)
 
-    setCameraView(camera, { center: [longitudeDegrees, latitudeDegrees], distanceMeters, pitchDegrees: -90 })
-    view.setMode('2d', { durationSeconds: 0 })
-    view.update(camera, 0)
+  setCameraView(camera, { center: [longitudeDegrees, latitudeDegrees], distanceMeters, pitchDegrees: -90 })
+  view.setMode('2d', { durationSeconds: 0 })
+  view.update(camera, 0)
 
-    return { view, camera }
-  }
+  return { view, camera }
+}
 
+describe('flat map like MapLibre (1 of 2)', () => {
   it('looks north when it starts from straight down', () => {
     const { view, camera } = flatMapCamera(138.7, 35.4, 100_000)
     const screenUp = new Vector3(0, 1, 0).applyQuaternion(camera.quaternion).transformDirection(view.earthToFlat)
@@ -535,7 +541,9 @@ describe('flat map like MapLibre', () => {
 
     expect(flat.x - view.anchorMercatorXMeters).toBeCloseTo(0.5 * WEB_MERCATOR_HALF_EXTENT_METERS, 0)
   })
+})
 
+describe('flat map like MapLibre (2 of 2)', () => {
   it('goes back to the globe across ±180° without throwing the camera a world away', () => {
     const { view, camera } = flatMapCamera(179, 10, 100_000)
 

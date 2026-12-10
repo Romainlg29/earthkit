@@ -143,7 +143,7 @@ describe('style layers', () => {
   })
 })
 
-describe('ShapeBuilder', () => {
+describe('ShapeBuilder (1 of 4)', () => {
   it('triangulates polygons with holes', () => {
     const builder = new ShapeBuilder()
 
@@ -193,7 +193,9 @@ describe('ShapeBuilder', () => {
     // Two 100 × 10 bands meeting at a right angle, mitred: 2 × 1000 exactly.
     expect(triangleArea(mesh.positions, mesh.indices)).toBeCloseTo(2000)
   })
+})
 
+describe('ShapeBuilder (2 of 4)', () => {
   it('adds round caps and splits dashes', () => {
     const builder = new ShapeBuilder()
 
@@ -242,7 +244,9 @@ describe('ShapeBuilder', () => {
     expect(Math.min(...xs)).toBeCloseTo(-1)
     expect(Math.max(...xs)).toBeCloseTo(11)
   })
+})
 
+describe('ShapeBuilder (3 of 4)', () => {
   it('draws zero-length dashes with round caps as dots', () => {
     const builder = new ShapeBuilder()
 
@@ -286,7 +290,9 @@ describe('ShapeBuilder', () => {
     expect(triangleArea(mesh.positions, mesh.indices)).toBeGreaterThan(bands + (0.95 * (Math.PI * (49 - 25))) / 4)
     expect(triangleArea(mesh.positions, mesh.indices)).toBeLessThan(bands + (Math.PI * (49 - 25)) / 4 + 0.01)
   })
+})
 
+describe('ShapeBuilder (4 of 4)', () => {
   it('records draw groups for consecutive layers of a source', () => {
     const builder = new ShapeBuilder()
 
@@ -361,14 +367,14 @@ describe('glyphs', () => {
   })
 })
 
-describe('labels', () => {
-  const lookup = (_fontStack: string, codePoint: number) => {
-    const glyph = drawLocalGlyph('', codePoint)
+const lookup = (_fontStack: string, codePoint: number) => {
+  const glyph = drawLocalGlyph('', codePoint)
 
-    return { ...glyph, x: 0, y: 0 }
-  }
-  const options: ShapingOptions = { maximumWidthEms: 0, lineHeightEms: 1.2, letterSpacingEms: 0, anchor: 'center', justify: 'center' }
+  return { ...glyph, x: 0, y: 0 }
+}
+const options: ShapingOptions = { maximumWidthEms: 0, lineHeightEms: 1.2, letterSpacingEms: 0, anchor: 'center', justify: 'center' }
 
+describe('labels (1 of 2)', () => {
   it('centres a single line on its anchor', () => {
     const shaped = shapeText([{ text: 'ABCD', fontStack: 'f', scale: 1 }], options, lookup)!
 
@@ -422,7 +428,9 @@ describe('labels', () => {
       ),
     ).toEqual([])
   })
+})
 
+describe('labels (2 of 2)', () => {
   it('detects overlapping label boxes', () => {
     const grid = new CollisionGrid()
 
@@ -432,9 +440,9 @@ describe('labels', () => {
   })
 })
 
-describe('MapStyleProcessor', () => {
-  const baseUrl = 'https://maps.test/styles/style.json'
+const baseUrl = 'https://maps.test/styles/style.json'
 
+describe('MapStyleProcessor (1 of 4)', () => {
   it('tessellates a tile in style order, filters features and lays out labels', async () => {
     const { fetch, requests } = createFakeFetch({ 'https://maps.test/tiles/10/1/2.pbf': testTile() })
     const processor = await MapStyleProcessor.create(
@@ -491,7 +499,9 @@ describe('MapStyleProcessor', () => {
     expect(bucket).toMatchObject({ shapes: null, text: null })
     expect(requests.at(-1)!.url).toBe('https://maps.test/t/2/1/3.pbf') // TMS flips the row
   })
+})
 
+describe('MapStyleProcessor (2 of 4)', () => {
   it('reads PMTiles archives with range requests', async () => {
     const archive = encodePMTiles([{ z: 3, x: 4, y: 5, data: testTile() }], 0, 6)
     const { fetch, requests } = createFakeFetch({ 'https://maps.test/world.pmtiles': archive })
@@ -535,7 +545,9 @@ describe('MapStyleProcessor', () => {
     // the metadata block lies inside the first 16 KiB, so it is served from the header read: no extra request
     expect(requests.filter(request => request.url === 'https://maps.test/world.pmtiles')).toHaveLength(1)
   })
+})
 
+describe('MapStyleProcessor (3 of 4)', () => {
   it('credits only drawn sources, and skips the PMTiles metadata when the style has attribution', async () => {
     const archive = encodePMTiles([{ z: 3, x: 4, y: 5, data: testTile() }], 0, 6, JSON.stringify({ attribution: '© Archive' }))
     const { fetch, requests } = createFakeFetch({ 'https://maps.test/world.pmtiles': archive })
@@ -568,7 +580,9 @@ describe('MapStyleProcessor', () => {
     expect((await processor.processTile({ sourceId: 'base', x: 0, y: 0, z: 3, zoom: 3 })).shapes).not.toBeNull()
     expect(await processor.processTile({ sourceId: 'base', x: 4, y: 5, z: 3, zoom: 3 })).toMatchObject({ shapes: null })
   })
+})
 
+describe('MapStyleProcessor (4 of 4)', () => {
   it('never serves a PMTiles header read started before the last invalidate from memory', async () => {
     const url = 'https://maps.test/world.pmtiles'
     // Over 16 KiB, so a whole header read can be answered from the kept first bytes.
@@ -658,28 +672,28 @@ describe('RefCountedCache', () => {
   })
 })
 
-describe('MapStyleOverlay', () => {
-  const overlayWithSource = (maximumZoom: number) => {
-    const overlay = new MapStyleOverlay({ style: { version: 8, sources: {}, layers: [] }, baseUrl: 'https://maps.test/', createWorker: null })
+const overlayWithSource = (maximumZoom: number) => {
+  const overlay = new MapStyleOverlay({ style: { version: 8, sources: {}, layers: [] }, baseUrl: 'https://maps.test/', createWorker: null })
 
-    overlay.summary = {
-      sources: [{ id: 'base', minimumZoom: 0, maximumZoom }],
-      backgroundByZoom: [],
-      skippedLayers: [],
-      attributions: [],
-      backgroundPatternByZoom: [],
-      missingBackgroundImages: [],
-      spriteImageIds: [],
-      customLayerTypes: [],
-      missingLayerTypes: [],
-    }
-
-    return overlay as unknown as {
-      calculateLevel(range: number[]): number
-      getRegionTiles(range: number[], level: number): Array<{ key: string; textOnly: boolean; column: number }>
-    }
+  overlay.summary = {
+    sources: [{ id: 'base', minimumZoom: 0, maximumZoom }],
+    backgroundByZoom: [],
+    skippedLayers: [],
+    attributions: [],
+    backgroundPatternByZoom: [],
+    missingBackgroundImages: [],
+    spriteImageIds: [],
+    customLayerTypes: [],
+    missingLayerTypes: [],
   }
 
+  return overlay as unknown as {
+    calculateLevel(range: number[]): number
+    getRegionTiles(range: number[], level: number): Array<{ key: string; textOnly: boolean; column: number }>
+  }
+}
+
+describe('MapStyleOverlay', () => {
   it('textures a 256-pixel region with the zoom whose 512-pixel tiles cover it', () => {
     const overlay = overlayWithSource(14)
 

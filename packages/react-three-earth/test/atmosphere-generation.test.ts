@@ -8,7 +8,7 @@ import precomputeSource from '../src/atmosphere/precompute.ts?raw'
 import texturesSource from '../src/atmosphere/AtmosphereTextures.ts?raw'
 import { GenerationPacer } from '../src/atmosphere/GenerationPacer.js'
 
-describe('GenerationPacer', () => {
+describe('GenerationPacer (1 of 2)', () => {
   it('runs one unit until it has measured one', () => {
     expect(new GenerationPacer(4).plan([1, 1, 1], 0)).toBe(1)
   })
@@ -65,6 +65,9 @@ describe('GenerationPacer', () => {
     pacer.observe(1, -0.5)
     expect(pacer.millisecondsPerWeight).toBeNull()
   })
+})
+
+describe('GenerationPacer (2 of 2)', () => {
   it('estimates the remaining GPU time once a batch is measured', () => {
     const pacer = new GenerationPacer(4)
 

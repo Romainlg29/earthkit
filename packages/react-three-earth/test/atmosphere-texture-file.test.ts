@@ -21,7 +21,7 @@ const sampleData = (halfFloat: boolean): AtmosphereTextureData => {
   return { transmittance, irradiance, scattering, scatteringHalfFloat: halfFloat }
 }
 
-describe('atmosphere texture files', () => {
+describe('atmosphere texture files (1 of 4)', () => {
   it('round-trips the textures, with the scattering in half floats', () => {
     const parameters = new AtmosphereParameters()
 
@@ -49,7 +49,9 @@ describe('atmosphere texture files', () => {
     expect(decodeAtmosphereTextures(new TextEncoder().encode('not a texture file at all').buffer, parameters)).toBe('format')
     expect(decodeAtmosphereTextures(file.slice(0, file.byteLength - 8), parameters)).toBe('format')
   })
+})
 
+describe('atmosphere texture files (2 of 4)', () => {
   it('stores a full-size scattering texture losslessly, and gzips it to well under half', async () => {
     const parameters = new AtmosphereParameters()
     const size = parameters.getScatteringTextureSizeTexels()
@@ -88,7 +90,9 @@ describe('atmosphere texture files', () => {
 
     expect(read.scattering).toEqual(expected)
   })
+})
 
+describe('atmosphere texture files (3 of 4)', () => {
   it('still reads version 1 files, and refuses a broken gzip stream', async () => {
     const parameters = new AtmosphereParameters()
     const file = encodeAtmosphereTextures(sampleData(true), parameters)
@@ -132,7 +136,9 @@ describe('atmosphere texture files', () => {
       }
     }
   })
+})
 
+describe('atmosphere texture files (4 of 4)', () => {
   it('refuses version 2 headers with a bad row length', () => {
     const parameters = new AtmosphereParameters()
     const file = encodeAtmosphereTextures(sampleData(true), parameters)

@@ -105,9 +105,9 @@ describe('colour relief ramps', () => {
   })
 })
 
-describe('raster layer summaries', () => {
-  const sources = { satellite: { type: 'raster' }, dem: { type: 'raster-dem' }, base: { type: 'vector' } }
+const sources = { satellite: { type: 'raster' }, dem: { type: 'raster-dem' }, base: { type: 'vector' } }
 
+describe('raster layer summaries (1 of 2)', () => {
   it('evaluates raster paint per zoom and leaves out zooms where the layer draws nothing', () => {
     const layers = compile([
       {
@@ -154,7 +154,9 @@ describe('raster layer summaries', () => {
     expect(multi.altitudesRadians.map(radians => Math.round((radians * 180) / Math.PI))).toEqual([30, 60, 60]) // padded with the last
     expect(multi.shadowColors).toHaveLength(3)
   })
+})
 
+describe('raster layer summaries (2 of 2)', () => {
   it('draws a colour relief only with a colour ramp', () => {
     const layers = compile([
       { id: 'no ramp', type: 'color-relief', source: 'dem' },
@@ -185,27 +187,27 @@ describe('raster layer summaries', () => {
   })
 })
 
-describe('raster sources in the worker', () => {
-  const reliefStyle = (extraLayers: object[] = []) => {
-    return {
-      version: 8,
-      sources: {
-        satellite: { type: 'raster', tiles: ['https://maps.test/sat/{z}/{x}/{-y}.png'], tileSize: 256, bounds: [5, 40, 10, 45] },
-        dem: { type: 'raster-dem', url: '/dem.json' },
-      },
-      layers: [{ id: 'satellite', type: 'raster', source: 'satellite' }, { id: 'hillshade', type: 'hillshade', source: 'dem' }, ...extraLayers],
-    }
+const reliefStyle = (extraLayers: object[] = []) => {
+  return {
+    version: 8,
+    sources: {
+      satellite: { type: 'raster', tiles: ['https://maps.test/sat/{z}/{x}/{-y}.png'], tileSize: 256, bounds: [5, 40, 10, 45] },
+      dem: { type: 'raster-dem', url: '/dem.json' },
+    },
+    layers: [{ id: 'satellite', type: 'raster', source: 'satellite' }, { id: 'hillshade', type: 'hillshade', source: 'dem' }, ...extraLayers],
   }
-  const files = {
-    'https://maps.test/dem.json': { tiles: ['dem/{z}/{x}/{y}.png'], encoding: 'terrarium', tileSize: 256, maxzoom: 12, bounds: [0, 0, 20, 50] },
-    'https://maps.test/sat/1/1/0.png': new Uint8Array([7]),
-    'https://maps.test/dem/2/1/1.png': new Uint8Array([8]),
-  }
-  const hooks = {
-    decodeRasterImage: vi.fn((bytes: Uint8Array) => Promise.resolve(fakeBitmap(bytes))),
-    decodeImage: vi.fn(() => Promise.resolve(terrariumPixels)),
-  }
+}
+const files = {
+  'https://maps.test/dem.json': { tiles: ['dem/{z}/{x}/{y}.png'], encoding: 'terrarium', tileSize: 256, maxzoom: 12, bounds: [0, 0, 20, 50] },
+  'https://maps.test/sat/1/1/0.png': new Uint8Array([7]),
+  'https://maps.test/dem/2/1/1.png': new Uint8Array([8]),
+}
+const hooks = {
+  decodeRasterImage: vi.fn((bytes: Uint8Array) => Promise.resolve(fakeBitmap(bytes))),
+  decodeImage: vi.fn(() => Promise.resolve(terrariumPixels)),
+}
 
+describe('raster sources in the worker (1 of 3)', () => {
   it('summarizes raster sources with their tile size, bounds and TileJSON metadata', async () => {
     const { fetch } = createFakeFetch(files)
     const processor = await MapStyleProcessor.create({ style: reliefStyle(), baseUrl, requestHeaders: {}, localFontFamily: 'x' }, { fetch, ...hooks })
@@ -236,7 +238,9 @@ describe('raster sources in the worker', () => {
 
     expect(missing).toMatchObject({ raster: null, shapes: null, byteLength: 0 })
   })
+})
 
+describe('raster sources in the worker (2 of 3)', () => {
   it('keeps compressed tiles in the worker, refetching after invalidate, and skips tiles that are not images', async () => {
     const { fetch, requests } = createFakeFetch(files)
     const processor = await MapStyleProcessor.create({ style: reliefStyle(), baseUrl, requestHeaders: {}, localFontFamily: 'x' }, { fetch, ...hooks })
@@ -289,7 +293,9 @@ describe('raster sources in the worker', () => {
 
     expect([...(bucket.raster as unknown as { image: { bytes: Uint8Array } }).image.bytes]).toEqual([9, 9])
   })
+})
 
+describe('raster sources in the worker (3 of 3)', () => {
   it('skips a layer reading a source of the wrong kind without loading the source', async () => {
     const { fetch, requests } = createFakeFetch(files)
     const style = {

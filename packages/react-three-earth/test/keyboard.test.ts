@@ -136,22 +136,24 @@ const keyDown = (target: EventTarget, key: string, init: KeyboardEventInit = {})
   return event
 }
 
-describe('KeyboardControls', () => {
-  afterEach(() => {
-    document.body.replaceChildren()
-  })
+const setUp = () => {
+  const fake = createFakeEarth()
+  const element = document.createElement('div')
 
-  const setUp = () => {
-    const fake = createFakeEarth()
-    const element = document.createElement('div')
+  document.body.append(element)
+  const keyboard = new KeyboardControls(fake.earth)
 
-    document.body.append(element)
-    const keyboard = new KeyboardControls(fake.earth)
+  keyboard.attach(element)
 
-    keyboard.attach(element)
+  return { ...fake, element, keyboard }
+}
 
-    return { ...fake, element, keyboard }
-  }
+const keyboardcontrolsAfterEach = () => {
+  document.body.replaceChildren()
+}
+
+describe('KeyboardControls (1 of 2)', () => {
+  afterEach(keyboardcontrolsAfterEach)
 
   it('pans by the step and takes the key from the page', () => {
     const { element, pans, raw } = setUp()
@@ -210,6 +212,10 @@ describe('KeyboardControls', () => {
     expect(keyDown(element, 'ArrowDown').defaultPrevented).toBe(true)
     expect(pans).toEqual([])
   })
+})
+
+describe('KeyboardControls (2 of 2)', () => {
+  afterEach(keyboardcontrolsAfterEach)
 
   it('stops listening on detach', () => {
     const { element, pans, keyboard } = setUp()
@@ -229,13 +235,13 @@ describe('KeyboardControls', () => {
   })
 })
 
-describe('EarthViewControls accessibility', () => {
-  const createControls = () => {
-    const fake = createFakeEarth()
+const createControls = () => {
+  const fake = createFakeEarth()
 
-    return new EarthViewControls(fake.earth)
-  }
+  return new EarthViewControls(fake.earth)
+}
 
+describe('EarthViewControls accessibility (1 of 2)', () => {
   it('makes the element a labelled region in the tab order, and puts the old attributes back on detach', () => {
     const controls = createControls()
     const element = document.createElement('div')
@@ -285,7 +291,9 @@ describe('EarthViewControls accessibility', () => {
     expect(controls.globe.doubleClickZoom).toBe(false)
     expect(controls.flatMap.doubleClickZoom).toBe(false)
   })
+})
 
+describe('EarthViewControls accessibility (2 of 2)', () => {
   it('turns double-click zoom off while a tool holds it, and back on when released', () => {
     const controls = createControls()
     const earth = (controls as unknown as { earth: Earth }).earth
