@@ -1,13 +1,15 @@
 import { useInstance, useInstallPlugin } from '@earthkit/globe/react'
-import { createContext, use, useImperativeHandle, useLayoutEffect, useMemo, useRef, type ReactNode, type Ref } from 'react'
+import { use, useImperativeHandle, useLayoutEffect, useMemo, useRef, type ReactNode, type Ref } from 'react'
 
+import { ScatterContext } from './context.js'
 import { Scatter as ScatterImpl, type ScatterOptions } from '../Scatter.js'
 import { ScatterDensityMap, validateScatterDensityMapOptions, type ScatterDensityMapOptions } from '../ScatterDensityMap.js'
 import { ScatterFeatureMap, validateScatterFeatureMapOptions, type ScatterFeatureMapOptions } from '../ScatterFeatureMap.js'
 
-const ScatterContext = createContext<ScatterImpl | null>(null)
+/** The settings that `<ScatterGroundTint>`, `<ScatterContactShadow>` and `<ScatterWindSway>` own. */
+export type ScatterPartSettings = 'groundTint' | 'groundTintOpacity' | 'contactShadowOpacity' | 'contactShadowRadius' | 'contactShadowDistanceMeters' | 'windSwayDegrees' | 'windDirectionDegrees' | 'windSwayFrequencyHertz'
 
-export interface ScatterProps extends ScatterOptions {
+export interface ScatterProps extends Omit<ScatterOptions, ScatterPartSettings> {
   /** The `Scatter` plugin, for `scatter.inspect()` or `setSettings` outside React. */
   ref?: Ref<ScatterImpl>
   /**
@@ -21,7 +23,7 @@ export interface ScatterProps extends ScatterOptions {
  * Objects scattered on the terrain inside `<Earth>`: installs a `Scatter` plugin while mounted and applies its settings
  * as they change. `name`, `geometry`, `material`, `maximumInstancesPerTile`, `createWorker` and `levelsOfDetail`
  * make a new plugin when they change (arrays by identity: create them once). `geometry` is required (the package ships no objects); every placement rule is a
- * setting with a default (`ScatterSettings`). Give each scatter its own `name` when you use several, and create geometries and materials
+ * setting with a default (`ScatterSettings`). The ground tint, the contact shadows and the wind sway are children: `<ScatterGroundTint>`, `<ScatterContactShadow>` and `<ScatterWindSway>`. Give each scatter its own `name` when you use several, and create geometries and materials
  * once (outside render or with `useMemo`), or each render makes a new plugin. To scatter on your own meshes instead of the
  * terrain, pass the object holding them as `surface` (a `<group ref={setSurface}>` around them). To keep clear of another
  * scatter's objects, pass `avoid` with its plugin (from its `ref`).
@@ -32,7 +34,9 @@ export interface ScatterProps extends ScatterOptions {
  *   <RenderPipeline>
  *     <Atmosphere />
  *   </RenderPipeline>
- *   <Scatter name="trees" geometry={treeGeometry} material={treeMaterial} slopeDegrees={[0, 35]} />
+ *   <Scatter name="trees" geometry={treeGeometry} material={treeMaterial} slopeDegrees={[0, 35]}>
+ *     <ScatterContactShadow opacity={0.6} />
+ *   </Scatter>
  *   <Scatter name="rocks" geometry={rockGeometry} spacingMeters={12} slopeDegrees={[12, 65]} alignToSurface={1} seed={3} />
  * </Earth>
  * ```
@@ -153,3 +157,5 @@ const identity = (value: object): number => {
   if (id === undefined) identities.set(value, (id = nextIdentity++))
   return id
 }
+
+export { ScatterContactShadow, ScatterGroundTint, ScatterWindSway, type ScatterContactShadowProps, type ScatterGroundTintProps, type ScatterWindSwayProps } from './ScatterParts.js'

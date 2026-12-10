@@ -1,6 +1,6 @@
 import type { Earth as EarthImpl, PerformanceSample } from '@earthkit/globe'
 import { Imagery, MapStyleSource, usePerformanceSample } from '@earthkit/globe/react'
-import { Clouds } from '@earthkit/clouds/react'
+import { CloudShadows, Clouds } from '@earthkit/clouds/react'
 import { useEffect, useMemo, useState } from 'react'
 
 import { SelectControl, SwitchControl } from './controls'
@@ -130,7 +130,11 @@ export const PerformanceExample = () => {
       <Imagery>
         <MapStyleSource style={style} />
       </Imagery>
-      {clouds ? <Clouds /> : null}
+      {clouds ? (
+        <Clouds>
+          <CloudShadows />
+        </Clouds>
+      ) : null}
       <FrameStatistics onSample={onSample} />
     </ExampleShell>
   )

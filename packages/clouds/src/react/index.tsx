@@ -1,12 +1,11 @@
 import { useInstance, useInstallPlugin } from '@earthkit/globe/react'
-import { createContext, use, useImperativeHandle, useLayoutEffect, type ReactNode, type Ref } from 'react'
+import { use, useImperativeHandle, useLayoutEffect, type ReactNode, type Ref } from 'react'
 
+import { CloudsContext } from './context.js'
 import { CloudCoverageMap, type CloudCoverageMapOptions } from '../CloudCoverageMap.js'
 import { Clouds as CloudsImpl, type CloudOptions } from '../Clouds.js'
 
-const CloudsContext = createContext<CloudsImpl | null>(null)
-
-export interface CloudsProps extends CloudOptions {
+export interface CloudsProps extends Omit<CloudOptions, 'shadows'> {
   /** The `Clouds` plugin, for `clouds.state` or `setSettings` outside React. */
   ref?: Ref<CloudsImpl>
   /** A `<CloudCoverageSource>` for real cloud cover; without one the weather is procedural. */
@@ -16,7 +15,7 @@ export interface CloudsProps extends CloudOptions {
 /**
  * A global cloud layer inside `<Earth>`, drawn by the `<RenderPipeline>` (without one no cloud pass runs): installs a `Clouds` plugin while mounted and applies its props as they change
  * (uniforms only, no rebuild). `name`, `quality` and `createNoiseWorker` are read once. With no props it draws procedural clouds; a
- * `<CloudCoverageSource>` child draws real cover instead.
+ * `<CloudCoverageSource>` child draws real cover instead, and `<CloudShadows>` makes the clouds shade the ground.
  *
  * ```tsx
  * <Earth>
@@ -29,7 +28,7 @@ export interface CloudsProps extends CloudOptions {
  * ```
  */
 export const Clouds = ({ ref, name, quality, createNoiseWorker, children, ...settings }: CloudsProps) => {
-  const clouds = useInstance(() => new CloudsImpl({ name, quality, createNoiseWorker, ...settings }), [])
+  const clouds = useInstance(() => new CloudsImpl({ name, quality, createNoiseWorker, shadows: false, ...settings }), [])
   useInstallPlugin(clouds)
   const key = JSON.stringify(settings)
   useLayoutEffect(() => {
@@ -66,3 +65,5 @@ export const CloudCoverageSource = (props: CloudCoverageSourceProps) => {
   }, [clouds, key])
   return null
 }
+
+export { CloudShadows } from './CloudShadows.js'

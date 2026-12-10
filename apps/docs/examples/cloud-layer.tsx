@@ -1,4 +1,4 @@
-import { Clouds } from '@earthkit/clouds/react'
+import { CloudShadows, Clouds } from '@earthkit/clouds/react'
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
 import { Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, RenderPipeline, Terrain } from '@earthkit/globe/react'
 import { Canvas } from '@react-three/fiber'
@@ -32,7 +32,9 @@ export default function CloudLayer() {
             <Atmosphere />
           </RenderPipeline>
           {/* Procedural coverage from fractal noise; the prop changes the cover without rebuilding the layer */}
-          <Clouds coverage={coverage} />
+          <Clouds coverage={coverage}>
+            <CloudShadows />
+          </Clouds>
           <EarthControls />
           <Controls className="example-panel">
             {COVERAGE.map(entry => (

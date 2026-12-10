@@ -1,6 +1,6 @@
 import type { Earth as EarthImpl } from '@earthkit/globe'
 import { GeoJsonSource, Imagery, MapStyleSource, StyleLayer } from '@earthkit/globe/react'
-import { Clouds } from '@earthkit/clouds/react'
+import { CloudShadows, Clouds } from '@earthkit/clouds/react'
 import { useMemo, useState, type ComponentProps } from 'react'
 
 import { SelectControl, SliderControl, SwitchControl } from './controls'
@@ -88,7 +88,11 @@ export const EarthExample = () => {
           </GeoJsonSource>
         </MapStyleSource>
       </Imagery>
-      {clouds ? <Clouds coverage={coverage} /> : null}
+      {clouds ? (
+        <Clouds coverage={coverage}>
+          <CloudShadows />
+        </Clouds>
+      ) : null}
     </ExampleShell>
   )
 }

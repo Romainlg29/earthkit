@@ -26,7 +26,7 @@ pnpm add -E @earthkit/clouds@alpha @earthkit/globe@alpha three@0.187.0
 
 ```tsx no-check
 import { Atmosphere, Earth, EarthProvider, QuantizedMeshSource, Terrain, RenderPipeline } from '@earthkit/globe/react'
-import { Clouds } from '@earthkit/clouds/react'
+import { Clouds, CloudShadows } from '@earthkit/clouds/react'
 
 function App() {
   return (
@@ -39,7 +39,9 @@ function App() {
           <RenderPipeline>
             <Atmosphere />
           </RenderPipeline>
-          <Clouds coverage={0.6} windMetersPerSecond={15} />
+          <Clouds coverage={0.6} windMetersPerSecond={15}>
+            <CloudShadows />
+          </Clouds>
         </Earth>
       </Canvas>
     </EarthProvider>
@@ -48,7 +50,7 @@ function App() {
 ```
 
 - Settings: `coverage`, `altitudeMeters`, `thicknessMeters`, `densityScale`, `windMetersPerSecond`, `windFollowsDate` (the wind also blows by the earth's `date`, so scrubbing the time of day moves the clouds), `weatherSizeMeters`, `cloudSizeMeters`,
-  `seed`. Changing them updates uniforms only. `shadows={false}` turns the shadows off (a uniform too).
+  `seed`. Changing them updates uniforms only. `<CloudShadows />` inside `<Clouds>` makes them shade the ground (a uniform too).
 - Coverage map: `<Clouds><CloudCoverageSource url="https://example.com/cover.png" /></Clouds>`, or
   `clouds.setCoverageMap(new CloudCoverageMap({ tiles: { url, zoom: 2 } }))`.
 - `quality`: `'auto'` (default: `'low'` on phones; on desktops `'ultra'`, volumetric clouds near the camera to fly
