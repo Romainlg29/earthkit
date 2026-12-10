@@ -11,6 +11,8 @@
     "changeset": "changeset",
     "release": "pnpm build && changeset publish",
     "lint": "oxlint",
+    "lint:allowlist": "node tools/oxlint-earthkit/check-allowlist.mjs",
+    "test:lint-plugin": "node --test tools/oxlint-earthkit/test/rules.test.mjs",
     "duplication": "node scripts/baseline.mjs duplication",
     "duplication:update": "node scripts/baseline.mjs duplication --update",
     "dead-code": "node scripts/baseline.mjs dead-code",

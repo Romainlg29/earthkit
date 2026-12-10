@@ -66,6 +66,8 @@ instead.
   written from the packages' skills by `scripts/guides.ts` before each build (not committed): a new skill appears there
   once it is added to that script's `SECTIONS`. The Reference pages are written the same way by `scripts/reference.ts`
   from each package's entry points with the TypeScript compiler: doc comments on exports are what the site shows.
+- `tools/oxlint-earthkit`: the local oxlint plugin with the rules no published plugin has (listed under Rules). Rules in
+  `rules/`, fixtures and their expected lines in `test/`, files that cannot be fixed yet in `allowlist.json`.
 - `docs/spike/SPIKE.md`: what was built and measured so far. Read it before architectural changes.
 
 ## Rules
@@ -86,6 +88,41 @@ instead.
   [`.claude/skills/optimize-webgpu/SKILL.md`](.claude/skills/optimize-webgpu/SKILL.md) for WebGPU and render code.
 - three is pinned to r187, 3d-tiles-renderer to 0.5.4 and @mapbox/tiny-sdf to 2.3.0: some code overrides their private APIs
   (`composeRegionsOnGpu.ts`, `ImageOverlayPlugin.ts`, `MapStyleOverlay.setRegionVisible`, `regionVisibility.ts`; `Earth.hasListeners` reads three's `EventDispatcher._listeners`; `enableBackgroundCompilation` wraps three's `Pipelines.getForRender`, `_releasePipeline`, `_releaseProgram` and `dispose` and the backend's `destroyPipeline` and `@earthkit/clouds` marks the material of an `RTTNode`'s `_quadMesh`; `GlyphProvider.drawLocal` sets TinySDF's untyped `ctx.font` for clusters; `@earthkit/water`'s `computeGroupMilliseconds` reads three's compute timestamp pool and its `c:<call>:<ids>:f<frame>` keys). Re-check those when bumping.
+
+## Lint
+
+`pnpm lint` (oxlint, type-aware, zero warnings, `.oxlintrc.json`) runs in CI. The local plugin `tools/oxlint-earthkit` enforces
+the rules above that a machine can check:
+
+- `no-private-fields`: no `#private`; `no-glsl`: no `onBeforeCompile`, `ShaderMaterial`, `RawShaderMaterial` or glsl templates.
+- `no-new-in-render`: no `new` inside `useMemo` or `useState`; make the instance with `useInstance`.
+- `no-abbreviations`: no `Ms`, `Deg`, `Rad`, `Lng`, `Lat`, `Pos`, `Opts`, `Cfg` or `Btn` in a name.
+- `no-hardcoded-urls`: no URL string in `packages/*/src`.
+- `no-dotted-compound-parts`: no `Component.Part = …`; every part is a flat export.
+- `no-object-dictionaries`: a `Map`, not `object[key] = …` or `delete object[key]`, for an object declared as a dictionary.
+- `comment-length`: a `//` or `/* */` comment over 3 lines, or a JSDoc description over 6 lines (`@example` and tags not counted),
+  fails; put the long explanation in a skill or `SPIKE.md` and leave a one-line pointer.
+- `no-filler-comments`: no "This function", "Here we", "Note that", "Simply", "Basically", "It's important", "Step 1" openings,
+  no banner lines (`// -----`), no emoji.
+- `no-allocation-in-hot-code`: in a function tagged `/** @hot */`, in a `useFrame` or `onBeforeRender` callback and in every worker
+  task file (`*Task.ts`, `*Tasks.ts`, `*Worker.ts`), no object or array literals, spread, rest, array destructuring, closures, `bind`,
+  `map`/`filter`/`reduce`/`forEach`, `Array.from`, `Object.keys`/`entries`, `new Vector3` and the other math types, template
+  strings, string concatenation, `JSON.stringify` or `push`. Tag every per-frame function `@hot`.
+
+A file that breaks one of these today sits in `tools/oxlint-earthkit/allowlist.json`, by rule. The list only shrinks: fix a file,
+then delete its line (`pnpm lint:allowlist` fails on a stale line and on a new violation; `--update` rewrites it after a fix,
+never to add a file). Add a rule or change one with a fixture in `tools/oxlint-earthkit/test/fixtures` and its expected lines in
+`test/rules.test.mjs` (`pnpm test:lint-plugin`).
+
+### Review checklist for comments
+
+A linter cannot judge what a comment says. In every review, read each new or changed comment and ask:
+
+1. Does it say why (a reason, a constraint, a trap, a measurement), never what the next line already says?
+2. Would the code read the same without it? Then delete it.
+3. Is it still true after this change (names, numbers, behaviour)?
+4. Does a long explanation belong in a skill or `docs/spike/SPIKE.md`, with a one-line pointer here?
+5. Is a public export's JSDoc description what a user needs (what it is for, what to pass) rather than how it works inside?
 
 ## Releases
 
