@@ -74,6 +74,9 @@ export class CooperativeGestures {
     this.hintDurationSeconds = hintDurationSeconds
   }
 
+  /** Called after `enabled` changed: `EarthViewControls` mirrors it into the controls store. */
+  onEnabledChange: (() => void) | null = null
+
   /** Turns cooperative gestures on or off; it can change while attached. Default: false. */
   get enabled(): boolean {
     return this.isEnabled
@@ -85,6 +88,7 @@ export class CooperativeGestures {
     if (domElement !== null) this.stop(domElement)
     this.isEnabled = value
     if (domElement !== null) this.start(domElement)
+    this.onEnabledChange?.()
   }
 
   /** Changes the hints given; the others keep their text. */

@@ -1,10 +1,10 @@
-import { Imagery, RasterTileSource } from '@earthkit/globe/react'
+import { EarthControlsCooperativeGestures, EarthControlsDefaults, Imagery, RasterTileSource } from '@earthkit/globe/react'
 
 import { rasterAttribution, rasterTilesUrl } from './data'
 import { ExampleShell } from './ExampleShell'
 
 /**
- * `?example=embedded`: a map inside a scrolling article. Cooperative gestures (`<EarthControls cooperativeGestures>`)
+ * `?example=embedded`: a map inside a scrolling article. Cooperative gestures (`<EarthControlsCooperativeGestures>`)
  * let the page scroll past it: one finger or a plain wheel scrolls the page and a hint says how to move the map;
  * two fingers, or Ctrl / ⌘ with the wheel, move it. Once the map has focus, the keyboard moves it too.
  */
@@ -28,7 +28,7 @@ export const EmbeddedExample = () => {
         description=""
         showCard={false}
         className="example-embedded"
-        controls={{ cooperativeGestures: true }}
+        controls={{ children: [<EarthControlsDefaults key="defaults" />, <EarthControlsCooperativeGestures key="cooperative" />] }}
         camera={{ longitudeDegrees: 138.7274, latitudeDegrees: 35.3606, heightMeters: 2000, distanceMeters: 45_000, headingDegrees: -30, pitchDegrees: -22 }}
       >
         <Imagery>

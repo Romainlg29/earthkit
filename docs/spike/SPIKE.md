@@ -1141,7 +1141,7 @@ The map works with a keyboard and a screen reader (`src/core/KeyboardControls.ts
 - **Map region.** `EarthViewControls.attach` gives the element it listens to `tabindex="0"`, `role="region"` and
   `aria-label` (`label`, default "Map"), as MapLibre's canvas container. The element's own values come back on `detach`;
   an app's own `tabindex` is kept (3DTilesRenderer sets -1 when there is none, which kept the map out of the tab order).
-- **Keys.** `KeyboardControls` (owned by `EarthViewControls`, `<EarthControls keyboard>`): MapLibre's bindings, from the
+- **Keys.** `KeyboardControls` (owned by `EarthViewControls`, `<EarthControlsKeyboard>`): MapLibre's bindings, from the
   pure `keyboardAction(press, steps)`. Arrows `panBy` 100 px, `+` / `-` zoom 1 level (2 with `Shift`), `Shift` + left /
   right turn 15°, `Shift` + up / down tilt 10°, clamped to the view's tilt limit (80° on the globe, the flat map's
   `maximumTiltRadians`). Every press goes through `earth.camera.easeTo` (0.3 s, ease-out), so it stops other animations,
@@ -1151,7 +1151,7 @@ The map works with a keyboard and a screen reader (`src/core/KeyboardControls.ts
   and keys during a morph are not applied (during a morph the key is still taken, so arrows do not scroll the page).
   The binding table is a protected `actionFor`, the seam for other bindings.
 - **Double-click zoom.** 3DTilesRenderer 0.5.4 already zooms in on a double click or double tap (`enableDoubleTapZoom`);
-  `<EarthControls doubleClickZoom>` exposes it for both views.
+  `<EarthControlsDoubleClickZoom>` exposes it for both views.
 - **Reduced motion.** `ViewMorph.setMode` switches at once for `prefers-reduced-motion` users unless
   `{ essential: true }`, as camera animations already did.
 - **ARIA audit of W9 and W10.** Markers, popups and controls already had names, `aria-expanded`, `aria-pressed` and
@@ -1177,8 +1177,8 @@ belong in `EarthCamera`); `<Earth>` has no prop for `essential` on the morph (us
 
 ## Keyboard and accessibility (W15), part 2: box zoom and cooperative gestures
 
-`src/core/BoxZoom.ts`, `src/core/CooperativeGestures.ts`, both owned by `EarthViewControls` (`<EarthControls boxZoom
-cooperativeGestures>`), skill `map-controls`.
+`src/core/BoxZoom.ts`, `src/core/CooperativeGestures.ts`, both owned by `EarthViewControls` (`<EarthControlsBoxZoom>`,
+`<EarthControlsCooperativeGestures>`), skill `map-controls`.
 
 - **Box zoom.** A capture `pointerdown` listener on the controls' element (it runs before 3DTilesRenderer's own
   listener there, whatever the order of registration) takes `Shift` + left drag with a mouse or pen, draws a DOM box,

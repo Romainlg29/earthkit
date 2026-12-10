@@ -61,7 +61,19 @@ export const boxSamplePoints = (start: ScreenPosition, end: ScreenPosition): Scr
  * `EarthViewControls` owns one.
  */
 export class BoxZoom {
-  enabled = true
+  /** Called after `enabled` changed: `EarthViewControls` mirrors it into the controls store. */
+  onEnabledChange: (() => void) | null = null
+  protected isEnabled = true
+
+  get enabled(): boolean {
+    return this.isEnabled
+  }
+
+  set enabled(value: boolean) {
+    if (value === this.isEnabled) return
+    this.isEnabled = value
+    this.onEnabledChange?.()
+  }
   /** Length of the ease to the box. Default: 0.5. */
   durationSeconds = 0.5
   protected domElement: HTMLElement | null = null

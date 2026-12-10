@@ -1,4 +1,4 @@
-export { Earth, type EarthOptions, type EarthInspection, type EarthState, type EarthViewState } from './core/Earth.js'
+export { Earth, type EarthOptions, type EarthInspection, type EarthState, type EarthViewState, type EarthControlsState } from './core/Earth.js'
 export { createStore, shallowEqual, type Store, type StoreListener } from './core/store.js'
 export { Anchor, type AnchorOptions } from './core/Anchor.js'
 export { AnchorHtml, type AnchorHtmlOptions } from './core/AnchorHtml.js'

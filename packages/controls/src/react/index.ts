@@ -9,7 +9,7 @@ import { useState } from 'react'
  *
  * ```tsx
  * const fly = useCameraController(earth => new FlyController(earth))
- * return <EarthControls globe={fly} keyboard={false} />
+ * return <EarthControls globe={fly}><EarthControlsBoxZoom /></EarthControls>
  * ```
  */
 export const useCameraController = <Controller extends CameraController>(create: (earth: Earth) => Controller): Controller => {

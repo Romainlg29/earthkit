@@ -4,6 +4,8 @@ import type { WebGPURenderer } from 'three/webgpu'
 import { ViewMorph, type ViewMode, type ViewTransitionOptions } from '../view/ViewMorph.js'
 import { collectAttributions, type AttributionProvider } from './attribution.js'
 import type { Atmosphere } from './Atmosphere.js'
+import type { CameraController } from './CameraController.js'
+import type { EarthViewControls } from './EarthViewControls.js'
 import type { GeographicPosition } from './camera.js'
 import type { CameraLimits } from './cameraLimits.js'
 import { EarthCamera, type MapView, type MapViewChange } from './EarthCamera.js'
@@ -202,6 +204,26 @@ export interface EarthViewState extends MapView {
 }
 
 /**
+ * What `useEarthControls(selector)` reads: which of the pointer and keyboard features the mounted `<EarthControls>` has on.
+ * Every field is false (and `instance` null) while no controls are attached. The vanilla `EarthViewControls` is the source
+ * of truth and mirrors its settings here; change them by mounting the `EarthControls*` parts (or, in vanilla, through its properties). `doubleClickZoom` is the setting, not whether a tool holds it off right now.
+ * @example
+ * const keyboardOn = earth.controlsStore.getState().keyboard
+ */
+export interface EarthControlsState {
+  /** The attached controls, or null before `<EarthControls>` mounts. */
+  instance: EarthViewControls<CameraController, CameraController> | null
+  /** Arrows, `+` / `-` and `Shift` + arrows move the camera while the map has focus. */
+  keyboard: boolean
+  /** `Shift` + drag zooms to the box drawn. */
+  boxZoom: boolean
+  /** Double-click or double-tap zooms in on that point. */
+  doubleClickZoom: boolean
+  /** The wheel zooms only with `Ctrl` and one finger scrolls the page. */
+  cooperativeGestures: boolean
+}
+
+/**
  * The root of a map: holds the terrain, imagery and atmosphere, all in Earth-centred, Earth-fixed
  * (ECEF, WGS84) metres. Add it to the scene and call `update` once per frame.
  */
@@ -224,6 +246,14 @@ export class Earth extends Group<EarthEventMap> {
     viewMode: '3d',
     viewMorph: 0,
     viewTransitioning: false,
+  })
+  /** The attached controls and the features they have on, read in React with `useEarthControls(selector)`. Written by `EarthViewControls`. */
+  readonly controlsStore: Store<EarthControlsState> = createStore<EarthControlsState>({
+    instance: null,
+    keyboard: false,
+    boxZoom: false,
+    doubleClickZoom: false,
+    cooperativeGestures: false,
   })
   /** The camera's view for UI, read in React with `useEarthView(selector)`. Written when the camera moves. */
   readonly viewStore: Store<EarthViewState> = createStore<EarthViewState>({

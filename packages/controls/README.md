@@ -25,11 +25,11 @@ pnpm add -E @earthkit/controls@alpha @earthkit/globe@alpha three@0.187.0
 ```tsx no-check
 import { FlyController } from '@earthkit/controls'
 import { useCameraController } from '@earthkit/controls/react'
-import { Earth, EarthControls } from '@earthkit/globe/react'
+import { Earth, EarthControls, EarthControlsBoxZoom } from '@earthkit/globe/react'
 
 function Drone() {
   const fly = useCameraController(earth => new FlyController(earth))
-  return <EarthControls globe={fly} keyboard={false} />
+  return <EarthControls globe={fly}><EarthControlsBoxZoom /></EarthControls>
 }
 ```
 
