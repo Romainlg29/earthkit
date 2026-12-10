@@ -19,23 +19,8 @@ import { compileAttributes, compileDensity, compileObjectSettings, compileVarian
 import { cellRandom, patchWeight, regionCandidates, startLevelForRegion, type ScatterCandidate } from './placement/seededBlocks.js'
 import { buildGrid, PointQuery, type HighestSurface, type TriangleGrid } from './triangleGrid.js'
 
-export {
-  compileAttributes,
-  compileDensity,
-  compileObjectSettings,
-  compileVariant,
-  MAXIMUM_SCATTER_ATTRIBUTES,
-  OBJECT_SETTINGS,
-  type ObjectSettingName,
-  type PlacementSettings,
-} from './placementSettings.js'
-export {
-  placementRequestTransferables,
-  placementTransferables,
-  type PlacementRequest,
-  type PlacementResponse,
-  type PlacementResult,
-} from './placementMessages.js'
+export { MAXIMUM_SCATTER_ATTRIBUTES, type PlacementSettings } from './placementSettings.js'
+export { placementRequestTransferables, type PlacementRequest, type PlacementResponse, type PlacementResult } from './placementMessages.js'
 export { sampleGrid } from './placementContext.js'
 export { toGeodetic } from './placementGeometry.js'
 export { buildGrid, locate } from './triangleGrid.js'

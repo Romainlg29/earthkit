@@ -5,8 +5,8 @@ import type { ComputeNode, WebGPURenderer } from 'three/webgpu'
 import { CullingPool } from './cullingPool.js'
 import type { CullingAttributeNames, CullingLayout, CullingUniforms } from './cullingShared.js'
 
-export { CullingHandle, CullingPool, type CullingLevelGeometry } from './cullingPool.js'
-export { RangeAllocator, type CullingAttributeNames, type CullingLayout, type CullingSource, type CullingUniforms } from './cullingShared.js'
+export { CullingHandle, CullingPool } from './cullingPool.js'
+export { RangeAllocator, type CullingAttributeNames, type CullingLayout, type CullingUniforms } from './cullingShared.js'
 
 // Per-object culling on the GPU (WebGPU only): each variant's objects in pooled buffers (`cullingPool.ts`), tested once a
 // frame in one compute call (`cullingKernels.ts`) against the frustum and their fade, the survivors packed per level of

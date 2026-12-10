@@ -4,7 +4,7 @@ import type { ComputeNode, Node, StorageBufferAttribute, StorageInstancedBufferA
 import { ARGUMENTS_STRIDE, CHUNK_SIZE, MAXIMUM_WORKGROUPS_PER_ROW, NO_SLOT, type CullingLayout, type CullingUniforms } from './cullingShared.js'
 
 /** Internal: the buffers of a pool the kernels read and write, by name (swapped when the pool grows). */
-export type CullingBufferName =
+type CullingBufferName =
   | 'counters'
   | 'work'
   | 'views'

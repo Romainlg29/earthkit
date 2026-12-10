@@ -108,7 +108,7 @@ let sharedImpostorQuad: BufferGeometry | null = null
  * The quad an impostor draws per object: corners at ±1, two triangles, shared by every impostor level.
  * @internal
  */
-export const impostorQuad = (): BufferGeometry => {
+const impostorQuad = (): BufferGeometry => {
   if (sharedImpostorQuad === null) {
     sharedImpostorQuad = new BufferGeometry()
     sharedImpostorQuad.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3))

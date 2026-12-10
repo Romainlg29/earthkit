@@ -283,6 +283,9 @@ export class PointQuery {
 const sharedQuery = new PointQuery()
 const sharedHighest: HighestSurface = { positions: new Float32Array(0), matrix: [] }
 
+/** The mesh `locate` picks the highest triangle of: its positions and its world matrix's elements (keyed `m`, as the tests pass it). */
+type LocateHighest = { positions: Float32Array } & Record<'m', number[]>
+
 /**
  * Internal: writes the triangle under a point and its barycentric weights; false where none holds it. With `highest`, of the
  * triangles holding it, the one farthest out along the ground's up. Placing reuses a `PointQuery` instead.
@@ -293,7 +296,7 @@ const sharedHighest: HighestSurface = { positions: new Float32Array(0), matrix: 
 export const locate = (
   grid: TriangleGrid,
   index: Uint16Array | Uint32Array,
-  ...point: readonly [longitude: number, latitude: number, vertices: number[], weights: number[], highest: { positions: Float32Array; m: number[] } | null]
+  ...point: readonly [longitude: number, latitude: number, vertices: number[], weights: number[], highest: LocateHighest | null]
 ): boolean => {
   sharedQuery.index = index
   sharedQuery.longitude = point[0]
