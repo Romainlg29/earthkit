@@ -14,10 +14,8 @@
       "files": [
         "apps/docs/scripts/reference.ts",
         "apps/playground/fixtures/quantizedMesh.ts",
-        "apps/playground/fixtures/vectorTiles.ts",
         "apps/playground/fixtures/vitePlugin.ts",
         "apps/playground/src/MapDemo.tsx",
-        "apps/playground/src/examples/ExampleShell.tsx",
         "apps/playground/src/examples/LoadingExample.tsx",
         "apps/playground/src/examples/PerformanceExample.tsx",
         "apps/playground/tests/assert-results.mjs",
@@ -111,7 +109,6 @@
         "apps/playground/fixtures/dem.ts",
         "apps/playground/fixtures/png.ts",
         "apps/playground/fixtures/quantizedMesh.ts",
-        "apps/playground/fixtures/vectorTiles.ts",
         "apps/playground/src/InteractionTest.tsx",
         "apps/playground/src/PrecisionTest.tsx",
         "apps/playground/src/examples/places.ts",
@@ -605,7 +602,6 @@
         "packages/react-three-earth/test/background-compilation.test.ts",
         "packages/react-three-earth/test/drapedLayers.test.ts",
         "packages/react-three-earth/test/featureFilter.test.ts",
-        "packages/react-three-earth/test/featureQuery.test.ts",
         "packages/react-three-earth/test/gestures.test.ts",
         "packages/react-three-earth/test/imagery.test.ts",
         "packages/react-three-earth/test/invalidate.test.ts",
@@ -649,7 +645,6 @@
         "packages/react-three-earth/src/vector/worker/tileProviders.ts",
         "packages/react-three-earth/test/PerformanceMonitor.test.ts",
         "packages/react-three-earth/test/cameraAnimation.test.ts",
-        "packages/react-three-earth/test/featureQuery.test.ts",
         "packages/react-three-earth/test/geojson.test.ts",
         "packages/react-three-earth/test/helpers/encodeArchives.ts",
         "packages/react-three-earth/test/imagery.test.ts",
@@ -754,8 +749,7 @@
         "packages/water/src/waves/WaveField.ts",
         "packages/water/src/waves/WaveInteraction.ts",
         "packages/water/src/waves/WaveMesh.ts",
-        "packages/water/src/waves/surfRefraction.ts",
-        "packages/weather/src/Weather.ts"
+        "packages/water/src/waves/surfRefraction.ts"
       ],
       "rules": {
         "sonarjs/cognitive-complexity": "off"
@@ -870,7 +864,6 @@
         "apps/playground/src/MapDemo.tsx",
         "apps/playground/src/examples/CompareExample.tsx",
         "apps/playground/src/examples/EmbeddedExample.tsx",
-        "apps/playground/src/examples/ExampleShell.tsx",
         "apps/playground/src/examples/OverlayExample.tsx",
         "apps/playground/src/examples/SeaParts.tsx",
         "apps/playground/src/examples/TerrainExample.tsx",
@@ -922,7 +915,6 @@
         "packages/react-three-earth/src/tiles/wrapFadeNodeMaterial.ts",
         "packages/react-three-earth/src/tiles/wrapOverlaysNodeMaterial.ts",
         "packages/react-three-earth/src/vector/worker/sprites.ts",
-        "packages/react-three-earth/test/featureQuery.test.ts",
         "packages/terrain-style/src/compile.ts"
       ],
       "rules": {
@@ -935,7 +927,6 @@
         "packages/draw/test/draw.test.ts",
         "packages/react-three-earth/src/react/context.ts",
         "packages/react-three-earth/src/tiles/wrapFadeNodeMaterial.ts",
-        "packages/react-three-earth/test/featureQuery.test.ts",
         "packages/react-three-earth/test/mapControls.test.ts",
         "packages/react-three-earth/test/rasterDem.test.ts",
         "packages/terrain-style/src/compile.ts"
@@ -977,7 +968,6 @@
         "packages/react-three-earth/src/vector/worker/tileProviders.ts",
         "packages/react-three-earth/test/PerformanceMonitor.test.ts",
         "packages/react-three-earth/test/cameraAnimation.test.ts",
-        "packages/react-three-earth/test/featureQuery.test.ts",
         "packages/react-three-earth/test/geojson.test.ts",
         "packages/react-three-earth/test/helpers/encodeArchives.ts",
         "packages/react-three-earth/test/imagery.test.ts",
