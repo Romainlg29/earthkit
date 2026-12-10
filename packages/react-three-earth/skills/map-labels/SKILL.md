@@ -23,6 +23,7 @@ sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/symbols/symbolMaterial.ts'
   - 'Romainlg29/earthkit:apps/playground/src/symbolEffects/neonLabels.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/labels.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/labelPlacement.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/bidi.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/arabic.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/clusters.ts'

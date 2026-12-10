@@ -47,6 +47,7 @@ import {
   type ShapeMaterials,
 } from './VectorTileMeshes.js'
 import { RasterLayerRenderer, type RasterRegionTile } from './raster/RasterLayerRenderer.js'
+import type { Box } from './worker/labels.js'
 import { boundsToMercatorRectangles, tileOverlaps, tileOverlapsWithMargin, type MercatorRectangle } from './worker/rectangles.js'
 import {
   TILE_EXTENT,
@@ -214,18 +215,10 @@ interface PlacedMesh {
 }
 
 /**
- * Renders a MapLibre style (vector tiles from XYZ, TileJSON or PMTiles) onto terrain tiles, on the GPU.
- *
- * Tiles are fetched, decoded and tessellated in a worker (fills, lines, circles, and SDF text labels). For
- * each terrain tile's region, the covering vector tiles are drawn straight into the region's texture, at the
- * region's own resolution (so text stays sharp), with 4× multisampling, through the shared
- * `ImageryCompositor`, under its per-frame budget.
- *
- * `invalidate` redraws regions whose content changed, in place: each keeps showing its previous texture until
- * the new one is drawn over it in one pass, so there is no flicker and no hole.
- *
- * Extends 3DTilesRenderer's `XYZTilesOverlay` only for its Web Mercator tiling; its image source is never
- * fetched from.
+ * Renders a MapLibre style (vector tiles from XYZ, TileJSON or PMTiles) onto terrain tiles, on the GPU: tiles are
+ * processed in a worker and drawn straight into each terrain region's texture at the region's own resolution, through
+ * the shared `ImageryCompositor` under its per-frame budget. `invalidate` redraws changed regions in place, with no
+ * flicker and no hole. It extends 3DTilesRenderer's `XYZTilesOverlay` only for its Web Mercator tiling.
  *
  * @example
  * ```ts
@@ -384,76 +377,29 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
     this.onStyleImageMissing = onStyleImageMissing
     this.options = { baseUrl, requestHeaders, localFontFamily, maximumZoom, createWorker, retainedTileBytes, spritePixelRatio }
     this.images = new Map(images)
-    this.backendReady = new Promise<void>(resolve => (this.resolveBackendReady = resolve)).then(() => void (this.backendSettled = true))
+    this.backendReady = new Promise<void>(resolve => {
+      this.resolveBackendReady = resolve
+    }).then(() => void (this.backendSettled = true))
     this.imageQueue = this.backendReady
     this.mapStyle = style instanceof MapStyle ? style : new MapStyle({ style, requestHeaders, ...(baseUrl !== undefined ? { baseUrl } : {}) })
     this.textMaterial = createTextMaterial(this.atlas)
-    this.shapeMaterials = {
-      plain: createShapeMaterial(),
-      slotted: createShapeMaterial(this.featureColors),
-      patterned: createPatternShapeMaterial(this.imageAtlas),
-      slottedPatterned: createPatternShapeMaterial(this.imageAtlas, this.featureColors),
-      blurred: {
-        plain: createShapeMaterial(undefined, { blurred: true }),
-        slotted: createShapeMaterial(this.featureColors, { blurred: true }),
-        patterned: createPatternShapeMaterial(this.imageAtlas, undefined, { blurred: true }),
-        slottedPatterned: createPatternShapeMaterial(this.imageAtlas, this.featureColors, { blurred: true }),
-      },
-    }
+    this.shapeMaterials = createOverlayShapeMaterials(this.featureColors, this.imageAtlas)
     this.backgroundPattern = createBackgroundPatternMaterial(this.imageAtlas)
-    this.backgroundPatternMesh = new Mesh(new PlaneGeometry(1, 1), this.backgroundPattern.material)
-    this.backgroundPatternMesh.position.set(0.5, 0.5, 0)
-    this.backgroundPatternMesh.renderOrder = -1
-    this.backgroundPatternMesh.frustumCulled = false
+    this.backgroundPatternMesh = createRegionQuad(this.backgroundPattern.material, -1)
     const background = createBackgroundMaterial()
 
     this.backgroundMaterial = background.material
     this.backgroundColor = background.color
-    this.background = new Mesh(new PlaneGeometry(1, 1), this.backgroundMaterial)
-    this.background.position.set(0.5, 0.5, 0)
-    this.background.renderOrder = -2
-    this.background.frustumCulled = false
+    this.background = createRegionQuad(this.backgroundMaterial, -2)
     this.scene.matrixWorldAutoUpdate = true
     this.screenSymbols =
       symbols === 'screen' ? new ScreenSymbols(this, symbolFadeDurationSeconds === undefined ? {} : { fadeDurationSeconds: symbolFadeDurationSeconds }) : null
     this.extrusions = extrusions === '3d' ? new Extrusions(this) : null
 
     this.buckets = new RefCountedCache<LoadedBucket>({
-      load: async (key, signal) => {
-        for (let attempt = 1; ; attempt++) {
-          const sentVersion = this.featureStateVersion
-
-          this.countInFlight(sentVersion, 1)
-          let bucket: TileBucket
-
-          try {
-            bucket = await this.requireBackend().processTile(parseBucketKey(key), signal)
-          } finally {
-            this.countInFlight(sentVersion, -1)
-          }
-
-          // Started before a state change of a feature it bakes: process it again (the request now follows the change).
-          const stale = bucket.rebuildFeatureKeys.some(feature => (this.featureStateChangedAt.get(feature) ?? 0) > bucket.featureStateVersion)
-
-          if (stale && attempt < 3) continue
-
-          // Still stale after three tries (states change faster than the tile processes): keep it, and process it
-          // once more after the current changes settle.
-          if (stale) queueMicrotask(() => this.rebuildTiles(request => bucketKey(request) === key))
-
-          const loaded: LoadedBucket = { key, bucket, meshes: null }
-
-          this.indexFeatures(loaded, true)
-          this.recordImageUsers(key, bucket.images)
-          this.reportMissingImages(bucket.missingImages)
-
-          return loaded
-        }
-      },
+      load: (key, signal) => this.loadBucket(key, signal),
       dispose: loaded => {
-        this.indexFeatures(loaded, false)
-        loaded.meshes?.dispose()
-        this.rasterLayers.releaseTile(loaded.bucket.raster)
+        this.disposeBucket(loaded)
       },
       getByteLength: loaded => loaded.bucket.byteLength,
       retainedBytes: retainedTileBytes,
@@ -461,17 +407,61 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
     this.regions = new RefCountedCache<RenderTarget>({
       load: (key, signal) => this.loadRegion(key, signal),
       dispose: (target, key) => {
-        const recomposition = this.recompositions.get(key)
-
-        if (recomposition?.target === target) {
-          recomposition.controller.abort(new DOMException('MapStyleSource: region released', 'AbortError'))
-          this.recompositions.delete(key)
-        }
-
-        this.staleRegions.delete(key)
-        target.dispose()
+        this.disposeRegion(target, key)
       },
     })
+  }
+
+  /** Processes a tile in the backend, again while it bakes a feature state changed since it was sent. */
+  protected async loadBucket(key: string, signal: AbortSignal): Promise<LoadedBucket> {
+    for (let attempt = 1; ; attempt++) {
+      const sentVersion = this.featureStateVersion
+
+      this.countInFlight(sentVersion, 1)
+      let bucket: TileBucket
+
+      try {
+        bucket = await this.requireBackend().processTile(parseBucketKey(key), signal)
+      } finally {
+        this.countInFlight(sentVersion, -1)
+      }
+
+      // Started before a state change of a feature it bakes: process it again (the request now follows the change).
+      const stale = bucket.rebuildFeatureKeys.some(feature => (this.featureStateChangedAt.get(feature) ?? 0) > bucket.featureStateVersion)
+
+      if (stale && attempt < 3) continue
+
+      // Still stale after three tries (states change faster than the tile processes): keep it, and process it
+      // once more after the current changes settle.
+      if (stale) queueMicrotask(() => this.rebuildTiles(request => bucketKey(request) === key))
+
+      const loaded: LoadedBucket = { key, bucket, meshes: null }
+
+      this.indexFeatures(loaded, true)
+      this.recordImageUsers(key, bucket.images)
+      this.reportMissingImages(bucket.missingImages)
+
+      return loaded
+    }
+  }
+
+  protected disposeBucket(loaded: LoadedBucket): void {
+    this.indexFeatures(loaded, false)
+    loaded.meshes?.dispose()
+    this.rasterLayers.releaseTile(loaded.bucket.raster)
+  }
+
+  /** A region's texture leaves the cache: its redraw in flight stops. */
+  protected disposeRegion(target: RenderTarget, key: string): void {
+    const recomposition = this.recompositions.get(key)
+
+    if (recomposition?.target === target) {
+      recomposition.controller.abort(new DOMException('MapStyleSource: region released', 'AbortError'))
+      this.recompositions.delete(key)
+    }
+
+    this.staleRegions.delete(key)
+    target.dispose()
   }
 
   // Upstream `TiledImageOverlay._init` would create a region source over the (unused) XYZ image source.
@@ -754,7 +744,7 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
   }
 
   /** Runs `apply` with the backend's answer once the answers to earlier changes were applied. */
-  protected enqueueStyleWork<T>(send: (backend: MapStyleBackend) => Promise<T>, apply: (value: T) => void): void {
+  protected enqueueStyleWork<Value>(send: (backend: MapStyleBackend) => Promise<Value>, apply: (value: Value) => void): void {
     const backend = this.requireBackend()
     const answer = send(backend)
 
@@ -788,42 +778,14 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
     this.summary = result.summary
     for (const message of result.errors) this.mapStyle.reportError(new Error(message))
 
-    // A raster tile does not depend on the style's layers: their changes redraw it. It is fetched again only when
-    // its source changed (`setStyle`, or removed and added back).
-    const rasterSource = (id: string, summary: MapStyleSummary | null) =>
-      summary?.sources.find(source => source.id === id && (source.type ?? 'vector') !== 'vector')
-    const sources = new Set(
-      result.rebuiltSources.filter(id => {
-        const before = rasterSource(id, previous)
-        const after = rasterSource(id, result.summary)
-
-        return (before === undefined && after === undefined) || JSON.stringify(before) !== JSON.stringify(after)
-      }),
-    )
+    const sources = sourcesToRebuild(result, previous)
 
     if (sources.size > 0) this.rebuildTiles(request => sources.has(request.sourceId))
 
-    // GeoJSON data changes: only the tiles around what changed
-    for (const { sourceId, rectangles, marginTiles } of result.rebuiltAreas ?? []) {
-      if (rectangles?.length === 0) continue
+    this.rebuildAreas(result)
+    const redrawn = sourcesToRedraw(result, previous, sources)
 
-      this.rebuildTiles(({ sourceId: tileSource, x, y, z }) => tileSource === sourceId && tileOverlapsWithMargin(x, y, z, rectangles, marginTiles))
-    }
-
-    const redrawn = new Set(result.rebuiltSources.filter(id => !sources.has(id)))
-    // A raster layer added, removed, moved, hidden or repainted redraws only the regions drawing its source, before
-    // or after the change.
-    const rasterLayersBefore = new Map((previous?.rasterLayers ?? []).map(layer => [layer.id, layer]))
-    const rasterLayersAfter = new Map((result.summary.rasterLayers ?? []).map(layer => [layer.id, layer]))
-
-    for (const [id, layer] of [...rasterLayersBefore, ...rasterLayersAfter]) {
-      if (JSON.stringify(rasterLayersBefore.get(id)) !== JSON.stringify(rasterLayersAfter.get(id))) redrawn.add(layer.source)
-    }
-
-    const changed = (pick: (summary: MapStyleSummary) => unknown) =>
-      previous === null || JSON.stringify(pick(previous)) !== JSON.stringify(pick(result.summary))
-
-    if (changed(summary => summary.backgroundByZoom) || changed(summary => summary.backgroundPatternByZoom) || changed(summary => summary.sources)) {
+    if (everyRegionChanged(previous, result.summary)) {
       this.markRegionsStale(() => true)
     } else if (redrawn.size > 0) {
       this.markRegionsStale(key => this.regionDrawsSource(key, redrawn) || (previous !== null && this.regionDrawsSource(key, redrawn, previous)))
@@ -835,6 +797,15 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
     this.screenSymbols?.summaryChanged()
     this.extrusions?.summaryChanged()
     this.onSummaryChange?.(result.summary)
+  }
+
+  /** GeoJSON data changes: processes again only the tiles around what changed. */
+  protected rebuildAreas(result: StyleUpdateResult): void {
+    for (const { sourceId, rectangles, marginTiles } of result.rebuiltAreas ?? []) {
+      if (rectangles?.length === 0) continue
+
+      this.rebuildTiles(({ sourceId: tileSource, x, y, z }) => tileSource === sourceId && tileOverlapsWithMargin(x, y, z, rectangles, marginTiles))
+    }
   }
 
   protected sendFeatureStates(states: Map<string, FeatureState | null>): void {
@@ -1066,7 +1037,7 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
 
     if (tiles.length === 0 && screenLabels.length === 0) return []
 
-    return backend.queryRenderedFeatures({
+    const features = await backend.queryRenderedFeatures({
       screenLabels,
       geometry: geometry.map(({ x, y }) => ({ x, y })),
       tiles,
@@ -1074,6 +1045,8 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
       filter: options.filter ?? null,
       tolerancePixels: Math.max(0, options.tolerancePixels ?? 0),
     })
+
+    return features
   }
 
   /**
@@ -1107,7 +1080,14 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
 
     if (tiles.size === 0) return []
 
-    return backend.querySourceFeatures({ sourceId, sourceLayer: options.sourceLayer ?? null, filter: options.filter ?? null, tiles: [...tiles.values()] })
+    const features = await backend.querySourceFeatures({
+      sourceId,
+      sourceLayer: options.sourceLayer ?? null,
+      filter: options.filter ?? null,
+      tiles: [...tiles.values()],
+    })
+
+    return features
   }
 
   /** Settles once the style has loaded and the backend started (or failed to), or the overlay is disposed. */
@@ -1200,32 +1180,7 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
    * not answer). Columns are unwrapped to sit next to the geometry across the antimeridian.
    */
   protected getQueryTiles(geometry: readonly MercatorPoint[]): QueryTile[] {
-    let minimumX = Infinity
-    let minimumY = Infinity
-    let maximumX = -Infinity
-    let maximumY = -Infinity
-
-    for (const { x, y } of geometry) {
-      minimumX = Math.min(minimumX, x)
-      minimumY = Math.min(minimumY, y)
-      maximumX = Math.max(maximumX, x)
-      maximumY = Math.max(maximumY, y)
-    }
-
-    // Regions lie within 0 to 1: also try them one world east and west, for geometry unwrapped past the antimeridian.
-    let matches: Array<{ range: number[]; level: number; shift: number }> = []
-
-    for (const region of this.getDrawnRegions()) {
-      const [regionMinimumX = 0, regionMinimumY = 0, regionMaximumX = 0, regionMaximumY = 0] = region.range
-
-      if (regionMaximumY < minimumY || regionMinimumY > maximumY) continue
-
-      for (const shift of [0, 1, -1]) {
-        if (regionMaximumX + shift < minimumX || regionMinimumX + shift > maximumX) continue
-
-        matches.push({ range: region.range, level: region.level, shift })
-      }
-    }
+    let matches = this.matchDrawnRegions(geometryBounds(geometry))
 
     if (geometry.length === 1 && matches.length > 0) {
       const finest = Math.max(...matches.map(match => match.level))
@@ -1473,75 +1428,85 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
     return this.backend
   }
 
+  /** The drawn regions over bounds; regions lie within 0 to 1, so they are also tried one world east and west (`shift`). */
+  protected matchDrawnRegions(bounds: Box): Array<{ range: number[]; level: number; shift: number }> {
+    const matches: Array<{ range: number[]; level: number; shift: number }> = []
+
+    for (const region of this.getDrawnRegions()) {
+      const [regionMinimumX = 0, regionMinimumY = 0, regionMaximumX = 0, regionMaximumY = 0] = region.range
+
+      if (regionMaximumY < bounds.minimumY || regionMinimumY > bounds.maximumY) continue
+
+      for (const shift of [0, 1, -1]) {
+        if (regionMaximumX + shift < bounds.minimumX || regionMinimumX + shift > bounds.maximumX) continue
+
+        matches.push({ range: region.range, level: region.level, shift })
+      }
+    }
+
+    return matches
+  }
+
   /** Vector tiles under a region at its zoom, plus a ring of neighbours for labels crossing its edges. */
   protected getRegionTiles(range: readonly number[], level: number): RegionTile[] {
-    const [minimumX = 0, minimumY = 0, maximumX = 0, maximumY = 0] = range
     const tiles: RegionTile[] = []
 
     for (const source of this.summary?.sources ?? []) {
       if (!this.sourceDrawnAt(source, level)) continue
 
-      const type = source.type ?? 'vector'
-      const tileZoom = this.sourceTileZoom(source, level)
-      const z = Math.max(0, Math.min(tileZoom, source.maximumZoom))
-      const bounds = this.getSourceRectangles(source)
-      const count = 2 ** z
-      const epsilon = 1e-9
-      const fromColumn = Math.floor(minimumX * count + epsilon)
-      const toColumn = Math.floor(maximumX * count - epsilon)
-      // Rows count from the north; normalised y grows to the north.
-      const fromRow = Math.max(0, Math.floor((1 - maximumY) * count + epsilon))
-      const toRow = Math.min(count - 1, Math.floor((1 - minimumY) * count - epsilon))
+      const tileWindow = this.sourceTileWindow(source, range, level)
 
-      if (fromRow > toRow) continue
+      if (tileWindow === null) continue
 
-      // Labels reach up to about 256 px beyond their tile, half a tile, and custom layers up to their reach
-      // (at most a tile); less when overzoomed. Ring tiles further from the region are skipped.
-      // Raster tiles have no ring; elevation tiles a thin one, for the slopes at the region's edge.
-      const reach =
-        type === 'vector'
-          ? Math.max(0.5, this.maximumReachPixelsAt(level) / TILE_SIZE_PIXELS) / 2 ** (level - z)
-          : type === 'raster-dem'
-            ? ELEVATION_RING_REACH_TILES
-            : -1
-      const regionLeft = minimumX * count
-      const regionRight = maximumX * count
-      const regionTop = (1 - maximumY) * count
-      const regionBottom = (1 - minimumY) * count
-
-      for (const textOnly of [false, true]) {
-        if (textOnly && reach < 0) continue
-
-        const ring = textOnly ? 1 : 0
-
-        for (let column = fromColumn - ring; column <= toColumn + ring; column++) {
-          for (let row = Math.max(0, fromRow - ring); row <= Math.min(count - 1, toRow + ring); row++) {
-            const isInside = column >= fromColumn && column <= toColumn && row >= fromRow && row <= toRow
-
-            if (textOnly && isInside) continue
-
-            if (textOnly) {
-              const gapX = Math.max(column - regionRight, regionLeft - (column + 1), 0)
-              const gapY = Math.max(row - regionBottom, regionTop - (row + 1), 0)
-
-              if (gapX > reach || gapY > reach) continue
-            }
-
-            // Columns wrap at the antimeridian: the same tile can be placed at several columns (low zooms).
-            const x = ((column % count) + count) % count
-
-            if (bounds !== null && !tileOverlaps(x, row, z, bounds)) continue
-
-            // A raster tile is the same image at every zoom it is drawn at: one bucket for all of them.
-            const request: TileRequest = { sourceId: source.id, x, y: row, z, zoom: type === 'vector' ? level : z }
-
-            tiles.push({ key: bucketKey(request), request, column, textOnly })
-          }
-        }
-      }
+      addWindowTiles(tiles, tileWindow, false)
+      if (tileWindow.reach >= 0) addWindowTiles(tiles, tileWindow, true)
     }
 
     return tiles
+  }
+
+  /** The tiles of a source a region covers, and how far around it ring tiles are read; null when it covers none. */
+  protected sourceTileWindow(source: MapStyleSourceSummary, range: readonly number[], level: number): SourceTileWindow | null {
+    const [minimumX = 0, minimumY = 0, maximumX = 0, maximumY = 0] = range
+    const type = source.type ?? 'vector'
+    const tileZoom = this.sourceTileZoom(source, level)
+    const z = Math.max(0, Math.min(tileZoom, source.maximumZoom))
+    const bounds = this.getSourceRectangles(source)
+    const count = 2 ** z
+    const epsilon = 1e-9
+    const fromColumn = Math.floor(minimumX * count + epsilon)
+    const toColumn = Math.floor(maximumX * count - epsilon)
+    // Rows count from the north; normalised y grows to the north.
+    const fromRow = Math.max(0, Math.floor((1 - maximumY) * count + epsilon))
+    const toRow = Math.min(count - 1, Math.floor((1 - minimumY) * count - epsilon))
+
+    if (fromRow > toRow) return null
+
+    // Labels reach up to about 256 px beyond their tile, half a tile, and custom layers up to their reach (at most a
+    // tile); less when overzoomed. Raster tiles have no ring; elevation tiles a thin one, for the slopes at the edge.
+    const reach =
+      type === 'vector'
+        ? Math.max(0.5, this.maximumReachPixelsAt(level) / TILE_SIZE_PIXELS) / 2 ** (level - z)
+        : type === 'raster-dem'
+          ? ELEVATION_RING_REACH_TILES
+          : -1
+
+    return {
+      source,
+      level,
+      z,
+      count,
+      fromColumn,
+      toColumn,
+      fromRow,
+      toRow,
+      regionLeft: minimumX * count,
+      regionRight: maximumX * count,
+      regionTop: (1 - maximumY) * count,
+      regionBottom: (1 - minimumY) * count,
+      reach,
+      bounds,
+    }
   }
 
   protected async loadRegion(key: string, signal: AbortSignal): Promise<RenderTarget> {
@@ -1681,15 +1646,27 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
     // A shader still compiles: every region waits, without placing anything.
     if (this.waitingForCompile) return COMPOSITION_DEFERRED
 
-    const [minimumX = 0, minimumY = 0, maximumX = 0, maximumY = 0] = range
-    const width = maximumX - minimumX
-    const height = maximumY - minimumY
-    const scene = this.scene
+    const draw: RegionDraw = { range, level, tiles, buckets, placed: [], skippedBefore: 0 }
 
     this.heatmap.setLayers(this.summary?.heatmapLayers)
     this.atlas.upload()
     this.featureColors.upload()
     this.imageAtlas.upload()
+    this.addBackground(range, level)
+    const placements = new Map<LoadedBucket, number>()
+
+    for (let order = 0; order < tiles.length; order++) this.placeTileMeshes(draw, order, placements)
+
+    // From here, a draw skipped while its shader compiles (elevation fields included) defers the region.
+    draw.skippedBefore = backgroundDrawsSkipped()
+    this.placeRasterMeshes(renderer, draw, output.width)
+    for (const { mesh, offscreen } of draw.placed) if (offscreen === null) this.scene.add(mesh)
+
+    return this.renderRegion(renderer, compositor, output, draw)
+  }
+
+  /** Adds the style's background colour and pattern at the region's zoom to the region scene. */
+  protected addBackground(range: readonly number[], level: number): void {
     const backgrounds = this.summary?.backgroundByZoom ?? []
     const background = backgrounds[Math.min(level, backgrounds.length - 1)] ?? null
     const patterns = this.summary?.backgroundPatternByZoom ?? []
@@ -1697,84 +1674,100 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
 
     if (background !== null) {
       this.backgroundColor.set(background[0] / 255, background[1] / 255, background[2] / 255, background[3] / 255)
-      scene.add(this.background)
+      this.scene.add(this.background)
     }
 
     if (pattern !== null) {
       this.setBackgroundPattern(pattern, range, level)
-      scene.add(this.backgroundPatternMesh)
+      this.scene.add(this.backgroundPatternMesh)
+    }
+  }
+
+  /** Places one tile's shapes, custom layers and labels in the region. `placements` counts each bucket's placements. */
+  protected placeTileMeshes(draw: RegionDraw, order: number, placements: Map<LoadedBucket, number>): void {
+    const tile = draw.tiles[order]!
+    const loaded = draw.buckets[order]
+
+    if (loaded === null || loaded === undefined) return
+
+    loaded.meshes ??= new BucketMeshes(loaded.bucket, this.shapeMaterials, this.textMaterial)
+    const [minimumX = 0, minimumY = 0, maximumX = 0, maximumY = 0] = draw.range
+    const width = maximumX - minimumX
+    const height = maximumY - minimumY
+    // Tile units (y down from the tile's north edge) to the region's 0 to 1 space (y up), in 64-bit here.
+    const { z, y } = tile.request
+    const tileSize = 1 / 2 ** z
+    // Near the antimeridian at low zooms, one bucket is placed at several columns: each needs its own Mesh.
+    const placement = placements.get(loaded) ?? 0
+
+    placements.set(loaded, placement + 1)
+    const place = (source: Mesh, renderOrder: number, offscreen: CustomLayerType | null = null, layerId?: string) => {
+      const mesh = loaded.meshes!.placement(source, placement)
+
+      mesh.position.set((tile.column * tileSize - minimumX) / width, (1 - y * tileSize - minimumY) / height, 0)
+      mesh.scale.set(tileSize / width / TILE_EXTENT, -tileSize / height / TILE_EXTENT, 1)
+      mesh.renderOrder = renderOrder
+      draw.placed.push({ mesh, renderOrder, offscreen, ...(layerId !== undefined ? { layerId } : {}) })
+
+      return mesh
     }
 
-    const placements = new Map<LoadedBucket, number>()
-    const placed: PlacedMesh[] = []
+    if (!tile.textOnly) for (const { group, mesh } of loaded.meshes.shapes) place(mesh, group * 10_000 + order)
 
-    tiles.forEach((tile, order) => {
-      const loaded = buckets[order]
+    this.placeCustomLayers(loaded.meshes, tile, draw.level, (mesh, group, type, layerId) =>
+      place(mesh, group * 10_000 + order, type.definition.offscreen === undefined ? null : type, layerId),
+    )
 
-      if (loaded === null || loaded === undefined) return
+    if (loaded.meshes.text !== null) place(loaded.meshes.text, 100_000_000 + order)
+  }
 
-      loaded.meshes ??= new BucketMeshes(loaded.bucket, this.shapeMaterials, this.textMaterial)
-      // Tile units (y down from the tile's north edge) to the region's 0 to 1 space (y up), in 64-bit here.
-      const { z, y } = tile.request
-      const tileSize = 1 / 2 ** z
-      // Near the antimeridian at low zooms, one bucket is placed at several columns: each needs its own Mesh.
-      const placement = placements.get(loaded) ?? 0
+  /** Places a tile's custom layer meshes with `place`, with their material and per-layer values. */
+  protected placeCustomLayers(
+    meshes: BucketMeshes,
+    tile: RegionTile,
+    level: number,
+    place: (mesh: Mesh, group: number, type: CustomLayerType, layerId: string) => Mesh,
+  ): void {
+    for (const { layerId, layerType, group, mesh } of meshes.custom) {
+      const type = this.getCustomLayerType(layerType)
 
-      placements.set(loaded, placement + 1)
-      const place = (source: Mesh, renderOrder: number, offscreen: CustomLayerType | null = null, layerId?: string) => {
-        const mesh = loaded.meshes!.placement(source, placement)
+      // Ring tiles only draw the layers that reach past their tile.
+      if (type === null || (tile.textOnly && (type.definition.maximumReachPixels ?? 0) === 0)) continue
 
-        mesh.position.set((tile.column * tileSize - minimumX) / width, (1 - y * tileSize - minimumY) / height, 0)
-        mesh.scale.set(tileSize / width / TILE_EXTENT, -tileSize / height / TILE_EXTENT, 1)
-        mesh.renderOrder = renderOrder
-        placed.push({ mesh, renderOrder, offscreen, ...(layerId !== undefined ? { layerId } : {}) })
+      const drawn = place(mesh, group, type, layerId)
 
-        return mesh
-      }
+      drawn.material = type.material!
+      setCustomLayerDrawValues(drawn, tile.request.z, level)
+      type.prepareDraw?.(drawn, layerId, level)
+    }
+  }
 
-      if (!tile.textOnly) for (const { group, mesh } of loaded.meshes.shapes) place(mesh, group * 10_000 + order)
-
-      for (const { layerId, layerType, group, mesh } of loaded.meshes.custom) {
-        const type = this.getCustomLayerType(layerType)
-
-        // Ring tiles only draw the layers that reach past their tile.
-        if (type === null || (tile.textOnly && (type.definition.maximumReachPixels ?? 0) === 0)) continue
-
-        const drawn = place(mesh, group * 10_000 + order, type.definition.offscreen === undefined ? null : type, layerId)
-
-        drawn.material = type.material!
-        setCustomLayerDrawValues(drawn, z, level)
-        type.prepareDraw?.(drawn, layerId, level)
-      }
-
-      if (loaded.meshes.text !== null) place(loaded.meshes.text, 100_000_000 + order)
-    })
+  /** Places the raster, hillshade and colour relief layers; elevation fields render into their own targets now. */
+  protected placeRasterMeshes(renderer: WebGPURenderer, draw: RegionDraw, resolution: number): void {
     const rasterTiles: RasterRegionTile[] = []
 
-    tiles.forEach((tile, order) => {
-      const raster = buckets[order]?.bucket.raster
+    for (const [order, tile] of draw.tiles.entries()) {
+      const raster = draw.buckets[order]?.bucket.raster
 
       if (raster != null) rasterTiles.push({ request: tile.request, column: tile.column, textOnly: tile.textOnly, order, raster })
-    })
-    // From here, a draw skipped while its shader compiles (elevation fields included) defers the region.
-    const skippedBefore = backgroundDrawsSkipped()
-    const rasterLayers = this.summary?.rasterLayers ?? []
-
-    if (rasterLayers.length > 0 && rasterTiles.length > 0) {
-      // Elevation fields render into their own targets now, before the region pass.
-      for (const { mesh, renderOrder } of this.rasterLayers.prepareRegion(renderer, {
-        range,
-        level,
-        resolution: output.width,
-        layers: rasterLayers,
-        tiles: rasterTiles,
-      })) {
-        mesh.renderOrder = renderOrder
-        placed.push({ mesh, renderOrder, offscreen: null })
-      }
     }
 
-    for (const { mesh, offscreen } of placed) if (offscreen === null) scene.add(mesh)
+    const rasterLayers = this.summary?.rasterLayers ?? []
+
+    if (rasterLayers.length === 0 || rasterTiles.length === 0) return
+
+    const { range, level } = draw
+
+    for (const { mesh, renderOrder } of this.rasterLayers.prepareRegion(renderer, { range, level, resolution, layers: rasterLayers, tiles: rasterTiles })) {
+      mesh.renderOrder = renderOrder
+      draw.placed.push({ mesh, renderOrder, offscreen: null })
+    }
+  }
+
+  /** Renders the region scene into the output, through the scratch target; defers when a shader still compiles. */
+  protected renderRegion(renderer: WebGPURenderer, compositor: ImageryCompositor, output: RenderTarget, draw: RegionDraw): void | typeof COMPOSITION_DEFERRED {
+    const { scene } = this
+    const { placed } = draw
 
     try {
       if (scene.children.length > 0 || placed.length > 0) {
@@ -1782,10 +1775,10 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
         const scratch = this.getScratch(output.width)
 
         renderer.setRenderTarget(scratch)
-        if (placed.some(entry => entry.offscreen !== null)) this.renderWithOffscreenLayers(renderer, scratch, placed, level)
+        if (placed.some(entry => entry.offscreen !== null)) this.renderWithOffscreenLayers(renderer, scratch, placed, draw.level)
         else renderer.render(scene, this.camera)
 
-        if (backgroundDrawsSkipped() !== skippedBefore) {
+        if (backgroundDrawsSkipped() !== draw.skippedBefore) {
           this.waitForCompile(compositor)
 
           return COMPOSITION_DEFERRED // the output keeps what it held
@@ -1871,7 +1864,7 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
 
     try {
       renderer.autoClear = true
-      for (const [group, { type, layerId, meshes }] of [...passes].sort(([a], [b]) => a - b)) {
+      for (const [group, { type, layerId, meshes }] of [...passes].sort(([first], [second]) => first - second)) {
         below(group * 10_000)
         this.layerScene.clear()
         for (const mesh of meshes) this.layerScene.add(mesh)
@@ -1956,6 +1949,153 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
   }
 }
 
+/** Shape materials by bucket kind: with or without patterns, with or without colour slots, sharp or blurred. */
+const createOverlayShapeMaterials = (featureColors: FeatureColorTexture, imageAtlas: ImageAtlasTexture): ShapeMaterials => ({
+  plain: createShapeMaterial(),
+  slotted: createShapeMaterial(featureColors),
+  patterned: createPatternShapeMaterial(imageAtlas),
+  slottedPatterned: createPatternShapeMaterial(imageAtlas, featureColors),
+  blurred: {
+    plain: createShapeMaterial(undefined, { blurred: true }),
+    slotted: createShapeMaterial(featureColors, { blurred: true }),
+    patterned: createPatternShapeMaterial(imageAtlas, undefined, { blurred: true }),
+    slottedPatterned: createPatternShapeMaterial(imageAtlas, featureColors, { blurred: true }),
+  },
+})
+
+/** A quad over the whole region (0 to 1), drawn before the tiles at `renderOrder`. */
+const createRegionQuad = (material: Material, renderOrder: number): Mesh => {
+  const mesh = new Mesh(new PlaneGeometry(1, 1), material)
+
+  mesh.position.set(0.5, 0.5, 0)
+  mesh.renderOrder = renderOrder
+  mesh.frustumCulled = false
+
+  return mesh
+}
+
+/** The sources whose tiles a style change processes again: vector sources, and raster sources that changed. */
+const sourcesToRebuild = (result: StyleUpdateResult, previous: MapStyleSummary | null): Set<string> => {
+  // A raster tile does not depend on the style's layers: their changes redraw it. It is fetched again only when
+  // its source changed (`setStyle`, or removed and added back).
+  const rasterSource = (id: string, summary: MapStyleSummary | null) =>
+    summary?.sources.find(source => source.id === id && (source.type ?? 'vector') !== 'vector')
+
+  return new Set(
+    result.rebuiltSources.filter(id => {
+      const before = rasterSource(id, previous)
+      const after = rasterSource(id, result.summary)
+
+      return (before === undefined && after === undefined) || JSON.stringify(before) !== JSON.stringify(after)
+    }),
+  )
+}
+
+/** The sources whose regions a style change redraws without processing their tiles again. */
+const sourcesToRedraw = (result: StyleUpdateResult, previous: MapStyleSummary | null, rebuilt: ReadonlySet<string>): Set<string> => {
+  const redrawn = new Set(result.rebuiltSources.filter(id => !rebuilt.has(id)))
+  // A raster layer added, removed, moved, hidden or repainted redraws only the regions drawing its source, before
+  // or after the change.
+  const rasterLayersBefore = new Map((previous?.rasterLayers ?? []).map(layer => [layer.id, layer]))
+  const rasterLayersAfter = new Map((result.summary.rasterLayers ?? []).map(layer => [layer.id, layer]))
+
+  for (const [id, layer] of [...rasterLayersBefore, ...rasterLayersAfter]) {
+    if (JSON.stringify(rasterLayersBefore.get(id)) !== JSON.stringify(rasterLayersAfter.get(id))) redrawn.add(layer.source)
+  }
+
+  return redrawn
+}
+
+/** Whether every region draws differently after a style change: its background or its sources changed. */
+const everyRegionChanged = (previous: MapStyleSummary | null, summary: MapStyleSummary): boolean => {
+  const changed = (pick: (summary: MapStyleSummary) => unknown) => previous === null || JSON.stringify(pick(previous)) !== JSON.stringify(pick(summary))
+
+  return changed(value => value.backgroundByZoom) || changed(value => value.backgroundPatternByZoom) || changed(value => value.sources)
+}
+
+/** One region draw: what it places, and the count of skipped draws before its first compiled pass. */
+interface RegionDraw {
+  range: readonly number[]
+  level: number
+  tiles: readonly RegionTile[]
+  buckets: readonly LoadedBucket[]
+  placed: PlacedMesh[]
+  skippedBefore: number
+}
+
+/** The tiles of one source a region reads, in tile columns and rows at the source's zoom `z`. */
+interface SourceTileWindow {
+  source: MapStyleSourceSummary
+  level: number
+  z: number
+  count: number
+  fromColumn: number
+  toColumn: number
+  fromRow: number
+  toRow: number
+  /** The region's edges in tiles. */
+  regionLeft: number
+  regionRight: number
+  regionTop: number
+  regionBottom: number
+  /** How far from the region ring tiles are read, in tiles; negative for none. */
+  reach: number
+  bounds: MercatorRectangle[] | null
+}
+
+/** Whether a tile is one the region covers, not one of its ring. */
+const insideRegion = (tileWindow: SourceTileWindow, column: number, row: number): boolean => {
+  return column >= tileWindow.fromColumn && column <= tileWindow.toColumn && row >= tileWindow.fromRow && row <= tileWindow.toRow
+}
+
+/** Whether a ring tile lies further from the region than the window's reach: it is skipped. */
+const ringTileOutOfReach = (tileWindow: SourceTileWindow, column: number, row: number): boolean => {
+  const gapX = Math.max(column - tileWindow.regionRight, tileWindow.regionLeft - (column + 1), 0)
+  const gapY = Math.max(row - tileWindow.regionBottom, tileWindow.regionTop - (row + 1), 0)
+
+  return gapX > tileWindow.reach || gapY > tileWindow.reach
+}
+
+/** Adds the window's tiles under the region, or the ring around it (`textOnly`), skipping those outside the source's bounds. */
+const addWindowTiles = (tiles: RegionTile[], tileWindow: SourceTileWindow, textOnly: boolean): void => {
+  const { source, z, count, fromColumn, toColumn, fromRow, toRow, bounds } = tileWindow
+  const type = source.type ?? 'vector'
+  const ring = textOnly ? 1 : 0
+
+  for (let column = fromColumn - ring; column <= toColumn + ring; column++) {
+    for (let row = Math.max(0, fromRow - ring); row <= Math.min(count - 1, toRow + ring); row++) {
+      if (textOnly && (insideRegion(tileWindow, column, row) || ringTileOutOfReach(tileWindow, column, row))) continue
+
+      // Columns wrap at the antimeridian: the same tile can be placed at several columns (low zooms).
+      const x = ((column % count) + count) % count
+
+      if (bounds !== null && !tileOverlaps(x, row, z, bounds)) continue
+
+      // A raster tile is the same image at every zoom it is drawn at: one bucket for all of them.
+      const request: TileRequest = { sourceId: source.id, x, y: row, z, zoom: type === 'vector' ? tileWindow.level : z }
+
+      tiles.push({ key: bucketKey(request), request, column, textOnly })
+    }
+  }
+}
+
+/** The bounds of a query's geometry. */
+const geometryBounds = (geometry: readonly MercatorPoint[]): Box => {
+  let minimumX = Infinity
+  let minimumY = Infinity
+  let maximumX = -Infinity
+  let maximumY = -Infinity
+
+  for (const { x, y } of geometry) {
+    minimumX = Math.min(minimumX, x)
+    minimumY = Math.min(minimumY, y)
+    maximumX = Math.max(maximumX, x)
+    maximumY = Math.max(maximumY, y)
+  }
+
+  return { minimumX, minimumY, maximumX, maximumY }
+}
+
 /** `@2x` sprites on high-density screens, as MapLibre does. */
 const defaultSpritePixelRatio = (): number => {
   return typeof devicePixelRatio === 'number' && devicePixelRatio > 1 ? 2 : 1
@@ -2003,11 +2143,11 @@ const parseBucketKey = (key: string): TileRequest => {
 }
 
 /** Rejects with the signal's reason as soon as it aborts, without waiting for the promise. */
-const abortable = <T>(promise: Promise<T>, signal: AbortSignal): Promise<T> => {
-  if (signal.aborted) return Promise.reject(signal.reason)
+const abortable = <Value>(promise: Promise<Value>, signal: AbortSignal): Promise<Value> => {
+  if (signal.aborted) return Promise.reject(signal.reason as Error)
 
   return new Promise((resolve, reject) => {
-    const onAbort = () => reject(signal.reason)
+    const onAbort = () => reject(signal.reason as Error)
 
     signal.addEventListener('abort', onAbort, { once: true })
     promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort))
