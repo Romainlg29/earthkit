@@ -223,14 +223,15 @@ export class SymbolPlacement {
    * dropped. Returns true while any opacity is still changing.
    */
   fade(deltaSeconds: number): boolean {
-    this.fadeStep = this.fadeDurationSeconds > 0 ? Math.max(0, deltaSeconds) / this.fadeDurationSeconds : Infinity
+    this.fadeStep[0] = this.fadeDurationSeconds > 0 ? (deltaSeconds > 0 ? deltaSeconds : 0) / this.fadeDurationSeconds : Infinity
     this.fadeChanging = false
     this.fades.forEach(this.advanceFades)
     return this.fadeChanging
   }
 
   // `forEach` with callbacks made once, not `for…of` over the map: iterating a map allocates every call, and these run every frame.
-  protected fadeStep = 0
+  /** In a typed array: a number kept in an object's field is boxed on the heap again each time it changes. */
+  protected readonly fadeStep = new Float64Array(1)
   protected fadeChanging = false
 
   protected readonly clearTargets = (list: SymbolFade[]): void => {
@@ -238,7 +239,7 @@ export class SymbolPlacement {
   }
 
   protected readonly advanceFades = (list: SymbolFade[], key: string): void => {
-    const step = this.fadeStep
+    const step = this.fadeStep[0]!
     for (let index = list.length - 1; index >= 0; index--) {
       const fade = list[index]!
       if (fade.target === 1) fade.opacity = Math.min(1, fade.opacity + step)
@@ -378,7 +379,12 @@ function distanceBetween(a: { xPixels: number; yPixels: number }, b: { xPixels: 
 
 /** Placement order: see `place`. A hidden label (fading out) goes after the rest, so the same label from another tile that fits takes its fade. */
 function compareCandidates(a: PlacementCandidate, b: PlacementCandidate): number {
-  return b.layerIndex - a.layerIndex || a.sortKey - b.sortKey || Number(a.hidden) - Number(b.hidden) || visibleRank(b.match) - visibleRank(a.match) || a.order - b.order
+  return b.layerIndex - a.layerIndex || a.sortKey - b.sortKey || Number(a.hidden) - Number(b.hidden) || visibleRank(b.match) - visibleRank(a.match) || a.order - b.order || a.xPixels - b.xPixels || a.yPixels - b.yPixels || compareKeys(a.key, b.key)
+}
+
+/** Last tie-break: `order` repeats for a tile with 1,024 labels or more, and a heapsort, unlike `Array.sort`, does not keep ties in input order. */
+function compareKeys(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0
 }
 
 function visibleRank(fade: SymbolFade | null): number {

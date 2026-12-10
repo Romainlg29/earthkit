@@ -284,7 +284,7 @@ export class Earth extends Group<EarthEventMap> {
   /** Anchors made by `createGeographicAnchor`, placed for the morph every frame. */
   protected readonly anchors = new Set<GeographicAnchor>()
   protected readonly events = new EarthEventTracker()
-  protected readonly frameState: EarthFrameState = { cameraMoved: false, busy: false }
+  protected readonly frameState: EarthFrameState = { cameraMoved: false, busy: false, view: undefined }
   protected readonly cameraMotion = new CameraMotionDetector()
   protected readonly viewportSize = new Vector2()
   protected readonly imagery = new Set<Imagery>()

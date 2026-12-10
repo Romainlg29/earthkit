@@ -300,6 +300,7 @@ export class ImageryCompositor {
 
   /** Rejects every queued composition and frees the compositor's own GPU resources. */
   dispose(): void {
+    this.frameTasks.fill(undefined)
     this.frameTaskCount = 0
     for (const job of [...this.waitedQueue.splice(0), ...this.recompositionQueue.splice(0), ...this.preloadQueue.splice(0)]) {
       this.settle(job)

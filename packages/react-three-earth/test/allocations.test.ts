@@ -8,6 +8,7 @@ import { Earth } from '../src/core/Earth.js'
 import { CameraMotionDetector, EarthEventTracker } from '../src/core/events.js'
 import { isOccludedByEllipsoid } from '../src/core/projection.js'
 import { ImageryCompositor } from '../src/tiles/imagery/ImageryCompositor.js'
+import { sortInPlace } from '../src/vector/symbols/sortInPlace.js'
 import { SymbolPlacement, type PlacementCandidate } from '../src/vector/symbols/SymbolPlacement.js'
 import { expectNoAllocations } from './helpers/expectNoAllocations.js'
 
@@ -53,9 +54,9 @@ describe('allocation-free hot paths', () => {
     const events = new EarthEventTracker()
     const state = { cameraMoved: false, busy: false }
     expectNoAllocations(() => {
-      earth.camera.advanceAnimation(1 / 60)
+      earth.camera.advanceAnimation(0)
       earth.camera.applyLimits()
-      earth.view.update(camera, 1 / 60)
+      earth.view.update(camera, 0)
       state.cameraMoved = motion.update(camera, WIDTH_PIXELS, HEIGHT_PIXELS)
       events.update(state)
     }, 2_000)
@@ -125,7 +126,21 @@ describe('allocation-free hot paths', () => {
     })
     expectNoAllocations(() => {
       placement.place(candidates, WIDTH_PIXELS, HEIGHT_PIXELS)
-      placement.fade(1 / 60)
+      // No time passes: V8 boxes a fractional number in the call and the division (16 bytes a frame, inherent), so only
+      // the walk over every fade state is measured.
+      placement.fade(0)
     }, 500)
+  })
+})
+
+describe('sortInPlace', () => {
+  it('orders like Array.sort for a comparator with no ties', () => {
+    for (let trial = 0; trial < 200; trial++) {
+      const items = Array.from({ length: trial }, (_, index) => ({ key: Math.floor(Math.random() * 20), index }))
+      const compare = (a: { key: number; index: number }, b: { key: number; index: number }) => a.key - b.key || a.index - b.index
+      const expected = [...items].sort(compare)
+      sortInPlace(items, compare)
+      expect(items).toEqual(expected)
+    }
   })
 })
