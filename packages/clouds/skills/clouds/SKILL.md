@@ -49,18 +49,22 @@ them and the camera. Without an atmosphere they are drawn white, as on a map.
 ## Setup
 
 ```tsx
-import { Atmosphere, Earth, QuantizedMeshSource, Terrain } from '@earthkit/globe/react'
+import { Atmosphere, Earth, EarthProvider, QuantizedMeshSource, Terrain } from '@earthkit/globe/react'
 import { Clouds } from '@earthkit/clouds/react'
 
 export function Globe({ url }: { url: string }) {
   return (
-    <Earth>
-      <Terrain>
-        <QuantizedMeshSource url={url} />
-      </Terrain>
-      <Atmosphere />
-      <Clouds />
-    </Earth>
+    <EarthProvider>
+      <Canvas>
+        <Earth>
+          <Terrain>
+            <QuantizedMeshSource url={url} />
+          </Terrain>
+          <Atmosphere />
+          <Clouds />
+        </Earth>
+      </Canvas>
+    </EarthProvider>
   )
 }
 ```
@@ -100,7 +104,7 @@ export function Weather() {
   opaque clouds with grey bases. Default 1.
 - `windMetersPerSecond`: carries the clouds eastward (negative westward) and slowly reshapes them. Default 0. Non-zero
   keeps frames coming while the clouds show, on hosts that render on demand.
-- `windFollowsDate`: the wind also blows by the `<Earth date>` as it changes, so scrubbing the time of day carries the
+- `windFollowsDate`: the wind also blows by the `<EarthProvider date>` as it changes, so scrubbing the time of day carries the
   clouds as far as the wind would in that time, and back again to the same sky. Between changes they drift by frame
   time, which the next change takes into account (a clock ticking every second moves them at the wind's speed). A jump
   of days draws an unrelated sky. Default true; false drifts by frame time only.
@@ -283,12 +287,12 @@ the layer (`CLOUD_FADE_END_METERS` to `CLOUD_FADE_START_METERS`), above or below
 ### HIGH: A new `Clouds` every render
 
 ```tsx
-import { Earth } from '@earthkit/globe/react'
+import { EarthProvider } from '@earthkit/globe/react'
 import { Clouds } from '@earthkit/clouds'
 
 // Wrong: a new plugin (and shader) on every render
 export function Wrong() {
-  return <Earth plugins={[new Clouds()]} />
+  return <EarthProvider plugins={[new Clouds()]}>…</EarthProvider>
 }
 ```
 

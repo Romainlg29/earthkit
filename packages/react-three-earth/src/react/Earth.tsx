@@ -1,58 +1,12 @@
 import { useFrame, useThree } from '@react-three/fiber/extension'
-import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { use, useCallback, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import type { WebGPURenderer } from 'three/webgpu'
 
-import { Earth as EarthImpl } from '../core/Earth.js'
-import type { CameraLimits } from '../core/cameraLimits.js'
-import type { MapViewChange } from '../core/EarthCamera.js'
-import type { EarthPlugin } from '../plugins/plugin.js'
-import type { ViewMode } from '../view/ViewMorph.js'
 import { EarthContext, usePointerElement } from './context.js'
+import { markConnected, markDisconnected } from './earthConnection.js'
 import { RenderPipelineClaimContext, RenderPipelineHost } from './RenderPipeline.js'
-import { useWarnWhenInitialPropChanges } from './initialProps.js'
-import { useInstance } from './useInstance.js'
 
 export interface EarthProps {
-  /** Drives the sun, moon and stars. Default: now, fixed at mount. */
-  date?: Date
-  /**
-   * `'3d'` shows the globe, `'2d'` a flat Web Mercator map of the same terrain and imagery. Changing it
-   * morphs between them over `viewTransitionSeconds`; the first value applies at once. Default: the first map
-   * style's root `projection` (`'mercator'` is `'2d'`), else '3d'.
-   */
-  view?: ViewMode
-  /** Length of the globe-to-map transition, in which the map unrolls off the globe. Default: 1.8. */
-  viewTransitionSeconds?: number
-  /**
-   * Where the camera starts, applied on the first frame (`earth.camera.jumpTo`). Read once at mount (a change warns in development; remount
-   * with a `key` to start from a new one); move the camera afterwards with `useEarthCamera()`. Default: the first map style's root `center`, `zoom`, `bearing`
-   * and `pitch` when it loads, if nothing moved the camera before; otherwise the camera stays where it is.
-   * @example <Earth initialView={{ longitudeDegrees: 2.35, latitudeDegrees: 48.86, zoom: 11, pitchDegrees: -60 }}>
-   */
-  initialView?: MapViewChange
-  /**
-   * Bounds the camera stays within (`earth.camera.setLimits`): zoom, tilt from looking straight down, and the box the
-   * centre of the screen stays in. Compared by value, so an inline object is fine. Default: none.
-   * @example <Earth cameraLimits={{ minimumZoom: 4, maximumZoom: 16, maximumTiltDegrees: 60 }}>
-   */
-  cameraLimits?: CameraLimits
-  /**
-   * Whether markers and popups get the built-in look: the popup's font, colours, box, tip and close button,
-   * the focus rings (the default pin keeps its shape and `--earthkit-marker-color`). False leaves them unstyled
-   * apart from what places them, for an app that brings its own CSS
-   * (target `.earthkit-marker`, `.earthkit-popup`, `.earthkit-popup-content`, …). With it on, restyle through
-   * the same classes or the `--earthkit-popup-*` and `--earthkit-marker-color` CSS variables. Read once at mount.
-   * Default: true.
-   */
-  defaultOverlayStyles?: boolean
-  /**
-   * Plugins to install (`earth.addPlugin`). Compared by identity: create the array once, outside render or
-   * in a `useMemo`, or every render reinstalls them. When the array changes, plugins in both arrays stay
-   * installed; new ones are installed and dropped ones removed. Default: none.
-   * @example const plugins = [sdfShapes()]  // module scope
-   * <Earth plugins={plugins}>…</Earth>
-   */
-  plugins?: readonly EarthPlugin[]
   /**
    * Whether `<Earth>` sets the canvas's render pipeline for plugins' render passes (`earth.renderPasses`)
    * while no `<Atmosphere>` or `<EarthRenderPipelineHost>` does, and only while passes are registered. False
@@ -64,24 +18,36 @@ export interface EarthProps {
 }
 
 /**
- * The root of a map. Its children render in the scene's own frame, which is Earth-centred, Earth-fixed
- * (ECEF) metres.
+ * The map's root inside `<Canvas>`: connects the `<EarthProvider>`'s instance to the canvas's renderer, scene, pointer
+ * and frame loop. Its children render in the scene's own frame, which is Earth-centred, Earth-fixed (ECEF) metres.
+ * Throws outside an `<EarthProvider>`.
  *
-  * Everything else (`<Terrain>`, `<Imagery>`, `<Atmosphere>`, `<EarthControls>`) goes inside it. */
-export function Earth({ date, view, viewTransitionSeconds, initialView, cameraLimits, defaultOverlayStyles, plugins, renderPipeline = true, children }: EarthProps) {
+ * Everything else (`<Terrain>`, `<Imagery>`, `<Atmosphere>`, `<EarthControls>`) goes inside it.
+ * @example
+ * <EarthProvider>
+ *   <Canvas>
+ *     <Earth>
+ *       <Terrain>…</Terrain>
+ *     </Earth>
+ *   </Canvas>
+ * </EarthProvider>
+ */
+export function Earth({ renderPipeline = true, children }: EarthProps) {
+  const earth = use(EarthContext)
+  if (earth === null) throw new Error('<Earth> must sit inside <EarthProvider>, outside <Canvas>: wrap the canvas in <EarthProvider>.')
   const renderer = useThree(state => state.renderer) as unknown as WebGPURenderer
   const scene = useThree(state => state.scene)
   const invalidate = useThree(state => state.invalidate)
   const domElement = usePointerElement()
   const canvas = useThree(state => state.renderer.domElement) as HTMLElement
-  const earth = useInstance(() => new EarthImpl({ date, view, initialView, cameraLimits, defaultOverlayStyles }), [])
-  useWarnWhenInitialPropChanges('Earth', 'initialView', initialView)
 
   useLayoutEffect(() => {
     earth.connect(renderer)
     scene.add(earth)
+    markConnected(earth)
     return () => {
       scene.remove(earth)
+      markDisconnected(earth)
     }
   }, [earth, renderer, scene])
 
@@ -91,59 +57,12 @@ export function Earth({ date, view, viewTransitionSeconds, initialView, cameraLi
     return () => earth.detachPointerEvents()
   }, [earth, domElement, canvas])
 
-  // By value: an inline object does not reset the limits on every render.
-  // The constructor applied the first value; the key holds every value the closure reads.
-  const cameraLimitsKey = JSON.stringify(cameraLimits ?? {})
-  const appliedCameraLimitsKey = useRef(cameraLimitsKey)
-  useLayoutEffect(() => {
-    if (appliedCameraLimitsKey.current === cameraLimitsKey) return
-    appliedCameraLimitsKey.current = cameraLimitsKey
-    earth.camera.setLimits(cameraLimits ?? {})
-  }, [earth, cameraLimitsKey])
-
-  useLayoutEffect(() => {
-    if (date !== undefined) earth.date = date
-  }, [earth, date])
-
-  useLayoutEffect(() => {
-    // Without `view`, the style's root `projection` (or the globe) stands.
-    if (view === undefined) return
-    earth.setView(view, { durationSeconds: viewTransitionSeconds })
-    invalidate()
-  }, [earth, view, viewTransitionSeconds, invalidate])
-
   useLayoutEffect(() => {
     // With frameloop="demand", changes made between frames (earth.camera.jumpTo, flyTo) still get drawn.
     const listener = () => invalidate()
     earth.addEventListener('framerequest', listener)
     return () => earth.removeEventListener('framerequest', listener)
   }, [earth, invalidate])
-
-  // Plugins kept from one array to the next stay installed, with their state; only those added or dropped change.
-  const installedPlugins = useRef<EarthPlugin[]>([])
-  useLayoutEffect(() => {
-    const next = plugins ?? []
-    const installed = installedPlugins.current
-    for (const plugin of [...installed].reverse()) if (!next.includes(plugin)) earth.removePlugin(plugin)
-    const kept = installed.filter(plugin => next.includes(plugin))
-    try {
-      for (const plugin of next) {
-        if (kept.includes(plugin)) continue
-        earth.addPlugin(plugin)
-        kept.push(plugin)
-      }
-    } finally {
-      // A plugin that throws is not listed: those installed before it are still removed at unmount.
-      installedPlugins.current = kept
-    }
-  }, [earth, plugins])
-  useLayoutEffect(
-    () => () => {
-      for (const plugin of [...installedPlugins.current].reverse()) earth.removePlugin(plugin)
-      installedPlugins.current = []
-    },
-    [earth],
-  )
 
   // Without an <Atmosphere> (or another claimant) in charge of the render pipeline, render passes still need
   // one: host it here, only while passes are registered (otherwise R3F renders the scene directly, as before).
@@ -164,11 +83,9 @@ export function Earth({ date, view, viewTransitionSeconds, initialView, cameraLi
   )
 
   return (
-    <EarthContext value={earth}>
-      <RenderPipelineClaimContext value={claimRenderPipeline}>
-        {children}
-        {renderPipeline && renderPipelineClaims === 0 && renderPassCount > 0 ? <RenderPipelineHost /> : null}
-      </RenderPipelineClaimContext>
-    </EarthContext>
+    <RenderPipelineClaimContext value={claimRenderPipeline}>
+      {children}
+      {renderPipeline && renderPipelineClaims === 0 && renderPassCount > 0 ? <RenderPipelineHost /> : null}
+    </RenderPipelineClaimContext>
   )
 }

@@ -16,7 +16,7 @@ export interface AttributionSegment {
 }
 
 /** Longest attribution kept, in characters: credits are a line of text, and tile metadata is untrusted. */
-export const MAXIMUM_ATTRIBUTION_LENGTH = 2048
+const MAXIMUM_ATTRIBUTION_LENGTH = 2048
 
 /** Trims, caps at `MAXIMUM_ATTRIBUTION_LENGTH`, drops empty strings and de-duplicates (whitespace-insensitively), keeping the first of each. */
 export function normalizeAttributions(input: AttributionInput | readonly AttributionInput[]): string[] {

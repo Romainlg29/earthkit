@@ -73,7 +73,7 @@ const COMPARISONS: Record<string, (a: Value, b: Value) => boolean> = {
 const SUPPORTED = `a number, [minimum, maximum], inputs ${SCATTER_INPUTS.map(name => `["${name}"]`).join(', ')}, ["random"], ["random", key], ["get", name]; operators + - * / % ^ min max ${Object.keys(MATH_UNARY).join(' ')} ${Object.keys(COMPARISONS).join(' ')} all any ! case match step interpolate`
 
 /** Added to the key of `['random', key]`, so an app's keys never meet the random numbers placement draws itself. */
-export const APP_RANDOM_SALT = 1_000_000
+const APP_RANDOM_SALT = 1_000_000
 
 class ScatterExpressionError extends Error {
   constructor(setting: string, message: string, path: string) {

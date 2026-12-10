@@ -53,7 +53,8 @@ pnpm add @earthkit/controls
 ```tsx
 import { FlyController } from '@earthkit/controls'
 import { useCameraController } from '@earthkit/controls/react'
-import { Earth, EarthControls } from '@earthkit/globe/react'
+import { Earth, EarthProvider, EarthControls } from '@earthkit/globe/react'
+import { Canvas } from '@react-three/fiber'
 
 function Drone() {
   // Made once for this <Earth>; <EarthControls> disposes it.
@@ -64,9 +65,13 @@ function Drone() {
 
 export function App() {
   return (
-    <Earth>
-      <Drone />
-    </Earth>
+    <EarthProvider>
+      <Canvas>
+        <Earth>
+          <Drone />
+        </Earth>
+      </Canvas>
+    </EarthProvider>
   )
 }
 ```

@@ -16,7 +16,7 @@ import { discardOutsideTile } from './VectorTileMeshes.js'
 import { TILE_EXTENT, TILE_SIZE_PIXELS } from './worker/types.js'
 
 /** Per-draw values a custom layer mesh carries, read by its material's tile nodes. */
-export interface CustomLayerDrawValues {
+interface CustomLayerDrawValues {
   pixelsPerTileUnit: number
   zoom: number
 }

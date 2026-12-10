@@ -2,7 +2,7 @@
 // the page mounts, unmounts and mounts again (`window.lifecycle`), counting how often each vanilla instance is disposed.
 import { Canvas } from '@react-three/fiber'
 import { Earth as EarthImpl, Imagery as ImageryImpl, Terrain as TerrainImpl } from '@earthkit/globe'
-import { Earth, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, useEarth } from '@earthkit/globe/react'
+import { Earth, EarthProvider, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, useEarth } from '@earthkit/globe/react'
 import { Vignette } from '@earthkit/postprocessing/react'
 import { useLayoutEffect, useState } from 'react'
 
@@ -47,10 +47,12 @@ export function LifecycleTest() {
     disposals: () => [...disposeCalls.values()],
     imagery: () => currentImagery,
   }
+  // The provider owns the Earth, so unmounting it (not only <Earth>) is what disposes the instance.
+  if (!mounted) return null
   return (
-    <Canvas renderer={{ forceWebGL: new URLSearchParams(location.search).has('webgl') }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={1}>
-      {mounted ? (
-        <Earth initialView={{ longitudeDegrees: -90, latitudeDegrees: 0, heightMeters: 3900, distanceMeters: 40_000, headingDegrees: -40, pitchDegrees: -30 }}>
+    <EarthProvider initialView={{ longitudeDegrees: -90, latitudeDegrees: 0, heightMeters: 3900, distanceMeters: 40_000, headingDegrees: -40, pitchDegrees: -30 }}>
+      <Canvas renderer={{ forceWebGL: new URLSearchParams(location.search).has('webgl') }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={1}>
+        <Earth>
           <Expose />
           <Terrain>
             <QuantizedMeshSource url={`${base}fixtures/terrain/`} />
@@ -60,7 +62,7 @@ export function LifecycleTest() {
           </Imagery>
           <Vignette strength={0.3} />
         </Earth>
-      ) : null}
-    </Canvas>
+      </Canvas>
+    </EarthProvider>
   )
 }

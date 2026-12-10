@@ -31,7 +31,7 @@ const DEFAULT_TRANSITION_SECONDS = 1.8
 /** How far the camera pulls back halfway through a transition, as a share of its distance. */
 const TRANSITION_BREATH = 0.06
 /** Most copies of the world drawn side by side on the flat map. */
-export const MAXIMUM_WORLD_COPIES = 5
+const MAXIMUM_WORLD_COPIES = 5
 const WORLD_WIDTH_METERS = 2 * WEB_MERCATOR_HALF_EXTENT_METERS
 
 /** What the flat map needs from a camera to fit it: a perspective camera's field of view and aspect. */

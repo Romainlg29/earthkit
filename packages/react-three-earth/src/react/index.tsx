@@ -1,4 +1,5 @@
 export { Earth, type EarthProps } from './Earth.js'
+export { EarthProvider, type EarthProviderProps } from './EarthProvider.js'
 export { Terrain, type TerrainProps } from './Terrain.js'
 export { Imagery, type ImageryProps } from './Imagery.js'
 export { Atmosphere, useAtmosphere, type AtmosphereProps } from './Atmosphere.js'

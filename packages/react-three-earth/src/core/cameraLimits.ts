@@ -3,7 +3,7 @@ import { wrapLongitudeDegrees } from './projection.js'
 
 /**
  * Bounds the camera stays within, like MapLibre's `minZoom`, `maxZoom`, `minPitch`, `maxPitch` and `maxBounds`.
- * Fields left out are unlimited. Set them with `earth.camera.setLimits` or `<Earth cameraLimits>`.
+ * Fields left out are unlimited. Set them with `earth.camera.setLimits` or `<EarthProvider cameraLimits>`.
  *
  * Tilt counts from looking straight down (0) towards the horizon (90), as MapLibre's pitch does; `MapView`'s
  * `pitchDegrees` is the same angle minus 90.

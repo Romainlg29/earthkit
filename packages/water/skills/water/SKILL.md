@@ -55,18 +55,21 @@ terrain's geometry stay flat); farther off the wind's roughness stands for them.
 ## Setup
 
 ```tsx
-import { Atmosphere, Earth, QuantizedMeshSource, Terrain } from '@earthkit/globe/react'
+import { Atmosphere, Earth, EarthProvider, QuantizedMeshSource, Terrain } from '@earthkit/globe/react'
+import { Canvas } from '@react-three/fiber'
 import { Water } from '@earthkit/water/react'
 
 export function Globe({ url }: { url: string }) {
   return (
-    <Earth>
-      <Terrain>
-        <QuantizedMeshSource url={url} />
-      </Terrain>
-      <Atmosphere />
-      <Water preset="breeze" />
-    </Earth>
+    <EarthProvider>
+      <Canvas>
+        <Earth>
+          <Terrain><QuantizedMeshSource url={url} /></Terrain>
+          <Atmosphere />
+          <Water preset="breeze" />
+        </Earth>
+      </Canvas>
+    </EarthProvider>
   )
 }
 ```
@@ -474,26 +477,23 @@ material of your own or a legend.
 ### HIGH: No water mask from the terrain source
 
 The plugin shades only where `terrainWaterMask` is above 0. A quantized-mesh server without the `watermask` extension,
-or `waterMask={false}`, or `RasterDemSource seaLevelMeters={null}`, leaves the sea as land. Check with
-`earth.inspect()` that the terrain loaded, and try `RasterDemSource` with its default sea level.
+or `waterMask={false}`, or `RasterDemSource seaLevelMeters={null}`, leaves the sea as land. Check `earth.inspect()`, and
+try `RasterDemSource` with its default sea level.
 
 ### HIGH: A new `Water` every render
 
-`new Water()` inside a component body (or `plugins={[new Water()]}`) installs a new plugin each render. Use
-`<Water>`, or create the plugin once (module level or `useState`).
+`new Water()` in a component body (or `plugins={[new Water()]}`) installs a new plugin each render. Use `<Water>`, or
+create the plugin once.
 
 ### MEDIUM: Expecting a glossy sea without the atmosphere
 
-The sky reflection comes from `<Atmosphere>`'s light. Without it the sea shows only the sun's highlight from the scene's
-lights and looks dark.
+The sky reflection comes from `<Atmosphere>`'s light: without it the sea shows only the scene's lights and looks dark.
 
 ### MEDIUM: Two water plugins
 
-The name (`'water'`) is unique on an earth: a second `Water` throws. Give each its own `name` only if you really
-layer two (they run in registration order; the last wins on water).
+The name (`'water'`) is unique on an earth: a second `Water` throws. Give each its own `name` only to layer two (the last wins).
 
 ## Completion
 
 - The sea shows its own colour over imagery and terrain styles, and the land is unchanged.
-- Under `<Atmosphere>`, the sea reflects the sky and the sun's glint, wider in stronger wind.
-- On the flat map, the sea shows `flatMapColor`.
+- Under `<Atmosphere>`, the sea reflects the sky and the sun's glint, wider in stronger wind; on the flat map it shows `flatMapColor`.

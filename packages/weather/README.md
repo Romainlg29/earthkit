@@ -33,12 +33,16 @@ import { useWeather } from '@earthkit/weather/react'
 function Scene() {
   const weather = useWeather({ preset: 'storm' })
   return (
-    <Earth>
-      <Atmosphere key={weather.atmosphereKey} parameters={weather.atmosphereParameters} heightFog={weather.heightFog} />
-      <Clouds {...weather.clouds} />
-      <Water preset="open-ocean" {...weather.water} />
-      <Precipitation {...weather.precipitation} />
-    </Earth>
+    <EarthProvider>
+      <Canvas>
+        <Earth>
+          <Atmosphere key={weather.atmosphereKey} parameters={weather.atmosphereParameters} heightFog={weather.heightFog} />
+          <Clouds {...weather.clouds} />
+          <Water preset="open-ocean" {...weather.water} />
+          <Precipitation {...weather.precipitation} />
+        </Earth>
+      </Canvas>
+    </EarthProvider>
   )
 }
 ```

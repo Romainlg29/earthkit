@@ -39,7 +39,7 @@ The app renders the search box from the state, and `useGeocoder` hands it the pr
 
 | maplibre-gl-geocoder / mapbox-gl-geocoder | @earthkit/geocoder |
 | --- | --- |
-| `new MaplibreGeocoder(api, { maplibregl })`, `map.addControl(geocoder)` | `new Geocoder({ provider })`, `earth.addPlugin(geocoder)` or `<Earth plugins={[geocoder]}>` |
+| `new MaplibreGeocoder(api, { maplibregl })`, `map.addControl(geocoder)` | `new Geocoder({ provider })`, `earth.addPlugin(geocoder)` or `<EarthProvider plugins={[geocoder]}>` |
 | `forwardGeocode(config)` in `api` | a `GeocoderProvider` (`search`, optional `reverse`), or a bundled one |
 | `localGeocoder` | `new GeoJSONProvider({ features })`, listed first in `provider: [...]` |
 | `geocoder.query('Paris')` | `geocoder.search('Paris')` (no selection) or `geocoder.submit('Paris')` (selects the best) |
@@ -52,7 +52,7 @@ The app renders the search box from the state, and `useGeocoder` hands it the pr
 
 ```tsx
 import { Canvas } from '@react-three/fiber'
-import { Earth, EarthControls, QuantizedMeshSource, Terrain, useInstance } from '@earthkit/globe/react'
+import { Earth, EarthProvider, EarthControls, QuantizedMeshSource, Terrain, useInstance } from '@earthkit/globe/react'
 import { Geocoder, PhotonProvider } from '@earthkit/geocoder'
 import { useGeocoder } from '@earthkit/geocoder/react'
 import { useMemo } from 'react'
@@ -80,14 +80,16 @@ export function App() {
   const plugins = useMemo(() => [geocoder], [geocoder])
   return (
     <>
-      <Canvas>
-        <Earth plugins={plugins}>
-          <Terrain>
-            <QuantizedMeshSource url="https://example.com/terrain/layer.json" />
-          </Terrain>
-          <EarthControls />
-        </Earth>
-      </Canvas>
+      <EarthProvider plugins={plugins}>
+        <Canvas>
+          <Earth>
+            <Terrain>
+              <QuantizedMeshSource url="https://example.com/terrain/layer.json" />
+            </Terrain>
+            <EarthControls />
+          </Earth>
+        </Canvas>
+      </EarthProvider>
       <SearchBox geocoder={geocoder} />
     </>
   )
@@ -274,7 +276,7 @@ that lets users submit fast must wait between them. Keep it off typing, put Phot
 
 ### HIGH: A new `Geocoder` or plugins array every render
 
-`<Earth plugins={[new Geocoder(...)]}>` reinstalls the plugin on each render and loses the query and results. Create
+`<EarthProvider plugins={[new Geocoder(...)]}>` reinstalls the plugin on each render and loses the query and results. Create
 it once (`useMemo`, a ref, or module scope) and keep the array stable.
 
 ### HIGH: Expecting an input or CSS

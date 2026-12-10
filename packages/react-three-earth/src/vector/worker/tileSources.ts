@@ -168,7 +168,7 @@ export function mercatorBoundingBox(x: number, y: number, z: number): [number, n
 }
 
 /** Some servers send gzipped tiles without a Content-Encoding header, so fetch does not unzip them. */
-export async function decompressIfGzipped(bytes: Uint8Array): Promise<Uint8Array> {
+async function decompressIfGzipped(bytes: Uint8Array): Promise<Uint8Array> {
   if (bytes.length < 2 || bytes[0] !== 0x1f || bytes[1] !== 0x8b) return bytes
   const stream = new Blob([bytes as BlobPart]).stream().pipeThrough(new DecompressionStream('gzip'))
   return new Uint8Array(await new Response(stream).arrayBuffer())

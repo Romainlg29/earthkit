@@ -170,7 +170,7 @@ export function patchWeight(longitudeRadians: number, latitudeRadians: number, c
   return smoothstep(threshold - 0.02, threshold + 0.02, noise)
 }
 
-export function smoothstep(edge0: number, edge1: number, value: number): number {
+function smoothstep(edge0: number, edge1: number, value: number): number {
   const t = Math.min(1, Math.max(0, (value - edge0) / (edge1 - edge0)))
   return t * t * (3 - 2 * t)
 }

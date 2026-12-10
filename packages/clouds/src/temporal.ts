@@ -4,7 +4,7 @@ import { Fn, int, getScreenPosition, If, max, min, mix, screenUV, texture, unifo
 import { Node, NodeMaterial, NodeUpdateType, QuadMesh, RendererUtils, type NodeBuilder, type NodeFrame, type TextureNode } from 'three/webgpu'
 
 /** The share of the history kept each frame where it is valid: about the last ten frames count. */
-export const CLOUD_HISTORY_WEIGHT = 0.9
+const CLOUD_HISTORY_WEIGHT = 0.9
 
 /**
  * Where a pixel's clouds are, for reprojecting them into the previous frame: kilometres along its ray (world axes, unit),

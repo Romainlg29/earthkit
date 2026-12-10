@@ -27,12 +27,16 @@ import { Water } from '@earthkit/water/react'
 
 const [water, setWater] = useState<WaterImpl | null>(null)
 
-<Earth>
-  <Water ref={setWater} preset="breeze" />
-  <Boat water={water} lengthMeters={12} beamMeters={4} draftMeters={0.6} longitudeDegrees={-1.29} latitudeDegrees={50.79} speedMetersPerSecond={6}>
-    <primitive object={model} />
-  </Boat>
-</Earth>
+<EarthProvider>
+  <Canvas>
+    <Earth>
+      <Water ref={setWater} preset="breeze" />
+      <Boat water={water} lengthMeters={12} beamMeters={4} draftMeters={0.6} longitudeDegrees={-1.29} latitudeDegrees={50.79} speedMetersPerSecond={6}>
+        <primitive object={model} />
+      </Boat>
+    </Earth>
+  </Canvas>
+</EarthProvider>
 ```
 
 ## Agent skill

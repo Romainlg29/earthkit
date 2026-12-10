@@ -51,13 +51,17 @@ import { Water } from '@earthkit/water/react'
 export function Harbour({ model }: { model: THREE.Object3D }) {
   const [water, setWater] = useState<WaterImpl | null>(null)
   return (
-    <Earth>
-      <Terrain>{/* a source with the sea below 0 m, e.g. RasterDemSource flattenBelowSeaLevel */}</Terrain>
-      <Water ref={setWater} preset="breeze" />
-      <Boat water={water} lengthMeters={12} beamMeters={4} draftMeters={0.6} longitudeDegrees={-1.29} latitudeDegrees={50.79} headingDegrees={90} speedMetersPerSecond={6} rateOfTurnDegreesPerSecond={2}>
-        <primitive object={model} />
-      </Boat>
-    </Earth>
+    <EarthProvider>
+      <Canvas>
+        <Earth>
+          <Terrain>{/* a source with the sea below 0 m, e.g. RasterDemSource flattenBelowSeaLevel */}</Terrain>
+          <Water ref={setWater} preset="breeze" />
+          <Boat water={water} lengthMeters={12} beamMeters={4} draftMeters={0.6} longitudeDegrees={-1.29} latitudeDegrees={50.79} headingDegrees={90} speedMetersPerSecond={6} rateOfTurnDegreesPerSecond={2}>
+            <primitive object={model} />
+          </Boat>
+        </Earth>
+      </Canvas>
+    </EarthProvider>
   )
 }
 ```

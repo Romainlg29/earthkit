@@ -20,7 +20,8 @@ pnpm add -E @earthkit/measure@alpha @earthkit/draw@alpha @earthkit/globe@alpha t
 ```tsx no-check
 import { Measure, formatLength } from '@earthkit/measure'
 import { useMeasureState } from '@earthkit/measure/react'
-import { Earth } from '@earthkit/globe/react'
+import { Canvas } from '@react-three/fiber'
+import { Earth, EarthProvider } from '@earthkit/globe/react'
 
 const measure = new Measure()
 const plugins = [measure]
@@ -32,11 +33,13 @@ function Readout() {
 
 function App() {
   return (
-    <>
+    <EarthProvider plugins={plugins}>
       <button onClick={() => measure.setMode('distance')}>Measure a distance</button>
       <Readout />
-      <Earth plugins={plugins}>{/* sources and layers */}</Earth>
-    </>
+      <Canvas>
+        <Earth>{/* sources and layers */}</Earth>
+      </Canvas>
+    </EarthProvider>
   )
 }
 ```

@@ -49,18 +49,18 @@ straight into each terrain tile's texture on the GPU. Labels, place and road nam
 ## Setup
 
 ```tsx
-import { Earth, Imagery, MapStyleSource, QuantizedMeshSource, Terrain } from '@earthkit/globe/react'
+import { Earth, EarthProvider, Imagery, MapStyleSource, QuantizedMeshSource, Terrain } from '@earthkit/globe/react'
 
 export function VectorMap() {
   return (
-    <Earth>
-      <Terrain>
-        <QuantizedMeshSource url="https://terrain.reearth.land/cesium-mesh/ellipsoid/" />
-      </Terrain>
-      <Imagery>
-        <MapStyleSource url="https://demotiles.maplibre.org/style.json" />
-      </Imagery>
-    </Earth>
+    <EarthProvider>
+      <Canvas>
+        <Earth>
+          <Terrain><QuantizedMeshSource url="https://terrain.reearth.land/cesium-mesh/ellipsoid/" /></Terrain>
+          <Imagery><MapStyleSource url="https://demotiles.maplibre.org/style.json" /></Imagery>
+        </Earth>
+      </Canvas>
+    </EarthProvider>
   )
 }
 ```
@@ -73,12 +73,13 @@ Vanilla: `earth.addImagery(new Imagery({ sources: [new MapStyleSource({ url })] 
 ### Pass a style object, headers or a font
 
 ```tsx
+import type { StyleSpecification } from '@earthkit/globe'
 import { Imagery, MapStyleSource } from '@earthkit/globe/react'
 import { useMemo } from 'react'
 
 export function OwnStyle({ token }: { token: string }) {
   const style = useMemo(
-    () => ({
+    (): StyleSpecification => ({
       version: 8,
       sources: { base: { type: 'vector', url: 'pmtiles://https://example.com/planet.pmtiles' } },
       layers: [
@@ -179,7 +180,7 @@ export function Highlights({ selectedClass }: { selectedClass: string }) {
 
 - Prop changes send only what changed (`setPaintProperty`, `setFilter`, `moveLayer`…). A new `type`,
   `source` or `sourceLayer` replaces the layer where it is. Zoom props are `minimumZoom` / `maximumZoom`.
-- `<StyleLayer>` layers survive `setStyle` and a new `style` prop.
+- `<StyleLayer>` layers survive `setStyle` and a new `style` prop. Props are a union on `type`: `paint`, `layout` and `filter` take the MapLibre style-spec's names and values (`StyleLayerPaint<'fill'>`, `StyleFilter`), and a style document is a `StyleSpecification`. A plugin's layer type is a generic argument: `<StyleLayer<'striped-fill'> type="striped-fill" … />`.
 - Vanilla: `new StyleLayer(options).addTo(source)`, then `layer.update(options)` and `layer.remove()`.
 
 ### App data: `<GeoJsonSource>` (routes, points, clusters)
@@ -482,8 +483,7 @@ A gradient needs the line's progress, which only a `geojson` source with `lineMe
 ### MEDIUM: Unsupported layers
 
 Layers reading a source of the wrong kind (a hillshade on a vector source, a fill on a raster source) are skipped
-with one console warning listing them. `fill-extrusion`
-stands in 3D (`3d-buildings`). Labels (`symbols`, icons not drawn yet, other limits) are in `map-labels`. A layer of a type MapLibre does not define is drawn by the
+with one console warning listing them. `fill-extrusion` stands in 3D (`3d-buildings`). Labels (`symbols`, icons not drawn yet, other limits) are in `map-labels`. A layer of a type MapLibre does not define is drawn by the
 plugin that registers it (`write-a-plugin`); without one, it is skipped with a warning naming the type. Draped layers
 turn with the map, so `*-translate-anchor: 'viewport'` is drawn as `'map'` (warned once per layer).
 

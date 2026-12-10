@@ -7,7 +7,7 @@ const WGS84_E2 = 6.69437999014e-3
 const GRID = 33
 const MAX = 32767
 
-export const FIXTURE_MAX_LEVEL = 14
+const FIXTURE_MAX_LEVEL = 14
 
 /** A deterministic landscape: ridges up to about 4 km, sea level floor. */
 export function fixtureHeightMeters(longitudeDegrees: number, latitudeDegrees: number): number {

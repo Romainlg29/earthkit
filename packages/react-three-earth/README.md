@@ -56,7 +56,7 @@ and `three@0.187.0`.
 ```tsx
 import { Canvas, useThree } from '@react-three/fiber'
 import { prefersWebGLBackend, setCameraView } from '@earthkit/globe'
-import { Atmosphere, AttributionControl, Earth, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain } from '@earthkit/globe/react'
+import { Atmosphere, AttributionControl, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain } from '@earthkit/globe/react'
 import { useLayoutEffect } from 'react'
 
 /** Starts the camera over Mount Fuji. R3F's default camera sits at the centre of the Earth. */
@@ -70,23 +70,25 @@ function InitialView() {
 
 export function App() {
   return (
-    <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ near: 1, far: 1e8 }} dpr={[1, 2]}>
-      <Earth date={new Date('2026-11-22T07:00:00Z')}>
-        <InitialView />
-        <Terrain>
-          <QuantizedMeshSource url="https://terrain.reearth.land/cesium-mesh/ellipsoid/" attribution="Terrain: Re:Earth Terrain, Mapterhorn" />
-        </Terrain>
-        <Imagery>
-          <RasterTileSource
-            url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-            attribution='© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-          />
-        </Imagery>
-        <Atmosphere />
-        <EarthControls />
-        <AttributionControl style={{ position: 'absolute', right: 0, bottom: 0, background: '#fffc' }} />
-      </Earth>
-    </Canvas>
+    <EarthProvider date={new Date('2026-11-22T07:00:00Z')}>
+      <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ near: 1, far: 1e8 }} dpr={[1, 2]}>
+        <Earth>
+          <InitialView />
+          <Terrain>
+            <QuantizedMeshSource url="https://terrain.reearth.land/cesium-mesh/ellipsoid/" attribution="Terrain: Re:Earth Terrain, Mapterhorn" />
+          </Terrain>
+          <Imagery>
+            <RasterTileSource
+              url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+              attribution='© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+            />
+          </Imagery>
+          <Atmosphere />
+          <EarthControls />
+          <AttributionControl style={{ position: 'absolute', right: 0, bottom: 0, background: '#fffc' }} />
+        </Earth>
+      </Canvas>
+    </EarthProvider>
   )
 }
 ```
@@ -145,7 +147,7 @@ renderer.setAnimationLoop(() => {
 
 | React (`@earthkit/globe/react`) | Vanilla (`@earthkit/globe`) | Role |
 | --- | --- | --- |
-| `<Earth date>` | `new Earth({ date })`, `connect`, `update`, `inspect` | root; ECEF metres; drives the sun |
+| `<EarthProvider date>` | `new Earth({ date })`, `connect`, `update`, `inspect` | root; ECEF metres; drives the sun |
 | `<Terrain exaggeration errorTargetPixels memoryBudgetBytes material …>` | `new Terrain({ sources, … })` | the ground, one terrain source; `exaggeration` scales heights |
 | `<QuantizedMeshSource url attribution>` | `new QuantizedMeshSource({ url, attribution })` | quantized-mesh terrain |
 | `<RasterDemSource url encoding attribution>` | `new RasterDemSource({ url, encoding, attribution })` | terrain from raster-dem tiles (Terrarium, Terrain-RGB) |

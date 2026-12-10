@@ -1,4 +1,4 @@
-import type { Earth as EarthImpl, GeographicAnchor, MapStyleSource as MapStyleSourceImpl } from '@earthkit/globe'
+import type { Earth as EarthImpl, GeographicAnchor, MapStyleSource as MapStyleSourceImpl, StyleSpecification } from '@earthkit/globe'
 import { Imagery, MapStyleSource } from '@earthkit/globe/react'
 import { createFoliageMaterial, scatterAttribute, ScatterDensityMap, type Scatter as ScatterImpl } from '@earthkit/scatter'
 import { Scatter, ScatterFeatureSource } from '@earthkit/scatter/react'
@@ -203,8 +203,8 @@ export function ScatterExample() {
   const [mapStyleSource, setMapStyleSource] = useState<MapStyleSourceImpl | null>(null)
   // The land use is a source of the style from the start, so turning on map features finds it loaded; its layer shows
   // the forests faintly only then (a hidden layer still loads the source).
-  const style = useMemo(() => {
-    const base = rasterBasemapStyle() as { sources: Record<string, unknown>; layers: unknown[] }
+  const style = useMemo((): StyleSpecification => {
+    const base = rasterBasemapStyle()
     return {
       ...base,
       sources: { ...base.sources, landuse: { type: 'geojson', data: LANDUSE } },

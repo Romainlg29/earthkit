@@ -79,7 +79,7 @@ export function jonswapConstants(windSpeedMetersPerSecond: number, fetchMeters: 
 }
 
 /** `jonswapSpectrum` with its constants given, for a wind over 0 and `frequency` over 0. */
-export function jonswapSpectrumWith(frequency: number, { peakFrequency, phillips }: JonswapConstants): number {
+function jonswapSpectrumWith(frequency: number, { peakFrequency, phillips }: JonswapConstants): number {
   const gravity = GRAVITY_METERS_PER_SECOND_SQUARED
   const width = frequency <= peakFrequency ? 0.07 : 0.09
   const peakEnhancement = 3.3 ** Math.exp(-((frequency - peakFrequency) ** 2) / (2 * width ** 2 * peakFrequency ** 2))

@@ -36,7 +36,7 @@ export interface SkyLayerDefinition {
 }
 
 /** Checks a definition, throwing an error that states the fix. */
-export function validateSkyLayer(definition: SkyLayerDefinition): void {
+function validateSkyLayer(definition: SkyLayerDefinition): void {
   const { name } = definition
   if (typeof name !== 'string' || name.length === 0) throw new Error('registerSkyLayer: give the sky layer a non-empty `name`.')
   if (typeof definition.radiance !== 'function') {

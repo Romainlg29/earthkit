@@ -42,7 +42,7 @@ Vanilla three.js only needs `@earthkit/globe` and `three@0.187.0`.
 ```tsx
 import { Canvas, useThree } from '@react-three/fiber'
 import { prefersWebGLBackend, setCameraView } from '@earthkit/globe'
-import { Atmosphere, AttributionControl, Earth, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain } from '@earthkit/globe/react'
+import { Atmosphere, AttributionControl, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain } from '@earthkit/globe/react'
 import { useLayoutEffect } from 'react'
 
 function InitialView() {
@@ -56,24 +56,26 @@ function InitialView() {
 
 export function App() {
   return (
-    <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
-      <Earth>
-        <InitialView />
-        <Terrain>
-          <QuantizedMeshSource url="https://terrain.reearth.land/cesium-mesh/ellipsoid/" attribution="Terrain: Re:Earth Terrain, Mapterhorn" />
-        </Terrain>
-        <Imagery>
-          <RasterTileSource
-            url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-            attribution='© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-          />
-        </Imagery>
-        <Atmosphere />
-        <EarthControls />
-        {/* Unstyled: place it yourself (a style or a class of yours) */}
-        <AttributionControl style={{ position: 'absolute', right: 0, bottom: 0, background: '#fffc' }} />
-      </Earth>
-    </Canvas>
+    <EarthProvider>
+      <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
+        <Earth>
+          <InitialView />
+          <Terrain>
+            <QuantizedMeshSource url="https://terrain.reearth.land/cesium-mesh/ellipsoid/" attribution="Terrain: Re:Earth Terrain, Mapterhorn" />
+          </Terrain>
+          <Imagery>
+            <RasterTileSource
+              url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+              attribution='© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+            />
+          </Imagery>
+          <Atmosphere />
+          <EarthControls />
+          {/* Unstyled: place it yourself (a style or a class of yours) */}
+          <AttributionControl style={{ position: 'absolute', right: 0, bottom: 0, background: '#fffc' }} />
+        </Earth>
+      </Canvas>
+    </EarthProvider>
   )
 }
 ```
@@ -90,8 +92,11 @@ What each piece does:
 - `<Canvas>` is WebGPU by default in R3F v10, with a WebGL2 fallback. `forceWebGL: prefersWebGLBackend()`
   picks WebGL 2 in Safari and on iOS, where WebGPU costs far more CPU per frame (27 ms against 2.5 ms in
   Chrome on the same Mac). `reversedDepthBuffer: true` keeps the haze clean from orbit. `near`/`far` are starting values: `<EarthControls>` refits them every frame.
-- `<Earth>` turns on `renderer.highPrecision` (64-bit model-view matrices, centimetre-stable anywhere on
-  the planet) and updates tiles and the sun every frame. Everything else goes inside it.
+- `<EarthProvider>` sits outside `<Canvas>` and owns the `Earth` and its stores (R3F carries it into the canvas), so a panel
+  beside the canvas reads the same map with `useEarth`, `useEarthView` and `useEarthEvent`. It takes `initialView`, `view`,
+  `date`, `cameraLimits`, `plugins` and `defaultOverlayStyles`. Each provider is one map: two on a page are two maps.
+- `<Earth>` connects it to the canvas: it turns on `renderer.highPrecision` (64-bit model-view matrices,
+  centimetre-stable anywhere on the planet) and updates tiles and the sun every frame. Everything else goes inside it.
 - `<Terrain>` takes exactly one terrain source. `<Imagery>` stacks raster sources bottom to top.
 - `<Atmosphere>` takes over the render pipeline: sky, sunlight and aerial perspective, with AgX tone
   mapping at `exposure={10}` by default (see `atmosphere-and-sun`). Without it, add
@@ -250,7 +255,8 @@ Render `<ExposeEarth />` inside `<Earth>`, then wait for
 ### HIGH: Putting layers outside `<Earth>`
 
 `<Terrain>`, `<Imagery>`, `<Atmosphere>`, `<EarthControls>` and the hooks read the Earth from context and
-throw `useEarth: call it inside <Earth>` otherwise. Source components throw
+throw `useEarth: call it inside <EarthProvider>` otherwise, and `<Earth>` throws `<Earth> must sit inside <EarthProvider>`
+when the canvas has no provider around it. Source components throw
 `<RasterTileSource> must sit inside <Imagery>` when placed directly under `<Earth>`.
 
 ### HIGH: Importing React components from the root entry

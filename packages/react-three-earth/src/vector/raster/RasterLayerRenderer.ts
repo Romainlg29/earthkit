@@ -120,12 +120,6 @@ interface RasterMeshValues {
   ramp?: { texture: DataTexture; count: number }
 }
 
-/** How the main thread draws one raster layer type: its material, and the meshes of one layer in one region. */
-export interface RasterLayerTypeRenderer {
-  readonly material: MeshBasicNodeMaterial
-  dispose(): void
-}
-
 function valuesOf(object: Object3D | null | undefined): RasterMeshValues {
   return (object?.userData.raster as RasterMeshValues | undefined) ?? {}
 }

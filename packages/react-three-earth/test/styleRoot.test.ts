@@ -1,3 +1,4 @@
+import type { StyleSpecification } from '../src/vector/styleTypes.js'
 import { PerspectiveCamera } from 'three'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -6,11 +7,10 @@ import { Imagery } from '../src/core/Imagery.js'
 import { MapStyleSource, QuantizedMeshSource, RasterDemSource } from '../src/core/sources.js'
 import { Terrain } from '../src/core/Terrain.js'
 import { readStyleRoot } from '../src/vector/styleRoot.js'
-import type { StyleDocument } from '../src/vector/worker/styleDocument.js'
 
 const BASE_URL = 'https://maps.test/styles/style.json'
 
-function style(root: Record<string, unknown> = {}): StyleDocument {
+function style(root: Record<string, unknown> = {}): StyleSpecification {
   return {
     version: 8,
     sources: {
@@ -19,7 +19,7 @@ function style(root: Record<string, unknown> = {}): StyleDocument {
     },
     layers: [],
     ...root,
-  }
+  } as StyleSpecification
 }
 
 describe('readStyleRoot', () => {
@@ -45,7 +45,7 @@ describe('readStyleRoot', () => {
     expect(readStyleRoot(style({ projection: { type: ['interpolate', ['linear'], ['zoom'], 10, 'vertical-perspective', 12, 'mercator'] } }), BASE_URL).view).toBe('3d')
     const unknown = readStyleRoot(style({ projection: { type: 'equirectangular' } }), BASE_URL)
     expect(unknown.view).toBeNull()
-    expect(unknown.warnings[0]).toMatch(/Pass <Earth view>/)
+    expect(unknown.warnings[0]).toMatch(/Pass <EarthProvider view>/)
   })
 
   it('builds raster-dem source options from the terrain, URLs resolved against the style', () => {
@@ -64,7 +64,7 @@ describe('readStyleRoot', () => {
     expect(readStyleRoot(tileJson, BASE_URL).terrain).toEqual({ sourceId: 'dem', source: { tileJsonUrl: 'https://maps.test/styles/dem.json' }, exaggeration: 1 })
 
     const tms = style({ terrain: { source: 'dem' } })
-    tms.sources.dem = { type: 'raster-dem', tiles: ['https://dem.test/{z}/{x}/{y}.png'], scheme: 'tms', encoding: 'custom', redFactor: 2, greenFactor: 3, blueFactor: 4, baseShift: 5 }
+    tms.sources.dem = { type: 'raster-dem', tiles: ['https://dem.test/{z}/{x}/{y}.png'], scheme: 'tms', encoding: 'custom', redFactor: 2, greenFactor: 3, blueFactor: 4, baseShift: 5 } as StyleSpecification['sources'][string]
     expect(readStyleRoot(tms, BASE_URL).terrain?.source).toEqual({ url: 'https://dem.test/{z}/{x}/{-y}.png', encoding: 'custom', redFactor: 2, greenFactor: 3, blueFactor: 4, baseShift: 5 })
   })
 

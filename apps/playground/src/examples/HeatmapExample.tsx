@@ -1,3 +1,4 @@
+import type { ExpressionSpecification } from '@earthkit/globe'
 import { GeoJsonSource, Imagery, MapStyleSource, StyleLayer } from '@earthkit/globe/react'
 import { useMemo, useState } from 'react'
 
@@ -7,7 +8,7 @@ import { ExampleShell } from './ExampleShell'
 import { cities } from './cities'
 
 /** Ramps from transparent through deep blue and magenta to a white-hot core. */
-const RAMPS = {
+const RAMPS: Record<'ember' | 'ice', ExpressionSpecification> = {
   ember: ['interpolate', ['linear'], ['heatmap-density'], 0, 'rgba(20, 0, 60, 0)', 0.15, '#3b1c8c', 0.4, '#c2257a', 0.7, '#ff7a2f', 1, '#fff3c4'],
   ice: ['interpolate', ['linear'], ['heatmap-density'], 0, 'rgba(0, 30, 60, 0)', 0.2, '#0b4f8a', 0.5, '#1fa2c4', 0.8, '#8ef0e0', 1, '#ffffff'],
 }

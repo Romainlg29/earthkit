@@ -19,7 +19,7 @@ import type { CompiledStyleLayer, StyleFeature } from './styleLayers.js'
 import { TILE_EXTENT, type CustomLayerAttribute, type CustomLayerMesh, type FeatureState } from './types.js'
 
 /** A property specification in the style specification's own format, as `normalizePropertyExpression` reads it. */
-export interface PropertySpecification {
+interface PropertySpecification {
   type: string
   default?: unknown
   values?: Record<string, object>
@@ -59,7 +59,7 @@ function toSpecification(property: StyleLayerPropertyDefinition, kind: 'paint' |
  * specification's own properties. Plugins cannot register MapLibre types, so these names never collide.
  */
 let builtInLayerTypes: ReadonlyMap<string, LoadedLayerType> | null = null
-export function getBuiltInLayerTypes(): ReadonlyMap<string, LoadedLayerType> {
+function getBuiltInLayerTypes(): ReadonlyMap<string, LoadedLayerType> {
   builtInLayerTypes ??= new Map([
     [HEATMAP_DESCRIPTOR.type, { descriptor: HEATMAP_DESCRIPTOR, ...HEATMAP_SPECIFICATIONS, module: createHeatmapWorkerLayerType(createHost(HEATMAP_DESCRIPTOR)) }],
   ])
@@ -105,7 +105,7 @@ export async function loadLayerTypes(descriptors: readonly WorkerLayerTypeDescri
 }
 
 /** A worker module that takes longer than this is skipped, so it cannot hold up the whole style. */
-export const WORKER_MODULE_TIMEOUT_MILLISECONDS = 10_000
+const WORKER_MODULE_TIMEOUT_MILLISECONDS = 10_000
 
 async function importWithTimeout(href: string): Promise<Record<string, unknown>> {
   let timer: ReturnType<typeof setTimeout> | undefined

@@ -437,7 +437,7 @@ export class ShapeBuilder {
 }
 
 /** Inserts points so that no segment is longer than `step` (a gradient is sampled at every point). */
-export function subdivideLine(line: readonly Point[], step: number): Point[] {
+function subdivideLine(line: readonly Point[], step: number): Point[] {
   if (!(step > 0)) return line.slice()
   const result: Point[] = [line[0]!]
   for (let index = 1; index < line.length; index++) {

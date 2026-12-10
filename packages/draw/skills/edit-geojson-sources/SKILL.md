@@ -75,7 +75,7 @@ export function EditableParcels({ data, editing }: { data: FeatureCollection; ed
     draw.setSource(editing ? source : null)
     draw.setMode(editing ? 'select' : 'static')
   }, [draw, editing, source])
-  // Install `draw` with <Earth plugins={[draw]}> (a stable array) or usePlugin(draw).
+  // Install `draw` with <EarthProvider plugins={[draw]}> (a stable array) or usePlugin(draw).
   return (
     <GeoJsonSource ref={setSource} id="parcels" data={data}>
       <StyleLayer id="parcels-fill" type="fill" paint={{ 'fill-color': '#0ca678', 'fill-opacity': 0.3 }} />

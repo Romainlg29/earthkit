@@ -473,6 +473,14 @@ const expectations = {
       ['no error', r.errors.length === 0],
     ]
   }])),
+  // <EarthProvider> outside <Canvas>: the bridge carries it in, each provider is its own map, no provider throws and says how to fix it.
+  provider: r => [
+    ['a component outside the canvas and one inside it read the same Earth', r.sameInstanceEachSide],
+    ['two maps side by side are two instances, each connected to its own scene', r.twoInstances && r.scenes.every(Boolean) && r.scenesDiffer],
+    ['both maps load terrain', r.tilesLoaded.every(count => count > 0)],
+    ['<Earth> without a provider throws an error that names the fix', typeof r.missingProviderMessage === 'string' && r.missingProviderMessage.includes('<Earth> must sit inside <EarthProvider>')],
+    ['no other error', r.errors.length === 0],
+  ],
   'sdf shapes plugin, strict mode': r => {
     const plain = results.find(other => other.check === 'sdf shapes plugin, near, atmosphere off')
     return [

@@ -45,7 +45,7 @@ map, and nothing else. No buttons, no CSS. The app builds its toolbar from the s
 
 | maplibre-gl-draw / terra-draw | @earthkit/draw |
 | --- | --- |
-| `new MapboxDraw()`, `map.addControl(draw)` | `new Draw()`, `earth.addPlugin(draw)` or `<Earth plugins={[draw]}>` |
+| `new MapboxDraw()`, `map.addControl(draw)` | `new Draw()`, `earth.addPlugin(draw)` or `<EarthProvider plugins={[draw]}>` |
 | `draw.changeMode('draw_polygon')` | `draw.setMode('polygon')` (`'static'`, `'select'`, `'point'`, `'linestring'`, `'polygon'`, `'circle'`, `'rectangle'`, `'sphere'`) |
 | `draw.changeMode('simple_select', { featureIds })`, `draw.getSelectedIds()`, `draw.trash()` | `draw.select(ids)`, `draw.getSelectedIds()` (or `state.selectedIds`), `draw.deleteSelected()` |
 | `draw.getAll()` | `draw.getFeatures()` (a `FeatureCollection`) |
@@ -61,7 +61,7 @@ never redraws terrain textures per pointer move.
 
 ```tsx
 import { Canvas } from '@react-three/fiber'
-import { Earth, EarthControls, QuantizedMeshSource, Terrain, useInstance } from '@earthkit/globe/react'
+import { Earth, EarthProvider, EarthControls, QuantizedMeshSource, Terrain, useInstance } from '@earthkit/globe/react'
 import { Draw } from '@earthkit/draw'
 import { useDrawState } from '@earthkit/draw/react'
 import { useMemo } from 'react'
@@ -88,14 +88,16 @@ export function App() {
   const plugins = useMemo(() => [draw], [draw])
   return (
     <>
-      <Canvas>
-        <Earth plugins={plugins}>
-          <Terrain>
-            <QuantizedMeshSource url="https://example.com/terrain/layer.json" />
-          </Terrain>
-          <EarthControls />
-        </Earth>
-      </Canvas>
+      <EarthProvider plugins={plugins}>
+        <Canvas>
+          <Earth>
+            <Terrain>
+              <QuantizedMeshSource url="https://example.com/terrain/layer.json" />
+            </Terrain>
+            <EarthControls />
+          </Earth>
+        </Canvas>
+      </EarthProvider>
       <Toolbar draw={draw} />
     </>
   )
@@ -355,7 +357,7 @@ altitude, and `select.gizmoHandles()` where each gizmo handle is on the screen (
   `canUndo`, `editingVertices`, `elementMode`, `canExtrude`, `gizmoTool`, `gizmoSpace`), re-rendering on change;
   `useDrawState(draw, state => state.mode)` only when that part changes.
 - `useDrawEvent(draw, 'create', ({ features }) => …)`: an event listener for the component's lifetime.
-- Install with `<Earth plugins={[draw]}>` (a stable array) or `usePlugin(draw)` from `@earthkit/globe/react` inside
+- Install with `<EarthProvider plugins={[draw]}>` (a stable array) or `usePlugin(draw)` from `@earthkit/globe/react` inside
   `<Earth>`.
 
 ### A custom mode
@@ -416,7 +418,7 @@ earth's `click` and `doubleclick`; a second finger landing cancels it (`pointerC
 
 ### HIGH: A new `Draw` or plugins array every render
 
-`<Earth plugins={[new Draw()]}>` reinstalls the plugin on each render and loses every feature. Create the `Draw` once
+`<EarthProvider plugins={[new Draw()]}>` reinstalls the plugin on each render and loses every feature. Create the `Draw` once
 (`useMemo`, a ref, or module scope) and keep the array stable.
 
 ### HIGH: Expecting buttons or CSS

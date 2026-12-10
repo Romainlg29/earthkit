@@ -35,20 +35,26 @@ export function App() {
 ## 2. The Earth, terrain and imagery
 
 ```tsx
-import { Earth, Imagery, QuantizedMeshSource, RasterTileSource, Terrain } from '@earthkit/globe/react'
+import { Earth, EarthProvider, Imagery, QuantizedMeshSource, RasterTileSource, Terrain } from '@earthkit/globe/react'
 
-<Earth initialView={{ longitudeDegrees: 138.7274, latitudeDegrees: 35.3606, zoom: 11, headingDegrees: -40, pitchDegrees: -25 }}>
-  <Terrain>
-    <QuantizedMeshSource url="https://terrain.reearth.land/cesium-mesh/ellipsoid/" attribution="Terrain: Re:Earth Terrain, Mapterhorn" />
-  </Terrain>
-  <Imagery>
-    <RasterTileSource url="https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg" levels={15} attribution="Sentinel-2 cloudless by EOX IT Services GmbH" />
-  </Imagery>
-</Earth>
+<EarthProvider initialView={{ longitudeDegrees: 138.7274, latitudeDegrees: 35.3606, zoom: 11, headingDegrees: -40, pitchDegrees: -25 }}>
+  <Canvas>
+    <Earth>
+      <Terrain>
+        <QuantizedMeshSource url="https://terrain.reearth.land/cesium-mesh/ellipsoid/" attribution="Terrain: Re:Earth Terrain, Mapterhorn" />
+      </Terrain>
+      <Imagery>
+        <RasterTileSource url="https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg" levels={15} attribution="Sentinel-2 cloudless by EOX IT Services GmbH" />
+      </Imagery>
+    </Earth>
+  </Canvas>
+</EarthProvider>
 ```
 
-- `<Earth>` turns on 64-bit model-view matrices and updates tiles and the sun every frame. Everything else goes
-  inside it. `initialView` places the camera once, with MapLibre's zoom levels.
+- `<EarthProvider>` owns the map and sits outside the canvas, so a panel beside it reads the same map. `initialView`
+  places the camera once, with MapLibre's zoom levels.
+- `<Earth>` connects it to the canvas: 64-bit model-view matrices, and tiles and the sun updated every frame. Everything
+  else goes inside it.
 - `<Terrain>` takes exactly one terrain source: quantized mesh as here, or raster DEM tiles with
   `<RasterDemSource>`.
 - `<Imagery>` stacks raster sources bottom to top, composed onto the terrain on the GPU.
@@ -125,7 +131,7 @@ The order inside the loop matters: controls, then `earth.update`, then render. C
 
 ## If the globe is blank
 
-- Layers must sit inside `<Earth>`: outside it, they throw `useEarth: call it inside <Earth>`.
+- Layers must sit inside `<Earth>`, and `<Earth>` inside an `<EarthProvider>` that wraps the `<Canvas>`: without one, `<Earth>` throws `<Earth> must sit inside <EarthProvider>`.
 - A black globe with a sky means the imagery did not load: check the network panel for the tile URL.
 - A black globe with no sky and no `<Atmosphere>` means there is no light: add `<ambientLight>` and a
   `<directionalLight>`.
