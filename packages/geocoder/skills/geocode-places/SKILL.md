@@ -3,17 +3,19 @@ name: geocode-places
 description: >
   Use when an earthkit app needs a place search box, like maplibre-gl-geocoder or mapbox-gl-geocoder: the user types
   "Chamonix", picks a result, the camera flies there. Covers search as you type (debounce,
-  stale answers, cache), keyboard selection and an accessible combobox (useGeocoder), providers (Nominatim, Photon,
+  stale answers, cache), keyboard selection and an accessible combobox (GeocoderInput, GeocoderResults), providers (Nominatim, Photon,
   Pelias, MapTiler, Mapbox v5, or your own), searching the app's own GeoJSON offline, reverse geocoding a click (what
   is here?), and the public Nominatim server's no-autocomplete rule.
 metadata:
-  purpose: 'Documents @earthkit/geocoder: the Geocoder plugin (state, actions, events, flying, reverse), useGeocoder, useGeocoderState and useGeocoderEvent, the bundled providers and the GeocoderProvider interface.'
+  purpose: 'Documents @earthkit/geocoder: the Geocoder plugin (state, actions, events, flying, reverse), the React GeocoderProvider, GeocoderInput, GeocoderResults, useGeocoder(selector) and useGeocoderEvent, the bundled providers and the `GeocoderProvider` type of `@earthkit/geocoder` (the search backend interface, not the React component of the same name: import one `as` another name when both are needed).'
   type: framework
   framework: 'react'
   library: '@earthkit/geocoder'
   library_version: '0.0.0'
 sources:
   - 'Romainlg29/earthkit:packages/geocoder/src/Geocoder.ts'
+  - 'Romainlg29/earthkit:packages/geocoder/src/react/store.tsx'
+  - 'Romainlg29/earthkit:packages/geocoder/src/react/parts.tsx'
   - 'Romainlg29/earthkit:packages/geocoder/src/types.ts'
   - 'Romainlg29/earthkit:packages/geocoder/src/text.ts'
   - 'Romainlg29/earthkit:packages/geocoder/src/providers/http.ts'
@@ -35,12 +37,12 @@ requires:
 Read `@earthkit/globe#getting-started` first. `@earthkit/geocoder` turns text into places and places into camera moves.
 The library knows no place names: a provider does, either a geocoding service the app names (every URL comes from the
 app) or the app's own GeoJSON, searched in memory. It is headless, like the map controls: no input, no list, no CSS.
-The app renders the search box from the state, and `useGeocoder` hands it the props of an accessible combobox.
+The app styles the search box: `GeocoderInput` and `GeocoderResults` are an accessible combobox, and `useGeocoder(selector)` reads the state.
 
 | maplibre-gl-geocoder / mapbox-gl-geocoder | @earthkit/geocoder |
 | --- | --- |
-| `new MaplibreGeocoder(api, { maplibregl })`, `map.addControl(geocoder)` | `new Geocoder({ provider })`, `earth.addPlugin(geocoder)`, or in React a provider made with `createPluginStore` |
-| `forwardGeocode(config)` in `api` | a `GeocoderProvider` (`search`, optional `reverse`), or a bundled one |
+| `new MaplibreGeocoder(api, { maplibregl })`, `map.addControl(geocoder)` | `new Geocoder({ provider })`, `earth.addPlugin(geocoder)`, or in React `<GeocoderProvider provider>` |
+| `forwardGeocode(config)` in `api` | a search provider (the `GeocoderProvider` interface of `@earthkit/geocoder`: `search`, optional `reverse`), or a bundled one |
 | `localGeocoder` | `new GeoJSONProvider({ features })`, listed first in `provider: [...]` |
 | `geocoder.query('Paris')` | `geocoder.search('Paris')` (no selection) or `geocoder.submit('Paris')` (selects the best) |
 | `geocoder.clear()` | `geocoder.clear()` |
@@ -52,29 +54,24 @@ The app renders the search box from the state, and `useGeocoder` hands it the pr
 
 ```tsx
 import { Canvas } from '@react-three/fiber'
-import { Earth, EarthProvider, EarthControls, QuantizedMeshSource, Terrain, createPluginStore } from '@earthkit/globe/react'
-import { Geocoder, PhotonProvider } from '@earthkit/geocoder'
-import { useGeocoder } from '@earthkit/geocoder/react'
+import { Earth, EarthProvider, EarthControls, QuantizedMeshSource, Terrain } from '@earthkit/globe/react'
+import { PhotonProvider } from '@earthkit/geocoder'
+import { GeocoderInput, GeocoderProvider, GeocoderResults, useGeocoder } from '@earthkit/geocoder/react'
 
-// The provider owns the plugin: made at mount, installed on the EarthProvider, disposed at unmount.
-const { Provider: GeocoderProvider, usePluginStore: useGeocoderPlugin } = createPluginStore({
-  name: 'Geocoder',
-  create: () => new Geocoder({ provider: new PhotonProvider({ url: 'https://photon.komoot.io' }) }),
-})
+const photon = new PhotonProvider({ url: 'https://photon.komoot.io' })
 
 function SearchBox() {
-  const geocoder = useGeocoderPlugin()
-  const { inputProps, listboxProps, getOptionProps, results, status } = useGeocoder(geocoder)
+  const status = useGeocoder(state => state.status)
   return (
     <div className="search">
-      <input {...inputProps} placeholder="Search places" aria-label="Search places" />
-      <ul {...listboxProps} aria-label="Places">
-        {results.map((result, index) => (
-          <li key={result.id} {...getOptionProps(index)}>
+      <GeocoderInput placeholder="Search places" aria-label="Search places" />
+      <GeocoderResults aria-label="Places">
+        {result => (
+          <>
             <strong>{result.name}</strong> <span>{result.description}</span>
-          </li>
-        ))}
-      </ul>
+          </>
+        )}
+      </GeocoderResults>
       {status === 'error' && <p role="status">The search service did not answer.</p>}
     </div>
   )
@@ -82,8 +79,9 @@ function SearchBox() {
 
 export function App() {
   return (
+    // The provider owns the plugin: made at mount, installed on the EarthProvider, disposed at unmount.
     <EarthProvider>
-      <GeocoderProvider>
+      <GeocoderProvider provider={photon}>
         <SearchBox />
         <Canvas>
           <Earth>
@@ -99,10 +97,14 @@ export function App() {
 }
 ```
 
-The search box can live outside the canvas: `useGeocoder` only needs the `Geocoder`. `inputProps` wires typing,
-Down / Up (pick a result, wrapping), Enter (select the picked result, or with none picked search every provider and
-select the best), Escape (close the list, then clear), focus and blur; `getOptionProps` wires hover and clicks (its
-`onMouseDown` keeps the focus in the input so the click lands). Style `[aria-selected='true']` for the picked result.
+`<GeocoderProvider>` takes the `Geocoder`'s options as props (read once at mount: `provider`, `flyTo`, `reverseOnClick`, …)
+and the search box can live outside the canvas. `useGeocoder()` returns the `Geocoder`; `useGeocoder(state => …)` picks
+state (`query`, `results`, `status`, `selected`, `reverse`, …), actions (`setQuery`, `select`, `clear`, `openList`,
+`closeList`, …) or `instance`, and re-renders only when the pick changes (an inline tuple is fine).
+`GeocoderInput` is an `<input role="combobox">`: typing, Down / Up (pick a result, wrapping), Enter (select the picked
+result, or with none picked search every provider and select the best), Escape (close the list, then clear), focus and
+blur are wired, and it takes an `<input>`'s props. `GeocoderResults` is the `<ul role="listbox">`, with a render prop for
+the content of each result's `<li role="option">`; hover and clicks are wired. Style `[aria-selected='true']` for the picked result.
 
 Vanilla:
 
@@ -199,7 +201,7 @@ null `bounds` flies to the point at `pointZoom`.
 
 ### Search as you type, done right
 
-`setQuery` (what `inputProps.onChange` calls) waits for a pause in typing (`debounceMilliseconds`, 250), then asks the
+`setQuery` (what `GeocoderInput`'s change handler calls) waits for a pause in typing (`debounceMilliseconds`, 250), then asks the
 providers whose `autocomplete` is true. A newer query aborts the older requests and drops their answers, answers are
 cached (`cacheSize`, 64; `geocoder.clearCache()` forgets them; `GeoJSONProvider` is never cached, so its `setFeatures`
 shows at once), and queries shorter than `minimumQueryLength` (2) clear the list. Old results stay listed
@@ -220,12 +222,11 @@ The geocoder draws nothing on the map. Draw the selection from the state with an
 
 ```tsx
 import { AnchorHtml } from '@earthkit/globe/react'
-import type { Geocoder } from '@earthkit/geocoder'
-import { useGeocoderState } from '@earthkit/geocoder/react'
+import { useGeocoder } from '@earthkit/geocoder/react'
 
 // Inside <Earth>.
-function SelectedPlace({ geocoder }: { geocoder: Geocoder }) {
-  const selected = useGeocoderState(geocoder, state => state.selected)
+function SelectedPlace() {
+  const selected = useGeocoder(state => state.selected)
   if (selected === null) return null
   return (
     <AnchorHtml position={selected.position} anchor="bottom">
@@ -243,11 +244,10 @@ and the `reverse` event. Providers pick the detail from the map's zoom where the
 finds points and lines within `reverseToleranceMeters` (500) and the polygons containing the position, smallest first.
 
 ```tsx
-import type { Geocoder } from '@earthkit/geocoder'
-import { useGeocoderState } from '@earthkit/geocoder/react'
+import { useGeocoder } from '@earthkit/geocoder/react'
 
-function WhatIsHere({ geocoder }: { geocoder: Geocoder }) {
-  const reverse = useGeocoderState(geocoder, state => state.reverse)
+function WhatIsHere() {
+  const reverse = useGeocoder(state => state.reverse)
   if (reverse.status === 'idle') return <p>Click the map.</p>
   return <p role="status">{reverse.status === 'loading' ? 'Looking up…' : (reverse.results[0]?.name ?? 'Nothing named here.')}</p>
 }
@@ -264,7 +264,7 @@ geocoder.addEventListener('select', ({ result }) => console.log('picked', result
 geocoder.addEventListener('error', ({ provider, error }) => console.warn(provider, error.message))
 ```
 
-In React, `useGeocoderEvent(geocoder, 'select', handler)` listens while mounted.
+In React, `useGeocoderEvent('select', handler)` listens while mounted (an inline handler is free).
 
 ## Common Mistakes
 
@@ -277,19 +277,19 @@ that lets users submit fast must wait between them. Keep it off typing, put Phot
 
 ### HIGH: Making the `Geocoder` in render
 
-`new Geocoder(...)` in a component body is a new plugin each render and loses the query and results. Let a provider made with
-`createPluginStore` make it (as in Setup), or create it once at module scope.
+`new Geocoder(...)` in a component body is a new plugin each render and loses the query and results. Let
+`<GeocoderProvider>` make it (as in Setup), or create it once at module scope.
 
-### HIGH: Expecting an input or CSS
+### HIGH: Expecting styles
 
-Nothing is rendered. Spread `useGeocoder`'s `inputProps`, `listboxProps` and `getOptionProps(index)` on your own
-elements, and style them. Writing your own `onKeyDown` instead? Call `geocoder.handleKeyDown(event)` from it, or the
-arrow keys and Enter do nothing.
+Nothing is styled: `GeocoderInput` and `GeocoderResults` render plain elements, so pass them a `className` and style
+`[aria-selected='true']`. Building the box from your own elements instead? Call `geocoder.handleKeyDown(event)` from your
+`onKeyDown`, or the arrow keys and Enter do nothing.
 
 ### MEDIUM: Hiding the list with CSS on a state of your own
 
-The list's visibility is `listboxProps.hidden` (open, with results). Closing it yourself while `state.open` is true
-leaves `aria-expanded` wrong for screen readers; call `geocoder.close()`.
+`GeocoderResults` hides itself while the list is closed or empty. Hiding it yourself while `state.open` is true
+leaves `aria-expanded` wrong for screen readers; call `geocoder.close()` (or the store's `closeList`).
 
 ### MEDIUM: Expecting the library to know a URL
 
