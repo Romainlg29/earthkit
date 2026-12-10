@@ -66,7 +66,7 @@ export const encodePMTiles = (
   metadataJson = '{}',
   tileType = 1,
 ): Uint8Array => {
-  const entries = tiles.map(tile => ({ id: zxyToTileId(tile.z, tile.x, tile.y), data: tile.data })).sort((a, b) => a.id - b.id)
+  const entries = tiles.map(tile => ({ id: zxyToTileId(tile.z, tile.x, tile.y), data: tile.data })).sort((left, right) => left.id - right.id)
   const directory: number[] = []
 
   varint(directory, entries.length)

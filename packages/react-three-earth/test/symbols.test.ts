@@ -421,17 +421,17 @@ describe('SymbolPlacement', () => {
 describe('SymbolStateTexture', () => {
   it('hands out slot ranges, reuses freed ones and grows when full', () => {
     const state = new SymbolStateTexture()
-    const a = state.allocate(600)
-    const b = state.allocate(300)
+    const firstAllocation = state.allocate(600)
+    const secondAllocation = state.allocate(300)
 
-    expect([a, b]).toEqual([0, 600])
-    state.write(a, 10, 20, 0.5, 1)
-    state.release(a, 600)
+    expect([firstAllocation, secondAllocation]).toEqual([0, 600])
+    state.write(firstAllocation, 10, 20, 0.5, 1)
+    state.release(firstAllocation, 600)
     expect(state.data[3]).toBe(0)
     expect(state.allocate(500)).toBe(0)
-    const c = state.allocate(SYMBOL_STATE_WIDTH)
+    const thirdAllocation = state.allocate(SYMBOL_STATE_WIDTH)
 
-    expect(c).toBe(900)
+    expect(thirdAllocation).toBe(900)
     expect(state.capacity).toBe(SYMBOL_STATE_WIDTH * 2)
     // Freed neighbours merge back into one range.
     state.release(0, 500)
@@ -744,7 +744,7 @@ describe('icons', () => {
 describe('SymbolBuilder', () => {
   const glyph = { width: 10, height: 14, left: 1, top: -6, advance: 12, x: 40, y: 60 }
   const shaped = (count: number) => ({
-    glyphs: Array.from({ length: count }, (_, index) => ({ glyph, codePoint: 65, x: index * 12 - 3, y: -20, scale: 1, centerX: index * 12 + 6 })),
+    glyphs: Array.from({ length: count }, (_value, index) => ({ glyph, codePoint: 65, x: index * 12 - 3, y: -20, scale: 1, centerX: index * 12 + 6 })),
     left: 0,
     top: -20,
     right: count * 12,

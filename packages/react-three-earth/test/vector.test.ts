@@ -18,14 +18,14 @@ const triangleArea = (positions: Float32Array, indices: Uint32Array, start = 0, 
   let area = 0
 
   for (let index = start; index < start + count; index += 3) {
-    const [a, b, c] = [indices[index]!, indices[index + 1]!, indices[index + 2]!]
+    const [cornerA, cornerB, cornerC] = [indices[index]!, indices[index + 1]!, indices[index + 2]!]
     const [ax, ay, bx, by, cx, cy] = [
-      positions[a * 2]!,
-      positions[a * 2 + 1]!,
-      positions[b * 2]!,
-      positions[b * 2 + 1]!,
-      positions[c * 2]!,
-      positions[c * 2 + 1]!,
+      positions[cornerA * 2]!,
+      positions[cornerA * 2 + 1]!,
+      positions[cornerB * 2]!,
+      positions[cornerB * 2 + 1]!,
+      positions[cornerC * 2]!,
+      positions[cornerC * 2 + 1]!,
     ]
 
     area += Math.abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2
@@ -237,7 +237,7 @@ describe('ShapeBuilder', () => {
     const { positions, indices } = builder.build()!
 
     expect(triangleArea(positions, indices)).toBeCloseTo(20 + 2 * 2)
-    const xs = [...positions].filter((_, index) => index % 2 === 0)
+    const xs = [...positions].filter((_value, index) => index % 2 === 0)
 
     expect(Math.min(...xs)).toBeCloseTo(-1)
     expect(Math.max(...xs)).toBeCloseTo(11)
@@ -643,7 +643,7 @@ describe('RefCountedCache', () => {
       load: (_key, loadSignal) => {
         signal = loadSignal
 
-        return new Promise((_, reject) => {
+        return new Promise((_value, reject) => {
           loadSignal.addEventListener('abort', () => reject(loadSignal.reason))
         })
       },

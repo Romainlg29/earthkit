@@ -185,7 +185,7 @@ describe('terrain checks', () => {
     const { earth, camera, container } = createMap()
 
     withEmptyTerrain(earth)
-    const elements = Array.from({ length: 100 }, (_, index) =>
+    const elements = Array.from({ length: 100 }, (_value, index) =>
       anchorHtml([(index % 10) * 0.5 - 2.5, Math.floor(index / 10) * 0.5 - 2.5]).addTo(earth, container),
     )
     const checked = () =>

@@ -263,12 +263,12 @@ describe('custom style layer types in the worker', () => {
     const { fetch } = createFakeFetch({ 'https://a.test/0/0/0.pbf': tile, 'https://b.test/0/0/0.pbf': tile })
     const twoSources = {
       version: 8,
-      sources: { a: { type: 'vector', tiles: ['https://a.test/{z}/{x}/{y}.pbf'] }, b: { type: 'vector', tiles: ['https://b.test/{z}/{x}/{y}.pbf'] } },
+      sources: { first: { type: 'vector', tiles: ['https://a.test/{z}/{x}/{y}.pbf'] }, second: { type: 'vector', tiles: ['https://b.test/{z}/{x}/{y}.pbf'] } },
       layers: [
-        { id: 'a-fill', type: 'fill', source: 'a', 'source-layer': 'buildings' },
-        { id: 'a-striped', type: 'stripes', source: 'a', 'source-layer': 'buildings' },
-        { id: 'a-fill-2', type: 'fill', source: 'a', 'source-layer': 'buildings' },
-        { id: 'b-fill', type: 'fill', source: 'b', 'source-layer': 'buildings' },
+        { id: 'a-fill', type: 'fill', source: 'first', 'source-layer': 'buildings' },
+        { id: 'a-striped', type: 'stripes', source: 'first', 'source-layer': 'buildings' },
+        { id: 'a-fill-2', type: 'fill', source: 'first', 'source-layer': 'buildings' },
+        { id: 'b-fill', type: 'fill', source: 'second', 'source-layer': 'buildings' },
       ],
     }
 
@@ -279,7 +279,7 @@ describe('custom style layer types in the worker', () => {
     )
     const result = await processor.setLayerTypes(describeTypes(stripes))
 
-    expect(result.rebuiltSources.sort()).toEqual(['a', 'b'])
+    expect(result.rebuiltSources.sort()).toEqual(['first', 'second'])
   })
 
   it("copies a worker module's arrays and refuses ones that cannot reach the GPU", async () => {

@@ -38,7 +38,7 @@ const vertices = (surface: TerrainSurface): GeodeticRadians[] => {
 }
 
 /** A raster whose pixels (centres) hold a function of their position in the raster, `u` east and `v` down. */
-const rasterOf = (size: number, height: (u: number, v: number) => number): ElevationRaster => {
+const rasterOf = (size: number, height: (unitX: number, unitY: number) => number): ElevationRaster => {
   const elevations = new Float32Array(size * size)
 
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) elevations[y * size + x] = height((x + 0.5) / size, (y + 0.5) / size)
@@ -52,12 +52,12 @@ const triangleUps = (surface: TerrainSurface, gridCount: number): number[] => {
   const ups: number[] = []
 
   for (let first = 0; first < indices.length; first += 3) {
-    const [a, b, c] = [indices[first]!, indices[first + 1]!, indices[first + 2]!]
+    const [cornerA, cornerB, cornerC] = [indices[first]!, indices[first + 1]!, indices[first + 2]!]
 
-    if (a >= gridCount || b >= gridCount || c >= gridCount) continue
+    if (cornerA >= gridCount || cornerB >= gridCount || cornerC >= gridCount) continue
 
-    const p = (i: number) => [positions[i * 3]!, positions[i * 3 + 1]!, positions[i * 3 + 2]!]
-    const [pa, pb, pc] = [p(a), p(b), p(c)]
+    const positionAt = (i: number) => [positions[i * 3]!, positions[i * 3 + 1]!, positions[i * 3 + 2]!]
+    const [pa, pb, pc] = [positionAt(cornerA), positionAt(cornerB), positionAt(cornerC)]
     const e1 = pb.map((value, axis) => value - pa[axis]!)
     const e2 = pc.map((value, axis) => value - pa[axis]!)
     const normal = [e1[1]! * e2[2]! - e1[2]! * e2[1]!, e1[2]! * e2[0]! - e1[0]! * e2[2]!, e1[0]! * e2[1]! - e1[1]! * e2[0]!]
@@ -100,8 +100,8 @@ describe('terrain surfaces from elevation rasters', () => {
 
   it('turns skirt walls outwards on every edge', () => {
     const size = 4
-    const longitudes = Array.from({ length: size }, (_, index) => index * 0.001)
-    const latitudes = Array.from({ length: size }, (_, index) => index * 0.001)
+    const longitudes = Array.from({ length: size }, (_value, index) => index * 0.001)
+    const latitudes = Array.from({ length: size }, (_value, index) => index * 0.001)
     const surface = buildSurface({
       longitudes,
       latitudes,
@@ -122,11 +122,11 @@ describe('terrain surfaces from elevation rasters', () => {
       if (corners.every(corner => corner < size * size)) continue
 
       walls++
-      const p = corners.map(i => [positions[i * 3]!, positions[i * 3 + 1]!, positions[i * 3 + 2]!])
-      const e1 = p[1]!.map((value, axis) => value - p[0]![axis]!)
-      const e2 = p[2]!.map((value, axis) => value - p[0]![axis]!)
+      const cornerPositions = corners.map(i => [positions[i * 3]!, positions[i * 3 + 1]!, positions[i * 3 + 2]!])
+      const e1 = cornerPositions[1]!.map((value, axis) => value - cornerPositions[0]![axis]!)
+      const e2 = cornerPositions[2]!.map((value, axis) => value - cornerPositions[0]![axis]!)
       const normal = [e1[1]! * e2[2]! - e1[2]! * e2[1]!, e1[2]! * e2[0]! - e1[0]! * e2[2]!, e1[0]! * e2[1]! - e1[1]! * e2[0]!]
-      const outwards = p[0]!.map((value, axis) => value - tileCenter[axis]!)
+      const outwards = cornerPositions[0]!.map((value, axis) => value - tileCenter[axis]!)
 
       expect(normal[0]! * outwards[0]! + normal[1]! * outwards[1]! + normal[2]! * outwards[2]!).toBeGreaterThan(0)
     }
@@ -136,7 +136,7 @@ describe('terrain surfaces from elevation rasters', () => {
   })
 
   it('samples rasters at pixel centres', () => {
-    const raster = rasterOf(4, (u, v) => 1000 * u + 10 * v)
+    const raster = rasterOf(4, (unitX, unitY) => 1000 * unitX + 10 * unitY)
 
     expect(sampleRaster(raster, 0.375, 0.625)).toBeCloseTo(375 + 6.25, 4)
     // Within half a pixel of the edge, the edge pixels' values.
@@ -161,7 +161,7 @@ describe('terrain surfaces from elevation rasters', () => {
 
   it('draws ground below the floor at the floor and keeps the true heights for shading', () => {
     // West half 2000 m deep, east half 300 m high.
-    const raster = rasterOf(256, u => (u < 0.5 ? -2000 : 300))
+    const raster = rasterOf(256, unitX => (unitX < 0.5 ? -2000 : 300))
     const request = { x: 3, y: 2, z: 3, subview: [0, 0, 1, 1] as const, segments: 8, skirtLengthMeters: 20 }
     const relief = buildDemTileSurface(raster, request)
 
@@ -186,7 +186,7 @@ describe('terrain surfaces from elevation rasters', () => {
 
   it("fills a sea held at sea level with an ancestor's seafloor, keeping the coast and the ground as drawn", () => {
     // The west quarter land at 50 m, a real hollow 5 m deep in the far east, the rest the sea filled with sea level.
-    const raster = rasterOf(256, u => (u < 0.25 ? 50 : u > 0.9 ? -5 : 0))
+    const raster = rasterOf(256, unitX => (unitX < 0.25 ? 50 : unitX > 0.9 ? -5 : 0))
     const seafloor = rasterOf(256, () => -20)
     const request = {
       x: 3,
@@ -206,12 +206,12 @@ describe('terrain surfaces from elevation rasters', () => {
     const column = (index: number) => index % 9
 
     for (let index = 0; index < 81; index++) {
-      const u = column(index) / 8
+      const unitX = column(index) / 8
 
-      if (u < 0.25) expect(filled.elevations![index]).toBeCloseTo(own.elevations![index]!, 3)
-      else if (u === 0.25 || u === 0.375) expect(filled.elevations![index]).toBe(own.elevations![index]) // the coast and the vertex beside it
-      else if (u === 1) expect(filled.elevations![index]).toBeCloseTo(-5, 3) // the tile's own seafloor wins
-      else if (u >= 0.5 && u <= 0.875) expect(filled.elevations![index]).toBeCloseTo(-20, 3)
+      if (unitX < 0.25) expect(filled.elevations![index]).toBeCloseTo(own.elevations![index]!, 3)
+      else if (unitX === 0.25 || unitX === 0.375) expect(filled.elevations![index]).toBe(own.elevations![index]) // the coast and the vertex beside it
+      else if (unitX === 1) expect(filled.elevations![index]).toBeCloseTo(-5, 3) // the tile's own seafloor wins
+      else if (unitX >= 0.5 && unitX <= 0.875) expect(filled.elevations![index]).toBeCloseTo(-20, 3)
     }
 
     // Without a seafloor raster, or without a floor, the tile keeps its own heights.
@@ -221,7 +221,7 @@ describe('terrain surfaces from elevation rasters', () => {
 
   it('judges a coast on a tile edge from both sides, and decodes a seafloor only over a filled sea', () => {
     // Land past the tile's west edge only (the raster's west fifth, the tile reading its east three quarters).
-    const raster = rasterOf(256, u => (u < 0.2 ? 50 : 0))
+    const raster = rasterOf(256, unitX => (unitX < 0.2 ? 50 : 0))
     const seafloor = rasterOf(256, () => -20)
     const request = {
       x: 3,
@@ -253,7 +253,7 @@ describe('terrain surfaces from elevation rasters', () => {
   })
 
   it('gives a tile deeper than the data the heights of its ancestor at the same places', () => {
-    const raster = rasterOf(256, (u, v) => 3000 * Math.sin(7 * u) * Math.cos(5 * v))
+    const raster = rasterOf(256, (unitX, unitY) => 3000 * Math.sin(7 * unitX) * Math.cos(5 * unitY))
     const parent = buildDemTileSurface(raster, { x: 4, y: 6, z: 4, subview: [0, 0, 1, 1], segments: 64, skirtLengthMeters: 0 })
     // The north-east grandchild reads the top-right sixteenth.
     const child = buildDemTileSurface(raster, { x: 4 * 4 + 3, y: 6 * 4, z: 6, subview: [0.75, 0, 1, 0.25], segments: 64, skirtLengthMeters: 0 })
@@ -274,7 +274,7 @@ describe('terrain surfaces from elevation rasters', () => {
   })
 
   it('closes the globe with caps from the edge of Web Mercator to the poles', () => {
-    const raster = rasterOf(256, (u, v) => (v < 0.5 ? 100 + 100 * u : 2000))
+    const raster = rasterOf(256, (unitX, unitY) => (unitY < 0.5 ? 100 + 100 * unitX : 2000))
 
     for (const north of [true, false]) {
       const surface = buildPolarCapSurface(raster, { north, rings: 4, segments: 16, skirtLengthMeters: 500 })
@@ -296,7 +296,7 @@ describe('terrain surfaces from elevation rasters', () => {
 
   it('lengthens skirts where edge pixels step, so neighbours sampling their own edge pixels leave no crack', () => {
     // A slope of 50 m per pixel eastwards.
-    const raster = rasterOf(256, u => 50 * 256 * u)
+    const raster = rasterOf(256, unitX => 50 * 256 * unitX)
     const surface = buildDemTileSurface(raster, { x: 0, y: 0, z: 10, subview: [0, 0, 1, 1], segments: 4, skirtLengthMeters: 1 })
     const geodetic = vertices(surface)
 

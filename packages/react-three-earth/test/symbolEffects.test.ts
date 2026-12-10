@@ -87,7 +87,7 @@ describe('symbol effects on labels facing the viewer', () => {
     const labelIndices = new Float32Array(layerIds.length * 4)
     const indices = new Uint16Array(layerIds.length * 6)
 
-    layerIds.forEach((_, label) => {
+    layerIds.forEach((_value, label) => {
       labelIndices.fill(label, label * 4, label * 4 + 4)
       indices.set(
         [0, 1, 2, 0, 2, 3].map(corner => label * 4 + corner),

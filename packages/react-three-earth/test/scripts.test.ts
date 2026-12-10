@@ -138,7 +138,7 @@ describe('shaping labels with right-to-left text', () => {
     expect(shaped.right - shaped.left).toBeCloseTo(48)
     const xs = shaped.glyphs.map(glyph => glyph.x)
 
-    expect(xs).toEqual([...xs].sort((a, b) => a - b))
+    expect(xs).toEqual([...xs].sort((left, right) => left - right))
   })
 })
 

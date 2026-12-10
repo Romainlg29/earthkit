@@ -96,7 +96,7 @@ describe('colour relief ramps', () => {
 
   it('handles a constant colour and resamples long ramps', () => {
     expect(ramp('#ff0000')).toEqual({ elevations: [0], colors: [1, 0, 0, 1] })
-    const stops = Array.from({ length: 300 }, (_, index) => [index * 10, index % 2 === 0 ? '#000000' : '#ffffff']).flat()
+    const stops = Array.from({ length: 300 }, (_value, index) => [index * 10, index % 2 === 0 ? '#000000' : '#ffffff']).flat()
     const long = ramp(['interpolate', ['linear'], ['elevation'], ...stops])
 
     expect(long.elevations).toHaveLength(MAXIMUM_COLOR_RELIEF_STOPS)

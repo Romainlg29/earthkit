@@ -261,6 +261,6 @@ describe('blur', () => {
     expect([...blurShares]).toEqual([1])
     const after = mesh.edges!.subarray(mesh.edges!.length - circleVertices * 2)
 
-    expect([...after].filter((_, index) => index % 2 === 1).every(value => value === 0)).toBe(true)
+    expect([...after].filter((_value, index) => index % 2 === 1).every(value => value === 0)).toBe(true)
   })
 })

@@ -66,7 +66,7 @@ const fakeRenderer = (renderMilliseconds = 0) => {
     getMRT: () => mrt,
     setMRT: (next: object | null) => void (mrt = next),
     getClearAlpha: () => 1,
-    getClearColor: <T>(color: T) => color,
+    getClearColor: <Value>(color: Value) => color,
     setClearColor: vi.fn(),
     render: () => {
       rendered.push(target)

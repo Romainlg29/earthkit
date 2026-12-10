@@ -42,10 +42,10 @@ const vertex = (mesh: ExtrusionMesh, index: number): [number, number, number] =>
 }
 
 /** Face normal of a triangle (right hand: counter-clockwise faces this way), not normalised. */
-const faceNormal = (mesh: ExtrusionMesh, [a, b, c]: [number, number, number]): [number, number, number] => {
-  const [ax, ay, az] = vertex(mesh, a)
-  const [bx, by, bz] = vertex(mesh, b)
-  const [cx, cy, cz] = vertex(mesh, c)
+const faceNormal = (mesh: ExtrusionMesh, [vertexA, vertexB, vertexC]: [number, number, number]): [number, number, number] => {
+  const [ax, ay, az] = vertex(mesh, vertexA)
+  const [bx, by, bz] = vertex(mesh, vertexB)
+  const [cx, cy, cz] = vertex(mesh, vertexC)
   const [ux, uy, uz] = [bx - ax, by - ay, bz - az]
   const [vx, vy, vz] = [cx - ax, cy - ay, cz - az]
 
@@ -271,7 +271,7 @@ describe('ExtrusionBuilder', () => {
     expect(Math.max(...mesh.indices)).toBe(39)
 
     // A round building of 20,000 points: 20,000 roof vertices and 80,000 wall vertices.
-    const ring = Array.from({ length: 20_000 }, (_, index) => ({
+    const ring = Array.from({ length: 20_000 }, (_value, index) => ({
       x: 2048 + 1000 * Math.cos((-index / 20_000) * 2 * Math.PI),
       y: 2048 + 1000 * Math.sin((-index / 20_000) * 2 * Math.PI),
     }))

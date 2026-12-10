@@ -227,7 +227,7 @@ describe('HeatmapLayers (main thread)', () => {
     colorRamp: new Uint8Array(1024).fill(id === 'a' ? 10 : 20),
     opacityByZoom: new Array(25).fill(opacity),
     intensityByZoom: new Array(25).fill(intensity),
-    reachPixelsByZoom: Array.from({ length: 25 }, (_, zoom) => zoom * 10),
+    reachPixelsByZoom: Array.from({ length: 25 }, (_value, zoom) => zoom * 10),
   })
 
   it('gives each draw its layer intensity, each composite its ramp row and opacity, and reports the reach per zoom', () => {

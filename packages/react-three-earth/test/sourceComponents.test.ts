@@ -29,9 +29,9 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-const createRegistry = <T>() => {
+const createRegistry = <Value>() => {
   const unregister = vi.fn()
-  const registry: SourceRegistry<T> = { register: vi.fn(() => unregister) }
+  const registry: SourceRegistry<Value> = { register: vi.fn(() => unregister) }
 
   return { registry, unregister }
 }

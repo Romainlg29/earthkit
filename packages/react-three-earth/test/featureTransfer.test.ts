@@ -14,7 +14,7 @@ import type { StyleCommand } from '../src/vector/worker/types.js'
 
 const collection = (count: number) => ({
   type: 'FeatureCollection',
-  features: Array.from({ length: count }, (_, id) => ({ type: 'Feature', id, properties: {}, geometry: { type: 'Point', coordinates: [id, 0] } })),
+  features: Array.from({ length: count }, (_value, id) => ({ type: 'Feature', id, properties: {}, geometry: { type: 'Point', coordinates: [id, 0] } })),
 })
 
 /** What the worker receives: the stand-ins, then the pieces the main thread would post. */
@@ -37,7 +37,7 @@ describe('large GeoJSON sent in pieces', () => {
     const large = collection(FEATURES_PER_PIECE * 2 + 5)
     const small = collection(3)
     const commands: StyleCommand[] = [
-      { command: 'setGeoJSONSourceData', args: ['a', large as never] },
+      { command: 'setGeoJSONSourceData', args: ['geojson', large as never] },
       { command: 'addSource', args: ['b', { type: 'geojson', data: large }] },
       { command: 'setSource', args: ['c', { type: 'geojson', data: small }] },
       { command: 'removeLayer', args: ['x'] },
@@ -61,7 +61,7 @@ describe('large GeoJSON sent in pieces', () => {
   })
 
   it('leaves commands without large collections as they are', () => {
-    const commands: StyleCommand[] = [{ command: 'setGeoJSONSourceData', args: ['a', 'https://example.com/a.geojson'] }]
+    const commands: StyleCommand[] = [{ command: 'setGeoJSONSourceData', args: ['geojson', 'https://example.com/a.geojson'] }]
     const { value, transfers } = splitLargeCollections(commands, mapCommandGeoJsonData, () => 1)
 
     expect(value).toBe(commands)
@@ -70,14 +70,14 @@ describe('large GeoJSON sent in pieces', () => {
 
   it('splits the GeoJSON sources of a style document', () => {
     const large = collection(FEATURES_PER_PIECE + 1)
-    const style = { version: 8, sources: { a: { type: 'geojson', data: large }, v: { type: 'vector', url: 'x' } }, layers: [] }
+    const style = { version: 8, sources: { geojson: { type: 'geojson', data: large }, vector: { type: 'vector', url: 'x' } }, layers: [] }
     const { value, transfers } = splitLargeCollections<unknown>(style, mapStyleGeoJsonData, () => 7)
 
     expect(transfers).toHaveLength(1)
-    expect((value as typeof style).sources.v).toBe(style.sources.v)
+    expect((value as typeof style).sources.vector).toBe(style.sources.vector)
     const restored = mapStyleGeoJsonData(value, data => restoreTransferredFeatures(data, receive(transfers))) as typeof style
 
-    expect(restored.sources.a.data).toEqual(large)
+    expect(restored.sources.geojson.data).toEqual(large)
   })
 })
 
@@ -89,7 +89,7 @@ describe('WorkerMapStyleBackend with large GeoJSON', () => {
       onmessage: null,
       onerror: null,
       postMessage(message: { type: string; features?: unknown[] }) {
-        if (message.features?.some(feature => typeof (feature as { properties?: { f?: unknown } }).properties?.f === 'function')) {
+        if (message.features?.some(feature => typeof (feature as { properties?: { callback?: unknown } }).properties?.callback === 'function')) {
           throw new DOMException('could not be cloned', 'DataCloneError')
         }
 
@@ -107,7 +107,7 @@ describe('WorkerMapStyleBackend with large GeoJSON', () => {
     const backend = new WorkerMapStyleBackend(worker, host as never)
     const large = collection(FEATURES_PER_PIECE * 3)
 
-    void backend.updateStyle([{ command: 'setGeoJSONSourceData', args: ['a', large as never] }])
+    void backend.updateStyle([{ command: 'setGeoJSONSourceData', args: ['geojson', large as never] }])
     backend.invalidate(null)
     expect(posted).toEqual([])
     await vi.waitFor(() => expect(posted.at(-1)?.type).toBe('invalidate'))
@@ -122,8 +122,8 @@ describe('WorkerMapStyleBackend with large GeoJSON', () => {
     const backend = new WorkerMapStyleBackend(worker, host as never)
     const large = collection(FEATURES_PER_PIECE * 2)
 
-    ;(large.features[FEATURES_PER_PIECE + 1]!.properties as Record<string, unknown>).f = () => {}
-    await expect(backend.updateStyle([{ command: 'setGeoJSONSourceData', args: ['a', large as never] }])).rejects.toThrow('could not be cloned')
+    ;(large.features[FEATURES_PER_PIECE + 1]!.properties as Record<string, unknown>).callback = () => {}
+    await expect(backend.updateStyle([{ command: 'setGeoJSONSourceData', args: ['geojson', large as never] }])).rejects.toThrow('could not be cloned')
     expect(posted.some(message => message.type === 'style')).toBe(false)
     expect(posted.at(-1)).toEqual({ type: 'discardFeatures', transfers: [1] })
   })

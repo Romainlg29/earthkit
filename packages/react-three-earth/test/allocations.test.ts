@@ -32,7 +32,7 @@ describe('expectNoAllocations', () => {
     expect(() =>
       expectNoAllocations(() => {
         kept.length = 0
-        kept.push({ a: 1, b: [1, 2, 3] })
+        kept.push({ count: 1, values: [1, 2, 3] })
       }),
     ).toThrow('expected no allocations')
   })
@@ -78,7 +78,7 @@ describe('allocation-free hot paths', () => {
 
   it('culling: the ellipsoid occlusion test and the frustum point test', () => {
     const cameraPosition = toCartesian([0, 0, 400_000], new Vector3())
-    const points = Array.from({ length: 64 }, (_, index) => toCartesian([index * 5.6 - 180, index - 32, 0], new Vector3()))
+    const points = Array.from({ length: 64 }, (_value, index) => toCartesian([index * 5.6 - 180, index - 32, 0], new Vector3()))
     const camera = new PerspectiveCamera(60, 4 / 3, 1, 1e8)
 
     camera.position.copy(cameraPosition)
@@ -106,7 +106,7 @@ describe('allocation-free hot paths', () => {
 
   it('label collision: placing and fading a screen of labels', () => {
     const placement = new SymbolPlacement()
-    const candidates = Array.from({ length: 200 }, (_, index): PlacementCandidate => {
+    const candidates = Array.from({ length: 200 }, (_value, index): PlacementCandidate => {
       const x = (index % 20) * 38 + 10
       const y = Math.floor(index / 20) * 50 + 10
 
@@ -147,8 +147,8 @@ describe('allocation-free hot paths', () => {
 describe('sortInPlace', () => {
   it('orders like Array.sort for a comparator with no ties', () => {
     for (let trial = 0; trial < 200; trial++) {
-      const items = Array.from({ length: trial }, (_, index) => ({ key: Math.floor(Math.random() * 20), index }))
-      const compare = (a: { key: number; index: number }, b: { key: number; index: number }) => a.key - b.key || a.index - b.index
+      const items = Array.from({ length: trial }, (_value, index) => ({ key: Math.floor(Math.random() * 20), index }))
+      const compare = (left: { key: number; index: number }, right: { key: number; index: number }) => left.key - right.key || left.index - right.index
       const expected = [...items].sort(compare)
 
       sortInPlace(items, compare)

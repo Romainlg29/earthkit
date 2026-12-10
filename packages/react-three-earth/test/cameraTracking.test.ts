@@ -42,7 +42,7 @@ const frames = (earth: Earth, count: number): void => {
   for (let frame = 0; frame < count; frame++) earth.camera.advanceAnimation(1 / 60)
 }
 
-const angleDifference = (a: number, b: number) => ((((a - b + 180) % 360) + 360) % 360) - 180
+const angleDifference = (firstAngle: number, secondAngle: number) => ((((firstAngle - secondAngle + 180) % 360) + 360) % 360) - 180
 
 afterEach(() => {
   vi.unstubAllGlobals()

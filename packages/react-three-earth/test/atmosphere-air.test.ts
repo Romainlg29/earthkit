@@ -143,7 +143,7 @@ describe('AtmosphereIlluminance', () => {
     expect(day.sky.toArray()).toEqual([0, 0, 0])
     // Sunlight at the top of the atmosphere is about 1.75 scaled units (≈ 133 klx); some is lost on the way.
     const top = parameters.solarIrradianceWattsPerSquareMeterNanometer.clone().multiply(parameters.sunRadianceToLuminanceLumensPerWatt)
-    const luminance = (v: Vector3): number => v.dot(new Vector3(0.2126, 0.7152, 0.0722))
+    const luminance = (color: Vector3): number => color.dot(new Vector3(0.2126, 0.7152, 0.0722))
     const topLuminance = luminance(top) * parameters.getLuminanceScale()
 
     expect(luminance(day.sun) / topLuminance).toBeGreaterThan(0.85)
@@ -173,7 +173,11 @@ describe('AtmosphereIlluminance', () => {
     expect(illuminance.skyAvailable).toBe(true)
     // Half way up the atmosphere is half way between the first and last row centres.
     const radius = (parameters.bottomRadiusMeters + parameters.topRadiusMeters) / 2
-    const sample = (illuminance as unknown as { sampleIrradiance(r: number, mu: number, t: Vector3): Vector3 }).sampleIrradiance(radius, 0.3, new Vector3())
+    const sample = (illuminance as unknown as { sampleIrradiance(radiusMeters: number, mu: number, sunDirection: Vector3): Vector3 }).sampleIrradiance(
+      radius,
+      0.3,
+      new Vector3(),
+    )
 
     expect(sample.x).toBeCloseTo((height - 1) / 2, 5)
   })

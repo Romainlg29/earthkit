@@ -44,13 +44,13 @@ describe('geodesy', () => {
   })
 
   it('gives the ellipsoid radii of curvature at the equator and the pole', () => {
-    const a = 6_378_137
-    const b = a * (1 - 1 / 298.257223563)
+    const equatorialRadiusMeters = 6_378_137
+    const polarRadiusMeters = equatorialRadiusMeters * (1 - 1 / 298.257223563)
 
-    expect(meridianRadiusOfCurvatureMeters(0)).toBeCloseTo((b * b) / a, 6)
-    expect(primeVerticalRadiusOfCurvatureMeters(0)).toBe(a)
+    expect(meridianRadiusOfCurvatureMeters(0)).toBeCloseTo((polarRadiusMeters * polarRadiusMeters) / equatorialRadiusMeters, 6)
+    expect(primeVerticalRadiusOfCurvatureMeters(0)).toBe(equatorialRadiusMeters)
     // At a pole both equal a² / b.
-    expect(meridianRadiusOfCurvatureMeters(Math.PI / 2)).toBeCloseTo((a * a) / b, 6)
-    expect(primeVerticalRadiusOfCurvatureMeters(Math.PI / 2)).toBeCloseTo((a * a) / b, 6)
+    expect(meridianRadiusOfCurvatureMeters(Math.PI / 2)).toBeCloseTo((equatorialRadiusMeters * equatorialRadiusMeters) / polarRadiusMeters, 6)
+    expect(primeVerticalRadiusOfCurvatureMeters(Math.PI / 2)).toBeCloseTo((equatorialRadiusMeters * equatorialRadiusMeters) / polarRadiusMeters, 6)
   })
 })

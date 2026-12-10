@@ -42,7 +42,7 @@ const runAnimation = (earth: Earth, onFrame?: () => void): number => {
   return frames
 }
 
-const angleDifference = (a: number, b: number) => ((((a - b + 180) % 360) + 360) % 360) - 180
+const angleDifference = (firstAngle: number, secondAngle: number) => ((((firstAngle - secondAngle + 180) % 360) + 360) % 360) - 180
 
 const TOKYO = { center: [139.69, 35.69] as [number, number] }
 const PARIS = { center: [2.35, 48.86] as [number, number] }

@@ -43,7 +43,9 @@ describe('computeCameraTilePyramid', () => {
 const overlapping = (tiles: PyramidTile[]): boolean => {
   const ranges = tiles.map(({ x, y, z }) => [x / 2 ** z, y / 2 ** z, (x + 1) / 2 ** z, (y + 1) / 2 ** z] as const)
 
-  return ranges.some((a, i) => ranges.some((b, j) => i !== j && a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]))
+  return ranges.some((rangeA, i) =>
+    ranges.some((rangeB, j) => i !== j && rangeA[0] < rangeB[2] && rangeB[0] < rangeA[2] && rangeA[1] < rangeB[3] && rangeB[1] < rangeA[3]),
+  )
 }
 
 describe('computeCameraTilePyramid, pitched and from afar', () => {

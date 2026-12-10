@@ -25,7 +25,7 @@ const fakeAtmosphere = () => {
     skyLayerMap: { update: vi.fn() },
     sunDirection: { value: new Vector3(1, 0, 0) },
     model: { bottomRadiusKilometers: 6360 },
-    toAtmosphereFrameKilometers: (_: Vector3, target: Vector3) => target.set(6361, 0, 0),
+    toAtmosphereFrameKilometers: (_value: Vector3, target: Vector3) => target.set(6361, 0, 0),
   }
   const atmosphere = {
     light: new DirectionalLight(),

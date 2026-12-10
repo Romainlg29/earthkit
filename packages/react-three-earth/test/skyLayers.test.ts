@@ -84,7 +84,7 @@ describe('Earth.skyLayers', () => {
       skyLayerMap: { update },
       sunDirection: { value: new Vector3(1, 0, 0) },
       model: { bottomRadiusKilometers: 6360 },
-      toAtmosphereFrameKilometers: (_: Vector3, target: Vector3) => target.set(6362, 0, 0),
+      toAtmosphereFrameKilometers: (_value: Vector3, target: Vector3) => target.set(6362, 0, 0),
     }
 
     earth.setAtmosphere({

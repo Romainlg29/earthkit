@@ -292,7 +292,7 @@ describe('feature-state in the worker', () => {
     expect(narrow.featureStateVersion).toBe(6)
     expect(narrow.shapes!.positions.length).toBe(wide.shapes!.positions.length) // same vertices, narrower band
     const height = (bucket: TileBucket) => {
-      const ys = [...bucket.shapes!.positions].filter((_, index) => index % 2 === 1 && bucket.shapes!.colors[(index - 1) * 2 + 1] === 255)
+      const ys = [...bucket.shapes!.positions].filter((_value, index) => index % 2 === 1 && bucket.shapes!.colors[(index - 1) * 2 + 1] === 255)
 
       return Math.max(...ys) - Math.min(...ys)
     }
@@ -662,7 +662,7 @@ const fakeRenderer = (): WebGPURenderer => {
     getMRT: () => mrt,
     setMRT: (next: object | null) => void (mrt = next),
     getClearAlpha: () => 1,
-    getClearColor: <T>(color: T) => color,
+    getClearColor: <Value>(color: Value) => color,
     setClearColor: () => {},
     render: () => {},
   } as unknown as WebGPURenderer
@@ -756,8 +756,8 @@ class StyleTestOverlay extends MapStyleOverlay {
 }
 
 // Regions of 1/8 × 1/8 are textured at zoom 2 (tiles of 1/4).
-const A = [0.5, 0.5, 0.625, 0.625] // tile (2, 1)
-const C = [0, 0, 0.125, 0.125] // tile (0, 3)
+const tileCenter = [0.5, 0.5, 0.625, 0.625] // tile (2, 1)
+const farAway = [0, 0, 0.125, 0.125] // tile (0, 3)
 
 describe('MapStyleOverlay style changes', () => {
   const setUp = async () => {
@@ -769,8 +769,8 @@ describe('MapStyleOverlay style changes', () => {
     await mapStyle.load()
     const overlay = new StyleTestOverlay(mapStyle)
 
-    void overlay.lockTexture(A)
-    void overlay.lockTexture(C)
+    void overlay.lockTexture(tileCenter)
+    void overlay.lockTexture(farAway)
     await overlay.settle()
     overlay.processed.length = 0
     overlay.drawnRegions.length = 0
@@ -786,7 +786,7 @@ describe('MapStyleOverlay style changes', () => {
     await overlay.settle()
     expect(overlay.sentStates).toEqual([[{ key: 'hot', state: { hover: true } }]])
     expect(overlay.processed).toEqual([])
-    expect(overlay.drawnRegions).toEqual([A.join('_')])
+    expect(overlay.drawnRegions).toEqual([tileCenter.join('_')])
   })
 
   it('processes again the tiles of a feature whose state changes geometry', async () => {
@@ -795,7 +795,7 @@ describe('MapStyleOverlay style changes', () => {
     ;(mapStyle as unknown as { emit(change: object): void }).emit({ type: 'featureState', key: 'wide', state: { selected: true } })
     await overlay.settle()
     expect(overlay.processed).toEqual([bucketKey({ sourceId: 'base', x: 0, y: 3, z: 2, zoom: 2 })])
-    expect(overlay.drawnRegions).toEqual([C.join('_')])
+    expect(overlay.drawnRegions).toEqual([farAway.join('_')])
   })
 
   it('forgets feature-state changes that no tile in flight can have missed', async () => {
@@ -820,7 +820,7 @@ describe('MapStyleOverlay style changes', () => {
     expect(overlay.sentCommands[0]!.map(command => command.command)).toEqual(['addLayer', 'setPaintProperty'])
     expect(overlay.processed.every(key => key.endsWith('/other'))).toBe(true)
     expect(overlay.processed.length).toBeGreaterThan(0)
-    expect(new Set(overlay.drawnRegions)).toEqual(new Set([A.join('_'), C.join('_')]))
+    expect(new Set(overlay.drawnRegions)).toEqual(new Set([tileCenter.join('_'), farAway.join('_')]))
   })
 })
 
@@ -834,8 +834,8 @@ describe('MapStyleOverlay feature queries', () => {
     await mapStyle.load()
     const overlay = new StyleTestOverlay(mapStyle)
 
-    void overlay.lockTexture(A)
-    void overlay.lockTexture(C)
+    void overlay.lockTexture(tileCenter)
+    void overlay.lockTexture(farAway)
     await overlay.settle()
     const backend = (overlay as unknown as { backend: MapStyleBackend }).backend
     const rendered = vi.spyOn(backend, 'queryRenderedFeatures')
@@ -891,14 +891,14 @@ describe('MapStyleOverlay feature queries', () => {
   it('reads only regions on visible terrain tiles once visibility is reported', async () => {
     const { overlay, rendered } = await setUp()
 
-    overlay.setRegionVisible(C, true)
+    overlay.setRegionVisible(farAway, true)
     // Region A is still loaded (its terrain tile is cached) but not shown: it does not answer
     expect(await overlay.queryRenderedFeatures([{ x: 0.56, y: 0.56 }])).toEqual([])
     expect(rendered).not.toHaveBeenCalled()
-    overlay.setRegionVisible(A, true)
+    overlay.setRegionVisible(tileCenter, true)
     await overlay.queryRenderedFeatures([{ x: 0.56, y: 0.56 }])
     expect(rendered).toHaveBeenCalledTimes(1)
-    overlay.setRegionVisible(A, false)
+    overlay.setRegionVisible(tileCenter, false)
     expect(await overlay.queryRenderedFeatures([{ x: 0.56, y: 0.56 }])).toEqual([])
   })
 

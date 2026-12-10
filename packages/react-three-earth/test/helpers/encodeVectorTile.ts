@@ -102,7 +102,7 @@ export const encodeVectorTile = (layers: EncodedLayer[]): Uint8Array => {
   for (const layer of layers) {
     const keys: string[] = []
     const values: Array<string | number | boolean> = []
-    const index = <T>(list: T[], value: T) => {
+    const index = <Item>(list: Item[], value: Item) => {
       let found = list.indexOf(value)
 
       if (found === -1) found = list.push(value) - 1

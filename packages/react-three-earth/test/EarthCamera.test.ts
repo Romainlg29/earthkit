@@ -25,7 +25,7 @@ const createEarth = (view: '2d' | '3d' = '3d') => {
 }
 
 /** Angle difference in degrees, wrapped to [-180, 180). */
-const angleDifference = (a: number, b: number) => ((((a - b + 180) % 360) + 360) % 360) - 180
+const angleDifference = (firstAngle: number, secondAngle: number) => ((((firstAngle - secondAngle + 180) % 360) + 360) % 360) - 180
 
 describe('zoom', () => {
   it('matches MapLibre: zoom 0 is one 512-pixel tile for the whole world', () => {

@@ -9,10 +9,10 @@ import { createFakeFetch } from './helpers/encodeArchives.js'
 import { encodeVectorTile } from './helpers/encodeVectorTile.js'
 
 /** A solid RGBA image. */
-const solid = (width: number, height: number, [r, g, b, a]: [number, number, number, number], pixelRatio = 1): StyleImage => {
+const solid = (width: number, height: number, [red, green, blue, alpha]: [number, number, number, number], pixelRatio = 1): StyleImage => {
   const data = new Uint8Array(width * height * 4)
 
-  for (let index = 0; index < data.length; index += 4) data.set([r, g, b, a], index)
+  for (let index = 0; index < data.length; index += 4) data.set([red, green, blue, alpha], index)
 
   return { width, height, data, pixelRatio, sdf: false }
 }
@@ -162,7 +162,7 @@ describe('ShapeBuilder patterns', () => {
       ],
       { width: 2, join: 'miter' },
     )
-    const across = [...builder.build()!.patternCoordinates!].filter((_, index) => index % 2 === 1)
+    const across = [...builder.build()!.patternCoordinates!].filter((_value, index) => index % 2 === 1)
 
     for (const value of across) expect(Math.min(Math.abs(value), Math.abs(value - 4))).toBeLessThan(1e-4)
   })
@@ -266,7 +266,7 @@ describe('MapStyleProcessor sprites and patterns', () => {
     expect(shapes.patterns![2]).toBe(8) // dots: 8 px wide
     expect(shapes.colors[3]).toBe(Math.round(0.8 * 255)) // the opacity rides in the vertex alpha
     // 2 image px per map pixel, 8 units per map pixel: the 4096-unit tile spans 1024 image px.
-    const xs = [...shapes.patternCoordinates!].filter((_, index) => index % 2 === 0)
+    const xs = [...shapes.patternCoordinates!].filter((_value, index) => index % 2 === 0)
 
     expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(1024)
   })

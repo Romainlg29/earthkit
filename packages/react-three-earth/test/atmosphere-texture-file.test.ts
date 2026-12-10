@@ -13,9 +13,9 @@ import {
 } from '../src/atmosphere/AtmosphereTextureFile.js'
 
 const sampleData = (halfFloat: boolean): AtmosphereTextureData => {
-  const transmittance = Float32Array.from({ length: 12 }, (_, index) => index / 12)
-  const irradiance = Float32Array.from({ length: 8 }, (_, index) => index * 0.5)
-  const values = Array.from({ length: 16 }, (_, index) => index * 0.25)
+  const transmittance = Float32Array.from({ length: 12 }, (_value, index) => index / 12)
+  const irradiance = Float32Array.from({ length: 8 }, (_value, index) => index * 0.5)
+  const values = Array.from({ length: 16 }, (_value, index) => index * 0.25)
   const scattering = halfFloat ? Uint16Array.from(values, value => DataUtils.toHalfFloat(value)) : Float32Array.from(values)
 
   return { transmittance, irradiance, scattering, scatteringHalfFloat: halfFloat }
@@ -34,7 +34,7 @@ describe('atmosphere texture files', () => {
       expect(Array.from(decoded.transmittance)).toEqual(Array.from(data.transmittance))
       expect(Array.from(decoded.irradiance)).toEqual(Array.from(data.irradiance))
       expect(decoded.scatteringHalfFloat).toBe(true)
-      expect(Array.from(decoded.scattering, word => DataUtils.fromHalfFloat(word))).toEqual(Array.from({ length: 16 }, (_, index) => index * 0.25))
+      expect(Array.from(decoded.scattering, word => DataUtils.fromHalfFloat(word))).toEqual(Array.from({ length: 16 }, (_value, index) => index * 0.25))
     }
   })
 
@@ -124,7 +124,7 @@ describe('atmosphere texture files', () => {
 
     for (const rowValues of [1, 3, 4, 5, 8, 13]) {
       for (const rows of [0, 1, 2, 5]) {
-        const values = Uint16Array.from({ length: rowValues * rows }, (_, index) => (index % 7 === 0 ? 65535 : Math.floor(random() * 65536)))
+        const values = Uint16Array.from({ length: rowValues * rows }, (_value, index) => (index % 7 === 0 ? 65535 : Math.floor(random() * 65536)))
         const bytes = new Uint8Array(values.length * 2)
 
         encodeScattering(values, rowValues, bytes)

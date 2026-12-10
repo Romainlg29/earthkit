@@ -122,7 +122,7 @@ describe('GeoJSON data helpers', () => {
   })
 
   it('removes a very large list of features at once', () => {
-    const features = Array.from({ length: 200_000 }, (_, index) => point(index, 0, 0))
+    const features = Array.from({ length: 200_000 }, (_value, index) => point(index, 0, 0))
     const applied = applyGeoJsonDiff(features, { removeAll: true, add: [point('new', 1, 1)] }, undefined, 'test')
 
     expect(applied.before).toHaveLength(200_000)
@@ -258,7 +258,7 @@ describe('GeoJSON sources in the worker', () => {
       }
     ).getRawTile('stations', 0, 0, 0)
     const layer = tile!.layers[GEOJSON_LAYER]!
-    const features = Array.from({ length: layer.length }, (_, index) => layer.feature(index).properties)
+    const features = Array.from({ length: layer.length }, (_value, index) => layer.feature(index).properties)
     const cluster = features.find(properties => properties['cluster'] === true)!
 
     expect(cluster['point_count']).toBe(3)
@@ -438,7 +438,7 @@ describe('GeoJSON sources in the worker', () => {
   })
 
   it('cuts only the changed features on updateData, over the base cut once, and cuts everything again past a share', async () => {
-    const many = Array.from({ length: 300 }, (_, index) => point(`p${index}`, -170 + index * 0.01, -60))
+    const many = Array.from({ length: 300 }, (_value, index) => point(`p${index}`, -170 + index * 0.01, -60))
     const processor = await createProcessor({ shapes: { type: 'geojson', data: collection(point(1, -150, 0), point(2, 150, 0), ...many), generateId: true } }, [
       { id: 'dots', type: 'circle', source: 'shapes' },
     ])
@@ -467,7 +467,7 @@ describe('GeoJSON sources in the worker', () => {
     const ids = async (tile: { x: number; y: number; z: number }) => {
       const layer = (await raw.getRawTile('shapes', tile.x, tile.y, tile.z))?.layers[GEOJSON_LAYER]
 
-      return Array.from({ length: layer?.length ?? 0 }, (_, index) => layer!.feature(index).id)
+      return Array.from({ length: layer?.length ?? 0 }, (_value, index) => layer!.feature(index).id)
     }
     // One point on each side, each drawn once: the base's versions are left out, generated ids stay distinct
     const eastIds = await ids(east)
@@ -522,8 +522,8 @@ describe('GeoJSON sources in the worker', () => {
     const wholeColors = [...colors(whole)].map(color => color.split(',').map(Number))
 
     expect(wholeColors.length).toBeGreaterThan(20)
-    expect(wholeColors.some(([r, , b]) => r! > 240 && b! < 15)).toBe(true)
-    expect(wholeColors.some(([r, , b]) => b! > 240 && r! < 15)).toBe(true)
+    expect(wholeColors.some(([red, , blue]) => red! > 240 && blue! < 15)).toBe(true)
+    expect(wholeColors.some(([red, , blue]) => blue! > 240 && red! < 15)).toBe(true)
     // At zoom 1, the west tile holds the first half and its buffer (up to 45° E: progress 0.725), the east tile the
     // rest from its buffer (from 45° W: progress 0.275): the colours continue across the tiles
     const blues = async (x: number) =>

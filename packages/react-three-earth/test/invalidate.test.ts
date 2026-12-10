@@ -28,7 +28,7 @@ const fakeRenderer = (): WebGPURenderer => {
     getMRT: () => mrt,
     setMRT: (next: object | null) => void (mrt = next),
     getClearAlpha: () => 1,
-    getClearColor: <T>(color: T) => color,
+    getClearColor: <Value>(color: Value) => color,
     setClearColor: () => {},
     render: () => {},
   } as unknown as WebGPURenderer
@@ -172,10 +172,10 @@ class TestOverlay extends MapStyleOverlay {
 }
 
 // Regions of 1/8 × 1/8 are textured at zoom 2 (tiles of 1/4); labels reach half a tile into neighbours.
-const A = [0.5, 0.5, 0.625, 0.625] // tile (2, 1)
-const B = [0.625, 0.5, 0.75, 0.625] // tile (2, 1), next to tile (3, 1)
-const D = [0.25, 0.5, 0.375, 0.625] // tile (1, 1): tile (3, 1) is out of label reach
-const C = [0, 0, 0.125, 0.125] // tile (0, 3), far away
+const tileCenter = [0.5, 0.5, 0.625, 0.625] // tile (2, 1)
+const neighbour = [0.625, 0.5, 0.75, 0.625] // tile (2, 1), next to tile (3, 1)
+const outOfReach = [0.25, 0.5, 0.375, 0.625] // tile (1, 1): tile (3, 1) is out of label reach
+const farAway = [0, 0, 0.125, 0.125] // tile (0, 3), far away
 const tile31 = bucketKey({ sourceId: 'base', x: 3, y: 1, z: 2, zoom: 2 })
 const tile21 = bucketKey({ sourceId: 'base', x: 2, y: 1, z: 2, zoom: 2 })
 
@@ -328,7 +328,7 @@ describe('MapStyleOverlay.invalidate', () => {
   it('redraws in place only the regions whose tiles (labels of neighbours included) overlap the bounds', async () => {
     const overlay = new TestOverlay()
     const textures = await Promise.all(
-      [A, B, C, D].map(range => {
+      [tileCenter, neighbour, farAway, outOfReach].map(range => {
         const locked = overlay.lockTexture(range)
 
         return overlay.settle().then(() => locked)
@@ -347,13 +347,13 @@ describe('MapStyleOverlay.invalidate', () => {
     expect(overlay.recompositionsPending).toBe(2)
     await overlay.settle()
 
-    expect(overlay.drawsOf(A)).toHaveLength(1)
-    expect(overlay.drawsOf(B)).toHaveLength(1)
-    expect(overlay.drawsOf(C)).toHaveLength(0)
-    expect(overlay.drawsOf(D)).toHaveLength(0)
-    expect(overlay.drawsOf(A)[0]!.versions.get(tile31)).toBe(2)
+    expect(overlay.drawsOf(tileCenter)).toHaveLength(1)
+    expect(overlay.drawsOf(neighbour)).toHaveLength(1)
+    expect(overlay.drawsOf(farAway)).toHaveLength(0)
+    expect(overlay.drawsOf(outOfReach)).toHaveLength(0)
+    expect(overlay.drawsOf(tileCenter)[0]!.versions.get(tile31)).toBe(2)
     // Into the same texture the terrain already samples.
-    expect(overlay.drawsOf(A)[0]!.output.texture).toBe(textures[0])
+    expect(overlay.drawsOf(tileCenter)[0]!.output.texture).toBe(textures[0])
     // Only the changed tile was processed again; its unchanged neighbours came from the cache.
     expect(overlay.processed).toEqual([tile31])
     expect(overlay.invalidations).toHaveLength(2)
@@ -385,7 +385,7 @@ describe('MapStyleOverlay.invalidate', () => {
     const overlay = new TestOverlay()
 
     overlay.holdTiles = true
-    const texture = overlay.lockTexture(A)
+    const texture = overlay.lockTexture(tileCenter)
 
     await overlay.settle()
     expect(overlay.draws).toHaveLength(0)
@@ -397,7 +397,7 @@ describe('MapStyleOverlay.invalidate', () => {
     overlay.releaseHeldTiles()
     await overlay.settle()
     await texture
-    const draws = overlay.drawsOf(A)
+    const draws = overlay.drawsOf(tileCenter)
 
     expect(draws.map(draw => draw.versions.get(tile21))).toEqual([1, 2]) // shown at once, then redrawn
     expect(draws[1]!.output).toBe(draws[0]!.output)
@@ -407,7 +407,7 @@ describe('MapStyleOverlay.invalidate', () => {
   it('redraws once more when invalidated during a redraw, and stops redrawing a released region', async () => {
     const overlay = new TestOverlay()
 
-    void overlay.lockTexture(A)
+    void overlay.lockTexture(tileCenter)
     await overlay.settle()
     overlay.holdTiles = true
     overlay.serverVersions.set(tile21, 2)
@@ -418,15 +418,15 @@ describe('MapStyleOverlay.invalidate', () => {
     overlay.holdTiles = false
     overlay.releaseHeldTiles()
     await overlay.settle()
-    expect(overlay.drawsOf(A).map(draw => draw.versions.get(tile21))).toEqual([1, 2, 3])
+    expect(overlay.drawsOf(tileCenter).map(draw => draw.versions.get(tile21))).toEqual([1, 2, 3])
 
     overlay.holdTiles = true
     overlay.invalidate()
     await overlay.settle()
-    overlay.releaseTexture(A)
+    overlay.releaseTexture(tileCenter)
     overlay.releaseHeldTiles()
     await overlay.settle()
-    expect(overlay.drawsOf(A)).toHaveLength(3)
+    expect(overlay.drawsOf(tileCenter)).toHaveLength(3)
     expect(overlay.recompositionsPending).toBe(0)
   })
 })
@@ -513,7 +513,7 @@ describe('MapStyleOverlay.setImage', () => {
     const overlay = new TestOverlay()
 
     overlay.tileImages.set(tile21, ['stripes'])
-    for (const range of [A, B, C, D]) {
+    for (const range of [tileCenter, neighbour, farAway, outOfReach]) {
       void overlay.lockTexture(range)
       await overlay.settle()
     }
@@ -530,10 +530,10 @@ describe('MapStyleOverlay.setImage', () => {
     await overlay.setImage('stripes', { width: 2, height: 2, data: new Uint8Array(16), pixelRatio: 1, sdf: false })
     await overlay.settle()
     // A and B draw tile (2, 1)'s shapes. D draws it only for labels, which patterns do not change; C not at all.
-    expect(overlay.drawsOf(A)).toHaveLength(1)
-    expect(overlay.drawsOf(B)).toHaveLength(1)
-    expect(overlay.drawsOf(C)).toHaveLength(0)
-    expect(overlay.drawsOf(D)).toHaveLength(0)
+    expect(overlay.drawsOf(tileCenter)).toHaveLength(1)
+    expect(overlay.drawsOf(neighbour)).toHaveLength(1)
+    expect(overlay.drawsOf(farAway)).toHaveLength(0)
+    expect(overlay.drawsOf(outOfReach)).toHaveLength(0)
     expect(overlay.processed).toEqual([tile21])
   })
 
@@ -543,8 +543,8 @@ describe('MapStyleOverlay.setImage', () => {
     overlay.nextImageChange = { rebuild: false, backgroundPatternByZoom: [], missingBackgroundImages: [] }
     await overlay.setImage('stripes', { width: 2, height: 2, data: new Uint8Array(16), pixelRatio: 1, sdf: false })
     await overlay.settle()
-    expect(overlay.drawsOf(A)).toHaveLength(1)
-    expect(overlay.drawsOf(B)).toHaveLength(1)
+    expect(overlay.drawsOf(tileCenter)).toHaveLength(1)
+    expect(overlay.drawsOf(neighbour)).toHaveLength(1)
     expect(overlay.draws).toHaveLength(2)
     expect(overlay.processed).toEqual([])
     // An image no tile uses redraws nothing.
@@ -563,25 +563,25 @@ describe('MapStyleOverlay.setImage', () => {
     expect(buckets.size).toBe(0)
     await overlay.setImage('stripes', { width: 2, height: 2, data: new Uint8Array(16), pixelRatio: 1, sdf: false })
     await overlay.settle()
-    expect(overlay.drawsOf(A)).toHaveLength(1)
-    expect(overlay.drawsOf(B)).toHaveLength(1)
-    expect(overlay.drawsOf(D)).toHaveLength(0)
+    expect(overlay.drawsOf(tileCenter)).toHaveLength(1)
+    expect(overlay.drawsOf(neighbour)).toHaveLength(1)
+    expect(overlay.drawsOf(outOfReach)).toHaveLength(0)
   })
 
   it('keeps the record of a cached bucket whose regions were released, for when a region takes it back', async () => {
     const overlay = new TestOverlay()
 
     overlay.tileImages.set(tile21, ['stripes'])
-    void overlay.lockTexture(A)
+    void overlay.lockTexture(tileCenter)
     await overlay.settle()
-    overlay.releaseTexture(A) // the bucket stays in the reuse cache
+    overlay.releaseTexture(tileCenter) // the bucket stays in the reuse cache
     await overlay.setImage('unrelated', null) // prunes the record
-    void overlay.lockTexture(A) // from the cached bucket: no new load
+    void overlay.lockTexture(tileCenter) // from the cached bucket: no new load
     await overlay.settle()
     overlay.draws.length = 0
     await overlay.setImage('stripes', { width: 2, height: 2, data: new Uint8Array(16), pixelRatio: 1, sdf: false })
     await overlay.settle()
-    expect(overlay.drawsOf(A)).toHaveLength(1)
+    expect(overlay.drawsOf(tileCenter)).toHaveLength(1)
   })
 
   it('redraws every region when the background pattern uses the image', async () => {
