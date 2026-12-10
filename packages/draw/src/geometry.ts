@@ -101,8 +101,37 @@ export function hasAltitude(position: Position): boolean {
  */
 export function lowestAltitude(geometry: DrawGeometry): number | null {
   let lowest = Infinity
-  for (const position of storedPositions(geometry)) if (hasAltitude(position) && position[2]! < lowest) lowest = position[2]!
+  // Loops over the rings, not `storedPositions(geometry)`: that flattens into a new array, and hit tests run on every pointer move.
+  if (geometry.type === 'Point') lowest = hasAltitude(geometry.coordinates) ? geometry.coordinates[2]! : Infinity
+  else if (geometry.type === 'LineString') lowest = lowestOnLine(geometry.coordinates, lowest)
+  else if (geometry.type === 'Polygon') for (const ring of geometry.coordinates) lowest = lowestOnLine(ring, lowest)
+  else for (const polygon of geometry.coordinates) for (const ring of polygon) lowest = lowestOnLine(ring, lowest)
   return Number.isFinite(lowest) ? lowest : null
+}
+
+function lowestOnLine(line: readonly Position[], lowest: number): number {
+  for (let index = 0; index < line.length; index++) {
+    const position = line[index]!
+    if (hasAltitude(position) && position[2]! < lowest) lowest = position[2]!
+  }
+  return lowest
+}
+
+/** Whether every position of the geometry has an altitude. Allocates nothing. */
+export function everyPositionHasAltitude(geometry: DrawGeometry): boolean {
+  if (geometry.type === 'Point') return hasAltitude(geometry.coordinates)
+  if (geometry.type === 'LineString') return everyOnLine(geometry.coordinates)
+  if (geometry.type === 'Polygon') {
+    for (const ring of geometry.coordinates) if (!everyOnLine(ring)) return false
+    return true
+  }
+  for (const polygon of geometry.coordinates) for (const ring of polygon) if (!everyOnLine(ring)) return false
+  return true
+}
+
+function everyOnLine(line: readonly Position[]): boolean {
+  for (let index = 0; index < line.length; index++) if (!hasAltitude(line[index]!)) return false
+  return true
 }
 
 /** A geometry's lines as stored (altitudes kept): a line string, or every ring of its polygons. None for a point. */
@@ -202,7 +231,10 @@ export function distanceToSegment(px: number, py: number, ax: number, ay: number
   const dy = by - ay
   const lengthSquared = dx * dx + dy * dy
   const t = lengthSquared === 0 ? 0 : Math.min(1, Math.max(0, ((px - ax) * dx + (py - ay) * dy) / lengthSquared))
-  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy))
+  // Not `Math.hypot`: it allocates on every call.
+  const offsetX = px - (ax + t * dx)
+  const offsetY = py - (ay + t * dy)
+  return Math.sqrt(offsetX * offsetX + offsetY * offsetY)
 }
 
 /** A closed ring: the positions with the first repeated at the end. */

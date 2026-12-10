@@ -1,3 +1,4 @@
 import { defineConfig } from 'vitest/config'
 
-export default defineConfig({ test: { environment: 'node' } })
+// --expose-gc: `expectNoAllocations` collects before it measures.
+export default defineConfig({ test: { environment: 'node', execArgv: ['--expose-gc'] } })

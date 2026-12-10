@@ -4,7 +4,8 @@ import { defineConfig } from 'vitest/config'
 
 const library = (path: string) => fileURLToPath(new URL(`../react-three-earth/src/${path}`, import.meta.url))
 
+// --expose-gc: `expectNoAllocations` collects before it measures.
 export default defineConfig({
   resolve: { alias: [{ find: /^@earthkit\/globe$/, replacement: library('index.ts') }] },
-  test: { environment: 'node' },
+  test: { environment: 'node', execArgv: ['--expose-gc'] },
 })

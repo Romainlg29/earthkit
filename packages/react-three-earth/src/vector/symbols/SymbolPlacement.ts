@@ -1,3 +1,5 @@
+import { sortInPlace } from './sortInPlace.js'
+
 /**
  * Global label placement on the screen: one collision grid for every tile, duplicates across tiles and zooms
  * dropped, and opacity fades that follow a label from one tile to its replacement. Pure: no three.js, so it is
@@ -82,10 +84,15 @@ export class CollisionGrid {
   protected readonly cellSizePixels: number
   protected columns = 0
   protected rows = 0
-  /** Per cell, the indices of its boxes in `boxes`. */
+  /**
+   * Per cell, the indices of its boxes in `boxes`. Only the first `cellCounts[cell]` are live: emptying an array with
+   * `length = 0` drops its storage, and the next `push` would allocate it again on every placement.
+   */
   protected cells: number[][] = []
-  /** Four numbers per box. */
+  protected cellCounts = new Int32Array(0)
+  /** Four numbers per box; the first `boxCount * 4` are live. */
   protected readonly boxes: number[] = []
+  protected boxCount = 0
 
   constructor(cellSizePixels = 64) {
     this.cellSizePixels = cellSizePixels
@@ -99,8 +106,9 @@ export class CollisionGrid {
       this.columns = columns
       this.rows = rows
       this.cells = Array.from({ length: columns * rows }, () => [])
-    } else for (const cell of this.cells) cell.length = 0
-    this.boxes.length = 0
+      this.cellCounts = new Int32Array(columns * rows)
+    } else this.cellCounts.fill(0)
+    this.boxCount = 0
   }
 
   /** True when the box overlaps a box already inserted. */
@@ -115,7 +123,10 @@ export class CollisionGrid {
     const boxes = this.boxes
     for (let row = fromRow; row <= toRow; row++) {
       for (let column = fromColumn; column <= toColumn; column++) {
-        for (const index of this.cells[row * this.columns + column]!) {
+        const cell = row * this.columns + column
+        const indices = this.cells[cell]!
+        for (let slot = 0, count = this.cellCounts[cell]!; slot < count; slot++) {
+          const index = indices[slot]!
           if (minimumX < boxes[index + 2]! && boxes[index]! < maximumX && minimumY < boxes[index + 3]! && boxes[index + 1]! < maximumY) return true
         }
       }
@@ -124,8 +135,13 @@ export class CollisionGrid {
   }
 
   insert(minimumX: number, minimumY: number, maximumX: number, maximumY: number): void {
-    const index = this.boxes.length
-    this.boxes.push(minimumX, minimumY, maximumX, maximumY)
+    const index = this.boxCount * 4
+    this.boxCount++
+    const boxes = this.boxes
+    boxes[index] = minimumX
+    boxes[index + 1] = minimumY
+    boxes[index + 2] = maximumX
+    boxes[index + 3] = maximumY
     const lastColumn = this.columns - 1
     const lastRow = this.rows - 1
     const cellSizePixels = this.cellSizePixels
@@ -133,7 +149,12 @@ export class CollisionGrid {
     const toColumn = Math.min(lastColumn, Math.max(0, Math.floor(maximumX / cellSizePixels)))
     const fromRow = Math.min(lastRow, Math.max(0, Math.floor(minimumY / cellSizePixels)))
     const toRow = Math.min(lastRow, Math.max(0, Math.floor(maximumY / cellSizePixels)))
-    for (let row = fromRow; row <= toRow; row++) for (let column = fromColumn; column <= toColumn; column++) this.cells[row * this.columns + column]!.push(index)
+    for (let row = fromRow; row <= toRow; row++) {
+      for (let column = fromColumn; column <= toColumn; column++) {
+        const cell = row * this.columns + column
+        this.cells[cell]![this.cellCounts[cell]!++] = index
+      }
+    }
   }
 }
 
@@ -174,16 +195,8 @@ export class SymbolPlacement {
     const placement = ++this.placementCount
     this.grid.reset(widthPixels, heightPixels)
     for (const candidate of candidates) candidate.match = this.findFade(candidate)
-    candidates.sort(
-      (a, b) =>
-        b.layerIndex - a.layerIndex ||
-        a.sortKey - b.sortKey ||
-        // A hidden label (fading out) after the rest: the same label from another tile that fits takes its fade.
-        Number(a.hidden) - Number(b.hidden) ||
-        visibleRank(b.match) - visibleRank(a.match) ||
-        a.order - b.order,
-    )
-    for (const list of this.fades.values()) for (let index = 0; index < list.length; index++) list[index]!.target = 0
+    sortInPlace(candidates, compareCandidates)
+    this.fades.forEach(this.clearTargets)
     for (const candidate of candidates) {
       let fade = candidate.match
       // A match taken by a label placed earlier in this pass: look for a free one, else this label repeats it.
@@ -210,19 +223,30 @@ export class SymbolPlacement {
    * dropped. Returns true while any opacity is still changing.
    */
   fade(deltaSeconds: number): boolean {
-    const step = this.fadeDurationSeconds > 0 ? Math.max(0, deltaSeconds) / this.fadeDurationSeconds : Infinity
-    let changing = false
-    for (const [key, list] of this.fades) {
-      for (let index = list.length - 1; index >= 0; index--) {
-        const fade = list[index]!
-        if (fade.target === 1) fade.opacity = Math.min(1, fade.opacity + step)
-        else fade.opacity = Math.max(0, fade.opacity - step)
-        if (fade.opacity !== fade.target) changing = true
-        else if (fade.opacity === 0 && fade.claimedBy !== this.placementCount) list.splice(index, 1)
-      }
-      if (list.length === 0) this.fades.delete(key)
+    this.fadeStep = this.fadeDurationSeconds > 0 ? Math.max(0, deltaSeconds) / this.fadeDurationSeconds : Infinity
+    this.fadeChanging = false
+    this.fades.forEach(this.advanceFades)
+    return this.fadeChanging
+  }
+
+  // `forEach` with callbacks made once, not `for…of` over the map: iterating a map allocates every call, and these run every frame.
+  protected fadeStep = 0
+  protected fadeChanging = false
+
+  protected readonly clearTargets = (list: SymbolFade[]): void => {
+    for (let index = 0; index < list.length; index++) list[index]!.target = 0
+  }
+
+  protected readonly advanceFades = (list: SymbolFade[], key: string): void => {
+    const step = this.fadeStep
+    for (let index = list.length - 1; index >= 0; index--) {
+      const fade = list[index]!
+      if (fade.target === 1) fade.opacity = Math.min(1, fade.opacity + step)
+      else fade.opacity = Math.max(0, fade.opacity - step)
+      if (fade.opacity !== fade.target) this.fadeChanging = true
+      else if (fade.opacity === 0 && fade.claimedBy !== this.placementCount) list.splice(index, 1)
     }
-    return changing
+    if (list.length === 0) this.fades.delete(key)
   }
 
   /** Forgets every fade state: labels fade in from nothing. */
@@ -273,7 +297,7 @@ export class SymbolPlacement {
     let bestDistance = this.matchTolerancePixels
     for (const fade of list) {
       if (fade.claimedBy === placement) continue
-      const distance = Math.hypot(fade.xPixels - candidate.xPixels, fade.yPixels - candidate.yPixels)
+      const distance = distanceBetween(fade, candidate)
       if (distance <= bestDistance) {
         best = fade
         bestDistance = distance
@@ -285,7 +309,11 @@ export class SymbolPlacement {
   protected hasClaimedMatch(candidate: PlacementCandidate, placement: number): boolean {
     const list = this.fades.get(candidate.key)
     if (list === undefined) return false
-    return list.some(fade => fade.claimedBy === placement && Math.hypot(fade.xPixels - candidate.xPixels, fade.yPixels - candidate.yPixels) <= this.matchTolerancePixels)
+    for (let index = 0; index < list.length; index++) {
+      const fade = list[index]!
+      if (fade.claimedBy === placement && distanceBetween(fade, candidate) <= this.matchTolerancePixels) return true
+    }
+    return false
   }
 
   protected createFade(candidate: PlacementCandidate): SymbolFade {
@@ -339,6 +367,18 @@ export function boundBoxes(candidate: PlacementCandidate): void {
   candidate.minimumYPixels = minimumY
   candidate.maximumXPixels = maximumX
   candidate.maximumYPixels = maximumY
+}
+
+/** Pixels between two labels' anchors. Not `Math.hypot`: that allocates on every call. */
+function distanceBetween(a: { xPixels: number; yPixels: number }, b: { xPixels: number; yPixels: number }): number {
+  const dx = a.xPixels - b.xPixels
+  const dy = a.yPixels - b.yPixels
+  return Math.sqrt(dx * dx + dy * dy)
+}
+
+/** Placement order: see `place`. A hidden label (fading out) goes after the rest, so the same label from another tile that fits takes its fade. */
+function compareCandidates(a: PlacementCandidate, b: PlacementCandidate): number {
+  return b.layerIndex - a.layerIndex || a.sortKey - b.sortKey || Number(a.hidden) - Number(b.hidden) || visibleRank(b.match) - visibleRank(a.match) || a.order - b.order
 }
 
 function visibleRank(fade: SymbolFade | null): number {
