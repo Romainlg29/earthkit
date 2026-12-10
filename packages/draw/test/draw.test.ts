@@ -21,7 +21,7 @@ import type { OverlayContent } from '../src/render/LiveOverlay.js'
 import { DEFAULT_DRAW_STYLE } from '../src/style.js'
 import type { DrawFeature, DrawPointerEvent } from '../src/types.js'
 
-describe('geometry', () => {
+describe('geometry (1 of 2)', () => {
   it('converts to Web Mercator and back', () => {
     const { x, y } = toMercator([2.35, 48.85])
     const [longitude, latitude] = fromMercator({ x, y })
@@ -30,7 +30,6 @@ describe('geometry', () => {
     expect(latitude).toBeCloseTo(48.85, 9)
     expect(toMercator([-180, 0])).toEqual({ x: 0, y: 0.5 })
   })
-
   it('keeps lines over the antimeridian continuous', () => {
     expect(
       unwrapPositions([
@@ -46,12 +45,10 @@ describe('geometry', () => {
     expect(wrapLongitude(181)).toBe(-179)
     expect(wrapLongitude(180)).toBe(180)
   })
-
   it('measures great-circle distances', () => {
     // One degree of longitude on the equator.
     expect(distanceMeters([0, 0], [1, 0])).toBeCloseTo(111_195, -1)
   })
-
   it('triangulates polygons with holes, and tests points inside them', () => {
     const outer = closeRing([
       [0, 0],
@@ -73,7 +70,9 @@ describe('geometry', () => {
     expect(pointInPolygon([5, 5], [outer, hole])).toBe(false)
     expect(pointInPolygon([12, 5], [outer, hole])).toBe(false)
   })
+})
 
+describe('geometry (2 of 2)', () => {
   it('bounds geometries', () => {
     expect(
       geometryBounds({
@@ -87,9 +86,9 @@ describe('geometry', () => {
   })
 })
 
-describe('FeatureStore', () => {
-  const point = (id: string, longitude = 0): DrawFeature => ({ type: 'Feature', id, properties: {}, geometry: { type: 'Point', coordinates: [longitude, 0] } })
+const point = (id: string, longitude = 0): DrawFeature => ({ type: 'Feature', id, properties: {}, geometry: { type: 'Point', coordinates: [longitude, 0] } })
 
+describe('FeatureStore', () => {
   it('reports added, updated and removed features, and replaces its collection on each change', () => {
     const store = new FeatureStore()
     const changes: unknown[] = []
@@ -109,7 +108,6 @@ describe('FeatureStore', () => {
     ])
     expect(store.toFeatureCollection().features.map(feature => feature.id)).toEqual(['b'])
   })
-
   it('refuses features it cannot hold, stating the fix', () => {
     const store = new FeatureStore()
 
@@ -118,7 +116,6 @@ describe('FeatureStore', () => {
       store.set([{ type: 'Feature', id: 'm', properties: {}, geometry: { type: 'MultiPoint', coordinates: [] } } as unknown as DrawFeature]),
     ).toThrow(/split Multi/)
   })
-
   it('changes nothing when one feature of a batch is invalid', () => {
     const store = new FeatureStore()
     const changes = vi.fn()
@@ -150,26 +147,26 @@ describe('Draw', () => {
   })
 })
 
-describe('Draw editing a GeoJSON source in place', () => {
-  const pointFeature = (id: string | number | undefined, longitude: number, properties: Record<string, unknown> | null = {}): Feature => ({
-    type: 'Feature',
-    ...(id === undefined ? {} : { id }),
-    properties,
-    geometry: { type: 'Point', coordinates: [longitude, 0] },
-  })
-  const features = (source: GeoJsonSource) => (source.data as FeatureCollection).features
+const pointFeature = (id: string | number | undefined, longitude: number, properties: Record<string, unknown> | null = {}): Feature => ({
+  type: 'Feature',
+  ...(id === undefined ? {} : { id }),
+  properties,
+  geometry: { type: 'Point', coordinates: [longitude, 0] },
+})
+const features = (source: GeoJsonSource) => (source.data as FeatureCollection).features
 
-  /** A mode that shows some features live (as the select mode does with the selection). */
-  class LiveMode extends DrawMode {
-    readonly name = 'live'
-    live: string[] = []
-    override liveFeatureIds(): readonly string[] {
-      return this.live
-    }
+/** A mode that shows some features live (as the select mode does with the selection). */
+class LiveMode extends DrawMode {
+  readonly name = 'live'
+  live: string[] = []
+  override liveFeatureIds(): readonly string[] {
+    return this.live
   }
+}
 
+describe('Draw editing a GeoJSON source in place (1 of 3)', () => {
   it('holds the source’s own feature objects, and writes each change back by id', () => {
-    const a = pointFeature('a', 1)
+    const first = pointFeature('a', 1)
     const lines: Feature = {
       type: 'Feature',
       id: 'lines',
@@ -184,11 +181,11 @@ describe('Draw editing a GeoJSON source in place', () => {
         ],
       },
     }
-    const source = new GeoJsonSource({ id: 'places', data: { type: 'FeatureCollection', features: [a, pointFeature('b', 2), lines] } })
+    const source = new GeoJsonSource({ id: 'places', data: { type: 'FeatureCollection', features: [first, pointFeature('b', 2), lines] } })
     const draw = new Draw({ source })
 
     expect(draw.getSource()).toBe(source)
-    expect(draw.getFeature('a')).toBe(a) // no copy
+    expect(draw.getFeature('a')).toBe(first) // no copy
     expect(draw.getFeatures().features.map(feature => feature.id)).toEqual(['a', 'b']) // the MultiLineString is not editable
 
     const updates = vi.spyOn(source, 'updateData')
@@ -203,7 +200,6 @@ describe('Draw editing a GeoJSON source in place', () => {
     expect(draw.getFeatures().features).toEqual([])
     expect(features(source)).toHaveLength(3) // the source keeps its data
   })
-
   it('gives features without an id one in a single setData, and keeps numeric ids numeric in the source', () => {
     const source = new GeoJsonSource({ id: 'places', data: { type: 'FeatureCollection', features: [pointFeature(7, 1, null), pointFeature(undefined, 2)] } })
     const setData = vi.spyOn(source, 'setData')
@@ -218,19 +214,20 @@ describe('Draw editing a GeoJSON source in place', () => {
     draw.removeFeatures(['7'])
     expect(features(source).map(feature => feature.id)).toEqual(['made'])
   })
+})
 
+describe('Draw editing a GeoJSON source in place (2 of 3)', () => {
   it('finds features by the promoted property, and gives new ones that property', () => {
     const source = new GeoJsonSource({ id: 'places', promoteId: 'code', data: { type: 'FeatureCollection', features: [pointFeature('x', 1, { code: 12 })] } })
     const draw = new Draw({ source })
 
     expect(draw.getFeatures().features.map(feature => feature.id)).toEqual(['12'])
     draw.addFeatures([{ ...pointFeature('12', 4, { code: 12 }) } as never, pointFeature('new', 5) as never])
-    expect(features(source).map(feature => [feature.id, feature.properties?.['code']])).toEqual([
+    expect(features(source).map(feature => [feature.id, feature.properties?.['code'] as unknown])).toEqual([
       ['x', 12],
       [undefined, 'new'],
     ])
   })
-
   it('hides the features it draws live from the source’s tiles, and drapes none itself', () => {
     const source = new GeoJsonSource({ id: 'places', data: { type: 'FeatureCollection', features: [pointFeature(1, 1), pointFeature(2, 2)] } })
     const live = new LiveMode()
@@ -246,7 +243,6 @@ describe('Draw editing a GeoJSON source in place', () => {
     draw.setSource(null)
     expect(source.hiddenFeatureIds).toEqual([]) // shown again when editing stops
   })
-
   it('adds a removed feature back under the id the source knew (an undo), numeric and promoted alike', () => {
     const numeric = new GeoJsonSource({ id: 'numeric', data: { type: 'FeatureCollection', features: [pointFeature(7, 1)] } })
     const draw = new Draw({ source: numeric })
@@ -267,13 +263,15 @@ describe('Draw editing a GeoJSON source in place', () => {
 
     draw.removeFeatures(['12'])
     draw.addFeatures([promotedFeature, { ...pointFeature(undefined, 2, { code: 99 }) } as never])
-    expect(features(promoted).map(feature => [feature.id, feature.properties?.['code']])).toEqual([
+    expect(features(promoted).map(feature => [feature.id, feature.properties?.['code'] as unknown])).toEqual([
       ['x', 12],
       [undefined, 99],
     ])
     expect(draw.getFeature('99')).toBeDefined()
   })
+})
 
+describe('Draw editing a GeoJSON source in place (3 of 3)', () => {
   it('reloads the same source after a change made elsewhere, and drops the selection when the source changes', () => {
     const source = new GeoJsonSource({ id: 'places', data: { type: 'FeatureCollection', features: [pointFeature('a', 1)] } })
     const other = new GeoJsonSource({ id: 'other', data: { type: 'FeatureCollection', features: [pointFeature('a', 9)] } })
@@ -286,13 +284,11 @@ describe('Draw editing a GeoJSON source in place', () => {
     draw.setSource(other)
     expect(draw.getSelectedIds()).toEqual([])
   })
-
   it('states the fix for two features whose ids read the same', () => {
     const source = new GeoJsonSource({ id: 'places', data: { type: 'FeatureCollection', features: [pointFeature(1, 1), pointFeature('1', 2)] } })
 
     expect(() => new Draw({ source })).toThrow(/distinct id/)
   })
-
   it('states the fix for data loaded from a URL', () => {
     expect(() => new Draw({ source: new GeoJsonSource({ id: 'remote', data: 'places.geojson' }) })).toThrow(/fetch the GeoJSON in the app/)
   })
@@ -326,7 +322,7 @@ const tap = (longitude: number, latitude: number, pointerType = 'mouse'): DrawPo
   return { screen: { xPixels: longitude * 100, yPixels: latitude * 100 }, geographic: [longitude, latitude, 0], pointerType, originalEvent: {} as MouseEvent }
 }
 
-describe('placement modes', () => {
+describe('placement modes (1 of 3)', () => {
   it('places a point per tap, holding double-click zoom off', () => {
     const { context, created } = createContext()
     const mode = new PointMode({ properties: { kind: 'pin' } })
@@ -336,7 +332,6 @@ describe('placement modes', () => {
     expect(context.holdDoubleClickZoom).toHaveBeenCalled()
     expect(created).toEqual([{ type: 'Feature', id: 'feature-1', properties: { kind: 'pin' }, geometry: { type: 'Point', coordinates: [1, 2] } }])
   })
-
   it('draws a line string, finishing on a tap on its last vertex', () => {
     const { context, created } = createContext()
     const mode = new LineStringMode()
@@ -358,7 +353,9 @@ describe('placement modes', () => {
     })
     expect(mode.status().drawing).toBe(false)
   })
+})
 
+describe('placement modes (2 of 3)', () => {
   it('closes a polygon on a tap on its first vertex, with wider tolerance for fingers', () => {
     const { context, created } = createContext()
     const mode = new PolygonMode()
@@ -385,7 +382,6 @@ describe('placement modes', () => {
       ],
     })
   })
-
   it('undoes, cancels and finishes from the keyboard', () => {
     const { context, created } = createContext()
     const mode = new PolygonMode()
@@ -409,7 +405,9 @@ describe('placement modes', () => {
     expect(mode.status().drawing).toBe(false)
     expect(created).toHaveLength(1)
   })
+})
 
+describe('placement modes (3 of 3)', () => {
   it('draws the feature in progress through the mouse, with its vertices as handles', () => {
     const { context } = createContext()
     const mode = new PolygonMode()
