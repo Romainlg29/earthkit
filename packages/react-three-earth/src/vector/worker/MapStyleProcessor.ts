@@ -386,7 +386,7 @@ export class MapStyleProcessor {
     this.registeredLayerTypes = new Set((this.options.layerTypes ?? []).map(descriptor => descriptor.type))
     this.layerTypes = await loadLayerTypes(this.options.layerTypes ?? [], this.layerTypes)
     this.layers = this.document.layers.flatMap(
-      (layer, index) => compileStyleLayer(layer as StyleLayerSpecification, index, this.globalState, undefined, this.layerTypes) ?? [],
+      (layer, index) => compileStyleLayer(layer as StyleLayerSpecification, index, this.globalState, { customTypes: this.layerTypes }) ?? [],
     )
     assignLayerOrder(this.layers, this.document.layers as StyleLayerSpecification[])
     const used = this.usedSources()
@@ -615,7 +615,7 @@ export class MapStyleProcessor {
     this.registeredLayerTypes = new Set(descriptors.map(descriptor => descriptor.type))
     const errors: string[] = []
     const layers = this.document.layers.flatMap(
-      (layer, index) => compileStyleLayer(layer as StyleLayerSpecification, index, this.globalState, message => errors.push(message), after) ?? [],
+      (layer, index) => compileStyleLayer(layer as StyleLayerSpecification, index, this.globalState, { onError: message => errors.push(message), customTypes: after }) ?? [],
     )
 
     assignLayerOrder(layers, this.document.layers as StyleLayerSpecification[])
@@ -702,7 +702,7 @@ export class MapStyleProcessor {
         if (existing !== -1) layers.splice(existing, 1)
 
         // A failing expression skips the layer, as at load
-        const compiled = compileStyleLayer(next, position, this.globalState, message => errors.push(message), this.layerTypes)
+        const compiled = compileStyleLayer(next, position, this.globalState, { onError: message => errors.push(message), customTypes: this.layerTypes })
 
         if (compiled !== null) layers.push(compiled)
 

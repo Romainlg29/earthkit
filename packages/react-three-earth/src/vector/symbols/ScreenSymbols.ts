@@ -7,7 +7,7 @@ import { BackgroundCompilationGroup, waitingForFirstDraw } from '../../core/back
 import { screenClipPlane, setScreenClipMask } from '../../core/screenClip.js'
 import { getLayerSymbolEffect, type SymbolEffectDefinition, type SymbolEffectRegistry } from '../../plugins/symbolEffects.js'
 import type { ViewMorph } from '../../view/ViewMorph.js'
-import { computeViewTilePyramid, tileRowToLatitude, toScenePosition } from '../CameraTilePyramid.js'
+import { computeViewTilePyramid, tileRowToLatitude, toScenePosition, type ScenePlace } from '../CameraTilePyramid.js'
 import type { Lease } from '../RefCountedCache.js'
 import type { GlyphAtlasTexture, ImageAtlasTexture } from '../VectorTileMeshes.js'
 import { SYMBOL_ALLOW_OVERLAP, SYMBOL_ICON, SYMBOL_ICON_ONLY, SYMBOL_IGNORE_PLACEMENT, SYMBOL_KEEP_UPRIGHT, SYMBOL_LINE } from '../worker/symbols.js'
@@ -169,6 +169,8 @@ interface LabelCandidate extends PlacementCandidate {
 }
 
 const point = new Vector3()
+/** Scratch: the geographic point `toScenePosition` places. */
+const scenePlace: ScenePlace = { longitudeRadians: 0, latitudeRadians: 0, heightMeters: 0, referenceLongitudeRadians: 0 }
 /** The camera's position while labels project (read in place; nothing keeps it). */
 const projectCameraPosition = new Vector3()
 /** A line label's path on the screen this frame, two numbers per point, projected as the walk reaches them. */
@@ -1652,7 +1654,12 @@ export class ScreenSymbols {
     referenceLongitudeRadians: number,
   ): Vector3 {
     if (flat) {
-      return toScenePosition(view, true, tile.pathLongitudes[pathPoint]!, tile.pathLatitudes[pathPoint]!, heightMeters, point, referenceLongitudeRadians)
+      scenePlace.longitudeRadians = tile.pathLongitudes[pathPoint]!
+      scenePlace.latitudeRadians = tile.pathLatitudes[pathPoint]!
+      scenePlace.heightMeters = heightMeters
+      scenePlace.referenceLongitudeRadians = referenceLongitudeRadians
+
+      return toScenePosition(view, true, scenePlace, point)
     }
 
     const offset = pathPoint * 3
@@ -1665,7 +1672,14 @@ export class ScreenSymbols {
   }
 
   protected labelPosition(tile: SymbolTile, index: number, flat: boolean, view: ViewMorph, heightMeters: number): Vector3 {
-    if (flat) return toScenePosition(view, true, tile.longitudes[index]!, tile.latitudes[index]!, heightMeters, point)
+    if (flat) {
+      scenePlace.longitudeRadians = tile.longitudes[index]!
+      scenePlace.latitudeRadians = tile.latitudes[index]!
+      scenePlace.heightMeters = heightMeters
+      scenePlace.referenceLongitudeRadians = scenePlace.longitudeRadians
+
+      return toScenePosition(view, true, scenePlace, point)
+    }
 
     const offset = index * 3
 
