@@ -214,6 +214,42 @@
       "files": ["packages/react-three-earth/src/react/AttributionControl.tsx"],
       "rules": { "react/no-array-index-key": "off" }
     },
+    {
+      // Every export of these packages carries JSDoc with a runnable @example (the documentation PRs add the rest of the packages)
+      "files": [
+        "packages/water/src/**",
+        "packages/boats/src/**",
+        "packages/clouds/src/**",
+        "packages/scatter/src/**",
+        "packages/weather/src/**",
+        "packages/terrain-style/src/**",
+        "packages/postprocessing/src/**",
+        "packages/baked-atmosphere/src/**"
+      ],
+      "jsPlugins": [{ "name": "jsdoc-js", "specifier": "eslint-plugin-jsdoc" }],
+      "rules": {
+        "jsdoc-js/require-jsdoc": [
+          "error",
+          {
+            "publicOnly": { "esm": true },
+            "require": { "FunctionDeclaration": true, "ClassDeclaration": true, "ArrowFunctionExpression": true, "FunctionExpression": true },
+            "contexts": ["TSInterfaceDeclaration", "TSTypeAliasDeclaration", "TSEnumDeclaration"]
+          }
+        ],
+        "jsdoc-js/require-example": [
+          "error",
+          {
+            "contexts": [
+              "ExportNamedDeclaration > FunctionDeclaration",
+              "ExportNamedDeclaration > ClassDeclaration",
+              "ExportNamedDeclaration > VariableDeclaration > VariableDeclarator > ArrowFunctionExpression"
+            ],
+            "checkConstructors": false,
+            "exemptNoArguments": false
+          }
+        ]
+      }
+    },
     // Today's offenders of max-lines. This list only shrinks: split a file, then delete its line. Never add one.
     {
       "files": [
