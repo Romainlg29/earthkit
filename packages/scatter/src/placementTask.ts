@@ -16,14 +16,14 @@ import {
 } from './placementGeometry.js'
 import { GrowableValues, PLACED_STRIDE, writeResult, type PlacementResultOptions, type PlacementTally } from './placementResult.js'
 import { compileAttributes, compileDensity, compileObjectSettings, compileVariant, VARIANT_RANDOM_KEY, type ObjectSettingName } from './placementSettings.js'
-import { cellRandom, patchWeight, regionCandidates, startLevelForRegion, type ScatterCandidate } from './placement/seededBlocks.js'
+import { cellRandom, patchWeight, regionCandidates, startLevelForRegion, type ScatterCandidate, type ScatterPatches } from './placement/seededBlocks.js'
 import { buildGrid, PointQuery, type HighestSurface, type TriangleGrid } from './triangleGrid.js'
 
 export { MAXIMUM_SCATTER_ATTRIBUTES, type PlacementSettings } from './placementSettings.js'
 export { placementRequestTransferables, type PlacementRequest, type PlacementResponse, type PlacementResult } from './placementMessages.js'
 export { sampleGrid } from './placementContext.js'
 export { toGeodetic } from './placementGeometry.js'
-export { buildGrid, locate } from './triangleGrid.js'
+export { buildGrid, PointQuery } from './triangleGrid.js'
 
 const SLOPE_SOFT_EDGE_DEGREES = 2.5
 const PATCH_SEED_SALT = 0x2545f491
@@ -60,6 +60,8 @@ class PlacementPass implements PlacementTally, PlacementResultOptions {
   protected readonly query = new PointQuery()
   protected readonly highest: HighestSurface = { positions: NO_POSITIONS, matrix: NO_MATRIX }
   protected readonly frame = new GroundFrame()
+  /** The settings' procedural patches, with their own seed. */
+  protected readonly patches: ScatterPatches = { coverage: 0, patchSizeMeters: 0, seed: 0 }
   /** The surface's normal in the world, turned to the side of up. */
   protected readonly normal = [0, 0, 0]
   /** The object's axis (+y) and its forward (+z), in the world. */
@@ -83,7 +85,7 @@ class PlacementPass implements PlacementTally, PlacementResultOptions {
     const { region, settings } = request
 
     try {
-      for (const candidate of regionCandidates(region[0], region[1], region[2], region[3], settings.spacingMeters, startLevel, settings.seed)) {
+      for (const candidate of regionCandidates(region, settings.spacingMeters, startLevel, settings.seed)) {
         this.consider(candidate)
       }
 
@@ -112,7 +114,10 @@ class PlacementPass implements PlacementTally, PlacementResultOptions {
     this.attributeCount = this.attributesOf.length
     this.constantDensity = typeof settings.density === 'number' ? settings.density : null
     this.prepareContext(request)
-    this.grid = buildGrid(request.positions, request.index, matrixWorld, region[0], region[2])
+    this.patches.coverage = settings.patchCoverage
+    this.patches.patchSizeMeters = settings.patchSizeMeters
+    this.patches.seed = settings.seed ^ PATCH_SEED_SALT
+    this.grid = buildGrid(request, region[0], region[2])
     invertRotation(matrixWorld, this.inverse)
     this.prepareQuery(request)
     this.candidates = 0
@@ -122,7 +127,7 @@ class PlacementPass implements PlacementTally, PlacementResultOptions {
     // An expression's density is unknown here: the tile is sized as if it were 1, never walking more cells than it can hold.
     const maximumCount = request.maximumInstances / Math.max(0.05, (this.constantDensity ?? 1) * coverage)
 
-    return startLevelForRegion(region[0], region[1], region[2], region[3], settings.spacingMeters, maximumCount)
+    return startLevelForRegion(region, settings.spacingMeters, maximumCount)
   }
 
   protected prepareContext(request: PlacementRequest): void {
@@ -191,10 +196,10 @@ class PlacementPass implements PlacementTally, PlacementResultOptions {
 
   /** The procedural patches' weight at a point, or the density map's. */
   protected weightAt(longitudeRadians: number, latitudeRadians: number): number {
-    const { densityGrid, densitySize, settings } = this.request
+    const { densityGrid, densitySize } = this.request
 
     return densityGrid === null
-      ? patchWeight(longitudeRadians, latitudeRadians, settings.patchCoverage, settings.patchSizeMeters, settings.seed ^ PATCH_SEED_SALT)
+      ? patchWeight(longitudeRadians, latitudeRadians, this.patches)
       : sampleGrid(densityGrid, densitySize, this.context.uCoordinate, this.context.vCoordinate)
   }
 

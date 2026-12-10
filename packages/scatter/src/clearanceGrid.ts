@@ -1,3 +1,6 @@
+/** Numbers per object to keep clear of: x, y, z, reach and gap. */
+const AVOIDED_STRIDE = 5
+
 /**
  * Internal: other objects to keep clear of, bucketed in a grid of cubes in the mesh's frame as wide as the largest
  * clearance, so a candidate tests only the 27 cubes around it.
@@ -22,11 +25,11 @@ export class ClearanceGrid {
   ) {
     let widest = 0
 
-    for (let at = 0; at < objects.length; at += 5) widest = Math.max(widest, objects[at + 3]! + objects[at + 4]! * unitsPerMeter)
+    for (let at = 0; at < objects.length; at += AVOIDED_STRIDE) widest = Math.max(widest, objects[at + 3]! + objects[at + 4]! * unitsPerMeter)
 
     // At least half a metre: tiny objects with no gap would otherwise make cells too small to walk.
     this.cellSize = Math.max(widest * 2, 0.5 * unitsPerMeter)
-    for (let at = 0; at < objects.length; at += 5) {
+    for (let at = 0; at < objects.length; at += AVOIDED_STRIDE) {
       const key = this.key(Math.floor(objects[at]! / this.cellSize), Math.floor(objects[at + 1]! / this.cellSize), Math.floor(objects[at + 2]! / this.cellSize))
       let cell = this.cells.get(key)
 
@@ -36,7 +39,10 @@ export class ClearanceGrid {
     }
   }
 
-  /** Whether an object at a point, reaching `reachMeters` from its axis, comes closer to any than its gap. */
+  /**
+   * Whether an object at a point, reaching `reachMeters` from its axis, comes closer to any than its gap.
+   * @hot
+   */
   blocks(x: number, y: number, z: number, reachMeters: number): boolean {
     this.pointX = x
     this.pointY = y
@@ -45,7 +51,7 @@ export class ClearanceGrid {
     // A reach past half a cell needs more cubes around; past as many cubes as there are objects, every object is tested.
     const span = this.reach > this.cellSize / 2 ? Math.ceil((this.reach + this.cellSize / 2) / this.cellSize) : 1
 
-    if ((2 * span + 1) ** 3 > this.objects.length / 5) return this.blocksAny()
+    if ((2 * span + 1) ** 3 > this.objects.length / AVOIDED_STRIDE) return this.blocksAny()
 
     const column = Math.floor(x / this.cellSize)
     const row = Math.floor(y / this.cellSize)
@@ -62,7 +68,10 @@ export class ClearanceGrid {
     return false
   }
 
-  /** Whether any object of the cube at `key` is too close to the candidate. */
+  /**
+   * Whether any object of the cube at `key` is too close to the candidate.
+   * @hot
+   */
   protected blocksCell(key: number): boolean {
     const cell = this.cells.get(key)
 
@@ -73,7 +82,10 @@ export class ClearanceGrid {
     return false
   }
 
-  /** Whether the object stored at `at` is too close to the candidate, counting its reach beyond the object's own radius. */
+  /**
+   * Whether the object stored at `at` is too close to the candidate, counting its reach beyond the object's own radius.
+   * @hot
+   */
   protected blocksObject(at: number): boolean {
     const clearance = this.objects[at + 3]! + this.objects[at + 4]! * this.unitsPerMeter + this.reach
     const offsetX = this.objects[at]! - this.pointX
@@ -83,15 +95,19 @@ export class ClearanceGrid {
     return offsetX * offsetX + offsetY * offsetY + offsetZ * offsetZ < clearance * clearance
   }
 
-  /** Every object tested, for a candidate reaching across more cubes than there are objects. */
+  /**
+   * Every object tested, for a candidate reaching across more cubes than there are objects.
+   * @hot
+   */
   protected blocksAny(): boolean {
-    for (let at = 0; at < this.objects.length; at += 5) {
+    for (let at = 0; at < this.objects.length; at += AVOIDED_STRIDE) {
       if (this.blocksObject(at)) return true
     }
 
     return false
   }
 
+  /** @hot */
   protected key(column: number, row: number, layer: number): number {
     // 10 bits per axis, a small integer: cubes 1024 apart share a key, which only adds objects to test.
     return ((column & 1023) << 20) | ((row & 1023) << 10) | (layer & 1023)

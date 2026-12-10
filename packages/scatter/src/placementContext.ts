@@ -3,6 +3,7 @@ import { cellRandom } from './placement/seededBlocks.js'
 
 /**
  * A grid's value at u, v (0 to 1 from the west and the south), bilinear between cell centres.
+ * @hot
  * @example
  * import { sampleGrid } from '@earthkit/scatter/placement'
  *
@@ -60,8 +61,10 @@ export class PlacementExpressionContext implements ScatterExpressionContext {
   densitySize = 0
   propertyGrids: Record<string, Float32Array> | null = null
 
+  /** @hot */
   readonly random = (salt: number): number => cellRandom(this.cellColumn, this.cellRow, this.seed, salt)
 
+  /** @hot */
   readonly get = (name: string): number => {
     const values = this.propertyGrids?.[name]
 
@@ -73,6 +76,7 @@ export class PlacementExpressionContext implements ScatterExpressionContext {
   /**
    * The density map's cell nearest the candidate: a property belongs to one feature, not a blend across its edge. An
    * object near the edge, standing on the blended weight of a cell outside, reads the weightiest cell around it instead.
+   * @hot
    */
   protected nearestCell(): number {
     const { densityGrid, densitySize } = this

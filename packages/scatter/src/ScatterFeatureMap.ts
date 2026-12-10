@@ -197,21 +197,20 @@ export class ScatterFeatureMap {
     const grid = new Float32Array(size * size).fill(-1)
     const names = Object.keys(this.options.properties ?? {})
     const properties = names.map(() => new Float32Array(size * size))
+    const target: ScatterFillGrid = {
+      weights: grid,
+      size,
+      westDegrees: west,
+      southDegrees: south,
+      eastDegrees: east,
+      northDegrees: north,
+      properties: names.length === 0 ? undefined : properties,
+    }
 
     for (const polygon of polygons) {
       if (polygon.east < west || polygon.west > east || polygon.north < south || polygon.south > north) continue
 
-      fillPolygon(
-        grid,
-        size,
-        polygon.rings,
-        polygon.weight,
-        west,
-        south,
-        east,
-        north,
-        names.length === 0 ? undefined : { grids: properties, values: polygon.values },
-      )
+      fillPolygon(target, polygon)
     }
 
     const outside = this.options.outsideWeight ?? 0
@@ -231,7 +230,7 @@ export class ScatterFeatureMap {
   protected async read(region: readonly [number, number, number, number]): Promise<WeightedPolygon[]> {
     const { mapStyleSource, sourceId, sourceLayer, maximumZoom = DEFAULT_MAXIMUM_ZOOM } = this.options.source!
     const [west, south, east, north] = region
-    const zoom = zoomForRegion(west, south, east, north, maximumZoom, MINIMUM_ZOOM)
+    const zoom = zoomForRegion(region, maximumZoom, MINIMUM_ZOOM)
     const query = mapStyleSource.querySourceFeatures(sourceId, {
       ...(sourceLayer !== undefined ? { sourceLayer } : {}),
       ...(this.options.filter !== undefined ? { filter: this.options.filter } : {}),
@@ -378,30 +377,41 @@ export const polygonsOf = (geometry: ScatterFeatureGeometry): number[][][][] => 
   return []
 }
 
+/** The grid `fillPolygon` fills: a `size` × `size` grid of weights over a region in degrees, rows from the south and columns from the west. */
+export interface ScatterFillGrid {
+  weights: Float32Array
+  size: number
+  westDegrees: number
+  southDegrees: number
+  eastDegrees: number
+  northDegrees: number
+  /** Grids of the features' numbers, one per name, set where a polygon raises the weight. Default: none. */
+  properties?: readonly Float32Array[] | undefined
+}
+
+/** A polygon for `fillPolygon`: its rings (longitude and latitude degrees), its weight, and its numbers for `properties`. */
+export interface ScatterFillPolygon {
+  rings: readonly (readonly (readonly number[])[])[]
+  weight: number
+  /** One number per grid of `properties`. */
+  values?: readonly number[] | undefined
+}
+
 /**
- * Raises the cells of a grid over west, south, east, north (degrees; rows from the south, columns from the west) whose
- * centres lie inside a polygon to `weight`, by scanlines with the even-odd rule (holes stay out).
+ * Raises the cells of a grid whose centres lie inside a polygon to its weight, by scanlines with the even-odd rule
+ * (holes stay out). A cell already weighing more keeps its weight and numbers.
  * @example
  * import { fillPolygon } from '@earthkit/scatter'
  *
  * // A 16 x 16 grid over 10 to 11 degrees east and 50 to 51 degrees north, with one square of weight 1 filled in.
  * const size = 16
- * const grid = new Float32Array(size * size)
- * fillPolygon(grid, size, [[[10.2, 50.2], [10.8, 50.2], [10.8, 50.8], [10.2, 50.8], [10.2, 50.2]]], 1, 10, 50, 11, 51)
+ * const weights = new Float32Array(size * size)
+ * const rings = [[[10.2, 50.2], [10.8, 50.2], [10.8, 50.8], [10.2, 50.8], [10.2, 50.2]]]
+ * fillPolygon({ weights, size, westDegrees: 10, southDegrees: 50, eastDegrees: 11, northDegrees: 51 }, { rings, weight: 1 })
  */
-export const fillPolygon = (
-  grid: Float32Array,
-  size: number,
-  rings: readonly (readonly (readonly number[])[])[],
-  weight: number,
-  west: number,
-  south: number,
-  east: number,
-  north: number,
-  values?: { grids: readonly Float32Array[]; values: readonly number[] },
-): void => {
-  const scanned = scanRings(rings, size / (east - west), size / (north - south), west, south)
-  const fill: PolygonFill = { grid, size, weight, values }
+export const fillPolygon = (grid: ScatterFillGrid, polygon: ScatterFillPolygon): void => {
+  const { size } = grid
+  const scanned = scanRings(polygon.rings, grid)
   const crossings: number[] = []
   const firstRow = Math.max(0, Math.ceil(scanned.lowest - 0.5))
   const lastRow = Math.min(size - 1, Math.floor(scanned.highest - 0.5))
@@ -414,7 +424,7 @@ export const fillPolygon = (
       const firstColumn = Math.max(0, Math.ceil(crossings[pair]! - 0.5))
       const lastColumn = Math.min(size - 1, Math.ceil(crossings[pair + 1]! - 0.5) - 1)
 
-      for (let column = firstColumn; column <= lastColumn; column++) fillCell(fill, row * size + column)
+      for (let column = firstColumn; column <= lastColumn; column++) fillCell(grid, polygon, row * size + column)
     }
   }
 }
@@ -427,20 +437,10 @@ interface ScannedRings {
   highest: number
 }
 
-/** What `fillPolygon` writes: the weight, and the feature's numbers, into the grids. */
-interface PolygonFill {
-  grid: Float32Array
-  size: number
-  weight: number
-  values: { grids: readonly Float32Array[]; values: readonly number[] } | undefined
-}
-
-const scanRings = (
-  rings: readonly (readonly (readonly number[])[])[],
-  columnsPerDegree: number,
-  rowsPerDegree: number,
-  ...origin: readonly [west: number, south: number]
-): ScannedRings => {
+const scanRings = (rings: ScatterFillPolygon['rings'], grid: ScatterFillGrid): ScannedRings => {
+  const { size, westDegrees, southDegrees } = grid
+  const columnsPerDegree = size / (grid.eastDegrees - westDegrees)
+  const rowsPerDegree = size / (grid.northDegrees - southDegrees)
   const scanned: ScannedRings = { rowsOfRings: [], columnsOfRings: [], lowest: Infinity, highest: -Infinity }
 
   for (const ring of rings) {
@@ -449,10 +449,10 @@ const scanRings = (
 
     for (let index = 0; index < ring.length; index++) {
       const point = ring[index]!
-      const row = (point[1]! - origin[1]) * rowsPerDegree
+      const row = (point[1]! - southDegrees) * rowsPerDegree
 
       rowsOfRing[index] = row
-      columnsOfRing[index] = (point[0]! - origin[0]) * columnsPerDegree
+      columnsOfRing[index] = (point[0]! - westDegrees) * columnsPerDegree
       scanned.lowest = Math.min(scanned.lowest, row)
       scanned.highest = Math.max(scanned.highest, row)
     }
@@ -487,13 +487,14 @@ const scanlineCrossings = (scanned: ScannedRings, y: number, crossings: number[]
 }
 
 /** Raises a cell to the weight, unless a feature weighing more holds it; the feature weighing most (the last at an equal weight) gives the numbers. */
-const fillCell = (fill: PolygonFill, at: number): void => {
-  const { grid, weight, values } = fill
+const fillCell = (grid: ScatterFillGrid, polygon: ScatterFillPolygon, at: number): void => {
+  const { weights, properties } = grid
+  const { weight, values } = polygon
 
-  if (grid[at]! > weight) return
+  if (weights[at]! > weight) return
 
-  grid[at] = weight
-  if (values === undefined) return
+  weights[at] = weight
+  if (properties === undefined || values === undefined) return
 
-  for (let index = 0; index < values.grids.length; index++) values.grids[index]![at] = values.values[index]!
+  for (let index = 0; index < properties.length; index++) properties[index]![at] = values[index]!
 }

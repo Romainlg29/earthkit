@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { buildGrid, locate } from '../src/placementTask.js'
+import { buildGrid, PointQuery } from '../src/placementTask.js'
 import { ecef } from './harness.js'
 
 describe('locate', () => {
@@ -23,13 +23,24 @@ describe('locate', () => {
   const positions = new Float32Array(corners.flatMap(([corner, other, height]) => ecef(corner, other, height).sub(center).toArray()))
   const index = new Uint32Array([0, 1, 2, 3, 4, 5])
   const matrix = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, center.x, center.y, center.z, 1]
+  // The highest of the triangles holding the point, on a mesh with these positions.
+  const queryOn = (meshPositions: Float32Array, meshIndex: Uint32Array): PointQuery => {
+    const query = new PointQuery()
+
+    query.index = meshIndex
+    query.longitude = longitude
+    query.latitude = latitude
+    query.highest = { positions: meshPositions, matrix }
+
+    return query
+  }
 
   it('keeps the weights of the triangle it found when a higher one just misses the point', () => {
-    const grid = buildGrid(positions, index, matrix, longitude - size, longitude + 3 * size)!
-    const vertices = [0, 0, 0]
-    const weights = [0, 0, 0]
+    const grid = buildGrid({ positions, index, matrixWorld: matrix }, longitude - size, longitude + 3 * size)!
+    const query = queryOn(positions, index)
+    const { vertices, weights } = query
 
-    expect(locate(grid, index, longitude, latitude, vertices, weights, { positions, m: matrix })).toBe(true)
+    expect(query.locate(grid)).toBe(true)
     expect(vertices).toEqual([0, 1, 2])
     // The weights belong to the vertices: they put the point back where it was.
     const at = (values: Float64Array) => weights[0]! * values[vertices[0]!]! + weights[1]! * values[vertices[1]!]! + weights[2]! * values[vertices[2]!]!
@@ -50,11 +61,10 @@ describe('locate', () => {
     )
 
     raised.set(shifted, 9)
-    const grid = buildGrid(raised, covered, matrix, longitude - size, longitude + 3 * size)!
-    const vertices = [0, 0, 0]
-    const weights = [0, 0, 0]
+    const grid = buildGrid({ positions: raised, index: covered, matrixWorld: matrix }, longitude - size, longitude + 3 * size)!
+    const query = queryOn(raised, covered)
 
-    expect(locate(grid, covered, longitude, latitude, vertices, weights, { positions: raised, m: matrix })).toBe(true)
-    expect(vertices).toEqual([3, 4, 5])
+    expect(query.locate(grid)).toBe(true)
+    expect(query.vertices).toEqual([3, 4, 5])
   })
 })

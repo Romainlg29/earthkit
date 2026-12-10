@@ -2,7 +2,7 @@ import type { MapStyleSource, SourceFeatureQueryOptions } from '@earthkit/globe'
 import { Vector3 } from 'three'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { fillPolygon, Scatter, ScatterFeatureMap, type ScatterFeature } from '../src/index.js'
+import { fillPolygon, Scatter, ScatterFeatureMap, type ScatterFeature, type ScatterFillGrid } from '../src/index.js'
 import { createHarness, createTile, geometry, up } from './harness.js'
 
 const RADIANS = Math.PI / 180
@@ -34,22 +34,30 @@ const region = [0, 0, 8 * RADIANS, 8 * RADIANS] as const
 afterEach(() => vi.restoreAllMocks())
 
 describe('fillPolygon', () => {
+  // A size × size grid over 0 to `size` degrees east and north.
+  const gridOver = (weights: Float32Array, size: number): ScatterFillGrid => ({
+    weights,
+    size,
+    westDegrees: 0,
+    southDegrees: 0,
+    eastDegrees: size,
+    northDegrees: size,
+  })
+
   it('fills the cells whose centres lie inside, leaving holes out (even-odd)', () => {
     const grid = new Float32Array(64)
     const outer = square(1, 1, 7, 7, {}).geometry as { coordinates: number[][][] }
     const hole = square(3, 3, 5, 5, {}).geometry as { coordinates: number[][][] }
 
-    fillPolygon(grid, 8, [outer.coordinates[0]!, hole.coordinates[0]!], 1, 0, 0, 8, 8)
+    fillPolygon(gridOver(grid, 8), { rings: [outer.coordinates[0]!, hole.coordinates[0]!], weight: 1 })
     expect(picture(grid, 8)).toEqual(['00000000', '09999990', '09999990', '09900990', '09900990', '09999990', '09999990', '00000000'])
   })
 
   it('fills a triangle by cell centres', () => {
     const grid = new Float32Array(16)
 
-    fillPolygon(
-      grid,
-      4,
-      [
+    fillPolygon(gridOver(grid, 4), {
+      rings: [
         [
           [0, 0],
           [4, 0],
@@ -57,12 +65,8 @@ describe('fillPolygon', () => {
           [0, 0],
         ],
       ],
-      1,
-      0,
-      0,
-      4,
-      4,
-    )
+      weight: 1,
+    })
     expect(picture(grid, 4)).toEqual(['0000', '9000', '9900', '9990'])
   })
 })

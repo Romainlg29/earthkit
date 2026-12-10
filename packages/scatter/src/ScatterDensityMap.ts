@@ -1,3 +1,5 @@
+import type { ScatterRegion } from './placement/seededBlocks.js'
+
 /** Which part of a pixel holds the density. */
 export type ScatterDensityChannel = 'luminance' | 'red' | 'green' | 'blue' | 'alpha'
 
@@ -195,18 +197,18 @@ export const mercatorFromGeographic = (longitudeRadians: number, latitudeRadians
 }
 
 /**
- * The zoom to read a region (radians) at: `zoom`, or coarser until it covers at most `SCATTER_DENSITY_TILES_PER_REGION`
+ * The zoom to read a region at: `zoom`, or coarser until it covers at most `SCATTER_DENSITY_TILES_PER_REGION`
  * tiles, not below `minimumZoom`.
  * @example
  * import { zoomForRegion } from '@earthkit/scatter'
  *
  * const degrees = Math.PI / 180
  * // A region a few degrees wide reads a coarser zoom than 13, so it covers at most 16 tiles.
- * const zoom = zoomForRegion(10 * degrees, 50 * degrees, 12 * degrees, 52 * degrees, 13, 9)
+ * const zoom = zoomForRegion([10 * degrees, 50 * degrees, 12 * degrees, 52 * degrees], 13, 9)
  */
-export const zoomForRegion = (west: number, south: number, east: number, north: number, zoom: number, minimumZoom: number): number => {
-  const [left, bottom] = mercatorFromGeographic(west, south)
-  const [right, top] = mercatorFromGeographic(east, north)
+export const zoomForRegion = (region: ScatterRegion, zoom: number, minimumZoom: number): number => {
+  const [left, bottom] = mercatorFromGeographic(region[0], region[1])
+  const [right, top] = mercatorFromGeographic(region[2], region[3])
 
   for (let level = zoom; level > minimumZoom; level--) {
     const scale = 2 ** level
@@ -297,7 +299,7 @@ export class ScatterDensityMap {
   protected async sampleTiles(region: readonly [number, number, number, number], size: number): Promise<Float32Array> {
     const [west, south, east, north] = region
     const tiles = this.options.tiles!
-    const level = zoomForRegion(west, south, east, north, tiles.zoom, defaultMinimumZoom(tiles))
+    const level = zoomForRegion(region, tiles.zoom, defaultMinimumZoom(tiles))
     const scale = 2 ** level
     // The tile each sample falls in, loaded once each.
     const keys = new Array<string>(size * size)

@@ -8,6 +8,7 @@ const WGS84_SECOND_ECCENTRICITY_SQUARED = WGS84_ECCENTRICITY_SQUARED / (1 - WGS8
 
 /**
  * ECEF metres to longitude and latitude in radians (Bowring's formula, well under a millimetre near the surface).
+ * @hot
  * @example
  * import { toGeodetic } from '@earthkit/scatter/placement'
  *
@@ -32,6 +33,7 @@ export const toGeodetic = (x: number, y: number, z: number, target: number[]): n
 /**
  * Internal: height above the ellipsoid of an ECEF point (metres) at its geodetic latitude.
  * @internal
+ * @hot
  */
 export const ellipsoidHeight = (x: number, y: number, z: number, latitude: number): number => {
   const sine = Math.sin(latitude)
@@ -42,6 +44,7 @@ export const ellipsoidHeight = (x: number, y: number, z: number, latitude: numbe
 /**
  * Internal: a point of a mesh's frame (`source`, xyz) through its column-major world matrix, into `target`.
  * @internal
+ * @hot
  */
 export const transformPoint = (matrix: number[], source: readonly number[], target: number[]): void => {
   const x = source[0]!
@@ -56,6 +59,7 @@ export const transformPoint = (matrix: number[], source: readonly number[], targ
 /**
  * Internal: a triangle's normal in the mesh's frame (either side), into `target`.
  * @internal
+ * @hot
  */
 export const faceNormal = (positions: Float32Array, vertices: readonly number[], target: number[]): void => {
   const first = vertices[0]! * 3
@@ -106,6 +110,7 @@ export const invertRotation = (matrix: number[], target: number[]): number[] => 
 /**
  * Internal: a row-major 3 × 3 times a vector (`source`), into `target` (which may be `source`).
  * @internal
+ * @hot
  */
 export const rotate = (rotation: number[], source: readonly number[], target: number[]): void => {
   const x = source[0]!
@@ -120,6 +125,7 @@ export const rotate = (rotation: number[], source: readonly number[], target: nu
 /**
  * Internal: a row-major 3 × 3's transpose times a vector (`source`), into `target` (which may be `source`).
  * @internal
+ * @hot
  */
 export const rotateTransposed = (rotation: number[], source: readonly number[], target: number[]): void => {
   const x = source[0]!
@@ -134,6 +140,7 @@ export const rotateTransposed = (rotation: number[], source: readonly number[], 
 /**
  * Internal: a vector (`source`) scaled to unit length (left as it is at zero), into `target` (which may be `source`).
  * @internal
+ * @hot
  */
 export const normalize = (source: readonly number[], target: number[]): void => {
   const x = source[0]!
@@ -160,7 +167,10 @@ export class GroundFrame {
   eastX = 0
   eastY = 0
 
-  /** Sets the axes at a longitude and latitude, in radians. */
+  /**
+   * Sets the axes at a longitude and latitude, in radians.
+   * @hot
+   */
   set(longitudeRadians: number, latitudeRadians: number): void {
     const cosineLongitude = Math.cos(longitudeRadians)
     const sineLongitude = Math.sin(longitudeRadians)
@@ -182,6 +192,7 @@ export class GroundFrame {
  * Internal: the unit vector at a compass heading (radians clockwise from north) on the plane square to `axis` (unit), into
  * `target`: the ground's north taken onto that plane, turned towards east.
  * @internal
+ * @hot
  */
 export const headingVector = (frame: GroundFrame, axis: readonly number[], heading: number, target: number[]): void => {
   const upX = axis[0]!

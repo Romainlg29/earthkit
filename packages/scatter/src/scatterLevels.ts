@@ -86,7 +86,7 @@ export const cullingLayout = (levels: readonly ScatterLevel[], attributeNames: r
  * @internal
  */
 export const poolGeometry = (pool: CullingPool, handle: CullingHandle, level: ScatterLevel, levelIndex: number): BufferGeometry => {
-  return pool.createGeometry(handle, levelIndex, level.geometry, level.impostor !== null, level.contactShadow === true)
+  return pool.createGeometry(handle, levelIndex, { geometry: level.geometry, impostor: level.impostor !== null, shadow: level.contactShadow === true })
 }
 
 /**

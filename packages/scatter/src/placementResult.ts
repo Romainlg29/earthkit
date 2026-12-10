@@ -9,7 +9,10 @@ export class GrowableValues {
   values = new Float64Array(1024)
   length = 0
 
-  /** Makes room for `count` more values and returns where they start. */
+  /**
+   * Makes room for `count` more values and returns where they start.
+   * @hot
+   */
   reserve(count: number): number {
     const start = this.length
 
@@ -115,7 +118,10 @@ class ResultWriter {
     this.lifted = exaggeration - 1
   }
 
-  /** Writes the object placed `placedIndex`-th as the `at`-th, and returns its scale. */
+  /**
+   * Writes the object placed `placedIndex`-th as the `at`-th, and returns its scale.
+   * @hot
+   */
   write(at: number, placedIndex: number): number {
     const from = placedIndex * PLACED_STRIDE
     const placed = this.tally.placed.values
@@ -136,7 +142,10 @@ class ResultWriter {
     return size
   }
 
-  /** The object's matrix in the mesh's frame and its origin (`instances` xyz); returns its scale. */
+  /**
+   * The object's matrix in the mesh's frame and its origin (`instances` xyz); returns its scale.
+   * @hot
+   */
   protected writeMatrix(at: number, from: number): number {
     const placed = this.tally.placed.values
     const { matrices, inverse } = this
@@ -185,7 +194,10 @@ class ResultWriter {
     return size
   }
 
-  /** The ground's normal under the object, into the mesh's frame (unit), and its scale; where the ground is from its origin. */
+  /**
+   * The ground's normal under the object, into the mesh's frame (unit), and its scale; where the ground is from its origin.
+   * @hot
+   */
   protected writeGround(at: number, from: number, size: number): void {
     const placed = this.tally.placed.values
     const { inverse } = this

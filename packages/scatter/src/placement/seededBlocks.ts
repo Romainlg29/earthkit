@@ -10,6 +10,18 @@ export const EARTH_MEAN_RADIUS_METERS = 6_371_008.8
 /** The highest block level: blocks 65,536 cells wide (650 km at a 10 m spacing). */
 export const MAXIMUM_SCATTER_LEVEL = 16
 
+/** A region on the globe, in radians: west, south, east, north. */
+export type ScatterRegion = readonly [west: number, south: number, east: number, north: number]
+
+/** Where the procedural patches of ground hold objects, for `patchWeight`: the settings' `patchCoverage`, `patchSizeMeters` and a seed. */
+export interface ScatterPatches {
+  /** About the share of the ground inside patches, 0 to 1: at 1 everything is. */
+  coverage: number
+  /** About how wide a patch is, in metres. */
+  patchSizeMeters: number
+  seed: number
+}
+
 /** One place an object may stand, before the terrain's rules are applied. */
 export interface ScatterCandidate {
   longitudeRadians: number
@@ -23,6 +35,7 @@ export interface ScatterCandidate {
 
 /**
  * A 32-bit hash of up to four integers (a mix of murmur3's finaliser), as an unsigned integer.
+ * @hot
  * @example
  * import { hashIntegers } from '@earthkit/scatter/placement'
  *
@@ -42,6 +55,7 @@ export const hashIntegers = (first: number, second: number, third: number, fourt
 
 /**
  * A random number in [0, 1) seeded by a cell and a purpose (`salt`).
+ * @hot
  * @example
  * import { cellRandom } from '@earthkit/scatter/placement'
  *
@@ -52,7 +66,10 @@ export const cellRandom = (column: number, row: number, seed: number, salt: numb
   return hashIntegers(column, row, seed + Math.imul(salt, 0x632be5ab), salt ^ 0x5bd1e995) / 4_294_967_296
 }
 
-/** Which of its four children a block of `level` picks: bit 0 is the column, bit 1 the row. */
+/**
+ * Which of its four children a block of `level` picks: bit 0 is the column, bit 1 the row.
+ * @hot
+ */
 const chosenChild = (level: number, blockColumn: number, blockRow: number, seed: number): number => {
   return hashIntegers(blockColumn, blockRow, seed, level * 0x1000193) & 3
 }
@@ -66,6 +83,19 @@ const chosenChild = (level: number, blockColumn: number, blockRow: number, seed:
  * const [column, row] = chosenCell(3, 5, 2, 1)
  */
 export const chosenCell = (level: number, blockColumn: number, blockRow: number, seed: number): [number, number] => {
+  writeChosenCell(level, blockColumn, blockRow, seed)
+
+  return [chosenScratch[0]!, chosenScratch[1]!]
+}
+
+/** The cell `writeChosenCell` found last: column, row (float64, as cells past 2^31 stay exact). */
+const chosenScratch = new Float64Array(2)
+
+/**
+ * `chosenCell` into `chosenScratch`, allocating nothing.
+ * @hot
+ */
+const writeChosenCell = (level: number, blockColumn: number, blockRow: number, seed: number): void => {
   let column = blockColumn
   let row = blockRow
 
@@ -76,12 +106,14 @@ export const chosenCell = (level: number, blockColumn: number, blockRow: number,
     row = row * 2 + (child >> 1)
   }
 
-  return [column, row]
+  chosenScratch[0] = column
+  chosenScratch[1] = row
 }
 
 /**
  * The highest level, from `knownLevel` up to `MAXIMUM_SCATTER_LEVEL`, whose block chose the cell, given that the block
  * of `knownLevel` did. Columns and rows may be negative: `>>` floors.
+ * @hot
  * @example
  * import { cellLevel } from '@earthkit/scatter/placement'
  *
@@ -104,6 +136,7 @@ export const cellLevel = (column: number, row: number, knownLevel: number, seed:
 
 /**
  * A cell's size, as an angle in radians, for a spacing between objects in metres.
+ * @hot
  * @example
  * import { cellSizeRadians } from '@earthkit/scatter/placement'
  *
@@ -115,16 +148,17 @@ export const cellSizeRadians = (spacingMeters: number): number => {
 
 /**
  * The lowest block level at which a region holds at most `maximumCount` cells: the level a tile walks so its cost stays
- * bounded. Regions are in radians (west, south, east, north).
+ * bounded.
+ * @hot
  * @example
  * import { startLevelForRegion } from '@earthkit/scatter/placement'
  *
  * const degrees = Math.PI / 180
- * const level = startLevelForRegion(10 * degrees, 50 * degrees, 11 * degrees, 51 * degrees, 7, 16_384)
+ * const level = startLevelForRegion([10 * degrees, 50 * degrees, 11 * degrees, 51 * degrees], 7, 16_384)
  */
-export const startLevelForRegion = (west: number, south: number, east: number, north: number, spacingMeters: number, maximumCount: number): number => {
+export const startLevelForRegion = (region: ScatterRegion, spacingMeters: number, maximumCount: number): number => {
   const cell = cellSizeRadians(spacingMeters)
-  const cells = ((east - west) / cell) * ((north - south) / cell)
+  const cells = ((region[2] - region[0]) / cell) * ((region[3] - region[1]) / cell)
 
   if (!(cells > maximumCount)) return 0
 
@@ -132,7 +166,7 @@ export const startLevelForRegion = (west: number, south: number, east: number, n
 }
 
 /**
- * Every candidate of a region (radians, west and south inclusive, east and north exclusive) at block `level` and
+ * Every candidate of a region (west and south inclusive, east and north exclusive) at block `level` and
  * above, in no particular order. Cells across the region's edge belong to the region holding their point, so
  * neighbouring tiles never both place an object. Cells shrink east to west towards the poles (the grid is over
  * longitude): some are dropped there, by the cosine of their latitude, to keep the density per square metre.
@@ -140,20 +174,16 @@ export const startLevelForRegion = (west: number, south: number, east: number, n
  * import { regionCandidates } from '@earthkit/scatter/placement'
  *
  * const degrees = Math.PI / 180
- * for (const candidate of regionCandidates(10 * degrees, 50 * degrees, 10.01 * degrees, 50.01 * degrees, 7, 0, 1)) {
+ * for (const candidate of regionCandidates([10 * degrees, 50 * degrees, 10.01 * degrees, 50.01 * degrees], 7, 0, 1)) {
  *   console.log(candidate.longitudeRadians, candidate.latitudeRadians, candidate.level)
  * }
  */
 // oxlint-disable-next-line func-style -- generators cannot be arrows
-export function* regionCandidates(
-  west: number,
-  south: number,
-  east: number,
-  north: number,
-  spacingMeters: number,
-  level: number,
-  seed: number,
-): Generator<ScatterCandidate, void, undefined> {
+export function* regionCandidates(region: ScatterRegion, spacingMeters: number, level: number, seed: number): Generator<ScatterCandidate, void, undefined> {
+  const west = region[0]
+  const south = region[1]
+  const east = region[2]
+  const north = region[3]
   const cell = cellSizeRadians(spacingMeters)
   const block = cell * 2 ** level
   const firstColumn = Math.floor(west / block)
@@ -164,7 +194,9 @@ export function* regionCandidates(
 
   for (let blockRow = firstRow; blockRow <= lastRow; blockRow++) {
     for (let blockColumn = firstColumn; blockColumn <= lastColumn; blockColumn++) {
-      const [column, row] = chosenCell(level, blockColumn, blockRow, seed)
+      writeChosenCell(level, blockColumn, blockRow, seed)
+      const column = chosenScratch[0]!
+      const row = chosenScratch[1]!
       const longitude = (column + cellRandom(column, row, seed, 1)) * cell
       const latitude = (row + cellRandom(column, row, seed, 2)) * cell
 
@@ -184,6 +216,7 @@ export function* regionCandidates(
 
 /**
  * Smooth value noise at a point (in noise cells), in [0, 1].
+ * @hot
  * @example
  * import { valueNoise } from '@earthkit/scatter/placement'
  *
@@ -208,15 +241,17 @@ export const valueNoise = (x: number, y: number, seed: number): number => {
 
 /**
  * Patches of ground that hold objects (woods, scree), from three octaves of value noise about `patchSizeMeters` across:
- * 1 inside a patch, 0 outside, with a short soft edge. `coverage` is about the share of the ground inside patches;
- * at 1 everything is.
+ * 1 inside a patch, 0 outside, with a short soft edge.
+ * @hot
  * @example
  * import { patchWeight } from '@earthkit/scatter/placement'
  *
  * const degrees = Math.PI / 180
- * const weight = patchWeight(10 * degrees, 50 * degrees, 0.5, 700, 1) // 1 inside a patch, 0 outside
+ * const weight = patchWeight(10 * degrees, 50 * degrees, { coverage: 0.5, patchSizeMeters: 700, seed: 1 }) // 1 inside a patch, 0 outside
  */
-export const patchWeight = (longitudeRadians: number, latitudeRadians: number, coverage: number, patchSizeMeters: number, seed: number): number => {
+export const patchWeight = (longitudeRadians: number, latitudeRadians: number, patches: ScatterPatches): number => {
+  const { coverage, patchSizeMeters, seed } = patches
+
   if (coverage >= 1) return 1
 
   if (coverage <= 0) return 0
@@ -233,6 +268,7 @@ export const patchWeight = (longitudeRadians: number, latitudeRadians: number, c
   return smoothstep(threshold - 0.02, threshold + 0.02, noise)
 }
 
+/** @hot */
 const smoothstep = (edge0: number, edge1: number, value: number): number => {
   const amount = Math.min(1, Math.max(0, (value - edge0) / (edge1 - edge0)))
 
@@ -242,6 +278,7 @@ const smoothstep = (edge0: number, edge1: number, value: number): number => {
 /**
  * The share of a tile's objects (sorted by `rank` from high to low) that show at a distance, as a count: those whose rank
  * is at least log2(distance / fullDensityDistance). `ranks` must be sorted in decreasing order.
+ * @hot
  * @example
  * import { visibleCount } from '@earthkit/scatter/placement'
  *

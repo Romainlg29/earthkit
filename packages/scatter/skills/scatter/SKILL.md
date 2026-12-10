@@ -19,8 +19,21 @@ metadata:
   library_version: '0.0.0'
 sources:
   - 'Romainlg29/earthkit:packages/scatter/src/Scatter.ts'
-  - 'Romainlg29/earthkit:packages/scatter/src/placement.ts'
+  - 'Romainlg29/earthkit:packages/scatter/src/scatterSettings.ts'
+  - 'Romainlg29/earthkit:packages/scatter/src/scatterState.ts'
+  - 'Romainlg29/earthkit:packages/scatter/src/scatterPlacing.ts'
+  - 'Romainlg29/earthkit:packages/scatter/src/scatterFrame.ts'
+  - 'Romainlg29/earthkit:packages/scatter/src/scatterSurface.ts'
+  - 'Romainlg29/earthkit:packages/scatter/src/scatterTypes.ts'
+  - 'Romainlg29/earthkit:packages/scatter/src/placement/seededBlocks.ts'
   - 'Romainlg29/earthkit:packages/scatter/src/placementTask.ts'
+  - 'Romainlg29/earthkit:packages/scatter/src/placementSettings.ts'
+  - 'Romainlg29/earthkit:packages/scatter/src/placementContext.ts'
+  - 'Romainlg29/earthkit:packages/scatter/src/placementGeometry.ts'
+  - 'Romainlg29/earthkit:packages/scatter/src/placementMessages.ts'
+  - 'Romainlg29/earthkit:packages/scatter/src/placementWorkerPool.ts'
+  - 'Romainlg29/earthkit:packages/scatter/src/triangleGrid.ts'
+  - 'Romainlg29/earthkit:packages/scatter/src/clearanceGrid.ts'
   - 'Romainlg29/earthkit:packages/scatter/src/expression.ts'
   - 'Romainlg29/earthkit:packages/scatter/src/ScatterDensityMap.ts'
   - 'Romainlg29/earthkit:packages/scatter/src/ScatterFeatureMap.ts'
@@ -31,11 +44,10 @@ requires:
 
 # Scatter
 
-Read `@earthkit/globe#getting-started` first. `@earthkit/scatter` scatters your object (a `BufferGeometry`, standing on
-y = 0 with +y up, in metres) over the terrain, as a plugin. It ships no objects: the geometry, and the material if you
-want one, are always the app's. Where they stand needs no data: procedural patches, the ground's slope and elevation
-decide it, by rules the app sets (`slopeDegrees`, `density`, `spacingMeters`…); each has a default. There are no presets:
-the app chooses every rule for its own objects.
+Read `@earthkit/globe#getting-started` first. `@earthkit/scatter` scatters the app's object (a `BufferGeometry` standing on
+y = 0, +y up, in metres; the material too) over the terrain, as a plugin. Where objects stand needs no data: procedural
+patches, slope and elevation decide it, by rules the app sets (`slopeDegrees`, `density`, `spacingMeters`…), each with a
+default. There are no presets.
 
 How it works, in short:
 
@@ -122,8 +134,8 @@ console.log(trees.inspect()) // tiles, tilesDrawn, tilesPending, instances, inst
 | `maximumDistanceMeters` | nothing beyond it | 6000 |
 | `thinningCompensation` | growth of thinned objects with distance (0 none, 1 keeps ground cover) | 0.5 |
 
-The defaults suit trees about 10 m high. Settings left out of `setSettings` go back to their defaults. Changing `spacingMeters`, `density`, the patches, slope,
-elevation, seed or any object setting places every tile again; the three distances are uniforms.
+The defaults suit trees about 10 m high. Settings left out of `setSettings` go back to their defaults. Changing a
+placement rule, the seed or an object setting places every tile again; the three distances are uniforms.
 
 ### Per-object expressions
 
@@ -167,9 +179,8 @@ const boulders: Partial<ScatterSettings> = {
 }
 ```
 
-An expression is checked when it is set: a mistake throws an error naming the setting, the place in the expression and
-what it takes (starting `Scatter: `). In React, pass it as a prop (`scale={['*', 2, ['random']]}`); a new array with the
-same content does not place again.
+An expression is checked when set: a mistake throws an error naming the setting, the place and what it takes. In React,
+pass it as a prop (`scale={['*', 2, ['random']]}`); a new array with the same content does not place again.
 
 ### Several kinds of objects
 
@@ -253,10 +264,8 @@ const trees = new Scatter({
 Each attribute is one more vertex buffer (see below). A material reading `scatterAttribute(name)` needs a scatter giving
 that name: share it only between scatters that all do.
 
-Geometries with many attributes (position, normal, uv, uv1, tangent, color…) cost more: three shares one shader across
-tiles only while the geometry's attributes plus the instance buffers stay within 8. Drop the attributes your material
-does not read. Without one, a matte
-`MeshStandardNodeMaterial` reads the geometry's vertex colours when it has a `color` attribute.
+Three shares one shader across tiles only while the geometry's attributes plus the instance buffers stay within 8: drop
+the attributes the material does not read. Without a material, a matte one reads the geometry's `color` attribute.
 
 ### Placing from the app's data
 
@@ -290,22 +299,18 @@ export function Woods() {
 }
 ```
 
-- Weigh by a `channel` (`'luminance'` by default, or `'red'`, `'green'`, `'blue'`, `'alpha'`) mapped from `lowValue`
-  (none) to `highValue` (full), or by class `colors` (hex keys, weights 0 to 1, matched within `colorTolerance`, every
-  other colour 0). Colour channels read a semi-transparent pixel as over black.
+- Weigh by a `channel` (`'luminance'` default, `'red'`, `'green'`, `'blue'`, `'alpha'`; over black) from `lowValue` to
+  `highValue`, or by class `colors` (hex keys to weights 0 to 1, within `colorTolerance`; other colours weigh 0).
 - Tiles are read at `zoom` near the camera; a far terrain tile that would cover more than 16 of them reads a coarser
   level, down to `minimumZoom` (default 4 levels below `zoom`; the server must serve those levels). `{-y}` counts rows
   from the south (TMS).
-- Where the map has no data (outside `bounds`, past ±85° on tiles, or an image that failed) the weight is
-  `outsideWeight` (default 0); a failed load warns once and is tried again after 30 s.
-- `bounds` stay within ±180° of longitude: split an image across the antimeridian into two scatters.
-- Each `<ScatterDensitySource>` makes its own map. For several scatters on the same data, create one
-  `ScatterDensityMap` (once, `useMemo`) and pass it as their `densityMap` prop, so each image is fetched once.
+- Without data (outside `bounds`, past ±85° on tiles, a failed image: warned once, retried after 30 s) the weight is
+  `outsideWeight` (default 0). `bounds` stay within ±180°: split an image across the antimeridian into two scatters.
+- For several scatters on the same data, pass one `ScatterDensityMap` (made once) as their `densityMap` prop.
 - Use PNG or WebP for classes (JPEG blurs colours), and serve images from another origin with CORS headers.
 
-Vanilla: `new ScatterDensityMap(options)` passed as `densityMap` or to `scatter.setDensityMap(map)` (null goes back to the
-patches). Both place every tile again. The scatter does not dispose the map: call `map.dispose()` once no scatter uses
-it (a disposed map throws when read).
+Vanilla: `new ScatterDensityMap(options)` as `densityMap` or to `scatter.setDensityMap(map)` (null: the patches), placing
+every tile again. Call `map.dispose()` once no scatter uses it (the scatter does not; a disposed map throws when read).
 
 ```ts
 import { Scatter, ScatterDensityMap } from '@earthkit/scatter'
@@ -360,8 +365,7 @@ export function TreesInForests({ styleUrl }: { styleUrl: string }) {
   wide tiles far away. The `MapStyleSource` must be used by an `<Imagery>`, and a style layer must read the source (for
   a source added only for the scatter, one with `layout: { visibility: 'none' }`). A reading that fails (the style still
   loading, the source not there yet, no answer within 15 s) warns once and the tile is read again every 3 s.
-- `data` is GeoJSON (a FeatureCollection, a Feature or a geometry) filtered once (with `createFeatureFilter` from
-  `@earthkit/globe`). Keep it stable (`useMemo`): a new object makes a new map.
+- `data` is GeoJSON (FeatureCollection, Feature or geometry), filtered once; keep it stable (a new object, a new map).
 - Only polygons hold objects (Polygon, MultiPolygon, holes left out); points and lines are ignored.
 - `weight` is 0 to 1, or a function of the feature (`feature => (feature.properties?.class === 'wood' ? 1 : 0.4)`);
   where features overlap the highest weighs; cells covered by none take `outsideWeight` (default 0).
@@ -399,8 +403,7 @@ export function Woods({ forests }: { forests: ScatterFeatureSourceProps['data'] 
 }
 ```
 
-- A `density` expression is tested once the ground under the object is known, so a tile walks every candidate (a number
-  is tested first, more cheaply), and a tile is sized as if the density were 1.
+- A `density` expression is tested after the ground is known (a number before), and sizes a tile as if it were 1.
 - An app's own `ScatterDensitySampler` gives numbers for `['get', name]` by returning `{ weights, properties }` from
   `sample` (each a `Float32Array` on the same grid) instead of the weights alone.
 
@@ -438,15 +441,13 @@ export function TreesOnAModel({ earth }: { earth: Earth }) {
 }
 ```
 
-- Each mesh places its own objects over its own area, on the highest of its triangles at each point: on roofs and on
-  the ground between them, never on walls or under an overhang, when they are one geometry. Separate meshes that
-  overlap (a roof mesh over a ground mesh) each place theirs, so objects double up there: merge them, or scatter on
-  one mesh per area (a 3D Tiles renderer with replace refinement shows one level per place).
+- Each mesh places objects on the highest of its triangles at each point: roofs and the ground between, never walls or
+  under an overhang. Separate overlapping meshes each place theirs, so objects double up: merge them, or scatter on one
+  mesh per area (a 3D Tiles renderer with replace refinement shows one level per place).
 - Slopes come from the mesh's normals (or its faces); elevation is measured above the ellipsoid, so `elevationMeters`
   works as on the terrain. The terrain's exaggeration does not apply.
-- A mesh that moves, or gets another geometry, is placed again: keep surfaces still. An `Anchor` holds a model
-  in place. A scaled mesh is fine, even unevenly: objects stay upright and keep their size in metres. A mesh taken off
-  the surface (or hidden, or unloaded) drops its objects at once. Surface meshes out of view draw nothing.
+- A mesh that moves or changes geometry is placed again (an `Anchor` holds a model still). Scaled meshes keep objects
+  upright and in metres. A mesh taken off the surface (hidden, unloaded) drops its objects; out of view, nothing draws.
 - `scatter.setSurface(object)` in vanilla, null to go back to the terrain. Both place everything again.
 
 ### Bundlers and workers
@@ -457,10 +458,10 @@ frame. If the worker fails to load, each scatter warns once and falls back to th
 
 ## Common Mistakes
 
-- Leaving out `geometry`: it is required (`Scatter: geometry is required`), the package has no built-in objects.
+- Leaving out `geometry`: it is required (`Scatter: geometry is required`).
 - A geometry centred on its middle: objects sink half into the ground. Translate it so its base sits on y = 0.
-- New geometries or materials on each render (`<Scatter geometry={new ConeGeometry()} />`): each makes a new plugin
-  that places everything again. Create them once.
+- New geometries, geometry arrays or materials on each render (`geometry={new ConeGeometry()}`, `geometry={[a, b]}`):
+  each makes a new plugin that places everything again. Create them once.
 - A classic material (`MeshStandardMaterial`): rejected, use the node material of the same name from `three/webgpu`.
 - Two scatters with the same name: the second is refused by the earth. Name each.
 - Expecting objects on the flat map: they are hidden there (the terrain is laid flat in its shader, the objects are not yet).
@@ -468,10 +469,8 @@ frame. If the worker fails to load, each scatter warns once and falls back to th
   are left out). Pass the group of the meshes you mean, and a second scatter without `surface` for the terrain.
 - A `<ScatterFeatureSource source>` on a source no style layer reads, or a `MapStyleSource` in no `<Imagery>`: nothing is
   placed, and a warning says which (add a hidden layer reading the source, or the `<Imagery>`).
-- Expecting `patchCoverage` to thin woods placed from a density map: the map replaces the patches; lower `density`, or
-  the map's weights (`highValue`, `colors`).
-- A `colors` map read from a JPEG, or a tile server without CORS: nothing matches or nothing loads (a warning names the
-  URL), and the scatter places nothing there.
+- Expecting `patchCoverage` to thin woods from a density map: the map replaces the patches; lower `density` or its weights.
+- A `colors` map read from a JPEG, or a tile server without CORS: nothing matches or loads (a warning names the URL).
 - A per-object callback (`scale: (place) => …`): settings run in a worker, so they take expressions, not functions.
 - `['get', name]` with no `properties` of that name on the feature map (or with a raster `ScatterDensityMap`): it reads
   0 everywhere, so a `density` of `['get', name]` places nothing. Name it in `<ScatterFeatureSource properties>`.
@@ -479,10 +478,8 @@ frame. If the worker fails to load, each scatter warns once and falls back to th
   both geometries to one scatter and pick with `variant`.
 - Two scatters avoiding each other: rejected (they would wait for each other). Keep `avoid` on the one placed around
   the other (rocks around trees).
-- More than four `attributes`, a name not starting with a lower-case letter or holding other than letters and digits,
-  or the name `instance` (the scatter's own): rejected with the fix. Pack several values
-  into one expression when the material can unpack them.
-- A new geometry array on each render (`geometry={[a, b]}` inline): each makes a new plugin. Create the array once.
+- More than four `attributes`, a name not lower-case first and letters and digits only, or `instance`: rejected with
+  the fix. Pack several values into one expression when the material can unpack them.
 - Reaching for `['random']` in two settings to tie them (a bigger rock also deeper): each setting draws its own number.
   Use `['random', key]` with the same key in both.
 - A tiny `spacingMeters` over a huge `maximumDistanceMeters`: tiles cap at `maximumInstancesPerTile` (16384) and thin, so
@@ -490,10 +487,10 @@ frame. If the worker fails to load, each scatter warns once and falls back to th
 
 ## Completion
 
-- `scatter.inspect().instances` is above 0 once tiles near the camera loaded, and `tilesPending` returns to 0.
+- `scatter.inspect().instances` is above 0 once nearby tiles loaded, and `tilesPending` returns to 0.
 - With a density source, objects stand only where the map weighs them; `scatter.densityMap` is set.
 - With a feature source, objects stand only inside the picked polygons; no warning `ScatterFeatureMap: could not read`.
 - Object settings set as expressions throw no error on `setSettings`, and objects turn, scale and lean as the
   expressions say (rotation 0 faces north).
-- `inspect().placement` is `'worker'` (otherwise check the console warning and `createWorker`).
-- `earth.inspect().plugins[name]` shows the same, and no warning about the plugin's per-frame time.
+- `inspect().placement` is `'worker'` (otherwise see the console warning and `createWorker`); no warning about the
+  plugin's per-frame time in `earth.inspect().plugins[name]`.

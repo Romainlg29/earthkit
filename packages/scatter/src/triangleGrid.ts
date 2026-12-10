@@ -3,6 +3,7 @@ import { toGeodetic } from './placementGeometry.js'
 const GRID_SIZE = 16
 const WALL_SHAPE = 1e-3
 const NEAREST_TOLERANCE = 1e-4
+const INDICES_PER_TRIANGLE = 3
 
 /**
  * Internal: triangles bucketed in a grid over longitude and latitude, skirts left out (as the terrain's own height
@@ -20,6 +21,13 @@ export interface TriangleGrid {
   cellStarts: Uint32Array
   /** The first index of each triangle, cell after cell, in the order of the mesh's index. */
   cellTriangles: Uint32Array
+}
+
+/** Internal: a tile's mesh to bucket in a grid: its positions, its triangles and its world matrix (column-major). */
+export interface GridMesh {
+  positions: Float32Array
+  index: Uint16Array | Uint32Array
+  matrixWorld: number[]
 }
 
 /** Internal: a mesh's positions and world matrix, to stand on the highest of the triangles that overlap at a point. */
@@ -75,7 +83,10 @@ const projectVertices = (positions: Float32Array, matrix: number[], west: number
   return { longitudes, latitudes, west: minimumX, south: minimumY, cellWidth, cellHeight, minimumDeterminant, cellStarts: empty, cellTriangles: empty }
 }
 
-/** The cells a triangle covers (first and last column, first and last row) into `cellRange`; false for a skirt's wall. */
+/**
+ * The cells a triangle covers (first and last column, first and last row) into `cellRange`; false for a skirt's wall.
+ * @hot
+ */
 const triangleCells = (grid: TriangleGrid, index: Uint16Array | Uint32Array, first: number): boolean => {
   const { longitudes, latitudes } = grid
   const x0 = longitudes[index[first]!]!
@@ -99,9 +110,12 @@ const triangleCells = (grid: TriangleGrid, index: Uint16Array | Uint32Array, fir
   return true
 }
 
-/** Walks every triangle's cells: counts them into `cellStarts`, or, with `cursors`, writes each triangle at its cell's cursor. */
+/**
+ * Walks every triangle's cells: counts them into `cellStarts`, or, with `cursors`, writes each triangle at its cell's cursor.
+ * @hot
+ */
 const visitTriangleCells = (grid: TriangleGrid, index: Uint16Array | Uint32Array, cursors: Uint32Array | null): void => {
-  for (let first = 0; first + 2 < index.length; first += 3) {
+  for (let first = 0; first + 2 < index.length; first += INDICES_PER_TRIANGLE) {
     if (!triangleCells(grid, index, first)) continue
 
     for (let row = cellRange[2]!; row <= cellRange[3]!; row++) {
@@ -119,17 +133,14 @@ const visitTriangleCells = (grid: TriangleGrid, index: Uint16Array | Uint32Array
  * Internal: a lookup of a tile's triangles by longitude and latitude (a 16 × 16 grid), or null for a mesh without triangles.
  * @example
  * // no-check
- * const grid = buildGrid(positions, index, matrixWorld, west, east)
+ * const grid = buildGrid({ positions, index, matrixWorld }, west, east)
  */
-export const buildGrid = (
-  positions: Float32Array,
-  index: Uint16Array | Uint32Array,
-  matrix: number[],
-  ...longitudeRange: readonly [west: number, east: number]
-): TriangleGrid | null => {
+export const buildGrid = (mesh: GridMesh, west: number, east: number): TriangleGrid | null => {
+  const { positions, index } = mesh
+
   if (positions.length / 3 === 0 || index.length < 3) return null
 
-  const grid = projectVertices(positions, matrix, longitudeRange[0], longitudeRange[1])
+  const grid = projectVertices(positions, mesh.matrixWorld, west, east)
 
   grid.cellStarts = new Uint32Array(GRID_SIZE * GRID_SIZE + 1)
   visitTriangleCells(grid, index, null)
@@ -165,7 +176,10 @@ export class PointQuery {
   protected found = false
   protected foundHeight = 0
 
-  /** Writes the triangle under the point and its barycentric weights; false where none holds it. */
+  /**
+   * Writes the triangle under the point and its barycentric weights; false where none holds it.
+   * @hot
+   */
   locate(grid: TriangleGrid): boolean {
     const column = Math.min(GRID_SIZE - 1, Math.max(0, Math.floor((this.longitude - grid.west) / grid.cellWidth)))
     const row = Math.min(GRID_SIZE - 1, Math.max(0, Math.floor((this.latitude - grid.south) / grid.cellHeight)))
@@ -189,6 +203,7 @@ export class PointQuery {
     return true
   }
 
+  /** @hot */
   protected begin(): void {
     // On a tile's edge, float32 vertices can leave the point a hair outside every triangle: take the nearest one then.
     this.nearest = -1
@@ -204,7 +219,10 @@ export class PointQuery {
     this.upZ = Math.sin(this.latitude)
   }
 
-  /** Tests one triangle; true when the search ends on it (it holds the point and the first one is wanted). */
+  /**
+   * Tests one triangle; true when the search ends on it (it holds the point and the first one is wanted).
+   * @hot
+   */
   protected consider(grid: TriangleGrid, first: number): boolean {
     const { index, longitude, latitude, triangleWeights } = this
     const { longitudes, latitudes } = grid
@@ -244,7 +262,10 @@ export class PointQuery {
     return this.highest === null
   }
 
-  /** Remembers a triangle just missing the point, if nearer than the last. */
+  /**
+   * Remembers a triangle just missing the point, if nearer than the last.
+   * @hot
+   */
   protected keepNearest(first: number, smallest: number): void {
     // Only without `highest`: with it the nearest triangle is never used, and its weights would overwrite those of the
     // triangle found, whose vertices stay.
@@ -257,7 +278,10 @@ export class PointQuery {
     this.weights[2] = this.triangleWeights[2]!
   }
 
-  /** Whether the point on this triangle stands farther out along the ground's up than the one found so far. */
+  /**
+   * Whether the point on this triangle stands farther out along the ground's up than the one found so far.
+   * @hot
+   */
   protected isHigher(i0: number, i1: number, i2: number): boolean {
     const { positions, matrix } = this.highest!
     const w0 = this.triangleWeights[0]!
@@ -278,39 +302,4 @@ export class PointQuery {
 
     return true
   }
-}
-
-const sharedQuery = new PointQuery()
-const sharedHighest: HighestSurface = { positions: new Float32Array(0), matrix: [] }
-
-/** The mesh `locate` picks the highest triangle of: its positions and its world matrix's elements (keyed `m`, as the tests pass it). */
-type LocateHighest = { positions: Float32Array } & Record<'m', number[]>
-
-/**
- * Internal: writes the triangle under a point and its barycentric weights; false where none holds it. With `highest`, of the
- * triangles holding it, the one farthest out along the ground's up. Placing reuses a `PointQuery` instead.
- * @example
- * // no-check
- * const found = locate(grid, index, longitude, latitude, vertices, weights, null)
- */
-export const locate = (
-  grid: TriangleGrid,
-  index: Uint16Array | Uint32Array,
-  ...point: readonly [longitude: number, latitude: number, vertices: number[], weights: number[], highest: LocateHighest | null]
-): boolean => {
-  sharedQuery.index = index
-  sharedQuery.longitude = point[0]
-  sharedQuery.latitude = point[1]
-  sharedQuery.vertices = point[2]
-  sharedQuery.weights = point[3]
-  const highest = point[4]
-
-  if (highest !== null) {
-    sharedHighest.positions = highest.positions
-    sharedHighest.matrix = highest.m
-  }
-
-  sharedQuery.highest = highest === null ? null : sharedHighest
-
-  return sharedQuery.locate(grid)
 }

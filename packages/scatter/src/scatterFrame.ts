@@ -32,7 +32,7 @@ import {
   surfaceRegion,
   surfaceSphere,
 } from './scatterSurface.js'
-import type { ScatterLevel, TerrainTile, TileEventDispatcher, TileScatter, VariantMesh } from './scatterTypes.js'
+import type { ScatterDensitySampler, ScatterLevel, TerrainTile, TileEventDispatcher, TileScatter, VariantMesh } from './scatterTypes.js'
 
 /** Tiles kept, out of view, with their objects placed, so panning back does not place them again. */
 const MAXIMUM_HIDDEN_TILES = 64
@@ -56,7 +56,10 @@ const bySeenFrame = (first: TileScatter, second: TileScatter): number => first.s
 /** The nearest first. */
 const byDistance = (first: TileScatter, second: TileScatter): number => first.distanceMeters - second.distanceMeters
 
-/** Whether a level's band reaches a tile's distances; an impostor held off is drawn (collapsed) only to compile its shader, where it will take over. */
+/**
+ * Whether a level's band reaches a tile's distances; an impostor held off is drawn (collapsed) only to compile its shader, where it will take over.
+ * @hot
+ */
 const levelReaches = (level: ScatterLevel, view: TileView): boolean => {
   const { farthestMeters, halfCrossfade } = view
   const startMeters = level.band.start?.value ?? 0
@@ -118,6 +121,7 @@ export abstract class ScatterFrame extends ScatterMeshes {
     ;(terrain?.tiles as unknown as TileEventDispatcher | undefined)?.addEventListener('dispose-model', this.onDisposeModel)
   }
 
+  /** @hot */
   protected update({ earth, camera, morph, renderer, deltaSeconds }: PluginFrame): boolean {
     this.attachTerrain(earth.terrain)
     if (renderer !== undefined) this.bakeImpostors(renderer)
@@ -156,7 +160,10 @@ export abstract class ScatterFrame extends ScatterMeshes {
     for (const levels of this.levels) for (const { impostor } of levels) impostor?.bake(renderer)
   }
 
-  /** The camera's and the group's frames this frame, and the GPU culling's bounds. */
+  /**
+   * The camera's and the group's frames this frame, and the GPU culling's bounds.
+   * @hot
+   */
   protected measureFrame(camera: Camera): void {
     cameraPosition.setFromMatrixPosition(camera.matrixWorld)
     cameraInverse.copy(camera.matrixWorld).invert()
@@ -165,30 +172,39 @@ export abstract class ScatterFrame extends ScatterMeshes {
     if (this.culling !== null) this.updateCullingBounds(this.culling)
   }
 
-  /** Starts this frame's counts. */
+  /**
+   * Starts this frame's counts.
+   * @hot
+   */
   protected resetStatistics(): void {
-    this.statistics = {
-      tiles: this.tiles.size,
-      tilesDrawn: 0,
-      tilesPending: 0,
-      instances: 0,
-      instancesDrawn: 0,
-      drawCalls: 0,
-      impostorsBaking: 0,
-      placement: this.usesWorker() ? 'worker' : 'main thread',
-      culling: this.culling === null ? 'tiles' : 'gpu',
-    }
+    const { statistics } = this
+
+    statistics.tiles = this.tiles.size
+    statistics.tilesDrawn = 0
+    statistics.tilesPending = 0
+    statistics.instances = 0
+    statistics.instancesDrawn = 0
+    statistics.drawCalls = 0
+    statistics.impostorsBaking = 0
+    statistics.placement = this.usesWorker() ? 'worker' : 'main thread'
+    statistics.culling = this.culling === null ? 'tiles' : 'gpu'
     this.swayingDrawn = 0
   }
 
-  /** The sway's cycle, from this frame's time step (a pause after rendering on demand only skips ahead). */
+  /**
+   * The sway's cycle, from this frame's time step (a pause after rendering on demand only skips ahead).
+   * @hot
+   */
   protected advanceSway(deltaSeconds: number): void {
     const phase = this.wind.phase as FloatUniform
 
     phase.value = (phase.value + this.settingsValue.windSwayFrequencyHertz * Math.PI * 2 * Math.min(deltaSeconds, 1)) % (Math.PI * 2)
   }
 
-  /** Room for the wind's lean and the contact shadows' discs around each object, for the GPU culling. */
+  /**
+   * Room for the wind's lean and the contact shadows' discs around each object, for the GPU culling.
+   * @hot
+   */
   protected updateCullingBounds(culling: GpuCulling): void {
     const { contactShadowOpacity, contactShadowRadius, windSwayDegrees } = this.settingsValue
     // The shader shears each vertex by its height times the lean in radians.
@@ -208,7 +224,10 @@ export abstract class ScatterFrame extends ScatterMeshes {
     }
   }
 
-  /** Whether adjacent crossfades overlap: the next switch's starts before this one's ends. */
+  /**
+   * Whether adjacent crossfades overlap: the next switch's starts before this one's ends.
+   * @hot
+   */
   protected crossfadesOverlap(): boolean {
     const half = this.settingsValue.levelOfDetailCrossfade / 2
     let overlap = false
@@ -225,7 +244,10 @@ export abstract class ScatterFrame extends ScatterMeshes {
     return overlap
   }
 
-  /** Visits the terrain's tiles in view. */
+  /**
+   * Visits the terrain's tiles in view.
+   * @hot
+   */
   protected visitTerrain(terrain: Terrain): void {
     for (const tile of terrain.tiles.visibleTiles as Iterable<TerrainTile>) {
       const region = tile.boundingVolume?.region
@@ -239,7 +261,10 @@ export abstract class ScatterFrame extends ScatterMeshes {
     }
   }
 
-  /** Visits a surface's meshes: those moved or given another geometry are placed again, those gone dropped. */
+  /**
+   * Visits a surface's meshes: those moved or given another geometry are placed again, those gone dropped.
+   * @hot
+   */
   protected visitSurface(surface: Object3D, camera: Camera): void {
     surface.updateWorldMatrix(true, true)
     frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, cameraInverse))
@@ -259,19 +284,27 @@ export abstract class ScatterFrame extends ScatterMeshes {
     for (const state of this.tiles.values()) if (state.surface && !this.walked.has(state.tile)) this.disposeTile(state.tile)
   }
 
-  /** Hides the tiles not seen this frame, and lets the longest unseen go past `MAXIMUM_HIDDEN_TILES`. */
+  /**
+   * Hides the tiles not seen this frame, and lets the longest unseen go past `MAXIMUM_HIDDEN_TILES`.
+   * @hot
+   */
   protected hideUnseen(): void {
     const hidden = this.hidden
+    let instances = 0
 
     hidden.length = 0
     for (const state of this.tiles.values()) {
-      this.statistics.instances += state.instanceCount
+      const { instanceCount } = state
+
+      instances += instanceCount
       if (state.seenFrame === this.frame) continue
 
       if (state.meshes !== null) for (const { levels } of state.meshes) for (const { mesh } of levels) mesh.visible = false
 
-      hidden.push(state)
+      hidden[hidden.length] = state
     }
+
+    this.statistics.instances += instances
 
     if (hidden.length > MAXIMUM_HIDDEN_TILES) {
       hidden.sort(bySeenFrame)
@@ -281,25 +314,53 @@ export abstract class ScatterFrame extends ScatterMeshes {
     hidden.length = 0
   }
 
-  /** Reads the density map for, or places, the waiting tiles: the nearest first, a few at once. */
+  /**
+   * Reads the density map for, or places, the waiting tiles: the nearest first, a few at once.
+   * @hot
+   */
   protected requestWaiting(waiting: TileScatter[]): void {
     // The main thread places one tile a frame, the worker keeps a few out.
     waiting.sort(byDistance)
     const densityMap = this.densityMapValue
+
     // With a density map, tiles read it first (a few at once, fetching its tiles), then wait their turn to be placed.
-    const now = performance.now()
-    const unread = densityMap === null ? [] : waiting.filter(state => state.densityGrid === null && state.samplingId === null && now >= state.densityRetryAt)
+    if (densityMap !== null) this.readWaiting(waiting, densityMap)
 
-    for (const state of unread.slice(0, Math.max(0, SAMPLES_IN_FLIGHT - this.sampling))) this.readDensityMap(state, densityMap!)
-
-    const ready = densityMap === null ? waiting : waiting.filter(state => state.densityGrid !== null)
     // Counted from what the worker still has, answered or dropped here, so stale requests hold their slot until done.
-    const slots = this.usesWorker() ? REQUESTS_IN_FLIGHT - (this.worker?.outstanding(this) ?? 0) : 1
+    let slots = this.usesWorker() ? REQUESTS_IN_FLIGHT - (this.worker?.outstanding(this) ?? 0) : 1
 
-    for (const state of ready.slice(0, Math.max(0, slots))) this.requestPlacement(state, this.frameExaggeration)
+    for (let index = 0; index < waiting.length && slots > 0; index++) {
+      const state = waiting[index]!
+
+      if (densityMap !== null && state.densityGrid === null) continue
+
+      this.requestPlacement(state, this.frameExaggeration)
+      slots--
+    }
   }
 
-  /** Holds a terrain tile or a surface mesh seen this frame: draws its objects, or queues it to be placed. */
+  /**
+   * Starts reading the density map for the first waiting tiles not read yet, as many as may read at once.
+   * @hot
+   */
+  protected readWaiting(waiting: TileScatter[], densityMap: ScatterDensitySampler): void {
+    const now = performance.now()
+    let reads = SAMPLES_IN_FLIGHT - this.sampling
+
+    for (let index = 0; index < waiting.length && reads > 0; index++) {
+      const state = waiting[index]!
+
+      if (state.densityGrid !== null || state.samplingId !== null || now < state.densityRetryAt) continue
+
+      this.readDensityMap(state, densityMap)
+      reads--
+    }
+  }
+
+  /**
+   * Holds a terrain tile or a surface mesh seen this frame: draws its objects, or queues it to be placed.
+   * @hot
+   */
   protected visit(key: object, terrainMesh: Mesh, region: readonly number[] | null, surface: boolean): void {
     // A surface's mesh may move: its sphere is measured each frame (a terrain tile's once).
     const distanceMeters = surface
@@ -319,7 +380,7 @@ export abstract class ScatterFrame extends ScatterMeshes {
     state.distanceMeters = distanceMeters
     if (state.meshes === null) {
       this.statistics.tilesPending++
-      if (state.requestId === null && state.samplingId === null && !this.waitsForAvoided(state)) this.waiting.push(state)
+      if (state.requestId === null && state.samplingId === null && !this.waitsForAvoided(state)) this.waiting[this.waiting.length] = state
 
       return
     }
@@ -355,17 +416,20 @@ export abstract class ScatterFrame extends ScatterMeshes {
     }
   }
 
-  /** Shows a placed tile's levels of detail that reach its distances, and queues its candidates for the GPU culling. */
+  /**
+   * Shows a placed tile's levels of detail that reach its distances, and queues its candidates for the GPU culling.
+   * @hot
+   */
   protected drawTile(state: TileScatter, meshes: VariantMesh[], distanceMeters: number): void {
     const { fullDensityDistanceMeters, maximumDistanceMeters, thinningCompensation, levelOfDetailCrossfade } = this.settingsValue
     // A surface's mesh is walked in view or not: culled here with its sphere, grown by the objects at their largest.
     const growth = Math.max(1, distanceMeters / fullDensityDistanceMeters) ** thinningCompensation
 
-    if (state.surface) sphere.radius += this.objectRadius * state.maximumScale * growth + state.maximumHeightOffsetMeters
-
-    const view = this.tileView
     // The distances its objects stand at, as far as its levels of detail go: those a tile cannot reach are not drawn.
     const reach = this.objectRadius * state.maximumScale * growth + state.maximumHeightOffsetMeters
+    const view = this.tileView
+
+    if (state.surface) sphere.radius += reach
 
     view.distanceMeters = distanceMeters
     view.inView = !state.surface || frustum.intersectsSphere(sphere)
@@ -374,7 +438,11 @@ export abstract class ScatterFrame extends ScatterMeshes {
     view.halfCrossfade = levelOfDetailCrossfade / 2
     let drawn = 0
 
-    for (const variantMesh of meshes) drawn += this.drawVariant(variantMesh, view)
+    for (const variantMesh of meshes) {
+      const variantDrawn = this.drawVariant(variantMesh, view)
+
+      drawn += variantDrawn
+    }
 
     if (drawn > 0) {
       this.statistics.tilesDrawn++
@@ -382,7 +450,10 @@ export abstract class ScatterFrame extends ScatterMeshes {
     }
   }
 
-  /** Shows a variant's levels that reach the tile's distances; returns the objects drawn. */
+  /**
+   * Shows a variant's levels that reach the tile's distances; returns the objects drawn.
+   * @hot
+   */
   protected drawVariant({ levels, ranks, culling }: VariantMesh, view: TileView): number {
     const count = visibleCount(ranks, ranks.length, view.distanceMeters, this.settingsValue.fullDensityDistanceMeters)
     let shown = false

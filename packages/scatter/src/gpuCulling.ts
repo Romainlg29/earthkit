@@ -61,9 +61,10 @@ export class GpuCulling {
   /**
    * Culls the tiles queued this frame (`CullingPool.queue`), in one compute call. `camera` gives the frustum; nothing is
    * dispatched when neither it nor any tile changed since the last call.
+   * @hot
    */
   run(renderer: WebGPURenderer, camera: Camera): void {
-    let queued = 0
+    let anyQueued = false
     // The same tiles, counts and model-view matrices as last time (a tile shown again may hold counts from another
     // view; the earth may move under a still camera), the same projection, nothing placed or moved since.
     let changed = this.lastVersion !== this.version || !this.lastProjection.equals(camera.projectionMatrix)
@@ -71,14 +72,15 @@ export class GpuCulling {
     for (const pool of this.pools) {
       if (pool === null) continue
 
-      queued += pool.queuedChunks()
+      if (pool.queuedChunks() > 0) anyQueued = true
+
       // Each pool compares (and keeps) its own queue: every one is checked, so each keeps this frame's.
       if (pool.queueChanged()) changed = true
     }
 
     const unchanged = !changed
 
-    if (unchanged || queued === 0) {
+    if (unchanged || !anyQueued) {
       for (const pool of this.pools) pool?.clearQueue()
 
       return

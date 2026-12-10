@@ -14,8 +14,14 @@ import {
   type CullingUniforms,
 } from './cullingShared.js'
 
-/** Internal: a level of detail's geometry for `CullingPool.createGeometry`, whether it is an impostor (it reads each object's axes) and whether it is the contact shadows (it reads the ground under each object). */
-export type CullingLevelGeometry = readonly [geometry: BufferGeometry, impostor: boolean, shadow: boolean]
+/** Internal: a level of detail's geometry for `CullingPool.createGeometry`. */
+export interface CullingLevelGeometry {
+  geometry: BufferGeometry
+  /** Whether it is an impostor: it reads each object's axes. */
+  impostor: boolean
+  /** Whether it is the contact shadows: it reads the ground under each object. */
+  shadow: boolean
+}
 
 /**
  * Internal: a tile's place in a variant's pool: its range of objects and its slot in the per-tile arrays.
@@ -100,6 +106,10 @@ export class CullingPool {
   protected readonly prefixKernel: ComputeNode
   protected readonly placeKernel: ComputeNode
   protected readonly extraKernels: ComputeNode[]
+  /** The kernels' workgroup counts (x, y, z), updated each frame in place: the classify, place and extra kernels share one. */
+  protected readonly resetDispatch = [1, 1, 1]
+  protected readonly prefixDispatch = [1, 1, 1]
+  protected readonly chunkDispatch = [1, 1, 1]
 
   constructor(
     readonly layout: CullingLayout,
@@ -131,6 +141,11 @@ export class CullingPool {
     this.prefixKernel = kernels.prefix
     this.placeKernel = kernels.place
     this.extraKernels = kernels.extras
+    this.resetKernel.dispatchSize = this.resetDispatch
+    this.prefixKernel.dispatchSize = this.prefixDispatch
+    this.classifyKernel.dispatchSize = this.chunkDispatch
+    this.placeKernel.dispatchSize = this.chunkDispatch
+    for (const kernel of this.extraKernels) kernel.dispatchSize = this.chunkDispatch
   }
 
   /** Puts a tile's objects in the pool. */
@@ -177,7 +192,10 @@ export class CullingPool {
     return (handle.slot * this.layout.levels.length + level) * ARGUMENTS_STRIDE * 4
   }
 
-  /** Queues a tile to be culled this frame: its first `count` objects (by rank), seen through `modelView`. */
+  /**
+   * Queues a tile to be culled this frame: its first `count` objects (by rank), seen through `modelView`.
+   * @hot
+   */
   queue(handle: CullingHandle, count: number, modelView: Matrix4): void {
     if (count <= 0) return
 
@@ -217,7 +235,10 @@ export class CullingPool {
     this.viewCount++
   }
 
-  /** Whether this frame's queue differs from the last one culled; it becomes the last one either way. */
+  /**
+   * Whether this frame's queue differs from the last one culled; it becomes the last one either way.
+   * @hot
+   */
   queueChanged(): boolean {
     const work = (this.work.array as Uint32Array).subarray(0, this.workCount * 4)
     const views = this.viewsThisFrame.subarray(0, this.viewCount * 16)
@@ -235,16 +256,21 @@ export class CullingPool {
     return changed
   }
 
+  /** @hot */
   queuedChunks(): number {
     return this.workCount
   }
 
+  /** @hot */
   clearQueue(): void {
     this.workCount = 0
     this.viewCount = 0
   }
 
-  /** This frame's kernels, their buffers uploaded; the queue emptied. */
+  /**
+   * This frame's kernels, their buffers uploaded; the queue emptied.
+   * @hot
+   */
   collect(kernels: ComputeNode[]): void {
     if (this.workCount === 0) return this.clearQueue()
 
@@ -264,26 +290,24 @@ export class CullingPool {
     const entries = slots * 2 * this.buckets
 
     this.entryCount.value = entries
-    this.resetKernel.dispatchSize = [Math.max(1, Math.ceil(entries / CHUNK_SIZE)), 1, 1]
+    this.resetDispatch[0] = Math.max(1, Math.ceil(entries / CHUNK_SIZE))
     this.slotCount.value = slots
-    this.prefixKernel.dispatchSize = [Math.max(1, Math.ceil(slots / CHUNK_SIZE)), 1, 1]
+    this.prefixDispatch[0] = Math.max(1, Math.ceil(slots / CHUNK_SIZE))
     this.chunkCount.value = this.workCount
-    const dispatch = [Math.min(this.workCount, MAXIMUM_WORKGROUPS_PER_ROW), Math.ceil(this.workCount / MAXIMUM_WORKGROUPS_PER_ROW), 1]
-
-    this.classifyKernel.dispatchSize = dispatch
-    this.placeKernel.dispatchSize = dispatch
-    kernels.push(this.resetKernel, this.classifyKernel, this.prefixKernel, this.placeKernel)
-    for (const kernel of this.extraKernels) {
-      kernel.dispatchSize = dispatch
-      kernels.push(kernel)
-    }
+    this.chunkDispatch[0] = Math.min(this.workCount, MAXIMUM_WORKGROUPS_PER_ROW)
+    this.chunkDispatch[1] = Math.ceil(this.workCount / MAXIMUM_WORKGROUPS_PER_ROW)
+    kernels[kernels.length] = this.resetKernel
+    kernels[kernels.length] = this.classifyKernel
+    kernels[kernels.length] = this.prefixKernel
+    kernels[kernels.length] = this.placeKernel
+    for (const kernel of this.extraKernels) kernels[kernels.length] = kernel
 
     this.clearQueue()
   }
 
   /** A geometry drawing a level's objects from this pool: `level`'s own attributes, the pool's per-object ones, indirect. */
-  createGeometry(handle: CullingHandle, levelIndex: number, ...level: CullingLevelGeometry): BufferGeometry {
-    const [levelGeometry, impostor, shadow] = level
+  createGeometry(handle: CullingHandle, levelIndex: number, level: CullingLevelGeometry): BufferGeometry {
+    const { geometry: levelGeometry, impostor, shadow } = level
     const geometry = new BufferGeometry()
 
     geometry.setIndex(levelGeometry.index)
