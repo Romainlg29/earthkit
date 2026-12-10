@@ -7,7 +7,7 @@ import type { DrawFeature, GroundHeight, LongitudeLatitude } from './types.js'
 const DEGREES = Math.PI / 180
 
 /** A feature made by a shape builder, ready for `draw.addFeatures`: its id is optional. */
-export type ShapeFeature<G extends Polygon | MultiPolygon = Polygon | MultiPolygon> = Omit<DrawFeature<G>, 'id'> & { id?: string }
+export type ShapeFeature<GeometryType extends Polygon | MultiPolygon = Polygon | MultiPolygon> = Omit<DrawFeature<GeometryType>, 'id'> & { id?: string }
 
 /** Options shared by the shape builders. */
 export interface ShapeOptions {

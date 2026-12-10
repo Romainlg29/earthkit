@@ -115,14 +115,14 @@ export class ShapeBatch {
   circle(x: number, y: number, radius: number, color: readonly [number, number, number], alpha: number): void {
     if (radius <= 0 || alpha <= 0) return
 
-    const r = radius + 1 // a pixel of margin for the fade
+    const margin = radius + 1 // a pixel of margin for the fade
 
-    this.vertex(x - r, y - r, color, alpha, -r, -r, radius)
-    this.vertex(x + r, y - r, color, alpha, r, -r, radius)
-    this.vertex(x + r, y + r, color, alpha, r, r, radius)
-    this.vertex(x - r, y - r, color, alpha, -r, -r, radius)
-    this.vertex(x + r, y + r, color, alpha, r, r, radius)
-    this.vertex(x - r, y + r, color, alpha, -r, r, radius)
+    this.vertex(x - margin, y - margin, color, alpha, -margin, -margin, radius)
+    this.vertex(x + margin, y - margin, color, alpha, margin, -margin, radius)
+    this.vertex(x + margin, y + margin, color, alpha, margin, margin, radius)
+    this.vertex(x - margin, y - margin, color, alpha, -margin, -margin, radius)
+    this.vertex(x + margin, y + margin, color, alpha, margin, margin, radius)
+    this.vertex(x - margin, y + margin, color, alpha, -margin, margin, radius)
   }
 
   /** A segment `width` pixels wide, with flat ends (joins are circles: see `polyline`). */

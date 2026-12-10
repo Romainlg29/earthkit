@@ -115,10 +115,13 @@ export class DrapedFeatures {
 
       if (featureWest + shift - reach > east || featureEast + shift + reach < west) continue
 
-      const toX = (x: number) => ((x + shift - west) / width) * resolution
-      const toY = (y: number) => ((y - south) / height) * resolution
+      const mapping: RegionMapping = {
+        toX: (x: number) => ((x + shift - west) / width) * resolution,
+        toY: (y: number) => ((y - south) / height) * resolution,
+        texelsPerPixel,
+      }
 
-      drawPrepared(batch, prepared, toX, toY, texelsPerPixel)
+      drawPrepared(batch, prepared, mapping)
     }
 
     if (batch.empty) return
@@ -193,29 +196,29 @@ const triangulateFill = (geometry: DrawFeature['geometry']): { vertices: number[
   return { vertices, indices }
 }
 
-const drawPrepared = (
-  batch: ShapeBatch,
-  { style, lines, fill, point }: PreparedFeature,
-  toX: (x: number) => number,
-  toY: (y: number) => number,
-  texelsPerPixel: number,
-): void => {
+interface RegionMapping {
+  toX: (x: number) => number
+  toY: (y: number) => number
+  texelsPerPixel: number
+}
+
+const drawPrepared = (batch: ShapeBatch, { style, lines, fill, point }: PreparedFeature, { toX, toY, texelsPerPixel }: RegionMapping): void => {
   if (fill !== null && style.fillOpacity > 0) {
     const color = linearColor(style.fillColor)
     const { vertices, indices } = fill
 
     for (let index = 0; index < indices.length; index += 3) {
-      const a = indices[index]! * 2
-      const b = indices[index + 1]! * 2
-      const c = indices[index + 2]! * 2
+      const first = indices[index]! * 2
+      const second = indices[index + 1]! * 2
+      const third = indices[index + 2]! * 2
 
       batch.triangle(
-        toX(vertices[a]!),
-        toY(vertices[a + 1]!),
-        toX(vertices[b]!),
-        toY(vertices[b + 1]!),
-        toX(vertices[c]!),
-        toY(vertices[c + 1]!),
+        toX(vertices[first]!),
+        toY(vertices[first + 1]!),
+        toX(vertices[second]!),
+        toY(vertices[second + 1]!),
+        toX(vertices[third]!),
+        toY(vertices[third + 1]!),
         color,
         style.fillOpacity,
       )

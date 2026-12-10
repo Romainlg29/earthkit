@@ -50,17 +50,16 @@ export type MeshGeometry = MultiPolygon & { readonly [meshBrand]: true }
 export const isMeshGeometry = (geometry: DrawGeometry): geometry is MeshGeometry => {
   if (geometry.type !== 'MultiPolygon' || geometry.coordinates.length === 0) return false
 
-  for (const polygon of geometry.coordinates) {
-    if (polygon.length === 0) return false
+  if (!geometry.coordinates.every(polygon => isRaisedPolygon(polygon))) return false
 
-    for (const ring of polygon) {
-      if (ring.length < 3) return false
+  return geometry.coordinates.some(polygon => isSteepFace(polygon)) || isClosedMesh(indexMesh(geometry))
+}
 
-      for (const position of ring) if (!hasAltitude(position)) return false
-    }
-  }
+/** Whether a polygon has rings of three or more positions, all with altitudes. */
+const isRaisedPolygon = (polygon: readonly Position[][]): boolean => {
+  if (polygon.length === 0) return false
 
-  return geometry.coordinates.some(isSteepFace) || isClosedMesh(indexMesh(geometry))
+  return polygon.every(ring => ring.length >= 3 && ring.every(position => hasAltitude(position)))
 }
 
 /** The cosine of 60°: a face whose unit normal points less upwards than this is steep. */
@@ -103,7 +102,7 @@ export const isMeshFeature = (feature: Pick<DrawFeature, 'geometry'>): feature i
  * openRing([[0, 0], [1, 0], [1, 1], [0, 0]]) // [[0, 0], [1, 0], [1, 1]]
  * ```
  */
-export const openRing = <P extends Position>(ring: readonly P[]): P[] => {
+export const openRing = <RingPosition extends Position>(ring: readonly RingPosition[]): RingPosition[] => {
   if (ring.length > 1 && samePosition(ring[0]!, ring.at(-1)!)) return ring.slice(0, -1)
 
   return [...ring]
@@ -114,8 +113,8 @@ const closedRing = (ring: readonly Position[]): Position[] => {
   return ring.length === 0 ? [] : [...ring, [...ring[0]!]]
 }
 
-const samePosition = (a: Position, b: Position): boolean => {
-  return a[0] === b[0] && a[1] === b[1] && (a[2] ?? null) === (b[2] ?? null)
+const samePosition = (first: Position, second: Position): boolean => {
+  return first[0] === second[0] && first[1] === second[1] && (first[2] ?? null) === (second[2] ?? null)
 }
 
 /** A number for a position, equal for equal positions: a hash, so different positions may share it. */
@@ -170,7 +169,7 @@ export const indexMesh = (geometry: MultiPolygon): IndexedMesh => {
 
     return index
   }
-  const faces = geometry.coordinates.map(polygon => polygon.map(ring => openRing(ring).map(indexOf)))
+  const faces = geometry.coordinates.map(polygon => polygon.map(ring => openRing(ring).map(position => indexOf(position))))
 
   return { vertices, faces }
 }
@@ -205,22 +204,12 @@ export const meshEdges = (mesh: IndexedMesh): Array<[number, number]> => {
   const count = mesh.vertices.length
 
   for (const face of mesh.faces) {
-    for (const ring of face) {
-      for (let index = 0; index < ring.length; index++) {
-        const a = ring[index]!
-        const b = ring[(index + 1) % ring.length]!
+    forEachFaceEdge(face, count, (from, to, key) => {
+      if (seen.has(key)) return
 
-        if (a === b) continue
-
-        const edge: [number, number] = a < b ? [a, b] : [b, a]
-        const key = edge[0] * count + edge[1]
-
-        if (seen.has(key)) continue
-
-        seen.add(key)
-        edges.push(edge)
-      }
-    }
+      seen.add(key)
+      edges.push(from < to ? [from, to] : [to, from])
+    })
   }
 
   return edges
@@ -257,10 +246,10 @@ export const isClosedMesh = (mesh: IndexedMesh): boolean => {
   for (const [key, count] of directed) {
     if (count !== 1) return false
 
-    const a = Math.floor(key / vertices)
-    const b = key - a * vertices
+    const from = Math.floor(key / vertices)
+    const to = key - from * vertices
 
-    if (directed.get(b * vertices + a) !== 1) return false
+    if (directed.get(to * vertices + from) !== 1) return false
   }
 
   return true
@@ -291,13 +280,16 @@ export const meshVolume = (mesh: IndexedMesh): number => {
 
   for (const face of mesh.faces) {
     for (const ring of face) {
-      const a = local[ring[0]!]!
+      const origin = local[ring[0]!]!
 
       for (let index = 1; index + 1 < ring.length; index++) {
-        const b = local[ring[index]!]!
-        const c = local[ring[index + 1]!]!
+        const second = local[ring[index]!]!
+        const third = local[ring[index + 1]!]!
 
-        volume += a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])
+        volume +=
+          origin[0] * (second[1] * third[2] - second[2] * third[1]) -
+          origin[1] * (second[0] * third[2] - second[2] * third[0]) +
+          origin[2] * (second[0] * third[1] - second[1] * third[0])
       }
     }
   }
@@ -320,12 +312,12 @@ export const newellNormal = (ring: readonly LocalPoint[]): LocalPoint => {
   let z = 0
 
   for (let index = 0; index < ring.length; index++) {
-    const a = ring[index]!
-    const b = ring[(index + 1) % ring.length]!
+    const current = ring[index]!
+    const next = ring[(index + 1) % ring.length]!
 
-    x += (a[1] - b[1]) * (a[2] + b[2])
-    y += (a[2] - b[2]) * (a[0] + b[0])
-    z += (a[0] - b[0]) * (a[1] + b[1])
+    x += (current[1] - next[1]) * (current[2] + next[2])
+    y += (current[2] - next[2]) * (current[0] + next[0])
+    z += (current[0] - next[0]) * (current[1] + next[1])
   }
 
   return [x, y, z]
@@ -336,13 +328,13 @@ export const newellNormal = (ring: readonly LocalPoint[]): LocalPoint => {
  * with the key of the edge: the smaller vertex times `vertexCount` plus the larger.
  * @internal
  */
-export const forEachFaceEdge = (face: readonly number[][], vertexCount: number, visit: (a: number, b: number, key: number) => void): void => {
+export const forEachFaceEdge = (face: readonly number[][], vertexCount: number, visit: (from: number, to: number, key: number) => void): void => {
   for (const ring of face) {
     for (let index = 0; index < ring.length; index++) {
-      const a = ring[index]!
-      const b = ring[(index + 1) % ring.length]!
+      const from = ring[index]!
+      const to = ring[(index + 1) % ring.length]!
 
-      if (a !== b) visit(a, b, a < b ? a * vertexCount + b : b * vertexCount + a)
+      if (from !== to) visit(from, to, from < to ? from * vertexCount + to : to * vertexCount + from)
     }
   }
 }
@@ -372,7 +364,7 @@ export const meshSharpEdges = (mesh: IndexedMesh, thresholdDegrees = 30): Array<
   const count = mesh.vertices.length
 
   mesh.faces.forEach((face, faceIndex) => {
-    forEachFaceEdge(face, count, (_a, _b, key) => {
+    forEachFaceEdge(face, count, (_from, _to, key) => {
       const list = edgeFaces.get(key)
 
       if (list === undefined) edgeFaces.set(key, [faceIndex])
@@ -387,16 +379,16 @@ export const meshSharpEdges = (mesh: IndexedMesh, thresholdDegrees = 30): Array<
 
     if (!sharp) continue
 
-    const a = Math.floor(key / count)
+    const from = Math.floor(key / count)
 
-    edges.push([a, key - a * count])
+    edges.push([from, key - from * count])
   }
 
   return edges
 }
 
-const dot = (a: readonly number[], b: readonly number[]): number => {
-  return a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!
+const dot = (left: readonly number[], right: readonly number[]): number => {
+  return left[0]! * right[0]! + left[1]! * right[1]! + left[2]! * right[2]!
 }
 
 /**
@@ -443,7 +435,7 @@ const LEVEL_TOLERANCE_METERS = 1e-6
 export const meshTop = (geometry: MultiPolygon): { topMeters: number; belowMeters: number } | null => {
   const { maximumMeters } = meshAltitudeRange(geometry)
   const atTop = (position: Position) => Math.abs((position[2] ?? 0) - maximumMeters) <= LEVEL_TOLERANCE_METERS
-  const hasTopFace = geometry.coordinates.some(polygon => openRing(polygon[0] ?? []).length >= 3 && polygon.every(ring => ring.every(atTop)))
+  const hasTopFace = geometry.coordinates.some(polygon => openRing(polygon[0] ?? []).length >= 3 && polygon.every(ring => ring.every(position => atTop(position))))
 
   if (!hasTopFace) return null
 
@@ -475,7 +467,7 @@ export const setMeshTop = (geometry: MultiPolygon, topMeters: number, minimumGap
   const move = (position: Position): Position =>
     Math.abs((position[2] ?? 0) - top.topMeters) <= LEVEL_TOLERANCE_METERS ? [position[0]!, position[1]!, next] : position
 
-  return { type: 'MultiPolygon', coordinates: geometry.coordinates.map(polygon => polygon.map(ring => ring.map(move))) }
+  return { type: 'MultiPolygon', coordinates: geometry.coordinates.map(polygon => polygon.map(ring => ring.map(position => move(position)))) }
 }
 
 /** The altitude of a base vertex, from its position (longitude, latitude, and the altitude it may already have). */
@@ -507,10 +499,10 @@ const signedAreaFromAbove = (ring: readonly Position[]): number => {
   let area = 0
 
   for (let index = 0; index < local.length; index++) {
-    const a = local[index]!
-    const b = local[(index + 1) % local.length]!
+    const current = local[index]!
+    const next = local[(index + 1) % local.length]!
 
-    area += a[0] * b[1] - b[0] * a[1]
+    area += current[0] * next[1] - next[0] * current[1]
   }
 
   return area
@@ -554,7 +546,7 @@ export const prismMesh = (rings: readonly (readonly Position[])[], baseOf: BaseH
 
   const topMeters = highest + heightMeters
   const tops = oriented.map(ring => ring.map(position => [position[0]!, position[1]!, topMeters] as Position))
-  const faces: Position[][][] = [tops.map(closedRing), oriented.map(ring => closedRing([...ring].reverse()))]
+  const faces: Position[][][] = [tops.map(ring => closedRing(ring)), oriented.map(ring => closedRing([...ring].reverse()))]
 
   oriented.forEach((ring, ringIndex) => {
     const top = tops[ringIndex]!

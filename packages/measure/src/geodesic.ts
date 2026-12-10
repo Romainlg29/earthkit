@@ -65,7 +65,7 @@ export const pathLengthMeters = (positions: readonly (readonly number[])[]): num
  *
  * @internal
  */
-export const withoutClosingPosition = <T extends readonly number[]>(ring: readonly T[]): T[] => {
+export const withoutClosingPosition = <Vertex extends readonly number[]>(ring: readonly Vertex[]): Vertex[] => {
   const first = ring[0]
   const last = ring.at(-1)
 
@@ -290,7 +290,7 @@ export const ringLabelPosition = (ring: readonly (readonly number[])[]): Longitu
     if (y0 > latitude !== y1 > latitude) crossings.push(x0 + ((latitude - y0) / (y1 - y0)) * (x1 - x0))
   }
 
-  crossings.sort((a, b) => a - b)
+  crossings.sort((left, right) => left - right)
   let best: LongitudeLatitude = centroid
   let widest = -1
 

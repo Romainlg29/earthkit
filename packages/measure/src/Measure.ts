@@ -194,8 +194,6 @@ export class Measure extends EventDispatcher<MeasureEventMap> implements Statefu
     this.draw.subscribe(this.onDrawState)
   }
 
-  // ---- State, for toolbars and labels ----
-
   /** The current state. The same object until something changes. */
   getState = (): MeasureState => this.state
 
@@ -215,8 +213,6 @@ export class Measure extends EventDispatcher<MeasureEventMap> implements Statefu
   getMeasurement(id: string): Measurement | undefined {
     return this.state.measurements.find(measurement => measurement.id === id)
   }
-
-  // ---- Actions ----
 
   /** Switches mode by name: `'static'`, `'select'`, `'distance'`, `'area'` or one of your own. */
   setMode(name: string): void {
@@ -287,8 +283,6 @@ export class Measure extends EventDispatcher<MeasureEventMap> implements Statefu
     return elevationProfile(positions, (longitudeDegrees, latitudeDegrees) => earth.queryTerrainElevation([longitudeDegrees, latitudeDegrees]), options)
   }
 
-  // ---- Plugin ----
-
   /** Installed on an earth: `elevationProfile` can sample its terrain. */
   get installed(): boolean {
     return this.earth !== null
@@ -328,8 +322,6 @@ export class Measure extends EventDispatcher<MeasureEventMap> implements Statefu
       draw: this.draw.inspect(),
     }
   }
-
-  // ---- Internals ----
 
   protected onDrawState = (drawState: DrawState): void => {
     this.update(drawState)
@@ -471,6 +463,6 @@ const measureRing = (id: string, positions: LongitudeLatitude[], rings: Longitud
   }
 }
 
-const samePositions = (a: readonly LongitudeLatitude[], b: readonly LongitudeLatitude[]): boolean => {
-  return a.length === b.length && a.every((position, index) => position[0] === b[index]![0] && position[1] === b[index]![1])
+const samePositions = (left: readonly LongitudeLatitude[], right: readonly LongitudeLatitude[]): boolean => {
+  return left.length === right.length && left.every((position, index) => position[0] === right[index]![0] && position[1] === right[index]![1])
 }

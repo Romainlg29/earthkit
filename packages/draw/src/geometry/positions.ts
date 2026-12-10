@@ -193,17 +193,17 @@ export const storedPositions = (geometry: DrawGeometry): Position[] => {
  * const raised = mapGeometryPositions(polygon, ([longitude, latitude]) => [longitude!, latitude!, 100])
  * ```
  */
-export const mapGeometryPositions = <G extends DrawGeometry>(geometry: G, map: (position: Position) => Position): G => {
+export const mapGeometryPositions = <GeometryType extends DrawGeometry>(geometry: GeometryType, convert: (position: Position) => Position): GeometryType => {
   const mapped: DrawGeometry =
     geometry.type === 'Point'
-      ? { type: 'Point', coordinates: map(geometry.coordinates) }
+      ? { type: 'Point', coordinates: convert(geometry.coordinates) }
       : geometry.type === 'LineString'
-        ? { type: 'LineString', coordinates: geometry.coordinates.map(map) }
+        ? { type: 'LineString', coordinates: geometry.coordinates.map(position => convert(position)) }
         : geometry.type === 'Polygon'
-          ? { type: 'Polygon', coordinates: geometry.coordinates.map(ring => ring.map(map)) }
-          : { type: 'MultiPolygon', coordinates: geometry.coordinates.map(polygon => polygon.map(ring => ring.map(map))) }
+          ? { type: 'Polygon', coordinates: geometry.coordinates.map(ring => ring.map(position => convert(position))) }
+          : { type: 'MultiPolygon', coordinates: geometry.coordinates.map(polygon => polygon.map(ring => ring.map(position => convert(position)))) }
 
-  return mapped as G
+  return mapped as GeometryType
 }
 
 /**
@@ -357,16 +357,16 @@ export const padBounds = (bounds: GeographicBounds, fraction: number, minimumDeg
  *
  * @internal
  */
-export const unionBounds = (a: GeographicBounds | null, b: GeographicBounds | null): GeographicBounds | null => {
-  if (a === null) return b
+export const unionBounds = (first: GeographicBounds | null, second: GeographicBounds | null): GeographicBounds | null => {
+  if (first === null) return second
 
-  if (b === null) return a
+  if (second === null) return first
 
   return {
-    westDegrees: Math.min(a.westDegrees, b.westDegrees),
-    southDegrees: Math.min(a.southDegrees, b.southDegrees),
-    eastDegrees: Math.max(a.eastDegrees, b.eastDegrees),
-    northDegrees: Math.max(a.northDegrees, b.northDegrees),
+    westDegrees: Math.min(first.westDegrees, second.westDegrees),
+    southDegrees: Math.min(first.southDegrees, second.southDegrees),
+    eastDegrees: Math.max(first.eastDegrees, second.eastDegrees),
+    northDegrees: Math.max(first.northDegrees, second.northDegrees),
   }
 }
 
@@ -443,10 +443,10 @@ export const distanceToSegment = (px: number, py: number, ax: number, ay: number
   const dx = bx - ax
   const dy = by - ay
   const lengthSquared = dx * dx + dy * dy
-  const t = lengthSquared === 0 ? 0 : Math.min(1, Math.max(0, ((px - ax) * dx + (py - ay) * dy) / lengthSquared))
+  const along = lengthSquared === 0 ? 0 : Math.min(1, Math.max(0, ((px - ax) * dx + (py - ay) * dy) / lengthSquared))
   // Not `Math.hypot`: it allocates on every call.
-  const offsetX = px - (ax + t * dx)
-  const offsetY = py - (ay + t * dy)
+  const offsetX = px - (ax + along * dx)
+  const offsetY = py - (ay + along * dy)
 
   return Math.sqrt(offsetX * offsetX + offsetY * offsetY)
 }
