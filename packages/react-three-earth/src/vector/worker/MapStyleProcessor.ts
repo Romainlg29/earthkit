@@ -436,7 +436,7 @@ export class MapStyleProcessor {
     const fetchSprite = ((url: string, init?: RequestInit) =>
       this.fetchResource(url, init ?? {}, /\.json(\?|#|$)/.test(url) ? 'SpriteJSON' : 'SpriteImage')) as typeof fetch
 
-    return StyleImages.load({
+    const images = await StyleImages.load({
       sprite: this.document.sprite,
       baseUrl: this.options.baseUrl,
       pixelRatio: this.options.spritePixelRatio ?? 1,
@@ -445,6 +445,8 @@ export class MapStyleProcessor {
       images: this.options.images ?? [],
       ...(this.hooks.decodeImage !== undefined ? { decodeImage: this.hooks.decodeImage } : {}),
     })
+
+    return images
   }
 
   /** Sources at least one drawn layer reads. */
@@ -541,7 +543,7 @@ export class MapStyleProcessor {
 
         return fetcher !== undefined && used.has(id) ? [this.summarizeSource(id, fetcher)] : []
       }),
-      backgroundByZoom: Array.from({ length: MAXIMUM_ZOOM + 1 }, (_, zoom) => this.backgroundAt(zoom)),
+      backgroundByZoom: Array.from({ length: MAXIMUM_ZOOM + 1 }, (_entry, zoom) => this.backgroundAt(zoom)),
       skippedLayers: skipped,
       attributions,
       ...this.backgroundPatterns(),
@@ -615,7 +617,8 @@ export class MapStyleProcessor {
     this.registeredLayerTypes = new Set(descriptors.map(descriptor => descriptor.type))
     const errors: string[] = []
     const layers = this.document.layers.flatMap(
-      (layer, index) => compileStyleLayer(layer as StyleLayerSpecification, index, this.globalState, { onError: message => errors.push(message), customTypes: after }) ?? [],
+      (layer, index) =>
+        compileStyleLayer(layer as StyleLayerSpecification, index, this.globalState, { onError: message => errors.push(message), customTypes: after }) ?? [],
     )
 
     assignLayerOrder(layers, this.document.layers as StyleLayerSpecification[])
@@ -659,7 +662,7 @@ export class MapStyleProcessor {
     }
 
     assignLayerOrder(layers, this.document.layers as StyleLayerSpecification[])
-    layers.sort((a, b) => a.index - b.index)
+    layers.sort((first, second) => first.index - second.index)
     this.layers = layers
     // Sources a new layer reads start loading now
     for (const id of this.usedSources()) if (!this.fetchers.has(id)) sourceLoads.push(this.loadSource(id, errors))
@@ -719,7 +722,7 @@ export class MapStyleProcessor {
 
         if (previous?.source !== undefined) rebuilt.add(previous.source)
 
-        return
+        break
       }
       case 'moveLayer':
         return // the order comparison in applyCommands rebuilds what moved
@@ -997,7 +1000,7 @@ export class MapStyleProcessor {
 
       // `fill-sort-key`, `line-sort-key`, `circle-sort-key`: lower keys draw first, ties in the tile's order (a stable sort).
       if (sorted.length > 0) {
-        sorted.sort((a, b) => a.sortKey - b.sortKey)
+        sorted.sort((first, second) => first.sortKey - second.sortKey)
         for (const shape of sorted) shape.add()
 
         sorted.length = 0
@@ -1528,7 +1531,7 @@ export class MapStyleProcessor {
    */
   protected backgroundPatterns(): Pick<MapStyleSummary, 'backgroundPatternByZoom' | 'missingBackgroundImages'> {
     const missing = new Set<string>()
-    const backgroundPatternByZoom = Array.from({ length: MAXIMUM_ZOOM + 1 }, (_, zoom) => {
+    const backgroundPatternByZoom = Array.from({ length: MAXIMUM_ZOOM + 1 }, (_entry, zoom) => {
       let pattern: BackgroundPattern | null = null
 
       for (const layer of this.layers) {
@@ -1653,10 +1656,13 @@ export class MapStyleProcessor {
         shapes.addPolygons(polygons)
       }
 
-      if (layer.type === 'fill' && layer.has('paint', 'fill-outline-color') && layer.evaluate<boolean>('paint', 'fill-antialias', zoom, feature, state)) {
-        if (claimColor('outline', featureState => layer.evaluateColor('fill-outline-color', zoom, feature, opacity(featureState), featureState))) {
-          for (const ring of geometry) shapes.addLine(ring, { width: unitsPerPixel, join: 'miter' })
-        }
+      if (
+        layer.type === 'fill' &&
+        layer.has('paint', 'fill-outline-color') &&
+        layer.evaluate<boolean>('paint', 'fill-antialias', zoom, feature, state) &&
+        claimColor('outline', featureState => layer.evaluateColor('fill-outline-color', zoom, feature, opacity(featureState), featureState))
+      ) {
+        for (const ring of geometry) shapes.addLine(ring, { width: unitsPerPixel, join: 'miter' })
       }
 
       return
@@ -1843,12 +1849,12 @@ export class MapStyleProcessor {
 
     let byZoom = this.lineGradients.get(layer)
 
-    if (byZoom === undefined) this.lineGradients.set(layer, (byZoom = new Map()))
+    if (byZoom === undefined) this.lineGradients.set(layer, (byZoom = new Map<number, Rgba[]>()))
 
     let ramp = byZoom.get(zoom)
 
     if (ramp === undefined) {
-      ramp = Array.from({ length: LINE_GRADIENT_SAMPLES }, (_, index) => layer.evaluateLineGradient(zoom, index / (LINE_GRADIENT_SAMPLES - 1)))
+      ramp = Array.from({ length: LINE_GRADIENT_SAMPLES }, (_entry, index) => layer.evaluateLineGradient(zoom, index / (LINE_GRADIENT_SAMPLES - 1)))
       byZoom.set(zoom, ramp)
     }
 
@@ -1930,7 +1936,7 @@ export class MapStyleProcessor {
     await this.loadGlyphs(symbols)
     signal?.throwIfAborted()
 
-    symbols.sort((a, b) => b.layer.index - a.layer.index || a.sortKey - b.sortKey || a.order - b.order)
+    symbols.sort((first, second) => second.layer.index - first.layer.index || first.sortKey - second.sortKey || first.order - second.order)
     const collisions = new CollisionGrid()
     const text = new TextBuilder()
     const getGlyph = (fontStack: string, codePoint: number) => this.glyphs.get(fontStack, codePoint)
@@ -2211,7 +2217,7 @@ export class MapStyleProcessor {
     // The style changed while tiles loaded: the answer would mix two styles. Ask again, once or twice.
     if (this.layers !== layers && attempt < 3) return this.queryRenderedFeatures(query, attempt + 1)
 
-    hits.sort((a, b) => Number(b.label) - Number(a.label) || b.layerIndex - a.layerIndex || a.order - b.order)
+    hits.sort((first, second) => Number(second.label) - Number(first.label) || second.layerIndex - first.layerIndex || first.order - second.order)
 
     return hits.map(hit => hit.feature)
   }
@@ -2436,9 +2442,9 @@ const lineGradientAlong = (line: readonly Point[], start: number, end: number, r
   return {
     colorAt: distance => {
       const progress = Math.min(Math.max(start + (length > 0 ? (span * distance) / length : 0), 0), 1)
-      const [r, g, b, a] = ramp[Math.round(progress * last)]!
+      const [red, green, blue, alpha] = ramp[Math.round(progress * last)]!
 
-      return [r, g, b, Math.round(a * opacity)]
+      return [red, green, blue, Math.round(alpha * opacity)]
     },
     stepUnits: length / Math.max(1, Math.ceil(Math.abs(span) / LINE_GRADIENT_STEP)),
   }
@@ -2557,11 +2563,13 @@ const representativePoint = (type: VectorTileFeatureLike['type'], geometry: Poin
     let remaining = total / 2
 
     for (let index = 1; index < first.length; index++) {
-      const a = first[index - 1]!
-      const b = first[index]!
-      const length = Math.hypot(b.x - a.x, b.y - a.y)
+      const start = first[index - 1]!
+      const end = first[index]!
+      const length = Math.hypot(end.x - start.x, end.y - start.y)
 
-      if (remaining <= length && length > 0) return { x: a.x + ((b.x - a.x) * remaining) / length, y: a.y + ((b.y - a.y) * remaining) / length }
+      if (remaining <= length && length > 0) {
+        return { x: start.x + ((end.x - start.x) * remaining) / length, y: start.y + ((end.y - start.y) * remaining) / length }
+      }
 
       remaining -= length
     }
@@ -2608,7 +2616,7 @@ const prefersVerticalText = (layer: CompiledStyleLayer, zoom: number, feature: S
 
 /** Replaces `{name}` with the feature's `name` property (empty when missing). */
 export const resolveTokens = (text: string, properties: Record<string, unknown>): string => {
-  return text.replaceAll(/{([^{}]+)}/g, (_, key: string) => {
+  return text.replaceAll(/{([^{}]+)}/g, (_match, key: string) => {
     const value = properties[key]
 
     return value === undefined || value === null ? '' : String(value)

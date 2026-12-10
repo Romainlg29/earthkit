@@ -209,17 +209,18 @@ const readsBackwards = (glyphCount: number): boolean => {
 const cameraPoint = new Vector3()
 
 /** Whether two labels' variable anchor shifts are the same (both without, or equal values). */
-const sameShifts = (a: Float32Array | null, b: Float32Array | null): boolean => {
-  if (a === null || b === null) return a === b
+const sameShifts = (first: Float32Array | null, second: Float32Array | null): boolean => {
+  if (first === null || second === null) return first === second
 
-  if (a.length !== b.length) return false
+  if (first.length !== second.length) return false
 
-  for (let index = 0; index < a.length; index++) if (a[index] !== b[index]) return false
+  for (let index = 0; index < first.length; index++) if (first[index] !== second[index]) return false
 
   return true
 }
 const rayPoint = new Vector3()
-const rayCartographic = { lat: 0, lon: 0, height: 0 }
+/** Written by `getPositionToCartographic`, which returns it typed. */
+const rayCartographic: object = {}
 /** Terrain reads per label for occlusion, at most: from the label towards the camera, each further than the last. */
 const OCCLUSION_SAMPLES_PER_LABEL = 12
 /** Main-thread time one style's occlusion pass may take per placement (every 100 ms while the camera moves). */
@@ -245,11 +246,8 @@ export const rayHitsTerrain = (
 ): boolean => {
   // The ray's height above the ellipsoid, cheaply: between its ends' heights, less the chord's dip under the curved
   // Earth. Stretches above any summit are skipped without converting the point.
-  WGS84_ELLIPSOID.getPositionToCartographic(from, rayCartographic)
-  const fromHeight = rayCartographic.height
-
-  WGS84_ELLIPSOID.getPositionToCartographic(to, rayCartographic)
-  const toHeight = rayCartographic.height
+  const fromHeight = WGS84_ELLIPSOID.getPositionToCartographic(from, rayCartographic).height
+  const toHeight = WGS84_ELLIPSOID.getPositionToCartographic(to, rayCartographic).height
   const lengthSquared = from.distanceToSquared(to)
   const length = Math.sqrt(lengthSquared)
   let distanceFromLabel = OCCLUSION_FIRST_SAMPLE_METERS
@@ -258,18 +256,19 @@ export const rayHitsTerrain = (
     // Short of the camera; the first reads skip the ground the label stands on.
     if (distanceFromLabel >= length * 0.98) break
 
-    const t = 1 - distanceFromLabel / length
-    const estimate = fromHeight + (toHeight - fromHeight) * t - (t * (1 - t) * lengthSquared) / (2 * EARTH_RADIUS_METERS)
+    const fraction = 1 - distanceFromLabel / length
+    const estimate = fromHeight + (toHeight - fromHeight) * fraction - (fraction * (1 - fraction) * lengthSquared) / (2 * EARTH_RADIUS_METERS)
 
     if (estimate > maximumTerrainHeightMeters + OCCLUSION_ESTIMATE_SLACK_METERS) continue
 
-    rayPoint.lerpVectors(from, to, t)
-    WGS84_ELLIPSOID.getPositionToCartographic(rayPoint, rayCartographic)
-    if (rayCartographic.height > maximumTerrainHeightMeters) continue
+    rayPoint.lerpVectors(from, to, fraction)
+    const point = WGS84_ELLIPSOID.getPositionToCartographic(rayPoint, rayCartographic)
 
-    const ground = sampleTerrainElevation(rayCartographic.lon, rayCartographic.lat)
+    if (point.height > maximumTerrainHeightMeters) continue
 
-    if (ground !== null && ground > rayCartographic.height + OCCLUSION_MARGIN_METERS) return true
+    const ground = sampleTerrainElevation(point.lon, point.lat)
+
+    if (ground !== null && ground > point.height + OCCLUSION_MARGIN_METERS) return true
   }
 
   return false
@@ -432,9 +431,9 @@ export class ScreenSymbols {
       }
     }
 
-    hits.sort((a, b) => b.layerIndex - a.layerIndex)
+    hits.sort((first, second) => second.layerIndex - first.layerIndex)
 
-    return hits.map(({ layerIndex: _, ...hit }) => hit)
+    return hits.map(({ layerIndex: _layerIndex, ...hit }) => hit)
   }
 
   /**
@@ -468,12 +467,12 @@ export class ScreenSymbols {
               ? null
               : Array.from(
                   { length: candidate.boxes.length / 4 },
-                  (_, box) => candidate.boxes!.slice(box * 4, box * 4 + 4) as [number, number, number, number],
+                  (_entry, box) => candidate.boxes!.slice(box * 4, box * 4 + 4) as [number, number, number, number],
                 ),
           glyphAnglesRadians:
             (symbols.flags[index]! & SYMBOL_LINE) === 0
               ? null
-              : Array.from({ length: symbols.glyphCounts[index]! }, (_, glyph) => tile.glyphScreen[(symbols.glyphStarts[index]! + glyph) * 3 + 2]!),
+              : Array.from({ length: symbols.glyphCounts[index]! }, (_entry, glyph) => tile.glyphScreen[(symbols.glyphStarts[index]! + glyph) * 3 + 2]!),
           opacity: fade.opacity,
           ignorePlacement: candidate.ignorePlacement,
           allowOverlap: candidate.allowOverlap,
@@ -1167,9 +1166,7 @@ export class ScreenSymbols {
         let height = tile.heights[index]!
         const known = !Number.isNaN(height)
 
-        if (queryElevation === null) {
-          if (!known) tile.heights[index] = height = 0
-        }
+        if (queryElevation === null && !known) tile.heights[index] = height = 0
 
         const groundHeight = known ? height : 0
         // Behind the globe (tested on the ellipsoid or above: coarse terrain sags below it between its vertices).
@@ -1445,12 +1442,12 @@ export class ScreenSymbols {
         }
 
         const to = from + step
-        const t = segmentLength > 0 ? (distance - travelled) / segmentLength : 0
+        const fraction = segmentLength > 0 ? (distance - travelled) / segmentLength : 0
         const dx = pathScreen[to * 2]! - pathScreen[from * 2]!
         const dy = pathScreen[to * 2 + 1]! - pathScreen[from * 2 + 1]!
 
-        glyphScratch[glyph * 3] = pathScreen[from * 2]! + dx * t
-        glyphScratch[glyph * 3 + 1] = pathScreen[from * 2 + 1]! + dy * t
+        glyphScratch[glyph * 3] = pathScreen[from * 2]! + dx * fraction
+        glyphScratch[glyph * 3 + 1] = pathScreen[from * 2 + 1]! + dy * fraction
         // The forward direction of the path, turned around when the label reads the other way.
         glyphScratch[glyph * 3 + 2] = (step > 0 ? Math.atan2(dy, dx) : Math.atan2(-dy, -dx)) + (flip ? Math.PI : 0)
       }
@@ -1499,10 +1496,8 @@ export class ScreenSymbols {
         return true
       }
 
-      // The ray ends on the terrain the reads see now, not under it: the label's height may come from a coarser
-      // tile, which sags below finer ones nearby. No terrain under the label (not loaded, or off screen): undecided, it
-      // keeps its last answer until the cursor comes back (its height may be a clamped read, and a ray from under the
-      // ground would hide it).
+      // The ray ends on the terrain the reads see now (the label's height may come from a coarser, sagging tile). No
+      // terrain under the label: undecided, it keeps its last answer (a ray from under the ground would hide it).
       const ground = sample!(tile.longitudes[index]!, tile.latitudes[index]!)
 
       if (ground === null) return true
@@ -1721,7 +1716,7 @@ export class ScreenSymbols {
         const symbols = tile.symbols!
         const glyphCount = symbols.glyphCounts[index]!
 
-        for (let glyph = symbols.glyphStarts[index]!, end = glyph + glyphCount; glyph < end; glyph++) {
+        for (let end = symbols.glyphStarts[index]! + glyphCount, glyph = symbols.glyphStarts[index]!; glyph < end; glyph++) {
           this.glyphState.write(tile.glyphSlotBase + glyph, tile.glyphScreen[glyph * 3]!, tile.glyphScreen[glyph * 3 + 1]!, tile.glyphScreen[glyph * 3 + 2]!, 1)
         }
       }
@@ -1767,18 +1762,18 @@ export const splitSymbolDrawRuns = (
 }
 
 /** Same labels at the same anchors, in the same order. */
-const sameLabels = (a: SymbolMesh, b: SymbolMesh): boolean => {
-  if (a.keys.length !== b.keys.length) return false
+const sameLabels = (first: SymbolMesh, second: SymbolMesh): boolean => {
+  if (first.keys.length !== second.keys.length) return false
 
-  for (let index = 0; index < a.keys.length; index++) if (a.keys[index] !== b.keys[index]) return false
+  for (let index = 0; index < first.keys.length; index++) if (first.keys[index] !== second.keys[index]) return false
 
-  for (let index = 0; index < a.anchors.length; index++) if (a.anchors[index] !== b.anchors[index]) return false
+  for (let index = 0; index < first.anchors.length; index++) if (first.anchors[index] !== second.anchors[index]) return false
 
   return true
 }
 
-const overlaps = (a: SymbolTile, b: SymbolTile): boolean => {
-  return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+const overlaps = (first: SymbolTile, second: SymbolTile): boolean => {
+  return first.left < second.right && second.left < first.right && first.top < second.bottom && second.top < first.bottom
 }
 
 /** Cache key of a symbol tile in the overlay's tile cache (apart from draped tiles of the same coordinates). */
