@@ -13,7 +13,9 @@ const params = new URLSearchParams(location.search)
 export const useFixtures = params.has('fixtures')
 const base = import.meta.env.BASE_URL
 
-export const terrainUrl = useFixtures ? `${base}fixtures/terrain/` : (import.meta.env.VITE_TERRAIN_URL ?? 'https://terrain.reearth.land/cesium-mesh/ellipsoid/')
+export const terrainUrl = useFixtures
+  ? `${base}fixtures/terrain/`
+  : ((import.meta.env.VITE_TERRAIN_URL as string | undefined) ?? 'https://terrain.reearth.land/cesium-mesh/ellipsoid/')
 export const terrainAttribution = useFixtures ? 'Synthetic test terrain' : 'Terrain: Re:Earth Terrain, Mapterhorn'
 export const rasterTilesUrl = useFixtures
   ? `${base}fixtures/imagery/{z}/{x}/{y}.png`

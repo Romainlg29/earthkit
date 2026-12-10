@@ -95,6 +95,12 @@ const terrainStyle = (look: Look): StyleSpecification | null => {
   }
 }
 
+const SHADING_OPTIONS: { value: Look; label: string; name: string }[] = [
+  { value: 'relief', label: 'Relief', name: 'Colour relief' },
+  { value: 'map', label: 'Hillshade', name: 'Map and hillshade' },
+  { value: 'stylized', label: 'Stylised', name: 'Stylised, no layers' },
+]
+
 /**
  * `?example=terrain`: terrain from Terrarium elevation tiles (`<RasterDemSource>`), shaded with colour relief and
  * hillshade from the same tiles, or stylised with no imagery at all (`useTerrainStyle` from `@earthkit/terrain-style`, its
@@ -133,16 +139,7 @@ export const TerrainExample = () => {
               flyToPlace(earth, place)
             }}
           />
-          <SegmentedControl
-            label="Shading"
-            value={look}
-            options={[
-              { value: 'relief', label: 'Relief', name: 'Colour relief' },
-              { value: 'map', label: 'Hillshade', name: 'Map and hillshade' },
-              { value: 'stylized', label: 'Stylised', name: 'Stylised, no layers' },
-            ]}
-            onValueChange={setLook}
-          />
+          <SegmentedControl label="Shading" value={look} options={SHADING_OPTIONS} onValueChange={setLook} />
           {look === 'stylized' ? (
             <SegmentedControl
               label="Style"

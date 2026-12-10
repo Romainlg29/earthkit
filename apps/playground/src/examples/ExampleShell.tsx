@@ -1,26 +1,11 @@
-import { Canvas, useThree } from '@react-three/fiber'
-import { setCameraView, type CameraController, type CameraView, type Earth as EarthImpl } from '@earthkit/globe'
-import { type AtmosphereParameters, type HeightFogOptions } from '@earthkit/globe/atmosphere'
-import {
-  Atmosphere,
-  AtmosphereHeightFog,
-  AtmosphereLightShafts,
-  AtmosphereStandInSky,
-  AtmosphereStars,
-  Earth,
-  EarthProvider,
-  EarthControls,
-  QuantizedMeshSource,
-  QuantizedMeshWaterMask,
-  RenderPipeline,
-  Terrain,
-  useEarth,
-} from '@earthkit/globe/react'
-import { Fragment, useEffect, useLayoutEffect, useState, type ComponentProps, type ComponentType, type ReactNode } from 'react'
+import type { CameraController, CameraView, Earth as EarthImpl } from '@earthkit/globe'
+import type { AtmosphereParameters, HeightFogOptions } from '@earthkit/globe/atmosphere'
+import { EarthProvider, type EarthControls, type Terrain } from '@earthkit/globe/react'
+import { Fragment, useEffect, useState, type ComponentProps, type ComponentType, type ReactNode } from 'react'
 
-import { MapControls } from '../controls/MapControls'
-import { cameraFromParams, forceWebGL, terrainAttribution, terrainUrl, withAtmosphere } from './data'
+import { cameraFromParams } from './data'
 import { ExampleSidebar, useMediaQuery } from './ExampleSidebar'
+import { ShellCanvas } from './ShellCanvas'
 import { cameraLongitude, dateAtLocalSolarHours, parseTimeOfDay, TimeOfDay } from './TimeOfDay'
 import './examples.css'
 
@@ -33,8 +18,6 @@ const requestedTimeOfDay = parseTimeOfDay(searchParams.get('time'))
 
 /** `?timings`: GPU timestamps (where the device has them), for the examples that show per-pass times. */
 export const trackTimestamp = searchParams.has('timings')
-/** `?shafts`: the sun shadows (clouds) shadow the haze too, for light shafts. */
-const lightShafts = searchParams.has('shafts')
 /** `?details=0`: no sidebar or time bar, for the browser checks that read the map's pixels. */
 const hideDetails = searchParams.get('details') === '0'
 
@@ -49,29 +32,6 @@ const initialDate = (view: CameraView): Date => {
   const startView = cameraFromParams(view)
 
   return requestedTimeOfDay === null ? (date ?? new Date()) : dateAtLocalSolarHours(requestedTimeOfDay, startView.center[0], date)
-}
-
-const InitialView = ({ view, onEarth }: { view: CameraView; onEarth?: (earth: EarthImpl) => void }) => {
-  const camera = useThree(state => state.camera)
-  const earth = useEarth()
-
-  useLayoutEffect(() => {
-    setCameraView(camera, cameraFromParams(view))
-    window.earth = earth // the browser checks read earth.inspect()
-    window.camera = camera
-    onEarth?.(earth)
-    // Once: the camera is the user's after this
-  }, [camera, earth])
-
-  return null
-}
-
-/** `<EarthControls>`, with the globe controller `create` makes once on mount (none: the map's own). */
-const ShellControls = ({ create, ...props }: ComponentProps<typeof EarthControls> & { create?: (earth: EarthImpl) => CameraController }) => {
-  const earth = useEarth()
-  const [globe] = useState(() => create?.(earth))
-
-  return <EarthControls globe={globe} {...props} />
 }
 
 export interface ExampleShellProps {
@@ -138,30 +98,15 @@ export const ExampleShell = ({
   title,
   description,
   camera,
-  children,
-  terrain,
-  exaggeration,
-  createTerrainMaterial,
-  terrainKey,
   panel,
-  controls,
-  onEarth,
   provider: PluginProvider = Fragment,
   overlay,
-  createGlobeController,
-  controlsKey,
-  atmosphere = withAtmosphere,
-  atmosphereExposure,
-  atmosphereParameters,
-  atmosphereSunOcclusion,
-  atmosphereHeightFog,
-  standInSky = true,
-  atmosphereLoading,
   showCard = true,
   className = 'example-canvas',
   date: dateOverride,
-  viewSwitch = false,
-  gpuTimings = trackTimestamp,
+  children,
+  onEarth,
+  ...canvasProps
 }: ExampleShellProps) => {
   const [sunDate, setSunDate] = useState(() => initialDate(camera))
   const [earth, setEarth] = useState<EarthImpl | null>(null)
@@ -199,42 +144,9 @@ export const ExampleShell = ({
     <EarthProvider date={dateOverride ?? sunDate}>
       <PluginProvider>
         <div className={className}>
-          <Canvas
-            renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL, trackTimestamp: gpuTimings }}
-            camera={{ fov: 60, near: 1, far: 1e8 }}
-            dpr={[1, 2]}
-          >
-            <Earth>
-              <InitialView view={camera} onEarth={handleEarth} />
-              <Terrain key={terrainKey} exaggeration={exaggeration} material={createTerrainMaterial}>
-                {terrain ?? (
-                  <QuantizedMeshSource url={terrainUrl} attribution={terrainAttribution}>
-                    <QuantizedMeshWaterMask />
-                  </QuantizedMeshSource>
-                )}
-              </Terrain>
-              <RenderPipeline>
-                {children}
-                {atmosphere ? (
-                  <Atmosphere
-                    exposure={atmosphereExposure}
-                    initialParameters={atmosphereParameters}
-                    sunOcclusion={atmosphereSunOcclusion}
-                    {...atmosphereLoading}
-                  >
-                    <AtmosphereStars />
-                    {standInSky ? <AtmosphereStandInSky /> : null}
-                    {atmosphereHeightFog ? <AtmosphereHeightFog {...atmosphereHeightFog} /> : null}
-                    {lightShafts ? <AtmosphereLightShafts /> : null}
-                  </Atmosphere>
-                ) : (
-                  <PlainLights />
-                )}
-              </RenderPipeline>
-              <ShellControls key={controlsKey} create={createGlobeController} {...controls} />
-              <MapControls viewSwitch={viewSwitch} />
-            </Earth>
-          </Canvas>
+          <ShellCanvas {...canvasProps} gpuTimings={canvasProps.gpuTimings ?? trackTimestamp} camera={camera} onEarth={handleEarth}>
+            {children}
+          </ShellCanvas>
           {overlay}
           {showCard && !detailsHidden ? (
             <ExampleSidebar title={title} description={description} panel={panel} footer={timeBarInMap ? null : timeOfDay('row')} />
@@ -243,15 +155,5 @@ export const ExampleShell = ({
         </div>
       </PluginProvider>
     </EarthProvider>
-  )
-}
-
-/** Plain lights for `?atmosphere=0`. */
-const PlainLights = () => {
-  return (
-    <>
-      <ambientLight intensity={0.6} />
-      <directionalLight position={[1e7, 0, 1e7]} intensity={2} />
-    </>
   )
 }
