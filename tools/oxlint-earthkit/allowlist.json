@@ -20,9 +20,6 @@
     "packages/clouds/src/noise.ts": 1,
     "packages/clouds/src/shell.ts": 1,
     "packages/clouds/src/temporal.ts": 1,
-    "packages/draw/src/Draw.ts": 1,
-    "packages/draw/src/modes/SelectMode.ts": 2,
-    "packages/draw/src/transform.ts": 3,
     "packages/react-three-earth/src/atmosphere/AerialPerspectiveNode.ts": 2,
     "packages/react-three-earth/src/atmosphere/AerialPerspectiveVolume.ts": 1,
     "packages/react-three-earth/src/atmosphere/air.ts": 2,
@@ -132,11 +129,7 @@
     "packages/scatter/src/scatterWorker.ts": 2
   },
   "no-filler-comments": {
-    "packages/draw/src/Draw.ts": 9,
-    "packages/draw/src/modes/SelectMode.ts": 7,
-    "packages/draw/src/transform.ts": 1,
     "packages/geocoder/src/Geocoder.ts": 5,
-    "packages/measure/src/Measure.ts": 4,
     "packages/react-three-earth/src/core/EarthCamera.ts": 1,
     "packages/react-three-earth/src/core/ScreenOverlay.ts": 1
   },

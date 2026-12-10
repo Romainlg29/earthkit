@@ -193,16 +193,16 @@ export const insideScreenFace = (face: readonly number[][], screens: { x: Float6
 }
 
 /** Degrees of longitude and latitude a step from a tap's ground position, to measure the screen around it. */
-export const REACH_STEP_DEGREES = 1e-4
+const REACH_STEP_DEGREES = 1e-4
 
 /** The reach is measured on the screen's local linear map: doubled, it stays above the true one over the tolerance. */
-export const REACH_SAFETY = 2
+const REACH_SAFETY = 2
 
 /** Above this ratio of metres per pixel between two screen directions, the view is tilted (seen at a slant). */
-export const TILTED_ANISOTROPY = 1.3
+const TILTED_ANISOTROPY = 1.3
 
 /** Metres in a degree of latitude, near enough for reach on the ground. */
-export const METERS_PER_DEGREE = 111_320
+const METERS_PER_DEGREE = 111_320
 
 /**
  * How far on the ground, in degrees of longitude and latitude, a tap reaches within its tolerance: the box around the
@@ -361,7 +361,7 @@ export const elementsOfPath = (feature: DrawFeature, polygon: boolean): FeatureE
  *
  * @internal
  */
-export const screenArea = (ring: readonly number[], x: Float64Array, y: Float64Array): number => {
+const screenArea = (ring: readonly number[], x: Float64Array, y: Float64Array): number => {
   let area = 0
 
   for (let index = 0; index < ring.length; index++) {
