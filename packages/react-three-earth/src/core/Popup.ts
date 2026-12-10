@@ -488,6 +488,6 @@ export class Popup extends EventDispatcher<PopupEventMap> implements ScreenOverl
   }
 }
 
-function stopPropagation(event: Event): void {
+const stopPropagation = (event: Event): void => {
   event.stopPropagation()
 }

@@ -7,7 +7,7 @@ import { createRoot, type Root } from 'react-dom/client'
  * nodes itself. The contexts above (the app's, `<EarthProvider>`'s, R3F's) are bridged in, so hooks such as `useEarth`
  * work in the children. Call it under an its-fine `<FiberProvider>`.
  */
-export function useDomRoot(element: HTMLElement | null, children: ReactNode): void {
+export const useDomRoot = (element: HTMLElement | null, children: ReactNode): void => {
   const Bridge = useContextBridge()
   const root = useRef<Root | null>(null)
 

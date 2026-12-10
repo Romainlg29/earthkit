@@ -65,13 +65,13 @@ export const PRECIPITATION_APPEARANCES: Readonly<Record<PrecipitationKind, Reado
  * The share of the places a drop or flake can be that hold one at a rate: half at `halfDensityMillimetersPerHour`, nearing
  * all in a downpour.
  */
-export function precipitationDensity(kind: PrecipitationKind, millimetersPerHour: number): number {
+export const precipitationDensity = (kind: PrecipitationKind, millimetersPerHour: number): number => {
   const half = PRECIPITATION_APPEARANCES[kind].halfDensityMillimetersPerHour
   return millimetersPerHour <= 0 ? 0 : millimetersPerHour / (millimetersPerHour + half)
 }
 
 /** Resolves settings against the defaults, throwing an error that states the fix on a value out of range. */
-export function resolvePrecipitationSettings(settings: PrecipitationSettings = {}): Required<PrecipitationSettings> {
+export const resolvePrecipitationSettings = (settings: PrecipitationSettings = {}): Required<PrecipitationSettings> => {
   const resolved = { ...PRECIPITATION_DEFAULTS, ...withoutUndefined(settings) }
   if (!Object.hasOwn(PRECIPITATION_APPEARANCES, resolved.kind)) throw new Error(`Precipitation: unknown kind '${String(resolved.kind)}'; use 'rain' or 'snow'.`)
   if (!(Number.isFinite(resolved.millimetersPerHour) && resolved.millimetersPerHour >= 0 && resolved.millimetersPerHour <= 100)) {
@@ -87,6 +87,6 @@ export function resolvePrecipitationSettings(settings: PrecipitationSettings = {
 }
 
 /** The settings without the keys set to undefined, so that spreading them leaves the values they would override. */
-export function withoutUndefined<T extends object>(settings: T): Partial<T> {
+export const withoutUndefined = <T extends object>(settings: T): Partial<T> => {
   return Object.fromEntries(Object.entries(settings).filter(([, value]) => value !== undefined)) as Partial<T>
 }

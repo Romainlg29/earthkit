@@ -37,7 +37,7 @@ const hooks: MapStyleProcessorHooks = {
  * Posts a result with the image atlas changes and colour slots made since the last post, so they always arrive
  * before what uses them.
  */
-function post(created: MapStyleProcessor | null, response: WorkerResponse, transfer: Transferable[] = []): void {
+const post = (created: MapStyleProcessor | null, response: WorkerResponse, transfer: Transferable[] = []): void => {
   if (created !== null && response.type === 'result') {
     const imageAtlas = created.takeImageAtlasUpdate()
     if (imageAtlas !== null) {
@@ -62,12 +62,12 @@ function post(created: MapStyleProcessor | null, response: WorkerResponse, trans
   }
 }
 
-function fail(id: number, error: unknown): void {
+const fail = (id: number, error: unknown): void => {
   const { name = 'Error', message = String(error) } = error instanceof Error || error instanceof DOMException ? error : {}
   post(null, { type: 'error', id, name, message })
 }
 
-function requireProcessor(): Promise<MapStyleProcessor> {
+const requireProcessor = (): Promise<MapStyleProcessor> => {
   return processor ?? Promise.reject(new Error('MapStyleSource worker: request before init'))
 }
 

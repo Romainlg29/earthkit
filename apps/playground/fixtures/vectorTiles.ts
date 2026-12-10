@@ -40,7 +40,7 @@ const SCRIPT_PLACES = [
 ] as const
 
 /** A road grid every 0.05 degrees; every other road is a primary. */
-function roads(): Array<{ name: string; kind: string; line: Array<[number, number]> }> {
+const roads = (): Array<{ name: string; kind: string; line: Array<[number, number]> }> => {
   const result: Array<{ name: string; kind: string; line: Array<[number, number]> }> = []
   for (let index = 0; index <= 12; index++) {
     const longitude = 138.45 + index * 0.05
@@ -62,7 +62,7 @@ interface FixtureBuilding {
   properties: { height: number; base: number; color: string; kind: string }
 }
 
-function rectangle(east: number, north: number, width: number, depth: number): Array<[number, number]> {
+const rectangle = (east: number, north: number, width: number, depth: number): Array<[number, number]> => {
   return [
     [east - width / 2, north - depth / 2],
     [east + width / 2, north - depth / 2],
@@ -89,7 +89,7 @@ const BUILDINGS: FixtureBuilding[] = [
   { rings: [rectangle(-320, 0, 60, 40)], properties: { height: 60, base: 40, color: '#c8b89a', kind: 'raised' } },
 ]
 
-function project(longitude: number, latitude: number, z: number, x: number, y: number): [number, number] {
+const project = (longitude: number, latitude: number, z: number, x: number, y: number): [number, number] => {
   const scale = 2 ** z
   const latitudeRadians = (latitude * Math.PI) / 180
   const worldX = ((longitude + 180) / 360) * scale
@@ -105,7 +105,7 @@ const inTile = (points: Array<[number, number]>) => {
 }
 
 /** One vector tile of the synthetic data: layers `water`, `roads` and `places`. `waterColor` tags the lakes. */
-export function vectorTile(z: number, x: number, y: number, waterColor?: string): Uint8Array {
+export const vectorTile = (z: number, x: number, y: number, waterColor?: string): Uint8Array => {
   const water: EncodedFeature[] = []
   for (const [index, lake] of LAKES.entries()) {
     const ring: Array<[number, number]> = []
@@ -177,7 +177,7 @@ const SPRITE_IMAGES: Array<{ name: string; width: number; height: number; sdf?: 
 ]
 
 /** The fixture sprite sheet and index at a pixel ratio (1 or 2; the @2x images are the 1x ones doubled). */
-export function fixtureSprite(pixelRatio: 1 | 2): { json: object; png: Uint8Array } {
+export const fixtureSprite = (pixelRatio: 1 | 2): { json: object; png: Uint8Array } => {
   const json: Record<string, object> = {}
   let x = 0
   for (const image of SPRITE_IMAGES) {
@@ -202,7 +202,7 @@ export function fixtureSprite(pixelRatio: 1 | 2): { json: object; png: Uint8Arra
  * The fixture style with patterns: a `background-pattern`, lakes and primary roads drawn with sprite images,
  * and Lake Motosu with an image (`hatch`) the sprite lacks, for `addImage` and `onStyleImageMissing`.
  */
-export function fixturePatternStyle(): object {
+export const fixturePatternStyle = (): object => {
   const base = fixtureStyle() as { layers: Array<Record<string, unknown>> } & Record<string, unknown>
   const layers = base.layers.flatMap(layer => {
     if (layer.id === 'background') return [{ id: 'background', type: 'background', paint: { 'background-pattern': 'meadow' } }]
@@ -235,7 +235,7 @@ export function fixturePatternStyle(): object {
  * A MapLibre style over the synthetic tiles. No `glyphs`: labels use the local font. `live` reads the tiles
  * whose lake colour the invalidate check changes (`/fixtures/vector-live/`), and colours lakes from their data.
  */
-export function fixtureStyle({ live = false }: { live?: boolean } = {}): object {
+export const fixtureStyle = ({ live = false }: { live?: boolean } = {}): object => {
   return {
     version: 8,
     sources: { fixture: { type: 'vector', tiles: [live ? '/fixtures/vector-live/{z}/{x}/{y}.pbf' : '/fixtures/vector/{z}/{x}/{y}.pbf'], maxzoom: 14, attribution: '© <a href="https://example.com/fixture-map">Fixture map</a> data' } },
@@ -287,7 +287,7 @@ export function fixtureStyle({ live = false }: { live?: boolean } = {}): object 
  * the places, sort by rank, grow with zoom (12 px at zoom 9 to 16 px at zoom 13) and try five anchors. Places
  * have icons from the fixture sprite: a red pin, and Mount Fuji a blue SDF disc with a white halo, text below.
  */
-export function fixtureLabelStyle({ symbolEffect }: { symbolEffect?: string | null } = {}): object {
+export const fixtureLabelStyle = ({ symbolEffect }: { symbolEffect?: string | null } = {}): object => {
   const base = fixtureStyle() as { layers: Array<Record<string, unknown>> } & Record<string, unknown>
   const placeIndex = base.layers.findIndex(layer => layer.id === 'place-label')
   const towns = {
@@ -318,7 +318,7 @@ export function fixtureLabelStyle({ symbolEffect }: { symbolEffect?: string | nu
 }
 
 /** The fixture style with the place names in other scripts (layer `script-label`), large and never hidden by collisions. */
-export function fixtureScriptStyle(): object {
+export const fixtureScriptStyle = (): object => {
   const base = fixtureStyle() as { layers: Array<Record<string, unknown>> } & Record<string, unknown>
   const scripts = {
     id: 'script-label',
@@ -338,7 +338,7 @@ export function fixtureScriptStyle(): object {
  * hillshade from a Terrarium `raster-dem` source of the fixture heights (`/fixtures/dem/{z}/{x}/{y}.png`), with
  * the fixture's lakes, roads and labels on top. `only=hillshade` keeps a mid-grey background and the hillshade.
  */
-export function fixtureReliefStyle({ only }: { only?: string | null } = {}): object {
+export const fixtureReliefStyle = ({ only }: { only?: string | null } = {}): object => {
   const vector = fixtureStyle() as { sources: Record<string, unknown>; layers: Array<{ id: string }> }
   const relief = [
     { id: 'satellite', type: 'raster', source: 'imagery', paint: { 'raster-saturation': -0.3 } },
@@ -370,7 +370,7 @@ export function fixtureReliefStyle({ only }: { only?: string | null } = {}): obj
 }
 
 /** The fixture style with the buildings standing in 3D (`fill-extrusion`), from zoom 13. */
-export function fixtureBuildingStyle(): object {
+export const fixtureBuildingStyle = (): object => {
   const base = fixtureStyle() as { layers: Array<Record<string, unknown>> } & Record<string, unknown>
   const roadLabel = base.layers.findIndex(layer => layer.id === 'road-label')
   const buildings = [

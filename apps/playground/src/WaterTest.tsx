@@ -56,7 +56,7 @@ declare global {
   }
 }
 
-function InitialView() {
+const InitialView = () => {
   const camera = useThree(state => state.camera)
   const earth = useEarth()
   useLayoutEffect(() => {
@@ -66,7 +66,7 @@ function InitialView() {
   return null
 }
 
-export function WaterTest() {
+export const WaterTest = () => {
   return (
     <EarthProvider view={view} date={requestedDate}>
       <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: params.has('webgl') }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={1}>

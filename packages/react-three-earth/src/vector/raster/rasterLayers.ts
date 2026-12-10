@@ -67,7 +67,7 @@ interface RasterLayerTypeHandler {
 }
 
 /** MapLibre's `raster-hue-rotate` weights: a rotation of the colour about the grey axis. */
-export function spinWeights(angleDegrees: number): [number, number, number] {
+export const spinWeights = (angleDegrees: number): [number, number, number] => {
   const angle = (angleDegrees * Math.PI) / 180
   const sine = Math.sin(angle)
   const cosine = Math.cos(angle)
@@ -75,27 +75,27 @@ export function spinWeights(angleDegrees: number): [number, number, number] {
 }
 
 /** MapLibre's `raster-contrast` factor: -1 to 1 into a slope around mid-grey. */
-export function contrastFactor(contrast: number): number {
+export const contrastFactor = (contrast: number): number => {
   return contrast > 0 ? 1 / (1 - contrast) : 1 + contrast
 }
 
 /** MapLibre's `raster-saturation` factor: -1 to 1 into a pull towards (or push away from) the pixel's grey. */
-export function saturationFactor(saturation: number): number {
+export const saturationFactor = (saturation: number): number => {
   return saturation > 0 ? 1 - 1 / (1.001 - saturation) : -saturation
 }
 
 /** MapLibre's low-zoom hillshade boost: slopes are multiplied by this at zoom `zoom`. */
-export function hillshadeSlopeScale(zoom: number): number {
+export const hillshadeSlopeScale = (zoom: number): number => {
   const factor = zoom < 2 ? 0.4 : zoom < 4.5 ? 0.35 : 0.3
   return zoom < 15 ? 2 ** ((15 - zoom) * factor) : 1
 }
 
-function premultiplied(color: Color | undefined): [number, number, number, number] {
+const premultiplied = (color: Color | undefined): [number, number, number, number] => {
   return color === undefined ? [0, 0, 0, 0] : [color.r, color.g, color.b, color.a]
 }
 
 /** The value at `index`, or the last one when the list is shorter (MapLibre pads shorter illumination lists). */
-function padded<T>(values: readonly T[], index: number, fallback: T): T {
+const padded = <T>(values: readonly T[], index: number, fallback: T): T => {
   return values[Math.min(index, values.length - 1)] ?? fallback
 }
 
@@ -162,12 +162,12 @@ const RASTER_LAYER_TYPES: ReadonlyMap<RasterLayerType, RasterLayerTypeHandler> =
 ])
 
 /** Whether a style layer type is drawn from raster tiles. */
-function isRasterLayerType(type: string): type is RasterLayerType {
+const isRasterLayerType = (type: string): type is RasterLayerType => {
   return RASTER_LAYER_TYPES.has(type as RasterLayerType)
 }
 
 /** The source type a layer type needs: `raster` or `raster-dem` for raster layers, `vector` for the others. */
-export function requiredSourceType(layerType: string): 'vector' | 'raster' | 'raster-dem' {
+export const requiredSourceType = (layerType: string): 'vector' | 'raster' | 'raster-dem' => {
   return RASTER_LAYER_TYPES.get(layerType as RasterLayerType)?.sourceType ?? 'vector'
 }
 
@@ -180,7 +180,7 @@ const ramps = new WeakMap<CompiledStyleLayer, { elevations: number[]; colors: nu
  * pairs of stops a centimetre apart. More than `MAXIMUM_COLOR_RELIEF_STOPS` stops are resampled evenly (a step
  * ramp then blends, with a warning).
  */
-export function colorReliefRamp(layer: CompiledStyleLayer): { elevations: number[]; colors: number[] } {
+export const colorReliefRamp = (layer: CompiledStyleLayer): { elevations: number[]; colors: number[] } => {
   const cached = ramps.get(layer)
   if (cached !== undefined) return cached
   const evaluate = (elevation: number) => premultiplied(layer.evaluateWithGlobals<Color | undefined>('paint', 'color-relief-color', { zoom: 0, elevation }))
@@ -210,7 +210,7 @@ export function colorReliefRamp(layer: CompiledStyleLayer): { elevations: number
 }
 
 /** The raster layers the style draws, in style order, each with its paint per zoom. */
-export function summarizeRasterLayers(layers: readonly CompiledStyleLayer[], sources: Record<string, { type?: string } | undefined>): RasterLayerSummary[] {
+export const summarizeRasterLayers = (layers: readonly CompiledStyleLayer[], sources: Record<string, { type?: string } | undefined>): RasterLayerSummary[] => {
   const summaries: RasterLayerSummary[] = []
   for (const layer of layers) {
     if (!isRasterLayerType(layer.type) || layer.source === undefined) continue

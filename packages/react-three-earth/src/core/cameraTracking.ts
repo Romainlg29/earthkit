@@ -40,7 +40,7 @@ export interface OrbitOptions extends FollowOptions {
 export const DEFAULT_ORBIT_DEGREES_PER_SECOND = 6
 
 /** Where a camera target is now, or null when it has no position. */
-export function readCameraTarget(target: CameraTarget): GeographicPosition | null {
+export const readCameraTarget = (target: CameraTarget): GeographicPosition | null => {
   if (typeof target === 'function') return target() ?? null
   if ('getPosition' in target && typeof target.getPosition === 'function') return target.getPosition()
   if ('geographicPosition' in target) return target.geographicPosition

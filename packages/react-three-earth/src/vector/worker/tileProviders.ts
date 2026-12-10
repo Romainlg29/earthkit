@@ -96,7 +96,7 @@ export interface RasterTileProvider extends VectorTileProvider {
   fetchTile(x: number, y: number, z: number, signal?: AbortSignal, revalidate?: boolean): Promise<Uint8Array | null>
 }
 
-export function isRasterTileProvider(provider: VectorTileProvider | undefined): provider is RasterTileProvider {
+export const isRasterTileProvider = (provider: VectorTileProvider | undefined): provider is RasterTileProvider => {
   return (provider as Partial<RasterTileProvider> | undefined)?.raster === true
 }
 
@@ -124,7 +124,7 @@ export const createRasterTileProvider: VectorTileProviderFactory = async (source
  * A feature's geometry in longitude-latitude, from its tile geometry: `@mapbox/vector-tile`'s `toGeoJSON`, for
  * features that are not decoded vector tile features (GeoJSON tiles).
  */
-export function tileFeatureGeometry(type: number, rings: Point[][], extent: number, x: number, y: number, z: number): Geometry {
+export const tileFeatureGeometry = (type: number, rings: Point[][], extent: number, x: number, y: number, z: number): Geometry => {
   const size = extent * 2 ** z
   const toLongitudeLatitude = ({ x: column, y: row }: Point): [number, number] => {
     const longitude = ((column + extent * x) * 360) / size - 180

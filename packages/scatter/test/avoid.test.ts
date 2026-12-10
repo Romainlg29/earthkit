@@ -11,7 +11,7 @@ const CLEARANCE = Math.SQRT2 + Math.SQRT1_2 + 2
 const common = { createWorker: null, patchCoverage: 1, density: 1, maximumDistanceMeters: 20_000, scale: 1 } as const
 
 /** Trees and rocks on one tile; the rocks with `rocks` options. */
-function place(rocks: Partial<ScatterOptions>, order: 'trees first' | 'rocks first' = 'trees first') {
+const place = (rocks: Partial<ScatterOptions>, order: 'trees first' | 'rocks first' = 'trees first') => {
   const tile = createTile(300, 0)
   const harness = createHarness([tile])
   const trees = new Scatter({ ...common, geometry, name: 'trees', spacingMeters: 60 })
@@ -28,7 +28,7 @@ function place(rocks: Partial<ScatterOptions>, order: 'trees first' | 'rocks fir
 }
 
 /** The closest a rock comes to a tree, centre to centre, in metres (the tile is not scaled). */
-function closest(trees: readonly (readonly number[])[], rocks: readonly (readonly number[])[]): number {
+const closest = (trees: readonly (readonly number[])[], rocks: readonly (readonly number[])[]): number => {
   let nearest = Infinity
   for (const tree of trees) for (const stone of rocks) nearest = Math.min(nearest, Math.hypot(tree[0]! - stone[0]!, tree[1]! - stone[1]!, tree[2]! - stone[2]!))
   return nearest

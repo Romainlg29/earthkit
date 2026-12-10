@@ -229,7 +229,7 @@ export class WaveProbePool {
   }
 }
 
-function disposeResources({ kernel, targets, readings }: PoolResources): void {
+const disposeResources = ({ kernel, targets, readings }: PoolResources): void => {
   kernel.dispose()
   targets.value.dispose()
   readings.value.dispose()

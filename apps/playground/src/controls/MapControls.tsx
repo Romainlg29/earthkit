@@ -17,7 +17,7 @@ const CROSSHAIR = 'M9 1h2v2.07A7 7 0 0 1 16.93 9H19v2h-2.07A7 7 0 0 1 11 16.93V1
 const ENTER_FULLSCREEN = 'M3 3h5v2H5v3H3zM12 3h5v5h-2V5h-3zM3 12h2v3h3v2H3zM15 12h2v5h-5v-2h3z'
 const EXIT_FULLSCREEN = 'M7 3h2v5H4V6h3zM11 3h2v3h3v2h-5zM4 12h5v5H7v-3H4zM11 12h5v2h-3v3h-2z'
 
-function Icon({ path, className }: { path: string; className?: string }) {
+const Icon = ({ path, className }: { path: string; className?: string }) => {
   return (
     <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false" className={className}>
       <path d={path} />
@@ -25,7 +25,7 @@ function Icon({ path, className }: { path: string; className?: string }) {
   )
 }
 
-function Navigation() {
+const Navigation = () => {
   const navigation = useNavigationControl({ visualizePitch: true })
   return (
     <div className="map-control-group" {...navigation.groupProps}>
@@ -45,7 +45,7 @@ function Navigation() {
   )
 }
 
-function ViewSwitch({ onViewChange }: { onViewChange?: (mode: ViewMode) => void }) {
+const ViewSwitch = ({ onViewChange }: { onViewChange?: (mode: ViewMode) => void }) => {
   const view = useViewControl({ onViewChange })
   return (
     <div className="map-control-group">
@@ -60,7 +60,7 @@ function ViewSwitch({ onViewChange }: { onViewChange?: (mode: ViewMode) => void 
  * A `<Marker>` is a focusable button by default. The user's dot is a picture (`role="img"`) and the accuracy circle
  * decoration (`aria-hidden`): neither belongs in the tab order.
  */
-function PassiveMarker({ decorative }: { decorative: boolean }) {
+const PassiveMarker = ({ decorative }: { decorative: boolean }) => {
   const marker = useMarker()
   useLayoutEffect(() => {
     const element = marker?.element
@@ -77,7 +77,7 @@ function PassiveMarker({ decorative }: { decorative: boolean }) {
 }
 
 /** The geolocate button, and the user's dot and accuracy circle drawn from its state with markers. */
-function Geolocate() {
+const Geolocate = () => {
   const geolocate = useGeolocateControl({ trackUser: true })
   const location = geolocate.userLocation
   const diameter = geolocate.accuracyDiameterPixels
@@ -102,7 +102,7 @@ function Geolocate() {
   )
 }
 
-function Fullscreen() {
+const Fullscreen = () => {
   const fullscreen = useFullscreenControl()
   return (
     <div className="map-control-group">
@@ -113,7 +113,7 @@ function Fullscreen() {
   )
 }
 
-function Scale() {
+const Scale = () => {
   const scale = useScaleControl()
   return (
     <div className="map-scale" {...scale.scaleProps} style={{ width: scale.widthPixels }}>
@@ -136,7 +136,7 @@ export interface MapControlsProps {
  * credits in the bottom-right.
  * Place it inside `<Earth>`.
  */
-export function MapControls({ onViewChange, viewSwitch = onViewChange !== undefined, geolocate = false }: MapControlsProps) {
+export const MapControls = ({ onViewChange, viewSwitch = onViewChange !== undefined, geolocate = false }: MapControlsProps) => {
   return (
     <>
       <Controls className="map-corner map-corner-top-right">

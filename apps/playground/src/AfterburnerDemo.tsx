@@ -42,7 +42,7 @@ declare global {
 }
 
 /** Renders the shader illuminance at the nozzle into a 2×1 target and reads it back, next to the CPU's. */
-function IlluminanceProbe() {
+const IlluminanceProbe = () => {
   const atmosphere = useAtmosphere()
   const renderer = useThree(state => state.renderer) as unknown as WebGPURenderer
   useLayoutEffect(() => {
@@ -70,7 +70,7 @@ function IlluminanceProbe() {
   return null
 }
 
-function InitialView() {
+const InitialView = () => {
   const camera = useThree(state => state.camera)
   const earth = useEarth()
   useLayoutEffect(() => {
@@ -89,7 +89,7 @@ function InitialView() {
  * The canvas's render pipeline, owned by @aeronautic's volume pass: the opaque scene goes through the
  * atmosphere's aerial perspective (its backdrop), the plumes are drawn at half resolution over it.
  */
-function VolumePipeline({ children }: { children: ReactNode }) {
+const VolumePipeline = ({ children }: { children: ReactNode }) => {
   const atmosphere = useAtmosphere()
   const scene = useThree(state => state.scene)
   const camera = useThree(state => state.camera)
@@ -112,7 +112,7 @@ function VolumePipeline({ children }: { children: ReactNode }) {
 }
 
 /** An afterburner lit by the atmosphere's sun and sky at its position, and hazed by the air in front of it. */
-function AtmosphericAfterburner({ throttle, plume }: { throttle: number; plume: boolean }) {
+const AtmosphericAfterburner = ({ throttle, plume }: { throttle: number; plume: boolean }) => {
   const atmosphere = useAtmosphere()
   const batch = useRef<AfterburnerBatchHandle>(null)
   const hooks: AfterburnerHooks = useMemo(() => ({ radiance: createAerialPerspectiveHook(atmosphere) }), [atmosphere])
@@ -143,7 +143,7 @@ export interface AfterburnerCanvasProps {
 }
 
 /** The scene: terrain, imagery, the hazy atmosphere and the plume in @aeronautic's volume pass. */
-export function AfterburnerCanvas({ throttle = 1.1, plume = withPlume }: AfterburnerCanvasProps) {
+export const AfterburnerCanvas = ({ throttle = 1.1, plume = withPlume }: AfterburnerCanvasProps) => {
   return (
     <EarthProvider date={new Date('2026-11-22T03:00:00Z')}>
       <Canvas renderer={{ antialias: true, reversedDepthBuffer: true }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
@@ -169,6 +169,6 @@ export function AfterburnerCanvas({ throttle = 1.1, plume = withPlume }: Afterbu
 }
 
 /** `?test=afterburner`: the scene alone, for the browser checks. */
-export function AfterburnerDemo() {
+export const AfterburnerDemo = () => {
   return <AfterburnerCanvas />
 }

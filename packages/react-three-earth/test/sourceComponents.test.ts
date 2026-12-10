@@ -13,12 +13,12 @@ import { useRegisterImagerySource, useRegisterTerrainSource } from '../src/react
 const imagerySource: ImagerySource = { kind: 'imagery', createOverlay: () => ({}) }
 const terrainSource: TerrainSource = { kind: 'terrain', url: 'https://example.com/terrain/', createPlugins: () => [] }
 
-function TenantImagerySource() {
+const TenantImagerySource = () => {
   useRegisterImagerySource(imagerySource, 'TenantImagerySource')
   return null
 }
 
-function TenantTerrainSource() {
+const TenantTerrainSource = () => {
   useRegisterTerrainSource(terrainSource, 'TenantTerrainSource')
   return null
 }
@@ -27,7 +27,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function createRegistry<T>() {
+const createRegistry = <T>() => {
   const unregister = vi.fn()
   const registry: SourceRegistry<T> = { register: vi.fn(() => unregister) }
   return { registry, unregister }
@@ -35,7 +35,7 @@ function createRegistry<T>() {
 
 const roots = new Set<ReturnType<typeof createRoot>>()
 
-function render(element: ReactNode) {
+const render = (element: ReactNode) => {
   const root = createRoot(document.createElement('div'))
   roots.add(root)
   act(() => root.render(element))
@@ -67,7 +67,7 @@ describe('third-party source components', () => {
   it('replace the registered source when the component gets a new instance', () => {
     const { registry, unregister } = createRegistry<ImagerySource>()
     const otherSource: ImagerySource = { kind: 'imagery', createOverlay: () => ({}) }
-    function Switching({ source }: { source: ImagerySource }) {
+    const Switching = ({ source }: { source: ImagerySource }) => {
       useRegisterImagerySource(source, 'Switching')
       return null
     }

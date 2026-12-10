@@ -10,7 +10,7 @@ const low = new BoxGeometry(2, 8, 2, 1, 1, 1).translate(0, 4, 0)
 const card = new BoxGeometry(2, 8, 0.01).translate(0, 4, 0)
 
 /** A scatter on one tile about 2 km wide, seen from `heightMeters` above its centre. */
-function place(options: Partial<ScatterOptions>, heightMeters: number) {
+const place = (options: Partial<ScatterOptions>, heightMeters: number) => {
   const tile = createTile(300, 0)
   const harness = createHarness([tile])
   const scatter = new Scatter({ geometry, createWorker: null, name: 'trees', patchCoverage: 1, density: 1, spacingMeters: 40, maximumDistanceMeters: 20_000, ...options })

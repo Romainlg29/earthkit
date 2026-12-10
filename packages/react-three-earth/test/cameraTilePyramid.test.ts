@@ -10,7 +10,7 @@ import { ViewMorph } from '../src/view/ViewMorph.js'
 const WIDTH = 1000
 const HEIGHT = 650
 
-function pyramidFor(view: { longitudeDegrees: number; latitudeDegrees: number; distanceMeters: number; headingDegrees: number; pitchDegrees: number }): PyramidTile[] {
+const pyramidFor = (view: { longitudeDegrees: number; latitudeDegrees: number; distanceMeters: number; headingDegrees: number; pitchDegrees: number }): PyramidTile[] => {
   const camera = new PerspectiveCamera(60, WIDTH / HEIGHT, 1, 1e8)
   setCameraView(camera, view)
   camera.updateMatrixWorld()
@@ -37,7 +37,7 @@ describe('computeCameraTilePyramid', () => {
   })
 })
 
-function overlapping(tiles: PyramidTile[]): boolean {
+const overlapping = (tiles: PyramidTile[]): boolean => {
   const ranges = tiles.map(({ x, y, z }) => [x / 2 ** z, y / 2 ** z, (x + 1) / 2 ** z, (y + 1) / 2 ** z] as const)
   return ranges.some((a, i) => ranges.some((b, j) => i !== j && a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]))
 }

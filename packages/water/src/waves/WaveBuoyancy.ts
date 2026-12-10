@@ -140,10 +140,10 @@ export class WaveBuoyancy {
  * A hull's four corners as geographic points: bow port, bow starboard, stern port, stern starboard. Offsets in metres
  * turn into degrees with the ellipsoid's radii of curvature at the hull's latitude.
  */
-export function hullCorners(
+export const hullCorners = (
   { longitudeDegrees, latitudeDegrees, headingDegrees, lengthMeters, beamMeters }: WaveBuoyancyHull,
   target: WaveProbePoint[] = [],
-): WaveProbePoint[] {
+): WaveProbePoint[] => {
   const heading = (headingDegrees * Math.PI) / 180
   const latitude = (latitudeDegrees * Math.PI) / 180
   const meridianRadius = meridianRadiusOfCurvatureMeters(latitude)

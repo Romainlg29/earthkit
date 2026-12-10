@@ -124,7 +124,7 @@ describe('screen queries', () => {
 
 const TILES = 'https://maps.test/{z}/{x}/{y}.pbf'
 
-function queryStyle() {
+const queryStyle = () => {
   return {
     version: 8,
     sources: { base: { type: 'vector', tiles: [TILES] } },
@@ -139,7 +139,7 @@ function queryStyle() {
   }
 }
 
-async function createQueryProcessor() {
+const createQueryProcessor = async () => {
   const tile = encodeVectorTile([
     {
       name: 'buildings',
@@ -256,7 +256,7 @@ describe('querySourceFeatures in the worker', () => {
 })
 
 /** A feature as `earth.queryRenderedFeatures` gives it. */
-function renderedFeature(layer: string, id: number, setFeatureState = vi.fn()): RenderedFeature {
+const renderedFeature = (layer: string, id: number, setFeatureState = vi.fn()): RenderedFeature => {
   return {
     type: 'Feature',
     id,
@@ -270,7 +270,7 @@ function renderedFeature(layer: string, id: number, setFeatureState = vi.fn()): 
   }
 }
 
-function pointerEvent(type: string, xPixels = 10): EarthPointerEvent & { type: string } {
+const pointerEvent = (type: string, xPixels = 10): EarthPointerEvent & { type: string } => {
   return { type, screen: { xPixels, yPixels: 10 }, geographic: null, originalEvent: {} as MouseEvent }
 }
 

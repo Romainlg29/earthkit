@@ -51,17 +51,17 @@ export const BOAT_BOW_FOAM = 0.35
 export const BOAT_STERN_FOAM_SPEEDS = [0.5, 2.5] as const
 
 /** How long a hull of a length takes to follow the sea unless told otherwise, seconds: 0.35 s at 11 m, as √(length / 11). */
-export function boatResponseSeconds(lengthMeters: number): number {
+export const boatResponseSeconds = (lengthMeters: number): number => {
   return 0.35 * Math.sqrt(lengthMeters / 11)
 }
 
 /** Speed over √(g × length): the hull's speed in units of its own wave's, which sets the wake's shape. */
-export function froudeNumber(speedMetersPerSecond: number, lengthMeters: number): number {
+export const froudeNumber = (speedMetersPerSecond: number, lengthMeters: number): number => {
   return Math.abs(speedMetersPerSecond) / Math.sqrt(WAVE_INTERACTION_GRAVITY * lengthMeters)
 }
 
 /** How far a hull planes at a Froude number, 0 (displacement) to 1 (planing in full). */
-export function planingShare(froude: number): number {
+export const planingShare = (froude: number): number => {
   return smoothstep(BOAT_PLANING_FROUDE_NUMBERS[0], BOAT_PLANING_FROUDE_NUMBERS[1], froude)
 }
 
@@ -70,7 +70,7 @@ export function planingShare(froude: number): number {
  * package presses it) carries the weight of the water it displaces, ρ g × block coefficient × length × beam × draft.
  * Planing, it rides on its aft part: the patch shortens aft and presses harder, the weight the same.
  */
-export function hullPressurePatch(shape: HullShape, speedMetersPerSecond: number): HullPatch {
+export const hullPressurePatch = (shape: HullShape, speedMetersPerSecond: number): HullPatch => {
   const { lengthMeters, beamMeters, draftMeters, blockCoefficient = BOAT_BLOCK_COEFFICIENT } = shape
   const planing = planingShare(froudeNumber(speedMetersPerSecond, lengthMeters))
   const wetted = 1 - (1 - BOAT_PLANING_WETTED_SHARE) * planing
@@ -85,7 +85,7 @@ export function hullPressurePatch(shape: HullShape, speedMetersPerSecond: number
  * The turbulent wake and propeller wash behind the stern: a patch a beam long right astern that whitens the water the
  * boat leaves to `BOAT_STERN_FOAM` (as it passes, its foam per second times the time it takes to pass a point).
  */
-export function sternFoamPatch(shape: HullShape, speedMetersPerSecond: number): HullPatch {
+export const sternFoamPatch = (shape: HullShape, speedMetersPerSecond: number): HullPatch => {
   const { lengthMeters, beamMeters } = shape
   const speed = Math.abs(speedMetersPerSecond)
   const patchLength = beamMeters
@@ -97,7 +97,7 @@ export function sternFoamPatch(shape: HullShape, speedMetersPerSecond: number): 
  * The breaking bow wave: a patch along the bows from the stem (`stemForwardMeters` ahead of the hull's centre, its waterline's;
  * default half its length), a little wider than the beam, whiter as the hull speeds up.
  */
-export function bowFoamPatch(shape: HullShape, speedMetersPerSecond: number, stemForwardMeters = shape.lengthMeters / 2): HullPatch {
+export const bowFoamPatch = (shape: HullShape, speedMetersPerSecond: number, stemForwardMeters = shape.lengthMeters / 2): HullPatch => {
   const { lengthMeters, beamMeters } = shape
   const speed = Math.abs(speedMetersPerSecond)
   const breaking = smoothstep(BOAT_BOW_BREAKING_FROUDE_NUMBERS[0], BOAT_BOW_BREAKING_FROUDE_NUMBERS[1], froudeNumber(speed, lengthMeters))
@@ -109,14 +109,14 @@ export function bowFoamPatch(shape: HullShape, speedMetersPerSecond: number, ste
  * How far a patch presses the water down at a point `forwardMeters` ahead and `starboardMeters` to starboard of the
  * hull's centre where it stands still, as a share of its peak: its weight there.
  */
-export function patchWeightAt(patch: HullPatch, forwardMeters: number, starboardMeters: number): number {
+export const patchWeightAt = (patch: HullPatch, forwardMeters: number, starboardMeters: number): number => {
   return pressureWeight(forwardMeters - patch.forwardMeters, starboardMeters, patch.lengthMeters / 2, patch.widthMeters / 2, numberInteractionArithmetic)
 }
 
 const radii = { meridianRadius: 0, parallelRadius: 0 }
 
 /** The WGS84 ellipsoid's radii of curvature along a meridian and along a parallel at a latitude, metres. Returns a shared object: read it before the next call. */
-function curvatureRadii(latitudeDegrees: number): { meridianRadius: number; parallelRadius: number } {
+const curvatureRadii = (latitudeDegrees: number): { meridianRadius: number; parallelRadius: number } => {
   const latitude = (latitudeDegrees * Math.PI) / 180
   radii.meridianRadius = meridianRadiusOfCurvatureMeters(latitude)
   radii.parallelRadius = primeVerticalRadiusOfCurvatureMeters(latitude) * Math.cos(latitude)
@@ -127,7 +127,7 @@ function curvatureRadii(latitudeDegrees: number): { meridianRadius: number; para
  * A point `forwardMeters` along a heading (degrees clockwise from north) and `starboardMeters` to its right of a
  * geographic point, with the WGS84 ellipsoid's radii of curvature there: exact enough within a few kilometres.
  */
-export function offsetGeographic(longitudeDegrees: number, latitudeDegrees: number, headingDegrees: number, forwardMeters: number, starboardMeters = 0): { longitudeDegrees: number; latitudeDegrees: number } {
+export const offsetGeographic = (longitudeDegrees: number, latitudeDegrees: number, headingDegrees: number, forwardMeters: number, starboardMeters = 0): { longitudeDegrees: number; latitudeDegrees: number } => {
   const heading = (headingDegrees * Math.PI) / 180
   const { meridianRadius, parallelRadius } = curvatureRadii(latitudeDegrees)
   const east = forwardMeters * Math.sin(heading) + starboardMeters * Math.cos(heading)
@@ -139,7 +139,7 @@ export function offsetGeographic(longitudeDegrees: number, latitudeDegrees: numb
 }
 
 /** How far east and north of a geographic point another lies, metres, with the WGS84 radii there: within a few kilometres. */
-export function geographicOffsetMeters(fromLongitudeDegrees: number, fromLatitudeDegrees: number, longitudeDegrees: number, latitudeDegrees: number): { eastMeters: number; northMeters: number } {
+export const geographicOffsetMeters = (fromLongitudeDegrees: number, fromLatitudeDegrees: number, longitudeDegrees: number, latitudeDegrees: number): { eastMeters: number; northMeters: number } => {
   const { meridianRadius, parallelRadius } = curvatureRadii(fromLatitudeDegrees)
   // The shorter way round the antimeridian.
   const longitudeDifference = ((((longitudeDegrees - fromLongitudeDegrees) % 360) + 540) % 360) - 180
@@ -149,7 +149,7 @@ export function geographicOffsetMeters(fromLongitudeDegrees: number, fromLatitud
   }
 }
 
-export function smoothstep(edge0: number, edge1: number, value: number): number {
+export const smoothstep = (edge0: number, edge1: number, value: number): number => {
   const t = Math.min(Math.max((value - edge0) / (edge1 - edge0), 0), 1)
   return t * t * (3 - 2 * t)
 }

@@ -197,7 +197,7 @@ const UPRIGHT_SLACK = 0.1
 let glyphScratch = new Float32Array(96)
 
 /** Whether the glyphs in `glyphScratch` run right to left, past the slack. */
-function readsBackwards(glyphCount: number): boolean {
+const readsBackwards = (glyphCount: number): boolean => {
   const last = (glyphCount - 1) * 3
   const dx = glyphScratch[last]! - glyphScratch[0]!
   const dy = glyphScratch[last + 1]! - glyphScratch[1]!
@@ -206,7 +206,7 @@ function readsBackwards(glyphCount: number): boolean {
 const cameraPoint = new Vector3()
 
 /** Whether two labels' variable anchor shifts are the same (both without, or equal values). */
-function sameShifts(a: Float32Array | null, b: Float32Array | null): boolean {
+const sameShifts = (a: Float32Array | null, b: Float32Array | null): boolean => {
   if (a === null || b === null) return a === b
   if (a.length !== b.length) return false
   for (let index = 0; index < a.length; index++) if (a[index] !== b[index]) return false
@@ -231,12 +231,12 @@ const OCCLUSION_MARGIN_METERS = 30
  * Whether the terrain rises above the straight line from `from` to `to` (ECEF), read at points at growing distances
  * from `to` (the label), from 150 m to about 50 km. Points without a terrain tile do not occlude.
  */
-export function rayHitsTerrain(
+export const rayHitsTerrain = (
   from: Vector3,
   to: Vector3,
   sampleTerrainElevation: (longitudeRadians: number, latitudeRadians: number) => number | null,
   maximumTerrainHeightMeters = MAXIMUM_TERRAIN_HEIGHT_METERS,
-): boolean {
+): boolean => {
   // The ray's height above the ellipsoid, cheaply: between its ends' heights, less the chord's dip under the curved
   // Earth. Stretches above any summit are skipped without converting the point.
   WGS84_ELLIPSOID.getPositionToCartographic(from, rayCartographic)
@@ -1369,7 +1369,7 @@ export class ScreenSymbols {
   }
 }
 
-function meetsBox(left: number, top: number, right: number, bottom: number, box: readonly [number, number, number, number], tolerancePixels: number): boolean {
+const meetsBox = (left: number, top: number, right: number, bottom: number, box: readonly [number, number, number, number], tolerancePixels: number): boolean => {
   return right >= box[0] - tolerancePixels && left <= box[2] + tolerancePixels && bottom >= box[1] - tolerancePixels && top <= box[3] + tolerancePixels
 }
 
@@ -1377,7 +1377,7 @@ function meetsBox(left: number, top: number, right: number, bottom: number, box:
  * Splits a label mesh's triangles into consecutive runs whose labels share a material index (`materialOf`, per
  * label index), as geometry groups: `start` and `count` in indices. Draw order is unchanged.
  */
-export function splitSymbolDrawRuns(indices: ArrayLike<number>, labelIndices: ArrayLike<number>, materialOf: (labelIndex: number) => number): Array<{ start: number; count: number; materialIndex: number }> {
+export const splitSymbolDrawRuns = (indices: ArrayLike<number>, labelIndices: ArrayLike<number>, materialOf: (labelIndex: number) => number): Array<{ start: number; count: number; materialIndex: number }> => {
   const runs: Array<{ start: number; count: number; materialIndex: number }> = []
   for (let triangle = 0; triangle + 2 < indices.length; triangle += 3) {
     const materialIndex = materialOf(labelIndices[indices[triangle]!]!)
@@ -1389,18 +1389,18 @@ export function splitSymbolDrawRuns(indices: ArrayLike<number>, labelIndices: Ar
 }
 
 /** Same labels at the same anchors, in the same order. */
-function sameLabels(a: SymbolMesh, b: SymbolMesh): boolean {
+const sameLabels = (a: SymbolMesh, b: SymbolMesh): boolean => {
   if (a.keys.length !== b.keys.length) return false
   for (let index = 0; index < a.keys.length; index++) if (a.keys[index] !== b.keys[index]) return false
   for (let index = 0; index < a.anchors.length; index++) if (a.anchors[index] !== b.anchors[index]) return false
   return true
 }
 
-function overlaps(a: SymbolTile, b: SymbolTile): boolean {
+const overlaps = (a: SymbolTile, b: SymbolTile): boolean => {
   return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
 }
 
 /** Cache key of a symbol tile in the overlay's tile cache (apart from draped tiles of the same coordinates). */
-export function symbolTileKey({ sourceId, x, y, z, zoom }: TileRequest): string {
+export const symbolTileKey = ({ sourceId, x, y, z, zoom }: TileRequest): string => {
   return `s:${zoom}/${z}/${x}/${y}/${sourceId}`
 }

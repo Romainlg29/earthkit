@@ -22,7 +22,7 @@ const CITIES = placesFor(
  * A light map with buildings standing in 3D (`fill-extrusion`), tinted from warm stone to blue glass with their
  * height. Built from the OpenMapTiles `building` layer: `render_height` and `render_min_height`.
  */
-function cityStyle(): StyleSpecification {
+const cityStyle = (): StyleSpecification => {
   const { source, water, roads, majorRoadClasses, buildings, buildingHeight, buildingBase } = vectorSchema
   return {
     version: 8,
@@ -59,7 +59,7 @@ function cityStyle(): StyleSpecification {
 }
 
 /** `?example=city`: 3D buildings in four skylines, flown between with `earth.camera.flyTo`. */
-export function CityExample() {
+export const CityExample = () => {
   const [earth, setEarth] = useState<EarthImpl | null>(null)
   const [city, setCity] = useState<Place>(CITIES[0]!)
   const style = useMemo(cityStyle, [])

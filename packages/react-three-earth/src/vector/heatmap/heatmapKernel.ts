@@ -9,7 +9,7 @@ export const HEATMAP_GAUSS_COEFFICIENT = 0.3989422804014327
 export const HEATMAP_ZERO_DENSITY = 1 / 255 / 16
 
 /** The density a point adds at `distanceRadii` (the distance over `heatmap-radius`), for its weight times intensity. */
-export function heatmapKernel(weightTimesIntensity: number, distanceRadii: number): number {
+export const heatmapKernel = (weightTimesIntensity: number, distanceRadii: number): number => {
   return weightTimesIntensity * HEATMAP_GAUSS_COEFFICIENT * Math.exp(-0.5 * 9 * distanceRadii * distanceRadii)
 }
 
@@ -17,7 +17,7 @@ export function heatmapKernel(weightTimesIntensity: number, distanceRadii: numbe
  * How far a point's kernel reaches, in radii: where it falls to `HEATMAP_ZERO_DENSITY`. 0 when even its centre
  * stays below that (the point adds nothing). About 1.28 for a weight and intensity of 1.
  */
-export function heatmapExtentRadii(weightTimesIntensity: number): number {
+export const heatmapExtentRadii = (weightTimesIntensity: number): number => {
   const peak = weightTimesIntensity * HEATMAP_GAUSS_COEFFICIENT
   if (!(peak > HEATMAP_ZERO_DENSITY)) return 0
   return Math.sqrt(-2 * Math.log(HEATMAP_ZERO_DENSITY / peak)) / 3

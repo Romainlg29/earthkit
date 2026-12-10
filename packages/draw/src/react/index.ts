@@ -34,7 +34,7 @@ export function useDrawState<T>(draw: Draw, selector?: (state: DrawState) => T):
 }
 
 /** Listens to a `Draw` event (`create`, `update`, `delete`, `modechange`, `change`) while mounted. The latest handler is called. */
-export function useDrawEvent<T extends keyof DrawEventMap>(draw: Draw, type: T, handler: (event: DrawEventMap[T] & { type: T; target: Draw }) => void): void {
+export const useDrawEvent = <T extends keyof DrawEventMap>(draw: Draw, type: T, handler: (event: DrawEventMap[T] & { type: T; target: Draw }) => void): void => {
   const onEvent = useEffectEvent(handler)
   useEffect(() => {
     const listener = (event: DrawEventMap[T] & { type: T; target: Draw }) => onEvent(event)

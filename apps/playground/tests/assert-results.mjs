@@ -491,7 +491,7 @@ const expectations = {
 }
 
 /** The `?glow` layers as drawn: glow along primary roads only, stripes of both blues in the lakes. */
-function styleLayerExpectations(r) {
+const styleLayerExpectations = (r) => {
   const magenta = ([red, green, blue]) => red > 110 && blue > 80 && red > green + 60 && blue > green + 40
   return [
     ['the glow covers part of the map (over 3 % magenta pixels)', r.magentaShare > 0.03],
@@ -502,7 +502,7 @@ function styleLayerExpectations(r) {
 }
 
 /** The `?effects` examples: a vignette darkens the corners only, the glow follows the selection, removal restores the plain map. */
-function effectExpectations(r, { glowIsMagenta }) {
+const effectExpectations = (r, { glowIsMagenta }) => {
   const pink = ([red, green, blue]) => glowIsMagenta ? red > 110 && blue > 80 && red > green + 60 && blue > green + 40 : red > green + 30 && blue > green + 15
   const pluginPasses = inspection => inspection.renderPasses.filter(pass => pass.name !== 'fxaa')
   return [

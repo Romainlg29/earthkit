@@ -43,7 +43,7 @@ export interface SunShadowDefinition {
 }
 
 /** Checks a definition, throwing an error that states the fix. */
-function validateSunShadow(definition: SunShadowDefinition): void {
+const validateSunShadow = (definition: SunShadowDefinition): void => {
   const { name } = definition
   if (typeof name !== 'string' || name.length === 0) throw new Error('registerSunShadow: give the shadow a non-empty `name`.')
   const top = definition.topAltitudeMeters

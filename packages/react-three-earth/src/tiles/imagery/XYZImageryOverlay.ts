@@ -11,7 +11,7 @@ export interface GpuComposedOverlay {
 }
 
 /** Whether an overlay takes a compositor. */
-export function isGpuComposedOverlay(overlay: unknown): overlay is GpuComposedOverlay {
+export const isGpuComposedOverlay = (overlay: unknown): overlay is GpuComposedOverlay => {
   return typeof overlay === 'object' && overlay !== null && 'compositor' in overlay
 }
 
@@ -33,7 +33,7 @@ export type XYZImageryOverlayOptions = ConstructorParameters<typeof XYZTilesOver
 }
 
 /** Reads a TileJSON document's tile template, zoom levels and attribution. Throws an error that states the fix. */
-export function readTileJson(tileJson: unknown, tileJsonUrl: string, sourceName = 'RasterTileSource'): TileJsonInfo {
+export const readTileJson = (tileJson: unknown, tileJsonUrl: string, sourceName = 'RasterTileSource'): TileJsonInfo => {
   const { tiles, maxzoom, scheme, attribution } = (tileJson ?? {}) as { tiles?: unknown; maxzoom?: unknown; scheme?: unknown; attribution?: unknown }
   const template = Array.isArray(tiles) ? tiles.find((entry): entry is string => typeof entry === 'string') : undefined
   if (template === undefined) throw new Error(`${sourceName}: the TileJSON at ${tileJsonUrl} has no \`tiles\`; pass a TileJSON with a tile URL template, or the template itself as \`url\`.`)

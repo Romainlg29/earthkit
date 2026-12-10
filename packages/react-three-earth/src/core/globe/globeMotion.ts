@@ -25,7 +25,7 @@ const ray = new Ray()
 const cartographic = { lat: 0, lon: 0, height: 0 }
 
 /** Turns the camera about the Earth's centre: its height and its angles to the ground hold. */
-function turnAboutCenter(camera: Camera, rotation: Quaternion): void {
+const turnAboutCenter = (camera: Camera, rotation: Quaternion): void => {
   camera.position.applyQuaternion(rotation)
   camera.quaternion.premultiply(rotation)
 }
@@ -36,7 +36,7 @@ function turnAboutCenter(camera: Camera, rotation: Quaternion): void {
  * keeps turning it. From inside the sphere (a camera in a valley, below a grabbed summit) the ray meets a sphere just
  * below its origin instead: its far crossing would be across the planet.
  */
-export function intersectSphereOrHorizon(sceneRay: Ray, radiusMeters: number, target: Vector3): Vector3 {
+export const intersectSphereOrHorizon = (sceneRay: Ray, radiusMeters: number, target: Vector3): Vector3 => {
   const originRadius = sceneRay.origin.length()
   sphere.radius = originRadius > radiusMeters ? radiusMeters : originRadius * (1 - 1e-7)
   if (intersectNear(sceneRay, sphere.radius, target)) return target
@@ -51,7 +51,7 @@ export function intersectSphereOrHorizon(sceneRay: Ray, radiusMeters: number, ta
 }
 
 /** The ray's first crossing of the sphere about the centre, ahead of its origin; false when it misses it. */
-function intersectNear(sceneRay: Ray, radiusMeters: number, target: Vector3): boolean {
+const intersectNear = (sceneRay: Ray, radiusMeters: number, target: Vector3): boolean => {
   const b = sceneRay.origin.dot(sceneRay.direction)
   const c = sceneRay.origin.lengthSq() - radiusMeters * radiusMeters
   const discriminant = b * b - c
@@ -67,7 +67,7 @@ function intersectNear(sceneRay: Ray, radiusMeters: number, target: Vector3): bo
  * A drag's step: turns the camera about the Earth's centre so the grabbed point lies on the pointer's ray again (on the
  * sphere through it, so a grabbed summit stays under the pointer, not the sea level below it).
  */
-export function dragGlobe(camera: Camera, grabbedPoint: Vector3, pointerRay: Ray, appliedRotation?: Quaternion): void {
+export const dragGlobe = (camera: Camera, grabbedPoint: Vector3, pointerRay: Ray, appliedRotation?: Quaternion): void => {
   intersectSphereOrHorizon(pointerRay, grabbedPoint.length(), hit)
   turn.setFromUnitVectors(from.copy(hit).normalize(), to.copy(grabbedPoint).normalize())
   turnAboutCenter(camera, turn)
@@ -79,7 +79,7 @@ export function dragGlobe(camera: Camera, grabbedPoint: Vector3, pointerRay: Ray
  * The angular velocity of a turn about the Earth's centre that took `deltaSeconds`, into `target`: along the turn's axis,
  * its length in radians per second.
  */
-export function angularVelocityOf(rotation: Quaternion, deltaSeconds: number, target: Vector3): Vector3 {
+export const angularVelocityOf = (rotation: Quaternion, deltaSeconds: number, target: Vector3): Vector3 => {
   // The shorter way round: q and -q are the same turn.
   const sign = rotation.w < 0 ? -1 : 1
   const halfSine = Math.hypot(rotation.x, rotation.y, rotation.z)
@@ -89,7 +89,7 @@ export function angularVelocityOf(rotation: Quaternion, deltaSeconds: number, ta
 }
 
 /** Turns the camera about the Earth's centre at `angularVelocity` (radians per second along its axis) for `seconds`. */
-export function spinAboutCenter(camera: Camera, angularVelocity: Vector3, seconds: number): void {
+export const spinAboutCenter = (camera: Camera, angularVelocity: Vector3, seconds: number): void => {
   const speed = angularVelocity.length()
   if (speed === 0) return
   turn.setFromAxisAngle(from.copy(angularVelocity).divideScalar(speed), speed * seconds)
@@ -101,7 +101,7 @@ export function spinAboutCenter(camera: Camera, angularVelocity: Vector3, second
  * The share of a velocity left after `deltaSeconds` of damping that keeps `1 - dampingPerFrame` of it every sixtieth of a
  * second, whatever the frame rate.
  */
-export function dampingRetention(dampingPerFrame: number, deltaSeconds: number): number {
+export const dampingRetention = (dampingPerFrame: number, deltaSeconds: number): number => {
   return (1 - MathUtils.clamp(dampingPerFrame, 0, 1)) ** (deltaSeconds * 60)
 }
 
@@ -109,7 +109,7 @@ export function dampingRetention(dampingPerFrame: number, deltaSeconds: number):
  * A zoom-in step: along the line to the point under the pointer (which stays under it), by `share` of the distance
  * left above `minimumDistanceMeters` from it.
  */
-export function zoomTowards(camera: Camera, point: Vector3, share: number, minimumDistanceMeters: number): void {
+export const zoomTowards = (camera: Camera, point: Vector3, share: number, minimumDistanceMeters: number): void => {
   const distance = camera.position.distanceTo(point)
   const room = Math.max(distance - minimumDistanceMeters, 0)
   if (room === 0) return
@@ -133,7 +133,7 @@ const carry = new Quaternion()
  * ray with the sphere through the point nearest the distance the step left, so a point seen nearly level, or above the
  * camera, stays put; a ray that misses that sphere keeps the plain step.
  */
-export function zoomTowardsOnGlobe(camera: Camera, point: Vector3, share: number, minimumDistanceMeters: number): void {
+export const zoomTowardsOnGlobe = (camera: Camera, point: Vector3, share: number, minimumDistanceMeters: number): void => {
   zoomStart.copy(camera.position)
   zoomAlong.subVectors(point, camera.position)
   if (zoomAlong.lengthSq() === 0) return
@@ -166,7 +166,7 @@ export function zoomTowardsOnGlobe(camera: Camera, point: Vector3, share: number
  * otherwise hold it), then turns about the Earth's centre to bring that point back under the pointer. With no point
  * (the sky), a straight rise by the share of the height above the ellipsoid.
  */
-export function riseAroundPoint(camera: Camera, point: Vector3 | null, pointerDirection: Vector3, share: number): void {
+export const riseAroundPoint = (camera: Camera, point: Vector3 | null, pointerDirection: Vector3, share: number): void => {
   WGS84_ELLIPSOID.getPositionToNormal(camera.position, up)
   if (point === null) {
     camera.position.addScaledVector(up, heightAboveEllipsoidMeters(camera.position) * share)
@@ -191,7 +191,7 @@ export function riseAroundPoint(camera: Camera, point: Vector3 | null, pointerDi
  * it), up to `maximumDistanceMeters` from the centre. `towardsCenter` (0 to 1) turns the camera that share of the way
  * to look at the centre and to hold north up, so the shrinking globe stays in view.
  */
-export function zoomOutFromCenter(camera: Camera, share: number, maximumDistanceMeters: number, towardsCenter = 0): void {
+export const zoomOutFromCenter = (camera: Camera, share: number, maximumDistanceMeters: number, towardsCenter = 0): void => {
   if (towardsCenter > 0) {
     lookTowardsCenter(camera, towardsCenter)
     alignUpTowards(camera, to.set(0, 0, 1), towardsCenter / 2)
@@ -203,7 +203,7 @@ export function zoomOutFromCenter(camera: Camera, share: number, maximumDistance
 }
 
 /** Turns the camera `amount` (0 to 1) of the way from where it looks to the Earth's centre. */
-function lookTowardsCenter(camera: Camera, amount: number): void {
+const lookTowardsCenter = (camera: Camera, amount: number): void => {
   camera.updateMatrixWorld()
   forward.set(0, 0, -1).transformDirection(camera.matrixWorld)
   to.copy(camera.position).negate().normalize().lerp(forward, 1 - amount).normalize()
@@ -216,7 +216,7 @@ function lookTowardsCenter(camera: Camera, amount: number): void {
  * Rolls the camera about where it looks, `amount` (0 to 1) of the way to having `worldUp` at the top of the screen.
  * Nothing when it looks along `worldUp`.
  */
-function alignUpTowards(camera: Camera, worldUp: Vector3, amount: number): void {
+const alignUpTowards = (camera: Camera, worldUp: Vector3, amount: number): void => {
   camera.updateMatrixWorld()
   forward.set(0, 0, -1).transformDirection(camera.matrixWorld)
   cameraUp.set(0, 1, 0).transformDirection(camera.matrixWorld)
@@ -234,7 +234,7 @@ const identity = new Quaternion()
  * Tilt of the camera at a point: the angle between where it looks and straight down the ground's normal there, in
  * radians (0 looks straight down, π/2 at the horizon).
  */
-export function tiltAtRadians(camera: Camera, groundUp: Vector3): number {
+export const tiltAtRadians = (camera: Camera, groundUp: Vector3): number => {
   camera.updateMatrixWorld()
   forward.set(0, 0, -1).transformDirection(camera.matrixWorld)
   return Math.acos(MathUtils.clamp(-forward.dot(groundUp), -1, 1))
@@ -246,7 +246,7 @@ export function tiltAtRadians(camera: Camera, groundUp: Vector3): number {
  * (positive towards the horizon), keeping the tilt between `minimumTiltRadians` and `maximumTiltRadians`. A tilt
  * already outside them is not pushed back, only kept from going farther. Returns the tilt applied, in radians.
  */
-export function rotateAroundPivot(
+export const rotateAroundPivot = (
   camera: Camera,
   pivot: Vector3,
   groundUp: Vector3,
@@ -254,7 +254,7 @@ export function rotateAroundPivot(
   tiltRadians: number,
   minimumTiltRadians: number,
   maximumTiltRadians: number,
-): number {
+): number => {
   if (headingRadians !== 0) {
     turn.setFromAxisAngle(groundUp, -headingRadians)
     camera.position.sub(pivot).applyQuaternion(turn).add(pivot)
@@ -279,7 +279,7 @@ export function rotateAroundPivot(
 }
 
 /** The angle between the line from the camera to `pivot` and straight down `groundUp`, in radians. */
-function pivotRayTiltRadians(camera: Camera, pivot: Vector3, groundUp: Vector3): number {
+const pivotRayTiltRadians = (camera: Camera, pivot: Vector3, groundUp: Vector3): number => {
   to.copy(pivot).sub(camera.position)
   const length = to.length()
   if (length === 0) return 0
@@ -287,7 +287,7 @@ function pivotRayTiltRadians(camera: Camera, pivot: Vector3, groundUp: Vector3):
 }
 
 /** Rolls the camera level with the ground under it (no roll), unless it looks nearly straight down or up. */
-export function levelCamera(camera: Camera): void {
+export const levelCamera = (camera: Camera): void => {
   WGS84_ELLIPSOID.getPositionToNormal(camera.position, up)
   camera.updateMatrixWorld()
   forward.set(0, 0, -1).transformDirection(camera.matrixWorld)
@@ -296,7 +296,7 @@ export function levelCamera(camera: Camera): void {
 }
 
 /** The camera's height above the ellipsoid, in metres (negative below it). */
-function heightAboveEllipsoidMeters(position: Vector3): number {
+const heightAboveEllipsoidMeters = (position: Vector3): number => {
   return WGS84_ELLIPSOID.getPositionElevation(position)
 }
 
@@ -304,7 +304,7 @@ function heightAboveEllipsoidMeters(position: Vector3): number {
  * Lifts the camera, keeping where it looks, so it stays `minimumHeightMeters` above the ground under it
  * (`groundHeightMeters` above the ellipsoid). Returns true when it moved.
  */
-export function keepAboveGround(camera: Camera, groundHeightMeters: number, minimumHeightMeters: number): boolean {
+export const keepAboveGround = (camera: Camera, groundHeightMeters: number, minimumHeightMeters: number): boolean => {
   WGS84_ELLIPSOID.getPositionToCartographic(camera.position, cartographic)
   const lowest = groundHeightMeters + minimumHeightMeters
   if (cartographic.height >= lowest) return false
@@ -316,12 +316,12 @@ export function keepAboveGround(camera: Camera, groundHeightMeters: number, mini
 /**
  * Farthest the camera goes from the Earth's centre: where the globe spans half the camera's narrower field of view.
  */
-export function maximumGlobeDistanceMeters(camera: PerspectiveCamera): number {
+export const maximumGlobeDistanceMeters = (camera: PerspectiveCamera): number => {
   return 2 * globeFillDistanceMeters(camera)
 }
 
 /** Distance from the Earth's centre at which the globe fills the camera's narrower field of view. */
-export function globeFillDistanceMeters(camera: PerspectiveCamera): number {
+export const globeFillDistanceMeters = (camera: PerspectiveCamera): number => {
   const halfVertical = MathUtils.degToRad(camera.fov) / 2
   const halfHorizontal = Math.atan(Math.tan(halfVertical) * camera.aspect)
   return Math.max(EARTH_RADIUS_METERS / Math.tan(halfVertical), EARTH_RADIUS_METERS / Math.tan(halfHorizontal))
@@ -331,7 +331,7 @@ export function globeFillDistanceMeters(camera: PerspectiveCamera): number {
  * Near and far planes around the globe: near reaches a quarter radius in front of the globe (down to a metre at the
  * ground), far reaches the horizon.
  */
-export function fitGlobeClippingPlanes(camera: PerspectiveCamera): void {
+export const fitGlobeClippingPlanes = (camera: PerspectiveCamera): void => {
   const distance = camera.position.length()
   const margin = 0.25 * EARTH_RADIUS_METERS
   const nearest = MathUtils.lerp(1, 1000, MathUtils.clamp((distance - EARTH_RADIUS_METERS) / margin, 0, 1))

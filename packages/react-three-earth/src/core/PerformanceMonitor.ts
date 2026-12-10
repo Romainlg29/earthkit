@@ -182,14 +182,14 @@ export class PerformanceMonitor {
   }
 }
 
-function average(values: readonly number[]): number {
+const average = (values: readonly number[]): number => {
   if (values.length === 0) return 0
   let sum = 0
   for (const value of values) sum += value
   return sum / values.length
 }
 
-function maximum(values: readonly number[]): number {
+const maximum = (values: readonly number[]): number => {
   let result = 0
   for (const value of values) if (value > result) result = value
   return result

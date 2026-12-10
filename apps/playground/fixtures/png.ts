@@ -6,13 +6,13 @@ const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
   return c >>> 0
 })
 
-function crc32(bytes: Uint8Array): number {
+const crc32 = (bytes: Uint8Array): number => {
   let c = 0xffffffff
   for (const b of bytes) c = (CRC_TABLE[(c ^ b) & 0xff] ?? 0) ^ (c >>> 8)
   return (c ^ 0xffffffff) >>> 0
 }
 
-function chunk(type: string, data: Uint8Array): Uint8Array {
+const chunk = (type: string, data: Uint8Array): Uint8Array => {
   const out = new Uint8Array(12 + data.length)
   const view = new DataView(out.buffer)
   view.setUint32(0, data.length)
@@ -23,7 +23,7 @@ function chunk(type: string, data: Uint8Array): Uint8Array {
 }
 
 /** Encodes an RGBA image (straight alpha) as PNG. */
-export function encodePngRgba(width: number, height: number, rgba: (x: number, y: number) => [number, number, number, number]): Uint8Array {
+export const encodePngRgba = (width: number, height: number, rgba: (x: number, y: number) => [number, number, number, number]): Uint8Array => {
   const raw = new Uint8Array((width * 4 + 1) * height)
   for (let y = 0; y < height; y++) {
     raw[y * (width * 4 + 1)] = 0
@@ -45,7 +45,7 @@ export function encodePngRgba(width: number, height: number, rgba: (x: number, y
 }
 
 /** Encodes an RGB image as PNG. */
-export function encodePng(width: number, height: number, rgb: (x: number, y: number) => [number, number, number]): Uint8Array {
+export const encodePng = (width: number, height: number, rgb: (x: number, y: number) => [number, number, number]): Uint8Array => {
   const raw = new Uint8Array((width * 3 + 1) * height)
   for (let y = 0; y < height; y++) {
     raw[y * (width * 3 + 1)] = 0
@@ -70,7 +70,7 @@ export function encodePng(width: number, height: number, rgb: (x: number, y: num
 }
 
 /** A Web Mercator XYZ tile: colour bands by latitude, a grid at tile edges, so seams and offsets are visible. */
-export function imageryTile(z: number, x: number, y: number): Uint8Array {
+export const imageryTile = (z: number, x: number, y: number): Uint8Array => {
   const size = 256
   return encodePng(size, size, (px, py) => {
     const edge = px < 2 || py < 2

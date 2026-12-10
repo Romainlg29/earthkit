@@ -873,7 +873,7 @@ export class Draw extends EventDispatcher<DrawEventMap> implements EarthPlugin {
   }
 }
 
-function shallowEqual(a: object, b: object): boolean {
+const shallowEqual = (a: object, b: object): boolean => {
   const aKeys = Object.keys(a)
   if (aKeys.length !== Object.keys(b).length) return false
   for (const key of aKeys) if (!Object.is((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key])) return false

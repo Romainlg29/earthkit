@@ -25,7 +25,7 @@ export const RenderPipelineClaimContext = createContext<(() => () => void) | nul
  *   return null
  * }
  */
-export function useClaimRenderPipeline(): void {
+export const useClaimRenderPipeline = (): void => {
   const claimRenderPipeline = use(RenderPipelineClaimContext)
   useLayoutEffect(() => claimRenderPipeline?.(), [claimRenderPipeline])
 }
@@ -43,13 +43,13 @@ export interface EarthRenderPipelineHostProps {
  * the scene pass, and the earth pipeline builds the output node from the pass's colour and depth, with the
  * render passes plugins register. Claims the pipeline, so `<Earth>` does not host a second one.
  */
-export function EarthRenderPipelineHost(props: EarthRenderPipelineHostProps) {
+export const EarthRenderPipelineHost = (props: EarthRenderPipelineHostProps) => {
   useClaimRenderPipeline()
   return <RenderPipelineHost {...props} />
 }
 
 /** `EarthRenderPipelineHost` without the claim: `<Earth>` hosts this one while nobody else holds the pipeline. */
-export function RenderPipelineHost({ atmosphere = null, antialiasing = 'fxaa', dithering = true }: EarthRenderPipelineHostProps) {
+export const RenderPipelineHost = ({ atmosphere = null, antialiasing = 'fxaa', dithering = true }: EarthRenderPipelineHostProps) => {
   const earth = useEarth()
   // Freed one task after unmounting: `useRenderPipeline` releases the pipeline then and may render it until it does, and a render
   // after `dispose` would allocate FXAA's targets again and leak them.

@@ -32,7 +32,7 @@ export const BOAT_WATERLINE_MAXIMUM_ENTRANCE_SHARE = 0.4
 export const BOAT_WATERLINE_STATIONS = 64
 
 /** A waterline from its half-widths at evenly spaced stations, `sternForwardMeters` to `stemForwardMeters`. */
-export function createWaterline(sternForwardMeters: number, stemForwardMeters: number, halfWidthMeters: Float32Array): HullWaterline {
+export const createWaterline = (sternForwardMeters: number, stemForwardMeters: number, halfWidthMeters: Float32Array): HullWaterline => {
   if (halfWidthMeters.length < 2) throw new Error(`createWaterline: pass at least two half-widths, got ${halfWidthMeters.length}.`)
   if (!(stemForwardMeters > sternForwardMeters)) throw new Error(`createWaterline: the stem (${stemForwardMeters} m) must lie ahead of the stern's end (${sternForwardMeters} m).`)
   let maximum = 0
@@ -49,7 +49,7 @@ export function createWaterline(sternForwardMeters: number, stemForwardMeters: n
  * The waterline a hull's size gives without a model: its full beam aft, narrowing as a parabola to a point at the bow
  * over its front `BOAT_BOW_ENTRANCE_SHARE`, the length centred on the hull's centre.
  */
-export function waterlineFromShape(shape: Pick<HullShape, 'lengthMeters' | 'beamMeters'>, stations = 33): HullWaterline {
+export const waterlineFromShape = (shape: Pick<HullShape, 'lengthMeters' | 'beamMeters'>, stations = 33): HullWaterline => {
   const { lengthMeters, beamMeters } = shape
   const halfWidths = new Float32Array(stations)
   const entrance = lengthMeters * BOAT_BOW_ENTRANCE_SHARE
@@ -62,7 +62,7 @@ export function waterlineFromShape(shape: Pick<HullShape, 'lengthMeters' | 'beam
 }
 
 /** A waterline's half-width `forwardMeters` ahead of the hull's centre, metres: 0 beyond its ends. */
-export function waterlineHalfWidthAt(waterline: HullWaterline, forwardMeters: number): number {
+export const waterlineHalfWidthAt = (waterline: HullWaterline, forwardMeters: number): number => {
   const { sternForwardMeters, stemForwardMeters, halfWidthMeters } = waterline
   if (forwardMeters < sternForwardMeters || forwardMeters > stemForwardMeters) return 0
   const position = ((forwardMeters - sternForwardMeters) / (stemForwardMeters - sternForwardMeters)) * (halfWidthMeters.length - 1)
@@ -79,7 +79,7 @@ const scratchMatrix = new Matrix4()
  * transform left out, so a hull pitched or rolled measures the same). Hidden meshes are skipped. Null when no mesh
  * reaches the plane. It reads every vertex once: measure when the model changes, not every frame.
  */
-export function measureWaterline(root: Object3D, heightMeters: number, stations = BOAT_WATERLINE_STATIONS): HullWaterline | null {
+export const measureWaterline = (root: Object3D, heightMeters: number, stations = BOAT_WATERLINE_STATIONS): HullWaterline | null => {
   if (!Number.isInteger(stations) || stations < 2) throw new Error(`measureWaterline: stations must be a whole number of at least 2, got ${stations}.`)
   // Every crossing as segments in the plane (x0, y0, x1, y1), first only their extent along y.
   const segments: number[] = []
@@ -114,7 +114,7 @@ export function measureWaterline(root: Object3D, heightMeters: number, stations 
 }
 
 /** Adds the segments where `object`'s mesh and its children's cut the plane, `parent` taking them into the measured frame. */
-function collectSegments(object: Object3D, parent: Matrix4, heightMeters: number, segments: number[]): void {
+const collectSegments = (object: Object3D, parent: Matrix4, heightMeters: number, segments: number[]): void => {
   if (!object.visible) return
   if (object.matrixAutoUpdate) object.updateMatrix()
   const matrix = new Matrix4().multiplyMatrices(parent, object.matrix)
@@ -123,7 +123,7 @@ function collectSegments(object: Object3D, parent: Matrix4, heightMeters: number
 }
 
 /** Adds the segments where a geometry's triangles, placed by `matrix`, cut the plane z = `heightMeters`. */
-function cutGeometry(geometry: BufferGeometry, matrix: Matrix4, heightMeters: number, segments: number[]): void {
+const cutGeometry = (geometry: BufferGeometry, matrix: Matrix4, heightMeters: number, segments: number[]): void => {
   const position = geometry.getAttribute('position')
   if (position === undefined || position.itemSize < 3) return
   const vertices = position.count
@@ -151,7 +151,7 @@ function cutGeometry(geometry: BufferGeometry, matrix: Matrix4, heightMeters: nu
 }
 
 /** Adds the segment where a triangle (offsets into `placed`, heights relative to the plane) crosses z = 0, if it does. */
-function cutTriangle(placed: Float32Array, a: number, b: number, c: number, segments: number[]): void {
+const cutTriangle = (placed: Float32Array, a: number, b: number, c: number, segments: number[]): void => {
   const za = placed[a + 2]!
   const zb = placed[b + 2]!
   const zc = placed[c + 2]!
@@ -165,7 +165,7 @@ function cutTriangle(placed: Float32Array, a: number, b: number, c: number, segm
   pushCrossing(placed, lone, second, segments)
 }
 
-function pushCrossing(placed: Float32Array, from: number, to: number, segments: number[]): void {
+const pushCrossing = (placed: Float32Array, from: number, to: number, segments: number[]): void => {
   const zFrom = placed[from + 2]!
   const zTo = placed[to + 2]!
   const share = zFrom / (zFrom - zTo)

@@ -56,7 +56,7 @@ const groupToAnchor = new Matrix4()
  * region bounding volume (`[west, south, east, north, minimumHeight, maximumHeight]`, radians and metres).
  * Returns the largest Web Mercator scale factor over the tile, which scales its geometric error.
  */
-export function getFlatRegionBox(region: readonly number[], view: ViewMorph, target: Box3, exaggeration = 1): number {
+export const getFlatRegionBox = (region: readonly number[], view: ViewMorph, target: Box3, exaggeration = 1): number => {
   const [west, south, east, north, regionMinimumHeight, regionMaximumHeight] = region as [number, number, number, number, number, number]
   const minimumHeight = regionMinimumHeight * exaggeration
   const maximumHeight = regionMaximumHeight * exaggeration

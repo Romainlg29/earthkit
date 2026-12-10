@@ -11,7 +11,7 @@ const WIDTH_PIXELS = 800
 const HEIGHT_PIXELS = 600
 const renderer = { getSize: (target: { set(x: number, y: number): void }) => target.set(WIDTH_PIXELS, HEIGHT_PIXELS) } as unknown as WebGPURenderer
 
-function createEarth(options: ConstructorParameters<typeof Earth>[0] = {}) {
+const createEarth = (options: ConstructorParameters<typeof Earth>[0] = {}) => {
   const earth = new Earth(options)
   const camera = new PerspectiveCamera(60, WIDTH_PIXELS / HEIGHT_PIXELS, 1, 1e8)
   earth.camera.setCamera(camera)
@@ -19,7 +19,7 @@ function createEarth(options: ConstructorParameters<typeof Earth>[0] = {}) {
   return { earth, camera }
 }
 
-function runAnimation(earth: Earth, camera: PerspectiveCamera): void {
+const runAnimation = (earth: Earth, camera: PerspectiveCamera): void => {
   for (let frame = 0; frame < 600 && earth.update(camera, renderer, 1 / 60); frame++);
 }
 

@@ -5,7 +5,7 @@ import { AtmosphereParameters } from '../src/atmosphere/AtmosphereParameters.js'
 import type { AtmosphereTextureData } from '../src/atmosphere/AtmosphereTextureCache.js'
 import { decodeAtmosphereTextures, decodeScattering, encodeAtmosphereTextures, encodeScattering, gzipAtmosphereTextures, readAtmosphereTextureFile } from '../src/atmosphere/AtmosphereTextureFile.js'
 
-function sampleData(halfFloat: boolean): AtmosphereTextureData {
+const sampleData = (halfFloat: boolean): AtmosphereTextureData => {
   const transmittance = Float32Array.from({ length: 12 }, (_, index) => index / 12)
   const irradiance = Float32Array.from({ length: 8 }, (_, index) => index * 0.5)
   const values = Array.from({ length: 16 }, (_, index) => index * 0.25)

@@ -68,7 +68,7 @@ export const vectorSchema: VectorSchema = useFixtures
     }
 
 /** A raster basemap as a one-layer style, so GeoJSON layers can sit on it. `paint` tints it. */
-export function rasterBasemapStyle(paint: StyleLayerPaint<'raster'> = {}): StyleSpecification {
+export const rasterBasemapStyle = (paint: StyleLayerPaint<'raster'> = {}): StyleSpecification => {
   return {
     version: 8,
     sources: { basemap: { type: 'raster', tiles: [rasterTilesUrl], tileSize: 256, maxzoom: useFixtures ? 18 : 19, attribution: rasterAttribution } },
@@ -77,7 +77,7 @@ export function rasterBasemapStyle(paint: StyleLayerPaint<'raster'> = {}): Style
 }
 
 /** A camera view from `?camera=longitude,latitude,height,distance,heading,pitch`, else `fallback`. */
-export function cameraFromParams(fallback: CameraView): CameraView {
+export const cameraFromParams = (fallback: CameraView): CameraView => {
   // Read now, not at load: switching examples in place drops `?camera` from the address.
   const given = new URLSearchParams(location.search).get('camera')?.split(',') ?? []
   const keys = ['longitudeDegrees', 'latitudeDegrees', 'heightMeters', 'distanceMeters', 'headingDegrees', 'pitchDegrees'] as const

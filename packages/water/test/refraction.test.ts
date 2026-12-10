@@ -18,7 +18,7 @@ import {
 const GRAVITY = 9.81
 
 /** The dispersion relation solved by bisection: ω² = g k tanh(k h). */
-function exactWavenumber(periodSeconds: number, depthMeters: number): number {
+const exactWavenumber = (periodSeconds: number, depthMeters: number): number => {
   const frequency = (2 * Math.PI) / periodSeconds
   let low = 1e-6
   let high = 100
@@ -30,7 +30,7 @@ function exactWavenumber(periodSeconds: number, depthMeters: number): number {
   return (low + high) / 2
 }
 
-function grid(columns: number, rows: number, sampleMeters: number, periodSeconds: number, directionDegrees: number, depth: (column: number, row: number) => number): SurfRefractionGrid {
+const grid = (columns: number, rows: number, sampleMeters: number, periodSeconds: number, directionDegrees: number, depth: (column: number, row: number) => number): SurfRefractionGrid => {
   const depthMeters = new Float64Array(columns * rows)
   for (let row = 0; row < rows; row++) for (let column = 0; column < columns; column++) depthMeters[row * columns + column] = depth(column, row)
   const radians = (directionDegrees * Math.PI) / 180
@@ -182,7 +182,7 @@ describe('surf refraction', () => {
 
 describe('WaveSurfRefraction', () => {
   /** A plane laid with its anchor `anchorX` metres east of the first one (no turn): enough to follow a re-anchor. */
-  function fakeSurface() {
+  const fakeSurface = () => {
     const surface = {
       anchorVersion: 1,
       anchorX: 0,

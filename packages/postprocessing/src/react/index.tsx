@@ -23,7 +23,7 @@ export interface EffectProps {
  * </Earth>
  * ```
  */
-export function Effect({ effect, enabled = true }: EffectProps) {
+export const Effect = ({ effect, enabled = true }: EffectProps) => {
   // Before the plugin is installed, so a disabled effect never registers a pass to remove it again.
   useLayoutEffect(() => {
     effect.enabled = enabled
@@ -43,12 +43,12 @@ export function Effect({ effect, enabled = true }: EffectProps) {
  * }
  * ```
  */
-export function useScreenEffect<T extends ScreenEffect & { setSettings(settings: S): void }, S extends object, O extends S & { enabled?: boolean }>(
+export const useScreenEffect = <T extends ScreenEffect & { setSettings(settings: S): void }, S extends object, O extends S & { enabled?: boolean }>(
   create: () => T,
   defaults: Readonly<Required<S>>,
   { enabled = true, ...settings }: O,
   ref: Ref<T> | undefined,
-): T {
+): T => {
   const effect = useInstance(create, [])
   // Before the plugin is installed, so a disabled effect never registers a pass to remove it again.
   useLayoutEffect(() => {
@@ -63,7 +63,7 @@ export function useScreenEffect<T extends ScreenEffect & { setSettings(settings:
   return effect
 }
 
-function withoutUndefined(settings: object): object {
+const withoutUndefined = (settings: object): object => {
   return Object.fromEntries(Object.entries(settings).filter(([, value]) => value !== undefined))
 }
 
@@ -81,7 +81,7 @@ export interface BloomProps extends BloomOptions {
  * </Earth>
  * ```
  */
-export function Bloom({ ref, name, order, standby, ...settings }: BloomProps) {
+export const Bloom = ({ ref, name, order, standby, ...settings }: BloomProps) => {
   useScreenEffect(() => new BloomImpl({ name, order, standby, ...settings }), BLOOM_DEFAULTS, settings, ref)
   return null
 }
@@ -91,7 +91,7 @@ export interface ColorGradingProps extends ColorGradingOptions {
 }
 
 /** Brightness, contrast and saturation, inside `<Earth>`: a `ColorGrading` plugin while mounted. `name`, `order` and `standby` are read once. */
-export function ColorGrading({ ref, name, order, standby, ...settings }: ColorGradingProps) {
+export const ColorGrading = ({ ref, name, order, standby, ...settings }: ColorGradingProps) => {
   useScreenEffect(() => new ColorGradingImpl({ name, order, standby, ...settings }), COLOR_GRADING_DEFAULTS, settings, ref)
   return null
 }
@@ -101,7 +101,7 @@ export interface VignetteProps extends VignetteOptions {
 }
 
 /** Darkened corners, inside `<Earth>`: a `Vignette` plugin while mounted. `name`, `order` and `standby` are read once. */
-export function Vignette({ ref, name, order, standby, ...settings }: VignetteProps) {
+export const Vignette = ({ ref, name, order, standby, ...settings }: VignetteProps) => {
   useScreenEffect(() => new VignetteImpl({ name, order, standby, ...settings }), VIGNETTE_DEFAULTS, settings, ref)
   return null
 }

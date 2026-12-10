@@ -310,7 +310,7 @@ const numbers: IndexArithmetic<number> = {
 /** Per stage, per invocation: what `fourierStageIndices` gives, the first stage's reads bit-reversed. */
 const linePlans = new Map<number, Array<Array<{ reads: number[]; writes: number[]; twiddles: number[] }>>>()
 
-function linePlan(size: number) {
+const linePlan = (size: number) => {
   let plan = linePlans.get(size)
   if (plan === undefined) {
     plan = createFourierStages(size).map((stage, stageIndex) =>
@@ -328,7 +328,7 @@ function linePlan(size: number) {
  * One line of the GPU's inverse FFT (`WaveComputeField`'s transform) replayed on the CPU, its invocations one after the
  * other with a barrier between stages: every position holds interleaved complex values, all transformed alike.
  */
-function emulateGpuLine(input: Float64Array[], size: number): Float64Array[] {
+const emulateGpuLine = (input: Float64Array[], size: number): Float64Array[] => {
   const twiddles = Float32Array.from(createFourierPlan(size).twiddles)
   const stages = createFourierStages(size)
   let memory = input
@@ -363,7 +363,7 @@ function emulateGpuLine(input: Float64Array[], size: number): Float64Array[] {
 }
 
 /** The GPU pipeline (`WaveComputeField`) replayed on the CPU: advance, then the row and the column transforms. */
-function simulateGpu(field: WaveField, timeSeconds: number): { surface: Float64Array; fold: Float64Array } {
+const simulateGpu = (field: WaveField, timeSeconds: number): { surface: Float64Array; fold: Float64Array } => {
   const size = field.gridSize
   const cells = size * size
   const count = cells * field.cascades.length

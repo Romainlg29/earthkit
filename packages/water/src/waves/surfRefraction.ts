@@ -38,7 +38,7 @@ const DEEP_PRODUCT = 10
  * twice the map's width, as round an island or into a bay (each iteration carries it a sample at least). A multiple of
  * `SURF_REFRACTION_ITERATIONS_PER_FRAME`.
  */
-export function surfRefractionIterations(samples: number): number {
+export const surfRefractionIterations = (samples: number): number => {
   return Math.ceil((2 * samples) / SURF_REFRACTION_ITERATIONS_PER_FRAME) * SURF_REFRACTION_ITERATIONS_PER_FRAME
 }
 
@@ -81,7 +81,7 @@ export const numberSurfRefractionArithmetic: SurfRefractionArithmetic<number, bo
  * `k₀ / tanh((k₀ h)^¾)^⅔` (within 1.5 %), refined by two Newton steps (to about 1e-7). Exactly `k₀` in deep water (`k₀ h` from 10), `ω / √(g h)`
  * in the shallows.
  */
-export function dispersionWavenumber<T, B>(deep: T, depthMeters: T, arithmetic: SurfRefractionArithmetic<T, B>): T {
+export const dispersionWavenumber = <T, B>(deep: T, depthMeters: T, arithmetic: SurfRefractionArithmetic<T, B>): T => {
   const { add, subtract, multiply, divide, minimum, maximum, power, hyperbolicTangent, atLeast, select } = arithmetic
   const depth = maximum(depthMeters, SHALLOWEST_METERS)
   const deepProduct = minimum(multiply(deep, depth), DEEP_PRODUCT)
@@ -99,7 +99,7 @@ export function dispersionWavenumber<T, B>(deep: T, depthMeters: T, arithmetic: 
 }
 
 /** `dispersionWavenumber` on numbers. */
-export function dispersionWavenumberOf(deep: number, depthMeters: number): number {
+export const dispersionWavenumberOf = (deep: number, depthMeters: number): number => {
   return dispersionWavenumber(deep, depthMeters, numberSurfRefractionArithmetic)
 }
 
@@ -107,7 +107,7 @@ export function dispersionWavenumberOf(deep: number, depthMeters: number): numbe
  * How much the rays follow the phase rather than the swell's straight course, 0 to 1: 1 in the shallows, where waves
  * refract, 0 in water deeper than half the deep-water wavelength, where they do not feel the bottom.
  */
-export function surfRefractionShallowness<T, B>(deep: T, depthMeters: T, arithmetic: SurfRefractionArithmetic<T, B>): T {
+export const surfRefractionShallowness = <T, B>(deep: T, depthMeters: T, arithmetic: SurfRefractionArithmetic<T, B>): T => {
   const { add, subtract, multiply, minimum, maximum } = arithmetic
   // From a quarter (2π / k₀ / 4) to half the wavelength, as a smoothstep falling from 1 to 0: `h k₀ · 2/π − 1` runs 0 to 1.
   const ramp = minimum(maximum(subtract(multiply(multiply(depthMeters, deep), 2 / Math.PI), 1), 0), 1)
@@ -148,7 +148,7 @@ export interface SurfRefractionSample<T> {
  * is the upwind one, and the two-sided solution holds where both axes are upwind within a step of each other (the front
  * crosses the sample at a slant), the one-sided otherwise. A plane wave over deep water is exact under it, at any angle.
  */
-export function surfRefractionUpdate<T, B>(neighbours: SurfRefractionNeighbours<T>, sample: SurfRefractionSample<T>, arithmetic: SurfRefractionArithmetic<T, B>): { phase: T; lit: T } {
+export const surfRefractionUpdate = <T, B>(neighbours: SurfRefractionNeighbours<T>, sample: SurfRefractionSample<T>, arithmetic: SurfRefractionArithmetic<T, B>): { phase: T; lit: T } => {
   const { add, subtract, multiply, divide, minimum, maximum, absolute, squareRoot, atLeast, select } = arithmetic
   const { step, shallowness, planeStepX, planeStepY, directionX, directionY } = sample
   const west = subtract(neighbours.west, planeStepX)
@@ -179,7 +179,7 @@ export function surfRefractionUpdate<T, B>(neighbours: SurfRefractionNeighbours<
  * The share of the swell carried to a sample along a ray running `rayX`, `rayY`: the upwind neighbours' along each axis,
  * weighted by how much the ray runs along it (first-order upwind transport).
  */
-export function upwindTransport<T, B>(rayX: T, rayY: T, neighbours: SurfRefractionNeighbours<T>, arithmetic: SurfRefractionArithmetic<T, B>): T {
+export const upwindTransport = <T, B>(rayX: T, rayY: T, neighbours: SurfRefractionNeighbours<T>, arithmetic: SurfRefractionArithmetic<T, B>): T => {
   const { add, multiply, divide, absolute, atLeast, select } = arithmetic
   const weightX = absolute(rayX)
   const weightY = absolute(rayY)
@@ -193,7 +193,7 @@ export function upwindTransport<T, B>(rayX: T, rayY: T, neighbours: SurfRefracti
  * neighbours of an axis are reached, one-sided where one is, the swell's plane wave included. `here` and the neighbours
  * are phase deviations; `planeStepX`, `planeStepY` the plane wave's step (`k₀ h d`).
  */
-export function surfRefractionDirection<T, B>(here: T, neighbours: Pick<SurfRefractionNeighbours<T>, 'west' | 'east' | 'south' | 'north'>, planeStepX: T | number, planeStepY: T | number, arithmetic: SurfRefractionArithmetic<T, B>): [T, T] {
+export const surfRefractionDirection = <T, B>(here: T, neighbours: Pick<SurfRefractionNeighbours<T>, 'west' | 'east' | 'south' | 'north'>, planeStepX: T | number, planeStepY: T | number, arithmetic: SurfRefractionArithmetic<T, B>): [T, T] => {
   const { add, subtract, multiply, divide, maximum, squareRoot, atLeast, select } = arithmetic
   const reached = (value: T) => atLeast(multiply(value, -1), -SURF_REFRACTION_UNREACHED / 2)
   const axis = (before: T, after: T, planeStep: T | number) => {
@@ -243,7 +243,7 @@ export const SURF_REFRACTION_EDGE_TOLERANCE = 1e-6
  * `SURF_REFRACTION_EDGE_TOLERANCE` of running along an edge counts as along it, so a direction's rounding (2e-16 off
  * east) never closes one.
  */
-export function surfRefractionOpenEdges(directionX: number, directionY: number): [boolean, boolean, boolean, boolean] {
+export const surfRefractionOpenEdges = (directionX: number, directionY: number): [boolean, boolean, boolean, boolean] => {
   const tolerance = -SURF_REFRACTION_EDGE_TOLERANCE
   return [directionX >= tolerance, -directionX >= tolerance, directionY >= tolerance, -directionY >= tolerance]
 }
@@ -255,7 +255,7 @@ export function surfRefractionOpenEdges(directionX: number, directionY: number):
  * gradient of `k h` (`alongGradient`, `inwardGradient`: its differences along the edge and inwards); where the depth is
  * even, as along the edge, so the swell keeps its wavenumber along the edge. In deep water it is the swell's own, `k₀ h d`.
  */
-export function surfRefractionEdgeWave<T, B>(step: T, alongGradient: T, inwardGradient: T, planeStepAlong: T | number, planeStepInward: T | number, arithmetic: SurfRefractionArithmetic<T, B>): { along: T; inward: T } {
+export const surfRefractionEdgeWave = <T, B>(step: T, alongGradient: T, inwardGradient: T, planeStepAlong: T | number, planeStepInward: T | number, arithmetic: SurfRefractionArithmetic<T, B>): { along: T; inward: T } => {
   const { add, subtract, multiply, divide, maximum, squareRoot, atLeast, select } = arithmetic
   // Even depth leans the gradient inwards: the contours then run along the edge.
   const gradientAlong = alongGradient
@@ -283,7 +283,7 @@ export function surfRefractionEdgeWave<T, B>(step: T, alongGradient: T, inwardGr
  * be too early and run back in along the shallows. Unreached past land along the edge, until deep water again.
  * `deepStep` is `k₀ h`. Writes `phase` and `lit` (1 or 0) for each sample.
  */
-export function surfRefractionEdgeGhosts(
+export const surfRefractionEdgeGhosts = (
   step: ArrayLike<number>,
   inwardStep: ArrayLike<number>,
   deepStep: number,
@@ -291,7 +291,7 @@ export function surfRefractionEdgeGhosts(
   planeStepInward: number,
   phase: { [index: number]: number },
   lit: { [index: number]: number },
-): void {
+): void => {
   const count = step.length
   const forward = planeStepAlong >= 0
   const arithmetic = numberSurfRefractionArithmetic
@@ -332,7 +332,7 @@ export const SURF_REFRACTION_DEEP_SHARE = 1e-3
  * `tolerance`; `'jacobi'` runs `iterations` simultaneous updates, as the GPU's dispatches do at worst (its in-place
  * updates only converge faster).
  */
-export function solveSurfRefraction(grid: SurfRefractionGrid, { ordering = 'sweeps', iterations = 400, tolerance = 1e-10 }: { ordering?: 'sweeps' | 'jacobi'; iterations?: number; tolerance?: number } = {}): SurfRefractionSolution {
+export const solveSurfRefraction = (grid: SurfRefractionGrid, { ordering = 'sweeps', iterations = 400, tolerance = 1e-10 }: { ordering?: 'sweeps' | 'jacobi'; iterations?: number; tolerance?: number } = {}): SurfRefractionSolution => {
   const { columns, rows, sampleMeters, depthMeters, deepWavenumber, directionX, directionY } = grid
   const count = columns * rows
   const arithmetic = numberSurfRefractionArithmetic

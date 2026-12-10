@@ -15,12 +15,12 @@ interface BuiltLayer<S, L> {
  * releases the old layer, when the sources or `dependencies` change. `sourcesState` (the registry's `onChange` state) only
  * triggers the check; the sources come from the registry.
  */
-export function useSourcedLayer<S, L>(
+export const useSourcedLayer = <S, L>(
   registry: SourceList<S>,
   sourcesState: readonly S[],
   dependencies: DependencyList,
   build: (sources: readonly S[]) => { layer: L; release: () => void },
-): RefObject<BuiltLayer<S, L> | null> {
+): RefObject<BuiltLayer<S, L> | null> => {
   const built = useRef<BuiltLayer<S, L> | null>(null)
   useLayoutEffect(() => {
     const sources = registry.current()

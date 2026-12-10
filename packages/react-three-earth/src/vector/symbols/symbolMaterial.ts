@@ -140,7 +140,7 @@ export interface SymbolMeshUserData {
   symbolGlyphSlotBase?: number
 }
 
-function linearColor(name: string) {
+const linearColor = (name: string) => {
   const color = attribute<'vec4'>(name, 'vec4')
   return vec4(sRGBTransferEOTF(color.rgb) as unknown as Node<'vec3'>, color.a)
 }
@@ -149,7 +149,7 @@ function linearColor(name: string) {
  * Runs a plugin's `shade` when the renderer builds the shader. One that throws or returns no colour node falls back
  * to the standard look with an error naming the effect, rather than failing the frame for the whole map.
  */
-function shadeWithEffect(effect: SymbolEffectDefinition, inputs: SymbolEffectInputs): Node<'vec4'> {
+const shadeWithEffect = (effect: SymbolEffectDefinition, inputs: SymbolEffectInputs): Node<'vec4'> => {
   try {
     const color = effect.shade(inputs) as unknown
     if (color !== null && typeof color === 'object' && (color as { isNode?: boolean }).isNode === true) return color as Node<'vec4'>
@@ -169,7 +169,7 @@ function shadeWithEffect(effect: SymbolEffectDefinition, inputs: SymbolEffectInp
  * so labels keep their style colours under the exposure; `opacity` and `clipPlane` (its `screenClip`) are the imagery layer's. With `effect`, its
  * `shade` turns the distance into colour for text and SDF icons instead of the fill over its halo.
  */
-export function createSymbolMaterial(atlas: GlyphAtlasTexture, imageAtlas: ImageAtlasTexture, state: SymbolStateTexture, glyphState: SymbolStateTexture, viewportPixels: { value: Vector2 }, luminance: { value: number }, opacity: { readonly value: number } = { value: 1 }, effect: SymbolEffectDefinition | null = null, clipPlane: { readonly value: Vector3 } = { value: screenClipPlane(null) }, compilationGroup: BackgroundCompilationGroup | true = true): MeshBasicNodeMaterial {
+export const createSymbolMaterial = (atlas: GlyphAtlasTexture, imageAtlas: ImageAtlasTexture, state: SymbolStateTexture, glyphState: SymbolStateTexture, viewportPixels: { value: Vector2 }, luminance: { value: number }, opacity: { readonly value: number } = { value: 1 }, effect: SymbolEffectDefinition | null = null, clipPlane: { readonly value: Vector3 } = { value: screenClipPlane(null) }, compilationGroup: BackgroundCompilationGroup | true = true): MeshBasicNodeMaterial => {
   const material = new MeshBasicNodeMaterial({ transparent: true, blending: NormalBlending, depthTest: false, depthWrite: false, side: DoubleSide })
   material.name = effect === null ? 'MapStyleSymbols' : `MapStyleSymbols:${effect.name}`
   const viewport = uniform(viewportPixels.value).onRenderUpdate(() => viewportPixels.value) as unknown as Node<'vec2'>
@@ -240,7 +240,7 @@ export function createSymbolMaterial(atlas: GlyphAtlasTexture, imageAtlas: Image
 }
 
 /** The GPU mesh of one tile's labels. Positions hold each glyph corner around its anchor; the material places it. */
-export function createSymbolTileMesh(symbols: SymbolMesh, material: MeshBasicNodeMaterial): Mesh {
+export const createSymbolTileMesh = (symbols: SymbolMesh, material: MeshBasicNodeMaterial): Mesh => {
   const geometry = new BufferGeometry()
   const vertexCount = symbols.labelIndices.length
   const positions = new Float32Array(vertexCount * 3)

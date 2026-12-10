@@ -25,7 +25,7 @@ export interface PrecipitationProps extends PrecipitationOptions {
  * </Earth>
  * ```
  */
-export function Precipitation({ ref, name, order, standby, ...settings }: PrecipitationProps) {
+export const Precipitation = ({ ref, name, order, standby, ...settings }: PrecipitationProps) => {
   useScreenEffect(() => new PrecipitationImpl({ name, order, standby, ...settings }), PRECIPITATION_DEFAULTS, settings, ref)
   return null
 }
@@ -38,7 +38,7 @@ export interface LightningProps extends LightningOptions {
  * Flashes of lightning in the clouds, inside `<Earth>`: a `Lightning` effect while mounted. Spread
  * `useWeather(...).lightning` on it to follow a weather; `name`, `order` and `standby` are read once.
  */
-export function Lightning({ ref, name, order, standby, ...settings }: LightningProps) {
+export const Lightning = ({ ref, name, order, standby, ...settings }: LightningProps) => {
   useScreenEffect(() => new LightningImpl({ name, order, standby, ...settings }), LIGHTNING_DEFAULTS, settings, ref)
   return null
 }
@@ -51,7 +51,7 @@ export interface LensDropletsProps extends LensDropletsOptions {
  * Raindrops on the camera's lens, inside `<Earth>`: a `LensDroplets` effect while mounted. Spread
  * `useWeather(...).lensDroplets` on it to follow a weather; `name`, `order` and `standby` are read once.
  */
-export function LensDroplets({ ref, name, order, standby, ...settings }: LensDropletsProps) {
+export const LensDroplets = ({ ref, name, order, standby, ...settings }: LensDropletsProps) => {
   useScreenEffect(() => new LensDropletsImpl({ name, order, standby, ...settings }), LENS_DROPLETS_DEFAULTS, settings, ref)
   return null
 }

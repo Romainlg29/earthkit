@@ -25,7 +25,7 @@ const normalScratch = /*#__PURE__*/ new Vector3()
 const transmittanceScratch = /*#__PURE__*/ new Vector3()
 const opticalDepthScratch = /*#__PURE__*/ new Vector3()
 
-function smoothstep(edge0: number, edge1: number, value: number): number {
+const smoothstep = (edge0: number, edge1: number, value: number): number => {
   const t = Math.min(Math.max((value - edge0) / (edge1 - edge0), 0), 1)
   return t * t * (3 - 2 * t)
 }

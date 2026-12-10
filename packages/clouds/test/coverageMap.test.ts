@@ -49,7 +49,7 @@ class FakeMap extends CloudCoverageMap {
   }
 }
 
-function fakeContext(): PluginContext & { loading: Promise<unknown>[]; shadows: Set<string>; skyLayers: Set<string> } {
+const fakeContext = (): PluginContext & { loading: Promise<unknown>[]; shadows: Set<string>; skyLayers: Set<string> } => {
   const loading: Promise<unknown>[] = []
   const shadows = new Set<string>()
   const skyLayers = new Set<string>()

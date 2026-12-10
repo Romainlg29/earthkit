@@ -11,7 +11,7 @@ import { hashIntegers } from '@earthkit/scatter/placement'
 export type ExampleObject = 'conifer' | 'conifer far' | 'broadleaf' | 'rock'
 
 /** One of the example's objects, as a new geometry. */
-export function createExampleGeometry(kind: ExampleObject): BufferGeometry {
+export const createExampleGeometry = (kind: ExampleObject): BufferGeometry => {
   switch (kind) {
     case 'conifer':
       return createConiferGeometry()
@@ -27,7 +27,7 @@ export function createExampleGeometry(kind: ExampleObject): BufferGeometry {
 const TRUNK_COLOR = new Color(0x5a3d26)
 
 /** A spruce about 9 m high: a trunk under two stacked cones. */
-function createConiferGeometry(): BufferGeometry {
+const createConiferGeometry = (): BufferGeometry => {
   const trunk = new CylinderGeometry(0.18, 0.3, 2.4, 5, 1).translate(0, 1.2, 0)
   const lower = new ConeGeometry(2.2, 4.6, 7, 1).translate(0, 4.1, 0)
   const upper = new ConeGeometry(1.5, 3.8, 7, 1).translate(0, 6.9, 0)
@@ -39,7 +39,7 @@ function createConiferGeometry(): BufferGeometry {
 }
 
 /** The spruce's level of detail for afar: one cone over a stub of trunk, 14 triangles instead of about 50. */
-function createFarConiferGeometry(): BufferGeometry {
+const createFarConiferGeometry = (): BufferGeometry => {
   const trunk = new CylinderGeometry(0.3, 0.3, 2.4, 3, 1, true).translate(0, 1.2, 0)
   const crown = new ConeGeometry(2.1, 7.6, 4, 1, true).translate(0, 5.6, 0)
   return mergeColored([
@@ -49,7 +49,7 @@ function createFarConiferGeometry(): BufferGeometry {
 }
 
 /** A broadleaf tree about 8 m high: a trunk under a lumpy crown. */
-function createBroadleafGeometry(): BufferGeometry {
+const createBroadleafGeometry = (): BufferGeometry => {
   const trunk = new CylinderGeometry(0.22, 0.35, 3.2, 5, 1).translate(0, 1.6, 0)
   const crown = new IcosahedronGeometry(2.6, 1)
   displace(crown, 0.35, 7)
@@ -61,7 +61,7 @@ function createBroadleafGeometry(): BufferGeometry {
 }
 
 /** A boulder about 1.5 m across, sunk a little into the ground so it sits on slopes. */
-function createRockGeometry(): BufferGeometry {
+const createRockGeometry = (): BufferGeometry => {
   const rock = new IcosahedronGeometry(0.8, 1)
   displace(rock, 0.3, 3)
   rock.scale(1.1, 0.65, 0.9).translate(0, 0.2, 0)
@@ -69,7 +69,7 @@ function createRockGeometry(): BufferGeometry {
 }
 
 /** Moves each vertex along its direction from the centre by a hashed amount, the same for vertices at one place. */
-function displace(geometry: BufferGeometry, amount: number, seed: number): void {
+const displace = (geometry: BufferGeometry, amount: number, seed: number): void => {
   const positions = geometry.getAttribute('position') as BufferAttribute
   for (let index = 0; index < positions.count; index++) {
     const x = positions.getX(index)
@@ -83,7 +83,7 @@ function displace(geometry: BufferGeometry, amount: number, seed: number): void 
 }
 
 /** Merges parts, each painted one colour, into one non-indexed, flat-shaded geometry. */
-function mergeColored(parts: [BufferGeometry, Color][]): BufferGeometry {
+const mergeColored = (parts: [BufferGeometry, Color][]): BufferGeometry => {
   const prepared = parts.map(([part, color]) => {
     const flat = part.index === null ? part : part.toNonIndexed()
     flat.deleteAttribute('uv')

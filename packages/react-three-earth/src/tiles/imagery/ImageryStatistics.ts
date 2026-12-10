@@ -12,7 +12,7 @@ export interface ImageryFrameStatistics {
   mainThreadMilliseconds: number
 }
 
-function emptyFrame(): ImageryFrameStatistics {
+const emptyFrame = (): ImageryFrameStatistics => {
   return { tilesComposited: 0, compositionMilliseconds: 0, layerSetupMilliseconds: 0, tileSplittingMilliseconds: 0, mainThreadMilliseconds: 0 }
 }
 

@@ -38,7 +38,7 @@ const drawingBufferScratch = /*#__PURE__*/ new Vector2()
  * The exponents α of the sun's limb darkening, I(μ) = μ^α, at the channels' wavelengths: Hestroffer and Magnan's fit
  * (1998), α = -0.023 + 0.292 / λ in micrometres (0.41 at 680 nm, 0.51 at 550 nm, 0.64 at 440 nm).
  */
-function limbDarkeningExponents(wavelengthsNanometers: Vector3): Node<'vec3'> {
+const limbDarkeningExponents = (wavelengthsNanometers: Vector3): Node<'vec3'> => {
   const exponent = (nanometers: number) => -0.023 + 0.292 / (nanometers / 1000)
   return vec3(exponent(wavelengthsNanometers.x), exponent(wavelengthsNanometers.y), exponent(wavelengthsNanometers.z))
 }

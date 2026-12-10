@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { createFoliageMaterial, Scatter, type ScatterTileEvent } from '../src/index.js'
 import { createHarness, createTile, geometry, up } from './harness.js'
 
-function place() {
+const place = () => {
   const tile = createTile(300, 0)
   const harness = createHarness([tile])
   const scatter = new Scatter({ geometry, createWorker: null, name: 'trees', patchCoverage: 1, density: 1, spacingMeters: 40, maximumDistanceMeters: 20_000, scale: 1.5 })

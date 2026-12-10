@@ -173,7 +173,7 @@ interface Entry {
 
 const KIND_ORDER: Entry['kind'][] = ['Component', 'Hook', 'Class', 'Function', 'Constant', 'Interface', 'Type']
 
-function documentationOf(symbol: ts.Symbol): string {
+const documentationOf = (symbol: ts.Symbol): string => {
   const tags = symbol.getJsDocTags(checker)
   const parts = [ts.displayPartsToString(symbol.getDocumentationComment(checker)).trim()]
   const deprecated = tags.find((tag) => tag.name === 'deprecated')
@@ -187,12 +187,12 @@ function documentationOf(symbol: ts.Symbol): string {
 }
 
 /** The source text of a declaration without its leading doc comment. */
-function declarationText(declaration: ts.Node): string {
+const declarationText = (declaration: ts.Node): string => {
   const source = declaration.getSourceFile().text
   return source.slice(declaration.getStart(), declaration.getEnd()).replace(/^export\s+(declare\s+)?(default\s+)?/, '')
 }
 
-function isPublicMember(member: ts.ClassElement): boolean {
+const isPublicMember = (member: ts.ClassElement): boolean => {
   const flags = ts.getCombinedModifierFlags(member as ts.Declaration)
   // protected members are for subclasses; the extending guide covers them, the reference lists what an app calls
   if (flags & (ts.ModifierFlags.Private | ts.ModifierFlags.Protected)) return false
@@ -200,7 +200,7 @@ function isPublicMember(member: ts.ClassElement): boolean {
   return true
 }
 
-function classSignature(declaration: ts.ClassDeclaration, name: string): string {
+const classSignature = (declaration: ts.ClassDeclaration, name: string): string => {
   const heritage = declaration.heritageClauses?.map((clause) => clause.getText()).join(' ')
   const isAbstract = ts.getCombinedModifierFlags(declaration) & ts.ModifierFlags.Abstract
   const lines = [`${isAbstract ? 'abstract ' : ''}class ${name}${declaration.typeParameters ? `<${declaration.typeParameters.map((parameter) => parameter.getText()).join(', ')}>` : ''}${heritage ? ` ${heritage}` : ''} {`]
@@ -240,7 +240,7 @@ function classSignature(declaration: ts.ClassDeclaration, name: string): string 
 }
 
 /** `<T>(a: A, b?: B): R`, with a destructured parameter named `destructuredName` rather than spelled out. */
-function methodText(signature: ts.Signature, declaration: ts.Node, destructuredName = 'options', withReturnType = true): string {
+const methodText = (signature: ts.Signature, declaration: ts.Node, destructuredName = 'options', withReturnType = true): string => {
   const typeParameters = signature.typeParameters?.length
     ? `<${signature.typeParameters.map((parameter) => parameter.symbol.declarations?.[0]?.getText() ?? checker.typeToString(parameter)).join(', ')}>`
     : ''
@@ -256,11 +256,11 @@ function methodText(signature: ts.Signature, declaration: ts.Node, destructuredN
   return `${typeParameters}(${parameters.join(', ')}): ${checker.typeToString(signature.getReturnType(), declaration, typeFormat)}`
 }
 
-function parametersOf(signature: ts.Signature, declaration: ts.Node): string {
+const parametersOf = (signature: ts.Signature, declaration: ts.Node): string => {
   return methodText(signature, declaration, 'options', false)
 }
 
-function functionSignature(symbol: ts.Symbol, declaration: ts.Node, name: string, destructuredName: string): string {
+const functionSignature = (symbol: ts.Symbol, declaration: ts.Node, name: string, destructuredName: string): string => {
   const type = checker.getTypeOfSymbolAtLocation(symbol, declaration)
   const signatures = type.getCallSignatures()
   if (!signatures.length) return `const ${name}: ${checker.typeToString(type, declaration, typeFormat)}`
@@ -280,16 +280,16 @@ const GROUP_DESCRIPTIONS: Record<string, string> = {
   Other: 'Exports outside the main folders.',
 }
 
-function slugOf(group: string): string {
+const slugOf = (group: string): string => {
   return group.toLowerCase().replaceAll(/[^a-z]+/g, '-')
 }
 
 /** `memo(...)` and `forwardRef(...)` hold components. */
-function isWrappedComponent(node: ts.Expression): boolean {
+const isWrappedComponent = (node: ts.Expression): boolean => {
   return ts.isCallExpression(node) && /(^|\.)(memo|forwardRef)$/.test(node.expression.getText())
 }
 
-function groupOf(fileName: string, root: string): string {
+const groupOf = (fileName: string, root: string): string => {
   const relative = fileName.slice(root.length).replace(/^\/?src\//, '')
   const folder = relative.split('/')[0]
   const names: Record<string, string> = {
@@ -305,7 +305,7 @@ function groupOf(fileName: string, root: string): string {
   return (folder && names[folder]) || 'Other'
 }
 
-function describe(exported: ts.Symbol, entryFile: string, section: Section): Entry | undefined {
+const describe = (exported: ts.Symbol, entryFile: string, section: Section): Entry | undefined => {
   const symbol = exported.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(exported) : exported
   const declaration = symbol.declarations?.[0]
   if (!declaration) return undefined
@@ -352,7 +352,7 @@ function describe(exported: ts.Symbol, entryFile: string, section: Section): Ent
 }
 
 /** Keeps headings in the doc comments below the entry's own level. */
-function demoteHeadings(text: string): string {
+const demoteHeadings = (text: string): string => {
   let inFence = false
   return text
     .split('\n')
@@ -363,21 +363,21 @@ function demoteHeadings(text: string): string {
     .join('\n')
 }
 
-function entryLines(item: Entry, headingLevel: string): string[] {
+const entryLines = (item: Entry, headingLevel: string): string[] => {
   const lines = [`${headingLevel} ${item.name}`, '', `${item.kind} · [source](${item.sourceLink})`, '', '```ts', item.signature, '```', '']
   if (item.documentation) lines.push(demoteHeadings(item.documentation), '')
   return lines
 }
 
-function sortEntries(entries: Entry[]): Entry[] {
+const sortEntries = (entries: Entry[]): Entry[] => {
   return [...entries].sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || a.name.localeCompare(b.name))
 }
 
-function frontmatter(title: string, description: string, intro: string): string[] {
+const frontmatter = (title: string, description: string, intro: string): string[] => {
   return ['---', `title: ${title}`, `description: ${description}`, '---', '', intro, '']
 }
 
-function page(title: string, description: string, importPath: string, entries: Entry[]): string {
+const page = (title: string, description: string, importPath: string, entries: Entry[]): string => {
   const lines = frontmatter(title, description, `Import from \`${importPath}\`.`)
   for (const kind of KIND_ORDER) {
     const ofKind = sortEntries(entries.filter((item) => item.kind === kind))

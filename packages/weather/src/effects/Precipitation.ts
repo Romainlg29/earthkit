@@ -336,6 +336,6 @@ export class Precipitation extends ScreenEffect {
   }
 }
 
-function wrap(value: number): number {
+const wrap = (value: number): number => {
   return ((value % PATTERN_PERIOD_METERS) + PATTERN_PERIOD_METERS) % PATTERN_PERIOD_METERS
 }

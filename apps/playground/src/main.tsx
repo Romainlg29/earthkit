@@ -57,7 +57,7 @@ const galleryExample = (search: string): ExampleName | null => {
  * The gallery as one page: the sidebar opens another example in place (a new address, the back button returns), and
  * the example remounts with a canvas of its own.
  */
-function Gallery({ initial }: { initial: ExampleName }) {
+const Gallery = ({ initial }: { initial: ExampleName }) => {
   const [current, setCurrent] = useState(initial)
   useEffect(() => {
     const follow = () => {

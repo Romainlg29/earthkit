@@ -9,10 +9,10 @@
  * <Canvas renderer={{ forceWebGL: prefersWebGLBackend(), reversedDepthBuffer: true }}>
  * ```
  */
-export function prefersWebGLBackend(
+export const prefersWebGLBackend = (
   userAgent: string = globalThis.navigator?.userAgent ?? '',
   maximumTouchPoints: number = globalThis.navigator?.maxTouchPoints ?? 0,
-): boolean {
+): boolean => {
   // iOS: every browser is WebKit underneath, whatever its name.
   if (/\b(iPhone|iPad|iPod)\b/.test(userAgent)) return true
   // iPadOS reports a Mac by default; only the touch screen tells them apart.

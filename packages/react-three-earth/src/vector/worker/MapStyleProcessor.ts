@@ -1777,7 +1777,7 @@ export class MapStyleProcessor {
  * A gradient along one line of a tile: the line runs from progress `start` to `end` of the whole feature (geojson-vt's
  * clip metrics), so its colours continue across tiles.
  */
-function lineGradientAlong(line: readonly Point[], start: number, end: number, ramp: readonly Rgba[], opacity: number): LineGradient {
+const lineGradientAlong = (line: readonly Point[], start: number, end: number, ramp: readonly Rgba[], opacity: number): LineGradient => {
   let length = 0
   for (let index = 1; index < line.length; index++) length += Math.hypot(line[index]!.x - line[index - 1]!.x, line[index]!.y - line[index - 1]!.y)
   const span = end - start
@@ -1796,19 +1796,19 @@ const tileSerials = new WeakMap<VectorTileLike, number>()
 let nextTileSerial = 1
 
 /** A number naming a decoded tile, without keeping it alive. */
-function tileSerial(tile: VectorTileLike): number {
+const tileSerial = (tile: VectorTileLike): number => {
   let serial = tileSerials.get(tile)
   if (serial === undefined) tileSerials.set(tile, (serial = nextTileSerial++))
   return serial
 }
 
 /** The same key as `bucketKey` on the main thread. */
-function bucketKeyOf({ sourceId, x, y, z, zoom }: TileRequest): string {
+const bucketKeyOf = ({ sourceId, x, y, z, zoom }: TileRequest): string => {
   return `${zoom}/${z}/${x}/${y}/${sourceId}`
 }
 
 /** A query's `filter` option, compiled; null without one. Throws, stating the problem, when it does not compile. */
-function compileQueryFilter(filter: unknown): FeatureFilter | null {
+const compileQueryFilter = (filter: unknown): FeatureFilter | null => {
   if (filter === null || filter === undefined) return null
   try {
     return featureFilter(filter as never, 'filter')
@@ -1818,11 +1818,11 @@ function compileQueryFilter(filter: unknown): FeatureFilter | null {
 }
 
 /** A promoted id is usable when it is a number or a string, as in MapLibre. */
-function asFeatureId(value: unknown): string | number | undefined {
+const asFeatureId = (value: unknown): string | number | undefined => {
   return typeof value === 'number' || typeof value === 'string' ? value : undefined
 }
 
-function headersToRecord(headers: HeadersInit | undefined): Record<string, string> {
+const headersToRecord = (headers: HeadersInit | undefined): Record<string, string> => {
   if (headers === undefined) return {}
   if (headers instanceof Headers) return Object.fromEntries(headers.entries())
   if (Array.isArray(headers)) return Object.fromEntries(headers)
@@ -1830,7 +1830,7 @@ function headersToRecord(headers: HeadersInit | undefined): Record<string, strin
 }
 
 /** A symbol's `icon-image` id, or null without one. Legacy `{token}` strings substitute feature properties. */
-function symbolIcon(layer: CompiledStyleLayer, feature: StyleFeature, zoom: number): string | null {
+const symbolIcon = (layer: CompiledStyleLayer, feature: StyleFeature, zoom: number): string | null => {
   if (!layer.has('layout', 'icon-image')) return null
   const value = layer.evaluate<{ name: string } | string | undefined | null>('layout', 'icon-image', zoom, feature)
   let name = typeof value === 'string' ? value : value?.name
@@ -1840,12 +1840,12 @@ function symbolIcon(layer: CompiledStyleLayer, feature: StyleFeature, zoom: numb
 
 /** `icon-padding` as one width in pixels: the widest of its sides (a `Padding`, or a number in older specs). */
 type IconPadding = number | { values: number[] }
-export function iconPaddingPixels(padding: IconPadding): number {
+export const iconPaddingPixels = (padding: IconPadding): number => {
   return typeof padding === 'number' ? padding : Math.max(0, ...padding.values)
 }
 
 /** The image a `*-pattern` property names, or null when it is not set or empty. */
-function patternName(layer: CompiledStyleLayer, property: string, zoom: number, feature?: StyleFeature, state?: FeatureState): string | null {
+const patternName = (layer: CompiledStyleLayer, property: string, zoom: number, feature?: StyleFeature, state?: FeatureState): string | null => {
   if (!layer.has('paint', property)) return null
   const value = layer.evaluate<{ name: string } | string | undefined | null>('paint', property, zoom, feature, state)
   const name = typeof value === 'string' ? value : value?.name
@@ -1857,24 +1857,24 @@ function patternName(layer: CompiledStyleLayer, property: string, zoom: number, 
  * top-left corner so patterns continue across tiles. The tile's offset into the repeating image is reduced
  * here, in 64-bit, so 32-bit vertex coordinates stay small at any zoom.
  */
-export function planePatternMapping(rectangle: PatternRectangle, placement: TilePlacement, unitsPerPixel: number) {
+export const planePatternMapping = (rectangle: PatternRectangle, placement: TilePlacement, unitsPerPixel: number) => {
   const imagePixelsPerMapPixel = rectangle.pixelRatio
   const originX = positiveModulo(placement.x * placement.tileSizePixels * imagePixelsPerMapPixel, rectangle.width)
   const originY = positiveModulo(placement.y * placement.tileSizePixels * imagePixelsPerMapPixel, rectangle.height)
   return { kind: 'plane' as const, imagePixelsPerUnit: imagePixelsPerMapPixel / unitsPerPixel, originX, originY }
 }
 
-function positiveModulo(value: number, modulus: number): number {
+const positiveModulo = (value: number, modulus: number): number => {
   return ((value % modulus) + modulus) % modulus
 }
 
-function scaleGeometry(geometry: Point[][], factor: number): Point[][] {
+const scaleGeometry = (geometry: Point[][], factor: number): Point[][] => {
   if (factor === 1) return geometry
   return geometry.map(ring => ring.map(point => ({ x: point.x * factor, y: point.y * factor })))
 }
 
 /** Where a point-placed label goes: the point itself, the middle of a line, the centre of a polygon's box. */
-function representativePoint(type: VectorTileFeatureLike['type'], geometry: Point[][]): Point | null {
+const representativePoint = (type: VectorTileFeatureLike['type'], geometry: Point[][]): Point | null => {
   const first = geometry[0]
   if (first === undefined || first.length === 0) return null
   if (type === 1) return first[0]!
@@ -1904,7 +1904,7 @@ function representativePoint(type: VectorTileFeatureLike['type'], geometry: Poin
   return { x: (minimumX + maximumX) / 2, y: (minimumY + maximumY) / 2 }
 }
 
-function firstAnchor(layer: CompiledStyleLayer, zoom: number, feature: StyleFeature): TextAnchor {
+const firstAnchor = (layer: CompiledStyleLayer, zoom: number, feature: StyleFeature): TextAnchor => {
   if (layer.has('layout', 'text-variable-anchor')) {
     const anchors = layer.evaluate<TextAnchor[] | undefined>('layout', 'text-variable-anchor', zoom, feature)
     if (anchors !== undefined && anchors.length > 0) return anchors[0]!
@@ -1916,14 +1916,14 @@ function firstAnchor(layer: CompiledStyleLayer, zoom: number, feature: StyleFeat
  * Whether a point label lays its text out vertically: `text-writing-mode` lists `vertical` first. MapLibre falls back
  * to the next mode when the first collides; here the first mode is used.
  */
-function prefersVerticalText(layer: CompiledStyleLayer, zoom: number, feature: StyleFeature): boolean {
+const prefersVerticalText = (layer: CompiledStyleLayer, zoom: number, feature: StyleFeature): boolean => {
   if (!layer.has('layout', 'text-writing-mode')) return false
   const modes = layer.evaluate<string[] | undefined>('layout', 'text-writing-mode', zoom, feature)
   return modes?.[0] === 'vertical'
 }
 
 /** Replaces `{name}` with the feature's `name` property (empty when missing). */
-export function resolveTokens(text: string, properties: Record<string, unknown>): string {
+export const resolveTokens = (text: string, properties: Record<string, unknown>): string => {
   return text.replaceAll(/{([^{}]+)}/g, (_, key: string) => {
     const value = properties[key]
     return value === undefined || value === null ? '' : String(value)
@@ -1931,7 +1931,7 @@ export function resolveTokens(text: string, properties: Record<string, unknown>)
 }
 
 /** The layout property that orders a shape layer's features (`fill-sort-key`…), or null when the layer has none. */
-function shapeSortKeyProperty(layer: CompiledStyleLayer): string | null {
+const shapeSortKeyProperty = (layer: CompiledStyleLayer): string | null => {
   if (layer.type !== 'fill' && layer.type !== 'line' && layer.type !== 'circle') return null
   const property = `${layer.type}-sort-key`
   return layer.has('layout', property) ? property : null
@@ -1941,7 +1941,7 @@ function shapeSortKeyProperty(layer: CompiledStyleLayer): string | null {
  * A shape layer's `fill-translate`, `line-translate` or `circle-translate` at a zoom, in pixels right and down: [0, 0]
  * without one. Not data-driven in the style spec, so one value holds for every feature of the layer.
  */
-function shapeTranslatePixels(layer: CompiledStyleLayer, zoom: number): [number, number] {
+const shapeTranslatePixels = (layer: CompiledStyleLayer, zoom: number): [number, number] => {
   if (layer.type !== 'fill' && layer.type !== 'line' && layer.type !== 'circle') return [0, 0]
   const property = `${layer.type}-translate`
   if (!layer.has('paint', property)) return [0, 0]

@@ -11,7 +11,7 @@ class ProbeModel extends AtmosphereModel {
 }
 
 /** Every number held by a node graph, so a non-finite constant (which three writes into the shader as `NaN.0`) shows up. */
-function numbersIn(value: unknown, seen = new Set<unknown>(), found: number[] = []): number[] {
+const numbersIn = (value: unknown, seen = new Set<unknown>(), found: number[] = []): number[] => {
   if (typeof value === 'number') found.push(value)
   else if (value && typeof value === 'object' && !seen.has(value)) {
     seen.add(value)

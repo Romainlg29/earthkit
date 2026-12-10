@@ -24,7 +24,7 @@ const BESIDE_FACE_METERS = 1e-3
 const vertexFacesCache = new WeakMap<number[][][], number[][]>()
 
 /** The indices of the faces using each vertex of a mesh, computed once per faces array. */
-function meshVertexFaces(mesh: IndexedMesh): readonly (readonly number[])[] {
+const meshVertexFaces = (mesh: IndexedMesh): readonly (readonly number[])[] => {
   let map = vertexFacesCache.get(mesh.faces)
   if (map === undefined || map.length < mesh.vertices.length) {
     map = Array.from({ length: mesh.vertices.length }, () => [] as number[])
@@ -42,7 +42,7 @@ function meshVertexFaces(mesh: IndexedMesh): readonly (readonly number[])[] {
 }
 
 /** Each vertex index of a face once: its exterior ring, then its holes. */
-export function meshFaceVertices(mesh: IndexedMesh, faceIndex: number): number[] {
+export const meshFaceVertices = (mesh: IndexedMesh, faceIndex: number): number[] => {
   const face = mesh.faces[faceIndex]
   if (face === undefined) throw new Error(`meshFaceVertices: the mesh has no face ${faceIndex}; give an index below ${mesh.faces.length}.`)
   return [...new Set(face.flat())]
@@ -52,7 +52,7 @@ export function meshFaceVertices(mesh: IndexedMesh, faceIndex: number): number[]
  * The east-north-up frame at the middle of some vertices of a mesh (the mean of their longitudes, unwrapped, latitudes
  * and altitudes): the frame element edits measure their offsets and normals in.
  */
-export function meshElementFrame(mesh: IndexedMesh, vertexIndices: readonly number[]): LocalFrame {
+export const meshElementFrame = (mesh: IndexedMesh, vertexIndices: readonly number[]): LocalFrame => {
   if (vertexIndices.length === 0) throw new Error('meshElementFrame: give at least one vertex index.')
   const reference = mesh.vertices[vertexIndices[0]!]![0]!
   let longitude = 0
@@ -68,7 +68,7 @@ export function meshElementFrame(mesh: IndexedMesh, vertexIndices: readonly numb
   return new LocalFrame(longitude / count, latitude / count, altitude / count)
 }
 
-function toLocal(frame: LocalFrame, position: Position): LocalPoint {
+const toLocal = (frame: LocalFrame, position: Position): LocalPoint => {
   return frame.toLocal(position[0]!, position[1]!, position[2] ?? 0)
 }
 
@@ -76,7 +76,7 @@ function toLocal(frame: LocalFrame, position: Position): LocalPoint {
  * The outward unit normal of a face (its exterior ring counter-clockwise seen from outside, by the right-hand rule), in
  * `frame` (default: `meshElementFrame` of the face). [0, 0, 0] for a face without area.
  */
-export function meshFaceNormal(mesh: IndexedMesh, faceIndex: number, frame: LocalFrame = meshElementFrame(mesh, meshFaceVertices(mesh, faceIndex))): LocalPoint {
+export const meshFaceNormal = (mesh: IndexedMesh, faceIndex: number, frame: LocalFrame = meshElementFrame(mesh, meshFaceVertices(mesh, faceIndex))): LocalPoint => {
   const ring = mesh.faces[faceIndex]?.[0] ?? []
   const normal = newellNormal(ring.map(index => toLocal(frame, mesh.vertices[index]!)))
   const length = Math.hypot(normal[0], normal[1], normal[2])
@@ -84,7 +84,7 @@ export function meshFaceNormal(mesh: IndexedMesh, faceIndex: number, frame: Loca
 }
 
 /** The area of a face in square metres (its exterior less its holes). */
-export function meshFaceArea(mesh: IndexedMesh, faceIndex: number): number {
+export const meshFaceArea = (mesh: IndexedMesh, faceIndex: number): number => {
   const face = mesh.faces[faceIndex] ?? []
   const frame = meshElementFrame(mesh, meshFaceVertices(mesh, faceIndex))
   const normal = meshFaceNormal(mesh, faceIndex, frame)
@@ -98,12 +98,12 @@ export function meshFaceArea(mesh: IndexedMesh, faceIndex: number): number {
 }
 
 /** The points of a face in a frame, ring by ring. */
-function facePoints(vertices: readonly Position[], face: readonly number[][], frame: LocalFrame): LocalPoint[][] {
+const facePoints = (vertices: readonly Position[], face: readonly number[][], frame: LocalFrame): LocalPoint[][] => {
   return face.map(ring => ring.map(index => toLocal(frame, vertices[index]!)))
 }
 
 /** How far the points of a face stray from the plane through their exterior's middle across its normal, in metres. */
-function planarityDeviation(points: readonly LocalPoint[][]): number {
+const planarityDeviation = (points: readonly LocalPoint[][]): number => {
   const exterior = points[0] ?? []
   const normal = newellNormal(exterior)
   const length = Math.hypot(normal[0], normal[1], normal[2])
@@ -121,7 +121,7 @@ function planarityDeviation(points: readonly LocalPoint[][]): number {
 }
 
 /** The largest distance between the exterior points of a face, roughly: its bounding box's diagonal. */
-function faceSize(points: readonly LocalPoint[][]): number {
+const faceSize = (points: readonly LocalPoint[][]): number => {
   const minimum = [Infinity, Infinity, Infinity]
   const maximum = [-Infinity, -Infinity, -Infinity]
   for (const point of points[0] ?? []) {
@@ -137,12 +137,12 @@ function faceSize(points: readonly LocalPoint[][]): number {
  * The triangles of a face (its holes left out), as vertex index triples wound like the face: counter-clockwise seen
  * from outside. Measured in `frame` (default: the face's own), across the face's normal.
  */
-export function meshFaceTriangles(mesh: IndexedMesh, faceIndex: number, frame?: LocalFrame): Array<[number, number, number]> {
+export const meshFaceTriangles = (mesh: IndexedMesh, faceIndex: number, frame?: LocalFrame): Array<[number, number, number]> => {
   const face = mesh.faces[faceIndex] ?? []
   return triangulateFace(mesh.vertices, face, frame ?? meshElementFrame(mesh, meshFaceVertices(mesh, faceIndex)))
 }
 
-function triangulateFace(vertices: readonly Position[], face: readonly number[][], frame: LocalFrame): Array<[number, number, number]> {
+const triangulateFace = (vertices: readonly Position[], face: readonly number[][], frame: LocalFrame): Array<[number, number, number]> => {
   const points = facePoints(vertices, face, frame)
   const normal = newellNormal(points[0] ?? [])
   const length = Math.hypot(normal[0], normal[1], normal[2])
@@ -184,7 +184,7 @@ function triangulateFace(vertices: readonly Position[], face: readonly number[][
  * too, and when no face is split the result shares the input's `faces` array. Only the faces using the moved vertices
  * are visited.
  */
-export function moveMeshVertices(mesh: IndexedMesh, vertexIndices: readonly number[], offset: readonly [number, number, number], frame?: LocalFrame): IndexedMesh {
+export const moveMeshVertices = (mesh: IndexedMesh, vertexIndices: readonly number[], offset: readonly [number, number, number], frame?: LocalFrame): IndexedMesh => {
   if (!offset.every(Number.isFinite)) throw new Error(`moveMeshVertices: the offset is ${offset.join(', ')}; give finite metres east, north and up.`)
   for (const index of vertexIndices) {
     if (mesh.vertices[index] === undefined) throw new Error(`moveMeshVertices: the mesh has no vertex ${index}; give indices below ${mesh.vertices.length}.`)
@@ -227,7 +227,7 @@ export function moveMeshVertices(mesh: IndexedMesh, vertexIndices: readonly numb
 }
 
 /** The vertices joined by an edge to a face's vertices, outside the face. */
-function neighboursOfFace(mesh: IndexedMesh, faceIndex: number): Set<number> {
+const neighboursOfFace = (mesh: IndexedMesh, faceIndex: number): Set<number> => {
   const inFace = new Set(meshFaceVertices(mesh, faceIndex))
   const neighbours = new Set<number>()
   const faces = new Set<number>()
@@ -252,7 +252,7 @@ function neighboursOfFace(mesh: IndexedMesh, faceIndex: number): Set<number> {
  * to it behind it (a box's bottom), so the solid never turns inside out; already that close, it stays. Pulled out, it
  * goes the whole way.
  */
-export function pushMeshFace(mesh: IndexedMesh, faceIndex: number, distanceMeters: number, minimumGapMeters = 0.01): IndexedMesh {
+export const pushMeshFace = (mesh: IndexedMesh, faceIndex: number, distanceMeters: number, minimumGapMeters = 0.01): IndexedMesh => {
   if (!Number.isFinite(distanceMeters)) throw new Error(`pushMeshFace: distanceMeters is ${distanceMeters}; give a finite number of metres.`)
   const indices = meshFaceVertices(mesh, faceIndex)
   const frame = meshElementFrame(mesh, indices)
@@ -281,7 +281,7 @@ export function pushMeshFace(mesh: IndexedMesh, faceIndex: number, distanceMeter
  * face outwards. The moved face keeps its index (pick it again to push it further); the walls come after the last
  * face, and the new vertices after the last vertex.
  */
-export function extrudeMeshFace(mesh: IndexedMesh, faceIndex: number, distanceMeters: number): IndexedMesh {
+export const extrudeMeshFace = (mesh: IndexedMesh, faceIndex: number, distanceMeters: number): IndexedMesh => {
   if (!Number.isFinite(distanceMeters) || distanceMeters === 0) {
     throw new Error(`extrudeMeshFace: distanceMeters is ${distanceMeters}; give a finite number of metres other than 0 (negative extrudes inwards).`)
   }
@@ -316,7 +316,7 @@ export function extrudeMeshFace(mesh: IndexedMesh, faceIndex: number, distanceMe
  * to face outwards. Edges between two of the faces get no wall, and vertices inside the region move in place. The faces
  * keep their indices; the walls come after the last face, and the outline's new vertices after the last vertex. One face is `extrudeMeshFace`.
  */
-export function extrudeMeshFaces(mesh: IndexedMesh, faceIndices: readonly number[], distanceMeters: number): IndexedMesh {
+export const extrudeMeshFaces = (mesh: IndexedMesh, faceIndices: readonly number[], distanceMeters: number): IndexedMesh => {
   if (!Number.isFinite(distanceMeters) || distanceMeters === 0) {
     throw new Error(`extrudeMeshFaces: distanceMeters is ${distanceMeters}; give a finite number of metres other than 0 (negative extrudes inwards).`)
   }
@@ -380,7 +380,7 @@ export function extrudeMeshFaces(mesh: IndexedMesh, faceIndices: readonly number
  * its first vertex to its second. Returns the mesh and the copied edges, in the order given (the new vertices come after
  * the last vertex, the new faces after the last face).
  */
-export function extrudeMeshEdges(mesh: IndexedMesh, edges: ReadonlyArray<readonly [number, number]>, offset: readonly [number, number, number], frame?: LocalFrame): { mesh: IndexedMesh; edges: Array<[number, number]> } {
+export const extrudeMeshEdges = (mesh: IndexedMesh, edges: ReadonlyArray<readonly [number, number]>, offset: readonly [number, number, number], frame?: LocalFrame): { mesh: IndexedMesh; edges: Array<[number, number]> } => {
   if (!offset.every(Number.isFinite) || offset.every(value => value === 0)) {
     throw new Error(`extrudeMeshEdges: the offset is ${offset.join(', ')}; give finite metres east, north and up, not all 0.`)
   }
@@ -409,19 +409,19 @@ export function extrudeMeshEdges(mesh: IndexedMesh, edges: ReadonlyArray<readonl
   return { mesh: { vertices, faces }, edges: copied }
 }
 
-function cross(a: LocalPoint, b: LocalPoint): LocalPoint {
+const cross = (a: LocalPoint, b: LocalPoint): LocalPoint => {
   return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 }
 
-function dot(a: LocalPoint, b: LocalPoint): number {
+const dot = (a: LocalPoint, b: LocalPoint): number => {
   return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
-function subtract(a: LocalPoint, b: LocalPoint): LocalPoint {
+const subtract = (a: LocalPoint, b: LocalPoint): LocalPoint => {
   return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
 
-function normalize(a: LocalPoint): LocalPoint {
+const normalize = (a: LocalPoint): LocalPoint => {
   const length = Math.hypot(a[0], a[1], a[2])
   return [a[0] / length, a[1] / length, a[2] / length]
 }

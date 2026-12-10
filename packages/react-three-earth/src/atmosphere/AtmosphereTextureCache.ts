@@ -33,7 +33,7 @@ const AGE_INDEX = 'storedAtMilliseconds'
  * The identity of a set of lookup textures: every parameter (sizes included), the scattering texture's
  * storage type and the precomputation version. Plain JSON, so it is stable across sessions.
  */
-export function createAtmosphereCacheKey(parameters: AtmosphereParameters, scatteringHalfFloat: boolean): string {
+export const createAtmosphereCacheKey = (parameters: AtmosphereParameters, scatteringHalfFloat: boolean): string => {
   // 'iterated' is left out, so that its textures cached before the setting existed (the same ones) still match.
   const { multipleScattering, ...rest } = parameters
   const keyed = multipleScattering === 'iterated' ? rest : parameters
@@ -41,7 +41,7 @@ export function createAtmosphereCacheKey(parameters: AtmosphereParameters, scatt
 }
 
 /** A copy with object keys sorted at every level, so that key order never changes the JSON. */
-function sortKeys(value: unknown): unknown {
+const sortKeys = (value: unknown): unknown => {
   if (Array.isArray(value)) return value.map(sortKeys)
   if (value === null || typeof value !== 'object') return value
   const result: Record<string, unknown> = {}
@@ -50,7 +50,7 @@ function sortKeys(value: unknown): unknown {
 }
 
 /** FNV-1a hash of a string, as 8 hex digits: a short fingerprint, not a security measure. */
-export function hashString(text: string): string {
+export const hashString = (text: string): string => {
   let hash = 0x811c9dc5
   for (let index = 0; index < text.length; index++) {
     hash ^= text.charCodeAt(index)
@@ -59,14 +59,14 @@ export function hashString(text: string): string {
   return (hash >>> 0).toString(16).padStart(8, '0')
 }
 
-function promisify<Result>(request: IDBRequest<Result>): Promise<Result> {
+const promisify = <Result>(request: IDBRequest<Result>): Promise<Result> => {
   return new Promise((resolve, reject) => {
     request.onsuccess = () => resolve(request.result)
     request.onerror = () => reject(request.error)
   })
 }
 
-function transactionDone(transaction: IDBTransaction): Promise<void> {
+const transactionDone = (transaction: IDBTransaction): Promise<void> => {
   return new Promise((resolve, reject) => {
     transaction.oncomplete = () => resolve()
     transaction.onerror = () => reject(transaction.error)

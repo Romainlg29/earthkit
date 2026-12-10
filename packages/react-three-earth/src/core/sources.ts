@@ -1010,12 +1010,12 @@ export class MapStyleSource extends AttributionTracker implements ImagerySource 
   }
 }
 
-function isStyleLayer(layer: object): layer is StyleLayer {
+const isStyleLayer = (layer: object): layer is StyleLayer => {
   return typeof (layer as Partial<StyleLayer>).addTo === 'function' && typeof (layer as Partial<StyleLayer>).toSpecification === 'function'
-}
+};
 
 /** Image changes cut short by `dispose` are expected; anything else is worth a warning. */
-function warnUnlessAborted(error: unknown): void {
+const warnUnlessAborted = (error: unknown): void => {
   if ((error as Error | undefined)?.name === 'AbortError') return
   console.warn(`MapStyleSource: an image change failed; call updateImage again to retry. ${(error as Error).message}`)
-}
+};

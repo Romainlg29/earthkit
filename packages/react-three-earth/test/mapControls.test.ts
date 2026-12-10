@@ -89,7 +89,7 @@ describe('resolveLocale', () => {
 })
 
 /** The parts of an Earth that controls read: events, a camera with a view, and the view mode. */
-function createFakeEarth() {
+const createFakeEarth = () => {
   const earth = new EventDispatcher() as unknown as Record<string, unknown> & EventDispatcher<Record<string, unknown>>
   const state = { zoom: 5, headingDegrees: 0, pitchDegrees: -90, animating: false }
   const zoomTo = vi.fn((zoom: number) => {
@@ -119,7 +119,7 @@ function createFakeEarth() {
   return { earth: earth as unknown as Earth & { view: { mode: string }; setView: ReturnType<typeof vi.fn> }, state, camera }
 }
 
-function setup() {
+const setup = () => {
   const container = document.createElement('div')
   document.body.append(container)
   return { container, ...createFakeEarth() }
@@ -308,7 +308,7 @@ describe('FullscreenControl', () => {
 })
 
 describe('GeolocateControl', () => {
-  function stubGeolocation() {
+  const stubGeolocation = () => {
     const watchers: Array<{ success: PositionCallback; error: PositionErrorCallback }> = []
     const geolocation = {
       getCurrentPosition: vi.fn((success: PositionCallback, error: PositionErrorCallback) => watchers.push({ success, error })),
@@ -324,7 +324,7 @@ describe('GeolocateControl', () => {
     return { geolocation, watchers, position }
   }
 
-  function geolocateSetup(trackUser = false) {
+  const geolocateSetup = (trackUser = false) => {
     const fake = setup()
     const geolocate = new GeolocateControl({ earth: fake.earth, container: fake.container, trackUser })
     const unsubscribe = geolocate.subscribe(() => {})
@@ -440,7 +440,7 @@ describe('GeolocateControl', () => {
 })
 
 describe('AttributionControl', () => {
-  function attributionSetup(credits: string[], widthPixels: number) {
+  const attributionSetup = (credits: string[], widthPixels: number) => {
     const fake = setup()
     Object.defineProperty(fake.container, 'clientWidth', { value: widthPixels, configurable: true })
     const earth = fake.earth as unknown as Earth & { getAttributions: () => string[] }

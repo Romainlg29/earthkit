@@ -220,7 +220,7 @@ export class GpuCulling {
 }
 
 /** Whether a renderer can cull on the GPU: WebGPU, initialised, with indirect draws that start past the first instance. */
-export function supportsGpuCulling(renderer: WebGPURenderer | undefined): boolean {
+export const supportsGpuCulling = (renderer: WebGPURenderer | undefined): boolean => {
   if (renderer === undefined || !renderer.hasInitialized()) return false
   const backend = renderer.backend as { isWebGPUBackend?: boolean }
   // Not under a velocity output (temporal anti-aliasing, motion blur): three would copy each mesh's whole pooled
@@ -230,7 +230,7 @@ export function supportsGpuCulling(renderer: WebGPURenderer | undefined): boolea
   return backend.isWebGPUBackend === true && renderer.hasFeature('indirect-first-instance')
 }
 
-function sameLayout(first: CullingLayout, second: CullingLayout): boolean {
+const sameLayout = (first: CullingLayout, second: CullingLayout): boolean => {
   return (
     first.impostor === second.impostor &&
     first.shadow === second.shadow &&
@@ -764,6 +764,6 @@ export class CullingPool {
   }
 }
 
-function vec4Of(x: number, y: number, z: number, w: number): Node<'vec4'> {
+const vec4Of = (x: number, y: number, z: number, w: number): Node<'vec4'> => {
   return vec4(x, y, z, w) as unknown as Node<'vec4'>
 }

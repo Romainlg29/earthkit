@@ -23,7 +23,7 @@ export interface AttributionControlResult extends AttributionControlState {
  * The credits of the sources inside `<Earth>`, headless: the vanilla `AttributionControl`'s entries (text and safe
  * links) and compact mode. Render each entry's segments as text and `<a href>` elements, never as HTML.
  */
-export function useAttributionControl(options: UseAttributionControlOptions = {}): AttributionControlResult {
+export const useAttributionControl = (options: UseAttributionControlOptions = {}): AttributionControlResult => {
   const earth = useEarth()
   const { container, compact, customAttribution, locale } = options
   const parent = useControlsContainer(container) ?? undefined
@@ -44,7 +44,7 @@ export function useAttributionControl(options: UseAttributionControlOptions = {}
 }
 
 /** The credits as text and links, `separator` between entries. */
-export function AttributionText({ entries, separator = ' | ' }: { entries: AttributionControlState['entries']; separator?: string }) {
+export const AttributionText = ({ entries, separator = ' | ' }: { entries: AttributionControlState['entries']; separator?: string }) => {
   return (
     <>
       {entries.map((entry, index) => (
@@ -77,7 +77,7 @@ export interface AttributionControlProps extends UseAttributionControlOptions {
  * (`.earthkit-attribution-text`) and, in compact mode, an "ⓘ" toggle (`.earthkit-attribution-toggle`).
  * No CSS ships: place and style it with `className`. For markup of your own, use `useAttributionControl`.
  */
-export function AttributionControl({ className, style, container, ...options }: AttributionControlProps) {
+export const AttributionControl = ({ className, style, container, ...options }: AttributionControlProps) => {
   return (
     <Controls className={className === undefined ? 'earthkit-attribution' : `earthkit-attribution ${className}`} style={style} container={container}>
       <AttributionContent {...options} container={container} />
@@ -85,7 +85,7 @@ export function AttributionControl({ className, style, container, ...options }: 
   )
 }
 
-function AttributionContent(options: UseAttributionControlOptions) {
+const AttributionContent = (options: UseAttributionControlOptions) => {
   const attribution = useAttributionControl(options)
   return (
     <div {...attribution.groupProps}>

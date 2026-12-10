@@ -23,7 +23,7 @@ const WIDTH_PIXELS = 800
 const HEIGHT_PIXELS = 600
 const renderer = { getSize: (target: { set(x: number, y: number): void }) => target.set(WIDTH_PIXELS, HEIGHT_PIXELS) } as unknown as WebGPURenderer
 
-function createMap() {
+const createMap = () => {
   const earth = new Earth()
   const camera = new PerspectiveCamera(60, WIDTH_PIXELS / HEIGHT_PIXELS, 1, 1e8)
   const container = document.createElement('div')
@@ -40,12 +40,12 @@ afterEach(() => {
 })
 
 /** A terrain with no tiles: raycasts find nothing, but markers following it still spend their budget. */
-function withEmptyTerrain(earth: Earth): void {
+const withEmptyTerrain = (earth: Earth): void => {
   ;(earth as unknown as { terrain: object }).terrain = { object: new Group(), loading: false, sampleElevation: () => null, update() {}, dispose() {} }
 }
 
 /** Runs earth.update with the clock moved on by a 60 fps frame each time. */
-function frames(earth: Earth, camera: PerspectiveCamera, count: number, move: (frame: number) => void = () => {}) {
+const frames = (earth: Earth, camera: PerspectiveCamera, count: number, move: (frame: number) => void = () => {}) => {
   let now = performance.now()
   const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
   for (let frame = 0; frame < count; frame++) {

@@ -31,7 +31,7 @@ declare global {
   }
 }
 
-function toFloats(data: ArrayBufferView, texture: Texture): Float32Array {
+const toFloats = (data: ArrayBufferView, texture: Texture): Float32Array => {
   if (texture.type !== HalfFloatType) return new Float32Array(data.buffer, data.byteOffset, data.byteLength / 4)
   const halves = new Uint16Array(data.buffer, data.byteOffset, data.byteLength / 2)
   const floats = new Float32Array(halves.length)
@@ -39,7 +39,7 @@ function toFloats(data: ArrayBufferView, texture: Texture): Float32Array {
   return floats
 }
 
-async function fingerprint(renderer: WebGPURenderer, texture: Texture): Promise<TextureFingerprint> {
+const fingerprint = async (renderer: WebGPURenderer, texture: Texture): Promise<TextureFingerprint> => {
   const target = (texture as Texture & { renderTarget: RenderTarget & { depth?: number } }).renderTarget
   const { width, height } = target
   const depth = target.depth ?? 1
@@ -64,7 +64,7 @@ async function fingerprint(renderer: WebGPURenderer, texture: Texture): Promise<
   return { sums, nonFinite, samples }
 }
 
-async function run(): Promise<AtmosphereTestResult> {
+const run = async (): Promise<AtmosphereTestResult> => {
   const params = new URLSearchParams(location.search)
   const renderer = new WebGPURenderer({ forceWebGL: params.has('webgl'), reversedDepthBuffer: true })
   await renderer.init()
@@ -110,7 +110,7 @@ async function run(): Promise<AtmosphereTestResult> {
 }
 
 /** Generates the atmosphere's lookup textures alone and publishes their fingerprints on `window.atmosphereTest`. */
-export function AtmosphereTest() {
+export const AtmosphereTest = () => {
   useEffect(() => {
     run().then(
       result => (window.atmosphereTest = result),

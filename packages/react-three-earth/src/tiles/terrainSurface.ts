@@ -57,7 +57,7 @@ export const terrainAspectDegrees: Node<'float'> = terrainAspectRadians.mul(180 
  * in ECEF, any length) projected on the east and north axes at the vertex's geodetic position. A zero normal (a mesh
  * without normals) is taken as flat ground.
  */
-export function writeTerrainSurface(
+export const writeTerrainSurface = (
   target: Float32Array,
   index: number,
   longitudeRadians: number,
@@ -66,7 +66,7 @@ export function writeTerrainSurface(
   normalX: number,
   normalY: number,
   normalZ: number,
-): void {
+): void => {
   const length = Math.hypot(normalX, normalY, normalZ)
   target[index * 3] = heightMeters
   if (length === 0) {

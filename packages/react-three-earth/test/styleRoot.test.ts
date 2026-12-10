@@ -10,7 +10,7 @@ import { readStyleRoot } from '../src/vector/styleRoot.js'
 
 const BASE_URL = 'https://maps.test/styles/style.json'
 
-function style(root: Record<string, unknown> = {}): StyleSpecification {
+const style = (root: Record<string, unknown> = {}): StyleSpecification => {
   return {
     version: 8,
     sources: {
@@ -99,11 +99,11 @@ describe('readStyleRoot', () => {
 describe('Earth following a style root', () => {
   afterEach(() => vi.restoreAllMocks())
 
-  function styleSource(root: Record<string, unknown>) {
+  const styleSource = (root: Record<string, unknown>) => {
     return new MapStyleSource({ style: style(root), baseUrl: BASE_URL, createWorker: null })
   }
 
-  async function loaded(source: MapStyleSource): Promise<void> {
+  const loaded = async (source: MapStyleSource): Promise<void> => {
     await vi.waitFor(() => expect(source.getStyle()).not.toBeNull())
     await Promise.resolve()
   }

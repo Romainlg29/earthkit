@@ -32,7 +32,7 @@ export interface ScatterCandidate {
 }
 
 /** A 32-bit hash of up to four integers (a mix of murmur3's finaliser), as an unsigned integer. */
-export function hashIntegers(a: number, b: number, c: number, d: number): number {
+export const hashIntegers = (a: number, b: number, c: number, d: number): number => {
   let hash = Math.imul(a | 0, 0x9e3779b1) ^ Math.imul(b | 0, 0x85ebca77) ^ Math.imul(c | 0, 0xc2b2ae3d) ^ Math.imul(d | 0, 0x27d4eb2f)
   hash ^= hash >>> 16
   hash = Math.imul(hash, 0x85ebca6b)
@@ -43,17 +43,17 @@ export function hashIntegers(a: number, b: number, c: number, d: number): number
 }
 
 /** A random number in [0, 1) seeded by a cell and a purpose (`salt`). */
-export function cellRandom(column: number, row: number, seed: number, salt: number): number {
+export const cellRandom = (column: number, row: number, seed: number, salt: number): number => {
   return hashIntegers(column, row, seed + Math.imul(salt, 0x632be5ab), salt ^ 0x5bd1e995) / 4_294_967_296
 }
 
 /** Which of its four children a block of `level` picks: bit 0 is the column, bit 1 the row. */
-function chosenChild(level: number, blockColumn: number, blockRow: number, seed: number): number {
+const chosenChild = (level: number, blockColumn: number, blockRow: number, seed: number): number => {
   return hashIntegers(blockColumn, blockRow, seed, level * 0x1000193) & 3
 }
 
 /** The cell a block of `level` chose, as [column, row]. */
-export function chosenCell(level: number, blockColumn: number, blockRow: number, seed: number): [number, number] {
+export const chosenCell = (level: number, blockColumn: number, blockRow: number, seed: number): [number, number] => {
   let column = blockColumn
   let row = blockRow
   for (let current = level; current >= 1; current--) {
@@ -68,7 +68,7 @@ export function chosenCell(level: number, blockColumn: number, blockRow: number,
  * The highest level, from `knownLevel` up to `MAXIMUM_SCATTER_LEVEL`, whose block chose the cell, given that the block
  * of `knownLevel` did. Columns and rows may be negative: `>>` floors.
  */
-export function cellLevel(column: number, row: number, knownLevel: number, seed: number): number {
+export const cellLevel = (column: number, row: number, knownLevel: number, seed: number): number => {
   let level = knownLevel
   for (let next = knownLevel + 1; next <= MAXIMUM_SCATTER_LEVEL; next++) {
     const shift = next - 1
@@ -80,7 +80,7 @@ export function cellLevel(column: number, row: number, knownLevel: number, seed:
 }
 
 /** A cell's size, as an angle in radians, for a spacing between objects in metres. */
-export function cellSizeRadians(spacingMeters: number): number {
+export const cellSizeRadians = (spacingMeters: number): number => {
   return spacingMeters / EARTH_MEAN_RADIUS_METERS
 }
 
@@ -88,7 +88,7 @@ export function cellSizeRadians(spacingMeters: number): number {
  * The lowest block level at which a region holds at most `maximumCount` cells: the level a tile walks so its cost stays
  * bounded. Regions are in radians (west, south, east, north).
  */
-export function startLevelForRegion(west: number, south: number, east: number, north: number, spacingMeters: number, maximumCount: number): number {
+export const startLevelForRegion = (west: number, south: number, east: number, north: number, spacingMeters: number, maximumCount: number): number => {
   const cell = cellSizeRadians(spacingMeters)
   const cells = ((east - west) / cell) * ((north - south) / cell)
   if (!(cells > maximumCount)) return 0
@@ -101,6 +101,7 @@ export function startLevelForRegion(west: number, south: number, east: number, n
  * neighbouring tiles never both place an object. Cells shrink east to west towards the poles (the grid is over
  * longitude): some are dropped there, by the cosine of their latitude, to keep the density per square metre.
  */
+// oxlint-disable-next-line func-style -- generators cannot be arrows
 export function* regionCandidates(
   west: number,
   south: number,
@@ -135,7 +136,7 @@ export function* regionCandidates(
 }
 
 /** Smooth value noise at a point (in noise cells), in [0, 1]. */
-export function valueNoise(x: number, y: number, seed: number): number {
+export const valueNoise = (x: number, y: number, seed: number): number => {
   const column = Math.floor(x)
   const row = Math.floor(y)
   const fractionX = x - column
@@ -156,7 +157,7 @@ export function valueNoise(x: number, y: number, seed: number): number {
  * 1 inside a patch, 0 outside, with a short soft edge. `coverage` is about the share of the ground inside patches;
  * at 1 everything is.
  */
-export function patchWeight(longitudeRadians: number, latitudeRadians: number, coverage: number, patchSizeMeters: number, seed: number): number {
+export const patchWeight = (longitudeRadians: number, latitudeRadians: number, coverage: number, patchSizeMeters: number, seed: number): number => {
   if (coverage >= 1) return 1
   if (coverage <= 0) return 0
   // A value noise feature (a bump or a dip) is about half a cell across: cells twice the patch size.
@@ -170,7 +171,7 @@ export function patchWeight(longitudeRadians: number, latitudeRadians: number, c
   return smoothstep(threshold - 0.02, threshold + 0.02, noise)
 }
 
-function smoothstep(edge0: number, edge1: number, value: number): number {
+const smoothstep = (edge0: number, edge1: number, value: number): number => {
   const t = Math.min(1, Math.max(0, (value - edge0) / (edge1 - edge0)))
   return t * t * (3 - 2 * t)
 }
@@ -179,7 +180,7 @@ function smoothstep(edge0: number, edge1: number, value: number): number {
  * The share of a tile's objects (sorted by `rank` from high to low) that show at a distance, as a count: those whose rank
  * is at least log2(distance / fullDensityDistance). `ranks` must be sorted in decreasing order.
  */
-export function visibleCount(ranks: Float32Array, count: number, distanceMeters: number, fullDensityDistanceMeters: number): number {
+export const visibleCount = (ranks: Float32Array, count: number, distanceMeters: number, fullDensityDistanceMeters: number): number => {
   if (distanceMeters <= fullDensityDistanceMeters) return count
   const minimumRank = Math.log2(distanceMeters / fullDensityDistanceMeters)
   // The first index whose rank falls below the minimum.

@@ -62,13 +62,13 @@ export class LocalFrame {
 
 const scratchEarthCentered = new Float64Array(3)
 
-function earthCentered(longitude: number, latitude: number, heightMeters: number): [number, number, number] {
+const earthCentered = (longitude: number, latitude: number, heightMeters: number): [number, number, number] => {
   geodeticToEarthCentered(longitude, latitude, heightMeters, scratchEarthCentered)
   return [scratchEarthCentered[0]!, scratchEarthCentered[1]!, scratchEarthCentered[2]!]
 }
 
 /** Longitude, latitude (radians) and height of an earth-centred point, by fixed-point iteration (sub-millimetre in 4 steps). */
-function geodetic(x: number, y: number, z: number): [number, number, number] {
+const geodetic = (x: number, y: number, z: number): [number, number, number] => {
   const longitude = Math.atan2(y, x)
   const p = Math.hypot(x, y)
   let latitude = Math.atan2(z, p * (1 - WGS84_ECCENTRICITY_SQUARED))

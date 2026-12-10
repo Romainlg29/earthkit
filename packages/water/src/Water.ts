@@ -218,7 +218,7 @@ const ADAPTIVE_SETTLE_SECONDS = 10
  * WebGPU fallback adapter): a device without a usable GPU, where only the `'minimal'` sea keeps a frame rate. False
  * when it cannot tell.
  */
-export function isSoftwareRenderer(renderer: WebGPURenderer): boolean {
+export const isSoftwareRenderer = (renderer: WebGPURenderer): boolean => {
   const backend = renderer.backend as { device?: { adapterInfo?: { isFallbackAdapter?: boolean; vendor?: string; architecture?: string; description?: string } }; gl?: WebGL2RenderingContext } | undefined
   const info = backend?.device?.adapterInfo
   if (info !== undefined) {
@@ -235,7 +235,7 @@ export function isSoftwareRenderer(renderer: WebGPURenderer): boolean {
 const SOFTWARE_RENDERER = /swiftshader|llvmpipe|softpipe|software|basic render/i
 
 /** `'low'` on a touch screen (a coarse pointer, as phones and tablets have), `'high'` otherwise or without a window. */
-export function detectWaterQuality(): WaterQuality {
+export const detectWaterQuality = (): WaterQuality => {
   const query = (globalThis as { matchMedia?: (query: string) => { matches: boolean } }).matchMedia
   return typeof query === 'function' && query('(pointer: coarse)').matches ? 'low' : 'high'
 }
@@ -1008,13 +1008,13 @@ export class Water implements EarthPlugin {
 }
 
 /** Throws, stating the fix, on a colour string three does not know (it would draw white, or keep the last colour). */
-function checkColor(setting: string, value: ColorRepresentation | null | undefined): void {
+const checkColor = (setting: string, value: ColorRepresentation | null | undefined): void => {
   if (typeof value === 'string' && !isKnownColor(value)) {
     throw new Error(`Water: ${setting} must be a CSS colour ('#1b4f8a', 'rgb(27, 79, 138)', 'steelblue'), got "${value}".`)
   }
 }
 
-function isKnownColor(value: string): boolean {
+const isKnownColor = (value: string): boolean => {
   // Two different starting colours: an unknown string leaves each as it was.
   const first = new Color(1, 0, 0)
   const second = new Color(0, 0, 1)
@@ -1030,7 +1030,7 @@ function isKnownColor(value: string): boolean {
 }
 
 /** The wind and water a sea state needs, from the resolved settings. */
-function seaStateOf(state: WaterState): SeaStateOptions {
+const seaStateOf = (state: WaterState): SeaStateOptions => {
   return {
     windSpeedMetersPerSecond: state.windSpeedMetersPerSecond,
     windDirectionDegrees: state.windDirectionDegrees,
@@ -1041,12 +1041,12 @@ function seaStateOf(state: WaterState): SeaStateOptions {
   }
 }
 
-function inRange(value: number, minimum: number, maximum: number): boolean {
+const inRange = (value: number, minimum: number, maximum: number): boolean => {
   return Number.isFinite(value) && value >= minimum && value <= maximum
 }
 
 /** A swell setting with its defaults filled in, null for none (or no height). Throws, stating the fix, out of range. */
-function resolveSwell(swell: WaterSwell | null, windDirectionDegrees: number): SwellOptions | null {
+const resolveSwell = (swell: WaterSwell | null, windDirectionDegrees: number): SwellOptions | null => {
   if (swell === null) return null
   const periodSeconds = swell.periodSeconds ?? DEFAULT_SWELL_PERIOD_SECONDS
   const directionDegrees = swell.directionDegrees ?? windDirectionDegrees
@@ -1060,7 +1060,7 @@ function resolveSwell(swell: WaterSwell | null, windDirectionDegrees: number): S
 }
 
 /** The settings resolved over their preset. Throws, stating the fix, on a value out of range. */
-export function resolveState(settings: WaterSettings): WaterState {
+export const resolveState = (settings: WaterSettings): WaterState => {
   const presetName = settings.preset ?? 'breeze'
   if (!Object.hasOwn(WATER_PRESETS, presetName)) {
     throw new Error(`Water: unknown preset "${presetName}". Use one of ${Object.keys(WATER_PRESETS).map(name => `'${name}'`).join(', ')}.`)
@@ -1179,7 +1179,7 @@ const GLITTER_MAXIMUM_HIGHLIGHT = 16
 const GLITTER_FLASHES_PER_SECOND = 6
 const GLITTER_PERIOD_SECONDS = 1000
 /** Relative luminance of a linear RGB colour (Rec. 709). */
-function luminance(color: { x: number; y: number; z: number }): number {
+const luminance = (color: { x: number; y: number; z: number }): number => {
   return 0.2126 * color.x + 0.7152 * color.y + 0.0722 * color.z
 }
 

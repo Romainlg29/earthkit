@@ -309,7 +309,7 @@ export class BoatSpray {
  * The clumps' material: a unit square turned to the camera and sized per clump, whose pixels within the circle take the
  * normal of a sphere (from their distance to the centre) and fade at its edge, thinned into drops by noise seeded per clump.
  */
-function createImpostorMaterial(centres: InstancedBufferAttribute, looks: InstancedBufferAttribute, sunInFrame: Node<'vec3'>, sunIlluminance: Node<'vec3'>): MeshStandardNodeMaterial {
+const createImpostorMaterial = (centres: InstancedBufferAttribute, looks: InstancedBufferAttribute, sunInFrame: Node<'vec3'>, sunIlluminance: Node<'vec3'>): MeshStandardNodeMaterial => {
   const material = new MeshStandardNodeMaterial({ color: '#f2f6f8', roughness: 0.55, transparent: true, depthWrite: false })
   const centre = instancedDynamicBufferAttribute(centres, 'vec3') as unknown as Node<'vec3'>
   const look = instancedDynamicBufferAttribute(looks, 'vec3') as unknown as Node<'vec3'>

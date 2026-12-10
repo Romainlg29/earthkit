@@ -560,15 +560,15 @@ export class Extrusions implements FlatMorphHost {
   }
 }
 
-function isReady(tile: ExtrusionTile): boolean {
+const isReady = (tile: ExtrusionTile): boolean => {
   return tile.loaded && (tile.extrusions === null || tile.ready)
 }
 
-function overlaps(a: ExtrusionTile, b: ExtrusionTile): boolean {
+const overlaps = (a: ExtrusionTile, b: ExtrusionTile): boolean => {
   return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
 }
 
-export function extrusionTileKey({ sourceId, x, y, z, zoom }: TileRequest): string {
+export const extrusionTileKey = ({ sourceId, x, y, z, zoom }: TileRequest): string => {
   return `e:${zoom}/${z}/${x}/${y}/${sourceId}`
 }
 
@@ -576,7 +576,7 @@ export function extrusionTileKey({ sourceId, x, y, z, zoom }: TileRequest): stri
  * The grid with its unknown points (NaN) set to their nearest known point, row by row from the north-west, or null
  * when none is known. A copy: the grid keeps NaN where the terrain is still to be read.
  */
-export function fillUnknownGridPoints(grid: Float64Array, cells: number): Float64Array | null {
+export const fillUnknownGridPoints = (grid: Float64Array, cells: number): Float64Array | null => {
   const side = cells + 1
   const known: number[] = []
   for (let index = 0; index < grid.length; index++) if (!Number.isNaN(grid[index]!)) known.push(index)
@@ -604,7 +604,7 @@ export function fillUnknownGridPoints(grid: Float64Array, cells: number): Float6
  * centre of its bounds (tile units). The lowest, so a building on a slope sinks into it on the uphill side rather
  * than float on the downhill side, as in MapLibre.
  */
-export function buildingElevations(grid: Float64Array, cells: number, bounds: Float32Array): Float32Array {
+export const buildingElevations = (grid: Float64Array, cells: number, bounds: Float32Array): Float32Array => {
   const side = cells + 1
   const at = (x: number, y: number): number => {
     const gridX = Math.min(cells, Math.max(0, (x / TILE_EXTENT) * cells))

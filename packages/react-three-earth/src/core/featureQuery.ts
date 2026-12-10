@@ -29,7 +29,7 @@ const BOX_SAMPLES_PER_EDGE = 4
 const BOX_GRID_SIZE = 12
 
 /** A geographic position in normalised Web Mercator (y grows to the north, clamped to the projection's edge). */
-export function geographicToMercator({ longitudeDegrees, latitudeDegrees }: GeographicPosition): MercatorPoint {
+export const geographicToMercator = ({ longitudeDegrees, latitudeDegrees }: GeographicPosition): MercatorPoint => {
   return { x: (longitudeDegrees + 180) / 360, y: latitudeDegreesToNormalizedMercatorY(latitudeDegrees) }
 }
 
@@ -38,10 +38,10 @@ export function geographicToMercator({ longitudeDegrees, latitudeDegrees }: Geog
  * sampled, as perspective and the globe bend it). When part of the outline is on the sky, the hull of a grid of
  * samples inside the box that hit the ground; null when nothing of it does. Longitudes are unwrapped along the outline, so a box over the antimeridian stays one polygon.
  */
-export function screenToMercatorQuery(
+export const screenToMercatorQuery = (
   geometry: ScreenQueryGeometry,
   unproject: (screen: ScreenPosition) => GeographicPosition | null,
-): MercatorPoint[] | null {
+): MercatorPoint[] | null => {
   if (!Array.isArray(geometry)) {
     const position = unproject(geometry as ScreenPosition)
     return position === null ? null : [geographicToMercator(position)]
@@ -97,7 +97,7 @@ export function screenToMercatorQuery(
 }
 
 /** The convex hull of points, counter-clockwise (Andrew's monotone chain). */
-function convexHull(points: readonly MercatorPoint[]): MercatorPoint[] {
+const convexHull = (points: readonly MercatorPoint[]): MercatorPoint[] => {
   const sorted = [...points].sort((a, b) => a.x - b.x || a.y - b.y)
   if (sorted.length < 3) return sorted
   const cross = (o: MercatorPoint, a: MercatorPoint, b: MercatorPoint) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x)

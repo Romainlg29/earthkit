@@ -11,7 +11,7 @@ export interface FourierPlan {
   readonly twiddles: Float64Array
 }
 
-export function createFourierPlan(size: number): FourierPlan {
+export const createFourierPlan = (size: number): FourierPlan => {
   if (!Number.isInteger(Math.log2(size)) || size < 2) throw new Error(`createFourierPlan: the size must be a power of two of at least 2, got ${size}.`)
   const bits = Math.log2(size)
   const reversed = new Uint32Array(size)
@@ -30,7 +30,7 @@ export function createFourierPlan(size: number): FourierPlan {
 }
 
 /** One inverse transform of `size` complex values starting at `offset`, `stride` complex values apart. */
-function inverseTransform(data: Float32Array | Float64Array, offset: number, stride: number, plan: FourierPlan): void {
+const inverseTransform = (data: Float32Array | Float64Array, offset: number, stride: number, plan: FourierPlan): void => {
   const { size, reversed, twiddles } = plan
   for (let index = 0; index < size; index++) {
     const swap = reversed[index]!
@@ -70,7 +70,7 @@ function inverseTransform(data: Float32Array | Float64Array, offset: number, str
  * The inverse transform of a `size × size` grid, rows of `size` complex values, in place. Rows that `nonzeroRows` marks
  * 0 must hold only zeros: their transform (zeros) is skipped.
  */
-export function inverseTransform2D(data: Float32Array | Float64Array, plan: FourierPlan, nonzeroRows?: Uint8Array): void {
+export const inverseTransform2D = (data: Float32Array | Float64Array, plan: FourierPlan, nonzeroRows?: Uint8Array): void => {
   const { size } = plan
   for (let row = 0; row < size; row++) if (nonzeroRows?.[row] !== 0) inverseTransform(data, row * size, 1, plan)
   for (let column = 0; column < size; column++) inverseTransform(data, column, size, plan)

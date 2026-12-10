@@ -67,7 +67,7 @@ describe('isEditableTarget', () => {
 })
 
 /** An Earth whose camera records what it is asked to do; an ease ends when `finish` is called. */
-function createFakeEarth() {
+const createFakeEarth = () => {
   let view: MapView = { longitudeDegrees: 10, latitudeDegrees: 20, heightMeters: 0, zoom: 5, headingDegrees: 0, pitchDegrees: -60, distanceMeters: 1e5 }
   const eases: MapViewChange[] = []
   const pans: { xPixels: number; yPixels: number }[] = []
@@ -107,7 +107,7 @@ function createFakeEarth() {
   }
 }
 
-function keyDown(target: EventTarget, key: string, init: KeyboardEventInit = {}): KeyboardEvent {
+const keyDown = (target: EventTarget, key: string, init: KeyboardEventInit = {}): KeyboardEvent => {
   const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init })
   target.dispatchEvent(event)
   return event
@@ -118,7 +118,7 @@ describe('KeyboardControls', () => {
     document.body.replaceChildren()
   })
 
-  function setUp() {
+  const setUp = () => {
     const fake = createFakeEarth()
     const element = document.createElement('div')
     document.body.append(element)
@@ -196,7 +196,7 @@ describe('KeyboardControls', () => {
 })
 
 describe('EarthViewControls accessibility', () => {
-  function createControls() {
+  const createControls = () => {
     const fake = createFakeEarth()
     return new EarthViewControls(fake.earth)
   }
@@ -267,7 +267,7 @@ describe('the view morph and prefers-reduced-motion', () => {
     globalThis.matchMedia = original
   })
 
-  function morphFrames(options?: { essential?: boolean }): number {
+  const morphFrames = (options?: { essential?: boolean }): number => {
     const view = new ViewMorph()
     const camera = new PerspectiveCamera(60, 1, 1, 1e8)
     setCameraView(camera, { longitudeDegrees: 138.7, latitudeDegrees: 35.4, distanceMeters: 60_000, headingDegrees: 0, pitchDegrees: -60 })

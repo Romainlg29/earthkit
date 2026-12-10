@@ -35,7 +35,7 @@ const route: Feature = {
   properties: {},
 }
 
-async function createProcessor(sources: Record<string, object>, layers: object[], files: Record<string, object> = {}) {
+const createProcessor = async (sources: Record<string, object>, layers: object[], files: Record<string, object> = {}) => {
   const { fetch } = createFakeFetch(files)
   return MapStyleProcessor.create(
     { style: { version: 8, sources, layers }, baseUrl: 'https://maps.test/', requestHeaders: {}, localFontFamily: 'sans-serif' },
@@ -44,7 +44,7 @@ async function createProcessor(sources: Record<string, object>, layers: object[]
 }
 
 /** The cluster_id of the first cluster in the source's zoom 0 tile. */
-async function clusterIdAt(processor: MapStyleProcessor): Promise<number> {
+const clusterIdAt = async (processor: MapStyleProcessor): Promise<number> => {
   const tile = await (processor as unknown as { getRawTile(source: string, x: number, y: number, z: number): Promise<{ layers: Record<string, { length: number; feature(index: number): { properties: Record<string, unknown> } }> } | null> }).getRawTile('stations', 0, 0, 0)
   const layer = tile!.layers[GEOJSON_LAYER]!
   for (let index = 0; index < layer.length; index++) {
@@ -55,7 +55,7 @@ async function clusterIdAt(processor: MapStyleProcessor): Promise<number> {
 }
 
 /** Distinct baked RGBA colours of a bucket's shape vertices. */
-function colors(bucket: TileBucket): Set<string> {
+const colors = (bucket: TileBucket): Set<string> => {
   const result = new Set<string>()
   const shapes = bucket.shapes!
   for (let vertex = 0; vertex < shapes.colors.length / 4; vertex++) result.add([...shapes.colors.subarray(vertex * 4, vertex * 4 + 4)].join(','))
@@ -444,7 +444,7 @@ describe('GeoJSON in the style document and MapStyle', () => {
 })
 
 describe('GeoJsonSource', () => {
-  async function setUp() {
+  const setUp = async () => {
     const source = new MapStyleSource({
       style: { version: 8, sources: { route: { type: 'geojson', data: collection() } }, layers: [{ id: 'route-line', type: 'line', source: 'route' }] },
       baseUrl: 'https://maps.test/',

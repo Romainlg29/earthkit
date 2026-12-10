@@ -127,7 +127,7 @@ export const CLOUD_WIND_FACTOR = 2
  * How thick and grey clouds are for a cloud cover: scattered fair-weather cumulus are thin (0.7 at no cover), an overcast
  * deck or a storm's clouds hold several times more water (1.7 at full cover). 1, the clouds' default, at 0.3.
  */
-export function cloudDensityScaleForCover(cloudCover: number): number {
+export const cloudDensityScaleForCover = (cloudCover: number): number => {
   return 0.7 + cloudCover
 }
 
@@ -165,7 +165,7 @@ export interface WeatherTarget<Settings extends object> {
 const inRange = (value: number, minimum: number, maximum: number): boolean => Number.isFinite(value) && value >= minimum && value <= maximum
 
 /** Resolves settings against their preset, throwing an error that states the fix on a value out of range. */
-export function resolveWeatherState(settings: WeatherSettings = {}): WeatherState {
+export const resolveWeatherState = (settings: WeatherSettings = {}): WeatherState => {
   const preset = settings.preset ?? 'fair'
   if (!Object.hasOwn(WEATHER_PRESETS, preset)) {
     throw new Error(`Weather: unknown preset '${String(preset)}'; use one of ${Object.keys(WEATHER_PRESETS).join(', ')}.`)
@@ -210,7 +210,7 @@ export function resolveWeatherState(settings: WeatherSettings = {}): WeatherStat
 const PRECIPITATIONS: ReadonlySet<WeatherPrecipitation> = new Set<WeatherPrecipitation>(['none', 'rain', 'snow'])
 
 /** The rate for a kind: none falls at 0; a kind the preset brings at its rate, another at its default rate. */
-function precipitationRate(precipitation: WeatherPrecipitation, rate: number | undefined, preset: Readonly<WeatherPresetValues>): number {
+const precipitationRate = (precipitation: WeatherPrecipitation, rate: number | undefined, preset: Readonly<WeatherPresetValues>): number => {
   if (rate !== undefined && !inRange(rate, 0, 100)) throw new Error(`Weather: precipitationMillimetersPerHour must be between 0 and 100 (4 is moderate rain), got ${String(rate)}.`)
   if (precipitation === 'none') {
     if (rate !== undefined && rate > 0) throw new Error(`Weather: precipitationMillimetersPerHour is ${String(rate)} but nothing falls in this weather; set precipitation: 'rain' or 'snow' too.`)
@@ -224,7 +224,7 @@ function precipitationRate(precipitation: WeatherPrecipitation, rate: number | u
  * The clouds' settings for a weather: its cover, density and heights, and its wind at their height. The clouds drift east
  * or west only, so the wind's eastward part carries them (none in a north or south wind).
  */
-export function cloudSettingsForWeather(state: WeatherState): WeatherCloudSettings {
+export const cloudSettingsForWeather = (state: WeatherState): WeatherCloudSettings => {
   // The wind blows from windDirectionDegrees: from the west (270) it carries the clouds east.
   const eastward = -Math.sin((state.windDirectionDegrees * Math.PI) / 180) * state.windSpeedMetersPerSecond * CLOUD_WIND_FACTOR
   return {
@@ -243,7 +243,7 @@ export function cloudSettingsForWeather(state: WeatherState): WeatherCloudSettin
  * set it): `@earthkit/clouds` drives `sunOcclusion` itself while installed, from the clouds over the camera, unless
  * given `overcast: false`.
  */
-export function sunOcclusionForWeather(state: WeatherState): number {
+export const sunOcclusionForWeather = (state: WeatherState): number => {
   return state.cloudCover
 }
 
@@ -253,7 +253,7 @@ export interface WeatherAtmosphereTarget {
 }
 
 /** The sea's settings for a weather: its wind (waves, gloss, whitecaps and foam), and its cloud cover unless clouds shade it. */
-export function waterSettingsForWeather(state: WeatherState, { cloudShadows = true }: WeatherWaterOptions = {}): WeatherWaterSettings {
+export const waterSettingsForWeather = (state: WeatherState, { cloudShadows = true }: WeatherWaterOptions = {}): WeatherWaterSettings => {
   return {
     windSpeedMetersPerSecond: state.windSpeedMetersPerSecond,
     windDirectionDegrees: state.windDirectionDegrees,
@@ -268,7 +268,7 @@ export function waterSettingsForWeather(state: WeatherState, { cloudShadows = tr
  *
  * @param overrides Other fields, as for `fromAerosol`.
  */
-export function atmosphereParametersForWeather(state: WeatherState, overrides?: AtmosphereParametersOverrides): AtmosphereParameters {
+export const atmosphereParametersForWeather = (state: WeatherState, overrides?: AtmosphereParametersOverrides): AtmosphereParameters => {
   return AtmosphereParameters.fromAerosol(state.aerosol, state.visibilityMeters, overrides)
 }
 
@@ -276,7 +276,7 @@ export function atmosphereParametersForWeather(state: WeatherState, overrides?: 
 export type WeatherPrecipitationSettings = Required<Omit<PrecipitationSettings, 'intensity'>>
 
 /** The `Precipitation` effect's settings for a weather (a rate of 0 when nothing falls, which stands its pass by). */
-export function precipitationSettingsForWeather(state: WeatherState): WeatherPrecipitationSettings {
+export const precipitationSettingsForWeather = (state: WeatherState): WeatherPrecipitationSettings => {
   return {
     kind: state.precipitation === 'none' ? 'rain' : state.precipitation,
     millimetersPerHour: state.precipitationMillimetersPerHour,
@@ -290,7 +290,7 @@ export function precipitationSettingsForWeather(state: WeatherState): WeatherPre
 export type WeatherLightningSettings = Required<Pick<LightningSettings, 'flashesPerMinute'>>
 
 /** The `Lightning` effect's settings for a weather (0 flashes when it has none, which stands its pass by). */
-export function lightningSettingsForWeather(state: WeatherState): WeatherLightningSettings {
+export const lightningSettingsForWeather = (state: WeatherState): WeatherLightningSettings => {
   return { flashesPerMinute: state.lightningFlashesPerMinute }
 }
 
@@ -304,13 +304,13 @@ export const LENS_WETNESS_IN_DOWNPOUR = 0.6
  * The `LensDroplets` effect's settings for a weather: wetter as it rains harder (`precipitationDensity` times
  * `LENS_WETNESS_IN_DOWNPOUR`), dry in snow and dry weather, under the clouds' base.
  */
-export function lensDropletsSettingsForWeather(state: WeatherState): WeatherLensDropletsSettings {
+export const lensDropletsSettingsForWeather = (state: WeatherState): WeatherLensDropletsSettings => {
   const amount = state.precipitation === 'rain' ? precipitationDensity('rain', state.precipitationMillimetersPerHour) * LENS_WETNESS_IN_DOWNPOUR : 0
   return { amount, ceilingMeters: state.cloudAltitudeMeters }
 }
 
 /** The atmosphere's height fog for a weather (`Atmosphere.heightFog.set`, or `<Atmosphere heightFog>`): off at an infinite visibility. */
-export function heightFogForWeather(state: WeatherState): Required<HeightFogOptions> {
+export const heightFogForWeather = (state: WeatherState): Required<HeightFogOptions> => {
   return { visibilityMeters: state.fogVisibilityMeters, altitudeMeters: state.fogAltitudeMeters, scaleHeightMeters: state.fogScaleHeightMeters }
 }
 
@@ -329,7 +329,7 @@ export interface WeatherHeightFogTarget {
  * Changes exactly when the weather's haze does. The haze applies live (`Weather.driveHaze`, `<Atmosphere parameters>`):
  * no `key` is needed for it.
  */
-export function atmosphereKeyForWeather(state: WeatherState): string {
+export const atmosphereKeyForWeather = (state: WeatherState): string => {
   return `${state.aerosol}:${state.visibilityMeters}`
 }
 
@@ -547,6 +547,6 @@ export class Weather {
 }
 
 /** Sets a target's settings over its others: the weather's own win, what it does not set stays. */
-function mergeSettings<Settings extends object>(target: WeatherTarget<Partial<Settings>>, settings: Settings): void {
+const mergeSettings = <Settings extends object>(target: WeatherTarget<Partial<Settings>>, settings: Settings): void => {
   target.setSettings({ ...target.settings, ...settings })
 }

@@ -6,7 +6,7 @@ import { screenClipKeeps, screenClipPlane, type ScreenClip } from '../src/core/s
 import { MapStyleSource, RasterTileSource } from '../src/core/sources.js'
 
 /** Whether the half-plane keeps the pixel at (u, v), the canvas's normalised coordinates from the top left. */
-function keeps(clip: ScreenClip | null, u: number, v: number): boolean {
+const keeps = (clip: ScreenClip | null, u: number, v: number): boolean => {
   const plane = screenClipPlane(clip)
   return plane.x * u + plane.y * v >= plane.z
 }

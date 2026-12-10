@@ -618,7 +618,7 @@ const SHADING_WARM_UP_LIMIT_MILLISECONDS = 10_000
  * Three vertices of a tile's geometry, with its attributes' layout (what the pipeline depends on): the warm-up mesh keeps
  * no reference to a tile that may unload meanwhile. Null for interleaved attributes (copying would de-interleave them).
  */
-function warmUpGeometry(geometry: BufferGeometry, layerCount: number): BufferGeometry | null {
+const warmUpGeometry = (geometry: BufferGeometry, layerCount: number): BufferGeometry | null => {
   const copy = new BufferGeometry()
   let ownLayers = 0
   for (const [name, attribute] of Object.entries(geometry.attributes)) {
@@ -639,14 +639,14 @@ function warmUpGeometry(geometry: BufferGeometry, layerCount: number): BufferGeo
  * What tells two stand-ins' builds and pipelines apart beyond the program key: the geometry's attributes (a raster DEM
  * tile carries its elevation as one) and the material's pipeline state.
  */
-function warmUpKey(material: Material, geometry: BufferGeometry): string {
+const warmUpKey = (material: Material, geometry: BufferGeometry): string => {
   const attributes = Object.entries(geometry.attributes).map(([name, attribute]) => `${name}${attribute.itemSize}${attribute.normalized ? 'n' : ''}`).sort()
   const { transparent, side, depthWrite, depthTest, blending, wireframe } = material as Material & { wireframe?: boolean }
   return `${(material as Material & { customProgramCacheKey(): string }).customProgramCacheKey()}|${attributes.join(',')}|${transparent}${side}${depthWrite}${depthTest}${blending}${wireframe === true}`
 }
 
 /** Whether an object draws: it and its ancestors visible, under a scene (a terrain taken off the earth is not). */
-function isShown(object: Object3D): boolean {
+const isShown = (object: Object3D): boolean => {
   let current: Object3D | null = object
   let root: Object3D = object
   while (current !== null) {
@@ -661,24 +661,24 @@ function isShown(object: Object3D): boolean {
 const ZERO_SCALE = new Matrix4().makeScale(0, 0, 0)
 
 /** Rebuilds the terrain materials of a tile's meshes for the terrain's current shadings (cached: cheap when unchanged). */
-function recomposeScene(scene: Object3D): void {
+const recomposeScene = (scene: Object3D): void => {
   scene.traverse(object => {
     const { material } = object as { material?: Material | Material[] }
     if (material !== undefined && !Array.isArray(material)) recomposeTerrainMaterial(material)
   })
 }
 
-function extrusionsOf(overlay: unknown): Extrusions | null {
+const extrusionsOf = (overlay: unknown): Extrusions | null => {
   return (overlay as { extrusions?: Extrusions | null }).extrusions ?? null
 }
 
-function screenSymbolsOf(overlay: unknown): ScreenSymbols | null {
+const screenSymbolsOf = (overlay: unknown): ScreenSymbols | null => {
   return (overlay as { screenSymbols?: ScreenSymbols | null }).screenSymbols ?? null
 }
 
 const scratchClearColor = new Color()
 
-function createTilesScene(): Scene {
+const createTilesScene = (): Scene => {
   const scene = new Scene()
   scene.matrixAutoUpdate = false
   scene.matrixWorldAutoUpdate = false

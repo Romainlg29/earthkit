@@ -120,24 +120,24 @@ interface RasterMeshValues {
   ramp?: { texture: DataTexture; count: number }
 }
 
-function valuesOf(object: Object3D | null | undefined): RasterMeshValues {
+const valuesOf = (object: Object3D | null | undefined): RasterMeshValues => {
   return (object?.userData.raster as RasterMeshValues | undefined) ?? {}
 }
 
 const emptyTexture = new Texture()
 
 /** A colour in premultiplied sRGB (MapLibre's shader space) to the region pass's linear, straight alpha. */
-function toLinearStraight(premultipliedColor: Node<'vec4'>, alpha: Node<'float'>): Node<'vec4'> {
+const toLinearStraight = (premultipliedColor: Node<'vec4'>, alpha: Node<'float'>): Node<'vec4'> => {
   const straight = premultipliedColor.rgb.div(max(premultipliedColor.a, float(1e-6)))
   return vec4(sRGBTransferEOTF(clamp(straight, 0, 1) as unknown as Node<'vec3'>) as unknown as Node<'vec3'>, premultipliedColor.a.mul(alpha)) as unknown as Node<'vec4'>
 }
 
 /** Texture coordinates of the nearest texel's centre, for `*-resampling: nearest`. */
-function snapToTexel(coordinate: Node<'vec2'>, size: Node<'vec2'>): Node<'vec2'> {
+const snapToTexel = (coordinate: Node<'vec2'>, size: Node<'vec2'>): Node<'vec2'> => {
   return floor(coordinate.mul(size)).add(0.5).div(size) as unknown as Node<'vec2'>
 }
 
-function createLayerMaterial(): MeshBasicNodeMaterial {
+const createLayerMaterial = (): MeshBasicNodeMaterial => {
   return new MeshBasicNodeMaterial({ transparent: true, blending: NormalBlending, depthTest: false, depthWrite: false, side: DoubleSide })
 }
 
@@ -145,7 +145,7 @@ function createLayerMaterial(): MeshBasicNodeMaterial {
  * `raster` layers: MapLibre's raster program (hue rotation, saturation, contrast, brightness), in sRGB space as
  * MapLibre computes it, then converted to linear for the region pass.
  */
-function createRasterMaterial(): MeshBasicNodeMaterial {
+const createRasterMaterial = (): MeshBasicNodeMaterial => {
   const paint = (object: Object3D | null | undefined) => valuesOf(object).paint as RasterPaint | undefined
   const image = texture(emptyTexture).onObjectUpdate(({ object }, self) => {
     self.value = valuesOf(object).texture ?? emptyTexture
@@ -176,7 +176,7 @@ function createRasterMaterial(): MeshBasicNodeMaterial {
 }
 
 /** Samples the region's elevation field: slopes east and south (m/m) in xy, elevation in z, coverage in w. */
-function sampleElevationField(object: (object: Object3D | null | undefined) => RasterMeshValues, nearest: Node<'float'>): Node<'vec4'> {
+const sampleElevationField = (object: (object: Object3D | null | undefined) => RasterMeshValues, nearest: Node<'float'>): Node<'vec4'> => {
   const field = texture(emptyTexture).onObjectUpdate(({ object: mesh }, self) => {
     self.value = object(mesh).elevation?.texture ?? emptyTexture
   })
@@ -193,7 +193,7 @@ function sampleElevationField(object: (object: Object3D | null | undefined) => R
 }
 
 /** `x mod y`, always positive (as GLSL's `mod`, and TSL's on both backends). */
-function positiveModulo(x: Node<'float'>, y: number): Node<'float'> {
+const positiveModulo = (x: Node<'float'>, y: number): Node<'float'> => {
   return mod(x, float(y)) as unknown as Node<'float'>
 }
 
@@ -201,7 +201,7 @@ function positiveModulo(x: Node<'float'>, y: number): Node<'float'> {
  * `hillshade` layers: MapLibre 5's hillshade program, every `hillshade-method` (standard, basic, combined, igor,
  * multidirectional), on slopes computed from the region's elevation field.
  */
-function createHillshadeMaterial(): MeshBasicNodeMaterial {
+const createHillshadeMaterial = (): MeshBasicNodeMaterial => {
   const paint = (object: Object3D | null | undefined) => valuesOf(object).paint as HillshadePaint | undefined
   const method = uniform(0).onObjectUpdate(({ object }) => paint(object)?.method ?? 0)
   const exaggeration = uniform(0.5).onObjectUpdate(({ object }) => paint(object)?.exaggeration ?? 0.5)
@@ -279,7 +279,7 @@ function createHillshadeMaterial(): MeshBasicNodeMaterial {
 }
 
 /** `color-relief` layers: the colour ramp at the region's elevation, searched as MapLibre does (binary search, then linear). */
-function createColorReliefMaterial(): MeshBasicNodeMaterial {
+const createColorReliefMaterial = (): MeshBasicNodeMaterial => {
   const paint = (object: Object3D | null | undefined) => valuesOf(object).paint as ColorReliefPaint | undefined
   const opacity = uniform(1).onObjectUpdate(({ object }) => paint(object)?.opacity ?? 0)
   const nearest = uniform(0).onObjectUpdate(({ object }) => (paint(object)?.nearest === true ? 1 : 0))
@@ -316,7 +316,7 @@ function createColorReliefMaterial(): MeshBasicNodeMaterial {
 }
 
 /** Copies a DEM tile's elevations into the region's elevation grid, at the source's own pixels (nearest). */
-function createElevationCopyMaterial(): MeshBasicNodeMaterial {
+const createElevationCopyMaterial = (): MeshBasicNodeMaterial => {
   const elevations = texture(emptyTexture).onObjectUpdate(({ object }, self) => {
     self.value = valuesOf(object).texture ?? emptyTexture
   })
@@ -336,7 +336,7 @@ function createElevationCopyMaterial(): MeshBasicNodeMaterial {
  * ground distance between texels at the texel's latitude), with the elevation and coverage. A missing neighbour takes
  * the centre's elevation, so the edge of the data stays flat instead of a cliff.
  */
-function createSlopeMaterial() {
+const createSlopeMaterial = () => {
   const elevationGrid = texture(emptyTexture)
   /** Texels per side; normalised Web Mercator t (from the north) of the first row and between rows; meters between rows at the equator. */
   const size = uniform(1)
@@ -367,7 +367,7 @@ function createSlopeMaterial() {
 }
 
 /** Fills the elevation grid with "no data" before the tiles are drawn over it. */
-function createNoDataMaterial(): MeshBasicNodeMaterial {
+const createNoDataMaterial = (): MeshBasicNodeMaterial => {
   // Data passes write `fragmentNode`: the colour path (lighting, opacity) would clamp negative values.
   const material = new MeshBasicNodeMaterial({ blending: NoBlending, depthTest: false, depthWrite: false, side: DoubleSide })
   material.fragmentNode = vec4(NO_DATA_ELEVATION, 0, 0, 1)
@@ -375,7 +375,7 @@ function createNoDataMaterial(): MeshBasicNodeMaterial {
 }
 
 /** A quad spanning [0, 1] × [−1, 0]: a tile placed by its north-west corner. */
-function createTileGeometry(): PlaneGeometry {
+const createTileGeometry = (): PlaneGeometry => {
   const geometry = new PlaneGeometry(1, 1)
   geometry.translate(0.5, -0.5, 0)
   return geometry
@@ -655,7 +655,7 @@ export class RasterLayerRenderer {
  * fits its texture), as indices in x from the west and in t = 1 − y from the north. Bilinear samples inside the
  * region need the grid points around it, so the range is rounded outwards.
  */
-export function elevationFieldGrid(range: readonly number[], resolution: number, tileZoom: number, tilePixels: number) {
+export const elevationFieldGrid = (range: readonly number[], resolution: number, tileZoom: number, tilePixels: number) => {
   const [minimumX = 0, minimumY = 0, maximumX = 0, maximumY = 0] = range
   const pixel = 1 / (2 ** tileZoom * tilePixels)
   const pixelsAcross = Math.max(maximumX - minimumX, maximumY - minimumY) / pixel

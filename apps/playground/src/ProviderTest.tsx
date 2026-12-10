@@ -21,7 +21,7 @@ declare global {
 window.providerTest = { earths: [], missingProviderMessage: null }
 const base = import.meta.env.BASE_URL
 
-function Report({ map, side }: { map: number; side: Side }) {
+const Report = ({ map, side }: { map: number; side: Side }) => {
   const earth = useEarth()
   useLayoutEffect(() => {
     ;(window.providerTest.earths[map] ??= {})[side] = earth
@@ -29,7 +29,7 @@ function Report({ map, side }: { map: number; side: Side }) {
   return null
 }
 
-function ProviderMap({ map, longitudeDegrees }: { map: number; longitudeDegrees: number }) {
+const ProviderMap = ({ map, longitudeDegrees }: { map: number; longitudeDegrees: number }) => {
   return (
     <EarthProvider initialView={{ longitudeDegrees, latitudeDegrees: 0, heightMeters: 3900, distanceMeters: 40_000, headingDegrees: -40, pitchDegrees: -30 }}>
       <Report map={map} side="outside" />
@@ -61,7 +61,7 @@ class Catch extends Component<{ children: ReactNode }, { failed: boolean }> {
   }
 }
 
-export function ProviderTest() {
+export const ProviderTest = () => {
   return (
     <>
       <ProviderMap map={0} longitudeDegrees={-90} />

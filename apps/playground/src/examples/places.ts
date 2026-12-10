@@ -9,7 +9,7 @@ export interface Place {
 }
 
 /** Flies the camera to a place, MapLibre style (zooms out and back in). */
-export function flyToPlace(earth: Earth | null, place: Place): void {
+export const flyToPlace = (earth: Earth | null, place: Place): void => {
   void earth?.camera.flyTo(place.view)
 }
 
@@ -20,6 +20,6 @@ export const FIXTURE_PEAK: Place = {
 }
 
 /** Picks the live places, or the fixture's stand-ins for the browser checks. */
-export function placesFor<T extends Place>(live: T[], fixture: T[]): T[] {
+export const placesFor = <T extends Place>(live: T[], fixture: T[]): T[] => {
   return useFixtures ? fixture : live
 }

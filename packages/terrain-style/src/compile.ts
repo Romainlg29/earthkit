@@ -17,7 +17,7 @@ const INPUT_NODES: Record<TerrainInput, Node> = {
   water: terrainWaterMask,
 }
 
-function interpolationFactorNode(x: AnyNode, low: number, high: number, exponentialBase: number): AnyNode {
+const interpolationFactorNode = (x: AnyNode, low: number, high: number, exponentialBase: number): AnyNode => {
   const difference = high - low
   if (exponentialBase === 1) return clamp(x.sub(low).div(difference), 0, 1) as unknown as AnyNode
   if (exponentialBase > 1) {
@@ -28,7 +28,7 @@ function interpolationFactorNode(x: AnyNode, low: number, high: number, exponent
   return clamp(pow(float(exponentialBase), x.sub(low)).sub(1).div(exponentialBase ** difference - 1), 0, 1) as unknown as AnyNode
 }
 
-function toNode(node: TerrainExpressionNode): AnyNode {
+const toNode = (node: TerrainExpressionNode): AnyNode => {
   const any = (value: unknown) => value as AnyNode
   switch (node.kind) {
     case 'number':
@@ -120,14 +120,14 @@ function toNode(node: TerrainExpressionNode): AnyNode {
  * in linear RGB. Colours blend in sRGB, as MapLibre does, then convert. Throws, stating the fix, on an invalid
  * expression. Compile once and share the node between every tile's material, so the shader compiles once.
  */
-export function compileTerrainColor(expression: TerrainExpression | TerrainExpressionNode): Node<'vec3'> {
+export const compileTerrainColor = (expression: TerrainExpression | TerrainExpressionNode): Node<'vec3'> => {
   const parsed = isParsedTerrainExpression(expression) ? expression : parseTerrainExpression(expression, 'color')
   if (parsed.type !== 'color') throw new Error(`TerrainStyle: the colour expression gives a ${parsed.type}; give colours as outputs, for example "#4f7f45".`)
   return sRGBTransferEOTF(toNode(parsed)) as unknown as Node<'vec3'>
 }
 
 /** Compiles a number expression into a TSL float node (for a material's `roughnessNode`, an opacity, a height). */
-export function compileTerrainNumber(expression: TerrainExpression | TerrainExpressionNode): Node<'float'> {
+export const compileTerrainNumber = (expression: TerrainExpression | TerrainExpressionNode): Node<'float'> => {
   const parsed = isParsedTerrainExpression(expression) ? expression : parseTerrainExpression(expression, 'number')
   if (parsed.type !== 'number') throw new Error(`TerrainStyle: the number expression gives a ${parsed.type}; give numbers as outputs.`)
   return toNode(parsed) as unknown as Node<'float'>

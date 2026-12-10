@@ -68,7 +68,7 @@ interface Skill {
 }
 
 /** A skill's frontmatter fields this script needs, and its body. */
-function readSkill(path: string, name: string): Skill {
+const readSkill = (path: string, name: string): Skill => {
   // Line endings normalised, for a Windows checkout with CRLF
   const text = readFileSync(path, 'utf8').replaceAll('\r\n', '\n')
   const match = text.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/)
@@ -81,7 +81,7 @@ function readSkill(path: string, name: string): Skill {
 }
 
 /** Where every skill's guide is, by its name and by `package#name`, relative to the guides folder. */
-function guideLinks(): Map<string, { title: string; section: string }> {
+const guideLinks = (): Map<string, { title: string; section: string }> => {
   const links = new Map<string, { title: string; section: string }>()
   for (const section of SECTIONS) {
     for (const name of section.order) {
@@ -93,7 +93,7 @@ function guideLinks(): Map<string, { title: string; section: string }> {
 }
 
 /** The body as a docs page: no agent checklist, plain headings, and other skills' names as links. */
-function toPage(skill: Skill, section: Section, links: Map<string, { title: string; section: string }>): string {
+const toPage = (skill: Skill, section: Section, links: Map<string, { title: string; section: string }>): string => {
   let body = skill.body
   // "Completion" is the agent's checklist for its own work
   body = body.replace(/\n## Completion\n[\s\S]*?(?=\n## |$)/, '\n')

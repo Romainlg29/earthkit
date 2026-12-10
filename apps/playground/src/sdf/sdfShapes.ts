@@ -55,7 +55,7 @@ export class SdfShape extends Mesh<BoxGeometry, MeshStandardNodeMaterial> {
  * Builds the material for one distance function. Size, colour and step count are per-object uniforms, so
  * every shape using the same function shares one pipeline.
  */
-function createSdfMaterial(distanceFunction: DistanceFunction, { view }: { view: Parameters<typeof createFlatMapEmissionNode>[1] }): MeshStandardNodeMaterial {
+const createSdfMaterial = (distanceFunction: DistanceFunction, { view }: { view: Parameters<typeof createFlatMapEmissionNode>[1] }): MeshStandardNodeMaterial => {
   const material = new MeshStandardNodeMaterial({ side: BackSide, roughness: 0.6, metalness: 0 })
   const halfSize = uniform(new Vector3()).onObjectUpdate(({ object }) => (object as SdfShape).halfSize)
   const maximumSteps = uniform(64).onObjectUpdate(({ object }) => (object as SdfShape).maximumMarchSteps)
@@ -136,7 +136,7 @@ export interface SdfShapesPlugin extends EarthPlugin {
 }
 
 /** The `sdf-shapes` plugin. One instance per earth. */
-export function sdfShapes(): SdfShapesPlugin {
+export const sdfShapes = (): SdfShapesPlugin => {
   let context: PluginContext | null = null
   const shapes = new Map<SdfShape, { anchor: GeographicAnchor; removeObject: () => void } | null>()
   const materials = new Map<DistanceFunction, { material: MeshStandardNodeMaterial; users: number }>()

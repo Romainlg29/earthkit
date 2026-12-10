@@ -4,7 +4,7 @@ import type { ComponentProps } from 'react'
 import { cn } from '../lib/utils'
 
 /** shadcn/ui's slider: a thin track filled to the value, and a light thumb. */
-export function Slider({ className, thumbLabel, thumbValueText, ...props }: ComponentProps<typeof SliderPrimitive.Root> & { thumbLabel?: string; thumbValueText?: string }) {
+export const Slider = ({ className, thumbLabel, thumbValueText, ...props }: ComponentProps<typeof SliderPrimitive.Root> & { thumbLabel?: string; thumbValueText?: string }) => {
   return (
     <SliderPrimitive.Root data-slot="slider" className={cn('relative flex w-full touch-none items-center select-none data-[disabled]:opacity-50', className)} {...props}>
       <SliderPrimitive.Track className="relative h-1 w-full grow overflow-hidden rounded-full bg-muted">

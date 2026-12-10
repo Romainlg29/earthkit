@@ -18,7 +18,7 @@ const collection = (count: number) => ({
 })
 
 /** What the worker receives: the stand-ins, then the pieces the main thread would post. */
-function receive(transfers: { transfer: number; features: readonly unknown[] }[]): Map<number, unknown[][]> {
+const receive = (transfers: { transfer: number; features: readonly unknown[] }[]): Map<number, unknown[][]> => {
   const received = new Map<number, unknown[][]>()
   for (const { transfer, features } of transfers) {
     const pieces: unknown[][] = []
@@ -74,7 +74,7 @@ describe('large GeoJSON sent in pieces', () => {
 
 describe('WorkerMapStyleBackend with large GeoJSON', () => {
   /** A worker that records messages, and throws as structured clone does on a function. */
-  function fakeWorker() {
+  const fakeWorker = () => {
     const posted: { type: string; [key: string]: unknown }[] = []
     const worker = {
       onmessage: null,

@@ -58,7 +58,7 @@ export class BackgroundCompilationGroup {
  * appears, its compile has not started yet (the renderer asks for the pipeline in that frame's render, after `update`),
  * so an owner reports itself loading meanwhile, and `load` or `idle` wait for it to be drawn.
  */
-export function waitingForFirstDraw(group: BackgroundCompilationGroup, object: Object3D): boolean {
+export const waitingForFirstDraw = (group: BackgroundCompilationGroup, object: Object3D): boolean => {
   if (group.drawn) return false
   let current: Object3D | null = object
   let root: Object3D = object
@@ -115,19 +115,19 @@ let skippedDraws = 0
  * (a texture generated once, a read back). The earth turns it on for its renderer in `update`, and counts as loading
  * (no `load` or `idle` event) while a pipeline compiles. Marking a material again replaces its options.
  */
-export function compileInBackground(material: Material, options: BackgroundCompilationOptions = {}): void {
+export const compileInBackground = (material: Material, options: BackgroundCompilationOptions = {}): void => {
   const { onReady = null, onlyBeforeFirstDraw = false } = options
   const group = onlyBeforeFirstDraw === false ? null : onlyBeforeFirstDraw === true ? new BackgroundCompilationGroup() : onlyBeforeFirstDraw
   backgroundMaterials.set(material, { onReady, group })
 }
 
 /** Takes the mark of `compileInBackground` off: the material's next draw compiles at once, as unmarked ones do. */
-export function stopCompilingInBackground(material: Material): void {
+export const stopCompilingInBackground = (material: Material): void => {
   backgroundMaterials.delete(material)
 }
 
 /** Whether `compileInBackground` marked this material. */
-export function compilesInBackground(material: Material): boolean {
+export const compilesInBackground = (material: Material): boolean => {
   return backgroundMaterials.has(material)
 }
 
@@ -135,7 +135,7 @@ export function compilesInBackground(material: Material): boolean {
  * The number of pipelines compiling in the background, on every renderer, plus the earths' outputs waiting for their
  * composite to compile (an earth counts them all as loading).
  */
-export function backgroundCompilationsPending(): number {
+export const backgroundCompilationsPending = (): number => {
   return pendingCompilations
 }
 
@@ -143,7 +143,7 @@ export function backgroundCompilationsPending(): number {
  * Counts a wait in `backgroundCompilationsPending` until the returned function is called (once; later calls do
  * nothing): for what is not on screen until a material compiles, before its pipeline has been asked for.
  */
-export function holdBackgroundCompilation(): () => void {
+export const holdBackgroundCompilation = (): () => void => {
   pendingCompilations++
   let held = true
   return () => {
@@ -154,7 +154,7 @@ export function holdBackgroundCompilation(): () => void {
 }
 
 /** Calls `listener` each time a pipeline compiled in the background settles. Returns the function that removes it. */
-export function onBackgroundCompilationSettled(listener: () => void): () => void {
+export const onBackgroundCompilationSettled = (listener: () => void): () => void => {
   settledListeners.add(listener)
   return () => void settledListeners.delete(listener)
 }
@@ -164,7 +164,7 @@ export function onBackgroundCompilationSettled(listener: () => void): () => void
  * still compiled. Compare it before and after a render into a texture that must be whole (a composite): when it went up,
  * something is missing from it; draw it again once `onBackgroundCompilationSettled` calls.
  */
-export function backgroundDrawsSkipped(): number {
+export const backgroundDrawsSkipped = (): number => {
   return skippedDraws
 }
 
@@ -174,7 +174,7 @@ export function backgroundDrawsSkipped(): number {
  * three r187's private `Pipelines.getForRender` and its backend's `destroyPipeline` (a pipeline released while it
  * compiles is destroyed once it is done: three's WebGL 2 backend would otherwise poll the deleted program forever).
  */
-export function enableBackgroundCompilation(renderer: WebGPURenderer): boolean {
+export const enableBackgroundCompilation = (renderer: WebGPURenderer): boolean => {
   const internals = renderer as unknown as { _pipelines?: RenderPipelines | null; backend?: PipelineBackend | null }
   const pipelines = internals._pipelines
   const backend = internals.backend
@@ -229,7 +229,7 @@ export function enableBackgroundCompilation(renderer: WebGPURenderer): boolean {
  * would otherwise compile their shader again, at once, in the frame they come back. Three finds a kept pipeline in its
  * cache, by the same key, and counts it used again. `releaseUnusedPipelines` lets go of those left unused.
  */
-function retainReleasedPipelines(pipelines: RenderPipelines): void {
+const retainReleasedPipelines = (pipelines: RenderPipelines): void => {
   const retained: RetainedPipelines = {
     pipelines: new Map(),
     programs: new Map(),
@@ -262,12 +262,12 @@ function retainReleasedPipelines(pipelines: RenderPipelines): void {
  * the longest unused past `maximumRetained`; forgets those used again. `Earth.update` calls it every frame (cheap: a
  * few comparisons while some are kept). Does nothing for a renderer `enableBackgroundCompilation` has not wrapped.
  */
-export function releaseUnusedPipelines(
+export const releaseUnusedPipelines = (
   renderer: WebGPURenderer,
   now = performance.now(),
   retentionMilliseconds = PIPELINE_RETENTION_MILLISECONDS,
   maximumRetained = MAXIMUM_RETAINED_PIPELINES,
-): void {
+): void => {
   const pipelines = (renderer as unknown as { _pipelines?: RenderPipelines | null })._pipelines
   const retained = pipelines == null ? undefined : retainedPipelines.get(pipelines)
   if (pipelines == null || retained === undefined || (retained.pipelines.size === 0 && retained.programs.size === 0)) return
@@ -275,7 +275,7 @@ export function releaseUnusedPipelines(
 }
 
 /** Releases the kept pipelines released at or before `releasedBy`, and the oldest past `maximumRetained`; then their stages. */
-function releaseRetained(pipelines: RenderPipelines, retained: RetainedPipelines, releasedBy: number, maximumRetained: number): void {
+const releaseRetained = (pipelines: RenderPipelines, retained: RetainedPipelines, releasedBy: number, maximumRetained: number): void => {
   // Those used again first, so that they do not count against the most kept.
   for (const pipeline of retained.pipelines.keys()) if (pipeline.usedTimes > 0) retained.pipelines.delete(pipeline)
   // Oldest first (in order of release), so the overflow goes from the front.
@@ -303,12 +303,12 @@ function releaseRetained(pipelines: RenderPipelines, retained: RetainedPipelines
 }
 
 /** The pipelines kept unused on the renderer (`releaseUnusedPipelines`), for `inspect`. */
-export function retainedPipelineCount(renderer: WebGPURenderer): number {
+export const retainedPipelineCount = (renderer: WebGPURenderer): number => {
   const pipelines = (renderer as unknown as { _pipelines?: RenderPipelines | null })._pipelines
   return pipelines == null ? 0 : (retainedPipelines.get(pipelines)?.pipelines.size ?? 0)
 }
 
-function notifyReady(marked: BackgroundMaterial): void {
+const notifyReady = (marked: BackgroundMaterial): void => {
   const onReady = marked.onReady
   if (onReady === null) return
   marked.onReady = null

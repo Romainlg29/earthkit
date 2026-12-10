@@ -50,7 +50,7 @@ export interface VisibleCap {
  * The cap of the globe a camera at this ECEF position can see, out to the horizon and a little past it, where
  * mountains still rise above it.
  */
-export function horizonCap(cameraPosition: Vector3): VisibleCap {
+export const horizonCap = (cameraPosition: Vector3): VisibleCap => {
   const distance = cameraPosition.length()
   const heightMeters = Math.max(1, distance - EARTH_RADIUS_METERS)
   const toHorizon = Math.acos(EARTH_RADIUS_METERS / (EARTH_RADIUS_METERS + heightMeters))
@@ -64,7 +64,7 @@ export function horizonCap(cameraPosition: Vector3): VisibleCap {
 }
 
 /** Angle along a sphere between two points, in radians (haversine). */
-function angleBetween(longitudeA: number, latitudeA: number, longitudeB: number, latitudeB: number): number {
+const angleBetween = (longitudeA: number, latitudeA: number, longitudeB: number, latitudeB: number): number => {
   const sinLatitude = Math.sin((latitudeB - latitudeA) / 2)
   const sinLongitude = Math.sin((longitudeB - longitudeA) / 2)
   const h = sinLatitude * sinLatitude + Math.cos(latitudeA) * Math.cos(latitudeB) * sinLongitude * sinLongitude
@@ -72,7 +72,7 @@ function angleBetween(longitudeA: number, latitudeA: number, longitudeB: number,
 }
 
 /** True when no point of the tile lies in the cap: the tile is behind the horizon. */
-function isOutsideCap(cap: VisibleCap, west: number, south: number, east: number, north: number): boolean {
+const isOutsideCap = (cap: VisibleCap, west: number, south: number, east: number, north: number): boolean => {
   // The tile's point nearest the cap's centre: its longitude and latitude clamped into the tile.
   const eastOfWest = (((cap.longitudeRadians - west) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)
   const inside = eastOfWest <= east - west
@@ -90,7 +90,7 @@ function isOutsideCap(cap: VisibleCap, west: number, south: number, east: number
   return nearest > cap.angleRadians
 }
 
-function wrapAngle(radians: number): number {
+const wrapAngle = (radians: number): number => {
   return radians - 2 * Math.PI * Math.round(radians / (2 * Math.PI))
 }
 
@@ -110,7 +110,7 @@ const samples = Array.from({ length: SAMPLES_PER_SIDE * SAMPLES_PER_SIDE }, () =
 const screen = Array.from({ length: SAMPLES_PER_SIDE * SAMPLES_PER_SIDE }, () => ({ x: 0, y: 0 }))
 
 /** Latitude of a Web Mercator row edge (`row` from 0 at the north to 2^z at the south), in radians. */
-export function tileRowToLatitude(row: number, z: number): number {
+export const tileRowToLatitude = (row: number, z: number): number => {
   return mercatorRowToLatitude(row / 2 ** z)
 }
 
@@ -121,7 +121,7 @@ export function tileRowToLatitude(row: number, z: number): number {
  * or behind the horizon, and splits a tile while it covers more than `splitPixels` per half-edge on the screen. The
  * returned tiles do not overlap. Shared with 3D extrusions (W12).
  */
-export function computeCameraTilePyramid(input: CameraTilePyramidInput): PyramidTile[] {
+export const computeCameraTilePyramid = (input: CameraTilePyramidInput): PyramidTile[] => {
   const { camera, widthPixels, heightPixels, maximumZoom, maximumTiles = 128, splitPixels = 512 } = input
   camera.updateMatrixWorld()
   cameraPosition.setFromMatrixPosition(camera.matrixWorld)
@@ -147,7 +147,7 @@ export function computeCameraTilePyramid(input: CameraTilePyramidInput): Pyramid
   return result
 }
 
-function classify(tile: PyramidTile, input: CameraTilePyramidInput, splitPixels: number, widthPixels: number, heightPixels: number): 'cull' | 'split' | 'keep' {
+const classify = (tile: PyramidTile, input: CameraTilePyramidInput, splitPixels: number, widthPixels: number, heightPixels: number): 'cull' | 'split' | 'keep' => {
   const { x, y, z } = tile
   const count = 2 ** z
   const west = (x / count) * 2 * Math.PI - Math.PI
@@ -201,7 +201,7 @@ function classify(tile: PyramidTile, input: CameraTilePyramidInput, splitPixels:
 }
 
 /** Calls `visit` with the sample indices of each edge of the sample grid (half a tile edge long). */
-function forEachEdge(visit: (a: number, b: number) => void): void {
+const forEachEdge = (visit: (a: number, b: number) => void): void => {
   for (let row = 0; row < SAMPLES_PER_SIDE; row++) {
     for (let column = 0; column < SAMPLES_PER_SIDE; column++) {
       const here = row * SAMPLES_PER_SIDE + column
@@ -211,7 +211,7 @@ function forEachEdge(visit: (a: number, b: number) => void): void {
   }
 }
 
-function distance(a: { x: number; y: number }, b: { x: number; y: number }): number {
+const distance = (a: { x: number; y: number }, b: { x: number; y: number }): number => {
   return Math.hypot(a.x - b.x, a.y - b.y)
 }
 
@@ -220,7 +220,7 @@ function distance(a: { x: number; y: number }, b: { x: number; y: number }): num
  * extrusions, with the ground taken at `groundHeightMeters` (the terrain at the screen centre): on a plateau tiles are
  * nearer than the ellipsoid, so deeper. Not meant for frames inside the morph, where the ground is between the two.
  */
-export function computeViewTilePyramid(camera: Camera, widthPixels: number, heightPixels: number, view: ViewMorph, maximumZoom: number, groundHeightMeters = 0): PyramidTile[] {
+export const computeViewTilePyramid = (camera: Camera, widthPixels: number, heightPixels: number, view: ViewMorph, maximumZoom: number, groundHeightMeters = 0): PyramidTile[] => {
   const flat = view.morph === 1
   camera.updateMatrixWorld()
   const position = new Vector3().setFromMatrixPosition(camera.matrixWorld)
@@ -239,7 +239,7 @@ export function computeViewTilePyramid(camera: Camera, widthPixels: number, heig
  * Scene position of a geographic point: on the globe, or on the flat map's world copy nearest the camera (the copy of
  * `referenceLongitudeRadians`, when given, so points of one tile stay together).
  */
-export function toScenePosition(view: ViewMorph, flat: boolean, longitudeRadians: number, latitudeRadians: number, heightMeters: number, target: Vector3, referenceLongitudeRadians = longitudeRadians): Vector3 {
+export const toScenePosition = (view: ViewMorph, flat: boolean, longitudeRadians: number, latitudeRadians: number, heightMeters: number, target: Vector3, referenceLongitudeRadians = longitudeRadians): Vector3 => {
   if (!flat) return WGS84_ELLIPSOID.getCartographicToPosition(latitudeRadians, longitudeRadians, heightMeters, target) as Vector3
   const flatPoint = view.geodeticToFlat(longitudeRadians, latitudeRadians, heightMeters, target)
   const referenceX = longitudeToMercatorX(referenceLongitudeRadians)
@@ -251,12 +251,12 @@ const surfacePoint = new Vector3()
 const cartographic = { lat: 0, lon: 0, height: 0 }
 
 /** On the flat map heights grow by the Web Mercator scale factor: its value under the camera. */
-function flatHeightScale(view: ViewMorph, cameraPosition: Vector3): number {
+const flatHeightScale = (view: ViewMorph, cameraPosition: Vector3): number => {
   return mercatorScaleFactor(mercatorYToLatitude(surfacePoint.copy(cameraPosition).applyMatrix4(view.earthToFlat).y))
 }
 
 /** The camera's height above the ellipsoid (the map's plane on the flat map), in scene metres. */
-function cameraHeightAboveSurface(view: ViewMorph, flat: boolean, cameraPosition: Vector3): number {
+const cameraHeightAboveSurface = (view: ViewMorph, flat: boolean, cameraPosition: Vector3): number => {
   if (flat) return surfacePoint.copy(cameraPosition).applyMatrix4(view.earthToFlat).z * view.scale
   WGS84_ELLIPSOID.getPositionToCartographic(cameraPosition, cartographic)
   return cartographic.height

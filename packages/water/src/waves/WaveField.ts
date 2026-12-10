@@ -62,7 +62,7 @@ export const WAVE_REPEAT_PERIOD_SECONDS = 3600
 const LOG_PEAK_ENHANCEMENT = Math.log(3.3)
 
 /** `|cosine|^(2 SWELL_SPREADING_EXPONENT)` (the 80th power) by squaring: x² → x¹⁰ → x²⁰ → x⁴⁰ → x⁸⁰. */
-function cosinePower(cosine: number): number {
+const cosinePower = (cosine: number): number => {
   const square = cosine * cosine
   const fourth = square * square
   const tenth = fourth * fourth * square
@@ -111,12 +111,12 @@ export interface WaveFieldOptions {
 }
 
 /** The geometric middle of a band of wavenumbers, rad/m (the arithmetic one's half for the first band, from 0). */
-function bandMiddle(minimumWavenumber: number, maximumWavenumber: number): number {
+const bandMiddle = (minimumWavenumber: number, maximumWavenumber: number): number => {
   return minimumWavenumber > 0 ? Math.sqrt(minimumWavenumber * maximumWavenumber) : maximumWavenumber / 2
 }
 
 /** Mixes a 32-bit integer (lowbias32): neighbouring inputs give unrelated outputs. */
-function mix32(value: number): number {
+const mix32 = (value: number): number => {
   value ^= value >>> 16
   value = Math.imul(value, 0x7feb352d)
   value ^= value >>> 15
@@ -130,12 +130,12 @@ function mix32(value: number): number {
  * can be hashed once for many waves. Hashed rather than drawn in turn, so a wave keeps its phase whatever the grid's
  * size: the GPU's 256² and 128² simulations and the CPU's share their long waves, on every device.
  */
-function hashStep(hash: number, value: number): number {
+const hashStep = (hash: number, value: number): number => {
   return mix32((hash ^ value) >>> 0)
 }
 
 /** A 32-bit hash as a uniform number strictly inside (0, 1). */
-function unitInterval(hash: number): number {
+const unitInterval = (hash: number): number => {
   return (hash + 0.5) / 4294967296
 }
 

@@ -31,7 +31,7 @@ export interface DemSourceSpecification {
  * (`(R × 65536 + G × 256 + B) × 0.1 − 10000`, the style specification's default) or `custom`, from the source's
  * `redFactor`, `greenFactor`, `blueFactor` and `baseShift`.
  */
-export function demUnpackFactors(source: DemSourceSpecification): DemUnpackFactors {
+export const demUnpackFactors = (source: DemSourceSpecification): DemUnpackFactors => {
   switch (source.encoding ?? 'mapbox') {
     case 'terrarium':
       return { red: 256, green: 1, blue: 1 / 256, baseShift: 32768 }
@@ -45,7 +45,7 @@ export function demUnpackFactors(source: DemSourceSpecification): DemUnpackFacto
 }
 
 /** Decodes RGBA pixels (rows from the top) into elevations in meters, one per pixel. */
-export function decodeDemPixels(rgba: ArrayLike<number>, width: number, height: number, factors: DemUnpackFactors): Float32Array {
+export const decodeDemPixels = (rgba: ArrayLike<number>, width: number, height: number, factors: DemUnpackFactors): Float32Array => {
   const elevations = new Float32Array(width * height)
   const { red, green, blue, baseShift } = factors
   for (let index = 0; index < elevations.length; index++) {
@@ -72,11 +72,11 @@ export interface RasterTileDecoders {
 }
 
 /** Decodes a tile of a `raster` source (an image) or a `raster-dem` source (elevations, decoded here). */
-export async function decodeRasterTile(
+export const decodeRasterTile = async (
   bytes: Uint8Array,
   source: { type: string } & DemSourceSpecification,
   decoders: RasterTileDecoders,
-): Promise<RasterTileData> {
+): Promise<RasterTileData> => {
   if (source.type === 'raster-dem') {
     const factors = demUnpackFactors(source)
     const copy = bytes.slice().buffer
@@ -88,6 +88,6 @@ export async function decodeRasterTile(
 }
 
 /** Bytes a raster tile holds on the main thread: its pixels, twice (the decoded copy and the GPU copy). */
-export function rasterTileByteLength(raster: RasterTileData): number {
+export const rasterTileByteLength = (raster: RasterTileData): number => {
   return raster.width * raster.height * 4 * 2
 }

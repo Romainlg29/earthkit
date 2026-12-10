@@ -34,13 +34,13 @@ const glow: StyleLayerTypeDefinition = {
   createMaterial: () => new MeshBasicNodeMaterial(),
 }
 
-function describeTypes(...definitions: StyleLayerTypeDefinition[]): WorkerLayerTypeDescriptor[] {
+const describeTypes = (...definitions: StyleLayerTypeDefinition[]): WorkerLayerTypeDescriptor[] => {
   const registry = new StyleLayerTypeRegistry()
   for (const definition of definitions) registry.register(definition)
   return registry.describe('https://app.test/')
 }
 
-function style(layers: object[]) {
+const style = (layers: object[]) => {
   return {
     version: 8,
     sources: { base: { type: 'vector', tiles: ['https://maps.test/{z}/{x}/{y}.pbf'] } },
@@ -52,7 +52,7 @@ function style(layers: object[]) {
   }
 }
 
-async function createProcessor(layers: object[], layerTypes: WorkerLayerTypeDescriptor[] = []) {
+const createProcessor = async (layers: object[], layerTypes: WorkerLayerTypeDescriptor[] = []) => {
   const tile = encodeVectorTile([
     { name: 'buildings', features: [{ type: 'Polygon', id: 1, geometry: [square(0, 1024)], properties: { tone: '#0000ff' } }, { type: 'Polygon', id: 2, geometry: [square(2048, 3072)], properties: {} }] },
     { name: 'roads', features: [{ type: 'LineString', id: 3, geometry: [[[0, 3000], [2048, 3000], [4096, 3000]]], properties: {} }] },
@@ -64,7 +64,7 @@ async function createProcessor(layers: object[], layerTypes: WorkerLayerTypeDesc
   return { processor, process, fetchSpy }
 }
 
-function attribute(mesh: CustomLayerMesh, name: string) {
+const attribute = (mesh: CustomLayerMesh, name: string) => {
   return mesh.attributes.find(entry => entry.name === name)
 }
 

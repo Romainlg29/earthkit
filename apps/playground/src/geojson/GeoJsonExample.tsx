@@ -13,7 +13,7 @@ declare global {
 }
 
 /** A magenta area west of Mount Fuji, `offset` degrees east of its start. */
-function area(offsetDegrees: number): FeatureCollection {
+const area = (offsetDegrees: number): FeatureCollection => {
   const [west, south, east, north] = [138.58 + offsetDegrees, 35.29, 138.66 + offsetDegrees, 35.35]
   return {
     type: 'FeatureCollection',
@@ -48,7 +48,7 @@ const stations: FeatureCollection = {
  * it), a route with a red-to-cyan `line-gradient` (`lineMetrics`), and clustered stations: green circles labelled with
  * `point_count`, the lone stations as small dark circles.
  */
-export function GeoJsonExample() {
+export const GeoJsonExample = () => {
   const [offsetDegrees, setOffsetDegrees] = useState(0)
   const sources = (window.geoJsonSources ??= {})
   window.moveGeoJsonArea = setOffsetDegrees

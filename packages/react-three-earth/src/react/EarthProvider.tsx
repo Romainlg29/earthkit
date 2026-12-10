@@ -67,7 +67,7 @@ export interface EarthProviderProps {
  *   </Canvas>
  * </EarthProvider>
  */
-export function EarthProvider({ date, view, viewTransitionSeconds, initialView, cameraLimits, defaultOverlayStyles, plugins, children }: EarthProviderProps) {
+export const EarthProvider = ({ date, view, viewTransitionSeconds, initialView, cameraLimits, defaultOverlayStyles, plugins, children }: EarthProviderProps) => {
   const earth = useInstance(() => new EarthImpl({ date, view, initialView, cameraLimits, defaultOverlayStyles }), [], disposeEarth)
   useWarnWhenInitialPropChanges('EarthProvider', 'initialView', initialView)
 

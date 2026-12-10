@@ -52,7 +52,7 @@ class Writer {
 const zigzag = (value: number) => (value << 1) ^ (value >> 31)
 const command = (id: number, count: number) => (id & 7) | (count << 3)
 
-function encodeGeometry(feature: EncodedFeature): number[] {
+const encodeGeometry = (feature: EncodedFeature): number[] => {
   const out: number[] = []
   let cursorX = 0
   let cursorY = 0
@@ -79,7 +79,7 @@ function encodeGeometry(feature: EncodedFeature): number[] {
 }
 
 /** Encodes layers into one tile. */
-export function encodeVectorTile(layers: EncodedLayer[]): Uint8Array {
+export const encodeVectorTile = (layers: EncodedLayer[]): Uint8Array => {
   const tile = new Writer()
   for (const layer of layers) {
     const keys: string[] = []

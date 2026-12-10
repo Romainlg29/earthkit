@@ -62,7 +62,7 @@ export interface PopupProps {
  * </Popup>
  * ```
  */
-export function Popup(props: PopupProps) {
+export const Popup = (props: PopupProps) => {
   return (
     <FiberProvider>
       <PopupContent {...props} />
@@ -70,7 +70,7 @@ export function Popup(props: PopupProps) {
   )
 }
 
-function PopupContent({
+const PopupContent = ({
   longitudeDegrees,
   latitudeDegrees,
   heightMeters = 'terrain',
@@ -90,7 +90,7 @@ function PopupContent({
   container,
   children,
   ref,
-}: PopupProps) {
+}: PopupProps) => {
   const earth = useEarth()
   const marker = use(MarkerContext)
   const parent = useControlsContainer(container)
@@ -193,7 +193,7 @@ function PopupContent({
 }
 
 /** Last in the content: once React has put the content in the DOM, focus may move to a control in it. */
-function ContentCommitted({ popup }: { popup: PopupImpl }) {
+const ContentCommitted = ({ popup }: { popup: PopupImpl }) => {
   useLayoutEffect(() => void popup.focusContentControl())
   return null
 }

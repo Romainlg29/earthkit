@@ -13,7 +13,7 @@ const LATITUDE = 50.79
 const METERS_PER_DEGREE_LATITUDE = 111_132
 
 /** A point some metres east and north of the centre. */
-function offset(eastMeters: number, northMeters: number) {
+const offset = (eastMeters: number, northMeters: number) => {
   const metersPerDegreeLongitude = METERS_PER_DEGREE_LATITUDE * Math.cos((LATITUDE * Math.PI) / 180)
   return { longitudeDegrees: LONGITUDE + eastMeters / metersPerDegreeLongitude, latitudeDegrees: LATITUDE + northMeters / METERS_PER_DEGREE_LATITUDE }
 }
@@ -24,7 +24,7 @@ const TRAWLER_SPEED = 3.5
 const TRAWLER_RADIUS_METERS = 67
 
 /** The rate of turn (°/s, starboard positive) that keeps a boat at this speed on a circle of this radius. */
-function rateOfTurn(speedMetersPerSecond: number, radiusMeters: number) {
+const rateOfTurn = (speedMetersPerSecond: number, radiusMeters: number) => {
   return (speedMetersPerSecond / radiusMeters) * (180 / Math.PI)
 }
 
@@ -35,7 +35,7 @@ const wheelhousePaint = new MeshStandardNodeMaterial({ color: '#f2f0ea', roughne
 for (const paint of [motorboatPaint, trawlerPaint, wheelhousePaint]) compileInBackground(paint, { onlyBeforeFirstDraw: true })
 
 /** A plain hull and wheelhouse in the boat's frame: x starboard, y forward, z up, the keel at 0. */
-function Hull({ lengthMeters, beamMeters, depthMeters, paint }: { lengthMeters: number; beamMeters: number; depthMeters: number; paint: MeshStandardNodeMaterial }) {
+const Hull = ({ lengthMeters, beamMeters, depthMeters, paint }: { lengthMeters: number; beamMeters: number; depthMeters: number; paint: MeshStandardNodeMaterial }) => {
   return (
     <group>
       <mesh position={[0, 0, depthMeters / 2]} material={paint}>

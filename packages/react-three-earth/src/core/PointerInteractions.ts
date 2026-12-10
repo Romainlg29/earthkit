@@ -263,11 +263,11 @@ export class PointerInteractions {
 }
 
 /** The window an element lives in, or null outside a browser. */
-function windowOf(element: HTMLElement): Window | null {
+const windowOf = (element: HTMLElement): Window | null => {
   return element.ownerDocument?.defaultView ?? (typeof window === 'undefined' ? null : window)
 }
 
-function callSafely(callback: () => void): void {
+const callSafely = (callback: () => void): void => {
   try {
     callback()
   } catch (error) {

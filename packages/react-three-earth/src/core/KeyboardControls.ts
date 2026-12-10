@@ -38,7 +38,7 @@ export type KeyPress = Pick<KeyboardEvent, 'key' | 'shiftKey' | 'ctrlKey' | 'met
  * turns, `Shift` + up / down tilts. Null for any other key, and with `Ctrl`, `Alt` or `Cmd` held, which belong to
  * the browser and the system.
  */
-export function keyboardAction(press: KeyPress, steps: Required<Omit<KeyboardControlsOptions, 'durationSeconds'>>): KeyboardAction | null {
+export const keyboardAction = (press: KeyPress, steps: Required<Omit<KeyboardControlsOptions, 'durationSeconds'>>): KeyboardAction | null => {
   if (press.ctrlKey || press.metaKey || press.altKey) return null
   const { panStepPixels, zoomStep, rotateStepDegrees, pitchStepDegrees } = steps
   const zoomLevels = press.shiftKey ? zoomStep * 2 : zoomStep
@@ -63,7 +63,7 @@ export function keyboardAction(press: KeyPress, steps: Required<Omit<KeyboardCon
 }
 
 /** True for elements that take typing of their own (a form field in a popup), where keys must not move the map. */
-export function isEditableTarget(target: EventTarget | null): boolean {
+export const isEditableTarget = (target: EventTarget | null): boolean => {
   const element = target as (HTMLElement & { isContentEditable?: boolean }) | null
   if (element === null || typeof element.tagName !== 'string') return false
   if (element.isContentEditable) return true

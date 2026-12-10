@@ -349,7 +349,7 @@ type Lanes = [surface: Node<'vec4'>, fold: Node<'vec4'>]
  * when the clock jumps back (the foam then is not this sea's); a jump forward of more than a second counts as one
  * (`foamStepSeconds`).
  */
-export function foamKept(deltaSeconds: number | null, lifetimeSeconds = WAVE_FOAM_LIFETIME_SECONDS): number {
+export const foamKept = (deltaSeconds: number | null, lifetimeSeconds = WAVE_FOAM_LIFETIME_SECONDS): number => {
   if (deltaSeconds === null || !(deltaSeconds >= 0)) return 0
   return Math.exp(-foamStepSeconds(deltaSeconds) / lifetimeSeconds)
 }
@@ -361,7 +361,7 @@ const nodeArithmetic: FoamArithmetic<Node<'float'>> = {
 }
 
 /** A half-float RGBA array texture of `layers` cascades, repeating; with its whole mip chain (which the field builds itself) when `mipmapped`. */
-function createStorageTexture(size: number, layers: number, mipmapped: boolean): StorageArrayTexture {
+const createStorageTexture = (size: number, layers: number, mipmapped: boolean): StorageArrayTexture => {
   const texture = new StorageArrayTexture(size, size, layers)
   texture.type = HalfFloatType
   texture.wrapS = RepeatWrapping

@@ -4,7 +4,7 @@ import type { ComputeNode, WebGPURenderer } from 'three/webgpu'
 import { ComputeCompilation } from '../src/waves/computeCompilation.js'
 
 /** A WebGPU stand-in whose compiles settle when told. */
-function renderer() {
+const renderer = () => {
   const finishes: { resolve: () => void; reject: () => void }[] = []
   const value = {
     backend: { isWebGPUBackend: true },

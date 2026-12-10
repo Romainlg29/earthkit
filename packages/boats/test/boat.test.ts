@@ -12,7 +12,7 @@ const shape: Required<HullShape> = { lengthMeters: 12, beamMeters: 4, draftMeter
 const METERS_PER_DEGREE_LATITUDE = 110_574
 
 /** The weight a patch carries: its pressure integrated over its (1 - r²)² ellipse, π a b p / 3. */
-function carriedWeight(patch: ReturnType<typeof hullPressurePatch>): number {
+const carriedWeight = (patch: ReturnType<typeof hullPressurePatch>): number => {
   return (Math.PI * (patch.lengthMeters / 2) * (patch.widthMeters / 2) * patch.pressurePascals) / 3
 }
 
@@ -75,7 +75,7 @@ interface FakePressure {
 }
 
 /** A water whose pressures and buoyancy record what the boat gives them; the buoyancy reads a sea set by the test. */
-function fakeWater() {
+const fakeWater = () => {
   const pressures: FakePressure[] = []
   const buoyancy = {
     hull: null as WaveBuoyancyHull | null,
@@ -108,7 +108,7 @@ function fakeWater() {
   return { water, pressures, buoyancy }
 }
 
-function fakeContext() {
+const fakeContext = () => {
   const updates: Array<(frame: { deltaSeconds: number }) => void> = []
   const disposers: Array<() => void> = []
   const makeAnchor = () => Object.assign(new Object3D(), { setPosition: vi.fn(), update: vi.fn(), dispose: vi.fn() })

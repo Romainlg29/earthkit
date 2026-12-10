@@ -109,7 +109,7 @@ export interface NightSkyOptions {
  * the sun and the observer, seen from the Moon) and its distance: the Lommel-Seeliger law integrated over the disk, so 1 at
  * full moon and 0 at new moon. The real Moon is a little brighter near full (the opposition surge) and darker at quarters.
  */
-export function getMoonlightShare(phaseAngleRadians: number, moonDistanceKilometers: number): number {
+export const getMoonlightShare = (phaseAngleRadians: number, moonDistanceKilometers: number): number => {
   const half = Math.min(Math.max(phaseAngleRadians, 0), Math.PI) / 2
   // 1 - sin(α/2) tan(α/2) ln(cot(α/4)): its limits are 1 at α = 0 and 0 at α = π.
   const phase = half < 1e-6 ? 1 : half > Math.PI / 2 - 1e-6 ? 0 : 1 - Math.sin(half) * Math.tan(half) * Math.log(1 / Math.tan(half / 2))
@@ -125,7 +125,7 @@ export function getMoonlightShare(phaseAngleRadians: number, moonDistanceKilomet
  * @param direction Unit view direction.
  * @param bottomRadiusKilometers The planet's radius.
  */
-export function getAirglowPathKilometers(position: Vector3, direction: Vector3, bottomRadiusKilometers: number): number {
+export const getAirglowPathKilometers = (position: Vector3, direction: Vector3, bottomRadiusKilometers: number): number => {
   const along = position.dot(direction)
   const squaredRadius = position.lengthSq()
   const closestSquaredDistance = squaredRadius - along * along
@@ -414,7 +414,7 @@ export class NightSky {
 }
 
 /** A hash of a cell and a channel to [0, 1) (Dave Hoskins' hash without sine, 2014). */
-function hash(cell: Node<'vec3'>, channel: number): Node<'float'> {
+const hash = (cell: Node<'vec3'>, channel: number): Node<'float'> => {
   const point = fract(cell.add(channel * 17.13).mul(vec3(0.1031, 0.103, 0.0973))).toConst()
   const mixed = point.add(point.dot(point.yzx.add(33.33)))
   return fract(mixed.x.add(mixed.y).mul(mixed.z))

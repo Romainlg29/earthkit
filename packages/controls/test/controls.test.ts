@@ -12,22 +12,22 @@ import { orientCamera, readHeadingPitch } from '../src/orientation.js'
 const PARIS = { longitudeDegrees: 2.35, latitudeDegrees: 48.86 }
 
 /** An earth whose terrain stands `groundMeters` high everywhere. */
-function createEarth(groundMeters: number | null = 100) {
+const createEarth = (groundMeters: number | null = 100) => {
   const earth = new Earth()
   ;(earth as unknown as { terrain: object }).terrain = { sampleElevation: () => groundMeters }
   const camera = new PerspectiveCamera(60, 4 / 3, 0.1, 1e8)
   return { earth, camera }
 }
 
-function heightOf(position: Vector3): number {
+const heightOf = (position: Vector3): number => {
   return geodeticFromCartesian(position).heightMeters
 }
 
-function press(element: HTMLElement, code: string): void {
+const press = (element: HTMLElement, code: string): void => {
   element.dispatchEvent(new KeyboardEvent('keydown', { code }))
 }
 
-function frames(controller: { update(deltaSeconds: number): void }, count: number): void {
+const frames = (controller: { update(deltaSeconds: number): void }, count: number): void => {
   for (let frame = 0; frame < count; frame++) controller.update(1 / 60)
 }
 

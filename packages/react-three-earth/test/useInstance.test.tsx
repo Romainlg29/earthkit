@@ -18,17 +18,17 @@ const roots = new Set<ReturnType<typeof createRoot>>()
 const activity = (mode: 'visible' | 'hidden', child: ReactNode) => createElement(Activity as unknown as (props: { mode: string }) => ReactNode, { mode }, child)
 const flushMicrotasks = () => act(async () => {})
 
-function render(element: ReactNode) {
+const render = (element: ReactNode) => {
   const root = createRoot(document.createElement('div'))
   roots.add(root)
   act(() => root.render(element))
   return root
 }
 
-function setup() {
+const setup = () => {
   const created: Thing[] = []
   const seen: Thing[] = []
-  function Probe({ id = 0 }: { id?: number }) {
+  const Probe = ({ id = 0 }: { id?: number }) => {
     const thing = useInstance(() => {
       const next = new Thing()
       created.push(next)
@@ -89,11 +89,11 @@ describe('useInstance', () => {
 
   it('lets a child effect cleanup still use the instance when the parent unmounts', async () => {
     const calls: number[] = []
-    function Child({ thing }: { thing: Thing }) {
+    const Child = ({ thing }: { thing: Thing }) => {
       useLayoutEffect(() => () => void calls.push(thing.disposeCount), [thing])
       return null
     }
-    function Parent() {
+    const Parent = () => {
       const thing = useInstance(() => new Thing(), [])
       return createElement(Child, { thing })
     }
@@ -120,7 +120,7 @@ describe('useInstance', () => {
 
   it('uses a custom dispose', async () => {
     const dispose = vi.fn()
-    function Probe() {
+    const Probe = () => {
       useInstance(() => ({}), [], dispose)
       return null
     }

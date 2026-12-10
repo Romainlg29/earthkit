@@ -4,7 +4,7 @@ import { tileVariationWeights, WAVE_TILE_VARIATION_OFFSET, WAVE_TILE_VARIATION_S
 import { WAVE_CASCADE_LENGTHS_METERS } from '../src/waves/WaveField.js'
 
 /** The weights over a grid of points, `step` tiles apart, for cascade `index`. */
-function weightsOverGrid(index: number, step: number, count: number): [number, number][] {
+const weightsOverGrid = (index: number, step: number, count: number): [number, number][] => {
   const weights: [number, number][] = []
   for (let row = 0; row < count; row++) for (let column = 0; column < count; column++) weights.push(tileVariationWeights(index, column * step + 0.13, row * step + 0.29))
   return weights

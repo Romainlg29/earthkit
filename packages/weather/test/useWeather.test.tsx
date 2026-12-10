@@ -8,9 +8,9 @@ import { useWeather, type UseWeatherOptions, type WeatherProps } from '../src/re
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 /** Renders `useWeather` with each settings in turn, returning what it gave each time. */
-function renderWeather(steps: Array<[WeatherSettings, UseWeatherOptions?]>): WeatherProps[] {
+const renderWeather = (steps: Array<[WeatherSettings, UseWeatherOptions?]>): WeatherProps[] => {
   const results: WeatherProps[] = []
-  function Probe({ settings, options }: { settings: WeatherSettings; options?: UseWeatherOptions }) {
+  const Probe = ({ settings, options }: { settings: WeatherSettings; options?: UseWeatherOptions }) => {
     results.push(useWeather(settings, options))
     return null
   }

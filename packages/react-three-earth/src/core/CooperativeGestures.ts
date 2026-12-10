@@ -26,12 +26,12 @@ export interface CooperativeGesturesOptions {
 export type CooperativeDecision = 'map' | 'page'
 
 /** A wheel turn moves the map only with `Ctrl` (or `⌘`); otherwise it scrolls the page. */
-export function wheelDecision(event: Pick<WheelEvent, 'ctrlKey' | 'metaKey'>): CooperativeDecision {
+export const wheelDecision = (event: Pick<WheelEvent, 'ctrlKey' | 'metaKey'>): CooperativeDecision => {
   return event.ctrlKey || event.metaKey ? 'map' : 'page'
 }
 
 /** Touches move the map with two fingers or more; one finger scrolls the page. */
-export function touchDecision(touchCount: number): CooperativeDecision {
+export const touchDecision = (touchCount: number): CooperativeDecision => {
   return touchCount >= 2 ? 'map' : 'page'
 }
 
@@ -41,14 +41,14 @@ const WHEEL_OVERLAYS = '[data-earthkit-popup], [data-earthkit-controls]'
 const TOUCH_OVERLAYS = '[data-earthkit-marker][data-draggable], [data-earthkit-popup], [data-earthkit-controls]'
 
 /** True for targets inside one of the overlays over the map that `selector` names. */
-function isInsideOverlay(target: EventTarget | null, selector: string): boolean {
+const isInsideOverlay = (target: EventTarget | null, selector: string): boolean => {
   const element = target as Element | null
   if (element === null || typeof element.closest !== 'function') return false
   return element.closest(selector) !== null
 }
 
 /** True on macOS, iOS and iPadOS, where the modifier is `⌘`. */
-function isApplePlatform(): boolean {
+const isApplePlatform = (): boolean => {
   const navigatorWithData = globalThis.navigator as (Navigator & { userAgentData?: { platform?: string } }) | undefined
   const platform = navigatorWithData?.userAgentData?.platform ?? navigatorWithData?.platform ?? ''
   return /mac|iphone|ipad|ipod/i.test(platform)

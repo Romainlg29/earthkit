@@ -29,12 +29,12 @@ import type { StandInSky } from './StandInSky.js'
  * @param bottomRadiusMeters Radius of the model's ground sphere.
  * @returns The position in the model's frame, in metres.
  */
-export function correctPositionForEllipsoid(
+export const correctPositionForEllipsoid = (
   positionMeters: Vector3,
   ellipsoidRadiiMeters: Vector3,
   bottomRadiusMeters: number,
   target = new Vector3(),
-): Vector3 {
+): Vector3 => {
   const radius = positionMeters.length()
   if (radius === 0) return target.set(0, 0, bottomRadiusMeters)
   const x = positionMeters.x / radius
@@ -53,7 +53,7 @@ const radialScratch = /*#__PURE__*/ new Vector3()
  * world directions (view rays, the sun), it makes them consistent with `correctPositionForEllipsoid` there,
  * so the model's horizon and sun elevation match the ellipsoid's as seen from that position.
  */
-export function getEllipsoidToAtmosphereRotation(positionMeters: Vector3, ellipsoidRadiiMeters: Vector3, target = new Quaternion()): Quaternion {
+export const getEllipsoidToAtmosphereRotation = (positionMeters: Vector3, ellipsoidRadiiMeters: Vector3, target = new Quaternion()): Quaternion => {
   if (positionMeters.lengthSq() === 0) return target.identity()
   const radii = ellipsoidRadiiMeters
   normalScratch.set(positionMeters.x / radii.x ** 2, positionMeters.y / radii.y ** 2, positionMeters.z / radii.z ** 2).normalize()
@@ -112,7 +112,7 @@ export const OVERCAST_DIFFUSE_TRANSMITTANCE = 0.25
  * @param sunOnHorizontal Sunlight on a horizontal surface (the sun's illuminance times the cosine of its zenith angle).
  * @param skyFactor Share of the sky the surface sees: 1 facing up, (1 + normal·up) / 2 in general.
  */
-export function getOvercastSkyIlluminance(sky: number, sunOnHorizontal: number, skyFactor: number, sunOcclusion: number): number {
+export const getOvercastSkyIlluminance = (sky: number, sunOnHorizontal: number, skyFactor: number, sunOcclusion: number): number => {
   const overcast = (sky + sunOnHorizontal * skyFactor) * OVERCAST_DIFFUSE_TRANSMITTANCE
   return sky + (overcast - sky) * sunOcclusion
 }

@@ -10,7 +10,7 @@ import './examples.css'
  * the atmosphere's sun and sky at the nozzle and hazed by the air in front of it. The scene owns its render pipeline,
  * so it keeps its own canvas (`AfterburnerCanvas`) and shows the gallery's sidebar beside it.
  */
-export function AfterburnerExample() {
+export const AfterburnerExample = () => {
   const [throttle, setThrottle] = useState(1.1)
   const [plume, setPlume] = useState(() => new URLSearchParams(location.search).get('plume') !== '0')
   // As in ExampleShell: `?details=0` and `setExampleDetailsHidden` clear the map of the sidebar for the browser checks.

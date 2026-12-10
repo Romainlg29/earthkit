@@ -268,14 +268,14 @@ export class SymbolBuilder {
 }
 
 /** Bytes a symbol mesh holds, for cache budgets. */
-export function symbolMeshByteLength(mesh: SymbolMesh | null): number {
+export const symbolMeshByteLength = (mesh: SymbolMesh | null): number => {
   if (mesh === null) return 0
   const arrays = [mesh.anchors, mesh.sizes, mesh.boxes, mesh.paddings, mesh.flags, mesh.layerIndices, mesh.sortKeys, mesh.featureIndices, mesh.lineStarts, mesh.lineLengths, mesh.lineAnchors, mesh.maximumAngles, mesh.linePoints, mesh.glyphStarts, mesh.glyphCounts, mesh.glyphOffsets, mesh.glyphHalfWidths, mesh.anchorShiftStarts, mesh.anchorShiftCounts, mesh.anchorShifts, mesh.iconBoxes, mesh.iconSizes, mesh.glyphIndices, mesh.corners, mesh.uvs, mesh.labelIndices, mesh.colors, mesh.haloColors, mesh.haloWidths, mesh.indices]
   return arrays.reduce((sum, array) => sum + array.byteLength, 0) + [...mesh.keys, ...mesh.sourceLayers].reduce((sum, key) => sum + key.length * 2, 0)
 }
 
 /** Typed arrays of a symbol mesh, to transfer. */
-export function symbolMeshBuffers(mesh: SymbolMesh | null): ArrayBufferLike[] {
+export const symbolMeshBuffers = (mesh: SymbolMesh | null): ArrayBufferLike[] => {
   if (mesh === null) return []
   return [mesh.anchors, mesh.sizes, mesh.boxes, mesh.paddings, mesh.flags, mesh.layerIndices, mesh.sortKeys, mesh.featureIndices, mesh.lineStarts, mesh.lineLengths, mesh.lineAnchors, mesh.maximumAngles, mesh.linePoints, mesh.glyphStarts, mesh.glyphCounts, mesh.glyphOffsets, mesh.glyphHalfWidths, mesh.anchorShiftStarts, mesh.anchorShiftCounts, mesh.anchorShifts, mesh.iconBoxes, mesh.iconSizes, mesh.glyphIndices, mesh.corners, mesh.uvs, mesh.labelIndices, mesh.colors, mesh.haloColors, mesh.haloWidths, mesh.indices].map(array => array.buffer)
 }

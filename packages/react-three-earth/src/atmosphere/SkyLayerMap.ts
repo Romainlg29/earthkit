@@ -183,7 +183,7 @@ export class SkyLayerMap {
 }
 
 /** A direction (x, y, z up) to its hemi-octahedral texture coordinate, 0 to 1: a direction below the horizon reads it. */
-function hemiOctahedralCoordinate(direction: Node<'vec3'>): Node<'vec2'> {
+const hemiOctahedralCoordinate = (direction: Node<'vec3'>): Node<'vec2'> => {
   const z = max(direction.z, 0)
   const folded = direction.xy.div(abs(direction.x).add(abs(direction.y)).add(z).max(1e-6)).toConst()
   return vec2(folded.x.add(folded.y), folded.x.sub(folded.y)).mul(0.5).add(0.5) as unknown as Node<'vec2'>
@@ -193,7 +193,7 @@ function hemiOctahedralCoordinate(direction: Node<'vec3'>): Node<'vec2'> {
  * A hemi-octahedral texture coordinate, 0 to 1, to its direction (x, y, z up), not normalised: no lower than
  * `LOWEST_ELEVATION_SINE`, so the horizon's texels look just above the ground.
  */
-function hemiOctahedralDirection(coordinate: Node<'vec2'>): Node<'vec3'> {
+const hemiOctahedralDirection = (coordinate: Node<'vec2'>): Node<'vec3'> => {
   const square = coordinate.mul(2).sub(1).toConst()
   const folded = vec2(square.x.add(square.y), square.x.sub(square.y)).mul(0.5).toConst()
   const z = float(1).sub(abs(folded.x)).sub(abs(folded.y))

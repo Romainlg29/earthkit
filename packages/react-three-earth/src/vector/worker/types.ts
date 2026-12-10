@@ -667,7 +667,7 @@ export type WorkerResponse =
   | { type: 'resource-cancel'; id: number }
 
 /** Typed arrays a bucket can hand over without copying. */
-export function collectTransferables(bucket: TileBucket | null): Transferable[] {
+export const collectTransferables = (bucket: TileBucket | null): Transferable[] => {
   if (bucket === null) return []
   const buffers: ArrayBufferLike[] = []
   const { shapes, text, atlas, layers, raster, symbols, extrusions } = bucket
@@ -690,6 +690,6 @@ export function collectTransferables(bucket: TileBucket | null): Transferable[] 
 }
 
 /** Typed arrays of an image atlas update, to transfer. */
-export function collectImageAtlasTransferables(update: ImageAtlasUpdate | null | undefined): Transferable[] {
+export const collectImageAtlasTransferables = (update: ImageAtlasUpdate | null | undefined): Transferable[] => {
   return update == null ? [] : update.images.map(image => image.data.buffer as Transferable)
 }

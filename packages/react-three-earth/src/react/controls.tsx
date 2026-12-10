@@ -37,7 +37,7 @@ export interface ControlsProps {
  * </Controls>
  * ```
  */
-export function Controls(props: ControlsProps) {
+export const Controls = (props: ControlsProps) => {
   return (
     <FiberProvider>
       <ControlsContent {...props} />
@@ -45,7 +45,7 @@ export function Controls(props: ControlsProps) {
   )
 }
 
-function ControlsContent({ className, style, container, children }: ControlsProps) {
+const ControlsContent = ({ className, style, container, children }: ControlsProps) => {
   const parent = useControlsContainer(container)
   const [controls, setControls] = useState<ControlsImpl | null>(null)
 
@@ -86,24 +86,24 @@ function ControlsContent({ className, style, container, children }: ControlsProp
 const UNITLESS_PROPERTIES = new Set(['opacity', 'zIndex', 'flex', 'flexGrow', 'flexShrink', 'order', 'fontWeight', 'lineHeight', 'zoom', 'gridRow', 'gridColumn', 'aspectRatio'])
 
 /** `marginTop` → `margin-top`, `WebkitBackdropFilter` → `-webkit-backdrop-filter`; custom properties stay as they are. */
-function cssPropertyName(key: string): string {
+const cssPropertyName = (key: string): string => {
   if (key.startsWith('--')) return key
   return key.replace(/^(Webkit|Moz|ms)(?=[A-Z])/, prefix => `-${prefix.toLowerCase()}`).replaceAll(/[A-Z]/g, letter => `-${letter.toLowerCase()}`)
 }
 
 /** A style value as React writes it: numbers get `px` unless the property is unitless or custom. */
-function cssValue(key: string, value: unknown): string {
+const cssValue = (key: string, value: unknown): string => {
   if (typeof value === 'number' && value !== 0 && !key.startsWith('--') && !UNITLESS_PROPERTIES.has(key)) return `${value}px`
   return String(value)
 }
 
 /** The vanilla `Controls` of the nearest `<Controls>`, or null outside one. */
-export function useControls(): ControlsImpl | null {
+export const useControls = (): ControlsImpl | null => {
   return use(ControlsContext)
 }
 
 /** `container`, or the element around the canvas. */
-export function useControlsContainer(container: HTMLElement | null | undefined): HTMLElement | null {
+export const useControlsContainer = (container: HTMLElement | null | undefined): HTMLElement | null => {
   const renderer = useThree(state => state.renderer) as unknown as WebGPURenderer
   return container ?? renderer.domElement.parentElement
 }
@@ -120,16 +120,16 @@ export interface ControlButtonProps {
   'aria-busy'?: boolean
 }
 
-export function buttonProps(label: string, onClick: () => void, extra?: Partial<ControlButtonProps>): ControlButtonProps {
+export const buttonProps = (label: string, onClick: () => void, extra?: Partial<ControlButtonProps>): ControlButtonProps => {
   return { type: 'button', 'aria-label': label, title: label, onClick, ...extra }
 }
 
 /** Follows a headless control's state; the control listens to the earth while the component is mounted. */
-export function useControlState<State extends object>(control: MapControl<State>): State {
+export const useControlState = <State extends object>(control: MapControl<State>): State => {
   return useSyncExternalStore(control.subscribe, control.getState, control.getState)
 }
 
-export function localeKey(locale: Partial<ControlsLocale> | undefined): string | undefined {
+export const localeKey = (locale: Partial<ControlsLocale> | undefined): string | undefined => {
   return locale === undefined ? undefined : JSON.stringify(locale)
 }
 
@@ -165,7 +165,7 @@ export interface NavigationControlResult extends NavigationControlState {
  * }
  * ```
  */
-export function useNavigationControl(options: UseNavigationControlOptions = {}): NavigationControlResult {
+export const useNavigationControl = (options: UseNavigationControlOptions = {}): NavigationControlResult => {
   const earth = useEarth()
   const { visualizePitch, zoomStep, durationSeconds, locale } = options
   // `locale` is compared by content, so an inline object never rebuilds the control
@@ -194,7 +194,7 @@ export interface ScaleControlResult extends ScaleControlState {
 }
 
 /** A scale bar, headless: the width and label of the vanilla `ScaleControl`, following the camera. */
-export function useScaleControl(options: UseScaleControlOptions = {}): ScaleControlResult {
+export const useScaleControl = (options: UseScaleControlOptions = {}): ScaleControlResult => {
   const earth = useEarth()
   const { unit, maximumWidthPixels, locale } = options
   const control = useInstance(() => new ScaleControlImpl({ earth, unit, maximumWidthPixels, locale }), [earth, unit, maximumWidthPixels, localeKey(locale)])
@@ -227,7 +227,7 @@ export interface GeolocateControlResult extends GeolocateControlState {
  * Finds the user and flies there, headless: the vanilla `GeolocateControl`'s status and actions. Draw the user's dot
  * yourself from `userLocation`, for example with a `<Marker>`.
  */
-export function useGeolocateControl(options: UseGeolocateControlOptions = {}): GeolocateControlResult {
+export const useGeolocateControl = (options: UseGeolocateControlOptions = {}): GeolocateControlResult => {
   const earth = useEarth()
   const { container, trackUser, positionOptions, fitMaximumZoom, locale, onGeolocate, onError, onTrackUserLocationStart, onTrackUserLocationEnd } = options
   const parent = useControlsContainer(container) ?? undefined
@@ -283,7 +283,7 @@ const NO_FULLSCREEN: FullscreenControlState = { active: false, available: false,
 const noSubscription = () => NOTHING
 
 /** Fullscreen, headless: the vanilla `FullscreenControl`'s state and actions, for the element around the canvas. */
-export function useFullscreenControl(options: UseFullscreenControlOptions = {}): FullscreenControlResult {
+export const useFullscreenControl = (options: UseFullscreenControlOptions = {}): FullscreenControlResult => {
   const earth = useEarth()
   const { container, unsupported, locale } = options
   const parent = useControlsContainer(container)
@@ -320,7 +320,7 @@ export interface ViewControlResult extends ViewControlState {
 }
 
 /** A 2D / 3D switch, headless: the vanilla `ViewControl`'s state and `toggle`. */
-export function useViewControl(options: UseViewControlOptions = {}): ViewControlResult {
+export const useViewControl = (options: UseViewControlOptions = {}): ViewControlResult => {
   const earth = useEarth()
   const { transition, locale, onViewChange } = options
   const control = useInstance(() => new ViewControlImpl({ earth, transition, locale }), [earth, transition?.durationSeconds, transition?.essential, localeKey(locale)])

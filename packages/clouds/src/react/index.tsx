@@ -26,7 +26,7 @@ export interface CloudsProps extends CloudOptions {
  * </Earth>
  * ```
  */
-export function Clouds({ ref, name, quality, createNoiseWorker, children, ...settings }: CloudsProps) {
+export const Clouds = ({ ref, name, quality, createNoiseWorker, children, ...settings }: CloudsProps) => {
   const clouds = useInstance(() => new CloudsImpl({ name, quality, createNoiseWorker, ...settings }), [])
   usePlugin(clouds)
   const key = JSON.stringify(settings)
@@ -50,7 +50,7 @@ export type CloudCoverageSourceProps = CloudCoverageMapOptions
  * </Clouds>
  * ```
  */
-export function CloudCoverageSource(props: CloudCoverageSourceProps) {
+export const CloudCoverageSource = (props: CloudCoverageSourceProps) => {
   const clouds = use(CloudsContext)
   if (clouds === null) throw new Error('<CloudCoverageSource> must sit inside <Clouds>.')
   const key = JSON.stringify(props)

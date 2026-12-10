@@ -10,7 +10,7 @@ const INSTANCE_ATTRIBUTE = 'scatterInstance'
  * for a material drawn by a `Scatter`; a different `salt` draws another. Exactly 0.5 when an impostor is baked, so
  * impostors take the middle of the variation. For a material used outside a scatter, it reads 0.5 too.
  */
-export function scatterRandom(salt = 0): Node<'float'> {
+export const scatterRandom = (salt = 0): Node<'float'> => {
   // From the object's rank (its level and a random number of its cell): global, so the same under any tile, any
   // exaggeration, any load; scrambled, so not tied to the order distance thins objects in.
   const rank = attribute(INSTANCE_ATTRIBUTE, 'vec4').w
@@ -37,7 +37,7 @@ export interface FoliageMaterialOptions {
  * or darker, warmer or cooler, from `scatterRandom`), and darker at its base, where the crown shades it. Lit by the
  * atmosphere like any `MeshStandardNodeMaterial`; pass it as `material` (the scatter clones it).
  */
-export function createFoliageMaterial({ color: base = '#4f7a3a', vertexColors = false, colorVariation = 0.18, baseShade = 0.55, shadeHeightMeters = 4, roughness = 0.85 }: FoliageMaterialOptions = {}): MeshStandardNodeMaterial {
+export const createFoliageMaterial = ({ color: base = '#4f7a3a', vertexColors = false, colorVariation = 0.18, baseShade = 0.55, shadeHeightMeters = 4, roughness = 0.85 }: FoliageMaterialOptions = {}): MeshStandardNodeMaterial => {
   if (!(colorVariation >= 0 && colorVariation <= 1)) throw new Error(`createFoliageMaterial: colorVariation must be between 0 and 1, got ${colorVariation}.`)
   if (!(baseShade >= 0 && baseShade <= 1)) throw new Error(`createFoliageMaterial: baseShade must be between 0 and 1, got ${baseShade}.`)
   if (!(shadeHeightMeters > 0)) throw new Error(`createFoliageMaterial: shadeHeightMeters must be above 0, got ${shadeHeightMeters}.`)

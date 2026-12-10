@@ -6,7 +6,7 @@ import { useStore } from './useStore.js'
 
 export const EarthContext = createContext<Earth | null>(null)
 
-function useEarthInstance(): Earth {
+const useEarthInstance = (): Earth => {
   const earth = use(EarthContext)
   if (earth === null) throw new Error('useEarth: call it inside <EarthProvider>.')
   return earth
@@ -43,7 +43,7 @@ const selectInstance = (state: EarthState): Earth => state.instance
  * const zoom = useEarthView(view => view.zoom.toFixed(1))
  * const [longitude, latitude] = useEarthView(view => [view.longitudeDegrees, view.latitudeDegrees])
  */
-export function useEarthView<Selected>(selector: (view: EarthViewState) => Selected): Selected {
+export const useEarthView = <Selected>(selector: (view: EarthViewState) => Selected): Selected => {
   const earth = useEarthInstance()
   // The view store skips work while nobody listens, so ask for one frame on mount to catch up under frameloop="demand"
   useLayoutEffect(() => earth.requestFrame(), [earth])
@@ -69,7 +69,7 @@ export interface SourceList<T> extends SourceRegistry<T> {
 }
 
 /** A registry whose `onChange` receives the sources in mount order. */
-export function useSourceRegistry<T>(onChange: (sources: T[]) => void): SourceList<T> {
+export const useSourceRegistry = <T>(onChange: (sources: T[]) => void): SourceList<T> => {
   const callback = useRef(onChange)
   useLayoutEffect(() => {
     callback.current = onChange
@@ -95,7 +95,7 @@ export function useSourceRegistry<T>(onChange: (sources: T[]) => void): SourceLi
 }
 
 /** Registers a source with the layer component around it. */
-export function useRegisterSource<T>(registry: SourceRegistry<T> | null, source: T, componentName: string, layerName: string): void {
+export const useRegisterSource = <T>(registry: SourceRegistry<T> | null, source: T, componentName: string, layerName: string): void => {
   if (registry === null) throw new Error(`<${componentName}> must sit inside <${layerName}>.`)
   useLayoutEffect(() => registry.register(source), [registry, source])
 }
@@ -106,7 +106,7 @@ export function useRegisterSource<T>(registry: SourceRegistry<T> | null, source:
  * instance rebuilds the terrain, its tiles and their draped imagery. `componentName` names the component in the error thrown outside one:
  * `<componentName> must sit inside <Terrain>`.
  */
-export function useRegisterTerrainSource(source: import('../core/sources.js').TerrainSource, componentName: string): void {
+export const useRegisterTerrainSource = (source: import('../core/sources.js').TerrainSource, componentName: string): void => {
   useRegisterSource(use(TerrainSourceContext), source, componentName, 'Terrain')
 }
 
@@ -116,7 +116,7 @@ export function useRegisterTerrainSource(source: import('../core/sources.js').Te
  * stable instance (memoise it on the props that change its tiles): a new instance rebuilds the layer. `componentName` names the component in the error thrown outside one:
  * `<componentName> must sit inside <Imagery>`.
  */
-export function useRegisterImagerySource(source: import('../core/sources.js').ImagerySource, componentName: string): void {
+export const useRegisterImagerySource = (source: import('../core/sources.js').ImagerySource, componentName: string): void => {
   useRegisterSource(use(ImagerySourceContext), source, componentName, 'Imagery')
 }
 
@@ -127,12 +127,12 @@ export const MarkerContext = createContext<import('../core/Marker.js').Marker | 
 export const ControlsContext = createContext<import('../controls/Controls.js').Controls | null>(null)
 
 /** The element that receives the pointer: the one R3F's events are connected to, else the canvas. */
-export function usePointerElement(): HTMLElement {
+export const usePointerElement = (): HTMLElement => {
   return useThree(state => state.events.connected ?? state.renderer.domElement) as HTMLElement
 }
 
 /** Adds the space-separated `className` to `element` while mounted. */
-export function useElementClassName(element: HTMLElement, className: string | undefined): void {
+export const useElementClassName = (element: HTMLElement, className: string | undefined): void => {
   useLayoutEffect(() => {
     const names = className?.split(/\s+/).filter(Boolean) ?? []
     element.classList.add(...names)

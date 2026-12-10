@@ -58,7 +58,7 @@ describe('compileScatterExpression', () => {
 })
 
 /** The world matrix of each object of a scatter's first tile. */
-function objects(settings: ConstructorParameters<typeof Scatter>[0], heightMeters = 300, slopeDegrees = 0) {
+const objects = (settings: ConstructorParameters<typeof Scatter>[0], heightMeters = 300, slopeDegrees = 0) => {
   const tile = createTile(heightMeters, slopeDegrees)
   const harness = createHarness([tile])
   const scatter = new Scatter({ createWorker: null, name: 'trees', patchCoverage: 1, density: 1, spacingMeters: 40, ...settings })

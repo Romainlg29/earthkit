@@ -93,7 +93,7 @@ const SKY_REFLECTION_MAXIMUM_ROUGHNESS = 0.6
  * `SKY_REFLECTION_MAXIMUM_ROUGHNESS`, so its shader can leave the mirror reflection out. A `roughness` property or a
  * computed node may change without a rebuild, so it keeps the branch.
  */
-export function isMatte(material: unknown): boolean {
+export const isMatte = (material: unknown): boolean => {
   const node = (material as { roughnessNode?: { isConstNode?: boolean; value?: unknown } | null } | null)?.roughnessNode
   return node?.isConstNode === true && typeof node.value === 'number' && node.value >= SKY_REFLECTION_MAXIMUM_ROUGHNESS
 }
@@ -109,13 +109,13 @@ export function isMatte(material: unknown): boolean {
  * (`skyThroughLayers`, from the atmosphere's sky layer map), so a sea under broken cloud mirrors the clouds rather than
  * a clear blue.
  */
-function skyReflectionNode(
+const skyReflectionNode = (
   context: AtmosphereContext,
   camera: AtmosphereCameraNodes,
   positionKilometers: Node<'vec3'>,
   offsetWorld: Node<'vec3'>,
   skyIrradiance: Node<'vec3'>,
-): Node<'vec3'> {
+): Node<'vec3'> => {
   const evenSky = skyIrradiance.div(Math.PI).toVar()
   const reflected = evenSky.toVar()
   If(roughness.lessThan(SKY_REFLECTION_MAXIMUM_ROUGHNESS), () => {
@@ -141,7 +141,7 @@ const SKY_LAYER_LOWEST_ELEVATION_SINE = -0.05
  * @param positionKilometers The point, ECEF, kilometres.
  * @param direction Unit, ECEF (world) axes.
  */
-export function skyThroughLayers(sky: Node<'vec3'>, skyLayerMap: SkyLayerMap | null, positionKilometers: Node<'vec3'>, direction: Node<'vec3'>): Node<'vec3'> {
+export const skyThroughLayers = (sky: Node<'vec3'>, skyLayerMap: SkyLayerMap | null, positionKilometers: Node<'vec3'>, direction: Node<'vec3'>): Node<'vec3'> => {
   if (skyLayerMap === null) return sky
   return Fn(() => {
     const seen = vec3(sky).toVar()

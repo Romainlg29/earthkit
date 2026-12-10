@@ -8,7 +8,7 @@ import { ExampleShell } from './ExampleShell'
  * let the page scroll past it: one finger or a plain wheel scrolls the page and a hint says how to move the map;
  * two fingers, or Ctrl / ⌘ with the wheel, move it. Once the map has focus, the keyboard moves it too.
  */
-export function EmbeddedExample() {
+export const EmbeddedExample = () => {
   return (
     <main className="example-article">
       <a className="example-article-back" href={`${import.meta.env.BASE_URL}examples.html`}>

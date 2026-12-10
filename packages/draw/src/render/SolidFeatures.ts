@@ -33,7 +33,7 @@ const SMOOTH_THRESHOLD_DEGREES = 30
  * as flat faces or a line at their altitudes, positions without one at the lowest altitude given. Hit testing
  * (`hitFeature`), the gizmo (`transformFrame`) and the selection outline place them the same way.
  */
-export function isSolidFeature(feature: DrawFeature): boolean {
+export const isSolidFeature = (feature: DrawFeature): boolean => {
   const geometry = feature.geometry
   if (geometry.type === 'Point') return false
   return storedPositions(geometry).some(hasAltitude)
@@ -61,7 +61,7 @@ interface SharedMaterials {
 type GeographicPoint = [longitude: number, latitude: number, height: number]
 
 /** Pieces an edge of a line is split into: at most 2 km long, never more than 64. */
-function edgePieces(from: GeographicPoint, to: GeographicPoint): number {
+const edgePieces = (from: GeographicPoint, to: GeographicPoint): number => {
   return Math.max(1, Math.min(MAXIMUM_EDGE_PIECES, Math.ceil(distanceMeters(from, to) / MAXIMUM_EDGE_METERS)))
 }
 
@@ -69,7 +69,7 @@ function edgePieces(from: GeographicPoint, to: GeographicPoint): number {
  * Positions with their long edges split (around a ring, back to the first, when `closed`), longitudes unwrapped near
  * the previous one (from `referenceLongitude`), each with its height.
  */
-function densify(positions: readonly Position[], referenceLongitude: number, heightOf: (position: Position) => number, closed: boolean): GeographicPoint[] {
+const densify = (positions: readonly Position[], referenceLongitude: number, heightOf: (position: Position) => number, closed: boolean): GeographicPoint[] => {
   const points: GeographicPoint[] = []
   let previous = referenceLongitude
   for (const position of positions) {
@@ -230,19 +230,19 @@ interface PreparedFace {
   normal: LocalPoint
 }
 
-function prepareFace(rings: readonly Position[][], frame: LocalFrame, heightOf: (position: Position) => number): PreparedFace | null {
+const prepareFace = (rings: readonly Position[][], frame: LocalFrame, heightOf: (position: Position) => number): PreparedFace | null => {
   const geographic = rings.map(ring => openRing(ring).map(position => geographicPoint(position, frame, heightOf))).filter(ring => ring.length >= 3)
   if (geographic.length === 0) return null
   const local = geographic.map(ring => ring.map(([longitude, latitude, height]) => frame.toLocal(longitude, latitude, height)))
   return { rings: geographic, local, normal: newellNormal(local[0]!) }
 }
 
-function geographicPoint(position: Position, frame: LocalFrame, heightOf: (position: Position) => number): GeographicPoint {
+const geographicPoint = (position: Position, frame: LocalFrame, heightOf: (position: Position) => number): GeographicPoint => {
   return [unwrapLongitudeNear(position[0]!, frame.longitudeDegrees), position[1]!, heightOf(position)]
 }
 
 /** Orders two points, so an edge is split from the same end in every face that shares it. */
-function comparePoints(a: GeographicPoint, b: GeographicPoint): number {
+const comparePoints = (a: GeographicPoint, b: GeographicPoint): number => {
   return a[0] - b[0] || a[1] - b[1] || a[2] - b[2]
 }
 
@@ -251,7 +251,7 @@ function comparePoints(a: GeographicPoint, b: GeographicPoint): number {
  * vertical edge is never split), from `from` towards `to`, without its ends. Interpolated from the smaller end, so the
  * faces sharing an edge, and its outline, get the very same points.
  */
-function splitEdge(from: GeographicPoint, to: GeographicPoint, fromLocal: LocalPoint, toLocal: LocalPoint, maximumEdgeMeters: number, frame: LocalFrame): Array<{ geographic: GeographicPoint; local: LocalPoint }> {
+const splitEdge = (from: GeographicPoint, to: GeographicPoint, fromLocal: LocalPoint, toLocal: LocalPoint, maximumEdgeMeters: number, frame: LocalFrame): Array<{ geographic: GeographicPoint; local: LocalPoint }> => {
   const pieces = Math.ceil(Math.hypot(toLocal[0] - fromLocal[0], toLocal[1] - fromLocal[1]) / maximumEdgeMeters - 1e-9)
   if (!(pieces > 1)) return []
   const forward = comparePoints(from, to) <= 0
@@ -283,7 +283,7 @@ const REFINEMENT_SLACK = 1.5
  * triangle edges still longer than 1.5 times the limit split (`refineTriangles`). Every face of a solid takes the same limit and splits
  * shared edges at the same points, so the surface never cracks.
  */
-function addFace(soup: TriangleSoup, face: PreparedFace, frame: LocalFrame, maximumEdgeMeters: number): void {
+const addFace = (soup: TriangleSoup, face: PreparedFace, frame: LocalFrame, maximumEdgeMeters: number): void => {
   const length = Math.hypot(...face.normal)
   if (!(length > 1e-9)) return
   if (addSmallFace(soup, face, maximumEdgeMeters)) return
@@ -339,7 +339,7 @@ function addFace(soup: TriangleSoup, face: PreparedFace, frame: LocalFrame, maxi
  * Adds a triangle, or a convex quad (split along its shorter diagonal), whose edges are all within the limit, without
  * triangulating it: most faces of a sphere, a box or a wall. Returns false for any other face.
  */
-function addSmallFace(soup: TriangleSoup, face: PreparedFace, maximumEdgeMeters: number): boolean {
+const addSmallFace = (soup: TriangleSoup, face: PreparedFace, maximumEdgeMeters: number): boolean => {
   if (face.local.length !== 1) return false
   const ring = face.local[0]!
   if (ring.length !== 3 && ring.length !== 4) return false
@@ -377,7 +377,7 @@ function addSmallFace(soup: TriangleSoup, face: PreparedFace, maximumEdgeMeters:
  * Adds points inside a face, on a grid `spacing` wide in its plane, at least half that from its edges: each where the
  * plane meets the grid, at the altitude that best fits the face's vertices (exact for a level face).
  */
-function addInnerPoints(
+const addInnerPoints = (
   face: PreparedFace,
   frame: LocalFrame,
   spacing: number,
@@ -385,7 +385,7 @@ function addInnerPoints(
   flat: readonly number[],
   ringStarts: readonly number[],
   add: (geographic: GeographicPoint, local: LocalPoint) => void,
-): void {
+): void => {
   const exteriorEnd = ringStarts[1]!
   let minimumU = Infinity
   let maximumU = -Infinity
@@ -421,7 +421,7 @@ function addInnerPoints(
 }
 
 /** Whether a point of the plane is inside the rings (even-odd) and at least √`marginSquared` from all their edges. */
-function insideRings(x: number, y: number, flat: readonly number[], ringStarts: readonly number[], marginSquared: number): boolean {
+const insideRings = (x: number, y: number, flat: readonly number[], ringStarts: readonly number[], marginSquared: number): boolean => {
   let inside = false
   for (let ring = 0; ring + 1 < ringStarts.length; ring++) {
     const start = ringStarts[ring]!
@@ -442,7 +442,7 @@ function insideRings(x: number, y: number, flat: readonly number[], ringStarts: 
 }
 
 /** The altitude over a face's plane that best fits its vertices (least squares), as a function of (u, v). */
-function altitudeFit(face: PreparedFace, { u, v }: { u: LocalPoint; v: LocalPoint }): (pointU: number, pointV: number) => number {
+const altitudeFit = (face: PreparedFace, { u, v }: { u: LocalPoint; v: LocalPoint }): (pointU: number, pointV: number) => number => {
   // Sums for the normal equations of altitude = a + b·u + c·v.
   let count = 0
   let su = 0
@@ -490,7 +490,7 @@ function altitudeFit(face: PreparedFace, { u, v }: { u: LocalPoint; v: LocalPoin
  * Flips the diagonals of a triangulation (counter-clockwise triangles over `flat` 2D points) until it is Delaunay:
  * no point inside another triangle's circumcircle, so no long thin slivers. Edges with one triangle (the rings) stay.
  */
-function makeDelaunay(flat: readonly number[], indices: number[]): void {
+const makeDelaunay = (flat: readonly number[], indices: number[]): void => {
   const vertices = flat.length / 2
   const key = (a: number, b: number) => a * vertices + b
   // Each directed edge (a to b, as a × vertices + b) to the triangle holding it.
@@ -550,7 +550,7 @@ function makeDelaunay(flat: readonly number[], indices: number[]): void {
 }
 
 /** The edges outlined on a solid's faces, as pairs of positions: a mesh's sharp edges, or every ring's edges. */
-function outlineEdges(geometry: Polygon | MultiPolygon, mesh: IndexedMesh | null): Array<[Position, Position]> {
+const outlineEdges = (geometry: Polygon | MultiPolygon, mesh: IndexedMesh | null): Array<[Position, Position]> => {
   if (mesh !== null) {
     return meshSharpEdges(mesh, EDGE_THRESHOLD_DEGREES).map(([a, b]) => [mesh.vertices[a]!, mesh.vertices[b]!])
   }
@@ -569,7 +569,7 @@ function outlineEdges(geometry: Polygon | MultiPolygon, mesh: IndexedMesh | null
  * altitude as a flat face, or a line string with altitudes as a line. Positions without an altitude stand at
  * `fallbackHeightMeters`.
  */
-export function buildSolidGeometry(feature: DrawFeature, frame: LocalFrame, fallbackHeightMeters = 0, { coarseness = 1 }: SolidGeometryOptions = {}): SolidGeometry {
+export const buildSolidGeometry = (feature: DrawFeature, frame: LocalFrame, fallbackHeightMeters = 0, { coarseness = 1 }: SolidGeometryOptions = {}): SolidGeometry => {
   const geometry = feature.geometry
   const heightOf = (position: Position) => (hasAltitude(position) ? position[2]! : fallbackHeightMeters)
   if (geometry.type === 'LineString') {
@@ -619,7 +619,7 @@ const EDGE_KEY_BASE = 2 ** 26
  * vertices are appended to `positions` (geographic, at the middle of the edge) and `local` (in the frame, on the curve
  * of the Earth). Keeps each triangle's winding. Returns the triangles' vertex indices.
  */
-export function refineTriangles(positions: Array<[number, number, number]>, local: LocalPoint[], indices: readonly number[], maximumEdgeMeters: number, frame: LocalFrame): number[] {
+export const refineTriangles = (positions: Array<[number, number, number]>, local: LocalPoint[], indices: readonly number[], maximumEdgeMeters: number, frame: LocalFrame): number[] => {
   const lengthSquared = (a: number, b: number) => (local[a]![0] - local[b]![0]) ** 2 + (local[a]![1] - local[b]![1]) ** 2
   const limit = maximumEdgeMeters * maximumEdgeMeters
   // Nothing to split: the common case, once edges are split and inner points added before triangulating.
@@ -711,7 +711,7 @@ export function refineTriangles(positions: Array<[number, number, number]>, loca
 }
 
 /** The longitude and latitude a feature's anchor stands at (the middle of its extent), and its lowest altitude. */
-function anchorPosition(feature: DrawFeature): [longitude: number, latitude: number, height: number] {
+const anchorPosition = (feature: DrawFeature): [longitude: number, latitude: number, height: number] => {
   const positions = storedPositions(feature.geometry)
   const reference = positions[0]?.[0] ?? 0
   let west = Infinity
@@ -730,7 +730,7 @@ function anchorPosition(feature: DrawFeature): [longitude: number, latitude: num
   return [(west + east) / 2, (south + north) / 2, Number.isFinite(lowest) ? lowest : 0]
 }
 
-function sameSolidStyle(a: DrawStyle, b: DrawStyle): boolean {
+const sameSolidStyle = (a: DrawStyle, b: DrawStyle): boolean => {
   return a.fillColor === b.fillColor && a.solidOpacity === b.solidOpacity && a.lineColor === b.lineColor && a.lineOpacity === b.lineOpacity
 }
 

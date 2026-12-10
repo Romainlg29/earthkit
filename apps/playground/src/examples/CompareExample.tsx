@@ -30,7 +30,7 @@ const SATELLITE = {
 type Pair = 'map-satellite' | 'years'
 
 /** A light street map with names and 3D buildings: everything a map style draws is clipped to its side. */
-function streetStyle(): StyleSpecification {
+const streetStyle = (): StyleSpecification => {
   const { source, water, roads, majorRoadClasses, places, buildings, buildingHeight, buildingBase } = vectorSchema
   return {
     version: 8,
@@ -67,7 +67,7 @@ function streetStyle(): StyleSpecification {
 }
 
 /** The slider: a line across the map with a grip, placed by `--compare-position` so a drag re-renders nothing. */
-function CompareHandle({ compare }: { compare: Compare }) {
+const CompareHandle = ({ compare }: { compare: Compare }) => {
   const handleRef = useCompareHandle(compare, { label: 'Before and after' })
   return (
     <div ref={handleRef} className="compare-handle">
@@ -80,7 +80,7 @@ function CompareHandle({ compare }: { compare: Compare }) {
  * `?example=compare`: a street map and satellite imagery, or two years of satellite pictures, on either side of a
  * slider (`@earthkit/compare`). Both sides share the terrain and the camera: one render.
  */
-export function CompareExample() {
+export const CompareExample = () => {
   const [earth, setEarth] = useState<EarthImpl | null>(null)
   const [place, setPlace] = useState<Place>(PLACES[0]!)
   const [pair, setPair] = useState<Pair>('map-satellite')

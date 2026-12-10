@@ -6,7 +6,7 @@ import { Button } from '../ui/button'
 import { catalog, entryHref, type CatalogEntry } from './catalog'
 import { useExampleNavigation } from './navigation'
 
-export function useMediaQuery(query: string): boolean {
+export const useMediaQuery = (query: string): boolean => {
   const [matches, setMatches] = useState(() => matchMedia(query).matches)
   useEffect(() => {
     const list = matchMedia(query)
@@ -39,7 +39,7 @@ export interface ExampleSidebarProps {
  * The gallery's one panel over the map, the height of the window: every example in groups, with the open one's
  * description and controls in place under its name, and links to the documentation.
  */
-export function ExampleSidebar({ title, description, panel, footer }: ExampleSidebarProps) {
+export const ExampleSidebar = ({ title, description, panel, footer }: ExampleSidebarProps) => {
   const [filter, setFilterState] = useState(sidebarMemory.filter)
   const setFilter = (value: string) => {
     sidebarMemory.filter = value
@@ -106,7 +106,7 @@ export function ExampleSidebar({ title, description, panel, footer }: ExampleSid
   )
 }
 
-function ExampleFilter({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+const ExampleFilter = ({ value, onChange }: { value: string; onChange: (value: string) => void }) => {
   const input = useRef<HTMLInputElement>(null)
   // `/` jumps to the filter, as on most documentation sites.
   useEffect(() => {
@@ -135,7 +135,7 @@ function ExampleFilter({ value, onChange }: { value: string; onChange: (value: s
   )
 }
 
-function ExampleList({ filter, detail }: { filter: string; detail: ReactNode }) {
+const ExampleList = ({ filter, detail }: { filter: string; detail: ReactNode }) => {
   const navigation = useExampleNavigation()
   const query = filter.trim().toLowerCase()
   const groups = catalog
@@ -161,7 +161,7 @@ function ExampleList({ filter, detail }: { filter: string; detail: ReactNode }) 
 }
 
 /** Memoised: an example's controls re-render the sidebar on every slider step, and the hundred links never change with them. */
-const ExampleLink = memo(function ExampleLink({ entry, active }: { entry: CatalogEntry; active: boolean }) {
+const ExampleLink = memo(({ entry, active }: { entry: CatalogEntry; active: boolean }) => {
   const navigation = useExampleNavigation()
   const href = entryHref(entry)
   return (
@@ -185,7 +185,7 @@ const ExampleLink = memo(function ExampleLink({ entry, active }: { entry: Catalo
   )
 })
 
-function ExampleDetail({ description, panel, footer }: { description: ReactNode; panel?: ReactNode; footer?: ReactNode }) {
+const ExampleDetail = ({ description, panel, footer }: { description: ReactNode; panel?: ReactNode; footer?: ReactNode }) => {
   return (
     <div className="example-detail px-3 pb-3">
       {description === '' ? null : <p className="text-[12.5px] leading-relaxed text-muted-foreground">{description}</p>}
@@ -196,7 +196,7 @@ function ExampleDetail({ description, panel, footer }: { description: ReactNode;
 }
 
 /** GitHub's mark (lucide ships no brand icons). */
-function GitHubMark() {
+const GitHubMark = () => {
   return (
     <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
       <path d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38v-1.33c-2.23.48-2.7-1.07-2.7-1.07-.36-.92-.89-1.17-.89-1.17-.73-.5.06-.49.06-.49.8.06 1.23.83 1.23.83.72 1.22 1.87.87 2.33.66.07-.52.28-.87.5-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.2c0 .21.15.46.55.38A8 8 0 0 0 8 0" />

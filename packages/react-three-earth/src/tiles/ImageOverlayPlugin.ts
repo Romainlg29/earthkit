@@ -26,7 +26,7 @@ interface StyleLayerTypeConsumer {
   setSymbolEffects(registry: SymbolEffectRegistry | null): void
 }
 
-function isStyleLayerTypeConsumer(overlay: unknown): overlay is StyleLayerTypeConsumer {
+const isStyleLayerTypeConsumer = (overlay: unknown): overlay is StyleLayerTypeConsumer => {
   return typeof (overlay as Partial<StyleLayerTypeConsumer> | null)?.setStyleLayerTypes === 'function'
 }
 
@@ -77,7 +77,7 @@ const upstream = ImageOverlayPluginBase.prototype as unknown as UpstreamInternal
  */
 const DRAPED_LAYER_ORDER_START = 1_000_000_000
 
-function terrainFullError(what: string): Error {
+const terrainFullError = (what: string): Error => {
   return new Error(
     `The terrain has no layer slot left for this ${what}: imagery sources and draped layers share ${MAXIMUM_TERRAIN_LAYERS}. ` +
       'Remove an imagery source or a draped layer first, or merge sources into one MapStyleSource.',
@@ -390,7 +390,7 @@ interface PackedLayers {
 const packedLayers = new WeakMap<BufferGeometry, PackedLayers>()
 
 /** Whether the attribute is a slot of the geometry's packed layer UVs. */
-function isPackedView(attribute: unknown, packed: PackedLayers | undefined): boolean {
+const isPackedView = (attribute: unknown, packed: PackedLayers | undefined): boolean => {
   return packed !== undefined && attribute instanceof InterleavedBufferAttribute && attribute.data === packed.buffer
 }
 
@@ -402,7 +402,7 @@ function isPackedView(attribute: unknown, packed: PackedLayers | undefined): boo
  * at most and the terrain's own attributes take 6, so one buffer per layer would leave room for 2 layers only (the draw
  * fails with a third). Repacks only when a slot's attribute changed.
  */
-export function padLayerAttributes(geometry: BufferGeometry, layerCount: number): void {
+export const padLayerAttributes = (geometry: BufferGeometry, layerCount: number): void => {
   if (layerCount === 0) return
   const packed = packedLayers.get(geometry)
   const sources: Array<BufferAttribute | null> = []
@@ -437,7 +437,7 @@ export function padLayerAttributes(geometry: BufferGeometry, layerCount: number)
   geometry.dispose()
 }
 
-function setPackedViews(geometry: BufferGeometry, packed: PackedLayers, layerCount: number): void {
+const setPackedViews = (geometry: BufferGeometry, packed: PackedLayers, layerCount: number): void => {
   for (let index = 0; index < layerCount; index++) {
     const name = `layer_uv_${index}`
     const current = geometry.getAttribute(name)
@@ -450,7 +450,7 @@ function setPackedViews(geometry: BufferGeometry, packed: PackedLayers, layerCou
  * Puts back the attributes the packed layer UVs were copied from (`padLayerAttributes`), so upstream finds its own and
  * leaves the geometry's buffers alone; the next `padLayerAttributes` packs again, copying only if a slot changed.
  */
-export function unpackLayerAttributes(geometry: BufferGeometry): void {
+export const unpackLayerAttributes = (geometry: BufferGeometry): void => {
   const packed = packedLayers.get(geometry)
   if (packed === undefined) return
   packed.sources.forEach((source, index) => {

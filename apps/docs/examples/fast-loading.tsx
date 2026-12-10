@@ -8,13 +8,13 @@ const TERRAIN_URL = 'https://terrain.reearth.land/cesium-mesh/ellipsoid/'
 const IMAGERY_URL = 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg'
 
 /** Whether the first view has loaded: tiles, imagery, shaders and the sky's lookup textures. */
-function LoadingStatus() {
+const LoadingStatus = () => {
   const loaded = useEarthLoaded()
   return <span>{loaded ? 'Loaded' : 'Loading the view…'}</span>
 }
 
 /** Saves the sky's lookup textures as atmosphere.bin.gz, to serve with the app as `precomputedTextures`. */
-function ExportButton() {
+const ExportButton = () => {
   const atmosphere = useAtmosphere()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)

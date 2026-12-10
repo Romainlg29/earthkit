@@ -9,7 +9,7 @@ const feature = <G extends Point | LineString | Polygon | MultiPolygon>(geometry
 const ring = (altitude?: number) => [[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]].map(position => (altitude === undefined ? position : [...position, altitude]))
 
 /** A tap that misses (a hover over empty map, the common case): a hit returns its distance, a number the engine boxes on the heap. */
-function input(): HitTestInput {
+const input = (): HitTestInput => {
   const projected = { x: 0, y: 0 }
   return {
     ground: [50, 50],

@@ -46,7 +46,7 @@ export interface SurfaceGrid {
  * Builds a grid surface: one vertex per longitude and latitude, two triangles per cell (counter-clockwise seen from
  * above), skirts on the chosen edges and smooth normals from the neighbouring vertices.
  */
-export function buildSurface({ longitudes, latitudes, heights, skirtLengthMeters, skirtEdges, floorHeightMeters = null }: SurfaceGrid): TerrainSurface {
+export const buildSurface = ({ longitudes, latitudes, heights, skirtLengthMeters, skirtEdges, floorHeightMeters = null }: SurfaceGrid): TerrainSurface => {
   const columns = longitudes.length
   const rows = latitudes.length
   const gridCount = columns * rows
@@ -180,7 +180,7 @@ export function buildSurface({ longitudes, latitudes, heights, skirtLengthMeters
 }
 
 /** The grid vertices along an edge, walked so that the walk direction crossed with up points out of the grid. */
-function edgeVertices(edge: 'south' | 'east' | 'north' | 'west', columns: number, rows: number): number[] {
+const edgeVertices = (edge: 'south' | 'east' | 'north' | 'west', columns: number, rows: number): number[] => {
   const vertices: number[] = []
   switch (edge) {
     case 'south': // west to east
@@ -210,7 +210,7 @@ export interface ElevationRaster {
  * Bilinear elevation at a point of the raster, `u` east and `v` down from the top-left corner, 0 to 1. Pixels are
  * sampled at their centres; points within half a pixel of the edge take the edge pixels' values.
  */
-export function sampleRaster({ width, height, elevations }: ElevationRaster, u: number, v: number): number {
+export const sampleRaster = ({ width, height, elevations }: ElevationRaster, u: number, v: number): number => {
   const fx = Math.min(Math.max(u * width - 0.5, 0), width - 1)
   const fy = Math.min(Math.max(v * height - 0.5, 0), height - 1)
   const x0 = Math.floor(fx)
@@ -228,7 +228,7 @@ export function sampleRaster({ width, height, elevations }: ElevationRaster, u: 
 const FILLED_SEA_TOLERANCE_METERS = 0.01
 
 /** Whether a raster holds the sea filled at the floor anywhere within `subview`: only then is a seafloor worth decoding. */
-export function holdsFilledSea({ width, height, elevations }: ElevationRaster, subview: readonly [number, number, number, number], floorHeightMeters: number): boolean {
+export const holdsFilledSea = ({ width, height, elevations }: ElevationRaster, subview: readonly [number, number, number, number], floorHeightMeters: number): boolean => {
   const [west, top, east, bottom] = subview
   const x0 = Math.max(0, Math.floor(west * width) - 1)
   const x1 = Math.min(width - 1, Math.ceil(east * width))
@@ -246,14 +246,14 @@ export function holdsFilledSea({ width, height, elevations }: ElevationRaster, s
  * way. A vertex next to one above the floor (the coast) keeps the floor, so the coastline stays this tile's;
  * `heightOutside` gives the heights one vertex past the grid's edges (column or row -1 or `size`).
  */
-function fillSeafloor(
+const fillSeafloor = (
   heights: Float32Array,
   size: number,
   seafloor: ElevationRaster,
   subview: readonly [number, number, number, number],
   floorHeightMeters: number,
   heightOutside: (column: number, row: number) => number = () => floorHeightMeters,
-): void {
+): void => {
   const [west, top, east, bottom] = subview
   const segments = size - 1
   const filled = (height: number) => Math.abs(height - floorHeightMeters) <= FILLED_SEA_TOLERANCE_METERS
@@ -285,7 +285,7 @@ function fillSeafloor(
 }
 
 /** The bounds of an XYZ tile (Web Mercator, rows from the north), radians. */
-export function webMercatorTileBounds(x: number, y: number, z: number): { west: number; south: number; east: number; north: number } {
+export const webMercatorTileBounds = (x: number, y: number, z: number): { west: number; south: number; east: number; north: number } => {
   const count = 2 ** z
   return {
     west: (x / count) * 2 * Math.PI - Math.PI,
@@ -320,11 +320,11 @@ export interface DemTileRequest {
 }
 
 /** A terrain tile from an elevation raster: a grid uniform in Web Mercator, skirts on every edge. */
-export function buildDemTileSurface(
+export const buildDemTileSurface = (
   raster: ElevationRaster,
   { x, y, z, subview, segments, skirtLengthMeters, floorHeightMeters = null, seafloorSubview }: DemTileRequest,
   seafloor: ElevationRaster | null = null,
-): TerrainSurface {
+): TerrainSurface => {
   const count = 2 ** z
   const size = segments + 1
   const longitudes = new Float64Array(size)
@@ -355,7 +355,7 @@ export function buildDemTileSurface(
 }
 
 /** The largest height change from a subview's edges to half a pixel inwards (the first pixel centre on), metres. */
-function edgePixelStepMeters(raster: ElevationRaster, subview: readonly [number, number, number, number], segments: number): number {
+const edgePixelStepMeters = (raster: ElevationRaster, subview: readonly [number, number, number, number], segments: number): number => {
   const [west, top, east, bottom] = subview
   const pixelU = 1 / raster.width
   const pixelV = 1 / raster.height
@@ -391,7 +391,7 @@ export interface PolarCapRequest {
  * A polar cap from a zoom 0 raster (the whole Web Mercator square): its edge follows the raster's top or bottom row,
  * and it rises or falls evenly to the pole at the mean of that row.
  */
-export function buildPolarCapSurface(raster: ElevationRaster, { north, rings, segments, skirtLengthMeters, floorHeightMeters = null }: PolarCapRequest): TerrainSurface {
+export const buildPolarCapSurface = (raster: ElevationRaster, { north, rings, segments, skirtLengthMeters, floorHeightMeters = null }: PolarCapRequest): TerrainSurface => {
   const columns = segments + 1
   const rows = rings + 1
   const longitudes = new Float64Array(columns)
@@ -423,7 +423,7 @@ export function buildPolarCapSurface(raster: ElevationRaster, { north, rings, se
  * samples), the width taken at the tile's latitude nearest the equator. A tile at zoom `z` matches quantized-mesh
  * level `z − 1`, which is as wide.
  */
-export function demTileGeometricError(x: number, y: number, z: number, segments: number): number {
+export const demTileGeometricError = (x: number, y: number, z: number, segments: number): number => {
   const { south, north } = webMercatorTileBounds(x, y, z)
   const nearestEquator = south <= 0 && north >= 0 ? 0 : Math.min(Math.abs(south), Math.abs(north))
   const widthMeters = ((2 * Math.PI * WEB_MERCATOR_RADIUS_METERS) / 2 ** z) * Math.cos(nearestEquator)

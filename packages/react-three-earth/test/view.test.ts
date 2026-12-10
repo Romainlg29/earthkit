@@ -243,7 +243,7 @@ describe('computeFlatPositions', () => {
 
 describe('terrain surface attribute', () => {
   /** A one-vertex mesh at a position, with its normal tilted from the local up by `slopeDegrees` towards `aspectDegrees` (downhill). */
-  function surfaceOf(latitudeDegrees: number, longitudeDegrees: number, heightMeters: number, slopeDegrees: number, aspectDegrees: number, meshToEarth = new Matrix4()) {
+  const surfaceOf = (latitudeDegrees: number, longitudeDegrees: number, heightMeters: number, slopeDegrees: number, aspectDegrees: number, meshToEarth = new Matrix4()) => {
     const east = new Vector3()
     const north = new Vector3()
     const up = new Vector3()
@@ -301,7 +301,7 @@ describe('terrain surface attribute', () => {
 
 describe('terrain exaggeration', () => {
   /** A one-triangle tile around Fuji's summit (3776 m), with the plugin's attributes. */
-  function summitTile() {
+  const summitTile = () => {
     const points = [
       [138.72, 35.35],
       [138.74, 35.35],
@@ -321,7 +321,7 @@ describe('terrain exaggeration', () => {
   }
 
   /** Height above the ellipsoid where a ray straight down at the triangle's centre hits it. */
-  function hitHeight(plugin: FlatMapPlugin, scene: Group): number | null {
+  const hitHeight = (plugin: FlatMapPlugin, scene: Group): number | null => {
     const up = new Vector3()
     WGS84_ELLIPSOID.getEastNorthUpAxes(degrees(35.357), degrees(138.73), new Vector3(), new Vector3(), up)
     const origin = WGS84_ELLIPSOID.getCartographicToPosition(degrees(35.357), degrees(138.73), 50_000, new Vector3())
@@ -399,7 +399,7 @@ describe('terrain height reads', () => {
 })
 
 describe('flat map like MapLibre', () => {
-  function flatMapCamera(longitudeDegrees: number, latitudeDegrees: number, distanceMeters: number) {
+  const flatMapCamera = (longitudeDegrees: number, latitudeDegrees: number, distanceMeters: number) => {
     const view = new ViewMorph()
     const camera = new PerspectiveCamera(60, 2, 1, 1e9)
     setCameraView(camera, { longitudeDegrees, latitudeDegrees, distanceMeters, pitchDegrees: -90 })

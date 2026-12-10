@@ -38,7 +38,7 @@ const ENCODINGS: readonly DemEncoding[] = ['terrarium', 'mapbox', 'custom']
  * `sky` and `fog` are not read: the atmosphere lights and hazes the scene from the sun's real position.
  * `customRequests`: the style's source sets `requestHeaders` or `transformRequest`, which terrain cannot use (warned).
  */
-export function readStyleRoot(style: StyleDocument, baseUrl: string, { customRequests = false }: { customRequests?: boolean } = {}): StyleRoot {
+export const readStyleRoot = (style: StyleDocument, baseUrl: string, { customRequests = false }: { customRequests?: boolean } = {}): StyleRoot => {
   const warnings: string[] = []
   const terrain = readTerrain(style, baseUrl, warnings)
   if (terrain !== null && customRequests) {
@@ -47,7 +47,7 @@ export function readStyleRoot(style: StyleDocument, baseUrl: string, { customReq
   return { initialView: readInitialView(style), view: readProjection(style, warnings), terrain, warnings }
 }
 
-function readInitialView(style: StyleDocument): MapViewChange | null {
+const readInitialView = (style: StyleDocument): MapViewChange | null => {
   const view: MapViewChange = {}
   const { center, zoom, bearing, pitch } = style
   if (Array.isArray(center) && center.length >= 2 && center.slice(0, 2).every(isFiniteNumber)) {
@@ -60,7 +60,7 @@ function readInitialView(style: StyleDocument): MapViewChange | null {
   return Object.keys(view).length === 0 ? null : view
 }
 
-function readProjection(style: StyleDocument, warnings: string[]): ViewMode | null {
+const readProjection = (style: StyleDocument, warnings: string[]): ViewMode | null => {
   const projection = style.projection as { type?: unknown } | undefined
   if (projection === undefined || projection === null) return null
   const type = projection.type
@@ -70,7 +70,7 @@ function readProjection(style: StyleDocument, warnings: string[]): ViewMode | nu
   return null
 }
 
-function readTerrain(style: StyleDocument, baseUrl: string, warnings: string[]): StyleTerrain | null {
+const readTerrain = (style: StyleDocument, baseUrl: string, warnings: string[]): StyleTerrain | null => {
   const terrain = style.terrain as { source?: unknown; exaggeration?: unknown } | undefined
   if (terrain === undefined || terrain === null) return null
   const sourceId = terrain.source
@@ -120,6 +120,6 @@ function readTerrain(style: StyleDocument, baseUrl: string, warnings: string[]):
   return { sourceId, source: options, exaggeration }
 }
 
-function isFiniteNumber(value: unknown): value is number {
+const isFiniteNumber = (value: unknown): value is number => {
   return typeof value === 'number' && Number.isFinite(value)
 }

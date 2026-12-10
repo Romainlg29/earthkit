@@ -11,7 +11,7 @@ import { WEB_MERCATOR_MAX_LATITUDE_RADIANS } from '../src/view/webMercator.js'
 
 
 /** Geodetic coordinates of every vertex of a surface. */
-function vertices(surface: TerrainSurface): GeodeticRadians[] {
+const vertices = (surface: TerrainSurface): GeodeticRadians[] => {
   const result: GeodeticRadians[] = []
   for (let index = 0; index < surface.positions.length / 3; index++) {
     result.push(
@@ -27,14 +27,14 @@ function vertices(surface: TerrainSurface): GeodeticRadians[] {
 }
 
 /** A raster whose pixels (centres) hold a function of their position in the raster, `u` east and `v` down. */
-function rasterOf(size: number, height: (u: number, v: number) => number): ElevationRaster {
+const rasterOf = (size: number, height: (u: number, v: number) => number): ElevationRaster => {
   const elevations = new Float32Array(size * size)
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) elevations[y * size + x] = height((x + 0.5) / size, (y + 0.5) / size)
   return { width: size, height: size, elevations }
 }
 
 /** The up component (along the ellipsoid normal) of each triangle's face normal, skirts left out. */
-function triangleUps(surface: TerrainSurface, gridCount: number): number[] {
+const triangleUps = (surface: TerrainSurface, gridCount: number): number[] => {
   const { positions, indices, center } = surface
   const ups: number[] = []
   for (let first = 0; first < indices.length; first += 3) {
@@ -261,7 +261,7 @@ describe('RasterDemSource', () => {
 })
 
 /** Terrarium pixels of a constant height. */
-function terrariumDecoder(heightMeters: number, size = 256): DemImageDecoder {
+const terrariumDecoder = (heightMeters: number, size = 256): DemImageDecoder => {
   return async () => {
     const value = heightMeters + 32768
     const data = new Uint8Array(size * size * 4)
@@ -270,7 +270,7 @@ function terrariumDecoder(heightMeters: number, size = 256): DemImageDecoder {
   }
 }
 
-function fakeTiles() {
+const fakeTiles = () => {
   return {
     errorTarget: 16,
     rootURL: 'https://example.com/dem/{z}/{x}/{y}.png',
@@ -284,7 +284,7 @@ function fakeTiles() {
 type PluginTile = Parameters<RasterDemTerrainPlugin['parseToMesh']>[1]
 
 describe('RasterDemTerrainPlugin', () => {
-  async function start(maximumZoom: number) {
+  const start = async (maximumZoom: number) => {
     const plugin = new RasterDemTerrainPlugin({
       url: 'https://example.com/dem/{z}/{x}/{-y}.png',
       maximumZoom,
@@ -298,7 +298,7 @@ describe('RasterDemTerrainPlugin', () => {
     return { plugin, tiles, tileset }
   }
 
-  async function parse(plugin: RasterDemTerrainPlugin, tile: PluginTile) {
+  const parse = async (plugin: RasterDemTerrainPlugin, tile: PluginTile) => {
     const setRegionData = vi.fn()
     ;(tile as unknown as { engineData: object }).engineData = { boundingVolume: { setRegionData } }
     const url = tile.content!.uri

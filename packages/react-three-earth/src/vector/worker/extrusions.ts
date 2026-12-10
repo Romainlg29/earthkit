@@ -314,20 +314,20 @@ export class ExtrusionBuilder {
  * MapLibre's `fill-extrusion-vertical-gradient` factor on a wall: `top` 0 at its foot, 1 at its top. Walls
  * darken towards their foot, more on tall buildings (MapLibre's shader, with its default light intensity of 0.5).
  */
-export function wallShade(top: 0 | 1, baseMeters: number, heightMeters: number): number {
+export const wallShade = (top: 0 | 1, baseMeters: number, heightMeters: number): number => {
   const minimum = 0.7 + (0.98 - 0.7) * 0.5
   return Math.min(1, Math.max(minimum, (top + baseMeters) * Math.sqrt(Math.max(0, heightMeters) / 150)))
 }
 
 /** The ring without its closing point. */
-function openRing(ring: readonly ExtrusionPoint[]): ExtrusionPoint[] {
+const openRing = (ring: readonly ExtrusionPoint[]): ExtrusionPoint[] => {
   const last = ring.at(-1)
   const first = ring[0]
   return ring.length > 1 && first !== undefined && last !== undefined && first.x === last.x && first.y === last.y ? ring.slice(0, -1) : [...ring]
 }
 
 /** Sutherland-Hodgman against the square [minimum, maximum]². A concave ring may gain edges along the square's sides. */
-export function clipRingToSquare(ring: readonly ExtrusionPoint[], minimum: number, maximum: number): ExtrusionPoint[] {
+export const clipRingToSquare = (ring: readonly ExtrusionPoint[], minimum: number, maximum: number): ExtrusionPoint[] => {
   let output: ExtrusionPoint[] = [...ring]
   const planes: Array<[axis: 'x' | 'y', bound: number, keepAbove: boolean]> = [
     ['x', minimum, true],
@@ -357,12 +357,12 @@ export function clipRingToSquare(ring: readonly ExtrusionPoint[], minimum: numbe
 }
 
 /** True for an edge along a side of the tile square: a cut made by clipping, not a wall. */
-function isTileEdge(a: ExtrusionPoint, b: ExtrusionPoint): boolean {
+const isTileEdge = (a: ExtrusionPoint, b: ExtrusionPoint): boolean => {
   return (a.x === b.x && (a.x <= 0 || a.x >= TILE_EXTENT)) || (a.y === b.y && (a.y <= 0 || a.y >= TILE_EXTENT))
 }
 
 /** Shoelace sum in tile units (y down): positive for rings clockwise on the screen. */
-function signedArea(ring: readonly ExtrusionPoint[]): number {
+const signedArea = (ring: readonly ExtrusionPoint[]): number => {
   let sum = 0
   for (let index = 0; index < ring.length; index++) {
     const a = ring[index]!
@@ -372,12 +372,12 @@ function signedArea(ring: readonly ExtrusionPoint[]): number {
   return sum
 }
 
-function dot(axis: readonly [number, number, number], x: number, y: number, z: number): number {
+const dot = (axis: readonly [number, number, number], x: number, y: number, z: number): number => {
   return axis[0] * x + axis[1] * y + axis[2] * z
 }
 
 /** Longitude and latitude (radians) of a point of a Web Mercator tile, in tile units. */
-function tileToGeographic(tile: { x: number; y: number; z: number }, unitsX: number, unitsY: number): { longitude: number; latitude: number } {
+const tileToGeographic = (tile: { x: number; y: number; z: number }, unitsX: number, unitsY: number): { longitude: number; latitude: number } => {
   const count = 2 ** tile.z
   const longitude = ((tile.x + unitsX / TILE_EXTENT) / count) * 2 * Math.PI - Math.PI
   const latitude = mercatorRowToLatitude((tile.y + unitsY / TILE_EXTENT) / count)
@@ -385,13 +385,13 @@ function tileToGeographic(tile: { x: number; y: number; z: number }, unitsX: num
 }
 
 /** Bytes held by the mesh's arrays. */
-export function extrusionMeshByteLength(mesh: ExtrusionMesh | null | undefined): number {
+export const extrusionMeshByteLength = (mesh: ExtrusionMesh | null | undefined): number => {
   if (mesh == null) return 0
   return extrusionMeshBuffers(mesh).reduce((sum, buffer) => sum + buffer.byteLength, 0)
 }
 
 /** The mesh's array buffers, to transfer. */
-export function extrusionMeshBuffers(mesh: ExtrusionMesh | null | undefined): ArrayBufferLike[] {
+export const extrusionMeshBuffers = (mesh: ExtrusionMesh | null | undefined): ArrayBufferLike[] => {
   if (mesh == null) return []
   return [mesh.positions, mesh.flatPositions, mesh.normals, mesh.colors, mesh.heightDeltas, mesh.indices, mesh.buildingVertexStarts, mesh.buildingBounds].map(array => array.buffer)
 }

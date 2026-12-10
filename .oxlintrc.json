@@ -63,6 +63,8 @@
     "unicorn/prefer-string-replace-all": "error",
     "unicorn/prefer-structured-clone": "error",
     "no-var": "error",
+    "func-style": ["error", "expression"],
+    "prefer-arrow-callback": "error",
     "prefer-const": ["error", { "destructuring": "all" }],
     "object-shorthand": "error",
     "prefer-template": "error",

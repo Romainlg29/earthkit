@@ -37,7 +37,7 @@ const LAYER_DEFINITIONS: readonly (readonly [baseAltitudeMeters: number, lapseRa
   [STANDARD_ATMOSPHERE_CEILING_METERS, 0],
 ]
 
-function pressureRatioAcross(baseTemperatureKelvin: number, lapseRateKelvinPerMeter: number, riseMeters: number): number {
+const pressureRatioAcross = (baseTemperatureKelvin: number, lapseRateKelvinPerMeter: number, riseMeters: number): number => {
   if (lapseRateKelvinPerMeter === 0) return Math.exp((-HYDROSTATIC_KELVIN_PER_METER * riseMeters) / baseTemperatureKelvin)
   const topTemperature = baseTemperatureKelvin + lapseRateKelvinPerMeter * riseMeters
   return (topTemperature / baseTemperatureKelvin) ** (-HYDROSTATIC_KELVIN_PER_METER / lapseRateKelvinPerMeter)
@@ -79,7 +79,7 @@ export interface StandardAir {
  * @param altitudeMeters Height above sea level (taken as the ellipsoid; the geoid is ignored).
  * @param temperatureOffsetKelvin How much warmer the day is than the standard one, at every altitude.
  */
-export function getStandardAir(altitudeMeters: number, temperatureOffsetKelvin = 0, target: Partial<StandardAir> = {}): StandardAir {
+export const getStandardAir = (altitudeMeters: number, temperatureOffsetKelvin = 0, target: Partial<StandardAir> = {}): StandardAir => {
   const height = Math.max(altitudeMeters, 0)
   let layer = STANDARD_ATMOSPHERE_LAYERS[0]!
   for (const candidate of STANDARD_ATMOSPHERE_LAYERS) {

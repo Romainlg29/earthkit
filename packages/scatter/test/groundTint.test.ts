@@ -5,7 +5,7 @@ import { Scatter } from '../src/index.js'
 import { createHarness, createTile, geometry } from './harness.js'
 
 /** A harness whose context records terrain shadings. */
-function harnessWithShadings() {
+const harnessWithShadings = () => {
   const harness = createHarness([createTile(300, 0)])
   const shadings: TerrainShadingDefinition[] = []
   ;(harness.context as unknown as { registerTerrainShading(definition: TerrainShadingDefinition): () => void }).registerTerrainShading = definition => {

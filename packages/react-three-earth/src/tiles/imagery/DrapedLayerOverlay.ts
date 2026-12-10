@@ -34,7 +34,7 @@ interface DrapedRegion {
   firstDraw: Promise<Texture> | null
 }
 
-function yToLatitude(y: number): number {
+const yToLatitude = (y: number): number => {
   return (Math.atan(Math.sinh((y - 0.5) * 2 * Math.PI)) * 180) / Math.PI
 }
 
@@ -42,12 +42,12 @@ function yToLatitude(y: number): number {
  * Resizes a target in place. The new version makes materials that sample it rebind the new GPU texture
  * (three keeps the old binding of a resized render target otherwise).
  */
-function resizeTarget(target: RenderTarget, sizePixels: number): void {
+const resizeTarget = (target: RenderTarget, sizePixels: number): void => {
   target.setSize(sizePixels, sizePixels)
   target.texture.needsUpdate = true
 }
 
-function rangeRectangle([minimumX, minimumY, maximumX, maximumY]: readonly number[]): MercatorRectangle {
+const rangeRectangle = ([minimumX, minimumY, maximumX, maximumY]: readonly number[]): MercatorRectangle => {
   return { minimumX: minimumX ?? 0, minimumY: minimumY ?? 0, maximumX: maximumX ?? 0, maximumY: maximumY ?? 0 }
 }
 

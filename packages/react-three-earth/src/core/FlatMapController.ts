@@ -188,7 +188,7 @@ export class FlatMapController extends PointerCameraController {
 }
 
 /** Near and far planes for a camera at this height above the map: the whole visible map, with depth to spare. */
-export function fitClippingPlanes(camera: Camera & { near: number; far: number; updateProjectionMatrix?: () => void }, heightMeters: number): void {
+export const fitClippingPlanes = (camera: Camera & { near: number; far: number; updateProjectionMatrix?: () => void }, heightMeters: number): void => {
   const height = Math.max(Math.abs(heightMeters), 1)
   const near = Math.max(0.1, height * 1e-3)
   const far = Math.max(height * 100, 1e8)

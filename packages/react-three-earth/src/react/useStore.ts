@@ -20,11 +20,11 @@ interface Selection<State, Selected> {
  *   return <span>{count}</span>
  * }
  */
-export function useStore<State extends object, Selected>(
+export const useStore = <State extends object, Selected>(
   store: Store<State>,
   selector: (state: State) => Selected,
   equality: (left: Selected, right: Selected) => boolean = shallowEqual,
-): Selected {
+): Selected => {
   const last = useRef<Selection<State, Selected> | null>(null)
   const getSnapshot = (): Selected => {
     const state = store.getState()

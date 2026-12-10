@@ -15,7 +15,7 @@ import { ImageOverlayPlugin } from '../src/tiles/ImageOverlayPlugin.js'
 afterEach(() => vi.restoreAllMocks())
 
 /** A compositor that records queued renders and runs them on demand, with a fake renderer. */
-function recordingCompositor() {
+const recordingCompositor = () => {
   const compositor = new ImageryCompositor()
   const jobs: Array<{ target: RenderTarget; render: CompositionRenderer; priority: CompositionPriority; resolve: () => void; reject: (reason: unknown) => void }> = []
   const tasks: Array<() => void> = []
@@ -48,7 +48,7 @@ function recordingCompositor() {
 const WEST_HALF = [0, 0, 0.5, 1]
 const EAST_QUARTER = [0.75, 0.25, 1, 0.5]
 
-async function overlayFor(definition: Omit<DrapedLayerDefinition, 'draw'> & { draw?: DrapedLayerDefinition['draw'] }) {
+const overlayFor = async (definition: Omit<DrapedLayerDefinition, 'draw'> & { draw?: DrapedLayerDefinition['draw'] }) => {
   const registry = new DrapedLayerRegistry()
   const draws: DrapedLayerDrawInputs[] = []
   const handle = registry.register({ draw: inputs => void draws.push(inputs), ...definition })

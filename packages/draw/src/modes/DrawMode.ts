@@ -72,7 +72,7 @@ export const IDLE_STATUS: DrawModeStatus = Object.freeze({ drawing: false, verte
 export const NO_FEATURE_IDS: readonly string[] = Object.freeze([])
 
 /** How close a tap must land to a handle to hit it, in CSS pixels: wider for fingers. */
-export function hitTolerancePixels(pointerType: string): number {
+export const hitTolerancePixels = (pointerType: string): number => {
   return pointerType === 'touch' ? 22 : 10
 }
 

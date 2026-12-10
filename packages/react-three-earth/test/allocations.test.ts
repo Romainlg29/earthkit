@@ -37,7 +37,7 @@ describe('expectNoAllocations', () => {
 })
 
 describe('allocation-free hot paths', () => {
-  function restingCamera() {
+  const restingCamera = () => {
     const earth = new Earth({ view: '3d' })
     const camera = new PerspectiveCamera(60, WIDTH_PIXELS / HEIGHT_PIXELS, 1, 1e8)
     earth.camera.setCamera(camera)

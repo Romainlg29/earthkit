@@ -20,7 +20,7 @@ interface FakeRenderObject {
 }
 
 /** A stand-in for three's pipelines: the first request of a material creates its pipeline, asynchronously when given promises. */
-function fakeRenderer() {
+const fakeRenderer = () => {
   const calls: (unknown[] | null)[] = []
   const destroyed: object[] = []
   const pipelineOf = new Map<Material | null, { ready: boolean; finish: () => void }>()
@@ -242,7 +242,7 @@ describe('background compilation', () => {
 
 describe('released pipelines', () => {
   /** Three's release calls, as r187's `Pipelines` makes them once nothing draws with a pipeline. */
-  function renderer() {
+  const renderer = () => {
     const released: object[] = []
     const pipelines = {
       getForRender: () => ({}),

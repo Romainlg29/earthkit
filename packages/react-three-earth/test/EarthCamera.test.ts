@@ -19,7 +19,7 @@ const WIDTH_PIXELS = 800
 const HEIGHT_PIXELS = 600
 const renderer = { getSize: (target: { set(x: number, y: number): void }) => target.set(WIDTH_PIXELS, HEIGHT_PIXELS) } as unknown as WebGPURenderer
 
-function createEarth(view: '2d' | '3d' = '3d') {
+const createEarth = (view: '2d' | '3d' = '3d') => {
   const earth = new Earth({ view })
   const camera = new PerspectiveCamera(60, WIDTH_PIXELS / HEIGHT_PIXELS, 1, 1e8)
   earth.camera.setCamera(camera)
@@ -256,7 +256,7 @@ describe('EarthCamera on the flat map', () => {
  * A terrain that counts its raycasts: a ray down to the ellipsoid hits there (a flat ground at height 0), and the
  * mesh's heights read `heightMeters`.
  */
-function attachCountingTerrain(earth: Earth, heightMeters = 0) {
+const attachCountingTerrain = (earth: Earth, heightMeters = 0) => {
   const ground = new Mesh()
   const raycast = vi.fn((raycaster: Raycaster, intersects: Intersection[]) => {
     const point = new Vector3()

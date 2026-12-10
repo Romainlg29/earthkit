@@ -41,10 +41,10 @@ const backward = new Vector3()
 const basis = new Matrix4()
 
 /** Places a camera looking at a point on Earth, in ECEF meters. */
-export function setCameraView(
+export const setCameraView = (
   camera: Camera,
   { longitudeDegrees, latitudeDegrees, heightMeters = 0, distanceMeters, headingDegrees = 0, pitchDegrees = -45 }: CameraView,
-): void {
+): void => {
   const latitude = MathUtils.degToRad(latitudeDegrees)
   const longitude = MathUtils.degToRad(longitudeDegrees)
   const heading = MathUtils.degToRad(headingDegrees)
@@ -61,7 +61,7 @@ export function setCameraView(
  * orthogonal). Unlike `lookAt`, it stays well defined looking straight down: screen-up then points along
  * the heading. Sets `camera.up` to `up`.
  */
-export function placeCameraAround(
+export const placeCameraAround = (
   camera: Camera,
   target: Vector3,
   east: Vector3,
@@ -70,7 +70,7 @@ export function placeCameraAround(
   headingRadians: number,
   pitchRadians: number,
   distanceMeters: number,
-): void {
+): void => {
   // The heading on the ground, then tipped down by the pitch.
   const horizontal = right.copy(north).multiplyScalar(Math.cos(headingRadians)).addScaledVector(east, Math.sin(headingRadians))
   forward.copy(horizontal).multiplyScalar(Math.cos(pitchRadians)).addScaledVector(up, Math.sin(pitchRadians))
@@ -84,10 +84,10 @@ export function placeCameraAround(
 }
 
 /** Converts geographic coordinates to ECEF meters (WGS84). */
-export function toCartesian(
+export const toCartesian = (
   { longitudeDegrees, latitudeDegrees, heightMeters = 0 }: GeographicPosition,
   result = new Vector3(),
-): Vector3 {
+): Vector3 => {
   return WGS84_ELLIPSOID.getCartographicToPosition(
     MathUtils.degToRad(latitudeDegrees),
     MathUtils.degToRad(longitudeDegrees),

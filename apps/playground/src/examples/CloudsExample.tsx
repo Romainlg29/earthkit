@@ -29,7 +29,7 @@ const VIEWS: Place[] = [
  * (the intertropical convergence zone), the clear subtropics where the deserts are, and the storm tracks of the middle
  * latitudes, broken into patches. Stands in for a satellite cloud product an app would pass by URL.
  */
-async function paintClimateCoverage(): Promise<string> {
+const paintClimateCoverage = async (): Promise<string> => {
   // Off screen and kept on the CPU, encoded asynchronously: a PNG encode of an on-screen canvas blocked the page.
   const canvas = new OffscreenCanvas(512, 256)
   const context = canvas.getContext('2d', { willReadFrequently: true })!
@@ -54,7 +54,7 @@ async function paintClimateCoverage(): Promise<string> {
 }
 
 /** The painted coverage map's URL while `mapped`, null otherwise (painted once, freed when the example unmounts). */
-function useClimateCoverage(mapped: boolean): string | null {
+const useClimateCoverage = (mapped: boolean): string | null => {
   const [url, setUrl] = useState<string | null>(null)
   useEffect(() => {
     if (!mapped || url !== null) return
@@ -74,7 +74,7 @@ function useClimateCoverage(mapped: boolean): string | null {
  * sun and sky, hazed with its air and shading the ground. Fly from orbit to under the clouds and change their coverage,
  * height, thickness, wind and shadows, or draw the cover from a map (here one painted from the climate's cloud belts).
  */
-export function CloudsExample() {
+export const CloudsExample = () => {
   const [earth, setEarth] = useState<EarthImpl | null>(null)
   const [clouds, setClouds] = useState<CloudsImpl | null>(null)
   const [view, setView] = useState(VIEWS[0]!)

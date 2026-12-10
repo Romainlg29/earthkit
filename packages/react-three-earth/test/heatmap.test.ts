@@ -30,7 +30,7 @@ describe('heatmap kernel', () => {
   })
 })
 
-function heatmapStyle(paint: Record<string, unknown> = {}, extra: object[] = []) {
+const heatmapStyle = (paint: Record<string, unknown> = {}, extra: object[] = []) => {
   return {
     version: 8,
     sources: { base: { type: 'vector', tiles: ['https://maps.test/{z}/{x}/{y}.pbf'] } },
@@ -43,7 +43,7 @@ function heatmapStyle(paint: Record<string, unknown> = {}, extra: object[] = [])
   }
 }
 
-async function createProcessor(paint: Record<string, unknown> = {}, extra: object[] = []) {
+const createProcessor = async (paint: Record<string, unknown> = {}, extra: object[] = []) => {
   const tile = encodeVectorTile([
     { name: 'water', features: [{ type: 'Polygon', id: 1, geometry: [[[0, 0], [1024, 0], [1024, 1024], [0, 1024], [0, 0]]] }] },
     {
@@ -62,7 +62,7 @@ async function createProcessor(paint: Record<string, unknown> = {}, extra: objec
   return { processor, process: () => processor.processTile({ sourceId: 'base', x: 0, y: 0, z: 0, zoom: 0 }) }
 }
 
-function values(mesh: CustomLayerMesh, name: string): number[] {
+const values = (mesh: CustomLayerMesh, name: string): number[] => {
   return [...mesh.attributes.find(entry => entry.name === name)!.array]
 }
 

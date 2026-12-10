@@ -4,7 +4,7 @@ import { cellLevel, cellSizeRadians, chosenCell, patchWeight, regionCandidates, 
 
 const keyOf = (candidate: { column: number; row: number }) => `${candidate.column},${candidate.row}`
 
-function collect(west: number, south: number, east: number, north: number, spacingMeters: number, level: number, seed = 1) {
+const collect = (west: number, south: number, east: number, north: number, spacingMeters: number, level: number, seed = 1) => {
   // The generator reuses one object: copy each.
   const candidates = []
   for (const candidate of regionCandidates(west, south, east, north, spacingMeters, level, seed)) candidates.push({ ...candidate })

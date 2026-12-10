@@ -10,7 +10,7 @@ import { useEarth } from './context.js'
 import { useStableCallback } from './useStableCallback.js'
 
 /** Runs every frame with the vanilla `Earth`. Never causes a React render. */
-export function useEarthFrame(callback: (earth: Earth, deltaSeconds: number) => void): void {
+export const useEarthFrame = (callback: (earth: Earth, deltaSeconds: number) => void): void => {
   const earth = useEarth()
   const onFrame = useStableCallback((deltaSeconds: number) => callback(earth, deltaSeconds))
   useFrame((_, deltaSeconds) => onFrame(deltaSeconds), { phase: 'update', after: 'earth:update' })
@@ -32,7 +32,7 @@ export interface UseEarthLoadedOptions {
  * With `{ suspend: true }` the component suspends until then instead (in a `<Suspense>` inside `<Earth>`), and the hook
  * returns true. It works outside the canvas too, anywhere under `<EarthProvider>`.
  */
-export function useEarthLoaded(options: UseEarthLoadedOptions = {}): boolean {
+export const useEarthLoaded = (options: UseEarthLoadedOptions = {}): boolean => {
   const earth = useEarth()
   const subscribe = useCallback(
     (onChange: () => void) => {
@@ -51,7 +51,7 @@ export function useEarthLoaded(options: UseEarthLoadedOptions = {}): boolean {
  * `fitBounds()`, `getBounds()`, `project()`, `unproject()`. Reading it never causes a React render; call its
  * methods in handlers or `useEarthFrame`.
  */
-export function useEarthCamera(): EarthCamera {
+export const useEarthCamera = (): EarthCamera => {
   return useEarth().camera
 }
 
@@ -89,7 +89,7 @@ export function useEarthEvent(type: string, handler: (event: never) => void, opt
  * component is mounted. See `LayerEvents.addCursor`.
  * @example useLayerCursor(['countries'])
  */
-export function useLayerCursor(layers: readonly string[], cursor = 'pointer', options: Omit<LayerEventOptions, 'layers'> = {}): void {
+export const useLayerCursor = (layers: readonly string[], cursor = 'pointer', options: Omit<LayerEventOptions, 'layers'> = {}): void => {
   const earth = useEarth()
   const layersKey = JSON.stringify(layers)
   const tolerancePixels = options.tolerancePixels ?? 0
@@ -102,7 +102,7 @@ export function useLayerCursor(layers: readonly string[], cursor = 'pointer', op
  * See `LayerEvents.addHoverState`.
  * @example useHoverFeatureState(['countries'])
  */
-export function useHoverFeatureState(layers: readonly string[], options: Omit<LayerEventOptions, 'layers'> & { stateKey?: string } = {}): void {
+export const useHoverFeatureState = (layers: readonly string[], options: Omit<LayerEventOptions, 'layers'> & { stateKey?: string } = {}): void => {
   const earth = useEarth()
   const layersKey = JSON.stringify(layers)
   const { stateKey = 'hover', tolerancePixels = 0 } = options
@@ -117,7 +117,7 @@ export function useHoverFeatureState(layers: readonly string[], options: Omit<La
  * const [plugin] = useState(() => measurementTools())
  * usePlugin(plugin)
  */
-export function usePlugin(plugin: EarthPlugin): void {
+export const usePlugin = (plugin: EarthPlugin): void => {
   const earth = useEarth()
   useLayoutEffect(() => {
     earth.addPlugin(plugin)

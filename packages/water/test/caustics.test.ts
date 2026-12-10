@@ -17,7 +17,7 @@ import { WATER_INDEX_OF_REFRACTION } from '../src/waves/WaveMesh.js'
 
 const UP: PlaneVector = { x: 0, y: 0, z: 1 }
 
-function unit(x: number, y: number, z: number): PlaneVector {
+const unit = (x: number, y: number, z: number): PlaneVector => {
   const length = Math.hypot(x, y, z)
   return { x: x / length, y: y / length, z: z / length }
 }

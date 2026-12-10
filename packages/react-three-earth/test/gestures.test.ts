@@ -59,7 +59,7 @@ describe('boxSamplePoints', () => {
 })
 
 /** An earth whose ground is a plane: one pixel is 0.01° (x eastward, y southward from 0, 0 at the top left). */
-function createFakeEarth() {
+const createFakeEarth = () => {
   const fits: GeographicBounds[] = []
   const camera = {
     ready: true,
@@ -74,14 +74,14 @@ function createFakeEarth() {
   return { earth: earth as unknown as Earth, raw: earth, fits }
 }
 
-function pointer(type: string, target: EventTarget, init: PointerEventInit): PointerEvent {
+const pointer = (type: string, target: EventTarget, init: PointerEventInit): PointerEvent => {
   const event = new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse', button: 0, ...init })
   target.dispatchEvent(event)
   return event
 }
 
 describe('BoxZoom', () => {
-  function setUp() {
+  const setUp = () => {
     const fake = createFakeEarth()
     const element = document.createElement('div')
     const canvas = document.createElement('canvas')
@@ -185,7 +185,7 @@ describe('cooperative gestures', () => {
     expect(touchDecision(2)).toBe('map')
   })
 
-  function setUp(enabled = true) {
+  const setUp = (enabled = true) => {
     const element = document.createElement('div')
     const canvas = document.createElement('canvas')
     element.append(canvas)

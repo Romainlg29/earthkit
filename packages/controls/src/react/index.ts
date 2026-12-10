@@ -12,7 +12,7 @@ import { useState } from 'react'
  * return <EarthControls globe={fly} keyboard={false} />
  * ```
  */
-export function useCameraController<Controller extends CameraController>(create: (earth: Earth) => Controller): Controller {
+export const useCameraController = <Controller extends CameraController>(create: (earth: Earth) => Controller): Controller => {
   const earth = useEarth()
   const [controller] = useState(() => create(earth))
   return controller

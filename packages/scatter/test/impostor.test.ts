@@ -9,7 +9,7 @@ import { createHarness, createTile, geometry, up } from './harness.js'
 const low = new BoxGeometry(2, 8, 2).translate(0, 4, 0)
 
 /** A renderer that records what it is asked to draw, for bakes without a GPU. */
-function fakeRenderer() {
+const fakeRenderer = () => {
   const drawn: unknown[] = []
   let target: unknown = null
   const renderer = {
@@ -30,7 +30,7 @@ function fakeRenderer() {
 }
 
 /** Marks an impostor's bake shaders compiled, as the renderer's background compilation would. */
-function compiled(impostor: ScatterImpostor): void {
+const compiled = (impostor: ScatterImpostor): void => {
   const scene = (impostor as unknown as { bakeScene: { colorReady: boolean; normalReady: boolean } }).bakeScene
   scene.colorReady = true
   scene.normalReady = true

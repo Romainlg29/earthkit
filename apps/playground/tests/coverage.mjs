@@ -12,7 +12,7 @@ export const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
 const PLAYGROUND = path.join(ROOT, 'apps/playground')
 
 /** Repository-relative path, with forward slashes, of a file inside the repository and outside node_modules; else null. */
-export function repositoryPath(absolutePath) {
+export const repositoryPath = (absolutePath) => {
   const relative = path.relative(ROOT, absolutePath)
   if (relative.startsWith('..') || path.isAbsolute(relative) || relative.split(path.sep).includes('node_modules')) return null
   if (!existsSync(absolutePath) || !statSync(absolutePath).isFile()) return null
@@ -20,7 +20,7 @@ export function repositoryPath(absolutePath) {
 }
 
 /** Repository path of a script URL that Vite serves (`/src/…`, `/@fs/…`) or a file URL; null for dependencies and Vite's own modules. */
-export function scriptPath(url, origin) {
+export const scriptPath = (url, origin) => {
   if (url.startsWith('file://')) return repositoryPath(fileURLToPath(url))
   if (!url.startsWith(origin)) return null
   const pathname = decodeURIComponent(new URL(url).pathname)
@@ -36,7 +36,7 @@ export function scriptPath(url, origin) {
  * code there ran (the innermost range decides) and whether it is top-level code, outside every function. With
  * `topLevelRan`, top-level code counts as run (the Node scripts take coverage per check, after their top level ran).
  */
-function coverageSweep(functions, topLevelRan) {
+const coverageSweep = (functions, topLevelRan) => {
   const ranges = []
   for (const coverage of functions) {
     const topLevel = coverage.functionName === '' && coverage.ranges[0]?.startOffset === 0
@@ -74,6 +74,7 @@ const BASE64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/
 const BASE64_VALUES = new Map([...BASE64].map((character, index) => [character, index]))
 
 /** Source map `mappings` as [generatedLine, generatedColumn, sourceIndex, originalLine] segments, all zero-based, in order. */
+// oxlint-disable-next-line func-style -- generators cannot be arrows
 function* decodeMappings(mappings) {
   let sourceIndex = 0, originalLine = 0
   let line = 0
@@ -105,7 +106,7 @@ function* decodeMappings(mappings) {
   }
 }
 
-function lineStarts(source) {
+const lineStarts = (source) => {
   const starts = [0]
   for (let index = source.indexOf('\n'); index !== -1; index = source.indexOf('\n', index + 1)) starts.push(index + 1)
   return starts
@@ -117,7 +118,7 @@ const INLINE_SOURCE_MAP = /\/\/# sourceMappingURL=data:application\/json;(?:char
  * Original lines (one-based) a script ran, by repository path. A script without a source map (CSS, plain JS)
  * counts as run whole when it is not the Node script itself: `'*'`.
  */
-export function linesRan(scriptCoverage, source, file, { topLevelRan = false, wholeWithoutMap = true, ranBeforeChecks = new Set() } = {}) {
+export const linesRan = (scriptCoverage, source, file, { topLevelRan = false, wholeWithoutMap = true, ranBeforeChecks = new Set() } = {}) => {
   const at = coverageSweep(scriptCoverage.functions, topLevelRan)
   const starts = lineStarts(source)
   const sourceMap = INLINE_SOURCE_MAP.exec(source)
@@ -168,7 +169,7 @@ export function linesRan(scriptCoverage, source, file, { topLevelRan = false, wh
 }
 
 /** Merges per-file line sets into `into`; `'*'` (the whole file) wins. */
-export function mergeLines(into, byFile) {
+export const mergeLines = (into, byFile) => {
   for (const [file, lines] of byFile) {
     const existing = into.get(file)
     if (existing === '*' || lines === '*') into.set(file, '*')
@@ -179,7 +180,7 @@ export function mergeLines(into, byFile) {
 }
 
 /** `1-4,7,9-12` from a set of line numbers. */
-export function formatRanges(lines) {
+export const formatRanges = (lines) => {
   if (lines === '*') return '*'
   const sorted = [...lines].sort((a, b) => a - b)
   const parts = []
@@ -191,7 +192,7 @@ export function formatRanges(lines) {
   return parts.join(',')
 }
 
-export function parseRanges(text) {
+export const parseRanges = (text) => {
   if (text === '*') return '*'
   const lines = new Set()
   for (const part of text.split(',')) {
@@ -208,12 +209,12 @@ export function parseRanges(text) {
 export const LINE_FINGERPRINT_LENGTH = 8
 const QUIET_LINE = '-'.repeat(LINE_FINGERPRINT_LENGTH)
 
-export function contentHash(content) {
+export const contentHash = (content) => {
   return createHash('sha1').update(content).digest('hex').slice(0, 16)
 }
 
 /** One fixed-width hash per line, whitespace-insensitive, concatenated. */
-export function fingerprint(content) {
+export const fingerprint = (content) => {
   let inBlockComment = false
   let result = ''
   for (const rawLine of content.split('\n')) {

@@ -1,5 +1,5 @@
 /** Lower case, accents and other combining marks removed, spaces collapsed: `'Genève '` → `'geneve'`. */
-export function normalizeText(text: string): string {
+export const normalizeText = (text: string): string => {
   return text.normalize('NFD').replaceAll(/\p{M}/gu, '').toLowerCase().replaceAll(/[\s\-‐-―_'’.,]+/g, ' ').trim()
 }
 
@@ -14,7 +14,7 @@ const SCORE_ALL_WORDS = 4
  * How well a normalised `text` matches a normalised `query`, lower is better, or infinity for no match. Both go
  * through `normalizeText` first. A search that scores many texts passes the query's words (`query.split(' ')`) once.
  */
-export function matchScore(text: string, query: string, queryWords?: readonly string[]): number {
+export const matchScore = (text: string, query: string, queryWords?: readonly string[]): number => {
   if (text === query) return SCORE_EXACT
   if (text.startsWith(query)) return SCORE_PREFIX
   if (text.includes(` ${query}`)) return SCORE_WORD_PREFIX

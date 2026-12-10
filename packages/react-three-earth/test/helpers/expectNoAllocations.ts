@@ -21,7 +21,7 @@ const WINDOWS = 4
 declare const process: { memoryUsage(): { heapUsed: number } }
 declare const gc: (() => void) | undefined
 
-function collect(): number {
+const collect = (): number => {
   if (typeof gc !== 'function') throw new Error('expectNoAllocations needs node --expose-gc: run the tests through `vitest run`, whose package config passes it.')
   gc()
   gc()
@@ -32,7 +32,7 @@ function collect(): number {
  * Calls `fn` `iterations` times in chunks; the heap growth summed over the chunks that grew. Garbage counts until the
  * engine collects, and a collection inside a chunk only hides that chunk's growth, not the others'.
  */
-function measure(fn: () => void, iterations: number): number {
+const measure = (fn: () => void, iterations: number): number => {
   let grown = 0
   for (let done = 0; done < iterations; done += CHUNK_CALLS) {
     const before = process.memoryUsage().heapUsed
@@ -52,7 +52,7 @@ function measure(fn: () => void, iterations: number): number {
  * expectNoAllocations(() => placement.place(candidates, 1280, 720), 2_000)
  * ```
  */
-export function expectNoAllocations(fn: () => void, iterations = MINIMUM_ITERATIONS): void {
+export const expectNoAllocations = (fn: () => void, iterations = MINIMUM_ITERATIONS): void => {
   const calls = Math.max(iterations, MINIMUM_ITERATIONS)
   const warmupEnd = performance.now() + WARMUP_MILLISECONDS
   for (let index = 0; index < WARMUP_CALLS || performance.now() < warmupEnd; index++) fn()

@@ -16,6 +16,7 @@ export type GeoreferencedCorners = readonly [
 ]
 
 /** Throws an error stating the fix when `corners` is not four finite `[longitude, latitude]` pairs. */
+// oxlint-disable-next-line func-style -- an assertion signature needs a function declaration
 export function validateCorners(corners: unknown, componentName: string): asserts corners is GeoreferencedCorners {
   const valid =
     Array.isArray(corners) &&
@@ -49,7 +50,7 @@ export function validateCorners(corners: unknown, componentName: string): assert
  * second becomes 181), and the bounds that hold them. West is greater than east when the box crosses the
  * antimeridian, as `GeographicBounds` everywhere.
  */
-export function unwrapCorners(corners: GeoreferencedCorners): { longitudes: number[]; bounds: GeographicBounds } {
+export const unwrapCorners = (corners: GeoreferencedCorners): { longitudes: number[]; bounds: GeographicBounds } => {
   const first = corners[0][0]
   const longitudes = corners.map(([longitude]) => longitude - Math.round((longitude - first) / 360) * 360)
   const west = Math.min(...longitudes)
@@ -66,7 +67,7 @@ export function unwrapCorners(corners: GeoreferencedCorners): { longitudes: numb
  * Heckbert's `squareToQuad`. Corners are bottom-left, bottom-right, top-right, top-left. Returns the matrix
  * row-major as nine numbers, or null for a degenerate quad (zero area, or not convex).
  */
-export function squareToQuad(points: ReadonlyArray<{ x: number; y: number }>): number[] | null {
+export const squareToQuad = (points: ReadonlyArray<{ x: number; y: number }>): number[] | null => {
   const [p0, p1, p2, p3] = points as [{ x: number; y: number }, { x: number; y: number }, { x: number; y: number }, { x: number; y: number }]
   const dx1 = p1.x - p2.x
   const dx2 = p3.x - p2.x

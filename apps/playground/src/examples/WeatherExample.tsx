@@ -45,7 +45,7 @@ declare global {
  * `?example=weather`: `@earthkit/weather`'s one setting driving the clouds, the sea, the haze, the fog, the rain or snow, lightning and drops on the lens together. Pick a preset,
  * or change the cover and the wind (live) and the visibility (live too, on the slider's release: the sky's textures reload in place).
  */
-export function WeatherExample() {
+export const WeatherExample = () => {
   const [earth, setEarth] = useState<EarthImpl | null>(null)
   const [view, setView] = useState(VIEWS[0]!)
   const [settings, setSettings] = useState<WeatherSettings>({ preset: requestedPreset !== null && PRESETS.includes(requestedPreset) ? requestedPreset : 'fair' })

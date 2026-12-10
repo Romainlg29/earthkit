@@ -34,7 +34,7 @@ const quadTiling: TilingSchemeLike = {
   },
 }
 
-function tileSource(tiling = quadTiling): TiledImageSourceLike & { textures: Map<string, Texture> } {
+const tileSource = (tiling = quadTiling): TiledImageSourceLike & { textures: Map<string, Texture> } => {
   const textures = new Map<string, Texture>()
   return {
     tiling,
@@ -48,7 +48,7 @@ function tileSource(tiling = quadTiling): TiledImageSourceLike & { textures: Map
 }
 
 /** Just enough of `WebGPURenderer` for the compositor. */
-function fakeRenderer(renderMilliseconds = 0) {
+const fakeRenderer = (renderMilliseconds = 0) => {
   let target: RenderTarget | null = null
   const rendered: Array<RenderTarget | null> = []
   let mrt: object | null = null
@@ -168,7 +168,7 @@ describe('ImageryCompositor', () => {
 })
 
 describe('composeRegionsOnGpu', () => {
-  function regionSource(source = tileSource()) {
+  const regionSource = (source = tileSource()) => {
     const upstreamDispose = vi.fn()
     const region: TiledRegionImageSourceLike = {
       tiledImageSource: source,

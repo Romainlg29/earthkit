@@ -23,7 +23,7 @@ export interface WaterProps extends WaterOptions {
  * </Earth>
  * ```
  */
-export function Water({ ref, name, quality, adaptiveQuality, ...settings }: WaterProps) {
+export const Water = ({ ref, name, quality, adaptiveQuality, ...settings }: WaterProps) => {
   const water = useInstance(() => new WaterImpl({ name, quality, adaptiveQuality, ...settings }), [])
   usePlugin(water)
   const key = JSON.stringify(settings)
@@ -47,7 +47,7 @@ export function Water({ ref, name, quality, adaptiveQuality, ...settings }: Wate
  * })
  * ```
  */
-export function useWaveProbe(water: WaterImpl | null, points: ReadonlyArray<WaveProbePoint>, options?: WaveProbeOptions): WaveProbe | null {
+export const useWaveProbe = (water: WaterImpl | null, points: ReadonlyArray<WaveProbePoint>, options?: WaveProbeOptions): WaveProbe | null => {
   const [probe, setProbe] = useState<WaveProbe | null>(null)
   const capacity = options?.capacity
   useEffect(() => {
@@ -80,7 +80,7 @@ export function useWaveProbe(water: WaterImpl | null, points: ReadonlyArray<Wave
  * })
  * ```
  */
-export function useWaveBuoyancy(water: WaterImpl | null, hull: WaveBuoyancyHull, options?: WaveBuoyancyOptions): WaveBuoyancy | null {
+export const useWaveBuoyancy = (water: WaterImpl | null, hull: WaveBuoyancyHull, options?: WaveBuoyancyOptions): WaveBuoyancy | null => {
   const [buoyancy, setBuoyancy] = useState<WaveBuoyancy | null>(null)
   const optionsKey = JSON.stringify(options ?? {})
   const hullKey = JSON.stringify(hull)
@@ -110,7 +110,7 @@ export function useWaveBuoyancy(water: WaterImpl | null, hull: WaveBuoyancyHull,
  * useFrame(() => pressure?.setPose({ longitudeDegrees, latitudeDegrees, headingDegrees }))
  * ```
  */
-export function useWavePressure(water: WaterImpl | null, options: WavePressureOptions): WavePressure | null {
+export const useWavePressure = (water: WaterImpl | null, options: WavePressureOptions): WavePressure | null => {
   const [pressure, setPressure] = useState<WavePressure | null>(null)
   useEffect(() => {
     if (water === null) return

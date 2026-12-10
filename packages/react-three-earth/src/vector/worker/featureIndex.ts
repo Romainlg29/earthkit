@@ -71,7 +71,7 @@ export class TileFeatureIndex {
 const indices = new WeakMap<VectorTileLike, Map<string, TileFeatureIndex>>()
 
 /** The feature index of a tile's source layer, built on first use. */
-export function getTileFeatureIndex(tile: VectorTileLike, sourceLayer: string): TileFeatureIndex | null {
+export const getTileFeatureIndex = (tile: VectorTileLike, sourceLayer: string): TileFeatureIndex | null => {
   const layer = tile.layers[sourceLayer]
   if (layer === undefined) return null
   let byLayer = indices.get(tile)
@@ -96,23 +96,12 @@ export interface HitTestInput {
   toleranceUnits: number
 }
 
-/**
- * Hit tests by style layer type: whether the feature, as that layer draws it, touches the query. A registry rather
- * than a `switch`, so custom layer types can add theirs. Only the layer types listed here can be queried.
- */
-export const featureHitTesters = new Map<string, (input: HitTestInput) => boolean>([
-  ['fill', hitTestFill],
-  ['fill-extrusion', hitTestFill],
-  ['line', hitTestLine],
-  ['circle', hitTestCircle],
-])
-
-function hitTestFill({ type, geometry, query, toleranceUnits }: HitTestInput): boolean {
+const hitTestFill = ({ type, geometry, query, toleranceUnits }: HitTestInput): boolean => {
   if (type !== 3) return false
   return polygonIntersectsRings(query, geometry, toleranceUnits)
 }
 
-function hitTestLine({ layer, feature, state, type, geometry, query, zoom, unitsPerPixel, toleranceUnits }: HitTestInput): boolean {
+const hitTestLine = ({ layer, feature, state, type, geometry, query, zoom, unitsPerPixel, toleranceUnits }: HitTestInput): boolean => {
   if (type !== 2 && type !== 3) return false
   const width = layer.evaluate<number>('paint', 'line-width', zoom, feature, state)
   if (width <= 0) return false
@@ -125,7 +114,7 @@ function hitTestLine({ layer, feature, state, type, geometry, query, zoom, units
   return polygonIntersectsBufferedLines(query, lines, halfWidthPixels * unitsPerPixel + toleranceUnits)
 }
 
-function hitTestCircle({ layer, feature, state, type, geometry, query, zoom, unitsPerPixel, toleranceUnits }: HitTestInput): boolean {
+const hitTestCircle = ({ layer, feature, state, type, geometry, query, zoom, unitsPerPixel, toleranceUnits }: HitTestInput): boolean => {
   if (type !== 1) return false
   const radius = layer.evaluate<number>('paint', 'circle-radius', zoom, feature, state)
   const stroke = layer.evaluate<number>('paint', 'circle-stroke-width', zoom, feature, state)
@@ -135,7 +124,7 @@ function hitTestCircle({ layer, feature, state, type, geometry, query, zoom, uni
 }
 
 /** Whether the query touches a placed label: any of its boxes, widened by the tolerance. */
-export function polygonIntersectsBoxes(query: QueryGeometry, boxes: readonly Box[], toleranceUnits: number): boolean {
+export const polygonIntersectsBoxes = (query: QueryGeometry, boxes: readonly Box[], toleranceUnits: number): boolean => {
   for (const box of boxes) {
     const minimumX = box.minimumX - toleranceUnits
     const minimumY = box.minimumY - toleranceUnits
@@ -156,7 +145,7 @@ export function polygonIntersectsBoxes(query: QueryGeometry, boxes: readonly Box
  * Whether the query touches polygons given as MVT rings (outer rings and holes): a query point inside (even-odd,
  * so holes are holes), a ring vertex inside the query polygon, crossing edges, or an edge within the tolerance.
  */
-export function polygonIntersectsRings(query: QueryGeometry, rings: readonly Point[][], toleranceUnits = 0): boolean {
+export const polygonIntersectsRings = (query: QueryGeometry, rings: readonly Point[][], toleranceUnits = 0): boolean => {
   for (const polygon of classifyRings(rings as never, 0) as unknown as Point[][][]) {
     if (query.some(point => pointInRings(point, polygon))) return true
     for (const ring of polygon) {
@@ -168,7 +157,7 @@ export function polygonIntersectsRings(query: QueryGeometry, rings: readonly Poi
 }
 
 /** Whether the query touches lines widened by `radius` on each side. */
-export function polygonIntersectsBufferedLines(query: QueryGeometry, lines: readonly Point[][], radius: number): boolean {
+export const polygonIntersectsBufferedLines = (query: QueryGeometry, lines: readonly Point[][], radius: number): boolean => {
   for (const line of lines) {
     if (query.length >= 3 && line.some(point => pointInRing(point, query))) return true
     if (lineIntersectsQuery(line, query, radius, false)) return true
@@ -177,7 +166,7 @@ export function polygonIntersectsBufferedLines(query: QueryGeometry, lines: read
 }
 
 /** Whether the query touches a disc. */
-export function polygonIntersectsBufferedPoint(query: QueryGeometry, point: Point, radius: number): boolean {
+export const polygonIntersectsBufferedPoint = (query: QueryGeometry, point: Point, radius: number): boolean => {
   if (query.length >= 3 && pointInRing(point, query)) return true
   const radiusSquared = radius * radius
   if (query.length === 1) return distanceSquared(point, query[0]!) <= radiusSquared
@@ -188,14 +177,14 @@ export function polygonIntersectsBufferedPoint(query: QueryGeometry, point: Poin
 }
 
 /** Two polygons (or a point and a polygon) overlap. */
-function polygonsIntersect(a: QueryGeometry, b: readonly Point[]): boolean {
+const polygonsIntersect = (a: QueryGeometry, b: readonly Point[]): boolean => {
   if (a.some(point => b.length >= 3 && pointInRing(point, b))) return true
   if (a.length >= 3 && b.some(point => pointInRing(point, a))) return true
   return lineIntersectsQuery(b, a, 0, true)
 }
 
 /** Whether a line (closed when `closed`) comes within `radius` of the query: its point, or its polygon's edges. */
-function lineIntersectsQuery(line: readonly Point[], query: QueryGeometry, radius: number, closed: boolean): boolean {
+const lineIntersectsQuery = (line: readonly Point[], query: QueryGeometry, radius: number, closed: boolean): boolean => {
   const radiusSquared = radius * radius
   const segments = closed ? line.length : line.length - 1
   if (line.length === 1) return polygonIntersectsBufferedPoint(query, line[0]!, radius)
@@ -217,13 +206,13 @@ function lineIntersectsQuery(line: readonly Point[], query: QueryGeometry, radiu
 }
 
 /** Even-odd test over every ring of a polygon, so a point in a hole is outside. */
-function pointInRings(point: Point, rings: readonly Point[][]): boolean {
+const pointInRings = (point: Point, rings: readonly Point[][]): boolean => {
   let inside = false
   for (const ring of rings) if (pointInRing(point, ring)) inside = !inside
   return inside
 }
 
-function pointInRing(point: Point, ring: readonly Point[]): boolean {
+const pointInRing = (point: Point, ring: readonly Point[]): boolean => {
   let inside = false
   for (let index = 0, previous = ring.length - 1; index < ring.length; previous = index++) {
     const a = ring[index]!
@@ -233,11 +222,11 @@ function pointInRing(point: Point, ring: readonly Point[]): boolean {
   return inside
 }
 
-function distanceSquared(a: Point, b: Point): number {
+const distanceSquared = (a: Point, b: Point): number => {
   return (a.x - b.x) ** 2 + (a.y - b.y) ** 2
 }
 
-function pointToSegmentDistanceSquared(point: Point, a: Point, b: Point): number {
+const pointToSegmentDistanceSquared = (point: Point, a: Point, b: Point): number => {
   const dx = b.x - a.x
   const dy = b.y - a.y
   const lengthSquared = dx * dx + dy * dy
@@ -245,16 +234,16 @@ function pointToSegmentDistanceSquared(point: Point, a: Point, b: Point): number
   return (point.x - a.x - t * dx) ** 2 + (point.y - a.y - t * dy) ** 2
 }
 
-function segmentToSegmentDistanceSquared(a: Point, b: Point, c: Point, d: Point): number {
+const segmentToSegmentDistanceSquared = (a: Point, b: Point, c: Point, d: Point): number => {
   if (segmentsIntersect(a, b, c, d)) return 0
   return Math.min(pointToSegmentDistanceSquared(a, c, d), pointToSegmentDistanceSquared(b, c, d), pointToSegmentDistanceSquared(c, a, b), pointToSegmentDistanceSquared(d, a, b))
 }
 
-function cross(origin: Point, a: Point, b: Point): number {
+const cross = (origin: Point, a: Point, b: Point): number => {
   return (a.x - origin.x) * (b.y - origin.y) - (a.y - origin.y) * (b.x - origin.x)
 }
 
-function segmentsIntersect(a: Point, b: Point, c: Point, d: Point): boolean {
+const segmentsIntersect = (a: Point, b: Point, c: Point, d: Point): boolean => {
   const d1 = cross(c, d, a)
   const d2 = cross(c, d, b)
   const d3 = cross(a, b, c)
@@ -268,7 +257,7 @@ function segmentsIntersect(a: Point, b: Point, c: Point, d: Point): boolean {
  * The line shifted sideways by `offset` (positive: to the right of its direction, as `line-offset`), with mitred
  * corners, as MapLibre's query code does.
  */
-export function offsetLine(line: readonly Point[], offset: number): Point[] {
+export const offsetLine = (line: readonly Point[], offset: number): Point[] => {
   const result: Point[] = []
   for (let index = 0; index < line.length; index++) {
     const point = line[index]!
@@ -304,7 +293,7 @@ export function offsetLine(line: readonly Point[], offset: number): Point[] {
  * features must not answer for what a neighbour draws. A point is kept or dropped (edges belong to the tile right
  * and below).
  */
-export function clipQueryToTile(query: QueryGeometry): Point[] {
+export const clipQueryToTile = (query: QueryGeometry): Point[] => {
   if (query.length === 1) {
     const [point] = query
     // Half-open, so a point on an edge belongs to one tile only
@@ -334,7 +323,7 @@ export function clipQueryToTile(query: QueryGeometry): Point[] {
 }
 
 /** The query's bounding box, widened by `margin`. */
-export function queryBounds(query: QueryGeometry, margin: number): [number, number, number, number] {
+export const queryBounds = (query: QueryGeometry, margin: number): [number, number, number, number] => {
   let minimumX = Infinity
   let minimumY = Infinity
   let maximumX = -Infinity
@@ -347,3 +336,14 @@ export function queryBounds(query: QueryGeometry, margin: number): [number, numb
   }
   return [minimumX - margin, minimumY - margin, maximumX + margin, maximumY + margin]
 }
+
+/**
+ * Hit tests by style layer type: whether the feature, as that layer draws it, touches the query. A registry rather
+ * than a `switch`, so custom layer types can add theirs. Only the layer types listed here can be queried.
+ */
+export const featureHitTesters = new Map<string, (input: HitTestInput) => boolean>([
+  ['fill', hitTestFill],
+  ['fill-extrusion', hitTestFill],
+  ['line', hitTestLine],
+  ['circle', hitTestCircle],
+])

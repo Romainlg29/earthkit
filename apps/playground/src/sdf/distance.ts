@@ -9,12 +9,12 @@ export type DistanceFunction = (point: Node<'vec3'>) => Node<'float'>
 
 type Vector = readonly [number, number, number]
 
-export function sphere(radiusMeters: number): DistanceFunction {
+export const sphere = (radiusMeters: number): DistanceFunction => {
   return point => length(point).sub(radiusMeters)
 }
 
 /** A box with rounded edges; `halfSizeMeters` includes the rounding. */
-export function roundedBox(halfSizeMeters: Vector, roundingMeters = 0): DistanceFunction {
+export const roundedBox = (halfSizeMeters: Vector, roundingMeters = 0): DistanceFunction => {
   const inner = vec3(...halfSizeMeters.map(value => value - roundingMeters) as unknown as Vector)
   return point => {
     const q = abs(point).sub(inner)
@@ -23,7 +23,7 @@ export function roundedBox(halfSizeMeters: Vector, roundingMeters = 0): Distance
 }
 
 /** A capsule along z, from -halfLengthMeters to +halfLengthMeters, with this radius. */
-export function capsule(radiusMeters: number, halfLengthMeters: number): DistanceFunction {
+export const capsule = (radiusMeters: number, halfLengthMeters: number): DistanceFunction => {
   return point => {
     const z = point.z.clamp(-halfLengthMeters, halfLengthMeters)
     return length(vec3(point.x, point.y, point.z.sub(z))).sub(radiusMeters)
@@ -31,21 +31,21 @@ export function capsule(radiusMeters: number, halfLengthMeters: number): Distanc
 }
 
 /** A ring in the horizontal plane. */
-export function torus(majorRadiusMeters: number, minorRadiusMeters: number): DistanceFunction {
+export const torus = (majorRadiusMeters: number, minorRadiusMeters: number): DistanceFunction => {
   return point => length(vec2(length(point.xy).sub(majorRadiusMeters), point.z)).sub(minorRadiusMeters)
 }
 
-export function translate(shape: DistanceFunction, offsetMeters: Vector): DistanceFunction {
+export const translate = (shape: DistanceFunction, offsetMeters: Vector): DistanceFunction => {
   const offset = vec3(...offsetMeters)
   return point => shape(point.sub(offset))
 }
 
-export function union(...shapes: DistanceFunction[]): DistanceFunction {
+export const union = (...shapes: DistanceFunction[]): DistanceFunction => {
   return point => shapes.map(shape => shape(point)).reduce((a, b) => min(a, b))
 }
 
 /** Union with a smooth blend of `blendMeters` where the shapes meet (polynomial smooth minimum). */
-export function smoothUnion(a: DistanceFunction, b: DistanceFunction, blendMeters: number): DistanceFunction {
+export const smoothUnion = (a: DistanceFunction, b: DistanceFunction, blendMeters: number): DistanceFunction => {
   return point => {
     const distanceA = a(point)
     const distanceB = b(point)
@@ -55,6 +55,6 @@ export function smoothUnion(a: DistanceFunction, b: DistanceFunction, blendMeter
 }
 
 /** `shape` with `cut` carved out. */
-export function subtract(shape: DistanceFunction, cut: DistanceFunction): DistanceFunction {
+export const subtract = (shape: DistanceFunction, cut: DistanceFunction): DistanceFunction => {
   return point => max(shape(point), cut(point).negate())
 }

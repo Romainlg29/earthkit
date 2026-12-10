@@ -21,7 +21,7 @@ import type { SeaStateOptions } from '../src/waves/spectrum.js'
 const GRAVITY = 9.81
 
 /** kh solving the dispersion relation exactly (Newton's method) for `ω_h² = kh tanh(kh)`. */
-function exactDepthWavenumber(depthFrequencySquared: number): number {
+const exactDepthWavenumber = (depthFrequencySquared: number): number => {
   let kh = Math.max(Math.sqrt(depthFrequencySquared), depthFrequencySquared)
   for (let step = 0; step < 60; step++) {
     const t = Math.tanh(kh)
@@ -31,7 +31,7 @@ function exactDepthWavenumber(depthFrequencySquared: number): number {
 }
 
 /** Kitaigorodskii's φ exactly: `tanh²(kh) / (1 + 2kh / sinh(2kh))`. */
-function exactKitaigorodskii(depthFrequency: number): number {
+const exactKitaigorodskii = (depthFrequency: number): number => {
   const kh = exactDepthWavenumber(depthFrequency * depthFrequency)
   return Math.tanh(kh) ** 2 / (1 + (2 * kh) / Math.sinh(2 * kh))
 }

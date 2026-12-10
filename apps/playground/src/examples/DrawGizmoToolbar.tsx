@@ -25,7 +25,7 @@ const ELEMENTS: ReadonlyArray<{ element: ElementMode; label: string }> = [
  * The gizmo's tool and axes, as plain buttons on the draw's state: the library is headless. In edit mode, the elements
  * to pick and Extrude instead.
  */
-export function DrawGizmoToolbar({ draw }: { draw: Draw }) {
+export const DrawGizmoToolbar = ({ draw }: { draw: Draw }) => {
   const gizmoTool = useDrawState(draw, state => state.gizmoTool)
   const gizmoSpace = useDrawState(draw, state => state.gizmoSpace)
   const editing = useDrawState(draw, state => state.editingVertices)

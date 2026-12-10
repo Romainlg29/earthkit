@@ -9,7 +9,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { LensDroplets, Precipitation, PRECIPITATION_PASS_ORDER } from '../src/effects/index.js'
 import { PRECIPITATION_DEFAULTS, precipitationDensity, Weather } from '../src/index.js'
 
-function attachedPipeline(earth: Earth) {
+const attachedPipeline = (earth: Earth) => {
   const renderPipeline = { outputNode: null, outputColorTransform: true, needsUpdate: false } as unknown as RenderPipeline
   const color = vec4(1, 1, 1, 1) as unknown as Node
   const scenePass = { getTextureNode: (name: string) => (name === 'output' ? color : float(0.5)) } as unknown as PassNode
@@ -19,14 +19,14 @@ function attachedPipeline(earth: Earth) {
 }
 
 /** A camera `heightMeters` over the equator at longitude 0, looking anywhere. */
-function cameraAt(heightMeters: number): PerspectiveCamera {
+const cameraAt = (heightMeters: number): PerspectiveCamera => {
   const camera = new PerspectiveCamera()
   camera.position.set(6_378_137 + heightMeters, 0, 0)
   return camera
 }
 
 /** Runs one frame of the effect's `onUpdate`, as `earth.update` would. */
-function frame(effect: Precipitation | LensDroplets, earth: Earth, camera: PerspectiveCamera): boolean {
+const frame = (effect: Precipitation | LensDroplets, earth: Earth, camera: PerspectiveCamera): boolean => {
   const update = (effect as unknown as { update(frame: PluginFrame): boolean }).update.bind(effect)
   return update({ earth, camera, deltaSeconds: 1 / 60, morph: earth.view.morph, renderer: null as never })
 }

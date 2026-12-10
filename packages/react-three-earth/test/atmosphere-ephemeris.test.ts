@@ -14,17 +14,17 @@ import {
 
 const DEGREES_PER_RADIAN = 180 / Math.PI
 
-function declinationDegrees(date: Date): number {
+const declinationDegrees = (date: Date): number => {
   return Math.asin(getSunDirectionECI(date).z) * DEGREES_PER_RADIAN
 }
 
-function rightAscensionDegrees(date: Date): number {
+const rightAscensionDegrees = (date: Date): number => {
   const direction = getSunDirectionECI(date)
   return ((Math.atan2(direction.y, direction.x) * DEGREES_PER_RADIAN) + 360) % 360
 }
 
 /** Smallest difference between two angles, in degrees. */
-function angleDifference(a: number, b: number): number {
+const angleDifference = (a: number, b: number): number => {
   return Math.abs(((a - b + 540) % 360) - 180)
 }
 

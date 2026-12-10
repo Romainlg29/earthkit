@@ -23,7 +23,7 @@ export interface GeoJsonSourceProps extends GeoJsonSourceOptions {
  *   <StyleLayer id="clusters" type="circle" filter={['has', 'point_count']} paint={{ 'circle-radius': 18 }} />
  * </GeoJsonSource>
  */
-export function GeoJsonSource({ ref, children, ...options }: GeoJsonSourceProps) {
+export const GeoJsonSource = ({ ref, children, ...options }: GeoJsonSourceProps) => {
   const mapStyleSource = use(MapStyleSourceContext)
   if (mapStyleSource === null) throw new Error('<GeoJsonSource> must sit inside <MapStyleSource>.')
   const source = useInstance(() => new GeoJsonSourceImpl(options), [options.id])

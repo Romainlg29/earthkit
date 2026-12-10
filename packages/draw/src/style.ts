@@ -30,7 +30,7 @@ export const DEFAULT_SELECTED_STYLE: Readonly<Partial<DrawStyle>> = {
 const DEFAULT_SELECTED_DRAW_STYLE: Readonly<DrawStyle> = { ...DEFAULT_DRAW_STYLE, ...DEFAULT_SELECTED_STYLE }
 
 /** The full style of a feature: the input's values over the defaults (amber when selected). */
-export function resolveStyle(input: DrawStyleInput | undefined, feature: DrawFeature, state: DrawStyleState): DrawStyle {
+export const resolveStyle = (input: DrawStyleInput | undefined, feature: DrawFeature, state: DrawStyleState): DrawStyle => {
   const defaults = state.selected ? DEFAULT_SELECTED_DRAW_STYLE : DEFAULT_DRAW_STYLE
   if (input === undefined) return defaults
   const values = typeof input === 'function' ? input(feature, state) : input
@@ -41,7 +41,7 @@ const colors = new Map<string, readonly [number, number, number]>()
 const scratch = new Color()
 
 /** A CSS colour in the renderer's linear working space, cached. */
-export function linearColor(css: string): readonly [number, number, number] {
+export const linearColor = (css: string): readonly [number, number, number] => {
   let color = colors.get(css)
   if (color === undefined) {
     scratch.set(css)

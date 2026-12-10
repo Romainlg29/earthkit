@@ -16,12 +16,12 @@ const camera = new PerspectiveCamera()
 
 /** A pass that records its input and returns a fresh node, so the chain can be read back. */
 /** A pass's own output, through the pipeline's `select(present, output, input)` that skips it once removed. */
-function passOutput(node: Node): Node {
+const passOutput = (node: Node): Node => {
   const conditional = node as Node & { condNode?: unknown; ifNode?: Node }
   return conditional.condNode !== undefined && conditional.ifNode !== undefined ? conditional.ifNode : node
 }
 
-function recordingPass(name: string, stage: RenderPassDefinition['stage'], log: Array<{ name: string; input: Node }>, order?: number): RenderPassDefinition & { output: Node } {
+const recordingPass = (name: string, stage: RenderPassDefinition['stage'], log: Array<{ name: string; input: Node }>, order?: number): RenderPassDefinition & { output: Node } => {
   const output = vec4(0, 0, 0, 1) as unknown as Node
   return {
     name,
@@ -35,15 +35,15 @@ function recordingPass(name: string, stage: RenderPassDefinition['stage'], log: 
   }
 }
 
-function fakeRenderPipeline() {
+const fakeRenderPipeline = () => {
   return { outputNode: null as Node | null, outputColorTransform: true, needsUpdate: false } as unknown as RenderPipeline & { outputNode: Node }
 }
 
-function fakeScenePass(color: Node, depth: Node): PassNode {
+const fakeScenePass = (color: Node, depth: Node): PassNode => {
   return { getTextureNode: (name: string) => (name === 'output' ? color : depth) } as unknown as PassNode
 }
 
-function fakeAtmosphere() {
+const fakeAtmosphere = () => {
   const output = vec4(1, 1, 1, 1) as unknown as Node
   const createAerialPerspective = vi.fn(() => output)
   return { atmosphere: { createAerialPerspective } as unknown as Atmosphere, createAerialPerspective, output }

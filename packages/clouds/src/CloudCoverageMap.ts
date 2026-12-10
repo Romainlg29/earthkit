@@ -39,7 +39,7 @@ export const CLOUD_COVERAGE_MAXIMUM_TILES = 256
 const MERCATOR_LATITUDE_LIMIT_DEGREES = 85.0511287798
 
 /** Checks the options, throwing an error that states the fix. */
-export function validateCloudCoverageMapOptions(options: CloudCoverageMapOptions): void {
+export const validateCloudCoverageMapOptions = (options: CloudCoverageMapOptions): void => {
   const { url, tiles, channel = 'luminance', clearValue = 0, overcastValue = 1, widthPixels = 2048 } = options
   if ((url === undefined) === (tiles === undefined)) throw new Error('CloudCoverageMap: pass either `url` (one global image) or `tiles` (a URL template and a zoom), not both or neither.')
   if (url !== undefined && (typeof url !== 'string' || url.length === 0)) throw new Error('CloudCoverageMap: `url` must be a non-empty URL of a global plate carrée image.')
@@ -61,12 +61,12 @@ export function validateCloudCoverageMapOptions(options: CloudCoverageMapOptions
 }
 
 /** How many tiles a zoom level holds in a tiling projection. */
-export function tileCount(zoom: number, projection: 'EPSG:3857' | 'EPSG:4326'): number {
+export const tileCount = (zoom: number, projection: 'EPSG:3857' | 'EPSG:4326'): number => {
   return projection === 'EPSG:3857' ? 4 ** zoom : 2 * 4 ** zoom
 }
 
 /** A tile's URL from the template. */
-export function tileUrl(template: string, zoom: number, x: number, y: number, rows: number): string {
+export const tileUrl = (template: string, zoom: number, x: number, y: number, rows: number): string => {
   return template.replaceAll('{z}', String(zoom)).replaceAll('{x}', String(x)).replaceAll('{-y}', String(rows - 1 - y)).replaceAll('{y}', String(y))
 }
 
@@ -74,13 +74,13 @@ export function tileUrl(template: string, zoom: number, x: number, y: number, ro
  * The Web Mercator row coordinate, 0 at the top (85.05° N) to 1 at the bottom, of a latitude in degrees: where a plate
  * carrée row reads from a Mercator mosaic.
  */
-export function mercatorRowFromLatitude(latitudeDegrees: number): number {
+export const mercatorRowFromLatitude = (latitudeDegrees: number): number => {
   const latitude = (Math.max(-MERCATOR_LATITUDE_LIMIT_DEGREES, Math.min(MERCATOR_LATITUDE_LIMIT_DEGREES, latitudeDegrees)) * Math.PI) / 180
   return 0.5 - Math.log(Math.tan(Math.PI / 4 + latitude / 2)) / (2 * Math.PI)
 }
 
 /** The coverage, 0 to 1, a channel value means: `clearValue` and below clear, `overcastValue` and above overcast. */
-export function coverageFromValue(value: number, clearValue: number, overcastValue: number): number {
+export const coverageFromValue = (value: number, clearValue: number, overcastValue: number): number => {
   return Math.min(Math.max((value - clearValue) / (overcastValue - clearValue), 0), 1)
 }
 
@@ -300,14 +300,14 @@ const CHANNEL_WEIGHTS: Readonly<Record<CloudCoverageChannel, readonly [number, n
 type Canvas2D = HTMLCanvasElement | OffscreenCanvas
 
 /** Clears the rows beyond Web Mercator's ±85.05°, which no tile covers, whatever the channel's mapping. */
-function context2D(canvas: Canvas2D): CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D {
+const context2D = (canvas: Canvas2D): CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D => {
   // Read back once (`build`): kept on the CPU, so the read does not wait for the GPU.
   const context = canvas.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null
   if (context === null) throw new Error('CloudCoverageMap: this browser gives no 2D canvas to stitch the map in.')
   return context
 }
 
-function createCanvas(width: number, height: number): Canvas2D {
+const createCanvas = (width: number, height: number): Canvas2D => {
   if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(width, height)
   const canvas = document.createElement('canvas')
   canvas.width = width
@@ -315,7 +315,7 @@ function createCanvas(width: number, height: number): Canvas2D {
   return canvas
 }
 
-async function fetchImage(url: string, signal: AbortSignal): Promise<ImageBitmap> {
+const fetchImage = async (url: string, signal: AbortSignal): Promise<ImageBitmap> => {
   const response = await fetch(url, { signal }).catch((error: unknown) => {
     throw new Error(`CloudCoverageMap: could not fetch ${url} (${String(error)}); check the URL and that the server sends CORS headers.`)
   })

@@ -28,7 +28,7 @@ export interface StyleImageOptions {
  * Reads an `addImage` input into RGBA bytes (a copy), with its options. Throws with the fix when the input
  * cannot be read: an image element that has not loaded, or pixels that do not match the size.
  */
-export function toStyleImage(id: string, input: StyleImageInput, options: StyleImageOptions = {}): StyleImage {
+export const toStyleImage = (id: string, input: StyleImageInput, options: StyleImageOptions = {}): StyleImage => {
   const { width, height, data } = readPixels(id, input)
   if (!(Number.isInteger(width) && Number.isInteger(height) && width > 0 && height > 0)) {
     throw new Error(`addImage("${id}"): the image is ${width} × ${height}; pass an image with a positive width and height.`)
@@ -53,7 +53,7 @@ export function toStyleImage(id: string, input: StyleImageInput, options: StyleI
   }
 }
 
-function readPixels(id: string, input: StyleImageInput): RawImage {
+const readPixels = (id: string, input: StyleImageInput): RawImage => {
   if ('data' in input) return input
   if (typeof HTMLImageElement !== 'undefined' && input instanceof HTMLImageElement && (!input.complete || input.naturalWidth === 0)) {
     throw new Error(`addImage("${id}"): the image element has not loaded; call addImage after \`await image.decode()\`.`)

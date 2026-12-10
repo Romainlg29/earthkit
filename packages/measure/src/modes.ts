@@ -9,12 +9,12 @@ export interface MeasureDrawMode {
 }
 
 /** True for the measure package's drawing modes (and subclasses). */
-export function isMeasureDrawMode(mode: unknown): mode is MeasureDrawMode {
+export const isMeasureDrawMode = (mode: unknown): mode is MeasureDrawMode => {
   return typeof mode === 'object' && mode !== null && typeof (mode as Partial<MeasureDrawMode>).livePositions === 'function' && 'onLiveChange' in mode
 }
 
 /** The context with `changed` also telling the mode's listener; everything else read through, lazily. */
-function relayChanges(context: DrawModeContext, mode: MeasureDrawMode): DrawModeContext {
+const relayChanges = (context: DrawModeContext, mode: MeasureDrawMode): DrawModeContext => {
   const relayed = Object.create(context) as DrawModeContext & { changed: () => void }
   Object.defineProperty(relayed, 'changed', {
     value: () => {

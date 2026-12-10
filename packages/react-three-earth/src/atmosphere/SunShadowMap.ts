@@ -40,11 +40,11 @@ interface SunShadowMapPlacement {
   extents: UniformNode<'vec2', Vector2>
 }
 
-function createPlacement(): SunShadowMapPlacement {
+const createPlacement = (): SunShadowMapPlacement => {
   return { axisU: uniform(new Vector3(1, 0, 0)), axisV: uniform(new Vector3(0, 1, 0)), centers: uniform(new Vector4()), extents: uniform(new Vector2(1, 1)) }
 }
 
-function copyPlacement(source: SunShadowMapPlacement, target: SunShadowMapPlacement): void {
+const copyPlacement = (source: SunShadowMapPlacement, target: SunShadowMapPlacement): void => {
   target.axisU.value.copy(source.axisU.value)
   target.axisV.value.copy(source.axisV.value)
   target.centers.value.copy(source.centers.value)

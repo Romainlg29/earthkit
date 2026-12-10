@@ -32,7 +32,7 @@ const ALPS_LIMITS: CameraLimits = {
 }
 
 /** The paraglider's loop over Chamonix: about 2.5 km across, a turn every 80 seconds, rising and sinking. */
-function paragliderPosition(seconds: number) {
+const paragliderPosition = (seconds: number) => {
   const angle = (seconds / 80) * 2 * Math.PI
   return {
     longitudeDegrees: 6.87 + 0.018 * Math.cos(angle),
@@ -42,7 +42,7 @@ function paragliderPosition(seconds: number) {
 }
 
 /** A marker flying its loop. Moved before `earth.update`, so a follow centres it in the same frame. */
-function Paraglider({ onMarker }: { onMarker: (marker: MarkerImpl) => void }) {
+const Paraglider = ({ onMarker }: { onMarker: (marker: MarkerImpl) => void }) => {
   const marker = useRef<MarkerImpl>(null)
   const seconds = useRef(0)
   useEffect(() => {
@@ -67,7 +67,7 @@ function Paraglider({ onMarker }: { onMarker: (marker: MarkerImpl) => void }) {
 type Mode = 'follow' | 'orbit' | null
 
 /** The buttons: each one a camera helper on `earth.camera`. */
-function CameraPanel({ earth, paraglider }: { earth: EarthImpl | null; paraglider: MarkerImpl | null }) {
+const CameraPanel = ({ earth, paraglider }: { earth: EarthImpl | null; paraglider: MarkerImpl | null }) => {
   const [mode, setMode] = useState<Mode>(null)
   const [limited, setLimited] = useState(false)
   // A pan ends a follow and any input ends an orbit: read what holds the camera now and then.
@@ -130,7 +130,7 @@ function CameraPanel({ earth, paraglider }: { earth: EarthImpl | null; paraglide
  * `?example=camera`: the camera helpers on `earth.camera`. A curved flight (`flyTo`), framing GeoJSON (`fitBounds`),
  * following a moving marker (`follow`), circling a summit (`orbit`) and limits on zoom, tilt and area (`setLimits`).
  */
-export function CameraExample() {
+export const CameraExample = () => {
   const [earth, setEarth] = useState<EarthImpl | null>(null)
   const [paraglider, setParaglider] = useState<MarkerImpl | null>(null)
   const style = useMemo(() => rasterBasemapStyle({ 'raster-saturation': -0.3 }), [])

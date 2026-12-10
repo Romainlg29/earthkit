@@ -15,7 +15,7 @@ class Tint extends ScreenEffect {
   }
 }
 
-function attachedPipeline(earth: Earth) {
+const attachedPipeline = (earth: Earth) => {
   const renderPipeline = { outputNode: null, outputColorTransform: true, needsUpdate: false } as unknown as RenderPipeline
   const color = vec4(1, 1, 1, 1) as unknown as Node
   const scenePass = { getTextureNode: (name: string) => (name === 'output' ? color : float(0.5)) } as unknown as PassNode

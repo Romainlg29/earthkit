@@ -19,7 +19,7 @@ export interface PerformanceStatsProps {
  * work. Put it inside `<Earth>`. It never re-renders React: it writes text into its own element a few times a
  * second. GPU time needs the canvas renderer created with `trackTimestamp: true`.
  */
-export function PerformanceStats({ refreshesPerSecond = 4, corner = 'top-left' }: PerformanceStatsProps) {
+export const PerformanceStats = ({ refreshesPerSecond = 4, corner = 'top-left' }: PerformanceStatsProps) => {
   const earth = useEarth()
   const renderer = useThree(state => state.renderer) as unknown as WebGPURenderer
   const monitor = usePerformanceMonitor()
@@ -46,7 +46,7 @@ export function PerformanceStats({ refreshesPerSecond = 4, corner = 'top-left' }
  * like (from an interval, an event, a test); the hook itself never re-renders. GPU time needs the canvas renderer
  * created with `trackTimestamp: true`.
  */
-export function usePerformanceMonitor(): PerformanceMonitor {
+export const usePerformanceMonitor = (): PerformanceMonitor => {
   const renderer = useThree(state => state.renderer) as unknown as WebGPURenderer
   const monitor = useInstance(() => new PerformanceMonitor(renderer), [renderer])
 
@@ -73,7 +73,7 @@ export interface UsePerformanceSampleOptions {
  * sample out through a callback or a store when the panel renders outside the canvas. It re-renders the component
  * at `refreshesPerSecond`, never per frame. For a ready-made overlay, use `<PerformanceStats>`.
  */
-export function usePerformanceSample({ refreshesPerSecond = 4 }: UsePerformanceSampleOptions = {}): PerformanceSample | null {
+export const usePerformanceSample = ({ refreshesPerSecond = 4 }: UsePerformanceSampleOptions = {}): PerformanceSample | null => {
   const monitor = usePerformanceMonitor()
   const [sample, setSample] = useState<PerformanceSample | null>(null)
   useEffect(() => {
@@ -85,7 +85,7 @@ export function usePerformanceSample({ refreshesPerSecond = 4 }: UsePerformanceS
 
 const refreshIntervalMilliseconds = (refreshesPerSecond: number) => 1000 / Math.min(Math.max(refreshesPerSecond, 0.5), 30)
 
-function createOverlay(canvas: HTMLCanvasElement, corner: NonNullable<PerformanceStatsProps['corner']>): HTMLElement {
+const createOverlay = (canvas: HTMLCanvasElement, corner: NonNullable<PerformanceStatsProps['corner']>): HTMLElement => {
   // R3F wraps the canvas in two divs; the outer one is already position: relative, so nothing is restyled.
   const container = canvas.parentElement?.parentElement ?? canvas.parentElement ?? document.body
   const element = document.createElement('pre')
@@ -112,7 +112,7 @@ const megabytes = (bytes: number) => `${(bytes / 1048576).toFixed(0)} MB`
 const milliseconds = (value: number) => `${value.toFixed(1)} ms`
 
 /** The overlay's text. Exported so tests and agents can log the same summary. */
-export function formatStatistics(sample: PerformanceSample, inspection: EarthInspection): string {
+export const formatStatistics = (sample: PerformanceSample, inspection: EarthInspection): string => {
   const lines = [
     `${sample.framesPerSecond.toFixed(0)} fps   worst gap ${milliseconds(sample.frameIntervalMillisecondsWorst)}   long tasks ${sample.longTasks}`,
     `CPU ${milliseconds(sample.cpuFrameMillisecondsAverage)} (worst ${milliseconds(sample.cpuFrameMillisecondsWorst)})   ` +

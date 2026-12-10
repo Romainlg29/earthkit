@@ -12,7 +12,7 @@ const LOWEST_APPARENT_ELEVATION_DEGREES = -1
  * observer's altitude. An approximation for observers near the ground: from high up, rays grazing the limb are bent
  * more than this, and from orbit they get none here.
  */
-export function getRefractionRadians(apparentElevationRadians: number, altitudeKilometers = 0): number {
+export const getRefractionRadians = (apparentElevationRadians: number, altitudeKilometers = 0): number => {
   const degrees = Math.max((apparentElevationRadians * 180) / Math.PI, LOWEST_APPARENT_ELEVATION_DEGREES)
   const arcminutes = 1 / Math.tan(((degrees + 7.31 / (degrees + 4.4)) * Math.PI) / 180)
   return (Math.max(arcminutes, 0) / 60) * (Math.PI / 180) * Math.exp(-Math.max(altitudeKilometers, 0) / REFRACTION_SCALE_HEIGHT_KILOMETERS)
@@ -28,7 +28,7 @@ export function getRefractionRadians(apparentElevationRadians: number, altitudeK
  * @param up The observer's vertical (the ellipsoid's normal), world axes.
  * @param altitudeKilometers The observer's altitude.
  */
-export function removeRefraction(apparentDirection: Node<'vec3'>, up: Node<'vec3'>, altitudeKilometers: Node<'float'>): Node<'vec3'> {
+export const removeRefraction = (apparentDirection: Node<'vec3'>, up: Node<'vec3'>, altitudeKilometers: Node<'float'>): Node<'vec3'> => {
   const elevationSine = clamp(apparentDirection.dot(up), -1, 1).toConst()
   const degrees = max(asin(elevationSine).mul(180 / Math.PI), LOWEST_APPARENT_ELEVATION_DEGREES)
   const arcminutes = max(float(1).div(tan(degrees.add(float(7.31).div(degrees.add(4.4))).mul(Math.PI / 180))), 0)

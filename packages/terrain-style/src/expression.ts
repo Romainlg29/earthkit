@@ -63,7 +63,7 @@ class TerrainExpressionError extends Error {
 
 const scratchColor = new Color()
 
-function parseColor(text: string, path: string): TerrainColor {
+const parseColor = (text: string, path: string): TerrainColor => {
   // three's parser warns and leaves the colour unchanged on an unknown string: detect that with two starting values.
   // A bare word must be a CSS colour name, not an inherited property of three's name table ("constructor").
   const isName = /^[a-z]+$/i.test(text)
@@ -88,12 +88,12 @@ function parseColor(text: string, path: string): TerrainColor {
   return [rgb.r, rgb.g, rgb.b]
 }
 
-function expectType(node: TerrainExpressionNode, types: readonly TerrainValueType[], path: string, what: string): void {
+const expectType = (node: TerrainExpressionNode, types: readonly TerrainValueType[], path: string, what: string): void => {
   if (!types.includes(node.type)) throw new TerrainExpressionError(`${what} must be ${types.join(' or ')}, got ${node.type}`, path)
 }
 
 /** The outputs of a `case`, `step` or `interpolate` must share one type: number or colour. */
-function outputType(nodes: readonly TerrainExpressionNode[], path: string, operator: string): 'number' | 'color' {
+const outputType = (nodes: readonly TerrainExpressionNode[], path: string, operator: string): 'number' | 'color' => {
   const first = nodes[0]!
   if (first.type === 'boolean') throw new TerrainExpressionError(`the outputs of "${operator}" must be numbers or colours, got a boolean`, path)
   for (const node of nodes) {
@@ -103,7 +103,7 @@ function outputType(nodes: readonly TerrainExpressionNode[], path: string, opera
 }
 
 /** `items` are the operator's operands: the expression's items from index 1, so a path adds one. */
-function parseStops(items: readonly TerrainExpression[], start: number, path: string, operator: string): [number, TerrainExpressionNode][] {
+const parseStops = (items: readonly TerrainExpression[], start: number, path: string, operator: string): [number, TerrainExpressionNode][] => {
   const stops: [number, TerrainExpressionNode][] = []
   for (let index = start; index < items.length; index += 2) {
     const stop = items[index]
@@ -115,7 +115,7 @@ function parseStops(items: readonly TerrainExpression[], start: number, path: st
   return stops
 }
 
-function parseAt(expression: TerrainExpression, path: string): TerrainExpressionNode {
+const parseAt = (expression: TerrainExpression, path: string): TerrainExpressionNode => {
   if (typeof expression === 'number') {
     if (!Number.isFinite(expression)) throw new TerrainExpressionError(`${expression} is not a finite number`, path)
     return { kind: 'number', type: 'number', value: expression }
@@ -221,7 +221,7 @@ function parseAt(expression: TerrainExpression, path: string): TerrainExpression
  * Parses and type-checks an expression. Throws, stating the fix, on an unknown operator, a wrong argument count or
  * type, stops that do not increase, or a string that is not a colour. `expectedType` is the type the result must have.
  */
-export function parseTerrainExpression(expression: TerrainExpression, expectedType: 'number' | 'color' = 'color'): TerrainExpressionNode {
+export const parseTerrainExpression = (expression: TerrainExpression, expectedType: 'number' | 'color' = 'color'): TerrainExpressionNode => {
   const node = parseAt(expression, '')
   if (node.type !== expectedType) {
     throw new TerrainExpressionError(`the expression must give a ${expectedType}, but it gives a ${node.type}`, '')
@@ -230,7 +230,7 @@ export function parseTerrainExpression(expression: TerrainExpression, expectedTy
 }
 
 /** Where `x` lies between two interpolation stops: 0 at `low`, 1 at `high`, as MapLibre computes it. */
-export function interpolationFactor(x: number, low: number, high: number, exponentialBase: number): number {
+export const interpolationFactor = (x: number, low: number, high: number, exponentialBase: number): number => {
   const difference = high - low
   const progress = x - low
   if (difference === 0) return 0
@@ -246,14 +246,14 @@ export function interpolationFactor(x: number, low: number, high: number, expone
 
 type Value = number | boolean | TerrainColor
 
-function mixValues(a: Value, b: Value, t: number): Value {
+const mixValues = (a: Value, b: Value, t: number): Value => {
   if (typeof a === 'number') return a + ((b as number) - a) * t
   const colorA = a as TerrainColor
   const colorB = b as TerrainColor
   return [colorA[0] + (colorB[0] - colorA[0]) * t, colorA[1] + (colorB[1] - colorA[1]) * t, colorA[2] + (colorB[2] - colorA[2]) * t]
 }
 
-function evaluateNode(node: TerrainExpressionNode, inputs: TerrainInputValues): Value {
+const evaluateNode = (node: TerrainExpressionNode, inputs: TerrainInputValues): Value => {
   switch (node.kind) {
     case 'number':
     case 'boolean':
@@ -348,12 +348,12 @@ function evaluateNode(node: TerrainExpressionNode, inputs: TerrainInputValues): 
  * The value of an expression at given inputs, on the CPU, exactly as the terrain shader computes it: for legends,
  * tooltips ("what colour is 2500 m at 35°?") and tests. Colours come back as sRGB channels from 0 to 1.
  */
-export function evaluateTerrainExpression(expression: TerrainExpression | TerrainExpressionNode, inputs: Partial<TerrainInputValues>): number | boolean | TerrainColor {
+export const evaluateTerrainExpression = (expression: TerrainExpression | TerrainExpressionNode, inputs: Partial<TerrainInputValues>): number | boolean | TerrainColor => {
   const node = isParsedTerrainExpression(expression) ? expression : parseAt(expression, '')
   const values: TerrainInputValues = { elevation: 0, slope: 0, 'slope-percent': Math.tan(((inputs.slope ?? 0) * Math.PI) / 180) * 100, aspect: 0, water: 0, ...inputs }
   return evaluateNode(node, values)
 }
 
-export function isParsedTerrainExpression(expression: TerrainExpression | TerrainExpressionNode): expression is TerrainExpressionNode {
+export const isParsedTerrainExpression = (expression: TerrainExpression | TerrainExpressionNode): expression is TerrainExpressionNode => {
   return typeof expression === 'object' && expression !== null && !Array.isArray(expression) && 'kind' in expression
 }

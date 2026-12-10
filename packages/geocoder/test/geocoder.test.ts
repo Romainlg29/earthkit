@@ -26,7 +26,7 @@ const places: FeatureCollection = {
 const local = () => new GeoJSONProvider({ features: places, searchProperties: ['alias'], description: 'region' })
 
 /** A provider that answers when told to, recording what it was asked. */
-function controlledProvider(name: string, { autocomplete = true } = {}) {
+const controlledProvider = (name: string, { autocomplete = true } = {}) => {
   const calls: { query: string; options: GeocoderSearchOptions; resolve: (results: GeocoderResult[]) => void; reject: (error: unknown) => void }[] = []
   const provider: GeocoderProvider = {
     name,
@@ -40,7 +40,7 @@ function controlledProvider(name: string, { autocomplete = true } = {}) {
   return { provider, calls }
 }
 
-function result(name: string, extra: Partial<GeocoderResult> = {}): GeocoderResult {
+const result = (name: string, extra: Partial<GeocoderResult> = {}): GeocoderResult => {
   return { id: `test:${name}`, name, description: '', longitudeDegrees: 6, latitudeDegrees: 46, bounds: null, category: null, provider: 'test', raw: null, ...extra }
 }
 
@@ -287,7 +287,7 @@ describe('Geocoder', () => {
   })
 
   describe('on an earth', () => {
-    function fakeEarth(zoom = 12) {
+    const fakeEarth = (zoom = 12) => {
       const camera = {
         ready: true,
         readEllipsoidView: () => ({ longitudeDegrees: 6.86, latitudeDegrees: 45.83, zoom }),

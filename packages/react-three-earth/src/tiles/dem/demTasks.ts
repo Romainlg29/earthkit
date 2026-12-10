@@ -48,7 +48,7 @@ const decodeDemImageInBrowser: DemImageDecoder = async bytes => {
   }
 }
 
-export async function runDemTask({ bytes, seafloorBytes, factors, task }: Omit<DemTaskRequest, 'id'>, decode: DemImageDecoder = decodeDemImageInBrowser): Promise<DemTaskResult> {
+export const runDemTask = async ({ bytes, seafloorBytes, factors, task }: Omit<DemTaskRequest, 'id'>, decode: DemImageDecoder = decodeDemImageInBrowser): Promise<DemTaskResult> => {
   const { width, height, data } = await decode(bytes)
   const raster = { width, height, elevations: decodeDemPixels(data, width, height, factors) }
   // Decoded only for a tile whose raster holds the sea filled with the floor: none inland, nor over a charted seafloor.
@@ -59,7 +59,7 @@ export async function runDemTask({ bytes, seafloorBytes, factors, task }: Omit<D
 }
 
 /** The seafloor's raster, or none when its image does not decode: the tile keeps its own heights. */
-async function decodeSeafloor(bytes: ArrayBuffer, factors: DemUnpackFactors, decode: DemImageDecoder): Promise<ElevationRaster | null> {
+const decodeSeafloor = async (bytes: ArrayBuffer, factors: DemUnpackFactors, decode: DemImageDecoder): Promise<ElevationRaster | null> => {
   try {
     const { width, height, data } = await decode(bytes)
     return { width, height, elevations: decodeDemPixels(data, width, height, factors) }
@@ -69,7 +69,7 @@ async function decodeSeafloor(bytes: ArrayBuffer, factors: DemUnpackFactors, dec
 }
 
 /** The arrays of a surface, to transfer instead of copy. */
-export function surfaceTransferables({ surface }: DemTaskResult): ArrayBuffer[] {
+export const surfaceTransferables = ({ surface }: DemTaskResult): ArrayBuffer[] => {
   const buffers = [surface.positions.buffer, surface.normals.buffer, surface.uvs.buffer, surface.indices.buffer]
   if (surface.elevations !== undefined) buffers.push(surface.elevations.buffer)
   return buffers as ArrayBuffer[]

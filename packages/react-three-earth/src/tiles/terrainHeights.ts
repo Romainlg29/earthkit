@@ -49,12 +49,12 @@ const cartographic = { lat: 0, lon: 0, height: 0 }
  * is built once, then each read tests a few triangles. With an `exaggeration` other than 1, the height is the one the
  * vertex shader draws: each vertex lifted by (exaggeration − 1) times its own height, so the chord stays unscaled.
  */
-export function sampleTerrainHeight(
+export const sampleTerrainHeight = (
   visibleTiles: Iterable<unknown>,
   longitudeRadians: number,
   latitudeRadians: number,
   exaggeration = 1,
-): number | null {
+): number | null => {
   let best: TerrainTile | null = null
   let bestArea = Infinity
   for (const candidate of visibleTiles as Iterable<TerrainTile>) {
@@ -79,7 +79,7 @@ export function sampleTerrainHeight(
   return sampleMesh(mesh, region[0]!, region[2]!, longitudeRadians, latitudeRadians, exaggeration)
 }
 
-function findMesh(scene: Object3D): Mesh | null {
+const findMesh = (scene: Object3D): Mesh | null => {
   if ((scene as Mesh).isMesh) return scene as Mesh
   for (const child of scene.children) {
     const mesh = findMesh(child)
@@ -88,7 +88,7 @@ function findMesh(scene: Object3D): Mesh | null {
   return null
 }
 
-function sampleMesh(mesh: Mesh, west: number, east: number, longitude: number, latitude: number, exaggeration: number): number | null {
+const sampleMesh = (mesh: Mesh, west: number, east: number, longitude: number, latitude: number, exaggeration: number): number | null => {
   const geometry = mesh.geometry
   // A tile added this frame has not been through a render's matrix update yet.
   mesh.updateWorldMatrix(true, false)
@@ -141,7 +141,7 @@ function sampleMesh(mesh: Mesh, west: number, east: number, longitude: number, l
   return interpolateHeight(mesh, grid, exaggeration, index.getX(nearestFirst), index.getX(nearestFirst + 1), index.getX(nearestFirst + 2), nearestWeight0, nearestWeight1, nearestWeight2)
 }
 
-function interpolateHeight(
+const interpolateHeight = (
   mesh: Mesh,
   grid: TriangleGrid,
   exaggeration: number,
@@ -151,7 +151,7 @@ function interpolateHeight(
   w0: number,
   w1: number,
   w2: number,
-): number {
+): number => {
   const positions = mesh.geometry.getAttribute('position')
   a.fromBufferAttribute(positions, i0)
   b.fromBufferAttribute(positions, i1)
@@ -168,7 +168,7 @@ function interpolateHeight(
   return cartographic.height + (exaggeration - 1) * (heights[i0]! * w0 + heights[i1]! * w1 + heights[i2]! * w2)
 }
 
-function buildGrid(geometry: BufferGeometry, matrixWorld: Matrix4, west: number, east: number): TriangleGrid | null {
+const buildGrid = (geometry: BufferGeometry, matrixWorld: Matrix4, west: number, east: number): TriangleGrid | null => {
   const index = geometry.index
   const positions = geometry.getAttribute('position')
   if (index === null || positions === undefined) return null

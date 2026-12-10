@@ -25,18 +25,18 @@ export interface PreviousOrderTextures {
 }
 
 /** Trapezoidal rule weight of sample `index` out of `sampleCount + 1`. */
-function trapezoidWeight(index: Node<'int'>, sampleCount: number): FloatNode {
+const trapezoidWeight = (index: Node<'int'>, sampleCount: number): FloatNode => {
   return select(index.equal(0).or(index.equal(sampleCount)), float(0.5), float(1))
 }
 
-export function computeTransmittanceTexel(model: AtmosphereModel, fragmentCoordinate: Vec2Node): Vec3Node {
+export const computeTransmittanceTexel = (model: AtmosphereModel, fragmentCoordinate: Vec2Node): Vec3Node => {
   const size = model.parameters.textureSizesTexels.transmittance
   const { radius, viewZenithCosine } = model.radiusAndCosineFromTransmittanceTextureUv(fragmentCoordinate.div(vec2(size.x, size.y)))
   return model.computeTransmittanceToTopAtmosphereBoundary(radius, viewZenithCosine)
 }
 
 /** Sun irradiance on the ground, averaged over the sun disk when it straddles the horizon. */
-export function computeDirectIrradianceTexel(model: AtmosphereModel, transmittance: Texture, fragmentCoordinate: Vec2Node): Vec3Node {
+export const computeDirectIrradianceTexel = (model: AtmosphereModel, transmittance: Texture, fragmentCoordinate: Vec2Node): Vec3Node => {
   const size = model.parameters.textureSizesTexels.irradiance
   const { radius, sunZenithCosine } = model.radiusAndSunCosineFromIrradianceTextureUv(fragmentCoordinate.div(vec2(size.x, size.y)))
   const alpha = model.parameters.sunAngularRadiusRadians
@@ -53,12 +53,12 @@ export function computeDirectIrradianceTexel(model: AtmosphereModel, transmittan
  * (`computeMultipleScatteringTableTexel`), the light scattered more than once along the ray too, added to Rayleigh's
  * divided by its phase function (as Bruneton stores the higher orders, which lookups multiply back).
  */
-export function computeSingleScattering(
+export const computeSingleScattering = (
   model: AtmosphereModel,
   transmittance: Texture,
   { radius, viewZenithCosine, sunZenithCosine, viewSunCosine, rayIntersectsGround }: ScatteringCoordinates,
   multipleScatteringTable?: Texture,
-): { rayleigh: Vec3Node; mie: Vec3Node } {
+): { rayleigh: Vec3Node; mie: Vec3Node } => {
   const sampleCount = 50
   const stepLength = model.distanceToNearestAtmosphereBoundary(radius, viewZenithCosine, rayIntersectsGround).div(sampleCount).toConst()
   const rayleighSum = vec3(0).toVar()
@@ -100,7 +100,7 @@ const MULTIPLE_SCATTERING_DIRECTIONS_PER_SIDE = 8
 const MULTIPLE_SCATTERING_STEPS = 20
 
 /** The light scattered per kilometre at an altitude, by the air and the aerosols together (per unit of light). */
-function getScatteringCoefficient(model: AtmosphereModel, altitude: FloatNode): Vec3Node {
+const getScatteringCoefficient = (model: AtmosphereModel, altitude: FloatNode): Vec3Node => {
   return model.rayleighScatteringPerKilometer.mul(model.rayleighDensity(altitude)).add(model.mieScatteringPerKilometer.mul(model.mieDensity(altitude)))
 }
 
@@ -118,7 +118,7 @@ function getScatteringCoefficient(model: AtmosphereModel, altitude: FloatNode): 
  * along low directions, much longer than a thick haze's height, where a sample per step counted many times the light
  * there is (`f` over 1 at a visibility of 10 km, and a white sky).
  */
-export function computeMultipleScatteringTableTexel(model: AtmosphereModel, transmittance: Texture, fragmentCoordinate: Vec2Node): Vec3Node {
+export const computeMultipleScatteringTableTexel = (model: AtmosphereModel, transmittance: Texture, fragmentCoordinate: Vec2Node): Vec3Node => {
   const size = MULTIPLE_SCATTERING_TABLE_SIZE_TEXELS
   // Texel centres sit at the ends of each range (as `getMultipleScatteringTransfer` reads them).
   const unit = fragmentCoordinate.sub(0.5).div(size - 1).clamp(0, 1).toConst()
@@ -188,7 +188,7 @@ export function computeMultipleScatteringTableTexel(model: AtmosphereModel, tran
  *
  * @param table The table, `MULTIPLE_SCATTERING_TABLE_SIZE_TEXELS` square.
  */
-export function getMultipleScatteringTransfer(model: AtmosphereModel, table: Texture, radius: FloatNode, sunZenithCosine: FloatNode): Vec3Node {
+export const getMultipleScatteringTransfer = (model: AtmosphereModel, table: Texture, radius: FloatNode, sunZenithCosine: FloatNode): Vec3Node => {
   const size = MULTIPLE_SCATTERING_TABLE_SIZE_TEXELS
   const altitudeUnit = radius.sub(model.bottomRadiusKilometers).div(model.topRadiusKilometers - model.bottomRadiusKilometers).clamp(0, 1)
   const unit = vec2(sunZenithCosine.mul(0.5).add(0.5), altitudeUnit)
@@ -197,12 +197,12 @@ export function getMultipleScatteringTransfer(model: AtmosphereModel, table: Tex
 }
 
 /** Scattered radiance of a given order arriving from a direction, phase functions applied. */
-export function getScatteringOfOrder(
+export const getScatteringOfOrder = (
   model: AtmosphereModel,
   textures: PreviousOrderTextures,
   coordinates: ScatteringCoordinates,
   order: number,
-): Vec3Node {
+): Vec3Node => {
   if (order === 1) {
     const rayleigh = model.getScattering(textures.singleRayleigh, coordinates).rgb
     const mie = model.getScattering(textures.singleMie, coordinates).rgb
@@ -216,7 +216,7 @@ export function getScatteringOfOrder(
  * directions, including light reflected by the ground. Integrated over `angularSamples` zenith by
  * `2 * angularSamples` azimuth directions.
  */
-export function computeScatteringDensity(
+export const computeScatteringDensity = (
   model: AtmosphereModel,
   transmittance: Texture,
   previous: PreviousOrderTextures,
@@ -224,7 +224,7 @@ export function computeScatteringDensity(
   { radius, viewZenithCosine, sunZenithCosine, viewSunCosine }: ScatteringCoordinates,
   order: number,
   angularSamples: number,
-): Vec3Node {
+): Vec3Node => {
   const viewDirection = vec3(sqrt(float(1).sub(viewZenithCosine.pow2())), 0, viewZenithCosine).toConst()
   const sunX = select(
     viewDirection.x.equal(0),
@@ -290,12 +290,12 @@ export function computeScatteringDensity(
 }
 
 /** Multiple scattering of one order along a view ray: the scattering density integrated with transmittance. */
-export function computeMultipleScattering(
+export const computeMultipleScattering = (
   model: AtmosphereModel,
   transmittance: Texture,
   scatteringDensity: Texture,
   { radius, viewZenithCosine, sunZenithCosine, viewSunCosine, rayIntersectsGround }: ScatteringCoordinates,
-): Vec3Node {
+): Vec3Node => {
   const sampleCount = 50
   const stepLength = model.distanceToNearestAtmosphereBoundary(radius, viewZenithCosine, rayIntersectsGround).div(sampleCount).toConst()
   const sum = vec3(0).toVar()
@@ -316,13 +316,13 @@ export function computeMultipleScattering(
 }
 
 /** Sky irradiance on a horizontal surface from scattering of one order, integrated over the upper hemisphere. */
-export function computeIndirectIrradiance(
+export const computeIndirectIrradiance = (
   model: AtmosphereModel,
   previous: PreviousOrderTextures,
   radius: FloatNode,
   sunZenithCosine: FloatNode,
   order: number,
-): Vec3Node {
+): Vec3Node => {
   const sampleCount = 32
   const angleStep = Math.PI / sampleCount
   const sunDirection = vec3(sqrt(float(1).sub(sunZenithCosine.pow2())), 0, sunZenithCosine).toConst()

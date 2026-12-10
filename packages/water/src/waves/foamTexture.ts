@@ -18,7 +18,7 @@ const SWIRL_PERIOD = 3
  * `FOAM_TEXTURE_CELLS` cells across a tile; every channel tiles seamlessly, and the mipmaps average the pattern away
  * with distance.
  */
-export function createFoamTexture(size = FOAM_TEXTURE_SIZE): DataTexture {
+export const createFoamTexture = (size = FOAM_TEXTURE_SIZE): DataTexture => {
   const texture = new DataTexture(createFoamTextureData(size), size, size, RGBAFormat, UnsignedByteType)
   texture.wrapS = RepeatWrapping
   texture.wrapT = RepeatWrapping
@@ -33,7 +33,7 @@ export function createFoamTexture(size = FOAM_TEXTURE_SIZE): DataTexture {
 const foamTextureData = new Map<number, Uint8Array>()
 
 /** The foam texture's texels (RGBA, 8 bits), worked out once per size and shared: about a tenth of a second's work. */
-export function createFoamTextureData(size = FOAM_TEXTURE_SIZE): Uint8Array {
+export const createFoamTextureData = (size = FOAM_TEXTURE_SIZE): Uint8Array => {
   const cached = foamTextureData.get(size)
   if (cached !== undefined) return cached
   const data = new Uint8Array(size * size * 4)
@@ -58,12 +58,12 @@ export function createFoamTextureData(size = FOAM_TEXTURE_SIZE): Uint8Array {
   return data
 }
 
-function toByte(value: number): number {
+const toByte = (value: number): number => {
   return Math.round(Math.min(Math.max(value, 0), 1) * 255)
 }
 
 /** A seeded random number from 0 to 1 for integer coordinates (a hash, so the texture is the same everywhere). */
-function hash(x: number, y: number, seed: number): number {
+const hash = (x: number, y: number, seed: number): number => {
   let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(seed, 2147483647)
   h = Math.imul(h ^ (h >>> 13), 1274126177)
   h ^= h >>> 16
@@ -71,7 +71,7 @@ function hash(x: number, y: number, seed: number): number {
 }
 
 /** One feature point per cell of a `cells`-wide grid, within the cell. */
-function cellPoints(cells: number, seed: number): Float32Array {
+const cellPoints = (cells: number, seed: number): Float32Array => {
   const points = new Float32Array(cells * cells * 2)
   for (let y = 0; y < cells; y++) {
     for (let x = 0; x < cells; x++) {
@@ -83,7 +83,7 @@ function cellPoints(cells: number, seed: number): Float32Array {
 }
 
 /** The distance to the nearest feature point, in cells, 0 to about 1, wrapping over `cells`. */
-function worley(x: number, y: number, cells: number, points: Float32Array): number {
+const worley = (x: number, y: number, cells: number, points: Float32Array): number => {
   const cellX = Math.floor(x)
   const cellY = Math.floor(y)
   let nearest = Infinity
@@ -103,7 +103,7 @@ function worley(x: number, y: number, cells: number, points: Float32Array): numb
 }
 
 /** Gradient noise on a lattice `period` cells across the tile, wrapping, about -1 to 1. */
-function gradientNoise(u: number, v: number, period: number, seed: number): number {
+const gradientNoise = (u: number, v: number, period: number, seed: number): number => {
   const x = u * period
   const y = v * period
   const x0 = Math.floor(x)
@@ -125,7 +125,7 @@ function gradientNoise(u: number, v: number, period: number, seed: number): numb
 }
 
 /** `octaves` of gradient noise, each twice the frequency and half the amplitude of the last, about -1 to 1. */
-function fractalNoise(u: number, v: number, period: number, octaves: number, seed: number): number {
+const fractalNoise = (u: number, v: number, period: number, octaves: number, seed: number): number => {
   let sum = 0
   let amplitude = 1
   let total = 0

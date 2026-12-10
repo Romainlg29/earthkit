@@ -317,6 +317,6 @@ export class LayerEvents {
   }
 }
 
-function isSameFeature(a: RenderedFeature, b: RenderedFeature): boolean {
+const isSameFeature = (a: RenderedFeature, b: RenderedFeature): boolean => {
   return a.mapStyleSource === b.mapStyleSource && a.source === b.source && a.sourceLayer === b.sourceLayer && a.id === b.id
 }

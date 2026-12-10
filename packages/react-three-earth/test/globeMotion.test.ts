@@ -23,21 +23,21 @@ import {
 } from '../src/core/globe/globeMotion.js'
 import { getScreenRay } from '../src/core/TouchGestures.js'
 
-function cameraAt(view: Parameters<typeof setCameraView>[1]): PerspectiveCamera {
+const cameraAt = (view: Parameters<typeof setCameraView>[1]): PerspectiveCamera => {
   const camera = new PerspectiveCamera(60, 1.5, 1, 1e9)
   setCameraView(camera, view)
   return camera
 }
 
 /** Where the camera looks, against the ground's normal under it: 0 straight down, 90 at the horizon, in degrees. */
-function pitchFromDownDegrees(camera: PerspectiveCamera): number {
+const pitchFromDownDegrees = (camera: PerspectiveCamera): number => {
   const forward = new Vector3(0, 0, -1).transformDirection(camera.matrixWorld)
   const up = WGS84_ELLIPSOID.getPositionToNormal(camera.position, new Vector3())
   return (Math.acos(-forward.dot(up)) * 180) / Math.PI
 }
 
 /** Where the camera faces on the ground, clockwise from north, in degrees. */
-function headingDegrees(camera: PerspectiveCamera): number {
+const headingDegrees = (camera: PerspectiveCamera): number => {
   const forward = new Vector3(0, 0, -1).transformDirection(camera.matrixWorld)
   const cartographic = { lat: 0, lon: 0, height: 0 }
   WGS84_ELLIPSOID.getPositionToCartographic(camera.position, cartographic)
@@ -48,14 +48,14 @@ function headingDegrees(camera: PerspectiveCamera): number {
   return (Math.atan2(forward.dot(east), forward.dot(north)) * 180) / Math.PI
 }
 
-function rollDegrees(camera: PerspectiveCamera): number {
+const rollDegrees = (camera: PerspectiveCamera): number => {
   const right = new Vector3(1, 0, 0).transformDirection(camera.matrixWorld)
   const up = WGS84_ELLIPSOID.getPositionToNormal(camera.position, new Vector3())
   return (Math.asin(right.dot(up)) * 180) / Math.PI
 }
 
 /** Where the top of the screen points on the ground, clockwise from north, in degrees: the heading looking straight down. */
-function screenUpHeadingDegrees(camera: PerspectiveCamera): number {
+const screenUpHeadingDegrees = (camera: PerspectiveCamera): number => {
   const screenUp = new Vector3(0, 1, 0).transformDirection(camera.matrixWorld)
   const cartographic = { lat: 0, lon: 0, height: 0 }
   WGS84_ELLIPSOID.getPositionToCartographic(camera.position, cartographic)
@@ -66,7 +66,7 @@ function screenUpHeadingDegrees(camera: PerspectiveCamera): number {
   return (Math.atan2(screenUp.dot(east), screenUp.dot(north)) * 180) / Math.PI
 }
 
-function screenPointOf(camera: PerspectiveCamera, point: Vector3): Vector2 {
+const screenPointOf = (camera: PerspectiveCamera, point: Vector3): Vector2 => {
   const projected = point.clone().project(camera)
   return new Vector2(projected.x, projected.y)
 }

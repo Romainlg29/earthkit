@@ -32,7 +32,7 @@ for (const [kind, prototype] of [['Earth', EarthImpl.prototype], ['Terrain', Ter
 let currentImagery: ImageryImpl | null = null
 const base = import.meta.env.BASE_URL
 
-function Expose() {
+const Expose = () => {
   const earth = useEarth()
   useLayoutEffect(() => {
     window.earth = earth
@@ -40,7 +40,7 @@ function Expose() {
   return null
 }
 
-export function LifecycleTest() {
+export const LifecycleTest = () => {
   const [mounted, setMounted] = useState(true)
   window.lifecycle = {
     setMounted,

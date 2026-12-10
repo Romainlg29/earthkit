@@ -12,7 +12,7 @@ const drawLocalGlyph = () => null as never
 afterEach(() => vi.restoreAllMocks())
 
 /** A processor over one tile (z 10, x 1, y 2) with these layers on source `base`. */
-async function processWith(layers: object[], tile: Uint8Array) {
+const processWith = async (layers: object[], tile: Uint8Array) => {
   const { fetch } = createFakeFetch({ 'https://maps.test/tiles/10/1/2.pbf': tile })
   const style = { version: 8, sources: { base: { type: 'vector', tiles: [tileUrl], maxzoom: 14 } }, layers }
   const processor = await MapStyleProcessor.create({ style, baseUrl, requestHeaders: {}, localFontFamily: 'x' }, { fetch, drawLocalGlyph })
@@ -20,7 +20,7 @@ async function processWith(layers: object[], tile: Uint8Array) {
 }
 
 /** The smallest x and y of a shape mesh's positions. */
-function minimumCorner(positions: Float32Array): { x: number; y: number } {
+const minimumCorner = (positions: Float32Array): { x: number; y: number } => {
   let x = Infinity
   let y = Infinity
   for (let index = 0; index < positions.length; index += 2) {

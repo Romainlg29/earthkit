@@ -136,7 +136,7 @@ export class ImageAtlas {
  * The image with its edges wrapped around it (`IMAGE_ATLAS_PADDING` pixels), premultiplied by alpha so linear
  * filtering does not darken transparent edges.
  */
-export function padAndPremultiply(image: StyleImage, wrap = true): Uint8Array {
+export const padAndPremultiply = (image: StyleImage, wrap = true): Uint8Array => {
   const padding = IMAGE_ATLAS_PADDING
   const width = image.width + padding * 2
   const height = image.height + padding * 2

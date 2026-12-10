@@ -20,7 +20,7 @@ export type FeatureFilterTest = (feature: FilterableFeature, zoom?: number) => b
  * const isForest = createFeatureFilter(['all', ['==', ['get', 'landuse'], 'forest'], ['>', ['get', 'area'], 1e4]])
  * const forests = collection.features.filter(feature => isForest(feature))
  */
-export function createFeatureFilter(filter: unknown): FeatureFilterTest {
+export const createFeatureFilter = (filter: unknown): FeatureFilterTest => {
   let compiled: ReturnType<typeof featureFilter>
   try {
     compiled = featureFilter(filter as never, 'filter')

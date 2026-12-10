@@ -327,7 +327,7 @@ export class SymbolPlacement {
 }
 
 /** Shifts a candidate's box from its current anchor to `anchor`. */
-export function moveToAnchor(candidate: PlacementCandidate, anchor: number): void {
+export const moveToAnchor = (candidate: PlacementCandidate, anchor: number): void => {
   const shifts = candidate.anchorShifts!
   const from = candidate.anchorIndex
   if (anchor === from) return
@@ -352,7 +352,7 @@ export function moveToAnchor(candidate: PlacementCandidate, anchor: number): voi
 }
 
 /** Sets a candidate's box to the bounds of its `boxes`. */
-export function boundBoxes(candidate: PlacementCandidate): void {
+export const boundBoxes = (candidate: PlacementCandidate): void => {
   const boxes = candidate.boxes!
   let minimumX = Infinity
   let minimumY = Infinity
@@ -371,22 +371,22 @@ export function boundBoxes(candidate: PlacementCandidate): void {
 }
 
 /** Pixels between two labels' anchors. Not `Math.hypot`: that allocates on every call. */
-function distanceBetween(a: { xPixels: number; yPixels: number }, b: { xPixels: number; yPixels: number }): number {
+const distanceBetween = (a: { xPixels: number; yPixels: number }, b: { xPixels: number; yPixels: number }): number => {
   const dx = a.xPixels - b.xPixels
   const dy = a.yPixels - b.yPixels
   return Math.sqrt(dx * dx + dy * dy)
 }
 
 /** Placement order: see `place`. A hidden label (fading out) goes after the rest, so the same label from another tile that fits takes its fade. */
-function compareCandidates(a: PlacementCandidate, b: PlacementCandidate): number {
+const compareCandidates = (a: PlacementCandidate, b: PlacementCandidate): number => {
   return b.layerIndex - a.layerIndex || a.sortKey - b.sortKey || Number(a.hidden) - Number(b.hidden) || visibleRank(b.match) - visibleRank(a.match) || a.order - b.order || a.xPixels - b.xPixels || a.yPixels - b.yPixels || compareKeys(a.key, b.key)
 }
 
 /** Last tie-break: `order` repeats for a tile with 1,024 labels or more, and a heapsort, unlike `Array.sort`, does not keep ties in input order. */
-function compareKeys(a: string, b: string): number {
+const compareKeys = (a: string, b: string): number => {
   return a < b ? -1 : a > b ? 1 : 0
 }
 
-function visibleRank(fade: SymbolFade | null): number {
+const visibleRank = (fade: SymbolFade | null): number => {
   return fade !== null && fade.opacity > 0 ? 1 : 0
 }

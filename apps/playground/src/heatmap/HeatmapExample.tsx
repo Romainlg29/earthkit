@@ -5,7 +5,7 @@ import { GeoJsonSource, StyleLayer } from '@earthkit/globe/react'
 const HEATMAP_TILE_EDGE_LONGITUDE = (227 / 256) * 360 - 180
 
 /** A deterministic pseudo-random sequence (no Math.random: the browser check compares screenshots). */
-function sequence(seed: number): () => number {
+const sequence = (seed: number): () => number => {
   let state = seed
   return () => {
     state = (state * 1_664_525 + 1_013_904_223) % 4_294_967_296
@@ -14,7 +14,7 @@ function sequence(seed: number): () => number {
 }
 
 /** Points in a Gaussian cloud. */
-function cloud(centerLongitude: number, centerLatitude: number, count: number, spreadDegrees: number, seed: number): FeatureCollection {
+const cloud = (centerLongitude: number, centerLatitude: number, count: number, spreadDegrees: number, seed: number): FeatureCollection => {
   const random = sequence(seed)
   const features: Feature[] = []
   for (let index = 0; index < count; index++) {
@@ -35,7 +35,7 @@ const sensors = cloud(139.05, 35.45, 40, 0.015, 11)
  * `?heatmap` (with `?fixtures&map=vector`): two heatmap layers from GeoJSON points. Quakes in MapLibre's default ramp,
  * weighted by magnitude and straddling tile edges; sensors in a magenta ramp of their own, half transparent.
  */
-export function HeatmapExample() {
+export const HeatmapExample = () => {
   return (
     <>
       <GeoJsonSource id="quakes" data={quakes}>

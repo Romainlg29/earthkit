@@ -31,7 +31,7 @@ export interface FourierPassOptions {
 }
 
 /** e^(+2πi j / size) for j below size / 2, as a storage buffer for `fourierPass`. */
-export function createFourierTwiddles(size: number): StorageBufferNode<'vec2'> {
+export const createFourierTwiddles = (size: number): StorageBufferNode<'vec2'> => {
   return instancedArray(Float32Array.from(createFourierPlan(size).twiddles), 'vec2')
 }
 
@@ -42,7 +42,7 @@ export function createFourierTwiddles(size: number): StorageBufferNode<'vec2'> {
  * of stages. The first stage reads in bit-reversed order through `load`, the last hands what it leaves in registers to
  * `store`. A forward transform is the inverse one of the conjugate, conjugated: `load` and `store` conjugate.
  */
-export function fourierPass({ size, layers = 1, horizontal, twiddles, lanes, load, store }: FourierPassOptions): ComputeNode {
+export const fourierPass = ({ size, layers = 1, horizontal, twiddles, lanes, load, store }: FourierPassOptions): ComputeNode => {
   const stages = createFourierStages(size)
   const quarter = size / 4
   const cells = size * size
@@ -121,7 +121,7 @@ export interface FourierStage {
  * The stages of an inverse FFT of `size` on the GPU, a power of two of at least 4: radix 4 (two radix-2 stages per
  * workgroup barrier), with one radix-2 stage first when log2(size) is odd.
  */
-export function createFourierStages(size: number): FourierStage[] {
+export const createFourierStages = (size: number): FourierStage[] => {
   const bits = Math.log2(size)
   if (!Number.isInteger(bits) || size < 4) throw new Error(`createFourierStages: the size must be a power of two of at least 4, got ${size}.`)
   const stages: FourierStage[] = []
@@ -171,7 +171,7 @@ export interface IndexArithmetic<T> {
  * twiddles of `FOURIER_STAGE_STEPS` as indices into e^(+2πi j / size), j below size / 2 (0, the number, is 1). The
  * invocations of a stage share out every position once, and those of the last stage are invocation + k · size / 4.
  */
-export function fourierStageIndices<T>(stage: FourierStage, size: number, invocation: T, arithmetic: IndexArithmetic<T>): { elements: T[]; twiddles: Array<T | number> } {
+export const fourierStageIndices = <T>(stage: FourierStage, size: number, invocation: T, arithmetic: IndexArithmetic<T>): { elements: T[]; twiddles: Array<T | number> } => {
   const { half } = stage
   const { add, multiply, modulo } = arithmetic
   // The pair's or group's place in its block: none when the butterflies are adjacent.
@@ -200,7 +200,7 @@ export function fourierStageIndices<T>(stage: FourierStage, size: number, invoca
 }
 
 /** `position` with its log2(size) bits reversed, from the arithmetic alone. */
-export function bitReversed<T>(position: T, size: number, arithmetic: IndexArithmetic<T>): T {
+export const bitReversed = <T>(position: T, size: number, arithmetic: IndexArithmetic<T>): T => {
   const bits = Math.log2(size)
   let reversed: T | null = null
   for (let bit = 0; bit < bits; bit++) {

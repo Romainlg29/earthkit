@@ -9,7 +9,7 @@ import { createHarness, createTile, geometry, up } from './harness.js'
 const box = new BoxGeometry(1, 2, 1).translate(0, 1, 0)
 
 /** The meshes a scatter draws on one tile, from 200 m above it. */
-function place(options: Partial<ScatterOptions>) {
+const place = (options: Partial<ScatterOptions>) => {
   const tile = createTile(300, 0)
   const harness = createHarness([tile])
   const scatter = new Scatter({ geometry, createWorker: null, name: 'trees', patchCoverage: 1, density: 1, spacingMeters: 20, ...options })

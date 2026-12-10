@@ -83,16 +83,16 @@ interface Transition {
   readonly endOffset: Vector3
 }
 
-function smootherstep(value: number): number {
+const smootherstep = (value: number): number => {
   return value * value * value * (value * (value * 6 - 15) + 10)
 }
 
 /** Interpolates distances geometrically, so a change of height feels like a steady zoom. */
-function logarithmicLerp(from: number, to: number, amount: number): number {
+const logarithmicLerp = (from: number, to: number, amount: number): number => {
   return from * (to / from) ** amount
 }
 
-function smoothstep(value: number): number {
+const smoothstep = (value: number): number => {
   return value * value * (3 - 2 * value)
 }
 

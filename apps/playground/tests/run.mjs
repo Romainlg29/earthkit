@@ -21,14 +21,14 @@ const OUT = new URL('../test-results/', import.meta.url)
 const crashed = {}
 
 /** Writes the results and the checks they cover: assert-results.mjs tells the checks a run skipped from missing ones. */
-function writeResults(results) {
+const writeResults = (results) => {
   writeFileSync(new URL('selection.json', OUT), JSON.stringify({ checks: [...selected.keys()], every: selected.size === CHECKS.length, crashed }, null, 2))
   writeFileSync(new URL('results.json', OUT), JSON.stringify(results, null, 2))
 }
 
 const results = []
 
-async function open(path, viewport = { width: 800, height: 600 }, beforeNavigation = null) {
+const open = async (path, viewport = { width: 800, height: 600 }, beforeNavigation = null) => {
   const page = await browser.newPage({ viewport })
   const errors = []
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
@@ -39,7 +39,7 @@ async function open(path, viewport = { width: 800, height: 600 }, beforeNavigati
 }
 
 /** Pixel statistics of a PNG, computed in the browser with a 2D canvas. */
-async function analyse(page, png, script) {
+const analyse = async (page, png, script) => {
   return page.evaluate(async ({ data, script }) => {
     const image = new Image()
     image.src = `data:image/png;base64,${data}`
@@ -68,7 +68,7 @@ const CENTROIDS = `
   return { red: c(sum.red), blue: c(sum.blue) }
 `
 
-async function precision(highPrecision) {
+const precision = async (highPrecision) => {
   const { page, errors } = await open(`/?test=precision&highPrecision=${highPrecision ? 1 : 0}`)
   await page.waitForFunction(() => (window.precision?.frames ?? 0) > 5, null, { timeout: 60_000 })
   const errorsPx = []
@@ -93,7 +93,7 @@ async function precision(highPrecision) {
   results.push({ check: `precision, highPrecision ${highPrecision ? 'on' : 'off'}`, maxErrorPx: Number(maxErrorPx.toFixed(2)), separationPx: Number(separationPx.toFixed(1)), errors })
 }
 
-async function map(atmosphere, view = '3d') {
+const map = async (atmosphere, view = '3d') => {
   // SwiftShader rasterises on the CPU, so paced generation would take minutes: generate in one go.
   const { page, errors } = await open(`/?fixtures&stats=0&atmosphere=${atmosphere ? 1 : 0}&atmosphereBudget=Infinity&view=${view}`)
   await page.waitForFunction(() => {
@@ -127,7 +127,7 @@ async function map(atmosphere, view = '3d') {
  * The stand-in sky (on by default, `<Atmosphere standInSky={false}>` turns it off): an approximate sky and haze from the first frames, while the lookup
  * textures generate slowly, then faded into the real ones once they are ready.
  */
-async function standInSky() {
+const standInSky = async () => {
   // A 1 ms budget keeps generation running for a while, even on a GPU: look once the stand-in has filled, terrain loaded
   // or not (the stand-in draws the missing ground too).
   const { page, errors } = await open('/?fixtures&stats=0&atmosphere=1&nocache&atmosphereBudget=1')
@@ -174,7 +174,7 @@ async function standInSky() {
  * keep their shader while the new one compiles in the background (`Terrain.warmUpShadings`), then take it over. Counts
  * the terrain pipelines created after the change, synchronously and asynchronously, and the darkening it applies.
  */
-async function shadingAfterDraw() {
+const shadingAfterDraw = async () => {
   // Without the atmosphere, whose haze would hide the darkening.
   const { page, errors } = await open('/?fixtures&stats=0&atmosphere=0', undefined, page => page.addInitScript(() => {
     window.__pipelines = []
@@ -226,7 +226,7 @@ async function shadingAfterDraw() {
  * Precomputed atmosphere textures (`<Atmosphere precomputedTextures>`): textures generated in one page and exported with
  * `atmosphere.exportTextures()` load in a second page instead of being generated, and draw the same sky and haze.
  */
-async function precomputedAtmosphere() {
+const precomputedAtmosphere = async () => {
   const query = '/?fixtures&stats=0&atmosphere=1&atmosphereBudget=Infinity&nocache'
   const ready = page => page.waitForFunction(() => {
     const inspection = window.earth?.inspect()
@@ -286,7 +286,7 @@ async function precomputedAtmosphere() {
 }
 
 /** Height fog (`?fog=`) pooled in the relief fixture's lowlands at noon: lit white by the sky, the hill tops above it. */
-async function heightFog() {
+const heightFog = async () => {
   const { page, errors } = await open('/?fixtures&terrain=dem-hills&map=relief&stats=0&atmosphereBudget=Infinity&camera=-90,0,0,6000,30,-12&date=2024-06-21T16:00:00Z&fog=300,3300,150')
   await page.waitForFunction(() => {
     const inspection = window.earth?.inspect()
@@ -318,7 +318,7 @@ async function heightFog() {
  * sunlit air. From 300 m up under an overcast (shaded wherever the clouds' pattern puts them), the same view without and with them, each built so from the start, in a small viewport
  * (twelve shadow reads per pixel are slow on the CPU rasteriser): with them, the haze over the ground comes out darker.
  */
-async function lightShafts() {
+const lightShafts = async () => {
   const shot = async (name, query) => {
     const { page, errors } = await open(`/?fixtures&example=clouds&atmosphereBudget=Infinity&date=2026-06-21T22:20:00Z&camera=-75,-3,300,100,293,2&cloudQuality=high&details=0${query}`, { width: 480, height: 300 })
     await page.waitForFunction(() => {
@@ -361,7 +361,7 @@ async function lightShafts() {
 }
 
 /** A MapLibre style (synthetic vector tiles: water, roads, places) draped through the GPU compositor. */
-async function vectorMap(name, query) {
+const vectorMap = async (name, query) => {
   const { page, errors } = await open(`/?fixtures&stats=0&atmosphere=0&map=vector${query}`)
   const warnings = []
   page.on('console', m => { if (m.type() === 'warning') warnings.push(m.text()) })
@@ -391,7 +391,7 @@ async function vectorMap(name, query) {
 }
 
 /** The attribution control: its DOM, its links, its compact mode, and a style's own attribution. */
-async function attribution() {
+const attribution = async () => {
   const read = page =>
     page.evaluate(() => {
       const element = document.querySelector('.earthkit-attribution')
@@ -442,7 +442,7 @@ async function attribution() {
 }
 
 /** The map controls: zoom, compass, view, scale, geolocate and fullscreen, on a desktop and on a phone-sized touch screen. */
-async function controls() {
+const controls = async () => {
   const openIn = async (contextOptions, size) => {
     const context = await browser.newContext({ viewport: size, ...contextOptions })
     const page = await context.newPage()
@@ -567,7 +567,7 @@ const LAKE_COLOURS = `
  * the redrawn regions show the new colour. Screenshots taken while regions redraw must never lose the lakes
  * (no frame of missing texture): every region keeps its old texture until the new one is drawn over it.
  */
-async function vectorInvalidate() {
+const vectorInvalidate = async () => {
   const setWaterColor = value => fetch(`${BASE}/fixtures/vector-live/water-color?value=${encodeURIComponent(value)}`)
   await setWaterColor('')
   const { page, errors } = await open('/?fixtures&stats=0&atmosphere=0&map=vector&test=invalidate')
@@ -623,7 +623,7 @@ async function vectorInvalidate() {
  * The runtime style API on fixture tiles: a paint change recolours the lakes, hiding the layer removes them, and
  * feature-state highlights one lake through an added layer, by redrawing regions without processing tiles again.
  */
-async function vectorStyleRuntime() {
+const vectorStyleRuntime = async () => {
   const { page, errors } = await open('/?fixtures&stats=0&atmosphere=0&map=vector')
   const settled = () => page.waitForFunction(() => {
     const t = window.earth?.inspect()?.terrain
@@ -708,7 +708,7 @@ async function vectorStyleRuntime() {
  * the lake sets its feature-state (it turns pink) and the pointer cursor, leaving clears both, and a whole-screen
  * query and `querySourceFeatures` list the lakes.
  */
-async function featureQueries() {
+const featureQueries = async () => {
   const { page, errors } = await open('/?fixtures&stats=0&atmosphere=0&map=vector&hover')
   const settled = () => page.waitForFunction(() => {
     const t = window.earth?.inspect()?.terrain
@@ -806,7 +806,7 @@ const PATTERN_COLOURS = `
  * image the sprite lacks (reported through `onStyleImageMissing`) added with `addImage` and replaced with
  * `updateImage`, each redrawing the lake that uses it.
  */
-async function vectorPatterns(name, query) {
+const vectorPatterns = async (name, query) => {
   // Above Lake Motosu and Lake Kawaguchi, looking down.
   const { page, errors } = await open(`/?fixtures&stats=0&atmosphere=0&map=patterns&camera=138.68,35.47,0,40000,0,-80${query}`)
   const settled = () => page.waitForFunction(() => {
@@ -842,7 +842,7 @@ async function vectorPatterns(name, query) {
 }
 
 /** earth.camera on fixture terrain: unproject / project / queryTerrainElevation, events, and getView through the morph. */
-async function cameraAndEvents() {
+const cameraAndEvents = async () => {
   // Over the fixture's highest hill (3.9 km), so terrain and ellipsoid differ.
   const { page, errors } = await open('/?fixtures&stats=0&atmosphere=0&camera=-89.6,0.3,3800,40000,-40,-30')
   // The `load` event: the first view is loaded and composed.
@@ -915,7 +915,7 @@ async function cameraAndEvents() {
 }
 
 /** Markers and popups on the fixture terrain's highest hill: alignment while moving, horizon, terrain, popup, drag. */
-async function markers() {
+const markers = async () => {
   const { page, errors } = await open('/?fixtures&stats=0&atmosphere=0&markers&camera=-90,0,3900,40000,-40,-30')
   await page.waitForFunction(() => window.earth?.inspect().loaded === true && window.markers?.peak?.visibility === 'visible', null, { timeout: 240_000, polling: 500 })
   // Terrain heights are read a few times a second: let the finest tiles' height arrive.
@@ -1065,7 +1065,7 @@ async function markers() {
  * Camera animations and pointer events on fixture terrain: flyTo Tokyo → Paris in 3D and in 2D ends at the
  * requested view, user input stops a flight, fitBounds fits, and a click reports the position under it.
  */
-async function cameraAnimations() {
+const cameraAnimations = async () => {
   const { page, errors } = await open('/?fixtures&stats=0&atmosphere=0')
   await page.waitForFunction(() => window.earth?.inspect().loaded === true, null, { timeout: 240_000, polling: 500 })
   const PARIS = { longitudeDegrees: 2.35, latitudeDegrees: 48.86, zoom: 11, headingDegrees: 20 }
@@ -1183,7 +1183,7 @@ async function cameraAnimations() {
   })
 }
 
-async function afterburner(plume) {
+const afterburner = async (plume) => {
   const { page, errors } = await open(`/?test=afterburner&fixtures&plume=${plume ? 1 : 0}`)
   await page.waitForFunction(() => {
     const inspection = window.earth?.inspect()
@@ -1210,7 +1210,7 @@ async function afterburner(plume) {
   return { stats, result: { check: `afterburner over terrain, plume ${plume ? 'on' : 'off'}`, blueSkyShare: stats.blueSkyShare, blackShare: stats.blackShare, illuminanceCpuVsGpuMaxRelativeError: +Math.max(...relative).toFixed(4), illuminance, lighting, errors } }
 }
 
-async function afterburnerChecks() {
+const afterburnerChecks = async () => {
   const off = await afterburner(false)
   const on = await afterburner(true)
   // Pixels the plume changed, and how much it brightened them
@@ -1248,7 +1248,7 @@ const SDF_PIXELS = `
  * it renders, the terrain hides the buried part (depth is written), the atmosphere hazes it with distance, it
  * stays on its spot and is not black on the flat map, and WebGL2 matches.
  */
-async function sdfShapes(name, query, { distanceMeters = 6000, pitchDegrees = -15, view = '3d' } = {}) {
+const sdfShapes = async (name, query, { distanceMeters = 6000, pitchDegrees = -15, view = '3d' } = {}) => {
   const { page, errors } = await open(`/?fixtures&stats=0&sdf&atmosphereBudget=Infinity&date=2026-11-22T21:00:00Z&camera=-90,0,3900,${distanceMeters},-40,${pitchDegrees}${query}`)
   await page.waitForFunction(() => window.earth?.inspect().loaded === true && (window.earth.inspect().atmosphere?.ready ?? true), null, { timeout: 240_000, polling: 500 })
   if (view === '2d') {
@@ -1304,7 +1304,7 @@ const STYLE_LAYER_PIXELS = `
  * offscreen maximum blending) and striped lakes (built-in fill, own shader). `late` installs the plugins after
  * the style loaded, then removes them: the layers appear and disappear without fetching tiles again.
  */
-async function styleLayerTypes(name, query, { late = false } = {}) {
+const styleLayerTypes = async (name, query, { late = false } = {}) => {
   const { page, errors } = await open(`/?fixtures&stats=0&atmosphere=0&map=vector&glow${late ? '=late' : ''}&camera=138.75,35.45,0,15000,0,-90${query}`)
   const tileRequests = []
   page.context().on('request', request => { if (request.url().includes('/fixtures/vector/')) tileRequests.push(request.url()) })
@@ -1374,7 +1374,7 @@ const EFFECT_PIXELS = `
  * installed at runtime, the selection moves, then they are removed: the output rebuilds and the glow redraws
  * only around the old and new place.
  */
-async function renderPassesAndDrapedLayers(name, query) {
+const renderPassesAndDrapedLayers = async (name, query) => {
   const { page, errors } = await open(`/?fixtures&stats=0&effects=late&atmosphereBudget=Infinity&date=2026-11-22T18:00:00Z&camera=-90,0,0,20000,0,-90${query}`)
   const settle = async () => {
     await page.waitForFunction(() => window.earth?.inspect().loaded === true && (window.earth.inspect().atmosphere?.ready ?? true) && window.earth.inspect().terrain.imageryRecompositionsPending === 0 && window.earth.inspect().terrain.imageryCompositionsPending === 0, null, { timeout: 240_000, polling: 250 })
@@ -1421,7 +1421,7 @@ async function renderPassesAndDrapedLayers(name, query) {
  * place, labels near the centre keep their size whatever the pitch, and the draped mode draws none on the screen.
  * `map` 'vector' is the plain fixture style, where road names show.
  */
-async function screenSymbols(name, query, map = 'labels') {
+const screenSymbols = async (name, query, map = 'labels') => {
   const { page, errors } = await open(`/?fixtures&stats=0&atmosphereBudget=Infinity&map=${map}${query}`)
   await page.waitForFunction(() => {
     const inspection = window.earth?.inspect()
@@ -1535,7 +1535,7 @@ const NEON_PIXELS = `
  * their metadata. Before its plugin is installed they draw the standard look (one warning names the missing effect);
  * installed at runtime, they turn neon with no tile processed again; removed, they are standard again.
  */
-async function symbolEffects(name, query) {
+const symbolEffects = async (name, query) => {
   const { page, errors } = await open(`/?fixtures&stats=0&atmosphere=0&map=labels&neon=late&camera=138.74,35.36,0,40000,0,-30${query}`)
   const warnings = []
   page.on('console', message => { if (message.type() === 'warning' && message.text().includes('symbol effect')) warnings.push(message.text()) })
@@ -1581,7 +1581,7 @@ async function symbolEffects(name, query) {
  * Place names in other scripts (`?map=scripts`): every name shows, reported in reading order, with text pixels
  * inside its box. Shaping and order are unit-tested (test/scripts.test.ts); the screenshot shows them drawn.
  */
-async function scriptLabels(name, query) {
+const scriptLabels = async (name, query) => {
   const { page, errors } = await open(`/?fixtures&stats=0&atmosphereBudget=Infinity&map=scripts${query}`)
   await page.waitForFunction(() => {
     const t = window.earth?.inspect()?.terrain
@@ -1646,7 +1646,7 @@ const BUILDING_PIXELS = `
  * 3D buildings (`?map=buildings`): the fixture block on the 3900 m peak plateau, across the corner of four tiles.
  * Checks that they stand on the terrain (each building's elevation read from it), and counts red and blue pixels.
  */
-async function buildings(name, query, { settle = true } = {}) {
+const buildings = async (name, query, { settle = true } = {}) => {
   const { page, errors } = await open(`/?fixtures&stats=0&atmosphereBudget=Infinity&map=buildings${query}`)
   await page.waitForFunction(() => {
     const inspection = window.earth?.inspect()
@@ -1696,7 +1696,7 @@ const GEOJSON_PIXELS = `
 `
 
 /** Earth, Terrain, Imagery and a plugin mounted, unmounted and mounted again (under StrictMode with `&strict`): each vanilla instance is disposed once. */
-async function lifecycle(name, query) {
+const lifecycle = async (name, query) => {
   const { page, errors } = await open(`/?test=lifecycle${query}`)
   const loaded = () => page.waitForFunction(() => window.earth?.inspect().terrain?.tilesLoaded > 0 && window.lifecycle.imagery() !== null, null, { timeout: 240_000, polling: 500 })
   const mounted = () => page.evaluate(() => ({
@@ -1720,7 +1720,7 @@ async function lifecycle(name, query) {
 
 
 /** Two maps side by side, each with a component outside its canvas and one inside it: both read one Earth per map. */
-async function provider() {
+const provider = async () => {
   const { page, errors } = await open('/?test=provider', { width: 1000, height: 500 })
   await page.waitForFunction(() => window.providerTest.earths.every(map => map.outside && map.inside) && window.providerTest.earths.length === 2, null, { timeout: 240_000, polling: 500 })
   await page.waitForFunction(() => window.providerTest.earths.every(map => map.inside.inspect().terrain?.tilesLoaded > 0), null, { timeout: 240_000, polling: 500 }).catch(() => {})
@@ -1744,7 +1744,7 @@ async function provider() {
  * style; a new `data` prop moves the area; seen from close to the clusters, moving the area again redraws only the
  * regions near its old and new place; `updateData` moves one station; a cluster query reaches the worker.
  */
-async function geoJsonSources(name, query) {
+const geoJsonSources = async (name, query) => {
   let { page, errors } = await open(`/?fixtures&stats=0&atmosphere=0&map=vector&geojson&camera=138.75,35.4,0,60000,0,-80${query}`)
   // `idle`, not zero download, parse and composition counts: between two refinement steps, tiles still sit in the download
   // queue or wait for their children to be prepared with nothing downloading or parsing, and the slower WebGL2
@@ -1839,7 +1839,7 @@ const heatmapPixels = (edgeX, centerY) => `
 `
 
 /** Heatmap layers (`?heatmap`): two layers over GeoJSON points, one mirrored about a tile edge. */
-async function heatmaps(name, query) {
+const heatmaps = async (name, query) => {
   const { page, errors } = await open(`/?fixtures&stats=0&atmosphere=0&map=vector&heatmap${query}`)
   const warnings = []
   page.on('console', m => { if (m.type() === 'warning') warnings.push(m.text()) })
@@ -1863,7 +1863,7 @@ async function heatmaps(name, query) {
  * The gallery examples (`?example=<name>`, src/examples/) on the fixtures: each loads without an error and draws what
  * it is about. `interact` runs in the page once it is idle and returns extra facts.
  */
-async function galleryExample(name, query = '', interact = null) {
+const galleryExample = async (name, query = '', interact = null) => {
   const { page, errors } = await open(`/?fixtures&atmosphere=0&example=${name}${query}`)
   const idle = () => page.waitForFunction(() => {
     const inspection = window.earth?.inspect()
@@ -1893,7 +1893,7 @@ async function galleryExample(name, query = '', interact = null) {
  * overlay example (a basemap and the radar picture), four more raster layers and a red picture, added once the
  * ground is on screen. The ground keeps drawing, the red picture shows, and nothing throws.
  */
-async function manyImageryLayers() {
+const manyImageryLayers = async () => {
   const { page, errors } = await open('/?fixtures&atmosphere=0&details=0&example=overlay')
   const idle = () => page.waitForFunction(() => {
     const inspection = window.earth?.inspect()
@@ -1958,7 +1958,7 @@ async function manyImageryLayers() {
  * and a restart with the exported file loads them from it instead of generating them. Every switch reloads the same
  * atmosphere in place (`atmosphere.reload`, the stand-in a uniform): no remount, so no lit shader compiles again.
  */
-async function loadingExample() {
+const loadingExample = async () => {
   const { page, errors } = await open('/?fixtures&example=loading')
   const status = () => page.locator('.example-status').innerText()
   const waitForStatus = text => page.waitForFunction(text => document.querySelector('.example-status')?.textContent.includes(text), text, { timeout: 300_000, polling: 300 })
@@ -1999,7 +1999,7 @@ async function loadingExample() {
  * mouse or a finger, on the globe or the flat map. Finished features drape on the terrain (green fill, red line and
  * point); the feature in progress shows in the overlay; one-finger drags between taps still pan.
  */
-async function drawing(name, { touch = false, flat = false } = {}) {
+const drawing = async (name, { touch = false, flat = false } = {}) => {
   const page = await browser.newPage({ viewport: { width: 800, height: 600 }, hasTouch: touch })
   const errors = []
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
@@ -2086,7 +2086,7 @@ async function drawing(name, { touch = false, flat = false } = {}) {
  * midpoint inserts a vertex, a drag inside moves the polygon whole without panning, a drag off it still pans, and a
  * picked vertex can be deleted. A tap on the empty map leaves edit mode, a second clears the selection. Each edit fires one update; undo takes the last back. Mouse or finger, globe or flat map.
  */
-async function editing(name, { touch = false, flat = false } = {}) {
+const editing = async (name, { touch = false, flat = false } = {}) => {
   const page = await browser.newPage({ viewport: { width: 800, height: 600 }, hasTouch: touch })
   const errors = []
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
@@ -2245,7 +2245,7 @@ async function editing(name, { touch = false, flat = false } = {}) {
  * A see-through solid standing against the sky (the hexagonal tower, 2.5 km tall, seen level from 1.5 km): the sky goes
  * behind its transparent faces, not over them, so its top above the horizon stays as orange as its foot.
  */
-async function solidsOverSky() {
+const solidsOverSky = async () => {
   const { page, errors } = await open('/?fixtures&example=shapes&date=2026-11-22T12:00:00Z')
   await page.waitForFunction(() => window.earth?.inspect()?.terrain?.tilesLoaded > 5 && window.earth.inspect().idle, null, { timeout: 240_000, polling: 300 })
   await page.evaluate(() => window.earth.camera.jumpTo({ longitudeDegrees: 6.6, latitudeDegrees: 46.414, heightMeters: 1500, distanceMeters: 9000, headingDegrees: 0, pitchDegrees: -4 }))
@@ -2286,7 +2286,7 @@ async function solidsOverSky() {
   await page.close()
 }
 
-async function shapes(name, { touch = false, flat = false } = {}) {
+const shapes = async (name, { touch = false, flat = false } = {}) => {
   const page = await browser.newPage({ viewport: { width: 800, height: 600 }, hasTouch: touch })
   const errors = []
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
@@ -2358,7 +2358,7 @@ async function shapes(name, { touch = false, flat = false } = {}) {
  * the arc around east tilts it, its top face no longer level. Seen from above on the flat map the up arrow is a knob up
  * the screen. Each drag fires one update; the box is measured from its vertices. The previews go once released.
  */
-async function transforming(name, { touch = false, flat = false } = {}) {
+const transforming = async (name, { touch = false, flat = false } = {}) => {
   const page = await browser.newPage({ viewport: { width: 800, height: 600 }, hasTouch: touch })
   const errors = []
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
@@ -2497,7 +2497,7 @@ async function transforming(name, { touch = false, flat = false } = {}) {
  * box grows along the top's normal, its footprint and base kept, in one update. Extruding the top adds four walls and a
  * new top above it, in one update. The box is measured from its vertices.
  */
-async function meshEditing(name, { touch = false } = {}) {
+const meshEditing = async (name, { touch = false } = {}) => {
   const page = await browser.newPage({ viewport: { width: 800, height: 600 }, hasTouch: touch })
   const errors = []
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
@@ -2656,7 +2656,7 @@ const RELIEF_PIXELS = `
 `
 
 /** A style with raster, colour relief and hillshade layers (fixture imagery and Terrarium DEM) under vector roads. */
-async function reliefMap(name, query, script = RELIEF_PIXELS) {
+const reliefMap = async (name, query, script = RELIEF_PIXELS) => {
   const { page, errors } = await open(`/?fixtures&stats=0&atmosphere=0${query}`)
   const warnings = []
   page.on('console', m => { if (m.type() === 'warning') warnings.push(m.text()) })
@@ -2673,7 +2673,7 @@ async function reliefMap(name, query, script = RELIEF_PIXELS) {
 }
 
 /** The fixture terrain's heights (`fixtures/quantizedMesh.ts`), which the `?plain` Terrarium fixture tiles encode. */
-function fixtureHeightMeters(longitudeDegrees, latitudeDegrees) {
+const fixtureHeightMeters = (longitudeDegrees, latitudeDegrees) => {
   const lon = (longitudeDegrees * Math.PI) / 180
   const lat = (latitudeDegrees * Math.PI) / 180
   const ridges = Math.sin(lon * 7) * Math.cos(lat * 9) + 0.5 * Math.sin(lon * 31 + lat * 17)
@@ -2684,7 +2684,7 @@ function fixtureHeightMeters(longitudeDegrees, latitudeDegrees) {
  * Terrain from raster-dem (`?terrain=dem`, Terrarium tiles of the quantized-mesh fixture's heights): heights under a
  * grid of points match the fixture function, imagery drapes on it, the north pole is closed and the flat map works.
  */
-async function rasterDemTerrain(name, query, { heights = false } = {}) {
+const rasterDemTerrain = async (name, query, { heights = false } = {}) => {
   const { page, errors } = await open(`/?fixtures&stats=0&atmosphere=0${query.includes('terrain=') ? '' : '&terrain=dem'}${query}`)
   await page.waitForFunction(() => {
     const inspection = window.earth?.inspect()
@@ -2721,7 +2721,7 @@ async function rasterDemTerrain(name, query, { heights = false } = {}) {
 }
 
 /** The water fixture's heights (`fixtures/quantizedMesh.ts`): the ridges with the sea left in; below 0 m is water. */
-function fixtureWaterHeightMeters(longitudeDegrees, latitudeDegrees) {
+const fixtureWaterHeightMeters = (longitudeDegrees, latitudeDegrees) => {
   const lon = (longitudeDegrees * Math.PI) / 180
   const lat = (latitudeDegrees * Math.PI) / 180
   return (Math.sin(lon * 7) * Math.cos(lat * 9) + 0.5 * Math.sin(lon * 31 + lat * 17)) * 2600
@@ -2733,7 +2733,7 @@ function fixtureWaterHeightMeters(longitudeDegrees, latitudeDegrees) {
  * of a grid is compared with the fixture's sea, away from the coast (within 300 m of sea level the mesh's coarse
  * heights decide). On raster-dem, the seafloor is drawn at sea level: heights read there are 0.
  */
-async function waterMask(name, query) {
+const waterMask = async (name, query) => {
   const { page, errors } = await open(`/?fixtures&test=water&camera=-48,0,0,3000000,0,-90${query}`)
   await page.waitForFunction(() => {
     const inspection = window.earth?.inspect()
@@ -2785,7 +2785,7 @@ async function waterMask(name, query) {
  * below the horizon the smooth sea mirrors the bright horizon sky (Fresnel), and below the camera it shows the blue sky
  * overhead where the matte sea shows the haze.
  */
-async function skyReflection(name, query) {
+const skyReflection = async (name, query) => {
   const measure = async shade => {
     const { page, errors } = await open(`/?fixtures&test=water&shade=${shade}&atmosphereBudget=Infinity&camera=-60,-7.5,0,8000,0,-8&date=2026-06-21T13:00:00Z${query}`)
     await page.waitForFunction(() => {
@@ -2844,7 +2844,7 @@ async function skyReflection(name, query) {
  * Interactive waves (`?test=interaction`, @earthkit/water's `WaveInteraction`): the GPU's eWave step, four FFT passes,
  * matches its CPU reference (`stepInteractionGrid`) for a pressure patch running across the square.
  */
-async function interactionExactness() {
+const interactionExactness = async () => {
   const { page, errors } = await open('/?test=interaction')
   await page.waitForFunction(() => window.interactionTest !== undefined, null, { timeout: 120_000, polling: 250 })
   const result = await page.evaluate(() => window.interactionTest)
@@ -2857,7 +2857,7 @@ async function interactionExactness() {
  * windless sea wakes the interactive waves, sinks the water under it (a probe there against one far off) and draws its
  * wake on the wave mesh (screenshot).
  */
-async function wake() {
+const wake = async () => {
   // A small viewport and quality low: the software rasteriser draws the mesh at a few frames a second. The fixture's sea
   // lies at -692 m (its water mask over the ridges' basin), where the camera looks.
   const { page, errors } = await open('/?fixtures&test=water&shade=water&preset=breeze&wind=0.5&quality=low&camera=-60,-7.5,-692,160,0,-40&date=2026-06-21T13:00:00Z', { width: 320, height: 240 })
@@ -2898,7 +2898,7 @@ async function wake() {
  * The boats example (`?example=boats`, @earthkit/boats) on the fixture's sea at quality low: both boats float (keels at
  * the sea less their draft), the motorboat moves on its own along its course, its wake runs, and the sea dips under it.
  */
-async function boatsWake() {
+const boatsWake = async () => {
   const { page, errors } = await open('/?fixtures&example=boats&details=0&quality=low&date=2026-06-21T13:00:00Z', { width: 320, height: 240 })
   await page.waitForFunction(() => {
     const inspection = window.earth?.inspect()
@@ -2946,7 +2946,7 @@ async function boatsWake() {
  * worker on the fixture hills, drawn on the ground (pixels change where they stand), thinned from farther away, the
  * same objects after a remount (seeded), and hidden on the flat map.
  */
-async function scatterLayer(name, query) {
+const scatterLayer = async (name, query) => {
   const { page, errors } = await open(`/?fixtures&example=scatter&date=2026-06-21T10:00:00Z${query}`)
   const settled = () => page.waitForFunction(() => {
     const inspection = window.earth?.inspect()
@@ -3010,7 +3010,7 @@ async function scatterLayer(name, query) {
  * decoded from a PNG in the browser, read per terrain tile. Each conifer placed is located on the mask: they stand on
  * its woods squares, hardly on the others, and none outside it.
  */
-async function scatterDensity() {
+const scatterDensity = async () => {
   const { page, errors } = await open('/?fixtures&example=scatter&density&webgl&atmosphere=0&date=2026-06-21T10:00:00Z')
   await page.waitForFunction(() => {
     const terrain = window.earth?.inspect().terrain
@@ -3060,7 +3060,7 @@ async function scatterDensity() {
  * and picked by a MapLibre filter (`landuse == forest`). Each conifer placed is located against the polygons: inside the
  * forests (a square with a clearing, a MultiPolygon of two strips), hardly in the clearing or on the farmland.
  */
-async function scatterFeatures() {
+const scatterFeatures = async () => {
   const { page, errors } = await open('/?fixtures&example=scatter&features&webgl&atmosphere=0&date=2026-06-21T10:00:00Z')
   await page.waitForFunction(() => {
     const terrain = window.earth?.inspect().terrain
@@ -3119,7 +3119,7 @@ async function scatterFeatures() {
  * anchored at the first place. Each conifer placed is located in the model's frame: on a terrace top (30, 60 or 90 m),
  * none on a wall or under a higher terrace.
  */
-async function scatterSurface() {
+const scatterSurface = async () => {
   const { page, errors } = await open('/?fixtures&example=scatter&surface&webgl&atmosphere=0&date=2026-06-21T10:00:00Z')
   await page.waitForFunction(() => {
     const scatters = Object.values(window.scatters ?? {})
@@ -3165,7 +3165,7 @@ async function scatterSurface() {
  * (WebGL2), measured as the pixels they change against the same view without them: from orbit, that share grows with
  * `coverage` (none at 0); under the clouds, their bases change the sky; on the flat map they are gone.
  */
-async function cloudLayer(name, query) {
+const cloudLayer = async (name, query) => {
   // No wind, so nothing moves between the screenshots that are compared. Not waiting for idle: tiles near the horizon
   // under the clouds can keep streaming for minutes on a CPU rasteriser.
   const ready = page => page.waitForFunction(() => {
@@ -3319,7 +3319,7 @@ async function cloudLayer(name, query) {
  * registered never change from the first frame: starting the rain compiles nothing. Shares are of sky pixels whose luminance moved over 2 levels from the dry picture
  * (the sea's waves move between any two pictures), against the noise of a second dry picture.
  */
-async function precipitation(name, query) {
+const precipitation = async (name, query) => {
   const { page, errors } = await open(`/?fixtures&example=weather&details=0&weather=overcast&cloudLayer=0&date=2026-06-21T13:00:00Z${query}`)
   await page.waitForFunction(() => {
     const inspection = window.earth?.inspect()
@@ -3388,7 +3388,7 @@ async function precipitation(name, query) {
  * again; the picture turns paler and greyer.
  * (The weather example itself loses the WebGPU device on SwiftShader, so its wiring is unit-tested.)
  */
-async function hazeLive() {
+const hazeLive = async () => {
   const { page, errors } = await open('/?fixtures&stats=0&atmosphere=1&nocache&atmosphereBudget=Infinity')
   const settled = () => page.waitForFunction(() => {
     const inspection = window.earth?.inspect()
@@ -3437,7 +3437,7 @@ async function hazeLive() {
  * nothing in the sky above it (rays going up meet the layer only behind the camera). Each frame takes seconds on a CPU
  * rasteriser.
  */
-async function cloudVolume() {
+const cloudVolume = async () => {
   const ready = page => page.waitForFunction(() => {
     const inspection = window.earth?.inspect()
     const terrain = inspection?.terrain
@@ -3488,7 +3488,7 @@ async function cloudVolume() {
  * A style's root properties (`?terrain=style`): with an empty `<Terrain>`, the earth builds terrain from the style's
  * `terrain` (DEM fixture, exaggeration 1.5) and the camera starts at its `center`, `zoom`, `bearing` and `pitch`.
  */
-async function styleRoot() {
+const styleRoot = async () => {
   const { page, errors } = await open('/?fixtures&stats=0&atmosphere=0&terrain=style')
   await page.waitForFunction(() => {
     const t = window.earth?.inspect().terrain
@@ -3509,7 +3509,7 @@ async function styleRoot() {
 }
 
 /** Heights under a 7 × 7 grid over 2.4° around (-90°, 0°), against the fixture function times `exaggeration`. */
-async function fixtureHeightErrors(page, exaggeration = 1) {
+const fixtureHeightErrors = async (page, exaggeration = 1) => {
   const points = []
   for (let i = 0; i < 49; i++) points.push([-91.2 + (i % 7) * 0.4, -1.2 + Math.floor(i / 7) * 0.4])
   const sampled = await page.evaluate(points => points.map(([longitudeDegrees, latitudeDegrees]) => window.earth.queryTerrainElevation({ longitudeDegrees, latitudeDegrees })), points)
@@ -3521,7 +3521,7 @@ async function fixtureHeightErrors(page, exaggeration = 1) {
  * `<Terrain exaggeration>`: heights read under a grid are the fixture's times the exaggeration, a new value applies
  * without reloading the terrain, and the flat map draws it.
  */
-async function terrainExaggeration(name, query) {
+const terrainExaggeration = async (name, query) => {
   const { page, errors } = await open(`/?fixtures&stats=0&atmosphere=0&camera=-90,0,0,400000,0,-90${query}`)
   const settled = () => page.waitForFunction(() => {
     const inspection = window.earth?.inspect()
@@ -3561,7 +3561,7 @@ async function terrainExaggeration(name, query) {
  * lines up with its corners (colours inside each corner, its white margin just inside every edge); the video changes
  * colour over time. Points are placed with the same projective map the source uses, in Web Mercator.
  */
-async function georeferenced(kind, query, label = kind) {
+const georeferenced = async (kind, query, label = kind) => {
   const { page, errors } = await open(`/?fixtures&stats=0&atmosphere=0&georef=${kind}&camera=-90,0,0,8000,0,-90${query}`)
   // Tile counts can read settled for a moment between two levels of the terrain: wait for `idle`, which also covers
   // queued tiles and redraws. A playing video redraws without end and never goes idle: it waits for the tiles only.
@@ -3639,7 +3639,7 @@ async function georeferenced(kind, query, label = kind) {
  * click zooms, `prefers-reduced-motion` switches the view at once, and axe-core finds no violation with the
  * controls, markers and an open popup on the page.
  */
-async function accessibility() {
+const accessibility = async () => {
   const axePath = createRequire(import.meta.url).resolve('axe-core/axe.min.js')
   const runAxe = async page => {
     await page.addScriptTag({ path: axePath })
@@ -3730,7 +3730,7 @@ async function accessibility() {
  * Ctrl and one finger leaves the map alone (with a hint) while two fingers pinch it. Without it, one finger still
  * pans, as before.
  */
-async function gestures() {
+const gestures = async () => {
   const result = { check: 'box zoom and cooperative gestures' }
   const waitLoaded = page => page.waitForFunction(() => window.earth?.inspect().loaded === true, null, { timeout: 240_000, polling: 500 })
   const settle = page => page.waitForFunction(() => !window.earth.camera.animating && !window.earth.view.transitioning, null, { timeout: 60_000 })
@@ -3826,7 +3826,7 @@ async function gestures() {
  * `Imagery.screenClip`: every imagery layer is clipped to one side of the middle of the canvas. The kept half must
  * look as before (imagery, labels and buildings), the other half must change (they are gone: bare terrain).
  */
-async function screenClip(name, query, side) {
+const screenClip = async (name, query, side) => {
   const { page, errors } = await open(`/?fixtures&stats=0&atmosphere=0${query}`)
   const settled = async () => {
     await page.waitForFunction(() => {
@@ -3908,7 +3908,7 @@ const BUILDINGS_PITCHED = '&camera=-90,0,3900,700,20,-25'
  * finger, globe or flat map. The figure follows the pointer while drawing; finished measurements are geodesic on the
  * WGS84 ellipsoid, labelled on the map with markers, and a line's elevation profile samples the loaded terrain.
  */
-async function measuring(name, { touch = false, flat = false } = {}) {
+const measuring = async (name, { touch = false, flat = false } = {}) => {
   const page = await browser.newPage({ viewport: { width: 800, height: 600 }, hasTouch: touch })
   const errors = []
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
@@ -3998,7 +3998,7 @@ async function measuring(name, { touch = false, flat = false } = {}) {
  * distance, the right button turns (and on the globe tilts) about the point under it, and a drag let go while moving
  * flings on, then stops.
  */
-async function pointerControls({ flat = false } = {}) {
+const pointerControls = async ({ flat = false } = {}) => {
   const result = { check: flat ? 'flat map pointer controls' : 'globe pointer controls' }
   const address = flat ? '/?fixtures&stats=0&atmosphere=0&view=2d&camera=-90,0,0,60000,0,-90' : '/?fixtures&stats=0&atmosphere=0&camera=-90,0,0,60000,30,-60'
   const { page, errors } = await open(address, { width: 1000, height: 640 })

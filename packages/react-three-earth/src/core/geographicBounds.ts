@@ -20,7 +20,7 @@ type AnyGeoJSON = GeoJSON<Geometry | null, unknown>
  * `maximumZoom`). Null when there is no finite coordinate.
  * @example earth.camera.fitBounds(geographicBoundsOf(flights.map(flight => [flight.lon, flight.lat]))!)
  */
-export function geographicBoundsOf(input: BoundsInput): GeographicBounds | null {
+export const geographicBoundsOf = (input: BoundsInput): GeographicBounds | null => {
   const longitudes: number[] = []
   let south = Infinity
   let north = -Infinity
@@ -65,7 +65,7 @@ export function geographicBoundsOf(input: BoundsInput): GeographicBounds | null 
  * The shortest longitude range holding every longitude (each in [-180, 180)): the circle minus its widest gap
  * between neighbours. West is greater than east when the range crosses the antimeridian.
  */
-function shortestLongitudeRange(longitudes: number[]): { westDegrees: number; eastDegrees: number } {
+const shortestLongitudeRange = (longitudes: number[]): { westDegrees: number; eastDegrees: number } => {
   longitudes.sort((a, b) => a - b)
   const first = longitudes[0]!
   const last = longitudes.at(-1)!
@@ -85,7 +85,7 @@ function shortestLongitudeRange(longitudes: number[]): { westDegrees: number; ea
 }
 
 /** True for a `GeographicBounds` box, as opposed to the GeoJSON or positions `geographicBoundsOf` reads. */
-export function isGeographicBounds(input: unknown): input is GeographicBounds {
+export const isGeographicBounds = (input: unknown): input is GeographicBounds => {
   if (input === null || typeof input !== 'object' || Array.isArray(input)) return false
   const box = input as Partial<GeographicBounds>
   return typeof box.westDegrees === 'number' && typeof box.southDegrees === 'number' && typeof box.eastDegrees === 'number' && typeof box.northDegrees === 'number'

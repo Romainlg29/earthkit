@@ -14,7 +14,7 @@ export interface LightningSettings {
 export const LIGHTNING_DEFAULTS: Readonly<Required<LightningSettings>> = { flashesPerMinute: 4, intensity: 1, seed: 1 }
 
 /** Resolves settings against the defaults, throwing an error that states the fix on a value out of range. */
-export function resolveLightningSettings(settings: LightningSettings = {}): Required<LightningSettings> {
+export const resolveLightningSettings = (settings: LightningSettings = {}): Required<LightningSettings> => {
   const resolved = { ...LIGHTNING_DEFAULTS, ...withoutUndefined(settings) }
   if (!(Number.isFinite(resolved.flashesPerMinute) && resolved.flashesPerMinute >= 0 && resolved.flashesPerMinute <= 60)) {
     throw new Error(`Lightning: flashesPerMinute must be between 0 (none) and 60, got ${String(resolved.flashesPerMinute)}.`)
@@ -81,7 +81,7 @@ export class LightningSchedule {
 }
 
 /** How bright a flash is at a time after it starts, 0 to 1: each stroke flares and fades over about 60 milliseconds. */
-export function lightningBrightness(flash: LightningFlash, secondsSinceStart: number): number {
+export const lightningBrightness = (flash: LightningFlash, secondsSinceStart: number): number => {
   let brightness = 0
   for (const stroke of flash.strokeSeconds) {
     const since = secondsSinceStart - stroke

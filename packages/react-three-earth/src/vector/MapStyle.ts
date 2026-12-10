@@ -88,14 +88,14 @@ export type SourceQueryHandler = (sourceId: string, query: GeoJsonSourceQuery) =
 
 const NO_STATE: FeatureState = Object.freeze({}) as FeatureState
 
-function clone<T>(value: T): T {
+const clone = <T>(value: T): T => {
   // A JSON round trip drops undefined and function values; `structuredClone` would throw on a function
   // oxlint-disable-next-line unicorn/prefer-structured-clone
   return value === undefined ? value : (JSON.parse(JSON.stringify(value)) as T)
 }
 
 /** A copy of a source object, keeping its GeoJSON `data` by reference (it can be large, and is treated as immutable). */
-function cloneSource(source: object): object {
+const cloneSource = (source: object): object => {
   const { data, ...rest } = source as { data?: unknown }
   return data === undefined ? clone(rest) : { ...clone(rest), data }
 }
@@ -104,13 +104,13 @@ function cloneSource(source: object): object {
  * A copy of a style document, keeping its GeoJSON sources' `data` by reference: copying a large source's features
  * on every read (the earth reads the style's root on each change) took 100 ms and more for 100,000 features.
  */
-function cloneDocument(document: StyleDocument): StyleDocument {
+const cloneDocument = (document: StyleDocument): StyleDocument => {
   const sources: Record<string, object> = {}
   for (const [sourceId, source] of Object.entries(document.sources)) sources[sourceId] = cloneSource(source as object)
   return { ...clone({ ...document, sources: {} }), sources } as StyleDocument
 }
 
-function sameValue(a: unknown, b: unknown): boolean {
+const sameValue = (a: unknown, b: unknown): boolean => {
   return a === b || JSON.stringify(a) === JSON.stringify(b)
 }
 

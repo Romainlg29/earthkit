@@ -56,7 +56,7 @@ interface BoatProps {
  * A small boat riding the waves: a `WaveBuoyancy` samples the sea at its hull's four corners and gives its height, pitch
  * and roll, followed with a little lag as a real hull's inertia would.
  */
-function Boat({ water, longitudeDegrees, latitudeDegrees, headingDegrees }: BoatProps) {
+const Boat = ({ water, longitudeDegrees, latitudeDegrees, headingDegrees }: BoatProps) => {
   const earth = useEarth()
   const [boat, setBoat] = useState<ReturnType<typeof createBoat> | null>(null)
   const buoyancy = useWaveBuoyancy(water, { longitudeDegrees, latitudeDegrees, headingDegrees, lengthMeters: HULL_LENGTH_METERS, beamMeters: HULL_BEAM_METERS }, { draftMeters: 0.4 })
@@ -84,7 +84,7 @@ function Boat({ water, longitudeDegrees, latitudeDegrees, headingDegrees }: Boat
 }
 
 /** A hull, a cabin and a mast, in a frame anchored on the sea (x starboard, y forward, z up). */
-function createBoat(earth: EarthImpl, longitudeDegrees: number, latitudeDegrees: number) {
+const createBoat = (earth: EarthImpl, longitudeDegrees: number, latitudeDegrees: number) => {
   const anchor = earth.createGeographicAnchor({ longitudeDegrees, latitudeDegrees, heightMeters: 0 })
   const hull = new Group()
   const white = new MeshStandardNodeMaterial({ color: '#f2f0ea', roughness: 0.4 })
@@ -114,7 +114,7 @@ function createBoat(earth: EarthImpl, longitudeDegrees: number, latitudeDegrees:
  * WebGPU the waves run in compute shaders, with foam on the crests that break, a displaced mesh near the camera and a
  * boat floating on it (a wave probe).
  */
-export function SeaExample() {
+export const SeaExample = () => {
   const [earth, setEarth] = useState<EarthImpl | null>(null)
   const [water, setWater] = useState<WaterImpl | null>(null)
   const [coast, setCoast] = useState<Coast>(COASTS[0]!)
@@ -198,7 +198,7 @@ export function SeaExample() {
  * renderer, and `adaptiveQuality` lowers high to low when frames run slow; `water.quality` changes without a render, so
  * it is read every half second.
  */
-function QualityPicker({ water }: { water: WaterImpl | null }) {
+const QualityPicker = ({ water }: { water: WaterImpl | null }) => {
   const [quality, setQuality] = useState<WaterQuality | null>(null)
   useEffect(() => {
     if (water === null) return
@@ -229,7 +229,7 @@ function QualityPicker({ water }: { water: WaterImpl | null }) {
  * `?timings`: the sea's GPU time per pass, read every half second (null until the device's timestamps come back; none
  * on devices without timestamp queries).
  */
-function GpuTimes({ water }: { water: WaterImpl | null }) {
+const GpuTimes = ({ water }: { water: WaterImpl | null }) => {
   const [text, setText] = useState('GPU times: waiting')
   useEffect(() => {
     if (water === null) return
@@ -247,7 +247,7 @@ function GpuTimes({ water }: { water: WaterImpl | null }) {
  * What the settings resolve to, from the same settings as the `<Water>`: `water.state` would lag a render behind, as the
  * plugin takes new props in its layout effect, after the panel has rendered.
  */
-function SeaState(settings: WaterSettings) {
+const SeaState = (settings: WaterSettings) => {
   const { significantWaveHeightMeters, whitecapCoverage, waves } = resolveWaterState(settings)
   return (
     <ControlStatus>

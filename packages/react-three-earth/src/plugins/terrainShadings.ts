@@ -48,7 +48,7 @@ export interface TerrainShadingDefinition {
 }
 
 /** Checks a definition, throwing an error that states the fix. */
-function validateTerrainShading(definition: TerrainShadingDefinition): void {
+const validateTerrainShading = (definition: TerrainShadingDefinition): void => {
   const { name } = definition
   if (typeof name !== 'string' || name.length === 0) throw new Error('registerTerrainShading: give the shading a non-empty `name`.')
   if (typeof definition.shade !== 'function') {

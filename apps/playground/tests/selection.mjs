@@ -49,7 +49,7 @@ const ENVIRONMENT_PATHS = ['apps/playground', 'packages', 'pnpm-lock.yaml', 'tsc
 const git = (...args) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20 })
 
 /** Environment files tracked or new (not ignored), with their content hashes. */
-export function environmentHashes() {
+export const environmentHashes = () => {
   const files = git('ls-files', '--cached', '--others', '--exclude-standard', '--', ...ENVIRONMENT_PATHS).split('\n')
   const hashes = {}
   for (const file of files) {
@@ -62,11 +62,11 @@ export function environmentHashes() {
 
 // ── Records ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export function emptyRecord() {
+export const emptyRecord = () => {
   return { version: 1, checks: {}, fingerprints: {} }
 }
 
-export function readRecord(file) {
+export const readRecord = (file) => {
   if (!existsSync(file)) return emptyRecord()
   const bytes = readFileSync(file)
   const record = JSON.parse((file.endsWith('.gz') ? gunzipSync(bytes) : bytes).toString('utf8'))
@@ -74,7 +74,7 @@ export function readRecord(file) {
 }
 
 /** One check and one fingerprint per line, unused fingerprints dropped; gzipped when the name ends in `.gz`. */
-export function writeRecord(file, record) {
+export const writeRecord = (file, record) => {
   const used = new Set(Object.values(record.checks).flatMap(check => Object.values(check.files ?? {}).map(text => text.slice(0, text.indexOf(':')))))
   const checks = Object.keys(record.checks).sort().map(id => `${JSON.stringify(id)}:${JSON.stringify(record.checks[id])}`)
   const fingerprints = Object.keys(record.fingerprints).filter(hash => used.has(hash)).sort().map(hash => `${JSON.stringify(hash)}:${JSON.stringify(record.fingerprints[hash])}`)
@@ -87,7 +87,7 @@ export function writeRecord(file, record) {
  * The committed baseline with this clone's newer records over it. A check that failed here has a `failed` record,
  * so the baseline cannot skip it; `{ passingOnly: true }` leaves those out (for a new baseline).
  */
-export function readRecords({ passingOnly = false } = {}) {
+export const readRecords = ({ passingOnly = false } = {}) => {
   const baseline = readRecord(BASELINE)
   const local = readRecord(LOCAL)
   const checks = { ...baseline.checks, ...local.checks }
@@ -99,7 +99,7 @@ export function readRecords({ passingOnly = false } = {}) {
  * A check's record from the lines it ran: `files` maps a repository path to `<content hash>:<line ranges>`, and the
  * fingerprint of each version goes to `fingerprints`.
  */
-export function checkRecord(results, linesByFile, environment, fingerprints) {
+export const checkRecord = (results, linesByFile, environment, fingerprints) => {
   const files = {}
   for (const [file, lines] of [...linesByFile].sort(([a], [b]) => a.localeCompare(b))) {
     const content = readFileSync(path.join(ROOT, file), 'utf8')
@@ -123,7 +123,7 @@ const QUIET = /^-+$/
  * line above and below it, so an insertion counts when the code around it ran. Hunks of comments and blank lines
  * alone add nothing.
  */
-function linesReached(recordedFingerprint, currentFingerprint, scratch) {
+const linesReached = (recordedFingerprint, currentFingerprint, scratch) => {
   const before = path.join(scratch, 'before')
   const after = path.join(scratch, 'after')
   const oldLines = splitFingerprint(recordedFingerprint)
@@ -157,7 +157,7 @@ function linesReached(recordedFingerprint, currentFingerprint, scratch) {
  * Why each check must run, or nothing when it can be skipped: never recorded, an environment file changed, a file
  * it ran is gone, or a changed line is one it ran.
  */
-export function reasonsToRun(ids, records = readRecords()) {
+export const reasonsToRun = (ids, records = readRecords()) => {
   const scratch = mkdtempSync(path.join(tmpdir(), 'browser-checks-'))
   const currentHashes = new Map()
   const currentFingerprints = new Map()
@@ -237,7 +237,7 @@ export function reasonsToRun(ids, records = readRecords()) {
  * Checks to run from command-line arguments: named areas, groups or check ids run whatever changed; `--all` runs
  * every check; otherwise only the checks a change reaches. Returns the ids with a reason each.
  */
-export function selectChecks(argv, ids) {
+export const selectChecks = (argv, ids) => {
   const names = argv.filter(argument => !argument.startsWith('-'))
   if (argv.includes('--all')) {
     if (names.length > 0) throw new Error('Pass either --all or check names, not both')

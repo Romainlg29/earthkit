@@ -8,14 +8,14 @@ import { extrudeMeshEdges, extrudeMeshFace, extrudeMeshFaces, meshElementFrame, 
 import type { DrawFeature } from '../src/types.js'
 
 /** A box 100 m east, 50 m north and 30 m tall standing at 400 m, its south-west corner at 6.6° E, 46.45° N. */
-function box(): IndexedMesh {
+const box = (): IndexedMesh => {
   const frame = new LocalFrame(6.6, 46.45, 0)
   const corner = (east: number, north: number) => frame.toGeographic(east, north, 0).slice(0, 2)
   return indexMesh(prismMesh([[corner(0, 0), corner(100, 0), corner(100, 50), corner(0, 50)]], 400, 30))
 }
 
 /** Every face of a mesh within `tolerance` metres of planar. */
-function planar(mesh: IndexedMesh, tolerance = 0.02): boolean {
+const planar = (mesh: IndexedMesh, tolerance = 0.02): boolean => {
   const frame = meshElementFrame(mesh, [0])
   return mesh.faces.every((_, faceIndex) => {
     const normal = meshFaceNormal(mesh, faceIndex, frame)

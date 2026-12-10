@@ -8,7 +8,7 @@
  * sortInPlace(labels, (a, b) => a.order - b.order)
  * ```
  */
-export function sortInPlace<T>(items: T[], compare: (a: T, b: T) => number): void {
+export const sortInPlace = <T>(items: T[], compare: (a: T, b: T) => number): void => {
   const count = items.length
   for (let root = (count >> 1) - 1; root >= 0; root--) siftDown(items, root, count, compare)
   for (let end = count - 1; end > 0; end--) {
@@ -19,7 +19,7 @@ export function sortInPlace<T>(items: T[], compare: (a: T, b: T) => number): voi
   }
 }
 
-function siftDown<T>(items: T[], from: number, count: number, compare: (a: T, b: T) => number): void {
+const siftDown = <T>(items: T[], from: number, count: number, compare: (a: T, b: T) => number): void => {
   const moving = items[from]!
   let root = from
   for (;;) {

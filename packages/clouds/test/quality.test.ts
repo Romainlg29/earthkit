@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CLOUD_FRAME_SAMPLES, CLOUD_SLOWEST_FRAME_SECONDS, Clouds, detectCloudQuality, framesTooSlow } from '../src/index.js'
 
-function stubPointer(coarse: boolean): void {
+const stubPointer = (coarse: boolean): void => {
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)' && coarse }))
 }
 

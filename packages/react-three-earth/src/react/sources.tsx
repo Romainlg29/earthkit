@@ -23,7 +23,7 @@ import { useStableCallback } from './useStableCallback.js'
 import { useWorkerFactory } from './workerFactory.js'
 
 /** Applies a changed `attribution` prop to the source without rebuilding it (which would reload tiles). */
-function useAttribution(source: AttributionTracker, attribution: string | readonly string[] | undefined): void {
+const useAttribution = (source: AttributionTracker, attribution: string | readonly string[] | undefined): void => {
   const key = typeof attribution === 'string' ? attribution : attribution?.join('\0')
   useLayoutEffect(() => source.setAttribution(attribution), [source, key])
 }
@@ -31,7 +31,7 @@ function useAttribution(source: AttributionTracker, attribution: string | readon
 export type QuantizedMeshSourceProps = QuantizedMeshSourceOptions
 
 /** Quantized-mesh terrain (Re:Earth Terrain, Cesium World Terrain). Goes inside `<Terrain>`. */
-export function QuantizedMeshSource({ url, skirtLengthMeters, smoothSkirtNormals, waterMask, attribution }: QuantizedMeshSourceProps) {
+export const QuantizedMeshSource = ({ url, skirtLengthMeters, smoothSkirtNormals, waterMask, attribution }: QuantizedMeshSourceProps) => {
   const source = useInstance(
     // attribution changes are applied below, without reloading tiles
     () => new QuantizedMeshSourceImpl({ url, skirtLengthMeters, smoothSkirtNormals, waterMask, attribution }),
@@ -48,7 +48,7 @@ export type RasterDemSourceProps = RasterDemSourceOptions
  * Terrain from elevation tiles (Terrarium, Mapbox Terrain-RGB), MapLibre's `raster-dem`. Goes inside `<Terrain>`.
  * `createWorker` is read when a worker starts: a new function reloads nothing, switching between none, default and a function does.
  */
-export function RasterDemSource({
+export const RasterDemSource = ({
   url,
   tileJsonUrl,
   encoding,
@@ -62,7 +62,7 @@ export function RasterDemSource({
   flattenBelowSeaLevel,
   seafloorMaximumZoom,
   attribution,
-}: RasterDemSourceProps) {
+}: RasterDemSourceProps) => {
   const { factory, way } = useWorkerFactory(createWorker)
   const source = useInstance(
     () =>
@@ -77,7 +77,7 @@ export function RasterDemSource({
 export type RasterTileSourceProps = RasterTileSourceOptions
 
 /** XYZ raster tiles, from a URL template or a TileJSON document. Goes inside `<Imagery>`. */
-export function RasterTileSource({ url, tileJsonUrl, levels, tileDimensionPixels, projection, attribution }: RasterTileSourceProps) {
+export const RasterTileSource = ({ url, tileJsonUrl, levels, tileDimensionPixels, projection, attribution }: RasterTileSourceProps) => {
   const source = useInstance(
     () => new RasterTileSourceImpl({ url, tileJsonUrl, levels, tileDimensionPixels, projection, attribution }),
     [url, tileJsonUrl, levels, tileDimensionPixels, projection],
@@ -101,7 +101,7 @@ export interface MapStyleSourceProps extends MapStyleSourceOptions {
  * and `onStyleImageMissing` are read when used: a new function (an inline arrow) reloads nothing.
  * Holds `<StyleLayer>` children. The runtime style API is on its `ref`.
  */
-export function MapStyleSource({
+export const MapStyleSource = ({
   ref,
   url,
   style,
@@ -119,7 +119,7 @@ export function MapStyleSource({
   transformRequest,
   protocols,
   children,
-}: MapStyleSourceProps) {
+}: MapStyleSourceProps) => {
   const styleInput = url ?? style
   const [retries, setRetries] = useState(0)
   const { factory, way } = useWorkerFactory(createWorker)
@@ -185,7 +185,7 @@ export type StyleLayerProps<Custom extends string = never> = StyleLayerOptions<C
  * `StyleLayer`. A custom layer type is named as the generic argument:
  * `<StyleLayer<'striped-fill'> id="lake" type="striped-fill" source="base" paint={{ 'striped-fill-color': '#2f7fd8' }} />`.
  */
-export function StyleLayer<Custom extends string = never>(layerProps: StyleLayerProps<NoInfer<Custom>>) {
+export const StyleLayer = <Custom extends string = never>(layerProps: StyleLayerProps<NoInfer<Custom>>) => {
   const source = use(MapStyleSourceContext)
   if (source === null) throw new Error('<StyleLayer> must sit inside <MapStyleSource>.')
   // Inside <GeoJsonSource>, layers read it unless they name another source
@@ -220,7 +220,7 @@ export type ImageSourceProps = ImageSourceOptions
  * on the terrain. New `coordinates` move it and a new `url` swaps it, both redrawing only the terrain they touch.
  * Goes inside `<Imagery>`. Wraps the vanilla `ImageSource`.
  */
-export function ImageSource({ url, coordinates, attribution }: ImageSourceProps) {
+export const ImageSource = ({ url, coordinates, attribution }: ImageSourceProps) => {
   // The corners are applied below without rebuilding; the key is by value, so an inline array does not rebuild.
   const source = useInstance(() => new ImageSourceImpl({ url, coordinates, attribution }), [])
   const cornersKey = JSON.stringify(coordinates)
@@ -242,7 +242,7 @@ export interface VideoSourceProps extends VideoSourceOptions {
  * A video stretched over four geographic `coordinates`, draped on the terrain; only the terrain it covers is
  * redrawn, per decoded frame. Goes inside `<Imagery>`. Wraps the vanilla `VideoSource`.
  */
-export function VideoSource({ ref, urls, coordinates, autoplay, loop, attribution }: VideoSourceProps) {
+export const VideoSource = ({ ref, urls, coordinates, autoplay, loop, attribution }: VideoSourceProps) => {
   const urlsKey = Array.isArray(urls) ? urls.join('\0') : ''
   const source = useInstance(
     () => new VideoSourceImpl({ urls, coordinates, ...(autoplay !== undefined ? { autoplay } : {}), ...(loop !== undefined ? { loop } : {}), attribution }),

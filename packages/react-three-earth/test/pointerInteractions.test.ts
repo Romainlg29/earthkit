@@ -5,7 +5,7 @@ import type { EarthCamera } from '../src/core/EarthCamera.js'
 import { PointerInteractions, type PointerInteraction } from '../src/core/PointerInteractions.js'
 import { TouchGestures } from '../src/core/TouchGestures.js'
 
-function setup() {
+const setup = () => {
   const element = document.createElement('div')
   const canvas = document.createElement('canvas')
   element.append(canvas)

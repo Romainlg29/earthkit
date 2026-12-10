@@ -343,7 +343,7 @@ export class GeolocateControl extends MapControl<GeolocateControlState> {
   }
 }
 
-function geolocationAvailable(): boolean {
+const geolocationAvailable = (): boolean => {
   // `navigator` is undeclared in Node and on the server, so it is tested with `typeof`
   // oxlint-disable-next-line typescript/prefer-optional-chain
   return typeof navigator !== 'undefined' && navigator.geolocation !== undefined

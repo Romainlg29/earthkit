@@ -17,7 +17,7 @@ const RAMPS: Record<'ember' | 'ice', ExpressionSpecification> = {
  * `?example=heatmap`: the world's largest urban areas as a heatmap weighted by population, on a darkened
  * OpenStreetMap; the heat turns into circles sized by population as you zoom in.
  */
-export function HeatmapExample() {
+export const HeatmapExample = () => {
   const [ramp, setRamp] = useState<keyof typeof RAMPS>('ember')
   const style = useMemo(() => rasterBasemapStyle({ 'raster-saturation': -1, 'raster-brightness-max': 0.35, 'raster-contrast': 0.1 }), [])
   return (

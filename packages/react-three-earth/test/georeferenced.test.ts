@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { squareToQuad, unwrapCorners, validateCorners, type GeoreferencedCorners } from '../src/tiles/imagery/GeoreferencedImageOverlay.js'
 
 /** Applies the row-major projective matrix to a unit-square point. */
-function apply(matrix: number[], u: number, v: number): [number, number] {
+const apply = (matrix: number[], u: number, v: number): [number, number] => {
   const [a, b, c, d, e, f, g, h] = matrix as [number, number, number, number, number, number, number, number]
   const w = g * u + h * v + 1
   return [(a * u + b * v + c) / w, (d * u + e * v + f) / w]

@@ -18,7 +18,7 @@ const VIEW = useFixtures
   : { longitudeDegrees: 6.865, latitudeDegrees: 45.83, heightMeters: 2000, distanceMeters: 60_000, headingDegrees: 0, pitchDegrees: -40 }
 
 /** A click on the map moves the glow there; a click on the sky leaves it. */
-function SelectOnClick({ onSelect }: { onSelect: (position: GeographicPosition) => void }) {
+const SelectOnClick = ({ onSelect }: { onSelect: (position: GeographicPosition) => void }) => {
   useEarthEvent('click', event => {
     const position = event.geographic
     if (position === null) return
@@ -32,7 +32,7 @@ function SelectOnClick({ onSelect }: { onSelect: (position: GeographicPosition) 
  * `?example=effects`: the render pass and draped layer example plugins (src/effects/). A vignette in the `display`
  * stage, a highlight lift in the `radiance` stage, and a glow draped on the terrain around the place clicked.
  */
-export function RenderPassesExample() {
+export const RenderPassesExample = () => {
   const [strength, setStrength] = useState(vignettePlugin.strength.value)
   const [selected, setSelected] = useState<GeographicPosition | null>(glowPlugin.selected)
   const style = useMemo(() => rasterBasemapStyle({ 'raster-saturation': -0.3 }), [])
