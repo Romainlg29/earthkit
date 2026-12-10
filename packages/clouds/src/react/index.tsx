@@ -14,14 +14,16 @@ export interface CloudsProps extends CloudOptions {
 }
 
 /**
- * A global cloud layer inside `<Earth>`: installs a `Clouds` plugin while mounted and applies its props as they change
+ * A global cloud layer inside `<Earth>`, drawn by the `<RenderPipeline>` (without one no cloud pass runs): installs a `Clouds` plugin while mounted and applies its props as they change
  * (uniforms only, no rebuild). `name`, `quality` and `createNoiseWorker` are read once. With no props it draws procedural clouds; a
  * `<CloudCoverageSource>` child draws real cover instead.
  *
  * ```tsx
  * <Earth>
  *   <Terrain><QuantizedMeshSource url={url} /></Terrain>
- *   <Atmosphere />
+ *   <RenderPipeline>
+ *     <Atmosphere />
+ *   </RenderPipeline>
  *   <Clouds coverage={0.6} windMetersPerSecond={15} />
  * </Earth>
  * ```

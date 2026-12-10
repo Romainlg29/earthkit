@@ -18,7 +18,9 @@ export interface WaterProps extends WaterOptions {
  * ```tsx
  * <Earth>
  *   <Terrain><QuantizedMeshSource url={url} /></Terrain>
- *   <Atmosphere />
+ *   <RenderPipeline>
+ *     <Atmosphere />
+ *   </RenderPipeline>
  *   <Water preset="open-ocean" />
  * </Earth>
  * ```

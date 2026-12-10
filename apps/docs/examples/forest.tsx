@@ -1,5 +1,5 @@
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
-import { Atmosphere, AttributionControl, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain } from '@earthkit/globe/react'
+import { Atmosphere, AttributionControl, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, RenderPipeline, Terrain } from '@earthkit/globe/react'
 import { Scatter } from '@earthkit/scatter/react'
 import { Canvas } from '@react-three/fiber'
 import { ConeGeometry, DodecahedronGeometry } from 'three'
@@ -28,7 +28,9 @@ export default function Forest() {
               attribution='<a href="https://s2maps.eu">Sentinel-2 cloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2020)'
             />
           </Imagery>
-          <Atmosphere />
+          <RenderPipeline>
+            <Atmosphere />
+          </RenderPipeline>
           {/* Placement rules are settings: density, patches, slope and height limits, scale and tilt */}
           <Scatter name="trees" geometry={treeGeometry} material={treeMaterial} />
           <Scatter

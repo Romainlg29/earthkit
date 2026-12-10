@@ -1,5 +1,5 @@
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
-import { Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, useAtmosphere, useEarthLoaded } from '@earthkit/globe/react'
+import { Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, useAtmosphere, useEarthLoaded, RenderPipeline } from '@earthkit/globe/react'
 import { Canvas } from '@react-three/fiber'
 import { useState } from 'react'
 
@@ -63,13 +63,15 @@ export default function FastLoading() {
               attribution='<a href="https://s2maps.eu">Sentinel-2 cloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2020)'
             />
           </Imagery>
-          <Atmosphere cache={false}>
-            {/* Inside <Atmosphere>, for useAtmosphere() */}
-            <Controls className="example-panel">
-              <LoadingStatus />
-              <ExportButton />
-            </Controls>
-          </Atmosphere>
+          <RenderPipeline>
+            <Atmosphere cache={false}>
+              {/* Inside <Atmosphere>, for useAtmosphere() */}
+              <Controls className="example-panel">
+                <LoadingStatus />
+                <ExportButton />
+              </Controls>
+            </Atmosphere>
+          </RenderPipeline>
           <EarthControls />
           <AttributionControl className="example-credits" />
         </Earth>

@@ -14,7 +14,9 @@ pnpm add -E @earthkit/baked-atmosphere@alpha @earthkit/globe@alpha three@0.187.0
 ```tsx
 import { bakedAtmosphereTexturesUrl } from '@earthkit/baked-atmosphere'
 
-<Atmosphere precomputedTextures={bakedAtmosphereTexturesUrl} />
+<RenderPipeline>
+  <Atmosphere precomputedTextures={bakedAtmosphereTexturesUrl} />
+</RenderPipeline>
 ```
 
 The file is fetched only when the IndexedDB cache does not hold the textures. It serves only the default

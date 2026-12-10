@@ -44,12 +44,12 @@ from a plane, from the ground) the pixel steps through the thickness, so dense c
 the gaps behind them. Under
 `<Atmosphere>` the clouds are lit by its sun and sky at their own height, so they redden at sunset and are moonlit at night,
 are white on top and grey underneath when thick, show a silver lining against the sun, and are hazed by the air between
-them and the camera. Without an atmosphere they are drawn white, as on a map.
+them and the camera. Without an atmosphere they are drawn white, as on a map. They are a render pass, so a `<RenderPipeline>` must be in the tree (nothing is drawn without one).
 
 ## Setup
 
 ```tsx
-import { Atmosphere, Earth, EarthProvider, QuantizedMeshSource, Terrain } from '@earthkit/globe/react'
+import { Atmosphere, Earth, EarthProvider, QuantizedMeshSource, Terrain, RenderPipeline } from '@earthkit/globe/react'
 import { Clouds } from '@earthkit/clouds/react'
 
 export function Globe({ url }: { url: string }) {
@@ -60,7 +60,9 @@ export function Globe({ url }: { url: string }) {
           <Terrain>
             <QuantizedMeshSource url={url} />
           </Terrain>
-          <Atmosphere />
+          <RenderPipeline>
+            <Atmosphere />
+          </RenderPipeline>
           <Clouds />
         </Earth>
       </Canvas>

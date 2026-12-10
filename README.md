@@ -96,7 +96,7 @@ rather than a range: APIs can still change between alphas. Keep every `@earthkit
 import { Canvas, useThree } from '@react-three/fiber'
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
 import { setCameraView } from '@earthkit/globe'
-import { Atmosphere, AttributionControl, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain } from '@earthkit/globe/react'
+import { Atmosphere, AttributionControl, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, RenderPipeline } from '@earthkit/globe/react'
 import { useLayoutEffect } from 'react'
 
 /** Starts the camera over Mount Fuji. R3F's default camera sits at the centre of the Earth. */
@@ -123,7 +123,9 @@ export function App() {
               attribution='© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
             />
           </Imagery>
-          <Atmosphere />
+          <RenderPipeline>
+            <Atmosphere />
+          </RenderPipeline>
           <EarthControls />
           <AttributionControl style={{ position: 'absolute', right: 0, bottom: 0, background: '#fffc' }} />
         </Earth>
@@ -192,7 +194,7 @@ the first visit look finished sooner:
 
 ```tsx
 import { bakedAtmosphereTexturesUrl } from '@earthkit/baked-atmosphere'
-import { Atmosphere, useEarthLoaded } from '@earthkit/globe/react'
+import { Atmosphere, useEarthLoaded, RenderPipeline } from '@earthkit/globe/react'
 import { useEffect } from 'react'
 
 /** Removes the page's splash once terrain, imagery, the sky, the plugins and the shaders are ready. */
@@ -208,7 +210,9 @@ function HideSplashWhenLoaded() {
 export function FastFirstLoad() {
   return (
     <>
-      <Atmosphere precomputedTextures={bakedAtmosphereTexturesUrl} />
+      <RenderPipeline>
+        <Atmosphere precomputedTextures={bakedAtmosphereTexturesUrl} />
+      </RenderPipeline>
       <HideSplashWhenLoaded />
     </>
   )

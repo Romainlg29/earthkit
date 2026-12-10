@@ -1,6 +1,6 @@
 import { DrawProvider, useDraw } from '@earthkit/draw/react'
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
-import { Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain } from '@earthkit/globe/react'
+import { Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, RenderPipeline } from '@earthkit/globe/react'
 import { Canvas } from '@react-three/fiber'
 
 const MODES = [
@@ -51,7 +51,9 @@ export default function DrawShapes() {
                 attribution='<a href="https://s2maps.eu">Sentinel-2 cloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2020)'
               />
             </Imagery>
-            <Atmosphere />
+            <RenderPipeline>
+              <Atmosphere />
+            </RenderPipeline>
             <EarthControls />
             <Toolbar />
             <AttributionControl className="example-credits" />

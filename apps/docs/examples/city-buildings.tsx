@@ -1,6 +1,6 @@
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
 import { type StyleSpecification } from '@earthkit/globe/vector'
-import { Atmosphere, AttributionControl, Earth, EarthProvider, EarthControls, Imagery, MapStyleSource, QuantizedMeshSource, Terrain } from '@earthkit/globe/react'
+import { Atmosphere, AttributionControl, Earth, EarthProvider, EarthControls, Imagery, MapStyleSource, QuantizedMeshSource, RenderPipeline, Terrain } from '@earthkit/globe/react'
 import { Canvas } from '@react-three/fiber'
 
 // OpenFreeMap's OpenMapTiles vector tiles, free and keyless, drawn by a small style of our own
@@ -49,7 +49,9 @@ export default function CityBuildings() {
               attribution='<a href="https://openfreemap.org">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/">OpenMapTiles</a> Data from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
             />
           </Imagery>
-          <Atmosphere />
+          <RenderPipeline>
+            <Atmosphere />
+          </RenderPipeline>
           <EarthControls />
           <AttributionControl className="example-credits" />
         </Earth>

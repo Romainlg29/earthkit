@@ -25,9 +25,11 @@ import { Bloom, Vignette } from '@earthkit/postprocessing/react'
 <EarthProvider>
   <Canvas>
     <Earth>
-      <Atmosphere />
-      <Bloom strength={0.4} />
-      <Vignette strength={0.4} />
+      <RenderPipeline>
+        <Atmosphere />
+        <Bloom strength={0.4} />
+        <Vignette strength={0.4} />
+      </RenderPipeline>
     </Earth>
   </Canvas>
 </EarthProvider>

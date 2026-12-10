@@ -1,5 +1,5 @@
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
-import { Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, RasterDemSource, RasterTileSource, Terrain } from '@earthkit/globe/react'
+import { Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, RasterDemSource, RasterTileSource, Terrain, RenderPipeline } from '@earthkit/globe/react'
 import { Bloom, ColorGrading, Vignette } from '@earthkit/postprocessing/react'
 import { Canvas } from '@react-three/fiber'
 import { useState } from 'react'
@@ -29,11 +29,13 @@ export default function ScreenEffects() {
               attribution='<a href="https://s2maps.eu">Sentinel-2 cloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2020)'
             />
           </Imagery>
-          <Atmosphere />
-          {/* Each effect is its own plugin: enabled={false} removes its pass, so it costs nothing */}
-          <Bloom strength={0.5} enabled={enabled.bloom} />
-          <ColorGrading contrast={1.08} saturation={1.15} enabled={enabled.grading} />
-          <Vignette strength={0.45} enabled={enabled.vignette} />
+          <RenderPipeline>
+            <Atmosphere />
+            {/* Each effect is its own plugin: active={false} removes its pass, so it costs nothing */}
+            <Bloom strength={0.5} active={enabled.bloom} />
+            <ColorGrading contrast={1.08} saturation={1.15} active={enabled.grading} />
+            <Vignette strength={0.45} active={enabled.vignette} />
+          </RenderPipeline>
           <EarthControls />
           <Controls className="example-panel">
             {(['bloom', 'grading', 'vignette'] as const).map(name => (

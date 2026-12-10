@@ -62,15 +62,17 @@ import { Earth, EarthProvider, Imagery, QuantizedMeshSource, RasterTileSource, T
 ## 3. Sky, controls and credits
 
 ```tsx
-import { Atmosphere, AttributionControl, EarthControls } from '@earthkit/globe/react'
+import { Atmosphere, AttributionControl, EarthControls, RenderPipeline } from '@earthkit/globe/react'
 
-<Atmosphere />
+<RenderPipeline>
+  <Atmosphere />
+</RenderPipeline>
 <EarthControls />
 <AttributionControl className="credits" />
 ```
 
-- `<Atmosphere>` takes over the render pipeline: sky, sunlight and aerial perspective, with AgX tone mapping. Without
-  it, add your own lights or the terrain renders black.
+- `<RenderPipeline>` hosts the one render pipeline, and the `<Atmosphere>` inside it adds the sky, sunlight and aerial perspective, with AgX tone mapping. Without
+  them, add your own lights or the terrain renders black.
 - `<EarthControls>` orbits, pans, zooms and tilts with a mouse, touch or the keyboard. On touch screens it works like
   Apple Maps: one finger pans, two fingers pinch, twist and tilt.
 - `<AttributionControl>` renders every source's credit as unstyled HTML. Most tile providers require it; place it

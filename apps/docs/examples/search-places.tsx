@@ -1,7 +1,7 @@
 import { Geocoder, PhotonProvider } from '@earthkit/geocoder'
 import { useGeocoder, useGeocoderState } from '@earthkit/geocoder/react'
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
-import { AnchorHtml, Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, createPluginStore } from '@earthkit/globe/react'
+import { AnchorHtml, Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, createPluginStore, RenderPipeline } from '@earthkit/globe/react'
 import { Canvas } from '@react-three/fiber'
 
 /** A combobox: `useGeocoder` wires the keyboard, the list and the ARIA roles; the markup and styles are yours. */
@@ -66,7 +66,9 @@ const SearchMap = () => {
             attribution='<a href="https://s2maps.eu">Sentinel-2 cloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2020)'
           />
         </Imagery>
-        <Atmosphere />
+        <RenderPipeline>
+          <Atmosphere />
+        </RenderPipeline>
         <EarthControls />
         <SelectedPlace />
         <SearchBox geocoder={geocoder} />

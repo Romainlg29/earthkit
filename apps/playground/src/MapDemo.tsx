@@ -16,6 +16,7 @@ import {
   QuantizedMeshSource,
   RasterDemSource,
   RasterTileSource,
+  RenderPipeline,
   StyleLayer,
   Terrain,
   useEarth,
@@ -376,11 +377,13 @@ export const MapDemo = () => {
                 <VideoSource urls={[`${import.meta.env.BASE_URL}georef/hue.webm`]} coordinates={georefCorners} ref={source => void (window.videoSource = source)} />
               </Imagery>
             ) : null}
+            <RenderPipeline antialiasing={atmosphereAntialiasing} dithering={atmosphereDithering}>
             {withAtmosphere ? (
-              <Atmosphere cache={atmosphereCache} precomputedTextures={precomputedAtmosphere} standInSky={standInSky} generationBudgetMillisecondsPerFrame={atmosphereBudget} antialiasing={atmosphereAntialiasing} dithering={atmosphereDithering} moonlightIntensity={moonlightIntensity} aerialPerspectiveVolume={aerialPerspectiveVolume} exposure={atmosphereExposure} parameters={atmosphereParameters} heightFog={heightFog} sunOcclusion={sunOcclusion} stars={stars} />
+              <Atmosphere cache={atmosphereCache} precomputedTextures={precomputedAtmosphere} standInSky={standInSky} generationBudgetMillisecondsPerFrame={atmosphereBudget} moonlightIntensity={moonlightIntensity} aerialPerspectiveVolume={aerialPerspectiveVolume} exposure={atmosphereExposure} parameters={atmosphereParameters} heightFog={heightFog} sunOcclusion={sunOcclusion} stars={stars} />
             ) : (
               <PlainLights />
             )}
+            </RenderPipeline>
             <EarthControls>
               <EarthControlsDefaults />
               {cooperativeGestures ? <EarthControlsCooperativeGestures /> : null}
