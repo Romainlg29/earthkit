@@ -11,7 +11,8 @@
 // - Units: one-point CPU lighting suits a nozzle; an effect kilometres long (a contrail) should read
 //   `atmosphere.getSunAndSkyIlluminanceNode` per sample, with the same unit conversion.
 import type { AfterburnerHooks, AfterburnerProfile } from '@aeronautic/afterburner'
-import type { Atmosphere, SunAndSkyIlluminance } from '@earthkit/globe'
+import type { Atmosphere } from '@earthkit/globe'
+import type { SunAndSkyIlluminance } from '@earthkit/globe/atmosphere'
 import { Vector3 } from 'three'
 import { dot, float, max, vec3 } from 'three/tsl'
 

@@ -1,6 +1,7 @@
 import { FirstPersonController, FlyController, OrbitTargetController } from '@earthkit/controls'
 import { useCameraController } from '@earthkit/controls/react'
-import { prefersWebGLBackend, type CameraController, type Earth as EarthInstance } from '@earthkit/globe'
+import { prefersWebGLBackend } from '@earthkit/globe/rendering'
+import { type CameraController, type Earth as EarthInstance } from '@earthkit/globe'
 import { Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, RasterDemSource, RasterTileSource, Terrain } from '@earthkit/globe/react'
 import { Canvas } from '@react-three/fiber'
 import { useState } from 'react'

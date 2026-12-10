@@ -1,7 +1,8 @@
 import { Vector3 } from 'three'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { sampleGrid, Scatter, ScatterDensityMap, zoomForRegion, type ScatterPixels } from '../src/index.js'
+import { sampleGrid } from '../src/placement/index.js'
+import { Scatter, ScatterDensityMap, zoomForRegion, type ScatterPixels } from '../src/index.js'
 import { createHarness, createTile, geometry, up } from './harness.js'
 
 const DEGREES = 180 / Math.PI

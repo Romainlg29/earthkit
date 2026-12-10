@@ -1,10 +1,10 @@
 import type { Earth } from '@earthkit/globe'
-import { WAVE_INTERACTION_GRAVITY } from '@earthkit/water'
+import { WAVE_INTERACTION_GRAVITY } from '@earthkit/water/physics'
 import { Object3D, Vector3 } from 'three'
 import { describe, expect, it, vi } from 'vitest'
 
 import { BOAT_SPRAY_FRAME_REACH_METERS, BoatSpray, type BoatSprayInput } from '../src/BoatSpray.js'
-import type { HullShape } from '../src/hull.js'
+import type { HullShape } from '../src/hull/hullModel.js'
 import { bowSheetSpeed, bowSprayRate, slamSprayRate, SprayParticles } from '../src/spray.js'
 import { waterlineFromShape, waterlineHalfWidthAt } from '../src/waterline.js'
 

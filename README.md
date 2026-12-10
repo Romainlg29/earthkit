@@ -94,7 +94,8 @@ rather than a range: APIs can still change between alphas. Keep every `@earthkit
 
 ```tsx
 import { Canvas, useThree } from '@react-three/fiber'
-import { prefersWebGLBackend, setCameraView } from '@earthkit/globe'
+import { prefersWebGLBackend } from '@earthkit/globe/rendering'
+import { setCameraView } from '@earthkit/globe'
 import { Atmosphere, AttributionControl, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain } from '@earthkit/globe/react'
 import { useLayoutEffect } from 'react'
 
@@ -140,7 +141,8 @@ The canvas needs a sized parent (`html, body, #root { height: 100%; margin: 0 }`
 import { AgXToneMapping, PerspectiveCamera, Scene, Timer } from 'three'
 import { pass } from 'three/tsl'
 import { RenderPipeline, WebGPURenderer } from 'three/webgpu'
-import { Atmosphere, Earth, EarthViewControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, prefersWebGLBackend, setCameraView } from '@earthkit/globe'
+import { Atmosphere, Earth, EarthViewControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, setCameraView } from '@earthkit/globe'
+import { prefersWebGLBackend } from '@earthkit/globe/rendering'
 
 const renderer = new WebGPURenderer({ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() })
 renderer.setSize(innerWidth, innerHeight)

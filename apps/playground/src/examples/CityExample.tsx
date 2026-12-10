@@ -1,4 +1,5 @@
-import type { Earth as EarthImpl, StyleSpecification } from '@earthkit/globe'
+import type { Earth as EarthImpl } from '@earthkit/globe'
+import type { StyleSpecification } from '@earthkit/globe/vector'
 import { Imagery, MapStyleSource } from '@earthkit/globe/react'
 import { useMemo, useState } from 'react'
 

@@ -1,9 +1,10 @@
-import { terrainElevationMeters, terrainFlatMorph, terrainSlopeDegrees, type TerrainShadingDefinition } from '@earthkit/globe'
+import { terrainElevationMeters, terrainFlatMorph, terrainSlopeDegrees } from '@earthkit/globe/nodes'
+import { type TerrainShadingDefinition } from '@earthkit/globe/plugin'
 import { Color } from 'three'
 import { atan, cos, float, floor, Fn, int, mix, positionView, positionWorld, smoothstep, sqrt, uint, uniform, vec4 } from 'three/tsl'
 import type { Node } from 'three/webgpu'
 
-import { EARTH_MEAN_RADIUS_METERS } from './placement.js'
+import { EARTH_MEAN_RADIUS_METERS } from './placement/seededBlocks.js'
 
 /** The seed salt of the procedural patches (`placementTask.ts`), so the tint falls on the same patches. */
 export const PATCH_SEED_SALT = 0x2545f491

@@ -1,6 +1,6 @@
 import type { Position } from 'geojson'
 
-import { distanceMeters, distanceToSegment, hasAltitude, lowestAltitude, mapGeometryPositions, pointInPolygon, storedPositions, unwrapLongitudeNear } from './geometry.js'
+import { distanceMeters, distanceToSegment, hasAltitude, lowestAltitude, mapGeometryPositions, pointInPolygon, storedPositions, unwrapLongitudeNear } from './geometry/positions.js'
 import type { LocalFrame } from './localFrame.js'
 import { bearingDegrees, destination } from './shapes.js'
 import type { DrawFeature, GroundHeight, LongitudeLatitude } from './types.js'

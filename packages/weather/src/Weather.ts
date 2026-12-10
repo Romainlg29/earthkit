@@ -1,4 +1,4 @@
-import { AEROSOL_TYPES, AtmosphereParameters, HAZE_PARAMETERS, type AerosolType, type AtmosphereParametersOverrides, type HeightFogOptions } from '@earthkit/globe'
+import { AEROSOL_TYPES, AtmosphereParameters, HAZE_PARAMETERS, type AerosolType, type AtmosphereParametersOverrides, type HeightFogOptions } from '@earthkit/globe/atmosphere'
 
 import type { LensDropletsSettings } from './lensDroplets.js'
 import type { LightningSettings } from './lightning.js'

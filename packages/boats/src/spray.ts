@@ -1,6 +1,6 @@
-import { WAVE_INTERACTION_GRAVITY } from '@earthkit/water'
+import { WAVE_INTERACTION_GRAVITY } from '@earthkit/water/physics'
 
-import { BOAT_BOW_BREAKING_FROUDE_NUMBERS, froudeNumber, smoothstep, type HullShape } from './hull.js'
+import { BOAT_BOW_BREAKING_FROUDE_NUMBERS, froudeNumber, smoothstep, type HullShape } from './hull/hullModel.js'
 import type { HullWaterline } from './waterline.js'
 
 /** Spray clumps one boat holds at once unless told otherwise: about two seconds of a fast boat's bow spray. */

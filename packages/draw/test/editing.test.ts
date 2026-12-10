@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { featureMidpoints, featureVertices, groundBox, groundBoxWithinReach, hitFeature, insertVertex, moveVertex, offsetVertices, removeVertex, translateFeature } from '../src/editing.js'
 import { FeatureStore } from '../src/FeatureStore.js'
-import { distanceMeters } from '../src/geometry.js'
+import { distanceMeters } from '../src/geometry/positions.js'
 import { LocalFrame } from '../src/localFrame.js'
 import { indexMesh, meshFromIndexed, prismMesh } from '../src/mesh.js'
 import { moveMeshVertices } from '../src/meshEditing.js'

@@ -1,5 +1,5 @@
 import type { Boat as BoatImpl } from '@earthkit/boats'
-import { compileInBackground } from '@earthkit/globe'
+import { compileInBackground } from '@earthkit/globe/rendering'
 import { Boat } from '@earthkit/boats/react'
 import { Imagery, MapStyleSource, QuantizedMeshSource, RasterDemSource } from '@earthkit/globe/react'
 import type { Water as WaterImpl } from '@earthkit/water'

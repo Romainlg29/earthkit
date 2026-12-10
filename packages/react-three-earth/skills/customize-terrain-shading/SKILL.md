@@ -78,7 +78,7 @@ Set them on the material's `colorNode` in `material`: with no imagery the globe 
 imagery layers blend over it.
 
 ```ts
-import { terrainAspectRadians, terrainElevationMeters, terrainSlopeDegrees } from '@earthkit/globe'
+import { terrainAspectRadians, terrainElevationMeters, terrainSlopeDegrees } from '@earthkit/globe/nodes'
 import { color, cos, float, mix, smoothstep } from 'three/tsl'
 import { MeshStandardNodeMaterial } from 'three/webgpu'
 
@@ -117,7 +117,7 @@ Free slots on `MeshStandardNodeMaterial` include `emissiveNode`, `roughnessNode`
 `opacityNode`: add effects there that light should not dim.
 
 ```ts
-import { terrainSlopeDegrees } from '@earthkit/globe'
+import { terrainSlopeDegrees } from '@earthkit/globe/nodes'
 import { mix, smoothstep, vec3 } from 'three/tsl'
 import { MeshStandardNodeMaterial } from 'three/webgpu'
 
@@ -155,7 +155,7 @@ export const createWireframeMaterial = () => new MeshStandardNodeMaterial({ wire
   `flattenBelowSeaLevel` so the sea is drawn flat; `terrainElevationMeters` keeps the true depth for a tint.
 
 ```tsx
-import { terrainElevationMeters, terrainWaterMask } from '@earthkit/globe'
+import { terrainElevationMeters, terrainWaterMask } from '@earthkit/globe/nodes'
 import { RasterDemSource, Terrain } from '@earthkit/globe/react'
 import { color, mix, smoothstep } from 'three/tsl'
 import { MeshStandardNodeMaterial } from 'three/webgpu'
@@ -202,7 +202,8 @@ own can stand in for the ground there (`@earthkit/water`'s displaced sea mesh ne
 never replace it: `mask: inputs.mask.and(myMesh.covers(point).not())`.
 
 ```ts
-import { PLUGIN_API_VERSION, terrainWaterMask, type EarthPlugin } from '@earthkit/globe'
+import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe/plugin'
+import { terrainWaterMask } from '@earthkit/globe/nodes'
 import { Color } from 'three'
 import { float, mix, uniform, vec4 } from 'three/tsl'
 
@@ -244,7 +245,8 @@ tiles keep their own positions; the scene's background, fog and the renderer's t
 plugin's `onUpdate` (the tiles are current then), and only when what it shows changed: it draws every visible tile.
 
 ```ts
-import { terrainElevationMeters, terrainWaterMask, type Earth } from '@earthkit/globe'
+import { terrainElevationMeters, terrainWaterMask } from '@earthkit/globe/nodes'
+import { type Earth } from '@earthkit/globe'
 import { Color, OrthographicCamera, RenderTarget } from 'three'
 import { vec4 } from 'three/tsl'
 import { MeshBasicNodeMaterial, type WebGPURenderer } from 'three/webgpu'

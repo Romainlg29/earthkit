@@ -1,4 +1,4 @@
-import type { ExpressionSpecification } from '@earthkit/globe'
+import type { ExpressionSpecification } from '@earthkit/globe/vector'
 import { GeoJsonSource, Imagery, MapStyleSource, StyleLayer } from '@earthkit/globe/react'
 import { useMemo, useState } from 'react'
 

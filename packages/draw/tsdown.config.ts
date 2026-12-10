@@ -1,7 +1,7 @@
 import { defineConfig } from 'tsdown'
 
 export default defineConfig({
-  entry: { index: 'src/index.ts', react: 'src/react/index.ts' },
+  entry: { index: 'src/index.ts', react: 'src/react/index.ts', geometry: 'src/geometry/index.ts' },
   format: 'esm',
   target: 'es2024',
   platform: 'browser',

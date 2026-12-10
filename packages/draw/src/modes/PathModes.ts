@@ -1,6 +1,6 @@
 import type { LineString, MultiPolygon, Polygon } from 'geojson'
 
-import { closeRing } from '../geometry.js'
+import { closeRing } from '../geometry/positions.js'
 import { prismMesh, wallMesh } from '../mesh.js'
 import type { OverlayContent } from '../render/LiveOverlay.js'
 import type { DrawFeature, DrawPointerEvent, LongitudeLatitude } from '../types.js'

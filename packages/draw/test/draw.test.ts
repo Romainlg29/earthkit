@@ -1,10 +1,10 @@
-import { GeoJsonSource } from '@earthkit/globe'
+import { GeoJsonSource } from '@earthkit/globe/vector'
 import type { Feature, FeatureCollection } from 'geojson'
 import { describe, expect, it, vi } from 'vitest'
 
 import { Draw } from '../src/Draw.js'
 import { FeatureStore } from '../src/FeatureStore.js'
-import { closeRing, distanceMeters, fromMercator, geometryBounds, pointInPolygon, toMercator, triangulatePolygon, unwrapPositions, wrapLongitude } from '../src/geometry.js'
+import { closeRing, distanceMeters, fromMercator, geometryBounds, pointInPolygon, toMercator, triangulatePolygon, unwrapPositions, wrapLongitude } from '../src/geometry/positions.js'
 import { DrawMode, StaticMode, type DrawModeContext } from '../src/modes/DrawMode.js'
 import { LineStringMode, PointMode, PolygonMode } from '../src/modes/PathModes.js'
 import type { OverlayContent } from '../src/render/LiveOverlay.js'

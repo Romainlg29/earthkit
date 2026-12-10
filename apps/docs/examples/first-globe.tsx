@@ -1,4 +1,5 @@
-import { prefersWebGLBackend, type MapViewChange } from '@earthkit/globe'
+import { prefersWebGLBackend } from '@earthkit/globe/rendering'
+import { type MapViewChange } from '@earthkit/globe'
 import { Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, useEarthCamera } from '@earthkit/globe/react'
 import { Canvas } from '@react-three/fiber'
 

@@ -1,4 +1,5 @@
-import { getEastNorthUpAxes, placeCameraAround } from '@earthkit/globe'
+import { getEastNorthUpAxes } from '@earthkit/globe/nodes'
+import { placeCameraAround } from '@earthkit/globe'
 import { MathUtils, Vector3, type Camera } from 'three'
 
 /** Where a camera looks, in its local frame: heading clockwise from north, pitch above the horizon (negative down). */

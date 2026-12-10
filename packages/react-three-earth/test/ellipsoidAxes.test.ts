@@ -1,7 +1,7 @@
 import { Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 
-import { getEastNorthUpAxes, getHeightAboveEllipsoidMeters } from '../src/index.js'
+import { getEastNorthUpAxes, getHeightAboveEllipsoidMeters } from '../src/nodes.js'
 
 describe('getHeightAboveEllipsoidMeters', () => {
   it('measures from the equator and the poles', () => {

@@ -1,4 +1,4 @@
-import type { RenderPassInputs } from '@earthkit/globe'
+import type { RenderPassInputs } from '@earthkit/globe/plugin'
 import { luminance, max, mix, uniform, vec3, vec4 } from 'three/tsl'
 import type { Node, UniformNode } from 'three/webgpu'
 

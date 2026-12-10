@@ -1,4 +1,5 @@
-import { getEastNorthUpAxes, type Earth } from '@earthkit/globe'
+import { getEastNorthUpAxes } from '@earthkit/globe/nodes'
+import { type Earth } from '@earthkit/globe'
 import { Vector3, type Camera } from 'three'
 
 const EQUATORIAL_RADIUS_METERS = 6378137

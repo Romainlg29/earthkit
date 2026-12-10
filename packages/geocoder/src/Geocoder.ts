@@ -1,4 +1,5 @@
-import { Marker, PLUGIN_API_VERSION, type Earth, type EarthPlugin, type FitBoundsOptions, type FlyToOptions, type GeographicBounds, type GeographicPosition, type MarkerOptions, type PluginContext } from '@earthkit/globe'
+import { Marker, type Earth, type FitBoundsOptions, type FlyToOptions, type GeographicBounds, type GeographicPosition, type MarkerOptions } from '@earthkit/globe'
+import { PLUGIN_API_VERSION, type EarthPlugin, type PluginContext } from '@earthkit/globe/plugin'
 import { EventDispatcher } from 'three'
 
 import type { GeocoderProvider, GeocoderResult, GeocoderSearchOptions } from './types.js'

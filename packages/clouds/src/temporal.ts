@@ -1,4 +1,4 @@
-import { createScreenCameraNodes, screenViewDirection, viewToWorldDirection, type ScreenCameraNodes } from '@earthkit/globe'
+import { createScreenCameraNodes, screenViewDirection, viewToWorldDirection, type ScreenCameraNodes } from '@earthkit/globe/nodes'
 import { HalfFloatType, LinearFilter, Matrix3, Matrix4, RenderTarget, Vector2, Vector3, type Camera, type PerspectiveCamera } from 'three'
 import { Fn, int, getScreenPosition, If, max, min, mix, screenUV, texture, uniform, vec2, vec4 } from 'three/tsl'
 import { Node, NodeMaterial, NodeUpdateType, QuadMesh, RendererUtils, type NodeBuilder, type NodeFrame, type TextureNode } from 'three/webgpu'

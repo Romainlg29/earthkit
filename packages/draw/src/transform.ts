@@ -1,7 +1,7 @@
 import type { Position } from 'geojson'
 
 import { translateFeature } from './editing.js'
-import { distanceMeters, hasAltitude, mapGeometryPositions, storedPositions, unwrapLongitudeNear } from './geometry.js'
+import { distanceMeters, hasAltitude, mapGeometryPositions, storedPositions, unwrapLongitudeNear } from './geometry/positions.js'
 import { LocalFrame, type LocalPoint } from './localFrame.js'
 import { indexMesh, isClosedMesh, isMeshGeometry, meshAltitudeRange, meshTop, newellNormal, openRing, prismMesh, setMeshTop, wallMesh } from './mesh.js'
 import { bearingDegrees, destination } from './shapes.js'

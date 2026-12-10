@@ -1,5 +1,6 @@
 import { Clouds, type CloudSettings } from '@earthkit/clouds'
-import { AEROSOL_TYPES, Atmosphere, AtmosphereParameters, getVisibilityMeters } from '@earthkit/globe'
+import { AEROSOL_TYPES, AtmosphereParameters, getVisibilityMeters } from '@earthkit/globe/atmosphere'
+import { Atmosphere } from '@earthkit/globe'
 import { Water, type WaterSettings } from '@earthkit/water'
 import { describe, expect, it, vi } from 'vitest'
 

@@ -1,4 +1,4 @@
-import type { TerrainShadingDefinition } from '@earthkit/globe'
+import type { TerrainShadingDefinition } from '@earthkit/globe/plugin'
 import { describe, expect, it } from 'vitest'
 
 import { Scatter } from '../src/index.js'

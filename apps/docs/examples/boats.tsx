@@ -1,4 +1,4 @@
-import { compileInBackground, prefersWebGLBackend } from '@earthkit/globe'
+import { compileInBackground, prefersWebGLBackend } from '@earthkit/globe/rendering'
 import type { Water as WaterImpl } from '@earthkit/water'
 import { Boat } from '@earthkit/boats/react'
 import { Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, RasterDemSource, RasterTileSource, Terrain } from '@earthkit/globe/react'

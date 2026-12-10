@@ -151,7 +151,7 @@ left out.
 ### Filtering the app's own GeoJSON the same way
 
 ```ts
-import { createFeatureFilter } from '@earthkit/globe'
+import { createFeatureFilter } from '@earthkit/globe/vector'
 import type { FeatureCollection } from 'geojson'
 
 export function forests(collection: FeatureCollection) {

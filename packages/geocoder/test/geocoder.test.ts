@@ -1,4 +1,5 @@
-import type { Earth, PluginContext } from '@earthkit/globe'
+import type { Earth } from '@earthkit/globe'
+import type { PluginContext } from '@earthkit/globe/plugin'
 import type { FeatureCollection } from 'geojson'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 

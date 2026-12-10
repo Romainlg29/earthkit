@@ -1,4 +1,5 @@
-import { DEFAULT_DRAW_STYLE, FeatureStore, unwrapLongitudeNear, wrapLongitude, type DrawFeature, type DrawModeContext, type DrawPointerEvent } from '@earthkit/draw'
+import { DEFAULT_DRAW_STYLE, FeatureStore, type DrawFeature, type DrawModeContext, type DrawPointerEvent } from '@earthkit/draw'
+import { unwrapLongitudeNear, wrapLongitude } from '@earthkit/draw/geometry'
 import { describe, expect, it, vi } from 'vitest'
 
 import { formatArea, formatLength } from '../src/format.js'

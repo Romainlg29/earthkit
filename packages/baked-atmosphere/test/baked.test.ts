@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 
-import { AtmosphereParameters, readAtmosphereTextureFile } from '@earthkit/globe'
+import { AtmosphereParameters, readAtmosphereTextureFile } from '@earthkit/globe/atmosphere'
 import { describe, expect, it } from 'vitest'
 
 import { bakedAtmosphereTexturesUrl } from '../src/index.js'

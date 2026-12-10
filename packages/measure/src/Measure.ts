@@ -1,5 +1,7 @@
-import { Draw, SelectMode, StaticMode, wrapLongitude, type DrawFeature, type DrawFeatureInput, type DrawMode, type DrawState, type DrawStyleInput, type LongitudeLatitude } from '@earthkit/draw'
-import { PLUGIN_API_VERSION, type Earth, type EarthPlugin, type PluginContext } from '@earthkit/globe'
+import { Draw, SelectMode, StaticMode, type DrawFeature, type DrawFeatureInput, type DrawMode, type DrawState, type DrawStyleInput, type LongitudeLatitude } from '@earthkit/draw'
+import { wrapLongitude } from '@earthkit/draw/geometry'
+import { PLUGIN_API_VERSION, type EarthPlugin, type PluginContext } from '@earthkit/globe/plugin'
+import { type Earth } from '@earthkit/globe'
 import { EventDispatcher } from 'three'
 
 import { polygonAreaSquareMeters, ringLabelPosition, segmentLengthsMeters, withoutClosingPosition } from './geodesic.js'

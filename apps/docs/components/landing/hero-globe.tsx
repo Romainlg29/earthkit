@@ -1,6 +1,8 @@
 'use client'
 
-import { AtmosphereParameters, prefersWebGLBackend, toCartesian } from '@earthkit/globe'
+import { AtmosphereParameters } from '@earthkit/globe/atmosphere'
+import { prefersWebGLBackend } from '@earthkit/globe/rendering'
+import { toCartesian } from '@earthkit/globe'
 import { Clouds } from '@earthkit/clouds/react'
 import { Atmosphere, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, useAtmosphere, useEarth } from '@earthkit/globe/react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'

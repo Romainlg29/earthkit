@@ -160,7 +160,7 @@ dithering: false })`, for example for pixel-exact screenshot comparisons.
 ### Change the air (haze, other planets)
 
 ```tsx
-import { AtmosphereParameters } from '@earthkit/globe'
+import { AtmosphereParameters } from '@earthkit/globe/atmosphere'
 import { Atmosphere } from '@earthkit/globe/react'
 import { Vector3 } from 'three'
 import { useMemo } from 'react'
@@ -209,7 +209,8 @@ With `'iterated'`, sampling fewer directions for the third and higher scattering
 18% faster and 1.1% off. Left unset it samples as many directions as `scatteringDensityAngularSamples`.
 
 ```ts
-import { Atmosphere, AtmosphereParameters } from '@earthkit/globe'
+import { Atmosphere } from '@earthkit/globe'
+import { AtmosphereParameters } from '@earthkit/globe/atmosphere'
 
 const atmosphere = new Atmosphere({ parameters: AtmosphereParameters.create({ multipleScattering: 'iterated' }) })
 ```
@@ -340,7 +341,8 @@ A pass that needs the pixel's ray or the scene's distance builds it from the sha
 the atmosphere, the translucent pass and `@earthkit/clouds` use, so it lines up with the sky and the haze exactly:
 
 ```ts
-import { createScreenCameraNodes, interleavedGradientNoise, screenViewDirection, viewToWorldDirection, viewZFromDepth, type RenderPassDefinition } from '@earthkit/globe'
+import { createScreenCameraNodes, interleavedGradientNoise, screenViewDirection, viewToWorldDirection, viewZFromDepth } from '@earthkit/globe/nodes'
+import type { RenderPassDefinition } from '@earthkit/globe/plugin'
 import { screenUV, vec4 } from 'three/tsl'
 
 export const distanceTint: RenderPassDefinition = {
@@ -367,7 +369,8 @@ camera's height and its local axes, for an effect that fades with height or move
 Vanilla, attach an `EarthRenderPipeline` to your own three `RenderPipeline`:
 
 ```ts
-import { EarthRenderPipeline, type Atmosphere, type Earth } from '@earthkit/globe'
+import { EarthRenderPipeline } from '@earthkit/globe/rendering'
+import { type Atmosphere, type Earth } from '@earthkit/globe'
 import type { Camera, Scene } from 'three'
 import { pass } from 'three/tsl'
 import { RenderPipeline, type WebGPURenderer } from 'three/webgpu'
@@ -399,7 +402,7 @@ an overcast darkens the haze. Only the sun's single scattering is shaded, air be
 fade out over about 20 km up), and edges against the sky and the fog are not shaded. Off by default: for desktop GPUs.
 
 ```ts
-import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe'
+import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe/plugin'
 import { Vector3 } from 'three'
 import { float, smoothstep, uniform } from 'three/tsl'
 import type { Node } from 'three/webgpu'
@@ -420,9 +423,7 @@ export const smokeShadow: EarthPlugin = {
 
 `transmittance` gets a point's ECEF position in kilometres (under every caster: the map evaluates one ray towards the
 sun per texel), the light's direction and the map's texel size (`pixelSizeKilometers`, to skip finer detail). Animate it
-through uniforms. Registering or removing a shadow recompiles only the map's own pass, in the background (the last
-shadows stay shown meanwhile). With `topAltitudeMeters` (the casters' top, a number or a function) points above are sunlit. The sky's diffuse light is not dimmed. Read the map in your own material with
-`atmosphere.context.sunShadowMap.transmittance(positionKilometers, altitudeKilometers)`.
+through uniforms. Registering or removing a shadow recompiles only the map's own pass, in the background (the last shadows stay shown meanwhile). With `topAltitudeMeters` (the casters' top, a number or a function) points above are sunlit. The sky's diffuse light is not dimmed. Read the map in your own material with `atmosphere.context.sunShadowMap.transmittance(positionKilometers, altitudeKilometers)`.
 
 ## Common Mistakes
 
@@ -468,7 +469,8 @@ see-through face crossing the horizon changes shade along it. Put see-through so
 they are drawn after the atmosphere, hazed at their own distance and hidden behind nearer ground.
 
 ```ts
-import { TRANSLUCENT_LAYER, TRANSLUCENT_RENDER_PASS_NAME, type Earth } from '@earthkit/globe'
+import { TRANSLUCENT_LAYER, TRANSLUCENT_RENDER_PASS_NAME } from '@earthkit/globe/rendering'
+import { type Earth } from '@earthkit/globe'
 import { Mesh, type BufferGeometry } from 'three'
 import { MeshStandardNodeMaterial } from 'three/webgpu'
 
@@ -487,10 +489,7 @@ function addGlassBox(earth: Earth, geometry: BufferGeometry): { update(): void; 
 }
 ```
 
-The pass runs in an `EarthRenderPipeline` attached with the scene pass (`<Earth>` and `<Atmosphere>` host one; vanilla
-apps call `attach(renderPipeline, scenePass, camera)`, or give `buildOutput` the `scene`). Lights the camera sees light
-the layer; faces behind faces still blend. Other effects can haze themselves with `createAerialPerspectiveAlongRay`. A
-`scene.background` colour covers the sky: leave it unset with an atmosphere.
+The pass runs in an `EarthRenderPipeline` attached with the scene pass (`<Earth>` and `<Atmosphere>` host one; vanilla apps call `attach(renderPipeline, scenePass, camera)`, or give `buildOutput` the `scene`). Lights the camera sees light the layer; faces behind faces still blend. Other effects can haze themselves with `createAerialPerspectiveAlongRay`. A `scene.background` colour covers the sky: leave it unset with an atmosphere.
 
 ## Completion
 

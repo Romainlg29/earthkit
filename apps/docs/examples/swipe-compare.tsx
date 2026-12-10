@@ -1,6 +1,6 @@
 import { Compare } from '@earthkit/compare'
 import { useCompareHandle, useCompareImagery } from '@earthkit/compare/react'
-import { prefersWebGLBackend } from '@earthkit/globe'
+import { prefersWebGLBackend } from '@earthkit/globe/rendering'
 import { AttributionControl, Earth, EarthProvider, EarthControls, Imagery, MapStyleSource, QuantizedMeshSource, RasterTileSource, Terrain, useInstance } from '@earthkit/globe/react'
 import { Canvas } from '@react-three/fiber'
 import { useMemo } from 'react'

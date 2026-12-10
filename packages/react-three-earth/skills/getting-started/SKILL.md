@@ -35,13 +35,31 @@ pnpm add -D @types/three@0.187.0
 
 Vanilla three.js only needs `@earthkit/globe` and `three@0.187.0`.
 
+Names live in subpaths by what they are for; the root is the everyday vanilla API (`Earth`, `Terrain`, `Imagery`,
+`Atmosphere`, `EarthCamera`, sources, controls, markers):
+
+| Import path | Holds |
+|---|---|
+| `@earthkit/globe/react` | Components and hooks |
+| `@earthkit/globe/nodes` | TSL nodes and node builders (`getEastNorthUpAxes`, `screenViewDirection`, `terrainElevationMeters`, `AerialPerspectiveNode`) |
+| `@earthkit/globe/rendering` | `EarthRenderPipeline`, the translucent pass constants, background compilation, `prefersWebGLBackend` |
+| `@earthkit/globe/plugin` | `EarthPlugin`, `PLUGIN_API_VERSION`, the registries, the plugin worker types |
+| `@earthkit/globe/atmosphere` | `AtmosphereParameters`, `AtmosphereModel`, the ephemeris, standard atmosphere, `NightSky`, `HeightFog` |
+| `@earthkit/globe/tiles` | `EarthTilesRenderer`, the 3DTilesRenderer plugins, `ImageryCompositor` |
+| `@earthkit/globe/vector` | `MapStyle`, `MapStyleOverlay`, `StyleLayer`, `GeoJsonSource`, the style types |
+| `@earthkit/globe/geodesy` | Geodesy, Web Mercator, zoom and projection helpers |
+
+The plugin packages follow the same split: `@earthkit/water/physics` and `/nodes`, `@earthkit/draw/geometry`,
+`@earthkit/boats/hull`, `@earthkit/scatter/placement`.
+
 ## Core Patterns
 
 ### Render a globe in React Three Fiber
 
 ```tsx
 import { Canvas, useThree } from '@react-three/fiber'
-import { prefersWebGLBackend, setCameraView } from '@earthkit/globe'
+import { prefersWebGLBackend } from '@earthkit/globe/rendering'
+import { setCameraView } from '@earthkit/globe'
 import { Atmosphere, AttributionControl, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain } from '@earthkit/globe/react'
 import { useLayoutEffect } from 'react'
 
@@ -110,7 +128,8 @@ What each piece does:
 import { AgXToneMapping, PerspectiveCamera, Scene, Timer } from 'three'
 import { pass } from 'three/tsl'
 import { RenderPipeline, WebGPURenderer } from 'three/webgpu'
-import { Atmosphere, AttributionControl, Earth, EarthViewControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, appendAttribution, prefersWebGLBackend, setCameraView } from '@earthkit/globe'
+import { Atmosphere, AttributionControl, Earth, EarthViewControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, appendAttribution, setCameraView } from '@earthkit/globe'
+import { prefersWebGLBackend } from '@earthkit/globe/rendering'
 
 const renderer = new WebGPURenderer({ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() })
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2))

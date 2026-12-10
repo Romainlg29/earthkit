@@ -1,4 +1,5 @@
-import type { Earth as EarthImpl, GeographicAnchor, MapStyleSource as MapStyleSourceImpl, StyleSpecification } from '@earthkit/globe'
+import type { Earth as EarthImpl, GeographicAnchor, MapStyleSource as MapStyleSourceImpl } from '@earthkit/globe'
+import type { StyleSpecification } from '@earthkit/globe/vector'
 import { Imagery, MapStyleSource } from '@earthkit/globe/react'
 import { createFoliageMaterial, scatterAttribute, ScatterDensityMap, type Scatter as ScatterImpl } from '@earthkit/scatter'
 import { Scatter, ScatterFeatureSource } from '@earthkit/scatter/react'

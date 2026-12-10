@@ -1,4 +1,5 @@
-import { Atmosphere, AtmosphereParameters } from '@earthkit/globe'
+import { Atmosphere } from '@earthkit/globe'
+import { AtmosphereParameters } from '@earthkit/globe/atmosphere'
 import { useEffect } from 'react'
 import { DataUtils, HalfFloatType, PerspectiveCamera, Scene, type Texture } from 'three'
 import { WebGPURenderer, type RenderTarget } from 'three/webgpu'

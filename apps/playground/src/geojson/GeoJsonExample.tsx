@@ -1,5 +1,5 @@
 import type { Feature, FeatureCollection } from 'geojson'
-import type { GeoJsonSource as GeoJsonSourceImpl } from '@earthkit/globe'
+import type { GeoJsonSource as GeoJsonSourceImpl } from '@earthkit/globe/vector'
 import { GeoJsonSource, StyleLayer } from '@earthkit/globe/react'
 import { useState } from 'react'
 

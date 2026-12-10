@@ -36,7 +36,7 @@ A style's `raster` sources (satellite, scanned maps) and `raster-dem` sources (e
 with its vector layers: roads and labels listed after a raster layer draw on top of it.
 
 ```tsx
-import type { StyleSpecification } from '@earthkit/globe'
+import type { StyleSpecification } from '@earthkit/globe/vector'
 import { Imagery, MapStyleSource } from '@earthkit/globe/react'
 
 const reliefStyle: StyleSpecification = {
@@ -105,7 +105,7 @@ The earth follows a style's root properties when the app does not set them itsel
 | `projection.type` | `'mercator'`: `view="2d"`; `'globe'`, `'vertical-perspective'`, expressions: `'3d'` | `<EarthProvider view>` is given |
 
 ```tsx
-import type { StyleSpecification } from '@earthkit/globe'
+import type { StyleSpecification } from '@earthkit/globe/vector'
 import { Earth, EarthProvider, Imagery, MapStyleSource, Terrain } from '@earthkit/globe/react'
 
 const style: StyleSpecification = {

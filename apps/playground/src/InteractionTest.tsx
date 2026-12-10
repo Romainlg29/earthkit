@@ -2,15 +2,9 @@
 // reference (`stepInteractionGrid`), with no globe: a pressure patch runs across the square for a few seconds on both, the
 // square scrolling once halfway, then the heights are compared. The pressure goes through the class's own upload (its
 // heading, its ramp and its widening to the grid) on a stub wave plane. The result lands on `window.interactionTest`.
-import {
-  createInteractionGrid,
-  pressureRamp,
-  stepInteractionGrid,
-  WAVE_INTERACTION_LENGTH_METERS,
-  WaveInteraction,
-  type InteractionGrid,
-  type WaveSurface,
-} from '@earthkit/water'
+import { createInteractionGrid, stepInteractionGrid, WAVE_INTERACTION_LENGTH_METERS, type InteractionGrid } from '@earthkit/water/physics'
+import { pressureRamp, WaveInteraction } from '@earthkit/water'
+import { type WaveSurface } from '@earthkit/water/nodes'
 import { useEffect, useState } from 'react'
 import type { Vector3 } from 'three'
 import { Vector2 } from 'three'
