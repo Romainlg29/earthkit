@@ -16,6 +16,11 @@ export const noNewInRender = defineRule(
     NewExpression(node) {
       // `new URLSearchParams(…).has(…)` keeps nothing: only a `new` that the hook keeps is a leak
       if (node.parent.type === 'MemberExpression' && node.parent.object === node) return
+      const direct = node.parent
+      if (direct.type === 'CallExpression' && direct.arguments[0] === node && direct.callee.type === 'Identifier' && direct.callee.name === 'useState') {
+        context.report({ node, message: '`new` as the `useState` value runs on every render: make it with `useInstance(() => new …, [dependencies])` instead.' })
+        return
+      }
       let current = node.parent
       while (current && !isFunction(current)) current = current.parent
       const call = current?.parent

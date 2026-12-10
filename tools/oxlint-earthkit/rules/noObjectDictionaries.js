@@ -37,6 +37,9 @@ export const noObjectDictionaries = defineRule(
     }
     return {
       VariableDeclarator: (node) => declare(node.id, node.id.typeAnnotation, node.init),
+      Identifier(node) {
+        if (node.typeAnnotation && /^(?:FunctionDeclaration|FunctionExpression|ArrowFunctionExpression|TSEmptyBodyFunctionExpression)$/.test(node.parent?.type)) declare(node, node.typeAnnotation, undefined)
+      },
       PropertyDefinition: (node) => declare(node.key, node.typeAnnotation, node.value ?? undefined),
       AssignmentExpression: (node) => use(node, node.left),
       UnaryExpression: (node) => node.operator === 'delete' && use(node, node.argument),

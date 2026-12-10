@@ -42,7 +42,7 @@ export const noAllocationInHotCode = defineRule(
       const { parent } = node
       if (parent.type === 'CallExpression') return parent.arguments[0] === node && frameHooks.has(calleeName(parent.callee) ?? '')
       if (parent.type === 'AssignmentExpression') return parent.right === node && frameHooks.has(calleeName(parent.left) ?? '')
-      return parent.type === 'Property' && parent.value === node && frameHooks.has(keyName(parent) ?? '')
+      return /^(?:Property|MethodDefinition|PropertyDefinition)$/.test(parent.type) && parent.value === node && frameHooks.has(keyName(parent) ?? '')
     }
 
     const report = (node, what, fix) => context.report({ node, message: `${what} in hot code allocates on every call: ${fix}.` })
@@ -75,9 +75,11 @@ export const noAllocationInHotCode = defineRule(
       RestElement: inHot((node) => report(node, 'Rest', 'take the values as separate parameters')),
       ArrayPattern: inHot((node) => report(node, 'Array destructuring', 'read the items by index')),
       TemplateLiteral: inHot((node) => report(node, 'A template string', 'build the string outside the per-frame path')),
+      AssignmentExpression: inHot((node) => node.operator === '+=' && node.right.type !== 'Identifier' && report(node, 'String building with +=', 'build the string outside the per-frame path')),
       BinaryExpression: inHot((node) => concatenates(node) && report(node, 'String concatenation', 'build the string outside the per-frame path')),
       NewExpression: inHot((node) => {
-        if (node.callee.type === 'Identifier' && mathTypes.has(node.callee.name)) report(node, `new ${node.callee.name}`, 'use a module-level scratch object')
+        const name = calleeName(node.callee)
+        if (name !== undefined && mathTypes.has(name)) report(node, `new ${name}`, 'use a module-level scratch object')
       }),
       CallExpression: inHot((node) => {
         const { callee } = node

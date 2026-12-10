@@ -7,6 +7,8 @@ const root = fileURLToPath(new URL('../../..', import.meta.url))
 
 // Each fixture lists the [line, rule] pairs it must report, and nothing else
 const expected = {
+  'jsx.tsx': [[1, 'no-glsl'], [1, 'no-glsl']],
+  'more.ts': [[6, 'no-allocation-in-hot-code'], [10, 'no-new-in-render'], [13, 'no-dotted-compound-parts'], [16, 'no-object-dictionaries'], [19, 'comment-length']],
   'private.ts': [[2, 'no-private-fields'], [4, 'no-private-fields']],
   'glsl.ts': [[1, 'no-glsl'], [2, 'no-glsl']],
   'render.tsx': [[4, 'no-new-in-render'], [5, 'no-new-in-render']],
@@ -23,7 +25,7 @@ const expected = {
 const report = JSON.parse(
   (() => {
     try {
-      return execFileSync('npx', ['oxlint', '-c', 'tools/oxlint-earthkit/test/oxlintrc.json', '--no-ignore', '--format', 'json', 'tools/oxlint-earthkit/test/fixtures'], { cwd: root, encoding: 'utf8', env: { ...process.env, EARTHKIT_LINT_IGNORE_ALLOWLIST: '' } })
+      return execFileSync('npx', ['oxlint', '-c', 'tools/oxlint-earthkit/test/oxlintrc.json', '--no-ignore', '--format', 'json', 'tools/oxlint-earthkit/test/fixtures'], { cwd: root, shell: process.platform === 'win32', encoding: 'utf8', env: { ...process.env, EARTHKIT_LINT_IGNORE_ALLOWLIST: '' } })
     } catch (error) {
       return error.stdout
     }
@@ -32,7 +34,7 @@ const report = JSON.parse(
 
 const found = new Map()
 for (const { code, filename, labels } of report.diagnostics) {
-  const file = filename.split('fixtures/')[1]
+  const file = filename.replaceAll('\\', '/').split('fixtures/')[1]
   if (!found.has(file)) found.set(file, [])
   found.get(file).push([labels[0].span.line, code.slice('earthkit('.length, -1)])
 }

@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const allowlist = JSON.parse(readFileSync(new URL('./allowlist.json', import.meta.url), 'utf8'))
-const listed = new Map(Object.entries(allowlist).map(([rule, files]) => [rule, new Set(files)]))
+const listed = new Map(Object.entries(allowlist).map(([rule, counts]) => [rule, new Set(Object.keys(counts))]))
 
 /** Set to `1` to report allowlisted files too: `check-allowlist.mjs` uses it to find entries that no longer need one. */
 const ignoreAllowlist = process.env.EARTHKIT_LINT_IGNORE_ALLOWLIST === '1'

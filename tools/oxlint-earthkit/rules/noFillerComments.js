@@ -1,7 +1,7 @@
 import { defineRule } from './define.js'
 
 const fillerOpening = /^(?:this (?:function|method)\b|here we\b|note that\b|simply\b|basically\b|it(?:'|’)s important\b|it is important\b|step \d+\b)/i
-const banner = /^[-=#*~_+/\\.]{4,}|[-=#*~_+]{4,}$/
+const banner = /^[-=#*~_+]{4,}|[-=#*~_+]{4,}$/
 // Plain symbols such as ↔ and ✓ are fine in a comment: only pictures count
 const emoji = /\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F/u
 

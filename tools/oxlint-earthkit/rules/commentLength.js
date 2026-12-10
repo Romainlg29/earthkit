@@ -3,7 +3,7 @@ import { defineRule } from './define.js'
 const maximumPlainLines = 3
 const maximumDescriptionLines = 6
 
-const directive = /^\s*(?:oxlint|eslint|@ts-|istanbul|c8|v8|prettier|biome|jscpd|knip|#region|#endregion|\/\s*<reference)/
+const directive = /^\s*(?:oxlint-|eslint-|@ts-|istanbul ignore|c8 ignore|v8 ignore|prettier-ignore|biome-ignore|jscpd:|knip-ignore|#region|#endregion|\/\s*<reference)/
 
 const contentLines = (comment) =>
   comment.value
