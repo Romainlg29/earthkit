@@ -1,0 +1,271 @@
+import { WGS84_ELLIPSOID } from '3d-tiles-renderer'
+import { Group, Matrix4, Vector3, type Mesh } from 'three'
+
+import { enableFlatMorph, type FlatMorphHost } from '../../tiles/FlatMapPlugin.js'
+
+import { tileRowToLatitude, type PyramidTile } from '../CameraTilePyramid.js'
+import type { Lease } from '../RefCountedCache.js'
+import { TILE_EXTENT, type ExtrusionMesh, type MapStyleSourceSummary, type MapStyleSummary, type TileBucket, type TileRequest } from '../worker/types.js'
+import {
+  createExtrusionAttributes,
+  createExtrusionGeometry,
+  createExtrusionMesh,
+  type ExtrusionAttributes,
+  type ExtrusionMaterials,
+  type ExtrusionMeshUserData,
+} from './extrusionMaterial.js'
+
+const east = new Vector3()
+const north = new Vector3()
+const up = new Vector3()
+const origin = new Vector3()
+const frameMatrix = new Matrix4()
+
+/** One building tile: its meshes and the terrain under it. */
+export interface ExtrusionTile {
+  key: string
+  request: TileRequest
+  /** Normalised Web Mercator range of the data tile, for overlap tests. */
+  left: number
+  top: number
+  right: number
+  bottom: number
+  lease: Lease<{ bucket: TileBucket }>
+  /** A fresher copy being processed after a style, data or feature-state change; replaces this one when it arrives. */
+  refresh: Lease<{ bucket: TileBucket }> | null
+  loaded: boolean
+  extrusions: ExtrusionMesh | null
+  /** Holds the layers' meshes, placed in the tile centre's east-north-up frame. */
+  group: Group | null
+  attributes: ExtrusionAttributes | null
+  /** Per style layer: its colour mesh, the depth mesh drawn before it when translucent, and its opacities. */
+  layers: Array<{ color: Mesh; depth: Mesh; opacity: number; nextZoomOpacity: number }>
+  /** Terrain heights on a grid over the tile, row by row from the north-west, NaN until read; `gridCells` + 1 per side. */
+  grid: Float64Array
+  gridCells: number
+  /** Next grid point to read, and when the grid was last read through. */
+  gridCursor: number
+  gridReadAt: number
+  /** When the last full pass (not a retry of unknown points) finished: finer terrain is read again from it. */
+  gridRefreshedAt: number
+  /** The terrain's version when the last full pass started, and when the one under way started. */
+  gridTerrainVersion: number
+  gridPassTerrainVersion: number
+  /** The pass under way reads only the points still unknown (a retry), not the whole grid (a refresh). */
+  gridRetry: boolean
+  /** Grid points still unknown after the last pass. */
+  gridUnknown: number
+  /** True once every building stands on terrain read at least once. */
+  ready: boolean
+  drawn: boolean
+}
+
+/** Between two choices of tiles while the camera moves. */
+export const PYRAMID_INTERVAL_MILLISECONDS = 100
+/** The terrain under buildings is read again at most this often, once its drawn tiles have changed (finer terrain). */
+export const ELEVATION_REFRESH_MILLISECONDS = 1000
+/** A grid with points where no terrain was loaded is read again this soon. */
+export const ELEVATION_RETRY_MILLISECONDS = 500
+/** As labels: coarse terrain tiles sag below the ellipsoid between their vertices. */
+export const MINIMUM_ELEVATION_METERS = -500
+/** An elevation change smaller than this is not uploaded again. */
+export const ELEVATION_TOLERANCE_METERS = 0.05
+/** Grid spacing on the ground the terrain under buildings is read at, and the limits on the cells per side. */
+const GRID_SPACING_METERS = 40
+const MINIMUM_GRID_CELLS = 4
+const MAXIMUM_GRID_CELLS = 32
+const EARTH_CIRCUMFERENCE_METERS = 2 * Math.PI * 6_378_137
+
+export const isReady = (tile: ExtrusionTile): boolean => {
+  return tile.loaded && (tile.extrusions === null || tile.ready)
+}
+
+export const overlaps = (first: ExtrusionTile, second: ExtrusionTile): boolean => {
+  return first.left < second.right && second.left < first.right && first.top < second.bottom && second.top < first.bottom
+}
+
+export const extrusionTileKey = ({ sourceId, x, y, z, zoom }: TileRequest): string => {
+  return `e:${zoom}/${z}/${x}/${y}/${sourceId}`
+}
+
+/**
+ * The grid with its unknown points (NaN) set to their nearest known point, row by row from the north-west, or null
+ * when none is known. A copy: the grid keeps NaN where the terrain is still to be read.
+ */
+export const fillUnknownGridPoints = (grid: Float64Array, cells: number): Float64Array | null => {
+  const side = cells + 1
+  const known: number[] = []
+
+  for (let index = 0; index < grid.length; index++) if (!Number.isNaN(grid[index]!)) known.push(index)
+
+  if (known.length === 0) return null
+
+  if (known.length === grid.length) return grid
+
+  const filled = new Float64Array(grid)
+
+  for (let index = 0; index < grid.length; index++) {
+    if (!Number.isNaN(grid[index]!)) continue
+
+    let best = known[0]!
+    let bestDistance = Infinity
+
+    for (const other of known) {
+      const distance = ((other % side) - (index % side)) ** 2 + (Math.floor(other / side) - Math.floor(index / side)) ** 2
+
+      if (distance < bestDistance) {
+        bestDistance = distance
+        best = other
+      }
+    }
+
+    filled[index] = grid[best]!
+  }
+
+  return filled
+}
+
+/**
+ * Each building's elevation: the lowest ground under its footprint, read bilinearly from the grid at the corners and
+ * centre of its bounds (tile units). The lowest, so a building on a slope sinks into it on the uphill side rather
+ * than float on the downhill side, as in MapLibre.
+ */
+export const buildingElevations = (grid: Float64Array, cells: number, bounds: Float32Array): Float32Array => {
+  const side = cells + 1
+  const at = (x: number, y: number): number => {
+    const gridX = Math.min(cells, Math.max(0, (x / TILE_EXTENT) * cells))
+    const gridY = Math.min(cells, Math.max(0, (y / TILE_EXTENT) * cells))
+    const column = Math.min(cells - 1, Math.floor(gridX))
+    const row = Math.min(cells - 1, Math.floor(gridY))
+    const fractionX = gridX - column
+    const fractionY = gridY - row
+    const index = row * side + column
+    const top = grid[index]! + (grid[index + 1]! - grid[index]!) * fractionX
+    const bottom = grid[index + side]! + (grid[index + side + 1]! - grid[index + side]!) * fractionX
+
+    return top + (bottom - top) * fractionY
+  }
+  const count = bounds.length / 4
+  const elevations = new Float32Array(count)
+
+  for (let building = 0; building < count; building++) {
+    const minimumX = bounds[building * 4]!
+    const minimumY = bounds[building * 4 + 1]!
+    const maximumX = bounds[building * 4 + 2]!
+    const maximumY = bounds[building * 4 + 3]!
+
+    elevations[building] = Math.min(
+      at(minimumX, minimumY),
+      at(maximumX, minimumY),
+      at(minimumX, maximumY),
+      at(maximumX, maximumY),
+      at((minimumX + maximumX) / 2, (minimumY + maximumY) / 2),
+    )
+  }
+
+  return elevations
+}
+
+/** The data tiles one source's building layers need for the pyramid, each at the deepest zoom of the pyramid tiles sharing it. */
+export const collectDataTiles = (
+  pyramid: readonly PyramidTile[],
+  source: MapStyleSourceSummary,
+  sourceLayers: NonNullable<MapStyleSummary['extrusionLayers']>,
+): Map<string, TileRequest> => {
+  const dataTiles = new Map<string, TileRequest>()
+
+  for (const tile of pyramid) {
+    if (tile.z < source.minimumZoom) continue
+
+    // No layer draws at this zoom (MapLibre: minzoom inclusive, maxzoom exclusive).
+    if (!sourceLayers.some(layer => tile.z >= layer.minimumZoom && tile.z < layer.maximumZoom)) continue
+
+    const z = Math.min(tile.z, source.maximumZoom)
+    const shift = tile.z - z
+    const x = tile.x >> shift
+    const y = tile.y >> shift
+    const dataKey = `${z}/${x}/${y}`
+    const known = dataTiles.get(dataKey)
+
+    if (known === undefined || known.zoom < tile.z) dataTiles.set(dataKey, { sourceId: source.id, x, y, z, zoom: tile.z, extrusions: true })
+  }
+
+  return dataTiles
+}
+
+/** A new building tile, its buildings still to load. */
+export const createExtrusionTile = (key: string, request: TileRequest, lease: Lease<{ bucket: TileBucket }>): ExtrusionTile => {
+  const count = 2 ** request.z
+
+  return {
+    key,
+    request,
+    left: request.x / count,
+    top: request.y / count,
+    right: (request.x + 1) / count,
+    bottom: (request.y + 1) / count,
+    lease,
+    refresh: null,
+    loaded: false,
+    extrusions: null,
+    group: null,
+    attributes: null,
+    layers: [],
+    grid: new Float64Array(0),
+    gridCells: 0,
+    gridCursor: 0,
+    gridReadAt: -Infinity,
+    gridRefreshedAt: -Infinity,
+    gridTerrainVersion: -1,
+    gridPassTerrainVersion: -1,
+    gridRetry: false,
+    gridUnknown: 0,
+    ready: false,
+    drawn: false,
+  }
+}
+
+/** The group holding a tile's building meshes, placed in its centre's east-north-up frame; hidden until the tile is drawn. */
+export const buildTileGroup = (tile: ExtrusionTile, extrusions: ExtrusionMesh, materials: ExtrusionMaterials, morphHost: FlatMorphHost): Group => {
+  const group = new Group()
+
+  group.name = `MapStyleExtrusionTile ${tile.request.z}/${tile.request.x}/${tile.request.y}`
+  group.matrixAutoUpdate = false
+  WGS84_ELLIPSOID.getCartographicToPosition(extrusions.originLatitudeRadians, extrusions.originLongitudeRadians, 0, origin)
+  WGS84_ELLIPSOID.getEastNorthUpAxes(extrusions.originLatitudeRadians, extrusions.originLongitudeRadians, east, north, up)
+  group.matrix.copy(frameMatrix.makeBasis(east, north, up).setPosition(origin))
+  group.visible = false
+  const attributes = createExtrusionAttributes(extrusions)
+
+  tile.attributes = attributes
+  const center = [extrusions.originMercatorXMeters, extrusions.originMercatorYMeters, 0] as const
+
+  for (const layer of extrusions.layers) {
+    const geometry = createExtrusionGeometry(attributes, extrusions.indices.subarray(layer.start, layer.start + layer.count))
+    const name = `${layer.layerId} ${tile.request.z}/${tile.request.x}/${tile.request.y}`
+    const depth = createExtrusionMesh(geometry, materials.depth, `MapStyleExtrusionDepth ${name}`)
+    const color = createExtrusionMesh(geometry, materials.opaque, `MapStyleExtrusion ${name}`)
+
+    for (const mesh of [depth, color]) {
+      ;(mesh.userData as ExtrusionMeshUserData).extrusionCenterMercatorYMeters = extrusions.originMercatorYMeters
+      enableFlatMorph(mesh, center, morphHost)
+      group.add(mesh)
+    }
+
+    // Style order among translucent layers: each one's depth pass, then its colour.
+    depth.renderOrder = layer.layerIndex * 2
+    color.renderOrder = layer.layerIndex * 2 + 1
+    tile.layers.push({ color, depth, opacity: layer.opacity, nextZoomOpacity: layer.nextZoomOpacity })
+  }
+
+  return group
+}
+
+/** Sizes a tile's terrain grid to about `GRID_SPACING_METERS` per cell, every point unknown. */
+export const initializeGrid = (tile: ExtrusionTile): void => {
+  const latitude = tileRowToLatitude(tile.request.y + 0.5, tile.request.z)
+  const sizeMeters = (EARTH_CIRCUMFERENCE_METERS * Math.cos(latitude)) / 2 ** tile.request.z
+
+  tile.gridCells = Math.min(MAXIMUM_GRID_CELLS, Math.max(MINIMUM_GRID_CELLS, Math.ceil(sizeMeters / GRID_SPACING_METERS)))
+  tile.grid = new Float64Array((tile.gridCells + 1) ** 2).fill(Number.NaN)
+}

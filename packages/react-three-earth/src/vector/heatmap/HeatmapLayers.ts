@@ -8,7 +8,7 @@ import { MeshBasicNodeMaterial, type Node } from 'three/webgpu'
 import type { StyleLayerTypeDefinition } from '../../plugins/styleLayerTypes.js'
 import type { HeatmapLayerSummary } from '../worker/types.js'
 import { HEATMAP_COLOR_RAMP_SIZE, HEATMAP_GAUSS_COEFFICIENT, HEATMAP_MAXIMUM_REACH_PIXELS } from './heatmapKernel.js'
-import { HEATMAP_LAYER_TYPE } from './heatmapWorker.js'
+import { HEATMAP_LAYER_TYPE } from './heatmapLayerType.js'
 
 /** What a heatmap draw or composite reads from its object. */
 interface HeatmapDrawValues {
@@ -47,8 +47,8 @@ export class HeatmapLayers {
           const row = uniform(0).onObjectUpdate(({ object }) => drawValues(object).rampRow)
           const opacity = uniform(1).onObjectUpdate(({ object }) => drawValues(object).opacity)
           // Texel centres: density 0 at the first, 1 at the last.
-          const u = density.mul((HEATMAP_COLOR_RAMP_SIZE - 1) / HEATMAP_COLOR_RAMP_SIZE).add(0.5 / HEATMAP_COLOR_RAMP_SIZE)
-          const color = rampNode.sample(vec2(u, row.add(0.5).div(rampRows))) as unknown as Node<'vec4'>
+          const rampCoordinate = density.mul((HEATMAP_COLOR_RAMP_SIZE - 1) / HEATMAP_COLOR_RAMP_SIZE).add(0.5 / HEATMAP_COLOR_RAMP_SIZE)
+          const color = rampNode.sample(vec2(rampCoordinate, row.add(0.5).div(rampRows))) as unknown as Node<'vec4'>
           const straight = color.rgb.div(max(color.a, float(1e-4)))
 
           return vec4(sRGBTransferEOTF(straight) as unknown as Node<'vec3'>, color.a.mul(opacity)) as unknown as Node<'vec4'>
@@ -130,11 +130,11 @@ export class HeatmapLayers {
   }
 }
 
-const sameColorRamps = (a: readonly HeatmapLayerSummary[], b: readonly HeatmapLayerSummary[]): boolean => {
-  if (a.length !== b.length) return false
+const sameColorRamps = (left: readonly HeatmapLayerSummary[], right: readonly HeatmapLayerSummary[]): boolean => {
+  if (left.length !== right.length) return false
 
-  return a.every((layer, index) => {
-    const other = b[index]!
+  return left.every((layer, index) => {
+    const other = right[index]!
 
     if (layer.id !== other.id || layer.colorRamp.length !== other.colorRamp.length) return false
 

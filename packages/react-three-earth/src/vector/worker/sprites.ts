@@ -26,6 +26,12 @@ export interface SpriteImageMetrics {
   content?: [number, number, number, number]
 }
 
+const isSpriteEntry = (entry: unknown): entry is { id: string; url: string } => {
+  const candidate = entry as { id?: unknown; url?: unknown } | null | undefined
+
+  return typeof candidate?.id === 'string' && typeof candidate.url === 'string'
+}
+
 /** The style's sprites as `{ id, url }`; a single URL is the sprite `default`, whose images take no prefix. */
 export const normalizeSprites = (sprite: unknown): Array<{ id: string; url: string }> => {
   if (sprite === undefined || sprite === null || sprite === '') return []
@@ -33,7 +39,7 @@ export const normalizeSprites = (sprite: unknown): Array<{ id: string; url: stri
   if (typeof sprite === 'string') return [{ id: 'default', url: sprite }]
 
   if (Array.isArray(sprite)) {
-    return sprite.filter((entry): entry is { id: string; url: string } => typeof entry?.id === 'string' && typeof entry?.url === 'string')
+    return (sprite as unknown[]).filter((entry): entry is { id: string; url: string } => isSpriteEntry(entry))
   }
 
   console.warn("MapStyleSource: the style's `sprite` must be a URL or an array of { id, url }; sprites are skipped.")
@@ -62,26 +68,33 @@ export const parseSpriteIndex = (json: unknown): Map<string, SpriteImageMetrics>
   if (typeof json !== 'object' || json === null) return images
 
   for (const [name, value] of Object.entries(json as Record<string, Record<string, unknown>>)) {
-    if (typeof value !== 'object' || value === null) continue
+    const metrics = readSpriteMetrics(value)
 
-    const { x, y, width, height } = value
-
-    if (![x, y, width, height].every(number => typeof number === 'number' && Number.isInteger(number) && number >= 0) || width === 0 || height === 0) continue
-
-    images.set(name, {
-      x: x as number,
-      y: y as number,
-      width: width as number,
-      height: height as number,
-      pixelRatio: typeof value.pixelRatio === 'number' && value.pixelRatio > 0 ? value.pixelRatio : 1,
-      sdf: value.sdf === true,
-      ...(Array.isArray(value.stretchX) ? { stretchX: value.stretchX as Array<[number, number]> } : {}),
-      ...(Array.isArray(value.stretchY) ? { stretchY: value.stretchY as Array<[number, number]> } : {}),
-      ...(Array.isArray(value.content) && value.content.length === 4 ? { content: value.content as [number, number, number, number] } : {}),
-    })
+    if (metrics !== null) images.set(name, metrics)
   }
 
   return images
+}
+
+/** One entry of a sprite index, or null when its box is not valid. */
+const readSpriteMetrics = (value: Record<string, unknown>): SpriteImageMetrics | null => {
+  if (typeof value !== 'object' || value === null) return null
+
+  const { x, y, width, height } = value
+
+  if (![x, y, width, height].every(number => typeof number === 'number' && Number.isInteger(number) && number >= 0) || width === 0 || height === 0) return null
+
+  return {
+    x: x as number,
+    y: y as number,
+    width: width as number,
+    height: height as number,
+    pixelRatio: typeof value.pixelRatio === 'number' && value.pixelRatio > 0 ? value.pixelRatio : 1,
+    sdf: value.sdf === true,
+    ...(Array.isArray(value.stretchX) ? { stretchX: value.stretchX as Array<[number, number]> } : {}),
+    ...(Array.isArray(value.stretchY) ? { stretchY: value.stretchY as Array<[number, number]> } : {}),
+    ...(Array.isArray(value.content) && value.content.length === 4 ? { content: value.content as [number, number, number, number] } : {}),
+  }
 }
 
 /** Copies a rectangle out of a decoded sheet; null when it reaches past the sheet. */
@@ -154,10 +167,11 @@ export class StyleImages {
     decodeImage = decodeImageInBrowser,
     images = [],
   }: StyleImagesOptions): Promise<StyleImages> {
+    const loading: SpriteLoading = { pixelRatio, baseUrl, requestHeaders, fetchFunction: fetch, decodeImage }
     const loaded = await Promise.all(
       normalizeSprites(sprite).map(async ({ id, url }): Promise<LoadedSprite | null> => {
         try {
-          return { id, ...(await loadSprite(url, pixelRatio, baseUrl, requestHeaders, fetch, decodeImage)) }
+          return { id, ...(await loadSprite(url, loading)) }
         } catch (error) {
           console.warn(`MapStyleSource: sprite "${id}" (${url}) could not load, its images are missing. ${(error as Error).message}`)
 
@@ -318,13 +332,18 @@ const prefixedId = (spriteId: string, name: string): string => {
   return spriteId === 'default' ? name : `${spriteId}:${name}`
 }
 
+/** How `StyleImages.load` fetches and decodes every sprite sheet. */
+interface SpriteLoading {
+  pixelRatio: number
+  baseUrl: string
+  requestHeaders: Record<string, string>
+  fetchFunction: typeof fetch
+  decodeImage: ImageDecoder
+}
+
 const loadSprite = async (
   url: string,
-  pixelRatio: number,
-  baseUrl: string,
-  requestHeaders: Record<string, string>,
-  fetchFunction: typeof fetch,
-  decodeImage: ImageDecoder,
+  { pixelRatio, baseUrl, requestHeaders, fetchFunction, decodeImage }: SpriteLoading,
 ): Promise<{ sheet: DecodedImage; index: Map<string, SpriteImageMetrics> }> => {
   const load = async (ratio: number) => {
     const urls = spriteUrls(url, ratio, baseUrl)

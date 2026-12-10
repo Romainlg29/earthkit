@@ -7,7 +7,7 @@ import { classifyRings } from '@maplibre/maplibre-gl-style-spec'
 import type { Box } from './labels.js'
 import type { Point } from './ShapeBuilder.js'
 import type { VectorTileLayerLike, VectorTileLike } from './tileProviders.js'
-import type { CompiledStyleLayer, StyleFeature } from './styleLayers.js'
+import type { CompiledStyleLayer, StyleEvaluation, StyleFeature } from './styleLayers.js'
 import { TILE_EXTENT, type FeatureState } from './types.js'
 
 /** Grid cells per side of a tile's feature index. */
@@ -33,6 +33,8 @@ export class TileFeatureIndex {
   protected readonly cells: number[][] = Array.from({ length: GRID_SIZE * GRID_SIZE }, () => [])
   protected readonly marks: Uint32Array
   protected queryCount = 0
+  /** Scratch: the cells a rectangle covers, from `setCellRange`. */
+  protected readonly range = { fromColumn: 0, toColumn: 0, fromRow: 0, toRow: 0 }
 
   constructor(layer: VectorTileLayerLike) {
     const factor = TILE_EXTENT / layer.extent
@@ -40,8 +42,12 @@ export class TileFeatureIndex {
     this.marks = new Uint32Array(layer.length)
     for (let index = 0; index < layer.length; index++) {
       const [minimumX = 0, minimumY = 0, maximumX = 0, maximumY = 0] = layer.feature(index).bbox()
+      const { range } = this
 
-      this.forEachCell(minimumX * factor, minimumY * factor, maximumX * factor, maximumY * factor, cell => cell.push(index))
+      this.setCellRange(minimumX * factor, minimumY * factor, maximumX * factor, maximumY * factor)
+      for (let row = range.fromRow; row <= range.toRow; row++) {
+        for (let column = range.fromColumn; column <= range.toColumn; column++) this.cells[row * GRID_SIZE + column]!.push(index)
+      }
     }
   }
 
@@ -49,29 +55,35 @@ export class TileFeatureIndex {
   query(minimumX: number, minimumY: number, maximumX: number, maximumY: number): number[] {
     const found: number[] = []
     const mark = ++this.queryCount
+    const { range } = this
 
-    this.forEachCell(minimumX, minimumY, maximumX, maximumY, cell => {
-      for (const index of cell) {
-        if (this.marks[index] === mark) continue
+    this.setCellRange(minimumX, minimumY, maximumX, maximumY)
+    for (let row = range.fromRow; row <= range.toRow; row++) {
+      for (let column = range.fromColumn; column <= range.toColumn; column++) this.collect(this.cells[row * GRID_SIZE + column]!, mark, found)
+    }
 
-        this.marks[index] = mark
-        found.push(index)
-      }
-    })
-
-    return found.sort((a, b) => b - a)
+    return found.sort((left, right) => right - left)
   }
 
-  protected forEachCell(minimumX: number, minimumY: number, maximumX: number, maximumY: number, visit: (cell: number[]) => void): void {
-    const toCell = (value: number) => Math.min(GRID_SIZE - 1, Math.max(0, Math.floor((value + GRID_MARGIN) / CELL_SIZE)))
-    const fromColumn = toCell(minimumX)
-    const toColumn = toCell(maximumX)
-    const fromRow = toCell(minimumY)
-    const toRow = toCell(maximumY)
+  /** Adds the cell's features not found yet by the query `mark`. */
+  protected collect(cell: readonly number[], mark: number, found: number[]): void {
+    for (const index of cell) {
+      if (this.marks[index] === mark) continue
 
-    for (let row = fromRow; row <= toRow; row++) for (let column = fromColumn; column <= toColumn; column++) visit(this.cells[row * GRID_SIZE + column]!)
+      this.marks[index] = mark
+      found.push(index)
+    }
+  }
+
+  protected setCellRange(minimumX: number, minimumY: number, maximumX: number, maximumY: number): void {
+    this.range.fromColumn = cellOf(minimumX)
+    this.range.toColumn = cellOf(maximumX)
+    this.range.fromRow = cellOf(minimumY)
+    this.range.toRow = cellOf(maximumY)
   }
 }
+
+const cellOf = (value: number): number => Math.min(GRID_SIZE - 1, Math.max(0, Math.floor((value + GRID_MARGIN) / CELL_SIZE)))
 
 /** Feature indices by tile, kept as long as the worker keeps the decoded tile. */
 const indices = new WeakMap<VectorTileLike, Map<string, TileFeatureIndex>>()
@@ -84,7 +96,7 @@ export const getTileFeatureIndex = (tile: VectorTileLike, sourceLayer: string): 
 
   let byLayer = indices.get(tile)
 
-  if (byLayer === undefined) indices.set(tile, (byLayer = new Map()))
+  if (byLayer === undefined) indices.set(tile, (byLayer = new Map<string, TileFeatureIndex>()))
 
   let index = byLayer.get(sourceLayer)
 
@@ -117,15 +129,16 @@ const hitTestFill = ({ type, geometry, query, toleranceUnits }: HitTestInput): b
 const hitTestLine = ({ layer, feature, state, type, geometry, query, zoom, unitsPerPixel, toleranceUnits }: HitTestInput): boolean => {
   if (type !== 2 && type !== 3) return false
 
-  const width = layer.evaluate<number>('paint', 'line-width', zoom, feature, state)
+  const evaluation: StyleEvaluation = { zoom, feature, featureState: state }
+  const width = layer.evaluate<number>('paint', 'line-width', evaluation)
 
   if (width <= 0) return false
 
-  const gap = layer.evaluate<number>('paint', 'line-gap-width', zoom, feature, state)
+  const gap = layer.evaluate<number>('paint', 'line-gap-width', evaluation)
   // Hairlines draw one pixel wide (see `addShape`); a gap line is its two sides and the gap between them.
   const drawnWidth = Math.max(width, 1)
   const halfWidthPixels = gap > 0 ? gap / 2 + drawnWidth : drawnWidth / 2
-  const offsetPixels = layer.evaluate<number>('paint', 'line-offset', zoom, feature, state)
+  const offsetPixels = layer.evaluate<number>('paint', 'line-offset', evaluation)
   const lines = offsetPixels === 0 ? geometry : geometry.map(line => offsetLine(line, offsetPixels * unitsPerPixel))
 
   return polygonIntersectsBufferedLines(query, lines, halfWidthPixels * unitsPerPixel + toleranceUnits)
@@ -134,8 +147,9 @@ const hitTestLine = ({ layer, feature, state, type, geometry, query, zoom, units
 const hitTestCircle = ({ layer, feature, state, type, geometry, query, zoom, unitsPerPixel, toleranceUnits }: HitTestInput): boolean => {
   if (type !== 1) return false
 
-  const radius = layer.evaluate<number>('paint', 'circle-radius', zoom, feature, state)
-  const stroke = layer.evaluate<number>('paint', 'circle-stroke-width', zoom, feature, state)
+  const evaluation: StyleEvaluation = { zoom, feature, featureState: state }
+  const radius = layer.evaluate<number>('paint', 'circle-radius', evaluation)
+  const stroke = layer.evaluate<number>('paint', 'circle-stroke-width', evaluation)
   const reach = (radius + Math.max(stroke, 0)) * unitsPerPixel + toleranceUnits
 
   for (const ring of geometry) for (const point of ring) if (polygonIntersectsBufferedPoint(query, point, reach)) return true
@@ -208,39 +222,40 @@ export const polygonIntersectsBufferedPoint = (query: QueryGeometry, point: Poin
 }
 
 /** Two polygons (or a point and a polygon) overlap. */
-const polygonsIntersect = (a: QueryGeometry, b: readonly Point[]): boolean => {
-  if (a.some(point => b.length >= 3 && pointInRing(point, b))) return true
+const polygonsIntersect = (first: QueryGeometry, second: readonly Point[]): boolean => {
+  if (first.some(point => second.length >= 3 && pointInRing(point, second))) return true
 
-  if (a.length >= 3 && b.some(point => pointInRing(point, a))) return true
+  if (first.length >= 3 && second.some(point => pointInRing(point, first))) return true
 
-  return lineIntersectsQuery(b, a, 0, true)
+  return lineIntersectsQuery(second, first, 0, true)
 }
 
 /** Whether a line (closed when `closed`) comes within `radius` of the query: its point, or its polygon's edges. */
 const lineIntersectsQuery = (line: readonly Point[], query: QueryGeometry, radius: number, closed: boolean): boolean => {
-  const radiusSquared = radius * radius
   const segments = closed ? line.length : line.length - 1
 
   if (line.length === 1) return polygonIntersectsBufferedPoint(query, line[0]!, radius)
 
   for (let index = 0; index < segments; index++) {
-    const a = line[index]!
-    const b = line[(index + 1) % line.length]!
+    if (segmentIntersectsQuery(line[index]!, line[(index + 1) % line.length]!, query, radius)) return true
+  }
 
-    if (query.length === 1) {
-      if (pointToSegmentDistanceSquared(query[0]!, a, b) <= radiusSquared) return true
+  return false
+}
 
-      continue
-    }
+/** Whether a segment comes within `radius` of the query: its point, or its polygon's edges. */
+const segmentIntersectsQuery = (start: Point, end: Point, query: QueryGeometry, radius: number): boolean => {
+  const radiusSquared = radius * radius
 
-    for (let edge = 0; edge < query.length; edge++) {
-      const c = query[edge]!
-      const d = query[(edge + 1) % query.length]!
+  if (query.length === 1) return pointToSegmentDistanceSquared(query[0]!, start, end) <= radiusSquared
 
-      if (segmentsIntersect(a, b, c, d)) return true
+  for (let edge = 0; edge < query.length; edge++) {
+    const edgeStart = query[edge]!
+    const edgeEnd = query[(edge + 1) % query.length]!
 
-      if (radius > 0 && segmentToSegmentDistanceSquared(a, b, c, d) <= radiusSquared) return true
-    }
+    if (segmentsIntersect(start, end, edgeStart, edgeEnd)) return true
+
+    if (radius > 0 && segmentToSegmentDistanceSquared(start, end, edgeStart, edgeEnd) <= radiusSquared) return true
   }
 
   return false
@@ -259,55 +274,75 @@ const pointInRing = (point: Point, ring: readonly Point[]): boolean => {
   let inside = false
 
   for (let index = 0, previous = ring.length - 1; index < ring.length; previous = index++) {
-    const a = ring[index]!
-    const b = ring[previous]!
+    const current = ring[index]!
+    const before = ring[previous]!
 
-    if (a.y > point.y !== b.y > point.y && point.x < ((b.x - a.x) * (point.y - a.y)) / (b.y - a.y) + a.x) inside = !inside
+    if (current.y > point.y !== before.y > point.y && point.x < ((before.x - current.x) * (point.y - current.y)) / (before.y - current.y) + current.x) {
+      inside = !inside
+    }
   }
 
   return inside
 }
 
-const distanceSquared = (a: Point, b: Point): number => {
-  return (a.x - b.x) ** 2 + (a.y - b.y) ** 2
+const distanceSquared = (first: Point, second: Point): number => {
+  return (first.x - second.x) ** 2 + (first.y - second.y) ** 2
 }
 
-const pointToSegmentDistanceSquared = (point: Point, a: Point, b: Point): number => {
-  const dx = b.x - a.x
-  const dy = b.y - a.y
+const pointToSegmentDistanceSquared = (point: Point, start: Point, end: Point): number => {
+  const dx = end.x - start.x
+  const dy = end.y - start.y
   const lengthSquared = dx * dx + dy * dy
-  const t = lengthSquared === 0 ? 0 : Math.max(0, Math.min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / lengthSquared))
+  const parameter = lengthSquared === 0 ? 0 : Math.max(0, Math.min(1, ((point.x - start.x) * dx + (point.y - start.y) * dy) / lengthSquared))
 
-  return (point.x - a.x - t * dx) ** 2 + (point.y - a.y - t * dy) ** 2
+  return (point.x - start.x - parameter * dx) ** 2 + (point.y - start.y - parameter * dy) ** 2
 }
 
-const segmentToSegmentDistanceSquared = (a: Point, b: Point, c: Point, d: Point): number => {
-  if (segmentsIntersect(a, b, c, d)) return 0
+const segmentToSegmentDistanceSquared = (start: Point, end: Point, otherStart: Point, otherEnd: Point): number => {
+  if (segmentsIntersect(start, end, otherStart, otherEnd)) return 0
 
   return Math.min(
-    pointToSegmentDistanceSquared(a, c, d),
-    pointToSegmentDistanceSquared(b, c, d),
-    pointToSegmentDistanceSquared(c, a, b),
-    pointToSegmentDistanceSquared(d, a, b),
+    pointToSegmentDistanceSquared(start, otherStart, otherEnd),
+    pointToSegmentDistanceSquared(end, otherStart, otherEnd),
+    pointToSegmentDistanceSquared(otherStart, start, end),
+    pointToSegmentDistanceSquared(otherEnd, start, end),
   )
 }
 
-const cross = (origin: Point, a: Point, b: Point): number => {
-  return (a.x - origin.x) * (b.y - origin.y) - (a.y - origin.y) * (b.x - origin.x)
+const cross = (origin: Point, first: Point, second: Point): number => {
+  return (first.x - origin.x) * (second.y - origin.y) - (first.y - origin.y) * (second.x - origin.x)
 }
 
-const segmentsIntersect = (a: Point, b: Point, c: Point, d: Point): boolean => {
-  const d1 = cross(c, d, a)
-  const d2 = cross(c, d, b)
-  const d3 = cross(a, b, c)
-  const d4 = cross(a, b, d)
+/** Whether two cross products have strictly opposite signs: the points lie on either side of the line. */
+const opposite = (first: number, second: number): boolean => (first > 0 && second < 0) || (first < 0 && second > 0)
 
-  if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) return true
+/** Whether `point`, known to be on the line through the segment, lies within it. */
+const onSegment = (start: Point, end: Point, point: Point): boolean =>
+  Math.min(start.x, end.x) <= point.x && point.x <= Math.max(start.x, end.x) && Math.min(start.y, end.y) <= point.y && point.y <= Math.max(start.y, end.y)
 
-  const onSegment = (p: Point, q: Point, r: Point) =>
-    Math.min(p.x, q.x) <= r.x && r.x <= Math.max(p.x, q.x) && Math.min(p.y, q.y) <= r.y && r.y <= Math.max(p.y, q.y)
+const segmentsIntersect = (start: Point, end: Point, otherStart: Point, otherEnd: Point): boolean => {
+  const startSide = cross(otherStart, otherEnd, start)
+  const endSide = cross(otherStart, otherEnd, end)
+  const otherStartSide = cross(start, end, otherStart)
+  const otherEndSide = cross(start, end, otherEnd)
 
-  return (d1 === 0 && onSegment(c, d, a)) || (d2 === 0 && onSegment(c, d, b)) || (d3 === 0 && onSegment(a, b, c)) || (d4 === 0 && onSegment(a, b, d))
+  if (opposite(startSide, endSide) && opposite(otherStartSide, otherEndSide)) return true
+
+  return (
+    (startSide === 0 && onSegment(otherStart, otherEnd, start)) ||
+    (endSide === 0 && onSegment(otherStart, otherEnd, end)) ||
+    (otherStartSide === 0 && onSegment(start, end, otherStart)) ||
+    (otherEndSide === 0 && onSegment(start, end, otherEnd))
+  )
+}
+
+/** The unit normal to the right of the direction from `from` to `to`, with y down. */
+const rightNormal = (from: Point, to: Point): Point => {
+  const dx = to.x - from.x
+  const dy = to.y - from.y
+  const length = Math.hypot(dx, dy) || 1
+
+  return { x: -dy / length, y: dx / length }
 }
 
 /**
@@ -321,16 +356,8 @@ export const offsetLine = (line: readonly Point[], offset: number): Point[] => {
     const point = line[index]!
     const previous = line[index - 1]
     const next = line[index + 1]
-    const normal = (a: Point, b: Point) => {
-      const dx = b.x - a.x
-      const dy = b.y - a.y
-      const length = Math.hypot(dx, dy) || 1
-
-      // Right of the direction, with y down
-      return { x: -dy / length, y: dx / length }
-    }
-    const before = previous === undefined ? null : normal(previous, point)
-    const after = next === undefined ? null : normal(point, next)
+    const before = previous === undefined ? null : rightNormal(previous, point)
+    const after = next === undefined ? null : rightNormal(point, next)
     let x = (before?.x ?? 0) + (after?.x ?? 0)
     let y = (before?.y ?? 0) + (after?.y ?? 0)
     const length = Math.hypot(x, y)
@@ -365,29 +392,34 @@ export const clipQueryToTile = (query: QueryGeometry): Point[] => {
   }
 
   let output: Point[] = [...query]
-  const edges: Array<[(point: Point) => boolean, (a: Point, b: Point) => Point]> = [
-    [point => point.x >= 0, (a, b) => ({ x: 0, y: a.y + ((b.y - a.y) * (0 - a.x)) / (b.x - a.x) })],
-    [point => point.x <= TILE_EXTENT, (a, b) => ({ x: TILE_EXTENT, y: a.y + ((b.y - a.y) * (TILE_EXTENT - a.x)) / (b.x - a.x) })],
-    [point => point.y >= 0, (a, b) => ({ x: a.x + ((b.x - a.x) * (0 - a.y)) / (b.y - a.y), y: 0 })],
-    [point => point.y <= TILE_EXTENT, (a, b) => ({ x: a.x + ((b.x - a.x) * (TILE_EXTENT - a.y)) / (b.y - a.y), y: TILE_EXTENT })],
+  const edges: Array<[(point: Point) => boolean, (from: Point, to: Point) => Point]> = [
+    [point => point.x >= 0, (from, to) => ({ x: 0, y: from.y + ((to.y - from.y) * (0 - from.x)) / (to.x - from.x) })],
+    [point => point.x <= TILE_EXTENT, (from, to) => ({ x: TILE_EXTENT, y: from.y + ((to.y - from.y) * (TILE_EXTENT - from.x)) / (to.x - from.x) })],
+    [point => point.y >= 0, (from, to) => ({ x: from.x + ((to.x - from.x) * (0 - from.y)) / (to.y - from.y), y: 0 })],
+    [point => point.y <= TILE_EXTENT, (from, to) => ({ x: from.x + ((to.x - from.x) * (TILE_EXTENT - from.y)) / (to.y - from.y), y: TILE_EXTENT })],
   ]
 
   for (const [inside, intersect] of edges) {
-    const input = output
-
-    output = []
-    for (let index = 0; index < input.length; index++) {
-      const current = input[index]!
-      const previous = input[(index + input.length - 1) % input.length]!
-
-      if (inside(current)) {
-        if (!inside(previous)) output.push(intersect(previous, current))
-
-        output.push(current)
-      } else if (inside(previous)) output.push(intersect(previous, current))
-    }
-
+    output = clipToEdge(output, inside, intersect)
     if (output.length === 0) return []
+  }
+
+  return output
+}
+
+/** One Sutherland–Hodgman step: the polygon on the inside of one edge. */
+const clipToEdge = (input: readonly Point[], inside: (point: Point) => boolean, intersect: (from: Point, to: Point) => Point): Point[] => {
+  const output: Point[] = []
+
+  for (let index = 0; index < input.length; index++) {
+    const current = input[index]!
+    const previous = input[(index + input.length - 1) % input.length]!
+
+    if (inside(current)) {
+      if (!inside(previous)) output.push(intersect(previous, current))
+
+      output.push(current)
+    } else if (inside(previous)) output.push(intersect(previous, current))
   }
 
   return output

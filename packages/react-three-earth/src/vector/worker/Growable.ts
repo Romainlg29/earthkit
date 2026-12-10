@@ -1,8 +1,8 @@
 /** A growable typed array: pushes write in place, `toArray` copies out the filled part. */
-export class Growable<T extends Float64Array | Float32Array | Int8Array | Uint8Array | Uint16Array | Uint32Array> {
-  array: T
+export class Growable<Values extends Float64Array | Float32Array | Int8Array | Uint8Array | Uint16Array | Uint32Array> {
+  array: Values
   length = 0
-  constructor(protected readonly create: (size: number) => T) {
+  constructor(protected readonly create: (size: number) => Values) {
     this.array = create(1024)
   }
 
@@ -15,33 +15,33 @@ export class Growable<T extends Float64Array | Float32Array | Int8Array | Uint8A
     this.array = next
   }
 
-  push1(a: number): void {
+  push1(first: number): void {
     this.reserve(1)
-    this.array[this.length++] = a
+    this.array[this.length++] = first
   }
 
-  push2(a: number, b: number): void {
+  push2(first: number, second: number): void {
     this.reserve(2)
-    this.array[this.length++] = a
-    this.array[this.length++] = b
+    this.array[this.length++] = first
+    this.array[this.length++] = second
   }
 
-  push3(a: number, b: number, c: number): void {
+  push3(first: number, second: number, third: number): void {
     this.reserve(3)
-    this.array[this.length++] = a
-    this.array[this.length++] = b
-    this.array[this.length++] = c
+    this.array[this.length++] = first
+    this.array[this.length++] = second
+    this.array[this.length++] = third
   }
 
-  push4(a: number, b: number, c: number, d: number): void {
+  push4(first: number, second: number, third: number, fourth: number): void {
     this.reserve(4)
-    this.array[this.length++] = a
-    this.array[this.length++] = b
-    this.array[this.length++] = c
-    this.array[this.length++] = d
+    this.array[this.length++] = first
+    this.array[this.length++] = second
+    this.array[this.length++] = third
+    this.array[this.length++] = fourth
   }
 
-  toArray(): T {
-    return this.array.slice(0, this.length) as T
+  toArray(): Values {
+    return this.array.slice(0, this.length) as Values
   }
 }

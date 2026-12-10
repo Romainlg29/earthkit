@@ -2,6 +2,12 @@ import { PMTiles, TileType } from 'pmtiles'
 
 import type { ResourceKind } from './types.js'
 
+/** How a tile is fetched: `signal` aborts it, `revalidate` asks the server again past the HTTP cache. */
+export interface TileLoadOptions {
+  signal?: AbortSignal
+  revalidate?: boolean
+}
+
 /** Fetches the raw (decompressed) bytes of the tiles of one style source: vector tiles, or raster images. */
 export interface VectorTileFetcher {
   /** The attribution in the source's TileJSON or PMTiles metadata, when it has one. */
@@ -18,7 +24,7 @@ export interface VectorTileFetcher {
    * Null for a tile that does not exist (404, or empty). `revalidate` bypasses the browser's HTTP cache
    * freshness (`cache: 'no-cache'`): the server is asked again, and answers 304 if the tile did not change.
    */
-  fetchTile(x: number, y: number, z: number, signal?: AbortSignal, revalidate?: boolean): Promise<Uint8Array | null>
+  fetchTile(x: number, y: number, z: number, options?: TileLoadOptions): Promise<Uint8Array | null>
   /** Forgets what the fetcher caches itself (a PMTiles archive's header and directories). */
   invalidate?(): void
 }
@@ -84,7 +90,10 @@ export const createVectorTileFetcher = async (source: VectorSourceSpecification,
 
     if (!response.ok) throw new Error(`MapStyleSource: TileJSON ${tileJsonUrl} answered ${response.status}.`)
 
-    specification = { ...(await response.json()), ...withoutUndefined({ minzoom: source.minzoom, maxzoom: source.maxzoom, scheme: source.scheme }) }
+    specification = {
+      ...((await response.json()) as VectorSourceSpecification),
+      ...withoutUndefined({ minzoom: source.minzoom, maxzoom: source.maxzoom, scheme: source.scheme }),
+    }
     baseUrl = tileJsonUrl
   }
 
@@ -95,10 +104,12 @@ export const createVectorTileFetcher = async (source: VectorSourceSpecification,
   }
 
   const fetcher = new XYZFetcher(
-    templates.map(template => resolveTemplate(template, baseUrl)),
-    specification.minzoom ?? 0,
-    specification.maxzoom ?? 22,
-    specification.scheme === 'tms',
+    {
+      templates: templates.map(template => resolveTemplate(template, baseUrl)),
+      minimumZoom: specification.minzoom ?? 0,
+      maximumZoom: specification.maxzoom ?? 22,
+      tms: specification.scheme === 'tms',
+    },
     context,
   )
   // The style's own `attribution` on the source wins over the TileJSON's
@@ -115,7 +126,7 @@ export const createVectorTileFetcher = async (source: VectorSourceSpecification,
 const copySourceMetadata = (fetcher: VectorTileFetcher, source: VectorSourceSpecification, tileJson: Partial<VectorSourceSpecification>): void => {
   const bounds = source.bounds ?? tileJson.bounds
 
-  if (Array.isArray(bounds) && bounds.length === 4 && bounds.every(Number.isFinite)) fetcher.bounds = [...bounds]
+  if (Array.isArray(bounds) && bounds.length === 4 && bounds.every(value => Number.isFinite(value))) fetcher.bounds = [...bounds]
 
   const tileSize = source.tileSize ?? tileJson.tileSize
 
@@ -126,8 +137,8 @@ const copySourceMetadata = (fetcher: VectorTileFetcher, source: VectorSourceSpec
   if (typeof encoding === 'string') fetcher.encoding = encoding
 }
 
-const withoutUndefined = <T extends object>(value: T): Partial<T> => {
-  return Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== undefined)) as Partial<T>
+const withoutUndefined = <Value extends object>(value: Value): Partial<Value> => {
+  return Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== undefined)) as Partial<Value>
 }
 
 /** Resolves a URL against a base, keeping `{z}`-style placeholders intact. */
@@ -142,17 +153,32 @@ export const resolveUrl = (url: string, baseUrl: string): string => {
   return new URL(url, baseUrl).href
 }
 
+/** What an `XYZFetcher` serves: its URL templates, zoom range and row order. */
+export interface XYZFetcherOptions {
+  templates: string[]
+  minimumZoom: number
+  maximumZoom: number
+  /** Rows counted from the south (`scheme: 'tms'`). */
+  tms: boolean
+}
+
 /** XYZ (or TMS) URL templates, served in turn across `tiles` entries. */
 export class XYZFetcher implements VectorTileFetcher {
   attribution?: string
+  readonly minimumZoom: number
+  readonly maximumZoom: number
+  protected readonly templates: string[]
+  protected readonly tms: boolean
 
   constructor(
-    protected readonly templates: string[],
-    readonly minimumZoom: number,
-    readonly maximumZoom: number,
-    protected readonly tms: boolean,
+    options: XYZFetcherOptions,
     protected readonly context: FetcherContext,
-  ) {}
+  ) {
+    this.templates = options.templates
+    this.minimumZoom = options.minimumZoom
+    this.maximumZoom = options.maximumZoom
+    this.tms = options.tms
+  }
 
   /** Fills `{z}`, `{x}`, `{y}`, `{-y}` (the TMS row), `{quadkey}` and `{bbox-epsg-3857}` (WMS), as MapLibre does. */
   getUrl(x: number, y: number, z: number): string {
@@ -168,7 +194,7 @@ export class XYZFetcher implements VectorTileFetcher {
       .replaceAll('{bbox-epsg-3857}', () => mercatorBoundingBox(x, y, z).join(','))
   }
 
-  async fetchTile(x: number, y: number, z: number, signal?: AbortSignal, revalidate = false): Promise<Uint8Array | null> {
+  async fetchTile(x: number, y: number, z: number, { signal, revalidate = false }: TileLoadOptions = {}): Promise<Uint8Array | null> {
     const init: RequestInit = { headers: this.context.requestHeaders, signal, ...(revalidate ? { cache: 'no-cache' as const } : {}) }
     const response = await this.context.fetch(this.getUrl(x, y, z), init, 'Tile')
 
@@ -235,10 +261,9 @@ export class PMTilesFetcher implements VectorTileFetcher {
 
   /** `raster`: the archive must hold images (PNG, JPEG, WebP or AVIF) instead of vector tiles. */
   static async create(url: string, context: FetcherContext, readAttribution = false, raster = false): Promise<PMTilesFetcher> {
-    // Once invalidated, the archive may have been replaced: range requests skip the HTTP cache's freshness.
-    // pmtiles caches the header and directories but not the JSON metadata. The first read (offset 0, 16 KiB) almost
-    // always holds the metadata too, so later ranges inside it are answered from these bytes (`firstBytes`) instead of
-    // the network. `invalidate` forgets them.
+    // Once invalidated, range requests skip the HTTP cache's freshness. pmtiles does not cache the JSON metadata, which
+    // the first read (offset 0, 16 KiB) almost always holds: later ranges inside it are answered from those bytes
+    // (`firstBytes`, forgotten by `invalidate`) instead of the network.
     const options: PMTilesFetcherState = { revalidate: false, firstBytes: undefined, generation: 0 }
     const archive = new PMTiles({
       getKey: () => url,
@@ -304,8 +329,8 @@ export class PMTilesFetcher implements VectorTileFetcher {
     this.archive = new PMTiles(this.archive.source)
   }
 
-  async fetchTile(x: number, y: number, z: number, signal?: AbortSignal): Promise<Uint8Array | null> {
-    const response = await this.archive.getZxy(z, x, y, signal)
+  async fetchTile(x: number, y: number, z: number, options?: TileLoadOptions): Promise<Uint8Array | null> {
+    const response = await this.archive.getZxy(z, x, y, options?.signal)
 
     if (response === undefined || response.data.byteLength === 0) return null
 

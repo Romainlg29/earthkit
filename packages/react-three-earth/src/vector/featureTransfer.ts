@@ -36,23 +36,23 @@ const standIn = (data: unknown, transfers: FeatureTransfer[], nextTransfer: () =
 
 /** The commands with every GeoJSON `data` mapped (a copy where one changed; the caller's objects stay as they are). */
 export const mapCommandGeoJsonData = (commands: readonly StyleCommand[], map: DataMapper): StyleCommand[] => {
-  return commands.map(command => {
-    switch (command.command) {
-      case 'setGeoJSONSourceData': {
-        const data = map(command.args[1])
+  return commands.map(command => mapCommandData(command, map))
+}
 
-        return data === command.args[1] ? command : { command: command.command, args: [command.args[0], data as never] }
-      }
-      case 'addSource':
-      case 'setSource': {
-        const source = mapSourceData(command.args[1], map)
+const mapCommandData = (command: StyleCommand, map: DataMapper): StyleCommand => {
+  if (command.command === 'setGeoJSONSourceData') {
+    const data = map(command.args[1])
 
-        return source === command.args[1] ? command : { command: command.command, args: [command.args[0], source as object] }
-      }
-      default:
-        return command
-    }
-  })
+    return data === command.args[1] ? command : { command: command.command, args: [command.args[0], data as never] }
+  }
+
+  if (command.command === 'addSource' || command.command === 'setSource') {
+    const source = mapSourceData(command.args[1], map)
+
+    return source === command.args[1] ? command : { command: command.command, args: [command.args[0], source as object] }
+  }
+
+  return command
 }
 
 /** The style document with every GeoJSON source's `data` mapped (a copy where one changed). */
@@ -61,18 +61,15 @@ export const mapStyleGeoJsonData = (style: unknown, map: DataMapper): unknown =>
 
   if (typeof sources !== 'object' || sources === null) return style
 
-  let mapped: Record<string, unknown> | null = null
+  const changed = new Map<string, unknown>()
 
   for (const [id, source] of Object.entries(sources)) {
     const next = mapSourceData(source, map)
 
-    if (next === source) continue
-
-    mapped ??= { ...sources }
-    mapped[id] = next
+    if (next !== source) changed.set(id, next)
   }
 
-  return mapped === null ? style : { ...(style as object), sources: mapped }
+  return changed.size === 0 ? style : { ...(style as object), sources: { ...sources, ...Object.fromEntries(changed) } }
 }
 
 const mapSourceData = (source: unknown, map: DataMapper): unknown => {
@@ -85,11 +82,11 @@ const mapSourceData = (source: unknown, map: DataMapper): unknown => {
 }
 
 /** Main thread: the commands with their large collections as stand-ins, and the features to send first. */
-export const splitLargeCollections = <T>(
-  value: T,
-  mapValue: (value: T, map: DataMapper) => T,
+export const splitLargeCollections = <Value>(
+  value: Value,
+  mapValue: (value: Value, map: DataMapper) => Value,
   nextTransfer: () => number,
-): { value: T; transfers: FeatureTransfer[] } => {
+): { value: Value; transfers: FeatureTransfer[] } => {
   const transfers: FeatureTransfer[] = []
   const mapped = mapValue(value, data => standIn(data, transfers, nextTransfer))
 

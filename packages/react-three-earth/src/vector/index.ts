@@ -1,4 +1,4 @@
-export { MAXIMUM_SOURCE_QUERY_TILES, MapStyleOverlay, type MapStyleOverlayOptions } from './MapStyleOverlay.js'
+export { MAXIMUM_SOURCE_QUERY_TILES, MapStyleOverlay, type MapStyleOverlayOptions, type RegionContents } from './MapStyleOverlay.js'
 export { createVectorTileWorker } from './MapStyleBackend.js'
 export { MapStyle, type MapStyleEventMap, type MapStyleOptions, type ProtocolLoader, type ProtocolRequest, type TransformRequest } from './MapStyle.js'
 export { StyleLayer, type CustomStyleLayerOptions, type StyleLayerOptions } from './StyleLayer.js'

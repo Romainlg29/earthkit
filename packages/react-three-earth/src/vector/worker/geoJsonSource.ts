@@ -1,62 +1,28 @@
-import { createExpression, featureFilter, type FeatureFilter, type StyleExpression } from '@maplibre/maplibre-gl-style-spec'
+import type { FeatureFilter } from '@maplibre/maplibre-gl-style-spec'
 import type { Feature, GeoJSON } from 'geojson'
 import GeoJSONVT, { type LegacyFeature } from 'geojson-vt'
 import Supercluster from 'supercluster'
 
+import { applyGeoJsonDiff, featureRectangles, geoJsonFeatureId, toFeatures, type GeoJsonFeatureId, type GeoJsonSourceDiff } from './geoJsonData.js'
 import {
-  applyGeoJsonDiff,
-  boundsRectangles,
-  featureRectangles,
-  geoJsonBounds,
-  geoJsonFeatureId,
-  toFeatures,
-  type GeoJsonFeatureId,
-  type GeoJsonSourceDiff,
-} from './geoJsonData.js'
+  boxOf,
+  clusterablePoints,
+  compileClusterProperties,
+  compileFilter,
+  GEOJSON_LAYER,
+  GeoJsonTile,
+  resolveOptions,
+  UNITS_PER_PIXEL,
+  type GeoJsonSourceSpecification,
+  type ResolvedOptions,
+  type TileEntry,
+} from './geoJsonTiles.js'
 import type { MercatorRectangle } from './rectangles.js'
-import type { Point } from './ShapeBuilder.js'
-import {
-  tileFeatureGeometry,
-  type TileSourceSpecification,
-  type VectorTileFeatureLike,
-  type VectorTileLayerLike,
-  type VectorTileLike,
-  type VectorTileProvider,
-  type VectorTileProviderFactory,
-} from './tileProviders.js'
+import type { VectorTileLike, VectorTileProvider, VectorTileProviderFactory } from './tileProviders.js'
 import { resolveUrl, type FetcherContext } from './tileSources.js'
 import { TILE_EXTENT, TILE_SIZE_PIXELS, type GeoJsonSourceQuery } from './types.js'
 
-/** The name of the one layer of a GeoJSON source's tiles (MapLibre's, so `['get', …]` code ports as it is). */
-export const GEOJSON_LAYER = '_geojsonTileLayer'
-
-/** A `geojson` style source, as MapLibre defines it. */
-export interface GeoJsonSourceSpecification extends TileSourceSpecification {
-  type: 'geojson'
-  /** GeoJSON, or a URL (relative to the style) that answers GeoJSON. */
-  data?: GeoJSON | string
-  maxzoom?: number
-  buffer?: number
-  tolerance?: number
-  cluster?: boolean
-  clusterRadius?: number
-  clusterMaxZoom?: number
-  clusterMinPoints?: number
-  /** `{ name: [operator or reduce expression, map expression] }`, as in MapLibre. */
-  clusterProperties?: Record<string, [unknown, unknown]>
-  lineMetrics?: boolean
-  generateId?: boolean
-  promoteId?: string
-  filter?: unknown
-  /**
-   * Ids of features left out of the tiles while they stay in the data (an editor draws them itself meanwhile).
-   * An earthkit runtime extension, not in MapLibre's specification: `GeoJsonSource.setHiddenFeatureIds` sets it.
-   */
-  hiddenFeatureIds?: GeoJsonFeatureId[]
-}
-
-/** Map pixels per tile unit: GeoJSON options in pixels are multiplied by this. */
-const UNITS_PER_PIXEL = TILE_EXTENT / TILE_SIZE_PIXELS
+export { GEOJSON_LAYER, type GeoJsonSourceSpecification } from './geoJsonTiles.js'
 
 /** A change of a GeoJSON source's data: where its tiles changed. */
 export interface GeoJsonDataChange {
@@ -64,41 +30,6 @@ export interface GeoJsonDataChange {
   rectangles: MercatorRectangle[] | null
   /** How far beyond a tile its data reaches (the tile buffer), in tiles: widens `rectangles` per zoom. */
   marginTiles: number
-}
-
-/** The options of a GeoJSON source, with MapLibre's defaults. */
-interface ResolvedOptions {
-  maximumZoom: number
-  bufferPixels: number
-  tolerancePixels: number
-  cluster: boolean
-  clusterRadiusPixels: number
-  clusterMaximumZoom: number
-  clusterMinimumPoints: number
-  clusterProperties: Record<string, [unknown, unknown]> | undefined
-  lineMetrics: boolean
-  generateId: boolean
-  promoteId: string | undefined
-  filter: unknown
-}
-
-const resolveOptions = (source: GeoJsonSourceSpecification): ResolvedOptions => {
-  const maximumZoom = Math.min(Math.max(source.maxzoom ?? 18, 0), 24)
-
-  return {
-    maximumZoom,
-    bufferPixels: source.buffer ?? 128,
-    tolerancePixels: source.tolerance ?? 0.375,
-    cluster: source.cluster === true,
-    clusterRadiusPixels: source.clusterRadius ?? 50,
-    clusterMaximumZoom: Math.min(source.clusterMaxZoom ?? maximumZoom - 1, maximumZoom - 1),
-    clusterMinimumPoints: Math.max(2, source.clusterMinPoints ?? 2),
-    clusterProperties: source.clusterProperties,
-    lineMetrics: source.lineMetrics === true,
-    generateId: source.generateId === true,
-    promoteId: typeof source.promoteId === 'string' ? source.promoteId : undefined,
-    filter: source.filter,
-  }
 }
 
 /** The tile index of one data set: geojson-vt for shapes, supercluster for clustered points. */
@@ -110,12 +41,6 @@ interface TileIndex {
 interface FeatureCut {
   index: TileIndex
   drawn: readonly Feature[]
-}
-
-/** A tile feature, with the id its tile gives it. */
-interface TileEntry {
-  feature: LegacyFeature
-  id: unknown
 }
 
 /**
@@ -223,24 +148,26 @@ export class GeoJsonTileSource implements VectorTileProvider {
    * new data lie when points are clustered (a cluster moves with any of its points).
    */
   updateData(diff: GeoJsonSourceDiff): Promise<GeoJsonDataChange> {
-    return this.enqueue(async () => {
-      if (this.options.cluster) {
-        const before = this.drawnFeatures(this.features)
+    return this.enqueue(() => Promise.resolve(this.applyDiff(diff)))
+  }
 
-        this.buildIndex(applyGeoJsonDiff(this.features, diff, this.options.promoteId, this.sourceId).features)
+  protected applyDiff(diff: GeoJsonSourceDiff): GeoJsonDataChange {
+    if (this.options.cluster) {
+      const before = this.drawnFeatures(this.features)
 
-        return { rectangles: [...boxOf(before), ...boxOf(this.drawnFeatures(this.features))], marginTiles: this.marginTiles }
-      }
+      this.buildIndex(applyGeoJsonDiff(this.features, diff, this.options.promoteId, this.sourceId).features)
 
-      const applied = applyGeoJsonDiff(this.features, diff, this.options.promoteId, this.sourceId)
+      return { rectangles: [...boxOf(before), ...boxOf(this.drawnFeatures(this.features))], marginTiles: this.marginTiles }
+    }
 
-      this.features = applied.features
-      const rebuilt = this.applyToOverlay(applied.before, applied.after, diff.removeAll === true)
+    const applied = applyGeoJsonDiff(this.features, diff, this.options.promoteId, this.sourceId)
 
-      if (rebuilt !== false) return { rectangles: rebuilt, marginTiles: this.marginTiles }
+    this.features = applied.features
+    const rebuilt = this.applyToOverlay(applied.before, applied.after, diff.removeAll === true)
 
-      return { rectangles: featureRectangles([...this.drawnFeatures(applied.before), ...this.drawnFeatures(applied.after)]), marginTiles: this.marginTiles }
-    })
+    if (rebuilt !== false) return { rectangles: rebuilt, marginTiles: this.marginTiles }
+
+    return { rectangles: featureRectangles([...this.drawnFeatures(applied.before), ...this.drawnFeatures(applied.after)]), marginTiles: this.marginTiles }
   }
 
   /**
@@ -250,6 +177,29 @@ export class GeoJsonTileSource implements VectorTileProvider {
    * `generateId`, whose ids all move), else false.
    */
   protected applyToOverlay(before: readonly Feature[], after: readonly Feature[], removedAll: boolean): MercatorRectangle[] | null | false {
+    this.supersede(before, after)
+
+    const baseSize = this.base?.drawn.length ?? 0
+
+    // Removed features count too: their versions still weigh on the base until it is cut again.
+    if (removedAll || this.superseded.size > Math.max(MINIMUM_REBUILD_FEATURES, baseSize * OVERLAY_REBUILD_SHARE)) {
+      const changed =
+        this.options.generateId || removedAll ? null : [...this.overlay.values(), ...(this.base?.drawn ?? []).filter(feature => this.isSuperseded(feature))]
+
+      this.buildIndex(this.features)
+
+      return changed === null ? null : featureRectangles(changed)
+    }
+
+    const drawn = this.drawnFeatures([...this.overlay.values()])
+
+    this.overlayCut = drawn.length === 0 ? null : { index: this.cut(drawn), drawn }
+
+    return false
+  }
+
+  /** Marks the changed features' base versions out of date, and puts their new versions in the overlay. */
+  protected supersede(before: readonly Feature[], after: readonly Feature[]): void {
     const promoteId = this.options.promoteId
 
     // Changes before additions: a replaced feature is removed, then added back as it is now.
@@ -271,24 +221,6 @@ export class GeoJsonTileSource implements VectorTileProvider {
       this.overlay.set(id, feature)
       if (this.options.generateId && !this.overlayTileIds.has(id)) this.overlayTileIds.set(id, this.baseIndexOf(id) ?? this.nextOverlayTileId++)
     }
-
-    const baseSize = this.base?.drawn.length ?? 0
-
-    // Removed features count too: their versions still weigh on the base until it is cut again.
-    if (removedAll || this.superseded.size > Math.max(MINIMUM_REBUILD_FEATURES, baseSize * OVERLAY_REBUILD_SHARE)) {
-      const changed =
-        this.options.generateId || removedAll ? null : [...this.overlay.values(), ...(this.base?.drawn ?? []).filter(feature => this.isSuperseded(feature))]
-
-      this.buildIndex(this.features)
-
-      return changed === null ? null : featureRectangles(changed)
-    }
-
-    const drawn = this.drawnFeatures([...this.overlay.values()])
-
-    this.overlayCut = drawn.length === 0 ? null : { index: this.cut(drawn), drawn }
-
-    return false
   }
 
   protected isSuperseded(feature: Feature): boolean {
@@ -319,33 +251,35 @@ export class GeoJsonTileSource implements VectorTileProvider {
    * data when points are clustered; hidden points still count in their clusters, and clusters are never hidden). Applies in order with data changes.
    */
   setHiddenFeatures(ids: readonly GeoJsonFeatureId[]): Promise<GeoJsonDataChange> {
-    return this.enqueue(async () => {
-      const next = new Set(ids)
-      const changed = new Set<GeoJsonFeatureId>()
+    return this.enqueue(() => Promise.resolve(this.applyHiddenFeatures(ids)))
+  }
 
-      for (const id of next) if (!this.hidden.has(id)) changed.add(id)
+  protected applyHiddenFeatures(ids: readonly GeoJsonFeatureId[]): GeoJsonDataChange {
+    const next = new Set(ids)
+    const changed = new Set<GeoJsonFeatureId>()
 
-      for (const id of this.hidden) if (!next.has(id)) changed.add(id)
+    for (const id of next) if (!this.hidden.has(id)) changed.add(id)
 
-      this.hidden = next
-      this.hiddenTileIds = this.tileIdsOf(next)
-      if (changed.size === 0) return { rectangles: [], marginTiles: this.marginTiles }
+    for (const id of this.hidden) if (!next.has(id)) changed.add(id)
 
-      if (this.options.cluster) return { rectangles: boxOf(this.drawnFeatures(this.features)), marginTiles: this.marginTiles }
+    this.hidden = next
+    this.hiddenTileIds = this.tileIdsOf(next)
+    if (changed.size === 0) return { rectangles: [], marginTiles: this.marginTiles }
 
-      const promoteId = this.options.promoteId
-      const touched = this.features.filter(feature => {
-        const id = geoJsonFeatureId(feature, promoteId)
+    if (this.options.cluster) return { rectangles: boxOf(this.drawnFeatures(this.features)), marginTiles: this.marginTiles }
 
-        return id !== undefined && changed.has(id)
-      })
+    const promoteId = this.options.promoteId
+    const touched = this.features.filter(feature => {
+      const id = geoJsonFeatureId(feature, promoteId)
 
-      return { rectangles: featureRectangles(this.drawnFeatures(touched)), marginTiles: this.marginTiles }
+      return id !== undefined && changed.has(id)
     })
+
+    return { rectangles: featureRectangles(this.drawnFeatures(touched)), marginTiles: this.marginTiles }
   }
 
   /** Runs data changes one after the other, in the order called. */
-  protected enqueue<T>(task: () => Promise<T>): Promise<T> {
+  protected enqueue<Result>(task: () => Promise<Result>): Promise<Result> {
     const run = this.ready.then(task)
 
     this.ready = run.then(
@@ -360,31 +294,39 @@ export class GeoJsonTileSource implements VectorTileProvider {
     await this.ready
     const entries: TileEntry[] = []
 
-    if (this.clusters !== null) {
-      for (const feature of this.clusters.getTile(z, x, y)?.features ?? []) {
-        if (this.hiddenTileIds.size === 0 || !this.isHiddenPoint(feature as LegacyFeature)) {
-          entries.push({ feature: feature as LegacyFeature, id: (feature as LegacyFeature).id })
-        }
-      }
-    } else {
-      // The base without its out-of-date and hidden features, then the changed features over it.
-      const left = (id: GeoJsonFeatureId | undefined) => id === undefined || (!this.superseded.has(id) && !this.hidden.has(id))
-      const base = this.base
-      const overlay = this.overlayCut
-
-      for (const feature of base?.index.getTile(z, x, y)?.features ?? []) if (left(this.originalId(feature, base!))) entries.push({ feature, id: feature.id })
-
-      for (const feature of overlay?.index.getTile(z, x, y)?.features ?? []) {
-        const id = this.originalId(feature, overlay!)
-
-        if (id !== undefined && this.hidden.has(id)) continue
-
-        // Generated ids stay as they were in the base, or follow on from the base's for new features: distinct and stable.
-        entries.push({ feature, id: this.options.generateId ? this.overlayTileIds.get(id!) : feature.id })
-      }
-    }
+    if (this.clusters !== null) this.collectClusterEntries(this.clusters.getTile(z, x, y)?.features ?? [], entries)
+    else this.collectShapeEntries(z, x, y, entries)
 
     return entries.length === 0 ? null : new GeoJsonTile(entries)
+  }
+
+  protected collectClusterEntries(features: readonly unknown[], entries: TileEntry[]): void {
+    for (const feature of features) {
+      if (this.hiddenTileIds.size === 0 || !this.isHiddenPoint(feature as LegacyFeature)) {
+        entries.push({ feature: feature as LegacyFeature, id: (feature as LegacyFeature).id })
+      }
+    }
+  }
+
+  /** The base without its out-of-date and hidden features, then the changed features over it. */
+  protected collectShapeEntries(z: number, x: number, y: number, entries: TileEntry[]): void {
+    const base = this.base
+    const overlay = this.overlayCut
+
+    for (const feature of base?.index.getTile(z, x, y)?.features ?? []) {
+      const id = this.originalId(feature, base!)
+
+      if (id === undefined || (!this.superseded.has(id) && !this.hidden.has(id))) entries.push({ feature, id: feature.id })
+    }
+
+    for (const feature of overlay?.index.getTile(z, x, y)?.features ?? []) {
+      const id = this.originalId(feature, overlay!)
+
+      if (id !== undefined && this.hidden.has(id)) continue
+
+      // Generated ids stay as they were in the base, or follow on from the base's for new features: distinct and stable.
+      entries.push({ feature, id: this.options.generateId ? this.overlayTileIds.get(id!) : feature.id })
+    }
   }
 
   /** The id of a cut's tile feature in the data: its `id` or `promoteId` property, or with `generateId` its feature's. */
@@ -500,7 +442,7 @@ export class GeoJsonTileSource implements VectorTileProvider {
       // With `generateId`, a point's tile id is its index, which the new data may change.
       if (options.generateId) this.hiddenTileIds = this.tileIdsOf(this.hidden)
 
-      const points = drawn.flatMap(clusterablePoints)
+      const points = drawn.flatMap(feature => clusterablePoints(feature))
       const clusters = new Supercluster({
         minZoom: 0,
         maxZoom: Math.max(options.clusterMaximumZoom, 0),
@@ -542,135 +484,3 @@ export class GeoJsonTileSource implements VectorTileProvider {
 /** Creates the provider of a `geojson` style source. */
 export const createGeoJsonTileProvider: VectorTileProviderFactory = (source, context, sourceId) =>
   GeoJsonTileSource.create(sourceId, source as GeoJsonSourceSpecification, context)
-
-/** The points supercluster indexes: a Point, or each point of a MultiPoint (with the feature's id and properties). */
-const clusterablePoints = (feature: Feature): Feature[] => {
-  const geometry = feature.geometry
-
-  if (geometry?.type === 'Point') return [feature]
-
-  if (geometry?.type !== 'MultiPoint') return []
-
-  return geometry.coordinates.map(coordinates => ({ ...feature, geometry: { type: 'Point', coordinates } }))
-}
-
-/** One rectangle (two across the antimeridian) around all the features; none when they have no coordinates. */
-const boxOf = (features: readonly Feature[]): MercatorRectangle[] => {
-  const bounds = geoJsonBounds(features)
-
-  return bounds === null ? [] : boundsRectangles(bounds)
-}
-
-const compileFilter = (filter: unknown, sourceId: string): FeatureFilter => {
-  try {
-    return featureFilter(filter as never, `sources.${sourceId}.filter`)
-  } catch (error) {
-    throw new Error(
-      `GeoJsonSource: the \`filter\` of source "${sourceId}" does not compile (${(error as Error).message}); write it as a MapLibre filter expression.`,
-      { cause: error },
-    )
-  }
-}
-
-/**
- * Supercluster's `map` and `reduce` from MapLibre's `clusterProperties`: `{ name: [operator, map expression] }`,
- * where the operator is an expression name (`'+'`, `'max'`…) applied to `['accumulated']` and `['get', name]`,
- * or a whole reduce expression.
- */
-const compileClusterProperties = (clusterProperties: Record<string, [unknown, unknown]>, sourceId: string) => {
-  const names = Object.keys(clusterProperties)
-  const mapExpressions = new Map<string, StyleExpression>()
-  const reduceExpressions = new Map<string, StyleExpression>()
-  const compile = (expression: unknown, name: string, role: string): StyleExpression => {
-    const result = createExpression(expression, `sources.${sourceId}.clusterProperties.${name}`)
-
-    if (result.result === 'error') {
-      throw new Error(
-        `GeoJsonSource: the ${role} expression of cluster property "${name}" on source "${sourceId}" does not compile (${result.value.map(error => error.message).join('; ')}).`,
-      )
-    }
-
-    return result.value
-  }
-
-  for (const name of names) {
-    const entry = clusterProperties[name]
-
-    if (!Array.isArray(entry) || entry.length !== 2) {
-      throw new Error(
-        `GeoJsonSource: cluster property "${name}" on source "${sourceId}" must be [operator, map expression], for example ['+', ['get', 'count']].`,
-      )
-    }
-
-    const [operator, map] = entry
-
-    mapExpressions.set(name, compile(map, name, 'map'))
-    reduceExpressions.set(name, compile(typeof operator === 'string' ? [operator, ['accumulated'], ['get', name]] : operator, name, 'reduce'))
-  }
-
-  const globals: { zoom: number; accumulated: unknown } = { zoom: 0, accumulated: null }
-  const feature: { properties: Record<string, unknown> } = { properties: {} }
-
-  return {
-    map: (properties: Record<string, unknown>) => {
-      feature.properties = properties
-      const mapped: Record<string, unknown> = {}
-
-      for (const name of names) mapped[name] = mapExpressions.get(name)!.evaluate(globals as never, feature as never)
-
-      return mapped
-    },
-    reduce: (accumulated: Record<string, unknown>, properties: Readonly<Record<string, unknown>>) => {
-      feature.properties = properties as Record<string, unknown>
-      for (const name of names) {
-        globals.accumulated = accumulated[name]
-        accumulated[name] = reduceExpressions.get(name)!.evaluate(globals as never, feature as never)
-      }
-    },
-  }
-}
-
-/** A geojson-vt or supercluster tile, shaped like a decoded vector tile with one layer. */
-class GeoJsonTile implements VectorTileLike {
-  readonly layers: Record<string, VectorTileLayerLike>
-  constructor(entries: TileEntry[]) {
-    // Each feature object is built on first use: processing asks for it once per style layer.
-    const features: (VectorTileFeatureLike | undefined)[] = new Array(entries.length)
-
-    this.layers = {
-      [GEOJSON_LAYER]: {
-        extent: TILE_EXTENT,
-        length: entries.length,
-        feature: index => (features[index] ??= toTileFeature(entries[index]!.feature, entries[index]!.id)),
-      },
-    }
-  }
-}
-
-const toTileFeature = (feature: LegacyFeature, id: unknown): VectorTileFeatureLike => {
-  const properties = (feature.tags ?? {}) as Record<string, number | string | boolean>
-  const loadGeometry = (): Point[][] =>
-    feature.type === 1 ? feature.geometry.map(([x, y]) => [{ x, y }]) : feature.geometry.map(ring => ring.map(([x, y]) => ({ x, y })))
-
-  return {
-    type: feature.type,
-    id: id as LegacyFeature['id'],
-    properties,
-    loadGeometry,
-    bbox: () => {
-      let [minimumX, minimumY, maximumX, maximumY] = [Infinity, Infinity, -Infinity, -Infinity]
-
-      for (const ring of loadGeometry()) {
-        for (const { x, y } of ring) {
-          minimumX = Math.min(minimumX, x)
-          minimumY = Math.min(minimumY, y)
-          maximumX = Math.max(maximumX, x)
-          maximumY = Math.max(maximumY, y)
-        }
-      }
-
-      return [minimumX, minimumY, maximumX, maximumY]
-    },
-    toGeoJSON: (x, y, z) => ({ geometry: tileFeatureGeometry(feature.type, loadGeometry(), TILE_EXTENT, x, y, z) }),
-  }
-}

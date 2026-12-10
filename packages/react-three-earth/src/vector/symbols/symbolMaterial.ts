@@ -26,6 +26,17 @@ import type { SymbolMesh } from '../worker/types.js'
 /** Labels per row of the state texture. */
 export const SYMBOL_STATE_WIDTH = 1024
 
+/** One label slot's state, filled by the caller in a reused object and copied by `SymbolStateTexture.write`. */
+export interface SymbolSlotState {
+  /** Anchor on the screen, CSS pixels. */
+  xPixels: number
+  yPixels: number
+  /** Text size / 24. */
+  scale: number
+  /** 0 hides the label. */
+  opacity: number
+}
+
 /**
  * Where each label shows this frame, one RGBA float texel per label slot: anchor on the screen (CSS pixels), scale
  * (text size / 24) and opacity (0 hides it). Written on the CPU after placement, read by the vertex shader, so a frame
@@ -99,9 +110,11 @@ export class SymbolStateTexture {
     }
   }
 
-  write(slot: number, xPixels: number, yPixels: number, scale: number, opacity: number): void {
+  /** @hot */
+  write(slot: number, state: SymbolSlotState): void {
     const offset = slot * 4
     const data = this.data
+    const { xPixels, yPixels, scale, opacity } = state
 
     // Compared as stored: float32.
     if (
@@ -232,10 +245,12 @@ const blendFillAndHalo = ({ fill, halo, distance, edge, haloEdge, smoothing }: F
 
 /** The imagery layer's `screenClip`: labels outside the part of the canvas it keeps are cut off at the line. */
 const maskToScreenClip = (material: MeshBasicNodeMaterial, clipPlane: { readonly value: Vector3 }): void => {
-  const plane = uniform(new Vector3()).onRenderUpdate((_, self) => void self.value.copy(clipPlane.value)) as unknown as Node<'vec3'>
+  const plane = uniform(new Vector3()).onRenderUpdate((_frame, self) => void self.value.copy(clipPlane.value)) as unknown as Node<'vec3'>
 
   prepareScreenClipMask(material, screenClipFactor(plane).greaterThan(0.5))
 }
+
+const UNIT_OPACITY: { readonly value: number } = { value: 1 }
 
 type SymbolPlacementInputs = {
   state: SymbolStateTexture
@@ -273,27 +288,40 @@ const placeSymbol = ({ state, glyphState, slotBase, glyphSlotBase, viewport }: S
   return { labelState, quadScale, glyphIndex, ndc }
 }
 
+/** What `createSymbolMaterial` draws from; `opacity` and `clipPlane` (its `screenClip`) are the imagery layer's. */
+export interface SymbolMaterialOptions {
+  atlas: GlyphAtlasTexture
+  imageAtlas: ImageAtlasTexture
+  state: SymbolStateTexture
+  glyphState: SymbolStateTexture
+  viewportPixels: { value: Vector2 }
+  /** Scales colours as the flat map's imagery (`ViewMorph.flatMapLuminance`), so labels keep their style colours. */
+  luminance: { value: number }
+  opacity?: { readonly value: number }
+  /** Its `shade` turns the distance into colour for text and SDF icons instead of the fill over its halo. */
+  effect?: SymbolEffectDefinition | null
+  clipPlane?: { readonly value: Vector3 }
+  compilationGroup?: BackgroundCompilationGroup | true
+}
+
 /**
  * The material of every label mesh of one style source: each glyph corner is moved to its label's anchor on the
  * screen (from the state texture) at the label's scale, or for a label along a line to its glyph's own place and
- * angle (from the glyph state texture), so the CPU never touches vertices after a tile loads. SDF text
- * with a halo, as the draped text. Drawn in the scene pass without depth test, over the terrain, so the atmosphere
- * hazes it like the ground behind it. `luminance` scales colours as the flat map's imagery (`ViewMorph.flatMapLuminance`)
- * so labels keep their style colours under the exposure; `opacity` and `clipPlane` (its `screenClip`) are the imagery layer's. With `effect`, its
- * `shade` turns the distance into colour for text and SDF icons instead of the fill over its halo.
+ * angle (from the glyph state texture), so the CPU never touches vertices after a tile loads. SDF text with a halo,
+ * as the draped text. Drawn in the scene pass without depth test, over the terrain, so the atmosphere hazes it.
  */
-export const createSymbolMaterial = (
-  atlas: GlyphAtlasTexture,
-  imageAtlas: ImageAtlasTexture,
-  state: SymbolStateTexture,
-  glyphState: SymbolStateTexture,
-  viewportPixels: { value: Vector2 },
-  luminance: { value: number },
-  opacity: { readonly value: number } = { value: 1 },
-  effect: SymbolEffectDefinition | null = null,
-  clipPlane: { readonly value: Vector3 } = { value: screenClipPlane(null) },
-  compilationGroup: BackgroundCompilationGroup | true = true,
-): MeshBasicNodeMaterial => {
+export const createSymbolMaterial = ({
+  atlas,
+  imageAtlas,
+  state,
+  glyphState,
+  viewportPixels,
+  luminance,
+  opacity = UNIT_OPACITY,
+  effect = null,
+  clipPlane,
+  compilationGroup = true,
+}: SymbolMaterialOptions): MeshBasicNodeMaterial => {
   const material = new MeshBasicNodeMaterial({ transparent: true, blending: NormalBlending, depthTest: false, depthWrite: false, side: DoubleSide })
 
   material.name = effect === null ? 'MapStyleSymbols' : `MapStyleSymbols:${effect.name}`
@@ -303,7 +331,7 @@ export const createSymbolMaterial = (
   const brightness = uniform(1).onRenderUpdate(() => luminance.value) as unknown as Node<'float'>
   const layerOpacity = uniform(1).onRenderUpdate(() => opacity.value) as unknown as Node<'float'>
 
-  maskToScreenClip(material, clipPlane)
+  maskToScreenClip(material, clipPlane ?? { value: screenClipPlane(null) })
 
   const { labelState, quadScale, glyphIndex, ndc } = placeSymbol({ state, glyphState, slotBase, glyphSlotBase, viewport })
 

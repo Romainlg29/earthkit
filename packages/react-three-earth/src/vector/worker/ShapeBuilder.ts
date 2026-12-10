@@ -1,6 +1,7 @@
 import earcut from 'earcut'
 
 import { Growable } from './Growable.js'
+import { cumulativeDistances, flattenPolygon, removeDuplicatePoints, segmentNormals, splitIntoDashes, subdivideLine } from './lineGeometry.js'
 import type { Rgba } from './styleLayers.js'
 import type { DrawGroup, PatternRectangle, ShapeMesh } from './types.js'
 
@@ -50,6 +51,21 @@ export interface LineGradient {
  */
 export type PatternMapping = { kind: 'plane'; imagePixelsPerUnit: number; originX: number; originY: number } | { kind: 'line' }
 
+/** What `addStroke` carries from one point of the line to the next. */
+interface StrokeState {
+  leftEdge: number
+  rightEdge: number
+  join: LineJoin
+  miterLimit: number
+  cap: LineCap
+  /** Distance along the line at each point, for a line pattern; null without one. */
+  distances: number[] | null
+  previousLeft: number
+  previousRight: number
+}
+
+const LINE_PATTERN_MAPPING: PatternMapping = { kind: 'line' }
+
 /** Segments per half turn for round caps, joins and circles. */
 const ROUND_SEGMENTS = 8
 /** Cosines and sines of the rim points of a circle (`addCircle`), counter-clockwise from +x. */
@@ -92,6 +108,17 @@ export class ShapeBuilder {
   protected band: { left: number; right: number; fadingEdges: FadingEdges } = { left: -1, right: 1, fadingEdges: 'both' }
   /** The local frame of the line being stroked with a pattern: image coordinates follow it. */
   protected lineFrame = { originX: 0, originY: 0, directionX: 1, directionY: 0, distance: 0, left: 0, right: 1, acrossScale: 1 }
+  /** The stroke being added: its edges' across positions, its joins, and the last pair of band vertices (-1: none). */
+  protected stroke: StrokeState = {
+    leftEdge: 0,
+    rightEdge: 0,
+    join: 'miter',
+    miterLimit: 2,
+    cap: 'butt',
+    distances: null,
+    previousLeft: -1,
+    previousRight: -1,
+  }
 
   get vertexCount(): number {
     return this.positions.length / 2
@@ -131,7 +158,7 @@ export class ShapeBuilder {
    * Draws the shapes added next with a pattern image (null: with the colour again). The colour's alpha stays
    * the pattern's opacity.
    */
-  setPattern(rectangle: PatternRectangle | null, mapping: PatternMapping = { kind: 'line' }): void {
+  setPattern(rectangle: PatternRectangle | null, mapping: PatternMapping = LINE_PATTERN_MAPPING): void {
     if (rectangle === null) {
       this.pattern = null
 
@@ -158,14 +185,7 @@ export class ShapeBuilder {
       const coordinates: number[] = []
       const holes: number[] = []
 
-      for (const ring of polygon) {
-        if (ring.length < 3) continue
-
-        if (coordinates.length > 0) holes.push(coordinates.length / 2)
-
-        for (const point of ring) coordinates.push(point.x, point.y)
-      }
-
+      flattenPolygon(polygon, coordinates, holes)
       if (coordinates.length < 6) continue
 
       const first = this.vertexCount
@@ -226,28 +246,44 @@ export class ShapeBuilder {
     if (style.gradient !== undefined) line = subdivideLine(line, style.gradient.stepUnits)
 
     const pieces = style.dashes !== undefined && style.dashes.length >= 2 && style.gradient === undefined ? splitIntoDashes(line, style.dashes) : [line]
-    const offset = style.offset ?? 0
-    const gap = style.gapWidth ?? 0
 
     for (const dash of pieces) {
       // The undashed line is free of repeated points already (a gradient's subdivision may add some).
-      const piece = dash === line && style.gradient === undefined ? line : removeDuplicatePoints(dash)
+      this.addDash(dash, dash === line && style.gradient === undefined ? line : removeDuplicatePoints(dash), style)
+    }
+  }
 
-      if (piece.length < 2) {
-        // A zero-length dash (`line-dasharray: [0, 2]` with round caps) is a dot.
-        if (piece.length === 1 && dash.length >= 2 && style.cap === 'round') {
-          this.addCircle(piece[0]!, style.width / 2, ((style.blurWidth ?? 0) * 2) / style.width)
-        }
+  /** Strokes one dash (`piece`: the dash without repeated points), or draws it as a dot when it has no length. */
+  protected addDash(dash: readonly Point[], piece: readonly Point[], style: LineStyle): void {
+    const offset = style.offset ?? 0
+    const gap = style.gapWidth ?? 0
 
-        continue
+    if (piece.length < 2) {
+      // A zero-length dash (`line-dasharray: [0, 2]` with round caps) is a dot.
+      if (piece.length === 1 && dash.length >= 2 && style.cap === 'round') {
+        this.addCircle(piece[0]!, style.width / 2, ((style.blurWidth ?? 0) * 2) / style.width)
       }
 
-      if (gap > 0) {
-        // A casing's two sides fade only at their outer edges; the edges along the gap stay sharp.
-        this.addStroke(piece, offset + gap / 2, offset + gap / 2 + style.width, style, 'right')
-        this.addStroke(piece, offset - gap / 2 - style.width, offset - gap / 2, style, 'left')
-      } else this.addStroke(piece, offset - style.width / 2, offset + style.width / 2, style)
+      return
     }
+
+    if (gap > 0) {
+      // A casing's two sides fade only at their outer edges; the edges along the gap stay sharp.
+      this.setBand(offset + gap / 2, offset + gap / 2 + style.width, 'right')
+      this.addStroke(piece, style)
+      this.setBand(offset - gap / 2 - style.width, offset - gap / 2, 'left')
+    } else {
+      this.setBand(offset - style.width / 2, offset + style.width / 2, 'both')
+    }
+
+    this.addStroke(piece, style)
+  }
+
+  /** The band `addStroke` strokes next: signed distances right of the line (`left < right`), and which edges fade. */
+  protected setBand(left: number, right: number, fadingEdges: FadingEdges): void {
+    this.band.left = left
+    this.band.right = right
+    this.band.fadingEdges = fadingEdges
   }
 
   build(): ShapeMesh | null {
@@ -271,10 +307,10 @@ export class ShapeBuilder {
 
   /** Adds a vertex; `edge` is where it sits across its shape (see `edges`), read only by blurred shapes. */
   protected addVertex(x: number, y: number, edge = 0): number {
-    const [r, g, b, a] = this.color
+    const color = this.color
 
     this.positions.push2(x, y)
-    this.colors.push4(r, g, b, a)
+    this.colors.push4(color[0], color[1], color[2], color[3])
     this.colorSlots?.push1(this.colorSlot)
     this.edges?.push2(edge, this.blurShare)
     if (this.patternRectangles !== null) this.addPatternVertex(x, y)
@@ -312,128 +348,128 @@ export class ShapeBuilder {
     this.patternCoordinates!.push2(along * imagePixelsPerUnit, (across - frame.left) * imagePixelsPerUnit)
   }
 
-  /** Sets the frame line vertices added next map through: an origin on the line, its direction, distance so far. */
-  protected setLineFrame(originX: number, originY: number, normal: Point, distance: number, acrossScale = 1): void {
+  /**
+   * Sets the frame line vertices added next map through, for a line pattern: an origin on the line, its normal there,
+   * and the distance so far (`index` into the stroke's distances). Nothing without a line pattern.
+   */
+  protected setLineFrame(origin: Point, normalX: number, normalY: number, index: number): void {
+    const distances = this.stroke.distances
+
+    if (distances === null) return
+
     const frame = this.lineFrame
 
-    frame.originX = originX
-    frame.originY = originY
+    frame.originX = origin.x
+    frame.originY = origin.y
     // Normals point right of the direction in y-down space: direction = (normal.y, -normal.x).
-    frame.directionX = normal.y
-    frame.directionY = -normal.x
-    frame.distance = distance
-    frame.acrossScale = acrossScale
+    frame.directionX = normalY
+    frame.directionY = -normalX
+    frame.distance = distances[index]!
+    frame.acrossScale = 1
   }
 
   /**
-   * Strokes the band between two signed distances right of the line (`left < right`). Joins are mitred
-   * where the miter stays within the limit, beveled or rounded otherwise.
+   * Strokes the band set by `setBand` along the line. Joins are mitred where the miter stays within the limit,
+   * beveled or rounded otherwise.
    */
-  protected addStroke(line: readonly Point[], left: number, right: number, style: LineStyle, fadingEdges: FadingEdges = 'both'): void {
-    const halfWidth = (right - left) / 2
-    const center = (left + right) / 2
-
-    this.band.left = left
-    this.band.right = right
-    this.band.fadingEdges = fadingEdges
-    // One fading edge: the across position runs over the whole width, so the blur is a share of it.
-    this.useBlur((style.blurWidth ?? 0) / (fadingEdges === 'both' ? halfWidth : right - left))
-    const leftEdge = this.edgeAt(left)
-    const rightEdge = this.edgeAt(right)
-    const join = style.join ?? 'miter'
-    const miterLimit = style.miterLimit ?? 2
+  protected addStroke(line: readonly Point[], style: LineStyle): void {
+    const along = this.beginStroke(line, style)
+    const gradient = style.gradient
     const closed = line.length > 2 && line[0]!.x === line.at(-1)!.x && line[0]!.y === line.at(-1)!.y
     const count = line.length
+    const normals = segmentNormals(line)
 
-    // Unit normals (to the right in y-down tile space) of each segment.
-    const normals: Point[] = []
+    for (let index = 0; index < count; index++) {
+      if (gradient !== undefined) this.color = gradient.colorAt(along![index]!)
 
-    for (let index = 0; index < count - 1; index++) normals.push(segmentNormal(line[index]!, line[index + 1]!))
+      this.addStrokePoint(line, normals, index, closed)
+    }
+
+    this.useBlur(0)
+  }
+
+  /** The stroke at a point of the line: a cap at an open end, a join elsewhere. */
+  protected addStrokePoint(line: readonly Point[], normals: readonly Point[], index: number, closed: boolean): void {
+    const count = line.length
+    const incoming = index > 0 ? normals[index - 1]! : closed ? normals[count - 2]! : null
+    const outgoing = index < count - 1 ? normals[index]! : closed ? normals[0]! : null
+
+    if (incoming === null || outgoing === null) this.addStrokeEnd(line[index]!, index, (incoming ?? outgoing)!, incoming === null)
+    else this.addStrokeJoin(line[index]!, index, incoming, outgoing)
+  }
+
+  /** Readies the stroke state for a line; answers the distance along it at each point when a pattern or gradient needs it. */
+  protected beginStroke(line: readonly Point[], style: LineStyle): number[] | null {
+    const { left, right, fadingEdges } = this.band
+    const stroke = this.stroke
+
+    // One fading edge: the across position runs over the whole width, so the blur is a share of it.
+    this.useBlur((style.blurWidth ?? 0) / (fadingEdges === 'both' ? (right - left) / 2 : right - left))
+    stroke.leftEdge = this.edgeAt(left)
+    stroke.rightEdge = this.edgeAt(right)
+    stroke.join = style.join ?? 'miter'
+    stroke.miterLimit = style.miterLimit ?? 2
+    stroke.cap = style.cap ?? 'butt'
+    stroke.previousLeft = -1
+    stroke.previousRight = -1
 
     // Distance along the line at each point, for patterns and gradients.
     const patterned = this.pattern?.mapping.kind === 'line'
-    const gradient = style.gradient
-    const along = patterned || gradient !== undefined ? cumulativeDistances(line) : null
-    const distances = patterned ? along : null
+    const along = patterned || style.gradient !== undefined ? cumulativeDistances(line) : null
 
+    stroke.distances = patterned ? along : null
     if (patterned) {
       this.lineFrame.left = left
       this.lineFrame.right = right
     }
 
-    let previousLeft = -1
-    let previousRight = -1
+    return along
+  }
 
-    for (let index = 0; index < count; index++) {
-      const point = line[index]!
-      const incoming = index > 0 ? normals[index - 1]! : closed ? normals[count - 2]! : null
-      const outgoing = index < count - 1 ? normals[index]! : closed ? normals[0]! : null
-      const isEndpoint = incoming === null || outgoing === null
+  /** The band's two vertices at the stroke's `index`th point, along (directionX, directionY), joined to the pair before. */
+  protected addBandPair(point: Point, directionX: number, directionY: number, connect: boolean): void {
+    const { left, right } = this.band
+    const stroke = this.stroke
+    const leftVertex = this.addVertex(point.x + directionX * left, point.y + directionY * left, stroke.leftEdge)
+    const rightVertex = this.addVertex(point.x + directionX * right, point.y + directionY * right, stroke.rightEdge)
 
-      if (gradient !== undefined) this.color = gradient.colorAt(along![index]!)
+    if (connect && stroke.previousLeft !== -1) this.addQuad(stroke.previousLeft, stroke.previousRight, leftVertex, rightVertex)
 
-      if (isEndpoint) {
-        const normal = (incoming ?? outgoing)!
+    stroke.previousLeft = leftVertex
+    stroke.previousRight = rightVertex
+  }
 
-        if (distances !== null) this.setLineFrame(point.x, point.y, normal, distances[index]!)
+  protected addStrokeEnd(point: Point, index: number, normal: Point, isStart: boolean): void {
+    this.setLineFrame(point, normal.x, normal.y, index)
+    this.addBandPair(point, normal.x, normal.y, true)
+    this.addCap(point, normal, this.stroke.cap, isStart)
+  }
 
-        const leftVertex = this.addVertex(point.x + normal.x * left, point.y + normal.y * left, leftEdge)
-        const rightVertex = this.addVertex(point.x + normal.x * right, point.y + normal.y * right, rightEdge)
+  protected addStrokeJoin(point: Point, index: number, incoming: Point, outgoing: Point): void {
+    const { join, miterLimit } = this.stroke
+    // Miter direction: the bisector of the two normals, scaled so the band keeps its width.
+    const bisectorX = incoming.x + outgoing.x
+    const bisectorY = incoming.y + outgoing.y
+    const bisectorLength = Math.hypot(bisectorX, bisectorY)
+    const cosine = bisectorLength / 2 // cos of half the turn angle
+    const miterScale = bisectorLength > 1e-6 ? 1 / cosine : Infinity
 
-        if (previousLeft !== -1) this.addQuad(previousLeft, previousRight, leftVertex, rightVertex)
+    if (join === 'miter' ? miterScale <= miterLimit : miterScale <= 1.05) {
+      // The mitre points along the normals' bisector: the frame of the mean direction, stretched by the mitre.
+      this.setLineFrame(point, bisectorX / bisectorLength, bisectorY / bisectorLength, index)
+      this.lineFrame.acrossScale = miterScale
+      this.addBandPair(point, (bisectorX / bisectorLength) * miterScale, (bisectorY / bisectorLength) * miterScale, true)
 
-        this.addCap(point, normal, center, halfWidth, style.cap ?? 'butt', incoming === null)
-        previousLeft = leftVertex
-        previousRight = rightVertex
-        continue
-      }
-
-      // Miter direction: the bisector of the two normals, scaled so the band keeps its width.
-      const bisectorX = incoming.x + outgoing.x
-      const bisectorY = incoming.y + outgoing.y
-      const bisectorLength = Math.hypot(bisectorX, bisectorY)
-      const cosine = bisectorLength / 2 // cos of half the turn angle
-      const miterScale = bisectorLength > 1e-6 ? 1 / cosine : Infinity
-
-      if (join === 'miter' ? miterScale <= miterLimit : miterScale <= 1.05) {
-        const miterX = (bisectorX / bisectorLength) * miterScale
-        const miterY = (bisectorY / bisectorLength) * miterScale
-
-        // The mitre points along the normals' bisector: the frame of the mean direction, stretched by the mitre.
-        if (distances !== null) {
-          this.setLineFrame(point.x, point.y, { x: bisectorX / bisectorLength, y: bisectorY / bisectorLength }, distances[index]!, miterScale)
-        }
-
-        const leftVertex = this.addVertex(point.x + miterX * left, point.y + miterY * left, leftEdge)
-        const rightVertex = this.addVertex(point.x + miterX * right, point.y + miterY * right, rightEdge)
-
-        if (previousLeft !== -1) this.addQuad(previousLeft, previousRight, leftVertex, rightVertex)
-
-        previousLeft = leftVertex
-        previousRight = rightVertex
-        continue
-      }
-
-      // Bevel or round: end the incoming segment, start the outgoing one, and fill the wedge between them on
-      // the outer side only (the inner side is covered by both segments), around the line's own vertex.
-      if (distances !== null) this.setLineFrame(point.x, point.y, incoming, distances[index]!)
-
-      const endLeft = this.addVertex(point.x + incoming.x * left, point.y + incoming.y * left, leftEdge)
-      const endRight = this.addVertex(point.x + incoming.x * right, point.y + incoming.y * right, rightEdge)
-
-      if (previousLeft !== -1) this.addQuad(previousLeft, previousRight, endLeft, endRight)
-
-      if (distances !== null) this.setLineFrame(point.x, point.y, outgoing, distances[index]!)
-
-      const startLeft = this.addVertex(point.x + outgoing.x * left, point.y + outgoing.y * left, leftEdge)
-      const startRight = this.addVertex(point.x + outgoing.x * right, point.y + outgoing.y * right, rightEdge)
-
-      this.addJoinWedge(point, left, right, incoming, outgoing, join === 'round')
-      previousLeft = startLeft
-      previousRight = startRight
+      return
     }
 
-    this.useBlur(0)
+    // Bevel or round: end the incoming segment, start the outgoing one, and fill the wedge between them on
+    // the outer side only (the inner side is covered by both segments), around the line's own vertex.
+    this.setLineFrame(point, incoming.x, incoming.y, index)
+    this.addBandPair(point, incoming.x, incoming.y, true)
+    this.setLineFrame(point, outgoing.x, outgoing.y, index)
+    this.addBandPair(point, outgoing.x, outgoing.y, false)
+    this.addJoinWedge(point, incoming, outgoing, join === 'round')
   }
 
   protected addQuad(fromLeft: number, fromRight: number, toLeft: number, toRight: number): void {
@@ -441,9 +477,12 @@ export class ShapeBuilder {
     this.indices.push3(fromLeft, toRight, toLeft)
   }
 
-  /** A round or square cap at a line end; `isStart` caps point backwards. */
-  protected addCap(point: Point, normal: Point, center: number, halfWidth: number, cap: LineCap, isStart: boolean): void {
+  /** A round or square cap at a line end of the band being stroked; `isStart` caps point backwards. */
+  protected addCap(point: Point, normal: Point, cap: LineCap, isStart: boolean): void {
     if (cap === 'butt') return
+
+    const center = (this.band.left + this.band.right) / 2
+    const halfWidth = (this.band.right - this.band.left) / 2
 
     const direction = isStart ? { x: -normal.y, y: normal.x } : { x: normal.y, y: -normal.x } // along the line, outwards
     const base = { x: point.x + normal.x * center, y: point.y + normal.y * center }
@@ -451,13 +490,17 @@ export class ShapeBuilder {
     if (cap === 'square') {
       const leftEdge = this.edgeAt(center - halfWidth)
       const rightEdge = this.edgeAt(center + halfWidth)
-      const a = this.addVertex(base.x - normal.x * halfWidth, base.y - normal.y * halfWidth, leftEdge)
-      const b = this.addVertex(base.x + normal.x * halfWidth, base.y + normal.y * halfWidth, rightEdge)
-      const c = this.addVertex(base.x + normal.x * halfWidth + direction.x * halfWidth, base.y + normal.y * halfWidth + direction.y * halfWidth, rightEdge)
-      const d = this.addVertex(base.x - normal.x * halfWidth + direction.x * halfWidth, base.y - normal.y * halfWidth + direction.y * halfWidth, leftEdge)
+      const baseLeft = this.addVertex(base.x - normal.x * halfWidth, base.y - normal.y * halfWidth, leftEdge)
+      const baseRight = this.addVertex(base.x + normal.x * halfWidth, base.y + normal.y * halfWidth, rightEdge)
+      const tipRight = this.addVertex(
+        base.x + normal.x * halfWidth + direction.x * halfWidth,
+        base.y + normal.y * halfWidth + direction.y * halfWidth,
+        rightEdge,
+      )
+      const tipLeft = this.addVertex(base.x - normal.x * halfWidth + direction.x * halfWidth, base.y - normal.y * halfWidth + direction.y * halfWidth, leftEdge)
 
-      this.indices.push3(a, b, c)
-      this.indices.push3(a, c, d)
+      this.indices.push3(baseLeft, baseRight, tipRight)
+      this.indices.push3(baseLeft, tipRight, tipLeft)
 
       return
     }
@@ -481,7 +524,8 @@ export class ShapeBuilder {
    * Fills a join's outer wedge: the part of the band [left, right] on the side away from the turn, swept from
    * the incoming normal to the outgoing one around the vertex, as a bevel (one quad) or round (an arc).
    */
-  protected addJoinWedge(point: Point, left: number, right: number, incoming: Point, outgoing: Point, round: boolean): void {
+  protected addJoinWedge(point: Point, incoming: Point, outgoing: Point, round: boolean): void {
+    const { left, right } = this.band
     // The line turns towards +normal when the outgoing direction leans that way; the outer side is then -normal.
     const outgoingDirection = { x: outgoing.y, y: -outgoing.x }
     const side = outgoingDirection.x * incoming.x + outgoingDirection.y * incoming.y > 0 ? -1 : 1
@@ -498,16 +542,13 @@ export class ShapeBuilder {
     if (turn < -Math.PI) turn += Math.PI * 2
 
     const steps = round ? Math.max(1, Math.ceil((Math.abs(turn) / Math.PI) * ROUND_SEGMENTS)) : 1
-    // Across the band: from the ring's signed distance right of the line.
-    const ring = (radius: number, angle: number) =>
-      this.addVertex(point.x + Math.cos(angle) * radius, point.y + Math.sin(angle) * radius, this.edgeAt(side * radius))
-    let previousInner = ring(innerRadius, from)
-    let previousOuter = ring(outerRadius, from)
+    let previousInner = this.addRingVertex(point, side * innerRadius, from)
+    let previousOuter = this.addRingVertex(point, side * outerRadius, from)
 
     for (let step = 1; step <= steps; step++) {
       const angle = from + (turn * step) / steps
-      const inner = ring(innerRadius, angle)
-      const outer = ring(outerRadius, angle)
+      const inner = this.addRingVertex(point, side * innerRadius, angle)
+      const outer = this.addRingVertex(point, side * outerRadius, angle)
 
       this.indices.push3(previousInner, previousOuter, outer)
       if (innerRadius > 0) this.indices.push3(previousInner, outer, inner)
@@ -516,97 +557,13 @@ export class ShapeBuilder {
       previousOuter = outer
     }
   }
-}
 
-/** Inserts points so that no segment is longer than `step` (a gradient is sampled at every point). */
-const subdivideLine = (line: readonly Point[], step: number): Point[] => {
-  if (!(step > 0)) return line.slice()
+  /** A vertex of a join's wedge: `distance` right of the line (signed), at `angle` around its vertex. */
+  protected addRingVertex(point: Point, distance: number, angle: number): number {
+    const radius = Math.abs(distance)
 
-  const result: Point[] = [line[0]!]
-
-  for (let index = 1; index < line.length; index++) {
-    const from = line[index - 1]!
-    const to = line[index]!
-    const pieces = Math.min(1024, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / step))
-
-    for (let piece = 1; piece < pieces; piece++) result.push({ x: from.x + ((to.x - from.x) * piece) / pieces, y: from.y + ((to.y - from.y) * piece) / pieces })
-
-    result.push(to)
+    return this.addVertex(point.x + Math.cos(angle) * radius, point.y + Math.sin(angle) * radius, this.edgeAt(distance))
   }
-
-  return result
 }
 
-const cumulativeDistances = (line: readonly Point[]): number[] => {
-  const distances = [0]
-
-  for (let index = 1; index < line.length; index++) {
-    distances.push(distances[index - 1]! + Math.hypot(line[index]!.x - line[index - 1]!.x, line[index]!.y - line[index - 1]!.y))
-  }
-
-  return distances
-}
-
-const segmentNormal = (from: Point, to: Point): Point => {
-  const dx = to.x - from.x
-  const dy = to.y - from.y
-  const length = Math.hypot(dx, dy)
-
-  return { x: -dy / length, y: dx / length }
-}
-
-const removeDuplicatePoints = (points: readonly Point[]): Point[] => {
-  const result: Point[] = []
-
-  for (const point of points) {
-    const last = result.at(-1)
-
-    if (last === undefined || last.x !== point.x || last.y !== point.y) result.push(point)
-  }
-
-  return result
-}
-
-/** Splits a polyline into its dashes. `pattern` alternates dash and gap lengths, in tile units. */
-export const splitIntoDashes = (line: readonly Point[], pattern: readonly number[]): Point[][] => {
-  const total = pattern.reduce((sum, length) => sum + length, 0)
-
-  if (!(total > 0)) return [line.slice()]
-
-  const dashes: Point[][] = []
-  let patternIndex = 0
-  let remaining = pattern[0]!
-  let on = true
-  let current: Point[] = [line[0]!]
-
-  for (let index = 0; index < line.length - 1; index++) {
-    const from = line[index]!
-    const to = line[index + 1]!
-    const length = Math.hypot(to.x - from.x, to.y - from.y)
-    let travelled = 0
-
-    while (length - travelled > remaining) {
-      travelled += remaining
-      const t = travelled / length
-      const point = { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t }
-
-      if (on) {
-        current.push(point)
-        if (current.length >= 2) dashes.push(current)
-      }
-
-      current = [point]
-      on = !on
-      patternIndex = (patternIndex + 1) % pattern.length
-      remaining = pattern[patternIndex]!
-    }
-
-    remaining -= length - travelled
-    if (on) current.push(to)
-    else current = [to]
-  }
-
-  if (on && current.length >= 2) dashes.push(current)
-
-  return dashes
-}
+export { splitIntoDashes } from './lineGeometry.js'

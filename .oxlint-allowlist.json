@@ -58,26 +58,8 @@
         "packages/react-three-earth/src/tiles/dem/demSurface.ts",
         "packages/react-three-earth/src/tiles/terrainHeights.ts",
         "packages/react-three-earth/src/tiles/terrainMaterialSlots.ts",
-        "packages/react-three-earth/src/vector/MapStyle.ts",
-        "packages/react-three-earth/src/vector/MapStyleOverlay.ts",
-        "packages/react-three-earth/src/vector/StyleLayer.ts",
-        "packages/react-three-earth/src/vector/extrusions/Extrusions.ts",
-        "packages/react-three-earth/src/vector/styleRoot.ts",
         "packages/react-three-earth/src/vector/symbols/ScreenSymbols.ts",
         "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts",
-        "packages/react-three-earth/src/vector/worker/ShapeBuilder.ts",
-        "packages/react-three-earth/src/vector/worker/arabic.ts",
-        "packages/react-three-earth/src/vector/worker/bidi.ts",
-        "packages/react-three-earth/src/vector/worker/customLayers.ts",
-        "packages/react-three-earth/src/vector/worker/extrusions.ts",
-        "packages/react-three-earth/src/vector/worker/featureIndex.ts",
-        "packages/react-three-earth/src/vector/worker/geoJsonData.ts",
-        "packages/react-three-earth/src/vector/worker/geoJsonSource.ts",
-        "packages/react-three-earth/src/vector/worker/labels.ts",
-        "packages/react-three-earth/src/vector/worker/styleDocument.ts",
-        "packages/react-three-earth/src/vector/worker/styleLayers.ts",
-        "packages/react-three-earth/src/vector/worker/types.ts",
-        "packages/react-three-earth/src/vector/worker/vectorTileWorker.ts",
         "packages/react-three-earth/test/helpers/encodeVectorTile.ts",
         "packages/scatter/src/Scatter.ts",
         "packages/scatter/src/ScatterDensityMap.ts",
@@ -202,37 +184,6 @@
         "packages/react-three-earth/src/tiles/terrainHeights.ts",
         "packages/react-three-earth/src/tiles/wrapFadeNodeMaterial.ts",
         "packages/react-three-earth/src/tiles/wrapOverlaysNodeMaterial.ts",
-        "packages/react-three-earth/src/vector/CameraTilePyramid.ts",
-        "packages/react-three-earth/src/vector/GeoJsonSource.ts",
-        "packages/react-three-earth/src/vector/MapStyle.ts",
-        "packages/react-three-earth/src/vector/MapStyleBackend.ts",
-        "packages/react-three-earth/src/vector/MapStyleOverlay.ts",
-        "packages/react-three-earth/src/vector/StyleLayer.ts",
-        "packages/react-three-earth/src/vector/extrusions/Extrusions.ts",
-        "packages/react-three-earth/src/vector/extrusions/extrusionMaterial.ts",
-        "packages/react-three-earth/src/vector/featureTransfer.ts",
-        "packages/react-three-earth/src/vector/heatmap/HeatmapLayers.ts",
-        "packages/react-three-earth/src/vector/heatmap/heatmapWorker.ts",
-        "packages/react-three-earth/src/vector/raster/RasterLayerRenderer.ts",
-        "packages/react-three-earth/src/vector/raster/rasterLayers.ts",
-        "packages/react-three-earth/src/vector/symbols/ScreenSymbols.ts",
-        "packages/react-three-earth/src/vector/symbols/SymbolPlacement.ts",
-        "packages/react-three-earth/src/vector/symbols/sortInPlace.ts",
-        "packages/react-three-earth/src/vector/symbols/symbolMaterial.ts",
-        "packages/react-three-earth/src/vector/worker/Growable.ts",
-        "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts",
-        "packages/react-three-earth/src/vector/worker/ShapeBuilder.ts",
-        "packages/react-three-earth/src/vector/worker/bidi.ts",
-        "packages/react-three-earth/src/vector/worker/customLayers.ts",
-        "packages/react-three-earth/src/vector/worker/extrusions.ts",
-        "packages/react-three-earth/src/vector/worker/featureIndex.ts",
-        "packages/react-three-earth/src/vector/worker/geoJsonSource.ts",
-        "packages/react-three-earth/src/vector/worker/labels.ts",
-        "packages/react-three-earth/src/vector/worker/rectangles.ts",
-        "packages/react-three-earth/src/vector/worker/styleDocument.ts",
-        "packages/react-three-earth/src/vector/worker/styleLayers.ts",
-        "packages/react-three-earth/src/vector/worker/symbols.ts",
-        "packages/react-three-earth/src/vector/worker/tileSources.ts",
         "packages/react-three-earth/test/EarthCamera.test.ts",
         "packages/react-three-earth/test/allocations.test.ts",
         "packages/react-three-earth/test/anchorHtml.test.ts",
@@ -323,10 +274,8 @@
         "packages/react-three-earth/src/core/EarthCamera.ts",
         "packages/react-three-earth/src/core/LayerEvents.ts",
         "packages/react-three-earth/src/tiles/dem/demSurface.ts",
-        "packages/react-three-earth/src/vector/MapStyleOverlay.ts",
         "packages/react-three-earth/src/vector/symbols/ScreenSymbols.ts",
         "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts",
-        "packages/react-three-earth/src/vector/worker/labels.ts",
         "packages/scatter/src/ScatterFeatureMap.ts",
         "packages/scatter/src/placementTask.ts",
         "packages/water/src/waves/WaveMesh.ts",
@@ -384,17 +333,8 @@
         "packages/react-three-earth/src/tiles/FlatMapPlugin.ts",
         "packages/react-three-earth/src/tiles/dem/demSurface.ts",
         "packages/react-three-earth/src/tiles/imagery/composeRegionsOnGpu.ts",
-        "packages/react-three-earth/src/vector/MapStyleOverlay.ts",
-        "packages/react-three-earth/src/vector/extrusions/Extrusions.ts",
-        "packages/react-three-earth/src/vector/raster/RasterLayerRenderer.ts",
         "packages/react-three-earth/src/vector/symbols/ScreenSymbols.ts",
         "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts",
-        "packages/react-three-earth/src/vector/worker/ShapeBuilder.ts",
-        "packages/react-three-earth/src/vector/worker/bidi.ts",
-        "packages/react-three-earth/src/vector/worker/extrusions.ts",
-        "packages/react-three-earth/src/vector/worker/labels.ts",
-        "packages/react-three-earth/src/vector/worker/styleDocument.ts",
-        "packages/react-three-earth/src/vector/worker/vectorTileWorker.ts",
         "packages/react-three-earth/test/EarthCamera.test.ts",
         "packages/react-three-earth/test/PerformanceMonitor.test.ts",
         "packages/react-three-earth/test/allocations.test.ts",
@@ -524,25 +464,11 @@
         "packages/react-three-earth/src/tiles/dem/demSurface.ts",
         "packages/react-three-earth/src/tiles/terrainHeights.ts",
         "packages/react-three-earth/src/tiles/terrainSurface.ts",
-        "packages/react-three-earth/src/vector/CameraTilePyramid.ts",
-        "packages/react-three-earth/src/vector/MapStyleOverlay.ts",
         "packages/react-three-earth/src/vector/symbols/ScreenSymbols.ts",
-        "packages/react-three-earth/src/vector/symbols/symbolMaterial.ts",
         "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts",
-        "packages/react-three-earth/src/vector/worker/ShapeBuilder.ts",
-        "packages/react-three-earth/src/vector/worker/extrusions.ts",
-        "packages/react-three-earth/src/vector/worker/featureIndex.ts",
-        "packages/react-three-earth/src/vector/worker/labels.ts",
-        "packages/react-three-earth/src/vector/worker/rectangles.ts",
-        "packages/react-three-earth/src/vector/worker/sprites.ts",
-        "packages/react-three-earth/src/vector/worker/styleLayers.ts",
-        "packages/react-three-earth/src/vector/worker/symbols.ts",
-        "packages/react-three-earth/src/vector/worker/tileProviders.ts",
-        "packages/react-three-earth/src/vector/worker/tileSources.ts",
         "packages/react-three-earth/test/controls.test.ts",
         "packages/react-three-earth/test/helpers/encodeArchives.ts",
         "packages/react-three-earth/test/imagery.test.ts",
-        "packages/react-three-earth/test/invalidate.test.ts",
         "packages/react-three-earth/test/view.test.ts",
         "packages/scatter/src/Scatter.ts",
         "packages/scatter/src/ScatterDensityMap.ts",
@@ -590,9 +516,6 @@
         "packages/react-three-earth/src/atmosphere/GpuIdleWaiter.ts",
         "packages/react-three-earth/src/core/EarthCamera.ts",
         "packages/react-three-earth/src/core/sources.ts",
-        "packages/react-three-earth/src/vector/MapStyle.ts",
-        "packages/react-three-earth/src/vector/MapStyleBackend.ts",
-        "packages/react-three-earth/src/vector/MapStyleOverlay.ts",
         "packages/react-three-earth/test/PerformanceMonitor.test.ts",
         "packages/react-three-earth/test/atmosphere-air.test.ts",
         "packages/react-three-earth/test/atmosphere-haze.test.ts",
@@ -621,25 +544,11 @@
     },
     {
       "files": [
-        "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts",
-        "packages/react-three-earth/src/vector/worker/styleDocument.ts"
-      ],
-      "rules": {
-        "no-useless-return": "off"
-      }
-    },
-    {
-      "files": [
         "apps/playground/tests/coverage.mjs",
         "apps/playground/tests/run.mjs",
         "packages/geocoder/test/geocoder.test.ts",
         "packages/geocoder/test/providers.test.ts",
         "packages/react-three-earth/src/atmosphere/AtmosphereTextureFile.ts",
-        "packages/react-three-earth/src/vector/MapStyleBackend.ts",
-        "packages/react-three-earth/src/vector/MapStyleOverlay.ts",
-        "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts",
-        "packages/react-three-earth/src/vector/worker/geoJsonSource.ts",
-        "packages/react-three-earth/src/vector/worker/tileProviders.ts",
         "packages/react-three-earth/test/PerformanceMonitor.test.ts",
         "packages/react-three-earth/test/cameraAnimation.test.ts",
         "packages/react-three-earth/test/geojson.test.ts",
@@ -707,31 +616,8 @@
         "packages/react-three-earth/src/tiles/FlatMapPlugin.ts",
         "packages/react-three-earth/src/tiles/ImageOverlayPlugin.ts",
         "packages/react-three-earth/src/tiles/dem/demSurface.ts",
-        "packages/react-three-earth/src/vector/CameraTilePyramid.ts",
-        "packages/react-three-earth/src/vector/MapStyle.ts",
-        "packages/react-three-earth/src/vector/MapStyleOverlay.ts",
-        "packages/react-three-earth/src/vector/StyleLayer.ts",
-        "packages/react-three-earth/src/vector/VectorTileMeshes.ts",
-        "packages/react-three-earth/src/vector/extrusions/Extrusions.ts",
-        "packages/react-three-earth/src/vector/raster/RasterLayerRenderer.ts",
-        "packages/react-three-earth/src/vector/styleRoot.ts",
         "packages/react-three-earth/src/vector/symbols/ScreenSymbols.ts",
         "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts",
-        "packages/react-three-earth/src/vector/worker/ShapeBuilder.ts",
-        "packages/react-three-earth/src/vector/worker/arabic.ts",
-        "packages/react-three-earth/src/vector/worker/bidi.ts",
-        "packages/react-three-earth/src/vector/worker/clusters.ts",
-        "packages/react-three-earth/src/vector/worker/customLayers.ts",
-        "packages/react-three-earth/src/vector/worker/extrusions.ts",
-        "packages/react-three-earth/src/vector/worker/featureIndex.ts",
-        "packages/react-three-earth/src/vector/worker/geoJsonData.ts",
-        "packages/react-three-earth/src/vector/worker/geoJsonSource.ts",
-        "packages/react-three-earth/src/vector/worker/labels.ts",
-        "packages/react-three-earth/src/vector/worker/sprites.ts",
-        "packages/react-three-earth/src/vector/worker/styleDocument.ts",
-        "packages/react-three-earth/src/vector/worker/styleLayers.ts",
-        "packages/react-three-earth/src/vector/worker/types.ts",
-        "packages/react-three-earth/src/vector/worker/vectorTileWorker.ts",
         "packages/react-three-earth/test/helpers/encodeVectorTile.ts",
         "packages/scatter/src/Scatter.ts",
         "packages/scatter/src/ScatterDensityMap.ts",
@@ -762,8 +648,7 @@
     {
       "files": [
         "apps/playground/tests/run.mjs",
-        "packages/draw/src/modes/PathModes.ts",
-        "packages/react-three-earth/src/vector/VectorTileMeshes.ts"
+        "packages/draw/src/modes/PathModes.ts"
       ],
       "rules": {
         "sonarjs/no-identical-functions": "off"
@@ -774,9 +659,7 @@
         "apps/playground/fixtures/quantizedMesh.ts",
         "apps/playground/tests/run.mjs",
         "packages/clouds/src/CloudCoverageMap.ts",
-        "packages/react-three-earth/src/tiles/RasterDemTerrainPlugin.ts",
-        "packages/react-three-earth/src/vector/symbols/ScreenSymbols.ts",
-        "packages/react-three-earth/src/vector/symbols/SymbolPlacement.ts"
+        "packages/react-three-earth/src/tiles/RasterDemTerrainPlugin.ts"
       ],
       "rules": {
         "sort-vars": "off"
@@ -794,8 +677,7 @@
     },
     {
       "files": [
-        "packages/react-three-earth/src/atmosphere/AtmosphereParameters.ts",
-        "packages/react-three-earth/src/vector/worker/styleLayers.ts"
+        "packages/react-three-earth/src/atmosphere/AtmosphereParameters.ts"
       ],
       "rules": {
         "typescript/ban-types": "off"
@@ -843,8 +725,6 @@
         "packages/react-three-earth/src/tiles/imagery/XYZImageryOverlay.ts",
         "packages/react-three-earth/src/tiles/wrapFadeNodeMaterial.ts",
         "packages/react-three-earth/src/tiles/wrapOverlaysNodeMaterial.ts",
-        "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts",
-        "packages/react-three-earth/src/vector/worker/featureIndex.ts",
         "packages/react-three-earth/test/helpers/encodeArchives.ts",
         "packages/scatter/src/Scatter.ts",
         "packages/terrain-style/src/compile.ts"
@@ -872,8 +752,6 @@
         "packages/react-three-earth/src/tiles/FlatMapPlugin.ts",
         "packages/react-three-earth/src/tiles/wrapFadeNodeMaterial.ts",
         "packages/react-three-earth/src/tiles/wrapOverlaysNodeMaterial.ts",
-        "packages/react-three-earth/src/vector/worker/geoJsonSource.ts",
-        "packages/react-three-earth/src/vector/worker/tileSources.ts",
         "packages/react-three-earth/test/EarthCamera.test.ts",
         "packages/react-three-earth/test/mapControls.test.ts",
         "packages/react-three-earth/test/renderPasses.test.ts",
@@ -909,7 +787,6 @@
         "apps/docs/next.config.ts",
         "packages/react-three-earth/src/tiles/wrapFadeNodeMaterial.ts",
         "packages/react-three-earth/src/tiles/wrapOverlaysNodeMaterial.ts",
-        "packages/react-three-earth/src/vector/worker/sprites.ts",
         "packages/terrain-style/src/compile.ts"
       ],
       "rules": {
@@ -932,19 +809,8 @@
     },
     {
       "files": [
-        "packages/react-three-earth/src/vector/MapStyleBackend.ts"
-      ],
-      "rules": {
-        "typescript/only-throw-error": "off"
-      }
-    },
-    {
-      "files": [
         "packages/react-three-earth/src/atmosphere/AtmosphereTextureCache.ts",
         "packages/react-three-earth/src/tiles/imagery/ImageryCompositor.ts",
-        "packages/react-three-earth/src/vector/MapStyleBackend.ts",
-        "packages/react-three-earth/src/vector/MapStyleOverlay.ts",
-        "packages/react-three-earth/src/vector/worker/vectorTileWorker.ts",
         "packages/react-three-earth/test/drapedLayers.test.ts",
         "packages/react-three-earth/test/vector.test.ts"
       ],
@@ -958,9 +824,6 @@
         "apps/playground/tests/run.mjs",
         "packages/geocoder/test/geocoder.test.ts",
         "packages/geocoder/test/providers.test.ts",
-        "packages/react-three-earth/src/vector/MapStyleBackend.ts",
-        "packages/react-three-earth/src/vector/worker/geoJsonSource.ts",
-        "packages/react-three-earth/src/vector/worker/tileProviders.ts",
         "packages/react-three-earth/test/PerformanceMonitor.test.ts",
         "packages/react-three-earth/test/cameraAnimation.test.ts",
         "packages/react-three-earth/test/geojson.test.ts",
@@ -998,9 +861,6 @@
         "packages/geocoder/src/Geocoder.ts",
         "packages/react-three-earth/src/atmosphere/NightSky.ts",
         "packages/react-three-earth/src/plugins/styleLayerTypes.ts",
-        "packages/react-three-earth/src/vector/RefCountedCache.ts",
-        "packages/react-three-earth/src/vector/worker/arabic.ts",
-        "packages/react-three-earth/src/vector/worker/labels.ts",
         "packages/react-three-earth/test/atmosphere-no-haze.test.ts",
         "packages/react-three-earth/test/featureTransfer.test.ts",
         "packages/react-three-earth/test/scripts.test.ts",
@@ -1016,7 +876,6 @@
     },
     {
       "files": [
-        "packages/react-three-earth/src/vector/featureTransfer.ts",
         "packages/scatter/src/ScatterFeatureMap.ts"
       ],
       "rules": {
@@ -1044,14 +903,6 @@
         "packages/react-three-earth/src/controls/AttributionControl.ts",
         "packages/react-three-earth/src/core/cameraLimits.ts",
         "packages/react-three-earth/src/plugins/PluginManager.ts",
-        "packages/react-three-earth/src/vector/heatmap/heatmapWorker.ts",
-        "packages/react-three-earth/src/vector/raster/rasterLayers.ts",
-        "packages/react-three-earth/src/vector/styleRoot.ts",
-        "packages/react-three-earth/src/vector/worker/arabic.ts",
-        "packages/react-three-earth/src/vector/worker/bidi.ts",
-        "packages/react-three-earth/src/vector/worker/geoJsonSource.ts",
-        "packages/react-three-earth/src/vector/worker/tileProviders.ts",
-        "packages/react-three-earth/src/vector/worker/tileSources.ts",
         "packages/react-three-earth/test/atmosphere-no-haze.test.ts",
         "packages/scatter/src/Scatter.ts",
         "packages/scatter/test/expression.test.ts",
@@ -1085,11 +936,7 @@
     },
     {
       "files": [
-        "packages/react-three-earth/src/core/EarthCamera.ts",
-        "packages/react-three-earth/src/vector/symbols/ScreenSymbols.ts",
-        "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts",
-        "packages/react-three-earth/src/vector/worker/glyphs.ts",
-        "packages/react-three-earth/src/vector/worker/imageAtlas.ts"
+        "packages/react-three-earth/src/core/EarthCamera.ts"
       ],
       "rules": {
         "unicorn/no-lonely-if": "off"
@@ -1103,9 +950,6 @@
         "packages/draw/src/Draw.ts",
         "packages/react-three-earth/src/atmosphere/ephemeris.ts",
         "packages/react-three-earth/src/core/EarthCamera.ts",
-        "packages/react-three-earth/src/vector/extrusions/extrusionMaterial.ts",
-        "packages/react-three-earth/src/vector/symbols/symbolMaterial.ts",
-        "packages/react-three-earth/src/vector/worker/ShapeBuilder.ts",
         "packages/water/src/waves/WaveSurface.ts",
         "packages/water/src/waves/caustics.ts"
       ],
@@ -1126,7 +970,6 @@
     {
       "files": [
         "packages/react-three-earth/src/tiles/imagery/ImageryCompositor.ts",
-        "packages/react-three-earth/src/vector/worker/vectorTileWorker.ts",
         "packages/react-three-earth/test/attribution.test.ts",
         "packages/react-three-earth/test/mapControls.test.ts",
         "packages/react-three-earth/test/sprites.test.ts",
@@ -1153,14 +996,6 @@
       ],
       "rules": {
         "unicorn/prefer-import-meta-properties": "off"
-      }
-    },
-    {
-      "files": [
-        "packages/react-three-earth/src/vector/symbols/SymbolPlacement.ts"
-      ],
-      "rules": {
-        "unicorn/prefer-math-min-max": "off"
       }
     },
     {

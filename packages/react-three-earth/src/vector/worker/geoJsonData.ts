@@ -92,83 +92,104 @@ export const applyGeoJsonDiff = (
   promoteId: string | undefined,
   sourceId: string,
 ): AppliedGeoJsonDiff => {
-  const missingId = `updateGeoJsonSourceData: source "${sourceId}" has a feature without an id; give every feature an \`id\` (or set \`promoteId\`) to update it by id, or call setData instead.`
-  const before: Feature[] = []
-  const after: Feature[] = []
-  let byId: Map<GeoJsonFeatureId, Feature>
+  const diffing: DiffContext = { byId: new Map(), before: [], after: [], promoteId, sourceId }
 
   if (diff.removeAll === true) {
-    for (const feature of features) before.push(feature)
-
-    byId = new Map()
+    for (const feature of features) diffing.before.push(feature)
   } else {
-    const index = featureIndexes.get(features)
-
-    featureIndexes.delete(features)
-    // A size mismatch means the list was changed in place (a push or a splice): rebuild the index.
-    if (index !== undefined && index.promoteId === promoteId && index.byId.size === features.length) byId = index.byId
-    else {
-      byId = new Map()
-      for (const feature of features) {
-        const id = geoJsonFeatureId(feature, promoteId)
-
-        if (id === undefined) throw new Error(missingId)
-
-        byId.set(id, feature)
-      }
-    }
+    diffing.byId = takeFeatureIndex(features, diffing)
   }
 
-  for (const id of diff.remove ?? []) {
-    const removed = byId.get(id)
+  for (const id of diff.remove ?? []) removeFeature(diffing, id)
 
-    if (removed === undefined) continue
+  for (const feature of diff.add ?? []) addFeature(diffing, feature)
 
-    byId.delete(id)
-    before.push(removed)
+  for (const update of diff.update ?? []) updateFeature(diffing, update)
+
+  const result = [...diffing.byId.values()]
+
+  featureIndexes.set(result, { promoteId, byId: diffing.byId })
+
+  return { features: result, before: diffing.before, after: diffing.after }
+}
+
+/** The state of one `applyGeoJsonDiff` call. */
+interface DiffContext {
+  byId: Map<GeoJsonFeatureId, Feature>
+  before: Feature[]
+  after: Feature[]
+  promoteId: string | undefined
+  sourceId: string
+}
+
+const missingIdMessage = (sourceId: string): string =>
+  `updateGeoJsonSourceData: source "${sourceId}" has a feature without an id; give every feature an \`id\` (or set \`promoteId\`) to update it by id, or call setData instead.`
+
+const requireFeatureId = (feature: Feature, diffing: DiffContext): GeoJsonFeatureId => {
+  const id = geoJsonFeatureId(feature, diffing.promoteId)
+
+  if (id === undefined) throw new Error(missingIdMessage(diffing.sourceId))
+
+  return id
+}
+
+/** The list's id index if the last diff left one that still matches, otherwise a new one. */
+const takeFeatureIndex = (features: readonly Feature[], diffing: DiffContext): Map<GeoJsonFeatureId, Feature> => {
+  const index = featureIndexes.get(features)
+
+  featureIndexes.delete(features)
+  // A size mismatch means the list was changed in place (a push or a splice): rebuild the index.
+  if (index !== undefined && index.promoteId === diffing.promoteId && index.byId.size === features.length) return index.byId
+
+  const byId = new Map<GeoJsonFeatureId, Feature>()
+
+  for (const feature of features) byId.set(requireFeatureId(feature, diffing), feature)
+
+  return byId
+}
+
+const removeFeature = (diffing: DiffContext, id: GeoJsonFeatureId): void => {
+  const removed = diffing.byId.get(id)
+
+  if (removed === undefined) return
+
+  diffing.byId.delete(id)
+  diffing.before.push(removed)
+}
+
+const addFeature = (diffing: DiffContext, feature: Feature): void => {
+  const id = requireFeatureId(feature, diffing)
+  const replaced = diffing.byId.get(id)
+
+  if (replaced !== undefined) diffing.before.push(replaced)
+
+  diffing.byId.set(id, feature)
+  diffing.after.push(feature)
+}
+
+const updateFeature = (diffing: DiffContext, update: GeoJsonFeatureUpdate): void => {
+  const current = diffing.byId.get(update.id)
+
+  if (current === undefined) {
+    throw new Error(
+      `updateGeoJsonSourceData: source "${diffing.sourceId}" has no feature with id ${JSON.stringify(update.id)} to update; add it with \`add\` first.`,
+    )
   }
 
-  for (const feature of diff.add ?? []) {
-    const id = geoJsonFeatureId(feature, promoteId)
+  let properties: GeoJsonProperties = update.removeAllProperties === true ? {} : { ...current.properties }
 
-    if (id === undefined) throw new Error(missingId)
+  for (const name of update.removeProperties ?? []) delete properties[name]
 
-    const replaced = byId.get(id)
-
-    if (replaced !== undefined) before.push(replaced)
-
-    byId.set(id, feature)
-    after.push(feature)
+  if (update.addOrUpdateProperties !== undefined) {
+    properties = { ...properties }
+    for (const { key, value } of update.addOrUpdateProperties) properties[key] = value
   }
 
-  for (const update of diff.update ?? []) {
-    const current = byId.get(update.id)
+  const next: Feature = { ...current, geometry: update.newGeometry ?? current.geometry, properties }
 
-    if (current === undefined) {
-      throw new Error(`updateGeoJsonSourceData: source "${sourceId}" has no feature with id ${JSON.stringify(update.id)} to update; add it with \`add\` first.`)
-    }
-
-    let properties: GeoJsonProperties = update.removeAllProperties === true ? {} : { ...current.properties }
-
-    for (const name of update.removeProperties ?? []) delete properties[name]
-
-    if (update.addOrUpdateProperties !== undefined) {
-      properties = { ...properties }
-      for (const { key, value } of update.addOrUpdateProperties) properties[key] = value
-    }
-
-    const next: Feature = { ...current, geometry: update.newGeometry ?? current.geometry, properties }
-
-    byId.set(update.id, next)
-    before.push(current)
-    after.push(next)
-  }
-
-  const result = [...byId.values()]
-
-  featureIndexes.set(result, { promoteId, byId })
-
-  return { features: result, before, after }
+  diffing.byId.set(update.id, next)
+  diffing.before.push(current)
+  diffing.after.push(next)
 }
 
 /**

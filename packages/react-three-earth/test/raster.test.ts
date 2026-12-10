@@ -303,7 +303,10 @@ describe('tile URL templates', () => {
   const context = { baseUrl, requestHeaders: {}, fetch: async () => new Response(null) }
 
   it('fills {-y}, {quadkey} and {bbox-epsg-3857} as MapLibre does', () => {
-    const fetcher = new XYZFetcher(['https://t.test/{z}/{x}/{-y}/{quadkey}?bbox={bbox-epsg-3857}'], 0, 22, false, context)
+    const fetcher = new XYZFetcher(
+      { templates: ['https://t.test/{z}/{x}/{-y}/{quadkey}?bbox={bbox-epsg-3857}'], minimumZoom: 0, maximumZoom: 22, tms: false },
+      context,
+    )
 
     expect(fetcher.getUrl(0, 0, 0)).toBe('https://t.test/0/0/0/?bbox=-20037508.342789244,-20037508.342789244,20037508.342789244,20037508.342789244')
     expect(fetcher.getUrl(3, 5, 3).startsWith('https://t.test/3/3/2/213?')).toBe(true)

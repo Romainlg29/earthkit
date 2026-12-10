@@ -54,13 +54,13 @@ const findLayer = (document: StyleDocument, layerId: string, command: string): n
 }
 
 /** Sets or (for `undefined`) deletes a key, on a copy. */
-const withValue = <T extends object>(object: T | undefined, name: string, value: unknown): T => {
+const withValue = <Target extends object>(object: Target | undefined, name: string, value: unknown): Target => {
   const copy = { ...object } as Record<string, unknown>
 
   if (value === undefined) delete copy[name]
   else copy[name] = value
 
-  return copy as T
+  return copy as Target
 }
 
 /**
@@ -72,171 +72,169 @@ const withValue = <T extends object>(object: T | undefined, name: string, value:
  * @internal
  */
 export const applyStyleCommand = (document: StyleDocument, command: StyleCommand): void => {
-  const layers = document.layers
+  const handler = Object.hasOwn(COMMAND_HANDLERS, command.command) ? COMMAND_HANDLERS[command.command] : undefined
 
-  switch (command.command) {
-    case 'setPaintProperty':
-    case 'setLayoutProperty': {
-      const [layerId, name, value] = command.args
-      const position = findLayer(document, layerId, command.command)
-      const kind = command.command === 'setPaintProperty' ? 'paint' : 'layout'
-      const layer = layers[position]!
+  if (handler === undefined) {
+    const unknown: { command: string } = command
 
-      layers[position] = { ...layer, [kind]: withValue(layer[kind], name, value) }
-
-      return
-    }
-    case 'setFilter': {
-      const [layerId, filter] = command.args
-      const position = findLayer(document, layerId, command.command)
-
-      layers[position] = withValue(layers[position]!, 'filter', filter === null ? undefined : filter)
-
-      return
-    }
-    case 'setLayerZoomRange': {
-      const [layerId, minimumZoom, maximumZoom] = command.args
-      const position = findLayer(document, layerId, command.command)
-
-      if (minimumZoom !== undefined && maximumZoom !== undefined && minimumZoom > maximumZoom) {
-        throw new Error(`MapStyleSource.setLayerZoomRange: the minimum zoom (${minimumZoom}) is above the maximum (${maximumZoom}) for "${layerId}".`)
-      }
-
-      layers[position] = withValue(withValue(layers[position]!, 'minzoom', minimumZoom), 'maxzoom', maximumZoom)
-
-      return
-    }
-    case 'addLayer': {
-      const [specification, beforeId] = command.args
-      const layer = specification as StyleDocumentLayer
-
-      if (typeof layer !== 'object' || layer === null || typeof layer.id !== 'string' || typeof layer.type !== 'string') {
-        throw new Error('MapStyleSource.addLayer: a layer needs a string `id` and `type`, as in a MapLibre style.')
-      }
-
-      if (layers.some(existing => existing.id === layer.id)) {
-        throw new Error(`MapStyleSource.addLayer: a layer "${layer.id}" already exists. Pick another id, or removeLayer it first.`)
-      }
-
-      if (layer.type !== 'background' && (layer.source === undefined || document.sources[layer.source] === undefined)) {
-        throw new Error(
-          `MapStyleSource.addLayer: layer "${layer.id}" reads source "${String(layer.source)}", which the style does not have. Add it first with addSource.`,
-        )
-      }
-
-      const position = beforeId === undefined ? layers.length : findLayer(document, beforeId, command.command)
-
-      layers.splice(position, 0, { ...layer })
-
-      return
-    }
-    case 'removeLayer': {
-      layers.splice(findLayer(document, command.args[0], command.command), 1)
-
-      return
-    }
-    case 'moveLayer': {
-      const [layerId, beforeId] = command.args
-      const position = findLayer(document, layerId, command.command)
-
-      if (beforeId !== undefined) findLayer(document, beforeId, command.command)
-
-      const [moved] = layers.splice(position, 1)
-
-      layers.splice(beforeId === undefined ? layers.length : layers.findIndex(layer => layer.id === beforeId), 0, moved!)
-
-      return
-    }
-    case 'addSource': {
-      const [sourceId, source] = command.args
-
-      if (document.sources[sourceId] !== undefined) {
-        throw new Error(`MapStyleSource.addSource: a source "${sourceId}" already exists. Pick another id, or removeSource it first.`)
-      }
-
-      if (typeof source !== 'object' || source === null || typeof (source as { type?: unknown }).type !== 'string') {
-        throw new Error(
-          `MapStyleSource.addSource: source "${sourceId}" needs a \`type\` ('vector' for vector tiles, 'geojson' for GeoJSON), as in a MapLibre style.`,
-        )
-      }
-
-      document.sources[sourceId] = source as StyleDocument['sources'][string]
-
-      return
-    }
-    case 'removeSource': {
-      const [sourceId] = command.args
-
-      if (document.sources[sourceId] === undefined) {
-        throw new Error(`MapStyleSource.removeSource: there is no source "${sourceId}"; check the id against getStyle().sources.`)
-      }
-
-      const users = layers.filter(layer => layer.source === sourceId).map(layer => layer.id)
-
-      if (users.length > 0) {
-        throw new Error(`MapStyleSource.removeSource: layers ${users.map(id => `"${id}"`).join(', ')} still read source "${sourceId}"; removeLayer them first.`)
-      }
-
-      delete document.sources[sourceId]
-
-      return
-    }
-    case 'setGeoJSONSourceData': {
-      const [sourceId, data] = command.args
-      const source = findGeoJsonSource(document, sourceId, 'setGeoJsonSourceData')
-
-      document.sources[sourceId] = { ...source, data }
-
-      return
-    }
-    case 'updateGeoJSONSourceData': {
-      const [sourceId, diff] = command.args
-      const source = findGeoJsonSource(document, sourceId, 'updateGeoJsonSourceData')
-
-      if (typeof source.data === 'string') {
-        throw new Error(
-          `MapStyleSource.updateGeoJsonSourceData: source "${sourceId}" loads its data from a URL, which only the worker holds. Fetch the GeoJSON in the app and pass it with setGeoJsonSourceData, then update it by id.`,
-        )
-      }
-
-      const promoteId = typeof source.promoteId === 'string' ? source.promoteId : undefined
-      const { features } = applyGeoJsonDiff(toFeatures(source.data as GeoJSON | undefined), diff, promoteId, sourceId)
-
-      document.sources[sourceId] = { ...source, data: { type: 'FeatureCollection', features } }
-
-      return
-    }
-    case 'setGeoJSONSourceHiddenFeatures': {
-      const [sourceId, ids] = command.args
-      const { hiddenFeatureIds: _previous, ...source } = findGeoJsonSource(document, sourceId, 'setGeoJsonSourceHiddenFeatures')
-
-      document.sources[sourceId] = ids.length === 0 ? source : { ...source, hiddenFeatureIds: [...ids] }
-
-      return
-    }
-    case 'setSource': {
-      const [sourceId, source] = command.args
-
-      if (typeof source !== 'object' || source === null || typeof (source as { type?: unknown }).type !== 'string') {
-        throw new Error(`MapStyleSource.setSource: source "${sourceId}" needs a \`type\` ('vector' or 'geojson'), as in a MapLibre style.`)
-      }
-
-      document.sources[sourceId] = source as StyleDocument['sources'][string]
-
-      return
-    }
-    case 'setGlobalState':
-      document.state = command.args[0]
-
-      return
-    case 'setGlobalStateProperty':
-      return
-    default: {
-      const unknown: { command: string } = command
-
-      throw new Error(`MapStyleSource: unknown style command "${unknown.command}".`)
-    }
+    throw new Error(`MapStyleSource: unknown style command "${unknown.command}".`)
   }
+
+  ;(handler as (document: StyleDocument, command: StyleCommand) => void)(document, command)
+}
+
+type CommandOf<Name extends StyleCommand['command']> = Extract<StyleCommand, { command: Name }>
+
+const setLayerProperty = (document: StyleDocument, command: CommandOf<'setPaintProperty' | 'setLayoutProperty'>): void => {
+  const [layerId, name, value] = command.args
+  const position = findLayer(document, layerId, command.command)
+  const kind = command.command === 'setPaintProperty' ? 'paint' : 'layout'
+  const layer = document.layers[position]!
+
+  document.layers[position] = { ...layer, [kind]: withValue(layer[kind], name, value) }
+}
+
+const setLayerZoomRange = (document: StyleDocument, command: CommandOf<'setLayerZoomRange'>): void => {
+  const [layerId, minimumZoom, maximumZoom] = command.args
+  const position = findLayer(document, layerId, command.command)
+
+  if (minimumZoom !== undefined && maximumZoom !== undefined && minimumZoom > maximumZoom) {
+    throw new Error(`MapStyleSource.setLayerZoomRange: the minimum zoom (${minimumZoom}) is above the maximum (${maximumZoom}) for "${layerId}".`)
+  }
+
+  document.layers[position] = withValue(withValue(document.layers[position]!, 'minzoom', minimumZoom), 'maxzoom', maximumZoom)
+}
+
+const addLayer = (document: StyleDocument, command: CommandOf<'addLayer'>): void => {
+  const { layers } = document
+  const [specification, beforeId] = command.args
+  const layer = specification as StyleDocumentLayer
+
+  if (typeof layer !== 'object' || layer === null || typeof layer.id !== 'string' || typeof layer.type !== 'string') {
+    throw new Error('MapStyleSource.addLayer: a layer needs a string `id` and `type`, as in a MapLibre style.')
+  }
+
+  if (layers.some(existing => existing.id === layer.id)) {
+    throw new Error(`MapStyleSource.addLayer: a layer "${layer.id}" already exists. Pick another id, or removeLayer it first.`)
+  }
+
+  if (layer.type !== 'background' && (layer.source === undefined || document.sources[layer.source] === undefined)) {
+    throw new Error(
+      `MapStyleSource.addLayer: layer "${layer.id}" reads source "${String(layer.source)}", which the style does not have. Add it first with addSource.`,
+    )
+  }
+
+  const position = beforeId === undefined ? layers.length : findLayer(document, beforeId, command.command)
+
+  layers.splice(position, 0, { ...layer })
+}
+
+const moveLayer = (document: StyleDocument, command: CommandOf<'moveLayer'>): void => {
+  const { layers } = document
+  const [layerId, beforeId] = command.args
+  const position = findLayer(document, layerId, command.command)
+
+  if (beforeId !== undefined) findLayer(document, beforeId, command.command)
+
+  const [moved] = layers.splice(position, 1)
+
+  layers.splice(beforeId === undefined ? layers.length : layers.findIndex(layer => layer.id === beforeId), 0, moved!)
+}
+
+const addSource = (document: StyleDocument, command: CommandOf<'addSource'>): void => {
+  const [sourceId, source] = command.args
+
+  if (document.sources[sourceId] !== undefined) {
+    throw new Error(`MapStyleSource.addSource: a source "${sourceId}" already exists. Pick another id, or removeSource it first.`)
+  }
+
+  if (typeof source !== 'object' || source === null || typeof (source as { type?: unknown }).type !== 'string') {
+    throw new Error(
+      `MapStyleSource.addSource: source "${sourceId}" needs a \`type\` ('vector' for vector tiles, 'geojson' for GeoJSON), as in a MapLibre style.`,
+    )
+  }
+
+  document.sources[sourceId] = source as StyleDocument['sources'][string]
+}
+
+const removeSource = (document: StyleDocument, command: CommandOf<'removeSource'>): void => {
+  const [sourceId] = command.args
+
+  if (document.sources[sourceId] === undefined) {
+    throw new Error(`MapStyleSource.removeSource: there is no source "${sourceId}"; check the id against getStyle().sources.`)
+  }
+
+  const users = document.layers.filter(layer => layer.source === sourceId).map(layer => layer.id)
+
+  if (users.length > 0) {
+    throw new Error(`MapStyleSource.removeSource: layers ${users.map(id => `"${id}"`).join(', ')} still read source "${sourceId}"; removeLayer them first.`)
+  }
+
+  delete document.sources[sourceId]
+}
+
+const updateGeoJsonSourceData = (document: StyleDocument, command: CommandOf<'updateGeoJSONSourceData'>): void => {
+  const [sourceId, diff] = command.args
+  const source = findGeoJsonSource(document, sourceId, 'updateGeoJsonSourceData')
+
+  if (typeof source.data === 'string') {
+    throw new Error(
+      `MapStyleSource.updateGeoJsonSourceData: source "${sourceId}" loads its data from a URL, which only the worker holds. Fetch the GeoJSON in the app and pass it with setGeoJsonSourceData, then update it by id.`,
+    )
+  }
+
+  const promoteId = typeof source.promoteId === 'string' ? source.promoteId : undefined
+  const { features } = applyGeoJsonDiff(toFeatures(source.data as GeoJSON | undefined), diff, promoteId, sourceId)
+
+  document.sources[sourceId] = { ...source, data: { type: 'FeatureCollection', features } }
+}
+
+const setSource = (document: StyleDocument, command: CommandOf<'setSource'>): void => {
+  const [sourceId, source] = command.args
+
+  if (typeof source !== 'object' || source === null || typeof (source as { type?: unknown }).type !== 'string') {
+    throw new Error(`MapStyleSource.setSource: source "${sourceId}" needs a \`type\` ('vector' or 'geojson'), as in a MapLibre style.`)
+  }
+
+  document.sources[sourceId] = source as StyleDocument['sources'][string]
+}
+
+/** One handler per style command; runtime `global-state` values (`setGlobalStateProperty`) change nothing here. */
+const COMMAND_HANDLERS: { readonly [Name in StyleCommand['command']]: (document: StyleDocument, command: CommandOf<Name>) => void } = {
+  setPaintProperty: setLayerProperty,
+  setLayoutProperty: setLayerProperty,
+  setFilter: (document, command) => {
+    const [layerId, filter] = command.args
+    const position = findLayer(document, layerId, command.command)
+
+    document.layers[position] = withValue(document.layers[position]!, 'filter', filter === null ? undefined : filter)
+  },
+  setLayerZoomRange,
+  addLayer,
+  removeLayer: (document, command) => {
+    document.layers.splice(findLayer(document, command.args[0], command.command), 1)
+  },
+  moveLayer,
+  addSource,
+  removeSource,
+  setGeoJSONSourceData: (document, command) => {
+    const [sourceId, data] = command.args
+    const source = findGeoJsonSource(document, sourceId, 'setGeoJsonSourceData')
+
+    document.sources[sourceId] = { ...source, data }
+  },
+  updateGeoJSONSourceData: updateGeoJsonSourceData,
+  setGeoJSONSourceHiddenFeatures: (document, command) => {
+    const [sourceId, ids] = command.args
+    const { hiddenFeatureIds: _previous, ...source } = findGeoJsonSource(document, sourceId, 'setGeoJsonSourceHiddenFeatures')
+
+    document.sources[sourceId] = ids.length === 0 ? source : { ...source, hiddenFeatureIds: [...ids] }
+  },
+  setSource,
+  setGlobalState: (document, command) => {
+    document.state = command.args[0]
+  },
+  setGlobalStateProperty: () => {},
 }
 
 const findGeoJsonSource = (document: StyleDocument, sourceId: string, method: string): StyleDocument['sources'][string] => {

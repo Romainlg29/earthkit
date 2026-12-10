@@ -14,11 +14,13 @@ metadata:
 sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/sources.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/MapStyleOverlay.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/mapStyleOverlaySupport.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/tileSources.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/tileProviders.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/raster/rasterLayers.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/raster/rasterTiles.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/raster/RasterLayerRenderer.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/raster/rasterMaterials.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/styleRoot.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/Earth.ts'
 requires:
