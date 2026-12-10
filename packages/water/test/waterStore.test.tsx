@@ -32,7 +32,7 @@ const probeInto = (receive: (water: WaterImpl) => void) => () => {
   return null
 }
 
-describe('the Water provider', () => {
+describe('the Water provider, mounting (1 of 2)', () => {
   it('draws no waves, mesh or seafloor until their parts mount', () => {
     let water: WaterImpl | null = null
     let earth: Earth | null = null
@@ -76,7 +76,9 @@ describe('the Water provider', () => {
     rerender(tree(false))
     expect(states.at(-1)).toEqual({ waves: false, waveMesh: false, depthFromElevation: false })
   })
+})
 
+describe('the Water provider, settings and parts (2 of 2)', () => {
   it('keeps a part on through a change of settings', () => {
     let water: WaterImpl | null = null
     const Probe = probeInto(found => (water = found))
