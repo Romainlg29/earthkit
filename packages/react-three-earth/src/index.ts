@@ -1,4 +1,4 @@
-export { Earth, type EarthOptions, type EarthInspection, type EarthState, type EarthViewState } from './core/Earth.js'
+export { Earth, type EarthOptions, type EarthInspection, type EarthState, type EarthViewState, type EarthControlsState } from './core/Earth.js'
 export { createStore, shallowEqual, type Store, type StoreListener } from './core/store.js'
 export { GeographicAnchor, type GeographicAnchorOptions } from './core/GeographicAnchor.js'
 export { AttributionTracker, attributionText, collectAttributions, normalizeAttributions, parseAttribution, resolveCompact, type AttributionInput, type AttributionProvider, type AttributionSegment } from './core/attribution.js'
