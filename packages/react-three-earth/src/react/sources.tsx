@@ -1,4 +1,4 @@
-import { use, useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
+import { use, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 
 import {
   ImageSource as ImageSourceImpl,
@@ -19,23 +19,13 @@ import type { TransformRequest } from '../vector/MapStyle.js'
 import { StyleLayer as StyleLayerImpl, type StyleLayerOptions } from '../vector/StyleLayer.js'
 import { GeoJsonSourceContext, ImagerySourceContext, MapStyleSourceContext, TerrainSourceContext, useRegisterSource } from './context.js'
 import { useInstance } from './useInstance.js'
+import { useStableCallback } from './useStableCallback.js'
+import { useWorkerFactory } from './workerFactory.js'
 
 /** Applies a changed `attribution` prop to the source without rebuilding it (which would reload tiles). */
 function useAttribution(source: AttributionTracker, attribution: string | readonly string[] | undefined): void {
   const key = typeof attribution === 'string' ? attribution : attribution?.join('\0')
   useLayoutEffect(() => source.setAttribution(attribution), [source, key])
-}
-
-type WorkerFactory = (() => Worker) | null | undefined
-
-/**
- * A `createWorker` that reads the latest function when a worker starts, and the way it is set (default, none or custom):
- * a new function with the same way never rebuilds the source, so an inline arrow function is free.
- */
-function useWorkerFactory(createWorker: WorkerFactory): { factory: WorkerFactory; way: 'default' | 'none' | 'custom' } {
-  const latest = useEffectEvent((): Worker => createWorker!())
-  if (createWorker === undefined) return { factory: undefined, way: 'default' }
-  return { factory: createWorker === null ? null : () => latest(), way: createWorker === null ? 'none' : 'custom' }
 }
 
 export type QuantizedMeshSourceProps = QuantizedMeshSourceOptions
@@ -133,9 +123,9 @@ export function MapStyleSource({
   const styleInput = url ?? style
   const [retries, setRetries] = useState(0)
   const { factory, way } = useWorkerFactory(createWorker)
-  const transform = useEffectEvent<TransformRequest>((requestUrl, kind) => transformRequest?.(requestUrl, kind))
+  const transform = useStableCallback<[string, Parameters<TransformRequest>[1]], ReturnType<TransformRequest>>((requestUrl, kind) => transformRequest?.(requestUrl, kind))
   const hasTransform = transformRequest !== undefined
-  const styleImageMissing = useEffectEvent((imageId: string) => onStyleImageMissing?.(imageId))
+  const styleImageMissing = useStableCallback((imageId: string) => onStyleImageMissing?.(imageId))
   const source = useInstance(
     () => {
       return new MapStyleSourceImpl({
@@ -147,13 +137,13 @@ export function MapStyleSource({
         ...(maximumZoom !== undefined ? { maximumZoom } : {}),
         ...(factory !== undefined ? { createWorker: factory } : {}),
         ...(attribution !== undefined ? { attribution } : {}),
-        ...(hasTransform ? { transformRequest: (requestUrl, kind) => transform(requestUrl, kind) } : {}),
+        ...(hasTransform ? { transformRequest: transform } : {}),
         ...(protocols !== undefined ? { protocols } : {}),
         ...(spritePixelRatio !== undefined ? { spritePixelRatio } : {}),
         ...(symbols !== undefined ? { symbols } : {}),
         ...(symbolFadeDurationSeconds !== undefined ? { symbolFadeDurationSeconds } : {}),
         ...(extrusions !== undefined ? { extrusions } : {}),
-        onStyleImageMissing: imageId => styleImageMissing(imageId),
+        onStyleImageMissing: styleImageMissing,
       })
     },
     // url and style are applied below with setStyle; attribution by useAttribution

@@ -7,12 +7,13 @@ import type { EarthEventMap, EarthEventType } from '../core/events.js'
 import type { LayerEventOptions, LayerEventType, LayerPointerEvent } from '../core/LayerEvents.js'
 import type { EarthPlugin } from '../plugins/plugin.js'
 import { useEarth } from './context.js'
+import { useStableCallback } from './useStableCallback.js'
 
 /** Runs every frame with the vanilla `Earth`. Never causes a React render. */
 export function useEarthFrame(callback: (earth: Earth, deltaSeconds: number) => void): void {
   const earth = useEarth()
-  const onFrame = useEffectEvent(callback)
-  useFrame((_, deltaSeconds) => onFrame(earth, deltaSeconds), { phase: 'update', after: 'earth:update' })
+  const onFrame = useStableCallback((deltaSeconds: number) => callback(earth, deltaSeconds))
+  useFrame((_, deltaSeconds) => onFrame(deltaSeconds), { phase: 'update', after: 'earth:update' })
 }
 
 /** Options of `useEarthLoaded`. */

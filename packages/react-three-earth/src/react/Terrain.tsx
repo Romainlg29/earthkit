@@ -1,11 +1,12 @@
 import { useThree } from '@react-three/fiber/extension'
-import { useEffectEvent, useLayoutEffect, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useState, type ReactNode } from 'react'
 import type { Material } from 'three'
 
 import type { TerrainSource } from '../core/sources.js'
 import { Terrain as TerrainImpl, type TerrainOptions } from '../core/Terrain.js'
 import { TerrainSourceContext, useEarth, useSourceRegistry } from './context.js'
 import { useSourcedLayer } from './useSourcedLayer.js'
+import { useStableCallback } from './useStableCallback.js'
 
 export interface TerrainProps extends Omit<TerrainOptions, 'sources' | 'material'> {
   /**
@@ -28,9 +29,9 @@ export function Terrain({ children, errorTargetPixels, memoryBudgetBytes, fade, 
   const [sources, setSources] = useState<TerrainSource[]>([])
   const registry = useSourceRegistry(setSources)
   const invalidate = useThree(state => state.invalidate)
-  // Effect events, so a new invalidate function or material factory never rebuilds the terrain
-  const invalidateLatest = useEffectEvent(() => invalidate())
-  const materialLatest = useEffectEvent((): Material => material!())
+  // Stable callbacks, so a new invalidate function or material factory never rebuilds the terrain
+  const invalidateLatest = useStableCallback(() => invalidate())
+  const materialLatest = useStableCallback((): Material => material!())
   const hasMaterial = material !== undefined
 
   const built = useSourcedLayer(registry, sources, [earth, errorTargetPixels, memoryBudgetBytes, fade, hasMaterial, imageryCompositionBudgetMilliseconds], sources => {
@@ -52,7 +53,7 @@ export function Terrain({ children, errorTargetPixels, memoryBudgetBytes, fade, 
     if (built.current === null) return
     built.current.layer.exaggeration = exaggeration
     invalidateLatest()
-  }, [built, exaggeration])
+  }, [built, exaggeration, invalidateLatest])
 
   return <TerrainSourceContext value={registry}>{children}</TerrainSourceContext>
 }
