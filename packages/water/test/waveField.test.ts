@@ -68,7 +68,9 @@ describe('WaveField', () => {
     // Two texels later: the crest has moved two columns east.
     expect((peakColumn((2 * texelMeters) / speed) - start + size) % size).toBe(2)
   })
+})
 
+describe('WaveField, cascades and seeds', () => {
   it('splits the wavenumbers between cascades without overlap', () => {
     const field = new WaveField()
 
@@ -91,6 +93,9 @@ describe('WaveField', () => {
     still.setSeaState({ ...openOcean, windSpeedMetersPerSecond: 0 })
     expect(still.cascades.every(cascade => cascade.meanSquareSlope === 0)).toBe(true)
   })
+})
+
+describe('WaveField, phase on any grid', () => {
   it('gives a wave the same phase on a grid of any size, so every device and quality level draws the same long waves', () => {
     const gaussiansOf = (field: WaveField) => (field as unknown as { gaussians: Float64Array[] }).gaussians
     const small = new WaveField({ seed: 3, gridSize: 32 })
@@ -114,12 +119,12 @@ describe('WaveField', () => {
       // Drawn only in each cascade's band (elsewhere no wave, 0): compared where both grids hold the wave.
       const [smallValues, largeValues] = [at(small), at(large)]
 
-      smallValues.forEach((values, cascade) => {
-        if (values[0] === 0 || largeValues[cascade]![0] === 0) return
+      for (const [cascade, values] of smallValues.entries()) {
+        if (values[0] === 0 || largeValues[cascade]![0] === 0) continue
 
         compared++
         expect(values).toEqual(largeValues[cascade])
-      })
+      }
     }
 
     expect(compared).toBeGreaterThan(2)

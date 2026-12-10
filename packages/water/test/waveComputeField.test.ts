@@ -237,7 +237,9 @@ describe('WaveComputeField, compiling in the background', () => {
       compileComputeAsync: (nodes: unknown[]) => {
         compiling.push(nodes)
 
-        return new Promise<void>(resolve => (finish = resolve))
+        return new Promise<void>(resolve => {
+          finish = resolve
+        })
       },
     } as unknown as WebGPURenderer
     const cpuTexture = surface.field.texture
