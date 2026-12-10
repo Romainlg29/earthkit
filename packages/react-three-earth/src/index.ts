@@ -1,4 +1,5 @@
-export { Earth, type EarthOptions, type EarthInspection } from './core/Earth.js'
+export { Earth, type EarthOptions, type EarthInspection, type EarthState, type EarthViewState } from './core/Earth.js'
+export { createStore, shallowEqual, type Store, type StoreListener } from './core/store.js'
 export { PLUGIN_API_VERSION, type EarthPlugin, type PluginContext, type PluginFrame } from './plugins/plugin.js'
 export { PluginInstallation, PluginManager, type PluginInspection } from './plugins/PluginManager.js'
 export {

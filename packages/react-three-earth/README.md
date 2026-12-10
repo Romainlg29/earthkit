@@ -155,7 +155,7 @@ renderer.setAnimationLoop(() => {
 | `<EarthControls enableDamping globe flatMap>` | `new EarthViewControls(earth, { globe, flatMap })`, `GlobeController`, `FlatMapController`, `PointerCameraController` | pan, zoom, turn; bring your own `CameraController` |
 | `<AttributionControl className compact customAttribution>`, `useAttributionControl()` | `new AttributionControl({ earth, container, compact })` (`getState`, `subscribe`), `appendAttribution`, `earth.getAttributions()` | credit line, unstyled, compact on small screens |
 | `<Marker longitudeDegrees latitudeDegrees draggable>`, `<Popup>` | `new Marker({ … })`, `new Popup({ … })`, `marker.addTo(earth, container)` | HTML pinned to a place; popups open on click |
-| `useEarth`, `useEarthFrame`, `useEarthState` | | hooks |
+| `useEarth`, `useEarthView`, `useEarthFrame`, `useStore` | | hooks, read with selectors |
 | | `setCameraView`, `toCartesian`, `AtmosphereParameters` | helpers |
 
 Units are SI and spelled out in names: `heightMeters`, `memoryBudgetBytes`,
