@@ -184,6 +184,7 @@ const ExampleLink = memo(({ entry, active }: { entry: CatalogEntry; active: bool
     </a>
   )
 })
+ExampleLink.displayName = 'ExampleLink'
 
 const ExampleDetail = ({ description, panel, footer }: { description: ReactNode; panel?: ReactNode; footer?: ReactNode }) => {
   return (

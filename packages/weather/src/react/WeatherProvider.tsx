@@ -83,7 +83,7 @@ const WeatherAtmosphere = ({ atmosphereOverrides }: { atmosphereOverrides: Atmos
   useLayoutEffect(() => setHaze(parameters), [setHaze, parameters])
   const invalidate = useThree(threeState => threeState.invalidate)
   useLayoutEffect(() => {
-    if (atmosphere === null) return undefined
+    if (atmosphere === null) return
     const stop = weather.driveHeightFog(atmosphere)
     invalidate()
     return () => {
@@ -97,7 +97,7 @@ const WeatherAtmosphere = ({ atmosphereOverrides }: { atmosphereOverrides: Atmos
   // A cloud layer sets `sunOcclusion` itself.
   const layers = useSyncExternalStore(cloudLayers.subscribe, cloudLayers.count)
   useLayoutEffect(() => {
-    if (atmosphere === null || layers > 0) return undefined
+    if (atmosphere === null || layers > 0) return
     const stop = weather.driveAtmosphere(atmosphere)
     return () => {
       stop()

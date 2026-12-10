@@ -92,4 +92,4 @@ const Scene: ComponentType = initialExample !== null
   : (examples[requestedExample as ExampleName] ?? scenes[test as keyof typeof scenes] ?? MapDemo)
 
 // `?strict` renders under React's StrictMode, which runs every effect twice.
-createRoot(document.getElementById('root')!).render(params.has('strict') ? <StrictMode><Scene /></StrictMode> : <Scene />)
+createRoot(document.querySelector('#root')!).render(params.has('strict') ? <StrictMode><Scene /></StrictMode> : <Scene />)

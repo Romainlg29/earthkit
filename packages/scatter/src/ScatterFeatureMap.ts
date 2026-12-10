@@ -106,7 +106,7 @@ export const validateScatterFeatureMapOptions = (options: ScatterFeatureMapOptio
     throw new Error('ScatterFeatureMap: `data` must be GeoJSON: a FeatureCollection, a Feature or a geometry, in longitude and latitude degrees.')
   }
   if (source !== undefined) {
-    if (typeof source.mapStyleSource?.querySourceFeatures !== 'function') throw new Error('ScatterFeatureMap: `source.mapStyleSource` must be a MapStyleSource from @earthkit/globe.')
+    if (typeof source.mapStyleSource?.querySourceFeatures !== 'function') throw new TypeError('ScatterFeatureMap: `source.mapStyleSource` must be a MapStyleSource from @earthkit/globe.')
     if (typeof source.sourceId !== 'string' || source.sourceId.length === 0) throw new Error('ScatterFeatureMap: `source.sourceId` must name one of the style\'s sources.')
     const maximumZoom = source.maximumZoom ?? DEFAULT_MAXIMUM_ZOOM
     if (!Number.isInteger(maximumZoom) || maximumZoom < 0 || maximumZoom > 24) throw new Error(`ScatterFeatureMap: \`source.maximumZoom\` must be an integer from 0 to 24, got ${String(source.maximumZoom)}.`)
@@ -115,7 +115,7 @@ export const validateScatterFeatureMapOptions = (options: ScatterFeatureMapOptio
   if (!(outsideWeight >= 0 && outsideWeight <= 1)) throw new Error(`ScatterFeatureMap: \`outsideWeight\` must be from 0 to 1, got ${String(outsideWeight)}.`)
   for (const [name, property] of Object.entries(options.properties ?? {})) {
     if (typeof property !== 'string' && typeof property !== 'function') {
-      throw new Error(`ScatterFeatureMap: \`properties.${name}\` must be a feature property's name or a function of the feature, got ${String(property)}.`)
+      throw new TypeError(`ScatterFeatureMap: \`properties.${name}\` must be a feature property's name or a function of the feature, got ${String(property)}.`)
     }
   }
 }

@@ -129,7 +129,7 @@ const validateRenderPass = (definition: RenderPassDefinition): void => {
   if (definition.order !== undefined && !Number.isFinite(definition.order)) {
     throw new Error(`registerRenderPass("${name}"): \`order\` must be a finite number, such as 10 or -1; leave it out for 0.`)
   }
-  if (typeof definition.build !== 'function') throw new Error(`registerRenderPass("${name}"): \`build\` must be a function returning the stage's new colour node.`)
+  if (typeof definition.build !== 'function') throw new TypeError(`registerRenderPass("${name}"): \`build\` must be a function returning the stage's new colour node.`)
 }
 
 /**

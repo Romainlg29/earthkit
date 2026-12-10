@@ -1141,7 +1141,7 @@ const resolveSwell = (swell: WaterSwell | null, windDirectionDegrees: number): S
   // The longest cascade (800 m) samples long waves coarsely (its longest are 22.6 s, then about 19 s and 16 s): past
   // 20 s a swell would hardly be drawn at its own period.
   if (!inRange(periodSeconds, 4, 20)) throw new Error(`Water: swell.periodSeconds must be between 4 and 20, got ${periodSeconds}.`)
-  if (!Number.isFinite(directionDegrees)) throw new Error(`Water: swell.directionDegrees must be a finite number (270: from the west), got ${directionDegrees}.`)
+  if (!Number.isFinite(directionDegrees)) throw new TypeError(`Water: swell.directionDegrees must be a finite number (270: from the west), got ${directionDegrees}.`)
   if (swell.heightMeters === 0) return null
   return { heightMeters: swell.heightMeters, periodSeconds, directionDegrees }
 }
@@ -1182,11 +1182,11 @@ export const resolveState = (settings: WaterSettings): WaterState => {
   if (!inRange(salinityPartsPerThousand, 0, 45)) throw new Error(`Water: salinityPartsPerThousand must be between 0 (fresh) and 45, got ${salinityPartsPerThousand}.`)
   if (!inRange(imageryOpacity, 0, 1)) throw new Error(`Water: imageryOpacity must be between 0 and 1, got ${imageryOpacity}.`)
   if (fixedRoughness !== null && !inRange(fixedRoughness, 0, 1)) throw new Error(`Water: roughness must be between 0 and 1, or null for the wind's, got ${fixedRoughness}.`)
-  if (!Number.isFinite(windDirectionDegrees)) throw new Error(`Water: windDirectionDegrees must be a finite number (270: from the west), got ${windDirectionDegrees}.`)
+  if (!Number.isFinite(windDirectionDegrees)) throw new TypeError(`Water: windDirectionDegrees must be a finite number (270: from the west), got ${windDirectionDegrees}.`)
   if (!inRange(fetchKilometers, 0.1, 5000)) throw new Error(`Water: fetchKilometers must be between 0.1 and 5000, got ${fetchKilometers}.`)
   if (!inRange(temperatureCelsius, -2, 40)) throw new Error(`Water: temperatureCelsius must be between -2 and 40 (liquid seawater), got ${temperatureCelsius}.`)
   if (!inRange(cloudCover, 0, 1)) throw new Error(`Water: cloudCover must be between 0 (clear) and 1 (overcast), got ${cloudCover}.`)
-  if (!Number.isSafeInteger(waveSeed)) throw new Error(`Water: waveSeed must be an integer (the same seed draws the same sea), got ${waveSeed}.`)
+  if (!Number.isSafeInteger(waveSeed)) throw new TypeError(`Water: waveSeed must be an integer (the same seed draws the same sea), got ${waveSeed}.`)
   const swell = resolveSwell(swellSetting, windDirectionDegrees)
   checkColor('color', fixedColor)
   checkColor('flatMapColor', settings.flatMapColor)

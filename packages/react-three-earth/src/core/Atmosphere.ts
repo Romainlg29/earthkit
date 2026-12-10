@@ -525,7 +525,7 @@ export class Atmosphere {
   }
 
   set overcastTopMeters(value: number) {
-    if (!Number.isFinite(value)) throw new Error(`Atmosphere: overcastTopMeters must be a finite number of metres, got ${String(value)}.`)
+    if (!Number.isFinite(value)) throw new TypeError(`Atmosphere: overcastTopMeters must be a finite number of metres, got ${String(value)}.`)
     this.context.overcastTopKilometers.value = value / 1000
   }
 

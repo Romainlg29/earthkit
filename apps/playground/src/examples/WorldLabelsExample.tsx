@@ -87,7 +87,7 @@ export const WorldLabelsExample = () => {
       title="Labels in every script"
       description={
         <>
-          Names in the local language, shaped without a plugin and drawn with the device's fonts. Now: <strong>{city.script}</strong>.
+          Names in the local language, shaped without a plugin and drawn with the device&apos;s fonts. Now: <strong>{city.script}</strong>.
         </>
       }
       camera={CITIES[0]!.view}

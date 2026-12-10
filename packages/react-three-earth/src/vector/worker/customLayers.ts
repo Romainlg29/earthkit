@@ -88,9 +88,9 @@ export const loadLayerTypes = async (descriptors: readonly WorkerLayerTypeDescri
         try {
           const exports = await importWithTimeout(href)
           const factory = exports[exportName]
-          if (typeof factory !== 'function') throw new Error(`it has no export "${exportName}" that is a function; export the WorkerLayerTypeFactory under that name.`)
+          if (typeof factory !== 'function') throw new TypeError(`it has no export "${exportName}" that is a function; export the WorkerLayerTypeFactory under that name.`)
           module = (factory as WorkerLayerTypeFactory)(createHost(descriptor))
-          if (typeof module?.createTileBuilder !== 'function') throw new Error(`"${exportName}" must return an object with createTileBuilder(options).`)
+          if (typeof module?.createTileBuilder !== 'function') throw new TypeError(`"${exportName}" must return an object with createTileBuilder(options).`)
         } catch (error) {
           console.warn(`MapStyleSource: the worker module of layer type "${descriptor.type}" (${href}) did not load, its layers are skipped: ${(error as Error).message}`)
           failedRevisions.set(descriptor.type, descriptor.revision)

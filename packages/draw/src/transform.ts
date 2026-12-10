@@ -264,7 +264,7 @@ const MINIMUM_TOP_GAP_METERS = 1
  * ```
  */
 export const moveMeshTop = (feature: DrawFeature, deltaMeters: number): DrawFeature => {
-  if (!Number.isFinite(deltaMeters)) throw new Error(`moveMeshTop: deltaMeters is ${deltaMeters}; give a finite number of metres.`)
+  if (!Number.isFinite(deltaMeters)) throw new TypeError(`moveMeshTop: deltaMeters is ${deltaMeters}; give a finite number of metres.`)
   const top = meshTopOf(feature)
   if (top === null || !isMeshGeometry(feature.geometry)) return feature
   return { ...feature, geometry: setMeshTop(feature.geometry, top.topMeters + deltaMeters, MINIMUM_TOP_GAP_METERS) }
@@ -445,13 +445,13 @@ export const stretchFeature = (feature: DrawFeature, frame: Pick<TransformFrame,
  * ```
  */
 export const liftFeature = (feature: DrawFeature, deltaMeters: number, groundHeightMeters: number | GroundHeight = 0): DrawFeature => {
-  if (!Number.isFinite(deltaMeters)) throw new Error(`liftFeature: deltaMeters is ${deltaMeters}; give a finite number of metres.`)
+  if (!Number.isFinite(deltaMeters)) throw new TypeError(`liftFeature: deltaMeters is ${deltaMeters}; give a finite number of metres.`)
   const ground: GroundHeight = typeof groundHeightMeters === 'number' ? () => groundHeightMeters : groundHeightMeters
   return {
     ...feature,
     geometry: mapGeometryPositions(feature.geometry, position => {
       const start = hasAltitude(position) ? position[2]! : ground(position[0]!, position[1]!)
-      if (!Number.isFinite(start)) throw new Error(`liftFeature: no terrain height at ${position[0]}, ${position[1]}; give groundHeightMeters a finite number of metres.`)
+      if (!Number.isFinite(start)) throw new TypeError(`liftFeature: no terrain height at ${position[0]}, ${position[1]}; give groundHeightMeters a finite number of metres.`)
       return [position[0]!, position[1]!, start + deltaMeters]
     }),
   }
@@ -562,7 +562,7 @@ const groundFunction = (groundHeightMeters: number | GroundHeight): GroundHeight
  * ```
  */
 export const offsetFeature = (feature: DrawFeature, [east, north, up]: readonly [number, number, number], groundHeightMeters: number | GroundHeight = 0): DrawFeature => {
-  if (!Number.isFinite(east) || !Number.isFinite(north) || !Number.isFinite(up)) throw new Error(`offsetFeature: the offset is ${east}, ${north}, ${up}; give finite metres.`)
+  if (!Number.isFinite(east) || !Number.isFinite(north) || !Number.isFinite(up)) throw new TypeError(`offsetFeature: the offset is ${east}, ${north}, ${up}; give finite metres.`)
   // Lifted first, so the terrain is read under the positions as they were (a drag samples it once, at the press).
   const result = up === 0 ? feature : liftFeature(feature, up, groundHeightMeters)
   const horizontal = Math.hypot(east, north)
@@ -591,7 +591,7 @@ export const offsetFeature = (feature: DrawFeature, [east, north, up]: readonly 
  * ```
  */
 export const rotateFeatureAroundAxis = (feature: DrawFeature, center: readonly number[], axis: readonly [number, number, number], angleDegrees: number, groundHeightMeters: number | GroundHeight = 0): DrawFeature => {
-  if (!Number.isFinite(angleDegrees)) throw new Error(`rotateFeatureAroundAxis: angleDegrees is ${angleDegrees}; give a finite number of degrees.`)
+  if (!Number.isFinite(angleDegrees)) throw new TypeError(`rotateFeatureAroundAxis: angleDegrees is ${angleDegrees}; give a finite number of degrees.`)
   const unit = unitVector(axis)
   if (unit === null) throw new Error(`rotateFeatureAroundAxis: the axis ${axis.join(', ')} has no length; give an east, north, up direction such as [0, 0, 1].`)
   if (angleDegrees % 360 === 0) return feature

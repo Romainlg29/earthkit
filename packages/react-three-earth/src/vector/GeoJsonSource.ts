@@ -207,7 +207,7 @@ export class GeoJsonSource {
   updateData(diff: GeoJsonSourceDiff): void {
     const { data, promoteId } = this.options
     if (typeof data === 'string') {
-      throw new Error(`GeoJsonSource.updateData: source "${this.id}" loads its data from a URL; fetch it in the app and pass the object with setData, then update it by id.`)
+      throw new TypeError(`GeoJsonSource.updateData: source "${this.id}" loads its data from a URL; fetch it in the app and pass the object with setData, then update it by id.`)
     }
     // Applied here first, so a diff naming no feature throws to the caller and changes nothing.
     const { features } = applyGeoJsonDiff(toFeatures(data), diff, promoteId, this.id)

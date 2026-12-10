@@ -46,8 +46,7 @@ const roads = (): Array<{ name: string; kind: string; line: Array<[number, numbe
     const longitude = 138.45 + index * 0.05
     const latitude = 35.1 + index * 0.05
     const kind = index % 2 === 0 ? 'primary' : 'minor'
-    result.push({ name: `North Road ${index + 1}`, kind, line: [[longitude, 35.1], [longitude + 0.02, 35.35], [longitude, 35.7]] })
-    result.push({ name: `East Road ${index + 1}`, kind, line: [[138.45, latitude], [138.75, latitude + 0.015], [139.05, latitude]] })
+    result.push({ name: `North Road ${index + 1}`, kind, line: [[longitude, 35.1], [longitude + 0.02, 35.35], [longitude, 35.7]] }, { name: `East Road ${index + 1}`, kind, line: [[138.45, latitude], [138.75, latitude + 0.015], [139.05, latitude]] })
   }
   return result
 }

@@ -685,7 +685,7 @@ export class Draw extends EventDispatcher<DrawEventMap> implements StatefulPlugi
   protected featuresOfSource(source: GeoJsonSource): DrawFeature[] {
     const data = source.data
     if (typeof data === 'string') {
-      throw new Error(`Draw.setSource: GeoJsonSource "${source.id}" loads its data from a URL; fetch the GeoJSON in the app and pass the object as its \`data\`, then edit it.`)
+      throw new TypeError(`Draw.setSource: GeoJsonSource "${source.id}" loads its data from a URL; fetch the GeoJSON in the app and pass the object as its \`data\`, then edit it.`)
     }
     const promoteId = source.toSpecification().promoteId
     let list: readonly Feature[] = data.type === 'FeatureCollection' ? data.features : data.type === 'Feature' ? [data] : []

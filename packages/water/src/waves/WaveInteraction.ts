@@ -573,7 +573,7 @@ const checkPressureOptions = ({ lengthMeters, widthMeters, pressurePascals, foam
   if (!(lengthMeters > 0) || !(widthMeters > 0) || !Number.isFinite(lengthMeters) || !Number.isFinite(widthMeters)) {
     throw new Error(`WavePressure: lengthMeters and widthMeters must be finite and above 0, got ${lengthMeters} and ${widthMeters}.`)
   }
-  if (!Number.isFinite(pressurePascals)) throw new Error(`WavePressure: pressurePascals must be finite, got ${pressurePascals}.`)
+  if (!Number.isFinite(pressurePascals)) throw new TypeError(`WavePressure: pressurePascals must be finite, got ${pressurePascals}.`)
   if (!(foamPerSecond >= 0) || !Number.isFinite(foamPerSecond)) throw new Error(`WavePressure: foamPerSecond must be finite and at least 0, got ${foamPerSecond}.`)
 }
 

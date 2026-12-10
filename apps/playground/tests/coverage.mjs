@@ -76,14 +76,14 @@ const BASE64_VALUES = new Map([...BASE64].map((character, index) => [character, 
 /** Source map `mappings` as [generatedLine, generatedColumn, sourceIndex, originalLine] segments, all zero-based, in order. */
 // oxlint-disable-next-line func-style -- generators cannot be arrows
 function* decodeMappings(mappings) {
-  let sourceIndex = 0, originalLine = 0
+  let originalLine = 0, sourceIndex = 0
   let line = 0
   for (const lineMappings of mappings.split(';')) {
     let column = 0
     for (const segment of lineMappings.split(',')) {
       if (segment === '') continue
       const fields = []
-      let value = 0, shift = 0
+      let shift = 0, value = 0
       for (const character of segment) {
         const digit = BASE64_VALUES.get(character)
         value += (digit & 31) << shift

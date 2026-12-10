@@ -67,7 +67,7 @@ export class TileMaterialReplacementPlugin {
     scene.traverse(object => {
       if (!(object instanceof Mesh)) return
       const previous = object.material as Material & { map?: unknown }
-      if (Array.isArray(previous)) throw new Error('TileMaterialReplacementPlugin: multi-material meshes are not supported yet.')
+      if (Array.isArray(previous)) throw new TypeError('TileMaterialReplacementPlugin: multi-material meshes are not supported yet.')
       const next = this.createMaterial() as Material & { map?: unknown }
       if ('map' in previous && previous.map != null && 'map' in next) next.map = previous.map
       attachTerrainShadings(next, this.shadings)

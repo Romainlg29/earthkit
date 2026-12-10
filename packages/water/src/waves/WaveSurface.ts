@@ -355,7 +355,7 @@ export class WaveSurface {
   }
 
   set timeSeconds(value: number) {
-    if (!Number.isFinite(value)) throw new Error(`WaveSurface: timeSeconds must be a finite number, got ${value}.`)
+    if (!Number.isFinite(value)) throw new TypeError(`WaveSurface: timeSeconds must be a finite number, got ${value}.`)
     this.timeSecondsValue = value
   }
 

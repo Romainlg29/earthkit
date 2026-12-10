@@ -69,7 +69,7 @@ const run = async (): Promise<AtmosphereTestResult> => {
   const renderer = new WebGPURenderer({ forceWebGL: params.has('webgl'), reversedDepthBuffer: true })
   await renderer.init()
   renderer.setSize(320, 240)
-  document.body.appendChild(renderer.domElement)
+  document.body.append(renderer.domElement)
   const scene = new Scene()
   const camera = new PerspectiveCamera()
 

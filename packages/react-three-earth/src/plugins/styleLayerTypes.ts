@@ -127,7 +127,7 @@ const validateStyleLayerType = (definition: StyleLayerTypeDefinition): void => {
   if ((definition.geometry === undefined) === (definition.worker === undefined)) {
     throw new Error(`registerStyleLayerType("${type}"): set exactly one of \`geometry\` (reuse a built-in tessellation) or \`worker\` (your own worker module).`)
   }
-  if (typeof definition.createMaterial !== 'function') throw new Error(`registerStyleLayerType("${type}"): \`createMaterial\` must be a function returning a node material.`)
+  if (typeof definition.createMaterial !== 'function') throw new TypeError(`registerStyleLayerType("${type}"): \`createMaterial\` must be a function returning a node material.`)
   const reach = definition.maximumReachPixels ?? 0
   if (!(reach >= 0 && reach <= 512)) throw new Error(`registerStyleLayerType("${type}"): \`maximumReachPixels\` must be between 0 and 512 (one tile), not ${reach}.`)
   if (reach > 0 && definition.geometry !== undefined && definition.offscreen?.blending !== 'maximum') {

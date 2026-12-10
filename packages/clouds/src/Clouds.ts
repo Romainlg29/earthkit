@@ -353,16 +353,16 @@ const checkCloudState = (state: CloudState): CloudState => {
   }
   if (!Number.isFinite(coverage) || coverage < 0 || coverage > 1) throw new Error(`Clouds: coverage must be between 0 (clear) and 1 (overcast), got ${String(coverage)}.`)
   if (!Number.isFinite(densityScale) || densityScale < 0) throw new Error(`Clouds: densityScale must be 0 or more (1 is the default thickness), got ${String(densityScale)}.`)
-  if (!Number.isFinite(windMetersPerSecond)) throw new Error(`Clouds: windMetersPerSecond must be a finite number of metres per second, got ${String(windMetersPerSecond)}.`)
+  if (!Number.isFinite(windMetersPerSecond)) throw new TypeError(`Clouds: windMetersPerSecond must be a finite number of metres per second, got ${String(windMetersPerSecond)}.`)
   if (!Number.isFinite(cloudSizeMeters) || cloudSizeMeters < 500) {
     throw new Error(`Clouds: cloudSizeMeters must be at least 500 (single clouds are a few kilometres), got ${String(cloudSizeMeters)}.`)
   }
   if (!Number.isFinite(weatherSizeMeters) || weatherSizeMeters < cloudSizeMeters) {
     throw new Error(`Clouds: weatherSizeMeters must be at least cloudSizeMeters (weather systems are hundreds of kilometres), got ${String(weatherSizeMeters)}.`)
   }
-  if (typeof state.windFollowsDate !== 'boolean') throw new Error(`Clouds: windFollowsDate must be true or false, got ${String(state.windFollowsDate)}.`)
-  if (typeof state.shadows !== 'boolean') throw new Error(`Clouds: shadows must be true or false, got ${String(state.shadows)}.`)
-  if (typeof state.overcast !== 'boolean') throw new Error(`Clouds: overcast must be true or false, got ${String(state.overcast)}.`)
+  if (typeof state.windFollowsDate !== 'boolean') throw new TypeError(`Clouds: windFollowsDate must be true or false, got ${String(state.windFollowsDate)}.`)
+  if (typeof state.shadows !== 'boolean') throw new TypeError(`Clouds: shadows must be true or false, got ${String(state.shadows)}.`)
+  if (typeof state.overcast !== 'boolean') throw new TypeError(`Clouds: overcast must be true or false, got ${String(state.overcast)}.`)
   if (!Number.isInteger(seed) || seed < 0 || seed > MAXIMUM_SEED) throw new Error(`Clouds: seed must be an integer from 0 to ${MAXIMUM_SEED}, got ${String(seed)}.`)
   if (state.cloudType !== 'varied' && !(CLOUD_TYPES as readonly string[]).includes(state.cloudType)) {
     throw new Error(`Clouds: cloudType must be 'varied' or one of ${CLOUD_TYPES.map(type => `'${type}'`).join(', ')}, got ${String(state.cloudType)}.`)
@@ -1374,7 +1374,7 @@ export class Clouds implements EarthPlugin {
       // The light at the ray's middle, at mid-height: the same over the volume.
       const middle = cameraKilometers.add(direction.mul(halfway)).toConst()
       const up = middle.mul(this.inverseSquaredRadii).normalize().toConst()
-      let sun: Node<'vec3'>, sky: Node<'vec3'>, moon: Node<'vec3'>, sunDirection: Node<'vec3'>, moonDirection: Node<'vec3'>
+      let moon: Node<'vec3'>, moonDirection: Node<'vec3'>, sky: Node<'vec3'>, sun: Node<'vec3'>, sunDirection: Node<'vec3'>
       if (atmosphere !== null) {
         ;({ sun, sky, moon } = atmosphere.getSunAndSkyIlluminanceNode(middle, up, { overcast: false }))
         sunDirection = this.sunDirection

@@ -3,13 +3,12 @@
 // The checks that pass keep their coverage record, so the next run skips them until a line they ran changes;
 // `--save-baseline` also writes those records to the committed tests/check-coverage.json.gz.
 import { existsSync, readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 
 import { CoverageRecorder, mergeLines } from './coverage.mjs'
 import { BASELINE, LOCAL, PENDING, checkRecord, readRecord, readRecords, writeRecord } from './selection.mjs'
 
 // Started first, so the coverage of this script's top level is complete
-const recorder = await new CoverageRecorder({ scripts: [fileURLToPath(import.meta.url)] }).start()
+const recorder = await new CoverageRecorder({ scripts: [import.meta.filename] }).start()
 
 const results = JSON.parse(readFileSync(new URL('../test-results/results.json', import.meta.url), 'utf8'))
 // A run of some checks (the default, or named ones) skips the others: only a full run reports them missing.
@@ -314,7 +313,7 @@ const expectations = {
   // queryRenderedFeatures, layer click / pointerenter / pointerleave, hover feature-state and cursor, querySourceFeatures.
   'vector map style with fixtures, feature queries and layer events': r => [
     ['a point on Lake Kawaguchi returns it, as a polygon', r.lake.features.some(feature => feature.layer === 'water' && feature.id === 1 && feature.name === 'Lake Kawaguchi' && feature.geometry === 'Polygon')],
-    ['a point on East Road 6 returns the road above its casing', r.road.features.findIndex(feature => feature.layer === 'road' && feature.name === 'East Road 6') !== -1 && r.road.features.findIndex(feature => feature.layer === 'road' && feature.name === 'East Road 6') < r.road.features.findIndex(feature => feature.layer === 'road-casing')],
+    ['a point on East Road 6 returns the road above its casing', r.road.features.some(feature => feature.layer === 'road' && feature.name === 'East Road 6') && r.road.features.findIndex(feature => feature.layer === 'road' && feature.name === 'East Road 6') < r.road.features.findIndex(feature => feature.layer === 'road-casing')],
     ['a mouse click reaches the layer listener with the lake only', r.clicked.length === 1 && JSON.stringify(r.clicked[0]) === JSON.stringify([{ layer: 'water', id: 1 }])],
     ['lakes start blue', r.before.blueShare > 0.002 && r.before.pinkShare < 0.0005],
     ['hovering sets feature-state, the pointer cursor and pointerenter', r.hover.state.hover === true && r.hover.cursor === 'pointer' && JSON.stringify(r.hover.entered) === '[1]'],

@@ -585,7 +585,7 @@ export class VideoSource extends AttributionTracker implements ImagerySource {
     for (const url of this.urls) {
       const source = document.createElement('source')
       source.src = url
-      video.appendChild(source)
+      video.append(source)
     }
     // With `<source>` children the browser reports a failure on the last one, not on the video.
     video.lastElementChild?.addEventListener('error', () => console.error(`VideoSource: none of ${this.urls.join(', ')} could be played. Check the URLs, the formats the browser supports, and CORS headers on another origin.`), { once: true })

@@ -76,7 +76,7 @@ export const formatArea = (areaSquareMeters: number, { unitSystem = 'metric', lo
 }
 
 const check = (name: string, value: number, significantDigits: number): void => {
-  if (!Number.isFinite(value)) throw new Error(`${name}: the value must be a finite number of metres or square metres, got ${value}.`)
+  if (!Number.isFinite(value)) throw new TypeError(`${name}: the value must be a finite number of metres or square metres, got ${value}.`)
   if (!Number.isInteger(significantDigits) || significantDigits < 1 || significantDigits > 21) throw new Error(`${name}: significantDigits must be a whole number from 1 to 21, got ${significantDigits}.`)
 }
 

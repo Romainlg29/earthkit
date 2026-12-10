@@ -148,7 +148,7 @@ const readSafeHref = (attributes: string): string | undefined => {
     if (match[1]!.toLowerCase() !== 'href') continue
     // Browsers ignore tabs, newlines and other control characters inside a URL: strip them before checking the scheme.
     // eslint-disable-next-line no-control-regex
-    const value = decodeEntities(match[2] ?? match[3] ?? match[4] ?? '').replaceAll(/[\u0000- \u007f-\u009f]/g, '')
+    const value = decodeEntities(match[2] ?? match[3] ?? match[4] ?? '').replaceAll(/[\u0000- \u007F-\u009F]/g, '')
     if (!/^https?:\/\//i.test(value)) return undefined
     try {
       const url = new URL(value)

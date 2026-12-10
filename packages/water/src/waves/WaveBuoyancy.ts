@@ -81,7 +81,7 @@ export class WaveBuoyancy {
 
   constructor(probe: WaveProbe, hull: WaveBuoyancyHull, { responseSeconds = WAVE_BUOYANCY_RESPONSE_SECONDS, draftMeters = 0 }: WaveBuoyancyOptions = {}, onDispose: (buoyancy: WaveBuoyancy) => void = () => {}) {
     if (!(responseSeconds >= 0) || !Number.isFinite(responseSeconds)) throw new Error(`WaveBuoyancy: responseSeconds must be a finite number of 0 or more, got ${responseSeconds}.`)
-    if (!Number.isFinite(draftMeters)) throw new Error(`WaveBuoyancy: draftMeters must be a finite number, got ${draftMeters}.`)
+    if (!Number.isFinite(draftMeters)) throw new TypeError(`WaveBuoyancy: draftMeters must be a finite number, got ${draftMeters}.`)
     if (probe.capacity < 4) throw new Error(`WaveBuoyancy: its probe holds ${probe.capacity} points; it needs 4, one per corner.`)
     this.probe = probe
     this.responseSeconds = responseSeconds

@@ -52,7 +52,7 @@ const validateTerrainShading = (definition: TerrainShadingDefinition): void => {
   const { name } = definition
   if (typeof name !== 'string' || name.length === 0) throw new Error('registerTerrainShading: give the shading a non-empty `name`.')
   if (typeof definition.shade !== 'function') {
-    throw new Error(`registerTerrainShading("${name}"): \`shade\` must be a function returning the slots it changes ({ color, roughness, … }).`)
+    throw new TypeError(`registerTerrainShading("${name}"): \`shade\` must be a function returning the slots it changes ({ color, roughness, … }).`)
   }
   if (definition.order !== undefined && !Number.isFinite(definition.order)) {
     throw new Error(`registerTerrainShading("${name}"): \`order\` must be a finite number (lower runs first), got ${definition.order}.`)

@@ -163,7 +163,7 @@ describe('foam carried by the drift', () => {
     const camera = new PerspectiveCamera()
     camera.position.set(6378137 + 300, 0, 0)
     camera.updateMatrixWorld()
-    const webgpu = { backend: { isWebGPUBackend: true }, compute: () => undefined } as unknown as WebGPURenderer
+    const webgpu = { backend: { isWebGPUBackend: true }, compute: () => {} } as unknown as WebGPURenderer
     surface.update(0.016, camera, earth, webgpu)
     const compute = surface.compute!
     expect(compute.foamDriftMetersPerSecond.x).toBeCloseTo(20 * WAVE_FOAM_WIND_DRIFT_SHARE, 9)

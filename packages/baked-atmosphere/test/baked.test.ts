@@ -11,7 +11,7 @@ describe('baked atmosphere textures', () => {
     const file = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
     const data = await readAtmosphereTextureFile(file, new AtmosphereParameters())
     if (typeof data === 'string') {
-      throw new Error(
+      throw new TypeError(
         `atmosphere.bin.gz no longer loads (${data}): ATMOSPHERE_PRECOMPUTE_VERSION or the default parameters changed. Start the playground (pnpm dev) and run xvfb-run -a node packages/baked-atmosphere/scripts/bake.mjs.`,
       )
     }

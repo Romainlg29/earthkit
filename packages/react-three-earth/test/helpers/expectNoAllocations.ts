@@ -22,7 +22,7 @@ declare const process: { memoryUsage(): { heapUsed: number } }
 declare const gc: (() => void) | undefined
 
 const collect = (): number => {
-  if (typeof gc !== 'function') throw new Error('expectNoAllocations needs node --expose-gc: run the tests through `vitest run`, whose package config passes it.')
+  if (typeof gc !== 'function') throw new TypeError('expectNoAllocations needs node --expose-gc: run the tests through `vitest run`, whose package config passes it.')
   gc()
   gc()
   return process.memoryUsage().heapUsed

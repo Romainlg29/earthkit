@@ -120,7 +120,7 @@ export const LoadingExample = () => {
       title="Fast loading"
       description={
         <>
-          The sky's lookup textures take a few seconds to generate on a first visit. A <code>standInSky</code> shows an approximate sky
+          The sky&apos;s lookup textures take a few seconds to generate on a first visit. A <code>standInSky</code> shows an approximate sky
           meanwhile; a baked file (<code>exportTextures()</code>, then <code>precomputedTextures</code>) skips generation; the cache skips it
           on later visits. <code>useEarthLoaded()</code> tells when the whole view has loaded.
         </>

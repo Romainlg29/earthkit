@@ -130,7 +130,7 @@ export class WaveProbe {
     if (this.disposed) throw new Error('WaveProbe: it was disposed; create another with `water.createProbe()`.')
     if (points.length > this.capacity) throw new Error(`WaveProbe: ${points.length} points given, but it holds ${this.capacity}; create it with a larger \`capacity\`.`)
     for (const [longitudeDegrees, latitudeDegrees] of points) {
-      if (!Number.isFinite(longitudeDegrees) || !Number.isFinite(latitudeDegrees)) throw new Error(`WaveProbe: points need finite [longitudeDegrees, latitudeDegrees], got [${longitudeDegrees}, ${latitudeDegrees}].`)
+      if (!Number.isFinite(longitudeDegrees) || !Number.isFinite(latitudeDegrees)) throw new TypeError(`WaveProbe: points need finite [longitudeDegrees, latitudeDegrees], got [${longitudeDegrees}, ${latitudeDegrees}].`)
     }
     // The ECEF position of each point is converted once here and kept when the points moved only a little.
     let moved = points.length === this.points.length

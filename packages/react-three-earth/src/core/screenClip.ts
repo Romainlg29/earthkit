@@ -69,7 +69,7 @@ export const validateScreenClip = (clip: ScreenClip | null, what: string): void 
     throw new Error(`${what}: screenClip.side must be 'left', 'right', 'top' or 'bottom', not ${JSON.stringify(clip.side)}.`)
   }
   if (!Number.isFinite(clip.positionFraction)) {
-    throw new Error(`${what}: screenClip.positionFraction must be a number from 0 to 1, not ${String(clip.positionFraction)}.`)
+    throw new TypeError(`${what}: screenClip.positionFraction must be a number from 0 to 1, not ${String(clip.positionFraction)}.`)
   }
 }
 
