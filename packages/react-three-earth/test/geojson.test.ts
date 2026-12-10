@@ -175,11 +175,11 @@ describe('GeoJSON data helpers', () => {
     // A point just east of tile (1, 0, 1)'s west edge (x = 0.5) matches tile (0, 0, 1) only with a margin
     const area: MercatorRectangle[] = [{ minimumX: 0.501, minimumY: 0.75, maximumX: 0.501, maximumY: 0.75 }]
 
-    expect(tileOverlapsWithMargin(0, 0, 1, area, 0)).toBe(false)
-    expect(tileOverlapsWithMargin(0, 0, 1, area, 0.25)).toBe(true)
+    expect(tileOverlapsWithMargin({ x: 0, y: 0, z: 1 }, area, 0)).toBe(false)
+    expect(tileOverlapsWithMargin({ x: 0, y: 0, z: 1 }, area, 0.25)).toBe(true)
     const nearAntimeridian: MercatorRectangle[] = [{ minimumX: 0.999, minimumY: 0.75, maximumX: 1, maximumY: 0.751 }]
 
-    expect(tileOverlapsWithMargin(0, 0, 1, nearAntimeridian, 0.25)).toBe(true)
+    expect(tileOverlapsWithMargin({ x: 0, y: 0, z: 1 }, nearAntimeridian, 0.25)).toBe(true)
   })
 })
 

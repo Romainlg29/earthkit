@@ -421,18 +421,25 @@ const anchorAlignment = (anchor: TextAnchor): [number, number] => {
   return [horizontal, vertical]
 }
 
-/**
- * Places a shaped label at a point. `pixelsToUnits` converts 24 px font pixels (times the text scale) to
- * tile units. Returns the glyph quads and collision boxes, or null for an empty label.
- */
-export const layoutPointLabel = (
-  shaped: ShapedText,
-  anchor: Point,
-  pixelsToUnits: number,
-  offset: Point,
-  rotationRadians: number,
-  paddingUnits: number,
-): { quads: GlyphQuad[]; boxes: Box[] } => {
+/** Where `layoutPointLabel` puts a shaped label. */
+export interface PointLabelPlacement {
+  /** The point, in tile units. Default: the origin. */
+  anchor?: Point
+  /** Converts 24 px font pixels (times the text scale) to tile units. Default: 1. */
+  pixelsToUnits?: number
+  /** Shift from the anchor, in 24 px font pixels, before the rotation. Default: none. */
+  offset?: Point
+  /** Default: 0. */
+  rotationRadians?: number
+  /** Collision box padding, in tile units. Default: 0. */
+  paddingUnits?: number
+}
+
+const ORIGIN: Point = { x: 0, y: 0 }
+
+/** Places a shaped label at a point. Returns the glyph quads and collision boxes. */
+export const layoutPointLabel = (shaped: ShapedText, placement: PointLabelPlacement = {}): { quads: GlyphQuad[]; boxes: Box[] } => {
+  const { anchor = ORIGIN, pixelsToUnits = 1, offset = ORIGIN, rotationRadians = 0, paddingUnits = 0 } = placement
   const cosine = Math.cos(rotationRadians)
   const sine = Math.sin(rotationRadians)
   const transform = (x: number, y: number): Point => {

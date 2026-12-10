@@ -256,7 +256,7 @@ export abstract class MapStyleOverlayStyle extends MapStyleOverlayState {
     for (const { sourceId, rectangles, marginTiles } of result.rebuiltAreas ?? []) {
       if (rectangles?.length === 0) continue
 
-      this.rebuildTiles(({ sourceId: tileSource, x, y, z }) => tileSource === sourceId && tileOverlapsWithMargin(x, y, z, rectangles, marginTiles))
+      this.rebuildTiles(tile => tile.sourceId === sourceId && tileOverlapsWithMargin(tile, rectangles, marginTiles))
     }
   }
 

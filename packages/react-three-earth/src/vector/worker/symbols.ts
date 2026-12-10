@@ -131,7 +131,7 @@ export class SymbolBuilder {
     }
 
     const { quads, boxes } =
-      label.shaped === null ? { quads: [], boxes: [] } : layoutPointLabel(label.shaped, { x: 0, y: 0 }, 1, label.offset, label.rotationRadians, 0)
+      label.shaped === null ? { quads: [], boxes: [] } : layoutPointLabel(label.shaped, { offset: label.offset, rotationRadians: label.rotationRadians })
     const icon = label.icon
     const textBox = quads.length === 0 ? undefined : boxes[0]
 

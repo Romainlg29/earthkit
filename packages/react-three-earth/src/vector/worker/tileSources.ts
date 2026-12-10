@@ -104,10 +104,12 @@ export const createVectorTileFetcher = async (source: VectorSourceSpecification,
   }
 
   const fetcher = new XYZFetcher(
-    templates.map(template => resolveTemplate(template, baseUrl)),
-    specification.minzoom ?? 0,
-    specification.maxzoom ?? 22,
-    specification.scheme === 'tms',
+    {
+      templates: templates.map(template => resolveTemplate(template, baseUrl)),
+      minimumZoom: specification.minzoom ?? 0,
+      maximumZoom: specification.maxzoom ?? 22,
+      tms: specification.scheme === 'tms',
+    },
     context,
   )
   // The style's own `attribution` on the source wins over the TileJSON's
@@ -151,17 +153,32 @@ export const resolveUrl = (url: string, baseUrl: string): string => {
   return new URL(url, baseUrl).href
 }
 
+/** What an `XYZFetcher` serves: its URL templates, zoom range and row order. */
+export interface XYZFetcherOptions {
+  templates: string[]
+  minimumZoom: number
+  maximumZoom: number
+  /** Rows counted from the south (`scheme: 'tms'`). */
+  tms: boolean
+}
+
 /** XYZ (or TMS) URL templates, served in turn across `tiles` entries. */
 export class XYZFetcher implements VectorTileFetcher {
   attribution?: string
+  readonly minimumZoom: number
+  readonly maximumZoom: number
+  protected readonly templates: string[]
+  protected readonly tms: boolean
 
   constructor(
-    protected readonly templates: string[],
-    readonly minimumZoom: number,
-    readonly maximumZoom: number,
-    protected readonly tms: boolean,
+    options: XYZFetcherOptions,
     protected readonly context: FetcherContext,
-  ) {}
+  ) {
+    this.templates = options.templates
+    this.minimumZoom = options.minimumZoom
+    this.maximumZoom = options.maximumZoom
+    this.tms = options.tms
+  }
 
   /** Fills `{z}`, `{x}`, `{y}`, `{-y}` (the TMS row), `{quadkey}` and `{bbox-epsg-3857}` (WMS), as MapLibre does. */
   getUrl(x: number, y: number, z: number): string {

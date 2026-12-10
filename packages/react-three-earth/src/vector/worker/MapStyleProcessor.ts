@@ -54,6 +54,7 @@ import {
   toRgba,
   type CompiledStyleLayer,
   type Rgba,
+  type StyleEvaluation,
   type StyleFeature,
   type StyleLayerSpecification,
 } from './styleLayers.js'
@@ -222,12 +223,17 @@ const featureSourceFor = ({ sourceId, layer, singleLayer, promoteId, layerName }
   promotedProperty: typeof promoteId === 'string' ? promoteId : promoteId?.[layerName!],
 })
 
+/** A colour property at a feature-state, times the opacity `opacity` gives at the same state. */
+const colorWithOpacity = (layer: CompiledStyleLayer, name: string, at: StyleEvaluation, opacity: (at: StyleEvaluation) => number): Rgba => {
+  return layer.evaluateColor(name, at, opacity(at))
+}
+
 /** The line layer's offset (in tile units), cap, join and miter limit for a feature. */
-const lineGeometryOptions = (layer: CompiledStyleLayer, zoom: number, feature: StyleFeature, state: FeatureState, unitsPerPixel: number) => ({
-  offset: layer.evaluate<number>('paint', 'line-offset', zoom, feature, state) * unitsPerPixel,
-  cap: layer.evaluate<LineCap>('layout', 'line-cap', zoom, feature),
-  join: layer.evaluate<LineJoin>('layout', 'line-join', zoom, feature),
-  miterLimit: layer.evaluate<number>('layout', 'line-miter-limit', zoom, feature),
+const lineGeometryOptions = (layer: CompiledStyleLayer, evaluation: StyleEvaluation, unitsPerPixel: number) => ({
+  offset: layer.evaluate<number>('paint', 'line-offset', evaluation) * unitsPerPixel,
+  cap: layer.evaluate<LineCap>('layout', 'line-cap', evaluation),
+  join: layer.evaluate<LineJoin>('layout', 'line-join', evaluation),
+  miterLimit: layer.evaluate<number>('layout', 'line-miter-limit', evaluation),
 })
 
 interface FeatureSourceInputs {
@@ -989,7 +995,7 @@ export class MapStyleProcessor {
 
           if (candidate !== null) symbols.push(candidate)
         } else if (sortKeyProperty !== null) {
-          const sortKey = layer.evaluate<number | undefined>('layout', sortKeyProperty, zoom, feature) ?? 0
+          const sortKey = layer.evaluate<number | undefined>('layout', sortKeyProperty, { zoom, feature }) ?? 0
 
           sorted.push({
             sortKey,
@@ -1136,8 +1142,8 @@ export class MapStyleProcessor {
 
       if (sourceLayer === undefined) continue
 
-      const opacity = layer.evaluate<number>('paint', 'fill-extrusion-opacity', zoom)
-      const nextZoomOpacity = layer.evaluate<number>('paint', 'fill-extrusion-opacity', zoom + 1)
+      const opacity = layer.evaluate<number>('paint', 'fill-extrusion-opacity', { zoom })
+      const nextZoomOpacity = layer.evaluate<number>('paint', 'fill-extrusion-opacity', { zoom: zoom + 1 })
 
       if (opacity <= 0 && nextZoomOpacity <= 0) continue
 
@@ -1158,15 +1164,17 @@ export class MapStyleProcessor {
 
         if (key !== undefined) rebuildKeys.add(key)
 
-        const color = layer.evaluateColor('fill-extrusion-color', zoom, feature, 1, state)
+        const evaluation: StyleEvaluation = { zoom, feature, featureState: state }
+        const nextZoomEvaluation: StyleEvaluation = { zoom: zoom + 1, feature, featureState: state }
+        const color = layer.evaluateColor('fill-extrusion-color', evaluation)
 
         if (color[3] === 0) continue
 
-        const heightMeters = Math.max(0, layer.evaluate<number>('paint', 'fill-extrusion-height', zoom, feature, state))
-        const nextZoomHeightMeters = Math.max(0, layer.evaluate<number>('paint', 'fill-extrusion-height', zoom + 1, feature, state))
+        const heightMeters = Math.max(0, layer.evaluate<number>('paint', 'fill-extrusion-height', evaluation))
+        const nextZoomHeightMeters = Math.max(0, layer.evaluate<number>('paint', 'fill-extrusion-height', nextZoomEvaluation))
         // The base never rises above the roof (MapLibre).
-        const baseMeters = Math.min(heightMeters, Math.max(0, layer.evaluate<number>('paint', 'fill-extrusion-base', zoom, feature, state)))
-        const nextZoomBaseMeters = Math.min(nextZoomHeightMeters, Math.max(0, layer.evaluate<number>('paint', 'fill-extrusion-base', zoom + 1, feature, state)))
+        const baseMeters = Math.min(heightMeters, Math.max(0, layer.evaluate<number>('paint', 'fill-extrusion-base', evaluation)))
+        const nextZoomBaseMeters = Math.min(nextZoomHeightMeters, Math.max(0, layer.evaluate<number>('paint', 'fill-extrusion-base', nextZoomEvaluation)))
 
         // Flat at both zooms: a roof on the ground would fight with it.
         if (heightMeters <= baseMeters && nextZoomHeightMeters <= nextZoomBaseMeters) continue
@@ -1179,7 +1187,7 @@ export class MapStyleProcessor {
           nextZoomBaseMeters,
           nextZoomHeightMeters,
           color,
-          verticalGradient: layer.evaluate<boolean>('paint', 'fill-extrusion-vertical-gradient', zoom),
+          verticalGradient: layer.evaluate<boolean>('paint', 'fill-extrusion-vertical-gradient', { zoom }),
         })
       }
     }
@@ -1253,35 +1261,37 @@ export class MapStyleProcessor {
 
     for (const symbol of symbols) {
       const { layer, feature, state } = symbol
-      const placement = layer.evaluate<'point' | 'line' | 'line-center'>('layout', 'symbol-placement', zoom, feature)
-      const opacity = layer.evaluate<number>('paint', 'text-opacity', zoom, feature, state)
-      const color = layer.evaluateColor('text-color', zoom, feature, opacity, state)
-      const haloColor = toRgba(layer.evaluate<Color>('paint', 'text-halo-color', zoom, feature, state), opacity)
+      const evaluation: StyleEvaluation = { zoom, feature, featureState: state }
+      const nextZoomEvaluation: StyleEvaluation = { zoom: zoom + 1, feature, featureState: state }
+      const placement = layer.evaluate<'point' | 'line' | 'line-center'>('layout', 'symbol-placement', evaluation)
+      const opacity = layer.evaluate<number>('paint', 'text-opacity', evaluation)
+      const color = layer.evaluateColor('text-color', evaluation, opacity)
+      const haloColor = toRgba(layer.evaluate<Color>('paint', 'text-halo-color', evaluation), opacity)
       const hasText = symbol.sections.length > 0 && (color[3] > 0 || haloColor[3] > 0)
 
       if (!hasText && (symbol.iconId === null || placement !== 'point')) continue
 
-      const sizePixels = layer.evaluate<number>('layout', 'text-size', zoom, feature)
-      const nextZoomSizePixels = layer.evaluate<number>('layout', 'text-size', zoom + 1, feature)
+      const sizePixels = layer.evaluate<number>('layout', 'text-size', evaluation)
+      const nextZoomSizePixels = layer.evaluate<number>('layout', 'text-size', nextZoomEvaluation)
       const label = {
         offset: { x: 0, y: 0 },
         rotationRadians: 0,
         sizePixels,
         nextZoomSizePixels,
-        paddingPixels: layer.evaluate<number>('layout', 'text-padding', zoom, feature),
-        allowOverlap: layer.evaluate<boolean>('layout', 'text-allow-overlap', zoom, feature),
-        ignorePlacement: layer.evaluate<boolean>('layout', 'text-ignore-placement', zoom, feature),
+        paddingPixels: layer.evaluate<number>('layout', 'text-padding', evaluation),
+        allowOverlap: layer.evaluate<boolean>('layout', 'text-allow-overlap', evaluation),
+        ignorePlacement: layer.evaluate<boolean>('layout', 'text-ignore-placement', evaluation),
         layerIndex: layer.index,
         sortKey: symbol.sortKey,
         color,
         haloColor,
-        haloWidthPixels: layer.evaluate<number>('paint', 'text-halo-width', zoom, feature, state),
+        haloWidthPixels: layer.evaluate<number>('paint', 'text-halo-width', evaluation),
         key: `${layer.id}\u0000${symbol.text}${symbol.iconId === null ? '' : `\u0000${symbol.iconId}`}`,
         sourceLayer: symbol.sourceLayer,
         featureIndex: symbol.featureIndex,
       }
-      const lineHeightEms = layer.evaluate<number>('layout', 'text-line-height', zoom, feature)
-      const letterSpacingEms = layer.evaluate<number>('layout', 'text-letter-spacing', zoom, feature)
+      const lineHeightEms = layer.evaluate<number>('layout', 'text-line-height', evaluation)
+      const letterSpacingEms = layer.evaluate<number>('layout', 'text-letter-spacing', evaluation)
 
       if (placement !== 'point') {
         // Along the line on the screen: one row of glyphs, laid along the projected line every frame.
@@ -1298,13 +1308,13 @@ export class MapStyleProcessor {
         // less than the ground under them (the perspective ratio): two label lengths at the larger size each side.
         const windowUnits = 2 * (shaped.right - shaped.left) * (Math.max(sizePixels, nextZoomSizePixels) / 24) * tileUnitsPerPixel
         const options = {
-          spacingUnits: layer.evaluate<number>('layout', 'symbol-spacing', zoom, feature) * tileUnitsPerPixel,
+          spacingUnits: layer.evaluate<number>('layout', 'symbol-spacing', evaluation) * tileUnitsPerPixel,
           center: placement === 'line-center',
           extent: TILE_EXTENT,
           windowUnits,
         }
-        const maximumAngleRadians = (layer.evaluate<number>('layout', 'text-max-angle', zoom, feature) * Math.PI) / 180
-        const keepUpright = layer.evaluate<boolean>('layout', 'text-keep-upright', zoom, feature)
+        const maximumAngleRadians = (layer.evaluate<number>('layout', 'text-max-angle', evaluation) * Math.PI) / 180
+        const keepUpright = layer.evaluate<boolean>('layout', 'text-keep-upright', evaluation)
 
         for (const line of symbol.geometry) {
           for (const path of lineLabelPaths(line, labelLengthUnits, options)) {
@@ -1321,19 +1331,19 @@ export class MapStyleProcessor {
 
       const variableAnchors =
         hasText && layer.has('layout', 'text-variable-anchor')
-          ? (layer.evaluate<TextAnchor[] | undefined>('layout', 'text-variable-anchor', zoom, feature) ?? [])
+          ? (layer.evaluate<TextAnchor[] | undefined>('layout', 'text-variable-anchor', evaluation) ?? [])
           : []
       const shaped = !hasText
         ? null
         : shapeText(
             symbol.sections,
             {
-              maximumWidthEms: layer.evaluate<number>('layout', 'text-max-width', zoom, feature),
+              maximumWidthEms: layer.evaluate<number>('layout', 'text-max-width', evaluation),
               lineHeightEms,
               letterSpacingEms,
               // Variable anchors: laid out centred, then shifted to the anchor placement picks.
               anchor: variableAnchors.length > 0 ? 'center' : firstAnchor(layer, zoom, feature),
-              justify: layer.evaluate<TextJustify>('layout', 'text-justify', zoom, feature),
+              justify: layer.evaluate<TextJustify>('layout', 'text-justify', evaluation),
               vertical: prefersVerticalText(layer, zoom, feature),
             },
             getGlyph,
@@ -1343,21 +1353,21 @@ export class MapStyleProcessor {
       if (shaped === null && icon === undefined) continue
 
       // Both must allow overlap (or ignore placement) for the symbol to; an icon alone goes by its own.
-      const iconAllowsOverlap = icon === undefined || layer.evaluate<boolean>('layout', 'icon-allow-overlap', zoom, feature)
-      const iconIgnoresPlacement = icon === undefined || layer.evaluate<boolean>('layout', 'icon-ignore-placement', zoom, feature)
+      const iconAllowsOverlap = icon === undefined || layer.evaluate<boolean>('layout', 'icon-allow-overlap', evaluation)
+      const iconIgnoresPlacement = icon === undefined || layer.evaluate<boolean>('layout', 'icon-ignore-placement', evaluation)
       const placementRules =
         shaped === null
           ? {
               // An icon alone: the label scales with icon-size instead of text-size.
               sizePixels: icon!.sizePixels,
               nextZoomSizePixels: icon!.nextZoomSizePixels,
-              paddingPixels: iconPaddingPixels(layer.evaluate<IconPadding>('layout', 'icon-padding', zoom, feature)),
+              paddingPixels: iconPaddingPixels(layer.evaluate<IconPadding>('layout', 'icon-padding', evaluation)),
               allowOverlap: iconAllowsOverlap,
               ignorePlacement: iconIgnoresPlacement,
             }
           : { allowOverlap: label.allowOverlap && iconAllowsOverlap, ignorePlacement: label.ignorePlacement && iconIgnoresPlacement }
-      const [offsetX = 0, offsetY = 0] = layer.evaluate<number[]>('layout', 'text-offset', zoom, feature)
-      const rotationRadians = (layer.evaluate<number>('layout', 'text-rotate', zoom, feature) * Math.PI) / 180
+      const [offsetX = 0, offsetY = 0] = layer.evaluate<number[]>('layout', 'text-offset', evaluation)
+      const rotationRadians = (layer.evaluate<number>('layout', 'text-rotate', evaluation) * Math.PI) / 180
 
       if (shaped === null || variableAnchors.length === 0) {
         builder.add({
@@ -1373,9 +1383,9 @@ export class MapStyleProcessor {
       }
 
       // The radial offset when set above 0, else text-offset pointed away from the point (MapLibre's rule).
-      const radialEms = layer.has('layout', 'text-radial-offset') ? layer.evaluate<number>('layout', 'text-radial-offset', zoom, feature) : 0
+      const radialEms = layer.has('layout', 'text-radial-offset') ? layer.evaluate<number>('layout', 'text-radial-offset', evaluation) : 0
       const radial = radialEms > 0 ? radialEms : null
-      const box = layoutPointLabel(shaped, { x: 0, y: 0 }, 1, { x: 0, y: 0 }, rotationRadians, 0).boxes[0]
+      const box = layoutPointLabel(shaped, { rotationRadians }).boxes[0]
 
       if (box === undefined) continue
 
@@ -1422,6 +1432,9 @@ export class MapStyleProcessor {
     id: string,
     images: TileImages,
   ): ScreenLabelIcon | undefined {
+    const evaluation: StyleEvaluation = { zoom, feature, featureState: state }
+    const nextZoomEvaluation: StyleEvaluation = { zoom: zoom + 1, feature, featureState: state }
+
     images.used.add(id)
     const rectangle = this.images.getIcon(id)
 
@@ -1431,17 +1444,17 @@ export class MapStyleProcessor {
       return undefined
     }
 
-    const opacity = layer.evaluate<number>('paint', 'icon-opacity', zoom, feature, state)
+    const opacity = layer.evaluate<number>('paint', 'icon-opacity', evaluation)
 
     if (opacity <= 0) return undefined
 
     const width = rectangle.width / rectangle.pixelRatio
     const height = rectangle.height / rectangle.pixelRatio
-    const iconAnchor = layer.evaluate<TextAnchor>('layout', 'icon-anchor', zoom, feature)
-    const [offsetX = 0, offsetY = 0] = layer.evaluate<number[]>('layout', 'icon-offset', zoom, feature)
+    const iconAnchor = layer.evaluate<TextAnchor>('layout', 'icon-anchor', evaluation)
+    const [offsetX = 0, offsetY = 0] = layer.evaluate<number[]>('layout', 'icon-offset', evaluation)
     const centred = { minimumX: -width / 2, minimumY: -height / 2, maximumX: width / 2, maximumY: height / 2 }
     const [shiftX = 0, shiftY = 0] = variableAnchorShifts(centred, [iconAnchor], () => ({ x: offsetX, y: offsetY }))
-    const rotation = (layer.evaluate<number>('layout', 'icon-rotate', zoom, feature) * Math.PI) / 180
+    const rotation = (layer.evaluate<number>('layout', 'icon-rotate', evaluation) * Math.PI) / 180
     const cosine = Math.cos(rotation)
     const sine = Math.sin(rotation)
     const corners = [
@@ -1460,15 +1473,15 @@ export class MapStyleProcessor {
 
     return {
       rectangle,
-      sizePixels: 24 * layer.evaluate<number>('layout', 'icon-size', zoom, feature),
-      nextZoomSizePixels: 24 * layer.evaluate<number>('layout', 'icon-size', zoom + 1, feature),
+      sizePixels: 24 * layer.evaluate<number>('layout', 'icon-size', evaluation),
+      nextZoomSizePixels: 24 * layer.evaluate<number>('layout', 'icon-size', nextZoomEvaluation),
       corners,
       box,
       sdf: tinted,
       // A colour image keeps its colours, faded by icon-opacity; an SDF image takes icon-color and a halo.
-      color: tinted ? layer.evaluateColor('icon-color', zoom, feature, opacity, state) : [255, 255, 255, Math.round(255 * Math.min(1, opacity))],
-      haloColor: tinted ? toRgba(layer.evaluate<Color>('paint', 'icon-halo-color', zoom, feature, state), opacity) : [0, 0, 0, 0],
-      haloWidthPixels: tinted ? layer.evaluate<number>('paint', 'icon-halo-width', zoom, feature, state) : 0,
+      color: tinted ? layer.evaluateColor('icon-color', evaluation, opacity) : [255, 255, 255, Math.round(255 * Math.min(1, opacity))],
+      haloColor: tinted ? toRgba(layer.evaluate<Color>('paint', 'icon-halo-color', evaluation), opacity) : [0, 0, 0, 0],
+      haloWidthPixels: tinted ? layer.evaluate<number>('paint', 'icon-halo-width', evaluation) : 0,
     }
   }
 
@@ -1514,8 +1527,8 @@ export class MapStyleProcessor {
 
       if (patternName(layer, 'background-pattern', zoom) !== null) continue
 
-      const opacity = layer.evaluate<number>('paint', 'background-opacity', zoom)
-      const next = layer.evaluateColor('background-color', zoom, undefined, opacity)
+      const opacity = layer.evaluate<number>('paint', 'background-opacity', { zoom })
+      const next = layer.evaluateColor('background-color', { zoom }, opacity)
 
       if (next[3] > 0) color = next
     }
@@ -1537,11 +1550,11 @@ export class MapStyleProcessor {
       for (const layer of this.layers) {
         if (layer.type !== 'background' || !layer.isVisibleAtZoom(zoom)) continue
 
-        const opacity = layer.evaluate<number>('paint', 'background-opacity', zoom)
+        const opacity = layer.evaluate<number>('paint', 'background-opacity', { zoom })
         const name = patternName(layer, 'background-pattern', zoom)
 
         if (name === null) {
-          if (layer.evaluateColor('background-color', zoom, undefined, opacity)[3] === 255) pattern = null
+          if (layer.evaluateColor('background-color', { zoom }, opacity)[3] === 255) pattern = null
 
           continue
         }
@@ -1589,6 +1602,8 @@ export class MapStyleProcessor {
     state: FeatureState,
     uses: FeatureStateUse,
   ): void {
+    const evaluation: StyleEvaluation = { zoom, feature, featureState: state }
+
     shapes.setGroup(layer.group)
     geometry = this.translateGeometry(layer, geometry, zoom, unitsPerPixel)
     const slotted = key !== undefined && layer.featureStateDependence === 'colors'
@@ -1624,7 +1639,7 @@ export class MapStyleProcessor {
       if (type !== 3) return
 
       const prefix = layer.type
-      const opacity = (featureState: FeatureState) => layer.evaluate<number>('paint', `${prefix}-opacity`, zoom, feature, featureState)
+      const opacity = (at: StyleEvaluation) => layer.evaluate<number>('paint', `${prefix}-opacity`, at)
       const polygons = classifyRings(geometry as never, 500) as unknown as Point[][][]
       const pattern = patternName(layer, `${prefix}-pattern`, zoom, feature, state)
 
@@ -1634,7 +1649,7 @@ export class MapStyleProcessor {
         if (key !== undefined && layer.featureStateDependence !== 'none') uses.rebuildKeys.add(key)
 
         const rectangle = this.lookUpPattern(pattern, images)
-        const patternOpacity = opacity(state)
+        const patternOpacity = opacity(evaluation)
 
         if (rectangle === null || patternOpacity <= 0) return
 
@@ -1652,15 +1667,15 @@ export class MapStyleProcessor {
         return
       }
 
-      if (claimColor('fill', featureState => layer.evaluateColor(`${prefix}-color`, zoom, feature, opacity(featureState), featureState))) {
+      if (claimColor('fill', featureState => colorWithOpacity(layer, `${prefix}-color`, { zoom, feature, featureState }, opacity))) {
         shapes.addPolygons(polygons)
       }
 
       if (
         layer.type === 'fill' &&
         layer.has('paint', 'fill-outline-color') &&
-        layer.evaluate<boolean>('paint', 'fill-antialias', zoom, feature, state) &&
-        claimColor('outline', featureState => layer.evaluateColor('fill-outline-color', zoom, feature, opacity(featureState), featureState))
+        layer.evaluate<boolean>('paint', 'fill-antialias', evaluation) &&
+        claimColor('outline', featureState => colorWithOpacity(layer, 'fill-outline-color', { zoom, feature, featureState }, opacity))
       ) {
         for (const ring of geometry) shapes.addLine(ring, { width: unitsPerPixel, join: 'miter' })
       }
@@ -1671,15 +1686,15 @@ export class MapStyleProcessor {
     if (layer.type === 'line') {
       if (type !== 2 && type !== 3) return
 
-      let widthPixels = layer.evaluate<number>('paint', 'line-width', zoom, feature, state)
-      const gapPixels = layer.evaluate<number>('paint', 'line-gap-width', zoom, feature, state)
+      let widthPixels = layer.evaluate<number>('paint', 'line-width', evaluation)
+      const gapPixels = layer.evaluate<number>('paint', 'line-gap-width', evaluation)
       // Hairlines: draw one pixel wide and fade, as MapLibre's antialiasing does.
       const fade = widthPixels > 0 && widthPixels < 1 ? widthPixels : 1
 
       widthPixels = Math.max(widthPixels, widthPixels > 0 ? 1 : 0)
       if (widthPixels <= 0) return
 
-      const lineOpacity = (featureState: FeatureState) => layer.evaluate<number>('paint', 'line-opacity', zoom, feature, featureState) * fade
+      const lineOpacity = (at: StyleEvaluation) => layer.evaluate<number>('paint', 'line-opacity', at) * fade
       const pattern = patternName(layer, 'line-pattern', zoom, feature, state)
       const rectangle = pattern === null ? null : this.lookUpPattern(pattern, images)
 
@@ -1687,13 +1702,13 @@ export class MapStyleProcessor {
 
       // A gradient replaces the colour (and dashes), and needs the line metrics of a GeoJSON source with `lineMetrics`
       const ramp = rectangle === null && layer.has('paint', 'line-gradient') ? this.lineGradientRamp(layer, zoom, feature) : null
-      const blurWidth = Math.max(0, layer.evaluate<number>('paint', 'line-blur', zoom, feature, state)) * unitsPerPixel
+      const blurWidth = Math.max(0, layer.evaluate<number>('paint', 'line-blur', evaluation)) * unitsPerPixel
 
       if (ramp !== null) {
         // Baked: a state-dependent opacity processes the tile again.
         if (key !== undefined && layer.featureStateDependence !== 'none') uses.rebuildKeys.add(key)
 
-        const opacity = lineOpacity(state)
+        const opacity = lineOpacity(evaluation)
 
         if (opacity <= 0) return
 
@@ -1701,7 +1716,7 @@ export class MapStyleProcessor {
         const end = Number(feature.properties['mapbox_clip_end'])
 
         shapes.setColor([0, 0, 0, 0])
-        const { offset, cap, join, miterLimit } = lineGeometryOptions(layer, zoom, feature, state, unitsPerPixel)
+        const { offset, cap, join, miterLimit } = lineGeometryOptions(layer, evaluation, unitsPerPixel)
 
         for (const line of geometry) {
           shapes.addLine(line, {
@@ -1723,23 +1738,23 @@ export class MapStyleProcessor {
         // Patterned lines bake their opacity: a state-dependent opacity processes the tile again.
         if (key !== undefined && layer.featureStateDependence !== 'none') uses.rebuildKeys.add(key)
 
-        const alpha = Math.round(lineOpacity(state) * 255)
+        const alpha = Math.round(lineOpacity(evaluation) * 255)
 
         if (alpha === 0) return
 
         shapes.setColor([255, 255, 255, alpha])
-      } else if (!claimColor('line', featureState => layer.evaluateColor('line-color', zoom, feature, lineOpacity(featureState), featureState))) return
+      } else if (!claimColor('line', featureState => colorWithOpacity(layer, 'line-color', { zoom, feature, featureState }, lineOpacity))) return
 
       const width = widthPixels * unitsPerPixel
       // Dashes do not combine with a pattern (MapLibre).
       const dashes =
         rectangle === null && layer.has('paint', 'line-dasharray')
-          ? layer.evaluate<number[] | { values: number[] }>('paint', 'line-dasharray', zoom, feature, state)
+          ? layer.evaluate<number[] | { values: number[] }>('paint', 'line-dasharray', evaluation)
           : undefined
       const dashLengths = dashes === undefined ? undefined : (Array.isArray(dashes) ? dashes : dashes.values).map(length => length * width)
 
       shapes.setPattern(rectangle)
-      const { offset, cap, join, miterLimit } = lineGeometryOptions(layer, zoom, feature, state, unitsPerPixel)
+      const { offset, cap, join, miterLimit } = lineGeometryOptions(layer, evaluation, unitsPerPixel)
 
       for (const line of geometry) {
         shapes.addLine(line, {
@@ -1762,21 +1777,21 @@ export class MapStyleProcessor {
     if (layer.type === 'circle') {
       if (type !== 1) return
 
-      const radius = layer.evaluate<number>('paint', 'circle-radius', zoom, feature, state) * unitsPerPixel
-      const strokeWidth = layer.evaluate<number>('paint', 'circle-stroke-width', zoom, feature, state) * unitsPerPixel
-      const fill = (featureState: FeatureState) =>
-        layer.evaluateColor('circle-color', zoom, feature, layer.evaluate<number>('paint', 'circle-opacity', zoom, feature, featureState), featureState)
-      const stroke = (featureState: FeatureState) =>
-        layer.evaluateColor(
-          'circle-stroke-color',
-          zoom,
-          feature,
-          layer.evaluate<number>('paint', 'circle-stroke-opacity', zoom, feature, featureState),
-          featureState,
-        )
+      const radius = layer.evaluate<number>('paint', 'circle-radius', evaluation) * unitsPerPixel
+      const strokeWidth = layer.evaluate<number>('paint', 'circle-stroke-width', evaluation) * unitsPerPixel
+      const fill = (featureState: FeatureState) => {
+        const at: StyleEvaluation = { zoom, feature, featureState }
+
+        return layer.evaluateColor('circle-color', at, layer.evaluate<number>('paint', 'circle-opacity', at))
+      }
+      const stroke = (featureState: FeatureState) => {
+        const at: StyleEvaluation = { zoom, feature, featureState }
+
+        return layer.evaluateColor('circle-stroke-color', at, layer.evaluate<number>('paint', 'circle-stroke-opacity', at))
+      }
       // MapLibre's `circle-blur` is a share of the outer radius (stroke included): the circle fades over that distance
       // from its outer rim, and the fill over the same distance at its own rim, onto the stroke.
-      const blur = Math.max(0, layer.evaluate<number>('paint', 'circle-blur', zoom, feature, state))
+      const blur = Math.max(0, layer.evaluate<number>('paint', 'circle-blur', evaluation))
       const outerRadius = radius + strokeWidth
 
       for (const ring of geometry) {
@@ -1821,7 +1836,7 @@ export class MapStyleProcessor {
 
     const property = `${layer.type}-translate`
 
-    if (layer.evaluate<string>('paint', `${property}-anchor`, zoom) === 'viewport' && !this.warnedTranslateAnchors.has(layer.id)) {
+    if (layer.evaluate<string>('paint', `${property}-anchor`, { zoom }) === 'viewport' && !this.warnedTranslateAnchors.has(layer.id)) {
       this.warnedTranslateAnchors.add(layer.id)
       console.warn(
         `MapStyleSource: layer "${layer.id}" has ${property}-anchor "viewport", which draped layers cannot follow; it is drawn as "map". Use "map" to silence this.`,
@@ -1877,7 +1892,7 @@ export class MapStyleProcessor {
 
     if (text.length === 0 && iconId === null) return null
 
-    const sortKey = layer.has('layout', 'symbol-sort-key') ? (layer.evaluate<number | undefined>('layout', 'symbol-sort-key', zoom, feature) ?? 0) : 0
+    const sortKey = layer.has('layout', 'symbol-sort-key') ? (layer.evaluate<number | undefined>('layout', 'symbol-sort-key', { zoom, feature }) ?? 0) : 0
     const sections = shapeSectionsForScripts(text, { clusters: this.glyphs.canDrawLocally() })
 
     return {
@@ -1900,7 +1915,8 @@ export class MapStyleProcessor {
   protected symbolText(layer: CompiledStyleLayer, feature: StyleFeature, zoom: number): TextSection[] {
     if (!layer.has('layout', 'text-field')) return []
 
-    const field = layer.evaluate<Formatted | string | undefined>('layout', 'text-field', zoom, feature)
+    const evaluation: StyleEvaluation = { zoom, feature }
+    const field = layer.evaluate<Formatted | string | undefined>('layout', 'text-field', evaluation)
 
     if (field === undefined || field === null) return []
 
@@ -1912,9 +1928,9 @@ export class MapStyleProcessor {
 
     if (formatted.isEmpty()) return []
 
-    const fonts = layer.evaluate<string[]>('layout', 'text-font', zoom, feature)
+    const fonts = layer.evaluate<string[]>('layout', 'text-font', evaluation)
     const fontStack = fonts.join(',')
-    const transform = layer.evaluate<'none' | 'uppercase' | 'lowercase'>('layout', 'text-transform', zoom, feature)
+    const transform = layer.evaluate<'none' | 'uppercase' | 'lowercase'>('layout', 'text-transform', evaluation)
 
     return formatted.sections
       .filter(section => section.text.length > 0)
@@ -1946,24 +1962,25 @@ export class MapStyleProcessor {
       if (symbol.sections.length === 0) continue
 
       const { layer, feature, state } = symbol
-      const placement = layer.evaluate<'point' | 'line' | 'line-center'>('layout', 'symbol-placement', zoom, feature)
-      const size = layer.evaluate<number>('layout', 'text-size', zoom, feature)
+      const evaluation: StyleEvaluation = { zoom, feature, featureState: state }
+      const placement = layer.evaluate<'point' | 'line' | 'line-center'>('layout', 'symbol-placement', evaluation)
+      const size = layer.evaluate<number>('layout', 'text-size', evaluation)
       const textScale = size / 24
       const pixelsToUnits = unitsPerPixel * textScale
-      const paddingUnits = layer.evaluate<number>('layout', 'text-padding', zoom, feature) * unitsPerPixel
-      const allowOverlap = layer.evaluate<boolean>('layout', 'text-allow-overlap', zoom, feature)
-      const ignorePlacement = layer.evaluate<boolean>('layout', 'text-ignore-placement', zoom, feature)
-      const opacity = layer.evaluate<number>('paint', 'text-opacity', zoom, feature, state)
+      const paddingUnits = layer.evaluate<number>('layout', 'text-padding', evaluation) * unitsPerPixel
+      const allowOverlap = layer.evaluate<boolean>('layout', 'text-allow-overlap', evaluation)
+      const ignorePlacement = layer.evaluate<boolean>('layout', 'text-ignore-placement', evaluation)
+      const opacity = layer.evaluate<number>('paint', 'text-opacity', evaluation)
       const paint = {
-        color: layer.evaluateColor('text-color', zoom, feature, opacity, state),
-        haloColor: toRgba(layer.evaluate<Color>('paint', 'text-halo-color', zoom, feature, state), opacity),
-        haloWidthPixels: layer.evaluate<number>('paint', 'text-halo-width', zoom, feature, state),
+        color: layer.evaluateColor('text-color', evaluation, opacity),
+        haloColor: toRgba(layer.evaluate<Color>('paint', 'text-halo-color', evaluation), opacity),
+        haloWidthPixels: layer.evaluate<number>('paint', 'text-halo-width', evaluation),
       }
 
       if (paint.color[3] === 0 && paint.haloColor[3] === 0) continue
 
-      const lineHeightEms = layer.evaluate<number>('layout', 'text-line-height', zoom, feature)
-      const letterSpacingEms = layer.evaluate<number>('layout', 'text-letter-spacing', zoom, feature)
+      const lineHeightEms = layer.evaluate<number>('layout', 'text-line-height', evaluation)
+      const letterSpacingEms = layer.evaluate<number>('layout', 'text-letter-spacing', evaluation)
       const tryPlace = (quads: Parameters<TextBuilder['addLabel']>[0], boxes: Box[]): void => {
         if (!allowOverlap && collisions.overlaps(boxes)) return
 
@@ -1981,11 +1998,11 @@ export class MapStyleProcessor {
         const shaped = shapeText(
           symbol.sections,
           {
-            maximumWidthEms: layer.evaluate<number>('layout', 'text-max-width', zoom, feature),
+            maximumWidthEms: layer.evaluate<number>('layout', 'text-max-width', evaluation),
             lineHeightEms,
             letterSpacingEms,
             anchor: firstAnchor(layer, zoom, feature),
-            justify: layer.evaluate<TextJustify>('layout', 'text-justify', zoom, feature),
+            justify: layer.evaluate<TextJustify>('layout', 'text-justify', evaluation),
             vertical: prefersVerticalText(layer, zoom, feature),
           },
           getGlyph,
@@ -1993,9 +2010,15 @@ export class MapStyleProcessor {
 
         if (shaped === null) continue
 
-        const [offsetX = 0, offsetY = 0] = layer.evaluate<number[]>('layout', 'text-offset', zoom, feature)
-        const rotation = (layer.evaluate<number>('layout', 'text-rotate', zoom, feature) * Math.PI) / 180
-        const { quads, boxes } = layoutPointLabel(shaped, anchor, pixelsToUnits, { x: offsetX * 24, y: offsetY * 24 }, rotation, paddingUnits)
+        const [offsetX = 0, offsetY = 0] = layer.evaluate<number[]>('layout', 'text-offset', evaluation)
+        const rotation = (layer.evaluate<number>('layout', 'text-rotate', evaluation) * Math.PI) / 180
+        const { quads, boxes } = layoutPointLabel(shaped, {
+          anchor,
+          pixelsToUnits,
+          offset: { x: offsetX * 24, y: offsetY * 24 },
+          rotationRadians: rotation,
+          paddingUnits,
+        })
 
         tryPlace(quads, boxes)
         continue
@@ -2009,9 +2032,9 @@ export class MapStyleProcessor {
 
       const options = {
         pixelsToUnits,
-        spacingUnits: layer.evaluate<number>('layout', 'symbol-spacing', zoom, feature) * unitsPerPixel,
-        maximumAngleRadians: (layer.evaluate<number>('layout', 'text-max-angle', zoom, feature) * Math.PI) / 180,
-        keepUpright: layer.evaluate<boolean>('layout', 'text-keep-upright', zoom, feature),
+        spacingUnits: layer.evaluate<number>('layout', 'symbol-spacing', evaluation) * unitsPerPixel,
+        maximumAngleRadians: (layer.evaluate<number>('layout', 'text-max-angle', evaluation) * Math.PI) / 180,
+        keepUpright: layer.evaluate<boolean>('layout', 'text-keep-upright', evaluation),
         paddingUnits,
         center: placement === 'line-center',
         extent: TILE_EXTENT,
@@ -2500,7 +2523,7 @@ const headersToRecord = (headers: HeadersInit | undefined): Record<string, strin
 const symbolIcon = (layer: CompiledStyleLayer, feature: StyleFeature, zoom: number): string | null => {
   if (!layer.has('layout', 'icon-image')) return null
 
-  const value = layer.evaluate<{ name: string } | string | undefined | null>('layout', 'icon-image', zoom, feature)
+  const value = layer.evaluate<{ name: string } | string | undefined | null>('layout', 'icon-image', { zoom, feature })
   let name = typeof value === 'string' ? value : value?.name
 
   if (name !== undefined && typeof layer.raw('layout', 'icon-image') === 'string') name = resolveTokens(name, feature.properties)
@@ -2518,7 +2541,7 @@ export const iconPaddingPixels = (padding: IconPadding): number => {
 const patternName = (layer: CompiledStyleLayer, property: string, zoom: number, feature?: StyleFeature, state?: FeatureState): string | null => {
   if (!layer.has('paint', property)) return null
 
-  const value = layer.evaluate<{ name: string } | string | undefined | null>('paint', property, zoom, feature, state)
+  const value = layer.evaluate<{ name: string } | string | undefined | null>('paint', property, { zoom, feature, featureState: state })
   const name = typeof value === 'string' ? value : value?.name
 
   return name === undefined || name === '' ? null : name
@@ -2593,13 +2616,15 @@ const representativePoint = (type: VectorTileFeatureLike['type'], geometry: Poin
 }
 
 const firstAnchor = (layer: CompiledStyleLayer, zoom: number, feature: StyleFeature): TextAnchor => {
+  const evaluation: StyleEvaluation = { zoom, feature }
+
   if (layer.has('layout', 'text-variable-anchor')) {
-    const anchors = layer.evaluate<TextAnchor[] | undefined>('layout', 'text-variable-anchor', zoom, feature)
+    const anchors = layer.evaluate<TextAnchor[] | undefined>('layout', 'text-variable-anchor', evaluation)
 
     if (anchors !== undefined && anchors.length > 0) return anchors[0]!
   }
 
-  return layer.evaluate<TextAnchor>('layout', 'text-anchor', zoom, feature)
+  return layer.evaluate<TextAnchor>('layout', 'text-anchor', evaluation)
 }
 
 /**
@@ -2609,7 +2634,7 @@ const firstAnchor = (layer: CompiledStyleLayer, zoom: number, feature: StyleFeat
 const prefersVerticalText = (layer: CompiledStyleLayer, zoom: number, feature: StyleFeature): boolean => {
   if (!layer.has('layout', 'text-writing-mode')) return false
 
-  const modes = layer.evaluate<string[] | undefined>('layout', 'text-writing-mode', zoom, feature)
+  const modes = layer.evaluate<string[] | undefined>('layout', 'text-writing-mode', { zoom, feature })
 
   return modes?.[0] === 'vertical'
 }
@@ -2643,7 +2668,7 @@ const shapeTranslatePixels = (layer: CompiledStyleLayer, zoom: number): [number,
 
   if (!layer.has('paint', property)) return [0, 0]
 
-  const [rightPixels = 0, downPixels = 0] = layer.evaluate<number[]>('paint', property, zoom)
+  const [rightPixels = 0, downPixels = 0] = layer.evaluate<number[]>('paint', property, { zoom })
 
   return [rightPixels, downPixels]
 }

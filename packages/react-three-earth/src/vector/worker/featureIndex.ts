@@ -7,7 +7,7 @@ import { classifyRings } from '@maplibre/maplibre-gl-style-spec'
 import type { Box } from './labels.js'
 import type { Point } from './ShapeBuilder.js'
 import type { VectorTileLayerLike, VectorTileLike } from './tileProviders.js'
-import type { CompiledStyleLayer, StyleFeature } from './styleLayers.js'
+import type { CompiledStyleLayer, StyleEvaluation, StyleFeature } from './styleLayers.js'
 import { TILE_EXTENT, type FeatureState } from './types.js'
 
 /** Grid cells per side of a tile's feature index. */
@@ -129,15 +129,16 @@ const hitTestFill = ({ type, geometry, query, toleranceUnits }: HitTestInput): b
 const hitTestLine = ({ layer, feature, state, type, geometry, query, zoom, unitsPerPixel, toleranceUnits }: HitTestInput): boolean => {
   if (type !== 2 && type !== 3) return false
 
-  const width = layer.evaluate<number>('paint', 'line-width', zoom, feature, state)
+  const evaluation: StyleEvaluation = { zoom, feature, featureState: state }
+  const width = layer.evaluate<number>('paint', 'line-width', evaluation)
 
   if (width <= 0) return false
 
-  const gap = layer.evaluate<number>('paint', 'line-gap-width', zoom, feature, state)
+  const gap = layer.evaluate<number>('paint', 'line-gap-width', evaluation)
   // Hairlines draw one pixel wide (see `addShape`); a gap line is its two sides and the gap between them.
   const drawnWidth = Math.max(width, 1)
   const halfWidthPixels = gap > 0 ? gap / 2 + drawnWidth : drawnWidth / 2
-  const offsetPixels = layer.evaluate<number>('paint', 'line-offset', zoom, feature, state)
+  const offsetPixels = layer.evaluate<number>('paint', 'line-offset', evaluation)
   const lines = offsetPixels === 0 ? geometry : geometry.map(line => offsetLine(line, offsetPixels * unitsPerPixel))
 
   return polygonIntersectsBufferedLines(query, lines, halfWidthPixels * unitsPerPixel + toleranceUnits)
@@ -146,8 +147,9 @@ const hitTestLine = ({ layer, feature, state, type, geometry, query, zoom, units
 const hitTestCircle = ({ layer, feature, state, type, geometry, query, zoom, unitsPerPixel, toleranceUnits }: HitTestInput): boolean => {
   if (type !== 1) return false
 
-  const radius = layer.evaluate<number>('paint', 'circle-radius', zoom, feature, state)
-  const stroke = layer.evaluate<number>('paint', 'circle-stroke-width', zoom, feature, state)
+  const evaluation: StyleEvaluation = { zoom, feature, featureState: state }
+  const radius = layer.evaluate<number>('paint', 'circle-radius', evaluation)
+  const stroke = layer.evaluate<number>('paint', 'circle-stroke-width', evaluation)
   const reach = (radius + Math.max(stroke, 0)) * unitsPerPixel + toleranceUnits
 
   for (const ring of geometry) for (const point of ring) if (polygonIntersectsBufferedPoint(query, point, reach)) return true

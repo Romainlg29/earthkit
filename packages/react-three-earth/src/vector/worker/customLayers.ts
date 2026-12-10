@@ -17,7 +17,7 @@ import type { StyleLayerPropertyDefinition, WorkerLayerTypeDescriptor } from '..
 import { HEATMAP_DESCRIPTOR, HEATMAP_SPECIFICATIONS } from '../heatmap/heatmapLayerType.js'
 import { createHeatmapWorkerLayerType } from '../heatmap/heatmapWorker.js'
 import { ShapeBuilder, type LineCap, type LineJoin, type Point } from './ShapeBuilder.js'
-import type { CompiledStyleLayer, StyleFeature } from './styleLayers.js'
+import type { CompiledStyleLayer, StyleEvaluation, StyleFeature } from './styleLayers.js'
 import { TILE_EXTENT, type CustomLayerAttribute, type CustomLayerMesh, type FeatureState } from './types.js'
 
 /** A property specification in the style specification's own format, as `normalizePropertyExpression` reads it. */
@@ -204,16 +204,18 @@ class PaintColumns {
 
   /** Repeats the feature's paint values for `count` new vertices. */
   push(feature: StyleFeature, state: FeatureState, zoom: number, count: number): void {
+    const evaluation: StyleEvaluation = { zoom, feature, featureState: state }
+
     for (const { name, property, values } of this.columns) {
       if (property.type === 'color') {
-        const [red, green, blue, alpha] = this.layer.evaluateColor(name, zoom, feature, 1, state)
+        const [red, green, blue, alpha] = this.layer.evaluateColor(name, evaluation)
 
         for (let vertex = 0; vertex < count; vertex++) values.push(red, green, blue, alpha)
 
         continue
       }
 
-      const number = paintNumber(property, this.layer.evaluate<unknown>('paint', name, zoom, feature, state))
+      const number = paintNumber(property, this.layer.evaluate<unknown>('paint', name, evaluation))
 
       for (let vertex = 0; vertex < count; vertex++) values.push(number)
     }
@@ -226,6 +228,11 @@ class PaintColumns {
         : { name: `paint${index}`, array: Float32Array.from(values), itemSize: 1, normalized: false },
     )
   }
+}
+
+/** A plugin's view of a feature (its state included) as what the style layer evaluates at. */
+const pluginEvaluation = (zoom: number, feature: WorkerFeature | undefined): StyleEvaluation => {
+  return { zoom, feature: feature as StyleFeature | undefined, featureState: feature?.state as FeatureState | undefined }
 }
 
 /** A non-colour paint value as the number its vertex attribute holds: an enum's index, a boolean's 0 or 1. */
@@ -266,7 +273,7 @@ class MaterialTierBuilder implements CustomLayerBuilder {
 
     const [kind, name] = key.split('\u0000') as ['paint' | 'layout', string]
 
-    return this.layer.evaluate<Value>(kind, name, this.options.zoom, feature, state) ?? fallback
+    return this.layer.evaluate<Value>(kind, name, { zoom: this.options.zoom, feature, featureState: state }) ?? fallback
   }
 
   addFeature(feature: StyleFeature, state: FeatureState, geometry: Point[][]): void {
@@ -374,10 +381,8 @@ class GeometryTierBuilder implements CustomLayerBuilder {
     this.view = {
       id: layer.id,
       type: layer.type,
-      evaluate: (kind, name, zoom, feature) =>
-        layer.evaluate(kind, name, zoom, feature as StyleFeature | undefined, feature?.state as FeatureState | undefined),
-      evaluateColor: (name, zoom, feature, opacity = 1) =>
-        layer.evaluateColor(name, zoom, feature as StyleFeature | undefined, opacity, feature?.state as FeatureState | undefined),
+      evaluate: (kind, name, zoom, feature) => layer.evaluate(kind, name, pluginEvaluation(zoom, feature)),
+      evaluateColor: (name, zoom, feature, opacity = 1) => layer.evaluateColor(name, pluginEvaluation(zoom, feature), opacity),
       has: (kind, name) => layer.has(kind, name),
     }
     try {

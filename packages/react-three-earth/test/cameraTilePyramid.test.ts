@@ -89,8 +89,10 @@ describe('computeViewTilePyramid', () => {
 
     // 1.2 km straight down onto a 3900 m plateau: the camera stands 5.1 km above the ellipsoid.
     setCameraView(camera, { center: [-90, 0, 3900], distanceMeters: 1200, headingDegrees: 0, pitchDegrees: -90 })
-    const onEllipsoid = Math.max(...computeViewTilePyramid(camera, WIDTH, HEIGHT, view, 22).map(tile => tile.z))
-    const onPlateau = Math.max(...computeViewTilePyramid(camera, WIDTH, HEIGHT, view, 22, 3900).map(tile => tile.z))
+    const onEllipsoid = Math.max(...computeViewTilePyramid({ camera, widthPixels: WIDTH, heightPixels: HEIGHT, view, maximumZoom: 22 }).map(tile => tile.z))
+    const onPlateau = Math.max(
+      ...computeViewTilePyramid({ camera, widthPixels: WIDTH, heightPixels: HEIGHT, view, maximumZoom: 22, groundHeightMeters: 3900 }).map(tile => tile.z),
+    )
 
     expect(onPlateau - onEllipsoid).toBe(2)
   })

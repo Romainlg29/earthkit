@@ -224,11 +224,15 @@ export const everyRegionChanged = (previous: MapStyleSummary | null, summary: Ma
 }
 
 /** One region draw: what it places, and the count of skipped draws before its first compiled pass. */
-export interface RegionDraw {
+/** What a region draws: its range and level, its tiles and their processed buckets, in the same order. */
+export interface RegionContents {
   range: readonly number[]
   level: number
   tiles: readonly RegionTile[]
   buckets: readonly LoadedBucket[]
+}
+
+export interface RegionDraw extends RegionContents {
   placed: PlacedMesh[]
   skippedBefore: number
 }

@@ -26,6 +26,17 @@ import type { SymbolMesh } from '../worker/types.js'
 /** Labels per row of the state texture. */
 export const SYMBOL_STATE_WIDTH = 1024
 
+/** One label slot's state, filled by the caller in a reused object and copied by `SymbolStateTexture.write`. */
+export interface SymbolSlotState {
+  /** Anchor on the screen, CSS pixels. */
+  xPixels: number
+  yPixels: number
+  /** Text size / 24. */
+  scale: number
+  /** 0 hides the label. */
+  opacity: number
+}
+
 /**
  * Where each label shows this frame, one RGBA float texel per label slot: anchor on the screen (CSS pixels), scale
  * (text size / 24) and opacity (0 hides it). Written on the CPU after placement, read by the vertex shader, so a frame
@@ -99,9 +110,11 @@ export class SymbolStateTexture {
     }
   }
 
-  write(slot: number, xPixels: number, yPixels: number, scale: number, opacity: number): void {
+  /** @hot */
+  write(slot: number, state: SymbolSlotState): void {
     const offset = slot * 4
     const data = this.data
+    const { xPixels, yPixels, scale, opacity } = state
 
     // Compared as stored: float32.
     if (

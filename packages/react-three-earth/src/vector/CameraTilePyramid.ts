@@ -298,19 +298,24 @@ const longestScreenEdge = (): number => {
   return longest
 }
 
+/** What `computeViewTilePyramid` chooses tiles from. */
+export interface ViewTilePyramidInput {
+  camera: Camera
+  widthPixels: number
+  heightPixels: number
+  view: ViewMorph
+  maximumZoom: number
+  /** The terrain height at the screen centre, in metres. Default: 0. */
+  groundHeightMeters?: number
+}
+
 /**
  * The camera's tiles on the globe (`view.morph` 0) or on the flat map (1), for labels facing the viewer and 3D
  * extrusions, with the ground taken at `groundHeightMeters` (the terrain at the screen centre): on a plateau tiles are
  * nearer than the ellipsoid, so deeper. Not meant for frames inside the morph, where the ground is between the two.
  */
-export const computeViewTilePyramid = (
-  camera: Camera,
-  widthPixels: number,
-  heightPixels: number,
-  view: ViewMorph,
-  maximumZoom: number,
-  groundHeightMeters = 0,
-): PyramidTile[] => {
+export const computeViewTilePyramid = (input: ViewTilePyramidInput): PyramidTile[] => {
+  const { camera, widthPixels, heightPixels, view, maximumZoom, groundHeightMeters = 0 } = input
   const flat = view.morph === 1
 
   camera.updateMatrixWorld()
@@ -363,8 +368,8 @@ export const toScenePosition = (view: ViewMorph, flat: boolean, place: ScenePlac
 }
 
 const surfacePoint = new Vector3()
-/** Written by `getPositionToCartographic` (its `lat`, `lon` and `height`). */
-const cartographic: object = {}
+// 3d-tiles-renderer's getPositionToCartographic writes this target's `lat`, `lon` and `height`.
+const cartographic = { ['lat']: 0, lon: 0, height: 0 }
 
 /** On the flat map heights grow by the Web Mercator scale factor: its value under the camera. */
 const flatHeightScale = (view: ViewMorph, cameraPosition: Vector3): number => {

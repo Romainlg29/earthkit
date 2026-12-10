@@ -15,9 +15,8 @@ import {
   parseRegionKey,
   regionKey,
   sourceQueryTiles,
-  type LoadedBucket,
   type Recomposition,
-  type RegionTile,
+  type RegionContents,
   type RegionWork,
   type RenderedFeatureQueryOptions,
   type SourceFeatureQueryOptions,
@@ -28,6 +27,7 @@ export {
   MAXIMUM_SOURCE_QUERY_TILES,
   sourceQueryTiles,
   type MapStyleOverlayOptions,
+  type RegionContents,
   type RenderedFeatureQueryOptions,
   type SourceFeatureQueryOptions,
 } from './mapStyleOverlaySupport.js'
@@ -341,7 +341,7 @@ export class MapStyleOverlay extends MapStyleOverlayDrawing implements GpuCompos
       try {
         await compositor.enqueueRender(
           target,
-          (renderer, output) => this.drawRegion(renderer, compositor, output, range, level, tiles, buckets),
+          (renderer, output) => this.drawRegion(renderer, compositor, output, { range, level, tiles, buckets }),
           signal,
           this.waitedRegions.has(key) ? 'waited' : 'preload',
         )
@@ -383,7 +383,7 @@ export class MapStyleOverlay extends MapStyleOverlayDrawing implements GpuCompos
 
       await compositor.enqueueRender(
         target,
-        (renderer, output) => this.drawRegion(renderer, compositor, output, range, level, tiles, buckets),
+        (renderer, output) => this.drawRegion(renderer, compositor, output, { range, level, tiles, buckets }),
         signal,
         'recomposition',
       )
@@ -412,11 +412,10 @@ export class MapStyleOverlay extends MapStyleOverlayDrawing implements GpuCompos
     renderer: WebGPURenderer,
     compositor: ImageryCompositor,
     output: RenderTarget,
-    range: readonly number[],
-    level: number,
-    tiles: readonly RegionTile[],
-    buckets: readonly LoadedBucket[],
+    region: RegionContents,
   ): void | typeof COMPOSITION_DEFERRED {
+    const { range, level, tiles, buckets } = region
+
     return this.drawRegionContents(renderer, compositor, output, { range, level, tiles, buckets, placed: [], skippedBefore: 0 })
   }
 }

@@ -8,7 +8,7 @@ import { MapStyleSource } from '../src/core/sources.js'
 import { ImageryCompositor } from '../src/tiles/imagery/ImageryCompositor.js'
 import { MapStyle, type SequencedStyleChange } from '../src/vector/MapStyle.js'
 import type { MapStyleBackend } from '../src/vector/MapStyleBackend.js'
-import { bucketKey, MapStyleOverlay } from '../src/vector/MapStyleOverlay.js'
+import { bucketKey, MapStyleOverlay, type RegionContents } from '../src/vector/MapStyleOverlay.js'
 import { StyleLayer } from '../src/vector/StyleLayer.js'
 import { FeatureColorTable, featureKey } from '../src/vector/worker/featureState.js'
 import { MapStyleProcessor } from '../src/vector/worker/MapStyleProcessor.js'
@@ -743,7 +743,7 @@ class StyleTestOverlay extends MapStyleOverlay {
     }
   }
 
-  protected override drawRegion(_renderer: WebGPURenderer, _compositor: ImageryCompositor, _output: RenderTarget, range: readonly number[]): void {
+  protected override drawRegion(_renderer: WebGPURenderer, _compositor: ImageryCompositor, _output: RenderTarget, { range }: RegionContents): void {
     this.drawnRegions.push(range.join('_'))
   }
 }

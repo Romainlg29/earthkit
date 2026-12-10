@@ -92,16 +92,16 @@ export const summarizeHeatmapLayer = (layer: CompiledStyleLayer, maximumZoom: nu
     if (featureDependent) return HEATMAP_MAXIMUM_REACH_PIXELS
 
     const weightTimesIntensity =
-      layer.evaluate<number>('paint', 'heatmap-weight', zoom) * Math.max(layer.evaluate<number>('paint', 'heatmap-intensity', zoom), 0)
+      layer.evaluate<number>('paint', 'heatmap-weight', { zoom }) * Math.max(layer.evaluate<number>('paint', 'heatmap-intensity', { zoom }), 0)
 
-    return Math.min(layer.evaluate<number>('paint', 'heatmap-radius', zoom) * heatmapExtentRadii(weightTimesIntensity), HEATMAP_MAXIMUM_REACH_PIXELS)
+    return Math.min(layer.evaluate<number>('paint', 'heatmap-radius', { zoom }) * heatmapExtentRadii(weightTimesIntensity), HEATMAP_MAXIMUM_REACH_PIXELS)
   }
 
   return {
     id: layer.id,
     colorRamp,
-    opacityByZoom: zooms.map(zoom => layer.evaluate<number>('paint', 'heatmap-opacity', zoom)),
-    intensityByZoom: zooms.map(zoom => layer.evaluate<number>('paint', 'heatmap-intensity', zoom)),
+    opacityByZoom: zooms.map(zoom => layer.evaluate<number>('paint', 'heatmap-opacity', { zoom })),
+    intensityByZoom: zooms.map(zoom => layer.evaluate<number>('paint', 'heatmap-intensity', { zoom })),
     reachPixelsByZoom: zooms.map(zoom => reachAt(zoom)),
   }
 }

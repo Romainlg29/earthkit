@@ -94,10 +94,14 @@ export const tileOverlaps = (x: number, y: number, z: number, rectangles: readon
 }
 
 /**
- * Whether tile x, y, z, widened by `marginTiles` of its own tiles on every side (data a tile holds from beyond its
- * edges: GeoJSON's buffer), overlaps any of the rectangles; `null` stands for everywhere. Wraps at the antimeridian.
+ * Whether `tile`, widened by `marginTiles` of its own tiles on every side (data a tile holds from beyond its edges:
+ * GeoJSON's buffer), overlaps any of the rectangles; `null` stands for everywhere. Wraps at the antimeridian.
  */
-export const tileOverlapsWithMargin = (x: number, y: number, z: number, rectangles: readonly MercatorRectangle[] | null, marginTiles: number): boolean => {
+export const tileOverlapsWithMargin = (
+  { x, y, z }: { x: number; y: number; z: number },
+  rectangles: readonly MercatorRectangle[] | null,
+  marginTiles: number,
+): boolean => {
   if (rectangles === null) return true
 
   const tile = tileRectangle(x, y, z)

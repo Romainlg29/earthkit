@@ -35,6 +35,13 @@ export interface StyleLayerSpecification {
 /** A feature as the style expressions see it. */
 export type StyleFeature = Feature
 
+/** What a style property is evaluated at: the zoom, and the feature with its feature-state for data-driven properties. */
+export interface StyleEvaluation {
+  zoom: number
+  feature?: StyleFeature
+  featureState?: FeatureState
+}
+
 type PropertyKind = 'paint' | 'layout'
 
 interface PropertySpecification {
@@ -165,9 +172,15 @@ export class CompiledStyleLayer {
     return this.filter.filter({ zoom }, feature)
   }
 
-  /** Evaluates a paint or layout property for a feature (or for no feature, for zoom-only properties). */
-  evaluate<Value>(kind: PropertyKind, name: string, zoom: number, feature?: StyleFeature, featureState?: FeatureState): Value {
-    return this.compile(kind, name).evaluate({ zoom }, feature as never, featureState) as Value
+  /**
+   * Evaluates a paint or layout property at a zoom, for a feature and its state (or for no feature, for zoom-only
+   * properties). Fill one `evaluation` per feature and pass it to every property.
+   *
+   * @hot
+   */
+  evaluate<Value>(kind: PropertyKind, name: string, evaluation: StyleEvaluation): Value {
+    // The evaluation doubles as the expression's globals, which read only `zoom` of it.
+    return this.compile(kind, name).evaluate(evaluation, evaluation.feature as never, evaluation.featureState) as Value
   }
 
   /**
@@ -194,8 +207,8 @@ export class CompiledStyleLayer {
   }
 
   /** A colour property multiplied by an opacity, as straight-alpha sRGB bytes. */
-  evaluateColor(name: string, zoom: number, feature: StyleFeature | undefined, opacity = 1, featureState?: FeatureState): Rgba {
-    return toRgba(this.evaluate<Color | undefined>('paint', name, zoom, feature, featureState), opacity)
+  evaluateColor(name: string, evaluation: StyleEvaluation, opacity = 1): Rgba {
+    return toRgba(this.evaluate<Color | undefined>('paint', name, evaluation), opacity)
   }
 
   /** `line-gradient` at a line progress (0 at the line's start, 1 at its end), times an opacity. */

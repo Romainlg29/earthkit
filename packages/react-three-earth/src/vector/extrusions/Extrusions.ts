@@ -232,7 +232,14 @@ export class Extrusions implements FlatMorphHost {
     const requested = new Set<string>()
 
     if (layers.length > 0) {
-      const pyramid = computeViewTilePyramid(frame.camera, frame.widthPixels, frame.heightPixels, frame.view, this.host.maximumZoom, frame.centerHeightMeters)
+      const pyramid = computeViewTilePyramid({
+        camera: frame.camera,
+        widthPixels: frame.widthPixels,
+        heightPixels: frame.heightPixels,
+        view: frame.view,
+        maximumZoom: this.host.maximumZoom,
+        groundHeightMeters: frame.centerHeightMeters,
+      })
 
       for (const source of summary.sources) {
         const sourceLayers = layers.filter(layer => layer.source === source.id)

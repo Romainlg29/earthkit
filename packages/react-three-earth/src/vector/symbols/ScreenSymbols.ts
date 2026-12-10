@@ -13,7 +13,7 @@ import type { GlyphAtlasTexture, ImageAtlasTexture } from '../VectorTileMeshes.j
 import { SYMBOL_ALLOW_OVERLAP, SYMBOL_ICON, SYMBOL_ICON_ONLY, SYMBOL_IGNORE_PLACEMENT, SYMBOL_KEEP_UPRIGHT, SYMBOL_LINE } from '../worker/symbols.js'
 import { TILE_EXTENT, type MapStyleSummary, type ScreenLabelHit, type SymbolMesh, type TileBucket, type TileRequest } from '../worker/types.js'
 import { boundBoxes, SymbolPlacement, type PlacementCandidate, type SymbolFade } from './SymbolPlacement.js'
-import { createSymbolMaterial, createSymbolTileMesh, SymbolStateTexture, type SymbolMeshUserData } from './symbolMaterial.js'
+import { createSymbolMaterial, createSymbolTileMesh, SymbolStateTexture, type SymbolMeshUserData, type SymbolSlotState } from './symbolMaterial.js'
 
 const UNCLIPPED_PLANE = screenClipPlane(null)
 
@@ -219,8 +219,23 @@ const sameShifts = (first: Float32Array | null, second: Float32Array | null): bo
   return true
 }
 const rayPoint = new Vector3()
-/** Written by `getPositionToCartographic`, which returns it typed. */
-const rayCartographic: object = {}
+const slotState: SymbolSlotState = { xPixels: 0, yPixels: 0, scale: 0, opacity: 0 }
+
+/**
+ * Fills the shared slot state for `SymbolStateTexture.write`.
+ *
+ * @hot
+ */
+const fillSlotState = (xPixels: number, yPixels: number, scale: number, opacity: number): SymbolSlotState => {
+  slotState.xPixels = xPixels
+  slotState.yPixels = yPixels
+  slotState.scale = scale
+  slotState.opacity = opacity
+
+  return slotState
+}
+// 3d-tiles-renderer's getPositionToCartographic writes this target's `lat`, `lon` and `height`.
+const rayCartographic = { ['lat']: 0, lon: 0, height: 0 }
 /** Terrain reads per label for occlusion, at most: from the label towards the camera, each further than the last. */
 const OCCLUSION_SAMPLES_PER_LABEL = 12
 /** Main-thread time one style's occlusion pass may take per placement (every 100 ms while the camera moves). */
@@ -793,7 +808,14 @@ export class ScreenSymbols {
 
   /** Asks for the pyramid's tiles of every source, keeping tiles already held. */
   protected requestTiles(frame: SymbolFrame, summary: MapStyleSummary): void {
-    const pyramid = computeViewTilePyramid(frame.camera, frame.widthPixels, frame.heightPixels, frame.view, this.host.maximumZoom, frame.centerHeightMeters)
+    const pyramid = computeViewTilePyramid({
+      camera: frame.camera,
+      widthPixels: frame.widthPixels,
+      heightPixels: frame.heightPixels,
+      view: frame.view,
+      maximumZoom: this.host.maximumZoom,
+      groundHeightMeters: frame.centerHeightMeters,
+    })
     const requested = new Set<string>()
 
     for (const source of summary.sources) {
@@ -1711,13 +1733,16 @@ export class ScreenSymbols {
         const shiftX = shifts === null ? 0 : shifts[anchor * 2]! * scale
         const shiftY = shifts === null ? 0 : shifts[anchor * 2 + 1]! * scale
 
-        this.state.write(slot, tile.screen[index * 3]!, tile.screen[index * 3 + 1]!, scale, fade.opacity)
-        this.state.write(slot + 1, shiftX, shiftY, tile.iconScales[index]!, 1)
+        this.state.write(slot, fillSlotState(tile.screen[index * 3]!, tile.screen[index * 3 + 1]!, scale, fade.opacity))
+        this.state.write(slot + 1, fillSlotState(shiftX, shiftY, tile.iconScales[index]!, 1))
         const symbols = tile.symbols!
         const glyphCount = symbols.glyphCounts[index]!
 
         for (let end = symbols.glyphStarts[index]! + glyphCount, glyph = symbols.glyphStarts[index]!; glyph < end; glyph++) {
-          this.glyphState.write(tile.glyphSlotBase + glyph, tile.glyphScreen[glyph * 3]!, tile.glyphScreen[glyph * 3 + 1]!, tile.glyphScreen[glyph * 3 + 2]!, 1)
+          this.glyphState.write(
+            tile.glyphSlotBase + glyph,
+            fillSlotState(tile.glyphScreen[glyph * 3]!, tile.glyphScreen[glyph * 3 + 1]!, tile.glyphScreen[glyph * 3 + 2]!, 1),
+          )
         }
       }
     }
