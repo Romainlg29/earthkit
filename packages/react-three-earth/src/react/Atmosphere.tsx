@@ -5,12 +5,19 @@ import type { WebGPURenderer } from 'three/webgpu'
 
 import type { AtmosphereParameters } from '../atmosphere/AtmosphereParameters.js'
 import type { AtmosphereTextureCache } from '../atmosphere/AtmosphereTextureCache.js'
+import { HAZE_PARAMETERS } from '../atmosphere/AtmosphereModel.js'
 import { Atmosphere as AtmosphereImpl } from '../core/Atmosphere.js'
 import { AtmosphereContext } from './atmosphereContext.js'
 import { useEarth } from './context.js'
 import { useWarnWhenInitialPropChanges } from './initialProps.js'
 import { RenderPipelineContext } from './RenderPipeline.js'
 import { useInstance } from './useInstance.js'
+
+/** The parameters without the haze's fields, for comparing what is compiled in. */
+const withoutHaze = (parameters: AtmosphereParameters): object => {
+  const haze: readonly string[] = HAZE_PARAMETERS
+  return Object.fromEntries(Object.entries(parameters).filter(([key]) => !haze.includes(key)))
+}
 
 /** AgX compresses highlights: imagery emitted at about 1.6 comes out close to its own colours. */
 const FLAT_MAP_LUMINANCE_UNDER_AGX = 1.6
@@ -84,7 +91,8 @@ export const Atmosphere = ({
 }: AtmosphereProps) => {
   const earth = useEarth()
   const renderer = useThree(state => state.renderer) as unknown as WebGPURenderer
-  useWarnWhenInitialPropChanges('Atmosphere', 'initialParameters', initialParameters)
+  // The haze applies live (`setHaze`), so only the fields compiled into the shaders count as a change.
+  useWarnWhenInitialPropChanges('Atmosphere', 'initialParameters', initialParameters === undefined ? undefined : withoutHaze(initialParameters))
   useWarnWhenInitialPropChanges('Atmosphere', 'initialCache', initialCache)
   useWarnWhenInitialPropChanges('Atmosphere', 'initialPrecomputedTextures', initialPrecomputedTextures)
   useWarnWhenInitialPropChanges('Atmosphere', 'initialStarMap', initialStarMap?.uuid)

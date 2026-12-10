@@ -236,7 +236,7 @@ export interface EarthAtmosphereState extends AtmosphereFeatures {
   /**
    * Changes the haze live (`Atmosphere.setParameters`): the lookup textures for it load aside while the sky on screen stays,
    * then swap in, and no shader compiles. Takes the parameters `AtmosphereParameters.fromVisibility` or `fromAerosol` make.
-   * Remembered while no atmosphere is mounted, so the one that mounts starts with it. Fields beyond the haze are compiled
+   * Remembered, and applied to each atmosphere set later that it fits (one with other compiled-in fields skips it). Fields beyond the haze are compiled
    * in: they warn and change nothing.
    */
   setHaze: (parameters: AtmosphereParameters) => void
@@ -296,6 +296,8 @@ export class Earth extends Group<EarthEventMap> {
   })
   /** The last haze given to `setAtmosphereHaze`, for an atmosphere set later. */
   protected atmosphereHaze: AtmosphereParameters | null = null
+  /** True while `setHaze` applies a haze, which warns about fields it cannot change; an atmosphere set later skips it silently. */
+  protected settingHaze = false
   protected stopMirroringAtmosphere: (() => void) | null = null
   /** The camera's view for UI, read in React with `useEarthView(selector)`. Written when the camera moves. */
   readonly viewStore: Store<EarthViewState> = createStore<EarthViewState>({
@@ -765,14 +767,17 @@ export class Earth extends Group<EarthEventMap> {
   /** `EarthAtmosphereState.setHaze`: applies the haze to the atmosphere set, and keeps it for the next one. */
   protected setAtmosphereHaze(parameters: AtmosphereParameters): void {
     this.atmosphereHaze = parameters
+    this.settingHaze = true
     if (this.atmosphere !== null) this.applyAtmosphereHaze(this.atmosphere)
+    this.settingHaze = false
   }
 
   protected applyAtmosphereHaze(atmosphere: Atmosphere): void {
     const haze = this.atmosphereHaze
     if (haze === null) return
     if (atmosphere.canSetParameters(haze)) atmosphere.setParameters(haze)
-    else console.warn('setHaze: these parameters change more than the haze, which is compiled into the shaders. Give <Atmosphere initialParameters> the new parameters and remount it with a key that changes with them.')
+    // An atmosphere set later was built on purpose with other compiled-in fields: the remembered haze stays out.
+    else if (atmosphere === this.atmosphere && this.settingHaze) console.warn('setHaze: these parameters change more than the haze, which is compiled into the shaders. Give <Atmosphere initialParameters> the new parameters and remount it with a key that changes with them.')
   }
 
   /**
@@ -1154,6 +1159,7 @@ export class Earth extends Group<EarthEventMap> {
     this.terrain?.dispose()
     this.stopMirroringAtmosphere?.()
     this.stopMirroringAtmosphere = null
+    this.atmosphereStore.setState({ ...NO_ATMOSPHERE_FEATURES, instance: null })
     this.atmosphere?.dispose()
   }
 }

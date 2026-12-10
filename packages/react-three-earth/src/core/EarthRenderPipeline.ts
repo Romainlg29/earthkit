@@ -240,6 +240,8 @@ export class EarthRenderPipeline {
   detach(): void {
     this.unsubscribe?.()
     this.unsubscribe = null
+    this.stopWatchingAtmosphere?.()
+    this.stopWatchingAtmosphere = null
     // A pending output is shown now (compiling at once if the pipeline renders again): the pipeline's output draws it
     // already, so freeing it would only have it allocated again.
     const pending = this.pending

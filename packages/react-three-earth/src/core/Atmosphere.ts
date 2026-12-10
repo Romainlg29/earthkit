@@ -457,8 +457,10 @@ export class Atmosphere {
   }
 
   set starIntensity(value: number) {
+    const wasOn = this.starIntensity > 0
     this.context.nightSky.starIntensity.value = value
-    this.syncStore()
+    // A fade calls this every frame: only the flag's change is news.
+    if (wasOn !== value > 0) this.syncStore()
   }
 
   /** Brightness of the airglow, the upper air's faint light at night: 1 as a dark-adapted eye sees it, 0 turns it off. */
