@@ -10,33 +10,26 @@
 
 Headless place search for [`@earthkit/globe`](https://github.com/Romainlg29/earthkit): the user types
 "Chamonix", picks a result with the arrow keys or a tap, and the camera flies there. A plugin built only on the
-library's public API, with no UI and no CSS: your app renders the search box, and `useGeocoder` hands it the props of
-an accessible combobox.
+library's public API, with no UI and no CSS: `GeocoderInput` and `GeocoderResults` are an accessible combobox that
+your app styles.
 
 ```sh
 pnpm add -E @earthkit/geocoder@alpha @earthkit/globe@alpha three@0.187.0
 ```
 
 ```tsx no-check
-import { Geocoder, PhotonProvider } from '@earthkit/geocoder'
-import { useGeocoder } from '@earthkit/geocoder/react'
+import { PhotonProvider } from '@earthkit/geocoder'
+import { GeocoderInput, GeocoderProvider, GeocoderResults } from '@earthkit/geocoder/react'
 import { Canvas } from '@react-three/fiber'
-import { Earth, EarthProvider, createPluginStore } from '@earthkit/globe/react'
+import { Earth, EarthProvider } from '@earthkit/globe/react'
 
-const { Provider: GeocoderProvider, usePluginStore: useGeocoderPlugin } = createPluginStore({
-  name: 'Geocoder',
-  create: () => new Geocoder({ provider: new PhotonProvider({ url: 'https://photon.komoot.io' }) }),
-})
+const photon = new PhotonProvider({ url: 'https://photon.komoot.io' })
 
 function SearchBox() {
-  const geocoder = useGeocoderPlugin()
-  const { inputProps, listboxProps, getOptionProps, results } = useGeocoder(geocoder)
   return (
     <>
-      <input {...inputProps} aria-label="Search places" />
-      <ul {...listboxProps}>
-        {results.map((result, index) => <li key={result.id} {...getOptionProps(index)}>{result.name}</li>)}
-      </ul>
+      <GeocoderInput aria-label="Search places" />
+      <GeocoderResults>{result => result.name}</GeocoderResults>
     </>
   )
 }
@@ -44,7 +37,7 @@ function SearchBox() {
 function App() {
   return (
     <EarthProvider>
-      <GeocoderProvider>
+      <GeocoderProvider provider={photon}>
         <SearchBox />
         <Canvas>
           <Earth>{/* sources and layers */}</Earth>

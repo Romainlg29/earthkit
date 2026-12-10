@@ -7,7 +7,7 @@ description: >
   (horizontal line), a line that follows the mouse, a keyboard-accessible slider handle (headless: the app draws it),
   synced cameras, or a split view on a phone.
 metadata:
-  purpose: 'Documents @earthkit/compare: the Compare plugin (layers per side, orientation, position, followPointer, attachHandle, events, state), the React hooks useCompareImagery, useCompareHandle, useCompareState and useCompareEvent, and the Imagery.screenClip core it is built on.'
+  purpose: 'Documents @earthkit/compare: the Compare plugin (layers per side, orientation, position, followPointer, attachHandle, events, state), the React CompareProvider, CompareBefore, CompareAfter, CompareHandle, useCompare(selector) and useCompareEvent, and the Imagery.screenClip core it is built on.'
   type: framework
   framework: 'react'
   library: '@earthkit/compare'
@@ -32,13 +32,13 @@ it ships no slider, the app draws the handle and `attachHandle` makes it work.
 
 | maplibre-gl-compare | @earthkit/compare |
 | --- | --- |
-| `new Compare(beforeMap, afterMap, container)` | `new Compare({ before: [imagery], after: [imagery] })`, `earth.addPlugin(compare)`, or in React a provider made with `createPluginStore` |
+| `new Compare(beforeMap, afterMap, container)` | `new Compare({ before: [imagery], after: [imagery] })`, `earth.addPlugin(compare)`, or in React `<CompareProvider>` with `<CompareBefore>` and `<CompareAfter>` |
 | two maps, cameras synced by events | one earth, one camera: nothing to sync |
 | `{ orientation: 'vertical' \| 'horizontal' }` | the same, `compare.orientation = 'horizontal'` |
 | `{ mousemove: true }` | `{ followPointer: true }`, `compare.followPointer = true` |
 | `compare.setSlider(x)` (pixels) | `compare.setPosition(fraction)` (0 to 1), `compare.setPositionFromScreen({ xPixels, yPixels })` |
 | `compare.on('slideend', …)` | `compare.addEventListener('slideend', …)`, also `slidestart`, `slide`, `change` |
-| the plugin's swiper element and CSS | your element: `compare.attachHandle(element)` / `useCompareHandle(compare)` |
+| the plugin's swiper element and CSS | your element: `compare.attachHandle(element)`, or in React `<CompareHandle>` |
 
 Both sides are one render of one earth: the terrain, the camera, the atmosphere and every layer not listed are shared,
 and each listed layer is clipped per pixel (`Imagery.screenClip`). Moving the line costs nothing: no reload, no shader
@@ -47,53 +47,40 @@ rebuild, no extra draw, so a drag holds 60 fps on a phone. Two `Earth`s would lo
 ## Setup
 
 ```tsx
-import { Compare } from '@earthkit/compare'
-import { useCompareHandle, useCompareImagery } from '@earthkit/compare/react'
-import { Earth, EarthProvider, Imagery, MapStyleSource, QuantizedMeshSource, RasterTileSource, Terrain, createPluginStore } from '@earthkit/globe/react'
+import { CompareAfter, CompareBefore, CompareHandle, CompareProvider } from '@earthkit/compare/react'
+import { Earth, EarthProvider, MapStyleSource, QuantizedMeshSource, RasterTileSource, Terrain } from '@earthkit/globe/react'
 import { Canvas } from '@react-three/fiber'
-
-// The provider owns the plugin: made at mount, installed on the EarthProvider, disposed at unmount.
-const { Provider: CompareProvider, usePluginStore: useComparePlugin } = createPluginStore({ name: 'Compare', create: () => new Compare({ orientation: 'vertical' }) })
-
-function Handle({ compare }: { compare: Compare }) {
-  const handleRef = useCompareHandle(compare, { label: 'Before and after' })
-  return <div ref={handleRef} className="swiper" />
-}
-
-function Comparison() {
-  const compare = useComparePlugin()
-  const streetsRef = useCompareImagery(compare, 'before')
-  const satelliteRef = useCompareImagery(compare, 'after')
-  return (
-    <div style={{ position: 'relative', height: '100vh' }}>
-      <Canvas>
-        <Earth>
-          <Terrain>
-            <QuantizedMeshSource url="https://terrain.reearth.land/cesium-mesh/ellipsoid/" />
-          </Terrain>
-          <Imagery ref={streetsRef}>
-            <MapStyleSource url="https://example.com/streets/style.json" />
-          </Imagery>
-          <Imagery ref={satelliteRef}>
-            <RasterTileSource url="https://example.com/satellite/{z}/{x}/{y}.jpg" levels={19} />
-          </Imagery>
-        </Earth>
-      </Canvas>
-      <Handle compare={compare} />
-    </div>
-  )
-}
 
 export function BeforeAfter() {
   return (
+    // The provider owns the plugin: made at mount, installed on the EarthProvider, disposed at unmount.
     <EarthProvider>
-      <CompareProvider>
-        <Comparison />
+      <CompareProvider orientation="vertical">
+        <div style={{ position: 'relative', height: '100vh' }}>
+          <Canvas>
+            <Earth>
+              <Terrain>
+                <QuantizedMeshSource url="https://terrain.reearth.land/cesium-mesh/ellipsoid/" />
+              </Terrain>
+              <CompareBefore>
+                <MapStyleSource url="https://example.com/streets/style.json" />
+              </CompareBefore>
+              <CompareAfter>
+                <RasterTileSource url="https://example.com/satellite/{z}/{x}/{y}.jpg" levels={19} />
+              </CompareAfter>
+            </Earth>
+          </Canvas>
+          <CompareHandle label="Before and after" className="swiper" />
+        </div>
       </CompareProvider>
     </EarthProvider>
   )
 }
 ```
+
+`<CompareProvider>` takes the `Compare`'s options as props (read once at mount: `orientation`, `positionFraction`,
+`followPointer`, …). `<CompareBefore>` and `<CompareAfter>` are `<Imagery>` (its `opacity` and source children) kept to
+one side; a layer rebuilt when its sources change is followed, and an unmounted one leaves the comparison.
 
 ```css no-check
 /* --compare-position is set on the handle by @earthkit/compare: '37.5%'. */
@@ -148,7 +135,7 @@ export function configure(compare: Compare, older: Imagery, recent: Imagery, lab
 
 ### The handle
 
-`attachHandle(element)` (React: `useCompareHandle(compare)`) wires an element the app styled:
+`attachHandle(element)` (React: `<CompareHandle label className>`, a `<div>` with the same wiring) wires an element the app styled:
 
 - Dragging it moves the line by the pointer's movement over the canvas, with pointer capture: the map never pans, on
   touch or mouse. It sets `touch-action: none` on the element.
@@ -166,24 +153,23 @@ export function configure(compare: Compare, older: Imagery, recent: Imagery, lab
 ### React hooks
 
 ```tsx
-import { Compare } from '@earthkit/compare'
-import { useCompareEvent, useCompareState } from '@earthkit/compare/react'
+import { useCompare, useCompareEvent } from '@earthkit/compare/react'
 
-export function CompareToolbar({ compare }: { compare: Compare }) {
-  const orientation = useCompareState(compare, state => state.orientation)
-  useCompareEvent(compare, 'slideend', ({ positionFraction }) => console.log('settled at', positionFraction))
+export function CompareToolbar() {
+  const [orientation, setOrientation] = useCompare(state => [state.orientation, state.setOrientation] as const)
+  useCompareEvent('slideend', ({ positionFraction }) => console.log('settled at', positionFraction))
   return (
-    <button type="button" onClick={() => (compare.orientation = orientation === 'vertical' ? 'horizontal' : 'vertical')}>
+    <button type="button" onClick={() => setOrientation(orientation === 'vertical' ? 'horizontal' : 'vertical')}>
       {orientation === 'vertical' ? 'Top and bottom' : 'Side by side'}
     </button>
   )
 }
 ```
 
-`useCompareImagery(compare, side)` returns a ref for `<Imagery ref>`; a layer rebuilt when its sources change is
-followed, and an unmounted one leaves the comparison. `useCompareState(compare, selector?)` re-renders only when the
-selected part changes: select `orientation` or `dragging`, not `positionFraction`, in components that should not
-re-render through a drag.
+`useCompare()` returns the `Compare`; `useCompare(selector)` picks state (`orientation`, `positionFraction`,
+`followPointer`, `dragging`, `before`, `after`), setters (`setPosition`, `setOrientation`, `setFollowPointer`) or
+`instance`, and re-renders only when the pick changes: select `orientation` or `dragging`, not `positionFraction`, in
+components that should not re-render through a drag. They work anywhere under the provider, inside or outside the canvas.
 
 ### Without the plugin (core)
 
@@ -200,12 +186,12 @@ layers on each side.
 
 ### HIGH: Making the `Compare` in render
 
-A `new Compare()` in a component body is a new plugin each render: it starts the slider over, with no layers. Let a provider made
-with `createPluginStore` make it (as in Setup), or create it once at module scope.
+A `new Compare()` in a component body is a new plugin each render: it starts the slider over, with no layers. Let
+`<CompareProvider>` make it (as in Setup), or create it once at module scope.
 
 ### MEDIUM: Re-rendering the map on every drag frame
 
-Wrong: `const { positionFraction } = useCompareState(compare)` in the component that renders `<Canvas>`, to place the
+Wrong: `const positionFraction = useCompare(state => state.positionFraction)` in the component that renders `<Canvas>`, to place the
 handle with `style={{ left }}`. Correct: place it with `var(--compare-position)`, or read the position in a small
 component of its own.
 
