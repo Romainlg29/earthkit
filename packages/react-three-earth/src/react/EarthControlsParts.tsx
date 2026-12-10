@@ -38,7 +38,13 @@ const useFeatureClaim = (controls: object, feature: string, turn: (on: boolean) 
  * Moves the camera with the keyboard while the map has focus: arrows pan, `+` / `-` zoom, `Shift` + arrows turn and tilt.
  * On while mounted; two parts for the same feature keep it on until both unmount. The props change the steps; each is read on its own, so an inline object costs nothing.
  * @example
- * <EarthControls><EarthControlsKeyboard panStepPixels={60} zoomStep={0.5} /></EarthControls>
+ * ```tsx
+ * import { EarthControls, EarthControlsKeyboard } from '@earthkit/globe/react'
+ *
+ * export const Example = () => (
+ *   <EarthControls><EarthControlsKeyboard panStepPixels={60} zoomStep={0.5} /></EarthControls>
+ * )
+ * ```
  */
 export const EarthControlsKeyboard = (options: KeyboardControlsOptions) => {
   const controls = useEarthViewControls('EarthControlsKeyboard')
@@ -58,7 +64,13 @@ export const EarthControlsKeyboard = (options: KeyboardControlsOptions) => {
 /**
  * `Shift` + drag zooms to the box drawn (rotate with the right button). On while mounted.
  * @example
- * <EarthControls><EarthControlsBoxZoom /></EarthControls>
+ * ```tsx
+ * import { EarthControls, EarthControlsBoxZoom } from '@earthkit/globe/react'
+ *
+ * export const Example = () => (
+ *   <EarthControls><EarthControlsBoxZoom /></EarthControls>
+ * )
+ * ```
  */
 export const EarthControlsBoxZoom = () => {
   const controls = useEarthViewControls('EarthControlsBoxZoom')
@@ -69,7 +81,13 @@ export const EarthControlsBoxZoom = () => {
 /**
  * Double-click or double-tap zooms in on that point. On while mounted.
  * @example
- * <EarthControls><EarthControlsDoubleClickZoom /></EarthControls>
+ * ```tsx
+ * import { EarthControls, EarthControlsDoubleClickZoom } from '@earthkit/globe/react'
+ *
+ * export const Example = () => (
+ *   <EarthControls><EarthControlsDoubleClickZoom /></EarthControls>
+ * )
+ * ```
  */
 export const EarthControlsDoubleClickZoom = () => {
   const controls = useEarthViewControls('EarthControlsDoubleClickZoom')
@@ -81,10 +99,16 @@ export const EarthControlsDoubleClickZoom = () => {
  * For a map inside a scrolling page, as MapLibre's: the wheel zooms only with `Ctrl` (`⌘` on Apple systems), and one
  * finger scrolls the page while two move the map, with a hint over the map. On while mounted; `locale` changes the hints.
  * @example
- * <EarthControls>
- *   <EarthControlsDefaults />
- *   <EarthControlsCooperativeGestures locale={{ touch: 'Deux doigts pour déplacer la carte' }} />
- * </EarthControls>
+ * ```tsx
+ * import { EarthControls, EarthControlsCooperativeGestures, EarthControlsDefaults } from '@earthkit/globe/react'
+ *
+ * export const Example = () => (
+ *   <EarthControls>
+ *     <EarthControlsDefaults />
+ *     <EarthControlsCooperativeGestures locale={{ touch: 'Deux doigts pour déplacer la carte' }} />
+ *   </EarthControls>
+ * )
+ * ```
  */
 export const EarthControlsCooperativeGestures = ({ locale, hintDurationSeconds = 1.5 }: CooperativeGesturesOptions) => {
   const controls = useEarthViewControls('EarthControlsCooperativeGestures')
@@ -109,7 +133,13 @@ export const EarthControlsCooperativeGestures = ({ locale, hintDurationSeconds =
  * The features a map has by default: `EarthControlsKeyboard`, `EarthControlsBoxZoom` and `EarthControlsDoubleClickZoom`.
  * `<EarthControls>` mounts it when it has no children; mount it yourself next to the parts you add.
  * @example
- * <EarthControls><EarthControlsDefaults /><EarthControlsCooperativeGestures /></EarthControls>
+ * ```tsx
+ * import { EarthControls, EarthControlsCooperativeGestures, EarthControlsDefaults } from '@earthkit/globe/react'
+ *
+ * export const Example = () => (
+ *   <EarthControls><EarthControlsDefaults /><EarthControlsCooperativeGestures /></EarthControls>
+ * )
+ * ```
  */
 export const EarthControlsDefaults = () => (
   <>

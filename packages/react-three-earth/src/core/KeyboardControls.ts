@@ -1,6 +1,9 @@
 import type { MapViewChange } from './EarthCamera.js'
 import type { Earth } from './Earth.js'
 
+/**
+ * How far each key moves the camera.
+ */
 export interface KeyboardControlsOptions {
   /** How far an arrow key moves the map, in CSS pixels. Default: 100. */
   panStepPixels?: number
@@ -37,6 +40,14 @@ export type KeyPress = Pick<KeyboardEvent, 'key' | 'shiftKey' | 'ctrlKey' | 'met
  * MapLibre's keyboard bindings: arrows pan, `+` / `-` zoom (twice as far with `Shift`), `Shift` + left / right
  * turns, `Shift` + up / down tilts. Null for any other key, and with `Ctrl`, `Alt` or `Cmd` held, which belong to
  * the browser and the system.
+ *
+ * @example
+ * ```ts
+ * import { DEFAULT_KEYBOARD_OPTIONS, keyboardAction } from '@earthkit/globe'
+ *
+ * const press = { key: 'ArrowLeft', shiftKey: false, ctrlKey: false, metaKey: false, altKey: false }
+ * const action = keyboardAction(press, DEFAULT_KEYBOARD_OPTIONS) // { type: 'pan', xPixels: -100, yPixels: 0 }
+ * ```
  */
 export const keyboardAction = (press: KeyPress, steps: Required<Omit<KeyboardControlsOptions, 'durationSeconds'>>): KeyboardAction | null => {
   if (press.ctrlKey || press.metaKey || press.altKey) return null
@@ -62,7 +73,18 @@ export const keyboardAction = (press: KeyPress, steps: Required<Omit<KeyboardCon
   }
 }
 
-/** True for elements that take typing of their own (a form field in an anchored element), where keys must not move the map. */
+/**
+ * True for elements that take typing of their own (a form field in an anchored element), where keys must not move the map.
+ *
+ * @example
+ * ```ts
+ * import { isEditableTarget } from '@earthkit/globe'
+ *
+ * window.addEventListener('keydown', (event) => {
+ *   if (isEditableTarget(event.target)) return // typing in a form field: not the map's keys
+ * })
+ * ```
+ */
 export const isEditableTarget = (target: EventTarget | null): boolean => {
   const element = target as (HTMLElement & { isContentEditable?: boolean }) | null
   if (element === null || typeof element.tagName !== 'string') return false
@@ -79,6 +101,17 @@ const easeOut = (time: number) => time * (2 - time)
  * see `keyboardAction` for the keys. Each press eases the camera through `earth.camera`, so it honours
  * `prefers-reduced-motion`; presses made during the ease add to its target, a held key moves on from where
  * the camera is. Keys typed into a form field inside the map are left alone. `EarthViewControls` owns one.
+ *
+ * @example
+ * ```ts
+ * import { KeyboardControls, type Earth } from '@earthkit/globe'
+ *
+ * declare const earth: Earth
+ * declare const container: HTMLElement
+ *
+ * const keyboard = new KeyboardControls(earth, { panStepPixels: 50 })
+ * keyboard.attach(container)
+ * ```
  */
 export class KeyboardControls {
   /** Called after `enabled` changed: `EarthViewControls` mirrors it into the controls store. */

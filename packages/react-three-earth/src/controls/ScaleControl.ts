@@ -3,6 +3,9 @@ import { MapControl } from './Controls.js'
 import { resolveLocale, type ControlsLocale } from './locale.js'
 import { computeScaleBar, formatScaleBar, type ScaleBar, type ScaleUnit } from './scale.js'
 
+/**
+ * What a `ScaleControl` needs: the earth, and optionally the unit and the longest the bar may be.
+ */
 export interface ScaleControlOptions {
   earth: Earth
   /** The units of the bar. Default: 'metric'. */
@@ -12,6 +15,9 @@ export interface ScaleControlOptions {
   locale?: Partial<ControlsLocale>
 }
 
+/**
+ * What to draw for a scale bar: its width in pixels, its label and whether to show it.
+ */
 export interface ScaleControlState extends ScaleBar {
   /** False before the camera has a view or where no scale can be drawn: hide the bar. */
   visible: boolean
@@ -26,7 +32,13 @@ export interface ScaleControlState extends ScaleBar {
  * and its label, a round number (1, 2, 3 or 5 times a power of ten) of metres, kilometres, feet, miles or nautical
  * miles. It follows the zoom and the latitude.
  *
+ * @example
  * ```ts
+ * import { ScaleControl, type Earth } from '@earthkit/globe'
+ *
+ * declare const earth: Earth
+ * declare const bar: HTMLElement
+ *
  * const scale = new ScaleControl({ earth, unit: 'imperial' })
  * scale.subscribe(state => {
  *   bar.hidden = !state.visible

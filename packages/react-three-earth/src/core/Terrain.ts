@@ -22,6 +22,9 @@ import type { AttributionProvider } from './attribution.js'
 import type { Imagery } from './Imagery.js'
 import type { TerrainSource } from './sources.js'
 
+/**
+ * What a `Terrain` is built from: its source, quality settings and memory budget.
+ */
 export interface TerrainOptions {
   /** The terrain source. Only the first one is used for now. */
   sources: TerrainSource[]
@@ -62,7 +65,23 @@ interface FrameRequestDispatcher {
 /** The layer every terrain tile mesh is on (besides layer 0): `Terrain.renderTiles` draws it alone. */
 export const TERRAIN_LAYER = 29
 
-/** The ground: a terrain tile pyramid with imagery layers draped on it. */
+/**
+ * The ground: a terrain tile pyramid with imagery layers draped on it.
+ *
+ * @example
+ * ```ts
+ * import { QuantizedMeshSource, Terrain, type Earth } from '@earthkit/globe'
+ *
+ * declare const earth: Earth
+ *
+ * earth.setTerrain(
+ *   new Terrain({
+ *     sources: [new QuantizedMeshSource({ url: 'https://example.com/terrain/' })],
+ *     exaggeration: 1.5,
+ *   }),
+ * )
+ * ```
+ */
 export class Terrain implements AttributionProvider {
   readonly tiles: EarthTilesRenderer
   readonly overlays: ImageOverlayPlugin

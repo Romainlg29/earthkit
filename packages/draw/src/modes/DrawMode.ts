@@ -66,12 +66,38 @@ export interface DrawModeStatus {
   pickedElementCount?: number
 }
 
+/**
+ * The status of a mode that is not drawing anything.
+ *
+ * @example
+ * ```ts
+ * import { Draw, IDLE_STATUS } from '@earthkit/draw'
+ * const idle = new Draw().getState().drawing === IDLE_STATUS.drawing
+ * ```
+ */
 export const IDLE_STATUS: DrawModeStatus = Object.freeze({ drawing: false, vertexCount: 0, canFinish: false, canUndo: false, editingVertices: false })
 
-/** No selected features: one shared empty list, so states compare equal by identity. */
+/**
+ * No selected features: one shared empty list, so states compare equal by identity.
+ *
+ * @example
+ * ```ts
+ * import { Draw, NO_FEATURE_IDS } from '@earthkit/draw'
+ * const draw = new Draw()
+ * const nothingSelected = draw.getState().selectedIds === NO_FEATURE_IDS
+ * ```
+ */
 export const NO_FEATURE_IDS: readonly string[] = Object.freeze([])
 
-/** How close a tap must land to a handle to hit it, in CSS pixels: wider for fingers. */
+/**
+ * How close a tap must land to a handle to hit it, in CSS pixels: wider for fingers.
+ *
+ * @example
+ * ```ts
+ * import { hitTolerancePixels } from '@earthkit/draw'
+ * const tolerancePixels = hitTolerancePixels('touch') // 22
+ * ```
+ */
 export const hitTolerancePixels = (pointerType: string): number => {
   return pointerType === 'touch' ? 22 : 10
 }
@@ -83,6 +109,20 @@ export const hitTolerancePixels = (pointerType: string): number => {
  *
  * Subclass it for a new tool: override what you need, draw in-progress geometry in `overlay`, and report progress in
  * `status`. Everything is `protected`, so built-in modes can be extended too.
+ *
+ * @example
+ * ```ts
+ * import { DrawMode, type DrawPointerEvent, Draw, StaticMode } from '@earthkit/draw'
+ * class DotMode extends DrawMode {
+ *   readonly name = 'dot'
+ *   override click(event: DrawPointerEvent): boolean {
+ *     console.log(event.geographic)
+ *     return true
+ *   }
+ * }
+ * const draw = new Draw({ modes: [new StaticMode(), new DotMode()] })
+ * draw.setMode('dot')
+ * ```
  */
 export abstract class DrawMode {
   /** The name `draw.setMode` takes. Unique within a `Draw`. */
@@ -187,7 +227,15 @@ export abstract class DrawMode {
   }
 }
 
-/** The mode that does nothing: the map pans and zooms as usual. The default. */
+/**
+ * The mode that does nothing: the map pans and zooms as usual. The default.
+ *
+ * @example
+ * ```ts
+ * import { Draw, StaticMode, PointMode } from '@earthkit/draw'
+ * const draw = new Draw({ modes: [new StaticMode(), new PointMode()], mode: 'static' })
+ * ```
+ */
 export class StaticMode extends DrawMode {
   readonly name: string = 'static'
 }

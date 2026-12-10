@@ -8,6 +8,9 @@ import { TerrainSourceContext, useEarth, useSourceRegistry } from './context.js'
 import { useSourcedLayer } from './useSourcedLayer.js'
 import { useStableCallback } from './useStableCallback.js'
 
+/**
+ * The props of `<Terrain>`: the options of the vanilla `Terrain` except its sources, which are its children.
+ */
 export interface TerrainProps extends Omit<TerrainOptions, 'sources' | 'material'> {
   /**
    * Builds each tile's material. Default: an untextured `MeshStandardNodeMaterial`. The latest function is called for each
@@ -23,6 +26,19 @@ export interface TerrainProps extends Omit<TerrainOptions, 'sources' | 'material
  * The ground. Put one terrain source component inside it. `exaggeration` changes apply without a reload; a change to any
  * other prop (`errorTargetPixels`, `memoryBudgetBytes`, `fade`, `imageryCompositionBudgetMilliseconds`) rebuilds the
  * terrain and reloads its tiles. `material` is read for each tile that loads: a new function reloads nothing.
+ *
+ * @example
+ * ```tsx
+ * import { Earth, QuantizedMeshSource, Terrain } from '@earthkit/globe/react'
+ *
+ * export const Ground = () => (
+ *   <Earth>
+ *     <Terrain exaggeration={1.5}>
+ *       <QuantizedMeshSource url="https://example.com/terrain/" />
+ *     </Terrain>
+ *   </Earth>
+ * )
+ * ```
  */
 export const Terrain = ({ children, errorTargetPixels, memoryBudgetBytes, fade, material, imageryCompositionBudgetMilliseconds, exaggeration = 1 }: TerrainProps) => {
   const earth = useEarth()

@@ -5,6 +5,17 @@ const holders = new WeakMap<HTMLElement, number>()
  * Makes a static container `position: relative`, so overlays (anchored elements, controls) can be placed in it
  * absolutely. Counted: the container gets its position back when the last holder lets go with
  * `releaseContainerPosition`. A container positioned by the app is left as it is.
+ *
+ * @example
+ * ```ts
+ * import { holdContainerPosition, releaseContainerPosition } from '@earthkit/globe'
+ *
+ * declare const container: HTMLElement
+ *
+ * holdContainerPosition(container)
+ * // Later
+ * releaseContainerPosition(container)
+ * ```
  */
 export const holdContainerPosition = (container: HTMLElement): void => {
   const count = holders.get(container) ?? 0
@@ -18,7 +29,19 @@ export const holdContainerPosition = (container: HTMLElement): void => {
   holders.set(container, count + 1)
 }
 
-/** Lets go of a position held with `holdContainerPosition`. */
+/**
+ * Lets go of a position held with `holdContainerPosition`.
+ *
+ * @example
+ * ```ts
+ * import { holdContainerPosition, releaseContainerPosition } from '@earthkit/globe'
+ *
+ * declare const container: HTMLElement
+ *
+ * holdContainerPosition(container)
+ * releaseContainerPosition(container) // the container's own position comes back
+ * ```
+ */
 export const releaseContainerPosition = (container: HTMLElement): void => {
   const count = (holders.get(container) ?? 1) - 1
   if (count > 0) {

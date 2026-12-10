@@ -26,6 +26,9 @@ import { StandInSky } from '../atmosphere/StandInSky.js'
 import { createScreenCameraNodes, screenViewDirection, viewToWorldDirection } from './screenNodes.js'
 import { createStore, type Store } from './store.js'
 
+/**
+ * What an `Atmosphere` is built from: its physical parameters, the texture caches and the optional parts.
+ */
 export interface AtmosphereOptions {
   /**
    * The physical atmosphere and lookup texture sizes, copied: a new haze applies later with `setParameters`. Default:
@@ -94,7 +97,15 @@ export interface AtmosphereOptions {
  * whether what is on screen draws them yet. The vanilla `Atmosphere` is the source of truth and mirrors its properties here;
  * change them by mounting the `Atmosphere*` parts (or, in vanilla, through the properties).
  * @example
+ * ```ts
+ * import type { Atmosphere } from '@earthkit/globe'
+ *
+ * declare const atmosphere: Atmosphere
+ *
  * const { lightShafts, lightShaftsReady } = atmosphere.store.getState()
+ * ```
+ *
+ * @internal
  */
 export interface AtmosphereFeatures {
   /** True once the lookup textures are generated or loaded: the real sky shows. */
@@ -235,6 +246,15 @@ let warnedAboutDepthBuffer = false
  * Luminances are scaled so that sunlight at the top of the atmosphere is about 1.5; an exposure of
  * about 10 suits daylight. Create the renderer with `reversedDepthBuffer: true`: with a standard depth
  * buffer, distances to far terrain (seen from orbit) are too coarse and the haze bands.
+ *
+ * @example
+ * ```ts
+ * import { Atmosphere, type Earth } from '@earthkit/globe'
+ *
+ * declare const earth: Earth
+ *
+ * earth.setAtmosphere(new Atmosphere())
+ * ```
  */
 export class Atmosphere {
   readonly context: AtmosphereContext

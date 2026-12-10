@@ -77,6 +77,12 @@ const cameraPosition = new Vector3()
 /**
  * Terrain heights of positions, for drawing over the map where the ground is: raycasts are cached by position and
  * limited per frame.
+ *
+ * @example
+ * ```ts
+ * import { HeightSampler } from '@earthkit/draw'
+ * const heights = new HeightSampler(earth)
+ * ```
  */
 export class HeightSampler {
   protected readonly heights = new Map<string, number>()
@@ -147,6 +153,12 @@ export class HeightSampler {
  *
  * Positions follow the ground (sampled terrain heights) and the globe-to-map morph (`earth.camera.toScenePosition`);
  * whatever is behind the camera or the globe's horizon is left out.
+ *
+ * @example
+ * ```ts
+ * import { LiveOverlay } from '@earthkit/draw'
+ * const overlay = new LiveOverlay(earth)
+ * ```
  */
 export class LiveOverlay {
   readonly object = new Group()

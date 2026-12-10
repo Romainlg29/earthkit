@@ -21,7 +21,15 @@ export interface PlacementModeOptions {
   heightMeters?: number
 }
 
-/** Places a point at each tap. */
+/**
+ * Places a point at each tap.
+ *
+ * @example
+ * ```ts
+ * import { Draw, StaticMode, PointMode } from '@earthkit/draw'
+ * const draw = new Draw({ modes: [new StaticMode(), new PointMode({ properties: { kind: 'pin' } })] })
+ * ```
+ */
 export class PointMode extends DrawMode {
   readonly name: string = 'point'
   protected readonly properties: Record<string, unknown>
@@ -49,6 +57,23 @@ export class PointMode extends DrawMode {
  * Shared by the line string and polygon modes: a tap places a vertex, the mouse shows the next segment, a tap on the
  * last vertex (or a double click, or `finish()`, or Enter) completes the feature, Escape drops it, Backspace and `undo()`
  * remove the last vertex. The mode stays active, ready for the next feature.
+ *
+ * @example
+ * ```ts
+ * import { PathMode, type LongitudeLatitude } from '@earthkit/draw'
+ * import { type LineString, type MultiPolygon } from 'geojson'
+ * import { wallMesh } from '@earthkit/draw/geometry'
+ * class RouteMode extends PathMode {
+ *   readonly name = 'route'
+ *   protected readonly minimumVertices = 2
+ *   protected toGeometry(vertices: LongitudeLatitude[]): LineString {
+ *     return { type: 'LineString', coordinates: vertices }
+ *   }
+ *   protected toMesh(vertices: LongitudeLatitude[], baseHeightsMeters: number[], heightMeters: number): MultiPolygon {
+ *     return wallMesh(vertices, position => baseHeightsMeters[vertices.indexOf(position as LongitudeLatitude)] ?? 0, heightMeters)
+ *   }
+ * }
+ * ```
  */
 export abstract class PathMode extends DrawMode {
   protected readonly properties: Record<string, unknown>
@@ -217,6 +242,12 @@ export abstract class PathMode extends DrawMode {
 /**
  * Draws line strings: a tap per vertex, then a tap on the last vertex (or Enter, a double click, `finish()`). With
  * `heightMeters`, wall meshes.
+ *
+ * @example
+ * ```ts
+ * import { Draw, StaticMode, LineStringMode } from '@earthkit/draw'
+ * const draw = new Draw({ modes: [new StaticMode(), new LineStringMode({ heightMeters: 3 })] }) // walls 3 m tall
+ * ```
  */
 export class LineStringMode extends PathMode {
   readonly name: string = 'linestring'
@@ -238,6 +269,12 @@ export class LineStringMode extends PathMode {
 /**
  * Draws polygons: a tap per vertex, then a tap on the first or last vertex (or Enter, a double click, `finish()`)
  * closes the ring. The fill shows from the third vertex. With `heightMeters`, prism meshes.
+ *
+ * @example
+ * ```ts
+ * import { Draw, StaticMode, PolygonMode } from '@earthkit/draw'
+ * const draw = new Draw({ modes: [new StaticMode(), new PolygonMode({ heightMeters: 10 })] }) // prisms 10 m tall
+ * ```
  */
 export class PolygonMode extends PathMode {
   readonly name: string = 'polygon'

@@ -8,7 +8,22 @@ import type { EarthPlugin } from '../plugins/plugin.js'
 import { useEarth } from './context.js'
 import { useStableCallback } from './useStableCallback.js'
 
-/** Runs every frame with the vanilla `Earth`. Never causes a React render. */
+/**
+ * Runs every frame with the vanilla `Earth`. Never causes a React render.
+ *
+ * @example
+ * ```tsx
+ * import { useEarthFrame } from '@earthkit/globe/react'
+ *
+ * export const Spinner = () => {
+ *   useEarthFrame((earth, deltaSeconds) => {
+ *     // Never renders React. The earth itself stays at the origin: move a child, not the earth
+ *     console.log(earth.camera.getView().zoom, deltaSeconds)
+ *   })
+ *   return null
+ * }
+ * ```
+ */
 export const useEarthFrame = (callback: (earth: Earth, deltaSeconds: number) => void): void => {
   const earth = useEarth()
   const onFrame = useStableCallback((deltaSeconds: number) => callback(earth, deltaSeconds))
@@ -30,6 +45,16 @@ export interface UseEarthLoadedOptions {
  * atmosphere, the plugins' own loading and the shaders compiling in the background. Renders once more when it has.
  * With `{ suspend: true }` the component suspends until then instead (in a `<Suspense>` inside `<Earth>`), and the hook
  * returns true. It works outside the canvas too, anywhere under `<EarthProvider>`.
+ *
+ * @example
+ * ```tsx
+ * import { useEarthLoaded } from '@earthkit/globe/react'
+ *
+ * export const Loader = () => {
+ *   const loaded = useEarthLoaded()
+ *   return loaded ? null : <progress />
+ * }
+ * ```
  */
 export const useEarthLoaded = (options: UseEarthLoadedOptions = {}): boolean => {
   const earth = useEarth()
@@ -49,6 +74,16 @@ export const useEarthLoaded = (options: UseEarthLoadedOptions = {}): boolean => 
  * The vanilla `EarthCamera` of the nearest `<EarthProvider>`: `getView()`, `jumpTo()`, `easeTo()`, `flyTo()`,
  * `fitBounds()`, `getBounds()`, `project()`, `unproject()`. Reading it never causes a React render; call its
  * methods in handlers or `useEarthFrame`.
+ *
+ * @example
+ * ```tsx
+ * import { useEarthCamera } from '@earthkit/globe/react'
+ *
+ * export const FlyHome = () => {
+ *   const camera = useEarthCamera()
+ *   return <button onClick={() => void camera.flyTo({ center: [2.35, 48.86], zoom: 10 })}>Paris</button>
+ * }
+ * ```
  */
 export const useEarthCamera = (): EarthCamera => {
   return useEarth().camera
@@ -59,7 +94,15 @@ export const useEarthCamera = (): EarthCamera => {
  * `click`, `doubleclick`, `contextmenu`, `pointermove`, …) while the component is mounted. The handler may
  * change between renders without re-subscribing. Never causes a React render. For events over one style layer's
  * features, give `<StyleLayer>` an `onClick`, `onPointerEnter` or `cursor`.
- * @example useEarthEvent('click', event => console.log(event.geographic))
+ * @example
+ * ```tsx
+ * import { useEarthEvent } from '@earthkit/globe/react'
+ *
+ * export const ClickLogger = () => {
+ *   useEarthEvent('click', (event) => console.log(event.geographic))
+ *   return null
+ * }
+ * ```
  */
 export const useEarthEvent = <T extends EarthEventType>(type: T, handler: (event: EarthEventMap[T] & { type: T; target: Earth }) => void): void => {
   const earth = useEarth()
@@ -76,8 +119,18 @@ export const useEarthEvent = <T extends EarthEventType>(type: T, handler: (event
  * Pass the same plugin object across renders. It is the building block of a plugin package's own components (a `<Water>`
  * that makes its plugin); an app installs a plugin through its provider, made with `createPluginStore`.
  * @example
- * const boat = useInstance(() => new BoatImpl(), [])
- * useInstallPlugin(boat)
+ * ```tsx
+ * import { useInstallPlugin, useInstance } from '@earthkit/globe/react'
+ * import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe/plugin'
+ *
+ * const createPlugin = (): EarthPlugin => ({ name: 'my-plugin', apiVersion: PLUGIN_API_VERSION, install() {} })
+ *
+ * export const MyPlugin = () => {
+ *   const plugin = useInstance(createPlugin, [])
+ *   useInstallPlugin(plugin)
+ *   return null
+ * }
+ * ```
  */
 export const useInstallPlugin = (plugin: EarthPlugin): void => {
   const earth = useEarth()

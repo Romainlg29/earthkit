@@ -1,4 +1,12 @@
-/** Lower case, accents and other combining marks removed, spaces collapsed: `'Genève '` → `'geneve'`. */
+/**
+ * Lower case, accents and other combining marks removed, spaces collapsed: `'Genève '` → `'geneve'`.
+ *
+ * @example
+ * ```ts
+ * import { normalizeText } from '@earthkit/geocoder'
+ * normalizeText('Genève ') // 'geneve'
+ * ```
+ */
 export const normalizeText = (text: string): string => {
   return text.normalize('NFD').replaceAll(/\p{M}/gu, '').toLowerCase().replaceAll(/[\s\-‐-―_'’.,]+/g, ' ').trim()
 }
@@ -13,6 +21,12 @@ const SCORE_ALL_WORDS = 4
 /**
  * How well a normalised `text` matches a normalised `query`, lower is better, or infinity for no match. Both go
  * through `normalizeText` first. A search that scores many texts passes the query's words (`query.split(' ')`) once.
+ *
+ * @example
+ * ```ts
+ * import { matchScore, normalizeText } from '@earthkit/geocoder'
+ * const score = matchScore(normalizeText('Mont Blanc'), normalizeText('blanc')) // 2: the query starts a word
+ * ```
  */
 export const matchScore = (text: string, query: string, queryWords?: readonly string[]): number => {
   if (text === query) return SCORE_EXACT

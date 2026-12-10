@@ -4,7 +4,13 @@ import { shallowEqual, type Store } from '../core/store.js'
 
 /**
  * What `useStore` needs of a store: reading and watching, so a read-only view of a plugin's state works too.
- * @example const view: ReadableStore<{ count: number }> = createStore({ count: 0 })
+ * @example
+ * ```ts
+ * import { createStore } from '@earthkit/globe'
+ * import type { ReadableStore } from '@earthkit/globe/react'
+ *
+ * const view: ReadableStore<{ count: number }> = createStore({ count: 0 })
+ * ```
  */
 export type ReadableStore<State extends object> = Pick<Store<State>, 'getState' | 'subscribe'>
 
@@ -20,11 +26,17 @@ interface Selection<State, Selected> {
  * Pass `equality` to compare differently; keep it the same function between renders (a module-level one), because a
  * snapshot is reused only for the same selector and state, and a new `equality` is not part of that key.
  * @example
+ * ```tsx
+ * import { createStore } from '@earthkit/globe'
+ * import { useStore } from '@earthkit/globe/react'
+ *
  * const store = createStore({ count: 0, label: 'a' })
- * function Count() {
- *   const count = useStore(store, state => state.count) // not rendered again when `label` changes
+ *
+ * export function Count() {
+ *   const count = useStore(store, (state) => state.count) // not rendered again when `label` changes
  *   return <span>{count}</span>
  * }
+ * ```
  */
 export const useStore = <State extends object, Selected>(
   store: ReadableStore<State>,

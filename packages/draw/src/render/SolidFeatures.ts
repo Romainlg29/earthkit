@@ -32,6 +32,13 @@ const SMOOTH_THRESHOLD_DEGREES = 30
  * altitude (a third coordinate) on any position. A mesh (`isMeshFeature`) is drawn as a solid from its faces; the others
  * as flat faces or a line at their altitudes, positions without one at the lowest altitude given. Hit testing
  * (`hitFeature`), the gizmo (`transformFrame`) and the selection outline place them the same way.
+ *
+ * @example
+ * ```ts
+ * import { isSolidFeature } from '@earthkit/draw'
+ * import { createRectangle } from '@earthkit/draw/geometry'
+ * isSolidFeature({ ...createRectangle([6.14, 46.2], 20, 30, { heightMeters: 10 }), id: 'box' }) // true
+ * ```
  */
 export const isSolidFeature = (feature: DrawFeature): boolean => {
   const geometry = feature.geometry
@@ -568,6 +575,14 @@ const outlineEdges = (geometry: Polygon | MultiPolygon, mesh: IndexedMesh | null
  * The geometry of a solid feature, in the local frame: a mesh's faces, a polygon (or each of a multipolygon's) at an
  * altitude as a flat face, or a line string with altitudes as a line. Positions without an altitude stand at
  * `fallbackHeightMeters`.
+ *
+ * @example
+ * ```ts
+ * import { createRectangle, LocalFrame } from '@earthkit/draw/geometry'
+ * import { buildSolidGeometry } from '@earthkit/draw'
+ * const box = { ...createRectangle([6.14, 46.2], 20, 30, { heightMeters: 10 }), id: 'box' }
+ * const solid = buildSolidGeometry(box, new LocalFrame(6.14, 46.2, 0))
+ * ```
  */
 export const buildSolidGeometry = (feature: DrawFeature, frame: LocalFrame, fallbackHeightMeters = 0, { coarseness = 1 }: SolidGeometryOptions = {}): SolidGeometry => {
   const geometry = feature.geometry
@@ -618,6 +633,16 @@ const EDGE_KEY_BASE = 2 ** 26
  * longest-edge bisection: an edge is always split in both triangles that share it, so the surface never cracks. New
  * vertices are appended to `positions` (geographic, at the middle of the edge) and `local` (in the frame, on the curve
  * of the Earth). Keeps each triangle's winding. Returns the triangles' vertex indices.
+ *
+ * @example
+ * ```ts
+ * import { LocalFrame } from '@earthkit/draw/geometry'
+ * import { refineTriangles } from '@earthkit/draw'
+ * const frame = new LocalFrame(6.14, 46.2, 0)
+ * const positions: Array<[number, number, number]> = [[6.14, 46.2, 0], [6.15, 46.2, 0], [6.14, 46.21, 0]]
+ * const local = positions.map(position => frame.toLocal(...position))
+ * const indices = refineTriangles(positions, local, [0, 1, 2], 200, frame)
+ * ```
  */
 export const refineTriangles = (positions: Array<[number, number, number]>, local: LocalPoint[], indices: readonly number[], maximumEdgeMeters: number, frame: LocalFrame): number[] => {
   const lengthSquared = (a: number, b: number) => (local[a]![0] - local[b]![0]) ** 2 + (local[a]![1] - local[b]![1]) ** 2
@@ -739,6 +764,12 @@ const sameSolidStyle = (a: DrawStyle, b: DrawStyle): boolean => {
  * their faces, and polygons or lines at an altitude. Each feature gets a `Anchor`, so it stays on its spot
  * through the globe-to-map morph; its geometry is built once per change, in the anchor's frame, at the altitudes its
  * positions give.
+ *
+ * @example
+ * ```ts
+ * import { SolidFeatures } from '@earthkit/draw'
+ * const solids = new SolidFeatures(earth)
+ * ```
  */
 export class SolidFeatures {
   /** Holds the anchors: add it under the earth (`context.addObject`). */

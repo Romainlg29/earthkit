@@ -24,6 +24,15 @@ const MAXIMUM_DRAG_STEP_PER_HEIGHT = 10
  * the point under the pointer, looking straight down unless `maximumTiltRadians` allows a tilt. Like MapLibre, no
  * zooming out past the map's height or panning past its poles, and the world repeats east and west. The camera stays
  * above the loaded terrain, and the near and far planes follow its height.
+ *
+ * @example
+ * ```ts
+ * import { EarthViewControls, FlatMapController, type Earth } from '@earthkit/globe'
+ *
+ * declare const earth: Earth
+ *
+ * const controls = new EarthViewControls(earth, { flatMap: new FlatMapController(earth) })
+ * ```
  */
 export class FlatMapController extends PointerCameraController {
   /** Steepest tilt away from looking straight down, in radians. Default: 0 (a flat 2D map). */
@@ -187,7 +196,10 @@ export class FlatMapController extends PointerCameraController {
   }
 }
 
-/** Near and far planes for a camera at this height above the map: the whole visible map, with depth to spare. */
+/**
+ * Near and far planes for a camera at this height above the map: the whole visible map, with depth to spare.
+ * @internal
+ */
 export const fitClippingPlanes = (camera: Camera & { near: number; far: number; updateProjectionMatrix?: () => void }, heightMeters: number): void => {
   const height = Math.max(Math.abs(heightMeters), 1)
   const near = Math.max(0.1, height * 1e-3)

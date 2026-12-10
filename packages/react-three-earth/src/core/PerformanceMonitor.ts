@@ -41,6 +41,23 @@ interface ChromiumPerformance {
  * an agent checking a scene. Call `start()` once, `beginFrame()` at the start of each frame and `endFrame()`
  * after the render is submitted (and `markRenderStart()` just before rendering to split the CPU time); read `sample()` as often as you like (it allocates a few small objects), and
  * `dispose()` when done. The constructor has no side effects, so it is safe in React state initialisers.
+ *
+ * @example
+ * ```ts
+ * import { PerformanceMonitor } from '@earthkit/globe'
+ * import type { WebGPURenderer } from 'three/webgpu'
+ *
+ * declare const renderer: WebGPURenderer
+ *
+ * const monitor = new PerformanceMonitor(renderer)
+ * monitor.start()
+ * renderer.setAnimationLoop(() => {
+ *   monitor.beginFrame()
+ *   // update and render
+ *   monitor.endFrame()
+ * })
+ * setInterval(() => console.log(monitor.sample().framesPerSecond), 1000)
+ * ```
  */
 export class PerformanceMonitor {
   /** How far back `sample()` looks, in milliseconds. */

@@ -3,6 +3,15 @@ import type { GeographicTuple } from '@earthkit/globe'
 import type { GeocoderService, GeocoderResult, GeocoderReverseOptions, GeocoderSearchOptions } from '../types.js'
 import { asString, boundsParameter, buildUrl, featuresOf, fetchJson, joinDescription, pointOf, toBounds, type HttpProviderOptions } from './http.js'
 
+/**
+ * The options of a `PhotonProvider`.
+ *
+ * @example
+ * ```ts
+ * import { type PhotonProviderOptions } from '@earthkit/geocoder'
+ * const options: PhotonProviderOptions = { url: 'https://photon.komoot.io' }
+ * ```
+ */
 export interface PhotonProviderOptions extends HttpProviderOptions {
   /** Whether search as you type may call it. Default: true (Photon is built for it). */
   autocomplete?: boolean
@@ -12,6 +21,12 @@ export interface PhotonProviderOptions extends HttpProviderOptions {
  * Photon (komoot's OpenStreetMap geocoder, built for search as you type): the public server at
  * `https://photon.komoot.io` for fair use, or your own. Its languages are those the server was built with
  * (the public one: English, German, French and the local names).
+ *
+ * @example
+ * ```ts
+ * import { Geocoder, PhotonProvider } from '@earthkit/geocoder'
+ * const geocoder = new Geocoder({ provider: new PhotonProvider({ url: 'https://photon.komoot.io' }) })
+ * ```
  */
 export class PhotonProvider implements GeocoderService {
   readonly name: string

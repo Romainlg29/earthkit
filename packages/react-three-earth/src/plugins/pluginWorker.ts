@@ -50,6 +50,9 @@ export interface WorkerLayerTypeHost {
   isInsideTile(point: WorkerPoint): boolean
 }
 
+/**
+ * What a custom style layer type's tile builder is made for: the layer, the zoom, the tile and the scale of its units.
+ */
 export interface WorkerTileBuilderOptions {
   layer: WorkerStyleLayer
   /** The zoom the style is evaluated at. */
@@ -88,6 +91,9 @@ export interface WorkerTileBuilder {
   finish(): WorkerLayerGeometry | null
 }
 
+/**
+ * The worker side of a custom style layer type: it makes one tile builder per layer and tile.
+ */
 export interface WorkerLayerType {
   createTileBuilder(options: WorkerTileBuilderOptions): WorkerTileBuilder
 }

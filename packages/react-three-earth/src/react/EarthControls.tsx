@@ -7,6 +7,9 @@ import { EarthControlsContext, useEarth, usePointerElement } from './context.js'
 import { EarthControlsDefaults } from './EarthControlsParts.js'
 import { useInstance } from './useInstance.js'
 
+/**
+ * The props of `<EarthControls>`: the map's accessible name and the control parts it holds.
+ */
 export interface EarthControlsProps {
   /** Smooth the camera's motion after the pointer lets go. Default: true. */
   enableDamping?: boolean
@@ -36,9 +39,19 @@ export interface EarthControlsProps {
  * gestures are parts inside it, each on while mounted; with no children it mounts `EarthControlsDefaults`. Read what is on, from
  * anywhere under `<EarthProvider>`, with `useEarthControls`.
  * @example
- * <EarthControls label="Paris" />
- * <EarthControls><EarthControlsDefaults /><EarthControlsCooperativeGestures /></EarthControls>
- * <EarthControls globe={fly}><EarthControlsBoxZoom /></EarthControls>
+ * ```tsx
+ * import { EarthControls, EarthControlsCooperativeGestures, EarthControlsDefaults } from '@earthkit/globe/react'
+ *
+ * export const Controls = () => (
+ *   <>
+ *     <EarthControls label="Paris" />
+ *     <EarthControls>
+ *       <EarthControlsDefaults />
+ *       <EarthControlsCooperativeGestures />
+ *     </EarthControls>
+ *   </>
+ * )
+ * ```
  */
 export const EarthControls = ({ enableDamping = true, maximumFlatMapTiltDegrees = 0, label = 'Map', globe, flatMap, children }: EarthControlsProps) => {
   const earth = useEarth()

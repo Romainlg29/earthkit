@@ -10,12 +10,18 @@ export interface CooperativeGesturesLocale {
   touch: string
 }
 
+/**
+ * English hints of cooperative gestures.
+ */
 export const DEFAULT_COOPERATIVE_GESTURES_LOCALE: CooperativeGesturesLocale = {
   wheel: 'Use Ctrl + scroll to zoom the map',
   wheelApple: 'Use ⌘ + scroll to zoom the map',
   touch: 'Use two fingers to move the map',
 }
 
+/**
+ * How `CooperativeGestures` words its hints and how long it shows them.
+ */
 export interface CooperativeGesturesOptions {
   locale?: Partial<CooperativeGesturesLocale>
   /** How long a hint stays. Default: 1.5. */
@@ -25,12 +31,30 @@ export interface CooperativeGesturesOptions {
 /** What a gesture does with cooperative gestures on. */
 export type CooperativeDecision = 'map' | 'page'
 
-/** A wheel turn moves the map only with `Ctrl` (or `⌘`); otherwise it scrolls the page. */
+/**
+ * A wheel turn moves the map only with `Ctrl` (or `⌘`); otherwise it scrolls the page.
+ *
+ * @example
+ * ```ts
+ * import { wheelDecision } from '@earthkit/globe'
+ *
+ * wheelDecision({ ctrlKey: true, metaKey: false }) // 'map'
+ * ```
+ */
 export const wheelDecision = (event: Pick<WheelEvent, 'ctrlKey' | 'metaKey'>): CooperativeDecision => {
   return event.ctrlKey || event.metaKey ? 'map' : 'page'
 }
 
-/** Touches move the map with two fingers or more; one finger scrolls the page. */
+/**
+ * Touches move the map with two fingers or more; one finger scrolls the page.
+ *
+ * @example
+ * ```ts
+ * import { touchDecision } from '@earthkit/globe'
+ *
+ * touchDecision(1) // 'page'
+ * ```
+ */
 export const touchDecision = (touchCount: number): CooperativeDecision => {
   return touchCount >= 2 ? 'map' : 'page'
 }
@@ -59,6 +83,16 @@ const isApplePlatform = (): boolean => {
  * (`⌘` on Apple systems) is held, and one finger scrolls the page while two move the map. A hint over the map
  * says so, and is announced by screen readers. Mouse drags and the keyboard are unchanged. `EarthViewControls`
  * owns one, off by default; attach it before the touch gestures and pointer controls.
+ *
+ * @example
+ * ```ts
+ * import { CooperativeGestures } from '@earthkit/globe'
+ *
+ * declare const container: HTMLElement
+ *
+ * const gestures = new CooperativeGestures({ locale: { touch: 'Deux doigts pour déplacer la carte' } })
+ * gestures.attach(container)
+ * ```
  */
 export class CooperativeGestures {
   readonly locale: CooperativeGesturesLocale

@@ -67,14 +67,32 @@ const moved = (original: Position, to: LongitudeLatitude): Position => {
   return original.length > 2 ? [longitude, to[1], original[2]!] : [longitude, to[1]]
 }
 
-/** The vertices of a feature, in order, without the closing positions of polygon rings. None for multipolygons (meshes). */
+/**
+ * The vertices of a feature, in order, without the closing positions of polygon rings. None for multipolygons (meshes).
+ *
+ * @example
+ * ```ts
+ * import { createRectangle, featureVertices } from '@earthkit/draw/geometry'
+ * const plot = { ...createRectangle([6.14, 46.2], 20, 30), id: 'plot' }
+ * const vertices = featureVertices(plot)
+ * ```
+ */
 export const featureVertices = (feature: DrawFeature): FeatureVertex[] => {
   const vertices: FeatureVertex[] = []
   openRings(feature).forEach((ring, ringIndex) => ring.forEach((position, index) => vertices.push({ path: { ring: ringIndex, index }, position })))
   return vertices
 }
 
-/** The middles of a line string's or polygon's edges (none for points and multipolygons). */
+/**
+ * The middles of a line string's or polygon's edges (none for points and multipolygons).
+ *
+ * @example
+ * ```ts
+ * import { createRectangle, featureMidpoints } from '@earthkit/draw/geometry'
+ * const plot = { ...createRectangle([6.14, 46.2], 20, 30), id: 'plot' }
+ * const midpoints = featureMidpoints(plot)
+ * ```
+ */
 export const featureMidpoints = (feature: DrawFeature): FeatureMidpoint[] => {
   if (feature.geometry.type === 'Point' || feature.geometry.type === 'MultiPolygon') return []
   const closed = feature.geometry.type === 'Polygon'
@@ -93,7 +111,16 @@ export const featureMidpoints = (feature: DrawFeature): FeatureMidpoint[] => {
   return midpoints
 }
 
-/** The feature with the vertex at `path` moved to `position` (its altitude kept). Multipolygons are returned unchanged. */
+/**
+ * The feature with the vertex at `path` moved to `position` (its altitude kept). Multipolygons are returned unchanged.
+ *
+ * @example
+ * ```ts
+ * import { createRectangle, moveVertex } from '@earthkit/draw/geometry'
+ * const plot = { ...createRectangle([6.14, 46.2], 20, 30), id: 'plot' }
+ * const edited = moveVertex(plot, { ring: 0, index: 0 }, [6.1401, 46.2001])
+ * ```
+ */
 export const moveVertex = (feature: DrawFeature, path: VertexPath, position: LongitudeLatitude): DrawFeature => {
   const rings = openRings(feature).map(ring => [...ring])
   const ring = rings[path.ring]
@@ -107,6 +134,13 @@ export const moveVertex = (feature: DrawFeature, path: VertexPath, position: Lon
  * The feature with the vertices at `paths` moved together by the step from `from` to `to` (each keeps its distance and
  * bearing from the pointer, and its altitude), as dragging an edge moves both its ends. Multipolygons are returned
  * unchanged (`moveMeshVertices` moves a mesh's).
+ *
+ * @example
+ * ```ts
+ * import { createRectangle, moveVertices } from '@earthkit/draw/geometry'
+ * const plot = { ...createRectangle([6.14, 46.2], 20, 30), id: 'plot' }
+ * const edited = moveVertices(plot, [{ ring: 0, index: 0 }, { ring: 0, index: 1 }], [6.14, 46.2], [6.141, 46.201])
+ * ```
  */
 export const moveVertices = (feature: DrawFeature, paths: readonly VertexPath[], from: LongitudeLatitude, to: LongitudeLatitude): DrawFeature => {
   const rings = openRings(feature).map(ring => [...ring])
@@ -129,6 +163,13 @@ export const moveVertices = (feature: DrawFeature, paths: readonly VertexPath[],
  * across it. With an `up` other than 0, every position of the feature gets an altitude first, the terrain's height under
  * it (`groundHeightMeters`) where it had none, so raising one vertex of a draped polygon tilts it rather than lifting it
  * whole (with any altitude already, those without one stand at the lowest, as drawn). Multipolygons are returned unchanged (`moveMeshVertices` moves a mesh's).
+ *
+ * @example
+ * ```ts
+ * import { createRectangle, offsetVertices, LocalFrame } from '@earthkit/draw/geometry'
+ * const plot = { ...createRectangle([6.14, 46.2], 20, 30), id: 'plot' }
+ * const edited = offsetVertices(plot, [{ ring: 0, index: 0 }], [5, 0, 0], new LocalFrame(6.14, 46.2, 0))
+ * ```
  */
 export const offsetVertices = (feature: DrawFeature, paths: readonly VertexPath[], offset: readonly [number, number, number], frame: LocalFrame, groundHeightMeters: number | GroundHeight = 0): DrawFeature => {
   if (!offset.every(Number.isFinite)) throw new Error(`offsetVertices: the offset is ${offset.join(', ')}; give finite metres east, north and up.`)
@@ -155,7 +196,17 @@ export const offsetVertices = (feature: DrawFeature, paths: readonly VertexPath[
   return changed || up !== 0 ? withRings(feature, rings) : feature
 }
 
-/** The feature with a vertex inserted at `path` (pushing the others along). Its altitude is its neighbours' average. */
+/**
+ * The feature with a vertex inserted at `path` (pushing the others along). Its altitude is its neighbours' average.
+ *
+ * @example
+ * ```ts
+ * import { createRectangle, featureMidpoints, insertVertex } from '@earthkit/draw/geometry'
+ * const plot = { ...createRectangle([6.14, 46.2], 20, 30), id: 'plot' }
+ * const [midpoint] = featureMidpoints(plot)
+ * const edited = midpoint === undefined ? plot : insertVertex(plot, midpoint.path, midpoint.position)
+ * ```
+ */
 export const insertVertex = (feature: DrawFeature, path: VertexPath, position: LongitudeLatitude): DrawFeature => {
   if (feature.geometry.type === 'Point' || feature.geometry.type === 'MultiPolygon') return feature
   const rings = openRings(feature).map(ring => [...ring])
@@ -172,6 +223,13 @@ export const insertVertex = (feature: DrawFeature, path: VertexPath, position: L
 /**
  * The feature without the vertex at `path`, or null when that would leave too few (a line needs 2 vertices, a polygon
  * ring 3; points cannot lose theirs).
+ *
+ * @example
+ * ```ts
+ * import { createRectangle, removeVertex } from '@earthkit/draw/geometry'
+ * const plot = { ...createRectangle([6.14, 46.2], 20, 30), id: 'plot' }
+ * const edited = removeVertex(plot, { ring: 0, index: 0 }) // null when too few vertices would remain
+ * ```
  */
 export const removeVertex = (feature: DrawFeature, path: VertexPath): DrawFeature | null => {
   if (feature.geometry.type === 'Point' || feature.geometry.type === 'MultiPolygon') return null
@@ -186,6 +244,13 @@ export const removeVertex = (feature: DrawFeature, path: VertexPath): DrawFeatur
 /**
  * The feature moved as a whole from `from` to `to`: every position keeps its distance and bearing from the pointer, so
  * shapes keep their size in metres wherever they go. Altitudes are kept.
+ *
+ * @example
+ * ```ts
+ * import { createRectangle, translateFeature } from '@earthkit/draw/geometry'
+ * const plot = { ...createRectangle([6.14, 46.2], 20, 30), id: 'plot' }
+ * const moved = translateFeature(plot, [6.14, 46.2], [6.141, 46.2])
+ * ```
  */
 export const translateFeature = (feature: DrawFeature, from: LongitudeLatitude, to: LongitudeLatitude): DrawFeature => {
   return { ...feature, geometry: mapGeometryPositions(feature.geometry, position => moved(position, destination(to, distanceMeters(from, position), bearingDegrees(from, position)))) }
@@ -251,6 +316,8 @@ const groundBoxes = new WeakMap<DrawFeature, GroundBox | null>()
 /**
  * The box around a draped feature's positions, or null for a feature with altitudes (it stands where its altitudes put
  * it, so the ground under a tap says nothing). Computed once per feature version.
+ *
+ * @internal
  */
 export const groundBox = (feature: DrawFeature): GroundBox | null => {
   const cached = groundBoxes.get(feature)
@@ -275,7 +342,11 @@ export const groundBox = (feature: DrawFeature): GroundBox | null => {
   return box
 }
 
-/** Whether ground within `reachLongitudeDegrees` and `reachLatitudeDegrees` of `ground` meets a box, across the antimeridian too. */
+/**
+ * Whether ground within `reachLongitudeDegrees` and `reachLatitudeDegrees` of `ground` meets a box, across the antimeridian too.
+ *
+ * @internal
+ */
 export const groundBoxWithinReach = (box: GroundBox, ground: LongitudeLatitude, reachLongitudeDegrees: number, reachLatitudeDegrees: number): boolean => {
   const [longitude, latitude] = ground
   if (latitude < box[1] - reachLatitudeDegrees || latitude > box[3] + reachLatitudeDegrees) return false
@@ -287,6 +358,18 @@ export const groundBoxWithinReach = (box: GroundBox, ground: LongitudeLatitude, 
  * Whether a tap hits a feature where it is drawn: within the tolerance of a point or a line (in pixels), inside a
  * draped polygon's outline on the ground, inside a face of a mesh or of a polygon at an altitude (on the screen, at the
  * altitudes of its vertices), or within the tolerance of their edges. Returns the distance in pixels (0 inside), or null.
+ *
+ * @example
+ * ```ts
+ * import { createRectangle, hitFeature } from '@earthkit/draw/geometry'
+ * const plot = { ...createRectangle([6.14, 46.2], 20, 30), id: 'plot' }
+ * const hit = hitFeature(plot, {
+ *   ground: [6.14, 46.2],
+ *   screen: { x: 100, y: 100 },
+ *   tolerancePixels: 10,
+ *   project: position => ({ x: position[0]! * 1000, y: position[1]! * 1000 }),
+ * })
+ * ```
  */
 export const hitFeature = (feature: DrawFeature, input: HitTestInput): number | null => {
   const geometry = feature.geometry

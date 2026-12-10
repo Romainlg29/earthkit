@@ -19,6 +19,9 @@ export interface AnchorPointerEvent {
   nativeEvent?: { stopImmediatePropagation(): void }
 }
 
+/**
+ * What `useAnchorDrag` reports while the user drags: the start, each move and the drop.
+ */
 export interface UseAnchorDragOptions {
   /** The user started dragging: the anchor's longitude and latitude. Its height is yours to keep (an `<AnchorHtml>` without one follows the terrain). */
   onDragStart?: (position: [longitudeDegrees: number, latitudeDegrees: number]) => void
@@ -43,6 +46,9 @@ export interface AnchorDragHandlers {
   onClickCapture: (event: { stopPropagation(): void; preventDefault?(): void }) => void
 }
 
+/**
+ * What `useAnchorDrag` returns: whether the user is dragging, and the handlers to spread on the dragged element.
+ */
 export interface UseAnchorDragResult {
   /** True from the first move past the click tolerance until the pointer is released. */
   dragging: boolean
@@ -67,11 +73,24 @@ interface Grab {
  * pixels stays a click; dragging an element that did not call this pans the map. An `<AnchorHtml>` is marked
  * `data-draggable` while this is on, so touch drags move it instead of scrolling the page under cooperative gestures.
  * @example
- * const Pin = () => {
- *   const { dragging, handlers } = useAnchorDrag({ onDragEnd: setPosition })
+ * ```tsx
+ * import { useState } from 'react'
+ * import { AnchorHtml, useAnchorDrag } from '@earthkit/globe/react'
+ *
+ * const Pin = ({ onMoved }: { onMoved: (position: [number, number]) => void }) => {
+ *   const { dragging, handlers } = useAnchorDrag({ onDragEnd: onMoved })
  *   return <div {...handlers} style={{ cursor: dragging ? 'grabbing' : 'grab', touchAction: 'none' }} />
  * }
- * <AnchorHtml position={position}><Pin /></AnchorHtml>
+ *
+ * export const Example = () => {
+ *   const [position, setPosition] = useState<[number, number]>([2.35, 48.86])
+ *   return (
+ *     <AnchorHtml position={position}>
+ *       <Pin onMoved={setPosition} />
+ *     </AnchorHtml>
+ *   )
+ * }
+ * ```
  */
 export const useAnchorDrag = ({ onDragStart, onDrag, onDragEnd, disabled = false }: UseAnchorDragOptions = {}): UseAnchorDragResult => {
   const placement = use(AnchorContext)

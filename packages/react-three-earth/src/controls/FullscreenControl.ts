@@ -2,6 +2,9 @@ import type { Earth } from '../core/Earth.js'
 import { MapControl } from './Controls.js'
 import { resolveLocale, type ControlsLocale } from './locale.js'
 
+/**
+ * What a `FullscreenControl` needs: the earth, and the element that goes fullscreen.
+ */
 export interface FullscreenControlOptions {
   earth: Earth
   /** The element that goes fullscreen, which must hold the canvas and your controls: usually the one around the canvas. */
@@ -15,6 +18,9 @@ export interface FullscreenControlOptions {
   locale?: Partial<ControlsLocale>
 }
 
+/**
+ * What to draw for a fullscreen button: whether to show it, whether the map is fullscreen, and its accessible name.
+ */
 export interface FullscreenControlState {
   /** True while the map is fullscreen, natively or by covering the page. */
   active: boolean
@@ -42,7 +48,16 @@ const PAGE_COVER_STYLE: ReadonlyArray<readonly [string, string]> = [
   ['z-index', '2147483000'],
 ]
 
-/** True where the document can fullscreen an element (Chrome, Firefox, desktop Safari, iPad). False on iPhone Safari. */
+/**
+ * True where the document can fullscreen an element (Chrome, Firefox, desktop Safari, iPad). False on iPhone Safari.
+ *
+ * @example
+ * ```ts
+ * import { fullscreenSupported } from '@earthkit/globe'
+ *
+ * const showFullscreenButton = fullscreenSupported(document)
+ * ```
+ */
 export const fullscreenSupported = (document: Document): boolean => {
   const target = document as FullscreenDocument
   return target.fullscreenEnabled || target.webkitFullscreenEnabled === true
@@ -54,6 +69,22 @@ export const fullscreenSupported = (document: Document): boolean => {
  * instead (an inline `position: fixed` and `100dvh`; the container's own values of those properties come back when it leaves), and `Escape` or `toggle` brings
  * it back: put the map's container directly in the page, not inside an ancestor with a `transform`, which would trap
  * a fixed element.
+ *
+ * @example
+ * ```ts
+ * import { FullscreenControl, type Earth } from '@earthkit/globe'
+ *
+ * declare const earth: Earth
+ * declare const container: HTMLElement
+ * declare const button: HTMLButtonElement
+ *
+ * const fullscreen = new FullscreenControl({ earth, container })
+ * button.onclick = fullscreen.toggle
+ * fullscreen.subscribe((state) => {
+ *   button.hidden = !state.available
+ *   button.setAttribute('aria-label', state.label)
+ * })
+ * ```
  */
 export class FullscreenControl extends MapControl<FullscreenControlState> {
   readonly container: HTMLElement

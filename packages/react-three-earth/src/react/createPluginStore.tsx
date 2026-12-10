@@ -7,13 +7,13 @@ import { useStore, type ReadableStore } from './useStore.js'
 
 /**
  * What a plugin's store holds: its state, the actions the store was given, and the plugin itself as `instance`.
- * @example type DrawStoreState = PluginState<Draw, { setMode(name: string): void }>
+ * Read it with the `State` type argument of `PluginStoreHook` and `PluginStore`.
  */
 export type PluginState<Plugin extends EarthPlugin, Actions extends object = object> = (Plugin extends StatefulPlugin<infer State> ? State : object) & Actions & { instance: Plugin }
 
 /**
  * The hook `createPluginStore` returns: the plugin without a selector, a value of its store with one.
- * @example const mode = useDraw(state => state.mode)
+ * Call it with a selector: `const mode = useDraw((state) => state.mode)`.
  */
 export interface PluginStoreHook<Plugin extends EarthPlugin, State extends object> {
   (): Plugin
@@ -22,7 +22,7 @@ export interface PluginStoreHook<Plugin extends EarthPlugin, State extends objec
 
 /**
  * What `createPluginStore` returns.
- * @example const { Provider, usePluginStore }: PluginStore<Draw, DrawOptions, DrawStoreState> = createPluginStore({ name: 'Draw', create: options => new Draw(options) })
+ * Made by `createPluginStore`: a provider and a hook.
  */
 export interface PluginStore<Plugin extends EarthPlugin, Options extends object, State extends object> {
   /** Makes the plugin from its props (read once at mount), installs it on the nearest `<EarthProvider>` and disposes it at unmount. */
@@ -33,7 +33,7 @@ export interface PluginStore<Plugin extends EarthPlugin, Options extends object,
 
 /**
  * How a plugin package describes its provider to `createPluginStore`.
- * @example const options: PluginStoreOptions<Draw, DrawOptions, object> = { name: 'Draw', create: options => new Draw(options) }
+ * Passed to `createPluginStore`.
  */
 export interface PluginStoreOptions<Plugin extends EarthPlugin, Options extends object, Actions extends object> {
   /** The name in errors: `'Draw'` gives `<DrawProvider>`. */
@@ -87,13 +87,55 @@ const readPlugin = <Plugin extends EarthPlugin, State extends object>(plugin: Pl
  * read like zustand with a selector that renders again only when what it picked changed. Every plugin with
  * `getState` and `subscribe` fits; one without has just `instance` and the actions.
  * @example
- * export const { Provider: DrawProvider, usePluginStore: useDraw } = createPluginStore({
- *   name: 'Draw',
- *   create: (options: DrawOptions) => new Draw(options),
- *   actions: draw => ({ setMode: (mode: string) => draw.setMode(mode), finish: () => draw.finish() }),
+ * ```tsx
+ * import { createPluginStore, EarthProvider } from '@earthkit/globe/react'
+ * import { PLUGIN_API_VERSION, type StatefulPlugin } from '@earthkit/globe/plugin'
+ *
+ * interface CounterOptions {
+ *   start: number
+ * }
+ *
+ * class Counter implements StatefulPlugin<{ count: number }> {
+ *   readonly name = 'counter'
+ *   readonly apiVersion = PLUGIN_API_VERSION
+ *   protected state: { count: number }
+ *   protected readonly listeners = new Set<(state: { count: number }) => void>()
+ *
+ *   constructor({ start }: CounterOptions) {
+ *     this.state = { count: start }
+ *   }
+ *
+ *   install(): void {}
+ *   getState = () => this.state
+ *   subscribe = (listener: (state: { count: number }) => void) => {
+ *     this.listeners.add(listener)
+ *     return () => void this.listeners.delete(listener)
+ *   }
+ *   increment(): void {
+ *     this.state = { count: this.state.count + 1 }
+ *     for (const listener of this.listeners) listener(this.state)
+ *   }
+ * }
+ *
+ * export const { Provider: CounterProvider, usePluginStore: useCounter } = createPluginStore({
+ *   name: 'Counter',
+ *   create: (options: CounterOptions) => new Counter(options),
+ *   actions: (counter) => ({ increment: () => counter.increment() }),
  * })
- * // <EarthProvider><DrawProvider keyboard><Toolbar /></DrawProvider></EarthProvider>
- * // const [mode, setMode] = useDraw(state => [state.mode, state.setMode])
+ *
+ * const Button = () => {
+ *   const [count, increment] = useCounter((state) => [state.count, state.increment] as const)
+ *   return <button onClick={increment}>{count}</button>
+ * }
+ *
+ * export const Example = () => (
+ *   <EarthProvider>
+ *     <CounterProvider start={0}>
+ *       <Button />
+ *     </CounterProvider>
+ *   </EarthProvider>
+ * )
+ * ```
  */
 export const createPluginStore = <Plugin extends EarthPlugin, Options extends object = object, Actions extends object = object>({
   name,

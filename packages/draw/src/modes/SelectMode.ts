@@ -15,7 +15,25 @@ import { DrawMode, hitTolerancePixels, IDLE_STATUS, NO_FEATURE_IDS, type DrawMod
 export type GizmoTool = 'all' | 'move' | 'rotate' | 'scale'
 /** The gizmo's axes: east, north and up, or the feature's own (`featureAxes`). */
 export type GizmoSpace = 'world' | 'local'
+/**
+ * Every gizmo tool `setGizmoTool` takes.
+ *
+ * @example
+ * ```ts
+ * import { GIZMO_TOOLS } from '@earthkit/draw'
+ * const next = GIZMO_TOOLS[(GIZMO_TOOLS.indexOf('all') + 1) % GIZMO_TOOLS.length]
+ * ```
+ */
 export const GIZMO_TOOLS: readonly GizmoTool[] = Object.freeze(['all', 'move', 'rotate', 'scale'])
+/**
+ * Every gizmo space `setGizmoSpace` takes.
+ *
+ * @example
+ * ```ts
+ * import { GIZMO_SPACES } from '@earthkit/draw'
+ * const spaces = GIZMO_SPACES.map(space => `${space} axes`)
+ * ```
+ */
 export const GIZMO_SPACES: readonly GizmoSpace[] = Object.freeze(['world', 'local'])
 
 /**
@@ -42,6 +60,15 @@ export type GizmoHandle =
 
 /** The elements edit mode picks on the selected feature: its vertices, its edges or its faces. */
 export type ElementMode = 'vertex' | 'edge' | 'face'
+/**
+ * Every element mode `setElementMode` takes.
+ *
+ * @example
+ * ```ts
+ * import { ELEMENT_MODES } from '@earthkit/draw'
+ * const buttons = ELEMENT_MODES.map(mode => `Pick ${mode}s`)
+ * ```
+ */
 export const ELEMENT_MODES: readonly ElementMode[] = Object.freeze(['vertex', 'edge', 'face'])
 
 /**
@@ -352,6 +379,13 @@ const HALF_ARC_SAMPLES = 24
  * Every edit writes new positions: nothing else describes a shape. A press anywhere else still pans the map,
  * so one finger pans between edits. Each edit fires `update` (`delete` for deletions) once, on release; `undo()` takes
  * edits back.
+ *
+ * @example
+ * ```ts
+ * import { Draw, StaticMode, PolygonMode, SelectMode } from '@earthkit/draw'
+ * const draw = new Draw({ modes: [new StaticMode(), new PolygonMode(), new SelectMode({ snapping: true, gizmoSizePixels: 96 })] })
+ * draw.setMode('select')
+ * ```
  */
 export class SelectMode extends DrawMode {
   readonly name: string = 'select'

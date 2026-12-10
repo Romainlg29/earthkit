@@ -11,6 +11,15 @@ export type CompareOrientation = 'vertical' | 'horizontal'
 /** Which side of the line a layer shows on. */
 export type CompareSide = 'before' | 'after'
 
+/**
+ * The options of a `Compare`, all optional.
+ *
+ * @example
+ * ```ts
+ * import { Compare } from '@earthkit/compare'
+ * const compare = new Compare({ orientation: 'horizontal', positionFraction: 0.3, followPointer: true })
+ * ```
+ */
 export interface CompareOptions {
   /** Unique on an earth, as every plugin's (`earth.addPlugin`). Default: `'compare'`. */
   name?: string
@@ -40,11 +49,32 @@ export interface CompareState {
   readonly after: readonly Imagery[]
 }
 
+/**
+ * A function called with the new state after every change of a `Compare`.
+ *
+ * @example
+ * ```ts
+ * import { Compare } from '@earthkit/compare'
+ * const compare = new Compare()
+ * const stop = compare.subscribe(state => console.log(state.positionFraction))
+ * stop()
+ * ```
+ */
 export type CompareStateListener = (state: CompareState) => void
 
 /** How the line moved: by dragging a handle, a key on it, the pointer (`followPointer`) or code (`setPosition`). */
 export type CompareInput = 'drag' | 'keyboard' | 'pointer' | 'code'
 
+/**
+ * The events of a `Compare`, by name, with what each carries.
+ *
+ * @example
+ * ```ts
+ * import { Compare } from '@earthkit/compare'
+ * const compare = new Compare()
+ * compare.addEventListener('slide', event => console.log(event.positionFraction, event.input))
+ * ```
+ */
 export interface CompareEventMap {
   /** After every change of state (position, orientation, layers, dragging). */
   change: { state: CompareState }
@@ -56,12 +86,33 @@ export interface CompareEventMap {
   slideend: { positionFraction: number }
 }
 
+/**
+ * The options of `Compare.attachHandle`.
+ *
+ * @example
+ * ```ts
+ * import { Compare } from '@earthkit/compare'
+ * const compare = new Compare()
+ * const detach = compare.attachHandle(document.createElement('div'), { label: 'Street map and satellite' })
+ * detach()
+ * ```
+ */
 export interface AttachHandleOptions {
   /** The handle's accessible name, unless it has one (`aria-label`, `aria-labelledby`). Default: `'Comparison position'`. */
   label?: string
 }
 
-/** The CSS custom property `attachHandle` sets on the handle: the line's position, as a percentage (`'37.5%'`). */
+/**
+ * The CSS custom property `attachHandle` sets on the handle: the line's position, as a percentage (`'37.5%'`).
+ *
+ * @example
+ * ```ts
+ * import { Compare, COMPARE_POSITION_PROPERTY } from '@earthkit/compare'
+ * const element = document.createElement('div')
+ * new Compare().attachHandle(element)
+ * console.log(element.style.getPropertyValue(COMPARE_POSITION_PROPERTY))
+ * ```
+ */
 export const COMPARE_POSITION_PROPERTY = '--compare-position'
 
 const DEFAULT_LABEL = 'Comparison position'
@@ -90,9 +141,15 @@ const validateOrientation = (value: CompareOrientation): CompareOrientation => {
  * keyboard, sets its ARIA slider attributes and the `--compare-position` CSS property to place it.
  *
  * @example
+ * ```ts
+ * import { Imagery, MapStyleSource, RasterTileSource } from '@earthkit/globe'
+ * import { Compare } from '@earthkit/compare'
+ * const streets = new Imagery({ sources: [new MapStyleSource({ url: 'https://tiles.openfreemap.org/styles/liberty' })] })
+ * const satellite = new Imagery({ sources: [new RasterTileSource({ url: 'https://example.com/satellite/{z}/{x}/{y}.jpg' })] })
  * const compare = new Compare({ before: [streets], after: [satellite] })
  * earth.addPlugin(compare)
- * const detach = compare.attachHandle(document.querySelector('#swiper')!)
+ * const detach = compare.attachHandle(document.createElement('div'))
+ * ```
  */
 export class Compare extends EventDispatcher<CompareEventMap> implements EarthPlugin {
   readonly name: string
@@ -203,8 +260,12 @@ export class Compare extends EventDispatcher<CompareEventMap> implements EarthPl
    * property (`'37.5%'`) to place it with, kept current. Returns a function that undoes it all.
    *
    * @example
+   * ```ts
+   * import { Compare } from '@earthkit/compare'
    * // CSS: #swiper { position: absolute; top: 0; bottom: 0; left: var(--compare-position); }
-   * const detach = compare.attachHandle(document.querySelector('#swiper')!)
+   * const compare = new Compare()
+   * const detach = compare.attachHandle(document.querySelector<HTMLElement>('#swiper')!)
+   * ```
    */
   attachHandle(element: HTMLElement, { label = DEFAULT_LABEL }: AttachHandleOptions = {}): () => void {
     if (this.handles.has(element)) throw new Error('Compare: this element is already a handle. Call the function attachHandle returned before attaching it again.')

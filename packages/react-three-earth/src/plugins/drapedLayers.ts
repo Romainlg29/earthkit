@@ -87,7 +87,10 @@ export interface DrapedLayerHandle {
   remove(): void
 }
 
-/** Something that draws a draped layer (one overlay per terrain): told to redraw on `invalidate`. */
+/**
+ * Something that draws a draped layer (one overlay per terrain): told to redraw on `invalidate`.
+ * @internal
+ */
 export interface DrapedLayerDrawer {
   invalidate(bounds?: GeographicBounds): void
   /** Regions held and regions with a texture, for `inspect`. */
@@ -106,7 +109,19 @@ export interface DrapedLayerInspection {
 
 const EVERYWHERE: GeographicBounds = { westDegrees: -180, southDegrees: -90, eastDegrees: 180, northDegrees: 90 }
 
-/** A registered draped layer: its definition, its place in the stack, and its drawers. */
+/**
+ * A registered draped layer: its definition, its place in the stack, and its drawers.
+ *
+ * @example
+ * ```ts
+ * import type { Earth } from '@earthkit/globe'
+ *
+ * declare const earth: Earth
+ *
+ * const layer = earth.drapedLayers.get('selection-glow')
+ * console.log(layer?.inspect().regionsDrawn)
+ * ```
+ */
 export class RegisteredDrapedLayer {
   readonly definition: DrapedLayerDefinition
   /** Registration order: later layers draw above earlier ones. */
@@ -156,7 +171,10 @@ export class RegisteredDrapedLayer {
   }
 }
 
-/** Listener of a registry: called after a layer was registered or removed. */
+/**
+ * Listener of a registry: called after a layer was registered or removed.
+ * @internal
+ */
 export type DrapedLayerListener = () => void
 
 /** Checks a definition, throwing an error that states the fix. */
@@ -173,6 +191,23 @@ const validateDrapedLayer = (definition: DrapedLayerDefinition): void => {
 /**
  * The draped layers installed on one `Earth` (`earth.drapedLayers`), bottom to top. Plugins register through
  * `context.registerDrapedLayer`; the terrain draws each above every imagery layer.
+ *
+ * @example
+ * ```ts
+ * import type { Earth } from '@earthkit/globe'
+ *
+ * declare const earth: Earth
+ *
+ * const handle = earth.drapedLayers.register({
+ *   id: 'selection-glow',
+ *   bounds: { westDegrees: 2, southDegrees: 48, eastDegrees: 3, northDegrees: 49 },
+ *   draw: ({ renderer, target, region }) => {
+ *     // Render a scene placed with `region.project` through `region.camera` into `target`
+ *     console.log(renderer, target, region.zoom)
+ *   },
+ * })
+ * handle.invalidate()
+ * ```
  */
 export class DrapedLayerRegistry {
   protected readonly layers = new Map<string, RegisteredDrapedLayer>()

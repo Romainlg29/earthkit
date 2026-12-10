@@ -28,7 +28,17 @@ const BOX_SAMPLES_PER_EDGE = 4
 /** Cells per side of the grid sampled when part of a box's outline is on the sky. */
 const BOX_GRID_SIZE = 12
 
-/** A geographic position in normalised Web Mercator (y grows to the north, clamped to the projection's edge). */
+/**
+ * A geographic position in normalised Web Mercator (y grows to the north, clamped to the projection's edge).
+ *
+ * @example
+ * ```ts
+ * import { geographicToMercator } from '@earthkit/globe'
+ *
+ * const point = geographicToMercator([2.35, 48.85])
+ * console.log(point.x, point.y)
+ * ```
+ */
 export const geographicToMercator = ([longitudeDegrees, latitudeDegrees]: GeographicTuple): MercatorPoint => {
   return { x: (longitudeDegrees + 180) / 360, y: latitudeDegreesToNormalizedMercatorY(latitudeDegrees) }
 }
@@ -37,6 +47,16 @@ export const geographicToMercator = ([longitudeDegrees, latitudeDegrees]: Geogra
  * The ground under a screen point or box, in normalised Web Mercator: one point, or the box's outline (its edges
  * sampled, as perspective and the globe bend it). When part of the outline is on the sky, the hull of a grid of
  * samples inside the box that hit the ground; null when nothing of it does. Longitudes are unwrapped along the outline, so a box over the antimeridian stays one polygon.
+ *
+ * @example
+ * ```ts
+ * import { screenToMercatorQuery, type Earth } from '@earthkit/globe'
+ *
+ * declare const earth: Earth
+ *
+ * const query = screenToMercatorQuery({ xPixels: 400, yPixels: 300 }, (screen) => earth.camera.unproject(screen))
+ * console.log(query)
+ * ```
  */
 export const screenToMercatorQuery = (
   geometry: ScreenQueryGeometry,

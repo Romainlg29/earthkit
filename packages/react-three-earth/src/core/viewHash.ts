@@ -4,7 +4,14 @@ import type { MapView, MapViewChange } from './EarthCamera.js'
  * The view as a URL hash, in MapLibre's format: `#zoom/latitude/longitude/bearing/pitch`, so links open the
  * same view in MapLibre and here. Bearing is the heading; pitch is MapLibre's (0 looks straight down, so
  * `pitchDegrees + 90`). Bearing and pitch are left out when both are 0, pitch alone when it is 0.
- * @example earth.addEventListener('moveend', () => history.replaceState(null, '', formatViewHash(earth.camera.getView())))
+ * @example
+ * ```ts
+ * import { formatViewHash, type Earth } from '@earthkit/globe'
+ *
+ * declare const earth: Earth
+ *
+ * earth.addEventListener('moveend', () => history.replaceState(null, '', formatViewHash(earth.camera.getView())))
+ * ```
  */
 export const formatViewHash = (view: Pick<MapView, 'zoom' | 'center' | 'headingDegrees' | 'pitchDegrees'>): string => {
   // Precision as MapLibre: enough decimals for a pixel at this zoom.
@@ -24,7 +31,12 @@ export const formatViewHash = (view: Pick<MapView, 'zoom' | 'center' | 'headingD
 /**
  * Reads a hash written by `formatViewHash` (or MapLibre's `hash` option) back into a view for `jumpTo` or
  * `<EarthProvider initialView>`. Null when it is not one.
- * @example const initialView = parseViewHash(location.hash) ?? { center: [0, 20], zoom: 2 }
+ * @example
+ * ```ts
+ * import { parseViewHash } from '@earthkit/globe'
+ *
+ * const initialView = parseViewHash(location.hash) ?? { center: [0, 20], zoom: 2 }
+ * ```
  */
 export const parseViewHash = (hash: string): MapViewChange | null => {
   const parts = hash.replace(/^#/, '').split('/')

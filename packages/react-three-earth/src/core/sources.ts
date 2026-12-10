@@ -40,6 +40,9 @@ export interface ImagerySource extends Partial<AttributionProvider> {
   createOverlay(options: { opacity: number }): unknown
 }
 
+/**
+ * What a `QuantizedMeshSource` reads: the tileset's URL, and how its skirts, water mask and credit work.
+ */
 export interface QuantizedMeshSourceOptions {
   /**
    * The tileset root, the folder that holds `layer.json`.
@@ -71,6 +74,15 @@ export interface QuantizedMeshSourceOptions {
  *
  * Heights must be ellipsoidal (WGS84) to sit on the globe; Re:Earth Terrain's `ellipsoid` endpoint
  * already adds the EGM2008 geoid.
+ *
+ * @example
+ * ```ts
+ * import { QuantizedMeshSource, Terrain } from '@earthkit/globe'
+ *
+ * const terrain = new Terrain({
+ *   sources: [new QuantizedMeshSource({ url: 'https://terrain.reearth.land/cesium-mesh/ellipsoid/', attribution: 'Re:Earth Terrain' })],
+ * })
+ * ```
  */
 export class QuantizedMeshSource extends AttributionTracker implements TerrainSource {
   readonly kind = 'terrain'
@@ -118,6 +130,9 @@ export class QuantizedMeshSource extends AttributionTracker implements TerrainSo
   }
 }
 
+/**
+ * What a `RasterDemSource` reads: the elevation tiles' URL or TileJSON, and how their heights are encoded.
+ */
 export interface RasterDemSourceOptions {
   /**
    * URL template of elevation tiles (PNG or WebP, Web Mercator XYZ) with `{z}`, `{x}` and `{y}` (or `{-y}` for TMS
@@ -185,6 +200,15 @@ export interface RasterDemSourceOptions {
  * terrain sits up to about 100 m off where quantized-mesh terrain with ellipsoidal heights puts it, which only shows
  * next to other geo-referenced 3D content. Web Mercator stops at about ±85.05°: caps built from the zoom 0 tile
  * close the globe at the poles. Not supported yet: TileJSON `bounds` and `minzoom` (tiles outside them fail to load).
+ *
+ * @example
+ * ```ts
+ * import { RasterDemSource, Terrain } from '@earthkit/globe'
+ *
+ * const terrain = new Terrain({
+ *   sources: [new RasterDemSource({ url: 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png', encoding: 'terrarium' })],
+ * })
+ * ```
  */
 export class RasterDemSource extends AttributionTracker implements TerrainSource {
   readonly kind = 'terrain'
@@ -237,6 +261,9 @@ export class RasterDemSource extends AttributionTracker implements TerrainSource
   }
 }
 
+/**
+ * What a `RasterTileSource` reads: the tiles' URL template or TileJSON, and their size, projection and credit.
+ */
 export interface RasterTileSourceOptions {
   /**
    * URL template with `{z}`, `{x}` and `{y}` (or `{-y}` for TMS rows, counted from the south). Pass this or
@@ -269,6 +296,15 @@ export interface RasterTileSourceOptions {
  * document (`tileJsonUrl`).
  *
  * Tiles decode off the main thread and are composed onto terrain tiles on the GPU.
+ *
+ * @example
+ * ```ts
+ * import { Imagery, RasterTileSource } from '@earthkit/globe'
+ *
+ * const imagery = new Imagery({
+ *   sources: [new RasterTileSource({ url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', attribution: '© OpenStreetMap contributors' })],
+ * })
+ * ```
  */
 export class RasterTileSource extends AttributionTracker implements ImagerySource {
   readonly kind = 'imagery'
@@ -315,6 +351,9 @@ export class RasterTileSource extends AttributionTracker implements ImagerySourc
 
 export type { GeoreferencedCorners }
 
+/**
+ * What an `ImageSource` drapes: the picture's URL and the four corners it covers.
+ */
 export interface ImageSourceOptions {
   /**
    * The picture's URL (PNG, JPEG, WebP, SVG…). Served with CORS headers when it is on another origin.
@@ -334,6 +373,22 @@ export interface ImageSourceOptions {
  * A picture stretched over four geographic corners, draped on the terrain: MapLibre's `image` source. It is
  * drawn into the terrain regions it covers with a projective quad, so it lines up with the map at every zoom, and
  * redrawn in place when `setUrl` or `setCoordinates` change it. Goes inside `<Imagery>`.
+ *
+ * @example
+ * ```ts
+ * import { Imagery, ImageSource } from '@earthkit/globe'
+ *
+ * const survey = new ImageSource({
+ *   url: 'https://example.com/survey.png',
+ *   coordinates: [
+ *     [-80.425, 46.437],
+ *     [-71.516, 46.437],
+ *     [-71.516, 37.936],
+ *     [-80.425, 37.936],
+ *   ],
+ * })
+ * const imagery = new Imagery({ sources: [survey] })
+ * ```
  */
 export class ImageSource extends AttributionTracker implements ImagerySource {
   readonly kind = 'imagery'
@@ -409,6 +464,9 @@ export class ImageSource extends AttributionTracker implements ImagerySource {
   }
 }
 
+/**
+ * What a `VideoSource` drapes: the video's URLs and the four corners it covers.
+ */
 export interface VideoSourceOptions {
   /**
    * Video URLs in preference order; the browser plays the first format it supports (for example an MP4 then a WebM).
@@ -435,6 +493,22 @@ export interface VideoSourceOptions {
  * hook and a texture slot of its own. Redrawing the covered regions per frame through the draped-layer machinery
  * costs one quad per region and shares the compositor's per-frame budget, so a video over a few regions is cheap;
  * a video covering the whole screen at 30 fps redraws every visible region 30 times a second.
+ *
+ * @example
+ * ```ts
+ * import { Imagery, VideoSource } from '@earthkit/globe'
+ *
+ * const loop = new VideoSource({
+ *   urls: ['https://example.com/loop.mp4', 'https://example.com/loop.webm'],
+ *   coordinates: [
+ *     [-122.51, 37.77],
+ *     [-122.51, 37.7],
+ *     [-122.38, 37.7],
+ *     [-122.38, 37.77],
+ *   ],
+ * })
+ * const imagery = new Imagery({ sources: [loop] })
+ * ```
  */
 export class VideoSource extends AttributionTracker implements ImagerySource {
   readonly kind = 'imagery'
@@ -573,6 +647,9 @@ export class VideoSource extends AttributionTracker implements ImagerySource {
   }
 }
 
+/**
+ * What a `MapStyleSource` renders: a MapLibre style (its URL or document) and how it is requested and drawn.
+ */
 export interface MapStyleSourceOptions {
   /**
    * A MapLibre style (version 8): its URL, or the style document. Vector sources can be XYZ `tiles`, a
@@ -664,6 +741,15 @@ export interface MapStyleSourceOptions {
  *
  * `querySourceFeatures` reads the features of the tiles drawn now; `earth.queryRenderedFeatures` and
  * `earth.layerEvents` find what is under the pointer.
+ *
+ * @example
+ * ```ts
+ * import { Imagery, MapStyleSource } from '@earthkit/globe'
+ *
+ * const style = new MapStyleSource({ url: 'https://demotiles.maplibre.org/style.json' })
+ * const imagery = new Imagery({ sources: [style] })
+ * style.setPaintProperty('water', 'fill-color', '#2a6fdb')
+ * ```
  */
 export class MapStyleSource extends AttributionTracker implements ImagerySource {
   readonly kind = 'imagery'

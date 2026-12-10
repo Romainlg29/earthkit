@@ -3,6 +3,9 @@ import { MapControl } from './Controls.js'
 import { resolveLocale, type ControlsLocale } from './locale.js'
 import { compassIsReset, compassRotation, compassTransform } from './navigation.js'
 
+/**
+ * What a `NavigationControl` needs: the earth, and optionally the zoom step and whether the compass shows the pitch.
+ */
 export interface NavigationControlOptions {
   earth: Earth
   /** Tilt the compass needle with the camera, and make the compass reset the pitch too. Default: false. */
@@ -14,6 +17,9 @@ export interface NavigationControlOptions {
   locale?: Partial<ControlsLocale>
 }
 
+/**
+ * What to draw for zoom and compass buttons: the heading, a ready-made needle transform and the accessible names.
+ */
 export interface NavigationControlState {
   /** False until the camera has a view: the buttons do nothing yet. */
   ready: boolean
@@ -39,13 +45,20 @@ export interface NavigationControlState {
  * heading, a ready-made needle transform, whether it faces north), the accessible names, and the actions. Draw the
  * buttons yourself and call `zoomIn`, `zoomOut` and `resetNorth` from them.
  *
+ * Repeated zooms add up while the camera is still easing to the last one.
+ *
+ * @example
  * ```ts
+ * import { NavigationControl, type Earth } from '@earthkit/globe'
+ *
+ * declare const earth: Earth
+ * declare const zoomInButton: HTMLButtonElement
+ * declare const needle: HTMLElement
+ *
  * const navigation = new NavigationControl({ earth, visualizePitch: true })
  * zoomInButton.onclick = () => navigation.zoomIn()
  * navigation.subscribe(state => (needle.style.transform = state.compassTransform))
  * ```
- *
- * Repeated zooms add up while the camera is still easing to the last one.
  */
 export class NavigationControl extends MapControl<NavigationControlState> {
   protected readonly visualizePitch: boolean
