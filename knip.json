@@ -3,7 +3,11 @@
   "workspaces": {
     ".": {
       "entry": [
-        "scripts/*.mjs"
+        "scripts/*.mjs",
+        "tools/oxlint-earthkit/{index.js,check-allowlist.mjs,test/rules.test.mjs}"
+      ],
+      "ignore": [
+        "tools/oxlint-earthkit/test/fixtures/**"
       ],
       "ignoreDependencies": [
         "jscpd"

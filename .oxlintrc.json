@@ -12,6 +12,7 @@
     "promise",
     "vitest"
   ],
+  "jsPlugins": [{ "name": "earthkit", "specifier": "./tools/oxlint-earthkit/index.js" }],
   "categories": {
     "correctness": "error",
     "suspicious": "error",
@@ -35,9 +36,21 @@
     "**/test-results/**",
     "**/public/**",
     "apps/docs/.source/**",
-    "apps/docs/content/**"
+    "apps/docs/content/**",
+    "tools/oxlint-earthkit/test/fixtures/**"
   ],
   "rules": {
+    // The earthkit plugin (tools/oxlint-earthkit): a file that cannot be fixed yet sits in its allowlist.json, which only shrinks.
+    "earthkit/comment-length": "error",
+    "earthkit/no-abbreviations": "error",
+    "earthkit/no-allocation-in-hot-code": "error",
+    "earthkit/no-dotted-compound-parts": "error",
+    "earthkit/no-filler-comments": "error",
+    "earthkit/no-glsl": "error",
+    "earthkit/no-hardcoded-urls": "error",
+    "earthkit/no-new-in-render": "error",
+    "earthkit/no-object-dictionaries": "error",
+    "earthkit/no-private-fields": "error",
     // Rules that are off because they have hundreds of manual violations, or a fix that changes behaviour (counts when
     // this file was written). Each turns on in the PR that clears it: no-non-null-assertion 3995, no-unsafe-type-assertion
     // 1975, no-unnecessary-type-assertion 825 (its autofix disagrees with tsc), no-await-in-loop 100,
@@ -194,6 +207,7 @@
         "**/*.config.ts",
         "**/*.config.mjs",
         "**/*.config.js",
+        "tools/oxlint-earthkit/index.js",
         "apps/docs/app/**/{page,layout,not-found,loading,error,route,sitemap,robots}.{ts,tsx}",
         "apps/docs/**/*.config.{ts,mjs}"
       ],
