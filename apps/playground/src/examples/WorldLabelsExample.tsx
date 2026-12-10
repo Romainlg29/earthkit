@@ -1,4 +1,4 @@
-import type { Earth as EarthImpl } from '@earthkit/globe'
+import type { Earth as EarthImpl, StyleSpecification, ExpressionSpecification } from '@earthkit/globe'
 import { Imagery, MapStyleSource } from '@earthkit/globe/react'
 import { useMemo, useState } from 'react'
 
@@ -27,9 +27,9 @@ const CITIES: City[] = placesFor<City>(
 )
 
 /** A quiet map whose place and road names are read in one language; `vertical` stands CJK names in columns. */
-function labelStyle(language: string, vertical: boolean): object {
+function labelStyle(language: string, vertical: boolean): StyleSpecification {
   const { source, water, roads, roadNames, majorRoadClasses, places } = vectorSchema
-  const name = ['coalesce', ['get', `name:${language}`], ['get', 'name']]
+  const name: ExpressionSpecification = ['coalesce', ['get', `name:${language}`], ['get', 'name']]
   return {
     version: 8,
     sources: { map: source },

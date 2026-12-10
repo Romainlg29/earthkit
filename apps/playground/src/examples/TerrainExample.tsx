@@ -1,4 +1,4 @@
-import type { Earth as EarthImpl } from '@earthkit/globe'
+import type { Earth as EarthImpl, StyleSpecification, LayerSpecification, RasterDEMSourceSpecification } from '@earthkit/globe'
 import { Imagery, MapStyleSource, RasterDemSource } from '@earthkit/globe/react'
 import { TERRAIN_STYLE_PRESETS, type TerrainStylePreset } from '@earthkit/terrain-style'
 import { useTerrainStyle } from '@earthkit/terrain-style/react'
@@ -26,10 +26,10 @@ type Look = 'relief' | 'map' | 'stylized'
  * OpenStreetMap with a softer hillshade on top. The stylised look has no style: the terrain material colours the
  * ground by elevation and slope (`@earthkit/terrain-style`: a preset, or an expression of your own).
  */
-function terrainStyle(look: Look): object | null {
+function terrainStyle(look: Look): StyleSpecification | null {
   if (look === 'stylized') return null
-  const demSource = { type: 'raster-dem', tiles: [elevationTilesUrl], tileSize: 256, maxzoom: useFixtures ? 12 : 15, encoding: 'terrarium', attribution: elevationAttribution }
-  const hillshade = (exaggeration: number) => ({ id: 'hillshade', type: 'hillshade', source: 'dem', paint: { 'hillshade-exaggeration': exaggeration, 'hillshade-shadow-color': '#2b2140' } })
+  const demSource: RasterDEMSourceSpecification = { type: 'raster-dem', tiles: [elevationTilesUrl], tileSize: 256, maxzoom: useFixtures ? 12 : 15, encoding: 'terrarium', attribution: elevationAttribution }
+  const hillshade = (exaggeration: number): LayerSpecification => ({ id: 'hillshade', type: 'hillshade', source: 'dem', paint: { 'hillshade-exaggeration': exaggeration, 'hillshade-shadow-color': '#2b2140' } })
   if (look === 'map') {
     return {
       version: 8,

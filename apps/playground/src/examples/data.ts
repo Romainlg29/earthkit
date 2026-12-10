@@ -1,4 +1,4 @@
-import { prefersWebGLBackend, type CameraView } from '@earthkit/globe'
+import { prefersWebGLBackend, type CameraView, type ExpressionSpecification, type StyleLayerPaint, type StyleSpecification, type VectorSourceSpecification } from '@earthkit/globe'
 
 /**
  * Where the examples read their data. The live pages stream free public services (no key): Re:Earth terrain,
@@ -28,7 +28,7 @@ export const withAtmosphere = params.get('atmosphere') !== '0'
  * theirs differently and carry a few of each, so the same style functions draw both.
  */
 export interface VectorSchema {
-  source: Record<string, unknown>
+  source: VectorSourceSpecification
   water: string
   roads: string
   /** Line features with a `name`, for road labels. */
@@ -37,8 +37,8 @@ export interface VectorSchema {
   majorRoadClasses: string[]
   places: string
   buildings: string
-  buildingHeight: unknown
-  buildingBase: unknown
+  buildingHeight: ExpressionSpecification
+  buildingBase: ExpressionSpecification
 }
 
 export const vectorSchema: VectorSchema = useFixtures
@@ -66,7 +66,7 @@ export const vectorSchema: VectorSchema = useFixtures
     }
 
 /** A raster basemap as a one-layer style, so GeoJSON layers can sit on it. `paint` tints it. */
-export function rasterBasemapStyle(paint: Record<string, unknown> = {}): object {
+export function rasterBasemapStyle(paint: StyleLayerPaint<'raster'> = {}): StyleSpecification {
   return {
     version: 8,
     sources: { basemap: { type: 'raster', tiles: [rasterTilesUrl], tileSize: 256, maxzoom: useFixtures ? 18 : 19, attribution: rasterAttribution } },

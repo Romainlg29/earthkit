@@ -11,6 +11,7 @@ import {
   type RenderedFeature,
   type Marker as MarkerImpl,
   type ViewMode,
+  type StyleSpecification,
 } from '@earthkit/globe'
 import {
   Atmosphere,
@@ -63,7 +64,7 @@ const demUrl = useFixtures
   : (import.meta.env.VITE_DEM_URL ?? 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png')
 // `?terrain=style` leaves <Terrain> empty and draws a style whose root `terrain`, `center`, `zoom`, `bearing` and
 // `pitch` the earth follows: terrain from the DEM tiles above, exaggerated 1.5 times, seen from over (-90°, 0°).
-const rootStyle = terrainKind === 'style'
+const rootStyle: StyleSpecification | undefined = terrainKind === 'style'
   ? {
       version: 8,
       center: [-90, 0],
@@ -312,8 +313,8 @@ function Markers() {
 function StyleLayerTypeExamples() {
   return (
     <>
-      <StyleLayer id="lake-stripes" type="striped-fill" source="fixture" sourceLayer="water" paint={{ 'striped-fill-color': '#2f7fd8', 'striped-fill-stripe-color': '#9fd0ff', 'striped-fill-stripe-width-pixels': 5 }} beforeId="road-casing" />
-      <StyleLayer
+      <StyleLayer<'striped-fill'> id="lake-stripes" type="striped-fill" source="fixture" sourceLayer="water" paint={{ 'striped-fill-color': '#2f7fd8', 'striped-fill-stripe-color': '#9fd0ff', 'striped-fill-stripe-width-pixels': 5 }} beforeId="road-casing" />
+      <StyleLayer<'sdf-glow'>
         id="road-glow"
         type="sdf-glow"
         source="fixture"
