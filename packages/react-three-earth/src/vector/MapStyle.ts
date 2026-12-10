@@ -1,161 +1,28 @@
 import type { GeoJSON } from 'geojson'
-import { EventDispatcher } from 'three'
 
+import { MapStyleChangeStream } from './mapStyleChangeStream.js'
+import type { ManagedStyleLayer, ManagedStyleSource, MapStyleOptions, SourceQueryHandler, StyleSnapshot } from './mapStyleTypes.js'
+import {
+  checkFeatureIdentifier,
+  clone,
+  cloneDocument,
+  cloneSource,
+  restoreManagedParts,
+  sameValue,
+  styleDiffCommands,
+  takeUndiffedValues,
+} from './styleDocumentHelpers.js'
+import { loadStyle, protocolName, resolveStyleResource, type ProtocolLoader } from './styleRequests.js'
 import type { StyleFilter, StylePropertyValue, StyleSpecification } from './styleTypes.js'
 import { featureKey, parseFeatureKey, type FeatureIdentifier } from './worker/featureState.js'
 import type { GeoJsonFeatureId, GeoJsonSourceDiff } from './worker/geoJsonData.js'
-import {
-  APPLICABLE_COMMANDS,
-  applyStyleCommand,
-  copyStyleDocument,
-  IGNORED_COMMANDS,
-  type StyleDocument,
-  type StyleDocumentLayer,
-} from './worker/styleDocument.js'
-import type { FeatureState, GeoJsonSourceQuery, ResourceAnswer, ResourceKind, ResourceRequest, StyleCommand } from './worker/types.js'
+import { applyStyleCommand, copyStyleDocument, type StyleDocument, type StyleDocumentLayer } from './worker/styleDocument.js'
+import type { FeatureState, GeoJsonSourceQuery, ResourceAnswer, ResourceRequest, StyleCommand } from './worker/types.js'
 
-/**
- * Rewrites a request before it is made: another URL, extra headers (on top of `requestHeaders`). Return nothing to
- * keep it as it is. Runs on the main thread, for the style, TileJSON, tiles, glyphs and sprites.
- * @example
- * ```ts
- * import type { TransformRequest } from '@earthkit/globe/vector'
- *
- * declare const token: string
- *
- * const transformRequest: TransformRequest = (url, kind) => (kind === 'Tile' ? { headers: { Authorization: `Bearer ${token}` } } : undefined)
- * ```
- */
-export type TransformRequest = (url: string, kind: ResourceKind) => { url?: string; headers?: Record<string, string> } | undefined | void
-
-/** What a protocol loader receives. */
-export interface ProtocolRequest {
-  url: string
-  kind: ResourceKind
-  headers: Record<string, string>
-  signal: AbortSignal
-}
-
-/**
- * Loads URLs of a custom scheme (`addProtocol('offline', loader)` serves `offline://…`): the response body, or null
- * when there is nothing there (a missing tile). JSON resources (style, TileJSON) are returned as their bytes.
- */
-export type ProtocolLoader = (request: ProtocolRequest) => Promise<ArrayBuffer | Uint8Array | null>
-
-/**
- * Options of `MapStyle`: the style, and how its resources are requested.
- *
- * @example
- * ```ts
- * import type { MapStyleOptions } from '@earthkit/globe/vector'
- *
- * const options: MapStyleOptions = { style: 'https://example.com/style.json', requestHeaders: { Authorization: 'Bearer token' } }
- * ```
- */
-export interface MapStyleOptions {
-  /** A style URL, or the style document itself. */
-  style: string | StyleSpecification
-  /** Base URL for relative URLs inside a style passed as an object. Default: the page's URL. */
-  baseUrl?: string
-  /** Headers for every request. Default: none. */
-  requestHeaders?: Record<string, string>
-  transformRequest?: TransformRequest
-  /** Custom URL schemes and their loaders, by scheme (without `://`). More with `addProtocol`. */
-  protocols?: Record<string, ProtocolLoader>
-}
-
-/**
- * Events of a style: `styledata` after it loaded or changed, `sourcedata` when a source was added, removed or replaced,
- * or its data (GeoJSON) changed, `error`.
- */
-export interface MapStyleEventMap {
-  styledata: object
-  sourcedata: { sourceId: string; change: 'add' | 'remove' | 'data' }
-  error: { error: Error }
-}
-
-/** One change, as the overlays drawing the style receive it. */
-export type MapStyleChange =
-  | { type: 'command'; command: StyleCommand }
-  | { type: 'featureState'; key: string; state: FeatureState | null }
-  /** The style changed in a way commands cannot express (new glyphs, sprite, base URL): start again from a snapshot. */
-  | { type: 'reload' }
-
-/**
- * One style change with its position in the stream, for a renderer that subscribes.
- *
- * @internal
- */
-export interface SequencedStyleChange {
-  /** Increases by one per change; compare with `sequence` at the time of a `snapshot`. */
-  sequence: number
-  change: MapStyleChange
-}
-
-/** Everything a renderer needs to start drawing the style as it is now. */
-export interface StyleSnapshot {
-  style: StyleDocument
-  baseUrl: string
-  featureStates: Array<[string, FeatureState]>
-  globalState: Record<string, unknown>
-  transformsRequests: boolean
-}
-
-/** A layer kept across `setStyle` (layers added by `StyleLayer`), with where to put it back. */
-export interface ManagedStyleLayer {
-  readonly id: string
-  readonly beforeId: string | undefined
-}
-
-/** A source kept across `setStyle` (sources added by `GeoJsonSource`): it replaces a source of the same id. */
-export interface ManagedStyleSource {
-  readonly id: string
-}
-
-/** Answers source queries (cluster lookups) through a renderer's worker. */
-export type SourceQueryHandler = (sourceId: string, query: GeoJsonSourceQuery) => Promise<unknown>
+export type { MapStyleEventMap, MapStyleOptions, SequencedStyleChange } from './mapStyleTypes.js'
+export type { ProtocolLoader, ProtocolRequest, TransformRequest } from './styleRequests.js'
 
 const NO_STATE: FeatureState = Object.freeze({}) as FeatureState
-
-const clone = <T>(value: T): T => {
-  // A JSON round trip drops undefined and function values; `structuredClone` would throw on a function
-  // oxlint-disable-next-line unicorn/prefer-structured-clone
-  return value === undefined ? value : (JSON.parse(JSON.stringify(value)) as T)
-}
-
-/** A copy of a source object, keeping its GeoJSON `data` by reference (it can be large, and is treated as immutable). */
-const cloneSource = (source: object): object => {
-  const { data, ...rest } = source as { data?: unknown }
-
-  return data === undefined ? clone(rest) : { ...clone(rest), data }
-}
-
-/**
- * A copy of a style document, keeping its GeoJSON sources' `data` by reference: copying a large source's features
- * on every read (the earth reads the style's root on each change) took 100 ms and more for 100,000 features.
- */
-const cloneDocument = (document: StyleDocument): StyleDocument => {
-  const sources: Record<string, object> = {}
-
-  for (const [sourceId, source] of Object.entries(document.sources)) sources[sourceId] = cloneSource(source as object)
-
-  return { ...clone({ ...document, sources: {} }), sources } as StyleDocument
-}
-
-const sameValue = (a: unknown, b: unknown): boolean => {
-  return a === b || JSON.stringify(a) === JSON.stringify(b)
-}
-
-/**
- * The main thread's model of a MapLibre style: the document as it is now, feature-state, `global-state` values,
- * request rewriting and protocols. Setters check their arguments against the document (and throw an error that
- * states the fix), apply the change, and hand it to the overlays drawing the style, batched per microtask.
- * Changes made before the style has loaded are kept and applied once it has.
- *
- * `MapStyleSource` exposes it as its style API; a `MapStyleOverlay` created on its own makes its own.
- */
-/** Root properties MapLibre's style diff sets with commands the renderer skips (`IGNORED_COMMANDS`). */
-const ROOT_PROPERTIES = ['center', 'centerAltitude', 'zoom', 'bearing', 'pitch', 'roll', 'transition', 'light', 'terrain', 'sky', 'projection'] as const
 
 /**
  * A MapLibre style document the app can read and change at run time, shared by every overlay that draws it: layers, sources, paint and layout properties, filters and feature state.
@@ -171,7 +38,7 @@ const ROOT_PROPERTIES = ['center', 'centerAltitude', 'zoom', 'bearing', 'pitch',
  * const layerIds = style.getLayerIds()
  * ```
  */
-export class MapStyle extends EventDispatcher<MapStyleEventMap> {
+export class MapStyle extends MapStyleChangeStream {
   /** The style as it is now; null until it has loaded. */
   protected document: StyleDocument | null = null
   protected baseUrl: string | null = null
@@ -198,22 +65,12 @@ export class MapStyle extends EventDispatcher<MapStyleEventMap> {
   /** Renderers able to answer source queries, oldest first; queries wait in `queryWaiters` until one is there. */
   protected readonly queryHandlers: SourceQueryHandler[] = []
   protected queryWaiters: Array<() => void> = []
-  protected readonly listeners = new Set<(changes: SequencedStyleChange[]) => void>()
-  protected pending: SequencedStyleChange[] = []
-  protected pendingEvents: Array<{ type: keyof MapStyleEventMap; event: MapStyleEventMap[keyof MapStyleEventMap] }> = []
-  protected flushScheduled = false
-  protected currentSequence = 0
 
   constructor(options: MapStyleOptions) {
     super()
     this.options = options
     this.source = options.style
     for (const [scheme, loader] of Object.entries(options.protocols ?? {})) this.addProtocol(scheme, loader)
-  }
-
-  /** The number of the latest change. */
-  get sequence(): number {
-    return this.currentSequence
   }
 
   get isLoaded(): boolean {
@@ -229,7 +86,9 @@ export class MapStyle extends EventDispatcher<MapStyleEventMap> {
   whenSettled(): Promise<void> {
     if (this.isSettled) return Promise.resolve()
 
-    return new Promise(resolve => this.settleWaiters.push(resolve))
+    return new Promise(resolve => {
+      this.settleWaiters.push(resolve)
+    })
   }
 
   protected resolveSettled(): void {
@@ -274,13 +133,6 @@ export class MapStyle extends EventDispatcher<MapStyleEventMap> {
       globalState: Object.fromEntries(this.globalStateOverrides),
       transformsRequests: this.options.transformRequest !== undefined,
     }
-  }
-
-  /** Receives every change from now on, batched per microtask. Returns a function that stops it. */
-  subscribe(listener: (changes: SequencedStyleChange[]) => void): () => void {
-    this.listeners.add(listener)
-
-    return () => this.listeners.delete(listener)
   }
 
   // Reading
@@ -340,13 +192,13 @@ export class MapStyle extends EventDispatcher<MapStyleEventMap> {
 
   /** The `global-state` values: the style root `state` defaults, overridden by `setGlobalStateProperty`. */
   getGlobalState(): Record<string, unknown> {
-    const values: Record<string, unknown> = {}
+    const values = new Map<string, unknown>()
 
-    for (const [name, entry] of Object.entries(this.document?.state ?? {})) if (entry?.default !== undefined) values[name] = clone(entry.default)
+    for (const [name, entry] of Object.entries(this.document?.state ?? {})) if (entry?.default !== undefined) values.set(name, clone(entry.default))
 
-    for (const [name, value] of this.globalStateOverrides) values[name] = clone(value)
+    for (const [name, value] of this.globalStateOverrides) values.set(name, clone(value))
 
-    return values
+    return Object.fromEntries(values)
   }
 
   // Changing layers and sources
@@ -447,8 +299,14 @@ export class MapStyle extends EventDispatcher<MapStyleEventMap> {
     }
 
     // After the changes made so far reach the renderers (they are handed over in a microtask queued before this one)
-    await new Promise<void>(resolve => queueMicrotask(resolve))
-    while (this.queryHandlers.length === 0) await new Promise<void>(resolve => this.queryWaiters.push(resolve))
+    await new Promise<void>(resolve => {
+      queueMicrotask(resolve)
+    })
+    while (this.queryHandlers.length === 0) {
+      await new Promise<void>(resolve => {
+        this.queryWaiters.push(resolve)
+      })
+    }
 
     return this.queryHandlers[0]!(sourceId, query)
   }
@@ -509,67 +367,45 @@ export class MapStyle extends EventDispatcher<MapStyleEventMap> {
 
       this.replaceStyle(copyStyleDocument(next), baseUrl, diffStyles)
     } finally {
-      if (--this.stylesPending === 0) {
-        // The first style never loaded: the source must be created again, so the held changes have nowhere to go.
-        if (this.document === null) this.held.length = 0
-        else this.replay(this.held, { skipRemovedLayers: true })
-
-        this.resolveSettled()
-      }
+      this.finishStyle()
     }
+  }
+
+  /** Ends one `setStyle` call: after the last one in progress, replays the changes held meanwhile. */
+  protected finishStyle(): void {
+    if (--this.stylesPending !== 0) return
+
+    // The first style never loaded: the source must be created again, so the held changes have nowhere to go.
+    if (this.document === null) this.held.length = 0
+    else this.replay(this.held, { skipRemovedLayers: true })
+
+    this.resolveSettled()
   }
 
   /** Applies a resolved style: the diff's commands when they express it, a reload otherwise. Synchronous. */
   protected replaceStyle(next: StyleDocument, baseUrl: string, diffStyles: ((before: never, after: never) => unknown[]) | null): void {
     const current = this.document!
     const target = this.withManagedLayers(next, current)
-    let commands: StyleCommand[] | null = null
-
-    if (diffStyles !== null && baseUrl === this.baseUrl) {
-      const all = diffStyles(current as never, target as never) as Array<{ command: string; args: unknown[] }>
-      const relevant = all.filter(command => !IGNORED_COMMANDS.has(command.command))
-
-      if (relevant.every(command => APPLICABLE_COMMANDS.has(command.command))) commands = relevant as StyleCommand[]
-    }
-
-    if (commands !== null) {
-      // Applied to a copy first: if one does not apply, reload instead of stopping halfway.
-      const scratch = copyStyleDocument(current)
-
-      try {
-        for (const command of commands) applyStyleCommand(scratch, command)
-      } catch {
-        commands = null
-      }
-    }
+    const commands = diffStyles !== null && baseUrl === this.baseUrl ? styleDiffCommands(current, target, diffStyles) : null
 
     if (commands === null) {
       this.adopt(target, baseUrl)
       this.emit({ type: 'reload' })
-      for (const id of Object.keys(current.sources)) if (target.sources[id] === undefined) this.queueEvent('sourcedata', { sourceId: id, change: 'remove' })
-
-      for (const id of Object.keys(target.sources)) if (current.sources[id] === undefined) this.queueEvent('sourcedata', { sourceId: id, change: 'add' })
+      this.queueSourceChanges(current, target)
     } else {
       for (const command of commands) this.applyLocally(command)
 
-      // MapLibre's diff ignores `metadata`, which the renderer reads too (symbol effects): take the new values.
-      const targetLayers = new Map(target.layers.map(layer => [layer.id, layer]))
-
-      for (const layer of this.document!.layers) {
-        const metadata = targetLayers.get(layer.id)?.metadata
-
-        if (metadata === undefined) delete layer.metadata
-        else layer.metadata = clone(metadata)
-      }
-
-      // The diff's root commands draw nothing (`IGNORED_COMMANDS`), but `getStyle` and the earth read the new values.
-      for (const key of ROOT_PROPERTIES) {
-        if (target[key] === undefined) delete this.document![key]
-        else this.document![key] = clone(target[key])
-      }
+      takeUndiffedValues(this.document!, target)
     }
 
     this.queueEvent('styledata', {})
+  }
+
+  /** Queues the `sourcedata` events of a reload: the sources `target` dropped, then those it added. */
+  protected queueSourceChanges(current: StyleDocument, target: StyleDocument): void {
+    for (const id of Object.keys(current.sources)) if (target.sources[id] === undefined) this.queueEvent('sourcedata', { sourceId: id, change: 'remove' })
+
+    for (const id of Object.keys(target.sources)) if (current.sources[id] === undefined) this.queueEvent('sourcedata', { sourceId: id, change: 'add' })
   }
 
   // Feature-state
@@ -638,7 +474,7 @@ export class MapStyle extends EventDispatcher<MapStyleEventMap> {
 
   /** Serves URLs of a custom scheme (`scheme://…`) with `loader`, for every request the style makes. */
   addProtocol(scheme: string, loader: ProtocolLoader): void {
-    const name = scheme.replace(/:\/\/$|:$/, '').toLowerCase()
+    const name = protocolName(scheme)
 
     if (['http', 'https', 'data', 'blob', 'pmtiles'].includes(name)) throw new Error(`MapStyleSource.addProtocol: "${name}" is built in; pick another scheme.`)
 
@@ -646,38 +482,15 @@ export class MapStyle extends EventDispatcher<MapStyleEventMap> {
   }
 
   removeProtocol(scheme: string): void {
-    this.protocols.delete(scheme.replace(/:\/\/$|:$/, '').toLowerCase())
+    this.protocols.delete(protocolName(scheme))
   }
 
   /**
    * Applies `transformRequest`, then a protocol loader for the URL's scheme: answers the bytes, or where to fetch.
    * The worker routes its requests here when needed.
    */
-  async resolveResource(request: ResourceRequest, signal: AbortSignal = new AbortController().signal): Promise<ResourceAnswer> {
-    let { url } = request
-    let headers = { ...this.options.requestHeaders, ...request.headers }
-    const transformed = this.options.transformRequest?.(url, request.kind)
-
-    if (transformed) {
-      url = transformed.url ?? url
-      headers = { ...headers, ...transformed.headers }
-    }
-
-    const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(url)?.[1]?.toLowerCase()
-    const loader = scheme === undefined ? undefined : this.protocols.get(scheme)
-
-    if (loader !== undefined) {
-      const data = await loader({ url, kind: request.kind, headers, signal })
-
-      // A copy: the bytes are transferred to the worker, which would empty the loader's own buffer.
-      return { data: data === null ? null : data instanceof Uint8Array ? data.slice() : new Uint8Array(data.slice(0)) }
-    }
-
-    if (scheme !== undefined && !['http', 'https', 'data', 'blob'].includes(scheme)) {
-      throw new Error(`MapStyleSource: nothing loads "${scheme}://" URLs (${url}); register a loader with addProtocol('${scheme}', loader).`)
-    }
-
-    return { url, headers }
+  resolveResource(request: ResourceRequest, signal: AbortSignal = new AbortController().signal): Promise<ResourceAnswer> {
+    return resolveStyleResource(request, signal, this.options, this.protocols)
   }
 
   // Layers kept across setStyle
@@ -751,54 +564,13 @@ export class MapStyle extends EventDispatcher<MapStyleEventMap> {
     this.baseUrl = baseUrl
   }
 
-  protected async resolve(style: string | object, fetchFunction: typeof fetch | undefined): Promise<{ style: unknown; baseUrl: string }> {
-    const pageUrl = typeof location === 'undefined' ? undefined : location.href
-
-    if (typeof style !== 'string') {
-      const baseUrl = this.options.baseUrl ?? pageUrl
-
-      if (baseUrl === undefined) throw new Error('MapStyleSource: pass `baseUrl` with a style object outside a browser page.')
-
-      return { style, baseUrl }
-    }
-
-    const url = /^[a-z][a-z0-9+.-]*:/i.test(style) ? style : new URL(style, pageUrl).href
-    const answer = await this.resolveResource({ url, kind: 'Style', headers: {} })
-
-    if ('data' in answer) {
-      if (answer.data === null) throw new Error(`MapStyleSource: the protocol loader found no style at ${url}.`)
-
-      return { style: JSON.parse(new TextDecoder().decode(answer.data)), baseUrl: url }
-    }
-
-    if (fetchFunction === undefined) throw new Error('MapStyleSource: no fetch to load the style with.')
-
-    const response = await fetchFunction(answer.url, { headers: answer.headers })
-
-    if (!response.ok) throw new Error(`MapStyleSource: style ${answer.url} answered ${response.status}.`)
-
-    return { style: await response.json(), baseUrl: url }
+  protected resolve(style: string | object, fetchFunction: typeof fetch | undefined): Promise<{ style: unknown; baseUrl: string }> {
+    return loadStyle(style, { baseUrl: this.options.baseUrl, fetchFunction, resolveResource: request => this.resolveResource(request) })
   }
 
   /** Puts the managed layers missing from `next` back, where they were relative to `beforeId`, as they are now. */
   protected withManagedLayers(next: StyleDocument, current: StyleDocument): StyleDocument {
-    for (const { id } of this.managedSources.values()) if (current.sources[id] !== undefined) next.sources[id] = current.sources[id]!
-
-    for (const { id, beforeId } of this.managed.values()) {
-      const layer = current.layers.find(existing => existing.id === id)
-
-      if (layer === undefined || next.layers.some(existing => existing.id === id)) continue
-
-      if (layer.source !== undefined && next.sources[layer.source] === undefined && current.sources[layer.source] !== undefined) {
-        next.sources[layer.source] = current.sources[layer.source]!
-      }
-
-      const position = beforeId === undefined ? -1 : next.layers.findIndex(existing => existing.id === beforeId)
-
-      next.layers.splice(position === -1 ? next.layers.length : position, 0, layer)
-    }
-
-    return next
+    return restoreManagedParts(next, current, this.managedSources.values(), this.managed.values())
   }
 
   /** The source layer a feature's state is keyed by: none for a geojson source (its tiles have one layer). */
@@ -807,62 +579,6 @@ export class MapStyle extends EventDispatcher<MapStyleEventMap> {
   }
 
   protected checkFeature(feature: { source: string; sourceLayer?: string; id?: string | number }, method: string, needsId: boolean): void {
-    if (needsId && (feature.id === undefined || feature.id === null || feature.id === '')) {
-      throw new Error(`MapStyleSource.${method}: the feature needs an \`id\`. Vector tiles without ids need \`promoteId\` on their source.`)
-    }
-
-    if (this.document === null) return
-
-    const source = this.document.sources[feature.source]
-
-    if (source === undefined) {
-      throw new Error(`MapStyleSource.${method}: there is no source "${feature.source}" in the style; use a source id from getStyle().sources.`)
-    }
-
-    if (source.type === 'vector' && feature.sourceLayer === undefined) {
-      throw new Error(`MapStyleSource.${method}: source "${feature.source}" is a vector source; pass \`sourceLayer\` too.`)
-    }
-  }
-
-  protected emit(change: MapStyleChange): void {
-    this.currentSequence++
-    this.pending.push({ sequence: this.currentSequence, change })
-    this.scheduleFlush()
-  }
-
-  protected queueEvent<T extends keyof MapStyleEventMap>(type: T, event: MapStyleEventMap[T]): void {
-    if (type === 'styledata' && this.pendingEvents.some(pending => pending.type === 'styledata')) return
-
-    this.pendingEvents.push({ type, event })
-    this.scheduleFlush()
-  }
-
-  protected scheduleFlush(): void {
-    if (this.flushScheduled) return
-
-    this.flushScheduled = true
-    queueMicrotask(() => this.flush())
-  }
-
-  protected flush(): void {
-    this.flushScheduled = false
-    const changes = this.pending
-    const events = this.pendingEvents
-
-    this.pending = []
-    this.pendingEvents = []
-    if (changes.length > 0) for (const listener of [...this.listeners]) listener(changes)
-
-    for (const { type, event } of events) {
-      if (type === 'error' && !this.hasListeners('error')) console.warn((event as MapStyleEventMap['error']).error.message)
-
-      this.dispatchEvent({ type, ...event } as never)
-    }
-  }
-
-  protected hasListeners(type: keyof MapStyleEventMap): boolean {
-    const listeners = (this as unknown as { _listeners?: Record<string, unknown[]> })._listeners
-
-    return (listeners?.[type]?.length ?? 0) > 0
+    checkFeatureIdentifier(this.document, feature, method, needsId)
   }
 }
