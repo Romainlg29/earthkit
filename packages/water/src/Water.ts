@@ -29,6 +29,7 @@ import { WaveProbePool } from './waves/WaveProbePool.js'
 import { earthCenteredFromGeographic, WaveSurface, type WaveSurfaceNodes } from './waves/WaveSurface.js'
 import { WATER_PRESETS, type WaterPreset } from './presets.js'
 
+/** The sea's settings, all optional over a preset: wind, optics, waves, swell, surf and look. Changing them updates uniforms only. */
 export interface WaterSettings {
   /** The starting point: a physical sea (`'calm'`, `'breeze'`, `'open-ocean'`, `'storm'`, `'coastal'`) or `'map'`. Default: `'breeze'`. */
   preset?: WaterPreset
@@ -146,6 +147,7 @@ export interface WaterSettings {
   surfDirectionDegrees?: number
 }
 
+/** What `new Water(options)` takes: the settings plus the plugin's name, quality and bathymetry. */
 export interface WaterOptions extends WaterSettings {
   /** Unique on an earth, as every plugin's, and the terrain shading's name. Default: `'water'`. */
   name?: string
@@ -217,6 +219,15 @@ const ADAPTIVE_SETTLE_SECONDS = 10
  * Whether the renderer draws in software, on the CPU (SwiftShader, llvmpipe, Microsoft's Basic Render Driver, a
  * WebGPU fallback adapter): a device without a usable GPU, where only the `'minimal'` sea keeps a frame rate. False
  * when it cannot tell.
+ *
+ * @example
+ * ```ts
+ * import { isSoftwareRenderer } from '@earthkit/water'
+ * import type { WebGPURenderer } from 'three/webgpu'
+ *
+ * declare const renderer: WebGPURenderer
+ * const quality = isSoftwareRenderer(renderer) ? 'minimal' : 'high'
+ * ```
  */
 export const isSoftwareRenderer = (renderer: WebGPURenderer): boolean => {
   const backend = renderer.backend as { device?: { adapterInfo?: { isFallbackAdapter?: boolean; vendor?: string; architecture?: string; description?: string } }; gl?: WebGL2RenderingContext } | undefined
@@ -234,7 +245,16 @@ export const isSoftwareRenderer = (renderer: WebGPURenderer): boolean => {
 
 const SOFTWARE_RENDERER = /swiftshader|llvmpipe|softpipe|software|basic render/i
 
-/** `'low'` on a touch screen (a coarse pointer, as phones and tablets have), `'high'` otherwise or without a window. */
+/**
+ * `'low'` on a touch screen (a coarse pointer, as phones and tablets have), `'high'` otherwise or without a window.
+ *
+ * @example
+ * ```ts
+ * import { detectWaterQuality, Water } from '@earthkit/water'
+ *
+ * const water = new Water({ preset: 'breeze', quality: detectWaterQuality() })
+ * ```
+ */
 export const detectWaterQuality = (): WaterQuality => {
   const query = (globalThis as { matchMedia?: (query: string) => { matches: boolean } }).matchMedia
   return typeof query === 'function' && query('(pointer: coarse)').matches ? 'low' : 'high'
@@ -339,6 +359,15 @@ const DIRECT_SUN_SHARE_WITHOUT_SKY = 0.8
  * - On the flat map the sea takes a map colour, as the terrain is drawn unlit there.
  *
  * Changing the settings (`setSettings`) updates uniforms only: no shader rebuild, no tile reload.
+ *
+ * @example
+ * ```ts
+ * import { Water } from '@earthkit/water'
+ *
+ * const water = new Water({ preset: 'open-ocean', waves: true })
+ * earth.addPlugin(water)
+ * water.setSettings({ ...water.settings, windSpeedMetersPerSecond: 15 })
+ * ```
  */
 export class Water implements StatefulPlugin<WaterSnapshot> {
   readonly name: string
@@ -543,7 +572,14 @@ export class Water implements StatefulPlugin<WaterSnapshot> {
   /**
    * Turns one of the sea's parts on or off over what the settings say, until `null` gives it back to them: what
    * `<WaterWaves>`, `<WaterWaveMesh>` and `<WaterSeafloor>` do while mounted. `setSettings` keeps it.
-   * @example water.setFeature('waves', true)
+   *
+   * @example
+   * ```ts
+   * import { Water } from '@earthkit/water'
+   *
+   * const water = new Water({ preset: 'breeze' })
+   * water.setFeature('waves', true)
+   * ```
    */
   setFeature(feature: WaterFeature, enabled: boolean | null): void {
     const previous = this.featureOverrides[feature]
@@ -1110,7 +1146,16 @@ const resolveSwell = (swell: WaterSwell | null, windDirectionDegrees: number): S
   return { heightMeters: swell.heightMeters, periodSeconds, directionDegrees }
 }
 
-/** The settings resolved over their preset. Throws, stating the fix, on a value out of range. */
+/**
+ * The settings resolved over their preset. Throws, stating the fix, on a value out of range.
+ *
+ * @example
+ * ```ts
+ * import { resolveWaterState } from '@earthkit/water'
+ *
+ * const state = resolveWaterState({ preset: 'storm', windSpeedMetersPerSecond: 25 })
+ * ```
+ */
 export const resolveState = (settings: WaterSettings): WaterState => {
   const presetName = settings.preset ?? 'breeze'
   if (!Object.hasOwn(WATER_PRESETS, presetName)) {

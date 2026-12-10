@@ -114,8 +114,8 @@ export interface ScatterSettings {
   variant: ScatterExpression | null
   /**
    * Numbers per object for the material, by name, each an expression evaluated per object (at most 4): a colour shift, an
-   * age, a wind phase. The material reads each with `scatterAttribute(name)` (a float). Default: none.
-   * @example { hue: ['random'], dryness: ['interpolate', ['linear'], ['slope'], 0, 0, 35, 1] }
+   * age, a wind phase. The material reads each with `scatterAttribute(name)` (a float). Default: none. For example
+   * `{ hue: ['random'], dryness: ['interpolate', ['linear'], ['slope'], 0, 0, 35, 1] }`.
    */
   attributes: Readonly<Record<string, ScatterExpression>>
   /** Changes every random choice: two scatters with the same settings and different seeds place different objects. Default: 1. */
@@ -230,6 +230,7 @@ export interface ScatterAvoidance {
   distanceMeters?: number
 }
 
+/** What a `Scatter` is made from: the geometry to scatter, its material and any of the `ScatterSettings`. */
 export interface ScatterOptions extends Partial<ScatterSettings> {
   /** The plugin's name, unique on an earth: give each scatter its own. Default: `'@earthkit/scatter'`, then numbered. */
   name?: string
@@ -275,8 +276,8 @@ export interface ScatterOptions extends Partial<ScatterSettings> {
    * Simpler versions of the object for objects farther from the camera, each from its own distance, in increasing order
    * (for several geometries, an array per geometry, or null for one without). Each object switches at its own
    * distance, crossfaded over `levelOfDetailCrossfade`, so a tile near a switch draws both levels (one more draw call per
-   * level a tile reaches). Default: none (the object at every distance).
-   * @example [{ distanceMeters: 150, geometry: lowTree }, { distanceMeters: 600, geometry: crossedCards, material: cardMaterial }]
+   * level a tile reaches). Default: none (the object at every distance). For example
+   * `[{ distanceMeters: 150, geometry: lowTree }, { distanceMeters: 600, geometry: crossedCards, material: cardMaterial }]`.
    */
   levelsOfDetail?: readonly ScatterLevelOfDetail[] | readonly (readonly ScatterLevelOfDetail[] | null)[] | null
   /**
@@ -372,6 +373,14 @@ export { scatterAttributeName }
 /**
  * Reads the scatter's number `name` per object (`attributes`) in a material's nodes, as a float: such as
  * `material.colorNode = mix(leaves, autumn, scatterAttribute('hue'))`. Each object's value is fixed where it stands.
+ * @example
+ * import { scatterAttribute } from '@earthkit/scatter'
+ * import { color, mix } from 'three/tsl'
+ * import { MeshStandardNodeMaterial } from 'three/webgpu'
+ *
+ * // The scatter declares `attributes: { hue: ['random'] }`.
+ * const material = new MeshStandardNodeMaterial()
+ * material.colorNode = mix(color('#4f7a3a'), color('#b5651d'), scatterAttribute('hue'))
  */
 export const scatterAttribute = (name: string): Node<'float'> => {
   return attribute(scatterAttributeName(name), 'float') as unknown as Node<'float'>
@@ -619,6 +628,12 @@ class SharedPlacementWorker {
 /**
  * Starts the scatter worker shipped with the package. Bundlers that do not follow `new Worker(new URL(…, import.meta.url))`
  * can pass their own factory as `createWorker`.
+ * @example
+ * import { createScatterWorker, Scatter } from '@earthkit/scatter'
+ * import { ConeGeometry } from 'three'
+ *
+ * const trees = new Scatter({ geometry: new ConeGeometry(2, 8, 6).translate(0, 4, 0), createWorker: createScatterWorker })
+ * earth.addPlugin(trees)
  */
 export const createScatterWorker = (): Worker => {
   // The build rewrites this path to the bundled worker (dist/scatter-worker.js).
@@ -635,10 +650,15 @@ export const createScatterWorker = (): Worker => {
  * own distance. Tiles out of view are culled with the terrain. Objects follow the terrain's exaggeration, and are hidden
  * on the flat map.
  *
- * ```ts
+ * @example
+ * import { Scatter } from '@earthkit/scatter'
+ * import { ConeGeometry } from 'three'
+ * import { MeshStandardNodeMaterial } from 'three/webgpu'
+ *
+ * const treeGeometry = new ConeGeometry(2, 8, 6).translate(0, 4, 0)
+ * const treeMaterial = new MeshStandardNodeMaterial({ color: '#2d5a32', roughness: 0.9 })
  * const trees = new Scatter({ geometry: treeGeometry, material: treeMaterial, density: 0.9, slopeDegrees: [0, 30] })
  * earth.addPlugin(trees)
- * ```
  */
 export class Scatter implements EarthPlugin {
   readonly name: string
@@ -1759,7 +1779,14 @@ const DEFAULT_SETTINGS: Readonly<ScatterSettings> = {
   gpuCulling: true,
 }
 
-/** The defaults overridden by `settings`, checked: errors name the setting and the fix. */
+/**
+ * The defaults overridden by `settings`, checked: errors name the setting and the fix.
+ * @example
+ * import { resolveScatterSettings } from '@earthkit/scatter'
+ *
+ * const settings = resolveScatterSettings({ spacingMeters: 10, slopeDegrees: [0, 25] })
+ * console.log(settings.density) // 0.75, the default
+ */
 export const resolveScatterSettings = (settings: Partial<ScatterSettings>): ScatterSettings => {
   const defined = Object.fromEntries(Object.entries(settings).filter(([, value]) => value !== undefined)) as Partial<ScatterSettings>
   const resolved: ScatterSettings = { ...DEFAULT_SETTINGS, ...defined }

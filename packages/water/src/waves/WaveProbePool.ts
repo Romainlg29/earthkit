@@ -15,6 +15,15 @@ export const WAVE_PROBE_ITERATIONS = 3
 /**
  * Ranges of slots in one buffer: first fit over the freed ranges, else at the end. A live range never moves, so a
  * reading in flight still finds its probe's slots; freed neighbours merge, and a range freed at the end shortens it.
+ * @example
+ * import { WaveProbeSlots } from '@earthkit/water'
+ *
+ * const slots = new WaveProbeSlots()
+ * const first = slots.allocate(4)
+ * const second = slots.allocate(16)
+ * // The freed range is reused first.
+ * slots.free(first, 4)
+ * const reused = slots.allocate(2)
  */
 export class WaveProbeSlots {
   /** One past the last slot in use. */
@@ -90,6 +99,16 @@ interface PoolResources {
  * The probes of one sea in one pair of buffers: each probe holds a slice of slots, and one dispatch and one read-back a
  * frame serve them all, however many boats float. At most one reading is in flight; it lands for every probe at once.
  * `Water` owns one; a probe made on its own makes its own.
+ * @example
+ * import { Water, WaveProbe, WaveProbePool } from '@earthkit/water'
+ *
+ * const water = new Water({ preset: 'open-ocean', waves: true, waveMesh: true })
+ * earth.addPlugin(water)
+ *
+ * // `Water` owns one pool for all its probes; a pool of your own serves probes made with it.
+ * const pool = new WaveProbePool(water.waveSurface, water.waveMesh)
+ * const probe = new WaveProbe(water.waveSurface, water.waveMesh, { capacity: 4 }, undefined, pool)
+ * probe.setPoints([[0.19, 49.71]])
  */
 export class WaveProbePool {
   protected readonly surface: WaveSurface

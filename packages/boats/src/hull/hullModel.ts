@@ -50,17 +50,38 @@ export const BOAT_BOW_FOAM = 0.35
 /** Speeds over which the propeller wash and the stern's turbulence start to whiten the water, m/s. */
 export const BOAT_STERN_FOAM_SPEEDS = [0.5, 2.5] as const
 
-/** How long a hull of a length takes to follow the sea unless told otherwise, seconds: 0.35 s at 11 m, as √(length / 11). */
+/**
+ * How long a hull of a length takes to follow the sea unless told otherwise, seconds: 0.35 s at 11 m, as √(length / 11).
+ *
+ * @example
+ * import { boatResponseSeconds } from '@earthkit/boats/hull'
+ *
+ * const responseSeconds = boatResponseSeconds(24)
+ */
 export const boatResponseSeconds = (lengthMeters: number): number => {
   return 0.35 * Math.sqrt(lengthMeters / 11)
 }
 
-/** Speed over √(g × length): the hull's speed in units of its own wave's, which sets the wake's shape. */
+/**
+ * Speed over √(g × length): the hull's speed in units of its own wave's, which sets the wake's shape.
+ *
+ * @example
+ * import { froudeNumber } from '@earthkit/boats/hull'
+ *
+ * const froude = froudeNumber(6, 12)
+ */
 export const froudeNumber = (speedMetersPerSecond: number, lengthMeters: number): number => {
   return Math.abs(speedMetersPerSecond) / Math.sqrt(WAVE_INTERACTION_GRAVITY * lengthMeters)
 }
 
-/** How far a hull planes at a Froude number, 0 (displacement) to 1 (planing in full). */
+/**
+ * How far a hull planes at a Froude number, 0 (displacement) to 1 (planing in full).
+ *
+ * @example
+ * import { froudeNumber, planingShare } from '@earthkit/boats/hull'
+ *
+ * const planing = planingShare(froudeNumber(12, 12))
+ */
 export const planingShare = (froude: number): number => {
   return smoothstep(BOAT_PLANING_FROUDE_NUMBERS[0], BOAT_PLANING_FROUDE_NUMBERS[1], froude)
 }
@@ -69,6 +90,12 @@ export const planingShare = (froude: number): number => {
  * What the hull presses: an ellipse over its waterline whose pressure (peak at the centre, (1 - r²)² across, as the water
  * package presses it) carries the weight of the water it displaces, ρ g × block coefficient × length × beam × draft.
  * Planing, it rides on its aft part: the patch shortens aft and presses harder, the weight the same.
+ *
+ * @example
+ * import { hullPressurePatch } from '@earthkit/boats/hull'
+ *
+ * const patch = hullPressurePatch({ lengthMeters: 12, beamMeters: 4, draftMeters: 0.6 }, 6)
+ * console.log(patch.pressurePascals)
  */
 export const hullPressurePatch = (shape: HullShape, speedMetersPerSecond: number): HullPatch => {
   const { lengthMeters, beamMeters, draftMeters, blockCoefficient = BOAT_BLOCK_COEFFICIENT } = shape
@@ -84,6 +111,12 @@ export const hullPressurePatch = (shape: HullShape, speedMetersPerSecond: number
 /**
  * The turbulent wake and propeller wash behind the stern: a patch a beam long right astern that whitens the water the
  * boat leaves to `BOAT_STERN_FOAM` (as it passes, its foam per second times the time it takes to pass a point).
+ *
+ * @example
+ * import { sternFoamPatch } from '@earthkit/boats/hull'
+ *
+ * const patch = sternFoamPatch({ lengthMeters: 12, beamMeters: 4, draftMeters: 0.6 }, 6)
+ * console.log(patch.foamPerSecond)
  */
 export const sternFoamPatch = (shape: HullShape, speedMetersPerSecond: number): HullPatch => {
   const { lengthMeters, beamMeters } = shape
@@ -96,6 +129,12 @@ export const sternFoamPatch = (shape: HullShape, speedMetersPerSecond: number): 
 /**
  * The breaking bow wave: a patch along the bows from the stem (`stemForwardMeters` ahead of the hull's centre, its waterline's;
  * default half its length), a little wider than the beam, whiter as the hull speeds up.
+ *
+ * @example
+ * import { bowFoamPatch } from '@earthkit/boats/hull'
+ *
+ * const patch = bowFoamPatch({ lengthMeters: 12, beamMeters: 4, draftMeters: 0.6 }, 6)
+ * console.log(patch.foamPerSecond)
  */
 export const bowFoamPatch = (shape: HullShape, speedMetersPerSecond: number, stemForwardMeters = shape.lengthMeters / 2): HullPatch => {
   const { lengthMeters, beamMeters } = shape
@@ -108,6 +147,12 @@ export const bowFoamPatch = (shape: HullShape, speedMetersPerSecond: number, ste
 /**
  * How far a patch presses the water down at a point `forwardMeters` ahead and `starboardMeters` to starboard of the
  * hull's centre where it stands still, as a share of its peak: its weight there.
+ *
+ * @example
+ * import { hullPressurePatch, patchWeightAt } from '@earthkit/boats/hull'
+ *
+ * const patch = hullPressurePatch({ lengthMeters: 12, beamMeters: 4, draftMeters: 0.6 }, 0)
+ * const weight = patchWeightAt(patch, 0, 0)
  */
 export const patchWeightAt = (patch: HullPatch, forwardMeters: number, starboardMeters: number): number => {
   return pressureWeight(forwardMeters - patch.forwardMeters, starboardMeters, patch.lengthMeters / 2, patch.widthMeters / 2, numberInteractionArithmetic)
@@ -126,6 +171,12 @@ const curvatureRadii = (latitudeDegrees: number): { meridianRadius: number; para
 /**
  * A point `forwardMeters` along a heading (degrees clockwise from north) and `starboardMeters` to its right of a
  * geographic point, with the WGS84 ellipsoid's radii of curvature there: exact enough within a few kilometres.
+ *
+ * @example
+ * import { offsetGeographic } from '@earthkit/boats/hull'
+ *
+ * // 100 m ahead of a boat heading east.
+ * const ahead = offsetGeographic(0.19, 49.7, 90, 100)
  */
 export const offsetGeographic = (longitudeDegrees: number, latitudeDegrees: number, headingDegrees: number, forwardMeters: number, starboardMeters = 0): { longitudeDegrees: number; latitudeDegrees: number } => {
   const heading = (headingDegrees * Math.PI) / 180
@@ -138,7 +189,14 @@ export const offsetGeographic = (longitudeDegrees: number, latitudeDegrees: numb
   }
 }
 
-/** How far east and north of a geographic point another lies, metres, with the WGS84 radii there: within a few kilometres. */
+/**
+ * How far east and north of a geographic point another lies, metres, with the WGS84 radii there: within a few kilometres.
+ *
+ * @example
+ * import { geographicOffsetMeters } from '@earthkit/boats/hull'
+ *
+ * const { eastMeters, northMeters } = geographicOffsetMeters(0.19, 49.7, 0.2, 49.71)
+ */
 export const geographicOffsetMeters = (fromLongitudeDegrees: number, fromLatitudeDegrees: number, longitudeDegrees: number, latitudeDegrees: number): { eastMeters: number; northMeters: number } => {
   const { meridianRadius, parallelRadius } = curvatureRadii(fromLatitudeDegrees)
   // The shorter way round the antimeridian.
@@ -149,6 +207,15 @@ export const geographicOffsetMeters = (fromLongitudeDegrees: number, fromLatitud
   }
 }
 
+/**
+ * Internal: the smooth 0 to 1 ramp between two edges (0 below the first, 1 above the second) the hull model blends its Froude-number thresholds with.
+ *
+ * @example
+ * // no-check
+ * import { smoothstep } from './hull/hullModel.js'
+ *
+ * const share = smoothstep(0.25, 0.45, 0.35)
+ */
 export const smoothstep = (edge0: number, edge1: number, value: number): number => {
   const t = Math.min(Math.max((value - edge0) / (edge1 - edge0), 0), 1)
   return t * t * (3 - 2 * t)

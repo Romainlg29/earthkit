@@ -13,6 +13,7 @@ export type WeatherPrecipitation = 'none' | PrecipitationKind
 /** The rate each kind of precipitation takes when a preset that has none is given one, mm/h: moderate. */
 export const PRECIPITATION_DEFAULT_MILLIMETERS_PER_HOUR: Readonly<Record<PrecipitationKind, number>> = { rain: 4, snow: 1.5 }
 
+/** What the weather takes: a preset and any setting to override it; every setting left out takes the preset's value. */
 export interface WeatherSettings {
   /** The starting point: `'clear'`, `'fair'`, `'hazy'`, `'overcast'`, `'storm'`, `'rain'`, `'snow'` or `'foggy'`. Default: `'fair'`. */
   preset?: WeatherPreset
@@ -126,6 +127,11 @@ export const CLOUD_WIND_FACTOR = 2
 /**
  * How thick and grey clouds are for a cloud cover: scattered fair-weather cumulus are thin (0.7 at no cover), an overcast
  * deck or a storm's clouds hold several times more water (1.7 at full cover). 1, the clouds' default, at 0.3.
+ *
+ * @example
+ * import { cloudDensityScaleForCover } from '@earthkit/weather'
+ *
+ * const densityScale = cloudDensityScaleForCover(0.9)
  */
 export const cloudDensityScaleForCover = (cloudCover: number): number => {
   return 0.7 + cloudCover
@@ -147,6 +153,7 @@ export interface WeatherWaterSettings {
   cloudCover: number
 }
 
+/** Options of `Weather.driveWater` and `waterSettingsForWeather`. */
 export interface WeatherWaterOptions {
   /**
    * Whether a cloud layer shades the sea (`@earthkit/clouds` with `shadows`, its default): then the sea's own `cloudCover`
@@ -164,7 +171,15 @@ export interface WeatherTarget<Settings extends object> {
 
 const inRange = (value: number, minimum: number, maximum: number): boolean => Number.isFinite(value) && value >= minimum && value <= maximum
 
-/** Resolves settings against their preset, throwing an error that states the fix on a value out of range. */
+/**
+ * Resolves settings against their preset, throwing an error that states the fix on a value out of range.
+ *
+ * @example
+ * import { resolveWeatherState } from '@earthkit/weather'
+ *
+ * const state = resolveWeatherState({ preset: 'storm', windSpeedMetersPerSecond: 25 })
+ * console.log(state.cloudCover, state.precipitation)
+ */
 export const resolveWeatherState = (settings: WeatherSettings = {}): WeatherState => {
   const preset = settings.preset ?? 'fair'
   if (!Object.hasOwn(WEATHER_PRESETS, preset)) {
@@ -223,6 +238,13 @@ const precipitationRate = (precipitation: WeatherPrecipitation, rate: number | u
 /**
  * The clouds' settings for a weather: its cover, density and heights, and its wind at their height. The clouds drift east
  * or west only, so the wind's eastward part carries them (none in a north or south wind).
+ *
+ * @example
+ * import { Clouds } from '@earthkit/clouds'
+ * import { cloudSettingsForWeather, resolveWeatherState } from '@earthkit/weather'
+ *
+ * const clouds = new Clouds()
+ * clouds.setSettings({ ...clouds.settings, ...cloudSettingsForWeather(resolveWeatherState({ preset: 'overcast' })) })
  */
 export const cloudSettingsForWeather = (state: WeatherState): WeatherCloudSettings => {
   // The wind blows from windDirectionDegrees: from the west (270) it carries the clouds east.
@@ -242,6 +264,11 @@ export const cloudSettingsForWeather = (state: WeatherState): WeatherCloudSettin
  * skylight take an overcast's diffuse light, and storms darken. Only for a scene with no cloud layer (or one that does not
  * set it): `@earthkit/clouds` drives `sunOcclusion` itself while installed, from the clouds over the camera, unless
  * given `overcast: false`.
+ *
+ * @example
+ * import { resolveWeatherState, sunOcclusionForWeather } from '@earthkit/weather'
+ *
+ * const occlusion = sunOcclusionForWeather(resolveWeatherState({ preset: 'overcast' }))
  */
 export const sunOcclusionForWeather = (state: WeatherState): number => {
   return state.cloudCover
@@ -252,7 +279,14 @@ export interface WeatherAtmosphereTarget {
   sunOcclusion: number
 }
 
-/** The sea's settings for a weather: its wind (waves, gloss, whitecaps and foam), and its cloud cover unless clouds shade it. */
+/**
+ * The sea's settings for a weather: its wind (waves, gloss, whitecaps and foam), and its cloud cover unless clouds shade it.
+ *
+ * @example
+ * import { resolveWeatherState, waterSettingsForWeather } from '@earthkit/weather'
+ *
+ * const settings = waterSettingsForWeather(resolveWeatherState({ preset: 'storm' }), { cloudShadows: false })
+ */
 export const waterSettingsForWeather = (state: WeatherState, { cloudShadows = true }: WeatherWaterOptions = {}): WeatherWaterSettings => {
   return {
     windSpeedMetersPerSecond: state.windSpeedMetersPerSecond,
@@ -267,6 +301,12 @@ export const waterSettingsForWeather = (state: WeatherState, { cloudShadows = tr
  * in React): its lookup textures load aside while the old sky stays, then swap in; no shader compiles.
  *
  * @param overrides Other fields, as for `fromAerosol`.
+ *
+ * @example
+ * import { Atmosphere } from '@earthkit/globe'
+ * import { atmosphereParametersForWeather, resolveWeatherState } from '@earthkit/weather'
+ *
+ * const atmosphere = new Atmosphere({ parameters: atmosphereParametersForWeather(resolveWeatherState({ preset: 'hazy' })) })
  */
 export const atmosphereParametersForWeather = (state: WeatherState, overrides?: AtmosphereParametersOverrides): AtmosphereParameters => {
   return AtmosphereParameters.fromAerosol(state.aerosol, state.visibilityMeters, overrides)
@@ -275,7 +315,15 @@ export const atmosphereParametersForWeather = (state: WeatherState, overrides?: 
 /** The weather's settings for the `Precipitation` effect: what falls and how hard, the wind, and the clouds' base as its ceiling. */
 export type WeatherPrecipitationSettings = Required<Omit<PrecipitationSettings, 'intensity'>>
 
-/** The `Precipitation` effect's settings for a weather (a rate of 0 when nothing falls, which stands its pass by). */
+/**
+ * The `Precipitation` effect's settings for a weather (a rate of 0 when nothing falls, which stands its pass by).
+ *
+ * @example
+ * import { Precipitation } from '@earthkit/weather/effects'
+ * import { precipitationSettingsForWeather, resolveWeatherState } from '@earthkit/weather'
+ *
+ * const precipitation = new Precipitation(precipitationSettingsForWeather(resolveWeatherState({ preset: 'rain' })))
+ */
 export const precipitationSettingsForWeather = (state: WeatherState): WeatherPrecipitationSettings => {
   return {
     kind: state.precipitation === 'none' ? 'rain' : state.precipitation,
@@ -289,7 +337,15 @@ export const precipitationSettingsForWeather = (state: WeatherState): WeatherPre
 /** The weather's settings for the `Lightning` effect. */
 export type WeatherLightningSettings = Required<Pick<LightningSettings, 'flashesPerMinute'>>
 
-/** The `Lightning` effect's settings for a weather (0 flashes when it has none, which stands its pass by). */
+/**
+ * The `Lightning` effect's settings for a weather (0 flashes when it has none, which stands its pass by).
+ *
+ * @example
+ * import { Lightning } from '@earthkit/weather/effects'
+ * import { lightningSettingsForWeather, resolveWeatherState } from '@earthkit/weather'
+ *
+ * const lightning = new Lightning(lightningSettingsForWeather(resolveWeatherState({ preset: 'storm' })))
+ */
 export const lightningSettingsForWeather = (state: WeatherState): WeatherLightningSettings => {
   return { flashesPerMinute: state.lightningFlashesPerMinute }
 }
@@ -303,13 +359,28 @@ export const LENS_WETNESS_IN_DOWNPOUR = 0.6
 /**
  * The `LensDroplets` effect's settings for a weather: wetter as it rains harder (`precipitationDensity` times
  * `LENS_WETNESS_IN_DOWNPOUR`), dry in snow and dry weather, under the clouds' base.
+ *
+ * @example
+ * import { LensDroplets } from '@earthkit/weather/effects'
+ * import { lensDropletsSettingsForWeather, resolveWeatherState } from '@earthkit/weather'
+ *
+ * const lens = new LensDroplets(lensDropletsSettingsForWeather(resolveWeatherState({ preset: 'rain' })))
  */
 export const lensDropletsSettingsForWeather = (state: WeatherState): WeatherLensDropletsSettings => {
   const amount = state.precipitation === 'rain' ? precipitationDensity('rain', state.precipitationMillimetersPerHour) * LENS_WETNESS_IN_DOWNPOUR : 0
   return { amount, ceilingMeters: state.cloudAltitudeMeters }
 }
 
-/** The atmosphere's height fog for a weather (`Atmosphere.heightFog.set`, or `<AtmosphereHeightFog>`): off at an infinite visibility. */
+/**
+ * The atmosphere's height fog for a weather (`Atmosphere.heightFog.set`, or `<AtmosphereHeightFog>`): off at an infinite visibility.
+ *
+ * @example
+ * import { Atmosphere } from '@earthkit/globe'
+ * import { heightFogForWeather, resolveWeatherState } from '@earthkit/weather'
+ *
+ * const atmosphere = new Atmosphere()
+ * atmosphere.heightFog.set(heightFogForWeather(resolveWeatherState({ preset: 'foggy' })))
+ */
 export const heightFogForWeather = (state: WeatherState): Required<HeightFogOptions> => {
   return { visibilityMeters: state.fogVisibilityMeters, altitudeMeters: state.fogAltitudeMeters, scaleHeightMeters: state.fogScaleHeightMeters }
 }
@@ -328,6 +399,11 @@ export interface WeatherHeightFogTarget {
 /**
  * Changes exactly when the weather's haze does. The haze applies live (`Weather.driveHaze`, `<WeatherProvider>`):
  * no `key` is needed for it.
+ *
+ * @example
+ * import { atmosphereKeyForWeather, resolveWeatherState } from '@earthkit/weather'
+ *
+ * const key = atmosphereKeyForWeather(resolveWeatherState({ preset: 'hazy' }))
  */
 export const atmosphereKeyForWeather = (state: WeatherState): string => {
   return `${state.aerosol}:${state.visibilityMeters}`
@@ -340,15 +416,23 @@ export const atmosphereKeyForWeather = (state: WeatherState): string => {
  * and an atmosphere's fog (`driveHeightFog`) and haze (`driveHaze`: its lookup textures load again, no shader compiles),
  * live, and makes the atmosphere's parameters (`createAtmosphereParameters`), which a new `Atmosphere` takes.
  *
- * ```ts
+ * @example
+ * import { Clouds } from '@earthkit/clouds'
+ * import { Atmosphere } from '@earthkit/globe'
+ * import { Water } from '@earthkit/water'
+ * import { Weather } from '@earthkit/weather'
+ *
  * const weather = new Weather({ preset: 'overcast' })
  * const atmosphere = new Atmosphere({ parameters: weather.createAtmosphereParameters() })
+ * const clouds = new Clouds()
+ * const water = new Water({ preset: 'open-ocean' })
+ * earth.addPlugin(clouds)
+ * earth.addPlugin(water)
  * weather.driveClouds(clouds)
  * weather.driveWater(water)
  * weather.driveHeightFog(atmosphere)
  * weather.driveHaze(atmosphere)
  * weather.setSettings({ ...weather.settings, windSpeedMetersPerSecond: 14 }) // the clouds and the sea follow
- * ```
  */
 export class Weather {
   protected settingsValue: WeatherSettings

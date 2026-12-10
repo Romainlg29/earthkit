@@ -64,13 +64,25 @@ export const PRECIPITATION_APPEARANCES: Readonly<Record<PrecipitationKind, Reado
 /**
  * The share of the places a drop or flake can be that hold one at a rate: half at `halfDensityMillimetersPerHour`, nearing
  * all in a downpour.
+ *
+ * @example
+ * import { precipitationDensity } from '@earthkit/weather'
+ *
+ * const share = precipitationDensity('rain', 4)
  */
 export const precipitationDensity = (kind: PrecipitationKind, millimetersPerHour: number): number => {
   const half = PRECIPITATION_APPEARANCES[kind].halfDensityMillimetersPerHour
   return millimetersPerHour <= 0 ? 0 : millimetersPerHour / (millimetersPerHour + half)
 }
 
-/** Resolves settings against the defaults, throwing an error that states the fix on a value out of range. */
+/**
+ * Resolves settings against the defaults, throwing an error that states the fix on a value out of range.
+ *
+ * @example
+ * import { resolvePrecipitationSettings } from '@earthkit/weather'
+ *
+ * const settings = resolvePrecipitationSettings({ kind: 'snow', millimetersPerHour: 1.5 })
+ */
 export const resolvePrecipitationSettings = (settings: PrecipitationSettings = {}): Required<PrecipitationSettings> => {
   const resolved = { ...PRECIPITATION_DEFAULTS, ...withoutUndefined(settings) }
   if (!Object.hasOwn(PRECIPITATION_APPEARANCES, resolved.kind)) throw new Error(`Precipitation: unknown kind '${String(resolved.kind)}'; use 'rain' or 'snow'.`)
@@ -86,7 +98,13 @@ export const resolvePrecipitationSettings = (settings: PrecipitationSettings = {
   return resolved
 }
 
-/** The settings without the keys set to undefined, so that spreading them leaves the values they would override. */
+/**
+ * Internal: the settings without the keys set to undefined, so that spreading them leaves the values they would override.
+ *
+ * @example
+ * // no-check
+ * // Usage sketch: const resolved = { ...DEFAULTS, ...withoutUndefined(settings) }
+ */
 export const withoutUndefined = <T extends object>(settings: T): Partial<T> => {
   return Object.fromEntries(Object.entries(settings).filter(([, value]) => value !== undefined)) as Partial<T>
 }

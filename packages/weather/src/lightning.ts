@@ -13,7 +13,14 @@ export interface LightningSettings {
 /** The settings a `Lightning` effect starts from. */
 export const LIGHTNING_DEFAULTS: Readonly<Required<LightningSettings>> = { flashesPerMinute: 4, intensity: 1, seed: 1 }
 
-/** Resolves settings against the defaults, throwing an error that states the fix on a value out of range. */
+/**
+ * Resolves settings against the defaults, throwing an error that states the fix on a value out of range.
+ *
+ * @example
+ * import { resolveLightningSettings } from '@earthkit/weather'
+ *
+ * const settings = resolveLightningSettings({ flashesPerMinute: 8, seed: 3 })
+ */
 export const resolveLightningSettings = (settings: LightningSettings = {}): Required<LightningSettings> => {
   const resolved = { ...LIGHTNING_DEFAULTS, ...withoutUndefined(settings) }
   if (!(Number.isFinite(resolved.flashesPerMinute) && resolved.flashesPerMinute >= 0 && resolved.flashesPerMinute <= 60)) {
@@ -38,6 +45,13 @@ const MINIMUM_FLASH_GAP_SECONDS = 1
 /**
  * The flashes of a storm, in order, from a seed: they come at random (a Poisson process at `flashesPerMinute`), each with
  * two to four strokes within half a second. The same seed and rate give the same storm.
+ *
+ * @example
+ * import { LightningSchedule } from '@earthkit/weather'
+ *
+ * const schedule = new LightningSchedule(6, 1)
+ * const flash = schedule.next()
+ * console.log(flash.startSeconds, flash.azimuthDegrees)
  */
 export class LightningSchedule {
   protected state: number
@@ -80,7 +94,15 @@ export class LightningSchedule {
   }
 }
 
-/** How bright a flash is at a time after it starts, 0 to 1: each stroke flares and fades over about 60 milliseconds. */
+/**
+ * How bright a flash is at a time after it starts, 0 to 1: each stroke flares and fades over about 60 milliseconds.
+ *
+ * @example
+ * import { LightningSchedule, lightningBrightness } from '@earthkit/weather'
+ *
+ * const flash = new LightningSchedule(6, 1).next()
+ * const brightness = lightningBrightness(flash, 0.05)
+ */
 export const lightningBrightness = (flash: LightningFlash, secondsSinceStart: number): number => {
   let brightness = 0
   for (const stroke of flash.strokeSeconds) {

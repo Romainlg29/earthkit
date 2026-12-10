@@ -25,14 +25,27 @@ export interface CloudLayerRegistry {
 
 export const WeatherContext = createContext<WeatherContextValue | null>(null)
 
-/** The weather around a component; throws, stating the fix, outside `<WeatherProvider>`. */
+/**
+ * Internal: the weather around a component; throws, stating the fix, outside `<WeatherProvider>`. `part` names the caller
+ * in the error.
+ *
+ * @example
+ * // no-check
+ * // Usage sketch: const { weather, state } = useWeatherContext('<WeatherClouds>')
+ */
 export const useWeatherContext = (part: string): WeatherContextValue => {
   const value = use(WeatherContext)
   if (value === null) throw new Error(`${part} must sit inside <WeatherProvider>.`)
   return value
 }
 
-/** Creates the registry `<WeatherProvider>` holds. */
+/**
+ * Internal: creates the registry `<WeatherProvider>` holds.
+ *
+ * @example
+ * // no-check
+ * // Usage sketch: const cloudLayers = useInstance(createCloudLayerRegistry, [])
+ */
 export const createCloudLayerRegistry = (): CloudLayerRegistry => {
   const layers = new Set<() => boolean>()
   const listeners = new Set<() => void>()
@@ -58,9 +71,23 @@ export const createCloudLayerRegistry = (): CloudLayerRegistry => {
   }
 }
 
-/** The weather around a component, or null outside a `<WeatherProvider>`: for a component that follows it when there is one. */
+/**
+ * Internal: the weather around a component, or null outside a `<WeatherProvider>`: for a component that follows it when
+ * there is one.
+ *
+ * @example
+ * // no-check
+ * // Usage sketch: const weather = useOptionalWeather() // null outside <WeatherProvider>
+ */
 export const useOptionalWeather = (): WeatherContextValue | null => use(WeatherContext)
 
-/** The props given, without those left undefined, so spreading them over the weather's settings keeps the weather's where none was given. */
+/**
+ * Internal: the props given, without those left undefined, so spreading them over the weather's settings keeps the
+ * weather's where none was given.
+ *
+ * @example
+ * // no-check
+ * // Usage sketch: const followed = { ...settingsFromWeather, ...definedProps(props) }
+ */
 export const definedProps = <Props extends object>(props: Props): Partial<Props> =>
   Object.fromEntries(Object.entries(props).filter(([, value]) => value !== undefined)) as Partial<Props>

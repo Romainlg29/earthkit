@@ -10,6 +10,7 @@ import { LensDroplets as LensDropletsImpl, type LensDropletsOptions } from './Le
 import { Lightning as LightningImpl, type LightningOptions } from './Lightning.js'
 import { Precipitation as PrecipitationImpl, type PrecipitationOptions } from './Precipitation.js'
 
+/** The props of `<Precipitation>`: the `PrecipitationOptions` and a `ref` to the effect. */
 export interface PrecipitationProps extends PrecipitationOptions {
   ref?: Ref<PrecipitationImpl>
 }
@@ -18,16 +19,21 @@ export interface PrecipitationProps extends PrecipitationOptions {
  * Rain or snow around the camera, inside `<RenderPipeline>`: a `Precipitation` effect while mounted. The settings follow the props
  * (uniforms only); `name` and `order` are read once. Inside a `<WeatherProvider>` it follows the weather (rate, kind, wind, ceiling); a prop of its own wins.
  *
- * ```tsx
- * <Earth>
- *   <WeatherProvider preset="rain">
- *     <RenderPipeline>
- *       <Atmosphere />
- *       <Precipitation />
- *     </RenderPipeline>
- *   </WeatherProvider>
- * </Earth>
- * ```
+ * @example
+ * import { Atmosphere, Earth, RenderPipeline } from '@earthkit/globe/react'
+ * import { Precipitation } from '@earthkit/weather/effects/react'
+ * import { WeatherProvider } from '@earthkit/weather/react'
+ *
+ * const View = () => (
+ *   <Earth>
+ *     <WeatherProvider preset="rain">
+ *       <RenderPipeline>
+ *         <Atmosphere />
+ *         <Precipitation />
+ *       </RenderPipeline>
+ *     </WeatherProvider>
+ *   </Earth>
+ * )
  */
 export const Precipitation = ({ ref, name, order, ...settings }: PrecipitationProps) => {
   const weather = useOptionalWeather()
@@ -36,6 +42,7 @@ export const Precipitation = ({ ref, name, order, ...settings }: PrecipitationPr
   return null
 }
 
+/** The props of `<Lightning>`: the `LightningOptions` and a `ref` to the effect. */
 export interface LightningProps extends LightningOptions {
   ref?: Ref<LightningImpl>
 }
@@ -43,6 +50,22 @@ export interface LightningProps extends LightningOptions {
 /**
  * Flashes of lightning in the clouds, inside `<RenderPipeline>`: a `Lightning` effect while mounted. Inside a
  * `<WeatherProvider>` it follows the weather; a prop of its own wins; `name` and `order` are read once.
+ *
+ * @example
+ * import { Atmosphere, Earth, RenderPipeline } from '@earthkit/globe/react'
+ * import { Lightning } from '@earthkit/weather/effects/react'
+ * import { WeatherProvider } from '@earthkit/weather/react'
+ *
+ * const View = () => (
+ *   <Earth>
+ *     <WeatherProvider preset="storm">
+ *       <RenderPipeline>
+ *         <Atmosphere />
+ *         <Lightning flashesPerMinute={8} />
+ *       </RenderPipeline>
+ *     </WeatherProvider>
+ *   </Earth>
+ * )
  */
 export const Lightning = ({ ref, name, order, ...settings }: LightningProps) => {
   const weather = useOptionalWeather()
@@ -51,6 +74,7 @@ export const Lightning = ({ ref, name, order, ...settings }: LightningProps) => 
   return null
 }
 
+/** The props of `<LensDroplets>`: the `LensDropletsOptions` and a `ref` to the effect. */
 export interface LensDropletsProps extends LensDropletsOptions {
   ref?: Ref<LensDropletsImpl>
 }
@@ -58,6 +82,22 @@ export interface LensDropletsProps extends LensDropletsOptions {
 /**
  * Raindrops on the camera's lens, inside `<RenderPipeline>`: a `LensDroplets` effect while mounted. Inside a
  * `<WeatherProvider>` it follows the weather; a prop of its own wins; `name` and `order` are read once.
+ *
+ * @example
+ * import { Atmosphere, Earth, RenderPipeline } from '@earthkit/globe/react'
+ * import { LensDroplets } from '@earthkit/weather/effects/react'
+ * import { WeatherProvider } from '@earthkit/weather/react'
+ *
+ * const View = () => (
+ *   <Earth>
+ *     <WeatherProvider preset="rain">
+ *       <RenderPipeline>
+ *         <Atmosphere />
+ *         <LensDroplets />
+ *       </RenderPipeline>
+ *     </WeatherProvider>
+ *   </Earth>
+ * )
  */
 export const LensDroplets = ({ ref, name, order, ...settings }: LensDropletsProps) => {
   const weather = useOptionalWeather()

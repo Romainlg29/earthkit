@@ -71,6 +71,17 @@ const VIEW_MARGIN = 0.86
  * detail given `impostor`; create one yourself to share it between scatters.
  *
  * The colour atlas is half float (8 bytes a pixel), the normals 8-bit, both with mipmaps: about 11 MB at the defaults.
+ * @example
+ * import { Scatter, ScatterImpostor } from '@earthkit/scatter'
+ * import { ConeGeometry } from 'three'
+ * import { MeshStandardNodeMaterial } from 'three/webgpu'
+ *
+ * const geometry = new ConeGeometry(2, 9, 12, 3).translate(0, 4.5, 0)
+ * const material = new MeshStandardNodeMaterial({ color: '#2d5a32' })
+ * // Baked once, shared by scatters; none disposes it.
+ * const impostor = new ScatterImpostor({ geometry, material, framesPerSide: 8, frameSizePixels: 128 })
+ * const trees = new Scatter({ name: 'trees', geometry, material, levelsOfDetail: [{ distanceMeters: 600, impostor }] })
+ * earth.addPlugin(trees)
  */
 export class ScatterImpostor {
   readonly geometry: BufferGeometry
@@ -296,6 +307,12 @@ export class ScatterImpostor {
 /**
  * The direction (unit, y ≥ 0, in the object's frame) a view of the hemi-octahedral grid looks at the object from:
  * the grid's corners lie on the horizon, its centre straight above.
+ * @example
+ * import { viewDirection } from '@earthkit/scatter'
+ * import { Vector3 } from 'three'
+ *
+ * // The view at the centre of an 8 x 8 grid looks from almost straight above.
+ * const direction = viewDirection(3.5, 3.5, 8, new Vector3())
  */
 export const viewDirection = (column: number, row: number, framesPerSide: number, target: Vector3): Vector3 => {
   const u = (column / (framesPerSide - 1)) * 2 - 1
@@ -305,7 +322,14 @@ export const viewDirection = (column: number, row: number, framesPerSide: number
   return target.set(x, 1 - Math.abs(x) - Math.abs(z), z).normalize()
 }
 
-/** The grid position (0 to framesPerSide - 1 on each axis) of a direction (y ≥ 0): the inverse of `viewDirection`. */
+/**
+ * The grid position (0 to framesPerSide - 1 on each axis) of a direction (y ≥ 0): the inverse of `viewDirection`.
+ * @example
+ * import { gridPosition, viewDirection } from '@earthkit/scatter'
+ * import { Vector3 } from 'three'
+ *
+ * const position = gridPosition(viewDirection(2, 5, 8, new Vector3()), 8, { x: 0, y: 0 }) // { x: 2, y: 5 }
+ */
 export const gridPosition = (direction: Vector3, framesPerSide: number, target: { x: number; y: number }): { x: number; y: number } => {
   const sum = Math.abs(direction.x) + Math.abs(Math.max(direction.y, 0)) + Math.abs(direction.z)
   const x = direction.x / sum
@@ -315,14 +339,29 @@ export const gridPosition = (direction: Vector3, framesPerSide: number, target: 
   return target
 }
 
-/** The axes of a view's image: right and up, with `direction` towards the viewer. */
+/**
+ * The axes of a view's image: right and up, with `direction` towards the viewer.
+ * @example
+ * import { viewBasis, viewDirection } from '@earthkit/scatter'
+ * import { Vector3 } from 'three'
+ *
+ * const direction = viewDirection(2, 5, 8, new Vector3())
+ * const right = new Vector3()
+ * const up = new Vector3()
+ * viewBasis(direction, right, up)
+ */
 export const viewBasis = (direction: Vector3, right: Vector3, up: Vector3): void => {
   if (direction.y > 0.9999) up.set(0, 0, -1)
   else up.set(0, 1, 0).addScaledVector(direction, -direction.y).normalize()
   right.crossVectors(up, direction).normalize()
 }
 
-/** `viewDirection` in TSL. */
+/**
+ * Internal: `viewDirection` in TSL.
+ * @example
+ * // no-check
+ * const direction = viewDirectionNode(cell, impostor.framesPerSide)
+ */
 export const viewDirectionNode = (cell: Node<'vec2'>, framesPerSide: number): Node<'vec3'> => {
   const uv = cell.div(framesPerSide - 1).mul(2).sub(1)
   const x = uv.x.add(uv.y).mul(0.5)
@@ -330,7 +369,12 @@ export const viewDirectionNode = (cell: Node<'vec2'>, framesPerSide: number): No
   return normalize(vec3(x, float(1).sub(abs(x)).sub(abs(z)), z)) as Node<'vec3'>
 }
 
-/** `gridPosition` in TSL. */
+/**
+ * Internal: `gridPosition` in TSL.
+ * @example
+ * // no-check
+ * const cell = gridPositionNode(directionInObjectFrame, impostor.framesPerSide)
+ */
 export const gridPositionNode = (direction: Node<'vec3'>, framesPerSide: number): Node<'vec2'> => {
   const sum = max(abs(direction.x).add(max(direction.y, 0)).add(abs(direction.z)), 1e-6)
   const x = direction.x.div(sum)
@@ -338,7 +382,12 @@ export const gridPositionNode = (direction: Node<'vec3'>, framesPerSide: number)
   return vec2(x.add(z).add(1), x.sub(z).add(1)).mul(0.5 * (framesPerSide - 1)) as Node<'vec2'>
 }
 
-/** `viewBasis` in TSL: [right, up]. */
+/**
+ * Internal: `viewBasis` in TSL: [right, up].
+ * @example
+ * // no-check
+ * const [right, up] = viewBasisNode(direction)
+ */
 export const viewBasisNode = (direction: Node<'vec3'>): [Node<'vec3'>, Node<'vec3'>] => {
   const tilted = normalize(vec3(0, 1, 0).sub(direction.mul(direction.y)))
   const up = select(direction.y.greaterThan(0.9999), vec3(0, 0, -1), tilted) as Node<'vec3'>
@@ -347,8 +396,11 @@ export const viewBasisNode = (direction: Node<'vec3'>): [Node<'vec3'>, Node<'vec
 }
 
 /**
- * Samples a view's atlas at `local` (0 to 1 across the view, up the image) of view `cell`. A render target's texture
+ * Internal: samples a view's atlas at `local` (0 to 1 across the view, up the image) of view `cell`. A render target's texture
  * starts at its top row on both backends (three flips WebGL 2's), so rows are read from the top.
+ * @example
+ * // no-check
+ * const color = sampleView(impostor, impostor.colorTarget.texture, cell, local)
  */
 export const sampleView = (impostor: ScatterImpostor, atlas: Texture, cell: Node<'vec2'>, local: Node<'vec2'>): Node<'vec4'> => {
   const atlasUv = cell.add(local).div(impostor.framesPerSide)

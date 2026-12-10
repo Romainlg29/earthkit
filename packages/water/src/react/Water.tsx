@@ -15,7 +15,13 @@ const createWaterActions = (water: WaterImpl) => ({
  * What `useWater` selects from: the sea's resolved settings (`preset`, `windSpeedMetersPerSecond`, `albedo`, …), which
  * parts are on (`waves`, `waveMesh`, `seafloorFromShore`, `depthFromElevation`, read-only: mount the part to change
  * them), the `quality` it draws at, the action `setQuality`, and `instance`, the `Water` itself.
- * @example const pick = (state: WaterStoreState) => state.significantWaveHeightMeters
+ *
+ * @example
+ * ```ts
+ * import type { WaterStoreState } from '@earthkit/water/react'
+ *
+ * const pick = (state: WaterStoreState) => state.significantWaveHeightMeters
+ * ```
  */
 export type WaterStoreState = PluginState<WaterImpl, ReturnType<typeof createWaterActions>>
 
@@ -23,7 +29,13 @@ export type WaterStoreState = PluginState<WaterImpl, ReturnType<typeof createWat
  * The props of `<Water>`: its settings, `name`, `quality` and `adaptiveQuality`, and the children. The sea's parts are
  * children (`<WaterWaves>`, `<WaterWaveMesh>`, `<WaterSeafloor>`), not props, so `waves`, `waveMesh`, `depthFromElevation`
  * and `seafloorFromShore` are not settings here.
- * @example const props: WaterProps = { preset: 'open-ocean', windSpeedMetersPerSecond: 9 }
+ *
+ * @example
+ * ```ts
+ * import type { WaterProps } from '@earthkit/water/react'
+ *
+ * const props: WaterProps = { preset: 'open-ocean', windSpeedMetersPerSecond: 9 }
+ * ```
  */
 export type WaterProps = Omit<WaterOptions, WaterFeature> & { children?: ReactNode }
 
@@ -41,9 +53,17 @@ const waterStore = createPluginStore({
  * Without a selector, the `Water` of the nearest `<Water>` (reading it never renders). With one, a value of its store
  * (settings, parts, `quality`, actions and `instance`) that renders again only when that value changed, compared one
  * level deep, so an inline tuple is fine. Works anywhere under `<Water>`, inside or outside the canvas.
+ *
  * @example
- * const waves = useWater(state => state.waves)
- * const [quality, setQuality] = useWater(state => [state.quality, state.setQuality])
+ * ```tsx
+ * import { useWater } from '@earthkit/water/react'
+ *
+ * const QualityLabel = () => {
+ *   const waves = useWater(state => state.waves)
+ *   const [quality, setQuality] = useWater(state => [state.quality, state.setQuality] as const)
+ *   return <button onClick={() => setQuality('low')}>{waves ? 'waves' : 'flat'} ({quality})</button>
+ * }
+ * ```
  */
 export const useWater: {
   (): WaterImpl
@@ -72,18 +92,25 @@ const WaterSettingsSync = ({ settings }: { settings: WaterSettings }) => {
  * `<WaterSeafloor>`). It shades where the terrain's `terrainWaterMask` says water (`<QuantizedMeshWaterMask>`).
  *
  * @example
- * <Earth>
- *   <Terrain>
- *     <QuantizedMeshSource url={url}><QuantizedMeshWaterMask /></QuantizedMeshSource>
- *   </Terrain>
- *   <RenderPipeline>
- *     <Atmosphere />
- *   </RenderPipeline>
- *   <Water preset="open-ocean">
- *     <WaterWaves />
- *     <WaterWaveMesh />
- *   </Water>
- * </Earth>
+ * ```tsx
+ * import { Atmosphere, Earth, QuantizedMeshSource, QuantizedMeshWaterMask, RenderPipeline, Terrain } from '@earthkit/globe/react'
+ * import { Water, WaterWaveMesh, WaterWaves } from '@earthkit/water/react'
+ *
+ * const Sea = ({ url }: { url: string }) => (
+ *   <Earth>
+ *     <Terrain>
+ *       <QuantizedMeshSource url={url}><QuantizedMeshWaterMask /></QuantizedMeshSource>
+ *     </Terrain>
+ *     <RenderPipeline>
+ *       <Atmosphere />
+ *     </RenderPipeline>
+ *     <Water preset="open-ocean">
+ *       <WaterWaves />
+ *       <WaterWaveMesh />
+ *     </Water>
+ *   </Earth>
+ * )
+ * ```
  */
 export const Water = ({ children, name, quality, adaptiveQuality, ...settings }: WaterProps): ReactNode => (
   <waterStore.Provider name={name} quality={quality} adaptiveQuality={adaptiveQuality}>

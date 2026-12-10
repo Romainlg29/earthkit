@@ -31,7 +31,13 @@ export interface ScatterCandidate {
   level: number
 }
 
-/** A 32-bit hash of up to four integers (a mix of murmur3's finaliser), as an unsigned integer. */
+/**
+ * A 32-bit hash of up to four integers (a mix of murmur3's finaliser), as an unsigned integer.
+ * @example
+ * import { hashIntegers } from '@earthkit/scatter/placement'
+ *
+ * const hash = hashIntegers(12, -3, 1, 0)
+ */
 export const hashIntegers = (a: number, b: number, c: number, d: number): number => {
   let hash = Math.imul(a | 0, 0x9e3779b1) ^ Math.imul(b | 0, 0x85ebca77) ^ Math.imul(c | 0, 0xc2b2ae3d) ^ Math.imul(d | 0, 0x27d4eb2f)
   hash ^= hash >>> 16
@@ -42,7 +48,14 @@ export const hashIntegers = (a: number, b: number, c: number, d: number): number
   return hash >>> 0
 }
 
-/** A random number in [0, 1) seeded by a cell and a purpose (`salt`). */
+/**
+ * A random number in [0, 1) seeded by a cell and a purpose (`salt`).
+ * @example
+ * import { cellRandom } from '@earthkit/scatter/placement'
+ *
+ * // The same cell, seed and salt always give the same number.
+ * const jitter = cellRandom(120, 340, 1, 1)
+ */
 export const cellRandom = (column: number, row: number, seed: number, salt: number): number => {
   return hashIntegers(column, row, seed + Math.imul(salt, 0x632be5ab), salt ^ 0x5bd1e995) / 4_294_967_296
 }
@@ -52,7 +65,14 @@ const chosenChild = (level: number, blockColumn: number, blockRow: number, seed:
   return hashIntegers(blockColumn, blockRow, seed, level * 0x1000193) & 3
 }
 
-/** The cell a block of `level` chose, as [column, row]. */
+/**
+ * The cell a block of `level` chose, as [column, row].
+ * @example
+ * import { chosenCell } from '@earthkit/scatter/placement'
+ *
+ * // The cell that the block of level 3 at column 5, row 2 chose, with seed 1.
+ * const [column, row] = chosenCell(3, 5, 2, 1)
+ */
 export const chosenCell = (level: number, blockColumn: number, blockRow: number, seed: number): [number, number] => {
   let column = blockColumn
   let row = blockRow
@@ -67,6 +87,10 @@ export const chosenCell = (level: number, blockColumn: number, blockRow: number,
 /**
  * The highest level, from `knownLevel` up to `MAXIMUM_SCATTER_LEVEL`, whose block chose the cell, given that the block
  * of `knownLevel` did. Columns and rows may be negative: `>>` floors.
+ * @example
+ * import { cellLevel } from '@earthkit/scatter/placement'
+ *
+ * const level = cellLevel(120, 340, 0, 1)
  */
 export const cellLevel = (column: number, row: number, knownLevel: number, seed: number): number => {
   let level = knownLevel
@@ -79,7 +103,13 @@ export const cellLevel = (column: number, row: number, knownLevel: number, seed:
   return level
 }
 
-/** A cell's size, as an angle in radians, for a spacing between objects in metres. */
+/**
+ * A cell's size, as an angle in radians, for a spacing between objects in metres.
+ * @example
+ * import { cellSizeRadians } from '@earthkit/scatter/placement'
+ *
+ * const cell = cellSizeRadians(7) // the angle of a 7 m grid cell
+ */
 export const cellSizeRadians = (spacingMeters: number): number => {
   return spacingMeters / EARTH_MEAN_RADIUS_METERS
 }
@@ -87,6 +117,11 @@ export const cellSizeRadians = (spacingMeters: number): number => {
 /**
  * The lowest block level at which a region holds at most `maximumCount` cells: the level a tile walks so its cost stays
  * bounded. Regions are in radians (west, south, east, north).
+ * @example
+ * import { startLevelForRegion } from '@earthkit/scatter/placement'
+ *
+ * const degrees = Math.PI / 180
+ * const level = startLevelForRegion(10 * degrees, 50 * degrees, 11 * degrees, 51 * degrees, 7, 16_384)
  */
 export const startLevelForRegion = (west: number, south: number, east: number, north: number, spacingMeters: number, maximumCount: number): number => {
   const cell = cellSizeRadians(spacingMeters)
@@ -100,6 +135,13 @@ export const startLevelForRegion = (west: number, south: number, east: number, n
  * above, in no particular order. Cells across the region's edge belong to the region holding their point, so
  * neighbouring tiles never both place an object. Cells shrink east to west towards the poles (the grid is over
  * longitude): some are dropped there, by the cosine of their latitude, to keep the density per square metre.
+ * @example
+ * import { regionCandidates } from '@earthkit/scatter/placement'
+ *
+ * const degrees = Math.PI / 180
+ * for (const candidate of regionCandidates(10 * degrees, 50 * degrees, 10.01 * degrees, 50.01 * degrees, 7, 0, 1)) {
+ *   console.log(candidate.longitudeRadians, candidate.latitudeRadians, candidate.level)
+ * }
  */
 // oxlint-disable-next-line func-style -- generators cannot be arrows
 export function* regionCandidates(
@@ -135,7 +177,13 @@ export function* regionCandidates(
   }
 }
 
-/** Smooth value noise at a point (in noise cells), in [0, 1]. */
+/**
+ * Smooth value noise at a point (in noise cells), in [0, 1].
+ * @example
+ * import { valueNoise } from '@earthkit/scatter/placement'
+ *
+ * const noise = valueNoise(12.5, 3.25, 1)
+ */
 export const valueNoise = (x: number, y: number, seed: number): number => {
   const column = Math.floor(x)
   const row = Math.floor(y)
@@ -156,6 +204,11 @@ export const valueNoise = (x: number, y: number, seed: number): number => {
  * Patches of ground that hold objects (woods, scree), from three octaves of value noise about `patchSizeMeters` across:
  * 1 inside a patch, 0 outside, with a short soft edge. `coverage` is about the share of the ground inside patches;
  * at 1 everything is.
+ * @example
+ * import { patchWeight } from '@earthkit/scatter/placement'
+ *
+ * const degrees = Math.PI / 180
+ * const weight = patchWeight(10 * degrees, 50 * degrees, 0.5, 700, 1) // 1 inside a patch, 0 outside
  */
 export const patchWeight = (longitudeRadians: number, latitudeRadians: number, coverage: number, patchSizeMeters: number, seed: number): number => {
   if (coverage >= 1) return 1
@@ -179,6 +232,12 @@ const smoothstep = (edge0: number, edge1: number, value: number): number => {
 /**
  * The share of a tile's objects (sorted by `rank` from high to low) that show at a distance, as a count: those whose rank
  * is at least log2(distance / fullDensityDistance). `ranks` must be sorted in decreasing order.
+ * @example
+ * import { visibleCount } from '@earthkit/scatter/placement'
+ *
+ * // Ranks sorted from high to low: at 800 m with full density to 400 m, the objects of rank 1 or more show.
+ * const ranks = new Float32Array([4, 3, 2, 1.5, 1, 0.5, 0])
+ * const shown = visibleCount(ranks, ranks.length, 800, 400) // 5
  */
 export const visibleCount = (ranks: Float32Array, count: number, distanceMeters: number, fullDensityDistanceMeters: number): number => {
   if (distanceMeters <= fullDensityDistanceMeters) return count

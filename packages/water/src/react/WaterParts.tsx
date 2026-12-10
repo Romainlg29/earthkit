@@ -31,8 +31,15 @@ const useWaterFeatures = (features: readonly WaterFeature[]): void => {
  * Draws waves near the camera: an FFT ocean shaped by the wind, the fetch and the water, tilting the terrain's normals,
  * with foam on the breaking crests. On while mounted; read it with `useWater(state => state.waves)`. Without it the sea
  * is the colour and gloss alone. `<WaterWaveMesh>` makes them geometry.
+ *
  * @example
- * <Water preset="open-ocean"><WaterWaves /></Water>
+ * ```tsx
+ * import { Water, WaterWaves } from '@earthkit/water/react'
+ *
+ * const Sea = () => (
+ *   <Water preset="open-ocean"><WaterWaves /></Water>
+ * )
+ * ```
  */
 export const WaterWaves = (): null => {
   useWaterFeatures(['waves'])
@@ -44,8 +51,15 @@ export const WaterWaves = (): null => {
  * sink and the surface leans towards the crests; the surf, the caustics and boats' wakes show on it. On while mounted,
  * and mounting it compiles its shaders in the background instead of reloading anything; read it with
  * `useWater(state => state.waveMesh)`.
+ *
  * @example
- * <Water><WaterWaves /><WaterWaveMesh /></Water>
+ * ```tsx
+ * import { Water, WaterWaveMesh, WaterWaves } from '@earthkit/water/react'
+ *
+ * const Sea = () => (
+ *   <Water><WaterWaves /><WaterWaveMesh /></Water>
+ * )
+ * ```
  */
 export const WaterWaveMesh = (): null => {
   useWaterFeatures(['waveMesh'])
@@ -69,8 +83,15 @@ export interface WaterSeafloorProps {
 /**
  * Shows the seafloor through shallow water, tinted by `seafloorColor`. On while mounted; read it with
  * `useWater(state => state.seafloorFromShore)` and `state.depthFromElevation`.
+ *
  * @example
- * <Water preset="calm"><WaterWaves /><WaterWaveMesh /><WaterSeafloor source="elevation" /></Water>
+ * ```tsx
+ * import { Water, WaterSeafloor, WaterWaveMesh, WaterWaves } from '@earthkit/water/react'
+ *
+ * const Sea = () => (
+ *   <Water preset="calm"><WaterWaves /><WaterWaveMesh /><WaterSeafloor source="elevation" /></Water>
+ * )
+ * ```
  */
 export const WaterSeafloor = ({ source = 'shore' }: WaterSeafloorProps): null => {
   useWaterFeatures(source === 'elevation' ? ['seafloorFromShore', 'depthFromElevation'] : ['seafloorFromShore'])

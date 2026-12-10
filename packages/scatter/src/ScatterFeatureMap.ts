@@ -42,15 +42,17 @@ export interface ScatterFeatureSource {
   maximumZoom?: number
 }
 
+/**
+ * What a `ScatterFeatureMap` reads: the app's GeoJSON or a map style's source, a filter picking polygons, and their weights.
+ */
 export interface ScatterFeatureMapOptions {
   /** The app's GeoJSON. Pass this or `source`. */
   data?: ScatterFeatureData
   /** A map style's source, read near the camera. Pass this or `data`. */
   source?: ScatterFeatureSource
   /**
-   * A MapLibre filter expression picking the features objects stand in, as in a style layer's `filter`.
-   * @example ['==', ['get', 'landuse'], 'forest']
-   * Default: every polygon.
+   * A MapLibre filter expression picking the features objects stand in, as in a style layer's `filter`, such as
+   * `['==', ['get', 'landuse'], 'forest']`. Default: every polygon.
    */
   filter?: unknown
   /**
@@ -64,9 +66,8 @@ export interface ScatterFeatureMapOptions {
   /**
    * Numbers from each picked feature for the scatter's expressions, read there as `['get', name]`: a property's name (its
    * value as a number, 0 when it is not one), or a function of the feature. Where features overlap, the one with the
-   * highest weight gives them (the last read when equal); outside every feature they are 0.
-   * @example { height: 'height', broadleaf: feature => (feature.properties?.leaf_type === 'broadleaved' ? 1 : 0) }
-   * Default: none.
+   * highest weight gives them (the last read when equal); outside every feature they are 0. For example
+   * `{ height: 'height', broadleaf: feature => (feature.properties?.leaf_type === 'broadleaved' ? 1 : 0) }`. Default: none.
    */
   properties?: Record<string, string | ((feature: ScatterFeature) => number)>
 }
@@ -90,7 +91,14 @@ interface WeightedPolygon {
   north: number
 }
 
-/** Checks the options, throwing an error that states the fix. */
+/**
+ * Checks the options, throwing an error that states the fix.
+ * @example
+ * import { validateScatterFeatureMapOptions } from '@earthkit/scatter'
+ *
+ * // Throws an error stating the fix when the options are wrong.
+ * validateScatterFeatureMapOptions({ data: { type: 'FeatureCollection', features: [] }, weight: 0.8 })
+ */
 export const validateScatterFeatureMapOptions = (options: ScatterFeatureMapOptions): void => {
   const { data, source, weight = 1, outsideWeight = 0 } = options
   if ((data === undefined) === (source === undefined)) throw new Error('ScatterFeatureMap: pass either `data` (the app\'s GeoJSON) or `source` (a map style\'s source), not both or neither.')
@@ -120,6 +128,18 @@ export const validateScatterFeatureMapOptions = (options: ScatterFeatureMapOptio
  * terrain tile (`querySourceFeatures` with `bounds`), only when a terrain tile needs them; a reading that fails (the
  * style still loading, no `Imagery` layer within 15 s) rejects, and the scatter reads the tile again a little later.
  * `<ScatterFeatureSource>` makes one in React.
+ * @example
+ * import { Scatter, ScatterFeatureMap, type ScatterFeatureData } from '@earthkit/scatter'
+ * import { ConeGeometry } from 'three'
+ *
+ * const meadow: ScatterFeatureData = {
+ *   type: 'Feature',
+ *   properties: { landuse: 'forest' },
+ *   geometry: { type: 'Polygon', coordinates: [[[10, 50], [10.1, 50], [10.1, 50.1], [10, 50.1], [10, 50]]] },
+ * }
+ * const forest = new ScatterFeatureMap({ data: meadow, filter: ['==', ['get', 'landuse'], 'forest'] })
+ * const trees = new Scatter({ geometry: new ConeGeometry(2, 8, 6).translate(0, 4, 0), densityMap: forest })
+ * earth.addPlugin(trees)
  */
 export class ScatterFeatureMap {
   readonly options: Readonly<ScatterFeatureMapOptions>
@@ -238,14 +258,28 @@ const settleWithin = <T>(promise: Promise<T>, milliseconds: number, signal: Abor
   })
 }
 
-/** The features of GeoJSON: a collection's, a feature alone, or a geometry as a feature without properties. */
+/**
+ * The features of GeoJSON: a collection's, a feature alone, or a geometry as a feature without properties.
+ * @example
+ * import { toFeatures } from '@earthkit/scatter'
+ *
+ * const features = toFeatures({ type: 'Polygon', coordinates: [[[10, 50], [10.1, 50], [10.1, 50.1], [10, 50]]] })
+ * console.log(features.length) // 1
+ */
 export const toFeatures = (data: ScatterFeatureData): readonly ScatterFeature[] => {
   if (data.type === 'FeatureCollection') return (data as { features: readonly ScatterFeature[] }).features
   if (data.type === 'Feature') return [data as ScatterFeature]
   return [{ type: 'Feature', properties: {}, geometry: data as ScatterFeatureGeometry }]
 }
 
-/** Each polygon of a geometry, as its rings (the outer ring, then its holes). */
+/**
+ * Each polygon of a geometry, as its rings (the outer ring, then its holes).
+ * @example
+ * import { polygonsOf } from '@earthkit/scatter'
+ *
+ * const polygons = polygonsOf({ type: 'Polygon', coordinates: [[[10, 50], [10.1, 50], [10.1, 50.1], [10, 50]]] })
+ * console.log(polygons.length) // 1
+ */
 export const polygonsOf = (geometry: ScatterFeatureGeometry): number[][][][] => {
   switch (geometry.type) {
     case 'Polygon':
@@ -262,6 +296,13 @@ export const polygonsOf = (geometry: ScatterFeatureGeometry): number[][][][] => 
 /**
  * Raises the cells of a grid over west, south, east, north (degrees; rows from the south, columns from the west) whose
  * centres lie inside a polygon to `weight`, by scanlines with the even-odd rule (holes stay out).
+ * @example
+ * import { fillPolygon } from '@earthkit/scatter'
+ *
+ * // A 16 x 16 grid over 10 to 11 degrees east and 50 to 51 degrees north, with one square of weight 1 filled in.
+ * const size = 16
+ * const grid = new Float32Array(size * size)
+ * fillPolygon(grid, size, [[[10.2, 50.2], [10.8, 50.2], [10.8, 50.8], [10.2, 50.8], [10.2, 50.2]]], 1, 10, 50, 11, 51)
  */
 export const fillPolygon = (
   grid: Float32Array,

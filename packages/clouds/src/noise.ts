@@ -32,7 +32,13 @@ export interface CloudNoiseTextures {
 let shared: CloudNoiseTextures | null = null
 let generating: Promise<CloudNoiseTextures> | null = null
 
-/** The page's noise textures, created empty on first use; shared by every `Clouds` (half a megabyte in all). */
+/**
+ * Internal: the page's noise textures, created empty on first use; shared by every `Clouds` (half a megabyte in all).
+ *
+ * @example
+ * // no-check
+ * // Usage sketch: const { shape, detail } = cloudNoiseTextures()
+ */
 export const cloudNoiseTextures = (): CloudNoiseTextures => {
   shared ??= { shape: createNoiseTexture(CLOUD_SHAPE_NOISE_SIZE), detail: createNoiseTexture(CLOUD_DETAIL_NOISE_SIZE) }
   return shared
@@ -41,6 +47,11 @@ export const cloudNoiseTextures = (): CloudNoiseTextures => {
 /**
  * Starts the cloud noise worker shipped with the package. Bundlers that do not follow `new Worker(new URL(…,
  * import.meta.url))` pass their own factory as `CloudOptions.createNoiseWorker`.
+ *
+ * @example
+ * import { Clouds, createCloudNoiseWorker } from '@earthkit/clouds'
+ *
+ * earth.addPlugin(new Clouds({ createNoiseWorker: createCloudNoiseWorker }))
  */
 export const createCloudNoiseWorker = (): Worker => {
   // The build rewrites this path to the bundled worker (dist/noise-worker.js).
@@ -52,6 +63,11 @@ export const createCloudNoiseWorker = (): Worker => {
  * `createWorker`, the package's own by default), so the page never waits on them; where no worker can start (null, no
  * `Worker`, a bundler or a policy that stops it loading), on the main thread in slices of about `budgetMilliseconds`
  * between which the page keeps running. Only the first call generates: later ones share its promise, whatever factory they pass.
+ * Internal: `Clouds` calls it.
+ *
+ * @example
+ * // no-check
+ * // Usage sketch: const { shape, detail } = await generateCloudNoise(6, null)
  */
 export const generateCloudNoise = (budgetMilliseconds = 6, createWorker: (() => Worker) | null = createCloudNoiseWorker): Promise<CloudNoiseTextures> => {
   generating ??= (async () => {

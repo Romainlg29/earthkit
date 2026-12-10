@@ -150,6 +150,7 @@ const SURF_ZONE_FOAM_DENSITY = 0.12
 /** The surf zone's foam density averaged over a wave, where its waves are too fine to draw. */
 const SURF_FOAM_MEAN_DENSITY = 0.25
 
+/** The shape of the sea mesh: its rings and the wakes it shows. */
 export interface WaveMeshOptions {
   /** Cells from the centre to the edge of each ring. Default: `WAVE_MESH_RESOLUTION`. */
   resolution?: number
@@ -179,6 +180,15 @@ export const WAVE_MESH_INTERACTION_BUBBLE_SHARE = 0.7
  * what that camera sees.
  *
  * Needs the GPU path (`WaveSurface.compute`): without it, nothing displaces and the mesh is hidden.
+ * @example
+ * import { Water } from '@earthkit/water'
+ *
+ * const water = new Water({ preset: 'open-ocean', waves: true, waveMesh: true })
+ * earth.addPlugin(water)
+ *
+ * // `Water` owns the mesh and updates it each frame; its resolution follows the quality level.
+ * const mesh = water.waveMesh
+ * mesh.setResolution(96)
  */
 export class WaveMesh {
   /** One material in an array, so the mesh draws only the groups `update` leaves (the blocks in view). */
@@ -774,8 +784,11 @@ export class WaveMesh {
 }
 
 /**
- * How much of the shallows only the mesh knows shows with the camera this high over the sea, metres: all of them up to
+ * Internal. How much of the shallows only the mesh knows shows with the camera this high over the sea, metres: all of them up to
  * `WAVE_MESH_SHALLOWS_FULL_HEIGHT_METERS`, none from `WAVE_MESH_MAXIMUM_CAMERA_HEIGHT_METERS`, smoothly between.
+ * @example
+ * // no-check
+ * // const weight = shallowsWeightAt(cameraHeightMeters) // 1 low over the water, 0 from the mesh's maximum height
  */
 export const shallowsWeightAt = (heightMeters: number): number => {
   const t = Math.min(Math.max((heightMeters - WAVE_MESH_SHALLOWS_FULL_HEIGHT_METERS) / (WAVE_MESH_MAXIMUM_CAMERA_HEIGHT_METERS - WAVE_MESH_SHALLOWS_FULL_HEIGHT_METERS), 0), 1)
@@ -787,6 +800,12 @@ export const shallowsWeightAt = (heightMeters: number): number => {
  * of the distance to where the view's centre meets the sea, at most `WAVE_MESH_LOOK_AHEAD_HEIGHTS` camera heights. Under
  * the camera when it looks straight down (or up). `forward` is the view's direction in the plane's frame (x east, y
  * north, z up).
+ * @example
+ * import { lookAhead } from '@earthkit/water/nodes'
+ * import { Vector2, Vector3 } from 'three'
+ *
+ * // A camera 50 m up looking north and down: the rings centre ahead of it.
+ * const centre = lookAhead(new Vector2(0, 0), new Vector3(0, 0.8, -0.6), 50, new Vector2())
  */
 export const lookAhead = (camera: Vector2, forward: Vector3, heightMeters: number, target: Vector2): Vector2 => {
   target.copy(camera)
@@ -820,6 +839,10 @@ const checkResolution = (resolution: number): void => {
  * apart). Positions hold the vertex's cell coordinates in its ring (x, y) and the ring (z). The triangles run block by
  * block, a ring's grid split into `WAVE_MESH_BLOCKS_PER_SIDE` blocks a side, listed in `geometry.userData.blocks`
  * (`WaveMeshBlock`, empty blocks left out), so a camera can draw only the blocks in its view; one group draws them all.
+ * @example
+ * import { createRings } from '@earthkit/water/nodes'
+ *
+ * const geometry = createRings(64, 8)
  */
 export const createRings = (resolution: number, levels: number): BufferGeometry => {
   const side = 2 * resolution + 1

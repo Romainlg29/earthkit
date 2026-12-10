@@ -43,6 +43,7 @@ import { cloudNoiseTextures, createCloudNoiseWorker, generateCloudNoise } from '
 import { cloudFrameOffset, CloudTemporalNode } from './temporal.js'
 import { CLOUD_ASYMMETRY, cloudNearFade, COVERAGE_NOISE_SPREAD, weatherCoverageMean, WGS84_EQUATORIAL_RADIUS_METERS, WGS84_POLAR_RADIUS_METERS } from './shell.js'
 
+/** The clouds' settings, all optional: what `Clouds.setSettings` takes and `CloudOptions` extends. Changing them updates uniforms only. */
 export interface CloudSettings {
   /** The clouds' height above the ellipsoid, metres: 1000 to 2000 for low cumulus, 6000 and more for high cloud. Default: 3000. */
   altitudeMeters?: number
@@ -104,6 +105,7 @@ export interface CloudSettings {
   overcast?: boolean
 }
 
+/** What `new Clouds(...)` takes: the settings plus the plugin's name, quality and noise worker, read once. */
 export interface CloudOptions extends CloudSettings {
   /** Unique on an earth, as every plugin's, and the render pass's name. Default: `'clouds'`. */
   name?: string
@@ -202,6 +204,11 @@ export const CLOUD_MAXIMUM_OPTICAL_DEPTH = 32
  * How much of the sky clouds at `coverage` (the share of the sky they cover, 0 to 1) and `densityScale` hide, for
  * `Atmosphere.sunOcclusion`: their cover, less the light the thin ones let through (their mean optical depth is about half
  * the thickest's).
+ *
+ * @example
+ * import { cloudSunOcclusion } from '@earthkit/clouds'
+ *
+ * const occlusion = cloudSunOcclusion(0.6, 1)
  */
 export const cloudSunOcclusion = (coverage: number, densityScale: number): number => {
   const opacity = 1 - Math.exp(-0.5 * CLOUD_MAXIMUM_OPTICAL_DEPTH * Math.max(densityScale, 0))
@@ -214,6 +221,12 @@ export const cloudSunOcclusion = (coverage: number, densityScale: number): numbe
  * date last changed: at each change the clouds stand where the date puts them, so a clock ticking slower than the frames
  * moves them at the wind's speed, and the same date draws the same sky. Otherwise (`dateChangeSeconds` null) by
  * `deltaSeconds` when it is a usable frame time (over 0 and under a second: not a pause).
+ *
+ * @example
+ * import { cloudDriftMeters } from '@earthkit/clouds'
+ *
+ * // 10 metres per second over a 16 millisecond frame, with no date change.
+ * const driftMeters = cloudDriftMeters(10, 0.016, null, 0)
  */
 export const cloudDriftMeters = (windMetersPerSecond: number, deltaSeconds: number, dateChangeSeconds: number | null, freeDriftMeters: number): number => {
   if (dateChangeSeconds !== null) return windMetersPerSecond * dateChangeSeconds - freeDriftMeters
@@ -274,6 +287,11 @@ const DEFAULTS: CloudState = {
 /**
  * `'low'` on a touch screen (a coarse pointer, as phones and tablets have), `'ultra'` otherwise, `'high'` without a window.
  * With `quality: 'auto'`, the clouds drop from ultra to high if it proves too slow (`CLOUD_SLOWEST_FRAME_SECONDS`).
+ *
+ * @example
+ * import { Clouds, detectCloudQuality } from '@earthkit/clouds'
+ *
+ * earth.addPlugin(new Clouds({ quality: detectCloudQuality() }))
  */
 export const detectCloudQuality = (): CloudQuality => {
   const query = (globalThis as { matchMedia?: (query: string) => { matches: boolean } }).matchMedia
@@ -294,6 +312,11 @@ const MEASURED_FRAME_LONGEST_SECONDS = 2
 /**
  * Whether `samples` frame times (seconds) say the volumetric clouds are too slow: their median is over
  * `CLOUD_SLOWEST_FRAME_SECONDS`. A median, so shader compiles and the odd hitch do not count.
+ *
+ * @example
+ * import { framesTooSlow } from '@earthkit/clouds'
+ *
+ * const tooSlow = framesTooSlow([0.016, 0.017, 0.033, 0.016])
  */
 export const framesTooSlow = (samples: readonly number[]): boolean => {
   if (samples.length === 0) return false
@@ -301,7 +324,14 @@ export const framesTooSlow = (samples: readonly number[]): boolean => {
   return sorted[Math.floor(sorted.length / 2)]! > CLOUD_SLOWEST_FRAME_SECONDS
 }
 
-/** Fills in the defaults and checks the settings, throwing an error that states the fix. */
+/**
+ * Fills in the defaults and checks the settings, throwing an error that states the fix.
+ *
+ * @example
+ * import { resolveCloudState } from '@earthkit/clouds'
+ *
+ * const state = resolveCloudState({ coverage: 0.6 })
+ */
 export const resolveCloudState = (settings: CloudSettings): CloudState => {
   const state: Record<keyof CloudState, unknown> = { ...DEFAULTS }
   for (const key of Object.keys(DEFAULTS) as (keyof CloudState)[]) {
@@ -397,6 +427,13 @@ const scratchSun = new Vector3()
  *
  * They fade out as the camera comes within about a kilometre of the layer (they read as a sheet up close), are hidden
  * inside it, and fade on the way to the flat map. Changing the settings (`setSettings`) updates uniforms only.
+ *
+ * @example
+ * import { Clouds } from '@earthkit/clouds'
+ *
+ * const clouds = new Clouds({ coverage: 0.6, altitudeMeters: 2000 })
+ * earth.addPlugin(clouds)
+ * clouds.setSettings({ coverage: 0.8 })
  */
 export class Clouds implements EarthPlugin {
   readonly name: string

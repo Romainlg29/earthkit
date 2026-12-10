@@ -6,6 +6,9 @@ import { compileTerrainColor } from './compile.js'
 import { parseTerrainExpression, type TerrainExpression, type TerrainExpressionNode } from './expression.js'
 import { TERRAIN_STYLE_PRESETS, type TerrainStylePreset } from './presets.js'
 
+/**
+ * What a `TerrainStyle` is made from: the ground's colour and roughness.
+ */
 export interface TerrainStyleOptions {
   /**
    * The ground's colour: a preset name (`'alpine'`, `'atlas'`, `'desert'`, `'monochrome'`, `'slope-classes'`) or a
@@ -24,6 +27,16 @@ export interface TerrainStyleOptions {
  * there are some, blend over the colour. The expression is compiled once, so every tile shares one shader.
  *
  * Tiles take the material of the style when they load: to restyle a terrain on screen, remount it (`<Terrain key>`).
+ *
+ * @example
+ * import { TerrainStyle } from '@earthkit/terrain-style'
+ * import { RasterDemSource, Terrain } from '@earthkit/globe'
+ *
+ * const style = new TerrainStyle({ color: 'alpine' })
+ * const terrain = new Terrain({
+ *   sources: [new RasterDemSource({ url: 'https://example.com/terrarium/{z}/{x}/{y}.png', encoding: 'terrarium' })],
+ *   material: style.material,
+ * })
  */
 export class TerrainStyle {
   /** The parsed, type-checked colour expression. */

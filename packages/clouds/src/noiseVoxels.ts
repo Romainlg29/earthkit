@@ -9,7 +9,13 @@ export type CloudNoiseVoxels = Uint8Array<ArrayBuffer>
 /** What the noise worker answers: the two textures' texels, or why it failed. */
 export type CloudNoiseResponse = { shape: CloudNoiseVoxels; detail: CloudNoiseVoxels } | { error: string }
 
-/** Fills both noise textures' texels, stretched: about a second of work on a desktop CPU. */
+/**
+ * Internal: fills both noise textures' texels, stretched: about a second of work on a desktop CPU.
+ *
+ * @example
+ * // no-check
+ * // Usage sketch, as the noise worker does: fillCloudNoise(new Uint8Array(64 ** 3), new Uint8Array(32 ** 3))
+ */
 export const fillCloudNoise = (shape: CloudNoiseVoxels, detail: CloudNoiseVoxels): void => {
   for (const slice of cloudNoiseSlices(shape, CLOUD_SHAPE_NOISE_SIZE, shapeNoise)) slice()
   for (const slice of cloudNoiseSlices(detail, CLOUD_DETAIL_NOISE_SIZE, detailNoise)) slice()
@@ -17,7 +23,14 @@ export const fillCloudNoise = (shape: CloudNoiseVoxels, detail: CloudNoiseVoxels
   stretchVoxels(detail)
 }
 
-/** One function per z slice of `voxels`, each filling it from `noise` over the unit cube. */
+/**
+ * Internal: one function per z slice of `voxels`, each filling it from `noise` over the unit cube, so the caller can
+ * spread the work over time.
+ *
+ * @example
+ * // no-check
+ * // Usage sketch: for (const slice of cloudNoiseSlices(voxels, 32, detailNoise)) slice()
+ */
 export const cloudNoiseSlices = (voxels: CloudNoiseVoxels, size: number, noise: (x: number, y: number, z: number) => number): (() => void)[] => {
   const slices: (() => void)[] = []
   for (let z = 0; z < size; z++) {
@@ -35,7 +48,11 @@ export const cloudNoiseSlices = (voxels: CloudNoiseVoxels, size: number, noise: 
 
 /**
  * Stretches the texels' values so that the darkest and the brightest percent span 0 to 255: the noises bunch up
- * in a narrow band, which the shader's thresholds would otherwise have to be tuned to.
+ * in a narrow band, which the shader's thresholds would otherwise have to be tuned to. Internal.
+ *
+ * @example
+ * // no-check
+ * // Usage sketch: stretchVoxels(shapeVoxels)
  */
 export const stretchVoxels = (voxels: CloudNoiseVoxels): void => {
   const histogram = new Uint32Array(256)
@@ -56,7 +73,11 @@ export const stretchVoxels = (voxels: CloudNoiseVoxels): void => {
 /**
  * The shape noise at a point of the unit cube, 0 to 1: three octaves of Perlin noise (4, 8 and 16 cells across),
  * lifted by Worley noise of the same scale into billows, then carved by finer Worley octaves; about 0.7 to 0.95 before
- * `stretchVoxels`.
+ * `stretchVoxels`. Internal.
+ *
+ * @example
+ * // no-check
+ * // Usage sketch: const value = shapeNoise(0.25, 0.5, 0.75)
  */
 export const shapeNoise = (x: number, y: number, z: number): number => {
   const perlin = (periodicPerlin(x, y, z, 4) * 1 + periodicPerlin(x, y, z, 8) * 0.5 + periodicPerlin(x, y, z, 16) * 0.25) / 1.75
@@ -70,7 +91,13 @@ export const shapeNoise = (x: number, y: number, z: number): number => {
   return remap(perlinWorley, carving - 1, 1, 0, 1)
 }
 
-/** The detail noise at a point of the unit cube, 0 to 1: Worley noise 4, 8 and 16 cells across. */
+/**
+ * Internal: the detail noise at a point of the unit cube, 0 to 1: Worley noise 4, 8 and 16 cells across.
+ *
+ * @example
+ * // no-check
+ * // Usage sketch: const value = detailNoise(0.25, 0.5, 0.75)
+ */
 export const detailNoise = (x: number, y: number, z: number): number => {
   return worleyOctaves(x, y, z, 4)
 }
@@ -80,7 +107,14 @@ const worleyOctaves = (x: number, y: number, z: number, cells: number): number =
   return periodicWorley(x, y, z, cells) * 0.625 + periodicWorley(x, y, z, cells * 2) * 0.25 + periodicWorley(x, y, z, cells * 4) * 0.125
 }
 
-/** Inverted Worley noise over the unit cube, `cells` cells across, repeating at its sides: 1 at a feature point, 0 a cell away. */
+/**
+ * Internal: inverted Worley noise over the unit cube, `cells` cells across, repeating at its sides: 1 at a feature point,
+ * 0 a cell away.
+ *
+ * @example
+ * // no-check
+ * // Usage sketch: const value = periodicWorley(0.25, 0.5, 0.75, 8)
+ */
 export const periodicWorley = (x: number, y: number, z: number, cells: number): number => {
   const px = x * cells
   const py = y * cells
@@ -110,7 +144,13 @@ export const periodicWorley = (x: number, y: number, z: number, cells: number): 
   return saturate(1 - Math.sqrt(nearest))
 }
 
-/** Perlin gradient noise over the unit cube, `period` lattice cells across, repeating at its sides: about -1 to 1. */
+/**
+ * Internal: Perlin gradient noise over the unit cube, `period` lattice cells across, repeating at its sides: about -1 to 1.
+ *
+ * @example
+ * // no-check
+ * // Usage sketch: const value = periodicPerlin(0.25, 0.5, 0.75, 4)
+ */
 export const periodicPerlin = (x: number, y: number, z: number, period: number): number => {
   const px = x * period
   const py = y * period

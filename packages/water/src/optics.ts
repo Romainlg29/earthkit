@@ -33,6 +33,7 @@ const phytoplanktonShape = (wavelength: number): number => {
   return shape(wavelength) / shape(440)
 }
 
+/** What colours the water: its chlorophyll and salinity. */
 export interface WaterOpticsOptions {
   /** Chlorophyll concentration, mg/m³: 0.03 in the clearest gyres, 0.1 to 0.3 in open ocean, 1 to 10 on productive coasts. */
   chlorophyllMilligramsPerCubicMeter: number
@@ -63,7 +64,18 @@ const BANDS = [
   [400, 490],
 ] as const
 
-/** The optical properties at one wavelength: absorption and backscattering, per metre. */
+/**
+ * The optical properties of the water at one wavelength, nanometres from 400 to 700: absorption, backscattering and
+ * scattering, each per metre.
+ *
+ * @example
+ * ```ts
+ * import { inherentOpticalProperties } from '@earthkit/water/physics'
+ *
+ * const green = inherentOpticalProperties(550, { chlorophyllMilligramsPerCubicMeter: 0.2, salinityPartsPerThousand: 35 })
+ * console.log(green.absorptionPerMeter)
+ * ```
+ */
 export const inherentOpticalProperties = (
   wavelength: number,
   { chlorophyllMilligramsPerCubicMeter: chlorophyll, salinityPartsPerThousand: salinity }: WaterOpticsOptions,
@@ -94,7 +106,18 @@ export const inherentOpticalProperties = (
   }
 }
 
-/** The colour and clarity of a water body (see the module comment for the model). */
+/**
+ * The colour and clarity of a water body (see the module comment for the model): deep albedo, light attenuation and the
+ * crest's transmittance, each as red, green and blue. Cheap enough to call when a setting changes.
+ *
+ * @example
+ * ```ts
+ * import { computeWaterOptics } from '@earthkit/water/physics'
+ *
+ * const optics = computeWaterOptics({ chlorophyllMilligramsPerCubicMeter: 0.1, salinityPartsPerThousand: 35 })
+ * console.log(optics.deepAlbedo)
+ * ```
+ */
 export const computeWaterOptics = (options: WaterOpticsOptions): WaterOptics => {
   const deepAlbedo: [number, number, number] = [0, 0, 0]
   const diffuseAttenuationPerMeter: [number, number, number] = [0, 0, 0]
@@ -129,12 +152,29 @@ export const computeWaterOptics = (options: WaterOpticsOptions): WaterOptics => 
  * The surface's roughness from the wind, for a `MeshStandardNodeMaterial`: the slopes of the waves too small to draw,
  * from Cox & Munk's (1954) mean square slope `0.003 + 0.00512 U`, as the GGX distribution's width (roughness² = alpha
  * ≈ the Beckmann width). 0.23 in still air, 0.41 at 5 m/s, 0.48 at 10 m/s, 0.57 at 20 m/s.
+ *
+ * @example
+ * ```ts
+ * import { surfaceRoughness } from '@earthkit/water/physics'
+ *
+ * const roughness = surfaceRoughness(10)
+ * ```
  */
 export const surfaceRoughness = (windSpeedMetersPerSecond: number): number => {
   return surfaceMeanSquareSlope(windSpeedMetersPerSecond) ** 0.25
 }
 
-/** The sea surface's mean square slope (both directions) from the wind, after Cox & Munk (1954): `0.003 + 0.00512 U`. */
+/**
+ * The sea surface's mean square slope (both directions) from the wind in metres per second, after Cox & Munk (1954):
+ * `0.003 + 0.00512 U`.
+ *
+ * @example
+ * ```ts
+ * import { surfaceMeanSquareSlope } from '@earthkit/water/physics'
+ *
+ * const slope = surfaceMeanSquareSlope(10)
+ * ```
+ */
 export const surfaceMeanSquareSlope = (windSpeedMetersPerSecond: number): number => {
   return 0.003 + 0.00512 * Math.max(windSpeedMetersPerSecond, 0)
 }
@@ -142,6 +182,13 @@ export const surfaceMeanSquareSlope = (windSpeedMetersPerSecond: number): number
 /**
  * The share of the sea covered by whitecaps: `3.84e-6 × U^3.41` (Monahan & O'Muircheartaigh 1980), none in light
  * winds. About 0.1 % at 6 m/s, 1 % at 10 m/s, 10 % at 20 m/s.
+ *
+ * @example
+ * ```ts
+ * import { whitecapCoverage } from '@earthkit/water/physics'
+ *
+ * const share = whitecapCoverage(10)
+ * ```
  */
 export const whitecapCoverage = (windSpeedMetersPerSecond: number): number => {
   if (windSpeedMetersPerSecond < 3) return 0
@@ -160,6 +207,14 @@ export const WATER_BUBBLE_CLOUD_ALBEDO = 0.3
  * The colour a bubble cloud `depthMeters` under the surface sends back up, as a diffuse albedo in linear RGB: its white
  * light dimmed by the water on the way down and back, `exp(-2 K d)` per band, so the red fades first and a breaking crest
  * glows turquoise under its foam.
+ *
+ * @example
+ * ```ts
+ * import { bubbleCloudAlbedo, computeWaterOptics } from '@earthkit/water/physics'
+ *
+ * const optics = computeWaterOptics({ chlorophyllMilligramsPerCubicMeter: 0.1, salinityPartsPerThousand: 35 })
+ * const albedo = bubbleCloudAlbedo(optics.diffuseAttenuationPerMeter, 0.5)
+ * ```
  */
 export const bubbleCloudAlbedo = (diffuseAttenuationPerMeter: readonly [number, number, number], depthMeters = WATER_BUBBLE_CLOUD_DEPTH_METERS): [number, number, number] => {
   return diffuseAttenuationPerMeter.map(attenuation => WATER_BUBBLE_CLOUD_ALBEDO * Math.exp(-2 * attenuation * depthMeters)) as [number, number, number]

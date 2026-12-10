@@ -9,6 +9,7 @@ import { ScatterFeatureMap, validateScatterFeatureMapOptions, type ScatterFeatur
 /** The settings that `<ScatterGroundTint>`, `<ScatterContactShadow>` and `<ScatterWindSway>` own. */
 export type ScatterPartSettings = 'groundTint' | 'groundTintOpacity' | 'contactShadowOpacity' | 'contactShadowRadius' | 'contactShadowDistanceMeters' | 'windSwayDegrees' | 'windDirectionDegrees' | 'windSwayFrequencyHertz'
 
+/** The props of `<Scatter>`: the `ScatterOptions` and `ScatterSettings`, except those its parts own, and the plugin's `ref`. */
 export interface ScatterProps extends Omit<ScatterOptions, ScatterPartSettings> {
   /** The `Scatter` plugin, for `scatter.inspect()` or `setSettings` outside React. */
   ref?: Ref<ScatterImpl>
@@ -27,19 +28,28 @@ export interface ScatterProps extends Omit<ScatterOptions, ScatterPartSettings> 
  * once (outside render or with `useMemo`), or each render makes a new plugin. To scatter on your own meshes instead of the
  * terrain, pass the object holding them as `surface` (a `<group ref={setSurface}>` around them). To keep clear of another
  * scatter's objects, pass `avoid` with its plugin (from its `ref`).
+ * @example
+ * import { Earth, QuantizedMeshSource, Terrain } from '@earthkit/globe/react'
+ * import { Scatter, ScatterContactShadow } from '@earthkit/scatter/react'
+ * import { BoxGeometry, ConeGeometry } from 'three'
+ * import { MeshStandardNodeMaterial } from 'three/webgpu'
  *
- * ```tsx
- * <Earth>
- *   <Terrain><QuantizedMeshSource url={url} /></Terrain>
- *   <RenderPipeline>
- *     <Atmosphere />
- *   </RenderPipeline>
- *   <Scatter name="trees" geometry={treeGeometry} material={treeMaterial} slopeDegrees={[0, 35]}>
- *     <ScatterContactShadow opacity={0.6} />
- *   </Scatter>
- *   <Scatter name="rocks" geometry={rockGeometry} spacingMeters={12} slopeDegrees={[12, 65]} alignToSurface={1} seed={3} />
- * </Earth>
- * ```
+ * // Made once, outside render: a new geometry or material makes a new plugin.
+ * const treeGeometry = new ConeGeometry(2, 8, 6).translate(0, 4, 0)
+ * const treeMaterial = new MeshStandardNodeMaterial({ color: '#2d5a32', roughness: 0.9 })
+ * const rockGeometry = new BoxGeometry(2, 1.5, 2).translate(0, 0.75, 0)
+ *
+ * export const Woods = () => (
+ *   <Earth>
+ *     <Terrain>
+ *       <QuantizedMeshSource url="https://example.com/terrain/{z}/{x}/{y}.terrain" />
+ *     </Terrain>
+ *     <Scatter name="trees" geometry={treeGeometry} material={treeMaterial} slopeDegrees={[0, 35]}>
+ *       <ScatterContactShadow opacity={0.6} />
+ *     </Scatter>
+ *     <Scatter name="rocks" geometry={rockGeometry} spacingMeters={12} slopeDegrees={[12, 65]} alignToSurface={1} seed={3} />
+ *   </Earth>
+ * )
  */
 export const Scatter = ({ ref, children, name, geometry, material, maximumInstancesPerTile, createWorker, densityMap, surface, levelsOfDetail, avoid, ...settings }: ScatterProps) => {
   const scatter = useInstance(
@@ -73,6 +83,7 @@ export const Scatter = ({ ref, children, name, geometry, material, maximumInstan
   return <ScatterContext value={scatter}>{children}</ScatterContext>
 }
 
+/** The props of `<ScatterDensitySource>`: the options of a `ScatterDensityMap`. */
 export type ScatterDensitySourceProps = ScatterDensityMapOptions
 
 /**
@@ -80,12 +91,17 @@ export type ScatterDensitySourceProps = ScatterDensityMapOptions
  * a forest mask), weighed by a channel or by class `colors`. Its weights multiply the scatter's `density` in place of the
  * procedural patches; slope and elevation still apply. A new map is made when the options change. Each source makes its
  * own map: for several scatters on the same data, share one `ScatterDensityMap` through their `densityMap` prop.
+ * @example
+ * import { Scatter, ScatterDensitySource } from '@earthkit/scatter/react'
+ * import { ConeGeometry } from 'three'
  *
- * ```tsx
- * <Scatter name="trees" geometry={treeGeometry}>
- *   <ScatterDensitySource tiles={{ url: 'https://example.com/landcover/{z}/{x}/{y}.png', zoom: 13 }} colors={{ '#006400': 1 }} />
- * </Scatter>
- * ```
+ * const treeGeometry = new ConeGeometry(2, 8, 6).translate(0, 4, 0)
+ *
+ * export const Woods = () => (
+ *   <Scatter name="trees" geometry={treeGeometry}>
+ *     <ScatterDensitySource tiles={{ url: 'https://example.com/landcover/{z}/{x}/{y}.png', zoom: 13 }} colors={{ '#006400': 1 }} />
+ *   </Scatter>
+ * )
  */
 export const ScatterDensitySource = (props: ScatterDensitySourceProps) => {
   const scatter = use(ScatterContext)
@@ -106,6 +122,7 @@ export const ScatterDensitySource = (props: ScatterDensitySourceProps) => {
   return null
 }
 
+/** The props of `<ScatterFeatureSource>`: the options of a `ScatterFeatureMap`. */
 export type ScatterFeatureSourceProps = ScatterFeatureMapOptions
 
 /**
@@ -115,12 +132,19 @@ export type ScatterFeatureSourceProps = ScatterFeatureMapOptions
  * elevation still apply. A new map is made when the options change (`data` and `source` by identity, so keep them stable
  * with `useMemo`; a `weight` function too, and the functions of `properties`, whose names and property names count by
  * value).
+ * @example
+ * import type { MapStyleSource } from '@earthkit/globe'
+ * import { Scatter, ScatterFeatureSource } from '@earthkit/scatter/react'
+ * import { ConeGeometry } from 'three'
  *
- * ```tsx
- * <Scatter name="trees" geometry={treeGeometry}>
- *   <ScatterFeatureSource source={{ mapStyleSource, sourceId: 'openmaptiles', sourceLayer: 'landcover' }} filter={['==', ['get', 'class'], 'wood']} />
- * </Scatter>
- * ```
+ * const treeGeometry = new ConeGeometry(2, 8, 6).translate(0, 4, 0)
+ *
+ * // The `MapStyleSource` an `<Imagery>` layer of the same style uses.
+ * export const Woods = ({ mapStyleSource }: { mapStyleSource: MapStyleSource }) => (
+ *   <Scatter name="trees" geometry={treeGeometry}>
+ *     <ScatterFeatureSource source={{ mapStyleSource, sourceId: 'openmaptiles', sourceLayer: 'landcover' }} filter={['==', ['get', 'class'], 'wood']} />
+ *   </Scatter>
+ * )
  */
 export const ScatterFeatureSource = ({ data, source, filter, weight, outsideWeight, properties }: ScatterFeatureSourceProps) => {
   const scatter = use(ScatterContext)
