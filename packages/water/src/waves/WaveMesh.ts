@@ -591,9 +591,7 @@ export class WaveMesh {
    * the sea they make would break in the shallows (when the depth is known), and flat over the last metres of the shore.
    * `waveDepthMeters` is the depth they take (`WAVE_UNKNOWN_DEPTH_METERS` where it is not known).
    */
-  protected groundAt(
-    plane: Node<'vec2'>,
-  ): WaveGround & {
+  protected groundAt(plane: Node<'vec2'>): WaveGround & {
     calm: Node<'float'>
     depthWeights: Node<'float'>[]
     waveDepthMeters: Node<'float'>
