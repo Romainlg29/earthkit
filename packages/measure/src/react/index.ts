@@ -19,13 +19,17 @@ const createMeasureActions = (measure: Measure) => ({
 /**
  * What `useMeasure` selects from: the `Measure`'s state (`mode`, `measurements`, `live`, `canFinish`, …), its actions
  * (`setMode`, `finish`, `undo`, …) and `instance`, the `Measure` itself.
+ * @example const pick = (state: MeasureStoreState) => state.live
  */
 export type MeasureStoreState = PluginState<Measure, ReturnType<typeof createMeasureActions>>
 
-/** The props of `<MeasureProvider>`: the `Measure`'s options, read once at mount, and the children. */
+/**
+ * The props of `<MeasureProvider>`: the `Measure`'s options, read once at mount, and the children.
+ * @example const props: MeasureProviderProps = { keyboard: true }
+ */
 export type MeasureProviderProps = MeasureOptions & { children?: ReactNode }
 
-const measureStore = createPluginStore({ name: 'Measure', create: (options: MeasureOptions) => new Measure(options), actions: createMeasureActions })
+const measureStore = createPluginStore({ name: 'Measure', hookName: 'useMeasure', create: (options: MeasureOptions) => new Measure(options), actions: createMeasureActions })
 
 /**
  * Makes a `Measure`, installs it on the nearest `<EarthProvider>` and disposes it at unmount. Its props are the

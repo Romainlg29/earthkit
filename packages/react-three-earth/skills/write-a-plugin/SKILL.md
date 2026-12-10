@@ -89,8 +89,8 @@ const helloPlugin: EarthPlugin = {
   },
 }
 
-// The provider makes the plugin once per mount, installs it and removes it at unmount. A `StatefulPlugin` also has its state in `useHello(selector)`.
-const { Provider: HelloProvider, usePluginStore: useHello } = createPluginStore({ name: 'Hello', create: () => helloPlugin })
+// The provider makes the plugin once per mount, installs it and removes it at unmount. A `StatefulPlugin` also has its state in the hook (`usePluginStore`).
+const { Provider: HelloProvider } = createPluginStore({ name: 'Hello', create: () => helloPlugin })
 
 export const Map = () => (
   <EarthProvider>
@@ -101,7 +101,7 @@ export const Map = () => (
 )
 ```
 
-Vanilla: `earth.addPlugin(helloPlugin)`, `earth.removePlugin(helloPlugin)` (or its name); `earth.dispose()` removes all.
+Vanilla: `earth.addPlugin(helloPlugin)`, `earth.removePlugin(helloPlugin)` (or its name); `earth.dispose()` removes all, last first.
 
 ## Core Patterns
 
@@ -459,7 +459,7 @@ under StrictMode the earth is disposed and reused once at mount, which stops eve
 ## Common Mistakes
 
 ### HIGH: A new plugin every render
-`useInstallPlugin(myPlugin())` makes a new plugin each render, losing what it built. Let a `createPluginStore` provider make it, or use module scope.
+`useInstallPlugin(myPlugin())` loses what the plugin built on each render: let a `createPluginStore` provider make it.
 ### HIGH: World positions in a raymarching shader
 
 `cameraPosition` and `positionWorld` are ECEF metres: rays built from them shimmer by half a metre. Use

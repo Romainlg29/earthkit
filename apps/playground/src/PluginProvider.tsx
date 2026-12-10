@@ -1,4 +1,4 @@
-import { createPluginStore } from '@earthkit/globe/react'
+import { useInstallPlugin } from '@earthkit/globe/react'
 import type { EarthPlugin } from '@earthkit/globe/plugin'
 import type { ComponentType, ReactNode } from 'react'
 
@@ -7,6 +7,18 @@ import type { ComponentType, ReactNode } from 'react'
  * the provider is mounted. Call it once, outside render. A plugin of a package has its own provider (`DrawProvider`).
  */
 export const pluginProvider = (plugins: readonly EarthPlugin[]): ComponentType<{ children?: ReactNode }> => {
-  const providers = plugins.map(plugin => createPluginStore({ name: plugin.name, create: () => plugin }).Provider)
-  return ({ children }) => providers.reduceRight<ReactNode>((inner, Provider) => <Provider>{inner}</Provider>, children)
+  return ({ children }) => (
+    <>
+      {plugins.map(plugin => (
+        <InstallPlugin key={plugin.name} plugin={plugin} />
+      ))}
+      {children}
+    </>
+  )
+}
+
+/** Installs without disposing: the app owns these plugins and reuses them after the example is left and entered again. */
+const InstallPlugin = ({ plugin }: { plugin: EarthPlugin }) => {
+  useInstallPlugin(plugin)
+  return null
 }

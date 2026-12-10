@@ -39,24 +39,24 @@ export default function DrawShapes() {
   return (
     <EarthProvider initialView={{ longitudeDegrees: 6.15, latitudeDegrees: 46.2, zoom: 12.5, headingDegrees: 0, pitchDegrees: -50 }}>
       <DrawProvider keyboard>
-      <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
-        <Earth>
-          <Terrain>
-            <QuantizedMeshSource url="https://terrain.reearth.land/cesium-mesh/ellipsoid/" attribution="Terrain: Re:Earth Terrain, Mapterhorn" />
-          </Terrain>
-          <Imagery>
-            <RasterTileSource
-              url="https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg"
-              levels={15}
-              attribution='<a href="https://s2maps.eu">Sentinel-2 cloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2020)'
-            />
-          </Imagery>
-          <Atmosphere />
-          <EarthControls />
-          <Toolbar />
-          <AttributionControl className="example-credits" />
-        </Earth>
-      </Canvas>
+        <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
+          <Earth>
+            <Terrain>
+              <QuantizedMeshSource url="https://terrain.reearth.land/cesium-mesh/ellipsoid/" attribution="Terrain: Re:Earth Terrain, Mapterhorn" />
+            </Terrain>
+            <Imagery>
+              <RasterTileSource
+                url="https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg"
+                levels={15}
+                attribution='<a href="https://s2maps.eu">Sentinel-2 cloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2020)'
+              />
+            </Imagery>
+            <Atmosphere />
+            <EarthControls />
+            <Toolbar />
+            <AttributionControl className="example-credits" />
+          </Earth>
+        </Canvas>
       </DrawProvider>
     </EarthProvider>
   )

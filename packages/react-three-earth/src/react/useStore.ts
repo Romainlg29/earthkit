@@ -2,7 +2,10 @@ import { useCallback, useRef, useSyncExternalStore } from 'react'
 
 import { shallowEqual, type Store } from '../core/store.js'
 
-/** What `useStore` needs of a store: reading and watching, so a read-only view of a plugin's state works too. */
+/**
+ * What `useStore` needs of a store: reading and watching, so a read-only view of a plugin's state works too.
+ * @example const view: ReadableStore<{ count: number }> = createStore({ count: 0 })
+ */
 export type ReadableStore<State extends object> = Pick<Store<State>, 'getState' | 'subscribe'>
 
 interface Selection<State, Selected> {

@@ -27,13 +27,17 @@ const createDrawActions = (draw: Draw) => ({
 /**
  * What `useDraw` selects from: the `Draw`'s state (`mode`, `features`, `canFinish`, …), its actions (`setMode`, `finish`,
  * `undo`, …) and `instance`, the `Draw` itself.
+ * @example const pick = (state: DrawStoreState) => state.canFinish
  */
 export type DrawStoreState = PluginState<Draw, ReturnType<typeof createDrawActions>>
 
-/** The props of `<DrawProvider>`: the `Draw`'s options, read once at mount, and the children. */
+/**
+ * The props of `<DrawProvider>`: the `Draw`'s options, read once at mount, and the children.
+ * @example const props: DrawProviderProps = { keyboard: true }
+ */
 export type DrawProviderProps = DrawOptions & { children?: ReactNode }
 
-const drawStore = createPluginStore({ name: 'Draw', create: (options: DrawOptions) => new Draw(options), actions: createDrawActions })
+const drawStore = createPluginStore({ name: 'Draw', hookName: 'useDraw', create: (options: DrawOptions) => new Draw(options), actions: createDrawActions })
 
 /**
  * Makes a `Draw`, installs it on the nearest `<EarthProvider>` and disposes it at unmount. Its props are the `Draw`'s

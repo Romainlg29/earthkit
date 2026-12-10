@@ -68,7 +68,7 @@ imagery stays aligned.
 ## Plugins and the render pipeline
 
 Everything outside the core is a plugin: `{ name, apiVersion, install(context) }`, added with `earth.addPlugin` or
-`<EarthProvider plugins>`. The context records what a plugin registers (objects, frame callbacks, events, style layer types,
+a provider made with `createPluginStore`. The context records what a plugin registers (objects, frame callbacks, events, style layer types,
 terrain shadings, render passes, draped layers) and undoes it in reverse order when the plugin is removed.
 `earth.inspect().plugins` times each plugin's frame work.
 

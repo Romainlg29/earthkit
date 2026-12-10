@@ -5,16 +5,25 @@ import { useInstallPlugin } from './hooks.js'
 import { useInstance } from './useInstance.js'
 import { useStore, type ReadableStore } from './useStore.js'
 
-/** What a plugin's store holds: its state, the actions the store was given, and the plugin itself as `instance`. */
+/**
+ * What a plugin's store holds: its state, the actions the store was given, and the plugin itself as `instance`.
+ * @example type DrawStoreState = PluginState<Draw, { setMode(name: string): void }>
+ */
 export type PluginState<Plugin extends EarthPlugin, Actions extends object = object> = (Plugin extends StatefulPlugin<infer State> ? State : object) & Actions & { instance: Plugin }
 
-/** The hook `createPluginStore` returns: the plugin without a selector, a value of its store with one. */
+/**
+ * The hook `createPluginStore` returns: the plugin without a selector, a value of its store with one.
+ * @example const mode = useDraw(state => state.mode)
+ */
 export interface PluginStoreHook<Plugin extends EarthPlugin, State extends object> {
   (): Plugin
   <Selected>(selector: (state: State) => Selected): Selected
 }
 
-/** What `createPluginStore` returns. */
+/**
+ * What `createPluginStore` returns.
+ * @example const { Provider, usePluginStore }: PluginStore<Draw, DrawOptions, DrawStoreState> = createPluginStore({ name: 'Draw', create: options => new Draw(options) })
+ */
 export interface PluginStore<Plugin extends EarthPlugin, Options extends object, State extends object> {
   /** Makes the plugin from its props (read once at mount), installs it on the nearest `<EarthProvider>` and disposes it at unmount. */
   Provider: (props: Options & { children?: ReactNode }) => ReactNode
@@ -22,10 +31,15 @@ export interface PluginStore<Plugin extends EarthPlugin, Options extends object,
   usePluginStore: PluginStoreHook<Plugin, State>
 }
 
-/** How a plugin package describes its provider to `createPluginStore`. */
+/**
+ * How a plugin package describes its provider to `createPluginStore`.
+ * @example const options: PluginStoreOptions<Draw, DrawOptions, object> = { name: 'Draw', create: options => new Draw(options) }
+ */
 export interface PluginStoreOptions<Plugin extends EarthPlugin, Options extends object, Actions extends object> {
   /** The name in errors: `'Draw'` gives `<DrawProvider>`. */
   name: string
+  /** The hook's name in the error thrown outside the provider. Default: `use` plus `name`. */
+  hookName?: string
   /** Makes the plugin from the provider's props, once per mount. */
   create: (options: Options) => Plugin
   /** The functions the store holds beside the state, made once per plugin: `plugin => ({ setMode: plugin.setMode.bind(plugin) })`. */
@@ -57,9 +71,9 @@ const readPlugin = <Plugin extends EarthPlugin, State extends object>(plugin: Pl
     subscribe: listener => {
       if (stateful.subscribe === undefined) return noopUnsubscribe
       return stateful.subscribe(() => {
-        const previous = getState()
-        // The plugin's state changed, so the next read builds a new object.
-        listener(getState(), previous)
+        const previous = state
+        // The plugin's state changed, so this read builds a new object.
+        listener(getState(), previous ?? getState())
       })
     },
   }
@@ -81,6 +95,7 @@ const readPlugin = <Plugin extends EarthPlugin, State extends object>(plugin: Pl
  */
 export const createPluginStore = <Plugin extends EarthPlugin, Options extends object = object, Actions extends object = object>({
   name,
+  hookName = `use${name}`,
   create,
   actions,
 }: PluginStoreOptions<Plugin, Options, Actions>): PluginStore<Plugin, Options, PluginState<Plugin, Actions>> => {
@@ -100,7 +115,7 @@ export const createPluginStore = <Plugin extends EarthPlugin, Options extends ob
 
   const usePluginStore = (<Selected,>(selector?: (state: State) => Selected): Plugin | Selected => {
     const entry = use(Context)
-    if (entry === null) throw new Error(`use${name}: call it inside <${name}Provider>, which sits inside <EarthProvider>.`)
+    if (entry === null) throw new Error(`${hookName}: call it inside <${name}Provider>, which sits inside <EarthProvider>.`)
     // Always the same hook calls: without a selector it picks the plugin, which never changes.
     return useStore<State, Plugin | Selected>(entry.store, selector ?? ((state: State) => state.instance))
   }) as PluginStoreHook<Plugin, State>
