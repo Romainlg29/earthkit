@@ -155,8 +155,10 @@ export const ExampleShell = ({ title, description, camera, children, terrain, ex
             <Earth>
               <InitialView view={camera} onEarth={handleEarth} />
               <Terrain key={terrainKey} exaggeration={exaggeration} material={createTerrainMaterial}>{terrain ?? <QuantizedMeshSource url={terrainUrl} attribution={terrainAttribution} />}</Terrain>
-              {children}
-              {atmosphere ? <Atmosphere exposure={atmosphereExposure} parameters={atmosphereParameters} sunOcclusion={atmosphereSunOcclusion} heightFog={atmosphereHeightFog} lightShafts={lightShafts} {...atmosphereLoading} /> : <PlainLights />}
+              <RenderPipeline>
+                {children}
+                {atmosphere ? <Atmosphere exposure={atmosphereExposure} parameters={atmosphereParameters} sunOcclusion={atmosphereSunOcclusion} heightFog={atmosphereHeightFog} lightShafts={lightShafts} {...atmosphereLoading} /> : <PlainLights />}
+              </RenderPipeline>
               <ShellControls key={controlsKey} create={createGlobeController} {...controls} />
               <MapControls viewSwitch={viewSwitch} />
             </Earth>
