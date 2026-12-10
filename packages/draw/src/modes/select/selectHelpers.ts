@@ -1,9 +1,11 @@
 import type { Position } from 'geojson'
 
+import { featureVertices } from '../../editing.js'
+import { distanceToSegment, lowestAltitude, unwrapLongitudeNear } from '../../geometry/positions.js'
 import type { LocalPoint } from '../../localFrame.js'
 import { forEachFaceEdge, type IndexedMesh, isClosedMesh } from '../../mesh.js'
-import type { DrawPointerEvent, LongitudeLatitude } from '../../types.js'
-import type { FeatureElements, GroundReach, PickedElement, Screen } from './selectShared.js'
+import type { DrawFeature, DrawPointerEvent, LongitudeLatitude } from '../../types.js'
+import type { ElementScreens, FeatureElements, GizmoPlace, GroundReach, PickedElement, PointerPixels, Screen } from './selectShared.js'
 
 /**
  * A gizmo axis's index from its letter.
@@ -24,20 +26,21 @@ export const angleBetween = (fromX: number, fromY: number, toX: number, toY: num
 }
 
 /**
+ * Whether two positions are the same, altitude included.
+ *
+ * @internal
+ */
+export const samePlace = (first: Position, second: Position): boolean => {
+  return first[0] === second[0] && first[1] === second[1] && (first[2] ?? null) === (second[2] ?? null)
+}
+
+/**
  * One key for an edge either way round.
  *
  * @internal
  */
-export const samePlace = (a: Position, b: Position): boolean => {
-  return a[0] === b[0] && a[1] === b[1] && (a[2] ?? null) === (b[2] ?? null)
-}
-
-/** XXXDOC
- *
- * @internal
- */
-export const edgeKey = (a: number, b: number): string => {
-  return a < b ? `${a}-${b}` : `${b}-${a}`
+export const edgeKey = (from: number, to: number): string => {
+  return from < to ? `${from}-${to}` : `${to}-${from}`
 }
 
 /**
@@ -49,12 +52,13 @@ export const isAdditive = (event: DrawPointerEvent): boolean => {
   return event.originalEvent?.shiftKey
 }
 
-/** XXXDOC
+/**
+ * The dot product of two local points.
  *
  * @internal
  */
-export const dot = (a: LocalPoint, b: LocalPoint): number => {
-  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+export const dot = (left: LocalPoint, right: LocalPoint): number => {
+  return left[0] * right[0] + left[1] * right[1] + left[2] * right[2]
 }
 
 /**
@@ -66,9 +70,9 @@ export const insideConvex = (x: number, y: number, ring: readonly Screen[]): boo
   let sign = 0
 
   for (let index = 0; index < ring.length; index++) {
-    const a = ring[index]!
-    const b = ring[(index + 1) % ring.length]!
-    const cross = (b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x)
+    const current = ring[index]!
+    const next = ring[(index + 1) % ring.length]!
+    const cross = (next.x - current.x) * (y - current.y) - (next.y - current.y) * (x - current.x)
 
     if (cross === 0) continue
 
@@ -107,11 +111,11 @@ export const elementsOfMesh = (mesh: IndexedMesh, sameFaces: FeatureElements | n
   const faceEdges = mesh.faces.map(face => {
     const list: number[] = []
 
-    forEachFaceEdge(face, count, (a, b, key) => {
+    forEachFaceEdge(face, count, (from, to, key) => {
       let edge = edgeIndices.get(key)
 
       if (edge === undefined) {
-        edge = edges.push(a < b ? [a, b] : [b, a]) - 1
+        edge = edges.push(from < to ? [from, to] : [to, from]) - 1
         edgeIndices.set(key, edge)
       }
 
@@ -155,12 +159,12 @@ export const closeIndexedRing = (vertices: readonly Position[], ring: readonly n
  *
  * @internal
  */
-export const sameElement = (a: PickedElement | null, b: PickedElement | null): boolean => {
-  if (a === null || b === null) return a === b
+export const sameElement = (first: PickedElement | null, second: PickedElement | null): boolean => {
+  if (first === null || second === null) return first === second
 
-  if (a.kind === 'edge' && b.kind === 'edge') return a.from === b.from && a.to === b.to
+  if (first.kind === 'edge' && second.kind === 'edge') return first.from === second.from && first.to === second.to
 
-  return a.kind === b.kind && (a as { index: number }).index === (b as { index: number }).index
+  return first.kind === second.kind && (first as { index: number }).index === (second as { index: number }).index
 }
 
 /**
@@ -168,7 +172,8 @@ export const sameElement = (a: PickedElement | null, b: PickedElement | null): b
  *
  * @internal
  */
-export const insideScreenFace = (face: readonly number[][], x: Float64Array, y: Float64Array, pointX: number, pointY: number): boolean => {
+export const insideScreenFace = (face: readonly number[][], screens: { x: Float64Array; y: Float64Array }, pointX: number, pointY: number): boolean => {
+  const { x, y } = screens
   let inside = false
 
   for (const ring of face) {
@@ -196,7 +201,7 @@ export const REACH_SAFETY = 2
 /** Above this ratio of metres per pixel between two screen directions, the view is tilted (seen at a slant). */
 export const TILTED_ANISOTROPY = 1.3
 
-/** XXXDOC */
+/** Metres in a degree of latitude, near enough for reach on the ground. */
 export const METERS_PER_DEGREE = 111_320
 
 /**
@@ -256,15 +261,168 @@ export const groundReachDegrees = (input: {
   // Metres per pixel along the screen's two principal directions differ in a tilted view: the singular values of the
   // map from metres east and north to pixels.
   const metersEast = METERS_PER_DEGREE * Math.max(Math.cos((latitude * Math.PI) / 180), 1e-6)
-  const a = eastX / metersEast
-  const b = northX / METERS_PER_DEGREE
-  const c = eastY / metersEast
-  const d = northY / METERS_PER_DEGREE
-  const sum = a * a + b * b + c * c + d * d
-  const product = Math.abs(a * d - b * c)
+  const eastScaleX = eastX / metersEast
+  const northScaleX = northX / METERS_PER_DEGREE
+  const eastScaleY = eastY / metersEast
+  const northScaleY = northY / METERS_PER_DEGREE
+  const sum = eastScaleX * eastScaleX + northScaleX * northScaleX + eastScaleY * eastScaleY + northScaleY * northScaleY
+  const product = Math.abs(eastScaleX * northScaleY - northScaleX * eastScaleY)
   const spread = Math.sqrt(Math.max(sum * sum - 4 * product * product, 0))
   const largest = Math.sqrt((sum + spread) / 2)
   const smallest = Math.sqrt(Math.max((sum - spread) / 2, 0))
 
   return { longitudeDegrees, latitudeDegrees, tilted: !(smallest > 0) || largest / smallest > TILTED_ANISOTROPY }
+}
+
+/**
+ * The vertex under the pointer: the nearest visible one within reach (pixels).
+ *
+ * @internal
+ */
+export const nearestVertex = (screens: ElementScreens, pointer: PointerPixels, reach: number): PickedElement | null => {
+  const { x, y, visible } = screens
+  let best = -1
+  let bestDistance = reach
+
+  for (let index = 0; index < x.length; index++) {
+    if (visible[index] !== 1) continue
+
+    const distance = Math.hypot(x[index]! - pointer.xPixels, y[index]! - pointer.yPixels)
+
+    if (distance <= bestDistance) {
+      best = index
+      bestDistance = distance
+    }
+  }
+
+  return best < 0 ? null : { kind: 'vertex', index: best }
+}
+
+/**
+ * The edge under the pointer: the nearest visible one within reach (pixels).
+ *
+ * @internal
+ */
+export const nearestEdge = (elements: FeatureElements, screens: ElementScreens, pointer: PointerPixels, reach: number): PickedElement | null => {
+  const { x, y, visibleEdges } = screens
+  let best: [number, number] | null = null
+  let bestDistance = reach
+
+  for (let edgeIndex = 0; edgeIndex < elements.edges.length; edgeIndex++) {
+    if (visibleEdges[edgeIndex] !== 1) continue
+
+    const edge = elements.edges[edgeIndex]!
+    const [from, to] = edge
+    const distance = distanceToSegment(pointer.xPixels, pointer.yPixels, x[from]!, y[from]!, x[to]!, y[to]!)
+
+    if (distance <= bestDistance) {
+      best = edge
+      bestDistance = distance
+    }
+  }
+
+  return best === null ? null : { kind: 'edge', from: best[0], to: best[1] }
+}
+
+/**
+ * The elements of a line or a polygon: its vertices in `featureVertices` order, the edges between them, and a polygon's
+ * one face.
+ *
+ * @internal
+ */
+export const elementsOfPath = (feature: DrawFeature, polygon: boolean): FeatureElements => {
+  const vertices = featureVertices(feature)
+  const rings: number[][] = []
+
+  vertices.forEach((vertex, index) => (rings[vertex.path.ring] ??= []).push(index))
+  const edges: Array<[number, number]> = []
+
+  for (const ring of rings) {
+    const count = polygon ? ring.length : ring.length - 1
+
+    for (let index = 0; index < count; index++) edges.push([ring[index]!, ring[(index + 1) % ring.length]!])
+  }
+
+  return {
+    positions: vertices.map(vertex => vertex.position),
+    heights: vertices.map(vertex => (vertex.position.length > 2 && Number.isFinite(vertex.position[2]) ? vertex.position[2]! : null)),
+    edges,
+    faces: polygon ? [rings] : [],
+    closed: false,
+    mesh: null,
+    paths: vertices.map(vertex => vertex.path),
+    faceEdges: polygon ? [edges.map((_edge, index) => index)] : [],
+  }
+}
+
+/**
+ * The signed area, doubled, of a ring of vertices at screen pixels `x`, `y`: negative when it winds clockwise on the
+ * screen (y down), which is counter-clockwise seen from outside.
+ *
+ * @internal
+ */
+export const screenArea = (ring: readonly number[], x: Float64Array, y: Float64Array): number => {
+  let area = 0
+
+  for (let index = 0; index < ring.length; index++) {
+    const from = ring[index]!
+    const to = ring[(index + 1) % ring.length]!
+
+    area += x[from]! * y[to]! - x[to]! * y[from]!
+  }
+
+  return area
+}
+
+/**
+ * Marks what can be picked on screen: a face turned to the camera (every face of an open mesh or a polygon), and the
+ * vertices and edges of those on a closed mesh (everything on an open one).
+ *
+ * @internal
+ */
+export const markVisibility = (elements: FeatureElements, screens: ElementScreens): void => {
+  const { x, y, visible, frontFaces, visibleEdges } = screens
+
+  for (let faceIndex = 0; faceIndex < elements.faces.length; faceIndex++) {
+    const face = elements.faces[faceIndex]!
+
+    // Counter-clockwise seen from outside is clockwise on the screen (y down): a negative area.
+    if (elements.closed && !(screenArea(face[0] ?? [], x, y) < 0)) continue
+
+    frontFaces[faceIndex] = 1
+    if (!elements.closed) continue
+
+    for (const each of face) for (const index of each) visible[index] = 1
+
+    for (const edge of elements.faceEdges[faceIndex] ?? []) visibleEdges[edge] = 1
+  }
+
+  if (!elements.closed) {
+    visible.fill(1)
+    visibleEdges.fill(1)
+  }
+}
+
+/**
+ * The middle of some of a feature's vertices, and whether the gizmo there stands on the terrain (a line or polygon
+ * without altitudes). Vertices without an altitude stand at the lowest one when the feature has any.
+ *
+ * @internal
+ */
+export const pickedPlace = (feature: DrawFeature, elements: FeatureElements, indices: readonly number[]): GizmoPlace & { heightMeters: number } => {
+  const lowest = elements.mesh === null ? lowestAltitude(feature.geometry) : null
+  const first = elements.positions[indices[0]!]!
+  let longitude = 0
+  let latitude = 0
+  let height = 0
+
+  for (const index of indices) {
+    const position = elements.positions[index]!
+
+    longitude += unwrapLongitudeNear(position[0]!, first[0]!) / indices.length
+    latitude += position[1]! / indices.length
+    height += (elements.heights[index] ?? lowest ?? 0) / indices.length
+  }
+
+  return { center: [longitude, latitude], heightMeters: height, baseMeters: height, onTerrain: elements.mesh === null && lowest === null }
 }

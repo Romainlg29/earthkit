@@ -1,8 +1,7 @@
 import type { Position } from 'geojson'
 
 import type { VertexPath } from '../../editing.js'
-import type { LocalFrame } from '../../localFrame.js'
-import type { LocalPoint } from '../../localFrame.js'
+import type { LocalFrame, LocalPoint } from '../../localFrame.js'
 import type { IndexedMesh } from '../../mesh.js'
 import type { DrawFeature, DrawPointerEvent, GroundHeight, LongitudeLatitude } from '../../types.js'
 
@@ -167,8 +166,16 @@ export type SelectDrag =
   /** In edit mode: an element moved level under the pointer, or (`element` null) a face pushed along its normal by its arrow. */
   | { kind: 'element'; base: DrawFeature; feature: DrawFeature; element: PickedElement | null; update: (event: DrawPointerEvent) => DrawFeature | null }
 
-/** XXXDOC */
-export type Drag = SelectDrag
+/** Where a gizmo stands: its center, the altitude of the center and of the feature's base, and whether the feature lies on the terrain. */
+export interface GizmoPlace {
+  center: LongitudeLatitude
+  heightMeters: number
+  baseMeters: number
+  onTerrain: boolean
+}
+
+/** A pointer position, in CSS pixels. */
+export type PointerPixels = DrawPointerEvent['screen']
 
 /** A screen point, in CSS pixels. */
 export type Screen = { x: number; y: number }
@@ -282,19 +289,19 @@ export const MINIMUM_SCALE_FACTOR = 0.01
 /** Colours of the x (east), y (north) and z (up) axes, of the rings and of the handle under the pointer. */
 export const AXIS_COLORS = ['#ef4444', '#22c55e', '#3b82f6'] as const
 
-/** XXXDOC */
+/** The colour of the handle under the pointer. */
 export const ACTIVE_COLOR = '#facc15'
 
 /** Proportions of the gizmo, in arrow lengths: arrows start out of the center ring and end at 1. */
 export const ARROW_START = 0.15
 
-/** XXXDOC */
+/** How far from the center, in arrow lengths, the scale cubes stand. */
 export const CUBE_DISTANCE = 1.16
 
-/** XXXDOC */
+/** The width of the gizmo's arrows, in pixels. */
 export const ARROW_WIDTH_PIXELS = 3
 
-/** XXXDOC */
+/** The length of an arrowhead, in pixels. */
 export const ARROWHEAD_PIXELS = 14
 
 /** An axis shorter than this share of the arrow length on the screen points at the camera: its arrow and cube hide. */

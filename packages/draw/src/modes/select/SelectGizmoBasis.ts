@@ -1,12 +1,11 @@
 import { offsetVertices } from '../../editing.js'
-import { lowestAltitude, unwrapLongitudeNear } from '../../geometry/positions.js'
 import { LocalFrame, type LocalPoint } from '../../localFrame.js'
 import { moveMeshVertices } from '../../meshEditing.js'
 import { WORLD_AXES } from '../../transform.js'
-import type { DrawFeature, LongitudeLatitude } from '../../types.js'
+import type { DrawFeature } from '../../types.js'
 import { SelectElementModel } from './SelectElementModel.js'
-import { dot } from './selectHelpers.js'
-import { type GizmoBasis, type GizmoTool, MINIMUM_AXIS_SHARE, type Screen } from './selectShared.js'
+import { dot, pickedPlace } from './selectHelpers.js'
+import { type FeatureElements, type GizmoBasis, type GizmoPlace, type GizmoTool, MINIMUM_AXIS_SHARE, type PickedElement, type Screen } from './selectShared.js'
 
 /** A gizmo axis this near a picked face's normal (the cosine of the angle between them) leaves it to the push and pull arrow. */
 const PARALLEL_AXIS_COSINE = 0.9
@@ -22,7 +21,7 @@ export abstract class SelectGizmoBasis extends SelectElementModel {
     let squares = 0
 
     for (const axis of WORLD_AXES) {
-      const offset = this.screenOffset(frame, axis[0], axis[1], axis[2], from)
+      const offset = this.screenOffset(frame, axis, from)
 
       if (offset === null) return null
 
@@ -63,7 +62,7 @@ export abstract class SelectGizmoBasis extends SelectElementModel {
 
     if (view !== undefined && cached?.view === view && cached.space === this.space && cached.heightMeters === heightMeters) return cached.basis
 
-    const basis = this.basisAt(feature, center, heightMeters, range?.minimumMeters ?? groundMeters, range === null)
+    const basis = this.basisAt(feature, { center, heightMeters, baseMeters: range?.minimumMeters ?? groundMeters, onTerrain: range === null })
 
     if (basis !== null && view !== undefined) this.gizmoCache.set(feature, { view, space: this.space, heightMeters, basis })
 
@@ -77,68 +76,27 @@ export abstract class SelectGizmoBasis extends SelectElementModel {
   protected elementGizmoBasis(feature: DrawFeature): GizmoBasis | null {
     const context = this.context
     const picked = this.picked
+    const elements = this.pickedElementsOf(feature)
 
-    if (context === null || !this.move || picked === null || picked.feature.id !== feature.id || !this.editsElements(feature)) return null
-
-    const elements = this.elementsOf(feature)
-
-    if (elements === null) return null
+    if (context === null || picked === null || elements === null) return null
 
     const indices = this.pickedVertices(elements, picked.elements)
 
     if (indices.length === 0) return null
 
-    // A line or polygon on the terrain has its gizmo on it; one with altitudes stands its vertices without one at the lowest.
-    const lowest = elements.mesh === null ? lowestAltitude(feature.geometry) : null
-    const onTerrain = elements.mesh === null && lowest === null
-    const first = elements.positions[indices[0]!]!
-    let longitude = 0
-    let latitude = 0
-    let height = 0
-
-    for (const index of indices) {
-      const position = elements.positions[index]!
-
-      longitude += unwrapLongitudeNear(position[0]!, first[0]!) / indices.length
-      latitude += position[1]! / indices.length
-      height += (elements.heights[index] ?? lowest ?? 0) / indices.length
-    }
-
-    const center: LongitudeLatitude = [longitude, latitude]
+    const place = pickedPlace(feature, elements, indices)
     // On the terrain, the height under it as known now: the gizmo follows it as finer tiles load.
-    const heightMeters = onTerrain ? context.heights.heightAt(longitude, latitude, this.groundFallbackMeters) : height
+    const heightMeters = place.onTerrain ? context.heights.heightAt(place.center[0], place.center[1], this.groundFallbackMeters) : place.heightMeters
     const view = context.viewVersion?.()
-    const cached = this.elementGizmoCache.get(feature)
+    const cached = this.cachedElementBasis(feature, view, picked.elements, heightMeters)
 
-    if (
-      view !== undefined &&
-      cached?.view === view &&
-      cached.space === this.space &&
-      cached.picked === picked.elements &&
-      cached.heightMeters === heightMeters
-    ) {
-      return cached.basis
-    }
+    if (cached !== null) return cached
 
-    const basis = this.basisAt(feature, center, heightMeters, heightMeters, onTerrain)
+    const basis = this.basisAt(feature, { center: place.center, heightMeters, baseMeters: heightMeters, onTerrain: place.onTerrain })
 
     if (basis === null) return null
 
-    const { frame } = basis
-    const mesh = elements.mesh
-    const paths = elements.paths
-
-    basis.moveElements =
-      mesh !== null
-        ? offset => this.withMesh(feature, moveMeshVertices(mesh, indices, offset, frame))
-        : offset =>
-            offsetVertices(
-              feature,
-              indices.map(index => paths![index]!),
-              offset,
-              frame,
-              basis.ground,
-            )
+    basis.moveElements = this.moveElementsOf(feature, elements, indices, basis)
     // One picked face: its push and pull arrow stands for the axis along its normal.
     const arrow = this.arrowOf(feature)
 
@@ -149,13 +107,55 @@ export abstract class SelectGizmoBasis extends SelectElementModel {
     return basis
   }
 
+  /** The picked elements' gizmo as last built, while the view, the space, what is picked and its height stay. */
+  protected cachedElementBasis(feature: DrawFeature, view: number | undefined, picked: readonly PickedElement[], heightMeters: number): GizmoBasis | null {
+    const cached = this.elementGizmoCache.get(feature)
+
+    if (view === undefined || cached?.view !== view || cached.space !== this.space) return null
+
+    return cached.picked === picked && cached.heightMeters === heightMeters ? cached.basis : null
+  }
+
+  /** The elements of the feature in edit mode, when the picked ones can be moved by a gizmo (`move`) and are of this feature. */
+  protected pickedElementsOf(feature: DrawFeature): FeatureElements | null {
+    const picked = this.picked
+
+    if (!this.move || picked === null || picked.feature.id !== feature.id || !this.editsElements(feature)) return null
+
+    return this.elementsOf(feature)
+  }
+
+  /** How the picked vertices move by an offset in metres east, north and up of the gizmo's frame. */
+  protected moveElementsOf(
+    feature: DrawFeature,
+    elements: FeatureElements,
+    indices: readonly number[],
+    basis: GizmoBasis,
+  ): (offset: LocalPoint) => DrawFeature {
+    const { frame } = basis
+    const mesh = elements.mesh
+    const paths = elements.paths
+
+    if (mesh !== null) return offset => this.withMesh(feature, moveMeshVertices(mesh, indices, offset, frame))
+
+    return offset =>
+      offsetVertices(
+        feature,
+        indices.map(index => paths![index]!),
+        offset,
+        frame,
+        basis.ground,
+      )
+  }
+
   /** The gizmo a selected feature shows: its own, or in edit mode its picked elements' (null for none). */
   protected gizmoFor(feature: DrawFeature): GizmoBasis | null {
     return this.showsGizmo(feature) ? this.gizmoBasis(feature) : this.elementGizmoBasis(feature)
   }
 
   /** A gizmo at a center and altitude, for the current camera, or null when its center is hidden. */
-  protected basisAt(feature: DrawFeature, center: LongitudeLatitude, heightMeters: number, baseMeters: number, onTerrain: boolean): GizmoBasis | null {
+  protected basisAt(feature: DrawFeature, place: GizmoPlace): GizmoBasis | null {
+    const { center, heightMeters, baseMeters, onTerrain } = place
     const context = this.context!
     const frame = new LocalFrame(center[0], center[1], heightMeters)
     const centerScreen = context.projectAtHeight(center, heightMeters)
@@ -171,7 +171,7 @@ export abstract class SelectGizmoBasis extends SelectElementModel {
     const axisScreen: Screen[] = []
 
     this.axesOf(feature).forEach((axis, index) => {
-      const offset = this.screenOffset(frame, axis[0] * sizeMeters, axis[1] * sizeMeters, axis[2] * sizeMeters, centerScreen)
+      const offset = this.screenOffset(frame, [axis[0] * sizeMeters, axis[1] * sizeMeters, axis[2] * sizeMeters], centerScreen)
       // An x or y axis pointing away from the camera is drawn the other way, towards it (as Blender's gizmo flips), so
       // no two arrows lie on each other (north and up, seen looking north). z never turns: it would point into the feature.
       let away = false
@@ -203,8 +203,8 @@ export abstract class SelectGizmoBasis extends SelectElementModel {
   }
 
   /** Screen pixels from the gizmo center to a point of its frame, or null when it is hidden. */
-  protected screenOffset(frame: LocalFrame, east: number, north: number, up: number, centerScreen: Screen): Screen | null {
-    const [longitude, latitude, height] = frame.toGeographic(east, north, up)
+  protected screenOffset(frame: LocalFrame, local: LocalPoint, centerScreen: Screen): Screen | null {
+    const [longitude, latitude, height] = frame.toGeographic(local[0], local[1], local[2])
     const screen = this.context!.projectAtHeight([longitude, latitude], height)
 
     return screen === null ? null : { x: screen.x - centerScreen.x, y: screen.y - centerScreen.y }
@@ -239,7 +239,7 @@ export abstract class SelectGizmoBasis extends SelectElementModel {
 
   /** Screen pixels of a point of the gizmo's frame, or null when hidden. */
   protected gizmoScreen(basis: GizmoBasis, local: LocalPoint): Screen | null {
-    const offset = this.screenOffset(basis.frame, local[0], local[1], local[2], basis.centerScreen)
+    const offset = this.screenOffset(basis.frame, local, basis.centerScreen)
 
     return offset === null ? null : { x: basis.centerScreen.x + offset.x, y: basis.centerScreen.y + offset.y }
   }

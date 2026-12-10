@@ -17,6 +17,9 @@ import { SelectState } from './SelectState.js'
 import { groundReachDegrees } from './selectHelpers.js'
 import type { GroundReach } from './selectShared.js'
 
+/** A vertex or midpoint handle: where it is in the feature's coordinates, and its position. */
+type HandlePlace = { path: VertexPath; position: readonly number[] }
+
 /**
  * What the select mode finds under the pointer: features, vertex handles and the ground position.
  *
@@ -90,25 +93,18 @@ export abstract class SelectHitTesting extends SelectState {
 
   /** The best feature under a tap, among those whose box is within `reach` (all of them without one). */
   protected nearestFeature(input: HitTestInput, reach: GroundReach | null): DrawFeature | null {
-    const context = this.context!
     let best: { feature: DrawFeature; rank: number; distance: number } | null = null
 
-    for (const feature of context.store.values()) {
-      if (reach !== null) {
-        const box = groundBox(feature)
-
-        if (box !== null && !groundBoxWithinReach(box, input.ground, reach.longitudeDegrees, reach.latitudeDegrees)) continue
-      }
+    for (const feature of this.context!.store.values()) {
+      if (reach !== null && outOfReach(feature, input, reach)) continue
 
       const distance = hitFeature(feature, input)
 
       if (distance === null) continue
 
-      // 0: points and lines, 1: polygons and meshes containing the tap, 2: those whose outline is near it.
-      const rank = feature.geometry.type === 'Point' || feature.geometry.type === 'LineString' ? 0 : distance === 0 ? 1 : 2
-      const better = best === null || rank < best.rank || (rank === best.rank && (rank === 1 ? true : distance <= best.distance))
+      const rank = hitRank(feature, distance)
 
-      if (better) best = { feature, rank, distance }
+      if (best === null || rank < best.rank || (rank === best.rank && (rank === 1 ? true : distance <= best.distance))) best = { feature, rank, distance }
     }
 
     return best?.feature ?? null
@@ -148,7 +144,9 @@ export abstract class SelectHitTesting extends SelectState {
       heightMeters: number | null
       distance: number
     } | null = null
-    const consider = (kind: 'vertex' | 'midpoint', featureId: string, path: VertexPath, longitude: number, latitude: number, heightMeters: number | null) => {
+    const consider = (kind: 'vertex' | 'midpoint', featureId: string, handle: HandlePlace, heightMeters: number | null) => {
+      const longitude = handle.position[0]!
+      const latitude = handle.position[1]!
       // Where it is drawn: at its altitude, or on the terrain.
       const screen = heightMeters === null ? input.project([longitude, latitude]) : context.projectAtHeight([longitude, latitude], heightMeters)
 
@@ -158,7 +156,7 @@ export abstract class SelectHitTesting extends SelectState {
       const distance = Math.hypot(screen.x - input.screen.x, screen.y - input.screen.y) + (kind === 'midpoint' ? 0.5 : 0)
 
       if (distance <= input.tolerancePixels && (best === null || distance < best.distance)) {
-        best = { kind, featureId, path, position: [longitude, latitude], heightMeters, distance }
+        best = { kind, featureId, path: handle.path, position: [longitude, latitude], heightMeters, distance }
       }
     }
 
@@ -169,11 +167,11 @@ export abstract class SelectHitTesting extends SelectState {
 
       const { vertices, midpoints } = this.vertexHandlesOf(feature)
 
-      for (const { path, position } of vertices) {
-        consider('vertex', id, path, position[0]!, position[1]!, position.length > 2 && Number.isFinite(position[2]) ? position[2]! : null)
+      for (const vertex of vertices) {
+        consider('vertex', id, vertex, vertex.position.length > 2 && Number.isFinite(vertex.position[2]) ? vertex.position[2]! : null)
       }
 
-      for (const midpoint of midpoints) consider('midpoint', id, midpoint.path, midpoint.position[0], midpoint.position[1], midpoint.heightMeters ?? null)
+      for (const midpoint of midpoints) consider('midpoint', id, midpoint, midpoint.heightMeters ?? null)
     }
 
     return best
@@ -228,4 +226,18 @@ export abstract class SelectHitTesting extends SelectState {
 
     return reached !== null && Math.hypot(reached.x - targetX, reached.y - targetY) < 2 ? [longitude, latitude] : null
   }
+}
+
+/** Whether a draped feature's box is out of the tap's reach on the ground, so it is skipped unprojected. */
+const outOfReach = (feature: DrawFeature, input: HitTestInput, reach: GroundReach): boolean => {
+  const box = groundBox(feature)
+
+  return box !== null && !groundBoxWithinReach(box, input.ground, reach.longitudeDegrees, reach.latitudeDegrees)
+}
+
+/** 0: points and lines, 1: polygons and meshes containing the tap, 2: those whose outline is near it. */
+const hitRank = (feature: DrawFeature, distance: number): number => {
+  if (feature.geometry.type === 'Point' || feature.geometry.type === 'LineString') return 0
+
+  return distance === 0 ? 1 : 2
 }

@@ -194,7 +194,7 @@ export abstract class SelectArrows extends SelectElementEditing {
 
     if (lengthMeters === null) return null
 
-    const along = this.screenOffset(frame, normal[0] * lengthMeters, normal[1] * lengthMeters, normal[2] * lengthMeters, from)
+    const along = this.screenOffset(frame, [normal[0] * lengthMeters, normal[1] * lengthMeters, normal[2] * lengthMeters], from)
 
     if (along === null) return null
 

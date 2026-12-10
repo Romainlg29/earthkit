@@ -1,5 +1,5 @@
 import type { LocalPoint } from '../../localFrame.js'
-import type { OverlayContent } from '../../render/LiveOverlay.js'
+import type { OverlayContent, OverlayHandle } from '../../render/LiveOverlay.js'
 import type { LongitudeLatitude } from '../../types.js'
 import { SelectGizmoBasis } from './SelectGizmoBasis.js'
 import {
@@ -49,6 +49,69 @@ const FULL_ARC_SAMPLES = 48
 
 const HALF_ARC_SAMPLES = 24
 
+/** What an axis draws: its move arrow, its scale piece, and the tool. */
+interface AxisFlags {
+  moves: boolean
+  scales: boolean
+  tool: string
+}
+
+const AXIS_NAMES = ['x', 'y', 'z'] as const
+
+/** The two axes each rotation arc runs in, indexed by the axis it turns around. */
+const ARC_PAIRS = [
+  [1, 2],
+  [0, 2],
+  [0, 1],
+] as const
+
+/** The two axes of each plane square, then the axis it is normal to. */
+const PLANE_PAIRS = [
+  [0, 1, 2],
+  [1, 2, 0],
+  [0, 2, 1],
+] as const
+
+/** A point `distance` along one axis of the gizmo, in the gizmo's local metres. */
+const alongAxis = (basis: GizmoBasis, index: number, distance: number): LocalPoint => {
+  const axis = basis.axes[index]!
+  const scale = distance * basis.sizeMeters
+
+  return [axis[0] * scale, axis[1] * scale, axis[2] * scale]
+}
+
+/** A point `one` along the first axis of a pair and `two` along the second, in the gizmo's local metres. */
+const betweenAxes = (basis: GizmoBasis, pair: readonly [number, number, ...number[]], one: number, two: number): LocalPoint => {
+  const first = basis.axes[pair[0]]!
+  const second = basis.axes[pair[1]]!
+  const size = basis.sizeMeters
+
+  return [(first[0] * one + second[0] * two) * size, (first[1] * one + second[1] * two) * size, (first[2] * one + second[2] * two) * size]
+}
+
+/** The ring at the gizmo's center that scales all axes together. */
+const centerScaleRing = (sizePixels: number, fromCenter: boolean): GizmoPart => {
+  const ring: GizmoPart = { handle: 'scale-uniform', kind: 'ring', local: [[0, 0, 0]], color: RING_COLOR, sizePixels, grab: [0, 0, 0] }
+
+  if (fromCenter) ring.fromCenter = true
+
+  return ring
+}
+
+/** The shortest distance in pixels from a point to the drawn axes' lines through the center. */
+const clearanceFromAxes = (basis: GizmoBasis, screen: Screen): number => {
+  const center = basis.centerScreen
+  let clearance = Infinity
+
+  for (const axis of basis.axisScreen) {
+    const length = Math.hypot(axis.x, axis.y)
+
+    if (length > 1) clearance = Math.min(clearance, Math.abs((screen.x - center.x) * axis.y - (screen.y - center.y) * axis.x) / length)
+  }
+
+  return clearance
+}
+
 /**
  * The pieces of the select mode's gizmo, and how they are drawn.
  *
@@ -77,153 +140,119 @@ export abstract class SelectGizmoParts extends SelectGizmoBasis {
 
   protected buildGizmoParts(basis: GizmoBasis): GizmoPart[] {
     const parts: GizmoPart[] = []
-    const { axes, sizeMeters } = basis
     const tool = this.toolOf(basis)
     const moves = this.move && (tool === 'all' || tool === 'move')
     const rotates = this.rotate && (tool === 'all' || tool === 'rotate')
     const scales = this.scale && (tool === 'all' || tool === 'scale')
-    const at = (index: number, distance: number): LocalPoint => {
-      const axis = axes[index]!
 
-      return [axis[0] * distance * sizeMeters, axis[1] * distance * sizeMeters, axis[2] * distance * sizeMeters]
-    }
-    const combine = (first: number, a: number, second: number, b: number): LocalPoint => {
-      const one = axes[first]!
-      const two = axes[second]!
+    if (rotates) this.rotationParts(basis, parts)
 
-      return [(one[0] * a + two[0] * b) * sizeMeters, (one[1] * a + two[1] * b) * sizeMeters, (one[2] * a + two[2] * b) * sizeMeters]
-    }
-    const names = ['x', 'y', 'z'] as const
+    for (const index of [0, 1, 2] as const) this.axisParts(basis, index, parts, { moves, scales: scales && this.axisShows(basis, index), tool })
 
-    if (rotates) {
-      // Around z a full circle; around x and y the half above the plane of x and y, so they stand out of the ground.
-      for (const index of [2, 0, 1] as const) {
-        const [first, second] = index === 2 ? [0, 1] : index === 0 ? [1, 2] : [0, 2]
-        const a = basis.axisScreen[first]!
-        const b = basis.axisScreen[second]!
-
-        if (Math.abs(a.x * b.y - a.y * b.x) < EDGE_ON_SHARE * this.gizmoSizePixels * this.gizmoSizePixels) continue
-
-        const full = index === 2
-        const samples = full ? FULL_ARC_SAMPLES : HALF_ARC_SAMPLES
-        const local: LocalPoint[] = []
-
-        for (let sample = 0; sample <= samples; sample++) {
-          const angle = ((full ? 2 : 1) * Math.PI * sample) / samples
-
-          local.push(combine(first, Math.cos(angle) * ARC_RADIUS, second, Math.sin(angle) * ARC_RADIUS))
-        }
-
-        const grab = combine(first, Math.SQRT1_2 * ARC_RADIUS, second, Math.SQRT1_2 * ARC_RADIUS)
-
-        parts.push({ handle: `rotate-${names[index]}`, kind: 'line', local, color: AXIS_COLORS[index], sizePixels: ARC_WIDTH_PIXELS, grab })
-      }
-    }
-
-    for (const index of [0, 1, 2] as const) {
-      const shows = this.axisShows(basis, index)
-
-      if (basis.hiddenAxes?.includes(index) === true) {
-        // Left to the push and pull arrow.
-      } else if (moves && shows) {
-        parts.push({
-          handle: `move-${names[index]}`,
-          kind: 'line',
-          local: [at(index, ARROW_START), at(index, 1)],
-          color: AXIS_COLORS[index],
-          sizePixels: ARROW_WIDTH_PIXELS,
-          arrowhead: true,
-          grab: at(index, 0.6),
-        })
-      } else if (moves && this.isVertical(axes[index]!)) {
-        // Up seen from above: a knob on a stem up the screen.
-        parts.push({ handle: `move-${names[index]}`, kind: 'knob', local: [[0, 0, 0]], color: AXIS_COLORS[index], sizePixels: 6, grab: [0, 0, 0] })
-      }
-
-      if (scales && shows) {
-        const distance = tool === 'scale' ? 1 : CUBE_DISTANCE
-
-        if (tool === 'scale') {
-          parts.push({
-            handle: `scale-${names[index]}`,
-            kind: 'line',
-            local: [at(index, ARROW_START), at(index, distance)],
-            color: AXIS_COLORS[index],
-            sizePixels: 2,
-            grab: at(index, 0.6),
-          })
-        }
-
-        parts.push({
-          handle: `scale-${names[index]}`,
-          kind: 'dot',
-          local: [at(index, distance)],
-          color: AXIS_COLORS[index],
-          sizePixels: CUBE_PIXELS,
-          grab: at(index, distance),
-        })
-      }
-    }
-
-    if (moves) {
-      const full = (PLANE_FAR - PLANE_NEAR) * this.gizmoSizePixels
-
-      for (const [first, second, normal] of [
-        [0, 1, 2],
-        [1, 2, 0],
-        [0, 2, 1],
-      ] as const) {
-        const a = basis.axisScreen[first]!
-        const b = basis.axisScreen[second]!
-        // The square's area on the screen against its full size: edge on, it hides.
-        const share = (Math.abs(a.x * b.y - a.y * b.x) * (PLANE_FAR - PLANE_NEAR) ** 2) / (full * full)
-
-        if (share < MINIMUM_PLANE_SHARE) continue
-
-        const handle = `move-${names[first]}${names[second]}` as GizmoHandle
-        const middle = (PLANE_NEAR + PLANE_FAR) / 2
-
-        parts.push({
-          handle,
-          kind: 'plane',
-          local: [
-            combine(first, PLANE_NEAR, second, PLANE_NEAR),
-            combine(first, PLANE_FAR, second, PLANE_NEAR),
-            combine(first, PLANE_FAR, second, PLANE_FAR),
-            combine(first, PLANE_NEAR, second, PLANE_FAR),
-          ],
-          color: AXIS_COLORS[normal],
-          sizePixels: 0,
-          grab: combine(first, middle, second, middle),
-        })
-      }
-    }
+    if (moves) this.planeParts(basis, parts)
 
     if (moves) parts.push({ handle: 'move-free', kind: 'ring', local: [[0, 0, 0]], color: RING_COLOR, sizePixels: CENTER_RING_PIXELS, grab: [0, 0, 0] })
-    else if (scales && tool === 'scale') {
-      parts.push({
-        handle: 'scale-uniform',
-        kind: 'ring',
-        local: [[0, 0, 0]],
-        color: RING_COLOR,
-        sizePixels: CENTER_RING_PIXELS,
-        grab: [0, 0, 0],
-        fromCenter: true,
-      })
-    }
+    else if (scales && tool === 'scale') parts.push(centerScaleRing(CENTER_RING_PIXELS, true))
 
-    if (scales) {
-      parts.push({
-        handle: 'scale-uniform',
-        kind: 'ring',
-        local: [[0, 0, 0]],
-        color: RING_COLOR,
-        sizePixels: OUTER_RING_RADIUS * this.gizmoSizePixels,
-        grab: [0, 0, 0],
-      })
-    }
+    if (scales) parts.push(centerScaleRing(OUTER_RING_RADIUS * this.gizmoSizePixels, false))
 
     return parts
+  }
+
+  /** Around z a full circle; around x and y the half above the plane of x and y, so they stand out of the ground. */
+  protected rotationParts(basis: GizmoBasis, parts: GizmoPart[]): void {
+    for (const index of [2, 0, 1] as const) {
+      const pair = ARC_PAIRS[index]
+      const one = basis.axisScreen[pair[0]]!
+      const two = basis.axisScreen[pair[1]]!
+
+      if (Math.abs(one.x * two.y - one.y * two.x) < EDGE_ON_SHARE * this.gizmoSizePixels * this.gizmoSizePixels) continue
+
+      const full = index === 2
+      const samples = full ? FULL_ARC_SAMPLES : HALF_ARC_SAMPLES
+      const local: LocalPoint[] = []
+
+      for (let sample = 0; sample <= samples; sample++) {
+        const angle = ((full ? 2 : 1) * Math.PI * sample) / samples
+
+        local.push(betweenAxes(basis, pair, Math.cos(angle) * ARC_RADIUS, Math.sin(angle) * ARC_RADIUS))
+      }
+
+      const grab = betweenAxes(basis, pair, Math.SQRT1_2 * ARC_RADIUS, Math.SQRT1_2 * ARC_RADIUS)
+
+      parts.push({ handle: `rotate-${AXIS_NAMES[index]}`, kind: 'line', local, color: AXIS_COLORS[index], sizePixels: ARC_WIDTH_PIXELS, grab })
+    }
+  }
+
+  /** The move arrow (or the knob of an up axis seen from above) and the scale piece of one axis. */
+  protected axisParts(basis: GizmoBasis, index: 0 | 1 | 2, parts: GizmoPart[], flags: AxisFlags): void {
+    const { moves, scales, tool } = flags
+    const name = AXIS_NAMES[index]
+    const color = AXIS_COLORS[index]
+
+    if (basis.hiddenAxes?.includes(index) === true) {
+      // Left to the push and pull arrow.
+    } else if (moves && this.axisShows(basis, index)) {
+      const line = { handle: `move-${name}` as GizmoHandle, kind: 'line' as const, color, sizePixels: ARROW_WIDTH_PIXELS, arrowhead: true }
+
+      parts.push({ ...line, local: [alongAxis(basis, index, ARROW_START), alongAxis(basis, index, 1)], grab: alongAxis(basis, index, 0.6) })
+    } else if (moves && this.isVertical(basis.axes[index]!)) {
+      // Up seen from above: a knob on a stem up the screen.
+      parts.push({ handle: `move-${name}`, kind: 'knob', local: [[0, 0, 0]], color, sizePixels: 6, grab: [0, 0, 0] })
+    }
+
+    if (!scales) return
+
+    const distance = tool === 'scale' ? 1 : CUBE_DISTANCE
+
+    if (tool === 'scale') {
+      parts.push({
+        handle: `scale-${name}`,
+        kind: 'line',
+        local: [alongAxis(basis, index, ARROW_START), alongAxis(basis, index, distance)],
+        color,
+        sizePixels: 2,
+        grab: alongAxis(basis, index, 0.6),
+      })
+    }
+
+    parts.push({
+      handle: `scale-${name}`,
+      kind: 'dot',
+      local: [alongAxis(basis, index, distance)],
+      color,
+      sizePixels: CUBE_PIXELS,
+      grab: alongAxis(basis, index, distance),
+    })
+  }
+
+  /** The three squares between pairs of axes that move along a plane, those seen edge on left out. */
+  protected planeParts(basis: GizmoBasis, parts: GizmoPart[]): void {
+    const full = (PLANE_FAR - PLANE_NEAR) * this.gizmoSizePixels
+    const middle = (PLANE_NEAR + PLANE_FAR) / 2
+
+    for (const pair of PLANE_PAIRS) {
+      const one = basis.axisScreen[pair[0]]!
+      const two = basis.axisScreen[pair[1]]!
+      // The square's area on the screen against its full size: edge on, it hides.
+      const share = (Math.abs(one.x * two.y - one.y * two.x) * (PLANE_FAR - PLANE_NEAR) ** 2) / (full * full)
+
+      if (share < MINIMUM_PLANE_SHARE) continue
+
+      parts.push({
+        handle: `move-${AXIS_NAMES[pair[0]]}${AXIS_NAMES[pair[1]]}` as GizmoHandle,
+        kind: 'plane',
+        local: [
+          betweenAxes(basis, pair, PLANE_NEAR, PLANE_NEAR),
+          betweenAxes(basis, pair, PLANE_FAR, PLANE_NEAR),
+          betweenAxes(basis, pair, PLANE_FAR, PLANE_FAR),
+          betweenAxes(basis, pair, PLANE_NEAR, PLANE_FAR),
+        ],
+        color: AXIS_COLORS[pair[2]],
+        sizePixels: 0,
+        grab: betweenAxes(basis, pair, middle, middle),
+      })
+    }
   }
 
   /** Where a part is grabbed on the screen (`gizmoHandles`). */
@@ -236,34 +265,28 @@ export abstract class SelectGizmoParts extends SelectGizmoBasis {
 
     if (part.kind === 'knob') return { x: center.x, y: center.y - this.gizmoSizePixels * 0.85 }
 
-    if (part.handle.startsWith('rotate-')) {
-      // An arc: its point farthest from the arrows' lines on the screen, clear of them.
-      let best: Screen | null = null
-      let bestClearance = -1
+    return part.handle.startsWith('rotate-') ? this.clearestArcPoint(basis, part) : this.gizmoScreen(basis, part.grab)
+  }
 
-      for (const local of part.local) {
-        const screen = this.gizmoScreen(basis, local)
+  /** An arc's point farthest from the arrows' lines on the screen, clear of them. */
+  protected clearestArcPoint(basis: GizmoBasis, part: GizmoPart): Screen | null {
+    let best: Screen | null = null
+    let bestClearance = -1
 
-        if (screen === null) continue
+    for (const local of part.local) {
+      const screen = this.gizmoScreen(basis, local)
 
-        let clearance = Infinity
+      if (screen === null) continue
 
-        for (const axis of basis.axisScreen) {
-          const length = Math.hypot(axis.x, axis.y)
+      const clearance = clearanceFromAxes(basis, screen)
 
-          if (length > 1) clearance = Math.min(clearance, Math.abs((screen.x - center.x) * axis.y - (screen.y - center.y) * axis.x) / length)
-        }
-
-        if (clearance > bestClearance) {
-          bestClearance = clearance
-          best = screen
-        }
+      if (clearance > bestClearance) {
+        bestClearance = clearance
+        best = screen
       }
-
-      return best
     }
 
-    return this.gizmoScreen(basis, part.grab)
+    return best
   }
 
   /**
@@ -301,7 +324,6 @@ export abstract class SelectGizmoParts extends SelectGizmoBasis {
     if (basis === null) return
 
     const geographic = (local: LocalPoint) => basis.frame.toGeographic(local[0], local[1], local[2])
-    const centerPosition: LongitudeLatitude = [basis.center[0], basis.center[1]]
 
     for (const part of this.gizmoParts(basis)) {
       const color = part.handle === active ? ACTIVE_COLOR : part.color
@@ -326,43 +348,53 @@ export abstract class SelectGizmoParts extends SelectGizmoBasis {
           color,
           opacity: part.handle === active ? 0.95 : 0.75,
         })
-      } else if (part.kind === 'dot') {
-        const [longitude, latitude, height] = geographic(part.local[0]!)
-
-        content.handles.push({
-          position: [longitude, latitude],
-          heightMeters: height,
-          shape: 'square',
-          radiusPixels: part.sizePixels,
-          color,
-          outlineColor: OUTLINE_COLOR,
-          outlineWidthPixels: 1,
-        })
-      } else if (part.kind === 'knob') {
-        content.handles.push({
-          position: centerPosition,
-          heightMeters: basis.heightMeters,
-          radiusPixels: part.sizePixels,
-          color,
-          outlineColor: color,
-          outlineWidthPixels: 0,
-          offsetYPixels: -this.gizmoSizePixels * 0.85,
-          stemWidthPixels: ARROW_WIDTH_PIXELS,
-        })
       } else {
-        const outer = part.handle === 'scale-uniform' && part.fromCenter !== true
-
-        content.handles.push({
-          position: centerPosition,
-          heightMeters: basis.heightMeters,
-          shape: 'ring',
-          radiusPixels: part.sizePixels,
-          color,
-          outlineColor: OUTLINE_COLOR,
-          outlineWidthPixels: outer ? 1.5 : 2.5,
-          faded: outer && part.handle !== active,
-        })
+        content.handles.push(this.centerHandle(basis, part, { color, active }, geographic(part.local[0]!)))
       }
+    }
+  }
+
+  /** The overlay handle of a dot, knob or ring part. */
+  protected centerHandle(basis: GizmoBasis, part: GizmoPart, look: { color: string; active: GizmoHandle | null }, dotPoint: LocalPoint): OverlayHandle {
+    const { color, active } = look
+    const centerPosition: LongitudeLatitude = [basis.center[0], basis.center[1]]
+
+    if (part.kind === 'dot') {
+      return {
+        position: [dotPoint[0], dotPoint[1]],
+        heightMeters: dotPoint[2],
+        shape: 'square',
+        radiusPixels: part.sizePixels,
+        color,
+        outlineColor: OUTLINE_COLOR,
+        outlineWidthPixels: 1,
+      }
+    }
+
+    if (part.kind === 'knob') {
+      return {
+        position: centerPosition,
+        heightMeters: basis.heightMeters,
+        radiusPixels: part.sizePixels,
+        color,
+        outlineColor: color,
+        outlineWidthPixels: 0,
+        offsetYPixels: -this.gizmoSizePixels * 0.85,
+        stemWidthPixels: ARROW_WIDTH_PIXELS,
+      }
+    }
+
+    const outer = part.handle === 'scale-uniform' && part.fromCenter !== true
+
+    return {
+      position: centerPosition,
+      heightMeters: basis.heightMeters,
+      shape: 'ring',
+      radiusPixels: part.sizePixels,
+      color,
+      outlineColor: OUTLINE_COLOR,
+      outlineWidthPixels: outer ? 1.5 : 2.5,
+      faded: outer && part.handle !== active,
     }
   }
 }

@@ -3,7 +3,7 @@ import type { DrawFeature, DrawPointerEvent } from '../../types.js'
 import { hitTolerancePixels } from '../DrawMode.js'
 import { SelectOverlay } from './SelectOverlay.js'
 import { isAdditive, sameElement } from './selectHelpers.js'
-import type { Drag } from './selectShared.js'
+import type { SelectDrag } from './selectShared.js'
 
 /** Pixels a press moves before it counts as a drag rather than a tap. */
 const DRAG_THRESHOLD_PIXELS = 4
@@ -98,7 +98,7 @@ export abstract class SelectPointer extends SelectOverlay {
   }
 
   /** Starts `drag` at a press. */
-  protected beginDrag(drag: Drag, event: DrawPointerEvent): void {
+  protected beginDrag(drag: SelectDrag, event: DrawPointerEvent): void {
     this.drag = drag
     this.beginPress(event)
   }
@@ -137,7 +137,7 @@ export abstract class SelectPointer extends SelectOverlay {
     }
 
     const handle = this.handleAt(event)
-    let drag: Drag | null = null
+    let drag: SelectDrag | null = null
     const group = handle?.kind === 'vertex' && !additive ? this.pickedGroupDrag(context.store.get(handle.featureId)!, handle.path, event) : null
 
     if (group !== null) drag = group

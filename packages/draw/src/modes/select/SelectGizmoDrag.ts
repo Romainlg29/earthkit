@@ -25,12 +25,38 @@ const MINIMUM_LIFT_METERS = 1
 /** A rotation arc seen more face on than this (its circle's screen area, in squared arrow lengths) turns with the pointer around the center. */
 const FACE_ON_SHARE = 0.25
 
+/** The half size in pixels a part is drawn at, which a press within it takes. */
+const drawnSize = (part: GizmoPart): number => {
+  switch (part.kind) {
+    case 'ring':
+      return 2
+    case 'knob':
+      return part.sizePixels
+    case 'dot':
+      return part.sizePixels + 1
+    case 'plane':
+      return 0
+    case 'line':
+      return part.sizePixels / 2 + (part.arrowhead === true ? 1 : 0)
+  }
+}
+
+/** Pixels a part's distance is reduced by when ranking presses: small pieces, then arrows and squares. */
+const tieBonus = (part: GizmoPart): number => {
+  if (part.kind === 'dot' || part.kind === 'knob') return 3
+
+  return part.kind === 'plane' || part.kind === 'ring' || part.arrowhead === true ? 1 : 0
+}
+
 /**
  * How a press on a gizmo handle finds it, and how dragging it changes the feature.
  *
  * @internal
  */
 export abstract class SelectGizmoDrag extends SelectGizmoParts {
+  /** Where a press grabs the nearest piece, in metres from the center (an arc's nearest point; else its grab point). */
+  protected partNearest: LocalPoint = [0, 0, 0]
+
   /**
    * The gizmo handle of the selected features under a press, nearest first: a handle takes a press within reach
    * (`hitTolerancePixels`: 10 px with a mouse, 22 with a finger), on the feature or off it; the body takes the presses
@@ -41,8 +67,6 @@ export abstract class SelectGizmoDrag extends SelectGizmoParts {
 
     if (context === null || this.selection.length === 0) return null
 
-    const pointerX = event.screen.xPixels
-    const pointerY = event.screen.yPixels
     const reach = hitTolerancePixels(event.pointerType)
     let best: GizmoHit | null = null
     let bestRank = Infinity
@@ -53,88 +77,102 @@ export abstract class SelectGizmoDrag extends SelectGizmoParts {
 
       if (basis === null) continue
 
-      const center = basis.centerScreen
-
       for (const part of this.gizmoParts(basis)) {
-        let distance = Infinity
-        let drawn = 0
-        let nearest: LocalPoint = part.grab
-
-        if (part.kind === 'ring') {
-          const fromCenter = Math.hypot(pointerX - center.x, pointerY - center.y)
-          const centerRing = part.handle === 'move-free' || part.fromCenter === true
-
-          // The center ring takes its inside too; the outer ring only its circle.
-          distance = centerRing ? Math.max(0, fromCenter - part.sizePixels) : Math.abs(fromCenter - part.sizePixels)
-          drawn = 2
-        } else if (part.kind === 'knob') {
-          distance = Math.hypot(pointerX - center.x, pointerY - (center.y - this.gizmoSizePixels * 0.85))
-          drawn = part.sizePixels
-        } else if (part.kind === 'dot') {
-          const screen = this.partScreens(basis, part)[0]!
-
-          if (screen !== null) distance = Math.max(Math.abs(pointerX - screen.x), Math.abs(pointerY - screen.y))
-
-          drawn = part.sizePixels + 1
-        } else if (part.kind === 'plane') {
-          const corners = this.partScreens(basis, part)
-
-          if (corners.every(corner => corner !== null)) {
-            const ring = corners as Screen[]
-
-            if (insideConvex(pointerX, pointerY, ring)) distance = 0
-            else {
-              for (let index = 0; index < ring.length; index++) {
-                const corner = ring[index]!
-                const next = ring[(index + 1) % ring.length]!
-
-                distance = Math.min(distance, distanceToSegment(pointerX, pointerY, corner.x, corner.y, next.x, next.y))
-              }
-            }
-          }
-        } else {
-          let previous: Screen | null = null
-          const screens = this.partScreens(basis, part)
-
-          for (let index = 0; index < part.local.length; index++) {
-            const screen = screens[index]!
-
-            if (screen !== null && previous !== null) {
-              const segment = distanceToSegment(pointerX, pointerY, previous.x, previous.y, screen.x, screen.y)
-
-              if (segment < distance) {
-                distance = segment
-                // The nearer end of the nearest piece: where an arc is grabbed.
-                nearest =
-                  Math.hypot(pointerX - screen.x, pointerY - screen.y) < Math.hypot(pointerX - previous.x, pointerY - previous.y)
-                    ? part.local[index]!
-                    : part.local[index - 1]!
-              }
-            }
-
-            previous = screen
-          }
-
-          drawn = part.sizePixels / 2 + (part.arrowhead === true ? 1 : 0)
-        }
-
-        const tolerance = Math.max(drawn, reach)
-
-        if (distance > tolerance) continue
-
-        // Small pieces win ties over the lines they sit on (a cube on its shaft, a plane square across an arc).
-        // Arrows win over the arcs that cross them.
-        const rank =
-          distance - (part.kind === 'dot' || part.kind === 'knob' ? 3 : part.kind === 'plane' || part.kind === 'ring' || part.arrowhead === true ? 1 : 0)
+        const rank = this.partRank(basis, part, event, reach)
 
         if (rank < bestRank) {
           bestRank = rank
-          best = { basis, part, nearest }
+          best = { basis, part, nearest: this.partNearest }
         }
       }
     }
 
     return best
+  }
+
+  /** How near a press is to a part (smaller wins), Infinity out of reach; sets `partNearest`. */
+  protected partRank(basis: GizmoBasis, part: GizmoPart, event: DrawPointerEvent, reach: number): number {
+    this.partNearest = part.grab
+
+    const distance = this.partDistance(basis, part, event.screen.xPixels, event.screen.yPixels)
+
+    if (distance > Math.max(drawnSize(part), reach)) return Infinity
+
+    // Small pieces win ties over the lines they sit on (a cube on its shaft, a plane square across an arc).
+    // Arrows win over the arcs that cross them.
+    return distance - tieBonus(part)
+  }
+
+  /** The distance in pixels from a press to a part. */
+  protected partDistance(basis: GizmoBasis, part: GizmoPart, pointerX: number, pointerY: number): number {
+    const center = basis.centerScreen
+
+    switch (part.kind) {
+      case 'ring': {
+        const fromCenter = Math.hypot(pointerX - center.x, pointerY - center.y)
+
+        // The center ring takes its inside too; the outer ring only its circle.
+        return part.handle === 'move-free' || part.fromCenter === true ? Math.max(0, fromCenter - part.sizePixels) : Math.abs(fromCenter - part.sizePixels)
+      }
+      case 'knob':
+        return Math.hypot(pointerX - center.x, pointerY - (center.y - this.gizmoSizePixels * 0.85))
+      case 'dot': {
+        const screen = this.partScreens(basis, part)[0]!
+
+        return screen === null ? Infinity : Math.max(Math.abs(pointerX - screen.x), Math.abs(pointerY - screen.y))
+      }
+      case 'plane':
+        return this.planeDistance(this.partScreens(basis, part), pointerX, pointerY)
+      case 'line':
+        return this.lineDistance(basis, part, pointerX, pointerY)
+    }
+  }
+
+  /** The distance from a press to a plane square (0 inside it), Infinity when a corner is hidden. */
+  protected planeDistance(corners: Array<Screen | null>, pointerX: number, pointerY: number): number {
+    if (!corners.every(corner => corner !== null)) return Infinity
+
+    const ring = corners as Screen[]
+
+    if (insideConvex(pointerX, pointerY, ring)) return 0
+
+    let distance = Infinity
+
+    for (let index = 0; index < ring.length; index++) {
+      const corner = ring[index]!
+      const next = ring[(index + 1) % ring.length]!
+
+      distance = Math.min(distance, distanceToSegment(pointerX, pointerY, corner.x, corner.y, next.x, next.y))
+    }
+
+    return distance
+  }
+
+  /** The distance from a press to a polyline part; sets `partNearest` to the nearer end of the nearest piece (where an arc is grabbed). */
+  protected lineDistance(basis: GizmoBasis, part: GizmoPart, pointerX: number, pointerY: number): number {
+    const screens = this.partScreens(basis, part)
+    let previous: Screen | null = null
+    let distance = Infinity
+
+    for (let index = 0; index < part.local.length; index++) {
+      const screen = screens[index]!
+
+      if (screen !== null && previous !== null) {
+        const segment = distanceToSegment(pointerX, pointerY, previous.x, previous.y, screen.x, screen.y)
+
+        if (segment < distance) {
+          distance = segment
+          this.partNearest =
+            Math.hypot(pointerX - screen.x, pointerY - screen.y) < Math.hypot(pointerX - previous.x, pointerY - previous.y)
+              ? part.local[index]!
+              : part.local[index - 1]!
+        }
+      }
+
+      previous = screen
+    }
+
+    return distance
   }
 
   /** The feature moved on the ground (level, at its altitude) so that its center is under screen pixels `x`, `y`. */
@@ -200,9 +238,9 @@ export abstract class SelectGizmoDrag extends SelectGizmoParts {
    */
   protected screenTurnSign(basis: GizmoBasis, index: number): number {
     const [first, second] = index === 0 ? [1, 2] : index === 1 ? [2, 0] : [0, 1]
-    const a = basis.axisScreen[first]!
-    const b = basis.axisScreen[second]!
-    const cross = a.x * b.y - a.y * b.x
+    const firstScreen = basis.axisScreen[first]!
+    const secondScreen = basis.axisScreen[second]!
+    const cross = firstScreen.x * secondScreen.y - firstScreen.y * secondScreen.x
     // An axis turned towards the camera makes the gizmo left-handed: the other two then cross to minus this one.
     const [x, y, z] = basis.axes
     const handedness = x[0] * (y[1] * z[2] - y[2] * z[1]) - x[1] * (y[0] * z[2] - y[2] * z[0]) + x[2] * (y[0] * z[1] - y[1] * z[0]) < 0 ? -1 : 1
@@ -264,17 +302,17 @@ export abstract class SelectGizmoDrag extends SelectGizmoParts {
     if (Math.abs(one[2]) < 1e-9 && Math.abs(two[2]) < 1e-9) return this.gizmoFreeMoveUpdate(hit, press)
 
     // Else across the plane as it lies on the screen.
-    const a = basis.axisScreen[first]!
-    const b = basis.axisScreen[second]!
-    const determinant = a.x * b.y - a.y * b.x
+    const firstScreen = basis.axisScreen[first]!
+    const secondScreen = basis.axisScreen[second]!
+    const determinant = firstScreen.x * secondScreen.y - firstScreen.y * secondScreen.x
 
     if (Math.abs(determinant) < 1e-6) return null
 
     return event => {
       const deltaX = event.screen.xPixels - pressX
       const deltaY = event.screen.yPixels - pressY
-      const alongOne = ((deltaX * b.y - deltaY * b.x) / determinant) * basis.sizeMeters
-      const alongTwo = ((a.x * deltaY - a.y * deltaX) / determinant) * basis.sizeMeters
+      const alongOne = ((deltaX * secondScreen.y - deltaY * secondScreen.x) / determinant) * basis.sizeMeters
+      const alongTwo = ((firstScreen.x * deltaY - firstScreen.y * deltaX) / determinant) * basis.sizeMeters
 
       return this.moveBy(basis, [one[0] * alongOne + two[0] * alongTwo, one[1] * alongOne + two[1] * alongTwo, one[2] * alongOne + two[2] * alongTwo])
     }
@@ -287,9 +325,9 @@ export abstract class SelectGizmoDrag extends SelectGizmoParts {
     const pressY = press.screen.yPixels
     const center = basis.centerScreen
     const [first, second] = axis === 0 ? [1, 2] : axis === 1 ? [2, 0] : [0, 1]
-    const a = basis.axisScreen[first]!
-    const b = basis.axisScreen[second]!
-    const faceOn = Math.abs(a.x * b.y - a.y * b.x) / (this.gizmoSizePixels * this.gizmoSizePixels)
+    const firstScreen = basis.axisScreen[first]!
+    const secondScreen = basis.axisScreen[second]!
+    const faceOn = Math.abs(firstScreen.x * secondScreen.y - firstScreen.y * secondScreen.x) / (this.gizmoSizePixels * this.gizmoSizePixels)
     const startX = pressX - center.x
     const startY = pressY - center.y
 

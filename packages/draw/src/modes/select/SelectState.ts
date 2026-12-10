@@ -5,7 +5,7 @@ import type { LocalPoint } from '../../localFrame.js'
 import type { DrawFeature, DrawPointerEvent, GroundHeight, LongitudeLatitude } from '../../types.js'
 import { DrawMode, NO_FEATURE_IDS } from '../DrawMode.js'
 import {
-  type Drag,
+  type SelectDrag,
   ELEMENT_MODES,
   type ElementMode,
   type ElementScreens,
@@ -76,7 +76,7 @@ export abstract class SelectState extends DrawMode {
   protected unsubscribeStore: (() => void) | null = null
   /** True while the mode changes the store itself. */
   protected committing = false
-  protected drag: Drag | null = null
+  protected drag: SelectDrag | null = null
   /** Where the press started, in pixels, and whether it moved past the threshold. */
   protected pressStart: { x: number; y: number } | null = null
   protected dragging = false

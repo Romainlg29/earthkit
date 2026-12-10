@@ -318,7 +318,7 @@ export abstract class SelectElementEditing extends SelectGizmoDrag {
     const { center, range } = this.geometryOf(feature)
     const height = range?.minimumMeters ?? this.context!.heights.heightAt(center[0], center[1], this.groundFallbackMeters)
 
-    return (this.basisAt(feature, center, height, height, range === null)?.sizeMeters ?? 2) * EXTRUDE_ARROW_SHARE
+    return (this.basisAt(feature, { center, heightMeters: height, baseMeters: height, onTerrain: range === null })?.sizeMeters ?? 2) * EXTRUDE_ARROW_SHARE
   }
 
   /** Half the arrow's length at a face, or a quarter of the face's side when it cannot be measured on the screen. */
