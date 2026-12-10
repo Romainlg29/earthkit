@@ -1,9 +1,7 @@
-import { Draw } from '@earthkit/draw'
-import { useDrawState } from '@earthkit/draw/react'
+import { DrawProvider, useDraw } from '@earthkit/draw/react'
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
-import { Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, useInstance } from '@earthkit/globe/react'
+import { Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain } from '@earthkit/globe/react'
 import { Canvas } from '@react-three/fiber'
-import { useMemo } from 'react'
 
 const MODES = [
   { mode: 'select', label: 'Select' },
@@ -13,23 +11,23 @@ const MODES = [
   { mode: 'circle', label: 'Circle' },
 ] as const
 
-/** The tools. `useDrawState` re-renders on every change; the toolbar could as well live outside the canvas. */
-const Toolbar = ({ draw }: { draw: Draw }) => {
-  const { mode, canFinish, canUndo, features } = useDrawState(draw)
+/** The tools. `useDraw` re-renders on every change; the toolbar could as well live outside the canvas. */
+const Toolbar = () => {
+  const { mode, canFinish, canUndo, features, setMode, finish, undo, clear } = useDraw(state => state)
   return (
     <Controls className="example-panel">
       {MODES.map(({ mode: name, label }) => (
-        <button key={name} type="button" aria-pressed={mode === name} onClick={() => draw.setMode(mode === name ? 'static' : name)}>
+        <button key={name} type="button" aria-pressed={mode === name} onClick={() => setMode(mode === name ? 'static' : name)}>
           {label}
         </button>
       ))}
-      <button type="button" disabled={!canFinish} onClick={() => draw.finish()}>
+      <button type="button" disabled={!canFinish} onClick={() => finish()}>
         Finish
       </button>
-      <button type="button" disabled={!canUndo} onClick={() => draw.undo()}>
+      <button type="button" disabled={!canUndo} onClick={() => undo()}>
         Undo
       </button>
-      <button type="button" disabled={features.features.length === 0} onClick={() => draw.clear()}>
+      <button type="button" disabled={features.features.length === 0} onClick={() => clear()}>
         Clear
       </button>
     </Controls>
@@ -38,14 +36,9 @@ const Toolbar = ({ draw }: { draw: Draw }) => {
 
 /** Points, lines, polygons and circles draped on the terrain, then picked and edited. */
 export default function DrawShapes() {
-  // Once: a new Draw every render would reinstall the plugin and lose the features
-  const draw = useInstance(() => new Draw({ keyboard: true }), [])
-  const plugins = useMemo(() => [draw], [draw])
   return (
-    <EarthProvider
-      plugins={plugins}
-      initialView={{ longitudeDegrees: 6.15, latitudeDegrees: 46.2, zoom: 12.5, headingDegrees: 0, pitchDegrees: -50 }}
-    >
+    <EarthProvider initialView={{ longitudeDegrees: 6.15, latitudeDegrees: 46.2, zoom: 12.5, headingDegrees: 0, pitchDegrees: -50 }}>
+      <DrawProvider keyboard>
       <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
         <Earth>
           <Terrain>
@@ -60,10 +53,11 @@ export default function DrawShapes() {
           </Imagery>
           <Atmosphere />
           <EarthControls />
-          <Toolbar draw={draw} />
+          <Toolbar />
           <AttributionControl className="example-credits" />
         </Earth>
       </Canvas>
+      </DrawProvider>
     </EarthProvider>
   )
 }

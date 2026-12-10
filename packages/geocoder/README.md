@@ -21,12 +21,15 @@ pnpm add -E @earthkit/geocoder@alpha @earthkit/globe@alpha three@0.187.0
 import { Geocoder, PhotonProvider } from '@earthkit/geocoder'
 import { useGeocoder } from '@earthkit/geocoder/react'
 import { Canvas } from '@react-three/fiber'
-import { Earth, EarthProvider } from '@earthkit/globe/react'
+import { Earth, EarthProvider, createPluginStore } from '@earthkit/globe/react'
 
-const geocoder = new Geocoder({ provider: new PhotonProvider({ url: 'https://photon.komoot.io' }), marker: true })
-const plugins = [geocoder]
+const { Provider: GeocoderProvider, usePluginStore: useGeocoderPlugin } = createPluginStore({
+  name: 'Geocoder',
+  create: () => new Geocoder({ provider: new PhotonProvider({ url: 'https://photon.komoot.io' }), marker: true }),
+})
 
 function SearchBox() {
+  const geocoder = useGeocoderPlugin()
   const { inputProps, listboxProps, getOptionProps, results } = useGeocoder(geocoder)
   return (
     <>
@@ -40,10 +43,13 @@ function SearchBox() {
 
 function App() {
   return (
-    <EarthProvider plugins={plugins}>
-      <Canvas>
-        <Earth>{/* sources and layers */}</Earth>
-      </Canvas>
+    <EarthProvider>
+      <GeocoderProvider>
+        <SearchBox />
+        <Canvas>
+          <Earth>{/* sources and layers */}</Earth>
+        </Canvas>
+      </GeocoderProvider>
     </EarthProvider>
   )
 }

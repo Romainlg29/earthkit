@@ -17,19 +17,24 @@ pnpm add -E @earthkit/draw@alpha @earthkit/globe@alpha three@0.187.0
 ```
 
 ```tsx no-check
-import { Draw } from '@earthkit/draw'
+import { DrawProvider, useDraw } from '@earthkit/draw/react'
 import { Canvas } from '@react-three/fiber'
 import { Earth, EarthProvider } from '@earthkit/globe/react'
 
-const draw = new Draw()
-const plugins = [draw]
+function PolygonButton() {
+  const setMode = useDraw(state => state.setMode)
+  return <button onClick={() => setMode('polygon')}>Polygon</button>
+}
 
 function App() {
   return (
-    <EarthProvider plugins={plugins}>
-      <Canvas>
-        <Earth>{/* sources and layers */}</Earth>
-      </Canvas>
+    <EarthProvider>
+      <DrawProvider>
+        <PolygonButton />
+        <Canvas>
+          <Earth>{/* sources and layers */}</Earth>
+        </Canvas>
+      </DrawProvider>
     </EarthProvider>
   )
 }

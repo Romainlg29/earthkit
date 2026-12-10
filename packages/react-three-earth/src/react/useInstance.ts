@@ -29,7 +29,7 @@ const disposeIfPossible = (instance: unknown): void => {
  * @example
  * function Boat({ water }: { water: Water }) {
  *   const boat = useInstance(() => new BoatImpl({ water }), [water])
- *   usePlugin(boat)
+ *   useInstallPlugin(boat)
  *   return null
  * }
  */

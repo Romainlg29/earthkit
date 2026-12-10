@@ -2,7 +2,7 @@
 name: write-a-plugin
 description: >
   Use when extending @earthkit/globe from a package or an app without forking it: writing an EarthPlugin,
-  installing plugins with earth.addPlugin or <EarthProvider plugins>, custom MapLibre style layer types drawn by a plugin
+  installing plugins with earth.addPlugin or a provider made with createPluginStore, custom MapLibre style layer types drawn by a plugin
   (registerStyleLayerType: a shader over built-in fills, lines or circles, or a worker module with its own
   tessellation, glows, offscreen layers), screen effects composited with the atmosphere (registerRenderPass:
   bloom, vignette, grading, EarthRenderPipeline stages), layers drawn by plugin code draped above the imagery
@@ -11,7 +11,7 @@ description: >
   sort against terrain and take the atmosphere's haze, per-frame plugin code, label looks (registerSymbolEffect:
   see map-labels), or reading plugin state from earth.inspect().
 metadata:
-  purpose: 'Documents the plugin API (EarthPlugin, PluginContext, addPlugin / removePlugin, <EarthProvider plugins>, usePlugin), custom style layer types (registerStyleLayerType, worker modules), render passes (registerRenderPass, EarthRenderPipeline, compileInBackground), draped layers (registerDrapedLayer), terrain shadings (registerTerrainShading), sun shadows (registerSunShadow), sky layers for reflections (registerSkyLayer, earth.skyLayers), pointer interactions (addPointerInteraction, holdDoubleClickZoom), GeographicAnchor, the scene helpers (createLocalCameraPositionNode, depthFromViewZ, createFlatMapEmissionNode) and the screen helpers (createScreenCameraNodes, viewZFromDepth: see atmosphere-and-sun), with the sdf-shapes, sdf-glow, striped-fill, vignette and selection-glow example plugins.'
+  purpose: 'Documents the plugin API (EarthPlugin, PluginContext, addPlugin / removePlugin, createPluginStore, useInstallPlugin), custom style layer types (registerStyleLayerType, worker modules), render passes (registerRenderPass, EarthRenderPipeline, compileInBackground), draped layers (registerDrapedLayer), terrain shadings (registerTerrainShading), sun shadows (registerSunShadow), sky layers for reflections (registerSkyLayer, earth.skyLayers), pointer interactions (addPointerInteraction, holdDoubleClickZoom), GeographicAnchor, the scene helpers (createLocalCameraPositionNode, depthFromViewZ, createFlatMapEmissionNode) and the screen helpers (createScreenCameraNodes, viewZFromDepth: see atmosphere-and-sun), with the sdf-shapes, sdf-glow, striped-fill, vignette and selection-glow example plugins.'
   type: framework
   framework: 'react'
   library: '@earthkit/globe'
@@ -56,8 +56,8 @@ is undone when it is removed, so `earth.removePlugin(plugin)` leaves the earth a
 
 | You want | Use |
 | --- | --- |
-| Install for the whole map | `<EarthProvider plugins={plugins}>` / `earth.addPlugin(plugin)` |
-| Install from one component | `usePlugin(plugin)` |
+| Install in React, state for the app | `createPluginStore({ name, create, actions })`: a provider and a `useX(selector)` hook |
+| Install in vanilla code, or from your package's own component | `earth.addPlugin(plugin)`, `useInstallPlugin(plugin)` |
 | Code every frame | `context.onUpdate(frame => …)` |
 | A new MapLibre layer `type` (look over built-in geometry) | `context.registerStyleLayerType({ type, geometry: 'line', paint, createMaterial })` |
 | A new layer `type` with its own tessellation | `registerStyleLayerType({ type, worker: { moduleUrl, exportName }, … })` |
@@ -77,7 +77,7 @@ is undone when it is removed, so `earth.removePlugin(plugin)` leaves the earth a
 ```tsx
 import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe/plugin'
 import { Canvas } from '@react-three/fiber'
-import { Earth, EarthProvider } from '@earthkit/globe/react'
+import { Earth, EarthProvider, createPluginStore } from '@earthkit/globe/react'
 
 const helloPlugin: EarthPlugin = {
   name: 'hello',
@@ -89,16 +89,19 @@ const helloPlugin: EarthPlugin = {
   },
 }
 
-const plugins = [helloPlugin] // module scope: the array is compared by identity
+// The provider makes the plugin once per mount, installs it and removes it at unmount. A `StatefulPlugin` also has its state in `useHello(selector)`.
+const { Provider: HelloProvider, usePluginStore: useHello } = createPluginStore({ name: 'Hello', create: () => helloPlugin })
 
 export const Map = () => (
-  <EarthProvider plugins={plugins}>
-    <Canvas><Earth>{/* <Terrain>, <Imagery>, <Atmosphere>… */}</Earth></Canvas>
+  <EarthProvider>
+    <HelloProvider>
+      <Canvas><Earth>{/* <Terrain>, <Imagery>, <Atmosphere>… */}</Earth></Canvas>
+    </HelloProvider>
   </EarthProvider>
 )
 ```
 
-Vanilla: `earth.addPlugin(helloPlugin)`, `earth.removePlugin(helloPlugin)` (or its name); `earth.dispose()` removes all, last first.
+Vanilla: `earth.addPlugin(helloPlugin)`, `earth.removePlugin(helloPlugin)` (or its name); `earth.dispose()` removes all.
 
 ## Core Patterns
 
@@ -446,7 +449,7 @@ The playground's `src/effects/` has both: run `?fixtures&effects` and call `wind
 
 ### Plugins that offer objects to React
 
-React runs children's effects before their parent's, so a child mounts before `<EarthProvider plugins>` has installed the
+React runs children's effects before their parent's, so a child mounts before its provider has installed the
 plugin, and `useEarth().plugins.get(name)` finds nothing yet. Pass the plugin instance to the components that use it,
 and let its methods (`plugin.add(shape)`) queue work until `install` runs, as `sdfShapes()` and `<SdfShape plugin={…}>` do.
 
@@ -455,11 +458,8 @@ under StrictMode the earth is disposed and reused once at mount, which stops eve
 
 ## Common Mistakes
 
-### HIGH: A new plugins array every render
-
-`<EarthProvider plugins={[myPlugin()]}>` creates a new plugin each render: it is removed and installed again, and
-whatever it built is lost. Create plugins at module scope or with `useState(() => myPlugin())`.
-
+### HIGH: A new plugin every render
+`useInstallPlugin(myPlugin())` makes a new plugin each render, losing what it built. Let a `createPluginStore` provider make it, or use module scope.
 ### HIGH: World positions in a raymarching shader
 
 `cameraPosition` and `positionWorld` are ECEF metres: rays built from them shimmer by half a metre. Use

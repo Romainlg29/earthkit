@@ -1,40 +1,74 @@
-import { useCallback, useEffect, useEffectEvent, useRef, useSyncExternalStore } from 'react'
+import { createPluginStore, type PluginState } from '@earthkit/globe/react'
+import { useEffect, useEffectEvent, type ReactNode } from 'react'
 
-import type { Draw, DrawEventMap, DrawState } from '../Draw.js'
+import { Draw, type DrawEventMap, type DrawOptions } from '../Draw.js'
+
+type DrawFeatureInput = Parameters<Draw['addFeatures']>[0]
+
+/** The functions the store holds beside the state: the `Draw`'s actions, bound so they can be picked and passed around. */
+const createDrawActions = (draw: Draw) => ({
+  setMode: (name: string) => draw.setMode(name),
+  finish: () => draw.finish(),
+  cancel: () => draw.cancel(),
+  undo: () => draw.undo(),
+  setGizmoTool: (tool: Parameters<Draw['setGizmoTool']>[0]) => draw.setGizmoTool(tool),
+  setGizmoSpace: (space: Parameters<Draw['setGizmoSpace']>[0]) => draw.setGizmoSpace(space),
+  setElementMode: (mode: Parameters<Draw['setElementMode']>[0]) => draw.setElementMode(mode),
+  extrude: (distanceMeters?: number) => draw.extrude(distanceMeters),
+  selectAllElements: () => draw.selectAllElements(),
+  clearElementSelection: () => draw.clearElementSelection(),
+  select: (ids: readonly string[]) => draw.select(ids),
+  deleteSelected: () => draw.deleteSelected(),
+  addFeatures: (features: DrawFeatureInput) => draw.addFeatures(features),
+  removeFeatures: (ids: readonly string[]) => draw.removeFeatures(ids),
+  clear: () => draw.clear(),
+})
 
 /**
- * The state of a `Draw` (mode, features, whether the feature in progress can finish), re-rendering on each change.
- * Works anywhere, inside or outside `<Earth>`: install the draw with `<EarthProvider plugins={[draw]}>` or `usePlugin(draw)`.
- *
- * ```tsx
- * const draw = useInstance(() => new Draw(), [])
- * const { mode, canFinish } = useDrawState(draw)
- * ```
+ * What `useDraw` selects from: the `Draw`'s state (`mode`, `features`, `canFinish`, …), its actions (`setMode`, `finish`,
+ * `undo`, …) and `instance`, the `Draw` itself.
  */
-export function useDrawState(draw: Draw): DrawState
-/** A part of the state, re-rendering only when it changes (compared with `Object.is`). */
-export function useDrawState<T>(draw: Draw, selector: (state: DrawState) => T): T
-export function useDrawState<T>(draw: Draw, selector?: (state: DrawState) => T): T | DrawState {
-  const latestSelector = useRef(selector)
-  latestSelector.current = selector
-  // The last state and what was selected from it: a new state whose selected part is unchanged returns the same value,
-  // so React skips the render.
-  const memory = useRef<{ state: DrawState; selected: T | DrawState } | null>(null)
-  const getSnapshot = useCallback((): T | DrawState => {
-    const state = draw.getState()
-    const previous = memory.current
-    if (previous?.state === state) return previous.selected
-    const select = latestSelector.current
-    const next = select === undefined ? state : select(state)
-    const selected = previous !== null && Object.is(previous.selected, next) ? previous.selected : next
-    memory.current = { state, selected }
-    return selected
-  }, [draw])
-  return useSyncExternalStore(draw.subscribe, getSnapshot, getSnapshot)
-}
+export type DrawStoreState = PluginState<Draw, ReturnType<typeof createDrawActions>>
 
-/** Listens to a `Draw` event (`create`, `update`, `delete`, `modechange`, `change`) while mounted. The latest handler is called. */
-export const useDrawEvent = <T extends keyof DrawEventMap>(draw: Draw, type: T, handler: (event: DrawEventMap[T] & { type: T; target: Draw }) => void): void => {
+/** The props of `<DrawProvider>`: the `Draw`'s options, read once at mount, and the children. */
+export type DrawProviderProps = DrawOptions & { children?: ReactNode }
+
+const drawStore = createPluginStore({ name: 'Draw', create: (options: DrawOptions) => new Draw(options), actions: createDrawActions })
+
+/**
+ * Makes a `Draw`, installs it on the nearest `<EarthProvider>` and disposes it at unmount. Its props are the `Draw`'s
+ * options, read once at mount. Everything under it, inside or outside `<Canvas>`, reads it with `useDraw`.
+ * @example
+ * <EarthProvider>
+ *   <DrawProvider keyboard>
+ *     <Toolbar />
+ *     <Canvas><Earth>…</Earth></Canvas>
+ *   </DrawProvider>
+ * </EarthProvider>
+ */
+export const DrawProvider: (props: DrawProviderProps) => ReactNode = drawStore.Provider
+
+/**
+ * Without a selector, the `Draw` of the nearest `<DrawProvider>` (reading it never renders). With one, a value of its
+ * store (state, actions and `instance`) that renders again only when that value changed, compared one level deep, so an
+ * inline tuple is fine. Works anywhere under the provider, inside or outside the canvas.
+ * @example
+ * const [mode, setMode] = useDraw(state => [state.mode, state.setMode])
+ * const canFinish = useDraw(state => state.canFinish)
+ * const draw = useDraw()
+ */
+export const useDraw: {
+  (): Draw
+  <Selected>(selector: (state: DrawStoreState) => Selected): Selected
+} = drawStore.usePluginStore
+
+/**
+ * Listens to an event of the nearest `<DrawProvider>`'s `Draw` (`create`, `update`, `delete`, `modechange`, `change`)
+ * while mounted. The latest handler is called, so an inline function is free.
+ * @example useDrawEvent('create', ({ features }) => save(features))
+ */
+export const useDrawEvent = <T extends keyof DrawEventMap>(type: T, handler: (event: DrawEventMap[T] & { type: T; target: Draw }) => void): void => {
+  const draw = useDraw()
   const onEvent = useEffectEvent(handler)
   useEffect(() => {
     const listener = (event: DrawEventMap[T] & { type: T; target: Draw }) => onEvent(event)

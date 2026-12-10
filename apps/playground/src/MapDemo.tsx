@@ -39,6 +39,7 @@ import { stripedFill } from './styleLayers/stripedFill'
 import { neonLabels } from './symbolEffects/neonLabels'
 import { GeoJsonExample } from './geojson/GeoJsonExample'
 import { HeatmapExample } from './heatmap/HeatmapExample'
+import { pluginProvider } from './PluginProvider'
 
 const OPENSTREETMAP_ATTRIBUTION = '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
 
@@ -178,12 +179,12 @@ const georefCorners = [
   [-90.025, -0.01],
 ] as const
 if (georef !== null) Object.assign(window, { georefCorners })
-const plugins = [
+const PluginProvider = pluginProvider([
   ...(showSdfShapes ? [sdfShapesPlugin] : []),
   ...(showStyleLayerTypes && params.get('glow') !== 'late' ? styleLayerTypePlugins : []),
   ...(showEffects && params.get('effects') !== 'late' ? [effectPlugins.vignette, effectPlugins.selectionGlow] : []),
   ...(showNeonLabels && params.get('neon') !== 'late' ? [neonLabelsPlugin] : []),
-]
+])
 if (showStyleLayerTypes) Object.assign(window, { styleLayerTypePlugins })
 if (showEffects) Object.assign(window, { effectPlugins })
 // `?geojson` (with `?fixtures&map=vector`) adds app data through <GeoJsonSource>: an area, a route with a gradient and
@@ -391,7 +392,8 @@ export const MapDemo = () => {
   window.setExaggeration = setExaggeration
   return (
     <>
-      <EarthProvider date={date} view={view} plugins={plugins}>
+      <EarthProvider date={date} view={view}>
+        <PluginProvider>
         <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL, trackTimestamp: showStatistics || params.has('timestamps') }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
           <Earth>
             <InitialView />
@@ -437,6 +439,7 @@ export const MapDemo = () => {
             {showHover && mapStyleUrl !== undefined ? <FeatureInteractions /> : null}
           </Earth>
         </Canvas>
+        </PluginProvider>
       </EarthProvider>
       <a href={`${import.meta.env.BASE_URL}examples.html`} style={{ position: 'absolute', top: 8, left: 8, color: '#fff', opacity: 0.85 }}>Examples</a>
       {withAtmosphere && <AtmosphereStatus />}

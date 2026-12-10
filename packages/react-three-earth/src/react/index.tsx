@@ -33,7 +33,8 @@ export {
 } from './AttributionControl.js'
 export { useInstance } from './useInstance.js'
 export { MarkerContext, useEarth, useEarthView, useRegisterImagerySource, useRegisterTerrainSource } from './context.js'
-export { useStore } from './useStore.js'
+export { useStore, type ReadableStore } from './useStore.js'
+export { createPluginStore, type PluginState, type PluginStore, type PluginStoreHook, type PluginStoreOptions } from './createPluginStore.js'
 export {
   useEarthCamera,
   useEarthEvent,
@@ -41,7 +42,7 @@ export {
   useEarthLoaded,
   useHoverFeatureState,
   useLayerCursor,
-  usePlugin,
+  useInstallPlugin,
   type UseEarthLoadedOptions,
 } from './hooks.js'
 export { Marker, useMarker, type MarkerProps } from './Marker.js'

@@ -1,5 +1,5 @@
 import type { Feature, FeatureCollection } from 'geojson'
-import { PLUGIN_API_VERSION, type DrapedLayerHandle, type EarthPlugin, type PluginContext, type PluginFrame } from '@earthkit/globe/plugin'
+import { PLUGIN_API_VERSION, type DrapedLayerHandle, type PluginContext, type PluginFrame, type StatefulPlugin } from '@earthkit/globe/plugin'
 import { type Earth, type EarthPointerEvent, type GeographicBounds, type PointerInteractionEvent } from '@earthkit/globe'
 import { type GeoJsonFeatureId, type GeoJsonSource } from '@earthkit/globe/vector'
 import { EventDispatcher, Matrix4 } from 'three'
@@ -115,7 +115,7 @@ const INVALIDATE_PADDING_DEGREES = 0.5
  * flat map. Finished features are draped like an imagery layer (redrawn once when they change); what is being drawn
  * moves in a screen-space overlay every frame.
  */
-export class Draw extends EventDispatcher<DrawEventMap> implements EarthPlugin {
+export class Draw extends EventDispatcher<DrawEventMap> implements StatefulPlugin<DrawState> {
   readonly name: string
   readonly apiVersion = PLUGIN_API_VERSION
   readonly store = new FeatureStore()
@@ -549,7 +549,7 @@ export class Draw extends EventDispatcher<DrawEventMap> implements EarthPlugin {
   }
 
   protected requireEarth(): Earth {
-    if (this.earth === null) throw new Error(`Draw "${this.name}": not installed. Add it with earth.addPlugin(draw) or <EarthProvider plugins={[draw]}>.`)
+    if (this.earth === null) throw new Error(`Draw "${this.name}": not installed. Add it with earth.addPlugin(draw) or mount <DrawProvider>.`)
     return this.earth
   }
 
@@ -567,7 +567,7 @@ export class Draw extends EventDispatcher<DrawEventMap> implements EarthPlugin {
   }
 
   protected requireOverlay(): LiveOverlay {
-    if (this.overlay === null) throw new Error(`Draw "${this.name}": not installed. Add it with earth.addPlugin(draw) or <EarthProvider plugins={[draw]}>.`)
+    if (this.overlay === null) throw new Error(`Draw "${this.name}": not installed. Add it with earth.addPlugin(draw) or mount <DrawProvider>.`)
     return this.overlay
   }
 

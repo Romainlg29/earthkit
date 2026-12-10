@@ -63,20 +63,19 @@ draw.setSource(null)
 In React, take the core source from `<GeoJsonSource>`'s `ref`:
 
 ```tsx
-import { Draw } from '@earthkit/draw'
+import { useDraw } from '@earthkit/draw/react'
 import type { GeoJsonSource as GeoJsonSourceImpl } from '@earthkit/globe/vector'
-import { GeoJsonSource, StyleLayer, useInstance } from '@earthkit/globe/react'
+import { GeoJsonSource, StyleLayer } from '@earthkit/globe/react'
 import type { FeatureCollection } from 'geojson'
 import { useEffect, useState } from 'react'
 
 export function EditableParcels({ data, editing }: { data: FeatureCollection; editing: boolean }) {
-  const draw = useInstance(() => new Draw({ name: 'parcels-editor' }), [])
+  const draw = useDraw() // under <DrawProvider name="parcels-editor">
   const [source, setSource] = useState<GeoJsonSourceImpl | null>(null)
   useEffect(() => {
     draw.setSource(editing ? source : null)
     draw.setMode(editing ? 'select' : 'static')
   }, [draw, editing, source])
-  // Install `draw` with <EarthProvider plugins={[draw]}> (a stable array) or usePlugin(draw).
   return (
     <GeoJsonSource ref={setSource} id="parcels" data={data}>
       <StyleLayer id="parcels-fill" type="fill" paint={{ 'fill-color': '#0ca678', 'fill-opacity': 0.3 }} />

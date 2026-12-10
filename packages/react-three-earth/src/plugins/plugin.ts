@@ -20,7 +20,7 @@ export const PLUGIN_API_VERSION = 1
 
 /**
  * A package that extends @earthkit/globe: install it with `earth.addPlugin(plugin)` or
- * `<EarthProvider plugins={[plugin]}>`. Everything it registers through its `PluginContext` is undone when it is
+ * a provider made with `createPluginStore`. Everything it registers through its `PluginContext` is undone when it is
  * removed, so `earth.removePlugin(plugin)` leaves the earth as it was.
  *
  * @example
@@ -49,6 +49,22 @@ export interface EarthPlugin {
   uninstall?(): void
   /** A JSON-serialisable snapshot for `earth.inspect().plugins[name]`, for agents and devtools. */
   inspect?(): unknown
+}
+
+/**
+ * A plugin with state apps read: `getState()` returns the same object until something changes, and `subscribe` calls the
+ * listener after each change. The one shape every plugin with state has, so `createPluginStore` serves them all.
+ * @example
+ * const counter: StatefulPlugin<{ count: number }> = {
+ *   name: 'counter', apiVersion: PLUGIN_API_VERSION, install() {},
+ *   getState: () => state, subscribe: listener => { listeners.add(listener); return () => listeners.delete(listener) },
+ * }
+ */
+export interface StatefulPlugin<State extends object> extends EarthPlugin {
+  /** The current state: a new object on each change, so it can be compared by identity. */
+  getState(): State
+  /** Calls `listener` with the new state after each change; returns the function that stops it. */
+  subscribe(listener: (state: State) => void): () => void
 }
 
 /** What `PluginContext.onUpdate` callbacks receive, once per `earth.update`. */

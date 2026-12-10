@@ -3,7 +3,7 @@ name: draw-features
 description: >
   Use when an app lets users draw on an earthkit map, like maplibre-gl-draw or terra-draw: place points, draw
   lines and polygons by tapping, get the result as GeoJSON, load saved features back, style them, or build a drawing
-  toolbar (headless: the app renders the buttons from useDrawState). Also when drawing must work with touch on
+  toolbar (headless: the app renders the buttons from useDraw). Also when drawing must work with touch on
   iPhone Safari, on the globe and on the flat 2D map, or when writing a custom drawing mode. Also for circles,
   rectangles, ellipses, regular polygons and spheres in metres (createCircle, createRectangle…, like turf.circle), and
   for 3D: solids stored as meshes of faces (MultiPolygon with altitudes, like Blender): boxes, cylinders, prisms,
@@ -11,7 +11,7 @@ description: >
   selecting features, a Blender-style gizmo (arrows, planes, arcs, scale cubes, tools, local axes) to move, raise,
   tilt and scale them, G / R / S keys, dragging, adding and deleting vertices, undo (edit mode: edit-shapes).
 metadata:
-  purpose: 'Documents @earthkit/draw: the Draw plugin (modes, actions, features, events, style), useDrawState and useDrawEvent, custom DrawMode subclasses, and the PointerInteractions core it uses to take presses from the camera controls.'
+  purpose: 'Documents @earthkit/draw: the Draw plugin (modes, actions, features, events, style), DrawProvider, useDraw and useDrawEvent, custom DrawMode subclasses, and the PointerInteractions core it uses to take presses from the camera controls.'
   type: framework
   framework: 'react'
   library: '@earthkit/draw'
@@ -45,7 +45,7 @@ map, and nothing else. No buttons, no CSS. The app builds its toolbar from the s
 
 | maplibre-gl-draw / terra-draw | @earthkit/draw |
 | --- | --- |
-| `new MapboxDraw()`, `map.addControl(draw)` | `new Draw()`, `earth.addPlugin(draw)` or `<EarthProvider plugins={[draw]}>` |
+| `new MapboxDraw()`, `map.addControl(draw)` | `<DrawProvider>` (React), or `new Draw()` and `earth.addPlugin(draw)` |
 | `draw.changeMode('draw_polygon')` | `draw.setMode('polygon')` (`'static'`, `'select'`, `'point'`, `'linestring'`, `'polygon'`, `'circle'`, `'rectangle'`, `'sphere'`) |
 | `draw.changeMode('simple_select', { featureIds })`, `draw.getSelectedIds()`, `draw.trash()` | `draw.select(ids)`, `draw.getSelectedIds()` (or `state.selectedIds`), `draw.deleteSelected()` |
 | `draw.getAll()` | `draw.getFeatures()` (a `FeatureCollection`) |
@@ -61,34 +61,30 @@ never redraws terrain textures per pointer move.
 
 ```tsx
 import { Canvas } from '@react-three/fiber'
-import { Earth, EarthProvider, EarthControls, QuantizedMeshSource, Terrain, useInstance } from '@earthkit/globe/react'
-import { Draw } from '@earthkit/draw'
-import { useDrawState } from '@earthkit/draw/react'
-import { useMemo } from 'react'
+import { Earth, EarthProvider, EarthControls, QuantizedMeshSource, Terrain } from '@earthkit/globe/react'
+import { DrawProvider, useDraw } from '@earthkit/draw/react'
 
-function Toolbar({ draw }: { draw: Draw }) {
-  const { mode, canFinish, canUndo, features } = useDrawState(draw)
+function Toolbar() {
+  const { mode, canFinish, canUndo, features, setMode, finish, undo } = useDraw(state => state)
   return (
     <div className="toolbar">
       {(['static', 'point', 'linestring', 'polygon'] as const).map(name => (
-        <button key={name} aria-pressed={mode === name} onClick={() => draw.setMode(name)}>
+        <button key={name} aria-pressed={mode === name} onClick={() => setMode(name)}>
           {name}
         </button>
       ))}
-      <button disabled={!canFinish} onClick={() => draw.finish()}>Finish</button>
-      <button disabled={!canUndo} onClick={() => draw.undo()}>Undo</button>
+      <button disabled={!canFinish} onClick={() => finish()}>Finish</button>
+      <button disabled={!canUndo} onClick={() => undo()}>Undo</button>
       <span>{features.features.length} features</span>
     </div>
   )
 }
 
 export function App() {
-  // Once: a new Draw every render would reinstall the plugin and lose the features.
-  const draw = useInstance(() => new Draw(), [])
-  const plugins = useMemo(() => [draw], [draw])
   return (
-    <>
-      <EarthProvider plugins={plugins}>
+    <EarthProvider>
+      <DrawProvider>
+        <Toolbar />
         <Canvas>
           <Earth>
             <Terrain>
@@ -97,14 +93,14 @@ export function App() {
             <EarthControls />
           </Earth>
         </Canvas>
-      </EarthProvider>
-      <Toolbar draw={draw} />
-    </>
+      </DrawProvider>
+    </EarthProvider>
   )
 }
 ```
 
-The toolbar can live outside the canvas: `useDrawState` only needs the `Draw`. Vanilla:
+`<DrawProvider>` takes the `Draw`'s options as props (read once at mount), makes the `Draw`, installs it on the `<EarthProvider>` and
+disposes it at unmount. The toolbar can live outside the canvas: `useDraw` reads the store from anywhere under the provider. Vanilla:
 
 ```ts
 import { Earth } from '@earthkit/globe'
@@ -287,17 +283,17 @@ Points have no gizmo and no vertices: they move whole. For all features:
 - Changes made elsewhere (`addFeatures`, `clear`, another tool) clear the undo history, drop a picked vertex, and cancel a drag on that feature.
 
 ```tsx
-import { Draw } from '@earthkit/draw'
-import { useDrawEvent, useDrawState } from '@earthkit/draw/react'
+import type { Draw } from '@earthkit/draw'
+import { useDraw, useDrawEvent } from '@earthkit/draw/react'
 
-function EditBar({ draw }: { draw: Draw }) {
-  const { mode, selectedIds, canUndo, editingVertices } = useDrawState(draw)
-  useDrawEvent(draw, 'update', ({ features }) => console.log('edited', features.map(feature => feature.id)))
+function EditBar() {
+  const { mode, selectedIds, canUndo, editingVertices, setMode, deleteSelected, undo } = useDraw(state => state)
+  useDrawEvent('update', ({ features }) => console.log('edited', features.map(feature => feature.id)))
   return (
     <div>
-      <button aria-pressed={mode === 'select'} onClick={() => draw.setMode('select')}>Select</button>
-      <button disabled={selectedIds.length === 0} onClick={() => draw.deleteSelected()}>Delete</button>
-      <button disabled={!canUndo} onClick={() => draw.undo()}>Undo</button>
+      <button aria-pressed={mode === 'select'} onClick={() => setMode('select')}>Select</button>
+      <button disabled={selectedIds.length === 0} onClick={() => deleteSelected()}>Delete</button>
+      <button disabled={!canUndo} onClick={() => undo()}>Undo</button>
       <span>{editingVertices ? 'Tap the empty map for the gizmo.' : 'Tap it again to edit it.'}</span>
     </div>
   )
@@ -316,19 +312,20 @@ button), `moveFeatures: false` leaves the body to the camera, `move`, `rotate` a
 ```tsx
 import { Draw, SelectMode, StaticMode } from '@earthkit/draw'
 import { featureCenter, offsetFeature, rotateFeature, rotateFeatureAroundAxis, scaleFeatureAlongAxis } from '@earthkit/draw/geometry'
-import { useDrawState } from '@earthkit/draw/react'
+import { useDraw } from '@earthkit/draw/react'
 
 const select = new SelectMode({ snapping: true, rotate: true, scale: false })
+// In React, <DrawProvider modes={[new StaticMode(), select]} keyboard> around GizmoBar makes the same Draw.
 const draw = new Draw({ modes: [new StaticMode(), select], keyboard: true })
 
 function GizmoBar() {
-  const { gizmoTool, gizmoSpace } = useDrawState(draw)
+  const { gizmoTool, gizmoSpace, setGizmoTool, setGizmoSpace } = useDraw(state => state)
   return (
     <div>
       {(['all', 'move', 'rotate', 'scale'] as const).map(tool => (
-        <button key={tool} aria-pressed={gizmoTool === tool} onClick={() => draw.setGizmoTool(tool)}>{tool}</button>
+        <button key={tool} aria-pressed={gizmoTool === tool} onClick={() => setGizmoTool(tool)}>{tool}</button>
       ))}
-      <button onClick={() => draw.setGizmoSpace(gizmoSpace === 'world' ? 'local' : 'world')}>{gizmoSpace} axes</button>
+      <button onClick={() => setGizmoSpace(gizmoSpace === 'world' ? 'local' : 'world')}>{gizmoSpace} axes</button>
     </div>
   )
 }
@@ -356,12 +353,16 @@ altitude, and `select.gizmoHandles()` where each gizmo handle is on the screen (
 
 ### React hooks
 
-- `useDrawState(draw)`: the state (`mode`, `modes`, `features`, `selectedIds`, `drawing`, `vertexCount`, `canFinish`,
-  `canUndo`, `editingVertices`, `elementMode`, `canExtrude`, `gizmoTool`, `gizmoSpace`), re-rendering on change;
-  `useDrawState(draw, state => state.mode)` only when that part changes.
-- `useDrawEvent(draw, 'create', ({ features }) => …)`: an event listener for the component's lifetime.
-- Install with `<EarthProvider plugins={[draw]}>` (a stable array) or `usePlugin(draw)` from `@earthkit/globe/react` inside
-  `<Earth>`.
+- `<DrawProvider {...options}>`: makes the `Draw`, installs it and disposes it; its props are `DrawOptions`, read once. Put it
+  inside `<EarthProvider>`, around the canvas and the toolbar.
+- `useDraw(selector)`: a value of the store, which holds the state (`mode`, `modes`, `features`, `selectedIds`, `drawing`,
+  `vertexCount`, `canFinish`, `canUndo`, `editingVertices`, `elementMode`, `canExtrude`, `gizmoTool`, `gizmoSpace`), the
+  actions (`setMode`, `finish`, `cancel`, `undo`, `select`, `deleteSelected`, `addFeatures`, `removeFeatures`, `clear`,
+  `setGizmoTool`, `setGizmoSpace`, `setElementMode`, `extrude`, …) and `instance`, the `Draw`. It renders again only when
+  the picked value changed (one level deep, so `state => [state.mode, state.setMode]` is fine).
+  `useDraw()` is the `Draw` itself.
+- `useDrawEvent('create', ({ features }) => …)`: an event listener for the component's lifetime.
+- Another plugin of your own installs the same way: `createPluginStore` from `@earthkit/globe/react` makes its provider and hook.
 
 ### A custom mode
 
@@ -419,14 +420,14 @@ earth's `click` and `doubleclick`; a second finger landing cancels it (`pointerC
 
 ## Common Mistakes
 
-### HIGH: A new `Draw` or plugins array every render
+### HIGH: Changing `<DrawProvider>`'s props to change the `Draw`
 
-`<EarthProvider plugins={[new Draw()]}>` reinstalls the plugin on each render and loses every feature. Create the `Draw` once
-(`useMemo`, a ref, or module scope) and keep the array stable.
+The props are read once, at mount: a new `style` or `modes` later does nothing. Call `draw.setStyle(…)` (from `useDraw()`), or remount
+the provider with a `key` to start from new options.
 
 ### HIGH: Expecting buttons or CSS
 
-Nothing is rendered outside the map. Build the toolbar from `useDrawState` (or `getState`/`subscribe`), and call
+Nothing is rendered outside the map. Build the toolbar from `useDraw` (or `getState`/`subscribe`), and call
 `setMode`, `finish`, `undo`, `cancel`, `clear`.
 
 ### MEDIUM: Reading features from the store between frames to animate them

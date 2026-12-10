@@ -7,11 +7,12 @@ import { SdfShape } from '../sdf/SdfShape'
 import { sdfShapes } from '../sdf/sdfShapes'
 import { ActionButton, ActionButtons, SegmentedControl, SelectControl } from './controls'
 import { rasterBasemapStyle, useFixtures } from './data'
+import { pluginProvider } from '../PluginProvider'
 import { ExampleShell } from './ExampleShell'
 
 // Module scope: the plugin is created once and installed on the earth for the page's life.
 const plugin = sdfShapes()
-const plugins = [plugin]
+const provider = pluginProvider([plugin])
 
 /** The summit the shape stands on, its lower half in the mountain: the fixture's highest hill, or Fuji. */
 const PEAK = useFixtures ? { longitudeDegrees: -90, latitudeDegrees: 0, heightMeters: 3900 } : { longitudeDegrees: 138.7274, latitudeDegrees: 35.3606, heightMeters: 3776 }
@@ -45,7 +46,7 @@ export const SdfShapesExample = () => {
       description="A plugin that draws raymarched signed-distance shapes, lit by the sun and sky. The shape stands half buried in the summit: terrain and shape hide each other pixel by pixel."
       camera={VIEW}
       onEarth={setEarth}
-      plugins={plugins}
+      provider={provider}
       panel={
         <>
           <SelectControl label="Shape" value={shape} options={Object.entries(SHAPES).map(([value, { label }]) => ({ value: value as ShapeName, label }))} onValueChange={setShape} />

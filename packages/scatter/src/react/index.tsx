@@ -1,4 +1,4 @@
-import { useInstance, usePlugin } from '@earthkit/globe/react'
+import { useInstance, useInstallPlugin } from '@earthkit/globe/react'
 import { createContext, use, useImperativeHandle, useLayoutEffect, useMemo, useRef, type ReactNode, type Ref } from 'react'
 
 import { Scatter as ScatterImpl, type ScatterOptions } from '../Scatter.js'
@@ -41,7 +41,7 @@ export const Scatter = ({ ref, children, name, geometry, material, maximumInstan
     // Settings, the density map and the surface apply below without a new plugin.
     [name, geometry, material, maximumInstancesPerTile, createWorker, levelsOfDetail],
   )
-  usePlugin(scatter)
+  useInstallPlugin(scatter)
   const key = JSON.stringify(settings)
   useLayoutEffect(() => {
     scatter.setSettings(settings)

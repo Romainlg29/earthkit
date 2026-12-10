@@ -7,7 +7,7 @@ description: >
   line (min, max, ascent, descent). Also for geodesic maths on the WGS84 ellipsoid without the plugin: the distance
   between two positions, a path's length, a polygon's area, midpoints, densifying a line along its geodesic.
 metadata:
-  purpose: 'Documents @earthkit/measure: the Measure plugin (modes, state, events, elevationProfile), useMeasureState and useElevationProfile, the geodesic helpers and formatLength / formatArea.'
+  purpose: 'Documents @earthkit/measure: the Measure plugin (modes, state, events, elevationProfile), MeasureProvider, useMeasure and useElevationProfile, the geodesic helpers and formatLength / formatArea.'
   type: framework
   framework: 'react'
   library: '@earthkit/measure'
@@ -37,13 +37,13 @@ CSS. The app shows the numbers from the state, on the map with `<Marker>` or in 
 
 | mapbox-gl-measure / turf | @earthkit/measure |
 | --- | --- |
-| a measure control added to the map | `new Measure()`, `<EarthProvider plugins={[measure]}>` or `earth.addPlugin(measure)` |
+| a measure control added to the map | `<MeasureProvider>` (React), or `new Measure()` and `earth.addPlugin(measure)` |
 | start measuring a distance or an area | `measure.setMode('distance')`, `measure.setMode('area')` |
 | `turf.length(line, { units: 'kilometers' })` | `measurement.lengthMeters` or `pathLengthMeters(positions)` |
 | `turf.area(polygon)` | `measurement.areaSquareMeters` or `polygonAreaSquareMeters(rings)` |
 | `turf.distance(a, b)` | `geodesicDistanceMeters(a, b)` |
 | `turf.midpoint(a, b)`, `turf.along` | `geodesicMidpoint(a, b)`, `geodesicPointAt(a, b, distanceMeters)` |
-| an elevation profile plugin | `measure.elevationProfile(id)`, `useElevationProfile(measure, id)` |
+| an elevation profile plugin | `measure.elevationProfile(id)`, `useElevationProfile(id)` |
 
 Figures are geodesic on the WGS84 ellipsoid (Karney's algorithms, through `geographiclib-geodesic`), so they are
 exact at any size: turf's spherical figures are up to 0.5 % off. Every length is in metres and every area in square
@@ -53,16 +53,15 @@ metres; `formatLength` and `formatArea` turn them into text.
 
 ```tsx
 import { Canvas } from '@react-three/fiber'
-import { Earth, EarthProvider, EarthControls, Marker, QuantizedMeshSource, Terrain, useInstance } from '@earthkit/globe/react'
-import { formatArea, formatLength, Measure, type Measurement } from '@earthkit/measure'
-import { useMeasureState } from '@earthkit/measure/react'
-import { useMemo } from 'react'
+import { Earth, EarthProvider, EarthControls, Marker, QuantizedMeshSource, Terrain } from '@earthkit/globe/react'
+import { formatArea, formatLength, type Measurement } from '@earthkit/measure'
+import { MeasureProvider, useMeasure } from '@earthkit/measure/react'
 
 const figure = (measurement: Measurement) => (measurement.kind === 'distance' ? formatLength(measurement.lengthMeters) : formatArea(measurement.areaSquareMeters))
 
 /** A label at each measurement, the one being drawn included. Inside <Earth>: markers need it. */
-function Labels({ measure }: { measure: Measure }) {
-  const { measurements, live } = useMeasureState(measure)
+function Labels() {
+  const [measurements, live] = useMeasure(state => [state.measurements, state.live] as const)
   return (live === null ? measurements : [...measurements, live]).map(measurement => (
     <Marker key={measurement.id} longitudeDegrees={measurement.labelPosition[0]} latitudeDegrees={measurement.labelPosition[1]} anchor="bottom" offsetPixels={{ xPixels: 0, yPixels: -12 }} label={figure(measurement)}>
       {/* pointer-events: none, or the label over the last vertex swallows the tap that finishes the line */}
@@ -71,41 +70,38 @@ function Labels({ measure }: { measure: Measure }) {
   ))
 }
 
-function Toolbar({ measure }: { measure: Measure }) {
-  const { mode, canFinish, live } = useMeasureState(measure)
+function Toolbar() {
+  const { mode, canFinish, live, setMode, finish, clear } = useMeasure(state => state)
   return (
     <div className="toolbar">
       {(['static', 'distance', 'area', 'select'] as const).map(name => (
-        <button key={name} aria-pressed={mode === name} onClick={() => measure.setMode(name)}>
+        <button key={name} aria-pressed={mode === name} onClick={() => setMode(name)}>
           {name}
         </button>
       ))}
-      <button disabled={!canFinish} onClick={() => measure.finish()}>Finish</button>
-      <button onClick={() => measure.clear()}>Clear</button>
+      <button disabled={!canFinish} onClick={() => finish()}>Finish</button>
+      <button onClick={() => clear()}>Clear</button>
       {live !== null && <output>{figure(live)}</output>}
     </div>
   )
 }
 
 export function App() {
-  // Once: a new Measure every render would reinstall the plugin and lose the measurements.
-  const measure = useInstance(() => new Measure(), [])
-  const plugins = useMemo(() => [measure], [measure])
   return (
-    <>
-      <EarthProvider plugins={plugins}>
+    <EarthProvider>
+      <MeasureProvider>
+        <Toolbar />
         <Canvas>
           <Earth>
             <Terrain>
               <QuantizedMeshSource url="https://example.com/terrain/layer.json" />
             </Terrain>
             <EarthControls />
-            <Labels measure={measure} />
+            <Labels />
           </Earth>
         </Canvas>
-      </EarthProvider>
-      <Toolbar measure={measure} />
-    </>
+      </MeasureProvider>
+    </EarthProvider>
   )
 }
 ```
@@ -142,9 +138,10 @@ and `clear()` remove finished ones.
 
 ### The state
 
-`useMeasureState(measure)` (or `getState()` and `subscribe`) gives `mode`, `drawing`, `vertexCount`, `canFinish`,
-`canUndo`, `selectedIds`, `measurements` and `live`. Pass a selector to re-render on a part only:
-`useMeasureState(measure, state => state.live)`.
+`useMeasure(selector)` (or `getState()` and `subscribe`) gives `mode`, `drawing`, `vertexCount`, `canFinish`,
+`canUndo`, `selectedIds`, `measurements` and `live`, with the actions (`setMode`, `finish`, `cancel`, `undo`, `select`, `deleteSelected`,
+`remove`, `clear`) and `instance`, the `Measure`. It re-renders only when the picked value changed:
+`useMeasure(state => state.live)`. `useMeasure()` is the `Measure` itself. `<MeasureProvider {...options}>` makes it (props read once) and installs it.
 
 Each measurement has `id`, `kind`, `positions` (a ring's without its closing position), `segmentLengthsMeters` (an
 area's closing side last) and `labelPosition` (a line's last vertex; a ring's centroid, or a point inside a concave
@@ -182,11 +179,10 @@ from 1 km². Imperial uses feet then miles; square feet, acres, square miles. Di
 ### Elevation profiles
 
 ```tsx
-import type { Measure } from '@earthkit/measure'
 import { useElevationProfile } from '@earthkit/measure/react'
 
-function Profile({ measure, id }: { measure: Measure; id: string | null }) {
-  const profile = useElevationProfile(measure, id, { sampleCount: 128 })
+function Profile({ id }: { id: string | null }) {
+  const profile = useElevationProfile(id, { sampleCount: 128 })
   if (profile === null) return null
   const known = profile.samples.filter(sample => sample.heightMeters !== null)
   return (
@@ -229,10 +225,10 @@ exported, take `properties`, and can be subclassed; a mode of your own shows a l
 
 ## Common Mistakes
 
-### HIGH: A new `Measure` or plugins array every render
+### HIGH: Changing `<MeasureProvider>`'s props to change the `Measure`
 
-`<EarthProvider plugins={[new Measure()]}>` reinstalls the plugin on each render and loses every measurement. Create it once
-(`useMemo`, a ref, or module scope) and keep the array stable.
+The props are `MeasureOptions`, read once at mount: a new `style` later does nothing. Remount the provider with a `key` to start
+from new options.
 
 ### HIGH: Labels that catch taps
 

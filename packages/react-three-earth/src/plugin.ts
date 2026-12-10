@@ -1,4 +1,4 @@
-export { PLUGIN_API_VERSION, type EarthPlugin, type PluginContext, type PluginFrame } from './plugins/plugin.js'
+export { PLUGIN_API_VERSION, type EarthPlugin, type PluginContext, type StatefulPlugin, type PluginFrame } from './plugins/plugin.js'
 export { PluginInstallation, PluginManager, type PluginInspection } from './plugins/PluginManager.js'
 export { StyleLayerTypeRegistry, type StyleLayerGeometry, type StyleLayerGeometryInput, type StyleLayerMaterialInputs, type StyleLayerOffscreen, type StyleLayerPaintNodes, type StyleLayerPropertyDefinition, type StyleLayerPropertyType, type StyleLayerTileNodes, type StyleLayerTypeDefinition, type StyleLayerWorkerModule } from './plugins/styleLayerTypes.js'
 export { getLayerSymbolEffect, SYMBOL_EFFECT_METADATA_KEY, SymbolEffectRegistry, type SymbolEffectDefinition, type SymbolEffectInputs } from './plugins/symbolEffects.js'
