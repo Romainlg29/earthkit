@@ -1,5 +1,14 @@
 # @earthkit/boats
 
+## 0.1.0-alpha.8
+
+### Minor Changes
+
+- 409e667: Bow spray and bow foam follow the hull's real waterline: the boat measures it from the model in `boat.hull` at its draft
+  (`boat.waterline`, `boat.measureWaterline()`), so the sheet comes off the stem and along the bow's sides on a ship of any
+  size and shape instead of two lines at the full beam. Without a model, a pointed bow over the front quarter. New exports:
+  `measureWaterline`, `waterlineFromShape`, `waterlineHalfWidthAt`, `createWaterline`, `HullWaterline`.
+
 ## 0.1.0-alpha.7
 
 ### Patch Changes
