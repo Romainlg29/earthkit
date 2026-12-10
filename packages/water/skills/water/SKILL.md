@@ -302,8 +302,7 @@ mesh (`waveMesh.mesh`, a reflection or a shadow pass) sees only what the main ca
   height, 25 km at 100 m and above): the swell comes in over the edges it runs in by as over open water, its phase
   refracted along each edge where a coast or shoal crosses it (as a beach running on past it would). Until the first
   solve, and over the last 12 samples to its square's edge, the surf runs straight at the nearest shore, as on a beach.
-  `solveSurfRefraction` is the same solver on the CPU, for tests and tools. It costs three texture reads a vertex and
-  two a pixel.
+  `solveSurfRefraction` is the same solver on the CPU. It costs three texture reads a vertex and two a pixel.
 
   ```tsx
   <Water preset="open-ocean" surfHeightMeters={1.5} surfPeriodSeconds={12} surfDirectionDegrees={300} />
