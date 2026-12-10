@@ -37,12 +37,12 @@ import { Earth, EarthProvider, RasterDemSource, Terrain } from '@earthkit/globe/
 import { useTerrainStyle } from '@earthkit/terrain-style/react'
 
 export function StylisedGlobe() {
-  const createMaterial = useTerrainStyle({ color: 'alpine' })
+  const material = useTerrainStyle({ color: 'alpine' })
   return (
     <EarthProvider>
       <Canvas>
         <Earth>
-          <Terrain createMaterial={createMaterial}>
+          <Terrain material={material}>
             <RasterDemSource url="https://example.com/terrarium/{z}/{x}/{y}.png" encoding="terrarium" />
           </Terrain>
         </Earth>
@@ -52,7 +52,7 @@ export function StylisedGlobe() {
 }
 ```
 
-Vanilla: `new Terrain({ sources, createMaterial: new TerrainStyle({ color: 'alpine' }).createMaterial })`.
+Vanilla: `new Terrain({ sources, material: new TerrainStyle({ color: 'alpine' }).material })`.
 
 Presets: `alpine` (green valleys, rock over about 30°, snow above 3000 m), `atlas` (classic hypsometric tints),
 `desert`, `monochrome` (grey by steepness, a base for data) and `slope-classes` (avalanche classes). They are plain
@@ -153,14 +153,15 @@ export const legend = [0, 1000, 2000, 3000, 4000].map(elevation => ({
 ### The colour in a material of your own
 
 `TerrainStyle.colorNode` (or `compileTerrainColor(expression)`) is a TSL node: put it on any node material's
-`colorNode` in your own `createMaterial`, with your own roughness, emissive or opacity. Build it once at module level.
+`colorNode` in your own `material`, with your own roughness, emissive or opacity. Build it once at module level.
 
 ## Common Mistakes
 
 ### HIGH: Changing the style every render
 
 `useTerrainStyle` compares the options by value, so an inline object is fine, but each new style is a new material
-factory and reloads every terrain tile. Switch styles on a user action, not per frame. For a smoothly changing
+factory, which only tiles loaded afterwards use: tiles on screen keep the old look, a mixed globe. Remount
+`<Terrain key={style}>` to restyle everything, on a user action, not per frame. For a smoothly changing
 look, write your own material with a TSL `uniform` (`customize-terrain-shading`).
 
 ### HIGH: A MapLibre `color-relief` expression with `['get', …]` or `zoom`

@@ -32,7 +32,7 @@ export interface TerrainOptions {
   /** Cross-fade tiles as they swap level of detail. Default: true. */
   fade?: boolean
   /** Builds each tile's material. Default: an untextured `MeshStandardNodeMaterial`. */
-  createMaterial?: MaterialFactory
+  material?: MaterialFactory
   /**
    * Main-thread time per frame for composing imagery onto terrain tiles on the GPU, in milliseconds. At
    * least one terrain tile is composed per frame regardless. Default: 2.
@@ -99,7 +99,7 @@ export class Terrain implements AttributionProvider {
     errorTargetPixels,
     memoryBudgetBytes = 300 * MEGABYTE_BYTES,
     fade = true,
-    createMaterial,
+    material,
     imageryCompositionBudgetMilliseconds,
     exaggeration = 1,
   }: TerrainOptions) {
@@ -110,7 +110,7 @@ export class Terrain implements AttributionProvider {
     this.source = source
     this.tiles = new EarthTilesRenderer(source.url)
     for (const plugin of source.createPlugins()) this.tiles.registerPlugin(plugin)
-    const materials = new TileMaterialReplacementPlugin(createMaterial, this.shadings)
+    const materials = new TileMaterialReplacementPlugin(material, this.shadings)
     this.compilationGroup = materials.compilationGroup
     this.tiles.registerPlugin(materials)
     this.overlays = new ImageOverlayPlugin({ compositionBudgetMilliseconds: imageryCompositionBudgetMilliseconds, shadings: this.shadings })

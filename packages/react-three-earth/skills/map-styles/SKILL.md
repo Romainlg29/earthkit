@@ -306,20 +306,20 @@ changed name are processed again. `undefined` returns it to the style root `stat
 
 ```tsx
 import { Imagery, MapStyleSource } from '@earthkit/globe/react'
-import { useCallback } from 'react'
-
 export function SignedTiles({ token }: { token: string }) {
-  const transformRequest = useCallback((url: string, kind: string) => (kind === 'Tile' ? { headers: { Authorization: `Bearer ${token}` } } : undefined), [token])
   return (
     <Imagery>
-      <MapStyleSource url="https://example.com/style.json" transformRequest={transformRequest} />
+      <MapStyleSource
+        url="https://example.com/style.json"
+        transformRequest={(url, kind) => (kind === 'Tile' ? { headers: { Authorization: `Bearer ${token}` } } : undefined)}
+      />
     </Imagery>
   )
 }
 ```
 
 - `kind` is `'Style'`, `'Source'` (TileJSON), `'Tile'`, `'Glyphs'`, `'SpriteJSON'` or `'SpriteImage'`. Return
-  `{ url?, headers? }` or nothing. A new function does not reload the source.
+  `{ url?, headers? }` or nothing. The latest function is called: an inline arrow reloads nothing (so does `createWorker`, `onStyleImageMissing`).
 - With `transformRequest`, the worker asks the main thread about each request (a short round trip per tile);
   for fixed headers, `requestHeaders` costs nothing.
 - `protocols={{ offline: loader }}` or `source.addProtocol('offline', loader)` serves `offline://…` URLs:
@@ -439,9 +439,9 @@ A source whose TileJSON or PMTiles header failed to load is skipped (a warning a
 not retried on later style changes. Retry it by replacing it: `removeSource` (after its layers) then
 `addSource`, or `setStyle` with the corrected source.
 
-### HIGH: A new `requestHeaders`, `protocols` or `createWorker` every render
+### HIGH: A new `requestHeaders` or `protocols` object every render
 
-Each new object reloads the source, worker included. Memoise them. A new `style` object is fine but costs a
+Each new object reloads the source, worker included. Memoise them. Functions (`createWorker`, `transformRequest`, `onStyleImageMissing`) are read when used and never reload it. A new `style` object is fine but costs a
 diff each render: memoise it too.
 
 ### HIGH: Feature-state on tiles without ids

@@ -238,7 +238,7 @@ export function FastFirstLoad() {
 | React (`@earthkit/globe/react`) | Vanilla (`@earthkit/globe`) | Role |
 | --- | --- | --- |
 | `<EarthProvider date>` | `new Earth({ date })`, `connect`, `update`, `inspect` | root; ECEF metres; drives the sun |
-| `<Terrain exaggeration errorTargetPixels memoryBudgetBytes createMaterial …>` | `new Terrain({ sources, … })` | the ground, one terrain source; `exaggeration` scales heights |
+| `<Terrain exaggeration errorTargetPixels memoryBudgetBytes material …>` | `new Terrain({ sources, … })` | the ground, one terrain source; `exaggeration` scales heights |
 | `<QuantizedMeshSource url attribution>` | `new QuantizedMeshSource({ url, attribution })` | quantized-mesh terrain |
 | `<RasterDemSource url encoding flattenBelowSeaLevel seafloorMaximumZoom attribution>` | `new RasterDemSource({ url, encoding, … })` | terrain from raster-dem tiles (Terrarium, Terrain-RGB) |
 | `<Imagery opacity>` | `new Imagery({ sources, opacity })` | a raster layer; layers stack |

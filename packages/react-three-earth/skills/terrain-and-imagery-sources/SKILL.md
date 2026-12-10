@@ -100,7 +100,7 @@ export function Ground() {
   stands in (the console names the zoom to set); the terrain stays whole.
 - Each tile is a 65 × 65 grid with skirts (the sampling of a Cesium heightmap tile), decoded and built in a worker;
   `createWorker` starts your bundler's worker instead (`null` builds on the main thread; a worker that fails to load
-  falls back to the main thread with a warning). Tile selection, fades,
+  falls back to the main thread with a warning; a new `createWorker` function reloads nothing). Tile selection, fades,
   imagery, labels, the flat map and `queryTerrainElevation` work as with quantized-mesh.
 - Web Mercator stops at about ±85.05°: caps built from the zoom 0 tile close the globe at the poles.
 - Sea: heights at or below `seaLevelMeters` (default 0; `null` for none) are water in `terrainWaterMask`

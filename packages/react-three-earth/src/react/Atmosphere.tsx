@@ -1,5 +1,5 @@
 import { useThree } from '@react-three/fiber/extension'
-import { createContext, use, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { createContext, use, useEffectEvent, useLayoutEffect, type ReactNode } from 'react'
 import { AgXToneMapping } from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
 
@@ -133,16 +133,13 @@ export function Atmosphere({
     atmosphere.heightFog.set({ visibilityMeters: fogVisibilityMeters, altitudeMeters: fogAltitudeMeters, scaleHeightMeters: fogScaleHeightMeters })
     invalidate()
   }, [atmosphere, fogVisibilityMeters, fogAltitudeMeters, fogScaleHeightMeters, invalidate])
-  // Read through a ref, so a new invalidate function never reinstalls the atmosphere
-  const invalidateRef = useRef(invalidate)
-  useLayoutEffect(() => {
-    invalidateRef.current = invalidate
-  }, [invalidate])
+  // An effect event, so a new invalidate function never reinstalls the atmosphere
+  const invalidateLatest = useEffectEvent(() => invalidate())
 
   useLayoutEffect(() => {
     // With frameloop="demand", nothing else would redraw once the lookup textures are ready (after a reload too).
     atmosphere.onLoad = ready => {
-      if (ready) invalidateRef.current()
+      if (ready) invalidateLatest()
     }
     const uninstall = atmosphere.install(renderer)
     earth.setAtmosphere(atmosphere)
