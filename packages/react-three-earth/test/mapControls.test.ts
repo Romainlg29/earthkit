@@ -349,7 +349,7 @@ describe('GeolocateControl', () => {
     expect(camera.flyTo).toHaveBeenCalledWith(expect.objectContaining({ center: [2.35, 48.85] }), {})
     expect(located).toHaveBeenCalledOnce()
     // 20 m of accuracy at 100 m a pixel: under a pixel
-    expect(geolocate.getState()).toMatchObject({ status: 'off', userLocation: { longitudeDegrees: 2.35, latitudeDegrees: 48.85, accuracyMeters: 20 }, accuracyDiameterPixels: 0 })
+    expect(geolocate.getState()).toMatchObject({ status: 'off', userLocation: { position: [2.35, 48.85], accuracyMeters: 20 }, accuracyDiameterPixels: 0 })
     unsubscribe()
     expect(geolocate.getState().userLocation).toBeNull()
   })

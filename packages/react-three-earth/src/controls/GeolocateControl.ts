@@ -28,8 +28,8 @@ export type GeolocateStatus = 'off' | 'waiting' | 'tracking' | 'background' | 'e
 
 /** The user's last known place. */
 export interface UserLocation {
-  longitudeDegrees: number
-  latitudeDegrees: number
+  /** Where the fix is, as `[longitudeDegrees, latitudeDegrees]`. */
+  position: [longitudeDegrees: number, latitudeDegrees: number]
   /** Radius of the 95% confidence circle, in metres, as the browser reports it. */
   accuracyMeters: number
   /** When the browser took the fix, in milliseconds since 1970. */
@@ -317,8 +317,8 @@ export class GeolocateControl extends MapControl<GeolocateControlState> {
     const position = this.lastPosition
     if (position === null) return null
     const previous = this.state?.userLocation
-    if (previous !== undefined && previous !== null && previous.timestamp === position.timestamp && previous.longitudeDegrees === position.coords.longitude && previous.latitudeDegrees === position.coords.latitude && previous.accuracyMeters === position.coords.accuracy) return previous
-    return { longitudeDegrees: position.coords.longitude, latitudeDegrees: position.coords.latitude, accuracyMeters: position.coords.accuracy, timestamp: position.timestamp }
+    if (previous !== undefined && previous !== null && previous.timestamp === position.timestamp && previous.position[0] === position.coords.longitude && previous.position[1] === position.coords.latitude && previous.accuracyMeters === position.coords.accuracy) return previous
+    return { position: [position.coords.longitude, position.coords.latitude], accuracyMeters: position.coords.accuracy, timestamp: position.timestamp }
   }
 
   /** Disables the button before the first press when the user already blocked the site's location access. */

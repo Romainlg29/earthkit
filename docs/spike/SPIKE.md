@@ -1115,7 +1115,7 @@ is the example.
   (`computeScaleBar`, MapLibre's 1-2-3-5 steps, from `getGroundResolutionMetersPerPixel` on `move`/`zoom`; width rounded
   to whole pixels), `GeolocateControl`, `FullscreenControl`, `ViewControl` (`earth.setView`, follows `earth.view.mode` on
   the `update` event, `viewchange` event for apps that keep `<Earth view>` in state). Labels come from `ControlsLocale`.
-- **Geolocate.** Statuses `off | waiting | tracking | background | error`. The state carries `userLocation` and
+- **Geolocate.** Statuses `off | waiting | tracking | background | error`. The state carries `userLocation` (`{ position, accuracyMeters, timestamp }`) and
   `accuracyDiameterPixels` (accuracy over metres per pixel at the centre); the app draws the dot and circle (the
   playground uses two `<Marker>`s, the circle `pitchAlignment: 'map'`). "The user took the map" is a `pointerdown`, `wheel`
   or `touchstart` on the container outside `[data-earthkit-controls]` (a `movestart` check was dropped because viewport

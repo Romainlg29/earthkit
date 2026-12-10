@@ -54,7 +54,7 @@ interface BoatProps {
 const Boat = ({ longitudeDegrees, latitudeDegrees, headingDegrees }: BoatProps) => {
   const earth = useEarth()
   const [boat, setBoat] = useState<ReturnType<typeof createBoat> | null>(null)
-  const buoyancy = useWaveBuoyancy({ longitudeDegrees, latitudeDegrees, headingDegrees, lengthMeters: HULL_LENGTH_METERS, beamMeters: HULL_BEAM_METERS }, { draftMeters: 0.4 })
+  const buoyancy = useWaveBuoyancy({ position: [longitudeDegrees, latitudeDegrees], headingDegrees, lengthMeters: HULL_LENGTH_METERS, beamMeters: HULL_BEAM_METERS }, { draftMeters: 0.4 })
 
   // Made in the effect, not in state: a disposed anchor is no longer placed, and StrictMode runs effects twice.
   useLayoutEffect(() => {

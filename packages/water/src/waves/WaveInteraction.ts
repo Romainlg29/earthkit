@@ -1,3 +1,4 @@
+import type { GeographicTuple } from '@earthkit/globe'
 import { ClampToEdgeWrapping, DataTexture, HalfFloatType, LinearFilter, RGBAFormat, Vector2, Vector3 } from 'three'
 import { cos, exp, float, floor, instancedArray, int, ivec2, Loop, max, min, select, sin, smoothstep, sqrt, storageTexture, texture, uniform, vec2, vec4 } from 'three/tsl'
 import { StorageTexture, type ComputeNode, type Node, type StorageBufferNode, type TextureNode, type WebGPURenderer } from 'three/webgpu'
@@ -41,10 +42,9 @@ export interface WavePressureOptions {
   foamPerSecond?: number
 }
 
-/** Where a `WavePressure` lies: WGS84 degrees, and where it heads, degrees clockwise from north. */
+/** Where a `WavePressure` lies: `[longitudeDegrees, latitudeDegrees]` (a height is ignored), and where it heads, degrees clockwise from north. */
 export interface WavePressurePose {
-  longitudeDegrees: number
-  latitudeDegrees: number
+  position: GeographicTuple
   headingDegrees: number
 }
 
@@ -54,7 +54,7 @@ export interface WavePressurePose {
  */
 export class WavePressure {
   readonly options: Required<WavePressureOptions>
-  readonly pose: WavePressurePose = { longitudeDegrees: 0, latitudeDegrees: 0, headingDegrees: 0 }
+  readonly pose: WavePressurePose = { position: [0, 0], headingDegrees: 0 }
   /** Whether a pose was set: it presses nowhere until then. */
   placed = false
   /** Seconds since it was first placed, for its ramp. */
@@ -81,12 +81,12 @@ export class WavePressure {
   /** Moves it: call it every frame for a moving hull. */
   setPose(pose: WavePressurePose): void {
     if (this.disposed) throw new Error('WavePressure: it was disposed; create another with `water.createWavePressure()`.')
-    const { longitudeDegrees, latitudeDegrees, headingDegrees } = pose
+    const { position: [longitudeDegrees, latitudeDegrees], headingDegrees } = pose
     if (![longitudeDegrees, latitudeDegrees, headingDegrees].every(Number.isFinite)) {
-      throw new Error(`WavePressure: setPose needs finite longitudeDegrees, latitudeDegrees and headingDegrees, got ${longitudeDegrees}, ${latitudeDegrees}, ${headingDegrees}.`)
+      throw new Error(`WavePressure: setPose needs a finite position and headingDegrees, got [${longitudeDegrees}, ${latitudeDegrees}] and ${headingDegrees}.`)
     }
-    this.pose.longitudeDegrees = longitudeDegrees
-    this.pose.latitudeDegrees = latitudeDegrees
+    this.pose.position[0] = longitudeDegrees
+    this.pose.position[1] = latitudeDegrees
     this.pose.headingDegrees = headingDegrees
     earthCenteredFromGeographic(longitudeDegrees, latitudeDegrees, 0, this.earthCentered)
     this.placed = true

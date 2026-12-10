@@ -2868,12 +2868,12 @@ const wake = async () => {
       const now = performance.now()
       simulated += Math.min((now - last) / 1000, 0.05)
       last = now
-      pressure.setPose({ longitudeDegrees: at(simulated), latitudeDegrees: -7.5, headingDegrees: 90 })
+      pressure.setPose({ position: [at(simulated), -7.5], headingDegrees: 90 })
       await new Promise(resolve => requestAnimationFrame(resolve))
     }
     const boat = at(simulated)
     const probe = water.createProbe({ capacity: 2 })
-    probe.setPoints([{ longitudeDegrees: boat, latitudeDegrees: -7.5 }, { longitudeDegrees: boat - 0.002, latitudeDegrees: -7.5 + 0.0012 }])
+    probe.setPoints([[boat, -7.5], [boat - 0.002, -7.5 + 0.0012]])
     for (let frame = 0; frame < 600 && !probe.samples.every(sample => sample.ready); frame++) await new Promise(resolve => requestAnimationFrame(resolve))
     const [hull, far] = probe.samples.map(sample => ({ waveHeightMeters: sample.waveHeightMeters, ready: sample.ready }))
     return { simulatedSeconds: simulated, staticDepthMeters: pressure.staticDepthMeters, awake: water.waveInteraction.weight.value, meshVisible: water.waveMesh.mesh.visible, hull, far }
@@ -2909,11 +2909,8 @@ const boatsWake = async () => {
     const probe = water.createProbe({ capacity: 6 })
     const around = ({ longitudeDegrees, latitudeDegrees, headingDegrees }) => {
       const heading = (headingDegrees * Math.PI) / 180
-      const abeam = side => ({
-        longitudeDegrees: longitudeDegrees + (side * 40 * Math.cos(heading)) / (metersPerDegree * Math.cos((latitudeDegrees * Math.PI) / 180)),
-        latitudeDegrees: latitudeDegrees - (side * 40 * Math.sin(heading)) / metersPerDegree,
-      })
-      return [{ longitudeDegrees, latitudeDegrees }, abeam(1), abeam(-1)]
+      const abeam = side => [longitudeDegrees + (side * 40 * Math.cos(heading)) / (metersPerDegree * Math.cos((latitudeDegrees * Math.PI) / 180)), latitudeDegrees - (side * 40 * Math.sin(heading)) / metersPerDegree]
+      return [[longitudeDegrees, latitudeDegrees], abeam(1), abeam(-1)]
     }
     probe.setPoints([...around(motorboat.state), ...around(trawler.state)])
     for (let frame = 0; frame < 600 && !probe.samples.every(sample => sample.ready); frame++) await new Promise(resolve => requestAnimationFrame(resolve))

@@ -66,10 +66,10 @@ const Geolocate = () => {
       </button>
       {location === null ? null : (
         <>
-          <AnchorHtml position={[location.longitudeDegrees, location.latitudeDegrees]} pitchAlignment="map" rotationAlignment="map">
+          <AnchorHtml position={location.position} pitchAlignment="map" rotationAlignment="map">
             <div className="map-accuracy-circle" aria-hidden="true" style={{ width: diameter, height: diameter, visibility: diameter < 16 ? 'hidden' : 'visible' }} />
           </AnchorHtml>
-          <AnchorHtml position={[location.longitudeDegrees, location.latitudeDegrees]} occludedOpacity={1}>
+          <AnchorHtml position={location.position} occludedOpacity={1}>
             <div className="map-user-dot" role="img" aria-label={geolocate.userLocationLabel} data-stale={geolocate.stale} />
           </AnchorHtml>
         </>

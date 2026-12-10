@@ -55,7 +55,8 @@ export interface BoatState {
 }
 
 let boatCount = 0
-const scratchPose = { longitudeDegrees: 0, latitudeDegrees: 0, headingDegrees: 0 }
+const scratchPose = { position: [0, 0] as [number, number], headingDegrees: 0 }
+const scratchHull = { position: [0, 0] as [number, number], headingDegrees: 0, lengthMeters: 1, beamMeters: 1 }
 
 /** How long a boat may go installed without its sea being read before it warns that the `Water` is missing, seconds. */
 export const BOAT_UNREAD_WARNING_SECONDS = 10
@@ -287,7 +288,12 @@ export class Boat implements EarthPlugin {
     }
     const buoyancy = this.buoyancy
     if (buoyancy !== null) {
-      buoyancy.setHull({ longitudeDegrees: state.longitudeDegrees, latitudeDegrees: state.latitudeDegrees, headingDegrees: state.headingDegrees, lengthMeters: shape.lengthMeters, beamMeters: shape.beamMeters })
+      scratchHull.position[0] = state.longitudeDegrees
+      scratchHull.position[1] = state.latitudeDegrees
+      scratchHull.headingDegrees = state.headingDegrees
+      scratchHull.lengthMeters = shape.lengthMeters
+      scratchHull.beamMeters = shape.beamMeters
+      buoyancy.setHull(scratchHull)
       const floated = buoyancy.state
       this.secondsUnread = floated.ready ? 0 : this.secondsUnread + Math.max(deltaSeconds, 0)
       if (this.secondsUnread > BOAT_UNREAD_WARNING_SECONDS && !this.warnedUnread) {
@@ -327,8 +333,8 @@ export class Boat implements EarthPlugin {
       pressure.setOptions({ lengthMeters: patch.lengthMeters, widthMeters: patch.widthMeters, pressurePascals: patch.pressurePascals, foamPerSecond: patch.foamPerSecond })
     }
     const { longitudeDegrees, latitudeDegrees } = offsetGeographic(state.longitudeDegrees, state.latitudeDegrees, state.headingDegrees, patch.forwardMeters)
-    scratchPose.longitudeDegrees = longitudeDegrees
-    scratchPose.latitudeDegrees = latitudeDegrees
+    scratchPose.position[0] = longitudeDegrees
+    scratchPose.position[1] = latitudeDegrees
     scratchPose.headingDegrees = state.headingDegrees
     pressure.setPose(scratchPose)
   }
@@ -386,7 +392,7 @@ export class Boat implements EarthPlugin {
     this.buoyancy?.dispose()
     const { state, shape } = this
     this.buoyancy = this.water.createBuoyancy(
-      { longitudeDegrees: state.longitudeDegrees, latitudeDegrees: state.latitudeDegrees, headingDegrees: state.headingDegrees, lengthMeters: shape.lengthMeters, beamMeters: shape.beamMeters },
+      { position: [state.longitudeDegrees, state.latitudeDegrees], headingDegrees: state.headingDegrees, lengthMeters: shape.lengthMeters, beamMeters: shape.beamMeters },
       { draftMeters: shape.draftMeters, responseSeconds: this.responseSeconds },
     )
   }
