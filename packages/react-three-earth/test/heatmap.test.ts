@@ -45,8 +45,8 @@ const heatmapStyle = (paint: Record<string, unknown> = {}, extra: object[] = [])
   }
 }
 
-const createProcessor = async (paint: Record<string, unknown> = {}, extra: object[] = []) => {
-  const tile = encodeVectorTile([
+const heatmapTile = () =>
+  encodeVectorTile([
     {
       name: 'water',
       features: [
@@ -100,7 +100,9 @@ const createProcessor = async (paint: Record<string, unknown> = {}, extra: objec
       ],
     },
   ])
-  const { fetch } = createFakeFetch({ 'https://maps.test/0/0/0.pbf': tile })
+
+const createProcessor = async (paint: Record<string, unknown> = {}, extra: object[] = []) => {
+  const { fetch } = createFakeFetch({ 'https://maps.test/0/0/0.pbf': heatmapTile() })
   const processor = await MapStyleProcessor.create(
     { style: heatmapStyle(paint, extra), baseUrl: 'https://maps.test/', requestHeaders: {}, localFontFamily: 'sans-serif' },
     { fetch: vi.fn(fetch) as typeof globalThis.fetch },

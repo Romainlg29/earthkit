@@ -99,7 +99,7 @@ describe('translucent pass (1 of 2)', () => {
     const { outputNode } = pipeline.buildOutput({ color, depth, camera })
 
     expect(outputNode).toBe(color)
-    expect(pipeline.inspect()[0]).toMatchObject({ active: false, error: expect.stringContaining('attach(renderPipeline, scenePass, camera)') })
+    expect(pipeline.inspect()[0]).toMatchObject({ active: false, error: expect.stringContaining('attach(renderPipeline, scenePass, camera)') as string })
     pipeline.dispose()
   })
 })

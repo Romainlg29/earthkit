@@ -117,7 +117,7 @@ describe('AttributionControl', () => {
     expect(state).toMatchObject({ visible: true, compact: false, textVisible: true, groupLabel: 'Map attribution' })
     expect(state.entries).toHaveLength(2)
     expect(state.entries[0]!.filter(segment => segment.href !== undefined)).toEqual([
-      { text: 'OSM', href: expect.stringMatching(/^https:\/\/openstreetmap\.org/) },
+      { text: 'OSM', href: expect.stringMatching(/^https:\/\/openstreetmap\.org/) as string },
     ])
     credits.push('Terrain')
     earth.dispatchEvent({ type: 'attributionchange' } as never)

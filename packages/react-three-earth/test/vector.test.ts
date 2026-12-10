@@ -18,8 +18,8 @@ describe('style layers', () => {
 
     expect(roads.accepts(10, { type: 2, properties: { class: 'primary' } })).toBe(true)
     expect(roads.accepts(10, { type: 2, properties: { class: 'minor' } })).toBe(false)
-    expect(roads.evaluateColor('line-color', 10, undefined)).toEqual([255, 0, 0, 255])
-    expect(layers.find(layer => layer.id === 'background')!.evaluateColor('background-color', 5, undefined)).toEqual([128, 128, 128, 255])
+    expect(roads.evaluateColor('line-color', 10, void 0)).toEqual([255, 0, 0, 255])
+    expect(layers.find(layer => layer.id === 'background')!.evaluateColor('background-color', 5, void 0)).toEqual([128, 128, 128, 255])
   })
 
   it('skips a layer with an invalid expression instead of failing its tiles', () => {
@@ -35,7 +35,7 @@ describe('style layers', () => {
     const { layers } = compileStyleLayers([{ id: 'fill', type: 'fill', source: 's', paint: { 'fill-color': 'rgba(255, 0, 0, 0.5)' } }])
 
     expect(layers[0]!.evaluateColor('fill-color', 0, undefined, 0.5)).toEqual([255, 0, 0, 64])
-    expect(toRgba(undefined)).toEqual([0, 0, 0, 0])
+    expect(toRgba(void 0)).toEqual([0, 0, 0, 0])
   })
 
   it('resolves legacy {token} text fields', () => {

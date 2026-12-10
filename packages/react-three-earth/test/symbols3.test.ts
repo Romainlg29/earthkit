@@ -4,7 +4,7 @@ import { SymbolBuilder } from '../src/vector/worker/symbols.js'
 import { shaped, label } from './helpers/symbolsHelpers.js'
 
 describe('SymbolBuilder', () => {
-  it('hands out exactly sized arrays of the mesh types, 16-bit indices up to 65535 vertices and 32-bit past them', () => {
+  it('hands out exactly sized arrays of the mesh types, with 16-bit indices up to 65535 vertices', () => {
     const builder = new SymbolBuilder()
 
     builder.add(label())
@@ -68,7 +68,11 @@ describe('SymbolBuilder', () => {
     expect(Array.from(mesh.glyphHalfWidths)).toEqual([6, 6, 6])
     // The line label's first glyph: its bitmap's corners around its advance centre on the baseline.
     expect(Array.from(mesh.corners.subarray(16, 24))).toEqual([-9, -20, 7, -20, 7, 0, -9, 0])
+  })
+})
 
+describe('SymbolBuilder past 65,535 vertices', () => {
+  it('switches to 32-bit indices once a mesh needs them', () => {
     // 16,385 one-glyph labels: 65,540 vertices.
     const large = new SymbolBuilder()
 

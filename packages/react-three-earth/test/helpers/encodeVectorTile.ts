@@ -95,62 +95,73 @@ const encodeGeometry = (feature: EncodedFeature): number[] => {
   return out
 }
 
+type TagValue = string | number | boolean
+
+const indexOfValue = <Item>(list: Item[], value: Item) => {
+  let found = list.indexOf(value)
+
+  if (found === -1) found = list.push(value) - 1
+
+  return found
+}
+
+const encodeValue = (value: TagValue): Writer => {
+  const valueWriter = new Writer()
+
+  if (typeof value === 'string') valueWriter.stringField(1, value)
+  else if (typeof value === 'boolean') valueWriter.varintField(7, value ? 1 : 0)
+  else if (Number.isInteger(value) && value >= 0) valueWriter.varintField(5, value)
+  else {
+    valueWriter.tag(3, 1)
+    const buffer = new DataView(new ArrayBuffer(8))
+
+    buffer.setFloat64(0, value, true)
+    valueWriter.bytes.push(...new Uint8Array(buffer.buffer))
+  }
+
+  return valueWriter
+}
+
+const encodeFeature = (feature: EncodedFeature, keys: string[], values: TagValue[]): Writer => {
+  const featureWriter = new Writer()
+
+  if (feature.id !== undefined) featureWriter.varintField(1, feature.id)
+
+  const tags: number[] = []
+
+  for (const [key, value] of Object.entries(feature.properties ?? {})) tags.push(indexOfValue(keys, key), indexOfValue(values, value))
+
+  if (tags.length > 0) featureWriter.packedField(2, tags)
+
+  featureWriter.varintField(3, feature.type === 'Point' ? 1 : feature.type === 'LineString' ? 2 : 3)
+  featureWriter.packedField(4, encodeGeometry(feature))
+
+  return featureWriter
+}
+
+const encodeLayer = (layer: EncodedLayer): Writer => {
+  const keys: string[] = []
+  const values: TagValue[] = []
+  const writer = new Writer()
+
+  writer.varintField(15, 2)
+  writer.stringField(1, layer.name)
+  for (const feature of layer.features) writer.bytesField(2, encodeFeature(feature, keys, values).bytes)
+
+  for (const key of keys) writer.stringField(3, key)
+
+  for (const value of values) writer.bytesField(4, encodeValue(value).bytes)
+
+  writer.varintField(5, layer.extent ?? 4096)
+
+  return writer
+}
+
 /** Encodes layers into one tile. */
 export const encodeVectorTile = (layers: EncodedLayer[]): Uint8Array => {
   const tile = new Writer()
 
-  for (const layer of layers) {
-    const keys: string[] = []
-    const values: Array<string | number | boolean> = []
-    const index = <Item>(list: Item[], value: Item) => {
-      let found = list.indexOf(value)
-
-      if (found === -1) found = list.push(value) - 1
-
-      return found
-    }
-    const writer = new Writer()
-
-    writer.varintField(15, 2)
-    writer.stringField(1, layer.name)
-    for (const feature of layer.features) {
-      const featureWriter = new Writer()
-
-      if (feature.id !== undefined) featureWriter.varintField(1, feature.id)
-
-      const tags: number[] = []
-
-      for (const [key, value] of Object.entries(feature.properties ?? {})) tags.push(index(keys, key), index(values, value))
-
-      if (tags.length > 0) featureWriter.packedField(2, tags)
-
-      featureWriter.varintField(3, feature.type === 'Point' ? 1 : feature.type === 'LineString' ? 2 : 3)
-      featureWriter.packedField(4, encodeGeometry(feature))
-      writer.bytesField(2, featureWriter.bytes)
-    }
-
-    for (const key of keys) writer.stringField(3, key)
-
-    for (const value of values) {
-      const valueWriter = new Writer()
-
-      if (typeof value === 'string') valueWriter.stringField(1, value)
-      else if (typeof value === 'boolean') valueWriter.varintField(7, value ? 1 : 0)
-      else if (Number.isInteger(value) && value >= 0) valueWriter.varintField(5, value)
-      else {
-        valueWriter.tag(3, 1)
-        const buffer = new DataView(new ArrayBuffer(8))
-
-        buffer.setFloat64(0, value, true)
-        valueWriter.bytes.push(...new Uint8Array(buffer.buffer))
-      }
-
-      writer.bytesField(4, valueWriter.bytes)
-    }
-
-    writer.varintField(5, layer.extent ?? 4096)
-    tile.bytesField(3, writer.bytes)
-  }
+  for (const layer of layers) tile.bytesField(3, encodeLayer(layer).bytes)
 
   return new Uint8Array(tile.bytes)
 }

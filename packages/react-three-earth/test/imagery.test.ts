@@ -24,7 +24,7 @@ import { XYZImageryOverlay } from '../src/tiles/imagery/XYZImageryOverlay.js'
 const quadTiling: TilingSchemeLike = {
   minLevel: 0,
   maxLevel: 10,
-  getTilesInRange(minX, minY, maxX, maxY, level) {
+  getTilesInRange(...[minX, minY, maxX, maxY, level]: [number, number, number, number, number]) {
     const count = 2 ** level
 
     return [Math.floor(minX * count), Math.floor(minY * count), Math.floor(maxX * count), Math.floor(maxY * count)]
@@ -180,6 +180,7 @@ describe('ImageryCompositor', () => {
 
     expect(compositor.render(renderer)).toBe(1)
     expect(compositor.pendingCount).toBe(2)
+
     return Promise.resolve()
   })
 
@@ -423,6 +424,7 @@ describe('ImageOverlayPlugin', () => {
     plugin.composeImagery(renderer)
     expect(plugin.statistics.lastFrame.tilesComposited).toBe(1)
     expect(plugin.statistics.total.tilesComposited).toBe(1)
+
     return Promise.resolve()
   })
 })

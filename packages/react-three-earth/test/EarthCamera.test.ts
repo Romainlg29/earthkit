@@ -89,7 +89,11 @@ describe('EarthCamera on the globe (1 of 2)', () => {
     earth.camera.jumpTo({ center: [139.69, 35.69] })
     const view = earth.camera.getView()
 
-    expect(view).toMatchObject({ zoom: expect.closeTo(12, 6), headingDegrees: expect.closeTo(15, 4), pitchDegrees: expect.closeTo(-40, 4) })
+    expect(view).toMatchObject({
+      zoom: expect.closeTo(12, 6) as number,
+      headingDegrees: expect.closeTo(15, 4) as number,
+      pitchDegrees: expect.closeTo(-40, 4) as number,
+    })
   })
 })
 
@@ -427,7 +431,7 @@ describe('Earth events', () => {
     setCameraView(camera, { center: [0, 0], distanceMeters: 1e6 })
     expect(earth.update(camera, renderer, 0.016)).toBe(false)
     expect(fired).toEqual(['load', 'idle'])
-    expect(earth.inspect()).toMatchObject({ loaded: true, idle: true, camera: { zoom: expect.any(Number) } })
+    expect(earth.inspect()).toMatchObject({ loaded: true, idle: true, camera: { zoom: expect.any(Number) as number } })
 
     fired.length = 0
     earth.camera.jumpTo({ zoom: 5 })

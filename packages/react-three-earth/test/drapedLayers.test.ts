@@ -32,7 +32,7 @@ const recordingCompositor = () => {
       new Promise((resolve, reject) => {
         const job = { target, render, priority, resolve: () => resolve(target.texture), reject }
 
-        signal?.addEventListener('abort', () => reject(signal.reason), { once: true })
+        signal?.addEventListener('abort', () => reject(signal.reason as Error), { once: true })
         jobs.push(job)
       }),
   )

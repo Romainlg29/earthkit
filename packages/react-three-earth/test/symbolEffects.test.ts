@@ -55,7 +55,7 @@ describe('getLayerSymbolEffect', () => {
     expect(getLayerSymbolEffect({ id: 'a', metadata: { other: 1 } })).toBeNull()
     expect(getLayerSymbolEffect({ id: 'a', metadata: { [SYMBOL_EFFECT_METADATA_KEY]: 3 } })).toBeNull()
     expect(getLayerSymbolEffect({ id: 'a' })).toBeNull()
-    expect(getLayerSymbolEffect(undefined)).toBeNull()
+    expect(getLayerSymbolEffect(void 0)).toBeNull()
   })
 })
 

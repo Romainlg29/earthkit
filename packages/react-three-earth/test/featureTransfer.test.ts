@@ -89,7 +89,7 @@ describe('WorkerMapStyleBackend with large GeoJSON', () => {
       onmessage: null,
       onerror: null,
       postMessage(message: { type: string; features?: unknown[] }) {
-        if (message.features?.some(feature => typeof (feature as { properties?: { callback?: unknown } }).properties?.callback === 'function')) {
+        if (message.features?.some(feature => typeof (feature as { properties?: { callback?: unknown } }).properties?.callback === 'function') === true) {
           throw new DOMException('could not be cloned', 'DataCloneError')
         }
 

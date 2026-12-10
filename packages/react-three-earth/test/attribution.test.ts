@@ -12,7 +12,7 @@ describe('collecting attribution', () => {
   it('trims, drops empties and de-duplicates, keeping first-seen order', () => {
     expect(normalizeAttributions(['  B ', 'A', '', '   ', 'B', 'A  \n'])).toEqual(['B', 'A'])
     expect(normalizeAttributions('one')).toEqual(['one'])
-    expect(normalizeAttributions(undefined)).toEqual([])
+    expect(normalizeAttributions(void 0)).toEqual([])
     expect(normalizeAttributions('a   b')).toEqual(['a   b'])
     expect(normalizeAttributions(['a b', 'a   b'])).toEqual(['a b'])
   })

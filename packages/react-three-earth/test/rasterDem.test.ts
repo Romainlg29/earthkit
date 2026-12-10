@@ -304,7 +304,7 @@ describe('RasterDemTerrainPlugin (1 of 5)', () => {
 
     expect(level0!.content!.uri).toBe('https://example.com/dem/0/0/0.png')
     expect(level0!.boundingVolume.region!.slice(0, 4)).toEqual(
-      [-Math.PI, -WEB_MERCATOR_MAX_LATITUDE_RADIANS, Math.PI, WEB_MERCATOR_MAX_LATITUDE_RADIANS].map(value => expect.closeTo(value, 12)),
+      [-Math.PI, -WEB_MERCATOR_MAX_LATITUDE_RADIANS, Math.PI, WEB_MERCATOR_MAX_LATITUDE_RADIANS].map(value => expect.closeTo(value, 12) as number),
     )
     expect(northCap!.boundingVolume.region![3]).toBe(Math.PI / 2)
     expect(southCap!.boundingVolume.region![1]).toBe(-Math.PI / 2)

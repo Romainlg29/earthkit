@@ -21,7 +21,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('fitBounds', () => {
+describe('fitBounds (1 of 3)', () => {
   const cases: { name: string; bounds: GeographicBounds; padding?: number | object; viewPadding?: object; headingDegrees?: number }[] = [
     { name: 'a city', bounds: { westDegrees: 2.22, southDegrees: 48.81, eastDegrees: 2.47, northDegrees: 48.9 }, padding: 20 },
     {
@@ -78,7 +78,9 @@ describe('fitBounds', () => {
       })
     }
   }
+})
 
+describe('fitBounds (2 of 3)', () => {
   it('fits a tilted view on screen too', () => {
     const { earth } = createEarth()
     const bounds = { westDegrees: 138.5, southDegrees: 35, eastDegrees: 139.5, northDegrees: 36 }
@@ -130,7 +132,9 @@ describe('fitBounds', () => {
     expect(scratch!.children).toHaveLength(0)
     expect(camera.children).toHaveLength(1)
   })
+})
 
+describe('fitBounds (3 of 3)', () => {
   it('stops at maximumZoom, and refuses padding that leaves no room', async () => {
     const { earth } = createEarth()
     const tiny = { westDegrees: 2.35, southDegrees: 48.86, eastDegrees: 2.3501, northDegrees: 48.8601 }

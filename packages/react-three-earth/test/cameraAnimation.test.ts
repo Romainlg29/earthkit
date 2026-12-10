@@ -54,7 +54,7 @@ describe('easing and the flight path', () => {
   })
 })
 
-describe('flyTo and easeTo', () => {
+describe('flyTo and easeTo (1 of 3)', () => {
   for (const view of ['3d', '2d'] as const) {
     it(`flies Tokyo to Paris and ends at the requested view (${view})`, async () => {
       const { earth } = createEarth(view)
@@ -82,7 +82,9 @@ describe('flyTo and easeTo', () => {
       expect(durationSeconds).toBeGreaterThan(3)
     })
   }
+})
 
+describe('flyTo and easeTo (2 of 3)', () => {
   it('takes durationSeconds when given, and follows speed otherwise', () => {
     const { earth } = createEarth()
 
@@ -133,7 +135,9 @@ describe('flyTo and easeTo', () => {
     void earth.camera.flyTo({ ...TOKYO, zoom: 12 }, { essential: true })
     expect(earth.camera.animating).toBe(true)
   })
+})
 
+describe('flyTo and easeTo (3 of 3)', () => {
   it('zoomTo, rotateTo, resetNorth, resetNorthPitch and panBy', () => {
     const { earth } = createEarth()
 
@@ -161,6 +165,7 @@ describe('flyTo and easeTo', () => {
     expect(after.center[0]).toBeCloseTo(target[0], 6)
     expect(after.center[1]).toBeCloseTo(target[1], 6)
     expect(after.zoom).toBeCloseTo(before.zoom, 6)
+
     return Promise.resolve()
   })
 })

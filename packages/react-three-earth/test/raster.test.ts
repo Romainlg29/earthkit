@@ -279,7 +279,7 @@ describe('raster sources in the worker (2 of 3)', () => {
   })
 
   it('reads raster PMTiles archives', async () => {
-    const archive = encodePMTiles([{ z: 2, x: 1, y: 1, data: new Uint8Array([9, 9]) }], 0, 4, '{}', 2)
+    const archive = encodePMTiles([{ z: 2, x: 1, y: 1, data: new Uint8Array([9, 9]) }], { minimumZoom: 0, maximumZoom: 4, tileType: 2 })
     const { fetch } = createFakeFetch({ 'https://maps.test/sat.pmtiles': archive })
     const style = {
       version: 8,

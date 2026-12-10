@@ -105,7 +105,7 @@ describe('compass', () => {
 describe('resolveLocale', () => {
   it('lays a partial translation over the defaults', () => {
     expect(resolveLocale({ zoomIn: 'Agrandir' })).toEqual({ ...DEFAULT_CONTROLS_LOCALE, zoomIn: 'Agrandir' })
-    expect(resolveLocale(undefined)).toBe(DEFAULT_CONTROLS_LOCALE)
+    expect(resolveLocale(void 0)).toBe(DEFAULT_CONTROLS_LOCALE)
   })
 })
 
@@ -225,7 +225,9 @@ describe('ViewControl', () => {
     expect(view.getState()).toMatchObject({ mode: '3d', label: '2D', accessibleLabel: 'Switch to the flat map' })
     const changed = vi.fn()
 
-    view.events.addEventListener('viewchange', event => changed(event.mode))
+    view.events.addEventListener('viewchange', event => {
+      changed(event.mode)
+    })
     view.toggle()
     expect(earth.setView).toHaveBeenCalledWith('2d', { durationSeconds: 1 })
     expect(changed).toHaveBeenCalledWith('2d')
@@ -242,7 +244,7 @@ describe('ViewControl', () => {
 
     earth.view.mode = '2d'
     view.toggle()
-    expect(earth.setView).toHaveBeenLastCalledWith('3d', undefined)
+    expect(earth.setView).toHaveBeenLastCalledWith('3d', void 0)
   })
 })
 

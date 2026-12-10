@@ -57,7 +57,7 @@ describe('Web Mercator', () => {
 
 describe('earthCenteredToGeodetic', () => {
   it('matches the iterative WGS84 conversion to a tenth of a millimetre on and above terrain', () => {
-    const cartographic = { lat: 0, lon: 0, height: 0 }
+    const cartographic = { ['lat']: 0, lon: 0, height: 0 }
     const result = { longitude: 0, latitude: 0, heightMeters: 0 }
     const position = new Vector3()
 
@@ -276,13 +276,13 @@ describe('computeFlatPositions', () => {
 
 describe('terrain surface attribute', () => {
   it('stores the elevation and the normal in east-north-up, from which slope and aspect come back', () => {
-    const summit = surfaceOf(35.3606, 138.7274, 3776, 30, 135)
+    const summit = surfaceOf(35.3606, 138.7274, 3776, { slopeDegrees: 30, aspectDegrees: 135 })
 
     expect(summit.elevation).toBeCloseTo(3776, 0)
     expect(summit.slope).toBeCloseTo(30, 3)
     expect(summit.aspect).toBeCloseTo(135, 3)
     // A west-facing slope in the southern hemisphere, below the ellipsoid
-    const shore = surfaceOf(-33.9, 18.4, -20, 12, 270)
+    const shore = surfaceOf(-33.9, 18.4, -20, { slopeDegrees: 12, aspectDegrees: 270 })
 
     expect(shore.elevation).toBeCloseTo(-20, 0)
     expect(shore.slope).toBeCloseTo(12, 3)
@@ -291,7 +291,7 @@ describe('terrain surface attribute', () => {
 
   it('reads the normals in the mesh frame, whatever the tile transform turns them by', () => {
     const meshToEarth = new Matrix4().makeRotationAxis(new Vector3(1, 2, 3).normalize(), 1.1).setPosition(100, -200, 300)
-    const turned = surfaceOf(46.5, 9.8, 2500, 40, 10, meshToEarth)
+    const turned = surfaceOf(46.5, 9.8, 2500, { slopeDegrees: 40, aspectDegrees: 10, meshToEarth })
 
     expect(turned.elevation).toBeCloseTo(2500, 0)
     expect(turned.slope).toBeCloseTo(40, 3)

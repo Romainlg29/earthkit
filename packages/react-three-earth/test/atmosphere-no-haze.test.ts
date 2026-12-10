@@ -13,7 +13,7 @@ class ProbeModel extends AtmosphereModel {
 /** Every number held by a node graph, so a non-finite constant (which three writes into the shader as `NaN.0`) shows up. */
 const numbersIn = (value: unknown, seen = new Set<unknown>(), found: number[] = []): number[] => {
   if (typeof value === 'number') found.push(value)
-  else if (value && typeof value === 'object' && !seen.has(value)) {
+  else if (value !== null && typeof value === 'object' && !seen.has(value)) {
     seen.add(value)
     for (const key of Object.keys(value)) if (key !== 'parent') numbersIn((value as Record<string, unknown>)[key], seen, found)
   }
@@ -29,12 +29,12 @@ describe('atmosphere without haze', () => {
   it('builds the Mie extrapolation without a non-finite constant', () => {
     const model = new ProbeModel(AtmosphereParameters.fromVisibility(300_000))
 
-    expect(numbersIn(model.mieScattering()).every(Number.isFinite)).toBe(true)
+    expect(numbersIn(model.mieScattering()).every(value => Number.isFinite(value))).toBe(true)
   })
 
   it('still builds a finite ratio with haze', () => {
     const model = new ProbeModel(AtmosphereParameters.fromVisibility(20_000))
 
-    expect(numbersIn(model.mieScattering()).every(Number.isFinite)).toBe(true)
+    expect(numbersIn(model.mieScattering()).every(value => Number.isFinite(value))).toBe(true)
   })
 })

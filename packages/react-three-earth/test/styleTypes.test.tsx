@@ -58,7 +58,7 @@ describe('style-spec types (1 of 2)', () => {
     // @ts-expect-error a filter is an array or a boolean
     const wrong: StyleFilter = 'class == city'
 
-    expectTypeOf(legacy).toMatchTypeOf<StyleLayerOptions['filter']>()
+    expectTypeOf(legacy).toExtend<StyleLayerOptions['filter']>()
     expect([legacy, expression, wrong]).toHaveLength(3)
   })
 })

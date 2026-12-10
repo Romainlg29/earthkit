@@ -42,7 +42,7 @@ const pitchFromDownDegrees = (camera: PerspectiveCamera): number => {
 /** Where the camera faces on the ground, clockwise from north, in degrees. */
 const headingDegrees = (camera: PerspectiveCamera): number => {
   const forward = new Vector3(0, 0, -1).transformDirection(camera.matrixWorld)
-  const cartographic = { lat: 0, lon: 0, height: 0 }
+  const cartographic = { ['lat']: 0, lon: 0, height: 0 }
 
   WGS84_ELLIPSOID.getPositionToCartographic(camera.position, cartographic)
   const east = new Vector3()
@@ -64,7 +64,7 @@ const rollDegrees = (camera: PerspectiveCamera): number => {
 /** Where the top of the screen points on the ground, clockwise from north, in degrees: the heading looking straight down. */
 const screenUpHeadingDegrees = (camera: PerspectiveCamera): number => {
   const screenUp = new Vector3(0, 1, 0).transformDirection(camera.matrixWorld)
-  const cartographic = { lat: 0, lon: 0, height: 0 }
+  const cartographic = { ['lat']: 0, lon: 0, height: 0 }
 
   WGS84_ELLIPSOID.getPositionToCartographic(camera.position, cartographic)
   const east = new Vector3()

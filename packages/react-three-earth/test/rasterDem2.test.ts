@@ -4,7 +4,8 @@ import type { DemImageDecoder } from '../src/tiles/dem/demTasks.js'
 import { RasterDemTerrainPlugin } from '../src/tiles/RasterDemTerrainPlugin.js'
 import { DemMeshBuilder } from '../src/tiles/dem/DemMeshBuilder.js'
 import { demUnpackFactors } from '../src/vector/raster/rasterTiles.js'
-import { terrariumDecoder, fakeTiles, PluginTile, start, parse } from './helpers/rasterDemHelpers.js'
+import type { PluginTile } from './helpers/rasterDemHelpers.js'
+import { terrariumDecoder, fakeTiles, start, parse } from './helpers/rasterDemHelpers.js'
 
 describe('RasterDemTerrainPlugin (2 of 5)', () => {
   it('draws past the data from kept rasters, down to a cell per pixel', async () => {

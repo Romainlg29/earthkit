@@ -15,7 +15,8 @@ import {
 } from 'three'
 
 import { setCameraView } from '../../src/core/camera.js'
-import { computeFlatPositions, FlatMapPlugin } from '../../src/tiles/FlatMapPlugin.js'
+import type { FlatMapPlugin } from '../../src/tiles/FlatMapPlugin.js'
+import { computeFlatPositions } from '../../src/tiles/FlatMapPlugin.js'
 import { TERRAIN_SURFACE_ATTRIBUTE } from '../../src/tiles/terrainSurface.js'
 import { ViewMorph } from '../../src/view/ViewMorph.js'
 
@@ -27,9 +28,7 @@ export const surfaceOf = (
   latitudeDegrees: number,
   longitudeDegrees: number,
   heightMeters: number,
-  slopeDegrees: number,
-  aspectDegrees: number,
-  meshToEarth = new Matrix4(),
+  { slopeDegrees, aspectDegrees, meshToEarth = new Matrix4() }: { slopeDegrees: number; aspectDegrees: number; meshToEarth?: Matrix4 },
 ) => {
   const east = new Vector3()
   const north = new Vector3()
@@ -96,7 +95,7 @@ export const hitHeight = (plugin: FlatMapPlugin, scene: Group): number | null =>
 
   if (hits.length === 0) return null
 
-  const cartographic = { lat: 0, lon: 0, height: 0 }
+  const cartographic = { ['lat']: 0, lon: 0, height: 0 }
 
   WGS84_ELLIPSOID.getPositionToCartographic(hits[0]!.point, cartographic)
 

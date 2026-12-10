@@ -1,4 +1,4 @@
-import { RenderTarget } from 'three'
+import type { RenderTarget } from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
 
 import type { GeographicBounds } from '../../src/core/camera.js'
@@ -92,10 +92,11 @@ export class TestOverlay extends MapStyleOverlay {
         this.processed.push(key)
         const version = this.serverVersions.get(key) ?? 1 // read when the request is made, as a fetch would
 
-        if (this.holdTiles)
+        if (this.holdTiles) {
           await new Promise<void>(resolve => {
             this.heldTiles.push(resolve)
           })
+        }
 
         return {
           shapes: null,
@@ -150,13 +151,15 @@ export class TestOverlay extends MapStyleOverlay {
   }
 
   protected override drawRegion(
-    _renderer: WebGPURenderer,
-    _compositor: ImageryCompositor,
-    output: RenderTarget,
-    range: readonly number[],
-    level: number,
-    tiles: ReadonlyArray<{ key: string }>,
-    buckets: ReadonlyArray<{ bucket: TileBucket }>,
+    ...[, , output, range, level, tiles, buckets]: [
+      WebGPURenderer,
+      ImageryCompositor,
+      RenderTarget,
+      readonly number[],
+      number,
+      ReadonlyArray<{ key: string }>,
+      ReadonlyArray<{ bucket: TileBucket }>,
+    ]
   ): void {
     const versions = new Map(tiles.map((tile, index) => [tile.key, buckets[index]!.bucket.byteLength]))
 

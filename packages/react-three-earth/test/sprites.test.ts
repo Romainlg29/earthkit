@@ -34,7 +34,7 @@ describe('sprite URLs and index', () => {
     })
     expect(normalizeSprites('https://host/sprite')).toEqual([{ id: 'default', url: 'https://host/sprite' }])
     expect(normalizeSprites([{ id: 'roads', url: 'a' }, { id: 3 }])).toEqual([{ id: 'roads', url: 'a' }])
-    expect(normalizeSprites(undefined)).toEqual([])
+    expect(normalizeSprites(void 0)).toEqual([])
   })
 
   it('reads sprite JSON metadata and skips entries without a valid box', () => {

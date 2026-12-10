@@ -233,7 +233,7 @@ describe('vertical text', () => {
   it('keeps text with no CJK character horizontal', () => {
     const shaped = shape('Tokyo')
 
-    expect(shaped.glyphs.some(glyph => glyph.rotated)).toBe(false)
+    expect(shaped.glyphs.some(glyph => glyph.rotated === true)).toBe(false)
     expect(shaped.right - shaped.left).toBeCloseTo(60)
   })
 

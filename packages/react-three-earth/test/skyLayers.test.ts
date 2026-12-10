@@ -98,6 +98,9 @@ describe('Earth.skyLayers (1 of 2)', () => {
     } as unknown as Atmosphere)
     const contextNode = {
       version: 0,
+      get needsUpdate(): boolean {
+        return false
+      },
       set needsUpdate(value: boolean) {
         if (value) this.version++
       },

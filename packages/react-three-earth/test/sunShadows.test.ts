@@ -101,6 +101,9 @@ describe('SunShadowRegistry', () => {
 const renderer = () => {
   const contextNode = {
     version: 0,
+    get needsUpdate(): boolean {
+      return false
+    },
     set needsUpdate(value: boolean) {
       if (value) this.version++
     },

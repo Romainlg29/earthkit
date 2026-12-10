@@ -33,12 +33,13 @@ const fakeRenderer = () => {
         let finish = (): void => {}
         const created = { ready: promises === null, finish: () => finish() }
 
-        if (promises !== null)
+        if (promises !== null) {
           promises.push(
             new Promise<void>(resolve => {
               finish = () => ((created.ready = true), resolve())
             }),
           )
+        }
 
         pipelineOf.set(renderObject.material, created)
         pipeline = created

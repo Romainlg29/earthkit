@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { MapStyleSource } from '../src/core/sources.js'
 import { MapStyleOverlay } from '../src/vector/MapStyleOverlay.js'
-import { RefCountedCache } from '../src/vector/RefCountedCache.js'
+import type { RefCountedCache } from '../src/vector/RefCountedCache.js'
 import { MapStyleProcessor } from '../src/vector/worker/MapStyleProcessor.js'
 import { boundsToMercatorRectangles } from '../src/vector/worker/rectangles.js'
 import { createFakeFetch } from './helpers/encodeArchives.js'

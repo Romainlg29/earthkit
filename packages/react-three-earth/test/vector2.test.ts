@@ -70,7 +70,7 @@ describe('MapStyleProcessor (1 of 4)', () => {
 
 describe('MapStyleProcessor (2 of 4)', () => {
   it('reads PMTiles archives with range requests', async () => {
-    const archive = encodePMTiles([{ z: 3, x: 4, y: 5, data: testTile() }], 0, 6)
+    const archive = encodePMTiles([{ z: 3, x: 4, y: 5, data: testTile() }], { minimumZoom: 0, maximumZoom: 6 })
     const { fetch, requests } = createFakeFetch({ 'https://maps.test/world.pmtiles': archive })
     const processor = await MapStyleProcessor.create(
       { style: testStyle({ type: 'vector', url: 'pmtiles://https://maps.test/world.pmtiles' }), baseUrl, requestHeaders: {}, localFontFamily: 'x' },
@@ -81,12 +81,16 @@ describe('MapStyleProcessor (2 of 4)', () => {
     const bucket = await processor.processTile({ sourceId: 'base', x: 4, y: 5, z: 3, zoom: 3 })
 
     expect(bucket.shapes).not.toBeNull()
-    expect(requests.every(request => request.headers.range?.startsWith('bytes='))).toBe(true)
+    expect(requests.every(request => request.headers.range?.startsWith('bytes=') === true)).toBe(true)
     expect(await processor.processTile({ sourceId: 'base', x: 0, y: 0, z: 3, zoom: 3 })).toMatchObject({ shapes: null })
   })
 
   it("reads attribution from the style, TileJSON and PMTiles metadata, in the style's source order", async () => {
-    const archive = encodePMTiles([{ z: 3, x: 4, y: 5, data: testTile() }], 0, 6, JSON.stringify({ attribution: '© Archive' }))
+    const archive = encodePMTiles([{ z: 3, x: 4, y: 5, data: testTile() }], {
+      minimumZoom: 0,
+      maximumZoom: 6,
+      metadataJson: JSON.stringify({ attribution: '© Archive' }),
+    })
     const { fetch, requests } = createFakeFetch({
       'https://maps.test/tiles.json': { tiles: ['https://maps.test/t/{z}/{x}/{y}.pbf'], attribution: '© TileJSON' },
       'https://maps.test/world.pmtiles': archive,
@@ -116,7 +120,11 @@ describe('MapStyleProcessor (2 of 4)', () => {
 
 describe('MapStyleProcessor (3 of 4)', () => {
   it('credits only drawn sources, and skips the PMTiles metadata when the style has attribution', async () => {
-    const archive = encodePMTiles([{ z: 3, x: 4, y: 5, data: testTile() }], 0, 6, JSON.stringify({ attribution: '© Archive' }))
+    const archive = encodePMTiles([{ z: 3, x: 4, y: 5, data: testTile() }], {
+      minimumZoom: 0,
+      maximumZoom: 6,
+      metadataJson: JSON.stringify({ attribution: '© Archive' }),
+    })
     const { fetch, requests } = createFakeFetch({ 'https://maps.test/world.pmtiles': archive })
     const style = testStyle({ type: 'vector' }) as { sources: Record<string, object>; layers: Array<Record<string, unknown>> }
 
@@ -134,7 +142,9 @@ describe('MapStyleProcessor (3 of 4)', () => {
   })
 
   it('reads a replaced PMTiles archive again after invalidate', async () => {
-    const files: Record<string, Uint8Array> = { 'https://maps.test/world.pmtiles': encodePMTiles([{ z: 3, x: 4, y: 5, data: testTile() }], 0, 6) }
+    const files = new Map<string, Uint8Array>([
+      ['https://maps.test/world.pmtiles', encodePMTiles([{ z: 3, x: 4, y: 5, data: testTile() }], { minimumZoom: 0, maximumZoom: 6 })],
+    ])
     const { fetch } = createFakeFetch(files)
     const processor = await MapStyleProcessor.create(
       { style: testStyle({ type: 'vector', url: 'pmtiles://https://maps.test/world.pmtiles' }), baseUrl, requestHeaders: {}, localFontFamily: 'x' },
@@ -142,7 +152,7 @@ describe('MapStyleProcessor (3 of 4)', () => {
     )
 
     expect(await processor.processTile({ sourceId: 'base', x: 0, y: 0, z: 3, zoom: 3 })).toMatchObject({ shapes: null })
-    files['https://maps.test/world.pmtiles'] = encodePMTiles([{ z: 3, x: 0, y: 0, data: testTile() }], 0, 6)
+    files.set('https://maps.test/world.pmtiles', encodePMTiles([{ z: 3, x: 0, y: 0, data: testTile() }], { minimumZoom: 0, maximumZoom: 6 }))
     processor.invalidate(null)
     expect((await processor.processTile({ sourceId: 'base', x: 0, y: 0, z: 3, zoom: 3 })).shapes).not.toBeNull()
     expect(await processor.processTile({ sourceId: 'base', x: 4, y: 5, z: 3, zoom: 3 })).toMatchObject({ shapes: null })
@@ -154,15 +164,15 @@ describe('MapStyleProcessor (4 of 4)', () => {
     const url = 'https://maps.test/world.pmtiles'
     // Over 16 KiB, so a whole header read can be answered from the kept first bytes.
     const padding = { z: 3, x: 7, y: 7, data: new Uint8Array(20_000).fill(7) }
-    const archive = (x: number, y: number) => encodePMTiles([{ z: 3, x, y, data: testTile() }, padding], 0, 6)
-    const files: Record<string, Uint8Array> = { [url]: archive(4, 5) }
+    const archive = (x: number, y: number) => encodePMTiles([{ z: 3, x, y, data: testTile() }, padding], { minimumZoom: 0, maximumZoom: 6 })
+    const files = new Map<string, Uint8Array>([[url, archive(4, 5)]])
     const fake = createFakeFetch(files)
     // Holds back the next offset-0 read until released, to answer after an invalidate.
     let hold: { release: () => void } | null = null
     const fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const headers = (init?.headers ?? {}) as Record<string, string>
 
-      if (hold === null && headers.range?.startsWith('bytes=0-') && fake.requests.length > 0) {
+      if (hold === null && headers.range?.startsWith('bytes=0-') === true && fake.requests.length > 0) {
         const response = await fake.fetch(input, init) // the archive as it is now, answered later
 
         await new Promise<void>(resolve => {
@@ -177,11 +187,11 @@ describe('MapStyleProcessor (4 of 4)', () => {
     const fetcher = await PMTilesFetcher.create(url, { baseUrl: url, requestHeaders: {}, fetch })
 
     fetcher.invalidate()
-    files[url] = archive(1, 1)
+    files.set(url, archive(1, 1))
     const stale = fetcher.fetchTile(4, 5, 3) // its header read is held back
 
     await vi.waitFor(() => expect(hold).not.toBeNull())
-    files[url] = archive(0, 0)
+    files.set(url, archive(0, 0))
     fetcher.invalidate()
     hold!.release()
     await stale.catch(() => null)
@@ -225,7 +235,7 @@ describe('RefCountedCache', () => {
         signal = loadSignal
 
         return new Promise((_value, reject) => {
-          loadSignal.addEventListener('abort', () => reject(loadSignal.reason))
+          loadSignal.addEventListener('abort', () => reject(loadSignal.reason as Error))
         })
       },
       dispose: () => {},
