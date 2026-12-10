@@ -86,6 +86,16 @@ const readProjection = (style: StyleDocument, warnings: string[]): ViewMode | nu
   return null
 }
 
+const readExaggeration = (value: unknown, warnings: string[]): number => {
+  if (value === undefined) return 1
+
+  if (isFiniteNumber(value) && value >= 0) return value
+
+  warnings.push(`MapStyleSource: the style's terrain exaggeration must be a number of 0 or more, got ${JSON.stringify(value)}; 1 is used.`)
+
+  return 1
+}
+
 const readTerrain = (style: StyleDocument, baseUrl: string, warnings: string[]): StyleTerrain | null => {
   const terrain = style.terrain as { source?: unknown; exaggeration?: unknown } | undefined
 
@@ -110,14 +120,7 @@ const readTerrain = (style: StyleDocument, baseUrl: string, warnings: string[]):
     return null
   }
 
-  let exaggeration = 1
-
-  if (terrain.exaggeration !== undefined) {
-    if (isFiniteNumber(terrain.exaggeration) && terrain.exaggeration >= 0) exaggeration = terrain.exaggeration
-    else {
-      warnings.push(`MapStyleSource: the style's terrain exaggeration must be a number of 0 or more, got ${JSON.stringify(terrain.exaggeration)}; 1 is used.`)
-    }
-  }
+  const exaggeration = readExaggeration(terrain.exaggeration, warnings)
 
   const options: RasterDemSourceOptions = {}
   const tiles = source.tiles

@@ -204,6 +204,75 @@ const shadeWithEffect = (effect: SymbolEffectDefinition, inputs: SymbolEffectInp
   return inputs.standardColor
 }
 
+/** A uniform read from each mesh's `userData`, so one material serves every tile with its own slots in the state textures. */
+const meshSlotBase = (key: keyof SymbolMeshUserData): Node<'float'> =>
+  uniform(0).onObjectUpdate(({ object }) => (object?.userData as SymbolMeshUserData | undefined)?.[key] ?? 0) as unknown as Node<'float'>
+
+type FillAndHalo = {
+  fill: ReturnType<typeof linearColor>
+  halo: ReturnType<typeof linearColor>
+  distance: Node<'float'>
+  edge: Node<'float'>
+  haloEdge: Node<'float'>
+  smoothing: Node<'float'>
+}
+
+/** The glyph's straight colour: the fill where the distance passes the edge, the halo beyond it, un-premultiplied. */
+const blendFillAndHalo = ({ fill, halo, distance, edge, haloEdge, smoothing }: FillAndHalo) => {
+  const fillAlpha = fill.a.mul(smoothstep(edge.sub(smoothing), edge.add(smoothing), distance))
+  const haloAlpha = halo.a.mul(smoothstep(haloEdge.sub(smoothing), haloEdge.add(smoothing), distance)).mul(fillAlpha.oneMinus())
+  const alpha = fillAlpha.add(haloAlpha)
+  const rgb = fill.rgb
+    .mul(fillAlpha)
+    .add(halo.rgb.mul(haloAlpha))
+    .div(max(alpha, float(1e-4)))
+
+  return vec4(rgb, alpha)
+}
+
+/** The imagery layer's `screenClip`: labels outside the part of the canvas it keeps are cut off at the line. */
+const maskToScreenClip = (material: MeshBasicNodeMaterial, clipPlane: { readonly value: Vector3 }): void => {
+  const plane = uniform(new Vector3()).onRenderUpdate((_, self) => void self.value.copy(clipPlane.value)) as unknown as Node<'vec3'>
+
+  prepareScreenClipMask(material, screenClipFactor(plane).greaterThan(0.5))
+}
+
+type SymbolPlacementInputs = {
+  state: SymbolStateTexture
+  glyphState: SymbolStateTexture
+  slotBase: Node<'float'>
+  glyphSlotBase: Node<'float'>
+  viewport: Node<'vec2'>
+}
+
+/** Where a label's glyph corner lands on the screen, from the state textures: shared by every symbol material. */
+const placeSymbol = ({ state, glyphState, slotBase, glyphSlotBase, viewport }: SymbolPlacementInputs) => {
+  // Two texels a label: its anchor, scale and opacity, then its text's shift from the anchor (variable anchors) and
+  // its icon's scale relative to the label's.
+  const slot = int(attribute<'float'>('labelIndex', 'float').mul(2).add(slotBase))
+  const shiftSlot = slot.add(1)
+  const width = int(SYMBOL_STATE_WIDTH)
+  const labelState = textureLoad(state.node as never, ivec2(slot.mod(width), slot.div(width)), 0) as unknown as Node<'vec4'>
+  const shiftState = textureLoad(state.node as never, ivec2(shiftSlot.mod(width), shiftSlot.div(width)), 0) as unknown as Node<'vec4'>
+  const shift = shiftState.xy
+  // A glyph of a label along a line: at its own place on the screen, turned with the line there. -1: a point
+  // label's text (shifted), -2 and -3: its icon (at the point, at its own scale).
+  const glyphIndex = attribute<'float'>('glyphIndex', 'float')
+  const quadScale = select(glyphIndex.lessThan(-1.5), labelState.z.mul(shiftState.z), labelState.z)
+  const corner = attribute<'vec3'>('position', 'vec3').xy.mul(quadScale)
+  const glyphSlot = int(max(glyphIndex, float(0)).add(glyphSlotBase))
+  const glyph = textureLoad(glyphState.node as never, ivec2(glyphSlot.mod(width), glyphSlot.div(width)), 0) as unknown as Node<'vec4'>
+  const cosine = cos(glyph.z)
+  const sine = sin(glyph.z)
+  const turned = vec2(corner.x.mul(cosine).sub(corner.y.mul(sine)), corner.x.mul(sine).add(corner.y.mul(cosine)))
+  const pointText = labelState.xy.add(corner).add(shift)
+  const icon = labelState.xy.add(corner)
+  const pixels = select(glyphIndex.lessThan(-1.5), icon, select(glyphIndex.lessThan(0), pointText, glyph.xy.add(turned)))
+  const ndc = vec2(pixels.x.div(viewport.x).mul(2).sub(1), float(1).sub(pixels.y.div(viewport.y).mul(2)))
+
+  return { labelState, quadScale, glyphIndex, ndc }
+}
+
 /**
  * The material of every label mesh of one style source: each glyph corner is moved to its label's anchor on the
  * screen (from the state texture) at the label's scale, or for a label along a line to its glyph's own place and
@@ -229,43 +298,14 @@ export const createSymbolMaterial = (
 
   material.name = effect === null ? 'MapStyleSymbols' : `MapStyleSymbols:${effect.name}`
   const viewport = uniform(viewportPixels.value).onRenderUpdate(() => viewportPixels.value) as unknown as Node<'vec2'>
-  const slotBase = uniform(0).onObjectUpdate(
-    ({ object }) => (object?.userData as SymbolMeshUserData | undefined)?.symbolSlotBase ?? 0,
-  ) as unknown as Node<'float'>
-  const glyphSlotBase = uniform(0).onObjectUpdate(
-    ({ object }) => (object?.userData as SymbolMeshUserData | undefined)?.symbolGlyphSlotBase ?? 0,
-  ) as unknown as Node<'float'>
+  const slotBase = meshSlotBase('symbolSlotBase')
+  const glyphSlotBase = meshSlotBase('symbolGlyphSlotBase')
   const brightness = uniform(1).onRenderUpdate(() => luminance.value) as unknown as Node<'float'>
   const layerOpacity = uniform(1).onRenderUpdate(() => opacity.value) as unknown as Node<'float'>
 
-  // The imagery layer's `screenClip`: labels outside the part of the canvas it keeps are cut off at the line.
-  prepareScreenClipMask(
-    material,
-    screenClipFactor(uniform(new Vector3()).onRenderUpdate((_, self) => void self.value.copy(clipPlane.value)) as unknown as Node<'vec3'>).greaterThan(0.5),
-  )
+  maskToScreenClip(material, clipPlane)
 
-  // Two texels a label: its anchor, scale and opacity, then its text's shift from the anchor (variable anchors) and
-  // its icon's scale relative to the label's.
-  const slot = int(attribute<'float'>('labelIndex', 'float').mul(2).add(slotBase))
-  const shiftSlot = slot.add(1)
-  const width = int(SYMBOL_STATE_WIDTH)
-  const labelState = textureLoad(state.node as never, ivec2(slot.mod(width), slot.div(width)), 0) as unknown as Node<'vec4'>
-  const shiftState = textureLoad(state.node as never, ivec2(shiftSlot.mod(width), shiftSlot.div(width)), 0) as unknown as Node<'vec4'>
-  const shift = shiftState.xy
-  // A glyph of a label along a line: at its own place on the screen, turned with the line there. -1: a point
-  // label's text (shifted), -2 and -3: its icon (at the point, at its own scale).
-  const glyphIndex = attribute<'float'>('glyphIndex', 'float')
-  const quadScale = select(glyphIndex.lessThan(-1.5), labelState.z.mul(shiftState.z), labelState.z)
-  const corner = attribute<'vec3'>('position', 'vec3').xy.mul(quadScale)
-  const glyphSlot = int(max(glyphIndex, float(0)).add(glyphSlotBase))
-  const glyph = textureLoad(glyphState.node as never, ivec2(glyphSlot.mod(width), glyphSlot.div(width)), 0) as unknown as Node<'vec4'>
-  const cosine = cos(glyph.z)
-  const sine = sin(glyph.z)
-  const turned = vec2(corner.x.mul(cosine).sub(corner.y.mul(sine)), corner.x.mul(sine).add(corner.y.mul(cosine)))
-  const pointText = labelState.xy.add(corner).add(shift)
-  const icon = labelState.xy.add(corner)
-  const pixels = select(glyphIndex.lessThan(-1.5), icon, select(glyphIndex.lessThan(0), pointText, glyph.xy.add(turned)))
-  const ndc = vec2(pixels.x.div(viewport.x).mul(2).sub(1), float(1).sub(pixels.y.div(viewport.y).mul(2)))
+  const { labelState, quadScale, glyphIndex, ndc } = placeSymbol({ state, glyphState, slotBase, glyphSlotBase, viewport })
 
   // Hidden labels collapse outside the clip volume.
   material.vertexNode = vec4(select(labelState.w.greaterThan(0), ndc, vec2(4, 4)), 0, 1)
@@ -286,14 +326,7 @@ export const createSymbolMaterial = (
     const edge = float(GLYPH_EDGE)
     const fill = linearColor('fillColor')
     const halo = linearColor('haloColor')
-    const fillAlpha = fill.a.mul(smoothstep(edge.sub(smoothing), edge.add(smoothing), distance))
-    const haloAlpha = halo.a.mul(smoothstep(haloEdge.sub(smoothing), haloEdge.add(smoothing), distance)).mul(fillAlpha.oneMinus())
-    const alpha = fillAlpha.add(haloAlpha)
-    const rgb = fill.rgb
-      .mul(fillAlpha)
-      .add(halo.rgb.mul(haloAlpha))
-      .div(max(alpha, float(1e-4)))
-    const standardColor = vec4(rgb, alpha)
+    const standardColor = blendFillAndHalo({ fill, halo, distance, edge, haloEdge, smoothing })
     const shaded =
       effect === null
         ? standardColor

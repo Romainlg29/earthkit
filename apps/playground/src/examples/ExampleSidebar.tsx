@@ -1,5 +1,5 @@
 import { BookOpen, Search } from 'lucide-react'
-import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 
 import { cn } from '../lib/utils'
 import { Button } from '../ui/button'
@@ -39,18 +39,7 @@ export interface ExampleSidebarProps {
   footer?: ReactNode
 }
 
-/**
- * The gallery's one panel over the map, the height of the window: every example in groups, with the open one's
- * description and controls in place under its name, and links to the documentation.
- */
-export const ExampleSidebar = ({ title, description, panel, footer }: ExampleSidebarProps) => {
-  const [filter, setFilterState] = useState(sidebarMemory.filter)
-  const setFilter = (value: string) => {
-    sidebarMemory.filter = value
-    setFilterState(value)
-  }
-  const nav = useRef<HTMLElement>(null)
-
+const useRestoreSidebarScroll = (nav: RefObject<HTMLElement | null>): void => {
   // After an in-place switch: the list where it was, and the focus on the link just followed.
   useLayoutEffect(() => {
     const list = nav.current
@@ -73,7 +62,22 @@ export const ExampleSidebar = ({ title, description, panel, footer }: ExampleSid
     }
 
     sidebarMemory.refocus = false
-  }, [])
+  }, [nav])
+}
+
+/**
+ * The gallery's one panel over the map, the height of the window: every example in groups, with the open one's
+ * description and controls in place under its name, and links to the documentation.
+ */
+export const ExampleSidebar = ({ title, description, panel, footer }: ExampleSidebarProps) => {
+  const [filter, setFilterState] = useState(sidebarMemory.filter)
+  const setFilter = (value: string) => {
+    sidebarMemory.filter = value
+    setFilterState(value)
+  }
+  const nav = useRef<HTMLElement>(null)
+
+  useRestoreSidebarScroll(nav)
 
   return (
     // On a phone, `.example-sheet` is the bottom sheet's scroller (examples.css): dragging the card scrolls it between

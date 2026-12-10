@@ -44,6 +44,36 @@ const ROAD_TRIP: ComponentProps<typeof GeoJsonSource>['data'] = {
   ],
 }
 
+const RoadTrip = ({ style, visibility }: { style: ReturnType<typeof rasterBasemapStyle>; visibility: 'visible' | 'none' }) => (
+  <Imagery>
+    <MapStyleSource style={style}>
+      <GeoJsonSource id="road-trip" data={ROAD_TRIP}>
+        <StyleLayer
+          id="road-trip-line"
+          type="line"
+          filter={['==', ['geometry-type'], 'LineString']}
+          layout={{ visibility, 'line-cap': 'round', 'line-join': 'round' }}
+          paint={{ 'line-color': '#ffffff', 'line-width': 3, 'line-opacity': 0.9 }}
+        />
+        <StyleLayer
+          id="road-trip-stops"
+          type="circle"
+          filter={['==', ['geometry-type'], 'Point']}
+          layout={{ visibility }}
+          paint={{ 'circle-color': '#111111', 'circle-radius': 6, 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2 }}
+        />
+        <StyleLayer
+          id="road-trip-names"
+          type="symbol"
+          filter={['==', ['geometry-type'], 'Point']}
+          layout={{ visibility, 'text-field': '{name}', 'text-size': 13, 'text-anchor': 'top', 'text-offset': [0, 0.9] }}
+          paint={{ 'text-color': '#ffffff', 'text-halo-color': '#111111', 'text-halo-width': 1.5 }}
+        />
+      </GeoJsonSource>
+    </MapStyleSource>
+  </Imagery>
+)
+
 /**
  * `?example=earth`, the playground's first page: the globe with terrain, the atmosphere, a cloud layer and a few
  * features from app data, with as little code as it takes.
@@ -91,33 +121,7 @@ export const EarthExample = () => {
         </>
       }
     >
-      <Imagery>
-        <MapStyleSource style={style}>
-          <GeoJsonSource id="road-trip" data={ROAD_TRIP}>
-            <StyleLayer
-              id="road-trip-line"
-              type="line"
-              filter={['==', ['geometry-type'], 'LineString']}
-              layout={{ visibility, 'line-cap': 'round', 'line-join': 'round' }}
-              paint={{ 'line-color': '#ffffff', 'line-width': 3, 'line-opacity': 0.9 }}
-            />
-            <StyleLayer
-              id="road-trip-stops"
-              type="circle"
-              filter={['==', ['geometry-type'], 'Point']}
-              layout={{ visibility }}
-              paint={{ 'circle-color': '#111111', 'circle-radius': 6, 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2 }}
-            />
-            <StyleLayer
-              id="road-trip-names"
-              type="symbol"
-              filter={['==', ['geometry-type'], 'Point']}
-              layout={{ visibility, 'text-field': '{name}', 'text-size': 13, 'text-anchor': 'top', 'text-offset': [0, 0.9] }}
-              paint={{ 'text-color': '#ffffff', 'text-halo-color': '#111111', 'text-halo-width': 1.5 }}
-            />
-          </GeoJsonSource>
-        </MapStyleSource>
-      </Imagery>
+      <RoadTrip style={style} visibility={visibility} />
       {clouds ? (
         <Clouds coverage={coverage}>
           <CloudShadows />

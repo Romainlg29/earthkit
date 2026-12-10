@@ -21,20 +21,22 @@ export interface SelectionGlowPlugin extends EarthPlugin {
 
 const METERS_PER_DEGREE_OF_LATITUDE = 111_320
 
+const glowBounds = ([longitudeDegrees, latitudeDegrees]: ElevatedTuple, radiusMeters: number): GeographicBounds => {
+  const latitudeSpan = radiusMeters / METERS_PER_DEGREE_OF_LATITUDE
+  const longitudeSpan = latitudeSpan / Math.max(Math.cos((latitudeDegrees * Math.PI) / 180), 0.01)
+
+  return {
+    westDegrees: longitudeDegrees - longitudeSpan,
+    southDegrees: latitudeDegrees - latitudeSpan,
+    eastDegrees: longitudeDegrees + longitudeSpan,
+    northDegrees: latitudeDegrees + latitudeSpan,
+  }
+}
+
 export const selectionGlow = ({ color = '#ff2bd6', radiusMeters = 3000 }: SelectionGlowOptions = {}): SelectionGlowPlugin => {
   let selected: ElevatedTuple | null = null
   let handle: DrapedLayerHandle | null = null
-  const boundsAround = ([longitudeDegrees, latitudeDegrees]: ElevatedTuple): GeographicBounds => {
-    const latitudeSpan = radiusMeters / METERS_PER_DEGREE_OF_LATITUDE
-    const longitudeSpan = latitudeSpan / Math.max(Math.cos((latitudeDegrees * Math.PI) / 180), 0.01)
-
-    return {
-      westDegrees: longitudeDegrees - longitudeSpan,
-      southDegrees: latitudeDegrees - latitudeSpan,
-      eastDegrees: longitudeDegrees + longitudeSpan,
-      northDegrees: latitudeDegrees + latitudeSpan,
-    }
-  }
+  const boundsAround = (position: ElevatedTuple): GeographicBounds => glowBounds(position, radiusMeters)
 
   // One quad, drawn with no blending into the cleared region: its colour and straight alpha land as they are.
   const colorUniform = uniform(new Color(color))

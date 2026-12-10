@@ -1,5 +1,5 @@
 import type { Earth as EarthImpl } from '@earthkit/globe'
-import type { StyleSpecification, LayerSpecification, RasterDEMSourceSpecification } from '@earthkit/globe/vector'
+import type { ExpressionSpecification, StyleSpecification, LayerSpecification, RasterDEMSourceSpecification } from '@earthkit/globe/vector'
 import { Imagery, MapStyleSource, RasterDemSource } from '@earthkit/globe/react'
 import { TERRAIN_STYLE_PRESETS, type TerrainStylePreset } from '@earthkit/terrain-style'
 import { useTerrainStyle } from '@earthkit/terrain-style/react'
@@ -21,6 +21,31 @@ const MOUNTAINS = placesFor<Place>(
 )
 
 type Look = 'relief' | 'map' | 'stylized'
+
+/** Elevation in metres to colour: sea floor blues, then lowland greens, rock browns and snow. */
+const RELIEF_RAMP: ExpressionSpecification = [
+  'interpolate',
+  ['linear'],
+  ['elevation'],
+  -6000,
+  '#284b6e',
+  -1,
+  '#9cc3df',
+  0,
+  '#5d9a5a',
+  600,
+  '#a3c27a',
+  1500,
+  '#e3d595',
+  2500,
+  '#c09468',
+  3500,
+  '#8f7464',
+  4500,
+  '#e8e8ee',
+  6500,
+  '#ffffff',
+]
 
 /**
  * Colour relief and hillshade from the same Terrarium tiles the terrain is built from (`raster-dem`), or
@@ -62,29 +87,7 @@ const terrainStyle = (look: Look): StyleSpecification | null => {
         type: 'color-relief',
         source: 'dem',
         paint: {
-          'color-relief-color': [
-            'interpolate',
-            ['linear'],
-            ['elevation'],
-            -6000,
-            '#284b6e',
-            -1,
-            '#9cc3df',
-            0,
-            '#5d9a5a',
-            600,
-            '#a3c27a',
-            1500,
-            '#e3d595',
-            2500,
-            '#c09468',
-            3500,
-            '#8f7464',
-            4500,
-            '#e8e8ee',
-            6500,
-            '#ffffff',
-          ],
+          'color-relief-color': RELIEF_RAMP,
         },
       },
       hillshade(0.6),

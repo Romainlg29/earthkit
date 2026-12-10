@@ -1,5 +1,5 @@
 import { WGS84_ELLIPSOID } from '3d-tiles-renderer'
-import { Vector3, type BufferGeometry, type Matrix4, type Mesh, type Object3D } from 'three'
+import { Vector3, type BufferAttribute, type BufferGeometry, type InterleavedBufferAttribute, type Matrix4, type Mesh, type Object3D } from 'three'
 
 /** What the sampler reads from a terrain tile (3DTilesRenderer's tile objects). */
 interface TerrainTile {
@@ -197,12 +197,7 @@ const interpolateHeight = (
   return cartographic.height + (exaggeration - 1) * (heights[i0]! * w0 + heights[i1]! * w1 + heights[i2]! * w2)
 }
 
-const buildGrid = (geometry: BufferGeometry, matrixWorld: Matrix4, west: number, east: number): TriangleGrid | null => {
-  const index = geometry.index
-  const positions = geometry.getAttribute('position')
-
-  if (index === null || positions === undefined) return null
-
+const projectVertices = (positions: BufferAttribute | InterleavedBufferAttribute, matrixWorld: Matrix4, west: number, east: number) => {
   const count = positions.count
   const longitudes = new Float64Array(count)
   const latitudes = new Float64Array(count)
@@ -230,6 +225,16 @@ const buildGrid = (geometry: BufferGeometry, matrixWorld: Matrix4, west: number,
     maximumY = Math.max(maximumY, cartographic.lat)
   }
 
+  return { longitudes, latitudes, heights, minimumX, minimumY, maximumX, maximumY }
+}
+
+const buildGrid = (geometry: BufferGeometry, matrixWorld: Matrix4, west: number, east: number): TriangleGrid | null => {
+  const index = geometry.index
+  const positions = geometry.getAttribute('position')
+
+  if (index === null || positions === undefined) return null
+
+  const { longitudes, latitudes, heights, minimumX, minimumY, maximumX, maximumY } = projectVertices(positions, matrixWorld, west, east)
   const cellWidth = Math.max((maximumX - minimumX) / GRID_SIZE, 1e-12)
   const cellHeight = Math.max((maximumY - minimumY) / GRID_SIZE, 1e-12)
   const minimumDeterminant = cellWidth * cellHeight * 1e-9
