@@ -1,3 +1,4 @@
+import type { FeatureMidpoint } from '../../editing.js'
 import { hasAltitude, lowestAltitude, storedLines } from '../../geometry/positions.js'
 import { isMeshGeometry } from '../../mesh.js'
 import type { OverlayContent } from '../../render/LiveOverlay.js'
@@ -12,6 +13,7 @@ import {
   ARROW_WIDTH_PIXELS,
   ARROWHEAD_PIXELS,
   AXIS_COLORS,
+  type FeatureElements,
   type KeyboardTransform,
   type PickedElement,
   type SelectDrag,
@@ -19,6 +21,50 @@ import {
 
 /** The style state of selected features. */
 const SELECTED_STATE: DrawStyleState = Object.freeze({ selected: true, drawing: false })
+
+/** The picked and hovered elements an edit mode overlay shows. */
+interface ElementsState {
+  picked: readonly PickedElement[]
+  hovered: PickedElement | null
+}
+
+/** An element of the feature as it is now, or null when it names a vertex or face the feature no longer has. */
+const fittingElement = (elements: FeatureElements, element: PickedElement | null): PickedElement | null =>
+  element !== null && elementFits(elements, element) ? element : null
+
+/** Adds lines and polygons through the vertices of a feature's elements to an overlay. */
+class ElementsDrawing {
+  constructor(
+    readonly content: OverlayContent,
+    readonly elements: FeatureElements,
+    readonly heightOf: (index: number) => number,
+  ) {}
+
+  /** A line through the vertices at `indices`. */
+  line(indices: readonly number[], color: string, widthPixels: number, opacity: number): void {
+    const { positions } = this.elements
+
+    this.content.lines.push({
+      positions: indices.map(index => [positions[index]![0]!, positions[index]![1]!]),
+      heightsMeters: indices.map(index => this.heightOf(index)),
+      color,
+      widthPixels,
+      opacity,
+    })
+  }
+
+  /** A filled polygon through the vertices at `indices`. */
+  polygon(indices: readonly number[], color: string, opacity: number): void {
+    const { positions } = this.elements
+
+    ;(this.content.polygons ??= []).push({
+      positions: indices.map(index => [positions[index]![0]!, positions[index]![1]!]),
+      heightsMeters: indices.map(index => this.heightOf(index)),
+      color,
+      opacity,
+    })
+  }
+}
 
 /**
  * What the select mode draws in the live overlay: the gizmo, the elements and the vertex handles.
@@ -46,78 +92,93 @@ export abstract class SelectOverlay extends SelectKeyboardTransform {
 
     if (context === null) return
 
-    // The camera moved (a wheel zoom) during a keyboard transform: the feature follows the pointer on the new view.
-    const transform = this.keyboardTransform
-    const view = context.viewVersion?.()
-
-    if (transform !== null && view !== undefined && view !== transform.view) {
-      this.keyboardTransform = { ...transform, view, feature: this.keyboardFeature(transform) ?? transform.feature }
-    }
+    this.refreshKeyboardView(context.viewVersion?.())
 
     const live = new Set(this.liveFeatureIds())
 
     for (const id of this.selectedFeatureIds()) {
       const stored = context.store.get(id)
 
-      if (stored === undefined) continue
-
-      const drag = this.drag?.feature.id === id && (this.dragging || this.drag.kind === 'vertex') ? this.drag : null
-      const feature = this.editedFeature(id) ?? stored
-      const style = context.style(feature, SELECTED_STATE)
-
-      if (live.has(id)) content.features.push({ feature, style })
-      else if (this.editsElements(feature)) {
-        // In edit mode, `elementsOverlay` draws a mesh's edges.
-        if (feature.geometry.type !== 'MultiPolygon') this.ringsOverlay(feature, content, style.vertexOutlineColor)
-      } else if (isMeshGeometry(feature.geometry)) {
-        // A mesh: its sharp edges, over the map.
-        const { vertices, edges } = this.outlineOf(feature)
-
-        for (const [a, b] of edges) {
-          const from = vertices[a]!
-          const to = vertices[b]!
-
-          content.lines.push({
-            positions: [
-              [from[0]!, from[1]!],
-              [to[0]!, to[1]!],
-            ],
-            heightsMeters: [from[2]!, to[2]!],
-            color: style.vertexOutlineColor,
-            widthPixels: 2,
-            opacity: 1,
-          })
-        }
-      } else if (feature.geometry.type !== 'Point') this.ringsOverlay(feature, content, style.vertexOutlineColor)
-
-      // Moving whole: the handles wait for the release.
-      if (drag?.kind === 'feature') continue
-
-      if (this.keyboardTransform?.base.id === id) {
-        this.keyboardOverlay(this.keyboardTransform, content)
-        continue
-      }
-
-      const active = drag?.kind === 'transform' ? drag.handle : this.hoveredHandle
-
-      if (this.showsGizmo(feature)) {
-        this.gizmoOverlay(this.gizmoBasis(feature), content, active)
-        continue
-      }
-
-      if (this.editsElements(feature) && !this.showsVertexHandles(feature)) {
-        this.elementsOverlay(feature, content, style, drag?.kind === 'element' ? drag : null)
-      } else if (this.showsVertexHandles(feature)) this.vertexHandlesOverlay(feature, content, style, drag)
-
-      // The picked elements' move gizmo, over them.
-      this.gizmoOverlay(this.elementGizmoBasis(feature), content, active)
+      if (stored !== undefined) this.selectedOverlay(id, stored, live.has(id), content)
     }
   }
 
-  /** A line's or polygon's vertex and midpoint handles in edit mode, the picked vertices (or the dragged one) highlighted. */
-  protected vertexHandlesOverlay(feature: DrawFeature, content: OverlayContent, style: DrawStyle, drag: SelectDrag | null): void {
-    const { vertices, midpoints } = this.vertexHandlesOf(feature)
+  /** The camera moved (a wheel zoom) during a keyboard transform: the feature follows the pointer on the new view. */
+  protected refreshKeyboardView(view: number | undefined): void {
+    const transform = this.keyboardTransform
 
+    if (transform !== null && view !== undefined && view !== transform.view) {
+      this.keyboardTransform = { ...transform, view, feature: this.keyboardFeature(transform) ?? transform.feature }
+    }
+  }
+
+  /** One selected feature's overlay: the feature or its outline, then the transform, gizmo or handles over it. */
+  protected selectedOverlay(id: string, stored: DrawFeature, isLive: boolean, content: OverlayContent): void {
+    const drag = this.shownDrag(id)
+    const feature = this.editedFeature(id) ?? stored
+    const style = this.context!.style(feature, SELECTED_STATE)
+
+    if (isLive) content.features.push({ feature, style })
+    else this.outlineOverlay(feature, content, style.vertexOutlineColor)
+
+    // Moving whole: the handles wait for the release.
+    if (drag?.kind === 'feature') return
+
+    if (this.keyboardTransform?.base.id === id) {
+      this.keyboardOverlay(this.keyboardTransform, content)
+
+      return
+    }
+
+    const active = drag?.kind === 'transform' ? drag.handle : this.hoveredHandle
+
+    if (this.showsGizmo(feature)) {
+      this.gizmoOverlay(this.gizmoBasis(feature), content, active)
+
+      return
+    }
+
+    if (this.editsElements(feature) && !this.showsVertexHandles(feature)) {
+      this.elementsOverlay(feature, content, style, drag?.kind === 'element' ? drag : null)
+    } else if (this.showsVertexHandles(feature)) this.vertexHandlesOverlay(feature, content, style, drag)
+
+    // The picked elements' move gizmo, over them.
+    this.gizmoOverlay(this.elementGizmoBasis(feature), content, active)
+  }
+
+  /** The drag of a feature that shows in the overlay: one that has begun, or a vertex drag. */
+  protected shownDrag(id: string): SelectDrag | null {
+    return this.drag?.feature.id === id && (this.dragging || this.drag.kind === 'vertex') ? this.drag : null
+  }
+
+  /** What shows of a feature that is not drawn live: its rings or a mesh's sharp edges, over the map. */
+  protected outlineOverlay(feature: DrawFeature, content: OverlayContent, color: string): void {
+    if (this.editsElements(feature)) {
+      // In edit mode, `elementsOverlay` draws a mesh's edges.
+      if (feature.geometry.type !== 'MultiPolygon') this.ringsOverlay(feature, content, color)
+    } else if (isMeshGeometry(feature.geometry)) {
+      const { vertices, edges } = this.outlineOf(feature)
+
+      for (const [first, second] of edges) {
+        const from = vertices[first]!
+        const to = vertices[second]!
+
+        content.lines.push({
+          positions: [
+            [from[0]!, from[1]!],
+            [to[0]!, to[1]!],
+          ],
+          heightsMeters: [from[2]!, to[2]!],
+          color,
+          widthPixels: 2,
+          opacity: 1,
+        })
+      }
+    } else if (feature.geometry.type !== 'Point') this.ringsOverlay(feature, content, color)
+  }
+
+  /** The faint handles at the midpoints of a line's or polygon's edges. */
+  protected midpointHandles(midpoints: readonly FeatureMidpoint[], content: OverlayContent, style: DrawStyle): void {
     for (const midpoint of midpoints) {
       content.handles.push({
         position: [midpoint.position[0], midpoint.position[1]],
@@ -129,11 +190,16 @@ export abstract class SelectOverlay extends SelectKeyboardTransform {
         faded: true,
       })
     }
+  }
+
+  /** A line's or polygon's vertex and midpoint handles in edit mode, the picked vertices (or the dragged one) highlighted. */
+  protected vertexHandlesOverlay(feature: DrawFeature, content: OverlayContent, style: DrawStyle, drag: SelectDrag | null): void {
+    const { vertices, midpoints } = this.vertexHandlesOf(feature)
+
+    this.midpointHandles(midpoints, content, style)
 
     const dragged = drag?.kind === 'vertex' ? drag.path : null
-    const picked = new Set(
-      dragged !== null || this.picked?.feature.id !== feature.id ? [] : this.picked.elements.flatMap(each => (each.kind === 'vertex' ? [each.index] : [])),
-    )
+    const picked = new Set(dragged !== null ? [] : this.pickedVertexIndices(feature))
 
     for (let index = 0; index < vertices.length; index++) {
       const vertex = vertices[index]!
@@ -149,6 +215,13 @@ export abstract class SelectOverlay extends SelectKeyboardTransform {
         outlineWidthPixels: style.vertexOutlineWidthPixels,
       })
     }
+  }
+
+  /** The indices of the picked vertices of a feature version. */
+  protected pickedVertexIndices(feature: DrawFeature): number[] {
+    if (this.picked?.feature.id !== feature.id) return []
+
+    return this.picked.elements.flatMap(each => (each.kind === 'vertex' ? [each.index] : []))
   }
 
   /** While a keyboard transform runs: the axis it is locked to, as a long line through the center. */
@@ -192,79 +265,97 @@ export abstract class SelectOverlay extends SelectKeyboardTransform {
     if (elements === null) return
 
     const { visible, visibleEdges } = this.screensOf(feature, elements)
-    const { positions } = elements
-    const heightOf = (index: number) =>
-      elements.heights[index] ?? this.context!.heights.heightAt(positions[index]![0]!, positions[index]![1]!, this.groundFallbackMeters)
-    const line = (indices: readonly number[], color: string, widthPixels: number, opacity: number) =>
-      content.lines.push({
-        positions: indices.map(index => [positions[index]![0]!, positions[index]![1]!]),
-        heightsMeters: indices.map(heightOf),
-        color,
-        widthPixels,
-        opacity,
+    const drawing = new ElementsDrawing(content, elements, index => this.elementHeight(elements, index))
+
+    if (elements.mesh !== null) {
+      elements.edges.forEach(([from, to], edgeIndex) => {
+        if (visibleEdges[edgeIndex] === 1) drawing.line([from, to], style.vertexOutlineColor, 1.5, 0.9)
       })
+    }
 
-    if (elements.mesh !== null) elements.edges.forEach(([a, b], edgeIndex) => visibleEdges[edgeIndex] === 1 && line([a, b], style.vertexOutlineColor, 1.5, 0.9))
-
-    // Elements of another version (the feature changed since) may name vertices or faces it no longer has: skipped.
-    const fits = (element: PickedElement | null): PickedElement | null => (element !== null && elementFits(elements, element) ? element : null)
     // Dragging an element not picked shows it picked alone; a picked one moves them all.
+    const picked = this.shownPicked(feature, elements, drag?.element ?? null)
+    const hovered = drag === null ? fittingElement(elements, this.hoveredElement) : null
+
+    if (this.element === 'vertex') this.vertexElementHandles(drawing, style, visible, { picked, hovered })
+
+    this.highlightElements(feature, drawing, hovered, picked)
+    this.arrowOverlay(feature, content, drag?.element === null)
+  }
+
+  /** The height of an element's vertex: its altitude, else the ground. */
+  protected elementHeight(elements: FeatureElements, index: number): number {
+    const position = elements.positions[index]!
+
+    return elements.heights[index] ?? this.context!.heights.heightAt(position[0]!, position[1]!, this.groundFallbackMeters)
+  }
+
+  /** The picked elements of the feature to show: those that still fit it (it may have changed since), the dragged one alone if not picked. */
+  protected shownPicked(feature: DrawFeature, elements: FeatureElements, dragged: PickedElement | null): PickedElement[] {
     const stored = this.picked?.feature.id === feature.id ? this.picked.elements : []
-    const dragged = drag?.element ?? null
-    const picked = (dragged !== null && !stored.some(each => sameElement(each, dragged)) ? [dragged] : stored).filter(each => fits(each) !== null)
+    const shown = dragged !== null && !stored.some(each => sameElement(each, dragged)) ? [dragged] : stored
+
+    return shown.filter(each => elementFits(elements, each))
+  }
+
+  /** The vertex handles of the elements seen, the picked and hovered ones highlighted. */
+  protected vertexElementHandles(drawing: ElementsDrawing, style: DrawStyle, visible: Uint8Array, state: ElementsState): void {
+    const { picked, hovered } = state
     const pickedVertices = new Set(picked.flatMap(each => (each.kind === 'vertex' ? [each.index] : [])))
-    const hovered = drag === null ? fits(this.hoveredElement) : null
 
-    if (this.element === 'vertex') {
-      positions.forEach((position, index) => {
-        if (visible[index] !== 1) return
+    drawing.elements.positions.forEach((position, index) => {
+      if (visible[index] !== 1) return
 
-        const isPicked = pickedVertices.has(index)
-        const isHovered = hovered?.kind === 'vertex' && hovered.index === index
+      const isPicked = pickedVertices.has(index)
+      const isHovered = hovered?.kind === 'vertex' && hovered.index === index
 
-        content.handles.push({
-          position: [position[0]!, position[1]!],
-          heightMeters: heightOf(index),
-          radiusPixels: isPicked ? style.vertexRadiusPixels + 2 : style.vertexRadiusPixels - 1,
-          color: isPicked || isHovered ? ACTIVE_COLOR : style.vertexColor,
-          outlineColor: style.vertexOutlineColor,
-          outlineWidthPixels: style.vertexOutlineWidthPixels,
-        })
+      drawing.content.handles.push({
+        position: [position[0]!, position[1]!],
+        heightMeters: drawing.heightOf(index),
+        radiusPixels: isPicked ? style.vertexRadiusPixels + 2 : style.vertexRadiusPixels - 1,
+        color: isPicked || isHovered ? ACTIVE_COLOR : style.vertexColor,
+        outlineColor: style.vertexOutlineColor,
+        outlineWidthPixels: style.vertexOutlineWidthPixels,
       })
+    })
+  }
+
+  /** The hovered element (faint) and the picked ones (full) in the active color; a picked face filled. */
+  protected highlightElements(feature: DrawFeature, drawing: ElementsDrawing, hovered: PickedElement | null, picked: readonly PickedElement[]): void {
+    this.highlightElement(feature, drawing, hovered, 0.6)
+
+    for (const element of picked) this.highlightElement(feature, drawing, element, 1)
+  }
+
+  /** One edge or face in the active color at `opacity` (a vertex has its handle instead). */
+  protected highlightElement(feature: DrawFeature, drawing: ElementsDrawing, element: PickedElement | null, opacity: number): void {
+    if (element === null || element.kind === 'vertex') return
+
+    if (element.kind === 'edge') {
+      drawing.line([element.from, element.to], ACTIVE_COLOR, 4, opacity)
+
+      return
     }
 
-    for (const [element, opacity] of [[hovered, 0.6] as const, ...picked.map(each => [each, 1] as const)]) {
-      if (element === null || element.kind === 'vertex') continue
+    const face = drawing.elements.faces[element.index]
 
-      if (element.kind === 'edge') {
-        line([element.from, element.to], ACTIVE_COLOR, 4, opacity)
-        continue
-      }
+    if (face === undefined) return
 
-      const face = elements.faces[element.index]
+    for (const ring of face) drawing.line([...ring, ring[0]!], ACTIVE_COLOR, opacity === 1 ? 3 : 2, opacity)
 
-      if (face === undefined) continue
-
-      for (const ring of face) line([...ring, ring[0]!], ACTIVE_COLOR, opacity === 1 ? 3 : 2, opacity)
-
-      if (opacity !== 1) continue
-
-      // The picked face filled, a triangle at a time (it may be concave).
-      for (const triangle of this.trianglesOf(feature, elements, element.index)) {
-        ;(content.polygons ??= []).push({
-          positions: triangle.map(index => [positions[index]![0]!, positions[index]![1]!]),
-          heightsMeters: triangle.map(heightOf),
-          color: ACTIVE_COLOR,
-          opacity: 0.3,
-        })
-      }
+    // The picked face filled, a triangle at a time (it may be concave).
+    if (opacity === 1) {
+      for (const triangle of this.trianglesOf(feature, drawing.elements, element.index)) drawing.polygon(triangle, ACTIVE_COLOR, 0.3)
     }
+  }
 
+  /** The picked face's push and pull arrow: a knob up the screen, or a line with an arrowhead. */
+  protected arrowOverlay(feature: DrawFeature, content: OverlayContent, grabbing: boolean): void {
     const arrow = this.arrowOf(feature)
 
     if (arrow === null) return
 
-    const color = this.hoveredArrow || drag?.element === null ? ACTIVE_COLOR : AXIS_COLORS[2]
+    const color = this.hoveredArrow || grabbing ? ACTIVE_COLOR : AXIS_COLORS[2]
     const center = arrow.frame.toGeographic(0, 0, 0)
 
     if (arrow.knob) {
