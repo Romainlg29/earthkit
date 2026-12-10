@@ -8,12 +8,12 @@ export const EarthContext = createContext<Earth | null>(null)
 
 function useEarthInstance(): Earth {
   const earth = use(EarthContext)
-  if (earth === null) throw new Error('useEarth: call it inside <Earth>, which itself sits inside <Canvas>.')
+  if (earth === null) throw new Error('useEarth: call it inside <EarthProvider>.')
   return earth
 }
 
 /**
- * Without a selector, the vanilla `Earth` of the nearest `<Earth>` (reading it never causes a React render). With one,
+ * Without a selector, the vanilla `Earth` of the nearest `<EarthProvider>` (reading it never causes a React render). With one,
  * a value of the Earth's state (`instance`, `loaded`, `idle`, `viewMode`, `viewMorph`, `viewTransitioning`) that renders
  * again only when that value changed, compared one level deep, so an inline tuple is fine. The state is written from the
  * frame loop and not at all while the map is idle.

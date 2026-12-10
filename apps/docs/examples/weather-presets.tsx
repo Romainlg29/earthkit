@@ -1,6 +1,6 @@
 import { Clouds } from '@earthkit/clouds/react'
 import { prefersWebGLBackend } from '@earthkit/globe'
-import { Atmosphere, AttributionControl, Controls, Earth, EarthControls, Imagery, RasterDemSource, RasterTileSource, Terrain } from '@earthkit/globe/react'
+import { Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, RasterDemSource, RasterTileSource, Terrain } from '@earthkit/globe/react'
 import { Water } from '@earthkit/water/react'
 import type { WeatherPreset } from '@earthkit/weather'
 import { LensDroplets, Lightning, Precipitation } from '@earthkit/weather/effects/react'
@@ -15,42 +15,44 @@ export default function WeatherPresets() {
   const [preset, setPreset] = useState<WeatherPreset>('fair')
   const weather = useWeather({ preset })
   return (
-    <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 1.5]}>
-      <Earth initialView={{ longitudeDegrees: -4.75, latitudeDegrees: 48.33, zoom: 13, headingDegrees: 250, pitchDegrees: -35 }}>
-        <Terrain>
-          <RasterDemSource
-            url="https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"
-            encoding="terrarium"
-            maximumZoom={15}
-            flattenBelowSeaLevel
-            attribution='Elevation: <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Mapzen Terrain Tiles</a>'
-          />
-        </Terrain>
-        <Imagery>
-          <RasterTileSource
-            url="https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg"
-            levels={15}
-            attribution='<a href="https://s2maps.eu">Sentinel-2 cloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2020)'
-          />
-        </Imagery>
-        {/* The haze changes the atmosphere's parameters, which are read at mount: the key remounts it when they do */}
-        <Atmosphere parameters={weather.atmosphereParameters} heightFog={weather.heightFog} />
-        <Clouds {...weather.clouds} />
-        <Water preset="open-ocean" {...weather.water} />
-        {/* Rain or snow around the camera: no pass at all while the weather is dry */}
-        <Precipitation {...weather.precipitation} />
-        <Lightning {...weather.lightning} />
-        <LensDroplets {...weather.lensDroplets} />
-        <EarthControls />
-        <Controls className="example-panel">
-          {PRESETS.map(name => (
-            <button key={name} type="button" aria-pressed={preset === name} onClick={() => setPreset(name)}>
-              {name}
-            </button>
-          ))}
-        </Controls>
-        <AttributionControl className="example-credits" />
-      </Earth>
-    </Canvas>
+    <EarthProvider initialView={{ longitudeDegrees: -4.75, latitudeDegrees: 48.33, zoom: 13, headingDegrees: 250, pitchDegrees: -35 }}>
+      <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 1.5]}>
+        <Earth>
+          <Terrain>
+            <RasterDemSource
+              url="https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"
+              encoding="terrarium"
+              maximumZoom={15}
+              flattenBelowSeaLevel
+              attribution='Elevation: <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Mapzen Terrain Tiles</a>'
+            />
+          </Terrain>
+          <Imagery>
+            <RasterTileSource
+              url="https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg"
+              levels={15}
+              attribution='<a href="https://s2maps.eu">Sentinel-2 cloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2020)'
+            />
+          </Imagery>
+          {/* The haze changes the atmosphere's parameters, which are read at mount: the key remounts it when they do */}
+          <Atmosphere parameters={weather.atmosphereParameters} heightFog={weather.heightFog} />
+          <Clouds {...weather.clouds} />
+          <Water preset="open-ocean" {...weather.water} />
+          {/* Rain or snow around the camera: no pass at all while the weather is dry */}
+          <Precipitation {...weather.precipitation} />
+          <Lightning {...weather.lightning} />
+          <LensDroplets {...weather.lensDroplets} />
+          <EarthControls />
+          <Controls className="example-panel">
+            {PRESETS.map(name => (
+              <button key={name} type="button" aria-pressed={preset === name} onClick={() => setPreset(name)}>
+                {name}
+              </button>
+            ))}
+          </Controls>
+          <AttributionControl className="example-credits" />
+        </Earth>
+      </Canvas>
+    </EarthProvider>
   )
 }

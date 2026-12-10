@@ -41,7 +41,7 @@ export interface EarthControlsProps {
 
 /**
  * Orbit, pan and zoom around the globe with mouse, touch or keyboard; pan, zoom and rotate on the flat map
- * (`<Earth view="2d">`). Input is ignored while the view morphs. The map's element joins the tab order as a
+ * (`<EarthProvider view="2d">`). Input is ignored while the view morphs. The map's element joins the tab order as a
  * labelled region, so keyboard and screen reader users reach it.
  */
 export function EarthControls({ enableDamping = true, maximumFlatMapTiltDegrees = 0, keyboard = true, doubleClickZoom = true, boxZoom = true, cooperativeGestures = false, label = 'Map', globe, flatMap }: EarthControlsProps) {

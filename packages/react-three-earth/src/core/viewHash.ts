@@ -23,7 +23,7 @@ export function formatViewHash(view: Pick<MapView, 'zoom' | 'latitudeDegrees' | 
 
 /**
  * Reads a hash written by `formatViewHash` (or MapLibre's `hash` option) back into a view for `jumpTo` or
- * `<Earth initialView>`. Null when it is not one.
+ * `<EarthProvider initialView>`. Null when it is not one.
  * @example const initialView = parseViewHash(location.hash) ?? { longitudeDegrees: 0, latitudeDegrees: 20, zoom: 2 }
  */
 export function parseViewHash(hash: string): MapViewChange | null {

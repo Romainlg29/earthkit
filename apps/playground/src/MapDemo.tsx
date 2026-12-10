@@ -14,7 +14,7 @@ import {
 } from '@earthkit/globe'
 import {
   Atmosphere,
-  Earth,
+  Earth, EarthProvider,
   EarthControls,
   ImageSource,
   Imagery,
@@ -400,51 +400,53 @@ export function MapDemo() {
   window.setExaggeration = setExaggeration
   return (
     <>
-      <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL, trackTimestamp: showStatistics || params.has('timestamps') }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
-        <Earth date={date} view={view} plugins={plugins}>
-          <InitialView />
-          {showStatistics ? <PerformanceStats /> : null}
-          <Terrain exaggeration={exaggeration}>
-            {rootStyle !== undefined ? null : terrainKind.startsWith('dem') ? (
-              <RasterDemSource url={demUrl} encoding="terrarium" maximumZoom={useFixtures ? 12 : 15} attribution={useFixtures ? 'Synthetic test elevation' : 'Terrain: Mapzen, AWS Terrain Tiles'} />
+      <EarthProvider date={date} view={view} plugins={plugins}>
+        <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL, trackTimestamp: showStatistics || params.has('timestamps') }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
+          <Earth>
+            <InitialView />
+            {showStatistics ? <PerformanceStats /> : null}
+            <Terrain exaggeration={exaggeration}>
+              {rootStyle !== undefined ? null : terrainKind.startsWith('dem') ? (
+                <RasterDemSource url={demUrl} encoding="terrarium" maximumZoom={useFixtures ? 12 : 15} attribution={useFixtures ? 'Synthetic test elevation' : 'Terrain: Mapzen, AWS Terrain Tiles'} />
+              ) : (
+                <QuantizedMeshSource url={terrainUrl} attribution={useFixtures ? 'Synthetic test terrain' : 'Terrain: Re:Earth Terrain, Mapterhorn'} />
+              )}
+            </Terrain>
+            <Imagery>
+              {rootStyle !== undefined ? (
+                <MapStyleSource style={rootStyle} ref={source => void (window.mapStyleSource = source)} />
+              ) : mapStyleUrl !== undefined ? (
+                <MapStyleSource url={mapStyleUrl} symbols={symbolPlacement} extrusions={extrusionMode} ref={source => void (window.mapStyleSource = source)} onStyleImageMissing={imageId => (window.styleImagesMissing ??= []).push(imageId)}>
+                  {showStyleLayerTypes ? <StyleLayerTypeExamples /> : null}
+                  {showGeoJson ? <GeoJsonExample /> : null}
+                  {showHeatmap ? <HeatmapExample /> : null}
+                  {showHover ? <HoverLayer /> : null}
+                </MapStyleSource>
+              ) : <RasterTileSource url={imageryUrl} levels={useFixtures ? 18 : 19} attribution={OPENSTREETMAP_ATTRIBUTION} />}
+            </Imagery>
+            {georef === 'image' ? (
+              <Imagery>
+                <ImageSource url={`${import.meta.env.BASE_URL}georef/quadrants.png`} coordinates={georefCorners} />
+              </Imagery>
+            ) : null}
+            {georef === 'video' ? (
+              <Imagery>
+                <VideoSource urls={[`${import.meta.env.BASE_URL}georef/hue.webm`]} coordinates={georefCorners} ref={source => void (window.videoSource = source)} />
+              </Imagery>
+            ) : null}
+            {withAtmosphere ? (
+              <Atmosphere cache={atmosphereCache} precomputedTextures={precomputedAtmosphere} standInSky={standInSky} generationBudgetMillisecondsPerFrame={atmosphereBudget} antialiasing={atmosphereAntialiasing} dithering={atmosphereDithering} moonlightIntensity={moonlightIntensity} aerialPerspectiveVolume={aerialPerspectiveVolume} exposure={atmosphereExposure} parameters={atmosphereParameters} heightFog={heightFog} sunOcclusion={sunOcclusion} stars={stars} />
             ) : (
-              <QuantizedMeshSource url={terrainUrl} attribution={useFixtures ? 'Synthetic test terrain' : 'Terrain: Re:Earth Terrain, Mapterhorn'} />
+              <PlainLights />
             )}
-          </Terrain>
-          <Imagery>
-            {rootStyle !== undefined ? (
-              <MapStyleSource style={rootStyle} ref={source => void (window.mapStyleSource = source)} />
-            ) : mapStyleUrl !== undefined ? (
-              <MapStyleSource url={mapStyleUrl} symbols={symbolPlacement} extrusions={extrusionMode} ref={source => void (window.mapStyleSource = source)} onStyleImageMissing={imageId => (window.styleImagesMissing ??= []).push(imageId)}>
-                {showStyleLayerTypes ? <StyleLayerTypeExamples /> : null}
-                {showGeoJson ? <GeoJsonExample /> : null}
-                {showHeatmap ? <HeatmapExample /> : null}
-                {showHover ? <HoverLayer /> : null}
-              </MapStyleSource>
-            ) : <RasterTileSource url={imageryUrl} levels={useFixtures ? 18 : 19} attribution={OPENSTREETMAP_ATTRIBUTION} />}
-          </Imagery>
-          {georef === 'image' ? (
-            <Imagery>
-              <ImageSource url={`${import.meta.env.BASE_URL}georef/quadrants.png`} coordinates={georefCorners} />
-            </Imagery>
-          ) : null}
-          {georef === 'video' ? (
-            <Imagery>
-              <VideoSource urls={[`${import.meta.env.BASE_URL}georef/hue.webm`]} coordinates={georefCorners} ref={source => void (window.videoSource = source)} />
-            </Imagery>
-          ) : null}
-          {withAtmosphere ? (
-            <Atmosphere cache={atmosphereCache} precomputedTextures={precomputedAtmosphere} standInSky={standInSky} generationBudgetMillisecondsPerFrame={atmosphereBudget} antialiasing={atmosphereAntialiasing} dithering={atmosphereDithering} moonlightIntensity={moonlightIntensity} aerialPerspectiveVolume={aerialPerspectiveVolume} exposure={atmosphereExposure} parameters={atmosphereParameters} heightFog={heightFog} sunOcclusion={sunOcclusion} stars={stars} />
-          ) : (
-            <PlainLights />
-          )}
-          <EarthControls cooperativeGestures={cooperativeGestures} />
-          <MapControls onViewChange={setView} geolocate />
-          {showMarkers ? <Markers /> : null}
-          {showSdfShapes ? <SdfShapes /> : null}
-          {showHover && mapStyleUrl !== undefined ? <FeatureInteractions /> : null}
-        </Earth>
-      </Canvas>
+            <EarthControls cooperativeGestures={cooperativeGestures} />
+            <MapControls onViewChange={setView} geolocate />
+            {showMarkers ? <Markers /> : null}
+            {showSdfShapes ? <SdfShapes /> : null}
+            {showHover && mapStyleUrl !== undefined ? <FeatureInteractions /> : null}
+          </Earth>
+        </Canvas>
+      </EarthProvider>
       <a href={`${import.meta.env.BASE_URL}examples.html`} style={{ position: 'absolute', top: 8, left: 8, color: '#fff', opacity: 0.85 }}>Examples</a>
       {withAtmosphere && <AtmosphereStatus />}
     </>

@@ -321,7 +321,7 @@ const SEAFLOOR_VISIBLE_SHARE = 0.002
 const DIRECT_SUN_SHARE_WITHOUT_SKY = 0.8
 
 /**
- * A physically based sea for the terrain, as a plugin: install it with `<Earth plugins={[water]}>`,
+ * A physically based sea for the terrain, as a plugin: install it with `<EarthProvider plugins={[water]}>`,
  * `earth.addPlugin(water)` or `<Water>` from `@earthkit/water/react`. It shades wherever `terrainWaterMask` says the
  * terrain is water, over the imagery and any terrain style:
  *

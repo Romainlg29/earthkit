@@ -4,7 +4,7 @@ import type { Draw, DrawEventMap, DrawState } from '../Draw.js'
 
 /**
  * The state of a `Draw` (mode, features, whether the feature in progress can finish), re-rendering on each change.
- * Works anywhere, inside or outside `<Earth>`: install the draw with `<Earth plugins={[draw]}>` or `usePlugin(draw)`.
+ * Works anywhere, inside or outside `<Earth>`: install the draw with `<EarthProvider plugins={[draw]}>` or `usePlugin(draw)`.
  *
  * ```tsx
  * const draw = useInstance(() => new Draw(), [])

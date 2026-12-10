@@ -38,7 +38,7 @@ Both helpers are in the root entry (vanilla), and work the same from React.
 
 ```tsx
 import { toCartesian } from '@earthkit/globe'
-import { Earth } from '@earthkit/globe/react'
+import { Earth, EarthProvider } from '@earthkit/globe/react'
 import { useMemo } from 'react'
 
 const summit = { longitudeDegrees: 138.7274, latitudeDegrees: 35.3606, heightMeters: 3776 }
@@ -55,9 +55,13 @@ function SummitMarker() {
 
 export function Scene() {
   return (
-    <Earth>
-      <SummitMarker />
-    </Earth>
+    <EarthProvider>
+      <Canvas>
+        <Earth>
+          <SummitMarker />
+        </Earth>
+      </Canvas>
+    </EarthProvider>
   )
 }
 ```

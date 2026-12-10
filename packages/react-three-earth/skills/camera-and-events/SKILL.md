@@ -45,10 +45,10 @@ first frame.
 | fitting features (`turf.bbox` then `fitBounds`) | `earth.camera.fitBounds(geojsonOrPositions)`, `geographicBoundsOf(…)` |
 | tracking a marker (`setCenter` every frame) | `earth.camera.follow(marker)` |
 | spinning the globe (`easeTo` with `bearing` in a loop) | `earth.camera.orbit(point)` |
-| `minZoom`, `maxZoom`, `minPitch`, `maxPitch`, `maxBounds` | `<Earth cameraLimits>`, `earth.camera.setLimits(…)` |
+| `minZoom`, `maxZoom`, `minPitch`, `maxPitch`, `maxBounds` | `<EarthProvider cameraLimits>`, `earth.camera.setLimits(…)` |
 | `zoomTo`, `rotateTo`, `resetNorth`, `resetNorthPitch`, `panTo`, `panBy`, `stop` | same names |
 | `padding` option / `setPadding` | `earth.camera.setPadding({ leftPixels: 320 })` |
-| `new Map({ center, zoom, … })` | `<Earth initialView={{ … }}>`, `new Earth({ initialView })` |
+| `new Map({ center, zoom, … })` | `<EarthProvider initialView={{ … }}>`, `new Earth({ initialView })` |
 | `hash: true` | `formatViewHash(view)`, `parseViewHash(location.hash)` (same URL format) |
 | `getBounds` | `earth.camera.getBounds()` → `{ westDegrees, southDegrees, eastDegrees, northDegrees }` |
 | `project`, `unproject` | `earth.project(position)`, `earth.unproject({ xPixels, yPixels })` |
@@ -229,7 +229,7 @@ eases in over a second, and any user input, `stop()`, `jumpTo` or animation ends
 ```tsx
 import { Canvas } from '@react-three/fiber'
 import { formatViewHash, parseViewHash } from '@earthkit/globe'
-import { Earth, useEarthCamera, useEarthEvent } from '@earthkit/globe/react'
+import { Earth, EarthProvider, useEarthCamera, useEarthEvent } from '@earthkit/globe/react'
 
 function KeepHash() {
   const camera = useEarthCamera()
@@ -239,11 +239,13 @@ function KeepHash() {
 
 export function App() {
   return (
-    <Canvas camera={{ fov: 60, near: 1, far: 1e8 }}>
-      <Earth initialView={parseViewHash(location.hash) ?? { longitudeDegrees: 2.35, latitudeDegrees: 48.86, zoom: 4 }}>
-        <KeepHash />
-      </Earth>
-    </Canvas>
+    <EarthProvider initialView={parseViewHash(location.hash) ?? { longitudeDegrees: 2.35, latitudeDegrees: 48.86, zoom: 4 }}>
+      <Canvas camera={{ fov: 60, near: 1, far: 1e8 }}>
+        <Earth>
+          <KeepHash />
+        </Earth>
+      </Canvas>
+    </EarthProvider>
   )
 }
 ```
@@ -255,23 +257,27 @@ MapLibre's pitch (0 looks down), so links work in both.
 
 ```tsx
 import { Canvas } from '@react-three/fiber'
-import { Earth, EarthControls } from '@earthkit/globe/react'
+import { Earth, EarthProvider, EarthControls } from '@earthkit/globe/react'
 
 export function AlpsMap() {
   return (
-    <Canvas camera={{ fov: 60, near: 1, far: 1e8 }}>
-      <Earth
-        initialView={{ longitudeDegrees: 7.5, latitudeDegrees: 46.3, zoom: 8 }}
-        cameraLimits={{
+    <EarthProvider
+      initialView={{ longitudeDegrees: 7.5, latitudeDegrees: 46.3, zoom: 8 }}
+      cameraLimits={{
           minimumZoom: 6,
           maximumZoom: 16,
           maximumTiltDegrees: 60,
           maximumBounds: { westDegrees: 5, southDegrees: 43.5, eastDegrees: 16.5, northDegrees: 48.5 },
         }}
-      >
-        <EarthControls />
-      </Earth>
-    </Canvas>
+    >
+      <EarthProvider>
+        <Canvas camera={{ fov: 60, near: 1, far: 1e8 }}>
+          <Earth>
+            <EarthControls />
+          </Earth>
+        </Canvas>
+      </EarthProvider>
+    </EarthProvider>
   )
 }
 ```

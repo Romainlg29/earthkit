@@ -25,18 +25,22 @@ pnpm add -E @earthkit/clouds@alpha @earthkit/globe@alpha three@0.187.0
 ```
 
 ```tsx no-check
-import { Atmosphere, Earth, QuantizedMeshSource, Terrain } from '@earthkit/globe/react'
+import { Atmosphere, Earth, EarthProvider, QuantizedMeshSource, Terrain } from '@earthkit/globe/react'
 import { Clouds } from '@earthkit/clouds/react'
 
 function App() {
   return (
-    <Earth>
-      <Terrain>
-        <QuantizedMeshSource url="https://example.com/terrain" />
-      </Terrain>
-      <Atmosphere />
-      <Clouds coverage={0.6} windMetersPerSecond={15} />
-    </Earth>
+    <EarthProvider>
+      <Canvas>
+        <Earth>
+          <Terrain>
+            <QuantizedMeshSource url="https://example.com/terrain" />
+          </Terrain>
+          <Atmosphere />
+          <Clouds coverage={0.6} windMetersPerSecond={15} />
+        </Earth>
+      </Canvas>
+    </EarthProvider>
   )
 }
 ```

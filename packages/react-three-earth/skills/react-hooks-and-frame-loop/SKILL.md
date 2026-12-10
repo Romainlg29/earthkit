@@ -70,7 +70,7 @@ outside `<Canvas>` and pass values out through a callback or a store:
 
 ```tsx
 import { Canvas } from '@react-three/fiber'
-import { Earth, useEarthView } from '@earthkit/globe/react'
+import { Earth, EarthProvider, useEarthView } from '@earthkit/globe/react'
 import { useEffect, useState } from 'react'
 
 function ReportZoom({ onChange }: { onChange: (zoom: number) => void }) {
@@ -83,11 +83,13 @@ export function App() {
   const [zoom, setZoom] = useState(0)
   return (
     <>
-      <Canvas renderer={{ reversedDepthBuffer: true }}>
-        <Earth>
-          <ReportZoom onChange={setZoom} />
-        </Earth>
-      </Canvas>
+      <EarthProvider>
+        <Canvas renderer={{ reversedDepthBuffer: true }}>
+          <Earth>
+            <ReportZoom onChange={setZoom} />
+          </Earth>
+        </Canvas>
+      </EarthProvider>
       <div style={{ position: 'absolute', top: 8, left: 8 }}>zoom {zoom}</div>
     </>
   )
@@ -194,7 +196,7 @@ still being composed, `<Atmosphere>` invalidates once its lookup textures are re
 invalidates on `earth.camera.jumpTo` (the `framerequest` event) and for one more frame after the camera
 moves, so `moveend` fires. Call
 `useThree(state => state.invalidate)()` after your own changes (moving a marker, changing `earth.date`),
-and also after changing `<Earth date>`, `<Imagery opacity>` or `<Atmosphere exposure>`: those props
+and also after changing `<EarthProvider date>`, `<Imagery opacity>` or `<Atmosphere exposure>`: those props
 update the vanilla objects without requesting a frame.
 
 `<EarthControls>` does not request frames on pointer input yet, so with `frameloop="demand"` dragging

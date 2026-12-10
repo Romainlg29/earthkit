@@ -7,7 +7,7 @@ import type { ElevationProfile, ElevationProfileOptions } from '../profile.js'
 
 /**
  * The state of a `Measure` (mode, finished measurements, the one being drawn), re-rendering on each change. Works
- * anywhere, inside or outside `<Earth>`: install the measure with `<Earth plugins={[measure]}>` or `usePlugin(measure)`.
+ * anywhere, inside or outside `<Earth>`: install the measure with `<EarthProvider plugins={[measure]}>` or `usePlugin(measure)`.
  *
  * ```tsx
  * const measure = useInstance(() => new Measure(), [])

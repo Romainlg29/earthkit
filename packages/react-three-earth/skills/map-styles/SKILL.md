@@ -49,18 +49,18 @@ straight into each terrain tile's texture on the GPU. Labels, place and road nam
 ## Setup
 
 ```tsx
-import { Earth, Imagery, MapStyleSource, QuantizedMeshSource, Terrain } from '@earthkit/globe/react'
+import { Earth, EarthProvider, Imagery, MapStyleSource, QuantizedMeshSource, Terrain } from '@earthkit/globe/react'
 
 export function VectorMap() {
   return (
-    <Earth>
-      <Terrain>
-        <QuantizedMeshSource url="https://terrain.reearth.land/cesium-mesh/ellipsoid/" />
-      </Terrain>
-      <Imagery>
-        <MapStyleSource url="https://demotiles.maplibre.org/style.json" />
-      </Imagery>
-    </Earth>
+    <EarthProvider>
+      <Canvas>
+        <Earth>
+          <Terrain><QuantizedMeshSource url="https://terrain.reearth.land/cesium-mesh/ellipsoid/" /></Terrain>
+          <Imagery><MapStyleSource url="https://demotiles.maplibre.org/style.json" /></Imagery>
+        </Earth>
+      </Canvas>
+    </EarthProvider>
   )
 }
 ```

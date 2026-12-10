@@ -20,7 +20,8 @@ pnpm add -E @earthkit/geocoder@alpha @earthkit/globe@alpha three@0.187.0
 ```tsx no-check
 import { Geocoder, PhotonProvider } from '@earthkit/geocoder'
 import { useGeocoder } from '@earthkit/geocoder/react'
-import { Earth } from '@earthkit/globe/react'
+import { Canvas } from '@react-three/fiber'
+import { Earth, EarthProvider } from '@earthkit/globe/react'
 
 const geocoder = new Geocoder({ provider: new PhotonProvider({ url: 'https://photon.komoot.io' }), marker: true })
 const plugins = [geocoder]
@@ -38,7 +39,13 @@ function SearchBox() {
 }
 
 function App() {
-  return <Earth plugins={plugins}>{/* sources and layers */}</Earth>
+  return (
+    <EarthProvider plugins={plugins}>
+      <Canvas>
+        <Earth>{/* sources and layers */}</Earth>
+      </Canvas>
+    </EarthProvider>
+  )
 }
 ```
 

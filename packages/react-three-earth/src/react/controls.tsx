@@ -316,7 +316,7 @@ export function useFullscreenControl(options: UseFullscreenControlOptions = {}):
 
 export interface UseViewControlOptions extends Omit<ViewControlOptions, 'earth'> {
   /**
-   * `toggle` asked for this view. If your own state holds `<Earth view>`, set it here so the prop and the button
+   * `toggle` asked for this view. If your own state holds `<EarthProvider view>`, set it here so the prop and the button
    * agree.
    */
   onViewChange?: (mode: ViewMode) => void

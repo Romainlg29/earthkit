@@ -1,5 +1,5 @@
 import { prefersWebGLBackend, type MapViewChange } from '@earthkit/globe'
-import { Atmosphere, AttributionControl, Controls, Earth, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, useEarthCamera } from '@earthkit/globe/react'
+import { Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, useEarthCamera } from '@earthkit/globe/react'
 import { Canvas } from '@react-three/fiber'
 
 // Free public services, no key: Re:Earth terrain and EOX's Sentinel-2 cloudless mosaic
@@ -30,23 +30,25 @@ function Places() {
 /** A globe with terrain, satellite imagery, the atmosphere and camera controls. Its parent sets its size. */
 export default function FirstGlobe() {
   return (
-    <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
-      <Earth initialView={PLACES[0]!.view}>
-        <Terrain>
-          <QuantizedMeshSource url={TERRAIN_URL} attribution="Terrain: Re:Earth Terrain, Mapterhorn" />
-        </Terrain>
-        <Imagery>
-          <RasterTileSource
-            url={IMAGERY_URL}
-            levels={15}
-            attribution='<a href="https://s2maps.eu">Sentinel-2 cloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2020)'
-          />
-        </Imagery>
-        <Atmosphere />
-        <EarthControls />
-        <Places />
-        <AttributionControl className="example-credits" />
-      </Earth>
-    </Canvas>
+    <EarthProvider initialView={PLACES[0]!.view}>
+      <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
+        <Earth>
+          <Terrain>
+            <QuantizedMeshSource url={TERRAIN_URL} attribution="Terrain: Re:Earth Terrain, Mapterhorn" />
+          </Terrain>
+          <Imagery>
+            <RasterTileSource
+              url={IMAGERY_URL}
+              levels={15}
+              attribution='<a href="https://s2maps.eu">Sentinel-2 cloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2020)'
+            />
+          </Imagery>
+          <Atmosphere />
+          <EarthControls />
+          <Places />
+          <AttributionControl className="example-credits" />
+        </Earth>
+      </Canvas>
+    </EarthProvider>
   )
 }

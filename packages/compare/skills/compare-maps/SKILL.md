@@ -32,7 +32,7 @@ it ships no slider, the app draws the handle and `attachHandle` makes it work.
 
 | maplibre-gl-compare | @earthkit/compare |
 | --- | --- |
-| `new Compare(beforeMap, afterMap, container)` | `new Compare({ before: [imagery], after: [imagery] })`, `earth.addPlugin(compare)` or `<Earth plugins={[compare]}>` |
+| `new Compare(beforeMap, afterMap, container)` | `new Compare({ before: [imagery], after: [imagery] })`, `earth.addPlugin(compare)` or `<EarthProvider plugins={[compare]}>` |
 | two maps, cameras synced by events | one earth, one camera: nothing to sync |
 | `{ orientation: 'vertical' \| 'horizontal' }` | the same, `compare.orientation = 'horizontal'` |
 | `{ mousemove: true }` | `{ followPointer: true }`, `compare.followPointer = true` |
@@ -49,7 +49,7 @@ rebuild, no extra draw, so a drag holds 60 fps on a phone. Two `Earth`s would lo
 ```tsx
 import { Compare } from '@earthkit/compare'
 import { useCompareHandle, useCompareImagery } from '@earthkit/compare/react'
-import { Earth, Imagery, MapStyleSource, QuantizedMeshSource, RasterTileSource, Terrain, useInstance } from '@earthkit/globe/react'
+import { Earth, EarthProvider, Imagery, MapStyleSource, QuantizedMeshSource, RasterTileSource, Terrain, useInstance } from '@earthkit/globe/react'
 import { Canvas } from '@react-three/fiber'
 import { useMemo } from 'react'
 
@@ -65,19 +65,21 @@ export function BeforeAfter() {
   const satelliteRef = useCompareImagery(compare, 'after')
   return (
     <div style={{ position: 'relative', height: '100vh' }}>
-      <Canvas>
-        <Earth plugins={plugins}>
-          <Terrain>
-            <QuantizedMeshSource url="https://terrain.reearth.land/cesium-mesh/ellipsoid/" />
-          </Terrain>
-          <Imagery ref={streetsRef}>
-            <MapStyleSource url="https://example.com/streets/style.json" />
-          </Imagery>
-          <Imagery ref={satelliteRef}>
-            <RasterTileSource url="https://example.com/satellite/{z}/{x}/{y}.jpg" levels={19} />
-          </Imagery>
-        </Earth>
-      </Canvas>
+      <EarthProvider plugins={plugins}>
+        <Canvas>
+          <Earth>
+            <Terrain>
+              <QuantizedMeshSource url="https://terrain.reearth.land/cesium-mesh/ellipsoid/" />
+            </Terrain>
+            <Imagery ref={streetsRef}>
+              <MapStyleSource url="https://example.com/streets/style.json" />
+            </Imagery>
+            <Imagery ref={satelliteRef}>
+              <RasterTileSource url="https://example.com/satellite/{z}/{x}/{y}.jpg" levels={19} />
+            </Imagery>
+          </Earth>
+        </Canvas>
+      </EarthProvider>
       <Handle compare={compare} />
     </div>
   )
@@ -189,7 +191,7 @@ layers on each side.
 
 ### HIGH: A new `Compare` or plugins array every render
 
-`<Earth plugins>` compares by identity: create both in `useMemo` (or at module scope). A new array reinstalls the
+`<EarthProvider plugins>` compares by identity: create both in `useMemo` (or at module scope). A new array reinstalls the
 plugin each render; a new `Compare` also starts the slider over, with no layers.
 
 ### MEDIUM: Re-rendering the map on every drag frame

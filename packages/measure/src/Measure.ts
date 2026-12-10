@@ -220,7 +220,7 @@ export class Measure extends EventDispatcher<MeasureEventMap> implements EarthPl
    */
   elevationProfile(target: string | readonly (readonly number[])[], options?: ElevationProfileOptions): ElevationProfile {
     const earth = this.earth
-    if (earth === null) throw new Error(`Measure "${this.name}": elevationProfile needs the terrain; install it first with earth.addPlugin(measure) or <Earth plugins={[measure]}>.`)
+    if (earth === null) throw new Error(`Measure "${this.name}": elevationProfile needs the terrain; install it first with earth.addPlugin(measure) or <EarthProvider plugins={[measure]}>.`)
     let positions: readonly (readonly number[])[]
     if (typeof target === 'string') {
       const measurement = target === LIVE_MEASUREMENT_ID ? this.live : this.getMeasurement(target)
