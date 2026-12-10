@@ -19,7 +19,7 @@ interface StyleLayerCommon {
 type BuiltInStyleLayerOptions<Type extends StyleLayerType> = StyleLayerCommon & {
   /** `fill`, `line`, `circle`, `symbol`, `background`, `heatmap`, `raster`, `hillshade`, `color-relief` or `fill-extrusion` (3D buildings, see `MapStyleSource` `extrusions`). */
   type: Type
-  /** MapLibre paint properties. @example { 'fill-color': ['case', ['boolean', ['feature-state', 'hover'], false], '#f80', '#888'] } */
+  /** MapLibre paint properties. @example const paint = { 'fill-color': ['case', ['boolean', ['feature-state', 'hover'], false], '#f80', '#888'] } */
   paint?: StyleLayerPaint<Type>
   /** MapLibre layout properties. */
   layout?: StyleLayerLayout<Type>
@@ -29,7 +29,11 @@ type BuiltInStyleLayerOptions<Type extends StyleLayerType> = StyleLayerCommon & 
  * The options of a layer type the app registered with `StyleLayerTypeRegistry`; name it as the generic argument.
  *
  * @example
+ * ```ts
+ * import type { CustomStyleLayerOptions } from '@earthkit/globe/vector'
+ *
  * const stripes: CustomStyleLayerOptions<'striped-fill'> = { id: 'lake', type: 'striped-fill', source: 'map', paint: { 'striped-fill-color': '#2f7fd8' } }
+ * ```
  */
 export type CustomStyleLayerOptions<Type extends string> = StyleLayerCommon & {
   type: Type
@@ -46,7 +50,11 @@ type DistributeBuiltIn<Type extends StyleLayerType> = Type extends StyleLayerTyp
  * so `paint` and `layout` take the properties of that type only. Pass the names of your custom layer types as `Custom`.
  *
  * @example
+ * ```ts
+ * import type { StyleLayerOptions } from '@earthkit/globe/vector'
+ *
  * const hover: StyleLayerOptions = { id: 'hover', type: 'fill', source: 'base', sourceLayer: 'buildings', paint: { 'fill-color': '#f80' } }
+ * ```
  */
 export type StyleLayerOptions<Custom extends string = never> = DistributeBuiltIn<StyleLayerType> | ([Custom] extends [never] ? never : string extends Custom ? never : CustomStyleLayerOptions<Exclude<Custom, StyleLayerType>>)
 

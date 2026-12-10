@@ -17,6 +17,17 @@ export const WAVE_BATHYMETRY_ERROR_TARGET_PIXELS = 12
  * The seafloor from elevation tiles (GEBCO, EMODnet, Terrarium), for the sea's depth cache: a terrain of its own that no
  * frame draws. Its tiles load for the camera as the earth's do, lie flat on the ellipsoid (exaggeration 0, so a trench
  * stays in the cache's view) and are drawn only by `Terrain.renderTiles`, from above, into the depth cache.
+ * @example
+ * import { WaveBathymetry } from '@earthkit/water'
+ *
+ * // `Water` builds one from its `bathymetry` setting; one made by hand loads for a camera each frame the sea is drawn.
+ * const bathymetry = new WaveBathymetry({
+ *   url: 'https://tiles.example.com/bathymetry/{z}/{x}/{y}.png',
+ *   encoding: 'terrarium',
+ *   maximumZoom: 12,
+ * })
+ * const seaLevelMeters = bathymetry.seaLevelMeters
+ * bathymetry.dispose()
  */
 export class WaveBathymetry {
   readonly terrain: Terrain

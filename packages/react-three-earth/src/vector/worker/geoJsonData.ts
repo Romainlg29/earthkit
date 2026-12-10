@@ -26,7 +26,7 @@ export interface GeoJsonFeatureUpdate {
 /**
  * A change to a GeoJSON source's features, by id, as in MapLibre's `GeoJSONSourceDiff`. Applied in this order:
  * `removeAll`, `remove`, `add`, `update`. Every feature needs an id (its `id`, or the `promoteId` property).
- * @example { add: [{ type: 'Feature', id: 'bus-12', geometry: { type: 'Point', coordinates: [2.35, 48.85] }, properties: {} }], remove: ['bus-7'] }
+ * @example const diff = { add: [{ type: 'Feature', id: 'bus-12', geometry: { type: 'Point', coordinates: [2.35, 48.85] }, properties: {} }], remove: ['bus-7'] }
  */
 export interface GeoJsonSourceDiff {
   removeAll?: boolean

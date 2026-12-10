@@ -51,6 +51,16 @@ export interface WavePressurePose {
 /**
  * A pressure on the water that makes waves as it moves, such as a hull: create it with `water.createWavePressure`, move
  * it every frame with `setPose`, and `dispose` it when done. It presses in over `WAVE_INTERACTION_RAMP_SECONDS`.
+ * @example
+ * import { Water } from '@earthkit/water'
+ *
+ * const water = new Water({ preset: 'open-ocean', waves: true, waveMesh: true })
+ * earth.addPlugin(water)
+ *
+ * // A hull pressing about 4 kPa (0.4 m of draft) leaves a wake as it moves.
+ * const pressure = water.createWavePressure({ lengthMeters: 11, widthMeters: 3.6, pressurePascals: 4000, foamPerSecond: 1 })
+ * pressure.setPose({ position: [0.19, 49.71], headingDegrees: 90 })
+ * pressure.dispose()
  */
 export class WavePressure {
   readonly options: Required<WavePressureOptions>
@@ -121,6 +131,15 @@ export class WavePressure {
  *
  * Its waves break where they steepen (`WAVE_INTERACTION_BREAKING_SLOPES`) and the pressures leave foam
  * (`foamPerSecond`); the foam fades over `WAVE_INTERACTION_FOAM_LIFETIME_SECONDS`.
+ * @example
+ * import { Water } from '@earthkit/water'
+ *
+ * const water = new Water({ preset: 'open-ocean', waves: true, waveMesh: true })
+ * earth.addPlugin(water)
+ *
+ * // `Water` owns one; its pressures are made through it, or directly.
+ * const pressure = water.waveInteraction.createPressure({ lengthMeters: 11, widthMeters: 3.6, pressurePascals: 4000 })
+ * pressure.setPose({ position: [0.19, 49.71], headingDegrees: 90 })
  */
 export class WaveInteraction {
   /** 1 while the waves run, 0 asleep: what the shaders read is multiplied by it. */
@@ -558,7 +577,14 @@ const checkPressureOptions = ({ lengthMeters, widthMeters, pressurePascals, foam
   if (!(foamPerSecond >= 0) || !Number.isFinite(foamPerSecond)) throw new Error(`WavePressure: foamPerSecond must be finite and at least 0, got ${foamPerSecond}.`)
 }
 
-/** How much of its pressure a pressure placed `ageSeconds` ago presses, 0 to 1: eased in over `WAVE_INTERACTION_RAMP_SECONDS` (smootherstep). */
+/**
+ * How much of its pressure a pressure placed `ageSeconds` ago presses, 0 to 1: eased in over `WAVE_INTERACTION_RAMP_SECONDS` (smootherstep).
+ * @example
+ * import { pressureRamp } from '@earthkit/water'
+ *
+ * // A pressure placed a second ago presses most of its weight; after 1.5 s, all of it.
+ * const share = pressureRamp(1)
+ */
 export const pressureRamp = (ageSeconds: number): number => {
   const t = Math.min(Math.max(ageSeconds / WAVE_INTERACTION_RAMP_SECONDS, 0), 1)
   return t * t * t * (t * (t * 6 - 15) + 10)

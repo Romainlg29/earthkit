@@ -9,6 +9,7 @@ import { resolveLensDropletsSettings, type LensDropletsSettings } from '../lensD
 import { withoutUndefined } from '../precipitation.js'
 import { shareBelowCeiling } from './ceiling.js'
 
+/** What `new LensDroplets(...)` takes: the settings (`LensDropletsSettings`) and the pass's `name`, `order` and `active`. */
 export interface LensDropletsOptions extends ScreenEffectOptions, LensDropletsSettings {}
 
 /** What `LensDroplets.inspect()` reports, read in `earth.inspect().plugins`. */
@@ -40,9 +41,10 @@ const scratchPosition = new Vector3()
  * a half-float target to read it at the drops' offsets. It fades on the flat map and above `ceilingMeters`, and stands its
  * pass by while the lens stays dry there or at an amount of 0 (no texture rendered then).
  *
- * ```ts
+ * @example
+ * import { LensDroplets } from '@earthkit/weather/effects'
+ *
  * earth.addPlugin(new LensDroplets({ amount: 0.5 }))
- * ```
  */
 export class LensDroplets extends ScreenEffect {
   protected settingsValue: Required<LensDropletsSettings>

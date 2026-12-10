@@ -38,6 +38,11 @@ export const WAVE_MINIMUM_CPU_GRID_SIZE = 32
 /**
  * Texels a side of the CPU's simulation for a GPU size: a quarter of it, from `WAVE_MINIMUM_CPU_GRID_SIZE`, so a lower
  * quality level costs less on WebGL2 too (64 at 256, 32 at 128 and below).
+ * @example
+ * import { cpuGridSizeFor } from '@earthkit/water/nodes'
+ *
+ * // The CPU's grid for the GPU's 256 texels: 64.
+ * const gridSize = cpuGridSizeFor(256)
  */
 export const cpuGridSizeFor = (computeGridSize: number): number => {
   return Math.max(WAVE_MINIMUM_CPU_GRID_SIZE, computeGridSize / 4)
@@ -49,6 +54,7 @@ interface PlaneGradients {
   y: Node<'vec2'>
 }
 
+/** The wave field read at a fragment, as shader nodes: what a sea's shading builds its look from. */
 export interface WaveSurfaceNodes {
   /** Where the fragment lies on the wave plane: metres east and north of its anchor. */
   plane: Node<'vec2'>
@@ -76,6 +82,7 @@ export interface WaveSurfaceNodes {
   bubbles?: Node<'float'>
 }
 
+/** The wave field's options, and the GPU simulation's size and cost. */
 export interface WaveSurfaceOptions extends WaveFieldOptions {
   /** Texels a side of the GPU's simulation, a power of two: finer waves, at four times the cost per doubling. Default: `WAVE_COMPUTE_GRID_SIZE`. */
   computeGridSize?: number
@@ -93,6 +100,20 @@ export interface WaveSurfaceOptions extends WaveFieldOptions {
  * variance (LEAN mapping, `slopeFiltering.ts`): what a pixel covers but cannot draw becomes roughness, texel by texel,
  * and nothing shimmers. On the CPU path, whose texture has no mips, each cascade fades out where a pixel covers several
  * of its texels instead, and the roughness takes back its average slope variance.
+ * @example
+ * import { WaveSurface } from '@earthkit/water/nodes'
+ * import type { Camera, Object3D } from 'three'
+ *
+ * const surface = new WaveSurface({ computeGridSize: 128, seed: 7 })
+ * surface.setSeaState({
+ *   windSpeedMetersPerSecond: 10,
+ *   windDirectionDegrees: 270,
+ *   fetchKilometers: 100,
+ *   temperatureCelsius: 15,
+ *   salinityPartsPerThousand: 35,
+ * })
+ * // Each frame, with the earth's object (in ECEF) and the camera.
+ * const frame = (deltaSeconds: number, camera: Camera, earthObject: Object3D) => surface.update(deltaSeconds, camera, earthObject)
  */
 export class WaveSurface {
   /**
@@ -1016,7 +1037,12 @@ const isWebGPUBackend = (renderer: WebGPURenderer): boolean => {
   return (renderer.backend as { isWebGPUBackend?: boolean } | undefined)?.isWebGPUBackend === true
 }
 
-/** The local east and north directions at a point given in ECEF metres, from the ellipsoid's normal there. */
+/**
+ * Internal. The local east and north directions at a point given in ECEF metres, from the ellipsoid's normal there.
+ * @example
+ * // no-check
+ * // const { east, north, up } = eastNorthAt(earthCenteredPoint) // unit vectors in ECEF
+ */
 export const eastNorthAt = (
   point: Vector3,
   target: { east: Vector3; north: Vector3; up: Vector3 } = { east: new Vector3(), north: new Vector3(), up: new Vector3() },
@@ -1048,13 +1074,25 @@ const horizontalDistance = (point: Vector3, anchor: Vector3, up: Vector3): numbe
 const scratchEarthCentered = new Float64Array(3)
 const scratchGeodetic: GeodeticRadians = { longitude: 0, latitude: 0, heightMeters: 0 }
 
-/** A geographic position (WGS84 degrees, metres above the ellipsoid) in ECEF metres, into `target`. */
+/**
+ * A geographic position (WGS84 degrees, metres above the ellipsoid) in ECEF metres, into `target`.
+ * @example
+ * import { earthCenteredFromGeographic } from '@earthkit/water/nodes'
+ * import { Vector3 } from 'three'
+ *
+ * const point = earthCenteredFromGeographic(0.19, 49.71, 0, new Vector3())
+ */
 export const earthCenteredFromGeographic = (longitudeDegrees: number, latitudeDegrees: number, heightMeters: number, target: Vector3): Vector3 => {
   geodeticToEarthCentered((longitudeDegrees * Math.PI) / 180, (latitudeDegrees * Math.PI) / 180, heightMeters, scratchEarthCentered)
   return target.set(scratchEarthCentered[0]!, scratchEarthCentered[1]!, scratchEarthCentered[2]!)
 }
 
-/** Geodetic latitude (radians) and height above the WGS84 ellipsoid (metres) of an ECEF point, to the millimetre (Bowring). */
+/**
+ * Internal. Geodetic latitude (radians) and height above the WGS84 ellipsoid (metres) of an ECEF point, to the millimetre (Bowring).
+ * @example
+ * // no-check
+ * // const { latitude, height } = geodeticLatitudeAndHeight(earthCenteredPoint) // radians, metres
+ */
 export const geodeticLatitudeAndHeight = (point: Vector3): { latitude: number; height: number } => {
   const { latitude, heightMeters } = earthCenteredToGeodetic(point.x, point.y, point.z, scratchGeodetic)
   return { latitude, height: heightMeters }

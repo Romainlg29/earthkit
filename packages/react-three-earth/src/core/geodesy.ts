@@ -32,7 +32,12 @@ export interface GeodeticRadians {
 /**
  * Great-circle distance between two `[longitudeDegrees, latitudeDegrees]` positions, in metres, on a sphere of
  * `EARTH_MEAN_RADIUS_METERS` by the haversine formula: within about 0.5 % of the WGS84 geodesic. Allocates nothing.
- * @example greatCircleDistanceMeters([2.35, 48.86], [-0.13, 51.51])
+ * @example
+ * ```ts
+ * import { greatCircleDistanceMeters } from '@earthkit/globe/geodesy'
+ *
+ * const parisToLondonMeters = greatCircleDistanceMeters([2.35, 48.86], [-0.13, 51.51])
+ * ```
  */
 export const greatCircleDistanceMeters = (from: Readonly<GeographicTuple>, to: Readonly<GeographicTuple>): number => {
   const fromLatitude = from[1] * RADIANS_PER_DEGREE

@@ -12,9 +12,6 @@
     "promise",
     "vitest"
   ],
-  // eslint-plugin-jsdoc's require-jsdoc and require-example, which oxlint's own jsdoc plugin lacks. jsPlugins is alpha: the
-  // version is pinned in package.json. The alias differs from "jsdoc" because that name is oxlint's built-in plugin.
-  "jsPlugins": [{ "name": "jsdoc-js", "specifier": "eslint-plugin-jsdoc" }],
   "categories": {
     "correctness": "error",
     "suspicious": "error",
@@ -217,8 +214,44 @@
       "files": ["packages/react-three-earth/src/react/AttributionControl.tsx"],
       "rules": { "react/no-array-index-key": "off" }
     },
-    // Every export of these files has JSDoc, and every function, class and component an @example (`pnpm validate:examples`
-    // typechecks the fenced ones). An export outside the package's entry points says `@internal` instead of an example.
+    {
+      // Every export of these packages carries JSDoc, and every exported function, class and component an @example (class members need neither) (the documentation PRs add the rest of the packages)
+      "files": [
+        "packages/water/src/**",
+        "packages/boats/src/**",
+        "packages/clouds/src/**",
+        "packages/scatter/src/**",
+        "packages/weather/src/**",
+        "packages/terrain-style/src/**",
+        "packages/postprocessing/src/**",
+        "packages/baked-atmosphere/src/**"
+      ],
+      "jsPlugins": [{ "name": "jsdoc-js", "specifier": "eslint-plugin-jsdoc" }],
+      "rules": {
+        "jsdoc-js/require-jsdoc": [
+          "error",
+          {
+            "publicOnly": { "esm": true },
+            "require": { "FunctionDeclaration": true, "ClassDeclaration": true, "ArrowFunctionExpression": true, "FunctionExpression": true },
+            "contexts": ["TSInterfaceDeclaration", "TSTypeAliasDeclaration", "TSEnumDeclaration", "ExportNamedDeclaration > VariableDeclaration"]
+          }
+        ],
+        "jsdoc-js/require-example": [
+          "error",
+          {
+            "contexts": [
+              "ExportNamedDeclaration > FunctionDeclaration",
+              "ExportNamedDeclaration > ClassDeclaration",
+              "ExportNamedDeclaration > VariableDeclaration > VariableDeclarator > ArrowFunctionExpression"
+            ],
+            "checkConstructors": false,
+            "exemptNoArguments": false
+          }
+        ]
+      }
+    },
+    // Every export of these files has JSDoc, and every function, class and component an @example (`pnpm check:examples`
+    // typechecks them). An export outside the package's entry points says `@internal` instead of an example.
     // Each documentation PR adds its package's files here: the files an entry point exports from, as the reference lists.
     {
       "files": [
@@ -279,6 +312,7 @@
         "packages/react-three-earth/src/vector/worker/types.ts",
         "packages/react-three-earth/src/view/webMercator.ts"
       ],
+      "jsPlugins": [{ "name": "jsdoc-js", "specifier": "eslint-plugin-jsdoc" }],
       "rules": {
         "jsdoc-js/require-jsdoc": [
           "error",

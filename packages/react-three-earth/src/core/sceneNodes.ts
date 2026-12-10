@@ -139,7 +139,18 @@ export const depthFromViewZ = Fn(([viewZ]: [Node<'float'>], builder: { renderer:
  * The light an object emits on the flat map so it keeps its colour there: `color × morph ×
  * view.flatMapLuminance`, as flat terrain does. On the map the atmosphere's sun fades out, so a lit object
  * would turn dark; use this as the material's `emissiveNode` (or add it to yours).
- * @example material.emissiveNode = createFlatMapEmissionNode(material.colorNode, earth.view)
+ * @example
+ * ```ts
+ * import { createFlatMapEmissionNode } from '@earthkit/globe/nodes'
+ * import type { Earth } from '@earthkit/globe'
+ * import { vec3 } from 'three/tsl'
+ * import { MeshStandardNodeMaterial } from 'three/webgpu'
+ *
+ * declare const earth: Earth
+ *
+ * const material = new MeshStandardNodeMaterial()
+ * material.emissiveNode = createFlatMapEmissionNode(vec3(0.2, 0.4, 0.8), earth.view)
+ * ```
  */
 export const createFlatMapEmissionNode = (colorNode: Node, view: ViewMorph): Node<'vec3'> => {
   const emission = uniform(0).onRenderUpdate(() => view.morph * view.flatMapLuminance)

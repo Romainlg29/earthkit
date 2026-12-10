@@ -4,6 +4,7 @@ import type { Node, UniformNode } from 'three/webgpu'
 
 import { ScreenEffect, type ScreenEffectOptions } from '../ScreenEffect.js'
 
+/** What a `ColorGrading` can change while it runs (`setSettings`); a setting left out keeps its value. */
 export interface ColorGradingSettings {
   /** Scales the brightness: 1 leaves it, 1.1 is 10 % brighter. Default: 1. */
   brightness?: number
@@ -13,6 +14,9 @@ export interface ColorGradingSettings {
   saturation?: number
 }
 
+/**
+ * The options of a `ColorGrading`: its settings, and the name, order and `active` every screen effect takes.
+ */
 export interface ColorGradingOptions extends ScreenEffectOptions, ColorGradingSettings {}
 
 /** The settings a `ColorGrading` starts from: the picture as it is. */
@@ -24,6 +28,8 @@ export const COLOR_GRADING_DEFAULTS: Readonly<Required<ColorGradingSettings>> = 
  * the pass (at 1, 1, 1 the picture is left as it is).
  *
  * @example
+ * import { ColorGrading } from '@earthkit/postprocessing'
+ *
  * earth.addPlugin(new ColorGrading({ contrast: 1.05, saturation: 1.15 }))
  */
 export class ColorGrading extends ScreenEffect {

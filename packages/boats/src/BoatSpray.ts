@@ -62,6 +62,38 @@ const launch: SprayLaunch = { east: 0, north: 0, up: 0, velocityEast: 0, velocit
  * it is lit round by the sun like the boat for two triangles, its edge soft and broken into drops by noise, and glows with
  * the sunlight the drops scatter forward (`BOAT_SPRAY_FORWARD_SCATTERING`) when it is against the sun. It lies in an
  * east-north-up frame laid near the boat (`Anchor`) and laid again under it when it has gone far.
+ *
+ * @example
+ * import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe/plugin'
+ * import { BoatSpray, type BoatSprayInput } from '@earthkit/boats'
+ *
+ * // A `Boat` makes its own spray; build one directly to draw spray without a boat.
+ * const input: BoatSprayInput = {
+ *   longitudeDegrees: 0.19,
+ *   latitudeDegrees: 49.7,
+ *   headingDegrees: 90,
+ *   speedMetersPerSecond: 8,
+ *   heightMeters: 0,
+ *   pitchRadians: 0,
+ *   floating: true,
+ *   shape: { lengthMeters: 12, beamMeters: 4, draftMeters: 0.6, blockCoefficient: 0.5 },
+ *   windDirectionDegrees: 270,
+ *   windSpeedMetersPerSecond: 6,
+ *   cloudCover: 0.2,
+ * }
+ * const spray = new BoatSpray(256, 7)
+ * const plugin: EarthPlugin = {
+ *   name: 'spray',
+ *   apiVersion: PLUGIN_API_VERSION,
+ *   install: context => {
+ *     context.addObject(spray.install(context.earth, input))
+ *     context.onUpdate(({ deltaSeconds }) => {
+ *       spray.update(deltaSeconds, input, context.earth)
+ *       return spray.particles.count > 0
+ *     })
+ *   },
+ * }
+ * earth.addPlugin(plugin)
  */
 export class BoatSpray {
   readonly particles: SprayParticles

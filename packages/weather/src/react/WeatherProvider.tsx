@@ -25,27 +25,35 @@ export interface WeatherProviderProps extends WeatherSettings {
  * `<WeatherClouds>` is mounted, so an overcast darkens the sky. Cloud cover and wind change live (uniforms only). Throws, stating
  * the fix, on a setting out of range. Read it with `useWeather`.
  *
- * ```tsx
- * <EarthProvider>
- *   <Canvas>
- *     <Earth>
- *       <WeatherProvider preset="storm" visibilityMeters={8000}>
- *         <RenderPipeline>
- *           <Atmosphere />
- *           <Precipitation />
- *         </RenderPipeline>
- *         <Clouds>
- *           <CloudShadows />
- *           <WeatherClouds />
- *         </Clouds>
- *         <Water preset="open-ocean">
- *           <WeatherWater />
- *         </Water>
- *       </WeatherProvider>
- *     </Earth>
- *   </Canvas>
- * </EarthProvider>
- * ```
+ * @example
+ * import { CloudShadows, Clouds } from '@earthkit/clouds/react'
+ * import { Atmosphere, Earth, EarthProvider, RenderPipeline } from '@earthkit/globe/react'
+ * import { Water } from '@earthkit/water/react'
+ * import { Precipitation } from '@earthkit/weather/effects/react'
+ * import { WeatherClouds, WeatherProvider, WeatherWater } from '@earthkit/weather/react'
+ * import { Canvas } from '@react-three/fiber'
+ *
+ * const View = () => (
+ *   <EarthProvider>
+ *     <Canvas>
+ *       <Earth>
+ *         <WeatherProvider preset="storm" visibilityMeters={8000}>
+ *           <RenderPipeline>
+ *             <Atmosphere />
+ *             <Precipitation />
+ *           </RenderPipeline>
+ *           <Clouds>
+ *             <CloudShadows />
+ *             <WeatherClouds />
+ *           </Clouds>
+ *           <Water preset="open-ocean">
+ *             <WeatherWater />
+ *           </Water>
+ *         </WeatherProvider>
+ *       </Earth>
+ *     </Canvas>
+ *   </EarthProvider>
+ * )
  */
 export const WeatherProvider = ({ atmosphereOverrides, children, ...settings }: WeatherProviderProps) => {
   const stableSettings = useStableValue<WeatherSettings>(settings)
@@ -112,7 +120,12 @@ export interface WeatherStoreState {
  * The weather of the nearest `<WeatherProvider>`: with a selector, a value of `{ state, instance }` that renders again when the
  * weather changes; without one, the vanilla `Weather`. Change the weather through the provider's props.
  * @example
- * const visibilityMeters = useWeather(weather => weather.state.visibilityMeters)
+ * import { useWeather } from '@earthkit/weather/react'
+ *
+ * const VisibilityLabel = () => {
+ *   const visibilityMeters = useWeather(weather => weather.state.visibilityMeters)
+ *   return <span>{visibilityMeters} metres</span>
+ * }
  */
 export const useWeather: {
   (): Weather

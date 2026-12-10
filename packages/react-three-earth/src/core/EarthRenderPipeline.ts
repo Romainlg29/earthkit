@@ -132,6 +132,19 @@ const COMPOSITE_COMPILATION_LIMIT_MILLISECONDS = 10_000
  * one to their own pipeline.
  *
  * @example
+ * ```ts
+ * import { EarthRenderPipeline } from '@earthkit/globe/rendering'
+ * import type { Atmosphere, Earth } from '@earthkit/globe'
+ * import type { PerspectiveCamera, Scene } from 'three'
+ * import { pass } from 'three/tsl'
+ * import { RenderPipeline, type WebGPURenderer } from 'three/webgpu'
+ *
+ * declare const earth: Earth
+ * declare const atmosphere: Atmosphere
+ * declare const renderer: WebGPURenderer
+ * declare const scene: Scene
+ * declare const camera: PerspectiveCamera
+ *
  * const renderPipeline = new RenderPipeline(renderer)
  * const earthPipeline = new EarthRenderPipeline(earth, { atmosphere })
  * earthPipeline.attach(renderPipeline, pass(scene, camera), camera)
@@ -139,6 +152,7 @@ const COMPOSITE_COMPILATION_LIMIT_MILLISECONDS = 10_000
  *   earth.update(camera, renderer)
  *   renderPipeline.render()
  * })
+ * ```
  */
 export class EarthRenderPipeline {
   readonly earth: Earth

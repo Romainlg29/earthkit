@@ -25,6 +25,10 @@ export const WAVE_CHOPPINESS = 1
  * Choppiness from the wind: linear theory's 1 in a breeze, rising to 1.3 by a gale (20 m/s), as a steep, young wind sea's
  * crests sharpen and its troughs flatten beyond what a sum of sines draws (the second-order, Stokes-like part).
  * Bounded below where the surface would fold over itself.
+ * @example
+ * import { choppinessForWind } from '@earthkit/water/physics'
+ *
+ * const choppiness = choppinessForWind(12)
  */
 export const choppinessForWind = (windSpeedMetersPerSecond: number): number => {
   return WAVE_CHOPPINESS + 0.3 * Math.min(Math.max((windSpeedMetersPerSecond - 8) / 12, 0), 1)
@@ -33,6 +37,11 @@ export const choppinessForWind = (windSpeedMetersPerSecond: number): number => {
 /**
  * The standard score whose lower tail holds `coverage` of a normal distribution (Φ⁻¹), to about 1e-9 (Acklam's rational
  * approximation). -8 for no coverage at all, so nothing passes it.
+ * @example
+ * import { inverseStandardNormal } from '@earthkit/water/physics'
+ *
+ * // The score that 2 % of a normal distribution lies below.
+ * const score = inverseStandardNormal(0.02)
  */
 export const inverseStandardNormal = (coverage: number): number => {
   if (!(coverage > 0)) return -8
@@ -80,6 +89,11 @@ export const WAVE_BUBBLE_SPREAD_SHARE = 0.015
  * The simulation step the foam takes over `deltaSeconds` of the waves' clock, seconds: none on the first frame or when the
  * clock jumps back (the foam then is not this sea's), and at most a second (a tab hidden for a minute fades and moves
  * its foam by a second's worth, not all at once).
+ * @example
+ * import { foamStepSeconds } from '@earthkit/water/physics'
+ *
+ * // A tab hidden for a minute still steps the foam by one second at most.
+ * const step = foamStepSeconds(60)
  */
 export const foamStepSeconds = (deltaSeconds: number | null): number => {
   if (deltaSeconds === null || !(deltaSeconds >= 0)) return 0
@@ -92,6 +106,11 @@ export const foamStepSeconds = (deltaSeconds: number | null): number => {
  * resampling's own spread is taken off it per cascade (`foamResampledDiffusionWeight`). At most 1/2, where the kernel
  * still has no negative weight and, after the bilinear resampling, damps every wavelength: reached for steps of
  * lifetime / spread² seconds and longer (0.61 s for the foam and 0.20 s for the bubbles at 256 texels).
+ * @example
+ * import { foamDiffusionWeight } from '@earthkit/water/physics'
+ *
+ * // Spread foam by 2 texels over its 4 s lifetime, in a 1/60 s step.
+ * const weight = foamDiffusionWeight(2, 4, 1 / 60)
  */
 export const foamDiffusionWeight = (spreadTexels: number, lifetimeSeconds: number, stepSeconds: number): number => {
   return Math.min((spreadTexels * spreadTexels * stepSeconds) / (2 * lifetimeSeconds), 0.5)
@@ -100,6 +119,10 @@ export const foamDiffusionWeight = (spreadTexels: number, lifetimeSeconds: numbe
 /**
  * Where a cascade's back-trace lands between texels along one axis, 0 to 1: the drift is the same everywhere in a cascade,
  * so every texel traces back to the same fraction past a texel, `-offsetTexels` past a whole number.
+ * @example
+ * import { foamTraceFraction } from '@earthkit/water/physics'
+ *
+ * const fraction = foamTraceFraction(0.3)
  */
 export const foamTraceFraction = (offsetTexels: number): number => {
   return -offsetTexels - Math.floor(-offsetTexels)
@@ -112,6 +135,11 @@ export const foamTraceFraction = (offsetTexels: number): number => {
  * resampling's variance; where the resampling alone exceeds it (a target smaller than fraction × (1 - fraction) / 2,
  * as for the finer cascades' foam at 10 m/s), no blur is added and the foam spreads by the resampling alone, a little
  * more than the target, by an amount that depends on the frame rate.
+ * @example
+ * import { foamDiffusionWeight, foamResampledDiffusionWeight, foamTraceFraction } from '@earthkit/water/physics'
+ *
+ * const target = foamDiffusionWeight(2, 4, 1 / 60)
+ * const blur = foamResampledDiffusionWeight(target, foamTraceFraction(0.3))
  */
 export const foamResampledDiffusionWeight = (targetWeight: number, fraction: number): number => {
   return Math.max(targetWeight - (fraction * (1 - fraction)) / 2, 0)
@@ -127,6 +155,15 @@ export interface FoamArithmetic<T> {
  * The weights of the four texels from one before to two after the traced position's own, along one axis: bilinear
  * interpolation at `fraction` (0 to 1) past the texel, blurred by the diffusion's [w, 1 - 2w, w] (`foamDiffusionWeight`).
  * They sum to 1, so the foam keeps its amount, and their mean lies at `fraction`, so it moves by exactly the back-trace.
+ * @example
+ * import { foamGatherWeights } from '@earthkit/water/physics'
+ *
+ * const numbers = {
+ *   add: (value: number, other: number) => value + other,
+ *   multiply: (value: number, other: number) => value * other,
+ * }
+ * // The four texels' weights sum to 1.
+ * const weights = foamGatherWeights(0.3, 0.1, numbers)
  */
 export const foamGatherWeights = <T>(fraction: T, weight: T, arithmetic: FoamArithmetic<T>): [T, T, T, T] => {
   const { add, multiply } = arithmetic

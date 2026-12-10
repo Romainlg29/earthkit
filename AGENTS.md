@@ -103,7 +103,7 @@ pnpm lint        # oxlint, type-aware, zero warnings; `pnpm lint --fix` applies 
 pnpm duplication && pnpm dead-code   # jscpd and knip: fail on a finding the baselines (.jscpd-baseline.json, .knip-baseline.json) do not hold
 pnpm test        # about 10 s; `pnpm test:changed` runs only the unit tests the branch's changes reach
 pnpm -r --if-present validate:skills
-pnpm validate:examples   # every fenced @example in the JSDoc typechecks
+pnpm -r --if-present check:examples   # every @example in the JSDoc typechecks (a package with the script)
 pnpm build
 pnpm dev &   # then:
 xvfb-run -a node apps/playground/tests/run.mjs && node apps/playground/tests/assert-results.mjs

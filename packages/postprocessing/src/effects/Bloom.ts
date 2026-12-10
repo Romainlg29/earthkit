@@ -5,6 +5,7 @@ import type { Node, UniformNode } from 'three/webgpu'
 
 import { ScreenEffect, type ScreenEffectOptions } from '../ScreenEffect.js'
 
+/** What a `Bloom` can change while it runs (`setSettings`); a setting left out keeps its value. */
 export interface BloomSettings {
   /** How much light the glow adds: 0 none, 1 as much as the bright pixels themselves. Default: 0.3. */
   strength?: number
@@ -17,6 +18,9 @@ export interface BloomSettings {
   threshold?: number
 }
 
+/**
+ * The options of a `Bloom`: its settings, and the name, order and `active` every screen effect takes.
+ */
 export interface BloomOptions extends ScreenEffectOptions, BloomSettings {}
 
 /** The settings a `Bloom` starts from. */
@@ -29,6 +33,8 @@ export const BLOOM_DEFAULTS: Readonly<Required<BloomSettings>> = { strength: 0.3
  * them rebuilds nothing, except a strength reaching or leaving 0, which adds or drops the pass.
  *
  * @example
+ * import { Bloom } from '@earthkit/postprocessing'
+ *
  * earth.addPlugin(new Bloom({ strength: 0.4 }))
  */
 export class Bloom extends ScreenEffect {

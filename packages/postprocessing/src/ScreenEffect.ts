@@ -53,6 +53,11 @@ export interface ScreenEffectInspection {
  * app or from another package, and remove them at any time.
  *
  * @example
+ * import type { RenderPassInputs } from '@earthkit/globe/plugin'
+ * import { ScreenEffect, type ScreenEffectOptions } from '@earthkit/postprocessing'
+ * import { Color } from 'three'
+ * import { uniform, vec4 } from 'three/tsl'
+ *
  * class Underwater extends ScreenEffect {
  *   readonly tint = uniform(new Color('#2a6f8f'))
  *   constructor(options: ScreenEffectOptions = {}) {

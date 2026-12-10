@@ -144,7 +144,11 @@ export const getSunDirectionECEF = (date: Date, target = new Vector3()): Vector3
 /**
  * Geographic point where the sun is at the zenith, as `[longitudeDegrees, latitudeDegrees]` (geocentric latitude, which is the declination).
  * @example
+ * ```ts
+ * import { getSubsolarPoint } from '@earthkit/globe/atmosphere'
+ *
  * const [longitudeDegrees, latitudeDegrees] = getSubsolarPoint(new Date())
+ * ```
  */
 export const getSubsolarPoint = (date: Date): [longitudeDegrees: number, latitudeDegrees: number] => {
   const direction = getSunDirectionECEF(date)

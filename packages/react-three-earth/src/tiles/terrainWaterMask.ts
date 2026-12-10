@@ -68,7 +68,15 @@ const elevationWater = clamp(
  * terrain source: the tiles' water mask for `QuantizedMeshSource` (the `watermask` extension, when the server has
  * it), heights at or below `seaLevelMeters` for `RasterDemSource`; 0 where the source gives none. For terrain
  * materials (`material`), as `terrainElevationMeters`.
- * @example material.colorNode = mix(landColor, waterColor, terrainWaterMask)
+ * @example
+ * ```ts
+ * import { terrainWaterMask } from '@earthkit/globe/nodes'
+ * import { color, mix } from 'three/tsl'
+ * import { MeshStandardNodeMaterial } from 'three/webgpu'
+ *
+ * const material = new MeshStandardNodeMaterial()
+ * material.colorNode = mix(color('#6b8f4e'), color('#1f5f8b'), terrainWaterMask)
+ * ```
  */
 export const terrainWaterMask: Node<'float'> = select(
   modeUniform.equal(WaterMaskMode.Texture),

@@ -10,7 +10,14 @@ import type { FeatureState, GeoJsonSourceQuery, ResourceAnswer, ResourceKind, Re
 /**
  * Rewrites a request before it is made: another URL, extra headers (on top of `requestHeaders`). Return nothing to
  * keep it as it is. Runs on the main thread, for the style, TileJSON, tiles, glyphs and sprites.
- * @example (url, kind) => (kind === 'Tile' ? { headers: { Authorization: `Bearer ${token}` } } : undefined)
+ * @example
+ * ```ts
+ * import type { TransformRequest } from '@earthkit/globe/vector'
+ *
+ * declare const token: string
+ *
+ * const transformRequest: TransformRequest = (url, kind) => (kind === 'Tile' ? { headers: { Authorization: `Bearer ${token}` } } : undefined)
+ * ```
  */
 export type TransformRequest = (url: string, kind: ResourceKind) => { url?: string; headers?: Record<string, string> } | undefined | void
 

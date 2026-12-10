@@ -27,7 +27,11 @@ export type {
  * The `type` of every built-in MapLibre layer.
  *
  * @example
+ * ```ts
+ * import type { StyleLayerType } from '@earthkit/globe/vector'
+ *
  * const type: StyleLayerType = 'fill-extrusion'
+ * ```
  */
 export type StyleLayerType = LayerSpecification['type']
 
@@ -35,8 +39,12 @@ export type StyleLayerType = LayerSpecification['type']
  * A MapLibre filter, legacy or expression, typed from the style-spec.
  *
  * @example
+ * ```ts
+ * import type { StyleFilter } from '@earthkit/globe/vector'
+ *
  * const hasName: StyleFilter = ['has', 'name']
  * const cities: StyleFilter = ['==', ['get', 'class'], 'city']
+ * ```
  */
 export type StyleFilter = FilterSpecification
 
@@ -44,7 +52,11 @@ export type StyleFilter = FilterSpecification
  * The `paint` of a layer type, with the style-spec's names and value types, so `'fill-colour'` is an error and `'fill-opacity'` takes a number or an expression.
  *
  * @example
+ * ```ts
+ * import type { StyleLayerPaint } from '@earthkit/globe/vector'
+ *
  * const paint: StyleLayerPaint<'fill'> = { 'fill-color': '#f80', 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 4, 0, 8, 1] }
+ * ```
  */
 export type StyleLayerPaint<Type extends StyleLayerType> = NonNullable<Extract<LayerSpecification, { type: Type }> extends { paint?: infer Paint } ? Paint : never>
 
@@ -52,7 +64,11 @@ export type StyleLayerPaint<Type extends StyleLayerType> = NonNullable<Extract<L
  * The `layout` of a layer type, with the style-spec's names and value types.
  *
  * @example
+ * ```ts
+ * import type { StyleLayerLayout } from '@earthkit/globe/vector'
+ *
  * const layout: StyleLayerLayout<'line'> = { 'line-join': 'round', 'line-cap': 'round' }
+ * ```
  */
 export type StyleLayerLayout<Type extends StyleLayerType> = NonNullable<Extract<LayerSpecification, { type: Type }> extends { layout?: infer Layout } ? Layout : never>
 
@@ -60,7 +76,11 @@ export type StyleLayerLayout<Type extends StyleLayerType> = NonNullable<Extract<
  * A value of a custom layer's property: a literal or an expression.
  *
  * @example
+ * ```ts
+ * import type { CustomStyleValue } from '@earthkit/globe/vector'
+ *
  * const width: CustomStyleValue = ['interpolate', ['linear'], ['zoom'], 4, 2, 12, 8]
+ * ```
  */
 export type CustomStyleValue = DataDrivenPropertyValueSpecification<string | number | boolean | number[] | string[]>
 
@@ -68,7 +88,11 @@ export type CustomStyleValue = DataDrivenPropertyValueSpecification<string | num
  * The properties of a layer type the app registered (`StyleLayerTypeRegistry`), by their full names.
  *
  * @example
+ * ```ts
+ * import type { CustomStyleProperties } from '@earthkit/globe/vector'
+ *
  * const paint: CustomStyleProperties = { 'striped-fill-color': '#3b82f6', 'striped-fill-stripe-width-pixels': 6 }
+ * ```
  */
 export type CustomStyleProperties = { [property: string]: CustomStyleValue | undefined }
 
@@ -77,7 +101,11 @@ export type CustomStyleProperties = { [property: string]: CustomStyleValue | und
  * `getPaintProperty` returns. For a typed value of one property, index `StyleLayerPaint<'fill'>`.
  *
  * @example
+ * ```ts
+ * import type { StylePropertyValue } from '@earthkit/globe/vector'
+ *
  * const color: StylePropertyValue = ['get', 'color']
+ * ```
  */
 export type StylePropertyValue = NonNullable<AllPaintProperties[keyof AllPaintProperties] | AllLayoutProperties[keyof AllLayoutProperties] | CustomStyleValue>
 
@@ -85,6 +113,8 @@ export type StylePropertyValue = NonNullable<AllPaintProperties[keyof AllPaintPr
  * Property names and values as a bag, for code that diffs two layers whatever their type.
  *
  * @example
- * const bag: StylePropertyBag = { 'fill-color': '#f80' }
+ * ```ts
+ * const bag = { 'fill-color': '#f80' }
+ * ```
  */
 export type StylePropertyBag = { [property: string]: StylePropertyValue | undefined }

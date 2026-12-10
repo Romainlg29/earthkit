@@ -35,6 +35,13 @@ export interface GroundTintUniforms {
   fadeEnd: Node<'float'> & { value: number }
 }
 
+/**
+ * Internal: the uniforms of a ground tint, all off (opacity 0) until `Scatter` sets them from its settings.
+ * @example
+ * // no-check
+ * const uniforms = createGroundTintUniforms()
+ * uniforms.opacity.value = 0.6
+ */
 export const createGroundTintUniforms = (): GroundTintUniforms => {
   return {
     color: uniform(new Color()) as unknown as GroundTintUniforms['color'],
@@ -107,9 +114,12 @@ const patchWeightNode = (longitude: Node<'float'>, latitude: Node<'float'>, unif
 }
 
 /**
- * A terrain shading tinting the ground where a scatter's objects would stand, past the distances where they thin out:
+ * Internal: a terrain shading tinting the ground where a scatter's objects would stand, past the distances where they thin out:
  * the procedural patches, the slope and elevation limits and the density, faded in from `fadeStart` to `fadeEnd`, so
  * woods still read as woods to the horizon. Off on the flat map (the patches are measured on the globe).
+ * @example
+ * // no-check
+ * const removeTint = context.registerTerrainShading(createGroundTintShading('trees:ground-tint', createGroundTintUniforms()))
  */
 export const createGroundTintShading = (name: string, uniforms: GroundTintUniforms): TerrainShadingDefinition => {
   return {

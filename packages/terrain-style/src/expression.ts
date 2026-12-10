@@ -16,11 +16,17 @@ export type TerrainExpression = number | string | boolean | readonly TerrainExpr
  * - `['water']`: 1 on sea and lakes, 0 on land, between along coasts (`terrainWaterMask`: from the terrain source).
  */
 export const TERRAIN_INPUTS = ['elevation', 'slope', 'slope-percent', 'aspect', 'water'] as const
+/**
+ * One of the inputs an expression reads per pixel (`TERRAIN_INPUTS`).
+ */
 export type TerrainInput = (typeof TERRAIN_INPUTS)[number]
 
 /** Values of the inputs, for `evaluateTerrainExpression`. */
 export type TerrainInputValues = Readonly<Record<TerrainInput, number>>
 
+/**
+ * The type an expression gives: a number, an sRGB colour or a boolean.
+ */
 export type TerrainValueType = 'number' | 'color' | 'boolean'
 
 /** An sRGB colour, each channel from 0 to 1. */
@@ -220,6 +226,12 @@ const parseAt = (expression: TerrainExpression, path: string): TerrainExpression
 /**
  * Parses and type-checks an expression. Throws, stating the fix, on an unknown operator, a wrong argument count or
  * type, stops that do not increase, or a string that is not a colour. `expectedType` is the type the result must have.
+ *
+ * @example
+ * import { parseTerrainExpression } from '@earthkit/terrain-style'
+ *
+ * const node = parseTerrainExpression(['interpolate', ['linear'], ['elevation'], 0, '#4f7f45', 2000, '#c4ad7e'])
+ * console.log(node.type)
  */
 export const parseTerrainExpression = (expression: TerrainExpression, expectedType: 'number' | 'color' = 'color'): TerrainExpressionNode => {
   const node = parseAt(expression, '')
@@ -229,7 +241,15 @@ export const parseTerrainExpression = (expression: TerrainExpression, expectedTy
   return node
 }
 
-/** Where `x` lies between two interpolation stops: 0 at `low`, 1 at `high`, as MapLibre computes it. */
+/**
+ * Where `x` lies between two interpolation stops: 0 at `low`, 1 at `high`, as MapLibre computes it.
+ *
+ * @example
+ * import { interpolationFactor } from '@earthkit/terrain-style'
+ *
+ * // Halfway between stops at 0 m and 2000 m on a linear ramp.
+ * const factor = interpolationFactor(1000, 0, 2000, 1)
+ */
 export const interpolationFactor = (x: number, low: number, high: number, exponentialBase: number): number => {
   const difference = high - low
   const progress = x - low
@@ -347,6 +367,11 @@ const evaluateNode = (node: TerrainExpressionNode, inputs: TerrainInputValues): 
 /**
  * The value of an expression at given inputs, on the CPU, exactly as the terrain shader computes it: for legends,
  * tooltips ("what colour is 2500 m at 35°?") and tests. Colours come back as sRGB channels from 0 to 1.
+ *
+ * @example
+ * import { evaluateTerrainExpression } from '@earthkit/terrain-style'
+ *
+ * const color = evaluateTerrainExpression(['interpolate', ['linear'], ['elevation'], 0, '#4f7f45', 2000, '#c4ad7e'], { elevation: 1000 })
  */
 export const evaluateTerrainExpression = (expression: TerrainExpression | TerrainExpressionNode, inputs: Partial<TerrainInputValues>): number | boolean | TerrainColor => {
   const node = isParsedTerrainExpression(expression) ? expression : parseAt(expression, '')
@@ -354,6 +379,13 @@ export const evaluateTerrainExpression = (expression: TerrainExpression | Terrai
   return evaluateNode(node, values)
 }
 
+/**
+ * Internal: whether an expression is already parsed (a `TerrainExpressionNode`) rather than a raw array or string, so it is not parsed twice.
+ *
+ * @example
+ * // no-check
+ * if (isParsedTerrainExpression(expression)) console.log(expression.type)
+ */
 export const isParsedTerrainExpression = (expression: TerrainExpression | TerrainExpressionNode): expression is TerrainExpressionNode => {
   return typeof expression === 'object' && expression !== null && !Array.isArray(expression) && 'kind' in expression
 }

@@ -28,9 +28,16 @@ export interface ScatterGroundTintProps {
  * Tints the ground where the enclosing `<Scatter>`'s objects would stand, past the distances they thin out at, so woods
  * still read as woods out to the horizon. On while mounted; procedural patches only (not with a density map or a surface).
  * @example
- * <Scatter name="trees" geometry={treeGeometry}>
- *   <ScatterGroundTint color="#1d3b22" opacity={0.6} />
- * </Scatter>
+ * import { Scatter, ScatterGroundTint } from '@earthkit/scatter/react'
+ * import { ConeGeometry } from 'three'
+ *
+ * const treeGeometry = new ConeGeometry(2, 8, 6).translate(0, 4, 0)
+ *
+ * export const Woods = () => (
+ *   <Scatter name="trees" geometry={treeGeometry}>
+ *     <ScatterGroundTint color="#1d3b22" opacity={0.6} />
+ *   </Scatter>
+ * )
  */
 export const ScatterGroundTint = ({ color, opacity = 0.6 }: ScatterGroundTintProps): null => {
   useScatterPart('ScatterGroundTint', { groundTint: color, groundTintOpacity: opacity }, { groundTint: null, groundTintOpacity: 0.6 })
@@ -51,9 +58,16 @@ export interface ScatterContactShadowProps {
  * Draws a soft dark disc on the ground under each of the enclosing `<Scatter>`'s objects, so they stand on the ground
  * instead of floating over it. On while mounted; mounting it adds one cheap draw per tile.
  * @example
- * <Scatter name="trees" geometry={treeGeometry}>
- *   <ScatterContactShadow opacity={0.7} radius={1.2} />
- * </Scatter>
+ * import { Scatter, ScatterContactShadow } from '@earthkit/scatter/react'
+ * import { ConeGeometry } from 'three'
+ *
+ * const treeGeometry = new ConeGeometry(2, 8, 6).translate(0, 4, 0)
+ *
+ * export const Woods = () => (
+ *   <Scatter name="trees" geometry={treeGeometry}>
+ *     <ScatterContactShadow opacity={0.7} radius={1.2} />
+ *   </Scatter>
+ * )
  */
 export const ScatterContactShadow = ({ opacity = 0.6, radius = 1, distanceMeters = 300 }: ScatterContactShadowProps): null => {
   useScatterPart(
@@ -78,9 +92,16 @@ export interface ScatterWindSwayProps {
  * Sways the enclosing `<Scatter>`'s objects in gusts that roll downwind (a vertex shear, so the bases stay put).
  * On while mounted; while swaying objects are drawn the earth renders every frame.
  * @example
- * <Scatter name="trees" geometry={treeGeometry}>
- *   <ScatterWindSway degrees={3} directionDegrees={60} />
- * </Scatter>
+ * import { Scatter, ScatterWindSway } from '@earthkit/scatter/react'
+ * import { ConeGeometry } from 'three'
+ *
+ * const treeGeometry = new ConeGeometry(2, 8, 6).translate(0, 4, 0)
+ *
+ * export const Woods = () => (
+ *   <Scatter name="trees" geometry={treeGeometry}>
+ *     <ScatterWindSway degrees={3} directionDegrees={60} />
+ *   </Scatter>
+ * )
  */
 export const ScatterWindSway = ({ degrees = 3, directionDegrees = 90, frequencyHertz = 0.4 }: ScatterWindSwayProps): null => {
   useScatterPart(

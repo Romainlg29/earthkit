@@ -23,7 +23,11 @@ const scratchPosition = new Vector3()
  * that a cloud uncovered or moved leaves no trail. As in Horizon Zero Dawn's clouds (Schneider 2015) and takram's.
  *
  * Its value is the rebuilt clouds at the pixel, premultiplied: composite them over the scene. It owns two render
- * targets the size of the drawing buffer: dispose it with the pass.
+ * targets the size of the drawing buffer: dispose it with the pass. Internal.
+ *
+ * @example
+ * // no-check
+ * // Usage sketch: const rebuilt = new CloudTemporalNode(lowResolutionTexture, camera, frameOffsetNode, distanceOf)
  */
 export class CloudTemporalNode extends Node {
   static get type(): string {
@@ -171,7 +175,13 @@ export class CloudTemporalNode extends Node {
   }
 }
 
-/** Steps of the low-resolution rays' offset within their pixel, from -0.5 to 0.5: Halton (2, 3), eight frames long. */
+/**
+ * Internal: the low-resolution rays' offset within their pixel for a frame, from -0.5 to 0.5: Halton (2, 3), eight frames long.
+ *
+ * @example
+ * // no-check
+ * // Usage sketch: const offset = cloudFrameOffset(frameNumber)
+ */
 export const cloudFrameOffset = (frame: number, target = new Vector2()): Vector2 => {
   const index = (frame % 8) + 1
   return target.set(halton(index, 2) - 0.5, halton(index, 3) - 0.5)
