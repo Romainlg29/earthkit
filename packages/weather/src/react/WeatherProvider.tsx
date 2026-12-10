@@ -17,12 +17,10 @@ export interface WeatherProviderProps extends WeatherSettings {
 }
 
 /**
- * One weather for the clouds, the sea, the atmosphere and the rain or snow. Put it inside `<Earth>` (or around it, under
- * `<EarthProvider>`), with `<WeatherClouds>` inside `<Clouds>`, `<WeatherWater>` inside `<Water>`, and `<Precipitation>`,
- * `<Lightning>` and `<LensDroplets>` (`@earthkit/weather/effects/react`) anywhere below: they follow it, and a prop of their own
- * wins. The provider itself sets the atmosphere's haze live (the lookup textures load aside and swap in, no shader compiles, so change
- * `visibilityMeters` and `aerosol` on a slider's release, not on every step), its height fog, and its `sunOcclusion` while no
- * `<WeatherClouds>` is mounted, so an overcast darkens the sky. Cloud cover and wind change live (uniforms only). Throws, stating
+ * One weather for the clouds, the sea, the atmosphere and the rain or snow. Put it inside `<Earth>`, with `<WeatherClouds>` inside
+ * `<Clouds>`, `<WeatherWater>` inside `<Water>`, and `<Precipitation>`, `<Lightning>` and `<LensDroplets>` below: they follow it,
+ * and a prop of their own wins. Haze, height fog and `sunOcclusion` (while no `<WeatherClouds>` is mounted) are set live, but
+ * change `visibilityMeters` and `aerosol` on a slider's release, not every step. Cloud cover and wind change live. Throws, stating
  * the fix, on a setting out of range. Read it with `useWeather`.
  *
  * @example

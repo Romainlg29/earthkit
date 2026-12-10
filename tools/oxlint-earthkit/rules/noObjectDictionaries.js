@@ -6,6 +6,18 @@ const dictionaryType = /Record<\s*(?:string|symbol|number|PropertyKey)\b|\[\s*\w
 const isObjectCreateNull = node =>
   node?.type === 'CallExpression' && node.callee.type === 'MemberExpression' && node.callee.object.name === 'Object' && node.callee.property.name === 'create'
 
+/** Whether a declaration's type or initializer makes its object a dictionary: a Record or index signature, `{}`, or `Object.create(null)`. */
+const isDictionaryDeclaration = (sourceCode, annotation, init) =>
+  (annotation !== null &&
+    dictionaryType.test(
+      sourceCode
+        .getText(annotation.typeAnnotation ?? annotation)
+        .replaceAll(/\s+/g, ' ')
+        .trim(),
+    )) ||
+  (init?.type === 'ObjectExpression' && init.properties.length === 0 && annotation === null) ||
+  isObjectCreateNull(init)
+
 /** The name a member's object goes by: `table` for `table[key]`, `cache` for `this.cache[key]`. */
 const holderName = member => {
   const { object } = member
@@ -26,23 +38,10 @@ export const noObjectDictionaries = defineRule(
     const dictionaries = new Set()
     const uses = []
     const declare = (id, annotationOrNull, init) => {
-      const annotation = annotationOrNull ?? undefined
+      const annotation = annotationOrNull ?? null
       const name = id?.type === 'Identifier' ? id.name : id?.type === 'PrivateIdentifier' ? undefined : id?.name
 
-      if (name === undefined) return
-
-      const isDictionary =
-        (annotation !== undefined &&
-          dictionaryType.test(
-            sourceCode
-              .getText(annotation.typeAnnotation ?? annotation)
-              .replaceAll(/\s+/g, ' ')
-              .trim(),
-          )) ||
-        (init?.type === 'ObjectExpression' && init.properties.length === 0 && annotation === undefined) ||
-        isObjectCreateNull(init)
-
-      if (isDictionary) dictionaries.add(name)
+      if (name !== undefined && isDictionaryDeclaration(sourceCode, annotation, init)) dictionaries.add(name)
     }
     const use = (node, member) => {
       if (member.type === 'MemberExpression' && member.computed) uses.push({ node, name: holderName(member) })
@@ -55,10 +54,10 @@ export const noObjectDictionaries = defineRule(
           node.typeAnnotation &&
           /^(?:FunctionDeclaration|FunctionExpression|ArrowFunctionExpression|TSEmptyBodyFunctionExpression)$/.test(node.parent?.type)
         ) {
-          declare(node, node.typeAnnotation, undefined)
+          declare(node, node.typeAnnotation, null)
         }
       },
-      PropertyDefinition: node => declare(node.key, node.typeAnnotation, node.value ?? undefined),
+      PropertyDefinition: node => declare(node.key, node.typeAnnotation, node.value),
       AssignmentExpression: node => use(node, node.left),
       UnaryExpression: node => node.operator === 'delete' && use(node, node.argument),
       'Program:exit'() {

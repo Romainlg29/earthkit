@@ -42,11 +42,11 @@ export class PhotonProvider implements GeocoderService {
   async search(query: string, { signal, limit, language, proximity, bounds }: GeocoderSearchOptions): Promise<GeocoderResult[]> {
     const json = await this.fetch(
       buildUrl(this.options.url, 'api', {
-        q: query,
+        [QUERY_PARAMETER]: query,
         limit,
         lang: photonLanguage(language),
         lon: proximity?.[0],
-        lat: proximity?.[1],
+        [LATITUDE_PARAMETER]: proximity?.[1],
         bbox: boundsParameter(bounds),
         ...this.options.parameters,
       }),
@@ -58,7 +58,13 @@ export class PhotonProvider implements GeocoderService {
 
   async reverse([longitudeDegrees, latitudeDegrees]: GeographicTuple, { signal, limit, language }: GeocoderReverseOptions): Promise<GeocoderResult[]> {
     const json = await this.fetch(
-      buildUrl(this.options.url, 'reverse', { lon: longitudeDegrees, lat: latitudeDegrees, limit, lang: photonLanguage(language), ...this.options.parameters }),
+      buildUrl(this.options.url, 'reverse', {
+        lon: longitudeDegrees,
+        [LATITUDE_PARAMETER]: latitudeDegrees,
+        limit,
+        lang: photonLanguage(language),
+        ...this.options.parameters,
+      }),
       signal,
     )
 
@@ -105,6 +111,10 @@ export class PhotonProvider implements GeocoderService {
     ]
   }
 }
+
+/** Photon's query parameters that are too short or abbreviated to name directly. */
+const QUERY_PARAMETER = 'q'
+const LATITUDE_PARAMETER = 'lat'
 
 /**
  * The language Photon takes: the primary subtag only (`'fr-CH'` → `'fr'`). A server answers 400 for a language it was

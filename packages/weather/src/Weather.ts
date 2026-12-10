@@ -292,25 +292,35 @@ export const resolveWeatherState = (settings: WeatherSettings = {}): WeatherStat
   const state: WeatherState = {
     preset,
     cloudCover,
-    windSpeedMetersPerSecond: settings.windSpeedMetersPerSecond ?? values.windSpeedMetersPerSecond,
-    windDirectionDegrees: settings.windDirectionDegrees ?? values.windDirectionDegrees,
-    visibilityMeters: settings.visibilityMeters ?? values.visibilityMeters,
-    aerosol: settings.aerosol ?? values.aerosol,
-    cloudAltitudeMeters: settings.cloudAltitudeMeters ?? values.cloudAltitudeMeters,
-    cloudThicknessMeters: settings.cloudThicknessMeters ?? values.cloudThicknessMeters,
+    ...atmosphereStateOf(settings, values),
     cloudDensityScale: settings.cloudDensityScale ?? cloudDensityScaleForCover(cloudCover),
     precipitation,
     precipitationMillimetersPerHour: precipitationRate(precipitation, settings.precipitationMillimetersPerHour, values),
-    fogVisibilityMeters: settings.fogVisibilityMeters ?? values.fogVisibilityMeters,
-    fogAltitudeMeters: settings.fogAltitudeMeters ?? values.fogAltitudeMeters,
-    fogScaleHeightMeters: settings.fogScaleHeightMeters ?? values.fogScaleHeightMeters,
-    lightningFlashesPerMinute: settings.lightningFlashesPerMinute ?? values.lightningFlashesPerMinute,
+    ...fogAndLightningStateOf(settings, values),
   }
 
   validateWeatherState(state)
 
   return state
 }
+
+/** The wind, the haze and the clouds' heights: each the setting if given, else the preset's value. */
+const atmosphereStateOf = (settings: WeatherSettings, values: WeatherPresetValues) => ({
+  windSpeedMetersPerSecond: settings.windSpeedMetersPerSecond ?? values.windSpeedMetersPerSecond,
+  windDirectionDegrees: settings.windDirectionDegrees ?? values.windDirectionDegrees,
+  visibilityMeters: settings.visibilityMeters ?? values.visibilityMeters,
+  aerosol: settings.aerosol ?? values.aerosol,
+  cloudAltitudeMeters: settings.cloudAltitudeMeters ?? values.cloudAltitudeMeters,
+  cloudThicknessMeters: settings.cloudThicknessMeters ?? values.cloudThicknessMeters,
+})
+
+/** The height fog and the lightning: each the setting if given, else the preset's value. */
+const fogAndLightningStateOf = (settings: WeatherSettings, values: WeatherPresetValues) => ({
+  fogVisibilityMeters: settings.fogVisibilityMeters ?? values.fogVisibilityMeters,
+  fogAltitudeMeters: settings.fogAltitudeMeters ?? values.fogAltitudeMeters,
+  fogScaleHeightMeters: settings.fogScaleHeightMeters ?? values.fogScaleHeightMeters,
+  lightningFlashesPerMinute: settings.lightningFlashesPerMinute ?? values.lightningFlashesPerMinute,
+})
 
 /**
  * The clouds' settings for a weather: its cover, density and heights, and its wind at their height. The clouds drift east

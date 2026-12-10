@@ -56,12 +56,16 @@ export const Effect = ({ effect, active = true }: EffectProps) => {
  *   return null
  * }
  */
-export const useScreenEffect = <T extends ScreenEffect & { setSettings(settings: S): void }, S extends object, O extends S & { active?: boolean }>(
-  create: () => T,
-  defaults: Readonly<Required<S>>,
-  { active = true, ...settings }: O,
-  ref: Ref<T> | undefined,
-): T => {
+export const useScreenEffect = <
+  Effect extends ScreenEffect & { setSettings(settings: Settings): void },
+  Settings extends object,
+  Options extends Settings & { active?: boolean },
+>(
+  create: () => Effect,
+  defaults: Readonly<Required<Settings>>,
+  { active = true, ...settings }: Options,
+  ref: Ref<Effect> | undefined,
+): Effect => {
   useEarthRenderPipeline()
   const effect = useInstance(create, [])
 
@@ -73,7 +77,7 @@ export const useScreenEffect = <T extends ScreenEffect & { setSettings(settings:
   const key = JSON.stringify(settings)
 
   useLayoutEffect(() => {
-    effect.setSettings({ ...defaults, ...withoutUndefined(settings) } as S)
+    effect.setSettings({ ...defaults, ...withoutUndefined(settings) } as Settings)
   }, [effect, key])
   useImperativeHandle(ref, () => effect, [effect])
 

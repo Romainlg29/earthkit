@@ -34,7 +34,13 @@ const Places = () => {
   return (
     <Controls className="example-panel">
       {PLACES.map(place => (
-        <button key={place.name} type="button" onClick={() => camera.flyTo(place.view)}>
+        <button
+          key={place.name}
+          type="button"
+          onClick={() => {
+            void camera.flyTo(place.view)
+          }}
+        >
           {place.name}
         </button>
       ))}

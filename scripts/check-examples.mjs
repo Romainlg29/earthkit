@@ -1,7 +1,6 @@
-// Typechecks every `@example` block in a package's JSDoc against the workspace source, so a documented example cannot
-// drift from the API. Run from a package directory (`pnpm check:examples`). The block is the code, with or without a
-// fence; it imports what it uses. `earth` (an `Earth`) is declared for it unless the block declares its own. Only the first fence of a tag is checked. A block whose
-// first line is `// no-check` (or a fence marked `no-check`) is skipped.
+// Typechecks every `@example` block in a package's JSDoc against the workspace source (`pnpm check:examples`, run from a
+// package). A block imports what it uses; `earth` is declared unless it declares its own. A block whose first line is
+// `// no-check` (or whose fence is marked `no-check`) is skipped, and only the first fence of a tag is checked.
 import { spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -24,7 +23,7 @@ const sourceCandidates = (packageName, key) => {
 
   return candidates.map(candidate => join(base, candidate))
 }
-const paths = {}
+const paths = new Map()
 
 for (const entry of readdirSync(join(workspaceDirectory, 'packages'))) {
   const manifestPath = join(workspaceDirectory, 'packages', entry, 'package.json')
@@ -38,7 +37,7 @@ for (const entry of readdirSync(join(workspaceDirectory, 'packages'))) {
 
     const source = sourceCandidates(manifest.name.split('/')[1], key).find(candidate => existsSync(candidate))
 
-    if (source !== undefined) paths[key === '.' ? manifest.name : `${manifest.name}/${key.slice(2)}`] = [source]
+    if (source !== undefined) paths.set(key === '.' ? manifest.name : `${manifest.name}/${key.slice(2)}`, [source])
   }
 }
 
@@ -57,8 +56,8 @@ const stripJsonComments = text =>
 const configuration = JSON.parse(stripJsonComments(readFileSync(join(workspaceDirectory, '.oxlintrc.json'), 'utf8')))
 const checkedPatterns = configuration.overrides
   .filter(override => override.jsPlugins)
-  .flatMap(override => override.files.flatMap(expandBraces))
-  .map(globToRegExp)
+  .flatMap(override => override.files.flatMap(pattern => expandBraces(pattern)))
+  .map(glob => globToRegExp(glob))
 const isChecked = file => checkedPatterns.some(pattern => pattern.test(relative(workspaceDirectory, file).replaceAll('\\', '/')))
 
 const sourceFiles = []
@@ -82,7 +81,7 @@ const origins = new Map()
 const seen = new Set()
 let count = 0
 
-for (const file of sourceFiles) {
+const collectExamples = file => {
   const sourceFile = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true)
   const visit = node => {
     for (const tag of ts.getJSDocTags(node)) {
@@ -114,6 +113,8 @@ for (const file of sourceFiles) {
   visit(sourceFile)
 }
 
+for (const file of sourceFiles) collectExamples(file)
+
 if (count === 0) {
   rmSync(examplesDirectory, { recursive: true, force: true })
   console.log('No @example blocks found.')
@@ -126,7 +127,7 @@ writeFileSync(
   configPath,
   JSON.stringify({
     extends: '../tsconfig.json',
-    compilerOptions: { paths, noUnusedLocals: false },
+    compilerOptions: { paths: Object.fromEntries(paths), noUnusedLocals: false },
     include: ['./*.tsx'],
   }),
 )

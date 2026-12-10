@@ -36,6 +36,31 @@ const keyName = node => (node.key?.type === 'Identifier' && !node.computed ? nod
 const concatenates = node =>
   node.operator === '+' && [node.left, node.right].some(side => (side.type === 'Literal' && typeof side.value === 'string') || side.type === 'TemplateLiteral')
 
+// `/** @hot */` sits above the statement, member or export that holds the function
+const taggedHot = (node, sourceCode, hotComments) => {
+  for (let current = node; current; current = current.parent) {
+    const text = sourceCode.text
+
+    if (hotComments.some(comment => comment.range[1] <= current.range[0] && text.slice(comment.range[1], current.range[0]).trim() === '')) return true
+
+    if (!/^(?:VariableDeclarator|VariableDeclaration|ExportNamedDeclaration|MethodDefinition|PropertyDefinition|Property)$/.test(current.parent?.type ?? '')) {
+      return false
+    }
+  }
+
+  return false
+}
+
+const isFrameCallback = node => {
+  const { parent } = node
+
+  if (parent.type === 'CallExpression') return parent.arguments[0] === node && frameHooks.has(calleeName(parent.callee) ?? '')
+
+  if (parent.type === 'AssignmentExpression') return parent.right === node && frameHooks.has(calleeName(parent.left) ?? '')
+
+  return /^(?:Property|MethodDefinition|PropertyDefinition)$/.test(parent.type) && parent.value === node && frameHooks.has(keyName(parent) ?? '')
+}
+
 export const noAllocationInHotCode = defineRule(
   'no-allocation-in-hot-code',
   'Hot code (`@hot`, `useFrame`, `onBeforeRender`, worker tasks) allocates nothing per call.',
@@ -46,39 +71,12 @@ export const noAllocationInHotCode = defineRule(
     let hotDepth = 0
     const hotFunctions = new WeakSet()
 
-    // `/** @hot */` sits above the statement, member or export that holds the function
-    const taggedHot = node => {
-      for (let current = node; current; current = current.parent) {
-        const text = sourceCode.text
-
-        if (hotComments.some(comment => comment.range[1] <= current.range[0] && text.slice(comment.range[1], current.range[0]).trim() === '')) return true
-
-        if (
-          !/^(?:VariableDeclarator|VariableDeclaration|ExportNamedDeclaration|MethodDefinition|PropertyDefinition|Property)$/.test(current.parent?.type ?? '')
-        ) {
-          return false
-        }
-      }
-
-      return false
-    }
-
-    const isFrameCallback = node => {
-      const { parent } = node
-
-      if (parent.type === 'CallExpression') return parent.arguments[0] === node && frameHooks.has(calleeName(parent.callee) ?? '')
-
-      if (parent.type === 'AssignmentExpression') return parent.right === node && frameHooks.has(calleeName(parent.left) ?? '')
-
-      return /^(?:Property|MethodDefinition|PropertyDefinition)$/.test(parent.type) && parent.value === node && frameHooks.has(keyName(parent) ?? '')
-    }
-
     const report = (node, what, fix) => context.report({ node, message: `${what} in hot code allocates on every call: ${fix}.` })
 
     const enterFunction = node => {
       if (hotDepth > 0) report(node, 'A closure', 'hoist it to module level, or pass the state in as an argument')
 
-      if (wholeFileHot || isFrameCallback(node) || taggedHot(node)) {
+      if (wholeFileHot || isFrameCallback(node) || taggedHot(node, sourceCode, hotComments)) {
         hotFunctions.add(node)
         hotDepth += 1
       }

@@ -56,7 +56,7 @@ export class NominatimProvider implements GeocoderService {
         : { westDegrees: proximity[0] - 1, southDegrees: proximity[1] - 1, eastDegrees: proximity[0] + 1, northDegrees: proximity[1] + 1 })
     const json = await this.fetch(
       buildUrl(url, 'search', {
-        q: query,
+        [QUERY_PARAMETER]: query,
         format: 'jsonv2',
         limit,
         addressdetails: 1,
@@ -77,7 +77,7 @@ export class NominatimProvider implements GeocoderService {
     const { url, email, parameters } = this.options
     const json = await this.fetch(
       buildUrl(url, 'reverse', {
-        lat: latitudeDegrees,
+        [LATITUDE_PARAMETER]: latitudeDegrees,
         lon: longitudeDegrees,
         format: 'jsonv2',
         addressdetails: 1,
@@ -110,18 +110,14 @@ export class NominatimProvider implements GeocoderService {
     const parts = displayName.split(', ')
     // An address has an empty `name`: its number and road name it, not the number alone.
     const address = isRecord(item.address) ? item.address : {}
-    const road = asString(address.road) ?? asString(address.pedestrian)
-    const houseNumber = asString(address.house_number)
-    const street = road === null ? null : houseNumber === null ? road : `${houseNumber} ${road}`
+    const { road, houseNumber, street } = streetOf(address)
     const name = asString(item.name) ?? street ?? parts[0] ?? ''
     // `boundingbox` is south, north, west, east, as strings.
     const box = Array.isArray(item.boundingbox) ? item.boundingbox : []
-    const osmType = asString(item.osm_type)
-    const osmId = asString(item.osm_id)
 
     return [
       {
-        id: `${this.name}:${osmType !== null && osmId !== null ? `${osmType}/${osmId}` : (asString(item.place_id) ?? displayName)}`,
+        id: `${this.name}:${identityOf(item, displayName)}`,
         name,
         description: joinDescription(name, street === name && houseNumber !== null ? parts.filter(part => part !== houseNumber && part !== road) : parts),
         position: [longitudeDegrees, latitudeDegrees],
@@ -132,4 +128,25 @@ export class NominatimProvider implements GeocoderService {
       },
     ]
   }
+}
+
+/** Nominatim's query parameters that are too short or abbreviated to name directly. */
+const QUERY_PARAMETER = 'q'
+const LATITUDE_PARAMETER = 'lat'
+
+/** The road of an address with its house number: `12 Rue de Rivoli`, or the road alone. */
+const streetOf = (address: Record<string, unknown>): { road: string | null; houseNumber: string | null; street: string | null } => {
+  const road = asString(address.road) ?? asString(address.pedestrian)
+  const houseNumber = asString(address.house_number)
+  const street = road === null ? null : houseNumber === null ? road : `${houseNumber} ${road}`
+
+  return { road, houseNumber, street }
+}
+
+/** The OSM object's `type/id`, else its `place_id`, else the display name. */
+const identityOf = (item: Record<string, unknown>, displayName: string): string => {
+  const osmType = asString(item.osm_type)
+  const osmId = asString(item.osm_id)
+
+  return osmType !== null && osmId !== null ? `${osmType}/${osmId}` : (asString(item.place_id) ?? displayName)
 }

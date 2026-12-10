@@ -293,13 +293,7 @@ export class Compare extends EventDispatcher<CompareEventMap> implements EarthPl
       throw new Error('Compare: this element is already a handle. Call the function attachHandle returned before attaching it again.')
     }
 
-    const previous = {
-      role: element.getAttribute('role'),
-      tabIndex: element.getAttribute('tabindex'),
-      label: element.getAttribute('aria-label'),
-      touchAction: element.style.touchAction,
-      pointerEvents: element.style.pointerEvents,
-    }
+    const previous = snapshotHandle(element)
 
     element.setAttribute('role', 'slider')
     if (previous.tabIndex === null) element.tabIndex = 0
@@ -310,10 +304,44 @@ export class Compare extends EventDispatcher<CompareEventMap> implements EarthPl
     this.handles.add(element)
     this.updateHandle(element)
 
+    const drag = this.handleDrag(element)
+    const onKeyDown = (event: KeyboardEvent) => {
+      const next = keyboardPosition(event.key, this.state.positionFraction, this.keyboardStepFraction, this.state.orientation === 'horizontal')
+
+      if (next === undefined) return
+
+      // The arrows move the map too (keyboard controls): this key is the slider's.
+      event.preventDefault()
+      event.stopPropagation()
+      this.setPosition(next, 'keyboard')
+    }
+
+    element.addEventListener('pointerdown', drag.onPointerDown)
+    element.addEventListener('pointermove', drag.onPointerMove)
+    element.addEventListener('pointerup', drag.onPointerEnd)
+    element.addEventListener('pointercancel', drag.onPointerEnd)
+    element.addEventListener('lostpointercapture', drag.onPointerEnd)
+    element.addEventListener('keydown', onKeyDown)
+
+    return () => {
+      if (!this.handles.delete(element)) return
+
+      element.removeEventListener('pointerdown', drag.onPointerDown)
+      element.removeEventListener('pointermove', drag.onPointerMove)
+      element.removeEventListener('pointerup', drag.onPointerEnd)
+      element.removeEventListener('pointercancel', drag.onPointerEnd)
+      element.removeEventListener('lostpointercapture', drag.onPointerEnd)
+      element.removeEventListener('keydown', onKeyDown)
+      drag.end()
+      restoreHandle(element, previous)
+    }
+  }
+
+  /** The pointer handlers that drag a handle: the line follows the pointer along the axis it had when the drag began. */
+  protected handleDrag(element: HTMLElement): HandleDrag {
     // The axis is kept for the whole drag: an orientation change during it does not make the line jump.
-    let drag: { pointerId: number; vertical: boolean; startClient: number; startFraction: number; length: number } | null = null
-    const clientAlong = (event: PointerEvent, vertical: boolean) => (vertical ? event.clientX : event.clientY)
-    const endDrag = () => {
+    let drag: HandleDragState | null = null
+    const end = () => {
       if (drag === null) return
 
       if (element.hasPointerCapture?.(drag.pointerId)) element.releasePointerCapture(drag.pointerId)
@@ -329,7 +357,8 @@ export class Compare extends EventDispatcher<CompareEventMap> implements EarthPl
 
       // Measured once per drag: the canvas's size, else the handle's container (before the first frame).
       const container = element.offsetParent ?? element.parentElement
-      const length = this.canvasLength() || (this.state.orientation === 'vertical' ? container?.clientWidth : container?.clientHeight) || 0
+      const containerLength = (this.state.orientation === 'vertical' ? container?.clientWidth : container?.clientHeight) ?? 0
+      const length = this.canvasLength() || containerLength
 
       if (length <= 0) return
 
@@ -352,62 +381,10 @@ export class Compare extends EventDispatcher<CompareEventMap> implements EarthPl
     const onPointerEnd = (event: PointerEvent) => {
       if (drag === null || event.pointerId !== drag.pointerId) return
 
-      endDrag()
-    }
-    const onKeyDown = (event: KeyboardEvent) => {
-      const step = this.keyboardStepFraction
-      const position = this.state.positionFraction
-      // The keys move the line the way they point on the screen: up is towards the top edge (position 0) for a
-      // horizontal line. Page Up and Page Down follow Up and Down; Home and End follow the slider's value (see
-      // `updateHandle`), which grows to the right and upwards.
-      const horizontal = this.state.orientation === 'horizontal'
-      const next = (
-        {
-          ArrowLeft: position - step,
-          ArrowRight: position + step,
-          ArrowDown: position + (horizontal ? step : -step),
-          ArrowUp: position + (horizontal ? -step : step),
-          PageDown: position + (horizontal ? step : -step) * 10,
-          PageUp: position + (horizontal ? -step : step) * 10,
-          Home: horizontal ? 1 : 0,
-          End: horizontal ? 0 : 1,
-        } as Record<string, number>
-      )[event.key]
-
-      if (next === undefined) return
-
-      // The arrows move the map too (keyboard controls): this key is the slider's.
-      event.preventDefault()
-      event.stopPropagation()
-      this.setPosition(next, 'keyboard')
+      end()
     }
 
-    element.addEventListener('pointerdown', onPointerDown)
-    element.addEventListener('pointermove', onPointerMove)
-    element.addEventListener('pointerup', onPointerEnd)
-    element.addEventListener('pointercancel', onPointerEnd)
-    element.addEventListener('lostpointercapture', onPointerEnd)
-    element.addEventListener('keydown', onKeyDown)
-
-    return () => {
-      if (!this.handles.delete(element)) return
-
-      element.removeEventListener('pointerdown', onPointerDown)
-      element.removeEventListener('pointermove', onPointerMove)
-      element.removeEventListener('pointerup', onPointerEnd)
-      element.removeEventListener('pointercancel', onPointerEnd)
-      element.removeEventListener('lostpointercapture', onPointerEnd)
-      element.removeEventListener('keydown', onKeyDown)
-      endDrag()
-      restoreAttribute(element, 'role', previous.role)
-      restoreAttribute(element, 'tabindex', previous.tabIndex)
-      restoreAttribute(element, 'aria-label', previous.label)
-      for (const name of ['aria-valuemin', 'aria-valuemax', 'aria-valuenow', 'aria-valuetext', 'aria-orientation']) element.removeAttribute(name)
-
-      element.style.touchAction = previous.touchAction
-      element.style.pointerEvents = previous.pointerEvents
-      element.style.removeProperty(COMPARE_POSITION_PROPERTY)
-    }
+    return { onPointerDown, onPointerMove, onPointerEnd, end }
   }
 
   install(context: PluginContext): void {
@@ -519,6 +496,67 @@ export class Compare extends EventDispatcher<CompareEventMap> implements EarthPl
 
     earth.addEventListener('pointermove', listener)
     this.removePointerListener = () => earth.removeEventListener('pointermove', listener)
+  }
+}
+
+/** The attributes and styles a handle changes, as they were before it was attached. */
+const snapshotHandle = (element: HTMLElement) => ({
+  role: element.getAttribute('role'),
+  tabIndex: element.getAttribute('tabindex'),
+  label: element.getAttribute('aria-label'),
+  touchAction: element.style.touchAction,
+  pointerEvents: element.style.pointerEvents,
+})
+
+type HandleSnapshot = ReturnType<typeof snapshotHandle>
+
+const restoreHandle = (element: HTMLElement, previous: HandleSnapshot): void => {
+  restoreAttribute(element, 'role', previous.role)
+  restoreAttribute(element, 'tabindex', previous.tabIndex)
+  restoreAttribute(element, 'aria-label', previous.label)
+  for (const name of ['aria-valuemin', 'aria-valuemax', 'aria-valuenow', 'aria-valuetext', 'aria-orientation']) element.removeAttribute(name)
+
+  element.style.touchAction = previous.touchAction
+  element.style.pointerEvents = previous.pointerEvents
+  element.style.removeProperty(COMPARE_POSITION_PROPERTY)
+}
+
+type HandleDragState = { pointerId: number; vertical: boolean; startClient: number; startFraction: number; length: number }
+
+interface HandleDrag {
+  onPointerDown(event: PointerEvent): void
+  onPointerMove(event: PointerEvent): void
+  onPointerEnd(event: PointerEvent): void
+  end(): void
+}
+
+const clientAlong = (event: PointerEvent, vertical: boolean): number => (vertical ? event.clientX : event.clientY)
+
+/**
+ * Where a key moves the line from `position`, or undefined for a key that is not the slider's. The keys move the line
+ * the way they point on screen: up is towards the top edge (position 0) on a horizontal line. Home and End follow the
+ * slider's value, which grows to the right and upwards.
+ */
+const keyboardPosition = (key: string, position: number, step: number, horizontal: boolean): number | undefined => {
+  switch (key) {
+    case 'ArrowLeft':
+      return position - step
+    case 'ArrowRight':
+      return position + step
+    case 'ArrowDown':
+      return position + (horizontal ? step : -step)
+    case 'ArrowUp':
+      return position + (horizontal ? -step : step)
+    case 'PageDown':
+      return position + (horizontal ? step : -step) * 10
+    case 'PageUp':
+      return position + (horizontal ? -step : step) * 10
+    case 'Home':
+      return horizontal ? 1 : 0
+    case 'End':
+      return horizontal ? 0 : 1
+    default:
+      return undefined
   }
 }
 
