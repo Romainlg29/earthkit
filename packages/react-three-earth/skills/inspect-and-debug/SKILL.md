@@ -61,7 +61,7 @@ export function report(earth: Earth) {
 | `shadersCompiling` | shaders compiling in the background: what they draw is not on screen yet (a new atmosphere or render pass shows once its composite compiled, the previous output staying meanwhile; the labels and buildings of a style added at runtime show once theirs compiled) |
 | `shadersKept` | shader pipelines nothing draws with now, kept up to a minute (64 at most) so objects that come back (a scatter placed again, a layer switched on again) draw at once instead of compiling |
 
-In React, get the Earth with `useEarth()`; for a HUD use `useEarthState` (see
+In React, get the Earth with `useEarth()`; for a HUD use `useEarth(selector)` or `useEarthView(selector)` (see
 `react-hooks-and-frame-loop`).
 
 ### Diagnose by symptom
@@ -166,7 +166,7 @@ Numbers from CI or a laptop say nothing about a Pixel or an iPhone. Profile on t
 
 ### HIGH: Polling `inspect()` into React state every frame
 
-See `react-hooks-and-frame-loop`: use `useEarthState` with a primitive and a low `hz`.
+See `react-hooks-and-frame-loop`: use `useEarth(selector)` or `useEarthView(selector)`.
 
 ### MEDIUM: Screenshotting before tiles settle
 

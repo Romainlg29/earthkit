@@ -1,15 +1,53 @@
 import { useThree } from '@react-three/fiber/extension'
 import { createContext, use, useLayoutEffect, useMemo, useRef } from 'react'
 
-import type { Earth } from '../core/Earth.js'
+import type { Earth, EarthState, EarthViewState } from '../core/Earth.js'
+import { useStore } from './useStore.js'
 
 export const EarthContext = createContext<Earth | null>(null)
 
-/** The vanilla `Earth` of the nearest `<Earth>`. Reading it never causes a React render. */
-export function useEarth(): Earth {
+function useEarthInstance(): Earth {
   const earth = use(EarthContext)
   if (earth === null) throw new Error('useEarth: call it inside <Earth>, which itself sits inside <Canvas>.')
   return earth
+}
+
+/**
+ * Without a selector, the vanilla `Earth` of the nearest `<Earth>` (reading it never causes a React render). With one,
+ * a value of the Earth's state (`instance`, `loaded`, `idle`, `viewMode`, `viewMorph`, `viewTransitioning`) that renders
+ * again only when that value changed, compared one level deep, so an inline tuple is fine. The state is written from the
+ * frame loop and not at all while the map is idle.
+ * @example
+ * const earth = useEarth()
+ * const loaded = useEarth(state => state.loaded)
+ * const [mode, morph] = useEarth(state => [state.viewMode, state.viewMorph])
+ */
+export function useEarth(): Earth
+export function useEarth<Selected>(selector: (state: EarthState) => Selected): Selected
+export function useEarth<Selected>(selector?: (state: EarthState) => Selected): Earth | Selected {
+  const earth = useEarthInstance()
+  // Always the same hook calls. Without a selector it picks the (never changing) instance, so nothing renders again.
+  return useStore<EarthState, Earth | Selected>(earth.store, selector ?? selectInstance)
+}
+
+const selectInstance = (state: EarthState): Earth => state.instance
+
+/**
+ * A value of the camera's view (`longitudeDegrees`, `latitudeDegrees`, `heightMeters`, `zoom`, `headingDegrees`,
+ * `pitchDegrees`, `distanceMeters`, and `ready`) for UI. It renders again only when the picked value changed, and the
+ * store is written when the camera moves, never while it holds still. The values are read on the ellipsoid, without
+ * terrain: `heightMeters` is about 0 on the globe and `zoom` does not follow the ground; call `earth.camera.getView()` for
+ * terrain-following values. Before the camera is placed (`ready` false) the
+ * numbers are zeros. For per-frame work use `useEarthFrame` instead.
+ * @example
+ * const zoom = useEarthView(view => view.zoom.toFixed(1))
+ * const [longitude, latitude] = useEarthView(view => [view.longitudeDegrees, view.latitudeDegrees])
+ */
+export function useEarthView<Selected>(selector: (view: EarthViewState) => Selected): Selected {
+  const earth = useEarthInstance()
+  // The view store skips work while nobody listens, so ask for one frame on mount to catch up under frameloop="demand"
+  useLayoutEffect(() => earth.requestFrame(), [earth])
+  return useStore(earth.viewStore, selector)
 }
 
 /** Lets a layer component collect the source components rendered inside it. */

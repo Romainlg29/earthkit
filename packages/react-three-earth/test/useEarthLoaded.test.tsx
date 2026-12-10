@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { describe, expect, it } from 'vitest'
 
 import type { Earth } from '../src/core/Earth.js'
+import { createStore } from '../src/core/store.js'
 import { EarthContext } from '../src/react/context.js'
 import { useEarthLoaded } from '../src/react/index.js'
 
@@ -15,12 +16,14 @@ function fakeEarth() {
   let finish = (): void => {}
   const promise = new Promise<void>(resolve => (finish = resolve))
   const listeners = new Set<() => void>()
-  const earth = {
+  const earth: Record<string, unknown> & { loaded: boolean } = {
+    store: undefined,
     loaded: false,
     whenLoaded: () => promise,
     addEventListener: (_type: 'load', listener: () => void) => void listeners.add(listener),
     removeEventListener: (_type: 'load', listener: () => void) => void listeners.delete(listener),
   }
+  earth.store = createStore({ instance: earth })
   const load = async (): Promise<void> => {
     earth.loaded = true
     for (const listener of listeners) listener()

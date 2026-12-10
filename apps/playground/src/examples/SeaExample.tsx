@@ -84,7 +84,7 @@ function Boat({ water, longitudeDegrees, latitudeDegrees, headingDegrees }: Boat
 }
 
 /** A hull, a cabin and a mast, in a frame anchored on the sea (x starboard, y forward, z up). */
-function createBoat(earth: ReturnType<typeof useEarth>, longitudeDegrees: number, latitudeDegrees: number) {
+function createBoat(earth: EarthImpl, longitudeDegrees: number, latitudeDegrees: number) {
   const anchor = earth.createGeographicAnchor({ longitudeDegrees, latitudeDegrees, heightMeters: 0 })
   const hull = new Group()
   const white = new MeshStandardNodeMaterial({ color: '#f2f0ea', roughness: 0.4 })
