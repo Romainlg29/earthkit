@@ -2,8 +2,6 @@
 
 export const appName = 'earthkit'
 
-export const tagline = 'A WebGPU globe and map engine for three.js and React Three Fiber.'
-
 // What search engines and link previews show
 export const description =
   'earthkit is a WebGPU map engine for three.js and React Three Fiber: a centimetre-precise 3D globe and 2D map with terrain, imagery, vector map styles, 3D buildings, labels, markers and a physically based atmosphere, plus plugins for drawing, measuring, geocoding, swipe comparison, stylised terrain, water, clouds, ground scattering and weather.'

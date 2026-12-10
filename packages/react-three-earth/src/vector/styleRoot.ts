@@ -6,7 +6,7 @@ import type { StyleDocument } from './worker/styleDocument.js'
 import { resolveTemplate, resolveUrl } from './worker/tileSources.js'
 
 /** The root `terrain` of a style, as a terrain source the earth can build. */
-export interface StyleTerrain {
+interface StyleTerrain {
   /** The `raster-dem` source the style's `terrain` names. */
   sourceId: string
   /** Options for a `RasterDemSource` reading that source's tiles, URLs resolved against the style's URL. */

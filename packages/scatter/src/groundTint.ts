@@ -92,7 +92,7 @@ const valueNoiseNode = Fn(([x, y, seed]: [Node<'float'>, Node<'float'>, Node<'ui
  * `patchWeight` (`placement.ts`) in TSL, at a point given in radians: 1 inside a patch, 0 outside, the same patches
  * the scatter places its objects in.
  */
-export function patchWeightNode(longitude: Node<'float'>, latitude: Node<'float'>, uniforms: GroundTintUniforms): Node<'float'> {
+function patchWeightNode(longitude: Node<'float'>, latitude: Node<'float'>, uniforms: GroundTintUniforms): Node<'float'> {
   const x = longitude.mul(cos(latitude)).mul(EARTH_MEAN_RADIUS_METERS).div(uniforms.noiseCellMeters)
   const y = latitude.mul(EARTH_MEAN_RADIUS_METERS).div(uniforms.noiseCellMeters)
   const seed = uniforms.patchSeed

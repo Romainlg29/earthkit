@@ -245,7 +245,7 @@ export function hasRightToLeft(codePoints: readonly number[]): boolean {
 }
 
 /** The paragraph's direction from its first strong character (P2, P3): 0 left to right, 1 right to left. */
-export function paragraphLevel(classes: readonly BidiClass[]): 0 | 1 {
+function paragraphLevel(classes: readonly BidiClass[]): 0 | 1 {
   for (const bidiClass of classes) {
     if (bidiClass === 'L') return 0
     if (bidiClass === 'R' || bidiClass === 'AL') return 1

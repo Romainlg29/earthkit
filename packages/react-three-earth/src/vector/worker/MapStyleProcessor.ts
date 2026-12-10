@@ -110,7 +110,7 @@ const NO_STATE: FeatureState = Object.freeze({}) as FeatureState
  * The style source types drawn, and how their tiles are made: a new source type only adds a provider here. Sources
  * of other types (raster…) are skipped with their layers.
  */
-export const TILE_PROVIDER_FACTORIES: ReadonlyMap<string, VectorTileProviderFactory> = new Map([
+const TILE_PROVIDER_FACTORIES: ReadonlyMap<string, VectorTileProviderFactory> = new Map([
   ['vector', createVectorTileProvider],
   ['geojson', createGeoJsonTileProvider],
   ['raster', createRasterTileProvider],

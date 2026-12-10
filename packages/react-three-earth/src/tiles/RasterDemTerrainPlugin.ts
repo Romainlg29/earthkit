@@ -10,7 +10,7 @@ import type { DemImageDecoder, DemTask } from './dem/demTasks.js'
 import { readTileJson, type TileJsonInfo } from './imagery/XYZImageryOverlay.js'
 
 /** Grid cells along each side of a terrain tile: as many samples as a Cesium heightmap tile (65). */
-export const DEM_TILE_SEGMENTS = 64
+const DEM_TILE_SEGMENTS = 64
 /** Rings and columns of the polar caps. */
 const CAP_RINGS = 8
 const CAP_SEGMENTS = 128

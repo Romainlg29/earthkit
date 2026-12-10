@@ -234,7 +234,7 @@ export function startTerrainCheck(frame: ScreenOverlayFrame, state: TerrainCheck
 }
 
 /** Takes one terrain raycast from the frame's budget. False when the budget is spent: try next frame. */
-export function takeRaycast(frame: ScreenOverlayFrame): boolean {
+function takeRaycast(frame: ScreenOverlayFrame): boolean {
   if (frame.raycastsLeft <= 0) return false
   frame.raycastsLeft--
   return true

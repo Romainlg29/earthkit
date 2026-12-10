@@ -52,7 +52,7 @@ export class SdfShape extends Mesh<BoxGeometry, MeshStandardNodeMaterial> {
  * Builds the material for one distance function. Size, colour and step count are per-object uniforms, so
  * every shape using the same function shares one pipeline.
  */
-export function createSdfMaterial(distanceFunction: DistanceFunction, { view }: { view: Parameters<typeof createFlatMapEmissionNode>[1] }): MeshStandardNodeMaterial {
+function createSdfMaterial(distanceFunction: DistanceFunction, { view }: { view: Parameters<typeof createFlatMapEmissionNode>[1] }): MeshStandardNodeMaterial {
   const material = new MeshStandardNodeMaterial({ side: BackSide, roughness: 0.6, metalness: 0 })
   const halfSize = uniform(new Vector3()).onObjectUpdate(({ object }) => (object as SdfShape).halfSize)
   const maximumSteps = uniform(64).onObjectUpdate(({ object }) => (object as SdfShape).maximumMarchSteps)

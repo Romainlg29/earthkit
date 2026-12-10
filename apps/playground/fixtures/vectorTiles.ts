@@ -28,7 +28,7 @@ const TOWNS = Array.from({ length: 12 * 10 }, (_, index) => {
  * Hindi (conjuncts, vowel signs) and Thai (marks above and below); further west, two vertical Japanese names, one
  * with a Latin letter turned in its column.
  */
-export const SCRIPT_PLACES = [
+const SCRIPT_PLACES = [
   { name: 'القاهرة', position: [138.62, 35.42] },
   { name: 'תל אביב', position: [138.62, 35.39] },
   { name: 'شارع السلام 12', position: [138.62, 35.36] },
@@ -53,7 +53,7 @@ function roads(): Array<{ name: string; kind: string; line: Array<[number, numbe
 }
 
 /** Where the fixture buildings stand: the fixture terrain's peak plateau (3900 m), on the corner of four tiles at every zoom. */
-export const BUILDINGS_CENTER = [-90, 0] as const
+const BUILDINGS_CENTER = [-90, 0] as const
 const METERS_PER_DEGREE = 111_320
 
 interface FixtureBuilding {

@@ -33,7 +33,7 @@ const ZERO_WIDTH_SPACE = '​'
 
 const inRanges = (codePoint: number, ranges: ReadonlyArray<readonly [number, number]>) => ranges.some(([start, end]) => codePoint >= start && codePoint <= end)
 
-export function isComplexScriptCodePoint(codePoint: number): boolean {
+function isComplexScriptCodePoint(codePoint: number): boolean {
   return codePoint >= 0x0900 && inRanges(codePoint, COMPLEX_RANGES)
 }
 

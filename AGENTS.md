@@ -88,12 +88,13 @@ Never publish from a local machine.
 
 ## Checks
 
-Run before pushing. CI runs the first five on every pull request; the browser checks are local only, so
+Run before pushing. CI runs all of these on every pull request except the browser checks, which are local only, so
 run them yourself when you change rendering.
 
 ```sh
 pnpm typecheck
 pnpm lint        # oxlint, type-aware, zero warnings; `pnpm lint --fix` applies the safe fixes
+pnpm duplication && pnpm dead-code   # jscpd and knip: fail on a finding the baselines (.jscpd-baseline.json, .knip-baseline.json) do not hold
 pnpm test        # about 10 s; `pnpm test:changed` runs only the unit tests the branch's changes reach
 pnpm -r --if-present validate:skills
 pnpm build

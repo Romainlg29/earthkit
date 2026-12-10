@@ -29,7 +29,7 @@ export interface RasterPaint {
 
 /** `hillshade-method` values, in the order of the shader's method index. */
 export const HILLSHADE_METHODS = ['standard', 'basic', 'combined', 'igor', 'multidirectional'] as const
-export type HillshadeMethod = (typeof HILLSHADE_METHODS)[number]
+type HillshadeMethod = (typeof HILLSHADE_METHODS)[number]
 
 /** `hillshade` layer paint at one zoom. Colours are premultiplied sRGB, 0 to 1, as MapLibre's shader reads them. */
 export interface HillshadePaint {
@@ -59,7 +59,7 @@ export interface ColorReliefPaint {
 }
 
 /** How the worker evaluates one raster layer type. */
-export interface RasterLayerTypeHandler {
+interface RasterLayerTypeHandler {
   /** The source type the layer reads. */
   sourceType: 'raster' | 'raster-dem'
   /** The paint at a zoom where the layer is visible; null when it draws nothing there. */
@@ -155,14 +155,14 @@ const colorRelief: RasterLayerTypeHandler = {
 }
 
 /** The worker's raster layer types, by style layer type. */
-export const RASTER_LAYER_TYPES: ReadonlyMap<RasterLayerType, RasterLayerTypeHandler> = new Map<RasterLayerType, RasterLayerTypeHandler>([
+const RASTER_LAYER_TYPES: ReadonlyMap<RasterLayerType, RasterLayerTypeHandler> = new Map<RasterLayerType, RasterLayerTypeHandler>([
   ['raster', raster],
   ['hillshade', hillshade],
   ['color-relief', colorRelief],
 ])
 
 /** Whether a style layer type is drawn from raster tiles. */
-export function isRasterLayerType(type: string): type is RasterLayerType {
+function isRasterLayerType(type: string): type is RasterLayerType {
   return RASTER_LAYER_TYPES.has(type as RasterLayerType)
 }
 

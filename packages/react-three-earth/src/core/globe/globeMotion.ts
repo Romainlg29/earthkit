@@ -25,7 +25,7 @@ const ray = new Ray()
 const cartographic = { lat: 0, lon: 0, height: 0 }
 
 /** Turns the camera about the Earth's centre: its height and its angles to the ground hold. */
-export function turnAboutCenter(camera: Camera, rotation: Quaternion): void {
+function turnAboutCenter(camera: Camera, rotation: Quaternion): void {
   camera.position.applyQuaternion(rotation)
   camera.quaternion.premultiply(rotation)
 }
@@ -203,7 +203,7 @@ export function zoomOutFromCenter(camera: Camera, share: number, maximumDistance
 }
 
 /** Turns the camera `amount` (0 to 1) of the way from where it looks to the Earth's centre. */
-export function lookTowardsCenter(camera: Camera, amount: number): void {
+function lookTowardsCenter(camera: Camera, amount: number): void {
   camera.updateMatrixWorld()
   forward.set(0, 0, -1).transformDirection(camera.matrixWorld)
   to.copy(camera.position).negate().normalize().lerp(forward, 1 - amount).normalize()
@@ -216,7 +216,7 @@ export function lookTowardsCenter(camera: Camera, amount: number): void {
  * Rolls the camera about where it looks, `amount` (0 to 1) of the way to having `worldUp` at the top of the screen.
  * Nothing when it looks along `worldUp`.
  */
-export function alignUpTowards(camera: Camera, worldUp: Vector3, amount: number): void {
+function alignUpTowards(camera: Camera, worldUp: Vector3, amount: number): void {
   camera.updateMatrixWorld()
   forward.set(0, 0, -1).transformDirection(camera.matrixWorld)
   cameraUp.set(0, 1, 0).transformDirection(camera.matrixWorld)
@@ -296,7 +296,7 @@ export function levelCamera(camera: Camera): void {
 }
 
 /** The camera's height above the ellipsoid, in metres (negative below it). */
-export function heightAboveEllipsoidMeters(position: Vector3): number {
+function heightAboveEllipsoidMeters(position: Vector3): number {
   return WGS84_ELLIPSOID.getPositionElevation(position)
 }
 

@@ -5,7 +5,7 @@ import { fixtureHeightMeters, fixtureWaterHeightMeters } from './quantizedMesh.t
  * The fixture terrain's heights with round hills every 0.1° (about 11 km) on top: the terrain alone is too smooth for
  * hillshade to show at map scales.
  */
-export function demHeightMeters(longitudeDegrees: number, latitudeDegrees: number): number {
+function demHeightMeters(longitudeDegrees: number, latitudeDegrees: number): number {
   // Round hills 0.08° wide, centred on multiples of 0.1°.
   const dx = longitudeDegrees - Math.round(longitudeDegrees / 0.1) * 0.1
   const dy = latitudeDegrees - Math.round(latitudeDegrees / 0.1) * 0.1

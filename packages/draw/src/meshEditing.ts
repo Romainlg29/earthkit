@@ -24,7 +24,7 @@ const BESIDE_FACE_METERS = 1e-3
 const vertexFacesCache = new WeakMap<number[][][], number[][]>()
 
 /** The indices of the faces using each vertex of a mesh, computed once per faces array. */
-export function meshVertexFaces(mesh: IndexedMesh): readonly (readonly number[])[] {
+function meshVertexFaces(mesh: IndexedMesh): readonly (readonly number[])[] {
   let map = vertexFacesCache.get(mesh.faces)
   if (map === undefined || map.length < mesh.vertices.length) {
     map = Array.from({ length: mesh.vertices.length }, () => [] as number[])

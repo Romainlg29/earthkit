@@ -25,9 +25,6 @@ export interface SpriteImageMetrics {
   content?: [number, number, number, number]
 }
 
-/** A style's `sprite`: one URL (sprite id `default`) or MapLibre 3's array of `{ id, url }`. */
-export type SpriteSpecification = string | Array<{ id: string; url: string }>
-
 /** The style's sprites as `{ id, url }`; a single URL is the sprite `default`, whose images take no prefix. */
 export function normalizeSprites(sprite: unknown): Array<{ id: string; url: string }> {
   if (sprite === undefined || sprite === null || sprite === '') return []
@@ -76,7 +73,7 @@ export function parseSpriteIndex(json: unknown): Map<string, SpriteImageMetrics>
 }
 
 /** Copies a rectangle out of a decoded sheet; null when it reaches past the sheet. */
-export function cropImage(sheet: DecodedImage, metrics: SpriteImageMetrics): StyleImage | null {
+function cropImage(sheet: DecodedImage, metrics: SpriteImageMetrics): StyleImage | null {
   const { x, y, width, height } = metrics
   if (x + width > sheet.width || y + height > sheet.height) return null
   const data = new Uint8Array(width * height * 4)

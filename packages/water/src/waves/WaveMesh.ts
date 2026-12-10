@@ -888,7 +888,7 @@ function directionTowards(fromDegrees: number): number {
 }
 
 /** Blocks a side of each ring's grid: `update` draws only those that can be in the camera's view. */
-export const WAVE_MESH_BLOCKS_PER_SIDE = 4
+const WAVE_MESH_BLOCKS_PER_SIDE = 4
 /**
  * How far the waves and the surf can move a vertex, in significant wave heights (and surf heights): the highest crests
  * reach about 1.25 of it, sideways by the choppiness as much, the surf's about one, and a swell shoaling over the

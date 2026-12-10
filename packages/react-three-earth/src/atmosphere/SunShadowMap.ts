@@ -13,14 +13,14 @@ export const SUN_SHADOW_MAP_SIZE = 512
  * Half the width of the near cascade, in kilometres, at least and at most: three times the camera's altitude between,
  * rounded up to a power of two so the texels keep their size (and the shadows stand still) while the camera climbs.
  */
-export const SUN_SHADOW_NEAR_EXTENT_KILOMETERS: readonly [number, number] = [8, 256]
+const SUN_SHADOW_NEAR_EXTENT_KILOMETERS: readonly [number, number] = [8, 256]
 /**
  * The far cascade is this many times as wide as the near one, or as wide as the camera's horizon if that is wider (both
  * rounded up to a power of two), up to `SUN_SHADOW_FAR_EXTENT_MAXIMUM_KILOMETERS`.
  */
-export const SUN_SHADOW_FAR_EXTENT_RATIO = 16
+const SUN_SHADOW_FAR_EXTENT_RATIO = 16
 /** Half the far cascade's width at most, kilometres: once it is wider than the Earth it is centred on it, covering it whole. */
-export const SUN_SHADOW_FAR_EXTENT_MAXIMUM_KILOMETERS = 8192
+const SUN_SHADOW_FAR_EXTENT_MAXIMUM_KILOMETERS = 8192
 /** How far under the ellipsoid the map's texels are evaluated: below every caster, on the same sun ray. */
 const EVALUATION_DEPTH_KILOMETERS = 5
 /** The share of the far cascade, at its edge, over which the shadow fades out. */

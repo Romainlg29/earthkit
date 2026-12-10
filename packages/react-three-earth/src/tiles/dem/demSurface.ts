@@ -22,7 +22,7 @@ export interface TerrainSurface {
 }
 
 /** Which edges of a grid get a skirt: a wall hanging below the edge that hides cracks against coarser neighbours. */
-export interface SkirtEdges {
+interface SkirtEdges {
   west: boolean
   south: boolean
   east: boolean
@@ -225,7 +225,7 @@ export function sampleRaster({ width, height, elevations }: ElevationRaster, u: 
 }
 
 /** Heights within this of the floor are the sea filled with sea level, holding no seafloor (Terrarium's 0 exactly). */
-export const FILLED_SEA_TOLERANCE_METERS = 0.01
+const FILLED_SEA_TOLERANCE_METERS = 0.01
 
 /** Whether a raster holds the sea filled at the floor anywhere within `subview`: only then is a seafloor worth decoding. */
 export function holdsFilledSea({ width, height, elevations }: ElevationRaster, subview: readonly [number, number, number, number], floorHeightMeters: number): boolean {
@@ -246,7 +246,7 @@ export function holdsFilledSea({ width, height, elevations }: ElevationRaster, s
  * way. A vertex next to one above the floor (the coast) keeps the floor, so the coastline stays this tile's;
  * `heightOutside` gives the heights one vertex past the grid's edges (column or row -1 or `size`).
  */
-export function fillSeafloor(
+function fillSeafloor(
   heights: Float32Array,
   size: number,
   seafloor: ElevationRaster,
@@ -355,7 +355,7 @@ export function buildDemTileSurface(
 }
 
 /** The largest height change from a subview's edges to half a pixel inwards (the first pixel centre on), metres. */
-export function edgePixelStepMeters(raster: ElevationRaster, subview: readonly [number, number, number, number], segments: number): number {
+function edgePixelStepMeters(raster: ElevationRaster, subview: readonly [number, number, number, number], segments: number): number {
   const [west, top, east, bottom] = subview
   const pixelU = 1 / raster.width
   const pixelV = 1 / raster.height

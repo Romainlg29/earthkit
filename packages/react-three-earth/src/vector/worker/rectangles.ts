@@ -71,7 +71,7 @@ export function rectanglesOverlap(a: MercatorRectangle, b: MercatorRectangle): b
 }
 
 /** The rectangle of tile x, y (rows from the north) at zoom z. */
-export function tileRectangle(x: number, y: number, z: number): MercatorRectangle {
+function tileRectangle(x: number, y: number, z: number): MercatorRectangle {
   const size = 1 / 2 ** z
   return { minimumX: x * size, minimumY: 1 - (y + 1) * size, maximumX: (x + 1) * size, maximumY: 1 - y * size }
 }
