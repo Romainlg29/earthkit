@@ -1,6 +1,6 @@
 // Typechecks every `@example` block in a package's JSDoc against the workspace source (`pnpm check:examples`, run from a
-// package). A block imports what it uses; `earth` is declared unless it declares its own. A block whose first line is
-// `// no-check` (or whose fence is marked `no-check`) is skipped, and only the first fence of a tag is checked.
+// package). The block is the code, with or without a fence; `earth` is declared unless it declares its own.
+// `// no-check` as the first line (or a `no-check` fence) skips a block; only the first fence of a tag is checked.
 import { spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

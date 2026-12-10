@@ -70,6 +70,8 @@ const expected = {
     [14, 1],
     [16, 1],
     [17, 1],
+    [27, 1],
+    [28, 2],
   ].flatMap(([line, count]) => Array.from({ length: count }, () => [line, 'no-allocation-in-hot-code'])),
   'hotTag.ts': [
     [4, 'no-allocation-in-hot-code'],

@@ -141,7 +141,7 @@ const checkArity = (operator: string, expectedCount: number, actualCount: number
 
 /** `operands` are the expression's items from index 1, so a child at `index` sits at path index + 1. */
 const parseChild = (operands: readonly TerrainExpression[], index: number, path: string): TerrainExpressionNode =>
-  parseAt(operands[index]!, `${path}[${index + 1}]`)
+  parseExpressionAt(operands[index]!, `${path}[${index + 1}]`)
 
 const parseChildren = (operands: readonly TerrainExpression[], path: string): TerrainExpressionNode[] =>
   operands.map((_operand, index) => parseChild(operands, index, path))
@@ -163,7 +163,7 @@ const parseStops = (items: readonly TerrainExpression[], start: number, path: st
 
     if (index + 1 >= items.length) throw new TerrainExpressionError(`stop ${stop} of "${operator}" has no output after it`, path)
 
-    stops.push([stop, parseAt(items[index + 1]!, `${path}[${index + 2}]`)])
+    stops.push([stop, parseExpressionAt(items[index + 1]!, `${path}[${index + 2}]`)])
   }
 
   return stops
@@ -329,11 +329,12 @@ const parseOperator = (operator: string, operands: readonly TerrainExpression[],
 }
 
 /**
- * Internal: parses one expression at `path`, the location an error message names.
+ * Parses one expression (a number, a boolean, a colour string or an operator array) into its typed node, recursing into the
+ * operands. `path` is the location (`[2][1]`) that an error names.
  *
  * @internal
  */
-export const parseAt = (expression: TerrainExpression, path: string): TerrainExpressionNode => {
+export const parseExpressionAt = (expression: TerrainExpression, path: string): TerrainExpressionNode => {
   if (typeof expression === 'number') {
     if (!Number.isFinite(expression)) throw new TerrainExpressionError(`${expression} is not a finite number`, path)
 
@@ -364,7 +365,7 @@ export const parseAt = (expression: TerrainExpression, path: string): TerrainExp
  * console.log(node.type)
  */
 export const parseTerrainExpression = (expression: TerrainExpression, expectedType: 'number' | 'color' = 'color'): TerrainExpressionNode => {
-  const node = parseAt(expression, '')
+  const node = parseExpressionAt(expression, '')
 
   if (node.type !== expectedType) {
     throw new TerrainExpressionError(`the expression must give a ${expectedType}, but it gives a ${node.type}`, '')

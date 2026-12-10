@@ -4,7 +4,7 @@ import {
   type TerrainExpressionNode,
   type TerrainInputValues,
   isParsedTerrainExpression,
-  parseAt,
+  parseExpressionAt,
 } from './expression.js'
 
 type MathNode = Extract<TerrainExpressionNode, { kind: 'math' }>
@@ -202,7 +202,7 @@ export const evaluateTerrainExpression = (
   expression: TerrainExpression | TerrainExpressionNode,
   inputs: Partial<TerrainInputValues>,
 ): number | boolean | TerrainColor => {
-  const node = isParsedTerrainExpression(expression) ? expression : parseAt(expression, '')
+  const node = isParsedTerrainExpression(expression) ? expression : parseExpressionAt(expression, '')
   const values: TerrainInputValues = {
     elevation: 0,
     slope: 0,

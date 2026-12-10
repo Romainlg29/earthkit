@@ -120,7 +120,7 @@
     "packages/react-three-earth/src/tiles/dem/rasterDemWorker.ts": 5,
     "packages/react-three-earth/src/vector/heatmap/heatmapWorker.ts": 37,
     "packages/react-three-earth/src/vector/worker/vectorTileWorker.ts": 48,
-    "packages/scatter/src/placementTask.ts": 84,
+    "packages/scatter/src/placementTask.ts": 79,
     "packages/scatter/src/scatterWorker.ts": 2
   },
   "no-filler-comments": {

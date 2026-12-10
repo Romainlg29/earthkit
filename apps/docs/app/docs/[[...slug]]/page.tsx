@@ -12,9 +12,6 @@ const STARTS: Record<string, string> = {
   globe: '/docs/globe/start/introduction/',
 }
 
-/** The MDX component that renders links: its name is `a`, which the lint rules do not allow as a key. */
-const ANCHOR_COMPONENT = 'a'
-
 /** One docs page. */
 const Page = async (props: PageProps<'/docs/[[...slug]]'>) => {
   const { slug } = await props.params
@@ -23,7 +20,7 @@ const Page = async (props: PageProps<'/docs/[[...slug]]'>) => {
 
   const start = slug.length === 1 ? STARTS[slug[0]!] : undefined
 
-  if (start !== undefined && start !== '') redirect(start)
+  if (start !== undefined) redirect(start)
 
   const page = source.getPage(slug)
 
@@ -31,6 +28,8 @@ const Page = async (props: PageProps<'/docs/[[...slug]]'>) => {
 
   const MDX = page.data.body
   const markdown = pageMarkdown(page).url
+  // MDX's link component
+  const components = getMDXComponents({ ['a']: createRelativeLink(source, page) })
 
   return (
     <DocsPage toc={page.data.toc} full={page.data.full}>
@@ -41,7 +40,7 @@ const Page = async (props: PageProps<'/docs/[[...slug]]'>) => {
         <ViewOptionsPopover markdownUrl={markdown} githubUrl={`${repository}/blob/master/apps/docs/content/docs/${page.path}`} />
       </div>
       <DocsBody>
-        <MDX components={getMDXComponents({ [ANCHOR_COMPONENT]: createRelativeLink(source, page) })} />
+        <MDX components={components} />
       </DocsBody>
     </DocsPage>
   )

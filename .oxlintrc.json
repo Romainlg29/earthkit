@@ -74,6 +74,8 @@
     "jsdoc/require-returns": "off",
     "jsdoc/require-param-type": "off",
     "jsdoc/require-returns-type": "off",
+    // `@hot` marks a per-frame function for earthkit/no-allocation-in-hot-code.
+    "jsdoc/check-tag-names": ["error", { "definedTags": ["hot"] }],
     // A short trailing comment is the clearest place for a unit or a reason.
     "no-inline-comments": "off",
     // The u flag changes what an escape means and has no bug behind it here.

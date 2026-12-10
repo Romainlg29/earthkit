@@ -57,15 +57,15 @@ export const Effect = ({ effect, active = true }: EffectProps) => {
  * }
  */
 export const useScreenEffect = <
-  Effect extends ScreenEffect & { setSettings(settings: Settings): void },
+  EffectType extends ScreenEffect & { setSettings(settings: Settings): void },
   Settings extends object,
   Options extends Settings & { active?: boolean },
 >(
-  create: () => Effect,
+  create: () => EffectType,
   defaults: Readonly<Required<Settings>>,
   { active = true, ...settings }: Options,
-  ref: Ref<Effect> | undefined,
-): Effect => {
+  ref: Ref<EffectType> | undefined,
+): EffectType => {
   useEarthRenderPipeline()
   const effect = useInstance(create, [])
 

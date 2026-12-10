@@ -84,7 +84,7 @@ const UNLIT_SUN = 4
 const UNLIT_SKY = 2
 
 /** The per-pixel ray a drop's coverage is tested against: its direction in the local frame and the depth of the scene along it. */
-interface DropRay {
+export interface DropRay {
   direction: Node<'vec3'>
   horizontal: Node<'float'>
   sceneDistance: Node<'float'>

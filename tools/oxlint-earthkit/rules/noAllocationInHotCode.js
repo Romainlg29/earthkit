@@ -36,6 +36,10 @@ const keyName = node => (node.key?.type === 'Identifier' && !node.computed ? nod
 const concatenates = node =>
   node.operator === '+' && [node.left, node.right].some(side => (side.type === 'Literal' && typeof side.value === 'string') || side.type === 'TemplateLiteral')
 
+/** Whether the right side of a `+=` is a string: a string literal, a template literal or a concatenation (`+=` of numbers is not). */
+const stringOperand = node =>
+  (node.type === 'Literal' && typeof node.value === 'string') || node.type === 'TemplateLiteral' || (node.type === 'BinaryExpression' && concatenates(node))
+
 // `/** @hot */` sits above the statement, member or export that holds the function
 const taggedHot = (node, sourceCode, hotComments) => {
   for (let current = node; current; current = current.parent) {
@@ -103,8 +107,7 @@ export const noAllocationInHotCode = defineRule(
       ArrayPattern: inHot(node => report(node, 'Array destructuring', 'read the items by index')),
       TemplateLiteral: inHot(node => report(node, 'A template string', 'build the string outside the per-frame path')),
       AssignmentExpression: inHot(
-        node =>
-          node.operator === '+=' && node.right.type !== 'Identifier' && report(node, 'String building with +=', 'build the string outside the per-frame path'),
+        node => node.operator === '+=' && stringOperand(node.right) && report(node, 'String building with +=', 'build the string outside the per-frame path'),
       ),
       BinaryExpression: inHot(node => concatenates(node) && report(node, 'String concatenation', 'build the string outside the per-frame path')),
       NewExpression: inHot(node => {

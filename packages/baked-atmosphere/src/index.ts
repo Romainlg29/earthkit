@@ -1,7 +1,7 @@
 /**
  * The default atmosphere's lookup textures, baked into `atmosphere.bin.gz` next to this module (about 3 MB). Pass the URL as
  * `precomputedTextures` so a first visit skips generating them (2 to 3 s on a desktop GPU). It serves only the default
- * parameters and the `@earthkit/globe` version it was baked with; the app's bundler resolves the URL.
+ * parameters and the `@earthkit/globe` version it was baked with; the app's bundler resolves the URL (see the `use-baked-atmosphere` skill for the bundler setup).
  *
  * @example
  * ```tsx no-check

@@ -292,11 +292,13 @@ export const resolveWeatherState = (settings: WeatherSettings = {}): WeatherStat
   const state: WeatherState = {
     preset,
     cloudCover,
-    ...atmosphereStateOf(settings, values),
+    ...windAndHazeOf(settings, values),
+    ...cloudHeightsOf(settings, values),
     cloudDensityScale: settings.cloudDensityScale ?? cloudDensityScaleForCover(cloudCover),
     precipitation,
     precipitationMillimetersPerHour: precipitationRate(precipitation, settings.precipitationMillimetersPerHour, values),
-    ...fogAndLightningStateOf(settings, values),
+    ...fogOf(settings, values),
+    lightningFlashesPerMinute: settings.lightningFlashesPerMinute ?? values.lightningFlashesPerMinute,
   }
 
   validateWeatherState(state)
@@ -304,22 +306,25 @@ export const resolveWeatherState = (settings: WeatherSettings = {}): WeatherStat
   return state
 }
 
-/** The wind, the haze and the clouds' heights: each the setting if given, else the preset's value. */
-const atmosphereStateOf = (settings: WeatherSettings, values: WeatherPresetValues) => ({
+/** The wind and the haze: each the setting if given, else the preset's value. */
+const windAndHazeOf = (settings: WeatherSettings, values: WeatherPresetValues) => ({
   windSpeedMetersPerSecond: settings.windSpeedMetersPerSecond ?? values.windSpeedMetersPerSecond,
   windDirectionDegrees: settings.windDirectionDegrees ?? values.windDirectionDegrees,
   visibilityMeters: settings.visibilityMeters ?? values.visibilityMeters,
   aerosol: settings.aerosol ?? values.aerosol,
+})
+
+/** The clouds' altitude and thickness: each the setting if given, else the preset's value. */
+const cloudHeightsOf = (settings: WeatherSettings, values: WeatherPresetValues) => ({
   cloudAltitudeMeters: settings.cloudAltitudeMeters ?? values.cloudAltitudeMeters,
   cloudThicknessMeters: settings.cloudThicknessMeters ?? values.cloudThicknessMeters,
 })
 
-/** The height fog and the lightning: each the setting if given, else the preset's value. */
-const fogAndLightningStateOf = (settings: WeatherSettings, values: WeatherPresetValues) => ({
+/** The height fog: each the setting if given, else the preset's value. */
+const fogOf = (settings: WeatherSettings, values: WeatherPresetValues) => ({
   fogVisibilityMeters: settings.fogVisibilityMeters ?? values.fogVisibilityMeters,
   fogAltitudeMeters: settings.fogAltitudeMeters ?? values.fogAltitudeMeters,
   fogScaleHeightMeters: settings.fogScaleHeightMeters ?? values.fogScaleHeightMeters,
-  lightningFlashesPerMinute: settings.lightningFlashesPerMinute ?? values.lightningFlashesPerMinute,
 })
 
 /**

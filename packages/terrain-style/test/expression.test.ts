@@ -111,6 +111,30 @@ describe('compiling to TSL', () => {
     expect(() => compileTerrainColor(['slope'])).toThrow(/must give a color/)
   })
 
+  const COLOR_EXPRESSIONS: Record<string, TerrainExpression> = {
+    color: '#336633',
+    rgb: ['rgb', 0.2, ['/', ['slope'], 90], 0.4],
+    interpolate: ['interpolate', ['linear'], ['elevation'], 0, '#336633', 2000, '#ffffff'],
+    step: ['step', ['slope'], '#336633', 30, '#cccccc'],
+    case: ['case', ['all', ['>', ['slope'], 20], ['<', ['elevation'], 3000]], '#cccccc', '#336633'],
+  }
+  const NUMBER_EXPRESSIONS: Record<string, TerrainExpression> = {
+    number: 0.5,
+    input: ['aspect'],
+    math: ['+', ['*', ['slope'], 0.01], 0.1],
+    interpolate: ['interpolate', ['linear'], ['slope'], 0, 1, 90, 0.4],
+    step: ['step', ['elevation'], 0.2, 1000, 0.8],
+    case: ['case', ['>=', ['elevation'], 0], 1, 0],
+  }
+
+  it.each(Object.entries(COLOR_EXPRESSIONS))('compiles a %s colour expression', (_kind, expression) => {
+    expect(compileTerrainColor(expression)).toBeDefined()
+  })
+
+  it.each(Object.entries(NUMBER_EXPRESSIONS))('compiles a %s number expression', (_kind, expression) => {
+    expect(compileTerrainNumber(expression)).toBeDefined()
+  })
+
   it('shares one colour node between every tile material', () => {
     const style = new TerrainStyle({ color: 'alpine' })
     const first = style.material() as unknown as { colorNode: unknown; roughness: number }

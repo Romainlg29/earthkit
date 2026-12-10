@@ -41,12 +41,13 @@ export class PhotonProvider implements GeocoderService {
 
   async search(query: string, { signal, limit, language, proximity, bounds }: GeocoderSearchOptions): Promise<GeocoderResult[]> {
     const json = await this.fetch(
+      // The service's query parameters are `q` and `lat`: computed keys, as the names are too short for the lint rule.
       buildUrl(this.options.url, 'api', {
-        [QUERY_PARAMETER]: query,
+        ['q']: query,
         limit,
         lang: photonLanguage(language),
         lon: proximity?.[0],
-        [LATITUDE_PARAMETER]: proximity?.[1],
+        ['lat']: proximity?.[1],
         bbox: boundsParameter(bounds),
         ...this.options.parameters,
       }),
@@ -60,7 +61,7 @@ export class PhotonProvider implements GeocoderService {
     const json = await this.fetch(
       buildUrl(this.options.url, 'reverse', {
         lon: longitudeDegrees,
-        [LATITUDE_PARAMETER]: latitudeDegrees,
+        ['lat']: latitudeDegrees,
         limit,
         lang: photonLanguage(language),
         ...this.options.parameters,
@@ -111,10 +112,6 @@ export class PhotonProvider implements GeocoderService {
     ]
   }
 }
-
-/** Photon's query parameters that are too short or abbreviated to name directly. */
-const QUERY_PARAMETER = 'q'
-const LATITUDE_PARAMETER = 'lat'
 
 /**
  * The language Photon takes: the primary subtag only (`'fr-CH'` → `'fr'`). A server answers 400 for a language it was

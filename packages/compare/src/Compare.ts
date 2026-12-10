@@ -304,7 +304,7 @@ export class Compare extends EventDispatcher<CompareEventMap> implements EarthPl
     this.handles.add(element)
     this.updateHandle(element)
 
-    const drag = this.handleDrag(element)
+    const drag = this.dragListenersFor(element)
     const onKeyDown = (event: KeyboardEvent) => {
       const next = keyboardPosition(event.key, this.state.positionFraction, this.keyboardStepFraction, this.state.orientation === 'horizontal')
 
@@ -338,7 +338,7 @@ export class Compare extends EventDispatcher<CompareEventMap> implements EarthPl
   }
 
   /** The pointer handlers that drag a handle: the line follows the pointer along the axis it had when the drag began. */
-  protected handleDrag(element: HTMLElement): HandleDrag {
+  protected dragListenersFor(element: HTMLElement): HandleDragListeners {
     // The axis is kept for the whole drag: an orientation change during it does not make the line jump.
     let drag: HandleDragState | null = null
     const end = () => {
@@ -357,8 +357,7 @@ export class Compare extends EventDispatcher<CompareEventMap> implements EarthPl
 
       // Measured once per drag: the canvas's size, else the handle's container (before the first frame).
       const container = element.offsetParent ?? element.parentElement
-      const containerLength = (this.state.orientation === 'vertical' ? container?.clientWidth : container?.clientHeight) ?? 0
-      const length = this.canvasLength() || containerLength
+      const length = this.canvasLength() || ((this.state.orientation === 'vertical' ? container?.clientWidth : container?.clientHeight) ?? 0)
 
       if (length <= 0) return
 
@@ -523,7 +522,8 @@ const restoreHandle = (element: HTMLElement, previous: HandleSnapshot): void => 
 
 type HandleDragState = { pointerId: number; vertical: boolean; startClient: number; startFraction: number; length: number }
 
-interface HandleDrag {
+/** The pointer listeners that drag a handle, and `end` to stop a drag in progress. */
+export interface HandleDragListeners {
   onPointerDown(event: PointerEvent): void
   onPointerMove(event: PointerEvent): void
   onPointerEnd(event: PointerEvent): void

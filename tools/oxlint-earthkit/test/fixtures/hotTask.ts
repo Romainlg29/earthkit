@@ -16,3 +16,15 @@ export const run = (values: number[], output: Float32Array): void => {
   values.push(1)
   JSON.stringify(pair)
 }
+
+export const sums = (values: number[], suffix: string): number => {
+  let total = 0
+  let text = ''
+  total += 3
+  total += values.length
+  total += Math.abs(total)
+  text += suffix
+  text += 'a'
+  text += suffix + 'b'
+  return total + text.length
+}

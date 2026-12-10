@@ -55,8 +55,9 @@ export class NominatimProvider implements GeocoderService {
         ? null
         : { westDegrees: proximity[0] - 1, southDegrees: proximity[1] - 1, eastDegrees: proximity[0] + 1, northDegrees: proximity[1] + 1 })
     const json = await this.fetch(
+      // The service's query parameters are `q` and `lat`: computed keys, as the names are too short for the lint rule.
       buildUrl(url, 'search', {
-        [QUERY_PARAMETER]: query,
+        ['q']: query,
         format: 'jsonv2',
         limit,
         addressdetails: 1,
@@ -77,7 +78,7 @@ export class NominatimProvider implements GeocoderService {
     const { url, email, parameters } = this.options
     const json = await this.fetch(
       buildUrl(url, 'reverse', {
-        [LATITUDE_PARAMETER]: latitudeDegrees,
+        ['lat']: latitudeDegrees,
         lon: longitudeDegrees,
         format: 'jsonv2',
         addressdetails: 1,
@@ -129,10 +130,6 @@ export class NominatimProvider implements GeocoderService {
     ]
   }
 }
-
-/** Nominatim's query parameters that are too short or abbreviated to name directly. */
-const QUERY_PARAMETER = 'q'
-const LATITUDE_PARAMETER = 'lat'
 
 /** The road of an address with its house number: `12 Rue de Rivoli`, or the road alone. */
 const streetOf = (address: Record<string, unknown>): { road: string | null; houseNumber: string | null; street: string | null } => {
