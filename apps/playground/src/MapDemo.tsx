@@ -24,7 +24,6 @@ import {
   StyleLayer,
   Terrain,
   useEarth,
-  useEarthEvent,
   useEarthFrame,
   VideoSource,
 } from '@earthkit/globe/react'

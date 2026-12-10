@@ -26,11 +26,12 @@ export const PeaksExample = () => {
   const [selected, setSelected] = useState<SelectedPeak | null>(null)
   const source = useRef<GeoJsonSourceImpl | null>(null)
   // A cluster flies in to where it splits (`getClusterExpansionZoom`), a peak opens its popup.
-  const onPick = (event: LayerPointerEvent<'click'>) => {
+  // Each layer acts on its own features only, so a click near both does one thing.
+  const onPick = (layerId: string) => (event: LayerPointerEvent<'click'>) => {
     const feature = event.features[0]
-    if (feature?.geometry.type !== 'Point') return
+    if (feature?.geometry.type !== 'Point' || feature.layer.id !== layerId) return
     const [longitudeDegrees, latitudeDegrees] = feature.geometry.coordinates as [number, number]
-    if (feature.layer.id === 'peak-clusters') {
+    if (layerId === 'peak-clusters') {
       void source.current?.getClusterExpansionZoom(feature.properties.cluster_id as number).then(zoom => event.target.camera.flyTo({ center: [longitudeDegrees, latitudeDegrees], zoom: zoom + 0.5 }))
       return
     }
@@ -62,7 +63,7 @@ export const PeaksExample = () => {
               type="circle"
               cursor="pointer"
               tolerancePixels={12}
-              onClick={onPick}
+              onClick={onPick('peak-clusters')}
               filter={['has', 'point_count']}
               paint={{
                 'circle-color': ['interpolate', ['linear'], ['get', 'highestMeters'], 3000, '#3aa267', 6000, '#e0603a', 8000, '#8f5cf6'],
@@ -79,7 +80,7 @@ export const PeaksExample = () => {
               cursor="pointer"
               hoverState
               tolerancePixels={12}
-              onClick={onPick}
+              onClick={onPick('peak-points')}
               filter={['!', ['has', 'point_count']]}
               paint={{
                 'circle-color': ELEVATION_COLOR,

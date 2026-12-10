@@ -47,6 +47,7 @@ export {
 } from './sources.js'
 export { QuantizedMeshSource, QuantizedMeshWaterMask, type QuantizedMeshSourceProps } from './QuantizedMeshSource.js'
 export { GeoJsonSource, type GeoJsonSourceProps } from './GeoJsonSource.js'
+export type { StyleLayerEventProps } from './styleLayerEvents.js'
 export {
   AttributionControl,
   AttributionText,

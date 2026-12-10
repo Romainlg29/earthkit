@@ -521,7 +521,7 @@ Not supported yet: icons along lines (`symbol-placement: line`), `icon-text-fit`
 `properties`, GeoJSON `geometry` in degrees, `source`, `sourceLayer`, `state`, `layer`; rendered ones also
 `mapStyleSource`). `earth.layerEvents` adds layer-scoped `click`, `doubleclick`, `contextmenu`, `pointermove`,
 `pointerenter` and `pointerleave` (MapLibre's `mouseenter` / `mouseleave`), `addCursor` and `addHoverState`;
-React has `useEarthEvent(type, handler, { layers })`, `useLayerCursor` and `useHoverFeatureState`. `Earth`
+React has `<StyleLayer>` props `onClick`, `onPointerEnter`, `cursor` and `hoverState`. `Earth`
 fires a new `pointerout` when the pointer leaves its element.
 
 How it works:
