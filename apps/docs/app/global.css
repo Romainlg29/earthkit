@@ -114,13 +114,13 @@ html {
   cursor: default;
 }
 
-/* A measurement's figure, in a marker: the marker's own box lets taps through too, or it swallows the one that
-   finishes a line under it */
-[data-earthkit-marker]:has(> .example-tag) {
+/* A measurement's figure: its anchor's own box lets taps through too, or it swallows the one that finishes a line
+   under it */
+.example-tag-anchor {
   pointer-events: none;
 }
 
-/* A measurement's figure, in a marker */
+/* A measurement's figure, in an anchor */
 .example-tag {
   pointer-events: none;
   padding: 0.1rem 0.4rem;

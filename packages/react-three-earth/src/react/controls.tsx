@@ -225,7 +225,7 @@ export interface GeolocateControlResult extends GeolocateControlState {
 
 /**
  * Finds the user and flies there, headless: the vanilla `GeolocateControl`'s status and actions. Draw the user's dot
- * yourself from `userLocation`, for example with a `<Marker>`.
+ * yourself from `userLocation`, for example with an `<AnchorHtml>`.
  */
 export const useGeolocateControl = (options: UseGeolocateControlOptions = {}): GeolocateControlResult => {
   const earth = useEarth()

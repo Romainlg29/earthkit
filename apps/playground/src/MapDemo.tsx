@@ -1,7 +1,7 @@
 import { Canvas } from '@react-three/fiber'
 import { AtmosphereParameters, type AerosolType } from '@earthkit/globe/atmosphere'
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
-import { setCameraView, type CameraView, type Earth as EarthImpl, type GeographicPosition, type MapStyleSource as MapStyleSourceImpl, type RenderedFeature, type Marker as MarkerImpl, type ViewMode } from '@earthkit/globe'
+import { setCameraView, type CameraView, type Earth as EarthImpl, type MapStyleSource as MapStyleSourceImpl, type RenderedFeature, type ViewMode } from '@earthkit/globe'
 import { type StyleSpecification } from '@earthkit/globe/vector'
 import {
   Atmosphere,
@@ -10,9 +10,7 @@ import {
   ImageSource,
   Imagery,
   MapStyleSource,
-  Marker,
   PerformanceStats,
-  Popup,
   QuantizedMeshSource,
   RasterDemSource,
   RasterTileSource,
@@ -33,6 +31,7 @@ import { SdfShape } from './sdf/SdfShape'
 import { sdfShapes } from './sdf/sdfShapes'
 import { selectionGlow } from './effects/selectionGlow'
 import { vignette } from './effects/vignette'
+import { AnchorsDemo } from './AnchorsDemo'
 import { MapControls } from './controls/MapControls'
 import { sdfGlow } from './styleLayers/sdfGlow'
 import { stripedFill } from './styleLayers/stripedFill'
@@ -148,8 +147,8 @@ const atmosphereParameters = params.has('aerosol')
     ? AtmosphereParameters.create({ multipleScattering })
     : undefined
 // `?timestamps` records GPU timestamps without the overlay, for tests/atmosphere-cost.mjs.
-// `?markers` adds markers and popups (on the fixture terrain's highest hill with `?fixtures`).
-const showMarkers = params.has('markers')
+// `?anchors` adds anchored HTML pins and popups (on the fixture terrain's highest hill with `?fixtures`).
+const showAnchors = params.has('anchors')
 // `?cooperative` turns on cooperative gestures: Ctrl + wheel and two fingers move the map, for a map in a scrolling page.
 const cooperativeGestures = params.has('cooperative')
 // `?sdf` installs the example plugin (src/sdf/) and puts a raymarched shape on the peak, half buried in it.
@@ -227,9 +226,6 @@ declare global {
     renderer?: import('three/webgpu').WebGPURenderer
     mapStyleSource?: MapStyleSourceImpl | null
     videoSource?: import('@earthkit/globe').VideoSource | null
-    markers?: Record<string, MarkerImpl | null>
-    dragEnds?: GeographicPosition[]
-    selectedPlace?: string | null
     styleImagesMissing?: string[]
     layerClicks?: RenderedFeature[][]
     hoveredFeatures?: RenderedFeature[]
@@ -248,55 +244,6 @@ const InitialView = () => {
     window.camera = camera
   }, [camera, earth, renderer])
   return null
-}
-
-/**
- * Markers for `?markers`. With fixtures: a pin with a popup on the highest hill (3900 m at -90°, 0°), a label
- * buried under it (height 0, so the hill hides it), and a draggable pin. Otherwise the same around Fuji.
- */
-const Markers = () => {
-  const peak = useFixtures ? { longitudeDegrees: -90, latitudeDegrees: 0, name: 'Fixture peak', heightMeters: 3900 } : { longitudeDegrees: 138.7274, latitudeDegrees: 35.3606, name: 'Mount Fuji', heightMeters: 3776 }
-  const [dragged, setDragged] = useState<GeographicPosition>({ longitudeDegrees: peak.longitudeDegrees + 0.05, latitudeDegrees: peak.latitudeDegrees - 0.05 })
-  const markers = (window.markers ??= {})
-  // One popup open at a time, controlled: the "selected place" pattern.
-  const [selected, setSelected] = useState<string | null>(null)
-  window.selectedPlace = selected
-  const places = [
-    { id: 'east', longitudeDegrees: peak.longitudeDegrees + 0.08, latitudeDegrees: peak.latitudeDegrees + 0.02 },
-    { id: 'west', longitudeDegrees: peak.longitudeDegrees - 0.06, latitudeDegrees: peak.latitudeDegrees - 0.04 },
-  ]
-  return (
-    <>
-      {places.map(place => (
-        <Marker key={place.id} longitudeDegrees={place.longitudeDegrees} latitudeDegrees={place.latitudeDegrees} color="#7048e8" label={`Place ${place.id}`}>
-          <Popup open={selected === place.id} onOpen={() => setSelected(place.id)} onClose={() => setSelected(null)}>
-            Place {place.id}
-          </Popup>
-        </Marker>
-      ))}
-      <Marker longitudeDegrees={peak.longitudeDegrees} latitudeDegrees={peak.latitudeDegrees} label={peak.name} ref={marker => void (markers.peak = marker)}>
-        <Popup>
-          <strong>{peak.name}</strong>
-          <div>{peak.heightMeters} m</div>
-        </Popup>
-      </Marker>
-      <Marker longitudeDegrees={peak.longitudeDegrees - 0.1} latitudeDegrees={peak.latitudeDegrees + 0.1} heightMeters={0} label="Buried label" ref={marker => void (markers.buried = marker)}>
-        <div style={{ padding: '2px 6px', background: '#fff', borderRadius: 4, font: '12px system-ui', boxShadow: '0 1px 3px rgba(0,0,0,0.3)' }}>sea level</div>
-      </Marker>
-      <Marker
-        {...dragged}
-        draggable
-        color="#e8590c"
-        label="Draggable marker"
-        ref={marker => void (markers.draggable = marker)}
-        onDragEnd={position => {
-          // Without the height, the marker keeps following the terrain.
-          setDragged({ longitudeDegrees: position.longitudeDegrees, latitudeDegrees: position.latitudeDegrees })
-          ;(window.dragEnds ??= []).push(position)
-        }}
-      />
-    </>
-  )
 }
 
 /** The `?glow` layers: custom style layer types from the example plugins, at their place in the fixture style. */
@@ -432,7 +379,7 @@ export const MapDemo = () => {
             )}
             <EarthControls cooperativeGestures={cooperativeGestures} />
             <MapControls onViewChange={setView} geolocate />
-            {showMarkers ? <Markers /> : null}
+            {showAnchors ? <AnchorsDemo fixtures={useFixtures} /> : null}
             {showSdfShapes ? <SdfShapes /> : null}
             {showHover && mapStyleUrl !== undefined ? <FeatureInteractions /> : null}
           </Earth>

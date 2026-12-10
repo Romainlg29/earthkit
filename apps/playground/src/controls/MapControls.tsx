@@ -3,9 +3,7 @@
  * The library draws no buttons and ships no CSS; the look lives in `mapControls.css`.
  */
 import type { ViewMode } from '@earthkit/globe'
-import { AttributionControl, Controls, Marker, useFullscreenControl, useMarker, useGeolocateControl, useNavigationControl, useScaleControl, useViewControl } from '@earthkit/globe/react'
-
-import { useLayoutEffect } from 'react'
+import { AttributionControl, AnchorHtml, Controls, useFullscreenControl, useGeolocateControl, useNavigationControl, useScaleControl, useViewControl } from '@earthkit/globe/react'
 
 import './mapControls.css'
 
@@ -56,27 +54,7 @@ const ViewSwitch = ({ onViewChange }: { onViewChange?: (mode: ViewMode) => void 
   )
 }
 
-/**
- * A `<Marker>` is a focusable button by default. The user's dot is a picture (`role="img"`) and the accuracy circle
- * decoration (`aria-hidden`): neither belongs in the tab order.
- */
-const PassiveMarker = ({ decorative }: { decorative: boolean }) => {
-  const marker = useMarker()
-  useLayoutEffect(() => {
-    const element = marker?.element
-    if (element === undefined) return
-    element.removeAttribute('tabindex')
-    if (decorative) {
-      element.removeAttribute('role')
-      element.setAttribute('aria-hidden', 'true')
-    } else {
-      element.setAttribute('role', 'img')
-    }
-  }, [marker, decorative])
-  return null
-}
-
-/** The geolocate button, and the user's dot and accuracy circle drawn from its state with markers. */
+/** The geolocate button, and the user's dot and accuracy circle drawn from its state with anchored elements. The dot is a picture (`role="img"`) and the accuracy circle decoration (`aria-hidden`): neither belongs in the tab order. */
 const Geolocate = () => {
   const geolocate = useGeolocateControl({ trackUser: true })
   const location = geolocate.userLocation
@@ -88,14 +66,12 @@ const Geolocate = () => {
       </button>
       {location === null ? null : (
         <>
-          <Marker longitudeDegrees={location.longitudeDegrees} latitudeDegrees={location.latitudeDegrees} anchor="center" pitchAlignment="map" rotationAlignment="map" label={geolocate.userLocationAccuracyLabel}>
-            <PassiveMarker decorative />
-            <div className="map-accuracy-circle" style={{ width: diameter, height: diameter, visibility: diameter < 16 ? 'hidden' : 'visible' }} />
-          </Marker>
-          <Marker longitudeDegrees={location.longitudeDegrees} latitudeDegrees={location.latitudeDegrees} anchor="center" occludedOpacity={1} label={geolocate.userLocationLabel}>
-            <PassiveMarker decorative={false} />
-            <div className="map-user-dot" data-stale={geolocate.stale} />
-          </Marker>
+          <AnchorHtml position={[location.longitudeDegrees, location.latitudeDegrees]} pitchAlignment="map" rotationAlignment="map">
+            <div className="map-accuracy-circle" aria-hidden="true" style={{ width: diameter, height: diameter, visibility: diameter < 16 ? 'hidden' : 'visible' }} />
+          </AnchorHtml>
+          <AnchorHtml position={[location.longitudeDegrees, location.latitudeDegrees]} occludedOpacity={1}>
+            <div className="map-user-dot" role="img" aria-label={geolocate.userLocationLabel} data-stale={geolocate.stale} />
+          </AnchorHtml>
         </>
       )}
     </div>

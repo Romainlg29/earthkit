@@ -236,7 +236,6 @@
         "packages/react-three-earth/src/core/Atmosphere.ts",
         "packages/react-three-earth/src/core/Earth.ts",
         "packages/react-three-earth/src/core/EarthCamera.ts",
-        "packages/react-three-earth/src/core/Marker.ts",
         "packages/react-three-earth/src/core/Terrain.ts",
         "packages/react-three-earth/src/core/sources.ts",
         "packages/react-three-earth/src/react/controls.tsx",

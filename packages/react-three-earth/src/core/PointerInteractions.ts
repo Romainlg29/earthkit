@@ -176,7 +176,7 @@ export class PointerInteractions {
     }
   }
 
-  /** A press on the map's own surface (the element or its canvas), not on an overlay such as a marker or a control. */
+  /** A press on the map's own surface (the element or its canvas), not on an overlay such as an anchored element or a control. */
   protected onMapSurface(target: EventTarget | null): boolean {
     const element = this.element
     if (element === null || !(target instanceof Node) || !element.contains(target)) return false

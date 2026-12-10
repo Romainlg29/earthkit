@@ -92,7 +92,7 @@ export interface EarthEventMap extends Object3DEventMap {
   attributionchange: object
   /**
    * The end of every `earth.update`: the camera, the morph and the tiles are final for the frame about to be
-   * drawn. Markers and popups place themselves here, so they never lag behind the map. Move the camera before
+   * drawn. Anchored elements place themselves here, so they never lag behind the map. Move the camera before
    * `earth.update` (as `EarthControls` does) for anything listening here to see it in the same frame.
    */
   update: object

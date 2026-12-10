@@ -27,7 +27,8 @@ import { Terrain } from './Terrain.js'
 import type { StyleRoot } from '../vector/styleRoot.js'
 import type { ExtrusionsInspection } from '../vector/extrusions/Extrusions.js'
 import type { ScreenSymbolsInspection, SymbolFrame } from '../vector/symbols/ScreenSymbols.js'
-import { GeographicAnchor, type GeographicAnchorOptions } from './GeographicAnchor.js'
+import { Anchor, type AnchorOptions } from './Anchor.js'
+import type { GeographicTuple } from './geographicTuple.js'
 import type { EarthPlugin } from '../plugins/plugin.js'
 import { PluginManager, type PluginInspection } from '../plugins/PluginManager.js'
 import { StyleLayerTypeRegistry } from '../plugins/styleLayerTypes.js'
@@ -79,14 +80,6 @@ export interface EarthOptions {
   initialView?: MapViewChange
   /** Bounds the camera stays within: zoom, tilt and the box the centre stays in (`earth.camera.setLimits`). Default: none. */
   cameraLimits?: CameraLimits
-  /**
-   * Whether markers and popups get the built-in look: the popup's font, colours, box, tip and close button,
-   * the focus rings (the default pin keeps its shape and `--earthkit-marker-color`). False leaves them unstyled
-   * apart from what places them, for an app that brings its own CSS
-   * (target `.earthkit-marker`, `.earthkit-popup`, `.earthkit-popup-content`, …). With it on, restyle through
-   * the same classes or the `--earthkit-popup-*` and `--earthkit-marker-color` CSS variables. Default: true.
-   */
-  defaultOverlayStyles?: boolean
 }
 
 /** A JSON snapshot of what the Earth is doing, for agents and devtools. */
@@ -214,8 +207,6 @@ export interface EarthViewState extends MapView {
  */
 export class Earth extends Group<EarthEventMap> {
   date: Date
-  /** Whether markers and popups get the built-in look (`EarthOptions.defaultOverlayStyles`). */
-  readonly defaultOverlayStyles: boolean
   terrain: Terrain | null = null
   atmosphere: Atmosphere | null = null
   /** The globe-to-map morph, shared with the terrain, atmosphere and controls. Change it with `setView`. */
@@ -281,8 +272,8 @@ export class Earth extends Group<EarthEventMap> {
   protected removeCompilationListener: (() => void) | null = null
   /** Layer ids `queryRenderedFeatures` warned about, so each is reported once. */
   protected readonly unknownQueryLayers = new Set<string>()
-  /** Anchors made by `createGeographicAnchor`, placed for the morph every frame. */
-  protected readonly anchors = new Set<GeographicAnchor>()
+  /** Anchors made by `createAnchor`, placed for the morph every frame. */
+  protected readonly anchors = new Set<Anchor>()
   protected readonly events = new EarthEventTracker()
   protected readonly frameState: EarthFrameState = { cameraMoved: false, busy: false, view: undefined }
   protected readonly cameraMotion = new CameraMotionDetector()
@@ -317,11 +308,10 @@ export class Earth extends Group<EarthEventMap> {
   protected pointerTarget: { element: HTMLElement; remove: () => void } | null = null
   protected readonly viewSample: ViewSample = { groundMetersPerPixel: 0, headingDegrees: 0, pitchDegrees: 0 }
 
-  constructor({ date = new Date(), view, initialView, cameraLimits, defaultOverlayStyles = true }: EarthOptions = {}) {
+  constructor({ date = new Date(), view, initialView, cameraLimits }: EarthOptions = {}) {
     super()
     this.name = 'Earth'
     this.date = date
-    this.defaultOverlayStyles = defaultOverlayStyles
     this.pendingInitialView = initialView ?? null
     this.initialViewSettled = initialView !== undefined
     if (cameraLimits !== undefined) this.camera.setLimits(cameraLimits)
@@ -449,12 +439,12 @@ export class Earth extends Group<EarthEventMap> {
    * (`earth.add(anchor)`, or `context.addObject(anchor)` in a plugin) and put your objects in it.
    * `anchor.dispose()` stops the updates and removes it.
    * @example
-   * const anchor = earth.createGeographicAnchor({ longitudeDegrees: 138.73, latitudeDegrees: 35.36, heightMeters: 3800 })
+   * const anchor = earth.createAnchor([138.73, 35.36, 3800])
    * anchor.add(new Mesh(new SphereGeometry(100), material))
    * earth.add(anchor)
    */
-  createGeographicAnchor(position: GeographicPosition, options?: GeographicAnchorOptions): GeographicAnchor {
-    const anchor = new GeographicAnchor(position, options)
+  createAnchor(position: GeographicTuple, options?: AnchorOptions): Anchor {
+    const anchor = new Anchor(position, options)
     anchor.update(this.view)
     this.anchors.add(anchor)
     return anchor
@@ -797,7 +787,7 @@ export class Earth extends Group<EarthEventMap> {
     return symbolsNeedFrame || extrusionsNeedFrame
   }
 
-  /** Places the anchors made by `createGeographicAnchor` for this frame's morph. */
+  /** Places the anchors made by `createAnchor` for this frame's morph. */
   protected updateAnchors(): void {
     for (const anchor of this.anchors) {
       if (anchor.isDisposed) this.anchors.delete(anchor)

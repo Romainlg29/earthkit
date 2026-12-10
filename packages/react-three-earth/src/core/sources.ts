@@ -138,7 +138,7 @@ export interface RasterDemSourceOptions {
   seaLevelMeters?: number | null
   /**
    * Draws the ground below `seaLevelMeters` at sea level, so the sea is flat where tiles hold bathymetry (Terrarium):
-   * height queries, markers and the camera then meet the sea's surface. `terrainElevationMeters` keeps the true depth,
+   * height queries, anchored elements and the camera then meet the sea's surface. `terrainElevationMeters` keeps the true depth,
    * for depth tints. Default: false (the seafloor's relief is drawn).
    */
   flattenBelowSeaLevel?: boolean

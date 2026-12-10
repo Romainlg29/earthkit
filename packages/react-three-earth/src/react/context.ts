@@ -120,9 +120,6 @@ export const useRegisterImagerySource = (source: import('../core/sources.js').Im
   useRegisterSource(use(ImagerySourceContext), source, componentName, 'Imagery')
 }
 
-/** The vanilla `Marker` of the nearest `<Marker>`, for a `<Popup>` or content inside it. */
-export const MarkerContext = createContext<import('../core/Marker.js').Marker | null>(null)
-
 /** The vanilla `Controls` of the nearest `<Controls>`. */
 export const ControlsContext = createContext<import('../controls/Controls.js').Controls | null>(null)
 

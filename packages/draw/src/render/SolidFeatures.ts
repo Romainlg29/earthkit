@@ -2,7 +2,7 @@ import earcut from 'earcut'
 import type { MultiPolygon, Polygon, Position } from 'geojson'
 import { createFlatMapEmissionNode } from '@earthkit/globe/nodes'
 import { TRANSLUCENT_LAYER, TRANSLUCENT_RENDER_PASS_NAME } from '@earthkit/globe/rendering'
-import { type Earth, type GeographicAnchor } from '@earthkit/globe'
+import { type Earth, type Anchor } from '@earthkit/globe'
 import { BufferGeometry, Color, DoubleSide, Float32BufferAttribute, FrontSide, Group, Line, LineSegments, Mesh, type Object3D } from 'three'
 import { uniform, vec4 } from 'three/tsl'
 import { LineBasicNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu'
@@ -43,7 +43,7 @@ export const isSolidFeature = (feature: DrawFeature): boolean => {
 interface Solid {
   feature: DrawFeature
   style: DrawStyle
-  anchor: GeographicAnchor
+  anchor: Anchor
   /** The geometries to dispose with it. */
   owned: Array<{ dispose(): void }>
   /** The shared materials it uses (`acquireMaterials`), released with it. */
@@ -736,7 +736,7 @@ const sameSolidStyle = (a: DrawStyle, b: DrawStyle): boolean => {
 
 /**
  * Draws 3D features as solids in the scene: meshes (prisms, boxes, cylinders, walls, spheres, imported solids) from
- * their faces, and polygons or lines at an altitude. Each feature gets a `GeographicAnchor`, so it stays on its spot
+ * their faces, and polygons or lines at an altitude. Each feature gets a `Anchor`, so it stays on its spot
  * through the globe-to-map morph; its geometry is built once per change, in the anchor's frame, at the altitudes its
  * positions give.
  */
@@ -829,7 +829,7 @@ export class SolidFeatures {
 
   protected createSolid(feature: DrawFeature, style: DrawStyle, coarseness = 1): Solid {
     const [longitudeDegrees, latitudeDegrees, heightMeters] = anchorPosition(feature)
-    const anchor = this.earth.createGeographicAnchor({ longitudeDegrees, latitudeDegrees, heightMeters })
+    const anchor = this.earth.createAnchor([longitudeDegrees, latitudeDegrees, heightMeters])
     this.object.add(anchor)
     const solid: Solid = { feature, style, anchor, owned: [], materialKey: null }
     const add = (object: Object3D, geometry: BufferGeometry) => {
