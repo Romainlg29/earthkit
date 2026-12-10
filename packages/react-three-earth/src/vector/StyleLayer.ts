@@ -25,7 +25,12 @@ type BuiltInStyleLayerOptions<Type extends StyleLayerType> = StyleLayerCommon & 
   layout?: StyleLayerLayout<Type>
 } & (Type extends 'background' ? { source?: never; filter?: never } : { source?: string; filter?: StyleFilter })
 
-/** The options of a layer type the app registered with `StyleLayerTypeRegistry`; name it as the generic argument. */
+/**
+ * The options of a layer type the app registered with `StyleLayerTypeRegistry`; name it as the generic argument.
+ *
+ * @example
+ * const stripes: CustomStyleLayerOptions<'striped-fill'> = { id: 'lake', type: 'striped-fill', source: 'map', paint: { 'striped-fill-color': '#2f7fd8' } }
+ */
 export type CustomStyleLayerOptions<Type extends string> = StyleLayerCommon & {
   type: Type
   source?: string
@@ -43,7 +48,10 @@ type DistributeBuiltIn<Type extends StyleLayerType> = Type extends StyleLayerTyp
  * @example
  * const hover: StyleLayerOptions = { id: 'hover', type: 'fill', source: 'base', sourceLayer: 'buildings', paint: { 'fill-color': '#f80' } }
  */
-export type StyleLayerOptions<Custom extends string = never> = DistributeBuiltIn<StyleLayerType> | ([Custom] extends [never] ? never : CustomStyleLayerOptions<Custom>)
+export type StyleLayerOptions<Custom extends string = never> = DistributeBuiltIn<StyleLayerType> | ([Custom] extends [never] ? never : string extends Custom ? never : CustomStyleLayerOptions<Exclude<Custom, StyleLayerType>>)
+
+/** Any layer, built-in or custom, as the class stores it once the type checks are done. */
+export type AnyStyleLayerOptions = StyleLayerOptions | CustomStyleLayerOptions<string>
 
 /** What a `StyleLayer` is added to: a `MapStyleSource`. */
 export interface StyleLayerHost {
@@ -59,14 +67,14 @@ function same(a: unknown, b: unknown): boolean {
  * properties that changed (`setPaintProperty`…), and a new type or source replaces the layer in place. It survives
  * `setStyle`. `<StyleLayer>` in React wraps it.
  */
-export class StyleLayer {
+export class StyleLayer<Custom extends string = never> {
   readonly id: string
-  protected options: StyleLayerOptions<string>
+  protected options: AnyStyleLayerOptions
   protected style: MapStyle | null = null
 
-  constructor(options: StyleLayerOptions<string>) {
+  constructor(options: StyleLayerOptions<NoInfer<Custom>>) {
     this.id = options.id
-    this.options = { ...options }
+    this.options = { ...options } as AnyStyleLayerOptions
   }
 
   /** Where `setStyle` puts the layer back. */
@@ -112,10 +120,10 @@ export class StyleLayer {
   }
 
   /** Applies new options, sending only what changed. The id cannot change: make another layer. */
-  update(next: StyleLayerOptions<string>): void {
+  update(next: StyleLayerOptions<NoInfer<Custom>>): void {
     if (next.id !== this.id) throw new Error(`StyleLayer.update: the id cannot change ("${this.id}" to "${next.id}"); create another StyleLayer.`)
     const previous = this.options
-    this.options = { ...next }
+    this.options = { ...next } as AnyStyleLayerOptions
     const style = this.style
     if (style === null) return
     if (previous.type !== next.type || previous.source !== next.source || previous.sourceLayer !== next.sourceLayer) {

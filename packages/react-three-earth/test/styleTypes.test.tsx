@@ -1,8 +1,8 @@
 import { describe, expect, expectTypeOf, it } from 'vitest'
 
 import type { StyleFilter, StyleLayerLayout, StyleLayerOptions, StyleLayerPaint, StylePropertyValue, StyleSpecification } from '../src/index.js'
-import { StyleLayer } from '../src/index.js'
-import type { StyleLayerProps } from '../src/react/index.js'
+import { StyleLayer as StyleLayerImpl } from '../src/index.js'
+import { StyleLayer, type StyleLayerProps } from '../src/react/index.js'
 
 // The types are checked by `pnpm typecheck` (the @ts-expect-error lines must fail to compile); vitest runs the file for the runtime asserts.
 describe('style-spec types', () => {
@@ -12,7 +12,7 @@ describe('style-spec types', () => {
     expectTypeOf<StyleLayerLayout<'line'>>().toHaveProperty('line-join')
     expectTypeOf<StyleLayerLayout<'line'>>().not.toHaveProperty('text-field')
     const fill: StyleLayerOptions = { id: 'water', type: 'fill', source: 'map', paint: { 'fill-color': '#2a6fdb', 'fill-opacity': 0.5 } }
-    expect(new StyleLayer(fill).id).toBe('water')
+    expect(new StyleLayerImpl(fill).id).toBe('water')
   })
 
   it('rejects a property of another layer type or a misspelled one', () => {
@@ -25,6 +25,20 @@ describe('style-spec types', () => {
     // @ts-expect-error the type `watter` is not a built-in layer type
     const wrongName: StyleLayerOptions = { id: 'd', type: 'watter', source: 'map' }
     expect([wrongType, misspelled, wrongValue, wrongName]).toHaveLength(4)
+  })
+
+  it('rejects wrong properties in JSX and in the vanilla class', () => {
+    // @ts-expect-error `fill-colour` is misspelled
+    void (() => <StyleLayer id="a" type="fill" source="map" paint={{ 'fill-colour': '#fff' }} />)
+    // @ts-expect-error `watter` is not a layer type
+    void (() => <StyleLayer id="b" type="watter" source="map" />)
+    // @ts-expect-error `fill-opacity` takes a number
+    void (() => <StyleLayer id="c" type="fill" source="map" paint={{ 'fill-opacity': 'half' }} />)
+    // @ts-expect-error `fill-colour` is misspelled
+    void new StyleLayerImpl({ id: 'd', type: 'fill', source: 'map', paint: { 'fill-colour': '#fff' } })
+    // @ts-expect-error a built-in type cannot be passed as a custom one
+    const shadow: StyleLayerOptions<'fill'> = { id: 'e', type: 'fill', source: 'map', paint: { 'fill-colour': '#fff' } }
+    expect(shadow).toBeDefined()
   })
 
   it('has no source or filter on a background layer', () => {

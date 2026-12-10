@@ -10,7 +10,7 @@ import type { GeographicBounds } from './camera.js'
 import { MapStyle, type MapStyleEventMap, type ProtocolLoader, type TransformRequest } from '../vector/MapStyle.js'
 import { MapStyleOverlay, sourceQueryTiles, type SourceFeatureQueryOptions } from '../vector/MapStyleOverlay.js'
 import type { StyleLayer } from '../vector/StyleLayer.js'
-import type { StyleFilter, StylePropertyValue, StyleSpecification } from '../vector/styleTypes.js'
+import type { LayerSpecification, SourceSpecification, StyleFilter, StylePropertyValue, StyleSpecification } from '../vector/styleTypes.js'
 import type { GeoJsonSource } from '../vector/GeoJsonSource.js'
 import type { GeoJsonSourceDiff } from '../vector/worker/geoJsonData.js'
 import type { FeatureIdentifier } from '../vector/worker/featureState.js'
@@ -884,7 +884,7 @@ export class MapStyleSource extends AttributionTracker implements ImagerySource 
    * Adds a layer below `beforeId` (on top without it): a MapLibre layer object, or a `StyleLayer` (which then
    * forwards its updates).
    */
-  addLayer(layer: object | StyleLayer, beforeId?: string): void {
+  addLayer(layer: LayerSpecification | StyleLayer, beforeId?: string): void {
     if (isStyleLayer(layer)) layer.addTo(this, beforeId)
     else this.mapStyle.addLayer(layer, beforeId)
   }
@@ -902,7 +902,7 @@ export class MapStyleSource extends AttributionTracker implements ImagerySource 
    * Adds a source: a MapLibre source object (`vector` and `geojson` sources draw, with `promoteId` for feature-state
    * ids). A `geojson` source's `data` object is kept, not copied.
    */
-  addSource(sourceId: string, source: object): void {
+  addSource(sourceId: string, source: SourceSpecification): void {
     this.mapStyle.addSource(sourceId, source)
   }
 

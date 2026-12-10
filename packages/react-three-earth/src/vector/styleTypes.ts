@@ -23,7 +23,12 @@ export type {
   VectorSourceSpecification,
 }
 
-/** The `type` of every built-in MapLibre layer. */
+/**
+ * The `type` of every built-in MapLibre layer.
+ *
+ * @example
+ * const type: StyleLayerType = 'fill-extrusion'
+ */
 export type StyleLayerType = LayerSpecification['type']
 
 /**
@@ -51,7 +56,12 @@ export type StyleLayerPaint<Type extends StyleLayerType> = NonNullable<Extract<L
  */
 export type StyleLayerLayout<Type extends StyleLayerType> = NonNullable<Extract<LayerSpecification, { type: Type }> extends { layout?: infer Layout } ? Layout : never>
 
-/** A value of a custom layer's property: a literal or an expression. */
+/**
+ * A value of a custom layer's property: a literal or an expression.
+ *
+ * @example
+ * const width: CustomStyleValue = ['interpolate', ['linear'], ['zoom'], 4, 2, 12, 8]
+ */
 export type CustomStyleValue = DataDrivenPropertyValueSpecification<string | number | boolean | number[] | string[]>
 
 /**
@@ -71,5 +81,10 @@ export type CustomStyleProperties = { [property: string]: CustomStyleValue | und
  */
 export type StylePropertyValue = NonNullable<AllPaintProperties[keyof AllPaintProperties] | AllLayoutProperties[keyof AllLayoutProperties] | CustomStyleValue>
 
-/** Property names and values as a bag, for code that diffs two layers whatever their type. */
+/**
+ * Property names and values as a bag, for code that diffs two layers whatever their type.
+ *
+ * @example
+ * const bag: StylePropertyBag = { 'fill-color': '#f80' }
+ */
 export type StylePropertyBag = { [property: string]: StylePropertyValue | undefined }

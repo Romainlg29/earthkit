@@ -1,5 +1,6 @@
 import type { Feature, GeoJSON, Point } from 'geojson'
 
+import type { ExpressionSpecification, StyleFilter } from './styleTypes.js'
 import type { MapStyle } from './MapStyle.js'
 import { applyGeoJsonDiff, toFeatures, type GeoJsonFeatureId, type GeoJsonSourceDiff } from './worker/geoJsonData.js'
 import type { GeoJsonSourceSpecification } from './worker/geoJsonSource.js'
@@ -33,7 +34,7 @@ export interface GeoJsonSourceOptions {
    * Properties computed over each cluster's points, as in MapLibre: `{ name: [operator, map expression] }`.
    * @example { totalSeats: ['+', ['get', 'seats']] }
    */
-  clusterProperties?: Record<string, [unknown, unknown]>
+  clusterProperties?: Record<string, [operator: string | ExpressionSpecification, mapExpression: ExpressionSpecification]>
   /** Tracks progress along lines, for `line-gradient`. Default: false. */
   lineMetrics?: boolean
   /** Gives features without an id one (their index), for feature-state. Default: false. */
@@ -41,7 +42,7 @@ export interface GeoJsonSourceOptions {
   /** A property to use as the feature id (feature-state, `updateData`). */
   promoteId?: string
   /** A MapLibre filter expression: only matching features are tiled. */
-  filter?: unknown
+  filter?: StyleFilter
 }
 
 /** What a `GeoJsonSource` is added to: a `MapStyleSource`. */
