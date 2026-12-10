@@ -11,7 +11,15 @@ const production = (() => {
   }
 })()
 
-const sameValue = (a: unknown, b: unknown): boolean => Object.is(a, b) || JSON.stringify(a) === JSON.stringify(b)
+const sameValue = (a: unknown, b: unknown): boolean => {
+  if (Object.is(a, b)) return true
+  try {
+    return JSON.stringify(a) === JSON.stringify(b)
+  } catch {
+    // Circular or too big to compare (a cache, a texture): another object is another value.
+    return false
+  }
+}
 
 /**
  * For a prop that only applies when the component mounts (named `initial…`): in development, warns once if it changes

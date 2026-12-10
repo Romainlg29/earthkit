@@ -1,3 +1,4 @@
+import { createStore } from '../src/core/store.js'
 import { DirectionalLight, PerspectiveCamera, Vector3 } from 'three'
 import { vec3, vec4 } from 'three/tsl'
 import type { Node, WebGPURenderer } from 'three/webgpu'
@@ -72,7 +73,7 @@ describe('Earth.skyLayers', () => {
       model: { bottomRadiusKilometers: 6360 },
       toAtmosphereFrameKilometers: (_: Vector3, target: Vector3) => target.set(6362, 0, 0),
     }
-    earth.setAtmosphere({ light: new DirectionalLight(), context, opacity: 1, update: () => {}, dispose: () => {} } as unknown as Atmosphere)
+    earth.setAtmosphere({ light: new DirectionalLight(), context, opacity: 1, update: () => {}, dispose: () => {}, store: createStore({}), canSetParameters: () => true } as unknown as Atmosphere)
     const contextNode = { version: 0, set needsUpdate(value: boolean) { if (value) this.version++ } }
     // An initialised renderer, as far as background compilation goes: the earth draws the maps only on one.
     const _pipelines = { getForRender() {}, _releasePipeline() {}, _releaseProgram() {}, dispose() {} }

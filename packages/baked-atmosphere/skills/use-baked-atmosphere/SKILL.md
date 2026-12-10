@@ -2,7 +2,7 @@
 name: use-baked-atmosphere
 description: >
   Use when an earthkit globe with the default atmosphere should show the real sky on a first visit without waiting for
-  its lookup textures to generate: serve the baked file from @earthkit/baked-atmosphere through precomputedTextures,
+  its lookup textures to generate: serve the baked file from @earthkit/baked-atmosphere through initialPrecomputedTextures,
   resolve its URL with the app's bundler (Vite, webpack, Next.js), and combine it with the stand-in sky and the cache.
 metadata:
   purpose: 'Documents @earthkit/baked-atmosphere: bakedAtmosphereTexturesUrl, the atmosphere.bin.gz file, how bundlers resolve it, and when it does not apply.'
@@ -22,7 +22,7 @@ requires:
 
 The atmosphere generates its lookup textures on the GPU on a first visit: 2 to 3 s on a desktop, longer on a phone.
 `@earthkit/baked-atmosphere` ships them for the default `AtmosphereParameters` as one gzipped file (about 3 MB), which
-`precomputedTextures` downloads and uploads instead.
+`initialPrecomputedTextures` downloads and uploads instead.
 
 ## Setup
 
@@ -38,11 +38,15 @@ Keep it on the same version as `@earthkit/globe`: the file serves only the preco
 
 ```tsx
 import { bakedAtmosphereTexturesUrl } from '@earthkit/baked-atmosphere'
-import { Atmosphere } from '@earthkit/globe/react'
+import { Atmosphere, AtmosphereStandInSky } from '@earthkit/globe/react'
 
 export function Sky() {
   // The stand-in sky covers the download; the cache (on by default) skips it on later visits.
-  return <Atmosphere precomputedTextures={bakedAtmosphereTexturesUrl} /> // inside <RenderPipeline>
+  return (
+    <Atmosphere initialPrecomputedTextures={bakedAtmosphereTexturesUrl}>
+      <AtmosphereStandInSky />
+    </Atmosphere>
+  ) // inside <RenderPipeline>
 }
 ```
 
@@ -66,7 +70,7 @@ import bakedAtmosphereUrl from '@earthkit/baked-atmosphere/atmosphere.bin.gz?url
 ```
 
 Without a bundler, copy `node_modules/@earthkit/baked-atmosphere/atmosphere.bin.gz` to the public folder and pass its
-path (`precomputedTextures="/atmosphere.bin.gz"`).
+path (`initialPrecomputedTextures="/atmosphere.bin.gz"`).
 
 ## Common Mistakes
 
@@ -80,5 +84,5 @@ path (`precomputedTextures="/atmosphere.bin.gz"`).
 
 ## Completion
 
-- The atmosphere's `loadedFromPrecomputed` is true after the first visit's load (`useAtmosphere().loadedFromPrecomputed`),
-  and no warning about `precomputedTextures` shows in the console.
+- The atmosphere's `loadedFromPrecomputed` is true after the first visit's load (`useAtmosphere(state => state.instance)?.loadedFromPrecomputed`),
+  and no warning about the precomputed textures shows in the console.

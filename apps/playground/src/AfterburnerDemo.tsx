@@ -8,7 +8,7 @@ import { useRenderPipeline } from '@react-three/tsl'
 import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import { AtmosphereParameters } from '@earthkit/globe/atmosphere'
 import { setCameraView, toCartesian, type ElevatedTuple, type Earth as EarthImpl } from '@earthkit/globe'
-import { Atmosphere, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, useAtmosphere, useEarth } from '@earthkit/globe/react'
+import { Atmosphere, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, useAtmosphereInstance, useEarth } from '@earthkit/globe/react'
 import { FloatType, RenderTarget, Vector3 } from 'three'
 import { Fn, screenCoordinate, select, uniform, vec4 } from 'three/tsl'
 import { NodeMaterial, QuadMesh, type WebGPURenderer } from 'three/webgpu'
@@ -43,7 +43,7 @@ declare global {
 
 /** Renders the shader illuminance at the nozzle into a 2×1 target and reads it back, next to the CPU's. */
 const IlluminanceProbe = () => {
-  const atmosphere = useAtmosphere()
+  const atmosphere = useAtmosphereInstance()
   const renderer = useThree(state => state.renderer) as unknown as WebGPURenderer
   useLayoutEffect(() => {
     const target = new RenderTarget(2, 1, { type: FloatType, depthBuffer: false })
@@ -90,7 +90,7 @@ const InitialView = () => {
  * atmosphere's aerial perspective (its backdrop), the plumes are drawn at half resolution over it.
  */
 const VolumePipeline = ({ children }: { children: ReactNode }) => {
-  const atmosphere = useAtmosphere()
+  const atmosphere = useAtmosphereInstance()
   const scene = useThree(state => state.scene)
   const camera = useThree(state => state.camera)
   const split: VolumePass = useMemo(
@@ -113,7 +113,7 @@ const VolumePipeline = ({ children }: { children: ReactNode }) => {
 
 /** An afterburner lit by the atmosphere's sun and sky at its position, and hazed by the air in front of it. */
 const AtmosphericAfterburner = ({ throttle, plume }: { throttle: number; plume: boolean }) => {
-  const atmosphere = useAtmosphere()
+  const atmosphere = useAtmosphereInstance()
   const batch = useRef<AfterburnerBatchHandle>(null)
   const hooks: AfterburnerHooks = useMemo(() => ({ radiance: createAerialPerspectiveHook(atmosphere) }), [atmosphere])
   const lighting = useMemo<Partial<AfterburnerLighting>>(() => ({}), [])
@@ -155,7 +155,7 @@ export const AfterburnerCanvas = ({ throttle = 1.1, plume = withPlume }: Afterbu
           <Imagery>
             <RasterTileSource url={imageryUrl} levels={useFixtures ? 18 : 19} />
           </Imagery>
-          <Atmosphere parameters={ATMOSPHERE_PARAMETERS}>
+          <Atmosphere initialParameters={ATMOSPHERE_PARAMETERS}>
             <IlluminanceProbe />
             <VolumePipeline>
               <AtmosphericAfterburner throttle={throttle} plume={plume} />

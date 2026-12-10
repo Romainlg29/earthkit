@@ -211,7 +211,7 @@ export function FastFirstLoad() {
   return (
     <>
       <RenderPipeline>
-        <Atmosphere precomputedTextures={bakedAtmosphereTexturesUrl} />
+        <Atmosphere initialPrecomputedTextures={bakedAtmosphereTexturesUrl} />
       </RenderPipeline>
       <HideSplashWhenLoaded />
     </>
@@ -249,7 +249,7 @@ export function FastFirstLoad() {
 | `<RasterDemSource url encoding flattenBelowSeaLevel seafloorMaximumZoom attribution>` | `new RasterDemSource({ url, encoding, … })` | terrain from raster-dem tiles (Terrarium, Terrain-RGB) |
 | `<Imagery opacity>` | `new Imagery({ sources, opacity })` | a raster layer; layers stack |
 | `<RasterTileSource url levels tileDimensionPixels projection attribution>` | `new RasterTileSource({ … })` | XYZ raster tiles |
-| `<Atmosphere exposure parameters precomputedTextures standInSky>` | `new Atmosphere({ parameters, precomputedTextures, standInSky })`, `install`, `createAerialPerspective`, `exportTextures` | sky, sun, haze; baked textures; a stand-in sky by default |
+| `<Atmosphere exposure initialParameters initialPrecomputedTextures>` with `<AtmosphereStars>`, `<AtmosphereHeightFog>`, `<AtmosphereLightShafts>`, `<AtmosphereAerialPerspectiveVolume>`, `<AtmosphereStandInSky>`; `useAtmosphere(selector)` | `new Atmosphere({ parameters, precomputedTextures, standInSky })`, `install`, `createAerialPerspective`, `exportTextures` | sky, sun, haze; baked textures; features are children |
 | `<EarthControls enableDamping globe flatMap>` with `EarthControlsKeyboard`, `EarthControlsBoxZoom`, `EarthControlsDoubleClickZoom`, `EarthControlsCooperativeGestures` inside; `useEarthControls(selector)` | `new EarthViewControls(earth, { globe, flatMap })`, `GlobeController`, `FlatMapController`, `PointerCameraController` | pan, zoom, turn; bring your own `CameraController` |
 | `<AttributionControl className compact customAttribution>`, `useAttributionControl()` | `new AttributionControl({ earth, container, compact })` (`getState`, `subscribe`), `appendAttribution`, `earth.getAttributions()` | credit line, unstyled, compact on small screens |
 | `<AnchorHtml position>`, `<Anchor position>`, `useAnchorDrag()` | `new AnchorHtml({ element, position })`, `anchorHtml.addTo(earth, container)`, `earth.createAnchor(position)` | your HTML or three.js objects at a place; unstyled, drag with a hook |

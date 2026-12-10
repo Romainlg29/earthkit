@@ -1,7 +1,7 @@
 import { useThree } from '@react-three/fiber/extension'
 import { createContext, use, useLayoutEffect, useMemo, useRef } from 'react'
 
-import type { Earth, EarthControlsState, EarthState, EarthViewState } from '../core/Earth.js'
+import type { Earth, EarthAtmosphereState, EarthControlsState, EarthState, EarthViewState } from '../core/Earth.js'
 import type { CameraController } from '../core/CameraController.js'
 import type { EarthViewControls } from '../core/EarthViewControls.js'
 import { useStore } from './useStore.js'
@@ -63,6 +63,22 @@ export const useEarthView = <Selected>(selector: (view: EarthViewState) => Selec
  */
 export const useEarthControls = <Selected>(selector: (state: EarthControlsState) => Selected): Selected => {
   return useStore(useEarthInstance().controlsStore, selector)
+}
+
+/**
+ * Which features of the atmosphere are on (`stars`, `heightFog`, `lightShafts`, `aerialPerspectiveVolume`, `standInSky`), whether
+ * what is on screen draws them yet (`lightShaftsReady`, `aerialPerspectiveVolumeReady`: false while the new shader compiles in the
+ * background) and whether the real sky shows (`ready`), plus the vanilla `instance` and `setHaze`, from anywhere under
+ * `<EarthProvider>`: a settings panel outside the canvas, or the weather. The flags are read-only: a feature is on while its
+ * `Atmosphere*` part is mounted. Renders again only when the picked value changed. Before `<Atmosphere>` mounts every flag is
+ * false and `instance` null.
+ * @example
+ * const ready = useAtmosphere(atmosphere => atmosphere.lightShaftsReady)
+ * const setHaze = useAtmosphere(atmosphere => atmosphere.setHaze)
+ * const atmosphere = useAtmosphere(state => state.instance) // the vanilla Atmosphere, or null before it mounts
+ */
+export const useAtmosphere = <Selected>(selector: (state: EarthAtmosphereState) => Selected): Selected => {
+  return useStore(useEarthInstance().atmosphereStore, selector)
 }
 
 /** The vanilla controls of the nearest `<EarthControls>`, for its `EarthControls*` parts. */

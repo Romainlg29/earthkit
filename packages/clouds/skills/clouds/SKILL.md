@@ -200,7 +200,7 @@ the point and the clouds. Call it from a material drawn with the scene's camera.
 
 The shadow costs one texture read per lit pixel, plus the map's pass each frame (1024 × 512 cloud lookups). Turning
 `shadows` off and on again is a uniform: it compiles nothing (clouds installed with it off register their shadow when it is first turned on). Without an atmosphere there are no shadows (nothing is sunlit).
-`<Atmosphere lightShafts>` lets the shadows fall on the haze too: shafts of light between the clouds at sunset, dimmer
+`<AtmosphereLightShafts />` inside `<Atmosphere>` lets the shadows fall on the haze too: shafts of light between the clouds at sunset, dimmer
 haze under an overcast, for twelve more shadow map reads per pixel (see the globe's `atmosphere-and-sun` skill).
 
 ### A grey sky under an overcast

@@ -20,7 +20,9 @@ export interface PrecipitationProps extends PrecipitationOptions {
  * const weather = useWeather({ preset: 'rain' })
  * <Earth>
  *   <RenderPipeline>
- *     <Atmosphere parameters={weather.atmosphereParameters} heightFog={weather.heightFog} />
+ *     <Atmosphere>
+ *       <AtmosphereHeightFog {...weather.heightFog} />
+ *     </Atmosphere>
  *     <Precipitation {...weather.precipitation} />
  *   </RenderPipeline>
  *   <Clouds {...weather.clouds} />

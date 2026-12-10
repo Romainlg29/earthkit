@@ -4,7 +4,7 @@ import { AtmosphereParameters } from '@earthkit/globe/atmosphere'
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
 import { toCartesian } from '@earthkit/globe'
 import { Clouds } from '@earthkit/clouds/react'
-import { Atmosphere, Earth, EarthProvider, EarthControls, EarthControlsBoxZoom, EarthControlsDoubleClickZoom, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, useAtmosphere, useEarth, RenderPipeline } from '@earthkit/globe/react'
+import { Atmosphere, AtmosphereStandInSky, AtmosphereStars, Earth, EarthProvider, EarthControls, EarthControlsBoxZoom, EarthControlsDoubleClickZoom, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, useAtmosphereInstance, useEarth, RenderPipeline } from '@earthkit/globe/react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useRef, useState } from 'react'
 import { MathUtils, Vector3 } from 'three'
@@ -85,7 +85,7 @@ const SETTLE_FRAMES = 12
  * milliseconds of GPU per frame, or a read from IndexedDB on later visits), then the clouds, then a fade in once their shaders have compiled.
  */
 const Stages = ({ onReady }: { onReady: () => void }) => {
-  const atmosphere = useAtmosphere()
+  const atmosphere = useAtmosphereInstance()
   const [stage, setStage] = useState<'atmosphere' | 'clouds' | 'ready'>('atmosphere')
   const framesSinceClouds = useRef(0)
   useFrame(() => {
@@ -129,7 +129,9 @@ export default function HeroGlobe({ onReady }: { onReady: () => void }) {
           </Imagery>
           {/* Under the default exposure: a darker, moodier morning that keeps the title readable */}
           <RenderPipeline>
-            <Atmosphere parameters={ATMOSPHERE_PARAMETERS} exposure={5}>
+            <Atmosphere initialParameters={ATMOSPHERE_PARAMETERS} exposure={5}>
+              <AtmosphereStars />
+              <AtmosphereStandInSky />
               <Stages onReady={onReady} />
             </Atmosphere>
           </RenderPipeline>

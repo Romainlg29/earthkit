@@ -1,3 +1,4 @@
+import { createStore } from '../src/core/store.js'
 import { DirectionalLight, PerspectiveCamera, Vector3 } from 'three'
 import { float, vec3 } from 'three/tsl'
 import type { Node, WebGPURenderer } from 'three/webgpu'
@@ -26,7 +27,7 @@ const fakeAtmosphere = () => {
     model: { bottomRadiusKilometers: 6360 },
     toAtmosphereFrameKilometers: (_: Vector3, target: Vector3) => target.set(6361, 0, 0),
   }
-  const atmosphere = { light: new DirectionalLight(), context, opacity: 1, update: () => {}, dispose: () => {} } as unknown as Atmosphere
+  const atmosphere = { light: new DirectionalLight(), context, opacity: 1, update: () => {}, dispose: () => {}, store: createStore({}), canSetParameters: () => true } as unknown as Atmosphere
   return { atmosphere, update }
 }
 

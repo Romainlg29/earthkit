@@ -1,0 +1,42 @@
+import { UnsignedByteType, type Material } from 'three'
+import { fxaa } from 'three/addons/tsl/display/FXAANode.js'
+import { rtt, vec3, vec4 } from 'three/tsl'
+import type { Node } from 'three/webgpu'
+
+import type { RegisteredRenderPass, RenderPassDefinition, RenderPassResource } from '../plugins/renderPasses.js'
+import { interleavedGradientNoise } from './screenNodes.js'
+
+/**
+ * The built-in antialiasing, registered in the `display` stage after every other pass. `onComposite` receives the
+ * material that draws everything before it into FXAA's input (the frame's largest shader: aerial perspective, sky,
+ * the passes), to compile in the background.
+ */
+export const createFxaaEntry = (onComposite: (material: Material) => void): RegisteredRenderPass => {
+  const definition: RenderPassDefinition = {
+    name: 'fxaa',
+    stage: 'display',
+    order: Number.MAX_SAFE_INTEGER,
+    build: ({ color, disposeOnRebuild }) => {
+      // FXAA samples neighbours, so it needs a texture. 8 bits are enough for display-referred colour: a quarter
+      // of the default half-float target's memory.
+      if ((color as Node & { isTextureNode?: boolean }).isTextureNode === true) return fxaa(color as never) as unknown as Node
+      const input = rtt(color, null, null, { type: UnsignedByteType })
+      disposeOnRebuild(input as unknown as RenderPassResource)
+      // Three r187's RTTNode draws with its `_quadMesh`.
+      const material = (input as unknown as { _quadMesh?: { material?: Material } })._quadMesh?.material
+      if (material !== undefined) onComposite(material)
+      return fxaa(input as never) as unknown as Node
+    },
+  }
+  return { definition, order: Number.MAX_SAFE_INTEGER, sequence: 0 }
+}
+
+/**
+ * Display-referred colour plus noise of up to half an 8-bit step either way, from Jimenez's interleaved gradient
+ * noise (2014): cheap, no texture, and evenly spread at every scale, so it reads as grain only under a magnifier.
+ */
+export const dither = (color: Node): Node => {
+  const offset = interleavedGradientNoise().sub(0.5).div(255)
+  const rgba = color as Node<'vec4'>
+  return vec4(rgba.rgb.add(vec3(offset)), rgba.a) as unknown as Node
+}

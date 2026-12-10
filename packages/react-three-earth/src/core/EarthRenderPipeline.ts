@@ -1,12 +1,10 @@
 import { RenderTarget, UnsignedByteType, type Camera, type Material, type Object3D } from 'three'
-import { fxaa } from 'three/addons/tsl/display/FXAANode.js'
-import { renderOutput, rtt, select, uniform, vec3, vec4 } from 'three/tsl'
+import { renderOutput, select, uniform, vec4 } from 'three/tsl'
 import { RenderPipeline, RendererUtils, type Node, type PassNode, type UniformNode } from 'three/webgpu'
 
 import {
   sortRenderPasses,
   type RegisteredRenderPass,
-  type RenderPassDefinition,
   type RenderPassInspection,
   type RenderPassResource,
   type RenderPassStage,
@@ -14,7 +12,7 @@ import {
 import type { Atmosphere } from './Atmosphere.js'
 import { compileInBackground, holdBackgroundCompilation, stopCompilingInBackground } from './backgroundCompilation.js'
 import type { Earth } from './Earth.js'
-import { interleavedGradientNoise } from './screenNodes.js'
+import { createFxaaEntry, dither } from './renderPipelineNodes.js'
 
 /** Edge antialiasing in the `display` stage. */
 export type EarthRenderPipelineAntialiasing = 'fxaa' | 'none'
@@ -79,31 +77,6 @@ const AERIAL_PERSPECTIVE_STEP = {}
 const DISPLAY_STEP = {}
 const DITHER_STEP = {}
 
-/**
- * The built-in antialiasing, registered in the `display` stage after every other pass. `onComposite` receives the
- * material that draws everything before it into FXAA's input (the frame's largest shader: aerial perspective, sky,
- * the passes), to compile in the background.
- */
-const createFxaaEntry = (onComposite: (material: Material) => void): RegisteredRenderPass => {
-  const definition: RenderPassDefinition = {
-    name: 'fxaa',
-    stage: 'display',
-    order: Number.MAX_SAFE_INTEGER,
-    build: ({ color, disposeOnRebuild }) => {
-      // FXAA samples neighbours, so it needs a texture. 8 bits are enough for display-referred colour: a quarter
-      // of the default half-float target's memory.
-      if ((color as Node & { isTextureNode?: boolean }).isTextureNode === true) return fxaa(color as never) as unknown as Node
-      const input = rtt(color, null, null, { type: UnsignedByteType })
-      disposeOnRebuild(input as unknown as RenderPassResource)
-      // Three r187's RTTNode draws with its `_quadMesh`.
-      const material = (input as unknown as { _quadMesh?: { material?: Material } })._quadMesh?.material
-      if (material !== undefined) onComposite(material)
-      return fxaa(input as never) as unknown as Node
-    },
-  }
-  return { definition, order: Number.MAX_SAFE_INTEGER, sequence: 0 }
-}
-
 /** One build of the output: what `buildOutput` returns, what it owns, and the composite to compile first. */
 interface BuiltOutput extends EarthRenderPipelineOutput {
   /** What it was built from: a fallback only while the scene pass and camera are the same. */
@@ -113,6 +86,8 @@ interface BuiltOutput extends EarthRenderPipelineOutput {
   composite: Material | null
   /** The atmosphere it draws with (`replacesShown`). */
   atmosphere: Atmosphere | null
+  /** The aerial perspective's options it was built with, reported to the atmosphere when shown. */
+  drawn: { aerialPerspectiveVolume: boolean; lightShafts: boolean } | null
 }
 
 interface PendingOutput {
@@ -127,16 +102,6 @@ interface PendingOutput {
  * composite then compiling at once (a compile that never reports, or frames that never came: a hidden tab).
  */
 const COMPOSITE_COMPILATION_LIMIT_MILLISECONDS = 10_000
-
-/**
- * Display-referred colour plus noise of up to half an 8-bit step either way, from Jimenez's interleaved gradient
- * noise (2014): cheap, no texture, and evenly spread at every scale, so it reads as grain only under a magnifier.
- */
-const dither = (color: Node): Node => {
-  const offset = interleavedGradientNoise().sub(0.5).div(255)
-  const rgba = color as Node<'vec4'>
-  return vec4(rgba.rgb.add(vec3(offset)), rgba.a) as unknown as Node
-}
 
 /**
  * Builds a three `RenderPipeline`'s output from the scene pass, in three stages:
@@ -202,6 +167,17 @@ export class EarthRenderPipeline {
     this._atmosphere = atmosphere
     this._antialiasing = antialiasing
     this._dithering = dithering
+    this.watchAtmosphere()
+  }
+
+  protected stopWatchingAtmosphere: (() => void) | null = null
+
+  /** Rebuilds when the atmosphere's `aerialPerspectiveVolume` or `lightShafts` change: they are read when the passes are built. */
+  protected watchAtmosphere(): void {
+    this.stopWatchingAtmosphere?.()
+    this.stopWatchingAtmosphere = this._atmosphere?.store.subscribe((state, previous) => {
+      if (state.aerialPerspectiveVolume !== previous.aerialPerspectiveVolume || state.lightShafts !== previous.lightShafts) this.invalidate()
+    }) ?? null
   }
 
   /** True between `attach` and `detach` (or `dispose`). */
@@ -217,6 +193,7 @@ export class EarthRenderPipeline {
   set atmosphere(value: Atmosphere | null) {
     if (this._atmosphere === value) return
     this._atmosphere = value
+    this.watchAtmosphere()
     this.invalidate()
   }
 
@@ -253,6 +230,7 @@ export class EarthRenderPipeline {
   /** Like `attach`, from colour and depth nodes of your own (a pass that is not three's `pass`). */
   attachInputs(renderPipeline: RenderPipeline, inputs: EarthRenderPipelineInputs): void {
     this.unsubscribe ??= this.earth.renderPasses.subscribe(() => this.invalidate())
+    if (this.stopWatchingAtmosphere === null) this.watchAtmosphere()
     this.renderPipeline = renderPipeline
     this.inputs = inputs
     this.rebuild()
@@ -262,6 +240,8 @@ export class EarthRenderPipeline {
   detach(): void {
     this.unsubscribe?.()
     this.unsubscribe = null
+    this.stopWatchingAtmosphere?.()
+    this.stopWatchingAtmosphere = null
     // A pending output is shown now (compiling at once if the pipeline renders again): the pipeline's output draws it
     // already, so freeing it would only have it allocated again.
     const pending = this.pending
@@ -339,13 +319,20 @@ export class EarthRenderPipeline {
     renderPipeline.outputNode = output.outputNode as never
     renderPipeline.outputColorTransform = output.outputColorTransform
     renderPipeline.needsUpdate = true
+    this.setShown(output)
+    this.earth.requestFrame()
+  }
+
+  /** Makes `output` the one shown, tells its atmosphere what it draws with, and frees what the previous one owned alone. */
+  protected setShown(output: BuiltOutput): void {
     const previous = this.shown
     this.shown = output
+    if (previous?.atmosphere !== output.atmosphere) previous?.atmosphere?.reportDrawn(null)
+    output.atmosphere?.reportDrawn(output.drawn)
     if (previous !== null) {
       const kept = new Set(output.resources)
       disposeAll(previous.resources.filter(resource => !kept.has(resource)))
     }
-    this.earth.requestFrame()
   }
 
   /**
@@ -409,12 +396,7 @@ export class EarthRenderPipeline {
     const output = this.build(inputs)
     this.setReport(output.report)
     this.dropPending(output)
-    const previous = this.shown
-    this.shown = output
-    if (previous !== null) {
-      const kept = new Set(output.resources)
-      disposeAll(previous.resources.filter(resource => !kept.has(resource)))
-    }
+    this.setShown(output)
     return { outputNode: output.outputNode, outputColorTransform: output.outputColorTransform }
   }
 
@@ -518,7 +500,8 @@ export class EarthRenderPipeline {
     this.builtSteps = steps
     const composite = this.buildingComposite
     this.buildingComposite = null
-    return { outputNode: current, outputColorTransform, inputs: { color, depth, camera, scene }, resources, report, composite, atmosphere }
+    const drawn = atmosphere === null ? null : { aerialPerspectiveVolume: atmosphere.aerialPerspectiveVolume, lightShafts: atmosphere.lightShafts }
+    return { outputNode: current, outputColorTransform, inputs: { color, depth, camera, scene }, resources, report, composite, atmosphere, drawn }
   }
 
 
@@ -537,7 +520,10 @@ export class EarthRenderPipeline {
     this.compiler?.target.dispose()
     this.compiler = null
     disposeAll(this.shown?.resources ?? [])
+    this.shown?.atmosphere?.reportDrawn(null)
     this.shown = null
+    this.stopWatchingAtmosphere?.()
+    this.stopWatchingAtmosphere = null
     this.builtSteps.clear()
   }
 

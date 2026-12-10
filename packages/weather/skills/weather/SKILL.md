@@ -59,7 +59,7 @@ import { Atmosphere, Earth, EarthProvider, QuantizedMeshSource, QuantizedMeshWat
 import { Water, WaterWaves } from '@earthkit/water/react'
 import { Canvas } from '@react-three/fiber'
 import type { WeatherPreset } from '@earthkit/weather'
-import { useWeather } from '@earthkit/weather/react'
+import { useWeather, WeatherHaze } from '@earthkit/weather/react'
 
 function Scene({ preset, url }: { preset: WeatherPreset; url: string }) {
   const weather = useWeather({ preset })
@@ -72,8 +72,9 @@ function Scene({ preset, url }: { preset: WeatherPreset; url: string }) {
               <QuantizedMeshWaterMask />
             </QuantizedMeshSource>
           </Terrain>
+          <WeatherHaze weather={weather} />
           <RenderPipeline>
-            <Atmosphere parameters={weather.atmosphereParameters} />
+            <Atmosphere />
           </RenderPipeline>
           <Clouds {...weather.clouds} />
           <Water preset="open-ocean" {...weather.water}>
@@ -140,9 +141,9 @@ east or west only, so a north or south wind leaves them still while the waves ru
 
 Cloud cover, wind and the cloud heights change live: the clouds and the sea update uniforms only. The haze
 (`visibilityMeters`, `aerosol`) changes live too: `atmosphereParameters` stays the same object until it changes, then
-`<Atmosphere>` takes it without a remount (`Atmosphere.setParameters`: no shader compiles, the lookup textures load
+`<WeatherHaze weather={weather} />` gives it to the atmosphere without a remount (`useAtmosphere(state => state.setHaze)`, `Atmosphere.setParameters`: no shader compiles, the lookup textures load
 aside, from the cache when it holds them, while the old sky stays on screen, then swap in within a frame). No `key` is needed (`atmosphereKey`
-changes only with `atmosphereOverrides`). Each new haze reloads the textures, so commit a visibility slider on release:
+changes only with `atmosphereOverrides`, which compile in: then also give `<Atmosphere initialParameters={weather.atmosphereParameters}>`). `<WeatherHaze>` works anywhere under `<EarthProvider>`, and a haze set before `<Atmosphere>` mounts is the one it starts with. Each new haze reloads the textures, so commit a visibility slider on release:
 
 ```tsx
 import type { WeatherSettings } from '@earthkit/weather'
@@ -191,7 +192,7 @@ the clouds over the camera), so the weather leaves it alone by default. With no 
 ```tsx
 import { Atmosphere, Earth, EarthProvider, RenderPipeline } from '@earthkit/globe/react'
 import { Water, WaterWaves } from '@earthkit/water/react'
-import { useWeather } from '@earthkit/weather/react'
+import { useWeather, WeatherHaze } from '@earthkit/weather/react'
 
 function SeaWithoutClouds() {
   const weather = useWeather({ preset: 'storm' }, { cloudLayer: false, cloudShadows: false })
@@ -199,8 +200,9 @@ function SeaWithoutClouds() {
     <EarthProvider>
       <Canvas>
         <Earth>
+          <WeatherHaze weather={weather} />
           <RenderPipeline>
-            <Atmosphere parameters={weather.atmosphereParameters} sunOcclusion={weather.sunOcclusion} />
+            <Atmosphere sunOcclusion={weather.sunOcclusion} />
           </RenderPipeline>
           <Water {...weather.water}>
             <WaterWaves />
@@ -220,7 +222,7 @@ Vanilla: `weather.driveAtmosphere(atmosphere)` sets `atmosphere.sunOcclusion` to
 `<Precipitation>` (`@earthkit/weather/effects/react`) draws the rain or snow around the camera as a `radiance` screen
 effect: streaks or flakes carried by the wind, hidden behind the scene, lit by the atmosphere, fading on the flat map and
 above the clouds' base (`ceilingMeters`). Install `@earthkit/postprocessing` with it. A dry weather gives a rate of 0:
-the pass stands by (built once, skipped by a uniform branch), so rain starts without a shader compile. Keep it mounted. The fog goes on `<Atmosphere heightFog>`, live:
+the pass stands by (built once, skipped by a uniform branch), so rain starts without a shader compile. Keep it mounted. The fog goes on `<AtmosphereHeightFog {...weather.heightFog} />`, live:
 
 ```sh
 pnpm add @earthkit/postprocessing
@@ -228,10 +230,10 @@ pnpm add @earthkit/postprocessing
 
 ```tsx
 import { Clouds } from '@earthkit/clouds/react'
-import { Atmosphere, Earth, EarthProvider, RenderPipeline } from '@earthkit/globe/react'
+import { Atmosphere, AtmosphereHeightFog, Earth, EarthProvider, RenderPipeline } from '@earthkit/globe/react'
 import type { WeatherSettings } from '@earthkit/weather'
 import { Precipitation } from '@earthkit/weather/effects/react'
-import { useWeather } from '@earthkit/weather/react'
+import { useWeather, WeatherHaze } from '@earthkit/weather/react'
 
 function RainyScene({ settings }: { settings: WeatherSettings }) {
   const weather = useWeather(settings) // { preset: 'rain' }, { preset: 'snow' }, { preset: 'foggy', fogAltitudeMeters: 400 }
@@ -239,8 +241,11 @@ function RainyScene({ settings }: { settings: WeatherSettings }) {
     <EarthProvider>
       <Canvas>
         <Earth>
+          <WeatherHaze weather={weather} />
           <RenderPipeline>
-            <Atmosphere parameters={weather.atmosphereParameters} heightFog={weather.heightFog} />
+            <Atmosphere>
+              <AtmosphereHeightFog {...weather.heightFog} />
+            </Atmosphere>
             <Precipitation {...weather.precipitation} />
           </RenderPipeline>
           <Clouds {...weather.clouds} />
@@ -345,7 +350,7 @@ few steps.
 ### MEDIUM: Remounting `<Atmosphere>` for a new haze
 
 `key={weather.atmosphereKey}` with the haze in it (older code) builds a new atmosphere, so every lit shader compiles again
-and the frame stalls. Pass `parameters={weather.atmosphereParameters}` alone: the haze applies live.
+and the frame stalls. Mount `<WeatherHaze weather={weather} />` and leave the key off: the haze applies live.
 
 ### MEDIUM: Dimming the sea twice
 
@@ -377,9 +382,9 @@ should win.
 ## Completion
 
 - The clouds, the sea and the haze follow one `useWeather` (or `Weather`), not separate values.
-- `<Atmosphere>` has `parameters={weather.atmosphereParameters}` (no haze key: it applies live).
+- `<WeatherHaze weather={weather} />` is mounted under `<EarthProvider>` (no haze key: it applies live).
 - The haze changes on commit, not on every slider step; cover and wind can change live.
-- Rain and snow come from `<Precipitation {...weather.precipitation} />`, the fog from `heightFog={weather.heightFog}`,
+- Rain and snow come from `<Precipitation {...weather.precipitation} />`, the fog from `<AtmosphereHeightFog {...weather.heightFog} />`,
   lightning and a wet lens from `<Lightning {...weather.lightning} />` and `<LensDroplets {...weather.lensDroplets} />`.
 - `cloudShadows` matches whether a cloud layer shades the sea, and `cloudLayer` whether one is drawn (then the weather
   leaves `sunOcclusion` to the clouds).

@@ -59,6 +59,9 @@ export class HeightFog {
   /** Altitude over which the extinction falls by a factor e, in kilometres. */
   readonly scaleHeightKilometers: UniformNode<'float', number> = uniform(0.1)
 
+  /** Called after the fog is turned on or off (`visibilityMeters` crossing infinity), so an owner can mirror `enabled`. */
+  onChange: (() => void) | null = null
+
   constructor(options: HeightFogOptions = {}) {
     this.set(options)
   }
@@ -73,7 +76,9 @@ export class HeightFog {
   }
 
   set visibilityMeters(value: number) {
+    const enabled = this.enabled
     this.extinctionPerKilometer.value = Number.isFinite(value) && value > 0 ? (KOSCHMIEDER_CONSTANT * 1000) / value : 0
+    if (enabled !== this.enabled) this.onChange?.()
   }
 
   get altitudeMeters(): number {

@@ -4,7 +4,7 @@
  * generating them (2 to 3 s on a desktop GPU, longer on a phone):
  *
  * ```tsx
- * <Atmosphere precomputedTextures={bakedAtmosphereTexturesUrl} />
+ * <Atmosphere initialPrecomputedTextures={bakedAtmosphereTexturesUrl} />
  * ```
  *
  * The URL is resolved by the app's bundler (`new URL(..., import.meta.url)`: webpack 5, Next.js on webpack and

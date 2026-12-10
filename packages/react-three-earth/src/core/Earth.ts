@@ -3,7 +3,8 @@ import type { WebGPURenderer } from 'three/webgpu'
 
 import { ViewMorph, type ViewMode, type ViewTransitionOptions } from '../view/ViewMorph.js'
 import { collectAttributions, type AttributionProvider } from './attribution.js'
-import type { Atmosphere } from './Atmosphere.js'
+import type { Atmosphere, AtmosphereFeatures } from './Atmosphere.js'
+import type { AtmosphereParameters } from '../atmosphere/AtmosphereParameters.js'
 import type { CameraController } from './CameraController.js'
 import type { EarthViewControls } from './EarthViewControls.js'
 import type { ElevatedTuple, GroundedTuple } from './geographicTuple.js'
@@ -224,6 +225,35 @@ export interface EarthControlsState {
 }
 
 /**
+ * What `useAtmosphere(selector)` reads: the features of the mounted `<Atmosphere>` (see `AtmosphereFeatures`), its vanilla
+ * `instance`, and `setHaze`. Every feature is false (and `instance` null) while no atmosphere is mounted.
+ * @example
+ * const { instance, lightShaftsReady } = earth.atmosphereStore.getState()
+ */
+export interface EarthAtmosphereState extends AtmosphereFeatures {
+  /** The attached atmosphere, or null before `<Atmosphere>` mounts. */
+  instance: Atmosphere | null
+  /**
+   * Changes the haze live (`Atmosphere.setParameters`): the lookup textures for it load aside while the sky on screen stays,
+   * then swap in, and no shader compiles. Takes the parameters `AtmosphereParameters.fromVisibility` or `fromAerosol` make.
+   * Remembered, and applied to each atmosphere set later that it fits (one with other compiled-in fields skips it). Fields beyond the haze are compiled
+   * in: they warn and change nothing.
+   */
+  setHaze: (parameters: AtmosphereParameters) => void
+}
+
+const NO_ATMOSPHERE_FEATURES: AtmosphereFeatures = {
+  ready: false,
+  stars: false,
+  heightFog: false,
+  lightShafts: false,
+  lightShaftsReady: false,
+  aerialPerspectiveVolume: false,
+  aerialPerspectiveVolumeReady: false,
+  standInSky: false,
+}
+
+/**
  * The root of a map: holds the terrain, imagery and atmosphere, all in Earth-centred, Earth-fixed
  * (ECEF, WGS84) metres. Add it to the scene and call `update` once per frame.
  */
@@ -255,6 +285,20 @@ export class Earth extends Group<EarthEventMap> {
     doubleClickZoom: false,
     cooperativeGestures: false,
   })
+  /**
+   * The atmosphere's features, its instance and `setHaze`, read in React with `useAtmosphere(selector)`, also outside the canvas
+   * and before `<Atmosphere>` mounts. Mirrors the atmosphere set with `setAtmosphere`.
+   */
+  readonly atmosphereStore: Store<EarthAtmosphereState> = createStore<EarthAtmosphereState>({
+    ...NO_ATMOSPHERE_FEATURES,
+    instance: null,
+    setHaze: parameters => this.setAtmosphereHaze(parameters),
+  })
+  /** The last haze given to `setAtmosphereHaze`, for an atmosphere set later. */
+  protected atmosphereHaze: AtmosphereParameters | null = null
+  /** True while `setHaze` applies a haze, which warns about fields it cannot change; an atmosphere set later skips it silently. */
+  protected settingHaze = false
+  protected stopMirroringAtmosphere: (() => void) | null = null
   /** The camera's view for UI, read in React with `useEarthView(selector)`. Written when the camera moves. */
   readonly viewStore: Store<EarthViewState> = createStore<EarthViewState>({
     ready: false,
@@ -703,10 +747,37 @@ export class Earth extends Group<EarthEventMap> {
     if (this.atmosphere !== null) {
       this.remove(this.atmosphere.light)
     }
+    this.stopMirroringAtmosphere?.()
+    this.stopMirroringAtmosphere = null
     this.atmosphere = atmosphere
     if (atmosphere !== null) {
       this.add(atmosphere.light)
+      this.applyAtmosphereHaze(atmosphere)
+      this.stopMirroringAtmosphere = atmosphere.store.subscribe(() => this.mirrorAtmosphere())
     }
+    this.mirrorAtmosphere()
+  }
+
+  /** Copies the atmosphere's features into `atmosphereStore` (all off without one). */
+  protected mirrorAtmosphere(): void {
+    const atmosphere = this.atmosphere
+    this.atmosphereStore.setState({ ...(atmosphere?.store.getState() ?? NO_ATMOSPHERE_FEATURES), instance: atmosphere })
+  }
+
+  /** `EarthAtmosphereState.setHaze`: applies the haze to the atmosphere set, and keeps it for the next one. */
+  protected setAtmosphereHaze(parameters: AtmosphereParameters): void {
+    this.atmosphereHaze = parameters
+    this.settingHaze = true
+    if (this.atmosphere !== null) this.applyAtmosphereHaze(this.atmosphere)
+    this.settingHaze = false
+  }
+
+  protected applyAtmosphereHaze(atmosphere: Atmosphere): void {
+    const haze = this.atmosphereHaze
+    if (haze === null) return
+    if (atmosphere.canSetParameters(haze)) atmosphere.setParameters(haze)
+    // An atmosphere set later was built on purpose with other compiled-in fields: the remembered haze stays out.
+    else if (atmosphere === this.atmosphere && this.settingHaze) console.warn('setHaze: these parameters change more than the haze, which is compiled into the shaders. Give <Atmosphere initialParameters> the new parameters and remount it with a key that changes with them.')
   }
 
   /**
@@ -1086,6 +1157,9 @@ export class Earth extends Group<EarthEventMap> {
     this.followedStyles.clear()
     this.styleTerrain?.removeFrameRequestListener()
     this.terrain?.dispose()
+    this.stopMirroringAtmosphere?.()
+    this.stopMirroringAtmosphere = null
+    this.atmosphereStore.setState({ ...NO_ATMOSPHERE_FEATURES, instance: null })
     this.atmosphere?.dispose()
   }
 }

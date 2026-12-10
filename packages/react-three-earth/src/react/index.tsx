@@ -2,7 +2,15 @@ export { Earth, type EarthProps } from './Earth.js'
 export { EarthProvider, type EarthProviderProps } from './EarthProvider.js'
 export { Terrain, type TerrainProps } from './Terrain.js'
 export { Imagery, type ImageryProps } from './Imagery.js'
-export { Atmosphere, useAtmosphere, type AtmosphereProps } from './Atmosphere.js'
+export { Atmosphere, type AtmosphereProps } from './Atmosphere.js'
+export {
+  AtmosphereAerialPerspectiveVolume,
+  AtmosphereHeightFog,
+  AtmosphereLightShafts,
+  AtmosphereStandInSky,
+  AtmosphereStars,
+  type AtmosphereStarsProps,
+} from './AtmosphereParts.js'
 export { RenderPipeline, useEarthRenderPipeline, type RenderPipelineProps } from './RenderPipeline.js'
 export { EarthControls, type EarthControlsProps } from './EarthControls.js'
 export { EarthControlsBoxZoom, EarthControlsCooperativeGestures, EarthControlsDefaults, EarthControlsDoubleClickZoom, EarthControlsKeyboard } from './EarthControlsParts.js'
@@ -48,9 +56,10 @@ export {
   type UseAttributionControlOptions,
 } from './AttributionControl.js'
 export { useInstance } from './useInstance.js'
+export { useAtmosphereInstance } from './atmosphereContext.js'
 export { useStableValue, valuesEqual } from './useStableValue.js'
 export { useStableCallback } from './useStableCallback.js'
-export { useEarth, useEarthControls, useEarthView, useRegisterImagerySource, useRegisterTerrainSource } from './context.js'
+export { useAtmosphere, useEarth, useEarthControls, useEarthView, useRegisterImagerySource, useRegisterTerrainSource } from './context.js'
 export { useStore, type ReadableStore } from './useStore.js'
 export { createPluginStore, type PluginState, type PluginStore, type PluginStoreHook, type PluginStoreOptions } from './createPluginStore.js'
 export {

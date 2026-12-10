@@ -24,6 +24,7 @@ import { HeightFog, type HeightFogOptions } from '../atmosphere/HeightFog.js'
 import { NightSky, type NightSkyOptions } from '../atmosphere/NightSky.js'
 import { StandInSky } from '../atmosphere/StandInSky.js'
 import { createScreenCameraNodes, screenViewDirection, viewToWorldDirection } from './screenNodes.js'
+import { createStore, type Store } from './store.js'
 
 export interface AtmosphereOptions {
   /**
@@ -86,6 +87,35 @@ export interface AtmosphereOptions {
    * (`Atmosphere.standInSky`). Default: true.
    */
   standInSky?: boolean
+}
+
+/**
+ * What `useAtmosphere(selector)` reads, besides `instance` and `setHaze`: which features of the atmosphere are on, and
+ * whether what is on screen draws them yet. The vanilla `Atmosphere` is the source of truth and mirrors its properties here;
+ * change them by mounting the `Atmosphere*` parts (or, in vanilla, through the properties).
+ * @example
+ * const { lightShafts, lightShaftsReady } = atmosphere.store.getState()
+ */
+export interface AtmosphereFeatures {
+  /** True once the lookup textures are generated or loaded: the real sky shows. */
+  ready: boolean
+  /** The stars are drawn (`starIntensity` above 0). */
+  stars: boolean
+  /** The height fog is on (`heightFog.enabled`). */
+  heightFog: boolean
+  /** The sun shadows shade the haze (`lightShafts`). */
+  lightShafts: boolean
+  /**
+   * What is on screen draws with the current `lightShafts`. False from changing it until the new shader has compiled in the
+   * background and shows; true again after. Also true while no render pipeline reports (the app composes its own).
+   */
+  lightShaftsReady: boolean
+  /** The aerial perspective reads its haze from the precomputed volume (`aerialPerspectiveVolume`). */
+  aerialPerspectiveVolume: boolean
+  /** What is on screen draws with the current `aerialPerspectiveVolume` (see `lightShaftsReady`). */
+  aerialPerspectiveVolumeReady: boolean
+  /** The stand-in sky shows while the lookup textures load (`standInSky`). */
+  standInSky: boolean
 }
 
 /** Options of `Atmosphere.reload`: `cache` and `precomputedTextures` replace the atmosphere's own for this load and the later ones. */
@@ -225,16 +255,77 @@ export class Atmosphere {
 
   protected textureCache: AtmosphereTextureCache | null
 
-  /** The default of `AerialPerspectiveOptions.volume` (see `AtmosphereOptions.aerialPerspectiveVolume`). */
-  aerialPerspectiveVolume: boolean
-  /** The default of `AerialPerspectiveOptions.lightShafts` (see `AtmosphereOptions.lightShafts`). */
-  lightShafts: boolean
+  /**
+   * The features that are on and whether the screen shows them yet, read in React with `useAtmosphere(selector)`. Written
+   * by the setters below, so a render pipeline watching it rebuilds when `aerialPerspectiveVolume` or `lightShafts` change.
+   */
+  readonly store: Store<AtmosphereFeatures>
+
+  protected _aerialPerspectiveVolume: boolean
+  protected _lightShafts: boolean
+  /** The variant the render pipeline shows (`reportDrawn`), or null while none has reported. */
+  protected drawn: { aerialPerspectiveVolume: boolean; lightShafts: boolean } | null = null
+
+  /**
+   * The default of `AerialPerspectiveOptions.volume` (see `AtmosphereOptions.aerialPerspectiveVolume`). A render pipeline
+   * rebuilds when it changes: the new shader compiles in the background and the screen keeps the old one meanwhile.
+   */
+  get aerialPerspectiveVolume(): boolean {
+    return this._aerialPerspectiveVolume
+  }
+
+  set aerialPerspectiveVolume(value: boolean) {
+    this._aerialPerspectiveVolume = value
+    this.syncStore()
+  }
+
+  /**
+   * The default of `AerialPerspectiveOptions.lightShafts` (see `AtmosphereOptions.lightShafts`). A render pipeline rebuilds
+   * when it changes: the new shader compiles in the background and the screen keeps the old one meanwhile.
+   */
+  get lightShafts(): boolean {
+    return this._lightShafts
+  }
+
+  set lightShafts(value: boolean) {
+    this._lightShafts = value
+    this.syncStore()
+  }
+
+  /**
+   * Called by the render pipeline each time it shows an output, with the aerial perspective's options that output was built
+   * with (null when it no longer draws this atmosphere), so `lightShaftsReady` and `aerialPerspectiveVolumeReady` tell
+   * when a change has reached the screen.
+   */
+  reportDrawn(drawn: { aerialPerspectiveVolume: boolean; lightShafts: boolean } | null): void {
+    this.drawn = drawn
+    this.syncStore()
+  }
+
+  protected computeFeatures(): AtmosphereFeatures {
+    const drawn = this.drawn
+    return {
+      ready: this.context.texturesReady.value === 1,
+      stars: this.starIntensity > 0,
+      heightFog: this.context.heightFog.enabled,
+      lightShafts: this._lightShafts,
+      lightShaftsReady: drawn === null || drawn.lightShafts === this._lightShafts,
+      aerialPerspectiveVolume: this._aerialPerspectiveVolume,
+      aerialPerspectiveVolumeReady: drawn === null || drawn.aerialPerspectiveVolume === this._aerialPerspectiveVolume,
+      standInSky: this.standInSky,
+    }
+  }
+
+  /** Mirrors the properties into `store`, which tells its listeners only when a field changed. */
+  protected syncStore(): void {
+    this.store.setState(this.computeFeatures())
+  }
 
   protected generation: AbortController | null = null
 
   constructor({ parameters = new AtmosphereParameters(), cache = true, precomputedTextures, generationBudgetMillisecondsPerFrame, stars, moonlightIntensity, aerialPerspectiveVolume = false, heightFog, lightShafts = false, standInSky = true }: AtmosphereOptions = {}) {
-    this.aerialPerspectiveVolume = aerialPerspectiveVolume
-    this.lightShafts = lightShafts
+    this._aerialPerspectiveVolume = aerialPerspectiveVolume
+    this._lightShafts = lightShafts
     // Its own copy: `setParameters` changes the haze in it, never in the object the app gave.
     parameters = copyParameters(parameters)
     this.context = new AtmosphereContext(parameters, {
@@ -250,6 +341,8 @@ export class Atmosphere {
     this.textureCache = resolveCache(cache)
     this.precomputedTextures = precomputedTextures ?? null
     this.precomputedTexturesKey = createAtmosphereCacheKey(parameters, true)
+    this.context.heightFog.onChange = () => this.syncStore()
+    this.store = createStore(this.computeFeatures())
   }
 
   /**
@@ -349,8 +442,10 @@ export class Atmosphere {
 
   set standInSky(value: boolean) {
     const standInSky = this.context.standInSky
-    if (standInSky !== null) standInSky.enabled = value
-    else if (value && !warnedAboutStandInSky) {
+    if (standInSky !== null) {
+      standInSky.enabled = value
+      this.syncStore()
+    } else if (value && !warnedAboutStandInSky) {
       warnedAboutStandInSky = true
       console.warn('Atmosphere: this atmosphere was built with standInSky: false, so it has no stand-in sky to turn on. Build it with standInSky: true (the default) and turn it off with atmosphere.standInSky = false instead.')
     }
@@ -362,7 +457,10 @@ export class Atmosphere {
   }
 
   set starIntensity(value: number) {
+    const wasOn = this.starIntensity > 0
     this.context.nightSky.starIntensity.value = value
+    // A fade calls this every frame: only the flag's change is news.
+    if (wasOn !== value > 0) this.syncStore()
   }
 
   /** Brightness of the airglow, the upper air's faint light at night: 1 as a dark-adapted eye sees it, 0 turns it off. */
@@ -563,6 +661,7 @@ export class Atmosphere {
     this.applyPendingHaze()
     this.releaseStaging()
     this.context.texturesReady.value = 0
+    this.syncStore()
     this.context.standInSky?.restart()
     this.illuminance.reset()
     // Null again until this load is ready, as before the first.
@@ -626,6 +725,7 @@ export class Atmosphere {
         this.applyPendingHaze()
       }
       this.context.texturesReady.value = 1
+      this.syncStore()
       // The skylight's CPU copy (4 KB). Sunlight on the CPU needs no texture. A failure here leaves the
       // rendering intact: only `getSunAndSkyIlluminance` goes without skylight.
       if (signal.aborted) return false
@@ -782,5 +882,6 @@ export class Atmosphere {
     this.illuminance.reset()
     this.applyPendingHaze()
     this.releaseStaging()
+    this.syncStore()
   }
 }

@@ -1,3 +1,4 @@
+import { createStore } from '../src/core/store.js'
 import { Mesh, PerspectiveCamera, Scene } from 'three'
 import { float, vec4 } from 'three/tsl'
 import type { Node, PassNode, RenderPipeline } from 'three/webgpu'
@@ -46,7 +47,7 @@ const fakeScenePass = (color: Node, depth: Node): PassNode => {
 const fakeAtmosphere = () => {
   const output = vec4(1, 1, 1, 1) as unknown as Node
   const createAerialPerspective = vi.fn(() => output)
-  return { atmosphere: { createAerialPerspective } as unknown as Atmosphere, createAerialPerspective, output }
+  return { atmosphere: { createAerialPerspective, store: createStore({}), reportDrawn: () => {} } as unknown as Atmosphere, createAerialPerspective, output }
 }
 
 describe('RenderPassRegistry', () => {
