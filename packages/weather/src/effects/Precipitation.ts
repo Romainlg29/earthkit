@@ -53,7 +53,7 @@ const scratchDisplacement = new Vector3()
  * Rain or snow falling around the camera, as a screen effect in the `radiance` stage: streaks or flakes on a few shells
  * around the camera, carried by the wind, hidden behind the scene, lit by the atmosphere's sun and sky (white light without
  * one), fading on the flat map and above the clouds' base. Its settings are uniforms: changing them, rain to snow included,
- * rebuilds nothing; at a rate or an intensity of 0 the pass stands by (`ScreenEffectOptions.standby`, on by default here: skipped by a
+ * rebuilds nothing; at a rate or an intensity of 0 the pass stands by (built in: skipped by a
  * uniform branch, so rain starts without a shader compile), and every per-frame cost stops.
  *
  * ```ts
@@ -94,8 +94,8 @@ export class Precipitation extends ScreenEffect {
    */
   protected lastFrameCamera: Camera | null = null
 
-  constructor({ name, order = PRECIPITATION_PASS_ORDER, enabled, standby, ...settings }: PrecipitationOptions = {}) {
-    super({ name: 'precipitation', stage: 'radiance', order: PRECIPITATION_PASS_ORDER, standby: true }, { name, order, enabled, standby })
+  constructor({ name, order = PRECIPITATION_PASS_ORDER, active, ...settings }: PrecipitationOptions = {}) {
+    super({ name: 'precipitation', stage: 'radiance', order: PRECIPITATION_PASS_ORDER, standby: true }, { name, order, active })
     this.settingsValue = resolvePrecipitationSettings(settings)
     this.applySettings()
   }
@@ -107,7 +107,7 @@ export class Precipitation extends ScreenEffect {
 
   /**
    * Changes the settings given, leaving the others (uniforms only). Throws, stating the fix, on a value out of range
-   * (nothing changes then). A rate or an intensity of 0 stands the pass by (removes it without `standby`), and one over 0 draws again.
+   * (nothing changes then). A rate or an intensity of 0 stands the pass by, and one over 0 draws again.
    */
   setSettings(settings: PrecipitationSettings): void {
     this.settingsValue = resolvePrecipitationSettings({ ...this.settingsValue, ...withoutUndefined(settings) })

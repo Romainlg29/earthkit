@@ -49,7 +49,7 @@ them and the camera. Without an atmosphere they are drawn white, as on a map.
 ## Setup
 
 ```tsx
-import { Atmosphere, Earth, EarthProvider, QuantizedMeshSource, Terrain } from '@earthkit/globe/react'
+import { Atmosphere, Earth, EarthProvider, QuantizedMeshSource, Terrain, RenderPipeline } from '@earthkit/globe/react'
 import { Clouds } from '@earthkit/clouds/react'
 
 export function Globe({ url }: { url: string }) {
@@ -60,7 +60,9 @@ export function Globe({ url }: { url: string }) {
           <Terrain>
             <QuantizedMeshSource url={url} />
           </Terrain>
-          <Atmosphere />
+          <RenderPipeline>
+            <Atmosphere />
+          </RenderPipeline>
           <Clouds />
         </Earth>
       </Canvas>

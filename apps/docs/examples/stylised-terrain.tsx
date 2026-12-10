@@ -1,5 +1,5 @@
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
-import { Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, RasterDemSource, Terrain } from '@earthkit/globe/react'
+import { Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, RasterDemSource, RenderPipeline, Terrain } from '@earthkit/globe/react'
 import type { TerrainStylePreset } from '@earthkit/terrain-style'
 import { useTerrainStyle } from '@earthkit/terrain-style/react'
 import { Canvas } from '@react-three/fiber'
@@ -25,7 +25,9 @@ export default function StylisedTerrain() {
               attribution='Elevation: <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Mapzen Terrain Tiles</a>'
             />
           </Terrain>
-          <Atmosphere />
+          <RenderPipeline>
+            <Atmosphere />
+          </RenderPipeline>
           <EarthControls />
           <Controls className="example-panel">
             {PRESETS.map(name => (

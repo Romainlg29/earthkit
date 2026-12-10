@@ -55,7 +55,7 @@ terrain's geometry stay flat); farther off the wind's roughness stands for them.
 ## Setup
 
 ```tsx
-import { Atmosphere, Earth, EarthProvider, QuantizedMeshSource, Terrain } from '@earthkit/globe/react'
+import { Atmosphere, Earth, EarthProvider, QuantizedMeshSource, Terrain, RenderPipeline } from '@earthkit/globe/react'
 import { Canvas } from '@react-three/fiber'
 import { Water } from '@earthkit/water/react'
 
@@ -65,7 +65,7 @@ export function Globe({ url }: { url: string }) {
       <Canvas>
         <Earth>
           <Terrain><QuantizedMeshSource url={url} /></Terrain>
-          <Atmosphere />
+          <RenderPipeline><Atmosphere /></RenderPipeline>
           <Water preset="breeze" />
         </Earth>
       </Canvas>

@@ -3,28 +3,7 @@ import { AtmosphereParameters, type AerosolType } from '@earthkit/globe/atmosphe
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
 import { setCameraView, type CameraView, type Earth as EarthImpl, type GeographicPosition, type MapStyleSource as MapStyleSourceImpl, type RenderedFeature, type Marker as MarkerImpl, type ViewMode } from '@earthkit/globe'
 import { type StyleSpecification } from '@earthkit/globe/vector'
-import {
-  Atmosphere,
-  Earth, EarthProvider,
-  EarthControls,
-  ImageSource,
-  Imagery,
-  MapStyleSource,
-  Marker,
-  PerformanceStats,
-  Popup,
-  QuantizedMeshSource,
-  RasterDemSource,
-  RasterTileSource,
-  StyleLayer,
-  Terrain,
-  useEarth,
-  useEarthEvent,
-  useEarthFrame,
-  useHoverFeatureState,
-  useLayerCursor,
-  VideoSource,
-} from '@earthkit/globe/react'
+import { Atmosphere, Earth, EarthProvider, EarthControls, ImageSource, Imagery, MapStyleSource, Marker, PerformanceStats, Popup, QuantizedMeshSource, RasterDemSource, RasterTileSource, StyleLayer, Terrain, useEarth, useEarthEvent, useEarthFrame, useHoverFeatureState, useLayerCursor, VideoSource, RenderPipeline } from '@earthkit/globe/react'
 import { useEffect, useLayoutEffect, useState } from 'react'
 import { useThree } from '@react-three/fiber'
 
@@ -425,11 +404,13 @@ export const MapDemo = () => {
                 <VideoSource urls={[`${import.meta.env.BASE_URL}georef/hue.webm`]} coordinates={georefCorners} ref={source => void (window.videoSource = source)} />
               </Imagery>
             ) : null}
+            <RenderPipeline antialiasing={atmosphereAntialiasing} dithering={atmosphereDithering}>
             {withAtmosphere ? (
-              <Atmosphere cache={atmosphereCache} precomputedTextures={precomputedAtmosphere} standInSky={standInSky} generationBudgetMillisecondsPerFrame={atmosphereBudget} antialiasing={atmosphereAntialiasing} dithering={atmosphereDithering} moonlightIntensity={moonlightIntensity} aerialPerspectiveVolume={aerialPerspectiveVolume} exposure={atmosphereExposure} parameters={atmosphereParameters} heightFog={heightFog} sunOcclusion={sunOcclusion} stars={stars} />
+              <Atmosphere cache={atmosphereCache} precomputedTextures={precomputedAtmosphere} standInSky={standInSky} generationBudgetMillisecondsPerFrame={atmosphereBudget} moonlightIntensity={moonlightIntensity} aerialPerspectiveVolume={aerialPerspectiveVolume} exposure={atmosphereExposure} parameters={atmosphereParameters} heightFog={heightFog} sunOcclusion={sunOcclusion} stars={stars} />
             ) : (
               <PlainLights />
             )}
+            </RenderPipeline>
             <EarthControls cooperativeGestures={cooperativeGestures} />
             <MapControls onViewChange={setView} geolocate />
             {showMarkers ? <Markers /> : null}

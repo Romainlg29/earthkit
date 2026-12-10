@@ -60,7 +60,7 @@ The plugin packages follow the same split: `@earthkit/water/physics` and `/nodes
 import { Canvas, useThree } from '@react-three/fiber'
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
 import { setCameraView } from '@earthkit/globe'
-import { Atmosphere, AttributionControl, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain } from '@earthkit/globe/react'
+import { Atmosphere, AttributionControl, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, RenderPipeline } from '@earthkit/globe/react'
 import { useLayoutEffect } from 'react'
 
 function InitialView() {
@@ -87,7 +87,9 @@ export function App() {
               attribution='© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
             />
           </Imagery>
-          <Atmosphere />
+          <RenderPipeline>
+            <Atmosphere />
+          </RenderPipeline>
           <EarthControls />
           {/* Unstyled: place it yourself (a style or a class of yours) */}
           <AttributionControl style={{ position: 'absolute', right: 0, bottom: 0, background: '#fffc' }} />
@@ -116,7 +118,7 @@ What each piece does:
 - `<Earth>` connects it to the canvas: it turns on `renderer.highPrecision` (64-bit model-view matrices,
   centimetre-stable anywhere on the planet) and updates tiles and the sun every frame. Everything else goes inside it.
 - `<Terrain>` takes exactly one terrain source. `<Imagery>` stacks raster sources bottom to top.
-- `<Atmosphere>` takes over the render pipeline: sky, sunlight and aerial perspective, with AgX tone
+- `<RenderPipeline>` hosts the one render pipeline; the `<Atmosphere>` inside it adds the sky, sunlight and aerial perspective, with AgX tone
   mapping at `exposure={10}` by default (see `atmosphere-and-sun`). Without it, add
   your own lights (`<ambientLight>`, `<directionalLight>`), or the terrain renders black.
 - `<EarthControls>`: orbit, pan and zoom with mouse or touch. On touch screens it works like Apple Maps: one finger pans, and two fingers pinch, twist and pan together, with the ground staying under them. A two-finger drag up or down tilts the globe. With the keyboard, once the map has focus: arrows pan, `+` / `-` zoom, `Shift` + arrows turn and tilt. `Shift` + drag zooms to a box; the right button rotates (see `map-controls`, also for cooperative gestures in a scrolling page).

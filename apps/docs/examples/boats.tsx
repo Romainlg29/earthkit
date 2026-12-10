@@ -1,7 +1,7 @@
 import { compileInBackground, prefersWebGLBackend } from '@earthkit/globe/rendering'
 import type { Water as WaterImpl } from '@earthkit/water'
 import { Boat } from '@earthkit/boats/react'
-import { Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, RasterDemSource, RasterTileSource, Terrain } from '@earthkit/globe/react'
+import { Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, RasterDemSource, RasterTileSource, RenderPipeline, Terrain } from '@earthkit/globe/react'
 import { Water } from '@earthkit/water/react'
 import { Canvas } from '@react-three/fiber'
 import { useState } from 'react'
@@ -79,7 +79,9 @@ export default function Boats() {
               attribution='<a href="https://s2maps.eu">Sentinel-2 cloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2020)'
             />
           </Imagery>
-          <Atmosphere />
+          <RenderPipeline>
+            <Atmosphere />
+          </RenderPipeline>
           {/* The seafloor shows through the Solent's shallows, from the elevation's depth */}
           <Water ref={setWater} preset="calm" depthFromElevation />
           {/* The motorboat is 11 m long and light: past Froude 0.5 it starts to plane and its wake narrows */}

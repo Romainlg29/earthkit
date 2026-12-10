@@ -155,7 +155,7 @@ export const AfterburnerCanvas = ({ throttle = 1.1, plume = withPlume }: Afterbu
           <Imagery>
             <RasterTileSource url={imageryUrl} levels={useFixtures ? 18 : 19} />
           </Imagery>
-          <Atmosphere parameters={ATMOSPHERE_PARAMETERS} renderPipeline={false}>
+          <Atmosphere parameters={ATMOSPHERE_PARAMETERS}>
             <IlluminanceProbe />
             <VolumePipeline>
               <AtmosphericAfterburner throttle={throttle} plume={plume} />

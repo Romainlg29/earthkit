@@ -2,14 +2,7 @@ import { Canvas, useThree } from '@react-three/fiber'
 import { setCameraView, type AtmosphereOptions, type CameraController, type CameraView, type Earth as EarthImpl } from '@earthkit/globe'
 import { type AtmosphereParameters, type HeightFogOptions } from '@earthkit/globe/atmosphere'
 import { type EarthPlugin } from '@earthkit/globe/plugin'
-import {
-  Atmosphere,
-  Earth, EarthProvider,
-  EarthControls,
-  QuantizedMeshSource,
-  Terrain,
-  useEarth,
-} from '@earthkit/globe/react'
+import { Atmosphere, Earth, EarthProvider, EarthControls, QuantizedMeshSource, Terrain, useEarth, RenderPipeline } from '@earthkit/globe/react'
 import { useEffect, useLayoutEffect, useState, type ComponentProps, type ReactNode } from 'react'
 
 import { MapControls } from '../controls/MapControls'
@@ -154,8 +147,10 @@ export const ExampleShell = ({ title, description, camera, children, terrain, ex
           <Earth>
             <InitialView view={camera} onEarth={handleEarth} />
             <Terrain key={terrainKey} exaggeration={exaggeration} material={createTerrainMaterial}>{terrain ?? <QuantizedMeshSource url={terrainUrl} attribution={terrainAttribution} />}</Terrain>
-            {children}
-            {atmosphere ? <Atmosphere exposure={atmosphereExposure} parameters={atmosphereParameters} sunOcclusion={atmosphereSunOcclusion} heightFog={atmosphereHeightFog} lightShafts={lightShafts} {...atmosphereLoading} /> : <PlainLights />}
+            <RenderPipeline>
+              {children}
+              {atmosphere ? <Atmosphere exposure={atmosphereExposure} parameters={atmosphereParameters} sunOcclusion={atmosphereSunOcclusion} heightFog={atmosphereHeightFog} lightShafts={lightShafts} {...atmosphereLoading} /> : <PlainLights />}
+            </RenderPipeline>
             <ShellControls key={controlsKey} create={createGlobeController} {...controls} />
             <MapControls viewSwitch={viewSwitch} />
           </Earth>
