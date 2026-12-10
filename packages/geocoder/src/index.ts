@@ -9,7 +9,7 @@ export {
   type GeocoderStateListener,
   type GeocoderStatus,
 } from './Geocoder.js'
-export { GeocoderError, type FetchFunction, type GeocoderProvider, type GeocoderResult, type GeocoderReverseOptions, type GeocoderSearchOptions } from './types.js'
+export { GeocoderError, type FetchFunction, type GeocoderService, type GeocoderResult, type GeocoderReverseOptions, type GeocoderSearchOptions } from './types.js'
 export { buildUrl, fetchJson, type HttpProviderOptions, type QueryParameters } from './providers/http.js'
 export { NominatimProvider, type NominatimProviderOptions } from './providers/NominatimProvider.js'
 export { PhotonProvider, type PhotonProviderOptions } from './providers/PhotonProvider.js'

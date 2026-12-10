@@ -13,7 +13,7 @@ export default function StylisedTerrain() {
   // Tiles take the material as they load: the `key` remounts the terrain, so a new preset restyles it
   const material = useTerrainStyle({ color: preset })
   return (
-    <EarthProvider initialView={{ longitudeDegrees: 7.98, latitudeDegrees: 46.55, zoom: 11.5, headingDegrees: 170, pitchDegrees: -28 }}>
+    <EarthProvider initialView={{ center: [7.98, 46.55], zoom: 11.5, headingDegrees: 170, pitchDegrees: -28 }}>
       <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
         <Earth>
           <Terrain key={preset} material={material}>

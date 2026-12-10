@@ -18,36 +18,24 @@ pnpm add -E @earthkit/compare@alpha @earthkit/globe@alpha three@0.187.0
 ```
 
 ```tsx no-check
-import { Compare } from '@earthkit/compare'
-import { useCompareHandle, useCompareImagery } from '@earthkit/compare/react'
-import { createPluginStore } from '@earthkit/globe/react'
-
-const { Provider: CompareProvider, usePluginStore: useComparePlugin } = createPluginStore({ name: 'Compare', create: () => new Compare() })
-
-function Map() {
-  const compare = useComparePlugin()
-  const beforeRef = useCompareImagery(compare, 'before')
-  const afterRef = useCompareImagery(compare, 'after')
-  const handleRef = useCompareHandle(compare)
-  return (
-    <div style={{ position: 'relative', height: '100vh' }}>
-      <Canvas>
-        <Earth>
-          <Imagery ref={beforeRef}>{/* streets */}</Imagery>
-          <Imagery ref={afterRef}>{/* satellite */}</Imagery>
-        </Earth>
-      </Canvas>
-      {/* .swiper { position: absolute; top: 0; bottom: 0; left: var(--compare-position) } */}
-      <div ref={handleRef} className="swiper" />
-    </div>
-  )
-}
+import { CompareAfter, CompareBefore, CompareHandle, CompareProvider } from '@earthkit/compare/react'
+import { Canvas } from '@react-three/fiber'
+import { Earth, EarthProvider } from '@earthkit/globe/react'
 
 function App() {
   return (
     <EarthProvider>
       <CompareProvider>
-        <Map />
+        <div style={{ position: 'relative', height: '100vh' }}>
+          <Canvas>
+            <Earth>
+              <CompareBefore>{/* streets: imagery sources */}</CompareBefore>
+              <CompareAfter>{/* satellite: imagery sources */}</CompareAfter>
+            </Earth>
+          </Canvas>
+          {/* .swiper { position: absolute; top: 0; bottom: 0; left: var(--compare-position) } */}
+          <CompareHandle className="swiper" />
+        </div>
       </CompareProvider>
     </EarthProvider>
   )

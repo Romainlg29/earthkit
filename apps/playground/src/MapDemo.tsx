@@ -1,7 +1,7 @@
 import { Canvas } from '@react-three/fiber'
 import { AtmosphereParameters, type AerosolType } from '@earthkit/globe/atmosphere'
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
-import { setCameraView, type CameraView, type Earth as EarthImpl, type MapStyleSource as MapStyleSourceImpl, type RenderedFeature, type ViewMode } from '@earthkit/globe'
+import { setCameraView, type CameraView, type ElevatedTuple, type Earth as EarthImpl, type MapStyleSource as MapStyleSourceImpl, type RenderedFeature, type ViewMode } from '@earthkit/globe'
 import { type StyleSpecification } from '@earthkit/globe/vector'
 import {
   Atmosphere,
@@ -221,7 +221,7 @@ const readCameraView = (): CameraView => {
     const value = Number.parseFloat(given[index] ?? '')
     return Number.isFinite(value) ? value : fallback
   }) as [number, number, number, number, number, number]
-  return { longitudeDegrees, latitudeDegrees, heightMeters, distanceMeters, headingDegrees, pitchDegrees }
+  return { center: [longitudeDegrees, latitudeDegrees, heightMeters], distanceMeters, headingDegrees, pitchDegrees }
 }
 
 declare global {
@@ -301,7 +301,7 @@ const FeatureInteractions = () => {
  * the mountain, and a ring above it.
  */
 const SdfShapes = () => {
-  const peak = useFixtures ? { longitudeDegrees: -90, latitudeDegrees: 0, heightMeters: 3900 } : { longitudeDegrees: 138.7274, latitudeDegrees: 35.3606, heightMeters: 3776 }
+  const peak: ElevatedTuple = useFixtures ? [-90, 0, 3900] : [138.7274, 35.3606, 3776]
   return <SdfShape plugin={sdfShapesPlugin} position={peak} halfSizeMeters={[480, 480, 1000]} distanceFunction={beacon} color="#ff5a1f" />
 }
 

@@ -3,7 +3,7 @@ import { MathUtils, Matrix4, Object3D, Quaternion, Vector3 } from 'three'
 
 import type { ViewMorph } from '../view/ViewMorph.js'
 import { mercatorScaleFactor, wrapMercatorXNear } from '../view/webMercator.js'
-import type { GeographicTuple } from './geographicTuple.js'
+import type { ElevatedTuple, GeographicTuple } from './geographicTuple.js'
 
 export interface AnchorOptions {
   /** Turns the anchor's frame clockwise from north, seen from above. Default: 0 (x east, y north, z up). */
@@ -32,7 +32,8 @@ const Z_AXIS = new Vector3(0, 0, 1)
  * copy of the world nearest the camera.
  */
 export class Anchor extends Object3D {
-  readonly geographicPosition = { longitudeDegrees: 0, latitudeDegrees: 0, heightMeters: 0 }
+  /** `[longitudeDegrees, latitudeDegrees, heightMeters]`, the place as a camera target (`earth.camera.follow(anchor)`). Rewritten in place. */
+  readonly geographicPosition: ElevatedTuple = [0, 0, 0]
   headingDegrees: number
   protected disposed = false
 
@@ -50,9 +51,9 @@ export class Anchor extends Object3D {
 
   /** Moves the anchor. It takes effect at the next `update`. */
   setPosition(position: GeographicTuple, headingDegrees = this.headingDegrees): void {
-    this.geographicPosition.longitudeDegrees = position[0]
-    this.geographicPosition.latitudeDegrees = position[1]
-    this.geographicPosition.heightMeters = position[2] ?? 0
+    this.geographicPosition[0] = position[0]
+    this.geographicPosition[1] = position[1]
+    this.geographicPosition[2] = position[2] ?? 0
     this.headingDegrees = headingDegrees
   }
 
@@ -61,7 +62,7 @@ export class Anchor extends Object3D {
    * created; call it yourself for an anchor you made with `new Anchor`.
    */
   update(view: ViewMorph | null): void {
-    const { longitudeDegrees, latitudeDegrees, heightMeters } = this.geographicPosition
+    const [longitudeDegrees, latitudeDegrees, heightMeters] = this.geographicPosition
     const longitude = MathUtils.degToRad(longitudeDegrees)
     const latitude = MathUtils.degToRad(latitudeDegrees)
     headingRotation.setFromAxisAngle(Z_AXIS, -MathUtils.degToRad(this.headingDegrees))

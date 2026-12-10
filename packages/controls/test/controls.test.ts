@@ -9,7 +9,7 @@ import { clampAboveTerrain, geodeticFromCartesian } from '../src/geodesy.js'
 import { OrbitTargetController } from '../src/OrbitTargetController.js'
 import { orientCamera, readHeadingPitch } from '../src/orientation.js'
 
-const PARIS = { longitudeDegrees: 2.35, latitudeDegrees: 48.86 }
+const PARIS: [number, number] = [2.35, 48.86]
 
 /** An earth whose terrain stands `groundMeters` high everywhere. */
 const createEarth = (groundMeters: number | null = 100) => {
@@ -34,20 +34,21 @@ const frames = (controller: { update(deltaSeconds: number): void }, count: numbe
 describe('geodesy and orientation', () => {
   it('turns ECEF positions back into longitude, latitude and height', () => {
     for (const position of [
-      { longitudeDegrees: 2.35, latitudeDegrees: 48.86, heightMeters: 35 },
-      { longitudeDegrees: -122.4, latitudeDegrees: -37.8, heightMeters: 8848 },
-      { longitudeDegrees: 45, latitudeDegrees: 89.999, heightMeters: 400_000 },
-    ]) {
+      [2.35, 48.86, 35],
+      [-122.4, -37.8, 8848],
+      [45, 89.999, 400_000],
+    ] satisfies [number, number, number][]) {
+      const [longitudeDegrees, latitudeDegrees, heightMeters] = position
       const geodetic = geodeticFromCartesian(toCartesian(position))
-      expect(MathUtils.radToDeg(geodetic.longitudeRadians)).toBeCloseTo(position.longitudeDegrees, 9)
-      expect(MathUtils.radToDeg(geodetic.latitudeRadians)).toBeCloseTo(position.latitudeDegrees, 9)
-      expect(geodetic.heightMeters).toBeCloseTo(position.heightMeters, 3)
+      expect(MathUtils.radToDeg(geodetic.longitudeRadians)).toBeCloseTo(longitudeDegrees, 9)
+      expect(MathUtils.radToDeg(geodetic.latitudeRadians)).toBeCloseTo(latitudeDegrees, 9)
+      expect(geodetic.heightMeters).toBeCloseTo(heightMeters, 3)
     }
   })
 
   it('orients a camera level at a heading and pitch, and reads them back, straight down included', () => {
     const camera = new PerspectiveCamera()
-    camera.position.copy(toCartesian({ ...PARIS, heightMeters: 500 }))
+    camera.position.copy(toCartesian([...PARIS, 500]))
     orientCamera(camera, MathUtils.degToRad(30), MathUtils.degToRad(-20))
     const view = readHeadingPitch(camera)
     expect(MathUtils.radToDeg(view.headingRadians)).toBeCloseTo(30, 6)
@@ -58,7 +59,7 @@ describe('geodesy and orientation', () => {
 
   it('lifts a camera under the terrain to the minimum height above it', () => {
     const { earth, camera } = createEarth(300)
-    camera.position.copy(toCartesian({ ...PARIS, heightMeters: 250 }))
+    camera.position.copy(toCartesian([...PARIS, 250]))
     expect(clampAboveTerrain(earth, camera, 2)).toBe(true)
     expect(heightOf(camera.position)).toBeCloseTo(302, 3)
     expect(clampAboveTerrain(earth, camera, 2)).toBe(false)
@@ -68,7 +69,7 @@ describe('geodesy and orientation', () => {
 describe('FirstPersonController', () => {
   it('walks where it looks at walking speed, eyes above the ground', () => {
     const { earth, camera } = createEarth(100)
-    camera.position.copy(toCartesian({ ...PARIS, heightMeters: 101.7 }))
+    camera.position.copy(toCartesian([...PARIS, 101.7]))
     orientCamera(camera, 0, MathUtils.degToRad(-10))
     const walker = new FirstPersonController(earth)
     const element = document.createElement('div')
@@ -90,13 +91,13 @@ describe('FirstPersonController', () => {
 
   it('comes down from the sky to the ground, and never goes under it', () => {
     const { earth, camera } = createEarth(100)
-    camera.position.copy(toCartesian({ ...PARIS, heightMeters: 5000 }))
+    camera.position.copy(toCartesian([...PARIS, 5000]))
     orientCamera(camera, 0, 0)
     const walker = new FirstPersonController(earth)
     walker.setCamera(camera)
     frames(walker, 120)
     expect(heightOf(camera.position)).toBeCloseTo(101.7, 0)
-    camera.position.copy(toCartesian({ ...PARIS, heightMeters: 50 }))
+    camera.position.copy(toCartesian([...PARIS, 50]))
     frames(walker, 1)
     expect(heightOf(camera.position)).toBeCloseTo(101.7, 3)
   })
@@ -105,7 +106,7 @@ describe('FirstPersonController', () => {
 describe('FlyController', () => {
   it('climbs with E, faster the higher it is, and slows to a stop when let go', () => {
     const { earth, camera } = createEarth(0)
-    camera.position.copy(toCartesian({ ...PARIS, heightMeters: 100 }))
+    camera.position.copy(toCartesian([...PARIS, 100]))
     orientCamera(camera, 0, 0)
     const drone = new FlyController(earth)
     const element = document.createElement('div')
@@ -125,7 +126,7 @@ describe('FlyController', () => {
 
   it('stays above the terrain when flying down into it', () => {
     const { earth, camera } = createEarth(100)
-    camera.position.copy(toCartesian({ ...PARIS, heightMeters: 110 }))
+    camera.position.copy(toCartesian([...PARIS, 110]))
     orientCamera(camera, 0, 0)
     const drone = new FlyController(earth)
     const element = document.createElement('div')
@@ -141,14 +142,14 @@ describe('FlyController', () => {
 describe('OrbitTargetController', () => {
   it('orbits the target at its distance, follows it, and turns on its own', () => {
     const { earth, camera } = createEarth(0)
-    let target = { ...PARIS, heightMeters: 0 }
+    let target: [number, number, number] = [...PARIS, 0]
     const orbit = new OrbitTargetController(earth, { target: () => target, distanceMeters: 300, headingDegrees: 20, pitchDegrees: -30 })
     orbit.setCamera(camera)
     orbit.update(1 / 60)
     expect(camera.position.distanceTo(toCartesian(target))).toBeCloseTo(300, 3)
     const view = readHeadingPitch(camera)
     expect(MathUtils.radToDeg(view.pitchRadians)).toBeCloseTo(-30, 0)
-    target = { ...target, longitudeDegrees: target.longitudeDegrees + 0.001 }
+    target = [target[0] + 0.001, target[1], target[2]]
     frames(orbit, 120)
     expect(camera.position.distanceTo(toCartesian(target))).toBeCloseTo(300, 0)
     orbit.autoRotateRadiansPerSecond = Math.PI / 2
@@ -161,7 +162,7 @@ describe('OrbitTargetController', () => {
 describe('input', () => {
   it('ignores the pointer while turned off, so a drag on the flat map does not turn the view on return', () => {
     const { earth, camera } = createEarth()
-    camera.position.copy(toCartesian({ ...PARIS, heightMeters: 500 }))
+    camera.position.copy(toCartesian([...PARIS, 500]))
     orientCamera(camera, 0, MathUtils.degToRad(-10))
     const controller = new FlyController(earth)
     const element = document.createElement('div')
@@ -178,7 +179,7 @@ describe('input', () => {
 
   it('keeps held keys through stopMotion, drops the velocity, and keeps Space from scrolling', () => {
     const { earth, camera } = createEarth()
-    camera.position.copy(toCartesian({ ...PARIS, heightMeters: 500 }))
+    camera.position.copy(toCartesian([...PARIS, 500]))
     const controller = new FlyController(earth)
     const element = document.createElement('div')
     controller.setCamera(camera)

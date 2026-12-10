@@ -4,7 +4,7 @@ import { TRANSLUCENT_LAYER, TRANSLUCENT_RENDER_PASS_NAME } from '@earthkit/globe
 import { describe, expect, it, vi } from 'vitest'
 
 import { FeatureStore } from '../src/FeatureStore.js'
-import { distanceMeters } from '../src/geometry/positions.js'
+import { distanceMeters as distanceBetween } from '../src/geometry/positions.js'
 import { indexMesh, isClosedMesh, isMeshFeature, meshAltitudeRange, meshEdges, meshFaces, meshFromIndexed, meshSharpEdges, meshTop, meshVolume, prismMesh, setMeshTop, sphereMesh, wallMesh } from '../src/mesh.js'
 import type { DrawModeContext } from '../src/modes/DrawMode.js'
 import { LineStringMode, PolygonMode } from '../src/modes/PathModes.js'
@@ -15,6 +15,8 @@ import { extrudeFeature, liftFeature, placeOnTerrain } from '../src/transform.js
 import { bearingDegrees, createCircle, createEllipse, createRectangle, createRegularPolygon, createSphere, destination } from '../src/shapes.js'
 import { DEFAULT_DRAW_STYLE } from '../src/style.js'
 import type { DrawFeature, DrawPointerEvent } from '../src/types.js'
+
+const distanceMeters = (from: Position, to: Position): number => distanceBetween([from[0]!, from[1]!], [to[0]!, to[1]!])
 
 const CENTER: [number, number] = [6.6, 46.45]
 
@@ -427,7 +429,7 @@ const createContext = () => {
 }
 
 const tap = (longitude: number, latitude: number): DrawPointerEvent => {
-  return { screen: { xPixels: longitude * 1000, yPixels: latitude * 1000 }, geographic: { longitudeDegrees: longitude, latitudeDegrees: latitude, heightMeters: 0 }, pointerType: 'mouse', originalEvent: {} as MouseEvent }
+  return { screen: { xPixels: longitude * 1000, yPixels: latitude * 1000 }, geographic: [longitude, latitude, 0], pointerType: 'mouse', originalEvent: {} as MouseEvent }
 }
 
 describe('shape modes', () => {

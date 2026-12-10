@@ -1,7 +1,7 @@
 import type { Camera, Object3DEventMap } from 'three'
 
 import { wrapLongitudeDegrees } from '../view/webMercatorShared.js'
-import type { GeographicPosition } from './camera.js'
+import type { ElevatedTuple } from './geographicTuple.js'
 import type { ScreenPosition } from './projection.js'
 
 /**
@@ -15,7 +15,7 @@ export interface EarthPointerEvent {
    * The position under the pointer, on the loaded terrain (`earth.camera.unproject`), or null on sky.
    * Computed when first read, so read it in the listener.
    */
-  readonly geographic: (GeographicPosition & { heightMeters: number }) | null
+  readonly geographic: ElevatedTuple | null
   /** The DOM event. Call `originalEvent.preventDefault()` to stop the browser's own handling. */
   originalEvent: MouseEvent
 }

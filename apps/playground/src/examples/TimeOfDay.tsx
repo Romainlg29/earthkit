@@ -91,5 +91,5 @@ export const TimeOfDay = ({ date, onChange, longitudeDegrees, variant = 'bar' }:
 
 /** The longitude the camera looks at, or `fallbackDegrees` before the first frame. */
 export const cameraLongitude = (earth: EarthImpl | null, fallbackDegrees: number): number => {
-  return earth?.camera.ready ? earth.camera.getView().longitudeDegrees : fallbackDegrees
+  return earth?.camera.ready ? earth.camera.getView().center[0] : fallbackDegrees
 }

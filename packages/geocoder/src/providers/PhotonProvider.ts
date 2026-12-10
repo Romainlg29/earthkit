@@ -1,6 +1,6 @@
-import type { GeographicPosition } from '@earthkit/globe'
+import type { GeographicTuple } from '@earthkit/globe'
 
-import type { GeocoderProvider, GeocoderResult, GeocoderReverseOptions, GeocoderSearchOptions } from '../types.js'
+import type { GeocoderService, GeocoderResult, GeocoderReverseOptions, GeocoderSearchOptions } from '../types.js'
 import { asString, boundsParameter, buildUrl, featuresOf, fetchJson, joinDescription, pointOf, toBounds, type HttpProviderOptions } from './http.js'
 
 export interface PhotonProviderOptions extends HttpProviderOptions {
@@ -13,7 +13,7 @@ export interface PhotonProviderOptions extends HttpProviderOptions {
  * `https://photon.komoot.io` for fair use, or your own. Its languages are those the server was built with
  * (the public one: English, German, French and the local names).
  */
-export class PhotonProvider implements GeocoderProvider {
+export class PhotonProvider implements GeocoderService {
   readonly name: string
   readonly autocomplete: boolean
   protected readonly options: PhotonProviderOptions
@@ -30,8 +30,8 @@ export class PhotonProvider implements GeocoderProvider {
         q: query,
         limit,
         lang: photonLanguage(language),
-        lon: proximity?.longitudeDegrees,
-        lat: proximity?.latitudeDegrees,
+        lon: proximity?.[0],
+        lat: proximity?.[1],
         bbox: boundsParameter(bounds),
         ...this.options.parameters,
       }),
@@ -40,7 +40,7 @@ export class PhotonProvider implements GeocoderProvider {
     return featuresOf(this.name, json).flatMap(feature => this.toResult(feature))
   }
 
-  async reverse({ longitudeDegrees, latitudeDegrees }: GeographicPosition, { signal, limit, language }: GeocoderReverseOptions): Promise<GeocoderResult[]> {
+  async reverse([longitudeDegrees, latitudeDegrees]: GeographicTuple, { signal, limit, language }: GeocoderReverseOptions): Promise<GeocoderResult[]> {
     const json = await this.fetch(buildUrl(this.options.url, 'reverse', { lon: longitudeDegrees, lat: latitudeDegrees, limit, lang: photonLanguage(language), ...this.options.parameters }), signal)
     return featuresOf(this.name, json).flatMap(feature => this.toResult(feature))
   }
@@ -66,8 +66,7 @@ export class PhotonProvider implements GeocoderProvider {
         id: `${this.name}:${osmType ?? ''}${osmId ?? `${point[0]},${point[1]}`}`,
         name,
         description: joinDescription(name, [name === address ? null : address, properties.postcode, properties.city, properties.county, properties.state, properties.country]),
-        longitudeDegrees: point[0],
-        latitudeDegrees: point[1],
+        position: [point[0], point[1]],
         bounds: toBounds(extent[0], extent[3], extent[2], extent[1]),
         category: asString(properties.osm_value) ?? asString(properties.type),
         provider: this.name,

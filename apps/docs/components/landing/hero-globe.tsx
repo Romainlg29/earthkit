@@ -45,10 +45,10 @@ const target = new Vector3()
 
 /** Places the camera at the start, over a longitude, looking east and down so the limb sits near the top of the screen. */
 const placeCamera = (camera: { position: Vector3; up: Vector3; lookAt: (target: Vector3) => void; updateMatrixWorld: () => void }, longitudeDegrees: number) => {
-  toCartesian({ longitudeDegrees, latitudeDegrees: LATITUDE_DEGREES, heightMeters: HEIGHT_METERS }, camera.position)
+  toCartesian([longitudeDegrees, LATITUDE_DEGREES, HEIGHT_METERS], camera.position)
   // Local up and east from neighbouring points, whatever the scene's axes
-  toCartesian({ longitudeDegrees, latitudeDegrees: LATITUDE_DEGREES, heightMeters: HEIGHT_METERS + 1000 }, up).sub(camera.position).normalize()
-  toCartesian({ longitudeDegrees: longitudeDegrees + 0.01, latitudeDegrees: LATITUDE_DEGREES, heightMeters: HEIGHT_METERS }, east).sub(camera.position).normalize()
+  toCartesian([longitudeDegrees, LATITUDE_DEGREES, HEIGHT_METERS + 1000], up).sub(camera.position).normalize()
+  toCartesian([longitudeDegrees + 0.01, LATITUDE_DEGREES, HEIGHT_METERS], east).sub(camera.position).normalize()
   const pitch = MathUtils.degToRad(PITCH_DEGREES)
   forward.copy(east).multiplyScalar(Math.cos(pitch)).addScaledVector(up, -Math.sin(pitch))
   camera.up.copy(up)

@@ -73,7 +73,7 @@ const screenPointOf = (camera: PerspectiveCamera, point: Vector3): Vector2 => {
 
 describe('globe camera moves', () => {
   it('meets the sphere, or its horizon beside it', () => {
-    const camera = cameraAt({ longitudeDegrees: 0, latitudeDegrees: 0, distanceMeters: 2e7, pitchDegrees: -90 })
+    const camera = cameraAt({ center: [0, 0], distanceMeters: 2e7, pitchDegrees: -90 })
     const onGlobe = intersectSphereOrHorizon(getScreenRay(camera, new Vector2(0, 0)), EARTH_RADIUS_METERS, new Vector3())
     expect(onGlobe.length()).toBeCloseTo(EARTH_RADIUS_METERS, 0)
     expect(onGlobe.x).toBeGreaterThan(0)
@@ -82,7 +82,7 @@ describe('globe camera moves', () => {
   })
 
   it('keeps the grabbed point under the pointer through a drag', () => {
-    const camera = cameraAt({ longitudeDegrees: 2.35, latitudeDegrees: 48.85, distanceMeters: 50_000, pitchDegrees: -60, headingDegrees: 30 })
+    const camera = cameraAt({ center: [2.35, 48.85], distanceMeters: 50_000, pitchDegrees: -60, headingDegrees: 30 })
     const grabbed = intersectSphereOrHorizon(getScreenRay(camera, new Vector2(0.1, -0.2)), EARTH_RADIUS_METERS, new Vector3())
     const pointer = new Vector2(0.4, 0.1)
     // As a drag: several steps towards the pointer.
@@ -93,7 +93,7 @@ describe('globe camera moves', () => {
   })
 
   it('zooms in towards the point, which stays under the pointer', () => {
-    const camera = cameraAt({ longitudeDegrees: 10, latitudeDegrees: 45, distanceMeters: 100_000, pitchDegrees: -50 })
+    const camera = cameraAt({ center: [10, 45], distanceMeters: 100_000, pitchDegrees: -50 })
     const pointer = new Vector2(0.3, -0.4)
     const point = intersectSphereOrHorizon(getScreenRay(camera, pointer), EARTH_RADIUS_METERS, new Vector3())
     const before = camera.position.distanceTo(point)
@@ -107,7 +107,7 @@ describe('globe camera moves', () => {
   })
 
   it('zooms in on the globe keeping heading, pitch and the point under the pointer', () => {
-    const camera = cameraAt({ longitudeDegrees: 10, latitudeDegrees: 45, distanceMeters: 100_000, pitchDegrees: -50, headingDegrees: 70 })
+    const camera = cameraAt({ center: [10, 45], distanceMeters: 100_000, pitchDegrees: -50, headingDegrees: 70 })
     const pitch = pitchFromDownDegrees(camera)
     const heading = headingDegrees(camera)
     const pointer = new Vector2(0.3, -0.4)
@@ -126,10 +126,10 @@ describe('globe camera moves', () => {
   it('zooms in on a far slope seen nearly level, and on a summit above the camera, by the step and under the pointer', () => {
     const cases = [
       // Nearly level, 3 km up: the pointer's ray dips below the point's sphere before reaching it.
-      { view: { longitudeDegrees: 7, latitudeDegrees: 46, heightMeters: 3000, distanceMeters: 0.001, pitchDegrees: -0.2, headingDegrees: 40 }, along: 50_000 },
+      { view: { center: [7, 46, 3000] as [number, number, number], distanceMeters: 0.001, pitchDegrees: -0.2, headingDegrees: 40 }, along: 50_000 },
       // In a valley, a summit 500 m and 2 km away, above the camera.
-      { view: { longitudeDegrees: 7, latitudeDegrees: 46, heightMeters: 1000, distanceMeters: 0.001, pitchDegrees: 10, headingDegrees: 200 }, along: 500 },
-      { view: { longitudeDegrees: 7, latitudeDegrees: 46, heightMeters: 1000, distanceMeters: 0.001, pitchDegrees: 10, headingDegrees: 200 }, along: 2000 },
+      { view: { center: [7, 46, 1000] as [number, number, number], distanceMeters: 0.001, pitchDegrees: 10, headingDegrees: 200 }, along: 500 },
+      { view: { center: [7, 46, 1000] as [number, number, number], distanceMeters: 0.001, pitchDegrees: 10, headingDegrees: 200 }, along: 2000 },
     ]
     for (const { view, along } of cases) {
       const camera = cameraAt(view)
@@ -149,7 +149,7 @@ describe('globe camera moves', () => {
   // Regression: from far out, the camera came down along the line to the point keeping its direction in space, so it
   // reached the ground tilted sideways and levelling it spun the view (a north-up view ended 139° round).
   it('zooms in from far out without turning or tilting the view', () => {
-    const camera = cameraAt({ longitudeDegrees: 0, latitudeDegrees: 0, distanceMeters: 2.5e7, pitchDegrees: -90 })
+    const camera = cameraAt({ center: [0, 0], distanceMeters: 2.5e7, pitchDegrees: -90 })
     const pointer = new Vector2(0.15, 0.1)
     let heading = screenUpHeadingDegrees(camera)
     for (let step = 0; step < 120; step++) {
@@ -170,12 +170,12 @@ describe('globe camera moves', () => {
   })
 
   it('zooms out near the ground keeping heading, pitch and the point under the pointer', () => {
-    const camera = cameraAt({ longitudeDegrees: 6.86, latitudeDegrees: 45.83, heightMeters: 4000, distanceMeters: 5000, pitchDegrees: -20, headingDegrees: 120 })
+    const camera = cameraAt({ center: [6.86, 45.83, 4000], distanceMeters: 5000, pitchDegrees: -20, headingDegrees: 120 })
     const pitch = pitchFromDownDegrees(camera)
     const heading = headingDegrees(camera)
     const pointer = new Vector2(-0.2, -0.3)
     const ray = getScreenRay(camera, pointer)
-    const point = intersectSphereOrHorizon(ray, toCartesian({ longitudeDegrees: 6.86, latitudeDegrees: 45.83, heightMeters: 3000 }).length(), new Vector3())
+    const point = intersectSphereOrHorizon(ray, toCartesian([6.86, 45.83, 3000]).length(), new Vector3())
     const heightBefore = WGS84_ELLIPSOID.getPositionElevation(camera.position)
     riseAroundPoint(camera, point, ray.direction.clone(), 0.2)
     expect(WGS84_ELLIPSOID.getPositionElevation(camera.position)).toBeGreaterThan(heightBefore)
@@ -187,7 +187,7 @@ describe('globe camera moves', () => {
   })
 
   it('zooms out from the centre up to the farthest distance, turning towards the globe', () => {
-    const camera = cameraAt({ longitudeDegrees: 0, latitudeDegrees: 20, distanceMeters: 8e6, pitchDegrees: -40 })
+    const camera = cameraAt({ center: [0, 20], distanceMeters: 8e6, pitchDegrees: -40 })
     const maximum = maximumGlobeDistanceMeters(camera)
     for (let step = 0; step < 200; step++) zoomOutFromCenter(camera, 0.2, maximum, 0.2)
     expect(camera.position.length()).toBeCloseTo(maximum, -1)
@@ -196,7 +196,7 @@ describe('globe camera moves', () => {
   })
 
   it('levels the camera and keeps it above the ground', () => {
-    const camera = cameraAt({ longitudeDegrees: 0, latitudeDegrees: 0, distanceMeters: 2000, pitchDegrees: -30 })
+    const camera = cameraAt({ center: [0, 0], distanceMeters: 2000, pitchDegrees: -30 })
     camera.rotateZ(0.3)
     camera.updateMatrixWorld()
     expect(Math.abs(rollDegrees(camera))).toBeGreaterThan(5)
@@ -210,26 +210,26 @@ describe('globe camera moves', () => {
   })
 
   it('fits the near and far planes to the height', () => {
-    const ground = cameraAt({ longitudeDegrees: 0, latitudeDegrees: 0, distanceMeters: 2, pitchDegrees: -10 })
+    const ground = cameraAt({ center: [0, 0], distanceMeters: 2, pitchDegrees: -10 })
     fitGlobeClippingPlanes(ground)
     expect(ground.near).toBeLessThan(2)
     expect(ground.far).toBeGreaterThan(100_000)
-    const space = cameraAt({ longitudeDegrees: 0, latitudeDegrees: 0, distanceMeters: 3e7, pitchDegrees: -90 })
+    const space = cameraAt({ center: [0, 0], distanceMeters: 3e7, pitchDegrees: -90 })
     fitGlobeClippingPlanes(space)
     expect(space.near).toBeGreaterThan(1e7)
     expect(space.far).toBeGreaterThan(3e7)
   })
   it('drags from below the grabbed point without swinging across the planet', () => {
     // A camera in a valley, 1500 m up, grabbing a slope at 4000 m.
-    const camera = cameraAt({ longitudeDegrees: 6.87, latitudeDegrees: 45.92, heightMeters: 1000, distanceMeters: 600, pitchDegrees: -60 })
-    const grabbed = toCartesian({ longitudeDegrees: 6.86, latitudeDegrees: 45.83, heightMeters: 4000 })
+    const camera = cameraAt({ center: [6.87, 45.92, 1000], distanceMeters: 600, pitchDegrees: -60 })
+    const grabbed = toCartesian([6.86, 45.83, 4000])
     const before = camera.position.clone()
     dragGlobe(camera, grabbed, getScreenRay(camera, new Vector2(0, -0.8)))
     expect(camera.position.distanceTo(before)).toBeLessThan(50_000)
   })
 
   it('maps rays beside the globe onto its horizon, continuously', () => {
-    const camera = cameraAt({ longitudeDegrees: 0, latitudeDegrees: 0, heightMeters: 1000, distanceMeters: 1000, pitchDegrees: 0 })
+    const camera = cameraAt({ center: [0, 0, 1000], distanceMeters: 1000, pitchDegrees: 0 })
     const below = intersectSphereOrHorizon(getScreenRay(camera, new Vector2(0, -0.01)), EARTH_RADIUS_METERS - 10, new Vector3())
     const above = intersectSphereOrHorizon(getScreenRay(camera, new Vector2(0, 0.5)), EARTH_RADIUS_METERS - 10, new Vector3())
     // Both far ahead, not at the camera's feet.
@@ -238,14 +238,14 @@ describe('globe camera moves', () => {
   })
 
   it('zooms towards the centre into the sky', () => {
-    const camera = cameraAt({ longitudeDegrees: 0, latitudeDegrees: 0, distanceMeters: 3e7, pitchDegrees: -90 })
+    const camera = cameraAt({ center: [0, 0], distanceMeters: 3e7, pitchDegrees: -90 })
     const before = camera.position.length()
     zoomOutFromCenter(camera, -0.1, Infinity)
     expect(camera.position.length()).toBeCloseTo(before - (before - EARTH_RADIUS_METERS) * 0.1, -1)
   })
   it('turns and tilts about the pivot, within the tilt range', () => {
-    const camera = cameraAt({ longitudeDegrees: 6.86, latitudeDegrees: 45.83, heightMeters: 1000, distanceMeters: 8000, pitchDegrees: -60, headingDegrees: 10 })
-    const pivot = toCartesian({ longitudeDegrees: 6.86, latitudeDegrees: 45.83, heightMeters: 1000 })
+    const camera = cameraAt({ center: [6.86, 45.83, 1000], distanceMeters: 8000, pitchDegrees: -60, headingDegrees: 10 })
+    const pivot = toCartesian([6.86, 45.83, 1000])
     const up = WGS84_ELLIPSOID.getPositionToNormal(pivot, new Vector3())
     const distance = camera.position.distanceTo(pivot)
     rotateAroundPivot(camera, pivot, up, Math.PI / 4, 0.2, 0, Math.PI / 2)
@@ -265,7 +265,7 @@ describe('globe camera moves', () => {
     expect(tiltAtRadians(camera, up)).toBeCloseTo(0.1, 6)
   })
   it('keeps the camera above a pivot that sits high on the screen while tilting to the horizon', () => {
-    const camera = cameraAt({ longitudeDegrees: 6.86, latitudeDegrees: 45.83, distanceMeters: 2000, pitchDegrees: -50 })
+    const camera = cameraAt({ center: [6.86, 45.83], distanceMeters: 2000, pitchDegrees: -50 })
     // The point 2 km away along the ray through the top of the screen.
     const pivot = new Vector3(0, 0.8, 0.5).unproject(camera).sub(camera.position).setLength(2000).add(camera.position)
     const up = WGS84_ELLIPSOID.getPositionToNormal(pivot, new Vector3())
@@ -284,8 +284,8 @@ describe('globe camera moves', () => {
     expect(angularVelocityOf(new Quaternion(), 1 / 60, new Vector3()).length()).toBe(0)
 
     // A drag, then a fling of one frame at its speed, turns the camera again by as much.
-    const camera = cameraAt({ longitudeDegrees: 2, latitudeDegrees: 48, distanceMeters: 20000, pitchDegrees: -90 })
-    const grabbed = toCartesian({ longitudeDegrees: 2, latitudeDegrees: 48, heightMeters: 0 })
+    const camera = cameraAt({ center: [2, 48], distanceMeters: 20000, pitchDegrees: -90 })
+    const grabbed = toCartesian([2, 48, 0])
     const applied = new Quaternion()
     const before = camera.position.clone()
     dragGlobe(camera, grabbed, getScreenRay(camera, new Vector2(0.1, 0)), applied)

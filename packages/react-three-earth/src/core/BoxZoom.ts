@@ -1,4 +1,5 @@
-import type { GeographicBounds, GeographicPosition } from './camera.js'
+import type { GeographicBounds } from './camera.js'
+import type { GeographicTuple } from './geographicTuple.js'
 import { holdContainerPosition, releaseContainerPosition } from './containerPosition.js'
 import type { Earth } from './Earth.js'
 import { wrapLongitudeDegrees, type ScreenPosition } from './projection.js'
@@ -11,14 +12,14 @@ const MINIMUM_BOX_PIXELS = 3
  * screen). Longitudes are unwrapped around the first point, so a box over the antimeridian comes back with
  * `westDegrees` greater than `eastDegrees`. Null with fewer than two points (the box was mostly sky).
  */
-export const boundsAroundPositions = (positions: readonly GeographicPosition[]): GeographicBounds | null => {
+export const boundsAroundPositions = (positions: readonly GeographicTuple[]): GeographicBounds | null => {
   if (positions.length < 2) return null
-  const reference = positions[0]!.longitudeDegrees
+  const reference = positions[0]![0]
   let west = Infinity
   let east = -Infinity
   let south = Infinity
   let north = -Infinity
-  for (const { longitudeDegrees, latitudeDegrees } of positions) {
+  for (const [longitudeDegrees, latitudeDegrees] of positions) {
     const longitude = reference + wrapLongitudeDegrees(longitudeDegrees - reference)
     west = Math.min(west, longitude)
     east = Math.max(east, longitude)
@@ -220,13 +221,13 @@ export class BoxZoom {
     if (centre !== null && rect !== undefined && rect.width > 0 && rect.height > 0) {
       const zoomLevels = boxZoomLevels(start, end, rect.width, rect.height)
       void camera.easeTo(
-        { longitudeDegrees: centre.longitudeDegrees, latitudeDegrees: centre.latitudeDegrees, heightMeters: centre.heightMeters, zoom: camera.getView().zoom + zoomLevels },
+        { center: centre, zoom: camera.getView().zoom + zoomLevels },
         { durationSeconds: this.durationSeconds },
       )
       this.earth.requestFrame()
       return
     }
-    const positions: GeographicPosition[] = []
+    const positions: GeographicTuple[] = []
     for (const point of boxSamplePoints(start, end)) {
       const position = camera.unproject(point)
       if (position !== null) positions.push(position)

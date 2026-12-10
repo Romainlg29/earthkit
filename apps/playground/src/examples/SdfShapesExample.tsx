@@ -1,4 +1,4 @@
-import type { Earth as EarthImpl } from '@earthkit/globe'
+import type { CameraView, ElevatedTuple, Earth as EarthImpl } from '@earthkit/globe'
 import { Imagery, MapStyleSource } from '@earthkit/globe/react'
 import { useMemo, useState } from 'react'
 
@@ -15,7 +15,7 @@ const plugin = sdfShapes()
 const provider = pluginProvider([plugin])
 
 /** The summit the shape stands on, its lower half in the mountain: the fixture's highest hill, or Fuji. */
-const PEAK = useFixtures ? { longitudeDegrees: -90, latitudeDegrees: 0, heightMeters: 3900 } : { longitudeDegrees: 138.7274, latitudeDegrees: 35.3606, heightMeters: 3776 }
+const PEAK: ElevatedTuple = useFixtures ? [-90, 0, 3900] : [138.7274, 35.3606, 3776]
 
 /** Distance functions built from the example's primitives, each traced in a box of the same size. */
 const SHAPES: Record<string, { label: string; distanceFunction: DistanceFunction }> = {
@@ -26,7 +26,7 @@ const SHAPES: Record<string, { label: string; distanceFunction: DistanceFunction
 type ShapeName = keyof typeof SHAPES
 
 /** The starting view: the summit from the south-west, close enough to see the shape cut into it. */
-const VIEW = { ...PEAK, distanceMeters: 4500, headingDegrees: 30, pitchDegrees: -20 }
+const VIEW: CameraView = { center: PEAK, distanceMeters: 4500, headingDegrees: 30, pitchDegrees: -20 }
 
 const COLORS = { orange: '#ff5a1f', white: '#f5f5f5', blue: '#2f7fd8' }
 type ColorName = keyof typeof COLORS

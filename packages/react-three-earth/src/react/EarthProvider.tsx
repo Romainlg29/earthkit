@@ -24,7 +24,7 @@ export interface EarthProviderProps {
    * Where the camera starts, applied on the first frame (`earth.camera.jumpTo`). Read once at mount (a change warns in development; remount
    * with a `key` to start from a new one); move the camera afterwards with `useEarthCamera()`. Default: the first map style's root `center`, `zoom`, `bearing`
    * and `pitch` when it loads, if nothing moved the camera before; otherwise the camera stays where it is.
-   * @example <EarthProvider initialView={{ longitudeDegrees: 2.35, latitudeDegrees: 48.86, zoom: 11, pitchDegrees: -60 }}>
+   * @example <EarthProvider initialView={{ center: [2.35, 48.86], zoom: 11, pitchDegrees: -60 }}>
    */
   initialView?: MapViewChange
   /**
@@ -42,7 +42,7 @@ export interface EarthProviderProps {
  * instance at mount and disposes it at unmount; `<Earth>` inside the canvas connects it to the renderer and the frame
  * loop. Plugins install through their own providers inside it (`DrawProvider`, or one made with `createPluginStore`). Each provider is its own map and serves one canvas: several can share a page, each with its own provider. Never touches `document` or `window` while rendering.
  * @example
- * <EarthProvider initialView={{ longitudeDegrees: 2.35, latitudeDegrees: 48.86, zoom: 11 }}>
+ * <EarthProvider initialView={{ center: [2.35, 48.86], zoom: 11 }}>
  *   <ZoomReadout />
  *   <Canvas>
  *     <Earth>…</Earth>

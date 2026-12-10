@@ -15,7 +15,8 @@ metadata:
 sources:
   - 'Romainlg29/earthkit:packages/boats/src/Boat.ts'
   - 'Romainlg29/earthkit:packages/boats/src/hull.ts'
-  - 'Romainlg29/earthkit:packages/boats/src/react/index.tsx'
+  - 'Romainlg29/earthkit:packages/boats/src/react/Boat.tsx'
+  - 'Romainlg29/earthkit:packages/boats/src/react/BoatParts.tsx'
   - 'Romainlg29/earthkit:packages/boats/src/spray.ts'
   - 'Romainlg29/earthkit:packages/boats/src/BoatSpray.ts'
   - 'Romainlg29/earthkit:packages/boats/src/waterline.ts'
@@ -44,27 +45,34 @@ pnpm add -E @earthkit/boats@alpha @earthkit/water@alpha @earthkit/globe@alpha th
 ```
 
 ```tsx no-check
-import { Boat } from '@earthkit/boats/react'
-import type { Water as WaterImpl } from '@earthkit/water'
-import { Water } from '@earthkit/water/react'
+import { Boat, BoatSpray, BoatWake } from '@earthkit/boats/react'
+import { Water, WaterWaveMesh, WaterWaves } from '@earthkit/water/react'
 
 export function Harbour({ model }: { model: THREE.Object3D }) {
-  const [water, setWater] = useState<WaterImpl | null>(null)
   return (
     <EarthProvider>
       <Canvas>
         <Earth>
           <Terrain>{/* a source with the sea below 0 m, e.g. RasterDemSource flattenBelowSeaLevel */}</Terrain>
-          <Water ref={setWater} preset="breeze" />
-          <Boat water={water} lengthMeters={12} beamMeters={4} draftMeters={0.6} longitudeDegrees={-1.29} latitudeDegrees={50.79} headingDegrees={90} speedMetersPerSecond={6} rateOfTurnDegreesPerSecond={2}>
-            <primitive object={model} />
-          </Boat>
+          <Water preset="breeze">
+            <WaterWaves />
+            <WaterWaveMesh />
+            <Boat lengthMeters={12} beamMeters={4} draftMeters={0.6} position={[-1.29, 50.79]} headingDegrees={90} speedMetersPerSecond={6} rateOfTurnDegreesPerSecond={2}>
+              <BoatWake />
+              <BoatSpray />
+              <primitive object={model} />
+            </Boat>
+          </Water>
         </Earth>
       </Canvas>
     </EarthProvider>
   )
 }
 ```
+
+A `<Boat>` floats on the sea of the `<Water>` around it, so it needs no `water` prop (outside one it throws, naming the
+fix). Its parts are children: `<BoatWake />` makes the wake and foam, `<BoatSpray />` the spray; each is on while mounted,
+so `{wake && <BoatWake />}` is the switch.
 
 Vanilla, after the `Water` plugin is installed:
 
@@ -75,7 +83,7 @@ import type { Water } from '@earthkit/water'
 import type { Object3D } from 'three'
 
 export function addBoat(earth: Earth, water: Water, model: Object3D) {
-  const boat = new Boat({ water, lengthMeters: 12, beamMeters: 4, draftMeters: 0.6, longitudeDegrees: -1.29, latitudeDegrees: 50.79, speedMetersPerSecond: 6 })
+  const boat = new Boat({ water, lengthMeters: 12, beamMeters: 4, draftMeters: 0.6, position: [-1.29, 50.79], speedMetersPerSecond: 6 })
   boat.hull.add(model) // x starboard, y forward, z up, metres, the keel at 0
   earth.addPlugin(boat)
   return () => earth.removePlugin(boat)
@@ -100,13 +108,13 @@ import type { Boat } from '@earthkit/boats'
 
 export function steer(boat: Boat) {
   boat.setCourse({ speedMetersPerSecond: 9, rateOfTurnDegreesPerSecond: -3 }) // to port
-  boat.setPosition({ longitudeDegrees: -1.3, latitudeDegrees: 50.8, headingDegrees: 45 }) // a track's fix: it moves on from there
+  boat.setPosition({ position: [-1.3, 50.8], headingDegrees: 45 }) // a track's fix: it moves on from there
   boat.setShape({ wake: false }) // floats, holds none of the sea's pressures
 }
 ```
 
-In React the props do the same: speed, rate of turn and hull apply as they go, and a changed `longitudeDegrees`,
-`latitudeDegrees` or `headingDegrees` puts it there. For a track (AIS), give the last fix's position and its speed and
+In React the props do the same: speed, rate of turn and hull apply as they go, and a changed `position`
+or `headingDegrees` puts it there. For a track (AIS), give the last fix's position and its speed and
 course: it dead-reckons between fixes. Give it each fix with `setPosition`: on slow frames (and after a hidden tab) it
 falls behind true time, as below.
 
@@ -123,7 +131,7 @@ frame callback, never in render: it changes every frame. `earth.inspect().plugin
 | `lengthMeters`, `beamMeters`, `draftMeters` | waterline length, beam, depth at rest | 12, 4, 0.6 (a motorboat); 22, 6.5, 2.2 (a trawler) |
 | `blockCoefficient` | the share of length × beam × draft below the waterline (default 0.5) | 0.4 planing, 0.5 yacht or trawler, 0.8 tanker |
 | `responseSeconds` | how long it takes to follow the sea (default 0.35 s at 11 m, × √(length / 11)) | larger for heavier |
-| `wake` | press and whiten the water (default true); off, it holds none of the sea's pressures | false for a boat out of view |
+| `wake` (vanilla), `<BoatWake />` (React) | press and whiten the water (vanilla default true; React: on while the part is mounted); off, it holds none of the sea's pressures | off for a boat out of view |
 
 The hull presses an ellipse over its waterline whose pressure carries its displaced weight, ρ g × Cb × L × B × T, so a
 deep, full hull makes a taller wake than a light one of the same size. The Froude number `speed / √(g × length)` sets the
@@ -133,7 +141,7 @@ the patches for a speed, for a pressure of your own.
 
 ### Spray
 
-With `spray` (default true) the boat throws white clumps of drops (`boat.spray`, a `BoatSpray`): a sheet off each bow
+With `spray` (vanilla default true, `<BoatSpray />` in React) the boat throws white clumps of drops (`boat.spray`, a `BoatSpray`): a sheet off each bow
 once the bow wave breaks (Froude 0.25 to 0.45, rising with speed and beam), launched at 35° and 2 U sin α (α the bow's
 half-entrance angle), and a low, wide burst when the bow slams down into a wave faster than 0.8 m/s while under way (over
 1 m/s, a boat in a swell). They fly ballistically, slow towards the sea's wind (`windSpeedMetersPerSecond`, `windDirectionDegrees`),
@@ -163,8 +171,8 @@ high: elsewhere the boat still floats and moves, and makes no wake.
 
 - **A boat that never floats.** `floating` stays false and it warns after 10 s when its `water` is not installed on the
   same earth.
-- **Creating the boat before the sea.** `<Boat water={null}>` renders nothing until the `<Water>`'s ref is set; vanilla,
-  install the `Water` plugin first.
+- **A `<Boat>` outside a `<Water>`.** It throws, naming `<Water>`: put the boat inside it. Vanilla: install the `Water`
+  plugin first.
 - **A model off the keel.** Put the model's keel at z = 0 and its bow along +y, or it floats too high or sideways.
 - **Spray off to the side of the bow, or none at the stem.** The model is not in `boat.hull` (a model anchored on its own
   is not measured), its draft plane misses it, or it was edited after it was added: put it in `hull` and call

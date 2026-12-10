@@ -32,7 +32,9 @@ sources:
   - 'Romainlg29/earthkit:packages/water/src/waves/surfRefraction.ts'
   - 'Romainlg29/earthkit:packages/water/src/waves/WaveSurfRefraction.ts'
   - 'Romainlg29/earthkit:packages/water/src/waves/WaveBathymetry.ts'
-  - 'Romainlg29/earthkit:packages/water/src/react/index.tsx'
+  - 'Romainlg29/earthkit:packages/water/src/react/Water.tsx'
+  - 'Romainlg29/earthkit:packages/water/src/react/WaterParts.tsx'
+  - 'Romainlg29/earthkit:packages/water/src/react/hooks.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/tiles/terrainWaterMask.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/plugins/terrainShadings.ts'
 requires:
@@ -46,27 +48,36 @@ requires:
 Read `@earthkit/globe#getting-started` first. `@earthkit/water` shades the terrain wherever it is water, as a plugin,
 over the imagery and any terrain style. It needs a terrain source that says where the water is (`terrainWaterMask`):
 
-- `QuantizedMeshSource` with a server that serves the quantized-mesh water mask (Cesium World Terrain does).
+- `QuantizedMeshSource` with a server that serves the quantized-mesh water mask (Cesium World Terrain does), with a
+  `<QuantizedMeshWaterMask />` child to read it.
 - `RasterDemSource`: heights at or below `seaLevelMeters` (default 0). With Terrarium, add `flattenBelowSeaLevel`.
 
-Without a water mask nothing changes. Near the camera it draws waves (an FFT ocean, as normals: the coastline and the
-terrain's geometry stay flat); farther off the wind's roughness stands for them.
+Without a water mask nothing changes. `<Water>` alone draws the sea's colour and gloss; its parts switch on the rest:
+`<WaterWaves />` waves near the camera (an FFT ocean, as normals; farther off the wind's roughness stands for them),
+`<WaterWaveMesh />` the displaced mesh, `<WaterSeafloor />` the seafloor through the shallows.
 
 ## Setup
 
 ```tsx
-import { Atmosphere, Earth, EarthProvider, QuantizedMeshSource, Terrain, RenderPipeline } from '@earthkit/globe/react'
+import { Atmosphere, Earth, EarthProvider, QuantizedMeshSource, QuantizedMeshWaterMask, RenderPipeline, Terrain } from '@earthkit/globe/react'
 import { Canvas } from '@react-three/fiber'
-import { Water } from '@earthkit/water/react'
+import { Water, WaterWaveMesh, WaterWaves } from '@earthkit/water/react'
 
 export function Globe({ url }: { url: string }) {
   return (
     <EarthProvider>
       <Canvas>
         <Earth>
-          <Terrain><QuantizedMeshSource url={url} /></Terrain>
+          <Terrain>
+            <QuantizedMeshSource url={url}>
+              <QuantizedMeshWaterMask />
+            </QuantizedMeshSource>
+          </Terrain>
           <RenderPipeline><Atmosphere /></RenderPipeline>
-          <Water preset="breeze" />
+          <Water preset="breeze">
+            <WaterWaves />
+            <WaterWaveMesh />
+          </Water>
         </Earth>
       </Canvas>
     </EarthProvider>
@@ -74,14 +85,18 @@ export function Globe({ url }: { url: string }) {
 }
 ```
 
-`<Water>` installs a `Water` plugin while mounted and applies its props as they change. Vanilla:
+`<Water>` makes a `Water` plugin, installs it while mounted and applies its props as they change (`name`, `quality` and
+`adaptiveQuality` are read once). Everything under it, inside or outside `<Canvas>`, reads it with `useWater(selector)`:
+the resolved settings (`state.significantWaveHeightMeters`, …), which parts are on (`state.waves`, `state.waveMesh`,
+`state.seafloorFromShore`, `state.depthFromElevation`: read-only, a part is on while mounted), the `quality` drawn and
+the action `setQuality`; `useWater()` is the plugin itself. Settings are props: change them from app state above `<Water>`. Vanilla:
 
 ```ts
 import type { Earth } from '@earthkit/globe'
 import { Water } from '@earthkit/water'
 
 export function addSea(earth: Earth): Water {
-  const water = new Water({ preset: 'open-ocean' })
+  const water = new Water({ preset: 'open-ocean', waves: true }) // features are settings in vanilla
   earth.addPlugin(water) // earth.removePlugin(water) takes it off
   return water
 }
@@ -133,7 +148,7 @@ crests.
 
 ### Waves
 
-The physical presets draw waves near the camera (`waves`, default true but for `map`): a JONSWAP spectrum from the
+The physical presets draw waves near the camera (vanilla `waves`, default true but for `map`; in React `<WaterWaves />`, off unless mounted): a JONSWAP spectrum from the
 wind's speed, `windDirectionDegrees` (where it blows from, default 270, a westerly) and `fetchKilometers` (open water it
 has blown over: short fetch, short steep waves), dispersed through the water's density and surface tension
 (`temperatureCelsius`, salinity: a small effect at the drawn scales). The energy spreads around the wind as Donelan and
@@ -178,32 +193,32 @@ through the water (`bubbleCloudAlbedo`: white bubbles half a metre down, red dim
 `waves.bubbles` (0 to 1, optional). On WebGL2
 it runs on the CPU (64 texels a side at high, about 1.5 ms a frame on a desktop; 32 at low and minimal, a quarter of that) without foam patterns: the whitecaps pale the sea evenly.
 
-- `water.state.significantWaveHeightMeters` gives the sea state's wave height (about 1 m at 5 m/s over 100 km).
+- `useWater(state => state.significantWaveHeightMeters)` (vanilla `water.state`) gives the sea state's wave height (about 1 m at 5 m/s over 100 km).
 - Waves animate: the earth renders every frame while they can show, that is below 30 km and off the flat map.
-  `waves: false` stops them (and their cost). Nothing is simulated from high above.
+  Unmount `<WaterWaves />` (vanilla `waves: false`) to stop them and their cost. Nothing is simulated from high above.
 - The plane the waves lie on follows the camera, laid again after 20 km: the pattern shifts once then, unseen from
   the heights such a move takes.
-- Under WebGPU, below 1.5 km over the sea, a displaced mesh draws the sea near the camera (`waveMesh`, default true):
+- Under WebGPU, below 1.5 km over the sea, a displaced mesh draws the sea near the camera (`<WaterWaveMesh />`, vanilla `waveMesh`, default true):
   see below. Elsewhere the waves are normals only: the horizon stays straight.
 - Where the waves fade out with distance, their foam gives way to the whitecap share spread evenly, so a windy sea
   keeps its pallor however far.
-- `depthFromElevation`: the seafloor (`seafloorColor`, default sand) shows through shallow water, fading with depth by
+- `<WaterSeafloor source="elevation" />` (vanilla `depthFromElevation`): the seafloor (`seafloorColor`, default sand) shows through shallow water, fading with depth by
   the water's own attenuation (blue reaches farthest). Needs a source holding the seafloor: Terrarium through
   `RasterDemSource` with `flattenBelowSeaLevel`. Leave it off for quantized mesh, whose sea heights are not depths.
   Depth is measured from `seaLevelMeters` (default 0): set it to the source's `seaLevelMeters` when you change that.
   Terrarium on AWS fills the sea near most coasts with 0 m past zoom 10: add `seafloorMaximumZoom={10}` to its
   `RasterDemSource`, or the seafloor vanishes as the camera comes close. Where the elevation still sits exactly at sea
   level the sea shows no seafloor, not a sandbar; on the wave mesh the slope from the shore (below) stands in there.
-- Without depth data, the seafloor still shows near shores on the wave mesh (`seafloorFromShore`, default true): it
+- Without depth data, the seafloor still shows near shores on the wave mesh (`<WaterSeafloor />`, vanilla `seafloorFromShore`, default true): it
   slopes down from the nearest shore at `seafloorSlope` (default 0.03, `SURF_BEACH_SLOPE`, a sandy beach; 0.1 a steep
   shingle one; from 0.002 to 0.5), so clear water turns turquoise over the shallows and deepens to the water's own
   colour offshore, with no tiles. The same slope gives the surf its depth. It fades out with the mesh's outer ring, as
   the terrain's sea beyond knows no shore, and with the camera's height (in full below 1000 m, gone at 1500 m, where the
   mesh stops, eased over a fraction of a second), so zooming never snaps it in; it is not drawn on WebGL2 (no mesh there). Where `depthFromElevation`
-  knows the depth, that wins. `seafloorFromShore: false` for a coast whose seafloor drops away (cliffs, fjords).
+  knows the depth, that wins. Leave `<WaterSeafloor />` out for a coast whose seafloor drops away (cliffs, fjords).
 
   ```tsx
-  <Water preset="calm" seafloorSlope={0.05} seafloorColor="#d8c9a0" />
+  <Water preset="calm" seafloorSlope={0.05} seafloorColor="#d8c9a0" /> // with <WaterSeafloor /> inside
   ```
 
 - `bathymetry`: the seafloor's real depth on the wave mesh, from elevation tiles of its own (GEBCO, EMODnet, Terrarium),
@@ -235,7 +250,7 @@ terrain's sea takes over, seamlessly, Earth's curvature included. It has about 1
 only the blocks of each ring (4 × 4 a ring) that can be in the camera's view: another camera drawing the
 mesh (`waveMesh.mesh`, a reflection or a shadow pass) sees only what the main camera sees.
 
-- `waveMesh: false` keeps the normals-only sea. The mesh hides above 1.5 km, on the flat map and on WebGL2 (no GPU
+- Without `<WaterWaveMesh />` (vanilla `waveMesh: false`) the sea stays normals-only. Mounting it compiles its shaders in the background. The mesh hides above 1.5 km, on the flat map and on WebGL2 (no GPU
   displacement there).
 - The mesh reads the ground under it from a map of the terrain drawn from above (a depth cache, as Crest's): whether
   the terrain is water at each point, the water's level there (`terrainWaterLevelMeters`) and the elevation. So it draws
@@ -287,8 +302,7 @@ mesh (`waveMesh.mesh`, a reflection or a shadow pass) sees only what the main ca
   height, 25 km at 100 m and above): the swell comes in over the edges it runs in by as over open water, its phase
   refracted along each edge where a coast or shoal crosses it (as a beach running on past it would). Until the first
   solve, and over the last 12 samples to its square's edge, the surf runs straight at the nearest shore, as on a beach.
-  `solveSurfRefraction` is the same solver on the CPU, for tests and tools. It costs three texture reads a vertex and
-  two a pixel.
+  `solveSurfRefraction` is the same solver on the CPU. It costs three texture reads a vertex and two a pixel.
 
   ```tsx
   <Water preset="open-ocean" surfHeightMeters={1.5} surfPeriodSeconds={12} surfDirectionDegrees={300} />
@@ -371,25 +385,9 @@ CPU at high, over about 100 m between low and the CPU below it. Shorter ones dif
 ### Float a boat: wave probes
 
 A probe samples the sea's height and normal at a few points, on the GPU, exactly as the mesh draws it (the choppy
-waves' sideways pull included), and reads them back a frame or two late. Probe a hull at three or four points (bow and
-both sides of the stern) and fit a plane for its height, pitch and roll:
-
-```tsx
-import type { Water as WaterImpl } from '@earthkit/water'
-import { useWaveProbe } from '@earthkit/water/react'
-import { useFrame } from '@react-three/fiber'
-import type { Anchor } from '@earthkit/globe'
-
-export function useFloat(water: WaterImpl | null, anchor: Anchor, longitudeDegrees: number, latitudeDegrees: number) {
-  const probe = useWaveProbe(water, [{ longitudeDegrees, latitudeDegrees }])
-  useFrame(() => {
-    const sample = probe?.samples[0]
-    if (sample === undefined || !sample.ready) return
-    // heightMeters is above the ellipsoid; normal is east-north-up, as the anchor's frame.
-    anchor.setPosition([longitudeDegrees, latitudeDegrees, sample.heightMeters])
-  })
-}
-```
+waves' sideways pull included), and reads them back a frame or two late: `useWaveProbe([{ longitudeDegrees,
+latitudeDegrees }])` under `<Water>`, then read `probe?.samples[0]` (`ready`, `heightMeters` above the ellipsoid, the
+`normal` in east-north-up) in a `useFrame`, never in render.
 
 For a hull, use buoyancy instead of fitting the plane yourself: `useWaveBuoyancy` (vanilla `water.createBuoyancy(hull)`)
 samples its four corners from `lengthMeters`, `beamMeters` and `headingDegrees`, and gives `state.heightMeters`,
@@ -398,14 +396,13 @@ for a heavier boat) so it rides the swell rather than every ripple. `draftMeters
 
 ```tsx
 import type { Anchor } from '@earthkit/globe'
-import type { Water as WaterImpl } from '@earthkit/water'
 import { useWaveBuoyancy } from '@earthkit/water/react'
 import { useFrame } from '@react-three/fiber'
 import type { Object3D } from 'three'
 
-export function useBoat(water: WaterImpl | null, anchor: Anchor, hull: Object3D) {
+export function useBoat(anchor: Anchor, hull: Object3D) {
   const shape = { longitudeDegrees: 0.19, latitudeDegrees: 49.71, headingDegrees: 90, lengthMeters: 11, beamMeters: 3.6 }
-  const buoyancy = useWaveBuoyancy(water, shape, { draftMeters: 0.4 })
+  const buoyancy = useWaveBuoyancy(shape, { draftMeters: 0.4 })
   useFrame(() => {
     const state = buoyancy?.state
     if (state === undefined || !state.ready) return
@@ -418,17 +415,16 @@ export function useBoat(water: WaterImpl | null, anchor: Anchor, hull: Object3D)
 
 Over a lake below sea level a sample's `heightMeters` is the lake's surface; where the terrain draws land, `onWater` is
 false and the sample holds the ground's level. Vanilla: `const probe = water.createProbe({ capacity: 4 })`, then
-`probe.setPoints(points)` and read `probe.samples` every frame; `probe.dispose()` stops it. Without the mesh (WebGL2, high camera, `waveMesh: false`) the sea is drawn flat
+`probe.setPoints(points)` and read `probe.samples` every frame; `probe.dispose()` stops it. Without the mesh (WebGL2, high camera, no `<WaterWaveMesh />`) the sea is drawn flat
 and the samples say so: sea level, normal straight up. All the probes and buoyancies of one `Water` share one small dispatch and one read-back a frame, however many boats
 float.
 
-`water.state` (and `earth.inspect().plugins.water`) gives the resolved values: `albedo` (linear RGB), `roughness`,
+`useWater(selector)` (vanilla `water.state`, and `earth.inspect().plugins.water`) gives the resolved values: `albedo` (linear RGB), `roughness`,
 `whitecapCoverage`, `diffuseAttenuationPerMeter`, `crestTransmittance` (0 for a fixed `color`, which draws the sea as given).
 
 ### Wakes: waves that pressures make
 
-`water.createWavePressure({ lengthMeters, widthMeters, pressurePascals, foamPerSecond })` (React `useWavePressure(water,
-options)`) presses on the sea like a hull: move it with `pressure.setPose({ longitudeDegrees, latitudeDegrees,
+`water.createWavePressure({ lengthMeters, widthMeters, pressurePascals, foamPerSecond })` (React `useWavePressure(options)`) presses on the sea like a hull: move it with `pressure.setPose({ longitudeDegrees, latitudeDegrees,
 headingDegrees })` every frame, `setOptions` to change it, `dispose` to lift it. A hull presses about ρ g × its draft
 (4 kPa for 0.4 m). Its waves are solved exactly (Tessendorf's eWave, an FFT per step), so the Kelvin pattern comes out by
 itself: 19.5° arms behind a slow boat, narrower at speed, curved in a turn, crossing other wakes. The mesh draws them
@@ -477,13 +473,17 @@ material of your own or a legend.
 ### HIGH: No water mask from the terrain source
 
 The plugin shades only where `terrainWaterMask` is above 0. A quantized-mesh server without the `watermask` extension,
-or `waterMask={false}`, or `RasterDemSource seaLevelMeters={null}`, leaves the sea as land. Check `earth.inspect()`, and
+or a `QuantizedMeshSource` without a `<QuantizedMeshWaterMask />` child, or `RasterDemSource seaLevelMeters={null}`, leaves the sea as land. Check `earth.inspect()`, and
 try `RasterDemSource` with its default sea level.
 
 ### HIGH: A new `Water` every render
 
 `new Water()` in a component body (with `useInstallPlugin`) installs a new plugin each render. Use `<Water>`, or
 create the plugin once.
+
+### MEDIUM: Expecting waves from `<Water>` alone
+
+The waves, the mesh and the seafloor are parts (`<WaterWaves />`, `<WaterWaveMesh />`, `<WaterSeafloor />`), not props.
 
 ### MEDIUM: Expecting a glossy sea without the atmosphere
 

@@ -1,23 +1,22 @@
-import { Compare, type CompareOrientation } from '@earthkit/compare'
-import { useCompareHandle, useCompareImagery, useCompareState } from '@earthkit/compare/react'
+import type { CompareOrientation } from '@earthkit/compare'
+import { CompareAfter, CompareBefore, CompareHandle, CompareProvider, useCompare } from '@earthkit/compare/react'
 import type { Earth as EarthImpl } from '@earthkit/globe'
 import type { StyleSpecification } from '@earthkit/globe/vector'
-import { Imagery, MapStyleSource, RasterTileSource, useInstance } from '@earthkit/globe/react'
-import { useMemo, useState } from 'react'
+import { MapStyleSource, RasterTileSource } from '@earthkit/globe/react'
+import { useMemo, useState, type ReactNode } from 'react'
 
 import { SegmentedControl, SelectControl, SwitchControl } from './controls'
 import { rasterAttribution, rasterTilesUrl, useFixtures, vectorSchema } from './data'
-import { pluginProvider } from '../PluginProvider'
 import { ExampleShell } from './ExampleShell'
 import { flyToPlace, placesFor, type Place } from './places'
 
 const PLACES = placesFor<Place>(
   [
-    { name: 'Paris', view: { longitudeDegrees: 2.2945, latitudeDegrees: 48.8584, heightMeters: 40, distanceMeters: 3200, headingDegrees: -30, pitchDegrees: -40 } },
-    { name: 'Dubai', view: { longitudeDegrees: 55.135, latitudeDegrees: 25.115, heightMeters: 0, distanceMeters: 28_000, headingDegrees: 0, pitchDegrees: -70 } },
-    { name: 'Mount Fuji', view: { longitudeDegrees: 138.7274, latitudeDegrees: 35.3606, heightMeters: 2500, distanceMeters: 30_000, headingDegrees: -40, pitchDegrees: -30 } },
+    { name: 'Paris', view: { center: [2.2945, 48.8584, 40], distanceMeters: 3200, headingDegrees: -30, pitchDegrees: -40 } },
+    { name: 'Dubai', view: { center: [55.135, 25.115, 0], distanceMeters: 28_000, headingDegrees: 0, pitchDegrees: -70 } },
+    { name: 'Mount Fuji', view: { center: [138.7274, 35.3606, 2500], distanceMeters: 30_000, headingDegrees: -40, pitchDegrees: -30 } },
   ],
-  [{ name: 'Fixture city', view: { longitudeDegrees: -90, latitudeDegrees: 0, heightMeters: 3900, distanceMeters: 1800, headingDegrees: 20, pitchDegrees: -40 } }],
+  [{ name: 'Fixture city', view: { center: [-90, 0, 3900], distanceMeters: 1800, headingDegrees: 20, pitchDegrees: -40 } }],
 )
 
 /** EOX's Sentinel-2 cloudless mosaics (s2maps.eu), one per year; `VITE_SATELLITE_URL` overrides the recent one. */
@@ -67,15 +66,38 @@ const streetStyle = (): StyleSpecification => {
   }
 }
 
-/** The slider: a line across the map with a grip, placed by `--compare-position` so a drag re-renders nothing. */
-const CompareHandle = ({ compare }: { compare: Compare }) => {
-  const handleRef = useCompareHandle(compare, { label: 'Before and after' })
+/**
+ * `?example=compare`: a street map and satellite imagery, or two years of satellite pictures, on either side of a
+ * slider (`@earthkit/compare`). Both sides share the terrain and the camera: one render.
+ */
+const SplitControls = ({ pair, onPair }: { pair: Pair; onPair: (pair: Pair) => void }) => {
+  const [orientation, setOrientation, followPointer, setFollowPointer] = useCompare(state => [state.orientation, state.setOrientation, state.followPointer, state.setFollowPointer] as const)
   return (
-    <div ref={handleRef} className="compare-handle">
-      <span className="compare-grip" aria-hidden="true" />
-    </div>
+    <>
+      <SegmentedControl
+        label="Compare"
+        value={pair}
+        options={[
+          { value: 'map-satellite', label: 'Map and satellite' },
+          { value: 'years', label: '2016 and 2020', disabled: useFixtures },
+        ]}
+        onValueChange={onPair}
+      />
+      <SegmentedControl
+        label="Split"
+        value={orientation}
+        options={[
+          { value: 'vertical', label: 'Side by side' },
+          { value: 'horizontal', label: 'Top and bottom' },
+        ]}
+        onValueChange={(value: CompareOrientation) => setOrientation(value)}
+      />
+      <SwitchControl label="Follow the pointer" checked={followPointer} onCheckedChange={setFollowPointer} />
+    </>
   )
 }
+
+const ComparisonProvider = ({ children }: { children?: ReactNode }) => <CompareProvider>{children}</CompareProvider>
 
 /**
  * `?example=compare`: a street map and satellite imagery, or two years of satellite pictures, on either side of a
@@ -85,15 +107,8 @@ export const CompareExample = () => {
   const [earth, setEarth] = useState<EarthImpl | null>(null)
   const [place, setPlace] = useState<Place>(PLACES[0]!)
   const [pair, setPair] = useState<Pair>('map-satellite')
-  const compare = useInstance(() => new Compare(), [])
-  const provider = useMemo(() => pluginProvider([compare]), [compare])
-  const orientation = useCompareState(compare, state => state.orientation)
-  const followPointer = useCompareState(compare, state => state.followPointer)
-  const beforeRef = useCompareImagery(compare, 'before')
-  const afterRef = useCompareImagery(compare, 'after')
   const style = useMemo(() => streetStyle(), [])
   const fixtureOrRecent = useFixtures ? rasterTilesUrl : SATELLITE.recent
-  const setOrientation = (value: CompareOrientation) => (compare.orientation = value)
 
   return (
     <ExampleShell
@@ -101,8 +116,12 @@ export const CompareExample = () => {
       description="Drag the slider, or focus it and use the arrow keys. Both sides share the terrain and the camera, so they never drift apart, and cost a single render."
       camera={PLACES[0]!.view}
       onEarth={setEarth}
-      provider={provider}
-      overlay={<CompareHandle compare={compare} />}
+      provider={ComparisonProvider}
+      overlay={
+        <CompareHandle label="Before and after" className="compare-handle">
+          <span className="compare-grip" aria-hidden="true" />
+        </CompareHandle>
+      }
       panel={
         <>
           <SelectControl
@@ -115,40 +134,22 @@ export const CompareExample = () => {
               flyToPlace(earth, entry)
             }}
           />
-          <SegmentedControl
-            label="Compare"
-            value={pair}
-            options={[
-              { value: 'map-satellite', label: 'Map and satellite' },
-              { value: 'years', label: '2016 and 2020', disabled: useFixtures },
-            ]}
-            onValueChange={setPair}
-          />
-          <SegmentedControl
-            label="Split"
-            value={orientation}
-            options={[
-              { value: 'vertical', label: 'Side by side' },
-              { value: 'horizontal', label: 'Top and bottom' },
-            ]}
-            onValueChange={setOrientation}
-          />
-          <SwitchControl label="Follow the pointer" checked={followPointer} onCheckedChange={checked => (compare.followPointer = checked)} />
+          <SplitControls pair={pair} onPair={setPair} />
         </>
       }
     >
       {pair === 'map-satellite' ? (
-        <Imagery key="map" ref={beforeRef}>
+        <CompareBefore key="map">
           <MapStyleSource style={style} />
-        </Imagery>
+        </CompareBefore>
       ) : (
-        <Imagery key="older" ref={beforeRef}>
+        <CompareBefore key="older">
           <RasterTileSource url={SATELLITE.older} levels={15} attribution={SATELLITE.attribution} />
-        </Imagery>
+        </CompareBefore>
       )}
-      <Imagery ref={afterRef}>
+      <CompareAfter>
         <RasterTileSource url={fixtureOrRecent} levels={useFixtures ? 19 : 15} attribution={useFixtures ? rasterAttribution : SATELLITE.attribution} />
-      </Imagery>
+      </CompareAfter>
     </ExampleShell>
   )
 }

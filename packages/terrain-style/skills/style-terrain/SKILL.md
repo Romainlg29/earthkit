@@ -100,7 +100,7 @@ fades grass into rock between 25° and 35°.
 ### Sea and lakes with water
 
 `['water']` comes from the terrain source: the tiles' water mask for `QuantizedMeshSource` (when the server has the
-`watermask` extension), heights at or below `seaLevelMeters` (default 0) for `RasterDemSource`. With Terrarium tiles,
+`watermask` extension, and a `<QuantizedMeshWaterMask />` child reads it), heights at or below `seaLevelMeters` (default 0) for `RasterDemSource`. With Terrarium tiles,
 which hold the seafloor, add `flattenBelowSeaLevel` so the sea is flat, and tint by depth: `['elevation']` keeps the
 true, negative height.
 

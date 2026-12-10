@@ -1,7 +1,7 @@
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
 import { Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, RasterDemSource, RasterTileSource, RenderPipeline, Terrain } from '@earthkit/globe/react'
 import type { WaterPreset } from '@earthkit/water'
-import { Water } from '@earthkit/water/react'
+import { Water, WaterSeafloor, WaterWaveMesh, WaterWaves } from '@earthkit/water/react'
 import { Canvas } from '@react-three/fiber'
 import { useState } from 'react'
 
@@ -11,7 +11,7 @@ const PRESETS: WaterPreset[] = ['calm', 'breeze', 'coastal', 'open-ocean', 'stor
 export default function Sea() {
   const [preset, setPreset] = useState<WaterPreset>('breeze')
   return (
-    <EarthProvider initialView={{ longitudeDegrees: 0.18, latitudeDegrees: 49.715, zoom: 15, headingDegrees: 200, pitchDegrees: -12 }}>
+    <EarthProvider initialView={{ center: [0.18, 49.715], zoom: 15, headingDegrees: 200, pitchDegrees: -12 }}>
       <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
         <Earth>
           <Terrain>
@@ -34,7 +34,11 @@ export default function Sea() {
           <RenderPipeline>
             <Atmosphere />
           </RenderPipeline>
-          <Water preset={preset} />
+          <Water preset={preset}>
+            <WaterWaves />
+            <WaterWaveMesh />
+            <WaterSeafloor />
+          </Water>
           <EarthControls />
           <Controls className="example-panel">
             {PRESETS.map(name => (

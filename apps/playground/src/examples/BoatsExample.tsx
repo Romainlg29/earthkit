@@ -1,15 +1,16 @@
 import type { Boat as BoatImpl } from '@earthkit/boats'
 import { compileInBackground } from '@earthkit/globe/rendering'
-import { Boat } from '@earthkit/boats/react'
-import { Imagery, MapStyleSource, QuantizedMeshSource, RasterDemSource } from '@earthkit/globe/react'
+import { Boat, BoatSpray, BoatWake } from '@earthkit/boats/react'
+import { Imagery, MapStyleSource } from '@earthkit/globe/react'
 import type { Water as WaterImpl } from '@earthkit/water'
-import { Water } from '@earthkit/water/react'
-import { useEffect, useMemo, useState } from 'react'
+import { useWater, Water } from '@earthkit/water/react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { BoxGeometry, ExtrudeGeometry, Group, Mesh, Shape } from 'three'
 import { MeshStandardNodeMaterial } from 'three/webgpu'
 
 import { ActionButton, ActionButtons, ControlStatus, SliderControl, SwitchControl } from './controls'
-import { elevationAttribution, elevationTilesUrl, rasterBasemapStyle, useFixtures } from './data'
+import { rasterBasemapStyle, useFixtures } from './data'
+import { requestedQuality, SeaParts, seaTerrain } from './SeaParts'
 import { ExampleShell } from './ExampleShell'
 import { placesFor, type Place } from './places'
 
@@ -21,19 +22,14 @@ declare global {
   }
 }
 
-/** `?quality=minimal`, `low` or `high` forces the sea's quality level; by default the device decides. */
-const requestedQuality = (() => {
-  const quality = new URLSearchParams(location.search).get('quality')
-  return quality === 'minimal' || quality === 'low' || quality === 'high' ? quality : 'auto'
-})()
 
 /**
  * Over the water and looking down on it: the wakes run on a 384 m square around the camera (a little ahead of it), so
  * the boats circle within 90 m of the view's centre. The fixture's water lies at about -700 m.
  */
 const [HARBOUR] = placesFor<Place>(
-  [{ name: 'Solent', view: { longitudeDegrees: -1.29, latitudeDegrees: 50.79, heightMeters: 0, distanceMeters: 350, headingDegrees: 20, pitchDegrees: -55 } }],
-  [{ name: 'Fixture sea', view: { longitudeDegrees: -60, latitudeDegrees: -7.5, heightMeters: -774, distanceMeters: 350, headingDegrees: 20, pitchDegrees: -55 } }],
+  [{ name: 'Solent', view: { center: [-1.29, 50.79, 0], distanceMeters: 350, headingDegrees: 20, pitchDegrees: -55 } }],
+  [{ name: 'Fixture sea', view: { center: [-60, -7.5, -774], distanceMeters: 350, headingDegrees: 20, pitchDegrees: -55 } }],
 )
 
 const METERS_PER_DEGREE_LATITUDE = 111_132
@@ -45,9 +41,9 @@ const TRAWLER_TURN = -3
 
 /** A point some metres east and north of the harbour's centre. */
 const nearHarbour = (eastMeters: number, northMeters: number) => {
-  const { longitudeDegrees, latitudeDegrees } = HARBOUR!.view
+  const [longitudeDegrees, latitudeDegrees] = HARBOUR!.view.center
   const metersPerDegreeLongitude = METERS_PER_DEGREE_LATITUDE * Math.cos((latitudeDegrees * Math.PI) / 180)
-  return { longitudeDegrees: longitudeDegrees + eastMeters / metersPerDegreeLongitude, latitudeDegrees: latitudeDegrees + northMeters / METERS_PER_DEGREE_LATITUDE }
+  return { position: [longitudeDegrees + eastMeters / metersPerDegreeLongitude, latitudeDegrees + northMeters / METERS_PER_DEGREE_LATITUDE] as [number, number] }
 }
 
 /**
@@ -83,6 +79,26 @@ const createModel = (lengthMeters: number, beamMeters: number, depthMeters: numb
   return { model, dispose }
 }
 
+/** The sea the boats float on, around the whole example so its panel reads it too. */
+const BoatsWater = ({ children }: { children?: ReactNode }) => (
+  <Water quality={requestedQuality} preset="calm">
+    <SeaParts elevationSeafloor={!useFixtures} />
+    {children}
+  </Water>
+)
+
+/** The browser checks read the sea from `window.boatsWater`. */
+const ExposeWater = () => {
+  const water = useWater()
+  useEffect(() => {
+    window.boatsWater = water
+    return () => {
+      window.boatsWater = null
+    }
+  }, [water])
+  return null
+}
+
 /**
  * `?example=boats`: `@earthkit/boats` on an `@earthkit/water` sea. A motorboat and a trawler circle the harbour, each
  * floating on the waves and pressing the water with its weight, so their Kelvin wakes come out of the sea's own physics:
@@ -90,7 +106,6 @@ const createModel = (lengthMeters: number, beamMeters: number, depthMeters: numb
  * in compute shaders), close to the water.
  */
 export const BoatsExample = () => {
-  const [water, setWater] = useState<WaterImpl | null>(null)
   const [motorboat, setMotorboat] = useState<BoatImpl | null>(null)
   const [trawler, setTrawler] = useState<BoatImpl | null>(null)
   const [speed, setSpeed] = useState(MOTORBOAT_SPEED)
@@ -103,21 +118,15 @@ export const BoatsExample = () => {
   useEffect(() => () => Object.values(models).forEach(({ dispose }) => dispose()), [models])
   useEffect(() => {
     window.boats = { motorboat, trawler }
-    window.boatsWater = water
-  }, [motorboat, trawler, water])
+  }, [motorboat, trawler])
 
   return (
     <ExampleShell
+      provider={BoatsWater}
       title="Boats"
       description="Boats that float on the waves and make their own wakes: the Kelvin pattern from deep water's dispersion, a foam trail astern and a breaking bow wave at speed. Under WebGPU, close to the water."
       camera={HARBOUR!.view}
-      terrain={
-        useFixtures ? (
-          <QuantizedMeshSource url={`${import.meta.env.BASE_URL}fixtures/terrain-water/`} />
-        ) : (
-          <RasterDemSource url={elevationTilesUrl} encoding="terrarium" maximumZoom={15} flattenBelowSeaLevel seafloorMaximumZoom={10} attribution={elevationAttribution} />
-        )
-      }
+      terrain={seaTerrain}
       panel={
         <>
           <SliderControl label="Motorboat speed" value={speed} min={0} max={16} step={0.5} onValueChange={setSpeed} format={value => `${value.toFixed(1)} m/s`} />
@@ -126,18 +135,17 @@ export const BoatsExample = () => {
           <ActionButtons>
             <ActionButton onClick={() => setRound(round + 1)}>Back to the start</ActionButton>
           </ActionButtons>
-          <ControlStatus>{water === null ? 'Waiting for the sea…' : `Froude number ${(speed / Math.sqrt(9.81 * 11)).toFixed(2)}: ${speed / Math.sqrt(9.81 * 11) < 0.5 ? 'a displacement wake' : 'planing, its wake narrows'}`}</ControlStatus>
+          <ControlStatus>{`Froude number ${(speed / Math.sqrt(9.81 * 11)).toFixed(2)}: ${speed / Math.sqrt(9.81 * 11) < 0.5 ? 'a displacement wake' : 'planing, its wake narrows'}`}</ControlStatus>
         </>
       }
     >
       <Imagery>
         <MapStyleSource style={style} />
       </Imagery>
-      <Water quality={requestedQuality} ref={setWater} preset="calm" depthFromElevation={!useFixtures} />
+      <ExposeWater />
       <Boat
         key={`motorboat-${round}`}
         ref={setMotorboat}
-        water={water}
         lengthMeters={11}
         beamMeters={3.6}
         draftMeters={0.5}
@@ -147,14 +155,14 @@ export const BoatsExample = () => {
         headingDegrees={90}
         speedMetersPerSecond={speed}
         rateOfTurnDegreesPerSecond={turn}
-        wake={wake}
       >
+        {wake ? <BoatWake /> : null}
+        <BoatSpray />
         <primitive object={models.motorboat.model} />
       </Boat>
       <Boat
         key={`trawler-${round}`}
         ref={setTrawler}
-        water={water}
         lengthMeters={22}
         beamMeters={6.5}
         draftMeters={2.2}
@@ -163,8 +171,9 @@ export const BoatsExample = () => {
         headingDegrees={90}
         speedMetersPerSecond={TRAWLER_SPEED}
         rateOfTurnDegreesPerSecond={TRAWLER_TURN}
-        wake={wake}
       >
+        {wake ? <BoatWake /> : null}
+        <BoatSpray />
         <primitive object={models.trawler.model} />
       </Boat>
     </ExampleShell>

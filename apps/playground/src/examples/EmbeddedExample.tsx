@@ -29,7 +29,7 @@ export const EmbeddedExample = () => {
         showCard={false}
         className="example-embedded"
         controls={{ children: [<EarthControlsDefaults key="defaults" />, <EarthControlsCooperativeGestures key="cooperative" />] }}
-        camera={{ longitudeDegrees: 138.7274, latitudeDegrees: 35.3606, heightMeters: 2000, distanceMeters: 45_000, headingDegrees: -30, pitchDegrees: -22 }}
+        camera={{ center: [138.7274, 35.3606, 2000], distanceMeters: 45_000, headingDegrees: -30, pitchDegrees: -22 }}
       >
         <Imagery>
           <RasterTileSource url={rasterTilesUrl} levels={19} attribution={rasterAttribution} />

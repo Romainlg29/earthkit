@@ -55,8 +55,8 @@ pnpm add @earthkit/weather @earthkit/clouds @earthkit/water @earthkit/globe thre
 
 ```tsx
 import { Clouds } from '@earthkit/clouds/react'
-import { Atmosphere, Earth, EarthProvider, QuantizedMeshSource, Terrain, RenderPipeline } from '@earthkit/globe/react'
-import { Water } from '@earthkit/water/react'
+import { Atmosphere, Earth, EarthProvider, QuantizedMeshSource, QuantizedMeshWaterMask, Terrain, RenderPipeline } from '@earthkit/globe/react'
+import { Water, WaterWaves } from '@earthkit/water/react'
 import { Canvas } from '@react-three/fiber'
 import type { WeatherPreset } from '@earthkit/weather'
 import { useWeather, WeatherHaze } from '@earthkit/weather/react'
@@ -68,14 +68,18 @@ function Scene({ preset, url }: { preset: WeatherPreset; url: string }) {
       <Canvas>
         <Earth>
           <Terrain>
-            <QuantizedMeshSource url={url} />
+            <QuantizedMeshSource url={url}>
+              <QuantizedMeshWaterMask />
+            </QuantizedMeshSource>
           </Terrain>
           <WeatherHaze weather={weather} />
           <RenderPipeline>
             <Atmosphere />
           </RenderPipeline>
           <Clouds {...weather.clouds} />
-          <Water preset="open-ocean" {...weather.water} />
+          <Water preset="open-ocean" {...weather.water}>
+            <WaterWaves />
+          </Water>
         </Earth>
       </Canvas>
     </EarthProvider>
@@ -186,8 +190,8 @@ the clouds over the camera), so the weather leaves it alone by default. With no 
 `overcast: false`), say so and pass it on:
 
 ```tsx
-import { Atmosphere, AtmosphereHeightFog, Earth, EarthProvider, RenderPipeline } from '@earthkit/globe/react'
-import { Water } from '@earthkit/water/react'
+import { Atmosphere, Earth, EarthProvider, RenderPipeline } from '@earthkit/globe/react'
+import { Water, WaterWaves } from '@earthkit/water/react'
 import { useWeather, WeatherHaze } from '@earthkit/weather/react'
 
 function SeaWithoutClouds() {
@@ -200,7 +204,9 @@ function SeaWithoutClouds() {
           <RenderPipeline>
             <Atmosphere sunOcclusion={weather.sunOcclusion} />
           </RenderPipeline>
-          <Water {...weather.water} />
+          <Water {...weather.water}>
+            <WaterWaves />
+          </Water>
         </Earth>
       </Canvas>
     </EarthProvider>

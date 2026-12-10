@@ -107,7 +107,7 @@ export class TerrainWaterMaskPlugin {
   protected readonly states = new WeakMap<Tile, TerrainWaterMaskState>()
   /** Masks this plugin made for a tile, disposed with it or with the plugin. Split tiles share their parent's. */
   protected readonly ownedTextures = new Map<Tile, DataTexture>()
-  protected readonly tileMasks: boolean
+  protected tileMasks: boolean
   protected readonly seaLevelMeters: number | null
 
   constructor({ tileMasks = false, seaLevelMeters = null }: TerrainWaterMaskPluginOptions = {}) {
@@ -116,6 +116,11 @@ export class TerrainWaterMaskPlugin {
     }
     this.tileMasks = tileMasks
     this.seaLevelMeters = seaLevelMeters
+  }
+
+  /** Reads the tiles' masks, or not, from the tiles loaded next: those already loaded keep what they were given. */
+  setTileMasks(enabled: boolean): void {
+    this.tileMasks = enabled
   }
 
   processTileModel(scene: Object3D, tile: Tile): void {

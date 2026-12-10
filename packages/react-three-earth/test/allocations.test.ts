@@ -42,7 +42,7 @@ describe('allocation-free hot paths', () => {
     const camera = new PerspectiveCamera(60, WIDTH_PIXELS / HEIGHT_PIXELS, 1, 1e8)
     earth.camera.setCamera(camera)
     earth.camera.setViewportSize(WIDTH_PIXELS, HEIGHT_PIXELS)
-    setCameraView(camera, { longitudeDegrees: 8, latitudeDegrees: 47, distanceMeters: 50_000, headingDegrees: 30, pitchDegrees: -45 })
+    setCameraView(camera, { center: [8, 47], distanceMeters: 50_000, headingDegrees: 30, pitchDegrees: -45 })
     earth.camera.setLimits({ minimumZoom: 2, maximumZoom: 18 })
     earth.update(camera, renderer, 1 / 60)
     return { earth, camera }
@@ -71,8 +71,8 @@ describe('allocation-free hot paths', () => {
   })
 
   it('culling: the ellipsoid occlusion test and the frustum point test', () => {
-    const cameraPosition = toCartesian({ longitudeDegrees: 0, latitudeDegrees: 0, heightMeters: 400_000 }, new Vector3())
-    const points = Array.from({ length: 64 }, (_, index) => toCartesian({ longitudeDegrees: index * 5.6 - 180, latitudeDegrees: index - 32, heightMeters: 0 }, new Vector3()))
+    const cameraPosition = toCartesian([0, 0, 400_000], new Vector3())
+    const points = Array.from({ length: 64 }, (_, index) => toCartesian([index * 5.6 - 180, index - 32, 0], new Vector3()))
     const camera = new PerspectiveCamera(60, 4 / 3, 1, 1e8)
     camera.position.copy(cameraPosition)
     camera.lookAt(0, 0, 0)

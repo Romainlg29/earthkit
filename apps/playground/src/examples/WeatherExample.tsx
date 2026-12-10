@@ -1,7 +1,7 @@
 import type { Earth as EarthImpl } from '@earthkit/globe'
-import { Imagery, MapStyleSource, QuantizedMeshSource, RasterDemSource } from '@earthkit/globe/react'
+import { Imagery, MapStyleSource, QuantizedMeshSource, QuantizedMeshWaterMask, RasterDemSource } from '@earthkit/globe/react'
 import { Clouds } from '@earthkit/clouds/react'
-import { Water } from '@earthkit/water/react'
+import { Water, WaterSeafloor, WaterWaveMesh, WaterWaves } from '@earthkit/water/react'
 import { WEATHER_PRESETS, type WeatherPreset, type WeatherSettings } from '@earthkit/weather'
 import { LensDroplets, Lightning, Precipitation } from '@earthkit/weather/effects/react'
 import { useWeather, WeatherHaze } from '@earthkit/weather/react'
@@ -15,14 +15,14 @@ import { flyToPlace, placesFor, type Place } from './places'
 /** Along a coast, low enough for the waves, high enough to see the clouds over the sea. */
 const VIEWS = placesFor<Place>(
   [
-    { name: 'Coast', view: { longitudeDegrees: 0.196, latitudeDegrees: 49.713, heightMeters: 0, distanceMeters: 1500, headingDegrees: 300, pitchDegrees: -6 } },
-    { name: 'Above the clouds', view: { longitudeDegrees: -1.5, latitudeDegrees: 49.9, heightMeters: 0, distanceMeters: 40_000, headingDegrees: 290, pitchDegrees: -15 } },
-    { name: 'Region', view: { longitudeDegrees: -2, latitudeDegrees: 49, heightMeters: 0, distanceMeters: 600_000, headingDegrees: 0, pitchDegrees: -50 } },
+    { name: 'Coast', view: { center: [0.196, 49.713, 0], distanceMeters: 1500, headingDegrees: 300, pitchDegrees: -6 } },
+    { name: 'Above the clouds', view: { center: [-1.5, 49.9, 0], distanceMeters: 40_000, headingDegrees: 290, pitchDegrees: -15 } },
+    { name: 'Region', view: { center: [-2, 49, 0], distanceMeters: 600_000, headingDegrees: 0, pitchDegrees: -50 } },
   ],
   [
-    { name: 'Fixture sea', view: { longitudeDegrees: -60, latitudeDegrees: -7.5, heightMeters: 0, distanceMeters: 1500, headingDegrees: 60, pitchDegrees: -6 } },
-    { name: 'Above the clouds', view: { longitudeDegrees: -60, latitudeDegrees: -7.5, heightMeters: 0, distanceMeters: 40_000, headingDegrees: 60, pitchDegrees: -15 } },
-    { name: 'Region', view: { longitudeDegrees: -60, latitudeDegrees: -7.5, heightMeters: 0, distanceMeters: 600_000, headingDegrees: 0, pitchDegrees: -50 } },
+    { name: 'Fixture sea', view: { center: [-60, -7.5, 0], distanceMeters: 1500, headingDegrees: 60, pitchDegrees: -6 } },
+    { name: 'Above the clouds', view: { center: [-60, -7.5, 0], distanceMeters: 40_000, headingDegrees: 60, pitchDegrees: -15 } },
+    { name: 'Region', view: { center: [-60, -7.5, 0], distanceMeters: 600_000, headingDegrees: 0, pitchDegrees: -50 } },
   ],
 )
 
@@ -106,7 +106,9 @@ export const WeatherExample = () => {
       onEarth={setEarth}
       terrain={
         useFixtures ? (
-          <QuantizedMeshSource url={`${import.meta.env.BASE_URL}fixtures/terrain-water/`} />
+          <QuantizedMeshSource url={`${import.meta.env.BASE_URL}fixtures/terrain-water/`}>
+            <QuantizedMeshWaterMask />
+          </QuantizedMeshSource>
         ) : (
           <RasterDemSource url={elevationTilesUrl} encoding="terrarium" maximumZoom={15} flattenBelowSeaLevel attribution={elevationAttribution} />
         )
@@ -139,7 +141,11 @@ export const WeatherExample = () => {
       </Imagery>
       <WeatherHaze weather={weather} />
       {cloudLayer ? <Clouds {...weather.clouds} /> : null}
-      <Water preset="open-ocean" {...weather.water} />
+      <Water preset="open-ocean" {...weather.water}>
+        <WaterWaves />
+        <WaterWaveMesh />
+        <WaterSeafloor />
+      </Water>
       <Precipitation {...weather.precipitation} />
       <Lightning {...weather.lightning} />
       <LensDroplets {...weather.lensDroplets} />

@@ -251,7 +251,7 @@ describe('plugin frames, loading and inspection', () => {
 
 describe('Anchor', () => {
   const position: [number, number, number] = [10, 45, 1000]
-  const place = { longitudeDegrees: 10, latitudeDegrees: 45, heightMeters: 1000 }
+  const place: [number, number, number] = [10, 45, 1000]
 
   it('sits at the position, east-north-up, on the globe', () => {
     const anchor = new Anchor(position)
@@ -277,7 +277,7 @@ describe('Anchor', () => {
   it('follows the flat map: same place as camera.toScenePosition, flat-frame axes, map scale', () => {
     const earth = new Earth({ view: '2d' })
     const camera = new PerspectiveCamera(60, 800 / 600, 1, 1e8)
-    setCameraView(camera, { longitudeDegrees: 10, latitudeDegrees: 45, distanceMeters: 100_000, headingDegrees: 0, pitchDegrees: -90 })
+    setCameraView(camera, { center: [10, 45], distanceMeters: 100_000, headingDegrees: 0, pitchDegrees: -90 })
     earth.update(camera, renderer, 0.016)
     const anchor = earth.createAnchor(position)
     earth.update(camera, renderer, 0.016)
@@ -309,13 +309,13 @@ describe('Anchor', () => {
   it("keeps the flat map's distances away from the map's reference point", () => {
     const earth = new Earth({ view: '2d' })
     const camera = new PerspectiveCamera(60, 800 / 600, 1, 1e8)
-    setCameraView(camera, { longitudeDegrees: 10, latitudeDegrees: 45, distanceMeters: 100_000, headingDegrees: 0, pitchDegrees: -90 })
+    setCameraView(camera, { center: [10, 45], distanceMeters: 100_000, headingDegrees: 0, pitchDegrees: -90 })
     earth.update(camera, renderer, 0.016)
     // 2° north of the reference, and a point about 1 km further north (1 km of meridian is about 0.009°).
     const south = earth.createAnchor([10.3, 47, 0])
     const north = earth.createAnchor([10.3, 47 + 1000 / 111_170, 0])
     earth.update(camera, renderer, 0.016)
-    expect(south.position.distanceTo(earth.camera.toScenePosition({ longitudeDegrees: 10.3, latitudeDegrees: 47 }))).toBeLessThan(1e-3)
+    expect(south.position.distanceTo(earth.camera.toScenePosition([10.3, 47]))).toBeLessThan(1e-3)
     // 1 km of ground, times the anchor's scale, is what separates them on the map.
     expect(south.position.distanceTo(north.position) / (1000 * south.scale.x)).toBeCloseTo(1, 2)
     const up = new Vector3(0, 0, 1).applyQuaternion(south.quaternion)

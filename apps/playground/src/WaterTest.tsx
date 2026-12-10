@@ -10,10 +10,10 @@
 import { Canvas, useThree } from '@react-three/fiber'
 import { setCameraView, type Earth as EarthImpl, type ViewMode } from '@earthkit/globe'
 import { terrainWaterMask } from '@earthkit/globe/nodes'
-import { Atmosphere, Earth, EarthProvider, QuantizedMeshSource, RasterDemSource, Terrain, useEarth, RenderPipeline } from '@earthkit/globe/react'
-import { Water } from '@earthkit/water/react'
+import { Atmosphere, Earth, EarthProvider, QuantizedMeshSource, QuantizedMeshWaterMask, RasterDemSource, RenderPipeline, Terrain, useEarth } from '@earthkit/globe/react'
+import { useWater, Water, WaterSeafloor, WaterWaveMesh, WaterWaves } from '@earthkit/water/react'
 import type { WaterPreset, WaterQuality } from '@earthkit/water'
-import { useLayoutEffect } from 'react'
+import { useEffect, useLayoutEffect } from 'react'
 import { color, float, mix } from 'three/tsl'
 import { MeshBasicNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu'
 
@@ -60,9 +60,21 @@ const InitialView = () => {
   const camera = useThree(state => state.camera)
   const earth = useEarth()
   useLayoutEffect(() => {
-    setCameraView(camera, { longitudeDegrees, latitudeDegrees, heightMeters, distanceMeters, headingDegrees, pitchDegrees })
+    setCameraView(camera, { center: [longitudeDegrees, latitudeDegrees, heightMeters], distanceMeters, headingDegrees, pitchDegrees })
     window.earth = earth
   }, [camera, earth])
+  return null
+}
+
+/** The browser checks read the sea from `window.water`. */
+const ExposeWater = () => {
+  const water = useWater()
+  useEffect(() => {
+    ;(window as { water?: unknown }).water = water
+    return () => {
+      ;(window as { water?: unknown }).water = undefined
+    }
+  }, [water])
   return null
 }
 
@@ -77,12 +89,21 @@ export const WaterTest = () => {
               <Atmosphere generationBudgetMillisecondsPerFrame={atmosphereBudget} />
             </RenderPipeline>
           ) : null}
-          {shade === 'water' ? <Water preset={waterPreset} windSpeedMetersPerSecond={windSpeedMetersPerSecond} quality={waterQuality} bathymetry={bathymetry} seafloorFromShore={params.get('seafloorFromShore') !== '0'} ref={water => void ((window as { water?: unknown }).water = water ?? undefined)} /> : null}
+          {shade === 'water' ? (
+            <Water preset={waterPreset} windSpeedMetersPerSecond={windSpeedMetersPerSecond} quality={waterQuality} bathymetry={bathymetry}>
+              <ExposeWater />
+              {waterPreset === 'map' ? null : <WaterWaves />}
+              <WaterWaveMesh />
+              {params.get('seafloorFromShore') === '0' ? null : <WaterSeafloor />}
+            </Water>
+          ) : null}
           <Terrain material={material}>
             {fromElevation ? (
               <RasterDemSource url={`${import.meta.env.BASE_URL}fixtures/dem/{z}/{x}/{y}.png?water`} encoding="terrarium" maximumZoom={12} flattenBelowSeaLevel />
             ) : (
-              <QuantizedMeshSource url={`${import.meta.env.BASE_URL}fixtures/terrain-water/`} />
+              <QuantizedMeshSource url={`${import.meta.env.BASE_URL}fixtures/terrain-water/`}>
+                <QuantizedMeshWaterMask />
+              </QuantizedMeshSource>
             )}
           </Terrain>
         </Earth>

@@ -7,7 +7,7 @@ import { useFrame } from '@react-three/fiber/extension'
 import { useRenderPipeline } from '@react-three/tsl'
 import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import { AtmosphereParameters } from '@earthkit/globe/atmosphere'
-import { setCameraView, toCartesian, type Earth as EarthImpl } from '@earthkit/globe'
+import { setCameraView, toCartesian, type ElevatedTuple, type Earth as EarthImpl } from '@earthkit/globe'
 import { Atmosphere, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, useAtmosphereInstance, useEarth } from '@earthkit/globe/react'
 import { FloatType, RenderTarget, Vector3 } from 'three'
 import { Fn, screenCoordinate, select, uniform, vec4 } from 'three/tsl'
@@ -22,9 +22,9 @@ const withPlume = params.get('plume') !== '0'
 const imageryUrl = useFixtures ? '/fixtures/imagery/{z}/{x}/{y}.png' : (import.meta.env.VITE_IMAGERY_URL ?? 'https://tile.openstreetmap.org/{z}/{x}/{y}.png')
 
 /** A nozzle 3 km up, west of Fuji, its exhaust streaming east. */
-const NOZZLE = { longitudeDegrees: 138.6, latitudeDegrees: 35.33, heightMeters: 3000 }
+const NOZZLE: ElevatedTuple = [138.6, 35.33, 3000]
 const NOZZLE_POSITION = toCartesian(NOZZLE)
-const EAST = new Vector3(-Math.sin((NOZZLE.longitudeDegrees * Math.PI) / 180), Math.cos((NOZZLE.longitudeDegrees * Math.PI) / 180), 0)
+const EAST = new Vector3(-Math.sin((NOZZLE[0] * Math.PI) / 180), Math.cos((NOZZLE[0] * Math.PI) / 180), 0)
 
 /** A hazy day: 40 km visibility, the haze worked out as @aeronautic/core does. */
 const ATMOSPHERE_PARAMETERS = AtmosphereParameters.fromVisibility(40_000)
@@ -75,7 +75,7 @@ const InitialView = () => {
   const earth = useEarth()
   useLayoutEffect(() => {
     // Abeam the plume, a little below it, looking north at the terrain and the horizon
-    setCameraView(camera, { ...NOZZLE, heightMeters: NOZZLE.heightMeters + 3, distanceMeters: 28, headingDegrees: -20, pitchDegrees: -4 })
+    setCameraView(camera, { center: [NOZZLE[0], NOZZLE[1], NOZZLE[2] + 3], distanceMeters: 28, headingDegrees: -20, pitchDegrees: -4 })
     window.earth = earth
     window.afterburnerDemo = { frames: 0, lighting: null }
   }, [camera, earth])

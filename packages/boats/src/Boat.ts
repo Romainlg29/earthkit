@@ -9,12 +9,12 @@ import { BOAT_BLOCK_COEFFICIENT, boatResponseSeconds, bowFoamPatch, froudeNumber
 import { measureWaterline, waterlineFromShape, type HullWaterline } from './waterline.js'
 
 export interface BoatOptions extends HullShape {
-  /** The sea it floats on: an installed `Water` plugin (`<Water ref>` in React). */
+  /** The sea it floats on: an installed `Water` plugin (a `<Boat>` takes the one of the `<Water>` around it). */
   water: Water
   /** Unique on an earth. Default: `boat-1`, `boat-2`, … */
   name?: string
-  longitudeDegrees: number
-  latitudeDegrees: number
+  /** Where it floats: `[longitudeDegrees, latitudeDegrees]`. */
+  position: readonly [longitudeDegrees: number, latitudeDegrees: number]
   /** Where the bow points, degrees clockwise from north. Default: 0. */
   headingDegrees?: number
   /** Speed through the water, m/s (negative astern). It moves on its own at it. Default: 0. */
@@ -71,7 +71,7 @@ export const BOAT_UNREAD_WARNING_SECONDS = 10
  * (`measureWaterline()` after editing a model already in it); without one, a pointed bow over the front quarter.
  *
  * ```ts
- * const boat = new Boat({ water, lengthMeters: 12, beamMeters: 4, draftMeters: 0.6, longitudeDegrees: 0.19, latitudeDegrees: 49.7, speedMetersPerSecond: 6 })
+ * const boat = new Boat({ water, lengthMeters: 12, beamMeters: 4, draftMeters: 0.6, position: [0.19, 49.7], speedMetersPerSecond: 6 })
  * boat.hull.add(model)
  * earth.addPlugin(boat)
  * ```
@@ -119,7 +119,7 @@ export class Boat implements EarthPlugin {
     this.earth?.requestFrame()
   }
 
-  constructor({ water, name, longitudeDegrees, latitudeDegrees, headingDegrees = 0, speedMetersPerSecond = 0, rateOfTurnDegreesPerSecond = 0, responseSeconds, wake = true, spray = true, ...shape }: BoatOptions) {
+  constructor({ water, name, position: [longitudeDegrees, latitudeDegrees], headingDegrees = 0, speedMetersPerSecond = 0, rateOfTurnDegreesPerSecond = 0, responseSeconds, wake = true, spray = true, ...shape }: BoatOptions) {
     if (water === undefined || water === null) throw new Error('Boat: pass the `water` it floats on (a `Water` plugin from @earthkit/water, installed on the same earth).')
     this.water = water
     this.name = name ?? `boat-${++boatCount}`
@@ -145,6 +145,16 @@ export class Boat implements EarthPlugin {
     this.hull.addEventListener('childremoved', this.markWaterlineStale)
     this.waterlineValue = waterlineFromShape(this.shape)
     this.sprayInput = { ...this.state, shape: this.shape, waterline: this.waterlineValue, windDirectionDegrees: 0, windSpeedMetersPerSecond: 0, cloudCover: 0 }
+  }
+
+  /** Whether it presses and whitens the water (its wake): `<BoatWake>` turns it on in React. */
+  get hasWake(): boolean {
+    return this.wake
+  }
+
+  /** Whether it throws spray: `<BoatSpray>` turns it on in React. */
+  get hasSpray(): boolean {
+    return this.sprayEnabled
   }
 
   /** Its spray (`BoatSpray`: the clumps and their draw), or null while not installed or without `spray`. */
@@ -191,7 +201,7 @@ export class Boat implements EarthPlugin {
   }
 
   /** Puts it somewhere (and turns it), as a ship's track or a network update does. It still moves at its speed after. */
-  setPosition({ longitudeDegrees, latitudeDegrees, headingDegrees }: { longitudeDegrees: number; latitudeDegrees: number; headingDegrees?: number }): void {
+  setPosition({ position: [longitudeDegrees, latitudeDegrees], headingDegrees }: { position: readonly [number, number]; headingDegrees?: number }): void {
     const { state } = this
     state.longitudeDegrees = longitudeDegrees
     state.latitudeDegrees = latitudeDegrees
@@ -282,7 +292,7 @@ export class Boat implements EarthPlugin {
       this.secondsUnread = floated.ready ? 0 : this.secondsUnread + Math.max(deltaSeconds, 0)
       if (this.secondsUnread > BOAT_UNREAD_WARNING_SECONDS && !this.warnedUnread) {
         this.warnedUnread = true
-        console.warn(`Boat "${this.name}": the sea has not been read in ${BOAT_UNREAD_WARNING_SECONDS} s. Install its \`water\` (the Water plugin) on the same earth as the boat.`)
+        console.warn(`Boat "${this.name}": the sea has not been read in ${BOAT_UNREAD_WARNING_SECONDS} s. Install its \`water\` (the Water plugin) on the same earth as the boat; in React put the <Boat> inside the <Water>.`)
       }
       if (floated.ready) {
         // The corners lie off the pressed ellipse, where a hull at rest leaves the water level (the static sink,

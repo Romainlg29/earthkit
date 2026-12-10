@@ -3,13 +3,11 @@ import { use, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState,
 import {
   ImageSource as ImageSourceImpl,
   MapStyleSource as MapStyleSourceImpl,
-  QuantizedMeshSource as QuantizedMeshSourceImpl,
   RasterDemSource as RasterDemSourceImpl,
   RasterTileSource as RasterTileSourceImpl,
   VideoSource as VideoSourceImpl,
   type ImageSourceOptions,
   type VideoSourceOptions,
-  type QuantizedMeshSourceOptions,
   type RasterDemSourceOptions,
   type RasterTileSourceOptions,
   type MapStyleSourceOptions,
@@ -23,23 +21,9 @@ import { useStableCallback } from './useStableCallback.js'
 import { useWorkerFactory } from './workerFactory.js'
 
 /** Applies a changed `attribution` prop to the source without rebuilding it (which would reload tiles). */
-const useAttribution = (source: AttributionTracker, attribution: string | readonly string[] | undefined): void => {
+export const useAttribution = (source: AttributionTracker, attribution: string | readonly string[] | undefined): void => {
   const key = typeof attribution === 'string' ? attribution : attribution?.join('\0')
   useLayoutEffect(() => source.setAttribution(attribution), [source, key])
-}
-
-export type QuantizedMeshSourceProps = QuantizedMeshSourceOptions
-
-/** Quantized-mesh terrain (Re:Earth Terrain, Cesium World Terrain). Goes inside `<Terrain>`. */
-export const QuantizedMeshSource = ({ url, skirtLengthMeters, smoothSkirtNormals, waterMask, attribution }: QuantizedMeshSourceProps) => {
-  const source = useInstance(
-    // attribution changes are applied below, without reloading tiles
-    () => new QuantizedMeshSourceImpl({ url, skirtLengthMeters, smoothSkirtNormals, waterMask, attribution }),
-    [url, skirtLengthMeters, smoothSkirtNormals, waterMask],
-  )
-  useAttribution(source, attribution)
-  useRegisterSource(use(TerrainSourceContext), source, 'QuantizedMeshSource', 'Terrain')
-  return null
 }
 
 export type RasterDemSourceProps = RasterDemSourceOptions

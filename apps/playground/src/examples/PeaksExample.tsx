@@ -30,7 +30,7 @@ const PeakInteractions = ({ source, onSelect }: { source: RefObject<GeoJsonSourc
       if (feature?.geometry.type !== 'Point') return
       const [longitudeDegrees, latitudeDegrees] = feature.geometry.coordinates as [number, number]
       if (feature.layer.id === 'peak-clusters') {
-        void source.current?.getClusterExpansionZoom(feature.properties.cluster_id as number).then(zoom => event.target.camera.flyTo({ longitudeDegrees, latitudeDegrees, zoom: zoom + 0.5 }))
+        void source.current?.getClusterExpansionZoom(feature.properties.cluster_id as number).then(zoom => event.target.camera.flyTo({ center: [longitudeDegrees, latitudeDegrees], zoom: zoom + 0.5 }))
         return
       }
       onSelect({ ...(feature.properties as unknown as PeakProperties), longitudeDegrees, latitudeDegrees })
@@ -53,14 +53,14 @@ export const PeaksExample = () => {
     <ExampleShell
       title="GeoJSON, clusters and popups"
       description="Sixty summits from app data, clustered by distance on screen. Tap a cluster to zoom in, tap a peak for its details. With a mouse, hovering highlights it."
-      camera={{ longitudeDegrees: 60, latitudeDegrees: 25, heightMeters: 0, distanceMeters: 16_000_000, headingDegrees: 0, pitchDegrees: -90 }}
+      camera={{ center: [60, 25, 0], distanceMeters: 16_000_000, headingDegrees: 0, pitchDegrees: -90 }}
       onEarth={setEarth}
       panel={
         <ActionButtons>
-          <ActionButton onClick={() => void earth?.camera.flyTo({ longitudeDegrees: 86.93, latitudeDegrees: 27.99, zoom: 9, pitchDegrees: -40, headingDegrees: 20 })}>
+          <ActionButton onClick={() => void earth?.camera.flyTo({ center: [86.93, 27.99], zoom: 9, pitchDegrees: -40, headingDegrees: 20 })}>
             Fly to Everest
           </ActionButton>
-          <ActionButton onClick={() => void earth?.camera.flyTo({ longitudeDegrees: 60, latitudeDegrees: 25, distanceMeters: 16_000_000, pitchDegrees: -90, headingDegrees: 0 })}>
+          <ActionButton onClick={() => void earth?.camera.flyTo({ center: [60, 25], distanceMeters: 16_000_000, pitchDegrees: -90, headingDegrees: 0 })}>
             Whole world
           </ActionButton>
         </ActionButtons>

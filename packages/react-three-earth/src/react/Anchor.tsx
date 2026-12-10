@@ -52,9 +52,9 @@ export const Anchor = ({ position, headingDegrees = 0, children, ref }: AnchorPr
       get screenPosition() {
         return earth.camera.project(anchor.geographicPosition)
       },
-      position: () => [anchor.geographicPosition.longitudeDegrees, anchor.geographicPosition.latitudeDegrees],
+      position: () => [anchor.geographicPosition[0], anchor.geographicPosition[1]],
       moveTo: (longitude, latitude) => {
-        anchor.setPosition([longitude, latitude, anchor.geographicPosition.heightMeters])
+        anchor.setPosition([longitude, latitude, anchor.geographicPosition[2]])
         anchor.update(earth.view)
         earth.requestFrame()
       },

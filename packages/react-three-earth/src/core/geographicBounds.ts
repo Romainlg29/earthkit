@@ -1,14 +1,14 @@
 import type { GeoJSON, Geometry } from 'geojson'
 
-import type { GeographicBounds, GeographicPosition } from './camera.js'
+import type { GeographicBounds } from './camera.js'
 import { wrapLongitudeDegrees } from './projection.js'
 
 /**
  * What `geographicBoundsOf` and `earth.camera.fitBounds` take: GeoJSON (a feature collection, a feature or a
- * geometry), or a list of positions (`{ longitudeDegrees, latitudeDegrees }` or `[longitude, latitude]`),
+ * geometry), or a list of positions (`[longitude, latitude]`),
  * features and geometries, mixed freely.
  */
-export type BoundsInput = AnyGeoJSON | readonly (GeographicPosition | readonly number[] | AnyGeoJSON)[]
+export type BoundsInput = AnyGeoJSON | readonly (readonly number[] | AnyGeoJSON)[]
 
 /** GeoJSON with any properties, features without geometry included. */
 type AnyGeoJSON = GeoJSON<Geometry | null, unknown>
@@ -49,9 +49,8 @@ export const geographicBoundsOf = (input: BoundsInput): GeographicBounds | null 
       else for (const child of item) visit(child)
       return
     }
-    const object = item as Partial<GeographicPosition> & { type?: unknown }
-    if (object.longitudeDegrees !== undefined) add(object.longitudeDegrees, object.latitudeDegrees)
-    else if (object.type === 'FeatureCollection') for (const feature of (item as { features: unknown[] }).features) visit(feature)
+    const object = item as { type?: unknown }
+    if (object.type === 'FeatureCollection') for (const feature of (item as { features: unknown[] }).features) visit(feature)
     else if (object.type === 'Feature') visitGeometry((item as { geometry: Geometry | null }).geometry)
     else if (typeof object.type === 'string') visitGeometry(item as Geometry)
   }

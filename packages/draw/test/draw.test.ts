@@ -233,7 +233,7 @@ const createContext = () => {
 }
 
 const tap = (longitude: number, latitude: number, pointerType = 'mouse'): DrawPointerEvent => {
-  return { screen: { xPixels: longitude * 100, yPixels: latitude * 100 }, geographic: { longitudeDegrees: longitude, latitudeDegrees: latitude, heightMeters: 0 }, pointerType, originalEvent: {} as MouseEvent }
+  return { screen: { xPixels: longitude * 100, yPixels: latitude * 100 }, geographic: [longitude, latitude, 0], pointerType, originalEvent: {} as MouseEvent }
 }
 
 describe('placement modes', () => {

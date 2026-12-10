@@ -1,4 +1,4 @@
-import { placeCameraAround, toCartesian, type CameraController, type Earth, type GeographicPosition } from '@earthkit/globe'
+import { placeCameraAround, toCartesian, type CameraController, type Earth, type GeographicTuple } from '@earthkit/globe'
 import { MathUtils, Vector3, type Camera } from 'three'
 
 import { clampAboveTerrain } from './geodesy.js'
@@ -12,7 +12,7 @@ const center = new Vector3()
 const look = { xPixels: 0, yPixels: 0 }
 
 /** What `OrbitTargetController` orbits: a place, or a function read every frame (a moving object), null to hold. */
-export type OrbitTarget = GeographicPosition | (() => GeographicPosition | null)
+export type OrbitTarget = GeographicTuple | (() => GeographicTuple | null)
 
 /**
  * Orbits a place or a moving object, for showcases and games: the camera stays `distanceMeters` from the target, at

@@ -22,7 +22,7 @@ const createMap = () => {
   const camera = new PerspectiveCamera(60, WIDTH_PIXELS / HEIGHT_PIXELS, 1, 1e8)
   const container = document.createElement('div')
   document.body.append(container)
-  setCameraView(camera, { longitudeDegrees: 0, latitudeDegrees: 0, distanceMeters: 2_000_000, pitchDegrees: -90 })
+  setCameraView(camera, { center: [0, 0], distanceMeters: 2_000_000, pitchDegrees: -90 })
   earth.update(camera, renderer, 0)
   return { earth, camera, container }
 }
@@ -79,15 +79,15 @@ describe('AnchorHtml', () => {
   it('lands on the point earth.camera.project gives, and follows the camera in the same update', () => {
     const { earth, camera, container } = createMap()
     const anchored = anchorHtml([2, 1, 0], { anchor: 'bottom' }).addTo(earth, container)
-    const expected = earth.camera.project({ longitudeDegrees: 2, latitudeDegrees: 1 })
+    const expected = earth.camera.project([2, 1])
     expect(anchored.visibility).toBe('visible')
     expect(anchored.screenPosition.xPixels).toBeCloseTo(expected.xPixels, 6)
     expect(anchored.screenPosition.yPixels).toBeCloseTo(expected.yPixels, 6)
     expect(anchored.element.style.transform).toBe(`translate(${Math.round(expected.xPixels)}px, ${Math.round(expected.yPixels)}px) translate(-50%, -100%)`)
 
-    setCameraView(camera, { longitudeDegrees: 1, latitudeDegrees: 0.5, distanceMeters: 1_000_000, pitchDegrees: -60, headingDegrees: 20 })
+    setCameraView(camera, { center: [1, 0.5], distanceMeters: 1_000_000, pitchDegrees: -60, headingDegrees: 20 })
     earth.update(camera, renderer, 0)
-    const moved = earth.camera.project({ longitudeDegrees: 2, latitudeDegrees: 1 })
+    const moved = earth.camera.project([2, 1])
     expect(Math.abs(anchored.screenPosition.xPixels - moved.xPixels)).toBeLessThan(1e-6)
     expect(Math.abs(anchored.screenPosition.yPixels - moved.yPixels)).toBeLessThan(1e-6)
   })
@@ -98,13 +98,13 @@ describe('AnchorHtml', () => {
     const back = anchorHtml([180, 0, 0]).addTo(earth, container)
     // Just past the visible limb: inside the screen's direction but beyond the horizon.
     const limb = anchorHtml([80, 0, 0]).addTo(earth, container)
-    setCameraView(camera, { longitudeDegrees: 0, latitudeDegrees: 0, distanceMeters: 20_000_000, pitchDegrees: -90 })
+    setCameraView(camera, { center: [0, 0], distanceMeters: 20_000_000, pitchDegrees: -90 })
     earth.update(camera, renderer, 0)
     expect(front.visibility).toBe('visible')
     expect(back.visibility).toBe('hidden')
     expect(limb.visibility).toBe('hidden')
     expect(back.element.dataset.visibility).toBe('hidden')
-    expect(earth.camera.project({ longitudeDegrees: 80, latitudeDegrees: 0 }).visible).toBe(false)
+    expect(earth.camera.project([80, 0]).visible).toBe(false)
 
     // A point above the camera, behind it when the camera looks down.
     const above = anchorHtml([0, 0, 30_000_000]).addTo(earth, container)
@@ -139,7 +139,7 @@ describe('AnchorHtml', () => {
     const { earth, camera, container } = createMap()
     const front = anchorHtml([0, 0, 0], { occludedOpacity: 0.5 }).addTo(earth, container)
     const back = anchorHtml([180, 0, 0]).addTo(earth, container)
-    setCameraView(camera, { longitudeDegrees: 0, latitudeDegrees: 0, distanceMeters: 20_000_000, pitchDegrees: -90 })
+    setCameraView(camera, { center: [0, 0], distanceMeters: 20_000_000, pitchDegrees: -90 })
     earth.update(camera, renderer, 0)
     expect(front.element.style.visibility).toBe('')
     expect(back.element.style.visibility).toBe('hidden')
@@ -153,13 +153,13 @@ describe('AnchorHtml', () => {
     expect(placed.getHeight()).toBe('terrain')
     placed.setPosition([2, 1, 50])
     expect(placed.getPosition()).toEqual([2, 1, 50])
-    expect(placed.geographicPosition).toEqual({ longitudeDegrees: 2, latitudeDegrees: 1, heightMeters: 50 })
+    expect(placed.geographicPosition).toEqual([2, 1, 50])
   })
 
   it('follows the map heading when aligned to the map', () => {
     const { earth, camera, container } = createMap()
     const anchored = anchorHtml([0, 0, 0], { rotationAlignment: 'map', rotationDegrees: 10 }).addTo(earth, container)
-    setCameraView(camera, { longitudeDegrees: 0, latitudeDegrees: 0, distanceMeters: 1_000_000, pitchDegrees: -90, headingDegrees: 40 })
+    setCameraView(camera, { center: [0, 0], distanceMeters: 1_000_000, pitchDegrees: -90, headingDegrees: 40 })
     earth.update(camera, renderer, 0)
     // Pitch 'auto' follows the map alignment: looking straight down, no tilt.
     expect(anchored.element.style.transform).toMatch(/rotateZ\(-30(\.\d+)?deg\)$/)
@@ -175,7 +175,7 @@ describe('terrain checks', () => {
     )
     const checked = () => elements.filter(anchored => (anchored as unknown as { occlusionCheck: { lastCheckSceneVersion: number } }).occlusionCheck.lastCheckSceneVersion !== -1).length
     // 100 elements, 2 raycasts each, 4 a frame: 50 frames while the camera keeps moving.
-    frames(earth, camera, 60, frame => setCameraView(camera, { longitudeDegrees: frame * 1e-4, latitudeDegrees: 0, distanceMeters: 2_000_000, pitchDegrees: -90 }))
+    frames(earth, camera, 60, frame => setCameraView(camera, { center: [frame * 1e-4, 0], distanceMeters: 2_000_000, pitchDegrees: -90 }))
     expect(checked()).toBe(100)
   })
 
@@ -224,7 +224,7 @@ describe('terrain checks while loading and hidden', () => {
     withEmptyTerrain(earth)
     const anchored = anchorHtml([180, 0]).addTo(earth, container)
     const reads = vi.spyOn(earth.camera, 'queryTerrainElevation')
-    frames(earth, camera, 40, frame => setCameraView(camera, { longitudeDegrees: frame * 1e-4, latitudeDegrees: 0, distanceMeters: 2_000_000, pitchDegrees: -90 }))
+    frames(earth, camera, 40, frame => setCameraView(camera, { center: [frame * 1e-4, 0], distanceMeters: 2_000_000, pitchDegrees: -90 }))
     expect(anchored.visibility).toBe('hidden')
     // No tile there: read again at the interval (40 frames ≈ 0.67 s ≈ 3 reads), not once and never again.
     expect(reads.mock.calls.length).toBeGreaterThanOrEqual(2)

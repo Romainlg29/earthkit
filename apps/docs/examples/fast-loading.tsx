@@ -50,7 +50,7 @@ const ExportButton = () => {
  */
 export default function FastLoading() {
   return (
-    <EarthProvider initialView={{ longitudeDegrees: 6.6, latitudeDegrees: 46.25, zoom: 9, headingDegrees: 120, pitchDegrees: -12 }}>
+    <EarthProvider initialView={{ center: [6.6, 46.25], zoom: 9, headingDegrees: 120, pitchDegrees: -12 }}>
       <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
         <Earth>
           <Terrain>

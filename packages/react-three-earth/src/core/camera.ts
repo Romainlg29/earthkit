@@ -1,25 +1,17 @@
 import { WGS84_ELLIPSOID } from '3d-tiles-renderer'
 import { MathUtils, Matrix4, Vector3, type Camera } from 'three'
 
+import type { GeographicTuple } from './geographicTuple.js'
+
 export interface CameraView {
-  /** The point looked at. */
-  longitudeDegrees: number
-  latitudeDegrees: number
-  /** Ellipsoidal height of the point looked at. Default: 0. */
-  heightMeters?: number
+  /** The point looked at, `[longitudeDegrees, latitudeDegrees, heightMeters?]` (height above the ellipsoid, default 0). */
+  center: GeographicTuple
   /** Distance from the camera to that point. */
   distanceMeters: number
   /** Compass direction the camera faces, clockwise from north. Default: 0. */
   headingDegrees?: number
   /** Angle below the horizon, negative looks down. Default: -45. */
   pitchDegrees?: number
-}
-
-export interface GeographicPosition {
-  longitudeDegrees: number
-  latitudeDegrees: number
-  /** Ellipsoidal (WGS84) height. Default: 0. */
-  heightMeters?: number
 }
 
 /** A longitude-latitude box. It crosses the antimeridian when `westDegrees` is greater than `eastDegrees`. */
@@ -43,7 +35,7 @@ const basis = new Matrix4()
 /** Places a camera looking at a point on Earth, in ECEF meters. */
 export const setCameraView = (
   camera: Camera,
-  { longitudeDegrees, latitudeDegrees, heightMeters = 0, distanceMeters, headingDegrees = 0, pitchDegrees = -45 }: CameraView,
+  { center: [longitudeDegrees, latitudeDegrees, heightMeters = 0], distanceMeters, headingDegrees = 0, pitchDegrees = -45 }: CameraView,
 ): void => {
   const latitude = MathUtils.degToRad(latitudeDegrees)
   const longitude = MathUtils.degToRad(longitudeDegrees)
@@ -85,7 +77,7 @@ export const placeCameraAround = (
 
 /** Converts geographic coordinates to ECEF meters (WGS84). */
 export const toCartesian = (
-  { longitudeDegrees, latitudeDegrees, heightMeters = 0 }: GeographicPosition,
+  [longitudeDegrees, latitudeDegrees, heightMeters = 0]: GeographicTuple,
   result = new Vector3(),
 ): Vector3 => {
   return WGS84_ELLIPSOID.getCartographicToPosition(

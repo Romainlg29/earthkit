@@ -131,8 +131,8 @@ export const OverlayExample = () => {
       description="A picture pinned to four corners on the map, here the frames of a rain radar loop drawn by the page. Swap its URL to animate it."
       camera={
         useFixtures
-          ? { longitudeDegrees: -90, latitudeDegrees: 0, heightMeters: 0, distanceMeters: 250_000, headingDegrees: 0, pitchDegrees: -70 }
-          : { longitudeDegrees: 5, latitudeDegrees: 51.6, heightMeters: 0, distanceMeters: 700_000, headingDegrees: 0, pitchDegrees: -55 }
+          ? { center: [-90, 0, 0], distanceMeters: 250_000, headingDegrees: 0, pitchDegrees: -70 }
+          : { center: [5, 51.6, 0], distanceMeters: 700_000, headingDegrees: 0, pitchDegrees: -55 }
       }
       panel={
         <>

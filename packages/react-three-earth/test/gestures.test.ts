@@ -15,18 +15,18 @@ afterEach(() => {
 describe('boundsAroundPositions', () => {
   it('is the box around the points', () => {
     const bounds = boundsAroundPositions([
-      { longitudeDegrees: 10, latitudeDegrees: 45 },
-      { longitudeDegrees: 12, latitudeDegrees: 44 },
-      { longitudeDegrees: 11, latitudeDegrees: 46.5 },
+      [10, 45],
+      [12, 44],
+      [11, 46.5],
     ])
     expect(bounds).toEqual({ westDegrees: 10, southDegrees: 44, eastDegrees: 12, northDegrees: 46.5 })
   })
 
   it('crosses the antimeridian with west greater than east', () => {
     const bounds = boundsAroundPositions([
-      { longitudeDegrees: 179.5, latitudeDegrees: -17 },
-      { longitudeDegrees: -179, latitudeDegrees: -16 },
-      { longitudeDegrees: 178, latitudeDegrees: -18 },
+      [179.5, -17],
+      [-179, -16],
+      [178, -18],
     ])!
     expect(bounds.westDegrees).toBeCloseTo(178)
     expect(bounds.eastDegrees).toBeCloseTo(-179)
@@ -36,7 +36,7 @@ describe('boundsAroundPositions', () => {
 
   it('is null with fewer than two points', () => {
     expect(boundsAroundPositions([])).toBeNull()
-    expect(boundsAroundPositions([{ longitudeDegrees: 0, latitudeDegrees: 0 }])).toBeNull()
+    expect(boundsAroundPositions([[0, 0]])).toBeNull()
   })
 })
 
@@ -63,7 +63,7 @@ const createFakeEarth = () => {
   const fits: GeographicBounds[] = []
   const camera = {
     ready: true,
-    unproject: (point: ScreenPosition) => ({ longitudeDegrees: point.xPixels * 0.01, latitudeDegrees: -point.yPixels * 0.01, heightMeters: 0 }),
+    unproject: (point: ScreenPosition) => ([point.xPixels * 0.01, -point.yPixels * 0.01, 0]),
     fitBounds: (bounds: GeographicBounds) => {
       fits.push(bounds)
       return Promise.resolve(true)

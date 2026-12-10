@@ -33,7 +33,6 @@ export {
 export { PerformanceStats, formatStatistics, usePerformanceMonitor, usePerformanceSample, type PerformanceStatsProps, type UsePerformanceSampleOptions } from './PerformanceStats.js'
 export {
   MapStyleSource,
-  QuantizedMeshSource,
   ImageSource,
   RasterDemSource,
   RasterTileSource,
@@ -41,12 +40,12 @@ export {
   StyleLayer,
   type MapStyleSourceProps,
   type StyleLayerProps,
-  type QuantizedMeshSourceProps,
   type ImageSourceProps,
   type RasterDemSourceProps,
   type RasterTileSourceProps,
   type VideoSourceProps,
 } from './sources.js'
+export { QuantizedMeshSource, QuantizedMeshWaterMask, type QuantizedMeshSourceProps } from './QuantizedMeshSource.js'
 export { GeoJsonSource, type GeoJsonSourceProps } from './GeoJsonSource.js'
 export {
   AttributionControl,
@@ -58,6 +57,8 @@ export {
 } from './AttributionControl.js'
 export { useInstance } from './useInstance.js'
 export { useAtmosphereInstance } from './atmosphereContext.js'
+export { useStableValue, valuesEqual } from './useStableValue.js'
+export { useStableCallback } from './useStableCallback.js'
 export { useAtmosphere, useEarth, useEarthControls, useEarthView, useRegisterImagerySource, useRegisterTerrainSource } from './context.js'
 export { useStore, type ReadableStore } from './useStore.js'
 export { createPluginStore, type PluginState, type PluginStore, type PluginStoreHook, type PluginStoreOptions } from './createPluginStore.js'

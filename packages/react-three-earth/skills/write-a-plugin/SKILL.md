@@ -385,20 +385,20 @@ earlier ones), through the imagery compositor's queue and per-frame budget. It i
 
 ```ts
 import { PLUGIN_API_VERSION, type DrapedLayerHandle, type EarthPlugin } from '@earthkit/globe/plugin'
-import { type GeographicBounds, type GeographicPosition } from '@earthkit/globe'
+import { type GeographicBounds, type GeographicTuple } from '@earthkit/globe'
 import { Mesh, NoBlending, PlaneGeometry, Scene } from 'three'
 import { smoothstep, uv, vec3, vec4 } from 'three/tsl'
 import { MeshBasicNodeMaterial } from 'three/webgpu'
 
 export function selectionGlow(radiusDegrees = 0.03) {
-  let selected: GeographicPosition | null = null
+  let selected: GeographicTuple | null = null
   let handle: DrapedLayerHandle | null = null
-  const around = ({ longitudeDegrees: x, latitudeDegrees: y }: GeographicPosition): GeographicBounds => ({ westDegrees: x - radiusDegrees, southDegrees: y - radiusDegrees, eastDegrees: x + radiusDegrees, northDegrees: y + radiusDegrees })
+  const around = ([x, y]: GeographicTuple): GeographicBounds => ({ westDegrees: x - radiusDegrees, southDegrees: y - radiusDegrees, eastDegrees: x + radiusDegrees, northDegrees: y + radiusDegrees })
   const material = new MeshBasicNodeMaterial({ blending: NoBlending }) // the region is cleared: write straight alpha as is
   material.colorNode = vec4(vec3(1, 0.17, 0.84), smoothstep(1, 0, uv().sub(0.5).length().mul(2)))
   const quad = new Mesh(new PlaneGeometry(1, 1), material)
   const scene = new Scene().add(quad)
-  const plugin: EarthPlugin & { select(position: GeographicPosition | null): void } = {
+  const plugin: EarthPlugin & { select(position: GeographicTuple | null): void } = {
     name: 'selection-glow',
     apiVersion: PLUGIN_API_VERSION,
     select(position) {
@@ -413,7 +413,7 @@ export function selectionGlow(radiusDegrees = 0.03) {
         draw: ({ renderer, region }) => {
           if (selected === null) return
           const centre = region.project(selected) // 64-bit, in the region's 0 to 1 space (y north)
-          const corner = region.project({ longitudeDegrees: selected.longitudeDegrees + radiusDegrees, latitudeDegrees: selected.latitudeDegrees + radiusDegrees })
+          const corner = region.project([selected[0] + radiusDegrees, selected[1] + radiusDegrees])
           quad.position.set(centre.x, centre.y, 0)
           quad.scale.set((corner.x - centre.x) * 2, (corner.y - centre.y) * 2, 1)
           quad.updateMatrixWorld()
@@ -444,7 +444,7 @@ export function selectionGlow(radiusDegrees = 0.03) {
   per region inside the bounds. Animate with scene objects or render passes, not by invalidating every frame.
   `earth.inspect().drapedLayers` lists `regions` and `regionsDrawn`.
 
-The playground's `src/effects/` has both: run `?fixtures&effects` and call `window.effectPlugins.selectionGlow.select({ longitudeDegrees: -90, latitudeDegrees: 0 })`.
+The playground's `src/effects/` has both: run `?fixtures&effects` and call `window.effectPlugins.selectionGlow.select([-90, 0])`.
 
 ### Plugins that offer objects to React
 

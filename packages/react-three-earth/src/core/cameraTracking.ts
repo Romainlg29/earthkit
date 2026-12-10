@@ -1,15 +1,16 @@
-import type { GeographicPosition } from './camera.js'
+import type { GroundedTuple } from './geographicTuple.js'
 import type { FlyToOptions } from './cameraAnimation.js'
 
 /**
- * What `earth.camera.follow` and `orbit` keep at the centre, read again every frame: a position object (mutate it
+ * What `earth.camera.follow` and `orbit` keep at the centre, read again every frame: a position tuple (mutate it
  * to move the target), anything with `geographicPosition` (an `Anchor` holding a model, or an `AnchorHtml`), or a function returning the position (null while there is none, and the
- * camera holds). Leave `heightMeters` out to follow the terrain under the target.
+ * camera holds). Leave the height out, or give `'terrain'`, to follow the terrain under the target.
+ * @example earth.camera.follow([138.73, 35.36], { zoom: 12 })
  */
 export type CameraTarget =
-  | GeographicPosition
-  | { readonly geographicPosition: GeographicPosition }
-  | (() => GeographicPosition | null | undefined)
+  | GroundedTuple
+  | { readonly geographicPosition: GroundedTuple }
+  | (() => GroundedTuple | null | undefined)
 
 /**
  * `follow`'s options. The camera first flies to the target (`flyTo`, which these options steer); the view
@@ -38,8 +39,8 @@ export interface OrbitOptions extends FollowOptions {
 export const DEFAULT_ORBIT_DEGREES_PER_SECOND = 6
 
 /** Where a camera target is now, or null when it has no position. */
-export const readCameraTarget = (target: CameraTarget): GeographicPosition | null => {
+export const readCameraTarget = (target: CameraTarget): GroundedTuple | null => {
   if (typeof target === 'function') return target() ?? null
-  if ('geographicPosition' in target) return target.geographicPosition
-  return target as GeographicPosition
+  if (!Array.isArray(target)) return (target as { readonly geographicPosition: GroundedTuple }).geographicPosition
+  return target as GroundedTuple
 }

@@ -1,7 +1,8 @@
 import type { OrthographicCamera, RenderTarget } from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
 
-import type { GeographicBounds, GeographicPosition } from '../core/camera.js'
+import type { GeographicBounds } from '../core/camera.js'
+import type { GeographicTuple } from '../core/geographicTuple.js'
 import { addListener, notifyListeners } from './listeners.js'
 
 /** The terrain region a draped layer draws, handed to its `draw`. */
@@ -27,7 +28,7 @@ export interface DrapedLayerRegion {
    * CPU, so placement stays exact at street zooms. Points outside the region fall outside 0 to 1. Longitudes
    * wrap to the copy closest to the region.
    */
-  project(position: GeographicPosition): { x: number; y: number }
+  project(position: GeographicTuple): { x: number; y: number }
 }
 
 /** What a draped layer's `draw` receives. */
