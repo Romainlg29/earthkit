@@ -18,40 +18,47 @@ import { measureFeature } from '../src/Measure.js'
 import { elevationProfile } from '../src/profile.js'
 
 /** WGS84: equatorial radius and flattening, for the closed-form checks. */
-const A = 6_378_137
-const F = 1 / 298.257223563
-const E2 = F * (2 - F)
-const B = A * (1 - F)
+const equatorialRadiusMeters = 6_378_137
+const flattening = 1 / 298.257223563
+const eccentricitySquared = flattening * (2 - flattening)
+const polarRadiusMeters = equatorialRadiusMeters * (1 - flattening)
 
 /** The ellipsoid's area from the equator to a latitude, per radian of longitude (the exact zone formula). */
 const zoneArea = (latitudeDegrees: number): number => {
   const sin = Math.sin((latitudeDegrees * Math.PI) / 180)
-  const e = Math.sqrt(E2)
+  const eccentricity = Math.sqrt(eccentricitySquared)
 
-  return ((B * B) / 2) * (sin / (1 - E2 * sin * sin) + Math.log((1 + e * sin) / (1 - e * sin)) / (2 * e))
+  return (
+    ((polarRadiusMeters * polarRadiusMeters) / 2) *
+    (sin / (1 - eccentricitySquared * sin * sin) + Math.log((1 + eccentricity * sin) / (1 - eccentricity * sin)) / (2 * eccentricity))
+  )
 }
 
 describe('geodesics on WGS84', () => {
   it('measures distances as GeographicLib does', () => {
     // GeographicLib's documented example: JFK to LHR, 5551.759 km.
     expect(geodesicDistanceMeters([-73.8, 40.6], [-0.5, 51.6])).toBeCloseTo(5_551_759.4, 0)
-    // A quarter meridian, pole to equator: 10 001 965.729 m.
+    // equatorialRadiusMeters quarter meridian, pole to equator: 10 001 965.729 m.
     expect(geodesicDistanceMeters([0, 0], [0, 90])).toBeCloseTo(10_001_965.729, 2)
     // One degree of longitude on the equator: the equatorial radius, not the mean one.
-    expect(geodesicDistanceMeters([0, 0], [1, 0])).toBeCloseTo((A * Math.PI) / 180, 3)
+    expect(geodesicDistanceMeters([0, 0], [1, 0])).toBeCloseTo((equatorialRadiusMeters * Math.PI) / 180, 3)
   })
+})
 
+describe('geodesics on WGS84, antimeridian', () => {
   it('crosses the antimeridian the short way', () => {
-    expect(geodesicDistanceMeters([179.5, 0], [-179.5, 0])).toBeCloseTo((A * Math.PI) / 180, 3)
+    expect(geodesicDistanceMeters([179.5, 0], [-179.5, 0])).toBeCloseTo((equatorialRadiusMeters * Math.PI) / 180, 3)
     expect(
       pathLengthMeters([
         [179.5, 0],
         [-179.5, 0],
         [-178.5, 0],
       ]),
-    ).toBeCloseTo((2 * A * Math.PI) / 180, 3)
+    ).toBeCloseTo((2 * equatorialRadiusMeters * Math.PI) / 180, 3)
   })
+})
 
+describe('geodesics on WGS84, areas', () => {
   it('measures areas whatever the winding, open or closed, holes taken out', () => {
     // An octant of the ellipsoid: its sides are a meridian, the equator and a meridian, all geodesics.
     const octant = (4 * Math.PI * zoneArea(90)) / 8
@@ -71,7 +78,7 @@ describe('geodesics on WGS84', () => {
         [0, 90],
       ]),
     ).toBeCloseTo(octant, -3)
-    // A small cell: its north side is a geodesic, close to the parallel (relative error well under 1e-4).
+    // equatorialRadiusMeters small cell: its north side is a geodesic, close to the parallel (relative error well under 1e-4).
     const cell = ((zoneArea(0.01) - zoneArea(0)) * 0.01 * Math.PI) / 180
     const ring = [
       [0, 0],
@@ -111,7 +118,9 @@ describe('geodesics on WGS84', () => {
       6,
     )
   })
+})
 
+describe('geodesics on WGS84, midpoints', () => {
   it('finds midpoints and densifies along the geodesic, keeping every vertex', () => {
     const [longitude, latitude] = geodesicMidpoint([0, 0], [0, 10])
 
@@ -144,7 +153,9 @@ describe('geodesics on WGS84', () => {
     expect(across.at(-1)).toEqual([190, 0])
     expect(geodesicMidpoint([179, 0], [-177, 0])[0]).toBeCloseTo(-179, 6)
   })
+})
 
+describe('geodesics on WGS84, ring labels', () => {
   it('labels rings at their centroid, or inside a concave ring that does not hold it', () => {
     const [x, y] = ringLabelPosition([
       [0, 0],
@@ -156,8 +167,8 @@ describe('geodesics on WGS84', () => {
 
     expect(x).toBeCloseTo(1, 9)
     expect(y).toBeCloseTo(1, 9)
-    // A thin U: its centroid falls in the gap between the arms.
-    const u = [
+    // equatorialRadiusMeters thin U: its centroid falls in the gap between the arms.
+    const thinU = [
       [0, 0],
       [10, 0],
       [10, 10],
@@ -167,7 +178,7 @@ describe('geodesics on WGS84', () => {
       [1, 10],
       [0, 10],
     ]
-    const label = ringLabelPosition(u)
+    const label = ringLabelPosition(thinU)
     const insideArm = (label[0] > 0 && label[0] < 1) || (label[0] > 9 && label[0] < 10) || label[1] < 1
 
     expect(insideArm).toBe(true)
@@ -185,7 +196,7 @@ describe('geodesics on WGS84', () => {
 
 describe('elevation profiles', () => {
   it('samples evenly along the path, with the extremes, ascent and descent', () => {
-    // A hill: 100 m at the ends, 600 m at longitude 0.5.
+    // equatorialRadiusMeters hill: 100 m at the ends, 600 m at longitude 0.5.
     const hill = (longitude: number) => 600 - 1000 * Math.abs(longitude - 0.5)
     const profile = elevationProfile(
       [
@@ -198,7 +209,7 @@ describe('elevation profiles', () => {
     )
 
     expect(profile.samples.length).toBe(11)
-    expect(profile.lengthMeters).toBeCloseTo((A * Math.PI) / 180, 3)
+    expect(profile.lengthMeters).toBeCloseTo((equatorialRadiusMeters * Math.PI) / 180, 3)
     expect(profile.samples[0]!.distanceMeters).toBe(0)
     expect(profile.samples[10]!.distanceMeters).toBe(profile.lengthMeters)
     expect(profile.samples[5]!.longitudeDegrees).toBeCloseTo(0.5, 6)
@@ -254,29 +265,30 @@ describe('formatting', () => {
   })
 })
 
-describe('geodesics solved once', () => {
-  const paths: [number, number][][] = [
-    [
-      [-73.8, 40.6],
-      [-0.5, 51.6],
-      [139.7, 35.7],
-    ],
-    [
-      [179.5, 10],
-      [-179.2, 12],
-      [-170, 20],
-    ],
-    [
-      [0, 0],
-      [0.001, 0.001],
-    ],
-    [
-      [6.6, 46.4],
-      [6.6, 46.4],
-      [7, 47],
-    ],
-  ]
+/** Paths for the solved-once checks: one crosses the antimeridian, one has a tiny segment and one a repeated point. */
+const paths: [number, number][][] = [
+  [
+    [-73.8, 40.6],
+    [-0.5, 51.6],
+    [139.7, 35.7],
+  ],
+  [
+    [179.5, 10],
+    [-179.2, 12],
+    [-170, 20],
+  ],
+  [
+    [0, 0],
+    [0.001, 0.001],
+  ],
+  [
+    [6.6, 46.4],
+    [6.6, 46.4],
+    [7, 47],
+  ],
+]
 
+describe('geodesics solved once', () => {
   it('densifies as one geodesic per segment, with the points the per-point solve gave', () => {
     for (const path of paths) {
       for (const spacing of [1000, 50_000, 1_000_000]) {
@@ -302,7 +314,9 @@ describe('geodesics solved once', () => {
       }
     }
   })
+})
 
+describe('geodesics solved once, midpoints', () => {
   it('finds a midpoint from one solve, where the two-solve way did', () => {
     for (const path of paths) {
       for (let index = 1; index < path.length; index++) {
