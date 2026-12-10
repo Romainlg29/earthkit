@@ -75,7 +75,9 @@ describe('Compare', () => {
     compare.setPosition(0.2)
     expect(states).toHaveLength(1)
   })
+})
 
+describe('Compare, invalid options and following', () => {
   it('states the fix for invalid options', () => {
     expect(() => new Compare({ orientation: 'diagonal' as never })).toThrow(/orientation must be 'vertical' or 'horizontal'/)
     expect(() => new Compare({ positionFraction: Number.NaN })).toThrow(/positionFraction must be a number from 0 to 1/)
@@ -100,11 +102,11 @@ describe('Compare', () => {
   })
 })
 
-describe('Compare.attachHandle', () => {
-  const pointer = (type: string, init: { clientX?: number; clientY?: number; pointerId?: number }) => {
-    return new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, pointerType: 'touch', ...init })
-  }
+const pointer = (type: string, init: { clientX?: number; clientY?: number; pointerId?: number }) => {
+  return new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, pointerType: 'touch', ...init })
+}
 
+describe('Compare.attachHandle, basics', () => {
   it('makes an accessible slider placed by a CSS property', () => {
     const compare = new Compare({ positionFraction: 0.375 })
     const handle = document.createElement('div')
@@ -132,7 +134,9 @@ describe('Compare.attachHandle', () => {
     new Compare().attachHandle(handle)
     expect(handle.getAttribute('aria-label')).toBe('Before and after')
   })
+})
 
+describe('Compare.attachHandle, dragging', () => {
   it('moves the line by the drag over the canvas, without letting the map see the pointer', () => {
     const compare = new Compare()
 
@@ -187,7 +191,9 @@ describe('Compare.attachHandle', () => {
     compare.attachHandle(handle)
     expect(() => compare.attachHandle(handle)).toThrow(/already a handle/)
   })
+})
 
+describe('Compare.attachHandle, horizontal and pressing', () => {
   it('moves a horizontal line the way the keys point, its value growing upwards', () => {
     const compare = new Compare({ orientation: 'horizontal', positionFraction: 0.5, keyboardStepFraction: 0.1 })
     const handle = document.createElement('div')
@@ -220,7 +226,9 @@ describe('Compare.attachHandle', () => {
     detach()
     expect(handle.style.pointerEvents).toBe('')
   })
+})
 
+describe('Compare.attachHandle, detaching', () => {
   it('ends a drag when the handle is detached during it', () => {
     const compare = new Compare()
 

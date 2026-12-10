@@ -98,7 +98,9 @@ describe('<WeatherProvider>', () => {
     expect(atmosphere.sunOcclusion).toBe(0)
     act(() => root.unmount())
   })
+})
 
+describe('<WeatherProvider>, the sun and the sea', () => {
   it('sets the sun occlusion itself while no cloud layer is mounted, and clears it on unmount', () => {
     const { atmosphere } = setup()
     const root = createRoot(document.createElement('div'))

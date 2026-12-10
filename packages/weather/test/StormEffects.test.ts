@@ -105,7 +105,9 @@ describe('Lightning and LensDroplets', () => {
     expect(lens.inspect().drawing).toBe(false)
     pipeline.dispose()
   })
+})
 
+describe('Lightning and LensDroplets, registration and settings', () => {
   it('reject values out of range, stating the fix', () => {
     expect(() => new Lightning({ flashesPerMinute: 100 })).toThrow(/between 0 \(none\) and 60/)
     expect(() => new LensDroplets({ amount: 2 })).toThrow(/between 0 \(dry\) and 1/)
