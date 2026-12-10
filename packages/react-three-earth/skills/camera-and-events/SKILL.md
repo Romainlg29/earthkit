@@ -248,7 +248,7 @@ export function App() {
 }
 ```
 
-`initialView` is read once, at mount. The hash is MapLibre's `#zoom/latitude/longitude/bearing/pitch`, with
+`initialView` is read once, at mount (changing it later warns in development: remount `<Earth>` with a `key` to start from a new one). The hash is MapLibre's `#zoom/latitude/longitude/bearing/pitch`, with
 MapLibre's pitch (0 looks down), so links work in both.
 
 ### Limit zoom, tilt and area

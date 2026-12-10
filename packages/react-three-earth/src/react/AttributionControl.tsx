@@ -1,8 +1,9 @@
-import { useLayoutEffect, useMemo, type CSSProperties } from 'react'
+import { useLayoutEffect, type CSSProperties } from 'react'
 
 import { AttributionControl as AttributionControlImpl, type AttributionControlOptions, type AttributionControlState } from '../controls/AttributionControl.js'
 import { buttonProps, Controls, localeKey, useControlsContainer, useControlState, type ControlButtonProps } from './controls.js'
 import { useEarth } from './context.js'
+import { useInstance } from './useInstance.js'
 
 export interface UseAttributionControlOptions extends Omit<AttributionControlOptions, 'earth' | 'container'> {
   /** The element whose width decides the automatic compact mode. Default: the element around the canvas. */
@@ -26,8 +27,7 @@ export function useAttributionControl(options: UseAttributionControlOptions = {}
   const earth = useEarth()
   const { container, compact, customAttribution, locale } = options
   const parent = useControlsContainer(container) ?? undefined
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const control = useMemo(() => new AttributionControlImpl({ earth, container: parent, compact, customAttribution, locale }), [earth, parent, localeKey(locale)])
+  const control = useInstance(() => new AttributionControlImpl({ earth, container: parent, compact, customAttribution, locale }), [earth, parent, localeKey(locale)])
   const customKey = typeof customAttribution === 'string' ? customAttribution : customAttribution?.join('\0')
   // Applied without rebuilding, so the user's expanded state stays
   useLayoutEffect(() => control.setCompact(compact), [control, compact])

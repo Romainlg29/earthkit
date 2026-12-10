@@ -1,5 +1,5 @@
 import { FiberProvider } from 'its-fine'
-import { use, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, type ReactNode, type Ref } from 'react'
+import { use, useEffect, useImperativeHandle, useLayoutEffect, useRef, type ReactNode, type Ref } from 'react'
 
 import type { MarkerHeight } from '../core/Marker.js'
 import type { ScreenAnchor, ScreenOffset } from '../core/markerLayout.js'
@@ -7,6 +7,7 @@ import { Popup as PopupImpl } from '../core/Popup.js'
 import { MarkerContext, useEarth, useElementClassName } from './context.js'
 import { useControlsContainer } from './controls.js'
 import { useDomRoot } from './domRoot.js'
+import { useInstance } from './useInstance.js'
 
 export interface PopupProps {
   /** Where the popup points, outside a `<Marker>`. Leave out with `trackPointer`. */
@@ -93,7 +94,7 @@ function PopupContent({
   const earth = useEarth()
   const marker = use(MarkerContext)
   const parent = useControlsContainer(container)
-  const popup = useMemo(() => new PopupImpl({ closeButton }), [closeButton])
+  const popup = useInstance(() => new PopupImpl({ closeButton }), [closeButton])
   useImperativeHandle(ref, () => popup, [popup])
   // True while this component closes the popup itself (its `open` prop, unmounting): not the user, so no
   // `onClose`. Declared first, so on unmount it is set before the cleanups below close the popup.

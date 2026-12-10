@@ -10,7 +10,7 @@ import type { ElevationProfile, ElevationProfileOptions } from '../profile.js'
  * anywhere, inside or outside `<Earth>`: install the measure with `<Earth plugins={[measure]}>` or `usePlugin(measure)`.
  *
  * ```tsx
- * const measure = useMemo(() => new Measure(), [])
+ * const measure = useInstance(() => new Measure(), [])
  * const live = useMeasureState(measure, state => state.live)
  * ```
  */
