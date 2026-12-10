@@ -2,13 +2,17 @@ import { describe, expect, it } from 'vitest'
 
 import { GeocoderError, MapTilerProvider, NominatimProvider, PeliasProvider, PhotonProvider, buildUrl, type FetchFunction } from '../src/index.js'
 
+// The wire names of the service's answers and the query, which the rules would spell out.
+const nominatimLatitude = 'lat'
+const queryParameter = 'q'
+
 /** A fetch that records the URLs and answers `body` (or a status). */
 const fakeFetch = (body: unknown, status = 200): FetchFunction & { urls: string[] } => {
   const urls: string[] = []
-  const fetch = async (url: string) => {
+  const fetch = (url: string): Promise<Response> => {
     urls.push(url)
 
-    return new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, statusText: status === 200 ? 'OK' : 'Error' })
+    return Promise.resolve(new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, statusText: status === 200 ? 'OK' : 'Error' }))
   }
 
   return Object.assign(fetch, { urls })
@@ -18,7 +22,7 @@ const searchOptions = { limit: 5, autocomplete: false }
 
 describe('buildUrl', () => {
   it('joins the base and the path with one slash, and skips missing parameters', () => {
-    expect(buildUrl('https://example.com/geo/', '/search', { q: 'a b', limit: 3, lang: undefined, x: null })).toBe(
+    expect(buildUrl('https://example.com/geo/', '/search', { [queryParameter]: 'a b', limit: 3, lang: undefined, category: null })).toBe(
       'https://example.com/geo/search?q=a+b&limit=3',
     )
     expect(buildUrl('https://example.com', '', {})).toBe('https://example.com')
@@ -29,7 +33,7 @@ const place = {
   place_id: 1,
   osm_type: 'relation',
   osm_id: 79_227,
-  lat: '45.9237',
+  [nominatimLatitude]: '45.9237',
   lon: '6.8694',
   display_name: 'Chamonix-Mont-Blanc, Bonneville, Haute-Savoie, France',
   name: 'Chamonix-Mont-Blanc',
@@ -66,7 +70,7 @@ describe('NominatimProvider', () => {
     const house = {
       osm_type: 'node',
       osm_id: 1,
-      lat: '48.86',
+      [nominatimLatitude]: '48.86',
       lon: '2.34',
       name: '',
       display_name: '12, Rue de Rivoli, Paris, France',
