@@ -52,7 +52,7 @@ The app renders the search box from the state, and `useGeocoder` hands it the pr
 
 ```tsx
 import { Canvas } from '@react-three/fiber'
-import { Earth, EarthControls, QuantizedMeshSource, Terrain } from '@earthkit/globe/react'
+import { Earth, EarthControls, QuantizedMeshSource, Terrain, useInstance } from '@earthkit/globe/react'
 import { Geocoder, PhotonProvider } from '@earthkit/geocoder'
 import { useGeocoder } from '@earthkit/geocoder/react'
 import { useMemo } from 'react'
@@ -76,7 +76,7 @@ function SearchBox({ geocoder }: { geocoder: Geocoder }) {
 
 export function App() {
   // Once: a new Geocoder every render would reinstall the plugin and drop its state.
-  const geocoder = useMemo(() => new Geocoder({ provider: new PhotonProvider({ url: 'https://photon.komoot.io' }), marker: true }), [])
+  const geocoder = useInstance(() => new Geocoder({ provider: new PhotonProvider({ url: 'https://photon.komoot.io' }), marker: true }), [])
   const plugins = useMemo(() => [geocoder], [geocoder])
   return (
     <>

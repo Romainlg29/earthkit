@@ -49,7 +49,7 @@ rebuild, no extra draw, so a drag holds 60 fps on a phone. Two `Earth`s would lo
 ```tsx
 import { Compare } from '@earthkit/compare'
 import { useCompareHandle, useCompareImagery } from '@earthkit/compare/react'
-import { Earth, Imagery, MapStyleSource, QuantizedMeshSource, RasterTileSource, Terrain } from '@earthkit/globe/react'
+import { Earth, Imagery, MapStyleSource, QuantizedMeshSource, RasterTileSource, Terrain, useInstance } from '@earthkit/globe/react'
 import { Canvas } from '@react-three/fiber'
 import { useMemo } from 'react'
 
@@ -59,7 +59,7 @@ function Handle({ compare }: { compare: Compare }) {
 }
 
 export function BeforeAfter() {
-  const compare = useMemo(() => new Compare({ orientation: 'vertical' }), [])
+  const compare = useInstance(() => new Compare({ orientation: 'vertical' }), [])
   const plugins = useMemo(() => [compare], [compare])
   const streetsRef = useCompareImagery(compare, 'before')
   const satelliteRef = useCompareImagery(compare, 'after')

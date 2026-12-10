@@ -1,7 +1,7 @@
 import { Geocoder, PhotonProvider } from '@earthkit/geocoder'
 import { useGeocoder } from '@earthkit/geocoder/react'
 import { prefersWebGLBackend } from '@earthkit/globe'
-import { Atmosphere, AttributionControl, Controls, Earth, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain } from '@earthkit/globe/react'
+import { Atmosphere, AttributionControl, Controls, Earth, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, useInstance } from '@earthkit/globe/react'
 import { Canvas } from '@react-three/fiber'
 import { useMemo } from 'react'
 
@@ -26,7 +26,7 @@ function SearchBox({ geocoder }: { geocoder: Geocoder }) {
 /** Search as you type with Photon (OpenStreetMap data); picking a place flies there and pins it. */
 export default function SearchPlaces() {
   // Once: a new Geocoder every render would reinstall the plugin and drop its state
-  const geocoder = useMemo(() => new Geocoder({ provider: new PhotonProvider({ url: 'https://photon.komoot.io' }), marker: true }), [])
+  const geocoder = useInstance(() => new Geocoder({ provider: new PhotonProvider({ url: 'https://photon.komoot.io' }), marker: true }), [])
   const plugins = useMemo(() => [geocoder], [geocoder])
   return (
     <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>

@@ -1,11 +1,12 @@
 import { useFrame, useThree } from '@react-three/fiber/extension'
-import { useLayoutEffect, useState } from 'react'
+import { useLayoutEffect } from 'react'
 
 import type { CameraController } from '../core/CameraController.js'
 import { EarthViewControls } from '../core/EarthViewControls.js'
 import { DEFAULT_COOPERATIVE_GESTURES_LOCALE, type CooperativeGesturesOptions } from '../core/CooperativeGestures.js'
 import { DEFAULT_KEYBOARD_OPTIONS, type KeyboardControlsOptions } from '../core/KeyboardControls.js'
 import { useEarth, usePointerElement } from './context.js'
+import { useInstance } from './useInstance.js'
 
 export interface EarthControlsProps {
   /** Smooth the camera's motion after the pointer lets go. Default: true. */
@@ -47,7 +48,7 @@ export function EarthControls({ enableDamping = true, maximumFlatMapTiltDegrees 
   const earth = useEarth()
   const camera = useThree(state => state.camera)
   const domElement = usePointerElement()
-  const [controls] = useState(() => new EarthViewControls<CameraController, CameraController>(earth, { globe, flatMap }))
+  const controls = useInstance(() => new EarthViewControls<CameraController, CameraController>(earth, { globe, flatMap }), [earth])
 
   useLayoutEffect(() => {
     controls.setCamera(camera)
@@ -94,8 +95,6 @@ export function EarthControls({ enableDamping = true, maximumFlatMapTiltDegrees 
     cooperative.hintDurationSeconds = hintDurationSeconds
     cooperative.enabled = cooperativeEnabled
   }, [controls, cooperativeEnabled, wheel, wheelApple, touch, hintDurationSeconds])
-
-  useLayoutEffect(() => () => controls.dispose(), [controls])
 
   // Before the Earth updates tiles, so tiles are chosen for this frame's camera.
   useFrame(({ delta }) => controls.update(delta), { id: 'earth:controls', phase: 'update', before: 'earth:update' })

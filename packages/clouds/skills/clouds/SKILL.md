@@ -292,7 +292,7 @@ export function Wrong() {
 }
 ```
 
-Use `<Clouds>` from `@earthkit/clouds/react`, or create the plugin once (`useState(() => new Clouds())`).
+Use `<Clouds>` from `@earthkit/clouds/react`, or create the plugin once (`useInstance(() => new Clouds(), [])`).
 
 ### MEDIUM: Expecting lit clouds without the atmosphere
 

@@ -9,6 +9,8 @@ import type { EarthPlugin } from '../plugins/plugin.js'
 import type { ViewMode } from '../view/ViewMorph.js'
 import { EarthContext, usePointerElement } from './context.js'
 import { RenderPipelineClaimContext, RenderPipelineHost } from './RenderPipeline.js'
+import { useWarnWhenInitialPropChanges } from './initialProps.js'
+import { useInstance } from './useInstance.js'
 
 export interface EarthProps {
   /** Drives the sun, moon and stars. Default: now, fixed at mount. */
@@ -22,8 +24,8 @@ export interface EarthProps {
   /** Length of the globe-to-map transition, in which the map unrolls off the globe. Default: 1.8. */
   viewTransitionSeconds?: number
   /**
-   * Where the camera starts, applied on the first frame (`earth.camera.jumpTo`). Read once at mount; move
-   * the camera afterwards with `useEarthCamera()`. Default: the first map style's root `center`, `zoom`, `bearing`
+   * Where the camera starts, applied on the first frame (`earth.camera.jumpTo`). Read once at mount (a change warns in development; remount
+   * with a `key` to start from a new one); move the camera afterwards with `useEarthCamera()`. Default: the first map style's root `center`, `zoom`, `bearing`
    * and `pitch` when it loads, if nothing moved the camera before; otherwise the camera stays where it is.
    * @example <Earth initialView={{ longitudeDegrees: 2.35, latitudeDegrees: 48.86, zoom: 11, pitchDegrees: -60 }}>
    */
@@ -72,7 +74,8 @@ export function Earth({ date, view, viewTransitionSeconds, initialView, cameraLi
   const invalidate = useThree(state => state.invalidate)
   const domElement = usePointerElement()
   const canvas = useThree(state => state.renderer.domElement) as HTMLElement
-  const [earth] = useState(() => new EarthImpl({ date, view, initialView, cameraLimits, defaultOverlayStyles }))
+  const earth = useInstance(() => new EarthImpl({ date, view, initialView, cameraLimits, defaultOverlayStyles }), [])
+  useWarnWhenInitialPropChanges('Earth', 'initialView', initialView)
 
   useLayoutEffect(() => {
     earth.connect(renderer)
@@ -141,8 +144,6 @@ export function Earth({ date, view, viewTransitionSeconds, initialView, cameraLi
     },
     [earth],
   )
-
-  useLayoutEffect(() => () => earth.dispose(), [earth])
 
   // Without an <Atmosphere> (or another claimant) in charge of the render pipeline, render passes still need
   // one: host it here, only while passes are registered (otherwise R3F renders the scene directly, as before).

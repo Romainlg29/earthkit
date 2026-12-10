@@ -1,9 +1,10 @@
-import { useImperativeHandle, useLayoutEffect, useState, type ReactNode, type Ref } from 'react'
+import { useLayoutEffect, useState, type ReactNode, type Ref } from 'react'
 
 import { Imagery as ImageryImpl } from '../core/Imagery.js'
 import type { ScreenClip } from '../core/screenClip.js'
 import type { ImagerySource } from '../core/sources.js'
 import { ImagerySourceContext, useEarth, useSourceRegistry } from './context.js'
+import { useSourcedLayer } from './useSourcedLayer.js'
 
 export interface ImageryProps {
   /** 0 to 1. Changing it costs nothing: no reload, no shader rebuild. Default: 1. */
@@ -29,36 +30,47 @@ export function Imagery({ opacity = 1, screenClip = null, ref, children }: Image
   const earth = useEarth()
   const [sources, setSources] = useState<ImagerySource[]>([])
   const registry = useSourceRegistry(setSources)
-  const [imagery, setImagery] = useState<ImageryImpl | null>(null)
-
-  useLayoutEffect(() => {
-    if (sources.length === 0) return
-    const next = new ImageryImpl({ sources, opacity })
-    earth.addImagery(next)
-    setImagery(next)
-    return () => {
-      earth.removeImagery(next)
-      next.dispose()
-      setImagery(null)
-    }
-    // opacity is applied below without rebuilding the layer
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [earth, sources])
-
-  useLayoutEffect(() => {
-    if (imagery !== null) imagery.opacity = opacity
-  }, [imagery, opacity])
-
   // By value: an inline object does not reset the clip on every render, nor undo one set through `ref`.
   const screenClipSide = screenClip?.side ?? null
   const screenClipPosition = screenClip?.positionFraction ?? null
-  useLayoutEffect(() => {
-    if (imagery === null) return
-    imagery.screenClip = screenClipSide === null ? null : { side: screenClipSide, positionFraction: screenClipPosition! }
+  const applyScreenClip = (layer: ImageryImpl) => {
+    layer.screenClip = screenClipSide === null ? null : { side: screenClipSide, positionFraction: screenClipPosition! }
     earth.requestFrame()
-  }, [earth, imagery, screenClipSide, screenClipPosition])
+  }
 
-  useImperativeHandle<ImageryImpl | null, ImageryImpl | null>(ref, () => imagery, [imagery])
+  // opacity is applied below without rebuilding the layer
+  const built = useSourcedLayer(registry, sources, [earth], sources => {
+    const next = new ImageryImpl({ sources: [...sources], opacity })
+    earth.addImagery(next)
+    applyScreenClip(next)
+    return {
+      layer: next,
+      release() {
+        earth.removeImagery(next)
+        next.dispose()
+      },
+    }
+  })
+
+  useLayoutEffect(() => {
+    if (built.current !== null) built.current.layer.opacity = opacity
+  }, [built, opacity])
+
+  useLayoutEffect(() => {
+    if (built.current !== null) applyScreenClip(built.current.layer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [built, earth, screenClipSide, screenClipPosition])
+
+  // After a rebuild the sources state catches up one render later: hand the new layer to the ref then.
+  useLayoutEffect(() => {
+    const layer = built.current?.layer ?? null
+    if (typeof ref === 'function') ref(layer)
+    else if (ref) ref.current = layer
+    return () => {
+      if (typeof ref === 'function') ref(null)
+      else if (ref) ref.current = null
+    }
+  }, [built, ref, sources])
 
   return <ImagerySourceContext value={registry}>{children}</ImagerySourceContext>
 }

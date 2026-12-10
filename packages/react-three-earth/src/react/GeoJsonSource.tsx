@@ -1,8 +1,9 @@
-import { use, useImperativeHandle, useLayoutEffect, useMemo, useState, type ReactNode, type Ref } from 'react'
+import { use, useImperativeHandle, useLayoutEffect, useState, type ReactNode, type Ref } from 'react'
 
 import type { MapStyleSource } from '../core/sources.js'
 import { GeoJsonSource as GeoJsonSourceImpl, type GeoJsonSourceOptions } from '../vector/GeoJsonSource.js'
 import { GeoJsonSourceContext, MapStyleSourceContext } from './context.js'
+import { useInstance } from './useInstance.js'
 
 export interface GeoJsonSourceProps extends GeoJsonSourceOptions {
   /** Receives the vanilla `GeoJsonSource`: `updateData` (changes by id) and the cluster queries. */
@@ -25,8 +26,7 @@ export interface GeoJsonSourceProps extends GeoJsonSourceOptions {
 export function GeoJsonSource({ ref, children, ...options }: GeoJsonSourceProps) {
   const mapStyleSource = use(MapStyleSourceContext)
   if (mapStyleSource === null) throw new Error('<GeoJsonSource> must sit inside <MapStyleSource>.')
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const source = useMemo(() => new GeoJsonSourceImpl(options), [options.id])
+  const source = useInstance(() => new GeoJsonSourceImpl(options), [options.id])
   // Layers inside mount once the source is in the style, so their `addLayer` finds it.
   const [added, setAdded] = useState<{ source: GeoJsonSourceImpl; host: MapStyleSource } | null>(null)
   const report = (error: unknown) => mapStyleSource.getMapStyle().reportError(error as Error)

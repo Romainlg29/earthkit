@@ -1,7 +1,7 @@
 import { Draw } from '@earthkit/draw'
 import { useDrawState } from '@earthkit/draw/react'
 import { prefersWebGLBackend } from '@earthkit/globe'
-import { Atmosphere, AttributionControl, Controls, Earth, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain } from '@earthkit/globe/react'
+import { Atmosphere, AttributionControl, Controls, Earth, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, useInstance } from '@earthkit/globe/react'
 import { Canvas } from '@react-three/fiber'
 import { useMemo } from 'react'
 
@@ -39,7 +39,7 @@ function Toolbar({ draw }: { draw: Draw }) {
 /** Points, lines, polygons and circles draped on the terrain, then picked and edited. */
 export default function DrawShapes() {
   // Once: a new Draw every render would reinstall the plugin and lose the features
-  const draw = useMemo(() => new Draw({ keyboard: true }), [])
+  const draw = useInstance(() => new Draw({ keyboard: true }), [])
   const plugins = useMemo(() => [draw], [draw])
   return (
     <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>

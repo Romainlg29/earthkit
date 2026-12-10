@@ -57,21 +57,32 @@ export const MapStyleSourceContext = createContext<import('../core/sources.js').
 /** The id of the nearest `<GeoJsonSource>`: the default `source` of the `<StyleLayer>`s inside it. */
 export const GeoJsonSourceContext = createContext<string | null>(null)
 
+/** A registry that also tells a layer component the sources registered so far, before React has rendered them. */
+export interface SourceList<T> extends SourceRegistry<T> {
+  /** The sources in mount order: a new array whenever one is added or removed, the same one otherwise. */
+  current(): readonly T[]
+}
+
 /** A registry whose `onChange` receives the sources in mount order. */
-export function useSourceRegistry<T>(onChange: (sources: T[]) => void): SourceRegistry<T> {
+export function useSourceRegistry<T>(onChange: (sources: T[]) => void): SourceList<T> {
   const callback = useRef(onChange)
   useLayoutEffect(() => {
     callback.current = onChange
   })
   return useMemo(() => {
-    const sources: T[] = []
+    let sources: readonly T[] = []
+    const change = (next: T[]) => {
+      sources = next
+      callback.current([...next])
+    }
     return {
+      current: () => sources,
       register(source: T) {
-        sources.push(source)
-        callback.current([...sources])
+        change([...sources, source])
         return () => {
-          sources.splice(sources.indexOf(source), 1)
-          callback.current([...sources])
+          const remaining = [...sources]
+          remaining.splice(remaining.indexOf(source), 1)
+          change(remaining)
         }
       },
     }
