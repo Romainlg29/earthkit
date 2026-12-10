@@ -62,7 +62,7 @@ export const keyboardAction = (press: KeyPress, steps: Required<Omit<KeyboardCon
   }
 }
 
-/** True for elements that take typing of their own (a form field in a popup), where keys must not move the map. */
+/** True for elements that take typing of their own (a form field in an anchored element), where keys must not move the map. */
 export const isEditableTarget = (target: EventTarget | null): boolean => {
   const element = target as (HTMLElement & { isContentEditable?: boolean }) | null
   if (element === null || typeof element.tagName !== 'string') return false
@@ -81,7 +81,19 @@ const easeOut = (time: number) => time * (2 - time)
  * the camera is. Keys typed into a form field inside the map are left alone. `EarthViewControls` owns one.
  */
 export class KeyboardControls {
-  enabled = true
+  /** Called after `enabled` changed: `EarthViewControls` mirrors it into the controls store. */
+  onEnabledChange: (() => void) | null = null
+  protected isEnabled = true
+
+  get enabled(): boolean {
+    return this.isEnabled
+  }
+
+  set enabled(value: boolean) {
+    if (value === this.isEnabled) return
+    this.isEnabled = value
+    this.onEnabledChange?.()
+  }
   panStepPixels: number
   zoomStep: number
   rotateStepDegrees: number

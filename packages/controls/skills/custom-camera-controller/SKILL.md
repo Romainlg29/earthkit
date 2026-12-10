@@ -53,14 +53,14 @@ pnpm add @earthkit/controls
 ```tsx
 import { FlyController } from '@earthkit/controls'
 import { useCameraController } from '@earthkit/controls/react'
-import { Earth, EarthProvider, EarthControls } from '@earthkit/globe/react'
+import { Earth, EarthProvider, EarthControls, EarthControlsBoxZoom } from '@earthkit/globe/react'
 import { Canvas } from '@react-three/fiber'
 
 function Drone() {
   // Made once for this <Earth>; <EarthControls> disposes it.
   const fly = useCameraController(earth => new FlyController(earth))
-  // The arrows of the default keyboard would fly the camera too: off.
-  return <EarthControls globe={fly} keyboard={false} />
+  // No keyboard part: the arrows of the default keyboard would fly the camera too.
+  return <EarthControls globe={fly}><EarthControlsBoxZoom /></EarthControls>
 }
 
 export function App() {
@@ -138,7 +138,7 @@ The target function is read every frame; returning null holds the camera. After 
 
 ```tsx
 import { FlyController, OrbitTargetController } from '@earthkit/controls'
-import { EarthControls, useEarth } from '@earthkit/globe/react'
+import { EarthControls, EarthControlsBoxZoom, EarthControlsDefaults, useEarth } from '@earthkit/globe/react'
 import { useMemo } from 'react'
 
 export function Cameras({ mode }: { mode: 'map' | 'fly' | 'orbit' }) {
@@ -148,7 +148,11 @@ export function Cameras({ mode }: { mode: 'map' | 'fly' | 'orbit' }) {
     if (mode === 'orbit') return new OrbitTargetController(earth, { target: { longitudeDegrees: 6.86, latitudeDegrees: 45.83 } })
     return undefined
   }, [earth, mode])
-  return <EarthControls key={mode} globe={globe} keyboard={mode === 'map'} />
+  return (
+    <EarthControls key={mode} globe={globe}>
+      {mode === 'map' ? <EarthControlsDefaults /> : <EarthControlsBoxZoom />}
+    </EarthControls>
+  )
 }
 ```
 
@@ -190,8 +194,8 @@ surface of your own, extend `PointerCameraController` from `@earthkit/globe` ins
 ## Common Mistakes
 
 - Leaving the default keyboard on with these controllers: its arrows start camera animations of their own, which
-  `OrbitTargetController` undoes each frame and which stop `FlyController`'s momentum. Pass `keyboard={false}` (or
-  `controls.keyboard.enabled = false`).
+  `OrbitTargetController` undoes each frame and which stop `FlyController`'s momentum. Give `<EarthControls>` children that leave out
+  `<EarthControlsKeyboard>` (`<EarthControlsBoxZoom />` alone, say), or set `controls.keyboard.enabled = false`.
 - Expecting keys before the map has focus: the controllers listen on the map's element. Click it, or focus it.
 - Passing a new controller to a mounted `<EarthControls>`: it reads `globe` once. Change `key` to swap.
 - Disposing the controller yourself while `EarthControls` (or `EarthViewControls`) holds it: they dispose it.
@@ -202,5 +206,5 @@ surface of your own, extend `PointerCameraController` from `@earthkit/globe` ins
 ## Completion
 
 - The camera moves with the keys and the mouse once the map is clicked, and stays above the terrain.
-- `keyboard` is off on `<EarthControls>` with the walking and flying controllers.
+- The `EarthControlsKeyboard` part is left out of `<EarthControls>` with the walking and flying controllers.
 - Switching cameras remounts `<EarthControls>` with a new `key`.

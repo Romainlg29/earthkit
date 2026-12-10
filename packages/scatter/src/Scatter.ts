@@ -268,7 +268,7 @@ export interface ScatterOptions extends Partial<ScatterSettings> {
    * 3D Tiles renderer's group. Its visible meshes are walked each frame, and each places its own objects, on the
    * highest of its triangles at each point (roofs as well as the ground between them; walls are too steep for any
    * slope); elevation is measured above the ellipsoid. A mesh that moves (or gets another geometry) is placed again, so
-   * keep surfaces still; a `GeographicAnchor` holds a model in place. Default: none (the terrain).
+   * keep surfaces still; a `Anchor` holds a model in place. Default: none (the terrain).
    */
   surface?: Object3D | null
   /**
@@ -842,7 +842,7 @@ export class Scatter implements EarthPlugin {
    * The placed objects within `radiusMeters` of a point in world coordinates, nearest first, at most `limit`: every
    * object placed on the tiles seen last frame, including those thinned out with distance (they show as the camera nears).
    * Positions are where the objects are drawn (exaggeration included). For a geographic point, convert it with the
-   * earth (`earth.createGeographicAnchor(position).getWorldPosition(target)`, or the terrain's height sampling).
+   * earth (`earth.camera.toScenePosition(position)`, or the terrain's height sampling).
    */
   objectsWithin(center: Vector3, radiusMeters: number, limit = Number.POSITIVE_INFINITY): ScatterObject[] {
     if (!(radiusMeters >= 0)) throw new Error(`Scatter "${this.name}": objectsWithin needs a radius of 0 metres or more, got ${radiusMeters}.`)

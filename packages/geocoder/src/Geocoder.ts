@@ -1,4 +1,4 @@
-import { Marker, type Earth, type FitBoundsOptions, type FlyToOptions, type GeographicBounds, type GeographicPosition, type MarkerOptions } from '@earthkit/globe'
+import { type Earth, type FitBoundsOptions, type FlyToOptions, type GeographicBounds, type GeographicPosition } from '@earthkit/globe'
 import { PLUGIN_API_VERSION, type EarthPlugin, type PluginContext } from '@earthkit/globe/plugin'
 import { EventDispatcher } from 'three'
 
@@ -37,14 +37,6 @@ export interface GeocoderOptions {
   flyTo?: boolean | GeocoderFlyToOptions
   /** The zoom to fly to for a place with no extent (an address, a peak). Default: 16. */
   pointZoom?: number
-  /**
-   * Put a `Marker` on the selected place, removed on `clear` or the next selection: true for the default pin, a
-   * function for marker options of your own (an element, a colour, a popup). Default: false (draw it yourself from
-   * `getState().selected`).
-   */
-  marker?: boolean | ((result: GeocoderResult) => Partial<MarkerOptions>)
-  /** The element markers are measured from (the canvas's parent). Default: the element `<Earth>` listens to. */
-  markerContainer?: HTMLElement | null
   /** Reverse geocode each click on the map (`reverse` event, `getState().reverse`). Default: false. */
   reverseOnClick?: boolean
   /** How many answers (query, provider, language, proximity) to keep, so backspacing or retyping asks nothing. Default: 64. */
@@ -143,7 +135,6 @@ export class Geocoder extends EventDispatcher<GeocoderEventMap> implements Earth
   protected readonly listeners = new Set<GeocoderStateListener>()
   protected state: GeocoderState
   protected earth: Earth | null = null
-  protected marker: Marker | null = null
   protected debounceTimer: ReturnType<typeof setTimeout> | null = null
   /** The running search's requests, aborted when a newer search starts. */
   protected searchController: AbortController | null = null
@@ -182,11 +173,7 @@ export class Geocoder extends EventDispatcher<GeocoderEventMap> implements Earth
         if (position !== null) void this.reverse(position)
       })
     }
-    // Reinstalled (a remount, StrictMode): the selection's marker comes back, once `<Earth>` gave an element.
-    const selected = this.state.selected
-    if (selected !== null && (this.options.markerContainer ?? context.earth.pointerEventsElement) !== null) this.placeMarker(selected)
     context.onDispose(() => {
-      this.removeMarker()
       this.earth = null
     })
   }
@@ -418,7 +405,7 @@ export class Geocoder extends EventDispatcher<GeocoderEventMap> implements Earth
 
   /**
    * Selects a result (an index in the results, or the result itself; default: the picked one): puts its name in the
-   * query, closes the list, moves the camera there (`flyTo`), places the marker (`marker`) and fires `select`.
+   * query, closes the list, moves the camera there (`flyTo`), fires `select`.
    * Returns the result, or null when there is none to select.
    */
   select(target: GeocoderResult | number = this.state.activeIndex): GeocoderResult | null {
@@ -427,7 +414,6 @@ export class Geocoder extends EventDispatcher<GeocoderEventMap> implements Earth
     this.cancelSearch()
     this.setState({ selected: result, query: result.name, open: false, activeIndex: -1, status: this.state.status === 'loading' ? 'success' : this.state.status })
     if (this.options.flyTo !== false) void this.flyTo(result, this.options.flyTo === true ? undefined : this.options.flyTo)
-    this.placeMarker(result)
     this.dispatchEvent({ type: 'select', result })
     return result
   }
@@ -458,41 +444,11 @@ export class Geocoder extends EventDispatcher<GeocoderEventMap> implements Earth
     return moved
   }
 
-  /** Clears the query, the results, the selection and its marker, and fires `clear`. */
+  /** Clears the query, the results, the selection, and fires `clear`. */
   clear(): void {
     this.cancelSearch()
-    this.removeMarker()
     this.setState({ query: '', status: 'idle', results: NO_RESULTS, resultsQuery: '', activeIndex: -1, open: false, selected: null, error: null })
     this.dispatchEvent({ type: 'clear' })
-  }
-
-  // ---- Marker ----
-
-  /** The marker on the selected place, or null. */
-  getMarker(): Marker | null {
-    return this.marker
-  }
-
-  protected placeMarker(result: GeocoderResult): void {
-    const option = this.options.marker
-    const earth = this.earth
-    if (option === undefined || option === false || earth === null) return
-    this.removeMarker()
-    // A canvas cannot hold the marker layer: its parent is the element it fills.
-    const listened = earth.pointerEventsElement
-    const container = this.options.markerContainer ?? (listened?.tagName === 'CANVAS' ? listened.parentElement : listened)
-    if (container === null) {
-      console.warn('Geocoder: no element to put the marker in; pass `markerContainer` (the canvas\'s parent), or call `earth.attachPointerEvents` (`<Earth>` does).')
-      return
-    }
-    const custom = typeof option === 'function' ? option(result) : {}
-    this.marker = new Marker({ label: result.name, ...custom, longitudeDegrees: result.longitudeDegrees, latitudeDegrees: result.latitudeDegrees }).addTo(earth, container)
-    earth.requestFrame()
-  }
-
-  protected removeMarker(): void {
-    this.marker?.dispose()
-    this.marker = null
   }
 
   // ---- Reverse geocoding ----

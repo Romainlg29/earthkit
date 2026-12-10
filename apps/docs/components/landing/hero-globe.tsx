@@ -4,7 +4,7 @@ import { AtmosphereParameters } from '@earthkit/globe/atmosphere'
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
 import { toCartesian } from '@earthkit/globe'
 import { Clouds } from '@earthkit/clouds/react'
-import { Atmosphere, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, useAtmosphere, useEarth, RenderPipeline } from '@earthkit/globe/react'
+import { Atmosphere, Earth, EarthProvider, EarthControls, EarthControlsBoxZoom, EarthControlsDoubleClickZoom, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, useAtmosphere, useEarth, RenderPipeline } from '@earthkit/globe/react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useRef, useState } from 'react'
 import { MathUtils, Vector3 } from 'three'
@@ -134,7 +134,10 @@ export default function HeroGlobe({ onReady }: { onReady: () => void }) {
             </Atmosphere>
           </RenderPipeline>
           {/* The landing page does not scroll: the wheel and one finger move the globe directly */}
-          <EarthControls keyboard={false} label="The Earth at dawn" />
+          <EarthControls label="The Earth at dawn">
+            <EarthControlsBoxZoom />
+            <EarthControlsDoubleClickZoom />
+          </EarthControls>
         </Earth>
       </Canvas>
     </EarthProvider>

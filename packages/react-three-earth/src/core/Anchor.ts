@@ -3,9 +3,9 @@ import { MathUtils, Matrix4, Object3D, Quaternion, Vector3 } from 'three'
 
 import type { ViewMorph } from '../view/ViewMorph.js'
 import { mercatorScaleFactor, wrapMercatorXNear } from '../view/webMercator.js'
-import type { GeographicPosition } from './camera.js'
+import type { GeographicTuple } from './geographicTuple.js'
 
-export interface GeographicAnchorOptions {
+export interface AnchorOptions {
   /** Turns the anchor's frame clockwise from north, seen from above. Default: 0 (x east, y north, z up). */
   headingDegrees?: number
 }
@@ -27,20 +27,20 @@ const Z_AXIS = new Vector3(0, 0, 1)
  * the terrain blends each vertex between its globe and flat positions, and the anchor blends its position,
  * rotation and scale the same way every frame.
  *
- * Create it with `earth.createGeographicAnchor(position)`, which keeps it updated, and add it under the
+ * Create it with `earth.createAnchor([longitudeDegrees, latitudeDegrees, heightMeters])`, which keeps it updated, and add it under the
  * earth (`earth.add(anchor)`, or `context.addObject(anchor)` in a plugin). On the flat map it is drawn on the
  * copy of the world nearest the camera.
  */
-export class GeographicAnchor extends Object3D {
-  readonly geographicPosition: Required<GeographicPosition>
+export class Anchor extends Object3D {
+  readonly geographicPosition = { longitudeDegrees: 0, latitudeDegrees: 0, heightMeters: 0 }
   headingDegrees: number
   protected disposed = false
 
-  constructor(position: GeographicPosition, { headingDegrees = 0 }: GeographicAnchorOptions = {}) {
+  constructor(position: GeographicTuple, { headingDegrees = 0 }: AnchorOptions = {}) {
     super()
-    this.name = 'GeographicAnchor'
-    this.geographicPosition = { longitudeDegrees: position.longitudeDegrees, latitudeDegrees: position.latitudeDegrees, heightMeters: position.heightMeters ?? 0 }
+    this.name = 'Anchor'
     this.headingDegrees = headingDegrees
+    this.setPosition(position)
   }
 
   /** Whether `dispose` was called: `Earth` no longer updates it. */
@@ -49,16 +49,16 @@ export class GeographicAnchor extends Object3D {
   }
 
   /** Moves the anchor. It takes effect at the next `update`. */
-  setPosition(position: GeographicPosition, headingDegrees = this.headingDegrees): void {
-    this.geographicPosition.longitudeDegrees = position.longitudeDegrees
-    this.geographicPosition.latitudeDegrees = position.latitudeDegrees
-    this.geographicPosition.heightMeters = position.heightMeters ?? 0
+  setPosition(position: GeographicTuple, headingDegrees = this.headingDegrees): void {
+    this.geographicPosition.longitudeDegrees = position[0]
+    this.geographicPosition.latitudeDegrees = position[1]
+    this.geographicPosition.heightMeters = position[2] ?? 0
     this.headingDegrees = headingDegrees
   }
 
   /**
    * Places the anchor for the view's current morph. `Earth.update` calls it every frame for anchors it
-   * created; call it yourself for an anchor you made with `new GeographicAnchor`.
+   * created; call it yourself for an anchor you made with `new Anchor`.
    */
   update(view: ViewMorph | null): void {
     const { longitudeDegrees, latitudeDegrees, heightMeters } = this.geographicPosition

@@ -76,7 +76,7 @@ const Boat = ({ water, longitudeDegrees, latitudeDegrees, headingDegrees }: Boat
   useFrame(() => {
     const state = buoyancy?.state
     if (boat === null || state === undefined || !state.ready) return
-    boat.anchor.setPosition({ longitudeDegrees, latitudeDegrees, heightMeters: state.heightMeters }, headingDegrees)
+    boat.anchor.setPosition([longitudeDegrees, latitudeDegrees, state.heightMeters], headingDegrees)
     // The hull's frame: x starboard, y forward, z up. Bow up turns about x, starboard up about y (the other way).
     boat.hull.rotation.set(state.pitchRadians, -state.rollRadians, 0)
   })
@@ -85,7 +85,7 @@ const Boat = ({ water, longitudeDegrees, latitudeDegrees, headingDegrees }: Boat
 
 /** A hull, a cabin and a mast, in a frame anchored on the sea (x starboard, y forward, z up). */
 const createBoat = (earth: EarthImpl, longitudeDegrees: number, latitudeDegrees: number) => {
-  const anchor = earth.createGeographicAnchor({ longitudeDegrees, latitudeDegrees, heightMeters: 0 })
+  const anchor = earth.createAnchor([longitudeDegrees, latitudeDegrees, 0])
   const hull = new Group()
   const white = new MeshStandardNodeMaterial({ color: '#f2f0ea', roughness: 0.4 })
   const blue = new MeshStandardNodeMaterial({ color: '#1d3557', roughness: 0.5 })

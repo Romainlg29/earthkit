@@ -11,7 +11,7 @@ plugin.
 
 The scene's frame is Earth-centred, Earth-fixed (ECEF): metres from the centre of the WGS84 ellipsoid, with the axes
 fixed to the planet. Anything you add as a child of `<Earth>` lives in that frame. `toCartesian` and
-`createGeographicAnchor` turn a longitude, latitude and height into a position there.
+`createAnchor` turn a longitude, latitude and height into a position there.
 
 Positions a few thousand kilometres from the origin do not fit a 32-bit float to the centimetre. three's
 `renderer.highPrecision` computes the model-view matrices in 64 bits on the CPU, relative to the camera. `Earth` turns

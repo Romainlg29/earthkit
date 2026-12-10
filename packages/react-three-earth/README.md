@@ -37,8 +37,8 @@ JSON.
   relief, and `queryRenderedFeatures` with layer events.
 - **Globe and flat map**: a flat 2D Web Mercator map like MapLibre's, a transition between globe and map, and MapLibre's
   camera API (`jumpTo`, `easeTo`, `flyTo`, `fitBounds`) with headless map controls.
-- **Markers and popups**: HTML pins and popups on the globe and the flat map, like MapLibre's, that sit on the terrain,
-  hide behind the horizon and fade behind ridges.
+- **Anchors**: your own HTML, or three.js children, at a place on the globe and the flat map, unstyled; they sit on the
+  terrain, hide behind the horizon and fade behind ridges.
 - **React and vanilla are equal**: every component has a three.js class of the same name.
 - **Agent-first**: [skills](#agent-skills) shipped in the package, JSON `inspect()`, errors that say the fix.
 
@@ -158,9 +158,9 @@ renderer.setAnimationLoop(() => {
 | `<Imagery opacity>` | `new Imagery({ sources, opacity })` | a raster layer; layers stack |
 | `<RasterTileSource url levels tileDimensionPixels projection attribution>` | `new RasterTileSource({ … })` | XYZ raster tiles |
 | `<Atmosphere exposure parameters>` | `new Atmosphere({ parameters })`, `install`, `createAerialPerspective` | sky, sun, haze |
-| `<EarthControls enableDamping globe flatMap>` | `new EarthViewControls(earth, { globe, flatMap })`, `GlobeController`, `FlatMapController`, `PointerCameraController` | pan, zoom, turn; bring your own `CameraController` |
+| `<EarthControls enableDamping globe flatMap>` with `EarthControlsKeyboard`, `EarthControlsBoxZoom`, `EarthControlsDoubleClickZoom`, `EarthControlsCooperativeGestures` inside; `useEarthControls(selector)` | `new EarthViewControls(earth, { globe, flatMap })`, `GlobeController`, `FlatMapController`, `PointerCameraController` | pan, zoom, turn; bring your own `CameraController` |
 | `<AttributionControl className compact customAttribution>`, `useAttributionControl()` | `new AttributionControl({ earth, container, compact })` (`getState`, `subscribe`), `appendAttribution`, `earth.getAttributions()` | credit line, unstyled, compact on small screens |
-| `<Marker longitudeDegrees latitudeDegrees draggable>`, `<Popup>` | `new Marker({ … })`, `new Popup({ … })`, `marker.addTo(earth, container)` | HTML pinned to a place; popups open on click |
+| `<AnchorHtml position>`, `<Anchor position>`, `useAnchorDrag()` | `new AnchorHtml({ element, position })`, `anchorHtml.addTo(earth, container)`, `earth.createAnchor(position)` | your HTML or three.js objects at a place; unstyled, drag with a hook |
 | `useEarth`, `useEarthView`, `useEarthFrame`, `useStore` | | hooks, read with selectors |
 | | `setCameraView`, `toCartesian`, `AtmosphereParameters` | helpers |
 
@@ -199,7 +199,7 @@ npx @tanstack/intent@latest load @earthkit/globe#getting-started
 | `getting-started` | building a globe from scratch, in React or vanilla |
 | `coordinates-and-units` | placing objects or the camera at a longitude, latitude and height |
 | `camera-and-events` | MapLibre-style centre and zoom, `jumpTo`, bounds, project / unproject, `load` / `idle` / `move` events |
-| `markers-and-popups` | HTML pins and labels at a place, popups on click, draggable markers, tooltips, terrain and horizon occlusion |
+| `anchors` | HTML and three.js children at a place, popups the app draws, draggable pins, terrain and horizon occlusion |
 | `terrain-and-imagery-sources` | choosing terrain (quantized-mesh, raster-dem) and imagery providers, stacking layers, custom sources |
 | `map-styles` | MapLibre vector styles and PMTiles with `MapStyleSource`, GeoJSON and clusters with `GeoJsonSource`, redrawing changed tiles with `invalidate` |
 | `atmosphere-and-sun` | sky, time of day, exposure, haze, custom post-processing |

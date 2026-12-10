@@ -378,15 +378,15 @@ both sides of the stern) and fit a plane for its height, pitch and roll:
 import type { Water as WaterImpl } from '@earthkit/water'
 import { useWaveProbe } from '@earthkit/water/react'
 import { useFrame } from '@react-three/fiber'
-import type { GeographicAnchor } from '@earthkit/globe'
+import type { Anchor } from '@earthkit/globe'
 
-export function useFloat(water: WaterImpl | null, anchor: GeographicAnchor, longitudeDegrees: number, latitudeDegrees: number) {
+export function useFloat(water: WaterImpl | null, anchor: Anchor, longitudeDegrees: number, latitudeDegrees: number) {
   const probe = useWaveProbe(water, [{ longitudeDegrees, latitudeDegrees }])
   useFrame(() => {
     const sample = probe?.samples[0]
     if (sample === undefined || !sample.ready) return
     // heightMeters is above the ellipsoid; normal is east-north-up, as the anchor's frame.
-    anchor.setPosition({ longitudeDegrees, latitudeDegrees, heightMeters: sample.heightMeters })
+    anchor.setPosition([longitudeDegrees, latitudeDegrees, sample.heightMeters])
   })
 }
 ```
@@ -397,19 +397,19 @@ samples its four corners from `lengthMeters`, `beamMeters` and `headingDegrees`,
 for a heavier boat) so it rides the swell rather than every ripple. `draftMeters` sinks it to its waterline.
 
 ```tsx
-import type { GeographicAnchor } from '@earthkit/globe'
+import type { Anchor } from '@earthkit/globe'
 import type { Water as WaterImpl } from '@earthkit/water'
 import { useWaveBuoyancy } from '@earthkit/water/react'
 import { useFrame } from '@react-three/fiber'
 import type { Object3D } from 'three'
 
-export function useBoat(water: WaterImpl | null, anchor: GeographicAnchor, hull: Object3D) {
+export function useBoat(water: WaterImpl | null, anchor: Anchor, hull: Object3D) {
   const shape = { longitudeDegrees: 0.19, latitudeDegrees: 49.71, headingDegrees: 90, lengthMeters: 11, beamMeters: 3.6 }
   const buoyancy = useWaveBuoyancy(water, shape, { draftMeters: 0.4 })
   useFrame(() => {
     const state = buoyancy?.state
     if (state === undefined || !state.ready) return
-    anchor.setPosition({ ...shape, heightMeters: state.heightMeters }, shape.headingDegrees)
+    anchor.setPosition([shape.longitudeDegrees, shape.latitudeDegrees, state.heightMeters], shape.headingDegrees)
     // In the anchor's frame turned to the heading: x starboard, y forward, z up.
     hull.rotation.set(state.pitchRadians, -state.rollRadians, 0)
   })

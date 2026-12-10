@@ -35,15 +35,6 @@ export interface EarthProviderProps {
    */
   cameraLimits?: CameraLimits
   /**
-   * Whether markers and popups get the built-in look: the popup's font, colours, box, tip and close button,
-   * the focus rings (the default pin keeps its shape and `--earthkit-marker-color`). False leaves them unstyled
-   * apart from what places them, for an app that brings its own CSS
-   * (target `.earthkit-marker`, `.earthkit-popup`, `.earthkit-popup-content`, …). With it on, restyle through
-   * the same classes or the `--earthkit-popup-*` and `--earthkit-marker-color` CSS variables. Read once at mount.
-   * Default: true.
-   */
-  defaultOverlayStyles?: boolean
-  /**
    * Plugins to install (`earth.addPlugin`). Compared by identity: create the array once, outside render or
    * in a `useMemo`, or every render reinstalls them. When the array changes, plugins in both arrays stay
    * installed; new ones are installed and dropped ones removed. Default: none.
@@ -67,8 +58,8 @@ export interface EarthProviderProps {
  *   </Canvas>
  * </EarthProvider>
  */
-export const EarthProvider = ({ date, view, viewTransitionSeconds, initialView, cameraLimits, defaultOverlayStyles, plugins, children }: EarthProviderProps) => {
-  const earth = useInstance(() => new EarthImpl({ date, view, initialView, cameraLimits, defaultOverlayStyles }), [], disposeEarth)
+export const EarthProvider = ({ date, view, viewTransitionSeconds, initialView, cameraLimits, plugins, children }: EarthProviderProps) => {
+  const earth = useInstance(() => new EarthImpl({ date, view, initialView, cameraLimits }), [], disposeEarth)
   useWarnWhenInitialPropChanges('EarthProvider', 'initialView', initialView)
 
   // By value: an inline object does not reset the limits on every render.

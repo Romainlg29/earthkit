@@ -35,10 +35,10 @@ export const touchDecision = (touchCount: number): CooperativeDecision => {
   return touchCount >= 2 ? 'map' : 'page'
 }
 
-/** Overlays that take the wheel themselves: a popup's or a control's scrolling. */
-const WHEEL_OVERLAYS = '[data-earthkit-popup], [data-earthkit-controls]'
-/** Overlays that take touches themselves: a draggable marker, a popup's content, a control. */
-const TOUCH_OVERLAYS = '[data-earthkit-marker][data-draggable], [data-earthkit-popup], [data-earthkit-controls]'
+/** Overlays that take the wheel themselves: a control's scrolling. */
+const WHEEL_OVERLAYS = '[data-earthkit-controls]'
+/** Overlays that take touches themselves: a draggable anchored element (`data-draggable`), a control. */
+const TOUCH_OVERLAYS = '[data-earthkit-anchor][data-draggable], [data-earthkit-controls]'
 
 /** True for targets inside one of the overlays over the map that `selector` names. */
 const isInsideOverlay = (target: EventTarget | null, selector: string): boolean => {
@@ -74,6 +74,9 @@ export class CooperativeGestures {
     this.hintDurationSeconds = hintDurationSeconds
   }
 
+  /** Called after `enabled` changed: `EarthViewControls` mirrors it into the controls store. */
+  onEnabledChange: (() => void) | null = null
+
   /** Turns cooperative gestures on or off; it can change while attached. Default: false. */
   get enabled(): boolean {
     return this.isEnabled
@@ -85,6 +88,7 @@ export class CooperativeGestures {
     if (domElement !== null) this.stop(domElement)
     this.isEnabled = value
     if (domElement !== null) this.start(domElement)
+    this.onEnabledChange?.()
   }
 
   /** Changes the hints given; the others keep their text. */
@@ -172,7 +176,7 @@ export class CooperativeGestures {
   }
 
   protected onWheel = (event: WheelEvent): void => {
-    // A popup or control scrolls itself
+    // A control scrolls itself
     if (wheelDecision(event) === 'map' || isInsideOverlay(event.target, WHEEL_OVERLAYS)) return
     // Not prevented: the page scrolls. Stopped: the pointer controls do not zoom.
     event.stopImmediatePropagation()
@@ -184,8 +188,8 @@ export class CooperativeGestures {
    * Here every touch that reaches the pointer controls is stopped, so one finger never drags the map.
    */
   protected onPointerDown = (event: PointerEvent): void => {
-    // A draggable marker, a popup or a control keeps its touches (a slider in a popup); a plain marker does not, so a
-    // finger on it never drags the map (its tap still opens its popup: `click` is not stopped)
+    // A draggable anchored element or a control keeps its touches; a plain anchored element does not, so a
+    // finger on it never drags the map (its tap still clicks: `click` is not stopped)
     if (event.pointerType === 'touch' && !isInsideOverlay(event.target, TOUCH_OVERLAYS)) event.stopImmediatePropagation()
   }
 

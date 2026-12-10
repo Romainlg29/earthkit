@@ -115,7 +115,7 @@ const fakeContext = () => {
   // The boat's anchor comes first, then its spray's frame.
   const anchor = makeAnchor()
   let anchorsMade = 0
-  const earth = { createGeographicAnchor: vi.fn(() => (anchorsMade++ === 0 ? anchor : makeAnchor())), requestFrame: vi.fn(), view: {} } as unknown as Earth
+  const earth = { createAnchor: vi.fn(() => (anchorsMade++ === 0 ? anchor : makeAnchor())), requestFrame: vi.fn(), view: {} } as unknown as Earth
   const context = {
     earth,
     addObject: vi.fn(),
@@ -182,7 +182,7 @@ describe('Boat', () => {
     expect(boat.state.heightMeters).toBeCloseTo(1.5, 9)
     expect(boat.hull.rotation.x).toBeCloseTo(0.05, 9)
     expect(boat.hull.rotation.y).toBeCloseTo(0.02, 9)
-    expect(anchor.setPosition).toHaveBeenLastCalledWith({ longitudeDegrees: 0, latitudeDegrees: 0, heightMeters: boat.state.heightMeters }, 0)
+    expect(anchor.setPosition).toHaveBeenLastCalledWith([0, 0, boat.state.heightMeters], 0)
     // Placed again after the earth placed its anchors, so the hull shows this frame.
     expect(anchor.update).toHaveBeenCalled()
   })

@@ -1,6 +1,6 @@
 import { useFrame } from '@react-three/fiber'
-import type { CameraLimits, Earth as EarthImpl, Marker as MarkerImpl } from '@earthkit/globe'
-import { GeoJsonSource, Imagery, MapStyleSource, Marker, StyleLayer } from '@earthkit/globe/react'
+import type { CameraLimits, AnchorHtml as AnchorHtmlImpl, Earth as EarthImpl } from '@earthkit/globe'
+import { AnchorHtml, GeoJsonSource, Imagery, MapStyleSource, StyleLayer } from '@earthkit/globe/react'
 import type { FeatureCollection, Point } from 'geojson'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
@@ -34,16 +34,12 @@ const ALPS_LIMITS: CameraLimits = {
 /** The paraglider's loop over Chamonix: about 2.5 km across, a turn every 80 seconds, rising and sinking. */
 const paragliderPosition = (seconds: number) => {
   const angle = (seconds / 80) * 2 * Math.PI
-  return {
-    longitudeDegrees: 6.87 + 0.018 * Math.cos(angle),
-    latitudeDegrees: 45.93 + 0.011 * Math.sin(angle),
-    heightMeters: 2600 + 150 * Math.sin(angle * 3),
-  }
+  return [6.87 + 0.018 * Math.cos(angle), 45.93 + 0.011 * Math.sin(angle), 2600 + 150 * Math.sin(angle * 3)] as [number, number, number]
 }
 
-/** A marker flying its loop. Moved before `earth.update`, so a follow centres it in the same frame. */
-const Paraglider = ({ onMarker }: { onMarker: (marker: MarkerImpl) => void }) => {
-  const marker = useRef<MarkerImpl>(null)
+/** An anchored element flying its loop. Moved before `earth.update`, so a follow centres it in the same frame. */
+const Paraglider = ({ onMarker }: { onMarker: (marker: AnchorHtmlImpl) => void }) => {
+  const marker = useRef<AnchorHtmlImpl>(null)
   const seconds = useRef(0)
   useEffect(() => {
     if (marker.current !== null) onMarker(marker.current)
@@ -56,18 +52,18 @@ const Paraglider = ({ onMarker }: { onMarker: (marker: MarkerImpl) => void }) =>
     { phase: 'update', before: 'earth:update' },
   )
   return (
-    <Marker ref={marker} {...paragliderPosition(0)} label="Paraglider">
-      <span className="camera-paraglider" aria-hidden="true">
+    <AnchorHtml ref={marker} position={paragliderPosition(0)}>
+      <span className="camera-paraglider" role="img" aria-label="Paraglider">
         🪂
       </span>
-    </Marker>
+    </AnchorHtml>
   )
 }
 
 type Mode = 'follow' | 'orbit' | null
 
 /** The buttons: each one a camera helper on `earth.camera`. */
-const CameraPanel = ({ earth, paraglider }: { earth: EarthImpl | null; paraglider: MarkerImpl | null }) => {
+const CameraPanel = ({ earth, paraglider }: { earth: EarthImpl | null; paraglider: AnchorHtmlImpl | null }) => {
   const [mode, setMode] = useState<Mode>(null)
   const [limited, setLimited] = useState(false)
   // A pan ends a follow and any input ends an orbit: read what holds the camera now and then.
@@ -128,16 +124,16 @@ const CameraPanel = ({ earth, paraglider }: { earth: EarthImpl | null; paraglide
 
 /**
  * `?example=camera`: the camera helpers on `earth.camera`. A curved flight (`flyTo`), framing GeoJSON (`fitBounds`),
- * following a moving marker (`follow`), circling a summit (`orbit`) and limits on zoom, tilt and area (`setLimits`).
+ * following a moving element (`follow`), circling a summit (`orbit`) and limits on zoom, tilt and area (`setLimits`).
  */
 export const CameraExample = () => {
   const [earth, setEarth] = useState<EarthImpl | null>(null)
-  const [paraglider, setParaglider] = useState<MarkerImpl | null>(null)
+  const [paraglider, setParaglider] = useState<AnchorHtmlImpl | null>(null)
   const style = useMemo(() => rasterBasemapStyle({ 'raster-saturation': -0.3 }), [])
   return (
     <ExampleShell
       title="Camera helpers"
-      description="Curved flights, framing a set of places, following a moving marker, circling a summit, and limits that keep the user over the Alps."
+      description="Curved flights, framing a set of places, following a moving element, circling a summit, and limits that keep the user over the Alps."
       camera={{ longitudeDegrees: 7.1, latitudeDegrees: 45.6, heightMeters: 0, distanceMeters: 120_000, headingDegrees: 10, pitchDegrees: -50 }}
       onEarth={setEarth}
       panel={<CameraPanel earth={earth} paraglider={paraglider} />}

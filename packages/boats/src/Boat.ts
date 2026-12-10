@@ -1,5 +1,5 @@
 import { PLUGIN_API_VERSION, type EarthPlugin, type PluginContext } from '@earthkit/globe/plugin'
-import { type Earth, type GeographicAnchor } from '@earthkit/globe'
+import { type Earth, type Anchor } from '@earthkit/globe'
 import { WAVE_INTERACTION_MAXIMUM_STEP_SECONDS } from '@earthkit/water/physics'
 import { type Water, type WaveBuoyancy, type WavePressure } from '@earthkit/water'
 import { Group, Mesh, type Object3D } from 'three'
@@ -87,7 +87,9 @@ export class Boat implements EarthPlugin {
   protected responseSeconds: number
   protected wake: boolean
   /** Where the boat lies on Earth, turned to its heading; holds `hull`. Null while not installed. */
-  protected anchorValue: GeographicAnchor | null = null
+  protected anchorValue: Anchor | null = null
+  /** Handed to `Anchor.setPosition` every frame, so the frame allocates nothing. */
+  protected readonly anchorPosition: [number, number, number] = [0, 0, 0]
   protected buoyancy: WaveBuoyancy | null = null
   /** Null while not installed or without `wake`: a boat that makes no wake holds none of the sea's pressures. */
   protected pressures: { hull: WavePressure; stern: WavePressure; bow: WavePressure } | null = null
@@ -151,7 +153,7 @@ export class Boat implements EarthPlugin {
   }
 
   /** Where it lies on Earth (its east-north-up frame turned to the heading), holding `hull`. Null while not installed. */
-  get anchor(): GeographicAnchor | null {
+  get anchor(): Anchor | null {
     return this.anchorValue
   }
 
@@ -228,7 +230,7 @@ export class Boat implements EarthPlugin {
     const { state } = this
     // The buoyancy first: it checks the options, before anything is made that would need undoing.
     this.recreateBuoyancy()
-    const anchor = earth.createGeographicAnchor({ longitudeDegrees: state.longitudeDegrees, latitudeDegrees: state.latitudeDegrees, heightMeters: 0 }, { headingDegrees: state.headingDegrees })
+    const anchor = earth.createAnchor([state.longitudeDegrees, state.latitudeDegrees, 0], { headingDegrees: state.headingDegrees })
     anchor.name = `Boat ${this.name}`
     anchor.add(this.hull)
     this.anchorValue = anchor
@@ -293,7 +295,11 @@ export class Boat implements EarthPlugin {
     }
     const anchor = this.anchorValue
     if (anchor !== null) {
-      anchor.setPosition({ longitudeDegrees: state.longitudeDegrees, latitudeDegrees: state.latitudeDegrees, heightMeters: state.heightMeters }, state.headingDegrees)
+      const position = this.anchorPosition
+      position[0] = state.longitudeDegrees
+      position[1] = state.latitudeDegrees
+      position[2] = state.heightMeters
+      anchor.setPosition(position, state.headingDegrees)
       // The earth placed its anchors before the plugins ran: placed again, the hull shows this frame with its wake.
       if (this.earth !== null) anchor.update(this.earth.view)
       // In the anchor's frame turned to the heading: x starboard, y forward, z up.

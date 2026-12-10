@@ -1,4 +1,4 @@
-import { Imagery, MapStyleSource } from '@earthkit/globe/react'
+import { AnchorHtml, Imagery, MapStyleSource } from '@earthkit/globe/react'
 import { GeoJSONProvider, Geocoder, PhotonProvider, type GeocoderProvider } from '@earthkit/geocoder'
 import { useGeocoder, useGeocoderState } from '@earthkit/geocoder/react'
 import type { FeatureCollection } from 'geojson'
@@ -81,11 +81,22 @@ const ReverseStatus = ({ geocoder }: { geocoder: Geocoder }) => {
 /**
  * `?example=geocoder`: place search with `@earthkit/geocoder`, a headless plugin. Typing searches the app's own
  * summits in memory and OpenStreetMap through Photon; the arrow keys and Enter pick a place, the camera flies there and
- * a marker drops on it. A click on the map reverse geocodes it.
+ * a pin drops on it. A click on the map reverse geocodes it.
  */
+/** The selected place, drawn by the app: the geocoder only holds it in its state. */
+const SelectedPlace = ({ geocoder }: { geocoder: Geocoder }) => {
+  const selected = useGeocoderState(geocoder, state => state.selected)
+  if (selected === null) return null
+  return (
+    <AnchorHtml position={[selected.longitudeDegrees, selected.latitudeDegrees]} anchor="bottom">
+      <div className="example-pin" role="img" aria-label={selected.name} />
+    </AnchorHtml>
+  )
+}
+
 export const GeocoderExample = () => {
   const geocoder = useMemo(() => {
-    const created = new Geocoder({ provider: createProviders(), marker: true, reverseOnClick: true })
+    const created = new Geocoder({ provider: createProviders(), reverseOnClick: true })
     // `window.geocoder` lets the browser checks drive it.
     ;(window as unknown as { geocoder: Geocoder }).geocoder = created
     return created
@@ -108,6 +119,7 @@ export const GeocoderExample = () => {
       <Imagery>
         <MapStyleSource style={style} />
       </Imagery>
+      <SelectedPlace geocoder={geocoder} />
     </ExampleShell>
   )
 }

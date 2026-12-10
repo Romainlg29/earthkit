@@ -2,7 +2,7 @@ const POSITIONED_ATTRIBUTE = 'data-earthkit-positioned'
 const holders = new WeakMap<HTMLElement, number>()
 
 /**
- * Makes a static container `position: relative`, so overlays (markers, popups, controls) can be placed in it
+ * Makes a static container `position: relative`, so overlays (anchored elements, controls) can be placed in it
  * absolutely. Counted: the container gets its position back when the last holder lets go with
  * `releaseContainerPosition`. A container positioned by the app is left as it is.
  */

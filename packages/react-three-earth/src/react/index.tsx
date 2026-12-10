@@ -5,6 +5,23 @@ export { Imagery, type ImageryProps } from './Imagery.js'
 export { Atmosphere, useAtmosphere, type AtmosphereProps } from './Atmosphere.js'
 export { RenderPipeline, useEarthRenderPipeline, type RenderPipelineProps } from './RenderPipeline.js'
 export { EarthControls, type EarthControlsProps } from './EarthControls.js'
+export { EarthControlsBoxZoom, EarthControlsCooperativeGestures, EarthControlsDefaults, EarthControlsDoubleClickZoom, EarthControlsKeyboard } from './EarthControlsParts.js'
+export {
+  NavigationCompass,
+  NavigationFullscreen,
+  NavigationGeolocate,
+  NavigationGroup,
+  NavigationScale,
+  NavigationView,
+  NavigationZoomIn,
+  NavigationZoomOut,
+  type NavigationCompassProps,
+  type NavigationFullscreenProps,
+  type NavigationGeolocateProps,
+  type NavigationScaleProps,
+  type NavigationViewProps,
+  type NavigationZoomProps,
+} from './NavigationParts.js'
 export { PerformanceStats, formatStatistics, usePerformanceMonitor, usePerformanceSample, type PerformanceStatsProps, type UsePerformanceSampleOptions } from './PerformanceStats.js'
 export {
   MapStyleSource,
@@ -32,7 +49,7 @@ export {
   type UseAttributionControlOptions,
 } from './AttributionControl.js'
 export { useInstance } from './useInstance.js'
-export { MarkerContext, useEarth, useEarthView, useRegisterImagerySource, useRegisterTerrainSource } from './context.js'
+export { useEarth, useEarthControls, useEarthView, useRegisterImagerySource, useRegisterTerrainSource } from './context.js'
 export { useStore } from './useStore.js'
 export {
   useEarthCamera,
@@ -44,8 +61,9 @@ export {
   usePlugin,
   type UseEarthLoadedOptions,
 } from './hooks.js'
-export { Marker, useMarker, type MarkerProps } from './Marker.js'
-export { Popup, type PopupProps } from './Popup.js'
+export { Anchor, type AnchorProps } from './Anchor.js'
+export { AnchorHtml, type AnchorHtmlProps } from './AnchorHtml.js'
+export { useAnchorDrag, type AnchorDragHandlers, type AnchorPointerEvent, type UseAnchorDragOptions, type UseAnchorDragResult } from './useAnchorDrag.js'
 export {
   Controls,
   useControls,

@@ -914,39 +914,41 @@ const cameraAndEvents = async () => {
   })
 }
 
-/** Markers and popups on the fixture terrain's highest hill: alignment while moving, horizon, terrain, popup, drag. */
-const markers = async () => {
-  const { page, errors } = await open('/?fixtures&stats=0&atmosphere=0&markers&camera=-90,0,3900,40000,-40,-30')
-  await page.waitForFunction(() => window.earth?.inspect().loaded === true && window.markers?.peak?.visibility === 'visible', null, { timeout: 240_000, polling: 500 })
+/** Anchored HTML on the fixture terrain's highest hill: alignment while moving, horizon, terrain, an app popup, drag. */
+const anchors = async () => {
+  const { page, errors } = await open('/?fixtures&stats=0&atmosphere=0&anchors&camera=-90,0,3900,40000,-40,-30')
+  await page.waitForFunction(() => window.earth?.inspect().loaded === true && window.anchors?.peak?.visibility === 'visible', null, { timeout: 240_000, polling: 500 })
   // Terrain heights are read a few times a second: let the finest tiles' height arrive.
   await page.waitForTimeout(1500)
   const initial = await page.evaluate(() => {
-    const { peak, buried } = window.markers
+    const { peak, buried } = window.anchors
+    const pin = peak.element.querySelector('button')
     return {
-      peakHeightMeters: peak.getPosition().heightMeters,
+      peakHeightMeters: peak.getPosition()[2],
       peakVisibility: peak.visibility,
       buriedVisibility: buried.visibility,
       buriedOpacity: getComputedStyle(buried.element).opacity,
       buriedText: buried.element.textContent,
-      peakRole: peak.element.getAttribute('role'),
-      peakTabIndex: peak.element.tabIndex,
-      peakLabel: peak.element.getAttribute('aria-label'),
+      peakIsButton: pin !== null,
+      peakLabel: pin?.getAttribute('aria-label'),
+      peakClassName: peak.element.className,
+      stylesheetsInjected: document.head.querySelectorAll('style[data-earthkit-styles]').length,
     }
   })
-  writeFileSync(new URL('markers.png', OUT), await page.screenshot())
+  writeFileSync(new URL('anchors.png', OUT), await page.screenshot())
 
-  // Turn the camera every frame; at the end of each earth.update (after the markers place themselves, in the
+  // Turn the camera every frame; at the end of each earth.update (after the anchors place themselves, in the
   // frame that draws), compare the pin's tip with where earth.project puts its position.
   const moving = await page.evaluate(async () => {
     const earth = window.earth
-    const peak = window.markers.peak
+    const peak = window.anchors.peak
     const errorsPixels = []
     const domErrorsPixels = []
     const xs = []
     const ys = []
     const check = () => {
       if (peak.visibility === 'hidden') return
-      const projected = earth.project(peak.getPosition())
+      const projected = earth.project(peak.geographicPosition)
       const [x, y] = peak.element.style.transform.match(/-?[\d.]+/g).map(Number)
       errorsPixels.push(Math.hypot(x - projected.xPixels, y - projected.yPixels))
       xs.push(x)
@@ -969,52 +971,45 @@ const markers = async () => {
 
   // From the far side of the globe the peak is behind the horizon.
   await page.evaluate(() => window.earth.camera.jumpTo({ longitudeDegrees: 90, latitudeDegrees: 0, zoom: 1, pitchDegrees: -90, headingDegrees: 0 }))
-  await page.waitForFunction(() => window.markers.peak.visibility === 'hidden', null, { timeout: 30_000 })
-  const behindHorizon = await page.evaluate(() => ({ visibility: window.markers.peak.visibility, cssVisibility: getComputedStyle(window.markers.peak.element).visibility }))
+  await page.waitForFunction(() => window.anchors.peak.visibility === 'hidden', null, { timeout: 30_000 })
+  const behindHorizon = await page.evaluate(() => ({ visibility: window.anchors.peak.visibility, cssVisibility: getComputedStyle(window.anchors.peak.element).visibility }))
 
-  // Back over the hill: click the pin, the popup opens beside it; Escape closes it and focus returns.
+  // Back over the hill: click the pin, the app's popup (one more anchor) shows beside it; a second click closes it.
   await page.evaluate(() => window.earth.camera.jumpTo({ longitudeDegrees: -90, latitudeDegrees: 0, zoom: 10, pitchDegrees: -60, headingDegrees: -40 }))
-  await page.waitForFunction(() => window.markers.peak.visibility === 'visible', null, { timeout: 30_000 })
+  await page.waitForFunction(() => window.anchors.peak.visibility === 'visible', null, { timeout: 30_000 })
   await page.waitForTimeout(500)
-  await page.click('.earthkit-marker[aria-label="Fixture peak"]')
-  await page.waitForFunction(() => document.querySelector('.earthkit-popup')?.dataset.visibility === 'visible', null, { timeout: 10_000 })
+  await page.click('button[aria-label="Fixture peak"]')
+  await page.waitForFunction(() => window.anchors.popup?.visibility === 'visible', null, { timeout: 10_000 })
   await page.waitForTimeout(300)
   const popup = await page.evaluate(() => {
-    const element = document.querySelector('.earthkit-popup')
+    const element = document.querySelector('.demo-popup')
     const box = element.getBoundingClientRect()
-    const pin = window.markers.peak.element.getBoundingClientRect()
+    const pin = window.anchors.peak.element.getBoundingClientRect()
     return {
       text: element.textContent,
-      anchor: element.dataset.anchor,
-      focusInside: element.contains(document.activeElement),
       // Above the pin, centred on it.
       gapAbovePinPixels: pin.top - box.bottom,
       centreOffsetPixels: Math.abs(box.left + box.width / 2 - (pin.left + pin.width / 2)),
     }
   })
-  writeFileSync(new URL('markers-popup.png', OUT), await page.screenshot())
-  await page.keyboard.press('Escape')
-  const afterEscape = await page.evaluate(() => ({
-    open: document.querySelector('.earthkit-popup') !== null,
-    focusOnMarker: document.activeElement === window.markers.peak.element,
-  }))
+  writeFileSync(new URL('anchors-popup.png', OUT), await page.screenshot())
 
-  // Controlled popups, one selected at a time: clicking the other marker moves the selection, not clears it.
-  const openPopups = () => page.evaluate(() => [...document.querySelectorAll('.earthkit-popup')].map(element => element.textContent.replace('×', '').trim()))
-  await page.click('.earthkit-marker[aria-label="Place east"]')
-  await page.waitForFunction(() => window.selectedPlace === 'east' && document.querySelectorAll('.earthkit-popup').length === 1, null, { timeout: 10_000 })
+  // Controlled popups, one selected at a time: clicking another pin moves the selection, not clears it.
+  const openPopups = () => page.evaluate(() => [...document.querySelectorAll('.demo-popup')].map(element => element.textContent.trim()))
+  await page.click('button[aria-label="Place east"]')
+  await page.waitForFunction(() => window.selectedPlace === 'east' && document.querySelectorAll('.demo-popup').length === 1, null, { timeout: 10_000 })
   const afterFirst = { selected: await page.evaluate(() => window.selectedPlace), open: await openPopups() }
-  await page.click('.earthkit-marker[aria-label="Place west"]')
+  await page.click('button[aria-label="Place west"]')
   await page.waitForTimeout(300)
   const afterSecond = { selected: await page.evaluate(() => window.selectedPlace), open: await openPopups() }
-  await page.click('.earthkit-marker[aria-label="Place west"]')
+  await page.click('button[aria-label="Place west"]')
   await page.waitForTimeout(300)
   const afterThird = { selected: await page.evaluate(() => window.selectedPlace), open: await openPopups() }
   const selection = { afterFirst, afterSecond, afterThird }
 
   // Drag the orange pin 80 pixels to the right: it moves, the map does not.
   const viewBefore = await page.evaluate(() => window.earth.camera.getView())
-  const handle = await page.$('.earthkit-marker[aria-label="Draggable marker"]')
+  const handle = await page.$('button[aria-label="Draggable pin"]')
   const start = await handle.boundingBox()
   await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2)
   await page.mouse.down()
@@ -1023,7 +1018,7 @@ const markers = async () => {
   await page.waitForTimeout(300)
   const drag = await page.evaluate(before => {
     const after = window.earth.camera.getView()
-    const dragged = window.markers.draggable
+    const dragged = window.anchors.draggable
     return {
       dragEnds: window.dragEnds?.length ?? 0,
       cameraMovedMeters: Math.hypot(after.longitudeDegrees - before.longitudeDegrees, after.latitudeDegrees - before.latitudeDegrees) * 111_000,
@@ -1034,28 +1029,23 @@ const markers = async () => {
   const end = await handle.boundingBox()
   await page.close()
 
-  // Under StrictMode (every effect twice): one root per marker, content and pins in place, no React errors.
-  const strict = await open('/?fixtures&stats=0&atmosphere=0&markers&strict&camera=-90,0,3900,40000,-40,-30')
-  await strict.page.waitForFunction(() => window.earth?.inspect().loaded === true && window.markers?.peak?.visibility === 'visible', null, { timeout: 240_000, polling: 500 })
+  // Under StrictMode (every effect twice): one root per anchor, content in place, no React errors.
+  const strict = await open('/?fixtures&stats=0&atmosphere=0&anchors&strict&camera=-90,0,3900,40000,-40,-30')
+  await strict.page.waitForFunction(() => window.earth?.inspect().loaded === true && window.anchors?.peak?.visibility === 'visible', null, { timeout: 240_000, polling: 500 })
   await strict.page.waitForTimeout(500)
-  await strict.page.click('.earthkit-marker[aria-label="Fixture peak"]')
-  await strict.page.waitForFunction(() => document.querySelector('.earthkit-popup')?.dataset.visibility === 'visible', null, { timeout: 10_000 })
-  const strictMode = await strict.page.evaluate(() => ({
-    markerElements: document.querySelectorAll('.earthkit-marker').length,
-    pinsShown: [...document.querySelectorAll('.earthkit-marker-fallback-pin')].filter(pin => getComputedStyle(pin).display !== 'none').length,
-    buriedText: window.markers.buried.element.textContent,
-    popupText: document.querySelector('.earthkit-popup')?.textContent ?? '',
-  }))
+  const strictBefore = await strict.page.evaluate(() => ({ anchorElements: document.querySelectorAll('[data-earthkit-anchor]').length, pins: document.querySelectorAll('button.demo-pin').length, buriedText: window.anchors.buried.element.textContent }))
+  await strict.page.click('button[aria-label="Fixture peak"]')
+  await strict.page.waitForFunction(() => window.anchors.popup?.visibility === 'visible', null, { timeout: 10_000 })
+  const strictMode = await strict.page.evaluate(() => ({ popupText: document.querySelector('.demo-popup')?.textContent ?? '' }))
   await strict.page.close()
   results.push({
-    check: 'markers and popups with fixtures',
+    check: 'anchors with fixtures',
     ...initial,
     ...moving,
     behindHorizon,
     popup,
-    afterEscape,
     drag: { ...drag, movedPixels: end.x - start.x },
-    strictMode: { ...strictMode, errors: strict.errors },
+    strictMode: { ...strictBefore, ...strictMode, errors: strict.errors },
     selection,
     errors,
   })
@@ -3637,14 +3627,14 @@ const georeferenced = async (kind, query, label = kind) => {
 /**
  * Keyboard and accessibility: the map is a labelled region in the tab order, keys move the camera, a double
  * click zooms, `prefers-reduced-motion` switches the view at once, and axe-core finds no violation with the
- * controls, markers and an open popup on the page.
+ * controls, anchored pins and an open popup on the page.
  */
 const accessibility = async () => {
   const axePath = createRequire(import.meta.url).resolve('axe-core/axe.min.js')
   const runAxe = async page => {
     await page.addScriptTag({ path: axePath })
     return page.evaluate(async () => {
-      // WCAG 2.2 A and AA rules. Markers faded behind terrain (`occludedOpacity`) are left out on purpose: the fade
+      // WCAG 2.2 A and AA rules. Anchored elements faded behind terrain (`occludedOpacity`) are left out on purpose: the fade
       // shows they are hidden, as MapLibre's `opacityWhenCovered` does, so their text is not meant to be read there.
       const context = { exclude: [['[data-visibility="occluded"]']] }
       const options = { resultTypes: ['violations'], runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] } }
@@ -3652,8 +3642,8 @@ const accessibility = async () => {
       return violations.map(v => ({ id: v.id, impact: v.impact, targets: v.nodes.map(n => n.target.join(' ')).slice(0, 5) }))
     })
   }
-  const { page, errors } = await open('/?fixtures&stats=0&atmosphere=0&markers&camera=-90,0,3900,40000,0,-60', { width: 1000, height: 640 })
-  await page.waitForFunction(() => window.earth?.inspect().loaded === true && window.markers?.peak?.visibility === 'visible', null, { timeout: 240_000, polling: 500 })
+  const { page, errors } = await open('/?fixtures&stats=0&atmosphere=0&anchors&camera=-90,0,3900,40000,0,-60', { width: 1000, height: 640 })
+  await page.waitForFunction(() => window.earth?.inspect().loaded === true && window.anchors?.peak?.visibility === 'visible', null, { timeout: 240_000, polling: 500 })
   const settle = () => page.waitForFunction(() => !window.earth.camera.animating && !window.earth.view.transitioning, null, { timeout: 60_000 })
   const view = () => page.evaluate(() => window.earth.camera.getView())
   const result = { check: 'keyboard and accessibility' }
@@ -3693,18 +3683,18 @@ const accessibility = async () => {
   result.twoZoomOutsDelta = (await view()).zoom - beforeZoomOut.zoom
   result.pageScrolled = await page.evaluate(() => scrollX !== 0 || scrollY !== 0)
 
-  // Double click zooms in on the point (away from the markers in the middle)
+  // Double click zooms in on the point (away from the pins in the middle)
   const beforeDoubleClick = await view()
   await page.mouse.dblclick(250, 480)
   await page.waitForTimeout(800)
   await settle()
   result.doubleClickZoomDelta = (await view()).zoom - beforeDoubleClick.zoom
 
-  // axe with the controls and markers, then with a popup open (opened from the keyboard)
+  // axe with the controls and anchors, then with a popup open (opened from the keyboard)
   result.violations = await runAxe(page)
-  await page.focus('.earthkit-marker[aria-label="Fixture peak"]')
+  await page.focus('button[aria-label="Fixture peak"]')
   await page.keyboard.press('Enter')
-  await page.waitForFunction(() => document.querySelector('.earthkit-popup')?.dataset.visibility === 'visible', null, { timeout: 10_000 })
+  await page.waitForFunction(() => window.anchors.popup?.visibility === 'visible', null, { timeout: 10_000 })
   result.popupViolations = await runAxe(page)
   writeFileSync(new URL('accessibility.png', OUT), await page.screenshot())
   await page.close()
@@ -3906,7 +3896,7 @@ const BUILDINGS_PITCHED = '&camera=-90,0,3900,700,20,-25'
 /**
  * The measuring plugin (`?example=measure`, @earthkit/measure): a distance and an area drawn by tapping, mouse or
  * finger, globe or flat map. The figure follows the pointer while drawing; finished measurements are geodesic on the
- * WGS84 ellipsoid, labelled on the map with markers, and a line's elevation profile samples the loaded terrain.
+ * WGS84 ellipsoid, labelled on the map with anchored elements, and a line's elevation profile samples the loaded terrain.
  */
 const measuring = async (name, { touch = false, flat = false } = {}) => {
   const page = await browser.newPage({ viewport: { width: 800, height: 600 }, hasTouch: touch })
@@ -4145,7 +4135,7 @@ const CHECKS = [
   ['query', () => featureQueries()],
   ['afterburner', () => afterburnerChecks()],
   ['camera', () => cameraAndEvents()],
-  ['markers', () => markers()],
+  ['anchors', () => anchors()],
   ['animations', () => cameraAnimations()],
   ['sdf/near-atmosphere-off', () => sdfShapes('near, atmosphere off', '&atmosphere=0')],
   ['sdf/near-atmosphere-on', () => sdfShapes('near, atmosphere on', '', { distanceMeters: 3000, pitchDegrees: -10 })],
@@ -4404,8 +4394,8 @@ const CHECKS = [
     await page.waitForTimeout(1000) // the marker's terrain height and fade
     const view = await page.evaluate(() => window.earth.camera.getView())
     const marker = await page.evaluate(() => {
-      const element = document.querySelector('.earthkit-marker')
-      return element === null ? null : { visibility: element.dataset.visibility, label: element.getAttribute('aria-label') }
+      const element = document.querySelector('[data-earthkit-anchor] .example-pin')
+      return element === null ? null : { visibility: element.closest('[data-earthkit-anchor]').dataset.visibility, label: element.getAttribute('aria-label') }
     })
     const listHidden = await page.locator('[role="listbox"]').evaluate(element => element.hidden)
     // A click near the peak, off the pin: what is there.

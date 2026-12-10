@@ -1,7 +1,7 @@
 import { Geocoder, PhotonProvider } from '@earthkit/geocoder'
-import { useGeocoder } from '@earthkit/geocoder/react'
+import { useGeocoder, useGeocoderState } from '@earthkit/geocoder/react'
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
-import { Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, RenderPipeline, Terrain, useInstance } from '@earthkit/globe/react'
+import { AnchorHtml, Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, useInstance, RenderPipeline } from '@earthkit/globe/react'
 import { Canvas } from '@react-three/fiber'
 import { useMemo } from 'react'
 
@@ -23,10 +23,21 @@ const SearchBox = ({ geocoder }: { geocoder: Geocoder }) => {
   )
 }
 
+/** The selected place, drawn by the app: the geocoder only holds it in its state. */
+const SelectedPlace = ({ geocoder }: { geocoder: Geocoder }) => {
+  const selected = useGeocoderState(geocoder, state => state.selected)
+  if (selected === null) return null
+  return (
+    <AnchorHtml position={[selected.longitudeDegrees, selected.latitudeDegrees]} anchor="bottom">
+      <div role="img" aria-label={selected.name} style={{ width: 18, height: 18, border: '2px solid #fff', borderRadius: '50% 50% 50% 0', background: '#171717', transform: 'translateY(-9px) rotate(-45deg)' }} />
+    </AnchorHtml>
+  )
+}
+
 /** Search as you type with Photon (OpenStreetMap data); picking a place flies there and pins it. */
 export default function SearchPlaces() {
   // Once: a new Geocoder every render would reinstall the plugin and drop its state
-  const geocoder = useInstance(() => new Geocoder({ provider: new PhotonProvider({ url: 'https://photon.komoot.io' }), marker: true }), [])
+  const geocoder = useInstance(() => new Geocoder({ provider: new PhotonProvider({ url: 'https://photon.komoot.io' }) }), [])
   const plugins = useMemo(() => [geocoder], [geocoder])
   return (
     <EarthProvider plugins={plugins} initialView={{ longitudeDegrees: 10, latitudeDegrees: 30, zoom: 1.6, headingDegrees: 0, pitchDegrees: -90 }}>
@@ -46,6 +57,7 @@ export default function SearchPlaces() {
             <Atmosphere />
           </RenderPipeline>
           <EarthControls />
+          <SelectedPlace geocoder={geocoder} />
           <SearchBox geocoder={geocoder} />
           <AttributionControl className="example-credits" />
         </Earth>

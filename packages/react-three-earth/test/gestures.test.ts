@@ -130,7 +130,7 @@ describe('BoxZoom', () => {
   it('leaves Shift + drag on a marker or control to it', () => {
     const { element, controlsSaw, boxZoom } = setUp()
     const marker = document.createElement('button')
-    marker.setAttribute('data-earthkit-marker', '')
+    marker.setAttribute('data-earthkit-anchor', '')
     element.append(marker)
     pointer('pointerdown', marker, { shiftKey: true })
     expect(boxZoom.active).toBe(false)
@@ -231,7 +231,7 @@ describe('cooperative gestures', () => {
     expect(controlsSaw.pointerdown).toHaveBeenCalledOnce()
     // A plain marker is stopped like the map; a draggable one keeps its touches
     const marker = document.createElement('div')
-    marker.setAttribute('data-earthkit-marker', '')
+    marker.setAttribute('data-earthkit-anchor', '')
     element.append(marker)
     pointer('pointerdown', marker, { pointerType: 'touch', pointerId: 3 })
     expect(controlsSaw.pointerdown).toHaveBeenCalledOnce()

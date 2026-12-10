@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { setCameraView, toCartesian } from '../src/core/camera.js'
 import { Earth } from '../src/core/Earth.js'
-import { GeographicAnchor } from '../src/core/GeographicAnchor.js'
+import { Anchor } from '../src/core/Anchor.js'
 import { getLocalCameraPosition } from '../src/core/sceneNodes.js'
 import { PLUGIN_API_VERSION, type EarthPlugin, type PluginContext } from '../src/plugins/plugin.js'
 import { mercatorScaleFactor } from '../src/view/webMercator.js'
@@ -249,22 +249,23 @@ describe('plugin frames, loading and inspection', () => {
   })
 })
 
-describe('GeographicAnchor', () => {
-  const position = { longitudeDegrees: 10, latitudeDegrees: 45, heightMeters: 1000 }
+describe('Anchor', () => {
+  const position: [number, number, number] = [10, 45, 1000]
+  const place = { longitudeDegrees: 10, latitudeDegrees: 45, heightMeters: 1000 }
 
   it('sits at the position, east-north-up, on the globe', () => {
-    const anchor = new GeographicAnchor(position)
+    const anchor = new Anchor(position)
     anchor.update(null)
-    expect(anchor.position.distanceTo(toCartesian(position))).toBeLessThan(1e-6)
+    expect(anchor.position.distanceTo(toCartesian(place))).toBeLessThan(1e-6)
     const up = new Vector3(0, 0, 1).applyQuaternion(anchor.quaternion)
-    expect(up.dot(toCartesian(position).normalize())).toBeGreaterThan(0.99)
+    expect(up.dot(toCartesian(place).normalize())).toBeGreaterThan(0.99)
     const north = new Vector3(0, 1, 0).applyQuaternion(anchor.quaternion)
     expect(north.z).toBeGreaterThan(0) // north points towards the North Pole
   })
 
   it('turns clockwise with the heading', () => {
-    const plain = new GeographicAnchor(position)
-    const turned = new GeographicAnchor(position, { headingDegrees: 90 })
+    const plain = new Anchor(position)
+    const turned = new Anchor(position, { headingDegrees: 90 })
     plain.update(null)
     turned.update(null)
     // Heading 90°: the anchor's y axis points east.
@@ -278,10 +279,10 @@ describe('GeographicAnchor', () => {
     const camera = new PerspectiveCamera(60, 800 / 600, 1, 1e8)
     setCameraView(camera, { longitudeDegrees: 10, latitudeDegrees: 45, distanceMeters: 100_000, headingDegrees: 0, pitchDegrees: -90 })
     earth.update(camera, renderer, 0.016)
-    const anchor = earth.createGeographicAnchor(position)
+    const anchor = earth.createAnchor(position)
     earth.update(camera, renderer, 0.016)
     expect(earth.view.morph).toBe(1)
-    expect(anchor.position.distanceTo(earth.camera.toScenePosition(position))).toBeLessThan(1e-3)
+    expect(anchor.position.distanceTo(earth.camera.toScenePosition(place))).toBeLessThan(1e-3)
     const up = new Vector3(0, 0, 1).applyQuaternion(anchor.quaternion)
     expect(up.dot(earth.view.anchorUp)).toBeCloseTo(1, 6)
     expect(anchor.scale.x).toBeCloseTo(earth.view.scale * mercatorScaleFactor((45 * Math.PI) / 180), 9)
@@ -289,10 +290,10 @@ describe('GeographicAnchor', () => {
 
   it('is disposed with the plugin that added it, and stops updating', () => {
     const earth = new Earth()
-    let anchor: GeographicAnchor | null = null
+    let anchor: Anchor | null = null
     earth.addPlugin(
       plugin('anchored', context => {
-        anchor = context.earth.createGeographicAnchor(position)
+        anchor = context.earth.createAnchor(position)
         context.addObject(anchor)
       }),
     )
@@ -311,8 +312,8 @@ describe('GeographicAnchor', () => {
     setCameraView(camera, { longitudeDegrees: 10, latitudeDegrees: 45, distanceMeters: 100_000, headingDegrees: 0, pitchDegrees: -90 })
     earth.update(camera, renderer, 0.016)
     // 2° north of the reference, and a point about 1 km further north (1 km of meridian is about 0.009°).
-    const south = earth.createGeographicAnchor({ longitudeDegrees: 10.3, latitudeDegrees: 47, heightMeters: 0 })
-    const north = earth.createGeographicAnchor({ longitudeDegrees: 10.3, latitudeDegrees: 47 + 1000 / 111_170, heightMeters: 0 })
+    const south = earth.createAnchor([10.3, 47, 0])
+    const north = earth.createAnchor([10.3, 47 + 1000 / 111_170, 0])
     earth.update(camera, renderer, 0.016)
     expect(south.position.distanceTo(earth.camera.toScenePosition({ longitudeDegrees: 10.3, latitudeDegrees: 47 }))).toBeLessThan(1e-3)
     // 1 km of ground, times the anchor's scale, is what separates them on the map.
@@ -323,7 +324,7 @@ describe('GeographicAnchor', () => {
 
   it('stops updating once disposed', () => {
     const earth = new Earth()
-    const anchor = earth.createGeographicAnchor(position)
+    const anchor = earth.createAnchor(position)
     earth.add(anchor)
     anchor.dispose()
     expect(anchor.parent).toBeNull()
@@ -335,7 +336,7 @@ describe('GeographicAnchor', () => {
 
 describe('getLocalCameraPosition', () => {
   it('is small and exact near an object placed at planet scale', () => {
-    const anchor = new GeographicAnchor({ longitudeDegrees: 138.73, latitudeDegrees: 35.36, heightMeters: 3776 })
+    const anchor = new Anchor([138.73, 35.36, 3776])
     anchor.update(null)
     anchor.updateMatrixWorld()
     const camera = new PerspectiveCamera()

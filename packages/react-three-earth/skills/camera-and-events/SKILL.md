@@ -172,18 +172,18 @@ Longitudes take the short way round: points on both sides of the antimeridian gi
 greater than `eastDegrees`), which the fit handles. One point is a box of no size, which zooms in to `maximumZoom`
 (default 22): set it.
 
-### Follow a moving marker or model
+### Follow a moving element or model
 
 ```tsx
-import type { Marker as MarkerImpl } from '@earthkit/globe'
-import { Marker, useEarthCamera } from '@earthkit/globe/react'
+import type { AnchorHtml as AnchorHtmlImpl } from '@earthkit/globe'
+import { AnchorHtml, useEarthCamera } from '@earthkit/globe/react'
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useRef, useState } from 'react'
 
-export function FollowedBus({ positionAt }: { positionAt: (seconds: number) => { longitudeDegrees: number; latitudeDegrees: number } }) {
+export function FollowedBus({ positionAt }: { positionAt: (seconds: number) => [number, number] }) {
   const camera = useEarthCamera()
-  const marker = useRef<MarkerImpl>(null)
-  const [followed, setFollowed] = useState<MarkerImpl | null>(null)
+  const marker = useRef<AnchorHtmlImpl>(null)
+  const [followed, setFollowed] = useState<AnchorHtmlImpl | null>(null)
   const seconds = useRef(0)
   // Move the target before `earth.update`, so the camera centres it in the same frame.
   useFrame(({ delta }) => {
@@ -193,11 +193,15 @@ export function FollowedBus({ positionAt }: { positionAt: (seconds: number) => {
   useEffect(() => setFollowed(marker.current), [])
   // `follow` returns the function that ends it: the effect's cleanup.
   useEffect(() => (followed === null ? undefined : camera.follow(followed, { zoom: 15, pitchDegrees: -50 })), [camera, followed])
-  return <Marker ref={marker} {...positionAt(0)} label="Bus 42" />
+  return (
+    <AnchorHtml ref={marker} position={positionAt(0)}>
+      <span role="img" aria-label="Bus 42">🚌</span>
+    </AnchorHtml>
+  )
 }
 ```
 
-- The target is read every frame: a `Marker` (`getPosition()`), a `GeographicAnchor` holding a model
+- The target is read every frame: an `AnchorHtml` or an `Anchor` holding a model
   (`geographicPosition`), a position object the app mutates, or a function returning the position (null holds the
   camera where it is). Without `heightMeters`, the terrain's height under it is used.
 - The camera first flies there (a `flyTo`: its options, plus `zoom`, `distanceMeters`, `headingDegrees` and
@@ -353,7 +357,7 @@ The camera and loading events fire from `earth.update`, at most once per frame e
 | `moveend` | the first frame it holds still |
 | `load` | once, the first time the Earth is idle |
 | `idle` | camera still, no morph, no terrain or imagery loading or waiting, atmosphere generated (or failed), no plugin loading, no shader compiling in the background |
-| `update` | the end of every `earth.update`: camera, morph and tiles are final for the frame about to draw. Markers and popups place themselves here; see `markers-and-popups` |
+| `update` | the end of every `earth.update`: camera, morph and tiles are final for the frame about to draw. Anchored elements place themselves here; see `anchors` |
 
 `earth.loaded` and `earth.idle` tell the current state, for code that mounts after `load` fired; `earth.whenLoaded()`
 resolves on `load` (at once after it), and in React `useEarthLoaded()` (see `react-hooks-and-frame-loop`).

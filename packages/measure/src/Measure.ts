@@ -114,7 +114,7 @@ const DEFAULT_MEASURE_STYLE: DrawStyleInput = (_feature, { selected }) => ({
  * `@earthkit/draw` (`measure.draw`): measurements are GeoJSON features drawn by tapping, draped on the terrain, editable
  * in the select mode. It draws the lines and their handles, and nothing else: no labels, no buttons, no CSS. Show the
  * numbers from `getState()` (with `formatLength` and `formatArea`) where your app wants them, on the map with
- * `<Marker>` at each measurement's `labelPosition`, or in a panel.
+ * `<AnchorHtml>` at each measurement's `labelPosition`, or in a panel.
  *
  * ```ts
  * const measure = new Measure()

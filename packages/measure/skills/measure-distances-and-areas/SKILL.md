@@ -33,7 +33,7 @@ distances along paths, areas inside rings, and the terrain's elevation profile a
 globe and the flat map, with a finger or a mouse. Measurements are GeoJSON line strings and polygons.
 
 It is headless: it drapes the lines and fills and shows the vertex handles, nothing else. No labels, no buttons, no
-CSS. The app shows the numbers from the state, on the map with `<Marker>` or in a panel.
+CSS. The app shows the numbers from the state, on the map with `<AnchorHtml>` or in a panel.
 
 | mapbox-gl-measure / turf | @earthkit/measure |
 | --- | --- |
@@ -53,21 +53,21 @@ metres; `formatLength` and `formatArea` turn them into text.
 
 ```tsx
 import { Canvas } from '@react-three/fiber'
-import { Earth, EarthProvider, EarthControls, Marker, QuantizedMeshSource, Terrain, useInstance } from '@earthkit/globe/react'
+import { Earth, EarthProvider, EarthControls, AnchorHtml, QuantizedMeshSource, Terrain, useInstance } from '@earthkit/globe/react'
 import { formatArea, formatLength, Measure, type Measurement } from '@earthkit/measure'
 import { useMeasureState } from '@earthkit/measure/react'
 import { useMemo } from 'react'
 
 const figure = (measurement: Measurement) => (measurement.kind === 'distance' ? formatLength(measurement.lengthMeters) : formatArea(measurement.areaSquareMeters))
 
-/** A label at each measurement, the one being drawn included. Inside <Earth>: markers need it. */
+/** A label at each measurement, the one being drawn included. Inside <Earth>: anchors need it. */
 function Labels({ measure }: { measure: Measure }) {
   const { measurements, live } = useMeasureState(measure)
   return (live === null ? measurements : [...measurements, live]).map(measurement => (
-    <Marker key={measurement.id} longitudeDegrees={measurement.labelPosition[0]} latitudeDegrees={measurement.labelPosition[1]} anchor="bottom" offsetPixels={{ xPixels: 0, yPixels: -12 }} label={figure(measurement)}>
+    <AnchorHtml key={measurement.id} position={[measurement.labelPosition[0], measurement.labelPosition[1]]} anchor="bottom" offsetPixels={{ xPixels: 0, yPixels: -12 }}>
       {/* pointer-events: none, or the label over the last vertex swallows the tap that finishes the line */}
       <span style={{ pointerEvents: 'none', background: '#111', color: '#fde68a', padding: '2px 6px' }}>{figure(measurement)}</span>
-    </Marker>
+    </AnchorHtml>
   ))
 }
 
@@ -236,7 +236,7 @@ exported, take `properties`, and can be subclassed; a mode of your own shows a l
 
 ### HIGH: Labels that catch taps
 
-A `<Marker>` at `labelPosition` sits over a line's last vertex: give its content `pointer-events: none`, or the tap
+An `<AnchorHtml>` at `labelPosition` sits over a line's last vertex: give its content (and its `className`) `pointer-events: none`, or the tap
 meant to finish the line lands on the label instead of the map.
 
 ### HIGH: Computing lengths in degrees or on a flat projection
