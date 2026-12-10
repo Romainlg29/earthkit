@@ -88,7 +88,9 @@ describe('Atmosphere.setParameters (a new haze, live)', () => {
     // The real load path, with the GPU work stubbed: each set's `generate` waits for the test.
     const finishes = new Map<AtmosphereTextures, (milliseconds: number) => void>()
     const generate = vi.spyOn(AtmosphereTextures.prototype, 'generate').mockImplementation(function (this: AtmosphereTextures) {
-      return new Promise<number | null>(resolve => finishes.set(this, resolve))
+      return new Promise<number | null>(resolve => {
+        finishes.set(this, resolve)
+      })
     })
     const copyFrom = vi.spyOn(AtmosphereTextures.prototype, 'copyFrom').mockImplementation(() => {})
     const gpu = { reversedDepthBuffer: true, init: () => Promise.resolve(), hasFeature: () => true } as unknown as WebGPURenderer
@@ -96,7 +98,10 @@ describe('Atmosphere.setParameters (a new haze, live)', () => {
 
     vi.spyOn(atmosphere.illuminance, 'readBack').mockResolvedValue()
     atmosphere.install(gpu)
-    const settle = () => new Promise(resolve => setTimeout(resolve, 0))
+    const settle = () =>
+      new Promise(resolve => {
+        setTimeout(resolve, 0)
+      })
 
     await settle()
     const live = atmosphere.context.textures

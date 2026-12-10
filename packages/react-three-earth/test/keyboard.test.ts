@@ -91,7 +91,9 @@ const createFakeEarth = () => {
       eases.push(change)
       camera.animating = true
 
-      return new Promise<boolean>(resolve => (pending = resolve))
+      return new Promise<boolean>(resolve => {
+        pending = resolve
+      })
     },
     panBy: (offset: { xPixels: number; yPixels: number }) => {
       pans.push(offset)

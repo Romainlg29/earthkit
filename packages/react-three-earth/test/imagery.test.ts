@@ -172,7 +172,7 @@ describe('ImageryCompositor', () => {
     expect(fake.getMRT()).toBeNull()
   })
 
-  it('spreads a burst over frames by time budget, drawing at least one per frame', async () => {
+  it('spreads a burst over frames by time budget, drawing at least one per frame', () => {
     const compositor = new ImageryCompositor({ budgetMilliseconds: 0 })
     const { renderer } = fakeRenderer(1)
 
@@ -180,6 +180,7 @@ describe('ImageryCompositor', () => {
 
     expect(compositor.render(renderer)).toBe(1)
     expect(compositor.pendingCount).toBe(2)
+    return Promise.resolve()
   })
 
   it('drops a composition whose tile was released before it ran', async () => {
@@ -199,7 +200,7 @@ describe('composeRegionsOnGpu', () => {
     const region: TiledRegionImageSourceLike = {
       tiledImageSource: source,
       resolution: 256,
-      fetchItem: vi.fn(async () => null),
+      fetchItem: vi.fn(() => Promise.resolve(null)),
       disposeItem: upstreamDispose,
       _markImages: () => null,
     }
@@ -208,7 +209,10 @@ describe('composeRegionsOnGpu', () => {
   }
 
   /** Lets `fetchItem` get past its awaits up to queueing the composition. */
-  const settle = () => new Promise(resolve => setTimeout(resolve))
+  const settle = () =>
+    new Promise(resolve => {
+      setTimeout(resolve)
+    })
 
   it('composes a range covered by several tiles on the GPU and frees the target when the cache drops it', async () => {
     const compositor = new ImageryCompositor()
@@ -314,7 +318,10 @@ describe('composeRegionsOnGpu', () => {
     const { region } = regionSource()
     let arrive = () => {}
 
-    region._markImages = () => new Promise<void>(resolve => (arrive = resolve))
+    region._markImages = () =>
+      new Promise<void>(resolve => {
+        arrive = resolve
+      })
     const composition = composeRegionsOnGpu(region, () => compositor)
     const tokens = [0.375, 0.375, 0.625, 0.625, 2]
 
@@ -402,7 +409,7 @@ describe('ImageOverlayPlugin', () => {
     expect(added.compositor).toBe(plugin.compositor)
   })
 
-  it('counts compositions per frame', async () => {
+  it('counts compositions per frame', () => {
     const plugin = new ImageOverlayPlugin()
     const { renderer } = fakeRenderer()
 
@@ -412,6 +419,7 @@ describe('ImageOverlayPlugin', () => {
     plugin.composeImagery(renderer)
     expect(plugin.statistics.lastFrame.tilesComposited).toBe(1)
     expect(plugin.statistics.total.tilesComposited).toBe(1)
+    return Promise.resolve()
   })
 })
 

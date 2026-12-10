@@ -52,12 +52,14 @@ const route: Feature = {
   properties: {},
 }
 
-const createProcessor = async (sources: Record<string, object>, layers: object[], files: Record<string, object> = {}) => {
+const createProcessor = (sources: Record<string, object>, layers: object[], files: Record<string, object> = {}) => {
   const { fetch } = createFakeFetch(files)
 
-  return MapStyleProcessor.create(
-    { style: { version: 8, sources, layers }, baseUrl: 'https://maps.test/', requestHeaders: {}, localFontFamily: 'sans-serif' },
-    { fetch, drawLocalGlyph: () => null },
+  return Promise.resolve(
+    MapStyleProcessor.create(
+      { style: { version: 8, sources, layers }, baseUrl: 'https://maps.test/', requestHeaders: {}, localFontFamily: 'sans-serif' },
+      { fetch, drawLocalGlyph: () => null },
+    ),
   )
 }
 
@@ -599,10 +601,10 @@ describe('GeoJSON in the style document and MapStyle', () => {
     const order: string[] = []
 
     style.subscribe(batch => order.push(...batch.map(({ change }) => (change.type === 'command' ? change.command.command : change.type))))
-    style.attachSourceQueryHandler(async () => {
+    style.attachSourceQueryHandler(() => {
       order.push('query')
 
-      return 7
+      return Promise.resolve(7)
     })
     // The same task: the change reaches the renderers before the query does
     style.setGeoJsonSourceData('points', collection(point(1, 0, 0)))

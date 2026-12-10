@@ -14,7 +14,9 @@ import { useEarthLoaded } from '../src/react/index.js'
 /** An earth that loads when `finish` is called: `loaded` and the same `whenLoaded` promise as the real one. */
 const fakeEarth = () => {
   let finish = (): void => {}
-  const promise = new Promise<void>(resolve => (finish = resolve))
+  const promise = new Promise<void>(resolve => {
+    finish = resolve
+  })
   const listeners = new Set<() => void>()
   const earth: Record<string, unknown> & { loaded: boolean } = {
     store: undefined,
@@ -52,7 +54,7 @@ describe('useEarthLoaded', () => {
     const container = document.createElement('div')
     const root = createRoot(container)
 
-    await act(async () => root.render(createElement(EarthContext, { value: earth }, createElement(Status))))
+    await act(() => Promise.resolve(root.render(createElement(EarthContext, { value: earth }, createElement(Status)))))
     expect(container.textContent).toBe('loading')
     await act(load)
     expect(container.textContent).toBe('loaded')
@@ -65,7 +67,7 @@ describe('useEarthLoaded', () => {
     const root = createRoot(container)
     const tree = createElement(EarthContext, { value: earth }, createElement(Suspense, { fallback: 'waiting' }, createElement(Suspended)))
 
-    await act(async () => root.render(tree))
+    await act(() => Promise.resolve(root.render(tree)))
     expect(container.textContent).toBe('waiting')
     await act(load)
     expect(container.textContent).toBe('ready')

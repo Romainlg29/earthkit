@@ -584,7 +584,9 @@ describe('MapStyleProcessor', () => {
       if (hold === null && headers.range?.startsWith('bytes=0-') && fake.requests.length > 0) {
         const response = await fake.fetch(input, init) // the archive as it is now, answered later
 
-        await new Promise<void>(resolve => (hold = { release: resolve }))
+        await new Promise<void>(resolve => {
+          hold = { release: resolve }
+        })
 
         return response
       }
@@ -616,7 +618,7 @@ describe('MapStyleProcessor', () => {
 
 describe('RefCountedCache', () => {
   it('loads once per key, keeps released values within the budget, and frees the rest', async () => {
-    const load = vi.fn(async (key: string) => ({ key }))
+    const load = vi.fn((key: string) => Promise.resolve({ key }))
     const dispose = vi.fn()
     const cache = new RefCountedCache({ load, dispose, getByteLength: () => 10, retainedBytes: 15 })
 
@@ -641,7 +643,9 @@ describe('RefCountedCache', () => {
       load: (_key, loadSignal) => {
         signal = loadSignal
 
-        return new Promise((_, reject) => loadSignal.addEventListener('abort', () => reject(loadSignal.reason)))
+        return new Promise((_, reject) => {
+          loadSignal.addEventListener('abort', () => reject(loadSignal.reason))
+        })
       },
       dispose: () => {},
     })

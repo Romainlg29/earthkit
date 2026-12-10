@@ -134,7 +134,9 @@ describe('BoxZoom', () => {
     pointer('pointerup', canvas, { clientX: 300, clientY: 200 })
     canvas.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     expect(clicks).not.toHaveBeenCalled()
-    await new Promise(resolve => setTimeout(resolve, 0))
+    await new Promise(resolve => {
+      setTimeout(resolve, 0)
+    })
     pointer('pointerdown', canvas, { shiftKey: true, clientX: 100, clientY: 100 })
     pointer('pointerup', canvas, { clientX: 100, clientY: 100 })
     canvas.dispatchEvent(new MouseEvent('click', { bubbles: true }))

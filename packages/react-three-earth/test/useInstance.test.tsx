@@ -16,7 +16,10 @@ class Thing {
 
 const roots = new Set<ReturnType<typeof createRoot>>()
 const activity = (mode: 'visible' | 'hidden', child: ReactNode) => createElement(Activity as unknown as (props: { mode: string }) => ReactNode, { mode }, child)
-const flushMicrotasks = () => act(async () => {})
+const flushMicrotasks = () =>
+  act(() => {
+    return Promise.resolve()
+  })
 
 const render = (element: ReactNode) => {
   const root = createRoot(document.createElement('div'))

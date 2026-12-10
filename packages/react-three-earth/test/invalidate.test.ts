@@ -92,14 +92,17 @@ class TestOverlay extends MapStyleOverlay {
     }
     this.compositor = new ImageryCompositor({ budgetMilliseconds: Infinity })
     const backend: MapStyleBackend = {
-      init: async () => this.summary!,
+      init: () => Promise.resolve(this.summary!),
       processTile: async (request: TileRequest) => {
         const key = bucketKey(request)
 
         this.processed.push(key)
         const version = this.serverVersions.get(key) ?? 1 // read when the request is made, as a fetch would
 
-        if (this.holdTiles) await new Promise<void>(resolve => this.heldTiles.push(resolve))
+        if (this.holdTiles)
+          await new Promise<void>(resolve => {
+            this.heldTiles.push(resolve)
+          })
 
         return {
           shapes: null,
@@ -115,14 +118,16 @@ class TestOverlay extends MapStyleOverlay {
         } satisfies TileBucket
       },
       invalidate: rectangles => void this.invalidations.push(rectangles),
-      reload: async () => this.summary!,
-      updateStyle: async () => ({ summary: this.summary!, rebuiltSources: [], errors: [] }),
-      updateFeatureStates: async () => {},
-      setImage: async () => this.nextImageChange,
-      queryRenderedFeatures: async () => [],
-      querySourceFeatures: async () => [],
-      setLayerTypes: async () => ({ summary: this.summary!, rebuiltSources: [], errors: [] }),
-      querySource: async () => null,
+      reload: () => Promise.resolve(this.summary!),
+      updateStyle: () => Promise.resolve({ summary: this.summary!, rebuiltSources: [], errors: [] }),
+      updateFeatureStates: () => {
+        return Promise.resolve()
+      },
+      setImage: () => Promise.resolve(this.nextImageChange),
+      queryRenderedFeatures: () => Promise.resolve([]),
+      querySourceFeatures: () => Promise.resolve([]),
+      setLayerTypes: () => Promise.resolve({ summary: this.summary!, rebuiltSources: [], errors: [] }),
+      querySource: () => Promise.resolve(null),
       dispose: () => {},
     }
 
@@ -138,7 +143,9 @@ class TestOverlay extends MapStyleOverlay {
   /** Lets promises settle, then draws one compositor frame; repeated until nothing is left to do. */
   async settle(): Promise<void> {
     for (let frame = 0; frame < 20; frame++) {
-      await new Promise(resolve => setTimeout(resolve, 0))
+      await new Promise(resolve => {
+        setTimeout(resolve, 0)
+      })
       this.compositor!.render(this.renderer)
     }
   }
@@ -217,7 +224,7 @@ describe('RefCountedCache.discard', () => {
   it('frees an unused value now, and a leased one when its lease ends, while the key loads again', async () => {
     let version = 0
     const dispose = vi.fn()
-    const cache = new RefCountedCache({ load: async () => ({ version: ++version }), dispose, getByteLength: () => 1, retainedBytes: 100 })
+    const cache = new RefCountedCache({ load: () => Promise.resolve({ version: ++version }), dispose, getByteLength: () => 1, retainedBytes: 100 })
     const old = cache.acquire('a')
 
     expect(await old.promise).toEqual({ version: 1 })
@@ -241,7 +248,7 @@ describe('RefCountedCache.discard', () => {
 describe('RefCountedCache.dispose', () => {
   it('ignores leases released after it, so a disposed cache keeps nothing', async () => {
     const dispose = vi.fn()
-    const cache = new RefCountedCache({ load: async () => ({}), dispose, getByteLength: () => 1, retainedBytes: 100 })
+    const cache = new RefCountedCache({ load: () => Promise.resolve({}), dispose, getByteLength: () => 1, retainedBytes: 100 })
     const lease = cache.acquire('a')
 
     await lease.promise

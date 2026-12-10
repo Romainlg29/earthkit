@@ -235,7 +235,7 @@ describe('MapStyleProcessor sprites and patterns', () => {
       ],
     }
   }
-  const decodeImage = vi.fn(async () => sheet)
+  const decodeImage = vi.fn(() => Promise.resolve(sheet))
 
   it('loads the @2x sprite, draws fill patterns and the background pattern, and reports missing images', async () => {
     const { fetch, requests } = createFakeFetch({

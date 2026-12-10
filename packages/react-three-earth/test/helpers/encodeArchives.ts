@@ -132,7 +132,7 @@ export const encodePMTiles = (
 /** A fetch that serves a map of URL → bytes or JSON, with HTTP range support, and records requests. */
 export const createFakeFetch = (files: Record<string, Uint8Array | object>) => {
   const requests: Array<{ url: string; headers: Record<string, string> }> = []
-  const fakeFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  const fakeFetch = ((input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
     const headers = (init?.headers ?? {}) as Record<string, string>
 
@@ -140,18 +140,19 @@ export const createFakeFetch = (files: Record<string, Uint8Array | object>) => {
     init?.signal?.throwIfAborted()
     const file = files[url]
 
-    if (file === undefined) return new Response(null, { status: 404 })
+    if (file === undefined) return Promise.resolve(new Response(null, { status: 404 }))
 
-    if (!(file instanceof Uint8Array)) return new Response(JSON.stringify(file), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    if (!(file instanceof Uint8Array))
+      return Promise.resolve(new Response(JSON.stringify(file), { status: 200, headers: { 'Content-Type': 'application/json' } }))
 
     const range = /bytes=(\d+)-(\d+)/.exec(headers.range ?? '')
 
-    if (range === null) return new Response(file as BodyInit, { status: 200 })
+    if (range === null) return Promise.resolve(new Response(file as BodyInit, { status: 200 }))
 
     const start = Number(range[1])
     const end = Math.min(Number(range[2]), file.length - 1)
 
-    return new Response(file.slice(start, end + 1) as BodyInit, { status: 206 })
+    return Promise.resolve(new Response(file.slice(start, end + 1) as BodyInit, { status: 206 }))
   }) as typeof fetch
 
   return { fetch: fakeFetch, requests }

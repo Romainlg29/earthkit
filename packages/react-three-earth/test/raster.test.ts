@@ -44,7 +44,10 @@ describe('raster-dem decoding', () => {
   })
 
   it('decodes raster tiles to images and raster-dem tiles to elevations', async () => {
-    const decoders = { decodeImage: vi.fn(async (bytes: Uint8Array) => fakeBitmap(bytes)), decodePixels: vi.fn(async () => terrariumPixels) }
+    const decoders = {
+      decodeImage: vi.fn((bytes: Uint8Array) => Promise.resolve(fakeBitmap(bytes))),
+      decodePixels: vi.fn(() => Promise.resolve(terrariumPixels)),
+    }
     const image = await decodeRasterTile(new Uint8Array([1]), { type: 'raster' }, decoders)
 
     expect(image).toMatchObject({ kind: 'image', width: 256, height: 256 })
@@ -198,7 +201,10 @@ describe('raster sources in the worker', () => {
     'https://maps.test/sat/1/1/0.png': new Uint8Array([7]),
     'https://maps.test/dem/2/1/1.png': new Uint8Array([8]),
   }
-  const hooks = { decodeRasterImage: vi.fn(async (bytes: Uint8Array) => fakeBitmap(bytes)), decodeImage: vi.fn(async () => terrariumPixels) }
+  const hooks = {
+    decodeRasterImage: vi.fn((bytes: Uint8Array) => Promise.resolve(fakeBitmap(bytes))),
+    decodeImage: vi.fn(() => Promise.resolve(terrariumPixels)),
+  }
 
   it('summarizes raster sources with their tile size, bounds and TileJSON metadata', async () => {
     const { fetch } = createFakeFetch(files)
@@ -248,8 +254,8 @@ describe('raster sources in the worker', () => {
       { style: reliefStyle(), baseUrl, requestHeaders: {}, localFontFamily: 'x' },
       {
         fetch,
-        decodeRasterImage: async () => {
-          throw new Error('not an image')
+        decodeRasterImage: () => {
+          return Promise.reject(new Error('not an image'))
         },
       },
     )
@@ -300,7 +306,7 @@ describe('raster sources in the worker', () => {
 })
 
 describe('tile URL templates', () => {
-  const context = { baseUrl, requestHeaders: {}, fetch: async () => new Response(null) }
+  const context = { baseUrl, requestHeaders: {}, fetch: () => Promise.resolve(new Response(null)) }
 
   it('fills {-y}, {quadkey} and {bbox-epsg-3857} as MapLibre does', () => {
     const fetcher = new XYZFetcher(['https://t.test/{z}/{x}/{-y}/{quadkey}?bbox={bbox-epsg-3857}'], 0, 22, false, context)

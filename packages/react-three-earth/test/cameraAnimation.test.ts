@@ -175,7 +175,7 @@ describe('flyTo and easeTo', () => {
     expect(earth.camera.animating).toBe(true)
   })
 
-  it('zoomTo, rotateTo, resetNorth, resetNorthPitch and panBy', async () => {
+  it('zoomTo, rotateTo, resetNorth, resetNorthPitch and panBy', () => {
     const { earth } = createEarth()
 
     earth.camera.jumpTo({ ...TOKYO, zoom: 10, headingDegrees: 40, pitchDegrees: -60 })
@@ -202,6 +202,7 @@ describe('flyTo and easeTo', () => {
     expect(after.center[0]).toBeCloseTo(target[0], 6)
     expect(after.center[1]).toBeCloseTo(target[1], 6)
     expect(after.zoom).toBeCloseTo(before.zoom, 6)
+    return Promise.resolve()
   })
 })
 

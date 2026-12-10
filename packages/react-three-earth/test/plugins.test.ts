@@ -139,7 +139,9 @@ describe('earth.addPlugin / removePlugin', () => {
     earth.addPlugin(waiter)
     earth.removePlugin(waiter)
     earth.addPlugin(waiter) // StrictMode's mount, unmount, mount
-    await new Promise(resolve => setTimeout(resolve, 0))
+    await new Promise(resolve => {
+      setTimeout(resolve, 0)
+    })
     expect(errors).toEqual([])
     expect(error).not.toHaveBeenCalled()
     expect(earth.plugins.has('waiter')).toBe(true)
@@ -229,8 +231,14 @@ describe('plugin frames, loading and inspection', () => {
 
     earth.addPlugin(
       plugin('loader', async context => {
-        context.trackLoading(new Promise<void>(resolve => (finishLoad = resolve)))
-        await new Promise<void>(resolve => (finishInstall = resolve))
+        context.trackLoading(
+          new Promise<void>(resolve => {
+            finishLoad = resolve
+          }),
+        )
+        await new Promise<void>(resolve => {
+          finishInstall = resolve
+        })
       }),
     )
     expect(earth.plugins.loading).toBe(true)
@@ -241,7 +249,9 @@ describe('plugin frames, loading and inspection', () => {
     expect(earth.inspect().plugins.loader?.ready).toBe(true)
     expect(earth.plugins.loading).toBe(true)
     finishLoad()
-    await new Promise(resolve => setTimeout(resolve, 0))
+    await new Promise(resolve => {
+      setTimeout(resolve, 0)
+    })
     expect(earth.plugins.loading).toBe(false)
   })
 
@@ -254,13 +264,15 @@ describe('plugin frames, loading and inspection', () => {
 
     earth.addEventListener('pluginerror', event => errors.push(event.pluginName))
     earth.addPlugin(
-      plugin('rejecter', async context => {
+      plugin('rejecter', context => {
         context.addObject(object)
 
-        throw new Error('module failed to load')
+        return Promise.reject(new Error('module failed to load'))
       }),
     )
-    await new Promise(resolve => setTimeout(resolve, 0))
+    await new Promise(resolve => {
+      setTimeout(resolve, 0)
+    })
     expect(errors).toEqual(['rejecter'])
     expect(earth.plugins.has('rejecter')).toBe(false)
     expect(object.parent).toBeNull()

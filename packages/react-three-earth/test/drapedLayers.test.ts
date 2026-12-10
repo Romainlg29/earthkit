@@ -50,7 +50,9 @@ const recordingCompositor = () => {
       }
     }
 
-    await new Promise(resolve => setTimeout(resolve))
+    await new Promise(resolve => {
+      setTimeout(resolve)
+    })
   }
   const runFrameTasks = () => {
     for (const task of tasks.splice(0)) task()

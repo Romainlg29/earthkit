@@ -10,10 +10,10 @@ const fakeRenderer = ({ trackTimestamp = true } = {}) => {
       render: { drawCalls: 12, triangles: 34_000 },
       memory: { textures: 5, geometries: 7, total: 64 * 1048576 },
     },
-    resolveTimestampsAsync: async () => {
+    resolveTimestampsAsync: () => {
       calls.resolve++
 
-      return 3.5
+      return Promise.resolve(3.5)
     },
   }
 
@@ -76,7 +76,9 @@ describe('PerformanceMonitor', () => {
     monitor.gpuResolveIntervalFrames = 1
     monitor.beginFrame(0)
     monitor.endFrame(1)
-    await new Promise(resolve => setTimeout(resolve, 0))
+    await new Promise(resolve => {
+      setTimeout(resolve, 0)
+    })
     expect(monitor.sample(2).gpuFrameMilliseconds).toBe(3.5)
   })
 
@@ -87,7 +89,9 @@ describe('PerformanceMonitor', () => {
     monitor.gpuResolveIntervalFrames = 1
     monitor.beginFrame(0)
     monitor.endFrame(1)
-    await new Promise(resolve => setTimeout(resolve, 0))
+    await new Promise(resolve => {
+      setTimeout(resolve, 0)
+    })
     expect(renderer.calls.resolve).toBe(0)
     expect(monitor.sample(2).gpuFrameMilliseconds).toBeNull()
   })

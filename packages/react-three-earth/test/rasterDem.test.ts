@@ -342,7 +342,7 @@ describe('RasterDemSource', () => {
 
 /** Terrarium pixels of a constant height. */
 const terrariumDecoder = (heightMeters: number, size = 256): DemImageDecoder => {
-  return async () => {
+  return () => {
     const value = heightMeters + 32768
     const data = new Uint8Array(size * size * 4)
 
@@ -350,7 +350,7 @@ const terrariumDecoder = (heightMeters: number, size = 256): DemImageDecoder => 
       data.set([Math.floor(value / 256), Math.floor(value) % 256, Math.floor((value % 1) * 256), 255], index * 4)
     }
 
-    return { width: size, height: size, data }
+    return Promise.resolve({ width: size, height: size, data })
   }
 }
 
@@ -461,12 +461,12 @@ describe('RasterDemTerrainPlugin', () => {
   it('lets the nearest ancestor the server has stand in for a missing tile', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const requested: string[] = []
-    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async input => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(input => {
       const url = String(input)
 
       requested.push(url)
 
-      return url.endsWith('/0/0/0.png') ? new Response(new Uint8Array(8)) : new Response(null, { status: 404 })
+      return Promise.resolve(url.endsWith('/0/0/0.png') ? new Response(new Uint8Array(8)) : new Response(null, { status: 404 }))
     })
 
     try {
@@ -499,7 +499,9 @@ describe('RasterDemTerrainPlugin', () => {
     const plugin = new RasterDemTerrainPlugin({ tileJsonUrl: 'https://example.com/tiles.json', factors: demUnpackFactors({}), createWorker: null, onTileJson })
     const tiles = fakeTiles()
 
-    tiles.invokeOnePlugin.mockImplementation(async () => new Response(JSON.stringify({ tiles: ['dem/{z}/{x}/{y}.webp'], maxzoom: 12, attribution: '© DEM' })))
+    tiles.invokeOnePlugin.mockImplementation(() =>
+      Promise.resolve(new Response(JSON.stringify({ tiles: ['dem/{z}/{x}/{y}.webp'], maxzoom: 12, attribution: '© DEM' }))),
+    )
     plugin.init(tiles as never)
     const tileset = (await plugin.loadRootTileset()) as { root: { children: PluginTile[] } }
 
@@ -509,12 +511,12 @@ describe('RasterDemTerrainPlugin', () => {
 
   it("fills deeper tiles' sea from the seafloor zoom's raster, kept or fetched once", async () => {
     // Bytes starting with 1 hold a seafloor 30 m down; others the sea filled with sea level.
-    const decodeImage: DemImageDecoder = async bytes => terrariumDecoder(new Uint8Array(bytes)[0] === 1 ? -30 : 0)(bytes)
+    const decodeImage: DemImageDecoder = bytes => Promise.resolve(terrariumDecoder(new Uint8Array(bytes)[0] === 1 ? -30 : 0)(bytes))
     const requested: string[] = []
-    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async input => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(input => {
       requested.push(String(input))
 
-      return new Response(new Uint8Array([1, 0, 0, 0]))
+      return Promise.resolve(new Response(new Uint8Array([1, 0, 0, 0])))
     })
 
     try {
@@ -566,10 +568,10 @@ describe('RasterDemTerrainPlugin', () => {
       // A download that fails mid-body leaves the tile its own heights, and is not asked for again at once.
       ;(plugin as unknown as { seafloorRasters: Map<string, unknown> }).seafloorRasters.clear()
       requested.length = 0
-      fetchMock.mockImplementation(async input => {
+      fetchMock.mockImplementation(input => {
         requested.push(String(input))
 
-        return { ok: true, arrayBuffer: () => Promise.reject(new Error('connection reset')) } as unknown as Response
+        return Promise.resolve({ ok: true, arrayBuffer: () => Promise.reject(new Error('connection reset')) } as unknown as Response)
       })
       expect(await parseWith(other.children[2]!, 0)).toBeCloseTo(0, 3)
       expect(await parseWith(other.children[3]!, 0)).toBeCloseTo(0, 3)
@@ -584,8 +586,8 @@ describe('RasterDemTerrainPlugin', () => {
       url: 'https://example.com/{z}/{x}/{y}.png',
       factors: demUnpackFactors({}),
       createWorker: null,
-      decodeImage: async () => {
-        throw new Error('not an image')
+      decodeImage: () => {
+        return Promise.reject(new Error('not an image'))
       },
     })
 

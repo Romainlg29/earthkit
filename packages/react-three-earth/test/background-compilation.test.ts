@@ -33,7 +33,12 @@ const fakeRenderer = () => {
         let finish = (): void => {}
         const created = { ready: promises === null, finish: () => finish() }
 
-        if (promises !== null) promises.push(new Promise<void>(resolve => (finish = () => ((created.ready = true), resolve()))))
+        if (promises !== null)
+          promises.push(
+            new Promise<void>(resolve => {
+              finish = () => ((created.ready = true), resolve())
+            }),
+          )
 
         pipelineOf.set(renderObject.material, created)
         pipeline = created
@@ -97,7 +102,9 @@ describe('background compilation', () => {
     await Promise.resolve()
     expect(onReady).not.toHaveBeenCalled()
     pipelineOf.get(material)!.finish()
-    await new Promise(resolve => setTimeout(resolve, 0))
+    await new Promise(resolve => {
+      setTimeout(resolve, 0)
+    })
     expect(onReady).toHaveBeenCalledTimes(1)
     pipelines.getForRender({ material })
     expect(onReady).toHaveBeenCalledTimes(1)
@@ -117,7 +124,9 @@ describe('background compilation', () => {
     pipelines.getForRender({ material: new MeshBasicMaterial() }) // not marked: drawn at once
     expect(backgroundDrawsSkipped() - before).toBe(2)
     pipelineOf.get(material)!.finish()
-    await new Promise(resolve => setTimeout(resolve, 0))
+    await new Promise(resolve => {
+      setTimeout(resolve, 0)
+    })
     pipelines.getForRender({ material })
     expect(backgroundDrawsSkipped() - before).toBe(2)
   })
@@ -137,10 +146,14 @@ describe('background compilation', () => {
     pipelineOf.delete(material)
     pipelines.getForRender({ material })
     first.finish()
-    await new Promise(resolve => setTimeout(resolve, 0))
+    await new Promise(resolve => {
+      setTimeout(resolve, 0)
+    })
     expect(onReady).not.toHaveBeenCalled()
     pipelineOf.get(material)!.finish()
-    await new Promise(resolve => setTimeout(resolve, 0))
+    await new Promise(resolve => {
+      setTimeout(resolve, 0)
+    })
     expect(onReady).toHaveBeenCalledTimes(1)
   })
 
@@ -170,7 +183,9 @@ describe('background compilation', () => {
     backend.destroyPipeline(pipeline)
     expect(destroyed).toHaveLength(0)
     pipelineOf.get(material)!.finish()
-    await new Promise(resolve => setTimeout(resolve, 0))
+    await new Promise(resolve => {
+      setTimeout(resolve, 0)
+    })
     expect(destroyed).toEqual([pipeline])
     const other = {}
 
@@ -192,7 +207,9 @@ describe('background compilation', () => {
     pipelines.getForRender({ material })
     expect(backgroundCompilationsPending()).toBe(before + 1)
     pipelineOf.get(material)!.finish()
-    await new Promise(resolve => setTimeout(resolve, 0))
+    await new Promise(resolve => {
+      setTimeout(resolve, 0)
+    })
     expect(backgroundCompilationsPending()).toBe(before)
     expect(settled).toHaveBeenCalledTimes(1)
     remove()
@@ -208,7 +225,9 @@ describe('background compilation', () => {
     pipelines.getForRender({ material })
     expect(calls.at(-1)).not.toBeNull()
     pipelineOf.get(material)!.finish()
-    await new Promise(resolve => setTimeout(resolve, 0))
+    await new Promise(resolve => {
+      setTimeout(resolve, 0)
+    })
     // The first draw once ready.
     pipelines.getForRender({ material })
     expect(calls.at(-1)).not.toBeNull()
@@ -231,7 +250,9 @@ describe('background compilation', () => {
     compileInBackground(second, { onlyBeforeFirstDraw: group })
     pipelines.getForRender({ material: first })
     pipelineOf.get(first)!.finish()
-    await new Promise(resolve => setTimeout(resolve, 0))
+    await new Promise(resolve => {
+      setTimeout(resolve, 0)
+    })
     expect(group.drawn).toBe(false)
     pipelines.getForRender({ material: first })
     expect(group.drawn).toBe(true)
@@ -259,7 +280,9 @@ describe('background compilation', () => {
 
     pipelines.getForRender({ material })
     expect(backgroundCompilationsPending()).toBe(before + 1)
-    await new Promise(resolve => setTimeout(resolve, 0))
+    await new Promise(resolve => {
+      setTimeout(resolve, 0)
+    })
     expect(backgroundCompilationsPending()).toBe(before)
   })
 

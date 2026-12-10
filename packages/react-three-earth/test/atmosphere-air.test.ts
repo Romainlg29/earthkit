@@ -195,7 +195,10 @@ describe('AtmosphereIlluminance', () => {
         calls.push([target, cubeFace, mipmapLevel])
       },
       render() {},
-      readRenderTargetPixelsAsync: () => new Promise<Float32Array>(resolve => (resolvePixels = resolve)),
+      readRenderTargetPixelsAsync: () =>
+        new Promise<Float32Array>(resolve => {
+          resolvePixels = resolve
+        }),
     }
     const illuminance = new AtmosphereIlluminance(parameters)
     const done = illuminance.readBack(renderer as unknown as Renderer, new AtmosphereContext(parameters))

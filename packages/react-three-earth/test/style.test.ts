@@ -353,7 +353,10 @@ const loadedStyle = async (style: StyleSpecification = baseStyle()) => {
   return { mapStyle, changes, commands: () => changes.flatMap(({ change }) => (change.type === 'command' ? [change.command] : [])) }
 }
 
-const microtask = () => new Promise<void>(resolve => queueMicrotask(resolve))
+const microtask = () =>
+  new Promise<void>(resolve => {
+    queueMicrotask(resolve)
+  })
 
 describe('MapStyle', () => {
   it('keeps changes made before load, applies them once loaded and reports those that fail', async () => {
@@ -536,7 +539,7 @@ describe('MapStyle', () => {
     const errors: Error[] = []
 
     mapStyle.addEventListener('error', ({ error }) => errors.push(error))
-    const loading = mapStyle.load(async () => new Response('', { status: 404 }))
+    const loading = mapStyle.load(() => Promise.resolve(new Response('', { status: 404 })))
     const replaced = mapStyle.setStyle(baseStyle())
 
     mapStyle.setPaintProperty('roads', 'line-width', 5)
@@ -574,7 +577,7 @@ describe('MapStyle', () => {
   })
 
   it('rewrites requests and serves custom protocols', async () => {
-    const loader = vi.fn(async () => new TextEncoder().encode('{"version":8,"sources":{},"layers":[]}'))
+    const loader = vi.fn(() => Promise.resolve(new TextEncoder().encode('{"version":8,"sources":{},"layers":[]}')))
     const mapStyle = new MapStyle({
       style: 'offline://style.json',
       requestHeaders: { 'X-App': 'test' },
@@ -613,10 +616,12 @@ describe('MapStyleProcessor request routing', () => {
     ])
     const { fetch } = createFakeFetch({ 'https://cdn.test/0/0/0.pbf': tile })
     const fetchSpy = vi.fn(fetch)
-    const resolveResource = vi.fn(async ({ url, kind }: { url: string; kind: string }) =>
-      kind === 'Source'
-        ? { data: new TextEncoder().encode(JSON.stringify({ tiles: ['https://maps.test/{z}/{x}/{y}.pbf'] })) }
-        : { url: url.replace('maps.test', 'cdn.test'), headers: {} },
+    const resolveResource = vi.fn(({ url, kind }: { url: string; kind: string }) =>
+      Promise.resolve(
+        kind === 'Source'
+          ? { data: new TextEncoder().encode(JSON.stringify({ tiles: ['https://maps.test/{z}/{x}/{y}.pbf'] })) }
+          : { url: url.replace('maps.test', 'cdn.test'), headers: {} },
+      ),
     )
     const processor = await MapStyleProcessor.create(
       {
@@ -693,16 +698,16 @@ class StyleTestOverlay extends MapStyleOverlay {
       missingLayerTypes: [],
     }
     const backend: MapStyleBackend = {
-      init: async () => summary,
-      reload: async () => summary,
-      processTile: async (request: TileRequest) => {
+      init: () => Promise.resolve(summary),
+      reload: () => Promise.resolve(summary),
+      processTile: (request: TileRequest) => {
         const key = bucketKey(request)
 
         this.processed.push(key)
         const hot = request.sourceId === 'base' && request.x === 2 && request.y === 1
         const wide = request.sourceId === 'base' && request.x === 0 && request.y === 3
 
-        return {
+        return Promise.resolve({
           shapes: null,
           text: null,
           layers: [],
@@ -713,20 +718,20 @@ class StyleTestOverlay extends MapStyleOverlay {
           rebuildFeatureKeys: wide ? ['wide'] : [],
           featureStateVersion: this.featureStateVersion,
           byteLength: 1,
-        }
+        })
       },
       invalidate: () => {},
-      updateStyle: async commands => {
+      updateStyle: commands => {
         this.sentCommands.push(commands)
 
-        return { summary, rebuiltSources: this.rebuiltSources, errors: [] }
+        return Promise.resolve({ summary, rebuiltSources: this.rebuiltSources, errors: [] })
       },
-      updateFeatureStates: async changes => void this.sentStates.push(changes),
-      setImage: async () => ({ rebuild: false, backgroundPatternByZoom: [], missingBackgroundImages: [] }),
-      queryRenderedFeatures: async () => [],
-      querySourceFeatures: async () => [],
-      setLayerTypes: async () => ({ summary, rebuiltSources: [], errors: [] }),
-      querySource: async () => null,
+      updateFeatureStates: changes => Promise.resolve(void this.sentStates.push(changes)),
+      setImage: () => Promise.resolve({ rebuild: false, backgroundPatternByZoom: [], missingBackgroundImages: [] }),
+      queryRenderedFeatures: () => Promise.resolve([]),
+      querySourceFeatures: () => Promise.resolve([]),
+      setLayerTypes: () => Promise.resolve({ summary, rebuiltSources: [], errors: [] }),
+      querySource: () => Promise.resolve(null),
       dispose: () => {},
     }
 
@@ -738,7 +743,9 @@ class StyleTestOverlay extends MapStyleOverlay {
 
   async settle(): Promise<void> {
     for (let frame = 0; frame < 20; frame++) {
-      await new Promise(resolve => setTimeout(resolve, 0))
+      await new Promise(resolve => {
+        setTimeout(resolve, 0)
+      })
       this.compositor!.render(this.renderer)
     }
   }
