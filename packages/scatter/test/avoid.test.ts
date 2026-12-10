@@ -34,7 +34,7 @@ const place = (rocks: Partial<ScatterOptions>, order: 'trees first' | 'rocks fir
     const mesh = harness.meshes().find(each => each.name.startsWith(name)) as InstancedMesh
     const values = mesh.geometry.getAttribute('scatterInstance').array as Float32Array
 
-    return Array.from({ length: values.length / 4 }, (_, index) => [values[index * 4]!, values[index * 4 + 1]!, values[index * 4 + 2]!] as const)
+    return Array.from({ length: values.length / 4 }, (_value, index) => [values[index * 4]!, values[index * 4 + 1]!, values[index * 4 + 2]!] as const)
   }
 
   return { trees, stones, harness, positions, at }
