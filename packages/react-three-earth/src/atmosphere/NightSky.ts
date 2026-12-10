@@ -124,7 +124,7 @@ export interface NightSkyOptions {
  * ```ts
  * import { getMoonlightShare } from '@earthkit/globe/atmosphere'
  *
- * const fullMoon = getMoonlightShare(0, 384_400) // 1
+ * const fullMoon = getMoonlightShare(0, 384_400) // the Moon's brightest, by its phase
  * const quarter = getMoonlightShare(Math.PI / 2, 384_400)
  * ```
  */

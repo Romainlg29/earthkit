@@ -9,7 +9,6 @@ export const EARTH_MEAN_RADIUS_METERS = 6_371_008.8
  *
  * @internal
  */
-// The WGS84 ellipsoid. Exported to the library's own modules only (unrolled hot loops), not from the package.
 export const WGS84_SEMI_MAJOR_AXIS_METERS = 6_378_137
 const WGS84_FLATTENING = 1 / 298.257223563
 const WGS84_SEMI_MINOR_AXIS_METERS = WGS84_SEMI_MAJOR_AXIS_METERS * (1 - WGS84_FLATTENING)

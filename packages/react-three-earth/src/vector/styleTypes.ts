@@ -113,8 +113,8 @@ export type StylePropertyValue = NonNullable<AllPaintProperties[keyof AllPaintPr
  * Property names and values as a bag, for code that diffs two layers whatever their type.
  *
  * @example
- * ```ts
- * const bag = { 'fill-color': '#f80' }
+ * ```ts no-check
+ * const bag: StylePropertyBag = { 'fill-color': '#f80' }
  * ```
  */
 export type StylePropertyBag = { [property: string]: StylePropertyValue | undefined }

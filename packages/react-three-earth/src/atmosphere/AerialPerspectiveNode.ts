@@ -80,7 +80,7 @@ const BACKGROUND_FOG_DISTANCE_KILOMETERS = 1e5
  * declare const sceneColor: Node<'vec4'>
  * declare const sceneDepth: Node<'vec4'>
  *
- * // What `atmosphere.createAerialPerspective(color, depth, camera)` builds: the sky behind the geometry, haze in front of it.
+ * // As `atmosphere.createAerialPerspective(color, depth, camera)` builds it, here with the precomputed volume: the sky behind the geometry, haze in front of it.
  * const aerialPerspective = new AerialPerspectiveNode(atmosphere.context, sceneColor, sceneDepth, camera, { showSun: true, volume: true })
  * ```
  */

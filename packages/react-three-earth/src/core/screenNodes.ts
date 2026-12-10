@@ -123,7 +123,7 @@ export const interleavedGradientNoise = (offset?: Node<'float'>): Node<'float'> 
  * import { henyeyGreenstein } from '@earthkit/globe/nodes'
  * import { float } from 'three/tsl'
  *
- * // Water droplets scatter mostly forwards; the cosine is the angle between the ray and the sun.
+ * // Water droplets scatter mostly forwards; the cosine is of the angle between the ray and the sun.
  * const cosine = float(0.9)
  * const phase = henyeyGreenstein(cosine, 0.8)
  * ```

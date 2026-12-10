@@ -33,7 +33,8 @@ import type { SkyLayerMap } from './SkyLayerMap.js'
  * // Registered by AtmosphereLight itself: any node material this light shades builds the node.
  * const light = new AtmosphereLight(atmosphere.context)
  * const nodeClass: typeof AtmosphereLightNode = AtmosphereLightNode
- * const registered = light.atmosphere === atmosphere.context && nodeClass.type === 'AtmosphereLightNode'
+ * const nodeType = nodeClass.type // 'AtmosphereLightNode'
+ * const sameAtmosphere = light.atmosphere === atmosphere.context
  * ```
  */
 export class AtmosphereLightNode extends AnalyticLightNode<AtmosphereLight> {

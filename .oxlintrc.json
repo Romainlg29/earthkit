@@ -255,6 +255,7 @@
     // Each documentation PR adds its package's files here: the files an entry point exports from, as the reference lists.
     {
       "files": [
+        "packages/react-three-earth/src/atmosphere/AerialPerspectiveNode.ts",
         "packages/react-three-earth/src/atmosphere/AerialPerspectiveVolume.ts",
         "packages/react-three-earth/src/atmosphere/AtmosphereContext.ts",
         "packages/react-three-earth/src/atmosphere/AtmosphereIlluminance.ts",
