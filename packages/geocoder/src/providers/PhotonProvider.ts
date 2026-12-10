@@ -1,6 +1,6 @@
 import type { GeographicPosition } from '@earthkit/globe'
 
-import type { GeocoderProvider, GeocoderResult, GeocoderReverseOptions, GeocoderSearchOptions } from '../types.js'
+import type { GeocoderService, GeocoderResult, GeocoderReverseOptions, GeocoderSearchOptions } from '../types.js'
 import { asString, boundsParameter, buildUrl, featuresOf, fetchJson, joinDescription, pointOf, toBounds, type HttpProviderOptions } from './http.js'
 
 export interface PhotonProviderOptions extends HttpProviderOptions {
@@ -13,7 +13,7 @@ export interface PhotonProviderOptions extends HttpProviderOptions {
  * `https://photon.komoot.io` for fair use, or your own. Its languages are those the server was built with
  * (the public one: English, German, French and the local names).
  */
-export class PhotonProvider implements GeocoderProvider {
+export class PhotonProvider implements GeocoderService {
   readonly name: string
   readonly autocomplete: boolean
   protected readonly options: PhotonProviderOptions

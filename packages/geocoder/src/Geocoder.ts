@@ -2,7 +2,7 @@ import { type Earth, type FitBoundsOptions, type FlyToOptions, type GeographicBo
 import { PLUGIN_API_VERSION, type EarthPlugin, type PluginContext } from '@earthkit/globe/plugin'
 import { EventDispatcher } from 'three'
 
-import type { GeocoderProvider, GeocoderResult, GeocoderSearchOptions } from './types.js'
+import type { GeocoderService, GeocoderResult, GeocoderSearchOptions } from './types.js'
 
 /** `idle`: nothing asked. `loading`: waiting for the providers. `success`: they answered (maybe with no place). `error`: every provider failed. */
 export type GeocoderStatus = 'idle' | 'loading' | 'success' | 'error'
@@ -12,7 +12,7 @@ export type GeocoderFlyToOptions = FitBoundsOptions & FlyToOptions
 
 export interface GeocoderOptions {
   /** Where places come from: one provider, or several asked together, their results listed in this order. */
-  provider: GeocoderProvider | readonly GeocoderProvider[]
+  provider: GeocoderService | readonly GeocoderService[]
   /** The plugin's name, unique on an earth. Change it to install two geocoders. Default: 'geocoder'. */
   name?: string
   /** How long typing must pause before a search as you type starts. Default: 250. */
@@ -130,7 +130,7 @@ const toError = (error: unknown): Error => {
 export class Geocoder extends EventDispatcher<GeocoderEventMap> implements EarthPlugin {
   readonly name: string
   readonly apiVersion = PLUGIN_API_VERSION
-  readonly providers: readonly GeocoderProvider[]
+  readonly providers: readonly GeocoderService[]
   protected readonly options: GeocoderOptions
   protected readonly listeners = new Set<GeocoderStateListener>()
   protected state: GeocoderState
@@ -150,7 +150,7 @@ export class Geocoder extends EventDispatcher<GeocoderEventMap> implements Earth
     super()
     this.options = options
     this.name = options.name ?? 'geocoder'
-    this.providers = Array.isArray(options.provider) ? [...(options.provider as readonly GeocoderProvider[])] : [options.provider as GeocoderProvider]
+    this.providers = Array.isArray(options.provider) ? [...(options.provider as readonly GeocoderService[])] : [options.provider as GeocoderService]
     if (this.providers.length === 0) throw new Error('Geocoder: no provider; pass one in `provider`, for example `new PhotonProvider({ url })`.')
     const names = new Set<string>()
     for (const provider of this.providers) {
@@ -309,7 +309,7 @@ export class Geocoder extends EventDispatcher<GeocoderEventMap> implements Earth
     return results
   }
 
-  protected async searchProvider(provider: GeocoderProvider, query: string, options: GeocoderSearchOptions): Promise<GeocoderResult[]> {
+  protected async searchProvider(provider: GeocoderService, query: string, options: GeocoderSearchOptions): Promise<GeocoderResult[]> {
     const { proximity } = options
     const key = JSON.stringify([provider.name, options.autocomplete, query, options.limit, options.language ?? '', proximity === null || proximity === undefined ? null : [proximity.longitudeDegrees.toFixed(2), proximity.latitudeDegrees.toFixed(2)]])
     if (provider.cacheable === false) return provider.search(query, options)

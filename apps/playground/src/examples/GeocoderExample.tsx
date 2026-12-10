@@ -1,5 +1,5 @@
 import { AnchorHtml, Imagery, MapStyleSource } from '@earthkit/globe/react'
-import { GeoJSONProvider, PhotonProvider, type GeocoderProvider as GeocoderSearchProvider } from '@earthkit/geocoder'
+import { GeoJSONProvider, PhotonProvider, type GeocoderService } from '@earthkit/geocoder'
 import { GeocoderInput, GeocoderProvider, GeocoderResults, useGeocoder } from '@earthkit/geocoder/react'
 import type { FeatureCollection } from 'geojson'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
@@ -24,7 +24,7 @@ const FIXTURE_PLACES: FeatureCollection = {
   ],
 }
 
-export const createProviders = (): GeocoderSearchProvider[] => {
+export const createProviders = (): GeocoderService[] => {
   if (useFixtures) return [new GeoJSONProvider({ features: FIXTURE_PLACES, description: 'region' })]
   return [
     // The app's own places first, searched in memory…
