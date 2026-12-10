@@ -195,7 +195,7 @@ export interface EarthState {
 }
 
 /**
- * What `useEarthView(selector)` reads: the camera's view on the ellipsoid, without terrain (`heightMeters` about 0 on the
+ * What `useEarthView(selector)` reads: the camera's view on the ellipsoid, without terrain (`center[2]` about 0 on the
  * globe, `zoom` not following the ground; `camera.getView()` gives terrain values), zeros until the camera is `ready`.
  */
 export interface EarthViewState extends MapView {

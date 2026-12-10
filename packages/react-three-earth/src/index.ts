@@ -38,7 +38,7 @@ export { ViewMorph, type ViewMode, type ViewTransitionOptions } from './view/Vie
 export { ImageSource, MapStyleSource, QuantizedMeshSource, RasterDemSource, RasterTileSource, VideoSource, type GeoreferencedCorners, type ImageSourceOptions, type VideoSourceOptions, type MapStyleSourceOptions, type QuantizedMeshSourceOptions, type RasterDemSourceOptions, type RasterTileSourceOptions, type TerrainSource, type ImagerySource } from './core/sources.js'
 export { placeCameraAround, setCameraView, toCartesian, type CameraView, type GeographicBounds } from './core/camera.js'
 export { EarthCamera, type MapView, type MapViewChange } from './core/EarthCamera.js'
-export { type CameraLimits } from './core/cameraLimits.js'
+export { type CameraLimits, type LimitedView } from './core/cameraLimits.js'
 export { geographicBoundsOf, type BoundsInput } from './core/geographicBounds.js'
 export { DEFAULT_ORBIT_DEGREES_PER_SECOND, type CameraTarget, type FollowOptions, type OrbitOptions } from './core/cameraTracking.js'
 export { createFlightPath, cubicBezier, defaultEasing, DEFAULT_FIT_MAXIMUM_ZOOM, fitBoundsOnMap, flightDurationSeconds, linearEasing, prefersReducedMotion, toViewPadding, type AnimationOptions, type FitBoundsOptions, type FlightPath, type FlyToOptions, type PaddingPixels, type ViewPadding } from './core/cameraAnimation.js'

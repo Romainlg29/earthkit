@@ -45,7 +45,7 @@ afterEach(() => {
 })
 
 describe('geographicBoundsOf', () => {
-  it('reads position objects, longitude-latitude pairs, features and geometries', () => {
+  it('reads longitude-latitude pairs, features and geometries', () => {
     expect(
       geographicBoundsOf([
         [2.35, 48.86],
