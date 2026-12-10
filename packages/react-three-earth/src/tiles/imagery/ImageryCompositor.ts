@@ -117,7 +117,13 @@ export class ImageryCompositor {
   protected readonly waitedQueue: CompositionJob[] = []
   protected readonly recompositionQueue: CompositionJob[] = []
   protected readonly preloadQueue: CompositionJob[] = []
-  protected readonly frameTasks = new Set<() => void>()
+  /**
+   * Few at a time, so a list beats a `Set` (whose iterator allocates every frame). Only the first `frameTaskCount`
+   * are live: emptying with `length = 0` would drop the array's storage and `push` would allocate it again.
+   */
+  protected frameTasks: Array<(() => void) | undefined> = []
+  protected frameTaskCount = 0
+  protected runningTasks: Array<(() => void) | undefined> = []
   protected readonly textureUseCounts = new Map<Texture, number>()
   protected readonly scene = new Scene()
   protected readonly camera = new OrthographicCamera(0, 1, 1, 0, -1, 1)
@@ -229,15 +235,18 @@ export class ImageryCompositor {
    * Adding the same function again before then runs it once: callers coalesce work requested within a frame.
    */
   runBeforeNextRender(task: () => void): void {
-    if (this.frameTasks.has(task)) return
-    this.frameTasks.add(task)
+    for (let index = 0; index < this.frameTaskCount; index++) if (this.frameTasks[index] === task) return
+    this.frameTasks[this.frameTaskCount++] = task
     this.onQueued?.()
   }
 
   /** Moves the composition into `target` ahead of preloads, if it is still queued. */
   prioritize(target: RenderTarget): void {
-    const index = this.preloadQueue.findIndex(job => job.target === target)
-    if (index === -1) return
+    const queue = this.preloadQueue
+    let index = 0
+    // A loop, not `findIndex`: no closure per call, as terrain tiles ask for this every frame.
+    while (index < queue.length && queue[index]!.target !== target) index++
+    if (index === queue.length) return
     const job = this.preloadQueue.splice(index, 1)[0]!
     job.priority = 'waited' // where it goes back to when its renderer defers it
     this.waitedQueue.push(job)
@@ -291,7 +300,8 @@ export class ImageryCompositor {
 
   /** Rejects every queued composition and frees the compositor's own GPU resources. */
   dispose(): void {
-    this.frameTasks.clear()
+    this.frameTasks.fill(undefined)
+    this.frameTaskCount = 0
     for (const job of [...this.waitedQueue.splice(0), ...this.recompositionQueue.splice(0), ...this.preloadQueue.splice(0)]) {
       this.settle(job)
       job.reject(new DOMException('ImageryCompositor: disposed', 'AbortError'))
@@ -306,10 +316,16 @@ export class ImageryCompositor {
   }
 
   protected runFrameTasks(): void {
-    if (this.frameTasks.size === 0) return
-    const tasks = [...this.frameTasks]
-    this.frameTasks.clear()
-    for (const task of tasks) {
+    const count = this.frameTaskCount
+    if (count === 0) return
+    // Swapped, so a task that asks for the next frame does not run again in this one.
+    const tasks = this.frameTasks
+    this.frameTasks = this.runningTasks
+    this.runningTasks = tasks
+    this.frameTaskCount = 0
+    for (let index = 0; index < count; index++) {
+      const task = tasks[index]!
+      tasks[index] = undefined
       try {
         task()
       } catch (error) {

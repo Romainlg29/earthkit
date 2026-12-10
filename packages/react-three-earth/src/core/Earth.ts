@@ -7,7 +7,7 @@ import type { Atmosphere } from './Atmosphere.js'
 import type { GeographicPosition } from './camera.js'
 import type { CameraLimits } from './cameraLimits.js'
 import { EarthCamera, type MapView, type MapViewChange } from './EarthCamera.js'
-import { CameraMotionDetector, EarthEventTracker, type EarthEventMap, type EarthPointerEvent, type ViewSample } from './events.js'
+import { CameraMotionDetector, EarthEventTracker, type EarthEventMap, type EarthFrameState, type EarthPointerEvent, type ViewSample } from './events.js'
 import type { Imagery } from './Imagery.js'
 import { screenClipKeeps } from './screenClip.js'
 import { createStore, type Store } from './store.js'
@@ -284,6 +284,7 @@ export class Earth extends Group<EarthEventMap> {
   /** Anchors made by `createGeographicAnchor`, placed for the morph every frame. */
   protected readonly anchors = new Set<GeographicAnchor>()
   protected readonly events = new EarthEventTracker()
+  protected readonly frameState: EarthFrameState = { cameraMoved: false, busy: false, view: undefined }
   protected readonly cameraMotion = new CameraMotionDetector()
   protected readonly viewportSize = new Vector2()
   protected readonly imagery = new Set<Imagery>()
@@ -586,6 +587,15 @@ export class Earth extends Group<EarthEventMap> {
   }
 
   /**
+   * A pipeline done compiling: draw it, and fire `load` or `idle` if it was all that was left. Apart from `update`, which
+   * runs every frame: a closure there would allocate its context on every call.
+   */
+  protected watchBackgroundCompilation(renderer: WebGPURenderer): void {
+    this.backgroundCompilationRenderer = renderer
+    this.removeCompilationListener ??= onBackgroundCompilationSettled(() => this.requestFrame())
+  }
+
+  /**
    * True while nothing placed the camera: no `jumpTo` or animation, and the camera is still where a fresh three.js
    * camera starts, near the Earth's centre (an app's `setCameraView`, controls or its own code put it outside).
    */
@@ -595,7 +605,11 @@ export class Earth extends Group<EarthEventMap> {
     if (camera === null) return true
     camera.updateMatrixWorld()
     const elements = camera.matrixWorld.elements
-    return Math.hypot(elements[12]!, elements[13]!, elements[14]!) < UNPLACED_CAMERA_DISTANCE_METERS
+    const x = elements[12]!
+    const y = elements[13]!
+    const z = elements[14]!
+    // Not `Math.hypot`: it allocates on every call, and this runs every frame.
+    return x * x + y * y + z * z < UNPLACED_CAMERA_DISTANCE_METERS * UNPLACED_CAMERA_DISTANCE_METERS
   }
 
   /**
@@ -701,11 +715,7 @@ export class Earth extends Group<EarthEventMap> {
     this.lastUpdateTimestamp = now
     this.frameEllipsoidView = null
     renderer.getSize(this.viewportSize)
-    if (this.backgroundCompilationRenderer !== renderer && enableBackgroundCompilation(renderer)) {
-      this.backgroundCompilationRenderer = renderer
-      // A pipeline done compiling: draw it, and fire `load` or `idle` if it was all that was left.
-      this.removeCompilationListener ??= onBackgroundCompilationSettled(() => this.requestFrame())
-    }
+    if (this.backgroundCompilationRenderer !== renderer && enableBackgroundCompilation(renderer)) this.watchBackgroundCompilation(renderer)
     if (this.backgroundCompilationRenderer === renderer) releaseUnusedPipelines(renderer, now)
     this.camera.setCamera(camera)
     this.camera.setViewportSize(this.viewportSize.x, this.viewportSize.y)
@@ -843,7 +853,12 @@ export class Earth extends Group<EarthEventMap> {
     const cameraMoved = this.cameraMotion.update(camera, this.viewportSize.x, this.viewportSize.y) || morphing
     const busy = morphing || this.view.transitioning || this.camera.animating || this.isLoading()
     const view = (cameraMoved || this.events.needsViewSample) && this.camera.ready ? this.sampleView() : undefined
-    for (const type of this.events.update({ cameraMoved, busy, view })) this.dispatchEvent({ type })
+    // One state object for every frame, not a literal: the frame loop allocates nothing at rest.
+    const state = this.frameState
+    state.cameraMoved = cameraMoved
+    state.busy = busy
+    state.view = view
+    for (const type of this.events.update(state)) this.dispatchEvent({ type })
     return cameraMoved
   }
 

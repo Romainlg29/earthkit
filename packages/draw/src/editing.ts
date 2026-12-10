@@ -1,9 +1,9 @@
 import type { Position } from 'geojson'
 
-import { distanceMeters, distanceToSegment, hasAltitude, lowestAltitude, mapGeometryPositions, pointInPolygon, storedPositions, unwrapLongitudeNear } from './geometry/positions.js'
+import { distanceMeters, distanceToSegment, everyPositionHasAltitude, hasAltitude, lowestAltitude, mapGeometryPositions, pointInPolygon, unwrapLongitudeNear } from './geometry/positions.js'
 import type { LocalFrame } from './localFrame.js'
 import { bearingDegrees, destination } from './shapes.js'
-import type { DrawFeature, GroundHeight, LongitudeLatitude } from './types.js'
+import type { DrawFeature, DrawGeometry, GroundHeight, LongitudeLatitude } from './types.js'
 
 /**
  * Where a vertex sits in a feature's coordinates: the ring of a polygon (0 for the exterior, 1… for holes) and the index
@@ -206,15 +206,19 @@ export interface HitTestInput {
   project(position: Position, aboveMeters?: number): { x: number; y: number } | null
 }
 
-type ScreenPoint = { x: number; y: number }
+/** A face's ring on the screen, one pair of arrays reused by every test (a hit test allocates nothing). */
+const ringX: number[] = []
+const ringY: number[] = []
 
-/** Whether a screen point lies inside a screen polygon (even-odd). */
-function insideScreenRing(point: ScreenPoint, ring: readonly ScreenPoint[]): boolean {
+/** Whether a screen point lies inside the screen polygon in `ringX` and `ringY` (even-odd). */
+function insideScreenRing(x: number, y: number, count: number): boolean {
   let inside = false
-  for (let index = 0, previous = ring.length - 1; index < ring.length; previous = index++) {
-    const a = ring[index]!
-    const b = ring[previous]!
-    if (a.y > point.y !== b.y > point.y && point.x < ((b.x - a.x) * (point.y - a.y)) / (b.y - a.y) + a.x) inside = !inside
+  for (let index = 0, previous = count - 1; index < count; previous = index++) {
+    const ax = ringX[index]!
+    const ay = ringY[index]!
+    const bx = ringX[previous]!
+    const by = ringY[previous]!
+    if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) inside = !inside
   }
   return inside
 }
@@ -224,14 +228,15 @@ function insideScreenRing(point: ScreenPoint, ring: readonly ScreenPoint[]): boo
  * its exterior and outside its holes. False when part of it is hidden.
  */
 function insideFace(rings: readonly Position[][], input: HitTestInput): boolean {
-  for (const [ringIndex, ring] of rings.entries()) {
-    const screen: ScreenPoint[] = []
-    for (const position of ring) {
-      const point = input.project(position)
+  for (let ringIndex = 0; ringIndex < rings.length; ringIndex++) {
+    const ring = rings[ringIndex]!
+    for (let index = 0; index < ring.length; index++) {
+      const point = input.project(ring[index]!)
       if (point === null) return false
-      screen.push(point)
+      ringX[index] = point.x
+      ringY[index] = point.y
     }
-    const inside = insideScreenRing(input.screen, screen)
+    const inside = insideScreenRing(input.screen.x, input.screen.y, ring.length)
     if (ringIndex === 0 ? !inside : inside) return false
   }
   return rings.length > 0
@@ -288,29 +293,53 @@ export function hitFeature(feature: DrawFeature, input: HitTestInput): number | 
   if (geometry.type === 'Point') {
     const screen = input.project(geometry.coordinates)
     if (screen === null) return null
-    const distance = Math.hypot(screen.x - input.screen.x, screen.y - input.screen.y)
+    // Not `Math.hypot`: it allocates on every call, and this runs on every pointer move.
+    const distance = Math.sqrt((screen.x - input.screen.x) ** 2 + (screen.y - input.screen.y) ** 2)
     return distance <= input.tolerancePixels ? distance : null
   }
   // With any altitude, the feature stands where it is drawn: positions without one at its lowest (see `isSolidFeature`).
   const lowest = lowestAltitude(geometry)
-  const placed = lowest === null || storedPositions(geometry).every(hasAltitude) ? geometry : mapGeometryPositions(geometry, position => (hasAltitude(position) ? position : [position[0]!, position[1]!, lowest]))
-  const polygons = placed.type === 'Polygon' ? [placed.coordinates] : placed.type === 'MultiPolygon' ? placed.coordinates : []
-  for (const rings of polygons) {
-    if (lowest !== null) {
-      // A face in the air (a mesh's, a polygon's at an altitude): where it is drawn.
-      if (insideFace(rings, input)) return 0
-    } else if (pointInPolygon(input.ground, rings)) return 0
+  const placed = lowest === null || everyPositionHasAltitude(geometry) ? geometry : atLowestAltitude(geometry, lowest)
+  if (placed.type === 'Polygon') {
+    if (insideRings(placed.coordinates, lowest, input)) return 0
+  } else if (placed.type === 'MultiPolygon') {
+    for (const rings of placed.coordinates) if (insideRings(rings, lowest, input)) return 0
   }
-  const lines = placed.type === 'LineString' ? [placed.coordinates] : polygons.flat()
   // Lines, and outlines tapped from just outside, where they are drawn.
-  let closest = Infinity
-  for (const line of lines) {
-    let previous = input.project(line[0]!)
-    for (let index = 1; index < line.length; index++) {
-      const current = input.project(line[index]!)
-      if (previous !== null && current !== null) closest = Math.min(closest, distanceToSegment(input.screen.x, input.screen.y, previous.x, previous.y, current.x, current.y))
-      previous = current
+  nearest[0] = Infinity
+  if (placed.type === 'LineString') closestOnLine(placed.coordinates, input)
+  else if (placed.type === 'Polygon') for (const ring of placed.coordinates) closestOnLine(ring, input)
+  else if (placed.type === 'MultiPolygon') for (const rings of placed.coordinates) for (const ring of rings) closestOnLine(ring, input)
+  return nearest[0]! <= input.tolerancePixels ? nearest[0]! : null
+}
+
+/** The geometry with the positions that have no altitude put at `lowest`. In a function of its own: a closure over a local in `hitFeature` would allocate a context on every call, hits or not. */
+function atLowestAltitude(geometry: DrawGeometry, lowest: number): DrawGeometry {
+  return mapGeometryPositions(geometry, position => (hasAltitude(position) ? position : [position[0]!, position[1]!, lowest]))
+}
+
+/** A face in the air (a mesh's, a polygon's at an altitude): where it is drawn; otherwise the polygon on the ground. */
+function insideRings(rings: readonly Position[][], lowest: number | null, input: HitTestInput): boolean {
+  return lowest !== null ? insideFace(rings, input) : pointInPolygon(input.ground, rings)
+}
+
+/** The closest screen distance found so far, in a typed array: a number returned from a function or kept in an object's field can be boxed on the heap. */
+const nearest = new Float64Array(1)
+
+/** Lowers `nearest[0]` to the screen distance from the tap to the line as drawn, if smaller. */
+function closestOnLine(line: readonly Position[], input: HitTestInput): void {
+  let previous = input.project(line[0]!)
+  let previousX = previous === null ? 0 : previous.x
+  let previousY = previous === null ? 0 : previous.y
+  for (let index = 1; index < line.length; index++) {
+    // `project` may return one object for every call: read it before the next.
+    const current = input.project(line[index]!)
+    if (previous !== null && current !== null) {
+      const distance = distanceToSegment(input.screen.x, input.screen.y, previousX, previousY, current.x, current.y)
+      if (distance < nearest[0]!) nearest[0] = distance
     }
+    previous = current
+    previousX = current === null ? 0 : current.x
+    previousY = current === null ? 0 : current.y
   }
-  return closest <= input.tolerancePixels ? closest : null
 }
