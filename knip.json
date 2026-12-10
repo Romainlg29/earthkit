@@ -1,11 +1,27 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "workspaces": {
-    ".": { "entry": ["scripts/*.mjs"] },
+    ".": {
+      "entry": [
+        "scripts/*.mjs"
+      ],
+      "ignoreDependencies": [
+        "jscpd"
+      ]
+    },
     "packages/*": {},
     "apps/playground": {
-      "entry": ["src/main.tsx", "src/examples/*.tsx", "tests/*.mjs"]
+      "entry": [
+        "src/main.tsx",
+        "src/examples/*.tsx",
+        "tests/*.mjs"
+      ]
     },
-    "apps/docs": {}
+    "apps/docs": {},
+    "packages/baked-atmosphere": {
+      "entry": [
+        "scripts/bake.mjs"
+      ]
+    }
   }
 }

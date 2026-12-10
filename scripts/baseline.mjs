@@ -2,6 +2,7 @@
 // CI fails on a finding the baseline does not hold, and `--update` rewrites the baseline only when nothing was added.
 //   node scripts/baseline.mjs duplication [--update]
 //   node scripts/baseline.mjs dead-code [--update]
+// Keys hold file paths: after renaming a file with a baselined finding, edit its key in the baseline by hand.
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
@@ -34,11 +35,12 @@ const findDuplication = () => {
 const findDeadCode = () => {
   const report = JSON.parse(run('pnpm', ['exec', 'knip', '--no-progress', '--reporter', 'json']))
   const counts = {}
-  const kinds = ['files', 'dependencies', 'devDependencies', 'optionalPeerDependencies', 'unlisted', 'unresolved', 'binaries', 'exports', 'types', 'enumMembers', 'namespaceMembers', 'duplicates']
+  const kinds = ['files', 'dependencies', 'devDependencies', 'optionalPeerDependencies', 'unlisted', 'unresolved', 'binaries', 'exports', 'types', 'enumMembers', 'namespaceMembers', 'duplicates', 'catalog', 'catalogReferences', 'subpaths']
   for (const issue of report.issues) {
     for (const kind of kinds) {
       for (const finding of issue[kind]) {
-        const key = `${kind}: ${issue.file}: ${finding.name ?? finding.symbols?.map((symbol) => symbol.symbol).join(',')}`
+        const names = Array.isArray(finding) ? finding.map((symbol) => symbol.name) : [finding.name]
+        const key = `${kind}: ${issue.file}: ${names.join(',')}`
         counts[key] = (counts[key] ?? 0) + 1
       }
     }
@@ -59,15 +61,18 @@ if (!check) {
 }
 const path = resolve(root, check.file)
 let baseline = {}
+let baselineExists = true
 try {
   baseline = JSON.parse(readFileSync(path, 'utf8'))
-} catch {}
+} catch {
+  baselineExists = false
+}
 const current = check.find()
 const added = Object.keys(current).filter((key) => current[key] > (baseline[key] ?? 0))
 const fixed = Object.keys(baseline).filter((key) => (current[key] ?? 0) < baseline[key])
 
 if (process.argv.includes('--update')) {
-  if (added.length > 0 && Object.keys(baseline).length > 0) {
+  if (added.length > 0 && baselineExists) {
     console.error(`Refusing to grow ${check.file}; ${added.length} new finding(s):\n${added.map((key) => `  ${key}`).join('\n')}\n${check.fix}`)
     process.exit(1)
   }
