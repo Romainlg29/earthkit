@@ -365,7 +365,7 @@ resolves on `load` (at once after it), and in React `useEarthLoaded()` (see `rea
 render. Movement is detected by comparing the camera between frames, so nothing has to report it.
 
 `pointerout` fires when the pointer leaves the map's element. For events over features of style layers
-(`map.on('click', layerId)`, `mouseenter` / `mouseleave`), pass `{ layers }`: see
+(`map.on('click', layerId)`, `mouseenter` / `mouseleave`), use `<StyleLayer onClick onPointerEnter>`: see
 `query-features-and-layer-events`.
 
 ## Common Mistakes

@@ -16,6 +16,7 @@ import type { AttributionTracker } from '../core/attribution.js'
 import type { TransformRequest } from '../vector/MapStyle.js'
 import { StyleLayer as StyleLayerImpl, type AnyStyleLayerOptions, type StyleLayerOptions } from '../vector/StyleLayer.js'
 import { GeoJsonSourceContext, ImagerySourceContext, MapStyleSourceContext, TerrainSourceContext, useRegisterSource } from './context.js'
+import { useStyleLayerEvents, type StyleLayerEventProps } from './styleLayerEvents.js'
 import { useInstance } from './useInstance.js'
 import { useStableCallback } from './useStableCallback.js'
 import { useWorkerFactory } from './workerFactory.js'
@@ -159,8 +160,8 @@ export const MapStyleSource = ({
   return <MapStyleSourceContext value={source}>{children}</MapStyleSourceContext>
 }
 
-/** The props of `<StyleLayer>`: `StyleLayerOptions`, a union on `type`. */
-export type StyleLayerProps<Custom extends string = never> = StyleLayerOptions<Custom>
+/** The props of `<StyleLayer>`: `StyleLayerOptions`, a union on `type`, and the layer's pointer events (`StyleLayerEventProps`). */
+export type StyleLayerProps<Custom extends string = never> = StyleLayerOptions<Custom> & StyleLayerEventProps
 
 /**
  * A style layer the app adds to its `<MapStyleSource>`, MapLibre style: `<StyleLayer id="hover" type="fill"
@@ -168,13 +169,19 @@ export type StyleLayerProps<Custom extends string = never> = StyleLayerOptions<C
  * `beforeId` places it below another layer. Inside a `<GeoJsonSource>`, `source` defaults to it. Wraps the vanilla
  * `StyleLayer`. A custom layer type is named as the generic argument:
  * `<StyleLayer<'striped-fill'> id="lake" type="striped-fill" source="base" paint={{ 'striped-fill-color': '#2f7fd8' }} />`.
+ *
+ * `onClick`, `onDoubleClick`, `onContextMenu`, `onPointerMove`, `onPointerEnter` and `onPointerLeave` run over this layer's
+ * features (in `event.features`), `cursor` shows a CSS cursor over them and `hoverState` sets their `hover` feature-state.
+ * @example
+ * <StyleLayer id="countries" type="fill" source="base" sourceLayer="countries" cursor="pointer" onClick={event => select(event.features[0])} />
  */
-export const StyleLayer = <Custom extends string = never>(layerProps: StyleLayerProps<NoInfer<Custom>>) => {
+export const StyleLayer = <Custom extends string = never>({ onClick, onDoubleClick, onContextMenu, onPointerMove, onPointerEnter, onPointerLeave, cursor, hoverState, tolerancePixels, ...layerProps }: StyleLayerProps<NoInfer<Custom>>) => {
   const source = use(MapStyleSourceContext)
   if (source === null) throw new Error('<StyleLayer> must sit inside <MapStyleSource>.')
   // Inside <GeoJsonSource>, layers read it unless they name another source
   const geoJsonSourceId = use(GeoJsonSourceContext)
   const props: AnyStyleLayerOptions = layerProps.source === undefined && geoJsonSourceId !== null && layerProps.type !== 'background' ? ({ ...layerProps, source: geoJsonSourceId } as AnyStyleLayerOptions) : layerProps
+  useStyleLayerEvents(props.id, { onClick, onDoubleClick, onContextMenu, onPointerMove, onPointerEnter, onPointerLeave, cursor, hoverState, tolerancePixels })
   const layer = useInstance(() => new StyleLayerImpl<string>(props as StyleLayerOptions<string>), [props.id])
   // A change that does not apply (a `beforeId` naming no layer, for example) is reported as an `error` event
   // on the source rather than thrown, so it cannot take the React tree down.
