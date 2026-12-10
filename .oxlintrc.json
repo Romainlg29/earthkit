@@ -170,7 +170,7 @@
           {
             "publicOnly": true,
             "require": { "FunctionDeclaration": true, "ClassDeclaration": true, "ArrowFunctionExpression": true, "FunctionExpression": true },
-            "contexts": ["ExportNamedDeclaration > TSInterfaceDeclaration", "ExportNamedDeclaration > TSTypeAliasDeclaration"]
+            "contexts": ["ExportNamedDeclaration > TSInterfaceDeclaration", "ExportNamedDeclaration > TSTypeAliasDeclaration", "ExportNamedDeclaration > VariableDeclaration"]
           }
         ],
         "jsdoc-js/require-example": ["error", { "exemptedBy": ["internal", "inheritdoc"], "contexts": ["ExportNamedDeclaration > FunctionDeclaration", "ExportNamedDeclaration > ClassDeclaration", "ExportNamedDeclaration > VariableDeclaration"] }]

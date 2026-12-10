@@ -15,7 +15,23 @@ import { DrawMode, hitTolerancePixels, IDLE_STATUS, NO_FEATURE_IDS, type DrawMod
 export type GizmoTool = 'all' | 'move' | 'rotate' | 'scale'
 /** The gizmo's axes: east, north and up, or the feature's own (`featureAxes`). */
 export type GizmoSpace = 'world' | 'local'
+/**
+ * Every gizmo tool `setGizmoTool` takes.
+ *
+ * @example
+ * ```ts
+ * const next = GIZMO_TOOLS[(GIZMO_TOOLS.indexOf('all') + 1) % GIZMO_TOOLS.length]
+ * ```
+ */
 export const GIZMO_TOOLS: readonly GizmoTool[] = Object.freeze(['all', 'move', 'rotate', 'scale'])
+/**
+ * Every gizmo space `setGizmoSpace` takes.
+ *
+ * @example
+ * ```ts
+ * const spaces = GIZMO_SPACES.map(space => `${space} axes`)
+ * ```
+ */
 export const GIZMO_SPACES: readonly GizmoSpace[] = Object.freeze(['world', 'local'])
 
 /**
@@ -42,6 +58,14 @@ export type GizmoHandle =
 
 /** The elements edit mode picks on the selected feature: its vertices, its edges or its faces. */
 export type ElementMode = 'vertex' | 'edge' | 'face'
+/**
+ * Every element mode `setElementMode` takes.
+ *
+ * @example
+ * ```ts
+ * const buttons = ELEMENT_MODES.map(mode => `Pick ${mode}s`)
+ * ```
+ */
 export const ELEMENT_MODES: readonly ElementMode[] = Object.freeze(['vertex', 'edge', 'face'])
 
 /**

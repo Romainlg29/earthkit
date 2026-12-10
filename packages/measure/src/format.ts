@@ -34,7 +34,8 @@ const SQUARE_METERS_PER_SQUARE_MILE = METERS_PER_MILE * METERS_PER_MILE
  * ```ts
  * formatLength(850) // '850 m'
  * formatLength(1234) // '1.23 km'
- * formatLength(1234, { unitSystem: 'imperial' }) // '0.767 mi'
+ * formatLength(1234, { unitSystem: 'imperial' }) // '4,049 ft'
+ * formatLength(5000, { unitSystem: 'imperial' }) // '3.11 mi'
  * ```
  */
 export const formatLength = (lengthMeters: number, { unitSystem = 'metric', locale, significantDigits = 3 }: FormatOptions = {}): string => {

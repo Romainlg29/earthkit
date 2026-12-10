@@ -66,6 +66,14 @@ export interface DrawModeStatus {
   pickedElementCount?: number
 }
 
+/**
+ * The status of a mode that is not drawing anything.
+ *
+ * @example
+ * ```ts
+ * const idle = new Draw().getState().drawing === IDLE_STATUS.drawing
+ * ```
+ */
 export const IDLE_STATUS: DrawModeStatus = Object.freeze({ drawing: false, vertexCount: 0, canFinish: false, canUndo: false, editingVertices: false })
 
 /**
@@ -74,7 +82,7 @@ export const IDLE_STATUS: DrawModeStatus = Object.freeze({ drawing: false, verte
  * @example
  * ```ts
  * const draw = new Draw()
-const nothingSelected = draw.getState().selectedIds === NO_FEATURE_IDS
+ * const nothingSelected = draw.getState().selectedIds === NO_FEATURE_IDS
  * ```
  */
 export const NO_FEATURE_IDS: readonly string[] = Object.freeze([])

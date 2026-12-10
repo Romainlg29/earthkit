@@ -45,6 +45,14 @@ export interface ElevationProfileOptions {
   sampleCount?: number
 }
 
+/**
+ * The samples along a path when `sampleCount` is not given.
+ *
+ * @example
+ * ```ts
+ * const options: ElevationProfileOptions = { sampleCount: DEFAULT_PROFILE_SAMPLE_COUNT / 2 }
+ * ```
+ */
 export const DEFAULT_PROFILE_SAMPLE_COUNT = 256
 
 /**

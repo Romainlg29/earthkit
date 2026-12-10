@@ -2,6 +2,14 @@ import { Color } from 'three'
 
 import type { DrawFeature, DrawStyle, DrawStyleInput, DrawStyleState } from './types.js'
 
+/**
+ * The style a feature has before any `style` option changes it: blue fills, lines and points, white vertex handles.
+ *
+ * @example
+ * ```ts
+ * const style: DrawStyleInput = { ...DEFAULT_DRAW_STYLE, lineWidthPixels: 4 }
+ * ```
+ */
 export const DEFAULT_DRAW_STYLE: Readonly<DrawStyle> = {
   fillColor: '#3b82f6',
   fillOpacity: 0.25,
@@ -42,7 +50,7 @@ const DEFAULT_SELECTED_DRAW_STYLE: Readonly<DrawStyle> = { ...DEFAULT_DRAW_STYLE
  * @example
  * ```ts
  * const circle = { ...createCircle([6.14, 46.2], 100), id: 'circle' }
-const style = resolveStyle({ lineColor: '#38bdf8' }, circle, { selected: true, drawing: false })
+ * const style = resolveStyle({ lineColor: '#38bdf8' }, circle, { selected: true, drawing: false })
  * console.log(style.lineColor)
  * ```
  */

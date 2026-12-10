@@ -577,7 +577,7 @@ const outlineEdges = (geometry: Polygon | MultiPolygon, mesh: IndexedMesh | null
  * @example
  * ```ts
  * const box = { ...createRectangle([6.14, 46.2], 20, 30, { heightMeters: 10 }), id: 'box' }
-const solid = buildSolidGeometry(box, new LocalFrame(6.14, 46.2, 0))
+ * const solid = buildSolidGeometry(box, new LocalFrame(6.14, 46.2, 0))
  * ```
  */
 export const buildSolidGeometry = (feature: DrawFeature, frame: LocalFrame, fallbackHeightMeters = 0, { coarseness = 1 }: SolidGeometryOptions = {}): SolidGeometry => {
