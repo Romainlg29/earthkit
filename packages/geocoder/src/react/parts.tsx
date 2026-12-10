@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from 'react'
+import { useCallback, type ChangeEvent, type ComponentProps, type FocusEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 
 import type { GeocoderResult } from '../types.js'
 import { useGeocoder, useGeocoderIds } from './store.js'
@@ -17,6 +17,34 @@ export const GeocoderInput = ({ onChange, onKeyDown, onFocus, onBlur, ...rest }:
   const [query, activeIndex, open, hasResults, status] = useGeocoder(state => [state.query, state.activeIndex, state.open, state.results.length > 0, state.status] as const)
   const { inputId, listboxId, optionId } = useGeocoderIds('GeocoderInput')
   const listShown = open && hasResults
+  const handleChange = useCallback(
+    (event: ChangeEvent<HTMLInputElement>) => {
+      onChange?.(event)
+      geocoder.setQuery(event.target.value)
+    },
+    [geocoder, onChange],
+  )
+  const handleKeyDown = useCallback(
+    (event: KeyboardEvent<HTMLInputElement>) => {
+      onKeyDown?.(event)
+      void geocoder.handleKeyDown(event)
+    },
+    [geocoder, onKeyDown],
+  )
+  const handleFocus = useCallback(
+    (event: FocusEvent<HTMLInputElement>) => {
+      onFocus?.(event)
+      geocoder.open()
+    },
+    [geocoder, onFocus],
+  )
+  const handleBlur = useCallback(
+    (event: FocusEvent<HTMLInputElement>) => {
+      onBlur?.(event)
+      geocoder.close()
+    },
+    [geocoder, onBlur],
+  )
   return (
     <input
       id={inputId}
@@ -31,22 +59,10 @@ export const GeocoderInput = ({ onChange, onKeyDown, onFocus, onBlur, ...rest }:
       aria-controls={listboxId}
       aria-activedescendant={listShown && activeIndex >= 0 ? optionId(activeIndex) : undefined}
       aria-busy={status === 'loading'}
-      onChange={event => {
-        onChange?.(event)
-        geocoder.setQuery(event.target.value)
-      }}
-      onKeyDown={event => {
-        onKeyDown?.(event)
-        void geocoder.handleKeyDown(event)
-      }}
-      onFocus={event => {
-        onFocus?.(event)
-        geocoder.open()
-      }}
-      onBlur={event => {
-        onBlur?.(event)
-        geocoder.close()
-      }}
+      onChange={handleChange}
+      onKeyDown={handleKeyDown}
+      onFocus={handleFocus}
+      onBlur={handleBlur}
     />
   )
 }
@@ -73,27 +89,41 @@ export interface GeocoderResultsProps extends Omit<ComponentProps<'ul'>, 'childr
  * </GeocoderResults>
  */
 export const GeocoderResults = ({ children, ...rest }: GeocoderResultsProps): ReactNode => {
-  const geocoder = useGeocoder()
   const [results, activeIndex, open] = useGeocoder(state => [state.results, state.activeIndex, state.open] as const)
-  const { listboxId, optionId } = useGeocoderIds('GeocoderResults')
+  const { listboxId } = useGeocoderIds('GeocoderResults')
+  // A listbox is the WAI-ARIA combobox pattern's popup; the rule does not know a <ul> can be one.
   return (
+    // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-to-interactive-role
     <ul {...rest} id={listboxId} role="listbox" hidden={!(open && results.length > 0)}>
       {results.map((result, index) => (
-        <li
-          key={result.id}
-          id={optionId(index)}
-          role="option"
-          aria-selected={index === activeIndex}
-          // Keeps the focus in the input, so its blur does not close the list before the click lands.
-          onMouseDown={event => event.preventDefault()}
-          onMouseMove={() => {
-            if (geocoder.getState().activeIndex !== index) geocoder.setActiveIndex(index)
-          }}
-          onClick={() => void geocoder.select(index)}
-        >
-          {children(result, { index, active: index === activeIndex })}
-        </li>
+        <GeocoderOption key={result.id} result={result} index={index} active={index === activeIndex} render={children} />
       ))}
     </ul>
   )
+}
+
+interface GeocoderOptionProps {
+  result: GeocoderResult
+  index: number
+  active: boolean
+  render: GeocoderResultsProps['children']
+}
+
+const GeocoderOption = ({ result, index, active, render }: GeocoderOptionProps): ReactNode => {
+  const geocoder = useGeocoder()
+  const { optionId } = useGeocoderIds('GeocoderResults')
+  // Keeps the focus in the input, so its blur does not close the list before the click lands.
+  const keepFocus = useCallback((event: MouseEvent) => event.preventDefault(), [])
+  const activate = useCallback(() => {
+    if (geocoder.getState().activeIndex !== index) geocoder.setActiveIndex(index)
+  }, [geocoder, index])
+  const choose = useCallback(() => void geocoder.select(index), [geocoder, index])
+  // The keyboard lives on the combobox input (aria-activedescendant), as in the WAI-ARIA pattern, so options take no key events.
+  /* oxlint-disable jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-to-interactive-role */
+  return (
+    <li id={optionId(index)} role="option" aria-selected={active} onMouseDown={keepFocus} onMouseMove={activate} onClick={choose}>
+      {render(result, { index, active })}
+    </li>
+  )
+  /* oxlint-enable jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-to-interactive-role */
 }
