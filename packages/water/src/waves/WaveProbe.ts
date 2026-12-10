@@ -1,3 +1,4 @@
+import type { GeographicTuple } from '@earthkit/globe'
 import { Vector2, Vector3 } from 'three'
 import type { ComputeNode, WebGPURenderer } from 'three/webgpu'
 
@@ -14,11 +15,8 @@ export { WAVE_PROBE_ITERATIONS } from './WaveProbePool.js'
  */
 export const WAVE_PROBE_KEPT_READING_METERS = 10
 
-/** A point on the sea to sample: WGS84 degrees. */
-export interface WaveProbePoint {
-  longitudeDegrees: number
-  latitudeDegrees: number
-}
+/** A point on the sea to sample: `[longitudeDegrees, latitudeDegrees]` (WGS84). A height, if given, is ignored: the surface is read at the point. */
+export type WaveProbePoint = GeographicTuple
 
 /** The sea's surface over a probe's point, as the wave mesh draws it. */
 export interface WaveProbeSample {
@@ -58,7 +56,7 @@ export class WaveProbe {
   readonly samples: WaveProbeSample[] = []
   protected readonly surface: WaveSurface
   protected readonly mesh: WaveMesh
-  protected readonly points: WaveProbePoint[] = []
+  protected readonly points: Array<[longitudeDegrees: number, latitudeDegrees: number]> = []
   /** Per point, its east, north and up in ECEF. */
   protected readonly frames: Array<{ east: Vector3; north: Vector3; up: Vector3 }> = []
   protected readonly earthCentered: Vector3[] = []
@@ -118,13 +116,13 @@ export class WaveProbe {
   setPoints(points: ReadonlyArray<WaveProbePoint>): void {
     if (this.disposed) throw new Error('WaveProbe: it was disposed; create another with `water.createProbe()`.')
     if (points.length > this.capacity) throw new Error(`WaveProbe: ${points.length} points given, but it holds ${this.capacity}; create it with a larger \`capacity\`.`)
-    for (const { longitudeDegrees, latitudeDegrees } of points) {
-      if (!Number.isFinite(longitudeDegrees) || !Number.isFinite(latitudeDegrees)) throw new Error(`WaveProbe: points need finite longitudeDegrees and latitudeDegrees, got ${longitudeDegrees}, ${latitudeDegrees}.`)
+    for (const [longitudeDegrees, latitudeDegrees] of points) {
+      if (!Number.isFinite(longitudeDegrees) || !Number.isFinite(latitudeDegrees)) throw new Error(`WaveProbe: points need finite [longitudeDegrees, latitudeDegrees], got [${longitudeDegrees}, ${latitudeDegrees}].`)
     }
     // The ECEF position of each point is converted once here and kept when the points moved only a little.
     let moved = points.length === this.points.length
     for (let index = 0; moved && index < points.length; index++) {
-      const { longitudeDegrees, latitudeDegrees } = points[index]!
+      const [longitudeDegrees, latitudeDegrees] = points[index]!
       const converted = (this.converted[index] ??= new Vector3())
       moved = earthCenteredFromGeographic(longitudeDegrees, latitudeDegrees, 0, converted).distanceTo(this.earthCentered[index]!) < WAVE_PROBE_KEPT_READING_METERS
     }
@@ -132,8 +130,8 @@ export class WaveProbe {
       // In place: no allocation for a probe that moves every frame.
       for (let index = 0; index < points.length; index++) {
         const point = this.points[index]!
-        point.longitudeDegrees = points[index]!.longitudeDegrees
-        point.latitudeDegrees = points[index]!.latitudeDegrees
+        point[0] = points[index]![0]
+        point[1] = points[index]![1]
         eastNorthAt(this.earthCentered[index]!.copy(this.converted[index]!), this.frames[index])
       }
       // A reading in flight still lands: taken a few metres back, as late as any.
@@ -143,8 +141,8 @@ export class WaveProbe {
     this.frames.length = 0
     this.earthCentered.length = 0
     this.samples.length = 0
-    for (const { longitudeDegrees, latitudeDegrees } of points) {
-      this.points.push({ longitudeDegrees, latitudeDegrees })
+    for (const [longitudeDegrees, latitudeDegrees] of points) {
+      this.points.push([longitudeDegrees, latitudeDegrees])
       const position = earthCenteredFromGeographic(longitudeDegrees, latitudeDegrees, 0, new Vector3())
       this.earthCentered.push(position)
       this.frames.push(eastNorthAt(position))

@@ -95,7 +95,7 @@ const fakeWater = () => {
           Object.assign(this.options, changed)
         },
         setPose(pose) {
-          this.pose = { ...pose }
+          this.pose = { ...pose, position: [pose.position[0], pose.position[1]] }
         },
         dispose: vi.fn(),
       }
@@ -158,8 +158,8 @@ describe('Boat', () => {
     expect(stern!.options.foamPerSecond).toBeGreaterThan(0)
     expect(bow!.options.foamPerSecond).toBeGreaterThan(0)
     // Heading north: the stern's patch lies south of the boat, the bow's north.
-    expect(stern!.pose!.latitudeDegrees).toBeLessThan(boat.state.latitudeDegrees)
-    expect(bow!.pose!.latitudeDegrees).toBeGreaterThan(boat.state.latitudeDegrees)
+    expect(stern!.pose!.position[1]).toBeLessThan(boat.state.latitudeDegrees)
+    expect(bow!.pose!.position[1]).toBeGreaterThan(boat.state.latitudeDegrees)
     expect(hull!.pose!.headingDegrees).toBe(0)
     // Without a wake it holds none of the sea's pressures; with it again, three new ones (pressing in anew).
     boat.setShape({ wake: false })

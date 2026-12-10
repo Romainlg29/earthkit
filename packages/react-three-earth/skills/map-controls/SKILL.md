@@ -134,7 +134,7 @@ function Geolocate() {
       {/* `label` explains the status: waiting, following, denied… */}
       <button {...geolocate.buttonProps} data-status={geolocate.status}>⌖</button>
       {location === null ? null : (
-        <AnchorHtml position={[location.longitudeDegrees, location.latitudeDegrees]}>
+        <AnchorHtml position={location.position}>
           <div className="user-dot" role="img" aria-label={geolocate.userLocationLabel} data-stale={geolocate.stale} />
         </AnchorHtml>
       )}

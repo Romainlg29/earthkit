@@ -81,7 +81,7 @@ const run = async (): Promise<InteractionTestResult> => {
   const interaction = new TestInteraction(surface, SIZE)
   const pressure = interaction.createPressure({ lengthMeters: LENGTH_METERS, widthMeters: WIDTH_METERS, pressurePascals: PRESSURE_PASCALS })
   // Clockwise from north, for HEADING_RADIANS from east.
-  pressure.setPose({ longitudeDegrees: 0, latitudeDegrees: 0, headingDegrees: 90 - (HEADING_RADIANS * 180) / Math.PI })
+  pressure.setPose({ position: [0, 0], headingDegrees: 90 - (HEADING_RADIANS * 180) / Math.PI })
   // Its kernels compile in the background before its first step: compiled first, so every step runs.
   await interaction.compileAsync(renderer)
   const grid = createInteractionGrid(SIZE)

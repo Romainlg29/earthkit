@@ -385,8 +385,8 @@ CPU at high, over about 100 m between low and the CPU below it. Shorter ones dif
 ### Float a boat: wave probes
 
 A probe samples the sea's height and normal at a few points, on the GPU, exactly as the mesh draws it (the choppy
-waves' sideways pull included), and reads them back a frame or two late: `useWaveProbe([{ longitudeDegrees,
-latitudeDegrees }])` under `<Water>`, then read `probe?.samples[0]` (`ready`, `heightMeters` above the ellipsoid, the
+waves' sideways pull included), and reads them back a frame or two late: `useWaveProbe([[longitudeDegrees,
+latitudeDegrees]])` under `<Water>`, then read `probe?.samples[0]` (`ready`, `heightMeters` above the ellipsoid, the
 `normal` in east-north-up) in a `useFrame`, never in render.
 
 For a hull, use buoyancy instead of fitting the plane yourself: `useWaveBuoyancy` (vanilla `water.createBuoyancy(hull)`)
@@ -401,12 +401,12 @@ import { useFrame } from '@react-three/fiber'
 import type { Object3D } from 'three'
 
 export function useBoat(anchor: Anchor, hull: Object3D) {
-  const shape = { longitudeDegrees: 0.19, latitudeDegrees: 49.71, headingDegrees: 90, lengthMeters: 11, beamMeters: 3.6 }
+  const shape = { position: [0.19, 49.71] as [number, number], headingDegrees: 90, lengthMeters: 11, beamMeters: 3.6 }
   const buoyancy = useWaveBuoyancy(shape, { draftMeters: 0.4 })
   useFrame(() => {
     const state = buoyancy?.state
     if (state === undefined || !state.ready) return
-    anchor.setPosition([shape.longitudeDegrees, shape.latitudeDegrees, state.heightMeters], shape.headingDegrees)
+    anchor.setPosition([...shape.position, state.heightMeters], shape.headingDegrees)
     // In the anchor's frame turned to the heading: x starboard, y forward, z up.
     hull.rotation.set(state.pitchRadians, -state.rollRadians, 0)
   })
@@ -424,7 +424,7 @@ float.
 
 ### Wakes: waves that pressures make
 
-`water.createWavePressure({ lengthMeters, widthMeters, pressurePascals, foamPerSecond })` (React `useWavePressure(options)`) presses on the sea like a hull: move it with `pressure.setPose({ longitudeDegrees, latitudeDegrees,
+`water.createWavePressure({ lengthMeters, widthMeters, pressurePascals, foamPerSecond })` (React `useWavePressure(options)`) presses on the sea like a hull: move it with `pressure.setPose({ position: [longitudeDegrees, latitudeDegrees],
 headingDegrees })` every frame, `setOptions` to change it, `dispose` to lift it. A hull presses about ρ g × its draft
 (4 kPa for 0.4 m). Its waves are solved exactly (Tessendorf's eWave, an FFT per step), so the Kelvin pattern comes out by
 itself: 19.5° arms behind a slow boat, narrower at speed, curved in a turn, crossing other wakes. The mesh draws them

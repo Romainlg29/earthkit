@@ -5,7 +5,7 @@ import { hullCorners, WaveBuoyancy } from '../src/waves/WaveBuoyancy.js'
 import type { WaveProbe, WaveProbeSample } from '../src/waves/WaveProbe.js'
 import { Vector3 } from 'three'
 
-const hull = { longitudeDegrees: 10, latitudeDegrees: 45, headingDegrees: 0, lengthMeters: 10, beamMeters: 4 }
+const hull = { position: [10, 45] as [number, number], headingDegrees: 0, lengthMeters: 10, beamMeters: 4 }
 
 /** A probe whose samples the test sets: bow port, bow starboard, stern port, stern starboard. */
 const fakeProbe = (): WaveProbe & { set(heights: number[]): void } => {
@@ -32,10 +32,10 @@ describe('WaveBuoyancy.setHull', () => {
     expect(probe.setPoints).toHaveBeenCalledTimes(1)
     buoyancy.setHull({ ...hull })
     expect(probe.setPoints).toHaveBeenCalledTimes(1)
-    buoyancy.setHull({ ...hull, longitudeDegrees: 10.001 })
+    buoyancy.setHull({ ...hull, position: [10.001, 45] as [number, number] })
     expect(probe.setPoints).toHaveBeenCalledTimes(2)
-    expect(buoyancy.hull.longitudeDegrees).toBe(10.001)
-    expect(given.longitudeDegrees).toBe(10)
+    expect(buoyancy.hull.position[0]).toBe(10.001)
+    expect(given.position[0]).toBe(10)
   })
 })
 
@@ -45,8 +45,8 @@ describe('hullCorners', () => {
     // Heading east: the bow lies east of the stern, starboard south of port.
     const metersPerDegreeLatitude = 111_132
     const metersPerDegreeLongitude = 78_847
-    expect((bowPort!.longitudeDegrees - sternPort!.longitudeDegrees) * metersPerDegreeLongitude).toBeCloseTo(10, 1)
-    expect((bowPort!.latitudeDegrees - bowStarboard!.latitudeDegrees) * metersPerDegreeLatitude).toBeCloseTo(4, 1)
+    expect((bowPort![0] - sternPort![0]) * metersPerDegreeLongitude).toBeCloseTo(10, 1)
+    expect((bowPort![1] - bowStarboard![1]) * metersPerDegreeLatitude).toBeCloseTo(4, 1)
   })
 })
 

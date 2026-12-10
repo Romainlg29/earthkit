@@ -711,7 +711,7 @@ export class Water implements StatefulPlugin<WaterSnapshot> {
 
   /**
    * Samples the sea's height and normal at a few points, to float a boat on the waves: set its points with
-   * `probe.setPoints([{ longitudeDegrees, latitudeDegrees }])` and read `probe.samples` each frame (they lag a frame or
+   * `probe.setPoints([[longitudeDegrees, latitudeDegrees]])` and read `probe.samples` each frame (they lag a frame or
    * two). It reads what the wave mesh draws; `probe.dispose()` stops it.
    */
   createProbe(options?: WaveProbeOptions): WaveProbe {

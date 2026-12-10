@@ -384,9 +384,9 @@ describe('WaveProbe', () => {
     mesh.update(true)
     const probe = new WaveProbe(surface, mesh, { capacity: 4 })
     probe.setPoints([
-      { longitudeDegrees: 0.001, latitudeDegrees: 0 },
-      { longitudeDegrees: 0.002, latitudeDegrees: 0 },
-      { longitudeDegrees: 0.003, latitudeDegrees: 0 },
+      [0.001, 0],
+      [0.002, 0],
+      [0.003, 0],
     ])
     expect(probe.samples.map(sample => sample.ready)).toEqual([false, false, false])
     probe.update(renderer)
@@ -418,8 +418,8 @@ describe('WaveProbe', () => {
     const second = new WaveProbe(surface, mesh, { capacity: 4 }, undefined, pool)
     const idle = new WaveProbe(surface, mesh, { capacity: 2 }, undefined, pool)
     expect(first.computeNode).toBe(second.computeNode)
-    first.setPoints([{ longitudeDegrees: 0.001, latitudeDegrees: 0 }])
-    second.setPoints([{ longitudeDegrees: 0.002, latitudeDegrees: 0 }, { longitudeDegrees: 0.003, latitudeDegrees: 0 }])
+    first.setPoints([[0.001, 0]])
+    second.setPoints([[0.002, 0], [0.003, 0]])
     const compute = vi.mocked(renderer.compute)
     const computed = compute.mock.calls.length
     pool.update(renderer)
@@ -448,7 +448,7 @@ describe('WaveProbe', () => {
     first.dispose()
     const next = new WaveProbe(surface, mesh, { capacity: 4 }, undefined, pool)
     expect((next as unknown as { offset: number }).offset).toBe(0)
-    next.setPoints([{ longitudeDegrees: 0.004, latitudeDegrees: 0 }])
+    next.setPoints([[0.004, 0]])
     resolve(new Float32Array(20 * 4).fill(1).buffer)
     await vi.waitFor(() => expect(second.samples[0]!.waveHeightMeters).toBe(1))
     expect(next.samples[0]!.ready).toBe(false)
@@ -465,20 +465,20 @@ describe('WaveProbe', () => {
     const mesh = new WaveMesh(surface, shade)
     mesh.update(true)
     const probe = new WaveProbe(surface, mesh, { capacity: 2 })
-    probe.setPoints([{ longitudeDegrees: 0.001, latitudeDegrees: 0 }])
+    probe.setPoints([[0.001, 0]])
     probe.update(renderer)
     // Moved while its reading is in flight: the reading still lands.
-    probe.setPoints([{ longitudeDegrees: 0.00105, latitudeDegrees: 0 }])
+    probe.setPoints([[0.00105, 0]])
     resolve(readings.buffer)
     await vi.waitFor(() => expect(probe.samples[0]!.ready).toBe(true))
     expect(probe.samples[0]!.waveHeightMeters).toBeCloseTo(0.8, 6)
     // Moved again: the last reading stays until the next.
-    probe.setPoints([{ longitudeDegrees: 0.0011, latitudeDegrees: 0 }])
+    probe.setPoints([[0.0011, 0]])
     expect(probe.samples[0]!.ready).toBe(true)
     // Moved far (a teleport, about 1 km): no stale reading.
-    probe.setPoints([{ longitudeDegrees: 0.01, latitudeDegrees: 0 }])
+    probe.setPoints([[0.01, 0]])
     expect(probe.samples[0]!.ready).toBe(false)
-    probe.setPoints([{ longitudeDegrees: 0.01, latitudeDegrees: 0 }, { longitudeDegrees: 0.002, latitudeDegrees: 0 }])
+    probe.setPoints([[0.01, 0], [0.002, 0]])
     expect(probe.samples.map(sample => sample.ready)).toEqual([false, false])
     probe.dispose()
   })
@@ -488,8 +488,8 @@ describe('WaveProbe', () => {
     surface.seaLevelMeters = -1
     const water = new Water()
     const probe = new WaveProbe(surface, new WaveMesh(surface, shade), { capacity: 1 })
-    expect(() => probe.setPoints([{ longitudeDegrees: 0, latitudeDegrees: 0 }, { longitudeDegrees: 1, latitudeDegrees: 0 }])).toThrow(/capacity/)
-    probe.setPoints([{ longitudeDegrees: 0, latitudeDegrees: 0 }])
+    expect(() => probe.setPoints([[0, 0], [1, 0]])).toThrow(/capacity/)
+    probe.setPoints([[0, 0]])
     probe.update(undefined)
     expect(probe.samples[0]).toMatchObject({ heightMeters: -1, waveHeightMeters: 0, ready: true })
     expect(probe.samples[0]!.normal.toArray()).toEqual([0, 0, 1])

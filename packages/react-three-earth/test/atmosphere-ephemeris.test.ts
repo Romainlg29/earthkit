@@ -77,16 +77,16 @@ describe('getSubsolarPoint', () => {
   // At the March 2024 equinox, 03:06 UTC, the equation of time was -7.5 minutes (NOAA): solar noon at
   // Greenwich was 12:07:30, 9 h 01.5 min later, so the sun stood over longitude 135.4° E.
   it('puts the sun over the western Pacific at the March 2024 equinox', () => {
-    const point = getSubsolarPoint(new Date('2024-03-20T03:06:00Z'))
-    expect(Math.abs(point.latitudeDegrees)).toBeLessThan(0.01)
-    expect(angleDifference(point.longitudeDegrees, 135.4)).toBeLessThan(0.1)
+    const [longitudeDegrees, latitudeDegrees] = getSubsolarPoint(new Date('2024-03-20T03:06:00Z'))
+    expect(Math.abs(latitudeDegrees)).toBeLessThan(0.01)
+    expect(angleDifference(longitudeDegrees, 135.4)).toBeLessThan(0.1)
   })
 
   // Early November the equation of time peaks at +16.4 minutes: the sun crosses Greenwich at about 11:43:36 UTC.
   it('puts the sun over Greenwich at 11:43:36 UTC on 3 November 2026', () => {
-    const point = getSubsolarPoint(new Date('2026-11-03T11:43:36Z'))
-    expect(angleDifference(point.longitudeDegrees, 0)).toBeLessThan(0.05)
-    expect(point.latitudeDegrees).toBeCloseTo(-15.1, 0)
+    const [longitudeDegrees, latitudeDegrees] = getSubsolarPoint(new Date('2026-11-03T11:43:36Z'))
+    expect(angleDifference(longitudeDegrees, 0)).toBeLessThan(0.05)
+    expect(latitudeDegrees).toBeCloseTo(-15.1, 0)
   })
 
   it('places the sun low in the south-west from Fuji at 16:00 JST on 22 November 2026', () => {

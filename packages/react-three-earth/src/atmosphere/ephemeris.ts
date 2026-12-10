@@ -83,13 +83,14 @@ export const getSunDirectionECEF = (date: Date, target = new Vector3()): Vector3
   return rotateECIToECEF(getSunDirectionECI(date, target), date)
 }
 
-/** Geographic point where the sun is at the zenith, in degrees (geocentric latitude, which is the declination). */
-export const getSubsolarPoint = (date: Date): { latitudeDegrees: number; longitudeDegrees: number } => {
+/**
+ * Geographic point where the sun is at the zenith, as `[longitudeDegrees, latitudeDegrees]` (geocentric latitude, which is the declination).
+ * @example
+ * const [longitudeDegrees, latitudeDegrees] = getSubsolarPoint(new Date())
+ */
+export const getSubsolarPoint = (date: Date): [longitudeDegrees: number, latitudeDegrees: number] => {
   const direction = getSunDirectionECEF(date)
-  return {
-    latitudeDegrees: Math.asin(direction.z) / RADIANS_PER_DEGREE,
-    longitudeDegrees: Math.atan2(direction.y, direction.x) / RADIANS_PER_DEGREE,
-  }
+  return [Math.atan2(direction.y, direction.x) / RADIANS_PER_DEGREE, Math.asin(direction.z) / RADIANS_PER_DEGREE]
 }
 
 /** Mean equatorial radius of the Earth used by the Almanac's lunar parallax, in kilometres. */

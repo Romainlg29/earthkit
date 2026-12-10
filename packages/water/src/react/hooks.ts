@@ -12,7 +12,7 @@ import { useWater } from './Water.js'
  * never in render: they change every frame. Null until the probe is made.
  *
  * @example
- * const probe = useWaveProbe([{ longitudeDegrees: 0.19, latitudeDegrees: 49.71 }])
+ * const probe = useWaveProbe([[0.19, 49.71]])
  * useFrame(() => {
  *   const sample = probe?.samples[0]
  *   if (sample?.ready) anchor.setPosition([0.19, 49.71, sample.heightMeters])
@@ -30,7 +30,7 @@ export const useWaveProbe = (points: ReadonlyArray<WaveProbePoint>, options?: Wa
       setProbe(current => (current === created ? null : current))
     }
   }, [water, capacity])
-  const stablePoints = useStableValue(points.map(({ longitudeDegrees, latitudeDegrees }) => ({ longitudeDegrees, latitudeDegrees })))
+  const stablePoints = useStableValue(points.map(([longitudeDegrees, latitudeDegrees]) => [longitudeDegrees, latitudeDegrees] as WaveProbePoint))
   useLayoutEffect(() => {
     probe?.setPoints(stablePoints)
   }, [probe, stablePoints])
@@ -43,11 +43,11 @@ export const useWaveProbe = (points: ReadonlyArray<WaveProbePoint>, options?: Wa
  * until the buoyancy is made. `options` are read when the buoyancy is made: a change of draft or response makes a new one.
  *
  * @example
- * const hull = { longitudeDegrees: 0.19, latitudeDegrees: 49.71, headingDegrees: 90, lengthMeters: 11, beamMeters: 3.6 }
+ * const hull = { position: [0.19, 49.71] as [number, number], headingDegrees: 90, lengthMeters: 11, beamMeters: 3.6 }
  * const buoyancy = useWaveBuoyancy(hull)
  * useFrame(() => {
  *   const state = buoyancy?.state
- *   if (state?.ready) anchor.setPosition([hull.longitudeDegrees, hull.latitudeDegrees, state.heightMeters], hull.headingDegrees)
+ *   if (state?.ready) anchor.setPosition([...hull.position, state.heightMeters], hull.headingDegrees)
  * })
  */
 export const useWaveBuoyancy = (hull: WaveBuoyancyHull, options?: WaveBuoyancyOptions): WaveBuoyancy | null => {
@@ -78,7 +78,7 @@ export const useWaveBuoyancy = (hull: WaveBuoyancyHull, options?: WaveBuoyancyOp
  *
  * @example
  * const pressure = useWavePressure({ lengthMeters: 11, widthMeters: 3.6, pressurePascals: 4000 })
- * useFrame(() => pressure?.setPose({ longitudeDegrees, latitudeDegrees, headingDegrees }))
+ * useFrame(() => pressure?.setPose({ position: [longitudeDegrees, latitudeDegrees], headingDegrees }))
  */
 export const useWavePressure = (options: WavePressureOptions): WavePressure | null => {
   const water = useWater()

@@ -1,11 +1,13 @@
 import { meridianRadiusOfCurvatureMeters, primeVerticalRadiusOfCurvatureMeters } from '@earthkit/globe/geodesy'
 
-import type { WaveProbe, WaveProbePoint } from './WaveProbe.js'
+import type { GeographicTuple } from '@earthkit/globe'
+
+import type { WaveProbe } from './WaveProbe.js'
 
 /** A hull to float: where it lies, where its bow points and its size. Its four corners are sampled. */
 export interface WaveBuoyancyHull {
-  longitudeDegrees: number
-  latitudeDegrees: number
+  /** Where it lies: `[longitudeDegrees, latitudeDegrees]`; a height is ignored (the sea decides it). */
+  position: GeographicTuple
   /** Where the bow points, degrees clockwise from north. */
   headingDegrees: number
   /** From stern to bow, metres. */
@@ -62,7 +64,7 @@ export class WaveBuoyancy {
   readonly draftMeters: number
   protected readonly hullValue: WaveBuoyancyHull
   /** The corners last given to the probe, reused each time; null before the first. */
-  protected cornersValue: WaveProbePoint[] | null = null
+  protected cornersValue: Array<[longitudeDegrees: number, latitudeDegrees: number]> | null = null
   protected readonly onDispose: (buoyancy: WaveBuoyancy) => void
   protected disposed = false
 
@@ -74,7 +76,7 @@ export class WaveBuoyancy {
     this.responseSeconds = responseSeconds
     this.draftMeters = draftMeters
     this.onDispose = onDispose
-    this.hullValue = { ...hull }
+    this.hullValue = { ...hull, position: [hull.position[0], hull.position[1]] }
     this.setHull(hull)
   }
 
@@ -85,18 +87,18 @@ export class WaveBuoyancy {
   /** Moves, turns or resizes the hull: its corners are sampled anew, and the state follows from the next reading. */
   setHull(hull: WaveBuoyancyHull): void {
     if (this.disposed) throw new Error('WaveBuoyancy: it was disposed; create another with `water.createBuoyancy()`.')
-    const { longitudeDegrees, latitudeDegrees, headingDegrees, lengthMeters, beamMeters } = hull
+    const { position: [longitudeDegrees, latitudeDegrees], headingDegrees, lengthMeters, beamMeters } = hull
     if (![longitudeDegrees, latitudeDegrees, headingDegrees].every(Number.isFinite)) {
-      throw new Error(`WaveBuoyancy: the hull needs finite longitudeDegrees, latitudeDegrees and headingDegrees, got ${longitudeDegrees}, ${latitudeDegrees}, ${headingDegrees}.`)
+      throw new Error(`WaveBuoyancy: the hull needs a finite position and headingDegrees, got [${longitudeDegrees}, ${latitudeDegrees}] and ${headingDegrees}.`)
     }
     if (!(lengthMeters > 0) || !(beamMeters > 0) || !Number.isFinite(lengthMeters) || !Number.isFinite(beamMeters)) {
       throw new Error(`WaveBuoyancy: the hull needs a positive lengthMeters and beamMeters, got ${lengthMeters} and ${beamMeters}.`)
     }
     const held = this.hullValue
     // Called every frame by a moving boat, often with a hull that did not move: nothing to sample anew then.
-    if (this.cornersValue !== null && held.longitudeDegrees === longitudeDegrees && held.latitudeDegrees === latitudeDegrees && held.headingDegrees === headingDegrees && held.lengthMeters === lengthMeters && held.beamMeters === beamMeters) return
-    held.longitudeDegrees = longitudeDegrees
-    held.latitudeDegrees = latitudeDegrees
+    if (this.cornersValue !== null && held.position[0] === longitudeDegrees && held.position[1] === latitudeDegrees && held.headingDegrees === headingDegrees && held.lengthMeters === lengthMeters && held.beamMeters === beamMeters) return
+    held.position[0] = longitudeDegrees
+    held.position[1] = latitudeDegrees
     held.headingDegrees = headingDegrees
     held.lengthMeters = lengthMeters
     held.beamMeters = beamMeters
@@ -141,9 +143,9 @@ export class WaveBuoyancy {
  * turn into degrees with the ellipsoid's radii of curvature at the hull's latitude.
  */
 export const hullCorners = (
-  { longitudeDegrees, latitudeDegrees, headingDegrees, lengthMeters, beamMeters }: WaveBuoyancyHull,
-  target: WaveProbePoint[] = [],
-): WaveProbePoint[] => {
+  { position: [longitudeDegrees, latitudeDegrees], headingDegrees, lengthMeters, beamMeters }: WaveBuoyancyHull,
+  target: Array<[longitudeDegrees: number, latitudeDegrees: number]> = [],
+): Array<[longitudeDegrees: number, latitudeDegrees: number]> => {
   const heading = (headingDegrees * Math.PI) / 180
   const latitude = (latitudeDegrees * Math.PI) / 180
   const meridianRadius = meridianRadiusOfCurvatureMeters(latitude)
@@ -156,9 +158,9 @@ export const hullCorners = (
     const forward = corner[1] * lengthMeters
     const east = forward * headingSine + starboard * headingCosine
     const north = forward * headingCosine - starboard * headingSine
-    const point = (target[index] ??= { longitudeDegrees: 0, latitudeDegrees: 0 })
-    point.longitudeDegrees = longitudeDegrees + ((east / parallelRadius) * 180) / Math.PI
-    point.latitudeDegrees = latitudeDegrees + ((north / meridianRadius) * 180) / Math.PI
+    const point = (target[index] ??= [0, 0])
+    point[0] = longitudeDegrees + ((east / parallelRadius) * 180) / Math.PI
+    point[1] = latitudeDegrees + ((north / meridianRadius) * 180) / Math.PI
   }
   target.length = CORNERS.length
   return target
