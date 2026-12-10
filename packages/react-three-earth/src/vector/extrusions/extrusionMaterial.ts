@@ -89,10 +89,7 @@ export interface ExtrusionMaterials {
 }
 
 /** `clipPlane`: the part of the canvas the buildings keep (the imagery layer's `screenClip`, from `screenClipPlane`). */
-export const createExtrusionMaterials = (
-  clipPlane?: { readonly value: Vector3 },
-  compilationGroup = new BackgroundCompilationGroup(),
-): ExtrusionMaterials => {
+export const createExtrusionMaterials = (clipPlane?: { readonly value: Vector3 }, compilationGroup = new BackgroundCompilationGroup()): ExtrusionMaterials => {
   const plane = clipPlane ?? { value: screenClipPlane(null) }
   // Discarded, not faded: a clipped building must not hide what is behind it in the depth buffer either.
   const kept = screenClipFactor(
