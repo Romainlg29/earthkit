@@ -3,7 +3,7 @@
 // throws an error that names the fix.
 import { Canvas } from '@react-three/fiber'
 import { Component, useLayoutEffect, type ErrorInfo, type ReactNode } from 'react'
-import { Earth as EarthImpl } from '@earthkit/globe'
+import type { Earth as EarthImpl } from '@earthkit/globe'
 import { Earth, EarthProvider, QuantizedMeshSource, Terrain, useEarth } from '@earthkit/globe/react'
 
 type Side = 'outside' | 'inside'

@@ -78,7 +78,7 @@ export function EarthProvider({ date, view, viewTransitionSeconds, initialView, 
   useLayoutEffect(() => {
     if (appliedCameraLimitsKey.current === cameraLimitsKey) return
     appliedCameraLimitsKey.current = cameraLimitsKey
-    earth.camera.setLimits(cameraLimits ?? {})
+    earth.camera.setLimits(JSON.parse(cameraLimitsKey) as CameraLimits)
   }, [earth, cameraLimitsKey])
 
   useLayoutEffect(() => {
