@@ -1,0 +1,85 @@
+import type { ScreenPosition } from './projection.js'
+
+/**
+ * The point of an element that sits on its position: its centre, an edge's middle or a corner. `'bottom'`
+ * puts the element's bottom edge on the point, so the element stands above it.
+ */
+export type ScreenAnchor = 'center' | 'top' | 'bottom' | 'left' | 'right' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
+
+/** A pointer that moves less than this between press and release clicks; more is a drag or a pan. */
+export const CLICK_TOLERANCE_PIXELS = 3
+
+/**
+ * How an anchored element turns and tilts. `'viewport'` keeps it upright on the screen; `'map'` turns it with the
+ * map's heading (`rotationAlignment`) or lays it on the ground (`pitchAlignment`); `'auto'` is `'viewport'`
+ * for the rotation and follows the rotation alignment for the pitch, as in MapLibre.
+ */
+export type AnchorAlignment = 'viewport' | 'map' | 'auto'
+
+/** A shift on the screen in CSS pixels: `xPixels` to the right, `yPixels` down. */
+export interface ScreenOffset {
+  xPixels: number
+  yPixels: number
+}
+
+/** Where the anchor sits inside an element's box: 0 is the left (top) edge, 1 the right (bottom) one. */
+export const anchorFraction = (anchor: ScreenAnchor): { x: number; y: number } => {
+  const x = anchor === 'left' || anchor.endsWith('-left') ? 0 : anchor === 'right' || anchor.endsWith('-right') ? 1 : 0.5
+  const y = anchor.startsWith('top') ? 0 : anchor.startsWith('bottom') ? 1 : 0.5
+  return { x, y }
+}
+
+const ZERO_OFFSET: ScreenOffset = { xPixels: 0, yPixels: 0 }
+
+/**
+ * The CSS `transform` that puts an element's `anchor` on `point` (pixel-rounded), shifted by `offset`, then
+ * tilted by `tiltDegrees` around the horizontal axis and turned clockwise by `rotationDegrees`, both around
+ * the anchor (set `transform-origin` with `anchorTransformOrigin`). The element sits at the top-left corner of
+ * its container.
+ */
+export const anchoredTransform = (
+  point: ScreenPosition,
+  anchor: ScreenAnchor,
+  offset: ScreenOffset = ZERO_OFFSET,
+  rotationDegrees = 0,
+  tiltDegrees = 0,
+): string => {
+  const { x, y } = anchorFraction(anchor)
+  const left = Math.round(point.xPixels + offset.xPixels)
+  const top = Math.round(point.yPixels + offset.yPixels)
+  let transform = `translate(${left}px, ${top}px) translate(${-x * 100}%, ${-y * 100}%)`
+  if (tiltDegrees !== 0) transform += ` rotateX(${round(tiltDegrees)}deg)`
+  if (rotationDegrees !== 0) transform += ` rotateZ(${round(rotationDegrees)}deg)`
+  return transform
+}
+
+/** The CSS `transform-origin` at an anchor, so rotations turn around the point on the map. */
+export const anchorTransformOrigin = (anchor: ScreenAnchor): string => {
+  const { x, y } = anchorFraction(anchor)
+  return `${x * 100}% ${y * 100}%`
+}
+
+/**
+ * An anchored element's screen rotation and tilt, in degrees, from its alignments and the camera's heading and pitch at
+ * the element. With `'map'` rotation it turns against the heading so it keeps pointing the same way on the
+ * ground; with `'map'` pitch it tilts by the camera's angle from straight down, lying on the ground.
+ */
+export const anchorRotation = (
+  rotationDegrees: number,
+  rotationAlignment: AnchorAlignment,
+  pitchAlignment: AnchorAlignment,
+  headingDegrees: number,
+  pitchDegrees: number,
+): { rotationDegrees: number; tiltDegrees: number } => {
+  const rotationOnMap = rotationAlignment === 'map'
+  const pitchOnMap = pitchAlignment === 'map' || (pitchAlignment === 'auto' && rotationOnMap)
+  return {
+    rotationDegrees: rotationOnMap ? rotationDegrees - headingDegrees : rotationDegrees,
+    // Pitch -90 looks straight down: no tilt. Clamped short of edge-on, where the element would vanish.
+    tiltDegrees: pitchOnMap ? Math.min(85, Math.max(0, 90 + pitchDegrees)) : 0,
+  }
+}
+
+const round = (degrees: number): number => {
+  return Math.round(degrees * 100) / 100
+}

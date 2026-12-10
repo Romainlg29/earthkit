@@ -147,11 +147,6 @@ describe('follow', () => {
     await arrive(earth)
     expect(earth.camera.getView().longitudeDegrees).toBeCloseTo(longitudeDegrees, 6)
 
-    const marker = { getPosition: () => ({ longitudeDegrees: 5, latitudeDegrees: 45, heightMeters: 0 }) }
-    earth.camera.follow(marker, { durationSeconds: 0 })
-    await arrive(earth)
-    expect(earth.camera.getView().latitudeDegrees).toBeCloseTo(45, 6)
-
     const anchor = { geographicPosition: { longitudeDegrees: 7, latitudeDegrees: 46, heightMeters: 0 } }
     earth.camera.follow(anchor, { durationSeconds: 0 })
     await arrive(earth)

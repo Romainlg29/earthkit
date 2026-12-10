@@ -3,13 +3,11 @@ import type { FlyToOptions } from './cameraAnimation.js'
 
 /**
  * What `earth.camera.follow` and `orbit` keep at the centre, read again every frame: a position object (mutate it
- * to move the target), anything with `getPosition()` (a `Marker`), anything with `geographicPosition` (a
- * `GeographicAnchor` holding a model), or a function returning the position (null while there is none, and the
+ * to move the target), anything with `geographicPosition` (an `Anchor` holding a model, or an `AnchorHtml`), or a function returning the position (null while there is none, and the
  * camera holds). Leave `heightMeters` out to follow the terrain under the target.
  */
 export type CameraTarget =
   | GeographicPosition
-  | { getPosition(): GeographicPosition }
   | { readonly geographicPosition: GeographicPosition }
   | (() => GeographicPosition | null | undefined)
 
@@ -42,7 +40,6 @@ export const DEFAULT_ORBIT_DEGREES_PER_SECOND = 6
 /** Where a camera target is now, or null when it has no position. */
 export const readCameraTarget = (target: CameraTarget): GeographicPosition | null => {
   if (typeof target === 'function') return target() ?? null
-  if ('getPosition' in target && typeof target.getPosition === 'function') return target.getPosition()
   if ('geographicPosition' in target) return target.geographicPosition
   return target as GeographicPosition
 }

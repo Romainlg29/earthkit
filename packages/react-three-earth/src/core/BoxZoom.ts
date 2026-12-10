@@ -30,7 +30,7 @@ export const boundsAroundPositions = (positions: readonly GeographicPosition[]):
 }
 
 /**
- * True when a pointer event landed on the map itself (its element or the canvas), not on a marker, popup or control
+ * True when a pointer event landed on the map itself (its element or the canvas), not on an anchored element or control
  * inside it, which keep their own handling.
  */
 const isMapSurface = (target: EventTarget | null, domElement: HTMLElement): boolean => {
@@ -57,7 +57,7 @@ export const boxSamplePoints = (start: ScreenPosition, end: ScreenPosition): Scr
 /**
  * Zooms to a box drawn with `Shift` + drag, as MapLibre's box zoom (`fitScreenCoordinates`): the camera eases to
  * centre the box and zoom until it fills the screen, keeping its heading and pitch. `Escape`, leaving the window
- * or a tiny box cancels. Mouse and pen only, on the map itself (not on markers, popups or controls). It takes `Shift` + drag from the pointer controls, where it used to rotate: rotate with the right button.
+ * or a tiny box cancels. Mouse and pen only, on the map itself (not on anchored elements or controls). It takes `Shift` + drag from the pointer controls, where it used to rotate: rotate with the right button.
  * `EarthViewControls` owns one.
  */
 export class BoxZoom {

@@ -1,4 +1,4 @@
-import type { Earth as EarthImpl, GeographicAnchor, MapStyleSource as MapStyleSourceImpl } from '@earthkit/globe'
+import type { Earth as EarthImpl, Anchor, MapStyleSource as MapStyleSourceImpl } from '@earthkit/globe'
 import type { StyleSpecification } from '@earthkit/globe/vector'
 import { Imagery, MapStyleSource } from '@earthkit/globe/react'
 import { createFoliageMaterial, scatterAttribute, ScatterDensityMap, type Scatter as ScatterImpl } from '@earthkit/scatter'
@@ -20,7 +20,7 @@ declare global {
     scatters?: Record<string, ScatterImpl>
     scatterMask?: typeof MASK
     scatterLanduse?: typeof LANDUSE
-    scatterModel?: GeographicAnchor | null
+    scatterModel?: Anchor | null
   }
 }
 
@@ -145,9 +145,9 @@ const MODEL_TERRACES = [
   { widthMeters: 200, bottomMeters: 60, topMeters: 90 },
 ]
 
-const createModel = (earth: EarthImpl): GeographicAnchor => {
+const createModel = (earth: EarthImpl): Anchor => {
   const { longitudeDegrees, latitudeDegrees, heightMeters } = VIEWS[0]!.view
-  const anchor = earth.createGeographicAnchor({ longitudeDegrees, latitudeDegrees, heightMeters })
+  const anchor = earth.createAnchor([longitudeDegrees, latitudeDegrees, heightMeters])
   const terraces = MODEL_TERRACES.map(({ widthMeters, bottomMeters, topMeters }) =>
     new BoxGeometry(widthMeters, widthMeters, topMeters - bottomMeters).translate(0, 0, (topMeters + bottomMeters) / 2),
   )
@@ -199,7 +199,7 @@ export const ScatterExample = () => {
   const [maximumDistanceMeters, setMaximumDistanceMeters] = useState(6000)
   const [fromMap, setFromMap] = useState(() => new URLSearchParams(location.search).has('density'))
   const [onModel, setOnModel] = useState(() => new URLSearchParams(location.search).has('surface'))
-  const [model, setModel] = useState<GeographicAnchor | null>(null)
+  const [model, setModel] = useState<Anchor | null>(null)
   const [fromFeatures, setFromFeatures] = useState(() => new URLSearchParams(location.search).has('features'))
   const [mapStyleSource, setMapStyleSource] = useState<MapStyleSourceImpl | null>(null)
   // The land use is a source of the style from the start, so turning on map features finds it loaded; its layer shows

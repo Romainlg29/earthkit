@@ -340,7 +340,8 @@ describe('solids', () => {
       atmosphere: {},
       requestFrame: vi.fn(),
       renderPasses: { retainTranslucentPass: () => releaseTranslucentPass, isBuilt: (name: string) => translucentPassBuilt && name === TRANSLUCENT_RENDER_PASS_NAME },
-      createGeographicAnchor: (position: { longitudeDegrees: number; latitudeDegrees: number; heightMeters: number }) => {
+      createAnchor: ([longitudeDegrees, latitudeDegrees, heightMeters]: [number, number, number]) => {
+        const position = { longitudeDegrees, latitudeDegrees, heightMeters }
         anchors.push(position)
         return Object.assign(new Object3D(), { geographicPosition: { ...position }, dispose() { (this as unknown as Object3D).removeFromParent() } })
       },

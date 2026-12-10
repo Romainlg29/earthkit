@@ -383,17 +383,5 @@ describe('Geocoder', () => {
       const geocoder = new Geocoder({ provider: { name: 'forward', autocomplete: true, search: async () => [] } })
       await expect(geocoder.reverse({ longitudeDegrees: 0, latitudeDegrees: 0 })).rejects.toThrow(/none of the providers \(forward\) can reverse geocode/)
     })
-
-    it('warns with the fix when a marker has no element to go in', async () => {
-      const { context } = fakeEarth()
-      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-      const geocoder = new Geocoder({ provider: local(), marker: true })
-      geocoder.install(context)
-      await geocoder.search('montreux')
-      geocoder.select(0)
-      expect(warn).toHaveBeenCalledWith(expect.stringMatching(/pass `markerContainer`/))
-      expect(geocoder.getMarker()).toBeNull()
-      warn.mockRestore()
-    })
   })
 })

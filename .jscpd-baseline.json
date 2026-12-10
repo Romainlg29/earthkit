@@ -1,6 +1,5 @@
 {
   "controls/src/PointerLook.ts | react-three-earth/src/core/PointerCameraController.ts": 1,
-  "draw/src/editing.ts | react-three-earth/src/vector/worker/featureIndex.ts": 1,
   "geocoder/src/providers/MapTilerProvider.ts | geocoder/src/providers/PeliasProvider.ts": 1,
   "geocoder/src/providers/MapTilerProvider.ts | geocoder/src/providers/PhotonProvider.ts": 1,
   "geocoder/src/providers/PeliasProvider.ts | geocoder/src/providers/PhotonProvider.ts": 1,

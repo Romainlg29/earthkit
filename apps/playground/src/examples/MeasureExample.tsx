@@ -1,4 +1,4 @@
-import { Imagery, MapStyleSource, Marker } from '@earthkit/globe/react'
+import { AnchorHtml, Imagery, MapStyleSource } from '@earthkit/globe/react'
 import { formatArea, formatLength, Measure, type ElevationProfile, type Measurement, type UnitSystem } from '@earthkit/measure'
 import { useElevationProfile, useMeasureState } from '@earthkit/measure/react'
 import { useMemo, useState } from 'react'
@@ -20,25 +20,23 @@ const describe = (measurement: Measurement, unitSystem: UnitSystem): string => {
   return `${formatArea(measurement.areaSquareMeters, { unitSystem })} · ${formatLength(measurement.perimeterMeters, { unitSystem })}`
 }
 
-/** A label on the map at each measurement, the one being drawn included. Plain markers: the measure draws no text. */
+/** A label on the map at each measurement, the one being drawn included. The measure draws no text. */
 export const MeasurementLabels = ({ measure, unitSystem }: { measure: Measure; unitSystem: UnitSystem }) => {
   const { measurements, live } = useMeasureState(measure)
   const shown = live === null ? measurements : [...measurements, live]
   return (
     <>
       {shown.map(measurement => (
-        <Marker
+        <AnchorHtml
           key={measurement.id}
-          longitudeDegrees={measurement.labelPosition[0]}
-          latitudeDegrees={measurement.labelPosition[1]}
+          position={[measurement.labelPosition[0], measurement.labelPosition[1]]}
           anchor={measurement.kind === 'distance' ? 'bottom' : 'center'}
           offsetPixels={measurement.kind === 'distance' ? { xPixels: 0, yPixels: -12 } : undefined}
           occludedOpacity={0.6}
           className="measure-label"
-          label={describe(measurement, unitSystem)}
         >
           <span>{describe(measurement, unitSystem)}</span>
-        </Marker>
+        </AnchorHtml>
       ))}
     </>
   )

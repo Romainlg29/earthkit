@@ -1,7 +1,7 @@
 import type { Camera, Object3D } from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
 
-import { GeographicAnchor } from '../core/GeographicAnchor.js'
+import { Anchor } from '../core/Anchor.js'
 import type { PointerInteraction } from '../core/PointerInteractions.js'
 import type { Earth } from '../core/Earth.js'
 import type { EarthEventMap, EarthEventType } from '../core/events.js'
@@ -79,7 +79,7 @@ export class PluginInstallation implements PluginContext {
       if (removed) return
       removed = true
       // An anchor stops following the morph; anything else leaves the earth, unless something moved it meanwhile.
-      if (object instanceof GeographicAnchor) object.dispose()
+      if (object instanceof Anchor) object.dispose()
       else if (object.parent === this.earth) this.earth.remove(object)
     }
     this.undoSteps.push(remove)

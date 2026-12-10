@@ -67,7 +67,7 @@ describe('spray rates', () => {
 
 const fakeEarth = (atmosphere: unknown = null) => {
   const anchor = Object.assign(new Object3D(), { setPosition: vi.fn(), update: vi.fn(), dispose: vi.fn() })
-  return { anchor, earth: { createGeographicAnchor: vi.fn(() => anchor), requestFrame: vi.fn(), view: {}, atmosphere } as unknown as Earth }
+  return { anchor, earth: { createAnchor: vi.fn(() => anchor), requestFrame: vi.fn(), view: {}, atmosphere } as unknown as Earth }
 }
 
 const input = (overrides: Partial<BoatSprayInput> = {}): BoatSprayInput => {
@@ -121,7 +121,7 @@ describe('BoatSpray', () => {
     spray.particles.emit({ east: 5, north: 5, up: 30, velocityEast: 0, velocityNorth: 0, velocityUp: 0, sizeMeters: 0.5 })
     const far = (BOAT_SPRAY_FRAME_REACH_METERS + 10) / METERS_PER_DEGREE_LATITUDE
     spray.update(0, input({ latitudeDegrees: far }), earth)
-    expect(anchor.setPosition).toHaveBeenLastCalledWith(expect.objectContaining({ latitudeDegrees: far }), 0)
+    expect(anchor.setPosition).toHaveBeenLastCalledWith(expect.arrayContaining([far]), 0)
     expect(spray.particles.positions[1]).toBeCloseTo(5 - (BOAT_SPRAY_FRAME_REACH_METERS + 10), 0)
     // Put kilometres away: the clumps are dropped, not dragged across a flat frame.
     spray.update(0, input({ latitudeDegrees: 0.5 }), earth)

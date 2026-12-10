@@ -62,7 +62,7 @@ export const keyboardAction = (press: KeyPress, steps: Required<Omit<KeyboardCon
   }
 }
 
-/** True for elements that take typing of their own (a form field in a popup), where keys must not move the map. */
+/** True for elements that take typing of their own (a form field in an anchored element), where keys must not move the map. */
 export const isEditableTarget = (target: EventTarget | null): boolean => {
   const element = target as (HTMLElement & { isContentEditable?: boolean }) | null
   if (element === null || typeof element.tagName !== 'string') return false
