@@ -83,7 +83,10 @@ export const getLayerSymbolEffect = (layer: object | undefined): string | null =
   return typeof name === 'string' && name.length > 0 ? name : null
 }
 
-/** Listener of a registry: called after an effect was registered or removed. */
+/**
+ * Listener of a registry: called after an effect was registered or removed.
+ * @internal
+ */
 export type SymbolEffectListener = () => void
 
 /**

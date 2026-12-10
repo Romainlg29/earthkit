@@ -52,7 +52,6 @@ export interface EarthControlsProps {
  *   </>
  * )
  * ```
- * <EarthControls globe={fly}><EarthControlsBoxZoom /></EarthControls>
  */
 export const EarthControls = ({ enableDamping = true, maximumFlatMapTiltDegrees = 0, label = 'Map', globe, flatMap, children }: EarthControlsProps) => {
   const earth = useEarth()

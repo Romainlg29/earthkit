@@ -157,7 +157,10 @@ export const paintAttributeName = (definition: Pick<StyleLayerTypeDefinition, 'p
   return `paint${index}`
 }
 
-/** What the vector tile worker needs of a layer type: plain data, posted to it. */
+/**
+ * What the vector tile worker needs of a layer type: plain data, posted to it.
+ * @internal
+ */
 export interface WorkerLayerTypeDescriptor {
   type: string
   paint: Record<string, StyleLayerPropertyDefinition>
@@ -170,7 +173,10 @@ export interface WorkerLayerTypeDescriptor {
   revision: number
 }
 
-/** Listener of a registry: called after a type was registered or removed. */
+/**
+ * Listener of a registry: called after a type was registered or removed.
+ * @internal
+ */
 export type StyleLayerTypeListener = () => void
 
 /**

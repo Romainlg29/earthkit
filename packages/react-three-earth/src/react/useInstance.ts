@@ -28,13 +28,20 @@ const disposeIfPossible = (instance: unknown): void => {
  *
  * @example
  * ```tsx
- * import { useInstance } from '@earthkit/globe/react'
+ * import { useLayoutEffect } from 'react'
  * import { Atmosphere } from '@earthkit/globe'
+ * import { useEarth, useInstance } from '@earthkit/globe/react'
  *
  * export const Sky = ({ cache }: { cache: boolean }) => {
+ *   const earth = useEarth()
  *   // Rebuilt, and the old one disposed, when `cache` changes
  *   const atmosphere = useInstance(() => new Atmosphere({ cache }), [cache])
- *   return <primitive object={atmosphere} />
+ *   // Connect it to the world in an effect, never in `create`
+ *   useLayoutEffect(() => {
+ *     earth.setAtmosphere(atmosphere)
+ *     return () => earth.setAtmosphere(null)
+ *   }, [earth, atmosphere])
+ *   return null
  * }
  * ```
  */

@@ -55,7 +55,10 @@ const validateSunShadow = (definition: SunShadowDefinition): void => {
   }
 }
 
-/** Listener of a registry: called after a shadow was registered or removed. */
+/**
+ * Listener of a registry: called after a shadow was registered or removed.
+ * @internal
+ */
 export type SunShadowListener = () => void
 
 /**

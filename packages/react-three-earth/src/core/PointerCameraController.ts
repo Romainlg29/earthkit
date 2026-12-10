@@ -6,7 +6,10 @@ import { dampingRetention, rotateAroundPivot } from './globe/globeMotion.js'
 import { createPivotMarker } from './globe/pivotMarker.js'
 import { getScreenRay, type TwoFingerFrame } from './TouchGestures.js'
 
-/** A wheel notch (100 pixels) zooms in by 6.25 % of the distance; pixels compound, so a frame's sum is a frame rate's. */
+/**
+ * A wheel notch (100 pixels) zooms in by 6.25 % of the distance; pixels compound, so a frame's sum is a frame rate's.
+ * @internal
+ */
 export const WHEEL_SCALE_PER_PIXEL = Math.log(1 - 0.0625) / 100
 /** A double click or a double tap halves the distance to the point, over this long. */
 const DOUBLE_CLICK_ZOOM_SECONDS = 0.25

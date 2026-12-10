@@ -17,8 +17,8 @@ import { useStableCallback } from './useStableCallback.js'
  *
  * export const Spinner = () => {
  *   useEarthFrame((earth, deltaSeconds) => {
- *     // Never renders React: move things directly
- *     earth.rotation.z += deltaSeconds * 0.1
+ *     // Never renders React. The earth itself stays at the origin: move a child, not the earth
+ *     console.log(earth.camera.getView().zoom, deltaSeconds)
  *   })
  *   return null
  * }

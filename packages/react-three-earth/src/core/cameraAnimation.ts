@@ -192,7 +192,10 @@ export const fromMercatorMeters = (xMeters: number, yMeters: number): Geographic
   return [wrapLongitudeDegrees(MathUtils.radToDeg(mercatorXToLongitude(xMeters))), MathUtils.radToDeg(mercatorYToLatitude(yMeters))]
 }
 
-/** A centre between two others, at `amount` (0 to 1) of the way. */
+/**
+ * A centre between two others, at `amount` (0 to 1) of the way.
+ * @internal
+ */
 export type CenterPath = (amount: number) => GeographicTuple
 
 /**

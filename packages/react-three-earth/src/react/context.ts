@@ -98,27 +98,45 @@ export const useAtmosphere = <Selected>(selector: (state: EarthAtmosphereState) 
   return useStore(useEarthInstance().atmosphereStore, selector)
 }
 
-/** The vanilla controls of the nearest `<EarthControls>`, for its `EarthControls*` parts. */
+/**
+ * The vanilla controls of the nearest `<EarthControls>`, for its `EarthControls*` parts.
+ * @internal
+ */
 export const EarthControlsContext = createContext<EarthViewControls<CameraController, CameraController> | null>(null)
 
-/** Lets a layer component collect the source components rendered inside it. */
+/**
+ * Lets a layer component collect the source components rendered inside it.
+ * @internal
+ */
 export interface SourceRegistry<T> {
   register(source: T): () => void
 }
 
-/** The `QuantizedMeshSource` of the nearest `<QuantizedMeshSource>`, for the parts it holds. */
+/**
+ * The `QuantizedMeshSource` of the nearest `<QuantizedMeshSource>`, for the parts it holds.
+ * @internal
+ */
 export const QuantizedMeshSourceContext = createContext<import('../core/sources.js').QuantizedMeshSource | null>(null)
 
 /** @internal */
 export const TerrainSourceContext = createContext<SourceRegistry<import('../core/sources.js').TerrainSource> | null>(null)
 /** @internal */
 export const ImagerySourceContext = createContext<SourceRegistry<import('../core/sources.js').ImagerySource> | null>(null)
-/** The vanilla `MapStyleSource` of the nearest `<MapStyleSource>`, for `<StyleLayer>`. */
+/**
+ * The vanilla `MapStyleSource` of the nearest `<MapStyleSource>`, for `<StyleLayer>`.
+ * @internal
+ */
 export const MapStyleSourceContext = createContext<import('../core/sources.js').MapStyleSource | null>(null)
-/** The id of the nearest `<GeoJsonSource>`: the default `source` of the `<StyleLayer>`s inside it. */
+/**
+ * The id of the nearest `<GeoJsonSource>`: the default `source` of the `<StyleLayer>`s inside it.
+ * @internal
+ */
 export const GeoJsonSourceContext = createContext<string | null>(null)
 
-/** A registry that also tells a layer component the sources registered so far, before React has rendered them. */
+/**
+ * A registry that also tells a layer component the sources registered so far, before React has rendered them.
+ * @internal
+ */
 export interface SourceList<T> extends SourceRegistry<T> {
   /** The sources in mount order: a new array whenever one is added or removed, the same one otherwise. */
   current(): readonly T[]
@@ -208,7 +226,10 @@ export const useRegisterImagerySource = (source: import('../core/sources.js').Im
   useRegisterSource(use(ImagerySourceContext), source, componentName, 'Imagery')
 }
 
-/** The vanilla `Controls` of the nearest `<Controls>`. */
+/**
+ * The vanilla `Controls` of the nearest `<Controls>`.
+ * @internal
+ */
 export const ControlsContext = createContext<import('../controls/Controls.js').Controls | null>(null)
 
 /**

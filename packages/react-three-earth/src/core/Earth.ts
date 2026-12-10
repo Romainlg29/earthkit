@@ -244,6 +244,8 @@ export interface EarthControlsState {
  *
  * const { instance, lightShaftsReady } = earth.atmosphereStore.getState()
  * ```
+ *
+ * @internal
  */
 export interface EarthAtmosphereState extends AtmosphereFeatures {
   /** The attached atmosphere, or null before `<Atmosphere>` mounts. */
@@ -285,8 +287,9 @@ const NO_ATMOSPHERE_FEATURES: AtmosphereFeatures = {
  * earth.addImagery(new Imagery({ sources: [new RasterTileSource({ url: 'https://example.com/{z}/{x}/{y}.png' })] }))
  *
  * const scene = new Scene()
- * const camera = new PerspectiveCamera()
+ * const camera = new PerspectiveCamera(60, 16 / 9, 1, 1e8)
  * scene.add(earth)
+ * earth.connect(renderer)
  * renderer.setAnimationLoop(() => {
  *   earth.update(camera, renderer)
  *   renderer.render(scene, camera)

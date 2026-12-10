@@ -48,7 +48,10 @@ const validateSkyLayer = (definition: SkyLayerDefinition): void => {
   }
 }
 
-/** Listener of a registry: called after a sky layer was registered or removed. */
+/**
+ * Listener of a registry: called after a sky layer was registered or removed.
+ * @internal
+ */
 export type SkyLayerListener = () => void
 
 /**

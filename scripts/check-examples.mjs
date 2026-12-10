@@ -19,12 +19,17 @@ const expandBraces = (pattern) => {
 }
 const globToRegExp = (glob) =>
   new RegExp(`^${glob.replaceAll('.', '\\.').replaceAll('**/', '\u0000').replaceAll('*', '[^/]*').replaceAll('\u0000', '(?:.*/)?')}$`)
-const configuration = JSON.parse(readFileSync(join(root, '.oxlintrc.json'), 'utf8').replaceAll(/^\s*\/\/.*$/gm, ''))
+// JSONC: comments outside strings and trailing commas
+const stripJsonComments = (text) =>
+  text
+    .replaceAll(/("(?:[^"\\]|\\.)*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (match, string) => string ?? '')
+    .replaceAll(/,(\s*[\]}])/g, '$1')
+const configuration = JSON.parse(stripJsonComments(readFileSync(join(root, '.oxlintrc.json'), 'utf8')))
 const checkedPatterns = configuration.overrides
   .filter((override) => override.jsPlugins)
   .flatMap((override) => override.files.flatMap(expandBraces))
   .map(globToRegExp)
-const isChecked = (file) => checkedPatterns.some((pattern) => pattern.test(relative(root, file)))
+const isChecked = (file) => checkedPatterns.some((pattern) => pattern.test(relative(root, file).replaceAll('\\', '/')))
 
 const walk = (directory) =>
   readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -66,8 +71,11 @@ for (const name of readdirSync(packagesDirectory)) {
       const body = comment[0].split('\n').map((line) => line.replace(/^\s*\/?\*{1,2}\/?\s?/, '')).join('\n')
       const example = body.split(/^@example\b/m).slice(1)
       for (const section of example) {
-        const end = section.search(/^@\w/m)
-        const code = (end < 0 ? section : section.slice(0, end)).trim()
+        // The tag ends at the next tag line outside a fence
+        const fenced = section.match(/^\s*```[\s\S]*?^\s*```/m)
+        const tail = fenced ? section.slice(fenced.index + fenced[0].length) : section
+        const end = (fenced ? fenced.index + fenced[0].length : 0) + Math.max(0, tail.search(/^@\w/m) < 0 ? tail.length : tail.search(/^@\w/m))
+        const code = section.slice(0, end).trim()
         // A fenced block, or the whole tag when the code is not fenced
         const fence = code.match(/```(\w*)([^\n]*)\n([\s\S]*?)```/) ?? ['', '', '', code]
         if (fence[1] === 'sh' || fence[2].includes('no-check')) continue
@@ -91,5 +99,8 @@ for (const name of readdirSync(packagesDirectory)) {
     console.error(`${name}: @example blocks do not typecheck\n${result.stdout}${result.stderr}`)
   } else console.log(`${name}: ${count} @example blocks typecheck`)
 }
-if (total === 0) console.log('No @example blocks found.')
+if (total === 0) {
+  console.error('No @example blocks found: check the jsPlugins override of .oxlintrc.json and the package names given.')
+  process.exit(1)
+}
 process.exit(failures > 0 ? 1 : 0)

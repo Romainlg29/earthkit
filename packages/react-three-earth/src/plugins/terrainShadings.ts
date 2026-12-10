@@ -59,7 +59,10 @@ const validateTerrainShading = (definition: TerrainShadingDefinition): void => {
   }
 }
 
-/** Listener of a registry: called after a shading was registered or removed. */
+/**
+ * Listener of a registry: called after a shading was registered or removed.
+ * @internal
+ */
 export type TerrainShadingListener = () => void
 
 /**

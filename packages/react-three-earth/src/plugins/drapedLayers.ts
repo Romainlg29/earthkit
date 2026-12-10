@@ -87,7 +87,10 @@ export interface DrapedLayerHandle {
   remove(): void
 }
 
-/** Something that draws a draped layer (one overlay per terrain): told to redraw on `invalidate`. */
+/**
+ * Something that draws a draped layer (one overlay per terrain): told to redraw on `invalidate`.
+ * @internal
+ */
 export interface DrapedLayerDrawer {
   invalidate(bounds?: GeographicBounds): void
   /** Regions held and regions with a texture, for `inspect`. */
@@ -168,7 +171,10 @@ export class RegisteredDrapedLayer {
   }
 }
 
-/** Listener of a registry: called after a layer was registered or removed. */
+/**
+ * Listener of a registry: called after a layer was registered or removed.
+ * @internal
+ */
 export type DrapedLayerListener = () => void
 
 /** Checks a definition, throwing an error that states the fix. */

@@ -4,7 +4,10 @@ import { MathUtils, Quaternion, Ray, Vector2, Vector3, type Camera } from 'three
 
 import { zoomTowardsOnGlobe } from './globe/globeMotion.js'
 
-/** A finger on the screen, in normalized device coordinates (x right, y up, -1 to 1). */
+/**
+ * A finger on the screen, in normalized device coordinates (x right, y up, -1 to 1).
+ * @internal
+ */
 export type ScreenPoint = Vector2
 
 /** What two fingers did since the last frame: where they were and where they are now. */
@@ -25,7 +28,10 @@ interface Finger {
 /** Finger travel, in CSS pixels, before a two-finger gesture picks between tilting and the rest. */
 const GESTURE_DECISION_PIXELS = 8
 
-/** The presses and lifts the gestures make up for the controls (a finger handed back after a pinch): no user press. */
+/**
+ * The presses and lifts the gestures make up for the controls (a finger handed back after a pinch): no user press.
+ * @internal
+ */
 export const SYNTHETIC_TOUCH_EVENTS = new WeakSet<Event>()
 
 /**

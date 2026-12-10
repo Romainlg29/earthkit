@@ -2,7 +2,10 @@ import { createContext, use } from 'react'
 
 import type { Atmosphere } from '../core/Atmosphere.js'
 
-/** The vanilla atmosphere of the nearest `<Atmosphere>`, for its children. */
+/**
+ * The vanilla atmosphere of the nearest `<Atmosphere>`, for its children.
+ * @internal
+ */
 export const AtmosphereContext = createContext<Atmosphere | null>(null)
 
 /**

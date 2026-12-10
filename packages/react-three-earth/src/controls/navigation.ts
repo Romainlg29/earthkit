@@ -37,13 +37,13 @@ export const compassTransform = (headingDegrees: number, pitchDegrees: number, v
 }
 
 /**
- * True when the camera is turned away from north or tilted, so the compass has something to reset.
+ * True when the camera already faces north (and, with `visualizePitch`, looks straight down): there is nothing left to reset.
  *
  * @example
  * ```ts
  * import { compassIsReset } from '@earthkit/globe'
  *
- * const canReset = compassIsReset(0, -90, false) // looking straight down at north: nothing to reset
+ * const nothingToReset = compassIsReset(0, -90, false) // facing north: true
  * ```
  */
 export const compassIsReset = (headingDegrees: number, pitchDegrees: number, visualizePitch: boolean): boolean => {

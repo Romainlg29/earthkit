@@ -103,10 +103,16 @@ export interface RenderPassInspection {
   error?: string
 }
 
-/** Listener of a registry: called after a pass was registered or removed. */
+/**
+ * Listener of a registry: called after a pass was registered or removed.
+ * @internal
+ */
 export type RenderPassListener = () => void
 
-/** A registered pass with its registration sequence, for stable ordering. */
+/**
+ * A registered pass with its registration sequence, for stable ordering.
+ * @internal
+ */
 export interface RegisteredRenderPass {
   readonly definition: RenderPassDefinition
   readonly order: number

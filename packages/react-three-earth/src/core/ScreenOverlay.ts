@@ -39,7 +39,10 @@ export interface ScreenOverlayFrame {
   followUpDelayMilliseconds: number
 }
 
-/** When an item last read the terrain: see `startTerrainCheck`. */
+/**
+ * When an item last read the terrain: see `startTerrainCheck`.
+ * @internal
+ */
 export interface TerrainCheckState {
   lastCheckMilliseconds: number
   lastCheckSceneVersion: number
@@ -64,7 +67,10 @@ export const TERRAIN_RAYCASTS_PER_FRAME = 4
 
 const overlays = new WeakMap<Earth, ScreenOverlay>()
 
-/** Milliseconds between two terrain checks of one item, and the delay of a follow-up frame. */
+/**
+ * Milliseconds between two terrain checks of one item, and the delay of a follow-up frame.
+ * @internal
+ */
 export const TERRAIN_CHECK_INTERVAL_MILLISECONDS = 250
 
 /**

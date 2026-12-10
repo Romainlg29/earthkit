@@ -104,6 +104,8 @@ export interface AtmosphereOptions {
  *
  * const { lightShafts, lightShaftsReady } = atmosphere.store.getState()
  * ```
+ *
+ * @internal
  */
 export interface AtmosphereFeatures {
   /** True once the lookup textures are generated or loaded: the real sky shows. */
