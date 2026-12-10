@@ -206,5 +206,5 @@ surface of your own, extend `PointerCameraController` from `@earthkit/globe` ins
 ## Completion
 
 - The camera moves with the keys and the mouse once the map is clicked, and stays above the terrain.
-- `keyboard` is off on `<EarthControls>` with the walking and flying controllers.
+- The `EarthControlsKeyboard` part is left out of `<EarthControls>` with the walking and flying controllers.
 - Switching cameras remounts `<EarthControls>` with a new `key`.

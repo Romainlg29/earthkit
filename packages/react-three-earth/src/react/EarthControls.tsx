@@ -24,7 +24,7 @@ export interface EarthControlsProps {
   /**
    * The features to have on, as `EarthControls*` parts (`EarthControlsKeyboard`, `EarthControlsBoxZoom`,
    * `EarthControlsDoubleClickZoom`, `EarthControlsCooperativeGestures`): each is on while mounted. Default:
-   * `<EarthControlsDefaults />`, which is the keyboard, box zoom and double-click zoom. Pointer drag, wheel and two-finger touch are always on.
+   * `<EarthControlsDefaults />`, which is the keyboard, box zoom and double-click zoom; any children at all replace it, so list `<EarthControlsDefaults />` next to the parts you add. Pointer drag, wheel and two-finger touch are always on.
    */
   children?: ReactNode
 }

@@ -1,6 +1,6 @@
-import type { ComponentProps, ReactNode } from 'react'
+import { useSyncExternalStore, type ComponentProps, type ReactNode } from 'react'
 
-import type { NavigationControlState } from '../controls/NavigationControl.js'
+import { NavigationControl as NavigationControlImpl, type NavigationControlOptions, type NavigationControlState } from '../controls/NavigationControl.js'
 import {
   useFullscreenControl,
   useGeolocateControl,
@@ -12,7 +12,26 @@ import {
   type UseNavigationControlOptions,
   type UseScaleControlOptions,
   type UseViewControlOptions,
+  buttonProps,
+  localeKey,
 } from './controls.js'
+import { useEarth } from './context.js'
+import { useInstance } from './useInstance.js'
+
+/**
+ * The control and one string of its state: a part that shows only a label renders again when the label changes, not
+ * with every turn of the camera.
+ */
+const useNavigationLabel = (options: Omit<NavigationControlOptions, 'earth'>, pick: (state: NavigationControlState) => string) => {
+  const earth = useEarth()
+  const { visualizePitch, zoomStep, durationSeconds, locale } = options
+  const control = useInstance(() => new NavigationControlImpl({ earth, visualizePitch, zoomStep, durationSeconds, locale }), [earth, visualizePitch, zoomStep, durationSeconds, localeKey(locale)])
+  const label = useSyncExternalStore(control.subscribe, () => pick(control.getState()), () => pick(control.getState()))
+  return { control, label }
+}
+
+/** `className` after the part's own class, so the app adds to it. */
+const withClass = (own: string, className: string | undefined) => (className === undefined ? own : `${own} ${className}`)
 
 // Plain elements with stable class names and full ARIA, and no CSS: the app styles them. Each is a thin skin over its
 // `use*Control` hook, so an app that needs another element uses the hook.
@@ -20,6 +39,7 @@ import {
 type ButtonAttributes<Options> = Omit<ComponentProps<'button'>, keyof Options | 'type' | 'onClick'>
 
 /** The part of `UseNavigationControlOptions` the zoom buttons take. */
+/** Props of `NavigationZoomIn` and `NavigationZoomOut`: button attributes and the zoom options. */
 export type NavigationZoomProps = ButtonAttributes<UseNavigationControlOptions> & Pick<UseNavigationControlOptions, 'zoomStep' | 'durationSeconds' | 'locale'>
 
 /**
@@ -28,10 +48,10 @@ export type NavigationZoomProps = ButtonAttributes<UseNavigationControlOptions> 
  * @example
  * <NavigationZoomIn className="round-button" />
  */
-export const NavigationZoomIn = ({ zoomStep, durationSeconds, locale, children, ...attributes }: NavigationZoomProps) => {
-  const { zoomInButtonProps } = useNavigationControl({ zoomStep, durationSeconds, locale })
+export const NavigationZoomIn = ({ zoomStep, durationSeconds, locale, children, className, ...attributes }: NavigationZoomProps) => {
+  const { control, label } = useNavigationLabel({ zoomStep, durationSeconds, locale }, state => state.zoomInLabel)
   return (
-    <button className="earthkit-navigation-zoom-in" {...attributes} {...zoomInButtonProps}>
+    <button {...attributes} {...buttonProps(label, control.zoomIn)} className={withClass('earthkit-navigation-zoom-in', className)}>
       {children ?? '+'}
     </button>
   )
@@ -42,19 +62,22 @@ export const NavigationZoomIn = ({ zoomStep, durationSeconds, locale, children, 
  * @example
  * <NavigationZoomOut />
  */
-export const NavigationZoomOut = ({ zoomStep, durationSeconds, locale, children, ...attributes }: NavigationZoomProps) => {
-  const { zoomOutButtonProps } = useNavigationControl({ zoomStep, durationSeconds, locale })
+export const NavigationZoomOut = ({ zoomStep, durationSeconds, locale, children, className, ...attributes }: NavigationZoomProps) => {
+  const { control, label } = useNavigationLabel({ zoomStep, durationSeconds, locale }, state => state.zoomOutLabel)
   return (
-    <button className="earthkit-navigation-zoom-out" {...attributes} {...zoomOutButtonProps}>
+    <button {...attributes} {...buttonProps(label, control.zoomOut)} className={withClass('earthkit-navigation-zoom-out', className)}>
       {children ?? '−'}
     </button>
   )
 }
 
+/** Props of `NavigationCompass`. @example <NavigationCompass visualizePitch aria-describedby="help" /> */
 export interface NavigationCompassProps extends ButtonAttributes<UseNavigationControlOptions & { children: unknown }> {
   /** Tilt the needle with the camera's pitch. Default: false. */
   visualizePitch?: boolean
+  /** Length of the turn back to north. Default: 0.3. */
   durationSeconds?: number
+  /** Translated names of the buttons. */
   locale?: UseNavigationControlOptions['locale']
   /** The needle, or a function of the compass state (use `compassTransform`). Default: a "▲" turned to point north. */
   children?: ReactNode | ((state: NavigationControlState) => ReactNode)
@@ -66,11 +89,11 @@ export interface NavigationCompassProps extends ButtonAttributes<UseNavigationCo
  * @example
  * <NavigationCompass visualizePitch>{state => <svg style={{ transform: state.compassTransform }}>…</svg>}</NavigationCompass>
  */
-export const NavigationCompass = ({ visualizePitch, durationSeconds, locale, children, ...attributes }: NavigationCompassProps) => {
+export const NavigationCompass = ({ visualizePitch, durationSeconds, locale, children, className, ...attributes }: NavigationCompassProps) => {
   const navigation = useNavigationControl({ visualizePitch, durationSeconds, locale })
-  const needle = typeof children === 'function' ? children(navigation) : (children ?? <span style={{ display: 'inline-block', transform: navigation.compassTransform }}>▲</span>)
+  const needle = typeof children === 'function' ? children(navigation) : (children ?? <span style={{ transform: navigation.compassTransform }}>▲</span>)
   return (
-    <button className="earthkit-navigation-compass" data-north={navigation.north || undefined} {...attributes} {...navigation.compassButtonProps}>
+    <button data-north={navigation.north || undefined} {...attributes} {...navigation.compassButtonProps} className={withClass('earthkit-navigation-compass', className)}>
       {needle}
     </button>
   )
@@ -81,15 +104,16 @@ export const NavigationCompass = ({ visualizePitch, durationSeconds, locale, chi
  * @example
  * <NavigationGroup><NavigationZoomIn /><NavigationZoomOut /><NavigationCompass /></NavigationGroup>
  */
-export const NavigationGroup = ({ children, ...attributes }: Omit<ComponentProps<'div'>, 'role'>) => {
-  const { groupProps } = useNavigationControl()
+export const NavigationGroup = ({ children, className, ...attributes }: Omit<ComponentProps<'div'>, 'role'>) => {
+  const { label } = useNavigationLabel({}, state => state.groupLabel)
   return (
-    <div className="earthkit-navigation-group" {...attributes} {...groupProps}>
+    <div {...attributes} role="group" aria-label={label} className={withClass('earthkit-navigation-group', className)}>
       {children}
     </div>
   )
 }
 
+/** Props of `NavigationScale`: div attributes and the scale options. @example <NavigationScale unit="imperial" /> */
 export type NavigationScaleProps = Omit<ComponentProps<'div'>, 'role' | 'children'> & UseScaleControlOptions
 
 /**
@@ -98,15 +122,16 @@ export type NavigationScaleProps = Omit<ComponentProps<'div'>, 'role' | 'childre
  * @example
  * <NavigationScale unit="metric" maximumWidthPixels={120} />
  */
-export const NavigationScale = ({ unit, maximumWidthPixels, locale, style, ...attributes }: NavigationScaleProps) => {
+export const NavigationScale = ({ unit, maximumWidthPixels, locale, style, className, ...attributes }: NavigationScaleProps) => {
   const { scaleProps, widthPixels, label } = useScaleControl({ unit, maximumWidthPixels, locale })
   return (
-    <div className="earthkit-navigation-scale" {...attributes} {...scaleProps} style={{ ...style, width: widthPixels }}>
+    <div {...attributes} {...scaleProps} className={withClass('earthkit-navigation-scale', className)} style={{ ...style, width: widthPixels }}>
       {label}
     </div>
   )
 }
 
+/** Props of `NavigationView`: button attributes and the view options. @example <NavigationView transition={{ durationSeconds: 1 }} /> */
 export type NavigationViewProps = ButtonAttributes<UseViewControlOptions> & UseViewControlOptions
 
 /**
@@ -114,15 +139,16 @@ export type NavigationViewProps = ButtonAttributes<UseViewControlOptions> & UseV
  * @example
  * <NavigationView onViewChange={setView} />
  */
-export const NavigationView = ({ transition, locale, onViewChange, children, ...attributes }: NavigationViewProps) => {
-  const { buttonProps, label } = useViewControl({ transition, locale, onViewChange })
+export const NavigationView = ({ transition, locale, onViewChange, children, className, ...attributes }: NavigationViewProps) => {
+  const { buttonProps: viewButtonProps, label } = useViewControl({ transition, locale, onViewChange })
   return (
-    <button className="earthkit-navigation-view" {...attributes} {...buttonProps}>
+    <button {...attributes} {...viewButtonProps} className={withClass('earthkit-navigation-view', className)}>
       {children ?? label}
     </button>
   )
 }
 
+/** Props of `NavigationFullscreen`. @example <NavigationFullscreen unsupported="hide" /> */
 export type NavigationFullscreenProps = ButtonAttributes<UseFullscreenControlOptions> & UseFullscreenControlOptions
 
 /**
@@ -131,15 +157,16 @@ export type NavigationFullscreenProps = ButtonAttributes<UseFullscreenControlOpt
  * @example
  * <NavigationFullscreen>⛶</NavigationFullscreen>
  */
-export const NavigationFullscreen = ({ container, unsupported, locale, children, ...attributes }: NavigationFullscreenProps) => {
-  const { buttonProps } = useFullscreenControl({ container, unsupported, locale })
+export const NavigationFullscreen = ({ container, unsupported, locale, children, className, ...attributes }: NavigationFullscreenProps) => {
+  const { buttonProps: fullscreenButtonProps } = useFullscreenControl({ container, unsupported, locale })
   return (
-    <button className="earthkit-navigation-fullscreen" {...attributes} {...buttonProps}>
+    <button {...attributes} {...fullscreenButtonProps} className={withClass('earthkit-navigation-fullscreen', className)}>
       {children ?? '⛶'}
     </button>
   )
 }
 
+/** Props of `NavigationGeolocate`. @example <NavigationGeolocate trackUser /> */
 export type NavigationGeolocateProps = ButtonAttributes<UseGeolocateControlOptions> & UseGeolocateControlOptions
 
 /**
@@ -149,10 +176,10 @@ export type NavigationGeolocateProps = ButtonAttributes<UseGeolocateControlOptio
  * @example
  * <NavigationGeolocate trackUser onGeolocate={event => console.log(event.longitudeDegrees)} />
  */
-export const NavigationGeolocate = ({ container, trackUser, positionOptions, fitMaximumZoom, locale, onGeolocate, onError, onTrackUserLocationStart, onTrackUserLocationEnd, children, ...attributes }: NavigationGeolocateProps) => {
-  const { buttonProps } = useGeolocateControl({ container, trackUser, positionOptions, fitMaximumZoom, locale, onGeolocate, onError, onTrackUserLocationStart, onTrackUserLocationEnd })
+export const NavigationGeolocate = ({ container, trackUser, positionOptions, fitMaximumZoom, locale, onGeolocate, onError, onTrackUserLocationStart, onTrackUserLocationEnd, children, className, ...attributes }: NavigationGeolocateProps) => {
+  const { buttonProps: geolocateButtonProps } = useGeolocateControl({ container, trackUser, positionOptions, fitMaximumZoom, locale, onGeolocate, onError, onTrackUserLocationStart, onTrackUserLocationEnd })
   return (
-    <button className="earthkit-navigation-geolocate" {...attributes} {...buttonProps}>
+    <button {...attributes} {...geolocateButtonProps} className={withClass('earthkit-navigation-geolocate', className)}>
       {children ?? '◎'}
     </button>
   )

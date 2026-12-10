@@ -213,7 +213,9 @@ export interface EarthViewState extends MapView {
 /**
  * What `useEarthControls(selector)` reads: which of the pointer and keyboard features the mounted `<EarthControls>` has on.
  * Every field is false (and `instance` null) while no controls are attached. The vanilla `EarthViewControls` is the source
- * of truth and mirrors its settings here; change them through its properties, or by mounting the `EarthControls*` parts.
+ * of truth and mirrors its settings here; change them by mounting the `EarthControls*` parts (or, in vanilla, through its properties). `doubleClickZoom` is the setting, not whether a tool holds it off right now.
+ * @example
+ * const keyboardOn = earth.controlsStore.getState().keyboard
  */
 export interface EarthControlsState {
   /** The attached controls, or null before `<EarthControls>` mounts. */
