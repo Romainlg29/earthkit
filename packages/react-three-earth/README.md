@@ -57,7 +57,7 @@ and `three@0.187.0`.
 import { Canvas, useThree } from '@react-three/fiber'
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
 import { setCameraView } from '@earthkit/globe'
-import { Atmosphere, AttributionControl, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain } from '@earthkit/globe/react'
+import { Atmosphere, AttributionControl, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, RenderPipeline } from '@earthkit/globe/react'
 import { useLayoutEffect } from 'react'
 
 /** Starts the camera over Mount Fuji. R3F's default camera sits at the centre of the Earth. */
@@ -84,7 +84,9 @@ export function App() {
               attribution='© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
             />
           </Imagery>
-          <Atmosphere />
+          <RenderPipeline>
+            <Atmosphere />
+          </RenderPipeline>
           <EarthControls />
           <AttributionControl style={{ position: 'absolute', right: 0, bottom: 0, background: '#fffc' }} />
         </Earth>

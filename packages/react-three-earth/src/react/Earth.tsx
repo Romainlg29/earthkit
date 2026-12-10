@@ -1,19 +1,11 @@
 import { useFrame, useThree } from '@react-three/fiber/extension'
-import { use, useCallback, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { use, useLayoutEffect, type ReactNode } from 'react'
 import type { WebGPURenderer } from 'three/webgpu'
 
 import { EarthContext, usePointerElement } from './context.js'
 import { markConnected, markDisconnected } from './earthConnection.js'
-import { RenderPipelineClaimContext, RenderPipelineHost } from './RenderPipeline.js'
 
 export interface EarthProps {
-  /**
-   * Whether `<Earth>` sets the canvas's render pipeline for plugins' render passes (`earth.renderPasses`)
-   * while no `<Atmosphere>` or `<EarthRenderPipelineHost>` does, and only while passes are registered. False
-   * leaves the pipeline to the app's own `useRenderPipeline`, which then builds the passes with an
-   * `EarthRenderPipeline` (or calls `useClaimRenderPipeline()` from that component instead). Default: true.
-   */
-  renderPipeline?: boolean
   children?: ReactNode
 }
 
@@ -22,7 +14,7 @@ export interface EarthProps {
  * and frame loop. Its children render in the scene's own frame, which is Earth-centred, Earth-fixed (ECEF) metres.
  * Throws outside an `<EarthProvider>`.
  *
- * Everything else (`<Terrain>`, `<Imagery>`, `<Atmosphere>`, `<EarthControls>`) goes inside it.
+ * Everything else (`<Terrain>`, `<Imagery>`, `<RenderPipeline>`, `<EarthControls>`) goes inside it.
  * @example
  * <EarthProvider>
  *   <Canvas>
@@ -32,7 +24,7 @@ export interface EarthProps {
  *   </Canvas>
  * </EarthProvider>
  */
-export const Earth = ({ renderPipeline = true, children }: EarthProps) => {
+export const Earth = ({ children }: EarthProps) => {
   const earth = use(EarthContext)
   if (earth === null) throw new Error('<Earth> must sit inside <EarthProvider>, outside <Canvas>: wrap the canvas in <EarthProvider>.')
   const renderer = useThree(state => state.renderer) as unknown as WebGPURenderer
@@ -64,16 +56,6 @@ export const Earth = ({ renderPipeline = true, children }: EarthProps) => {
     return () => earth.removeEventListener('framerequest', listener)
   }, [earth, invalidate])
 
-  // Without an <Atmosphere> (or another claimant) in charge of the render pipeline, render passes still need
-  // one: host it here, only while passes are registered (otherwise R3F renders the scene directly, as before).
-  const [renderPipelineClaims, setRenderPipelineClaims] = useState(0)
-  const claimRenderPipeline = useCallback(() => {
-    setRenderPipelineClaims(count => count + 1)
-    return () => setRenderPipelineClaims(count => count - 1)
-  }, [])
-  const subscribeRenderPasses = useCallback((listener: () => void) => earth.renderPasses.subscribe(listener), [earth])
-  const renderPassCount = useSyncExternalStore(subscribeRenderPasses, () => earth.renderPasses.size)
-
   useFrame(
     ({ camera, invalidate }, deltaSeconds) => {
       // With frameloop="demand", a morph or a camera animation still gets every frame it needs.
@@ -83,9 +65,6 @@ export const Earth = ({ renderPipeline = true, children }: EarthProps) => {
   )
 
   return (
-    <RenderPipelineClaimContext value={claimRenderPipeline}>
-      {children}
-      {renderPipeline && renderPipelineClaims === 0 && renderPassCount > 0 ? <RenderPipelineHost /> : null}
-    </RenderPipelineClaimContext>
+    <>{children}</>
   )
 }

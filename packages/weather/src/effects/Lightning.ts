@@ -39,7 +39,7 @@ const scratchUp = new Vector3()
  * each flickering two to four times, the sky and the clouds flare from one side and the ground takes a little of it. The
  * flash is measured against the exposure, so it reads the same by day and by night. It fades on the flat map and above
  * `PRECIPITATION_MAXIMUM_HEIGHT_METERS` (10 km), where the storm is far below. Its settings are uniforms; at a rate or an
- * intensity of 0 the pass stands by (`ScreenEffectOptions.standby`, on by default here).
+ * intensity of 0 the pass stands by (built in).
  *
  * ```ts
  * earth.addPlugin(new Lightning({ flashesPerMinute: 6 }))
@@ -60,8 +60,8 @@ export class Lightning extends ScreenEffect {
   /** The world direction the flash lights from. */
   protected readonly flashDirection = uniform(new Vector3(0, 0, 1))
 
-  constructor({ name, order = LIGHTNING_PASS_ORDER, enabled, standby, ...settings }: LightningOptions = {}) {
-    super({ name: 'lightning', stage: 'radiance', order: LIGHTNING_PASS_ORDER, standby: true }, { name, order, enabled, standby })
+  constructor({ name, order = LIGHTNING_PASS_ORDER, active, ...settings }: LightningOptions = {}) {
+    super({ name: 'lightning', stage: 'radiance', order: LIGHTNING_PASS_ORDER, standby: true }, { name, order, active })
     this.settingsValue = resolveLightningSettings(settings)
     this.intensity.value = this.settingsValue.intensity
     this.schedule = new LightningSchedule(this.settingsValue.flashesPerMinute, this.settingsValue.seed)

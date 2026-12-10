@@ -40,7 +40,9 @@ const treeGeometry = new ConeGeometry(2, 8, 6).translate(0, 4, 0) // standing on
   <Canvas>
     <Earth>
       <Terrain>…</Terrain>
-      <Atmosphere />
+      <RenderPipeline>
+        <Atmosphere />
+      </RenderPipeline>
       <Scatter name="trees" geometry={treeGeometry} density={0.8} />
     </Earth>
   </Canvas>

@@ -2,7 +2,7 @@
 // the page mounts, unmounts and mounts again (`window.lifecycle`), counting how often each vanilla instance is disposed.
 import { Canvas } from '@react-three/fiber'
 import { Earth as EarthImpl, Imagery as ImageryImpl, Terrain as TerrainImpl } from '@earthkit/globe'
-import { Earth, EarthProvider, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, useEarth } from '@earthkit/globe/react'
+import { Earth, EarthProvider, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, useEarth, RenderPipeline } from '@earthkit/globe/react'
 import { Vignette } from '@earthkit/postprocessing/react'
 import { useLayoutEffect, useState } from 'react'
 
@@ -60,7 +60,9 @@ export const LifecycleTest = () => {
           <Imagery ref={imagery => void (currentImagery = imagery)}>
             <RasterTileSource url={`${base}fixtures/imagery/{z}/{x}/{y}.png`} />
           </Imagery>
-          <Vignette strength={0.3} />
+          <RenderPipeline>
+            <Vignette strength={0.3} />
+          </RenderPipeline>
         </Earth>
       </Canvas>
     </EarthProvider>

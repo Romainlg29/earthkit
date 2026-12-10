@@ -36,10 +36,12 @@ function Scene() {
     <EarthProvider>
       <Canvas>
         <Earth>
-          <Atmosphere key={weather.atmosphereKey} parameters={weather.atmosphereParameters} heightFog={weather.heightFog} />
+          <RenderPipeline>
+            <Atmosphere key={weather.atmosphereKey} parameters={weather.atmosphereParameters} heightFog={weather.heightFog} />
+            <Precipitation {...weather.precipitation} />
+          </RenderPipeline>
           <Clouds {...weather.clouds} />
           <Water preset="open-ocean" {...weather.water} />
-          <Precipitation {...weather.precipitation} />
         </Earth>
       </Canvas>
     </EarthProvider>

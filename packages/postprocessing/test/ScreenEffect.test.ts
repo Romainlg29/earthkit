@@ -25,25 +25,25 @@ const attachedPipeline = (earth: Earth) => {
 }
 
 describe('ScreenEffect', () => {
-  it('registers its pass while installed and enabled, in its stage and order', () => {
+  it('registers its pass while installed and active, in its stage and order', () => {
     const earth = new Earth()
     const tint = new Tint()
     earth.addPlugin(tint)
     expect(earth.renderPasses.get('tint')).toMatchObject({ name: 'tint', stage: 'radiance', order: 5 })
-    expect(tint.inspect()).toEqual({ stage: 'radiance', order: 5, enabled: true, active: true, drawing: true })
+    expect(tint.inspect()).toEqual({ stage: 'radiance', order: 5, active: true, registered: true, drawing: true })
     earth.removePlugin(tint)
     expect(earth.renderPasses.has('tint')).toBe(false)
-    expect(tint.inspect().active).toBe(false)
+    expect(tint.inspect().registered).toBe(false)
   })
 
-  it('removes its pass when disabled and registers it again when enabled', () => {
+  it('removes its pass when inactive and registers it again when active', () => {
     const earth = new Earth()
-    const tint = new Tint({ enabled: false })
+    const tint = new Tint({ active: false })
     earth.addPlugin(tint)
     expect(earth.renderPasses.has('tint')).toBe(false)
-    tint.enabled = true
+    tint.active = true
     expect(earth.renderPasses.has('tint')).toBe(true)
-    tint.enabled = false
+    tint.active = false
     expect(earth.renderPasses.has('tint')).toBe(false)
   })
 
@@ -59,9 +59,9 @@ describe('ScreenEffect', () => {
     earth.renderPasses.register({ name: 'tint', stage: 'display', build: ({ color }) => color })
     const tint = new Tint()
     expect(() => earth.addPlugin(tint)).toThrow(/already registered/)
-    tint.enabled = false
-    expect(() => (tint.enabled = true)).not.toThrow()
-    expect(tint.inspect().active).toBe(false)
+    tint.active = false
+    expect(() => (tint.active = true)).not.toThrow()
+    expect(tint.inspect().registered).toBe(false)
   })
 
   it('builds into the pipeline when the pipeline rebuilds', () => {
@@ -124,7 +124,7 @@ describe('ready-made effects', () => {
     const resources = (pipeline as unknown as { shown: { resources: Array<{ dispose(): void }> } }).shown.resources
     expect(resources.length).toBe(2)
     const disposals = resources.map(resource => vi.spyOn(resource, 'dispose'))
-    bloom.enabled = false
+    bloom.active = false
     await Promise.resolve()
     for (const disposal of disposals) expect(disposal).toHaveBeenCalled()
     pipeline.dispose()
@@ -167,7 +167,7 @@ describe('ready-made effects', () => {
     vignette.setSettings({ strength: NaN })
     expect(earth.renderPasses.has('bloom')).toBe(false)
     expect(earth.renderPasses.has('vignette')).toBe(false)
-    bloom.enabled = false
+    bloom.active = false
     bloom.setSettings({ strength: 1 })
     expect(earth.renderPasses.has('bloom')).toBe(false)
   })

@@ -154,7 +154,7 @@ daylight, raise it towards 20 to 40 at dusk. Vanilla: set `renderer.toneMapping 
 `renderer.toneMappingExposure` yourself.
 
 The pipeline dithers its output by default (half an 8-bit step of noise after tone mapping) so that dusk and deep blue
-skies do not band. Turn it off with `<Atmosphere dithering={false} />` or `new EarthRenderPipeline(earth, { atmosphere,
+skies do not band. Turn it off with `<RenderPipeline dithering={false}>` or `new EarthRenderPipeline(earth, { atmosphere,
 dithering: false })`, for example for pixel-exact screenshot comparisons.
 
 ### Change the air (haze, other planets)
@@ -331,10 +331,10 @@ textures are ready it costs only a slightly larger shader (a skipped branch) and
 
 ### Combine with your own post-processing
 
-`<Atmosphere>` runs an `EarthRenderPipeline` inside R3F's `useRenderPipeline`. It builds the output in three
+`<RenderPipeline>` runs an `EarthRenderPipeline` inside R3F's `useRenderPipeline`; an `<Atmosphere>` inside it is composited, and screen effects inside it register their passes. It builds the output in three
 stages: `scene` (the scene colour) → `radiance` (after aerial perspective and the sky, linear HDR) →
 `display` (tone-mapped; the built-in FXAA runs last here). The easiest way to add an effect is a render
-pass in a plugin (`context.registerRenderPass`, see the write-a-plugin skill): it joins the atmosphere's
+pass in a plugin (`context.registerRenderPass`, see the write-a-plugin skill): it joins the
 pipeline, and the output is rebuilt once, not per frame.
 
 A pass that needs the pixel's ray or the scene's distance builds it from the shared screen helpers, the same ones
@@ -383,8 +383,8 @@ export function createPipeline(renderer: WebGPURenderer, scene: Scene, camera: C
 }
 ```
 
-To compose the atmosphere into a pipeline of your own (for example @aeronautic/core's `volume_pass`), pass
-`renderPipeline={false}` and build from `useAtmosphere()` with `createAerialPerspective` or
+To compose the atmosphere into a pipeline of your own (for example @aeronautic/core's `volume_pass`), leave out
+`<RenderPipeline>` (an `<Atmosphere>` outside one is not composited), set R3F's pipeline output yourself and build from `useAtmosphere()` with `createAerialPerspective` or
 `createBackdropNode`; `new EarthRenderPipeline(earth, { atmosphere }).buildOutput({ color, depth, camera, scene })`
 gives the staged output with plugin passes included.
 
@@ -429,11 +429,10 @@ through uniforms. Registering or removing a shadow recompiles only the map's own
 
 ### HIGH: Two components setting the render pipeline
 
-`<Atmosphere>` owns R3F's render pipeline output through `useRenderPipeline`. Another component that
+`<RenderPipeline>` owns R3F's render pipeline output through `useRenderPipeline`. Another component that
 also calls `useRenderPipeline` replaces the sky (R3F warns that more than one component configures it).
-Register effects as render passes instead, or pass `renderPipeline={false}` and build the one pipeline
-yourself. Without `<Atmosphere>`, `<Earth>` sets the pipeline while plugin render passes are registered: give
-it `renderPipeline={false}` too (or call `useClaimRenderPipeline()` in your pipeline component).
+Register effects as render passes instead (screen effects inside `<RenderPipeline>`), or leave `<RenderPipeline>` out and build the
+one pipeline yourself. Without `<RenderPipeline>` R3F renders the scene directly and no plugin render pass runs.
 
 ### HIGH: Passing the post-processing camera to `createAerialPerspective`
 
@@ -489,7 +488,7 @@ function addGlassBox(earth: Earth, geometry: BufferGeometry): { update(): void; 
 }
 ```
 
-The pass runs in an `EarthRenderPipeline` attached with the scene pass (`<Earth>` and `<Atmosphere>` host one; vanilla apps call `attach(renderPipeline, scenePass, camera)`, or give `buildOutput` the `scene`). Lights the camera sees light the layer; faces behind faces still blend. Other effects can haze themselves with `createAerialPerspectiveAlongRay`. A `scene.background` colour covers the sky: leave it unset with an atmosphere.
+The pass runs in an `EarthRenderPipeline` attached with the scene pass (`<RenderPipeline>` hosts one; vanilla apps call `attach(renderPipeline, scenePass, camera)`, or give `buildOutput` the `scene`). Lights the camera sees light the layer; faces behind faces still blend. Other effects can haze themselves with `createAerialPerspectiveAlongRay`. A `scene.background` colour covers the sky: leave it unset with an atmosphere.
 
 ## Completion
 

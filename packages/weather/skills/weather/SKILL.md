@@ -55,7 +55,7 @@ pnpm add @earthkit/weather @earthkit/clouds @earthkit/water @earthkit/globe thre
 
 ```tsx
 import { Clouds } from '@earthkit/clouds/react'
-import { Atmosphere, Earth, EarthProvider, QuantizedMeshSource, Terrain } from '@earthkit/globe/react'
+import { Atmosphere, Earth, EarthProvider, QuantizedMeshSource, Terrain, RenderPipeline } from '@earthkit/globe/react'
 import { Water, WaterWaves } from '@earthkit/water/react'
 import { Canvas } from '@react-three/fiber'
 import type { WeatherPreset } from '@earthkit/weather'
@@ -70,7 +70,9 @@ function Scene({ preset, url }: { preset: WeatherPreset; url: string }) {
           <Terrain>
             <QuantizedMeshSource url={url} />
           </Terrain>
-          <Atmosphere parameters={weather.atmosphereParameters} />
+          <RenderPipeline>
+            <Atmosphere parameters={weather.atmosphereParameters} />
+          </RenderPipeline>
           <Clouds {...weather.clouds} />
           <Water preset="open-ocean" {...weather.water}>
             <WaterWaves />
@@ -185,7 +187,7 @@ the clouds over the camera), so the weather leaves it alone by default. With no 
 `overcast: false`), say so and pass it on:
 
 ```tsx
-import { Atmosphere, Earth, EarthProvider } from '@earthkit/globe/react'
+import { Atmosphere, Earth, EarthProvider, RenderPipeline } from '@earthkit/globe/react'
 import { Water, WaterWaves } from '@earthkit/water/react'
 import { useWeather } from '@earthkit/weather/react'
 
@@ -195,7 +197,9 @@ function SeaWithoutClouds() {
     <EarthProvider>
       <Canvas>
         <Earth>
-          <Atmosphere parameters={weather.atmosphereParameters} sunOcclusion={weather.sunOcclusion} />
+          <RenderPipeline>
+            <Atmosphere parameters={weather.atmosphereParameters} sunOcclusion={weather.sunOcclusion} />
+          </RenderPipeline>
           <Water {...weather.water}>
             <WaterWaves />
           </Water>
@@ -222,7 +226,7 @@ pnpm add @earthkit/postprocessing
 
 ```tsx
 import { Clouds } from '@earthkit/clouds/react'
-import { Atmosphere, Earth, EarthProvider } from '@earthkit/globe/react'
+import { Atmosphere, Earth, EarthProvider, RenderPipeline } from '@earthkit/globe/react'
 import type { WeatherSettings } from '@earthkit/weather'
 import { Precipitation } from '@earthkit/weather/effects/react'
 import { useWeather } from '@earthkit/weather/react'
@@ -233,9 +237,11 @@ function RainyScene({ settings }: { settings: WeatherSettings }) {
     <EarthProvider>
       <Canvas>
         <Earth>
-          <Atmosphere parameters={weather.atmosphereParameters} heightFog={weather.heightFog} />
+          <RenderPipeline>
+            <Atmosphere parameters={weather.atmosphereParameters} heightFog={weather.heightFog} />
+            <Precipitation {...weather.precipitation} />
+          </RenderPipeline>
           <Clouds {...weather.clouds} />
-          <Precipitation {...weather.precipitation} />
         </Earth>
       </Canvas>
     </EarthProvider>
@@ -257,6 +263,7 @@ a phone if frames are tight.
 import { LensDroplets, Lightning, Precipitation } from '@earthkit/weather/effects/react'
 import { useWeather } from '@earthkit/weather/react'
 
+// Inside <RenderPipeline>: screen effects register their passes there
 function StormEffects() {
   const weather = useWeather({ preset: 'storm' })
   return (
@@ -269,7 +276,7 @@ function StormEffects() {
 }
 ```
 
-`<Precipitation>` also takes `intensity` (opacity, default 1; a rate or an intensity of 0 stands its pass by and stops its per-frame work, so keep it mounted; `standby={false}` drops the pass instead), and works without a weather
+`<Precipitation>` also takes `intensity` (opacity, default 1; a rate or an intensity of 0 stands its pass by and stops its per-frame work, so keep it mounted; `active={false}` drops the pass instead), and works without a weather
 (`<Precipitation kind="snow" millimetersPerHour={2} />`). Its settings are uniforms: rain to snow, the rate and the wind
 change without rebuilding anything. Vanilla: `new Precipitation(settings)` from `@earthkit/weather/effects`, added with
 `earth.addPlugin`, then `weather.drivePrecipitation(precipitation)` and `weather.driveHeightFog(atmosphere)`; likewise

@@ -77,7 +77,9 @@ const WaterSettingsSync = ({ settings }: { settings: WaterSettings }) => {
  *   <Terrain>
  *     <QuantizedMeshSource url={url}><QuantizedMeshWaterMask /></QuantizedMeshSource>
  *   </Terrain>
- *   <Atmosphere />
+ *   <RenderPipeline>
+ *     <Atmosphere />
+ *   </RenderPipeline>
  *   <Water preset="open-ocean">
  *     <WaterWaves />
  *     <WaterWaveMesh />

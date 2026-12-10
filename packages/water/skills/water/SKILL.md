@@ -59,7 +59,7 @@ Without a water mask nothing changes. `<Water>` alone draws the sea's colour and
 ## Setup
 
 ```tsx
-import { Atmosphere, Earth, EarthProvider, QuantizedMeshSource, QuantizedMeshWaterMask, Terrain } from '@earthkit/globe/react'
+import { Atmosphere, Earth, EarthProvider, QuantizedMeshSource, QuantizedMeshWaterMask, RenderPipeline, Terrain } from '@earthkit/globe/react'
 import { Canvas } from '@react-three/fiber'
 import { Water, WaterWaveMesh, WaterWaves } from '@earthkit/water/react'
 
@@ -73,7 +73,7 @@ export function Globe({ url }: { url: string }) {
               <QuantizedMeshWaterMask />
             </QuantizedMeshSource>
           </Terrain>
-          <Atmosphere />
+          <RenderPipeline><Atmosphere /></RenderPipeline>
           <Water preset="breeze">
             <WaterWaves />
             <WaterWaveMesh />

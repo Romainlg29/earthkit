@@ -147,8 +147,8 @@ const dither = (color: Node): Node => {
  *
  * Passes come from `earth.renderPasses` (plugins register them with `context.registerRenderPass`). The output
  * node is rebuilt once when passes, the atmosphere or the antialiasing change, never per frame, and a rebuild keeps
- * each step whose inputs did not change: a pass added rebuilds the passes after it, not those before. `<Atmosphere>`
- * (or `<Earth>`, when passes are registered without an atmosphere) runs one in React; vanilla apps attach
+ * each step whose inputs did not change: a pass added rebuilds the passes after it, not those before. `<RenderPipeline>`
+ * runs one in React; vanilla apps attach
  * one to their own pipeline.
  *
  * @example

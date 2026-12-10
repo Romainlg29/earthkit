@@ -10,7 +10,7 @@
 import { Canvas, useThree } from '@react-three/fiber'
 import { setCameraView, type Earth as EarthImpl, type ViewMode } from '@earthkit/globe'
 import { terrainWaterMask } from '@earthkit/globe/nodes'
-import { Atmosphere, Earth, EarthProvider, QuantizedMeshSource, QuantizedMeshWaterMask, RasterDemSource, Terrain, useEarth } from '@earthkit/globe/react'
+import { Atmosphere, Earth, EarthProvider, QuantizedMeshSource, QuantizedMeshWaterMask, RasterDemSource, RenderPipeline, Terrain, useEarth } from '@earthkit/globe/react'
 import { useWater, Water, WaterSeafloor, WaterWaveMesh, WaterWaves } from '@earthkit/water/react'
 import type { WaterPreset, WaterQuality } from '@earthkit/water'
 import { useEffect, useLayoutEffect } from 'react'
@@ -84,7 +84,11 @@ export const WaterTest = () => {
       <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: params.has('webgl') }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={1}>
         <Earth>
           <InitialView />
-          {shade !== null ? <Atmosphere generationBudgetMillisecondsPerFrame={atmosphereBudget} /> : null}
+          {shade !== null ? (
+            <RenderPipeline>
+              <Atmosphere generationBudgetMillisecondsPerFrame={atmosphereBudget} />
+            </RenderPipeline>
+          ) : null}
           {shade === 'water' ? (
             <Water preset={waterPreset} windSpeedMetersPerSecond={windSpeedMetersPerSecond} quality={waterQuality} bathymetry={bathymetry}>
               <ExposeWater />

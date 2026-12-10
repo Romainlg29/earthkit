@@ -3,7 +3,7 @@ export { EarthProvider, type EarthProviderProps } from './EarthProvider.js'
 export { Terrain, type TerrainProps } from './Terrain.js'
 export { Imagery, type ImageryProps } from './Imagery.js'
 export { Atmosphere, useAtmosphere, type AtmosphereProps } from './Atmosphere.js'
-export { EarthRenderPipelineHost, useClaimRenderPipeline, type EarthRenderPipelineHostProps } from './RenderPipeline.js'
+export { RenderPipeline, useEarthRenderPipeline, type RenderPipelineProps } from './RenderPipeline.js'
 export { EarthControls, type EarthControlsProps } from './EarthControls.js'
 export { EarthControlsBoxZoom, EarthControlsCooperativeGestures, EarthControlsDefaults, EarthControlsDoubleClickZoom, EarthControlsKeyboard } from './EarthControlsParts.js'
 export {
