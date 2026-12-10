@@ -57,6 +57,22 @@ interface TakenPress {
  *
  * It listens on the window in the capture phase and stops a taken press's events there, so they never reach the
  * element the controls listen to. Window listeners (the controls' two-finger `TouchGestures`) still see them.
+ *
+ * @example
+ * ```ts
+ * import type { Earth } from '@earthkit/globe'
+ *
+ * declare const earth: Earth
+ *
+ * const remove = earth.interactions.add({
+ *   pointerDown: (event) => {
+ *     console.log('pressed at', event.screen.xPixels, event.screen.yPixels)
+ *     return false // leave the press to the camera controls
+ *   },
+ * })
+ * // Later
+ * remove()
+ * ```
  */
 export class PointerInteractions {
   protected readonly interactions: PointerInteraction[] = []

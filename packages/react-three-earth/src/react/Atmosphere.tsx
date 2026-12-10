@@ -22,6 +22,9 @@ const withoutHaze = (parameters: AtmosphereParameters): object => {
 /** AgX compresses highlights: imagery emitted at about 1.6 comes out close to its own colours. */
 const FLAT_MAP_LUMINANCE_UNDER_AGX = 1.6
 
+/**
+ * The settings of `<Atmosphere>`; the `initial*` ones are read once, at mount.
+ */
 export interface AtmosphereProps {
   /** Camera exposure applied before AgX tone mapping. Default: 10. */
   exposure?: number
@@ -71,12 +74,18 @@ export interface AtmosphereProps {
  * textures are generated from them (or loaded from the cache). A new haze applies live through
  * `useAtmosphere(state => state.setHaze)`. Create the canvas renderer with `reversedDepthBuffer: true` for clean haze at long range.
  * @example
- * <RenderPipeline>
- *   <Atmosphere exposure={10}>
- *     <AtmosphereStandInSky />
- *     <AtmosphereStars />
- *   </Atmosphere>
- * </RenderPipeline>
+ * ```tsx
+ * import { Atmosphere, AtmosphereStandInSky, AtmosphereStars, RenderPipeline } from '@earthkit/globe/react'
+ *
+ * export const Example = () => (
+ *   <RenderPipeline>
+ *     <Atmosphere exposure={10}>
+ *       <AtmosphereStandInSky />
+ *       <AtmosphereStars />
+ *     </Atmosphere>
+ *   </RenderPipeline>
+ * )
+ * ```
  */
 export const Atmosphere = ({
   exposure = 10,

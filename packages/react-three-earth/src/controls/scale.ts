@@ -1,5 +1,8 @@
 import type { ControlsLocale } from './locale.js'
 
+/**
+ * The units a scale bar can use.
+ */
 export type ScaleUnit = 'metric' | 'imperial' | 'nautical'
 
 const METERS_PER_FOOT = 0.3048
@@ -9,6 +12,13 @@ const METERS_PER_NAUTICAL_MILE = 1852
 /**
  * The largest "nice" number not above `value`: 1, 2, 3 or 5 times a power of ten (MapLibre's steps), so a
  * scale bar reads 1 km, 2 km, 3 km, 5 km, 10 km… Zero for a value that is not positive and finite.
+ *
+ * @example
+ * ```ts
+ * import { roundScaleLength } from '@earthkit/globe'
+ *
+ * roundScaleLength(4200) // 3000
+ * ```
  */
 export const roundScaleLength = (value: number): number => {
   if (!(value > 0) || !Number.isFinite(value)) return 0
@@ -20,6 +30,9 @@ export const roundScaleLength = (value: number): number => {
   return Number((corrected * step).toPrecision(12))
 }
 
+/**
+ * A scale bar: how wide to draw it and which length and unit it stands for.
+ */
 export interface ScaleBar {
   /** Width of the bar in CSS pixels, at most the maximum width. 0 when no scale can be drawn. */
   widthPixels: number
@@ -31,6 +44,14 @@ export interface ScaleBar {
 /**
  * The scale bar for a map scale: the longest rounded length that fits in `maximumWidthPixels`. Kilometres
  * and miles take over from metres and feet at one unit.
+ *
+ * @example
+ * ```ts
+ * import { computeScaleBar } from '@earthkit/globe'
+ *
+ * const bar = computeScaleBar(12.5, 100, 'metric')
+ * console.log(bar.widthPixels, bar.length, bar.unitKey)
+ * ```
  */
 export const computeScaleBar = (groundMetersPerPixel: number, maximumWidthPixels: number, unit: ScaleUnit): ScaleBar => {
   const maximumMeters = groundMetersPerPixel * maximumWidthPixels
@@ -53,7 +74,17 @@ export const computeScaleBar = (groundMetersPerPixel: number, maximumWidthPixels
   return { widthPixels: (length * metersPerUnit) / groundMetersPerPixel, length, unitKey }
 }
 
-/** "5 km", "200 m", "0.5 m": the bar's label. */
+/**
+ * "5 km", "200 m", "0.5 m": the bar's label.
+ *
+ * @example
+ * ```ts
+ * import { DEFAULT_CONTROLS_LOCALE, computeScaleBar, formatScaleBar } from '@earthkit/globe'
+ *
+ * const bar = computeScaleBar(12.5, 100, 'metric')
+ * formatScaleBar(bar, DEFAULT_CONTROLS_LOCALE) // "1 km"
+ * ```
+ */
 export const formatScaleBar = (bar: ScaleBar, locale: Pick<ControlsLocale, ScaleBar['unitKey']>): string => {
   return `${bar.length} ${locale[bar.unitKey]}`
 }

@@ -6,17 +6,23 @@ import { EarthRenderPipeline, type EarthRenderPipelineAntialiasing } from '../co
 import { useEarth } from './context.js'
 import { useInstance } from './useInstance.js'
 
+/** @internal */
 export const RenderPipelineContext = createContext<EarthRenderPipeline | null>(null)
 
 /**
  * The `EarthRenderPipeline` of the nearest `<RenderPipeline>`, for a component that composes its own passes with it.
  * Throws outside one.
  * @example
- * const MyEffects = () => {
+ * ```tsx
+ * import { useEffect } from 'react'
+ * import { useEarthRenderPipeline } from '@earthkit/globe/react'
+ *
+ * export const MyEffects = () => {
  *   const pipeline = useEarthRenderPipeline()
  *   useEffect(() => void pipeline.invalidate(), [pipeline])
  *   return null
  * }
+ * ```
  */
 export const useEarthRenderPipeline = (): EarthRenderPipeline => {
   const pipeline = use(RenderPipelineContext)
@@ -24,6 +30,9 @@ export const useEarthRenderPipeline = (): EarthRenderPipeline => {
   return pipeline
 }
 
+/**
+ * The props of `<RenderPipeline>`: antialiasing, dithering and the effects inside it.
+ */
 export interface RenderPipelineProps {
   /** Edge antialiasing, last in the `display` stage, while an `<Atmosphere>` is inside. Default: `'fxaa'`. */
   antialiasing?: EarthRenderPipelineAntialiasing
@@ -39,12 +48,17 @@ export interface RenderPipelineProps {
  * inside it register their passes; without `<RenderPipeline>` R3F renders the scene directly. An app that sets the
  * pipeline's output itself (its own `useRenderPipeline`) leaves `<RenderPipeline>` out and nests nothing in it.
  * @example
- * <Earth>
- *   <RenderPipeline antialiasing="fxaa">
- *     <Atmosphere />
- *     <Bloom strength={0.3} />
- *   </RenderPipeline>
- * </Earth>
+ * ```tsx
+ * import { Atmosphere, Earth, RenderPipeline } from '@earthkit/globe/react'
+ *
+ * export const Example = () => (
+ *   <Earth>
+ *     <RenderPipeline antialiasing="fxaa">
+ *       <Atmosphere />
+ *     </RenderPipeline>
+ *   </Earth>
+ * )
+ * ```
  */
 export const RenderPipeline = ({ antialiasing = 'fxaa', dithering = true, children }: RenderPipelineProps) => {
   const earth = useEarth()

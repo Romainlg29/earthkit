@@ -14,6 +14,9 @@ import {
 /** `'3d'`: the globe. `'2d'`: a flat Web Mercator map of the same terrain and imagery. */
 export type ViewMode = '2d' | '3d'
 
+/**
+ * How the globe-to-map transition runs: how long it takes, and whether it ignores the reduced motion preference.
+ */
 export interface ViewTransitionOptions {
   /**
    * Length of the transition, in which the map unrolls off the globe or rolls back up. 0 switches at once.
@@ -107,6 +110,16 @@ const smoothstep = (value: number): number => {
  *
  * Everything here is in the Earth's frame (ECEF metres). The camera is read and moved in world space, so
  * keep the `Earth` at the scene origin (its default), as `setCameraView` and the controls also assume.
+ *
+ * @example
+ * ```ts
+ * import type { Earth } from '@earthkit/globe'
+ *
+ * declare const earth: Earth
+ *
+ * earth.view.setMode('2d', { durationSeconds: 1 })
+ * console.log(earth.view.inspect().morph) // 0 on the globe, 1 on the flat map
+ * ```
  */
 export class ViewMorph {
   /** The view shown, or being morphed to. */

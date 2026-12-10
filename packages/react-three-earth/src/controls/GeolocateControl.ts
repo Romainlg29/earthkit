@@ -6,6 +6,9 @@ import { groundMetersPerPixelToZoom } from '../core/zoom.js'
 import { CONTROLS_ATTRIBUTE, MapControl } from './Controls.js'
 import { resolveLocale, type ControlsLocale } from './locale.js'
 
+/**
+ * What a `GeolocateControl` needs: the earth, and optionally the container, tracking and the Geolocation API options.
+ */
 export interface GeolocateControlOptions {
   earth: Earth
   /**
@@ -36,6 +39,9 @@ export interface UserLocation {
   timestamp: number
 }
 
+/**
+ * What to draw for a geolocate button and the user's dot: status, accessible names and the last position.
+ */
 export interface GeolocateControlState {
   status: GeolocateStatus
   /** False where the browser has no Geolocation API: hide the button. */
@@ -61,6 +67,9 @@ export interface GeolocateControlState {
   userLocationAccuracyLabel: string
 }
 
+/**
+ * The events of `GeolocateControl.events`.
+ */
 export interface GeolocateEventMap {
   /** A position arrived. */
   geolocate: { coordinates: GeolocationCoordinates; timestamp: number }
@@ -84,6 +93,22 @@ const USER_INPUT_EVENTS = ['pointerdown', 'wheel', 'touchstart'] as const
  * following (the position stays; trigger again to resume). The control listens for that, and checks whether the site's
  * location access is already blocked, only while it has a listener: subscribe, even with an empty function. Events: `geolocate`, `error`, `trackuserlocationstart`,
  * `trackuserlocationend` on `control.events`.
+ *
+ * @example
+ * ```ts
+ * import { GeolocateControl, type Earth } from '@earthkit/globe'
+ *
+ * declare const earth: Earth
+ * declare const container: HTMLElement
+ * declare const button: HTMLButtonElement
+ *
+ * const geolocate = new GeolocateControl({ earth, container, trackUser: true })
+ * button.onclick = geolocate.trigger
+ * geolocate.subscribe((state) => {
+ *   button.disabled = state.disabled
+ *   button.title = state.label
+ * })
+ * ```
  */
 export class GeolocateControl extends MapControl<GeolocateControlState> {
   readonly events = new EventDispatcher<GeolocateEventMap>()

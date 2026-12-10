@@ -29,6 +29,19 @@ export interface EarthViewControlsOptions<Globe extends CameraController = Globe
  * The controllers are `GlobeController` and `FlatMapController` unless the options give others (any `CameraController`).
  * `dispose` disposes both, the app's own included, so give each controller to one `EarthViewControls`. Their `onStart`
  * belongs to `EarthViewControls`, which sets it.
+ *
+ * @example
+ * ```ts
+ * import { EarthViewControls, type Earth } from '@earthkit/globe'
+ *
+ * declare const earth: Earth
+ * declare const canvas: HTMLCanvasElement
+ *
+ * const controls = new EarthViewControls(earth)
+ * controls.attach(canvas)
+ * // Once per frame, before `earth.update`
+ * controls.update(1 / 60)
+ * ```
  */
 export class EarthViewControls<Globe extends CameraController = GlobeController, FlatMap extends CameraController = FlatMapController> {
   /** Moves the camera on the globe. */

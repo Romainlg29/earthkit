@@ -67,6 +67,9 @@ interface QueryableOverlay {
 /** Pointer travel, in CSS pixels, under which a press and release is a click rather than a drag (MapLibre's `clickTolerance`). */
 const CLICK_TOLERANCE_PIXELS = 3
 
+/**
+ * How an `Earth` starts: the date of the sun, the view, the camera and its limits.
+ */
 export interface EarthOptions {
   /** Drives the sun's position. Default: now. */
   date?: Date
@@ -209,7 +212,13 @@ export interface EarthViewState extends MapView {
  * Every field is false (and `instance` null) while no controls are attached. The vanilla `EarthViewControls` is the source
  * of truth and mirrors its settings here; change them by mounting the `EarthControls*` parts (or, in vanilla, through its properties). `doubleClickZoom` is the setting, not whether a tool holds it off right now.
  * @example
+ * ```ts
+ * import type { Earth } from '@earthkit/globe'
+ *
+ * declare const earth: Earth
+ *
  * const keyboardOn = earth.controlsStore.getState().keyboard
+ * ```
  */
 export interface EarthControlsState {
   /** The attached controls, or null before `<EarthControls>` mounts. */
@@ -228,7 +237,15 @@ export interface EarthControlsState {
  * What `useAtmosphere(selector)` reads: the features of the mounted `<Atmosphere>` (see `AtmosphereFeatures`), its vanilla
  * `instance`, and `setHaze`. Every feature is false (and `instance` null) while no atmosphere is mounted.
  * @example
+ * ```ts
+ * import type { Earth } from '@earthkit/globe'
+ *
+ * declare const earth: Earth
+ *
  * const { instance, lightShaftsReady } = earth.atmosphereStore.getState()
+ * ```
+ *
+ * @internal
  */
 export interface EarthAtmosphereState extends AtmosphereFeatures {
   /** The attached atmosphere, or null before `<Atmosphere>` mounts. */
@@ -256,6 +273,28 @@ const NO_ATMOSPHERE_FEATURES: AtmosphereFeatures = {
 /**
  * The root of a map: holds the terrain, imagery and atmosphere, all in Earth-centred, Earth-fixed
  * (ECEF, WGS84) metres. Add it to the scene and call `update` once per frame.
+ *
+ * @example
+ * ```ts
+ * import { Earth, Imagery, RasterTileSource, Terrain, QuantizedMeshSource } from '@earthkit/globe'
+ * import { PerspectiveCamera, Scene } from 'three'
+ * import type { WebGPURenderer } from 'three/webgpu'
+ *
+ * declare const renderer: WebGPURenderer
+ *
+ * const earth = new Earth({ initialView: { center: [2.35, 48.85], zoom: 5 } })
+ * earth.setTerrain(new Terrain({ sources: [new QuantizedMeshSource({ url: 'https://example.com/terrain/' })] }))
+ * earth.addImagery(new Imagery({ sources: [new RasterTileSource({ url: 'https://example.com/{z}/{x}/{y}.png' })] }))
+ *
+ * const scene = new Scene()
+ * const camera = new PerspectiveCamera(60, 16 / 9, 1, 1e8)
+ * scene.add(earth)
+ * earth.connect(renderer)
+ * renderer.setAnimationLoop(() => {
+ *   earth.update(camera, renderer)
+ *   renderer.render(scene, camera)
+ * })
+ * ```
  */
 export class Earth extends Group<EarthEventMap> {
   date: Date

@@ -11,6 +11,17 @@ const MINIMUM_BOX_PIXELS = 3
  * The longitude-latitude box around ground points (the corners, edge middles and centre of a box drawn on the
  * screen). Longitudes are unwrapped around the first point, so a box over the antimeridian comes back with
  * `westDegrees` greater than `eastDegrees`. Null with fewer than two points (the box was mostly sky).
+ *
+ * @example
+ * ```ts
+ * import { boundsAroundPositions } from '@earthkit/globe'
+ *
+ * const bounds = boundsAroundPositions([
+ *   [-10, 40],
+ *   [5, 52],
+ * ])
+ * console.log(bounds?.westDegrees, bounds?.northDegrees)
+ * ```
  */
 export const boundsAroundPositions = (positions: readonly GeographicTuple[]): GeographicBounds | null => {
   if (positions.length < 2) return null
@@ -38,14 +49,27 @@ const isMapSurface = (target: EventTarget | null, domElement: HTMLElement): bool
   return target === domElement || (typeof HTMLCanvasElement !== 'undefined' && target instanceof HTMLCanvasElement)
 }
 
-/** Zoom levels that make a screen box fill a viewport, as MapLibre's `fitScreenCoordinates`. */
+/**
+ * Zoom levels that make a screen box fill a viewport, as MapLibre's `fitScreenCoordinates`.
+ * @internal
+ */
 export const boxZoomLevels = (start: ScreenPosition, end: ScreenPosition, viewportWidthPixels: number, viewportHeightPixels: number): number => {
   const width = Math.max(Math.abs(end.xPixels - start.xPixels), 1)
   const height = Math.max(Math.abs(end.yPixels - start.yPixels), 1)
   return Math.log2(Math.min(viewportWidthPixels / width, viewportHeightPixels / height))
 }
 
-/** Nine points of a screen box: corners, edge middles and centre, in CSS pixels. */
+/**
+ * Nine points of a screen box: corners, edge middles and centre, in CSS pixels.
+ *
+ * @example
+ * ```ts
+ * import { boxSamplePoints } from '@earthkit/globe'
+ *
+ * const points = boxSamplePoints({ xPixels: 10, yPixels: 20 }, { xPixels: 210, yPixels: 120 })
+ * console.log(points.length) // 9
+ * ```
+ */
 export const boxSamplePoints = (start: ScreenPosition, end: ScreenPosition): ScreenPosition[] => {
   const xs = [start.xPixels, (start.xPixels + end.xPixels) / 2, end.xPixels]
   const ys = [start.yPixels, (start.yPixels + end.yPixels) / 2, end.yPixels]
@@ -60,6 +84,19 @@ export const boxSamplePoints = (start: ScreenPosition, end: ScreenPosition): Scr
  * centre the box and zoom until it fills the screen, keeping its heading and pitch. `Escape`, leaving the window
  * or a tiny box cancels. Mouse and pen only, on the map itself (not on anchored elements or controls). It takes `Shift` + drag from the pointer controls, where it used to rotate: rotate with the right button.
  * `EarthViewControls` owns one.
+ *
+ * @example
+ * ```ts
+ * import { BoxZoom, type Earth } from '@earthkit/globe'
+ *
+ * declare const earth: Earth
+ * declare const canvas: HTMLCanvasElement
+ *
+ * const boxZoom = new BoxZoom(earth)
+ * boxZoom.attach(canvas)
+ * // Later
+ * boxZoom.dispose()
+ * ```
  */
 export class BoxZoom {
   /** Called after `enabled` changed: `EarthViewControls` mirrors it into the controls store. */

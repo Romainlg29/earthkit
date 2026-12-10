@@ -39,13 +39,19 @@ export interface ScreenOverlayFrame {
   followUpDelayMilliseconds: number
 }
 
-/** When an item last read the terrain: see `startTerrainCheck`. */
+/**
+ * When an item last read the terrain: see `startTerrainCheck`.
+ * @internal
+ */
 export interface TerrainCheckState {
   lastCheckMilliseconds: number
   lastCheckSceneVersion: number
 }
 
-/** A state that checks on the next frame with budget: for a new item, or one that moved. */
+/**
+ * A state that checks on the next frame with budget: for a new item, or one that moved.
+ * @internal
+ */
 export const staleTerrainCheck = (): TerrainCheckState => {
   return { lastCheckMilliseconds: -Infinity, lastCheckSceneVersion: -1 }
 };
@@ -61,13 +67,26 @@ export const TERRAIN_RAYCASTS_PER_FRAME = 4
 
 const overlays = new WeakMap<Earth, ScreenOverlay>()
 
-/** Milliseconds between two terrain checks of one item, and the delay of a follow-up frame. */
+/**
+ * Milliseconds between two terrain checks of one item, and the delay of a follow-up frame.
+ * @internal
+ */
 export const TERRAIN_CHECK_INTERVAL_MILLISECONDS = 250
 
 /**
  * Updates the anchored elements (`AnchorHtml`) of one `Earth` at the end of each `earth.update`, once the camera is
  * final for the frame about to be drawn, so they never lag behind the map. Shares per-frame work (camera vectors, the
  * terrain raycast budget) between them. `AnchorHtml` registers itself; apps rarely touch it.
+ *
+ * @example
+ * ```ts
+ * import { ScreenOverlay, type Earth } from '@earthkit/globe'
+ *
+ * declare const earth: Earth
+ *
+ * const overlay = ScreenOverlay.of(earth)
+ * overlay.add({ updateScreen: (frame) => console.log(frame.widthPixels) })
+ * ```
  */
 export class ScreenOverlay {
   protected readonly items: ScreenOverlayItem[] = []
@@ -209,6 +228,8 @@ export class ScreenOverlay {
  * True when an item should read the terrain now: its last check is older than the scene and the interval, and
  * the frame's budget has a raycast left (taken). When the check is stale but must wait, asks for a follow-up
  * frame, so the answer settles after the camera stops even with on-demand rendering.
+ *
+ * @internal
  */
 export const startTerrainCheck = (frame: ScreenOverlayFrame, state: TerrainCheckState, intervalMilliseconds = TERRAIN_CHECK_INTERVAL_MILLISECONDS): boolean => {
   if (state.lastCheckSceneVersion === frame.sceneVersion) return false
@@ -239,6 +260,8 @@ const viewPoint = new Vector3()
 /**
  * Screen position of a scene point in CSS pixels (written to `target`, not rounded), and whether it is in
  * front of the camera.
+ *
+ * @internal
  */
 export const sceneToScreen = (frame: ScreenOverlayFrame, point: Vector3, target: ScreenPosition): boolean => {
   const camera = frame.camera
@@ -250,7 +273,10 @@ export const sceneToScreen = (frame: ScreenOverlayFrame, point: Vector3, target:
   return inFront
 };
 
-/** True when the globe hides a scene point: behind the horizon. Never on the flat map. */
+/**
+ * True when the globe hides a scene point: behind the horizon. Never on the flat map.
+ * @internal
+ */
 export const isBehindHorizon = (frame: ScreenOverlayFrame, point: Vector3): boolean => {
   return !frame.onFlatMap && isOccludedByEllipsoid(frame.cameraPosition, point)
 };
@@ -263,6 +289,8 @@ const toPoint = new Vector3()
  * True when loaded terrain lies between the camera and a scene point, more than `toleranceMeters` before it
  * (the point's own ground must not hide it). Only on the globe at rest: on the flat map the tiles are moved
  * on the GPU, so their meshes do not match what is drawn.
+ *
+ * @internal
  */
 export const isBehindTerrain = (frame: ScreenOverlayFrame, point: Vector3, toleranceMeters: number): boolean => {
   const terrain = frame.earth.terrain
@@ -287,6 +315,8 @@ const up = new Vector3()
 /**
  * The camera's heading and pitch, in degrees, in the local frame at a position: on the globe its east-north-up
  * axes, on the flat map the map's own.
+ *
+ * @internal
  */
 export const localHeadingAndPitch = (frame: ScreenOverlayFrame, longitudeDegrees: number, latitudeDegrees: number): { headingDegrees: number; pitchDegrees: number } => {
   const view = frame.earth.view
@@ -309,6 +339,17 @@ const layers = new WeakMap<HTMLElement, { element: HTMLElement; users: number }>
  * The layer anchored elements go in, filling `container` above the canvas (and below the attribution). It only
  * places things, with inline styles: no stylesheet is injected and nothing is themed. Shared by everything in the
  * container; give it back with `releaseScreenLayer`. The container is made `position: relative` while it is static.
+ *
+ * @example
+ * ```ts
+ * import { acquireScreenLayer, releaseScreenLayer } from '@earthkit/globe'
+ *
+ * declare const container: HTMLElement
+ *
+ * const layer = acquireScreenLayer(container)
+ * layer.append(document.createElement('div'))
+ * releaseScreenLayer(container)
+ * ```
  */
 export const acquireScreenLayer = (container: HTMLElement): HTMLElement => {
   const existing = layers.get(container)
@@ -325,7 +366,19 @@ export const acquireScreenLayer = (container: HTMLElement): HTMLElement => {
   return element
 };
 
-/** Gives back a layer from `acquireScreenLayer`; the last user removes it. */
+/**
+ * Gives back a layer from `acquireScreenLayer`; the last user removes it.
+ *
+ * @example
+ * ```ts
+ * import { acquireScreenLayer, releaseScreenLayer } from '@earthkit/globe'
+ *
+ * declare const container: HTMLElement
+ *
+ * acquireScreenLayer(container)
+ * releaseScreenLayer(container) // the last user removes the layer
+ * ```
+ */
 export const releaseScreenLayer = (container: HTMLElement): void => {
   const layer = layers.get(container)
   if (layer === undefined) return

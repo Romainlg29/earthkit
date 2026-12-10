@@ -21,17 +21,34 @@ import { useInstance } from './useInstance.js'
 import { useStableCallback } from './useStableCallback.js'
 import { useWorkerFactory } from './workerFactory.js'
 
-/** Applies a changed `attribution` prop to the source without rebuilding it (which would reload tiles). */
+/**
+ * Applies a changed `attribution` prop to the source without rebuilding it (which would reload tiles).
+ * @internal
+ */
 export const useAttribution = (source: AttributionTracker, attribution: string | readonly string[] | undefined): void => {
   const key = typeof attribution === 'string' ? attribution : attribution?.join('\0')
   useLayoutEffect(() => source.setAttribution(attribution), [source, key])
 }
 
+/**
+ * The props of `<RasterDemSource>`: the options of the vanilla `RasterDemSource`.
+ */
 export type RasterDemSourceProps = RasterDemSourceOptions
 
 /**
  * Terrain from elevation tiles (Terrarium, Mapbox Terrain-RGB), MapLibre's `raster-dem`. Goes inside `<Terrain>`.
  * `createWorker` is read when a worker starts: a new function reloads nothing, switching between none, default and a function does.
+ *
+ * @example
+ * ```tsx
+ * import { RasterDemSource, Terrain } from '@earthkit/globe/react'
+ *
+ * export const Ground = () => (
+ *   <Terrain>
+ *     <RasterDemSource url="https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png" encoding="terrarium" />
+ *   </Terrain>
+ * )
+ * ```
  */
 export const RasterDemSource = ({
   url,
@@ -59,9 +76,25 @@ export const RasterDemSource = ({
   return null
 }
 
+/**
+ * The props of `<RasterTileSource>`: the options of the vanilla `RasterTileSource`.
+ */
 export type RasterTileSourceProps = RasterTileSourceOptions
 
-/** XYZ raster tiles, from a URL template or a TileJSON document. Goes inside `<Imagery>`. */
+/**
+ * XYZ raster tiles, from a URL template or a TileJSON document. Goes inside `<Imagery>`.
+ *
+ * @example
+ * ```tsx
+ * import { Imagery, RasterTileSource } from '@earthkit/globe/react'
+ *
+ * export const Layer = () => (
+ *   <Imagery>
+ *     <RasterTileSource url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" attribution="© OpenStreetMap contributors" />
+ *   </Imagery>
+ * )
+ * ```
+ */
 export const RasterTileSource = ({ url, tileJsonUrl, levels, tileDimensionPixels, projection, attribution }: RasterTileSourceProps) => {
   const source = useInstance(
     () => new RasterTileSourceImpl({ url, tileJsonUrl, levels, tileDimensionPixels, projection, attribution }),
@@ -72,6 +105,9 @@ export const RasterTileSource = ({ url, tileJsonUrl, levels, tileDimensionPixels
   return null
 }
 
+/**
+ * The props of `<MapStyleSource>`: the options of the vanilla `MapStyleSource`, a ref, and the `<StyleLayer>`s and sources inside it.
+ */
 export interface MapStyleSourceProps extends MapStyleSourceOptions {
   /** Receives the vanilla `MapStyleSource`: the runtime style API (`setFeatureState`, `setPaintProperty`…), `addImage` for patterns and `invalidate(bounds)`. */
   ref?: Ref<MapStyleSourceImpl>
@@ -85,6 +121,19 @@ export interface MapStyleSourceProps extends MapStyleSourceOptions {
  * Keep `requestHeaders` and `protocols` stable (memoised): changing them reloads the source. `createWorker`, `transformRequest`
  * and `onStyleImageMissing` are read when used: a new function (an inline arrow) reloads nothing.
  * Holds `<StyleLayer>` children. The runtime style API is on its `ref`.
+ *
+ * @example
+ * ```tsx
+ * import { Imagery, MapStyleSource, StyleLayer } from '@earthkit/globe/react'
+ *
+ * export const Style = () => (
+ *   <Imagery>
+ *     <MapStyleSource url="https://demotiles.maplibre.org/style.json">
+ *       <StyleLayer id="water-tint" type="fill" source="maplibre" sourceLayer="countries" paint={{ 'fill-color': '#2a6fdb' }} />
+ *     </MapStyleSource>
+ *   </Imagery>
+ * )
+ * ```
  */
 export const MapStyleSource = ({
   ref,
@@ -173,7 +222,20 @@ export type StyleLayerProps<Custom extends string = never> = StyleLayerOptions<C
  * `onClick`, `onDoubleClick`, `onContextMenu`, `onPointerMove`, `onPointerEnter` and `onPointerLeave` run over this layer's
  * features (in `event.features`), `cursor` shows a CSS cursor over them and `hoverState` sets their `hover` feature-state.
  * @example
- * <StyleLayer id="countries" type="fill" source="base" sourceLayer="countries" cursor="pointer" onClick={event => select(event.features[0])} />
+ * ```tsx
+ * import { StyleLayer } from '@earthkit/globe/react'
+ *
+ * export const Example = () => (
+ *   <StyleLayer
+ *     id="countries"
+ *     type="fill"
+ *     source="base"
+ *     sourceLayer="countries"
+ *     cursor="pointer"
+ *     onClick={(event) => console.log(event.features[0]?.properties)}
+ *   />
+ * )
+ * ```
  */
 export const StyleLayer = <Custom extends string = never>({ onClick, onDoubleClick, onContextMenu, onPointerMove, onPointerEnter, onPointerLeave, cursor, hoverState, tolerancePixels, ...layerProps }: StyleLayerProps<NoInfer<Custom>>) => {
   const source = use(MapStyleSourceContext)
@@ -204,12 +266,34 @@ export const StyleLayer = <Custom extends string = never>({ onClick, onDoubleCli
   return null
 }
 
+/**
+ * The props of `<ImageSource>`: the options of the vanilla `ImageSource`.
+ */
 export type ImageSourceProps = ImageSourceOptions
 
 /**
  * A picture stretched over four geographic `coordinates` (top-left, top-right, bottom-right, bottom-left), draped
  * on the terrain. New `coordinates` move it and a new `url` swaps it, both redrawing only the terrain they touch.
  * Goes inside `<Imagery>`. Wraps the vanilla `ImageSource`.
+ *
+ * @example
+ * ```tsx
+ * import { Imagery, ImageSource } from '@earthkit/globe/react'
+ *
+ * export const Survey = () => (
+ *   <Imagery>
+ *     <ImageSource
+ *       url="https://example.com/survey.png"
+ *       coordinates={[
+ *         [-80.425, 46.437],
+ *         [-71.516, 46.437],
+ *         [-71.516, 37.936],
+ *         [-80.425, 37.936],
+ *       ]}
+ *     />
+ *   </Imagery>
+ * )
+ * ```
  */
 export const ImageSource = ({ url, coordinates, attribution }: ImageSourceProps) => {
   // The corners are applied below without rebuilding; the key is by value, so an inline array does not rebuild.
@@ -224,6 +308,9 @@ export const ImageSource = ({ url, coordinates, attribution }: ImageSourceProps)
   return null
 }
 
+/**
+ * The props of `<VideoSource>`: the options of the vanilla `VideoSource`, and a ref to it.
+ */
 export interface VideoSourceProps extends VideoSourceOptions {
   /** Receives the vanilla `VideoSource`: `play()`, `pause()` and its `video` element. */
   ref?: Ref<VideoSourceImpl>
@@ -232,6 +319,25 @@ export interface VideoSourceProps extends VideoSourceOptions {
 /**
  * A video stretched over four geographic `coordinates`, draped on the terrain; only the terrain it covers is
  * redrawn, per decoded frame. Goes inside `<Imagery>`. Wraps the vanilla `VideoSource`.
+ *
+ * @example
+ * ```tsx
+ * import { Imagery, VideoSource } from '@earthkit/globe/react'
+ *
+ * export const Loop = () => (
+ *   <Imagery>
+ *     <VideoSource
+ *       urls={['https://example.com/loop.mp4']}
+ *       coordinates={[
+ *         [-122.51, 37.77],
+ *         [-122.51, 37.7],
+ *         [-122.38, 37.7],
+ *         [-122.38, 37.77],
+ *       ]}
+ *     />
+ *   </Imagery>
+ * )
+ * ```
  */
 export const VideoSource = ({ ref, urls, coordinates, autoplay, loop, attribution }: VideoSourceProps) => {
   const urlsKey = Array.isArray(urls) ? urls.join('\0') : ''

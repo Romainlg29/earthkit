@@ -20,9 +20,13 @@ export interface Store<State extends object> {
  * Makes a `Store` holding `initialState`. It has no dependency and no React: read it in React with `useStore`.
  * Plugins keep their state in one, so apps read it the same way as the Earth's.
  * @example
+ * ```ts
+ * import { createStore } from '@earthkit/globe'
+ *
  * const store = createStore({ mode: 'point', setMode: (mode: string) => store.setState({ mode }) })
  * store.subscribe(state => console.log(state.mode))
  * store.getState().setMode('line')
+ * ```
  */
 export const createStore = <State extends object>(initialState: State): Store<State> => {
   let state = initialState
@@ -60,7 +64,12 @@ export const createStore = <State extends object>(initialState: State): Store<St
  * Whether two selected values are equal one level deep: the same value, or arrays with the same items, or plain
  * objects with the same fields. It is what `useStore` compares with, so `s => [s.mode, s.setMode]` renders only
  * when `mode` or `setMode` changed.
- * @example shallowEqual([1, 'a'], [1, 'a']) // true
+ * @example
+ * ```ts
+ * import { shallowEqual } from '@earthkit/globe'
+ *
+ * shallowEqual([1, 'a'], [1, 'a']) // true
+ * ```
  */
 export const shallowEqual = <Value>(left: Value, right: Value): boolean => {
   if (Object.is(left, right)) return true

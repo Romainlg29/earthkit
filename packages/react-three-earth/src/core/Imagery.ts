@@ -4,6 +4,9 @@ import { collectAttributions, type AttributionProvider } from './attribution.js'
 import { screenClipPlane, validateScreenClip, type ScreenClip } from './screenClip.js'
 import type { ImagerySource } from './sources.js'
 
+/**
+ * What an `Imagery` layer is made of: its sources, opacity and the part of the canvas it covers.
+ */
 export interface ImageryOptions {
   /** Sources stacked bottom to top. */
   sources: ImagerySource[]
@@ -20,7 +23,22 @@ interface OverlayLike {
   dispose?(): void
 }
 
-/** A raster layer draped on the terrain. Several `Imagery` layers stack in the order they are added. */
+/**
+ * A raster layer draped on the terrain. Several `Imagery` layers stack in the order they are added.
+ *
+ * @example
+ * ```ts
+ * import { Imagery, RasterTileSource, type Earth } from '@earthkit/globe'
+ *
+ * declare const earth: Earth
+ *
+ * const imagery = new Imagery({
+ *   sources: [new RasterTileSource({ url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', attribution: '© OpenStreetMap contributors' })],
+ *   opacity: 0.8,
+ * })
+ * earth.addImagery(imagery)
+ * ```
+ */
 export class Imagery implements AttributionProvider {
   readonly sources: readonly ImagerySource[]
   /** The 3DTilesRenderer overlays, one per source. */

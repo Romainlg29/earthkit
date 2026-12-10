@@ -5,6 +5,9 @@ import { GeoJsonSource as GeoJsonSourceImpl, type GeoJsonSourceOptions } from '.
 import { GeoJsonSourceContext, MapStyleSourceContext } from './context.js'
 import { useInstance } from './useInstance.js'
 
+/**
+ * The props of `<GeoJsonSource>`: the options of the vanilla `GeoJsonSource`, a ref, and the `<StyleLayer>`s that draw it.
+ */
 export interface GeoJsonSourceProps extends GeoJsonSourceOptions {
   /** Receives the vanilla `GeoJsonSource`: `updateData` (changes by id) and the cluster queries. */
   ref?: Ref<GeoJsonSourceImpl>
@@ -19,9 +22,17 @@ export interface GeoJsonSourceProps extends GeoJsonSourceOptions {
  * `data` memoised, and change features by id through the ref's `updateData` when only a few move. Wraps the vanilla
  * `GeoJsonSource`.
  * @example
- * <GeoJsonSource id="stations" data={stations} cluster clusterRadiusPixels={40}>
- *   <StyleLayer id="clusters" type="circle" filter={['has', 'point_count']} paint={{ 'circle-radius': 18 }} />
- * </GeoJsonSource>
+ * ```tsx
+ * import { GeoJsonSource, StyleLayer } from '@earthkit/globe/react'
+ *
+ * const stations = { type: 'FeatureCollection' as const, features: [] }
+ *
+ * export const Example = () => (
+ *   <GeoJsonSource id="stations" data={stations} cluster clusterRadiusPixels={40}>
+ *     <StyleLayer id="clusters" type="circle" filter={['has', 'point_count']} paint={{ 'circle-radius': 18 }} />
+ *   </GeoJsonSource>
+ * )
+ * ```
  */
 export const GeoJsonSource = ({ ref, children, ...options }: GeoJsonSourceProps) => {
   const mapStyleSource = use(MapStyleSourceContext)

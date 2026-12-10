@@ -48,12 +48,31 @@ const validateSkyLayer = (definition: SkyLayerDefinition): void => {
   }
 }
 
-/** Listener of a registry: called after a sky layer was registered or removed. */
+/**
+ * Listener of a registry: called after a sky layer was registered or removed.
+ * @internal
+ */
 export type SkyLayerListener = () => void
 
 /**
  * The sky layers installed on one `Earth` (`earth.skyLayers`). Plugins register through `context.registerSkyLayer`;
  * materials that reflect the sky read `radiance`.
+ *
+ * @example
+ * ```ts
+ * import type { Earth } from '@earthkit/globe'
+ * import { vec4 } from 'three/tsl'
+ *
+ * declare const earth: Earth
+ *
+ * const remove = earth.skyLayers.register({
+ *   name: 'haze-layer',
+ *   // Light added along the ray (rgb) and the share of the sky behind it that shows through (a)
+ *   radiance: () => vec4(0.01, 0.01, 0.015, 0.9),
+ *   altitudeMeters: 8000,
+ * })
+ * remove()
+ * ```
  */
 export class SkyLayerRegistry {
   protected readonly definitions = new Map<string, SkyLayerDefinition>()

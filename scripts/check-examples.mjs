@@ -41,13 +41,31 @@ for (const entry of readdirSync(join(workspaceDirectory, 'packages'))) {
   }
 }
 
+// Only the files the JSDoc lint rules cover (the jsPlugins override of .oxlintrc.json) are checked: the documentation PRs add their files there
+const expandBraces = (pattern) => {
+  const match = pattern.match(/\{([^{}]*)\}/)
+  return match ? match[1].split(',').flatMap((option) => expandBraces(pattern.replace(match[0], option))) : [pattern]
+}
+const globToRegExp = (glob) =>
+  new RegExp(`^${glob.replaceAll('.', '\\.').replaceAll('**/', '\u0000').replaceAll('*', '[^/]*').replaceAll('\u0000', '(?:.*/)?')}$`.replaceAll('[^/]*[^/]*', '.*'))
+const stripJsonComments = (text) =>
+  text
+    .replaceAll(/("(?:[^"\\]|\\.)*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (match, string) => string ?? '')
+    .replaceAll(/,(\s*[\]}])/g, '$1')
+const configuration = JSON.parse(stripJsonComments(readFileSync(join(workspaceDirectory, '.oxlintrc.json'), 'utf8')))
+const checkedPatterns = configuration.overrides
+  .filter((override) => override.jsPlugins)
+  .flatMap((override) => override.files.flatMap(expandBraces))
+  .map(globToRegExp)
+const isChecked = (file) => checkedPatterns.some((pattern) => pattern.test(relative(workspaceDirectory, file).replaceAll('\\', '/')))
+
 const sourceFiles = []
 const walk = (directory) => {
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
     const path = join(directory, entry.name)
 
     if (entry.isDirectory()) walk(path)
-    else if (/\.tsx?$/.test(entry.name) && !entry.name.endsWith('.d.ts')) sourceFiles.push(path)
+    else if (/\.tsx?$/.test(entry.name) && !entry.name.endsWith('.d.ts') && isChecked(path)) sourceFiles.push(path)
   }
 }
 
@@ -69,6 +87,9 @@ for (const file of sourceFiles) {
       if (tag.tagName.text !== 'example' || seen.has(`${file}:${tag.pos}`)) continue
 
       seen.add(`${file}:${tag.pos}`)
+
+      // A member's own tag is a one-line fragment (`@example <Imagery screenClip={…} />`): only an export's comment, at column 0, is a whole example
+      if (sourceFile.getLineAndCharacterOfPosition(tag.parent.getStart()).character !== 0) continue
 
       const comment = typeof tag.comment === 'string' ? tag.comment : (tag.comment ?? []).map((part) => part.text).join('')
       const fence = /```([^\n]*)\n([\s\S]*?)```/.exec(comment)

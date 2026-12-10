@@ -5,17 +5,26 @@ import { QuantizedMeshSourceContext, TerrainSourceContext, useRegisterSource } f
 import { useAttribution } from './sources.js'
 import { useInstance } from './useInstance.js'
 
+/**
+ * The props of `<QuantizedMeshSource>`: the options of the vanilla source, and `<QuantizedMeshWaterMask>` as a child.
+ */
 export type QuantizedMeshSourceProps = Omit<QuantizedMeshSourceOptions, 'waterMask'> & { children?: ReactNode }
 
 /**
  * Quantized-mesh terrain (Re:Earth Terrain, Cesium World Terrain). Goes inside `<Terrain>`. Its water mask stays unread
  * until a `<QuantizedMeshWaterMask>` child asks for it.
  * @example
- * <Terrain>
- *   <QuantizedMeshSource url="https://terrain.reearth.land/cesium-mesh/ellipsoid/">
- *     <QuantizedMeshWaterMask />
- *   </QuantizedMeshSource>
- * </Terrain>
+ * ```tsx
+ * import { QuantizedMeshSource, QuantizedMeshWaterMask, Terrain } from '@earthkit/globe/react'
+ *
+ * export const Example = () => (
+ *   <Terrain>
+ *     <QuantizedMeshSource url="https://terrain.reearth.land/cesium-mesh/ellipsoid/">
+ *       <QuantizedMeshWaterMask />
+ *     </QuantizedMeshSource>
+ *   </Terrain>
+ * )
+ * ```
  */
 export const QuantizedMeshSource = ({ url, skirtLengthMeters, smoothSkirtNormals, attribution, children }: QuantizedMeshSourceProps) => {
   const source = useInstance(
@@ -33,9 +42,15 @@ export const QuantizedMeshSource = ({ url, skirtLengthMeters, smoothSkirtNormals
  * where it says water. On while mounted, off when unmounted. Mount it with its source: mounted later it applies to tiles
  * loaded from then on, so give the source a `key` to reload them all.
  * @example
- * <QuantizedMeshSource url={terrainUrl}>
- *   <QuantizedMeshWaterMask />
- * </QuantizedMeshSource>
+ * ```tsx
+ * import { QuantizedMeshSource, QuantizedMeshWaterMask } from '@earthkit/globe/react'
+ *
+ * export const Example = () => (
+ *   <QuantizedMeshSource url="https://example.com/terrain/">
+ *     <QuantizedMeshWaterMask />
+ *   </QuantizedMeshSource>
+ * )
+ * ```
  */
 export const QuantizedMeshWaterMask = () => {
   const source = use(QuantizedMeshSourceContext)

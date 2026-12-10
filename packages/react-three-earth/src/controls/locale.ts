@@ -42,6 +42,9 @@ export interface ControlsLocale {
   unitNauticalMiles: string
 }
 
+/**
+ * English texts of every control: the accessible names, the button labels and the scale units.
+ */
 export const DEFAULT_CONTROLS_LOCALE: ControlsLocale = {
   zoomIn: 'Zoom in',
   zoomOut: 'Zoom out',
@@ -74,7 +77,17 @@ export const DEFAULT_CONTROLS_LOCALE: ControlsLocale = {
   unitNauticalMiles: 'nm',
 }
 
-/** The defaults with `locale` laid over them. */
+/**
+ * The defaults with `locale` laid over them.
+ *
+ * @example
+ * ```ts
+ * import { resolveLocale } from '@earthkit/globe'
+ *
+ * const french = resolveLocale({ zoomIn: 'Zoomer', zoomOut: 'Dézoomer' })
+ * console.log(french.zoomIn, french.resetNorth)
+ * ```
+ */
 export const resolveLocale = (locale: Partial<ControlsLocale> | undefined): ControlsLocale => {
   return locale === undefined ? DEFAULT_CONTROLS_LOCALE : { ...DEFAULT_CONTROLS_LOCALE, ...locale }
 }

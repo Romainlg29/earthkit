@@ -9,6 +9,9 @@ import { holdContainerPosition, releaseContainerPosition } from '../core/contain
  */
 export const CONTROLS_ATTRIBUTE = 'data-earthkit-controls'
 
+/**
+ * Where a `Controls` element goes.
+ */
 export interface ControlsOptions {
   /** The element the controls go in: the one around the canvas. It is made `position: relative` if it is static. */
   container: HTMLElement
@@ -25,7 +28,13 @@ const STOPPED_EVENTS = ['pointerdown', 'pointermove', 'pointerup', 'click', 'dbl
  * container, with no class and no CSS of its own. Presses, clicks and wheel turns inside it never reach the map. Place and style it
  * yourself (`element.style`, or a class), and put your buttons in it.
  *
+ * @example
  * ```ts
+ * import { Controls } from '@earthkit/globe'
+ *
+ * declare const canvas: HTMLCanvasElement
+ * declare const zoomInButton: HTMLButtonElement
+ *
  * const controls = new Controls({ container: canvas.parentElement! })
  * controls.element.className += ' my-top-right-corner'
  * controls.element.append(zoomInButton)
@@ -66,6 +75,19 @@ export type ControlStateListener<State> = (state: State) => void
  * `useSyncExternalStore` takes `subscribe` and `getState` as they are).
  *
  * A subclass computes its state in `computeState`, and subscribes to the earth in `attach` and lets go in `detach`.
+ *
+ * @example
+ * ```ts
+ * import { NavigationControl, type Earth } from '@earthkit/globe'
+ *
+ * declare const earth: Earth
+ *
+ * const navigation = new NavigationControl({ earth })
+ * const stop = navigation.subscribe((state) => console.log(state.headingDegrees))
+ * // Later: stop following, then release the earth
+ * stop()
+ * navigation.dispose()
+ * ```
  */
 export abstract class MapControl<State extends object> {
   readonly earth: Earth

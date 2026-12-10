@@ -6,7 +6,10 @@ import { dampingRetention, rotateAroundPivot } from './globe/globeMotion.js'
 import { createPivotMarker } from './globe/pivotMarker.js'
 import { getScreenRay, type TwoFingerFrame } from './TouchGestures.js'
 
-/** A wheel notch (100 pixels) zooms in by 6.25 % of the distance; pixels compound, so a frame's sum is a frame rate's. */
+/**
+ * A wheel notch (100 pixels) zooms in by 6.25 % of the distance; pixels compound, so a frame's sum is a frame rate's.
+ * @internal
+ */
 export const WHEEL_SCALE_PER_PIXEL = Math.log(1 - 0.0625) / 100
 /** A double click or a double tap halves the distance to the point, over this long. */
 const DOUBLE_CLICK_ZOOM_SECONDS = 0.25
@@ -78,6 +81,20 @@ interface DoubleClickZoom {
  *   `drag` of a release runs outside a frame: the next frame's `settle` catches it up.
  * - A turn (and its fling) goes about the pivot's `groundUpAt` with `rotateAroundPivot`, so a surface needs a local up.
  * - A double click moves the camera straight towards the point, down to `minimumHeightMeters` from it.
+ *
+ * @example
+ * ```ts
+ * import { GlobeController, type Earth } from '@earthkit/globe'
+ *
+ * declare const earth: Earth
+ * declare const canvas: HTMLCanvasElement
+ *
+ * // `GlobeController` and `FlatMapController` extend it; subclass it for a surface of your own
+ * const controller = new GlobeController(earth)
+ * controller.attach(canvas)
+ * controller.update(1 / 60)
+ * controller.stopMotion()
+ * ```
  */
 export abstract class PointerCameraController implements CameraController {
   onStart: (() => void) | null = null

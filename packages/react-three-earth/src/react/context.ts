@@ -6,6 +6,7 @@ import type { CameraController } from '../core/CameraController.js'
 import type { EarthViewControls } from '../core/EarthViewControls.js'
 import { useStore } from './useStore.js'
 
+/** @internal */
 export const EarthContext = createContext<Earth | null>(null)
 
 const useEarthInstance = (): Earth => {
@@ -20,9 +21,13 @@ const useEarthInstance = (): Earth => {
  * again only when that value changed, compared one level deep, so an inline tuple is fine. The state is written from the
  * frame loop and not at all while the map is idle.
  * @example
+ * ```tsx
+ * import { useEarth } from '@earthkit/globe/react'
+ *
  * const earth = useEarth()
  * const loaded = useEarth(state => state.loaded)
  * const [mode, morph] = useEarth(state => [state.viewMode, state.viewMorph])
+ * ```
  */
 export function useEarth(): Earth
 export function useEarth<Selected>(selector: (state: EarthState) => Selected): Selected
@@ -42,8 +47,12 @@ const selectInstance = (state: EarthState): Earth => state.instance
  * terrain-following values. Before the camera is placed (`ready` false) the
  * numbers are zeros. For per-frame work use `useEarthFrame` instead.
  * @example
+ * ```tsx
+ * import { useEarthView } from '@earthkit/globe/react'
+ *
  * const zoom = useEarthView(view => view.zoom.toFixed(1))
  * const [longitude, latitude] = useEarthView(view => [view.center[0], view.center[1]])
+ * ```
  */
 export const useEarthView = <Selected>(selector: (view: EarthViewState) => Selected): Selected => {
   const earth = useEarthInstance()
@@ -58,8 +67,12 @@ export const useEarthView = <Selected>(selector: (view: EarthViewState) => Selec
  * outside the canvas. Read-only: a feature is on while its `EarthControls*` part is mounted. Renders again only when
  * the picked value changed. Before `<EarthControls>` mounts everything is false and `instance` null.
  * @example
+ * ```tsx
+ * import { useEarthControls } from '@earthkit/globe/react'
+ *
  * const keyboard = useEarthControls(controls => controls.keyboard)
  * const [boxZoom, doubleClickZoom] = useEarthControls(controls => [controls.boxZoom, controls.doubleClickZoom])
+ * ```
  */
 export const useEarthControls = <Selected>(selector: (state: EarthControlsState) => Selected): Selected => {
   return useStore(useEarthInstance().controlsStore, selector)
@@ -73,39 +86,66 @@ export const useEarthControls = <Selected>(selector: (state: EarthControlsState)
  * `Atmosphere*` part is mounted. Renders again only when the picked value changed. Before `<Atmosphere>` mounts every flag is
  * false and `instance` null.
  * @example
+ * ```tsx
+ * import { Atmosphere, useAtmosphere } from '@earthkit/globe/react'
+ *
  * const ready = useAtmosphere(atmosphere => atmosphere.lightShaftsReady)
  * const setHaze = useAtmosphere(atmosphere => atmosphere.setHaze)
  * const atmosphere = useAtmosphere(state => state.instance) // the vanilla Atmosphere, or null before it mounts
+ * ```
  */
 export const useAtmosphere = <Selected>(selector: (state: EarthAtmosphereState) => Selected): Selected => {
   return useStore(useEarthInstance().atmosphereStore, selector)
 }
 
-/** The vanilla controls of the nearest `<EarthControls>`, for its `EarthControls*` parts. */
+/**
+ * The vanilla controls of the nearest `<EarthControls>`, for its `EarthControls*` parts.
+ * @internal
+ */
 export const EarthControlsContext = createContext<EarthViewControls<CameraController, CameraController> | null>(null)
 
-/** Lets a layer component collect the source components rendered inside it. */
+/**
+ * Lets a layer component collect the source components rendered inside it.
+ * @internal
+ */
 export interface SourceRegistry<T> {
   register(source: T): () => void
 }
 
-/** The `QuantizedMeshSource` of the nearest `<QuantizedMeshSource>`, for the parts it holds. */
+/**
+ * The `QuantizedMeshSource` of the nearest `<QuantizedMeshSource>`, for the parts it holds.
+ * @internal
+ */
 export const QuantizedMeshSourceContext = createContext<import('../core/sources.js').QuantizedMeshSource | null>(null)
 
+/** @internal */
 export const TerrainSourceContext = createContext<SourceRegistry<import('../core/sources.js').TerrainSource> | null>(null)
+/** @internal */
 export const ImagerySourceContext = createContext<SourceRegistry<import('../core/sources.js').ImagerySource> | null>(null)
-/** The vanilla `MapStyleSource` of the nearest `<MapStyleSource>`, for `<StyleLayer>`. */
+/**
+ * The vanilla `MapStyleSource` of the nearest `<MapStyleSource>`, for `<StyleLayer>`.
+ * @internal
+ */
 export const MapStyleSourceContext = createContext<import('../core/sources.js').MapStyleSource | null>(null)
-/** The id of the nearest `<GeoJsonSource>`: the default `source` of the `<StyleLayer>`s inside it. */
+/**
+ * The id of the nearest `<GeoJsonSource>`: the default `source` of the `<StyleLayer>`s inside it.
+ * @internal
+ */
 export const GeoJsonSourceContext = createContext<string | null>(null)
 
-/** A registry that also tells a layer component the sources registered so far, before React has rendered them. */
+/**
+ * A registry that also tells a layer component the sources registered so far, before React has rendered them.
+ * @internal
+ */
 export interface SourceList<T> extends SourceRegistry<T> {
   /** The sources in mount order: a new array whenever one is added or removed, the same one otherwise. */
   current(): readonly T[]
 }
 
-/** A registry whose `onChange` receives the sources in mount order. */
+/**
+ * A registry whose `onChange` receives the sources in mount order.
+ * @internal
+ */
 export const useSourceRegistry = <T>(onChange: (sources: T[]) => void): SourceList<T> => {
   const callback = useRef(onChange)
   useLayoutEffect(() => {
@@ -131,7 +171,10 @@ export const useSourceRegistry = <T>(onChange: (sources: T[]) => void): SourceLi
   }, [])
 }
 
-/** Registers a source with the layer component around it. */
+/**
+ * Registers a source with the layer component around it.
+ * @internal
+ */
 export const useRegisterSource = <T>(registry: SourceRegistry<T> | null, source: T, componentName: string, layerName: string): void => {
   if (registry === null) throw new Error(`<${componentName}> must sit inside <${layerName}>.`)
   useLayoutEffect(() => registry.register(source), [registry, source])
@@ -142,6 +185,19 @@ export const useRegisterSource = <T>(registry: SourceRegistry<T> | null, source:
  * ship their own `<MySource>`. Pass a stable instance (memoise it on the props that change its tiles): a new
  * instance rebuilds the terrain, its tiles and their draped imagery. `componentName` names the component in the error thrown outside one:
  * `<componentName> must sit inside <Terrain>`.
+ *
+ * @example
+ * ```tsx
+ * import { useMemo } from 'react'
+ * import { QuantizedMeshSource } from '@earthkit/globe'
+ * import { useRegisterTerrainSource } from '@earthkit/globe/react'
+ *
+ * export const MyTerrain = ({ url }: { url: string }) => {
+ *   const source = useMemo(() => new QuantizedMeshSource({ url }), [url])
+ *   useRegisterTerrainSource(source, 'MyTerrain')
+ *   return null
+ * }
+ * ```
  */
 export const useRegisterTerrainSource = (source: import('../core/sources.js').TerrainSource, componentName: string): void => {
   useRegisterSource(use(TerrainSourceContext), source, componentName, 'Terrain')
@@ -152,20 +208,42 @@ export const useRegisterTerrainSource = (source: import('../core/sources.js').Te
  * built-in sources in the order they register (a source mounted later, or a new instance, goes on top). Pass a
  * stable instance (memoise it on the props that change its tiles): a new instance rebuilds the layer. `componentName` names the component in the error thrown outside one:
  * `<componentName> must sit inside <Imagery>`.
+ *
+ * @example
+ * ```tsx
+ * import { useMemo } from 'react'
+ * import { RasterTileSource } from '@earthkit/globe'
+ * import { useRegisterImagerySource } from '@earthkit/globe/react'
+ *
+ * export const MyTiles = ({ url }: { url: string }) => {
+ *   const source = useMemo(() => new RasterTileSource({ url }), [url])
+ *   useRegisterImagerySource(source, 'MyTiles')
+ *   return null
+ * }
+ * ```
  */
 export const useRegisterImagerySource = (source: import('../core/sources.js').ImagerySource, componentName: string): void => {
   useRegisterSource(use(ImagerySourceContext), source, componentName, 'Imagery')
 }
 
-/** The vanilla `Controls` of the nearest `<Controls>`. */
+/**
+ * The vanilla `Controls` of the nearest `<Controls>`.
+ * @internal
+ */
 export const ControlsContext = createContext<import('../controls/Controls.js').Controls | null>(null)
 
-/** The element that receives the pointer: the one R3F's events are connected to, else the canvas. */
+/**
+ * The element that receives the pointer: the one R3F's events are connected to, else the canvas.
+ * @internal
+ */
 export const usePointerElement = (): HTMLElement => {
   return useThree(state => state.events.connected ?? state.renderer.domElement) as HTMLElement
 }
 
-/** Adds the space-separated `className` to `element` while mounted. */
+/**
+ * Adds the space-separated `className` to `element` while mounted.
+ * @internal
+ */
 export const useElementClassName = (element: HTMLElement, className: string | undefined): void => {
   useLayoutEffect(() => {
     const names = className?.split(/\s+/).filter(Boolean) ?? []

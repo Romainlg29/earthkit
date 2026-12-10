@@ -7,6 +7,9 @@ import { useAtmospherePart } from './atmosphereContext.js'
 /** What `<AtmosphereHeightFog>` uses for a visibility it is not given: a dense fog. */
 const DEFAULT_FOG_VISIBILITY_METERS = 1000
 
+/**
+ * How bright `<AtmosphereStars>` draws the stars and the night airglow.
+ */
 export interface AtmosphereStarsProps {
   /** Brightness of the stars: 1 as a dark-adapted eye sees them, 0 hides them. Default: 1. */
   starIntensity?: number
@@ -18,9 +21,15 @@ export interface AtmosphereStarsProps {
  * Shows the stars and the airglow at night while mounted; without it the sky is black above the haze. A uniform: mounting
  * it compiles nothing. Read its state with `useAtmosphere(state => state.stars)`.
  * @example
- * <Atmosphere>
- *   <AtmosphereStars starIntensity={1.5} />
- * </Atmosphere>
+ * ```tsx
+ * import { Atmosphere, AtmosphereStars } from '@earthkit/globe/react'
+ *
+ * export const Example = () => (
+ *   <Atmosphere>
+ *     <AtmosphereStars starIntensity={1.5} />
+ *   </Atmosphere>
+ * )
+ * ```
  */
 export const AtmosphereStars = ({ starIntensity = 1, airglowIntensity = 1 }: AtmosphereStarsProps) => {
   const atmosphere = useAtmospherePart('AtmosphereStars')
@@ -43,9 +52,15 @@ export const AtmosphereStars = ({ starIntensity = 1, airglowIntensity = 1 }: Atm
  * `scaleHeightMeters` (see `HeightFog`; the visibility is 1000 m when not given). A uniform, so changing the props or mounting it compiles nothing. An infinite
  * visibility is no fog. Read its state with `useAtmosphere(state => state.heightFog)`.
  * @example
- * <Atmosphere>
- *   <AtmosphereHeightFog visibilityMeters={300} altitudeMeters={400} scaleHeightMeters={80} />
- * </Atmosphere>
+ * ```tsx
+ * import { Atmosphere, AtmosphereHeightFog } from '@earthkit/globe/react'
+ *
+ * export const Example = () => (
+ *   <Atmosphere>
+ *     <AtmosphereHeightFog visibilityMeters={300} altitudeMeters={400} scaleHeightMeters={80} />
+ *   </Atmosphere>
+ * )
+ * ```
  */
 export const AtmosphereHeightFog = ({ visibilityMeters = DEFAULT_FOG_VISIBILITY_METERS, altitudeMeters, scaleHeightMeters }: HeightFogOptions) => {
   const atmosphere = useAtmospherePart('AtmosphereHeightFog')
@@ -69,11 +84,17 @@ export const AtmosphereHeightFog = ({ visibilityMeters = DEFAULT_FOG_VISIBILITY_
  * it recompiles the render pipeline's shader in the background: the screen keeps the old one until the new one is ready, which
  * `useAtmosphere(state => state.lightShaftsReady)` reports.
  * @example
- * <RenderPipeline>
- *   <Atmosphere>
- *     <AtmosphereLightShafts />
- *   </Atmosphere>
- * </RenderPipeline>
+ * ```tsx
+ * import { Atmosphere, AtmosphereLightShafts, RenderPipeline } from '@earthkit/globe/react'
+ *
+ * export const Example = () => (
+ *   <RenderPipeline>
+ *     <Atmosphere>
+ *       <AtmosphereLightShafts />
+ *     </Atmosphere>
+ *   </RenderPipeline>
+ * )
+ * ```
  */
 export const AtmosphereLightShafts = () => {
   const atmosphere = useAtmospherePart('AtmosphereLightShafts')
@@ -92,9 +113,15 @@ export const AtmosphereLightShafts = () => {
  * shader in the background: the screen keeps the old one until the new one is ready, which
  * `useAtmosphere(state => state.aerialPerspectiveVolumeReady)` reports.
  * @example
- * <Atmosphere>
- *   <AtmosphereAerialPerspectiveVolume />
- * </Atmosphere>
+ * ```tsx
+ * import { Atmosphere, AtmosphereAerialPerspectiveVolume } from '@earthkit/globe/react'
+ *
+ * export const Example = () => (
+ *   <Atmosphere>
+ *     <AtmosphereAerialPerspectiveVolume />
+ *   </Atmosphere>
+ * )
+ * ```
  */
 export const AtmosphereAerialPerspectiveVolume = () => {
   const atmosphere = useAtmospherePart('AtmosphereAerialPerspectiveVolume')
@@ -113,9 +140,15 @@ export const AtmosphereAerialPerspectiveVolume = () => {
  * over the canvas's clear colour until the textures are ready. The shaders contain its branch either way, so mounting it
  * compiles nothing; mount it with the atmosphere to have it on the first frame.
  * @example
- * <Atmosphere>
- *   <AtmosphereStandInSky />
- * </Atmosphere>
+ * ```tsx
+ * import { Atmosphere, AtmosphereStandInSky } from '@earthkit/globe/react'
+ *
+ * export const Example = () => (
+ *   <Atmosphere>
+ *     <AtmosphereStandInSky />
+ *   </Atmosphere>
+ * )
+ * ```
  */
 export const AtmosphereStandInSky = () => {
   const atmosphere = useAtmospherePart('AtmosphereStandInSky')

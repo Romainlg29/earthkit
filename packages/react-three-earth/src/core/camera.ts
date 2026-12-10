@@ -3,6 +3,9 @@ import { MathUtils, Matrix4, Vector3, type Camera } from 'three'
 
 import type { GeographicTuple } from './geographicTuple.js'
 
+/**
+ * Where `setCameraView` puts a camera: the point looked at and the camera's distance, heading and pitch.
+ */
 export interface CameraView {
   /** The point looked at, `[longitudeDegrees, latitudeDegrees, heightMeters?]` (height above the ellipsoid, default 0). */
   center: GeographicTuple
@@ -32,7 +35,18 @@ const cameraUp = new Vector3()
 const backward = new Vector3()
 const basis = new Matrix4()
 
-/** Places a camera looking at a point on Earth, in ECEF meters. */
+/**
+ * Places a camera looking at a point on Earth, in ECEF meters.
+ *
+ * @example
+ * ```ts
+ * import { setCameraView } from '@earthkit/globe'
+ * import { PerspectiveCamera } from 'three'
+ *
+ * const camera = new PerspectiveCamera()
+ * setCameraView(camera, { center: [7.66, 45.93, 4000], distanceMeters: 20000, headingDegrees: 30, pitchDegrees: -30 })
+ * ```
+ */
 export const setCameraView = (
   camera: Camera,
   { center: [longitudeDegrees, latitudeDegrees, heightMeters = 0], distanceMeters, headingDegrees = 0, pitchDegrees = -45 }: CameraView,
@@ -52,6 +66,17 @@ export const setCameraView = (
  * and `pitchRadians` (below the horizon, negative looks down), in the frame `east`, `north`, `up` (unit,
  * orthogonal). Unlike `lookAt`, it stays well defined looking straight down: screen-up then points along
  * the heading. Sets `camera.up` to `up`.
+ *
+ * @example
+ * ```ts
+ * import { placeCameraAround, toCartesian } from '@earthkit/globe'
+ * import { PerspectiveCamera, Vector3 } from 'three'
+ *
+ * const camera = new PerspectiveCamera()
+ * const target = toCartesian([0, 0])
+ * // At the equator and the prime meridian, east is +y, north is +z and up is +x in ECEF
+ * placeCameraAround(camera, target, new Vector3(0, 1, 0), new Vector3(0, 0, 1), new Vector3(1, 0, 0), 0, -Math.PI / 4, 10000)
+ * ```
  */
 export const placeCameraAround = (
   camera: Camera,
@@ -75,7 +100,17 @@ export const placeCameraAround = (
   camera.updateMatrixWorld()
 }
 
-/** Converts geographic coordinates to ECEF meters (WGS84). */
+/**
+ * Converts geographic coordinates to ECEF meters (WGS84).
+ *
+ * @example
+ * ```ts
+ * import { toCartesian } from '@earthkit/globe'
+ *
+ * const summit = toCartesian([86.925, 27.988, 8849])
+ * console.log(summit.length())
+ * ```
+ */
 export const toCartesian = (
   [longitudeDegrees, latitudeDegrees, heightMeters = 0]: GeographicTuple,
   result = new Vector3(),

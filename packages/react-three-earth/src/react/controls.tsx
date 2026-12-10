@@ -15,6 +15,9 @@ import { ControlsContext, useEarth } from './context.js'
 import { useDomRoot } from './domRoot.js'
 import { useInstance } from './useInstance.js'
 
+/**
+ * The props of `<Controls>`: its class, its style, where it goes and the controls inside it.
+ */
 export interface ControlsProps {
   /** Class names for the element (it has none of its own). Place it over the map with them. */
   className?: string
@@ -31,10 +34,25 @@ export interface ControlsProps {
  * element around the canvas, where hooks such as `useNavigationControl` and `useEarth` work. It has no CSS of its own:
  * place it with `className` or `style`. Presses, clicks and wheel turns inside it never reach the map.
  *
+ * @example
  * ```tsx
- * <Controls className="top-right">
- *   <MyZoomButtons />
- * </Controls>
+ * import { Controls, useNavigationControl } from '@earthkit/globe/react'
+ *
+ * function ZoomButtons() {
+ *   const { zoomIn, zoomOut } = useNavigationControl()
+ *   return (
+ *     <>
+ *       <button onClick={zoomIn}>+</button>
+ *       <button onClick={zoomOut}>−</button>
+ *     </>
+ *   )
+ * }
+ *
+ * export const Overlay = () => (
+ *   <Controls className="top-right">
+ *     <ZoomButtons />
+ *   </Controls>
+ * )
  * ```
  */
 export const Controls = (props: ControlsProps) => {
@@ -97,12 +115,28 @@ const cssValue = (key: string, value: unknown): string => {
   return String(value)
 }
 
-/** The vanilla `Controls` of the nearest `<Controls>`, or null outside one. */
+/**
+ * The vanilla `Controls` of the nearest `<Controls>`, or null outside one.
+ *
+ * @example
+ * ```tsx
+ * import { useControls } from '@earthkit/globe/react'
+ *
+ * export const Probe = () => {
+ *   const controls = useControls() // null outside <Controls>
+ *   console.log(controls?.element)
+ *   return null
+ * }
+ * ```
+ */
 export const useControls = (): ControlsImpl | null => {
   return use(ControlsContext)
 }
 
-/** `container`, or the element around the canvas. */
+/**
+ * `container`, or the element around the canvas.
+ * @internal
+ */
 export const useControlsContainer = (container: HTMLElement | null | undefined): HTMLElement | null => {
   const renderer = useThree(state => state.renderer) as unknown as WebGPURenderer
   return container ?? renderer.domElement.parentElement
@@ -120,21 +154,32 @@ export interface ControlButtonProps {
   'aria-busy'?: boolean
 }
 
+/** @internal */
 export const buttonProps = (label: string, onClick: () => void, extra?: Partial<ControlButtonProps>): ControlButtonProps => {
   return { type: 'button', 'aria-label': label, title: label, onClick, ...extra }
 }
 
-/** Follows a headless control's state; the control listens to the earth while the component is mounted. */
+/**
+ * Follows a headless control's state; the control listens to the earth while the component is mounted.
+ * @internal
+ */
 export const useControlState = <State extends object>(control: MapControl<State>): State => {
   return useSyncExternalStore(control.subscribe, control.getState, control.getState)
 }
 
+/** @internal */
 export const localeKey = (locale: Partial<ControlsLocale> | undefined): string | undefined => {
   return locale === undefined ? undefined : JSON.stringify(locale)
 }
 
+/**
+ * The options of `useNavigationControl`: those of the vanilla `NavigationControl`, without the earth.
+ */
 export type UseNavigationControlOptions = Omit<NavigationControlOptions, 'earth'>
 
+/**
+ * What `useNavigationControl` returns: the state, the actions and props for the buttons.
+ */
 export interface NavigationControlResult extends NavigationControlState {
   control: NavigationControlImpl
   zoomIn: () => void
@@ -152,8 +197,11 @@ export interface NavigationControlResult extends NavigationControlState {
  * Zoom in, zoom out and compass, headless: the state and actions of the vanilla `NavigationControl`, and props to
  * spread on your own buttons. Use it inside `<Earth>` (HTML goes inside `<Controls>`).
  *
+ * @example
  * ```tsx
- * function Zoom() {
+ * import { useNavigationControl } from '@earthkit/globe/react'
+ *
+ * export function Zoom() {
  *   const navigation = useNavigationControl({ visualizePitch: true })
  *   return (
  *     <div {...navigation.groupProps}>
@@ -185,15 +233,37 @@ export const useNavigationControl = (options: UseNavigationControlOptions = {}):
   }
 }
 
+/**
+ * The options of `useScaleControl`: those of the vanilla `ScaleControl`, without the earth.
+ */
 export type UseScaleControlOptions = Omit<ScaleControlOptions, 'earth'>
 
+/**
+ * What `useScaleControl` returns: the bar's width and label, and props for its element.
+ */
 export interface ScaleControlResult extends ScaleControlState {
   control: ScaleControlImpl
   /** Spread on the bar: `role="img"`, its name, and `hidden` while there is no scale. Set its width to `widthPixels`. */
   scaleProps: { role: 'img'; 'aria-label': string; hidden: boolean }
 }
 
-/** A scale bar, headless: the width and label of the vanilla `ScaleControl`, following the camera. */
+/**
+ * A scale bar, headless: the width and label of the vanilla `ScaleControl`, following the camera.
+ *
+ * @example
+ * ```tsx
+ * import { useScaleControl } from '@earthkit/globe/react'
+ *
+ * export const Scale = () => {
+ *   const scale = useScaleControl({ unit: 'imperial' })
+ *   return scale.visible ? (
+ *     <div role="img" aria-label={scale.accessibleLabel} style={{ width: scale.widthPixels }}>
+ *       {scale.label}
+ *     </div>
+ *   ) : null
+ * }
+ * ```
+ */
 export const useScaleControl = (options: UseScaleControlOptions = {}): ScaleControlResult => {
   const earth = useEarth()
   const { unit, maximumWidthPixels, locale } = options
@@ -202,6 +272,9 @@ export const useScaleControl = (options: UseScaleControlOptions = {}): ScaleCont
   return { ...state, control, scaleProps: { role: 'img', 'aria-label': state.accessibleLabel, hidden: !state.visible } }
 }
 
+/**
+ * The options of `useGeolocateControl`: those of the vanilla `GeolocateControl`, with callbacks for its events.
+ */
 export interface UseGeolocateControlOptions extends Omit<GeolocateControlOptions, 'earth' | 'container'> {
   /** The element whose presses pause following. Default: the element around the canvas. */
   container?: HTMLElement | null
@@ -215,6 +288,9 @@ export interface UseGeolocateControlOptions extends Omit<GeolocateControlOptions
   onTrackUserLocationEnd?: () => void
 }
 
+/**
+ * What `useGeolocateControl` returns: the status, the user's location and props for the button.
+ */
 export interface GeolocateControlResult extends GeolocateControlState {
   control: GeolocateControlImpl
   trigger: () => void
@@ -226,6 +302,20 @@ export interface GeolocateControlResult extends GeolocateControlState {
 /**
  * Finds the user and flies there, headless: the vanilla `GeolocateControl`'s status and actions. Draw the user's dot
  * yourself from `userLocation`, for example with an `<AnchorHtml>`.
+ *
+ * @example
+ * ```tsx
+ * import { useGeolocateControl } from '@earthkit/globe/react'
+ *
+ * export const Locate = () => {
+ *   const geolocate = useGeolocateControl({ trackUser: true })
+ *   return (
+ *     <button {...geolocate.buttonProps} hidden={!geolocate.available}>
+ *       {geolocate.status}
+ *     </button>
+ *   )
+ * }
+ * ```
  */
 export const useGeolocateControl = (options: UseGeolocateControlOptions = {}): GeolocateControlResult => {
   const earth = useEarth()
@@ -264,11 +354,17 @@ export const useGeolocateControl = (options: UseGeolocateControlOptions = {}): G
   }
 }
 
+/**
+ * The options of `useFullscreenControl`: those of the vanilla `FullscreenControl`, with the container optional.
+ */
 export interface UseFullscreenControlOptions extends Omit<FullscreenControlOptions, 'earth' | 'container'> {
   /** The element that goes fullscreen. Default: the element around the canvas. */
   container?: HTMLElement | null
 }
 
+/**
+ * What `useFullscreenControl` returns: the state, the actions and props for the button.
+ */
 export interface FullscreenControlResult extends FullscreenControlState {
   control: FullscreenControlImpl | null
   enter: () => void
@@ -282,7 +378,19 @@ const NOTHING = (): void => {}
 const NO_FULLSCREEN: FullscreenControlState = { active: false, available: false, label: '' }
 const noSubscription = () => NOTHING
 
-/** Fullscreen, headless: the vanilla `FullscreenControl`'s state and actions, for the element around the canvas. */
+/**
+ * Fullscreen, headless: the vanilla `FullscreenControl`'s state and actions, for the element around the canvas.
+ *
+ * @example
+ * ```tsx
+ * import { useFullscreenControl } from '@earthkit/globe/react'
+ *
+ * export const Fullscreen = () => {
+ *   const fullscreen = useFullscreenControl()
+ *   return fullscreen.available ? <button {...fullscreen.buttonProps}>{fullscreen.active ? 'Exit' : 'Fullscreen'}</button> : null
+ * }
+ * ```
+ */
 export const useFullscreenControl = (options: UseFullscreenControlOptions = {}): FullscreenControlResult => {
   const earth = useEarth()
   const { container, unsupported, locale } = options
@@ -304,6 +412,9 @@ export const useFullscreenControl = (options: UseFullscreenControlOptions = {}):
   }
 }
 
+/**
+ * The options of `useViewControl`: those of the vanilla `ViewControl`, with a callback for the view the toggle asks for.
+ */
 export interface UseViewControlOptions extends Omit<ViewControlOptions, 'earth'> {
   /**
    * `toggle` asked for this view. If your own state holds `<EarthProvider view>`, set it here so the prop and the button
@@ -312,6 +423,9 @@ export interface UseViewControlOptions extends Omit<ViewControlOptions, 'earth'>
   onViewChange?: (mode: ViewMode) => void
 }
 
+/**
+ * What `useViewControl` returns: the view, the one a press switches to, and props for the button.
+ */
 export interface ViewControlResult extends ViewControlState {
   control: ViewControlImpl
   toggle: () => void
@@ -319,7 +433,19 @@ export interface ViewControlResult extends ViewControlState {
   buttonProps: ControlButtonProps
 }
 
-/** A 2D / 3D switch, headless: the vanilla `ViewControl`'s state and `toggle`. */
+/**
+ * A 2D / 3D switch, headless: the vanilla `ViewControl`'s state and `toggle`.
+ *
+ * @example
+ * ```tsx
+ * import { useViewControl } from '@earthkit/globe/react'
+ *
+ * export const ViewSwitch = () => {
+ *   const view = useViewControl()
+ *   return <button {...view.buttonProps}>{view.label}</button>
+ * }
+ * ```
+ */
 export const useViewControl = (options: UseViewControlOptions = {}): ViewControlResult => {
   const earth = useEarth()
   const { transition, locale, onViewChange } = options

@@ -27,11 +27,23 @@ const disposeIfPossible = (instance: unknown): void => {
  * one result): connect it to the world in an effect. `dispose` defaults to the instance's own `dispose()` when it has one.
  *
  * @example
- * function Boat({ water }: { water: Water }) {
- *   const boat = useInstance(() => new BoatImpl({ water }), [water])
- *   useInstallPlugin(boat)
+ * ```tsx
+ * import { useLayoutEffect } from 'react'
+ * import { Atmosphere } from '@earthkit/globe'
+ * import { useEarth, useInstance } from '@earthkit/globe/react'
+ *
+ * export const Sky = ({ cache }: { cache: boolean }) => {
+ *   const earth = useEarth()
+ *   // Rebuilt, and the old one disposed, when `cache` changes
+ *   const atmosphere = useInstance(() => new Atmosphere({ cache }), [cache])
+ *   // Connect it to the world in an effect, never in `create`
+ *   useLayoutEffect(() => {
+ *     earth.setAtmosphere(atmosphere)
+ *     return () => earth.setAtmosphere(null)
+ *   }, [earth, atmosphere])
  *   return null
  * }
+ * ```
  */
 export const useInstance = <T>(create: () => T, dependencies: DependencyList, dispose: (instance: T) => void = disposeIfPossible): T => {
   const slotRef = useRef<InstanceSlot<T> | null>(null)

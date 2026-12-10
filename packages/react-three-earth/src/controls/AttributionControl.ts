@@ -3,6 +3,9 @@ import { normalizeAttributions, parseAttribution, resolveCompact, type Attributi
 import { MapControl } from './Controls.js'
 import { resolveLocale, type ControlsLocale } from './locale.js'
 
+/**
+ * What an `AttributionControl` needs: the earth to read credits from, and optionally the container, compact mode and your own credits.
+ */
 export interface AttributionControlOptions {
   /** The earth whose `getAttributions()` the control reports and whose `attributionchange` event it follows. */
   earth: Earth
@@ -18,6 +21,9 @@ export interface AttributionControlOptions {
   locale?: Partial<ControlsLocale>
 }
 
+/**
+ * What to draw for the credits: parsed entries, whether to show them, and the compact toggle's labels.
+ */
 export interface AttributionControlState {
   /** The credits, de-duplicated, each parsed into text and safe `http(s)` links. Render them as text nodes and `<a>`s, never as HTML. */
   entries: readonly (readonly AttributionSegment[])[]
@@ -43,7 +49,14 @@ export interface AttributionControlState {
  * Credits are text from tile servers, styles and metadata: `entries` holds them parsed by `parseAttribution` into text
  * and `http(s)` links, so they never need `innerHTML`.
  *
+ * @example
  * ```ts
+ * import { AttributionControl, appendAttribution, type Earth } from '@earthkit/globe'
+ *
+ * declare const earth: Earth
+ * declare const container: HTMLElement
+ * declare const credits: HTMLElement
+ *
  * const attribution = new AttributionControl({ earth, container })
  * const draw = (state = attribution.getState()) => {
  *   credits.hidden = !state.visible
@@ -146,6 +159,17 @@ const toList = (customAttribution: string | readonly string[] | undefined): read
 /**
  * Replaces the children of `element` with the credits: text nodes, `<a target="_blank" rel="noopener noreferrer">`
  * links, and `separator` between entries. Never uses `innerHTML`.
+ *
+ * @example
+ * ```ts
+ * import { appendAttribution, AttributionControl, type Earth } from '@earthkit/globe'
+ *
+ * declare const earth: Earth
+ * declare const credits: HTMLElement
+ *
+ * const attribution = new AttributionControl({ earth })
+ * appendAttribution(credits, attribution.getState().entries, ' · ')
+ * ```
  */
 export const appendAttribution = (element: HTMLElement, entries: AttributionControlState['entries'], separator = ' | '): void => {
   const document = element.ownerDocument

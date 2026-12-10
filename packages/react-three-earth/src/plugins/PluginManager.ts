@@ -30,7 +30,25 @@ const SLOW_UPDATE_MILLISECONDS = 1
 /** Frames averaged before warning about a slow plugin. */
 const SLOW_UPDATE_FRAMES = 120
 
-/** One installed plugin: its context, the steps that undo its registrations, and its timings. */
+/**
+ * One installed plugin: its context, the steps that undo its registrations, and its timings.
+ *
+ * @example
+ * ```ts
+ * import type { Earth } from '@earthkit/globe'
+ * import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe/plugin'
+ *
+ * declare const earth: Earth
+ *
+ * const logger: EarthPlugin = {
+ *   name: 'logger',
+ *   apiVersion: PLUGIN_API_VERSION,
+ *   // `context` is this installation: what it registers is undone when the plugin is removed
+ *   install: (context) => context.onUpdate(({ deltaSeconds }) => console.log(deltaSeconds)),
+ * }
+ * earth.addPlugin(logger)
+ * ```
+ */
 export class PluginInstallation implements PluginContext {
   readonly plugin: EarthPlugin
   readonly earth: Earth
@@ -251,6 +269,16 @@ export class PluginInstallation implements PluginContext {
 /**
  * The plugins installed on one `Earth`, in install order. `Earth` owns one (`earth.plugins`); install and
  * remove plugins with `earth.addPlugin` and `earth.removePlugin`.
+ *
+ * @example
+ * ```ts
+ * import type { Earth } from '@earthkit/globe'
+ *
+ * declare const earth: Earth
+ *
+ * console.log(earth.plugins.has('@acme/sdf-shapes'))
+ * console.log(Object.keys(earth.plugins.inspect()))
+ * ```
  */
 export class PluginManager {
   protected readonly earth: Earth

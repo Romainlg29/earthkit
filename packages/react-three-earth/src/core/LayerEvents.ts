@@ -16,6 +16,9 @@ export interface LayerPointerEvent<T extends LayerEventType = LayerEventType> ex
   target: Earth
 }
 
+/**
+ * Which style layers a layer event listens to, and how close the pointer must be.
+ */
 export interface LayerEventOptions {
   /** Style layer ids (of any `MapStyleSource` on the earth). The listener runs only over their features. */
   layers: readonly string[]
@@ -23,6 +26,9 @@ export interface LayerEventOptions {
   tolerancePixels?: number
 }
 
+/**
+ * The function a layer event calls with the features under the pointer.
+ */
 export type LayerEventListener<T extends LayerEventType = LayerEventType> = (event: LayerPointerEvent<T>) => void
 
 interface Registration {
@@ -45,6 +51,17 @@ const HOVER_TYPES: ReadonlySet<LayerEventType> = new Set<LayerEventType>(['point
  *
  * Listeners run once the worker answered, a few milliseconds after the DOM event: `originalEvent.preventDefault()`
  * comes too late there. Listen on the earth itself (`earth.addEventListener('click', …)`) for that.
+ *
+ * @example
+ * ```ts
+ * import type { Earth } from '@earthkit/globe'
+ *
+ * declare const earth: Earth
+ *
+ * const stop = earth.layerEvents.addEventListener('click', (event) => console.log(event.features[0]?.properties), { layers: ['places'] })
+ * // Later
+ * stop()
+ * ```
  */
 export class LayerEvents {
   protected readonly registrations = new Set<Registration>()

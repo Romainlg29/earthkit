@@ -55,12 +55,30 @@ const validateSunShadow = (definition: SunShadowDefinition): void => {
   }
 }
 
-/** Listener of a registry: called after a shadow was registered or removed. */
+/**
+ * Listener of a registry: called after a shadow was registered or removed.
+ * @internal
+ */
 export type SunShadowListener = () => void
 
 /**
  * The sun shadows installed on one `Earth` (`earth.sunShadows`). Plugins register through `context.registerSunShadow`;
  * the earth's atmosphere light applies them.
+ *
+ * @example
+ * ```ts
+ * import type { Earth } from '@earthkit/globe'
+ * import { float } from 'three/tsl'
+ *
+ * declare const earth: Earth
+ *
+ * const remove = earth.sunShadows.register({
+ *   name: 'eclipse',
+ *   transmittance: () => float(0.4),
+ *   topAltitudeMeters: 10000,
+ * })
+ * remove()
+ * ```
  */
 export class SunShadowRegistry {
   protected readonly definitions = new Map<string, SunShadowDefinition>()

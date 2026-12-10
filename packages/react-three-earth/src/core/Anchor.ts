@@ -5,6 +5,9 @@ import type { ViewMorph } from '../view/ViewMorph.js'
 import { mercatorScaleFactor, wrapMercatorXNear } from '../view/webMercator.js'
 import type { ElevatedTuple, GeographicTuple } from './geographicTuple.js'
 
+/**
+ * How an `Anchor` is oriented: the heading of its frame.
+ */
 export interface AnchorOptions {
   /** Turns the anchor's frame clockwise from north, seen from above. Default: 0 (x east, y north, z up). */
   headingDegrees?: number
@@ -30,6 +33,18 @@ const Z_AXIS = new Vector3(0, 0, 1)
  * Create it with `earth.createAnchor([longitudeDegrees, latitudeDegrees, heightMeters])`, which keeps it updated, and add it under the
  * earth (`earth.add(anchor)`, or `context.addObject(anchor)` in a plugin). On the flat map it is drawn on the
  * copy of the world nearest the camera.
+ *
+ * @example
+ * ```ts
+ * import { BoxGeometry, Mesh, MeshStandardMaterial } from 'three'
+ * import type { Earth } from '@earthkit/globe'
+ *
+ * declare const earth: Earth
+ *
+ * const anchor = earth.createAnchor([138.73, 35.36, 3776], { headingDegrees: 45 })
+ * anchor.add(new Mesh(new BoxGeometry(100, 100, 500), new MeshStandardMaterial()))
+ * earth.add(anchor)
+ * ```
  */
 export class Anchor extends Object3D {
   /** `[longitudeDegrees, latitudeDegrees, heightMeters]`, the place as a camera target (`earth.camera.follow(anchor)`). Rewritten in place. */
