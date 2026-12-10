@@ -21,6 +21,17 @@ const GZIP_MAGIC = [0x1f, 0x8b] as const
  * then high bytes: lossless, and about 3 MB once gzipped (`atmosphere.exportTextures()` gzips it). The file holds the
  * parameters' key: it only loads for the same parameters and the same version of the precomputation. Get the textures
  * with `atmosphere.exportTextures()`.
+ *
+ * @example
+ * ```ts
+ * import { AtmosphereParameters, encodeAtmosphereTextures, type AtmosphereTextureData } from '@earthkit/globe/atmosphere'
+ *
+ * declare const data: AtmosphereTextureData
+ *
+ * // Normally `await atmosphere.exportTextures()`; this is the same file, packed by hand.
+ * const parameters = AtmosphereParameters.create()
+ * const file: ArrayBuffer = encodeAtmosphereTextures(data, parameters)
+ * ```
  */
 export const encodeAtmosphereTextures = (data: AtmosphereTextureData, parameters: AtmosphereParameters): ArrayBuffer => {
   const scattering = data.scatteringHalfFloat ? (data.scattering as Uint16Array) : toHalfFloats(data.scattering as Float32Array)
@@ -60,6 +71,16 @@ export type AtmosphereTextureFileProblem = 'format' | 'parameters' | 'decompress
  * The lookup textures of a file `encodeAtmosphereTextures` wrote, or why it cannot serve these parameters: `'format'`
  * (not such a file, or a truncated one) or `'parameters'` (made for other parameters, or by another version of the
  * precomputation: bake it again). A gzipped file must be decompressed first (`readAtmosphereTextureFile` does both).
+ *
+ * @example
+ * ```ts
+ * import { AtmosphereParameters, decodeAtmosphereTextures } from '@earthkit/globe/atmosphere'
+ *
+ * declare const buffer: ArrayBuffer
+ *
+ * const data = decodeAtmosphereTextures(buffer, AtmosphereParameters.create())
+ * if (typeof data === 'string') console.warn(`The file does not fit these parameters: ${data}`)
+ * ```
  */
 export const decodeAtmosphereTextures = (buffer: ArrayBuffer, parameters: AtmosphereParameters): AtmosphereTextureData | AtmosphereTextureFileProblem => {
   if (buffer.byteLength < MAGIC_BYTES + 4) return 'format'
@@ -96,14 +117,37 @@ export const decodeAtmosphereTextures = (buffer: ArrayBuffer, parameters: Atmosp
   }
 }
 
-/** Whether a buffer is gzipped (a file served without `Content-Encoding`, or bytes the app read itself). */
+/**
+ * Whether a buffer is gzipped (a file served without `Content-Encoding`, or bytes the app read itself).
+ *
+ * @example
+ * ```ts
+ * import { isGzipped } from '@earthkit/globe/atmosphere'
+ *
+ * declare const buffer: ArrayBuffer
+ *
+ * const needsDecompressing = isGzipped(buffer)
+ * ```
+ */
 export const isGzipped = (buffer: ArrayBuffer): boolean => {
   if (buffer.byteLength < 2) return false
   const bytes = new Uint8Array(buffer, 0, 2)
   return bytes[0] === GZIP_MAGIC[0] && bytes[1] === GZIP_MAGIC[1]
 }
 
-/** Gzips a file for serving (`CompressionStream`), as `atmosphere.exportTextures()` does. */
+/**
+ * Gzips a file for serving (`CompressionStream`), as `atmosphere.exportTextures()` does.
+ *
+ * @example
+ * ```ts
+ * import { gzipAtmosphereTextures } from '@earthkit/globe/atmosphere'
+ *
+ * declare const file: ArrayBuffer
+ *
+ * // Ready to serve as atmosphere.bin.gz.
+ * const gzipped = await gzipAtmosphereTextures(file)
+ * ```
+ */
 export const gzipAtmosphereTextures = async (buffer: ArrayBuffer): Promise<ArrayBuffer> => {
   if (typeof CompressionStream === 'undefined') throw new Error('gzipAtmosphereTextures needs CompressionStream: export the textures on a current browser.')
   return new Response(new Blob([buffer]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()
@@ -112,6 +156,17 @@ export const gzipAtmosphereTextures = async (buffer: ArrayBuffer): Promise<Array
 /**
  * `decodeAtmosphereTextures` for a file as fetched: decompressed first when gzipped (`DecompressionStream`). A server
  * that sends it with `Content-Encoding: gzip` has the browser decompress it instead.
+ *
+ * @example
+ * ```ts
+ * import { AtmosphereParameters, readAtmosphereTextureFile } from '@earthkit/globe/atmosphere'
+ *
+ * declare const url: string
+ *
+ * const buffer = await (await fetch(url)).arrayBuffer()
+ * const data = await readAtmosphereTextureFile(buffer, AtmosphereParameters.create())
+ * if (typeof data === 'string') console.warn(`Generating the textures instead: ${data}`)
+ * ```
  */
 export const readAtmosphereTextureFile = async (buffer: ArrayBuffer, parameters: AtmosphereParameters): Promise<AtmosphereTextureData | AtmosphereTextureFileProblem> => {
   if (!isGzipped(buffer)) return decodeAtmosphereTextures(buffer, parameters)
@@ -136,6 +191,8 @@ const scatteringRowValues = (parameters: AtmosphereParameters, count: number): n
  * (left + up - up-left, as PNG's and lossless JPEG's gradient), then all the low bytes and all the high bytes: smooth
  * data becomes small numbers in long runs, which gzip packs well. `decodeScattering` undoes it exactly. Internal: exported
  * for the tests.
+ *
+ * @internal
  */
 export const encodeScattering = (values: Uint16Array, rowValues: number, target: Uint8Array): void => {
   const count = values.length
@@ -150,7 +207,11 @@ export const encodeScattering = (values: Uint16Array, rowValues: number, target:
   }
 }
 
-/** The half floats `encodeScattering` wrote. About 20 ms for the default 4 million values on a desktop. */
+/**
+ * The half floats `encodeScattering` wrote. About 20 ms for the default 4 million values on a desktop.
+ *
+ * @internal
+ */
 export const decodeScattering = (bytes: Uint8Array, count: number, rowValues: number): Uint16Array => {
   const values = new Uint16Array(count)
   // The first row: from the left only. Stores wrap modulo 2¹⁶, as the encoder's residuals did.

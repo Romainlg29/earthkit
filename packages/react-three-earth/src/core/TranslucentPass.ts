@@ -52,6 +52,20 @@ depthOnlyMaterial.name = 'TranslucentDepthOnly'
  * The colour is drawn first, with the materials' own depth writes (none, for see-through ones), so faces behind faces
  * blend; then the layer's depth alone, so the composite knows the nearest face. Skips the drawing while no visible
  * object is on the layer, once its target is clear.
+ *
+ * @example
+ * ```ts
+ * import { TranslucentPassNode } from '@earthkit/globe/nodes'
+ * import type { PerspectiveCamera, Scene } from 'three'
+ *
+ * declare const scene: Scene
+ * declare const camera: PerspectiveCamera
+ *
+ * // Colour and depth of the objects on TRANSLUCENT_LAYER, to composite with a TranslucentCompositeNode.
+ * const pass = new TranslucentPassNode(scene, camera)
+ * const translucentColor = pass.getTextureNode('output')
+ * const translucentDepth = pass.getTextureNode('depth')
+ * ```
  */
 export class TranslucentPassNode extends PassNode {
   static get type(): string {
@@ -117,6 +131,29 @@ export class TranslucentPassNode extends PassNode {
  * Composites the translucent pass over the stage's colour: each pixel's translucent colour is hazed at the distance
  * of its nearest translucent face (`Atmosphere.createAerialPerspectiveAlongRay`) and goes over the colour, unless
  * opaque geometry stands nearer. Without an atmosphere it goes over unhazed.
+ *
+ * @example
+ * ```ts
+ * import { TranslucentCompositeNode, TranslucentPassNode } from '@earthkit/globe/nodes'
+ * import type { Atmosphere } from '@earthkit/globe'
+ * import type { Node, PerspectiveCamera, Scene } from 'three/webgpu'
+ *
+ * declare const scene: Scene
+ * declare const camera: PerspectiveCamera
+ * declare const atmosphere: Atmosphere
+ * declare const color: Node<'vec4'>
+ * declare const depth: Node<'float'>
+ *
+ * const pass = new TranslucentPassNode(scene, camera)
+ * const composite = new TranslucentCompositeNode(
+ *   color,
+ *   depth,
+ *   pass.getTextureNode('output') as unknown as Node<'vec4'>,
+ *   pass.getTextureNode('depth') as unknown as Node<'float'>,
+ *   camera,
+ *   atmosphere,
+ * )
+ * ```
  */
 export class TranslucentCompositeNode extends Node {
   static get type(): string {

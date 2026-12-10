@@ -12,6 +12,9 @@
     "promise",
     "vitest"
   ],
+  // eslint-plugin-jsdoc's require-jsdoc and require-example, which oxlint's own jsdoc plugin lacks. jsPlugins is alpha: the
+  // version is pinned in package.json. The alias differs from "jsdoc" because that name is oxlint's built-in plugin.
+  "jsPlugins": [{ "name": "jsdoc-js", "specifier": "eslint-plugin-jsdoc" }],
   "categories": {
     "correctness": "error",
     "suspicious": "error",
@@ -213,6 +216,109 @@
       // The attribution list has no stable id to key on yet
       "files": ["packages/react-three-earth/src/react/AttributionControl.tsx"],
       "rules": { "react/no-array-index-key": "off" }
+    },
+    // Every export of these files has JSDoc, and every function, class and component an @example (`pnpm validate:examples`
+    // typechecks the fenced ones). An export outside the package's entry points says `@internal` instead of an example.
+    // Each documentation PR adds its package's files here: the files an entry point exports from, as the reference lists.
+    {
+      "files": [
+        "packages/react-three-earth/src/atmosphere/AerialPerspectiveVolume.ts",
+        "packages/react-three-earth/src/atmosphere/AtmosphereContext.ts",
+        "packages/react-three-earth/src/atmosphere/AtmosphereIlluminance.ts",
+        "packages/react-three-earth/src/atmosphere/AtmosphereLight.ts",
+        "packages/react-three-earth/src/atmosphere/AtmosphereModel.ts",
+        "packages/react-three-earth/src/atmosphere/AtmosphereParameters.ts",
+        "packages/react-three-earth/src/atmosphere/AtmosphereTextureCache.ts",
+        "packages/react-three-earth/src/atmosphere/AtmosphereTextureFile.ts",
+        "packages/react-three-earth/src/atmosphere/AtmosphereTextures.ts",
+        "packages/react-three-earth/src/atmosphere/GenerationPacer.ts",
+        "packages/react-three-earth/src/atmosphere/HeightFog.ts",
+        "packages/react-three-earth/src/atmosphere/NightSky.ts",
+        "packages/react-three-earth/src/atmosphere/SkyLayerMap.ts",
+        "packages/react-three-earth/src/atmosphere/StandInSky.ts",
+        "packages/react-three-earth/src/atmosphere/SunShadowMap.ts",
+        "packages/react-three-earth/src/atmosphere/air.ts",
+        "packages/react-three-earth/src/atmosphere/ephemeris.ts",
+        "packages/react-three-earth/src/atmosphere/refraction.ts",
+        "packages/react-three-earth/src/atmosphere/standardAtmosphere.ts",
+        "packages/react-three-earth/src/core/EarthRenderPipeline.ts",
+        "packages/react-three-earth/src/core/TranslucentPass.ts",
+        "packages/react-three-earth/src/core/backgroundCompilation.ts",
+        "packages/react-three-earth/src/core/featureFilter.ts",
+        "packages/react-three-earth/src/core/geodesy.ts",
+        "packages/react-three-earth/src/core/projection.ts",
+        "packages/react-three-earth/src/core/renderer.ts",
+        "packages/react-three-earth/src/core/sceneNodes.ts",
+        "packages/react-three-earth/src/core/screenNodes.ts",
+        "packages/react-three-earth/src/core/zoom.ts",
+        "packages/react-three-earth/src/tiles/EarthTilesRenderer.ts",
+        "packages/react-three-earth/src/tiles/FlatMapPlugin.ts",
+        "packages/react-three-earth/src/tiles/ImageOverlayPlugin.ts",
+        "packages/react-three-earth/src/tiles/QuantizedMeshVersionPlugin.ts",
+        "packages/react-three-earth/src/tiles/RasterDemTerrainPlugin.ts",
+        "packages/react-three-earth/src/tiles/TileMaterialReplacementPlugin.ts",
+        "packages/react-three-earth/src/tiles/TilesFadePlugin.ts",
+        "packages/react-three-earth/src/tiles/dem/DemMeshBuilder.ts",
+        "packages/react-three-earth/src/tiles/imagery/DrapedLayerOverlay.ts",
+        "packages/react-three-earth/src/tiles/imagery/GeoreferencedImageOverlay.ts",
+        "packages/react-three-earth/src/tiles/imagery/ImageryCompositor.ts",
+        "packages/react-three-earth/src/tiles/imagery/ImageryStatistics.ts",
+        "packages/react-three-earth/src/tiles/imagery/XYZImageryOverlay.ts",
+        "packages/react-three-earth/src/tiles/terrainSurface.ts",
+        "packages/react-three-earth/src/tiles/terrainWaterMask.ts",
+        "packages/react-three-earth/src/vector/GeoJsonSource.ts",
+        "packages/react-three-earth/src/vector/MapStyle.ts",
+        "packages/react-three-earth/src/vector/MapStyleBackend.ts",
+        "packages/react-three-earth/src/vector/MapStyleOverlay.ts",
+        "packages/react-three-earth/src/vector/StyleLayer.ts",
+        "packages/react-three-earth/src/vector/styleImageInput.ts",
+        "packages/react-three-earth/src/vector/styleTypes.ts",
+        "packages/react-three-earth/src/vector/worker/featureState.ts",
+        "packages/react-three-earth/src/vector/worker/geoJsonData.ts",
+        "packages/react-three-earth/src/vector/worker/styleDocument.ts",
+        "packages/react-three-earth/src/vector/worker/types.ts",
+        "packages/react-three-earth/src/view/webMercator.ts"
+      ],
+      "rules": {
+        "jsdoc-js/require-jsdoc": [
+          "error",
+          {
+            "contexts": [
+              "ExportNamedDeclaration > FunctionDeclaration",
+              "ExportNamedDeclaration > ClassDeclaration",
+              "ExportNamedDeclaration > VariableDeclaration",
+              "ExportNamedDeclaration > TSInterfaceDeclaration",
+              "ExportNamedDeclaration > TSTypeAliasDeclaration",
+              "ExportNamedDeclaration > TSEnumDeclaration"
+            ],
+            "require": { "FunctionDeclaration": false }
+          }
+        ],
+        "jsdoc-js/require-example": [
+          "error",
+          {
+            "checkConstructors": false,
+            "checkGetters": false,
+            "checkSetters": false,
+            "exemptedBy": ["internal"],
+            "contexts": [
+              "ExportNamedDeclaration > FunctionDeclaration",
+              "ExportNamedDeclaration > ClassDeclaration",
+              "ExportNamedDeclaration > VariableDeclaration > VariableDeclarator > ArrowFunctionExpression",
+              "ExportNamedDeclaration > VariableDeclaration > VariableDeclarator > FunctionExpression"
+            ]
+          }
+        ],
+        "jsdoc-js/check-param-names": ["error", { "disableMissingParamChecks": true }],
+        "jsdoc-js/check-tag-names": ["error", { "definedTags": ["internal"] }],
+        "jsdoc/check-access": "error",
+        "jsdoc/empty-tags": "error",
+        "jsdoc/no-bad-blocks": "error",
+        "jsdoc/no-blank-blocks": "error",
+        "jsdoc/require-asterisk-prefix": "error",
+        "jsdoc/require-param-name": "error",
+        "jsdoc/require-param-description": "error"
+      }
     },
     // Today's offenders of max-lines. This list only shrinks: split a file, then delete its line. Never add one.
     {

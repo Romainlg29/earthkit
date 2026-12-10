@@ -42,6 +42,18 @@ const smoothstep = (edge0: number, edge1: number, value: number): number => {
  * - Sunlight: the transmittance from the point to the sun is integrated here, in double precision, exactly
  *   as the GPU precomputes its lookup texture, so it is available at once.
  * - Skylight: read from the GPU's irradiance lookup texture (4 KB) once it is generated (`readBack`).
+ *
+ * @example
+ * ```ts
+ * import { AtmosphereIlluminance, AtmosphereParameters } from '@earthkit/globe/atmosphere'
+ * import { Vector3 } from 'three'
+ *
+ * const illuminance = new AtmosphereIlluminance(AtmosphereParameters.create())
+ * const point = new Vector3(0, 0, 6_356_752)
+ * const sunDirection = new Vector3(0, 0, 1)
+ * // Scaled luminance: divide by `parameters.getLuminanceScale()` for lux.
+ * const { sun, sky, skyAvailable } = illuminance.getSunAndSkyIlluminance(point, sunDirection)
+ * ```
  */
 export class AtmosphereIlluminance {
   readonly parameters: AtmosphereParameters

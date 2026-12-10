@@ -7,6 +7,17 @@ import { MeshStandardNodeMaterial } from 'three/webgpu'
 import { BackgroundCompilationGroup, compileInBackground, compilesInBackground } from '../core/backgroundCompilation.js'
 import { attachTerrainShadings, type TerrainShadingSet } from './terrainMaterialSlots.js'
 
+/**
+ * Makes the node material of one terrain tile.
+ *
+ * @example
+ * ```ts
+ * import type { MaterialFactory } from '@earthkit/globe/tiles'
+ * import { MeshStandardNodeMaterial } from 'three/webgpu'
+ *
+ * const createMaterial: MaterialFactory = () => new MeshStandardNodeMaterial({ roughness: 1, metalness: 0 })
+ * ```
+ */
 export type MaterialFactory = () => Material
 
 // Roughness as a constant node: the atmosphere's light leaves the sky's mirror reflection (and the clouds' lookup in it)
@@ -22,6 +33,17 @@ const defaultMaterialFactory: MaterialFactory = () => {
 /**
  * Replaces every tile's material with a node material, keeping its `map`. Loaders such as the
  * quantized-mesh one create classic materials; node materials are what TSL slots hang on.
+ *
+ * @example
+ * ```ts
+ * import { EarthTilesRenderer, TileMaterialReplacementPlugin } from '@earthkit/globe/tiles'
+ * import { MeshStandardNodeMaterial } from 'three/webgpu'
+ *
+ * declare const tiles: EarthTilesRenderer
+ *
+ * // Every tile gets a node material of this kind; its `map` (the loader's texture) is kept.
+ * tiles.registerPlugin(new TileMaterialReplacementPlugin(() => new MeshStandardNodeMaterial({ roughness: 1, metalness: 0 })))
+ * ```
  */
 export class TileMaterialReplacementPlugin {
   readonly name = 'TILE_MATERIAL_REPLACEMENT_PLUGIN'

@@ -5,6 +5,19 @@
  * milliseconds one weight unit takes from measured batches and plans the next batch to fit the budget.
  *
  * Pure bookkeeping, no GPU access: `AtmosphereTextures` measures the batches (see `GpuIdleWaiter`).
+ *
+ * @example
+ * ```ts
+ * import { GenerationPacer } from '@earthkit/globe/atmosphere'
+ *
+ * const pacer = new GenerationPacer(4) // a 4 ms GPU budget per frame
+ * const weights = [1, 1, 8, 8, 64]
+ * let next = 0
+ * const count = pacer.plan(weights, next)
+ * // ...submit `count` passes, measure the GPU time they took...
+ * pacer.observe(weights.slice(next, next + count).reduce((sum, weight) => sum + weight, 0), 2.5)
+ * next += count
+ * ```
  */
 export class GenerationPacer {
   /** GPU time to spend per frame, in milliseconds. */

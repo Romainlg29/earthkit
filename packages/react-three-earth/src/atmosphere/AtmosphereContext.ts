@@ -28,6 +28,17 @@ import type { StandInSky } from './StandInSky.js'
  * @param ellipsoidRadiiMeters Semi-axes of the ellipsoid (x, y, z).
  * @param bottomRadiusMeters Radius of the model's ground sphere.
  * @returns The position in the model's frame, in metres.
+ *
+ * @example
+ * ```ts
+ * import { correctPositionForEllipsoid } from '@earthkit/globe/atmosphere'
+ * import { Vector3 } from 'three'
+ *
+ * const ellipsoidRadiiMeters = new Vector3(6_378_137, 6_378_137, 6_356_752.314245)
+ * const cameraEcef = new Vector3(0, 0, 6_356_752.314245 + 1000)
+ * // The same point in the model's spherical planet, whose ground radius is 6,360 km.
+ * const inModel = correctPositionForEllipsoid(cameraEcef, ellipsoidRadiiMeters, 6_360_000)
+ * ```
  */
 export const correctPositionForEllipsoid = (
   positionMeters: Vector3,
@@ -52,6 +63,16 @@ const radialScratch = /*#__PURE__*/ new Vector3()
  * The rotation taking the ellipsoid's normal at a position to the position's radial direction: applied to
  * world directions (view rays, the sun), it makes them consistent with `correctPositionForEllipsoid` there,
  * so the model's horizon and sun elevation match the ellipsoid's as seen from that position.
+ *
+ * @example
+ * ```ts
+ * import { getEllipsoidToAtmosphereRotation } from '@earthkit/globe/atmosphere'
+ * import { Vector3 } from 'three'
+ *
+ * const ellipsoidRadiiMeters = new Vector3(6_378_137, 6_378_137, 6_356_752.314245)
+ * const rotation = getEllipsoidToAtmosphereRotation(new Vector3(4_500_000, 0, 4_500_000), ellipsoidRadiiMeters)
+ * const sunInModel = new Vector3(0, 0, 1).applyQuaternion(rotation)
+ * ```
  */
 export const getEllipsoidToAtmosphereRotation = (positionMeters: Vector3, ellipsoidRadiiMeters: Vector3, target = new Quaternion()): Quaternion => {
   if (positionMeters.lengthSq() === 0) return target.identity()
@@ -81,6 +102,20 @@ export interface SunAndSkyIlluminanceNodes {
   moon: Node<'vec3'>
 }
 
+/**
+ * Options of `AtmosphereContext.getSunAndSkyIlluminance`.
+ *
+ * @example
+ * ```ts
+ * import type { AtmosphereContext } from '@earthkit/globe/atmosphere'
+ * import { vec3 } from 'three/tsl'
+ *
+ * declare const context: AtmosphereContext
+ *
+ * // Above the clouds, the overcast does not dim the light.
+ * const light = context.getSunAndSkyIlluminance(vec3(0, 0, 6360), undefined, { overcast: false })
+ * ```
+ */
 export interface SunAndSkyIlluminanceOptions {
   /**
    * Whether an overcast (`AtmosphereContext.sunOcclusion`) dims the skylight and the moonlight. Default: true. Pass false
@@ -111,6 +146,14 @@ export const OVERCAST_DIFFUSE_TRANSMITTANCE = 0.25
  * @param sky Skylight on the surface under a clear sky.
  * @param sunOnHorizontal Sunlight on a horizontal surface (the sun's illuminance times the cosine of its zenith angle).
  * @param skyFactor Share of the sky the surface sees: 1 facing up, (1 + normal·up) / 2 in general.
+ *
+ * @example
+ * ```ts
+ * import { getOvercastSkyIlluminance } from '@earthkit/globe/atmosphere'
+ *
+ * // A surface facing up under a complete overcast: skylight is the deck's diffuse light.
+ * const underOvercast = getOvercastSkyIlluminance(20_000, 60_000, 1, 1)
+ * ```
  */
 export const getOvercastSkyIlluminance = (sky: number, sunOnHorizontal: number, skyFactor: number, sunOcclusion: number): number => {
   const overcast = (sky + sunOnHorizontal * skyFactor) * OVERCAST_DIFFUSE_TRANSMITTANCE
@@ -134,6 +177,17 @@ const matrixScratch = /*#__PURE__*/ new Matrix4()
  * Positions reach the shaders as camera-relative offsets (exact under `renderer.highPrecision`) added to
  * the camera's ECEF position in kilometres, computed in double precision on the CPU. At Earth's radius a
  * float32 kilometre value resolves 0.5 m, which is plenty for atmospheric lookups.
+ *
+ * @example
+ * ```ts
+ * import { AtmosphereContext, AtmosphereParameters } from '@earthkit/globe/atmosphere'
+ * import { vec3 } from 'three/tsl'
+ *
+ * const context = new AtmosphereContext(AtmosphereParameters.create())
+ * // Sunlight and skylight at a point (kilometres from the planet's centre, ECEF), as shader nodes.
+ * const { sun, sky } = context.getSunAndSkyIlluminance(vec3(0, 0, 6360))
+ * context.dispose()
+ * ```
  */
 export class AtmosphereContext {
   readonly model: AtmosphereModel

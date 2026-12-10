@@ -4,6 +4,18 @@ import type { DemUnpackFactors } from '../../vector/raster/rasterTiles.js'
 /**
  * Starts the terrain worker shipped with the library. Bundlers that do not follow
  * `new Worker(new URL(…, import.meta.url))` can pass their own factory as `createWorker`.
+ *
+ * @example
+ * ```ts
+ * import { createRasterDemWorker, RasterDemTerrainPlugin } from '@earthkit/globe/tiles'
+ *
+ * // A bundler that does not follow `new Worker(new URL(...))` can pass its own factory instead.
+ * const plugin = new RasterDemTerrainPlugin({
+ *   url: 'https://example.com/terrarium/{z}/{x}/{y}.png',
+ *   factors: { red: 256, green: 1, blue: 1 / 256, baseShift: 32768 },
+ *   createWorker: createRasterDemWorker,
+ * })
+ * ```
  */
 export const createRasterDemWorker = (): Worker => {
   // The build rewrites this path to the bundled worker (dist/terrain-worker.js).
@@ -22,6 +34,8 @@ interface Pending {
 /**
  * Builds terrain meshes from raster-dem tiles: in a worker, or on the main thread when `createWorker` is null (or the
  * worker cannot start). One builder per terrain; `dispose` ends its worker.
+ *
+ * @internal
  */
 export class DemMeshBuilder {
   protected worker: Worker | null = null

@@ -78,6 +78,14 @@ export interface StandardAir {
  *
  * @param altitudeMeters Height above sea level (taken as the ellipsoid; the geoid is ignored).
  * @param temperatureOffsetKelvin How much warmer the day is than the standard one, at every altitude.
+ *
+ * @example
+ * ```ts
+ * import { getStandardAir } from '@earthkit/globe/atmosphere'
+ *
+ * const air = getStandardAir(5000) // about 255.7 K and 54 kPa
+ * const warmDay = getStandardAir(5000, 15) // 15 K warmer, so thinner at the same pressure
+ * ```
  */
 export const getStandardAir = (altitudeMeters: number, temperatureOffsetKelvin = 0, target: Partial<StandardAir> = {}): StandardAir => {
   const height = Math.max(altitudeMeters, 0)

@@ -21,6 +21,20 @@ import type { SkyLayerMap } from './SkyLayerMap.js'
  * renderer-wide `renderer.library.addLight()` is deprecated).
  *
  * Until the lookup textures are generated it lights with plain, unattenuated sunlight and a little ambient.
+ *
+ * @example
+ * ```ts
+ * import { AtmosphereLight } from '@earthkit/globe/atmosphere'
+ * import { AtmosphereLightNode } from '@earthkit/globe/nodes'
+ * import type { Atmosphere } from '@earthkit/globe'
+ *
+ * declare const atmosphere: Atmosphere
+ *
+ * // Registered by AtmosphereLight itself: any node material this light shades builds the node.
+ * const light = new AtmosphereLight(atmosphere.context)
+ * const nodeClass: typeof AtmosphereLightNode = AtmosphereLightNode
+ * const registered = light.atmosphere === atmosphere.context && nodeClass.type === 'AtmosphereLightNode'
+ * ```
  */
 export class AtmosphereLightNode extends AnalyticLightNode<AtmosphereLight> {
   static get type(): string {
@@ -92,6 +106,8 @@ const SKY_REFLECTION_MAXIMUM_ROUGHNESS = 0.6
  * Whether a material's roughness is a constant node (`roughnessNode = float(1)`) at or above
  * `SKY_REFLECTION_MAXIMUM_ROUGHNESS`, so its shader can leave the mirror reflection out. A `roughness` property or a
  * computed node may change without a rebuild, so it keeps the branch.
+ *
+ * @internal
  */
 export const isMatte = (material: unknown): boolean => {
   const node = (material as { roughnessNode?: { isConstNode?: boolean; value?: unknown } | null } | null)?.roughnessNode
@@ -140,6 +156,8 @@ const SKY_LAYER_LOWEST_ELEVATION_SINE = -0.05
  *
  * @param positionKilometers The point, ECEF, kilometres.
  * @param direction Unit, ECEF (world) axes.
+ *
+ * @internal
  */
 export const skyThroughLayers = (sky: Node<'vec3'>, skyLayerMap: SkyLayerMap | null, positionKilometers: Node<'vec3'>, direction: Node<'vec3'>): Node<'vec3'> => {
   if (skyLayerMap === null) return sky
@@ -157,6 +175,19 @@ export const skyThroughLayers = (sky: Node<'vec3'>, skyLayerMap: SkyLayerMap | n
  * The sun, as a light that physically based node materials understand. Its colour and intensity scale
  * the physical result (leave them at white and 1). It points itself: `Atmosphere.update` moves it.
  * It casts no shadows: `castShadow` stays false (setting it warns), since its shading ignores shadow maps.
+ *
+ * @example
+ * ```ts
+ * import { AtmosphereLight } from '@earthkit/globe/atmosphere'
+ * import type { Atmosphere, Earth } from '@earthkit/globe'
+ *
+ * declare const earth: Earth
+ * declare const atmosphere: Atmosphere
+ *
+ * // An <Atmosphere> already adds its own light (`atmosphere.light`); build one for a second scene lit by the same sky.
+ * const light = new AtmosphereLight(atmosphere.context)
+ * earth.add(light)
+ * ```
  */
 export class AtmosphereLight extends DirectionalLight {
   static {

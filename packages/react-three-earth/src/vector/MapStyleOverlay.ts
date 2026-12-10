@@ -54,6 +54,16 @@ import {
   type TileRequest,
 } from './worker/types.js'
 
+/**
+ * Options of `MapStyleOverlay`: the style, its worker, and how labels and buildings are drawn.
+ *
+ * @example
+ * ```ts
+ * import type { MapStyleOverlayOptions } from '@earthkit/globe/vector'
+ *
+ * const options: MapStyleOverlayOptions = { style: 'https://example.com/style.json', opacity: 0.9, symbols: 'screen', extrusions: '3d' }
+ * ```
+ */
 export interface MapStyleOverlayOptions {
   /** A style URL, the style document itself, or a `MapStyle` shared with other overlays (`MapStyleSource` passes its own). */
   style: string | StyleSpecification | MapStyle
@@ -202,6 +212,23 @@ interface PlacedMesh {
  *
  * Extends 3DTilesRenderer's `XYZTilesOverlay` only for its Web Mercator tiling; its image source is never
  * fetched from.
+ *
+ * @example
+ * ```ts
+ * import { MapStyleOverlay } from '@earthkit/globe/vector'
+ * import type { ImageOverlayPlugin } from '@earthkit/globe/tiles'
+ *
+ * declare const overlays: ImageOverlayPlugin
+ *
+ * // What <MapStyleSource> builds: the style's layers drawn onto the terrain, with labels and buildings.
+ * const overlay = new MapStyleOverlay({
+ *   style: 'https://example.com/style.json',
+ *   symbols: 'screen',
+ *   extrusions: '3d',
+ *   onLoad: summary => console.info(summary),
+ * })
+ * overlays.addOverlay(overlay)
+ * ```
  */
 export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverlay, ScreenSymbolsHost, ExtrusionsHost {
   /** Set by `ImageOverlayPlugin` when the overlay is added to it. */
@@ -1604,6 +1631,11 @@ const parseRegionKey = (key: string): { range: number[]; level: number } => {
   return { range: values.slice(0, 4), level: values[4] ?? 0 }
 }
 
+/**
+ * The key of one processed tile's bucket in the worker's retained cache.
+ *
+ * @internal
+ */
 export const bucketKey = (request: TileRequest): string => {
   const { sourceId, x, y, z, zoom } = request
   if (request.symbols === true) return symbolTileKey(request)
@@ -1631,6 +1663,8 @@ const abortable = <T>(promise: Promise<T>, signal: AbortSignal): Promise<T> => {
 /**
  * The tiles over bounds at a zoom (default: the source's maximum), clamped to the source's range once it is known:
  * checks the arguments now, so a wrong query throws before waiting for the style.
+ *
+ * @internal
  */
 export const sourceQueryTiles = (bounds: GeographicBounds, zoom: number | undefined): (minimumZoom: number, maximumZoom: number) => Array<{ x: number; y: number; z: number }> => {
   for (const [name, value] of Object.entries(bounds)) {

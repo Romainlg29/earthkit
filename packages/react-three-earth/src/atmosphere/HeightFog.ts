@@ -50,6 +50,15 @@ const FOG_SEGMENTS = 8
  * Its settings are uniforms: change them at any time, nothing is recompiled. Off (visibility Infinity) by default, when it
  * costs one branch per pixel. On, it adds a few dozen operations and two lookups per pixel, also when the haze comes from
  * the aerial-perspective volume.
+ *
+ * @example
+ * ```ts
+ * import { HeightFog } from '@earthkit/globe/atmosphere'
+ *
+ * const fog = new HeightFog({ visibilityMeters: 800, altitudeMeters: 40, scaleHeightMeters: 150 })
+ * // Uniforms: change them at any time, nothing recompiles.
+ * fog.set({ visibilityMeters: Infinity }) // off
+ * ```
  */
 export class HeightFog {
   /** Extinction at `altitudeKilometers`, per kilometre: 0 turns the fog off. */

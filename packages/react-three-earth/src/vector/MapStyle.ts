@@ -28,6 +28,16 @@ export interface ProtocolRequest {
  */
 export type ProtocolLoader = (request: ProtocolRequest) => Promise<ArrayBuffer | Uint8Array | null>
 
+/**
+ * Options of `MapStyle`: the style, and how its resources are requested.
+ *
+ * @example
+ * ```ts
+ * import type { MapStyleOptions } from '@earthkit/globe/vector'
+ *
+ * const options: MapStyleOptions = { style: 'https://example.com/style.json', requestHeaders: { Authorization: 'Bearer token' } }
+ * ```
+ */
 export interface MapStyleOptions {
   /** A style URL, or the style document itself. */
   style: string | StyleSpecification
@@ -57,6 +67,11 @@ export type MapStyleChange =
   /** The style changed in a way commands cannot express (new glyphs, sprite, base URL): start again from a snapshot. */
   | { type: 'reload' }
 
+/**
+ * One style change with its position in the stream, for a renderer that subscribes.
+ *
+ * @internal
+ */
 export interface SequencedStyleChange {
   /** Increases by one per change; compare with `sequence` at the time of a `snapshot`. */
   sequence: number
@@ -125,6 +140,20 @@ const sameValue = (a: unknown, b: unknown): boolean => {
 /** Root properties MapLibre's style diff sets with commands the renderer skips (`IGNORED_COMMANDS`). */
 const ROOT_PROPERTIES = ['center', 'centerAltitude', 'zoom', 'bearing', 'pitch', 'roll', 'transition', 'light', 'terrain', 'sky', 'projection'] as const
 
+/**
+ * A MapLibre style document the app can read and change at run time, shared by every overlay that draws it: layers, sources, paint and layout properties, filters and feature state.
+ *
+ * @example
+ * ```ts
+ * import { MapStyle } from '@earthkit/globe/vector'
+ *
+ * const style = new MapStyle({ style: 'https://example.com/style.json' })
+ * await style.load()
+ * style.setPaintProperty('water', 'fill-color', '#2a6fb0')
+ * style.setLayerVisibility('labels', false)
+ * const layerIds = style.getLayerIds()
+ * ```
+ */
 export class MapStyle extends EventDispatcher<MapStyleEventMap> {
   /** The style as it is now; null until it has loaded. */
   protected document: StyleDocument | null = null

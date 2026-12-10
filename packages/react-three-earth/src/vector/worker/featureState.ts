@@ -13,12 +13,26 @@ export interface FeatureIdentifier {
 
 const SEPARATOR = '\u001f'
 
-/** One string per feature. Ids compare as strings, as in MapLibre (`1` and `'1'` are the same feature). */
+/**
+ * One string per feature. Ids compare as strings, as in MapLibre (`1` and `'1'` are the same feature).
+ *
+ * @example
+ * ```ts
+ * import { featureKey } from '@earthkit/globe/vector'
+ *
+ * // The same key `queryRenderedFeatures` results carry and feature state is stored under.
+ * const key = featureKey('base', 'buildings', 42)
+ * ```
+ */
 export const featureKey = (source: string, sourceLayer: string | undefined, id: string | number): string => {
   return `${source}${SEPARATOR}${sourceLayer ?? ''}${SEPARATOR}${String(id)}`
 }
 
-/** The source and source layer of a key made by `featureKey`. */
+/**
+ * The source and source layer of a key made by `featureKey`.
+ *
+ * @internal
+ */
 export const parseFeatureKey = (key: string): { source: string; sourceLayer: string; id: string } => {
   const [source = '', sourceLayer = '', ...id] = key.split(SEPARATOR)
   return { source, sourceLayer, id: id.join(SEPARATOR) }
@@ -41,6 +55,8 @@ interface Slot {
  * Slots live as long as the table: their number is bounded by the features of state-dependent layers seen this
  * session. Past `MAXIMUM_TABLE_ROWS` × 1024 slots, `allocate` answers 0 and the tile bakes the colour instead
  * (the caller then processes the tile again on a state change).
+ *
+ * @internal
  */
 export class FeatureColorTable {
   readonly width = MAXIMUM_TABLE_WIDTH

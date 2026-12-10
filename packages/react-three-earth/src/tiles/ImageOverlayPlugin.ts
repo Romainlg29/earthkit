@@ -41,11 +41,17 @@ interface ImageOverlay {
   screenClipPlane?: Vector3
 }
 
+/**
+ * The textures and layers that a terrain material's imagery nodes read: one slot per overlay.
+ */
 export interface OverlayParams {
   layerMaps: { value: Array<Texture | null> }
   layerInfo: { value: ImageOverlay[] }
 }
 
+/**
+ * Options of `ImageOverlayPlugin`: its overlays, tile texture size and composition budget.
+ */
 export interface ImageOverlayPluginOptions {
   /** Overlays to start with. More can be added with `addOverlay`. Default: none. */
   overlays?: object[]
@@ -94,6 +100,18 @@ const terrainFullError = (what: string): Error => {
  *
  * Relies on the base class's `_wrapMaterials`, `_updateLayers`, `_initTileSceneOverlayInfo`,
  * `expandVirtualChildren` and `meshParams` internals: pinned to 3d-tiles-renderer 0.5.x.
+ *
+ * @example
+ * ```ts
+ * import { EarthTilesRenderer, ImageOverlayPlugin, XYZImageryOverlay } from '@earthkit/globe/tiles'
+ *
+ * declare const tiles: EarthTilesRenderer
+ *
+ * // Imagery drawn over terrain tiles, composed on the GPU; Terrain registers one and `<Imagery>` fills it.
+ * const overlays = new ImageOverlayPlugin({ resolutionPixels: 256, compositionBudgetMilliseconds: 2 })
+ * tiles.registerPlugin(overlays)
+ * overlays.addOverlay(new XYZImageryOverlay({ url: 'https://example.com/imagery/{z}/{x}/{y}.png', levels: 18, projection: 'EPSG:3857' }))
+ * ```
  */
 export class ImageOverlayPlugin extends ImageOverlayPluginBase implements OverlayShaderLayers {
   declare meshParams: WeakMap<Object3D, OverlayParams>
@@ -401,6 +419,8 @@ const isPackedView = (attribute: unknown, packed: PackedLayers | undefined): boo
  * The layer UVs share one vertex buffer (an interleaved one), whatever the layer count: WebGPU draws with 8 vertex buffers
  * at most and the terrain's own attributes take 6, so one buffer per layer would leave room for 2 layers only (the draw
  * fails with a third). Repacks only when a slot's attribute changed.
+ *
+ * @internal
  */
 export const padLayerAttributes = (geometry: BufferGeometry, layerCount: number): void => {
   if (layerCount === 0) return
@@ -449,6 +469,8 @@ const setPackedViews = (geometry: BufferGeometry, packed: PackedLayers, layerCou
 /**
  * Puts back the attributes the packed layer UVs were copied from (`padLayerAttributes`), so upstream finds its own and
  * leaves the geometry's buffers alone; the next `padLayerAttributes` packs again, copying only if a slot changed.
+ *
+ * @internal
  */
 export const unpackLayerAttributes = (geometry: BufferGeometry): void => {
   const packed = packedLayers.get(geometry)

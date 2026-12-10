@@ -71,6 +71,16 @@ export const HAZE_PARAMETERS = ['mieScatteringPerMeter', 'mieExtinctionPerMeter'
  * TSL building blocks of the Bruneton 2017 model, specialised for one set of parameters: compiled in as constants,
  * except the haze's (`HAZE_PARAMETERS`), read from uniforms (`updateHaze`). Used both to generate the lookup textures
  * and to read them at runtime.
+ *
+ * @example
+ * ```ts
+ * import { AtmosphereModel, AtmosphereParameters } from '@earthkit/globe/atmosphere'
+ * import { float } from 'three/tsl'
+ *
+ * const model = new AtmosphereModel(AtmosphereParameters.create())
+ * // A TSL node: the relative density of air molecules 8 km up.
+ * const density = model.rayleighDensity(float(8))
+ * ```
  */
 export class AtmosphereModel {
   readonly parameters: AtmosphereParameters

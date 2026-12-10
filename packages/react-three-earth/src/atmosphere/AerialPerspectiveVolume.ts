@@ -7,6 +7,9 @@ import type { AerialPerspectiveNodes, AtmosphereCameraNodes, AtmosphereContext }
 
 /** Cells across and down the screen, and depth slices. Hillaire 2020 uses 32 × 32 × 32. */
 export const AERIAL_PERSPECTIVE_VOLUME_CELLS = 32
+/**
+ * Depth slices of an `AerialPerspectiveVolume`, spaced quadratically out to `AERIAL_PERSPECTIVE_VOLUME_RANGE_KILOMETERS`.
+ */
 export const AERIAL_PERSPECTIVE_VOLUME_SLICES = 32
 /** Distance of the farthest slice, in kilometres. Points farther away get the exact lookup. */
 export const AERIAL_PERSPECTIVE_VOLUME_RANGE_KILOMETERS = 256
@@ -26,6 +29,23 @@ const AerialPerspectiveStruct = /*#__PURE__*/ struct({ radiance: 'vec3', transmi
  * two outputs, so WebGL2 and WebGPU fill and read it the same way. It is refilled once per frame for the camera
  * (`update`), from `AtmosphereContext.getAerialPerspective`, so the model, the ellipsoid mapping and the sun are the
  * same as the exact path's. Only perspective cameras.
+ *
+ * @example
+ * ```ts
+ * import { AerialPerspectiveVolume } from '@earthkit/globe/atmosphere'
+ * import type { Atmosphere } from '@earthkit/globe'
+ * import type { PerspectiveCamera } from 'three'
+ * import type { WebGPURenderer } from 'three/webgpu'
+ *
+ * declare const atmosphere: Atmosphere
+ * declare const renderer: WebGPURenderer
+ * declare const camera: PerspectiveCamera
+ *
+ * const volume = new AerialPerspectiveVolume(atmosphere.context, camera)
+ * // Each frame, before the scene draws: refill the grid for this camera.
+ * volume.update(renderer, 1)
+ * volume.dispose()
+ * ```
  */
 export class AerialPerspectiveVolume {
   readonly context: AtmosphereContext

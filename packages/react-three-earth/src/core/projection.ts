@@ -24,6 +24,18 @@ const closestPoint = new Vector3()
  * beyond the horizon. Exact for points on the ellipsoid, conservative for points above it. Terrain is not
  * taken into account. From Cesium's ellipsoidal occluder: in a frame where the ellipsoid is the unit sphere,
  * a point is hidden when it is behind the horizon plane and inside the cone that the sphere casts.
+ *
+ * @example
+ * ```ts
+ * import { isOccludedByEllipsoid } from '@earthkit/globe/geodesy'
+ *
+ * import { Vector3 } from 'three'
+ *
+ * // Hide a marker on the far side of the Earth.
+ * const camera = new Vector3(6_378_137 + 1_000_000, 0, 0)
+ * const marker = new Vector3(-6_378_137, 0, 0)
+ * const hidden = isOccludedByEllipsoid(camera, marker) // true
+ * ```
  */
 export const isOccludedByEllipsoid = (cameraPosition: Vector3, point: Vector3): boolean => {
   const radius = WGS84_ELLIPSOID.radius
@@ -40,6 +52,8 @@ export const isOccludedByEllipsoid = (cameraPosition: Vector3, point: Vector3): 
  * The ellipsoid point where `ray` meets the WGS84 ellipsoid, or, when it misses, the surface point under
  * the ray's closest approach to the Earth: about where the ray grazes the horizon. Returns null only when
  * the ray points away from the Earth.
+ *
+ * @internal
  */
 export const intersectEllipsoidOrHorizon = (ray: Ray, target: Vector3): { point: Vector3; hit: boolean } | null => {
   if (WGS84_ELLIPSOID.intersectRay(ray, target) !== null) return { point: target, hit: true }
@@ -58,6 +72,8 @@ const horizonAxisV = new Vector3()
  * A point of the WGS84 ellipsoid's outline as seen from `cameraPosition` (the horizon of a smooth Earth),
  * at `angleRadians` around it. Null when the camera is inside the ellipsoid. Exact: tangency survives the
  * scaling that turns the ellipsoid into the unit sphere, where the outline is a circle.
+ *
+ * @internal
  */
 export const ellipsoidHorizonPoint = (cameraPosition: Vector3, angleRadians: number, target: Vector3): Vector3 | null => {
   const radius = WGS84_ELLIPSOID.radius
@@ -82,6 +98,8 @@ export const ellipsoidHorizonPoint = (cameraPosition: Vector3, angleRadians: num
  * Heading (clockwise from north) and pitch (below the horizon, negative looks down) of a camera, in
  * radians, in a local frame. Looking steeply down or up, the heading comes from screen-up, so it stays
  * defined when looking straight down.
+ *
+ * @internal
  */
 export const headingAndPitch = (
   forward: Vector3,

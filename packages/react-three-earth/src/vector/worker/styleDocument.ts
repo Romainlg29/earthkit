@@ -28,7 +28,11 @@ export interface StyleDocument {
   [key: string]: unknown
 }
 
-/** A copy whose `layers` array, layers and `sources` map can be edited without touching the original. */
+/**
+ * A copy whose `layers` array, layers and `sources` map can be edited without touching the original.
+ *
+ * @internal
+ */
 export const copyStyleDocument = (style: unknown): StyleDocument => {
   const document = style as Partial<StyleDocument> | null
   if (typeof document !== 'object' || document === null || !Array.isArray(document.layers)) {
@@ -58,6 +62,8 @@ const withValue = <T extends object>(object: T | undefined, name: string, value:
  * duplicate id or a source still in use throws an error that states the fix, and leaves the document unchanged.
  * Expressions are not checked here: the worker compiles them, and reports those that fail.
  * Runtime `global-state` values (`setGlobalStateProperty`) are not part of the document: nothing changes.
+ *
+ * @internal
  */
 export const applyStyleCommand = (document: StyleDocument, command: StyleCommand): void => {
   const layers = document.layers

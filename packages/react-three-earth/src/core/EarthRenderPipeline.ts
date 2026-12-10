@@ -17,6 +17,21 @@ import { createFxaaEntry, dither } from './renderPipelineNodes.js'
 /** Edge antialiasing in the `display` stage. */
 export type EarthRenderPipelineAntialiasing = 'fxaa' | 'none'
 
+/**
+ * What an `EarthRenderPipeline` composites and how it finishes the image.
+ *
+ * @example
+ * ```ts
+ * import { EarthRenderPipeline, type EarthRenderPipelineOptions } from '@earthkit/globe/rendering'
+ * import type { Atmosphere, Earth } from '@earthkit/globe'
+ *
+ * declare const earth: Earth
+ * declare const atmosphere: Atmosphere
+ *
+ * const options: EarthRenderPipelineOptions = { atmosphere, antialiasing: 'fxaa', dithering: true }
+ * const pipeline = new EarthRenderPipeline(earth, options)
+ * ```
+ */
 export interface EarthRenderPipelineOptions {
   /**
    * The atmosphere composited in the `radiance` stage (aerial perspective and the sky). Null leaves the

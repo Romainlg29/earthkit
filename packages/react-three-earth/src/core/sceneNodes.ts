@@ -14,6 +14,18 @@ const WGS84_POLAR_RADIUS_METERS = 6_356_752.314245
  * Height of an ECEF position above the WGS84 ellipsoid, metres, on the CPU: along the radius, within a few metres of the
  * geodetic height near the ground and at flight altitudes. Cheap enough for every frame (a camera's height for an effect
  * that fades with it).
+ *
+ * @example
+ * ```ts
+ * import { getHeightAboveEllipsoidMeters } from '@earthkit/globe/nodes'
+ * import type { PerspectiveCamera } from 'three'
+ *
+ * declare const camera: PerspectiveCamera
+ *
+ * // The camera's world position is ECEF metres in an earth's scene.
+ * const heightMeters = getHeightAboveEllipsoidMeters(camera.position)
+ * const rainOpacity = Math.min(Math.max(1 - heightMeters / 3000, 0), 1)
+ * ```
  */
 export const getHeightAboveEllipsoidMeters = (positionMeters: Vector3): number => {
   const radius = positionMeters.length()
@@ -30,6 +42,21 @@ export const getHeightAboveEllipsoidMeters = (positionMeters: Vector3): number =
  * The east, north and up directions at an ECEF position, on the CPU: up along the WGS84 ellipsoid's normal, east around
  * the polar axis (any horizontal direction at a pole). For effects drawn in the axes around the camera (falling rain,
  * a wind). Writes into the three vectors given.
+ *
+ * @example
+ * ```ts
+ * import { getEastNorthUpAxes } from '@earthkit/globe/nodes'
+ * import { Vector3, type PerspectiveCamera } from 'three'
+ *
+ * declare const camera: PerspectiveCamera
+ *
+ * const east = new Vector3()
+ * const north = new Vector3()
+ * const up = new Vector3()
+ * getEastNorthUpAxes(camera.position, east, north, up)
+ * // A wind from the west blows along +east.
+ * const windDirection = east.clone().multiplyScalar(5)
+ * ```
  */
 export const getEastNorthUpAxes = (positionMeters: Vector3, east: Vector3, north: Vector3, up: Vector3): void => {
   const a2 = WGS84_EQUATORIAL_RADIUS_METERS * WGS84_EQUATORIAL_RADIUS_METERS
@@ -43,7 +70,21 @@ export const getEastNorthUpAxes = (positionMeters: Vector3, east: Vector3, north
   north.crossVectors(up, east)
 }
 
-/** The camera's position in an object's local frame, computed in 64-bit on the CPU. */
+/**
+ * The camera's position in an object's local frame, computed in 64-bit on the CPU.
+ *
+ * @example
+ * ```ts
+ * import { getLocalCameraPosition } from '@earthkit/globe/nodes'
+ * import { Vector3, type Mesh, type PerspectiveCamera } from 'three'
+ *
+ * declare const mesh: Mesh
+ * declare const camera: PerspectiveCamera
+ *
+ * const cameraInMeshFrame = new Vector3()
+ * getLocalCameraPosition(mesh, camera, cameraInMeshFrame)
+ * ```
+ */
 export const getLocalCameraPosition = (object: Object3D, camera: Camera, target = new Vector3()): Vector3 => {
   cameraWorld.setFromMatrixPosition(camera.matrixWorld)
   return target.copy(cameraWorld).applyMatrix4(inverseWorld.copy(object.matrixWorld).invert())
@@ -55,6 +96,21 @@ export const getLocalCameraPosition = (object: Object3D, camera: Camera, target 
  * a shader's 32-bit floats; this vector is small near the object, so a ray built from it and `positionLocal`
  * (`normalize(positionLocal.sub(cameraPosition))`) is exact anywhere on Earth. One node can be shared by every
  * object using the material.
+ *
+ * @example
+ * ```ts
+ * import { createLocalCameraPositionNode, getLocalCameraPosition } from '@earthkit/globe/nodes'
+ * import { positionLocal } from 'three/tsl'
+ * import type { Mesh, PerspectiveCamera } from 'three'
+ *
+ * declare const mesh: Mesh
+ * declare const camera: PerspectiveCamera
+ *
+ * const cameraPosition = createLocalCameraPositionNode()
+ * const rayDirection = positionLocal.sub(cameraPosition).normalize()
+ * // Each frame, before the mesh draws: the uniform holds the camera in the mesh's own frame.
+ * getLocalCameraPosition(mesh, camera, cameraPosition.value)
+ * ```
  */
 export const createLocalCameraPositionNode = (): UniformNode<'vec3', Vector3> => {
   const node = uniform(new Vector3())

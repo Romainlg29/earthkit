@@ -49,6 +49,17 @@ export type RayleighDensityProfile = 'standardAtmosphere' | 'exponential'
  * Create with `new AtmosphereParameters()` and assign fields, or `AtmosphereParameters.create({ ... })`.
  * Parameters are compiled into the shaders, except the haze (`HAZE_PARAMETERS`), which `Atmosphere.setParameters` changes
  * live. An `Atmosphere` keeps its own copy: changing these fields afterwards does nothing.
+ *
+ * @example
+ * ```ts
+ * import { AtmosphereParameters } from '@earthkit/globe/atmosphere'
+ *
+ * const earth = AtmosphereParameters.create()
+ * // A hazy day: 20 km visibility at the ground.
+ * const hazy = AtmosphereParameters.fromVisibility(20_000)
+ * // Urban haze absorbs light and greys the horizon.
+ * const city = AtmosphereParameters.fromAerosol('urban')
+ * ```
  */
 export class AtmosphereParameters {
   /** A new instance (of the subclass it is called on) with the given fields replaced. */

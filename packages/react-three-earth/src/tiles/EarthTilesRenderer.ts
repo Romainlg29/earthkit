@@ -55,6 +55,8 @@ const groupToAnchor = new Matrix4()
  * Bounds of a tile on the flat map, in metres around the anchor along its east-north-up axes, from its
  * region bounding volume (`[west, south, east, north, minimumHeight, maximumHeight]`, radians and metres).
  * Returns the largest Web Mercator scale factor over the tile, which scales its geometric error.
+ *
+ * @internal
  */
 export const getFlatRegionBox = (region: readonly number[], view: ViewMorph, target: Box3, exaggeration = 1): number => {
   const [west, south, east, north, regionMinimumHeight, regionMaximumHeight] = region as [number, number, number, number, number, number]
@@ -96,6 +98,16 @@ export const getFlatRegionBox = (region: readonly number[], view: ViewMorph, tar
  *
  * With `exaggeration`, region volumes hold heights scaled like the drawn terrain, so tiles are culled, selected and
  * raycast against the ground as drawn. The tile's own `region` keeps the data's heights.
+ *
+ * @example
+ * ```ts
+ * import { EarthTilesRenderer, RasterDemTerrainPlugin } from '@earthkit/globe/tiles'
+ *
+ * // The terrain's own tiles renderer: plugins build the meshes, `update` selects what the camera needs.
+ * const tiles = new EarthTilesRenderer('https://example.com/terrain/{z}/{x}/{y}.png')
+ * tiles.registerPlugin(new RasterDemTerrainPlugin({ url: 'https://example.com/terrain/{z}/{x}/{y}.png', factors: { red: 256, green: 1, blue: 1 / 256, baseShift: 32768 } }))
+ * tiles.dispose()
+ * ```
  */
 export class EarthTilesRenderer extends TilesRendererWithInternals {
   /** The morph to follow. Null selects tiles for the globe only. */

@@ -71,6 +71,19 @@ export interface StandInSkyRay {
  * refilled while the camera climbs or the sun moves. The aerial perspective reads it for the background, with the sun's
  * disc, and hazes geometry with an exponential air of the same profiles. It leaves out the light scattered more than
  * once: the sky is a little darker, twilight much darker, than the real one it fades into.
+ *
+ * @example
+ * ```ts
+ * import { AtmosphereParameters, StandInSky } from '@earthkit/globe/atmosphere'
+ * import { Vector3 } from 'three'
+ *
+ * const standInSky = new StandInSky(AtmosphereParameters.create())
+ * const cameraMeters = new Vector3(0, 0, 6_356_752 + 100)
+ * // Each frame, until the real textures are ready: refills the sky when the camera or the sun moved enough.
+ * const sunZenithCosine = 0.5
+ * standInSky.update(cameraMeters, sunZenithCosine, false)
+ * standInSky.dispose()
+ * ```
  */
 export class StandInSky {
   readonly parameters: AtmosphereParameters

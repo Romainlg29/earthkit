@@ -19,6 +19,16 @@ export interface ScreenCameraNodes {
 /**
  * Uniforms that follow `camera`, for a pass that reads the scene seen from it. three's `cameraProjectionMatrixInverse`
  * and `cameraWorldMatrix` follow the camera being rendered, which in a fullscreen pass is the pass's own, not the scene's.
+ *
+ * @example
+ * ```ts
+ * import { createScreenCameraNodes } from '@earthkit/globe/nodes'
+ * import type { PerspectiveCamera } from 'three'
+ *
+ * declare const camera: PerspectiveCamera
+ *
+ * const { projectionMatrixInverse, worldMatrix, near, far } = createScreenCameraNodes(camera)
+ * ```
  */
 export const createScreenCameraNodes = (camera: Camera): ScreenCameraNodes => {
   const perspective = camera as PerspectiveCamera
@@ -33,13 +43,40 @@ export const createScreenCameraNodes = (camera: Camera): ScreenCameraNodes => {
 /**
  * The unit ray through `coordinates` (0 to 1 across the screen, as `screenUV`), in the camera's view axes. Its `z` is
  * negative; a view-space depth divided by it gives the distance along the ray.
+ *
+ * @example
+ * ```ts
+ * import { createScreenCameraNodes, screenViewDirection } from '@earthkit/globe/nodes'
+ * import { screenUV } from 'three/tsl'
+ * import type { PerspectiveCamera } from 'three'
+ *
+ * declare const camera: PerspectiveCamera
+ *
+ * const { projectionMatrixInverse } = createScreenCameraNodes(camera)
+ * const viewDirection = screenViewDirection(screenUV, projectionMatrixInverse)
+ * ```
  */
 export const screenViewDirection = (coordinates: Node<'vec2'>, projectionMatrixInverse: Node<'mat4'>): Node<'vec3'> => {
   // Any point along the ray gives its direction; mid-range depth is defined for all depth modes.
   return getViewPosition(coordinates, float(0.5), projectionMatrixInverse).normalize() as Node<'vec3'>
 }
 
-/** A view-axes direction turned into world axes (ECEF for the globe) by the camera's world matrix. */
+/**
+ * A view-axes direction turned into world axes (ECEF for the globe) by the camera's world matrix.
+ *
+ * @example
+ * ```ts
+ * import { createScreenCameraNodes, screenViewDirection, viewToWorldDirection } from '@earthkit/globe/nodes'
+ * import { screenUV } from 'three/tsl'
+ * import type { PerspectiveCamera } from 'three'
+ *
+ * declare const camera: PerspectiveCamera
+ *
+ * const screenCamera = createScreenCameraNodes(camera)
+ * const viewDirection = screenViewDirection(screenUV, screenCamera.projectionMatrixInverse)
+ * const worldDirection = viewToWorldDirection(viewDirection, screenCamera.worldMatrix)
+ * ```
+ */
 export const viewToWorldDirection = (viewDirection: Node<'vec3'>, worldMatrix: Node<'mat4'>): Node<'vec3'> => {
   return worldMatrix.mul(vec4(viewDirection, 0)).xyz.normalize() as Node<'vec3'>
 }
@@ -59,6 +96,17 @@ export const viewZFromDepth = Fn(
  * A value from 0 to 1 per pixel, evenly spread between neighbours (Jimenez's interleaved gradient noise, 2014): cheap, no
  * texture, and it turns the banding of a few samples into fine grain. `offset` (0 to 1) moves it, for example by a
  * different share each frame so that frames blended together see different values.
+ *
+ * @example
+ * ```ts
+ * import { interleavedGradientNoise } from '@earthkit/globe/nodes'
+ * import { uniform } from 'three/tsl'
+ *
+ * // A different offset each frame, so that the frames blended together see different grain.
+ * const frameOffset = uniform(0)
+ * const jitter = interleavedGradientNoise(frameOffset)
+ * const startOfRay = jitter.mul(100)
+ * ```
  */
 export const interleavedGradientNoise = (offset?: Node<'float'>): Node<'float'> => {
   const noise = fract(screenCoordinate.xy.dot(vec2(0.06711056, 0.00583715))).mul(52.9829189)
@@ -69,6 +117,16 @@ export const interleavedGradientNoise = (offset?: Node<'float'>): Node<'float'> 
  * Henyey-Greenstein's phase function, per steradian: the share of light scattered at the angle whose cosine is `cosine`,
  * for an `asymmetry` from -1 (all backwards) through 0 (the same every way) to 1 (all forwards). Water droplets scatter
  * forwards, about 0.75 to 0.85.
+ *
+ * @example
+ * ```ts
+ * import { henyeyGreenstein } from '@earthkit/globe/nodes'
+ * import { float } from 'three/tsl'
+ *
+ * // Water droplets scatter mostly forwards; the cosine is the angle between the ray and the sun.
+ * const cosine = float(0.9)
+ * const phase = henyeyGreenstein(cosine, 0.8)
+ * ```
  */
 export const henyeyGreenstein = (cosine: Node<'float'>, asymmetry: number): Node<'float'> => {
   const g = asymmetry

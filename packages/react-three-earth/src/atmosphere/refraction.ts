@@ -11,6 +11,14 @@ const LOWEST_APPARENT_ELEVATION_DEGREES = -1
  * horizon, 0.1° at 10°, nothing at the zenith, for 1010 hPa and 10 °C at sea level, scaled by the air's density at the
  * observer's altitude. An approximation for observers near the ground: from high up, rays grazing the limb are bent
  * more than this, and from orbit they get none here.
+ *
+ * @example
+ * ```ts
+ * import { getRefractionRadians } from '@earthkit/globe/atmosphere'
+ *
+ * // The sun touching the horizon is 0.57° (0.01 rad) lower than it looks.
+ * const liftRadians = getRefractionRadians(0)
+ * ```
  */
 export const getRefractionRadians = (apparentElevationRadians: number, altitudeKilometers = 0): number => {
   const degrees = Math.max((apparentElevationRadians * 180) / Math.PI, LOWEST_APPARENT_ELEVATION_DEGREES)
@@ -27,6 +35,16 @@ export const getRefractionRadians = (apparentElevationRadians: number, altitudeK
  * @param apparentDirection Unit view direction, world axes.
  * @param up The observer's vertical (the ellipsoid's normal), world axes.
  * @param altitudeKilometers The observer's altitude.
+ *
+ * @example
+ * ```ts
+ * import { removeRefraction } from '@earthkit/globe/atmosphere'
+ * import { float, vec3 } from 'three/tsl'
+ *
+ * const apparentDirection = vec3(1, 0, 0.05).normalize()
+ * const up = vec3(0, 0, 1)
+ * const trueDirection = removeRefraction(apparentDirection, up, float(0))
+ * ```
  */
 export const removeRefraction = (apparentDirection: Node<'vec3'>, up: Node<'vec3'>, altitudeKilometers: Node<'float'>): Node<'vec3'> => {
   const elevationSine = clamp(apparentDirection.dot(up), -1, 1).toConst()

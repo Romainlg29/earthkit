@@ -66,6 +66,19 @@ const same = (a: unknown, b: unknown): boolean => {
  * One style layer the app owns, added to a `MapStyleSource` and updated by diffing: `update(options)` sends only the
  * properties that changed (`setPaintProperty`…), and a new type or source replaces the layer in place. It survives
  * `setStyle`. `<StyleLayer>` in React wraps it.
+ *
+ * @example
+ * ```ts
+ * import { StyleLayer } from '@earthkit/globe/vector'
+ *
+ * declare const source: Parameters<StyleLayer['addTo']>[0]
+ *
+ * // A layer the app owns: only the properties that changed are sent when it is updated.
+ * const highlight = new StyleLayer({ id: 'highlight', type: 'fill', source: 'base', sourceLayer: 'buildings', paint: { 'fill-color': '#f80' } })
+ * highlight.addTo(source)
+ * highlight.update({ id: 'highlight', type: 'fill', source: 'base', sourceLayer: 'buildings', paint: { 'fill-color': '#08f' } })
+ * highlight.remove()
+ * ```
  */
 export class StyleLayer<Custom extends string = never> {
   readonly id: string

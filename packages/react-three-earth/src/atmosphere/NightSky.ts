@@ -76,6 +76,17 @@ const AIRGLOW_COLOR = [0.8 / 0.9358, 1 / 0.9358, 0.7 / 0.9358] as const
 const STARS_FULLY_VISIBLE_BELOW = 3e-4
 const STARS_HIDDEN_ABOVE = 6e-3
 
+/**
+ * What `NightSky` draws behind the atmosphere at night.
+ *
+ * @example
+ * ```ts
+ * import { NightSky, type NightSkyOptions } from '@earthkit/globe/atmosphere'
+ *
+ * const options: NightSkyOptions = { starIntensity: 1.5, airglowIntensity: 0.5, moonlightIntensity: 1 }
+ * const nightSky = new NightSky(options)
+ * ```
+ */
 export interface NightSkyOptions {
   /**
    * Brightness of the stars: 1 draws them as a dark-adapted eye sees them, 0 hides them. Default: 1. Changeable at run
@@ -108,6 +119,14 @@ export interface NightSkyOptions {
  * The Moon's light at the Earth as a share of the sun's (both at the top of the atmosphere), from its phase angle (between
  * the sun and the observer, seen from the Moon) and its distance: the Lommel-Seeliger law integrated over the disk, so 1 at
  * full moon and 0 at new moon. The real Moon is a little brighter near full (the opposition surge) and darker at quarters.
+ *
+ * @example
+ * ```ts
+ * import { getMoonlightShare } from '@earthkit/globe/atmosphere'
+ *
+ * const fullMoon = getMoonlightShare(0, 384_400) // 1
+ * const quarter = getMoonlightShare(Math.PI / 2, 384_400)
+ * ```
  */
 export const getMoonlightShare = (phaseAngleRadians: number, moonDistanceKilometers: number): number => {
   const half = Math.min(Math.max(phaseAngleRadians, 0), Math.PI) / 2
@@ -124,6 +143,16 @@ export const getMoonlightShare = (phaseAngleRadians: number, moonDistanceKilomet
  * @param position The camera, kilometres from the planet's centre.
  * @param direction Unit view direction.
  * @param bottomRadiusKilometers The planet's radius.
+ *
+ * @example
+ * ```ts
+ * import { getAirglowPathKilometers } from '@earthkit/globe/atmosphere'
+ *
+ * import { Vector3 } from 'three'
+ *
+ * const camera = new Vector3(0, 0, 6371) // on the ground at the pole
+ * const lookingUp = getAirglowPathKilometers(camera, new Vector3(0, 0, 1), 6371) // 10 km straight up
+ * ```
  */
 export const getAirglowPathKilometers = (position: Vector3, direction: Vector3, bottomRadiusKilometers: number): number => {
   const along = position.dot(direction)
@@ -152,6 +181,16 @@ const observerScratch = /*#__PURE__*/ new Vector3()
  * their physical light, as a dark-adapted eye sees them, and fade out as the sky behind them brightens.
  *
  * Call `update` with the date (Atmosphere.update does).
+ *
+ * @example
+ * ```ts
+ * import { NightSky } from '@earthkit/globe/atmosphere'
+ *
+ * const nightSky = new NightSky({ starIntensity: 1, moonlightIntensity: 0.5 })
+ * // The Moon's direction (and its phase) for a date; the atmosphere calls this every frame.
+ * nightSky.update(new Date())
+ * const moonDirection = nightSky.moonDirection.value
+ * ```
  */
 export class NightSky {
   /** The Moon's position relative to the Earth's centre, ECEF, in kilometres. */

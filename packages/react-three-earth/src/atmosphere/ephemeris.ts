@@ -15,7 +15,16 @@ const JULIAN_DATE_J2000 = 2_451_545
 const DAYS_PER_JULIAN_CENTURY = 36_525
 const RADIANS_PER_DEGREE = Math.PI / 180
 
-/** Julian date (fractional days since noon UTC, 1 January 4713 BC) of a date. */
+/**
+ * Julian date (fractional days since noon UTC, 1 January 4713 BC) of a date.
+ *
+ * @example
+ * ```ts
+ * import { getJulianDate } from '@earthkit/globe/atmosphere'
+ *
+ * const julianDate = getJulianDate(new Date('2000-01-01T12:00:00Z')) // 2451545
+ * ```
+ */
 export const getJulianDate = (date: Date): number => {
   return date.getTime() / MILLISECONDS_PER_DAY + JULIAN_DATE_UNIX_EPOCH
 }
@@ -36,7 +45,17 @@ export interface SunEclipticCoordinates {
   distanceAstronomicalUnits: number
 }
 
-/** The sun's ecliptic coordinates for a date. Writes into `target` (allocation-free when one is passed). */
+/**
+ * The sun's ecliptic coordinates for a date. Writes into `target` (allocation-free when one is passed).
+ *
+ * @example
+ * ```ts
+ * import { getSunEclipticCoordinates, type SunEclipticCoordinates } from '@earthkit/globe/atmosphere'
+ *
+ * const reused: SunEclipticCoordinates = { eclipticLongitudeRadians: 0, obliquityRadians: 0, distanceAstronomicalUnits: 0 }
+ * const sun = getSunEclipticCoordinates(new Date(), reused)
+ * ```
+ */
 export const getSunEclipticCoordinates = (
   date: Date,
   target: SunEclipticCoordinates = { eclipticLongitudeRadians: 0, obliquityRadians: 0, distanceAstronomicalUnits: 0 },
@@ -56,13 +75,29 @@ const eclipticScratch: SunEclipticCoordinates = { eclipticLongitudeRadians: 0, o
 /**
  * Unit vector towards the sun in the Earth-centred inertial frame of date (equator and equinox of date:
  * +X to the vernal equinox, +Z to the north celestial pole).
+ *
+ * @example
+ * ```ts
+ * import { getSunDirectionECI } from '@earthkit/globe/atmosphere'
+ *
+ * const towardsSun = getSunDirectionECI(new Date('2026-06-21T12:00:00Z'))
+ * ```
  */
 export const getSunDirectionECI = (date: Date, target = new Vector3()): Vector3 => {
   const { eclipticLongitudeRadians: longitude, obliquityRadians: obliquity } = getSunEclipticCoordinates(date, eclipticScratch)
   return target.set(Math.cos(longitude), Math.cos(obliquity) * Math.sin(longitude), Math.sin(obliquity) * Math.sin(longitude))
 }
 
-/** Greenwich mean sidereal time: the angle from the vernal equinox to the Greenwich meridian, in radians. */
+/**
+ * Greenwich mean sidereal time: the angle from the vernal equinox to the Greenwich meridian, in radians.
+ *
+ * @example
+ * ```ts
+ * import { getGreenwichMeanSiderealTime } from '@earthkit/globe/atmosphere'
+ *
+ * const angleRadians = getGreenwichMeanSiderealTime(new Date())
+ * ```
+ */
 export const getGreenwichMeanSiderealTime = (date: Date): number => {
   const days = getDaysSinceJ2000(date)
   const centuries = days / DAYS_PER_JULIAN_CENTURY
@@ -70,7 +105,19 @@ export const getGreenwichMeanSiderealTime = (date: Date): number => {
   return wrapDegrees(degrees) * RADIANS_PER_DEGREE
 }
 
-/** Rotates a vector from the inertial frame of date to Earth-centred, Earth-fixed (ECEF) axes, in place. */
+/**
+ * Rotates a vector from the inertial frame of date to Earth-centred, Earth-fixed (ECEF) axes, in place.
+ *
+ * @example
+ * ```ts
+ * import { getSunDirectionECI, rotateECIToECEF } from '@earthkit/globe/atmosphere'
+ *
+ * import { Vector3 } from 'three'
+ *
+ * const date = new Date()
+ * const sunDirection = rotateECIToECEF(getSunDirectionECI(date, new Vector3()), date)
+ * ```
+ */
 export const rotateECIToECEF = (vector: Vector3, date: Date): Vector3 => {
   const angle = getGreenwichMeanSiderealTime(date)
   const cosine = Math.cos(angle)
@@ -78,7 +125,18 @@ export const rotateECIToECEF = (vector: Vector3, date: Date): Vector3 => {
   return vector.set(cosine * vector.x + sine * vector.y, -sine * vector.x + cosine * vector.y, vector.z)
 }
 
-/** Unit vector towards the sun in Earth-centred, Earth-fixed (ECEF) axes, for a date. */
+/**
+ * Unit vector towards the sun in Earth-centred, Earth-fixed (ECEF) axes, for a date.
+ *
+ * @example
+ * ```ts
+ * import { getSunDirectionECEF } from '@earthkit/globe/atmosphere'
+ *
+ * import { Vector3 } from 'three'
+ *
+ * const sunDirection = getSunDirectionECEF(new Date(), new Vector3()) // unit, in the scene's ECEF axes
+ * ```
+ */
 export const getSunDirectionECEF = (date: Date, target = new Vector3()): Vector3 => {
   return rotateECIToECEF(getSunDirectionECI(date, target), date)
 }
@@ -113,7 +171,16 @@ export interface MoonEclipticCoordinates {
   distanceKilometers: number
 }
 
-/** The Moon's geocentric ecliptic coordinates for a date. Writes into `target` (allocation-free when one is passed). */
+/**
+ * The Moon's geocentric ecliptic coordinates for a date. Writes into `target` (allocation-free when one is passed).
+ *
+ * @example
+ * ```ts
+ * import { getMoonEclipticCoordinates } from '@earthkit/globe/atmosphere'
+ *
+ * const { eclipticLongitudeRadians, distanceKilometers } = getMoonEclipticCoordinates(new Date())
+ * ```
+ */
 export const getMoonEclipticCoordinates = (
   date: Date,
   target: MoonEclipticCoordinates = { eclipticLongitudeRadians: 0, eclipticLatitudeRadians: 0, distanceKilometers: 0 },
@@ -151,6 +218,13 @@ const moonScratch: MoonEclipticCoordinates = { eclipticLongitudeRadians: 0, ecli
  * The Moon's position relative to the Earth's centre in the inertial frame of date (as `getSunDirectionECI`), in
  * kilometres. Seen from the ground it shifts by up to 1° from this direction (parallax): subtract the observer's
  * position for the direction they see.
+ *
+ * @example
+ * ```ts
+ * import { getMoonPositionECI } from '@earthkit/globe/atmosphere'
+ *
+ * const moonKilometers = getMoonPositionECI(new Date())
+ * ```
  */
 export const getMoonPositionECI = (date: Date, target = new Vector3()): Vector3 => {
   const { eclipticLongitudeRadians: longitude, eclipticLatitudeRadians: latitude, distanceKilometers } = getMoonEclipticCoordinates(date, moonScratch)
@@ -168,7 +242,21 @@ export const getMoonPositionECI = (date: Date, target = new Vector3()): Vector3 
     .multiplyScalar(distanceKilometers)
 }
 
-/** The Moon's position relative to the Earth's centre in Earth-centred, Earth-fixed (ECEF) axes, in kilometres. */
+/**
+ * The Moon's position relative to the Earth's centre in Earth-centred, Earth-fixed (ECEF) axes, in kilometres.
+ *
+ * @example
+ * ```ts
+ * import { getMoonPositionECEF } from '@earthkit/globe/atmosphere'
+ *
+ * import { Vector3 } from 'three'
+ *
+ * declare const observerKilometers: Vector3
+ *
+ * // The direction the observer sees it in: parallax shifts it by up to 1° from the Earth-centred one.
+ * const towardsMoon = getMoonPositionECEF(new Date()).sub(observerKilometers).normalize()
+ * ```
+ */
 export const getMoonPositionECEF = (date: Date, target = new Vector3()): Vector3 => {
   return rotateECIToECEF(getMoonPositionECI(date, target), date)
 }
@@ -179,6 +267,13 @@ const moonDirectionScratch = /*#__PURE__*/ new Vector3()
 /**
  * Fraction of the Moon's disk lit by the sun, seen from the Earth's centre: 0 at new moon, 1 at full moon. From the
  * sun's and the Moon's directions (the sun taken as infinitely far).
+ *
+ * @example
+ * ```ts
+ * import { getMoonIlluminatedFraction } from '@earthkit/globe/atmosphere'
+ *
+ * const litShare = getMoonIlluminatedFraction(new Date()) // 0 at new moon, 1 at full moon
+ * ```
  */
 export const getMoonIlluminatedFraction = (date: Date): number => {
   getSunDirectionECI(date, sunScratch)

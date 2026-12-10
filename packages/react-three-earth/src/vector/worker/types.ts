@@ -609,6 +609,11 @@ export interface TileBucket {
   byteLength: number
 }
 
+/**
+ * A message the main thread sends to the vector tile worker.
+ *
+ * @internal
+ */
 export type WorkerRequest =
   | { type: 'init'; id: number; options: MapStyleProcessorOptions }
   | { type: 'tile'; id: number; request: TileRequest }
@@ -666,7 +671,11 @@ export type WorkerResponse =
   /** The worker gave up on a `resource` request (its tile was cancelled). */
   | { type: 'resource-cancel'; id: number }
 
-/** Typed arrays a bucket can hand over without copying. */
+/**
+ * Typed arrays a bucket can hand over without copying.
+ *
+ * @internal
+ */
 export const collectTransferables = (bucket: TileBucket | null): Transferable[] => {
   if (bucket === null) return []
   const buffers: ArrayBufferLike[] = []
@@ -689,7 +698,11 @@ export const collectTransferables = (bucket: TileBucket | null): Transferable[] 
   return transferables
 }
 
-/** Typed arrays of an image atlas update, to transfer. */
+/**
+ * Typed arrays of an image atlas update, to transfer.
+ *
+ * @internal
+ */
 export const collectImageAtlasTransferables = (update: ImageAtlasUpdate | null | undefined): Transferable[] => {
   return update == null ? [] : update.images.map(image => image.data.buffer as Transferable)
 }
