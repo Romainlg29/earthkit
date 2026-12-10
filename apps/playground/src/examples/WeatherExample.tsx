@@ -1,7 +1,7 @@
 import type { Earth as EarthImpl } from '@earthkit/globe'
-import { Imagery, MapStyleSource, QuantizedMeshSource, RasterDemSource } from '@earthkit/globe/react'
+import { Imagery, MapStyleSource, QuantizedMeshSource, QuantizedMeshWaterMask, RasterDemSource } from '@earthkit/globe/react'
 import { Clouds } from '@earthkit/clouds/react'
-import { Water } from '@earthkit/water/react'
+import { Water, WaterSeafloor, WaterWaveMesh, WaterWaves } from '@earthkit/water/react'
 import { WEATHER_PRESETS, type WeatherPreset, type WeatherSettings } from '@earthkit/weather'
 import { LensDroplets, Lightning, Precipitation } from '@earthkit/weather/effects/react'
 import { useWeather } from '@earthkit/weather/react'
@@ -106,7 +106,9 @@ export const WeatherExample = () => {
       onEarth={setEarth}
       terrain={
         useFixtures ? (
-          <QuantizedMeshSource url={`${import.meta.env.BASE_URL}fixtures/terrain-water/`} />
+          <QuantizedMeshSource url={`${import.meta.env.BASE_URL}fixtures/terrain-water/`}>
+            <QuantizedMeshWaterMask />
+          </QuantizedMeshSource>
         ) : (
           <RasterDemSource url={elevationTilesUrl} encoding="terrarium" maximumZoom={15} flattenBelowSeaLevel attribution={elevationAttribution} />
         )
@@ -139,7 +141,11 @@ export const WeatherExample = () => {
         <MapStyleSource style={style} />
       </Imagery>
       {cloudLayer ? <Clouds {...weather.clouds} /> : null}
-      <Water preset="open-ocean" {...weather.water} />
+      <Water preset="open-ocean" {...weather.water}>
+        <WaterWaves />
+        <WaterWaveMesh />
+        <WaterSeafloor />
+      </Water>
       <Precipitation {...weather.precipitation} />
       <Lightning {...weather.lightning} />
       <LensDroplets {...weather.lensDroplets} />

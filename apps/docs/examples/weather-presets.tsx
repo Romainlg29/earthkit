@@ -1,7 +1,7 @@
 import { Clouds } from '@earthkit/clouds/react'
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
-import { Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, RasterDemSource, RasterTileSource, Terrain, RenderPipeline } from '@earthkit/globe/react'
-import { Water } from '@earthkit/water/react'
+import { Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, RasterDemSource, RasterTileSource, RenderPipeline, Terrain } from '@earthkit/globe/react'
+import { Water, WaterWaveMesh, WaterWaves } from '@earthkit/water/react'
 import type { WeatherPreset } from '@earthkit/weather'
 import { LensDroplets, Lightning, Precipitation } from '@earthkit/weather/effects/react'
 import { useWeather } from '@earthkit/weather/react'
@@ -43,7 +43,10 @@ export default function WeatherPresets() {
             <LensDroplets {...weather.lensDroplets} />
           </RenderPipeline>
           <Clouds {...weather.clouds} />
-          <Water preset="open-ocean" {...weather.water} />
+          <Water preset="open-ocean" {...weather.water}>
+            <WaterWaves />
+            <WaterWaveMesh />
+          </Water>
           <EarthControls />
           <Controls className="example-panel">
             {PRESETS.map(name => (

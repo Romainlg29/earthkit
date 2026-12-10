@@ -53,7 +53,8 @@ export interface QuantizedMeshSourceOptions {
   /**
    * Reads the tiles' water mask (the quantized-mesh `watermask` extension, asked for when `layer.json` lists it) into
    * `terrainWaterMask`, for terrain materials. Tiles without one are land. False leaves the mask unread, though the tiles
-   * still carry it when `layer.json` lists the extension. Default: true.
+   * still carry it when `layer.json` lists the extension. Change it later with `setWaterMask`; `<QuantizedMeshWaterMask>`
+   * does in React. Default: true.
    */
   waterMask?: boolean
   /**
@@ -76,17 +77,35 @@ export class QuantizedMeshSource extends AttributionTracker implements TerrainSo
   readonly url: string
   readonly skirtLengthMeters: number | undefined
   readonly smoothSkirtNormals: boolean
-  readonly waterMask: boolean
+  protected waterMaskValue: boolean
+  protected maskPlugin: TerrainWaterMaskPlugin | null = null
 
   constructor({ url, skirtLengthMeters, smoothSkirtNormals = true, waterMask = true, attribution }: QuantizedMeshSourceOptions) {
     super(attribution)
     this.url = url.endsWith('/') ? url : `${url}/`
     this.skirtLengthMeters = skirtLengthMeters
     this.smoothSkirtNormals = smoothSkirtNormals
-    this.waterMask = waterMask
+    this.waterMaskValue = waterMask
+  }
+
+  /** Whether the tiles' water mask is read into `terrainWaterMask`. */
+  get waterMask(): boolean {
+    return this.waterMaskValue
+  }
+
+  /**
+   * Reads the tiles' water mask or leaves it unread, from the tiles loaded next: tiles already on screen keep what they
+   * were given, so set it before the source is added, or load the source again to apply it everywhere.
+   * @example source.setWaterMask(true)
+   */
+  setWaterMask(enabled: boolean): void {
+    this.waterMaskValue = enabled
+    this.maskPlugin?.setTileMasks(enabled)
   }
 
   createPlugins(): object[] {
+    // Always there, so the mask can be switched on later without a new source.
+    this.maskPlugin = new TerrainWaterMaskPlugin({ tileMasks: this.waterMaskValue })
     return [
       new QuantizedMeshPlugin({
         useRecommendedSettings: true,
@@ -94,7 +113,7 @@ export class QuantizedMeshSource extends AttributionTracker implements TerrainSo
         ...(this.skirtLengthMeters !== undefined ? { skirtLength: this.skirtLengthMeters } : {}),
       }),
       new QuantizedMeshVersionPlugin(),
-      ...(this.waterMask ? [new TerrainWaterMaskPlugin({ tileMasks: true })] : []),
+      this.maskPlugin,
     ]
   }
 }

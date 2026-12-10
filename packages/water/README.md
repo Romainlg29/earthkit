@@ -31,8 +31,8 @@ pnpm add -E @earthkit/water@alpha @earthkit/globe@alpha three@0.187.0
 ```
 
 ```tsx no-check
-import { Atmosphere, Earth, EarthProvider, QuantizedMeshSource, Terrain, RenderPipeline } from '@earthkit/globe/react'
-import { Water } from '@earthkit/water/react'
+import { Atmosphere, Earth, EarthProvider, QuantizedMeshSource, QuantizedMeshWaterMask, RenderPipeline, Terrain } from '@earthkit/globe/react'
+import { Water, WaterWaveMesh, WaterWaves } from '@earthkit/water/react'
 
 function App() {
   return (
@@ -40,12 +40,17 @@ function App() {
       <Canvas>
         <Earth>
           <Terrain>
-            <QuantizedMeshSource url="https://example.com/terrain" />
+            <QuantizedMeshSource url="https://example.com/terrain">
+              <QuantizedMeshWaterMask />
+            </QuantizedMeshSource>
           </Terrain>
           <RenderPipeline>
             <Atmosphere />
           </RenderPipeline>
-          <Water preset="open-ocean" />
+          <Water preset="open-ocean">
+            <WaterWaves />
+            <WaterWaveMesh />
+          </Water>
         </Earth>
       </Canvas>
     </EarthProvider>
@@ -54,10 +59,10 @@ function App() {
 ```
 
 - Presets: `map` (flat light blue, as street maps), `calm`, `breeze` (default), `open-ocean`, `storm`, `coastal`.
-- Settings: `windSpeedMetersPerSecond`, `windDirectionDegrees`, `fetchKilometers`, `swell`, `temperatureCelsius`, `waves`, `waveMesh`, `waveSeed`,
+- Settings: `windSpeedMetersPerSecond`, `windDirectionDegrees`, `fetchKilometers`, `swell`, `temperatureCelsius`, `waveSeed`,
   `chlorophyllMilligramsPerCubicMeter`, `salinityPartsPerThousand`,
-  `depthFromElevation`, `seafloorFromShore`, `seafloorSlope`, `seafloorColor`, `caustics`, `imageryOpacity`, `flatMapColor`, and `color` / `roughness` for a stylised sea. Changing them
-  updates uniforms only.
+  `seafloorSlope`, `seafloorColor`, `caustics`, `imageryOpacity`, `flatMapColor`, and `color` / `roughness` for a stylised sea. Changing them
+  updates uniforms only. `waves`, `waveMesh`, `depthFromElevation` and `seafloorFromShore` are settings in vanilla and the parts `<WaterWaves>`, `<WaterWaveMesh>` and `<WaterSeafloor>` in React.
 - `water.gpuTimes`: the simulation's, depth cache's, surf refraction's and probes' GPU time, with a renderer created with `trackTimestamp: true`.
 - Optional `bathymetry`: the seafloor's depth on the wave mesh from elevation tiles of its own (a `RasterDemSource`'s
   options, such as GEBCO or Terrarium), loaded only near the camera. Changing it rebuilds its tiles.

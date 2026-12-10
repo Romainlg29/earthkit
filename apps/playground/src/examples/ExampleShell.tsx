@@ -6,9 +6,10 @@ import {
   Earth, EarthProvider,
   EarthControls,
   QuantizedMeshSource,
+  QuantizedMeshWaterMask,
+  RenderPipeline,
   Terrain,
   useEarth,
-  RenderPipeline,
 } from '@earthkit/globe/react'
 import { Fragment, useEffect, useLayoutEffect, useState, type ComponentProps, type ComponentType, type ReactNode } from 'react'
 
@@ -154,7 +155,7 @@ export const ExampleShell = ({ title, description, camera, children, terrain, ex
           <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL, trackTimestamp: gpuTimings }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
             <Earth>
               <InitialView view={camera} onEarth={handleEarth} />
-              <Terrain key={terrainKey} exaggeration={exaggeration} material={createTerrainMaterial}>{terrain ?? <QuantizedMeshSource url={terrainUrl} attribution={terrainAttribution} />}</Terrain>
+              <Terrain key={terrainKey} exaggeration={exaggeration} material={createTerrainMaterial}>{terrain ?? <QuantizedMeshSource url={terrainUrl} attribution={terrainAttribution}><QuantizedMeshWaterMask /></QuantizedMeshSource>}</Terrain>
               <RenderPipeline>
                 {children}
                 {atmosphere ? <Atmosphere exposure={atmosphereExposure} parameters={atmosphereParameters} sunOcclusion={atmosphereSunOcclusion} heightFog={atmosphereHeightFog} lightShafts={lightShafts} {...atmosphereLoading} /> : <PlainLights />}

@@ -149,7 +149,7 @@ export const createWireframeMaterial = () => new MeshStandardNodeMaterial({ wire
 `terrainWaterMask` says where the terrain is water, from the terrain source:
 
 - `QuantizedMeshSource`: the tiles' water mask (the quantized-mesh `watermask` extension, 256 × 256 per tile), when
-  the server's `layer.json` lists it (Cesium World Terrain does). Tiles without one are land. `waterMask={false}` skips it.
+  the server's `layer.json` lists it (Cesium World Terrain does). Tiles without one are land. Add a `<QuantizedMeshWaterMask />` child to read it (`source.setWaterMask(true)` in vanilla); mount it with the source: mounted later it applies to tiles loaded from then on.
 - `RasterDemSource`: heights at or below `seaLevelMeters` (default 0). Low land counts as water too (polders, Death
   Valley), and coasts are as coarse as the elevation tiles. With Terrarium, which holds the seafloor, add
   `flattenBelowSeaLevel` so the sea is drawn flat; `terrainElevationMeters` keeps the true depth for a tint.
