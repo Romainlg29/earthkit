@@ -149,7 +149,7 @@ export const applyStyleCommand = (document: StyleDocument, command: StyleCommand
       const [sourceId, diff] = command.args
       const source = findGeoJsonSource(document, sourceId, 'updateGeoJsonSourceData')
       if (typeof source.data === 'string') {
-        throw new TypeError(`MapStyleSource.updateGeoJsonSourceData: source "${sourceId}" loads its data from a URL, which only the worker holds. Fetch the GeoJSON in the app and pass it with setGeoJsonSourceData, then update it by id.`)
+        throw new Error(`MapStyleSource.updateGeoJsonSourceData: source "${sourceId}" loads its data from a URL, which only the worker holds. Fetch the GeoJSON in the app and pass it with setGeoJsonSourceData, then update it by id.`)
       }
       const promoteId = typeof source.promoteId === 'string' ? source.promoteId : undefined
       const { features } = applyGeoJsonDiff(toFeatures(source.data as GeoJSON | undefined), diff, promoteId, sourceId)

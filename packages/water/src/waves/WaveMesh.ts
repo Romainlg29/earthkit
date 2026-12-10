@@ -472,7 +472,7 @@ export class WaveMesh {
   setSurf(heightMeters: number, periodSeconds: number, directionDegrees = 270): void {
     if (!(heightMeters >= 0) || !Number.isFinite(heightMeters)) throw new Error(`WaveMesh: the surf's height must be a finite number of metres of at least 0, got ${heightMeters}.`)
     if (!(periodSeconds > 0) || !Number.isFinite(periodSeconds)) throw new Error(`WaveMesh: the surf's period must be a positive number of seconds, got ${periodSeconds}.`)
-    if (!Number.isFinite(directionDegrees)) throw new TypeError(`WaveMesh: the surf's direction must be a finite number of degrees (270: from the west), got ${directionDegrees}.`)
+    if (!Number.isFinite(directionDegrees)) throw new Error(`WaveMesh: the surf's direction must be a finite number of degrees (270: from the west), got ${directionDegrees}.`)
     this.surfHeightMeters.value = heightMeters
     this.surfDeepWavenumber.value = deepWavenumber(periodSeconds)
     this.surfAngularFrequency = (2 * Math.PI) / periodSeconds

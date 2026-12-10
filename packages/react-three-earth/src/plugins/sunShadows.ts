@@ -51,7 +51,7 @@ const validateSunShadow = (definition: SunShadowDefinition): void => {
     throw new Error(`registerSunShadow("${name}"): \`topAltitudeMeters\` must be a finite number of metres or a function returning one.`)
   }
   if (typeof definition.transmittance !== 'function') {
-    throw new TypeError(`registerSunShadow("${name}"): \`transmittance\` must be a function returning a float node (0 shadowed, 1 in the sun).`)
+    throw new Error(`registerSunShadow("${name}"): \`transmittance\` must be a function returning a float node (0 shadowed, 1 in the sun).`)
   }
 }
 

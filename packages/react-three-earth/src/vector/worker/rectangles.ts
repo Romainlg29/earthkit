@@ -44,7 +44,7 @@ const latitudeToY = (latitudeDegrees: number): number => {
  */
 export const boundsToMercatorRectangles = ({ westDegrees, southDegrees, eastDegrees, northDegrees }: Bounds): MercatorRectangle[] => {
   for (const [name, value] of Object.entries({ westDegrees, southDegrees, eastDegrees, northDegrees })) {
-    if (!Number.isFinite(value)) throw new TypeError(`invalidate: \`${name}\` is ${value}; pass finite degrees, or no bounds to redraw everything.`)
+    if (!Number.isFinite(value)) throw new Error(`invalidate: \`${name}\` is ${value}; pass finite degrees, or no bounds to redraw everything.`)
   }
   if (southDegrees > northDegrees) {
     throw new Error(`invalidate: southDegrees (${southDegrees}) is north of northDegrees (${northDegrees}); swap them.`)

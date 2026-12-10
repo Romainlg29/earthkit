@@ -19,7 +19,7 @@ describe('atmosphere texture files', () => {
     for (const halfFloat of [true, false]) {
       const data = sampleData(halfFloat)
       const decoded = decodeAtmosphereTextures(encodeAtmosphereTextures(data, parameters), parameters)
-      if (typeof decoded === 'string') throw new TypeError(decoded)
+      if (typeof decoded === 'string') throw new Error(decoded)
       expect(Array.from(decoded.transmittance)).toEqual(Array.from(data.transmittance))
       expect(Array.from(decoded.irradiance)).toEqual(Array.from(data.irradiance))
       expect(decoded.scatteringHalfFloat).toBe(true)
@@ -53,13 +53,13 @@ describe('atmosphere texture files', () => {
     const data: AtmosphereTextureData = { transmittance: new Float32Array(16), irradiance: new Float32Array(16), scattering: values, scatteringHalfFloat: false }
     const file = encodeAtmosphereTextures(data, parameters)
     const decoded = decodeAtmosphereTextures(file, parameters)
-    if (typeof decoded === 'string') throw new TypeError(decoded)
+    if (typeof decoded === 'string') throw new Error(decoded)
     const expected = Uint16Array.from(values, value => DataUtils.toHalfFloat(value))
     expect(decoded.scattering).toEqual(expected)
     const gzipped = await gzipAtmosphereTextures(file)
     expect(gzipped.byteLength).toBeLessThan(file.byteLength / 2)
     const read = await readAtmosphereTextureFile(gzipped, parameters)
-    if (typeof read === 'string') throw new TypeError(read)
+    if (typeof read === 'string') throw new Error(read)
     expect(read.scattering).toEqual(expected)
   })
 
@@ -82,7 +82,7 @@ describe('atmosphere texture files', () => {
     new Float32Array(version1.buffer, start + 48, 8).set(data.irradiance)
     new Uint16Array(version1.buffer, start + 80, 16).set(data.scattering as Uint16Array)
     const decoded = decodeAtmosphereTextures(version1.buffer, parameters)
-    if (typeof decoded === 'string') throw new TypeError(decoded)
+    if (typeof decoded === 'string') throw new Error(decoded)
     expect(Array.from(decoded.scattering)).toEqual(Array.from(data.scattering))
     expect(await readAtmosphereTextureFile(new Uint8Array([0x1f, 0x8b, 1, 2, 3]).buffer, parameters)).toBe('format')
   })

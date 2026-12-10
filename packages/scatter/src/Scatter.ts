@@ -925,9 +925,9 @@ export class Scatter implements EarthPlugin {
 
   /** The avoidances checked, with their defaults: errors name the fix. */
   protected resolveAvoid(avoid: readonly ScatterAvoidance[]): Required<ScatterAvoidance>[] {
-    if (!Array.isArray(avoid)) throw new TypeError(`Scatter "${this.name}": avoid must be an array of { scatter, distanceMeters }, such as [{ scatter: trees, distanceMeters: 2 }].`)
+    if (!Array.isArray(avoid)) throw new Error(`Scatter "${this.name}": avoid must be an array of { scatter, distanceMeters }, such as [{ scatter: trees, distanceMeters: 2 }].`)
     return avoid.map(({ scatter, distanceMeters = 0 }) => {
-      if (!(scatter instanceof Scatter)) throw new TypeError(`Scatter "${this.name}": each avoid entry needs a scatter (a Scatter plugin, such as the ref of a <Scatter>).`)
+      if (!(scatter instanceof Scatter)) throw new Error(`Scatter "${this.name}": each avoid entry needs a scatter (a Scatter plugin, such as the ref of a <Scatter>).`)
       if (scatter === this) throw new Error(`Scatter "${this.name}": a scatter cannot avoid itself; spacingMeters spaces its own objects.`)
       if (!(distanceMeters >= 0) || !Number.isFinite(distanceMeters)) throw new Error(`Scatter "${this.name}": avoid's distanceMeters must be a finite number of metres, 0 or more, got ${distanceMeters}.`)
       if (scatter.keepsClearOf(this)) {
@@ -1819,15 +1819,15 @@ export const resolveScatterSettings = (settings: Partial<ScatterSettings>): Scat
   positive('contactShadowRadius')
   positive('contactShadowDistanceMeters')
   if (!(resolved.windSwayDegrees >= 0 && resolved.windSwayDegrees <= 15)) throw new Error(`Scatter: windSwayDegrees must be between 0 and 15, got ${resolved.windSwayDegrees}.`)
-  if (!Number.isFinite(resolved.windDirectionDegrees)) throw new TypeError(`Scatter: windDirectionDegrees must be a number of degrees (0 north, 90 east), got ${resolved.windDirectionDegrees}.`)
+  if (!Number.isFinite(resolved.windDirectionDegrees)) throw new Error(`Scatter: windDirectionDegrees must be a number of degrees (0 north, 90 east), got ${resolved.windDirectionDegrees}.`)
   positive('windSwayFrequencyHertz')
-  if (typeof resolved.gpuCulling !== 'boolean') throw new TypeError(`Scatter: gpuCulling must be true or false, got ${JSON.stringify(resolved.gpuCulling)}.`)
+  if (typeof resolved.gpuCulling !== 'boolean') throw new Error(`Scatter: gpuCulling must be true or false, got ${JSON.stringify(resolved.gpuCulling)}.`)
   if (resolved.groundTint !== null && typeof resolved.groundTint !== 'string') throw new Error(`Scatter: groundTint must be a CSS colour string or null, got ${JSON.stringify(resolved.groundTint)}.`)
   range('slopeDegrees')
   range('elevationMeters')
   // Each object setting compiles here, so a mistake throws when set, not in the worker.
   compileObjectSettings(resolved)
-  if (!Number.isInteger(resolved.seed)) throw new TypeError(`Scatter: seed must be an integer, got ${resolved.seed}.`)
+  if (!Number.isInteger(resolved.seed)) throw new Error(`Scatter: seed must be an integer, got ${resolved.seed}.`)
   return resolved
 }
 

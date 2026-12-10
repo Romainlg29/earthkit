@@ -335,7 +335,8 @@
         "packages/react-three-earth/src/vector/worker/labels.ts",
         "packages/scatter/src/ScatterFeatureMap.ts",
         "packages/scatter/src/placementTask.ts",
-        "packages/water/src/waves/WaveMesh.ts"
+        "packages/water/src/waves/WaveMesh.ts",
+        "scripts/lint-allowlist.mjs"
       ],
       "rules": {
         "max-depth": "off"

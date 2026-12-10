@@ -733,7 +733,7 @@ export class AtmosphereTextures implements AtmosphereTextureSet {
       scattering.set(data, slice * sliceLength)
     }
     if (!(transmittance instanceof Float32Array) || !(irradiance instanceof Float32Array) || !(scattering instanceof (halfFloat ? Uint16Array : Float32Array))) {
-      throw new TypeError('Atmosphere: lookup textures read back with unexpected types.')
+      throw new Error('Atmosphere: lookup textures read back with unexpected types.')
     }
     return { transmittance, irradiance, scattering, scatteringHalfFloat: halfFloat }
   }

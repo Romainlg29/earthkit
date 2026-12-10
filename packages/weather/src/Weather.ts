@@ -208,7 +208,7 @@ export const resolveWeatherState = (settings: WeatherSettings = {}): WeatherStat
   }
   if (!inRange(state.cloudCover, 0, 1)) throw new Error(`Weather: cloudCover must be between 0 (clear) and 1 (overcast), got ${String(state.cloudCover)}.`)
   if (!inRange(state.windSpeedMetersPerSecond, 0, 60)) throw new Error(`Weather: windSpeedMetersPerSecond must be between 0 and 60, got ${String(state.windSpeedMetersPerSecond)}.`)
-  if (!Number.isFinite(state.windDirectionDegrees)) throw new TypeError(`Weather: windDirectionDegrees must be a finite number (270: from the west), got ${String(state.windDirectionDegrees)}.`)
+  if (!Number.isFinite(state.windDirectionDegrees)) throw new Error(`Weather: windDirectionDegrees must be a finite number (270: from the west), got ${String(state.windDirectionDegrees)}.`)
   if (!inRange(state.visibilityMeters, 1000, 300_000)) throw new Error(`Weather: visibilityMeters must be between 1000 and 300000 (10000 is a hazy day), got ${String(state.visibilityMeters)}.`)
   if (!Object.hasOwn(AEROSOL_TYPES, state.aerosol)) throw new Error(`Weather: unknown aerosol '${String(state.aerosol)}'; use one of ${Object.keys(AEROSOL_TYPES).join(', ')}.`)
   if (!inRange(state.cloudAltitudeMeters, 100, 20_000)) throw new Error(`Weather: cloudAltitudeMeters must be between 100 and 20000, got ${String(state.cloudAltitudeMeters)}.`)

@@ -74,7 +74,7 @@
     // Arrow shorthand that returns a void call (`() => callback()`) is how callbacks are written here.
     "typescript/no-confusing-void-expression": "off",
     "typescript/strict-void-return": "off",
-    // Early exits read better than a rewritten condition.
+    // `if (!found) {...} else {...}` often reads best with the short branch first.
     "no-negated-condition": "off",
     "unicorn/no-negated-condition": "off",
     // File size is limited by max-lines; the import count and the class count of a file add no bug to catch.
@@ -82,6 +82,8 @@
     "max-classes-per-file": "off",
     // Table-driven tests branch on their cases.
     "vitest/no-conditional-in-test": "off",
+    // A validator throws one error class for a bad type and a bad range alike, and TypeError would misname state and range errors.
+    "unicorn/prefer-type-error": "off",
     // `| 0` is the int32 idiom of the hot paths (optimize-javascript skill), and Math.trunc differs past 2^31.
     "unicorn/prefer-math-trunc": "off",
     // charCodeAt reads UTF-16 units, which is what the glyph, cluster and hash code wants.

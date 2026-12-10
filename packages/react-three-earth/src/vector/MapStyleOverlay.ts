@@ -1668,7 +1668,7 @@ const abortable = <T>(promise: Promise<T>, signal: AbortSignal): Promise<T> => {
  */
 export const sourceQueryTiles = (bounds: GeographicBounds, zoom: number | undefined): (minimumZoom: number, maximumZoom: number) => Array<{ x: number; y: number; z: number }> => {
   for (const [name, value] of Object.entries(bounds)) {
-    if (!Number.isFinite(value)) throw new TypeError(`MapStyleSource.querySourceFeatures: \`bounds.${name}\` is ${String(value)}; pass finite degrees.`)
+    if (!Number.isFinite(value)) throw new Error(`MapStyleSource.querySourceFeatures: \`bounds.${name}\` is ${String(value)}; pass finite degrees.`)
   }
   if (bounds.southDegrees > bounds.northDegrees) {
     throw new Error(`MapStyleSource.querySourceFeatures: \`bounds.southDegrees\` (${bounds.southDegrees}) is north of \`northDegrees\` (${bounds.northDegrees}); swap them.`)

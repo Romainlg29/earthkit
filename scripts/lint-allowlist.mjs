@@ -50,6 +50,16 @@ for (const rule of rules) {
   if (kept.length > 0) next.set(rule, kept.toSorted())
 }
 
+// CI: an entry the base branch lacks means the list grew (`--base <ref>`).
+const baseIndex = process.argv.indexOf('--base')
+if (baseIndex !== -1) {
+  const base = spawnSync('git', ['show', `${process.argv[baseIndex + 1]}:.oxlint-allowlist.json`], { cwd: root, encoding: 'utf8' })
+  const baseListed = new Map((base.status === 0 ? JSON.parse(base.stdout).overrides : []).map(override => [Object.keys(override.rules)[0], new Set(override.files)]))
+  if (base.status === 0) {
+    for (const [rule, files] of listed) for (const file of files) if (!baseListed.get(rule)?.has(file)) stale.push(`${rule}: ${file} is not on the base branch: the allowlist only shrinks, fix the violation.`)
+  }
+}
+
 if (mode === '--init' || mode === '--update') {
   const overrides = [...next].toSorted(([a], [b]) => a.localeCompare(b)).map(([rule, files]) => ({ files, rules: { [rule]: 'off' } }))
   writeFileSync(allowlistPath, `${JSON.stringify({ overrides }, null, 2)}\n`)

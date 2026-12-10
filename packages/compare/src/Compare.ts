@@ -122,7 +122,7 @@ const clampFraction = (value: number): number => {
 }
 
 const validateFraction = (value: number, what: string): number => {
-  if (!Number.isFinite(value)) throw new TypeError(`Compare: ${what} must be a number from 0 to 1, not ${String(value)}.`)
+  if (!Number.isFinite(value)) throw new Error(`Compare: ${what} must be a number from 0 to 1, not ${String(value)}.`)
   return clampFraction(value)
 }
 

@@ -310,7 +310,7 @@ const neighboursOfFace = (mesh: IndexedMesh, faceIndex: number): Set<number> => 
  * ```
  */
 export const pushMeshFace = (mesh: IndexedMesh, faceIndex: number, distanceMeters: number, minimumGapMeters = 0.01): IndexedMesh => {
-  if (!Number.isFinite(distanceMeters)) throw new TypeError(`pushMeshFace: distanceMeters is ${distanceMeters}; give a finite number of metres.`)
+  if (!Number.isFinite(distanceMeters)) throw new Error(`pushMeshFace: distanceMeters is ${distanceMeters}; give a finite number of metres.`)
   const indices = meshFaceVertices(mesh, faceIndex)
   const frame = meshElementFrame(mesh, indices)
   const normal = meshFaceNormal(mesh, faceIndex, frame)

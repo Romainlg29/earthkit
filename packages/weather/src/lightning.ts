@@ -27,7 +27,7 @@ export const resolveLightningSettings = (settings: LightningSettings = {}): Requ
     throw new Error(`Lightning: flashesPerMinute must be between 0 (none) and 60, got ${String(resolved.flashesPerMinute)}.`)
   }
   if (!(Number.isFinite(resolved.intensity) && resolved.intensity >= 0)) throw new Error(`Lightning: intensity must be 0 or more (1 is the default), got ${String(resolved.intensity)}.`)
-  if (!Number.isInteger(resolved.seed)) throw new TypeError(`Lightning: seed must be a whole number, got ${String(resolved.seed)}.`)
+  if (!Number.isInteger(resolved.seed)) throw new Error(`Lightning: seed must be a whole number, got ${String(resolved.seed)}.`)
   return resolved
 }
 

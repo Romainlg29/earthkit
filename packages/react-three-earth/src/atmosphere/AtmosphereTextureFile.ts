@@ -149,7 +149,7 @@ export const isGzipped = (buffer: ArrayBuffer): boolean => {
  * ```
  */
 export const gzipAtmosphereTextures = async (buffer: ArrayBuffer): Promise<ArrayBuffer> => {
-  if (typeof CompressionStream === 'undefined') throw new TypeError('gzipAtmosphereTextures needs CompressionStream: export the textures on a current browser.')
+  if (typeof CompressionStream === 'undefined') throw new Error('gzipAtmosphereTextures needs CompressionStream: export the textures on a current browser.')
   return new Response(new Blob([buffer]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()
 }
 

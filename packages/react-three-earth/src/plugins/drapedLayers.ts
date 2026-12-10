@@ -181,7 +181,7 @@ export type DrapedLayerListener = () => void
 const validateDrapedLayer = (definition: DrapedLayerDefinition): void => {
   const id = definition?.id
   if (typeof id !== 'string' || id.length === 0) throw new Error('registerDrapedLayer: give the layer a non-empty `id`.')
-  if (typeof definition.draw !== 'function') throw new TypeError(`registerDrapedLayer("${id}"): \`draw\` must be a function that draws one region into its target.`)
+  if (typeof definition.draw !== 'function') throw new Error(`registerDrapedLayer("${id}"): \`draw\` must be a function that draws one region into its target.`)
   const { bounds } = definition
   if (bounds !== undefined && bounds !== null && typeof bounds !== 'function' && typeof bounds !== 'object') {
     throw new Error(`registerDrapedLayer("${id}"): \`bounds\` must be geographic bounds, null, or a function returning them.`)

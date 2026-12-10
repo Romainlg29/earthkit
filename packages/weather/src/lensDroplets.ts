@@ -28,6 +28,6 @@ export const resolveLensDropletsSettings = (settings: LensDropletsSettings = {})
   const resolved = { ...LENS_DROPLETS_DEFAULTS, ...withoutUndefined(settings) }
   if (!(Number.isFinite(resolved.amount) && resolved.amount >= 0 && resolved.amount <= 1)) throw new Error(`LensDroplets: amount must be between 0 (dry) and 1, got ${String(resolved.amount)}.`)
   if (!(Number.isFinite(resolved.radius) && resolved.radius > 0 && resolved.radius <= 0.2)) throw new Error(`LensDroplets: radius must be over 0 and at most 0.2 of the screen's height, got ${String(resolved.radius)}.`)
-  if (Number.isNaN(resolved.ceilingMeters)) throw new TypeError('LensDroplets: ceilingMeters must be a number (Infinity for the 10 km limit), got NaN.')
+  if (Number.isNaN(resolved.ceilingMeters)) throw new Error('LensDroplets: ceilingMeters must be a number (Infinity for the 10 km limit), got NaN.')
   return resolved
 }

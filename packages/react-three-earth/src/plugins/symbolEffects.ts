@@ -62,7 +62,7 @@ export interface SymbolEffectDefinition {
 const validateSymbolEffect = (definition: SymbolEffectDefinition): void => {
   const { name } = definition
   if (typeof name !== 'string' || name.length === 0) throw new Error('registerSymbolEffect: give the effect a non-empty `name`.')
-  if (typeof definition.shade !== 'function') throw new TypeError(`registerSymbolEffect("${name}"): \`shade\` must be a function returning a vec4 colour node.`)
+  if (typeof definition.shade !== 'function') throw new Error(`registerSymbolEffect("${name}"): \`shade\` must be a function returning a vec4 colour node.`)
 }
 
 /**

@@ -40,7 +40,7 @@ const validateSkyLayer = (definition: SkyLayerDefinition): void => {
   const { name } = definition
   if (typeof name !== 'string' || name.length === 0) throw new Error('registerSkyLayer: give the sky layer a non-empty `name`.')
   if (typeof definition.radiance !== 'function') {
-    throw new TypeError(`registerSkyLayer("${name}"): \`radiance\` must be a function returning a vec4 node (premultiplied light, transmittance).`)
+    throw new Error(`registerSkyLayer("${name}"): \`radiance\` must be a function returning a vec4 node (premultiplied light, transmittance).`)
   }
   const { altitudeMeters } = definition
   if (altitudeMeters !== undefined && typeof altitudeMeters !== 'function' && !Number.isFinite(altitudeMeters)) {
