@@ -62,7 +62,8 @@ such as `useEarthView(view => [view.longitudeDegrees, view.latitudeDegrees])` ne
 `useEarth()` with no selector returns the vanilla `Earth`. The view store is written when the camera moves
 (a `zoom` readout needs no per-frame code); the numbers are zeros until `ready`. For other numbers (tile counts,
 memory) read `earth.inspect()` in a handler or in `useEarthFrame`, never in render. View values follow camera moves only:
-terrain loading under a still camera does not update them.
+terrain loading under a still camera does not update them. They are read on the ellipsoid, without terrain
+(`heightMeters` about 0 on the globe, `zoom` not following the ground); call `earth.camera.getView()` for terrain values.
 
 A component under `<Canvas>` lives in the R3F renderer and cannot return DOM elements. Keep the HUD
 outside `<Canvas>` and pass values out through a callback or a store:

@@ -199,7 +199,10 @@ export interface EarthState {
   viewTransitioning: boolean
 }
 
-/** What `useEarthView(selector)` reads: the camera's `MapView`, zeros until the camera is `ready`. */
+/**
+ * What `useEarthView(selector)` reads: the camera's view on the ellipsoid, without terrain (`heightMeters` about 0 on the
+ * globe, `zoom` not following the ground; `camera.getView()` gives terrain values), zeros until the camera is `ready`.
+ */
 export interface EarthViewState extends MapView {
   /** False until the first `update` placed the camera; the other fields are zeros before. */
   ready: boolean

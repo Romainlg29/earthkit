@@ -35,14 +35,19 @@ const selectInstance = (state: EarthState): Earth => state.instance
 /**
  * A value of the camera's view (`longitudeDegrees`, `latitudeDegrees`, `heightMeters`, `zoom`, `headingDegrees`,
  * `pitchDegrees`, `distanceMeters`, and `ready`) for UI. It renders again only when the picked value changed, and the
- * store is written when the camera moves, never while it holds still. Before the camera is placed (`ready` false) the
+ * store is written when the camera moves, never while it holds still. The values are read on the ellipsoid, without
+ * terrain: `heightMeters` is about 0 on the globe and `zoom` does not follow the ground; call `earth.camera.getView()` for
+ * terrain-following values. Before the camera is placed (`ready` false) the
  * numbers are zeros. For per-frame work use `useEarthFrame` instead.
  * @example
  * const zoom = useEarthView(view => view.zoom.toFixed(1))
  * const [longitude, latitude] = useEarthView(view => [view.longitudeDegrees, view.latitudeDegrees])
  */
 export function useEarthView<Selected>(selector: (view: EarthViewState) => Selected): Selected {
-  return useStore(useEarthInstance().viewStore, selector)
+  const earth = useEarthInstance()
+  // The view store skips work while nobody listens, so ask for one frame on mount to catch up under frameloop="demand"
+  useLayoutEffect(() => earth.requestFrame(), [earth])
+  return useStore(earth.viewStore, selector)
 }
 
 /** Lets a layer component collect the source components rendered inside it. */
