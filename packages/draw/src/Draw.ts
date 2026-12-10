@@ -1,6 +1,6 @@
 import type { Feature, FeatureCollection } from 'geojson'
 import { PLUGIN_API_VERSION, type DrapedLayerHandle, type PluginContext, type PluginFrame, type StatefulPlugin } from '@earthkit/globe/plugin'
-import { type Earth, type EarthPointerEvent, type GeographicBounds, type PointerInteractionEvent } from '@earthkit/globe'
+import { shallowEqual, type Earth, type EarthPointerEvent, type GeographicBounds, type PointerInteractionEvent } from '@earthkit/globe'
 import { type GeoJsonFeatureId, type GeoJsonSource } from '@earthkit/globe/vector'
 import { EventDispatcher, Matrix4 } from 'three'
 
@@ -1047,14 +1047,4 @@ export class Draw extends EventDispatcher<DrawEventMap> implements StatefulPlugi
 
     return pending
   }
-}
-
-const shallowEqual = (a: object, b: object): boolean => {
-  const aKeys = Object.keys(a)
-
-  if (aKeys.length !== Object.keys(b).length) return false
-
-  for (const key of aKeys) if (!Object.is((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key])) return false
-
-  return true
 }

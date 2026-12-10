@@ -1,10 +1,10 @@
 import { Color, DoubleSide, Layers, type Camera, type Light, type Object3D, type PerspectiveCamera, type Scene } from 'three'
-import { float, Fn, If, int, max, select, vec2, isBackgroundDepth, mix, uv, vec4 } from 'three/tsl'
+import { float, Fn, If, max, select, isBackgroundDepth, mix, uv, vec4 } from 'three/tsl'
 import { MeshBasicNodeMaterial, Node, PassNode, type NodeBuilder, type NodeFrame, type TextureNode } from 'three/webgpu'
 
 import type { RenderPassDefinition } from '../plugins/renderPasses.js'
 import type { Atmosphere } from './Atmosphere.js'
-import { createScreenCameraNodes, screenViewDirection, viewZFromDepth } from './screenNodes.js'
+import { createScreenCameraNodes, forEachNeighbouringDepth, screenViewDirection, viewZFromDepth } from './screenNodes.js'
 
 /**
  * The layer of see-through geometry that the atmosphere hazes at its own distance (`object.layers.set(TRANSLUCENT_LAYER)`).
@@ -229,25 +229,12 @@ export class TranslucentCompositeNode extends Node {
 
     if (!depthTexture.isTextureNode) return
 
-    const texel = vec2(1)
-      .div(vec2(depthTexture.size(int(0)) as Node<'ivec2'>))
-      .toConst()
+    forEachNeighbouringDepth(depthTexture, depth => {
+      const neighbourViewZ = toViewZ(depth)
 
-    for (const [x, y] of [
-      [1, 0],
-      [-1, 0],
-      [0, 1],
-      [0, -1],
-    ] as const) {
-      const depth = depthTexture.sample(uv().add(texel.mul(vec2(x, y)))).x.toConst()
-
-      If(isBackgroundDepth(depth).not(), () => {
-        const neighbourViewZ = toViewZ(depth)
-
-        viewZ.assign(select(found, max(viewZ, neighbourViewZ), neighbourViewZ))
-        found.assign(true)
-      })
-    }
+      viewZ.assign(select(found, max(viewZ, neighbourViewZ), neighbourViewZ))
+      found.assign(true)
+    })
   }
 }
 

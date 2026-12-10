@@ -19,7 +19,7 @@ import {
 } from '../editing.js'
 import { distanceToSegment, hasAltitude, lowestAltitude, storedLines, storedPositions, unwrapLongitudeNear } from '../geometry/positions.js'
 import { LocalFrame, type LocalPoint } from '../localFrame.js'
-import { indexMesh, isClosedMesh, isMeshGeometry, meshFromIndexed, meshSharpEdges, prismMesh, type IndexedMesh } from '../mesh.js'
+import { forEachFaceEdge, indexMesh, isClosedMesh, isMeshGeometry, meshFromIndexed, meshSharpEdges, prismMesh, type IndexedMesh } from '../mesh.js'
 import {
   extrudeMeshEdges,
   extrudeMeshFaces,
@@ -3947,24 +3947,16 @@ const elementsOfMesh = (mesh: IndexedMesh, sameFaces: FeatureElements | null = n
   const faceEdges = mesh.faces.map(face => {
     const list: number[] = []
 
-    for (const ring of face) {
-      for (let index = 0; index < ring.length; index++) {
-        const a = ring[index]!
-        const b = ring[(index + 1) % ring.length]!
+    forEachFaceEdge(face, count, (a, b, key) => {
+      let edge = edgeIndices.get(key)
 
-        if (a === b) continue
-
-        const key = a < b ? a * count + b : b * count + a
-        let edge = edgeIndices.get(key)
-
-        if (edge === undefined) {
-          edge = edges.push(a < b ? [a, b] : [b, a]) - 1
-          edgeIndices.set(key, edge)
-        }
-
-        list.push(edge)
+      if (edge === undefined) {
+        edge = edges.push(a < b ? [a, b] : [b, a]) - 1
+        edgeIndices.set(key, edge)
       }
-    }
+
+      list.push(edge)
+    })
 
     return list
   })

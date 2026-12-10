@@ -1,6 +1,6 @@
 import earcut from 'earcut'
 
-import { geodeticToEarthCentered, WGS84_FIRST_ECCENTRICITY_SQUARED, WGS84_SEMI_MAJOR_AXIS_METERS } from '../../core/geodesy.js'
+import { eastNorthUpAxes, geodeticToEarthCentered, WGS84_FIRST_ECCENTRICITY_SQUARED, WGS84_SEMI_MAJOR_AXIS_METERS } from '../../core/geodesy.js'
 import { latitudeToMercatorY, longitudeToMercatorX, mercatorScaleFactor } from '../../view/webMercator.js'
 import { mercatorRowToLatitude } from '../../view/webMercatorShared.js'
 import { Growable } from './Growable.js'
@@ -89,14 +89,11 @@ export class ExtrusionBuilder {
     this.originLatitudeRadians = latitude
     geodeticToEarthCentered(longitude, latitude, 0, scratchEarthCentered)
     this.origin = [scratchEarthCentered[0]!, scratchEarthCentered[1]!, scratchEarthCentered[2]!]
-    const sinLongitude = Math.sin(longitude)
-    const cosLongitude = Math.cos(longitude)
-    const sinLatitude = Math.sin(latitude)
-    const cosLatitude = Math.cos(latitude)
+    const axes = eastNorthUpAxes(longitude, latitude)
 
-    this.east = [-sinLongitude, cosLongitude, 0]
-    this.north = [-sinLatitude * cosLongitude, -sinLatitude * sinLongitude, cosLatitude]
-    this.up = [cosLatitude * cosLongitude, cosLatitude * sinLongitude, sinLatitude]
+    this.east = axes.east
+    this.north = axes.north
+    this.up = axes.up
     this.originMercatorXMeters = longitudeToMercatorX(longitude)
     this.originMercatorYMeters = latitudeToMercatorY(latitude)
   }

@@ -15,8 +15,6 @@ import {
   luminance as relativeLuminance,
   mix,
   min,
-  int,
-  vec2,
   smoothstep,
   uniform,
   uv,
@@ -25,7 +23,14 @@ import {
 } from 'three/tsl'
 import { Node, NodeUpdateType, type NodeBuilder, type NodeFrame, type TextureNode } from 'three/webgpu'
 
-import { createScreenCameraNodes, interleavedGradientNoise, screenViewDirection, viewToWorldDirection, viewZFromDepth } from '../core/screenNodes.js'
+import {
+  createScreenCameraNodes,
+  forEachNeighbouringDepth,
+  interleavedGradientNoise,
+  screenViewDirection,
+  viewToWorldDirection,
+  viewZFromDepth,
+} from '../core/screenNodes.js'
 import type { AtmosphereCameraNodes, AtmosphereContext } from './AtmosphereContext.js'
 import type { SunShadowMap } from './SunShadowMap.js'
 import { AERIAL_PERSPECTIVE_VOLUME_RANGE_KILOMETERS } from './AerialPerspectiveVolume.js'
@@ -418,25 +423,13 @@ export class AerialPerspectiveNode extends Node {
 
     if (!depthTexture.isTextureNode) return float(NO_NEIGHBOUR_KILOMETERS)
 
-    const texel = vec2(1)
-      .div(vec2(depthTexture.size(int(0)) as Node<'ivec2'>))
-      .toConst()
     const nearest = float(NO_NEIGHBOUR_KILOMETERS).toVar()
 
-    for (const [x, y] of [
-      [1, 0],
-      [-1, 0],
-      [0, 1],
-      [0, -1],
-    ] as const) {
-      const depth = depthTexture.sample(uv().add(texel.mul(vec2(x, y)))).x.toConst()
+    forEachNeighbouringDepth(depthTexture, depth => {
+      const viewZ = viewZFromDepth(depth, near, far)
 
-      If(isBackgroundDepth(depth).not(), () => {
-        const viewZ = viewZFromDepth(depth, near, far)
-
-        nearest.assign(min(nearest, viewZ.div(viewDirection.z).div(LENGTH_UNIT_METERS)))
-      })
-    }
+      nearest.assign(min(nearest, viewZ.div(viewDirection.z).div(LENGTH_UNIT_METERS)))
+    })
 
     return nearest
   }

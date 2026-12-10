@@ -1,5 +1,6 @@
 import type { Earth } from '../core/Earth.js'
 import { holdContainerPosition, releaseContainerPosition } from '../core/containerPosition.js'
+import { shallowEqual } from '../core/store.js'
 
 /**
  * The attribute that marks map UI: presses inside an element with it are not the user taking the map (a following
@@ -156,14 +157,4 @@ export abstract class MapControl<State extends object> {
   protected abstract attach(): void
   /** The last listener left: unsubscribe. */
   protected abstract detach(): void
-}
-
-const shallowEqual = (a: object, b: object): boolean => {
-  const aKeys = Object.keys(a)
-
-  if (aKeys.length !== Object.keys(b).length) return false
-
-  for (const key of aKeys) if (!Object.is((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key])) return false
-
-  return true
 }

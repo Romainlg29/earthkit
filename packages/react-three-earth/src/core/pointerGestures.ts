@@ -2,6 +2,7 @@ import { Raycaster, type Camera, type Intersection, type Object3D, type Ray, typ
 
 /** A double click or a double tap halves the distance to the point, over this long. */
 const DOUBLE_CLICK_ZOOM_SECONDS = 0.25
+
 /** Two presses this close in time and place are a double click or a double tap. */
 export const DOUBLE_CLICK_MILLISECONDS = 300
 export const DOUBLE_CLICK_PIXELS = 30

@@ -332,6 +332,22 @@ export const newellNormal = (ring: readonly LocalPoint[]): LocalPoint => {
 }
 
 /**
+ * Calls `visit` for each edge of a face's rings (an edge a face repeats is skipped when its two ends are the same vertex),
+ * with the key of the edge: the smaller vertex times `vertexCount` plus the larger.
+ * @internal
+ */
+export const forEachFaceEdge = (face: readonly number[][], vertexCount: number, visit: (a: number, b: number, key: number) => void): void => {
+  for (const ring of face) {
+    for (let index = 0; index < ring.length; index++) {
+      const a = ring[index]!
+      const b = ring[(index + 1) % ring.length]!
+
+      if (a !== b) visit(a, b, a < b ? a * vertexCount + b : b * vertexCount + a)
+    }
+  }
+}
+
+/**
  * The edges worth outlining: those on the boundary of an open mesh (one face) and those between faces meeting at more
  * than `thresholdDegrees` (a box's twelve edges, a cylinder's rims, none on a sphere).
  *
@@ -356,20 +372,12 @@ export const meshSharpEdges = (mesh: IndexedMesh, thresholdDegrees = 30): Array<
   const count = mesh.vertices.length
 
   mesh.faces.forEach((face, faceIndex) => {
-    for (const ring of face) {
-      for (let index = 0; index < ring.length; index++) {
-        const a = ring[index]!
-        const b = ring[(index + 1) % ring.length]!
+    forEachFaceEdge(face, count, (_a, _b, key) => {
+      const list = edgeFaces.get(key)
 
-        if (a === b) continue
-
-        const key = a < b ? a * count + b : b * count + a
-        const list = edgeFaces.get(key)
-
-        if (list === undefined) edgeFaces.set(key, [faceIndex])
-        else list.push(faceIndex)
-      }
-    }
+      if (list === undefined) edgeFaces.set(key, [faceIndex])
+      else list.push(faceIndex)
+    })
   })
   const cosine = Math.cos((thresholdDegrees * Math.PI) / 180)
   const edges: Array<[number, number]> = []

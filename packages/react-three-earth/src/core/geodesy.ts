@@ -164,3 +164,34 @@ export const primeVerticalRadiusOfCurvatureMeters = (latitudeRadians: number): n
 
   return WGS84_SEMI_MAJOR_AXIS_METERS / Math.sqrt(1 - WGS84_FIRST_ECCENTRICITY_SQUARED * sinLatitude * sinLatitude)
 }
+
+/** The east, north and up unit vectors of the local frame at a position, in earth-centred coordinates. */
+export interface EastNorthUpAxes {
+  east: [number, number, number]
+  north: [number, number, number]
+  up: [number, number, number]
+}
+
+/**
+ * The local frame at a longitude and latitude: east, north and up as unit vectors in earth-centred coordinates.
+ *
+ * @example
+ * ```ts
+ * import { eastNorthUpAxes } from '@earthkit/globe/geodesy'
+ *
+ * const { east, north, up } = eastNorthUpAxes(0, Math.PI / 2) // at the north pole, up is +z
+ * console.log(east, north, up)
+ * ```
+ */
+export const eastNorthUpAxes = (longitudeRadians: number, latitudeRadians: number): EastNorthUpAxes => {
+  const sinLongitude = Math.sin(longitudeRadians)
+  const cosLongitude = Math.cos(longitudeRadians)
+  const sinLatitude = Math.sin(latitudeRadians)
+  const cosLatitude = Math.cos(latitudeRadians)
+
+  return {
+    east: [-sinLongitude, cosLongitude, 0],
+    north: [-sinLatitude * cosLongitude, -sinLatitude * sinLongitude, cosLatitude],
+    up: [cosLatitude * cosLongitude, cosLatitude * sinLongitude, sinLatitude],
+  }
+}

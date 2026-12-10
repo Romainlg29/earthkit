@@ -77,7 +77,15 @@ export const createStore = <State extends object>(initialState: State): Store<St
  * shallowEqual([1, 'a'], [1, 'a']) // true
  * ```
  */
-export const shallowEqual = <Value>(left: Value, right: Value): boolean => {
+export const shallowEqual = <Value>(left: Value, right: Value): boolean => itemsEqual(left, right, Object.is)
+
+/**
+ * Whether two values are the same, or arrays with equal items, or plain objects with equal fields, where `equal` decides
+ * whether two items or fields are. `shallowEqual` and `valuesEqual` differ only in that.
+ *
+ * @internal
+ */
+export const itemsEqual = (left: unknown, right: unknown, equal: (leftItem: unknown, rightItem: unknown) => boolean): boolean => {
   if (Object.is(left, right)) return true
 
   if (typeof left !== 'object' || typeof right !== 'object' || left === null || right === null) return false
@@ -85,7 +93,7 @@ export const shallowEqual = <Value>(left: Value, right: Value): boolean => {
   if (Array.isArray(left) || Array.isArray(right)) {
     if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) return false
 
-    for (let index = 0; index < left.length; index++) if (!Object.is(left[index], right[index])) return false
+    for (let index = 0; index < left.length; index++) if (!equal(left[index], right[index])) return false
 
     return true
   }
@@ -101,7 +109,7 @@ export const shallowEqual = <Value>(left: Value, right: Value): boolean => {
   let count = 0
 
   for (const key in leftRecord) {
-    if (!Object.hasOwn(rightRecord, key) || !Object.is(leftRecord[key], rightRecord[key])) return false
+    if (!Object.hasOwn(rightRecord, key) || !equal(leftRecord[key], rightRecord[key])) return false
 
     count++
   }

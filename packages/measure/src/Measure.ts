@@ -11,7 +11,7 @@ import {
 } from '@earthkit/draw'
 import { wrapLongitude } from '@earthkit/draw/geometry'
 import { PLUGIN_API_VERSION, type PluginContext, type StatefulPlugin } from '@earthkit/globe/plugin'
-import { type Earth } from '@earthkit/globe'
+import { shallowEqual, type Earth } from '@earthkit/globe'
 import { EventDispatcher } from 'three'
 
 import { polygonAreaSquareMeters, ringLabelPosition, segmentLengthsMeters, withoutClosingPosition } from './geodesic.js'
@@ -473,14 +473,4 @@ const measureRing = (id: string, positions: LongitudeLatitude[], rings: Longitud
 
 const samePositions = (a: readonly LongitudeLatitude[], b: readonly LongitudeLatitude[]): boolean => {
   return a.length === b.length && a.every((position, index) => position[0] === b[index]![0] && position[1] === b[index]![1])
-}
-
-const shallowEqual = (a: object, b: object): boolean => {
-  const aKeys = Object.keys(a)
-
-  if (aKeys.length !== Object.keys(b).length) return false
-
-  for (const key of aKeys) if (!Object.is((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key])) return false
-
-  return true
 }

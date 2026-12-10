@@ -1,4 +1,5 @@
 import { ImageAtlas } from './imageAtlas.js'
+import { decodeImageBytes } from '../../core/decodeImageBytes.js'
 import { resolveTemplate } from './tileSources.js'
 import type { PatternRectangle, StyleImage } from './types.js'
 
@@ -103,27 +104,11 @@ const cropImage = (sheet: DecodedImage, metrics: SpriteImageMetrics): StyleImage
 }
 
 /** Decodes with `createImageBitmap` and reads the pixels back from an `OffscreenCanvas` (workers and pages). */
-export const decodeImageInBrowser: ImageDecoder = async bytes => {
-  const bitmap = await createImageBitmap(new Blob([bytes]), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
-
-  try {
-    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
-    const context = canvas.getContext('2d', { willReadFrequently: true })
-
-    if (context === null) {
-      throw new Error(
-        'no OffscreenCanvas 2D context to decode sprite images; this browser cannot load sprites in a worker, pass createWorker: null to decode on the main thread',
-      )
-    }
-
-    context.drawImage(bitmap, 0, 0)
-    const { data } = context.getImageData(0, 0, bitmap.width, bitmap.height)
-
-    return { width: bitmap.width, height: bitmap.height, data: new Uint8Array(data.buffer, data.byteOffset, data.byteLength) }
-  } finally {
-    bitmap.close()
-  }
-}
+export const decodeImageInBrowser: ImageDecoder = bytes =>
+  decodeImageBytes(
+    bytes,
+    'no OffscreenCanvas 2D context to decode sprite images; this browser cannot load sprites in a worker, pass createWorker: null to decode on the main thread',
+  )
 
 interface LoadedSprite {
   id: string
