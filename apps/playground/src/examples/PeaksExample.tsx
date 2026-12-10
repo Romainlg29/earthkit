@@ -1,6 +1,6 @@
 import type { Earth as EarthImpl } from '@earthkit/globe'
 import type { ExpressionSpecification, GeoJsonSource as GeoJsonSourceImpl } from '@earthkit/globe/vector'
-import { GeoJsonSource, Imagery, MapStyleSource, Popup, StyleLayer, useEarthEvent, useHoverFeatureState, useLayerCursor } from '@earthkit/globe/react'
+import { AnchorHtml, GeoJsonSource, Imagery, MapStyleSource, StyleLayer, useEarthEvent, useHoverFeatureState, useLayerCursor } from '@earthkit/globe/react'
 import { useMemo, useRef, useState, type RefObject } from 'react'
 
 import { rasterBasemapStyle } from './data'
@@ -105,12 +105,15 @@ export const PeaksExample = () => {
       </Imagery>
       <PeakInteractions source={source} onSelect={setSelected} />
       {selected ? (
-        <Popup key={selected.name} longitudeDegrees={selected.longitudeDegrees} latitudeDegrees={selected.latitudeDegrees} open onClose={() => setSelected(null)} label={selected.name} offsetPixels={10}>
-          <div className="example-popup">
+        <AnchorHtml key={selected.name} position={[selected.longitudeDegrees, selected.latitudeDegrees]} anchor="bottom" offsetPixels={{ xPixels: 0, yPixels: -10 }}>
+          <div className="example-popup" role="dialog" aria-label={selected.name}>
+            <button type="button" className="example-popup-close" aria-label="Close" onClick={() => setSelected(null)}>
+              ×
+            </button>
             <strong>{selected.name}</strong>
             {selected.elevationMeters.toLocaleString('en')} m · {selected.country}
           </div>
-        </Popup>
+        </AnchorHtml>
       ) : null}
     </ExampleShell>
   )

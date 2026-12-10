@@ -12,7 +12,7 @@ const load = (module: () => Promise<{ default: ComponentType }>): ComponentType 
 const EXAMPLES = {
   'first-globe': load(() => import('@/examples/first-globe')),
   'city-buildings': load(() => import('@/examples/city-buildings')),
-  'markers-and-popups': load(() => import('@/examples/markers-and-popups')),
+  anchors: load(() => import('@/examples/anchors')),
   'fast-loading': load(() => import('@/examples/fast-loading')),
   'draw-shapes': load(() => import('@/examples/draw-shapes')),
   'measure-distances': load(() => import('@/examples/measure-distances')),

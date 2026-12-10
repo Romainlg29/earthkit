@@ -49,7 +49,7 @@ export {
   type UseAttributionControlOptions,
 } from './AttributionControl.js'
 export { useInstance } from './useInstance.js'
-export { MarkerContext, useEarth, useEarthControls, useEarthView, useRegisterImagerySource, useRegisterTerrainSource } from './context.js'
+export { useEarth, useEarthControls, useEarthView, useRegisterImagerySource, useRegisterTerrainSource } from './context.js'
 export { useStore, type ReadableStore } from './useStore.js'
 export { createPluginStore, type PluginState, type PluginStore, type PluginStoreHook, type PluginStoreOptions } from './createPluginStore.js'
 export {
@@ -62,8 +62,9 @@ export {
   useInstallPlugin,
   type UseEarthLoadedOptions,
 } from './hooks.js'
-export { Marker, useMarker, type MarkerProps } from './Marker.js'
-export { Popup, type PopupProps } from './Popup.js'
+export { Anchor, type AnchorProps } from './Anchor.js'
+export { AnchorHtml, type AnchorHtmlProps } from './AnchorHtml.js'
+export { useAnchorDrag, type AnchorDragHandlers, type AnchorPointerEvent, type UseAnchorDragOptions, type UseAnchorDragResult } from './useAnchorDrag.js'
 export {
   Controls,
   useControls,

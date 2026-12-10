@@ -99,7 +99,7 @@ const expectations = {
     ['two presses of - zoom out two levels', Math.abs(r.twoZoomOutsDelta + 2) < 0.05],
     ['the keys do not scroll the page', !r.pageScrolled],
     ['a double click zooms in', r.doubleClickZoomDelta > 0.5],
-    ['axe-core finds no violation with the controls and markers', r.violations.length === 0],
+    ['axe-core finds no violation with the controls and anchors', r.violations.length === 0],
     ['nor with a popup open', r.popupViolations.length === 0],
     ['with prefers-reduced-motion the view switches without a morph', r.reducedMotionInBetweenFrames === 0],
   ],
@@ -343,21 +343,21 @@ const expectations = {
       ['the morph fires movestart, moveend, then idle', r.morphEvents.join() === 'movestart,moveend,idle'],
     ]
   },
-  'markers and popups with fixtures': r => [
+  'anchors with fixtures': r => [
     ['the pin sits on the hill (terrain height within 50 m of 3900 m)', Math.abs(r.peakHeightMeters - 3900) < 50],
-    ['the pin is a labelled button', r.peakRole === 'button' && r.peakTabIndex === 0 && r.peakLabel === 'Fixture peak'],
-    ['React content renders in the marker', r.buriedText === 'sea level'],
-    ['a marker under the hill fades (occluded, opacity 0.2)', r.buriedVisibility === 'occluded' && Number(r.buriedOpacity) === 0.2],
+    ['the app\'s pin is a labelled button', r.peakIsButton && r.peakLabel === 'Fixture peak'],
+    ['no style of the library\'s: no stylesheet, no class on the element', r.stylesheetsInjected === 0 && r.peakClassName === ''],
+    ['React content renders in the anchor', r.buriedText === 'sea level'],
+    ['an anchor under the hill fades (occluded, opacity 0.2)', r.buriedVisibility === 'occluded' && Number(r.buriedOpacity) === 0.2],
     ['checked on every frame of the camera move, the pin crossing the screen', r.frames >= 35 && r.travelPixels > 50],
     // Rounded to whole pixels: at most half a pixel on each axis. A frame of lag would be several pixels here.
-    ['the marker is placed in the frame that draws (transform within pixel rounding of project)', r.maximumTransformErrorPixels <= Math.SQRT1_2 + 1e-6],
+    ['the anchor is placed in the frame that draws (transform within pixel rounding of project)', r.maximumTransformErrorPixels <= Math.SQRT1_2 + 1e-6],
     ['the pin\'s tip stays within 1 px of its projected point while the camera moves', r.maximumElementErrorPixels <= 1],
     ['hidden behind the globe', r.behindHorizon.visibility === 'hidden' && r.behindHorizon.cssVisibility === 'hidden'],
-    ['the popup opens on click, above the pin, with focus inside', r.popup.text.includes('Fixture peak') && r.popup.anchor === 'bottom' && r.popup.focusInside && Math.abs(r.popup.gapAbovePinPixels) <= 1 && r.popup.centreOffsetPixels <= 1],
-    ['Escape closes the popup and gives focus back to the marker', !r.afterEscape.open && r.afterEscape.focusOnMarker],
-    ['dragging moves the marker, fires dragend once, and leaves the map still', r.drag.dragEnds === 1 && r.drag.movedPixels > 60 && r.drag.cameraMovedMeters < 1],
-    ['controlled popups: a click on another marker moves the selection (one open), a second click closes it', JSON.stringify(r.selection) === JSON.stringify({ afterFirst: { selected: 'east', open: ['Place east'] }, afterSecond: { selected: 'west', open: ['Place west'] }, afterThird: { selected: null, open: [] } })],
-    ['under StrictMode: five markers, four pins, content and popup render, no errors', r.strictMode.markerElements === 5 && r.strictMode.pinsShown === 4 && r.strictMode.buriedText === 'sea level' && r.strictMode.popupText.includes('Fixture peak') && r.strictMode.errors.length === 0],
+    ['the app\'s popup, one more anchor, opens on click above the pin', r.popup.text.includes('Fixture peak') && Math.abs(r.popup.gapAbovePinPixels) <= 1 && r.popup.centreOffsetPixels <= 1],
+    ['dragging moves the anchor, fires onDragEnd once, and leaves the map still', r.drag.dragEnds === 1 && r.drag.movedPixels > 60 && r.drag.cameraMovedMeters < 1],
+    ['controlled popups: a click on another pin moves the selection (one open), a second click closes it', JSON.stringify(r.selection) === JSON.stringify({ afterFirst: { selected: 'east', open: ['Place east'] }, afterSecond: { selected: 'west', open: ['Place west'] }, afterThird: { selected: null, open: [] } })],
+    ['under StrictMode: five anchors, four pins, content and popup render, no errors', r.strictMode.anchorElements === 5 && r.strictMode.pins === 4 && r.strictMode.buriedText === 'sea level' && r.strictMode.popupText.includes('Fixture peak') && r.strictMode.errors.length === 0],
   ],
   'camera animations and pointer events with fixtures': r => {
     const angle = (a, b) => Math.abs(((((a - b + 180) % 360) + 360) % 360) - 180)
@@ -679,7 +679,7 @@ expectations['gallery example, geocoder'] = r => [
   ['typing a word searches once, after the pause, and lists the fixture places', JSON.stringify(r.geocoder.searches) === '["fixture"]' && r.geocoder.options.length === 3 && r.geocoder.options[0].startsWith('Fixture Peak') && r.geocoder.expanded === 'true'],
   ['the down arrow picks the first result, announced with aria-activedescendant', r.geocoder.activeDescendant !== null && r.geocoder.activeDescendant === r.geocoder.activeOptionId],
   ['Enter selects it: the name fills the box, the list closes, the camera flies to the point at zoom 16', r.geocoder.query === 'Fixture Peak' && r.geocoder.listHidden && Math.abs(r.geocoder.view.longitudeDegrees + 90) < 0.01 && Math.abs(r.geocoder.view.latitudeDegrees) < 0.01 && Math.abs(r.geocoder.view.zoom - 16) < 0.5],
-  ['a marker named after the place drops on it', r.geocoder.marker?.label === 'Fixture Peak' && r.geocoder.marker.visibility !== 'hidden'],
+  ['a pin named after the place drops on it', r.geocoder.marker?.label === 'Fixture Peak' && r.geocoder.marker.visibility !== 'hidden'],
   ['a click on the map reverse geocodes it: the peak nearby', r.geocoder.reverse === 'Here: Fixture Peak, Synthetic range'],
 ]
 // `@earthkit/compare`: the street map before the line, the green fixture imagery after it, one camera.

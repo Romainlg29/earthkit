@@ -635,8 +635,8 @@ export class EarthCamera {
   }
 
   /**
-   * Keeps a moving target at the centre of the screen (of the area `padding` leaves): a `Marker`, a
-   * `GeographicAnchor` holding a model, a position object the app mutates, or a function (see `CameraTarget`).
+   * Keeps a moving target at the centre of the screen (of the area `padding` leaves): an `AnchorHtml`, an
+   * `Anchor` holding a model, a position object the app mutates, or a function (see `CameraTarget`).
    * The camera first flies there (`flyTo`; `options` set the zoom, heading and pitch it arrives at), then
    * follows the target every frame, inside the camera's limits.
    *
@@ -645,9 +645,9 @@ export class EarthCamera {
    * that moves the centre end it, as does user input during the first flight. Returns a function that ends this
    * follow (and nothing started after it): the cleanup of a React effect.
    *
-   * With `frameloop="demand"`, move the target with something that asks for a frame (`marker.setPosition`,
+   * With `frameloop="demand"`, move the target with something that asks for a frame (`anchor.setPosition`,
    * `earth.requestFrame()`).
-   * @example useEffect(() => camera.follow(marker, { zoom: 15, pitchDegrees: -60 }), [camera, marker])
+   * @example useEffect(() => camera.follow(anchor, { zoom: 15, pitchDegrees: -60 }), [camera, anchor])
    */
   follow(target: CameraTarget, options: FollowOptions = {}): () => void {
     return this.track('follow', target, 0, options)

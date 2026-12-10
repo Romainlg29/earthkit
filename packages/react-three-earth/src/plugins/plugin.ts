@@ -95,7 +95,7 @@ export interface PluginContext {
    */
   onUpdate(callback: (frame: PluginFrame) => boolean | void): void
   /**
-   * Adds an object under the earth, in ECEF metres (place it with `earth.createGeographicAnchor`). Returns
+   * Adds an object under the earth, in ECEF metres (place it with `earth.createAnchor`). Returns
    * a function that removes it; whatever is left is removed when the plugin is.
    */
   addObject(object: Object3D): () => void

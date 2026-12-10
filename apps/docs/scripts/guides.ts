@@ -28,7 +28,7 @@ const SECTIONS: Section[] = [
       '3d-buildings',
       'map-labels',
       'heatmap-layers',
-      'markers-and-popups',
+      'anchors',
       'query-features-and-layer-events',
       'camera-and-events',
       'map-controls',

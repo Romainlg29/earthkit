@@ -1,5 +1,5 @@
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
-import { Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, Marker, QuantizedMeshSource, RasterTileSource, Terrain } from '@earthkit/globe/react'
+import { AnchorHtml, Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain } from '@earthkit/globe/react'
 import { formatArea, formatLength, type Measurement } from '@earthkit/measure'
 import { MeasureProvider, useMeasure } from '@earthkit/measure/react'
 import { Canvas } from '@react-three/fiber'
@@ -11,17 +11,10 @@ const figure = (measurement: Measurement) =>
 const Labels = () => {
   const [measurements, live] = useMeasure(state => [state.measurements, state.live] as const)
   return (live === null ? measurements : [...measurements, live]).map(measurement => (
-    <Marker
-      key={measurement.id}
-      longitudeDegrees={measurement.labelPosition[0]}
-      latitudeDegrees={measurement.labelPosition[1]}
-      anchor="bottom"
-      offsetPixels={{ xPixels: 0, yPixels: -10 }}
-      label={figure(measurement)}
-    >
+    <AnchorHtml key={measurement.id} position={[measurement.labelPosition[0], measurement.labelPosition[1]]} anchor="bottom" offsetPixels={{ xPixels: 0, yPixels: -10 }} className="example-tag-anchor">
       {/* pointer-events: none, or the label over the last vertex swallows the tap that finishes the line */}
       <span className="example-tag">{figure(measurement)}</span>
-    </Marker>
+    </AnchorHtml>
   ))
 }
 

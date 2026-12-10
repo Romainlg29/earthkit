@@ -1,5 +1,5 @@
 import { compileInBackground } from '@earthkit/globe/rendering'
-import { type Earth, type GeographicAnchor } from '@earthkit/globe'
+import { type Earth, type Anchor } from '@earthkit/globe'
 import { earthCenteredFromGeographic } from '@earthkit/water/nodes'
 import { DynamicDrawUsage, InstancedBufferAttribute, Mesh, PlaneGeometry, Vector3 } from 'three'
 import { clamp, dot, float, instancedDynamicBufferAttribute, max, modelViewMatrix, mx_noise_float, positionGeometry, positionViewDirection, pow, smoothstep, sqrt, uniform, vec3, vec4 } from 'three/tsl'
@@ -61,7 +61,7 @@ const launch: SprayLaunch = { east: 0, north: 0, up: 0, velocityEast: 0, velocit
  * facing the camera whose pixels take a sphere's normal from their distance to its centre (a signed distance field), so
  * it is lit round by the sun like the boat for two triangles, its edge soft and broken into drops by noise, and glows with
  * the sunlight the drops scatter forward (`BOAT_SPRAY_FORWARD_SCATTERING`) when it is against the sun. It lies in an
- * east-north-up frame laid near the boat (`GeographicAnchor`) and laid again under it when it has gone far.
+ * east-north-up frame laid near the boat (`Anchor`) and laid again under it when it has gone far.
  */
 export class BoatSpray {
   readonly particles: SprayParticles
@@ -75,7 +75,9 @@ export class BoatSpray {
   protected readonly sunInFrame = uniform(new Vector3(0, 0, 1))
   protected readonly sunIlluminance = uniform(new Vector3())
   protected readonly random: () => number
-  protected anchor: GeographicAnchor | null = null
+  protected anchor: Anchor | null = null
+  /** Handed to `Anchor.setPosition` every frame, so the frame allocates nothing. */
+  protected readonly anchorPosition: [number, number, number] = [0, 0, 0]
   protected reference: { longitudeDegrees: number; latitudeDegrees: number; heightMeters: number } | null = null
   /** Clumps owed by the rates but not yet thrown (a fraction of one). */
   protected owed = 0
@@ -113,8 +115,8 @@ export class BoatSpray {
   }
 
   /** Lays its frame on `earth` and adds it under the earth; returns the anchor to add as the plugin's object. */
-  install(earth: Earth, input: BoatSprayInput): GeographicAnchor {
-    const anchor = earth.createGeographicAnchor({ longitudeDegrees: input.longitudeDegrees, latitudeDegrees: input.latitudeDegrees, heightMeters: input.heightMeters })
+  install(earth: Earth, input: BoatSprayInput): Anchor {
+    const anchor = earth.createAnchor([input.longitudeDegrees, input.latitudeDegrees, input.heightMeters])
     anchor.name = 'BoatSprayFrame'
     anchor.add(this.mesh)
     this.anchor = anchor
@@ -179,7 +181,7 @@ export class BoatSpray {
   }
 
   /** Lays the frame at the boat the first time, and again when the boat has gone `BOAT_SPRAY_FRAME_REACH_METERS` from it. */
-  protected layFrame(anchor: GeographicAnchor, input: BoatSprayInput, waterline: number): void {
+  protected layFrame(anchor: Anchor, input: BoatSprayInput, waterline: number): void {
     const reference = this.reference
     if (reference !== null) {
       const { eastMeters, northMeters } = geographicOffsetMeters(reference.longitudeDegrees, reference.latitudeDegrees, input.longitudeDegrees, input.latitudeDegrees)
@@ -191,7 +193,11 @@ export class BoatSpray {
       else this.particles.shift(-eastMeters, -northMeters, reference.heightMeters - waterline)
     }
     this.reference = { longitudeDegrees: input.longitudeDegrees, latitudeDegrees: input.latitudeDegrees, heightMeters: waterline }
-    anchor.setPosition(this.reference, 0)
+    const position = this.anchorPosition
+    position[0] = input.longitudeDegrees
+    position[1] = input.latitudeDegrees
+    position[2] = waterline
+    anchor.setPosition(position, 0)
   }
 
   /** Throws the clumps the bow's breaking and its slamming owe over the step. */

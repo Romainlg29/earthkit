@@ -58,7 +58,7 @@ Not there yet: a terrain button (needs terrain exaggeration), zoom limits in the
 
 The hooks work anywhere inside `<Earth>`. `<Earth>` sits in the R3F `<Canvas>`, which cannot hold HTML, so put the
 components that render buttons inside `<Controls>`: its children are rendered as HTML in the element around the canvas,
-with every context bridged (`useEarth`, the hooks and `<Marker>` work there).
+with every context bridged (`useEarth`, the hooks and `<AnchorHtml>` work there).
 
 ```tsx
 import { Canvas } from '@react-three/fiber'
@@ -103,7 +103,7 @@ import type { ViewMode } from '@earthkit/globe'
 import {
   Controls,
   Earth, EarthProvider,
-  Marker,
+  AnchorHtml,
   useFullscreenControl,
   useGeolocateControl,
   useNavigationControl,
@@ -134,9 +134,9 @@ function Geolocate() {
       {/* `label` explains the status: waiting, following, denied… */}
       <button {...geolocate.buttonProps} data-status={geolocate.status}>⌖</button>
       {location === null ? null : (
-        <Marker longitudeDegrees={location.longitudeDegrees} latitudeDegrees={location.latitudeDegrees} anchor="center" label={geolocate.userLocationLabel}>
-          <div className="user-dot" data-stale={geolocate.stale} />
-        </Marker>
+        <AnchorHtml position={[location.longitudeDegrees, location.latitudeDegrees]}>
+          <div className="user-dot" role="img" aria-label={geolocate.userLocationLabel} data-stale={geolocate.stale} />
+        </AnchorHtml>
       )}
     </>
   )
@@ -193,9 +193,8 @@ export function MapWithControls() {
   gesture are required, iPhone Safari included). Without `trackUser` each trigger flies to one fix. With it the map
   follows the user; moving the map yourself pauses following (`status: 'background'`, the position stays), triggering
   again resumes, a trigger while following stops and clears `userLocation`. Draw the dot from `userLocation` and an
-  accuracy circle `accuracyDiameterPixels` wide (a `<Marker pitchAlignment="map">`). A `<Marker>` is a focusable
-  button by default: for the dot, take its element out of the tab order (`useMarker()` inside it gives the vanilla
-  marker; remove `tabindex`, set `role="img"`), and hide the circle with `aria-hidden`. The pause on user input and the
+  accuracy circle `accuracyDiameterPixels` wide (an `<AnchorHtml pitchAlignment="map">`). Give the dot
+  `role="img"` and an accessible name, and hide the circle with `aria-hidden`: neither belongs in the tab order. The pause on user input and the
   early "access blocked" check run while the control has a listener (the hook always has one; in vanilla, `subscribe`). `disabled` is true where geolocation
   is missing or denied, and `label` says which. Callbacks: `onGeolocate`, `onError` (`error.code` 1 means denied),
   `onTrackUserLocationStart`, `onTrackUserLocationEnd`. The position is never sent anywhere by the library.

@@ -1,7 +1,7 @@
 import { Geocoder, PhotonProvider } from '@earthkit/geocoder'
-import { useGeocoder } from '@earthkit/geocoder/react'
+import { useGeocoder, useGeocoderState } from '@earthkit/geocoder/react'
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
-import { Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, createPluginStore } from '@earthkit/globe/react'
+import { AnchorHtml, Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, createPluginStore } from '@earthkit/globe/react'
 import { Canvas } from '@react-three/fiber'
 
 /** A combobox: `useGeocoder` wires the keyboard, the list and the ARIA roles; the markup and styles are yours. */
@@ -25,8 +25,20 @@ const SearchBox = ({ geocoder }: { geocoder: Geocoder }) => {
 /** The geocoder, installed by its provider and read from any component under it. */
 const { Provider: GeocoderProvider, usePluginStore: useGeocoderPlugin } = createPluginStore({
   name: 'Geocoder',
-  create: () => new Geocoder({ provider: new PhotonProvider({ url: 'https://photon.komoot.io' }), marker: true }),
+  create: () => new Geocoder({ provider: new PhotonProvider({ url: 'https://photon.komoot.io' }) }),
 })
+
+/** The selected place, drawn by the app: the geocoder only holds it in its state. */
+const SelectedPlace = () => {
+  const geocoder = useGeocoderPlugin()
+  const selected = useGeocoderState(geocoder, state => state.selected)
+  if (selected === null) return null
+  return (
+    <AnchorHtml position={[selected.longitudeDegrees, selected.latitudeDegrees]} anchor="bottom">
+      <div role="img" aria-label={selected.name} style={{ width: 18, height: 18, border: '2px solid #fff', borderRadius: '50% 50% 50% 0', background: '#171717', transform: 'translateY(-9px) rotate(-45deg)' }} />
+    </AnchorHtml>
+  )
+}
 
 /** Search as you type with Photon (OpenStreetMap data); picking a place flies there and pins it. */
 export default function SearchPlaces() {
@@ -56,6 +68,7 @@ const SearchMap = () => {
         </Imagery>
         <Atmosphere />
         <EarthControls />
+        <SelectedPlace />
         <SearchBox geocoder={geocoder} />
         <AttributionControl className="example-credits" />
       </Earth>

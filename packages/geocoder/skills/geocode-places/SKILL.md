@@ -2,12 +2,12 @@
 name: geocode-places
 description: >
   Use when an earthkit app needs a place search box, like maplibre-gl-geocoder or mapbox-gl-geocoder: the user types
-  "Chamonix", picks a result, the camera flies there and a marker drops on it. Covers search as you type (debounce,
+  "Chamonix", picks a result, the camera flies there. Covers search as you type (debounce,
   stale answers, cache), keyboard selection and an accessible combobox (useGeocoder), providers (Nominatim, Photon,
   Pelias, MapTiler, Mapbox v5, or your own), searching the app's own GeoJSON offline, reverse geocoding a click (what
   is here?), and the public Nominatim server's no-autocomplete rule.
 metadata:
-  purpose: 'Documents @earthkit/geocoder: the Geocoder plugin (state, actions, events, flying, marker, reverse), useGeocoder, useGeocoderState and useGeocoderEvent, the bundled providers and the GeocoderProvider interface.'
+  purpose: 'Documents @earthkit/geocoder: the Geocoder plugin (state, actions, events, flying, reverse), useGeocoder, useGeocoderState and useGeocoderEvent, the bundled providers and the GeocoderProvider interface.'
   type: framework
   framework: 'react'
   library: '@earthkit/geocoder'
@@ -27,7 +27,7 @@ sources:
 requires:
   - '@earthkit/globe#getting-started'
   - '@earthkit/globe#camera-and-events'
-  - '@earthkit/globe#markers-and-popups'
+  - '@earthkit/globe#anchors'
 ---
 
 # Geocode places
@@ -45,7 +45,7 @@ The app renders the search box from the state, and `useGeocoder` hands it the pr
 | `geocoder.query('Paris')` | `geocoder.search('Paris')` (no selection) or `geocoder.submit('Paris')` (selects the best) |
 | `geocoder.clear()` | `geocoder.clear()` |
 | `results`, `result`, `clear`, `error` events | `results`, `select`, `clear`, `error`, `reverse` events |
-| `flyTo`, `marker`, `proximity`, `bbox`, `limit`, `minLength`, `debounceSearch`, `language` | `flyTo`, `marker`, `proximity`, `bounds`, `limit`, `minimumQueryLength`, `debounceMilliseconds`, `language` |
+| `flyTo`, `proximity`, `bbox`, `limit`, `minLength`, `debounceSearch`, `language` | `flyTo`, `proximity`, `bounds`, `limit`, `minimumQueryLength`, `debounceMilliseconds`, `language` |
 | `reverseGeocode: true` | `reverseOnClick: true`, or `geocoder.reverse(position)` |
 
 ## Setup
@@ -59,7 +59,7 @@ import { useGeocoder } from '@earthkit/geocoder/react'
 // The provider owns the plugin: made at mount, installed on the EarthProvider, disposed at unmount.
 const { Provider: GeocoderProvider, usePluginStore: useGeocoderPlugin } = createPluginStore({
   name: 'Geocoder',
-  create: () => new Geocoder({ provider: new PhotonProvider({ url: 'https://photon.komoot.io' }), marker: true }),
+  create: () => new Geocoder({ provider: new PhotonProvider({ url: 'https://photon.komoot.io' }) }),
 })
 
 function SearchBox() {
@@ -209,7 +209,7 @@ while the next search runs, so the list does not flicker; `resultsQuery` tells w
 From `proximityMinimumZoom` (9) in, the view's centre is sent as `proximity`, so "Main Street" finds the one nearby;
 farther out the world ranks the same. `bounds` keeps to a box. `proximity: false` turns the bias off.
 
-### Selection, camera and marker
+### Selection and camera
 
 `select(indexOrResult)` (Enter, a click) puts the name in the box, closes the list, fits the camera to the place's
 `bounds` (padding 48 px, zoom up to 17) or flies to its point at zoom `pointZoom` (16), and fires `select`. Change the
@@ -217,11 +217,10 @@ move with `flyTo: { durationSeconds: 2, paddingPixels: 80, maximumZoom: 14 }` (`
 `paddingPixels` needs an extent: a point keeps only the heading, pitch and `linear`. Or
 turn it off with `flyTo: false` and move the camera yourself in the `select` event.
 
-`marker: true` drops the default pin on the selection (removed on `clear` or the next selection);
-`marker: result => ({ color: '#e11d48', popup })` customises it. Or draw your own from the state:
+The geocoder draws nothing on the map. Draw the selection from the state with an `<AnchorHtml>`:
 
 ```tsx
-import { Marker } from '@earthkit/globe/react'
+import { AnchorHtml } from '@earthkit/globe/react'
 import type { Geocoder } from '@earthkit/geocoder'
 import { useGeocoderState } from '@earthkit/geocoder/react'
 
@@ -230,9 +229,9 @@ function SelectedPlace({ geocoder }: { geocoder: Geocoder }) {
   const selected = useGeocoderState(geocoder, state => state.selected)
   if (selected === null) return null
   return (
-    <Marker longitudeDegrees={selected.longitudeDegrees} latitudeDegrees={selected.latitudeDegrees}>
+    <AnchorHtml position={[selected.longitudeDegrees, selected.latitudeDegrees]} anchor="bottom">
       <div className="place-pin">{selected.name}</div>
-    </Marker>
+    </AnchorHtml>
   )
 }
 ```
@@ -240,7 +239,7 @@ function SelectedPlace({ geocoder }: { geocoder: Geocoder }) {
 ### Reverse geocoding
 
 `reverseOnClick: true` looks up every click on the map; `geocoder.reverse(position)` does it on demand (a long press,
-a draggable marker's `dragend`). Results land in `state.reverse` (`status`, `position`, `results`, most precise first)
+a draggable anchor's `onDragEnd`). Results land in `state.reverse` (`status`, `position`, `results`, most precise first)
 and the `reverse` event. Providers pick the detail from the map's zoom where they can (Nominatim). `GeoJSONProvider`
 finds points and lines within `reverseToleranceMeters` (500) and the polygons containing the position, smallest first.
 
@@ -303,7 +302,7 @@ privacy notice can say so).
 - Typing shows results after a short pause; fast typing sends one request per pause, and an older answer never
   replaces a newer one.
 - Down / Up pick a result (`aria-activedescendant` follows), Enter selects it, Escape closes then clears.
-- Selecting flies the camera to the place (fits its extent) and, with `marker`, drops a pin.
+- Selecting flies the camera to the place (fits its extent); drawing the pin is the app's (`<AnchorHtml>`).
 - The app's own GeoJSON places show above the service's results.
 - With `reverseOnClick`, a click on the map names what is there.
 - No search as you type reaches the public Nominatim server.

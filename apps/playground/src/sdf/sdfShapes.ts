@@ -7,7 +7,7 @@
 import { compileInBackground } from '@earthkit/globe/rendering'
 import { createFlatMapEmissionNode, createLocalCameraPositionNode, depthFromViewZ } from '@earthkit/globe/nodes'
 import { PLUGIN_API_VERSION, type EarthPlugin, type PluginContext } from '@earthkit/globe/plugin'
-import { type GeographicAnchor, type GeographicPosition } from '@earthkit/globe'
+import { type Anchor, type GeographicPosition } from '@earthkit/globe'
 import { BackSide, BoxGeometry, Color, MathUtils, Mesh, Vector2, Vector3, type PerspectiveCamera } from 'three'
 import { Break, Discard, float, Fn, If, Loop, max, min, modelViewMatrix, normalize, positionLocal, positionView, transformNormalToView, uniform, vec3, vec4 } from 'three/tsl'
 import { MeshStandardNodeMaterial, type Node } from 'three/webgpu'
@@ -138,7 +138,7 @@ export interface SdfShapesPlugin extends EarthPlugin {
 /** The `sdf-shapes` plugin. One instance per earth. */
 export const sdfShapes = (): SdfShapesPlugin => {
   let context: PluginContext | null = null
-  const shapes = new Map<SdfShape, { anchor: GeographicAnchor; removeObject: () => void } | null>()
+  const shapes = new Map<SdfShape, { anchor: Anchor; removeObject: () => void } | null>()
   const materials = new Map<DistanceFunction, { material: MeshStandardNodeMaterial; users: number }>()
 
   const acquireMaterial = (shape: SdfShape, active: PluginContext) => {
@@ -161,7 +161,7 @@ export const sdfShapes = (): SdfShapesPlugin => {
   }
   const attach = (shape: SdfShape, active: PluginContext) => {
     const { position, headingDegrees } = shape.options
-    const anchor = active.earth.createGeographicAnchor(position, { headingDegrees })
+    const anchor = active.earth.createAnchor([position.longitudeDegrees, position.latitudeDegrees, position.heightMeters], { headingDegrees })
     anchor.add(shape)
     shape.material = acquireMaterial(shape, active)
     shape.visible = true

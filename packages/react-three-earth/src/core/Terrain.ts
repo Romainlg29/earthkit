@@ -41,7 +41,7 @@ export interface TerrainOptions {
   /**
    * Scales the terrain's heights, as MapLibre's terrain `exaggeration`: 1.5 draws mountains half again as high. Applied
    * in the vertex shader, so changing it costs no reload. Controls, `queryTerrainElevation`, `unproject`, labels and
-   * markers read the heights as drawn. Default: 1.
+   * anchored elements read the heights as drawn. Default: 1.
    */
   exaggeration?: number
 }

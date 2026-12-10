@@ -49,7 +49,7 @@ export interface GeolocateControlState {
   pressed: boolean | undefined
   /** True while waiting for a position (`aria-busy`). */
   busy: boolean
-  /** Where the user is, for a dot of your own (a `Marker`). Null before the first fix and after stopping. */
+  /** Where the user is, for a dot of your own (an `AnchorHtml`). Null before the first fix and after stopping. */
   userLocation: UserLocation | null
   /** True when the last fix is old because the newer ones failed: draw the dot greyed out. */
   stale: boolean
@@ -76,7 +76,7 @@ const USER_INPUT_EVENTS = ['pointerdown', 'wheel', 'touchstart'] as const
 /**
  * Finds the user with the browser's Geolocation API and flies there, as MapLibre's `GeolocateControl`, without drawing
  * anything: you draw the button from the state (its `label` explains every status, for screen readers too) and the
- * user's dot from `userLocation` (a `Marker`), and call `trigger` when the button is pressed. The position is asked for
+ * user's dot from `userLocation` (an `AnchorHtml`), and call `trigger` when the button is pressed. The position is asked for
  * only in `trigger` (browsers need a user gesture, iPhone Safari too, and HTTPS), and never leaves the page.
  *
  * With `trackUser`, the first trigger follows the user, a second stops, and moving the map yourself pauses the

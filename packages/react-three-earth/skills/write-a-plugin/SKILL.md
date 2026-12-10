@@ -7,11 +7,11 @@ description: >
   tessellation, glows, offscreen layers), screen effects composited with the atmosphere (registerRenderPass:
   bloom, vignette, grading, EarthRenderPipeline stages), layers drawn by plugin code draped above the imagery
   (registerDrapedLayer: a selection glow, a measurement buffer), placing 3D objects at a longitude and latitude
-  that follow the globe-to-map morph (createGeographicAnchor), raymarched signed-distance (SDF) shapes that
+  that follow the globe-to-map morph (createAnchor), raymarched signed-distance (SDF) shapes that
   sort against terrain and take the atmosphere's haze, per-frame plugin code, label looks (registerSymbolEffect:
   see map-labels), or reading plugin state from earth.inspect().
 metadata:
-  purpose: 'Documents the plugin API (EarthPlugin, PluginContext, addPlugin / removePlugin, createPluginStore, useInstallPlugin), custom style layer types (registerStyleLayerType, worker modules), render passes (registerRenderPass, EarthRenderPipeline, compileInBackground), draped layers (registerDrapedLayer), terrain shadings (registerTerrainShading), sun shadows (registerSunShadow), sky layers for reflections (registerSkyLayer, earth.skyLayers), pointer interactions (addPointerInteraction, holdDoubleClickZoom), GeographicAnchor, the scene helpers (createLocalCameraPositionNode, depthFromViewZ, createFlatMapEmissionNode) and the screen helpers (createScreenCameraNodes, viewZFromDepth: see atmosphere-and-sun), with the sdf-shapes, sdf-glow, striped-fill, vignette and selection-glow example plugins.'
+  purpose: 'Documents the plugin API (EarthPlugin, PluginContext, addPlugin / removePlugin, createPluginStore, useInstallPlugin), custom style layer types (registerStyleLayerType, worker modules), render passes (registerRenderPass, EarthRenderPipeline, compileInBackground), draped layers (registerDrapedLayer), terrain shadings (registerTerrainShading), sun shadows (registerSunShadow), sky layers for reflections (registerSkyLayer, earth.skyLayers), pointer interactions (addPointerInteraction, holdDoubleClickZoom), Anchor, the scene helpers (createLocalCameraPositionNode, depthFromViewZ, createFlatMapEmissionNode) and the screen helpers (createScreenCameraNodes, viewZFromDepth: see atmosphere-and-sun), with the sdf-shapes, sdf-glow, striped-fill, vignette and selection-glow example plugins.'
   type: framework
   framework: 'react'
   library: '@earthkit/globe'
@@ -19,7 +19,7 @@ metadata:
 sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/plugins/plugin.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/plugins/PluginManager.ts'
-  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/GeographicAnchor.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/Anchor.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/PointerInteractions.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/sceneNodes.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/Earth.ts'
@@ -66,7 +66,7 @@ is undone when it is removed, so `earth.removePlugin(plugin)` leaves the earth a
 | Change the terrain's colour, gloss or normal over the imagery (a sea, snow) | `context.registerTerrainShading({ name, shade })` (see `customize-terrain-shading`) |
 | Shade the ground from the sun; show in reflections of the sky (clouds) | `context.registerSunShadow({ name, transmittance })` (see `atmosphere-and-sun`); `context.registerSkyLayer({ name, radiance })`, drawn each frame into `atmosphere.context.skyLayerMap`, read by materials with `skyLayerMap.radiance(positionKilometers, direction)` (vec4: `sky * a + rgb`; give the layer's `altitudeMeters` so reflections meet it where it stands). Registering either recompiles only its map's pass, in the background |
 | Dragging on the map without panning it (see `@earthkit/draw#draw-features`) | `context.addPointerInteraction({ pointerDown, pointerMove, pointerUp })` |
-| A 3D object at a place, also on the flat map | `earth.createGeographicAnchor(position)` + `context.addObject(anchor)` (disposed with the plugin) |
+| A 3D object at a place, also on the flat map | `earth.createAnchor([longitudeDegrees, latitudeDegrees, heightMeters])` + `context.addObject(anchor)` (disposed with the plugin) |
 | A raymarched or depth-writing surface | `createLocalCameraPositionNode()`, `depthFromViewZ(viewZ)` |
 | Keep colour on the flat map | `createFlatMapEmissionNode(colorNode, earth.view)` |
 | Hold `idle` while loading | `context.trackLoading(promise)`, or an `async install` |
@@ -117,7 +117,7 @@ export function spinningBox(): EarthPlugin {
     name: 'spinning-box',
     apiVersion: PLUGIN_API_VERSION,
     install(context) {
-      const anchor = context.earth.createGeographicAnchor({ longitudeDegrees: 138.7274, latitudeDegrees: 35.3606, heightMeters: 4500 })
+      const anchor = context.earth.createAnchor([138.7274, 35.3606, 4500])
       const box = new Mesh(new BoxGeometry(400, 400, 400), new MeshStandardMaterial({ color: 'orange' }))
       anchor.add(box)
       context.addObject(anchor) // removed and disposed with the plugin
@@ -138,7 +138,7 @@ export function spinningBox(): EarthPlugin {
 ```
 
 - Every `context` call is recorded and undone in reverse order on removal; `addObject` also returns a function
-  that removes the object early, and a `GeographicAnchor` it added is disposed (it stops following the morph).
+  that removes the object early, and an `Anchor` it added is disposed (it stops following the morph).
   Calls after removal throw.
 - `install` may be `async`: until it settles the plugin is `ready: false` and the earth does not fire `idle`. A
   rejection removes the plugin and fires the earth's `pluginerror` event.
@@ -150,7 +150,7 @@ export function spinningBox(): EarthPlugin {
 ### Objects that follow the flat map
 
 The terrain does not move to a flat position: each vertex is blended in the shader between the globe and the
-map by `earth.view.morph`. A `GeographicAnchor` does the same for an `Object3D`: `earth.update` moves, turns
+map by `earth.view.morph`. An `Anchor` does the same for an `Object3D`: `earth.update` moves, turns
 and scales it every frame, so its children stay on their spot and keep their size against the terrain. Its
 frame is east-north-up in metres (x east, y north, z up), turned by `headingDegrees` clockwise. On the flat map
 it is drawn on the copy of the world nearest the camera.
@@ -160,7 +160,7 @@ import { Mesh, MeshStandardMaterial, SphereGeometry } from 'three'
 import type { Earth } from '@earthkit/globe'
 
 export function addBall(earth: Earth) {
-  const anchor = earth.createGeographicAnchor({ longitudeDegrees: 2.3522, latitudeDegrees: 48.8566, heightMeters: 500 }, { headingDegrees: 30 })
+  const anchor = earth.createAnchor([2.3522, 48.8566, 500], { headingDegrees: 30 })
   anchor.add(new Mesh(new SphereGeometry(100), new MeshStandardMaterial({ color: 'tomato' })))
   earth.add(anchor)
   return () => anchor.dispose() // stops the updates and removes it
@@ -467,8 +467,8 @@ under StrictMode the earth is disposed and reused once at mount, which stops eve
 
 ### HIGH: Placing an object once with `toCartesian`
 
-It stays on the globe while the terrain unrolls into the map. Use `earth.createGeographicAnchor` (or call
-`anchor.update(earth.view)` yourself every frame for a `new GeographicAnchor`).
+It stays on the globe while the terrain unrolls into the map. Use `earth.createAnchor` (or call
+`anchor.update(earth.view)` yourself every frame for a `new Anchor`).
 
 ### HIGH: Bare imports in a worker module
 

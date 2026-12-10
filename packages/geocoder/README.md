@@ -25,7 +25,7 @@ import { Earth, EarthProvider, createPluginStore } from '@earthkit/globe/react'
 
 const { Provider: GeocoderProvider, usePluginStore: useGeocoderPlugin } = createPluginStore({
   name: 'Geocoder',
-  create: () => new Geocoder({ provider: new PhotonProvider({ url: 'https://photon.komoot.io' }), marker: true }),
+  create: () => new Geocoder({ provider: new PhotonProvider({ url: 'https://photon.komoot.io' }) }),
 })
 
 function SearchBox() {
@@ -61,7 +61,7 @@ Vanilla three.js: `earth.addPlugin(geocoder)`, then `geocoder.setQuery(input.val
   your own `GeocoderProvider`. Every URL comes from the app; there is no default service.
 - **Search as you type**: debounced, older answers dropped and their requests aborted, answers cached, the view's
   centre sent as proximity. The public Nominatim server is asked only on Enter, as its policy requires.
-- **Selection**: fits the camera to the place's extent or flies to its point, and can drop a `Marker`.
+- **Selection**: fits the camera to the place's extent or flies to its point.
 - **Reverse geocoding**: `reverseOnClick` names what is under each click.
 
 ## Agent skills

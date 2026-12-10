@@ -12,7 +12,7 @@ export type LocalPoint = [east: number, north: number, up: number]
 
 /**
  * Converts positions to and from the east-north-up frame of an origin (x east, y north, z up, metres), on the WGS84
- * ellipsoid: the frame of a `GeographicAnchor` at that origin. Exact on the globe, both ways. On the flat map the anchor
+ * ellipsoid: the frame of a `Anchor` at that origin. Exact on the globe, both ways. On the flat map the anchor
  * keeps this curved geometry, so solids hundreds of kilometres wide droop at their edges there.
  */
 export class LocalFrame {
