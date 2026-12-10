@@ -7,6 +7,7 @@ import type { Earth } from '../src/core/Earth.js'
 import { EarthViewControls } from '../src/core/EarthViewControls.js'
 import type { EarthCamera, MapView, MapViewChange } from '../src/core/EarthCamera.js'
 import { PointerInteractions } from '../src/core/PointerInteractions.js'
+import { createStore } from '../src/core/store.js'
 import { DEFAULT_KEYBOARD_OPTIONS, isEditableTarget, keyboardAction, KeyboardControls, type KeyPress } from '../src/core/KeyboardControls.js'
 import { ViewMorph } from '../src/view/ViewMorph.js'
 
@@ -90,7 +91,7 @@ const createFakeEarth = () => {
     getLimits: () => ({}),
     viewportHeightPixels: 600,
   }
-  const earth = { camera, view: { transitioning: false }, requestFrame: vi.fn(), interactions: new PointerInteractions(camera as unknown as EarthCamera) }
+  const earth = { camera, view: { transitioning: false }, requestFrame: vi.fn(), controlsStore: createStore({ instance: null, keyboard: false, boxZoom: false, doubleClickZoom: false, cooperativeGestures: false }), interactions: new PointerInteractions(camera as unknown as EarthCamera) }
   return {
     earth: earth as unknown as Earth,
     raw: earth,

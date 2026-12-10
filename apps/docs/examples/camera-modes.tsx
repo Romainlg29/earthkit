@@ -2,7 +2,7 @@ import { FirstPersonController, FlyController, OrbitTargetController } from '@ea
 import { useCameraController } from '@earthkit/controls/react'
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
 import { type CameraController, type Earth as EarthInstance } from '@earthkit/globe'
-import { Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, RasterDemSource, RasterTileSource, Terrain } from '@earthkit/globe/react'
+import { Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, EarthControlsBoxZoom, EarthControlsDoubleClickZoom, Imagery, RasterDemSource, RasterTileSource, Terrain } from '@earthkit/globe/react'
 import { Canvas } from '@react-three/fiber'
 import { useState } from 'react'
 
@@ -22,10 +22,15 @@ const MODES = {
 
 type Mode = keyof typeof MODES
 
-/** `<EarthControls>` with one of the package's controllers. Its arrows would fight the controller: the keyboard is off. */
+/** `<EarthControls>` with one of the package's controllers. Its arrows would fight the controller, so the keyboard part is left out. */
 const CustomControls = ({ create }: { create: (earth: EarthInstance) => CameraController }) => {
   const controller = useCameraController(create)
-  return <EarthControls globe={controller} keyboard={false} />
+  return (
+    <EarthControls globe={controller}>
+      <EarthControlsBoxZoom />
+      <EarthControlsDoubleClickZoom />
+    </EarthControls>
+  )
 }
 
 /** The map's controls, walking, a drone and an orbit around Mont Blanc: click the map, then W A S D and the mouse. */
