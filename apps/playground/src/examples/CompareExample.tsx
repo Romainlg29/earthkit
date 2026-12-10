@@ -7,6 +7,7 @@ import { useMemo, useState } from 'react'
 
 import { SegmentedControl, SelectControl, SwitchControl } from './controls'
 import { rasterAttribution, rasterTilesUrl, useFixtures, vectorSchema } from './data'
+import { pluginProvider } from '../PluginProvider'
 import { ExampleShell } from './ExampleShell'
 import { flyToPlace, placesFor, type Place } from './places'
 
@@ -85,7 +86,7 @@ export const CompareExample = () => {
   const [place, setPlace] = useState<Place>(PLACES[0]!)
   const [pair, setPair] = useState<Pair>('map-satellite')
   const compare = useInstance(() => new Compare(), [])
-  const plugins = useMemo(() => [compare], [compare])
+  const provider = useMemo(() => pluginProvider([compare]), [compare])
   const orientation = useCompareState(compare, state => state.orientation)
   const followPointer = useCompareState(compare, state => state.followPointer)
   const beforeRef = useCompareImagery(compare, 'before')
@@ -100,7 +101,7 @@ export const CompareExample = () => {
       description="Drag the slider, or focus it and use the arrow keys. Both sides share the terrain and the camera, so they never drift apart, and cost a single render."
       camera={PLACES[0]!.view}
       onEarth={setEarth}
-      plugins={plugins}
+      provider={provider}
       overlay={<CompareHandle compare={compare} />}
       panel={
         <>

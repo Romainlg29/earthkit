@@ -3,7 +3,6 @@ import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { Earth as EarthImpl } from '../core/Earth.js'
 import type { CameraLimits } from '../core/cameraLimits.js'
 import type { MapViewChange } from '../core/EarthCamera.js'
-import type { EarthPlugin } from '../plugins/plugin.js'
 import type { ViewMode } from '../view/ViewMorph.js'
 import { EarthContext } from './context.js'
 import { disposeEarth } from './earthConnection.js'
@@ -34,14 +33,6 @@ export interface EarthProviderProps {
    * @example <EarthProvider cameraLimits={{ minimumZoom: 4, maximumZoom: 16, maximumTiltDegrees: 60 }}>
    */
   cameraLimits?: CameraLimits
-  /**
-   * Plugins to install (`earth.addPlugin`). Compared by identity: create the array once, outside render or
-   * in a `useMemo`, or every render reinstalls them. When the array changes, plugins in both arrays stay
-   * installed; new ones are installed and dropped ones removed. Default: none.
-   * @example const plugins = [sdfShapes()]  // module scope
-   * <EarthProvider plugins={plugins}>…</EarthProvider>
-   */
-  plugins?: readonly EarthPlugin[]
   children?: ReactNode
 }
 
@@ -49,7 +40,7 @@ export interface EarthProviderProps {
  * Owns the vanilla `Earth` and its stores. It sits outside `<Canvas>`, which carries it inside, so a panel next to the
  * canvas and a component in it read the same instance (`useEarth`, `useEarthView`, `useEarthEvent`). It makes the
  * instance at mount and disposes it at unmount; `<Earth>` inside the canvas connects it to the renderer and the frame
- * loop. Each provider is its own map and serves one canvas: several can share a page, each with its own provider. Never touches `document` or `window` while rendering.
+ * loop. Plugins install through their own providers inside it (`DrawProvider`, or one made with `createPluginStore`). Each provider is its own map and serves one canvas: several can share a page, each with its own provider. Never touches `document` or `window` while rendering.
  * @example
  * <EarthProvider initialView={{ longitudeDegrees: 2.35, latitudeDegrees: 48.86, zoom: 11 }}>
  *   <ZoomReadout />
@@ -58,7 +49,7 @@ export interface EarthProviderProps {
  *   </Canvas>
  * </EarthProvider>
  */
-export const EarthProvider = ({ date, view, viewTransitionSeconds, initialView, cameraLimits, plugins, children }: EarthProviderProps) => {
+export const EarthProvider = ({ date, view, viewTransitionSeconds, initialView, cameraLimits, children }: EarthProviderProps) => {
   const earth = useInstance(() => new EarthImpl({ date, view, initialView, cameraLimits }), [], disposeEarth)
   useWarnWhenInitialPropChanges('EarthProvider', 'initialView', initialView)
 
@@ -82,32 +73,6 @@ export const EarthProvider = ({ date, view, viewTransitionSeconds, initialView, 
     earth.setView(view, { durationSeconds: viewTransitionSeconds })
     earth.requestFrame()
   }, [earth, view, viewTransitionSeconds])
-
-  // Plugins kept from one array to the next stay installed, with their state; only those added or dropped change.
-  const installedPlugins = useRef<EarthPlugin[]>([])
-  useLayoutEffect(() => {
-    const next = plugins ?? []
-    const installed = installedPlugins.current
-    for (const plugin of [...installed].reverse()) if (!next.includes(plugin)) earth.removePlugin(plugin)
-    const kept = installed.filter(plugin => next.includes(plugin))
-    try {
-      for (const plugin of next) {
-        if (kept.includes(plugin)) continue
-        earth.addPlugin(plugin)
-        kept.push(plugin)
-      }
-    } finally {
-      // A plugin that throws is not listed: those installed before it are still removed at unmount.
-      installedPlugins.current = kept
-    }
-  }, [earth, plugins])
-  useLayoutEffect(
-    () => () => {
-      for (const plugin of [...installedPlugins.current].reverse()) earth.removePlugin(plugin)
-      installedPlugins.current = []
-    },
-    [earth],
-  )
 
   return <EarthContext value={earth}>{children}</EarthContext>
 }

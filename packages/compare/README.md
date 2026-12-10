@@ -20,27 +20,36 @@ pnpm add -E @earthkit/compare@alpha @earthkit/globe@alpha three@0.187.0
 ```tsx no-check
 import { Compare } from '@earthkit/compare'
 import { useCompareHandle, useCompareImagery } from '@earthkit/compare/react'
+import { createPluginStore } from '@earthkit/globe/react'
 
-const compare = new Compare()
-const plugins = [compare]
+const { Provider: CompareProvider, usePluginStore: useComparePlugin } = createPluginStore({ name: 'Compare', create: () => new Compare() })
 
-function App() {
+function Map() {
+  const compare = useComparePlugin()
   const beforeRef = useCompareImagery(compare, 'before')
   const afterRef = useCompareImagery(compare, 'after')
   const handleRef = useCompareHandle(compare)
   return (
     <div style={{ position: 'relative', height: '100vh' }}>
-      <EarthProvider plugins={plugins}>
-        <Canvas>
-          <Earth>
-            <Imagery ref={beforeRef}>{/* streets */}</Imagery>
-            <Imagery ref={afterRef}>{/* satellite */}</Imagery>
-          </Earth>
-        </Canvas>
-      </EarthProvider>
+      <Canvas>
+        <Earth>
+          <Imagery ref={beforeRef}>{/* streets */}</Imagery>
+          <Imagery ref={afterRef}>{/* satellite */}</Imagery>
+        </Earth>
+      </Canvas>
       {/* .swiper { position: absolute; top: 0; bottom: 0; left: var(--compare-position) } */}
       <div ref={handleRef} className="swiper" />
     </div>
+  )
+}
+
+function App() {
+  return (
+    <EarthProvider>
+      <CompareProvider>
+        <Map />
+      </CompareProvider>
+    </EarthProvider>
   )
 }
 ```

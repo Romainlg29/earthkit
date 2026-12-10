@@ -110,14 +110,14 @@ export const useHoverFeatureState = (layers: readonly string[], options: Omit<La
 }
 
 /**
- * Installs a plugin on the nearest `<EarthProvider>`'s Earth while the component is mounted, and removes it on unmount. Pass
- * the same plugin object across renders (create it outside render or with `useState`), or it is reinstalled.
- * For plugins the whole map uses, prefer `<EarthProvider plugins>`.
+ * Installs a plugin on the nearest `<EarthProvider>`'s Earth while the component is mounted, and removes it on unmount.
+ * Pass the same plugin object across renders. It is the building block of a plugin package's own components (a `<Water>`
+ * that makes its plugin); an app installs a plugin through its provider, made with `createPluginStore`.
  * @example
- * const [plugin] = useState(() => measurementTools())
- * usePlugin(plugin)
+ * const boat = useInstance(() => new BoatImpl(), [])
+ * useInstallPlugin(boat)
  */
-export const usePlugin = (plugin: EarthPlugin): void => {
+export const useInstallPlugin = (plugin: EarthPlugin): void => {
   const earth = useEarth()
   useLayoutEffect(() => {
     earth.addPlugin(plugin)

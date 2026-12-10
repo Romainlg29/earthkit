@@ -39,7 +39,7 @@ The app renders the search box from the state, and `useGeocoder` hands it the pr
 
 | maplibre-gl-geocoder / mapbox-gl-geocoder | @earthkit/geocoder |
 | --- | --- |
-| `new MaplibreGeocoder(api, { maplibregl })`, `map.addControl(geocoder)` | `new Geocoder({ provider })`, `earth.addPlugin(geocoder)` or `<EarthProvider plugins={[geocoder]}>` |
+| `new MaplibreGeocoder(api, { maplibregl })`, `map.addControl(geocoder)` | `new Geocoder({ provider })`, `earth.addPlugin(geocoder)`, or in React a provider made with `createPluginStore` |
 | `forwardGeocode(config)` in `api` | a `GeocoderProvider` (`search`, optional `reverse`), or a bundled one |
 | `localGeocoder` | `new GeoJSONProvider({ features })`, listed first in `provider: [...]` |
 | `geocoder.query('Paris')` | `geocoder.search('Paris')` (no selection) or `geocoder.submit('Paris')` (selects the best) |
@@ -52,12 +52,18 @@ The app renders the search box from the state, and `useGeocoder` hands it the pr
 
 ```tsx
 import { Canvas } from '@react-three/fiber'
-import { Earth, EarthProvider, EarthControls, QuantizedMeshSource, Terrain, useInstance } from '@earthkit/globe/react'
+import { Earth, EarthProvider, EarthControls, QuantizedMeshSource, Terrain, createPluginStore } from '@earthkit/globe/react'
 import { Geocoder, PhotonProvider } from '@earthkit/geocoder'
 import { useGeocoder } from '@earthkit/geocoder/react'
-import { useMemo } from 'react'
 
-function SearchBox({ geocoder }: { geocoder: Geocoder }) {
+// The provider owns the plugin: made at mount, installed on the EarthProvider, disposed at unmount.
+const { Provider: GeocoderProvider, usePluginStore: useGeocoderPlugin } = createPluginStore({
+  name: 'Geocoder',
+  create: () => new Geocoder({ provider: new PhotonProvider({ url: 'https://photon.komoot.io' }) }),
+})
+
+function SearchBox() {
+  const geocoder = useGeocoderPlugin()
   const { inputProps, listboxProps, getOptionProps, results, status } = useGeocoder(geocoder)
   return (
     <div className="search">
@@ -75,12 +81,10 @@ function SearchBox({ geocoder }: { geocoder: Geocoder }) {
 }
 
 export function App() {
-  // Once: a new Geocoder every render would reinstall the plugin and drop its state.
-  const geocoder = useInstance(() => new Geocoder({ provider: new PhotonProvider({ url: 'https://photon.komoot.io' }) }), [])
-  const plugins = useMemo(() => [geocoder], [geocoder])
   return (
-    <>
-      <EarthProvider plugins={plugins}>
+    <EarthProvider>
+      <GeocoderProvider>
+        <SearchBox />
         <Canvas>
           <Earth>
             <Terrain>
@@ -89,9 +93,8 @@ export function App() {
             <EarthControls />
           </Earth>
         </Canvas>
-      </EarthProvider>
-      <SearchBox geocoder={geocoder} />
-    </>
+      </GeocoderProvider>
+    </EarthProvider>
   )
 }
 ```
@@ -273,10 +276,10 @@ Its usage policy forbids autocomplete and allows one request a second; breaking 
 that lets users submit fast must wait between them. Keep it off typing, put Photon (or your own Nominatim with
 `autocomplete: true`) in front for typing, and set `email`.
 
-### HIGH: A new `Geocoder` or plugins array every render
+### HIGH: Making the `Geocoder` in render
 
-`<EarthProvider plugins={[new Geocoder(...)]}>` reinstalls the plugin on each render and loses the query and results. Create
-it once (`useMemo`, a ref, or module scope) and keep the array stable.
+`new Geocoder(...)` in a component body is a new plugin each render and loses the query and results. Let a provider made with
+`createPluginStore` make it (as in Setup), or create it once at module scope.
 
 ### HIGH: Expecting an input or CSS
 

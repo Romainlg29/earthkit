@@ -1,5 +1,5 @@
-import type { Draw, ElementMode, GizmoSpace, GizmoTool } from '@earthkit/draw'
-import { useDrawState } from '@earthkit/draw/react'
+import type { ElementMode, GizmoSpace, GizmoTool } from '@earthkit/draw'
+import { useDraw, type DrawStoreState } from '@earthkit/draw/react'
 
 import { ActionButton, ActionButtons, SegmentedControl } from './controls'
 
@@ -21,23 +21,33 @@ const ELEMENTS: ReadonlyArray<{ element: ElementMode; label: string }> = [
   { element: 'face', label: 'Face' },
 ]
 
+/** The fields the toolbar reads: it renders again only when one of them changes. */
+const pickGizmo = (state: DrawStoreState) => ({
+  gizmoTool: state.gizmoTool,
+  gizmoSpace: state.gizmoSpace,
+  editingVertices: state.editingVertices,
+  elementMode: state.elementMode,
+  canExtrude: state.canExtrude,
+  setElementMode: state.setElementMode,
+  setGizmoTool: state.setGizmoTool,
+  setGizmoSpace: state.setGizmoSpace,
+  selectAllElements: state.selectAllElements,
+  extrude: state.extrude,
+})
+
 /**
  * The gizmo's tool and axes, as plain buttons on the draw's state: the library is headless. In edit mode, the elements
  * to pick and Extrude instead.
  */
-export const DrawGizmoToolbar = ({ draw }: { draw: Draw }) => {
-  const gizmoTool = useDrawState(draw, state => state.gizmoTool)
-  const gizmoSpace = useDrawState(draw, state => state.gizmoSpace)
-  const editing = useDrawState(draw, state => state.editingVertices)
-  const elementMode = useDrawState(draw, state => state.elementMode)
-  const canExtrude = useDrawState(draw, state => state.canExtrude)
-  if (editing) {
+export const DrawGizmoToolbar = () => {
+  const { gizmoTool, gizmoSpace, editingVertices, elementMode, canExtrude, setElementMode, setGizmoTool, setGizmoSpace, selectAllElements, extrude } = useDraw(pickGizmo)
+  if (editingVertices) {
     return (
       <>
-        <SegmentedControl label="Pick" value={elementMode} options={ELEMENTS.map(({ element, label }) => ({ value: element, label }))} onValueChange={element => draw.setElementMode(element)} />
+        <SegmentedControl label="Pick" value={elementMode} options={ELEMENTS.map(({ element, label }) => ({ value: element, label }))} onValueChange={element => setElementMode(element)} />
         <ActionButtons label="Edit mode">
-          <ActionButton onClick={() => draw.selectAllElements()}>Select all</ActionButton>
-          <ActionButton disabled={!canExtrude} onClick={() => draw.extrude()}>
+          <ActionButton onClick={() => selectAllElements()}>Select all</ActionButton>
+          <ActionButton disabled={!canExtrude} onClick={() => extrude()}>
             Extrude
           </ActionButton>
         </ActionButtons>
@@ -46,8 +56,8 @@ export const DrawGizmoToolbar = ({ draw }: { draw: Draw }) => {
   }
   return (
     <>
-      <SegmentedControl label="Gizmo tool" value={gizmoTool} options={TOOLS.map(({ tool, label }) => ({ value: tool, label }))} onValueChange={tool => draw.setGizmoTool(tool)} />
-      <SegmentedControl label="Gizmo axes" value={gizmoSpace} options={SPACES.map(({ space, label }) => ({ value: space, label }))} onValueChange={space => draw.setGizmoSpace(space)} />
+      <SegmentedControl label="Gizmo tool" value={gizmoTool} options={TOOLS.map(({ tool, label }) => ({ value: tool, label }))} onValueChange={tool => setGizmoTool(tool)} />
+      <SegmentedControl label="Gizmo axes" value={gizmoSpace} options={SPACES.map(({ space, label }) => ({ value: space, label }))} onValueChange={space => setGizmoSpace(space)} />
     </>
   )
 }

@@ -3,7 +3,7 @@ import { useLayoutEffect } from 'react'
 import { SdfShape as SdfShapeImpl, type SdfShapeOptions, type SdfShapesPlugin } from './sdfShapes'
 
 export interface SdfShapeProps extends SdfShapeOptions {
-  /** The `sdfShapes()` plugin given to `<EarthProvider plugins>`. Shapes added before it is installed wait for it. */
+  /** The `sdfShapes()` plugin given to `the plugin provider`. Shapes added before it is installed wait for it. */
   plugin: SdfShapesPlugin
 }
 
@@ -16,7 +16,7 @@ export const SdfShape = ({ plugin, position, headingDegrees, halfSizeMeters, dis
   const [x, y, z] = halfSizeMeters
   useLayoutEffect(() => {
     const shape = new SdfShapeImpl({ position: { longitudeDegrees, latitudeDegrees, heightMeters }, headingDegrees, halfSizeMeters: [x, y, z], distanceFunction, color, maximumMarchSteps })
-    // Passed in rather than looked up: children's effects run before <EarthProvider plugins> installs it, and add() queues.
+    // Passed in rather than looked up: children's effects run before the plugin provider installs it, and add() queues.
     plugin.add(shape)
     return () => plugin.remove(shape)
   }, [plugin, longitudeDegrees, latitudeDegrees, heightMeters, headingDegrees, x, y, z, distanceFunction, color, maximumMarchSteps])
