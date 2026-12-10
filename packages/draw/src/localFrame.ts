@@ -83,17 +83,17 @@ const earthCentered = (longitude: number, latitude: number, heightMeters: number
 /** Longitude, latitude (radians) and height of an earth-centred point, by fixed-point iteration (sub-millimetre in 4 steps). */
 const geodetic = (x: number, y: number, z: number): [number, number, number] => {
   const longitude = Math.atan2(y, x)
-  const p = Math.hypot(x, y)
-  let latitude = Math.atan2(z, p * (1 - WGS84_ECCENTRICITY_SQUARED))
+  const horizontal = Math.hypot(x, y)
+  let latitude = Math.atan2(z, horizontal * (1 - WGS84_ECCENTRICITY_SQUARED))
   let height = 0
 
   for (let iteration = 0; iteration < 6; iteration++) {
     const sinLatitude = Math.sin(latitude)
     const radius = WGS84_SEMI_MAJOR_AXIS_METERS / Math.sqrt(1 - WGS84_ECCENTRICITY_SQUARED * sinLatitude * sinLatitude)
 
-    // Stable at the poles too, unlike p / cos(latitude).
-    height = p * Math.cos(latitude) + (z + WGS84_ECCENTRICITY_SQUARED * radius * sinLatitude) * sinLatitude - radius
-    latitude = Math.atan2(z, p * (1 - (WGS84_ECCENTRICITY_SQUARED * radius) / (radius + height)))
+    // Stable at the poles too, unlike horizontal / cos(latitude).
+    height = horizontal * Math.cos(latitude) + (z + WGS84_ECCENTRICITY_SQUARED * radius * sinLatitude) * sinLatitude - radius
+    latitude = Math.atan2(z, horizontal * (1 - (WGS84_ECCENTRICITY_SQUARED * radius) / (radius + height)))
   }
 
   return [longitude, latitude, height]

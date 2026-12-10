@@ -1777,3 +1777,35 @@ Go ahead with 3DTilesRendererJS and takram as dependencies behind `src/compat/`.
 - Open upstream PRs for the two takram fixes and for an overlay-material hook in 3DTilesRendererJS.
 - Plan to vendor the atmosphere if upstream stalls.
 - Make GPU overlay composition the first performance task, before any mobile measurement.
+
+## The select mode's gestures
+
+Selects and edits finished features. A tap selects the feature under it (points and lines before the polygons under
+them); a tap on the empty map clears the selection. A selected line, polygon or mesh shows a gizmo at its center, the
+same size on the screen at any zoom (`gizmoSizePixels`):
+
+- drag an axis arrow (x east in red, y north in green, z up in blue) to move along that axis only; up gives every
+  position an altitude, as `liftFeature` does;
+- drag a square between two axes to move in that plane (the one between east and north moves on the ground);
+- drag the white center ring to move freely on the ground, the center following the pointer;
+- drag an arc to turn around that axis through the center: around up is the heading; around east or north tilts the
+  feature (`rotateFeatureAroundAxis`); with `snapping`, Shift snaps the turn to `snapDegrees`;
+- drag a cube on an axis to scale along it (`scaleFeatureAlongAxis`), and the outer ring (or the center ring with the
+  scale tool) to scale uniformly.
+
+`setGizmoTool` shows all the handles or one tool's, `setGizmoSpace` turns the axes to the feature's own. A press on
+the feature away from every handle still moves it on the ground. With the `Draw`'s `keyboard` option, G, R and S move,
+turn and scale under the pointer (X, Y, Z lock an axis; a click or Enter confirms; Escape or a right click cancels).
+
+Tap the selected line, polygon or mesh again (or double tap a feature) for edit mode, as Blender's: its vertices,
+edges or faces (`setElementMode`) show instead of the gizmo. Tap one to pick it, drag one to move it level under the
+pointer (a mesh's vertex moves in every face that shares it). A picked face shows an arrow along its normal: drag it
+to push or pull the face (a box grows that way), or `extrude()` it first; on a polygon the arrow pulls up a prism. A
+double tap on a mesh goes straight to its faces, the one under the pointer picked. On lines and polygons in vertex
+mode, drag a vertex handle to move it; tap a vertex to pick it, then Delete or Backspace (or `draw.deleteSelected()`)
+removes it; drag or tap a midpoint handle to insert a vertex there. A tap on the empty map (or Escape, or Tab) goes
+back to the gizmo; selecting another feature starts with the gizmo again. Points have no gizmo: they move whole.
+
+Every edit writes new positions: nothing else describes a shape. A press anywhere else still pans the map,
+so one finger pans between edits. Each edit fires `update` (`delete` for deletions) once, on release; `undo()` takes
+edits back.

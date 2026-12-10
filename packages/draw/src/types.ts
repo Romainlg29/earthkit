@@ -11,7 +11,7 @@ export type LongitudeLatitude = [longitudeDegrees: number, latitudeDegrees: numb
 export type DrawGeometry = Point | LineString | Polygon | MultiPolygon
 
 /** A feature a `Draw` holds: a GeoJSON feature with a string id. */
-export type DrawFeature<G extends DrawGeometry = DrawGeometry> = Feature<G> & { id: string }
+export type DrawFeature<GeometryType extends DrawGeometry = DrawGeometry> = Feature<GeometryType> & { id: string }
 
 /**
  * How features look on the map. Colours are CSS colours (`'#ff6a00'`, `'rgb(…)'` without alpha); opacities go from 0

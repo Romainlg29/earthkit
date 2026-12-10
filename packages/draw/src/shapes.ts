@@ -7,7 +7,7 @@ import type { DrawFeature, GroundHeight, LongitudeLatitude } from './types.js'
 const DEGREES = Math.PI / 180
 
 /** A feature made by a shape builder, ready for `draw.addFeatures`: its id is optional. */
-export type ShapeFeature<G extends Polygon | MultiPolygon = Polygon | MultiPolygon> = Omit<DrawFeature<G>, 'id'> & { id?: string }
+export type ShapeFeature<GeometryType extends Polygon | MultiPolygon = Polygon | MultiPolygon> = Omit<DrawFeature<GeometryType>, 'id'> & { id?: string }
 
 /** Options shared by the shape builders. */
 export interface ShapeOptions {
@@ -121,21 +121,26 @@ const polygonFeature = (ring: LongitudeLatitude[], options: ShapeOptions): Shape
   return options.id === undefined ? feature : { ...feature, id: options.id }
 }
 
+/** The size, turn and smoothness of an ellipse's outline; `steps` is the vertex count. */
+export interface EllipseOutline {
+  semiMajorAxisMeters: number
+  semiMinorAxisMeters: number
+  rotationDegrees?: number
+  steps?: number
+}
+
 /**
  * The outline of an ellipse, counter-clockwise (as GeoJSON exterior rings should be), not closed.
  *
  * @example
  * ```ts
  * import { ellipseRing } from '@earthkit/draw/geometry'
- * const ring = ellipseRing([6.14, 46.2], 200, 100, 45, 32)
+ * const ring = ellipseRing([6.14, 46.2], { semiMajorAxisMeters: 200, semiMinorAxisMeters: 100, rotationDegrees: 45, steps: 32 })
  * ```
  */
 export const ellipseRing = (
   center: LongitudeLatitude,
-  semiMajorAxisMeters: number,
-  semiMinorAxisMeters: number,
-  rotationDegrees = 0,
-  steps = 64,
+  { semiMajorAxisMeters, semiMinorAxisMeters, rotationDegrees = 0, steps = 64 }: EllipseOutline,
 ): LongitudeLatitude[] => {
   const ring: LongitudeLatitude[] = []
 
@@ -162,7 +167,7 @@ export const ellipseRing = (
  */
 export const createCircle = (center: LongitudeLatitude, radiusMeters: number, options: RoundShapeOptions = {}): ShapeFeature => {
   requirePositive('createCircle', 'radiusMeters', radiusMeters)
-  const ring = ellipseRing(center, radiusMeters, radiusMeters, 0, options.steps ?? 64)
+  const ring = ellipseRing(center, { semiMajorAxisMeters: radiusMeters, semiMinorAxisMeters: radiusMeters, steps: options.steps })
 
   return polygonFeature(ring, options)
 }
@@ -185,7 +190,7 @@ export const createEllipse = (
 ): ShapeFeature => {
   requirePositive('createEllipse', 'semiMajorAxisMeters', semiMajorAxisMeters)
   requirePositive('createEllipse', 'semiMinorAxisMeters', semiMinorAxisMeters)
-  const ring = ellipseRing(center, semiMajorAxisMeters, semiMinorAxisMeters, rotationDegrees, options.steps ?? 64)
+  const ring = ellipseRing(center, { semiMajorAxisMeters, semiMinorAxisMeters, rotationDegrees, steps: options.steps })
 
   return polygonFeature(ring, options)
 }

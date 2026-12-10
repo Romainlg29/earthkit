@@ -225,7 +225,7 @@ describe('stretching and lifting', () => {
     const box = rectangle()
     const frame = transformFrame(box)
     const right = frame.sideHandles.find(side => side.axis === 'across' && side.sideMeters > 0)!
-    const stretched = stretchFeature(box, frame, 'across', right.fixedMeters, 1.5)
+    const stretched = stretchFeature(box, frame, 'across', { fixedMeters: right.fixedMeters, factor: 1.5 })
 
     expectBox(stretched)
     expect(altitudes(stretched)).toEqual(altitudes(box))
@@ -244,15 +244,15 @@ describe('stretching and lifting', () => {
     const turned = { ...createRectangle(CENTER, 1000, 2000, { rotationDegrees: 30 }), id: 't' } as DrawFeature
     const turnedFrame = transformFrame(turned)
 
-    expect(measure(stretchFeature(turned, turnedFrame, 'along', -1000, 0.5))).toMatchObject({
+    expect(measure(stretchFeature(turned, turnedFrame, 'along', { fixedMeters: -1000, factor: 0.5 }))).toMatchObject({
       widthMeters: expect.closeTo(1000, 1),
       lengthMeters: expect.closeTo(1000, 1),
       rotationDegrees: expect.closeTo(30, 1),
     })
     const point: DrawFeature = { type: 'Feature', id: 'p', properties: {}, geometry: { type: 'Point', coordinates: CENTER } }
 
-    expect(stretchFeature(point, frame, 'across', 0, 2)).toBe(point)
-    expect(() => stretchFeature(box, frame, 'across', 0, -1)).toThrow(/positive number/)
+    expect(stretchFeature(point, frame, 'across', { fixedMeters: 0, factor: 2 })).toBe(point)
+    expect(() => stretchFeature(box, frame, 'across', { fixedMeters: 0, factor: -1 })).toThrow(/positive number/)
   })
 
   it('lifts features into the air from the terrain or their altitude, a mesh whole, and back down', () => {
@@ -421,7 +421,7 @@ const topFace = (feature: DrawFeature) => (feature.geometry as MultiPolygon).coo
 describe('3D transforms', () => {
   it('tilts a box around an axis through its middle, keeping every distance and its faces', () => {
     const box = rectangle()
-    const tilted = rotateFeatureAroundAxis(box, [...CENTER, 150], [1, 0, 0], 30)
+    const tilted = rotateFeatureAroundAxis(box, { center: [...CENTER, 150], axis: [1, 0, 0], angleDegrees: 30 })
 
     expectBox(tilted)
     const before = vertexDistances(box)
@@ -432,13 +432,13 @@ describe('3D transforms', () => {
 
     expect(Math.max(...top) - Math.min(...top)).toBeGreaterThan(900)
     // Around up it is `rotateFeature`, counter-clockwise from above.
-    expect(rotateFeatureAroundAxis(box, [...CENTER, 0], [0, 0, 1], 30)).toEqual(rotateFeature(box, CENTER, -30))
-    expect(() => rotateFeatureAroundAxis(box, CENTER, [0, 0, 0], 10)).toThrow(/no length/)
+    expect(rotateFeatureAroundAxis(box, { center: [...CENTER, 0], axis: [0, 0, 1], angleDegrees: 30 })).toEqual(rotateFeature(box, CENTER, -30))
+    expect(() => rotateFeatureAroundAxis(box, { center: CENTER, axis: [0, 0, 0], angleDegrees: 10 })).toThrow(/no length/)
   })
 
   it('gives a flat polygon altitudes when tilted, from the terrain under it', () => {
     const flat = { ...createRectangle(CENTER, 1000, 1000), id: 'f' } as DrawFeature
-    const tilted = rotateFeatureAroundAxis(flat, [...CENTER, 400], [0, 1, 0], 20, 400)
+    const tilted = rotateFeatureAroundAxis(flat, { center: [...CENTER, 400], axis: [0, 1, 0], angleDegrees: 20 }, 400)
     const heights = (tilted.geometry as Polygon).coordinates[0]!.map(position => position[2]!)
 
     expect(heights.every(Number.isFinite)).toBe(true)
@@ -447,17 +447,17 @@ describe('3D transforms', () => {
 
   it('scales along one axis: east keeps the length and the height, up from the base keeps the footprint', () => {
     const box = rectangle()
-    const wider = scaleFeatureAlongAxis(box, [...CENTER, 150], [1, 0, 0], 2)
+    const wider = scaleFeatureAlongAxis(box, { center: [...CENTER, 150], axis: [1, 0, 0], factor: 2 })
 
     expectBox(wider)
     expect(measure(wider)).toMatchObject({ widthMeters: expect.closeTo(2000, 0), lengthMeters: expect.closeTo(2000, 0) })
     expect(altitudes(wider)).toEqual(altitudes(box))
-    const taller = scaleFeatureAlongAxis(box, [...CENTER, 0], [0, 0, 1], 2)
+    const taller = scaleFeatureAlongAxis(box, { center: [...CENTER, 0], axis: [0, 0, 1], factor: 2 })
 
     expect(Math.min(...altitudes(taller))).toBeCloseTo(0, 3)
     expect(Math.max(...altitudes(taller))).toBeCloseTo(600, 3)
     expect(measure(taller).widthMeters).toBeCloseTo(1000, 0)
-    expect(() => scaleFeatureAlongAxis(box, CENTER, [1, 0, 0], 0)).toThrow(/positive number/)
+    expect(() => scaleFeatureAlongAxis(box, { center: CENTER, axis: [1, 0, 0], factor: 0 })).toThrow(/positive number/)
   })
 
   it('offsets a feature east, north and up, giving one on the terrain altitudes only when it rises', () => {
@@ -479,7 +479,7 @@ describe('3D transforms', () => {
     expect(x[1]).toBeCloseTo(-Math.sin(radians), 2)
     expect(y[0]).toBeCloseTo(Math.sin(radians), 2)
     expect(z).toEqual([0, 0, 1])
-    const tilted = rotateFeatureAroundAxis(rectangle(), [...CENTER, 150], [1, 0, 0], 20)
+    const tilted = rotateFeatureAroundAxis(rectangle(), { center: [...CENTER, 150], axis: [1, 0, 0], angleDegrees: 20 })
 
     expect(featureAxes(tilted)[2][2]).toBeCloseTo(Math.cos((20 * Math.PI) / 180), 3)
     expect(featureAxes({ ...createCircle(CENTER, 100), id: 'c' } as DrawFeature)).toEqual([
@@ -498,7 +498,7 @@ describe('3D transforms', () => {
       [[0, 1, 0], 60],
       [[0, 1, 0], -70],
     ] as Array<[[number, number, number], number]>) {
-      const tilted = rotateFeatureAroundAxis(rectangle(), [...CENTER, 150], axis, degrees)
+      const tilted = rotateFeatureAroundAxis(rectangle(), { center: [...CENTER, 150], axis, angleDegrees: degrees })
       const [x, y, z] = featureAxes(tilted)
 
       // The box's top normal and its width edge, turned with it.
@@ -511,23 +511,21 @@ describe('3D transforms', () => {
 
     expect(featureAxes(ball)[2][2]).toBeGreaterThan(0.9999)
     // A polygon in the air: its own normal, facing up.
-    const slab = rotateFeatureAroundAxis(
-      { ...createRectangle(CENTER, 1000, 1000, { baseHeightMeters: 400 }), id: 's' } as DrawFeature,
-      [...CENTER, 400],
-      [0, 1, 0],
-      30,
-    )
+    const slab = rotateFeatureAroundAxis({ ...createRectangle(CENTER, 1000, 1000, { baseHeightMeters: 400 }), id: 's' } as DrawFeature, {
+      center: [...CENTER, 400],
+      axis: [0, 1, 0],
+      angleDegrees: 30,
+    })
 
     expect(dot(featureAxes(slab)[2], rotateVector([0, 0, 1], [0, 1, 0], 30))).toBeGreaterThan(0.999)
   })
 
   it('scales the altitudes of any feature with altitudes, so a tilted polygon keeps its slope, and keeps draped ones draped', () => {
-    const slab = rotateFeatureAroundAxis(
-      { ...createRectangle(CENTER, 1000, 1000, { baseHeightMeters: 400 }), id: 's' } as DrawFeature,
-      [...CENTER, 400],
-      [0, 1, 0],
-      20,
-    )
+    const slab = rotateFeatureAroundAxis({ ...createRectangle(CENTER, 1000, 1000, { baseHeightMeters: 400 }), id: 's' } as DrawFeature, {
+      center: [...CENTER, 400],
+      axis: [0, 1, 0],
+      angleDegrees: 20,
+    })
     const before = altitudes(slab)
     const scaled = scaleFeature(slab, featureCenter(slab), 2)
     const after = altitudes(scaled)
@@ -789,7 +787,7 @@ describe('the gizmo of the select mode', () => {
     expect(handleOnScreen(mode, 'move-z').y).toBeLessThan(center.y)
     delete setup.context.depthAtHeight
     expect(selectIn([rectangle()]).mode.gizmoHandles().length).toBeGreaterThan(0)
-    const tilted = rotateFeatureAroundAxis(rectangle(), [...CENTER, 150], [1, 0, 0], 5)
+    const tilted = rotateFeatureAroundAxis(rectangle(), { center: [...CENTER, 150], axis: [1, 0, 0], angleDegrees: 5 })
     const local = selectIn([tilted], { gizmoSpace: 'local' })
 
     expect(handleOnScreen(local.mode, 'move-z').y).toBeLessThan(handleOnScreen(local.mode, 'move-free').y)

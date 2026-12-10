@@ -182,23 +182,23 @@ describe('editing helpers', () => {
     const frame = new LocalFrame(0.5, 0.5, 0)
     const ground = (longitude: number) => longitude * 1000
     // East 1 km across the terrain: still draped, the others untouched.
-    const east = offsetVertices(square(), [{ ring: 0, index: 1 }], [1000, 0, 0], frame, ground)
+    const east = offsetVertices(square(), [{ ring: 0, index: 1 }], [1000, 0, 0], { frame, groundHeightMeters: ground })
     const ring = (east.geometry as Polygon).coordinates[0]!
 
     expect(ring[1]).toHaveLength(2)
     expect(distanceMeters([1, 0], ring[1] as [number, number])).toBeCloseTo(1000, -1)
     expect(ring[0]).toEqual([0, 0])
     // Up 50 m: the picked corner stands 50 m over the terrain, the others on it, the ring still closed.
-    const raised = (offsetVertices(square(), [{ ring: 0, index: 2 }], [0, 0, 50], frame, ground).geometry as Polygon).coordinates[0]!
+    const raised = (offsetVertices(square(), [{ ring: 0, index: 2 }], [0, 0, 50], { frame, groundHeightMeters: ground }).geometry as Polygon).coordinates[0]!
 
     expect(raised.map(position => position[2])).toEqual([0, 1000, expect.closeTo(1050, 1), 0, 0])
     expect(raised[2]![0]).toBeCloseTo(1, 5) // straight up in the frame, 78 km away: within half a metre
     // A vertex at an altitude moves exactly; no offset changes nothing.
-    const lifted = (offsetVertices(line(), [{ ring: 0, index: 0 }], [0, 0, -40], frame).geometry as LineString).coordinates
+    const lifted = (offsetVertices(line(), [{ ring: 0, index: 0 }], [0, 0, -40], { frame }).geometry as LineString).coordinates
 
     expect(lifted[0]![2]).toBeCloseTo(60, 1)
     expect(lifted[1]).toEqual([1, 0, 300])
-    expect(offsetVertices(square(), [{ ring: 0, index: 0 }], [0, 0, 0], frame)).toEqual(square())
+    expect(offsetVertices(square(), [{ ring: 0, index: 0 }], [0, 0, 0], { frame })).toEqual(square())
   })
 
   it('moves vertices over the antimeridian without wrapping them to the other side', () => {

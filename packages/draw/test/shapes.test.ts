@@ -427,7 +427,7 @@ describe('solids', () => {
       ([longitude, latitude]) => [longitude!, latitude!, 0] as [number, number, number],
     )
     const local = corners.map(([longitude, latitude, height]) => frame.toLocal(longitude, latitude, height))
-    const triangles = refineTriangles(corners, local, [0, 1, 2, 0, 2, 3], 2000, frame)
+    const triangles = refineTriangles({ positions: corners, local, indices: [0, 1, 2, 0, 2, 3] }, 2000, frame)
     const uses = new Map<string, number>()
 
     for (let index = 0; index < triangles.length; index += 3) {

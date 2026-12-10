@@ -195,7 +195,7 @@ draw.addFeatures([{ ...box, geometry: meshFromIndexed(wider) }])
 ```
 
 `moveVertices(feature, paths, from, to)` moves several vertices of a line or polygon by one step, keeping altitudes.
-`offsetVertices(feature, paths, [east, north, up], frame, groundHeightMeters)` moves them by metres in a `LocalFrame`,
+`offsetVertices(feature, paths, [east, north, up], { frame, groundHeightMeters })` moves them by metres in a `LocalFrame`,
 giving the feature altitudes when `up` is not 0.
 `meshFaceVertices`, `meshFaceArea` and `meshFaceTriangles` read a face.
 

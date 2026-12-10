@@ -21,6 +21,19 @@ export interface PlacementModeOptions {
   heightMeters?: number
 }
 
+/** What the point and path modes share: the properties of the features they create, and the crosshair cursor. */
+abstract class PlacementMode extends DrawMode {
+  constructor(protected readonly properties: Record<string, unknown>) {
+    super()
+  }
+
+  override enter(context: DrawModeContext): void {
+    super.enter(context)
+    context.setCursor('crosshair')
+    context.holdDoubleClickZoom()
+  }
+}
+
 /**
  * Places a point at each tap.
  *
@@ -30,19 +43,11 @@ export interface PlacementModeOptions {
  * const draw = new Draw({ modes: [new StaticMode(), new PointMode({ properties: { kind: 'pin' } })] })
  * ```
  */
-export class PointMode extends DrawMode {
+export class PointMode extends PlacementMode {
   readonly name: string = 'point'
-  protected readonly properties: Record<string, unknown>
 
   constructor({ properties = {} }: PlacementModeOptions = {}) {
-    super()
-    this.properties = properties
-  }
-
-  override enter(context: DrawModeContext): void {
-    super.enter(context)
-    context.setCursor('crosshair')
-    context.holdDoubleClickZoom()
+    super(properties)
   }
 
   override click(event: DrawPointerEvent): void {
@@ -79,8 +84,7 @@ export class PointMode extends DrawMode {
  * }
  * ```
  */
-export abstract class PathMode extends DrawMode {
-  protected readonly properties: Record<string, unknown>
+export abstract class PathMode extends PlacementMode {
   heightMeters: number | undefined
   protected readonly vertices: LongitudeLatitude[] = []
   /** The terrain's height under each vertex, from its tap. */
@@ -91,15 +95,8 @@ export abstract class PathMode extends DrawMode {
   protected abstract readonly minimumVertices: number
 
   constructor({ properties = {}, heightMeters }: PlacementModeOptions = {}) {
-    super()
-    this.properties = properties
+    super(properties)
     this.heightMeters = heightMeters
-  }
-
-  override enter(context: DrawModeContext): void {
-    super.enter(context)
-    context.setCursor('crosshair')
-    context.holdDoubleClickZoom()
   }
 
   /** The properties of a finished feature: a copy of the mode's. */

@@ -18,6 +18,12 @@ const STRIDE = 9
 /** A radius that never clips: plain fills. */
 const SOLID_RADIUS = 1e9
 
+/** A position in the batch's pixel space. */
+export interface ShapePoint {
+  x: number
+  y: number
+}
+
 /**
  * Antialiased 2D shapes built on the CPU in pixels and drawn in one call: polygon fills, lines with round joins, and
  * circles. Used for draped regions (pixels of the region's texture, y up) and for the live overlay (CSS pixels of the
@@ -28,8 +34,10 @@ const SOLID_RADIUS = 1e9
  * ```ts
  * import { ShapeBatch } from '@earthkit/draw'
  * const batch = new ShapeBatch({ flipY: true })
- * batch.circle(100, 100, 12, [1, 1, 1], 1)
- * batch.segment(0, 0, 200, 100, 3, [1, 0.8, 0], 1)
+ * batch.pen([1, 1, 1], 1)
+ * batch.circle({ x: 100, y: 100 }, 12)
+ * batch.pen([1, 0.8, 0], 1)
+ * batch.segment({ x: 0, y: 0 }, { x: 200, y: 100 }, 3)
  * const geometry = batch.upload()
  * ```
  */
@@ -40,6 +48,13 @@ export class ShapeBatch {
   /** Size of the pixel space the shapes are built in: the target or the viewport. */
   readonly sizePixels = uniform(new Vector2(1, 1))
   protected capacity = 0
+  protected red = 1
+  protected green = 1
+  protected blue = 1
+  protected alpha = 1
+  protected scratch: ShapePoint = { x: 0, y: 0 }
+  protected segmentFrom: ShapePoint = { x: 0, y: 0 }
+  protected segmentTo: ShapePoint = { x: 0, y: 0 }
 
   /**
    * `flipY`: pixels count down from the top (screen space) rather than up from the bottom (texture space).
@@ -81,7 +96,15 @@ export class ShapeBatch {
     this.vertexCount = 0
   }
 
-  protected vertex(x: number, y: number, color: readonly [number, number, number], alpha: number, offsetX: number, offsetY: number, radius: number): void {
+  /** Sets the colour (linear red, green, blue) and opacity of the shapes added next. */
+  pen(color: readonly [number, number, number], alpha: number): void {
+    this.red = color[0]
+    this.green = color[1]
+    this.blue = color[2]
+    this.alpha = alpha
+  }
+
+  protected vertex(position: ShapePoint, offsetX: number, offsetY: number, radius: number): void {
     if ((this.vertexCount + 1) * STRIDE > this.data.length) {
       const grown = new Float32Array(this.data.length * 2)
 
@@ -92,75 +115,103 @@ export class ShapeBatch {
     const data = this.data
     let index = this.vertexCount * STRIDE
 
-    data[index++] = x
-    data[index++] = y
-    data[index++] = color[0]
-    data[index++] = color[1]
-    data[index++] = color[2]
-    data[index++] = alpha
+    data[index++] = position.x
+    data[index++] = position.y
+    data[index++] = this.red
+    data[index++] = this.green
+    data[index++] = this.blue
+    data[index++] = this.alpha
     data[index++] = offsetX
     data[index++] = offsetY
     data[index] = radius
     this.vertexCount++
   }
 
-  /** A filled triangle. */
-  triangle(ax: number, ay: number, bx: number, by: number, cx: number, cy: number, color: readonly [number, number, number], alpha: number): void {
-    this.vertex(ax, ay, color, alpha, 0, 0, SOLID_RADIUS)
-    this.vertex(bx, by, color, alpha, 0, 0, SOLID_RADIUS)
-    this.vertex(cx, cy, color, alpha, 0, 0, SOLID_RADIUS)
+  /**
+   * Moves the batch's scratch point to `x`, `y` and returns it: valid until the next call.
+   */
+  protected at(x: number, y: number): ShapePoint {
+    this.scratch.x = x
+    this.scratch.y = y
+
+    return this.scratch
   }
 
-  /** A circle of `radius` pixels. */
-  circle(x: number, y: number, radius: number, color: readonly [number, number, number], alpha: number): void {
-    if (radius <= 0 || alpha <= 0) return
-
-    const r = radius + 1 // a pixel of margin for the fade
-
-    this.vertex(x - r, y - r, color, alpha, -r, -r, radius)
-    this.vertex(x + r, y - r, color, alpha, r, -r, radius)
-    this.vertex(x + r, y + r, color, alpha, r, r, radius)
-    this.vertex(x - r, y - r, color, alpha, -r, -r, radius)
-    this.vertex(x + r, y + r, color, alpha, r, r, radius)
-    this.vertex(x - r, y + r, color, alpha, -r, r, radius)
+  /**
+   * A filled triangle in the current pen.
+   */
+  triangle(first: ShapePoint, second: ShapePoint, third: ShapePoint): void {
+    this.vertex(first, 0, 0, SOLID_RADIUS)
+    this.vertex(second, 0, 0, SOLID_RADIUS)
+    this.vertex(third, 0, 0, SOLID_RADIUS)
   }
 
-  /** A segment `width` pixels wide, with flat ends (joins are circles: see `polyline`). */
-  segment(ax: number, ay: number, bx: number, by: number, width: number, color: readonly [number, number, number], alpha: number): void {
+  /**
+   * A circle of `radius` pixels in the current pen.
+   */
+  circle(center: ShapePoint, radius: number): void {
+    if (radius <= 0 || this.alpha <= 0) return
+
+    const { x, y } = center
+    const margin = radius + 1 // a pixel of margin for the fade
+
+    this.vertex(this.at(x - margin, y - margin), -margin, -margin, radius)
+    this.vertex(this.at(x + margin, y - margin), margin, -margin, radius)
+    this.vertex(this.at(x + margin, y + margin), margin, margin, radius)
+    this.vertex(this.at(x - margin, y - margin), -margin, -margin, radius)
+    this.vertex(this.at(x + margin, y + margin), margin, margin, radius)
+    this.vertex(this.at(x - margin, y + margin), -margin, margin, radius)
+  }
+
+  /**
+   * A segment `width` pixels wide, with flat ends (joins are circles: see `polyline`), in the current pen.
+   */
+  segment(from: ShapePoint, to: ShapePoint, width: number): void {
+    const { x: ax, y: ay } = from
+    const { x: bx, y: by } = to
     const dx = bx - ax
     const dy = by - ay
     const length = Math.hypot(dx, dy)
 
-    if (length === 0 || width <= 0 || alpha <= 0) return
+    if (length === 0 || width <= 0 || this.alpha <= 0) return
 
     const half = width / 2
     const reach = half + 1
     const nx = (-dy / length) * reach
     const ny = (dx / length) * reach
 
-    this.vertex(ax + nx, ay + ny, color, alpha, reach, 0, half)
-    this.vertex(bx + nx, by + ny, color, alpha, reach, 0, half)
-    this.vertex(bx - nx, by - ny, color, alpha, -reach, 0, half)
-    this.vertex(ax + nx, ay + ny, color, alpha, reach, 0, half)
-    this.vertex(bx - nx, by - ny, color, alpha, -reach, 0, half)
-    this.vertex(ax - nx, ay - ny, color, alpha, -reach, 0, half)
+    this.vertex(this.at(ax + nx, ay + ny), reach, 0, half)
+    this.vertex(this.at(bx + nx, by + ny), reach, 0, half)
+    this.vertex(this.at(bx - nx, by - ny), -reach, 0, half)
+    this.vertex(this.at(ax + nx, ay + ny), reach, 0, half)
+    this.vertex(this.at(bx - nx, by - ny), -reach, 0, half)
+    this.vertex(this.at(ax - nx, ay - ny), -reach, 0, half)
   }
 
-  /** A line through `points` (flat x, y pairs), with round joins and caps. */
-  polyline(points: ArrayLike<number>, width: number, color: readonly [number, number, number], alpha: number): void {
+  /**
+   * A line through `points` (flat x, y pairs), with round joins and caps, in the current pen.
+   */
+  polyline(points: ArrayLike<number>, width: number): void {
     const count = points.length / 2
 
     for (let index = 0; index + 1 < count; index++) {
-      this.segment(points[index * 2]!, points[index * 2 + 1]!, points[index * 2 + 2]!, points[index * 2 + 3]!, width, color, alpha)
+      this.segmentFrom.x = points[index * 2]!
+      this.segmentFrom.y = points[index * 2 + 1]!
+      this.segmentTo.x = points[index * 2 + 2]!
+      this.segmentTo.y = points[index * 2 + 3]!
+      this.segment(this.segmentFrom, this.segmentTo, width)
     }
 
     // Round joins only where a line is thick enough for gaps to show.
     if (width < 2.5) return
 
-    for (let index = 0; index < count; index++) this.circle(points[index * 2]!, points[index * 2 + 1]!, width / 2, color, alpha)
+    for (let index = 0; index < count; index++) {
+      this.segmentFrom.x = points[index * 2]!
+      this.segmentFrom.y = points[index * 2 + 1]!
+      this.circle(this.segmentFrom, width / 2)
+    }
   }
 
-  /** Uploads the shapes built since `clear` to the mesh. */
   /**
    * Uploads the shapes built since `clear` to the mesh. `fresh`: into a new geometry, returning the old one for the
    * caller to dispose once the GPU is done with it (for several draws in one frame, which must not share buffers).

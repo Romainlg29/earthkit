@@ -334,8 +334,8 @@ function GizmoBar() {
 const feature = draw.getFeature('parcel-12')!
 const [longitude, latitude] = featureCenter(feature)
 const raised = offsetFeature(feature, [200, 0, 50], 400) // 200 m east, 50 m up from the terrain (400 m) under it
-const tilted = rotateFeatureAroundAxis(raised, [longitude, latitude, 450], [1, 0, 0], 20, 400) // 20° around east
-const wider = scaleFeatureAlongAxis(tilted, [longitude, latitude, 450], [1, 0, 0], 2) // twice as wide east-west
+const tilted = rotateFeatureAroundAxis(raised, { center: [longitude, latitude, 450], axis: [1, 0, 0], angleDegrees: 20 }, 400) // 20° around east
+const wider = scaleFeatureAlongAxis(tilted, { center: [longitude, latitude, 450], axis: [1, 0, 0], factor: 2 }) // twice as wide east-west
 draw.addFeatures([rotateFeature(wider, [longitude, latitude], 30)]) // heading: 30° clockwise from north
 ```
 

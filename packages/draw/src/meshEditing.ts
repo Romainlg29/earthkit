@@ -221,11 +221,11 @@ const triangulateFace = (vertices: readonly Position[], face: readonly number[][
 
   if (!(length > 0)) return []
 
-  const n: LocalPoint = [normal[0] / length, normal[1] / length, normal[2] / length]
+  const unitNormal: LocalPoint = [normal[0] / length, normal[1] / length, normal[2] / length]
   // Two axes across the normal: the face seen along it.
-  const helper: LocalPoint = Math.abs(n[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]
-  const u = normalize(cross(helper, n))
-  const v = cross(n, u)
+  const helper: LocalPoint = Math.abs(unitNormal[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]
+  const uAxis = normalize(cross(helper, unitNormal))
+  const vAxis = cross(unitNormal, uAxis)
   const flat: number[] = []
   const holes: number[] = []
   const indices: number[] = []
@@ -234,7 +234,7 @@ const triangulateFace = (vertices: readonly Position[], face: readonly number[][
     if (ringIndex > 0) holes.push(indices.length)
 
     ring.forEach((point, pointIndex) => {
-      flat.push(dot(point, u), dot(point, v))
+      flat.push(dot(point, uAxis), dot(point, vAxis))
       indices.push(face[ringIndex]![pointIndex]!)
     })
   })
@@ -243,13 +243,13 @@ const triangulateFace = (vertices: readonly Position[], face: readonly number[][
   const all = points.flat()
 
   for (let index = 0; index + 2 < triangles.length; index += 3) {
-    const a = triangles[index]!
-    const b = triangles[index + 1]!
-    const c = triangles[index + 2]!
+    const first = triangles[index]!
+    const second = triangles[index + 1]!
+    const third = triangles[index + 2]!
     // Wound like the face: its normal along the face's.
-    const winding = dot(cross(subtract(all[b]!, all[a]!), subtract(all[c]!, all[a]!)), n)
+    const winding = dot(cross(subtract(all[second]!, all[first]!), subtract(all[third]!, all[first]!)), unitNormal)
 
-    result.push(winding >= 0 ? [indices[a]!, indices[b]!, indices[c]!] : [indices[a]!, indices[c]!, indices[b]!])
+    result.push(winding >= 0 ? [indices[first]!, indices[second]!, indices[third]!] : [indices[first]!, indices[third]!, indices[second]!])
   }
 
   return result
@@ -276,11 +276,7 @@ export const moveMeshVertices = (
   offset: readonly [number, number, number],
   frame?: LocalFrame,
 ): IndexedMesh => {
-  if (!offset.every(Number.isFinite)) throw new Error(`moveMeshVertices: the offset is ${offset.join(', ')}; give finite metres east, north and up.`)
-
-  for (const index of vertexIndices) {
-    if (mesh.vertices[index] === undefined) throw new Error(`moveMeshVertices: the mesh has no vertex ${index}; give indices below ${mesh.vertices.length}.`)
-  }
+  checkMove(mesh, vertexIndices, offset)
 
   const moved = new Set(vertexIndices)
 
@@ -297,34 +293,15 @@ export const moveMeshVertices = (
 
   let faces = mesh.faces
   const extra: number[][][] = []
-  const touched = new Set<number>()
-  const vertexFaces = meshVertexFaces(mesh)
 
-  for (const index of moved) for (const faceIndex of vertexFaces[index]!) touched.add(faceIndex)
-
-  for (const faceIndex of touched) {
+  for (const faceIndex of facesUsing(mesh, moved)) {
     const face = mesh.faces[faceIndex]!
-    let count = 0
-    let total = 0
 
-    for (const ring of face) {
-      for (const index of ring) {
-        total++
-        if (moved.has(index)) count++
-      }
-    }
+    if (!movedPartly(face, moved)) continue
 
-    if (count === total) continue
+    const triangles = bentFaceTriangles(mesh.vertices, vertices, face, measure)
 
-    const before = facePoints(mesh.vertices, face, measure)
-    const after = facePoints(vertices, face, measure)
-    const tolerance = Math.max(PLANAR_TOLERANCE_METERS, faceSize(after) * PLANAR_TOLERANCE_SHARE)
-
-    if (planarityDeviation(after) <= planarityDeviation(before) + tolerance) continue
-
-    const triangles = triangulateFace(vertices, face, measure)
-
-    if (triangles.length === 0) continue
+    if (triangles === null) continue
 
     if (faces === mesh.faces) faces = mesh.faces.slice()
 
@@ -333,6 +310,59 @@ export const moveMeshVertices = (
   }
 
   return { vertices, faces: extra.length > 0 ? [...faces, ...extra] : faces }
+}
+
+const checkMove = (mesh: IndexedMesh, vertexIndices: readonly number[], offset: readonly number[]): void => {
+  if (!offset.every(value => Number.isFinite(value))) {
+    throw new Error(`moveMeshVertices: the offset is ${offset.join(', ')}; give finite metres east, north and up.`)
+  }
+
+  for (const index of vertexIndices) {
+    if (mesh.vertices[index] === undefined) throw new Error(`moveMeshVertices: the mesh has no vertex ${index}; give indices below ${mesh.vertices.length}.`)
+  }
+}
+
+/** The indices of the faces using any of the vertices. */
+const facesUsing = (mesh: IndexedMesh, vertexIndices: ReadonlySet<number>): Set<number> => {
+  const touched = new Set<number>()
+  const vertexFaces = meshVertexFaces(mesh)
+
+  for (const index of vertexIndices) for (const faceIndex of vertexFaces[index]!) touched.add(faceIndex)
+
+  return touched
+}
+
+/** Whether some, but not all, of a face's vertices are in the set. */
+const movedPartly = (face: readonly number[][], moved: ReadonlySet<number>): boolean => {
+  let count = 0
+  let total = 0
+
+  for (const ring of face) {
+    for (const index of ring) {
+      total++
+      if (moved.has(index)) count++
+    }
+  }
+
+  return count !== total
+}
+
+/** The triangles a face breaks into when moving some of its vertices bent it (it is no longer planar), or null when it stays. */
+const bentFaceTriangles = (
+  before: readonly Position[],
+  after: readonly Position[],
+  face: readonly number[][],
+  measure: LocalFrame,
+): Array<[number, number, number]> | null => {
+  const pointsBefore = facePoints(before, face, measure)
+  const pointsAfter = facePoints(after, face, measure)
+  const tolerance = Math.max(PLANAR_TOLERANCE_METERS, faceSize(pointsAfter) * PLANAR_TOLERANCE_SHARE)
+
+  if (planarityDeviation(pointsAfter) <= planarityDeviation(pointsBefore) + tolerance) return null
+
+  const triangles = triangulateFace(after, face, measure)
+
+  return triangles.length === 0 ? null : triangles
 }
 
 /** The vertices joined by an edge to a face's vertices, outside the face. */
@@ -344,20 +374,20 @@ const neighboursOfFace = (mesh: IndexedMesh, faceIndex: number): Set<number> => 
 
   for (const index of inFace) for (const each of vertexFaces[index]!) faces.add(each)
 
-  for (const each of faces) {
-    for (const ring of mesh.faces[each]!) {
-      for (let index = 0; index < ring.length; index++) {
-        const a = ring[index]!
-        const b = ring[(index + 1) % ring.length]!
-
-        if (inFace.has(a) && !inFace.has(b)) neighbours.add(b)
-
-        if (inFace.has(b) && !inFace.has(a)) neighbours.add(a)
-      }
-    }
-  }
+  for (const each of faces) for (const ring of mesh.faces[each]!) addRingNeighbours(ring, inFace, neighbours)
 
   return neighbours
+}
+
+const addRingNeighbours = (ring: readonly number[], inFace: ReadonlySet<number>, neighbours: Set<number>): void => {
+  for (let index = 0; index < ring.length; index++) {
+    const from = ring[index]!
+    const to = ring[(index + 1) % ring.length]!
+
+    if (inFace.has(from) && !inFace.has(to)) neighbours.add(to)
+
+    if (inFace.has(to) && !inFace.has(from)) neighbours.add(from)
+  }
 }
 
 /**
@@ -451,13 +481,13 @@ export const extrudeMeshFace = (mesh: IndexedMesh, faceIndex: number, distanceMe
   const faces = mesh.faces.slice()
 
   faces[faceIndex] = face.map(ring => ring.map(index => copies.get(index)!))
-  // Along each edge (a to b, counter-clockwise seen from outside), then out: the wall faces away from the face's inside.
+  // Along each edge (from to to, counter-clockwise seen from outside), then out: the wall faces away from the face's inside.
   for (const ring of face) {
     for (let index = 0; index < ring.length; index++) {
-      const a = ring[index]!
-      const b = ring[(index + 1) % ring.length]!
+      const from = ring[index]!
+      const to = ring[(index + 1) % ring.length]!
 
-      faces.push([[a, b, copies.get(b)!, copies.get(a)!]])
+      faces.push([[from, to, copies.get(to)!, copies.get(from)!]])
     }
   }
 
@@ -491,6 +521,34 @@ export const extrudeMeshFaces = (mesh: IndexedMesh, faceIndices: readonly number
 
   const indices = [...new Set(region.flatMap(faceIndex => meshFaceVertices(mesh, faceIndex)))]
   const frame = meshElementFrame(mesh, indices)
+  const offset = regionOffset(mesh, region, frame, distanceMeters)
+  const regionFaces = region.map(faceIndex => mesh.faces[faceIndex]!)
+  // The region's directed edges: an edge whose reverse is in the region too lies between two of its faces.
+  const directed = directedEdgeKeys(regionFaces)
+  const vertices = mesh.vertices.slice()
+  const copies = copyRegionVertices(mesh, indices, { frame, offset, outline: outlineVertices(directed) }, vertices)
+  const faces = mesh.faces.slice()
+
+  for (const faceIndex of region) faces[faceIndex] = mesh.faces[faceIndex]!.map(ring => ring.map(index => copies.get(index)!))
+
+  for (const face of regionFaces) {
+    for (const ring of face) {
+      for (let index = 0; index < ring.length; index++) {
+        const from = ring[index]!
+        const to = ring[(index + 1) % ring.length]!
+
+        if (from === to || directed.has(`${to}>${from}`)) continue
+
+        faces.push([[from, to, copies.get(to)!, copies.get(from)!]])
+      }
+    }
+  }
+
+  return { vertices, faces }
+}
+
+/** How far the region moves: along the mean of its faces' normals, each weighted by its area. */
+const regionOffset = (mesh: IndexedMesh, region: readonly number[], frame: LocalFrame, distanceMeters: number): LocalPoint => {
   const sum: LocalPoint = [0, 0, 0]
   let totalArea = 0
 
@@ -508,23 +566,41 @@ export const extrudeMeshFaces = (mesh: IndexedMesh, faceIndices: readonly number
     throw new Error('extrudeMeshFaces: the faces point every way (their normals cancel out); extrude fewer of them, or one at a time.')
   }
 
-  const offset: LocalPoint = [(sum[0] / length) * distanceMeters, (sum[1] / length) * distanceMeters, (sum[2] / length) * distanceMeters]
-  // The region's directed edges: an edge whose reverse is in the region too lies between two of its faces.
+  return [(sum[0] / length) * distanceMeters, (sum[1] / length) * distanceMeters, (sum[2] / length) * distanceMeters]
+}
+
+/** Each directed edge of the faces' rings, as `from>to`. */
+const directedEdgeKeys = (faces: ReadonlyArray<readonly number[][]>): Set<string> => {
   const directed = new Set<string>()
 
-  for (const faceIndex of region) for (const ring of mesh.faces[faceIndex]!) ring.forEach((a, index) => directed.add(`${a}>${ring[(index + 1) % ring.length]}`))
+  for (const face of faces) for (const ring of face) ring.forEach((from, index) => directed.add(`${from}>${ring[(index + 1) % ring.length]}`))
 
-  // Vertices on the outline are copied (the walls join them to the copies); those inside the region (a sphere cap's
-  // pole) move in place, as in Blender, so none is left unused.
+  return directed
+}
+
+/**
+ * Vertices on the outline are copied (the walls join them to the copies); those inside the region (a sphere cap's
+ * pole) move in place, as in Blender, so none is left unused.
+ */
+const outlineVertices = (directed: ReadonlySet<string>): Set<number> => {
   const outline = new Set<number>()
 
   for (const key of directed) {
-    const [a, b] = key.split('>')
+    const [from, to] = key.split('>')
 
-    if (!directed.has(`${b}>${a}`)) outline.add(Number(a)).add(Number(b))
+    if (!directed.has(`${to}>${from}`)) outline.add(Number(from)).add(Number(to))
   }
 
-  const vertices = mesh.vertices.slice()
+  return outline
+}
+
+/** Moves the region's vertices by the offset: copies for the outline's, in place for the others. Returns each one's new index. */
+const copyRegionVertices = (
+  mesh: IndexedMesh,
+  indices: readonly number[],
+  { frame, offset, outline }: { frame: LocalFrame; offset: LocalPoint; outline: ReadonlySet<number> },
+  vertices: Position[],
+): Map<number, number> => {
   const copies = new Map<number, number>()
 
   for (const index of indices) {
@@ -538,24 +614,7 @@ export const extrudeMeshFaces = (mesh: IndexedMesh, faceIndices: readonly number
     }
   }
 
-  const faces = mesh.faces.slice()
-
-  for (const faceIndex of region) faces[faceIndex] = mesh.faces[faceIndex]!.map(ring => ring.map(index => copies.get(index)!))
-
-  for (const faceIndex of region) {
-    for (const ring of mesh.faces[faceIndex]!) {
-      for (let index = 0; index < ring.length; index++) {
-        const a = ring[index]!
-        const b = ring[(index + 1) % ring.length]!
-
-        if (a === b || directed.has(`${b}>${a}`)) continue
-
-        faces.push([[a, b, copies.get(b)!, copies.get(a)!]])
-      }
-    }
-  }
-
-  return { vertices, faces }
+  return copies
 }
 
 /**
@@ -579,13 +638,13 @@ export const extrudeMeshEdges = (
   offset: readonly [number, number, number],
   frame?: LocalFrame,
 ): { mesh: IndexedMesh; edges: Array<[number, number]> } => {
-  if (!offset.every(Number.isFinite) || offset.every(value => value === 0)) {
+  if (!offset.every(value => Number.isFinite(value)) || offset.every(value => value === 0)) {
     throw new Error(`extrudeMeshEdges: the offset is ${offset.join(', ')}; give finite metres east, north and up, not all 0.`)
   }
 
-  for (const [a, b] of edges) {
-    if (mesh.vertices[a] === undefined || mesh.vertices[b] === undefined || a === b) {
-      throw new Error(`extrudeMeshEdges: ${a} to ${b} is no edge of the mesh; give two different vertex indices below ${mesh.vertices.length}.`)
+  for (const [from, to] of edges) {
+    if (mesh.vertices[from] === undefined || mesh.vertices[to] === undefined || from === to) {
+      throw new Error(`extrudeMeshEdges: ${from} to ${to} is no edge of the mesh; give two different vertex indices below ${mesh.vertices.length}.`)
     }
   }
 
@@ -603,38 +662,35 @@ export const extrudeMeshEdges = (
     copies.set(index, vertices.push(measure.toGeographic(local[0] + offset[0], local[1] + offset[1], local[2] + offset[2])) - 1)
   }
 
-  const directed = new Set<string>()
-
-  for (const face of mesh.faces) for (const ring of face) ring.forEach((a, index) => directed.add(`${a}>${ring[(index + 1) % ring.length]}`))
-
+  const directed = directedEdgeKeys(mesh.faces)
   const faces = mesh.faces.slice()
   const copied: Array<[number, number]> = []
 
   for (const edge of edges) {
-    // Against the face that uses it: a face running a to b takes the new one running b to a.
-    const [a, b] = directed.has(`${edge[0]}>${edge[1]}`) ? [edge[1], edge[0]] : [edge[0], edge[1]]
+    // Against the face that uses it: a face running from to to takes the new one running to to from.
+    const [from, to] = directed.has(`${edge[0]}>${edge[1]}`) ? [edge[1], edge[0]] : [edge[0], edge[1]]
 
-    faces.push([[a, b, copies.get(b)!, copies.get(a)!]])
+    faces.push([[from, to, copies.get(to)!, copies.get(from)!]])
     copied.push([copies.get(edge[0])!, copies.get(edge[1])!])
   }
 
   return { mesh: { vertices, faces }, edges: copied }
 }
 
-const cross = (a: LocalPoint, b: LocalPoint): LocalPoint => {
-  return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+const cross = (left: LocalPoint, right: LocalPoint): LocalPoint => {
+  return [left[1] * right[2] - left[2] * right[1], left[2] * right[0] - left[0] * right[2], left[0] * right[1] - left[1] * right[0]]
 }
 
-const dot = (a: LocalPoint, b: LocalPoint): number => {
-  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+const dot = (left: LocalPoint, right: LocalPoint): number => {
+  return left[0] * right[0] + left[1] * right[1] + left[2] * right[2]
 }
 
-const subtract = (a: LocalPoint, b: LocalPoint): LocalPoint => {
-  return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+const subtract = (left: LocalPoint, right: LocalPoint): LocalPoint => {
+  return [left[0] - right[0], left[1] - right[1], left[2] - right[2]]
 }
 
-const normalize = (a: LocalPoint): LocalPoint => {
-  const length = Math.hypot(a[0], a[1], a[2])
+const normalize = (vector: LocalPoint): LocalPoint => {
+  const length = Math.hypot(vector[0], vector[1], vector[2])
 
-  return [a[0] / length, a[1] / length, a[2] / length]
+  return [vector[0] / length, vector[1] / length, vector[2] / length]
 }
