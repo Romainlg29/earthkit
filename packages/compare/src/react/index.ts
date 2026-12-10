@@ -1,5 +1,5 @@
 import type { Imagery } from '@earthkit/globe'
-import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useSyncExternalStore } from 'react'
 
 import type { AttachHandleOptions, Compare, CompareEventMap, CompareSide, CompareState } from '../Compare.js'
 
@@ -69,10 +69,9 @@ export function useCompareHandle(compare: Compare, { label }: AttachHandleOption
 
 /** Listens to a `Compare` event (`change`, `slidestart`, `slide`, `slideend`) while mounted. The latest handler is called. */
 export function useCompareEvent<T extends keyof CompareEventMap>(compare: Compare, type: T, handler: (event: CompareEventMap[T] & { type: T; target: Compare }) => void): void {
-  const latest = useRef(handler)
-  latest.current = handler
+  const onEvent = useEffectEvent(handler)
   useEffect(() => {
-    const listener = (event: CompareEventMap[T] & { type: T; target: Compare }) => latest.current(event)
+    const listener = (event: CompareEventMap[T] & { type: T; target: Compare }) => onEvent(event)
     compare.addEventListener(type, listener as never)
     return () => compare.removeEventListener(type, listener as never)
   }, [compare, type])

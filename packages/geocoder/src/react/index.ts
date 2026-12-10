@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useSyncExternalStore, type ChangeEvent, type KeyboardEvent, type MouseEvent } from 'react'
+import { useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useSyncExternalStore, type ChangeEvent, type KeyboardEvent, type MouseEvent } from 'react'
 
 import type { Geocoder, GeocoderEventMap, GeocoderState } from '../Geocoder.js'
 
@@ -33,10 +33,9 @@ export function useGeocoderState<T>(geocoder: Geocoder, selector?: (state: Geoco
 
 /** Listens to a `Geocoder` event (`results`, `select`, `clear`, `error`, `reverse`) while mounted. The latest handler is called. */
 export function useGeocoderEvent<T extends keyof GeocoderEventMap>(geocoder: Geocoder, type: T, handler: (event: GeocoderEventMap[T] & { type: T; target: Geocoder }) => void): void {
-  const latest = useRef(handler)
-  latest.current = handler
+  const onEvent = useEffectEvent(handler)
   useEffect(() => {
-    const listener = (event: GeocoderEventMap[T] & { type: T; target: Geocoder }) => latest.current(event)
+    const listener = (event: GeocoderEventMap[T] & { type: T; target: Geocoder }) => onEvent(event)
     geocoder.addEventListener(type, listener as never)
     return () => geocoder.removeEventListener(type, listener as never)
   }, [geocoder, type])

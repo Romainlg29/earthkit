@@ -5,6 +5,6 @@ description: 'The Bernese Alps coloured from the heights alone, with five preset
 
 <Example name="stylised-terrain" />
 
-There is no imagery here: every colour comes from the terrain's elevation, slope and aspect. `useTerrainStyle` returns the terrain's `createMaterial`, so the same options keep the same factory, and a new preset makes a new material and reloads the tiles. The heights are Mapzen's Terrarium tiles on AWS Open Data.
+There is no imagery here: every colour comes from the terrain's elevation, slope and aspect. `useTerrainStyle` returns the terrain's `material`, so the same options keep the same factory. Tiles take the material as they load, so the example gives `<Terrain>` a `key` per preset: a new preset remounts the terrain and loads its tiles again. The heights are Mapzen's Terrarium tiles on AWS Open Data.
 
 See [Style terrain](../guides/style-terrain.md) for your own expressions, shaded north faces, legends, and sea and lakes.

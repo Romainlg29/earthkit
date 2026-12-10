@@ -63,7 +63,7 @@ const elevationWater = clamp(
  * How much of the terrain at the fragment is water: 1 sea or lake, 0 land, between the two along coasts. From the
  * terrain source: the tiles' water mask for `QuantizedMeshSource` (the `watermask` extension, when the server has
  * it), heights at or below `seaLevelMeters` for `RasterDemSource`; 0 where the source gives none. For terrain
- * materials (`createMaterial`), as `terrainElevationMeters`.
+ * materials (`material`), as `terrainElevationMeters`.
  * @example material.colorNode = mix(landColor, waterColor, terrainWaterMask)
  */
 export const terrainWaterMask: Node<'float'> = select(

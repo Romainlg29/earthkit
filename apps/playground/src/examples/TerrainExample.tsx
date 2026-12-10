@@ -90,6 +90,7 @@ export function TerrainExample() {
       onEarth={setEarth}
       exaggeration={exaggeration}
       createTerrainMaterial={createTerrainMaterial}
+      terrainKey={preset}
       terrain={<RasterDemSource url={elevationTilesUrl} encoding="terrarium" maximumZoom={useFixtures ? 12 : 15} attribution={elevationAttribution} />}
       panel={
         <>

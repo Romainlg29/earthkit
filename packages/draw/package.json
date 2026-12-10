@@ -71,7 +71,7 @@
     "@types/react-dom": "^19.3.0"
   },
   "peerDependencies": {
-    "react": ">=19.0 <19.4",
+    "react": ">=19.2 <19.4",
     "@earthkit/globe": ">=0.1.0-alpha.0 <1.0.0",
     "three": ">=0.187.0 <0.188.0"
   },

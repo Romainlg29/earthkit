@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useSyncExternalStore } from 'react'
 
 import type { Draw, DrawEventMap, DrawState } from '../Draw.js'
 
@@ -35,10 +35,9 @@ export function useDrawState<T>(draw: Draw, selector?: (state: DrawState) => T):
 
 /** Listens to a `Draw` event (`create`, `update`, `delete`, `modechange`, `change`) while mounted. The latest handler is called. */
 export function useDrawEvent<T extends keyof DrawEventMap>(draw: Draw, type: T, handler: (event: DrawEventMap[T] & { type: T; target: Draw }) => void): void {
-  const latest = useRef(handler)
-  latest.current = handler
+  const onEvent = useEffectEvent(handler)
   useEffect(() => {
-    const listener = (event: DrawEventMap[T] & { type: T; target: Draw }) => latest.current(event)
+    const listener = (event: DrawEventMap[T] & { type: T; target: Draw }) => onEvent(event)
     draw.addEventListener(type, listener as never)
     return () => draw.removeEventListener(type, listener as never)
   }, [draw, type])

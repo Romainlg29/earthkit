@@ -1,6 +1,6 @@
 import { useThree } from '@react-three/fiber/extension'
 import { FiberProvider } from 'its-fine'
-import { use, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
+import { use, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import type { WebGPURenderer } from 'three/webgpu'
 
 import { Controls as ControlsImpl, type MapControl } from '../controls/Controls.js'
@@ -129,15 +129,6 @@ export function useControlState<State extends object>(control: MapControl<State>
   return useSyncExternalStore(control.subscribe, control.getState, control.getState)
 }
 
-/** The latest value, for handlers read when an event fires: a new function each render never rebuilds the control. */
-function useLatest<T>(value: T): { current: T } {
-  const [latest] = useState(() => ({ current: value }))
-  useLayoutEffect(() => {
-    latest.current = value
-  })
-  return latest
-}
-
 export function localeKey(locale: Partial<ControlsLocale> | undefined): string | undefined {
   return locale === undefined ? undefined : JSON.stringify(locale)
 }
@@ -245,12 +236,11 @@ export function useGeolocateControl(options: UseGeolocateControlOptions = {}): G
     () => new GeolocateControlImpl({ earth, container: parent, trackUser, positionOptions, fitMaximumZoom, locale }),
     [earth, parent, trackUser, positionKey, fitMaximumZoom, localeKey(locale)],
   )
-  const handlers = useLatest({ onGeolocate, onError, onTrackUserLocationStart, onTrackUserLocationEnd })
+  const geolocate = useEffectEvent((event: GeolocateEventMap['geolocate']) => onGeolocate?.(event))
+  const error = useEffectEvent((event: GeolocateEventMap['error']) => onError?.(event))
+  const start = useEffectEvent(() => onTrackUserLocationStart?.())
+  const end = useEffectEvent(() => onTrackUserLocationEnd?.())
   useLayoutEffect(() => {
-    const geolocate = (event: GeolocateEventMap['geolocate']) => handlers.current.onGeolocate?.(event)
-    const error = (event: GeolocateEventMap['error']) => handlers.current.onError?.(event)
-    const start = () => handlers.current.onTrackUserLocationStart?.()
-    const end = () => handlers.current.onTrackUserLocationEnd?.()
     control.events.addEventListener('geolocate', geolocate)
     control.events.addEventListener('error', error)
     control.events.addEventListener('trackuserlocationstart', start)
@@ -263,7 +253,7 @@ export function useGeolocateControl(options: UseGeolocateControlOptions = {}): G
       control.events.removeEventListener('trackuserlocationstart', start)
       control.events.removeEventListener('trackuserlocationend', end)
     }
-  }, [control, handlers])
+  }, [control])
   const state = useControlState(control)
   return {
     ...state,
@@ -334,12 +324,11 @@ export function useViewControl(options: UseViewControlOptions = {}): ViewControl
   const earth = useEarth()
   const { transition, locale, onViewChange } = options
   const control = useInstance(() => new ViewControlImpl({ earth, transition, locale }), [earth, transition?.durationSeconds, transition?.essential, localeKey(locale)])
-  const latest = useLatest(onViewChange)
+  const listener = useEffectEvent((event: { mode: ViewMode }) => onViewChange?.(event.mode))
   useLayoutEffect(() => {
-    const listener = (event: { mode: ViewMode }) => latest.current?.(event.mode)
     control.events.addEventListener('viewchange', listener)
     return () => control.events.removeEventListener('viewchange', listener)
-  }, [control, latest])
+  }, [control])
   const state = useControlState(control)
   return { ...state, control, toggle: control.toggle, buttonProps: buttonProps(state.accessibleLabel, control.toggle) }
 }
