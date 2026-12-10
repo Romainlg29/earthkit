@@ -88,7 +88,7 @@ Never publish from a local machine.
 
 ## Checks
 
-Run before pushing. CI runs the first five on every pull request; the browser checks are local only, so
+Run before pushing. CI runs all of these on every pull request except the browser checks, which are local only, so
 run them yourself when you change rendering.
 
 ```sh
