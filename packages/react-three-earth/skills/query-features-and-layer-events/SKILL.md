@@ -20,6 +20,7 @@ sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/featureFilter.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/sources.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/MapStyleOverlay.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/mapStyleOverlaySupport.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/featureIndex.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/hooks.ts'

@@ -14,6 +14,7 @@ metadata:
 sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/sources.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/MapStyleOverlay.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/mapStyleOverlaySupport.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/tileSources.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/tileProviders.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/raster/rasterLayers.ts'

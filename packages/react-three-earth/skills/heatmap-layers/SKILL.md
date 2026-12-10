@@ -16,6 +16,7 @@ sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/heatmap/heatmapLayerType.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/heatmap/heatmapKernel.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/MapStyleOverlay.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/mapStyleOverlaySupport.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/StyleLayer.ts'
 requires:
   - map-styles
