@@ -2,9 +2,9 @@ import type { Earth as EarthImpl } from '@earthkit/globe'
 import { Imagery, MapStyleSource, QuantizedMeshSource, QuantizedMeshWaterMask, RasterDemSource } from '@earthkit/globe/react'
 import { CloudShadows, Clouds } from '@earthkit/clouds/react'
 import { Water, WaterSeafloor, WaterWaveMesh, WaterWaves } from '@earthkit/water/react'
-import { WEATHER_PRESETS, type WeatherPreset, type WeatherSettings } from '@earthkit/weather'
+import { resolveWeatherState, WEATHER_PRESETS, type WeatherPreset, type WeatherSettings } from '@earthkit/weather'
 import { LensDroplets, Lightning, Precipitation } from '@earthkit/weather/effects/react'
-import { useWeather, WeatherHaze } from '@earthkit/weather/react'
+import { WeatherClouds, WeatherProvider, WeatherWater } from '@earthkit/weather/react'
 import { useEffect, useMemo, useState } from 'react'
 
 import { elevationAttribution, elevationTilesUrl, rasterBasemapStyle, useFixtures } from './data'
@@ -51,11 +51,10 @@ export const WeatherExample = () => {
   const [settings, setSettings] = useState<WeatherSettings>({ preset: requestedPreset !== null && PRESETS.includes(requestedPreset) ? requestedPreset : 'fair' })
   // `?cloudLayer=0` opens without the cloud layer.
   const [cloudLayer, setCloudLayer] = useState(() => new URLSearchParams(location.search).get('cloudLayer') !== '0')
-  // Without a cloud layer, the sea takes the cover itself and the atmosphere the overcast's light.
-  const weather = useWeather(settings, { cloudLayer, cloudShadows: cloudLayer })
   const [visibilityDraft, setVisibilityDraft] = useState<number | null>(null)
   const style = useMemo(() => rasterBasemapStyle(), [])
-  const { state } = weather
+  // Without a cloud layer, the provider gives the sea the cover itself and the atmosphere the overcast's light.
+  const state = useMemo(() => resolveWeatherState(settings), [settings])
   const commitVisibility = () => {
     if (visibilityDraft === null) return
     setSettings({ ...settings, visibilityMeters: visibilityDraft })
@@ -113,8 +112,6 @@ export const WeatherExample = () => {
           <RasterDemSource url={elevationTilesUrl} encoding="terrarium" maximumZoom={15} flattenBelowSeaLevel attribution={elevationAttribution} />
         )
       }
-      atmosphereSunOcclusion={weather.sunOcclusion}
-      atmosphereHeightFog={weather.heightFog}
       panel={
         <>
           {placeSelect}
@@ -139,20 +136,23 @@ export const WeatherExample = () => {
       <Imagery>
         <MapStyleSource style={style} />
       </Imagery>
-      <WeatherHaze weather={weather} />
-      {cloudLayer ? (
-        <Clouds {...weather.clouds}>
-          <CloudShadows />
-        </Clouds>
-      ) : null}
-      <Water preset="open-ocean" {...weather.water}>
-        <WaterWaves />
-        <WaterWaveMesh />
-        <WaterSeafloor />
-      </Water>
-      <Precipitation {...weather.precipitation} />
-      <Lightning {...weather.lightning} />
-      <LensDroplets {...weather.lensDroplets} />
+      <WeatherProvider {...settings}>
+        {cloudLayer ? (
+          <Clouds>
+            <CloudShadows />
+            <WeatherClouds />
+          </Clouds>
+        ) : null}
+        <Water preset="open-ocean">
+          <WeatherWater />
+          <WaterWaves />
+          <WaterWaveMesh />
+          <WaterSeafloor />
+        </Water>
+        <Precipitation />
+        <Lightning />
+        <LensDroplets />
+      </WeatherProvider>
     </ExampleShell>
   )
 }

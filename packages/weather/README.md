@@ -28,23 +28,26 @@ pnpm add -E @earthkit/weather@alpha @earthkit/clouds@alpha @earthkit/water@alpha
 
 ```tsx no-check
 import { Precipitation } from '@earthkit/weather/effects/react'
-import { useWeather, WeatherHaze } from '@earthkit/weather/react'
+import { WeatherClouds, WeatherProvider, WeatherWater } from '@earthkit/weather/react'
 
 function Scene() {
-  const weather = useWeather({ preset: 'storm' })
   return (
     <EarthProvider>
       <Canvas>
         <Earth>
-          <WeatherHaze weather={weather} />
-          <RenderPipeline>
-            <Atmosphere>
-              <AtmosphereHeightFog {...weather.heightFog} />
-            </Atmosphere>
-            <Precipitation {...weather.precipitation} />
-          </RenderPipeline>
-          <Clouds {...weather.clouds} />
-          <Water preset="open-ocean" {...weather.water} />
+          <WeatherProvider preset="storm">
+            <RenderPipeline>
+              <Atmosphere />
+              <Precipitation />
+            </RenderPipeline>
+            <Clouds>
+              <CloudShadows />
+              <WeatherClouds />
+            </Clouds>
+            <Water preset="open-ocean">
+              <WeatherWater />
+            </Water>
+          </WeatherProvider>
         </Earth>
       </Canvas>
     </EarthProvider>
@@ -52,7 +55,7 @@ function Scene() {
 }
 ```
 
-Cloud cover, wind, fog and rain or snow change live (`@earthkit/postprocessing` is needed only for the rain and snow). A new visibility or aerosol applies live through `<WeatherHaze>`: the atmosphere loads its lookup textures aside, swaps them in and compiles no shader.
+Cloud cover, wind, fog and rain or snow change live (`@earthkit/postprocessing` is needed only for the rain and snow). A new visibility or aerosol applies live through `<WeatherProvider>`: the atmosphere loads its lookup textures aside, swaps them in and compiles no shader.
 
 Vanilla three.js: `const weather = new Weather({ preset: 'overcast' })`, `new Atmosphere({ parameters:
 weather.createAtmosphereParameters() })`, then `weather.driveClouds(clouds)`, `weather.driveWater(water)`,

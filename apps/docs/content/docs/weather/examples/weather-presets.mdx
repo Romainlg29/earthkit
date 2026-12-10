@@ -5,6 +5,6 @@ description: 'Clear, fair, hazy, foggy, overcast, rainy, snowy and stormy weathe
 
 <Example name="weather-presets" />
 
-`useWeather` returns the props for `<Clouds>`, `<Water>`, `<AtmosphereHeightFog>` (its fog), `<Precipitation>`, `<Lightning>` and `<LensDroplets>`. `<WeatherHaze weather={weather} />` gives the atmosphere its haze live: the lookup textures load aside and swap in, with no remount and no shader compile.
+`<WeatherProvider>` drives `<Clouds>` (through `<WeatherClouds>`), `<Water>` (through `<WeatherWater>`), the atmosphere's fog, and `<Precipitation>`, `<Lightning>` and `<LensDroplets>`. It gives the atmosphere its haze live: the lookup textures load aside and swap in, with no remount and no shader compile.
 
 See [Weather](../guides/weather.md) for the settings, live changes, darker skies under an overcast and vanilla three.js.

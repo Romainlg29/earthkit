@@ -68,3 +68,16 @@ export const CloudCoverageSource = (props: CloudCoverageSourceProps) => {
 }
 
 export { CloudShadows } from './CloudShadows.js'
+
+/**
+ * The `Clouds` plugin of the nearest `<Clouds>`: for a component that drives it (`<WeatherClouds>` of `@earthkit/weather`).
+ * Reading it never renders; throws, stating the fix, outside `<Clouds>`.
+ * @example
+ * const clouds = useCloudsInstance()
+ * useFrame(() => console.log(clouds.state.coverage))
+ */
+export const useCloudsInstance = (): CloudsImpl => {
+  const clouds = use(CloudsContext)
+  if (clouds === null) throw new Error('useCloudsInstance: call it inside <Clouds>.')
+  return clouds
+}

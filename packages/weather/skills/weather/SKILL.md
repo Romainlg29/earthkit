@@ -9,14 +9,15 @@ description: >
   lying in the valleys, or weather driven from the app's own
   data (a forecast, a weather API).
 metadata:
-  purpose: 'Documents @earthkit/weather: the Weather class, the useWeather hook, the presets, the Precipitation, Lightning and LensDroplets effects and how one weather maps onto @earthkit/clouds, @earthkit/water, the atmosphere''s haze and height fog.'
+  purpose: 'Documents @earthkit/weather: the Weather class, <WeatherProvider> and useWeather, the presets, the Precipitation, Lightning and LensDroplets effects and how one weather maps onto @earthkit/clouds, @earthkit/water, the atmosphere''s haze and height fog.'
   type: framework
   framework: 'react'
   library: '@earthkit/weather'
   library_version: '0.0.0'
 sources:
   - 'Romainlg29/earthkit:packages/weather/src/Weather.ts'
-  - 'Romainlg29/earthkit:packages/weather/src/react/index.ts'
+  - 'Romainlg29/earthkit:packages/weather/src/react/WeatherProvider.tsx'
+  - 'Romainlg29/earthkit:packages/weather/src/react/WeatherParts.tsx'
   - 'Romainlg29/earthkit:packages/weather/src/precipitation.ts'
   - 'Romainlg29/earthkit:packages/weather/src/effects/Precipitation.ts'
   - 'Romainlg29/earthkit:packages/weather/src/effects/react.tsx'
@@ -44,7 +45,7 @@ Read `@earthkit/globe#atmosphere-and-sun`, `@earthkit/clouds#clouds` and `@earth
 turns it into the settings of each part, so that they agree: the clouds' coverage, density, heights and drift, the sea's
 wind (its waves, gloss, whitecaps and foam), the atmosphere's haze (`AtmosphereParameters.fromAerosol`) and height fog,
 and the `Precipitation` screen effect. The weather itself installs nothing: it is a thin layer over the other packages'
-public settings, and works with any of them missing. The rain and snow are drawn by `Precipitation`, a separate entry
+public settings: the vanilla core works with any of them missing; the React parts need `@earthkit/clouds` and `@earthkit/water`. The rain and snow are drawn by `Precipitation`, a separate entry
 (`@earthkit/weather/effects`) built on `@earthkit/postprocessing`'s `ScreenEffect`.
 
 ## Setup
@@ -54,15 +55,14 @@ pnpm add @earthkit/weather @earthkit/clouds @earthkit/water @earthkit/globe thre
 ```
 
 ```tsx
-import { Clouds } from '@earthkit/clouds/react'
+import { Clouds, CloudShadows } from '@earthkit/clouds/react'
 import { Atmosphere, Earth, EarthProvider, QuantizedMeshSource, QuantizedMeshWaterMask, Terrain, RenderPipeline } from '@earthkit/globe/react'
 import { Water, WaterWaves } from '@earthkit/water/react'
 import { Canvas } from '@react-three/fiber'
 import type { WeatherPreset } from '@earthkit/weather'
-import { useWeather, WeatherHaze } from '@earthkit/weather/react'
+import { WeatherClouds, WeatherProvider, WeatherWater } from '@earthkit/weather/react'
 
 function Scene({ preset, url }: { preset: WeatherPreset; url: string }) {
-  const weather = useWeather({ preset })
   return (
     <EarthProvider>
       <Canvas>
@@ -72,14 +72,19 @@ function Scene({ preset, url }: { preset: WeatherPreset; url: string }) {
               <QuantizedMeshWaterMask />
             </QuantizedMeshSource>
           </Terrain>
-          <WeatherHaze weather={weather} />
-          <RenderPipeline>
-            <Atmosphere />
-          </RenderPipeline>
-          <Clouds {...weather.clouds} />
-          <Water preset="open-ocean" {...weather.water}>
-            <WaterWaves />
-          </Water>
+          <WeatherProvider preset={preset}>
+            <RenderPipeline>
+              <Atmosphere />
+            </RenderPipeline>
+            <Clouds>
+              <CloudShadows />
+              <WeatherClouds />
+            </Clouds>
+            <Water preset="open-ocean">
+              <WeatherWater />
+              <WaterWaves />
+            </Water>
+          </WeatherProvider>
         </Earth>
       </Canvas>
     </EarthProvider>
@@ -87,17 +92,21 @@ function Scene({ preset, url }: { preset: WeatherPreset; url: string }) {
 }
 ```
 
-`useWeather` comes from `@earthkit/weather/react`; the core (`Weather`, the presets, the mapping functions) from
-`@earthkit/weather`.
+`<WeatherProvider>` takes the settings as props (compared by value, so an inline object is fine) and sits inside `<Earth>`. It sets
+the atmosphere's haze and height fog live itself. `<WeatherClouds>` (inside `<Clouds>`) and `<WeatherWater>` (inside `<Water>`)
+make those plugins follow it over their other settings (seed, shadows, water preset); a part you leave out is not driven.
+`<Precipitation>`, `<Lightning>` and `<LensDroplets>` follow it with no part. Read it anywhere under the provider with
+`useWeather(weather => weather.state.cloudCover)`; change it through the provider's props, which state above the canvas can hold.
+The core (`Weather`, the presets, the mapping functions) comes from `@earthkit/weather`.
 
-Spread the parts after the component's own props when the weather should win, before them when a prop should win
-(`<Water {...weather.water} windDirectionDegrees={180} />`).
+A prop on `<Precipitation>`, `<Lightning>` or `<LensDroplets>` wins over the weather (`<Precipitation kind="snow" />`). A prop on
+`<Clouds>` or `<Water>` does not: with `<WeatherClouds>` or `<WeatherWater>` the weather writes those settings after it.
 
 ## Core Patterns
 
 ### Settings
 
-`useWeather(settings, options)`, `new Weather(settings)` and `resolveWeatherState(settings)` take the same settings. Those
+The props of `<WeatherProvider>`, `new Weather(settings)` and `resolveWeatherState(settings)` take the same settings. Those
 left out take the preset's.
 
 | Setting | Range | Drives |
@@ -106,8 +115,8 @@ left out take the preset's.
 | `cloudCover` | 0 to 1 | clouds' `coverage`, and their `densityScale` (`cloudDensityScaleForCover`: 0.7 + cover) |
 | `windSpeedMetersPerSecond` | 0 to 60, 10 m up | sea's `windSpeedMetersPerSecond` (waves, gloss, whitecaps, foam); clouds' drift |
 | `windDirectionDegrees` | from, clockwise from north | sea's `windDirectionDegrees`; clouds drift with its eastward part |
-| `visibilityMeters` | 1000 to 300 000 | the atmosphere's haze (read when it mounts) |
-| `aerosol` | an `AerosolType` | the haze's colour and absorption (read when it mounts) |
+| `visibilityMeters` | 1000 to 300 000 | the atmosphere's haze (live) |
+| `aerosol` | an `AerosolType` | the haze's colour and absorption (live) |
 | `cloudAltitudeMeters` | 100 to 20 000 | clouds' `altitudeMeters` |
 | `cloudThicknessMeters` | 0 to 10 000 | clouds' `thicknessMeters` |
 | `cloudDensityScale` | 0 and more | clouds' `densityScale`, instead of the cover's |
@@ -140,73 +149,32 @@ east or west only, so a north or south wind leaves them still while the waves ru
 ### Live changes and the atmosphere
 
 Cloud cover, wind and the cloud heights change live: the clouds and the sea update uniforms only. The haze
-(`visibilityMeters`, `aerosol`) changes live too: `atmosphereParameters` stays the same object until it changes, then
-`<WeatherHaze weather={weather} />` gives it to the atmosphere without a remount (`useAtmosphere(state => state.setHaze)`, `Atmosphere.setParameters`: no shader compiles, the lookup textures load
-aside, from the cache when it holds them, while the old sky stays on screen, then swap in within a frame). No `key` is needed (`atmosphereKey`
-changes only with `atmosphereOverrides`, which compile in: then also give `<Atmosphere initialParameters={weather.atmosphereParameters}>`). `<WeatherHaze>` works anywhere under `<EarthProvider>`, and a haze set before `<Atmosphere>` mounts is the one it starts with. Each new haze reloads the textures, so commit a visibility slider on release:
-
-```tsx
-import type { WeatherSettings } from '@earthkit/weather'
-import { useWeather } from '@earthkit/weather/react'
-import { useState } from 'react'
-
-function useWeatherPanel() {
-  const [settings, setSettings] = useState<WeatherSettings>({ preset: 'fair' })
-  const [visibilityDraft, setVisibilityDraft] = useState(40_000)
-  const weather = useWeather(settings)
-  const visibilityInput = (
-    <input
-      type="range"
-      min={2000}
-      max={100_000}
-      value={visibilityDraft}
-      onChange={event => setVisibilityDraft(Number(event.target.value))}
-      onPointerUp={() => setSettings({ ...settings, visibilityMeters: visibilityDraft })}
-      onKeyUp={() => setSettings({ ...settings, visibilityMeters: visibilityDraft })}
-    />
-  )
-  return { weather, visibilityInput, setSettings }
-}
-```
-
-Other atmosphere fields go in `atmosphereOverrides` (`useWeather(settings, { atmosphereOverrides: { groundAlbedo: new Vector3(0.3, 0.3, 0.3) } })`).
-
-### The sea's cloud cover and the cloud layer's shadows
-
-`@earthkit/water`'s `cloudCover` dims the sun on the sea everywhere; `@earthkit/clouds` with `shadows` (its default)
-already dims it under each cloud. So the weather's water part has `cloudCover: 0` by default. With no cloud layer, or
-clouds with `shadows={false}`, pass `{ cloudShadows: false }` to give the sea the weather's cover instead:
-
-```tsx no-check
-const weather = useWeather({ preset: 'storm' }, { cloudShadows: false })
-<Water {...weather.water} /> // cloudCover 0.95: a dim, overcast sea with no cloud layer drawn
-```
-
-### Darker skies under an overcast: `sunOcclusion`
-
-`Atmosphere.sunOcclusion` (0 to 1) turns the covered share of the sky, the haze and the skylight into an overcast's
-diffuse light, so a storm darkens instead of glowing in full sun. `@earthkit/clouds` sets it itself while installed (from
-the clouds over the camera), so the weather leaves it alone by default. With no cloud layer (or clouds given
-`overcast: false`), say so and pass it on:
+(`visibilityMeters`, `aerosol`) changes live too: `<WeatherProvider>` gives it to the atmosphere without a remount
+(`useAtmosphere(state => state.setHaze)`, `Atmosphere.setParameters`: no shader compiles, the lookup textures load
+aside, from the cache when it holds them, while the old sky stays on screen, then swap in within a frame). A haze set before
+`<Atmosphere>` mounts is the one it starts with. Each new haze reloads the textures, so commit a visibility slider on release:
 
 ```tsx
 import { Atmosphere, Earth, EarthProvider, RenderPipeline } from '@earthkit/globe/react'
-import { Water, WaterWaves } from '@earthkit/water/react'
-import { useWeather, WeatherHaze } from '@earthkit/weather/react'
+import type { WeatherSettings } from '@earthkit/weather'
+import { WeatherProvider } from '@earthkit/weather/react'
+import { Canvas } from '@react-three/fiber'
+import { useState } from 'react'
 
-function SeaWithoutClouds() {
-  const weather = useWeather({ preset: 'storm' }, { cloudLayer: false, cloudShadows: false })
+function WeatherPanel() {
+  const [settings, setSettings] = useState<WeatherSettings>({ preset: 'fair' })
+  const [visibilityDraft, setVisibilityDraft] = useState(40_000)
+  const commit = () => setSettings({ ...settings, visibilityMeters: visibilityDraft })
   return (
     <EarthProvider>
+      <input type="range" min={2000} max={100_000} value={visibilityDraft} onChange={event => setVisibilityDraft(Number(event.target.value))} onPointerUp={commit} onKeyUp={commit} />
       <Canvas>
         <Earth>
-          <WeatherHaze weather={weather} />
-          <RenderPipeline>
-            <Atmosphere sunOcclusion={weather.sunOcclusion} />
-          </RenderPipeline>
-          <Water {...weather.water}>
-            <WaterWaves />
-          </Water>
+          <WeatherProvider {...settings}>
+            <RenderPipeline>
+              <Atmosphere />
+            </RenderPipeline>
+          </WeatherProvider>
         </Earth>
       </Canvas>
     </EarthProvider>
@@ -214,41 +182,55 @@ function SeaWithoutClouds() {
 }
 ```
 
-Vanilla: `weather.driveAtmosphere(atmosphere)` sets `atmosphere.sunOcclusion` to the cloud cover now and on every
-`setSettings`. `sunOcclusionForWeather(state)` gives the value.
+Other haze fields go in `atmosphereOverrides` and follow live. Fields compiled into the shaders (`scatteringOrders`, `groundAlbedo`) do not: give them to
+`<Atmosphere initialParameters>`, made with `atmosphereParametersForWeather(resolveWeatherState(settings), overrides)`.
+
+### The sea's cloud cover and the cloud layer's shadows
+
+`@earthkit/water`'s `cloudCover` dims the sun on the sea everywhere; a `<Clouds>` with `<CloudShadows />` already dims it under
+each cloud. So `<WeatherWater>` gives the sea `cloudCover: 0` while such a layer is driven (a `<WeatherClouds>` mounted whose
+clouds have shadows on when the sea is driven: put `<CloudShadows />` before `<WeatherClouds />`), and the weather's cover otherwise:
+a dim, overcast sea with no cloud layer drawn, or clouds with no shadows.
+
+### Darker skies under an overcast: `sunOcclusion`
+
+`Atmosphere.sunOcclusion` (0 to 1) turns the covered share of the sky, the haze and the skylight into an overcast's
+diffuse light, so a storm darkens instead of glowing in full sun. `@earthkit/clouds` sets it itself while installed (from
+the clouds over the camera), so while a `<WeatherClouds>` is mounted the provider leaves it alone. With no cloud layer
+driven, the provider sets it to the weather's cover and clears it when it unmounts: nothing to do. Vanilla:
+`weather.driveAtmosphere(atmosphere)`, and `sunOcclusionForWeather(state)` gives the value.
 
 ### Rain, snow and fog
 
 `<Precipitation>` (`@earthkit/weather/effects/react`) draws the rain or snow around the camera as a `radiance` screen
 effect: streaks or flakes carried by the wind, hidden behind the scene, lit by the atmosphere, fading on the flat map and
 above the clouds' base (`ceilingMeters`). Install `@earthkit/postprocessing` with it. A dry weather gives a rate of 0:
-the pass stands by (built once, skipped by a uniform branch), so rain starts without a shader compile. Keep it mounted. The fog goes on `<AtmosphereHeightFog {...weather.heightFog} />`, live:
+the pass stands by (built once, skipped by a uniform branch), so rain starts without a shader compile. Keep it mounted. The fog is
+set on the atmosphere by the provider, live, with no `<AtmosphereHeightFog>` needed:
 
 ```sh
 pnpm add @earthkit/postprocessing
 ```
 
 ```tsx
-import { Clouds } from '@earthkit/clouds/react'
-import { Atmosphere, AtmosphereHeightFog, Earth, EarthProvider, RenderPipeline } from '@earthkit/globe/react'
+import { Atmosphere, Earth, EarthProvider, RenderPipeline } from '@earthkit/globe/react'
 import type { WeatherSettings } from '@earthkit/weather'
 import { Precipitation } from '@earthkit/weather/effects/react'
-import { useWeather, WeatherHaze } from '@earthkit/weather/react'
+import { WeatherProvider } from '@earthkit/weather/react'
+import { Canvas } from '@react-three/fiber'
 
 function RainyScene({ settings }: { settings: WeatherSettings }) {
-  const weather = useWeather(settings) // { preset: 'rain' }, { preset: 'snow' }, { preset: 'foggy', fogAltitudeMeters: 400 }
+  // { preset: 'rain' }, { preset: 'snow' }, { preset: 'foggy', fogAltitudeMeters: 400 }
   return (
     <EarthProvider>
       <Canvas>
         <Earth>
-          <WeatherHaze weather={weather} />
-          <RenderPipeline>
-            <Atmosphere>
-              <AtmosphereHeightFog {...weather.heightFog} />
-            </Atmosphere>
-            <Precipitation {...weather.precipitation} />
-          </RenderPipeline>
-          <Clouds {...weather.clouds} />
+          <WeatherProvider {...settings}>
+            <RenderPipeline>
+              <Atmosphere />
+              <Precipitation />
+            </RenderPipeline>
+          </WeatherProvider>
         </Earth>
       </Canvas>
     </EarthProvider>
@@ -256,28 +238,26 @@ function RainyScene({ settings }: { settings: WeatherSettings }) {
 }
 ```
 
-Lightning and drops on the lens come the same way, from the same entry: `<Lightning {...weather.lightning} />` flashes
+Lightning and drops on the lens come the same way: `<Lightning />` flashes
 the sky and the clouds at `lightningFlashesPerMinute` (from one side, flickering, measured against the exposure so it
-reads by day and night), and `<LensDroplets {...weather.lensDroplets} />` wets the lens as it rains harder (none in snow
+reads by day and night), and `<LensDroplets />` wets the lens as it rains harder (none in snow
 or dry weather; `LENS_WETNESS_IN_DOWNPOUR` at most). Both fade on the flat map and above their ceiling (the lens above
 the clouds' base, the lightning above 10 km) and stand by when there is nothing to draw (a rate or amount of 0, or
-a lens that stays dry): their pass stays built and skipped, the lens renders no texture, so keep them mounted. Without a weather, `<Lightning>` takes `flashesPerMinute` (0 to 60),
+a lens that stays dry): their pass stays built and skipped, the lens renders no texture, so keep them mounted. Without a provider, `<Lightning>` takes `flashesPerMinute` (0 to 60),
 `intensity` (1) and `seed` (the same seed gives the same storm), and `<LensDroplets>` takes `amount` (0 to 1), `radius`
 (a large drop's, as a share of the screen's height, 0.025) and `ceilingMeters`. `LensDroplets` renders the stage to a texture to bend it, the one of the three with a real cost; leave it out on
 a phone if frames are tight.
 
 ```tsx
 import { LensDroplets, Lightning, Precipitation } from '@earthkit/weather/effects/react'
-import { useWeather } from '@earthkit/weather/react'
 
-// Inside <RenderPipeline>: screen effects register their passes there
+// Inside <RenderPipeline>, under a <WeatherProvider preset="storm">: screen effects register their passes there
 function StormEffects() {
-  const weather = useWeather({ preset: 'storm' })
   return (
     <>
-      <Precipitation {...weather.precipitation} />
-      <Lightning {...weather.lightning} />
-      <LensDroplets {...weather.lensDroplets} />
+      <Precipitation />
+      <Lightning />
+      <LensDroplets />
     </>
   )
 }
@@ -330,13 +310,17 @@ The pure functions do the same without holding anything: `resolveWeatherState`, 
 
 Map a forecast onto the settings; the library makes no request. Cloud cover in oktas is `oktas / 8`; visibility and wind
 at 10 m are what weather APIs report. For cover that varies over the globe, give the clouds a coverage map
-(`<CloudCoverageSource>`). With a map, the clouds' `coverage` shifts the map's cover (0.5 shows it as it is), so put
-`coverage={0.5}` after the spread, or the weather's 0.9 of `overcast` clouds over nearly the whole map:
+(`<CloudCoverageSource>`). With a map, the clouds' `coverage` shifts the map's cover (0.5 shows it as it is), so the weather's 0.9 of
+`overcast` would cloud nearly the whole map. Set `cloudCover: 0.5` on the provider to show the map as it is (the sea and the haze follow that cover
+too), with the map as a child of the driven clouds:
 
 ```tsx no-check
-<Clouds {...weather.clouds} coverage={0.5}>
-  <CloudCoverageSource url={coverageUrl} />
-</Clouds>
+<WeatherProvider preset="overcast" cloudCover={0.5}>
+  <Clouds>
+    <CloudCoverageSource url={coverageUrl} />
+    <WeatherClouds />
+  </Clouds>
+</WeatherProvider>
 ```
 
 ## Common Mistakes
@@ -349,17 +333,17 @@ few steps.
 
 ### MEDIUM: Remounting `<Atmosphere>` for a new haze
 
-`key={weather.atmosphereKey}` with the haze in it (older code) builds a new atmosphere, so every lit shader compiles again
-and the frame stalls. Mount `<WeatherHaze weather={weather} />` and leave the key off: the haze applies live.
+A `key` on `<Atmosphere>` that changes with the haze builds a new atmosphere, so every lit shader compiles again
+and the frame stalls. Leave the key off: `<WeatherProvider>` applies the haze live.
 
 ### MEDIUM: Dimming the sea twice
 
-Passing `cloudShadows: false` while a cloud layer casts shadows dims the sun on the sea everywhere and again under each
-cloud. Leave the default when `<Clouds>` is drawn with its shadows.
+A sea with the weather's cover under a cloud layer that casts shadows dims the sun everywhere and again under each
+cloud. Mount `<CloudShadows />` before `<WeatherClouds />` and leave it mounted, so `<WeatherWater>` (which reads it when it drives the sea) leaves the sea's cover at 0.
 
 ### MEDIUM: Two writers of `sunOcclusion`
 
-With `<Clouds>` drawn, leave `cloudLayer` at its default and `sunOcclusion` off `<Atmosphere>`, and never call
+With `<Clouds>` drawn, mount `<WeatherClouds>` (the provider then leaves `sunOcclusion` to the clouds) and never call
 `driveAtmosphere`: the clouds set it from what is over the camera, and the weather's global cover would fight them.
 
 ### HIGH: No rain over high ground
@@ -374,17 +358,15 @@ falls up to 10 km (`PRECIPITATION_MAXIMUM_HEIGHT_METERS`) unless given `ceilingM
 It costs next to nothing at a rate of 0 (its pass stands by, a uniform branch), and starting the rain then compiles no shader. Keep it mounted and let the weather set the rate, rather than
 mounting and unmounting it, which reinstalls the plugin.
 
-### MEDIUM: Spreading the weather before a prop it should override
+### MEDIUM: A part outside its host
 
-`<Clouds {...weather.clouds} coverage={0.2} />` keeps 0.2 whatever the weather. Put the spread last when the weather
-should win.
+`<WeatherClouds>` throws outside `<Clouds>`, `<WeatherWater>` outside `<Water>`, and `useWeather` outside `<WeatherProvider>`, each stating the fix. A
+`<WeatherProvider>` outside `<Earth>` has no atmosphere to drive until one mounts.
 
 ## Completion
 
-- The clouds, the sea and the haze follow one `useWeather` (or `Weather`), not separate values.
-- `<WeatherHaze weather={weather} />` is mounted under `<EarthProvider>` (no haze key: it applies live).
+- The clouds, the sea and the haze follow one `<WeatherProvider>` (or `Weather`), not separate values.
 - The haze changes on commit, not on every slider step; cover and wind can change live.
-- Rain and snow come from `<Precipitation {...weather.precipitation} />`, the fog from `<AtmosphereHeightFog {...weather.heightFog} />`,
-  lightning and a wet lens from `<Lightning {...weather.lightning} />` and `<LensDroplets {...weather.lensDroplets} />`.
-- `cloudShadows` matches whether a cloud layer shades the sea, and `cloudLayer` whether one is drawn (then the weather
-  leaves `sunOcclusion` to the clouds).
+- `<WeatherClouds>` sits in `<Clouds>` and `<WeatherWater>` in `<Water>`; `<Precipitation />`, `<Lightning />` and `<LensDroplets />` under the provider
+  follow it with no props.
+- `<CloudShadows />` comes before `<WeatherClouds />`, so the sea is dimmed once.

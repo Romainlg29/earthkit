@@ -1,10 +1,10 @@
 import { CloudShadows, Clouds } from '@earthkit/clouds/react'
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
-import { Atmosphere, AtmosphereHeightFog, AtmosphereStandInSky, AtmosphereStars, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, RasterDemSource, RasterTileSource, RenderPipeline, Terrain } from '@earthkit/globe/react'
+import { Atmosphere, AtmosphereStandInSky, AtmosphereStars, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, RasterDemSource, RasterTileSource, RenderPipeline, Terrain } from '@earthkit/globe/react'
 import { Water, WaterWaveMesh, WaterWaves } from '@earthkit/water/react'
 import type { WeatherPreset } from '@earthkit/weather'
 import { LensDroplets, Lightning, Precipitation } from '@earthkit/weather/effects/react'
-import { useWeather, WeatherHaze } from '@earthkit/weather/react'
+import { WeatherClouds, WeatherProvider, WeatherWater } from '@earthkit/weather/react'
 import { Canvas } from '@react-three/fiber'
 import { useState } from 'react'
 
@@ -13,7 +13,6 @@ const PRESETS: WeatherPreset[] = ['clear', 'fair', 'hazy', 'foggy', 'overcast', 
 /** One weather setting driving the clouds, the sea, the haze, the fog and the rain or snow together, over the coast of Brittany. */
 export default function WeatherPresets() {
   const [preset, setPreset] = useState<WeatherPreset>('fair')
-  const weather = useWeather({ preset })
   return (
     <EarthProvider initialView={{ center: [-4.75, 48.33], zoom: 13, headingDegrees: 250, pitchDegrees: -35 }}>
       <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 1.5]}>
@@ -35,25 +34,27 @@ export default function WeatherPresets() {
             />
           </Imagery>
           {/* The haze loads its lookup textures aside and swaps them in: no remount, no shader compile */}
-          <WeatherHaze weather={weather} />
-          <RenderPipeline>
-            <Atmosphere>
-              <AtmosphereStars />
-              <AtmosphereStandInSky />
-              <AtmosphereHeightFog {...weather.heightFog} />
-            </Atmosphere>
-            {/* Rain or snow around the camera: no pass at all while the weather is dry */}
-            <Precipitation {...weather.precipitation} />
-            <Lightning {...weather.lightning} />
-            <LensDroplets {...weather.lensDroplets} />
-          </RenderPipeline>
-          <Clouds {...weather.clouds}>
-            <CloudShadows />
-          </Clouds>
-          <Water preset="open-ocean" {...weather.water}>
-            <WaterWaves />
-            <WaterWaveMesh />
-          </Water>
+          <WeatherProvider preset={preset}>
+            <RenderPipeline>
+              <Atmosphere>
+                <AtmosphereStars />
+                <AtmosphereStandInSky />
+              </Atmosphere>
+              {/* Rain or snow around the camera: no pass at all while the weather is dry */}
+              <Precipitation />
+              <Lightning />
+              <LensDroplets />
+            </RenderPipeline>
+            <Clouds>
+              <CloudShadows />
+              <WeatherClouds />
+            </Clouds>
+            <Water preset="open-ocean">
+              <WeatherWater />
+              <WaterWaves />
+              <WaterWaveMesh />
+            </Water>
+          </WeatherProvider>
           <EarthControls />
           <Controls className="example-panel">
             {PRESETS.map(name => (
