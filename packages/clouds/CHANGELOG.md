@@ -1,5 +1,28 @@
 # @earthkit/clouds
 
+## 0.1.0-alpha.8
+
+### Minor Changes
+
+- a27eed6: `CloudCoverageMap` converts the stitched map to coverage much faster, with no main-thread stall worth the name: one read of the canvas (kept on the CPU), a table of the coverage curve and one write per pixel in place, then an upload of the data. It was the largest part of loading a map, about 75 times slower before. For subclasses: the protected `toCoverage(pixels, width, clearBeyondMercator)` and `keepCoverageSamples(pixels, width, height)` now take the pixels instead of the canvas.
+
+### Patch Changes
+
+- 172f28a: The ultra quality's volumetric clouds no longer show rings around the camera when seen from above at a slant: the march's strides through clear air could jump past a thin cloud at the end of the ray, for some step counts and not others. A stride now stops at the ray's last step.
+- 1fd439c: Fewer freezes on settings changes. The clouds' `shadows` setting is now a uniform once the shadow was on: turning it off and on again compiles nothing, where it rebuilt every lit shader and the frame's composite before. And a render pass that a plugin registers again under the same name (the clouds' quality, a volumetric toggle) now compiles in the background, the previous frame staying on screen, instead of all at once, and the clouds stay drawn while their new shader compiles. Only a pass that goes away, or a new atmosphere, still shows at once.
+- e8021f7: Sky layers (`registerSkyLayer`, the clouds' reflections in the sea) are drawn into a cached texture of every direction
+  from the ground under the camera, `atmosphere.context.skyLayerMap`, which the sky's reflections read. Installing or
+  removing the clouds no longer recompiles every lit shader: only the map's pass compiles, in the background. A glossy
+  pixel reads one texel instead of a cloud lookup; new `altitudeMeters` on a sky layer lets reflections meet it where it
+  stands (the clouds give their layer's height). The sun shadow map's far cascade now reaches the camera's horizon, the
+  whole globe from orbit, as before the map. Both passes are drawn with the scene's camera. Removed:
+  `AtmosphereLight.skyLayers`.
+- 3eadae3: Sun shadows (`registerSunShadow`, such as the clouds') are drawn into a cached shadow texture around the camera,
+  `atmosphere.context.sunShadowMap`, which every lit material and the light shafts read. Adding or removing a shadow no longer
+  recompiles every lit shader: only the map's own pass compiles, in the background, so it no longer freezes the page. New `topAltitudeMeters` on a sun shadow: points above it are sunlit (the clouds give their
+  layer's height). Removed: `AtmosphereLight.sunShadows` and the `sunShadows` option of `AerialPerspectiveNode`, which
+  now read the map.
+
 ## 0.1.0-alpha.7
 
 ### Minor Changes

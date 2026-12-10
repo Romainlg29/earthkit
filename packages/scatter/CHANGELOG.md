@@ -1,5 +1,24 @@
 # @earthkit/scatter
 
+## 0.1.0-alpha.8
+
+### Minor Changes
+
+- de55d36: `ScatterDensityMap` reads a map's pixels from a canvas kept on the CPU (`willReadFrequently`), so loading a map no longer reads it back from the GPU in the frame: about 2 s less main-thread work for a map on a software renderer, a frame's stall on a GPU.
+- 7160fe4: Spacing between scatters: `avoid` (an option, a `<Scatter>` prop and `setAvoid`) keeps a scatter's objects clear of other scatters' objects, `distanceMeters` apart footprint to footprint (each object's widest reach from its axis at its scale). A tile waits for the avoided scatter's tile, then the worker leaves out the candidates too close (a grid over the other's objects); a tile of the avoided scatter placed again places the avoiding one's again. Compared within a tile. Two scatters avoiding each other are rejected with the fix.
+- 5341587: A scatter's objects compile their shader in the background the first time they draw, instead of stalling the frame: a scatter added at run time (a layer switched on) shows its objects once their shader is ready, as its tiles appear. Once drawn, a change of shader compiles at once, so objects on screen never disappear.
+- ae3e1e1: Contact shadows: `contactShadowOpacity` (0, off), `contactShadowRadius` (1) and `contactShadowDistanceMeters` (300) draw a soft disc on the ground under each object, along the ground's normal there, so objects stand on the terrain instead of floating over it. One instanced draw per tile and variant near the camera; off, no mesh at all.
+- 4ac6530: GPU culling: on WebGPU, `gpuCulling` (on by default) tests each object against the view and its own fade distance in one compute pass a frame, and the tiles draw only those left, with indirect draws from pooled per-variant buffers (the same draw calls, no vertices for off-screen objects). Skipped when neither the camera nor any tile changed. WebGL2, a GPU without `indirect-first-instance`, or `gpuCulling: false` keep culling by tile. `inspect().culling` says which way it runs.
+- 9cf831c: Ground tint: `groundTint` (a CSS colour) and `groundTintOpacity` (0.6) tint the ground where a scatter's objects would stand, fading in from half of `maximumDistanceMeters` to all of it, so woods read as woods to the horizon. A terrain shading over the same procedural patches (their value noise and hash ported to TSL), slope and elevation limits and density; off with a density map, a surface, or on the flat map.
+- 8c1003e: Impostors: the last of `levelsOfDetail` can be `impostor: true` (or bake options, or a shared `ScatterImpostor`), drawing each far object as one camera-facing quad from views baked from every direction above the ground (hemi-octahedral, 8 × 8 views of 128 px by default), the four nearest blended and reprojected, lit from baked normals, in each object's own frame. The bake compiles in the background; the level before stands in until it is done (`inspect().impostorsBaking`).
+- 81b3331: Levels of detail: `levelsOfDetail` gives each geometry simpler versions (a geometry, and optionally a material) from a distance, each object switching at its own distance with a per-pixel dithered crossfade over `levelOfDetailCrossfade` (0.2 of the switch distance by default). A tile draws only the levels its distances reach, sharing the objects' attributes; `inspect().drawCalls` counts the draws.
+- 2b15ce9: Reading objects back and a foliage preset: `scatter.objectsWithin(center, radiusMeters, limit?)` returns the placed objects near a world point, nearest first, with variant and scale; `onTilePlaced` and `onTileRemoved` tell when a tile's objects are placed or go; `scatterRandom(salt?)` is a per-object number from 0 to 1 for materials (0.5 in impostor bakes); `createFoliageMaterial` makes a matte leaf material with per-object colour variation and a darker base. New skill `scatter-objects`.
+- 6fbcc69: Wind sway: `windSwayDegrees` (0, off), `windDirectionDegrees` (90) and `windSwayFrequencyHertz` (0.4) lean the objects downwind and sway them in gusts rolling across them, in the vertex shader behind a uniform branch (no cost at 0, nothing placed again). Objects come to rest before impostors take over. While on and swaying objects are drawn, the scatter asks for every frame.
+
+### Patch Changes
+
+- 780f095: GPU culling packs each tile's objects by distance band, nearest first, so each level of detail draws only its own objects and those crossfading into it: the full geometry no longer runs, collapsed, for every far object. In the scatter example from 180 m the conifers' full mesh runs for 449 objects instead of 8,070.
+
 ## 0.1.0-alpha.7
 
 ### Patch Changes

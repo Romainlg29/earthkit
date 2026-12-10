@@ -1,5 +1,60 @@
 # @earthkit/globe
 
+## 0.1.0-alpha.8
+
+### Minor Changes
+
+- c6e0f67: The first fill, line, text, raster or heatmap layer of a map style (or one whose shader changed) no longer stalls a frame
+  while its shader compiles: the style's regions compile their shaders in the background and are drawn once they are ready,
+  keeping what they showed meanwhile. `ImageryCompositor` lets a custom composition wait for that with `COMPOSITION_DEFERRED`.
+- 229fa58: Adding or removing an imagery layer (or a draped layer) once the terrain is on screen no longer compiles the ground's shader in the middle of a frame. The terrain's tiles share one shader built for a layer count: a layer past it compiles in the background, as a terrain shading change does, and the new layer shows once its shader is ready; a layer taken away leaves its slot empty, skipped by the shader at no measurable cost, so nothing compiles. Tiles loaded afterwards take the same shader instead of one of their own.
+- 8221a7d: A shader pipeline nothing draws with any more is kept for a minute (64 at most) instead of thrown away at once: objects that go and come back (a scatter placed again after a setting changes, terrain tiles reloaded, a layer switched off and on) draw at once with it instead of compiling it again in the frame they return. `Earth.update` releases those left unused; `earth.inspect().shadersKept` counts them. Wraps three r187's private `Pipelines._releasePipeline` and `_releaseProgram`.
+- e8021f7: Sky layers (`registerSkyLayer`, the clouds' reflections in the sea) are drawn into a cached texture of every direction
+  from the ground under the camera, `atmosphere.context.skyLayerMap`, which the sky's reflections read. Installing or
+  removing the clouds no longer recompiles every lit shader: only the map's pass compiles, in the background. A glossy
+  pixel reads one texel instead of a cloud lookup; new `altitudeMeters` on a sky layer lets reflections meet it where it
+  stands (the clouds give their layer's height). The sun shadow map's far cascade now reaches the camera's horizon, the
+  whole globe from orbit, as before the map. Both passes are drawn with the scene's camera. Removed:
+  `AtmosphereLight.skyLayers`.
+- 3eadae3: Sun shadows (`registerSunShadow`, such as the clouds') are drawn into a cached shadow texture around the camera,
+  `atmosphere.context.sunShadowMap`, which every lit material and the light shafts read. Adding or removing a shadow no longer
+  recompiles every lit shader: only the map's own pass compiles, in the background, so it no longer freezes the page. New `topAltitudeMeters` on a sun shadow: points above it are sunlit (the clouds give their
+  layer's height). Removed: `AtmosphereLight.sunShadows` and the `sunShadows` option of `AerialPerspectiveNode`, which
+  now read the map.
+
+### Patch Changes
+
+- bb971e8: A new haze applies live. `atmosphere.setParameters(parameters)` and new `parameters` on `<Atmosphere>` that change only
+  the haze (`fromVisibility`, `fromAerosol`: `HAZE_PARAMETERS`) update uniforms and reload the lookup textures in place.
+  Neither the sky's nor the lit materials' shaders compile, so there is no frame freeze; other fields still need a new
+  atmosphere. An atmosphere now keeps its own copy of the parameters it is given. `@earthkit/weather`: `weather.driveHaze(atmosphere)`
+  applies the weather's haze live; `useWeather`'s `atmosphereKey` changes only with `atmosphereOverrides`, so
+  `<Atmosphere parameters={weather.atmosphereParameters}>` needs no key.
+- ebfe234: `atmosphere.reload()` and a new haze (`setParameters`, `<Atmosphere parameters>`, `@earthkit/weather`) keep the sky on screen
+  while the new lookup textures load into a second set aside, then copy them in and switch the haze's uniforms in the same
+  frame: no stand-in sky, no unhazed frame in between. `reload({ keepSky: false })` refills the textures in place as before.
+- 487c7e2: `atmosphere.reload({ cache, precomputedTextures })` loads the lookup textures again in place, with new loading options,
+  instead of remounting the atmosphere (which compiled every lit shader again and froze the frame). `atmosphere.standInSky`
+  (and the `<Atmosphere standInSky>` prop) now turns the stand-in sky off and on at run time without a compile, in an
+  atmosphere built with one. The playground's loading example applies its switches this way.
+- c67ac7c: A large GeoJSON source (more than 4096 features, in a style, `addSource`, `<GeoJsonSource>` or `setGeoJsonSourceData`) no
+  longer holds the main thread while it is handed to the vector tile worker: its features are sent in pieces, a few
+  milliseconds per task, instead of one structured clone (about 90 ms for 100 000 points).
+- 5c0a28d: The globe's two-finger pinch keeps the heading and tilt: pinching back in from far out no longer spins the view.
+- 34feeb3: The globe's wheel zoom in keeps the heading and tilt: zooming back in from far out no longer spins the view.
+- 1cc78bc: The terrain draws with up to its 10 imagery layer slots on WebGPU again: each layer's UVs took a vertex buffer of their own, and with the terrain's own six attributes a third imagery layer passed WebGPU's limit of 8, so the ground vanished. The layer UVs now share one interleaved buffer. Adding an imagery layer while its tiles are on screen no longer throws from the frame's update (a region with no range yet, or a tile unloaded before the layer reached it).
+- 420dfa9: An imagery layer with an opacity below 1 no longer draws too dark: the ground's blend applied the opacity to the layer's colour twice (once with its alpha), so a layer at opacity 0.5 showed a quarter of its colour over half of what is below. Straight-alpha layers now take the opacity on their alpha only; premultiplied draped layers are unchanged.
+- b579386: A map style's labels and 3D buildings compile their shaders in the background the first time they draw: adding a style, or a style's first symbol or fill-extrusion layer, at runtime no longer stalls a frame while the driver compiles them (they show a few frames later, and `load` and `idle` wait for them). Once they have been drawn, a new shader (buildings turning translucent, a symbol effect, a change of lights) compiles at once, as before, so what is on screen never blinks out.
+- 1fd439c: Fewer freezes on settings changes. The clouds' `shadows` setting is now a uniform once the shadow was on: turning it off and on again compiles nothing, where it rebuilt every lit shader and the frame's composite before. And a render pass that a plugin registers again under the same name (the clouds' quality, a volumetric toggle) now compiles in the background, the previous frame staying on screen, instead of all at once, and the clouds stay drawn while their new shader compiles. Only a pass that goes away, or a new atmosphere, still shows at once.
+- 86df9aa: Removing a render pass (turning the clouds or a screen effect off) compiles the pipeline's new composite in the
+  background, as adding one does, instead of freezing the page while it compiles. The output shown meanwhile skips the
+  removed pass from the next frame (a pass whose output is a texture node draws until the new output shows). What a pass owns (`disposeOnRebuild`) is still freed when the output that drew it goes.
+- 1e040b8: A style change no longer copies every GeoJSON source's features on the main thread: the earth reads the style's root on each change through `getStyle()`, which deep-copied the whole document, so with a 100,000-feature source each `addLayer`, `removeLayer` or `setPaintProperty` cost a 100 to 180 ms task. `getStyle()` and `getSource()` now keep a GeoJSON source's `data` object by reference (as `setGeoJsonSourceData` does: treat it as immutable) and copy the rest.
+- 8f51fd1: Adding the first imagery layer of a kind (a map style over raster imagery, for example) no longer compiles the terrain's
+  shader in the frame: the terrain's layer shader no longer reads three's screen size uniform, whose place in the shared
+  render uniforms changed from build to build, so the tiles now reuse the shader the terrain compiled ahead of time.
+- 7b64eb7: Map style tiles reach the GPU without main-thread work on their vertices: shape and draped text positions are used as the worker sends them (two components, read as vec3 with z = 0 by the shader) instead of being padded to three on the main thread, and tile meshes carry their bounds instead of three computing them from every vertex to sort them. With dense data (100,000 points), a batch of tiles took 80 to 230 ms on the main thread for this.
+
 ## 0.1.0-alpha.7
 
 ### Minor Changes
