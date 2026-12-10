@@ -1,7 +1,10 @@
 import type { DrawFeature } from '../types.js'
 import { type DrawModeContext, type DrawModeStatus, IDLE_STATUS, NO_FEATURE_IDS } from './DrawMode.js'
 import { SelectPointer } from './select/SelectPointer.js'
-import { ELEMENT_MODES } from './select/selectShared.js'
+import { ELEMENT_MODES, type KeyboardTransform, type TransformKind } from './select/selectShared.js'
+
+/** The transform a G, R or S key starts. */
+const transformKindOf = (key: string): TransformKind => (key === 'g' ? 'move' : key === 'r' ? 'rotate' : 'scale')
 
 export {
   ELEMENT_MODES,
@@ -21,35 +24,9 @@ export {
 } from './select/selectShared.js'
 
 /**
- * Selects and edits finished features. A tap selects the feature under it (points and lines before the polygons under
- * them); a tap on the empty map clears the selection. A selected line, polygon or mesh shows a gizmo at its center, the
- * same size on the screen at any zoom (`gizmoSizePixels`):
- *
- * - drag an axis arrow (x east in red, y north in green, z up in blue) to move along that axis only; up gives every
- *   position an altitude, as `liftFeature` does;
- * - drag a square between two axes to move in that plane (the one between east and north moves on the ground);
- * - drag the white center ring to move freely on the ground, the center following the pointer;
- * - drag an arc to turn around that axis through the center: around up is the heading; around east or north tilts the
- *   feature (`rotateFeatureAroundAxis`); with `snapping`, Shift snaps the turn to `snapDegrees`;
- * - drag a cube on an axis to scale along it (`scaleFeatureAlongAxis`), and the outer ring (or the center ring with the
- *   scale tool) to scale uniformly.
- *
- * `setGizmoTool` shows all the handles or one tool's, `setGizmoSpace` turns the axes to the feature's own. A press on
- * the feature away from every handle still moves it on the ground. With the `Draw`'s `keyboard` option, G, R and S move,
- * turn and scale under the pointer (X, Y, Z lock an axis; a click or Enter confirms; Escape or a right click cancels).
- *
- * Tap the selected line, polygon or mesh again (or double tap a feature) for edit mode, as Blender's: its vertices,
- * edges or faces (`setElementMode`) show instead of the gizmo. Tap one to pick it, drag one to move it level under the
- * pointer (a mesh's vertex moves in every face that shares it). A picked face shows an arrow along its normal: drag it
- * to push or pull the face (a box grows that way), or `extrude()` it first; on a polygon the arrow pulls up a prism. A
- * double tap on a mesh goes straight to its faces, the one under the pointer picked. On lines and polygons in vertex
- * mode, drag a vertex handle to move it; tap a vertex to pick it, then Delete or Backspace (or `draw.deleteSelected()`)
- * removes it; drag or tap a midpoint handle to insert a vertex there. A tap on the empty map (or Escape, or Tab) goes
- * back to the gizmo; selecting another feature starts with the gizmo again. Points have no gizmo: they move whole.
- *
- * Every edit writes new positions: nothing else describes a shape. A press anywhere else still pans the map,
- * so one finger pans between edits. Each edit fires `update` (`delete` for deletions) once, on release; `undo()` takes
- * edits back.
+ * Selects and edits finished features: a tap selects, a selected line, polygon or mesh shows a gizmo to move, turn and
+ * scale it, and a second tap enters edit mode for its vertices, edges or faces. Every edit fires `update` once, on
+ * release. The full behaviour is in docs/spike/SPIKE.md, "The select mode's gestures".
  *
  * @example
  * ```ts
@@ -164,16 +141,10 @@ export class SelectMode extends SelectPointer {
   }
 
   override keyDown(event: KeyboardEvent): boolean {
-    // Edit mode, as in Blender: A picks every element, Alt+A none (on a Mac, Option+A types å: the key's code tells).
     if (this.vertexEditing && this.keyboardTransform === null && !event.ctrlKey && !event.metaKey) {
-      // The key's code only where Alt typed no letter (Option+A on a Mac): Alt+Q on an AZERTY keyboard is not Alt+A.
-      if (event.altKey && (event.key.toLowerCase() === 'a' || (!/^[a-z]$/i.test(event.key) && event.code === 'KeyA'))) {
-        this.clearElementSelection()
+      const handled = this.elementKeyDown(event)
 
-        return true
-      }
-
-      if (!event.altKey && event.key.toLowerCase() === 'a') return this.selectAllElements()
+      if (handled !== null) return handled
     }
 
     // Shortcuts of the browser and the system (Ctrl+R, Cmd+S…) are theirs.
@@ -182,49 +153,84 @@ export class SelectMode extends SelectPointer {
     const key = event.key.length === 1 ? event.key.toLowerCase() : event.key
     const transform = this.keyboardTransform
 
-    if (transform !== null) {
-      if (key === 'Escape') this.cancelKeyboardTransform()
-      else if (key === 'Enter') this.confirmKeyboardTransform()
-      else if (key === 'x' || key === 'y' || key === 'z') {
-        const axis = key === 'x' ? 0 : key === 'y' ? 1 : 2
-        // An axis pointing at the camera cannot follow the pointer along it: a move or scale keeps its lock.
-        const basis = this.gizmoFor(transform.base) ?? transform.basis
+    if (transform !== null) return this.transformKeyDown(transform, key)
 
-        if (transform.axis !== axis && transform.kind !== 'rotate' && this.axisScreen(basis, axis) === null) return true
+    if (this.selection.length > 0) {
+      const handled = this.selectedKeyDown(key)
 
-        // The same key again unlocks.
-        this.keyboardTransform = { ...transform, axis: transform.axis === axis ? null : axis }
-        this.refreshKeyboardTransform()
-      } else if (key === 'g' || key === 'r' || key === 's') {
-        // Picked elements only move.
-        if (transform.basis.moveElements !== undefined) return true
+      if (handled !== null) return handled
+    }
 
-        this.keyboardTransform = { ...transform, kind: key === 'g' ? 'move' : key === 'r' ? 'rotate' : 'scale' }
-        this.refreshKeyboardTransform()
-      } else return false
+    return this.editKeyDown(key)
+  }
+
+  /** Edit mode, as in Blender: A picks every element, Alt+A none (on a Mac, Option+A types å: the key's code tells). Null for other keys. */
+  protected elementKeyDown(event: KeyboardEvent): boolean | null {
+    const isA = event.key.toLowerCase() === 'a'
+
+    // The key's code only where Alt typed no letter (Option+A on a Mac): Alt+Q on an AZERTY keyboard is not Alt+A.
+    if (event.altKey && (isA || (!/^[a-z]$/i.test(event.key) && event.code === 'KeyA'))) {
+      this.clearElementSelection()
 
       return true
     }
 
-    if (event.key === 'Escape' && this.selection.length > 0) {
+    return !event.altKey && isA ? this.selectAllElements() : null
+  }
+
+  /** A key during a keyboard transform: Escape cancels, Enter confirms, X, Y and Z lock an axis, G, R and S switch the transform. */
+  protected transformKeyDown(transform: KeyboardTransform, key: string): boolean {
+    if (key === 'Escape') this.cancelKeyboardTransform()
+    else if (key === 'Enter') this.confirmKeyboardTransform()
+    else if (key === 'x' || key === 'y' || key === 'z') this.lockTransformAxis(transform, key === 'x' ? 0 : key === 'y' ? 1 : 2)
+    else if (key === 'g' || key === 'r' || key === 's') this.switchTransform(transform, key)
+    else return false
+
+    return true
+  }
+
+  /** Locks a keyboard transform to an axis, or unlocks it with the same key again. */
+  protected lockTransformAxis(transform: KeyboardTransform, axis: 0 | 1 | 2): void {
+    // An axis pointing at the camera cannot follow the pointer along it: a move or scale keeps its lock.
+    const basis = this.gizmoFor(transform.base) ?? transform.basis
+
+    if (transform.axis !== axis && transform.kind !== 'rotate' && this.axisScreen(basis, axis) === null) return
+
+    this.keyboardTransform = { ...transform, axis: transform.axis === axis ? null : axis }
+    this.refreshKeyboardTransform()
+  }
+
+  /** Switches a running keyboard transform to move, rotate or scale (picked elements only move). */
+  protected switchTransform(transform: KeyboardTransform, key: string): void {
+    if (transform.basis.moveElements !== undefined) return
+
+    this.keyboardTransform = { ...transform, kind: transformKindOf(key) }
+    this.refreshKeyboardTransform()
+  }
+
+  /** A key with something selected: Escape, Delete and Backspace, Tab in and out of edit mode. Null for other keys. */
+  protected selectedKeyDown(key: string): boolean | null {
+    if (key === 'Escape') {
       this.cancel()
 
       return true
     }
 
-    if ((event.key === 'Delete' || event.key === 'Backspace') && this.selection.length > 0) return this.deleteSelection()
+    if (key === 'Delete' || key === 'Backspace') return this.deleteSelection()
 
-    // Edit mode, as in Blender: Tab in and out, 1, 2 and 3 for vertices, edges and faces, E to extrude the picked face.
-    if (key === 'Tab' && this.selection.length > 0) {
-      const feature = this.context?.store.get(this.selection[0]!)
+    if (key !== 'Tab') return null
 
-      if (feature === undefined || !this.canEditVertices(feature)) return false
+    const feature = this.context?.store.get(this.selection[0]!)
 
-      this.setEditingVertices(!this.vertexEditing)
+    if (feature === undefined || !this.canEditVertices(feature)) return false
 
-      return true
-    }
+    this.setEditingVertices(!this.vertexEditing)
 
+    return true
+  }
+
+  /** Edit mode, as in Blender: 1, 2 and 3 for vertices, edges and faces, E to extrude the picked face; G, R and S start a transform. */
+  protected editKeyDown(key: string): boolean {
     if (this.vertexEditing && (key === '1' || key === '2' || key === '3')) {
       this.setElementMode(ELEMENT_MODES[Number(key) - 1]!)
 
@@ -233,11 +239,7 @@ export class SelectMode extends SelectPointer {
 
     if (this.vertexEditing && key === 'e') return this.extrude()
 
-    if ((key === 'g' || key === 'r' || key === 's') && !event.ctrlKey && !event.metaKey && !event.altKey) {
-      return this.startTransform(key === 'g' ? 'move' : key === 'r' ? 'rotate' : 'scale')
-    }
-
-    return false
+    return key === 'g' || key === 'r' || key === 's' ? this.startTransform(transformKindOf(key)) : false
   }
 
   override focusLost(): void {
