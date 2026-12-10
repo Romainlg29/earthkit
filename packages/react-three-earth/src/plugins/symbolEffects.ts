@@ -65,7 +65,17 @@ const validateSymbolEffect = (definition: SymbolEffectDefinition): void => {
   if (typeof definition.shade !== 'function') throw new Error(`registerSymbolEffect("${name}"): \`shade\` must be a function returning a vec4 colour node.`)
 }
 
-/** The effect a style layer asks for (`metadata["react-three-earth:symbol-effect"]`), or null for none. */
+/**
+ * The effect a style layer asks for (`metadata["react-three-earth:symbol-effect"]`), or null for none.
+ *
+ * @example
+ * ```ts
+ * import { SYMBOL_EFFECT_METADATA_KEY, getLayerSymbolEffect } from '@earthkit/globe/plugin'
+ *
+ * const layer = { id: 'places', type: 'symbol', metadata: { [SYMBOL_EFFECT_METADATA_KEY]: 'neon' } }
+ * getLayerSymbolEffect(layer) // 'neon'
+ * ```
+ */
 export const getLayerSymbolEffect = (layer: object | undefined): string | null => {
   const metadata = (layer as { metadata?: unknown } | undefined)?.metadata
   if (metadata === null || typeof metadata !== 'object') return null
@@ -79,6 +89,19 @@ export type SymbolEffectListener = () => void
 /**
  * The symbol effects installed on one `Earth` (`earth.symbolEffects`). Plugins register through
  * `context.registerSymbolEffect`; map style sources read it and draw the labels of layers that name an effect.
+ *
+ * @example
+ * ```ts
+ * import type { Earth } from '@earthkit/globe'
+ *
+ * declare const earth: Earth
+ *
+ * earth.symbolEffects.register({
+ *   name: 'plain',
+ *   // The label's colour: here, what the library draws without an effect
+ *   shade: ({ standardColor }) => standardColor,
+ * })
+ * ```
  */
 export class SymbolEffectRegistry {
   protected readonly definitions = new Map<string, SymbolEffectDefinition>()

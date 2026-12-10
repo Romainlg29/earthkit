@@ -18,7 +18,16 @@ export interface AttributionSegment {
 /** Longest attribution kept, in characters: credits are a line of text, and tile metadata is untrusted. */
 const MAXIMUM_ATTRIBUTION_LENGTH = 2048
 
-/** Trims, caps at `MAXIMUM_ATTRIBUTION_LENGTH`, drops empty strings and de-duplicates (whitespace-insensitively), keeping the first of each. */
+/**
+ * Trims, caps at `MAXIMUM_ATTRIBUTION_LENGTH`, drops empty strings and de-duplicates (whitespace-insensitively), keeping the first of each.
+ *
+ * @example
+ * ```ts
+ * import { normalizeAttributions } from '@earthkit/globe'
+ *
+ * normalizeAttributions(['© OpenStreetMap', ' © OpenStreetMap ', '']) // ['© OpenStreetMap']
+ * ```
+ */
 export const normalizeAttributions = (input: AttributionInput | readonly AttributionInput[]): string[] => {
   const strings = typeof input === 'string' ? [input] : input === undefined ? [] : input.flatMap(entry => (entry === undefined ? [] : typeof entry === 'string' ? [entry] : [...entry]))
   const seen = new Set<string>()
@@ -33,7 +42,18 @@ export const normalizeAttributions = (input: AttributionInput | readonly Attribu
   return result
 }
 
-/** The de-duplicated attributions of `providers`, in the order given. */
+/**
+ * The de-duplicated attributions of `providers`, in the order given.
+ *
+ * @example
+ * ```ts
+ * import { collectAttributions, type Earth } from '@earthkit/globe'
+ *
+ * declare const earth: Earth
+ *
+ * const credits = collectAttributions([...(earth.terrain ? [earth.terrain] : [])])
+ * ```
+ */
 export const collectAttributions = (providers: Iterable<AttributionProvider>): string[] => {
   const all: string[] = []
   for (const provider of providers) all.push(...provider.getAttributions())
@@ -43,6 +63,14 @@ export const collectAttributions = (providers: Iterable<AttributionProvider>): s
 /**
  * Holds the attribution of a source: what the app passed plus what the source learned from its data (a style's
  * or TileJSON's `attribution`). Source classes extend it, which makes them `AttributionProvider`s.
+ *
+ * @example
+ * ```ts
+ * import { AttributionTracker } from '@earthkit/globe'
+ *
+ * const tracker = new AttributionTracker('© My data provider')
+ * console.log(tracker.getAttributions())
+ * ```
  */
 export class AttributionTracker implements AttributionProvider {
   protected provided: string[]
@@ -137,6 +165,14 @@ const readSafeHref = (attributes: string): string | undefined => {
  * links. Only `<a href="http(s)://…">` survives, as a segment with `href`; every other tag is dropped but its text
  * stays, except the content of `<script>`, `<style>` and similar, which goes too. Entities are decoded into plain
  * text. The result is for `textContent` and `<a>` elements, never `innerHTML`, and needs no DOM to compute.
+ *
+ * @example
+ * ```ts
+ * import { parseAttribution } from '@earthkit/globe'
+ *
+ * const segments = parseAttribution('© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>')
+ * console.log(segments)
+ * ```
  */
 export const parseAttribution = (html: string): AttributionSegment[] => {
   const segments: AttributionSegment[] = []
@@ -200,7 +236,16 @@ export const parseAttribution = (html: string): AttributionSegment[] => {
   return nonEmpty.filter(segment => segment.text !== '')
 }
 
-/** Plain text of an attribution, as a screen reader or a log would read it. */
+/**
+ * Plain text of an attribution, as a screen reader or a log would read it.
+ *
+ * @example
+ * ```ts
+ * import { attributionText } from '@earthkit/globe'
+ *
+ * attributionText('© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>') // "© OpenStreetMap"
+ * ```
+ */
 export const attributionText = (html: string): string => {
   return parseAttribution(html)
     .map(segment => segment.text)
@@ -210,6 +255,13 @@ export const attributionText = (html: string): string => {
 /**
  * Whether the control is compact: `compact` when set, otherwise when the container is narrower than
  * `automaticCompactBelowPixels` (640).
+ *
+ * @example
+ * ```ts
+ * import { resolveCompact } from '@earthkit/globe'
+ *
+ * resolveCompact(undefined, 400) // true: narrower than 640 pixels
+ * ```
  */
 export const resolveCompact = (compact: boolean | undefined, containerWidthPixels: number, automaticCompactBelowPixels = 640): boolean => {
   return compact ?? containerWidthPixels < automaticCompactBelowPixels

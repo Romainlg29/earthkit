@@ -42,6 +42,15 @@ const frameVelocity = new Vector3()
  * The right button (or Ctrl, or Shift without box zoom, with the left) turns the view about the point under the pointer, marked by a ring: across
  * turns the heading, up and down tilts, within `maximumTiltRadians` and the camera's tilt limits. Two fingers pan, pinch,
  * twist and tilt. With `damping`, a drag or a turn let go while moving goes on, slowing down by `dampingFactor`.
+ *
+ * @example
+ * ```ts
+ * import { EarthViewControls, GlobeController, type Earth } from '@earthkit/globe'
+ *
+ * declare const earth: Earth
+ *
+ * const controls = new EarthViewControls(earth, { globe: new GlobeController(earth) })
+ * ```
  */
 export class GlobeController extends PointerCameraController {
   /** Steepest tilt away from looking straight down, in radians, for the mouse, keyboard and two-finger tilts. Default: 80°. */

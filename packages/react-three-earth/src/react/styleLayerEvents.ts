@@ -38,7 +38,10 @@ const EVENT_PROPS = {
   pointerleave: 'onPointerLeave',
 } as const satisfies Record<LayerEventType, keyof StyleLayerEventProps>
 
-/** Wires a `<StyleLayer>`'s event props to `earth.layerEvents`, for the layer `id`. Handlers read through `useEffectEvent`, so a new arrow each render re-subscribes nothing. */
+/**
+ * Wires a `<StyleLayer>`'s event props to `earth.layerEvents`, for the layer `id`. Handlers read through `useEffectEvent`, so a new arrow each render re-subscribes nothing.
+ * @internal
+ */
 export const useStyleLayerEvents = (id: string, props: StyleLayerEventProps): void => {
   const earth = useEarth()
   const tolerancePixels = props.tolerancePixels ?? 0

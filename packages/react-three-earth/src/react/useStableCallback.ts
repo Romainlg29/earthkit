@@ -6,8 +6,21 @@ import { useEffectEvent, useState } from 'react'
  * passed on. Calling it during render throws, as an effect event does.
  *
  * @example
- * const onInvalidate = useStableCallback(() => invalidate())
- * useLayoutEffect(() => terrain.addFrameRequestListener(onInvalidate), [terrain])
+ * ```tsx
+ * import { useLayoutEffect } from 'react'
+ * import { useEarth, useStableCallback } from '@earthkit/globe/react'
+ *
+ * export const Subscription = () => {
+ *   const earth = useEarth()
+ *   const onMove = useStableCallback(() => console.log(earth.camera.getView().zoom))
+ *   // One identity, so the listener is added once and always calls the latest callback
+ *   useLayoutEffect(() => {
+ *     earth.addEventListener('move', onMove)
+ *     return () => earth.removeEventListener('move', onMove)
+ *   }, [earth, onMove])
+ *   return null
+ * }
+ * ```
  */
 export const useStableCallback = <Arguments extends unknown[], Result>(callback: (...callbackArguments: Arguments) => Result): (...callbackArguments: Arguments) => Result => {
   const event = useEffectEvent(callback)

@@ -46,7 +46,13 @@ export type NavigationZoomProps = ButtonAttributes<UseNavigationControlOptions> 
  * A headless zoom-in `<button class="earthkit-navigation-zoom-in">` with its accessible name. Works anywhere under `<EarthProvider>`, inside the
  * canvas or beside it. Style it yourself; its children replace the "+".
  * @example
- * <NavigationZoomIn className="round-button" />
+ * ```tsx
+ * import { NavigationZoomIn } from '@earthkit/globe/react'
+ *
+ * export const Example = () => (
+ *   <NavigationZoomIn className="round-button" />
+ * )
+ * ```
  */
 export const NavigationZoomIn = ({ zoomStep, durationSeconds, locale, children, className, ...attributes }: NavigationZoomProps) => {
   const { control, label } = useNavigationLabel({ zoomStep, durationSeconds, locale }, state => state.zoomInLabel)
@@ -60,7 +66,13 @@ export const NavigationZoomIn = ({ zoomStep, durationSeconds, locale, children, 
 /**
  * A headless zoom-out `<button class="earthkit-navigation-zoom-out">`. Its children replace the "−".
  * @example
- * <NavigationZoomOut />
+ * ```tsx
+ * import { NavigationZoomOut } from '@earthkit/globe/react'
+ *
+ * export const Example = () => (
+ *   <NavigationZoomOut />
+ * )
+ * ```
  */
 export const NavigationZoomOut = ({ zoomStep, durationSeconds, locale, children, className, ...attributes }: NavigationZoomProps) => {
   const { control, label } = useNavigationLabel({ zoomStep, durationSeconds, locale }, state => state.zoomOutLabel)
@@ -87,7 +99,13 @@ export interface NavigationCompassProps extends ButtonAttributes<UseNavigationCo
  * A headless compass `<button class="earthkit-navigation-compass">` that turns the map back to north. It sets `data-north`
  * while the map already faces north. Its children are the needle: a function receives the state, for `compassTransform`.
  * @example
- * <NavigationCompass visualizePitch>{state => <svg style={{ transform: state.compassTransform }}>…</svg>}</NavigationCompass>
+ * ```tsx
+ * import { NavigationCompass } from '@earthkit/globe/react'
+ *
+ * export const Example = () => (
+ *   <NavigationCompass visualizePitch>{state => <svg style={{ transform: state.compassTransform }}>…</svg>}</NavigationCompass>
+ * )
+ * ```
  */
 export const NavigationCompass = ({ visualizePitch, durationSeconds, locale, children, className, ...attributes }: NavigationCompassProps) => {
   const navigation = useNavigationControl({ visualizePitch, durationSeconds, locale })
@@ -103,7 +121,13 @@ export const NavigationCompass = ({ visualizePitch, durationSeconds, locale, chi
 /**
  * A `<div role="group" class="earthkit-navigation-group">` named for assistive technology, for the zoom buttons and compass.
  * @example
- * <NavigationGroup><NavigationZoomIn /><NavigationZoomOut /><NavigationCompass /></NavigationGroup>
+ * ```tsx
+ * import { NavigationCompass, NavigationGroup, NavigationZoomIn, NavigationZoomOut } from '@earthkit/globe/react'
+ *
+ * export const Example = () => (
+ *   <NavigationGroup><NavigationZoomIn /><NavigationZoomOut /><NavigationCompass /></NavigationGroup>
+ * )
+ * ```
  */
 export const NavigationGroup = ({ children, className, ...attributes }: Omit<ComponentProps<'div'>, 'role'>) => {
   const { label } = useNavigationLabel({}, state => state.groupLabel)
@@ -121,7 +145,13 @@ export type NavigationScaleProps = Omit<ComponentProps<'div'>, 'role' | 'childre
  * A headless scale bar `<div role="img" class="earthkit-navigation-scale">`: its width is the bar's length in pixels, its text a
  * round distance ("5 km"), and it is `hidden` while no scale can be drawn. Follows the camera.
  * @example
- * <NavigationScale unit="metric" maximumWidthPixels={120} />
+ * ```tsx
+ * import { NavigationScale } from '@earthkit/globe/react'
+ *
+ * export const Example = () => (
+ *   <NavigationScale unit="metric" maximumWidthPixels={120} />
+ * )
+ * ```
  */
 export const NavigationScale = ({ unit, maximumWidthPixels, locale, style, className, ...attributes }: NavigationScaleProps) => {
   const { scaleProps, widthPixels, label } = useScaleControl({ unit, maximumWidthPixels, locale })
@@ -139,7 +169,13 @@ export type NavigationViewProps = ButtonAttributes<UseViewControlOptions> & UseV
 /**
  * A headless globe/flat-map switch `<button class="earthkit-navigation-view">` whose text is "2D" or "3D". Its children replace the text.
  * @example
- * <NavigationView onViewChange={setView} />
+ * ```tsx
+ * import { NavigationView } from '@earthkit/globe/react'
+ *
+ * declare const setView: (mode: string) => void
+ *
+ * export const Example = () => <NavigationView onViewChange={setView} />
+ * ```
  */
 export const NavigationView = ({ transition, locale, onViewChange, children, className, ...attributes }: NavigationViewProps) => {
   const { buttonProps: viewButtonProps, label } = useViewControl({ transition, locale, onViewChange })
@@ -157,7 +193,13 @@ export type NavigationFullscreenProps = ButtonAttributes<UseFullscreenControlOpt
  * A headless fullscreen `<button class="earthkit-navigation-fullscreen">` for the element around the canvas, hidden where
  * fullscreen would do nothing. Use it inside the canvas (a `<Controls>` element). Its children are the icon.
  * @example
- * <NavigationFullscreen>⛶</NavigationFullscreen>
+ * ```tsx
+ * import { NavigationFullscreen } from '@earthkit/globe/react'
+ *
+ * export const Example = () => (
+ *   <NavigationFullscreen>⛶</NavigationFullscreen>
+ * )
+ * ```
  */
 export const NavigationFullscreen = ({ container, unsupported, locale, children, className, ...attributes }: NavigationFullscreenProps) => {
   const { buttonProps: fullscreenButtonProps } = useFullscreenControl({ container, unsupported, locale })
@@ -176,7 +218,11 @@ export type NavigationGeolocateProps = ButtonAttributes<UseGeolocateControlOptio
  * the user blocked it, `aria-pressed` while following with `trackUser`. Use it inside the canvas (a `<Controls>`
  * element). Draw the user's dot yourself with `useGeolocateControl`.
  * @example
- * <NavigationGeolocate trackUser onGeolocate={event => console.log(event.longitudeDegrees)} />
+ * ```tsx
+ * import { NavigationGeolocate } from '@earthkit/globe/react'
+ *
+ * export const Example = () => <NavigationGeolocate trackUser onGeolocate={(event) => console.log(event.coordinates.longitude)} />
+ * ```
  */
 export const NavigationGeolocate = ({ container, trackUser, positionOptions, fitMaximumZoom, locale, onGeolocate, onError, onTrackUserLocationStart, onTrackUserLocationEnd, children, className, ...attributes }: NavigationGeolocateProps) => {
   const { buttonProps: geolocateButtonProps } = useGeolocateControl({ container, trackUser, positionOptions, fitMaximumZoom, locale, onGeolocate, onError, onTrackUserLocationStart, onTrackUserLocationEnd })

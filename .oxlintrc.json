@@ -126,6 +126,41 @@
   },
   "overrides": [
     {
+      // Every export of the globe's root, /react and /plugin entry points has a description and an @example (PR 14).
+      // jsPlugins is alpha in oxlint, so eslint-plugin-jsdoc is pinned exactly.
+      "files": [
+        "packages/react-three-earth/src/react/{atmosphereContext,context,hooks,styleLayerEvents,useAnchorDrag,useInstance,useStableCallback,useStableValue,useStore}.ts",
+        "packages/react-three-earth/src/react/{Anchor,AnchorHtml,Atmosphere,AtmosphereParts,AttributionControl,Earth,EarthControls,EarthControlsParts,EarthProvider,GeoJsonSource,Imagery,NavigationParts,PerformanceStats,QuantizedMeshSource,RenderPipeline,Terrain,controls,createPluginStore,sources}.tsx",
+        "packages/react-three-earth/src/core/{Anchor,AnchorHtml,Atmosphere,BoxZoom,CameraController,CooperativeGestures,Earth,EarthCamera,EarthViewControls,FlatMapController,GlobeController,Imagery,KeyboardControls,LayerEvents,PerformanceMonitor,PointerCameraController,PointerInteractions,ScreenOverlay,Terrain,TouchGestures,anchorLayout,attribution,camera,cameraAnimation,cameraLimits,cameraTracking,containerPosition,events,featureQuery,geographicBounds,geographicTuple,screenClip,sources,store,viewHash}.ts",
+        "packages/react-three-earth/src/controls/{AttributionControl,Controls,FullscreenControl,GeolocateControl,NavigationControl,ScaleControl,ViewControl,locale,navigation,scale}.ts",
+        "packages/react-three-earth/src/plugins/{PluginManager,drapedLayers,plugin,pluginWorker,renderPasses,skyLayers,styleLayerTypes,sunShadows,symbolEffects,terrainShadings}.ts",
+        "packages/react-three-earth/src/view/ViewMorph.ts"
+      ],
+
+      "jsPlugins": [{ "name": "jsdoc-js", "specifier": "eslint-plugin-jsdoc" }],
+      "rules": {
+        "jsdoc-js/require-jsdoc": [
+          "error",
+          {
+            "publicOnly": true,
+            "require": { "FunctionDeclaration": true, "ClassDeclaration": true, "ArrowFunctionExpression": true, "FunctionExpression": true },
+            "contexts": ["ExportNamedDeclaration > VariableDeclaration", "ExportNamedDeclaration > TSInterfaceDeclaration", "ExportNamedDeclaration > TSTypeAliasDeclaration"]
+          }
+        ],
+        "jsdoc-js/require-example": [
+          "error",
+          {
+            "exemptedBy": ["internal"],
+            "contexts": [
+              "ExportNamedDeclaration > FunctionDeclaration",
+              "ExportNamedDeclaration > ClassDeclaration",
+              "ExportNamedDeclaration > VariableDeclaration[declarations.0.init.type=/^(ArrowFunctionExpression|FunctionExpression)$/]"
+            ]
+          }
+        ]
+      }
+    },
+    {
       "files": [
         "packages/*/src/react/**/*.tsx"
       ],

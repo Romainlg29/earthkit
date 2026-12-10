@@ -100,6 +100,9 @@ export interface EarthEventMap extends Object3DEventMap {
   pluginerror: { pluginName: string; error: unknown }
 }
 
+/**
+ * The names of the events an `Earth` emits.
+ */
 export type EarthEventType = Exclude<keyof EarthEventMap, keyof Object3DEventMap>
 
 /** The parts of the view the `zoom`, `rotate` and `pitch` events follow. */
@@ -129,6 +132,16 @@ const VIEW_QUANTITIES: readonly ViewQuantity[] = ['zoom', 'rotate', 'pitch']
 /**
  * Turns per-frame state into the `move*`, `load` and `idle` events, in order. Pure bookkeeping, so it can
  * be tested and reused without a renderer.
+ *
+ * @example
+ * ```ts
+ * import { EarthEventTracker } from '@earthkit/globe'
+ *
+ * const tracker = new EarthEventTracker()
+ * // Once per frame, with what the frame did; it returns the events to emit, in order
+ * const events = tracker.update({ cameraMoved: true, busy: false })
+ * console.log(events)
+ * ```
  */
 export class EarthEventTracker {
   moving = false
@@ -204,6 +217,16 @@ const MATRIX_NOISE_RELATIVE = 1e-12
 /**
  * Tells whether a camera moved between calls: its world matrix, field of view or the viewport changed.
  * Near and far planes are left out, since the controls refit them every frame.
+ *
+ * @example
+ * ```ts
+ * import { CameraMotionDetector } from '@earthkit/globe'
+ * import { PerspectiveCamera } from 'three'
+ *
+ * const camera = new PerspectiveCamera()
+ * const detector = new CameraMotionDetector()
+ * console.log(detector.update(camera, 800, 600))
+ * ```
  */
 export class CameraMotionDetector {
   protected readonly lastMatrix = new Float64Array(16)

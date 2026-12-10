@@ -10,6 +10,9 @@ import { useEarth, useElementClassName } from './context.js'
 import { useDomRoot } from './domRoot.js'
 import { useInstance } from './useInstance.js'
 
+/**
+ * Where an `<AnchorHtml>` stands and how its element sits, turns and fades on the map.
+ */
 export interface AnchorHtmlProps {
   /** `[longitudeDegrees, latitudeDegrees, heightMeters]`, compared by value, so an inline array is fine. The height may be 'terrain' (the default). */
   position: GroundedTuple
@@ -40,9 +43,17 @@ export interface AnchorHtmlProps {
  * terrain; `data-visibility` on the wrapper (`visible`, `occluded`, `hidden`) is there for your CSS. Place it
  * anywhere inside `<Earth>`. A popup is an `<AnchorHtml>` that you render while something is selected.
  * @example
- * <AnchorHtml position={[138.73, 35.36]} anchor="bottom">
- *   <button onClick={() => setSelected('fuji')}>Mount Fuji</button>
- * </AnchorHtml>
+ * ```tsx
+ * import { AnchorHtml } from '@earthkit/globe/react'
+ *
+ * declare const setSelected: (id: string) => void
+ *
+ * export const Example = () => (
+ *   <AnchorHtml position={[138.73, 35.36]} anchor="bottom">
+ *     <button onClick={() => setSelected('fuji')}>Mount Fuji</button>
+ *   </AnchorHtml>
+ * )
+ * ```
  */
 export const AnchorHtml = (props: AnchorHtmlProps) => {
   return (

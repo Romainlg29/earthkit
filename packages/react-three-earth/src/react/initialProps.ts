@@ -27,10 +27,14 @@ const sameValue = (a: unknown, b: unknown): boolean => {
  * production.
  *
  * @example
+ * ```tsx
+ * import { Earth } from '@earthkit/globe/react'
+ *
  * function Earth({ initialView }: { initialView?: MapViewChange }) {
  *   useWarnWhenInitialPropChanges('Earth', 'initialView', initialView)
  *   return null
  * }
+ * ```
  */
 export const useWarnWhenInitialPropChanges = (componentName: string, propName: string, value: unknown): void => {
   const mounted = useRef(value)

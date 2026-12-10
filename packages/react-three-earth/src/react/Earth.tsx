@@ -5,6 +5,9 @@ import type { WebGPURenderer } from 'three/webgpu'
 import { EarthContext, usePointerElement } from './context.js'
 import { markConnected, markDisconnected } from './earthConnection.js'
 
+/**
+ * The props of `<Earth>`: the children that join the map.
+ */
 export interface EarthProps {
   children?: ReactNode
 }
@@ -16,13 +19,20 @@ export interface EarthProps {
  *
  * Everything else (`<Terrain>`, `<Imagery>`, `<RenderPipeline>`, `<EarthControls>`) goes inside it.
  * @example
- * <EarthProvider>
- *   <Canvas>
- *     <Earth>
- *       <Terrain>…</Terrain>
- *     </Earth>
- *   </Canvas>
- * </EarthProvider>
+ * ```tsx
+ * import { Canvas } from '@react-three/fiber'
+ * import { Earth, EarthProvider, Terrain } from '@earthkit/globe/react'
+ *
+ * export const Example = () => (
+ *   <EarthProvider>
+ *     <Canvas>
+ *       <Earth>
+ *         <Terrain>…</Terrain>
+ *       </Earth>
+ *     </Canvas>
+ *   </EarthProvider>
+ * )
+ * ```
  */
 export const Earth = ({ children }: EarthProps) => {
   const earth = use(EarthContext)

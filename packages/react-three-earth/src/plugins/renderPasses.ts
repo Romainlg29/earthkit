@@ -17,6 +17,9 @@ import { addListener, notifyListeners } from './listeners.js'
  */
 export type RenderPassStage = 'scene' | 'radiance' | 'display'
 
+/**
+ * The stages of a render pass, in the order they run.
+ */
 export const RENDER_PASS_STAGES: readonly RenderPassStage[] = ['scene', 'radiance', 'display']
 
 /** Something a pass created for one build (a render target, a node that owns one), freed when the output is rebuilt. */
@@ -55,11 +58,18 @@ export interface RenderPassInputs {
  * uniforms, register the pass again.
  *
  * @example
+ * ```ts
+ * import { screenUV, vec4 } from 'three/tsl'
+ * import type { PluginContext } from '@earthkit/globe/plugin'
+ *
+ * declare const context: PluginContext
+ *
  * context.registerRenderPass({
  *   name: 'vignette',
  *   stage: 'display',
  *   build: ({ color }) => vec4(color.rgb.mul(screenUV.sub(0.5).length().oneMinus()), color.a),
  * })
+ * ```
  */
 export interface RenderPassDefinition {
   /** Unique on an earth: `'bloom'`, `'@acme/grading'`. */
@@ -116,7 +126,10 @@ const validateRenderPass = (definition: RenderPassDefinition): void => {
   if (typeof definition.build !== 'function') throw new Error(`registerRenderPass("${name}"): \`build\` must be a function returning the stage's new colour node.`)
 }
 
-/** Sorts passes by `order`, then registration sequence (stages filter the result). */
+/**
+ * Sorts passes by `order`, then registration sequence (stages filter the result).
+ * @internal
+ */
 export const sortRenderPasses = <T extends RegisteredRenderPass>(passes: Iterable<T>): T[] => {
   return [...passes].sort((a, b) => a.order - b.order || a.sequence - b.sequence)
 }
@@ -125,6 +138,22 @@ export const sortRenderPasses = <T extends RegisteredRenderPass>(passes: Iterabl
  * The render passes installed on one `Earth` (`earth.renderPasses`). Plugins register through
  * `context.registerRenderPass`; an `EarthRenderPipeline` builds them into its output, and rebuilds it once
  * when they change.
+ *
+ * @example
+ * ```ts
+ * import type { Earth } from '@earthkit/globe'
+ * import { vec4 } from 'three/tsl'
+ *
+ * declare const earth: Earth
+ *
+ * const remove = earth.renderPasses.register({
+ *   name: 'tint',
+ *   stage: 'display',
+ *   build: ({ color }) => vec4(color.rgb.mul(0.9), color.a),
+ * })
+ * // Later
+ * remove()
+ * ```
  */
 export class RenderPassRegistry {
   protected readonly passes = new Map<string, RegisteredRenderPass>()

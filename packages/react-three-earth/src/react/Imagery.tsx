@@ -6,6 +6,9 @@ import type { ImagerySource } from '../core/sources.js'
 import { ImagerySourceContext, useEarth, useSourceRegistry } from './context.js'
 import { useSourcedLayer } from './useSourcedLayer.js'
 
+/**
+ * The props of `<Imagery>`: its opacity, its screen clip and the sources it stacks.
+ */
 export interface ImageryProps {
   /** 0 to 1. Changing it costs nothing: no reload, no shader rebuild. Default: 1. */
   opacity?: number
@@ -25,7 +28,22 @@ export interface ImageryProps {
   children?: ReactNode
 }
 
-/** A raster layer draped on the terrain. Several `<Imagery>` stack in the order they mount. */
+/**
+ * A raster layer draped on the terrain. Several `<Imagery>` stack in the order they mount.
+ *
+ * @example
+ * ```tsx
+ * import { Earth, Imagery, RasterTileSource } from '@earthkit/globe/react'
+ *
+ * export const Layers = () => (
+ *   <Earth>
+ *     <Imagery opacity={0.8}>
+ *       <RasterTileSource url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" attribution="© OpenStreetMap contributors" />
+ *     </Imagery>
+ *   </Earth>
+ * )
+ * ```
+ */
 export const Imagery = ({ opacity = 1, screenClip = null, ref, children }: ImageryProps) => {
   const earth = useEarth()
   const [sources, setSources] = useState<ImagerySource[]>([])

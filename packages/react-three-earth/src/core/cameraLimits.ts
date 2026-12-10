@@ -32,7 +32,10 @@ export interface LimitedView {
   pitchDegrees: number
 }
 
-/** True when at least one limit is set. */
+/**
+ * True when at least one limit is set.
+ * @internal
+ */
 export const hasCameraLimits = (limits: CameraLimits): boolean => {
   return (
     limits.minimumZoom !== undefined ||
@@ -46,6 +49,8 @@ export const hasCameraLimits = (limits: CameraLimits): boolean => {
 /**
  * Checks the limits and returns a copy with the fields of each pair in order. Warns, stating the fix, when a
  * minimum is above its maximum or a value is not finite, and drops that pair.
+ *
+ * @internal
  */
 export const validateCameraLimits = (limits: CameraLimits): CameraLimits => {
   const valid: CameraLimits = {}
@@ -84,7 +89,10 @@ export const validateCameraLimits = (limits: CameraLimits): CameraLimits => {
   return valid
 }
 
-/** The longitude inside the west-east range (crossing the antimeridian when west > east), else the nearer edge. */
+/**
+ * The longitude inside the west-east range (crossing the antimeridian when west > east), else the nearer edge.
+ * @internal
+ */
 export const clampLongitudeDegrees = (longitudeDegrees: number, westDegrees: number, eastDegrees: number): number => {
   // A range of a full turn or more holds every longitude.
   if (eastDegrees - westDegrees >= 360) return longitudeDegrees
@@ -99,7 +107,10 @@ export const clampLongitudeDegrees = (longitudeDegrees: number, westDegrees: num
   return wrapLongitudeDegrees(pastEast <= beforeWest ? west + width : west)
 }
 
-/** The view moved inside the limits; the same object when it already is. */
+/**
+ * The view moved inside the limits; the same object when it already is.
+ * @internal
+ */
 export const constrainView = <View extends LimitedView>(view: View, limits: CameraLimits): View => {
   let { zoom, pitchDegrees } = view
   let [longitudeDegrees, latitudeDegrees] = view.center

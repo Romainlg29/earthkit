@@ -7,6 +7,9 @@ import { AnchorContext, type AnchorPlacement } from './anchorContext.js'
 import { useEarth } from './context.js'
 import { useInstance } from './useInstance.js'
 
+/**
+ * Where an `<Anchor>` stands: its position and heading, and a ref to the vanilla `Anchor`.
+ */
 export interface AnchorProps {
   /** `[longitudeDegrees, latitudeDegrees, heightMeters]`, compared by value, so an inline array is fine. */
   position: GeographicTuple
@@ -21,12 +24,18 @@ export interface AnchorProps {
  * A place on the earth for three.js children: x east, y north, z up, in metres. It keeps them on their spot through
  * the globe-to-map morph, like terrain. Place it anywhere inside `<Earth>`.
  * @example
- * <Anchor position={[138.73, 35.36, 3776]}>
- *   <mesh>
- *     <sphereGeometry args={[100]} />
- *     <meshStandardMaterial color="orange" />
- *   </mesh>
- * </Anchor>
+ * ```tsx
+ * import { Anchor } from '@earthkit/globe/react'
+ *
+ * export const Example = () => (
+ *   <Anchor position={[138.73, 35.36, 3776]}>
+ *     <mesh>
+ *       <sphereGeometry args={[100]} />
+ *       <meshStandardMaterial color="orange" />
+ *     </mesh>
+ *   </Anchor>
+ * )
+ * ```
  */
 export const Anchor = ({ position, headingDegrees = 0, children, ref }: AnchorProps) => {
   const earth = useEarth()

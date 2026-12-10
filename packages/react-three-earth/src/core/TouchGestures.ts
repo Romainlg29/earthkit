@@ -36,6 +36,19 @@ export const SYNTHETIC_TOUCH_EVENTS = new WeakSet<Event>()
  * It listens on the window in the capture phase, ahead of the camera controllers, and hides the
  * second finger from them: when it lands, the controls are told the first finger lifted, and when one
  * finger is left, that it touched down again where it is, so their own drag restarts cleanly.
+ *
+ * @example
+ * ```ts
+ * import { TouchGestures } from '@earthkit/globe'
+ *
+ * declare const canvas: HTMLCanvasElement
+ *
+ * const gestures = new TouchGestures()
+ * gestures.attach(canvas)
+ * // Once per frame: the fingers' travel since the last call, or null
+ * const frame = gestures.takeFrame()
+ * console.log(frame)
+ * ```
  */
 export class TouchGestures {
   /** Called when a two-finger gesture starts. */
@@ -269,7 +282,10 @@ const middleCurrent = new Vector3()
 const spanPrevious = new Vector3()
 const spanCurrent = new Vector3()
 
-/** The ray from the camera through a screen point (normalized device coordinates), in world space. */
+/**
+ * The ray from the camera through a screen point (normalized device coordinates), in world space.
+ * @internal
+ */
 export const getScreenRay = (camera: Camera, point: ScreenPoint, target = ray): Ray => {
   camera.updateMatrixWorld()
   target.origin.setFromMatrixPosition(camera.matrixWorld)
@@ -287,6 +303,8 @@ const signedAngle = (from: Vector3, to: Vector3, axis: Vector3): number => {
  * (`current`), on a plane: one similarity (move, turn about the plane's normal, and scale towards the
  * plane) does pan, twist and pinch together. Returns false, leaving the camera, if a finger points above
  * the horizon.
+ *
+ * @internal
  */
 export const applyTwoFingerTransformOnPlane = (camera: Camera, plane: Plane, frame: TwoFingerFrame, limits: DistanceLimits = {}): boolean => {
   const [previous0, previous1, current0, current1] = planeHits
@@ -312,6 +330,7 @@ export const applyTwoFingerTransformOnPlane = (camera: Camera, plane: Plane, fra
   return true
 }
 
+/** @internal */
 export interface DistanceLimits {
   /** Lowest height above the ground, in metres. */
   minimumHeightMeters?: number
@@ -333,6 +352,8 @@ const upAtMiddle = new Vector3()
  * vertical there, and moves towards or away from it with the fingers' spread, keeping its angles to the
  * ground. When a finger misses the globe (seen from orbit), it only zooms with the spread, towards the Earth's
  * centre.
+ *
+ * @internal
  */
 export const applyTwoFingerTransformOnGlobe = (camera: Camera, frame: TwoFingerFrame, limits: DistanceLimits = {}): void => {
   const [previous0, previous1, current0, current1] = globeHits
@@ -386,7 +407,10 @@ export const applyTwoFingerTransformOnGlobe = (camera: Camera, frame: TwoFingerF
   camera.updateMatrixWorld()
 }
 
-/** Tilt of a camera away from looking straight down, in radians: 0 looks down, π/2 at the horizon. */
+/**
+ * Tilt of a camera away from looking straight down, in radians: 0 looks down, π/2 at the horizon.
+ * @internal
+ */
 export const getTiltRadians = (camera: Camera, up: Vector3): number => {
   const forward = scratchVector.set(0, 0, -1).transformDirection(camera.matrixWorld)
   return Math.acos(MathUtils.clamp(-forward.dot(up), -1, 1))
@@ -398,6 +422,8 @@ const right = new Vector3()
  * Tips the camera about the point it looks at (`pivot`), by the fingers' travel up the screen: half a
  * screen height tilts a quarter turn, as in Apple Maps. Keeps the tilt between 0 (straight down) and
  * `maximumTiltRadians`.
+ *
+ * @internal
  */
 export const applyTwoFingerTilt = (camera: Camera, frame: TwoFingerFrame, pivot: Vector3, up: Vector3, maximumTiltRadians: number): void => {
   const travel = (frame.current[0].y - frame.previous[0].y + frame.current[1].y - frame.previous[1].y) / 2

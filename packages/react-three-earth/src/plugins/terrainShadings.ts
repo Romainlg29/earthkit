@@ -65,6 +65,20 @@ export type TerrainShadingListener = () => void
 /**
  * The terrain shadings installed on one `Earth` (`earth.terrainShadings`). Plugins register through
  * `context.registerTerrainShading`; the earth's terrain applies them to its tiles.
+ *
+ * @example
+ * ```ts
+ * import type { Earth } from '@earthkit/globe'
+ * import { float } from 'three/tsl'
+ *
+ * declare const earth: Earth
+ *
+ * const remove = earth.terrainShadings.register({
+ *   name: 'glossy',
+ *   shade: () => ({ roughness: float(0.2) }),
+ * })
+ * remove()
+ * ```
  */
 export class TerrainShadingRegistry {
   protected readonly definitions = new Map<string, TerrainShadingDefinition>()

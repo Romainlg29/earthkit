@@ -74,7 +74,14 @@ export interface MapView {
  * What `EarthCamera.jumpTo` changes. Fields left out keep their current value; `zoom` stays the same
  * when only the centre moves. Give `zoom` or `distanceMeters`; when both are given, `zoom` wins. A `center` without
  * a height (or with `'terrain'`) sits on the loaded terrain (0 where none is loaded).
- * @example earth.camera.jumpTo({ center: [6.86, 45.83], zoom: 12, pitchDegrees: -30 })
+ * @example
+ * ```ts
+ * import type { Earth } from '@earthkit/globe'
+ *
+ * declare const earth: Earth
+ *
+ * earth.camera.jumpTo({ center: [6.86, 45.83], zoom: 12, pitchDegrees: -30 })
+ * ```
  */
 export type MapViewChange = Partial<Omit<MapView, 'center'>> & { center?: GroundedTuple }
 
@@ -228,6 +235,16 @@ const cartographic = { lat: 0, lon: 0, height: 0 }
  * On the globe the centre and `unproject` follow the loaded terrain (ellipsoid where none is loaded); on the
  * flat map they follow its relief. While the view morphs, the view closer to its end is used, except by
  * `project`, which follows the morphing ground exactly.
+ *
+ * @example
+ * ```ts
+ * import type { Earth } from '@earthkit/globe'
+ *
+ * declare const earth: Earth
+ *
+ * await earth.camera.flyTo({ center: [139.69, 35.69], zoom: 10, pitchDegrees: 45 })
+ * console.log(earth.camera.getView())
+ * ```
  */
 export class EarthCamera {
   /** The camera the Earth is seen through. Set by every `earth.update`, or with `setCamera`. */

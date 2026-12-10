@@ -18,7 +18,15 @@ type AnyGeoJSON = GeoJSON<Geometry | null, unknown>
  * round: points on both sides of the antimeridian (Fiji, the Bering Strait) give a box across it, with
  * `westDegrees` greater than `eastDegrees`. One point gives a box of no size (`fitBounds` then zooms to
  * `maximumZoom`). Null when there is no finite coordinate.
- * @example earth.camera.fitBounds(geographicBoundsOf(flights.map(flight => [flight.lon, flight.lat]))!)
+ * @example
+ * ```ts
+ * import { geographicBoundsOf, type Earth } from '@earthkit/globe'
+ *
+ * declare const earth: Earth
+ * declare const flights: { lon: number; lat: number }[]
+ *
+ * earth.camera.fitBounds(geographicBoundsOf(flights.map(flight => [flight.lon, flight.lat]))!)
+ * ```
  */
 export const geographicBoundsOf = (input: BoundsInput): GeographicBounds | null => {
   const longitudes: number[] = []
@@ -83,7 +91,10 @@ const shortestLongitudeRange = (longitudes: number[]): { westDegrees: number; ea
   return { westDegrees, eastDegrees }
 }
 
-/** True for a `GeographicBounds` box, as opposed to the GeoJSON or positions `geographicBoundsOf` reads. */
+/**
+ * True for a `GeographicBounds` box, as opposed to the GeoJSON or positions `geographicBoundsOf` reads.
+ * @internal
+ */
 export const isGeographicBounds = (input: unknown): input is GeographicBounds => {
   if (input === null || typeof input !== 'object' || Array.isArray(input)) return false
   const box = input as Partial<GeographicBounds>

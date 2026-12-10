@@ -5,7 +5,14 @@ import type { FlyToOptions } from './cameraAnimation.js'
  * What `earth.camera.follow` and `orbit` keep at the centre, read again every frame: a position tuple (mutate it
  * to move the target), anything with `geographicPosition` (an `Anchor` holding a model, or an `AnchorHtml`), or a function returning the position (null while there is none, and the
  * camera holds). Leave the height out, or give `'terrain'`, to follow the terrain under the target.
- * @example earth.camera.follow([138.73, 35.36], { zoom: 12 })
+ * @example
+ * ```ts
+ * import type { Earth } from '@earthkit/globe'
+ *
+ * declare const earth: Earth
+ *
+ * earth.camera.follow([138.73, 35.36], { zoom: 12 })
+ * ```
  */
 export type CameraTarget =
   | GroundedTuple
@@ -38,7 +45,10 @@ export interface OrbitOptions extends FollowOptions {
 /** `orbit`'s default speed: a turn a minute. */
 export const DEFAULT_ORBIT_DEGREES_PER_SECOND = 6
 
-/** Where a camera target is now, or null when it has no position. */
+/**
+ * Where a camera target is now, or null when it has no position.
+ * @internal
+ */
 export const readCameraTarget = (target: CameraTarget): GroundedTuple | null => {
   if (typeof target === 'function') return target() ?? null
   if (!Array.isArray(target)) return (target as { readonly geographicPosition: GroundedTuple }).geographicPosition

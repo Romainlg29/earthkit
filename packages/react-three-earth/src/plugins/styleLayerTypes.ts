@@ -73,6 +73,9 @@ export interface StyleLayerTileNodes {
   position: Node<'vec2'>
 }
 
+/**
+ * What a style layer type's material reads: the layer's paint properties and the tile's position and zoom.
+ */
 export interface StyleLayerMaterialInputs {
   paint: StyleLayerPaintNodes
   tile: StyleLayerTileNodes
@@ -144,7 +147,10 @@ const validateStyleLayerType = (definition: StyleLayerTypeDefinition): void => {
   }
 }
 
-/** The shader attribute name of a paint property: its index, since property names are not identifiers. */
+/**
+ * The shader attribute name of a paint property: its index, since property names are not identifiers.
+ * @internal
+ */
 export const paintAttributeName = (definition: Pick<StyleLayerTypeDefinition, 'paint'>, name: string): string => {
   const index = Object.keys(definition.paint ?? {}).indexOf(name)
   if (index === -1) throw new Error(`Style layer type: there is no paint property "${name}"; declare it in \`paint\`.`)
@@ -170,6 +176,16 @@ export type StyleLayerTypeListener = () => void
 /**
  * The custom style layer types installed on one `Earth` (`earth.styleLayerTypes`). Plugins register through
  * `context.registerStyleLayerType`; map style sources read it and draw the layers of these types.
+ *
+ * @example
+ * ```ts
+ * import type { Earth } from '@earthkit/globe'
+ *
+ * declare const earth: Earth
+ *
+ * console.log(earth.styleLayerTypes.has('heat'))
+ * for (const definition of earth.styleLayerTypes.values()) console.log(definition.type)
+ * ```
  */
 export class StyleLayerTypeRegistry {
   protected readonly definitions = new Map<string, { definition: StyleLayerTypeDefinition; revision: number }>()

@@ -24,6 +24,10 @@ export const PLUGIN_API_VERSION = 1
  * removed, so `earth.removePlugin(plugin)` leaves the earth as it was.
  *
  * @example
+ * ```ts
+ * import { BoxGeometry, Mesh } from 'three'
+ * import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe/plugin'
+ *
  * const spinner: EarthPlugin = {
  *   name: 'spinner',
  *   apiVersion: PLUGIN_API_VERSION,
@@ -33,6 +37,7 @@ export const PLUGIN_API_VERSION = 1
  *     context.onUpdate(({ deltaSeconds }) => void (box.rotation.z += deltaSeconds))
  *   },
  * }
+ * ```
  */
 export interface EarthPlugin {
   /** Unique on an earth, npm-style: `'@acme/sdf-shapes'`. */
@@ -55,10 +60,25 @@ export interface EarthPlugin {
  * A plugin with state apps read: `getState()` returns the same object until something changes, and `subscribe` calls the
  * listener after each change. The one shape every plugin with state has, so `createPluginStore` serves them all.
  * @example
+ * ```ts
+ * import { PLUGIN_API_VERSION, type StatefulPlugin } from '@earthkit/globe/plugin'
+ *
+ * const listeners = new Set<(state: { count: number }) => void>()
+ * let state = { count: 0 }
+ *
  * const counter: StatefulPlugin<{ count: number }> = {
- *   name: 'counter', apiVersion: PLUGIN_API_VERSION, install() {},
- *   getState: () => state, subscribe: listener => { listeners.add(listener); return () => listeners.delete(listener) },
+ *   name: 'counter',
+ *   apiVersion: PLUGIN_API_VERSION,
+ *   install() {},
+ *   getState: () => state,
+ *   subscribe: (listener) => {
+ *     listeners.add(listener)
+ *     return () => listeners.delete(listener)
+ *   },
  * }
+ * state = { count: 1 }
+ * for (const listener of listeners) listener(state)
+ * ```
  */
 export interface StatefulPlugin<State extends object> extends EarthPlugin {
   /** The current state: a new object on each change, so it can be compared by identity. */

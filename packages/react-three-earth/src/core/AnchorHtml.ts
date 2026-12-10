@@ -26,6 +26,9 @@ import {
   type ScreenVisibility,
 } from './ScreenOverlay.js'
 
+/**
+ * What an `AnchorHtml` pins: the element, the place, and how the element sits and turns on the map.
+ */
 export interface AnchorHtmlOptions {
   /** The element to place. It is moved to the earth's overlay layer, given an absolute position and a transform, and nothing else: no class, no style of your own. */
   element: HTMLElement
@@ -55,10 +58,17 @@ const scenePoint = new Vector3()
  *
  * Elements are DOM, fine for tens to a few hundred places; draw thousands as map symbols instead.
  * @example
+ * ```ts
+ * import { AnchorHtml, type Earth } from '@earthkit/globe'
+ *
+ * declare const earth: Earth
+ * declare const canvas: HTMLCanvasElement
+ *
  * const label = document.createElement('div')
  * label.textContent = 'Mount Fuji'
  * const anchor = new AnchorHtml({ element: label, position: [138.73, 35.36], anchor: 'bottom' })
  * anchor.addTo(earth, canvas.parentElement!)
+ * ```
  */
 export class AnchorHtml implements ScreenOverlayItem {
   /** The element placed. */

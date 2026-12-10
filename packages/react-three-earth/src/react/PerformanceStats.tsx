@@ -7,6 +7,9 @@ import { PerformanceMonitor, type PerformanceSample } from '../core/PerformanceM
 import { useEarth } from './context.js'
 import { useInstance } from './useInstance.js'
 
+/**
+ * The props of `<PerformanceStats>`: how often it refreshes and which corner it sits in.
+ */
 export interface PerformanceStatsProps {
   /** Overlay refreshes per second, clamped to 0.5–30. Default: 4. */
   refreshesPerSecond?: number
@@ -18,6 +21,17 @@ export interface PerformanceStatsProps {
  * A small overlay over the canvas: frame rate, CPU and GPU frame times, stutters, memory, tiles and imagery
  * work. Put it inside `<Earth>`. It never re-renders React: it writes text into its own element a few times a
  * second. GPU time needs the canvas renderer created with `trackTimestamp: true`.
+ *
+ * @example
+ * ```tsx
+ * import { Earth, PerformanceStats } from '@earthkit/globe/react'
+ *
+ * export const Layers = () => (
+ *   <Earth>
+ *     <PerformanceStats corner="bottom-left" refreshesPerSecond={2} />
+ *   </Earth>
+ * )
+ * ```
  */
 export const PerformanceStats = ({ refreshesPerSecond = 4, corner = 'top-left' }: PerformanceStatsProps) => {
   const earth = useEarth()
@@ -45,6 +59,21 @@ export const PerformanceStats = ({ refreshesPerSecond = 4, corner = 'top-left' }
  * and after it, and disposed on unmount. Put the component inside `<Earth>`. Read `monitor.sample()` whenever you
  * like (from an interval, an event, a test); the hook itself never re-renders. GPU time needs the canvas renderer
  * created with `trackTimestamp: true`.
+ *
+ * @example
+ * ```tsx
+ * import { useEffect } from 'react'
+ * import { usePerformanceMonitor } from '@earthkit/globe/react'
+ *
+ * export const Logger = () => {
+ *   const monitor = usePerformanceMonitor()
+ *   useEffect(() => {
+ *     const interval = setInterval(() => console.log(monitor.sample().framesPerSecond), 1000)
+ *     return () => clearInterval(interval)
+ *   }, [monitor])
+ *   return null
+ * }
+ * ```
  */
 export const usePerformanceMonitor = (): PerformanceMonitor => {
   const renderer = useThree(state => state.renderer) as unknown as WebGPURenderer
@@ -62,6 +91,9 @@ export const usePerformanceMonitor = (): PerformanceMonitor => {
   return monitor
 }
 
+/**
+ * How often `usePerformanceSample` renders again.
+ */
 export interface UsePerformanceSampleOptions {
   /** Samples per second, each one re-rendering the component, clamped to 0.5–30. Default: 4. */
   refreshesPerSecond?: number
@@ -72,6 +104,16 @@ export interface UsePerformanceSampleOptions {
  * new `PerformanceSample` a few times a second (null until the first). Put the component inside `<Earth>`; lift the
  * sample out through a callback or a store when the panel renders outside the canvas. It re-renders the component
  * at `refreshesPerSecond`, never per frame. For a ready-made overlay, use `<PerformanceStats>`.
+ *
+ * @example
+ * ```tsx
+ * import { usePerformanceSample } from '@earthkit/globe/react'
+ *
+ * export const Fps = () => {
+ *   const sample = usePerformanceSample({ refreshesPerSecond: 2 })
+ *   return <output>{sample?.framesPerSecond.toFixed(0)} fps</output>
+ * }
+ * ```
  */
 export const usePerformanceSample = ({ refreshesPerSecond = 4 }: UsePerformanceSampleOptions = {}): PerformanceSample | null => {
   const monitor = usePerformanceMonitor()
@@ -111,7 +153,21 @@ const createOverlay = (canvas: HTMLCanvasElement, corner: NonNullable<Performanc
 const megabytes = (bytes: number) => `${(bytes / 1048576).toFixed(0)} MB`
 const milliseconds = (value: number) => `${value.toFixed(1)} ms`
 
-/** The overlay's text. Exported so tests and agents can log the same summary. */
+/**
+ * The overlay's text. Exported so tests and agents can log the same summary.
+ *
+ * @example
+ * ```tsx
+ * import { formatStatistics, usePerformanceMonitor, useEarth } from '@earthkit/globe/react'
+ *
+ * export const Report = () => {
+ *   const earth = useEarth()
+ *   const monitor = usePerformanceMonitor()
+ *   console.log(formatStatistics(monitor.sample(), earth.inspect()))
+ *   return null
+ * }
+ * ```
+ */
 export const formatStatistics = (sample: PerformanceSample, inspection: EarthInspection): string => {
   const lines = [
     `${sample.framesPerSecond.toFixed(0)} fps   worst gap ${milliseconds(sample.frameIntervalMillisecondsWorst)}   long tasks ${sample.longTasks}`,

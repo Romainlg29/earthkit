@@ -9,6 +9,9 @@ import { disposeEarth } from './earthConnection.js'
 import { useWarnWhenInitialPropChanges } from './initialProps.js'
 import { useInstance } from './useInstance.js'
 
+/**
+ * The props of `<EarthProvider>`: the date, the view, the initial camera and its limits.
+ */
 export interface EarthProviderProps {
   /** Drives the sun, moon and stars. Default: now, fixed at mount. */
   date?: Date
@@ -42,12 +45,21 @@ export interface EarthProviderProps {
  * instance at mount and disposes it at unmount; `<Earth>` inside the canvas connects it to the renderer and the frame
  * loop. Plugins install through their own providers inside it (`DrawProvider`, or one made with `createPluginStore`). Each provider is its own map and serves one canvas: several can share a page, each with its own provider. Never touches `document` or `window` while rendering.
  * @example
- * <EarthProvider initialView={{ center: [2.35, 48.86], zoom: 11 }}>
- *   <ZoomReadout />
- *   <Canvas>
- *     <Earth>…</Earth>
- *   </Canvas>
- * </EarthProvider>
+ * ```tsx
+ * import { Canvas } from '@react-three/fiber'
+ * import { Earth, EarthProvider, useEarthView } from '@earthkit/globe/react'
+ *
+ * const ZoomReadout = () => <output>{useEarthView((view) => view.zoom.toFixed(1))}</output>
+ *
+ * export const Example = () => (
+ *   <EarthProvider initialView={{ center: [2.35, 48.86], zoom: 11 }}>
+ *     <ZoomReadout />
+ *     <Canvas>
+ *       <Earth />
+ *     </Canvas>
+ *   </EarthProvider>
+ * )
+ * ```
  */
 export const EarthProvider = ({ date, view, viewTransitionSeconds, initialView, cameraLimits, children }: EarthProviderProps) => {
   const earth = useInstance(() => new EarthImpl({ date, view, initialView, cameraLimits }), [], disposeEarth)

@@ -78,6 +78,20 @@ interface DoubleClickZoom {
  *   `drag` of a release runs outside a frame: the next frame's `settle` catches it up.
  * - A turn (and its fling) goes about the pivot's `groundUpAt` with `rotateAroundPivot`, so a surface needs a local up.
  * - A double click moves the camera straight towards the point, down to `minimumHeightMeters` from it.
+ *
+ * @example
+ * ```ts
+ * import { GlobeController, type Earth } from '@earthkit/globe'
+ *
+ * declare const earth: Earth
+ * declare const canvas: HTMLCanvasElement
+ *
+ * // `GlobeController` and `FlatMapController` extend it; subclass it for a surface of your own
+ * const controller = new GlobeController(earth)
+ * controller.attach(canvas)
+ * controller.update(1 / 60)
+ * controller.stopMotion()
+ * ```
  */
 export abstract class PointerCameraController implements CameraController {
   onStart: (() => void) | null = null

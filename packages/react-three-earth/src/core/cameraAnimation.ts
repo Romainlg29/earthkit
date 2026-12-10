@@ -22,7 +22,16 @@ export interface ViewPadding {
 /** The same padding on every side, or some sides (the others are 0). */
 export type PaddingPixels = number | Partial<ViewPadding>
 
-/** Turns `PaddingPixels` into a full `ViewPadding`. */
+/**
+ * Turns `PaddingPixels` into a full `ViewPadding`.
+ *
+ * @example
+ * ```ts
+ * import { toViewPadding } from '@earthkit/globe'
+ *
+ * toViewPadding({ leftPixels: 320 }) // { topPixels: 0, rightPixels: 0, bottomPixels: 0, leftPixels: 320 }
+ * ```
+ */
 export const toViewPadding = (padding: PaddingPixels | undefined): ViewPadding => {
   if (typeof padding === 'number') return { topPixels: padding, rightPixels: padding, bottomPixels: padding, leftPixels: padding }
   return { topPixels: padding?.topPixels ?? 0, rightPixels: padding?.rightPixels ?? 0, bottomPixels: padding?.bottomPixels ?? 0, leftPixels: padding?.leftPixels ?? 0 }
@@ -78,6 +87,16 @@ export const DEFAULT_FIT_MAXIMUM_ZOOM = 22
 /**
  * A cubic Bézier easing from (0, 0) to (1, 1) with control points (x1, y1) and (x2, y2), like CSS
  * `cubic-bezier()`. x1 and x2 must lie in [0, 1].
+ *
+ * @example
+ * ```ts
+ * import type { Earth } from '@earthkit/globe'
+ * import { cubicBezier } from '@earthkit/globe'
+ *
+ * declare const earth: Earth
+ *
+ * await earth.camera.easeTo({ zoom: 8 }, { durationSeconds: 2, easing: cubicBezier(0.4, 0, 0.2, 1) })
+ * ```
  */
 export const cubicBezier = (x1: number, y1: number, x2: number, y2: number): (time: number) => number => {
   const cx = 3 * x1
@@ -118,20 +137,46 @@ export const cubicBezier = (x1: number, y1: number, x2: number, y2: number): (ti
 /** CSS `ease`, MapLibre's default easing. */
 export const defaultEasing = cubicBezier(0.25, 0.1, 0.25, 1)
 
-/** Straight through: progress equals time. */
+/**
+ * Straight through: progress equals time.
+ *
+ * @example
+ * ```ts
+ * import { linearEasing, type Earth } from '@earthkit/globe'
+ *
+ * declare const earth: Earth
+ *
+ * await earth.camera.easeTo({ headingDegrees: 90 }, { easing: linearEasing })
+ * ```
+ */
 export const linearEasing = (time: number) => time
 
-/** True when the user asked the system to reduce motion. False outside a browser. */
+/**
+ * True when the user asked the system to reduce motion. False outside a browser.
+ *
+ * @example
+ * ```ts
+ * import { prefersReducedMotion } from '@earthkit/globe'
+ *
+ * const durationSeconds = prefersReducedMotion() ? 0 : 1
+ * ```
+ */
 export const prefersReducedMotion = (): boolean => {
   return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
-/** Interpolates an angle in degrees the short way round. */
+/**
+ * Interpolates an angle in degrees the short way round.
+ * @internal
+ */
 export const interpolateDegrees = (fromDegrees: number, toDegrees: number, amount: number): number => {
   return fromDegrees + wrapLongitudeDegrees(toDegrees - fromDegrees) * amount
 }
 
-/** Web Mercator metres of a position (y up, x unwrapped as given). */
+/**
+ * Web Mercator metres of a position (y up, x unwrapped as given).
+ * @internal
+ */
 export const toMercatorMeters = (longitudeDegrees: number, latitudeDegrees: number): { xMeters: number; yMeters: number } => {
   return {
     xMeters: longitudeToMercatorX(MathUtils.degToRad(longitudeDegrees)),
@@ -139,7 +184,10 @@ export const toMercatorMeters = (longitudeDegrees: number, latitudeDegrees: numb
   }
 }
 
-/** The position of Web Mercator metres; the longitude is wrapped to [-180, 180). */
+/**
+ * The position of Web Mercator metres; the longitude is wrapped to [-180, 180).
+ * @internal
+ */
 export const fromMercatorMeters = (xMeters: number, yMeters: number): GeographicTuple => {
   return [wrapLongitudeDegrees(MathUtils.radToDeg(mercatorXToLongitude(xMeters))), MathUtils.radToDeg(mercatorYToLatitude(yMeters))]
 }
@@ -147,7 +195,10 @@ export const fromMercatorMeters = (xMeters: number, yMeters: number): Geographic
 /** A centre between two others, at `amount` (0 to 1) of the way. */
 export type CenterPath = (amount: number) => GeographicTuple
 
-/** A straight line on the Web Mercator map, the short way round the antimeridian. */
+/**
+ * A straight line on the Web Mercator map, the short way round the antimeridian.
+ * @internal
+ */
 export const mercatorCenterPath = (
   from: GeographicTuple,
   to: GeographicTuple,
@@ -160,7 +211,10 @@ export const mercatorCenterPath = (
   }
 }
 
-/** The great circle between two positions (on a sphere, close enough for a camera path). */
+/**
+ * The great circle between two positions (on a sphere, close enough for a camera path).
+ * @internal
+ */
 export const greatCircleCenterPath = (
   from: GeographicTuple,
   to: GeographicTuple,
@@ -187,7 +241,10 @@ export const greatCircleCenterPath = (
   }
 }
 
-/** Distance between two centres on the Web Mercator map, in pixels at `zoom`, the short way round. */
+/**
+ * Distance between two centres on the Web Mercator map, in pixels at `zoom`, the short way round.
+ * @internal
+ */
 export const mercatorDistancePixels = (
   from: GeographicTuple,
   to: GeographicTuple,
@@ -215,6 +272,14 @@ export interface FlightPath {
  * (2003), as MapLibre's `flyTo` does it. `startWidthPixels` is the visible width (the larger screen side,
  * less padding), `distancePixels` the distance between the centres in pixels at the start zoom, and
  * `zoomChange` the end zoom minus the start zoom.
+ *
+ * @example
+ * ```ts
+ * import { createFlightPath, flightDurationSeconds } from '@earthkit/globe'
+ *
+ * const path = createFlightPath({ startWidthPixels: 1200, distancePixels: 4000, zoomChange: -2 })
+ * console.log(flightDurationSeconds(path, {}))
+ * ```
  */
 export const createFlightPath = ({
   startWidthPixels,
@@ -266,7 +331,17 @@ export const createFlightPath = ({
   }
 }
 
-/** The flight's duration in seconds, from MapLibre's `speed` and `screenSpeed` (screenfuls per second). */
+/**
+ * The flight's duration in seconds, from MapLibre's `speed` and `screenSpeed` (screenfuls per second).
+ *
+ * @example
+ * ```ts
+ * import { createFlightPath, flightDurationSeconds } from '@earthkit/globe'
+ *
+ * const path = createFlightPath({ startWidthPixels: 1200, distancePixels: 4000, zoomChange: -2 })
+ * const seconds = flightDurationSeconds(path, { speed: 1.6 })
+ * ```
+ */
 export const flightDurationSeconds = (path: FlightPath, { speed = 1.2, screenSpeed }: Pick<FlyToOptions, 'speed' | 'screenSpeed'>): number => {
   // Divided by the curvature actually flown, which `minimumZoom` may have replaced.
   const velocity = screenSpeed !== undefined ? screenSpeed / path.curve : speed
@@ -277,6 +352,16 @@ export const flightDurationSeconds = (path: FlightPath, { speed = 1.2, screenSpe
  * The centre and zoom that fit a longitude-latitude box into a screen, on the Web Mercator map, seen from
  * above with this heading. `padding` is the space kept clear around the box; `viewPadding` is the part of it
  * that the camera's own padding already shifts the centre by. Null when the padding leaves no room.
+ *
+ * @example
+ * ```ts
+ * import { fitBoundsOnMap } from '@earthkit/globe'
+ *
+ * const none = { topPixels: 0, rightPixels: 0, bottomPixels: 0, leftPixels: 0 }
+ * const bounds = { westDegrees: -5, southDegrees: 42, eastDegrees: 8, northDegrees: 51 }
+ * const fit = fitBoundsOnMap(bounds, { widthPixels: 1200, heightPixels: 800, padding: none, viewPadding: none, headingDegrees: 0 })
+ * console.log(fit)
+ * ```
  */
 export const fitBoundsOnMap = (
   bounds: GeographicBounds,
