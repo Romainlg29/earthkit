@@ -1,6 +1,6 @@
 // Typechecks every `@example` block in a package's JSDoc against the workspace source, so a documented example cannot
 // drift from the API. Run from a package directory (`pnpm check:examples`). The block is the code, with or without a
-// fence; it imports what it uses. `earth` (an `Earth`) is declared for it unless the block declares its own. A block whose
+// fence; it imports what it uses. `earth` (an `Earth`) is declared for it unless the block declares its own. Only the first fence of a tag is checked. A block whose
 // first line is `// no-check` (or a fence marked `no-check`) is skipped.
 import { spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
@@ -108,10 +108,15 @@ writeFileSync(
   }),
 )
 
-const tsc = spawnSync(join(packageDirectory, 'node_modules/.bin/tsc'), ['--noEmit', '-p', configPath], { encoding: 'utf8' })
+const tsc = spawnSync(process.execPath, [require.resolve('typescript/bin/tsc'), '--noEmit', '-p', configPath], { encoding: 'utf8' })
 const output = (tsc.stdout + tsc.stderr).replaceAll(/example\d+\.tsx/g, (name) => `${name} (${origins.get(name)})`)
 
 rmSync(examplesDirectory, { recursive: true, force: true })
+
+if (tsc.error !== undefined) {
+  console.error(`Could not run tsc: ${tsc.error.message}`)
+  process.exit(1)
+}
 
 if (tsc.status !== 0) {
   console.error(output)

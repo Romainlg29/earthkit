@@ -1,6 +1,8 @@
 // The volumetric noise's texels, on the CPU: no three.js here, so the noise worker loads only this.
 
+/** Internal: the shape noise's width, height and depth in texels. */
 export const CLOUD_SHAPE_NOISE_SIZE = 64
+/** Internal: the detail noise's width, height and depth in texels. */
 export const CLOUD_DETAIL_NOISE_SIZE = 32
 
 /** A noise texture's texels, `size`³ bytes, x fastest, then y, then z. */

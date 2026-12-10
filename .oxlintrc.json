@@ -215,7 +215,7 @@
       "rules": { "react/no-array-index-key": "off" }
     },
     {
-      // Every export of these packages carries JSDoc with a runnable @example (the documentation PRs add the rest of the packages)
+      // Every export of these packages carries JSDoc, and every exported function, class and component an @example (class members need neither) (the documentation PRs add the rest of the packages)
       "files": [
         "packages/water/src/**",
         "packages/boats/src/**",
@@ -233,7 +233,7 @@
           {
             "publicOnly": { "esm": true },
             "require": { "FunctionDeclaration": true, "ClassDeclaration": true, "ArrowFunctionExpression": true, "FunctionExpression": true },
-            "contexts": ["TSInterfaceDeclaration", "TSTypeAliasDeclaration", "TSEnumDeclaration"]
+            "contexts": ["TSInterfaceDeclaration", "TSTypeAliasDeclaration", "TSEnumDeclaration", "ExportNamedDeclaration > VariableDeclaration"]
           }
         ],
         "jsdoc-js/require-example": [

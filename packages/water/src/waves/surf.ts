@@ -6,7 +6,9 @@ import { GRAVITY_METERS_PER_SECOND_SQUARED } from './spectrum.js'
 /** The surf's height in open water off the coast, as a share of the wind sea's significant wave height. */
 export const SURF_HEIGHT_SHARE = 0.6
 /** The shortest and longest surf period, seconds: the wind sea's peak period clamped to them. */
+/** Internal: the shortest swell period the surf zone reacts to, in seconds. */
 export const SURF_MINIMUM_PERIOD_SECONDS = 4
+/** Internal: the longest swell period the surf zone reacts to, in seconds. */
 export const SURF_MAXIMUM_PERIOD_SECONDS = 16
 /**
  * The seafloor's slope away from the shore where the terrain gives no depth (1 in 33, a sandy beach's): the depth the

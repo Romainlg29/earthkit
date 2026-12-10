@@ -23,6 +23,7 @@ export interface CloudLayerRegistry {
   subscribe(listener: () => void): () => void
 }
 
+/** Internal: the enclosing `<WeatherProvider>`'s weather, or null outside one. */
 export const WeatherContext = createContext<WeatherContextValue | null>(null)
 
 /**

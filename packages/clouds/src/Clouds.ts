@@ -164,6 +164,7 @@ export interface CloudQualityLevel {
   resolutionScale: number
 }
 
+/** The settings each quality level stands for, from `low` to `ultra`. */
 export const CLOUD_QUALITY_LEVELS: Readonly<Record<CloudQuality, Readonly<CloudQualityLevel>>> = {
   // As high, and volumetric near the camera: the costliest by far, every pixel of cloud near the camera steps through it.
   ultra: { weatherOctaves: 5, cloudOctaves: 6, thicknessSteps: 12, volumetricSteps: 96, resolutionScale: 0.5 },
@@ -433,7 +434,7 @@ const scratchSun = new Vector3()
  *
  * const clouds = new Clouds({ coverage: 0.6, altitudeMeters: 2000 })
  * earth.addPlugin(clouds)
- * clouds.setSettings({ coverage: 0.8 })
+ * clouds.setSettings({ ...clouds.settings, coverage: 0.8 })
  */
 export class Clouds implements EarthPlugin {
   readonly name: string
