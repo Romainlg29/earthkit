@@ -1,4 +1,3 @@
-import { createStore } from '../src/core/store.js'
 import { DirectionalLight, PerspectiveCamera, Vector3 } from 'three'
 import { vec3, vec4 } from 'three/tsl'
 import type { Node, WebGPURenderer } from 'three/webgpu'
@@ -8,11 +7,11 @@ import { skyThroughLayers } from '../src/atmosphere/AtmosphereLight.js'
 import { SkyLayerMap } from '../src/atmosphere/SkyLayerMap.js'
 import type { Atmosphere } from '../src/core/Atmosphere.js'
 import { Earth } from '../src/core/Earth.js'
+import { createStore } from '../src/core/store.js'
 import { PLUGIN_API_VERSION, type PluginContext } from '../src/plugins/plugin.js'
 import { SkyLayerRegistry, type SkyLayerDefinition, type SkyLayerInputs } from '../src/plugins/skyLayers.js'
 
 const veil: SkyLayerDefinition = { name: 'veil', radiance: () => vec4(0.1, 0.1, 0.1, 0.5) as unknown as Node<'vec4'> }
-
 const inputs: SkyLayerInputs = {
   positionKilometers: vec3(6378, 0, 0) as unknown as Node<'vec3'>,
   direction: vec3(1, 0, 0) as unknown as Node<'vec3'>,
@@ -75,7 +74,7 @@ describe('SkyLayerRegistry', () => {
   })
 })
 
-describe('Earth.skyLayers', () => {
+describe('Earth.skyLayers, drawing into the sky layer map', () => {
   it('draws the layers into the atmosphere sky layer map each update, and rebuilds no shader when a plugin registers or removes one', () => {
     const earth = new Earth()
     const update = vi.fn()
@@ -84,7 +83,7 @@ describe('Earth.skyLayers', () => {
       skyLayerMap: { update },
       sunDirection: { value: new Vector3(1, 0, 0) },
       model: { bottomRadiusKilometers: 6360 },
-      toAtmosphereFrameKilometers: (_: Vector3, target: Vector3) => target.set(6362, 0, 0),
+      toAtmosphereFrameKilometers: (_value: Vector3, target: Vector3) => target.set(6362, 0, 0),
     }
 
     earth.setAtmosphere({
@@ -98,6 +97,9 @@ describe('Earth.skyLayers', () => {
     } as unknown as Atmosphere)
     const contextNode = {
       version: 0,
+      get needsUpdate(): boolean {
+        return false
+      },
       set needsUpdate(value: boolean) {
         if (value) this.version++
       },
@@ -122,7 +124,9 @@ describe('Earth.skyLayers', () => {
     expect(update).toHaveBeenCalledTimes(2)
     expect(contextNode.version).toBe(0)
   })
+})
 
+describe('Earth.skyLayers, versions and the lowest layer height', () => {
   it('counts its changes in version, and gives the lowest layer height or null', () => {
     const registry = new SkyLayerRegistry()
     const remove = registry.register(veil)

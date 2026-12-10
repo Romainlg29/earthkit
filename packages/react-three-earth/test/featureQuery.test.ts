@@ -1,3 +1,5 @@
+import { VectorTile } from '@mapbox/vector-tile'
+import Pbf from 'pbf'
 import { describe, expect, it } from 'vitest'
 
 import { geographicToMercator, screenToMercatorQuery } from '../src/core/featureQuery.js'
@@ -14,8 +16,6 @@ import { featureKey } from '../src/vector/worker/featureState.js'
 import type { Glyph } from '../src/vector/worker/glyphs.js'
 import { MapStyleProcessor } from '../src/vector/worker/MapStyleProcessor.js'
 import type { QueryTile, RenderedFeatureQuery } from '../src/vector/worker/types.js'
-import { VectorTile } from '@mapbox/vector-tile'
-import Pbf from 'pbf'
 import { createFakeFetch } from './helpers/encodeArchives.js'
 import { encodeVectorTile } from './helpers/encodeVectorTile.js'
 
@@ -29,7 +29,6 @@ const square = (min: number, max: number) =>
   ] as Array<[number, number]>
 /** The same square, the other way round: a hole. */
 const hole = (min: number, max: number) => square(min, max).reverse()
-
 const drawLocalGlyph = (_fontStack: string, codePoint: number): Glyph => ({
   id: codePoint,
   bitmap: codePoint === 32 ? null : new Uint8Array(16 * 20).fill(200),
@@ -39,8 +38,80 @@ const drawLocalGlyph = (_fontStack: string, codePoint: number): Glyph => ({
   top: -6,
   advance: 12,
 })
+const TILES = 'https://maps.test/{z}/{x}/{y}.pbf'
+const queryStyle = () => {
+  return {
+    version: 8,
+    sources: { base: { type: 'vector', tiles: [TILES] } },
+    layers: [
+      { id: 'background', type: 'background', paint: { 'background-color': '#000000' } },
+      { id: 'labels', type: 'symbol', source: 'base', 'source-layer': 'places', layout: { 'text-field': '{name}', 'text-size': 24 } },
+      { id: 'buildings', type: 'fill', source: 'base', 'source-layer': 'buildings', paint: { 'fill-color': '#ff0000' } },
+      { id: 'roads', type: 'line', source: 'base', 'source-layer': 'roads', paint: { 'line-color': '#00ff00', 'line-width': 4 } },
+      { id: 'pois', type: 'circle', source: 'base', 'source-layer': 'pois', paint: { 'circle-radius': 5, 'circle-stroke-width': 1 } },
+      { id: 'hidden', type: 'fill', source: 'base', 'source-layer': 'buildings', layout: { visibility: 'none' } },
+    ],
+  }
+}
+const createQueryProcessor = async () => {
+  const tile = encodeVectorTile([
+    {
+      name: 'buildings',
+      features: [
+        { type: 'Polygon', id: 7, geometry: [square(0, 1024)], properties: { ref: 'b-7' } },
+        { type: 'Polygon', id: 8, geometry: [square(2048, 3072), hole(2304, 2816)], properties: { ref: 'b-8' } },
+      ],
+    },
+    {
+      name: 'roads',
+      features: [
+        {
+          type: 'LineString',
+          id: 3,
+          geometry: [
+            [
+              [0, 3500],
+              [4096, 3500],
+            ],
+          ],
+        },
+        {
+          type: 'LineString',
+          id: 4,
+          geometry: [
+            [
+              [512, 0],
+              [512, 2000],
+            ],
+          ],
+        },
+      ],
+    },
+    { name: 'pois', features: [{ type: 'Point', id: 9, geometry: [[[3500, 1000]]] }] },
+    { name: 'places', features: [{ type: 'Point', id: 11, geometry: [[[1600, 1600]]], properties: { name: 'ABCD' } }] },
+  ])
+  const { fetch } = createFakeFetch({ 'https://maps.test/0/0/0.pbf': tile })
+  const processor = await MapStyleProcessor.create(
+    { style: queryStyle(), baseUrl: 'https://maps.test/', requestHeaders: {}, localFontFamily: 'x' },
+    { fetch, drawLocalGlyph },
+  )
+  const tileZero: QueryTile = { sourceId: 'base', x: 0, y: 0, z: 0, zoom: 0, column: 0, labelsOnly: false }
+  /** Queries tile units of tile 0/0/0 (8 units per pixel at zoom 0). */
+  const query = (points: Array<[number, number]>, extra: Partial<RenderedFeatureQuery> = {}) =>
+    processor.queryRenderedFeatures({
+      geometry: points.map(([x, y]) => ({ x: x / 4096, y: 1 - y / 4096 })),
+      tiles: [tileZero],
+      layers: null,
+      filter: null,
+      tolerancePixels: 0,
+      ...extra,
+    })
 
-describe('hit tests', () => {
+  return { processor, query, tileZero }
+}
+const describeHits = (features: Array<{ layer: { id: string }; id: unknown }>) => features.map(feature => `${feature.layer.id}:${String(feature.id)}`)
+
+describe('hit tests, points, lines and circles', () => {
   it('finds points in polygons, not in their holes', () => {
     const rings = [square(0, 100).map(([x, y]) => ({ x, y })), hole(40, 60).map(([x, y]) => ({ x, y }))]
 
@@ -90,7 +161,9 @@ describe('hit tests', () => {
     expect(polygonIntersectsBufferedPoint([{ x: 3, y: 4 }], { x: 0, y: 0 }, 5)).toBe(true)
     expect(polygonIntersectsBufferedPoint([{ x: 3, y: 4.1 }], { x: 0, y: 0 }, 5)).toBe(false)
   })
+})
 
+describe('hit tests, line offsets, labels and query boxes', () => {
   it('offsets lines to the right of their direction', () => {
     expect(
       offsetLine(
@@ -137,7 +210,9 @@ describe('hit tests', () => {
     expect(Math.min(...clipped.map(point => point.x))).toBe(0)
     expect(clipQueryToTile([{ x: -1, y: 5 }])).toEqual([])
   })
+})
 
+describe('hit tests, the feature grid', () => {
   it('indexes features in a grid and returns the candidates top-most first', () => {
     const bytes = encodeVectorTile([
       {
@@ -207,83 +282,7 @@ describe('screen queries', () => {
   })
 })
 
-const TILES = 'https://maps.test/{z}/{x}/{y}.pbf'
-
-const queryStyle = () => {
-  return {
-    version: 8,
-    sources: { base: { type: 'vector', tiles: [TILES] } },
-    layers: [
-      { id: 'background', type: 'background', paint: { 'background-color': '#000000' } },
-      { id: 'labels', type: 'symbol', source: 'base', 'source-layer': 'places', layout: { 'text-field': '{name}', 'text-size': 24 } },
-      { id: 'buildings', type: 'fill', source: 'base', 'source-layer': 'buildings', paint: { 'fill-color': '#ff0000' } },
-      { id: 'roads', type: 'line', source: 'base', 'source-layer': 'roads', paint: { 'line-color': '#00ff00', 'line-width': 4 } },
-      { id: 'pois', type: 'circle', source: 'base', 'source-layer': 'pois', paint: { 'circle-radius': 5, 'circle-stroke-width': 1 } },
-      { id: 'hidden', type: 'fill', source: 'base', 'source-layer': 'buildings', layout: { visibility: 'none' } },
-    ],
-  }
-}
-
-const createQueryProcessor = async () => {
-  const tile = encodeVectorTile([
-    {
-      name: 'buildings',
-      features: [
-        { type: 'Polygon', id: 7, geometry: [square(0, 1024)], properties: { ref: 'b-7' } },
-        { type: 'Polygon', id: 8, geometry: [square(2048, 3072), hole(2304, 2816)], properties: { ref: 'b-8' } },
-      ],
-    },
-    {
-      name: 'roads',
-      features: [
-        {
-          type: 'LineString',
-          id: 3,
-          geometry: [
-            [
-              [0, 3500],
-              [4096, 3500],
-            ],
-          ],
-        },
-        {
-          type: 'LineString',
-          id: 4,
-          geometry: [
-            [
-              [512, 0],
-              [512, 2000],
-            ],
-          ],
-        },
-      ],
-    },
-    { name: 'pois', features: [{ type: 'Point', id: 9, geometry: [[[3500, 1000]]] }] },
-    { name: 'places', features: [{ type: 'Point', id: 11, geometry: [[[1600, 1600]]], properties: { name: 'ABCD' } }] },
-  ])
-  const { fetch } = createFakeFetch({ 'https://maps.test/0/0/0.pbf': tile })
-  const processor = await MapStyleProcessor.create(
-    { style: queryStyle(), baseUrl: 'https://maps.test/', requestHeaders: {}, localFontFamily: 'x' },
-    { fetch, drawLocalGlyph },
-  )
-  const tileZero: QueryTile = { sourceId: 'base', x: 0, y: 0, z: 0, zoom: 0, column: 0, labelsOnly: false }
-  /** Queries tile units of tile 0/0/0 (8 units per pixel at zoom 0). */
-  const query = (points: Array<[number, number]>, extra: Partial<RenderedFeatureQuery> = {}) =>
-    processor.queryRenderedFeatures({
-      geometry: points.map(([x, y]) => ({ x: x / 4096, y: 1 - y / 4096 })),
-      tiles: [tileZero],
-      layers: null,
-      filter: null,
-      tolerancePixels: 0,
-      ...extra,
-    })
-
-  return { processor, query, tileZero }
-}
-
-const describeHits = (features: Array<{ layer: { id: string }; id: unknown }>) => features.map(feature => `${feature.layer.id}:${String(feature.id)}`)
-
-describe('queryRenderedFeatures in the worker', () => {
+describe('queryRenderedFeatures in the worker, shapes and labels', () => {
   it('returns the features under a point, top style layer first, as GeoJSON in degrees', async () => {
     const { query } = await createQueryProcessor()
     const features = await query([[512, 512]])
@@ -341,7 +340,9 @@ describe('queryRenderedFeatures in the worker', () => {
       await processor.queryRenderedFeatures({ geometry, tiles: [{ ...tileZero, labelsOnly: true }], layers: null, filter: null, tolerancePixels: 0 }),
     ).toEqual([])
   })
+})
 
+describe('queryRenderedFeatures in the worker, layers, filters and layout', () => {
   it('narrows by layers and filter, and rejects a bad filter with the fix', async () => {
     const { query } = await createQueryProcessor()
 

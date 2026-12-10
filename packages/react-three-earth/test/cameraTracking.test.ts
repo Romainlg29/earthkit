@@ -8,7 +8,6 @@ import { geographicBoundsOf } from '../src/core/geographicBounds.js'
 
 const WIDTH_PIXELS = 800
 const HEIGHT_PIXELS = 600
-
 const createEarth = (view: '2d' | '3d' = '3d') => {
   const earth = new Earth()
   const camera = new PerspectiveCamera(60, WIDTH_PIXELS / HEIGHT_PIXELS, 1, 1e8)
@@ -24,7 +23,6 @@ const createEarth = (view: '2d' | '3d' = '3d') => {
 
   return { earth, camera }
 }
-
 /** Runs the flight to the target, then lets the follow or orbit lock on (a promise settles). */
 const arrive = async (earth: Earth): Promise<void> => {
   let frames = 0
@@ -37,18 +35,16 @@ const arrive = async (earth: Earth): Promise<void> => {
   await Promise.resolve()
   await Promise.resolve()
 }
-
 const frames = (earth: Earth, count: number): void => {
   for (let frame = 0; frame < count; frame++) earth.camera.advanceAnimation(1 / 60)
 }
-
-const angleDifference = (a: number, b: number) => ((((a - b + 180) % 360) + 360) % 360) - 180
+const angleDifference = (firstAngle: number, secondAngle: number) => ((((firstAngle - secondAngle + 180) % 360) + 360) % 360) - 180
 
 afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('geographicBoundsOf', () => {
+describe('geographicBoundsOf, positions and features', () => {
   it('reads longitude-latitude pairs, features and geometries', () => {
     expect(
       geographicBoundsOf([
@@ -95,7 +91,9 @@ describe('geographicBoundsOf', () => {
       northDegrees: 1,
     })
   })
+})
 
+describe('geographicBoundsOf, the antimeridian and single points', () => {
   it('takes the short way round across the antimeridian', () => {
     const fiji = geographicBoundsOf([
       [177.5, -18],
@@ -139,7 +137,7 @@ describe('fitBounds on features', () => {
   })
 })
 
-describe('follow', () => {
+describe('follow, flying to the target', () => {
   it('flies to the target with the options given, then keeps it at the centre as it moves', async () => {
     const { earth } = createEarth()
     const target: [number, number, number] = [2.35, 48.86, 0]
@@ -177,7 +175,9 @@ describe('follow', () => {
     earth.camera.advanceAnimation(1 / 60)
     expect(earth.camera.getView().center[0]).toBeCloseTo(2.36, 6)
   })
+})
 
+describe('follow, moving targets and markers', () => {
   it('follows a moving target during the flight, and reads markers, anchors and functions', async () => {
     const { earth } = createEarth()
     let longitudeDegrees = 100
@@ -199,7 +199,9 @@ describe('follow', () => {
     frames(earth, 1)
     expect(earth.camera.getView().center[0]).toBeCloseTo(7.01, 6)
   })
+})
 
+describe("follow, the user's own camera", () => {
   it("keeps the user's zoom, turn and tilt, and zoomTo and jumpTo without a centre", async () => {
     const { earth, camera } = createEarth()
     const target: [number, number, number] = [2.35, 48.86, 0]
@@ -238,7 +240,9 @@ describe('follow', () => {
     expect(view.zoom).toBeCloseTo(13, 4)
     expect(view.center[0]).toBeCloseTo(2.5, 6)
   })
+})
 
+describe('follow, ending on pans and drags', () => {
   it('ends on a pan, an animation or jump that moves the centre, stop, and its own stop function', async () => {
     const { earth } = createEarth()
     const target: [number, number] = [2.35, 48.86]
@@ -281,7 +285,9 @@ describe('follow', () => {
     expect(earth.camera.trackingMode).toBeNull()
     controls.dispose()
   })
+})
 
+describe('follow, user input, missing positions and limits', () => {
   it('user input during the flight ends it, and a stop function does not end a later follow', async () => {
     const { earth } = createEarth()
 
@@ -330,7 +336,9 @@ describe('follow', () => {
     frames(earth, 1)
     expect(earth.camera.getView().center[0]).toBeLessThanOrEqual(10 + 1e-6)
   })
+})
 
+describe('follow, the flat map', () => {
   it('follows on the flat map', async () => {
     const { earth } = createEarth('2d')
     const target: [number, number, number] = [139.7, 35.7, 0]

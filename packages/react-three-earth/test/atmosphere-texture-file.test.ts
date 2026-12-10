@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
 import { DataUtils } from 'three'
+import { describe, expect, it } from 'vitest'
 
 import { AtmosphereParameters } from '../src/atmosphere/AtmosphereParameters.js'
 import type { AtmosphereTextureData } from '../src/atmosphere/AtmosphereTextureCache.js'
@@ -13,15 +13,15 @@ import {
 } from '../src/atmosphere/AtmosphereTextureFile.js'
 
 const sampleData = (halfFloat: boolean): AtmosphereTextureData => {
-  const transmittance = Float32Array.from({ length: 12 }, (_, index) => index / 12)
-  const irradiance = Float32Array.from({ length: 8 }, (_, index) => index * 0.5)
-  const values = Array.from({ length: 16 }, (_, index) => index * 0.25)
+  const transmittance = Float32Array.from({ length: 12 }, (_value, index) => index / 12)
+  const irradiance = Float32Array.from({ length: 8 }, (_value, index) => index * 0.5)
+  const values = Array.from({ length: 16 }, (_value, index) => index * 0.25)
   const scattering = halfFloat ? Uint16Array.from(values, value => DataUtils.toHalfFloat(value)) : Float32Array.from(values)
 
   return { transmittance, irradiance, scattering, scatteringHalfFloat: halfFloat }
 }
 
-describe('atmosphere texture files', () => {
+describe('atmosphere texture files, round trips and refused files', () => {
   it('round-trips the textures, with the scattering in half floats', () => {
     const parameters = new AtmosphereParameters()
 
@@ -34,7 +34,7 @@ describe('atmosphere texture files', () => {
       expect(Array.from(decoded.transmittance)).toEqual(Array.from(data.transmittance))
       expect(Array.from(decoded.irradiance)).toEqual(Array.from(data.irradiance))
       expect(decoded.scatteringHalfFloat).toBe(true)
-      expect(Array.from(decoded.scattering, word => DataUtils.fromHalfFloat(word))).toEqual(Array.from({ length: 16 }, (_, index) => index * 0.25))
+      expect(Array.from(decoded.scattering, word => DataUtils.fromHalfFloat(word))).toEqual(Array.from({ length: 16 }, (_value, index) => index * 0.25))
     }
   })
 
@@ -49,8 +49,11 @@ describe('atmosphere texture files', () => {
     expect(decodeAtmosphereTextures(new TextEncoder().encode('not a texture file at all').buffer, parameters)).toBe('format')
     expect(decodeAtmosphereTextures(file.slice(0, file.byteLength - 8), parameters)).toBe('format')
   })
+})
 
-  it('stores a full-size scattering texture losslessly, and gzips it to well under half', async () => {
+describe('atmosphere texture files, full-size textures', () => {
+  // Gzips a full-size texture: about 5 s on CI, over vitest's default 5 s timeout.
+  it('stores a full-size scattering texture losslessly, and gzips it to well under half', { timeout: 20_000 }, async () => {
     const parameters = new AtmosphereParameters()
     const size = parameters.getScatteringTextureSizeTexels()
     const count = size.x * size.y * size.z * 4
@@ -88,7 +91,9 @@ describe('atmosphere texture files', () => {
 
     expect(read.scattering).toEqual(expected)
   })
+})
 
+describe('atmosphere texture files, version 1 files and half floats', () => {
   it('still reads version 1 files, and refuses a broken gzip stream', async () => {
     const parameters = new AtmosphereParameters()
     const file = encodeAtmosphereTextures(sampleData(true), parameters)
@@ -124,7 +129,7 @@ describe('atmosphere texture files', () => {
 
     for (const rowValues of [1, 3, 4, 5, 8, 13]) {
       for (const rows of [0, 1, 2, 5]) {
-        const values = Uint16Array.from({ length: rowValues * rows }, (_, index) => (index % 7 === 0 ? 65535 : Math.floor(random() * 65536)))
+        const values = Uint16Array.from({ length: rowValues * rows }, (_value, index) => (index % 7 === 0 ? 65535 : Math.floor(random() * 65536)))
         const bytes = new Uint8Array(values.length * 2)
 
         encodeScattering(values, rowValues, bytes)
@@ -132,7 +137,9 @@ describe('atmosphere texture files', () => {
       }
     }
   })
+})
 
+describe('atmosphere texture files, bad headers and missing decompression', () => {
   it('refuses version 2 headers with a bad row length', () => {
     const parameters = new AtmosphereParameters()
     const file = encodeAtmosphereTextures(sampleData(true), parameters)

@@ -3,6 +3,9 @@ import { describe, expect, it } from 'vitest'
 import { buildGrid, locate } from '../src/placementTask.js'
 import { ecef } from './harness.js'
 
+/** The patch record names its matrix `m` (src/placementTask.ts). */
+const MATRIX_KEY = 'm'
+
 describe('locate', () => {
   // Two stacked triangles over one patch: A (low) holds the point, B (100 m up) ends a hair short of it, listed after A.
   const longitude = 0.1
@@ -29,7 +32,7 @@ describe('locate', () => {
     const vertices = [0, 0, 0]
     const weights = [0, 0, 0]
 
-    expect(locate(grid, index, longitude, latitude, vertices, weights, { positions, m: matrix })).toBe(true)
+    expect(locate(grid, index, longitude, latitude, vertices, weights, { positions, [MATRIX_KEY]: matrix })).toBe(true)
     expect(vertices).toEqual([0, 1, 2])
     // The weights belong to the vertices: they put the point back where it was.
     const at = (values: Float64Array) => weights[0]! * values[vertices[0]!]! + weights[1]! * values[vertices[1]!]! + weights[2]! * values[vertices[2]!]!
@@ -54,7 +57,7 @@ describe('locate', () => {
     const vertices = [0, 0, 0]
     const weights = [0, 0, 0]
 
-    expect(locate(grid, covered, longitude, latitude, vertices, weights, { positions: raised, m: matrix })).toBe(true)
+    expect(locate(grid, covered, longitude, latitude, vertices, weights, { positions: raised, [MATRIX_KEY]: matrix })).toBe(true)
     expect(vertices).toEqual([3, 4, 5])
   })
 })

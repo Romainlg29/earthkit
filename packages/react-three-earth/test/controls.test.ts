@@ -17,6 +17,7 @@ import {
   getTiltRadians,
   type TwoFingerFrame,
 } from '../src/core/TouchGestures.js'
+import { createCartographicTarget } from './helpers/cartographicTarget.js'
 
 const frame = (
   previous: [number, number, number, number],
@@ -138,87 +139,92 @@ describe('two-finger gestures on the globe', () => {
   })
 })
 
-describe('wheel zoom on the globe', () => {
-  const widthPixels = 800
-  const heightPixels = 600
-  const renderer = { getSize: (target: { set(x: number, y: number): void }) => target.set(widthPixels, heightPixels) } as unknown as WebGPURenderer
+const widthPixels = 800
+const heightPixels = 600
+const renderer = { getSize: (target: { set(x: number, y: number): void }) => target.set(widthPixels, heightPixels) } as unknown as WebGPURenderer
 
-  // A tilted regional view, as the gallery's Alps
-  const ALPS: MapViewChange = { center: [7.1, 45.35], zoom: 7, pitchDegrees: -30, headingDegrees: 15 }
+// A tilted regional view, as the gallery's Alps
+const ALPS: MapViewChange = { center: [7.1, 45.35], zoom: 7, pitchDegrees: -30, headingDegrees: 15 }
 
-  const heightMeters = (position: Vector3): number => {
-    const cartographic = { lat: 0, lon: 0, height: 0 }
+const heightMeters = (position: Vector3): number => {
+  const cartographic = createCartographicTarget()
 
-    WGS84_ELLIPSOID.getPositionToCartographic(position, cartographic)
+  WGS84_ELLIPSOID.getPositionToCartographic(position, cartographic)
 
-    return cartographic.height
+  return cartographic.height
+}
+
+/**
+ * Wheel steps of `pixels` (one a frame, positive out) with the pointer at `cursor`. With `hillRadiusMeters`, the
+ * point under the pointer is on a round hill that wide, centred on the view's centre, before the ellipsoid.
+ */
+const wheel = (
+  pixels: number,
+  steps: number,
+  cursor: [number, number],
+  { view = ALPS, hillRadiusMeters }: { view?: MapViewChange; hillRadiusMeters?: number } = {},
+) => {
+  const earth = new Earth()
+  const camera = new PerspectiveCamera(60, widthPixels / heightPixels, 1, 1e8)
+
+  earth.camera.setCamera(camera)
+  earth.camera.setViewportSize(widthPixels, heightPixels)
+  earth.camera.jumpTo(view)
+  const controls = new EarthViewControls(earth)
+
+  controls.setCamera(camera)
+  const globe = controls.globe as unknown as {
+    element: object | null
+    wheelPixels: number
+    setPointer(xPixels: number, yPixels: number): void
+    screenRay(clientX: number, clientY: number): Ray
+    pointUnder(clientX: number, clientY: number, target: Vector3): Vector3 | null
   }
 
-  /**
-   * Wheel steps of `pixels` (one a frame, positive out) with the pointer at `cursor`. With `hillRadiusMeters`, the
-   * point under the pointer is on a round hill that wide, centred on the view's centre, before the ellipsoid.
-   */
-  const wheel = (pixels: number, steps: number, cursor: [number, number], view: MapViewChange = ALPS, hillRadiusMeters?: number) => {
-    const earth = new Earth()
-    const camera = new PerspectiveCamera(60, widthPixels / heightPixels, 1, 1e8)
+  globe.element = { clientHeight: heightPixels, getBoundingClientRect: () => ({ left: 0, top: 0, width: widthPixels, height: heightPixels }) }
+  globe.setPointer(cursor[0], cursor[1])
+  let pointHeightMeters = 0
 
-    earth.camera.setCamera(camera)
-    earth.camera.setViewportSize(widthPixels, heightPixels)
-    earth.camera.jumpTo(view)
-    const controls = new EarthViewControls(earth)
+  if (hillRadiusMeters !== undefined) {
+    const hill = new Sphere(earth.camera.toScenePosition(view.center as [number, number]), hillRadiusMeters)
 
-    controls.setCamera(camera)
-    const globe = controls.globe as unknown as {
-      element: object | null
-      wheelPixels: number
-      setPointer(xPixels: number, yPixels: number): void
-      screenRay(clientX: number, clientY: number): Ray
-      pointUnder(clientX: number, clientY: number, target: Vector3): Vector3 | null
+    globe.pointUnder = (clientX, clientY, target) => {
+      const ray = globe.screenRay(clientX, clientY)
+      const onHill = ray.intersectSphere(hill, target)
+
+      if (onHill !== null) pointHeightMeters = Math.max(pointHeightMeters, heightMeters(onHill))
+
+      return onHill ?? WGS84_ELLIPSOID.intersectRay(ray, target)
     }
+  }
 
-    globe.element = { clientHeight: heightPixels, getBoundingClientRect: () => ({ left: 0, top: 0, width: widthPixels, height: heightPixels }) }
-    globe.setPointer(cursor[0], cursor[1])
-    let pointHeightMeters = 0
+  earth.update(camera, renderer, 1 / 60)
+  const before = { ...earth.camera.getView(), heightMeters: heightMeters(camera.position) }
+  const underPointer = earth.camera.unproject({ xPixels: cursor[0], yPixels: cursor[1] })
 
-    if (hillRadiusMeters !== undefined) {
-      const hill = new Sphere(earth.camera.toScenePosition(view.center as [number, number]), hillRadiusMeters)
+  for (let frame = 0; frame < steps + 10; frame++) {
+    if (frame < steps) globe.wheelPixels += pixels
 
-      globe.pointUnder = (clientX, clientY, target) => {
-        const ray = globe.screenRay(clientX, clientY)
-        const onHill = ray.intersectSphere(hill, target)
-
-        if (onHill !== null) pointHeightMeters = Math.max(pointHeightMeters, heightMeters(onHill))
-
-        return onHill ?? WGS84_ELLIPSOID.intersectRay(ray, target)
-      }
-    }
-
+    controls.update(1 / 60)
     earth.update(camera, renderer, 1 / 60)
-    const before = { ...earth.camera.getView(), heightMeters: heightMeters(camera.position) }
-    const underPointer = earth.camera.unproject({ xPixels: cursor[0], yPixels: cursor[1] })
-
-    for (let frame = 0; frame < steps + 10; frame++) {
-      if (frame < steps) globe.wheelPixels += pixels
-
-      controls.update(1 / 60)
-      earth.update(camera, renderer, 1 / 60)
-    }
-
-    const after = { ...earth.camera.getView(), heightMeters: heightMeters(camera.position) }
-    const pointer = underPointer === null ? null : earth.camera.project(underPointer)
-
-    // Never attached: nothing to detach from.
-    globe.element = null
-    controls.dispose()
-
-    return {
-      before,
-      after,
-      pointHeightMeters,
-      pointerSlipPixels: pointer === null ? NaN : Math.hypot(pointer.xPixels - cursor[0], pointer.yPixels - cursor[1]),
-    }
   }
 
+  const after = { ...earth.camera.getView(), heightMeters: heightMeters(camera.position) }
+  const pointer = underPointer === null ? null : earth.camera.project(underPointer)
+
+  // Never attached: nothing to detach from.
+  globe.element = null
+  controls.dispose()
+
+  return {
+    before,
+    after,
+    pointHeightMeters,
+    pointerSlipPixels: pointer === null ? NaN : Math.hypot(pointer.xPixels - cursor[0], pointer.yPixels - cursor[1]),
+  }
+}
+
+describe('wheel zoom on the globe', () => {
   it('zooms out over a tilted view keeping the pitch and the ground under the pointer', () => {
     const { before, after, pointerSlipPixels } = wheel(100, 3, [700, 200])
 
@@ -237,11 +243,12 @@ describe('wheel zoom on the globe', () => {
     // Over 20 steps, the view's centre moves far enough that the ground's curve tilts it a few degrees.
     expect(Math.abs(after.pitchDegrees - before.pitchDegrees)).toBeLessThan(7)
   })
+
   it('zooms out with the pointer on a hillside higher than the camera', () => {
     // 440 m up, 5 km from a 3 km high hill, the pointer near the top of the screen, on the hill above the camera (its
     // highest hit is above the camera)
     const view: MapViewChange = { center: [7.1, 45.35, 0], distanceMeters: 5000, pitchDegrees: -5, headingDegrees: 15 }
-    const { before, after, pointHeightMeters } = wheel(100, 5, [400, 60], view, 3000)
+    const { before, after, pointHeightMeters } = wheel(100, 5, [400, 60], { view, hillRadiusMeters: 3000 })
 
     expect(pointHeightMeters).toBeGreaterThan(before.heightMeters)
     // Not held at its height by the hill above it: five notches raise it by about half its height.
@@ -304,63 +311,59 @@ describe("EarthViewControls with an app's own controller", () => {
   })
 })
 
-describe("the default globe controller's pointer input", () => {
-  const widthPixels = 800
-  const heightPixels = 600
-  const renderer = { getSize: (target: { set(x: number, y: number): void }) => target.set(widthPixels, heightPixels) } as unknown as WebGPURenderer
+interface PointerInput {
+  element: object | null
+  handlePointerDown(event: object): void
+  handlePointerMove(event: object): void
+  handlePointerUp(event: object): void
+}
 
-  interface PointerInput {
-    element: object | null
-    handlePointerDown(event: object): void
-    handlePointerMove(event: object): void
-    handlePointerUp(event: object): void
+const createGlobe = () => {
+  const earth = new Earth()
+  const camera = new PerspectiveCamera(60, widthPixels / heightPixels, 1, 1e8)
+
+  earth.camera.setCamera(camera)
+  earth.camera.setViewportSize(widthPixels, heightPixels)
+  earth.camera.jumpTo({ center: [2.35, 48.86], zoom: 10, pitchDegrees: -90 })
+  const controls = new EarthViewControls(earth)
+
+  controls.setCamera(camera)
+  const input = controls.globe as unknown as PointerInput
+
+  input.element = { clientHeight: heightPixels, getBoundingClientRect: () => ({ left: 0, top: 0, width: widthPixels, height: heightPixels }) }
+  let starts = 0
+
+  controls.globe.onStart = () => starts++
+  const frame = () => {
+    controls.update(1 / 60)
+    earth.update(camera, renderer, 1 / 60)
   }
 
-  const createGlobe = () => {
-    const earth = new Earth()
-    const camera = new PerspectiveCamera(60, widthPixels / heightPixels, 1, 1e8)
-
-    earth.camera.setCamera(camera)
-    earth.camera.setViewportSize(widthPixels, heightPixels)
-    earth.camera.jumpTo({ center: [2.35, 48.86], zoom: 10, pitchDegrees: -90 })
-    const controls = new EarthViewControls(earth)
-
-    controls.setCamera(camera)
-    const input = controls.globe as unknown as PointerInput
-
-    input.element = { clientHeight: heightPixels, getBoundingClientRect: () => ({ left: 0, top: 0, width: widthPixels, height: heightPixels }) }
-    let starts = 0
-
-    controls.globe.onStart = () => starts++
-    const frame = () => {
-      controls.update(1 / 60)
-      earth.update(camera, renderer, 1 / 60)
-    }
-
-    frame()
-    const press = (clientX: number, clientY: number, button = 0) =>
-      input.handlePointerDown({
-        isPrimary: true,
-        button,
-        pointerType: 'mouse',
-        pointerId: 1,
-        clientX,
-        clientY,
-        ctrlKey: false,
-        shiftKey: false,
-        preventDefault() {},
-      })
-    const move = (clientX: number, clientY: number, buttons = 1) => input.handlePointerMove({ pointerId: 1, pointerType: 'mouse', buttons, clientX, clientY })
-    const release = (clientX: number, clientY: number, button = 0) => input.handlePointerUp({ pointerId: 1, button, clientX, clientY, timeStamp: 0 })
-    const dispose = () => {
-      // Never attached: nothing to detach from.
-      input.element = null
-      controls.dispose()
-    }
-
-    return { earth, controls, frame, press, move, release, dispose, starts: () => starts }
+  frame()
+  const press = (clientX: number, clientY: number, button = 0) =>
+    input.handlePointerDown({
+      isPrimary: true,
+      button,
+      pointerType: 'mouse',
+      pointerId: 1,
+      clientX,
+      clientY,
+      ctrlKey: false,
+      shiftKey: false,
+      preventDefault() {},
+    })
+  const move = (clientX: number, clientY: number, buttons = 1) => input.handlePointerMove({ pointerId: 1, pointerType: 'mouse', buttons, clientX, clientY })
+  const release = (clientX: number, clientY: number, button = 0) => input.handlePointerUp({ pointerId: 1, button, clientX, clientY, timeStamp: 0 })
+  const dispose = () => {
+    // Never attached: nothing to detach from.
+    input.element = null
+    controls.dispose()
   }
 
+  return { earth, controls, frame, press, move, release, dispose, starts: () => starts }
+}
+
+describe("the default globe controller's pointer input (1 of 2)", () => {
   it('drags the point grabbed under the pointer, flings on after a release while moving, then stops', () => {
     const { earth, controls, frame, press, move, release, dispose, starts } = createGlobe()
     const grabbed = earth.camera.unproject({ xPixels: 400, yPixels: 300 })!
@@ -417,7 +420,9 @@ describe("the default globe controller's pointer input", () => {
     expect(controls.globe.panning).toBe(false)
     dispose()
   })
+})
 
+describe("the default globe controller's pointer input (2 of 2)", () => {
   it("turns with the right button, held at the camera's tilt limit", () => {
     const { earth, frame, press, move, release, dispose } = createGlobe()
 

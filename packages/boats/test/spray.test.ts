@@ -114,8 +114,8 @@ describe('BoatSpray', () => {
     expect(spray.mesh.count).toBe(spray.particles.count)
     expect(spray.mesh.visible).toBe(true)
     // Heading north: thrown from ahead of the hull's centre, to both sides.
-    const norths = Array.from({ length: spray.particles.count }, (_, index) => spray.particles.positions[index * 3 + 1]!)
-    const easts = Array.from({ length: spray.particles.count }, (_, index) => spray.particles.positions[index * 3]!)
+    const norths = Array.from({ length: spray.particles.count }, (_value, index) => spray.particles.positions[index * 3 + 1]!)
+    const easts = Array.from({ length: spray.particles.count }, (_value, index) => spray.particles.positions[index * 3]!)
 
     expect(Math.min(...norths)).toBeGreaterThan(0)
     expect(Math.min(...easts)).toBeLessThan(0)
@@ -123,7 +123,9 @@ describe('BoatSpray', () => {
     expect(earth.requestFrame).toHaveBeenCalled()
     spray.dispose()
   })
+})
 
+describe('BoatSpray, bursts and frames', () => {
   it('bursts when the bow slams down, not when the boat is put somewhere', () => {
     const { earth } = fakeEarth()
     const spray = new BoatSpray(256)
@@ -161,7 +163,9 @@ describe('BoatSpray', () => {
     expect(anchor.dispose).toHaveBeenCalled()
     spray.dispose()
   })
+})
 
+describe('BoatSpray, glow', () => {
   it("points the drops' glow at the atmosphere's sun, in the frame", () => {
     // On the equator at 0° E, overhead is ECEF +x and due east +y: a sun due east, on the horizon.
     const sun = new Vector3(0, 1, 0)

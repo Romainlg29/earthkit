@@ -25,12 +25,11 @@ const box = (): IndexedMesh => {
 
   return indexMesh(prismMesh([[corner(0, 0), corner(100, 0), corner(100, 50), corner(0, 50)]], 400, 30))
 }
-
 /** Every face of a mesh within `tolerance` metres of planar. */
 const planar = (mesh: IndexedMesh, tolerance = 0.02): boolean => {
   const frame = meshElementFrame(mesh, [0])
 
-  return mesh.faces.every((_, faceIndex) => {
+  return mesh.faces.every((_face, faceIndex) => {
     const normal = meshFaceNormal(mesh, faceIndex, frame)
     const points = meshFaceVertices(mesh, faceIndex).map(index => frame.toLocal(...(mesh.vertices[index] as [number, number, number])))
     const offsets = points.map(point => point[0] * normal[0] + point[1] * normal[1] + point[2] * normal[2])
@@ -39,7 +38,7 @@ const planar = (mesh: IndexedMesh, tolerance = 0.02): boolean => {
   })
 }
 
-describe('mesh element editing', () => {
+describe('mesh element editing, pulling faces', () => {
   it("finds a face's vertices, outward normal, area and triangles", () => {
     const mesh = box()
 
@@ -57,14 +56,13 @@ describe('mesh element editing', () => {
     const frame = meshElementFrame(mesh, meshFaceVertices(mesh, 0))
 
     for (const triangle of triangles) {
-      const [a, b, c] = triangle.map(index => frame.toLocal(...(mesh.vertices[index] as [number, number, number])))
+      const [first, second, third] = triangle.map(index => frame.toLocal(...(mesh.vertices[index] as [number, number, number])))
 
-      expect((b![0] - a![0]) * (c![1] - a![1]) - (b![1] - a![1]) * (c![0] - a![0])).toBeGreaterThan(0)
+      expect((second![0] - first![0]) * (third![1] - first![1]) - (second![1] - first![1]) * (third![0] - first![0])).toBeGreaterThan(0)
     }
 
     expect(() => meshFaceVertices(mesh, 9)).toThrow(/below 6/)
   })
-
   it('pulls a face along its normal: the box grows that way only, closed and planar', () => {
     const mesh = box()
     const before = meshVolume(mesh)
@@ -79,13 +77,12 @@ describe('mesh element editing', () => {
     expect(meshVolume(taller) / before).toBeCloseTo(50 / 30, 3)
     expect(isClosedMesh(taller) && planar(taller)).toBe(true)
     // A wall pushed out widens the box that way.
-    const east = mesh.faces.findIndex((_, index) => meshFaceNormal(mesh, index)[0] > 0.99)
+    const east = mesh.faces.findIndex((_face, index) => meshFaceNormal(mesh, index)[0] > 0.99)
     const wider = pushMeshFace(mesh, east, 10)
 
     expect(meshVolume(wider) / before).toBeCloseTo(110 / 100, 3)
     expect(planar(wider)).toBe(true)
   })
-
   it('stops a face pushed in short of the far side, so the solid never turns inside out', () => {
     const flat = pushMeshFace(box(), 0, -100)
     const altitudes = flat.vertices.map(position => position[2]!)
@@ -93,7 +90,9 @@ describe('mesh element editing', () => {
     expect(Math.max(...altitudes)).toBeCloseTo(400.01, 2)
     expect(meshVolume(flat)).toBeGreaterThan(0)
   })
+})
 
+describe('mesh element editing, shared vertices', () => {
   it('never turns a push in into a pull, even when the face is already within the gap', () => {
     // A box 5 mm tall, under the 1 cm gap: pushed in, the top stays; pulled out, it goes the whole way.
     const frame = new LocalFrame(6.6, 46.45, 0)
@@ -106,7 +105,6 @@ describe('mesh element editing', () => {
     // A box 30 m tall pushed in 5 m goes the whole 5 m.
     expect(top(pushMeshFace(box(), 0, -5))).toBeCloseTo(425, 2)
   })
-
   it('moves a shared vertex in every face, splitting the faces it bends into triangles', () => {
     const mesh = box()
     // A top corner, raised 10 m.
@@ -120,17 +118,19 @@ describe('mesh element editing', () => {
     expect(isClosedMesh(moved) && planar(moved)).toBe(true)
     expect(isMeshGeometry(meshFromIndexed(moved))).toBe(true)
     // An edge moved along itself keeps the faces planar: nothing is split.
-    const [a, b] = [mesh.faces[0]![0]![0]!, mesh.faces[0]![0]![1]!]
-    const frame = meshElementFrame(mesh, [a, b])
-    const along = frame.toLocal(...(mesh.vertices[b] as [number, number, number]))
+    const [firstCorner, secondCorner] = [mesh.faces[0]![0]![0]!, mesh.faces[0]![0]![1]!]
+    const frame = meshElementFrame(mesh, [firstCorner, secondCorner])
+    const along = frame.toLocal(...(mesh.vertices[secondCorner] as [number, number, number]))
     const length = Math.hypot(along[0], along[1])
-    const slid = moveMeshVertices(mesh, [a, b], [0, 0, 5], frame)
+    const slid = moveMeshVertices(mesh, [firstCorner, secondCorner], [0, 0, 5], frame)
 
     expect(slid.faces).toHaveLength(6)
     expect(length).toBeGreaterThan(0)
     expect(() => moveMeshVertices(mesh, [99], [1, 0, 0])).toThrow(/no vertex 99/)
   })
+})
 
+describe('mesh element editing, extruding faces', () => {
   it('extrudes a face: new walls wound outwards, the face keeping its index, the solid closed', () => {
     const mesh = box()
     const extruded = extrudeMeshFace(mesh, 0, 15)
@@ -152,11 +152,11 @@ describe('mesh element editing', () => {
     expect(meshVolume(dent) / meshVolume(mesh)).toBeCloseTo(20 / 30, 3)
     expect(() => extrudeMeshFace(mesh, 0, 0)).toThrow(/other than 0/)
   })
-
   it('extrudes faces together as one region: walls only around their outline, the solid closed', () => {
     const mesh = box()
     const wall = mesh.faces.findIndex(
-      (_, index) => Math.abs(meshFaceNormal(mesh, index)[2]) < 0.01 && meshFaceVertices(mesh, index).some(vertex => meshFaceVertices(mesh, 0).includes(vertex)),
+      (_face, index) =>
+        Math.abs(meshFaceNormal(mesh, index)[2]) < 0.01 && meshFaceVertices(mesh, index).some(vertex => meshFaceVertices(mesh, 0).includes(vertex)),
     )
     const extruded = extrudeMeshFaces(mesh, [0, wall], 10)
 
@@ -168,22 +168,26 @@ describe('mesh element editing', () => {
     // One face is extrudeMeshFace; faces pointing every way cannot go together.
     expect(extrudeMeshFaces(mesh, [0], 15)).toEqual(extrudeMeshFace(mesh, 0, 15))
     // Vertices inside the region move in place: four faces around a shared corner leave none unused.
-    const corner = mesh.faces.flatMap((_, index) => meshFaceVertices(mesh, index)).find((vertex, _, all) => all.filter(each => each === vertex).length === 3)!
-    const around = mesh.faces.flatMap((_, index) => (meshFaceVertices(mesh, index).includes(corner) ? [index] : []))
+    const corner = mesh.faces
+      .flatMap((_face, index) => meshFaceVertices(mesh, index))
+      .find((vertex, _index, all) => all.filter(each => each === vertex).length === 3)!
+    const around = mesh.faces.flatMap((_face, index) => (meshFaceVertices(mesh, index).includes(corner) ? [index] : []))
     const cornered = extrudeMeshFaces(mesh, around, 5)
 
     expect(new Set(cornered.faces.flat(2)).size).toBe(cornered.vertices.length)
-    const bottom = mesh.faces.findIndex((_, index) => meshFaceNormal(mesh, index)[2] < -0.99)
+    const bottom = mesh.faces.findIndex((_face, index) => meshFaceNormal(mesh, index)[2] < -0.99)
 
     expect(() => extrudeMeshFaces(mesh, [0, bottom], 5)).toThrow(/cancel out/)
   })
+})
 
+describe('mesh element editing, extruding edges', () => {
   it("extrudes edges into new faces: a wall's top edges up continue the wall", () => {
     const frame = new LocalFrame(6.6, 46.45, 0)
     const at = (east: number) => frame.toGeographic(east, 0, 0).slice(0, 2)
     const wall = indexMesh(wallMesh([at(0), at(100), at(200)], 400, 10))
     const top = wall.faces.map(face => face[0]!.filter(index => wall.vertices[index]![2]! > 405))
-    const edges = top.map(([a, b]) => [a!, b!] as [number, number])
+    const edges = top.map(([startVertex, endVertex]) => [startVertex!, endVertex!] as [number, number])
     const { mesh, edges: copied } = extrudeMeshEdges(wall, edges, [0, 0, 5])
 
     expect(mesh.faces).toHaveLength(4)
@@ -200,7 +204,9 @@ describe('mesh element editing', () => {
 
     expect(() => extrudeMeshEdges(wall, edges, [0, 0, 0])).toThrow(/not all 0/)
   })
+})
 
+describe('mesh element editing, moving several vertices', () => {
   it('moves several vertices of a line or polygon by one step, keeping altitudes', () => {
     const square: DrawFeature<Polygon> = {
       type: 'Feature',

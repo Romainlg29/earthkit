@@ -33,26 +33,26 @@ const mount = (element: ReactNode): void => {
 
 describe('createStore', () => {
   it('merges, notifies on change only, and unsubscribes', () => {
-    const store = createStore({ a: 1, b: 2 })
+    const store = createStore({ first: 1, second: 2 })
     const calls: number[] = []
-    const stop = store.subscribe(state => calls.push(state.a))
+    const stop = store.subscribe(state => calls.push(state.first))
 
-    store.setState({ a: 1 })
-    store.setState(state => ({ b: state.b }))
+    store.setState({ first: 1 })
+    store.setState(state => ({ second: state.second }))
     expect(calls).toEqual([])
-    store.setState({ a: 3 })
-    expect(store.getState()).toEqual({ a: 3, b: 2 })
+    store.setState({ first: 3 })
+    expect(store.getState()).toEqual({ first: 3, second: 2 })
     stop()
-    store.setState({ a: 4 })
+    store.setState({ first: 4 })
     expect(calls).toEqual([3])
   })
 
   it('compares one level deep', () => {
     expect(shallowEqual([1, 'a'], [1, 'a'])).toBe(true)
     expect(shallowEqual([1], [1, 2])).toBe(false)
-    expect(shallowEqual({ a: 1 }, { a: 1 })).toBe(true)
-    expect(shallowEqual({ a: 1 }, { a: 1, b: 2 })).toBe(false)
-    expect(shallowEqual({ a: {} }, { a: {} })).toBe(false)
+    expect(shallowEqual({ first: 1 }, { first: 1 })).toBe(true)
+    expect(shallowEqual({ first: 1 }, { first: 1, second: 2 })).toBe(false)
+    expect(shallowEqual({ first: {} }, { first: {} })).toBe(false)
     expect(shallowEqual(new Map(), new Map())).toBe(false)
   })
 })
@@ -104,35 +104,35 @@ describe('useStore render counts', () => {
   })
 })
 
-describe('useEarth and useEarthView', () => {
-  const setup = () => {
-    const earth = new TestEarth()
-    const counts = { state: 0, zoom: 0, instance: 0 }
-    let instance: Earth | null = null
-    const Probe = () => {
-      counts.state++
-      useEarth(state => state.loaded)
+const setup = () => {
+  const earth = new TestEarth()
+  const counts = { state: 0, zoom: 0, instance: 0 }
+  let instance: Earth | null = null
+  const Probe = () => {
+    counts.state++
+    useEarth(state => state.loaded)
 
-      return null
-    }
-    const Zoom = () => {
-      counts.zoom++
-      useEarthView(view => view.zoom)
+    return null
+  }
+  const Zoom = () => {
+    counts.zoom++
+    useEarthView(view => view.zoom)
 
-      return null
-    }
-    const Instance = () => {
-      counts.instance++
-      instance = useEarth()
+    return null
+  }
+  const Instance = () => {
+    counts.instance++
+    instance = useEarth()
 
-      return null
-    }
-
-    mount(createElement(EarthContext.Provider, { value: earth }, createElement(Probe), createElement(Zoom), createElement(Instance)))
-
-    return { earth, counts, instance: () => instance }
+    return null
   }
 
+  mount(createElement(EarthContext.Provider, { value: earth }, createElement(Probe), createElement(Zoom), createElement(Instance)))
+
+  return { earth, counts, instance: () => instance }
+}
+
+describe('useEarth and useEarthView', () => {
   it('returns the instance without a selector', () => {
     const { earth, instance } = setup()
 
@@ -174,28 +174,28 @@ describe('useEarth and useEarthView', () => {
   })
 })
 
-describe('the view store on a placed camera', () => {
-  const placed = () => {
-    const earth = new TestEarth()
-    const camera = new PerspectiveCamera(60, 800 / 600, 1, 1e8)
+const placed = () => {
+  const earth = new TestEarth()
+  const camera = new PerspectiveCamera(60, 800 / 600, 1, 1e8)
 
-    earth.camera.setCamera(camera)
-    earth.camera.setViewportSize(800, 600)
-    earth.camera.jumpTo({ center: [10, 45], zoom: 8, headingDegrees: 0, pitchDegrees: -90 })
-    camera.updateMatrixWorld()
-    let renders = 0
-    const Zoom = () => {
-      renders++
-      useEarthView(view => Math.round(view.zoom))
+  earth.camera.setCamera(camera)
+  earth.camera.setViewportSize(800, 600)
+  earth.camera.jumpTo({ center: [10, 45], zoom: 8, headingDegrees: 0, pitchDegrees: -90 })
+  camera.updateMatrixWorld()
+  let renders = 0
+  const Zoom = () => {
+    renders++
+    useEarthView(view => Math.round(view.zoom))
 
-      return null
-    }
-
-    mount(createElement(EarthContext.Provider, { value: earth }, createElement(Zoom)))
-
-    return { earth, camera, renders: () => renders }
+    return null
   }
 
+  mount(createElement(EarthContext.Provider, { value: earth }, createElement(Zoom)))
+
+  return { earth, camera, renders: () => renders }
+}
+
+describe('the view store on a placed camera', () => {
   it('writes once when the camera moves, and renders the zoom probe', () => {
     const { earth, renders } = placed()
     let writes = 0

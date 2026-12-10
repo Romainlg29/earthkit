@@ -111,7 +111,9 @@ describe('ready-made effects', () => {
     bloom.setSettings({ threshold: 2 })
     expect([bloom.strength.value, bloom.radius.value, bloom.threshold.value]).toEqual([0.3, 0.4, 2])
   })
+})
 
+describe('ready-made effects, feedback and nodes', () => {
   it('asks for a frame when its settings change, so an on-demand loop shows them', () => {
     const earth = new Earth()
     const requestFrame = vi.spyOn(earth, 'requestFrame')
@@ -164,7 +166,9 @@ describe('ready-made effects', () => {
     ])
     pipeline.dispose()
   })
+})
 
+describe('ready-made effects, bloom and grading passes', () => {
   it('drops the Bloom and Vignette passes at a strength of 0 and registers them again above it', () => {
     const earth = new Earth()
     const bloom = new Bloom({ strength: 0 })

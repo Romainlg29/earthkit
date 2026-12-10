@@ -25,9 +25,9 @@ const exactDepthWavenumber = (depthFrequencySquared: number): number => {
   let kh = Math.max(Math.sqrt(depthFrequencySquared), depthFrequencySquared)
 
   for (let step = 0; step < 60; step++) {
-    const t = Math.tanh(kh)
+    const tanhValue = Math.tanh(kh)
 
-    kh -= (kh * t - depthFrequencySquared) / (t + kh * (1 - t * t))
+    kh -= (kh * tanhValue - depthFrequencySquared) / (tanhValue + kh * (1 - tanhValue * tanhValue))
   }
 
   return kh
@@ -77,7 +77,9 @@ describe('depth-shaped waves', () => {
 
     expect(depthFrequency(deepWavenumber(period), 12)).toBeCloseTo(frequency * Math.sqrt(12 / GRAVITY), 12)
   })
+})
 
+describe('depth-shaped waves, shallows', () => {
   it('lets a wave feel the bottom only where the water is shallower than about half its wavelength', () => {
     const swell = deepWavenumber(14)
     const chop = deepWavenumber(2)
@@ -97,7 +99,9 @@ describe('depth-shaped waves', () => {
     // Its least, about 0.84, where kh ≈ 1.3.
     expect(shoalingCoefficient(1.3) ** 2).toBeCloseTo(0.84, 2)
   })
+})
 
+describe('depth-shaped waves, cascades', () => {
   it('weighs each cascade at the depth by its wind sea and its swell, exactly 1 in deep water', () => {
     const windy = { windMeanWavenumber: deepWavenumber(12), swellMeanWavenumber: deepWavenumber(12), swellShare: 0 }
     const swelly = { ...windy, swellShare: 1 }
@@ -138,7 +142,9 @@ describe('depth-shaped waves', () => {
     expect(field.cascades[3]!.swellShare).toBeLessThan(0.1)
     expect(field.cascades[3]!.windMeanWavenumber).toBeGreaterThan(field.cascades[2]!.windMeanWavenumber)
   })
+})
 
+describe('depth-shaped waves, bands and shaders', () => {
   it('keeps the middle of each band where a cascade holds no waves (still air)', () => {
     const field = new WaveField({ gridSize: 32 })
 
@@ -166,7 +172,9 @@ describe('depth-shaped waves', () => {
     })
     surface.dispose()
   })
+})
 
+describe('depth-shaped waves, breaking', () => {
   it('breaks on the height the depth left, so the two never damp the waves twice', () => {
     const field = new WaveField({ gridSize: 64 })
 

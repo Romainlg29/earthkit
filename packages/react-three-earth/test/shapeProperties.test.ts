@@ -10,7 +10,6 @@ const tileUrl = 'https://maps.test/tiles/{z}/{x}/{y}.pbf'
 const drawLocalGlyph = () => null as never
 
 afterEach(() => vi.restoreAllMocks())
-
 /** A processor over one tile (z 10, x 1, y 2) with these layers on source `base`. */
 const processWith = async (layers: object[], tile: Uint8Array) => {
   const { fetch } = createFakeFetch({ 'https://maps.test/tiles/10/1/2.pbf': tile })
@@ -19,7 +18,6 @@ const processWith = async (layers: object[], tile: Uint8Array) => {
 
   return { processor, bucket: await processor.processTile({ sourceId: 'base', x: 1, y: 2, z: 10, zoom: 10 }) }
 }
-
 /** The smallest x and y of a shape mesh's positions. */
 const minimumCorner = (positions: Float32Array): { x: number; y: number } => {
   let x = Infinity
@@ -32,7 +30,6 @@ const minimumCorner = (positions: Float32Array): { x: number; y: number } => {
 
   return { x, y }
 }
-
 const square = (min: number, max: number) =>
   [
     [min, min],
@@ -41,7 +38,6 @@ const square = (min: number, max: number) =>
     [min, max],
     [min, min],
   ] as Array<[number, number]>
-
 // 512-pixel tiles over 4096 units: 8 units per pixel at the tile's own zoom.
 const UNITS_PER_PIXEL = 8
 
@@ -151,7 +147,7 @@ describe('sort keys', () => {
   })
 })
 
-describe('blur', () => {
+describe('blur, lines and circles', () => {
   it("marks a blurred line's vertices across its band, and leaves sharp tiles without edges", async () => {
     const tile = encodeVectorTile([
       {
@@ -198,7 +194,9 @@ describe('blur', () => {
     expect(edges[1]).toBeCloseTo(0.4, 6)
     expect(edges[2]).toBe(1)
   })
+})
 
+describe('blur, casings and stroked circles', () => {
   it("fades a casing's sides only at their outer edges, the gap side staying sharp", () => {
     const builder = new ShapeBuilder()
 
@@ -235,7 +233,9 @@ describe('blur', () => {
     expect(edges[1]).toBeCloseTo(0.5, 6) // the stroke disc, radius 8
     expect(edges[circleVertices * 2 + 1]).toBeCloseTo(1, 6) // the fill disc, radius 4: 4 units of 4
   })
+})
 
+describe('blur, shapes around a blurred one', () => {
   it('keeps shapes added before and after a blurred one sharp', () => {
     const builder = new ShapeBuilder()
 
@@ -261,6 +261,6 @@ describe('blur', () => {
     expect([...blurShares]).toEqual([1])
     const after = mesh.edges!.subarray(mesh.edges!.length - circleVertices * 2)
 
-    expect([...after].filter((_, index) => index % 2 === 1).every(value => value === 0)).toBe(true)
+    expect([...after].filter((_value, index) => index % 2 === 1).every(value => value === 0)).toBe(true)
   })
 })

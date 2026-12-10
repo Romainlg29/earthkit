@@ -1,20 +1,18 @@
 import { Texture, type RenderTarget } from 'three'
-
-/** Image size of a region texture. */
-const widthOf = (texture: Texture) => (texture.image as { width: number }).width
-
 import type { WebGPURenderer } from 'three/webgpu'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { Earth } from '../src/core/Earth.js'
-import { PLUGIN_API_VERSION, type PluginContext } from '../src/plugins/plugin.js'
 import { DrapedLayerRegistry, type DrapedLayerDefinition, type DrapedLayerDrawInputs } from '../src/plugins/drapedLayers.js'
+import { PLUGIN_API_VERSION, type PluginContext } from '../src/plugins/plugin.js'
+import { ImageOverlayPlugin } from '../src/tiles/ImageOverlayPlugin.js'
 import { DrapedLayerOverlay } from '../src/tiles/imagery/DrapedLayerOverlay.js'
 import { ImageryCompositor, type CompositionPriority, type CompositionRenderer } from '../src/tiles/imagery/ImageryCompositor.js'
-import { ImageOverlayPlugin } from '../src/tiles/ImageOverlayPlugin.js'
+
+/** Image size of a region texture. */
+const widthOf = (texture: Texture) => (texture.image as { width: number }).width
 
 afterEach(() => vi.restoreAllMocks())
-
 /** A compositor that records queued renders and runs them on demand, with a fake renderer. */
 const recordingCompositor = () => {
   const compositor = new ImageryCompositor()
@@ -32,7 +30,7 @@ const recordingCompositor = () => {
       new Promise((resolve, reject) => {
         const job = { target, render, priority, resolve: () => resolve(target.texture), reject }
 
-        signal?.addEventListener('abort', () => reject(signal.reason), { once: true })
+        signal?.addEventListener('abort', () => reject(signal.reason as Error), { once: true })
         jobs.push(job)
       }),
   )
@@ -50,7 +48,9 @@ const recordingCompositor = () => {
       }
     }
 
-    await new Promise(resolve => setTimeout(resolve))
+    await new Promise(resolve => {
+      setTimeout(resolve)
+    })
   }
   const runFrameTasks = () => {
     for (const task of tasks.splice(0)) task()
@@ -58,10 +58,8 @@ const recordingCompositor = () => {
 
   return { compositor, jobs, drawAll, runFrameTasks, renderer }
 }
-
 const WEST_HALF = [0, 0, 0.5, 1]
 const EAST_QUARTER = [0.75, 0.25, 1, 0.5]
-
 const overlayFor = async (definition: Omit<DrapedLayerDefinition, 'draw'> & { draw?: DrapedLayerDefinition['draw'] }) => {
   const registry = new DrapedLayerRegistry()
   const draws: DrapedLayerDrawInputs[] = []
@@ -76,7 +74,7 @@ const overlayFor = async (definition: Omit<DrapedLayerDefinition, 'draw'> & { dr
   return { overlay, handle, draws, ...recording }
 }
 
-describe('DrapedLayerRegistry', () => {
+describe('DrapedLayerRegistry, definitions, order and bounds', () => {
   it('rejects invalid definitions and taken ids, stating the fix', () => {
     const registry = new DrapedLayerRegistry()
 
@@ -122,7 +120,9 @@ describe('DrapedLayerRegistry', () => {
     expect(registry.get('broken')!.readBounds()).toBeNull()
     expect(error.mock.calls[0]![0]).toMatch(/Draped layer "broken": its bounds function threw.*Fix the function/)
   })
+})
 
+describe('DrapedLayerRegistry, plugin registration', () => {
   it('is registered through the plugin context and removed with the plugin', () => {
     const earth = new Earth()
     let handleId = ''
@@ -140,7 +140,7 @@ describe('DrapedLayerRegistry', () => {
   })
 })
 
-describe('DrapedLayerOverlay', () => {
+describe('DrapedLayerOverlay, drawing regions', () => {
   it('draws regions inside its bounds through the compositor, and gives the others a 1 × 1 target with no draw', async () => {
     const { overlay, jobs, drawAll, draws } = await overlayFor({
       id: 'glow',
@@ -185,7 +185,9 @@ describe('DrapedLayerOverlay', () => {
     void overlay.getTexture(WEST_HALF)
     expect(compositor.prioritize).toHaveBeenCalledTimes(1)
   })
+})
 
+describe('DrapedLayerOverlay, redrawing and throwing draws', () => {
   it('redraws only regions within the invalidated bounds, in place, resizing those that enter or leave its bounds', async () => {
     let bounds = { westDegrees: -170, southDegrees: 10, eastDegrees: -160, northDegrees: 20 }
     const { overlay, handle, jobs, drawAll, runFrameTasks } = await overlayFor({ id: 'glow', bounds: () => bounds })
@@ -231,7 +233,9 @@ describe('DrapedLayerOverlay', () => {
     expect(error).toHaveBeenCalledTimes(1)
     expect(error.mock.calls[0]![0]).toMatch(/Draped layer "glow": draw threw.*Fix the layer's draw function/)
   })
+})
 
+describe('DrapedLayerOverlay, freeing regions', () => {
   it('frees a region when its last terrain tile releases it', async () => {
     const { overlay } = await overlayFor({ id: 'glow', bounds: null })
     const texture = await overlay.lockTexture(EAST_QUARTER)

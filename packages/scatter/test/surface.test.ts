@@ -18,7 +18,7 @@ const createModel = (): { surface: Group; mesh: Mesh; center: Vector3 } => {
   const center = ecef(WEST + SIZE / 2, SOUTH + SIZE / 2, GROUND_METERS)
   const positions: number[] = []
   const indices: number[] = []
-  const quad = (west: number, south: number, east: number, north: number, height: number): void => {
+  const quad = ([west, south, east, north]: readonly [number, number, number, number], height: number): void => {
     const first = positions.length / 3
 
     for (const [longitude, latitude] of [
@@ -35,8 +35,8 @@ const createModel = (): { surface: Group; mesh: Mesh; center: Vector3 } => {
     indices.push(first, first + 1, first + 2, first, first + 2, first + 3)
   }
 
-  quad(WEST, SOUTH, WEST + SIZE, SOUTH + SIZE, GROUND_METERS)
-  quad(WEST + SIZE / 3, SOUTH + SIZE / 3, WEST + (2 * SIZE) / 3, SOUTH + (2 * SIZE) / 3, ROOF_METERS)
+  quad([WEST, SOUTH, WEST + SIZE, SOUTH + SIZE], GROUND_METERS)
+  quad([WEST + SIZE / 3, SOUTH + SIZE / 3, WEST + (2 * SIZE) / 3, SOUTH + (2 * SIZE) / 3], ROOF_METERS)
   const model = new BufferGeometry()
 
   model.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3))
@@ -95,7 +95,9 @@ describe('Scatter on a surface', () => {
     expect(onRoof / placed.length).toBeLessThan(0.15)
     harness.dispose()
   })
+})
 
+describe('Scatter on a surface, elevation and moves', () => {
   it('measures elevation above the ellipsoid on a mesh, places it again once moved, at the same sizes, and goes back to the terrain', () => {
     const { surface, mesh, center } = createModel()
     const harness = createHarness([])
@@ -134,7 +136,9 @@ describe('Scatter on a surface', () => {
     expect(scatter.inspect().tiles).toBe(0)
     harness.dispose()
   })
+})
 
+describe('Scatter on a surface, scale and placement', () => {
   it('keeps objects upright and true to size on a mesh scaled unevenly', () => {
     const { surface, mesh, center } = createModel()
 

@@ -1,15 +1,14 @@
 import { DataUtils, Vector3 } from 'three'
+import type { WebGPURenderer } from 'three/webgpu'
 import { describe, expect, it, vi } from 'vitest'
 
 import { AtmosphereIlluminance } from '../src/atmosphere/AtmosphereIlluminance.js'
 import { AtmosphereParameters } from '../src/atmosphere/AtmosphereParameters.js'
 import { STAND_IN_SKY_FADE_MILLISECONDS, StandInSky } from '../src/atmosphere/StandInSky.js'
 import { Atmosphere } from '../src/core/Atmosphere.js'
-import type { WebGPURenderer } from 'three/webgpu'
 
 const parameters = new AtmosphereParameters()
 const groundCamera = new Vector3(0, 0, parameters.bottomRadiusMeters + 100)
-
 /**
  * The texel's rgb at a share of the azimuth from the sun (0 towards it, 1 away) and of the rows (0 the zenith, 0.5 the
  * horizon, 1 the nadir).
@@ -22,7 +21,33 @@ const texel = (sky: StandInSky, azimuth: number, zenith: number): [number, numbe
   return [DataUtils.fromHalfFloat(data[offset]!), DataUtils.fromHalfFloat(data[offset + 1]!), DataUtils.fromHalfFloat(data[offset + 2]!)]
 }
 
-describe('StandInSky', () => {
+/** An atmosphere whose loads wait for the test, recording what each was given. */
+class ManualAtmosphere extends Atmosphere {
+  loads: { signal: AbortSignal; cache: unknown; precomputedTextures: unknown; finish: (ready: boolean) => void }[] = []
+
+  protected override generate(_renderer: WebGPURenderer, signal: AbortSignal): Promise<boolean> {
+    this.generationRunning = true
+
+    return new Promise(resolve => {
+      this.loads.push({
+        signal,
+        cache: this.cache,
+        precomputedTextures: this.precomputedTextures,
+        finish: ready => {
+          if (!signal.aborted) {
+            if (ready) this.context.texturesReady.value = 1
+
+            this.generationRunning = false
+          }
+
+          resolve(ready && !signal.aborted)
+        },
+      })
+    })
+  }
+}
+
+describe('StandInSky, the day sky and fading out', () => {
   it('fills a blue day sky, brighter towards the sun near the horizon, dark at night', () => {
     const sky = new StandInSky(parameters)
 
@@ -70,7 +95,9 @@ describe('StandInSky', () => {
     expect(sky.share.value).toBe(0)
     expect(sky.active).toBe(false)
   })
+})
 
+describe('StandInSky, ground light and refills', () => {
   it('never fades when the textures are ready before its first frame or soon after (the cache)', () => {
     const sky = new StandInSky(parameters)
 
@@ -122,7 +149,9 @@ describe('StandInSky', () => {
     expect(new Atmosphere().context.standInSky).toBeInstanceOf(StandInSky)
     expect(new Atmosphere({ standInSky: false }).context.standInSky).toBeNull()
   })
+})
 
+describe('StandInSky, switching at run time', () => {
   it('turns off and on at run time without a new shader: off shows the scene as without one, on shows it again until ready', () => {
     const sky = new StandInSky(parameters)
 
@@ -176,32 +205,6 @@ describe('StandInSky', () => {
     warn.mockRestore()
   })
 })
-
-/** An atmosphere whose loads wait for the test, recording what each was given. */
-class ManualAtmosphere extends Atmosphere {
-  loads: { signal: AbortSignal; cache: unknown; precomputedTextures: unknown; finish: (ready: boolean) => void }[] = []
-
-  protected override generate(_renderer: WebGPURenderer, signal: AbortSignal): Promise<boolean> {
-    this.generationRunning = true
-
-    return new Promise(resolve => {
-      this.loads.push({
-        signal,
-        cache: this.cache,
-        precomputedTextures: this.precomputedTextures,
-        finish: ready => {
-          if (!signal.aborted) {
-            if (ready) this.context.texturesReady.value = 1
-
-            this.generationRunning = false
-          }
-
-          resolve(ready && !signal.aborted)
-        },
-      })
-    })
-  }
-}
 
 describe('Atmosphere.reload', () => {
   const renderer = { reversedDepthBuffer: true } as unknown as WebGPURenderer

@@ -25,7 +25,7 @@ const fakeAtmosphere = () => {
     skyLayerMap: { update: vi.fn() },
     sunDirection: { value: new Vector3(1, 0, 0) },
     model: { bottomRadiusKilometers: 6360 },
-    toAtmosphereFrameKilometers: (_: Vector3, target: Vector3) => target.set(6361, 0, 0),
+    toAtmosphereFrameKilometers: (_value: Vector3, target: Vector3) => target.set(6361, 0, 0),
   }
   const atmosphere = {
     light: new DirectionalLight(),
@@ -98,29 +98,32 @@ describe('SunShadowRegistry', () => {
   })
 })
 
-describe('Earth.sunShadows', () => {
-  const renderer = () => {
-    const contextNode = {
-      version: 0,
-      set needsUpdate(value: boolean) {
-        if (value) this.version++
-      },
-    }
-    // An initialised renderer, as far as background compilation goes: the earth draws the map only on one.
-    const _pipelines = { getForRender() {}, _releasePipeline() {}, _releaseProgram() {}, dispose() {} }
-    const backend = { destroyPipeline() {} }
-
-    return {
-      renderer: {
-        getSize: (target: { set(x: number, y: number): void }) => target.set(800, 600),
-        contextNode,
-        _pipelines,
-        backend,
-      } as unknown as WebGPURenderer,
-      contextNode,
-    }
+const renderer = () => {
+  const contextNode = {
+    version: 0,
+    get needsUpdate(): boolean {
+      return false
+    },
+    set needsUpdate(value: boolean) {
+      if (value) this.version++
+    },
   }
+  // An initialised renderer, as far as background compilation goes: the earth draws the map only on one.
+  const _pipelines = { getForRender() {}, _releasePipeline() {}, _releaseProgram() {}, dispose() {} }
+  const backend = { destroyPipeline() {} }
 
+  return {
+    renderer: {
+      getSize: (target: { set(x: number, y: number): void }) => target.set(800, 600),
+      contextNode,
+      _pipelines,
+      backend,
+    } as unknown as WebGPURenderer,
+    contextNode,
+  }
+}
+
+describe('Earth.sunShadows', () => {
   it('draws the registry into the atmosphere shadow map each update, and rebuilds no shader when a plugin registers or removes a shadow', () => {
     const earth = new Earth()
     const { atmosphere, update } = fakeAtmosphere()
