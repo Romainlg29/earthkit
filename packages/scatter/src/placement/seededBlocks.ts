@@ -1,18 +1,8 @@
 /**
  * Where objects stand, as pure functions of the position and a seed, so every terrain tile that covers a place puts the
- * same objects there, at any level of detail.
- *
- * The ground is cut into cells of `spacingMeters` along the meridians (a grid over longitude and latitude, each cell
- * the same angle on both axes). Each cell can hold one object, at a random point inside it. Cells are grouped into
- * blocks of 2 × 2, 4 × 4, 8 × 8…: a block of level L picks one of its four children at random (a child block, then
- * its child, down to one cell), so its chosen cell is also chosen by the block below it. A cell's `level` is the
- * highest block that chose it. About a quarter of the cells chosen at a level are chosen at the next, so keeping the
- * cells of level L or more keeps one in 4^L, spread like a jittered grid at that block size.
- *
- * That is what thins the objects with distance at a constant density on screen: an object of level L shows out to
- * `fullDensityDistanceMeters · 2^L`, so four times fewer objects show each time the distance doubles, while they cover
- * four times less of the screen. A coarse tile (far from the camera) walks only the blocks of a high level, so its
- * cost does not grow with its area.
+ * same objects there, at any level of detail: cells of `spacingMeters` grouped in blocks of 2 × 2, 4 × 4… that each
+ * choose one cell, so keeping the cells of level L or more keeps one in 4^L. How that thins objects with distance at a
+ * constant density on screen: the scatter skill, "How it works, in short".
  */
 
 /** Mean radius of the Earth, in metres: what turns `spacingMeters` into an angle. */
@@ -38,8 +28,8 @@ export interface ScatterCandidate {
  *
  * const hash = hashIntegers(12, -3, 1, 0)
  */
-export const hashIntegers = (a: number, b: number, c: number, d: number): number => {
-  let hash = Math.imul(a | 0, 0x9e3779b1) ^ Math.imul(b | 0, 0x85ebca77) ^ Math.imul(c | 0, 0xc2b2ae3d) ^ Math.imul(d | 0, 0x27d4eb2f)
+export const hashIntegers = (first: number, second: number, third: number, fourth: number): number => {
+  let hash = Math.imul(first | 0, 0x9e3779b1) ^ Math.imul(second | 0, 0x85ebca77) ^ Math.imul(third | 0, 0xc2b2ae3d) ^ Math.imul(fourth | 0, 0x27d4eb2f)
 
   hash ^= hash >>> 16
   hash = Math.imul(hash, 0x85ebca6b)
@@ -244,9 +234,9 @@ export const patchWeight = (longitudeRadians: number, latitudeRadians: number, c
 }
 
 const smoothstep = (edge0: number, edge1: number, value: number): number => {
-  const t = Math.min(1, Math.max(0, (value - edge0) / (edge1 - edge0)))
+  const amount = Math.min(1, Math.max(0, (value - edge0) / (edge1 - edge0)))
 
-  return t * t * (3 - 2 * t)
+  return amount * amount * (3 - 2 * amount)
 }
 
 /**
