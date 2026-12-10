@@ -24,7 +24,6 @@ import { useState } from 'react'
 
 const PRESETS: WeatherPreset[] = ['clear', 'fair', 'hazy', 'foggy', 'overcast', 'rain', 'snow', 'storm']
 
-/** One weather setting driving the clouds, the sea, the haze, the fog and the rain or snow together, over the coast of Brittany. */
 const Surface = () => (
   <>
     <Terrain>
@@ -45,6 +44,8 @@ const Surface = () => (
     </Imagery>
   </>
 )
+
+/** One weather setting driving the clouds, the sea, the haze, the fog and the rain or snow together, over the coast of Brittany. */
 
 export default function WeatherPresets() {
   const [preset, setPreset] = useState<WeatherPreset>('fair')
