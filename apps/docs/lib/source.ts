@@ -66,10 +66,17 @@ const sections = () =>
     walk(node.children)
     const pages = source.getPages().filter(page => urls.has(page.url))
 
-    pages.sort((a, b) => [...urls].indexOf(a.url) - [...urls].indexOf(b.url))
+    pages.sort((left, right) => [...urls].indexOf(left.url) - [...urls].indexOf(right.url))
 
     return [{ title: typeof node.name === 'string' ? node.name : (node.$id ?? ''), description: node.description, pages }]
   })
+
+/** A page's description after its title in the index, or nothing when it has none. */
+const descriptionSuffix = (description: string | null | undefined): string => {
+  if (description === undefined || description === null || description === '') return ''
+
+  return `: ${description}`
+}
 
 const isReference = (page: { slugs: string[] }) => page.slugs[1] === 'reference'
 
@@ -90,7 +97,7 @@ export const llmsIndex = () =>
       `## ${section.title}`,
       '',
       ...(typeof section.description === 'string' ? [section.description, ''] : []),
-      ...section.pages.map(page => `- [${page.data.title}](${absoluteUrl(page)})${page.data.description ? `: ${page.data.description}` : ''}`),
+      ...section.pages.map(page => `- [${page.data.title}](${absoluteUrl(page)})${descriptionSuffix(page.data.description)}`),
       '',
     ]),
   ].join('\n')

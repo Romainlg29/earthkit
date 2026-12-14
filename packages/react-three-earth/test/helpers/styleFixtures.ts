@@ -8,7 +8,7 @@ import type { StyleSpecification } from '../../src/vector/styleTypes.js'
 import { ImageryCompositor } from '../../src/tiles/imagery/ImageryCompositor.js'
 import { MapStyle, type SequencedStyleChange } from '../../src/vector/MapStyle.js'
 import type { MapStyleBackend } from '../../src/vector/MapStyleBackend.js'
-import { bucketKey, MapStyleOverlay } from '../../src/vector/MapStyleOverlay.js'
+import { bucketKey, MapStyleOverlay, type RegionContents } from '../../src/vector/MapStyleOverlay.js'
 import { MapStyleProcessor } from '../../src/vector/worker/MapStyleProcessor.js'
 import { type StyleDocumentLayer } from '../../src/vector/worker/styleDocument.js'
 import type { FeatureStateChange, StyleCommand, TileBucket, TileRequest } from '../../src/vector/worker/types.js'
@@ -170,7 +170,7 @@ export class StyleTestOverlay extends MapStyleOverlay {
           missingImages: [],
           featureStateKeys: hot ? ['hot'] : [],
           rebuildFeatureKeys: wide ? ['wide'] : [],
-          featureStateVersion: this.featureStateVersion,
+          featureStateVersion: this.featureStates.version,
           byteLength: 1,
         })
       },
@@ -191,8 +191,8 @@ export class StyleTestOverlay extends MapStyleOverlay {
 
     this.backend = backend
     this.summary = summary
-    this.snapshotSequence = 0
-    this.unsubscribe = style.subscribe(this.receiveStyleChanges)
+    this.sync.snapshotTaken(0)
+    this.detachStyle.push(style.subscribe(changes => this.sync.receive(changes)))
   }
 
   async settle(): Promise<void> {
@@ -204,7 +204,7 @@ export class StyleTestOverlay extends MapStyleOverlay {
     }
   }
 
-  protected override drawRegion(_renderer: WebGPURenderer, _compositor: ImageryCompositor, _output: RenderTarget, range: readonly number[]): void {
+  protected override drawRegion(_renderer: WebGPURenderer, _compositor: ImageryCompositor, _output: RenderTarget, { range }: RegionContents): void {
     this.drawnRegions.push(range.join('_'))
   }
 }

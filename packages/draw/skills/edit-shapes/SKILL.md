@@ -16,6 +16,13 @@ metadata:
   library_version: '0.0.0'
 sources:
   - 'Romainlg29/earthkit:packages/draw/src/modes/SelectMode.ts'
+  - 'Romainlg29/earthkit:packages/draw/src/modes/select/SelectState.ts'
+  - 'Romainlg29/earthkit:packages/draw/src/modes/select/SelectElementModel.ts'
+  - 'Romainlg29/earthkit:packages/draw/src/modes/select/SelectElementEditing.ts'
+  - 'Romainlg29/earthkit:packages/draw/src/modes/select/SelectArrows.ts'
+  - 'Romainlg29/earthkit:packages/draw/src/modes/select/SelectPointer.ts'
+  - 'Romainlg29/earthkit:packages/draw/src/modes/select/SelectOverlay.ts'
+  - 'Romainlg29/earthkit:packages/draw/src/modes/select/selectKeys.ts'
   - 'Romainlg29/earthkit:packages/draw/src/meshEditing.ts'
   - 'Romainlg29/earthkit:packages/draw/src/mesh.ts'
   - 'Romainlg29/earthkit:packages/draw/src/editing.ts'
@@ -195,7 +202,7 @@ draw.addFeatures([{ ...box, geometry: meshFromIndexed(wider) }])
 ```
 
 `moveVertices(feature, paths, from, to)` moves several vertices of a line or polygon by one step, keeping altitudes.
-`offsetVertices(feature, paths, [east, north, up], frame, groundHeightMeters)` moves them by metres in a `LocalFrame`,
+`offsetVertices(feature, paths, [east, north, up], { frame, groundHeightMeters })` moves them by metres in a `LocalFrame`,
 giving the feature altitudes when `up` is not 0.
 `meshFaceVertices`, `meshFaceArea` and `meshFaceTriangles` read a face.
 

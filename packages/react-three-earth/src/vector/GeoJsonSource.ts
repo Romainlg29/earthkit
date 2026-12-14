@@ -67,8 +67,8 @@ const OPTION_NAMES = [
   'filter',
 ] as const satisfies ReadonlyArray<keyof GeoJsonSourceOptions>
 
-const same = (a: unknown, b: unknown): boolean => {
-  return a === b || JSON.stringify(a) === JSON.stringify(b)
+const same = (left: unknown, right: unknown): boolean => {
+  return left === right || JSON.stringify(left) === JSON.stringify(right)
 }
 
 /**

@@ -20,7 +20,7 @@ const Page = async (props: PageProps<'/docs/[[...slug]]'>) => {
 
   const start = slug.length === 1 ? STARTS[slug[0]!] : undefined
 
-  if (start) redirect(start)
+  if (start !== undefined) redirect(start)
 
   const page = source.getPage(slug)
 
@@ -28,6 +28,8 @@ const Page = async (props: PageProps<'/docs/[[...slug]]'>) => {
 
   const MDX = page.data.body
   const markdown = pageMarkdown(page).url
+  // `a` is MDX's anchor component: a computed key, as the name is too short for the lint rule
+  const components = getMDXComponents({ ['a']: createRelativeLink(source, page) })
 
   return (
     <DocsPage toc={page.data.toc} full={page.data.full}>
@@ -38,7 +40,7 @@ const Page = async (props: PageProps<'/docs/[[...slug]]'>) => {
         <ViewOptionsPopover markdownUrl={markdown} githubUrl={`${repository}/blob/master/apps/docs/content/docs/${page.path}`} />
       </div>
       <DocsBody>
-        <MDX components={getMDXComponents({ a: createRelativeLink(source, page) })} />
+        <MDX components={components} />
       </DocsBody>
     </DocsPage>
   )

@@ -14,6 +14,8 @@ metadata:
   library_version: '0.0.0'
 sources:
   - 'Romainlg29/earthkit:packages/draw/src/Draw.ts'
+  - 'Romainlg29/earthkit:packages/draw/src/drawSource.ts'
+  - 'Romainlg29/earthkit:packages/draw/src/drawRendering.ts'
   - 'Romainlg29/earthkit:packages/draw/src/modes/SelectMode.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/GeoJsonSource.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/geoJsonSource.ts'

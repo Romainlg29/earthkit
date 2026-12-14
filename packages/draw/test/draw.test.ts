@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { Draw } from '../src/Draw.js'
 import { FeatureStore } from '../src/FeatureStore.js'
-import { DrawMode, StaticMode } from '../src/modes/DrawMode.js'
+import { DrawMode, type DrawModeContext, StaticMode } from '../src/modes/DrawMode.js'
 import type { DrawFeature } from '../src/types.js'
 
 const point = (id: string, longitude = 0): DrawFeature => ({ type: 'Feature', id, properties: {}, geometry: { type: 'Point', coordinates: [longitude, 0] } })
@@ -81,6 +81,25 @@ describe('Draw', () => {
       ['7', {}],
       ['made', {}],
     ])
+  })
+
+  it('hands modes a context whose members work detached from it', () => {
+    const draw = new Draw({ createId: () => 'made', features: [point('a'), point('b')] })
+    const context = (draw as unknown as { modeContext: DrawModeContext }).modeContext
+    const depthAtHeight = context.depthAtHeight!
+    const viewVersion = context.viewVersion!
+    const { store, createId, project, remove } = context
+
+    // Not installed: no overlay to read, so null rather than a TypeError on `this`.
+    expect(depthAtHeight([1, 2], 100)).toBeNull()
+    expect(project([1, 2])).toBeNull()
+    expect(createId()).toBe('made')
+    expect(typeof viewVersion()).toBe('number')
+    expect(store).toBe(draw.store)
+    expect(Object.keys(context)).toContain('store')
+    remove(['a'])
+    expect(draw.getFeatures().features.map(feature => feature.id)).toEqual(['b'])
+    expect(() => context.earth).toThrow(/not installed/)
   })
 })
 

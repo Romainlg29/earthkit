@@ -97,6 +97,18 @@ export const needsClusters = (text: string): boolean => {
   return false
 }
 
+const substituteGraphemes = (piece: string, graphemeSegmenter: Intl.Segmenter, registry: ClusterRegistry): string => {
+  let result = ''
+
+  for (const { segment } of graphemeSegmenter.segment(piece)) {
+    const codePoint = isComplexScriptCodePoint(segment.codePointAt(0)!) ? registry.codePointFor(segment) : null
+
+    result += codePoint === null ? segment : String.fromCodePoint(codePoint)
+  }
+
+  return result
+}
+
 /**
  * Replaces each grapheme cluster of a complex script with the code point standing for it, and puts a zero-width
  * space between the words of scripts written without spaces, where lines may wrap. Other text is unchanged.
@@ -121,11 +133,7 @@ export const substituteClusters = (text: string, registry: ClusterRegistry = clu
     if (previousUnspaced && pieceUnspaced) result += ZERO_WIDTH_SPACE
 
     previousUnspaced = pieceUnspaced
-    for (const { segment } of graphemeSegmenter.segment(piece)) {
-      const codePoint = isComplexScriptCodePoint(segment.codePointAt(0)!) ? registry.codePointFor(segment) : null
-
-      result += codePoint === null ? segment : String.fromCodePoint(codePoint)
-    }
+    result += substituteGraphemes(piece, graphemeSegmenter, registry)
   }
 
   return result
