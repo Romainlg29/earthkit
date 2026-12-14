@@ -323,7 +323,7 @@ export class RasterLayerRenderer {
 
     // 1. Elevations on the grid, with a one-texel border, from the DEM tiles (ring included).
     const elevationTarget = this.getElevationTarget(size)
-    const camera = this.setElevationView(region.range, grid, size)
+    const camera = this.prepareElevationScene(region.range, grid, size)
 
     for (const tile of elevationTiles) {
       if (tile.raster.kind !== 'dem') continue
@@ -372,8 +372,8 @@ export class RasterLayerRenderer {
     return { texture: field.texture, mapping, size }
   }
 
-  /** Frames the elevation grid (with its one-texel border) in the elevation camera, over a "no data" quad. */
-  protected setElevationView(range: readonly number[], grid: ReturnType<typeof elevationFieldGrid>, size: number): OrthographicCamera {
+  /** Frames the elevation grid (with its one-texel border) in the elevation camera, and adds the "no data" quad under it to the elevation scene. */
+  protected prepareElevationScene(range: readonly number[], grid: ReturnType<typeof elevationFieldGrid>, size: number): OrthographicCamera {
     const [minimumX = 0, minimumY = 0, maximumX = 0, maximumY = 0] = range
     const width = maximumX - minimumX
     const height = maximumY - minimumY

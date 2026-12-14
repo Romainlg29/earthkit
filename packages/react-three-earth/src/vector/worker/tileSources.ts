@@ -261,9 +261,9 @@ export class PMTilesFetcher implements VectorTileFetcher {
 
   /** `raster`: the archive must hold images (PNG, JPEG, WebP or AVIF) instead of vector tiles. */
   static async create(url: string, context: FetcherContext, readAttribution = false, raster = false): Promise<PMTilesFetcher> {
-    // Once invalidated, range requests skip the HTTP cache's freshness. pmtiles does not cache the JSON metadata, which
-    // the first read (offset 0, 16 KiB) almost always holds: later ranges inside it are answered from those bytes
-    // (`firstBytes`, forgotten by `invalidate`) instead of the network.
+    // Once invalidated, the archive may have been replaced: range requests skip the HTTP cache's freshness. pmtiles caches
+    // the header and directories, not the JSON metadata, which the first read (offset 0, 16 KiB) almost always holds:
+    // later ranges inside it are answered from those bytes (`firstBytes`, forgotten by `invalidate`), not the network.
     const options: PMTilesFetcherState = { revalidate: false, firstBytes: undefined, generation: 0 }
     const archive = new PMTiles({
       getKey: () => url,

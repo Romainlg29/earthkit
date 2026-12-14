@@ -1519,7 +1519,8 @@ export class ScreenSymbols {
       }
 
       // The ray ends on the terrain the reads see now (the label's height may come from a coarser, sagging tile). No
-      // terrain under the label: undecided, it keeps its last answer (a ray from under the ground would hide it).
+      // terrain under the label: undecided, it keeps its last answer (its height may be a clamped read, and a ray from
+      // under the ground would hide it).
       const ground = sample!(tile.longitudes[index]!, tile.latitudes[index]!)
 
       if (ground === null) return true

@@ -426,7 +426,7 @@ export class ShapeBuilder {
     return along
   }
 
-  /** The band's two vertices at the stroke's `index`th point, along (directionX, directionY), joined to the pair before. */
+  /** The band's two vertices at `point`, along (directionX, directionY), joined to the pair before when `connect`. */
   protected addBandPair(point: Point, directionX: number, directionY: number, connect: boolean): void {
     const { left, right } = this.band
     const stroke = this.stroke

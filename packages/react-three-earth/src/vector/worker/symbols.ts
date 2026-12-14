@@ -76,6 +76,24 @@ export interface ScreenLabel {
 /** The colours of a quad: a label's text or its icon. */
 type QuadPaint = Pick<ScreenLabelIcon, 'color' | 'haloColor' | 'haloWidthPixels'>
 
+/** Where a quad goes: its label, its glyph (−1 for none, or an icon kind), and its rectangle in pixels of its atlas. */
+interface QuadPlacement {
+  labelIndex: number
+  glyphIndex: number
+  left: number
+  top: number
+  right: number
+  bottom: number
+}
+
+/** Points a quad at a rectangle of its atlas, with `border` pixels around it (a glyph's SDF buffer). */
+const setQuadRectangle = (quad: QuadPlacement, { x, y, width, height }: { x: number; y: number; width: number; height: number }, border: number): void => {
+  quad.left = x
+  quad.top = y
+  quad.right = x + width + border * 2
+  quad.bottom = y + height + border * 2
+}
+
 /**
  * Accumulates the labels of one tile that face the viewer. Glyph corners are in pixels of a 24 px font around the
  * label's anchor (y down, as on the screen), so the main thread scales them by the size it interpolates for the
@@ -116,8 +134,8 @@ export class SymbolBuilder {
   protected readonly indices = new Growable(size => new Uint32Array(size))
   /** Scratch: the box of the line label being added. */
   protected readonly lineLabelBox: Box = { minimumX: 0, minimumY: 0, maximumX: 0, maximumY: 0 }
-  /** Scratch: the atlas pixels of the quad being added. */
-  protected readonly atlasRectangle = { left: 0, top: 0, right: 0, bottom: 0 }
+  /** Reused for each quad added, passed to `addQuad`. */
+  protected readonly quad: QuadPlacement = { labelIndex: 0, glyphIndex: 0, left: 0, top: 0, right: 0, bottom: 0 }
 
   get labelCount(): number {
     return this.keys.length
@@ -154,14 +172,17 @@ export class SymbolBuilder {
     this.glyphStarts.push(0)
     this.glyphCounts.push(0)
     // The icon first: drawn under its text.
-    if (icon !== undefined) {
-      const { x, y, width, height } = icon.rectangle
+    const quad = this.quad
 
-      this.setAtlasRectangle(x, y, x + width, y + height)
-      this.addQuad(labelIndex, icon.sdf ? SDF_ICON_GLYPH_INDEX : ICON_GLYPH_INDEX, icon.corners, icon)
+    quad.labelIndex = labelIndex
+    if (icon !== undefined) {
+      quad.glyphIndex = icon.sdf ? SDF_ICON_GLYPH_INDEX : ICON_GLYPH_INDEX
+      setQuadRectangle(quad, icon.rectangle, 0)
+      this.addQuad(quad, icon.corners, icon)
     }
 
-    for (const { corners, glyph } of quads) this.addGlyphQuad(label, -1, glyph, corners)
+    quad.glyphIndex = -1
+    for (const { corners, glyph } of quads) this.addGlyphQuad(quad, glyph, corners, label)
   }
 
   /**
@@ -175,6 +196,7 @@ export class SymbolBuilder {
 
     const middle = (shaped.left + shaped.right) / 2
     const box = this.lineLabelBox
+    const quad = this.quad
 
     box.minimumX = shaped.left - middle
     box.minimumY = shaped.top
@@ -196,8 +218,9 @@ export class SymbolBuilder {
 
     this.glyphStarts.push(this.glyphOffsets.length)
     this.glyphCounts.push(shaped.glyphs.length)
+    quad.labelIndex = this.keys.length - 1
     for (const { glyph, x, y, scale, centerX } of shaped.glyphs) {
-      const glyphIndex = this.glyphOffsets.length
+      quad.glyphIndex = this.glyphOffsets.length
       const width = (glyph.width + GLYPH_BUFFER * 2) * scale
       const height = (glyph.height + GLYPH_BUFFER * 2) * scale
 
@@ -206,12 +229,14 @@ export class SymbolBuilder {
       this.glyphHalfWidths.push1(Math.max((glyph.advance * scale) / 2, 1))
       const left = x - centerX
 
-      this.addGlyphQuad(label, glyphIndex, glyph, [
+      const corners = [
         { x: left, y },
         { x: left + width, y },
         { x: left + width, y: y + height },
         { x: left, y: y + height },
-      ])
+      ]
+
+      this.addGlyphQuad(quad, glyph, corners, label)
     }
   }
 
@@ -235,27 +260,16 @@ export class SymbolBuilder {
     for (const shift of shifts) this.anchorShifts.push(shift)
   }
 
-  /** A glyph quad of the label added last (by `addLabelData`). */
-  protected addGlyphQuad(label: ScreenLabel, glyphIndex: number, glyph: AtlasGlyph, corners: readonly Point[]): void {
-    const labelIndex = this.keys.length - 1
-
-    this.setAtlasRectangle(glyph.x, glyph.y, glyph.x + (glyph.width + GLYPH_BUFFER * 2), glyph.y + (glyph.height + GLYPH_BUFFER * 2))
-    this.addQuad(labelIndex, glyphIndex, corners, label)
+  /** A glyph's quad for `quad`'s label and glyph slot, over the glyph's bitmap with its SDF buffer. */
+  protected addGlyphQuad(quad: QuadPlacement, glyph: AtlasGlyph, corners: readonly Point[], paint: QuadPaint): void {
+    setQuadRectangle(quad, glyph, GLYPH_BUFFER)
+    this.addQuad(quad, corners, paint)
   }
 
-  protected setAtlasRectangle(left: number, top: number, right: number, bottom: number): void {
-    const rectangle = this.atlasRectangle
-
-    rectangle.left = left
-    rectangle.top = top
-    rectangle.right = right
-    rectangle.bottom = bottom
-  }
-
-  /** One quad: corners in the label's units, and its rectangle in pixels of its atlas (`setAtlasRectangle` first). */
-  protected addQuad(labelIndex: number, glyphIndex: number, corners: readonly Point[], paint: QuadPaint): void {
+  /** One quad: corners in the label's units, at `quad`'s label, glyph slot and atlas rectangle. */
+  protected addQuad(quad: QuadPlacement, corners: readonly Point[], paint: QuadPaint): void {
     const firstVertex = this.labelIndices.length
-    const { left, top, right, bottom } = this.atlasRectangle
+    const { labelIndex, glyphIndex, left, top, right, bottom } = quad
     const [red, green, blue, alpha] = paint.color
     const [haloRed, haloGreen, haloBlue, haloAlpha] = paint.haloColor
     const haloWidthPixels = paint.haloWidthPixels

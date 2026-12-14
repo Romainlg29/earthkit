@@ -19,13 +19,23 @@ sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/sources.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/sources.tsx'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/MapStyleOverlay.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/mapStyleOverlaySupport.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/overlay/MapStyleSync.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/overlay/StyleImageRegistry.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/overlay/RegionTextures.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/overlay/startMapStyleBackend.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/MapStyle.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/mapStyleChangeStream.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/mapStyleTypes.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/styleRequests.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/styleDocumentHelpers.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/symbols/ScreenSymbols.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/StyleLayer.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/GeoJsonSource.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/GeoJsonSource.tsx'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/geoJsonSource.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/geoJsonData.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/geoJsonTiles.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/styleLayers.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/rectangles.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/sprites.ts'
@@ -132,15 +142,12 @@ export function NightMode({ night }: { night: boolean }) {
 }
 ```
 
-- Layers: `setPaintProperty`, `setLayoutProperty`, `setFilter` (`null` removes it), `setLayerZoomRange(id,
-  minimumZoom, maximumZoom)`, `setLayerVisibility(id, visible)`, `addLayer(layer, beforeId?)`,
+- Layers: `setPaintProperty`, `setLayoutProperty`, `setFilter` (`null` removes it), `setLayerZoomRange(id, minimumZoom, maximumZoom)`, `setLayerVisibility(id, visible)`, `addLayer(layer, beforeId?)`,
   `removeLayer`, `moveLayer(id, beforeId?)`. Sources: `addSource(id, source)`, `removeSource` (remove its
   layers first). Reading: `getStyle()` (a copy; GeoJSON `data` is kept by reference), `getLayer`, `getLayerIds`, `getSource`, `getPaintProperty`,
   `getLayoutProperty`, `getFilter`.
-- A wrong id throws an error that says what to do. An expression that does not compile skips the layer and
-  fires `error`.
-- Calls made before the style loaded are kept and applied once it has. Calls in the same task are sent to the
-  worker as one batch.
+- A wrong id throws an error that says what to do. An expression that does not compile skips the layer and fires `error`.
+- Calls made before the style loaded are kept and applied once it has. Calls in the same task are sent to the worker as one batch.
 - Events: `source.addEventListener('styledata' | 'sourcedata' | 'error', listener)`.
 
 ### Replace the style: `setStyle` (diffed)
@@ -178,8 +185,7 @@ export function Highlights({ selectedClass }: { selectedClass: string }) {
 }
 ```
 
-- Prop changes send only what changed (`setPaintProperty`, `setFilter`, `moveLayer`…). A new `type`,
-  `source` or `sourceLayer` replaces the layer where it is. Zoom props are `minimumZoom` / `maximumZoom`.
+- Prop changes send only what changed (`setPaintProperty`, `setFilter`, `moveLayer`…). A new `type`, `source` or `sourceLayer` replaces the layer where it is. Zoom props are `minimumZoom` / `maximumZoom`.
 - `<StyleLayer>` layers survive `setStyle` and a new `style` prop. Props are a union on `type`: `paint`, `layout` and `filter` take the MapLibre style-spec's names and values (`StyleLayerPaint<'fill'>`, `StyleFilter`), and a style document is a `StyleSpecification`. A plugin's layer type is a generic argument: `<StyleLayer<'striped-fill'> type="striped-fill" … />`.
 - Vanilla: `new StyleLayer(options).addTo(source)`, then `layer.update(options)` and `layer.remove()`.
 
@@ -210,16 +216,12 @@ export function Stations({ stations, route }: { stations: FeatureCollection; rou
 }
 ```
 
-- `data` is GeoJSON or a URL (the app's; fetched through `transformRequest` and protocols). A **new object** is sent
-  with `setData`; keep it memoised and never mutate it after passing it. Only the regions where the old or the new
+- `data` is GeoJSON or a URL (the app's; fetched through `transformRequest` and protocols). A **new object** is sent with `setData`; keep it memoised and never mutate it after passing it. Only the regions where the old or the new
   data lie are redrawn. Other prop changes (`cluster`, `filter`…) cut the tiles again.
-- Options are MapLibre's with units: `maximumZoom` (18), `bufferPixels` (128), `tolerancePixels` (0.375),
-  `cluster`, `clusterRadiusPixels` (50), `clusterMaximumZoom`, `clusterMinimumPoints` (2), `clusterProperties`,
+- Options are MapLibre's with units: `maximumZoom` (18), `bufferPixels` (128), `tolerancePixels` (0.375), `cluster`, `clusterRadiusPixels` (50), `clusterMaximumZoom`, `clusterMinimumPoints` (2), `clusterProperties`,
   `lineMetrics`, `generateId`, `promoteId`, `filter`, `attribution`.
-- Clusters carry `cluster: true`, `cluster_id`, `point_count` and `point_count_abbreviated`. Only points cluster;
-  lines and polygons of a clustered source are dropped, as in MapLibre: use a second source for them.
-- A `geojson` source written in the style itself works the same; a `<GeoJsonSource>` of the same id replaces it
-  (its layers keep reading it) and survives `setStyle`.
+- Clusters carry `cluster: true`, `cluster_id`, `point_count` and `point_count_abbreviated`. Only points cluster; lines and polygons of a clustered source are dropped, as in MapLibre: use a second source for them.
+- A `geojson` source written in the style itself works the same; a `<GeoJsonSource>` of the same id replaces it (its layers keep reading it) and survives `setStyle`.
 
 Change a few features by id without sending everything (moving vehicles), and ask about clusters, on the ref or
 the vanilla class:
@@ -276,18 +278,14 @@ export function HoveredBuilding({ hoveredId }: { hoveredId: number | null }) {
 }
 ```
 
-- `setFeatureState` merges into the feature's state; `removeFeatureState(feature, key?)` removes a key, the
-  feature's state, or every state of a source layer (no `id`); `getFeatureState(feature)` reads it.
-- Ids: the tile's feature id, compared as strings. Tiles without ids need `promoteId` on the source:
-  `{ type: 'vector', url, promoteId: 'osm_id' }` or per source layer `{ building: 'osm_id' }`.
-- Fast path: colour and opacity of fills, lines and circles (`fill-color`, `line-opacity`,
-  `circle-stroke-color`…) read the state from a colour table on the GPU, so a change only redraws the
+- `setFeatureState` merges into the feature's state; `removeFeatureState(feature, key?)` removes a key, the feature's state, or every state of a source layer (no `id`); `getFeatureState(feature)` reads it.
+- Ids: the tile's feature id, compared as strings. Tiles without ids need `promoteId` on the source: `{ type: 'vector', url, promoteId: 'osm_id' }` or per source layer `{ building: 'osm_id' }`.
+- Fast path: colour and opacity of fills, lines and circles (`fill-color`, `line-opacity`, `circle-stroke-color`…) read the state from a colour table on the GPU, so a change only redraws the
   textures holding the feature. Other state-dependent paint (`line-width`, `circle-radius`, text colours)
   processes the feature's tiles again: correct, but slower. Prefer colour for hover.
 - A transparent colour that turns visible with state is still drawn (as with MapLibre).
 - Feature-state works in paint properties only, as in MapLibre.
-- To find the feature under the pointer, or to set hover state from pointer moves, see
-  `query-features-and-layer-events` (`earth.queryRenderedFeatures`, `<StyleLayer hoverState>`).
+- To find the feature under the pointer, or to set hover state from pointer moves, see `query-features-and-layer-events` (`earth.queryRenderedFeatures`, `<StyleLayer hoverState>`).
 
 ### App state in filters and layout: `global-state`
 
@@ -319,13 +317,9 @@ export function SignedTiles({ token }: { token: string }) {
 }
 ```
 
-- `kind` is `'Style'`, `'Source'` (TileJSON), `'Tile'`, `'Glyphs'`, `'SpriteJSON'` or `'SpriteImage'`. Return
-  `{ url?, headers? }` or nothing. The latest function is called: an inline arrow reloads nothing (so does `createWorker`, `onStyleImageMissing`).
-- With `transformRequest`, the worker asks the main thread about each request (a short round trip per tile);
-  for fixed headers, `requestHeaders` costs nothing.
-- `protocols={{ offline: loader }}` or `source.addProtocol('offline', loader)` serves `offline://…` URLs:
-  `loader({ url, kind, headers, signal })` returns the bytes (`ArrayBuffer` or `Uint8Array`), or `null` for
-  a missing tile. `pmtiles://` is built in.
+- `kind` is `'Style'`, `'Source'` (TileJSON), `'Tile'`, `'Glyphs'`, `'SpriteJSON'` or `'SpriteImage'`. Return `{ url?, headers? }` or nothing. The latest function is called: an inline arrow reloads nothing (so does `createWorker`, `onStyleImageMissing`).
+- With `transformRequest`, the worker asks the main thread about each request (a short round trip per tile); for fixed headers, `requestHeaders` costs nothing.
+- `protocols={{ offline: loader }}` or `source.addProtocol('offline', loader)` serves `offline://…` URLs: `loader({ url, kind, headers, signal })` returns the bytes (`ArrayBuffer` or `Uint8Array`), or `null` for a missing tile. `pmtiles://` is built in.
 
 ### Redraw after tile data changed: `invalidate(bounds)`
 
@@ -352,21 +346,15 @@ export function LiveMap({ changes }: { changes: EventTarget }) {
 }
 ```
 
-- No argument redraws everything. Bounds are `GeographicBounds` (`westDegrees`, `southDegrees`,
-  `eastDegrees`, `northDegrees`); `westDegrees > eastDegrees` crosses the antimeridian.
-- Cached tiles in the bounds are fetched and processed again; textures that draw them redraw, including
-  neighbours whose labels reach in. Other tiles and textures are untouched. For tiles fetched recently
+- No argument redraws everything. Bounds are `GeographicBounds` (`westDegrees`, `southDegrees`, `eastDegrees`, `northDegrees`); `westDegrees > eastDegrees` crosses the antimeridian.
+- Cached tiles in the bounds are fetched and processed again; textures that draw them redraw, including neighbours whose labels reach in. Other tiles and textures are untouched. For tiles fetched recently
   (the last 4096), the next request uses `cache: 'no-cache'`, once, so the browser's HTTP cache revalidates them (a 304 when unchanged) instead
   of returning the old copy.
-- PMTiles: any `invalidate` also reads the archive's header and directories again, so a replaced
-  `.pmtiles` file is read at its new offsets; its range requests revalidate with the server from then on.
+- PMTiles: any `invalidate` also reads the archive's header and directories again, so a replaced `.pmtiles` file is read at its new offsets; its range requests revalidate with the server from then on.
   Call `invalidate()` with no bounds after replacing the whole archive.
-- No flicker: each texture keeps its old content until the new one is drawn over it in one pass. Textures
-  still loading when you call it finish, then redraw.
-- Calls within a frame are coalesced. Redraws share the imagery composition budget, after the first
-  textures of visible tiles and before preloads.
-- `earth.inspect().terrain.imageryRecompositionsPending` counts textures still to redraw;
-  `source.recompositionsPending` counts them for one source.
+- No flicker: each texture keeps its old content until the new one is drawn over it in one pass. Textures still loading when you call it finish, then redraw.
+- Calls within a frame are coalesced. Redraws share the imagery composition budget, after the first textures of visible tiles and before preloads.
+- `earth.inspect().terrain.imageryRecompositionsPending` counts textures still to redraw; `source.recompositionsPending` counts them for one source.
 
 Vanilla: keep the `MapStyleSource` you passed to `new Imagery` and call `source.invalidate(bounds)`.
 
@@ -406,17 +394,12 @@ export function PatternedMap() {
 }
 ```
 
-- `addImage(id, image, { pixelRatio, sdf, stretchX, stretchY, content })` takes raw pixels
-  (`{ width, height, data }`), `ImageData`, an `ImageBitmap`, a canvas or a loaded `<img>` (`await
+- `addImage(id, image, { pixelRatio, sdf, stretchX, stretchY, content })` takes raw pixels (`{ width, height, data }`), `ImageData`, an `ImageBitmap`, a canvas or a loaded `<img>` (`await
   image.decode()` first). An existing id throws: use `updateImage`. A runtime image hides a sprite image of
   the same id; `removeImage` uncovers it again. `hasImage(id)` covers both.
-- `updateImage(id, image)` at the same size only rewrites the atlas pixels and redraws the textures that
-  use it (no re-tessellation), so it is cheap enough to animate a few times a second. Another size
-  re-tessellates those tiles.
-- Only textures whose tiles use the image redraw; a background pattern redraws everything. A
-  `background-pattern` draws over the `background-color` layer below it.
-- Patterns follow MapLibre: `pixelRatio` image pixels per map pixel, aligned across tiles; a line pattern
-  is scaled so its height spans the line's width and repeats along the line; a patterned fill has no
+- `updateImage(id, image)` at the same size only rewrites the atlas pixels and redraws the textures that use it (no re-tessellation), so it is cheap enough to animate a few times a second. Another size re-tessellates those tiles.
+- Only textures whose tiles use the image redraw; a background pattern redraws everything. A `background-pattern` draws over the `background-color` layer below it.
+- Patterns follow MapLibre: `pixelRatio` image pixels per map pixel, aligned across tiles; a line pattern is scaled so its height spans the line's width and repeats along the line; a patterned fill has no
   outline; dashes do not combine with `line-pattern`; a missing image draws nothing (and calls
   `onStyleImageMissing` once per id until it is added).
 - Vanilla: `new MapStyleSource({ url, onStyleImageMissing })`, then `source.addImage(…)`.
@@ -490,10 +473,8 @@ turn with the map, so `*-translate-anchor: 'viewport'` is drawn as `'map'` (warn
 
 ## Completion
 
-- `earth.inspect().imageryLayers` counts the `<Imagery>` holding the style; `imageryCompositionsPending`
-  returns to 0 once the view is drawn.
-- After `invalidate` or a style change, `imageryRecompositionsPending` is above 0, then returns to 0 with the
-  new content shown.
+- `earth.inspect().imageryLayers` counts the `<Imagery>` holding the style; `imageryCompositionsPending` returns to 0 once the view is drawn.
+- After `invalidate` or a style change, `imageryRecompositionsPending` is above 0, then returns to 0 with the new content shown.
 - `source.getStyle()` shows the change; `source.getFeatureState(feature)` returns what was set.
 - The console shows no `MapStyleSource:` error; a warning lists skipped layers, if any. A sprite that cannot load warns once, naming its URL.
 - `source.hasImage('name')` is true for sprite images once the style has loaded.

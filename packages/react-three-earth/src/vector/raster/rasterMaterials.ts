@@ -415,27 +415,27 @@ export const createSlopeMaterial = () => {
     const north = sample(0, -1)
     const northEast = sample(1, -1)
     const west = sample(-1, 0)
-    const eastNeighbour = sample(1, 0)
+    const east = sample(1, 0)
     const southWest = sample(-1, 1)
-    const southNeighbour = sample(0, 1)
+    const south = sample(0, 1)
     const southEast = sample(1, 1)
     // Normalised Web Mercator y from the top of the texel's row: cos(latitude) = 1 / cosh(π (1 − 2 t)).
     const row = texel.y.sub(0.5)
     const fromTop = top.add(row.mul(step))
     const groundStep = meters.div(cosh(float(Math.PI).mul(float(1).sub(fromTop.mul(2)))))
-    const east = northEast
-      .add(eastNeighbour.mul(2))
+    const eastSlope = northEast
+      .add(east.mul(2))
       .add(southEast)
       .sub(northWest.add(west.mul(2)).add(southWest))
       .div(groundStep.mul(8))
-    const south = southWest
-      .add(southNeighbour.mul(2))
+    const southSlope = southWest
+      .add(south.mul(2))
       .add(southEast)
       .sub(northWest.add(north.mul(2)).add(northEast))
       .div(groundStep.mul(8))
     const covered = select(center.lessThan(NO_DATA_THRESHOLD), float(0), float(1))
 
-    return vec4(east.mul(covered), south.mul(covered), center.mul(covered), covered)
+    return vec4(eastSlope.mul(covered), southSlope.mul(covered), center.mul(covered), covered)
   })()
 
   return { material, elevationGrid, size, top, step, meters }
