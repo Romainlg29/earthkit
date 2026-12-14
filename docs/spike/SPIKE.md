@@ -1924,3 +1924,47 @@ water's surface: a raster DEM's sea (all at sea level, its seafloor drawn or fla
 the geoid, a lake. The level is then spread to every texel without one (water near the coasts, and the land beside
 them) in passes of doubling steps: each takes the lowest level found at the step, so the nearest flat water wins, out
 to 63 texels (`createLevelKernels` in `packages/water/src/waves/depthCacheKernels.ts`).
+
+### WaveMesh: the surf
+
+`surfCourse`: Where the surf's crests lie and which way they run at a point of the plane. Refracted (`refraction`, once solved over
+the point): the swell's phase from offshore, its crests bent towards the shallows, round headlands and into bays, and
+faded where no ray reaches (behind an island). Else, as a fallback, a train running straight at the nearest shore,
+its phase following a beach's slope from it (`surfPhase`) so its crests keep their spacing. The two hand over by
+height, never by phase: `reach` dips to 0 where the refraction's `presence` crosses one half (near its square's edge,
+and through the crossfade when a solve is published). The phase falls along the way the waves run (`towards`):
+crests are where `phase + ω t` is a whole number of turns.
+
+`surfAt`: The surf at a point of the plane: a train of waves coming in along `surfCourse` (refracted from offshore, or running
+straight at the nearest shore before a solve), shortening and steepening over the shallows (Eckart's dispersion and the shoaling of their
+energy flux), leaning forward, then breaking where they would stand taller than `WAVE_BREAKING_DEPTH_RATIO` of the
+depth, beyond which they shrink with it. It fades in where the water is shallower than half its wavelength (where
+waves start to feel the bottom), out where the vertices lie too far apart to draw it (`spacingMeters`) and behind
+land no ray of it reaches. Its height and breaking follow the depth itself.
+
+### WaveMesh: rings around the camera
+
+The sea's surface near the camera as geometry, moved by the waves: rings of cells around a point ahead of the camera
+along its view (`lookAhead`, so the detail lies where it looks rather than under and behind it), each twice the
+size of the one inside it (geometry clipmaps, Losasso & Hoppe 2004, as ocean renderers such as Crest lay them), so the
+detail per pixel is about even from the camera's feet to the mesh's edge. Each ring snaps to its own cells as the
+camera moves, so its vertices sample the waves at fixed places and never swim; the outer part of each ring morphs its
+odd vertices onto the next ring's grid, so rings meet without cracks or pops. The innermost cell scales with the
+camera's height (about a 96th of it, a power of two, from `WAVE_MESH_MINIMUM_CELL_METERS`, 1.6 cm, so right at the
+water the short chop becomes geometry). Vertices move by the GPU's displacement (height and the choppy waves'
+pull towards the crests); the fragments shade from the slopes, sampled per pixel. The outer ring flattens to the plane,
+where the terrain's sea takes over (`coverage`), with the Earth's curvature applied, so the two meet seamlessly.
+
+Only the blocks of each ring (a 4 × 4 grid, `WaveMeshBlock`) that can be in the view of the camera passed to `update`
+are drawn, as geometry groups of its one material: any other camera drawing the mesh (a reflection, a shadow) sees only
+what that camera sees.
+
+Needs the GPU path (`WaveSurface.compute`): without it, nothing displaces and the mesh is hidden.
+
+### WaveMesh: the seafloor shown through the water
+
+The seafloor shown through the water: the bathymetry's or the terrain's where they hold the depth, else the shore's
+slope. Its depth stays the slope's where the shore is half known, so the weights alone fade it. The terrain's sea
+beyond the mesh shows the terrain's depth too, but neither the bathymetry nor the slope: those fade with the mesh.
+Its depth takes the bathymetry's with the camera's height too (`shallowsWeight`): high up, where the mesh is about
+to give way to the terrain's sea, it shows the terrain's depth that sea shows.

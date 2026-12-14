@@ -4,7 +4,8 @@ import { float, vec2 } from 'three/tsl'
 import type { Node } from 'three/webgpu'
 
 import { resolveState } from '../src/Water.js'
-import { WaveMesh, type WaveMeshGround } from '../src/waves/WaveMesh.js'
+import { WaveMesh } from '../src/waves/WaveMesh.js'
+import { type WaveMeshGround } from '../src/waves/waveMeshDefinitions.js'
 import { WaveSurface } from '../src/waves/WaveSurface.js'
 import { peakPeriodSeconds } from '../src/waves/spectrum.js'
 import {

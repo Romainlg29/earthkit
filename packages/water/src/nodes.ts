@@ -29,9 +29,8 @@ export {
   WaveSurface,
   type WaveSurfaceNodes,
 } from './waves/WaveSurface.js'
+export { WaveMesh } from './waves/WaveMesh.js'
 export {
-  createRings,
-  lookAhead,
   WATER_INDEX_OF_REFRACTION,
   WAVE_MESH_LEVELS,
   WAVE_MESH_LOOK_AHEAD_HEIGHTS,
@@ -40,10 +39,10 @@ export {
   WAVE_MESH_MINIMUM_CELL_METERS,
   WAVE_MESH_INTERACTION_BUBBLE_SHARE,
   WAVE_MESH_RESOLUTION,
-  WaveMesh,
   type WaveMeshOptions,
   type WaveMeshGround,
   type WaveMeshShading,
   type WaveMeshView,
-} from './waves/WaveMesh.js'
+} from './waves/waveMeshDefinitions.js'
+export { createRings, lookAhead } from './waves/waveMeshGeometry.js'
 export { fourierPass, createFourierTwiddles, type FourierLine, type FourierPassOptions } from './waves/fourierPass.js'

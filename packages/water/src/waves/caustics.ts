@@ -1,7 +1,7 @@
 import { abs, dot, float, length, max, min, sqrt, vec2 } from 'three/tsl'
 import type { Node } from 'three/webgpu'
 
-import { WATER_INDEX_OF_REFRACTION } from './WaveMesh.js'
+import { WATER_INDEX_OF_REFRACTION } from './waveMeshDefinitions.js'
 
 /** A direction or point with three components, in the wave plane's frame (x east, y north, z up). */
 export interface PlaneVector {
