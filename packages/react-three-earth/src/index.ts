@@ -256,6 +256,16 @@ export {
   type GeodeticRadians,
 } from './core/geodesy.js'
 export {
+  sampleEditedHeightMeters,
+  TerrainEditSet,
+  type GeographicBoundsRadians,
+  type LocalPointMeters,
+  type TerrainEdit,
+  type TerrainEditSetOptions,
+  type TerrainFlattenEdit,
+  type TerrainHeightDeltaEdit,
+} from './core/terrainEdits.js'
+export {
   DEFAULT_ORBIT_DEGREES_PER_SECOND,
   type CameraTarget,
   type FollowOptions,

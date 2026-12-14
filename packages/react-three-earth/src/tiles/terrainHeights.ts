@@ -79,6 +79,11 @@ export function sampleTerrainHeight(
   return sampleMesh(mesh, region[0]!, region[2]!, longitudeRadians, latitudeRadians, exaggeration)
 }
 
+/** Drops the triangle grid built for `geometry`: its positions moved (terrain edits), so the next read rebuilds it. */
+export function forgetTerrainHeightGrid(geometry: BufferGeometry): void {
+  grids.delete(geometry)
+}
+
 function findMesh(scene: Object3D): Mesh | null {
   if ((scene as Mesh).isMesh === true) return scene as Mesh
   for (const child of scene.children) {

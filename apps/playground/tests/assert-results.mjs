@@ -634,6 +634,19 @@ expectations['imagery, many layers added at runtime'] = r => [
   ['the red picture added last shows on the ground', r.after.red > 0.01 && r.before.red < 0.002],
   ['tiles loaded after the layers (a pan and a zoom in) draw too', r.moved.ground > 0.5 && r.moved.unpackedMeshes === 0],
 ]
+expectations['gallery example, terrain-edits'] = r => {
+  const { source, flattened, runwayHeightMeters, brush, cleared } = r.terrainEdits
+  const level = runwayHeightMeters ?? Number.NaN
+  return [
+    ['the runway crosses a slope before the edit (the fixture hill falls about 8 m along it)', Math.max(...source.map(read => read.sampled)) - Math.min(...source.map(read => read.sampled)) > 5],
+    // Every 100 m from -500 to 500 m along the 1200 m runway. Its edges are as sharp as the tile's triangles: a triangle
+    // reaching into the blend band near an end reads a little off the level, so the ends get 50 cm.
+    ['flattened, the tiles read the runway level within 5 cm along its middle 800 m, 50 cm to its ends', flattened.every((read, index) => Math.abs(read.sampled - level) < (index >= 1 && index <= 9 ? 0.05 : 0.5))],
+    ['a raycast lands where the tiles read, within 5 cm: taps, controls and markers agree with the drawn ground', flattened.every(read => read.raycast !== null && Math.abs(read.raycast - read.sampled) < 0.05)],
+    ['a tap with the lowering brush digs the ground under it by 10 to 25 m', brush.before !== null && brush.after !== null && brush.before - brush.after > 10 && brush.before - brush.after < 25.5],
+    ['clearing the edits puts the source terrain back', cleared.every((read, index) => Math.abs(read.sampled - source[index].sampled) < 0.05)],
+  ]
+}
 expectations['gallery example, overlay'] = r => [
   ['the radar picture draws', r.radar.shown.share > 0.003],
   ['playing steps to other frames: the rain moves', r.radar.played.share > 0.003 && Math.abs(r.radar.played.centreX - r.radar.shown.centreX) > 4],

@@ -23,6 +23,7 @@ const SECTIONS: Section[] = [
     // getting-started is the Start here pages
     order: [
       'terrain-and-imagery-sources',
+      'edit-terrain',
       'satellite-and-relief-styles',
       'map-styles',
       '3d-buildings',
