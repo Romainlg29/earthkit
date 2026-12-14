@@ -120,7 +120,7 @@ export {
   type TerrainSource,
   type ImagerySource,
 } from './core/sources.js'
-export { placeCameraAround, setCameraView, toCartesian, type CameraView, type GeographicBounds } from './core/camera.js'
+export { placeCameraAround, setCameraView, toCartesian, type CameraPlacement, type CameraView, type GeographicBounds } from './core/camera.js'
 export { EarthCamera, type MapView, type MapViewChange } from './core/EarthCamera.js'
 export { type CameraLimits, type LimitedView } from './core/cameraLimits.js'
 export { geographicBoundsOf, type BoundsInput } from './core/geographicBounds.js'

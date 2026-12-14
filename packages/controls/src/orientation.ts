@@ -1,5 +1,5 @@
 import { getEastNorthUpAxes } from '@earthkit/globe/nodes'
-import { placeCameraAround } from '@earthkit/globe'
+import { placeCameraAround, type CameraPlacement } from '@earthkit/globe'
 import { MathUtils, Vector3, type Camera } from 'three'
 
 /**
@@ -24,6 +24,7 @@ const north = new Vector3()
 const up = new Vector3()
 const forward = new Vector3()
 const cameraUp = new Vector3()
+const orientation: CameraPlacement = { target: forward, east, north, up, headingRadians: 0, pitchRadians: 0, distanceMeters: 0 }
 
 /**
  * Steepest pitch up or down a look reaches, in radians: just short of straight up or down, where heading is lost.
@@ -81,7 +82,10 @@ export const readHeadingPitch = (camera: Camera, target: HeadingPitch = { headin
  */
 export const orientCamera = (camera: Camera, headingRadians: number, pitchRadians: number): void => {
   getEastNorthUpAxes(camera.position, east, north, up)
-  placeCameraAround(camera, forward.copy(camera.position), east, north, up, headingRadians, pitchRadians, 0)
+  forward.copy(camera.position)
+  orientation.headingRadians = headingRadians
+  orientation.pitchRadians = pitchRadians
+  placeCameraAround(camera, orientation)
 }
 
 /**

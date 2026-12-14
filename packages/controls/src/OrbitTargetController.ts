@@ -1,4 +1,4 @@
-import { placeCameraAround, toCartesian, type CameraController, type Earth, type GeographicTuple } from '@earthkit/globe'
+import { placeCameraAround, toCartesian, type CameraController, type CameraPlacement, type Earth, type GeographicTuple } from '@earthkit/globe'
 import { MathUtils, Vector3, type Camera } from 'three'
 
 import { clampAboveTerrain } from './geodesy.js'
@@ -10,6 +10,7 @@ const north = new Vector3()
 const up = new Vector3()
 const center = new Vector3()
 const look = { xPixels: 0, yPixels: 0 }
+const placement: CameraPlacement = { target: center, east, north, up, headingRadians: 0, pitchRadians: 0, distanceMeters: 0 }
 
 /** What `OrbitTargetController` orbits: a place, or a function read every frame (a moving object), null to hold. */
 export type OrbitTarget = GeographicTuple | (() => GeographicTuple | null)
@@ -142,7 +143,11 @@ export class OrbitTargetController implements CameraController {
     this.hasFollowed = true
     this.distanceMeters += (this.targetDistanceMeters - this.distanceMeters) * ease
     localFrameAt(this.followed, east, north, up)
-    placeCameraAround(camera, this.followed, east, north, up, this.headingRadians, this.pitchRadians, this.distanceMeters)
+    placement.target = this.followed
+    placement.headingRadians = this.headingRadians
+    placement.pitchRadians = this.pitchRadians
+    placement.distanceMeters = this.distanceMeters
+    placeCameraAround(camera, placement)
     clampAboveTerrain(this.earth, camera, this.minimumHeightMeters)
   }
 
