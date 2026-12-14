@@ -113,9 +113,9 @@ export class GlyphAtlas {
     let best: (typeof this.shelves)[number] | undefined
 
     for (const shelf of this.shelves) {
-      if (shelf.height >= height && shelf.height <= height * 1.5 && this.width - shelf.x >= width) {
-        if (best === undefined || shelf.height < best.height) best = shelf
-      }
+      const fits = shelf.height >= height && shelf.height <= height * 1.5 && this.width - shelf.x >= width
+
+      if (fits && (best === undefined || shelf.height < best.height)) best = shelf
     }
 
     if (best === undefined) {

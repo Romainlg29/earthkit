@@ -38,7 +38,9 @@ describe('select mode, hover and handle caches', () => {
     const mode = new SelectMode()
 
     mode.enter(context)
-    const internals = mode as unknown as { hitInput(event: DrawPointerEvent): unknown; vertexHandlesOf(feature: DrawFeature): unknown }
+    const internals = (
+      mode as unknown as { state: { hitTesting: { hitInput(event: DrawPointerEvent): unknown; vertexHandlesOf(feature: DrawFeature): unknown } } }
+    ).state.hitTesting
     const event = pointer(50, 50)
     const input = internals.hitInput(event)
 

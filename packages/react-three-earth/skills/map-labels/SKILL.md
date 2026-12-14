@@ -15,7 +15,9 @@ metadata:
   library_version: '0.0.0'
 sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/sources.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/MapStyleSource.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/sources.tsx'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/react/mapStyleSourceSupport.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/symbols/ScreenSymbols.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/symbols/SymbolPlacement.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/Terrain.ts'
@@ -23,6 +25,7 @@ sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/symbols/symbolMaterial.ts'
   - 'Romainlg29/earthkit:apps/playground/src/symbolEffects/neonLabels.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/labels.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/labelPlacement.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/bidi.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/arabic.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/clusters.ts'

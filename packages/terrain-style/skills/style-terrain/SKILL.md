@@ -14,6 +14,7 @@ metadata:
   library_version: '0.0.0'
 sources:
   - 'Romainlg29/earthkit:packages/terrain-style/src/expression.ts'
+  - 'Romainlg29/earthkit:packages/terrain-style/src/evaluate.ts'
   - 'Romainlg29/earthkit:packages/terrain-style/src/compile.ts'
   - 'Romainlg29/earthkit:packages/terrain-style/src/presets.ts'
   - 'Romainlg29/earthkit:packages/terrain-style/src/TerrainStyle.ts'

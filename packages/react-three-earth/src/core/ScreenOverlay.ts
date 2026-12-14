@@ -3,7 +3,7 @@ import { MathUtils, Raycaster, Vector3, type Camera, type Intersection } from 't
 
 import { holdContainerPosition, releaseContainerPosition } from './containerPosition.js'
 import type { Earth } from './Earth.js'
-import { headingAndPitch, isOccludedByEllipsoid, type ScreenPosition } from './projection.js'
+import { headingAndPitch, isOccludedByEllipsoid, type LocalFrame, type ScreenPosition } from './projection.js'
 
 /**
  * Whether an anchored element shows. `'visible'`; `'occluded'` behind terrain (drawn at `occludedOpacity`); `'hidden'`
@@ -201,8 +201,22 @@ export class ScreenOverlay {
   /**
    * Bumps `sceneVersion` when the camera moved, the view morphs, or the terrain's tiles changed (loaded, shown,
    * or loading started or ended). Not on every frame a download is pending: nothing changed for a raycast then.
+   *
+   * @hot
    */
   protected updateSceneVersion(): void {
+    const changed = this.rememberCameraMatrix()
+    const tilesChanged = this.rememberTerrainTiles()
+
+    if (changed || tilesChanged || this.earth.view.transitioning) this.frame.sceneVersion++
+  }
+
+  /**
+   * Keeps the camera's world matrix; true when it changed since the last frame.
+   *
+   * @hot
+   */
+  protected rememberCameraMatrix(): boolean {
     const elements = this.frame.camera.matrixWorld.elements
     let changed = false
 
@@ -212,6 +226,15 @@ export class ScreenOverlay {
       this.lastCameraMatrix[index] = elements[index]!
     }
 
+    return changed
+  }
+
+  /**
+   * Keeps the terrain's tile count, loading state and exaggeration; true when one changed since the last frame.
+   *
+   * @hot
+   */
+  protected rememberTerrainTiles(): boolean {
     const terrain = this.earth.terrain
     const loading = terrain?.loading === true
     // Runtime fields 3DTilesRenderer's typings leave out.
@@ -221,10 +244,10 @@ export class ScreenOverlay {
     const tilesChanged = tileCount !== this.lastTerrainTileCount || loading !== this.terrainWasLoading || exaggeration !== this.lastTerrainExaggeration
 
     this.lastTerrainExaggeration = exaggeration
-    if (changed || tilesChanged || this.earth.view.transitioning) this.frame.sceneVersion++
-
     this.terrainWasLoading = loading
     this.lastTerrainTileCount = tileCount
+
+    return tilesChanged
   }
 
   protected prepareFrame(): boolean {
@@ -355,6 +378,7 @@ export const isBehindTerrain = (frame: ScreenOverlayFrame, point: Vector3, toler
 const east = new Vector3()
 const north = new Vector3()
 const up = new Vector3()
+const localFrame: LocalFrame = { east, north, up }
 
 /**
  * The camera's heading and pitch, in degrees, in the local frame at a position: on the globe its east-north-up
@@ -377,12 +401,12 @@ export const localHeadingAndPitch = (
     WGS84_ELLIPSOID.getEastNorthUpAxes(MathUtils.degToRad(latitudeDegrees), MathUtils.degToRad(longitudeDegrees), east, north, up)
   }
 
-  const { headingRadians, pitchRadians } = headingAndPitch(frame.cameraForward, frame.cameraUp, east, north, up)
+  const { headingRadians, pitchRadians } = headingAndPitch(frame.cameraForward, frame.cameraUp, localFrame)
 
   return { headingDegrees: MathUtils.radToDeg(headingRadians), pitchDegrees: MathUtils.radToDeg(pitchRadians) }
 }
 
-// --- The DOM layer over the canvas, shared by the anchored elements of a container ---------------------
+// The DOM layer over the canvas, shared by the anchored elements of a container.
 
 const layers = new WeakMap<HTMLElement, { element: HTMLElement; users: number }>()
 

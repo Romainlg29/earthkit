@@ -114,7 +114,7 @@ describe('SymbolStateTexture', () => {
     const secondAllocation = state.allocate(300)
 
     expect([firstAllocation, secondAllocation]).toEqual([0, 600])
-    state.write(firstAllocation, 10, 20, 0.5, 1)
+    state.write(firstAllocation, { xPixels: 10, yPixels: 20, scale: 0.5, opacity: 1 })
     state.release(firstAllocation, 600)
     expect(state.data[3]).toBe(0)
     expect(state.allocate(500)).toBe(0)

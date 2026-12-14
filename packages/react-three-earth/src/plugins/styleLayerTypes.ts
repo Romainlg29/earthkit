@@ -119,14 +119,9 @@ const MAPLIBRE_LAYER_TYPES = new Set(['background', 'fill', 'line', 'symbol', 'c
 /** At most this many paint properties per material-tier type: each is a vertex buffer (WebGPU allows 8). */
 const MAXIMUM_MATERIAL_PAINT_PROPERTIES = 6
 
-/** Checks a definition, throwing an error that states the fix. */
-const validateStyleLayerType = (definition: StyleLayerTypeDefinition): void => {
-  const { type } = definition
+const VALUE_TYPES = new Set(['color', 'number', 'enum', 'boolean'])
 
-  if (typeof type !== 'string' || type.length === 0) throw new Error('registerStyleLayerType: give the layer type a non-empty `type`.')
-
-  if (MAPLIBRE_LAYER_TYPES.has(type)) throw new Error(`registerStyleLayerType: "${type}" is a MapLibre layer type; pick another name, such as "my-${type}".`)
-
+const validateStyleLayerTier = (definition: StyleLayerTypeDefinition, type: string): void => {
   if ((definition.geometry === undefined) === (definition.worker === undefined)) {
     throw new Error(
       `registerStyleLayerType("${type}"): set exactly one of \`geometry\` (reuse a built-in tessellation) or \`worker\` (your own worker module).`,
@@ -136,7 +131,9 @@ const validateStyleLayerType = (definition: StyleLayerTypeDefinition): void => {
   if (typeof definition.createMaterial !== 'function') {
     throw new Error(`registerStyleLayerType("${type}"): \`createMaterial\` must be a function returning a node material.`)
   }
+}
 
+const validateStyleLayerReach = (definition: StyleLayerTypeDefinition, type: string): void => {
   const reach = definition.maximumReachPixels ?? 0
 
   if (!(reach >= 0 && reach <= 512)) {
@@ -148,21 +145,42 @@ const validateStyleLayerType = (definition: StyleLayerTypeDefinition): void => {
       `registerStyleLayerType("${type}"): a material-tier type with \`maximumReachPixels\` needs \`offscreen: { blending: 'maximum' }\`, or the features two tiles share are drawn twice.`,
     )
   }
+}
+
+const validateStyleLayerProperty = (
+  definition: StyleLayerTypeDefinition,
+  kind: 'paint' | 'layout',
+  name: string,
+  property: StyleLayerPropertyDefinition,
+): void => {
+  const { type } = definition
+
+  if (!VALUE_TYPES.has(property.type)) {
+    throw new Error(`registerStyleLayerType("${type}"): ${kind} property "${name}" needs a type: 'color', 'number', 'enum' or 'boolean'.`)
+  }
+
+  if (property.type === 'enum' && (property.values === undefined || property.values.length === 0)) {
+    throw new Error(`registerStyleLayerType("${type}"): enum property "${name}" needs its \`values\`.`)
+  }
+
+  if (property.geometryInput !== undefined && definition.geometry === undefined) {
+    throw new Error(`registerStyleLayerType("${type}"): "${name}" sets \`geometryInput\`, which only material-tier types (\`geometry\`) read.`)
+  }
+}
+
+/** Checks a definition, throwing an error that states the fix. */
+const validateStyleLayerType = (definition: StyleLayerTypeDefinition): void => {
+  const { type } = definition
+
+  if (typeof type !== 'string' || type.length === 0) throw new Error('registerStyleLayerType: give the layer type a non-empty `type`.')
+
+  if (MAPLIBRE_LAYER_TYPES.has(type)) throw new Error(`registerStyleLayerType: "${type}" is a MapLibre layer type; pick another name, such as "my-${type}".`)
+
+  validateStyleLayerTier(definition, type)
+  validateStyleLayerReach(definition, type)
 
   for (const kind of ['paint', 'layout'] as const) {
-    for (const [name, property] of Object.entries(definition[kind] ?? {})) {
-      if (!['color', 'number', 'enum', 'boolean'].includes(property.type)) {
-        throw new Error(`registerStyleLayerType("${type}"): ${kind} property "${name}" needs a type: 'color', 'number', 'enum' or 'boolean'.`)
-      }
-
-      if (property.type === 'enum' && !property.values?.length) {
-        throw new Error(`registerStyleLayerType("${type}"): enum property "${name}" needs its \`values\`.`)
-      }
-
-      if (property.geometryInput !== undefined && definition.geometry === undefined) {
-        throw new Error(`registerStyleLayerType("${type}"): "${name}" sets \`geometryInput\`, which only material-tier types (\`geometry\`) read.`)
-      }
-    }
+    for (const [name, property] of Object.entries(definition[kind] ?? {})) validateStyleLayerProperty(definition, kind, name, property)
   }
 
   if (definition.geometry !== undefined && Object.keys(definition.paint ?? {}).length > MAXIMUM_MATERIAL_PAINT_PROPERTIES) {

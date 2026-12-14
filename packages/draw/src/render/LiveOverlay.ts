@@ -5,7 +5,7 @@ import { Group, Vector3, type Camera } from 'three'
 import { distanceMeters, geometryLines, geometryPolygons, unwrapLongitudeNear, triangulatePolygon, fromMercator } from '../geometry/positions.js'
 import { linearColor } from '../style.js'
 import type { DrawFeature, DrawStyle, LongitudeLatitude } from '../types.js'
-import { ShapeBatch } from './ShapeBatch.js'
+import { ShapeBatch, type ShapePoint } from './ShapeBatch.js'
 
 /** A handle drawn over the map: a vertex, a midpoint, a gizmo knob. */
 export interface OverlayHandle {
@@ -71,8 +71,19 @@ const RING_SEGMENTS = 32
 
 const scenePoint = new Vector3()
 const ringPoints = new Float64Array((RING_SEGMENTS + 1) * 2)
+const cornerPoints: ShapePoint[] = [
+  { x: 0, y: 0 },
+  { x: 0, y: 0 },
+  { x: 0, y: 0 },
+  { x: 0, y: 0 },
+]
 const viewPoint = new Vector3()
 const cameraPosition = new Vector3()
+/** The geographic position `project` and `depth` hand to the camera, and the screen points the drawing projects into. */
+const geographic: [number, number, number] = [0, 0, 0]
+const firstPoint: ShapePoint = { x: 0, y: 0 }
+const secondPoint: ShapePoint = { x: 0, y: 0 }
+const thirdPoint: ShapePoint = { x: 0, y: 0 }
 
 /**
  * Terrain heights of positions, for drawing over the map where the ground is: raycasts are cached by position and
@@ -159,6 +170,20 @@ export class HeightSampler {
   }
 }
 
+interface LinePen {
+  widthPixels: number
+  color: readonly [number, number, number]
+  alpha: number
+}
+
+interface LineSpan {
+  from: LongitudeLatitude
+  to: LongitudeLatitude
+  fromHeight: number
+  toHeight: number
+  pieces: number
+}
+
 /**
  * The live layer: what is being drawn or dragged, and handles, drawn over the map in screen pixels every frame the
  * camera or the content changes. Features under the pointer move here without redrawing any draped region; once they
@@ -181,6 +206,11 @@ export class LiveOverlay {
   protected widthPixels = 0
   protected heightPixels = 0
   protected onGlobe = true
+  protected readonly span: LineSpan = { from: [0, 0], to: [0, 0], fromHeight: 0, toHeight: 0, pieces: 1 }
+  /** The pen of the line being drawn, and the screen points (x, y pairs) of its visible run. */
+  protected readonly linePen: LinePen = { widthPixels: 0, color: [1, 1, 1], alpha: 1 }
+  protected run = new Float64Array(256)
+  protected runLength = 0
 
   constructor(protected readonly earth: Earth) {
     this.heights = new HeightSampler(earth)
@@ -190,6 +220,8 @@ export class LiveOverlay {
 
   /**
    * Redraws `content` for the camera. Returns true when heights are still being sampled (draw again next frame).
+   *
+   * @hot
    */
   draw(camera: Camera, content: OverlayContent): boolean {
     const batch = this.batch
@@ -207,7 +239,10 @@ export class LiveOverlay {
     for (const line of content.lines) {
       const color = linearColor(line.color)
 
-      this.drawLine(line.positions, line.widthPixels, color, line.opacity, line.heightsMeters)
+      this.linePen.widthPixels = line.widthPixels
+      this.linePen.color = color
+      this.linePen.alpha = line.opacity
+      this.drawLine(line.positions, this.linePen, line.heightsMeters)
       if (line.arrowheadPixels !== undefined && line.arrowheadPixels > 0) this.drawArrowhead(line, color)
     }
 
@@ -240,13 +275,20 @@ export class LiveOverlay {
     return true
   }
 
-  /** Screen pixels of a position (written to `target`), or null behind the camera or the horizon. */
+  /**
+   * Screen pixels of a position (written to `target`), or null behind the camera or the horizon.
+   *
+   * @hot
+   */
   project(longitude: number, latitude: number, heightMeters: number, target: { x: number; y: number }): { x: number; y: number } | null {
     const camera = this.camera
 
     if (camera === null) return null
 
-    this.earth.camera.toScenePosition([longitude, latitude, heightMeters], scenePoint)
+    geographic[0] = longitude
+    geographic[1] = latitude
+    geographic[2] = heightMeters
+    this.earth.camera.toScenePosition(geographic, scenePoint)
     if (this.onGlobe && isOccludedByEllipsoid(cameraPosition, scenePoint)) return null
 
     viewPoint.copy(scenePoint).applyMatrix4(camera.matrixWorldInverse)
@@ -259,29 +301,40 @@ export class LiveOverlay {
     return target
   }
 
-  /** How far in front of the camera a position is (its view-space depth, in scene units), or null without a camera. */
+  /**
+   * How far in front of the camera a position is (its view-space depth, in scene units), or null without a camera.
+   *
+   * @hot
+   */
   depth(longitude: number, latitude: number, heightMeters: number): number | null {
     const camera = this.camera
 
     if (camera === null) return null
 
-    this.earth.camera.toScenePosition([longitude, latitude, heightMeters], scenePoint)
+    geographic[0] = longitude
+    geographic[1] = latitude
+    geographic[2] = heightMeters
+    this.earth.camera.toScenePosition(geographic, scenePoint)
     viewPoint.copy(scenePoint).applyMatrix4(camera.matrixWorldInverse)
 
     return -viewPoint.z
   }
 
+  /** @hot */
   protected drawFeature(feature: DrawFeature, style: DrawStyle): void {
     const geometry = feature.geometry
 
     if (geometry.type === 'Point') {
-      const [longitude, latitude] = geometry.coordinates as [number, number]
-      const point = this.project(longitude, latitude, this.heights.heightAt(longitude, latitude), { x: 0, y: 0 })
+      const longitude = geometry.coordinates[0]!
+      const latitude = geometry.coordinates[1]!
+      const point = this.project(longitude, latitude, this.heights.heightAt(longitude, latitude), firstPoint)
 
       if (point === null) return
 
-      this.batch.circle(point.x, point.y, style.pointRadiusPixels + style.pointOutlineWidthPixels, linearColor(style.pointOutlineColor), 1)
-      this.batch.circle(point.x, point.y, style.pointRadiusPixels, linearColor(style.pointColor), 1)
+      this.batch.pen(linearColor(style.pointOutlineColor), 1)
+      this.batch.circle(point, style.pointRadiusPixels + style.pointOutlineWidthPixels)
+      this.batch.pen(linearColor(style.pointColor), 1)
+      this.batch.circle(point, style.pointRadiusPixels)
 
       return
     }
@@ -292,15 +345,21 @@ export class LiveOverlay {
 
     if (style.lineOpacity <= 0 || style.lineWidthPixels <= 0) return
 
-    for (const line of lines) this.drawLine(line, style.lineWidthPixels, linearColor(style.lineColor), style.lineOpacity)
+    const pen = this.linePen
+
+    pen.widthPixels = style.lineWidthPixels
+    pen.color = linearColor(style.lineColor)
+    pen.alpha = style.lineOpacity
+    for (const line of lines) this.drawLine(line, pen)
   }
 
   protected drawFill(rings: LongitudeLatitude[][], style: DrawStyle): void {
     const { vertices, indices } = triangulatePolygon(rings)
-    const color = linearColor(style.fillColor)
     const reference = rings[0]![0]![0]
     const fallback = this.heights.heightAt(rings[0]![0]![0], rings[0]![0]![1])
-    const screen: Array<{ x: number; y: number } | null> = []
+    const screen: Array<ShapePoint | null> = []
+
+    this.batch.pen(linearColor(style.fillColor), style.fillOpacity)
 
     for (let index = 0; index < vertices.length; index += 2) {
       const [longitude, latitude] = fromMercator({ x: vertices[index]!, y: vertices[index + 1]! })
@@ -310,64 +369,94 @@ export class LiveOverlay {
     }
 
     for (let index = 0; index < indices.length; index += 3) {
-      const a = screen[indices[index]!]
-      const b = screen[indices[index + 1]!]
-      const c = screen[indices[index + 2]!]
+      const first = screen[indices[index]!]
+      const second = screen[indices[index + 1]!]
+      const third = screen[indices[index + 2]!]
 
-      if (a == null || b == null || c == null) continue
+      if (first == null || second == null || third == null) continue
 
-      this.batch.triangle(a.x, a.y, b.x, b.y, c.x, c.y, color, style.fillOpacity)
+      this.batch.triangle(first, second, third)
     }
   }
 
-  /** A line through positions, cut into pieces that follow the globe; pieces behind the camera or horizon are skipped. */
-  protected drawLine(
-    positions: readonly LongitudeLatitude[],
-    widthPixels: number,
-    color: readonly [number, number, number],
-    alpha: number,
-    heightsMeters?: readonly number[],
-  ): void {
-    if (positions.length < 2 || widthPixels <= 0 || alpha <= 0) return
+  /**
+   * A line through positions, cut into pieces that follow the globe; pieces behind the camera or horizon are skipped.
+   *
+   * @hot
+   */
+  protected drawLine(positions: readonly LongitudeLatitude[], pen: LinePen, heightsMeters?: readonly number[]): void {
+    if (positions.length < 2 || pen.widthPixels <= 0 || pen.alpha <= 0) return
 
-    const run: number[] = []
-    const flush = () => {
-      if (run.length >= 4) this.batch.polyline(run, widthPixels, color, alpha)
-
-      run.length = 0
-    }
-    const point = { x: 0, y: 0 }
+    const point = firstPoint
+    const span = this.span
     let previousHeight = heightsMeters?.[0] ?? this.heights.heightAt(positions[0]![0], positions[0]![1])
 
     for (let index = 0; index + 1 < positions.length; index++) {
       const from = positions[index]!
-      const to: LongitudeLatitude = [unwrapLongitudeNear(positions[index + 1]![0], from[0]), positions[index + 1]![1]]
-      const fromHeight = previousHeight
-      const toHeight = heightsMeters?.[index + 1] ?? this.heights.heightAt(to[0], to[1], fromHeight)
 
-      previousHeight = toHeight
-      const pieces = this.onGlobe ? Math.min(MAXIMUM_SUBDIVISIONS, Math.max(1, Math.ceil(distanceMeters(from, to) / SUBDIVISION_METERS))) : 1
+      span.from = from
+      span.to[0] = unwrapLongitudeNear(positions[index + 1]![0], from[0])
+      span.to[1] = positions[index + 1]![1]
+      span.fromHeight = previousHeight
+      span.toHeight = heightsMeters?.[index + 1] ?? this.heights.heightAt(span.to[0], span.to[1], span.fromHeight)
+      previousHeight = span.toHeight
+      span.pieces = this.onGlobe ? Math.min(MAXIMUM_SUBDIVISIONS, Math.max(1, Math.ceil(distanceMeters(from, span.to) / SUBDIVISION_METERS))) : 1
 
-      for (let piece = index === 0 ? 0 : 1; piece <= pieces; piece++) {
-        const t = piece / pieces
-        // Straight on the map (Web Mercator), as the draped line is drawn.
-        const longitude = from[0] + (to[0] - from[0]) * t
-        const latitude = pieces === 1 ? (t === 0 ? from[1] : to[1]) : mercatorLatitudeLerp(from[1], to[1], t)
-        const projected = this.project(longitude, latitude, fromHeight + (toHeight - fromHeight) * t, point)
-
-        if (projected === null) {
-          flush()
-          continue
-        }
-
-        run.push(projected.x, projected.y)
+      for (let piece = index === 0 ? 0 : 1; piece <= span.pieces; piece++) {
+        if (this.projectPiece(span, piece / span.pieces, point)) this.addToRun(point)
+        else this.flushRun(pen)
       }
     }
 
-    flush()
+    this.flushRun(pen)
   }
 
-  /** A triangle at the line's last position, pointing along its last piece on the screen. */
+  /** @hot */
+  protected flushRun(pen: LinePen): void {
+    if (this.runLength >= 4) {
+      this.batch.pen(pen.color, pen.alpha)
+      this.batch.polyline(this.run, pen.widthPixels, this.runLength / 2)
+    }
+
+    this.runLength = 0
+  }
+
+  /**
+   * Adds a screen point to the visible run of the line being drawn.
+   *
+   * @hot
+   */
+  protected addToRun(point: ShapePoint): void {
+    if (this.runLength + 2 > this.run.length) {
+      const grown = new Float64Array(this.run.length * 2)
+
+      grown.set(this.run)
+      this.run = grown
+    }
+
+    this.run[this.runLength++] = point.x
+    this.run[this.runLength++] = point.y
+  }
+
+  /**
+   * Projects the point a `fraction` of the way along `span` into `target`; false when it is hidden.
+   *
+   * @hot
+   */
+  protected projectPiece(span: LineSpan, fraction: number, target: { x: number; y: number }): boolean {
+    const { from, to, pieces } = span
+    // Straight on the map (Web Mercator), as the draped line is drawn.
+    const longitude = from[0] + (to[0] - from[0]) * fraction
+    const latitude = pieces === 1 ? (fraction === 0 ? from[1] : to[1]) : mercatorLatitudeLerp(from[1], to[1], fraction)
+
+    return this.project(longitude, latitude, span.fromHeight + (span.toHeight - span.fromHeight) * fraction, target) !== null
+  }
+
+  /**
+   * A triangle at the line's last position, pointing along its last piece on the screen.
+   *
+   * @hot
+   */
   protected drawArrowhead(line: OverlayLine, color: readonly [number, number, number]): void {
     const count = line.positions.length
 
@@ -375,14 +464,18 @@ export class LiveOverlay {
 
     const tipPosition = line.positions[count - 1]!
     const backPosition = line.positions[count - 2]!
-    const tip = this.project(tipPosition[0], tipPosition[1], line.heightsMeters?.[count - 1] ?? this.heights.heightAt(tipPosition[0], tipPosition[1]), {
-      x: 0,
-      y: 0,
-    })
-    const back = this.project(backPosition[0], backPosition[1], line.heightsMeters?.[count - 2] ?? this.heights.heightAt(backPosition[0], backPosition[1]), {
-      x: 0,
-      y: 0,
-    })
+    const tip = this.project(
+      tipPosition[0],
+      tipPosition[1],
+      line.heightsMeters?.[count - 1] ?? this.heights.heightAt(tipPosition[0], tipPosition[1]),
+      firstPoint,
+    )
+    const back = this.project(
+      backPosition[0],
+      backPosition[1],
+      line.heightsMeters?.[count - 2] ?? this.heights.heightAt(backPosition[0], backPosition[1]),
+      secondPoint,
+    )
 
     if (tip === null || back === null) return
 
@@ -397,34 +490,46 @@ export class LiveOverlay {
     const baseX = tip.x - dx * along
     const baseY = tip.y - dy * along
 
-    this.batch.triangle(tip.x, tip.y, baseX - dy * half, baseY + dx * half, baseX + dy * half, baseY - dx * half, color, line.opacity)
+    cornerPoints[0]!.x = baseX - dy * half
+    cornerPoints[0]!.y = baseY + dx * half
+    cornerPoints[1]!.x = baseX + dy * half
+    cornerPoints[1]!.y = baseY - dx * half
+    this.batch.pen(color, line.opacity)
+    this.batch.triangle(tip, cornerPoints[0]!, cornerPoints[1]!)
   }
 
-  /** A convex polygon, filled as a fan on the screen; left out when a corner is hidden. */
+  /**
+   * A convex polygon, filled as a fan on the screen; left out when a corner is hidden.
+   *
+   * @hot
+   */
   protected drawPolygon(polygon: OverlayPolygon): void {
     const { positions, heightsMeters } = polygon
 
     if (positions.length < 3 || polygon.opacity <= 0) return
 
-    const color = linearColor(polygon.color)
-    const first = this.project(positions[0]![0], positions[0]![1], heightsMeters[0]!, { x: 0, y: 0 })
-    const previous = { x: 0, y: 0 }
-    const current = { x: 0, y: 0 }
+    const first = this.project(positions[0]![0], positions[0]![1], heightsMeters[0]!, firstPoint)
+    const previous = secondPoint
+    const current = thirdPoint
 
     if (first === null || this.project(positions[1]![0], positions[1]![1], heightsMeters[1]!, previous) === null) return
+
+    this.batch.pen(linearColor(polygon.color), polygon.opacity)
 
     for (let index = 2; index < positions.length; index++) {
       if (this.project(positions[index]![0], positions[index]![1], heightsMeters[index]!, current) === null) return
 
-      this.batch.triangle(first.x, first.y, previous.x, previous.y, current.x, current.y, color, polygon.opacity)
+      this.batch.triangle(first, previous, current)
       previous.x = current.x
       previous.y = current.y
     }
   }
 
+  /** @hot */
   protected drawHandle(handle: OverlayHandle): void {
-    const [longitude, latitude] = handle.position
-    const point = this.project(longitude, latitude, handle.heightMeters ?? this.heights.heightAt(longitude, latitude), { x: 0, y: 0 })
+    const longitude = handle.position[0]
+    const latitude = handle.position[1]
+    const point = this.project(longitude, latitude, handle.heightMeters ?? this.heights.heightAt(longitude, latitude), firstPoint)
 
     if (point === null) return
 
@@ -434,7 +539,10 @@ export class LiveOverlay {
 
     if (offset !== 0) {
       if (handle.stemWidthPixels !== undefined && handle.stemWidthPixels > 0) {
-        this.batch.segment(point.x, point.y, point.x, point.y + offset, handle.stemWidthPixels, linearColor(handle.outlineColor), alpha)
+        cornerPoints[0]!.x = point.x
+        cornerPoints[0]!.y = point.y + offset
+        this.batch.pen(linearColor(handle.outlineColor), alpha)
+        this.batch.segment(point, cornerPoints[0]!, handle.stemWidthPixels)
       }
 
       point.y += offset
@@ -448,27 +556,44 @@ export class LiveOverlay {
         ringPoints[index * 2 + 1] = point.y + Math.sin(angle) * radius
       }
 
-      this.batch.polyline(ringPoints, handle.outlineWidthPixels + 2, linearColor(handle.outlineColor), alpha * 0.6)
-      this.batch.polyline(ringPoints, handle.outlineWidthPixels, linearColor(handle.color), alpha)
+      this.batch.pen(linearColor(handle.outlineColor), alpha * 0.6)
+      this.batch.polyline(ringPoints, handle.outlineWidthPixels + 2)
+      this.batch.pen(linearColor(handle.color), alpha)
+      this.batch.polyline(ringPoints, handle.outlineWidthPixels)
 
       return
     }
 
     if (handle.shape === 'square') {
-      this.square(point.x, point.y, radius + handle.outlineWidthPixels, linearColor(handle.outlineColor), alpha)
-      this.square(point.x, point.y, radius, linearColor(handle.color), alpha)
+      this.square(point, radius + handle.outlineWidthPixels, linearColor(handle.outlineColor), alpha)
+      this.square(point, radius, linearColor(handle.color), alpha)
 
       return
     }
 
-    this.batch.circle(point.x, point.y, radius + handle.outlineWidthPixels, linearColor(handle.outlineColor), alpha)
-    this.batch.circle(point.x, point.y, radius, linearColor(handle.color), alpha)
+    this.batch.pen(linearColor(handle.outlineColor), alpha)
+    this.batch.circle(point, radius + handle.outlineWidthPixels)
+    this.batch.pen(linearColor(handle.color), alpha)
+    this.batch.circle(point, radius)
   }
 
-  /** A filled square `half` pixels from its middle to each side. */
-  protected square(x: number, y: number, half: number, color: readonly [number, number, number], alpha: number): void {
-    this.batch.triangle(x - half, y - half, x + half, y - half, x + half, y + half, color, alpha)
-    this.batch.triangle(x - half, y - half, x + half, y + half, x - half, y + half, color, alpha)
+  /**
+   * A filled square `half` pixels from its middle to each side.
+   *
+   * @hot
+   */
+  protected square({ x, y }: { x: number; y: number }, half: number, color: readonly [number, number, number], alpha: number): void {
+    cornerPoints[0]!.x = x - half
+    cornerPoints[0]!.y = y - half
+    cornerPoints[1]!.x = x + half
+    cornerPoints[1]!.y = y - half
+    cornerPoints[2]!.x = x + half
+    cornerPoints[2]!.y = y + half
+    cornerPoints[3]!.x = x - half
+    cornerPoints[3]!.y = y + half
+    this.batch.pen(color, alpha)
+    this.batch.triangle(cornerPoints[0]!, cornerPoints[1]!, cornerPoints[2]!)
+    this.batch.triangle(cornerPoints[0]!, cornerPoints[2]!, cornerPoints[3]!)
   }
 
   dispose(): void {
@@ -479,10 +604,16 @@ export class LiveOverlay {
 
 const DEGREES = Math.PI / 180
 
-/** The latitude a fraction of the way between two, straight in Web Mercator. */
-const mercatorLatitudeLerp = (from: number, to: number, t: number): number => {
-  const y = (latitude: number) => Math.log(Math.tan(Math.PI / 4 + (Math.max(-85.06, Math.min(85.06, latitude)) * DEGREES) / 2))
-  const value = y(from) + (y(to) - y(from)) * t
+/** A latitude's Web Mercator y, clamped to the map's square. */
+const mercatorY = (latitude: number): number => Math.log(Math.tan(Math.PI / 4 + (Math.max(-85.06, Math.min(85.06, latitude)) * DEGREES) / 2))
+
+/**
+ * The latitude a fraction of the way between two, straight in Web Mercator.
+ *
+ * @hot
+ */
+const mercatorLatitudeLerp = (from: number, to: number, fraction: number): number => {
+  const value = mercatorY(from) + (mercatorY(to) - mercatorY(from)) * fraction
 
   return (2 * Math.atan(Math.exp(value)) - Math.PI / 2) / DEGREES
 }

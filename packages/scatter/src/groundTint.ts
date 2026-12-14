@@ -63,14 +63,14 @@ export const createGroundTintUniforms = (): GroundTintUniforms => {
 const multiply = (value: Node<'uint'>, constant: number): Node<'uint'> => value.mul(uint(constant >>> 0)) as Node<'uint'>
 
 /**
- * `hashIntegers` (`placement.ts`) in TSL, on the integers' bits, for a constant `d`: its product is folded on the CPU,
+ * `hashIntegers` (`placement.ts`) in TSL, on the integers' bits, for a constant `fourth`: its product is folded on the CPU,
  * so no shader multiplies two constants (an overflowing constant expression some WGSL compilers reject).
  */
-const hashIntegersNode = (a: Node<'uint'>, b: Node<'uint'>, c: Node<'uint'>, d: number): Node<'uint'> => {
-  let hash = multiply(a, 0x9e3779b1)
-    .bitXor(multiply(b, 0x85ebca77))
-    .bitXor(multiply(c, 0xc2b2ae3d))
-    .bitXor(uint(Math.imul(d | 0, 0x27d4eb2f) >>> 0)) as Node<'uint'>
+const hashIntegersNode = (first: Node<'uint'>, second: Node<'uint'>, third: Node<'uint'>, fourth: number): Node<'uint'> => {
+  let hash = multiply(first, 0x9e3779b1)
+    .bitXor(multiply(second, 0x85ebca77))
+    .bitXor(multiply(third, 0xc2b2ae3d))
+    .bitXor(uint(Math.imul(fourth | 0, 0x27d4eb2f) >>> 0)) as Node<'uint'>
 
   hash = hash.bitXor(hash.shiftRight(uint(16))) as Node<'uint'>
   hash = multiply(hash, 0x85ebca6b)

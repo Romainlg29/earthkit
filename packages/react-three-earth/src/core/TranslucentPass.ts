@@ -7,18 +7,11 @@ import type { Atmosphere } from './Atmosphere.js'
 import { createScreenCameraNodes, forEachNeighbouringDepth, screenViewDirection, viewZFromDepth } from './screenNodes.js'
 
 /**
- * The layer of see-through geometry that the atmosphere hazes at its own distance (`object.layers.set(TRANSLUCENT_LAYER)`).
- *
- * The opaque scene pass cannot: transparent faces write no depth, so the haze there goes by whatever stands behind
- * them (the ground's distance below the horizon, none against the sky), and a face crossing the horizon changes
- * colour along it. Objects on this layer are left out of the scene pass (cameras see layer 0) and drawn in a pass of
- * their own after the atmosphere, hazed at the distance of their nearest face and hidden behind nearer opaque geometry.
- *
- * Their materials need `transparent: true`, and may leave `depthWrite` false: faces behind faces still blend, and the
- * pass draws the layer's depth separately for the haze. The pass runs while `earth.renderPasses.retainTranslucentPass()`
- * is held, inside an `EarthRenderPipeline` attached with the scene pass; move objects to the layer only while
- * `earth.renderPasses.isBuilt(TRANSLUCENT_RENDER_PASS_NAME)`, since apps composing their own pipeline never draw it.
- * Every light that lights the scene lights them too.
+ * The layer of see-through geometry that the atmosphere hazes at its own distance (`object.layers.set(TRANSLUCENT_LAYER)`):
+ * in the opaque pass, transparent faces write no depth, so their haze goes by what stands behind them. Objects on this
+ * layer are drawn in a pass of their own after the atmosphere, hazed at their nearest face. Their materials need
+ * `transparent: true`. The pass runs while `earth.renderPasses.retainTranslucentPass()` is held: move objects to the layer
+ * only while `earth.renderPasses.isBuilt(TRANSLUCENT_RENDER_PASS_NAME)`. See the atmosphere-and-sun skill.
  */
 export const TRANSLUCENT_LAYER = 30
 
@@ -130,6 +123,27 @@ export class TranslucentPassNode extends PassNode {
 }
 
 /**
+ * What a `TranslucentCompositeNode` composites: the stage's colour and depth, the translucent pass's colour and
+ * depth, the camera, and the atmosphere that hazes the translucent faces (null for none).
+ *
+ * @example
+ * ```ts
+ * import type { TranslucentCompositeOptions } from '@earthkit/globe/nodes'
+ *
+ * declare const options: TranslucentCompositeOptions
+ * console.log(options.atmosphere)
+ * ```
+ */
+export interface TranslucentCompositeOptions {
+  colorNode: Node<'vec4'>
+  depthNode: Node<'float'>
+  translucentColorNode: Node<'vec4'>
+  translucentDepthNode: Node<'float'>
+  camera: Camera
+  atmosphere: Atmosphere | null
+}
+
+/**
  * Composites the translucent pass over the stage's colour: each pixel's translucent colour is hazed at the distance
  * of its nearest translucent face (`Atmosphere.createAerialPerspectiveAlongRay`) and goes over the colour, unless
  * opaque geometry stands nearer. Without an atmosphere it goes over unhazed.
@@ -147,14 +161,14 @@ export class TranslucentPassNode extends PassNode {
  * declare const depth: Node<'float'>
  *
  * const pass = new TranslucentPassNode(scene, camera)
- * const composite = new TranslucentCompositeNode(
- *   color,
- *   depth,
- *   pass.getTextureNode('output') as unknown as Node<'vec4'>,
- *   pass.getTextureNode('depth') as unknown as Node<'float'>,
+ * const composite = new TranslucentCompositeNode({
+ *   colorNode: color,
+ *   depthNode: depth,
+ *   translucentColorNode: pass.getTextureNode('output') as unknown as Node<'vec4'>,
+ *   translucentDepthNode: pass.getTextureNode('depth') as unknown as Node<'float'>,
  *   camera,
  *   atmosphere,
- * )
+ * })
  * ```
  */
 export class TranslucentCompositeNode extends Node {
@@ -162,15 +176,21 @@ export class TranslucentCompositeNode extends Node {
     return 'TranslucentCompositeNode'
   }
 
-  constructor(
-    readonly colorNode: Node<'vec4'>,
-    readonly depthNode: Node<'float'>,
-    readonly translucentColorNode: Node<'vec4'>,
-    readonly translucentDepthNode: Node<'float'>,
-    readonly camera: Camera,
-    readonly atmosphere: Atmosphere | null,
-  ) {
+  readonly colorNode: Node<'vec4'>
+  readonly depthNode: Node<'float'>
+  readonly translucentColorNode: Node<'vec4'>
+  readonly translucentDepthNode: Node<'float'>
+  readonly camera: Camera
+  readonly atmosphere: Atmosphere | null
+
+  constructor({ colorNode, depthNode, translucentColorNode, translucentDepthNode, camera, atmosphere }: TranslucentCompositeOptions) {
     super('vec4')
+    this.colorNode = colorNode
+    this.depthNode = depthNode
+    this.translucentColorNode = translucentColorNode
+    this.translucentDepthNode = translucentDepthNode
+    this.camera = camera
+    this.atmosphere = atmosphere
   }
 
   override setup(builder: NodeBuilder): Node<'vec4'> {
@@ -257,13 +277,13 @@ export const TRANSLUCENT_RENDER_PASS: RenderPassDefinition = {
 
     disposeOnRebuild(pass)
 
-    return new TranslucentCompositeNode(
-      color,
-      depth,
-      pass.getTextureNode('output') as unknown as Node<'vec4'>,
-      pass.getTextureNode('depth') as unknown as Node<'float'>,
+    return new TranslucentCompositeNode({
+      colorNode: color,
+      depthNode: depth,
+      translucentColorNode: pass.getTextureNode('output') as unknown as Node<'vec4'>,
+      translucentDepthNode: pass.getTextureNode('depth') as unknown as Node<'float'>,
       camera,
       atmosphere,
-    )
+    })
   },
 }

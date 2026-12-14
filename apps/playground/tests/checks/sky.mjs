@@ -89,7 +89,7 @@ export const standInSky = async () => {
 
 /**
  * A terrain shading added once the tiles are on screen (`earth.terrainShadings.register`, as `<Water>` does): the tiles
- * keep their shader while the new one compiles in the background (`Terrain.warmUpShadings`), then take it over. Counts
+ * keep their shader while the new one compiles in the background (`Terrain.warmUps.start`), then take it over. Counts
  * the terrain pipelines created after the change, synchronously and asynchronously, and the darkening it applies.
  */
 export const shadingAfterDraw = async () => {
@@ -137,7 +137,7 @@ export const shadingAfterDraw = async () => {
     return window.__pipelines.length
   })
 
-  await page.waitForFunction(() => window.earth.terrain.shadingWarmUp === null && window.earth.terrain.retiredWarmUp === null, null, {
+  await page.waitForFunction(() => !window.earth.terrain.warmUps.pending, null, {
     timeout: 120_000,
     polling: 250,
   })

@@ -1,4 +1,4 @@
-import { use, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
+import { use, useImperativeHandle, useLayoutEffect, useState, type ReactNode, type Ref } from 'react'
 
 import {
   MapStyleSource as MapStyleSourceImpl,
@@ -13,6 +13,7 @@ import type { TransformRequest } from '../vector/MapStyle.js'
 import { StyleLayer as StyleLayerImpl, type AnyStyleLayerOptions, type StyleLayerOptions } from '../vector/StyleLayer.js'
 import { GeoJsonSourceContext, ImagerySourceContext, MapStyleSourceContext, TerrainSourceContext, useRegisterSource } from './context.js'
 import { useStyleLayerEvents, type StyleLayerEventProps } from './styleLayerEvents.js'
+import { mapStyleSourceOptions, useStyleUpdates } from './mapStyleSourceSupport.js'
 import { useInstance } from './useInstance.js'
 import { useStableCallback } from './useStableCallback.js'
 import { useWorkerFactory } from './workerFactory.js'
@@ -150,26 +151,9 @@ export interface MapStyleSourceProps extends MapStyleSourceOptions {
  * )
  * ```
  */
-export const MapStyleSource = ({
-  ref,
-  url,
-  style,
-  baseUrl,
-  requestHeaders,
-  localFontFamily,
-  maximumZoom,
-  createWorker,
-  attribution,
-  spritePixelRatio,
-  symbols,
-  symbolFadeDurationSeconds,
-  extrusions,
-  onStyleImageMissing,
-  transformRequest,
-  protocols,
-  children,
-}: MapStyleSourceProps) => {
-  const styleInput = url ?? style
+export const MapStyleSource = ({ ref, createWorker, attribution, onStyleImageMissing, transformRequest, children, ...options }: MapStyleSourceProps) => {
+  const { url, style, baseUrl, requestHeaders, localFontFamily, maximumZoom, protocols, spritePixelRatio, symbols, symbolFadeDurationSeconds, extrusions } =
+    options
   const [retries, setRetries] = useState(0)
   const { factory, way } = useWorkerFactory(createWorker)
   const transform = useStableCallback<[string, Parameters<TransformRequest>[1]], ReturnType<TransformRequest>>((requestUrl, kind) =>
@@ -178,25 +162,13 @@ export const MapStyleSource = ({
   const hasTransform = transformRequest !== undefined
   const styleImageMissing = useStableCallback((imageId: string) => onStyleImageMissing?.(imageId))
   const source = useInstance(
-    () => {
-      return new MapStyleSourceImpl({
-        ...(url !== undefined ? { url } : {}),
-        ...(style !== undefined ? { style } : {}),
-        ...(baseUrl !== undefined ? { baseUrl } : {}),
-        ...(requestHeaders !== undefined ? { requestHeaders } : {}),
-        ...(localFontFamily !== undefined ? { localFontFamily } : {}),
-        ...(maximumZoom !== undefined ? { maximumZoom } : {}),
-        ...(factory !== undefined ? { createWorker: factory } : {}),
-        ...(attribution !== undefined ? { attribution } : {}),
-        ...(hasTransform ? { transformRequest: transform } : {}),
-        ...(protocols !== undefined ? { protocols } : {}),
-        ...(spritePixelRatio !== undefined ? { spritePixelRatio } : {}),
-        ...(symbols !== undefined ? { symbols } : {}),
-        ...(symbolFadeDurationSeconds !== undefined ? { symbolFadeDurationSeconds } : {}),
-        ...(extrusions !== undefined ? { extrusions } : {}),
-        onStyleImageMissing: styleImageMissing,
-      })
-    },
+    () =>
+      new MapStyleSourceImpl(
+        mapStyleSourceOptions(
+          { ...options, attribution },
+          { createWorker: factory, transformRequest: hasTransform ? transform : undefined, onStyleImageMissing: styleImageMissing },
+        ),
+      ),
     // url and style are applied below with setStyle; attribution by useAttribution
     [
       baseUrl,
@@ -213,34 +185,8 @@ export const MapStyleSource = ({
       retries,
     ],
   )
-  const applied = useRef<{ source: MapStyleSourceImpl; style: unknown } | null>(null)
 
-  useEffect(() => {
-    const previous = applied.current
-
-    applied.current = { source, style: styleInput }
-    if (previous === null || previous.source !== source || previous.style === styleInput || styleInput === undefined) return
-
-    // The first style never loaded (a wrong URL, say): start over with the new one.
-    if (source.getMapStyle().loadFailed) {
-      setRetries(count => count + 1)
-
-      return
-    }
-
-    source.setStyle(styleInput).catch((error: unknown) => {
-      if (applied.current?.source !== source) return // a newer source took over meanwhile
-
-      // The first style failed while this one waited for it: start over with this one.
-      if (source.getMapStyle().loadFailed) {
-        setRetries(count => count + 1)
-
-        return
-      }
-
-      console.warn(`MapStyleSource: the new style could not be applied. ${(error as Error).message}`)
-    })
-  }, [source, styleInput])
+  useStyleUpdates(source, url ?? style, setRetries)
   useAttribution(source, attribution)
   useImperativeHandle(ref, () => source, [source])
   useRegisterSource(use(ImagerySourceContext), source, 'MapStyleSource', 'Imagery')
@@ -252,14 +198,13 @@ export const MapStyleSource = ({
 export type StyleLayerProps<Custom extends string = never> = StyleLayerOptions<Custom> & StyleLayerEventProps
 
 /**
- * A style layer the app adds to its `<MapStyleSource>`, MapLibre style: `<StyleLayer id="hover" type="fill"
- * source="base" sourceLayer="buildings" paint={{ 'fill-color': '#f80' }} />`. Prop changes send only what changed;
- * `beforeId` places it below another layer. Inside a `<GeoJsonSource>`, `source` defaults to it. Wraps the vanilla
- * `StyleLayer`. A custom layer type is named as the generic argument:
- * `<StyleLayer<'striped-fill'> id="lake" type="striped-fill" source="base" paint={{ 'striped-fill-color': '#2f7fd8' }} />`.
+ * A style layer the app adds to its `<MapStyleSource>`, MapLibre style: `<StyleLayer id="hover" type="fill" source="base"
+ * sourceLayer="buildings" paint={{ 'fill-color': '#f80' }} />`. Prop changes send only what changed; `beforeId` places it
+ * below another layer; inside a `<GeoJsonSource>`, `source` defaults to it. A custom layer type is the generic argument:
+ * `<StyleLayer<'striped-fill'> type="striped-fill" … />`. `onClick`, `onDoubleClick`, `onContextMenu`, `onPointerMove`,
+ * `onPointerEnter` and `onPointerLeave` run over its features (`event.features`), `cursor` sets a CSS cursor over them and
+ * `hoverState` their `hover` feature-state.
  *
- * `onClick`, `onDoubleClick`, `onContextMenu`, `onPointerMove`, `onPointerEnter` and `onPointerLeave` run over this layer's
- * features (in `event.features`), `cursor` shows a CSS cursor over them and `hoverState` sets their `hover` feature-state.
  * @example
  * ```tsx
  * import { StyleLayer } from '@earthkit/globe/react'

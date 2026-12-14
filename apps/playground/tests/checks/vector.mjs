@@ -133,7 +133,7 @@ const recolourWater = async (setWaterColor, page, settled) => {
 
     return {
       pendingAfterCall: window.earth.inspect().terrain.imageryRecompositionsPending,
-      regionsHeld: overlays.reduce((sum, overlay) => sum + overlay.regions.size, 0),
+      regionsHeld: overlays.reduce((sum, overlay) => sum + overlay.regionTextures.regions.size, 0),
     }
   })
   const during = []

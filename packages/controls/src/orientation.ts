@@ -1,5 +1,5 @@
 import { getEastNorthUpAxes } from '@earthkit/globe/nodes'
-import { placeCameraAround } from '@earthkit/globe'
+import { placeCameraAround, type CameraPlacement } from '@earthkit/globe'
 import { MathUtils, Vector3, type Camera } from 'three'
 
 /**
@@ -24,6 +24,7 @@ const north = new Vector3()
 const up = new Vector3()
 const forward = new Vector3()
 const cameraUp = new Vector3()
+const orientation: CameraPlacement = { target: forward, east, north, up, headingRadians: 0, pitchRadians: 0, distanceMeters: 0 }
 
 /**
  * Steepest pitch up or down a look reaches, in radians: just short of straight up or down, where heading is lost.
@@ -51,19 +52,21 @@ export const MAXIMUM_LOOK_PITCH_RADIANS = MathUtils.degToRad(89)
  * orientCamera(camera, headingRadians + 0.1, pitchRadians)
  * ```
  */
-export const readHeadingPitch = (camera: Camera, target: HeadingPitch = { headingRadians: 0, pitchRadians: 0 }): HeadingPitch => {
+export const readHeadingPitch = (camera: Camera, target?: HeadingPitch): HeadingPitch => {
+  const output: HeadingPitch = target ?? { headingRadians: 0, pitchRadians: 0 }
+
   camera.updateMatrixWorld()
   getEastNorthUpAxes(camera.position, east, north, up)
   forward.set(0, 0, -1).transformDirection(camera.matrixWorld)
   const vertical = MathUtils.clamp(forward.dot(up), -1, 1)
 
-  target.pitchRadians = Math.asin(vertical)
+  output.pitchRadians = Math.asin(vertical)
   // Nearly straight down or up, where the view points along the screen's top instead.
   const along = Math.abs(vertical) > 0.999 ? cameraUp.set(0, 1, 0).transformDirection(camera.matrixWorld).multiplyScalar(-Math.sign(vertical)) : forward
 
-  target.headingRadians = Math.atan2(along.dot(east), along.dot(north))
+  output.headingRadians = Math.atan2(along.dot(east), along.dot(north))
 
-  return target
+  return output
 }
 
 /**
@@ -81,7 +84,10 @@ export const readHeadingPitch = (camera: Camera, target: HeadingPitch = { headin
  */
 export const orientCamera = (camera: Camera, headingRadians: number, pitchRadians: number): void => {
   getEastNorthUpAxes(camera.position, east, north, up)
-  placeCameraAround(camera, forward.copy(camera.position), east, north, up, headingRadians, pitchRadians, 0)
+  forward.copy(camera.position)
+  orientation.headingRadians = headingRadians
+  orientation.pitchRadians = pitchRadians
+  placeCameraAround(camera, orientation)
 }
 
 /**

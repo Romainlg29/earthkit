@@ -2,9 +2,9 @@ import { useLayoutEffect, useRef, type DependencyList, type RefObject } from 're
 
 import type { SourceList } from './context.js'
 
-interface BuiltLayer<S, L> {
-  layer: L
-  sources: readonly S[]
+interface BuiltLayer<Source, Layer> {
+  layer: Layer
+  sources: readonly Source[]
   dependencies: DependencyList
   release: () => void
 }
@@ -15,13 +15,13 @@ interface BuiltLayer<S, L> {
  * releases the old layer, when the sources or `dependencies` change. `sourcesState` (the registry's `onChange` state) only
  * triggers the check; the sources come from the registry.
  */
-export const useSourcedLayer = <S, L>(
-  registry: SourceList<S>,
-  sourcesState: readonly S[],
+export const useSourcedLayer = <Source, Layer>(
+  registry: SourceList<Source>,
+  sourcesState: readonly Source[],
   dependencies: DependencyList,
-  build: (sources: readonly S[]) => { layer: L; release: () => void },
-): RefObject<BuiltLayer<S, L> | null> => {
-  const built = useRef<BuiltLayer<S, L> | null>(null)
+  build: (sources: readonly Source[]) => { layer: Layer; release: () => void },
+): RefObject<BuiltLayer<Source, Layer> | null> => {
+  const built = useRef<BuiltLayer<Source, Layer> | null>(null)
 
   useLayoutEffect(() => {
     const sources = registry.current()

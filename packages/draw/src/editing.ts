@@ -2,7 +2,6 @@ import type { Position } from 'geojson'
 
 import {
   distanceMeters,
-  distanceToSegment,
   everyPositionHasAltitude,
   hasAltitude,
   lowestAltitude,
@@ -58,8 +57,8 @@ const openRings = (feature: DrawFeature): Position[][] => {
   return geometry.coordinates.map(ring => (ring.length > 1 && samePosition(ring[0]!, ring.at(-1)!) ? ring.slice(0, -1) : ring))
 }
 
-const samePosition = (a: Position, b: Position): boolean => {
-  return a[0] === b[0] && a[1] === b[1]
+const samePosition = (first: Position, second: Position): boolean => {
+  return first[0] === second[0] && first[1] === second[1]
 }
 
 /** A feature with new open rings: closes polygon rings again. Keeps the id and properties. */
@@ -192,6 +191,12 @@ export const moveVertices = (feature: DrawFeature, paths: readonly VertexPath[],
   return changed ? withRings(feature, rings) : feature
 }
 
+/** Where `offsetVertices` moves: the metric `frame`, and the terrain's height for positions without an altitude. */
+export interface VertexOffsetting {
+  frame: LocalFrame
+  groundHeightMeters?: number | GroundHeight
+}
+
 /**
  * The feature with the vertices at `paths` moved by `offset`, metres east, north and up in `frame`, as the gizmo moves
  * a line's or polygon's picked vertices. A vertex at an altitude moves exactly in the frame; one on the terrain moves
@@ -203,17 +208,18 @@ export const moveVertices = (feature: DrawFeature, paths: readonly VertexPath[],
  * ```ts
  * import { createRectangle, offsetVertices, LocalFrame } from '@earthkit/draw/geometry'
  * const plot = { ...createRectangle([6.14, 46.2], 20, 30), id: 'plot' }
- * const edited = offsetVertices(plot, [{ ring: 0, index: 0 }], [5, 0, 0], new LocalFrame(6.14, 46.2, 0))
+ * const edited = offsetVertices(plot, [{ ring: 0, index: 0 }], [5, 0, 0], { frame: new LocalFrame(6.14, 46.2, 0) })
  * ```
  */
 export const offsetVertices = (
   feature: DrawFeature,
   paths: readonly VertexPath[],
   offset: readonly [number, number, number],
-  frame: LocalFrame,
-  groundHeightMeters: number | GroundHeight = 0,
+  { frame, groundHeightMeters = 0 }: VertexOffsetting,
 ): DrawFeature => {
-  if (!offset.every(Number.isFinite)) throw new Error(`offsetVertices: the offset is ${offset.join(', ')}; give finite metres east, north and up.`)
+  if (!offset.every(value => Number.isFinite(value))) {
+    throw new Error(`offsetVertices: the offset is ${offset.join(', ')}; give finite metres east, north and up.`)
+  }
 
   const [east, north, up] = offset
 
@@ -224,11 +230,7 @@ export const offsetVertices = (
   // Positions without an altitude stand at the lowest one when the feature has any (as drawn), else on the terrain.
   const lowest = lowestAltitude(feature.geometry)
 
-  if (up !== 0) {
-    rings = rings.map(ring =>
-      ring.map(position => (hasAltitude(position) ? position : [position[0]!, position[1]!, lowest ?? ground(position[0]!, position[1]!)])),
-    )
-  }
+  if (up !== 0) rings = rings.map(ring => ring.map(position => withAltitude(position, lowest, ground)))
 
   // Positions on the terrain move at the frame's own height (its origin's).
   const frameHeight = frame.toGeographic(0, 0, 0)[2]
@@ -239,16 +241,26 @@ export const offsetVertices = (
 
     if (original === undefined) continue
 
-    const altitude = hasAltitude(original)
-    const local = frame.toLocal(original[0]!, original[1]!, altitude ? original[2]! : frameHeight)
-    const [longitude, latitude, height] = frame.toGeographic(local[0] + east, local[1] + north, local[2] + up)
-    const unwrapped = unwrapLongitudeNear(longitude, original[0]!)
-
-    rings[path.ring]![path.index] = altitude ? [unwrapped, latitude, height] : [unwrapped, latitude]
+    rings[path.ring]![path.index] = movedPosition(original, frame, offset, frameHeight)
     changed = true
   }
 
   return changed || up !== 0 ? withRings(feature, rings) : feature
+}
+
+/** The position, with the altitude it has or else the lowest of its feature (as drawn), or the terrain's height under it. */
+const withAltitude = (position: Position, lowest: number | null, ground: GroundHeight): Position => {
+  return hasAltitude(position) ? position : [position[0]!, position[1]!, lowest ?? ground(position[0]!, position[1]!)]
+}
+
+/** The position moved by `offset` in `frame`; one without an altitude moves at the frame's height and keeps none. */
+const movedPosition = (original: Position, frame: LocalFrame, offset: readonly [number, number, number], frameHeight: number): Position => {
+  const altitude = hasAltitude(original)
+  const local = frame.toLocal(original[0]!, original[1]!, altitude ? original[2]! : frameHeight)
+  const [longitude, latitude, height] = frame.toGeographic(local[0] + offset[0], local[1] + offset[1], local[2] + offset[2])
+  const unwrapped = unwrapLongitudeNear(longitude, original[0]!)
+
+  return altitude ? [unwrapped, latitude, height] : [unwrapped, latitude]
 }
 
 /**
@@ -428,7 +440,7 @@ export const groundBox = (feature: DrawFeature): GroundBox | null => {
           ? geometry.coordinates
           : geometry.coordinates.flat()
 
-  if (lines.every(line => line.every(visit))) box = [west, south, east, north]
+  if (lines.every(line => line.every(position => visit(position)))) box = [west, south, east, north]
 
   groundBoxes.set(feature, box)
 
@@ -468,38 +480,77 @@ export const groundBoxWithinReach = (box: GroundBox, ground: LongitudeLatitude, 
  *   project: position => ({ x: position[0]! * 1000, y: position[1]! * 1000 }),
  * })
  * ```
+ *
+ * @hot
  */
 export const hitFeature = (feature: DrawFeature, input: HitTestInput): number | null => {
   const geometry = feature.geometry
 
-  if (geometry.type === 'Point') {
-    const screen = input.project(geometry.coordinates)
-
-    if (screen === null) return null
-
-    // Not `Math.hypot`: it allocates on every call, and this runs on every pointer move.
-    const distance = Math.sqrt((screen.x - input.screen.x) ** 2 + (screen.y - input.screen.y) ** 2)
-
-    return distance <= input.tolerancePixels ? distance : null
-  }
+  if (geometry.type === 'Point') return hitPoint(geometry.coordinates, input)
 
   // With any altitude, the feature stands where it is drawn: positions without one at its lowest (see `isSolidFeature`).
   const lowest = lowestAltitude(geometry)
   const placed = lowest === null || everyPositionHasAltitude(geometry) ? geometry : atLowestAltitude(geometry, lowest)
 
-  if (placed.type === 'Polygon') {
-    if (insideRings(placed.coordinates, lowest, input)) return 0
-  } else if (placed.type === 'MultiPolygon') {
-    for (const rings of placed.coordinates) if (insideRings(rings, lowest, input)) return 0
-  }
+  if (insideFill(placed, lowest !== null, input)) return 0
 
   // Lines, and outlines tapped from just outside, where they are drawn.
   nearest[0] = Infinity
-  if (placed.type === 'LineString') closestOnLine(placed.coordinates, input)
-  else if (placed.type === 'Polygon') for (const ring of placed.coordinates) closestOnLine(ring, input)
-  else if (placed.type === 'MultiPolygon') for (const rings of placed.coordinates) for (const ring of rings) closestOnLine(ring, input)
+  closestOnOutlines(placed, input)
 
-  return nearest[0]! <= input.tolerancePixels ? nearest[0]! : null
+  return nearestWithinTolerance(input.tolerancePixels)
+}
+
+/** @hot */
+const hitPoint = (position: Position, input: HitTestInput): number | null => {
+  const screen = input.project(position)
+
+  if (screen === null) return null
+
+  const offsetX = screen.x - input.screen.x
+  const offsetY = screen.y - input.screen.y
+
+  nearest[0] = offsetX * offsetX + offsetY * offsetY
+
+  return nearestWithinTolerance(input.tolerancePixels)
+}
+
+/**
+ * The distance whose square is in `nearest[0]` when within `tolerancePixels`, else null. A miss takes no square root:
+ * V8's mid tier (Maglev) calls out for `Math.sqrt`, `Math.min` and `Math.max` and boxes the result on the heap.
+ *
+ * @hot
+ */
+const nearestWithinTolerance = (tolerancePixels: number): number | null => {
+  // A margin over the square, so the exact test below decides the last bit.
+  if (!(nearest[0]! <= tolerancePixels * tolerancePixels * NEAREST_SQUARED_MARGIN)) return null
+
+  const distance = Math.sqrt(nearest[0]!)
+
+  return distance <= tolerancePixels ? distance : null
+}
+
+/** @hot */
+const insideFill = (placed: DrawGeometry, elevated: boolean, input: HitTestInput): boolean => {
+  if (placed.type === 'Polygon') return insideRings(placed.coordinates, elevated, input)
+
+  if (placed.type === 'MultiPolygon') {
+    for (let index = 0; index < placed.coordinates.length; index++) if (insideRings(placed.coordinates[index]!, elevated, input)) return true
+  }
+
+  return false
+}
+
+/** @hot */
+const closestOnOutlines = (placed: DrawGeometry, input: HitTestInput): void => {
+  if (placed.type === 'LineString') closestOnLine(placed.coordinates, input)
+  else if (placed.type === 'Polygon') closestOnRings(placed.coordinates, input)
+  else if (placed.type === 'MultiPolygon') for (let index = 0; index < placed.coordinates.length; index++) closestOnRings(placed.coordinates[index]!, input)
+}
+
+/** @hot */
+const closestOnRings = (rings: readonly Position[][], input: HitTestInput): void => {
+  for (let index = 0; index < rings.length; index++) closestOnLine(rings[index]!, input)
 }
 
 /** The geometry with the positions that have no altitude put at `lowest`. In a function of its own: a closure over a local in `hitFeature` would allocate a context on every call, hits or not. */
@@ -507,32 +558,73 @@ const atLowestAltitude = (geometry: DrawGeometry, lowest: number): DrawGeometry 
   return mapGeometryPositions(geometry, position => (hasAltitude(position) ? position : [position[0]!, position[1]!, lowest]))
 }
 
-/** A face in the air (a mesh's, a polygon's at an altitude): where it is drawn; otherwise the polygon on the ground. */
-const insideRings = (rings: readonly Position[][], lowest: number | null, input: HitTestInput): boolean => {
-  return lowest !== null ? insideFace(rings, input) : pointInPolygon(input.ground, rings)
+/**
+ * A face in the air (a mesh's, a polygon's at an altitude): where it is drawn; otherwise the polygon on the ground.
+ *
+ * @hot
+ */
+const insideRings = (rings: readonly Position[][], elevated: boolean, input: HitTestInput): boolean => {
+  return elevated ? insideFace(rings, input) : pointInPolygon(input.ground, rings)
 }
 
-/** The closest screen distance found so far, in a typed array: a number returned from a function or kept in an object's field can be boxed on the heap. */
+/** The square of the closest screen distance found so far, in a typed array: a number returned from a function or kept in an object's field can be boxed on the heap. */
 const nearest = new Float64Array(1)
+/** Above 1 by far more than the rounding of a square, far below a visible pixel. */
+const NEAREST_SQUARED_MARGIN = 1 + 1e-9
+/** The segment being measured, from x, y to x, y in pixels: a typed array, whose numbers are never boxed. */
+const segment = new Float64Array(4)
 
-/** Lowers `nearest[0]` to the screen distance from the tap to the line as drawn, if smaller. */
+/**
+ * Lowers `nearest[0]` to the squared distance from `point` to `segment`, if smaller. Written, not returned: a number
+ * returned from a call the compiler does not inline is boxed on the heap, and this runs per segment on every pointer move.
+ *
+ * @hot
+ */
+const lowerNearestToSegment = (point: { x: number; y: number }): void => {
+  const fromX = segment[0]!
+  const fromY = segment[1]!
+  const segmentX = segment[2]! - fromX
+  const segmentY = segment[3]! - fromY
+  const lengthSquared = segmentX * segmentX + segmentY * segmentY
+  let along = lengthSquared === 0 ? 0 : ((point.x - fromX) * segmentX + (point.y - fromY) * segmentY) / lengthSquared
+
+  // Clamped by comparisons, not `Math.min` and `Math.max` (see `nearestWithinTolerance`).
+  if (along > 1) along = 1
+  else if (along < 0) along = 0
+
+  const offsetX = point.x - fromX - along * segmentX
+  const offsetY = point.y - fromY - along * segmentY
+  const distanceSquared = offsetX * offsetX + offsetY * offsetY
+
+  if (distanceSquared < nearest[0]!) nearest[0] = distanceSquared
+}
+
+/**
+ * Lowers `nearest[0]` to the squared screen distance from the tap to the line as drawn, if smaller.
+ *
+ * @hot
+ */
 const closestOnLine = (line: readonly Position[], input: HitTestInput): void => {
-  let previous = input.project(line[0]!)
-  let previousX = previous === null ? 0 : previous.x
-  let previousY = previous === null ? 0 : previous.y
+  const first = input.project(line[0]!)
+  let previousVisible = first !== null
+
+  if (first !== null) {
+    segment[2] = first.x
+    segment[3] = first.y
+  }
 
   for (let index = 1; index < line.length; index++) {
     // `project` may return one object for every call: read it before the next.
     const current = input.project(line[index]!)
 
-    if (previous !== null && current !== null) {
-      const distance = distanceToSegment(input.screen.x, input.screen.y, previousX, previousY, current.x, current.y)
-
-      if (distance < nearest[0]!) nearest[0] = distance
+    segment[0] = segment[2]!
+    segment[1] = segment[3]!
+    if (current !== null) {
+      segment[2] = current.x
+      segment[3] = current.y
+      if (previousVisible) lowerNearestToSegment(input.screen)
     }
 
-    previous = current
-    previousX = current === null ? 0 : current.x
-    previousY = current === null ? 0 : current.y
+    previousVisible = current !== null
   }
 }

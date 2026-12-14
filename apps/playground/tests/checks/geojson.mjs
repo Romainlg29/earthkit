@@ -110,7 +110,7 @@ const geoJsonProbe = (page, name) => {
 
     return composedAfter - composedBefore
   }
-  const regionsHeld = () => page.evaluate(() => [...window.mapStyleSource.overlays].reduce((sum, overlay) => sum + overlay.regions.size, 0))
+  const regionsHeld = () => page.evaluate(() => [...window.mapStyleSource.overlays].reduce((sum, overlay) => sum + overlay.regionTextures.regions.size, 0))
 
   return { settled, shot, change, regionsHeld }
 }
@@ -150,13 +150,13 @@ const closeShots = async (name, query) => {
   await settled()
   const close = await shot('close')
 
-  // Records the regions redrawn from here (recomposeRegion is protected, wrapped for the check only)
+  // Records the regions redrawn from here (regionTextures.recomposeRegion is protected, wrapped for the check only)
   await page.evaluate(() => {
     window.regionsRedrawn = []
     for (const overlay of window.mapStyleSource.overlays) {
-      const recomposeRegion = overlay.recomposeRegion.bind(overlay)
+      const recomposeRegion = overlay.regionTextures.recomposeRegion.bind(overlay.regionTextures)
 
-      overlay.recomposeRegion = (key, ...rest) => {
+      overlay.regionTextures.recomposeRegion = (key, ...rest) => {
         window.regionsRedrawn.push(key)
 
         return recomposeRegion(key, ...rest)
@@ -168,7 +168,7 @@ const closeShots = async (name, query) => {
   // Region keys end with their level: the deepest level holds the detailed regions in view
   const detail = await page.evaluate(() => {
     const level = key => Number(key.split('_').pop())
-    const held = [...window.mapStyleSource.overlays].flatMap(overlay => [...overlay.regions.keys()])
+    const held = [...window.mapStyleSource.overlays].flatMap(overlay => [...overlay.regionTextures.regions.keys()])
     const deepest = Math.max(...held.map(key => level(key)))
 
     return {

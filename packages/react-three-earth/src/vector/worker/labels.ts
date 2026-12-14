@@ -1,95 +1,56 @@
 import { isArabicScript, needsArabicShaping, shapeArabicCodePoints } from './arabic.js'
 import { isClusterCodePoint, needsClusters, substituteClusters } from './clusters.js'
 import { hasRightToLeft, mirrorCodePoint, resolveLevels, visualOrder } from './bidi.js'
-import { GLYPH_BUFFER, GLYPH_EDGE, GLYPH_FONT_SIZE, type AtlasGlyph } from './glyphs.js'
+import { GLYPH_BUFFER, GLYPH_FONT_SIZE, type AtlasGlyph } from './glyphs.js'
+import { boundsOf, type Box, type GlyphQuad } from './labelPlacement.js'
+import type { GlyphLookup, ShapedGlyph, ShapedText, ShapingOptions, TextAnchor, TextSection } from './labelTypes.js'
 import type { Point } from './ShapeBuilder.js'
-import type { Rgba } from './styleLayers.js'
-import type { TextMesh } from './types.js'
+
+export {
+  CollisionGrid,
+  layoutLineLabels,
+  lineLabelPaths,
+  radialAnchorOffset,
+  TextBuilder,
+  textOffsetForAnchor,
+  variableAnchorShifts,
+  type Box,
+  type LineLabelPath,
+} from './labelPlacement.js'
+export type { GlyphLookup, ShapedText, ShapingOptions, TextAnchor, TextJustify, TextSection } from './labelTypes.js'
 
 /** MapLibre's baseline shift of a line of glyphs (SHAPING_DEFAULT_OFFSET), in pixels of a 24 px font. */
 const BASELINE_OFFSET = -17
 
-/** A run of text with one font stack and scale. */
-export interface TextSection {
-  text: string
-  fontStack: string
-  scale: number
-}
-
-export type TextAnchor = 'center' | 'left' | 'right' | 'top' | 'bottom' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
-export type TextJustify = 'auto' | 'left' | 'center' | 'right'
-
-export interface ShapingOptions {
-  /** Maximum line width in ems before wrapping; 0 or Infinity for no wrapping. */
-  maximumWidthEms: number
-  lineHeightEms: number
-  letterSpacingEms: number
-  anchor: TextAnchor
-  justify: TextJustify
-  /**
-   * `text-writing-mode` vertical: lines become columns read top to bottom, right to left; CJK characters stand
-   * upright, others turn 90° clockwise. Text with no CJK character, or with right-to-left text, stays horizontal.
-   */
-  vertical?: boolean
-}
-
-/** A glyph positioned in pixels of a 24 px font, relative to the label anchor (y down). */
-interface ShapedGlyph {
-  glyph: AtlasGlyph
-  /** The code point drawn (after Arabic shaping and bracket mirroring). */
-  codePoint: number
-  /** Top-left of the padded glyph bitmap. */
-  x: number
-  y: number
-  scale: number
-  /** Horizontal centre of the glyph's advance, for placing glyphs along a line. */
-  centerX: number
-  /**
-   * Turned 90° clockwise (a Latin letter in vertical text): the bitmap's top-left corner is at `x`, `y`, its width
-   * runs down and its height runs left.
-   */
-  rotated?: boolean
-}
-
-export interface ShapedText {
-  glyphs: ShapedGlyph[]
-  /** Bounds of the text block (from advances and line heights), in pixels of a 24 px font. */
-  left: number
-  top: number
-  right: number
-  bottom: number
-}
-
-export type GlyphLookup = (fontStack: string, codePoint: number) => AtlasGlyph | null
-
 const BREAKABLE = new Set([0x20, 0x09, 0x200b])
 
-/** Lays out text in lines (wrapping at spaces), justified and aligned to an anchor. */
-export const shapeText = (sections: readonly TextSection[], options: ShapingOptions, getGlyph: GlyphLookup): ShapedText | null => {
-  interface Character {
-    codePoint: number
-    section: TextSection
-    glyph: AtlasGlyph | null
-    advance: number
-    /** Bidi embedding level: odd runs right to left. */
-    level: number
-  }
-  // Letter spacing would open gaps between joined Arabic letters, or break the headstroke of Devanagari clusters:
-  // such labels take none, as MapLibre does for Arabic.
-  let joinedScript = false
+/** A character of a label being shaped. */
+interface Character {
+  codePoint: number
+  section: TextSection
+  glyph: AtlasGlyph | null
+  advance: number
+  /** Bidi embedding level: odd runs right to left. */
+  level: number
+}
 
-  search: for (const section of sections) {
+/**
+ * Whether the text has letters that join (Arabic) or form clusters (Devanagari…): letter spacing would open gaps
+ * between them, so such labels take none, as MapLibre does for Arabic.
+ */
+const hasJoinedScript = (sections: readonly TextSection[]): boolean => {
+  for (const section of sections) {
     for (const character of section.text) {
       const codePoint = character.codePointAt(0)!
 
-      if (isArabicScript(codePoint) || isClusterCodePoint(codePoint)) {
-        joinedScript = true
-        break search
-      }
+      if (isArabicScript(codePoint) || isClusterCodePoint(codePoint)) return true
     }
   }
 
-  const spacing = joinedScript ? 0 : options.letterSpacingEms * GLYPH_FONT_SIZE
+  return false
+}
+
+const collectCharacters = (sections: readonly TextSection[], getGlyph: GlyphLookup, spacing: number): Character[] => {
   const characters: Character[] = []
 
   for (const section of sections) {
@@ -101,31 +62,28 @@ export const shapeText = (sections: readonly TextSection[], options: ShapingOpti
     }
   }
 
-  const bidirectional = hasRightToLeft(characters.map(character => character.codePoint))
+  return characters
+}
 
-  if (bidirectional) resolveParagraphLevels(characters)
+/** Upright characters take their vertical form (punctuation) and advance one em down the column. */
+const applyVerticalForms = (characters: readonly Character[], getGlyph: GlyphLookup, spacing: number): void => {
+  for (const character of characters) {
+    if (!isUprightInVerticalText(character.codePoint)) continue
 
-  const vertical = options.vertical === true && !bidirectional && characters.some(character => isUprightInVerticalText(character.codePoint))
+    const verticalForm = VERTICAL_FORMS.get(character.codePoint)
+    const glyph = verticalForm === undefined ? null : getGlyph(character.section.fontStack, verticalForm)
 
-  if (vertical) {
-    // Upright characters take their vertical form (punctuation) and advance one em down the column.
-    for (const character of characters) {
-      if (!isUprightInVerticalText(character.codePoint)) continue
-
-      const verticalForm = VERTICAL_FORMS.get(character.codePoint)
-      const glyph = verticalForm === undefined ? null : getGlyph(character.section.fontStack, verticalForm)
-
-      if (glyph !== null) {
-        character.codePoint = verticalForm!
-        character.glyph = glyph
-      }
-
-      character.advance = character.glyph === null ? 0 : GLYPH_FONT_SIZE * character.section.scale + spacing
+    if (glyph !== null) {
+      character.codePoint = verticalForm!
+      character.glyph = glyph
     }
-  }
 
-  // Lines: explicit newlines, then greedy wrapping at breakable characters.
-  const maximumWidth = options.maximumWidthEms > 0 ? options.maximumWidthEms * GLYPH_FONT_SIZE : Infinity
+    character.advance = character.glyph === null ? 0 : GLYPH_FONT_SIZE * character.section.scale + spacing
+  }
+}
+
+/** Lines: explicit newlines, then greedy wrapping at breakable characters. */
+const breakLines = (characters: readonly Character[], maximumWidth: number): Character[][] => {
   const lines: Character[][] = []
   let line: Character[] = []
   let lineWidth = 0
@@ -156,39 +114,63 @@ export const shapeText = (sections: readonly TextSection[], options: ShapingOpti
   }
 
   lines.push(line)
+
+  return lines
+}
+
+/** A line in visual order, with brackets mirrored on right-to-left runs. */
+const visualLine = (line: readonly Character[], getGlyph: GlyphLookup, spacing: number): Character[] => {
+  return visualOrder(line.map(item => item.level)).map(index => {
+    const item = line[index]!
+    const mirrored = item.level % 2 === 1 ? mirrorCodePoint(item.codePoint) : item.codePoint
+
+    if (mirrored === item.codePoint) return item
+
+    const glyph = getGlyph(item.section.fontStack, mirrored) ?? item.glyph
+
+    return { ...item, codePoint: mirrored, glyph, advance: glyph === null ? 0 : glyph.advance * item.section.scale + spacing }
+  })
+}
+
+/** Lays out text in lines (wrapping at spaces), justified and aligned to an anchor. */
+export const shapeText = (sections: readonly TextSection[], options: ShapingOptions, getGlyph: GlyphLookup): ShapedText | null => {
+  const spacing = hasJoinedScript(sections) ? 0 : options.letterSpacingEms * GLYPH_FONT_SIZE
+  const characters = collectCharacters(sections, getGlyph, spacing)
+  const bidirectional = hasRightToLeft(characters.map(character => character.codePoint))
+
+  if (bidirectional) resolveParagraphLevels(characters)
+
+  const vertical = options.vertical === true && !bidirectional && characters.some(character => isUprightInVerticalText(character.codePoint))
+
+  if (vertical) applyVerticalForms(characters, getGlyph, spacing)
+
+  const maximumWidth = options.maximumWidthEms > 0 ? options.maximumWidthEms * GLYPH_FONT_SIZE : Infinity
   // Lines break in logical order, then each is drawn in visual order with brackets mirrored on right-to-left runs.
-  const trimmed = lines.map(items => {
+  const trimmed = breakLines(characters, maximumWidth).map(items => {
     const line = trimSpaces(items)
 
-    if (!bidirectional) return line
-
-    return visualOrder(line.map(item => item.level)).map(index => {
-      const item = line[index]!
-      const mirrored = item.level % 2 === 1 ? mirrorCodePoint(item.codePoint) : item.codePoint
-
-      if (mirrored === item.codePoint) return item
-
-      const glyph = getGlyph(item.section.fontStack, mirrored) ?? item.glyph
-
-      return { ...item, codePoint: mirrored, glyph, advance: glyph === null ? 0 : glyph.advance * item.section.scale + spacing }
-    })
+    return bidirectional ? visualLine(line, getGlyph, spacing) : line
   })
 
   if (trimmed.every(items => items.length === 0)) return null
 
   if (vertical) return layoutColumns(trimmed, options, spacing)
 
+  return layoutRows(trimmed, options, spacing)
+}
+
+/** Horizontal text: each line a row, the first at the top, justified and aligned to the anchor. */
+const layoutRows = (rows: ReadonlyArray<readonly Character[]>, options: ShapingOptions, spacing: number): ShapedText => {
   const lineHeight = options.lineHeightEms * GLYPH_FONT_SIZE
-  const widths = trimmed.map(items => items.reduce((sum, item) => sum + item.advance, 0) - (items.length > 0 ? spacing : 0))
+  const widths = rows.map(items => items.reduce((sum, item) => sum + item.advance, 0) - (items.length > 0 ? spacing : 0))
   const blockWidth = Math.max(...widths)
   const [horizontalAlign, verticalAlign] = anchorAlignment(options.anchor)
   const justify = options.justify === 'auto' ? horizontalAlign : options.justify === 'left' ? 0 : options.justify === 'right' ? 1 : 0.5
   const shiftX = -horizontalAlign * blockWidth
-  const shiftY = (-verticalAlign * trimmed.length + 0.5) * lineHeight
-
+  const shiftY = (-verticalAlign * rows.length + 0.5) * lineHeight
   const glyphs: ShapedGlyph[] = []
 
-  trimmed.forEach((items, lineIndex) => {
+  for (const [lineIndex, items] of rows.entries()) {
     let penX = shiftX + (blockWidth - widths[lineIndex]!) * justify
     const baseline = lineIndex * lineHeight + shiftY + BASELINE_OFFSET
 
@@ -206,14 +188,14 @@ export const shapeText = (sections: readonly TextSection[], options: ShapingOpti
 
       penX += advance
     }
-  })
+  }
 
   return {
     glyphs,
     left: shiftX,
     right: shiftX + blockWidth,
     top: shiftY - lineHeight / 2,
-    bottom: shiftY - lineHeight / 2 + trimmed.length * lineHeight,
+    bottom: shiftY - lineHeight / 2 + rows.length * lineHeight,
   }
 }
 
@@ -420,7 +402,7 @@ export const mirroredCodePoints = (text: string): number[] => {
   return extra
 }
 
-const trimSpaces = <T extends { codePoint: number }>(items: T[]): T[] => {
+const trimSpaces = <Item extends { codePoint: number }>(items: Item[]): Item[] => {
   let start = 0
   let end = items.length
 
@@ -439,103 +421,25 @@ const anchorAlignment = (anchor: TextAnchor): [number, number] => {
   return [horizontal, vertical]
 }
 
-/** An axis-aligned box in tile units. */
-export interface Box {
-  minimumX: number
-  minimumY: number
-  maximumX: number
-  maximumY: number
+/** Where `layoutPointLabel` puts a shaped label. */
+export interface PointLabelPlacement {
+  /** The point, in tile units. Default: the origin. */
+  anchor?: Point
+  /** Converts 24 px font pixels (times the text scale) to tile units. Default: 1. */
+  pixelsToUnits?: number
+  /** Shift from the anchor, in 24 px font pixels, before the rotation. Default: none. */
+  offset?: Point
+  /** Default: 0. */
+  rotationRadians?: number
+  /** Collision box padding, in tile units. Default: 0. */
+  paddingUnits?: number
 }
 
-/** Label boxes already placed in a tile, bucketed in a grid for fast overlap tests. */
-export class CollisionGrid {
-  protected readonly cells = new Map<number, Box[]>()
-  protected readonly cellSize: number
+const ORIGIN: Point = { x: 0, y: 0 }
 
-  constructor(cellSize = 512) {
-    this.cellSize = cellSize
-  }
-
-  overlaps(boxes: readonly Box[]): boolean {
-    const { cells, cellSize } = this
-
-    for (const box of boxes) {
-      const fromX = Math.floor(box.minimumX / cellSize)
-      const toX = Math.floor(box.maximumX / cellSize)
-      const fromY = Math.floor(box.minimumY / cellSize)
-      const toY = Math.floor(box.maximumY / cellSize)
-
-      for (let x = fromX; x <= toX; x++) {
-        for (let y = fromY; y <= toY; y++) {
-          const cell = cells.get(cellKey(x, y))
-
-          if (cell === undefined) continue
-
-          for (const other of cell) if (intersects(box, other)) return true
-        }
-      }
-    }
-
-    return false
-  }
-
-  insert(boxes: readonly Box[]): void {
-    const { cells, cellSize } = this
-
-    for (const box of boxes) {
-      const fromX = Math.floor(box.minimumX / cellSize)
-      const toX = Math.floor(box.maximumX / cellSize)
-      const fromY = Math.floor(box.minimumY / cellSize)
-      const toY = Math.floor(box.maximumY / cellSize)
-
-      for (let x = fromX; x <= toX; x++) {
-        for (let y = fromY; y <= toY; y++) {
-          const key = cellKey(x, y)
-          const cell = cells.get(key)
-
-          if (cell === undefined) cells.set(key, [box])
-          else cell.push(box)
-        }
-      }
-    }
-  }
-}
-
-/** The grid key of a cell: columns and rows from -1024. */
-const cellKey = (x: number, y: number): number => {
-  return (x + 1024) * 4096 + (y + 1024)
-}
-
-const intersects = (a: Box, b: Box): boolean => {
-  return a.minimumX < b.maximumX && b.minimumX < a.maximumX && a.minimumY < b.maximumY && b.minimumY < a.maximumY
-}
-
-/** Colours of a label. */
-export interface LabelPaint {
-  color: Rgba
-  haloColor: Rgba
-  /** Halo width in pixels. */
-  haloWidthPixels: number
-}
-
-/** A glyph quad ready to emit: four corners in tile units and its atlas rectangle. */
-interface GlyphQuad {
-  corners: [Point, Point, Point, Point]
-  glyph: AtlasGlyph
-}
-
-/**
- * Places a shaped label at a point. `pixelsToUnits` converts 24 px font pixels (times the text scale) to
- * tile units. Returns the glyph quads and collision boxes, or null for an empty label.
- */
-export const layoutPointLabel = (
-  shaped: ShapedText,
-  anchor: Point,
-  pixelsToUnits: number,
-  offset: Point,
-  rotationRadians: number,
-  paddingUnits: number,
-): { quads: GlyphQuad[]; boxes: Box[] } => {
+/** Places a shaped label at a point. Returns the glyph quads and collision boxes. */
+export const layoutPointLabel = (shaped: ShapedText, placement: PointLabelPlacement = {}): { quads: GlyphQuad[]; boxes: Box[] } => {
+  const { anchor = ORIGIN, pixelsToUnits = 1, offset = ORIGIN, rotationRadians = 0, paddingUnits = 0 } = placement
   const cosine = Math.cos(rotationRadians)
   const sine = Math.sin(rotationRadians)
   const transform = (x: number, y: number): Point => {
@@ -548,9 +452,10 @@ export const layoutPointLabel = (
     const width = (glyph.width + GLYPH_BUFFER * 2) * scale
     const height = (glyph.height + GLYPH_BUFFER * 2) * scale
     // Corners in the bitmap's order (top-left, top-right, bottom-right, bottom-left); turned clockwise when rotated.
-    const corners: GlyphQuad['corners'] = rotated
-      ? [transform(x, y), transform(x, y + width), transform(x - height, y + width), transform(x - height, y)]
-      : [transform(x, y), transform(x + width, y), transform(x + width, y + height), transform(x, y + height)]
+    const corners: GlyphQuad['corners'] =
+      rotated === true
+        ? [transform(x, y), transform(x, y + width), transform(x - height, y + width), transform(x - height, y)]
+        : [transform(x, y), transform(x + width, y), transform(x + width, y + height), transform(x, y + height)]
 
     return { glyph, corners }
   })
@@ -563,315 +468,4 @@ export const layoutPointLabel = (
   const box = boundsOf(corners, paddingUnits)
 
   return { quads, boxes: [box] }
-}
-
-/** Distance along a polyline and the points it passes. */
-class Polyline {
-  readonly points: readonly Point[]
-  readonly distances: number[] = [0]
-  constructor(points: readonly Point[]) {
-    this.points = points
-    for (let index = 1; index < points.length; index++) {
-      const a = points[index - 1]!
-      const b = points[index]!
-
-      this.distances.push(this.distances[index - 1]! + Math.hypot(b.x - a.x, b.y - a.y))
-    }
-  }
-
-  get length(): number {
-    return this.distances.at(-1)!
-  }
-
-  /** Point and direction (radians) at a distance along the line. */
-  at(distance: number): { point: Point; angle: number } {
-    // The first segment ending at or past the distance (the last one past the end): a lower bound on the distances.
-    const { distances } = this
-    let index = 1
-    let end = distances.length - 1
-
-    while (index < end) {
-      const middle = (index + end) >>> 1
-
-      if (distances[middle]! < distance) index = middle + 1
-      else end = middle
-    }
-
-    const a = this.points[index - 1]!
-    const b = this.points[index]!
-    const segment = this.distances[index]! - this.distances[index - 1]!
-    const t = segment > 0 ? (distance - this.distances[index - 1]!) / segment : 0
-
-    return { point: { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }, angle: Math.atan2(b.y - a.y, b.x - a.x) }
-  }
-}
-
-export interface LineLabelOptions {
-  pixelsToUnits: number
-  spacingUnits: number
-  maximumAngleRadians: number
-  keepUpright: boolean
-  paddingUnits: number
-  /** One label at the middle of the line instead of one every `spacingUnits`. */
-  center: boolean
-  /** Only anchors inside this square (tile units) are kept, so neighbouring tiles do not repeat labels. */
-  extent: number
-}
-
-/** The stretch of a line a label facing the viewer is laid along: tile units, with the label's anchor among the points. */
-export interface LineLabelPath {
-  points: Point[]
-  anchorIndex: number
-}
-
-export interface LineLabelPathOptions {
-  spacingUnits: number
-  /** One label at the middle of the line instead of one every `spacingUnits`. */
-  center: boolean
-  /** Only anchors inside this square (tile units) are kept, so neighbouring tiles do not repeat labels. */
-  extent: number
-  /** Line kept on each side of the anchor, in tile units: enough for the label at its largest. */
-  windowUnits: number
-}
-
-/**
- * Where a line label goes along a line (the same anchors as `layoutLineLabels`), each with the stretch of line
- * around it: the main thread projects that stretch and lays the glyphs along it on the screen every frame.
- */
-export const lineLabelPaths = (line: readonly Point[], labelLengthUnits: number, options: LineLabelPathOptions): LineLabelPath[] => {
-  const path = new Polyline(line)
-  const total = path.length
-
-  if (labelLengthUnits <= 0 || total < labelLengthUnits) return []
-
-  const count = options.center ? 1 : Math.max(1, Math.floor(total / Math.max(options.spacingUnits, labelLengthUnits)))
-  const paths: LineLabelPath[] = []
-
-  for (let index = 0; index < count; index++) {
-    const anchorDistance = ((index + 0.5) * total) / count
-
-    if (anchorDistance - labelLengthUnits / 2 < 0 || anchorDistance + labelLengthUnits / 2 > total) continue
-
-    const anchor = path.at(anchorDistance).point
-
-    if (anchor.x < 0 || anchor.y < 0 || anchor.x >= options.extent || anchor.y >= options.extent) continue
-
-    const from = Math.max(0, anchorDistance - options.windowUnits)
-    const to = Math.min(total, anchorDistance + options.windowUnits)
-    const points: Point[] = [path.at(from).point]
-
-    for (let vertex = 1; vertex < line.length - 1; vertex++) {
-      const distance = path.distances[vertex]!
-
-      if (distance > from && distance < anchorDistance) points.push(line[vertex]!)
-    }
-
-    const anchorIndex = points.length
-
-    points.push(anchor)
-    for (let vertex = 1; vertex < line.length - 1; vertex++) {
-      const distance = path.distances[vertex]!
-
-      if (distance > anchorDistance && distance < to) points.push(line[vertex]!)
-    }
-
-    points.push(path.at(to).point)
-    paths.push({ points, anchorIndex })
-  }
-
-  return paths
-}
-
-/** Candidate placements of a single-line label along a line, each a set of glyph quads and boxes. */
-export const layoutLineLabels = (shaped: ShapedText, line: readonly Point[], options: LineLabelOptions): Array<{ quads: GlyphQuad[]; boxes: Box[] }> => {
-  const forward = new Polyline(line)
-  const total = forward.length
-  const { pixelsToUnits } = options
-  const labelLength = (shaped.right - shaped.left) * pixelsToUnits
-
-  if (labelLength <= 0 || total < labelLength) return []
-
-  const count = options.center ? 1 : Math.max(1, Math.floor(total / Math.max(options.spacingUnits, labelLength)))
-  const results: Array<{ quads: GlyphQuad[]; boxes: Box[] }> = []
-  // Built on the first label that would read upside down.
-  let backward: Polyline | null = null
-  const middle = (shaped.left + shaped.right) / 2
-
-  for (let index = 0; index < count; index++) {
-    const anchorDistance = ((index + 0.5) * total) / count
-
-    if (anchorDistance - labelLength / 2 < 0 || anchorDistance + labelLength / 2 > total) continue
-
-    const { point: anchor, angle: anchorAngle } = forward.at(anchorDistance)
-
-    if (anchor.x < 0 || anchor.y < 0 || anchor.x >= options.extent || anchor.y >= options.extent) continue
-
-    const upsideDown = options.keepUpright && Math.cos(anchorAngle) < 0
-    const path = upsideDown ? (backward ??= new Polyline([...line].reverse())) : forward
-    const center = upsideDown ? total - anchorDistance : anchorDistance
-    const placed = placeAlong(shaped, path, center, middle, options)
-
-    if (placed !== null) results.push(placed)
-  }
-
-  return results
-}
-
-const placeAlong = (
-  shaped: ShapedText,
-  path: Polyline,
-  center: number,
-  middle: number,
-  options: LineLabelOptions,
-): { quads: GlyphQuad[]; boxes: Box[] } | null => {
-  const { pixelsToUnits } = options
-  const quads: GlyphQuad[] = []
-  const boxes: Box[] = []
-  let previousAngle: number | null = null
-
-  for (const shapedGlyph of shaped.glyphs) {
-    const { glyph, x, y, scale, centerX } = shapedGlyph
-    const { point, angle } = path.at(center + (centerX - middle) * pixelsToUnits)
-
-    if (previousAngle !== null) {
-      let turn = Math.abs(angle - previousAngle)
-
-      if (turn > Math.PI) turn = Math.PI * 2 - turn
-
-      if (turn > options.maximumAngleRadians) return null
-    }
-
-    previousAngle = angle
-    const cosine = Math.cos(angle)
-    const sine = Math.sin(angle)
-    const width = (glyph.width + GLYPH_BUFFER * 2) * scale
-    const height = (glyph.height + GLYPH_BUFFER * 2) * scale
-    // Glyph corners relative to its own advance centre on the baseline row, rotated onto the line.
-    const transform = (gx: number, gy: number): Point => {
-      const px = (gx - centerX) * pixelsToUnits
-      const py = gy * pixelsToUnits
-
-      return { x: point.x + px * cosine - py * sine, y: point.y + px * sine + py * cosine }
-    }
-    const corners: GlyphQuad['corners'] = [transform(x, y), transform(x + width, y), transform(x + width, y + height), transform(x, y + height)]
-
-    quads.push({ glyph, corners })
-    boxes.push(boundsOf(corners, options.paddingUnits))
-  }
-
-  return quads.length > 0 ? { quads, boxes } : null
-}
-
-const boundsOf = (points: readonly Point[], padding: number): Box => {
-  let minimumX = Infinity
-  let minimumY = Infinity
-  let maximumX = -Infinity
-  let maximumY = -Infinity
-
-  for (const { x, y } of points) {
-    minimumX = Math.min(minimumX, x)
-    minimumY = Math.min(minimumY, y)
-    maximumX = Math.max(maximumX, x)
-    maximumY = Math.max(maximumY, y)
-  }
-
-  return { minimumX: minimumX - padding, minimumY: minimumY - padding, maximumX: maximumX + padding, maximumY: maximumY + padding }
-}
-
-/** Accumulates the text quads of one tile. */
-export class TextBuilder {
-  protected positions: number[] = []
-  protected uvs: number[] = []
-  protected colors: number[] = []
-  protected haloColors: number[] = []
-  protected haloEdges: number[] = []
-  protected indices: number[] = []
-
-  addLabel(quads: readonly GlyphQuad[], paint: LabelPaint, textScale: number): void {
-    const haloEdge = paint.haloWidthPixels > 0 && paint.haloColor[3] > 0 ? Math.max(0.05, GLYPH_EDGE - paint.haloWidthPixels / (textScale * 8)) : GLYPH_EDGE
-    const { positions, uvs, colors, haloColors, haloEdges } = this
-    const [red, green, blue, alpha] = paint.color
-    const [haloRed, haloGreen, haloBlue, haloAlpha] = paint.haloColor
-
-    for (const { corners, glyph } of quads) {
-      const first = positions.length / 2
-      const left = glyph.x
-      const top = glyph.y
-      const right = left + (glyph.width + GLYPH_BUFFER * 2)
-      const bottom = top + (glyph.height + GLYPH_BUFFER * 2)
-      const [a, b, c, d] = corners
-
-      positions.push(a.x, a.y, b.x, b.y, c.x, c.y, d.x, d.y)
-      uvs.push(left, top, right, top, right, bottom, left, bottom)
-      for (let corner = 0; corner < 4; corner++) {
-        colors.push(red, green, blue, alpha)
-        haloColors.push(haloRed, haloGreen, haloBlue, haloAlpha)
-        haloEdges.push(haloEdge)
-      }
-
-      this.indices.push(first, first + 1, first + 2, first, first + 2, first + 3)
-    }
-  }
-
-  build(): TextMesh | null {
-    if (this.indices.length === 0) return null
-
-    return {
-      positions: new Float32Array(this.positions),
-      uvs: new Float32Array(this.uvs),
-      colors: new Uint8Array(this.colors),
-      haloColors: new Uint8Array(this.haloColors),
-      haloEdges: new Float32Array(this.haloEdges),
-      indices: new Uint32Array(this.indices),
-    }
-  }
-}
-
-/**
- * Where a label's box goes for each of its `text-variable-anchor` anchors, as (x, y) shifts from the box centred
- * on its anchor point, in the box's units: the anchor names the side of the text that touches the point ('left':
- * the text to its right), then moved by the anchor's offset. `box` is centred on the point.
- */
-export const variableAnchorShifts = (box: Box, anchors: readonly TextAnchor[], offsetFor: (anchor: TextAnchor) => Point): number[] => {
-  const shifts: number[] = []
-
-  for (const anchor of anchors) {
-    const x = anchor.endsWith('left') ? -box.minimumX : anchor.endsWith('right') ? -box.maximumX : -(box.minimumX + box.maximumX) / 2
-    const y = anchor.startsWith('top') ? -box.minimumY : anchor.startsWith('bottom') ? -box.maximumY : -(box.minimumY + box.maximumY) / 2
-    const offset = offsetFor(anchor)
-
-    shifts.push(x + offset.x, y + offset.y)
-  }
-
-  return shifts
-}
-
-/** MapLibre's `text-radial-offset` for one anchor: the radius away from the point, split on a diagonal. */
-export const radialAnchorOffset = (anchor: TextAnchor, radius: number): Point => {
-  const diagonal = radius / Math.SQRT2
-  let x = 0
-  let y = 0
-
-  if (anchor === 'top-left' || anchor === 'top-right') y = diagonal
-  else if (anchor === 'bottom-left' || anchor === 'bottom-right') y = -diagonal
-  else if (anchor === 'top') y = radius
-  else if (anchor === 'bottom') y = -radius
-
-  if (anchor === 'top-left' || anchor === 'bottom-left') x = diagonal
-  else if (anchor === 'top-right' || anchor === 'bottom-right') x = -diagonal
-  else if (anchor === 'left') x = radius
-  else if (anchor === 'right') x = -radius
-
-  return { x, y }
-}
-
-/** MapLibre's `text-offset` with variable anchors: its size, pointed away from the point along each anchor's sides. */
-export const textOffsetForAnchor = (anchor: TextAnchor, offset: Point): Point => {
-  const x = Math.abs(offset.x)
-  const y = Math.abs(offset.y)
-
-  return {
-    x: anchor.endsWith('left') ? x : anchor.endsWith('right') ? -x : 0,
-    y: anchor.startsWith('top') ? y : anchor.startsWith('bottom') ? -y : 0,
-  }
 }

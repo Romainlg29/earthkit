@@ -122,7 +122,7 @@ export interface PluginContext {
   /** Counts as loading until the promise settles, so `load` and `idle` wait for it. */
   trackLoading(promise: Promise<unknown>): void
   /** Listens to an earth event; the listener is removed with the plugin. */
-  addEventListener<T extends EarthEventType>(type: T, listener: (event: EarthEventMap[T] & { type: T; target: Earth }) => void): void
+  addEventListener<Type extends EarthEventType>(type: Type, listener: (event: EarthEventMap[Type] & { type: Type; target: Earth }) => void): void
   /** Runs `callback` when the plugin is removed, after the context's own clean-up steps registered later. */
   onDispose(callback: () => void): void
   /**

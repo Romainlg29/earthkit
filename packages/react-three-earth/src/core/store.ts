@@ -90,15 +90,21 @@ export const itemsEqual = (left: unknown, right: unknown, equal: (leftItem: unkn
 
   if (typeof left !== 'object' || typeof right !== 'object' || left === null || right === null) return false
 
-  if (Array.isArray(left) || Array.isArray(right)) {
-    if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) return false
+  if (Array.isArray(left) || Array.isArray(right)) return arrayItemsEqual(left, right, equal)
 
-    for (let index = 0; index < left.length; index++) if (!equal(left[index], right[index])) return false
+  return plainFieldsEqual(left, right, equal)
+}
 
-    return true
-  }
+const arrayItemsEqual = (left: object, right: object, equal: (leftItem: unknown, rightItem: unknown) => boolean): boolean => {
+  if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) return false
 
-  const leftPrototype = Object.getPrototypeOf(left)
+  for (let index = 0; index < left.length; index++) if (!equal(left[index], right[index])) return false
+
+  return true
+}
+
+const plainFieldsEqual = (left: object, right: object, equal: (leftItem: unknown, rightItem: unknown) => boolean): boolean => {
+  const leftPrototype: unknown = Object.getPrototypeOf(left)
 
   if (leftPrototype !== Object.prototype && leftPrototype !== null) return false
 

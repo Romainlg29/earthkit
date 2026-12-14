@@ -111,6 +111,47 @@ describe('compiling to TSL', () => {
     expect(() => compileTerrainColor(['slope'])).toThrow(/must give a color/)
   })
 
+  const COLOR_EXPRESSIONS: Record<string, TerrainExpression> = {
+    color: '#336633',
+    rgb: ['rgb', 0.2, ['/', ['slope'], 90], 0.4],
+    interpolate: ['interpolate', ['linear'], ['elevation'], 0, '#336633', 2000, '#ffffff'],
+    step: ['step', ['slope'], '#336633', 30, '#cccccc'],
+    case: ['case', ['all', ['>', ['slope'], 20], ['<', ['elevation'], 3000]], '#cccccc', '#336633'],
+  }
+  const NUMBER_EXPRESSIONS: Record<string, TerrainExpression> = {
+    number: 0.5,
+    input: ['aspect'],
+    math: ['+', ['*', ['slope'], 0.01], 0.1],
+    interpolate: ['interpolate', ['linear'], ['slope'], 0, 1, 90, 0.4],
+    step: ['step', ['elevation'], 0.2, 1000, 0.8],
+    case: ['case', ['>=', ['elevation'], 0], 1, 0],
+    remainder: ['%', ['elevation'], 7],
+    negate: ['-', ['slope']],
+    subtract: ['-', ['elevation'], 10],
+    power: ['^', ['slope'], 2],
+    minimum: ['min', ['slope'], 30],
+    maximum: ['max', ['slope'], 30],
+    absolute: ['abs', ['-', ['elevation'], 100]],
+    squareRoot: ['sqrt', ['slope']],
+    sine: ['sin', ['aspect']],
+    cosine: ['cos', ['aspect']],
+    lessOrEqual: ['case', ['<=', ['slope'], 30], 1, 0],
+    equal: ['case', ['==', ['slope'], 30], 1, 0],
+    notEqual: ['case', ['!=', ['slope'], 30], 1, 0],
+    not: ['case', ['!', ['>', ['slope'], 30]], 1, 0],
+    any: ['case', ['any', ['>', ['slope'], 30], ['<', ['elevation'], 0]], 1, 0],
+    exponentialSteep: ['interpolate', ['exponential', 2], ['elevation'], 0, 0, 100, 10],
+    exponentialShallow: ['interpolate', ['exponential', 0.5], ['elevation'], 0, 0, 100, 10],
+  }
+
+  it.each(Object.entries(COLOR_EXPRESSIONS))('compiles a %s colour expression', (_kind, expression) => {
+    expect(compileTerrainColor(expression)).toBeDefined()
+  })
+
+  it.each(Object.entries(NUMBER_EXPRESSIONS))('compiles a %s number expression', (_kind, expression) => {
+    expect(compileTerrainNumber(expression)).toBeDefined()
+  })
+
   it('shares one colour node between every tile material', () => {
     const style = new TerrainStyle({ color: 'alpine' })
     const first = style.material() as unknown as { colorNode: unknown; roughness: number }

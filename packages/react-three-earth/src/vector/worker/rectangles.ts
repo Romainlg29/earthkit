@@ -73,8 +73,8 @@ export const boundsToMercatorRectangles = ({ westDegrees, southDegrees, eastDegr
 }
 
 /** Whether two rectangles overlap; rectangles that only share an edge do not. */
-export const rectanglesOverlap = (a: MercatorRectangle, b: MercatorRectangle): boolean => {
-  return a.minimumX < b.maximumX && b.minimumX < a.maximumX && a.minimumY < b.maximumY && b.minimumY < a.maximumY
+export const rectanglesOverlap = (first: MercatorRectangle, second: MercatorRectangle): boolean => {
+  return first.minimumX < second.maximumX && second.minimumX < first.maximumX && first.minimumY < second.maximumY && second.minimumY < first.maximumY
 }
 
 /** The rectangle of tile x, y (rows from the north) at zoom z. */
@@ -94,10 +94,14 @@ export const tileOverlaps = (x: number, y: number, z: number, rectangles: readon
 }
 
 /**
- * Whether tile x, y, z, widened by `marginTiles` of its own tiles on every side (data a tile holds from beyond its
- * edges: GeoJSON's buffer), overlaps any of the rectangles; `null` stands for everywhere. Wraps at the antimeridian.
+ * Whether `tile`, widened by `marginTiles` of its own tiles on every side (data a tile holds from beyond its edges:
+ * GeoJSON's buffer), overlaps any of the rectangles; `null` stands for everywhere. Wraps at the antimeridian.
  */
-export const tileOverlapsWithMargin = (x: number, y: number, z: number, rectangles: readonly MercatorRectangle[] | null, marginTiles: number): boolean => {
+export const tileOverlapsWithMargin = (
+  { x, y, z }: { x: number; y: number; z: number },
+  rectangles: readonly MercatorRectangle[] | null,
+  marginTiles: number,
+): boolean => {
   if (rectangles === null) return true
 
   const tile = tileRectangle(x, y, z)
