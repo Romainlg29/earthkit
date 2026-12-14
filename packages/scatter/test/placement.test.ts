@@ -1,15 +1,23 @@
 import { describe, expect, it } from 'vitest'
 
-import { cellLevel, cellSizeRadians, chosenCell, patchWeight, regionCandidates, startLevelForRegion, visibleCount } from '../src/placement/index.js'
+import {
+  cellLevel,
+  cellSizeRadians,
+  chosenCell,
+  patchWeight,
+  regionCandidates,
+  startLevelForRegion,
+  visibleCount,
+  type ScatterRegion,
+} from '../src/placement/index.js'
 
 const keyOf = (candidate: { column: number; row: number }) => `${candidate.column},${candidate.row}`
 
-const collect = (bounds: readonly [number, number, number, number], spacingMeters: number, level: number, seed = 1) => {
+const collect = (region: ScatterRegion, spacingMeters: number, level: number, seed = 1) => {
   // The generator reuses one object: copy each.
   const candidates = []
-  const [west, south, east, north] = bounds
 
-  for (const candidate of regionCandidates(west, south, east, north, spacingMeters, level, seed)) candidates.push({ ...candidate })
+  for (const candidate of regionCandidates(region, spacingMeters, level, seed)) candidates.push({ ...candidate })
 
   return candidates
 }
@@ -95,10 +103,10 @@ describe('startLevelForRegion', () => {
   it('is 0 for a small tile and grows by one per factor of four in cells', () => {
     const size = cellSizeRadians(10) * 100
 
-    expect(startLevelForRegion(0, 0, size, size, 10, 16_384)).toBe(0)
+    expect(startLevelForRegion([0, 0, size, size], 10, 16_384)).toBe(0)
     // 40,000 cells: 2.4 times the maximum, one level up. 640,000: 39 times, three levels.
-    expect(startLevelForRegion(0, 0, size * 2, size * 2, 10, 16_384)).toBe(1)
-    expect(startLevelForRegion(0, 0, size * 8, size * 8, 10, 16_384)).toBe(3)
+    expect(startLevelForRegion([0, 0, size * 2, size * 2], 10, 16_384)).toBe(1)
+    expect(startLevelForRegion([0, 0, size * 8, size * 8], 10, 16_384)).toBe(3)
   })
 })
 
@@ -107,15 +115,16 @@ describe('patchWeight', () => {
     for (const coverage of [0.25, 0.5, 0.75]) {
       let inside = 0
       const samples = 4000
+      const patches = { coverage, patchSizeMeters: 500, seed: 9 }
 
-      for (let index = 0; index < samples; index++) inside += patchWeight((index % 63) * 1e-4, Math.floor(index / 63) * 1e-4, coverage, 500, 9)
+      for (let index = 0; index < samples; index++) inside += patchWeight((index % 63) * 1e-4, Math.floor(index / 63) * 1e-4, patches)
 
       expect(inside / samples).toBeGreaterThan(coverage - 0.15)
       expect(inside / samples).toBeLessThan(coverage + 0.15)
     }
 
-    expect(patchWeight(0.1, 0.1, 1, 500, 9)).toBe(1)
-    expect(patchWeight(0.1, 0.1, 0, 500, 9)).toBe(0)
+    expect(patchWeight(0.1, 0.1, { coverage: 1, patchSizeMeters: 500, seed: 9 })).toBe(1)
+    expect(patchWeight(0.1, 0.1, { coverage: 0, patchSizeMeters: 500, seed: 9 })).toBe(0)
   })
 })
 
