@@ -15,9 +15,21 @@ interface WebGLBackendLike {
   gl?: WebGL2RenderingContext
 }
 
+/** Resolves on the next animation frame (or macrotask outside a browser), so the app keeps rendering. */
+export const nextFrame = (): Promise<void> => {
+  return new Promise(resolve => {
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => resolve())
+    else setTimeout(resolve, 0)
+  })
+}
+
 /** Resolves on the next macrotask without the 4 ms clamp nested `setTimeout` calls get. */
 export const nextTask = (): Promise<void> => {
-  if (typeof MessageChannel !== 'function') return new Promise(resolve => setTimeout(resolve, 0))
+  if (typeof MessageChannel !== 'function') {
+    return new Promise(resolve => {
+      setTimeout(resolve, 0)
+    })
+  }
 
   return new Promise(resolve => {
     const channel = new MessageChannel()
@@ -70,7 +82,11 @@ class WebGLIdleWaiter implements GpuIdleWaiter {
         if (status === gl.ALREADY_SIGNALED || status === gl.CONDITION_SATISFIED || status === gl.WAIT_FAILED) return
 
         if (performance.now() - start < 12) await nextTask()
-        else await new Promise(resolve => setTimeout(resolve, 1))
+        else {
+          await new Promise(resolve => {
+            setTimeout(resolve, 1)
+          })
+        }
       }
     } finally {
       gl.deleteSync(sync)

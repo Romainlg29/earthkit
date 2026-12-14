@@ -7,6 +7,6 @@ export default defineConfig({
   platform: 'browser',
   dts: true,
   clean: true,
-  external: [/^@earthkit\/globe(\/.*)?$/, /^three(\/.*)?$/],
+  deps: { neverBundle: [/^@earthkit\/globe(\/.*)?$/, /^three(\/.*)?$/] },
   sourcemap: false,
 })

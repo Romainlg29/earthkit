@@ -52,21 +52,27 @@ const copyPlacement = (source: SunShadowMapPlacement, target: SunShadowMapPlacem
 }
 const scratchReference = /*#__PURE__*/ new Vector3()
 
+/** Where the atmosphere's maps are drawn from this frame: reuse one object and update its fields. */
+export interface AtmosphereMapView {
+  /** The camera's position, ECEF metres. */
+  cameraPositionMeters: Vector3
+  /** Unit direction towards the sun, ECEF (the sky layer map does not read it). */
+  sunDirection: Vector3
+  /** The camera's height over the ground, kilometres. */
+  altitudeKilometers: number
+}
+
 /**
- * The sun shadows (`earth.sunShadows`: clouds) as a texture around the camera, which every material the atmosphere's
- * light shades and the light shafts sample, so that a shadow registered or removed changes no shader but this map's own
- * pass (compiled in the background, the map keeping its last content meanwhile).
- *
- * The map looks along the sun: each texel is one sun ray, and holds the light that reaches the ground through every
- * registered shadow along it (`SunShadowDefinition.transmittance`, evaluated under the ground on that ray, below every
- * caster). Any point of the ray below the casters is shadowed alike, so terrain, sea, buildings and models share it;
- * points above every caster's `topAltitudeMeters` are in the sun. Two cascades side by side: a near one, three times the
- * camera's altitude across (8 km at least, in powers of two), and a far one sixteen times wider or to the camera's horizon (the whole globe from orbit). Beyond, no shadow. Redrawn every frame
- * while shadows are registered (`update`), so they move with the wind and the sun.
+ * The sun shadows (`earth.sunShadows`: clouds) as a texture around the camera, which every lit material and the light
+ * shafts sample, so that a shadow registered or removed changes no shader but this map's own pass. Each texel is one sun
+ * ray and holds the light that reaches the ground through every registered shadow along it, so terrain, sea, buildings
+ * and models below the casters share it; points above every caster's `topAltitudeMeters` are in the sun. Two cascades:
+ * a near one around the camera and a far one to its horizon; beyond, no shadow. Redraw it every frame while shadows are
+ * registered (`update`). Details: docs/spike/SPIKE.md, "Sun shadow map".
  *
  * @example
  * ```ts
- * import { SunShadowMap } from '@earthkit/globe/atmosphere'
+ * import { SunShadowMap, type AtmosphereMapView } from '@earthkit/globe/atmosphere'
  * import type { Earth } from '@earthkit/globe'
  * import { Vector3, type PerspectiveCamera } from 'three'
  * import type { WebGPURenderer } from 'three/webgpu'
@@ -77,8 +83,11 @@ const scratchReference = /*#__PURE__*/ new Vector3()
  * declare const sunDirection: Vector3
  *
  * const map = new SunShadowMap(new Vector3(6_378_137, 6_378_137, 6_356_752.314245))
+ * // Made once: its fields follow the camera and the sun (set `altitudeKilometers` as the camera moves).
+ * const view: AtmosphereMapView = { cameraPositionMeters: camera.position, sunDirection, altitudeKilometers: 0.1 }
+ *
  * // Each frame: redraw the shadows the plugins registered, along the sun's rays around the camera.
- * map.update(renderer, camera, earth.sunShadows, camera.position, sunDirection, 0.1)
+ * map.update(renderer, camera, earth.sunShadows, view)
  * map.dispose()
  * ```
  */
@@ -143,18 +152,15 @@ export class SunShadowMap {
   }
 
   /**
-   * Draws the registered shadows, with the scene's `camera`, for the camera at `cameraPositionMeters` (ECEF) and the sun towards `sunDirection`.
-   * `altitudeKilometers` is the camera's height over the ground, which sizes the cascades. Rebuilds the pass, in the
-   * background, after the registry changed. Call once per frame, before the scene renders.
+   * Draws the registered shadows, with the scene's `camera`, for the camera and sun in `view` (whose altitude sizes the
+   * cascades). Rebuilds the pass, in the background, after the registry changed. Call once per frame, before the scene
+   * renders.
+   *
+   * @hot
    */
-  update(
-    renderer: Renderer,
-    camera: Camera,
-    registry: SunShadowRegistry | null,
-    cameraPositionMeters: Vector3,
-    sunDirection: Vector3,
-    altitudeKilometers: number,
-  ): void {
+  update(renderer: Renderer, camera: Camera, registry: SunShadowRegistry | null, view: AtmosphereMapView): void {
+    const { cameraPositionMeters, sunDirection, altitudeKilometers } = view
+
     if (registry === null || registry.size === 0) {
       this.active.value = 0
 
@@ -283,8 +289,8 @@ export class SunShadowMap {
     if (Math.abs(light.z) > 0.9) scratchReference.set(1, 0, 0)
 
     const { axisU, axisV, centers, extents } = this.passPlacement
-    const u = axisU.value.crossVectors(scratchReference, light).normalize()
-    const v = axisV.value.crossVectors(light, u)
+    const uAxis = axisU.value.crossVectors(scratchReference, light).normalize()
+    const vAxis = axisV.value.crossVectors(light, uAxis)
     const camera = scratchPosition.copy(cameraPositionMeters).divideScalar(LENGTH_UNIT_METERS)
     const height = Math.max(altitudeKilometers, 0)
     const wanted = Math.min(Math.max(height * 3, SUN_SHADOW_NEAR_EXTENT_KILOMETERS[0]), SUN_SHADOW_NEAR_EXTENT_KILOMETERS[1])
@@ -301,8 +307,8 @@ export class SunShadowMap {
 
       return Math.round(value / texel) * texel
     }
-    const alongU = camera.dot(u)
-    const alongV = camera.dot(v)
+    const alongU = camera.dot(uAxis)
+    const alongV = camera.dot(vAxis)
     // A far cascade wider than the Earth covers all of it from the Earth's centre, wherever the camera is.
     const farCentred = far >= groundRadius
 

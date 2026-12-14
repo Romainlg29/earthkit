@@ -12,7 +12,7 @@ import {
   type Texture,
   type Vector3,
 } from 'three'
-import type { WebGPURenderer } from 'three/webgpu'
+import type { NodeMaterial, WebGPURenderer } from 'three/webgpu'
 
 import type { DrapedLayerRegistry, RegisteredDrapedLayer } from '../plugins/drapedLayers.js'
 import type { StyleLayerTypeRegistry } from '../plugins/styleLayerTypes.js'
@@ -96,12 +96,9 @@ const terrainFullError = (what: string): Error => {
 }
 
 /**
- * 3DTilesRenderer's `ImageOverlayPlugin`, for `WebGPURenderer`:
- *
- * - The GLSL `onBeforeCompile` material patch is replaced by a TSL `colorNode`.
- * - Overlays that accept a compositor (`XYZImageryOverlay`) compose each terrain tile's texture on the GPU
- *   instead of on a main-thread canvas. Call `composeImagery` once per frame to draw queued compositions.
- * - `statistics` counts the imagery work left on the main thread, per frame.
+ * 3DTilesRenderer's `ImageOverlayPlugin`, for `WebGPURenderer`: the material patch is a TSL `colorNode`; overlays that
+ * accept a compositor (`XYZImageryOverlay`) compose each terrain tile's texture on the GPU (call `composeImagery` once per
+ * frame to draw the queued ones); `statistics` counts the imagery work left on the main thread, per frame.
  *
  * Relies on the base class's `_wrapMaterials`, `_updateLayers`, `_initTileSceneOverlayInfo`,
  * `expandVirtualChildren` and `meshParams` internals: pinned to 3d-tiles-renderer 0.5.x.
@@ -340,8 +337,10 @@ export class ImageOverlayPlugin extends ImageOverlayPluginBase implements Overla
   _wrapMaterials(scene: Object3D): void {
     scene.traverse(object => {
       if (object instanceof Mesh) {
-        attachTerrainShadings(object.material, this.shadings)
-        const params = wrapOverlaysNodeMaterial(object.material, this)
+        const material = object.material as NodeMaterial
+
+        attachTerrainShadings(material, this.shadings)
+        const params = wrapOverlaysNodeMaterial(material, this)
 
         this.meshParams.set(object, params)
       }
@@ -492,11 +491,20 @@ export const padLayerAttributes = (geometry: BufferGeometry, layerCount: number)
 
   if (!changed) return void setPackedViews(geometry, packed!, layerCount)
 
-  const vertexCount = geometry.getAttribute('position')?.count ?? 0
   const stride = layerCount * 3
+  const array = packLayerSources(sources, geometry.getAttribute('position')?.count ?? 0, stride)
+  const next: PackedLayers = { buffer: new InterleavedBuffer(array, stride), sources }
+
+  packedLayers.set(geometry, next)
+  setPackedViews(geometry, next, layerCount)
+  geometry.dispose()
+}
+
+/** The layer UVs of every slot side by side, `stride` floats per vertex; an empty slot's stay zero. */
+const packLayerSources = (sources: Array<BufferAttribute | null>, vertexCount: number, stride: number): Float32Array => {
   const array = new Float32Array(vertexCount * stride)
 
-  for (let index = 0; index < layerCount; index++) {
+  for (let index = 0; index < sources.length; index++) {
     const source = sources[index]
 
     if (source === null || source === undefined) continue
@@ -515,11 +523,7 @@ export const padLayerAttributes = (geometry: BufferGeometry, layerCount: number)
     }
   }
 
-  const next: PackedLayers = { buffer: new InterleavedBuffer(array, stride), sources }
-
-  packedLayers.set(geometry, next)
-  setPackedViews(geometry, next, layerCount)
-  geometry.dispose()
+  return array
 }
 
 const setPackedViews = (geometry: BufferGeometry, packed: PackedLayers, layerCount: number): void => {

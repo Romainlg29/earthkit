@@ -1,11 +1,7 @@
 import { Vector3 } from 'three'
 
-// Low-precision solar ephemeris, accurate to about 0.01° between 1950 and 2050:
-// - Sun position: Astronomical Almanac, "Low precision formulas for the Sun" (section C).
-// - Earth rotation: Greenwich mean sidereal time, IAU 1982 (Meeus, Astronomical Algorithms, eq. 12.4).
-// - Moon position: Astronomical Almanac, "Low precision formulas for the Moon" (section D), about 0.3° in
-//   longitude, 0.2° in latitude and 0.2 % in distance.
-// Nutation, polar motion and the difference between UT1, UTC and TT are ignored: each is below 0.005°.
+// Low-precision ephemeris, about 0.01° between 1950 and 2050 (Moon 0.3°): Astronomical Almanac sections C and D, GMST
+// IAU 1982 (Meeus eq. 12.4). Sources and what is ignored: docs/spike/SPIKE.md, "Ephemeris".
 
 const MILLISECONDS_PER_DAY = 86_400_000
 /** Julian date of the Unix epoch, 1970-01-01T00:00Z. */
@@ -56,20 +52,19 @@ export interface SunEclipticCoordinates {
  * const sun = getSunEclipticCoordinates(new Date(), reused)
  * ```
  */
-export const getSunEclipticCoordinates = (
-  date: Date,
-  target: SunEclipticCoordinates = { eclipticLongitudeRadians: 0, obliquityRadians: 0, distanceAstronomicalUnits: 0 },
-): SunEclipticCoordinates => {
+export const getSunEclipticCoordinates = (date: Date, target?: SunEclipticCoordinates): SunEclipticCoordinates => {
   const days = getDaysSinceJ2000(date)
   const meanLongitudeDegrees = 280.46 + 0.9856474 * days
   const meanAnomaly = wrapDegrees(357.528 + 0.9856003 * days) * RADIANS_PER_DEGREE
   const eclipticLongitudeDegrees = meanLongitudeDegrees + 1.915 * Math.sin(meanAnomaly) + 0.02 * Math.sin(2 * meanAnomaly)
 
-  target.eclipticLongitudeRadians = wrapDegrees(eclipticLongitudeDegrees) * RADIANS_PER_DEGREE
-  target.obliquityRadians = (23.439 - 4e-7 * days) * RADIANS_PER_DEGREE
-  target.distanceAstronomicalUnits = 1.00014 - 0.01671 * Math.cos(meanAnomaly) - 0.00014 * Math.cos(2 * meanAnomaly)
+  const output = target ?? { eclipticLongitudeRadians: 0, obliquityRadians: 0, distanceAstronomicalUnits: 0 }
 
-  return target
+  output.eclipticLongitudeRadians = wrapDegrees(eclipticLongitudeDegrees) * RADIANS_PER_DEGREE
+  output.obliquityRadians = (23.439 - 4e-7 * days) * RADIANS_PER_DEGREE
+  output.distanceAstronomicalUnits = 1.00014 - 0.01671 * Math.cos(meanAnomaly) - 0.00014 * Math.cos(2 * meanAnomaly)
+
+  return output
 }
 
 const eclipticScratch: SunEclipticCoordinates = { eclipticLongitudeRadians: 0, obliquityRadians: 0, distanceAstronomicalUnits: 0 }
@@ -192,10 +187,7 @@ export interface MoonEclipticCoordinates {
  * const { eclipticLongitudeRadians, distanceKilometers } = getMoonEclipticCoordinates(new Date())
  * ```
  */
-export const getMoonEclipticCoordinates = (
-  date: Date,
-  target: MoonEclipticCoordinates = { eclipticLongitudeRadians: 0, eclipticLatitudeRadians: 0, distanceKilometers: 0 },
-): MoonEclipticCoordinates => {
+export const getMoonEclipticCoordinates = (date: Date, target?: MoonEclipticCoordinates): MoonEclipticCoordinates => {
   const centuries = getDaysSinceJ2000(date) / DAYS_PER_JULIAN_CENTURY
   const longitudeDegrees =
     218.32 +
@@ -218,11 +210,13 @@ export const getMoonEclipticCoordinates = (
     0.0078 * cosDegrees(235.7 + 890_534.22 * centuries) +
     0.0028 * cosDegrees(269.9 + 954_397.74 * centuries)
 
-  target.eclipticLongitudeRadians = wrapDegrees(longitudeDegrees) * RADIANS_PER_DEGREE
-  target.eclipticLatitudeRadians = latitudeDegrees * RADIANS_PER_DEGREE
-  target.distanceKilometers = EARTH_RADIUS_FOR_PARALLAX_KILOMETERS / sinDegrees(parallaxDegrees)
+  const output = target ?? { eclipticLongitudeRadians: 0, eclipticLatitudeRadians: 0, distanceKilometers: 0 }
 
-  return target
+  output.eclipticLongitudeRadians = wrapDegrees(longitudeDegrees) * RADIANS_PER_DEGREE
+  output.eclipticLatitudeRadians = latitudeDegrees * RADIANS_PER_DEGREE
+  output.distanceKilometers = EARTH_RADIUS_FOR_PARALLAX_KILOMETERS / sinDegrees(parallaxDegrees)
+
+  return output
 }
 
 const moonScratch: MoonEclipticCoordinates = { eclipticLongitudeRadians: 0, eclipticLatitudeRadians: 0, distanceKilometers: 0 }

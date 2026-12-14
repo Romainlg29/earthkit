@@ -399,6 +399,8 @@
         "packages/react-three-earth/src/atmosphere/air.ts",
         "packages/react-three-earth/src/atmosphere/ephemeris.ts",
         "packages/react-three-earth/src/atmosphere/refraction.ts",
+        "packages/react-three-earth/src/atmosphere/skyRadiance.ts",
+        "packages/react-three-earth/src/atmosphere/standInSkyTables.ts",
         "packages/react-three-earth/src/atmosphere/standardAtmosphere.ts",
         "packages/react-three-earth/src/core/EarthRenderPipeline.ts",
         "packages/react-three-earth/src/core/TranslucentPass.ts",
@@ -487,10 +489,7 @@
         "apps/playground/src/examples/ScatterExample.tsx",
         "apps/playground/src/examples/SeaExample.tsx",
         "apps/playground/tests/assert-results.mjs",
-        "apps/playground/tests/run.mjs",
-        "packages/react-three-earth/src/atmosphere/AtmosphereModel.ts",
-        "packages/react-three-earth/src/atmosphere/AtmosphereTextures.ts",
-        "packages/react-three-earth/src/atmosphere/StandInSky.ts"
+        "apps/playground/tests/run.mjs"
       ],
       "rules": {
         "max-lines": "off"

@@ -11,6 +11,10 @@ import { createStore } from '../src/core/store.js'
 import { PLUGIN_API_VERSION, type PluginContext } from '../src/plugins/plugin.js'
 import { SkyLayerRegistry, type SkyLayerDefinition, type SkyLayerInputs } from '../src/plugins/skyLayers.js'
 
+/** Matchers typed as `unknown`, as `expect.any` and `expect.closeTo` return `any`. */
+const anyVector = (): unknown => expect.any(Vector3)
+const closeTo = (value: number): unknown => expect.closeTo(value, 6)
+
 const veil: SkyLayerDefinition = { name: 'veil', radiance: () => vec4(0.1, 0.1, 0.1, 0.5) as unknown as Node<'vec4'> }
 const inputs: SkyLayerInputs = {
   positionKilometers: vec3(6378, 0, 0) as unknown as Node<'vec3'>,
@@ -118,7 +122,12 @@ describe('Earth.skyLayers, drawing into the sky layer map', () => {
     earth.addPlugin(plugin)
     expect(earth.skyLayers.has('veil')).toBe(true)
     earth.update(camera, renderer)
-    expect(update).toHaveBeenLastCalledWith(renderer, camera, earth.skyLayers, expect.any(Vector3), expect.closeTo(2, 6))
+    expect(update).toHaveBeenLastCalledWith(
+      renderer,
+      camera,
+      earth.skyLayers,
+      expect.objectContaining({ cameraPositionMeters: anyVector(), altitudeKilometers: closeTo(2) }),
+    )
     earth.removePlugin(plugin)
     earth.update(camera, renderer)
     expect(update).toHaveBeenCalledTimes(2)

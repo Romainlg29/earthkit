@@ -56,22 +56,29 @@ export const terrainAspectRadians: Node<'float'> = (() => {
 export const terrainAspectDegrees: Node<'float'> = terrainAspectRadians.mul(180 / Math.PI) as unknown as Node<'float'>
 
 /**
- * Writes one vertex of `TERRAIN_SURFACE_ATTRIBUTE` into `target` at `index`: the elevation, and the normal (`normalX`…,
- * in ECEF, any length) projected on the east and north axes at the vertex's geodetic position. A zero normal (a mesh
- * without normals) is taken as flat ground.
+ * One vertex for `writeTerrainSurface`: its geodetic position and its normal (in ECEF, any length; zero for a mesh
+ * without normals).
  *
  * @internal
  */
-export const writeTerrainSurface = (
-  target: Float32Array,
-  index: number,
-  longitudeRadians: number,
-  latitudeRadians: number,
-  heightMeters: number,
-  normalX: number,
-  normalY: number,
-  normalZ: number,
-): void => {
+export interface TerrainSurfaceVertex {
+  longitudeRadians: number
+  latitudeRadians: number
+  heightMeters: number
+  normalX: number
+  normalY: number
+  normalZ: number
+}
+
+/**
+ * Writes one vertex of `TERRAIN_SURFACE_ATTRIBUTE` into `target` at `index`: the elevation, and the normal projected on
+ * the east and north axes at the vertex's geodetic position. A zero normal is taken as flat ground.
+ *
+ * @internal
+ * @hot
+ */
+export const writeTerrainSurface = (target: Float32Array, index: number, vertex: TerrainSurfaceVertex): void => {
+  const { longitudeRadians, latitudeRadians, heightMeters, normalX, normalY, normalZ } = vertex
   const length = Math.hypot(normalX, normalY, normalZ)
 
   target[index * 3] = heightMeters
