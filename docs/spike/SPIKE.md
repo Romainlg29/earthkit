@@ -2024,3 +2024,36 @@ but no ray does: diffraction is not modelled, so the surf fades there.
 
 Shared by the GPU's iterations (`WaveSurfRefraction`) and the CPU's reference (`solveSurfRefraction`) through a generic
 arithmetic, as the foam's gather weights are.
+
+### Water: the plugin
+
+A physically based sea for the terrain, as a plugin: install it with
+`earth.addPlugin(water)` or `<Water>` from `@earthkit/water/react`, whose `useWater` reads its state. It shades wherever `terrainWaterMask` says the
+terrain is water, over the imagery and any terrain style:
+
+- The colour comes from the water's optics: absorption and scattering of seawater, phytoplankton (chlorophyll) and
+  dissolved matter, so clear ocean is deep blue and productive coasts green-blue. Shallow water shows the seafloor.
+- The gloss comes from the wind (Cox & Munk), so under `<Atmosphere>` the sea mirrors the sky with Fresnel and the
+  sun's glint widens as the wind rises; whitecaps pale a windy sea.
+- Near the camera, waves from a JONSWAP spectrum (wind, fetch, temperature, salinity) simulated by FFT tilt the
+  surface, and the roughness hands their slopes over to the wind's gloss farther off.
+- On the flat map the sea takes a map colour, as the terrain is drawn unlit there.
+
+Changing the settings (`setSettings`) updates uniforms only: no shader rebuild, no tile reload.
+
+### Water: the seafloor through the waves
+
+The seafloor seen through the waves at a fragment of the mesh, packed: its depth where the refracted view ray meets
+it (x, metres), and the sunlight the waves focus there (y, times a flat sea's: the caustics).
+
+- Refraction: the view ray bends at the wave's surface (Snell, `refractedSeafloorOffsetNode`) and meets the seafloor
+  depth × tan of its angle away, in one step (as Crest's and Unreal's single layer water). The seafloor's depth there
+  comes from the depth's gradient along the plane (from the pixel's derivatives: no texture read).
+- Caustics: where the sun's ray to that point of the seafloor crossed the surface, the waves' curvature
+  (`WaveSurface.sampleCurvature`) focuses or spreads it, 1 / |Jacobian| of the refracted rays (`causticIntensityNode`),
+  smoothed over the sun's disc and the water's forward scattering at that depth (`CAUSTIC_SPREAD_RADIANS`) and over
+  the pixel. They fade out from 10 m to 20 m deep, in a sun shadow,
+  and with the sky's share of the light, which no wave focuses.
+
+Both run only where the seafloor shows (`seafloorVisibleDepthMeters`): no cost over deep water; the caustics read four
+texels a cascade (two cascades with `detail`, one without), and none below 20 m.

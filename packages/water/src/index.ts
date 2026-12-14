@@ -4,8 +4,6 @@ export {
   DEFAULT_SWELL_PERIOD_SECONDS,
   detectWaterQuality,
   isSoftwareRenderer,
-  resolveState as resolveWaterState,
-  Water,
   WATER_QUALITY_LEVELS,
   WATER_SLOW_FRAME_SECONDS,
   WATER_SLOW_SECONDS,
@@ -15,7 +13,9 @@ export {
   type WaterSettings,
   type WaterState,
   type WaterSwell,
-} from './Water.js'
+} from './waterSettings.js'
+export { resolveState as resolveWaterState } from './waterState.js'
+export { Water } from './Water.js'
 export { WAVE_BATHYMETRY_ERROR_TARGET_PIXELS, WAVE_BATHYMETRY_MEMORY_BUDGET_BYTES, WaveBathymetry, type WaterBathymetry } from './waves/WaveBathymetry.js'
 export {
   WAVE_CASCADE_LENGTHS_METERS,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { resolveState } from '../src/Water.js'
+import { resolveState } from '../src/waterState.js'
 import {
   CAUSTIC_MAXIMUM_GAIN,
   causticFocusingPerMeter,

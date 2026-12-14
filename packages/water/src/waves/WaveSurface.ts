@@ -158,6 +158,8 @@ export class WaveSurface {
   protected readonly anchorEast = new Vector3()
   protected readonly anchorNorth = new Vector3()
   protected readonly anchorUp = new Vector3()
+  /** The anchor's east, north and up together, for `eastNorthAt` to lay. */
+  protected readonly anchorFrame = { east: this.anchorEast, north: this.anchorNorth, up: this.anchorUp }
   protected timeSecondsValue = 0
   /** Texels a side of the GPU's simulation (`setLevel` changes it). */
   computeGridSize: number
@@ -418,9 +420,7 @@ export class WaveSurface {
 
     this.step(renderer)
     this.followCamera(cameraWorld, cameraEarth, earth)
-    const forward = camera.getWorldDirection(scratchForward).transformDirection(scratchMatrix)
-
-    this.directionToPlane(forward, this.cameraForward)
+    this.directionToPlane(camera.getWorldDirection(scratchForward).transformDirection(scratchMatrix), this.cameraForward)
 
     return true
   }
@@ -512,11 +512,7 @@ export class WaveSurface {
 
     if (anchor === null || horizontalDistance(cameraEarth, anchor, this.anchorUp) > REANCHOR_DISTANCE_METERS) {
       this.anchorEarthCenteredMeters = cameraEarth.clone()
-      const { east, north, up } = eastNorthAt(cameraEarth)
-
-      this.anchorEast.copy(east)
-      this.anchorNorth.copy(north)
-      this.anchorUp.copy(up)
+      eastNorthAt(cameraEarth, this.anchorFrame)
       this.layPlaneFrame(cameraEarth)
     } else if (this.laidSeaLevelMeters !== this.seaLevelMeters) {
       this.layPlaneFrame(anchor)
@@ -526,9 +522,7 @@ export class WaveSurface {
     this.north.value.copy(this.anchorNorth).transformDirection(earth.matrixWorld)
     // Both in 64-bit: the difference is small near the anchor, so it survives the shader's 32-bit floats.
     this.cameraFromAnchor.value.copy(cameraWorld).sub(scratchAnchor.copy(this.anchorEarthCenteredMeters!).applyMatrix4(earth.matrixWorld))
-    const fromAnchor = scratchOffset.copy(cameraEarth).sub(this.anchorEarthCenteredMeters!)
-
-    this.cameraPlane.value.set(fromAnchor.dot(this.anchorEast), fromAnchor.dot(this.anchorNorth))
+    this.planePosition(cameraEarth, this.cameraPlane.value)
     this.cameraPlaneHeight.value = scratchOffset.copy(cameraEarth).sub(scratchOrigin.setFromMatrixPosition(this.planeFrame)).dot(this.anchorUp)
   }
 
