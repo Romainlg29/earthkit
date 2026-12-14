@@ -122,10 +122,18 @@ const EFFECT_PIXELS = `
   return { corners: +corners.toFixed(2), reference: +reference.toFixed(2), cornerRatio: +(corners / Math.max(reference, 1)).toFixed(3), magentaShare: +(magenta / (px.length / 4)).toFixed(4), samples: window.__effectProbe.points.map(sample) }
 `
 
+// `loaded` stays true once the first view loaded; `idle` is false while the rebuilt output's composite compiles in the
+// background, which takes longer than the fixed wait on some GPU drivers. A frame first, so `idle` has seen the change.
 const settleEffects = async page => {
+  await page.evaluate(
+    () =>
+      new Promise(resolve => {
+        requestAnimationFrame(() => requestAnimationFrame(resolve))
+      }),
+  )
   await page.waitForFunction(
     () =>
-      window.earth?.inspect().loaded === true &&
+      window.earth?.idle === true &&
       (window.earth.inspect().atmosphere?.ready ?? true) &&
       window.earth.inspect().terrain.imageryRecompositionsPending === 0 &&
       window.earth.inspect().terrain.imageryCompositionsPending === 0,
