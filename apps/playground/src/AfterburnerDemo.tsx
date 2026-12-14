@@ -139,6 +139,7 @@ const AtmosphericAfterburner = ({ throttle, plume }: { throttle: number; plume: 
   const batch = useRef<AfterburnerBatchHandle>(null)
   const hooks: AfterburnerHooks = useMemo(() => ({ radiance: createAerialPerspectiveHook(atmosphere) }), [atmosphere])
   const lighting = useMemo<Partial<AfterburnerLighting>>(() => ({}), [])
+  const snapshot = useMemo<Partial<AfterburnerLighting>>(() => ({}), [])
 
   useFrame(() => {
     // Hidden rather than unmounted: the plume's compiled material stays, so switching it back draws at once. The batch
@@ -152,7 +153,7 @@ const AtmosphericAfterburner = ({ throttle, plume }: { throttle: number; plume: 
     // Cheap: a 500-step integral on the CPU, and uniform writes
     getAfterburnerLighting(atmosphere, NOZZLE_POSITION, lighting)
     batch.current?.updateProfile(lighting as AfterburnerLighting)
-    if (window.afterburnerDemo) window.afterburnerDemo.lighting = { ...(lighting as AfterburnerLighting) }
+    if (window.afterburnerDemo) window.afterburnerDemo.lighting = Object.assign(snapshot, lighting) as AfterburnerLighting
   })
 
   return (

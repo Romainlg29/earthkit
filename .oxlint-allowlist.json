@@ -11,14 +11,6 @@
     {
       "files": [
         "apps/docs/scripts/reference.ts",
-        "apps/playground/fixtures/quantizedMesh.ts",
-        "apps/playground/fixtures/vitePlugin.ts",
-        "apps/playground/src/MapDemo.tsx",
-        "apps/playground/src/examples/LoadingExample.tsx",
-        "apps/playground/src/examples/PerformanceExample.tsx",
-        "apps/playground/tests/assert-results.mjs",
-        "apps/playground/tests/coverage.mjs",
-        "apps/playground/tests/run.mjs",
         "packages/boats/src/Boat.ts",
         "packages/clouds/src/CloudCoverageMap.ts",
         "packages/clouds/src/Clouds.ts",
@@ -102,22 +94,6 @@
         "apps/docs/components/landing/hero-globe.tsx",
         "apps/docs/lib/source.ts",
         "apps/docs/scripts/reference.ts",
-        "apps/playground/fixtures/dem.ts",
-        "apps/playground/fixtures/png.ts",
-        "apps/playground/fixtures/quantizedMesh.ts",
-        "apps/playground/src/InteractionTest.tsx",
-        "apps/playground/src/PrecisionTest.tsx",
-        "apps/playground/src/examples/places.ts",
-        "apps/playground/src/geojson/GeoJsonExample.tsx",
-        "apps/playground/src/sdf/distance.ts",
-        "apps/playground/src/sdf/sdfShapes.ts",
-        "apps/playground/src/styleLayers/sdfGlow.ts",
-        "apps/playground/tests/assert-results.mjs",
-        "apps/playground/tests/atmosphere-cost.mjs",
-        "apps/playground/tests/atmosphere.mjs",
-        "apps/playground/tests/coverage.mjs",
-        "apps/playground/tests/run.mjs",
-        "apps/playground/tests/selection.mjs",
         "packages/boats/src/BoatSpray.ts",
         "packages/boats/src/hull/hullModel.ts",
         "packages/boats/src/waterline.ts",
@@ -254,7 +230,6 @@
     },
     {
       "files": [
-        "apps/playground/tests/run.mjs",
         "packages/draw/src/modes/SelectMode.ts",
         "packages/react-three-earth/src/core/EarthCamera.ts",
         "packages/react-three-earth/src/core/LayerEvents.ts",
@@ -275,21 +250,6 @@
     {
       "files": [
         "apps/docs/examples/boats.tsx",
-        "apps/playground/fixtures/quantizedMesh.ts",
-        "apps/playground/fixtures/vitePlugin.ts",
-        "apps/playground/src/MapDemo.tsx",
-        "apps/playground/src/examples/BoatsExample.tsx",
-        "apps/playground/src/examples/CloudsExample.tsx",
-        "apps/playground/src/examples/LoadingExample.tsx",
-        "apps/playground/src/examples/PeaksExample.tsx",
-        "apps/playground/src/examples/PerformanceExample.tsx",
-        "apps/playground/src/examples/ScatterExample.tsx",
-        "apps/playground/src/examples/SeaExample.tsx",
-        "apps/playground/src/examples/WeatherExample.tsx",
-        "apps/playground/src/sdf/sdfShapes.ts",
-        "apps/playground/src/styleLayers/sdfGlowWorker.js",
-        "apps/playground/tests/run.mjs",
-        "apps/playground/tests/selection.mjs",
         "packages/clouds/src/Clouds.ts",
         "packages/compare/src/Compare.ts",
         "packages/draw/src/Draw.ts",
@@ -341,8 +301,6 @@
     },
     {
       "files": [
-        "apps/playground/fixtures/vectorTiles.ts",
-        "apps/playground/src/heatmap/HeatmapExample.tsx",
         "packages/boats/src/BoatSpray.ts",
         "packages/boats/src/hull/hullModel.ts",
         "packages/boats/src/waterline.ts",
@@ -431,9 +389,6 @@
     },
     {
       "files": [
-        "apps/playground/src/AtmosphereTest.tsx",
-        "apps/playground/tests/atmosphere-cost.mjs",
-        "apps/playground/tests/run.mjs",
         "packages/clouds/src/noise.ts",
         "packages/react-three-earth/src/atmosphere/AtmosphereTextureCache.ts",
         "packages/react-three-earth/src/atmosphere/AtmosphereTextures.ts",
@@ -460,8 +415,6 @@
     },
     {
       "files": [
-        "apps/playground/tests/coverage.mjs",
-        "apps/playground/tests/run.mjs",
         "packages/react-three-earth/src/atmosphere/AtmosphereTextureFile.ts",
         "packages/react-three-earth/src/vector/MapStyleBackend.ts",
         "packages/react-three-earth/src/vector/MapStyleOverlay.ts",
@@ -476,14 +429,6 @@
     {
       "files": [
         "apps/docs/scripts/reference.ts",
-        "apps/playground/fixtures/quantizedMesh.ts",
-        "apps/playground/fixtures/vectorTiles.ts",
-        "apps/playground/fixtures/vitePlugin.ts",
-        "apps/playground/src/MapDemo.tsx",
-        "apps/playground/src/examples/LoadingExample.tsx",
-        "apps/playground/tests/coverage.mjs",
-        "apps/playground/tests/run.mjs",
-        "apps/playground/tests/selection.mjs",
         "packages/boats/src/Boat.ts",
         "packages/boats/src/BoatSpray.ts",
         "packages/boats/src/waterline.ts",
@@ -570,7 +515,6 @@
     },
     {
       "files": [
-        "apps/playground/tests/run.mjs",
         "packages/draw/src/modes/PathModes.ts",
         "packages/react-three-earth/src/vector/VectorTileMeshes.ts"
       ],
@@ -580,8 +524,6 @@
     },
     {
       "files": [
-        "apps/playground/fixtures/quantizedMesh.ts",
-        "apps/playground/tests/run.mjs",
         "packages/clouds/src/CloudCoverageMap.ts",
         "packages/react-three-earth/src/tiles/RasterDemTerrainPlugin.ts",
         "packages/react-three-earth/src/vector/symbols/ScreenSymbols.ts",
@@ -612,7 +554,6 @@
     },
     {
       "files": [
-        "apps/playground/vite.config.ts",
         "packages/baked-atmosphere/tsdown.config.ts",
         "packages/boats/tsdown.config.ts",
         "packages/clouds/tsdown.config.ts",
@@ -633,8 +574,7 @@
     },
     {
       "files": [
-        "apps/docs/examples/first-globe.tsx",
-        "apps/playground/tests/run.mjs"
+        "apps/docs/examples/first-globe.tsx"
       ],
       "rules": {
         "typescript/no-misused-promises": "off"
@@ -663,15 +603,6 @@
     {
       "files": [
         "apps/docs/next.config.ts",
-        "apps/playground/src/AfterburnerDemo.tsx",
-        "apps/playground/src/MapDemo.tsx",
-        "apps/playground/src/examples/CompareExample.tsx",
-        "apps/playground/src/examples/EmbeddedExample.tsx",
-        "apps/playground/src/examples/OverlayExample.tsx",
-        "apps/playground/src/examples/SeaParts.tsx",
-        "apps/playground/src/examples/TerrainExample.tsx",
-        "apps/playground/src/examples/WeatherExample.tsx",
-        "apps/playground/src/examples/data.ts",
         "packages/geocoder/src/providers/GeoJSONProvider.ts",
         "packages/react-three-earth/src/core/store.ts",
         "packages/react-three-earth/src/tiles/FadeMaterialManager.ts",
@@ -751,8 +682,6 @@
     },
     {
       "files": [
-        "apps/playground/tests/coverage.mjs",
-        "apps/playground/tests/run.mjs",
         "packages/react-three-earth/src/vector/MapStyleBackend.ts",
         "packages/react-three-earth/src/vector/worker/geoJsonSource.ts",
         "packages/react-three-earth/src/vector/worker/tileProviders.ts"
@@ -766,11 +695,6 @@
         "apps/docs/app/docs/??...slug??/page.tsx",
         "apps/docs/lib/source.ts",
         "apps/docs/scripts/reference.ts",
-        "apps/playground/fixtures/vectorTiles.ts",
-        "apps/playground/fixtures/vitePlugin.ts",
-        "apps/playground/src/examples/ExampleSidebar.tsx",
-        "apps/playground/src/examples/TimeOfDay.tsx",
-        "apps/playground/src/examples/controls.tsx",
         "packages/compare/src/Compare.ts",
         "packages/geocoder/src/Geocoder.ts",
         "packages/react-three-earth/src/atmosphere/NightSky.ts",
@@ -798,9 +722,6 @@
     },
     {
       "files": [
-        "apps/playground/fixtures/quantizedMesh.ts",
-        "apps/playground/tests/assert-results.mjs",
-        "apps/playground/tests/run.mjs",
         "packages/boats/src/Boat.ts",
         "packages/draw/src/Draw.ts",
         "packages/draw/src/editing.ts",
@@ -836,22 +757,6 @@
     },
     {
       "files": [
-        "apps/playground/tests/run.mjs"
-      ],
-      "rules": {
-        "unicorn/no-hex-escape": "off"
-      }
-    },
-    {
-      "files": [
-        "apps/playground/tests/run.mjs"
-      ],
-      "rules": {
-        "unicorn/no-immediate-mutation": "off"
-      }
-    },
-    {
-      "files": [
         "packages/react-three-earth/src/core/EarthCamera.ts",
         "packages/react-three-earth/src/vector/symbols/ScreenSymbols.ts",
         "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts",
@@ -864,7 +769,6 @@
     },
     {
       "files": [
-        "apps/playground/tests/run.mjs",
         "packages/controls/src/geodesy.ts",
         "packages/controls/src/orientation.ts",
         "packages/draw/src/Draw.ts",
@@ -922,14 +826,6 @@
       ],
       "rules": {
         "unicorn/prefer-math-min-max": "off"
-      }
-    },
-    {
-      "files": [
-        "apps/playground/tests/run.mjs"
-      ],
-      "rules": {
-        "unicorn/prefer-native-coercion-functions": "off"
       }
     }
   ]

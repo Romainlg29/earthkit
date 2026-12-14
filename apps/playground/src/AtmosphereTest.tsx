@@ -97,7 +97,11 @@ const run = async (): Promise<AtmosphereTestResult> => {
     renderer.render(scene, camera)
   })
   // Idle frames first, for the baseline frame interval.
-  while (intervals.length < 30) await new Promise(resolve => requestAnimationFrame(resolve))
+  while (intervals.length < 30) {
+    await new Promise(resolve => {
+      requestAnimationFrame(resolve)
+    })
+  }
 
   const idle = intervals.splice(0)
 

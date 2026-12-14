@@ -1,17 +1,5 @@
 {
   "comment-length": {
-    "apps/playground/fixtures/vitePlugin.ts": 1,
-    "apps/playground/src/aeronautic/atmosphereBridge.ts": 2,
-    "apps/playground/src/examples/controls.tsx": 1,
-    "apps/playground/src/InteractionTest.tsx": 1,
-    "apps/playground/src/MapDemo.tsx": 1,
-    "apps/playground/src/sdf/sdfShapes.ts": 1,
-    "apps/playground/src/styleLayers/sdfGlow.ts": 1,
-    "apps/playground/src/WaterTest.tsx": 1,
-    "apps/playground/tests/assert-results.mjs": 1,
-    "apps/playground/tests/atmosphere-cost.mjs": 1,
-    "apps/playground/tests/run.mjs": 1,
-    "apps/playground/tests/selection.mjs": 1,
     "packages/baked-atmosphere/scripts/bake.mjs": 1,
     "packages/baked-atmosphere/src/index.ts": 1,
     "packages/boats/src/Boat.ts": 1,
@@ -100,9 +88,6 @@
     "scripts/publish.mjs": 1
   },
   "no-abbreviations": {
-    "apps/playground/fixtures/quantizedMesh.ts": 5,
-    "apps/playground/tests/atmosphere.mjs": 1,
-    "apps/playground/tests/run.mjs": 2,
     "packages/geocoder/src/providers/NominatimProvider.ts": 1,
     "packages/geocoder/src/providers/PhotonProvider.ts": 2,
     "packages/react-three-earth/src/core/EarthCamera.ts": 1,
@@ -115,9 +100,6 @@
   },
   "no-allocation-in-hot-code": {
     "apps/docs/components/landing/hero-globe.tsx": 1,
-    "apps/playground/src/AfterburnerDemo.tsx": 2,
-    "apps/playground/src/examples/SeaExample.tsx": 1,
-    "apps/playground/src/styleLayers/sdfGlowWorker.js": 41,
     "packages/clouds/src/noiseWorker.ts": 3,
     "packages/react-three-earth/src/tiles/dem/demTasks.ts": 5,
     "packages/react-three-earth/src/tiles/dem/rasterDemWorker.ts": 5,
@@ -144,14 +126,9 @@
     "packages/scatter/src/ScatterDensityMap.ts": 1
   },
   "no-new-in-render": {
-    "apps/docs/examples/search-places.tsx": 1,
-    "apps/playground/src/examples/ShapesExample.tsx": 7,
-    "apps/playground/src/geojson/GeoJsonExample.tsx": 1
+    "apps/docs/examples/search-places.tsx": 1
   },
   "no-object-dictionaries": {
-    "apps/playground/fixtures/vectorTiles.ts": 1,
-    "apps/playground/tests/run.mjs": 5,
-    "apps/playground/tests/selection.mjs": 2,
     "packages/react-three-earth/src/atmosphere/AtmosphereTextureCache.ts": 1,
     "packages/react-three-earth/src/plugins/PluginManager.ts": 1,
     "packages/react-three-earth/src/vector/featureTransfer.ts": 1,

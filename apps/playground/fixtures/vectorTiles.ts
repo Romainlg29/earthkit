@@ -2,13 +2,19 @@ import { encodeVectorTile, type EncodedFeature } from '../../../packages/react-t
 import { encodePngRgba } from './png.ts'
 import { BUILDINGS, BUILDINGS_CENTER, LAKES, METERS_PER_DEGREE, PLACES, roads, SCRIPT_PLACES, TOWNS } from './vectorTileData.ts'
 
-const project = (longitude: number, latitude: number, z: number, x: number, y: number): [number, number] => {
-  const scale = 2 ** z
+interface TileCoordinates {
+  z: number
+  x: number
+  y: number
+}
+
+const project = (longitude: number, latitude: number, tile: TileCoordinates): [number, number] => {
+  const scale = 2 ** tile.z
   const latitudeRadians = (latitude * Math.PI) / 180
   const worldX = ((longitude + 180) / 360) * scale
   const worldY = ((1 - Math.log(Math.tan(latitudeRadians) + 1 / Math.cos(latitudeRadians)) / Math.PI) / 2) * scale
 
-  return [(worldX - x) * 4096, (worldY - y) * 4096]
+  return [(worldX - tile.x) * 4096, (worldY - tile.y) * 4096]
 }
 
 const inTile = (points: Array<[number, number]>) => {
@@ -22,15 +28,13 @@ const inTile = (points: Array<[number, number]>) => {
 /** The items whose position falls inside the tile, as point features with the properties `describe` gives. */
 const pointFeatures = <Item extends { position: readonly [number, number] }>(
   items: readonly Item[],
-  z: number,
-  x: number,
-  y: number,
+  tile: TileCoordinates,
   describe: (item: Item) => EncodedFeature['properties'],
 ): EncodedFeature[] => {
   const features: EncodedFeature[] = []
 
   for (const item of items) {
-    const point = project(item.position[0], item.position[1], z, x, y)
+    const point = project(item.position[0], item.position[1], tile)
 
     if (point[0] >= 0 && point[0] < 4096 && point[1] >= 0 && point[1] < 4096) features.push({ type: 'Point', geometry: [[point]], properties: describe(item) })
   }
@@ -38,8 +42,8 @@ const pointFeatures = <Item extends { position: readonly [number, number] }>(
   return features
 }
 
-/** One vector tile of the synthetic data: layers `water`, `roads` and `places`. `waterColor` tags the lakes. */
-export const vectorTile = (z: number, x: number, y: number, waterColor?: string): Uint8Array => {
+/** The lakes that reach the tile, as polygons tagged with `waterColor` when there is one. */
+const lakeFeatures = (tile: TileCoordinates, waterColor?: string): EncodedFeature[] => {
   const water: EncodedFeature[] = []
 
   for (const [index, lake] of LAKES.entries()) {
@@ -48,7 +52,7 @@ export const vectorTile = (z: number, x: number, y: number, waterColor?: string)
     for (let step = 0; step <= 48; step++) {
       const angle = (-step / 48) * Math.PI * 2 // clockwise once y points down
 
-      ring.push(project(lake.center[0] + Math.cos(angle) * lake.radius * 1.4, lake.center[1] + Math.sin(angle) * lake.radius, z, x, y))
+      ring.push(project(lake.center[0] + Math.cos(angle) * lake.radius * 1.4, lake.center[1] + Math.sin(angle) * lake.radius, tile))
     }
 
     if (inTile(ring)) {
@@ -61,28 +65,34 @@ export const vectorTile = (z: number, x: number, y: number, waterColor?: string)
     }
   }
 
+  return water
+}
+
+/** The roads that reach the tile, from zoom 8 on. */
+const roadLineFeatures = (tile: TileCoordinates): EncodedFeature[] => {
   const roadFeatures: EncodedFeature[] = []
 
-  if (z >= 8) {
+  if (tile.z >= 8) {
     for (const road of roads()) {
-      const line = road.line.map(([longitude, latitude]) => project(longitude, latitude, z, x, y))
+      const line = road.line.map(([longitude, latitude]) => project(longitude, latitude, tile))
 
       if (inTile(line)) roadFeatures.push({ type: 'LineString', geometry: [line], properties: { name: road.name, class: road.kind } })
     }
   }
 
-  const places = pointFeatures(PLACES, z, x, y, place => ({ name: place.name, rank: place.rank }))
-  const towns = z >= 8 ? pointFeatures(TOWNS, z, x, y, town => ({ name: town.name, rank: town.rank })) : []
-  const scripts = pointFeatures(SCRIPT_PLACES, z, x, y, place => ({ name: place.name, vertical: 'vertical' in place }))
+  return roadFeatures
+}
 
+/** The buildings that reach the tile, from zoom 13 on. */
+const buildingFeatures = (tile: TileCoordinates): EncodedFeature[] => {
   const buildings: EncodedFeature[] = []
 
-  if (z >= 13) {
+  if (tile.z >= 13) {
     for (const [index, building] of BUILDINGS.entries()) {
       // Tile rows run south: counter-clockwise rings in east-north turn clockwise in tile units, as MVT outer rings.
       const rings = building.rings.map(ring => {
         const points = ring.map(([east, north]) =>
-          project(BUILDINGS_CENTER[0] + east / METERS_PER_DEGREE, BUILDINGS_CENTER[1] + north / METERS_PER_DEGREE, z, x, y),
+          project(BUILDINGS_CENTER[0] + east / METERS_PER_DEGREE, BUILDINGS_CENTER[1] + north / METERS_PER_DEGREE, tile),
         )
 
         return [...points, points[0]!]
@@ -92,10 +102,20 @@ export const vectorTile = (z: number, x: number, y: number, waterColor?: string)
     }
   }
 
+  return buildings
+}
+
+/** One vector tile of the synthetic data: layers `water`, `roads` and `places`. `waterColor` tags the lakes. */
+export const vectorTile = (z: number, x: number, y: number, waterColor?: string): Uint8Array => {
+  const tile = { z, x, y }
+  const places = pointFeatures(PLACES, tile, place => ({ name: place.name, rank: place.rank }))
+  const towns = z >= 8 ? pointFeatures(TOWNS, tile, town => ({ name: town.name, rank: town.rank })) : []
+  const scripts = pointFeatures(SCRIPT_PLACES, tile, place => ({ name: place.name, vertical: 'vertical' in place }))
+
   return encodeVectorTile([
-    { name: 'buildings', features: buildings },
-    { name: 'water', features: water },
-    { name: 'roads', features: roadFeatures },
+    { name: 'buildings', features: buildingFeatures(tile) },
+    { name: 'water', features: lakeFeatures(tile, waterColor) },
+    { name: 'roads', features: roadLineFeatures(tile) },
     { name: 'places', features: places },
     { name: 'towns', features: towns },
     { name: 'scripts', features: scripts },
@@ -135,18 +155,18 @@ const SPRITE_IMAGES: Array<{ name: string; width: number; height: number; sdf?: 
 
 /** The fixture sprite sheet and index at a pixel ratio (1 or 2; the @2x images are the 1x ones doubled). */
 export const fixtureSprite = (pixelRatio: 1 | 2): { json: object; png: Uint8Array } => {
-  const json: Record<string, object> = {}
+  const json = new Map<string, object>()
   let x = 0
 
   for (const image of SPRITE_IMAGES) {
-    json[image.name] = {
+    json.set(image.name, {
       x: x * pixelRatio,
       y: 0,
       width: image.width * pixelRatio,
       height: image.height * pixelRatio,
       pixelRatio,
       ...(image.sdf === true ? { sdf: true } : {}),
-    }
+    })
     x += image.width
   }
 
@@ -166,7 +186,7 @@ export const fixtureSprite = (pixelRatio: 1 | 2): { json: object; png: Uint8Arra
     return [0, 0, 0, 0]
   })
 
-  return { json, png }
+  return { json: Object.fromEntries(json), png }
 }
 
 /**
@@ -302,7 +322,7 @@ export const fixtureLabelStyle = ({ symbolEffect }: { symbolEffect?: string | nu
     },
     paint: { 'text-color': '#4a3b22', 'text-halo-color': '#ffffff', 'text-halo-width': 1.5 },
     // A symbol effect from a plugin (`?neon` in the playground), named in the layer's metadata.
-    ...(symbolEffect ? { metadata: { 'react-three-earth:symbol-effect': symbolEffect } } : {}),
+    ...((symbolEffect ?? '') !== '' ? { metadata: { 'react-three-earth:symbol-effect': symbolEffect } } : {}),
   }
   const places = base.layers[placeIndex] as { layout: Record<string, unknown>; paint: Record<string, unknown> }
   const placesWithIcons = {

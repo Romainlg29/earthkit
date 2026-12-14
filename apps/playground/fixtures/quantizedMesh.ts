@@ -11,9 +11,9 @@ const FIXTURE_MAX_LEVEL = 14
 
 /** A deterministic landscape: ridges up to about 4 km, sea level floor. */
 export const fixtureHeightMeters = (longitudeDegrees: number, latitudeDegrees: number): number => {
-  const lon = (longitudeDegrees * Math.PI) / 180
-  const lat = (latitudeDegrees * Math.PI) / 180
-  const ridges = Math.sin(lon * 7) * Math.cos(lat * 9) + 0.5 * Math.sin(lon * 31 + lat * 17)
+  const longitudeRadians = (longitudeDegrees * Math.PI) / 180
+  const latitudeRadians = (latitudeDegrees * Math.PI) / 180
+  const ridges = Math.sin(longitudeRadians * 7) * Math.cos(latitudeRadians * 9) + 0.5 * Math.sin(longitudeRadians * 31 + latitudeRadians * 17)
 
   return Math.max(0, ridges) * 2600
 }
@@ -23,10 +23,10 @@ export const fixtureHeightMeters = (longitudeDegrees: number, latitudeDegrees: n
  * (the tiles' water mask says so too).
  */
 export const fixtureWaterHeightMeters = (longitudeDegrees: number, latitudeDegrees: number): number => {
-  const lon = (longitudeDegrees * Math.PI) / 180
-  const lat = (latitudeDegrees * Math.PI) / 180
+  const longitudeRadians = (longitudeDegrees * Math.PI) / 180
+  const latitudeRadians = (latitudeDegrees * Math.PI) / 180
 
-  return (Math.sin(lon * 7) * Math.cos(lat * 9) + 0.5 * Math.sin(lon * 31 + lat * 17)) * 2600
+  return (Math.sin(longitudeRadians * 7) * Math.cos(latitudeRadians * 9) + 0.5 * Math.sin(longitudeRadians * 31 + latitudeRadians * 17)) * 2600
 }
 
 const WATER_MASK_SIZE = 256
@@ -60,15 +60,186 @@ const waterMaskExtension = (west: number, south: number, span: number): Uint8Arr
   return extension
 }
 
-const toECEF = (lonDeg: number, latDeg: number, h: number): [number, number, number] => {
-  const lon = (lonDeg * Math.PI) / 180
-  const lat = (latDeg * Math.PI) / 180
-  const n = WGS84_A / Math.sqrt(1 - WGS84_E2 * Math.sin(lat) ** 2)
+const toEarthCentred = (longitudeDegrees: number, latitudeDegrees: number, heightMeters: number): [number, number, number] => {
+  const longitude = (longitudeDegrees * Math.PI) / 180
+  const latitude = (latitudeDegrees * Math.PI) / 180
+  const radius = WGS84_A / Math.sqrt(1 - WGS84_E2 * Math.sin(latitude) ** 2)
 
-  return [(n + h) * Math.cos(lat) * Math.cos(lon), (n + h) * Math.cos(lat) * Math.sin(lon), (n * (1 - WGS84_E2) + h) * Math.sin(lat)]
+  return [
+    (radius + heightMeters) * Math.cos(latitude) * Math.cos(longitude),
+    (radius + heightMeters) * Math.cos(latitude) * Math.sin(longitude),
+    (radius * (1 - WGS84_E2) + heightMeters) * Math.sin(latitude),
+  ]
 }
 
-const zigZag = (v: number) => ((v << 1) ^ (v >> 31)) & 0xffff
+const zigZag = (value: number) => ((value << 1) ^ (value >> 31)) & 0xffff
+
+/** A tile's vertex grid: quantized columns and rows, and ellipsoidal heights, row by row from the south-west. */
+const sampleGrid = (west: number, south: number, span: number, heightMeters: (longitude: number, latitude: number) => number) => {
+  const us: number[] = []
+  const vs: number[] = []
+  const heights: number[] = []
+
+  for (let row = 0; row < GRID; row++) {
+    for (let column = 0; column < GRID; column++) {
+      us.push(Math.round((column / (GRID - 1)) * MAX))
+      vs.push(Math.round((row / (GRID - 1)) * MAX))
+      heights.push(heightMeters(west + (column / (GRID - 1)) * span, south + (row / (GRID - 1)) * span))
+    }
+  }
+
+  return { us, vs, heights }
+}
+
+/** The bounding sphere's radius around the centre: the farthest vertex. */
+const boundingRadius = (
+  grid: ReturnType<typeof sampleGrid>,
+  center: [number, number, number],
+  bounds: { west: number; south: number; span: number },
+): number => {
+  const { west, south, span } = bounds
+  let radius = 0
+
+  for (let index = 0; index < grid.us.length; index++) {
+    const point = toEarthCentred(west + ((grid.us[index] ?? 0) / MAX) * span, south + ((grid.vs[index] ?? 0) / MAX) * span, grid.heights[index] ?? 0)
+
+    radius = Math.max(radius, Math.hypot(point[0] - center[0], point[1] - center[1], point[2] - center[2]))
+  }
+
+  return radius
+}
+
+const gridTriangles = (): number[] => {
+  const triangles: number[] = []
+
+  for (let row = 0; row < GRID - 1; row++) {
+    for (let column = 0; column < GRID - 1; column++) {
+      const first = row * GRID + column
+      const second = first + 1
+      const third = first + GRID
+      const fourth = third + 1
+
+      triangles.push(first, second, fourth, first, fourth, third)
+    }
+  }
+
+  return triangles
+}
+
+/** The vertices in order of first use, as high-water-mark encoding expects, and the triangles' indices into them. */
+const reorderByFirstUse = (triangles: number[]) => {
+  const remap = new Map<number, number>()
+  const order: number[] = []
+
+  for (const vertex of triangles) {
+    if (!remap.has(vertex)) {
+      remap.set(vertex, order.length)
+      order.push(vertex)
+    }
+  }
+
+  return { remap, order, indices: triangles.map(vertex => remap.get(vertex) ?? 0) }
+}
+
+/** The vertices along the west, south, east and north edges, as reordered indices. */
+const edgeIndices = (remap: Map<number, number>) => {
+  const west: number[] = []
+  const south: number[] = []
+  const east: number[] = []
+  const north: number[] = []
+
+  for (let index = 0; index < GRID; index++) {
+    west.push(remap.get(index * GRID) ?? 0)
+    east.push(remap.get(index * GRID + GRID - 1) ?? 0)
+    south.push(remap.get(index) ?? 0)
+    north.push(remap.get((GRID - 1) * GRID + index) ?? 0)
+  }
+
+  return [west, south, east, north]
+}
+
+/** A little-endian writer over a buffer: each write moves the offset on. */
+class MeshWriter {
+  public offset = 0
+  protected readonly view: DataView
+
+  public constructor(buffer: ArrayBuffer) {
+    this.view = new DataView(buffer)
+  }
+
+  public float64(value: number): void {
+    this.view.setFloat64(this.offset, value, true)
+    this.offset += 8
+  }
+
+  public float32(value: number): void {
+    this.view.setFloat32(this.offset, value, true)
+    this.offset += 4
+  }
+
+  public uint32(value: number): void {
+    this.view.setUint32(this.offset, value, true)
+    this.offset += 4
+  }
+
+  public uint16(value: number): void {
+    this.view.setUint16(this.offset, value, true)
+    this.offset += 2
+  }
+}
+
+interface MeshContents {
+  center: [number, number, number]
+  minHeight: number
+  maxHeight: number
+  radius: number
+  vertexCount: number
+  channels: number[][]
+  order: number[]
+  indices: number[]
+  edges: number[][]
+}
+
+/** Header, zig-zag delta coded vertices, high-water-mark indices and edge indices, in the quantized-mesh order. */
+const writeMesh = (writer: MeshWriter, mesh: MeshContents): void => {
+  const { center, minHeight, maxHeight, radius, vertexCount, channels, order, indices, edges } = mesh
+
+  for (const value of center) writer.float64(value)
+
+  writer.float32(minHeight)
+  writer.float32(maxHeight)
+  for (const value of center) writer.float64(value)
+
+  writer.float64(radius)
+  for (const value of center) writer.float64(value) // horizon occlusion point: unused by 3DTilesRenderer
+
+  writer.uint32(vertexCount)
+  for (const channel of channels) {
+    let previous = 0
+
+    for (const original of order) {
+      const value = channel[original] ?? 0
+
+      writer.uint16(zigZag(value - previous))
+      previous = value
+    }
+  }
+
+  if (writer.offset % 2 !== 0) writer.offset += 1
+
+  writer.uint32(indices.length / 3)
+  let highest = 0
+
+  for (const index of indices) {
+    writer.uint16(highest - index)
+    if (index === highest) highest++
+  }
+
+  for (const edge of edges) {
+    writer.uint32(edge.length)
+    for (const vertex of edge) writer.uint16(vertex)
+  }
+}
 
 /** A tile of the fixture terrain; `water`: of the water fixture, with its water mask. */
 export const encodeQuantizedMeshTile = (level: number, x: number, y: number, { water = false }: { water?: boolean } = {}): Uint8Array => {
@@ -76,127 +247,31 @@ export const encodeQuantizedMeshTile = (level: number, x: number, y: number, { w
   const span = 180 / 2 ** level
   const west = -180 + x * span
   const south = -90 + y * span
-
-  const us: number[] = []
-  const vs: number[] = []
-  const heights: number[] = []
-
-  for (let j = 0; j < GRID; j++) {
-    for (let i = 0; i < GRID; i++) {
-      us.push(Math.round((i / (GRID - 1)) * MAX))
-      vs.push(Math.round((j / (GRID - 1)) * MAX))
-      heights.push(heightMeters(west + (i / (GRID - 1)) * span, south + (j / (GRID - 1)) * span))
-    }
-  }
-
-  const minHeight = Math.min(...heights)
-  const maxHeight = Math.max(...heights, minHeight + 1)
-  const hs = heights.map(h => Math.round(((h - minHeight) / (maxHeight - minHeight)) * MAX))
-
-  const center = toECEF(west + span / 2, south + span / 2, (minHeight + maxHeight) / 2)
-  let radius = 0
-
-  for (let k = 0; k < us.length; k++) {
-    const p = toECEF(west + ((us[k] ?? 0) / MAX) * span, south + ((vs[k] ?? 0) / MAX) * span, heights[k] ?? 0)
-
-    radius = Math.max(radius, Math.hypot(p[0] - center[0], p[1] - center[1], p[2] - center[2]))
-  }
-
-  const triangles: number[] = []
-
-  for (let j = 0; j < GRID - 1; j++) {
-    for (let i = 0; i < GRID - 1; i++) {
-      const a = j * GRID + i
-      const b = a + 1
-      const c = a + GRID
-      const d = c + 1
-
-      triangles.push(a, b, d, a, d, c)
-    }
-  }
-
-  // High-water-mark encoding expects indices to appear in increasing first-use order.
-  const remap = new Map<number, number>()
-  const order: number[] = []
-
-  for (const t of triangles) {
-    if (!remap.has(t)) {
-      remap.set(t, order.length)
-      order.push(t)
-    }
-  }
-
+  const grid = sampleGrid(west, south, span, heightMeters)
+  const minHeight = Math.min(...grid.heights)
+  const maxHeight = Math.max(...grid.heights, minHeight + 1)
+  const normalizedHeights = grid.heights.map(height => Math.round(((height - minHeight) / (maxHeight - minHeight)) * MAX))
+  const center = toEarthCentred(west + span / 2, south + span / 2, (minHeight + maxHeight) / 2)
+  const radius = boundingRadius(grid, center, { west, south, span })
+  const { remap, order, indices } = reorderByFirstUse(gridTriangles())
   const vertexCount = order.length
-  const indices = triangles.map(t => remap.get(t) ?? 0)
-
-  const west_ = [] as number[],
-    south_ = [] as number[],
-    east_ = [] as number[],
-    north_ = [] as number[]
-
-  for (let k = 0; k < GRID; k++) {
-    west_.push(remap.get(k * GRID) ?? 0)
-    east_.push(remap.get(k * GRID + GRID - 1) ?? 0)
-    south_.push(remap.get(k) ?? 0)
-    north_.push(remap.get((GRID - 1) * GRID + k) ?? 0)
-  }
-
   const size = 88 + 4 + vertexCount * 6 + 2 + 4 + indices.length * 2 + 4 * 4 + GRID * 4 * 2 + 8
   const buffer = new ArrayBuffer(size)
-  const view = new DataView(buffer)
-  let p = 0
-  const f64 = (v: number) => {
-    view.setFloat64(p, v, true)
-    p += 8
-  }
-  const f32 = (v: number) => {
-    view.setFloat32(p, v, true)
-    p += 4
-  }
-  const u32 = (v: number) => {
-    view.setUint32(p, v, true)
-    p += 4
-  }
-  const u16 = (v: number) => {
-    view.setUint16(p, v, true)
-    p += 2
-  }
+  const writer = new MeshWriter(buffer)
 
-  center.forEach(f64)
-  f32(minHeight)
-  f32(maxHeight)
-  center.forEach(f64)
-  f64(radius)
-  center.forEach(f64) // horizon occlusion point: unused by 3DTilesRenderer
+  writeMesh(writer, {
+    center,
+    minHeight,
+    maxHeight,
+    radius,
+    vertexCount,
+    channels: [grid.us, grid.vs, normalizedHeights],
+    order,
+    indices,
+    edges: edgeIndices(remap),
+  })
 
-  u32(vertexCount)
-  for (const channel of [us, vs, hs]) {
-    let previous = 0
-
-    for (const original of order) {
-      const value = channel[original] ?? 0
-
-      u16(zigZag(value - previous))
-      previous = value
-    }
-  }
-
-  if (p % 2 !== 0) p += 1
-
-  u32(indices.length / 3)
-  let highest = 0
-
-  for (const index of indices) {
-    u16(highest - index)
-    if (index === highest) highest++
-  }
-
-  for (const edge of [west_, south_, east_, north_]) {
-    u32(edge.length)
-    edge.forEach(u16)
-  }
-
-  const tile = new Uint8Array(buffer, 0, p)
+  const tile = new Uint8Array(buffer, 0, writer.offset)
 
   if (!water) return tile
 
@@ -210,7 +285,9 @@ export const encodeQuantizedMeshTile = (level: number, x: number, y: number, { w
 }
 
 export const layerJson = ({ water = false }: { water?: boolean } = {}): object => {
-  const available = Array.from({ length: FIXTURE_MAX_LEVEL + 1 }, (_, level) => [{ startX: 0, startY: 0, endX: 2 ** (level + 1) - 1, endY: 2 ** level - 1 }])
+  const available = Array.from({ length: FIXTURE_MAX_LEVEL + 1 }, (_entry, level) => [
+    { startX: 0, startY: 0, endX: 2 ** (level + 1) - 1, endY: 2 ** level - 1 },
+  ])
 
   return {
     tilejson: '2.1.0',

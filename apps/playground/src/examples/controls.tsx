@@ -6,14 +6,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { Switch } from '../ui/switch'
 
 /**
- * The controls the examples build their panels from, on shadcn/ui, so every panel reads the same way: a small label
- * over each control, in this order of preference:
- *
- * - `SelectControl` for a list to pick one from (places, views, presets: more than three, or long names);
- * - `SegmentedControl` for two or three modes side by side (one pressed button each, as shadcn's toggle group);
- * - `SwitchControl` for something on or off;
- * - `SliderControl` for a number;
- * - `ActionButtons` with `Button`s for one-off actions (fly, play, clear).
+ * The controls the examples build their panels from, on shadcn/ui: `SelectControl` for a list to pick one from,
+ * `SegmentedControl` for two or three modes, `SwitchControl` for on or off, `SliderControl` for a number, and
+ * `ActionButtons` with `Button`s for one-off actions.
  */
 
 export interface Option<Value extends string> {
@@ -137,7 +132,7 @@ export const SwitchControl = ({
 
   return (
     <div className="mt-3 flex items-center justify-between gap-3">
-      <label htmlFor={id} className={cn('min-w-0 text-[13px]', disabled && 'opacity-50')}>
+      <label htmlFor={id} className={cn('min-w-0 text-[13px]', disabled === true && 'opacity-50')}>
         {label}
         {description === undefined ? null : <span className="block text-[12px] text-muted-foreground">{description}</span>}
       </label>
@@ -211,7 +206,7 @@ export const ActionButton = ({ pressed, className, ...props }: ComponentProps<'b
   return (
     <Button
       type="button"
-      variant={pressed ? 'default' : 'outline'}
+      variant={pressed === true ? 'default' : 'outline'}
       size="sm"
       aria-pressed={pressed}
       className={cn('h-8 px-3 text-[12.5px]', className)}

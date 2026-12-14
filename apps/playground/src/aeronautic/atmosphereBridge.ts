@@ -1,15 +1,6 @@
-// Puts @aeronautic's effects in earthkit's atmosphere: one sun, one air, one haze.
-//
-// - Light: an effect's smoke is lit by the sunlight and skylight at its own position
-//   (`atmosphere.getSunAndSkyIlluminance`), converted to @aeronautic's radiance unit.
-// - Haze: the plume is seen through the air between it and the camera (`createAerialPerspectiveAlongRay`),
-//   as the terrain behind it is (the volume pass's backdrop is `atmosphere.createBackdropNode`).
-// - Air: the plume's altitude and day come from the same standard atmosphere as the sky's density. For an
-//   effect that takes the air's extinction (@aeronautic's `Extinction`), pass
-//   `atmosphere.parameters.getAirExtinction(altitudeMeters)`, not `extinction(visibility, …)`: the sky's haze
-//   thins with altitude, @aeronautic's visibility-based haze does not.
-// - Units: one-point CPU lighting suits a nozzle; an effect kilometres long (a contrail) should read
-//   `atmosphere.getSunAndSkyIlluminanceNode` per sample, with the same unit conversion.
+// Puts @aeronautic's effects in earthkit's atmosphere: one sun, one air, one haze. Smoke is lit by the sun and sky at its
+// position and seen through the air to the camera; for the air's extinction use `atmosphere.parameters.getAirExtinction`,
+// and for an effect kilometres long, `atmosphere.getSunAndSkyIlluminanceNode` per sample.
 import type { AfterburnerHooks, AfterburnerProfile } from '@aeronautic/afterburner'
 import type { Atmosphere } from '@earthkit/globe'
 import type { SunAndSkyIlluminance } from '@earthkit/globe/atmosphere'
@@ -33,19 +24,10 @@ const scratch: SunAndSkyIlluminance = { sun: new Vector3(), sky: new Vector3(), 
 const up = new Vector3()
 
 /**
- * The profile fields that light a plume at an ECEF position with the atmosphere's sun and sky, physically:
- *
- * - `exposure` converts @aeronautic's radiance unit to the scene's (the renderer's tone-mapping exposure then
- *   applies to both alike), so a flame is as bright against the sky as it is in nature.
- * - `sunLight` is the sunlight reaching the plume over 4π: the particles' scattered radiance per metre for an
- *   isotropic phase function (@aeronautic normalises its phase to 1 for isotropic scattering).
- * - `skyLight` is the mean radiance of the sky dome and the lit ground below (albedo from the atmosphere).
- *
- * - `adaptation` is 0: a physical exposure has no per-flame metering.
- *
- * Both lights are luminances: @aeronautic's smoke takes one grey value, so a sunset's colour reaches the
- * smoke only through its brightness. Until the atmosphere is ready the skylight is 0 (see
- * `Atmosphere.getSunAndSkyIlluminance`).
+ * The profile fields that light a plume at an ECEF position with the atmosphere's sun and sky, physically: `exposure`
+ * converts @aeronautic's radiance unit to the scene's, `sunLight` is the sunlight over 4π as scattered radiance per
+ * metre, `skyLight` the mean radiance of the sky dome and the lit ground, `adaptation` 0. Both lights are luminances,
+ * and the skylight is 0 until the atmosphere is ready.
  */
 export const getAfterburnerLighting = (atmosphere: Atmosphere, positionMeters: Vector3, target: Partial<AfterburnerLighting> = {}): AfterburnerLighting => {
   const parameters = atmosphere.parameters

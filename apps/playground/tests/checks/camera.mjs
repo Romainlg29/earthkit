@@ -126,22 +126,21 @@ export const cameraAndEvents = async () => {
 const waitIdleLoggingState = async page => {
   await page.evaluate(() => window.earth.camera.jumpTo({ center: [-89.6, 0.3], zoom: 12, headingDegrees: 0, pitchDegrees: -60 }))
   const stateLog = []
-  const logState = setInterval(async () => {
-    stateLog.push(
-      await page
-        .evaluate(() => {
-          const i = window.earth.inspect()
+  const logState = setInterval(() => {
+    void page
+      .evaluate(() => {
+        const i = window.earth.inspect()
 
-          return JSON.stringify({
-            idle: i.idle,
-            animating: window.earth.camera.animating,
-            terrain: i.terrain,
-            zoom: i.camera?.zoom,
-            x: window.camera.position.x,
-          })
+        return JSON.stringify({
+          idle: i.idle,
+          animating: window.earth.camera.animating,
+          terrain: i.terrain,
+          zoom: i.camera?.zoom,
+          x: window.camera.position.x,
         })
-        .catch(String),
-    )
+      })
+      .catch(String)
+      .then(entry => stateLog.push(entry))
   }, 15_000)
 
   try {

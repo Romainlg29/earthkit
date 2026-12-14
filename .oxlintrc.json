@@ -481,11 +481,6 @@
     // Today's offenders of max-lines. This list only shrinks: split a file, then delete its line. Never add one.
     {
       "files": [
-        "apps/playground/src/MapDemo.tsx",
-        "apps/playground/src/examples/ScatterExample.tsx",
-        "apps/playground/src/examples/SeaExample.tsx",
-        "apps/playground/tests/assert-results.mjs",
-        "apps/playground/tests/run.mjs",
         "packages/clouds/src/Clouds.ts",
         "packages/draw/src/Draw.ts",
         "packages/draw/src/modes/SelectMode.ts",
