@@ -55,7 +55,7 @@ export class NominatimProvider implements GeocoderService {
         ? null
         : { westDegrees: proximity[0] - 1, southDegrees: proximity[1] - 1, eastDegrees: proximity[0] + 1, northDegrees: proximity[1] + 1 })
     const json = await this.fetch(
-      // The service's query parameters are `q` and `lat`: computed keys, as the names are too short for the lint rule.
+      // The service's search parameter is `q`: a computed key, as the name is too short for the lint rule.
       buildUrl(url, 'search', {
         ['q']: query,
         format: 'jsonv2',
@@ -78,6 +78,7 @@ export class NominatimProvider implements GeocoderService {
     const { url, email, parameters } = this.options
     const json = await this.fetch(
       buildUrl(url, 'reverse', {
+        // The service's parameter is `lat`: a computed key, as for `q`.
         ['lat']: latitudeDegrees,
         lon: longitudeDegrees,
         format: 'jsonv2',

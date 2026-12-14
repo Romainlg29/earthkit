@@ -125,6 +125,23 @@ describe('compiling to TSL', () => {
     interpolate: ['interpolate', ['linear'], ['slope'], 0, 1, 90, 0.4],
     step: ['step', ['elevation'], 0.2, 1000, 0.8],
     case: ['case', ['>=', ['elevation'], 0], 1, 0],
+    remainder: ['%', ['elevation'], 7],
+    negate: ['-', ['slope']],
+    subtract: ['-', ['elevation'], 10],
+    power: ['^', ['slope'], 2],
+    minimum: ['min', ['slope'], 30],
+    maximum: ['max', ['slope'], 30],
+    absolute: ['abs', ['-', ['elevation'], 100]],
+    squareRoot: ['sqrt', ['slope']],
+    sine: ['sin', ['aspect']],
+    cosine: ['cos', ['aspect']],
+    lessOrEqual: ['case', ['<=', ['slope'], 30], 1, 0],
+    equal: ['case', ['==', ['slope'], 30], 1, 0],
+    notEqual: ['case', ['!=', ['slope'], 30], 1, 0],
+    not: ['case', ['!', ['>', ['slope'], 30]], 1, 0],
+    any: ['case', ['any', ['>', ['slope'], 30], ['<', ['elevation'], 0]], 1, 0],
+    exponentialSteep: ['interpolate', ['exponential', 2], ['elevation'], 0, 0, 100, 10],
+    exponentialShallow: ['interpolate', ['exponential', 0.5], ['elevation'], 0, 0, 100, 10],
   }
 
   it.each(Object.entries(COLOR_EXPRESSIONS))('compiles a %s colour expression', (_kind, expression) => {

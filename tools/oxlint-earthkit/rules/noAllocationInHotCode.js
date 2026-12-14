@@ -36,7 +36,8 @@ const keyName = node => (node.key?.type === 'Identifier' && !node.computed ? nod
 const concatenates = node =>
   node.operator === '+' && [node.left, node.right].some(side => (side.type === 'Literal' && typeof side.value === 'string') || side.type === 'TemplateLiteral')
 
-/** Whether the right side of a `+=` is a string: a string literal, a template literal or a concatenation (`+=` of numbers is not). */
+/** Whether the right side of a `+=` is a string: a string literal, a template literal or a concatenation (`+=` of numbers is not).
+ * A `+=` with a call, member or identifier on the right is not checked: there is no type information to tell a string from a number. */
 const stringOperand = node =>
   (node.type === 'Literal' && typeof node.value === 'string') || node.type === 'TemplateLiteral' || (node.type === 'BinaryExpression' && concatenates(node))
 

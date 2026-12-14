@@ -93,9 +93,7 @@ const TimeLapse = ({ running }: { running: boolean }) => {
   useFrame((_state, deltaSeconds) => {
     if (stillness || !running) return
 
-    const advanceMilliseconds = Math.min(deltaSeconds, 0.1) * 1000 * TIME_SCALE
-
-    elapsedMilliseconds.current += advanceMilliseconds
+    elapsedMilliseconds.current += Math.min(deltaSeconds, 0.1) * 1000 * TIME_SCALE
     const fadeMilliseconds = FADE_SECONDS * 1000 * TIME_SCALE
 
     if (elapsedMilliseconds.current > LOOP_MILLISECONDS + fadeMilliseconds) elapsedMilliseconds.current = 0

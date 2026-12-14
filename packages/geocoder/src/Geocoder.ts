@@ -368,6 +368,7 @@ export class Geocoder extends EventDispatcher<GeocoderEventMap> implements Earth
     return results
   }
 
+  /** The options for one provider search; override to add the provider's own options (a bias, a language). */
   protected searchOptionsFor(signal: AbortSignal, autocomplete: boolean): GeocoderSearchOptions {
     return {
       signal,

@@ -205,6 +205,7 @@ export class GeoJSONProvider implements GeocoderService {
     }
   }
 
+  /** The id of a result; override when a feature's `id` is not stable or unique across the indexed data. */
   protected resultId(feature: Feature, order: number): string {
     return feature.id === undefined || feature.id === null ? `${this.name}:#${order}` : `${this.name}:${feature.id}`
   }

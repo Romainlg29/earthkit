@@ -28,7 +28,7 @@ const Page = async (props: PageProps<'/docs/[[...slug]]'>) => {
 
   const MDX = page.data.body
   const markdown = pageMarkdown(page).url
-  // MDX's link component
+  // `a` is MDX's anchor component: a computed key, as the name is too short for the lint rule
   const components = getMDXComponents({ ['a']: createRelativeLink(source, page) })
 
   return (

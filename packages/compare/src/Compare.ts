@@ -356,8 +356,7 @@ export class Compare extends EventDispatcher<CompareEventMap> implements EarthPl
       if (drag !== null || (event.pointerType === 'mouse' && event.button !== 0)) return
 
       // Measured once per drag: the canvas's size, else the handle's container (before the first frame).
-      const container = element.offsetParent ?? element.parentElement
-      const length = this.canvasLength() || ((this.state.orientation === 'vertical' ? container?.clientWidth : container?.clientHeight) ?? 0)
+      const length = this.canvasLength() || this.containerLength(element)
 
       if (length <= 0) return
 
@@ -474,6 +473,13 @@ export class Compare extends EventDispatcher<CompareEventMap> implements EarthPl
     if (camera === undefined) return 0
 
     return this.state.orientation === 'vertical' ? camera.viewportWidthPixels : camera.viewportHeightPixels
+  }
+
+  /** The handle's container's width (vertical line) or height, read only when the canvas has no size yet. */
+  protected containerLength(element: HTMLElement): number {
+    const container = element.offsetParent ?? element.parentElement
+
+    return (this.state.orientation === 'vertical' ? container?.clientWidth : container?.clientHeight) ?? 0
   }
 
   protected updatePointerListener(): void {

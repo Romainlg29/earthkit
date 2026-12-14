@@ -61,6 +61,7 @@ export class PhotonProvider implements GeocoderService {
     const json = await this.fetch(
       buildUrl(this.options.url, 'reverse', {
         lon: longitudeDegrees,
+        // The service's parameter is `lat`: a computed key, as the name is too short for the lint rule.
         ['lat']: latitudeDegrees,
         limit,
         lang: photonLanguage(language),

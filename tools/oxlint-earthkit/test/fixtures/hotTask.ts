@@ -26,5 +26,6 @@ export const sums = (values: number[], suffix: string): number => {
   text += suffix
   text += 'a'
   text += suffix + 'b'
+  text += String(total)
   return total + text.length
 }
