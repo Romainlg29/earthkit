@@ -1,8 +1,8 @@
-import { MathUtils, Vector2, Vector3, type Camera, type Material, type Mesh, type Object3D, type PerspectiveCamera, type Ray } from 'three'
+import { MathUtils, Ray, Vector2, Vector3, type Camera, type Material, type Mesh, type Object3D, type PerspectiveCamera } from 'three'
 
 import type { CameraController } from './CameraController.js'
 import type { Earth } from './Earth.js'
-import { dampingRetention, rotateAroundPivot } from './globe/globeMotion.js'
+import { dampingRetention, rotateAroundPivot, type PivotRotation } from './globe/globeMotion.js'
 import { createPivotMarker } from './globe/pivotMarker.js'
 import { getScreenRay, type TwoFingerFrame } from './TouchGestures.js'
 import {
@@ -16,13 +16,26 @@ import {
   FLING_MINIMUM_MOVING_FRAMES,
   type PointerPress,
   type DoubleClickZoom,
+  type DragStep,
+  createPointerPress,
+  pressTurns,
   nearestIntersection,
   stepDoubleClick,
+  wheelEventPixels,
 } from './pointerGestures.js'
 
 const screenPoint = new Vector2()
+const dragStep: DragStep = { point: new Vector3(), ray: new Ray(), travelSeconds: 0, smoothing: 0 }
+const pivotRotation: PivotRotation = {
+  pivot: new Vector3(),
+  groundUp: new Vector3(),
+  headingRadians: 0,
+  tiltRadians: 0,
+  minimumTiltRadians: 0,
+  maximumTiltRadians: 0,
+}
 
-export type { PointerPress }
+export type { DragStep, PointerPress }
 
 /**
  * A wheel notch (100 pixels) zooms in by 6.25 % of the distance; pixels compound, so a frame's sum is a frame rate's.
@@ -118,10 +131,10 @@ export abstract class PointerCameraController implements CameraController {
   /** The ground's normal at `point`, into `target`: the axis the heading turns about. */
   protected abstract groundUpAt(point: Vector3, target: Vector3): Vector3
   /**
-   * Moves the camera so `point` is back under the pointer's `ray`. With `travelSeconds` (the time the travel took), it
-   * also blends the drag's velocity into `panVelocity` by `smoothing`; 0 when it is the last move of a release.
+   * Moves the camera so `step.point` is back under the pointer's `step.ray`. With `step.travelSeconds` (the time the
+   * travel took), it also blends the drag's velocity into `panVelocity` by `step.smoothing`; 0 for a release's last move.
    */
-  protected abstract drag(camera: PerspectiveCamera, point: Vector3, ray: Ray, travelSeconds: number, smoothing: number): void
+  protected abstract drag(camera: PerspectiveCamera, step: Readonly<DragStep>): void
   /** One frame of a drag's fling at `panVelocity`, for `deltaSeconds`. */
   protected abstract stepPanFling(camera: PerspectiveCamera, deltaSeconds: number): void
   /** One zoom step to the pointer, for a wheel's `pixels` (negative in, positive out). */
@@ -207,15 +220,9 @@ export abstract class PointerCameraController implements CameraController {
 
     if (!this.enabled || !event.isPrimary || camera === null || !camera.isPerspectiveCamera) return
 
-    if (this.press !== null) {
-      // A press whose lift never came (the same pointer, or the mouse, pressing again) gives way; another pointer's waits.
-      if (event.pointerId !== this.press.pointerId && event.pointerType !== 'mouse') return
+    if (!this.replacePress(event)) return
 
-      this.endPress()
-    }
-
-    // `Shift` + drag reaches here only with box zoom off, which gives it back to turning.
-    const rotate = event.button === 2 || (event.button === 0 && (event.ctrlKey || event.shiftKey))
+    const rotate = pressTurns(event)
 
     if (event.button !== 0 && !rotate) return
 
@@ -228,19 +235,7 @@ export abstract class PointerCameraController implements CameraController {
 
     if (point === null) return
 
-    const groundUp = this.groundUpAt(point, new Vector3())
-
-    this.press = {
-      mode: rotate ? 'rotate' : 'pan',
-      pointerId: event.pointerId,
-      startX: event.clientX,
-      startY: event.clientY,
-      point,
-      groundUp,
-      pendingXPixels: 0,
-      pendingYPixels: 0,
-      buttonBit: event.pointerType === 'mouse' ? (event.button === 2 ? 2 : 1) : 0,
-    }
+    this.press = createPointerPress(event, point, this.groundUpAt(point, new Vector3()), rotate)
     if (rotate && event.pointerType === 'mouse') this.showPivotMarker(point)
 
     this.pointerMoved = false
@@ -283,18 +278,15 @@ export abstract class PointerCameraController implements CameraController {
     if (press === null || event.pointerId !== press.pointerId) return
 
     // The travel since the last frame still moves the camera, and means the press was still moving.
-    const pointer = this.pointer
     const camera = this.camera as PerspectiveCamera | null
 
-    if (
-      this.enabled &&
-      camera !== null &&
-      this.pointerMoved &&
-      pointer !== null &&
-      (pointer.xPixels !== this.appliedXPixels || pointer.yPixels !== this.appliedYPixels)
-    ) {
+    if (this.enabled && camera !== null && this.travelledSinceApplied()) {
       if (press.mode === 'rotate') this.rotate(camera, press)
-      else this.drag(camera, press.point, this.screenRay(pointer.xPixels, pointer.yPixels), 0, 0)
+      else {
+        dragStep.travelSeconds = 0
+        dragStep.smoothing = 0
+        this.dragTo(camera, press.point)
+      }
 
       this.stillSeconds = 0
       this.stillFrames = 0
@@ -321,6 +313,36 @@ export abstract class PointerCameraController implements CameraController {
     }
 
     this.handleTap(event.clientX, event.clientY, event.timeStamp)
+  }
+
+  /** A press whose lift never came (the same pointer, or the mouse, pressing again) gives way; another pointer's waits. */
+  protected replacePress(event: PointerEvent): boolean {
+    if (this.press === null) return true
+
+    if (event.pointerId !== this.press.pointerId && event.pointerType !== 'mouse') return false
+
+    this.endPress()
+
+    return true
+  }
+
+  /** True when the pointer moved since the press last travelled, to somewhere new (not pressure only, or the same place). */
+  protected travelledSinceApplied(): boolean {
+    const pointer = this.pointer
+
+    return this.pointerMoved && pointer !== null && (pointer.xPixels !== this.appliedXPixels || pointer.yPixels !== this.appliedYPixels)
+  }
+
+  /** A frame the press did not travel: held still long enough, it stops, and a release flings nothing until it moves again. */
+  protected holdStill(): void {
+    this.pointerMoved = false
+    this.stillFrames++
+    if (!this.isPaused()) return
+
+    this.panVelocity.set(0, 0, 0)
+    this.spinHeadingRadiansPerSecond = 0
+    this.spinTiltRadiansPerSecond = 0
+    this.movingFrames = 0
   }
 
   /** Ends the press, and hides the pivot marker. */
@@ -415,7 +437,7 @@ export abstract class PointerCameraController implements CameraController {
     this.doubleClick = null
     // A fling would only speed up on screen as the camera nears the ground.
     this.fling = 'none'
-    const pixels = event.deltaMode === 2 ? event.deltaY * 800 : event.deltaMode === 1 ? event.deltaY * 40 : event.deltaY
+    const pixels = wheelEventPixels(event)
 
     this.wheelPixels += pixels
     this.onStart?.()
@@ -444,8 +466,7 @@ export abstract class PointerCameraController implements CameraController {
     const press = this.press
     const pointer = this.pointer
     // A move that did not travel (pressure only, or the same place again) measures nothing.
-    const travelled =
-      press !== null && this.pointerMoved && pointer !== null && (pointer.xPixels !== this.appliedXPixels || pointer.yPixels !== this.appliedYPixels)
+    const travelled = press !== null && pointer !== null && this.travelledSinceApplied()
 
     if (press !== null) this.stillSeconds += deltaSeconds
 
@@ -455,7 +476,9 @@ export abstract class PointerCameraController implements CameraController {
       const smoothing = 1 - (1 - VELOCITY_SMOOTHING) ** (travelSeconds * 60)
 
       if (press.mode === 'pan') {
-        this.drag(camera, press.point, this.screenRay(pointer.xPixels, pointer.yPixels), travelSeconds, smoothing)
+        dragStep.travelSeconds = travelSeconds
+        dragStep.smoothing = smoothing
+        this.dragTo(camera, press.point)
         moved = true
       } else this.rotate(camera, press, travelSeconds, smoothing)
 
@@ -466,15 +489,7 @@ export abstract class PointerCameraController implements CameraController {
       this.stillFrames = 0
       this.movingFrames++
     } else if (press !== null) {
-      this.pointerMoved = false
-      this.stillFrames++
-      // Held still long enough, the press stops: a release flings nothing until it moves again for a few frames.
-      if (this.isPaused()) {
-        this.panVelocity.set(0, 0, 0)
-        this.spinHeadingRadiansPerSecond = 0
-        this.spinTiltRadiansPerSecond = 0
-        this.movingFrames = 0
-      }
+      this.holdStill()
     } else if (this.fling !== 'none') {
       moved = this.stepFling(camera, deltaSeconds)
     }
@@ -495,6 +510,15 @@ export abstract class PointerCameraController implements CameraController {
     this.settle(camera, moved)
   }
 
+  /** `drag` towards the pointer, its ray read now, with `dragStep`'s travel time and smoothing. */
+  protected dragTo(camera: PerspectiveCamera, point: Vector3): void {
+    const pointer = this.pointer!
+
+    dragStep.point = point
+    dragStep.ray = this.screenRay(pointer.xPixels, pointer.yPixels)
+    this.drag(camera, dragStep)
+  }
+
   /**
    * A turn's step: the pointer's travel since the last frame, a full turn per element height, about the pivot. Across
    * turns the heading; up tilts towards the horizon.
@@ -506,15 +530,9 @@ export abstract class PointerCameraController implements CameraController {
 
     this.updateTiltRange()
     // The tilt a limit held back is not part of the speed.
-    const appliedTiltRadians = rotateAroundPivot(
-      camera,
-      press.point,
-      press.groundUp,
-      headingRadians,
-      tiltRadians,
-      this.minimumTiltRadians,
-      this.rangeMaximumTiltRadians,
-    )
+    pivotRotation.headingRadians = headingRadians
+    pivotRotation.tiltRadians = tiltRadians
+    const appliedTiltRadians = this.turnAbout(camera, press.point, press.groundUp)
 
     press.pendingXPixels = 0
     press.pendingYPixels = 0
@@ -540,20 +558,24 @@ export abstract class PointerCameraController implements CameraController {
     }
 
     this.updateTiltRange()
-    rotateAroundPivot(
-      camera,
-      this.spinPivot,
-      this.spinGroundUp,
-      this.spinHeadingRadiansPerSecond * deltaSeconds,
-      this.spinTiltRadiansPerSecond * deltaSeconds,
-      this.minimumTiltRadians,
-      this.rangeMaximumTiltRadians,
-    )
+    pivotRotation.headingRadians = this.spinHeadingRadiansPerSecond * deltaSeconds
+    pivotRotation.tiltRadians = this.spinTiltRadiansPerSecond * deltaSeconds
+    this.turnAbout(camera, this.spinPivot, this.spinGroundUp)
     this.spinHeadingRadiansPerSecond *= retention
     this.spinTiltRadiansPerSecond *= retention
     if (Math.hypot(this.spinHeadingRadiansPerSecond, this.spinTiltRadiansPerSecond) < this.flingStopSpeed) this.fling = 'none'
 
     return false
+  }
+
+  /** `rotateAroundPivot` by `pivotRotation`'s heading and tilt, within the tilt range. Returns the tilt applied. */
+  protected turnAbout(camera: Camera, pivot: Vector3, groundUp: Vector3): number {
+    pivotRotation.pivot = pivot
+    pivotRotation.groundUp = groundUp
+    pivotRotation.minimumTiltRadians = this.minimumTiltRadians
+    pivotRotation.maximumTiltRadians = this.rangeMaximumTiltRadians
+
+    return rotateAroundPivot(camera, pivotRotation)
   }
 
   /**

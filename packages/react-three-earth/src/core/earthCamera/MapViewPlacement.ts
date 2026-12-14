@@ -6,7 +6,7 @@ import { placeCameraAround, type CameraPlacement } from '../camera.js'
 import type { Earth } from '../Earth.js'
 import type { EarthCamera, MapView, MapViewChange } from '../EarthCamera.js'
 import type { ElevatedTuple } from '../geographicTuple.js'
-import { headingAndPitch, intersectEllipsoidOrHorizon, wrapLongitudeDegrees } from '../projection.js'
+import { headingAndPitch, intersectEllipsoidOrHorizon, wrapLongitudeDegrees, type LocalFrame } from '../projection.js'
 import {
   focalLengthPixels,
   groundMetersPerPixelToZoom,
@@ -54,6 +54,7 @@ const flatPoint = new Vector3()
 const scenePoint = new Vector3()
 const flatScenePoint = new Vector3()
 const viewPoint = new Vector3()
+const localFrame: LocalFrame = { east, north, up }
 const cameraPlacement: CameraPlacement = { target: surfacePoint, east, north, up, headingRadians: 0, pitchRadians: 0, distanceMeters: 0 }
 // 3d-tiles-renderer's `getPositionToCartographic` writes the fields `lat`, `lon` and `height`
 const cartographic = { ['lat']: 0, lon: 0, height: 0 }
@@ -165,7 +166,7 @@ export class MapViewPlacement {
     // Along the camera's axis (the same as straight to the centre without padding).
     const distanceMeters = cameraPosition.distanceTo(center) * ray.direction.dot(forward)
     const latitudeDegrees = MathUtils.radToDeg(cartographic.lat)
-    const { headingRadians, pitchRadians } = headingAndPitch(forward, cameraUp, east, north, up)
+    const { headingRadians, pitchRadians } = headingAndPitch(forward, cameraUp, localFrame)
 
     return {
       center: [MathUtils.radToDeg(cartographic.lon), latitudeDegrees, cartographic.height],
@@ -188,13 +189,10 @@ export class MapViewPlacement {
     // camera's axis, as on the globe.
     const flatForward = viewPoint.copy(forward).transformDirection(view.earthToFlat)
     const flatDistance = flatRay.origin.distanceTo(center) * flatRay.direction.dot(flatForward)
-    const { headingRadians, pitchRadians } = headingAndPitch(
-      flatForward,
-      cameraUp.transformDirection(view.earthToFlat),
-      east.set(1, 0, 0),
-      north.set(0, 1, 0),
-      up.set(0, 0, 1),
-    )
+    east.set(1, 0, 0)
+    north.set(0, 1, 0)
+    up.set(0, 0, 1)
+    const { headingRadians, pitchRadians } = headingAndPitch(flatForward, cameraUp.transformDirection(view.earthToFlat), localFrame)
 
     return {
       center: [wrapLongitudeDegrees(MathUtils.radToDeg(longitudeRadians)), MathUtils.radToDeg(latitudeRadians), heightMeters],
@@ -292,19 +290,17 @@ export class MapViewPlacement {
     point.x = wrapMercatorXNear(point.x, view.worldCopyReferenceXMeters)
     scenePoint.copy(point).applyMatrix4(view.flatToEarth)
 
-    return headingAndPitch(
-      viewPoint.copy(forward).transformDirection(view.earthToFlat),
-      flatScenePoint.copy(cameraUp).transformDirection(view.earthToFlat),
-      east.set(1, 0, 0),
-      north.set(0, 1, 0),
-      up.set(0, 0, 1),
-    )
+    east.set(1, 0, 0)
+    north.set(0, 1, 0)
+    up.set(0, 0, 1)
+
+    return headingAndPitch(viewPoint.copy(forward).transformDirection(view.earthToFlat), flatScenePoint.copy(cameraUp).transformDirection(view.earthToFlat), localFrame)
   }
 
   protected globeAnglesAround(longitude: number, latitude: number, heightMeters: number): { headingRadians: number; pitchRadians: number } {
     WGS84_ELLIPSOID.getCartographicToPosition(latitude, longitude, heightMeters, scenePoint)
     WGS84_ELLIPSOID.getEastNorthUpAxes(latitude, longitude, east, north, up)
 
-    return headingAndPitch(forward, cameraUp, east, north, up)
+    return headingAndPitch(forward, cameraUp, localFrame)
   }
 }

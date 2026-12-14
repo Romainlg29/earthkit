@@ -1,9 +1,9 @@
 import { WGS84_ELLIPSOID } from '3d-tiles-renderer'
-import { MathUtils, Quaternion, Vector2, Vector3, type PerspectiveCamera, type Ray } from 'three'
+import { MathUtils, Quaternion, Vector2, Vector3, type PerspectiveCamera } from 'three'
 
 import { toCartesian } from './camera.js'
-import { PointerCameraController, WHEEL_SCALE_PER_PIXEL } from './PointerCameraController.js'
-import { applyTwoFingerTilt, applyTwoFingerTransformOnGlobe, getScreenRay, type TwoFingerFrame } from './TouchGestures.js'
+import { PointerCameraController, WHEEL_SCALE_PER_PIXEL, type DragStep } from './PointerCameraController.js'
+import { applyTwoFingerTilt, applyTwoFingerTransformOnGlobe, getScreenRay, type TwoFingerFrame, type TwoFingerTilt } from './TouchGestures.js'
 import {
   angularVelocityOf,
   dragGlobe,
@@ -26,6 +26,7 @@ const ZOOM_OUT_AROUND_POINT_MAXIMUM_HEIGHT_METERS = 600_000
 const pointerDirection = new Vector3()
 const gesturePivot = new Vector3()
 const gestureUp = new Vector3()
+const gestureTilt: TwoFingerTilt = { pivot: gesturePivot, up: gestureUp, maximumTiltRadians: 0 }
 const screenCenter = new Vector2(0, 0)
 const zoomPoint = new Vector3()
 // 3d-tiles-renderer's `getPositionToCartographic` writes the fields `lat`, `lon` and `height`
@@ -89,7 +90,7 @@ export class GlobeController extends PointerCameraController {
   }
 
   /** Turns the globe about its centre to bring the point back under the pointer; its velocity is an angular one. */
-  protected drag(camera: PerspectiveCamera, point: Vector3, ray: Ray, travelSeconds: number, smoothing: number): void {
+  protected drag(camera: PerspectiveCamera, { point, ray, travelSeconds, smoothing }: Readonly<DragStep>): void {
     dragGlobe(camera, point, ray, appliedTurn)
     if (travelSeconds > 0) this.panVelocity.lerp(angularVelocityOf(appliedTurn, travelSeconds, frameVelocity), smoothing)
   }
@@ -123,7 +124,8 @@ export class GlobeController extends PointerCameraController {
 
     WGS84_ELLIPSOID.getPositionToNormal(gesturePivot, gestureUp)
     this.updateTiltRange()
-    applyTwoFingerTilt(camera, gesture, gesturePivot, gestureUp, this.rangeMaximumTiltRadians)
+    gestureTilt.maximumTiltRadians = this.rangeMaximumTiltRadians
+    applyTwoFingerTilt(camera, gesture, gestureTilt)
   }
 
   /**

@@ -496,13 +496,24 @@ export const getTiltRadians = (camera: Camera, up: Vector3): number => {
 const right = new Vector3()
 
 /**
- * Tips the camera about the point it looks at (`pivot`), by the fingers' travel up the screen: half a
- * screen height tilts a quarter turn, as in Apple Maps. Keeps the tilt between 0 (straight down) and
- * `maximumTiltRadians`.
+ * What `applyTwoFingerTilt` tips the camera about: the point it looks at, the ground's up there, and the steepest tilt.
  *
  * @internal
  */
-export const applyTwoFingerTilt = (camera: Camera, frame: TwoFingerFrame, pivot: Vector3, up: Vector3, maximumTiltRadians: number): void => {
+export interface TwoFingerTilt {
+  pivot: Vector3
+  up: Vector3
+  maximumTiltRadians: number
+}
+
+/**
+ * Tips the camera about the point it looks at (`tilt.pivot`), by the fingers' travel up the screen: half a
+ * screen height tilts a quarter turn, as in Apple Maps. Keeps the tilt between 0 (straight down) and
+ * `tilt.maximumTiltRadians`.
+ *
+ * @internal
+ */
+export const applyTwoFingerTilt = (camera: Camera, frame: TwoFingerFrame, { pivot, up, maximumTiltRadians }: Readonly<TwoFingerTilt>): void => {
   const travel = (frame.current[0].y - frame.previous[0].y + frame.current[1].y - frame.previous[1].y) / 2
   // A screen point's y runs -1 to 1: half a screen height (travel 1) is a quarter turn.
   const requested = (travel * Math.PI) / 2

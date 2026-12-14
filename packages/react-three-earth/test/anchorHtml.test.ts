@@ -60,19 +60,19 @@ describe('anchors and offsets', () => {
   })
 
   it('writes a pixel-rounded transform that turns around the anchor', () => {
-    expect(anchoredTransform({ xPixels: 10.4, yPixels: 20.6 }, 'bottom')).toBe('translate(10px, 21px) translate(-50%, -100%)')
-    expect(anchoredTransform({ xPixels: 10, yPixels: 20 }, 'top-left', { xPixels: 5, yPixels: 5 }, 30, 40)).toBe(
+    expect(anchoredTransform({ xPixels: 10.4, yPixels: 20.6 }, { anchor: 'bottom' })).toBe('translate(10px, 21px) translate(-50%, -100%)')
+    expect(anchoredTransform({ xPixels: 10, yPixels: 20 }, { anchor: 'top-left', offset: { xPixels: 5, yPixels: 5 }, rotationDegrees: 30, tiltDegrees: 40 })).toBe(
       'translate(15px, 25px) translate(0%, 0%) rotateX(40deg) rotateZ(30deg)',
     )
   })
 
   it('turns with the map and lays on the ground only when aligned to the map', () => {
-    expect(anchorRotation(10, 'viewport', 'viewport', 30, -45)).toEqual({ rotationDegrees: 10, tiltDegrees: 0 })
-    expect(anchorRotation(10, 'map', 'viewport', 30, -45)).toEqual({ rotationDegrees: -20, tiltDegrees: 0 })
-    expect(anchorRotation(0, 'viewport', 'map', 30, -45)).toEqual({ rotationDegrees: 0, tiltDegrees: 45 })
-    expect(anchorRotation(0, 'map', 'auto', 0, -90)).toEqual({ rotationDegrees: 0, tiltDegrees: 0 })
-    expect(anchorRotation(0, 'viewport', 'auto', 0, -10)).toEqual({ rotationDegrees: 0, tiltDegrees: 0 })
-    expect(anchorRotation(0, 'viewport', 'map', 0, 0).tiltDegrees).toBe(85)
+    expect(anchorRotation({ rotationDegrees: 10, rotationAlignment: 'viewport', pitchAlignment: 'viewport' }, 30, -45)).toEqual({ rotationDegrees: 10, tiltDegrees: 0 })
+    expect(anchorRotation({ rotationDegrees: 10, rotationAlignment: 'map', pitchAlignment: 'viewport' }, 30, -45)).toEqual({ rotationDegrees: -20, tiltDegrees: 0 })
+    expect(anchorRotation({ rotationDegrees: 0, rotationAlignment: 'viewport', pitchAlignment: 'map' }, 30, -45)).toEqual({ rotationDegrees: 0, tiltDegrees: 45 })
+    expect(anchorRotation({ rotationDegrees: 0, rotationAlignment: 'map', pitchAlignment: 'auto' }, 0, -90)).toEqual({ rotationDegrees: 0, tiltDegrees: 0 })
+    expect(anchorRotation({ rotationDegrees: 0, rotationAlignment: 'viewport', pitchAlignment: 'auto' }, 0, -10)).toEqual({ rotationDegrees: 0, tiltDegrees: 0 })
+    expect(anchorRotation({ rotationDegrees: 0, rotationAlignment: 'viewport', pitchAlignment: 'map' }, 0, 0).tiltDegrees).toBe(85)
   })
 })
 

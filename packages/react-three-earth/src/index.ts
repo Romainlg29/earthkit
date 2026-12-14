@@ -52,6 +52,8 @@ export {
   anchorTransformOrigin,
   CLICK_TOLERANCE_PIXELS,
   type AnchorAlignment,
+  type AnchoredPlacement,
+  type AnchorRotationOptions,
   type ScreenAnchor,
   type ScreenOffset,
 } from './core/anchorLayout.js'
@@ -81,7 +83,7 @@ export type { CameraController } from './core/CameraController.js'
 export { EarthViewControls, type EarthViewControlsOptions } from './core/EarthViewControls.js'
 export { FlatMapController } from './core/FlatMapController.js'
 export { GlobeController } from './core/GlobeController.js'
-export { PointerCameraController, type PointerPress } from './core/PointerCameraController.js'
+export { PointerCameraController, type DragStep, type PointerPress } from './core/PointerCameraController.js'
 export { BoxZoom, boundsAroundPositions, boxSamplePoints } from './core/BoxZoom.js'
 export {
   CooperativeGestures,

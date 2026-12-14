@@ -295,7 +295,7 @@ describe('globe camera moves, turning and tilting about a pivot', () => {
     const up = WGS84_ELLIPSOID.getPositionToNormal(pivot, new Vector3())
     const distance = camera.position.distanceTo(pivot)
 
-    rotateAroundPivot(camera, pivot, up, Math.PI / 4, 0.2, 0, Math.PI / 2)
+    rotateAroundPivot(camera, { pivot, groundUp: up, headingRadians: Math.PI / 4, tiltRadians: 0.2, minimumTiltRadians: 0, maximumTiltRadians: Math.PI / 2 })
     // The pivot stays at the centre of the screen, at the same distance.
     const seen = screenPointOf(camera, pivot)
 
@@ -307,9 +307,9 @@ describe('globe camera moves, turning and tilting about a pivot', () => {
     // About the pivot's normal, not the camera's: a ten-thousandth of a degree of roll, levelled after.
     expect(rollDegrees(camera)).toBeCloseTo(0, 2)
     // Clamped at the steepest tilt, and at straight down.
-    rotateAroundPivot(camera, pivot, up, 0, 2, 0, Math.PI / 3)
+    rotateAroundPivot(camera, { pivot, groundUp: up, headingRadians: 0, tiltRadians: 2, minimumTiltRadians: 0, maximumTiltRadians: Math.PI / 3 })
     expect(tiltAtRadians(camera, up)).toBeCloseTo(Math.PI / 3, 6)
-    rotateAroundPivot(camera, pivot, up, 0, -3, 0.1, Math.PI / 3)
+    rotateAroundPivot(camera, { pivot, groundUp: up, headingRadians: 0, tiltRadians: -3, minimumTiltRadians: 0.1, maximumTiltRadians: Math.PI / 3 })
     expect(tiltAtRadians(camera, up)).toBeCloseTo(0.1, 6)
   })
 
@@ -319,7 +319,7 @@ describe('globe camera moves, turning and tilting about a pivot', () => {
     const pivot = new Vector3(0, 0.8, 0.5).unproject(camera).sub(camera.position).setLength(2000).add(camera.position)
     const up = WGS84_ELLIPSOID.getPositionToNormal(pivot, new Vector3())
 
-    for (let step = 0; step < 40; step++) rotateAroundPivot(camera, pivot, up, 0, 0.05, 0, (80 * Math.PI) / 180)
+    for (let step = 0; step < 40; step++) rotateAroundPivot(camera, { pivot, groundUp: up, headingRadians: 0, tiltRadians: 0.05, minimumTiltRadians: 0, maximumTiltRadians: (80 * Math.PI) / 180 })
 
     expect(camera.position.clone().sub(pivot).dot(up)).toBeGreaterThan(0)
   })

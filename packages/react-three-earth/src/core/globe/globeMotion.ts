@@ -280,21 +280,28 @@ export const tiltAtRadians = (camera: Camera, groundUp: Vector3): number => {
   return Math.acos(MathUtils.clamp(-forward.dot(groundUp), -1, 1))
 }
 
+/** A turn about a point of the ground, for `rotateAroundPivot`. Keep one and change its fields in per-frame code. */
+export interface PivotRotation {
+  /** The point of the ground turned about. */
+  pivot: Vector3
+  /** The ground's normal at `pivot`. */
+  groundUp: Vector3
+  /** About `groundUp`: positive turns the view clockwise seen from above. */
+  headingRadians: number
+  /** About the camera's right: positive towards the horizon. */
+  tiltRadians: number
+  minimumTiltRadians: number
+  maximumTiltRadians: number
+}
+
 /**
- * Turns the camera about a point of the ground (`pivot`, with the ground's normal `groundUp` there): `headingRadians`
- * about that normal (positive turns the view clockwise seen from above), then `tiltRadians` about the camera's right
- * (positive towards the horizon), keeping the tilt between `minimumTiltRadians` and `maximumTiltRadians`. A tilt
- * already outside them is not pushed back, only kept from going farther. Returns the tilt applied, in radians.
+ * Turns the camera about a point of the ground: the heading about the ground's normal, then the tilt about the camera's
+ * right, keeping the tilt between `minimumTiltRadians` and `maximumTiltRadians`. A tilt already outside them is not
+ * pushed back, only kept from going farther. Returns the tilt applied, in radians.
  */
-export const rotateAroundPivot = (
-  camera: Camera,
-  pivot: Vector3,
-  groundUp: Vector3,
-  headingRadians: number,
-  tiltRadians: number,
-  minimumTiltRadians: number,
-  maximumTiltRadians: number,
-): number => {
+export const rotateAroundPivot = (camera: Camera, rotation: Readonly<PivotRotation>): number => {
+  const { pivot, groundUp, headingRadians, tiltRadians, minimumTiltRadians, maximumTiltRadians } = rotation
+
   if (headingRadians !== 0) {
     turn.setFromAxisAngle(groundUp, -headingRadians)
     camera.position.sub(pivot).applyQuaternion(turn).add(pivot)

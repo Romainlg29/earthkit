@@ -261,9 +261,33 @@ export class EarthViewControls<Globe extends CameraController = GlobeController,
 
     globe.doubleClickZoom = doubleClickZoom
     flatMap.doubleClickZoom = doubleClickZoom
+    this.updateGestureLimits(onGlobe, onFlatMap)
+    // Taken every frame, so finger travel during a view transition is dropped rather than applied after it.
+    const gesture = this.touchGestures.takeFrame()
+
+    if (onGlobe || onFlatMap) {
+      const controller = onGlobe ? globe : flatMap
+
+      if (gesture !== null) controller.applyTwoFingerGesture?.(gesture)
+
+      controller.update(deltaSeconds)
+
+      return
+    }
+
+    // Mid-morph, keep the whole map and globe between the clipping planes.
+    const camera = this.camera as (Camera & { near: number; far: number }) | null
+
+    if (camera !== null && 'near' in camera) fitClippingPlanes(camera, camera.position.distanceTo(view.anchorPosition))
+  }
+
+  /** Two-finger tilt and gestures for the controller shown, and the keyboard's tilt within the camera's limits. */
+  protected updateGestureLimits(onGlobe: boolean, onFlatMap: boolean): void {
+    const { earth, globe, flatMap } = this
+
     this.touchGestures.tiltEnabled = onGlobe || (flatMap.maximumTiltRadians ?? 0) > 0
     // A controller without two-finger gestures gets every touch as it is, its own pinch included.
-    const shown = view.mode === '3d' ? globe : flatMap
+    const shown = earth.view.mode === '3d' ? globe : flatMap
 
     this.touchGestures.enabled = shown.applyTwoFingerGesture !== undefined
     // The camera's tilt limit, when tighter, stops a key press or a two-finger tilt there too.
@@ -271,23 +295,6 @@ export class EarthViewControls<Globe extends CameraController = GlobeController,
     const ownTiltRadians = (onFlatMap ? flatMap.maximumTiltRadians : globe.maximumTiltRadians) ?? Math.PI / 2
 
     this.keyboard.maximumTiltDegrees = Math.max(minimumTiltDegrees, Math.min(maximumTiltDegrees, MathUtils.radToDeg(ownTiltRadians)))
-    // Taken every frame, so finger travel during a view transition is dropped rather than applied after it.
-    const gesture = this.touchGestures.takeFrame()
-
-    if (onGlobe) {
-      if (gesture !== null) globe.applyTwoFingerGesture?.(gesture)
-
-      globe.update(deltaSeconds)
-    } else if (onFlatMap) {
-      if (gesture !== null) flatMap.applyTwoFingerGesture?.(gesture)
-
-      flatMap.update(deltaSeconds)
-    } else {
-      // Mid-morph, keep the whole map and globe between the clipping planes.
-      const camera = this.camera as (Camera & { near: number; far: number }) | null
-
-      if (camera !== null && 'near' in camera) fitClippingPlanes(camera, camera.position.distanceTo(view.anchorPosition))
-    }
   }
 
   dispose(): void {
