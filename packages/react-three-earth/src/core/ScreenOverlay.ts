@@ -382,7 +382,7 @@ export const localHeadingAndPitch = (
   return { headingDegrees: MathUtils.radToDeg(headingRadians), pitchDegrees: MathUtils.radToDeg(pitchRadians) }
 }
 
-// --- The DOM layer over the canvas, shared by the anchored elements of a container ---------------------
+// The DOM layer over the canvas, shared by the anchored elements of a container.
 
 const layers = new WeakMap<HTMLElement, { element: HTMLElement; users: number }>()
 

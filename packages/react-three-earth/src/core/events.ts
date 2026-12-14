@@ -21,14 +21,11 @@ export interface EarthPointerEvent {
 }
 
 /**
- * Events an `Earth` dispatches, on top of three's `Object3D` events. Listen with
- * `earth.addEventListener('moveend', listener)`, or `useEarthEvent('moveend', listener)` in React.
- *
- * The camera and loading events fire from `earth.update`, once per frame at most, in this order: `movestart`,
- * `zoomstart`, `rotatestart`, `pitchstart`, `move`, `zoom`, `rotate`, `pitch`, `zoomend`, `rotateend`,
- * `pitchend`, `moveend`, `load`, `idle`, then `update` last. `framerequest` fires at once, from `earth.requestFrame`. The
- * pointer events (`click`, `doubleclick`, `contextmenu`, `pointermove`, `pointerout`) fire from the DOM, once
- * `earth.attachPointerEvents(canvas)` is called; `<Earth>` does it.
+ * Events an `Earth` dispatches, on top of three's `Object3D` events: `earth.addEventListener('moveend', listener)`, or
+ * `useEarthEvent('moveend', listener)` in React. The camera and loading events fire from `earth.update`, at most once per
+ * frame, in this order: `movestart`, `zoomstart`, `rotatestart`, `pitchstart`, `move`, `zoom`, `rotate`, `pitch`,
+ * `zoomend`, `rotateend`, `pitchend`, `moveend`, `load`, `idle`, then `update`. `framerequest` fires from
+ * `earth.requestFrame`; the pointer events fire from the DOM once `earth.attachPointerEvents(canvas)` is called.
  */
 export interface EarthEventMap extends Object3DEventMap {
   /**

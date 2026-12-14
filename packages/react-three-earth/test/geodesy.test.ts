@@ -24,6 +24,7 @@ describe('geodesy', () => {
 
   it('converts geodetic positions to earth-centred metres like 3d-tiles-renderer, and back', () => {
     const target = new Float64Array(6)
+    const scratch = new Float64Array(3)
     const expected = new Vector3()
     const geodetic: GeodeticRadians = { longitude: 0, latitude: 0, heightMeters: 0 }
 
@@ -33,7 +34,8 @@ describe('geodesy', () => {
       [-122.4, 37.8, 8848],
       [151.2, -33.9, -400],
     ] as const) {
-      geodeticToEarthCentered(longitude * DEGREES, latitude * DEGREES, height, target, 3)
+      geodeticToEarthCentered(longitude * DEGREES, latitude * DEGREES, height, scratch)
+      target.set(scratch, 3)
       WGS84_ELLIPSOID.getCartographicToPosition(latitude * DEGREES, longitude * DEGREES, height, expected)
       expect(Math.hypot(target[3]! - expected.x, target[4]! - expected.y, target[5]! - expected.z)).toBeLessThan(1e-6)
       earthCenteredToGeodetic(target[3]!, target[4]!, target[5]!, geodetic)

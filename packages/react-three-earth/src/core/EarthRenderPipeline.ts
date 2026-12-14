@@ -120,17 +120,11 @@ interface PendingOutput {
 const COMPOSITE_COMPILATION_LIMIT_MILLISECONDS = 10_000
 
 /**
- * Builds a three `RenderPipeline`'s output from the scene pass, in three stages:
- *
- * `scene` (the scene's colour) → `radiance` (after aerial perspective and the sky, linear HDR; the scene
- * colour without an atmosphere) → `display` (after tone mapping and the dithering, so display passes receive dithered
- * colour; FXAA runs last here).
- *
- * Passes come from `earth.renderPasses` (plugins register them with `context.registerRenderPass`). The output
- * node is rebuilt once when passes, the atmosphere or the antialiasing change, never per frame, and a rebuild keeps
- * each step whose inputs did not change: a pass added rebuilds the passes after it, not those before. `<RenderPipeline>`
- * runs one in React; vanilla apps attach
- * one to their own pipeline.
+ * Builds a three `RenderPipeline`'s output from the scene pass, in three stages: `scene` (the scene's colour) →
+ * `radiance` (after aerial perspective and the sky, linear HDR) → `display` (after tone mapping and dithering; FXAA runs
+ * last). Passes come from `earth.renderPasses` (`context.registerRenderPass`). The output is rebuilt when passes, the
+ * atmosphere or the antialiasing change, never per frame, keeping each step whose inputs did not change.
+ * `<RenderPipeline>` runs one in React; vanilla apps attach one to their own pipeline.
  *
  * @example
  * ```ts
@@ -314,17 +308,14 @@ export class EarthRenderPipeline {
 
     this.setReport(output.report)
     this.dropPending(output)
-    // Without a composite, on the first build (nothing on screen yet: the sky, or the stand-in sky, shows from the first
-    // frame, which waits for it), or when the atmosphere changed (the one shown may have freed its textures), the new
-    // output shows at once, its composite compiling in the frame. A pass removed keeps drawing until the new composite
-    // has compiled: what it owns (`disposeOnRebuild`) is freed only when the output that drew it goes.
+    // Without a composite, on the first build, or when the atmosphere changed (the one shown may have freed its textures),
+    // the new output shows at once. A pass removed keeps drawing until the new composite has compiled: what it owns
+    // (`disposeOnRebuild`) is freed only when the output that drew it goes.
     if (output.composite === null || this.shown === null || this.replacesShown(output)) return this.show(renderPipeline, output)
 
-    // The composite (the frame's largest shader) compiles in the background while the pipeline keeps showing what it
-    // showed, untouched (the scene as it is when the inputs changed): compiled at once, it blocked the page for half a
-    // second or more on an integrated GPU. The new output is drawn each frame meanwhile into
-    // a pixel of its own (`drawPending`), so that its composite's pass runs, and so compiles. Rebuilding the output shown
-    // instead (both in one output) would set its composite up again: compiled again, or nothing on screen meanwhile.
+    // The composite (the frame's largest shader; compiled at once, it blocked the page for half a second on an integrated
+    // GPU) compiles in the background while the old output stays on screen: the new one is drawn each frame into a pixel
+    // of its own (`drawPending`) so its pass runs and compiles. See "Background composite compile" in SPIKE.md.
     if (this.shown === null || !sameInputs(this.shown.inputs, inputs)) {
       renderPipeline.outputNode = renderOutput(inputs.color as never) as never
       renderPipeline.outputColorTransform = false
@@ -649,6 +640,6 @@ export class EarthRenderPipeline {
   }
 }
 
-const sameInputs = (a: EarthRenderPipelineInputs, b: EarthRenderPipelineInputs): boolean => {
-  return a.color === b.color && a.depth === b.depth && a.camera === b.camera
+const sameInputs = (left: EarthRenderPipelineInputs, right: EarthRenderPipelineInputs): boolean => {
+  return left.color === right.color && left.depth === right.depth && left.camera === right.camera
 }

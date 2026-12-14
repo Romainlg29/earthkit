@@ -30,23 +30,11 @@ export type { PointerPress }
  */
 export const WHEEL_SCALE_PER_PIXEL = Math.log(1 - 0.0625) / 100
 /**
- * The pointer input of a map camera controller, for any surface: a mouse or one-finger drag pans (the point grabbed
- * stays under the pointer), the right button (or Ctrl or Shift with the left) turns the view about the point under the pointer,
- * marked by a ring (across turns the heading, up and down tilts, within `maximumTiltRadians` and the camera's tilt
- * limits), the wheel zooms to the pointer, and a double click or a double tap zooms in on that point. With `damping`, a
- * drag or a turn let go while moving goes on, slowing down by `dampingFactor`.
- *
- * A subclass says what the surface is: where the pointer meets it (`pointUnder`, `grabPoint`, `groundUpAt`), how a drag
- * moves the camera and flings on (`drag`, `stepPanFling`), how the wheel zooms (`zoom`), and what holds after each frame
- * (`settle`: the ground, the clipping planes). `GlobeController` and `FlatMapController` are the two. What the
- * hooks may count on:
- *
- * - `beginFrame` runs before each frame's input and before a press picks its point, so it must not mind running twice
- *   in a frame. `applyTwoFingerGesture` comes before `update`: call `beginFrame` there too when the gesture needs it.
- * - `drag`, `stepPanFling` and `zoom` leave the camera's world matrix up to date (`camera.updateMatrixWorld()`). The last
- *   `drag` of a release runs outside a frame: the next frame's `settle` catches it up.
- * - A turn (and its fling) goes about the pivot's `groundUpAt` with `rotateAroundPivot`, so a surface needs a local up.
- * - A double click moves the camera straight towards the point, down to `minimumHeightMeters` from it.
+ * The pointer input of a map camera controller, for any surface: a drag pans (the point grabbed stays under the pointer),
+ * the right button (or Ctrl or Shift with the left) turns the view about the point under the pointer, the wheel zooms to
+ * the pointer, a double click or tap zooms in, and with `damping` a drag or turn let go while moving flings on. A subclass
+ * says what the surface is: `pointUnder`, `grabPoint`, `groundUpAt`, `drag`, `stepPanFling`, `zoom` and `settle`, as
+ * `GlobeController` and `FlatMapController` do. What those hooks may count on is in the map-controls skill.
  *
  * @example
  * ```ts

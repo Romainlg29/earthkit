@@ -51,8 +51,8 @@ export const createScreenCameraNodes = (camera: Camera): ScreenCameraNodes => {
   const perspective = camera as PerspectiveCamera
 
   return {
-    projectionMatrixInverse: uniform(new Matrix4()).onRenderUpdate((_, self) => void self.value.copy(camera.projectionMatrixInverse)),
-    worldMatrix: uniform(new Matrix4()).onRenderUpdate((_, self) => void self.value.copy(camera.matrixWorld)),
+    projectionMatrixInverse: uniform(new Matrix4()).onRenderUpdate((_frame, self) => void self.value.copy(camera.projectionMatrixInverse)),
+    worldMatrix: uniform(new Matrix4()).onRenderUpdate((_frame, self) => void self.value.copy(camera.matrixWorld)),
     near: uniform(1).onRenderUpdate(() => perspective.near),
     far: uniform(1).onRenderUpdate(() => perspective.far),
   }
@@ -152,9 +152,9 @@ export const interleavedGradientNoise = (offset?: Node<'float'>): Node<'float'> 
  * ```
  */
 export const henyeyGreenstein = (cosine: Node<'float'>, asymmetry: number): Node<'float'> => {
-  const g = asymmetry
+  const squared = asymmetry * asymmetry
 
-  return float((1 - g * g) / (4 * Math.PI)).div(pow(max(float(1 + g * g).sub(cosine.mul(2 * g)), 1e-4), 1.5)) as Node<'float'>
+  return float((1 - squared) / (4 * Math.PI)).div(pow(max(float(1 + squared).sub(cosine.mul(2 * asymmetry)), 1e-4), 1.5)) as Node<'float'>
 }
 
 /**

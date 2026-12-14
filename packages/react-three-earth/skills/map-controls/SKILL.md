@@ -441,6 +441,12 @@ To keep the default input (drag, turn, wheel, double click, fling) on a surface 
 Subclassing `GlobeController` and overriding one of them (for example `settle`, to keep the camera over a region) is
 the shorter way when the surface is the globe.
 
+What those hooks may count on: `beginFrame` runs before each frame's input and before a press picks its point, so it
+must not mind running twice in a frame (`applyTwoFingerGesture` comes before `update`: call it there too when needed).
+`drag`, `stepPanFling` and `zoom` leave the camera's world matrix up to date; the last `drag` of a release runs outside
+a frame, and the next `settle` catches it up. A turn goes about the pivot's `groundUpAt`, so a surface needs a local up.
+A double click moves the camera straight towards the point, down to `minimumHeightMeters` from it.
+
 ## Common Mistakes
 
 - Rendering `<button>`s straight inside `<Earth>`: the R3F tree holds no HTML. Put them in `<Controls>`.

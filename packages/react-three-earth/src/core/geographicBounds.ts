@@ -84,7 +84,7 @@ export const geographicBoundsOf = (input: BoundsInput): GeographicBounds | null 
  * between neighbours. West is greater than east when the range crosses the antimeridian.
  */
 const shortestLongitudeRange = (longitudes: number[]): { westDegrees: number; eastDegrees: number } => {
-  longitudes.sort((a, b) => a - b)
+  longitudes.sort((left, right) => left - right)
   const first = longitudes[0]!
   const last = longitudes.at(-1)!
   // The gap across the antimeridian, from the last longitude round to the first.

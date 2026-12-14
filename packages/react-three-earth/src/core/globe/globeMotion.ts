@@ -22,7 +22,8 @@ const up = new Vector3()
 const forward = new Vector3()
 const cameraUp = new Vector3()
 const ray = new Ray()
-const cartographic = { lat: 0, lon: 0, height: 0 }
+// 3d-tiles-renderer's `getPositionToCartographic` writes the fields `lat`, `lon` and `height`
+const cartographic = { ['lat']: 0, lon: 0, height: 0 }
 
 /** Turns the camera about the Earth's centre: its height and its angles to the ground hold. */
 const turnAboutCenter = (camera: Camera, rotation: Quaternion): void => {
@@ -60,14 +61,14 @@ export const intersectSphereOrHorizon = (sceneRay: Ray, radiusMeters: number, ta
 
 /** The ray's first crossing of the sphere about the centre, ahead of its origin; false when it misses it. */
 const intersectNear = (sceneRay: Ray, radiusMeters: number, target: Vector3): boolean => {
-  const b = sceneRay.origin.dot(sceneRay.direction)
-  const c = sceneRay.origin.lengthSq() - radiusMeters * radiusMeters
-  const discriminant = b * b - c
+  const halfLinear = sceneRay.origin.dot(sceneRay.direction)
+  const constant = sceneRay.origin.lengthSq() - radiusMeters * radiusMeters
+  const discriminant = halfLinear * halfLinear - constant
 
   if (discriminant < 0) return false
 
   const root = Math.sqrt(discriminant)
-  const distance = -b - root >= 0 ? -b - root : -b + root
+  const distance = -halfLinear - root >= 0 ? -halfLinear - root : -halfLinear + root
 
   if (distance < 0) return false
 
@@ -145,14 +146,10 @@ const zoomRay = new Ray()
 const carry = new Quaternion()
 
 /**
- * A zoom step on the globe: `zoomTowards` the point under the pointer (away from it for a negative `share`), keeping
- * the camera's angles to the ground.
- * Along the line alone, the camera would keep its direction in space while the ground under it turns: from far out,
- * a north-up view looking straight down comes down tilted sideways, and levelling it then spins the heading. So the
- * camera turns with the ground it crossed (about the Earth's centre, from its old position to its new one), then
- * turns about the centre to bring the point back under the pointer. That last turn takes the crossing of the pointer's
- * ray with the sphere through the point nearest the distance the step left, so a point seen nearly level, or above the
- * camera, stays put; a ray that misses that sphere keeps the plain step.
+ * A zoom step on the globe: `zoomTowards` the point under the pointer (away from it for a negative `share`), keeping the
+ * camera's angles to the ground. The camera turns with the ground it crossed (about the Earth's centre), so a north-up
+ * view looking down does not come down tilted, then turns about the centre to bring the point back under the pointer,
+ * using the ray's crossing with the sphere through the point; a ray that misses that sphere keeps the plain step.
  */
 export const zoomTowardsOnGlobe = (camera: Camera, point: Vector3, share: number, minimumDistanceMeters: number): void => {
   zoomStart.copy(camera.position)
@@ -169,14 +166,14 @@ export const zoomTowardsOnGlobe = (camera: Camera, point: Vector3, share: number
   zoomAlong.applyQuaternion(carry)
   // The carried pointer ray against the sphere through the point: the crossing nearest the distance left.
   const pointRadius = point.length()
-  const b = camera.position.dot(zoomAlong)
-  const discriminant = b * b - (camera.position.lengthSq() - pointRadius * pointRadius)
+  const halfLinear = camera.position.dot(zoomAlong)
+  const discriminant = halfLinear * halfLinear - (camera.position.lengthSq() - pointRadius * pointRadius)
 
   if (discriminant < 0) return
 
   const root = Math.sqrt(discriminant)
-  const near = -b - root
-  const far = -b + root
+  const near = -halfLinear - root
+  const far = -halfLinear + root
 
   if (far < 0) return
 

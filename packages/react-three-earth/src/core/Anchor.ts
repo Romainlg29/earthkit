@@ -25,14 +25,11 @@ const flatQuaternion = new Quaternion()
 const Z_AXIS = new Vector3(0, 0, 1)
 
 /**
- * An `Object3D` at a geographic position, oriented east-north-up (x east, y north, z up, in metres), that
- * stays on its spot through the globe-to-map morph. Children placed in it sit on the map like terrain does:
- * the terrain blends each vertex between its globe and flat positions, and the anchor blends its position,
- * rotation and scale the same way every frame.
- *
- * Create it with `earth.createAnchor([longitudeDegrees, latitudeDegrees, heightMeters])`, which keeps it updated, and add it under the
- * earth (`earth.add(anchor)`, or `context.addObject(anchor)` in a plugin). On the flat map it is drawn on the
- * copy of the world nearest the camera.
+ * An `Object3D` at a geographic position, oriented east-north-up (x east, y north, z up, in metres), that stays on its
+ * spot through the globe-to-map morph: it blends its position, rotation and scale every frame as the terrain blends its
+ * vertices. Create it with `earth.createAnchor([longitudeDegrees, latitudeDegrees, heightMeters])`, which keeps it
+ * updated, and add it under the earth (`earth.add(anchor)`, or `context.addObject(anchor)` in a plugin). On the flat map
+ * it is drawn on the copy of the world nearest the camera.
  *
  * @example
  * ```ts

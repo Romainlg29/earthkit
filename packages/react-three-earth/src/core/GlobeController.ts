@@ -28,20 +28,17 @@ const gesturePivot = new Vector3()
 const gestureUp = new Vector3()
 const screenCenter = new Vector2(0, 0)
 const zoomPoint = new Vector3()
-const cartographic = { lat: 0, lon: 0, height: 0 }
+// 3d-tiles-renderer's `getPositionToCartographic` writes the fields `lat`, `lon` and `height`
+const cartographic = { ['lat']: 0, lon: 0, height: 0 }
 const appliedTurn = new Quaternion()
 const frameVelocity = new Vector3()
 
 /**
- * The default controller on the globe: a mouse or one-finger
- * drag turns the globe under the pointer (the point grabbed stays under it), the wheel zooms to the pointer, and a double
- * click or a double tap zooms in on that point. A zoom out near the ground keeps heading and pitch; far out it moves away
- * from the Earth's centre, turning the camera towards it so the globe stays in view. The camera stays above the terrain
- * (one height read when it moves, no raycast), and the near and far planes follow it.
- *
- * The right button (or Ctrl, or Shift without box zoom, with the left) turns the view about the point under the pointer, marked by a ring: across
- * turns the heading, up and down tilts, within `maximumTiltRadians` and the camera's tilt limits. Two fingers pan, pinch,
- * twist and tilt. With `damping`, a drag or a turn let go while moving goes on, slowing down by `dampingFactor`.
+ * The default controller on the globe: a drag turns the globe under the pointer, the wheel zooms to the pointer, and a
+ * double click or tap zooms in. A zoom out near the ground keeps heading and pitch; far out it moves away from the centre.
+ * The right button (or Ctrl, or Shift without box zoom) turns the view about the point under the pointer: across turns the
+ * heading, up and down tilts, within `maximumTiltRadians`. Two fingers pan, pinch, twist and tilt. With `damping`, a drag
+ * let go while moving goes on, slowing by `dampingFactor`. The camera stays above the terrain; near and far follow it.
  *
  * @example
  * ```ts

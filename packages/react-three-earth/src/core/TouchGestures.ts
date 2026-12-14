@@ -317,8 +317,8 @@ const copyFinger = (from: Finger, to: Finger): void => {
   to.clientY = from.clientY
 }
 
-const fingerDistance = (a: Finger, b: Finger): number => {
-  return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
+const fingerDistance = (first: Finger, second: Finger): number => {
+  return Math.hypot(first.clientX - second.clientX, first.clientY - second.clientY)
 }
 
 const toScreenPoint = (finger: Finger, rect: DOMRect): ScreenPoint => {

@@ -1,13 +1,9 @@
 /**
- * Whether this browser should render through three's WebGL 2 backend (`forceWebGL: true`) rather than
- * WebGPU. True in Safari and every iOS and iPadOS browser (all WebKit). Measured in November 2026 on a Mac
- * M4: Safari's WebGPU spent 27 ms of main-thread time per frame on a map that its WebGL 2 backend draws at
- * 60 fps, and Chrome's WebGPU in 2.5 ms. Revisit when Safari's WebGPU improves. The same TSL materials run
- * on both backends, so nothing else changes.
- *
- * ```tsx
- * <Canvas renderer={{ forceWebGL: prefersWebGLBackend(), reversedDepthBuffer: true }}>
- * ```
+ * Whether this browser should render through three's WebGL 2 backend (`forceWebGL: true`) rather than WebGPU: true in
+ * Safari and every iOS and iPadOS browser. Measured in November 2026 on a Mac M4: Safari's WebGPU spent 27 ms of main
+ * thread per frame on a map its WebGL 2 backend draws at 60 fps (Chrome's WebGPU 2.5 ms). Revisit when Safari's WebGPU
+ * improves. The same TSL materials run on both backends:
+ * `<Canvas renderer={{ forceWebGL: prefersWebGLBackend(), reversedDepthBuffer: true }}>`.
  *
  * @example
  * ```ts

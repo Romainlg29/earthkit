@@ -221,7 +221,8 @@ const viewPoint = new Vector3()
 const screenPoint = { xPixels: 0, yPixels: 0 }
 /** What `toScreen` returns, reused: read it before the next call. */
 const screenResult = { inFront: false, inViewport: false }
-const cartographic = { lat: 0, lon: 0, height: 0 }
+// 3d-tiles-renderer's `getPositionToCartographic` writes the fields `lat`, `lon` and `height`
+const cartographic = { ['lat']: 0, lon: 0, height: 0 }
 
 /**
  * The map-level view of an `Earth`'s camera: centre, zoom, heading and pitch, bounds, and conversions

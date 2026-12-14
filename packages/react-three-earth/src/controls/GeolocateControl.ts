@@ -84,15 +84,12 @@ export interface GeolocateEventMap {
 const USER_INPUT_EVENTS = ['pointerdown', 'wheel', 'touchstart'] as const
 
 /**
- * Finds the user with the browser's Geolocation API and flies there, as MapLibre's `GeolocateControl`, without drawing
- * anything: you draw the button from the state (its `label` explains every status, for screen readers too) and the
- * user's dot from `userLocation` (an `AnchorHtml`), and call `trigger` when the button is pressed. The position is asked for
- * only in `trigger` (browsers need a user gesture, iPhone Safari too, and HTTPS), and never leaves the page.
- *
- * With `trackUser`, the first trigger follows the user, a second stops, and moving the map yourself pauses the
- * following (the position stays; trigger again to resume). The control listens for that, and checks whether the site's
- * location access is already blocked, only while it has a listener: subscribe, even with an empty function. Events: `geolocate`, `error`, `trackuserlocationstart`,
- * `trackuserlocationend` on `control.events`.
+ * Finds the user with the browser's Geolocation API and flies there, as MapLibre's `GeolocateControl`, drawing nothing:
+ * draw the button from the state (its `label` explains every status) and the dot from `userLocation`, and call `trigger`
+ * on a press (browsers need a user gesture and HTTPS; the position never leaves the page). With `trackUser`, the first
+ * trigger follows the user, a second stops, and moving the map pauses the following. It listens for that, and for blocked
+ * location access, only while `control.events` has a listener: subscribe, even with an empty function. Events:
+ * `geolocate`, `error`, `trackuserlocationstart`, `trackuserlocationend`.
  *
  * @example
  * ```ts
@@ -297,7 +294,7 @@ export class GeolocateControl extends MapControl<GeolocateControlState> {
     const target = { center: [longitude, latitude] as GeographicTuple }
 
     if (keepZoom) {
-      void camera.easeTo(target, { durationSeconds: 0.5, easing: t => t })
+      void camera.easeTo(target, { durationSeconds: 0.5, easing: progress => progress })
     } else {
       const view = camera.getView()
       // Zoom in enough to see the accuracy circle, never closer than `fitMaximumZoom`, never farther out than now
@@ -328,27 +325,7 @@ export class GeolocateControl extends MapControl<GeolocateControlState> {
   protected computeState(): GeolocateControlState {
     const { locale, status, permissionDenied, trackUser, lastPosition } = this
     const available = geolocationAvailable()
-    const label = permissionDenied
-      ? locale.geolocateDenied
-      : !available
-        ? locale.geolocateUnavailable
-        : status === 'waiting'
-          ? locale.geolocateWaiting
-          : status === 'error'
-            ? locale.geolocateFailed
-            : trackUser && status === 'tracking'
-              ? locale.geolocateStopTracking
-              : trackUser && status === 'background'
-                ? locale.geolocateFollow
-                : locale.geolocate
-    const camera = this.earth.camera
-    let accuracyDiameterPixels = 0
-
-    if (lastPosition !== null && camera.ready) {
-      const metersPerPixel = camera.getGroundResolutionMetersPerPixel()
-
-      accuracyDiameterPixels = Math.round(Math.min(Math.max((lastPosition.coords.accuracy * 2) / metersPerPixel, 0), 4096))
-    }
+    const label = this.statusLabel(available)
 
     return {
       status,
@@ -360,10 +337,40 @@ export class GeolocateControl extends MapControl<GeolocateControlState> {
       busy: status === 'waiting',
       userLocation: this.userLocation(),
       stale: this.positionStale,
-      accuracyDiameterPixels,
+      accuracyDiameterPixels: this.accuracyDiameterPixels(lastPosition),
       userLocationLabel: locale.userLocation,
       userLocationAccuracyLabel: locale.userLocationAccuracy,
     }
+  }
+
+  /** The label of the button for the status, for screen readers too. */
+  protected statusLabel(available: boolean): string {
+    const { locale, status, permissionDenied, trackUser } = this
+
+    if (permissionDenied) return locale.geolocateDenied
+
+    if (!available) return locale.geolocateUnavailable
+
+    if (status === 'waiting') return locale.geolocateWaiting
+
+    if (status === 'error') return locale.geolocateFailed
+
+    if (trackUser && status === 'tracking') return locale.geolocateStopTracking
+
+    if (trackUser && status === 'background') return locale.geolocateFollow
+
+    return locale.geolocate
+  }
+
+  /** The accuracy circle's diameter on screen, 0 without a position. */
+  protected accuracyDiameterPixels(lastPosition: GeolocationPosition | null): number {
+    const camera = this.earth.camera
+
+    if (lastPosition === null || !camera.ready) return 0
+
+    const metersPerPixel = camera.getGroundResolutionMetersPerPixel()
+
+    return Math.round(Math.min(Math.max((lastPosition.coords.accuracy * 2) / metersPerPixel, 0), 4096))
   }
 
   /** The same object while the position does not change, so the state compares by identity. */

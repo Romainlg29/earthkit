@@ -21,14 +21,11 @@ export interface EarthViewControlsOptions<Globe extends CameraController = Globe
 }
 
 /**
- * Hands the camera between a controller on the globe and one on the flat map, following `earth.view`: input goes to
- * the controller of the view shown, and is ignored while the view morphs. User input stops a running camera animation.
- * Two-finger touch, the keyboard, box zoom and cooperative gestures work the same over any controller. This is what
- * `<EarthControls>` uses; vanilla apps call `update` once per frame, before `earth.update`.
- *
- * The controllers are `GlobeController` and `FlatMapController` unless the options give others (any `CameraController`).
- * `dispose` disposes both, the app's own included, so give each controller to one `EarthViewControls`. Their `onStart`
- * belongs to `EarthViewControls`, which sets it.
+ * Hands the camera between a controller on the globe and one on the flat map, following `earth.view`: input goes to the
+ * controller of the view shown, is ignored while the view morphs, and stops a running camera animation. Two-finger touch,
+ * the keyboard, box zoom and cooperative gestures work over any controller. `<EarthControls>` uses it; vanilla apps call
+ * `update` once per frame, before `earth.update`. The controllers default to `GlobeController` and `FlatMapController`;
+ * `dispose` disposes both, so give each controller to one `EarthViewControls`, which also sets their `onStart`.
  *
  * @example
  * ```ts
@@ -226,6 +223,10 @@ export class EarthViewControls<Globe extends CameraController = GlobeController,
   }
 
   /** Smooths the camera's motion after the pointer lets go, on both controllers (their `damping`). */
+  get enableDamping(): boolean {
+    return this.globe.damping === true
+  }
+
   set enableDamping(value: boolean) {
     this.globe.damping = value
     this.flatMap.damping = value

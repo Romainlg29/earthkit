@@ -252,14 +252,13 @@ export const MapStyleSource = ({
 export type StyleLayerProps<Custom extends string = never> = StyleLayerOptions<Custom> & StyleLayerEventProps
 
 /**
- * A style layer the app adds to its `<MapStyleSource>`, MapLibre style: `<StyleLayer id="hover" type="fill"
- * source="base" sourceLayer="buildings" paint={{ 'fill-color': '#f80' }} />`. Prop changes send only what changed;
- * `beforeId` places it below another layer. Inside a `<GeoJsonSource>`, `source` defaults to it. Wraps the vanilla
- * `StyleLayer`. A custom layer type is named as the generic argument:
- * `<StyleLayer<'striped-fill'> id="lake" type="striped-fill" source="base" paint={{ 'striped-fill-color': '#2f7fd8' }} />`.
+ * A style layer the app adds to its `<MapStyleSource>`, MapLibre style: `<StyleLayer id="hover" type="fill" source="base"
+ * sourceLayer="buildings" paint={{ 'fill-color': '#f80' }} />`. Prop changes send only what changed; `beforeId` places it
+ * below another layer; inside a `<GeoJsonSource>`, `source` defaults to it. A custom layer type is the generic argument:
+ * `<StyleLayer<'striped-fill'> type="striped-fill" … />`. `onClick`, `onDoubleClick`, `onContextMenu`, `onPointerMove`,
+ * `onPointerEnter` and `onPointerLeave` run over its features (`event.features`), `cursor` sets a CSS cursor over them and
+ * `hoverState` their `hover` feature-state.
  *
- * `onClick`, `onDoubleClick`, `onContextMenu`, `onPointerMove`, `onPointerEnter` and `onPointerLeave` run over this layer's
- * features (in `event.features`), `cursor` shows a CSS cursor over them and `hoverState` sets their `hover` feature-state.
  * @example
  * ```tsx
  * import { StyleLayer } from '@earthkit/globe/react'

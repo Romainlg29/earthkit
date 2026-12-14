@@ -81,13 +81,11 @@ export interface AtmosphereOptions {
    */
   lightShafts?: boolean
   /**
-   * An approximate sky, computed on the CPU in a few milliseconds, drawn from the first frame while the lookup
-   * textures load, then faded into the real sky (`STAND_IN_SKY_FADE_MILLISECONDS`), with the terrain's lighting. Single
-   * scattering only: a little darker than the real sky, and much darker at twilight. Turned off, the scene shows unhazed
-   * over the canvas's clear colour until the textures are ready. It adds a branch to the aerial perspective's shader and
-   * the lit materials', so it is built at construction; once the textures are ready that branch is skipped, at the
-   * cost of a slightly larger shader. Built, it turns off and on again at run time without a shader compile
-   * (`Atmosphere.standInSky`). Default: true.
+   * An approximate sky, computed on the CPU in a few milliseconds, drawn from the first frame while the lookup textures
+   * load, then faded into the real sky (`STAND_IN_SKY_FADE_MILLISECONDS`). Single scattering only: a little darker than the
+   * real sky, much darker at twilight. Turned off, the scene shows unhazed over the clear colour until the textures are
+   * ready. It adds a shader branch, so it is built at construction; built, it turns off and on at run time without a
+   * compile (`Atmosphere.standInSky`). Default: true.
    */
   standInSky?: boolean
 }
@@ -181,8 +179,8 @@ const copyHaze = (from: Haze, to: Haze): void => {
   to.miePhaseAsymmetry = from.miePhaseAsymmetry
 }
 
-const sameHaze = (a: Haze, b: Haze): boolean => {
-  return HAZE_PARAMETERS.every(key => JSON.stringify(a[key]) === JSON.stringify(b[key]))
+const sameHaze = (left: Haze, right: Haze): boolean => {
+  return HAZE_PARAMETERS.every(key => JSON.stringify(left[key]) === JSON.stringify(right[key]))
 }
 
 const fieldsBeyondHaze = (current: AtmosphereParameters, parameters: AtmosphereParameters): string[] => {
@@ -193,10 +191,10 @@ const fieldsBeyondHaze = (current: AtmosphereParameters, parameters: AtmosphereP
   for (const key of keys) {
     if (haze.includes(key)) continue
 
-    const a: unknown = (current as unknown as Record<string, unknown>)[key]
-    const b: unknown = (parameters as unknown as Record<string, unknown>)[key]
+    const currentValue: unknown = (current as unknown as Record<string, unknown>)[key]
+    const nextValue: unknown = (parameters as unknown as Record<string, unknown>)[key]
 
-    if (a !== b && JSON.stringify(a) !== JSON.stringify(b)) fields.push(key)
+    if (currentValue !== nextValue && JSON.stringify(currentValue) !== JSON.stringify(nextValue)) fields.push(key)
   }
 
   return fields
@@ -243,17 +241,11 @@ export type AerialPerspectiveAlongRay = (distanceMeters: Node<'float'>, worldDir
 let warnedAboutDepthBuffer = false
 
 /**
- * Physically based sky, sun light and aerial perspective: Bruneton's precomputed atmospheric scattering
- * (2017), with lookup textures generated on the GPU at startup and no network fetches.
- *
- * - `light`: the sun, lighting node materials (terrain tiles) with attenuated sunlight and sky irradiance.
- *   `Earth.setAtmosphere` adds it to the scene.
- * - `createAerialPerspective`: the post-processing node that draws the sky and hazes distant geometry.
- * - `update`: points the sun for a date. Call it every frame.
- *
- * Luminances are scaled so that sunlight at the top of the atmosphere is about 1.5; an exposure of
- * about 10 suits daylight. Create the renderer with `reversedDepthBuffer: true`: with a standard depth
- * buffer, distances to far terrain (seen from orbit) are too coarse and the haze bands.
+ * Physically based sky, sun light and aerial perspective: Bruneton's precomputed atmospheric scattering (2017), with
+ * lookup textures generated on the GPU at startup and no network fetches. `light` is the sun (`Earth.setAtmosphere` adds
+ * it to the scene), `createAerialPerspective` the post-processing node that draws the sky and hazes distant geometry, and
+ * `update` points the sun for a date, every frame. Sunlight at the top of the atmosphere is about 1.5, so an exposure of
+ * about 10 suits daylight. Create the renderer with `reversedDepthBuffer: true`, or far haze bands.
  *
  * @example
  * ```ts
@@ -638,13 +630,11 @@ export class Atmosphere {
   }
 
   /**
-   * A new haze, live (`HAZE_PARAMETERS`: a new visibility or kind of aerosol from `AtmosphereParameters.fromVisibility` or
-   * `fromAerosol`): the lookup textures for it load aside while the sky on screen stays (`reload` with `keepSky`: the cache
-   * or a matching precomputed file serve them when they can), then the textures and the haze's uniforms change together,
-   * within one frame. The shaders read the haze from uniforms, so neither the sky's nor the lit materials' compile. Its
-   * fields reach the atmosphere's own `parameters` then (at once before `install` or during a first load). Throws,
-   * naming the fields, when other fields differ: those are compiled in, so they take a new `Atmosphere` (in React,
-   * remount `<Atmosphere>` with a `key`).
+   * A new haze, live (`HAZE_PARAMETERS`, from `AtmosphereParameters.fromVisibility` or `fromAerosol`): the lookup textures
+   * for it load aside while the sky on screen stays (`reload` with `keepSky`), then textures and uniforms change together
+   * within one frame, with no shader compile. Its fields reach `parameters` then (at once before `install` or during a first
+   * load). Throws, naming the fields, when other fields differ: those are compiled in and take a new `Atmosphere` (in
+   * React, remount `<Atmosphere>` with a `key`).
    */
   setParameters(parameters: AtmosphereParameters): void {
     const fields = fieldsBeyondHaze(this.parameters, parameters)
@@ -922,15 +912,11 @@ export class Atmosphere {
   }
 
   /**
-   * Aerial perspective for transparent and volumetric effects, which the opaque scene's
-   * `createAerialPerspective` cannot see: a function to call in the effect's shader with the distance from
-   * the camera to the light along the pixel's ray. Light from that far reaches the camera multiplied by
-   * `transmittance`, plus `radiance` scattered in between. For premultiplied colour (`rgb`, coverage `a`):
-   * `rgb * transmittance + radiance * a`.
-   *
-   * The ray defaults to the rendered pixel's (`screenUV`). Pass `worldDirection` (unit, ECEF axes) when the
-   * effect knows its own ray, for example per sample of a march over kilometres; it may be called inside
-   * loops.
+   * Aerial perspective for transparent and volumetric effects, which `createAerialPerspective` cannot see: call it in the
+   * effect's shader with the distance from the camera to the light along the pixel's ray. That light reaches the camera
+   * times `transmittance`, plus `radiance` scattered in between; for premultiplied colour, `rgb * transmittance + radiance *
+   * a`. The ray defaults to the rendered pixel's (`screenUV`); pass `worldDirection` (unit, ECEF axes) when the effect
+   * knows its own ray, for example per sample of a march. It may be called inside loops.
    *
    * @param camera The camera the effect is seen from. Default: the camera being rendered (right for any
    *   pass drawn with the scene camera, such as @aeronautic's volume pass).

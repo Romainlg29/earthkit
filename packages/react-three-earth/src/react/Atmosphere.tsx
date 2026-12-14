@@ -67,13 +67,13 @@ export interface AtmosphereProps {
 }
 
 /**
- * Sky, sunlight and aerial perspective. Composited by the `<RenderPipeline>` it sits inside; outside one the app
- * composes it (`useAtmosphere(state => state.instance)?.createBackdropNode`) in its own render pipeline. Sets AgX tone mapping (restored on unmount).
- * Everything optional is a child that switches it on while mounted: `<AtmosphereStars>`, `<AtmosphereHeightFog>`,
- * `<AtmosphereLightShafts>`, `<AtmosphereAerialPerspectiveVolume>` and `<AtmosphereStandInSky>`; their state reads from
- * anywhere under `<EarthProvider>` with `useAtmosphere(selector)`. The `initial…` props are read at mount: the lookup
- * textures are generated from them (or loaded from the cache). A new haze applies live through
- * `useAtmosphere(state => state.setHaze)`. Create the canvas renderer with `reversedDepthBuffer: true` for clean haze at long range.
+ * Sky, sunlight and aerial perspective, composited by the `<RenderPipeline>` it sits inside (outside one, compose
+ * `useAtmosphere(state => state.instance)?.createBackdropNode` yourself). Sets AgX tone mapping while mounted. The
+ * optional parts are children: `<AtmosphereStars>`, `<AtmosphereHeightFog>`, `<AtmosphereLightShafts>`,
+ * `<AtmosphereAerialPerspectiveVolume>`, `<AtmosphereStandInSky>`; read state with `useAtmosphere(selector)`. The
+ * `initial…` props are read at mount (the lookup textures come from them); haze changes live through
+ * `useAtmosphere(state => state.setHaze)`. Create the renderer with `reversedDepthBuffer: true` for clean far haze.
+ *
  * @example
  * ```tsx
  * import { Atmosphere, AtmosphereStandInSky, AtmosphereStars, RenderPipeline } from '@earthkit/globe/react'

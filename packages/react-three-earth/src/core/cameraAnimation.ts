@@ -106,9 +106,9 @@ export const cubicBezier = (x1: number, y1: number, x2: number, y2: number): ((t
   const cy = 3 * y1
   const by = 3 * (y2 - y1) - cy
   const ay = 1 - cy - by
-  const sampleX = (t: number) => ((ax * t + bx) * t + cx) * t
-  const sampleY = (t: number) => ((ay * t + by) * t + cy) * t
-  const slopeX = (t: number) => (3 * ax * t + 2 * bx) * t + cx
+  const sampleX = (parameter: number) => ((ax * parameter + bx) * parameter + cx) * parameter
+  const sampleY = (parameter: number) => ((ay * parameter + by) * parameter + cy) * parameter
+  const slopeX = (parameter: number) => (3 * ax * parameter + 2 * bx) * parameter + cx
 
   return (time: number) => {
     if (time <= 0) return 0
@@ -116,36 +116,36 @@ export const cubicBezier = (x1: number, y1: number, x2: number, y2: number): ((t
     if (time >= 1) return 1
 
     // Newton's method, then bisection where the slope is too flat.
-    let t = time
+    let parameter = time
 
     for (let iteration = 0; iteration < 8; iteration++) {
-      const error = sampleX(t) - time
+      const error = sampleX(parameter) - time
 
-      if (Math.abs(error) < 1e-7) return sampleY(t)
+      if (Math.abs(error) < 1e-7) return sampleY(parameter)
 
-      const slope = slopeX(t)
+      const slope = slopeX(parameter)
 
       if (Math.abs(slope) < 1e-6) break
 
-      t -= error / slope
+      parameter -= error / slope
     }
 
     let low = 0
     let high = 1
 
-    t = time
+    parameter = time
     for (let iteration = 0; iteration < 40; iteration++) {
-      const x = sampleX(t)
+      const x = sampleX(parameter)
 
       if (Math.abs(x - time) < 1e-7) break
 
-      if (x < time) low = t
-      else high = t
+      if (x < time) low = parameter
+      else high = parameter
 
-      t = (low + high) / 2
+      parameter = (low + high) / 2
     }
 
-    return sampleY(t)
+    return sampleY(parameter)
   }
 }
 
@@ -239,9 +239,9 @@ export const greatCircleCenterPath = (from: GeographicTuple, to: GeographicTuple
 
     return [Math.cos(latitude) * Math.cos(longitude), Math.cos(latitude) * Math.sin(longitude), Math.sin(latitude)] as const
   }
-  const a = unit(from)
-  const b = unit(to)
-  const angle = Math.acos(Math.min(1, Math.max(-1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2])))
+  const fromUnit = unit(from)
+  const toUnit = unit(to)
+  const angle = Math.acos(Math.min(1, Math.max(-1, fromUnit[0] * toUnit[0] + fromUnit[1] * toUnit[1] + fromUnit[2] * toUnit[2])))
 
   // Nearly the same point, or exactly opposite (no single great circle): the map's straight line.
   if (angle < 1e-9 || Math.PI - angle < 1e-6) return mercatorCenterPath(from, to)
@@ -253,9 +253,9 @@ export const greatCircleCenterPath = (from: GeographicTuple, to: GeographicTuple
 
     const weightA = Math.sin((1 - amount) * angle) / sine
     const weightB = Math.sin(amount * angle) / sine
-    const x = weightA * a[0] + weightB * b[0]
-    const y = weightA * a[1] + weightB * b[1]
-    const z = weightA * a[2] + weightB * b[2]
+    const x = weightA * fromUnit[0] + weightB * toUnit[0]
+    const y = weightA * fromUnit[1] + weightB * toUnit[1]
+    const z = weightA * fromUnit[2] + weightB * toUnit[2]
 
     return [MathUtils.radToDeg(Math.atan2(y, x)), MathUtils.radToDeg(Math.atan2(z, Math.hypot(x, y)))]
   }
@@ -272,16 +272,16 @@ export const mercatorDistancePixels = (from: GeographicTuple, to: GeographicTupl
   return Math.hypot(end.xMeters - start.xMeters, end.yMeters - start.yMeters) / zoomToMercatorMetersPerPixel(zoom)
 }
 
-/** A van Wijk–Nuij flight: how far along the centre is and how wide the view is, at each step `s` of the path. */
+/** A van Wijk–Nuij flight: how far along the centre is and how wide the view is, at each step of the path. */
 export interface FlightPath {
   /** Length of the path, in the curve's own units. 0 when nothing changes. */
   length: number
   /** The curvature used: `curve`, or the one `minimumZoomChange` called for. */
   curve: number
-  /** Share of the way from the start centre to the end centre (0 to 1) at step `s`. */
-  centerAmount(s: number): number
-  /** Zoom change from the start at step `s`, in zoom levels. */
-  zoomChange(s: number): number
+  /** Share of the way from the start centre to the end centre (0 to 1) at `step`. */
+  centerAmount(step: number): number
+  /** Zoom change from the start at `step`, in zoom levels. */
+  zoomChange(step: number): number
 }
 
 /**
@@ -324,18 +324,18 @@ export const createFlightPath = ({
   }
 
   const rho2 = rho * rho
-  /** r(0) at the start, r(1) at the end: the curve's parameter where the view is w0 and w1 wide. */
-  const r = (end: 0 | 1) => {
-    const b = (w1 * w1 - w0 * w0 + (end === 1 ? -1 : 1) * rho2 * rho2 * u1 * u1) / (2 * (end === 1 ? w1 : w0) * rho2 * u1)
+  /** The curve's parameter where the view is w0 (end 0, the start) and w1 (end 1) wide. */
+  const curveParameterAt = (end: 0 | 1) => {
+    const term = (w1 * w1 - w0 * w0 + (end === 1 ? -1 : 1) * rho2 * rho2 * u1 * u1) / (2 * (end === 1 ? w1 : w0) * rho2 * u1)
 
-    return Math.log(Math.sqrt(b * b + 1) - b)
+    return Math.log(Math.sqrt(term * term + 1) - term)
   }
-  const r0 = r(0)
-  const length = (r(1) - r0) / rho
+  const r0 = curveParameterAt(0)
+  const length = (curveParameterAt(1) - r0) / rho
 
   if (Math.abs(u1) < 1e-6 || !Number.isFinite(length)) {
     // No pan: zoom only, exponentially.
-    if (Math.abs(w0 - w1) < 1e-6) return { length: 0, curve: rho, centerAmount: () => 1, zoomChange: s => (s > 0 ? zoomChange : 0) }
+    if (Math.abs(w0 - w1) < 1e-6) return { length: 0, curve: rho, centerAmount: () => 1, zoomChange: step => (step > 0 ? zoomChange : 0) }
 
     const direction = w1 < w0 ? -1 : 1
 
@@ -343,16 +343,16 @@ export const createFlightPath = ({
       length: Math.abs(Math.log(w1 / w0)) / rho,
       curve: rho,
       centerAmount: () => 1,
-      // w(s) = exp(direction · rho · s), zoom change = -log2(w(s))
-      zoomChange: s => -(direction * rho * s) / Math.LN2,
+      // w(step) = exp(direction · rho · step), zoom change = -log2(w(step))
+      zoomChange: step => -(direction * rho * step) / Math.LN2,
     }
   }
 
   return {
     length,
     curve: rho,
-    centerAmount: s => (w0 * ((Math.cosh(r0) * Math.tanh(r0 + rho * s) - Math.sinh(r0)) / rho2)) / u1,
-    zoomChange: s => Math.log2(Math.cosh(r0 + rho * s) / Math.cosh(r0)),
+    centerAmount: step => (w0 * ((Math.cosh(r0) * Math.tanh(r0 + rho * step) - Math.sinh(r0)) / rho2)) / u1,
+    zoomChange: step => Math.log2(Math.cosh(r0 + rho * step) / Math.cosh(r0)),
   }
 }
 

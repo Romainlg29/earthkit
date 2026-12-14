@@ -512,14 +512,10 @@ export interface VideoSourceOptions {
 }
 
 /**
- * A video stretched over four geographic corners, draped on the terrain: MapLibre's `video` source. Only the
- * terrain regions the video covers are redrawn, once per decoded video frame and inside the imagery composition
- * budget; nothing is redrawn while it is paused. Goes inside `<Imagery>`.
- *
- * Path taken: the brief suggested sampling the video live in the terrain shader, which would need a second material
- * hook and a texture slot of its own. Redrawing the covered regions per frame through the draped-layer machinery
- * costs one quad per region and shares the compositor's per-frame budget, so a video over a few regions is cheap;
- * a video covering the whole screen at 30 fps redraws every visible region 30 times a second.
+ * A video stretched over four geographic corners, draped on the terrain: MapLibre's `video` source. Only the terrain
+ * regions the video covers are redrawn, once per decoded frame and inside the imagery composition budget, and nothing
+ * while it is paused. Goes inside `<Imagery>`. A video over a few regions is cheap; one covering the whole screen at 30
+ * fps redraws every visible region 30 times a second.
  *
  * @example
  * ```ts
@@ -767,34 +763,12 @@ export interface MapStyleSourceOptions {
 }
 
 /**
- * A MapLibre style rendered onto the terrain: fills, lines, circles and text labels from vector tiles (XYZ,
- * TileJSON or PMTiles) and GeoJSON (tiled in the worker, points optionally clustered, `line-gradient` with
- * `lineMetrics`), and raster, hillshade and colour relief layers from raster and raster-dem tiles. App data goes
- * in with `addGeoJsonSource` (`<GeoJsonSource>` in React) and changes with `setGeoJsonSourceData` /
- * `updateGeoJsonSourceData`, redrawing only where it changed. Point labels face the viewer by
- * default (`symbols`).
- *
- * Tiles are decoded and tessellated in a worker, then drawn on the GPU straight into each terrain tile's
- * texture, at that texture's resolution, with 4× multisampling. Patterns (`fill-pattern`, `line-pattern`,
- * `background-pattern`) come from the style's sprite and from `addImage`. Heatmap layers sum their kernels
- * in a half-float target, then colour it with `heatmap-color`. Arabic and Hebrew labels are shaped and ordered
- * right to left in the worker, with no plugin; Indic, Thai and other complex scripts are drawn per grapheme
- * cluster by `localFontFamily`; `text-writing-mode: vertical` stands CJK point labels in columns. `fill-extrusion` layers stand in 3D (`extrusions`). A raster-dem source in a style shades the drape; for terrain from
- * it, put a `RasterDemSource` in the `Terrain`, or let the earth build one from the style's root `terrain`.
- *
- * Attribution: the style's sources and their TileJSON or PMTiles metadata name their credit; it is read when
- * the style loads and joins `attribution`, and `attributionchange` fires on the earth.
- *
- * When tile data changes on the server, `invalidate(bounds)` redraws what it covers, with no flicker.
- *
- * The style can change at runtime, as in MapLibre: `setPaintProperty`, `setLayoutProperty`, `setFilter`,
- * `setLayerZoomRange`, `setLayerVisibility`, `addLayer`, `removeLayer`, `moveLayer`, `addSource`, `removeSource`,
- * `setStyle` (diffed), `setGlobalStateProperty`, and `setFeatureState` for paint driven by app state (hover,
- * selection). Only the tiles a change touches are processed again; feature-state colour changes only redraw.
- * Changes made before the style has loaded apply once it has. Events: `styledata`, `sourcedata`, `error`.
- *
- * `querySourceFeatures` reads the features of the tiles drawn now; `earth.queryRenderedFeatures` and
- * `earth.layerEvents` find what is under the pointer.
+ * A MapLibre style rendered onto the terrain: fills, lines, circles, labels, extrusions, heatmaps, raster, hillshade and
+ * colour relief, from vector tiles (XYZ, TileJSON, PMTiles), GeoJSON (`addGeoJsonSource`, `<GeoJsonSource>`) and raster
+ * tiles, decoded in a worker and drawn on the GPU into each terrain tile's texture. The style changes at runtime as in
+ * MapLibre (`setPaintProperty`, `setFilter`, `addLayer`, `setStyle`, `setFeatureState`…), processing only the tiles a
+ * change touches; `invalidate(bounds)` redraws what changed on the server. Events: `styledata`, `sourcedata`, `error`.
+ * `querySourceFeatures` reads the drawn tiles' features. See the map-styles skill.
  *
  * @example
  * ```ts
@@ -988,7 +962,12 @@ export class MapStyleSource extends AttributionTracker implements ImagerySource 
 
       if (overlays.some(candidate => candidate.isBackendSettled)) return null // settled without a style: it failed to load
 
-      await Promise.race([new Promise<unknown>(resolve => this.overlayWaiters.push(resolve)), ...overlays.map(candidate => candidate.whenBackendReady())])
+      await Promise.race([
+        new Promise<unknown>(resolve => {
+          this.overlayWaiters.push(resolve)
+        }),
+        ...overlays.map(candidate => candidate.whenBackendReady()),
+      ])
     }
   }
 
@@ -1190,11 +1169,11 @@ export class MapStyleSource extends AttributionTracker implements ImagerySource 
     this.mapStyle.removeProtocol(scheme)
   }
 
-  addEventListener<T extends keyof MapStyleEventMap>(type: T, listener: (event: MapStyleEventMap[T] & { type: T }) => void): void {
+  addEventListener<Type extends keyof MapStyleEventMap>(type: Type, listener: (event: MapStyleEventMap[Type] & { type: Type }) => void): void {
     this.mapStyle.addEventListener(type, listener as never)
   }
 
-  removeEventListener<T extends keyof MapStyleEventMap>(type: T, listener: (event: MapStyleEventMap[T] & { type: T }) => void): void {
+  removeEventListener<Type extends keyof MapStyleEventMap>(type: Type, listener: (event: MapStyleEventMap[Type] & { type: Type }) => void): void {
     this.mapStyle.removeEventListener(type, listener as never)
   }
 
