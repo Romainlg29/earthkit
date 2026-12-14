@@ -144,7 +144,7 @@ export class RasterDemTerrainPlugin {
   /** Tiles that read their own URL, by URL: the ones whose parent can stand in when the server lacks them. */
   protected readonly tileCoordinates = new Map<string, TileCoordinates>()
   /** URLs the server lacks, and the ancestor whose raster stands in for each. */
-  protected readonly substitutes = new Map<string, { x: number; y: number; z: number }>()
+  protected readonly substitutes = new Map<string, TileCoordinates>()
   /** Zooms already warned about missing tiles. */
   protected readonly warnedMissingZooms = new Set<number>()
   /** The rasters at `seafloorMaximumZoom` deeper tiles fill their sea from, encoded, by URL (null: none could load). */

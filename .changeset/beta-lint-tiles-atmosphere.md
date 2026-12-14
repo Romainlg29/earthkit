@@ -26,6 +26,6 @@ Protected members for subclasses:
 
 Also exported, as types for the protected signatures: `FoggedRay`, `AerialPerspectivePass` and `AerialPerspectivePixel` from `@earthkit/globe/nodes`; `FogSpan`, `PacedRun`, `UnitRequest`, `PreparedUnits`, `StoreRequest`, `CopyPassContext`, `ViewRay`, `SkyRadianceSteps`, `StandInSkyFill`, `StandInSkyTexels` and `StandInSkyColumn` from `@earthkit/globe/atmosphere`.
 
-`RasterDemSource` given a relative URL outside a page (no `location`, as in a worker or Node) now throws an error that asks for an absolute URL, instead of resolving it against `http://localhost/`.
+`RasterDemSource` given a relative URL outside a page (no `location`, as in Node) now throws an error that asks for an absolute URL, instead of resolving it against `http://localhost/`.
 
 The terrain worker's answer carries the surface alone: the raster's width moved to the surface (`rasterWidth`).

@@ -168,7 +168,7 @@ export class AerialPerspectiveVolume {
     const slices = AERIAL_PERSPECTIVE_VOLUME_SLICES
     const { projectionMatrixInverse, worldMatrix } = createScreenCameraNodes(camera)
     // A multiple-render-target output must be the material's fragment node itself: the evaluation returns a struct,
-    // held in a variable, read twice (as AtmosphereTextures does).
+    // held in a variable, read twice (as precomputePasses.ts does).
     const evaluation = Fn(() => {
       const slice = floor(screenUV.x.mul(slices)).toConst()
       const cell = vec2(fract(screenUV.x.mul(slices)), screenUV.y).toConst()

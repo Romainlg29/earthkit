@@ -13,8 +13,8 @@ type FloatNode = Node<'float'>
 
 /**
  * `AtmosphereModel.standardAtmosphereDensity`: the International Standard Atmosphere's density as a share of sea level's,
- * from an altitude in metres, with the day's temperature offset, branch-free (the altitude's layer constants are selected, then one power and one
- * exponential give the pressure).
+ * from an altitude in metres, with the day's temperature offset, branch-free (the altitude's layer constants are
+ * selected, then one power and one exponential give the pressure).
  */
 export const standardAtmosphereDensityNode = (parameters: AtmosphereParameters, altitudeMeters: FloatNode): FloatNode => {
   const hydrostatic = STANDARD_GRAVITY_METERS_PER_SECOND_SQUARED / DRY_AIR_GAS_CONSTANT_JOULES_PER_KILOGRAM_KELVIN

@@ -24,7 +24,7 @@ export interface DemTaskRequest {
   task: DemTask
 }
 
-/** The worker's answer: the surface built, or the error's message. */
+/** The worker's answer: exactly one of the surface built and the error's message is set. */
 export interface DemTaskResponse {
   id: number
   surface: TerrainSurface | undefined
@@ -45,9 +45,11 @@ export type DemImageDecoder = (bytes: ArrayBuffer) => Promise<DemPixels>
 const decodeDemImageInBrowser: DemImageDecoder = bytes =>
   decodeImageBytes(bytes, 'no OffscreenCanvas 2D context to decode elevation tiles; pass createWorker: null to RasterDemSource to decode on the main thread')
 
+/** What the scratch rasters hold between builds, so they keep no tile's elevations alive. */
+const noElevations = new Float32Array(0)
 /** The tile's raster and its seafloor's, filled just before each synchronous use: no await runs in between. */
-const tileRaster: ElevationRaster = { width: 0, height: 0, elevations: new Float32Array(0) }
-const seafloorRaster: ElevationRaster = { width: 0, height: 0, elevations: new Float32Array(0) }
+const tileRaster: ElevationRaster = { width: 0, height: 0, elevations: noElevations }
+const seafloorRaster: ElevationRaster = { width: 0, height: 0, elevations: noElevations }
 
 /** Fills a scratch raster with decoded pixels' size and their elevations. */
 const holdRaster = (raster: ElevationRaster, pixels: DemPixels, elevations: Float32Array): ElevationRaster => {
@@ -68,13 +70,20 @@ export const runDemTask = async (request: Omit<DemTaskRequest, 'id'>, decode: De
   // Filled again: another task may have used it while the seafloor decoded.
   const raster = holdRaster(tileRaster, pixels, elevations)
 
-  if (task.kind === 'cap') return buildPolarCapSurface(raster, task)
+  let surface: TerrainSurface
 
-  if (seafloorPixels === null) return buildDemTileSurface(raster, task)
+  if (task.kind === 'cap') surface = buildPolarCapSurface(raster, task)
+  else if (seafloorPixels === null) surface = buildDemTileSurface(raster, task)
+  else {
+    const seafloorElevations = decodeDemPixels(seafloorPixels.data, seafloorPixels.width, seafloorPixels.height, factors)
 
-  const seafloorElevations = decodeDemPixels(seafloorPixels.data, seafloorPixels.width, seafloorPixels.height, factors)
+    surface = buildDemTileSurface(raster, task, holdRaster(seafloorRaster, seafloorPixels, seafloorElevations))
+  }
 
-  return buildDemTileSurface(raster, task, holdRaster(seafloorRaster, seafloorPixels, seafloorElevations))
+  tileRaster.elevations = noElevations
+  seafloorRaster.elevations = noElevations
+
+  return surface
 }
 
 /** Whether a tile's raster holds the sea filled with the floor, which its seafloor image then fills. */
