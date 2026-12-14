@@ -294,7 +294,7 @@ const shadingAfterDraw = async () => {
     return window.__pipelines.length
   })
 
-  await page.waitForFunction(() => window.earth.terrain.shadingWarmUp === null && window.earth.terrain.retiredWarmUp === null, null, {
+  await page.waitForFunction(() => !window.earth.terrain.warmUps.pending, null, {
     timeout: 120_000,
     polling: 250,
   })
