@@ -35,14 +35,14 @@ describe('Terrain.renderTiles, drawing tiles alone', () => {
     const marker = new Mesh()
 
     // Not in a scene yet: nothing drawn.
-    expect(terrain.renderTiles(renderer as unknown as WebGPURenderer, camera, target, material, new Color(1, 0, 0), 0)).toBe(false)
+    expect(terrain.renderTiles(renderer as unknown as WebGPURenderer, camera, target, { material, clearColor: new Color(1, 0, 0), clearAlpha: 0 })).toBe(false)
     scene.background = new Color('white')
     earth.position.set(1, 2, 3)
     earth.add(terrain.object)
     scene.add(earth)
     marker.name = 'marker'
     scene.add(marker)
-    expect(terrain.renderTiles(renderer as unknown as WebGPURenderer, camera, target, material, new Color(1, 0, 0), 0)).toBe(true)
+    expect(terrain.renderTiles(renderer as unknown as WebGPURenderer, camera, target, { material, clearColor: new Color(1, 0, 0), clearAlpha: 0 })).toBe(true)
     expect(renderer.render).toHaveBeenCalledTimes(1)
     expect(renderer.setRenderTarget).toHaveBeenNthCalledWith(1, target)
     expect(renderer.setRenderTarget).toHaveBeenLastCalledWith(null)
@@ -57,7 +57,7 @@ describe('Terrain.renderTiles, drawing tiles alone', () => {
     expect(camera.layers.mask).toBe(1)
     // Hidden with its earth, the terrain draws nothing (the target is still cleared).
     earth.visible = false
-    expect(terrain.renderTiles(renderer as unknown as WebGPURenderer, camera, target, material, new Color(1, 0, 0), 0)).toBe(true)
+    expect(terrain.renderTiles(renderer as unknown as WebGPURenderer, camera, target, { material, clearColor: new Color(1, 0, 0), clearAlpha: 0 })).toBe(true)
     expect(renderer.clear).toHaveBeenCalledTimes(2)
   })
 })

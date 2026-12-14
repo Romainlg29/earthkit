@@ -21,7 +21,7 @@ sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/tiles/terrainWaterMask.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/Terrain.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/tiles/FlatMapPlugin.ts'
-  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/Terrain.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/terrain/TerrainShadingWarmUps.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/Terrain.tsx'
 requires:
   - terrain-and-imagery-sources
@@ -238,7 +238,7 @@ export function glossySea() {
 
 ### Draw the ground from a camera of your own
 
-`earth.terrain.renderTiles(renderer, camera, target, material, clearColor, clearAlpha)` draws the terrain's tiles
+`earth.terrain.renderTiles(renderer, camera, target, { material, clearColor, clearAlpha })` draws the terrain's tiles
 alone (every tile mesh sits on `TERRAIN_LAYER`) into a render target, all with one node material whose `outputNode`
 reads the terrain's nodes: a map of the water and the seafloor around the camera, an elevation map for a shader. The
 tiles keep their own positions; the scene's background, fog and the renderer's target are put back after. Call it from a
@@ -253,9 +253,10 @@ import { MeshBasicNodeMaterial, type WebGPURenderer } from 'three/webgpu'
 
 const material = new MeshBasicNodeMaterial()
 material.outputNode = vec4(terrainWaterMask, terrainElevationMeters, 0, 1)
+const drawing = { material, clearColor: new Color(0, 0, 0), clearAlpha: 0 }
 
 export function drawGround(earth: Earth, renderer: WebGPURenderer, topDown: OrthographicCamera, target: RenderTarget): boolean {
-  return earth.terrain?.renderTiles(renderer, topDown, target, material, new Color(0, 0, 0), 0) ?? false
+  return earth.terrain?.renderTiles(renderer, topDown, target, drawing) ?? false
 }
 ```
 

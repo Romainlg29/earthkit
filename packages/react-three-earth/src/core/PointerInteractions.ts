@@ -215,13 +215,9 @@ export class PointerInteractions {
     return target === element || target === this.canvas || (typeof HTMLCanvasElement !== 'undefined' && target instanceof HTMLCanvasElement)
   }
 
-  protected onPointerDown = (event: PointerEvent): void => {
-    // Any new press, on the map or not (a toolbar button), ends the window in which a click belongs to a release.
-    this.swallowClickUntil = 0
-    // The first finger of a new touch: fingers whose lift other listeners hid (after a pinch) no longer count.
-    if (event.pointerType === 'touch' && event.isPrimary) this.touches.clear()
-
-    if (!this.onMapSurface(event.target)) return
+  /** Whether a press may go to the interactions: on the map's surface, one finger or the main button, nothing taken yet. */
+  protected mayTake(event: PointerEvent): boolean {
+    if (!this.onMapSurface(event.target)) return false
 
     if (event.pointerType === 'touch') {
       this.touches.add(event.pointerId)
@@ -229,20 +225,27 @@ export class PointerInteractions {
       if (this.taken !== null) {
         if (this.taken.pointerType === 'touch') this.cancel()
 
-        return
+        return false
       }
 
-      if (this.touches.size > 1) return
+      if (this.touches.size > 1) return false
     }
 
-    if (this.taken !== null || this.interactions.length === 0) return
+    if (this.taken !== null || this.interactions.length === 0) return false
 
-    if (event.pointerType === 'mouse' && event.button !== 0) return
+    if (event.pointerType === 'mouse' && event.button !== 0) return false
 
     // The finger left on the glass after a pinch, handed back to the controls: it carries on the pinch, it is no new press.
-    if (SYNTHETIC_TOUCH_EVENTS.has(event)) return
+    return !SYNTHETIC_TOUCH_EVENTS.has(event) && this.camera.ready
+  }
 
-    if (!this.camera.ready) return
+  protected onPointerDown = (event: PointerEvent): void => {
+    // Any new press, on the map or not (a toolbar button), ends the window in which a click belongs to a release.
+    this.swallowClickUntil = 0
+    // The first finger of a new touch: fingers whose lift other listeners hid (after a pinch) no longer count.
+    if (event.pointerType === 'touch' && event.isPrimary) this.touches.clear()
+
+    if (!this.mayTake(event)) return
 
     const interactionEvent = this.toEvent(event)
 

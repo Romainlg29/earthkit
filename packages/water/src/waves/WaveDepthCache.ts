@@ -1,6 +1,6 @@
 import { compileInBackground, enableBackgroundCompilation, onBackgroundCompilationSettled } from '@earthkit/globe/rendering'
 import { terrainElevationMeters, terrainWaterLevelMeters, terrainWaterMask } from '@earthkit/globe/nodes'
-import { type Terrain } from '@earthkit/globe'
+import { type Terrain, type TerrainTilesDrawing } from '@earthkit/globe'
 import {
   Color,
   FloatType,
@@ -151,6 +151,9 @@ export class WaveDepthCache {
   protected readonly camera = new OrthographicCamera()
   protected readonly material = new MeshBasicNodeMaterial()
   protected readonly bathymetryMaterial = new MeshBasicNodeMaterial()
+  // Cleared to nothing drawn (alpha 0); the bathymetry's also to elevation 0, so filtered it blends weighted by whether drawn.
+  protected readonly tilesDrawing: TerrainTilesDrawing = { material: this.material, clearColor: CLEAR_COLOR, clearAlpha: 0 }
+  protected readonly bathymetryDrawing: TerrainTilesDrawing = { material: this.bathymetryMaterial, clearColor: BATHYMETRY_CLEAR_COLOR, clearAlpha: 0 }
   protected readonly seaLevel = uniform(0)
   protected readonly bathymetrySeaLevel = uniform(0)
   protected readonly seafloorSampler
@@ -605,12 +608,12 @@ export class WaveDepthCache {
       this.layCamera(earth, strip, texelMeters)
       this.target.viewport.set(0, 0, strip.width, strip.height)
       // Cleared to nothing drawn (alpha 0).
-      drawn = terrain.renderTiles(renderer, this.camera, this.target, this.material, CLEAR_COLOR, 0)
+      drawn = terrain.renderTiles(renderer, this.camera, this.target, this.tilesDrawing)
       if (drawn) this.copyStrip(renderer, this.copyTiles, strip)
 
       if (drawn && bathymetryDrawn) {
         // Cleared to nothing drawn, elevation 0: filtered, the elevation blends weighted by whether drawn.
-        bathymetryDrawn = bathymetry!.terrain.renderTiles(renderer, this.camera, this.target, this.bathymetryMaterial, BATHYMETRY_CLEAR_COLOR, 0)
+        bathymetryDrawn = bathymetry!.terrain.renderTiles(renderer, this.camera, this.target, this.bathymetryDrawing)
         if (bathymetryDrawn) this.copyStrip(renderer, this.copySeafloor, strip)
       }
     }
