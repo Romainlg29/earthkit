@@ -59,14 +59,16 @@ export const createProcessor = (sources: Record<string, object>, layers: object[
 export const clusterIdAt = async (processor: MapStyleProcessor): Promise<number> => {
   const tile = await (
     processor as unknown as {
-      getRawTile(
-        source: string,
-        x: number,
-        y: number,
-        z: number,
-      ): Promise<{ layers: Record<string, { length: number; feature(index: number): { properties: Record<string, unknown> } }> } | null>
+      rawTiles: {
+        getTile(tile: {
+          sourceId: string
+          x: number
+          y: number
+          z: number
+        }): Promise<{ layers: Record<string, { length: number; feature(index: number): { properties: Record<string, unknown> } }> } | null>
+      }
     }
-  ).getRawTile('stations', 0, 0, 0)
+  ).rawTiles.getTile({ sourceId: 'stations', x: 0, y: 0, z: 0 })
   const layer = tile!.layers[GEOJSON_LAYER]!
 
   for (let index = 0; index < layer.length; index++) {

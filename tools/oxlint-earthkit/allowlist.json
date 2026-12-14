@@ -30,7 +30,6 @@
   "no-object-dictionaries": {
     "apps/playground/fixtures/vectorTiles.ts": 1,
     "apps/playground/tests/run.mjs": 5,
-    "apps/playground/tests/selection.mjs": 2,
-    "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts": 2
+    "apps/playground/tests/selection.mjs": 2
   }
 }

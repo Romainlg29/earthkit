@@ -489,10 +489,7 @@
         "apps/playground/src/examples/ScatterExample.tsx",
         "apps/playground/src/examples/SeaExample.tsx",
         "apps/playground/tests/assert-results.mjs",
-        "apps/playground/tests/run.mjs",
-        "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts",
-        "packages/react-three-earth/src/vector/worker/geoJsonSource.ts",
-        "packages/react-three-earth/src/vector/worker/labels.ts"
+        "apps/playground/tests/run.mjs"
       ],
       "rules": {
         "max-lines": "off"

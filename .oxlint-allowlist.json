@@ -9,8 +9,7 @@
         "apps/playground/src/examples/PerformanceExample.tsx",
         "apps/playground/tests/assert-results.mjs",
         "apps/playground/tests/coverage.mjs",
-        "apps/playground/tests/run.mjs",
-        "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts"
+        "apps/playground/tests/run.mjs"
       ],
       "rules": {
         "complexity": "off"
@@ -44,7 +43,6 @@
     {
       "files": [
         "apps/playground/tests/run.mjs",
-        "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts",
         "scripts/lint-allowlist.mjs"
       ],
       "rules": {
@@ -67,8 +65,7 @@
         "apps/playground/src/sdf/sdfShapes.ts",
         "apps/playground/src/styleLayers/sdfGlowWorker.js",
         "apps/playground/tests/run.mjs",
-        "apps/playground/tests/selection.mjs",
-        "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts"
+        "apps/playground/tests/selection.mjs"
       ],
       "rules": {
         "max-lines-per-function": "off"
@@ -77,8 +74,7 @@
     {
       "files": [
         "apps/playground/fixtures/vectorTiles.ts",
-        "apps/playground/src/heatmap/HeatmapExample.tsx",
-        "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts"
+        "apps/playground/src/heatmap/HeatmapExample.tsx"
       ],
       "rules": {
         "max-params": "off"
@@ -112,8 +108,7 @@
         "apps/playground/src/examples/LoadingExample.tsx",
         "apps/playground/tests/coverage.mjs",
         "apps/playground/tests/run.mjs",
-        "apps/playground/tests/selection.mjs",
-        "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts"
+        "apps/playground/tests/selection.mjs"
       ],
       "rules": {
         "sonarjs/cognitive-complexity": "off"

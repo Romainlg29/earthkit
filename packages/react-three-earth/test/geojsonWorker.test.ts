@@ -72,14 +72,16 @@ describe('GeoJSON sources in the worker, clusters', () => {
     )
     const tile = await (
       processor as unknown as {
-        getRawTile(
-          source: string,
-          x: number,
-          y: number,
-          z: number,
-        ): Promise<{ layers: Record<string, { length: number; feature(index: number): { properties: Record<string, unknown> } }> } | null>
+        rawTiles: {
+          getTile(tile: {
+            sourceId: string
+            x: number
+            y: number
+            z: number
+          }): Promise<{ layers: Record<string, { length: number; feature(index: number): { properties: Record<string, unknown> } }> } | null>
+        }
       }
-    ).getRawTile('stations', 0, 0, 0)
+    ).rawTiles.getTile({ sourceId: 'stations', x: 0, y: 0, z: 0 })
     const layer = tile!.layers[GEOJSON_LAYER]!
     const features = Array.from({ length: layer.length }, (_value, index) => layer.feature(index).properties)
     const cluster = features.find(properties => properties['cluster'] === true)!
@@ -273,7 +275,9 @@ describe('GeoJSON sources in the worker, cutting changed features', () => {
     const processor = await createProcessor({ shapes: { type: 'geojson', data: collection(point(1, -150, 0), point(2, 150, 0), ...many), generateId: true } }, [
       { id: 'dots', type: 'circle', source: 'shapes' },
     ])
-    const provider = (processor as unknown as { fetchers: Map<string, { base: object; overlay: Map<unknown, unknown> }> }).fetchers.get('shapes')!
+    const provider = (processor as unknown as { style: { fetchers: Map<string, { base: object; overlay: Map<unknown, unknown> }> } }).style.fetchers.get(
+      'shapes',
+    )!
     const base = provider.base
     const east = { sourceId: 'shapes', x: 14, y: 7, z: 4, zoom: 4 }
     const west = { sourceId: 'shapes', x: 1, y: 7, z: 4, zoom: 4 }
@@ -287,16 +291,20 @@ describe('GeoJSON sources in the worker, cutting changed features', () => {
     ])
     expect(provider.base).toBe(base) // not cut again
     expect(provider.overlay.size).toBe(2)
-    const raw = processor as unknown as {
-      getRawTile(
-        source: string,
-        x: number,
-        y: number,
-        z: number,
-      ): Promise<{ layers: Record<string, { length: number; feature(index: number): { id: unknown } }> } | null>
-    }
+    const raw = (
+      processor as unknown as {
+        rawTiles: {
+          getTile(tile: {
+            sourceId: string
+            x: number
+            y: number
+            z: number
+          }): Promise<{ layers: Record<string, { length: number; feature(index: number): { id: unknown } }> } | null>
+        }
+      }
+    ).rawTiles
     const ids = async (tile: { x: number; y: number; z: number }) => {
-      const layer = (await raw.getRawTile('shapes', tile.x, tile.y, tile.z))?.layers[GEOJSON_LAYER]
+      const layer = (await raw.getTile({ sourceId: 'shapes', x: tile.x, y: tile.y, z: tile.z }))?.layers[GEOJSON_LAYER]
 
       return Array.from({ length: layer?.length ?? 0 }, (_value, index) => layer!.feature(index).id)
     }
