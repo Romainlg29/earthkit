@@ -22,6 +22,7 @@ sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/controls/ViewControl.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/controls/locale.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/controls.tsx'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/react/controlHooks.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/KeyboardControls.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/PointerCameraController.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/CameraController.ts'

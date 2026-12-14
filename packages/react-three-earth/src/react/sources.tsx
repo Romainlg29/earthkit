@@ -1,4 +1,4 @@
-import { use, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
+import { use, useImperativeHandle, useLayoutEffect, useState, type ReactNode, type Ref } from 'react'
 
 import {
   MapStyleSource as MapStyleSourceImpl,
@@ -13,6 +13,7 @@ import type { TransformRequest } from '../vector/MapStyle.js'
 import { StyleLayer as StyleLayerImpl, type AnyStyleLayerOptions, type StyleLayerOptions } from '../vector/StyleLayer.js'
 import { GeoJsonSourceContext, ImagerySourceContext, MapStyleSourceContext, TerrainSourceContext, useRegisterSource } from './context.js'
 import { useStyleLayerEvents, type StyleLayerEventProps } from './styleLayerEvents.js'
+import { mapStyleSourceOptions, useStyleUpdates } from './mapStyleSourceSupport.js'
 import { useInstance } from './useInstance.js'
 import { useStableCallback } from './useStableCallback.js'
 import { useWorkerFactory } from './workerFactory.js'
@@ -150,26 +151,9 @@ export interface MapStyleSourceProps extends MapStyleSourceOptions {
  * )
  * ```
  */
-export const MapStyleSource = ({
-  ref,
-  url,
-  style,
-  baseUrl,
-  requestHeaders,
-  localFontFamily,
-  maximumZoom,
-  createWorker,
-  attribution,
-  spritePixelRatio,
-  symbols,
-  symbolFadeDurationSeconds,
-  extrusions,
-  onStyleImageMissing,
-  transformRequest,
-  protocols,
-  children,
-}: MapStyleSourceProps) => {
-  const styleInput = url ?? style
+export const MapStyleSource = ({ ref, createWorker, attribution, onStyleImageMissing, transformRequest, children, ...options }: MapStyleSourceProps) => {
+  const { url, style, baseUrl, requestHeaders, localFontFamily, maximumZoom, protocols, spritePixelRatio, symbols, symbolFadeDurationSeconds, extrusions } =
+    options
   const [retries, setRetries] = useState(0)
   const { factory, way } = useWorkerFactory(createWorker)
   const transform = useStableCallback<[string, Parameters<TransformRequest>[1]], ReturnType<TransformRequest>>((requestUrl, kind) =>
@@ -178,25 +162,13 @@ export const MapStyleSource = ({
   const hasTransform = transformRequest !== undefined
   const styleImageMissing = useStableCallback((imageId: string) => onStyleImageMissing?.(imageId))
   const source = useInstance(
-    () => {
-      return new MapStyleSourceImpl({
-        ...(url !== undefined ? { url } : {}),
-        ...(style !== undefined ? { style } : {}),
-        ...(baseUrl !== undefined ? { baseUrl } : {}),
-        ...(requestHeaders !== undefined ? { requestHeaders } : {}),
-        ...(localFontFamily !== undefined ? { localFontFamily } : {}),
-        ...(maximumZoom !== undefined ? { maximumZoom } : {}),
-        ...(factory !== undefined ? { createWorker: factory } : {}),
-        ...(attribution !== undefined ? { attribution } : {}),
-        ...(hasTransform ? { transformRequest: transform } : {}),
-        ...(protocols !== undefined ? { protocols } : {}),
-        ...(spritePixelRatio !== undefined ? { spritePixelRatio } : {}),
-        ...(symbols !== undefined ? { symbols } : {}),
-        ...(symbolFadeDurationSeconds !== undefined ? { symbolFadeDurationSeconds } : {}),
-        ...(extrusions !== undefined ? { extrusions } : {}),
-        onStyleImageMissing: styleImageMissing,
-      })
-    },
+    () =>
+      new MapStyleSourceImpl(
+        mapStyleSourceOptions(
+          { ...options, attribution },
+          { createWorker: factory, transformRequest: hasTransform ? transform : undefined, onStyleImageMissing: styleImageMissing },
+        ),
+      ),
     // url and style are applied below with setStyle; attribution by useAttribution
     [
       baseUrl,
@@ -213,34 +185,8 @@ export const MapStyleSource = ({
       retries,
     ],
   )
-  const applied = useRef<{ source: MapStyleSourceImpl; style: unknown } | null>(null)
 
-  useEffect(() => {
-    const previous = applied.current
-
-    applied.current = { source, style: styleInput }
-    if (previous === null || previous.source !== source || previous.style === styleInput || styleInput === undefined) return
-
-    // The first style never loaded (a wrong URL, say): start over with the new one.
-    if (source.getMapStyle().loadFailed) {
-      setRetries(count => count + 1)
-
-      return
-    }
-
-    source.setStyle(styleInput).catch((error: unknown) => {
-      if (applied.current?.source !== source) return // a newer source took over meanwhile
-
-      // The first style failed while this one waited for it: start over with this one.
-      if (source.getMapStyle().loadFailed) {
-        setRetries(count => count + 1)
-
-        return
-      }
-
-      console.warn(`MapStyleSource: the new style could not be applied. ${(error as Error).message}`)
-    })
-  }, [source, styleInput])
+  useStyleUpdates(source, url ?? style, setRetries)
   useAttribution(source, attribution)
   useImperativeHandle(ref, () => source, [source])
   useRegisterSource(use(ImagerySourceContext), source, 'MapStyleSource', 'Imagery')
