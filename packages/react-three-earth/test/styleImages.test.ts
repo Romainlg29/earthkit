@@ -1,0 +1,122 @@
+import { describe, expect, it } from 'vitest'
+
+import { MapStyleSource } from '../src/core/sources.js'
+import { MapStyleOverlay } from '../src/vector/MapStyleOverlay.js'
+import type { RefCountedCache } from '../src/vector/RefCountedCache.js'
+import { loadedOverlay, TestOverlay, tile21 } from './helpers/invalidateHelpers.js'
+import { farAway, neighbour, outOfReach, tileCenter } from './helpers/overlayFixtures.js'
+
+describe('MapStyleOverlay.setImage, rebuilding tiles', () => {
+  it('rebuilds the tiles that use an image which appeared or changed size, and redraws only their regions', async () => {
+    const overlay = await loadedOverlay()
+
+    await overlay.setImage('stripes', { width: 2, height: 2, data: new Uint8Array(16), pixelRatio: 1, sdf: false })
+    await overlay.settle()
+    // A and B draw tile (2, 1)'s shapes. D draws it only for labels, which patterns do not change; C not at all.
+    expect(overlay.drawsOf(tileCenter)).toHaveLength(1)
+    expect(overlay.drawsOf(neighbour)).toHaveLength(1)
+    expect(overlay.drawsOf(farAway)).toHaveLength(0)
+    expect(overlay.drawsOf(outOfReach)).toHaveLength(0)
+    expect(overlay.processed).toEqual([tile21])
+  })
+
+  it('only redraws, without rebuilding, when the image was rewritten in place', async () => {
+    const overlay = await loadedOverlay()
+
+    overlay.nextImageChange = { rebuild: false, backgroundPatternByZoom: [], missingBackgroundImages: [] }
+    await overlay.setImage('stripes', { width: 2, height: 2, data: new Uint8Array(16), pixelRatio: 1, sdf: false })
+    await overlay.settle()
+    expect(overlay.drawsOf(tileCenter)).toHaveLength(1)
+    expect(overlay.drawsOf(neighbour)).toHaveLength(1)
+    expect(overlay.draws).toHaveLength(2)
+    expect(overlay.processed).toEqual([])
+    // An image no tile uses redraws nothing.
+    overlay.draws.length = 0
+    await overlay.setImage('unused', null)
+    await overlay.settle()
+    expect(overlay.draws).toHaveLength(0)
+  })
+
+  it('still finds regions whose buckets left the cache', async () => {
+    const overlay = await loadedOverlay()
+    const buckets = (overlay as unknown as { buckets: RefCountedCache<unknown> }).buckets
+
+    for (const key of [...buckets.keys()]) buckets.discard(key) // evicted: unlocked, so freed now
+
+    expect(buckets.size).toBe(0)
+    await overlay.setImage('stripes', { width: 2, height: 2, data: new Uint8Array(16), pixelRatio: 1, sdf: false })
+    await overlay.settle()
+    expect(overlay.drawsOf(tileCenter)).toHaveLength(1)
+    expect(overlay.drawsOf(neighbour)).toHaveLength(1)
+    expect(overlay.drawsOf(outOfReach)).toHaveLength(0)
+  })
+})
+
+describe('MapStyleOverlay.setImage, cached buckets and missing images', () => {
+  it('keeps the record of a cached bucket whose regions were released, for when a region takes it back', async () => {
+    const overlay = new TestOverlay()
+
+    overlay.tileImages.set(tile21, ['stripes'])
+    void overlay.lockTexture(tileCenter)
+    await overlay.settle()
+    overlay.releaseTexture(tileCenter) // the bucket stays in the reuse cache
+    await overlay.setImage('unrelated', null) // prunes the record
+    void overlay.lockTexture(tileCenter) // from the cached bucket: no new load
+    await overlay.settle()
+    overlay.draws.length = 0
+    await overlay.setImage('stripes', { width: 2, height: 2, data: new Uint8Array(16), pixelRatio: 1, sdf: false })
+    await overlay.settle()
+    expect(overlay.drawsOf(tileCenter)).toHaveLength(1)
+  })
+
+  it('redraws every region when the background pattern uses the image', async () => {
+    const overlay = await loadedOverlay()
+    const rectangle = { x: 1, y: 1, width: 2, height: 2, pixelRatio: 1 }
+
+    overlay.nextImageChange = { rebuild: false, backgroundPatternByZoom: [{ imageId: 'paper', rectangle, opacity: 1 }], missingBackgroundImages: [] }
+    await overlay.setImage('paper', { width: 2, height: 2, data: new Uint8Array(16), pixelRatio: 1, sdf: false })
+    await overlay.settle()
+    expect(overlay.draws).toHaveLength(4)
+    expect(overlay.processed).toEqual([])
+    expect(overlay.summary!.backgroundPatternByZoom[0]!.imageId).toBe('paper')
+  })
+
+  it('reports each missing image once until it is added', async () => {
+    const missing: string[] = []
+    const overlay = new MapStyleOverlay({
+      style: { version: 8, sources: {}, layers: [] },
+      baseUrl: 'https://maps.test/',
+      createWorker: null,
+      onStyleImageMissing: id => missing.push(id),
+    })
+    const report = (ids: string[]) => (overlay as unknown as { reportMissingImages(ids: string[]): void }).reportMissingImages(ids)
+
+    report(['a', 'b'])
+    report(['a'])
+    expect(missing).toEqual(['a', 'b'])
+    await overlay.setImage('a', { width: 1, height: 1, data: new Uint8Array(4), pixelRatio: 1, sdf: false })
+    await overlay.setImage('a', null)
+    report(['a'])
+    expect(missing).toEqual(['a', 'b', 'a'])
+  })
+})
+
+describe('MapStyleSource images', () => {
+  it('hands images to overlays created later, and states the fix for duplicate or unknown ids', () => {
+    const source = new MapStyleSource({ style: { version: 8, sources: {}, layers: [] }, baseUrl: 'https://maps.test/', createWorker: null })
+
+    source.addImage('dot', { width: 1, height: 1, data: new Uint8Array([255, 0, 0, 255]) }, { pixelRatio: 2 })
+    expect(source.hasImage('dot')).toBe(true)
+    expect(() => source.addImage('dot', { width: 1, height: 1, data: new Uint8Array(4) })).toThrow(/updateImage\("dot"/)
+    expect(() => source.updateImage('nothing', { width: 1, height: 1, data: new Uint8Array(4) })).toThrow(/addImage\("nothing"/)
+    expect(() => source.addImage('bad', { width: 2, height: 2, data: new Uint8Array(4) })).toThrow(/width × height × 4 = 16/)
+    source.updateImage('dot', { width: 1, height: 1, data: new Uint8Array([0, 255, 0, 255]) })
+    const overlay = source.createOverlay({ opacity: 1 }) as unknown as { images: Map<string, { pixelRatio: number; data: Uint8Array }> }
+
+    expect(overlay.images.get('dot')!.pixelRatio).toBe(2) // options kept by updateImage
+    expect([...overlay.images.get('dot')!.data]).toEqual([0, 255, 0, 255])
+    source.removeImage('dot')
+    expect(source.hasImage('dot')).toBe(false)
+    expect(overlay.images.has('dot')).toBe(false)
+  })
+})

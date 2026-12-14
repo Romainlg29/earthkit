@@ -3,11 +3,11 @@ import { describe, expect, it } from 'vitest'
 import { squareToQuad, unwrapCorners, validateCorners, type GeoreferencedCorners } from '../src/tiles/imagery/GeoreferencedImageOverlay.js'
 
 /** Applies the row-major projective matrix to a unit-square point. */
-const apply = (matrix: number[], u: number, v: number): [number, number] => {
-  const [a, b, c, d, e, f, g, h] = matrix as [number, number, number, number, number, number, number, number]
-  const w = g * u + h * v + 1
+const apply = (matrix: number[], unitX: number, unitY: number): [number, number] => {
+  const [m00, m01, m02, m10, m11, m12, m20, m21] = matrix as [number, number, number, number, number, number, number, number]
+  const denominator = m20 * unitX + m21 * unitY + 1
 
-  return [(a * u + b * v + c) / w, (d * u + e * v + f) / w]
+  return [(m00 * unitX + m01 * unitY + m02) / denominator, (m10 * unitX + m11 * unitY + m12) / denominator]
 }
 
 describe('squareToQuad', () => {
@@ -20,13 +20,13 @@ describe('squareToQuad', () => {
     ]
     const matrix = squareToQuad(quad)!
 
-    for (const [index, [u, v]] of [
+    for (const [index, [unitX, unitY]] of [
       [0, 0],
       [1, 0],
       [1, 1],
       [0, 1],
     ].entries()) {
-      const [x, y] = apply(matrix, u!, v!)
+      const [x, y] = apply(matrix, unitX!, unitY!)
 
       expect(x).toBeCloseTo(quad[index]!.x, 12)
       expect(y).toBeCloseTo(quad[index]!.y, 12)

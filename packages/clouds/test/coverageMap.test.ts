@@ -219,8 +219,8 @@ describe('CloudCoverageMap conversion', () => {
     const pixels = new Uint8ClampedArray(source.flat())
 
     map.convert(pixels, 5)
-    source.forEach(([r, g, b, a], index) => {
-      const value = ((0.2126 * r! + 0.7152 * g! + 0.0722 * b!) * (a! / 255)) / 255
+    source.forEach(([red, green, blue, alpha], index) => {
+      const value = ((0.2126 * red! + 0.7152 * green! + 0.0722 * blue!) * (alpha! / 255)) / 255
       const expected = Math.round(Math.min(Math.max((value - 0.2) / 0.4, 0), 1) * 255)
       const got = Array.from(pixels.slice(index * 4, index * 4 + 4))
 

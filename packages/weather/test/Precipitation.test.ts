@@ -91,7 +91,9 @@ describe('Precipitation', () => {
     expect(precipitationDensity('rain', 12)).toBeGreaterThan(precipitationDensity('rain', 4))
     expect(precipitationDensity('snow', 1)).toBeGreaterThan(precipitationDensity('rain', 1))
   })
+})
 
+describe('Precipitation, following the weather', () => {
   it('follows a weather, and stops falling when it clears', () => {
     const earth = new Earth()
     const precipitation = new Precipitation()

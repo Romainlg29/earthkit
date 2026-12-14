@@ -24,7 +24,7 @@ import { XYZImageryOverlay } from '../src/tiles/imagery/XYZImageryOverlay.js'
 const quadTiling: TilingSchemeLike = {
   minLevel: 0,
   maxLevel: 10,
-  getTilesInRange(minX, minY, maxX, maxY, level) {
+  getTilesInRange(...[minX, minY, maxX, maxY, level]: [number, number, number, number, number]) {
     const count = 2 ** level
 
     return [Math.floor(minX * count), Math.floor(minY * count), Math.floor(maxX * count), Math.floor(maxY * count)]
@@ -35,7 +35,6 @@ const quadTiling: TilingSchemeLike = {
     return [x * size, y * size, (x + 1) * size, (y + 1) * size]
   },
 }
-
 const tileSource = (tiling = quadTiling): TiledImageSourceLike & { textures: Map<string, Texture> } => {
   const textures = new Map<string, Texture>()
 
@@ -51,7 +50,6 @@ const tileSource = (tiling = quadTiling): TiledImageSourceLike & { textures: Map
     },
   }
 }
-
 /** Just enough of `WebGPURenderer` for the compositor. */
 const fakeRenderer = (renderMilliseconds = 0) => {
   let target: RenderTarget | null = null
@@ -66,7 +64,7 @@ const fakeRenderer = (renderMilliseconds = 0) => {
     getMRT: () => mrt,
     setMRT: (next: object | null) => void (mrt = next),
     getClearAlpha: () => 1,
-    getClearColor: <T>(color: T) => color,
+    getClearColor: <Value>(color: Value) => color,
     setClearColor: vi.fn(),
     render: () => {
       rendered.push(target)
@@ -78,6 +76,23 @@ const fakeRenderer = (renderMilliseconds = 0) => {
 
   return { renderer: renderer as unknown as WebGPURenderer, rendered, fake: renderer }
 }
+const regionSource = (source = tileSource()) => {
+  const upstreamDispose = vi.fn()
+  const region: TiledRegionImageSourceLike = {
+    tiledImageSource: source,
+    resolution: 256,
+    fetchItem: vi.fn(() => Promise.resolve(null)),
+    disposeItem: upstreamDispose,
+    _markImages: () => null,
+  }
+
+  return { region, upstreamDispose, source }
+}
+/** Lets `fetchItem` get past its awaits up to queueing the composition. */
+const settle = () =>
+  new Promise(resolve => {
+    setTimeout(resolve)
+  })
 
 describe('getCompositeDraws', () => {
   it('places each covering tile in the range’s own 0 to 1 space', () => {
@@ -172,7 +187,7 @@ describe('ImageryCompositor', () => {
     expect(fake.getMRT()).toBeNull()
   })
 
-  it('spreads a burst over frames by time budget, drawing at least one per frame', async () => {
+  it('spreads a burst over frames by time budget, drawing at least one per frame', () => {
     const compositor = new ImageryCompositor({ budgetMilliseconds: 0 })
     const { renderer } = fakeRenderer(1)
 
@@ -180,6 +195,8 @@ describe('ImageryCompositor', () => {
 
     expect(compositor.render(renderer)).toBe(1)
     expect(compositor.pendingCount).toBe(2)
+
+    return Promise.resolve()
   })
 
   it('drops a composition whose tile was released before it ran', async () => {
@@ -193,23 +210,7 @@ describe('ImageryCompositor', () => {
   })
 })
 
-describe('composeRegionsOnGpu', () => {
-  const regionSource = (source = tileSource()) => {
-    const upstreamDispose = vi.fn()
-    const region: TiledRegionImageSourceLike = {
-      tiledImageSource: source,
-      resolution: 256,
-      fetchItem: vi.fn(async () => null),
-      disposeItem: upstreamDispose,
-      _markImages: () => null,
-    }
-
-    return { region, upstreamDispose, source }
-  }
-
-  /** Lets `fetchItem` get past its awaits up to queueing the composition. */
-  const settle = () => new Promise(resolve => setTimeout(resolve))
-
+describe('composeRegionsOnGpu, composing ranges and freeing targets', () => {
   it('composes a range covered by several tiles on the GPU and frees the target when the cache drops it', async () => {
     const compositor = new ImageryCompositor()
     const { region, upstreamDispose } = regionSource()
@@ -260,7 +261,9 @@ describe('composeRegionsOnGpu', () => {
     expect(compositor.pendingCount).toBe(0)
     expect(disposed).toHaveBeenCalled()
   })
+})
 
+describe('composeRegionsOnGpu, exact covers and preloads', () => {
   it('shows the source tile itself when it covers the range exactly, without disposing it', async () => {
     const compositor = new ImageryCompositor()
     const { region, source, upstreamDispose } = regionSource()
@@ -307,14 +310,19 @@ describe('composeRegionsOnGpu', () => {
     await settle()
     expect(order).toEqual(['waited', 'preload'])
   })
+})
 
+describe('composeRegionsOnGpu, waited-for regions and the canvas fallback', () => {
   it('queues a region as waited for when it is waited for before its source tiles arrive', async () => {
     const compositor = new ImageryCompositor()
     const enqueue = vi.spyOn(compositor, 'enqueue')
     const { region } = regionSource()
     let arrive = () => {}
 
-    region._markImages = () => new Promise<void>(resolve => (arrive = resolve))
+    region._markImages = () =>
+      new Promise<void>(resolve => {
+        arrive = resolve
+      })
     const composition = composeRegionsOnGpu(region, () => compositor)
     const tokens = [0.375, 0.375, 0.625, 0.625, 2]
 
@@ -402,7 +410,7 @@ describe('ImageOverlayPlugin', () => {
     expect(added.compositor).toBe(plugin.compositor)
   })
 
-  it('counts compositions per frame', async () => {
+  it('counts compositions per frame', () => {
     const plugin = new ImageOverlayPlugin()
     const { renderer } = fakeRenderer()
 
@@ -412,6 +420,8 @@ describe('ImageOverlayPlugin', () => {
     plugin.composeImagery(renderer)
     expect(plugin.statistics.lastFrame.tilesComposited).toBe(1)
     expect(plugin.statistics.total.tilesComposited).toBe(1)
+
+    return Promise.resolve()
   })
 })
 

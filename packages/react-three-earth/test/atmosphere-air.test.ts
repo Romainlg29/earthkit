@@ -1,13 +1,12 @@
 import { PerspectiveCamera, RenderTarget, Vector3 } from 'three'
 import type { NodeFrame, Renderer, UniformNode } from 'three/webgpu'
 import { describe, expect, it, vi } from 'vitest'
-
 import {
   AEROSOL_SINGLE_SCATTERING_ALBEDO,
   AEROSOL_TYPES,
+  ANGSTROM_EXPONENT,
   getCornetteShanksAsymmetry,
   getCornetteShanksMeanCosine,
-  ANGSTROM_EXPONENT,
   getRayleighDensity,
   KOSCHMIEDER_CONSTANT,
 } from '../src/atmosphere/air.js'
@@ -16,6 +15,13 @@ import { AtmosphereIlluminance } from '../src/atmosphere/AtmosphereIlluminance.j
 import { AtmosphereParameters } from '../src/atmosphere/AtmosphereParameters.js'
 import { getStandardAir, SEA_LEVEL_PRESSURE_PASCALS } from '../src/atmosphere/standardAtmosphere.js'
 import { toCartesian } from '../src/core/camera.js'
+
+const zenithDepth = (parameters: AtmosphereParameters): Vector3 => {
+  const illuminance = new AtmosphereIlluminance(parameters)
+  const transmittance = illuminance.getTransmittanceToTopAtmosphereBoundary(parameters.bottomRadiusMeters, 1)
+
+  return new Vector3(-Math.log(transmittance.x), -Math.log(transmittance.y), -Math.log(transmittance.z))
+}
 
 describe('getStandardAir', () => {
   // ISO 2533 / U.S. Standard Atmosphere 1976 tables, at each layer's base.
@@ -101,14 +107,7 @@ describe('the shared air', () => {
   })
 })
 
-describe('AtmosphereIlluminance', () => {
-  const zenithDepth = (parameters: AtmosphereParameters): Vector3 => {
-    const illuminance = new AtmosphereIlluminance(parameters)
-    const transmittance = illuminance.getTransmittanceToTopAtmosphereBoundary(parameters.bottomRadiusMeters, 1)
-
-    return new Vector3(-Math.log(transmittance.x), -Math.log(transmittance.y), -Math.log(transmittance.z))
-  }
-
+describe('AtmosphereIlluminance, optical depths and lighting', () => {
   it('integrates the exponential profiles to their analytic optical depths', () => {
     const parameters = AtmosphereParameters.create({ rayleighDensityProfile: 'exponential' })
     const depth = zenithDepth(parameters)
@@ -143,7 +142,7 @@ describe('AtmosphereIlluminance', () => {
     expect(day.sky.toArray()).toEqual([0, 0, 0])
     // Sunlight at the top of the atmosphere is about 1.75 scaled units (≈ 133 klx); some is lost on the way.
     const top = parameters.solarIrradianceWattsPerSquareMeterNanometer.clone().multiply(parameters.sunRadianceToLuminanceLumensPerWatt)
-    const luminance = (v: Vector3): number => v.dot(new Vector3(0.2126, 0.7152, 0.0722))
+    const luminance = (color: Vector3): number => color.dot(new Vector3(0.2126, 0.7152, 0.0722))
     const topLuminance = luminance(top) * parameters.getLuminanceScale()
 
     expect(luminance(day.sun) / topLuminance).toBeGreaterThan(0.85)
@@ -154,7 +153,9 @@ describe('AtmosphereIlluminance', () => {
 
     expect(night.sun.toArray()).toEqual([0, 0, 0])
   })
+})
 
+describe('AtmosphereIlluminance, read-back rows and skylight', () => {
   it('orders read-back rows by their tags and looks up skylight between texel centres', () => {
     const parameters = new AtmosphereParameters()
     const { x: width, y: height } = parameters.textureSizesTexels.irradiance
@@ -173,11 +174,17 @@ describe('AtmosphereIlluminance', () => {
     expect(illuminance.skyAvailable).toBe(true)
     // Half way up the atmosphere is half way between the first and last row centres.
     const radius = (parameters.bottomRadiusMeters + parameters.topRadiusMeters) / 2
-    const sample = (illuminance as unknown as { sampleIrradiance(r: number, mu: number, t: Vector3): Vector3 }).sampleIrradiance(radius, 0.3, new Vector3())
+    const sample = (illuminance as unknown as { sampleIrradiance(radiusMeters: number, mu: number, sunDirection: Vector3): Vector3 }).sampleIrradiance(
+      radius,
+      0.3,
+      new Vector3(),
+    )
 
     expect(sample.x).toBeCloseTo((height - 1) / 2, 5)
   })
+})
 
+describe('AtmosphereIlluminance, restoring the render target', () => {
   it('restores the render target, cube face and mip level before the read-back, and leaves a later target alone', async () => {
     const parameters = new AtmosphereParameters()
     const { x: width, y: height } = parameters.textureSizesTexels.irradiance
@@ -195,7 +202,10 @@ describe('AtmosphereIlluminance', () => {
         calls.push([target, cubeFace, mipmapLevel])
       },
       render() {},
-      readRenderTargetPixelsAsync: () => new Promise<Float32Array>(resolve => (resolvePixels = resolve)),
+      readRenderTargetPixelsAsync: () =>
+        new Promise<Float32Array>(resolve => {
+          resolvePixels = resolve
+        }),
     }
     const illuminance = new AtmosphereIlluminance(parameters)
     const done = illuminance.readBack(renderer as unknown as Renderer, new AtmosphereContext(parameters))

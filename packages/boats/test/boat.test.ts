@@ -157,7 +157,9 @@ describe('Boat', () => {
     step(0.5)
     expect((boat.state.latitudeDegrees - before) * METERS_PER_DEGREE_LATITUDE).toBeCloseTo(0.5, 2)
   })
+})
 
+describe('Boat, pressure and wake', () => {
   it('presses the water under its hull, whitens it astern and at the bow, and stops when wake is off', () => {
     const { water, pressures } = fakeWater()
     const speed = 0.4 * Math.sqrt(WAVE_INTERACTION_GRAVITY * 12)
@@ -201,7 +203,9 @@ describe('Boat', () => {
     // Placed again after the earth placed its anchors, so the hull shows this frame.
     expect(anchor.update).toHaveBeenCalled()
   })
+})
 
+describe('Boat, buoyancy and spray', () => {
   it('remakes its buoyancy only when the draft or the response changes', () => {
     const { water } = fakeWater()
     const boat = new Boat({ water, ...shape, position: [0, 0] })
@@ -235,7 +239,9 @@ describe('Boat', () => {
     expect(removers[0]).not.toHaveBeenCalled()
     expect(removers[1]).toHaveBeenCalledTimes(1)
   })
+})
 
+describe('Boat, removal and steering', () => {
   it('lets go of everything it made when removed', () => {
     const { water, pressures, buoyancy } = fakeWater()
     const boat = new Boat({ water, ...shape, position: [0, 0] })

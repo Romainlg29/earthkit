@@ -44,7 +44,9 @@ describe('Scatter', () => {
     harness.dispose()
     expect(scatter.inspect().tiles).toBe(0)
   })
+})
 
+describe('Scatter, distance and slopes', () => {
   it('draws fewer objects from farther away, and none past the maximum distance', () => {
     const tile = createTile(300, 0)
     const harness = createHarness([tile])
@@ -73,7 +75,9 @@ describe('Scatter', () => {
     harness.run(above(25_000))
     expect(scatter.inspect().instancesDrawn).toBe(0)
   })
+})
 
+describe('Scatter, sea and slopes', () => {
   it("keeps the default slopes off steep ground, and slopes of the app's own on it", () => {
     const tile = createTile(300, 50)
     const camera = tile.center.clone().add(up(0.1, 0.7).multiplyScalar(100))
@@ -116,7 +120,9 @@ describe('Scatter', () => {
     harness.run(camera, 0.5)
     expect(harness.meshes().every(mesh => !mesh.visible) || !harness.meshes()[0]!.parent!.visible).toBe(true)
   })
+})
 
+describe('Scatter, elevation and removal', () => {
   it("lifts the objects with the terrain's exaggeration, by their height", () => {
     const tile = createTile(300, 0)
     const harness = createHarness([tile])

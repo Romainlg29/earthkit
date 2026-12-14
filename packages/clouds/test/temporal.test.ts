@@ -5,7 +5,7 @@ import { cloudFrameOffset } from '../src/temporal.js'
 
 describe('Clouds temporal upscaling', () => {
   it('offsets the rays within their pixel, differently each frame over eight frames', () => {
-    const offsets = Array.from({ length: 8 }, (_, frame) => cloudFrameOffset(frame))
+    const offsets = Array.from({ length: 8 }, (_value, frame) => cloudFrameOffset(frame))
 
     for (const offset of offsets) {
       expect(Math.abs(offset.x)).toBeLessThanOrEqual(0.5)

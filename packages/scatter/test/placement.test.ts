@@ -68,7 +68,7 @@ describe('regionCandidates', () => {
     ]
 
     expect(children.length).toBe(parent.length)
-    expect(new Set(children.map(keyOf))).toEqual(new Set(parent.map(keyOf)))
+    expect(new Set(children.map(candidate => keyOf(candidate)))).toEqual(new Set(parent.map(candidate => keyOf(candidate))))
     expect(parent.length).toBeGreaterThan(9000)
   })
 
@@ -76,7 +76,9 @@ describe('regionCandidates', () => {
     const fine = collect([west, south, west + size, south + size], 10, 0)
     const coarse = collect([west, south, west + size, south + size], 10, 2)
 
-    expect(new Set(coarse.map(keyOf))).toEqual(new Set(fine.filter(candidate => candidate.level >= 2).map(keyOf)))
+    expect(new Set(coarse.map(candidate => keyOf(candidate)))).toEqual(
+      new Set(fine.filter(candidate => candidate.level >= 2).map(candidate => keyOf(candidate))),
+    )
     for (const candidate of coarse) expect(candidate.level).toBeGreaterThanOrEqual(2)
   })
 
