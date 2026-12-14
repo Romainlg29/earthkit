@@ -1,7 +1,6 @@
-// Interactive waves test (`?test=interaction`): the GPU's eWave step (`WaveInteraction`, @earthkit/water) against its CPU
-// reference (`stepInteractionGrid`), with no globe: a pressure patch runs across the square for a few seconds on both, the
-// square scrolling once halfway, then the heights are compared. The pressure goes through the class's own upload (its
-// heading, its ramp and its widening to the grid) on a stub wave plane. The result lands on `window.interactionTest`.
+// Interactive waves test (`?test=interaction`): the GPU's eWave step (`WaveInteraction`) against its CPU reference
+// (`stepInteractionGrid`), with no globe, a pressure patch crossing the square; the heights are compared on
+// `window.interactionTest`.
 import { createInteractionGrid, stepInteractionGrid, WAVE_INTERACTION_LENGTH_METERS, type InteractionGrid } from '@earthkit/water/physics'
 import { pressureRamp, WaveInteraction } from '@earthkit/water'
 import { type WaveSurface } from '@earthkit/water/nodes'
@@ -81,7 +80,7 @@ const run = async (): Promise<InteractionTestResult> => {
   const surface = {
     cameraPlane: { value: camera },
     anchorVersion: 0,
-    planePosition: (_: Vector3, target: Vector2) => target.copy(pressureOnPlane),
+    planePosition: (_position: Vector3, target: Vector2) => target.copy(pressureOnPlane),
     planeOrigin: () => null,
     planeDirectionToEarth: (direction: Vector3) => direction,
   } as unknown as WaveSurface

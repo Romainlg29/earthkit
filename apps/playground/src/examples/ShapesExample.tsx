@@ -1,5 +1,5 @@
 import type { Earth as EarthImpl } from '@earthkit/globe'
-import { Imagery, MapStyleSource } from '@earthkit/globe/react'
+import { Imagery, MapStyleSource, useInstance } from '@earthkit/globe/react'
 import { CircleMode, LineStringMode, PolygonMode, RectangleMode, SelectMode, SphereMode, StaticMode, type GroundHeight } from '@earthkit/draw'
 import { createCircle, createRectangle, createRegularPolygon, createSphere, destination, wallMesh } from '@earthkit/draw/geometry'
 import { DrawProvider, useDraw } from '@earthkit/draw/react'
@@ -145,7 +145,7 @@ const StartingShapes = ({ earth }: { earth: EarthImpl | null }) => {
 
 /** The draw with its solid modes (opt-in keyboard: Escape, Enter, Delete, and G, R, S with X, Y, Z for the gizmo). */
 const ShapesProvider = ({ children }: { children?: ReactNode }) => {
-  const { modes, setSolidHeight } = useMemo(() => {
+  const { modes, setSolidHeight } = useInstance(() => {
     const solidModes = [new CircleMode(), new RectangleMode(), new PolygonMode(), new LineStringMode()]
     const setSolidHeight = (meters: number) => {
       for (const mode of solidModes) mode.heightMeters = meters > 0 ? meters : undefined

@@ -27,6 +27,7 @@ sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/overlay/sourceFeatureQueries.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/featureIndex.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/featureQueries.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/hooks.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/styleLayerEvents.ts'
 requires:

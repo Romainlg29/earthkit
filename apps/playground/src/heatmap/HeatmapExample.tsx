@@ -16,7 +16,8 @@ const sequence = (seed: number): (() => number) => {
 }
 
 /** Points in a Gaussian cloud. */
-const cloud = (centerLongitude: number, centerLatitude: number, count: number, spreadDegrees: number, seed: number): FeatureCollection => {
+const cloud = ({ center, count, spreadDegrees, seed }: { center: [number, number]; count: number; spreadDegrees: number; seed: number }): FeatureCollection => {
+  const [centerLongitude, centerLatitude] = center
   const random = sequence(seed)
   const features: Feature[] = []
 
@@ -37,8 +38,8 @@ const cloud = (centerLongitude: number, centerLatitude: number, count: number, s
 }
 
 // Mostly west of the edge: a tile drawing only its own points would cut the heat off along it.
-const quakes = cloud(HEATMAP_TILE_EDGE_LONGITUDE - 0.03, 35.3, 300, 0.035, 7)
-const sensors = cloud(139.05, 35.45, 40, 0.015, 11)
+const quakes = cloud({ center: [HEATMAP_TILE_EDGE_LONGITUDE - 0.03, 35.3], count: 300, spreadDegrees: 0.035, seed: 7 })
+const sensors = cloud({ center: [139.05, 35.45], count: 40, spreadDegrees: 0.015, seed: 11 })
 
 /**
  * `?heatmap` (with `?fixtures&map=vector`): two heatmap layers from GeoJSON points. Quakes in MapLibre's default ramp,

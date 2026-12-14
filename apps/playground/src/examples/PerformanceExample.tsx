@@ -3,10 +3,11 @@ import { Imagery, MapStyleSource, usePerformanceSample } from '@earthkit/globe/r
 import { CloudShadows, Clouds } from '@earthkit/clouds/react'
 import { useEffect, useMemo, useState } from 'react'
 
-import { SelectControl, SwitchControl } from './controls'
+import { SwitchControl } from './controls'
 import { rasterBasemapStyle } from './data'
 import { ExampleShell } from './ExampleShell'
-import { flyToPlace, type Place } from './places'
+import { type Place } from './places'
+import { PlaceSelect } from './PlaceSelect'
 
 const VIEWS: Place[] = [
   { name: 'Western Alps', view: { center: [7.1, 45.35, 0], distanceMeters: 260_000, headingDegrees: 15, pitchDegrees: -32 } },
@@ -81,6 +82,58 @@ const FrameRateChart = ({ history }: { history: number[] }) => {
   )
 }
 
+/** The frame rate and the worst gap of the latest sample. */
+const FrameRateHeadline = ({ sample }: { sample: PerformanceSample | null }) => (
+  <div className="mt-3 flex items-baseline gap-2">
+    <span className="font-mono text-[28px] leading-none font-semibold tracking-tight tabular-nums">
+      {sample === null ? '–' : sample.framesPerSecond.toFixed(0)}
+    </span>
+    <span className="text-muted-foreground">fps</span>
+    <span className="ml-auto font-mono text-[12px] text-muted-foreground tabular-nums">
+      {sample === null ? '' : `worst gap ${milliseconds(sample.frameIntervalMillisecondsWorst)}`}
+    </span>
+  </div>
+)
+
+/** The statistics of the latest sample that are times. */
+const TimingStatistics = ({ sample }: { sample: PerformanceSample | null }) => (
+  <>
+    <Statistic label="Frame interval" value={milliseconds(sample?.frameIntervalMillisecondsAverage ?? null)} />
+    <Statistic label="GPU frame" value={milliseconds(sample?.gpuFrameMilliseconds ?? null)} />
+    <Statistic label="CPU frame" value={milliseconds(sample?.cpuFrameMillisecondsAverage ?? null)} />
+    <Statistic label="CPU worst" value={milliseconds(sample?.cpuFrameMillisecondsWorst ?? null)} />
+  </>
+)
+
+/** The statistics of the latest sample that are counts and sizes. */
+const CountStatistics = ({ sample }: { sample: PerformanceSample | null }) => (
+  <>
+    <Statistic label="Draw calls" value={sample === null ? '–' : thousands(sample.drawCalls)} />
+    <Statistic label="Triangles" value={sample === null ? '–' : thousands(sample.triangles)} />
+    <Statistic label="GPU memory" value={megabytes(sample?.gpuMemoryBytes ?? null)} />
+    <Statistic label="JS heap" value={megabytes(sample?.javascriptHeapBytes ?? null)} />
+    <Statistic label="Textures" value={sample === null ? '–' : String(sample.textures)} />
+    <Statistic label="Long tasks" value={sample === null ? '–' : String(sample.longTasks)} />
+  </>
+)
+
+/** The other statistics of the latest sample. */
+const SampleStatistics = ({ sample }: { sample: PerformanceSample | null }) => (
+  <div className="mt-3 grid grid-cols-2 gap-1.5">
+    <TimingStatistics sample={sample} />
+    <CountStatistics sample={sample} />
+  </div>
+)
+
+/** The frame rate, its chart and the other statistics of the latest sample. */
+const SampleReadout = ({ sample, history }: { sample: PerformanceSample | null; history: number[] }) => (
+  <>
+    <FrameRateHeadline sample={sample} />
+    <FrameRateChart history={history} />
+    <SampleStatistics sample={sample} />
+  </>
+)
+
 /**
  * `?example=performance`: `usePerformanceSample()` from `@earthkit/globe/react` drives a panel of the app's own (frame
  * rate, frame times, GPU time, draw calls, memory), with a chart of the frame rate. Turn the clouds off or fly low to
@@ -88,7 +141,6 @@ const FrameRateChart = ({ history }: { history: number[] }) => {
  */
 export const PerformanceExample = () => {
   const [earth, setEarth] = useState<EarthImpl | null>(null)
-  const [view, setView] = useState(VIEWS[0]!)
   const [clouds, setClouds] = useState(true)
   const [sample, setSample] = useState<PerformanceSample | null>(null)
   const [history, setHistory] = useState<number[]>([])
@@ -116,39 +168,8 @@ export const PerformanceExample = () => {
       gpuTimings
       panel={
         <>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="font-mono text-[28px] leading-none font-semibold tracking-tight tabular-nums">
-              {sample === null ? '–' : sample.framesPerSecond.toFixed(0)}
-            </span>
-            <span className="text-muted-foreground">fps</span>
-            <span className="ml-auto font-mono text-[12px] text-muted-foreground tabular-nums">
-              {sample === null ? '' : `worst gap ${milliseconds(sample.frameIntervalMillisecondsWorst)}`}
-            </span>
-          </div>
-          <FrameRateChart history={history} />
-          <div className="mt-3 grid grid-cols-2 gap-1.5">
-            <Statistic label="Frame interval" value={milliseconds(sample?.frameIntervalMillisecondsAverage ?? null)} />
-            <Statistic label="GPU frame" value={milliseconds(sample?.gpuFrameMilliseconds ?? null)} />
-            <Statistic label="CPU frame" value={milliseconds(sample?.cpuFrameMillisecondsAverage ?? null)} />
-            <Statistic label="CPU worst" value={milliseconds(sample?.cpuFrameMillisecondsWorst ?? null)} />
-            <Statistic label="Draw calls" value={sample === null ? '–' : thousands(sample.drawCalls)} />
-            <Statistic label="Triangles" value={sample === null ? '–' : thousands(sample.triangles)} />
-            <Statistic label="GPU memory" value={megabytes(sample?.gpuMemoryBytes ?? null)} />
-            <Statistic label="JS heap" value={megabytes(sample?.javascriptHeapBytes ?? null)} />
-            <Statistic label="Textures" value={sample === null ? '–' : String(sample.textures)} />
-            <Statistic label="Long tasks" value={sample === null ? '–' : String(sample.longTasks)} />
-          </div>
-          <SelectControl
-            label="View"
-            value={view.name}
-            options={VIEWS.map(place => ({ value: place.name, label: place.name }))}
-            onValueChange={name => {
-              const place = VIEWS.find(candidate => candidate.name === name)!
-
-              setView(place)
-              flyToPlace(earth, place)
-            }}
-          />
+          <SampleReadout sample={sample} history={history} />
+          <PlaceSelect label="View" places={VIEWS} earth={earth} />
           <SwitchControl label="Clouds" checked={clouds} onCheckedChange={setClouds} />
         </>
       }

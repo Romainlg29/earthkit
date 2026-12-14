@@ -1,16 +1,6 @@
-// Which browser checks to run. By default, only those a change can reach: a check is skipped when no line it ran
-// (in the browser, in its workers, in run.mjs and in its assertions) has changed since it last passed.
-//
-//   node apps/playground/tests/run.mjs                    the checks a change can reach
-//   node apps/playground/tests/run.mjs --list             … printed with the reason, nothing run
-//   node apps/playground/tests/run.mjs labels             an area (a group name expands to its members)
-//   node apps/playground/tests/run.mjs labels/webgl2      one check; `run.mjs --list --all` prints every id
-//   node apps/playground/tests/run.mjs --all              every check
-//
-// Records: tests/check-coverage.json.gz (committed, refreshed with `assert-results.mjs --save-baseline`) and
-// test-results/check-coverage.json (this clone's passing runs, newer). run.mjs writes test-results/pending-coverage.json;
-// assert-results.mjs moves the checks that passed into the local record and drops those that failed, so a failed
-// check runs again.
+// Which browser checks run: only those a change can reach, a check being skipped when no line it ran has changed since
+// it last passed. Options (`--list`, `--all`, area or check ids), records and the selection rules: AGENTS.md, "Checks".
+// Records: tests/check-coverage.json.gz (committed baseline) and test-results/ (this clone's newer passes).
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -51,17 +41,17 @@ const git = (...args) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8'
 /** Environment files tracked or new (not ignored), with their content hashes. */
 export const environmentHashes = () => {
   const files = git('ls-files', '--cached', '--others', '--exclude-standard', '--', ...ENVIRONMENT_PATHS).split('\n')
-  const hashes = {}
+  const hashes = new Map()
 
   for (const file of files) {
     if (file === '' || !ENVIRONMENT.some(([pattern]) => pattern.test(file))) continue
 
     const absolute = path.join(ROOT, file)
 
-    if (existsSync(absolute)) hashes[file] = contentHash(readFileSync(absolute))
+    if (existsSync(absolute)) hashes.set(file, contentHash(readFileSync(absolute)))
   }
 
-  return hashes
+  return Object.fromEntries(hashes)
 }
 
 // ── Records ────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -115,17 +105,17 @@ export const readRecords = ({ passingOnly = false } = {}) => {
  * fingerprint of each version goes to `fingerprints`.
  */
 export const checkRecord = (results, linesByFile, environment, fingerprints) => {
-  const files = {}
+  const files = new Map()
 
-  for (const [file, lines] of [...linesByFile].sort(([a], [b]) => a.localeCompare(b))) {
+  for (const [file, lines] of [...linesByFile].sort(([left], [right]) => left.localeCompare(right))) {
     const content = readFileSync(path.join(ROOT, file), 'utf8')
     const hash = contentHash(content)
 
     fingerprints[hash] ??= fingerprint(content)
-    files[file] = `${hash}:${formatRanges(lines)}`
+    files.set(file, `${hash}:${formatRanges(lines)}`)
   }
 
-  const record = { results, files, environment }
+  const record = { results, files: Object.fromEntries(files), environment }
 
   if (linesByFile.incomplete !== undefined) record.alwaysRun = linesByFile.incomplete
 
@@ -186,101 +176,101 @@ const linesReached = (recordedFingerprint, currentFingerprint, scratch) => {
   return reached
 }
 
+/** The hash of a file as it is now, or null when it is gone; its fingerprint is kept for the line diff. */
+const currentHash = (context, file) => {
+  if (!context.hashes.has(file)) {
+    const absolute = path.join(ROOT, file)
+    const content = existsSync(absolute) ? readFileSync(absolute, 'utf8') : null
+
+    context.hashes.set(file, content === null ? null : contentHash(content))
+    if (content !== null) context.fingerprints.set(file, fingerprint(content))
+  }
+
+  return context.hashes.get(file)
+}
+
+/** The environment file that changed in a way that concerns the check's area, if any. */
+const environmentChangeFor = (id, record, environmentNow) =>
+  Object.keys({ ...record.environment, ...environmentNow }).find(file => {
+    if (record.environment[file] === environmentNow[file]) return false
+
+    const areas = ENVIRONMENT.find(([pattern]) => pattern.test(file))?.[1]
+
+    return areas === null || areas === undefined || areas.includes(areaOf(id))
+  })
+
+/** Why a recorded file's changes reach the check, or null when it is unchanged or the change is not one it ran. */
+const fileChangeReason = (context, records, file, text) => {
+  const separator = text.indexOf(':')
+  const hash = text.slice(0, separator)
+  const now = currentHash(context, file)
+
+  if (now === hash) return null
+
+  if (now === null) return `${file} is gone`
+
+  const ran = parseRanges(text.slice(separator + 1))
+
+  if (ran === '*') return `${file} changed`
+
+  const recorded = records.fingerprints[hash]
+
+  if (recorded === undefined) return `${file} changed (no fingerprint recorded)`
+
+  const key = `${hash} ${file}`
+
+  if (!context.reached.has(key)) context.reached.set(key, linesReached(recorded, context.fingerprints.get(file), context.scratch))
+
+  const line = [...context.reached.get(key)].sort((left, right) => left - right).find(candidate => ran.has(candidate))
+
+  return line === undefined ? null : `${file} changed around line ${line}, which it ran`
+}
+
+/** The first reason one check must run, or null when it can be skipped. */
+const reasonToRun = (context, records, id) => {
+  const record = records.checks[id]
+
+  if (record === undefined) return 'never passed here (no coverage record)'
+
+  if (record.failed) return 'failed last time'
+
+  if (record.alwaysRun !== undefined) return `its coverage is incomplete: ${record.alwaysRun}`
+
+  const environmentChange = environmentChangeFor(id, record, context.environmentNow)
+
+  if (environmentChange !== undefined) return `${environmentChange} changed`
+
+  for (const [file, text] of Object.entries(record.files)) {
+    const reason = fileChangeReason(context, records, file, text)
+
+    if (reason !== null) return reason
+  }
+
+  return null
+}
+
 /**
  * Why each check must run, or nothing when it can be skipped: never recorded, an environment file changed, a file
  * it ran is gone, or a changed line is one it ran.
  */
 export const reasonsToRun = (ids, records = readRecords()) => {
-  const scratch = mkdtempSync(path.join(tmpdir(), 'browser-checks-'))
-  const currentHashes = new Map()
-  const currentFingerprints = new Map()
-  const reachedCache = new Map()
-  const environmentNow = environmentHashes()
-  const current = file => {
-    if (!currentHashes.has(file)) {
-      const absolute = path.join(ROOT, file)
-      const content = existsSync(absolute) ? readFileSync(absolute, 'utf8') : null
-
-      currentHashes.set(file, content === null ? null : contentHash(content))
-      if (content !== null) currentFingerprints.set(file, fingerprint(content))
-    }
-
-    return currentHashes.get(file)
+  const context = {
+    scratch: mkdtempSync(path.join(tmpdir(), 'browser-checks-')),
+    hashes: new Map(),
+    fingerprints: new Map(),
+    reached: new Map(),
+    environmentNow: environmentHashes(),
   }
   const reasons = new Map()
 
   try {
     for (const id of ids) {
-      const record = records.checks[id]
+      const reason = reasonToRun(context, records, id)
 
-      if (record === undefined) {
-        reasons.set(id, 'never passed here (no coverage record)')
-        continue
-      }
-
-      if (record.failed) {
-        reasons.set(id, 'failed last time')
-        continue
-      }
-
-      if (record.alwaysRun !== undefined) {
-        reasons.set(id, `its coverage is incomplete: ${record.alwaysRun}`)
-        continue
-      }
-
-      const environmentChange = Object.keys({ ...record.environment, ...environmentNow }).find(file => {
-        if (record.environment[file] === environmentNow[file]) return false
-
-        const areas = ENVIRONMENT.find(([pattern]) => pattern.test(file))?.[1]
-
-        return areas === null || areas === undefined || areas.includes(areaOf(id))
-      })
-
-      if (environmentChange !== undefined) {
-        reasons.set(id, `${environmentChange} changed`)
-        continue
-      }
-
-      for (const [file, text] of Object.entries(record.files)) {
-        const separator = text.indexOf(':')
-        const hash = text.slice(0, separator)
-        const now = current(file)
-
-        if (now === hash) continue
-
-        if (now === null) {
-          reasons.set(id, `${file} is gone`)
-          break
-        }
-
-        const ran = parseRanges(text.slice(separator + 1))
-
-        if (ran === '*') {
-          reasons.set(id, `${file} changed`)
-          break
-        }
-
-        const recorded = records.fingerprints[hash]
-
-        if (recorded === undefined) {
-          reasons.set(id, `${file} changed (no fingerprint recorded)`)
-          break
-        }
-
-        const key = `${hash} ${file}`
-
-        if (!reachedCache.has(key)) reachedCache.set(key, linesReached(recorded, currentFingerprints.get(file), scratch))
-
-        const line = [...reachedCache.get(key)].sort((a, b) => a - b).find(line => ran.has(line))
-
-        if (line !== undefined) {
-          reasons.set(id, `${file} changed around line ${line}, which it ran`)
-          break
-        }
-      }
+      if (reason !== null) reasons.set(id, reason)
     }
   } finally {
-    rmSync(scratch, { recursive: true, force: true })
+    rmSync(context.scratch, { recursive: true, force: true })
   }
 
   return reasons

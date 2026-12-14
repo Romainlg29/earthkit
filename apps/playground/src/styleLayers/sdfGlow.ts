@@ -1,7 +1,6 @@
-// An example plugin for the geometry tier of custom style layer types: `sdf-glow`, a soft halo around lines and
-// points, exact at any region resolution. The worker module (sdfGlowWorker.js) emits one quad per segment; the
-// material computes the distance to the segment (the capsule SDF). Quads draw into an offscreen target with
-// maximum blending, so joins and overlaps never double up, and the target is composited once per region.
+// An example plugin for the geometry tier of custom style layer types: `sdf-glow`, a soft halo around lines and points.
+// The worker (sdfGlowWorker.js) emits one quad per segment, the material computes the capsule SDF, and quads draw with
+// maximum blending into an offscreen target composited once per region.
 import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe/plugin'
 import { attribute, clamp, dot, float, length, max, smoothstep, vec4 } from 'three/tsl'
 import { MeshBasicNodeMaterial } from 'three/webgpu'
@@ -31,8 +30,8 @@ export const sdfGlow = ({ workerModuleUrl = new URL('./sdfGlowWorker.js', import
           const start = attribute<'vec2'>('segmentStart', 'vec2')
           const along = attribute<'vec2'>('segmentEnd', 'vec2').sub(start)
           const offset = tile.position.sub(start)
-          const t = clamp(dot(offset, along).div(max(dot(along, along), 1e-6)), 0, 1)
-          const distancePixels = length(offset.sub(along.mul(t))).mul(tile.pixelsPerTileUnit)
+          const fraction = clamp(dot(offset, along).div(max(dot(along, along), 1e-6)), 0, 1)
+          const distancePixels = length(offset.sub(along.mul(fraction))).mul(tile.pixelsPerTileUnit)
           const radiusPixels = max(paint.number('sdf-glow-radius-pixels'), 1e-3)
           const strength = float(1)
             .sub(smoothstep(0, radiusPixels, distancePixels))

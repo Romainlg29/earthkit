@@ -211,7 +211,7 @@ const ExampleLink = memo(({ entry, active }: { entry: CatalogEntry; active: bool
       )}
     >
       <span className="truncate">{entry.title}</span>
-      {entry.hint ? <span className="ml-auto font-mono text-[10.5px] text-muted-foreground/70">{entry.hint}</span> : null}
+      {(entry.hint ?? '') !== '' ? <span className="ml-auto font-mono text-[10.5px] text-muted-foreground/70">{entry.hint}</span> : null}
     </a>
   )
 })
