@@ -70,7 +70,10 @@ const nearest: WeightedTriangle = { index0: 0, index1: 0, index2: 0, weight0: 0,
  * @hot
  */
 export const sampleTerrainHeight = (visibleTiles: Iterable<unknown>, longitudeRadians: number, latitudeRadians: number, exaggeration = 1): number | null => {
-  const best = findDeepestTile(visibleTiles, longitudeRadians, latitudeRadians)
+  query.longitude = longitudeRadians
+  query.latitude = latitudeRadians
+  query.exaggeration = exaggeration
+  const best = findDeepestTile(visibleTiles)
 
   if (best === null) return null
 
@@ -78,19 +81,16 @@ export const sampleTerrainHeight = (visibleTiles: Iterable<unknown>, longitudeRa
 
   if (mesh === null) return null
 
-  query.longitude = longitudeRadians
-  query.latitude = latitudeRadians
-  query.exaggeration = exaggeration
-
   return sampleMesh(mesh, best.boundingVolume!.region!)
 }
 
 /**
- * The smallest visible tile with a scene that covers the point: the deepest (tiles fading out keep their parent visible).
+ * The smallest visible tile with a scene that covers `query`: the deepest (tiles fading out keep their parent visible).
  *
  * @hot
  */
-const findDeepestTile = (visibleTiles: Iterable<unknown>, longitudeRadians: number, latitudeRadians: number): TerrainTile | null => {
+const findDeepestTile = (visibleTiles: Iterable<unknown>): TerrainTile | null => {
+  const { longitude: longitudeRadians, latitude: latitudeRadians } = query
   let best: TerrainTile | null = null
   let bestArea = Infinity
 
@@ -213,11 +213,7 @@ const weighTriangle = (index: BufferAttribute, grid: TriangleGrid, first: number
   return true
 }
 
-/**
- * Copies a weighted triangle.
- *
- * @hot
- */
+/** @hot */
 const copyTriangle = (source: WeightedTriangle, target: WeightedTriangle): void => {
   target.index0 = source.index0
   target.index1 = source.index1

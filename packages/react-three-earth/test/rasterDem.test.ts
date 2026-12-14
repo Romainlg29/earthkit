@@ -311,3 +311,17 @@ describe('runDemTask', () => {
     expect(sea.rasterWidth).toBe(16)
   })
 })
+
+describe('RasterDemTerrainPlugin outside a page', () => {
+  it('asks for an absolute URL when given a relative one', async () => {
+    const plugin = new RasterDemTerrainPlugin({
+      url: 'dem/{z}/{x}/{y}.png',
+      factors: demUnpackFactors({ encoding: 'terrarium' }),
+      createWorker: null,
+      decodeImage: terrariumDecoder(0),
+    })
+
+    plugin.init(fakeTiles() as never)
+    await expect(plugin.loadRootTileset()).rejects.toThrow(/RasterDemSource: the URL dem\/\{z\}\/\{x\}\/\{y\}\.png is relative .*pass an absolute URL/)
+  })
+})

@@ -535,7 +535,14 @@ const pageUrl = (): string | undefined => {
   return typeof location === 'undefined' ? undefined : location.href
 }
 
-/** Resolves a URL or template against a base, keeping `{z}`-style placeholders (`new URL` would percent-encode them). */
+/**
+ * Resolves a URL or template against a base, keeping `{z}`-style placeholders (`new URL` would percent-encode them).
+ * Without a base (outside a page) a relative URL cannot be resolved: it throws, naming the fix.
+ */
 const absolute = (url: string, base: string | undefined): string => {
+  if (base === undefined && !URL.canParse(url)) {
+    throw new Error(`RasterDemSource: the URL ${url} is relative and there is no page to resolve it against; pass an absolute URL.`)
+  }
+
   return new URL(url.replaceAll('{', '__open__').replaceAll('}', '__close__'), base).href.replaceAll('__open__', '{').replaceAll('__close__', '}')
 }

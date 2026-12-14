@@ -76,7 +76,7 @@ export interface AerialPerspectiveNodeOptions {
 }
 
 /** What the pass's shading reads, made once in `setup`. */
-interface AerialPerspectivePass {
+export interface AerialPerspectivePass {
   model: AtmosphereModel
   textures: AtmosphereTextures
   sunDirection: Node<'vec3'>
@@ -91,7 +91,7 @@ interface AerialPerspectivePass {
 }
 
 /** The pixel being shaded: its ray, depth and sun disk, the light shafts' share, and the result being built. */
-interface AerialPerspectivePixel {
+export interface AerialPerspectivePixel {
   depth: Node<'float'>
   viewDirection: Node<'vec3'>
   worldDirection: Node<'vec3'>
@@ -104,7 +104,7 @@ interface AerialPerspectivePixel {
 }
 
 /** A ray through the height fog: from the camera, along a world direction, over a distance. */
-interface FoggedRay {
+export interface FoggedRay {
   cameraNodes: AtmosphereCameraNodes
   worldDirection: Node<'vec3'>
   distanceKilometers: Node<'float'>

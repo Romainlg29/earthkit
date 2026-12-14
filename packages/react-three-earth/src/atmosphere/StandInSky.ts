@@ -123,10 +123,18 @@ export class StandInSky {
 
   constructor(parameters: AtmosphereParameters) {
     this.parameters = parameters
-    this.tables = new StandInSkyTables(parameters)
+    this.tables = this.createTables(parameters)
     this.texture = createTexture(this.texels, 'StandInSky')
     this.groundTexture = createTexture(this.groundTexels, 'StandInSkyGround')
     this.updateHaze()
+  }
+
+  /**
+   * Makes the CPU tables of the fills, from the constructor: override it to return a `StandInSkyTables` subclass. It runs
+   * before the subclass's own fields are set, so it must not read them.
+   */
+  protected createTables(parameters: AtmosphereParameters): StandInSkyTables {
+    return new StandInSkyTables(parameters)
   }
 
   /**
@@ -232,7 +240,11 @@ export class StandInSky {
     return Math.min(Math.max(up.dot(sunDirection), -1), 1)
   }
 
-  /** Fills the sky texture as seen from `radiusMeters` with the sun at `sunZenithCosine`. */
+  /**
+   * Fills the sky texture as seen from `radiusMeters` with the sun at `sunZenithCosine`.
+   *
+   * @hot
+   */
   protected fill(radiusMeters: number, sunZenithCosine: number): void {
     const parameters = this.parameters
     const tables = this.tables

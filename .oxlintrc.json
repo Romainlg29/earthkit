@@ -400,6 +400,7 @@
         "packages/react-three-earth/src/atmosphere/ephemeris.ts",
         "packages/react-three-earth/src/atmosphere/refraction.ts",
         "packages/react-three-earth/src/atmosphere/skyRadiance.ts",
+        "packages/react-three-earth/src/atmosphere/standInSkyTables.ts",
         "packages/react-three-earth/src/atmosphere/standardAtmosphere.ts",
         "packages/react-three-earth/src/core/EarthRenderPipeline.ts",
         "packages/react-three-earth/src/core/TranslucentPass.ts",

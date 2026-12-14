@@ -35,7 +35,7 @@ const throwIfAborted = (signal: AbortSignal | undefined): void => {
 }
 
 /** A paced generation in progress (`AtmosphereTextures.runPaced`). */
-interface PacedRun {
+export interface PacedRun {
   renderer: Renderer
   units: WorkUnit[]
   weights: number[]
@@ -63,7 +63,7 @@ const observeBatch = (run: PacedRun, batch: WorkUnit[], waitedMilliseconds: numb
 }
 
 /** What `AtmosphereTextures.prepareUnits` loads or generates from. */
-interface UnitRequest {
+export interface UnitRequest {
   cache: AtmosphereTextureCache | null
   cacheKey: string | null
   scatteringType: TextureDataType
@@ -74,7 +74,7 @@ interface UnitRequest {
 }
 
 /** The units that fill the textures, and where their data came from. */
-interface PreparedUnits {
+export interface PreparedUnits {
   units: WorkUnit[]
   loadedFromCache: boolean
   /** The precomputed file's data when it was uploaded, else null. */
@@ -82,7 +82,7 @@ interface PreparedUnits {
 }
 
 /** What `AtmosphereTextures.storeAfterGenerating` stores, and where. */
-interface StoreRequest {
+export interface StoreRequest {
   cache: AtmosphereTextureCache | null
   cacheKey: string | null
   source: PreparedUnits

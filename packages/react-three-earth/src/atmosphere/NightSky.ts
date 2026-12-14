@@ -291,7 +291,7 @@ export class NightSky {
       const width = image?.width ?? 0
       const height = image?.height ?? 0
 
-      if (width === 0 || height === 0) return 0
+      if (!(width > 0 && height > 0)) return 0
 
       const texelSolidAngle = (2 * Math.PI * Math.PI) / (width * height)
 

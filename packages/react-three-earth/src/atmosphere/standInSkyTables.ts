@@ -3,8 +3,9 @@ import { DataUtils } from 'three'
 import { getMieDensity, getOzoneDensity, getRayleighDensity } from './air.js'
 import type { AtmosphereParameters } from './AtmosphereParameters.js'
 
-/** Texels of the sky texture: azimuth from the sun (0 to π) by zenith angle (denser near the horizon). */
+/** Texels of the sky texture across the azimuth from the sun, 0 to π. */
 export const AZIMUTH_TEXELS = 24
+/** Texels of the sky texture across the zenith angle, denser near the horizon. */
 export const ZENITH_TEXELS = 48
 /** Samples along each view ray of the sky texture. */
 const VIEW_SAMPLES = 32
@@ -49,7 +50,7 @@ export interface StandInSkyTexels {
 }
 
 /** One texel's view-sun angle and phase functions, for `StandInSkyTables.scatterAlongRow`. */
-interface ColumnPhase {
+export interface StandInSkyColumn {
   radialSun: number
   viewSunCosine: number
   rayleighPhase: number
@@ -58,9 +59,32 @@ interface ColumnPhase {
 
 /**
  * The CPU tables and single-scattering integral of `StandInSky`: the air's densities per altitude, the transmittance to
- * the top of the atmosphere, and the texels of one fill, row by row.
+ * the top of the atmosphere, and the texels of one fill, row by row. A `StandInSky` subclass can return its own subclass
+ * from `StandInSky.createTables` to change them.
  *
- * @internal
+ * @example
+ * ```ts
+ * import { AtmosphereParameters, StandInSky, StandInSkyTables } from '@earthkit/globe/atmosphere'
+ *
+ * // Tables whose air holds no ozone, for a stand-in sky of another planet.
+ * class OzoneFreeTables extends StandInSkyTables {
+ *   override tabulateDensities(): Float32Array {
+ *     const densities = super.tabulateDensities()
+ *
+ *     for (let index = 2; index < densities.length; index += 3) densities[index] = 0
+ *
+ *     return densities
+ *   }
+ * }
+ *
+ * class OzoneFreeStandInSky extends StandInSky {
+ *   protected override createTables(parameters: AtmosphereParameters): StandInSkyTables {
+ *     return new OzoneFreeTables(parameters)
+ *   }
+ * }
+ *
+ * new OzoneFreeStandInSky(AtmosphereParameters.create()).dispose()
+ * ```
  */
 export class StandInSkyTables {
   readonly parameters: AtmosphereParameters
@@ -86,12 +110,14 @@ export class StandInSkyTables {
   }
 
   readonly sunTransmittance = new Float32Array(3)
-  protected readonly scattered = new Float32Array(3)
+  /** The result of `scatterAlongRow`, rgb, overwritten by each call. */
+  readonly scattered = new Float32Array(3)
   /** The sunlit ground of the current texel, rgb (`computeGroundLight`). */
   protected readonly groundLight = new Float64Array(3)
   /** Optical lengths along one ray of the transmittance table (`integrateOpticalLengths`). */
   protected readonly opticalLengths = new Float64Array(3)
-  protected readonly column: ColumnPhase = { radialSun: 0, viewSunCosine: 0, rayleighPhase: 0, miePhase: 0 }
+  /** The current texel's view-sun angle and phase functions, which `scatterAlongRow` reads. */
+  readonly column: StandInSkyColumn = { radialSun: 0, viewSunCosine: 0, rayleighPhase: 0, miePhase: 0 }
 
   constructor(parameters: AtmosphereParameters) {
     this.parameters = parameters
@@ -293,7 +319,7 @@ export class StandInSkyTables {
    *
    * @hot
    */
-  protected scatterAlongRow(transmittances: Float32Array): Float32Array {
+  scatterAlongRow(transmittances: Float32Array): Float32Array {
     const { distance, radius, horizon, halfWidth: halfWidths, inverseRange, rowOffset, rowWeight, rayleigh, mie } = this.rowSamples
     const { radialSun, viewSunCosine, rayleighPhase, miePhase } = this.column
     let radianceR = 0
@@ -346,13 +372,13 @@ export class StandInSkyTables {
     return result
   }
 
-  protected densityOffset(altitudeMeters: number): number {
+  densityOffset(altitudeMeters: number): number {
     const last = this.densities!.length / 3 - 1
 
     return Math.min(Math.max(Math.round(altitudeMeters / DENSITY_STEP_METERS), 0), last) * 3
   }
 
-  protected tabulateDensities(): Float32Array {
+  tabulateDensities(): Float32Array {
     const parameters = this.parameters
     const count = Math.ceil((parameters.topRadiusMeters - parameters.bottomRadiusMeters) / DENSITY_STEP_METERS) + 1
     const densities = new Float32Array(count * 3)
@@ -403,7 +429,7 @@ export class StandInSkyTables {
     return step
   }
 
-  protected tabulateTransmittances(densities: Float32Array): Float32Array {
+  tabulateTransmittances(densities: Float32Array): Float32Array {
     const parameters = this.parameters
     const bottom = parameters.bottomRadiusMeters
     const top = parameters.topRadiusMeters

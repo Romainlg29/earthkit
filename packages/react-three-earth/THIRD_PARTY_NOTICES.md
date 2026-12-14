@@ -16,7 +16,8 @@ earthkit depends on, and in places adapts code from, the projects below.
 - Project: https://github.com/ebruneton/precomputed_atmospheric_scattering
 - License: BSD 3-Clause, Copyright (c) 2017 Eric Bruneton. All rights reserved.
 - `packages/react-three-earth/src/atmosphere/AtmosphereModel.ts`, `atmosphereTextureMapping.ts`, `skyRadiance.ts` and
-  `precompute.ts` port its `functions.glsl` to TSL.
+  `precompute.ts` port its `functions.glsl` to TSL; `precomputePasses.ts` follows its precomputation sequence
+  (`model.cc`, `Model::Precompute`).
 
 > Redistribution and use in source and binary forms, with or without modification, are permitted
 > provided that the following conditions are met: 1. Redistributions of source code must retain the

@@ -258,7 +258,8 @@ export class EarthTilesRenderer extends TilesRendererWithInternals {
   }
 
   /**
-   * Adds `flatBox`, seen by every camera, to `flatMeasure`.
+   * Measures one world copy of the tile (`flatBox`) from every camera: the largest errors and the smallest distances,
+   * in view and overall, kept in `flatMeasure` across the copies.
    *
    * @hot
    */

@@ -39,7 +39,7 @@ export const FOG_MAXIMUM_DEPTH_SCALE_HEIGHTS = 3
 const FOG_TOP_SCALE_HEIGHTS = 8
 
 /** The part of a ray inside the fog: where it starts, how long it is, and the height in scale heights along it. */
-interface FogSpan {
+export interface FogSpan {
   start: Node<'float'>
   length: Node<'float'>
   heightAt: (distance: Node<'float'>) => Node<'float'>

@@ -110,7 +110,7 @@ const writeFlatVertex = (flat: FlatPositions, index: number): void => {
   flat.flat[index * 3] = flatX
   flat.flat[index * 3 + 1] = flatY
   flat.flat[index * 3 + 2] = flatZ
-  growBox(flat, flatX, flatY, flatZ)
+  growBox(flat, index)
 }
 
 /**
@@ -150,11 +150,16 @@ const writeFlatSurface = ({ normal, trueElevation, earthToMesh, surface }: FlatP
 }
 
 /**
- * Grows the flat positions' box to hold a point.
+ * Grows `minimum` and `maximum` to hold the vertex's flat position, read back from `flat` (a float in a typed array, not
+ * a boxed argument).
  *
  * @hot
  */
-const growBox = ({ minimum, maximum }: FlatPositions, flatX: number, flatY: number, flatZ: number): void => {
+const growBox = ({ flat, minimum, maximum }: FlatPositions, index: number): void => {
+  const flatX = flat[index * 3]!
+  const flatY = flat[index * 3 + 1]!
+  const flatZ = flat[index * 3 + 2]!
+
   if (flatX < minimum[0]) minimum[0] = flatX
 
   if (flatX > maximum[0]) maximum[0] = flatX
