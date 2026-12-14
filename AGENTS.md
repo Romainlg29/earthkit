@@ -109,9 +109,10 @@ the rules above that a machine can check:
   `map`/`filter`/`reduce`/`forEach`, `Array.from`, `Object.keys`/`entries`, `new Vector3` and the other math types, template
   strings, string concatenation, `JSON.stringify` or `push`. Tag every per-frame function `@hot`.
 
-There is no allowlist: every file passes every rule. Fix a violation instead of disabling the rule; the one accepted
-exception is a signature or field name a third-party API dictates, with an inline `oxlint-disable-next-line` that names the
-API. Add a rule or change one with a fixture in `tools/oxlint-earthkit/test/fixtures` and its expected lines in
+No per-file allowlist: a rule that is on holds for every file, except the React wrappers' `exhaustive-deps` override that
+the component redesign removes. Fix a violation instead of disabling the rule. When a line cannot be fixed (a signature a
+third-party API dictates, a dependency list keyed on a value), disable that line only with `oxlint-disable-next-line` and
+the reason beside it. Add a rule or change one with a fixture in `tools/oxlint-earthkit/test/fixtures` and its expected lines in
 `test/rules.test.mjs` (`pnpm test:lint-plugin`).
 
 ### Review checklist for comments
