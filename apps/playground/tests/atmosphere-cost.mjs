@@ -1,19 +1,16 @@
-// Measures what the atmosphere costs on the GPU: the frame's GPU time with the atmosphere and without it, in a
-// few views, frame by frame from the renderer's timestamp queries. Prints JSON. Needs `pnpm dev` running.
-// Usage: node tests/atmosphere-cost.mjs [--live] [--frames=20]
-//   --live      real tiles instead of `?fixtures` (needs network access to the tile hosts)
-//   --frames    frames timed per view and setting, 20 by default
-//   --query     more playground parameters for both pages, e.g. --query=antialiasing=none&dithering=0
-// The atmosphere's share includes FXAA and the dithering, which the pipeline runs only with an atmosphere.
-// On SwiftShader (the default without BROWSER_CHECKS_GPU=1) the numbers show proportions, not a device's frame
-// times: run it with BROWSER_CHECKS_GPU=1 on a machine with a GPU for those.
+// The atmosphere's GPU cost: frame time with and without it in a few views, from the renderer's timestamp queries. Prints JSON.
+// Needs `pnpm dev` running: `node tests/atmosphere-cost.mjs [--live] [--frames=20] [--query=name=value&other=value]`.
+// SwiftShader (without BROWSER_CHECKS_GPU=1) shows proportions, not a device's frame times. The share includes FXAA and dithering.
 import { createRequire } from 'node:module'
 
 const { chromium } = createRequire(import.meta.url)('playwright')
 const BASE = process.env.PLAYGROUND_URL ?? 'http://localhost:5173'
 const gpu = process.env.BROWSER_CHECKS_GPU === '1'
+// `--live`: real tiles instead of `?fixtures` (needs network access to the tile hosts)
 const live = process.argv.includes('--live')
+// `--query`: more playground parameters for both pages, e.g. `--query=antialiasing=none&dithering=0`
 const extraQuery = process.argv.find(argument => argument.startsWith('--query='))?.slice('--query='.length) ?? ''
+// `--frames`: frames timed per view and setting
 const frames = Number(process.argv.find(argument => argument.startsWith('--frames='))?.split('=')[1] ?? 20)
 
 // `?camera=longitude,latitude,height,distance,heading,pitch`. The haze covers most pixels in the first two.
@@ -54,7 +51,10 @@ const measure = async (camera, atmosphere) => {
   )
   // Draw one frame at a time and read its GPU time (three returns the last resolved frame's).
   const times = await page.evaluate(async count => {
-    const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve))
+    const nextFrame = () =>
+      new Promise(resolve => {
+        requestAnimationFrame(resolve)
+      })
     const result = []
 
     for (let frame = 0; frame < count + 3; frame++) {
@@ -71,7 +71,7 @@ const measure = async (camera, atmosphere) => {
   }, frames)
 
   await page.close()
-  times.sort((a, b) => a - b)
+  times.sort((left, right) => left - right)
 
   return { gpuMillisecondsMedian: times.length === 0 ? null : times[(times.length - 1) >> 1], frames: times.length, errors }
 }

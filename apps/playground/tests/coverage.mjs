@@ -39,6 +39,34 @@ export const scriptPath = (url, origin) => {
 
 // ── Lines from block coverage ──────────────────────────────────────────────────────────────────────────────────────
 
+/** Whether the offset the stack is at ran, and in what kind of code (top level, a function that never ran). */
+const classifyOffset = (stack, topLevelRan) => {
+  const innermost = stack.at(-1)
+  const functionIndex = stack.findLastIndex(range => range.functionRange)
+  const topLevel = stack[functionIndex]?.topLevel === true
+  const inFunctionNeverCalled = functionIndex !== -1 && !topLevel && stack[functionIndex].count === 0
+
+  if (innermost === undefined) return { ran: false, topLevel }
+
+  if (!topLevelRan && inFunctionNeverCalled) return { ran: false, topLevel, inFunctionNeverCalled }
+
+  if (innermost.count > 0) return { ran: true, topLevel }
+
+  if (!topLevelRan) return { ran: false, topLevel }
+
+  // A block of the top level that did not run this time still counts
+  if (topLevel) return { ran: true, topLevel }
+
+  // A function Node never called inside one it did: a callback that runs in the browser (`page.evaluate(() => …)`)
+  if (stack[functionIndex].count === 0) {
+    const enclosing = stack.slice(0, functionIndex).some(range => range.functionRange && !range.topLevel && range.count > 0)
+
+    return { ran: enclosing, topLevel }
+  }
+
+  return { ran: false, topLevel }
+}
+
 /**
  * A sweep over a script's coverage ranges: `at(offset)`, called with offsets that never decrease, tells whether the
  * code there ran (the innermost range decides) and whether it is top-level code, outside every function. With
@@ -55,7 +83,7 @@ const coverageSweep = (functions, topLevelRan) => {
     )
   }
 
-  ranges.sort((a, b) => a.start - b.start || b.end - a.end)
+  ranges.sort((left, right) => left.start - right.start || right.end - left.end)
   const stack = []
   let next = 0
 
@@ -68,35 +96,35 @@ const coverageSweep = (functions, topLevelRan) => {
 
     while (stack.length > 0 && stack.at(-1).end <= offset) stack.pop()
 
-    const innermost = stack.at(-1)
-    const functionIndex = stack.findLastIndex(range => range.functionRange)
-    const topLevel = stack[functionIndex]?.topLevel === true
-    const inFunctionNeverCalled = functionIndex !== -1 && !topLevel && stack[functionIndex].count === 0
-
-    if (innermost === undefined) return { ran: false, topLevel }
-
-    if (!topLevelRan && inFunctionNeverCalled) return { ran: false, topLevel, inFunctionNeverCalled }
-
-    if (innermost.count > 0) return { ran: true, topLevel }
-
-    if (!topLevelRan) return { ran: false, topLevel }
-
-    // A block of the top level that did not run this time still counts
-    if (topLevel) return { ran: true, topLevel }
-
-    // A function Node never called inside one it did: a callback that runs in the browser (`page.evaluate(() => …)`)
-    if (stack[functionIndex].count === 0) {
-      const enclosing = stack.slice(0, functionIndex).some(range => range.functionRange && !range.topLevel && range.count > 0)
-
-      return { ran: enclosing, topLevel }
-    }
-
-    return { ran: false, topLevel }
+    return classifyOffset(stack, topLevelRan)
   }
 }
 
 const BASE64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
 const BASE64_VALUES = new Map([...BASE64].map((character, index) => [character, index]))
+
+/** The numbers of one source map segment (base64 variable-length quantities). */
+const decodeSegment = segment => {
+  const fields = []
+  let shift = 0,
+    value = 0
+
+  for (const character of segment) {
+    const digit = BASE64_VALUES.get(character)
+
+    value += (digit & 31) << shift
+
+    if (digit & 32) {
+      shift += 5
+    } else {
+      fields.push(value & 1 ? -(value >>> 1) : value >>> 1)
+      value = 0
+      shift = 0
+    }
+  }
+
+  return fields
+}
 
 /** Source map `mappings` as [generatedLine, generatedColumn, sourceIndex, originalLine] segments, all zero-based, in order. */
 // oxlint-disable-next-line func-style -- generators cannot be arrows
@@ -111,22 +139,7 @@ function* decodeMappings(mappings) {
     for (const segment of lineMappings.split(',')) {
       if (segment === '') continue
 
-      const fields = []
-      let shift = 0,
-        value = 0
-
-      for (const character of segment) {
-        const digit = BASE64_VALUES.get(character)
-
-        value += (digit & 31) << shift
-        if (digit & 32) {
-          shift += 5
-        } else {
-          fields.push(value & 1 ? -(value >>> 1) : value >>> 1)
-          value = 0
-          shift = 0
-        }
-      }
+      const fields = decodeSegment(segment)
 
       column += fields[0]
       if (fields.length >= 4) {
@@ -150,47 +163,41 @@ const lineStarts = source => {
 
 const INLINE_SOURCE_MAP = /\/\/# sourceMappingURL=data:application\/json;(?:charset=utf-8;)?base64,([A-Za-z0-9+/=]+)\s*$/
 
-/**
- * Original lines (one-based) a script ran, by repository path. A script without a source map (CSS, plain JS)
- * counts as run whole when it is not the Node script itself: `'*'`.
- */
-export const linesRan = (scriptCoverage, source, file, { topLevelRan = false, wholeWithoutMap = true, ranBeforeChecks = new Set() } = {}) => {
-  const at = coverageSweep(scriptCoverage.functions, topLevelRan)
+/** The lines of a script without a source map that ran, a function starting on a line counting for the line. */
+const plainScriptLines = (scriptCoverage, source, at, ranBeforeChecks) => {
   const starts = lineStarts(source)
-  const sourceMap = INLINE_SOURCE_MAP.exec(source)
+  // A top-level line where a function starts (a `['labels/webgl2', () => …]` entry, an expectation's `r => [`)
+  // belongs to that function: it ran when the function ran in this check, or before the first check.
+  const nestedFunctions = scriptCoverage.functions
+    .filter(coverage => !(coverage.functionName === '' && coverage.ranges[0]?.startOffset === 0))
+    .map(coverage => ({ start: coverage.ranges[0].startOffset, ran: coverage.ranges[0].count > 0 || ranBeforeChecks.has(coverage.ranges[0].startOffset) }))
+    .sort((left, right) => left.start - right.start)
+  let nextFunction = 0
+  const lines = new Set()
+
+  starts.forEach((start, index) => {
+    const end = starts[index + 1] ?? source.length
+    const startingHere = []
+
+    while (nextFunction < nestedFunctions.length && nestedFunctions[nextFunction].start < end) startingHere.push(nestedFunctions[nextFunction++])
+
+    const firstCharacter = source.slice(start, end).search(/\S/)
+
+    if (firstCharacter === -1) return
+
+    const { ran, topLevel } = at(start + firstCharacter)
+
+    if (startingHere.length > 0 ? startingHere.some(nested => nested.ran) || (ran && !topLevel) : ran) lines.add(index + 1)
+  })
+
+  return lines
+}
+
+/** The original lines a script with a source map ran, by repository path. */
+const mappedScriptLines = (sourceMapText, source, file, at) => {
+  const starts = lineStarts(source)
   const byFile = new Map()
-
-  if (sourceMap === null) {
-    if (wholeWithoutMap) return new Map([[file, '*']])
-
-    // A top-level line where a function starts (a `['labels/webgl2', () => …]` entry, an expectation's `r => [`)
-    // belongs to that function: it ran when the function ran in this check, or before the first check.
-    const nestedFunctions = scriptCoverage.functions
-      .filter(coverage => !(coverage.functionName === '' && coverage.ranges[0]?.startOffset === 0))
-      .map(coverage => ({ start: coverage.ranges[0].startOffset, ran: coverage.ranges[0].count > 0 || ranBeforeChecks.has(coverage.ranges[0].startOffset) }))
-      .sort((a, b) => a.start - b.start)
-    let nextFunction = 0
-    const lines = new Set()
-
-    starts.forEach((start, index) => {
-      const end = starts[index + 1] ?? source.length
-      const startingHere = []
-
-      while (nextFunction < nestedFunctions.length && nestedFunctions[nextFunction].start < end) startingHere.push(nestedFunctions[nextFunction++])
-
-      const firstCharacter = source.slice(start, end).search(/\S/)
-
-      if (firstCharacter === -1) return
-
-      const { ran, topLevel } = at(start + firstCharacter)
-
-      if (startingHere.length > 0 ? startingHere.some(nested => nested.ran) || (ran && !topLevel) : ran) lines.add(index + 1)
-    })
-
-    return new Map([[file, lines]])
-  }
-
-  const map = JSON.parse(Buffer.from(sourceMap[1], 'base64').toString('utf8'))
+  const map = JSON.parse(Buffer.from(sourceMapText, 'base64').toString('utf8'))
   const lineStates = new Map()
   const directory = path.dirname(path.join(ROOT, file))
   const sources = map.sources.map(source => {
@@ -222,6 +229,23 @@ export const linesRan = (scriptCoverage, source, file, { topLevelRan = false, wh
   return byFile
 }
 
+/**
+ * Original lines (one-based) a script ran, by repository path. A script without a source map (CSS, plain JS)
+ * counts as run whole when it is not the Node script itself: `'*'`.
+ */
+export const linesRan = (scriptCoverage, source, file, { topLevelRan = false, wholeWithoutMap = true, ranBeforeChecks = new Set() } = {}) => {
+  const at = coverageSweep(scriptCoverage.functions, topLevelRan)
+  const sourceMap = INLINE_SOURCE_MAP.exec(source)
+
+  if (sourceMap === null) {
+    if (wholeWithoutMap) return new Map([[file, '*']])
+
+    return new Map([[file, plainScriptLines(scriptCoverage, source, at, ranBeforeChecks)]])
+  }
+
+  return mappedScriptLines(sourceMap[1], source, file, at)
+}
+
 /** Merges per-file line sets into `into`; `'*'` (the whole file) wins. */
 export const mergeLines = (into, byFile) => {
   for (const [file, lines] of byFile) {
@@ -239,7 +263,7 @@ export const mergeLines = (into, byFile) => {
 export const formatRanges = lines => {
   if (lines === '*') return '*'
 
-  const sorted = [...lines].sort((a, b) => a - b)
+  const sorted = [...lines].sort((left, right) => left - right)
   const parts = []
 
   for (let index = 0; index < sorted.length; index++) {
@@ -545,7 +569,7 @@ export class CoverageRecorder {
   }
 
   /** The code Vite served for a URL: the same transform the browser ran. */
-  async source(url) {
+  source(url) {
     if (!this.sources.has(url)) {
       this.sources.set(
         url,
