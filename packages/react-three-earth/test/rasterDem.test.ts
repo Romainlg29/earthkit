@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { RasterDemSource } from '../src/core/sources.js'
 import { DemMeshBuilder } from '../src/tiles/dem/DemMeshBuilder.js'
-import type { DemImageDecoder } from '../src/tiles/dem/demMessages.js'
+import { runDemTask, type DemImageDecoder } from '../src/tiles/dem/demTasks.js'
 import { RasterDemTerrainPlugin } from '../src/tiles/RasterDemTerrainPlugin.js'
 import { demUnpackFactors } from '../src/vector/raster/rasterTiles.js'
 import { WEB_MERCATOR_MAX_LATITUDE_RADIANS } from '../src/view/webMercator.js'
@@ -255,12 +255,59 @@ describe('DemMeshBuilder', () => {
     const result = builder.build(new ArrayBuffer(8), { kind: 'tile', x: 0, y: 0, z: 1, subview: [0, 0, 1, 1], segments: 2, skirtLengthMeters: 1 })
 
     worker.onerror!({ message: 'failed to load' })
-    expect((await result).surface.maximumHeightMeters).toBeCloseTo(42, 3)
+    expect((await result).maximumHeightMeters).toBeCloseTo(42, 3)
     expect(worker.terminate).toHaveBeenCalled()
     expect(warn).toHaveBeenCalledWith(expect.stringMatching(/main thread/))
     // Later tiles skip the worker.
     await builder.build(new ArrayBuffer(8), { kind: 'tile', x: 0, y: 0, z: 1, subview: [0, 0, 1, 1], segments: 2, skirtLengthMeters: 1 })
     expect(worker.postMessage).toHaveBeenCalledOnce()
     warn.mockRestore()
+  })
+})
+
+describe('runDemTask', () => {
+  it('keeps each tile its own raster while another tile builds during its seafloor decode', async () => {
+    let releaseSeafloor = (): void => {}
+    let seafloorRequested = (): void => {}
+    const seafloorDecoded = new Promise<void>(resolve => {
+      releaseSeafloor = resolve
+    })
+    const seafloorWaiting = new Promise<void>(resolve => {
+      seafloorRequested = resolve
+    })
+    // Bytes starting with 1 hold a seafloor 30 m down, decoded once released; others the sea filled with sea level.
+    const decodeWithSeafloor: DemImageDecoder = async bytes => {
+      if (new Uint8Array(bytes)[0] !== 1) return terrariumDecoder(0, 16)(bytes)
+
+      seafloorRequested()
+      await seafloorDecoded
+
+      return terrariumDecoder(-30, 16)(bytes)
+    }
+    const factors = demUnpackFactors({ encoding: 'terrarium' })
+    const seaTile = runDemTask(
+      {
+        bytes: new Uint8Array([0]).buffer,
+        seafloorBytes: new Uint8Array([1]).buffer,
+        factors,
+        task: { kind: 'tile', x: 0, y: 0, z: 2, subview: [0, 0, 1, 1], segments: 2, skirtLengthMeters: 1, floorHeightMeters: 0, seafloorSubview: [0, 0, 1, 1] },
+      },
+      decodeWithSeafloor,
+    )
+
+    // The hill tile is built while the sea tile waits for its seafloor.
+    await seafloorWaiting
+    const hillTile = await runDemTask(
+      { bytes: new ArrayBuffer(8), factors, task: { kind: 'tile', x: 1, y: 1, z: 2, subview: [0, 0, 1, 1], segments: 2, skirtLengthMeters: 1 } },
+      terrariumDecoder(500, 16),
+    )
+
+    releaseSeafloor()
+    const sea = await seaTile
+
+    expect(hillTile.maximumHeightMeters).toBeCloseTo(500, 3)
+    expect(Math.min(...sea.elevations!)).toBeCloseTo(-30, 3)
+    expect(sea.maximumHeightMeters).toBeCloseTo(0, 3)
+    expect(sea.rasterWidth).toBe(16)
   })
 })

@@ -1,5 +1,5 @@
 // The terrain worker: decodes raster-dem tiles and builds their meshes off the main thread.
-import { answerDemTask, type DemTaskRequest, type DemTaskResponse } from './demMessages.js'
+import { answerDemTask, type DemTaskRequest, type DemTaskResponse } from './demTasks.js'
 
 const scope = self as unknown as {
   onmessage: ((event: MessageEvent<DemTaskRequest>) => void) | null
@@ -11,5 +11,5 @@ const post = (message: DemTaskResponse, transfer?: Transferable[]): void => {
 }
 
 scope.onmessage = ({ data }) => {
-  answerDemTask(data, post)
+  void answerDemTask(data, post)
 }

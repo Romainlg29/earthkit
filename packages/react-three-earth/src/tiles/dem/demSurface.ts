@@ -25,6 +25,9 @@ export interface TerrainSurface {
   maximumHeightMeters: number
   /** The true heights, metres, one per vertex, when `floorHeightMeters` lifted some: skirts take their top's. */
   elevations?: Float32Array
+  /** The width in pixels of the raster the surface was sampled from: how many levels deeper than the data its pixels
+   * still add detail. 0 for a surface built from a grid alone. */
+  rasterWidth: number
 }
 
 /** Which edges of a grid get a skirt: a wall hanging below the edge that hides cracks against coarser neighbours. */
@@ -254,7 +257,17 @@ const finishSurface = (build: SurfaceBuild): TerrainSurface => {
 
   const indices = vertexCount > 65535 ? Uint32Array.from(triangles) : Uint16Array.from(triangles)
 
-  return { positions, normals, uvs, indices, center, minimumHeightMeters, maximumHeightMeters, ...(elevations !== undefined ? { elevations } : {}) }
+  return {
+    positions,
+    normals,
+    uvs,
+    indices,
+    center,
+    minimumHeightMeters,
+    maximumHeightMeters,
+    ...(elevations !== undefined ? { elevations } : {}),
+    rasterWidth: 0,
+  }
 }
 
 /** The centre of the box around the grid's vertices (skirts left out), ECEF metres. */
@@ -349,6 +362,13 @@ export interface DemTileRequest {
   seafloorSubview?: readonly [number, number, number, number]
 }
 
+/** Records on a surface the width of the raster it was sampled from. */
+const sampledFrom = (surface: TerrainSurface, raster: ElevationRaster): TerrainSurface => {
+  surface.rasterWidth = raster.width
+
+  return surface
+}
+
 /** A terrain tile from an elevation raster: a grid uniform in Web Mercator, skirts on every edge. */
 export const buildDemTileSurface = (
   raster: ElevationRaster,
@@ -389,14 +409,17 @@ export const buildDemTileSurface = (
   // at least three times the steepest half-pixel step across this tile's edges.
   const skirt = Math.max(skirtLengthMeters, 3 * edgePixelStepMeters(raster, subview, segments))
 
-  return buildSurface({
-    longitudes,
-    latitudes,
-    heights,
-    skirtLengthMeters: skirt,
-    skirtEdges: { west: true, south: true, east: true, north: true },
-    floorHeightMeters,
-  })
+  return sampledFrom(
+    buildSurface({
+      longitudes,
+      latitudes,
+      heights,
+      skirtLengthMeters: skirt,
+      skirtEdges: { west: true, south: true, east: true, north: true },
+      floorHeightMeters,
+    }),
+    raster,
+  )
 }
 
 /** The largest height change from a subview's edges to half a pixel inwards (the first pixel centre on), metres. */
@@ -472,14 +495,17 @@ export const buildPolarCapSurface = (
     for (let column = 0; column < columns; column++) heights[row * columns + column] = edgeHeights[column]! + (poleHeight - edgeHeights[column]!) * towardsPole
   }
 
-  return buildSurface({
-    longitudes,
-    latitudes,
-    heights,
-    skirtLengthMeters,
-    skirtEdges: { west: false, east: false, south: north, north: !north },
-    floorHeightMeters,
-  })
+  return sampledFrom(
+    buildSurface({
+      longitudes,
+      latitudes,
+      heights,
+      skirtLengthMeters,
+      skirtEdges: { west: false, east: false, south: north, north: !north },
+      floorHeightMeters,
+    }),
+    raster,
+  )
 }
 
 /**

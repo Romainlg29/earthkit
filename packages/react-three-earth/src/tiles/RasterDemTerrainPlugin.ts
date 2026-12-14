@@ -6,7 +6,7 @@ import { WEB_MERCATOR_MAX_LATITUDE_RADIANS } from '../view/webMercator.js'
 import { DemMeshBuilder } from './dem/DemMeshBuilder.js'
 import { TERRAIN_ELEVATION_ATTRIBUTE } from './terrainSurface.js'
 import { demTileGeometricError, webMercatorTileBounds, type TerrainSurface } from './dem/demSurface.js'
-import type { DemImageDecoder, DemTask } from './dem/demMessages.js'
+import type { DemImageDecoder, DemTask } from './dem/demTasks.js'
 import { readTileJson, type TileJsonInfo } from './imagery/XYZImageryOverlay.js'
 
 /** Grid cells along each side of a terrain tile: as many samples as a Cesium heightmap tile (65). */
@@ -256,11 +256,10 @@ export class RasterDemTerrainPlugin {
     if (abortSignal.aborted) return null
 
     let surface: TerrainSurface
-    let rasterWidth: number
 
     try {
       // Transferred to the worker: the tile renderer does not read the buffer again, and `retainRaster` kept a copy.
-      ;({ surface, rasterWidth } = await this.builder.build(buffer, task, seafloorBytes))
+      surface = await this.builder.build(buffer, task, seafloorBytes)
     } catch (error) {
       if ((error as Error).name === 'AbortError' || abortSignal.aborted) return null
 
@@ -272,7 +271,7 @@ export class RasterDemTerrainPlugin {
 
     if (abortSignal.aborted) return null
 
-    this.extraLevels ??= Math.max(0, Math.round(Math.log2(rasterWidth / DEM_TILE_SEGMENTS)))
+    this.extraLevels ??= Math.max(0, Math.round(Math.log2(surface.rasterWidth / DEM_TILE_SEGMENTS)))
     const region = tile.boundingVolume.region
 
     region[4] = surface.minimumHeightMeters

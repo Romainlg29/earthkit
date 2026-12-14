@@ -1,5 +1,6 @@
-import { runDemTask, type DemImageDecoder, type DemTask, type DemTaskRequest, type DemTaskResponse, type DemTaskResult } from './demMessages.js'
+import { runDemTask, type DemImageDecoder, type DemTask, type DemTaskRequest, type DemTaskResponse } from './demTasks.js'
 import type { DemUnpackFactors } from '../../vector/raster/rasterTiles.js'
+import type { TerrainSurface } from './demSurface.js'
 
 /**
  * Starts the terrain worker shipped with the library. Bundlers that do not follow
@@ -23,7 +24,7 @@ export const createRasterDemWorker = (): Worker => {
 }
 
 interface Pending {
-  resolve: (result: DemTaskResult) => void
+  resolve: (surface: TerrainSurface) => void
   reject: (reason: unknown) => void
   /** A copy of the bytes sent, to build on the main thread if the worker fails before answering. */
   bytes: ArrayBuffer
@@ -66,8 +67,8 @@ export class DemMeshBuilder {
       if (pending === undefined) return
 
       this.pending.delete(data.id)
-      if ('error' in data) pending.reject(new Error(data.error))
-      else pending.resolve(data.result)
+      if (data.surface === undefined) pending.reject(new Error(data.error))
+      else pending.resolve(data.surface)
     }
     // A module worker that cannot load (a bundler that does not follow `new URL(…, import.meta.url)`, a CSP) fails here,
     // after construction: its pending tiles are built on the main thread instead of failing for good.
@@ -89,7 +90,7 @@ export class DemMeshBuilder {
    * Decodes `bytes` and builds the task's mesh, its sea filled from `seafloorBytes` (an ancestor's image) when given.
    * Both are transferred to the worker: pass copies to keep them.
    */
-  build(bytes: ArrayBuffer, task: DemTask, seafloorBytes?: ArrayBuffer): Promise<DemTaskResult> {
+  build(bytes: ArrayBuffer, task: DemTask, seafloorBytes?: ArrayBuffer): Promise<TerrainSurface> {
     const worker = this.worker
 
     if (worker === null) return runDemTask({ bytes, seafloorBytes, factors: this.factors, task }, this.decode)
