@@ -146,7 +146,12 @@ export const EXPECTATIONS = {
       ['the flights take about their 4 s', Math.abs(result.globe.seconds - 4) < 1 && Math.abs(result.flat.seconds - 4) < 1],
       [
         'zoom and rotate events fire inside movestart and moveend',
-        ['globe', 'flat'].every(name => result[name].events.join() === 'movestart,zoomstart,rotatestart,zoomend,rotateend,moveend'),
+        // The heading can settle a frame before the zoom, so the two ends come in either order
+        ['globe', 'flat'].every(name =>
+          ['movestart,zoomstart,rotatestart,zoomend,rotateend,moveend', 'movestart,zoomstart,rotatestart,rotateend,zoomend,moveend'].includes(
+            result[name].events.join(),
+          ),
+        ),
       ],
       ['the mouse wheel stops a running flight', result.flightCompleted === false],
       [
