@@ -50,4 +50,7 @@ export {
   type ScatterFeatureGeometry,
   type ScatterFeatureMapOptions,
   type ScatterFeatureSource,
+  type ScatterFillGrid,
+  type ScatterFillPolygon,
 } from './ScatterFeatureMap.js'
+export type { ScatterRegion } from './placement/seededBlocks.js'

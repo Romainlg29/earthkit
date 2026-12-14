@@ -71,11 +71,6 @@
         "packages/react-three-earth/src/vector/worker/styleLayers.ts",
         "packages/react-three-earth/src/vector/worker/types.ts",
         "packages/react-three-earth/src/vector/worker/vectorTileWorker.ts",
-        "packages/scatter/src/Scatter.ts",
-        "packages/scatter/src/ScatterDensityMap.ts",
-        "packages/scatter/src/ScatterFeatureMap.ts",
-        "packages/scatter/src/expression.ts",
-        "packages/scatter/src/placementTask.ts",
         "packages/water/src/Water.ts",
         "packages/water/src/waves/WaveDepthCache.ts",
         "packages/water/src/waves/WaveInteraction.ts",
@@ -198,16 +193,6 @@
         "packages/react-three-earth/src/vector/worker/styleLayers.ts",
         "packages/react-three-earth/src/vector/worker/symbols.ts",
         "packages/react-three-earth/src/vector/worker/tileSources.ts",
-        "packages/scatter/src/Scatter.ts",
-        "packages/scatter/src/ScatterDensityMap.ts",
-        "packages/scatter/src/ScatterFeatureMap.ts",
-        "packages/scatter/src/expression.ts",
-        "packages/scatter/src/gpuCulling.ts",
-        "packages/scatter/src/groundTint.ts",
-        "packages/scatter/src/impostor.ts",
-        "packages/scatter/src/placement/seededBlocks.ts",
-        "packages/scatter/src/placementTask.ts",
-        "packages/scatter/test/locate.test.ts",
         "packages/water/src/optics.ts",
         "packages/water/src/waves/WaveComputeField.ts",
         "packages/water/src/waves/WaveField.ts",
@@ -240,8 +225,6 @@
         "packages/react-three-earth/src/vector/symbols/ScreenSymbols.ts",
         "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts",
         "packages/react-three-earth/src/vector/worker/labels.ts",
-        "packages/scatter/src/ScatterFeatureMap.ts",
-        "packages/scatter/src/placementTask.ts",
         "packages/water/src/waves/WaveMesh.ts",
         "scripts/lint-allowlist.mjs"
       ],
@@ -294,11 +277,6 @@
         "packages/react-three-earth/src/vector/worker/labels.ts",
         "packages/react-three-earth/src/vector/worker/styleDocument.ts",
         "packages/react-three-earth/src/vector/worker/vectorTileWorker.ts",
-        "packages/scatter/src/Scatter.ts",
-        "packages/scatter/src/ScatterFeatureMap.ts",
-        "packages/scatter/src/expression.ts",
-        "packages/scatter/src/gpuCulling.ts",
-        "packages/scatter/src/placementTask.ts",
         "packages/water/src/Water.ts",
         "packages/water/src/waves/WaveComputeField.ts",
         "packages/water/src/waves/WaveDepthCache.ts",
@@ -372,13 +350,6 @@
         "packages/react-three-earth/src/vector/worker/symbols.ts",
         "packages/react-three-earth/src/vector/worker/tileProviders.ts",
         "packages/react-three-earth/src/vector/worker/tileSources.ts",
-        "packages/scatter/src/Scatter.ts",
-        "packages/scatter/src/ScatterDensityMap.ts",
-        "packages/scatter/src/ScatterFeatureMap.ts",
-        "packages/scatter/src/expression.ts",
-        "packages/scatter/src/gpuCulling.ts",
-        "packages/scatter/src/placement/seededBlocks.ts",
-        "packages/scatter/src/placementTask.ts",
         "packages/water/src/waves/WaveComputeField.ts",
         "packages/water/src/waves/WaveDepthCache.ts",
         "packages/water/src/waves/WaveMesh.ts",
@@ -405,8 +376,7 @@
         "packages/react-three-earth/src/core/sources.ts",
         "packages/react-three-earth/src/vector/MapStyle.ts",
         "packages/react-three-earth/src/vector/MapStyleBackend.ts",
-        "packages/react-three-earth/src/vector/MapStyleOverlay.ts",
-        "packages/scatter/src/ScatterFeatureMap.ts"
+        "packages/react-three-earth/src/vector/MapStyleOverlay.ts"
       ],
       "rules": {
         "no-promise-executor-return": "off"
@@ -503,11 +473,6 @@
         "packages/react-three-earth/src/vector/worker/styleLayers.ts",
         "packages/react-three-earth/src/vector/worker/types.ts",
         "packages/react-three-earth/src/vector/worker/vectorTileWorker.ts",
-        "packages/scatter/src/Scatter.ts",
-        "packages/scatter/src/ScatterDensityMap.ts",
-        "packages/scatter/src/ScatterFeatureMap.ts",
-        "packages/scatter/src/expression.ts",
-        "packages/scatter/src/placementTask.ts",
         "packages/water/src/Water.ts",
         "packages/water/src/waves/WaveDepthCache.ts",
         "packages/water/src/waves/WaveField.ts",
@@ -602,8 +567,7 @@
         "packages/react-three-earth/src/tiles/wrapFadeNodeMaterial.ts",
         "packages/react-three-earth/src/tiles/wrapOverlaysNodeMaterial.ts",
         "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts",
-        "packages/react-three-earth/src/vector/worker/featureIndex.ts",
-        "packages/scatter/src/Scatter.ts"
+        "packages/react-three-earth/src/vector/worker/featureIndex.ts"
       ],
       "rules": {
         "typescript/no-unsafe-argument": "off"
@@ -626,8 +590,7 @@
         "packages/react-three-earth/src/tiles/wrapFadeNodeMaterial.ts",
         "packages/react-three-earth/src/tiles/wrapOverlaysNodeMaterial.ts",
         "packages/react-three-earth/src/vector/worker/geoJsonSource.ts",
-        "packages/react-three-earth/src/vector/worker/tileSources.ts",
-        "packages/scatter/src/Scatter.ts"
+        "packages/react-three-earth/src/vector/worker/tileSources.ts"
       ],
       "rules": {
         "typescript/no-unsafe-assignment": "off"
@@ -714,8 +677,6 @@
         "packages/react-three-earth/src/vector/RefCountedCache.ts",
         "packages/react-three-earth/src/vector/worker/arabic.ts",
         "packages/react-three-earth/src/vector/worker/labels.ts",
-        "packages/scatter/src/expression.ts",
-        "packages/scatter/src/placementTask.ts",
         "packages/water/src/waves/surfRefraction.ts"
       ],
       "rules": {
@@ -724,8 +685,7 @@
     },
     {
       "files": [
-        "packages/react-three-earth/src/vector/featureTransfer.ts",
-        "packages/scatter/src/ScatterFeatureMap.ts"
+        "packages/react-three-earth/src/vector/featureTransfer.ts"
       ],
       "rules": {
         "typescript/switch-exhaustiveness-check": "off"
@@ -757,7 +717,6 @@
         "packages/react-three-earth/src/vector/worker/geoJsonSource.ts",
         "packages/react-three-earth/src/vector/worker/tileProviders.ts",
         "packages/react-three-earth/src/vector/worker/tileSources.ts",
-        "packages/scatter/src/Scatter.ts",
         "packages/water/src/waves/WaveBuoyancy.ts",
         "packages/water/src/waves/WaveInteraction.ts",
         "packages/water/src/waves/fourierPass.ts"
