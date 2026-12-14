@@ -16,7 +16,6 @@
         "packages/react-three-earth/src/tiles/dem/demSurface.ts",
         "packages/react-three-earth/src/tiles/terrainHeights.ts",
         "packages/react-three-earth/src/tiles/terrainMaterialSlots.ts",
-        "packages/react-three-earth/src/vector/symbols/ScreenSymbols.ts",
         "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts"
       ],
       "rules": {
@@ -65,7 +64,6 @@
       "files": [
         "apps/playground/tests/run.mjs",
         "packages/react-three-earth/src/tiles/dem/demSurface.ts",
-        "packages/react-three-earth/src/vector/symbols/ScreenSymbols.ts",
         "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts",
         "scripts/lint-allowlist.mjs"
       ],
@@ -98,7 +96,6 @@
         "packages/react-three-earth/src/tiles/FlatMapPlugin.ts",
         "packages/react-three-earth/src/tiles/dem/demSurface.ts",
         "packages/react-three-earth/src/tiles/imagery/composeRegionsOnGpu.ts",
-        "packages/react-three-earth/src/vector/symbols/ScreenSymbols.ts",
         "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts"
       ],
       "rules": {
@@ -124,7 +121,6 @@
         "packages/react-three-earth/src/tiles/dem/demSurface.ts",
         "packages/react-three-earth/src/tiles/terrainHeights.ts",
         "packages/react-three-earth/src/tiles/terrainSurface.ts",
-        "packages/react-three-earth/src/vector/symbols/ScreenSymbols.ts",
         "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts"
       ],
       "rules": {
@@ -170,7 +166,6 @@
         "packages/react-three-earth/src/tiles/FlatMapPlugin.ts",
         "packages/react-three-earth/src/tiles/ImageOverlayPlugin.ts",
         "packages/react-three-earth/src/tiles/dem/demSurface.ts",
-        "packages/react-three-earth/src/vector/symbols/ScreenSymbols.ts",
         "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts"
       ],
       "rules": {
