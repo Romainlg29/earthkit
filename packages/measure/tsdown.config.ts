@@ -7,7 +7,7 @@ export default defineConfig({
   platform: 'browser',
   dts: true,
   clean: true,
-  external: [/^@earthkit\/(globe|draw)(\/.*)?$/, 'geographiclib-geodesic', /^three(\/.*)?$/, 'react'],
+  deps: { neverBundle: [/^@earthkit\/(globe|draw)(\/.*)?$/, 'geographiclib-geodesic', /^three(\/.*)?$/, 'react'] },
   // Not minified, so the published code reads as it is
   sourcemap: false,
 })

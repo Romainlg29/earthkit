@@ -59,29 +59,38 @@ export const validateCloudCoverageMapOptions = (options: CloudCoverageMapOptions
     throw new Error('CloudCoverageMap: `url` must be a non-empty URL of a global plate carrée image.')
   }
 
-  if (tiles !== undefined) {
-    if (
-      typeof tiles.url !== 'string' ||
-      !tiles.url.includes('{z}') ||
-      !tiles.url.includes('{x}') ||
-      !(tiles.url.includes('{y}') || tiles.url.includes('{-y}'))
-    ) {
-      throw new Error('CloudCoverageMap: `tiles.url` must be a template with {z}, {x} and {y} (or {-y}), such as "https://example.com/clouds/{z}/{x}/{y}.png".')
-    }
+  if (tiles !== undefined) validateTiles(tiles)
 
-    const projection = tiles.projection ?? 'EPSG:3857'
+  validateValues(channel, clearValue, overcastValue)
 
-    if (projection !== 'EPSG:3857' && projection !== 'EPSG:4326') {
-      throw new Error(`CloudCoverageMap: \`tiles.projection\` must be 'EPSG:3857' or 'EPSG:4326', got ${String(projection)}.`)
-    }
+  if (!Number.isInteger(widthPixels) || widthPixels % 2 !== 0 || widthPixels < 64 || widthPixels > 8192) {
+    throw new Error(
+      `CloudCoverageMap: \`widthPixels\` must be an even integer from 64 to 8192 (4096 is the safe limit on older phones), got ${String(widthPixels)}.`,
+    )
+  }
+}
 
-    if (!Number.isInteger(tiles.zoom) || tiles.zoom < 0 || tileCount(tiles.zoom, projection) > CLOUD_COVERAGE_MAXIMUM_TILES) {
-      throw new Error(
-        `CloudCoverageMap: \`tiles.zoom\` must be an integer from 0 with at most ${CLOUD_COVERAGE_MAXIMUM_TILES} tiles (zoom 4 or less in EPSG:3857, 3 or less in EPSG:4326), got ${String(tiles.zoom)}.`,
-      )
-    }
+/** Throws, stating the fix, on a tile template, projection or zoom it cannot load. */
+const validateTiles = (tiles: NonNullable<CloudCoverageMapOptions['tiles']>): void => {
+  if (typeof tiles.url !== 'string' || !tiles.url.includes('{z}') || !tiles.url.includes('{x}') || !(tiles.url.includes('{y}') || tiles.url.includes('{-y}'))) {
+    throw new Error('CloudCoverageMap: `tiles.url` must be a template with {z}, {x} and {y} (or {-y}), such as "<your tile server>/clouds/{z}/{x}/{y}.png".')
   }
 
+  const projection = tiles.projection ?? 'EPSG:3857'
+
+  if (projection !== 'EPSG:3857' && projection !== 'EPSG:4326') {
+    throw new Error(`CloudCoverageMap: \`tiles.projection\` must be 'EPSG:3857' or 'EPSG:4326', got ${String(projection)}.`)
+  }
+
+  if (!Number.isInteger(tiles.zoom) || tiles.zoom < 0 || tileCount(tiles.zoom, projection) > CLOUD_COVERAGE_MAXIMUM_TILES) {
+    throw new Error(
+      `CloudCoverageMap: \`tiles.zoom\` must be an integer from 0 with at most ${CLOUD_COVERAGE_MAXIMUM_TILES} tiles (zoom 4 or less in EPSG:3857, 3 or less in EPSG:4326), got ${String(tiles.zoom)}.`,
+    )
+  }
+}
+
+/** Throws, stating the fix, on a channel it cannot read or on clear and overcast values it cannot map between. */
+const validateValues = (channel: string, clearValue: number, overcastValue: number): void => {
   if (!['luminance', 'red', 'green', 'blue', 'alpha'].includes(channel)) {
     throw new Error(`CloudCoverageMap: \`channel\` must be 'luminance', 'red', 'green', 'blue' or 'alpha', got ${String(channel)}.`)
   }
@@ -89,12 +98,6 @@ export const validateCloudCoverageMapOptions = (options: CloudCoverageMapOptions
   if (!(clearValue >= 0 && clearValue <= 1 && overcastValue >= 0 && overcastValue <= 1) || clearValue === overcastValue) {
     throw new Error(
       `CloudCoverageMap: \`clearValue\` and \`overcastValue\` must be different values from 0 to 1, got ${String(clearValue)} and ${String(overcastValue)}.`,
-    )
-  }
-
-  if (!Number.isInteger(widthPixels) || widthPixels % 2 !== 0 || widthPixels < 64 || widthPixels > 8192) {
-    throw new Error(
-      `CloudCoverageMap: \`widthPixels\` must be an even integer from 64 to 8192 (4096 is the safe limit on older phones), got ${String(widthPixels)}.`,
     )
   }
 }
@@ -111,15 +114,22 @@ export const tileCount = (zoom: number, projection: 'EPSG:3857' | 'EPSG:4326'): 
   return projection === 'EPSG:3857' ? 4 ** zoom : 2 * 4 ** zoom
 }
 
+/** A tile of a tiling: its zoom, its column from the west and its row from the north. */
+export interface TileCoordinates {
+  zoom: number
+  x: number
+  y: number
+}
+
 /**
  * A tile's URL from the template (`{-y}` counts rows from the south, so it needs `rows`, the tile rows at the zoom).
  *
  * @example
  * import { tileUrl } from '@earthkit/clouds'
  *
- * const url = tileUrl('https://example.com/clouds/{z}/{x}/{y}.png', 2, 1, 0, 4)
+ * const url = tileUrl('https://example.com/clouds/{z}/{x}/{y}.png', { zoom: 2, x: 1, y: 0 }, 4)
  */
-export const tileUrl = (template: string, zoom: number, x: number, y: number, rows: number): string => {
+export const tileUrl = (template: string, { zoom, x, y }: TileCoordinates, rows: number): string => {
   return template
     .replaceAll('{z}', String(zoom))
     .replaceAll('{x}', String(x))
@@ -282,7 +292,7 @@ export class CloudCoverageMap {
 
     for (let y = 0; y < rows; y++) {
       for (let x = 0; x < columns; x++) {
-        requests.push(fetchImage(tileUrl(tiles.url, tiles.zoom, x, y, rows), this.abort.signal).then(image => ({ x, y, image })))
+        requests.push(fetchImage(tileUrl(tiles.url, { zoom: tiles.zoom, x, y }, rows), this.abort.signal).then(image => ({ x, y, image })))
       }
     }
 
@@ -395,7 +405,7 @@ export class CloudCoverageMap {
         continue
       }
 
-      for (let pixel = start, byte = start * 4; pixel < end; pixel++, byte += 4) {
+      for (let byte = start * 4, pixel = start; pixel < end; pixel++, byte += 4) {
         const alpha = pixels[byte + 3]!
         const value = alphaOnly ? alpha * 255 : (red * pixels[byte]! + green * pixels[byte + 1]! + blue * pixels[byte + 2]!) * alpha
 

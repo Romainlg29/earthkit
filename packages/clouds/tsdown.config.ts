@@ -17,7 +17,7 @@ export default defineConfig({
   platform: 'browser',
   dts: true,
   clean: true,
-  external: [/^@earthkit\/globe(\/.*)?$/, /^three(\/.*)?$/, 'react'],
+  deps: { neverBundle: [/^@earthkit\/globe(\/.*)?$/, /^three(\/.*)?$/, 'react'] },
   plugins: [workerUrl],
   // Not minified, so the published code reads as it is
   sourcemap: false,

@@ -60,12 +60,12 @@ describe('hull patches', () => {
 
 describe('offsetGeographic', () => {
   it('goes forward along the heading and starboard to its right', () => {
-    const north = offsetGeographic(0, 0, 0, 1000)
+    const north = offsetGeographic({ longitudeDegrees: 0, latitudeDegrees: 0, headingDegrees: 0 }, 1000)
 
     expect(north.longitudeDegrees).toBeCloseTo(0, 9)
     expect(north.latitudeDegrees * METERS_PER_DEGREE_LATITUDE).toBeCloseTo(1000, 0)
     // Heading east, starboard is south.
-    const starboard = offsetGeographic(0, 0, 90, 0, 1000)
+    const starboard = offsetGeographic({ longitudeDegrees: 0, latitudeDegrees: 0, headingDegrees: 90 }, 0, 1000)
 
     expect(starboard.latitudeDegrees * METERS_PER_DEGREE_LATITUDE).toBeCloseTo(-1000, 0)
   })

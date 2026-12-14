@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest'
 
 import { type SeaStateOptions } from '../src/waves/spectrum.js'
 import { WaveField } from '../src/waves/WaveField.js'
-import { eastNorthAt, WaveSurface } from '../src/waves/WaveSurface.js'
+import { eastNorthAt } from '../src/waves/waveGeodesy.js'
+import { WaveSurface } from '../src/waves/WaveSurface.js'
 
 const openOcean: SeaStateOptions = {
   windSpeedMetersPerSecond: 10,

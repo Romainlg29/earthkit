@@ -1,16 +1,14 @@
 import type { WebGPURenderer } from 'three/webgpu'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 
+import { WaveMesh } from '../src/waves/WaveMesh.js'
 import {
-  createRings,
-  shallowsWeightAt,
   WAVE_MESH_MAXIMUM_CAMERA_HEIGHT_METERS,
   WAVE_MESH_MINIMUM_CELL_METERS,
   WAVE_MESH_SHALLOWS_FADE_SECONDS,
   WAVE_MESH_SHALLOWS_FULL_HEIGHT_METERS,
-  WaveMesh,
-  type WaveMeshBlock,
-} from '../src/waves/WaveMesh.js'
+} from '../src/waves/waveMeshDefinitions.js'
+import { createRings, shallowsWeightAt, type WaveMeshBlock } from '../src/waves/waveMeshGeometry.js'
 import { WaveSurface } from '../src/waves/WaveSurface.js'
 import { laidSurface, shade } from './helpers/meshFixtures.js'
 

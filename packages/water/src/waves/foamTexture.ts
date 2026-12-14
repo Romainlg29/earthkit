@@ -11,12 +11,8 @@ const SWIRL_PERIOD = 3
  * The foam's pattern as a tiling texture, built once on the CPU so that a fragment reads it in one lookup instead of
  * evaluating cellular and fractal noise (which cost most of the sea's frame on a CPU renderer). Per texel:
  *
- * - red: the density at which foam covers the texel, 0 to 1: low between the bubbles (thinning foam clears their
- *   middles first, into a web, then wisps), high in their middles;
- * - green: smooth noise, 0.5 on average, for the streaks the wind blows the foam into.
- *
- * `FOAM_TEXTURE_CELLS` cells across a tile; every channel tiles seamlessly, and the mipmaps average the pattern away
- * with distance.
+ * red, the density at which foam covers the texel (low between the bubbles, so thinning foam clears into a web, then
+ * wisps); green, smooth noise around 0.5 for the wind's streaks. `FOAM_TEXTURE_CELLS` cells across a seamless tile.
  * @example
  * import { createFoamTexture } from '@earthkit/water/nodes'
  *
@@ -55,13 +51,13 @@ export const createFoamTextureData = (size = FOAM_TEXTURE_SIZE): Uint8Array => {
 
   for (let row = 0; row < size; row++) {
     for (let column = 0; column < size; column++) {
-      const u = column / size
-      const v = row / size
-      const swirl = fractalNoise(u, v, SWIRL_PERIOD, 3, 7)
+      const textureX = column / size
+      const textureY = row / size
+      const swirl = fractalNoise(textureX, textureY, SWIRL_NOISE)
       // The cells, warped by the swirl (in cells), as the procedural foam was.
-      const cells = worley(u * FOAM_TEXTURE_CELLS + swirl * 1.5, v * FOAM_TEXTURE_CELLS + swirl * 1.5, FOAM_TEXTURE_CELLS, points)
+      const cells = worley(textureX * FOAM_TEXTURE_CELLS + swirl * 1.5, textureY * FOAM_TEXTURE_CELLS + swirl * 1.5, FOAM_TEXTURE_CELLS, points)
       const pattern = (1 - cells) * 0.75 + swirl * 0.2 + 0.1
-      const streak = fractalNoise(u, v, 2, 2, 13)
+      const streak = fractalNoise(textureX, textureY, STREAK_NOISE)
       const offset = (row * size + column) * 4
 
       data[offset] = toByte(pattern)
@@ -82,12 +78,12 @@ const toByte = (value: number): number => {
 
 /** A seeded random number from 0 to 1 for integer coordinates (a hash, so the texture is the same everywhere). */
 const hash = (x: number, y: number, seed: number): number => {
-  let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(seed, 2147483647)
+  let mixed = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(seed, 2147483647)
 
-  h = Math.imul(h ^ (h >>> 13), 1274126177)
-  h ^= h >>> 16
+  mixed = Math.imul(mixed ^ (mixed >>> 13), 1274126177)
+  mixed ^= mixed >>> 16
 
-  return (h >>> 0) / 4294967296
+  return (mixed >>> 0) / 4294967296
 }
 
 /** One feature point per cell of a `cells`-wide grid, within the cell. */
@@ -128,9 +124,9 @@ const worley = (x: number, y: number, cells: number, points: Float32Array): numb
 }
 
 /** Gradient noise on a lattice `period` cells across the tile, wrapping, about -1 to 1. */
-const gradientNoise = (u: number, v: number, period: number, seed: number): number => {
-  const x = u * period
-  const y = v * period
+const gradientNoise = (textureX: number, textureY: number, period: number, seed: number): number => {
+  const x = textureX * period
+  const y = textureY * period
   const x0 = Math.floor(x)
   const y0 = Math.floor(y)
   const fx = x - x0
@@ -142,7 +138,7 @@ const gradientNoise = (u: number, v: number, period: number, seed: number): numb
 
     return Math.cos(angle) * (x - cx) + Math.sin(angle) * (y - cy)
   }
-  const fade = (t: number): number => t * t * t * (t * (t * 6 - 15) + 10)
+  const fade = (parameter: number): number => parameter * parameter * parameter * (parameter * (parameter * 6 - 15) + 10)
   const sx = fade(fx)
   const sy = fade(fy)
   const bottom = corner(x0, y0) + (corner(x0 + 1, y0) - corner(x0, y0)) * sx
@@ -151,14 +147,26 @@ const gradientNoise = (u: number, v: number, period: number, seed: number): numb
   return (bottom + (top - bottom) * sy) * Math.SQRT2
 }
 
+/** A fractal noise's lattice: `period` cells across the tile for its first octave, its octave count and its seed. */
+interface FractalNoiseLayers {
+  period: number
+  octaves: number
+  seed: number
+}
+
+/** The swirl that warps the cells. */
+const SWIRL_NOISE: FractalNoiseLayers = { period: SWIRL_PERIOD, octaves: 3, seed: 7 }
+/** The streaks the wind blows the foam into. */
+const STREAK_NOISE: FractalNoiseLayers = { period: 2, octaves: 2, seed: 13 }
+
 /** `octaves` of gradient noise, each twice the frequency and half the amplitude of the last, about -1 to 1. */
-const fractalNoise = (u: number, v: number, period: number, octaves: number, seed: number): number => {
+const fractalNoise = (textureX: number, textureY: number, { period, octaves, seed }: FractalNoiseLayers): number => {
   let sum = 0
   let amplitude = 1
   let total = 0
 
   for (let octave = 0; octave < octaves; octave++) {
-    sum += gradientNoise(u, v, period * 2 ** octave, seed + octave) * amplitude
+    sum += gradientNoise(textureX, textureY, period * 2 ** octave, seed + octave) * amplitude
     total += amplitude
     amplitude /= 2
   }

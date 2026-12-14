@@ -17,7 +17,8 @@ import {
 } from '../src/waves/foam.js'
 import { foamKept } from '../src/waves/WaveComputeField.js'
 import { WAVE_CASCADE_LENGTHS_METERS } from '../src/waves/WaveField.js'
-import { WAVE_COMPUTE_GRID_SIZE, WaveSurface } from '../src/waves/WaveSurface.js'
+import { WAVE_COMPUTE_GRID_SIZE } from '../src/waves/waveSurfaceDefinitions.js'
+import { WaveSurface } from '../src/waves/WaveSurface.js'
 
 const numbers: FoamArithmetic<number> = { add: (value, other) => value + other, multiply: (value, other) => value * other }
 

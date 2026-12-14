@@ -4,19 +4,9 @@ import type { Node } from 'three/webgpu'
 import { shallowWavenumber, shallowWavenumberNode, shoalingCoefficient, shoalingCoefficientNode } from './surf.js'
 
 /**
- * How the depth shapes the waves of each cascade: a wave feels the bottom where the water is shallower than about half
- * its wavelength, so over the shallows the long waves change while the short chop runs on as in deep water.
- *
- * - The wind's sea takes the TMA spectrum (Bouws et al. 1985, as Horvath 2015 uses it for graphics): JONSWAP times
- *   Kitaigorodskii's depth function φ(ω, h) (Kitaigorodskii, Krasitskii & Zaslavskii 1975), the share of its energy a
- *   saturated sea keeps at the depth. φ = Ks² tanh³(kh): the linear shoaling (Ks²) is in it already, and the tanh³ is
- *   the steepness a shallower, shorter wave can hold.
- * - A swell, far from saturated, keeps its energy flux instead: its height grows by the linear shoaling coefficient Ks
- *   (Green's law in the shallows), until it breaks.
- * - Both are capped by the depth-limited breaking (McCowan), on the whole sea's height after the depth shaped it.
- *
- * Each cascade is shaped as one wave: its wind sea at its wind sea's energy-weighted mean wavenumber, its swell at the
- * swell's (`WaveCascade.windMeanWavenumber`, `swellMeanWavenumber`, from the spectrum when the sea state changes).
+ * How the depth shapes each cascade: the wind's sea by the TMA spectrum's depth function, a swell by linear shoaling,
+ * both capped by depth-limited breaking; each cascade is shaped as one wave at its mean wavenumbers. The models and
+ * their sources: docs/spike/SPIKE.md, "Depth and the waves".
  */
 
 /** Waves break where they stand taller than this share of the water's depth (McCowan): the mesh calms them there. */

@@ -124,7 +124,8 @@ const scrollingCache = (bathymetry = false) => {
   const terrain = { visibleTilesVersion: 0, exaggeration: 1, renderTiles: vi.fn(record) }
   const seafloor = bathymetry ? { terrain: { visibleTilesVersion: 0, exaggeration: 1, renderTiles: vi.fn(() => true) }, seaLevelMeters: 0 } : null
   const earth = new Group()
-  const update = (east: number, north: number) => ground.update(renderer, terrain as never, earth, new Vector2(east, north), halfSizeMeters, seafloor as never)
+  const update = (east: number, north: number) =>
+    ground.update({ renderer, terrain: terrain as never, earth, bathymetry: seafloor as never }, new Vector2(east, north), halfSizeMeters)
 
   return { renderer, surface, ground, terrain, seafloor, draws, update }
 }

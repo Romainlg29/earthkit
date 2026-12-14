@@ -7,13 +7,11 @@ export {
   CLOUD_TYPES,
   CLOUD_VOLUME_FADE_SHARE,
   CLOUD_VOLUME_RANGE_METERS,
-  Clouds,
   cloudDriftMeters,
   cloudSunOcclusion,
   detectCloudQuality,
   framesTooSlow,
   MAXIMUM_SEED,
-  type CloudViewNodes,
   resolveCloudState,
   type CloudOptions,
   type CloudQuality,
@@ -21,7 +19,9 @@ export {
   type CloudSettings,
   type CloudState,
   type CloudType,
-} from './Clouds.js'
+} from './cloudSettings.js'
+export { Clouds } from './Clouds.js'
+export { type CloudViewNodes } from './cloudNodes.js'
 export {
   CLOUD_ASYMMETRY,
   CLOUD_FADE_END_METERS,
@@ -45,6 +45,7 @@ export {
   mercatorRowFromLatitude,
   tileCount,
   tileUrl,
+  type TileCoordinates,
   validateCloudCoverageMapOptions,
   type CloudCoverageChannel,
   type CloudCoverageMapOptions,
