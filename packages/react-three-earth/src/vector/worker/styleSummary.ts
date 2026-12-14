@@ -1,6 +1,6 @@
 import { HEATMAP_LAYER_TYPE, summarizeHeatmapLayer } from '../heatmap/heatmapLayerType.js'
 import { patternName } from './layerProperties.js'
-import type { ProcessorState } from './processorState.js'
+import type { StyleState } from './styleState.js'
 import { summarizeRasterLayers } from '../raster/rasterLayers.js'
 import type { StyleSources } from './styleSources.js'
 import { isRasterTileProvider, type VectorTileProvider } from './tileProviders.js'
@@ -31,10 +31,10 @@ export const emptySummary = (): MapStyleSummary => ({
  * The colour of the top-most background layer that draws at this zoom with a colour. Patterned layers draw
  * over it (`backgroundPatterns`).
  */
-const backgroundAt = (state: ProcessorState, zoom: number): [number, number, number, number] | null => {
+const backgroundAt = (style: StyleState, zoom: number): [number, number, number, number] | null => {
   let color: [number, number, number, number] | null = null
 
-  for (const layer of state.layers) {
+  for (const layer of style.layers) {
     if (layer.type !== 'background' || !layer.isVisibleAtZoom(zoom)) continue
 
     if (patternName(layer, 'background-pattern', { zoom }) !== null) continue
@@ -49,10 +49,10 @@ const backgroundAt = (state: ProcessorState, zoom: number): [number, number, num
 }
 
 /** The pattern of the backgrounds at one zoom; `missing` receives the images that do not exist. */
-const backgroundPatternAt = (state: ProcessorState, zoom: number, missing: Set<string>): BackgroundPattern | null => {
+const backgroundPatternAt = (style: StyleState, zoom: number, missing: Set<string>): BackgroundPattern | null => {
   let pattern: BackgroundPattern | null = null
 
-  for (const layer of state.layers) {
+  for (const layer of style.layers) {
     if (layer.type !== 'background' || !layer.isVisibleAtZoom(zoom)) continue
 
     const opacity = layer.evaluate<number>('paint', 'background-opacity', { zoom })
@@ -66,10 +66,10 @@ const backgroundPatternAt = (state: ProcessorState, zoom: number, missing: Set<s
 
     if (opacity <= 0) continue
 
-    const rectangle = state.images.getPattern(name)
+    const rectangle = style.images.getPattern(name)
 
     if (rectangle === null) {
-      if (state.images.isMissing(name)) missing.add(name)
+      if (style.images.isMissing(name)) missing.add(name)
 
       continue
     }
@@ -86,21 +86,21 @@ const backgroundPatternAt = (state: ProcessorState, zoom: number, missing: Set<s
  * nothing, as in MapLibre, and is listed). A translucent colour layer above a pattern draws under it: one
  * colour and one pattern per zoom is the limit.
  */
-export const backgroundPatterns = (state: ProcessorState): Pick<MapStyleSummary, 'backgroundPatternByZoom' | 'missingBackgroundImages'> => {
+export const backgroundPatterns = (style: StyleState): Pick<MapStyleSummary, 'backgroundPatternByZoom' | 'missingBackgroundImages'> => {
   const missing = new Set<string>()
-  const backgroundPatternByZoom = Array.from({ length: MAXIMUM_ZOOM + 1 }, (_entry, zoom) => backgroundPatternAt(state, zoom, missing))
+  const backgroundPatternByZoom = Array.from({ length: MAXIMUM_ZOOM + 1 }, (_entry, zoom) => backgroundPatternAt(style, zoom, missing))
 
   return { backgroundPatternByZoom, missingBackgroundImages: [...missing] }
 }
 
-const summarizeSource = (state: ProcessorState, id: string, fetcher: VectorTileProvider): MapStyleSourceSummary => {
-  const type = state.source(id)?.type
+const summarizeSource = (style: StyleState, id: string, fetcher: VectorTileProvider): MapStyleSourceSummary => {
+  const type = style.source(id)?.type
 
   if ((type !== 'raster' && type !== 'raster-dem') || !isRasterTileProvider(fetcher)) {
     return { id, minimumZoom: fetcher.minimumZoom, maximumZoom: fetcher.maximumZoom }
   }
 
-  const { url, tiles, scheme, encoding, redFactor, greenFactor, blueFactor, baseShift } = state.document.sources[id] as VectorSourceSpecification &
+  const { url, tiles, scheme, encoding, redFactor, greenFactor, blueFactor, baseShift } = style.document.sources[id] as VectorSourceSpecification &
     Record<string, unknown>
   const contentKey = JSON.stringify([url, tiles, scheme, encoding ?? fetcher.encoding, redFactor, greenFactor, blueFactor, baseShift])
 
@@ -116,11 +116,11 @@ const summarizeSource = (state: ProcessorState, id: string, fetcher: VectorTileP
 }
 
 /** The layers drawn as nothing, and those of types no plugin registered, as `[id, type]`. */
-const skippedLayers = (state: ProcessorState, sources: StyleSources, registeredLayerTypes: ReadonlySet<string>) => {
-  const compiled = new Set(state.layers.map(layer => layer.id))
+const skippedLayers = (style: StyleState, sources: StyleSources, registeredLayerTypes: ReadonlySet<string>) => {
+  const compiled = new Set(style.layers.map(layer => layer.id))
   const missingLayerTypes: Array<[string, string]> = []
-  const skipped = state.document.layers.flatMap(layer => {
-    if (!compiled.has(layer.id) && !MAPLIBRE_LAYER_TYPES.has(layer.type) && !state.layerTypes.has(layer.type)) {
+  const skipped = style.document.layers.flatMap(layer => {
+    if (!compiled.has(layer.id) && !MAPLIBRE_LAYER_TYPES.has(layer.type) && !style.layerTypes.has(layer.type)) {
       // A registered type whose worker module failed was already reported, naming its URL.
       if (!registeredLayerTypes.has(layer.type)) missingLayerTypes.push([layer.id, layer.type])
 
@@ -136,12 +136,12 @@ const skippedLayers = (state: ProcessorState, sources: StyleSources, registeredL
 }
 
 /** The sources a drawn layer uses, summarized, and their credits, in the style's source order. */
-const sourceSummaries = (state: ProcessorState, sources: StyleSources) => {
-  const specifications = state.document.sources as Record<string, VectorSourceSpecification>
+const sourceSummaries = (style: StyleState, sources: StyleSources) => {
+  const specifications = style.document.sources as Record<string, VectorSourceSpecification>
   const used = sources.usedSources()
   // In the style's source order, not in the order the requests finished, and only for sources a drawn layer uses
   const attributions = Object.entries(specifications).flatMap(([id, source]) => {
-    const fetcher = state.fetchers.get(id)
+    const fetcher = style.fetchers.get(id)
 
     if (fetcher === undefined || !used.has(id)) return []
 
@@ -150,18 +150,18 @@ const sourceSummaries = (state: ProcessorState, sources: StyleSources) => {
     return typeof attribution === 'string' ? [attribution] : []
   })
   const summaries = Object.keys(specifications).flatMap(id => {
-    const fetcher = state.fetchers.get(id)
+    const fetcher = style.fetchers.get(id)
 
-    return fetcher !== undefined && used.has(id) ? [summarizeSource(state, id, fetcher)] : []
+    return fetcher !== undefined && used.has(id) ? [summarizeSource(style, id, fetcher)] : []
   })
 
   return { summaries, attributions }
 }
 
 /** The `fill-extrusion` layers standing in 3D, with the zooms they draw at. */
-const extrusionLayers = (state: ProcessorState): MapStyleSummary['extrusionLayers'] => {
-  return state.layers.flatMap(layer =>
-    layer.type === 'fill-extrusion' && layer.custom === null && layer.source !== undefined && state.fetchers.has(layer.source)
+const extrusionLayers = (style: StyleState): MapStyleSummary['extrusionLayers'] => {
+  return style.layers.flatMap(layer =>
+    layer.type === 'fill-extrusion' && layer.custom === null && layer.source !== undefined && style.fetchers.has(layer.source)
       ? [
           {
             id: layer.id,
@@ -175,25 +175,25 @@ const extrusionLayers = (state: ProcessorState): MapStyleSummary['extrusionLayer
 }
 
 /** What the main thread needs to know about the loaded style. */
-export const computeSummary = (state: ProcessorState, sources: StyleSources, registeredLayerTypes: ReadonlySet<string>): MapStyleSummary => {
-  const { skipped, missingLayerTypes } = skippedLayers(state, sources, registeredLayerTypes)
-  const { summaries, attributions } = sourceSummaries(state, sources)
+export const computeSummary = (style: StyleState, sources: StyleSources, registeredLayerTypes: ReadonlySet<string>): MapStyleSummary => {
+  const { skipped, missingLayerTypes } = skippedLayers(style, sources, registeredLayerTypes)
+  const { summaries, attributions } = sourceSummaries(style, sources)
 
   return {
     sources: summaries,
-    backgroundByZoom: Array.from({ length: MAXIMUM_ZOOM + 1 }, (_entry, zoom) => backgroundAt(state, zoom)),
+    backgroundByZoom: Array.from({ length: MAXIMUM_ZOOM + 1 }, (_entry, zoom) => backgroundAt(style, zoom)),
     skippedLayers: skipped,
     attributions,
-    ...backgroundPatterns(state),
-    spriteImageIds: state.images.spriteImageIds(),
-    customLayerTypes: [...new Set(state.layers.flatMap(layer => (layer.custom !== null ? [layer.type] : [])))],
+    ...backgroundPatterns(style),
+    spriteImageIds: style.images.spriteImageIds(),
+    customLayerTypes: [...new Set(style.layers.flatMap(layer => (layer.custom !== null ? [layer.type] : [])))],
     missingLayerTypes,
     rasterLayers: summarizeRasterLayers(
-      state.layers.filter(layer => layer.source !== undefined && state.fetchers.has(layer.source)),
-      state.document.sources as Record<string, VectorSourceSpecification>,
+      style.layers.filter(layer => layer.source !== undefined && style.fetchers.has(layer.source)),
+      style.document.sources as Record<string, VectorSourceSpecification>,
     ),
-    extrusionLayers: extrusionLayers(state),
-    heatmapLayers: state.layers.flatMap(layer =>
+    extrusionLayers: extrusionLayers(style),
+    heatmapLayers: style.layers.flatMap(layer =>
       layer.type === HEATMAP_LAYER_TYPE && layer.custom !== null ? [summarizeHeatmapLayer(layer, MAXIMUM_ZOOM)] : [],
     ),
   }

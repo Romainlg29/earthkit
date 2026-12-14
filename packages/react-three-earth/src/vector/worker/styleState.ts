@@ -30,7 +30,7 @@ export interface AcceptedFeatureSource {
   promotedProperty: string | undefined
 }
 
-/** A feature a layer's filter accepted, with its feature-state key and state. */
+/** A feature a layer's filter accepted, with its feature-state key and style. */
 export interface AcceptedFeature {
   feature: StyleFeature
   key: string | undefined
@@ -42,7 +42,7 @@ const asFeatureId = (value: unknown): string | number | undefined => {
   return typeof value === 'number' || typeof value === 'string' ? value : undefined
 }
 
-interface ProcessorStateInputs {
+interface StyleStateInputs {
   document: StyleDocument
   options: MapStyleProcessorOptions
   hooks: MapStyleProcessorHooks
@@ -54,7 +54,7 @@ interface ProcessorStateInputs {
  * What a `MapStyleProcessor` and its collaborators (tiles, labels, queries, summary) read: the worker's copy of the
  * style, its compiled layers, the loaded sources and the feature states.
  */
-export class ProcessorState {
+export class StyleState {
   /** The worker's own copy of the style: commands edit it in place. */
   readonly document: StyleDocument
   readonly options: MapStyleProcessorOptions
@@ -71,7 +71,7 @@ export class ProcessorState {
   readonly fetchers = new Map<string, VectorTileProvider>()
   readonly featureStates = new Map<string, FeatureState>()
 
-  constructor({ document, options, hooks, glyphs, colorTable }: ProcessorStateInputs) {
+  constructor({ document, options, hooks, glyphs, colorTable }: StyleStateInputs) {
     this.document = document
     this.options = options
     this.hooks = hooks
@@ -114,7 +114,7 @@ export class ProcessorState {
     return id === undefined ? NO_STATE : (this.featureStates.get(featureKey(sourceId, this.stateLayerOf(sourceId, sourceLayer), id)) ?? NO_STATE)
   }
 
-  /** A feature of a tile as `querySourceFeatures` and `queryRenderedFeatures` answer it, with its state. */
+  /** A feature of a tile as `querySourceFeatures` and `queryRenderedFeatures` answer it, with its style. */
   toSourceFeature(
     tile: { sourceId: string; x: number; y: number; z: number },
     sourceLayer: string,

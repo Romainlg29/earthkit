@@ -1,5 +1,5 @@
 import { createGeoJsonTileProvider } from './geoJsonSource.js'
-import type { ProcessorState } from './processorState.js'
+import type { StyleState } from './styleState.js'
 import { requiredSourceType } from '../raster/rasterLayers.js'
 import { createRasterTileProvider, createVectorTileProvider, type TileSourceSpecification, type VectorTileProviderFactory } from './tileProviders.js'
 import type { ResourceFetch } from './tileSources.js'
@@ -15,17 +15,17 @@ const TILE_PROVIDER_FACTORIES: ReadonlyMap<string, VectorTileProviderFactory> = 
   ['raster-dem', createRasterTileProvider],
 ])
 
-/** Loads the tile providers of a style's sources (`ProcessorState.fetchers`), once each, and says which sources the layers read. */
+/** Loads the tile providers of a style's sources (`StyleState.fetchers`), once each, and says which sources the layers read. */
 export class StyleSources {
-  protected readonly state: ProcessorState
+  protected readonly style: StyleState
   protected readonly fetchResource: ResourceFetch
   /** Sources that failed to load, by their specification: retried only when replaced (`addSource`, a reload). */
   protected readonly failedSources = new WeakSet<TileSourceSpecification>()
   /** Sources whose TileJSON or PMTiles header is loading. */
   protected readonly pendingSources = new Map<string, { source: TileSourceSpecification; load: Promise<void> }>()
 
-  constructor(state: ProcessorState, fetchResource: ResourceFetch) {
-    this.state = state
+  constructor(style: StyleState, fetchResource: ResourceFetch) {
+    this.style = style
     this.fetchResource = fetchResource
   }
 
@@ -37,7 +37,7 @@ export class StyleSources {
   /** Sources at least one drawn layer reads. */
   usedSources(): Set<string> {
     return new Set(
-      this.state.layers.flatMap(layer =>
+      this.style.layers.flatMap(layer =>
         layer.type !== 'background' && layer.source !== undefined && this.readsRightSourceType(layer.type, layer.source) ? [layer.source] : [],
       ),
     )
@@ -48,13 +48,13 @@ export class StyleSources {
    * raster source or a hillshade on a vector one draws nothing, is listed as skipped and does not load the source.
    */
   readsRightSourceType(layerType: string, sourceId: string): boolean {
-    const source = this.state.document.sources[sourceId] as { type?: string } | undefined
+    const source = this.style.document.sources[sourceId] as { type?: string } | undefined
 
     if (source === undefined) return true
 
     if (source.type === undefined || !TILE_PROVIDER_FACTORIES.has(source.type)) return false
 
-    const required = this.state.layerTypes.has(layerType) ? 'vector' : requiredSourceType(layerType)
+    const required = this.style.layerTypes.has(layerType) ? 'vector' : requiredSourceType(layerType)
 
     // Vector and GeoJSON sources both give features; raster layers need their own source type.
     return required === 'vector' ? source.type !== 'raster' && source.type !== 'raster-dem' : source.type === required
@@ -62,9 +62,9 @@ export class StyleSources {
 
   /** Loads a source's fetcher once: a second style change while it loads waits for the same load. */
   load(id: string, errors: string[]): Promise<void> {
-    const source = this.state.document.sources[id] as TileSourceSpecification | undefined
+    const source = this.style.document.sources[id] as TileSourceSpecification | undefined
 
-    if (source === undefined || !TILE_PROVIDER_FACTORIES.has(source.type) || this.state.fetchers.has(id) || this.failedSources.has(source)) {
+    if (source === undefined || !TILE_PROVIDER_FACTORIES.has(source.type) || this.style.fetchers.has(id) || this.failedSources.has(source)) {
       return Promise.resolve()
     }
 
@@ -82,7 +82,7 @@ export class StyleSources {
   }
 
   protected async fetchSource(id: string, source: TileSourceSpecification, errors: string[]): Promise<void> {
-    const { document, options, fetchers } = this.state
+    const { document, options, fetchers } = this.style
 
     try {
       const create = TILE_PROVIDER_FACTORIES.get(source.type)!

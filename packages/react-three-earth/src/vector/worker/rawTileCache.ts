@@ -40,7 +40,8 @@ const tileKey = ({ sourceId, x, y, z }: SourceTile): string => `${sourceId}/${z}
  */
 export class RawTileCache {
   protected readonly fetchers: ReadonlyMap<string, VectorTileProvider>
-  protected readonly rawTiles = new Map<string, RawTileEntry>()
+  /** Decoded vector tiles by `source/z/x/y`, least recently used first. */
+  protected readonly decodedTiles = new Map<string, RawTileEntry>()
   /** Compressed raster and raster-dem tiles by `source/z/x/y`, least recently used first. */
   protected readonly rawRasterTiles = new Map<string, RawRasterEntry>()
   protected rawRasterBytes = 0
@@ -75,7 +76,7 @@ export class RawTileCache {
       shared.waiters--
       if (shared.waiters === 0) {
         shared.controller.abort(signal?.reason)
-        if (this.rawTiles.get(key) === shared) this.rawTiles.delete(key)
+        if (this.decodedTiles.get(key) === shared) this.decodedTiles.delete(key)
       }
     }
 
@@ -91,12 +92,12 @@ export class RawTileCache {
 
   /** The cached entry of a tile, most recently used now, or a new one whose load starts now. */
   protected rawTileEntry(key: string, { x, y, z }: SourceTile, fetcher: VectorTileProvider): RawTileEntry {
-    const entry = this.rawTiles.get(key)
+    const entry = this.decodedTiles.get(key)
 
     if (entry !== undefined) {
       // Most recently used last.
-      this.rawTiles.delete(key)
-      this.rawTiles.set(key, entry)
+      this.decodedTiles.delete(key)
+      this.decodedTiles.set(key, entry)
 
       return entry
     }
@@ -108,9 +109,9 @@ export class RawTileCache {
     created.promise.catch(() => {
       if (revalidate) this.revalidatedTiles.add(key) // an aborted or failed refetch must not use up the revalidation
 
-      if (this.rawTiles.get(key) === created) this.rawTiles.delete(key) // retry next time
+      if (this.decodedTiles.get(key) === created) this.decodedTiles.delete(key) // retry next time
     })
-    this.rawTiles.set(key, created)
+    this.decodedTiles.set(key, created)
     this.listFetched(key, x, y, z)
     this.trimRawTiles()
 
@@ -119,12 +120,12 @@ export class RawTileCache {
 
   /** Drops the least recently used tiles past `RAW_TILE_CACHE_SIZE`, keeping those still awaited. */
   protected trimRawTiles(): void {
-    if (this.rawTiles.size <= RAW_TILE_CACHE_SIZE) return
+    if (this.decodedTiles.size <= RAW_TILE_CACHE_SIZE) return
 
-    for (const [oldKey, old] of this.rawTiles) {
-      if (this.rawTiles.size <= RAW_TILE_CACHE_SIZE) break
+    for (const [oldKey, old] of this.decodedTiles) {
+      if (this.decodedTiles.size <= RAW_TILE_CACHE_SIZE) break
 
-      if (old.waiters === 0) this.rawTiles.delete(oldKey)
+      if (old.waiters === 0) this.decodedTiles.delete(oldKey)
     }
   }
 
@@ -143,7 +144,7 @@ export class RawTileCache {
     const { x, y, z } = tile
 
     if (cached !== undefined) {
-      this.rememberRaster(key, { x, y, z, bytes: cached.bytes }) // most recently used
+      this.rememberRaster(key, cached) // most recently used
 
       return cached.bytes
     }
@@ -182,7 +183,7 @@ export class RawTileCache {
   dropSource(sourceId: string): void {
     const ofSource = (key: string) => key.startsWith(`${sourceId}/`) && key.slice(sourceId.length + 1).split('/').length === 3
 
-    for (const key of this.rawTiles.keys()) if (ofSource(key)) this.rawTiles.delete(key)
+    for (const key of this.decodedTiles.keys()) if (ofSource(key)) this.decodedTiles.delete(key)
 
     for (const key of this.rawRasterTiles.keys()) if (ofSource(key)) this.forgetRaster(key)
 
@@ -199,8 +200,8 @@ export class RawTileCache {
 
     for (const fetcher of this.fetchers.values()) fetcher.invalidate?.()
 
-    for (const [key, entry] of this.rawTiles) {
-      if (tileOverlaps(entry.x, entry.y, entry.z, rectangles)) this.rawTiles.delete(key)
+    for (const [key, entry] of this.decodedTiles) {
+      if (tileOverlaps(entry.x, entry.y, entry.z, rectangles)) this.decodedTiles.delete(key)
     }
 
     for (const [key, entry] of this.rawRasterTiles) if (tileOverlaps(entry.x, entry.y, entry.z, rectangles)) this.forgetRaster(key)

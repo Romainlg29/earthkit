@@ -1,7 +1,7 @@
 import { classifyRings } from '@maplibre/maplibre-gl-style-spec'
 
 import { colorWithOpacity, lineGeometryOptions, patternName, shapeTranslatePixels } from './layerProperties.js'
-import type { AcceptedFeature, ProcessorState } from './processorState.js'
+import type { AcceptedFeature, StyleState } from './styleState.js'
 import type { Point, ShapeBuilder } from './ShapeBuilder.js'
 import type { CompiledStyleLayer, Rgba, StyleEvaluation, StyleFeature } from './styleLayers.js'
 import { lineGradientAlong, planePatternMapping, type TilePlacement } from './tileGeometry.js'
@@ -50,7 +50,7 @@ interface LineStroke {
   lineOpacity: (at: StyleEvaluation) => number
 }
 
-/** Whether a layer's feature-state changes something baked in the tile: then a state change processes the tile again. */
+/** Marks the feature for a rebuild when the layer bakes its feature-state: a state change then processes the tile again. */
 const markBaked = (draw: ShapeDraw): void => {
   const { key } = draw.accepted
 
@@ -62,7 +62,7 @@ const markBaked = (draw: ShapeDraw): void => {
  * draped shapes, keeping per-layer caches (gradient ramps, translates) and the warnings said once.
  */
 export class ShapeLayers {
-  protected readonly state: ProcessorState
+  protected readonly style: StyleState
   /** Gradient ramps of line layers, by zoom (layers are replaced, never mutated, when the style changes). */
   protected readonly lineGradients = new WeakMap<CompiledStyleLayer, Map<number, Rgba[]>>()
   /** Line layers with a `line-gradient` on a source without line metrics, warned about once. */
@@ -71,8 +71,8 @@ export class ShapeLayers {
   /** Each shape layer's translate at the zoom last asked (layers are replaced, never mutated, when the style changes). */
   protected readonly translateByLayer = new WeakMap<CompiledStyleLayer, { zoom: number; pixels: [number, number] }>()
 
-  constructor(state: ProcessorState) {
-    this.state = state
+  constructor(style: StyleState) {
+    this.style = style
   }
 
   /** Adds a feature a shape layer accepted to the tile's shapes. */
@@ -98,7 +98,7 @@ export class ShapeLayers {
     const color = evaluate(state)
 
     if (key !== undefined && layer.featureStateDependence === 'colors') {
-      const slot = this.state.colorTable.allocate(key, `${key}\u0000${layer.id}\u0000${role}\u0000${tile.zoom}`, evaluate, state)
+      const slot = this.style.colorTable.allocate(key, `${key}\u0000${layer.id}\u0000${role}\u0000${tile.zoom}`, evaluate, state)
 
       tile.shapes.setColor(color)
       if (slot !== 0) {
@@ -325,9 +325,9 @@ export class ShapeLayers {
   /** The pattern's place in the atlas, recording the lookup for the tile's image lists. */
   protected lookUpPattern(name: string, images: TileImages): PatternRectangle | null {
     images.used.add(name)
-    const rectangle = this.state.images.getPattern(name)
+    const rectangle = this.style.images.getPattern(name)
 
-    if (rectangle === null && this.state.images.isMissing(name)) images.missing.add(name)
+    if (rectangle === null && this.style.images.isMissing(name)) images.missing.add(name)
 
     return rectangle
   }

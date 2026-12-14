@@ -275,7 +275,7 @@ describe('GeoJSON sources in the worker, cutting changed features', () => {
     const processor = await createProcessor({ shapes: { type: 'geojson', data: collection(point(1, -150, 0), point(2, 150, 0), ...many), generateId: true } }, [
       { id: 'dots', type: 'circle', source: 'shapes' },
     ])
-    const provider = (processor as unknown as { state: { fetchers: Map<string, { base: object; overlay: Map<unknown, unknown> }> } }).state.fetchers.get(
+    const provider = (processor as unknown as { style: { fetchers: Map<string, { base: object; overlay: Map<unknown, unknown> }> } }).style.fetchers.get(
       'shapes',
     )!
     const base = provider.base

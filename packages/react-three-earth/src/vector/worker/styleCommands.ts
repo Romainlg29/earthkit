@@ -1,5 +1,6 @@
 import { GeoJsonTileSource } from './geoJsonSource.js'
-import type { ProcessorState } from './processorState.js'
+import type { GlobalState } from './globalState.js'
+import type { StyleState } from './styleState.js'
 import type { RawTileCache } from './rawTileCache.js'
 import { applyStyleCommand, type StyleDocument } from './styleDocument.js'
 import { compileStyleLayer, type CompiledStyleLayer, type StyleLayerSpecification } from './styleLayers.js'
@@ -8,7 +9,7 @@ import type { SourceArea, StyleCommand } from './types.js'
 
 /** What one `applyCommands` call gathers while it applies its commands in order. */
 export interface CommandBatch {
-  /** The compiled layers after the commands so far; becomes `ProcessorState.layers` once all are applied. */
+  /** The compiled layers after the commands so far; becomes `StyleState.layers` once all are applied. */
   layers: CompiledStyleLayer[]
   /** Sources whose tiles must be processed again. */
   rebuilt: Set<string>
@@ -17,47 +18,9 @@ export interface CommandBatch {
   areas: SourceArea[]
 }
 
-/**
- * The live `global-state` values compiled expressions read, from the style's `state` defaults and the values set at
- * runtime over them.
- */
-export class GlobalState {
-  /**
-   * The values, mutated in place, never replaced: MapLibre's expressions hold this object and read its own keys, so it
-   * stays a plain object, written with `Reflect`.
-   */
-  readonly values: Record<string, unknown> = {}
-  /** Values set at runtime with `setGlobalStateProperty`, over the style's `state` defaults. */
-  readonly overrides = new Map<string, unknown>()
-
-  /** Sets a value at runtime; `undefined` returns it to the style's default (applied by `refresh`). */
-  setOverride(name: string, value: unknown): void {
-    if (value === undefined) this.overrides.delete(name)
-    else this.overrides.set(name, value)
-  }
-
-  /** Recomputes the values in place from the style's defaults and the overrides; returns the names whose value changed. */
-  refresh(defaults: NonNullable<StyleDocument['state']>): Set<string> {
-    const names = new Set([...Object.keys(this.values), ...Object.keys(defaults), ...this.overrides.keys()])
-    const changed = new Set<string>()
-
-    for (const name of names) {
-      const value = this.overrides.has(name) ? this.overrides.get(name) : defaults[name]?.default
-
-      if (JSON.stringify(value) === JSON.stringify(this.values[name])) continue
-
-      changed.add(name)
-      if (value === undefined) Reflect.deleteProperty(this.values, name)
-      else Reflect.set(this.values, name, value)
-    }
-
-    return changed
-  }
-}
-
-/** What style commands change besides the document: the processor's sources, raw tiles and global state. */
+/** What style commands change besides the document: the processor's sources, raw tiles and global style. */
 export interface CommandContext {
-  state: ProcessorState
+  style: StyleState
   sources: StyleSources
   rawTiles: RawTileCache
   globalState: GlobalState
@@ -82,8 +45,8 @@ export const addReorderedSources = (before: ReadonlyMap<string, string>, after: 
 }
 
 /** Recomputes the global state and rebuilds the sources of layers that read a changed name. */
-const refreshGlobalState = ({ state, globalState }: CommandContext, batch: CommandBatch): void => {
-  const changed = globalState.refresh(state.document.state ?? {})
+const refreshGlobalState = ({ style, globalState }: CommandContext, batch: CommandBatch): void => {
+  const changed = globalState.refresh(style.document.state ?? {})
 
   if (changed.size === 0) return
 
@@ -101,7 +64,7 @@ const layerBefore = (document: StyleDocument, command: StyleCommand) => {
 
 /** Compiles a layer that was added or changed again; a failing expression skips the layer, as at load. */
 const recompileLayer = (context: CommandContext, id: string, batch: CommandBatch, previous: { source?: string } | undefined): void => {
-  const { document, layerTypes } = context.state
+  const { document, layerTypes } = context.style
   const position = document.layers.findIndex(layer => layer.id === id)
   const next = document.layers[position]! as StyleLayerSpecification
   const existing = batch.layers.findIndex(layer => layer.id === id)
@@ -126,8 +89,8 @@ const removeLayer = (layerId: string, batch: CommandBatch, previous: { source?: 
 }
 
 /** A source removed or replaced loads again (in `applyCommands`) when a layer reads it. */
-const forgetSource = ({ state, rawTiles }: CommandContext, sourceId: string, batch: CommandBatch): void => {
-  state.fetchers.delete(sourceId)
+const forgetSource = ({ style, rawTiles }: CommandContext, sourceId: string, batch: CommandBatch): void => {
+  style.fetchers.delete(sourceId)
   rawTiles.dropSource(sourceId)
   batch.rebuilt.add(sourceId)
 }
@@ -135,9 +98,9 @@ const forgetSource = ({ state, rawTiles }: CommandContext, sourceId: string, bat
 type GeoJsonCommand = Extract<StyleCommand, { command: 'setGeoJSONSourceData' | 'updateGeoJSONSourceData' | 'setGeoJSONSourceHiddenFeatures' }>
 
 /** Changes a loaded GeoJSON source's data; the areas it changed are rebuilt once the change is cut. */
-const changeGeoJson = ({ state, rawTiles }: CommandContext, command: GeoJsonCommand, batch: CommandBatch): void => {
+const changeGeoJson = ({ style, rawTiles }: CommandContext, command: GeoJsonCommand, batch: CommandBatch): void => {
   const [sourceId] = command.args
-  const provider = state.fetchers.get(sourceId)
+  const provider = style.fetchers.get(sourceId)
 
   // Not loaded yet: it loads from the document, which holds the new data, when a layer reads it
   if (!(provider instanceof GeoJsonTileSource)) return
@@ -230,9 +193,9 @@ const applySourceOrStateCommand = (context: CommandContext, command: Exclude<Sty
 
 /** Applies one style command (the main thread validated it) to the document, and records what it changes in `batch`. */
 export const applyCommand = (context: CommandContext, command: StyleCommand, batch: CommandBatch): void => {
-  const previous = layerBefore(context.state.document, command)
+  const previous = layerBefore(context.style.document, command)
 
-  applyStyleCommand(context.state.document, command)
+  applyStyleCommand(context.style.document, command)
   if (isLayerCommand(command)) applyLayerCommand(context, command, batch, previous)
   else applySourceOrStateCommand(context, command, batch)
 }

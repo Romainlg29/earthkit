@@ -23,6 +23,15 @@ import { TILE_EXTENT } from './types.js'
 type ScreenLabel = Parameters<SymbolBuilder['add']>[0]
 type LabelBase = Omit<ScreenLabel, 'anchor' | 'shaped'>
 
+/** A symbol's placement and text colours at its feature. */
+interface TextPaint {
+  evaluation: StyleEvaluation
+  placement: 'point' | 'line' | 'line-center'
+  color: [number, number, number, number]
+  haloColor: [number, number, number, number]
+  hasText: boolean
+}
+
 /** A symbol's style at its feature, evaluated once for its label. */
 interface SymbolStyle {
   evaluation: StyleEvaluation
@@ -72,11 +81,13 @@ export class ScreenSymbolLayout {
   }
 
   add(symbol: SymbolCandidate): void {
-    const style = this.symbolStyle(symbol)
+    const paint = this.textPaint(symbol)
 
-    if (!style.hasText && (symbol.iconId === null || style.placement !== 'point')) return
+    if (!paint.hasText && (symbol.iconId === null || paint.placement !== 'point')) return
 
-    if (style.placement !== 'point') this.addLineLabel(symbol, style)
+    const style = this.symbolStyle(symbol, paint)
+
+    if (paint.placement !== 'point') this.addLineLabel(symbol, style)
     else this.addPointLabel(symbol, style)
   }
 
@@ -84,16 +95,21 @@ export class ScreenSymbolLayout {
     return this.builder.build()
   }
 
-  protected symbolStyle(symbol: SymbolCandidate): SymbolStyle {
-    const { layer, feature, state } = symbol
+  /** A symbol's placement and text colours: enough to skip a symbol that draws nothing before evaluating the rest. */
+  protected textPaint({ layer, feature, state, sections }: SymbolCandidate): TextPaint {
     const { zoom } = this.options
     const evaluation: StyleEvaluation = { zoom, feature, featureState: state }
-    const nextZoomEvaluation: StyleEvaluation = { zoom: zoom + 1, feature, featureState: state }
     const placement = layer.evaluate<'point' | 'line' | 'line-center'>('layout', 'symbol-placement', evaluation)
     const opacity = layer.evaluate<number>('paint', 'text-opacity', evaluation)
     const color = layer.evaluateColor('text-color', evaluation, opacity)
     const haloColor = toRgba(layer.evaluate<Color>('paint', 'text-halo-color', evaluation), opacity)
-    const hasText = symbol.sections.length > 0 && (color[3] > 0 || haloColor[3] > 0)
+
+    return { evaluation, placement, color, haloColor, hasText: sections.length > 0 && (color[3] > 0 || haloColor[3] > 0) }
+  }
+
+  protected symbolStyle(symbol: SymbolCandidate, { evaluation, placement, color, haloColor, hasText }: TextPaint): SymbolStyle {
+    const { layer, feature, state } = symbol
+    const nextZoomEvaluation: StyleEvaluation = { zoom: this.options.zoom + 1, feature, featureState: state }
     const label = {
       offset: { x: 0, y: 0 },
       rotationRadians: 0,

@@ -2,7 +2,7 @@ import { createCustomLayerBuilder, type CustomLayerBuilder } from './customLayer
 import { layoutDrapedLabels, type PlacedLabel } from './drapedLabels.js'
 import { bucketKeyOf, tileSerial, type FeatureQueries } from './featureQueries.js'
 import { shapeSortKeyProperty } from './layerProperties.js'
-import type { AcceptedFeature, AcceptedFeatureSource, ProcessorState } from './processorState.js'
+import type { AcceptedFeature, AcceptedFeatureSource, StyleState } from './styleState.js'
 import { ShapeBuilder, type Point } from './ShapeBuilder.js'
 import type { ShapeLayers, ShapeTile } from './shapeLayers.js'
 import { createSymbolCandidate, type SymbolCandidate } from './symbolCandidates.js'
@@ -13,7 +13,7 @@ import { TILE_EXTENT, TILE_SIZE_PIXELS, type CustomLayerMesh, type ShapeMesh, ty
 
 /** The processor's parts a draped tile is built with. */
 export interface DrapedTileContext {
-  state: ProcessorState
+  style: StyleState
   shapes: ShapeLayers
   queries: FeatureQueries
 }
@@ -56,14 +56,14 @@ interface LayerPass {
 }
 
 /** Whether a style layer draws draped in this tile (and not standing in 3D or facing the viewer instead). */
-const drawsDraped = ({ state }: DrapedTileContext, layer: CompiledStyleLayer, request: TileRequest): boolean => {
+const drawsDraped = ({ style }: DrapedTileContext, layer: CompiledStyleLayer, request: TileRequest): boolean => {
   if (layer.source !== request.sourceId || layer.type === 'background' || !layer.isVisibleAtZoom(request.zoom)) return false
 
   // Stands in 3D instead: built by `processExtrusionTile`.
-  if (layer.type === 'fill-extrusion' && layer.custom === null && state.options.extrusions === true) return false
+  if (layer.type === 'fill-extrusion' && layer.custom === null && style.options.extrusions === true) return false
 
   // Faces the viewer instead: laid out by `processSymbolTile`, so no candidate, glyph or evaluation here.
-  return !(layer.type === 'symbol' && layer.custom === null && state.options.screenSymbols === true)
+  return !(layer.type === 'symbol' && layer.custom === null && style.options.screenSymbols === true)
 }
 
 const addFeature = (context: DrapedTileContext, draped: DrapedTile, pass: LayerPass, index: number): void => {
@@ -71,7 +71,7 @@ const addFeature = (context: DrapedTileContext, draped: DrapedTile, pass: LayerP
   const { shapeTile } = draped
   const { zoom } = shapeTile
   const vectorFeature = pass.sourceLayer.feature(index)
-  const accepted = context.state.acceptFeature(layer, vectorFeature, zoom, pass.featureSource)
+  const accepted = context.style.acceptFeature(layer, vectorFeature, zoom, pass.featureSource)
 
   if (accepted === null) return
 
@@ -84,7 +84,7 @@ const addFeature = (context: DrapedTileContext, draped: DrapedTile, pass: LayerP
   if (custom !== null) custom.addFeature(feature, state, geometry)
   else if (layer.type === 'symbol') {
     const placement = { type: vectorFeature.type, geometry, zoom, order: draped.symbols.length, sourceLayer: pass.layerName, featureIndex: index }
-    const candidate = createSymbolCandidate(context.state.glyphs, layer, accepted, placement)
+    const candidate = createSymbolCandidate(context.style.glyphs, layer, accepted, placement)
 
     if (candidate !== null) draped.symbols.push(candidate)
   } else if (pass.sortKeyProperty !== null) {
@@ -99,13 +99,13 @@ const addLayer = (context: DrapedTileContext, draped: DrapedTile, layer: Compile
 
   if (!drawsDraped(context, layer, request)) return
 
-  const layerName = context.state.layerNameOf(layer)
+  const layerName = context.style.layerNameOf(layer)
   const sourceLayer = layerName === undefined ? undefined : tile.layers[layerName]
 
   if (sourceLayer === undefined) return
 
   const { x, y, z, zoom, sourceId } = request
-  const customType = layer.custom === null ? undefined : context.state.layerTypes.get(layer.type)
+  const customType = layer.custom === null ? undefined : context.style.layerTypes.get(layer.type)
   const custom =
     customType === undefined ? null : createCustomLayerBuilder(layer, customType, { zoom, unitsPerPixel: draped.shapeTile.unitsPerPixel, tile: { x, y, z } })
 
@@ -117,7 +117,7 @@ const addLayer = (context: DrapedTileContext, draped: DrapedTile, layer: Compile
     layerName: layerName!,
     factor: TILE_EXTENT / sourceLayer.extent,
     custom,
-    featureSource: context.state.featureSource(sourceId, layer, layerName),
+    featureSource: context.style.featureSource(sourceId, layer, layerName),
     sortKeyProperty: custom === null ? shapeSortKeyProperty(layer) : null,
   }
 
@@ -153,8 +153,8 @@ const customMeshesByteLength = (meshes: readonly CustomLayerMesh[]): number => {
 export const processDrapedTile = async (context: DrapedTileContext, job: DrapedTileJob): Promise<TileBucket> => {
   const { tile, request, empty, signal } = job
   const { x, y, z, zoom } = request
-  // The version and layers of this moment: a style change meanwhile replaces `state.layers`, not this list.
-  const layers = context.state.layers
+  // The version and layers of this moment: a style change meanwhile replaces `style.layers`, not this list.
+  const layers = context.style.layers
   const unitsPerPixel = tileUnitsPerPixel(zoom, z)
   const shapeTile: ShapeTile = {
     shapes: new ShapeBuilder(),
@@ -169,8 +169,8 @@ export const processDrapedTile = async (context: DrapedTileContext, job: DrapedT
   for (const layer of layers) addLayer(context, draped, layer)
 
   const placed: PlacedLabel[] = []
-  const screenSymbols = context.state.options.screenSymbols === true
-  const text = await layoutDrapedLabels(context.state.glyphs, draped.symbols, { zoom, unitsPerPixel, screenSymbols, signal, placed })
+  const screenSymbols = context.style.options.screenSymbols === true
+  const text = await layoutDrapedLabels(context.style.glyphs, draped.symbols, { zoom, unitsPerPixel, screenSymbols, signal, placed })
 
   context.queries.rememberLabels(bucketKeyOf(request), { tileSerial: tileSerial(tile), layers, labels: placed })
   const shapeMesh = shapeTile.shapes.build()

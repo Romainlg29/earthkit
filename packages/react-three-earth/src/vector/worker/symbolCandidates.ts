@@ -3,7 +3,7 @@ import { Formatted } from '@maplibre/maplibre-gl-style-spec'
 import type { GlyphProvider } from './glyphs.js'
 import { mirroredCodePoints, shapeSectionsForScripts, verticalFormCodePoints, type TextSection } from './labels.js'
 import { resolveTokens, symbolIcon } from './layerProperties.js'
-import type { AcceptedFeature, ProcessorState } from './processorState.js'
+import type { AcceptedFeature, StyleState } from './styleState.js'
 import type { Point } from './ShapeBuilder.js'
 import type { CompiledStyleLayer, StyleEvaluation, StyleFeature } from './styleLayers.js'
 import { scaleGeometry } from './tileGeometry.js'
@@ -156,21 +156,21 @@ const isScreenSymbolLayerOf = (layer: CompiledStyleLayer, sourceId: string, zoom
   return layer.source === sourceId && layer.type === 'symbol' && layer.custom === null && layer.isVisibleAtZoom(zoom)
 }
 
-/** The candidates of one screen symbol layer, added to `symbols`. */
-const addLayerCandidates = (state: ProcessorState, layer: CompiledStyleLayer, { tile, request }: SymbolTile, found: ScreenSymbols): void => {
+/** Adds the candidates of one screen symbol layer to `found`. */
+const addLayerCandidates = (style: StyleState, layer: CompiledStyleLayer, { tile, request }: SymbolTile, found: ScreenSymbols): void => {
   const { sourceId, zoom } = request
   const { symbols, rebuildKeys } = found
-  const layerName = state.layerNameOf(layer)
+  const layerName = style.layerNameOf(layer)
   const sourceLayer = layerName === undefined ? undefined : tile.layers[layerName]
 
   if (sourceLayer === undefined) return
 
   const factor = TILE_EXTENT / sourceLayer.extent
-  const featureSource = state.featureSource(sourceId, layer, layerName)
+  const featureSource = style.featureSource(sourceId, layer, layerName)
 
   for (let index = 0; index < sourceLayer.length; index++) {
     const vectorFeature = sourceLayer.feature(index)
-    const accepted = state.acceptFeature(layer, vectorFeature, zoom, featureSource)
+    const accepted = style.acceptFeature(layer, vectorFeature, zoom, featureSource)
 
     if (accepted === null) continue
 
@@ -185,19 +185,19 @@ const addLayerCandidates = (state: ProcessorState, layer: CompiledStyleLayer, { 
       sourceLayer: layerName!,
       featureIndex: index,
     }
-    const candidate = createSymbolCandidate(state.glyphs, layer, accepted, placement)
+    const candidate = createSymbolCandidate(style.glyphs, layer, accepted, placement)
 
     if (candidate !== null) symbols.push(candidate)
   }
 }
 
 /** The label candidates of a tile's labels that face the viewer, and the features whose state change processes it again. */
-export const collectScreenSymbols = (state: ProcessorState, tile: VectorTileLike, request: TileRequest): ScreenSymbols => {
+export const collectScreenSymbols = (style: StyleState, tile: VectorTileLike, request: TileRequest): ScreenSymbols => {
   const found: ScreenSymbols = { symbols: [], rebuildKeys: new Set() }
   const symbolTile: SymbolTile = { tile, request }
 
-  for (const layer of state.layers) {
-    if (isScreenSymbolLayerOf(layer, request.sourceId, request.zoom)) addLayerCandidates(state, layer, symbolTile, found)
+  for (const layer of style.layers) {
+    if (isScreenSymbolLayerOf(layer, request.sourceId, request.zoom)) addLayerCandidates(style, layer, symbolTile, found)
   }
 
   return found

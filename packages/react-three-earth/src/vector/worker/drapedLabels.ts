@@ -62,7 +62,7 @@ class DrapedLabelLayout {
 
     const style = this.labelStyle(symbol)
 
-    if (style.paint.color[3] === 0 && style.paint.haloColor[3] === 0) return
+    if (style === null) return
 
     if (style.placement === 'point') this.addPointLabel(symbol, style)
     else this.addLineLabels(symbol, style)
@@ -72,7 +72,8 @@ class DrapedLabelLayout {
     return this.text.build()
   }
 
-  protected labelStyle({ layer, feature, state }: SymbolCandidate): LabelStyle {
+  /** The symbol's text style; null when its text and halo are transparent. */
+  protected labelStyle({ layer, feature, state }: SymbolCandidate): LabelStyle | null {
     const { zoom, unitsPerPixel } = this.options
     const evaluation: StyleEvaluation = { zoom, feature, featureState: state }
     const placement = layer.evaluate<'point' | 'line' | 'line-center'>('layout', 'symbol-placement', evaluation)
@@ -87,6 +88,8 @@ class DrapedLabelLayout {
       haloColor: toRgba(layer.evaluate<Color>('paint', 'text-halo-color', evaluation), opacity),
       haloWidthPixels: layer.evaluate<number>('paint', 'text-halo-width', evaluation),
     }
+
+    if (paint.color[3] === 0 && paint.haloColor[3] === 0) return null
 
     return {
       evaluation,

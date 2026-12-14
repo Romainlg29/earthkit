@@ -6,13 +6,14 @@ import { FeatureQueries, sortQueryHits } from './featureQueries.js'
 import { FeatureColorTable } from './featureState.js'
 import { GeoJsonTileSource } from './geoJsonSource.js'
 import { GlyphProvider } from './glyphs.js'
-import { NO_STATE, ProcessorState, type MapStyleProcessorHooks } from './processorState.js'
+import { NO_STATE, StyleState, type MapStyleProcessorHooks } from './styleState.js'
 import { RawTileCache } from './rawTileCache.js'
 import { decodeImageInBrowser, StyleImages } from './sprites.js'
 import { decodeRasterImageInBrowser, decodeRasterTile, rasterTileByteLength, type DemEncoding, type DemSourceSpecification } from '../raster/rasterTiles.js'
 import { ScreenSymbolLayout } from './screenSymbolTile.js'
 import { ShapeLayers } from './shapeLayers.js'
-import { applyCommand, addReorderedSources, GlobalState, layerOrderBySource, type CommandBatch, type CommandContext } from './styleCommands.js'
+import { GlobalState } from './globalState.js'
+import { applyCommand, addReorderedSources, layerOrderBySource, type CommandBatch, type CommandContext } from './styleCommands.js'
 import { copyStyleDocument, type StyleDocument } from './styleDocument.js'
 import { assignLayerOrder, compileStyleLayer, type CompiledStyleLayer, type StyleLayerSpecification } from './styleLayers.js'
 import { StyleSources } from './styleSources.js'
@@ -44,7 +45,7 @@ import type {
 } from './types.js'
 import type { MercatorRectangle } from './rectangles.js'
 
-export type { MapStyleProcessorHooks } from './processorState.js'
+export type { MapStyleProcessorHooks } from './styleState.js'
 export { resolveTokens } from './layerProperties.js'
 
 /** A bucket with nothing drawn, stamped with the feature-state version a tile started at. */
@@ -108,7 +109,7 @@ const glyphProviderFor = ({ document, options, hooks, glyphRoute }: GlyphProvide
 export class MapStyleProcessor {
   summary: MapStyleSummary = emptySummary()
   /** The style, its compiled layers, sources and feature states, as the collaborators below read them. */
-  protected readonly state: ProcessorState
+  protected readonly style: StyleState
   /** Which processor the glyph provider fetches through; shared with the processors that reload this one. */
   protected readonly glyphRoute: { processor: MapStyleProcessor }
   /** The processor this one reloads, until `load` took what it reuses. */
@@ -137,24 +138,24 @@ export class MapStyleProcessor {
     this.featureStateVersion = options.featureStateVersion ?? 0
     // The previous processor keeps serving glyphs until this one has loaded (`create`).
     this.glyphRoute = previous?.glyphRoute ?? { processor: this as MapStyleProcessor }
-    this.state = new ProcessorState({
+    this.style = new StyleState({
       document,
       options,
       hooks,
       // After a reload, glyphs and colour slots keep their place: buckets still on screen point at them.
-      glyphs: glyphProviderFor({ document, options, hooks, glyphRoute: this.glyphRoute }, previous?.state.glyphs),
-      colorTable: previous?.state.colorTable ?? new FeatureColorTable(),
+      glyphs: glyphProviderFor({ document, options, hooks, glyphRoute: this.glyphRoute }, previous?.style.glyphs),
+      colorTable: previous?.style.colorTable ?? new FeatureColorTable(),
     })
-    for (const [key, state] of options.featureStates ?? []) this.state.featureStates.set(key, state)
+    for (const [key, state] of options.featureStates ?? []) this.style.featureStates.set(key, state)
 
     this.previous = previous
     // Worker modules already imported stay loaded across a reload.
-    if (previous !== undefined) this.state.layerTypes = previous.state.layerTypes
+    if (previous !== undefined) this.style.layerTypes = previous.style.layerTypes
 
-    this.sources = new StyleSources(this.state, this.fetchResource)
-    this.rawTiles = new RawTileCache(this.state.fetchers)
-    this.shapes = new ShapeLayers(this.state)
-    this.queries = new FeatureQueries(this.state, this.rawTiles, request => this.processTile(request))
+    this.sources = new StyleSources(this.style, this.fetchResource)
+    this.rawTiles = new RawTileCache(this.style.fetchers)
+    this.shapes = new ShapeLayers(this.style)
+    this.queries = new FeatureQueries(this.style, this.rawTiles, request => this.processTile(request))
   }
 
   static async create(options: MapStyleProcessorOptions, hooks: MapStyleProcessorHooks = {}, previous?: MapStyleProcessor): Promise<MapStyleProcessor> {
@@ -168,26 +169,26 @@ export class MapStyleProcessor {
 
   protected async load(): Promise<void> {
     const errors: string[] = []
-    const { state } = this
+    const { style } = this
 
-    this.registeredLayerTypes = new Set((state.options.layerTypes ?? []).map(descriptor => descriptor.type))
-    state.layerTypes = await loadLayerTypes(state.options.layerTypes ?? [], state.layerTypes)
-    state.layers = this.compileLayers({ customTypes: state.layerTypes })
+    this.registeredLayerTypes = new Set((style.options.layerTypes ?? []).map(descriptor => descriptor.type))
+    style.layerTypes = await loadLayerTypes(style.options.layerTypes ?? [], style.layerTypes)
+    style.layers = this.compileLayers({ customTypes: style.layerTypes })
     const used = this.sources.usedSources()
     const imagesLoad = this.loadImages()
 
     await Promise.all(
-      Object.keys(state.document.sources)
+      Object.keys(style.document.sources)
         .filter(id => used.has(id))
         .map(id => this.sources.load(id, errors)),
     )
-    state.images = await imagesLoad
+    style.images = await imagesLoad
     this.summary = this.computeSummary()
   }
 
   /** Compiles every layer of the document, in order, skipping those that fail. */
   protected compileLayers(options: Parameters<typeof compileStyleLayer>[3]): CompiledStyleLayer[] {
-    const { document } = this.state
+    const { document } = this.style
     const layers = document.layers.flatMap((layer, index) => compileStyleLayer(layer as StyleLayerSpecification, index, this.globalState.values, options) ?? [])
 
     assignLayerOrder(layers, document.layers as StyleLayerSpecification[])
@@ -196,21 +197,21 @@ export class MapStyleProcessor {
   }
 
   protected computeSummary(): MapStyleSummary {
-    return computeSummary(this.state, this.sources, this.registeredLayerTypes)
+    return computeSummary(this.style, this.sources, this.registeredLayerTypes)
   }
 
   /** Sprite sheets and runtime images. A reload with the same sprite keeps the previous images and atlas places. */
   protected async loadImages(): Promise<StyleImages> {
     const previous = this.previous
-    const { document, options, hooks } = this.state
+    const { document, options, hooks } = this.style
 
     this.previous = undefined // let it be collected
     if (
       previous !== undefined &&
-      JSON.stringify(previous.state.document.sprite) === JSON.stringify(document.sprite) &&
-      previous.state.options.spritePixelRatio === options.spritePixelRatio
+      JSON.stringify(previous.style.document.sprite) === JSON.stringify(document.sprite) &&
+      previous.style.options.spritePixelRatio === options.spritePixelRatio
     ) {
-      return previous.state.images
+      return previous.style.images
     }
 
     const fetchSprite = ((url: string, init?: RequestInit) =>
@@ -243,24 +244,24 @@ export class MapStyleProcessor {
   }
 
   protected async replaceLayerTypes(descriptors: readonly WorkerLayerTypeDescriptor[]): Promise<StyleUpdateResult> {
-    const { state } = this
-    const before = state.layerTypes
+    const { style } = this
+    const before = style.layerTypes
     const after = await loadLayerTypes(descriptors, before)
     const changed = new Set([...before.keys(), ...after.keys()].filter(type => before.get(type) !== after.get(type)))
-    const orderBefore = layerOrderBySource(state.layers)
+    const orderBefore = layerOrderBySource(style.layers)
 
-    state.layerTypes = after
+    style.layerTypes = after
     this.registeredLayerTypes = new Set(descriptors.map(descriptor => descriptor.type))
     const errors: string[] = []
 
-    state.layers = this.compileLayers({ onError: message => errors.push(message), customTypes: after })
+    style.layers = this.compileLayers({ onError: message => errors.push(message), customTypes: after })
     const rebuilt = new Set<string>()
 
-    for (const layer of state.document.layers) if (changed.has(layer.type) && layer.source !== undefined) rebuilt.add(layer.source)
+    for (const layer of style.document.layers) if (changed.has(layer.type) && layer.source !== undefined) rebuilt.add(layer.source)
 
     // A custom layer coming or going renumbers the draw groups of every source after it.
-    addReorderedSources(orderBefore, layerOrderBySource(state.layers), rebuilt)
-    await Promise.all([...this.sources.usedSources()].filter(id => !state.fetchers.has(id)).map(id => this.sources.load(id, errors)))
+    addReorderedSources(orderBefore, layerOrderBySource(style.layers), rebuilt)
+    await Promise.all([...this.sources.usedSources()].filter(id => !style.fetchers.has(id)).map(id => this.sources.load(id, errors)))
     this.summary = this.computeSummary()
 
     return { summary: this.summary, rebuiltSources: [...rebuilt], errors }
@@ -271,10 +272,10 @@ export class MapStyleProcessor {
    * must be processed again: the sources of changed layers, and those whose layer order or groups moved.
    */
   async applyCommands(commands: readonly StyleCommand[]): Promise<StyleUpdateResult> {
-    const { state } = this
-    const before = layerOrderBySource(state.layers)
-    const batch: CommandBatch = { layers: [...state.layers], rebuilt: new Set(), sourceLoads: [], errors: [], areas: [] }
-    const context: CommandContext = { state, sources: this.sources, rawTiles: this.rawTiles, globalState: this.globalState }
+    const { style } = this
+    const before = layerOrderBySource(style.layers)
+    const batch: CommandBatch = { layers: [...style.layers], rebuilt: new Set(), sourceLoads: [], errors: [], areas: [] }
+    const context: CommandContext = { style, sources: this.sources, rawTiles: this.rawTiles, globalState: this.globalState }
 
     for (const command of commands) {
       try {
@@ -287,13 +288,13 @@ export class MapStyleProcessor {
       }
     }
 
-    assignLayerOrder(batch.layers, state.document.layers as StyleLayerSpecification[])
+    assignLayerOrder(batch.layers, style.document.layers as StyleLayerSpecification[])
     batch.layers.sort((first, second) => first.index - second.index)
-    state.layers = batch.layers
+    style.layers = batch.layers
     // Sources a new layer reads start loading now
-    for (const id of this.sources.usedSources()) if (!state.fetchers.has(id)) batch.sourceLoads.push(this.sources.load(id, batch.errors))
+    for (const id of this.sources.usedSources()) if (!style.fetchers.has(id)) batch.sourceLoads.push(this.sources.load(id, batch.errors))
 
-    addReorderedSources(before, layerOrderBySource(state.layers), batch.rebuilt)
+    addReorderedSources(before, layerOrderBySource(style.layers), batch.rebuilt)
     await Promise.all(batch.sourceLoads)
     this.summary = this.computeSummary()
     const rebuiltAreas = batch.areas.filter(area => !batch.rebuilt.has(area.sourceId))
@@ -308,13 +309,13 @@ export class MapStyleProcessor {
   async querySource(sourceId: string, query: GeoJsonSourceQuery): Promise<unknown> {
     const errors: string[] = []
 
-    if (!this.state.fetchers.has(sourceId)) await this.sources.load(sourceId, errors)
+    if (!this.style.fetchers.has(sourceId)) await this.sources.load(sourceId, errors)
 
-    const provider = this.state.fetchers.get(sourceId)
+    const provider = this.style.fetchers.get(sourceId)
 
     if (provider instanceof GeoJsonTileSource) return provider.query(query)
 
-    const type = this.state.document.sources[sourceId]?.type
+    const type = this.style.document.sources[sourceId]?.type
 
     if (type === undefined) throw new Error(`GeoJsonSource: there is no source "${sourceId}" in the style; use a source id from getStyle().sources.`)
 
@@ -331,26 +332,26 @@ export class MapStyleProcessor {
   applyFeatureStates(changes: readonly FeatureStateChange[]): void {
     this.featureStateVersion++
     for (const { key, state } of changes) {
-      if (state === null) this.state.featureStates.delete(key)
-      else this.state.featureStates.set(key, state)
+      if (state === null) this.style.featureStates.delete(key)
+      else this.style.featureStates.set(key, state)
 
-      this.state.colorTable.updateFeature(key, state ?? NO_STATE)
+      this.style.colorTable.updateFeature(key, state ?? NO_STATE)
     }
   }
 
   /** Slot colours changed since the last call. Send them with (and before) the next result. */
   takeFeatureColorUpdate(): FeatureColorUpdate | null {
-    return this.state.colorTable.takeUpdate()
+    return this.style.colorTable.takeUpdate()
   }
 
   /** Glyph atlas changes since the last call. Send them with (and before) the next bucket. */
   takeAtlasUpdate(): AtlasUpdate | null {
-    return this.state.glyphs.atlas.takeUpdate()
+    return this.style.glyphs.atlas.takeUpdate()
   }
 
   /** Image atlas changes since the last call. Send them with (and before) the next result. */
   takeImageAtlasUpdate(): ImageAtlasUpdate | null {
-    return this.state.images.atlas.takeUpdate()
+    return this.style.images.atlas.takeUpdate()
   }
 
   /**
@@ -358,9 +359,9 @@ export class MapStyleProcessor {
    * answer says whether tiles processed before must be rebuilt or only redrawn.
    */
   setImage(id: string, image: StyleImage | null): ImageChange {
-    const rebuild = this.state.images.set(id, image)
+    const rebuild = this.style.images.set(id, image)
 
-    Object.assign(this.summary, backgroundPatterns(this.state))
+    Object.assign(this.summary, backgroundPatterns(this.style))
 
     return { rebuild, backgroundPatternByZoom: this.summary.backgroundPatternByZoom, missingBackgroundImages: this.summary.missingBackgroundImages }
   }
@@ -368,7 +369,7 @@ export class MapStyleProcessor {
   /** Tessellates one tile. The bucket's `atlas` is left null: the caller attaches `takeAtlasUpdate()`. */
   async processTile(request: TileRequest, signal?: AbortSignal): Promise<TileBucket> {
     signal?.throwIfAborted()
-    const sourceType = this.state.source(request.sourceId)?.type
+    const sourceType = this.style.source(request.sourceId)?.type
 
     if (sourceType === 'raster' || sourceType === 'raster-dem') return this.processRasterTile(request, signal)
 
@@ -382,9 +383,9 @@ export class MapStyleProcessor {
 
     if (request.symbols === true) return this.processSymbolTile(tile, request, empty, signal)
 
-    if (request.extrusions === true) return processExtrusionTile(this.state, tile, request, empty)
+    if (request.extrusions === true) return processExtrusionTile(this.style, tile, request, empty)
 
-    return processDrapedTile({ state: this.state, shapes: this.shapes, queries: this.queries }, { tile, request, empty, signal })
+    return processDrapedTile({ style: this.style, shapes: this.shapes, queries: this.queries }, { tile, request, empty, signal })
   }
 
   /** Fetches and decodes a raster or elevation tile; a missing tile (404) is an empty bucket. */
@@ -395,8 +396,8 @@ export class MapStyleProcessor {
     // A source removed and added back in one batch is loading again: wait for it rather than answer an empty tile.
     await this.sources.pending(sourceId)
     signal?.throwIfAborted()
-    const fetcher = this.state.fetchers.get(sourceId)
-    const source = this.state.source(sourceId)
+    const fetcher = this.style.fetchers.get(sourceId)
+    const source = this.style.source(sourceId)
 
     if (!isRasterTileProvider(fetcher) || source === undefined) return empty
 
@@ -405,7 +406,7 @@ export class MapStyleProcessor {
     signal?.throwIfAborted()
     if (bytes === null) return empty
 
-    const raster = await this.decodeRaster(request, bytes, { source, fetcher })
+    const raster = await this.decodeRaster(request, bytes, source, fetcher)
 
     return raster === null ? empty : { ...empty, raster, byteLength: rasterTileByteLength(raster) }
   }
@@ -414,10 +415,11 @@ export class MapStyleProcessor {
   protected async decodeRaster(
     { sourceId, x, y, z }: TileRequest,
     bytes: Uint8Array,
-    { source, fetcher }: { source: VectorSourceSpecification; fetcher: RasterTileProvider },
+    source: VectorSourceSpecification,
+    fetcher: RasterTileProvider,
   ): Promise<RasterTileData | null> {
     const encoding = (source.encoding ?? fetcher.encoding) as DemEncoding | undefined
-    const { hooks } = this.state
+    const { hooks } = this.style
 
     try {
       return await decodeRasterTile(
@@ -442,15 +444,15 @@ export class MapStyleProcessor {
    * anchor. Collision is left to the main thread, which sees every tile on the screen.
    */
   protected async processSymbolTile(tile: VectorTileLike, request: TileRequest, empty: TileBucket, signal?: AbortSignal): Promise<TileBucket> {
-    const { symbols, rebuildKeys } = collectScreenSymbols(this.state, tile, request)
+    const { symbols, rebuildKeys } = collectScreenSymbols(this.style, tile, request)
 
     if (symbols.length === 0) return empty
 
-    await loadCandidateGlyphs(this.state.glyphs, symbols)
+    await loadCandidateGlyphs(this.style.glyphs, symbols)
     signal?.throwIfAborted()
     const images = { used: new Set<string>(), missing: new Set<string>() }
-    const options = { zoom: request.zoom, tileUnitsPerPixel: tileUnitsPerPixel(request.zoom, request.z), styleImages: this.state.images, images }
-    const layout = new ScreenSymbolLayout((fontStack, codePoint) => this.state.glyphs.get(fontStack, codePoint), options)
+    const options = { zoom: request.zoom, tileUnitsPerPixel: tileUnitsPerPixel(request.zoom, request.z), styleImages: this.style.images, images }
+    const layout = new ScreenSymbolLayout((fontStack, codePoint) => this.style.glyphs.get(fontStack, codePoint), options)
 
     for (const symbol of symbols) layout.add(symbol)
 
@@ -472,11 +474,11 @@ export class MapStyleProcessor {
    * even when several tiles hold them.
    */
   async queryRenderedFeatures(query: RenderedFeatureQuery, attempt = 1): Promise<RenderedSourceFeature[]> {
-    const layers = this.state.layers
+    const layers = this.style.layers
     const hits = await this.queries.collectRenderedHits(query, layers)
 
     // The style changed while tiles loaded: the answer would mix two styles. Ask again, once or twice.
-    if (this.state.layers !== layers && attempt < 3) return this.queryRenderedFeatures(query, attempt + 1)
+    if (this.style.layers !== layers && attempt < 3) return this.queryRenderedFeatures(query, attempt + 1)
 
     return sortQueryHits(hits)
   }
@@ -502,10 +504,10 @@ export class MapStyleProcessor {
    * protocol added there can load. The main thread answers where to fetch, or the bytes.
    */
   protected async resolveAndFetch(url: string, init: RequestInit, kind: Parameters<ResourceFetch>[2]): Promise<Response> {
-    const resolve = this.state.hooks.resolveResource
+    const resolve = this.style.hooks.resolveResource
     const custom = !/^(https?|data|blob):/i.test(url)
 
-    if (resolve === undefined || (this.state.options.transformsRequests !== true && !custom)) return this.networkFetch(url, init)
+    if (resolve === undefined || (this.style.options.transformsRequests !== true && !custom)) return this.networkFetch(url, init)
 
     const answer = await resolve({ url, kind, headers: headersToRecord(init.headers) }, init.signal ?? undefined)
 

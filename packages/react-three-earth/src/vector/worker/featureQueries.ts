@@ -11,7 +11,7 @@ import {
   type QueryGeometry,
 } from './featureIndex.js'
 import { shapeTranslatePixels } from './layerProperties.js'
-import type { ProcessorState } from './processorState.js'
+import type { StyleState } from './styleState.js'
 import type { RawTileCache } from './rawTileCache.js'
 import type { Point } from './ShapeBuilder.js'
 import type { CompiledStyleLayer, StyleFeature } from './styleLayers.js'
@@ -119,10 +119,10 @@ class RenderedHits {
   readonly wanted: ReadonlySet<string> | null
   readonly filter: FeatureFilter | null
   protected readonly seen = new Set<string>()
-  protected readonly state: ProcessorState
+  protected readonly style: StyleState
 
-  constructor(state: ProcessorState, query: RenderedFeatureQuery) {
-    this.state = state
+  constructor(style: StyleState, query: RenderedFeatureQuery) {
+    this.style = style
     this.wanted = query.layers === null ? null : new Set(query.layers)
     this.filter = compileQueryFilter(query.filter)
   }
@@ -142,7 +142,7 @@ class RenderedHits {
     const feature: StyleFeature = {
       type: vectorFeature.type,
       properties: vectorFeature.properties,
-      id: this.state.featureId(tileRequest.sourceId, sourceLayer, vectorFeature),
+      id: this.style.featureId(tileRequest.sourceId, sourceLayer, vectorFeature),
     }
 
     return this.filter.filter({ zoom: tileRequest.zoom }, feature)
@@ -153,7 +153,7 @@ class RenderedHits {
 
     if (vectorFeature === undefined) return
 
-    const id = this.state.featureId(tileRequest.sourceId, sourceLayer, vectorFeature)
+    const id = this.style.featureId(tileRequest.sourceId, sourceLayer, vectorFeature)
 
     if (id !== undefined) {
       const key = `${layer.id}\u0000${String(id)}`
@@ -163,7 +163,7 @@ class RenderedHits {
       this.seen.add(key)
     }
 
-    const feature = this.state.toSourceFeature(tileRequest, sourceLayer, vectorFeature, id) as RenderedSourceFeature
+    const feature = this.style.toSourceFeature(tileRequest, sourceLayer, vectorFeature, id) as RenderedSourceFeature
 
     feature.layer = layer.layerSpecification as RenderedSourceFeature['layer']
     this.hits.push({ feature, label, layerIndex: layer.index, order: this.hits.length })
@@ -175,15 +175,15 @@ class RenderedHits {
  * processed tiles placed, so a query hits labels as they are drawn.
  */
 export class FeatureQueries {
-  protected readonly state: ProcessorState
+  protected readonly style: StyleState
   protected readonly rawTiles: RawTileCache
   /** Processes a tile again, which remembers its labels (`rememberLabels`). */
   protected readonly processTile: (request: TileRequest) => Promise<unknown>
   /** Labels each recently processed tile placed, by bucket key, most recent last, for `queryRenderedFeatures`. */
   protected readonly placedLabels = new Map<string, TileLabels>()
 
-  constructor(state: ProcessorState, rawTiles: RawTileCache, processTile: (request: TileRequest) => Promise<unknown>) {
-    this.state = state
+  constructor(style: StyleState, rawTiles: RawTileCache, processTile: (request: TileRequest) => Promise<unknown>) {
+    this.style = style
     this.rawTiles = rawTiles
     this.processTile = processTile
   }
@@ -197,7 +197,7 @@ export class FeatureQueries {
 
   /** The features a rendered-feature query hits in these layers, in the order found (`sortQueryHits` orders them). */
   async collectRenderedHits(query: RenderedFeatureQuery, layers: readonly CompiledStyleLayer[]): Promise<QueryHit[]> {
-    const hits = new RenderedHits(this.state, query)
+    const hits = new RenderedHits(this.style, query)
 
     await this.addScreenLabelHits(hits, query, layers)
     for (const tileRequest of query.tiles) await this.addTileHits(hits, query, tileRequest, layers)
@@ -232,7 +232,7 @@ export class FeatureQueries {
 
     if (tileRequest.labelsOnly && labelLayers.size === 0) return
 
-    if (!this.state.isVectorSource(tileRequest.sourceId)) return // raster tiles hold no features
+    if (!this.style.isVectorSource(tileRequest.sourceId)) return // raster tiles hold no features
 
     const tile = await this.rawTiles.getTile(tileRequest)
 
@@ -288,7 +288,7 @@ export class FeatureQueries {
     const { tileRequest, tile, unitsPerPixel, toleranceUnits } = queried
     const { sourceId, zoom } = tileRequest
     const hitTest = featureHitTesters.get(layer.type)
-    const layerName = this.state.layerNameOf(layer)
+    const layerName = this.style.layerNameOf(layer)
 
     if (hitTest === undefined || layer.custom !== null || layer.source !== sourceId || layerName === undefined) return
 
@@ -320,12 +320,12 @@ export class FeatureQueries {
 
     for (const featureIndex of candidates) {
       const vectorFeature = sourceLayer.feature(featureIndex)
-      const id = this.state.featureId(sourceId, layerName, vectorFeature)
+      const id = this.style.featureId(sourceId, layerName, vectorFeature)
       const feature: StyleFeature = { type: vectorFeature.type, properties: vectorFeature.properties, id }
 
       if (!layer.accepts(zoom, feature) || (hits.filter !== null && !hits.filter.filter({ zoom }, feature))) continue
 
-      const state = this.state.stateOf(sourceId, layerName, id)
+      const state = this.style.stateOf(sourceId, layerName, id)
       const geometry = scaleGeometry(vectorFeature.loadGeometry(), factor)
 
       if (hitTest({ layer, feature, state, type: vectorFeature.type, geometry, query: layerQuery, zoom, unitsPerPixel, toleranceUnits })) {
@@ -360,7 +360,7 @@ export class FeatureQueries {
     const filter = compileQueryFilter(query.filter)
     const features: SourceFeature[] = []
 
-    if (!this.state.isVectorSource(query.sourceId)) return features // raster tiles hold no features
+    if (!this.style.isVectorSource(query.sourceId)) return features // raster tiles hold no features
 
     for (const { x, y, z } of query.tiles) {
       const tileCoordinates = { sourceId: query.sourceId, x, y, z }
@@ -372,7 +372,7 @@ export class FeatureQueries {
       const names = query.sourceLayer === null ? Object.keys(tile.layers) : [query.sourceLayer]
 
       for (const name of names) {
-        if (addSourceFeatures(this.state, { features, filter, tile, tileCoordinates, name })) return features
+        if (addSourceFeatures(this.style, { features, filter, tile, tileCoordinates, name })) return features
       }
     }
 
@@ -390,18 +390,18 @@ interface SourceLayerScan {
 }
 
 /** Adds the features of one source layer of a tile that pass the filter; true once `MAXIMUM_SOURCE_FEATURES` are found. */
-const addSourceFeatures = (state: ProcessorState, { features, filter, tile, tileCoordinates, name }: SourceLayerScan): boolean => {
+const addSourceFeatures = (style: StyleState, { features, filter, tile, tileCoordinates, name }: SourceLayerScan): boolean => {
   const layer = tile.layers[name]
 
   if (layer === undefined) return false
 
   for (let index = 0; index < layer.length; index++) {
     const vectorFeature = layer.feature(index)
-    const id = state.featureId(tileCoordinates.sourceId, name, vectorFeature)
+    const id = style.featureId(tileCoordinates.sourceId, name, vectorFeature)
 
     if (filter !== null && !filter.filter({ zoom: tileCoordinates.z }, { type: vectorFeature.type, properties: vectorFeature.properties, id })) continue
 
-    features.push(state.toSourceFeature(tileCoordinates, name, vectorFeature, id))
+    features.push(style.toSourceFeature(tileCoordinates, name, vectorFeature, id))
     if (features.length >= MAXIMUM_SOURCE_FEATURES) return true
   }
 

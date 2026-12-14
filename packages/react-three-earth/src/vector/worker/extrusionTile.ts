@@ -1,7 +1,7 @@
 import { classifyRings } from '@maplibre/maplibre-gl-style-spec'
 
 import { ExtrusionBuilder, extrusionMeshByteLength } from './extrusions.js'
-import type { AcceptedFeatureSource, ProcessorState } from './processorState.js'
+import type { AcceptedFeatureSource, StyleState } from './styleState.js'
 import type { Point } from './ShapeBuilder.js'
 import type { CompiledStyleLayer, StyleEvaluation } from './styleLayers.js'
 import { scaleGeometry } from './tileGeometry.js'
@@ -23,12 +23,12 @@ const meters = (layer: CompiledStyleLayer, name: string, evaluation: StyleEvalua
   return Math.max(0, layer.evaluate<number>('paint', name, evaluation))
 }
 
-const addBuilding = (state: ProcessorState, building: ExtrusionLayer, vectorFeature: VectorTileFeatureLike): void => {
+const addBuilding = (style: StyleState, building: ExtrusionLayer, vectorFeature: VectorTileFeatureLike): void => {
   const { builder, layer, zoom } = building
 
   if (vectorFeature.type !== 3) return
 
-  const accepted = state.acceptFeature(layer, vectorFeature, zoom, building.featureSource)
+  const accepted = style.acceptFeature(layer, vectorFeature, zoom, building.featureSource)
 
   if (accepted === null) return
 
@@ -72,15 +72,15 @@ const isExtrusionLayerOf = (layer: CompiledStyleLayer, sourceId: string, zoom: n
  * The buildings of a tile (`fill-extrusion` layers standing in 3D): walls and roofs with heights at the request's
  * zoom and one deeper. Feature-state is baked: a state change processes the tile again.
  */
-export const processExtrusionTile = (state: ProcessorState, tile: VectorTileLike, request: TileRequest, empty: TileBucket): TileBucket => {
+export const processExtrusionTile = (style: StyleState, tile: VectorTileLike, request: TileRequest, empty: TileBucket): TileBucket => {
   const { sourceId, x, y, z, zoom } = request
   const builder = new ExtrusionBuilder({ x, y, z })
   const rebuildKeys = new Set<string>()
 
-  for (const layer of state.layers) {
+  for (const layer of style.layers) {
     if (!isExtrusionLayerOf(layer, sourceId, zoom)) continue
 
-    const layerName = state.layerNameOf(layer)
+    const layerName = style.layerNameOf(layer)
     const sourceLayer = layerName === undefined ? undefined : tile.layers[layerName]
 
     if (sourceLayer === undefined) continue
@@ -96,11 +96,11 @@ export const processExtrusionTile = (state: ProcessorState, tile: VectorTileLike
       layer,
       zoom,
       factor: TILE_EXTENT / sourceLayer.extent,
-      featureSource: state.featureSource(sourceId, layer, layerName),
+      featureSource: style.featureSource(sourceId, layer, layerName),
       rebuildKeys,
     }
 
-    for (let index = 0; index < sourceLayer.length; index++) addBuilding(state, building, sourceLayer.feature(index))
+    for (let index = 0; index < sourceLayer.length; index++) addBuilding(style, building, sourceLayer.feature(index))
   }
 
   const mesh = builder.build()
