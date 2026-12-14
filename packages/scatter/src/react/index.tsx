@@ -29,13 +29,12 @@ export interface ScatterProps extends Omit<ScatterOptions, ScatterPartSettings> 
 }
 
 /**
- * Objects scattered on the terrain inside `<Earth>`: installs a `Scatter` plugin while mounted and applies its settings
- * as they change. `name`, `geometry`, `material`, `maximumInstancesPerTile`, `createWorker` and `levelsOfDetail`
- * make a new plugin when they change (arrays by identity: create them once). `geometry` is required (the package ships no objects); every placement rule is a
- * setting with a default (`ScatterSettings`). The ground tint, the contact shadows and the wind sway are children: `<ScatterGroundTint>`, `<ScatterContactShadow>` and `<ScatterWindSway>`. Give each scatter its own `name` when you use several, and create geometries and materials
- * once (outside render or with `useMemo`), or each render makes a new plugin. To scatter on your own meshes instead of the
- * terrain, pass the object holding them as `surface` (a `<group ref={setSurface}>` around them). To keep clear of another
- * scatter's objects, pass `avoid` with its plugin (from its `ref`).
+ * Objects scattered on the terrain inside `<Earth>`: installs a `Scatter` plugin while mounted and applies its settings as they
+ * change. `geometry` is required (the package ships no objects); every placement rule is a setting with a default (`ScatterSettings`).
+ * `name`, `geometry`, `material`, `maximumInstancesPerTile`, `createWorker` and `levelsOfDetail` make a new plugin when they change
+ * (arrays by identity): create them once, outside render or with `useMemo`, and give each scatter its own `name`. The ground tint,
+ * contact shadows and wind sway are children (`<ScatterGroundTint>`, `<ScatterContactShadow>`, `<ScatterWindSway>`); `surface`
+ * scatters on your own meshes (a `<group ref={setSurface}>`), and `avoid` keeps clear of another scatter's objects (its plugin).
  * @example
  * import { Earth, QuantizedMeshSource, Terrain } from '@earthkit/globe/react'
  * import { Scatter, ScatterContactShadow } from '@earthkit/scatter/react'

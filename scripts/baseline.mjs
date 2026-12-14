@@ -1,7 +1,5 @@
-// Runs jscpd (duplication) or knip (dead code) and compares the findings with a committed baseline that only shrinks:
-// CI fails on a finding the baseline does not hold, and `--update` rewrites the baseline only when nothing was added.
-//   node scripts/baseline.mjs duplication [--update]
-//   node scripts/baseline.mjs dead-code [--update]
+// Runs jscpd (duplication) or knip (dead code) and fails on a finding the committed baseline does not hold (it only shrinks).
+//   node scripts/baseline.mjs duplication|dead-code [--update]: `--update` rewrites the baseline only when nothing was added.
 // Keys hold file paths: after renaming a file with a baselined finding, edit its key in the baseline by hand.
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
@@ -23,12 +21,12 @@ const run = (command, args) => {
 const findDuplication = () => {
   run('pnpm', ['exec', 'jscpd', '--config', '.jscpd.json'])
   const report = JSON.parse(readFileSync(resolve(root, 'node_modules/.cache/jscpd/jscpd-report.json'), 'utf8'))
-  const counts = {}
+  const counts = new Map()
 
   for (const clone of report.duplicates) {
     const key = [clone.firstFile.name, clone.secondFile.name].sort().join(' | ')
 
-    counts[key] = (counts[key] ?? 0) + 1
+    counts.set(key, (counts.get(key) ?? 0) + 1)
   }
 
   return counts
@@ -37,7 +35,7 @@ const findDuplication = () => {
 /** One entry per unused file, dependency, export or type, without line numbers so edits above it do not move it. */
 const findDeadCode = () => {
   const report = JSON.parse(run('pnpm', ['exec', 'knip', '--no-progress', '--reporter', 'json']))
-  const counts = {}
+  const counts = new Map()
   const kinds = [
     'files',
     'dependencies',
@@ -62,7 +60,7 @@ const findDeadCode = () => {
         const names = Array.isArray(finding) ? finding.map(symbol => symbol.name) : [finding.name]
         const key = `${kind}: ${issue.file}: ${names.join(',')}`
 
-        counts[key] = (counts[key] ?? 0) + 1
+        counts.set(key, (counts.get(key) ?? 0) + 1)
       }
     }
   }
@@ -88,18 +86,18 @@ if (!check) {
 }
 
 const path = resolve(root, check.file)
-let baseline = {}
+let baseline = new Map()
 let baselineExists = true
 
 try {
-  baseline = JSON.parse(readFileSync(path, 'utf8'))
+  baseline = new Map(Object.entries(JSON.parse(readFileSync(path, 'utf8'))))
 } catch {
   baselineExists = false
 }
 
 const current = check.find()
-const added = Object.keys(current).filter(key => current[key] > (baseline[key] ?? 0))
-const fixed = Object.keys(baseline).filter(key => (current[key] ?? 0) < baseline[key])
+const added = [...current.keys()].filter(key => current.get(key) > (baseline.get(key) ?? 0))
+const fixed = [...baseline.keys()].filter(key => (current.get(key) ?? 0) < baseline.get(key))
 
 if (process.argv.includes('--update')) {
   if (added.length > 0 && baselineExists) {
@@ -108,10 +106,10 @@ if (process.argv.includes('--update')) {
   }
 
   mkdirSync(dirname(path), { recursive: true })
-  const sorted = Object.fromEntries(Object.entries(current).sort(([a], [b]) => (a < b ? -1 : 1)))
+  const sorted = [...current.entries()].sort(([left], [right]) => (left < right ? -1 : 1))
 
-  writeFileSync(path, `${JSON.stringify(sorted, null, 2)}\n`)
-  console.log(`${check.file}: ${Object.keys(sorted).length} entries`)
+  writeFileSync(path, `${JSON.stringify(Object.fromEntries(sorted), null, 2)}\n`)
+  console.log(`${check.file}: ${sorted.length} entries`)
   process.exit(0)
 }
 
@@ -126,4 +124,4 @@ if (fixed.length > 0) {
   )
 }
 
-console.log(`${name}: no new findings (${Object.keys(current).length} baselined).`)
+console.log(`${name}: no new findings (${current.size} baselined).`)
