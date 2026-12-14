@@ -14,7 +14,8 @@ import {
   WAVE_INTERACTION_SLEEP_SECONDS,
   WAVE_INTERACTION_WATER_DENSITY,
 } from './interaction.js'
-import { earthCenteredFromGeographic, type WaveSurface } from './WaveSurface.js'
+import { earthCenteredFromGeographic } from './waveGeodesy.js'
+import { type WaveSurface } from './WaveSurface.js'
 
 /** Pressures a `WaveInteraction` presses at once; more are left out (the first created first). */
 export const WAVE_INTERACTION_PRESSURE_CAPACITY = 32

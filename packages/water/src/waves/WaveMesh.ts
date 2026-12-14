@@ -39,7 +39,8 @@ import { WaveDepthCache, type WaveShore } from './WaveDepthCache.js'
 import { WaveSurfRefraction } from './WaveSurfRefraction.js'
 import { deepWavenumber, SURF_BEACH_SLOPE } from './surf.js'
 import type { WaveInteraction } from './WaveInteraction.js'
-import type { WaveSurface, WaveSurfaceNodes } from './WaveSurface.js'
+import type { WaveSurface } from './WaveSurface.js'
+import type { WaveSurfaceNodes } from './waveSurfaceDefinitions.js'
 
 export { WAVE_BREAKING_DEPTH_RATIO } from './depth.js'
 

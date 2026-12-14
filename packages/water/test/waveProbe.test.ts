@@ -7,7 +7,8 @@ import { WaveField } from '../src/waves/WaveField.js'
 import { WaveMesh } from '../src/waves/WaveMesh.js'
 import { WaveProbe } from '../src/waves/WaveProbe.js'
 import { WaveProbePool, WaveProbeSlots } from '../src/waves/WaveProbePool.js'
-import { earthCenteredFromGeographic, geodeticLatitudeAndHeight, WaveSurface } from '../src/waves/WaveSurface.js'
+import { earthCenteredFromGeographic, geodeticLatitudeAndHeight } from '../src/waves/waveGeodesy.js'
+import { WaveSurface } from '../src/waves/WaveSurface.js'
 import { laidSurface, openOcean, shade, webgpu } from './helpers/meshFixtures.js'
 
 describe('wave seed and time', () => {

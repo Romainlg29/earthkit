@@ -8,7 +8,8 @@ import { inverseStandardNormal, WAVE_BREAKING_SHARE, WAVE_CHOPPINESS, WAVE_FOAM_
 import { bitReversed, createFourierStages, foamKept } from '../src/waves/WaveComputeField.js'
 import { WAVE_CASCADE_LENGTHS_METERS, WAVE_REPEAT_PERIOD_SECONDS, WaveField } from '../src/waves/WaveField.js'
 import { whitecapCoverage } from '../src/optics.js'
-import { WAVE_COMPUTE_GRID_SIZE, WaveSurface } from '../src/waves/WaveSurface.js'
+import { WAVE_COMPUTE_GRID_SIZE } from '../src/waves/waveSurfaceDefinitions.js'
+import { WaveSurface } from '../src/waves/WaveSurface.js'
 
 import { emulateGpuLine, linePlan, numbers, simulateGpu } from './helpers/gpuEmulation.js'
 

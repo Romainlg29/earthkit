@@ -4,7 +4,8 @@ import type { ComputeNode, WebGPURenderer } from 'three/webgpu'
 
 import type { WaveMesh } from './WaveMesh.js'
 import { WaveProbePool, type WaveProbePoolMember } from './WaveProbePool.js'
-import { earthCenteredFromGeographic, eastNorthAt, type WaveSurface } from './WaveSurface.js'
+import { earthCenteredFromGeographic, eastNorthAt } from './waveGeodesy.js'
+import { type WaveSurface } from './WaveSurface.js'
 
 /** Probes a `WaveProbe` holds unless told otherwise. */
 export const WAVE_PROBE_CAPACITY = 16

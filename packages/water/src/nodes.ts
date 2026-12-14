@@ -18,17 +18,16 @@ export {
 } from './waves/WaveSurfRefraction.js'
 export {
   cpuGridSizeFor,
-  earthCenteredFromGeographic,
   WAVE_COMPUTE_GRID_SIZE,
   WAVE_MINIMUM_CPU_GRID_SIZE,
-  WAVE_DETAIL_SCALES,
-  WAVE_FILTERED_FADE_LEVELS,
   WAVE_FOAM_STREAK_STRETCH_PER_METER_PER_SECOND,
   type WaveSurfaceOptions,
   WAVE_MAXIMUM_CAMERA_HEIGHT_METERS,
-  WaveSurface,
   type WaveSurfaceNodes,
-} from './waves/WaveSurface.js'
+} from './waves/waveSurfaceDefinitions.js'
+export { earthCenteredFromGeographic } from './waves/waveGeodesy.js'
+export { WAVE_DETAIL_SCALES, WAVE_FILTERED_FADE_LEVELS } from './waves/waveSurfaceSampling.js'
+export { WaveSurface } from './waves/WaveSurface.js'
 export { WaveMesh } from './waves/WaveMesh.js'
 export {
   WATER_INDEX_OF_REFRACTION,

@@ -1968,3 +1968,35 @@ slope. Its depth stays the slope's where the shore is half known, so the weights
 beyond the mesh shows the terrain's depth too, but neither the bathymetry nor the slope: those fade with the mesh.
 Its depth takes the bathymetry's with the camera's height too (`shallowsWeight`): high up, where the mesh is about
 to give way to the terrain's sea, it shows the terrain's depth that sea shows.
+
+### WaveSurface: the plane on the globe
+
+The wave field laid on the globe: a flat plane tangent to the ellipsoid under the camera, on which the cascades tile.
+A fragment's place on it comes from its camera-relative position (exact under the renderer's `highPrecision`) and
+the camera's offset from the plane's anchor (64-bit, on the CPU), so the waves hold still to the millimetre anywhere on
+Earth. On the GPU path each cascade is read at the mip level of the pixel's footprint, its slopes filtered with their
+variance (LEAN mapping, `slopeFiltering.ts`): what a pixel covers but cannot draw becomes roughness, texel by texel,
+and nothing shimmers. On the CPU path, whose texture has no mips, each cascade fades out where a pixel covers several
+of its texels instead, and the roughness takes back its average slope variance.
+
+### WaveSurface: sampling the waves
+
+How the waves curve over a point of the seafloor: the Laplacian of their height (∂²h/∂x² + ∂²h/∂y², per metre),
+what focuses sunlight into caustics, where the surface sent the light that lands at `plane`. A ray through a surface
+of slope s lands `displacementPerSlopeMeters` × s along the plane from where it crossed it (the caustics' focusing
+times the depth), so the curvature is read back there, one step from the slope at `plane`: without that step, the
+bright foci, which gather light from wide stretches of the surface, would be drawn as wide as those stretches.
+
+It comes from the slopes of the shortest cascades, where curvature lives (it grows as the square of the
+wavenumber), differenced over `baselineMeters` (at least a texel), which smooths away the waves shorter than it;
+each cascade fades out where the baseline passes a sixteenth of its tile. The two shortest with `detail`, the
+shortest alone without: four reads a cascade (eight but for the smallest, read as two copies), at an explicit level, so callable inside a branch.
+
+
+The waves at a point of the plane (metres east and north of the anchor), in a fragment shader: each cascade read at
+the mip level of the fragment's footprint on the plane, the slope variance inside the pixel given back to the
+roughness (on the CPU path, faded out where the footprint covers several of its texels). Only where the waves show (on, and near
+enough for the largest cascade) and `where` holds does it sample anything: elsewhere the fragment skips the work,
+with no slope and the whitecap share as foam. With `depthMeters`, the water's depth there, each cascade's slopes
+scale by its `depthWeights`, at most 1: the long waves flatten over the shallows as the mesh's do, and the swell's
+shoaling, which the mesh caps by its breaking, never steepens them past deep water's.

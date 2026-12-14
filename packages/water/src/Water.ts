@@ -58,7 +58,9 @@ import { WaveBathymetry, type WaterBathymetry } from './waves/WaveBathymetry.js'
 import { WaveBuoyancy, type WaveBuoyancyHull, type WaveBuoyancyOptions } from './waves/WaveBuoyancy.js'
 import { WaveProbe, type WaveProbeOptions } from './waves/WaveProbe.js'
 import { WaveProbePool } from './waves/WaveProbePool.js'
-import { earthCenteredFromGeographic, WaveSurface, type WaveSurfaceNodes } from './waves/WaveSurface.js'
+import { earthCenteredFromGeographic } from './waves/waveGeodesy.js'
+import { WaveSurface } from './waves/WaveSurface.js'
+import { type WaveSurfaceNodes } from './waves/waveSurfaceDefinitions.js'
 import { WATER_PRESETS, type WaterPreset } from './presets.js'
 
 /** The sea's settings, all optional over a preset: wind, optics, waves, swell, surf and look. Changing them updates uniforms only. */
