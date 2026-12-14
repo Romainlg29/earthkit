@@ -301,6 +301,8 @@ export class NightSky {
 
   /**
    * Places the Moon and turns the stars for a date, with the sun's direction (ECEF) for the Moon's phase. Cheap.
+   *
+   * @hot
    */
   update(date: Date, sunDirection?: Vector3): void {
     const moon = getMoonPositionECEF(date, this.moonPosition.value)
@@ -335,6 +337,7 @@ export class NightSky {
    *
    * @param observerPositionMeters ECEF position of the observer (the camera).
    * @param sunDirection Unit vector towards the sun, ECEF.
+   * @hot
    */
   updateAdaptation(observerPositionMeters: Vector3, sunDirection: Vector3): void {
     const length = observerPositionMeters.length()

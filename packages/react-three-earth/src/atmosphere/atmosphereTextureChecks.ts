@@ -70,7 +70,7 @@ export const readLookupTargets = async (renderer: Renderer, targets: LookupTarge
  *
  * @internal
  */
-export const reverseRows = <Data extends Float32Array | Uint16Array>(data: Data, rowLength: number): Data => {
+const reverseRows = <Data extends Float32Array | Uint16Array>(data: Data, rowLength: number): Data => {
   const result = data.slice() as Data
   const rows = data.length / rowLength
 

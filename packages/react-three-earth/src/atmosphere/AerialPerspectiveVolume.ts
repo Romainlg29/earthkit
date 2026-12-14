@@ -92,6 +92,8 @@ export class AerialPerspectiveVolume {
   /**
    * Fills the volume for the camera as it is now, once per `frameId`. Skipped while the camera is too high for any
    * point to fall inside the range, where every pixel takes the exact lookup anyway.
+   *
+   * @hot
    */
   update(renderer: Renderer, frameId: number): void {
     if (frameId === this.lastFrame) return

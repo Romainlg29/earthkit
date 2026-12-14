@@ -73,7 +73,7 @@ const decodeSeafloor = async (bytes: ArrayBuffer, factors: DemUnpackFactors, dec
 }
 
 /** The arrays of a surface, to transfer instead of copy. */
-export const surfaceTransferables = ({ surface }: DemTaskResult): ArrayBuffer[] => {
+const surfaceTransferables = ({ surface }: DemTaskResult): ArrayBuffer[] => {
   const buffers = [surface.positions.buffer, surface.normals.buffer, surface.uvs.buffer, surface.indices.buffer]
 
   if (surface.elevations !== undefined) buffers.push(surface.elevations.buffer)

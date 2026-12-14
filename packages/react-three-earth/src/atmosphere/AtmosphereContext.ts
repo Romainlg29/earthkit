@@ -363,11 +363,16 @@ export class AtmosphereContext {
     // The Moon lights like a faint sun from its own direction (the scattering is linear in the light), through the same
     // lookups; surface and sky moonlight are each built only from the part of the result they read.
     const moonlit = (part: 'sun' | 'sky', factor: Node<'vec3'>): Node<'vec3'> =>
-      this.whenMoonlit(() =>
-        this.model
-          .getSunAndSkyIrradiance(this.textures, { pointPosition: position, normal: normal ?? up, sunDirection: this.nightSky.moonDirection, up })
-          [part].mul(factor),
-      )
+      this.whenMoonlit(() => {
+        const moonIrradiance = this.model.getSunAndSkyIrradiance(this.textures, {
+          pointPosition: position,
+          normal: normal ?? up,
+          sunDirection: this.nightSky.moonDirection,
+          up,
+        })
+
+        return moonIrradiance[part].mul(factor)
+      })
     const moon = moonlit('sun', this.sunLuminanceFactor)
     const moonSky = moonlit('sky', this.skyLuminanceFactor)
     const clearSky = sky.mul(this.skyLuminanceFactor).add(moonSky).toConst()

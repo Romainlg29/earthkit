@@ -53,7 +53,7 @@ export const createScatteringTarget = (names: string[], size: { x: number; y: nu
   return target
 }
 
-export /** Names a lookup texture and sets its filter, without mipmaps or colour space. */
+/** Names a lookup texture and sets its filter, without mipmaps or colour space. */
 const configureTexture = (result: Texture, name: string, filter: typeof LinearFilter | typeof NearestFilter): void => {
   result.name = name
   result.minFilter = filter
