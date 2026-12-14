@@ -17,6 +17,9 @@ export {
   stretchFeature,
   WORLD_AXES,
   transformFrame,
+  type AxisRotation,
+  type AxisScale,
+  type StretchAbout,
   type TransformAxis,
   type TransformFrame,
   type TransformSideHandle,
@@ -34,6 +37,7 @@ export {
   type FeatureMidpoint,
   type FeatureVertex,
   type HitTestInput,
+  type VertexOffsetting,
   type VertexPath,
 } from '../editing.js'
 export {
@@ -45,6 +49,7 @@ export {
   createSphere,
   destination,
   ellipseRing,
+  type EllipseOutline,
   type RoundShapeOptions,
   type ShapeFeature,
   type ShapeOptions,
@@ -91,6 +96,7 @@ export {
   closeRing,
   distanceMeters,
   distanceToSegment,
+  type PlanePoint,
   EARTH_RADIUS_METERS,
   fromMercator,
   geometryBounds,

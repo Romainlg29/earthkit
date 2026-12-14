@@ -271,7 +271,7 @@ describe('the gizmo of the select mode, tools and local space', () => {
     expect(handleOnScreen(mode, 'move-z').y).toBeLessThan(center.y)
     delete setup.context.depthAtHeight
     expect(selectIn([rectangle()]).mode.gizmoHandles().length).toBeGreaterThan(0)
-    const tilted = rotateFeatureAroundAxis(rectangle(), [...CENTER, 150], [1, 0, 0], 5)
+    const tilted = rotateFeatureAroundAxis(rectangle(), { center: [...CENTER, 150], axis: [1, 0, 0], angleDegrees: 5 })
     const local = selectIn([tilted], { gizmoSpace: 'local' })
 
     expect(handleOnScreen(local.mode, 'move-z').y).toBeLessThan(handleOnScreen(local.mode, 'move-free').y)
@@ -335,7 +335,8 @@ describe('the gizmo of the select mode, caches and the up knob', () => {
     let view = 1
 
     setup.context.viewVersion = () => view
-    const basisOf = () => (mode as unknown as { gizmoBasis(feature: DrawFeature): unknown }).gizmoBasis(setup.store.get('box')!)
+    const basisOf = () =>
+      (mode as unknown as { state: { gizmo: { gizmoBasis(feature: DrawFeature): unknown } } }).state.gizmo.gizmoBasis(setup.store.get('box')!)
     const first = basisOf()
 
     expect(first).not.toBeNull()
@@ -345,9 +346,9 @@ describe('the gizmo of the select mode, caches and the up knob', () => {
     const arrow = handleOnScreen(mode, 'move-x')
 
     mode.hover(screenEvent(arrow.x, arrow.y))
-    expect((mode as unknown as { hoveredHandle: string | null }).hoveredHandle).toBe('move-x')
+    expect((mode as unknown as { state: { hoveredHandle: string | null } }).state.hoveredHandle).toBe('move-x')
     mode.setSelection([])
-    expect((mode as unknown as { hoveredHandle: string | null }).hoveredHandle).toBeNull()
+    expect((mode as unknown as { state: { hoveredHandle: string | null } }).state.hoveredHandle).toBeNull()
   })
   it('raises with a knob up the screen when seen from straight above', () => {
     const { setup, mode } = selectIn([rectangle()])
