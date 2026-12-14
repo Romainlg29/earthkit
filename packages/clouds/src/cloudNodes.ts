@@ -54,7 +54,8 @@ export const UNRESOLVED_EDGE_WIDTH = 0.2
  *
  * @internal
  */
-export const LUMP_LIGHT_SHARE = 0.35
+const LUMP_LIGHT_SHARE = 0.35
+
 /**
  * Scales the summed noise so that its spread matches `COVERAGE_NOISE_SPREAD`: three's Perlin noise mostly stays within
  * ±0.5, and octaves halving in amplitude narrow it further.
@@ -314,7 +315,8 @@ export const heapedTopShare = (heaping: number): number => {
   return STRATUS_TOP_SHARE + (1 - STRATUS_TOP_SHARE) * heaping * heaping
 }
 /** @internal */
-export const STRATUS_TOP_SHARE = 0.2
+const STRATUS_TOP_SHARE = 0.2
+
 /**
  * With `cloudType: 'varied'`, the regions of one type against `weatherSizeMeters`, and how sharply the types part.
  *
@@ -438,11 +440,12 @@ export const MULTIPLE_SCATTERING_OCTAVES: readonly { share: number; depthScale: 
  *
  * @internal
  */
-export const FORWARD_LOBE_ASYMMETRY = 0.75
+const FORWARD_LOBE_ASYMMETRY = 0.75
 /** @internal */
-export const BACKWARD_LOBE_ASYMMETRY = -0.25
+const BACKWARD_LOBE_ASYMMETRY = -0.25
 /** @internal */
-export const FORWARD_LOBE_SHARE = 0.7
+const FORWARD_LOBE_SHARE = 0.7
+
 /**
  * How much of the optical depth dims the light scattered past the octaves: it reaches deeper than the last octave, not as deep as light through clear air, so cores shade themselves.
  *
@@ -451,7 +454,7 @@ export const FORWARD_LOBE_SHARE = 0.7
 export const REMAINING_SCATTERING_DEPTH_SCALE = 1 / 8
 
 /** @internal */
-export const remainingScatteringShare = (): number => {
+const remainingScatteringShare = (): number => {
   const phase = (cosine: number, asymmetry: number): number =>
     (1 - asymmetry * asymmetry) / (4 * Math.PI * (1 + asymmetry * asymmetry - 2 * asymmetry * cosine) ** 1.5)
   // Straight down, against an overhead sun: the view and the light cross the same optical depth t, so each octave adds

@@ -302,7 +302,7 @@ export const resolveCloudState = (settings: CloudSettings): CloudState => {
  *
  * @internal
  */
-export const checkCloudState = (state: CloudState): CloudState => {
+const checkCloudState = (state: CloudState): CloudState => {
   checkCloudLayer(state)
   checkCloudMotion(state)
   checkCloudFlags(state)

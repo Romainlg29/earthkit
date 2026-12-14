@@ -19,9 +19,6 @@
         "apps/playground/tests/assert-results.mjs",
         "apps/playground/tests/coverage.mjs",
         "apps/playground/tests/run.mjs",
-        "packages/boats/src/Boat.ts",
-        "packages/clouds/src/CloudCoverageMap.ts",
-        "packages/clouds/src/Clouds.ts",
         "packages/draw/src/Draw.ts",
         "packages/draw/src/editing.ts",
         "packages/draw/src/meshEditing.ts",
@@ -83,12 +80,6 @@
         "packages/scatter/src/placementTask.ts",
         "packages/terrain-style/src/compile.ts",
         "packages/terrain-style/src/expression.ts",
-        "packages/water/src/Water.ts",
-        "packages/water/src/waves/WaveDepthCache.ts",
-        "packages/water/src/waves/WaveInteraction.ts",
-        "packages/water/src/waves/WaveMesh.ts",
-        "packages/water/src/waves/WaveSurface.ts",
-        "packages/water/src/waves/surfRefraction.ts",
         "packages/weather/src/Weather.ts",
         "tools/oxlint-earthkit/rules/noObjectDictionaries.js"
       ],
@@ -118,12 +109,6 @@
         "apps/playground/tests/coverage.mjs",
         "apps/playground/tests/run.mjs",
         "apps/playground/tests/selection.mjs",
-        "packages/boats/src/BoatSpray.ts",
-        "packages/boats/src/hull/hullModel.ts",
-        "packages/boats/src/waterline.ts",
-        "packages/clouds/src/Clouds.ts",
-        "packages/clouds/src/noiseVoxels.ts",
-        "packages/clouds/src/shell.ts",
         "packages/compare/src/react/store.tsx",
         "packages/draw/src/editing.ts",
         "packages/draw/src/geometry/positions.ts",
@@ -228,20 +213,6 @@
         "packages/scatter/src/placementTask.ts",
         "packages/scatter/test/locate.test.ts",
         "packages/terrain-style/src/expression.ts",
-        "packages/water/src/optics.ts",
-        "packages/water/src/waves/WaveComputeField.ts",
-        "packages/water/src/waves/WaveField.ts",
-        "packages/water/src/waves/WaveInteraction.ts",
-        "packages/water/src/waves/WaveMesh.ts",
-        "packages/water/src/waves/WaveSurface.ts",
-        "packages/water/src/waves/fft.ts",
-        "packages/water/src/waves/foam.ts",
-        "packages/water/src/waves/foamTexture.ts",
-        "packages/water/src/waves/fourierPass.ts",
-        "packages/water/src/waves/interaction.ts",
-        "packages/water/src/waves/surf.ts",
-        "packages/water/src/waves/surfRefraction.ts",
-        "packages/water/src/waves/tileVariation.ts",
         "packages/weather/src/lightning.ts",
         "packages/weather/src/precipitation.ts",
         "scripts/baseline.mjs",
@@ -265,7 +236,6 @@
         "packages/react-three-earth/src/vector/worker/labels.ts",
         "packages/scatter/src/ScatterFeatureMap.ts",
         "packages/scatter/src/placementTask.ts",
-        "packages/water/src/waves/WaveMesh.ts",
         "scripts/lint-allowlist.mjs"
       ],
       "rules": {
@@ -290,7 +260,6 @@
         "apps/playground/src/styleLayers/sdfGlowWorker.js",
         "apps/playground/tests/run.mjs",
         "apps/playground/tests/selection.mjs",
-        "packages/clouds/src/Clouds.ts",
         "packages/compare/src/Compare.ts",
         "packages/draw/src/Draw.ts",
         "packages/draw/src/modes/SelectMode.ts",
@@ -326,13 +295,6 @@
         "packages/scatter/src/placementTask.ts",
         "packages/terrain-style/src/compile.ts",
         "packages/terrain-style/src/expression.ts",
-        "packages/water/src/Water.ts",
-        "packages/water/src/waves/WaveComputeField.ts",
-        "packages/water/src/waves/WaveDepthCache.ts",
-        "packages/water/src/waves/WaveField.ts",
-        "packages/water/src/waves/WaveInteraction.ts",
-        "packages/water/src/waves/WaveSurface.ts",
-        "packages/water/src/waves/surfRefraction.ts",
         "tools/oxlint-earthkit/rules/noAllocationInHotCode.js"
       ],
       "rules": {
@@ -343,12 +305,6 @@
       "files": [
         "apps/playground/fixtures/vectorTiles.ts",
         "apps/playground/src/heatmap/HeatmapExample.tsx",
-        "packages/boats/src/BoatSpray.ts",
-        "packages/boats/src/hull/hullModel.ts",
-        "packages/boats/src/waterline.ts",
-        "packages/clouds/src/CloudCoverageMap.ts",
-        "packages/clouds/src/Clouds.ts",
-        "packages/clouds/src/noiseVoxels.ts",
         "packages/draw/src/editing.ts",
         "packages/draw/src/geometry/positions.ts",
         "packages/draw/src/modes/SelectMode.ts",
@@ -407,14 +363,6 @@
         "packages/scatter/src/gpuCulling.ts",
         "packages/scatter/src/placement/seededBlocks.ts",
         "packages/scatter/src/placementTask.ts",
-        "packages/water/src/waves/WaveComputeField.ts",
-        "packages/water/src/waves/WaveDepthCache.ts",
-        "packages/water/src/waves/WaveMesh.ts",
-        "packages/water/src/waves/WaveProbe.ts",
-        "packages/water/src/waves/WaveSurface.ts",
-        "packages/water/src/waves/foamTexture.ts",
-        "packages/water/src/waves/interaction.ts",
-        "packages/water/src/waves/surfRefraction.ts",
         "packages/weather/src/effects/Precipitation.ts"
       ],
       "rules": {
@@ -434,7 +382,6 @@
         "apps/playground/src/AtmosphereTest.tsx",
         "apps/playground/tests/atmosphere-cost.mjs",
         "apps/playground/tests/run.mjs",
-        "packages/clouds/src/noise.ts",
         "packages/react-three-earth/src/atmosphere/AtmosphereTextureCache.ts",
         "packages/react-three-earth/src/atmosphere/AtmosphereTextures.ts",
         "packages/react-three-earth/src/atmosphere/GpuIdleWaiter.ts",
@@ -484,10 +431,6 @@
         "apps/playground/tests/coverage.mjs",
         "apps/playground/tests/run.mjs",
         "apps/playground/tests/selection.mjs",
-        "packages/boats/src/Boat.ts",
-        "packages/boats/src/BoatSpray.ts",
-        "packages/boats/src/waterline.ts",
-        "packages/clouds/src/Clouds.ts",
         "packages/draw/src/Draw.ts",
         "packages/draw/src/editing.ts",
         "packages/draw/src/mesh.ts",
@@ -548,13 +491,7 @@
         "packages/scatter/src/expression.ts",
         "packages/scatter/src/placementTask.ts",
         "packages/terrain-style/src/compile.ts",
-        "packages/terrain-style/src/expression.ts",
-        "packages/water/src/Water.ts",
-        "packages/water/src/waves/WaveDepthCache.ts",
-        "packages/water/src/waves/WaveField.ts",
-        "packages/water/src/waves/WaveInteraction.ts",
-        "packages/water/src/waves/WaveMesh.ts",
-        "packages/water/src/waves/surfRefraction.ts"
+        "packages/terrain-style/src/expression.ts"
       ],
       "rules": {
         "sonarjs/cognitive-complexity": "off"
@@ -582,7 +519,6 @@
       "files": [
         "apps/playground/fixtures/quantizedMesh.ts",
         "apps/playground/tests/run.mjs",
-        "packages/clouds/src/CloudCoverageMap.ts",
         "packages/react-three-earth/src/tiles/RasterDemTerrainPlugin.ts",
         "packages/react-three-earth/src/vector/symbols/ScreenSymbols.ts",
         "packages/react-three-earth/src/vector/symbols/SymbolPlacement.ts"
@@ -642,7 +578,6 @@
     },
     {
       "files": [
-        "packages/boats/src/waterline.ts",
         "packages/draw/src/modes/SelectMode.ts",
         "packages/react-three-earth/src/tiles/FadeMaterialManager.ts",
         "packages/react-three-earth/src/tiles/FlatMapPlugin.ts",
@@ -780,8 +715,7 @@
         "packages/react-three-earth/src/vector/worker/labels.ts",
         "packages/scatter/src/expression.ts",
         "packages/scatter/src/placementTask.ts",
-        "packages/terrain-style/src/expression.ts",
-        "packages/water/src/waves/surfRefraction.ts"
+        "packages/terrain-style/src/expression.ts"
       ],
       "rules": {
         "typescript/strict-boolean-expressions": "off"
@@ -801,7 +735,6 @@
         "apps/playground/fixtures/quantizedMesh.ts",
         "apps/playground/tests/assert-results.mjs",
         "apps/playground/tests/run.mjs",
-        "packages/boats/src/Boat.ts",
         "packages/draw/src/Draw.ts",
         "packages/draw/src/editing.ts",
         "packages/draw/src/geometry/positions.ts",
@@ -824,9 +757,6 @@
         "packages/react-three-earth/src/vector/worker/tileProviders.ts",
         "packages/react-three-earth/src/vector/worker/tileSources.ts",
         "packages/scatter/src/Scatter.ts",
-        "packages/water/src/waves/WaveBuoyancy.ts",
-        "packages/water/src/waves/WaveInteraction.ts",
-        "packages/water/src/waves/fourierPass.ts",
         "scripts/check-examples.mjs",
         "tools/oxlint-earthkit/test/rules.test.mjs"
       ],
@@ -872,9 +802,7 @@
         "packages/react-three-earth/src/core/EarthCamera.ts",
         "packages/react-three-earth/src/vector/extrusions/extrusionMaterial.ts",
         "packages/react-three-earth/src/vector/symbols/symbolMaterial.ts",
-        "packages/react-three-earth/src/vector/worker/ShapeBuilder.ts",
-        "packages/water/src/waves/WaveSurface.ts",
-        "packages/water/src/waves/caustics.ts"
+        "packages/react-three-earth/src/vector/worker/ShapeBuilder.ts"
       ],
       "rules": {
         "unicorn/no-object-as-default-parameter": "off"
@@ -883,8 +811,7 @@
     {
       "files": [
         "packages/draw/src/Draw.ts",
-        "packages/react-three-earth/src/tiles/imagery/GeoreferencedImageOverlay.ts",
-        "packages/water/src/waves/WaveProbe.ts"
+        "packages/react-three-earth/src/tiles/imagery/GeoreferencedImageOverlay.ts"
       ],
       "rules": {
         "unicorn/no-this-assignment": "off"

@@ -15,7 +15,7 @@ export const CLOUD_PASS_ORDER = -100
  *
  * @internal
  */
-export const layersByEarth = new WeakMap<Earth, Set<Clouds>>()
+const layersByEarth = new WeakMap<Earth, Set<Clouds>>()
 
 /** @internal */
 export const layersOf = (earth: Earth): Set<Clouds> => {
@@ -78,21 +78,21 @@ export const orderSkyLayers = (earth: Earth): void => {
  *
  * @internal
  */
-export const skyLayerOrderByEarth = new WeakMap<Earth, string[]>()
+const skyLayerOrderByEarth = new WeakMap<Earth, string[]>()
 
 /**
  * The cloud layers setting each atmosphere's overcast, with what each asks for and the atmosphere's values before.
  *
  * @internal
  */
-export interface OvercastEntry {
+interface OvercastEntry {
   before: { sunOcclusion: number; overcastTopMeters: number }
   layers: Map<Clouds, { sunOcclusion: number; topMeters: number }>
   /** The camera's height when a layer last joined, metres above the ellipsoid. */
   cameraHeightMeters: number
 }
 /** @internal */
-export const overcastByAtmosphere = new WeakMap<Atmosphere, OvercastEntry>()
+const overcastByAtmosphere = new WeakMap<Atmosphere, OvercastEntry>()
 
 /**
  * Sets an atmosphere's overcast from every cloud layer over it: the light they let through together (each layer's share
@@ -149,7 +149,7 @@ export const leaveOvercast = (atmosphere: Atmosphere, layer: Clouds): void => {
  *
  * @internal
  */
-export const applyOvercast = (atmosphere: Atmosphere, { layers, cameraHeightMeters }: OvercastEntry): void => {
+const applyOvercast = (atmosphere: Atmosphere, { layers, cameraHeightMeters }: OvercastEntry): void => {
   let under = false
 
   for (const { topMeters } of layers.values()) if (topMeters > cameraHeightMeters) under = true

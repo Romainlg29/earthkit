@@ -45,8 +45,7 @@ import {
   orderSkyLayers,
   sameCloudState,
 } from './cloudLayers.js'
-import { PLACEHOLDER_TEXTURE } from './cloudShading.js'
-import { CloudShading } from './cloudShading.js'
+import { CloudShading, PLACEHOLDER_TEXTURE } from './cloudShading.js'
 import { CloudLighting } from './cloudLighting.js'
 import { CloudMarch } from './cloudMarch.js'
 import { CloudPass } from './cloudPass.js'
@@ -99,11 +98,11 @@ export class Clouds implements EarthPlugin {
   protected removeSkyLayer: (() => void) | null = null
   /** The wind's angle when the map loaded: the map drifts by the angle since. */
   protected mapLoadAngleRadians = 0
-  /** The layer's uniforms and the node graphs of its cloud field. */
-  protected readonly shading = new CloudShading(() => this.qualityValue)
-  /** The clouds' light, reflection and sun shadow, and the marches through them, over `shading`. */
-  protected readonly lighting = new CloudLighting(this.shading)
-  protected readonly march = new CloudMarch(this.shading)
+  /** The layer's uniforms and the node graphs of its cloud field (`createShading`). */
+  protected readonly shading = this.createShading()
+  /** The clouds' light, reflection and sun shadow, and the marches through them, over `shading` (`createLighting`, `createMarch`). */
+  protected readonly lighting = this.createLighting()
+  protected readonly march = this.createMarch()
   /** What the camera's uniforms read from these clouds (`createViewNodes`). */
   protected readonly viewer: CloudViewer = {
     shading: this.shading,
@@ -172,6 +171,21 @@ export class Clouds implements EarthPlugin {
     this.qualityValue = quality === 'auto' ? detectCloudQuality() : quality
     this.adaptiveQuality = quality === 'auto' && this.qualityValue === 'ultra'
     this.setSettings(settings)
+  }
+
+  /** Makes `shading`: override to return a `CloudShading` subclass that changes the cloud field's node graphs. */
+  protected createShading(): CloudShading {
+    return new CloudShading(() => this.qualityValue)
+  }
+
+  /** Makes `lighting`, after `shading`: override to return a `CloudLighting` subclass. */
+  protected createLighting(): CloudLighting {
+    return new CloudLighting(this.shading)
+  }
+
+  /** Makes `march`, after `shading`: override to return a `CloudMarch` subclass. */
+  protected createMarch(): CloudMarch {
+    return new CloudMarch(this.shading)
   }
 
   /** The quality level the clouds draw at: `CloudOptions.quality` with `'auto'` resolved. */
@@ -363,12 +377,9 @@ export class Clouds implements EarthPlugin {
   /** The share of the sky the clouds cover over the camera, 0 to 1. */
   protected coverAboveCamera(coverage: number): number {
     const map = this.coverageMapValue
-
-    if (map === null || this.shading.mapWeight.value < 0.5) return coverage
-
     const position = this.cameraPositionMeters
 
-    if (position.lengthSq() === 0) return coverage
+    if (map === null || this.shading.mapWeight.value < 0.5 || position.lengthSq() === 0) return coverage
 
     // As the shader reads the map: drifted by the wind since it loaded, at the geocentric latitude.
     const longitudeDegrees = ((Math.atan2(position.y, position.x) - (this.windAngleRadians - this.mapLoadAngleRadians)) * 180) / Math.PI
