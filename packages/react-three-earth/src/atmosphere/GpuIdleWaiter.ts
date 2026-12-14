@@ -15,6 +15,14 @@ interface WebGLBackendLike {
   gl?: WebGL2RenderingContext
 }
 
+/** Resolves on the next animation frame (or macrotask outside a browser), so the app keeps rendering. */
+export const nextFrame = (): Promise<void> => {
+  return new Promise(resolve => {
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => resolve())
+    else setTimeout(resolve, 0)
+  })
+}
+
 /** Resolves on the next macrotask without the 4 ms clamp nested `setTimeout` calls get. */
 export const nextTask = (): Promise<void> => {
   if (typeof MessageChannel !== 'function') {
