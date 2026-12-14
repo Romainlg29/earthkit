@@ -16,6 +16,9 @@ import {
   WEB_MERCATOR_HALF_EXTENT_METERS,
 } from '../view/webMercator.js'
 import { TERRAIN_ELEVATION_ATTRIBUTE, TERRAIN_SURFACE_ATTRIBUTE, writeTerrainSurface } from './terrainSurface.js'
+import type { GeographicBoundsRadians, TerrainEditSet } from '../core/terrainEdits.js'
+import { applyTerrainEdits, forgetTileScene, rememberTileScene, TERRAIN_SOURCE_POSITION_ATTRIBUTE, type HeightRangeMeters } from './terrainEditApplication.js'
+import { forgetTerrainHeightGrid } from './terrainHeights.js'
 
 /** Name of the vertex attribute holding each vertex's flat-map position, relative to the mesh's flat centre. */
 export const FLAT_POSITION_ATTRIBUTE = 'positionFlat'
@@ -30,9 +33,9 @@ const FLAT_STATE = Symbol('FLAT_STATE')
 /** Per-mesh morph state, read by the shared shader uniforms when the mesh is drawn. */
 interface FlatMeshState {
   /** The mesh's centre in flat coordinates (Web Mercator metres): `positionFlat` is relative to it. */
-  readonly centerXMeters: number
-  readonly centerYMeters: number
-  readonly centerZMeters: number
+  centerXMeters: number
+  centerYMeters: number
+  centerZMeters: number
   /** Takes the mesh's own (globe) vertex positions into its flat frame. Identity on the globe. */
   readonly globeToFlat: Matrix4
   morph: number
@@ -150,6 +153,8 @@ type WrappableMaterial = NodeMaterial & { [WRAPPED]?: true }
 
 const geodetic: GeodeticRadians = { longitude: 0, latitude: 0, heightMeters: 0 }
 const meshToTileScene = new Matrix4()
+/** 3DTilesRenderer 0.5.4's `UNLOADED` loading state (`constants.js`). */
+const TILE_UNLOADED = 0
 const globeMatrix = new Matrix4()
 const flatMatrix = new Matrix4()
 const centerOffset = new Matrix4()
@@ -167,6 +172,9 @@ const centerOffset = new Matrix4()
  *   rendering stays exact on the map too. It is restored as soon as the globe is back.
  * - Standard materials emit their imagery colour on the map (see `ViewMorph.flatMapLuminance`).
  *
+ * - Terrain edits (`setTerrainEdits`) move the vertices first (`applyTerrainEdits`), so the flat positions, height offsets,
+ *   terrain surface, raycasts and height reads all follow the edited ground.
+ *
  * Runs after the material replacement and imagery overlay plugins (priority 0), and again on the meshes
  * that imagery tile splitting creates (their attribute is interpolated by the splitter, then recomputed).
  */
@@ -177,35 +185,128 @@ export class FlatMapPlugin implements FlatMorphHost {
   view: ViewMorph | null = null
   /** How much terrain heights are scaled when drawn (see `Terrain.exaggeration`). */
   exaggeration = 1
-  protected tiles: { group: Object3D; forEachLoadedModel(callback: (scene: Object3D, tile: Tile) => void): void } | null = null
+  protected tiles: { group: Object3D; ellipsoid?: unknown; forEachLoadedModel(callback: (scene: Object3D, tile: Tile) => void): void } | null = null
 
   init(tiles: NonNullable<FlatMapPlugin['tiles']>): void {
     this.tiles = tiles
     tiles.forEachLoadedModel((scene, tile) => this.processTileModel(scene, tile))
   }
 
+  /** The terrain edits the tiles show (see `Terrain.setTerrainEdits`). */
+  protected terrainEdits: readonly TerrainEditSet[] = []
+  /** The edits each tile scene was last prepared with, to catch up scenes that were still loading when they changed. */
+  protected sceneTerrainEdits = new WeakMap<Object3D, readonly TerrainEditSet[]>()
+
   processTileModel(scene: Object3D, tile: Tile): void {
-    const region = (tile.boundingVolume as { region?: number[] } | undefined)?.region
-    const referenceLongitude = region === undefined ? null : (region[0]! + region[2]!) / 2
+    // A tile disposed while it was parsing (3DTilesRenderer 0.5.4 sets `internal.loadingState` back to UNLOADED, 0, and
+    // still runs the plugins) throws this scene away: remembering it would keep it alive as long as the tile.
+    if ((tile as unknown as { internal?: { loadingState?: number } }).internal?.loadingState !== TILE_UNLOADED) rememberTileScene(tile, scene)
+    this.sceneTerrainEdits.set(scene, this.terrainEdits)
+    const region = tileRegion(tile)
+    const referenceLongitude = region === null ? null : (region.west + region.east) / 2
     scene.updateMatrix()
+    const heightRange: HeightRangeMeters = { minimumMeters: Infinity, maximumMeters: -Infinity }
     scene.traverse(object => {
       if (!(object instanceof Mesh)) return
       const mesh = object as FlatMesh
-      this.prepareMesh(mesh, scene, referenceLongitude)
+      this.prepareMesh(mesh, scene, referenceLongitude, region, heightRange)
     })
+    this.widenTileHeights(tile, heightRange)
   }
 
-  protected prepareMesh(mesh: FlatMesh, scene: Object3D, referenceLongitude: number | null): void {
-    // The mesh's transform up to the tile scene, whose matrix places it in the tile set's frame (ECEF).
-    meshToTileScene.identity()
-    for (let node: Object3D | null = mesh; node !== null; node = node.parent) {
-      node.updateMatrix()
-      meshToTileScene.premultiply(node.matrix)
-      if (node === scene) break
+  protected prepareMesh(
+    mesh: FlatMesh,
+    scene: Object3D,
+    referenceLongitude: number | null,
+    region: GeographicBoundsRadians | null,
+    heightRange: HeightRangeMeters | null = null,
+  ): void {
+    computeMeshToTileScene(mesh, scene)
+    if (this.terrainEdits.length > 0 || mesh.geometry.hasAttribute(TERRAIN_SOURCE_POSITION_ATTRIBUTE)) {
+      applyTerrainEdits(mesh.geometry, meshToTileScene, this.terrainEdits, region, heightRange)
     }
     const center = computeFlatPositions(mesh.geometry, meshToTileScene, referenceLongitude)
     enableFlatMorph(mesh, center, this)
     wrapMaterial(mesh.material as Material, mesh.geometry.hasAttribute('normal'))
+  }
+
+  /**
+   * Shows `editSets` on the loaded tiles: every mesh they touch, or touched before, is moved again from its source
+   * positions, and its flat positions and cached heights are brought up to date. Tiles that load later take them on load.
+   * Returns the number of meshes that changed.
+   *
+   * Runs on the main thread over every loaded tile whose region overlaps an edit set, old or new: a brush stroke that
+   * rebuilds the set re-edits all of them, not only the tiles under the stroke.
+   */
+  setTerrainEdits(editSets: readonly TerrainEditSet[]): number {
+    this.terrainEdits = editSets
+    let changed = 0
+    this.tiles?.forEachLoadedModel((scene, tile) => {
+      changed += this.reapplyTerrainEdits(scene, tile)
+    })
+    return changed
+  }
+
+  /**
+   * Brings a tile scene that finished loading up to the current edits, when they changed while its plugins were still
+   * processing it (it was not listed as loaded then). Call it on 3DTilesRenderer's `load-model`. Returns the number of
+   * meshes that changed.
+   */
+  catchUpTerrainEdits(scene: Object3D, tile: Tile): number {
+    const preparedWith = this.sceneTerrainEdits.get(scene)
+    if (preparedWith === undefined || preparedWith === this.terrainEdits) return 0
+    return this.reapplyTerrainEdits(scene, tile)
+  }
+
+  disposeTile(tile: Tile): void {
+    forgetTileScene(tile)
+  }
+
+  /** Moves one tile scene's meshes to the current edits, from their source positions. Returns the meshes that changed. */
+  protected reapplyTerrainEdits(scene: Object3D, tile: Tile): number {
+    const editSets = this.terrainEdits
+    this.sceneTerrainEdits.set(scene, editSets)
+    let changed = 0
+    const region = tileRegion(tile)
+    const referenceLongitude = region === null ? null : (region.west + region.east) / 2
+    scene.updateMatrix()
+    const heightRange: HeightRangeMeters = { minimumMeters: Infinity, maximumMeters: -Infinity }
+    scene.traverse(object => {
+      if (!(object instanceof Mesh)) return
+      const mesh = object as FlatMesh
+      computeMeshToTileScene(mesh, scene)
+      if (!applyTerrainEdits(mesh.geometry, meshToTileScene, editSets, region, heightRange)) return
+      changed++
+      const center = computeFlatPositions(mesh.geometry, meshToTileScene, referenceLongitude)
+      const state = mesh[FLAT_STATE]
+      if (state !== undefined) {
+        state.centerXMeters = center[0]
+        state.centerYMeters = center[1]
+        state.centerZMeters = center[2]
+      }
+      forgetTerrainHeightGrid(mesh.geometry)
+      exaggeratedGeometries.get(mesh.geometry)?.geometry.dispose()
+      exaggeratedGeometries.delete(mesh.geometry)
+    })
+    this.widenTileHeights(tile, heightRange)
+    return changed
+  }
+
+  /**
+   * Grows a tile's bounding region to hold ground that edits raised or lowered beyond it: 3DTilesRenderer culls and
+   * raycasts tiles by that volume, so ground outside it would vanish at the screen's edge and miss raycasts. Never shrinks
+   * it, even once the edits are gone: the region still holds the source heights, so culling stays correct, only a little
+   * looser until the tile reloads. Calls 3DTilesRenderer 0.5.4's `TileBoundingVolume.setRegionData`.
+   */
+  protected widenTileHeights(tile: Tile, heightRange: HeightRangeMeters): void {
+    if (heightRange.minimumMeters > heightRange.maximumMeters) return
+    const region = (tile.boundingVolume as { region?: number[] } | undefined)?.region
+    const volume = (tile as unknown as { engineData?: { boundingVolume?: { setRegionData?(ellipsoid: unknown, ...region: number[]): void } } }).engineData?.boundingVolume
+    if (region === undefined || region.length < 6 || volume?.setRegionData === undefined || this.tiles?.ellipsoid === undefined) return
+    if (heightRange.minimumMeters >= region[4]! && heightRange.maximumMeters <= region[5]!) return
+    region[4] = Math.min(region[4]!, heightRange.minimumMeters)
+    region[5] = Math.max(region[5]!, heightRange.maximumMeters)
+    volume.setRegionData(this.tiles.ellipsoid, ...region)
   }
 
   /**
@@ -244,6 +345,23 @@ export class FlatMapPlugin implements FlatMorphHost {
   /** The tile group, which places tiles in ECEF (`FlatMorphHost`). */
   get frame(): Object3D | null {
     return this.tiles?.group ?? null
+  }
+}
+
+/** The tile's longitude and latitude bounds, radians, or null for a tile without a region. */
+function tileRegion(tile: Tile): GeographicBoundsRadians | null {
+  const region = (tile.boundingVolume as { region?: number[] } | undefined)?.region
+  if (region === undefined) return null
+  return { west: region[0]!, south: region[1]!, east: region[2]!, north: region[3]! }
+}
+
+/** Writes into `meshToTileScene` the mesh's transform up to the tile scene, whose matrix places it in the tile set's frame (ECEF). */
+function computeMeshToTileScene(mesh: Object3D, scene: Object3D): void {
+  meshToTileScene.identity()
+  for (let node: Object3D | null = mesh; node !== null; node = node.parent) {
+    node.updateMatrix()
+    meshToTileScene.premultiply(node.matrix)
+    if (node === scene) break
   }
 }
 
@@ -463,8 +581,22 @@ export function computeFlatPositions(geometry: BufferGeometry, meshToEarth: Matr
   const center: [number, number, number] = count === 0 ? [0, 0, 0] : [(min[0]! + max[0]!) / 2, (min[1]! + max[1]!) / 2, (min[2]! + max[2]!) / 2]
   const relative = new Float32Array(count * 3)
   for (let index = 0; index < count * 3; index++) relative[index] = flat[index]! - center[index % 3]!
-  geometry.setAttribute(FLAT_POSITION_ATTRIBUTE, new BufferAttribute(relative, 3))
-  geometry.setAttribute(HEIGHT_OFFSET_ATTRIBUTE, new BufferAttribute(heightOffsets, 3))
-  geometry.setAttribute(TERRAIN_SURFACE_ATTRIBUTE, new BufferAttribute(surface, 3))
+  writeAttribute(geometry, FLAT_POSITION_ATTRIBUTE, relative)
+  writeAttribute(geometry, HEIGHT_OFFSET_ATTRIBUTE, heightOffsets)
+  writeAttribute(geometry, TERRAIN_SURFACE_ATTRIBUTE, surface)
   return center
+}
+
+/**
+ * Sets a three-component attribute, writing into the existing one when it has the same size (terrain edits recompute
+ * them): its GPU buffer is updated rather than replaced by a new one.
+ */
+function writeAttribute(geometry: BufferGeometry, name: string, values: Float32Array): void {
+  const existing = geometry.getAttribute(name) as BufferAttribute | undefined
+  if (existing !== undefined && existing.itemSize === 3 && existing.array.length === values.length && existing.array instanceof Float32Array) {
+    existing.array.set(values)
+    existing.needsUpdate = true
+    return
+  }
+  geometry.setAttribute(name, new BufferAttribute(values, 3))
 }

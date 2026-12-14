@@ -1,0 +1,254 @@
+import { BufferAttribute, BufferGeometry, Matrix4, Mesh, Object3D } from 'three'
+import { describe, expect, it } from 'vitest'
+
+import { earthCenteredToGeodetic, geodeticToEarthCentered, TerrainEditSet, type GeodeticRadians } from '../src/index.js'
+import {
+  applyTerrainEdits,
+  keepTileSplitsOnSourceHeights,
+  forgetTileScene,
+  rememberTileScene,
+  TERRAIN_SOURCE_ELEVATION_ATTRIBUTE,
+  TERRAIN_SOURCE_NORMAL_ATTRIBUTE,
+  TERRAIN_SOURCE_POSITION_ATTRIBUTE,
+} from '../src/tiles/terrainEditApplication.js'
+import { TERRAIN_ELEVATION_ATTRIBUTE } from '../src/tiles/terrainSurface.js'
+
+const DEGREES = Math.PI / 180
+const ORIGIN_LONGITUDE = 6.5
+const ORIGIN_LATITUDE = 45.9
+const SIDE = 9
+/** Latitude and longitude steps of about 50 m. */
+const STEP_LATITUDE = 50 / 6_367_400
+const STEP_LONGITUDE = 50 / (6_388_000 * Math.cos(ORIGIN_LATITUDE * DEGREES))
+const SKIRT_METERS = 100
+
+/**
+ * A 9 × 9 tile on a slope (height rising 10 m per column), centred on the origin, as 3DTilesRenderer builds them: positions
+ * relative to the tile centre in a mesh whose matrix adds the centre back, uvs, a surface group, and a skirt along the
+ * south edge (the same uvs, 100 m lower) in a second group.
+ */
+function slopedTile(): { mesh: Mesh; meshToEarth: Matrix4; heightAt(column: number): number } {
+  const center = new Float64Array(3)
+  geodeticToEarthCentered(ORIGIN_LONGITUDE * DEGREES, ORIGIN_LATITUDE * DEGREES, 0, center)
+  const positions: number[] = []
+  const uvs: number[] = []
+  const indices: number[] = []
+  const earthCentered = new Float64Array(3)
+  const heightAt = (column: number): number => 400 + column * 10
+  const push = (row: number, column: number, heightMeters: number): void => {
+    const longitude = (ORIGIN_LONGITUDE * DEGREES) + (column - (SIDE - 1) / 2) * STEP_LONGITUDE
+    const latitude = (ORIGIN_LATITUDE * DEGREES) + (row - (SIDE - 1) / 2) * STEP_LATITUDE
+    geodeticToEarthCentered(longitude, latitude, heightMeters, earthCentered)
+    positions.push(earthCentered[0]! - center[0]!, earthCentered[1]! - center[1]!, earthCentered[2]! - center[2]!)
+    uvs.push(column / (SIDE - 1), row / (SIDE - 1))
+  }
+  for (let row = 0; row < SIDE; row++) for (let column = 0; column < SIDE; column++) push(row, column, heightAt(column))
+  for (let row = 0; row + 1 < SIDE; row++) {
+    for (let column = 0; column + 1 < SIDE; column++) {
+      const a = row * SIDE + column
+      indices.push(a, a + 1, a + SIDE, a + 1, a + SIDE + 1, a + SIDE)
+    }
+  }
+  const surfaceIndexCount = indices.length
+  const skirtStart = positions.length / 3
+  for (let column = 0; column < SIDE; column++) push(0, column, heightAt(column) - SKIRT_METERS)
+  for (let column = 0; column + 1 < SIDE; column++) indices.push(column, skirtStart + column, column + 1, column + 1, skirtStart + column, skirtStart + column + 1)
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3))
+  geometry.setAttribute('uv', new BufferAttribute(new Float32Array(uvs), 2))
+  geometry.setIndex(indices)
+  geometry.computeVertexNormals()
+  geometry.addGroup(0, surfaceIndexCount, 0)
+  geometry.addGroup(surfaceIndexCount, indices.length - surfaceIndexCount, 1)
+  const mesh = new Mesh(geometry)
+  mesh.position.set(center[0]!, center[1]!, center[2]!)
+  mesh.updateMatrix()
+  return { mesh, meshToEarth: mesh.matrix.clone(), heightAt }
+}
+
+const geodetic: GeodeticRadians = { longitude: 0, latitude: 0, heightMeters: 0 }
+function heightOf(geometry: BufferGeometry, meshToEarth: Matrix4, vertex: number): number {
+  const position = geometry.getAttribute('position')
+  const e = meshToEarth.elements
+  const x = position.getX(vertex)
+  const y = position.getY(vertex)
+  const z = position.getZ(vertex)
+  earthCenteredToGeodetic(e[0]! * x + e[4]! * y + e[8]! * z + e[12]!, e[1]! * x + e[5]! * y + e[9]! * z + e[13]!, e[2]! * x + e[6]! * y + e[10]! * z + e[14]!, geodetic)
+  return geodetic.heightMeters
+}
+
+/** A 150 m square around the origin flattened to 425 m, with a 50 m band. */
+const pad = new TerrainEditSet({
+  originLongitudeDegrees: ORIGIN_LONGITUDE,
+  originLatitudeDegrees: ORIGIN_LATITUDE,
+  edits: [{ type: 'flatten', ring: [[-75, -75], [75, -75], [75, 75], [-75, 75]], heightMeters: 425, blendWidthMeters: 50 }],
+})
+
+describe('applying terrain edits to a tile', () => {
+  it('levels the vertices inside, eases the band and leaves the rest', () => {
+    const { mesh, meshToEarth, heightAt } = slopedTile()
+    const geometry = mesh.geometry
+    expect(applyTerrainEdits(geometry, meshToEarth, [pad], null)).toBe(true)
+    const centre = 4 * SIDE + 4
+    expect(heightOf(geometry, meshToEarth, centre)).toBeCloseTo(425, 1)
+    // Two columns east of the centre: 100 m east, inside the band (25 m beyond the square's edge).
+    expect(heightOf(geometry, meshToEarth, 4 * SIDE + 6)).not.toBeCloseTo(heightAt(6), 0)
+    // The corner, 280 m away on both axes: untouched, bit for bit.
+    expect(heightOf(geometry, meshToEarth, 0)).toBeCloseTo(heightAt(0), 3)
+    expect(geometry.getAttribute(TERRAIN_SOURCE_POSITION_ATTRIBUTE)).toBeDefined()
+    expect(geometry.getAttribute(TERRAIN_SOURCE_NORMAL_ATTRIBUTE)).toBeDefined()
+  })
+
+  it('moves skirt vertices with the surface vertex above them', () => {
+    // A pad over the south edge, where the skirt hangs.
+    const southPad = new TerrainEditSet({
+      originLongitudeDegrees: ORIGIN_LONGITUDE,
+      originLatitudeDegrees: ORIGIN_LATITUDE,
+      edits: [{ type: 'flatten', ring: [[-75, -260], [75, -260], [75, -150], [-75, -150]], heightMeters: 300, blendWidthMeters: 0 }],
+    })
+    const { mesh, meshToEarth } = slopedTile()
+    applyTerrainEdits(mesh.geometry, meshToEarth, [southPad], null)
+    const surface = 4
+    const skirt = SIDE * SIDE + 4
+    expect(heightOf(mesh.geometry, meshToEarth, surface)).toBeCloseTo(300, 1)
+    expect(heightOf(mesh.geometry, meshToEarth, surface) - heightOf(mesh.geometry, meshToEarth, skirt)).toBeCloseTo(SKIRT_METERS, 1)
+  })
+
+  it('applies edits again from the source, and puts the source back without edits', () => {
+    const { mesh, meshToEarth } = slopedTile()
+    const geometry = mesh.geometry
+    const source = Float32Array.from(geometry.getAttribute('position').array as Float32Array)
+    const sourceNormals = Float32Array.from(geometry.getAttribute('normal').array as Float32Array)
+    applyTerrainEdits(geometry, meshToEarth, [pad], null)
+    const once = Float32Array.from(geometry.getAttribute('position').array as Float32Array)
+    applyTerrainEdits(geometry, meshToEarth, [pad], null)
+    expect(geometry.getAttribute('position').array).toEqual(once)
+    expect(applyTerrainEdits(geometry, meshToEarth, [], null)).toBe(true)
+    expect(geometry.getAttribute('position').array).toEqual(source)
+    expect(geometry.getAttribute('normal').array).toEqual(sourceNormals)
+    expect(geometry.getAttribute(TERRAIN_SOURCE_POSITION_ATTRIBUTE)).toBeUndefined()
+    expect(applyTerrainEdits(geometry, meshToEarth, [], null)).toBe(false)
+  })
+
+  it('turns the normals of the flattened ground up', () => {
+    const { mesh, meshToEarth } = slopedTile()
+    applyTerrainEdits(mesh.geometry, meshToEarth, [pad], null)
+    const normal = mesh.geometry.getAttribute('normal')
+    const centre = 4 * SIDE + 4
+    const up = [Math.cos(ORIGIN_LATITUDE * DEGREES) * Math.cos(ORIGIN_LONGITUDE * DEGREES), Math.cos(ORIGIN_LATITUDE * DEGREES) * Math.sin(ORIGIN_LONGITUDE * DEGREES), Math.sin(ORIGIN_LATITUDE * DEGREES)]
+    const dot = normal.getX(centre) * up[0]! + normal.getY(centre) * up[1]! + normal.getZ(centre) * up[2]!
+    expect(dot).toBeGreaterThan(0.9999)
+  })
+
+  it('skips tiles whose region misses every edit', () => {
+    const { mesh, meshToEarth } = slopedTile()
+    const farAway = { west: 0.1, south: 0.1, east: 0.11, north: 0.11 }
+    expect(applyTerrainEdits(mesh.geometry, meshToEarth, [pad], farAway)).toBe(false)
+  })
+
+  it('lets the quantized mesh splitter clip the source heights', () => {
+    const { mesh, meshToEarth } = slopedTile()
+    applyTerrainEdits(mesh.geometry, meshToEarth, [pad], null)
+    const parent = new Object3D()
+    parent.add(mesh)
+    const edited = mesh.geometry.getAttribute('position').array
+    let seenDuringClip: ArrayLike<number> | null = null
+    const plugin = {
+      parseToMesh(_buffer: ArrayBuffer, _tile: unknown, extension: string, _url: string): unknown {
+        if (extension === 'quantized_tile_split') seenDuringClip = Float32Array.from(mesh.geometry.getAttribute('position').array as Float32Array)
+        return null
+      },
+    }
+    keepTileSplitsOnSourceHeights(plugin)
+    plugin.parseToMesh(new ArrayBuffer(0), { parent: { engineData: { scene: parent } } }, 'quantized_tile_split', 'https://example.invalid/0/0/0.terrain')
+    expect(seenDuringClip).toEqual(mesh.geometry.getAttribute(TERRAIN_SOURCE_POSITION_ATTRIBUTE).array)
+    expect(mesh.geometry.getAttribute('position').array).toBe(edited)
+  })
+
+  it('clips the source heights while the parent is still being processed', () => {
+    // QuantizedMeshPlugin splits from the scene plugins are still processing: engineData.scene is not set yet.
+    const { mesh, meshToEarth } = slopedTile()
+    const parentScene = new Object3D()
+    parentScene.add(mesh)
+    const parentTile = { engineData: { scene: null } }
+    rememberTileScene(parentTile, parentScene)
+    applyTerrainEdits(mesh.geometry, meshToEarth, [pad], null)
+    let seenDuringClip: ArrayLike<number> | null = null
+    const plugin = {
+      parseToMesh(_buffer: ArrayBuffer, _tile: unknown, extension: string, _url: string): unknown {
+        if (extension === 'quantized_tile_split') seenDuringClip = Float32Array.from(mesh.geometry.getAttribute('position').array as Float32Array)
+        return null
+      },
+    }
+    keepTileSplitsOnSourceHeights(plugin)
+    plugin.parseToMesh(new ArrayBuffer(0), { parent: parentTile }, 'quantized_tile_split', 'https://example.invalid/0/0/0.terrain')
+    expect(seenDuringClip).toEqual(mesh.geometry.getAttribute(TERRAIN_SOURCE_POSITION_ATTRIBUTE).array)
+    // A disposed tile's scene is let go: nothing keeps its geometry alive.
+    forgetTileScene(parentTile)
+    plugin.parseToMesh(new ArrayBuffer(0), { parent: parentTile }, 'quantized_tile_split', 'https://example.invalid/0/0/0.terrain')
+    expect(seenDuringClip).toEqual(mesh.geometry.getAttribute('position').array)
+  })
+
+  it('adds no copies when the tile overlaps an edit set but no vertex moves', () => {
+    const { mesh, meshToEarth } = slopedTile()
+    const beyondTheTile = new TerrainEditSet({
+      originLongitudeDegrees: ORIGIN_LONGITUDE,
+      originLatitudeDegrees: ORIGIN_LATITUDE,
+      edits: [{ type: 'flatten', ring: [[1000, 1000], [1100, 1000], [1100, 1100], [1000, 1100]], heightMeters: 0, blendWidthMeters: 0 }],
+    })
+    expect(applyTerrainEdits(mesh.geometry, meshToEarth, [beyondTheTile], null)).toBe(false)
+    expect(mesh.geometry.getAttribute(TERRAIN_SOURCE_POSITION_ATTRIBUTE)).toBeUndefined()
+  })
+
+  it('leaves skirt walls out of the normals when the mesh has no groups', () => {
+    const { mesh, meshToEarth } = slopedTile()
+    mesh.geometry.clearGroups()
+    const sourceNormals = Float32Array.from(mesh.geometry.getAttribute('normal').array as Float32Array)
+    const southPad = new TerrainEditSet({
+      originLongitudeDegrees: ORIGIN_LONGITUDE,
+      originLatitudeDegrees: ORIGIN_LATITUDE,
+      edits: [{ type: 'flatten', ring: [[-400, -400], [400, -400], [400, -100], [-400, -100]], heightMeters: 300, blendWidthMeters: 0 }],
+    })
+    applyTerrainEdits(mesh.geometry, meshToEarth, [southPad], null)
+    const normal = mesh.geometry.getAttribute('normal')
+    const up = [Math.cos(ORIGIN_LATITUDE * DEGREES) * Math.cos(ORIGIN_LONGITUDE * DEGREES), Math.cos(ORIGIN_LATITUDE * DEGREES) * Math.sin(ORIGIN_LONGITUDE * DEGREES), Math.sin(ORIGIN_LATITUDE * DEGREES)]
+    // A surface vertex on the south edge, in the levelled ground: up, untilted by the skirt wall below it.
+    const edge = 4
+    expect(normal.getX(edge) * up[0]! + normal.getY(edge) * up[1]! + normal.getZ(edge) * up[2]!).toBeGreaterThan(0.999)
+    for (let skirt = SIDE * SIDE; skirt < SIDE * SIDE + SIDE; skirt++) {
+      expect([normal.getX(skirt), normal.getY(skirt), normal.getZ(skirt)]).toEqual([sourceNormals[skirt * 3], sourceNormals[skirt * 3 + 1], sourceNormals[skirt * 3 + 2]])
+    }
+  })
+
+  it('carries the edits into the true heights under floored seafloor', () => {
+    const { mesh, meshToEarth, heightAt } = slopedTile()
+    const geometry = mesh.geometry
+    const count = geometry.getAttribute('position').count
+    // Every vertex is floored: its true height is 30 m below the drawn one.
+    const trueHeights = new Float32Array(count)
+    for (let vertex = 0; vertex < count; vertex++) trueHeights[vertex] = heightOf(geometry, meshToEarth, vertex) - 30
+    geometry.setAttribute(TERRAIN_ELEVATION_ATTRIBUTE, new BufferAttribute(Float32Array.from(trueHeights), 1))
+    const levelled = (heightMeters: number): TerrainEditSet =>
+      new TerrainEditSet({
+        originLongitudeDegrees: ORIGIN_LONGITUDE,
+        originLatitudeDegrees: ORIGIN_LATITUDE,
+        edits: [{ type: 'flatten', ring: [[-75, -75], [75, -75], [75, 75], [-75, 75]], heightMeters, blendWidthMeters: 0 }],
+      })
+    applyTerrainEdits(geometry, meshToEarth, [levelled(460)], null)
+    const elevation = geometry.getAttribute(TERRAIN_ELEVATION_ATTRIBUTE)
+    const centre = 4 * SIDE + 4
+    const corner = 0
+    // The true heights are edited from the true heights: a flatten reaches its level there too.
+    expect(heightAt(4)).toBeLessThan(460)
+    expect(elevation.getX(centre)).toBeCloseTo(460, 2)
+    expect(elevation.getX(corner)).toBe(trueHeights[corner])
+    applyTerrainEdits(geometry, meshToEarth, [levelled(380)], null)
+    expect(elevation.getX(centre)).toBeCloseTo(380, 2)
+    // A flatten at the drawn height moves nothing drawn, but still levels the seafloor under it.
+    applyTerrainEdits(geometry, meshToEarth, [levelled(heightAt(4))], null)
+    expect(elevation.getX(centre)).toBeCloseTo(heightAt(4), 2)
+    applyTerrainEdits(geometry, meshToEarth, [], null)
+    expect(elevation.array).toEqual(trueHeights)
+    expect(geometry.getAttribute(TERRAIN_SOURCE_ELEVATION_ATTRIBUTE)).toBeUndefined()
+  })
+})

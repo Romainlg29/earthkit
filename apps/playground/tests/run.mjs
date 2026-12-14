@@ -4261,6 +4261,47 @@ const CHECKS = [
   })],
   ['examples/heatmap', () => galleryExample('heatmap')],
   ['examples/loading', () => loadingExample()],
+  ['examples/terrain-edits', () => galleryExample('terrain-edits', '&time=10:00', async (page, idle) => {
+    // Heights along the runway's axis every 100 m, read from the tiles (`sampleElevation`, what markers clamp to) and by a
+    // raycast from the camera (`unproject`, what taps and the controls hit).
+    const alongRunway = () => page.evaluate(() => {
+      const site = window.terrainEditsExample
+      const radians = Math.PI / 180
+      const heading = site.runwayHeadingDegrees * radians
+      const reads = []
+      for (let along = -500; along <= 500; along += 100) {
+        const latitudeDegrees = site.latitudeDegrees + (Math.cos(heading) * along) / 110_574
+        const longitudeDegrees = site.longitudeDegrees + (Math.sin(heading) * along) / (111_320 * Math.cos(site.latitudeDegrees * radians))
+        const sampled = window.earth.terrain.sampleElevation(longitudeDegrees * radians, latitudeDegrees * radians)
+        const screen = window.earth.camera.project({ longitudeDegrees, latitudeDegrees, heightMeters: sampled ?? 0 })
+        const hit = screen.visible ? window.earth.camera.unproject(screen) : null
+        reads.push({ sampled, raycast: hit?.heightMeters ?? null })
+      }
+      return reads
+    })
+    const source = await alongRunway()
+    await page.getByRole('button', { name: 'Flatten the runway' }).click()
+    await page.waitForTimeout(500)
+    await idle()
+    const flattened = await alongRunway()
+    const runwayHeightMeters = await page.evaluate(() => window.terrainEditsExample.runwayHeightMeters)
+    // The brush, lowering: a tap at the middle of the screen, read there before and after.
+    const centre = await page.evaluate(() => {
+      const canvas = document.querySelector('canvas').getBoundingClientRect()
+      return { xPixels: canvas.width / 2 + 120, yPixels: canvas.height / 2 + 120 }
+    })
+    const before = await page.evaluate(screen => window.earth.camera.unproject(screen)?.heightMeters ?? null, centre)
+    await page.getByRole('button', { name: 'Lower the ground' }).click()
+    await page.mouse.click(centre.xPixels, centre.yPixels)
+    await page.waitForTimeout(500)
+    await idle()
+    const after = await page.evaluate(screen => window.earth.camera.unproject(screen)?.heightMeters ?? null, centre)
+    await page.getByRole('button', { name: 'Clear the edits' }).click()
+    await page.waitForTimeout(500)
+    await idle()
+    const cleared = await alongRunway()
+    return { terrainEdits: { source, flattened, runwayHeightMeters, brush: { before, after }, cleared } }
+  })],
   ['examples/terrain', () => galleryExample('terrain', '&camera=-77.15,0.02,0,30000,20,-30', async (page, idle) => {
     await page.getByRole('slider', { name: 'Exaggeration' }).fill('3')
     await page.getByRole('button', { name: 'Map and hillshade' }).click()

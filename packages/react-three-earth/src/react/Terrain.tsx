@@ -3,7 +3,10 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 
 import type { TerrainSource } from '../core/sources.js'
 import { Terrain as TerrainImpl, type TerrainOptions } from '../core/Terrain.js'
+import type { TerrainEditSet } from '../core/terrainEdits.js'
 import { TerrainSourceContext, useEarth, useSourceRegistry } from './context.js'
+
+const NO_EDITS: readonly TerrainEditSet[] = []
 
 export interface TerrainProps extends Omit<TerrainOptions, 'sources' | 'createMaterial'> {
   /**
@@ -12,16 +15,21 @@ export interface TerrainProps extends Omit<TerrainOptions, 'sources' | 'createMa
    * (an inline arrow function rebuilds the tiles on every render of the parent).
    */
   createMaterial?: TerrainOptions['createMaterial']
+  /**
+   * Ground flattened, raised or lowered (see `Terrain.setTerrainEdits`), applied without a reload: only the loaded tiles
+   * they touch move. Keep the array stable between renders (state or `useMemo`): a new array re-applies the edits.
+   */
+  edits?: readonly TerrainEditSet[]
   /** One terrain source component, for example `<QuantizedMeshSource url="…" />`. */
   children?: ReactNode
 }
 
 /**
- * The ground. Put one terrain source component inside it. `exaggeration` changes apply without a reload; a change to any
+ * The ground. Put one terrain source component inside it. `exaggeration` and `edits` changes apply without a reload; a change to any
  * other prop (`errorTargetPixels`, `memoryBudgetBytes`, `fade`, `createMaterial`, `imageryCompositionBudgetMilliseconds`)
  * rebuilds the terrain and reloads its tiles, so keep `createMaterial` stable (outside the component, or in `useCallback`).
  */
-export function Terrain({ children, errorTargetPixels, memoryBudgetBytes, fade, createMaterial, imageryCompositionBudgetMilliseconds, exaggeration = 1 }: TerrainProps) {
+export function Terrain({ children, errorTargetPixels, memoryBudgetBytes, fade, createMaterial, imageryCompositionBudgetMilliseconds, exaggeration = 1, edits = NO_EDITS }: TerrainProps) {
   const earth = useEarth()
   const [sources, setSources] = useState<TerrainSource[]>([])
   const registry = useSourceRegistry(setSources)
@@ -58,6 +66,13 @@ export function Terrain({ children, errorTargetPixels, memoryBudgetBytes, fade, 
     terrain.exaggeration = exaggeration
     invalidateRef.current()
   }, [terrain, exaggeration])
+
+  useLayoutEffect(() => {
+    if (terrain === null) return
+    if (edits === NO_EDITS && terrain.terrainEdits.length === 0) return
+    terrain.setTerrainEdits(edits)
+    invalidateRef.current()
+  }, [terrain, edits])
 
   return <TerrainSourceContext value={registry}>{children}</TerrainSourceContext>
 }

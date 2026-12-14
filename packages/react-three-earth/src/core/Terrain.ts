@@ -1,3 +1,4 @@
+import type { Tile } from '3d-tiles-renderer'
 import { BufferAttribute, BufferGeometry, Color, Group, Matrix4, Mesh, Scene, type Camera, type Material, type Object3D, type RenderTarget } from 'three'
 import type { NodeMaterial, WebGPURenderer } from 'three/webgpu'
 
@@ -14,6 +15,8 @@ import { compileInBackground, type BackgroundCompilationGroup } from './backgrou
 import { TilesFadePlugin } from '../tiles/TilesFadePlugin.js'
 import { cloneRecomposedTerrainMaterial, recomposeTerrainMaterial, TerrainShadingSet } from '../tiles/terrainMaterialSlots.js'
 import { sampleTerrainHeight } from '../tiles/terrainHeights.js'
+import { keepTileSplitsOnSourceHeights } from '../tiles/terrainEditApplication.js'
+import type { TerrainEditSet } from './terrainEdits.js'
 import type { ImageryFrameStatistics } from '../tiles/imagery/ImageryStatistics.js'
 import type { ViewMorph } from '../view/ViewMorph.js'
 import type { ExtrusionFrame, Extrusions, ExtrusionsInspection } from '../vector/extrusions/Extrusions.js'
@@ -93,6 +96,7 @@ export class Terrain implements AttributionProvider {
   protected retiredWarmUp: ShadingWarmUp | null = null
   /** Set by `dispose`: a second call (the earth's, then the app's own) does nothing. */
   protected disposed = false
+  protected terrainEditSets: readonly TerrainEditSet[] = []
 
   constructor({
     sources,
@@ -125,11 +129,15 @@ export class Terrain implements AttributionProvider {
     if (fade) this.tiles.registerPlugin(new TilesFadePlugin())
     this.flatMap = new FlatMapPlugin()
     this.tiles.registerPlugin(this.flatMap)
+    const quantizedMesh = (this.tiles as unknown as { getPluginByName(name: string): unknown }).getPluginByName('QUANTIZED_MESH_PLUGIN')
+    if (quantizedMesh != null) keepTileSplitsOnSourceHeights(quantizedMesh as Parameters<typeof keepTileSplitsOnSourceHeights>[0])
 
     // A tile whose plugins were still processing it when the shadings changed was not listed as loaded then: catch it up.
-    ;(this.tiles as unknown as { addEventListener(type: 'load-model', listener: (event: { scene: Object3D }) => void): void }).addEventListener(
+    // The same for terrain edits that changed while the tile was processing.
+    ;(this.tiles as unknown as { addEventListener(type: 'load-model', listener: (event: { scene: Object3D; tile: Tile }) => void): void }).addEventListener(
       'load-model',
-      ({ scene }) => {
+      ({ scene, tile }) => {
+        if (this.flatMap.catchUpTerrainEdits(scene, tile) > 0) this.requestRender()
         recomposeScene(scene)
         scene.traverse(object => object.layers.enable(TERRAIN_LAYER))
       },
@@ -165,6 +173,26 @@ export class Terrain implements AttributionProvider {
     this.visibleTilesVersionValue++
     this.updateRequested = true
     ;(this.tiles as unknown as { dispatchEvent(event: { type: string }): void }).dispatchEvent({ type: 'needs-update' })
+  }
+
+  /** The terrain edits the ground shows, oldest first (see `setTerrainEdits`). */
+  get terrainEdits(): readonly TerrainEditSet[] {
+    return this.terrainEditSets
+  }
+
+  /**
+   * Shows terrain edits: ground flattened, raised or lowered, from `TerrainEditSet`s applied in order. The tiles they
+   * touch move their vertices on the CPU, so drawing, raycasts, `sampleElevation`, markers clamped to the ground and the
+   * flat map all see the edited ground; `sampleEditedHeightMeters` gives the same heights without three.js. Replaces the
+   * previous edits; only the loaded tiles they touch (or touched) are updated. An empty array puts the source back.
+   */
+  setTerrainEdits(editSets: readonly TerrainEditSet[]): void {
+    this.terrainEditSets = editSets
+    if (this.flatMap.setTerrainEdits(editSets) > 0 || editSets.length > 0) {
+      this.visibleTilesVersionValue++
+      this.updateRequested = true
+      this.requestRender()
+    }
   }
 
   /** The credits of the terrain source. */
