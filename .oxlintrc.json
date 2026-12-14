@@ -491,9 +491,6 @@
         "packages/draw/src/modes/SelectMode.ts",
         "packages/draw/src/render/SolidFeatures.ts",
         "packages/draw/src/transform.ts",
-        "packages/draw/test/editing.test.ts",
-        "packages/draw/test/shapes.test.ts",
-        "packages/draw/test/transform.test.ts",
         "packages/react-three-earth/src/atmosphere/AtmosphereModel.ts",
         "packages/react-three-earth/src/atmosphere/AtmosphereTextures.ts",
         "packages/react-three-earth/src/atmosphere/StandInSky.ts",
@@ -511,15 +508,6 @@
         "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts",
         "packages/react-three-earth/src/vector/worker/geoJsonSource.ts",
         "packages/react-three-earth/src/vector/worker/labels.ts",
-        "packages/react-three-earth/test/cameraAnimation.test.ts",
-        "packages/react-three-earth/test/geojson.test.ts",
-        "packages/react-three-earth/test/invalidate.test.ts",
-        "packages/react-three-earth/test/mapControls.test.ts",
-        "packages/react-three-earth/test/rasterDem.test.ts",
-        "packages/react-three-earth/test/style.test.ts",
-        "packages/react-three-earth/test/symbols.test.ts",
-        "packages/react-three-earth/test/vector.test.ts",
-        "packages/react-three-earth/test/view.test.ts",
         "packages/scatter/src/Scatter.ts",
         "packages/scatter/src/gpuCulling.ts",
         "packages/scatter/src/placementTask.ts",
@@ -529,9 +517,7 @@
         "packages/water/src/waves/WaveInteraction.ts",
         "packages/water/src/waves/WaveMesh.ts",
         "packages/water/src/waves/WaveSurfRefraction.ts",
-        "packages/water/src/waves/WaveSurface.ts",
-        "packages/water/test/mesh.test.ts",
-        "packages/water/test/waves.test.ts"
+        "packages/water/src/waves/WaveSurface.ts"
       ],
       "rules": {
         "max-lines": "off"

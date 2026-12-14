@@ -5,7 +5,12 @@ import { expectNoAllocations } from '../../react-three-earth/test/helpers/expect
 import { hitFeature, type HitTestInput } from '../src/editing.js'
 import type { DrawFeature } from '../src/types.js'
 
-const feature = <G extends Point | LineString | Polygon | MultiPolygon>(geometry: G): DrawFeature<G> => ({ type: 'Feature', id: 'f', properties: {}, geometry })
+const feature = <Geometry extends Point | LineString | Polygon | MultiPolygon>(geometry: Geometry): DrawFeature<Geometry> => ({
+  type: 'Feature',
+  id: 'f',
+  properties: {},
+  geometry,
+})
 const ring = (altitude?: number) =>
   [
     [0, 0],

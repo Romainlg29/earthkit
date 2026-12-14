@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import { bucketKey } from '../src/vector/MapStyleOverlay.js'
 import { buildingElevations, extrusionTileKey, fillUnknownGridPoints } from '../src/vector/extrusions/Extrusions.js'
+import { bucketKey } from '../src/vector/MapStyleOverlay.js'
 import { clipRingToSquare, ExtrusionBuilder, wallShade, type ExtrusionStyle } from '../src/vector/worker/extrusions.js'
 import { MapStyleProcessor } from '../src/vector/worker/MapStyleProcessor.js'
 import { TILE_EXTENT, type ExtrusionMesh } from '../src/vector/worker/types.js'
@@ -16,7 +16,6 @@ const STYLE: ExtrusionStyle = {
   color: [200, 100, 50, 255],
   verticalGradient: false,
 }
-
 /** A square ring clockwise on the screen (an MVT outer ring), in tile units. */
 const square = (minimumX: number, minimumY: number, size: number) => {
   return [
@@ -27,7 +26,6 @@ const square = (minimumX: number, minimumY: number, size: number) => {
     { x: minimumX, y: minimumY },
   ]
 }
-
 /** Triangles as vertex triples. */
 const triangles = (mesh: ExtrusionMesh): Array<[number, number, number]> => {
   const result: Array<[number, number, number]> = []
@@ -36,23 +34,62 @@ const triangles = (mesh: ExtrusionMesh): Array<[number, number, number]> => {
 
   return result
 }
-
 const vertex = (mesh: ExtrusionMesh, index: number): [number, number, number] => {
   return [mesh.positions[index * 3]!, mesh.positions[index * 3 + 1]!, mesh.positions[index * 3 + 2]!]
 }
-
 /** Face normal of a triangle (right hand: counter-clockwise faces this way), not normalised. */
-const faceNormal = (mesh: ExtrusionMesh, [a, b, c]: [number, number, number]): [number, number, number] => {
-  const [ax, ay, az] = vertex(mesh, a)
-  const [bx, by, bz] = vertex(mesh, b)
-  const [cx, cy, cz] = vertex(mesh, c)
+const faceNormal = (mesh: ExtrusionMesh, [vertexA, vertexB, vertexC]: [number, number, number]): [number, number, number] => {
+  const [ax, ay, az] = vertex(mesh, vertexA)
+  const [bx, by, bz] = vertex(mesh, vertexB)
+  const [cx, cy, cz] = vertex(mesh, vertexC)
   const [ux, uy, uz] = [bx - ax, by - ay, bz - az]
   const [vx, vy, vz] = [cx - ax, cy - ay, cz - az]
 
   return [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx]
 }
+const buildingTile = () => {
+  return encodeVectorTile([
+    {
+      name: 'buildings',
+      features: [
+        {
+          type: 'Polygon',
+          id: 1,
+          geometry: [square(1000, 1000, 200).map(({ x, y }) => [x, y] as [number, number])],
+          properties: { height: 30, kind: 'house' },
+        },
+        {
+          type: 'Polygon',
+          id: 2,
+          geometry: [square(2000, 2000, 300).map(({ x, y }) => [x, y] as [number, number])],
+          properties: { height: 90, kind: 'tower' },
+        },
+      ],
+    },
+  ])
+}
+const buildingStyle = () => {
+  return {
+    version: 8,
+    sources: { base: { type: 'vector', tiles: ['https://maps.test/tiles/{z}/{x}/{y}.pbf'], maxzoom: 14 } },
+    layers: [
+      {
+        id: 'buildings',
+        type: 'fill-extrusion',
+        source: 'base',
+        'source-layer': 'buildings',
+        minzoom: 13,
+        paint: {
+          'fill-extrusion-color': ['match', ['get', 'kind'], 'tower', '#ff0000', '#00ff00'],
+          'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 14, 0, 15, ['get', 'height']],
+          'fill-extrusion-opacity': 0.8,
+        },
+      },
+    ],
+  }
+}
 
-describe('ExtrusionBuilder', () => {
+describe('ExtrusionBuilder, boxes', () => {
   it('builds a box: a roof of two triangles facing up and four walls facing out', () => {
     const builder = new ExtrusionBuilder({ x: 8192, y: 8192, z: 14 })
 
@@ -87,7 +124,9 @@ describe('ExtrusionBuilder', () => {
       expect(Math.abs(normal[2])).toBeLessThan(1e-3 * Math.hypot(normal[0], normal[1]))
     }
   })
+})
 
+describe('ExtrusionBuilder, metres and clipping', () => {
   it('places vertices in metres: the footprint size on the ground, the roof at its height, heights moving to the next zoom', () => {
     // A tile at the equator, zoom 14: 2445.98 m across.
     const builder = new ExtrusionBuilder({ x: 8192, y: 8192, z: 14 })
@@ -136,7 +175,9 @@ describe('ExtrusionBuilder', () => {
     expect(outside.addBuilding([[square(-500, 1000, 200)]], STYLE)).toBe(false)
     expect(outside.build()).toBeNull()
   })
+})
 
+describe('ExtrusionBuilder, courtyards', () => {
   it('gives a courtyard walls facing into it and a roof with a hole', () => {
     const builder = new ExtrusionBuilder({ x: 8192, y: 8192, z: 14 })
 
@@ -164,7 +205,9 @@ describe('ExtrusionBuilder', () => {
 
     expect(facing).toEqual([1, 1, 1, 1, -1, -1, -1, -1])
   })
+})
 
+describe('ExtrusionBuilder, fractional points and empty holes', () => {
   it('places every point of a building where it is, also fractional points cut by clipping', () => {
     // (1/16, 0) and (0, 4096) once shared a cache key (x × 65536 + y), so the second took the first's place.
     const first = [
@@ -208,7 +251,9 @@ describe('ExtrusionBuilder', () => {
     expect(builder.addBuilding([[degenerate, square(1050, 1050, 100).reverse()]], STYLE)).toBe(false)
     expect(builder.build()).toBeNull()
   })
+})
 
+describe('ExtrusionBuilder, wall feet gradients', () => {
   it('darkens wall feet with the vertical gradient on tall buildings only (MapLibre)', () => {
     expect(wallShade(0, 0, 200)).toBeCloseTo(0.84)
     expect(wallShade(1, 0, 200)).toBe(1)
@@ -225,7 +270,9 @@ describe('ExtrusionBuilder', () => {
     // Roofs keep their colour.
     expect(mesh.colors[0]).toBe(200)
   })
+})
 
+describe('ExtrusionBuilder, sized mesh arrays', () => {
   it('hands out exactly sized arrays of the mesh types, 16-bit indices up to 65535 vertices and 32-bit past them', () => {
     const builder = new ExtrusionBuilder({ x: 8192, y: 8192, z: 14 })
 
@@ -271,7 +318,7 @@ describe('ExtrusionBuilder', () => {
     expect(Math.max(...mesh.indices)).toBe(39)
 
     // A round building of 20,000 points: 20,000 roof vertices and 80,000 wall vertices.
-    const ring = Array.from({ length: 20_000 }, (_, index) => ({
+    const ring = Array.from({ length: 20_000 }, (_value, index) => ({
       x: 2048 + 1000 * Math.cos((-index / 20_000) * 2 * Math.PI),
       y: 2048 + 1000 * Math.sin((-index / 20_000) * 2 * Math.PI),
     }))
@@ -345,49 +392,6 @@ describe('building elevations', () => {
 })
 
 describe('extrusion tiles', () => {
-  const buildingTile = () => {
-    return encodeVectorTile([
-      {
-        name: 'buildings',
-        features: [
-          {
-            type: 'Polygon',
-            id: 1,
-            geometry: [square(1000, 1000, 200).map(({ x, y }) => [x, y] as [number, number])],
-            properties: { height: 30, kind: 'house' },
-          },
-          {
-            type: 'Polygon',
-            id: 2,
-            geometry: [square(2000, 2000, 300).map(({ x, y }) => [x, y] as [number, number])],
-            properties: { height: 90, kind: 'tower' },
-          },
-        ],
-      },
-    ])
-  }
-
-  const buildingStyle = () => {
-    return {
-      version: 8,
-      sources: { base: { type: 'vector', tiles: ['https://maps.test/tiles/{z}/{x}/{y}.pbf'], maxzoom: 14 } },
-      layers: [
-        {
-          id: 'buildings',
-          type: 'fill-extrusion',
-          source: 'base',
-          'source-layer': 'buildings',
-          minzoom: 13,
-          paint: {
-            'fill-extrusion-color': ['match', ['get', 'kind'], 'tower', '#ff0000', '#00ff00'],
-            'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 14, 0, 15, ['get', 'height']],
-            'fill-extrusion-opacity': 0.8,
-          },
-        },
-      ],
-    }
-  }
-
   it('builds walls and roofs with heights at the tile zoom and one deeper, and leaves them out of draped tiles', async () => {
     const { fetch } = createFakeFetch({ 'https://maps.test/tiles/14/1/2.pbf': buildingTile() })
     const processor = await MapStyleProcessor.create(

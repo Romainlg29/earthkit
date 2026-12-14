@@ -1,37 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { HeatmapLayers } from '../src/vector/heatmap/HeatmapLayers.js'
 import { HEATMAP_GAUSS_COEFFICIENT, HEATMAP_ZERO_DENSITY, heatmapExtentRadii, heatmapKernel } from '../src/vector/heatmap/heatmapKernel.js'
+import { HeatmapLayers } from '../src/vector/heatmap/HeatmapLayers.js'
 import { MapStyleProcessor } from '../src/vector/worker/MapStyleProcessor.js'
 import type { CustomLayerMesh } from '../src/vector/worker/types.js'
 import { createFakeFetch } from './helpers/encodeArchives.js'
 import { encodeVectorTile } from './helpers/encodeVectorTile.js'
 
 afterEach(() => vi.restoreAllMocks())
-
-describe('heatmap kernel', () => {
-  it('is a Gaussian of the distance in radii, scaled by weight × intensity, as MapLibre draws it', () => {
-    expect(heatmapKernel(1, 0)).toBeCloseTo(HEATMAP_GAUSS_COEFFICIENT, 12)
-    expect(heatmapKernel(3, 0)).toBeCloseTo(3 * HEATMAP_GAUSS_COEFFICIENT, 12)
-    // exp(-4.5 d²): at one radius the kernel has fallen to e^-4.5 of its peak.
-    expect(heatmapKernel(1, 1) / heatmapKernel(1, 0)).toBeCloseTo(Math.exp(-4.5), 12)
-    expect(heatmapKernel(2, 0.5)).toBeCloseTo(2 * heatmapKernel(1, 0.5), 12)
-  })
-
-  it('reaches to where the kernel falls to the zero density, and nowhere for a point too light to show', () => {
-    for (const product of [0.01, 1, 10, 1000]) {
-      const extent = heatmapExtentRadii(product)
-
-      expect(heatmapKernel(product, extent)).toBeCloseTo(HEATMAP_ZERO_DENSITY, 9)
-    }
-
-    expect(heatmapExtentRadii(1)).toBeCloseTo(1.282, 3)
-    expect(heatmapExtentRadii(10)).toBeGreaterThan(heatmapExtentRadii(1))
-    expect(heatmapExtentRadii(HEATMAP_ZERO_DENSITY / HEATMAP_GAUSS_COEFFICIENT / 2)).toBe(0)
-    expect(heatmapExtentRadii(0)).toBe(0)
-  })
-})
-
 const heatmapStyle = (paint: Record<string, unknown> = {}, extra: object[] = []) => {
   return {
     version: 8,
@@ -44,9 +20,8 @@ const heatmapStyle = (paint: Record<string, unknown> = {}, extra: object[] = [])
     ],
   }
 }
-
-const createProcessor = async (paint: Record<string, unknown> = {}, extra: object[] = []) => {
-  const tile = encodeVectorTile([
+const heatmapTile = () =>
+  encodeVectorTile([
     {
       name: 'water',
       features: [
@@ -100,7 +75,8 @@ const createProcessor = async (paint: Record<string, unknown> = {}, extra: objec
       ],
     },
   ])
-  const { fetch } = createFakeFetch({ 'https://maps.test/0/0/0.pbf': tile })
+const createProcessor = async (paint: Record<string, unknown> = {}, extra: object[] = []) => {
+  const { fetch } = createFakeFetch({ 'https://maps.test/0/0/0.pbf': heatmapTile() })
   const processor = await MapStyleProcessor.create(
     { style: heatmapStyle(paint, extra), baseUrl: 'https://maps.test/', requestHeaders: {}, localFontFamily: 'sans-serif' },
     { fetch: vi.fn(fetch) as typeof globalThis.fetch },
@@ -108,12 +84,34 @@ const createProcessor = async (paint: Record<string, unknown> = {}, extra: objec
 
   return { processor, process: () => processor.processTile({ sourceId: 'base', x: 0, y: 0, z: 0, zoom: 0 }) }
 }
-
 const values = (mesh: CustomLayerMesh, name: string): number[] => {
   return [...mesh.attributes.find(entry => entry.name === name)!.array]
 }
 
-describe('heatmap layers in the worker', () => {
+describe('heatmap kernel', () => {
+  it('is a Gaussian of the distance in radii, scaled by weight × intensity, as MapLibre draws it', () => {
+    expect(heatmapKernel(1, 0)).toBeCloseTo(HEATMAP_GAUSS_COEFFICIENT, 12)
+    expect(heatmapKernel(3, 0)).toBeCloseTo(3 * HEATMAP_GAUSS_COEFFICIENT, 12)
+    // exp(-4.5 d²): at one radius the kernel has fallen to e^-4.5 of its peak.
+    expect(heatmapKernel(1, 1) / heatmapKernel(1, 0)).toBeCloseTo(Math.exp(-4.5), 12)
+    expect(heatmapKernel(2, 0.5)).toBeCloseTo(2 * heatmapKernel(1, 0.5), 12)
+  })
+
+  it('reaches to where the kernel falls to the zero density, and nowhere for a point too light to show', () => {
+    for (const product of [0.01, 1, 10, 1000]) {
+      const extent = heatmapExtentRadii(product)
+
+      expect(heatmapKernel(product, extent)).toBeCloseTo(HEATMAP_ZERO_DENSITY, 9)
+    }
+
+    expect(heatmapExtentRadii(1)).toBeCloseTo(1.282, 3)
+    expect(heatmapExtentRadii(10)).toBeGreaterThan(heatmapExtentRadii(1))
+    expect(heatmapExtentRadii(HEATMAP_ZERO_DENSITY / HEATMAP_GAUSS_COEFFICIENT / 2)).toBe(0)
+    expect(heatmapExtentRadii(0)).toBe(0)
+  })
+})
+
+describe('heatmap layers in the worker, quads and data-driven paint', () => {
   it('are drawn, not skipped: one kernel quad per point the tile owns, in a draw group of their own', async () => {
     const { processor, process } = await createProcessor()
 
@@ -165,7 +163,9 @@ describe('heatmap layers in the worker', () => {
 
     expect(position[4]! - position[0]!).toBeCloseTo(2 * 512 * 8, 3) // 512 px each way at most
   })
+})
 
+describe('heatmap layers in the worker, summaries and paint changes', () => {
   it('summarises what colours each layer: the colour ramp, opacity, intensity and reach per zoom', async () => {
     const { processor } = await createProcessor(
       {
@@ -227,7 +227,7 @@ describe('HeatmapLayers (main thread)', () => {
     colorRamp: new Uint8Array(1024).fill(id === 'a' ? 10 : 20),
     opacityByZoom: new Array(25).fill(opacity),
     intensityByZoom: new Array(25).fill(intensity),
-    reachPixelsByZoom: Array.from({ length: 25 }, (_, zoom) => zoom * 10),
+    reachPixelsByZoom: Array.from({ length: 25 }, (_value, zoom) => zoom * 10),
   })
 
   it('gives each draw its layer intensity, each composite its ramp row and opacity, and reports the reach per zoom', () => {

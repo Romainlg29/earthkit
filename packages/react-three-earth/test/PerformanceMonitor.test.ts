@@ -10,17 +10,17 @@ const fakeRenderer = ({ trackTimestamp = true } = {}) => {
       render: { drawCalls: 12, triangles: 34_000 },
       memory: { textures: 5, geometries: 7, total: 64 * 1048576 },
     },
-    resolveTimestampsAsync: async () => {
+    resolveTimestampsAsync: () => {
       calls.resolve++
 
-      return 3.5
+      return Promise.resolve(3.5)
     },
   }
 
   return Object.assign(renderer as never, { calls }) as never as typeof renderer & { calls: typeof calls }
 }
 
-describe('PerformanceMonitor', () => {
+describe('PerformanceMonitor, CPU time and frame rate', () => {
   it('splits the CPU time into update and render when the render start is marked', () => {
     const monitor = new PerformanceMonitor(fakeRenderer() as never)
 
@@ -69,14 +69,18 @@ describe('PerformanceMonitor', () => {
 
     expect(monitor.sample(5000).framesPerSecond).toBe(0)
   })
+})
 
+describe('PerformanceMonitor, GPU time', () => {
   it('picks up the GPU time three resolves from timestamp queries', async () => {
     const monitor = new PerformanceMonitor(fakeRenderer() as never)
 
     monitor.gpuResolveIntervalFrames = 1
     monitor.beginFrame(0)
     monitor.endFrame(1)
-    await new Promise(resolve => setTimeout(resolve, 0))
+    await new Promise(resolve => {
+      setTimeout(resolve, 0)
+    })
     expect(monitor.sample(2).gpuFrameMilliseconds).toBe(3.5)
   })
 
@@ -87,7 +91,9 @@ describe('PerformanceMonitor', () => {
     monitor.gpuResolveIntervalFrames = 1
     monitor.beginFrame(0)
     monitor.endFrame(1)
-    await new Promise(resolve => setTimeout(resolve, 0))
+    await new Promise(resolve => {
+      setTimeout(resolve, 0)
+    })
     expect(renderer.calls.resolve).toBe(0)
     expect(monitor.sample(2).gpuFrameMilliseconds).toBeNull()
   })

@@ -153,9 +153,9 @@ describe('model horizon', () => {
         const origin = new Vector3(camera.x / radii.x, camera.y / radii.y, camera.z / radii.z)
         const ray = direction(elevation)
         const scaled = new Vector3(ray.x / radii.x, ray.y / radii.y, ray.z / radii.z)
-        const b = origin.dot(scaled)
+        const alongRay = origin.dot(scaled)
 
-        return b < 0 && b * b - scaled.lengthSq() * (origin.lengthSq() - 1) >= 0
+        return alongRay < 0 && alongRay * alongRay - scaled.lengthSq() * (origin.lengthSq() - 1) >= 0
       }
       const hitsModelGround = (elevation: number) => {
         const cosine = direction(elevation).applyQuaternion(rotation).dot(cameraModel) / cameraModelRadius

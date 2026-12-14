@@ -108,7 +108,9 @@ describe('foam carried by the drift', () => {
       }
     }
   })
+})
 
+describe('foam carried by the drift, spreading', () => {
   it('spreads by its share of the tile over its lifetime, whatever the frame rate, and bounds a long step', () => {
     const spread = WAVE_FOAM_SPREAD_SHARE * WAVE_COMPUTE_GRID_SIZE
 
@@ -143,7 +145,9 @@ describe('foam carried by the drift', () => {
       }
     }
   })
+})
 
+describe('foam carried by the drift, frame rates', () => {
   it('spreads a drifting foam by the same amount over a second at 30, 60 and 120 frames a second', () => {
     // 0.61 texels a step at 60 frames a second (the 2.1 m cascade in a 10 m/s wind), and a target large enough to hold
     // the resampling's spread at every rate: 28 texels² a second.
@@ -178,7 +182,9 @@ describe('foam carried by the drift', () => {
 
     expect(fine.centre - 64).toBeCloseTo(fineDriftTexels, 6)
   })
+})
 
+describe('foam carried by the drift, the GPU', () => {
   it('hands the wind drift to the GPU simulation and swaps the foam buffers each step', () => {
     const surface = new WaveSurface()
 
