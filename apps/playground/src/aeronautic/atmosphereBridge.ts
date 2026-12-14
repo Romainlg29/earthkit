@@ -29,7 +29,7 @@ const up = new Vector3()
  * metre for an isotropic phase (@aeronautic normalises its phase to 1 there), `skyLight` the mean radiance of the sky
  * dome and the lit ground, `adaptation` 0 (a physical exposure meters no flame). Both lights are luminances: the smoke
  * takes one grey, so a sunset's colour reaches it only through its brightness. The skylight is 0 until the atmosphere
- * is ready. The rest of the bridge's physics (air, haze, long effects): SPIKE.md, "Atmosphere and @aeronautic effects".
+ * is ready. The bridge's other rules: docs/spike/SPIKE.md, "Atmosphere and @aeronautic effects".
  */
 export const getAfterburnerLighting = (atmosphere: Atmosphere, positionMeters: Vector3, target: Partial<AfterburnerLighting> = {}): AfterburnerLighting => {
   const parameters = atmosphere.parameters

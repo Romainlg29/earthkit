@@ -39,7 +39,7 @@ const createAndSelectBox = async (page, tap, result) => {
   return top
 }
 
-/** Tap and drag on the page, by touch or by mouse. */
+/** Tap and drag on the page, by touch or by mouse, and the touch CDP session (`client`, null for a mouse). */
 const pointerTools = async (page, touch) => {
   const client = touch ? await page.context().newCDPSession(page) : null
   const tap = async ({ x, y }) => {
@@ -64,7 +64,7 @@ const pointerTools = async (page, touch) => {
     await page.waitForTimeout(500)
   }
 
-  return { tap, drag }
+  return { client, tap, drag }
 }
 
 /** A straight drag in ten steps. */
@@ -221,10 +221,10 @@ const measureMesh = page =>
  * new top above it, in one update. The box is measured from its vertices.
  */
 export const meshEditing = async (name, { touch = false } = {}) => {
-  const { page, errors } = await openForDrawing('/?fixtures&atmosphere=0&example=shapes', { touch, flat: false })
+  const { page, errors, idle } = await openForDrawing('/?fixtures&atmosphere=0&example=shapes', { touch, flat: false })
 
   await page.waitForTimeout(1500)
-  const { drag: dragAlong } = await pointerTools(page, touch)
+  const { client, drag: dragAlong } = await pointerTools(page, touch)
   const drag = (from, to) => dragAlong(from, lineBetween(from, to))
   const result = { check: `mesh editing, ${name}`, errors }
 

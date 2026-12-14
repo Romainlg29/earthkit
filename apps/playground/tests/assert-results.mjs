@@ -1,6 +1,6 @@
-// Fails (exit 1) when the browser checks in test-results/results.json fall outside their expected ranges (assertions/).
-// Run after tests/run.mjs. The checks that pass keep their coverage record, so the next run skips them until a line they ran
-// changes; `--save-baseline` also writes those records to the committed tests/check-coverage.json.gz.
+// Fails (exit 1) when the browser checks in test-results/results.json fall outside the ranges in assertions/, which
+// leave margin over the values measured on SwiftShader (docs/spike/SPIKE.md). Run after tests/run.mjs. Passing checks
+// keep their record and skip until a line they ran changes; `--save-baseline` also writes tests/check-coverage.json.gz.
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 

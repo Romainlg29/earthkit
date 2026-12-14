@@ -103,8 +103,8 @@ class QuadBuffers {
 }
 
 // The tile's mesh is built from small classes, not object literals (the hot-code rule checks every function of a
-// worker module). Their methods sit on the prototype, which the worker's structured clone drops: the library receives
-// the same plain `{ attributes, indices }` the skill shows.
+// worker module). The library reads only their own properties (`Object.entries`) and copies them, so it sees the same
+// plain `{ attributes, indices }` the skill shows.
 
 /** A vertex attribute as the library reads it: `{ array, itemSize, normalized? }`. */
 class GlowAttribute {
