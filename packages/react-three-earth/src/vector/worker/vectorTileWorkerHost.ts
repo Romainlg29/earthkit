@@ -9,6 +9,7 @@ import {
   type WorkerRequest,
   type WorkerResponse,
 } from './types.js'
+import { abortReason } from '../errors.js'
 
 type RequestOf<Type extends WorkerRequest['type']> = Extract<WorkerRequest, { type: Type }>
 
@@ -27,6 +28,63 @@ const QUERY_TYPES: ReadonlySet<WorkerRequest['type']> = new Set<QueryRequest['ty
 
 const isQueryRequest = (data: WorkerRequest): data is QueryRequest => QUERY_TYPES.has(data.type)
 
+/** A result message: one object per answer, structured-cloned to the main thread. */
+const resultMessage = (id: number, value: unknown): WorkerResponse => ({ type: 'result', id, value })
+
+/**
+ * Takes the processor's image atlas changes and colour slots made since the last post into a result or error, and
+ * returns the list of buffers to transfer (made here: a post owns its list).
+ */
+const attachUpdates = (created: MapStyleProcessor, response: WorkerResponse, transfer: Transferable[] | undefined): Transferable[] => {
+  const transferred = transfer ?? []
+
+  if (response.type === 'result') {
+    const imageAtlas = created.takeImageAtlasUpdate()
+
+    if (imageAtlas !== null) {
+      response.imageAtlas = imageAtlas
+      transferred.push(...collectImageAtlasTransferables(imageAtlas))
+    }
+  }
+
+  if (response.type === 'result' || response.type === 'error') {
+    const featureColors = created.takeFeatureColorUpdate()
+
+    if (featureColors !== null) {
+      response.featureColors = featureColors
+      transferred.push(featureColors.slots.buffer as ArrayBuffer, featureColors.colors.buffer as ArrayBuffer)
+    }
+  }
+
+  return transferred
+}
+
+/**
+ * The processor's answer to a question; a promise for those answered asynchronously.
+ *
+ * @hot
+ */
+const computeAnswer = (created: MapStyleProcessor, data: QueryRequest): unknown => {
+  switch (data.type) {
+    case 'style':
+      return created.applyCommands(data.commands)
+    case 'layerTypes':
+      return created.setLayerTypes(data.layerTypes)
+    case 'sourceQuery':
+      return created.querySource(data.sourceId, data.query)
+    case 'featureState':
+      created.applyFeatureStates(data.changes)
+
+      return null
+    case 'queryRendered':
+      return created.queryRenderedFeatures(data.query)
+    case 'querySource':
+      return created.querySourceFeatures(data.query)
+    case 'image':
+      return created.setImage(data.imageId, data.image)
+  }
+}
+
 /** Answers the messages the main thread's `MapStyleBackend` posts to the vector tile worker. */
 export class VectorTileWorkerHost {
   protected processor: Promise<MapStyleProcessor> | null = null
@@ -44,12 +102,17 @@ export class VectorTileWorkerHost {
 
   constructor(protected readonly scope: DedicatedWorkerGlobalScope) {}
 
+  /** @hot */
   receive(data: WorkerRequest): void {
     if (isQueryRequest(data)) this.answerQuery(data)
     else this.receiveControl(data)
   }
 
-  /** The requests that load, invalidate, tile or carry data rather than ask the processor a question. */
+  /**
+   * The requests that load, invalidate, tile or carry data rather than ask the processor a question.
+   *
+   * @hot
+   */
   protected receiveControl(data: Exclude<WorkerRequest, QueryRequest>): void {
     switch (data.type) {
       case 'features':
@@ -66,8 +129,7 @@ export class VectorTileWorkerHost {
 
         return
       case 'invalidate':
-        // Messages arrive in order: tile requests sent after this one fetch again.
-        this.processor?.then(created => created.invalidate(data.rectangles)).catch(() => {})
+        this.invalidate(data)
 
         return
       case 'resource':
@@ -84,50 +146,47 @@ export class VectorTileWorkerHost {
     }
   }
 
+  /** @hot */
   protected answerQuery(data: QueryRequest): void {
-    switch (data.type) {
-      case 'style': {
-        const commands = this.receivedFeatures.size > 0 ? mapCommandGeoJsonData(data.commands, value => this.restore(value)) : data.commands
+    // Restored now: a later `discardFeatures` drops the pieces before the processor may be ready.
+    if (data.type === 'style' && this.receivedFeatures.size > 0) data.commands = this.restoreCommands(data.commands)
 
-        void this.answer(data.id, created => created.applyCommands(commands))
+    void this.answer(data)
+  }
 
-        return
-      }
-      case 'layerTypes':
-        void this.answer(data.id, created => created.setLayerTypes(data.layerTypes))
+  /**
+   * Posts the processor's answer to a request, or the error it threw.
+   *
+   * @hot
+   */
+  protected async answer(data: QueryRequest): Promise<void> {
+    try {
+      const created = await this.requireProcessor()
+      const value = computeAnswer(created, data)
 
-        return
-      case 'sourceQuery':
-        void this.answer(data.id, created => created.querySource(data.sourceId, data.query))
-
-        return
-      case 'featureState':
-        void this.answer(data.id, created => {
-          created.applyFeatureStates(data.changes)
-
-          return null
-        })
-
-        return
-      case 'queryRendered':
-        void this.answer(data.id, created => created.queryRenderedFeatures(data.query))
-
-        return
-      case 'querySource':
-        void this.answer(data.id, created => created.querySourceFeatures(data.query))
-
-        return
-      case 'image':
-        void this.answer(data.id, created => created.setImage(data.imageId, data.image))
+      this.post(created, resultMessage(data.id, value instanceof Promise ? ((await value) as unknown) : value))
+    } catch (error) {
+      this.fail(data.id, error)
     }
   }
 
+  /** Keeps a piece of a large collection until the message naming it arrives (a list per collection, an entry per piece). */
   protected receiveFeatures(data: RequestOf<'features'>): void {
     let pieces = this.receivedFeatures.get(data.transfer)
 
     if (pieces === undefined) this.receivedFeatures.set(data.transfer, (pieces = []))
 
     pieces.push(data.features)
+  }
+
+  /** A style command batch with the large collections sent in pieces put back together. */
+  protected restoreCommands(commands: RequestOf<'style'>['commands']): RequestOf<'style'>['commands'] {
+    return mapCommandGeoJsonData(commands, value => this.restore(value))
+  }
+
+  /** Messages arrive in order: tile requests sent after this one fetch again. */
+  protected invalidate(data: RequestOf<'invalidate'>): void {
+    this.processor?.then(created => created.invalidate(data.rectangles)).catch(() => {})
   }
 
   protected restore(data: unknown): unknown {
@@ -158,18 +217,7 @@ export class VectorTileWorkerHost {
     )
   }
 
-  /** Posts the processor's answer to a request, or the error it threw. */
-  protected async answer(id: number, compute: (processor: MapStyleProcessor) => unknown): Promise<void> {
-    try {
-      const created = await this.requireProcessor()
-      const value = compute(created)
-
-      this.post(created, { type: 'result', id, value: value instanceof Promise ? ((await value) as unknown) : value })
-    } catch (error) {
-      this.fail(id, error)
-    }
-  }
-
+  /** @hot */
   protected async processTile({ id, request }: RequestOf<'tile'>): Promise<void> {
     const controller = new AbortController()
 
@@ -180,7 +228,7 @@ export class VectorTileWorkerHost {
 
       // Taken right before posting, so a bucket always arrives after the glyphs it uses.
       bucket.atlas = created.takeAtlasUpdate()
-      this.post(created, { type: 'result', id, value: bucket }, collectTransferables(bucket))
+      this.post(created, resultMessage(id, bucket), collectTransferables(bucket))
     } catch (error) {
       this.fail(id, error)
     } finally {
@@ -201,7 +249,7 @@ export class VectorTileWorkerHost {
           if (!this.resourceRequests.delete(id)) return
 
           this.scope.postMessage({ type: 'resource-cancel', id } satisfies WorkerResponse)
-          reject(signal.reason as Error)
+          reject(abortReason(signal))
         },
         { once: true },
       )
@@ -219,30 +267,17 @@ export class VectorTileWorkerHost {
   }
 
   /**
-   * Posts a result with the image atlas changes and colour slots made since the last post, so they always arrive
+   * Posts a response, with the image atlas changes and colour slots made since the last post, so they always arrive
    * before what uses them.
+   *
+   * @hot
    */
-  protected post(created: MapStyleProcessor | null, response: WorkerResponse, transfer: Transferable[] = []): void {
-    if (created !== null && response.type === 'result') {
-      const imageAtlas = created.takeImageAtlasUpdate()
-
-      if (imageAtlas !== null) {
-        response.imageAtlas = imageAtlas
-        transfer.push(...collectImageAtlasTransferables(imageAtlas))
-      }
-    }
-
-    if (created !== null && (response.type === 'result' || response.type === 'error')) {
-      const featureColors = created.takeFeatureColorUpdate()
-
-      if (featureColors !== null) {
-        response.featureColors = featureColors
-        transfer.push(featureColors.slots.buffer as ArrayBuffer, featureColors.colors.buffer as ArrayBuffer)
-      }
-    }
+  protected post(created: MapStyleProcessor | null, response: WorkerResponse, transfer?: Transferable[]): void {
+    const transferred = created === null ? transfer : attachUpdates(created, response, transfer)
 
     try {
-      this.scope.postMessage(response, transfer)
+      if (transferred === undefined) this.scope.postMessage(response)
+      else this.scope.postMessage(response, transferred)
     } catch (error) {
       // A buffer that cannot be transferred: post copies instead, so the atlas and colour updates taken above
       // are not lost.

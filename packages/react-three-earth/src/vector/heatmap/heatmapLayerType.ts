@@ -37,15 +37,33 @@ export interface HeatmapQuads {
   readonly radii: Growable<Float32Array>
 }
 
-/** The mesh of a tile's kernel quads, or null when it has none. */
-export const heatmapGeometry = ({ positions, centers, weights, radii }: HeatmapQuads): WorkerLayerGeometry | null => {
-  const quads = positions.length / 8
+/** One vertex attribute of a tile's mesh, as the worker posts it. */
+const quadAttribute = (values: Growable<Float32Array>, itemSize: WorkerAttribute['itemSize']): WorkerAttribute => ({ array: values.toArray(), itemSize })
 
-  if (quads === 0) return null
+/** A tile's mesh: one object per tile, structured-cloned to the main thread. */
+const quadsGeometry = ({ positions, centers, weights, radii }: HeatmapQuads, indices: Uint16Array | Uint32Array): WorkerLayerGeometry => ({
+  attributes: {
+    position: quadAttribute(positions, 2),
+    heatmapCenter: quadAttribute(centers, 2),
+    heatmapWeight: quadAttribute(weights, 1),
+    heatmapRadius: quadAttribute(radii, 1),
+  },
+  indices,
+})
 
-  const indices = quads * 4 > 65_535 ? new Uint32Array(quads * 6) : new Uint16Array(quads * 6)
+/**
+ * The mesh of a tile's kernel quads, or null when it has none.
+ *
+ * @hot
+ */
+export const heatmapGeometry = (quads: HeatmapQuads): WorkerLayerGeometry | null => {
+  const quadCount = quads.positions.length / 8
 
-  for (let quad = 0; quad < quads; quad++) {
+  if (quadCount === 0) return null
+
+  const indices = quadCount * 4 > 65_535 ? new Uint32Array(quadCount * 6) : new Uint16Array(quadCount * 6)
+
+  for (let quad = 0; quad < quadCount; quad++) {
     const vertex = quad * 4
     const offset = quad * 6
 
@@ -57,17 +75,7 @@ export const heatmapGeometry = ({ positions, centers, weights, radii }: HeatmapQ
     indices[offset + 5] = vertex + 3
   }
 
-  const attribute = (values: Growable<Float32Array>, itemSize: WorkerAttribute['itemSize']): WorkerAttribute => ({ array: values.toArray(), itemSize })
-
-  return {
-    attributes: {
-      position: attribute(positions, 2),
-      heatmapCenter: attribute(centers, 2),
-      heatmapWeight: attribute(weights, 1),
-      heatmapRadius: attribute(radii, 1),
-    },
-    indices,
-  }
+  return quadsGeometry(quads, indices)
 }
 
 /**

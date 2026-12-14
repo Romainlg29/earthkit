@@ -360,7 +360,11 @@ export class Extrusions implements FlatMorphHost {
     return due
   }
 
-  /** Whether a read tile's grid is read again now: in full once the terrain changed, or its unknown points (a retry). */
+  /**
+   * Whether a read tile's grid is read again now: in full once the terrain changed, or its unknown points (a retry).
+   *
+   * @hot
+   */
   protected startsGridPass(tile: ExtrusionTile, frame: ExtrusionFrame): boolean {
     // Retries of unknown points (every 500 ms) never put off the full refresh, once the terrain has changed.
     const terrainChanged = tile.gridTerrainVersion !== frame.terrainVersion
@@ -374,7 +378,11 @@ export class Extrusions implements FlatMorphHost {
     return true
   }
 
-  /** Reads the tile's next grid points within the frame's budget (counted from `start`). */
+  /**
+   * Reads the tile's next grid points within the frame's budget (counted from `start`).
+   *
+   * @hot
+   */
   protected readGrid(tile: ExtrusionTile, frame: ExtrusionFrame, start: number): void {
     const sample = frame.sampleTerrainElevation
     const budget = frame.elevationBudget
@@ -407,7 +415,11 @@ export class Extrusions implements FlatMorphHost {
     }
   }
 
-  /** A pass over the tile's grid is done: counts the points still unknown and lifts the buildings when the grid changed. */
+  /**
+   * A pass over the tile's grid is done: counts the points still unknown and lifts the buildings when the grid changed.
+   *
+   * @hot
+   */
   protected finishGridPass(tile: ExtrusionTile, timeMilliseconds: number): void {
     tile.gridCursor = 0
     tile.gridReadAt = timeMilliseconds
@@ -517,7 +529,11 @@ export class Extrusions implements FlatMorphHost {
     return kept
   }
 
-  /** Heights between zooms and opacities for the camera's zoom. */
+  /**
+   * Heights between zooms and opacities for the camera's zoom.
+   *
+   * @hot
+   */
   protected setDrawState(cameraZoom: number): void {
     const layerOpacity = this.host.opacity
 

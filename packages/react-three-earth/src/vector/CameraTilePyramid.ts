@@ -73,7 +73,11 @@ const angleBetween = (longitudeA: number, latitudeA: number, longitudeB: number,
   return 2 * Math.asin(Math.min(1, Math.sqrt(haversine)))
 }
 
-/** True when no point of the tile lies in the cap: the tile is behind the horizon. */
+/**
+ * True when no point of the tile lies in the cap: the tile is behind the horizon.
+ *
+ * @hot
+ */
 const isOutsideCap = (cap: VisibleCap, bounds: TileBounds): boolean => {
   const { west, south, east, north } = bounds
   // The tile's point nearest the cap's centre: its longitude and latitude clamped into the tile.
@@ -93,6 +97,8 @@ const isOutsideCap = (cap: VisibleCap, bounds: TileBounds): boolean => {
 /**
  * Angle from the cap's centre to a meridian edge of the tile: where the great circle from the centre meets the
  * meridian at a right angle, clamped to the tile's latitudes.
+ *
+ * @hot
  */
 const angleToMeridianEdge = (cap: VisibleCap, edge: number, bounds: TileBounds): number => {
   const difference = wrapAngle(cap.longitudeRadians - edge)
@@ -194,6 +200,11 @@ export const computeCameraTilePyramid = (input: CameraTilePyramidInput): Pyramid
   return result
 }
 
+/**
+ * Whether a tile is culled (behind the horizon or out of view), split (too large on the screen) or kept.
+ *
+ * @hot
+ */
 const classify = (tile: PyramidTile, input: CameraTilePyramidInput, splitPixels: number): 'cull' | 'split' | 'keep' => {
   const { x, y, z } = tile
   const count = 2 ** z
@@ -215,7 +226,11 @@ const classify = (tile: PyramidTile, input: CameraTilePyramidInput, splitPixels:
   return pixels > splitPixels ? 'split' : 'keep'
 }
 
-/** Fills `samples` with a grid of the tile's points in the scene. */
+/**
+ * Fills `samples` with a grid of the tile's points in the scene.
+ *
+ * @hot
+ */
 const sampleTile = ({ x, y, z }: PyramidTile, input: CameraTilePyramidInput): void => {
   const count = 2 ** z
   const centerLongitude = (tileBounds.west + tileBounds.east) / 2
@@ -231,7 +246,11 @@ const sampleTile = ({ x, y, z }: PyramidTile, input: CameraTilePyramidInput): vo
   }
 }
 
-/** Whether the sphere around the samples, widened for the bulge and terrain, meets the view. */
+/**
+ * Whether the sphere around the samples, widened for the bulge and terrain, meets the view.
+ *
+ * @hot
+ */
 const boundsInView = (count: number, globe: boolean): boolean => {
   sphere.setFromPoints(samples)
   // The ground bulges between samples on the globe, and terrain rises above the ellipsoid.
@@ -240,12 +259,18 @@ const boundsInView = (count: number, globe: boolean): boolean => {
   // are not kept (and split) far outside the view.
   const tileSize = longestSampleEdge() * 2
 
-  sphere.radius += Math.min(MAXIMUM_TERRAIN_HEIGHT_METERS, tileSize) + (globe ? EARTH_RADIUS_METERS * (1 - Math.cos(halfAngle / 2)) : 0)
+  const margin = Math.min(MAXIMUM_TERRAIN_HEIGHT_METERS, tileSize) + (globe ? EARTH_RADIUS_METERS * (1 - Math.cos(halfAngle / 2)) : 0)
+
+  sphere.radius += margin
 
   return frustum.intersectsSphere(sphere)
 }
 
-/** Projects the samples into `screen`, in CSS pixels; false when one lies behind the camera. */
+/**
+ * Projects the samples into `screen`, in CSS pixels; false when one lies behind the camera.
+ *
+ * @hot
+ */
 const projectSamples = ({ widthPixels, heightPixels }: CameraTilePyramidInput): boolean => {
   for (let index = 0; index < samples.length; index++) {
     clip.set(samples[index]!.x, samples[index]!.y, samples[index]!.z, 1).applyMatrix4(viewProjection)
@@ -261,6 +286,8 @@ const projectSamples = ({ widthPixels, heightPixels }: CameraTilePyramidInput): 
 /**
  * The size on the screen of a tile reaching behind the camera, where projected sizes mean nothing: estimated from its
  * distance, never nearer than the camera's height.
+ *
+ * @hot
  */
 const behindCameraPixels = (input: CameraTilePyramidInput): number => {
   const halfEdge = longestSampleEdge()
@@ -273,24 +300,32 @@ const behindCameraPixels = (input: CameraTilePyramidInput): number => {
   return (halfEdge * focalLengthPixels) / Math.max(nearest - halfEdge, input.cameraHeightMeters, 1)
 }
 
-/** The longest edge of the sample grid in the scene, in metres. */
+/**
+ * The longest edge of the sample grid in the scene, in metres.
+ *
+ * @hot
+ */
 const longestSampleEdge = (): number => {
   let longest = 0
 
-  for (let edge = 0; edge < SAMPLE_EDGES.length; edge += 2) {
-    longest = Math.max(longest, samples[SAMPLE_EDGES[edge]!]!.distanceTo(samples[SAMPLE_EDGES[edge + 1]!]!))
+  for (let edge = 0; edge < SAMPLE_EDGES.length / 2; edge++) {
+    longest = Math.max(longest, samples[SAMPLE_EDGES[edge * 2]!]!.distanceTo(samples[SAMPLE_EDGES[edge * 2 + 1]!]!))
   }
 
   return longest
 }
 
-/** The longest edge of the sample grid on the screen (`screen`), in CSS pixels. */
+/**
+ * The longest edge of the sample grid on the screen (`screen`), in CSS pixels.
+ *
+ * @hot
+ */
 const longestScreenEdge = (): number => {
   let longest = 0
 
-  for (let edge = 0; edge < SAMPLE_EDGES.length; edge += 2) {
-    const from = screen[SAMPLE_EDGES[edge]!]!
-    const to = screen[SAMPLE_EDGES[edge + 1]!]!
+  for (let edge = 0; edge < SAMPLE_EDGES.length / 2; edge++) {
+    const from = screen[SAMPLE_EDGES[edge * 2]!]!
+    const to = screen[SAMPLE_EDGES[edge * 2 + 1]!]!
 
     longest = Math.max(longest, Math.hypot(from.x - to.x, from.y - to.y))
   }
