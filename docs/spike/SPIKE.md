@@ -1777,3 +1777,81 @@ Go ahead with 3DTilesRendererJS and takram as dependencies behind `src/compat/`.
 - Open upstream PRs for the two takram fixes and for an overlay-material hook in 3DTilesRendererJS.
 - Plan to vendor the atmosphere if upstream stalls.
 - Make GPU overlay composition the first performance task, before any mobile measurement.
+
+## Water, boats and clouds: design notes
+
+The reasoning behind the sea, the boats and the cloud layer, moved here from the source so its comments stay short.
+
+### Tile variation (`water/src/waves/tileVariation.ts`)
+
+Each cascade is one periodic tile of waves, so on its own it repeats: from a few hundred metres up, the same crests
+and the same foam come back on a grid. To break the grid, every cascade but the smallest is read twice: as itself,
+and as a second copy `WAVE_TILE_VARIATION_SCALE` times larger and shifted by `WAVE_TILE_VARIATION_OFFSET`, whose
+tiles fall on another grid. The two are mixed by weights that drift over a couple of tiles (`tileVariationWeights`),
+so no two tiles hold the same mix. (The smallest, 2.1 m by default, is filtered to its mean a few metres from the
+camera, and near it the close-up detail's turned copies already cover its repeats.)
+
+The copy is the same sea scaled up: its heights and displacements times the scale, its slopes, their derivatives and
+their mean square as they are. The weights (cos θ, sin θ / scale) keep the height variance, so the sea is as tall as
+its sea state everywhere (the mesh's breaking cap, the probes and boats rely on it); where the copy shows, its slopes
+are gentler by up to 1 / scale, and the slope variance it leaves out goes to the roughness, as a filtered cascade's.
+The copy runs on the original's clock, so its waves, longer by the scale, move about 11 % faster than deep water's
+would: invisible from the heights where the copy matters.
+
+The two grids meet again wherever a point reads the same texel in both copies, every `scale / (scale − 1)` (about
+5.2) tiles: there the copies match and would add up, so the weights give the first copy alone around those points.
+
+### Depth and the waves (`water/src/waves/depth.ts`)
+
+How the depth shapes the waves of each cascade: a wave feels the bottom where the water is shallower than about half
+its wavelength, so over the shallows the long waves change while the short chop runs on as in deep water.
+
+- The wind's sea takes the TMA spectrum (Bouws et al. 1985, as Horvath 2015 uses it for graphics): JONSWAP times
+  Kitaigorodskii's depth function φ(ω, h) (Kitaigorodskii, Krasitskii & Zaslavskii 1975), the share of its energy a
+  saturated sea keeps at the depth. φ = Ks² tanh³(kh): the linear shoaling (Ks²) is in it already, and the tanh³ is
+  the steepness a shallower, shorter wave can hold.
+- A swell, far from saturated, keeps its energy flux instead: its height grows by the linear shoaling coefficient Ks
+  (Green's law in the shallows), until it breaks.
+- Both are capped by the depth-limited breaking (McCowan), on the whole sea's height after the depth shaped it.
+
+Each cascade is shaped as one wave: its wind sea at its wind sea's energy-weighted mean wavenumber, its swell at the
+swell's (`WaveCascade.windMeanWavenumber`, `swellMeanWavenumber`, from the spectrum when the sea state changes).
+
+### Interactive waves (`water/src/waves/interaction.ts`)
+
+The math of the interactive waves (`WaveInteraction`), shared by the GPU and a CPU reference: Tessendorf's eWave (2014),
+the exact solution of linear deep-water waves on a grid, one step at a time in Fourier space, forced by moving pressure
+patches (Havelock's model of a ship, as Darmon, Benzaquen and Raphaël 2014 use it). Deep water's dispersion is what
+draws a wake's Kelvin pattern (its arms at 19.47° at low Froude numbers, narrower as the boat speeds up), so it comes
+out of the step itself, for any course, turns and crossing wakes included.
+
+The state is the surface's height h and its velocity potential φ at the surface, per texel. Per wavenumber k, with
+ω = √(g k), a step of Δt is exact whatever Δt:
+
+  h' = cos(ωΔt) h + (k / ω) sin(ωΔt) φ
+  φ' = cos(ωΔt) φ - (g / ω) sin(ωΔt) h
+
+and a pressure p on the surface lowers φ by Δt p / ρ beforehand (∂φ/∂t = -g h - p / ρ, linearised Bernoulli).
+
+### The GPU wave field (`water/src/waves/WaveComputeField.ts`)
+
+The wave field's per-frame work moved to the GPU (WebGPU compute): the spectrum advanced in time and four real fields
+transformed by inverse FFTs, for every cascade at once, in 2 dispatches (then one small one per mip level). Besides
+the slopes it transforms what the CPU path cannot afford: the derivatives of the waves' horizontal displacement
+(Tessendorf's choppy waves), whose Jacobian shows where the sea folds over and breaks, and the height. The spectrum itself still comes from `WaveField`.
+
+The transform is the CPU's (`fft.ts`), radix 2 with the bit reversal folded into the first stage's reads, its stages
+taken two at a time (`createFourierStages`). Each direction is one dispatch whose workgroups transform a line each in
+workgroup memory: the row pass advances the spectrum as it reads it, the column pass writes the textures and the foam
+as it finishes, so the only buffers between them are the row pass's output.
+
+The foam is carried from frame to frame, semi-Lagrangian (Stam 1999): each texel gathers the previous frame's foam
+where the surface drift brought its water from, blurred a little as the bubbles spread, then fades it and adds what
+breaks now. The texture coordinates already follow the water's orbits (fragments sample where a point lay before the
+choppy displacement moved it), so the drift is all that moves it across the grid. The previous frame's foam is the
+other half of a ping-pong buffer, as gathering neighbours from the half being written would race.
+
+The surface and foam textures carry mip chains, built after the transform by one small dispatch a level (each texel
+the mean of the 2 × 2 above it, every cascade at once), with the square of the slopes in the foam texture's w: a
+fragment far away reads the slopes' mean and their mean square at the level of its footprint, and the difference is
+the slope variance inside the pixel (LEAN mapping, `slopeFiltering.ts`).

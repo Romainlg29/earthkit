@@ -114,6 +114,7 @@ export {
   interactionWavenumber,
   numberInteractionArithmetic,
   pressureWeight,
+  type PressurePatchExtent,
   shortWaveKept,
   spongeKept,
   stepInteractionGrid,

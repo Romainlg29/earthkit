@@ -21,8 +21,8 @@ describe('coverage map options', () => {
   it('counts and names tiles in both tilings', () => {
     expect(tileCount(2, 'EPSG:3857')).toBe(16)
     expect(tileCount(2, 'EPSG:4326')).toBe(32)
-    expect(tileUrl('https://t/{z}/{x}/{y}.png', 2, 3, 1, 4)).toBe('https://t/2/3/1.png')
-    expect(tileUrl('https://t/{z}/{x}/{-y}.png', 2, 3, 1, 4)).toBe('https://t/2/3/2.png')
+    expect(tileUrl('https://t/{z}/{x}/{y}.png', { zoom: 2, x: 3, y: 1 }, 4)).toBe('https://t/2/3/1.png')
+    expect(tileUrl('https://t/{z}/{x}/{-y}.png', { zoom: 2, x: 3, y: 1 }, 4)).toBe('https://t/2/3/2.png')
   })
 
   it('reads Mercator rows at the right latitude', () => {

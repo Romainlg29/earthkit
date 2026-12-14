@@ -6,15 +6,10 @@ export const WGS84_EQUATORIAL_RADIUS_METERS = 6_378_137
 export const WGS84_POLAR_RADIUS_METERS = 6_356_752.314245
 
 /**
- * Where a ray from the camera meets a cloud shell (the ellipsoid lifted by a height in the layer: its base, mid-height
- * or top), as `{ distance, outside }` in the units of the inputs, or null when it misses.
- *
- * - Outside the shell (above the clouds), the near hit: the shell's top, seen from above.
- * - Inside it (under the clouds), the far hit: the shell's base, seen from below.
- *
- * The shader solves the same quadratic on the GPU, in float32, with `scaledOffset` (`|o / r|² - 1`) given
- * from here in double precision: it is the camera's height above the shell relative to its radius, and
- * computing it in float32 from an ECEF position would round away metres.
+ * Where a ray from the camera meets a cloud shell (the ellipsoid lifted by a height in the layer), as
+ * `{ distance, outside }` in the units of the inputs, or null when it misses: outside the shell (above the clouds) the
+ * near hit, its top from above; inside it, the far hit, its base from below. The shader solves the same quadratic in
+ * float32 with `scaledOffset` (`|o / r|² - 1`) given from here in double precision, as float32 would round away metres.
  *
  * @param origin The camera's ECEF position.
  * @param direction The ray's direction, unit.
@@ -36,16 +31,16 @@ export const intersectCloudShell = (origin: Vector3, direction: Vector3, radii: 
   const dx = direction.x / radii.x
   const dy = direction.y / radii.y
   const dz = direction.z / radii.z
-  const a = dx * dx + dy * dy + dz * dz
-  const b = ox * dx + oy * dy + oz * dz
+  const quadratic = dx * dx + dy * dy + dz * dz
+  const halfLinear = ox * dx + oy * dy + oz * dz
   const scaledOffset = ox * ox + oy * oy + oz * oz - 1
-  const discriminant = b * b - a * scaledOffset
+  const discriminant = halfLinear * halfLinear - quadratic * scaledOffset
 
   if (discriminant < 0) return null
 
   const root = Math.sqrt(discriminant)
   const outside = scaledOffset > 0
-  const distance = outside ? (-b - root) / a : (-b + root) / a
+  const distance = outside ? (-halfLinear - root) / quadratic : (-halfLinear + root) / quadratic
 
   if (!(distance > 0)) return null
 
@@ -117,8 +112,9 @@ export const meanClampedCoverage = (mean: number): number => {
 /** The standard normal distribution function (Abramowitz and Stegun 7.1.26, within 1.5e-7). */
 const normalDistribution = (x: number): number => {
   const z = Math.abs(x) / Math.SQRT2
-  const t = 1 / (1 + 0.3275911 * z)
-  const erf = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-z * z)
+  const rational = 1 / (1 + 0.3275911 * z)
+  const erf =
+    1 - ((((1.061405429 * rational - 1.453152027) * rational + 1.421413741) * rational - 0.284496736) * rational + 0.254829592) * rational * Math.exp(-z * z)
 
   return x >= 0 ? (1 + erf) / 2 : (1 - erf) / 2
 }
@@ -154,9 +150,9 @@ export const CLOUD_ASYMMETRY = 0.85
  * const fade = cloudNearFade(900)
  */
 export const cloudNearFade = (metersFromShell: number): number => {
-  const t = Math.min(Math.max((Math.abs(metersFromShell) - CLOUD_FADE_START_METERS) / (CLOUD_FADE_END_METERS - CLOUD_FADE_START_METERS), 0), 1)
+  const parameter = Math.min(Math.max((Math.abs(metersFromShell) - CLOUD_FADE_START_METERS) / (CLOUD_FADE_END_METERS - CLOUD_FADE_START_METERS), 0), 1)
 
-  return t * t * (3 - 2 * t)
+  return parameter * parameter * (3 - 2 * parameter)
 }
 
 /** Within this distance of the shell, metres, the clouds are hidden. */

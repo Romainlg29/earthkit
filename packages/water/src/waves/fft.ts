@@ -53,15 +53,15 @@ const inverseTransform = (data: Float32Array | Float64Array, offset: number, str
 
     if (swap <= index) continue
 
-    const a = (offset + index * stride) * 2
-    const b = (offset + swap * stride) * 2
-    const real = data[a]!
-    const imaginary = data[a + 1]!
+    const first = (offset + index * stride) * 2
+    const second = (offset + swap * stride) * 2
+    const real = data[first]!
+    const imaginary = data[first + 1]!
 
-    data[a] = data[b]!
-    data[a + 1] = data[b + 1]!
-    data[b] = real
-    data[b + 1] = imaginary
+    data[first] = data[second]!
+    data[first + 1] = data[second + 1]!
+    data[second] = real
+    data[second + 1] = imaginary
   }
 
   for (let span = 2; span <= size; span *= 2) {

@@ -45,6 +45,7 @@ export {
   mercatorRowFromLatitude,
   tileCount,
   tileUrl,
+  type TileCoordinates,
   validateCloudCoverageMapOptions,
   type CloudCoverageChannel,
   type CloudCoverageMapOptions,

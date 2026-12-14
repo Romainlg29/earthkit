@@ -116,7 +116,7 @@ export class WaveBuoyancy {
       beamMeters,
     } = hull
 
-    if (![longitudeDegrees, latitudeDegrees, headingDegrees].every(Number.isFinite)) {
+    if (![longitudeDegrees, latitudeDegrees, headingDegrees].every(value => Number.isFinite(value))) {
       throw new Error(`WaveBuoyancy: the hull needs a finite position and headingDegrees, got [${longitudeDegrees}, ${latitudeDegrees}] and ${headingDegrees}.`)
     }
 

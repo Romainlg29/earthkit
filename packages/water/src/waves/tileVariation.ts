@@ -2,22 +2,9 @@ import { cos, float, fract, length, sin, smoothstep, vec2 } from 'three/tsl'
 import type { Node } from 'three/webgpu'
 
 /**
- * Each cascade is one periodic tile of waves, so on its own it repeats: from a few hundred metres up, the same crests
- * and the same foam come back on a grid. To break the grid, every cascade but the smallest is read twice: as itself,
- * and as a second copy `WAVE_TILE_VARIATION_SCALE` times larger and shifted by `WAVE_TILE_VARIATION_OFFSET`, whose
- * tiles fall on another grid. The two are mixed by weights that drift over a couple of tiles (`tileVariationWeights`),
- * so no two tiles hold the same mix. (The smallest, 2.1 m by default, is filtered to its mean a few metres from the
- * camera, and near it the close-up detail's turned copies already cover its repeats.)
- *
- * The copy is the same sea scaled up: its heights and displacements times the scale, its slopes, their derivatives and
- * their mean square as they are. The weights (cos θ, sin θ / scale) keep the height variance, so the sea is as tall as
- * its sea state everywhere (the mesh's breaking cap, the probes and boats rely on it); where the copy shows, its slopes
- * are gentler by up to 1 / scale, and the slope variance it leaves out goes to the roughness, as a filtered cascade's.
- * The copy runs on the original's clock, so its waves, longer by the scale, move about 11 % faster than deep water's
- * would: invisible from the heights where the copy matters.
- *
- * The two grids meet again wherever a point reads the same texel in both copies, every `scale / (scale − 1)` (about
- * 5.2) tiles: there the copies match and would add up, so the weights give the first copy alone around those points.
+ * Each cascade is one periodic tile, so it repeats on a grid from a few hundred metres up: every cascade but the
+ * smallest is read twice, as itself and as a larger, shifted copy on another grid, mixed by weights that drift over a
+ * couple of tiles. Why the copy keeps the height variance and where the grids meet: docs/spike/SPIKE.md, "Tile variation".
  */
 
 /** How much larger the second copy of each cascade is read: no small whole ratio, so its tiles drift across the first's. */
@@ -54,9 +41,9 @@ const noiseTerms = (index: number): { x: number; y: number; frequency: number; p
 const LAG_PER_TILE = 1 - 1 / WAVE_TILE_VARIATION_SCALE
 
 const smoothstepNumber = (edge0: number, edge1: number, x: number): number => {
-  const t = Math.min(Math.max((x - edge0) / (edge1 - edge0), 0), 1)
+  const parameter = Math.min(Math.max((x - edge0) / (edge1 - edge0), 0), 1)
 
-  return t * t * (3 - 2 * t)
+  return parameter * parameter * (3 - 2 * parameter)
 }
 
 /**

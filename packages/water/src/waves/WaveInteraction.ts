@@ -117,7 +117,7 @@ export class WavePressure {
       headingDegrees,
     } = pose
 
-    if (![longitudeDegrees, latitudeDegrees, headingDegrees].every(Number.isFinite)) {
+    if (![longitudeDegrees, latitudeDegrees, headingDegrees].every(value => Number.isFinite(value))) {
       throw new Error(`WavePressure: setPose needs a finite position and headingDegrees, got [${longitudeDegrees}, ${latitudeDegrees}] and ${headingDegrees}.`)
     }
 
@@ -558,7 +558,8 @@ export class WaveInteraction {
           const dy = y.sub(placement.y)
           const along = dx.mul(placement.z).add(dy.mul(placement.w))
           const across = dx.mul(placement.w).sub(dy.mul(placement.z))
-          const weight = pressureWeight(along as Node<'float'>, across as Node<'float'>, shape.x as Node<'float'>, shape.y as Node<'float'>, nodeArithmetic)
+          const extent = { halfLengthMeters: shape.x as Node<'float'>, halfWidthMeters: shape.y as Node<'float'> }
+          const weight = pressureWeight(along as Node<'float'>, across as Node<'float'>, extent, nodeArithmetic)
 
           forcing.addAssign(shape.zw.mul(weight))
         })
