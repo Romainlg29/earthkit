@@ -13,6 +13,7 @@ metadata:
   library_version: '0.0.0'
 sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/sources.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/MapStyleSource.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/MapStyleOverlay.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/tileSources.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/tileProviders.ts'
@@ -21,6 +22,7 @@ sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/raster/RasterLayerRenderer.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/styleRoot.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/Earth.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/earth/EarthStyles.ts'
 requires:
   - map-styles
 ---
