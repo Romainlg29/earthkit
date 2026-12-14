@@ -4,7 +4,7 @@ import type { Geometry } from 'geojson'
 import Pbf from 'pbf'
 
 import type { Point } from './ShapeBuilder.js'
-import { createVectorTileFetcher, type FetcherContext, type VectorSourceSpecification } from './tileSources.js'
+import { createVectorTileFetcher, type FetcherContext, type TileLoadOptions, type VectorSourceSpecification } from './tileSources.js'
 
 /** A feature as the style processor reads it: `@mapbox/vector-tile`'s shape, which GeoJSON tiles imitate. */
 export interface VectorTileFeatureLike {
@@ -47,7 +47,7 @@ export interface VectorTileProvider {
    */
   readonly singleLayer?: string
   /** Null for a tile with no data. `revalidate`: the data may have changed on the server (see `invalidate`). */
-  loadTile(x: number, y: number, z: number, signal?: AbortSignal, revalidate?: boolean): Promise<VectorTileLike | null>
+  loadTile(x: number, y: number, z: number, options?: TileLoadOptions): Promise<VectorTileLike | null>
   /** Forgets what the provider caches itself, after the data changed on the server. */
   invalidate?(): void
 }
@@ -71,8 +71,8 @@ export const createVectorTileProvider: VectorTileProviderFactory = async (source
     },
     minimumZoom: fetcher.minimumZoom,
     maximumZoom: fetcher.maximumZoom,
-    loadTile: async (x, y, z, signal, revalidate) => {
-      const bytes = await fetcher.fetchTile(x, y, z, signal, revalidate)
+    loadTile: async (x, y, z, options) => {
+      const bytes = await fetcher.fetchTile(x, y, z, options)
 
       return bytes === null ? null : (new VectorTile(new Pbf(bytes)) as unknown as VectorTileLike)
     },
@@ -95,7 +95,7 @@ export interface RasterTileProvider extends VectorTileProvider {
   /** A raster-dem source's `encoding`, from the style or its TileJSON. */
   readonly encoding?: string
   /** The image's bytes; null for a tile with no data. */
-  fetchTile(x: number, y: number, z: number, signal?: AbortSignal, revalidate?: boolean): Promise<Uint8Array | null>
+  fetchTile(x: number, y: number, z: number, options?: TileLoadOptions): Promise<Uint8Array | null>
 }
 
 export const isRasterTileProvider = (provider: VectorTileProvider | undefined): provider is RasterTileProvider => {
@@ -115,8 +115,8 @@ export const createRasterTileProvider: VectorTileProviderFactory = async (source
     ...(fetcher.bounds !== undefined ? { bounds: fetcher.bounds } : {}),
     ...(fetcher.tileSize !== undefined ? { tileSize: fetcher.tileSize } : {}),
     ...(fetcher.encoding !== undefined ? { encoding: fetcher.encoding } : {}),
-    loadTile: async () => null,
-    fetchTile: (x, y, z, signal, revalidate) => fetcher.fetchTile(x, y, z, signal, revalidate),
+    loadTile: () => Promise.resolve(null),
+    fetchTile: (x, y, z, options) => fetcher.fetchTile(x, y, z, options),
     invalidate: () => fetcher.invalidate?.(),
   }
 
@@ -127,7 +127,7 @@ export const createRasterTileProvider: VectorTileProviderFactory = async (source
  * A feature's geometry in longitude-latitude, from its tile geometry: `@mapbox/vector-tile`'s `toGeoJSON`, for
  * features that are not decoded vector tile features (GeoJSON tiles).
  */
-export const tileFeatureGeometry = (type: number, rings: Point[][], extent: number, x: number, y: number, z: number): Geometry => {
+export const tileFeatureGeometry = (type: number, rings: Point[][], extent: number, { x, y, z }: { x: number; y: number; z: number }): Geometry => {
   const size = extent * 2 ** z
   const toLongitudeLatitude = ({ x: column, y: row }: Point): [number, number] => {
     const longitude = ((column + extent * x) * 360) / size - 180
@@ -143,13 +143,13 @@ export const tileFeatureGeometry = (type: number, rings: Point[][], extent: numb
   }
 
   if (type === 2) {
-    const lines = rings.map(line => line.map(toLongitudeLatitude))
+    const lines = rings.map(line => line.map(point => toLongitudeLatitude(point)))
 
     return lines.length === 1 ? { type: 'LineString', coordinates: lines[0]! } : { type: 'MultiLineString', coordinates: lines }
   }
 
   const polygons = classifyRings(rings as never, 0) as unknown as Point[][][]
-  const coordinates = polygons.map(polygon => polygon.map(ring => ring.map(toLongitudeLatitude)))
+  const coordinates = polygons.map(polygon => polygon.map(ring => ring.map(point => toLongitudeLatitude(point))))
 
   return coordinates.length === 1 ? { type: 'Polygon', coordinates: coordinates[0]! } : { type: 'MultiPolygon', coordinates }
 }

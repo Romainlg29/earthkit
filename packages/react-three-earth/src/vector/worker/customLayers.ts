@@ -5,6 +5,7 @@ import earcut from 'earcut'
 
 import type {
   WorkerFeature,
+  WorkerLayerGeometry,
   WorkerLayerType,
   WorkerLayerTypeFactory,
   WorkerLayerTypeHost,
@@ -13,9 +14,10 @@ import type {
   WorkerTileBuilder,
 } from '../../plugins/pluginWorker.js'
 import type { StyleLayerPropertyDefinition, WorkerLayerTypeDescriptor } from '../../plugins/styleLayerTypes.js'
-import { createHeatmapWorkerLayerType, HEATMAP_DESCRIPTOR, HEATMAP_SPECIFICATIONS } from '../heatmap/heatmapWorker.js'
+import { HEATMAP_DESCRIPTOR, HEATMAP_SPECIFICATIONS } from '../heatmap/heatmapLayerType.js'
+import { createHeatmapWorkerLayerType } from '../heatmap/heatmapWorker.js'
 import { ShapeBuilder, type LineCap, type LineJoin, type Point } from './ShapeBuilder.js'
-import type { CompiledStyleLayer, StyleFeature } from './styleLayers.js'
+import type { CompiledStyleLayer, StyleEvaluation, StyleFeature } from './styleLayers.js'
 import { TILE_EXTENT, type CustomLayerAttribute, type CustomLayerMesh, type FeatureState } from './types.js'
 
 /** A property specification in the style specification's own format, as `normalizePropertyExpression` reads it. */
@@ -135,7 +137,7 @@ const WORKER_MODULE_TIMEOUT_MILLISECONDS = 10_000
 
 const importWithTimeout = async (href: string): Promise<Record<string, unknown>> => {
   let timer: ReturnType<typeof setTimeout> | undefined
-  const timeout = new Promise<never>((_, reject) => {
+  const timeout = new Promise<never>((_resolve, reject) => {
     timer = setTimeout(
       () =>
         reject(
@@ -202,24 +204,18 @@ class PaintColumns {
 
   /** Repeats the feature's paint values for `count` new vertices. */
   push(feature: StyleFeature, state: FeatureState, zoom: number, count: number): void {
+    const evaluation: StyleEvaluation = { zoom, feature, featureState: state }
+
     for (const { name, property, values } of this.columns) {
       if (property.type === 'color') {
-        const [r, g, b, a] = this.layer.evaluateColor(name, zoom, feature, 1, state)
+        const [red, green, blue, alpha] = this.layer.evaluateColor(name, evaluation)
 
-        for (let vertex = 0; vertex < count; vertex++) values.push(r, g, b, a)
+        for (let vertex = 0; vertex < count; vertex++) values.push(red, green, blue, alpha)
 
         continue
       }
 
-      const value = this.layer.evaluate<unknown>('paint', name, zoom, feature, state)
-      const number =
-        property.type === 'enum'
-          ? Math.max(property.values?.indexOf(String(value)) ?? 0, 0)
-          : property.type === 'boolean'
-            ? value === true
-              ? 1
-              : 0
-            : Number(value)
+      const number = paintNumber(property, this.layer.evaluate<unknown>('paint', name, evaluation))
 
       for (let vertex = 0; vertex < count; vertex++) values.push(number)
     }
@@ -232,6 +228,20 @@ class PaintColumns {
         : { name: `paint${index}`, array: Float32Array.from(values), itemSize: 1, normalized: false },
     )
   }
+}
+
+/** A plugin's view of a feature (its state included) as what the style layer evaluates at. */
+const pluginEvaluation = (zoom: number, feature: WorkerFeature | undefined): StyleEvaluation => {
+  return { zoom, feature: feature as StyleFeature | undefined, featureState: feature?.state as FeatureState | undefined }
+}
+
+/** A non-colour paint value as the number its vertex attribute holds: an enum's index, a boolean's 0 or 1. */
+const paintNumber = (property: StyleLayerPropertyDefinition, value: unknown): number => {
+  if (property.type === 'enum') return Math.max(property.values?.indexOf(String(value)) ?? 0, 0)
+
+  if (property.type === 'boolean') return value === true ? 1 : 0
+
+  return Number(value)
 }
 
 /** Reuses the built-in tessellation; the paint properties become vertex attributes. */
@@ -256,53 +266,61 @@ class MaterialTierBuilder implements CustomLayerBuilder {
   }
 
   /** A geometry input's value for a feature, or the fallback when no property feeds it. */
-  protected input<T>(input: string, fallback: T, feature: StyleFeature, state: FeatureState): T {
+  protected input<Value>(input: string, fallback: Value, feature: StyleFeature, state: FeatureState): Value {
     const key = this.inputs.get(input)
 
     if (key === undefined) return fallback
 
     const [kind, name] = key.split('\u0000') as ['paint' | 'layout', string]
 
-    return this.layer.evaluate<T>(kind, name, this.options.zoom, feature, state) ?? fallback
+    return this.layer.evaluate<Value>(kind, name, { zoom: this.options.zoom, feature, featureState: state }) ?? fallback
   }
 
   addFeature(feature: StyleFeature, state: FeatureState, geometry: Point[][]): void {
-    const { zoom, unitsPerPixel } = this.options
     const before = this.shapes.vertexCount
     const geometryKind = this.type.descriptor.geometry
 
-    if (geometryKind === 'fill') {
-      if (feature.type !== 3) return
-
-      this.shapes.addPolygons(classifyRings(geometry as never, 500) as unknown as Point[][][])
-    } else if (geometryKind === 'line') {
-      if (feature.type !== 2 && feature.type !== 3) return
-
-      const widthPixels = this.input<number>('line-width', 1, feature, state)
-
-      if (!(widthPixels > 0)) return
-
-      const style = {
-        width: widthPixels * unitsPerPixel,
-        offset: this.input<number>('line-offset', 0, feature, state) * unitsPerPixel,
-        cap: this.input<LineCap>('line-cap', 'butt', feature, state),
-        join: this.input<LineJoin>('line-join', 'miter', feature, state),
-      }
-
-      for (const line of geometry) this.shapes.addLine(line, style)
-    } else {
-      if (feature.type !== 1) return
-
-      const radius = this.input<number>('circle-radius', 5, feature, state) * unitsPerPixel
-
-      if (!(radius > 0)) return
-
-      for (const ring of geometry) for (const point of ring) this.shapes.addCircle(point, radius)
-    }
+    if (geometryKind === 'fill') this.addFill(feature, geometry)
+    else if (geometryKind === 'line') this.addLines(feature, state, geometry)
+    else this.addCircles(feature, state, geometry)
 
     const added = this.shapes.vertexCount - before
 
-    if (added > 0) this.paint.push(feature, state, zoom, added)
+    if (added > 0) this.paint.push(feature, state, this.options.zoom, added)
+  }
+
+  protected addFill(feature: StyleFeature, geometry: Point[][]): void {
+    if (feature.type !== 3) return
+
+    this.shapes.addPolygons(classifyRings(geometry as never, 500) as unknown as Point[][][])
+  }
+
+  protected addLines(feature: StyleFeature, state: FeatureState, geometry: Point[][]): void {
+    if (feature.type !== 2 && feature.type !== 3) return
+
+    const { unitsPerPixel } = this.options
+    const widthPixels = this.input<number>('line-width', 1, feature, state)
+
+    if (!(widthPixels > 0)) return
+
+    const style = {
+      width: widthPixels * unitsPerPixel,
+      offset: this.input<number>('line-offset', 0, feature, state) * unitsPerPixel,
+      cap: this.input<LineCap>('line-cap', 'butt', feature, state),
+      join: this.input<LineJoin>('line-join', 'miter', feature, state),
+    }
+
+    for (const line of geometry) this.shapes.addLine(line, style)
+  }
+
+  protected addCircles(feature: StyleFeature, state: FeatureState, geometry: Point[][]): void {
+    if (feature.type !== 1) return
+
+    const radius = this.input<number>('circle-radius', 5, feature, state) * this.options.unitsPerPixel
+
+    if (!(radius > 0)) return
+
+    for (const ring of geometry) for (const point of ring) this.shapes.addCircle(point, radius)
   }
 
   finish(): CustomLayerMesh | null {
@@ -363,10 +381,8 @@ class GeometryTierBuilder implements CustomLayerBuilder {
     this.view = {
       id: layer.id,
       type: layer.type,
-      evaluate: (kind, name, zoom, feature) =>
-        layer.evaluate(kind, name, zoom, feature as StyleFeature | undefined, feature?.state as FeatureState | undefined),
-      evaluateColor: (name, zoom, feature, opacity = 1) =>
-        layer.evaluateColor(name, zoom, feature as StyleFeature | undefined, opacity, feature?.state as FeatureState | undefined),
+      evaluate: (kind, name, zoom, feature) => layer.evaluate(kind, name, pluginEvaluation(zoom, feature)),
+      evaluateColor: (name, zoom, feature, opacity = 1) => layer.evaluateColor(name, pluginEvaluation(zoom, feature), opacity),
       has: (kind, name) => layer.has(kind, name),
     }
     try {
@@ -426,6 +442,19 @@ class GeometryTierBuilder implements CustomLayerBuilder {
     }
 
     const vertexCount = position.array.length / 2
+    const attributes = this.copyAttributes(geometry, vertexCount)
+
+    if (attributes === null) return null
+
+    const indices = this.copyIndices(geometry, vertexCount)
+
+    if (indices === null || indices.length === 0) return null
+
+    return { layerId: this.layer.id, layerType: this.layer.type, group: this.layer.group, attributes, indices }
+  }
+
+  /** The module's attributes, checked and copied; null (after a warning) when one cannot be drawn. */
+  protected copyAttributes(geometry: WorkerLayerGeometry, vertexCount: number): CustomLayerAttribute[] | null {
     const paintNames = Object.keys(this.type.descriptor.paint)
     const attributes: CustomLayerAttribute[] = []
     const entries = Object.entries(geometry.attributes)
@@ -439,23 +468,10 @@ class GeometryTierBuilder implements CustomLayerBuilder {
     for (const [name, attribute] of entries) {
       const paintIndex = paintNames.indexOf(name)
       const shaderName = paintIndex === -1 ? name : `paint${paintIndex}`
-
-      if (!IDENTIFIER.test(shaderName) || (paintIndex === -1 && /^paint\d+$/.test(name))) {
-        this.fail(`attribute "${name}" is neither a paint property nor a shader identifier (letters, digits, _; not paintN)`)
-
-        return null
-      }
-
-      const problem = attributeProblem(attribute)
+      const problem = attributeFailure(name, paintIndex, attribute, vertexCount)
 
       if (problem !== null) {
-        this.fail(`attribute "${name}" ${problem}`)
-
-        return null
-      }
-
-      if (attribute.array.length !== vertexCount * attribute.itemSize) {
-        this.fail(`attribute "${name}" has ${attribute.array.length} values for ${vertexCount} vertices of ${attribute.itemSize}`)
+        this.fail(problem)
 
         return null
       }
@@ -465,6 +481,11 @@ class GeometryTierBuilder implements CustomLayerBuilder {
       attributes.push({ name: shaderName, array: attribute.array.slice(), itemSize: attribute.itemSize, normalized: attribute.normalized ?? false })
     }
 
+    return attributes
+  }
+
+  /** The module's indices, checked and copied; null (after a warning) when one is out of range. */
+  protected copyIndices(geometry: WorkerLayerGeometry, vertexCount: number): Uint16Array | Uint32Array | null {
     if (!(geometry.indices instanceof Uint16Array || geometry.indices instanceof Uint32Array)) {
       this.fail('finish() needs `indices` as a Uint16Array or Uint32Array')
 
@@ -481,8 +502,23 @@ class GeometryTierBuilder implements CustomLayerBuilder {
       }
     }
 
-    if (indices.length === 0) return null
-
-    return { layerId: this.layer.id, layerType: this.layer.type, group: this.layer.group, attributes, indices }
+    return indices
   }
+}
+
+/** Why a module's attribute cannot be drawn, or null when it can. */
+const attributeFailure = (name: string, paintIndex: number, attribute: WorkerLayerGeometry['attributes'][string], vertexCount: number): string | null => {
+  if (paintIndex === -1 ? !IDENTIFIER.test(name) || /^paint\d+$/.test(name) : !IDENTIFIER.test(`paint${paintIndex}`)) {
+    return `attribute "${name}" is neither a paint property nor a shader identifier (letters, digits, _; not paintN)`
+  }
+
+  const problem = attributeProblem(attribute)
+
+  if (problem !== null) return `attribute "${name}" ${problem}`
+
+  if (attribute.array.length !== vertexCount * attribute.itemSize) {
+    return `attribute "${name}" has ${attribute.array.length} values for ${vertexCount} vertices of ${attribute.itemSize}`
+  }
+
+  return null
 }

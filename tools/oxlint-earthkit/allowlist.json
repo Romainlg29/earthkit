@@ -61,13 +61,6 @@
     "packages/react-three-earth/src/tiles/RasterDemTerrainPlugin.ts": 1,
     "packages/react-three-earth/src/tiles/terrainWaterMask.ts": 1,
     "packages/react-three-earth/src/tiles/wrapOverlaysNodeMaterial.ts": 3,
-    "packages/react-three-earth/src/vector/extrusions/extrusionMaterial.ts": 1,
-    "packages/react-three-earth/src/vector/extrusions/Extrusions.ts": 1,
-    "packages/react-three-earth/src/vector/heatmap/heatmapWorker.ts": 1,
-    "packages/react-three-earth/src/vector/MapStyleOverlay.ts": 1,
-    "packages/react-three-earth/src/vector/symbols/ScreenSymbols.ts": 1,
-    "packages/react-three-earth/src/vector/symbols/symbolMaterial.ts": 1,
-    "packages/react-three-earth/src/vector/worker/tileSources.ts": 1,
     "packages/react-three-earth/src/view/ViewMorph.ts": 1,
     "packages/water/src/Water.ts": 2,
     "packages/water/src/waves/caustics.ts": 1,
@@ -93,8 +86,6 @@
     "packages/react-three-earth/src/core/globe/globeMotion.ts": 1,
     "packages/react-three-earth/src/core/GlobeController.ts": 1,
     "packages/react-three-earth/src/tiles/terrainHeights.ts": 1,
-    "packages/react-three-earth/src/vector/CameraTilePyramid.ts": 1,
-    "packages/react-three-earth/src/vector/symbols/ScreenSymbols.ts": 1,
     "packages/react-three-earth/src/view/ViewMorph.ts": 1
   },
   "no-allocation-in-hot-code": {
@@ -103,9 +94,7 @@
     "apps/playground/src/styleLayers/sdfGlowWorker.js": 41,
     "packages/clouds/src/noiseWorker.ts": 3,
     "packages/react-three-earth/src/tiles/dem/demTasks.ts": 5,
-    "packages/react-three-earth/src/tiles/dem/rasterDemWorker.ts": 5,
-    "packages/react-three-earth/src/vector/heatmap/heatmapWorker.ts": 37,
-    "packages/react-three-earth/src/vector/worker/vectorTileWorker.ts": 48
+    "packages/react-three-earth/src/tiles/dem/rasterDemWorker.ts": 5
   },
   "no-filler-comments": {
     "packages/react-three-earth/src/core/EarthCamera.ts": 1,
@@ -128,9 +117,6 @@
     "apps/playground/tests/selection.mjs": 2,
     "packages/react-three-earth/src/atmosphere/AtmosphereTextureCache.ts": 1,
     "packages/react-three-earth/src/plugins/PluginManager.ts": 1,
-    "packages/react-three-earth/src/vector/featureTransfer.ts": 1,
-    "packages/react-three-earth/src/vector/MapStyle.ts": 3,
-    "packages/react-three-earth/src/vector/worker/geoJsonSource.ts": 2,
     "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts": 2,
     "packages/water/src/waves/surfRefraction.ts": 5
   }

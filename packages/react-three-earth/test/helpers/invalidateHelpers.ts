@@ -4,7 +4,7 @@ import type { WebGPURenderer } from 'three/webgpu'
 import type { GeographicBounds } from '../../src/core/camera.js'
 import { ImageryCompositor } from '../../src/tiles/imagery/ImageryCompositor.js'
 import type { MapStyleBackend } from '../../src/vector/MapStyleBackend.js'
-import { bucketKey, MapStyleOverlay } from '../../src/vector/MapStyleOverlay.js'
+import { bucketKey, MapStyleOverlay, type RegionContents } from '../../src/vector/MapStyleOverlay.js'
 import type { ImageChange, TileBucket, TileRequest } from '../../src/vector/worker/types.js'
 import { farAway, fakeRenderer, neighbour, outOfReach, tileCenter } from './overlayFixtures.js'
 
@@ -131,17 +131,8 @@ export class TestOverlay extends MapStyleOverlay {
     return this.draws.filter(draw => draw.region.startsWith(`${region}_`))
   }
 
-  protected override drawRegion(
-    ...[, , output, range, level, tiles, buckets]: [
-      WebGPURenderer,
-      ImageryCompositor,
-      RenderTarget,
-      readonly number[],
-      number,
-      ReadonlyArray<{ key: string }>,
-      ReadonlyArray<{ bucket: TileBucket }>,
-    ]
-  ): void {
+  protected override drawRegion(_renderer: WebGPURenderer, _compositor: ImageryCompositor, output: RenderTarget, region: RegionContents): void {
+    const { range, level, tiles, buckets } = region
     const versions = new Map(tiles.map((tile, index) => [tile.key, buckets[index]!.bucket.byteLength]))
 
     this.draws.push({ region: `${range.join('_')}_${level}`, output, versions })
