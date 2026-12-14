@@ -37,7 +37,7 @@ import { listenToPointerEvents } from './earth/pointerEvents.js'
 import { RenderedFeatureQuery } from './earth/RenderedFeatureQuery.js'
 import { syncStatusStore, syncViewStore } from './earth/storeSync.js'
 import { connectTerrain, disconnectTerrain } from './earth/terrainLink.js'
-import { TerrainSymbolsFrame, updateTerrainSymbols } from './earth/terrainSymbols.js'
+import { TerrainSymbolsFrame } from './earth/terrainSymbols.js'
 import { EarthCamera, type MapView, type MapViewChange } from './EarthCamera.js'
 import { CameraMotionDetector, EarthEventTracker, type EarthEventMap, type EarthFrameState, type ViewSample } from './events.js'
 import type { RenderedFeature, RenderedFeatureQueryOptions, ScreenQueryGeometry } from './featureQuery.js'
@@ -180,7 +180,7 @@ export class Earth extends Group<EarthEventMap> {
   /** The element `attachPointerEvents` listens to, and how to stop listening. */
   protected pointerTarget: { element: HTMLElement; remove: () => void } | null = null
   protected readonly viewSample: ViewSample = { groundMetersPerPixel: 0, headingDegrees: 0, pitchDegrees: 0 }
-  /** `updateSymbols`' frame, made once and filled each frame. */
+  /** Places the terrain's labels and buildings for `updateSymbols`, with a frame made once and refilled each frame. */
   protected readonly symbolsFrame = new TerrainSymbolsFrame(this.viewportSize, this.view, () => this.requestFrame())
 
   constructor({ date = new Date(), view, initialView, cameraLimits }: EarthOptions = {}) {
@@ -528,7 +528,7 @@ export class Earth extends Group<EarthEventMap> {
     this.symbolsFrame.deltaSeconds = deltaSeconds
     this.symbolsFrame.timeMilliseconds = timeMilliseconds
 
-    return updateTerrainSymbols(terrain, this.symbolsFrame)
+    return this.symbolsFrame.update(terrain)
   }
 
   /** Places the anchors made by `createAnchor` for this frame's morph. */

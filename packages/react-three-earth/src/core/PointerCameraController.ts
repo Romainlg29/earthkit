@@ -282,11 +282,7 @@ export abstract class PointerCameraController implements CameraController {
 
     if (this.enabled && camera !== null && this.travelledSinceApplied()) {
       if (press.mode === 'rotate') this.rotate(camera, press)
-      else {
-        dragStep.travelSeconds = 0
-        dragStep.smoothing = 0
-        this.dragTo(camera, press.point)
-      }
+      else this.dragTo(camera, press.point, 0, 0)
 
       this.stillSeconds = 0
       this.stillFrames = 0
@@ -476,9 +472,7 @@ export abstract class PointerCameraController implements CameraController {
       const smoothing = 1 - (1 - VELOCITY_SMOOTHING) ** (travelSeconds * 60)
 
       if (press.mode === 'pan') {
-        dragStep.travelSeconds = travelSeconds
-        dragStep.smoothing = smoothing
-        this.dragTo(camera, press.point)
+        this.dragTo(camera, press.point, travelSeconds, smoothing)
         moved = true
       } else this.rotate(camera, press, travelSeconds, smoothing)
 
@@ -510,12 +504,12 @@ export abstract class PointerCameraController implements CameraController {
     this.settle(camera, moved)
   }
 
-  /** `drag` towards the pointer, its ray read now, with `dragStep`'s travel time and smoothing. */
-  protected dragTo(camera: PerspectiveCamera, point: Vector3): void {
-    const pointer = this.pointer!
-
+  /** `drag` towards the pointer, its ray read now, after a travel of `travelSeconds`. */
+  protected dragTo(camera: PerspectiveCamera, point: Vector3, travelSeconds: number, smoothing: number): void {
     dragStep.point = point
-    dragStep.ray = this.screenRay(pointer.xPixels, pointer.yPixels)
+    dragStep.ray = this.screenRay(this.pointer!.xPixels, this.pointer!.yPixels)
+    dragStep.travelSeconds = travelSeconds
+    dragStep.smoothing = smoothing
     this.drag(camera, dragStep)
   }
 
@@ -530,9 +524,7 @@ export abstract class PointerCameraController implements CameraController {
 
     this.updateTiltRange()
     // The tilt a limit held back is not part of the speed.
-    pivotRotation.headingRadians = headingRadians
-    pivotRotation.tiltRadians = tiltRadians
-    const appliedTiltRadians = this.turnAbout(camera, press.point, press.groundUp)
+    const appliedTiltRadians = this.turnAbout(camera, press, headingRadians, tiltRadians)
 
     press.pendingXPixels = 0
     press.pendingYPixels = 0
@@ -558,9 +550,13 @@ export abstract class PointerCameraController implements CameraController {
     }
 
     this.updateTiltRange()
+    pivotRotation.pivot = this.spinPivot
+    pivotRotation.groundUp = this.spinGroundUp
     pivotRotation.headingRadians = this.spinHeadingRadiansPerSecond * deltaSeconds
     pivotRotation.tiltRadians = this.spinTiltRadiansPerSecond * deltaSeconds
-    this.turnAbout(camera, this.spinPivot, this.spinGroundUp)
+    pivotRotation.minimumTiltRadians = this.minimumTiltRadians
+    pivotRotation.maximumTiltRadians = this.rangeMaximumTiltRadians
+    rotateAroundPivot(camera, pivotRotation)
     this.spinHeadingRadiansPerSecond *= retention
     this.spinTiltRadiansPerSecond *= retention
     if (Math.hypot(this.spinHeadingRadiansPerSecond, this.spinTiltRadiansPerSecond) < this.flingStopSpeed) this.fling = 'none'
@@ -568,10 +564,12 @@ export abstract class PointerCameraController implements CameraController {
     return false
   }
 
-  /** `rotateAroundPivot` by `pivotRotation`'s heading and tilt, within the tilt range. Returns the tilt applied. */
-  protected turnAbout(camera: Camera, pivot: Vector3, groundUp: Vector3): number {
-    pivotRotation.pivot = pivot
-    pivotRotation.groundUp = groundUp
+  /** `rotateAroundPivot` about the press's point, within the tilt range. Returns the tilt applied. */
+  protected turnAbout(camera: Camera, press: PointerPress, headingRadians: number, tiltRadians: number): number {
+    pivotRotation.pivot = press.point
+    pivotRotation.groundUp = press.groundUp
+    pivotRotation.headingRadians = headingRadians
+    pivotRotation.tiltRadians = tiltRadians
     pivotRotation.minimumTiltRadians = this.minimumTiltRadians
     pivotRotation.maximumTiltRadians = this.rangeMaximumTiltRadians
 

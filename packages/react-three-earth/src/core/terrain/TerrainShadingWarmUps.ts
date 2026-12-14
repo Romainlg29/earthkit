@@ -91,6 +91,12 @@ export class TerrainShadingWarmUps {
     if (this.retired === warmUp) this.retired = null
   }
 
+  /** Disposes the warm-up compiling now and the one retired, for good (`Terrain.dispose`). */
+  disposeAll(): void {
+    this.dispose(this.current)
+    this.dispose(this.retired)
+  }
+
   /** Swaps in the shadings whose shaders finished compiling (`start`), outside the render. */
   update(): void {
     this.dispose(this.retired)

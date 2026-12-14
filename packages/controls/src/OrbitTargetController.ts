@@ -10,7 +10,7 @@ const north = new Vector3()
 const up = new Vector3()
 const center = new Vector3()
 const look = { xPixels: 0, yPixels: 0 }
-const placement: CameraPlacement = { target: center, east, north, up, headingRadians: 0, pitchRadians: 0, distanceMeters: 0 }
+const placement: CameraPlacement = { target: new Vector3(), east, north, up, headingRadians: 0, pitchRadians: 0, distanceMeters: 0 }
 
 /** What `OrbitTargetController` orbits: a place, or a function read every frame (a moving object), null to hold. */
 export type OrbitTarget = GeographicTuple | (() => GeographicTuple | null)

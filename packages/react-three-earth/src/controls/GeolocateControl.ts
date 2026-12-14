@@ -84,12 +84,12 @@ export interface GeolocateEventMap {
 const USER_INPUT_EVENTS = ['pointerdown', 'wheel', 'touchstart'] as const
 
 /**
- * Finds the user with the browser's Geolocation API and flies there, as MapLibre's `GeolocateControl`, drawing nothing:
- * draw the button from the state (its `label` explains every status) and the dot from `userLocation`, and call `trigger`
- * on a press (browsers need a user gesture and HTTPS; the position never leaves the page). With `trackUser`, the first
- * trigger follows the user, a second stops, and moving the map pauses the following. It listens for that, and for blocked
- * location access, only while `control.events` has a listener: subscribe, even with an empty function. Events:
- * `geolocate`, `error`, `trackuserlocationstart`, `trackuserlocationend`.
+ * Finds the user with the browser's Geolocation API and flies there, as MapLibre's `GeolocateControl`, drawing nothing: draw the button from the
+ * state (its `label` explains every status) and the dot from `userLocation`, and call `trigger` on a press (browsers need a user gesture, iPhone
+ * Safari too, and HTTPS; the position never leaves the page). With `trackUser`, the first trigger follows the user, a second stops, and moving the
+ * map pauses the following (the position stays; trigger again to resume). It listens for that, and for blocked location access, only while
+ * `control.events` has a listener: subscribe, even with an empty function. Events: `geolocate`, `error`, `trackuserlocationstart`,
+ * `trackuserlocationend`.
  *
  * @example
  * ```ts

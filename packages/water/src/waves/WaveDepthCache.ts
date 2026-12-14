@@ -151,7 +151,7 @@ export class WaveDepthCache {
   protected readonly camera = new OrthographicCamera()
   protected readonly material = new MeshBasicNodeMaterial()
   protected readonly bathymetryMaterial = new MeshBasicNodeMaterial()
-  // Cleared to nothing drawn (alpha 0); the bathymetry's also to elevation 0, so filtered it blends weighted by whether drawn.
+  /** Clears to nothing drawn (alpha 0); the bathymetry's also to elevation 0, so filtered it blends weighted by whether drawn. */
   protected readonly tilesDrawing: TerrainTilesDrawing = { material: this.material, clearColor: CLEAR_COLOR, clearAlpha: 0 }
   protected readonly bathymetryDrawing: TerrainTilesDrawing = { material: this.bathymetryMaterial, clearColor: BATHYMETRY_CLEAR_COLOR, clearAlpha: 0 }
   protected readonly seaLevel = uniform(0)
@@ -607,7 +607,6 @@ export class WaveDepthCache {
 
       this.layCamera(earth, strip, texelMeters)
       this.target.viewport.set(0, 0, strip.width, strip.height)
-      // Cleared to nothing drawn (alpha 0).
       drawn = terrain.renderTiles(renderer, this.camera, this.target, this.tilesDrawing)
       if (drawn) this.copyStrip(renderer, this.copyTiles, strip)
 

@@ -615,8 +615,7 @@ export class Terrain implements AttributionProvider {
     this.disposed = true
     this.unsubscribeShadings?.()
     this.unsubscribeShadings = null
-    this.warmUps.dispose(this.warmUps.current)
-    this.warmUps.dispose(this.warmUps.retired)
+    this.warmUps.disposeAll()
     this.tiles.dispose()
   }
 }

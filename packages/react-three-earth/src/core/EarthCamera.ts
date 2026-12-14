@@ -104,11 +104,13 @@ export class EarthCamera {
   protected readonly placement: MapViewPlacement
   /** The limits (`setLimits`) and the check that keeps the camera inside them. */
   protected readonly limitKeeper: CameraLimitKeeper
+  /** Plans the eases and flights (`easeTo`, `flyTo`) within the limits. */
   protected readonly planner: CameraAnimationPlanner
   /** The running animation (`easeTo`, `flyTo` and the rest). */
   protected readonly animator: CameraAnimator
   /** The `follow` or `orbit` holding the camera. */
   protected readonly tracker: CameraTracker
+  /** Fits the camera to bounds on screen (`fitBounds`). */
   protected readonly fitter: CameraFitter
 
   constructor(protected readonly earth: Earth) {

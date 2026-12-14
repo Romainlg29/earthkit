@@ -21,11 +21,11 @@ export interface EarthPointerEvent {
 }
 
 /**
- * Events an `Earth` dispatches, on top of three's `Object3D` events: `earth.addEventListener('moveend', listener)`, or
- * `useEarthEvent('moveend', listener)` in React. The camera and loading events fire from `earth.update`, at most once per
- * frame, in this order: `movestart`, `zoomstart`, `rotatestart`, `pitchstart`, `move`, `zoom`, `rotate`, `pitch`,
- * `zoomend`, `rotateend`, `pitchend`, `moveend`, `load`, `idle`, then `update`. `framerequest` fires from
- * `earth.requestFrame`; the pointer events fire from the DOM once `earth.attachPointerEvents(canvas)` is called.
+ * Events an `Earth` dispatches, on top of three's `Object3D` events: `earth.addEventListener('moveend', listener)`, or `useEarthEvent('moveend',
+ * listener)` in React. The camera and loading events fire from `earth.update`, at most once per frame, in this order: `movestart`, `zoomstart`,
+ * `rotatestart`, `pitchstart`, `move`, `zoom`, `rotate`, `pitch`, `zoomend`, `rotateend`, `pitchend`, `moveend`, `load`, `idle`, then `update`.
+ * `framerequest` fires at once, from `earth.requestFrame`. The pointer events (`click`, `doubleclick`, `contextmenu`, `pointermove`, `pointerout`)
+ * fire from the DOM once `earth.attachPointerEvents(canvas)` is called; `<Earth>` does it.
  */
 export interface EarthEventMap extends Object3DEventMap {
   /**
@@ -185,10 +185,18 @@ export class EarthEventTracker {
     if (!this.moving) events.push('movestart')
 
     this.moving = true
-    for (const quantity of VIEW_QUANTITIES) if (changed[quantity] && !this.changing[quantity]) events.push(`${quantity}start`)
+    for (let index = 0; index < VIEW_QUANTITIES.length; index++) {
+      const quantity = VIEW_QUANTITIES[index]!
+
+      if (changed[quantity] && !this.changing[quantity]) events.push(`${quantity}start`)
+    }
 
     events.push('move')
-    for (const quantity of VIEW_QUANTITIES) if (changed[quantity]) events.push(quantity)
+    for (let index = 0; index < VIEW_QUANTITIES.length; index++) {
+      const quantity = VIEW_QUANTITIES[index]!
+
+      if (changed[quantity]) events.push(quantity)
+    }
   }
 
   /** The first still, settled frame: `load` the first time, then `idle`. */
@@ -257,7 +265,11 @@ export class CameraMotionDetector {
   protected lastWidthPixels = 0
   protected lastHeightPixels = 0
 
-  /** True when the camera differs from the last call. The first call only records it. */
+  /**
+   * True when the camera differs from the last call. The first call only records it.
+   *
+   * @hot
+   */
   update(camera: Camera, viewportWidthPixels: number, viewportHeightPixels: number): boolean {
     const elements = camera.matrixWorld.elements
     const first = this.lastCamera !== camera

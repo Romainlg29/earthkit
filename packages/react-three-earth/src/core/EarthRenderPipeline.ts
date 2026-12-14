@@ -96,11 +96,11 @@ interface PendingOutput {
 const COMPOSITE_COMPILATION_LIMIT_MILLISECONDS = 10_000
 
 /**
- * Builds a three `RenderPipeline`'s output from the scene pass, in three stages: `scene` (the scene's colour) →
- * `radiance` (after aerial perspective and the sky, linear HDR) → `display` (after tone mapping and dithering; FXAA runs
- * last). Passes come from `earth.renderPasses` (`context.registerRenderPass`). The output is rebuilt when passes, the
- * atmosphere or the antialiasing change, never per frame, keeping each step whose inputs did not change.
- * `<RenderPipeline>` runs one in React; vanilla apps attach one to their own pipeline.
+ * Builds a three `RenderPipeline`'s output from the scene pass, in three stages: `scene` (the scene's colour) → `radiance` (after aerial
+ * perspective and the sky, linear HDR) → `display` (after tone mapping and dithering; FXAA runs last). Passes come from `earth.renderPasses`
+ * (`context.registerRenderPass`). The output is rebuilt when passes, the atmosphere or the antialiasing change, never per frame, keeping each
+ * step whose inputs did not change: a pass added rebuilds the passes after it, not those before. `<RenderPipeline>` runs one in React; vanilla
+ * apps attach one to their own pipeline.
  *
  * @example
  * ```ts
