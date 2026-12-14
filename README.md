@@ -365,6 +365,22 @@ The baked atmosphere package, `@earthkit/baked-atmosphere`, ships its own skill:
 
 Without Intent, point your agent at `node_modules/@earthkit/globe/skills/<name>/SKILL.md`.
 
+## Inspiration
+
+These open-source projects set the bar for how earthkit should look, and their techniques guide its rendering work.
+earthkit ships none of their code.
+
+- [tailfin](https://github.com/felixpy/tailfin) by Felix Yang: a WebGPU flight simulator in the browser, with relit
+  satellite imagery, terrain shadows, volumetric clouds and a filmic grade.
+- [lightweightvk_ai](https://github.com/corporateshark/lightweightvk_ai) by Sergey Kosarevsky: Vulkan samples, including
+  an eroded landscape with GPU trees and grass, mountain shadows, skylight on spherical harmonics and volumetric clouds.
+- [SmartImposter-WebGPU](https://github.com/SamG-Coder/SmartImposter-WebGPU) by SamG-Coder: forests of millions of trees
+  in WebGPU, drawn in bands by distance, from meshes to impostors to points.
+- [Cloud Lab](https://github.com/lovisdotio/cloud-lab) by Lovis Odin: a volumetric cloud studio with a lighting cache,
+  several scattering orders, and cloud forms kept apart from their lighting.
+- [Volumetric Cloud](https://github.com/shuya-tamaru/volmetric_cloud) by Shuya Tamaru: a sea of clouds in three.js,
+  with temporal accumulation reprojected by the wind.
+
 ## Contributing
 
 Contributions are welcome, from people and from coding agents alike. Every pull request is reviewed before it is
