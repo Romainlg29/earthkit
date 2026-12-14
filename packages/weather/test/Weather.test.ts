@@ -153,7 +153,9 @@ describe('Weather', () => {
     expect(weather.state.preset).toBe('storm')
     expect(water.state.cloudCover).toBe(WEATHER_PRESETS.storm.cloudCover)
   })
+})
 
+describe('Weather, atmosphere', () => {
   it('reports when the atmosphere needs remaking', () => {
     const weather = new Weather()
     const key = weather.atmosphereKey

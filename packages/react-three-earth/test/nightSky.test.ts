@@ -4,9 +4,9 @@ import { describe, expect, it } from 'vitest'
 import { getMoonPositionECEF, rotateECIToECEF } from '../src/atmosphere/ephemeris.js'
 import { getMoonlightShare, NightSky } from '../src/atmosphere/NightSky.js'
 
-describe('NightSky', () => {
-  const date = new Date('2024-01-26T06:00:00Z')
+const date = new Date('2024-01-26T06:00:00Z')
 
+describe('NightSky, the Moon and the stars', () => {
   it('places the Moon at its ECEF position for the date', () => {
     const nightSky = new NightSky()
 
@@ -42,7 +42,9 @@ describe('NightSky', () => {
     // Closer is brighter, by the inverse square.
     expect(getMoonlightShare(0, 363_300) / full).toBeCloseTo((384_400 / 363_300) ** 2, 6)
   })
+})
 
+describe('NightSky, moonlight by day and night', () => {
   it('leaves the moonlight out by day, and draws it brighter as the sun sinks, as the eye adapts', () => {
     const fullMoon = new Date('2024-01-25T17:54:00Z')
     const nightSky = new NightSky()

@@ -41,7 +41,7 @@ export const encodeGlyphRange = (fontStack: string, range: string, glyphs: TestG
     const bytes: number[] = []
 
     varintField(bytes, 1, glyph.id)
-    if (glyph.width > 0) field(bytes, 2, new Array((glyph.width + 6) * (glyph.height + 6)).fill(255))
+    if (glyph.width > 0) field(bytes, 2, new Array<number>((glyph.width + 6) * (glyph.height + 6)).fill(255))
 
     varintField(bytes, 3, glyph.width)
     varintField(bytes, 4, glyph.height)
@@ -61,12 +61,9 @@ export const encodeGlyphRange = (fontStack: string, range: string, glyphs: TestG
 /** An uncompressed PMTiles v3 archive (one root directory, no leaves) of MVT tiles, or of images with `tileType` 2 (PNG). */
 export const encodePMTiles = (
   tiles: Array<{ z: number; x: number; y: number; data: Uint8Array }>,
-  minimumZoom: number,
-  maximumZoom: number,
-  metadataJson = '{}',
-  tileType = 1,
+  { minimumZoom, maximumZoom, metadataJson = '{}', tileType = 1 }: { minimumZoom: number; maximumZoom: number; metadataJson?: string; tileType?: number },
 ): Uint8Array => {
-  const entries = tiles.map(tile => ({ id: zxyToTileId(tile.z, tile.x, tile.y), data: tile.data })).sort((a, b) => a.id - b.id)
+  const entries = tiles.map(tile => ({ id: zxyToTileId(tile.z, tile.x, tile.y), data: tile.data })).sort((left, right) => left.id - right.id)
   const directory: number[] = []
 
   varint(directory, entries.length)
@@ -130,28 +127,30 @@ export const encodePMTiles = (
 }
 
 /** A fetch that serves a map of URL → bytes or JSON, with HTTP range support, and records requests. */
-export const createFakeFetch = (files: Record<string, Uint8Array | object>) => {
+export const createFakeFetch = (files: Map<string, Uint8Array | object> | Record<string, Uint8Array | object>) => {
   const requests: Array<{ url: string; headers: Record<string, string> }> = []
-  const fakeFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  const fakeFetch = ((input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
     const headers = (init?.headers ?? {}) as Record<string, string>
 
     requests.push({ url, headers })
     init?.signal?.throwIfAborted()
-    const file = files[url]
+    const file = files instanceof Map ? files.get(url) : files[url]
 
-    if (file === undefined) return new Response(null, { status: 404 })
+    if (file === undefined) return Promise.resolve(new Response(null, { status: 404 }))
 
-    if (!(file instanceof Uint8Array)) return new Response(JSON.stringify(file), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    if (!(file instanceof Uint8Array)) {
+      return Promise.resolve(new Response(JSON.stringify(file), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+    }
 
     const range = /bytes=(\d+)-(\d+)/.exec(headers.range ?? '')
 
-    if (range === null) return new Response(file as BodyInit, { status: 200 })
+    if (range === null) return Promise.resolve(new Response(file as BodyInit, { status: 200 }))
 
     const start = Number(range[1])
     const end = Math.min(Number(range[2]), file.length - 1)
 
-    return new Response(file.slice(start, end + 1) as BodyInit, { status: 206 })
+    return Promise.resolve(new Response(file.slice(start, end + 1) as BodyInit, { status: 206 }))
   }) as typeof fetch
 
   return { fetch: fakeFetch, requests }

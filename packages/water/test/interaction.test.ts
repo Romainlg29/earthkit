@@ -57,7 +57,7 @@ const wakeAngleDegrees = (speed: number, halfLength: number, halfWidth: number, 
     angles.push((Math.atan(bestOffset / behind) * 180) / Math.PI)
   }
 
-  angles.sort((a, b) => a - b)
+  angles.sort((left, right) => left - right)
 
   return angles[Math.floor(angles.length / 2)]!
 }
@@ -86,34 +86,34 @@ describe('interactionStepCoefficients', () => {
 
 describe('pressureWeight and spongeKept', () => {
   it('presses most at the centre, nothing past the ellipse', () => {
-    const a = numberInteractionArithmetic
+    const arithmetic = numberInteractionArithmetic
 
-    expect(pressureWeight(0, 0, 5, 2, a)).toBe(1)
-    expect(pressureWeight(5, 0, 5, 2, a)).toBe(0)
-    expect(pressureWeight(0, 2.1, 5, 2, a)).toBe(0)
-    expect(pressureWeight(2.5, 0, 5, 2, a)).toBeCloseTo(0.5625)
+    expect(pressureWeight(0, 0, 5, 2, arithmetic)).toBe(1)
+    expect(pressureWeight(5, 0, 5, 2, arithmetic)).toBe(0)
+    expect(pressureWeight(0, 2.1, 5, 2, arithmetic)).toBe(0)
+    expect(pressureWeight(2.5, 0, 5, 2, arithmetic)).toBeCloseTo(0.5625)
   })
 
   it('absorbs only within the edge band, most at the edge', () => {
-    const a = numberInteractionArithmetic
+    const arithmetic = numberInteractionArithmetic
 
-    expect(spongeKept(64, 128, 0.05, a)).toBe(1)
-    expect(spongeKept(16, 128, 0.05, a)).toBe(1)
-    expect(spongeKept(0, 128, 0.05, a)).toBeLessThan(spongeKept(8, 128, 0.05, a))
-    expect(spongeKept(0, 128, 0.05, a)).toBeGreaterThan(0.5)
+    expect(spongeKept(64, 128, 0.05, arithmetic)).toBe(1)
+    expect(spongeKept(16, 128, 0.05, arithmetic)).toBe(1)
+    expect(spongeKept(0, 128, 0.05, arithmetic)).toBeLessThan(spongeKept(8, 128, 0.05, arithmetic))
+    expect(spongeKept(0, 128, 0.05, arithmetic)).toBeGreaterThan(0.5)
   })
 })
 
 describe('shortWaveKept', () => {
   it("damps only the waves near the grid's limit", () => {
-    const a = numberInteractionArithmetic
+    const arithmetic = numberInteractionArithmetic
     const nyquist = Math.PI / 1.5
 
-    expect(shortWaveKept(0, nyquist, 0.05, a)).toBe(1)
+    expect(shortWaveKept(0, nyquist, 0.05, arithmetic)).toBe(1)
     // Half the Nyquist wavenumber (6 m waves on a 1.5 m grid) keeps about 98% a second.
-    expect(shortWaveKept(nyquist / 2, nyquist, 1, a)).toBeGreaterThan(0.97)
+    expect(shortWaveKept(nyquist / 2, nyquist, 1, arithmetic)).toBeGreaterThan(0.97)
     // Two-texel waves are gone in a second.
-    expect(shortWaveKept(nyquist, nyquist, 1, a)).toBeLessThan(0.01)
+    expect(shortWaveKept(nyquist, nyquist, 1, arithmetic)).toBeLessThan(0.01)
   })
 })
 

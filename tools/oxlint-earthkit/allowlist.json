@@ -98,18 +98,13 @@
     "apps/playground/fixtures/quantizedMesh.ts": 5,
     "apps/playground/tests/atmosphere.mjs": 1,
     "apps/playground/tests/run.mjs": 2,
-    "packages/geocoder/test/providers.test.ts": 2,
     "packages/react-three-earth/src/core/EarthCamera.ts": 1,
     "packages/react-three-earth/src/core/globe/globeMotion.ts": 1,
     "packages/react-three-earth/src/core/GlobeController.ts": 1,
     "packages/react-three-earth/src/tiles/terrainHeights.ts": 1,
     "packages/react-three-earth/src/vector/CameraTilePyramid.ts": 1,
     "packages/react-three-earth/src/vector/symbols/ScreenSymbols.ts": 1,
-    "packages/react-three-earth/src/view/ViewMorph.ts": 1,
-    "packages/react-three-earth/test/cameraTilePyramid.test.ts": 1,
-    "packages/react-three-earth/test/controls.test.ts": 1,
-    "packages/react-three-earth/test/globeMotion.test.ts": 2,
-    "packages/react-three-earth/test/view.test.ts": 2
+    "packages/react-three-earth/src/view/ViewMorph.ts": 1
   },
   "no-allocation-in-hot-code": {
     "apps/playground/src/AfterburnerDemo.tsx": 2,
@@ -153,7 +148,6 @@
     "packages/react-three-earth/src/vector/MapStyle.ts": 3,
     "packages/react-three-earth/src/vector/worker/geoJsonSource.ts": 2,
     "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts": 2,
-    "packages/react-three-earth/test/vector.test.ts": 3,
     "packages/scatter/src/placementTask.ts": 1,
     "packages/water/src/waves/surfRefraction.ts": 5
   }

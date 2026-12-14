@@ -17,9 +17,9 @@ describe('getEastNorthUpAxes', () => {
       up = new Vector3()
 
     getEastNorthUpAxes(new Vector3(6_378_137, 0, 0), east, north, up)
-    expect(up.toArray().map(v => +v.toFixed(9))).toEqual([1, 0, 0])
-    expect(east.toArray().map(v => +v.toFixed(9))).toEqual([0, 1, 0])
-    expect(north.toArray().map(v => +v.toFixed(9))).toEqual([0, 0, 1])
+    expect(up.toArray().map(component => +component.toFixed(9))).toEqual([1, 0, 0])
+    expect(east.toArray().map(component => +component.toFixed(9))).toEqual([0, 1, 0])
+    expect(north.toArray().map(component => +component.toFixed(9))).toEqual([0, 0, 1])
   })
 
   it('keeps an orthonormal frame at the pole', () => {
