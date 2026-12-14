@@ -20,6 +20,6 @@ export const FIXTURE_PEAK: Place = {
 }
 
 /** Picks the live places, or the fixture's stand-ins for the browser checks. */
-export const placesFor = <T extends Place>(live: T[], fixture: T[]): T[] => {
+export const placesFor = <Item extends Place>(live: Item[], fixture: Item[]): Item[] => {
   return useFixtures ? fixture : live
 }

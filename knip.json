@@ -8,7 +8,7 @@
     },
     "packages/*": {},
     "apps/playground": {
-      "entry": ["src/main.tsx", "src/examples/*.tsx", "tests/*.mjs"]
+      "entry": ["src/main.tsx", "src/examples/*.tsx", "tests/*.mjs", "tests/assertions/*.mjs"]
     },
     "apps/docs": {},
     "packages/baked-atmosphere": {

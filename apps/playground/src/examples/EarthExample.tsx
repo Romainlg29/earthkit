@@ -3,10 +3,11 @@ import { GeoJsonSource, Imagery, MapStyleSource, StyleLayer } from '@earthkit/gl
 import { CloudShadows, Clouds } from '@earthkit/clouds/react'
 import { useMemo, useState, type ComponentProps } from 'react'
 
-import { SelectControl, SliderControl, SwitchControl } from './controls'
+import { SliderControl, SwitchControl } from './controls'
 import { rasterBasemapStyle } from './data'
 import { ExampleShell } from './ExampleShell'
-import { flyToPlace, type Place } from './places'
+import { type Place } from './places'
+import { PlaceSelect } from './PlaceSelect'
 
 const VIEWS: Place[] = [
   { name: 'Western Alps', view: { center: [7.1, 45.35, 0], distanceMeters: 260_000, headingDegrees: 15, pitchDegrees: -32 } },
@@ -80,7 +81,6 @@ const RoadTrip = ({ style, visibility }: { style: ReturnType<typeof rasterBasema
  */
 export const EarthExample = () => {
   const [earth, setEarth] = useState<EarthImpl | null>(null)
-  const [view, setView] = useState(VIEWS[0]!)
   const [clouds, setClouds] = useState(true)
   const [coverage, setCoverage] = useState(0.4)
   const [roadTrip, setRoadTrip] = useState(true)
@@ -95,17 +95,7 @@ export const EarthExample = () => {
       onEarth={setEarth}
       panel={
         <>
-          <SelectControl
-            label="View"
-            value={view.name}
-            options={VIEWS.map(place => ({ value: place.name, label: place.name }))}
-            onValueChange={name => {
-              const place = VIEWS.find(candidate => candidate.name === name)!
-
-              setView(place)
-              flyToPlace(earth, place)
-            }}
-          />
+          <PlaceSelect label="View" places={VIEWS} earth={earth} />
           <SwitchControl label="Clouds" checked={clouds} onCheckedChange={setClouds} />
           <SliderControl
             label="Cloud coverage"

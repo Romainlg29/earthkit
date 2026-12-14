@@ -36,14 +36,14 @@ const Scene = () => {
   const frames = useRef(0)
 
   // Cubes sit either side of the summit along the camera's right axis, so they appear side by side.
-  const { a, b, right } = useMemo(() => {
+  const { redPosition, bluePosition, right } = useMemo(() => {
     setCameraView(camera, { center: point, distanceMeters: 0.05, headingDegrees: 0, pitchDegrees: -1 })
     const right = new Vector3(1, 0, 0).applyQuaternion(camera.quaternion)
     const summit = toCartesian(point)
 
     return {
-      a: summit.clone().addScaledVector(right, -SEPARATION_METERS / 2),
-      b: summit.clone().addScaledVector(right, SEPARATION_METERS / 2),
+      redPosition: summit.clone().addScaledVector(right, -SEPARATION_METERS / 2),
+      bluePosition: summit.clone().addScaledVector(right, SEPARATION_METERS / 2),
       right,
     }
   }, [camera])
@@ -51,19 +51,19 @@ const Scene = () => {
   useLayoutEffect(() => {
     renderer.highPrecision = highPrecision
     scene.background = new Color(0)
-    red.current?.position.copy(a)
-    blue.current?.position.copy(b)
+    red.current?.position.copy(redPosition)
+    blue.current?.position.copy(bluePosition)
     window.precision = {
       highPrecision,
       expected: () => {
         camera.updateMatrixWorld()
-        const project = (v: Vector3): [number, number] => {
-          const ndc = v.clone().project(camera)
+        const project = (vector: Vector3): [number, number] => {
+          const ndc = vector.clone().project(camera)
 
           return [((ndc.x + 1) / 2) * size.width, ((1 - ndc.y) / 2) * size.height]
         }
 
-        return { red: project(a), blue: project(b) }
+        return { red: project(redPosition), blue: project(bluePosition) }
       },
       nudge: meters => {
         camera.position.addScaledVector(right, meters)
@@ -71,7 +71,7 @@ const Scene = () => {
       },
       frames: 0,
     }
-  }, [renderer, scene, camera, a, b, right, size])
+  }, [renderer, scene, camera, redPosition, bluePosition, right, size])
 
   useFrame(() => {
     frames.current++

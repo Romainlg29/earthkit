@@ -110,6 +110,29 @@ const ExposeWater = () => {
   return null
 }
 
+interface BoatsPanelProps {
+  speed: number
+  turn: number
+  wake: boolean
+  onSpeed: (speed: number) => void
+  onTurn: (turn: number) => void
+  onWake: (wake: boolean) => void
+  onRestart: () => void
+}
+
+/** The motorboat's speed and turn, the wakes, and the Froude number the speed makes. */
+const BoatsPanel = ({ speed, turn, wake, onSpeed, onTurn, onWake, onRestart }: BoatsPanelProps) => (
+  <>
+    <SliderControl label="Motorboat speed" value={speed} min={0} max={16} step={0.5} onValueChange={onSpeed} format={value => `${value.toFixed(1)} m/s`} />
+    <SliderControl label="Turning" value={turn} min={-8} max={8} step={0.5} onValueChange={onTurn} format={value => `${value.toFixed(1)}°/s`} />
+    <SwitchControl label="Wakes" checked={wake} onCheckedChange={onWake} />
+    <ActionButtons>
+      <ActionButton onClick={onRestart}>Back to the start</ActionButton>
+    </ActionButtons>
+    <ControlStatus>{`Froude number ${(speed / Math.sqrt(9.81 * 11)).toFixed(2)}: ${speed / Math.sqrt(9.81 * 11) < 0.5 ? 'a displacement wake' : 'planing, its wake narrows'}`}</ControlStatus>
+  </>
+)
+
 /**
  * `?example=boats`: `@earthkit/boats` on an `@earthkit/water` sea. A motorboat and a trawler circle the harbour, each
  * floating on the waves and pressing the water with its weight, so their Kelvin wakes come out of the sea's own physics:
@@ -139,25 +162,7 @@ export const BoatsExample = () => {
       description="Boats that float on the waves and make their own wakes: the Kelvin pattern from deep water's dispersion, a foam trail astern and a breaking bow wave at speed. Under WebGPU, close to the water."
       camera={HARBOUR!.view}
       terrain={seaTerrain}
-      panel={
-        <>
-          <SliderControl
-            label="Motorboat speed"
-            value={speed}
-            min={0}
-            max={16}
-            step={0.5}
-            onValueChange={setSpeed}
-            format={value => `${value.toFixed(1)} m/s`}
-          />
-          <SliderControl label="Turning" value={turn} min={-8} max={8} step={0.5} onValueChange={setTurn} format={value => `${value.toFixed(1)}°/s`} />
-          <SwitchControl label="Wakes" checked={wake} onCheckedChange={setWake} />
-          <ActionButtons>
-            <ActionButton onClick={() => setRound(round + 1)}>Back to the start</ActionButton>
-          </ActionButtons>
-          <ControlStatus>{`Froude number ${(speed / Math.sqrt(9.81 * 11)).toFixed(2)}: ${speed / Math.sqrt(9.81 * 11) < 0.5 ? 'a displacement wake' : 'planing, its wake narrows'}`}</ControlStatus>
-        </>
-      }
+      panel={<BoatsPanel speed={speed} turn={turn} wake={wake} onSpeed={setSpeed} onTurn={setTurn} onWake={setWake} onRestart={() => setRound(round + 1)} />}
     >
       <Imagery>
         <MapStyleSource style={style} />

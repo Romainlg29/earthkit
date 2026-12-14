@@ -2,37 +2,6 @@
   "overrides": [
     {
       "files": [
-        "apps/playground/fixtures/quantizedMesh.ts",
-        "apps/playground/fixtures/vitePlugin.ts",
-        "apps/playground/src/MapDemo.tsx",
-        "apps/playground/src/examples/LoadingExample.tsx",
-        "apps/playground/src/examples/PerformanceExample.tsx",
-        "apps/playground/tests/assert-results.mjs",
-        "apps/playground/tests/coverage.mjs",
-        "apps/playground/tests/run.mjs"
-      ],
-      "rules": {
-        "complexity": "off"
-      }
-    },
-    {
-      "files": [
-        "apps/playground/fixtures/dem.ts",
-        "apps/playground/fixtures/png.ts",
-        "apps/playground/fixtures/quantizedMesh.ts",
-        "apps/playground/src/InteractionTest.tsx",
-        "apps/playground/src/PrecisionTest.tsx",
-        "apps/playground/src/examples/places.ts",
-        "apps/playground/src/geojson/GeoJsonExample.tsx",
-        "apps/playground/src/sdf/distance.ts",
-        "apps/playground/src/sdf/sdfShapes.ts",
-        "apps/playground/src/styleLayers/sdfGlow.ts",
-        "apps/playground/tests/assert-results.mjs",
-        "apps/playground/tests/atmosphere-cost.mjs",
-        "apps/playground/tests/atmosphere.mjs",
-        "apps/playground/tests/coverage.mjs",
-        "apps/playground/tests/run.mjs",
-        "apps/playground/tests/selection.mjs",
         "scripts/lint-allowlist.mjs",
         "tools/oxlint-earthkit/check-allowlist.mjs"
       ],
@@ -42,7 +11,6 @@
     },
     {
       "files": [
-        "apps/playground/tests/run.mjs",
         "scripts/lint-allowlist.mjs"
       ],
       "rules": {
@@ -51,187 +19,10 @@
     },
     {
       "files": [
-        "apps/playground/fixtures/quantizedMesh.ts",
-        "apps/playground/fixtures/vitePlugin.ts",
-        "apps/playground/src/MapDemo.tsx",
-        "apps/playground/src/examples/BoatsExample.tsx",
-        "apps/playground/src/examples/CloudsExample.tsx",
-        "apps/playground/src/examples/LoadingExample.tsx",
-        "apps/playground/src/examples/PeaksExample.tsx",
-        "apps/playground/src/examples/PerformanceExample.tsx",
-        "apps/playground/src/examples/ScatterExample.tsx",
-        "apps/playground/src/examples/SeaExample.tsx",
-        "apps/playground/src/examples/WeatherExample.tsx",
-        "apps/playground/src/sdf/sdfShapes.ts",
-        "apps/playground/src/styleLayers/sdfGlowWorker.js",
-        "apps/playground/tests/run.mjs",
-        "apps/playground/tests/selection.mjs"
-      ],
-      "rules": {
-        "max-lines-per-function": "off"
-      }
-    },
-    {
-      "files": [
-        "apps/playground/fixtures/vectorTiles.ts",
-        "apps/playground/src/heatmap/HeatmapExample.tsx"
-      ],
-      "rules": {
-        "max-params": "off"
-      }
-    },
-    {
-      "files": [
-        "apps/playground/src/AtmosphereTest.tsx",
-        "apps/playground/tests/atmosphere-cost.mjs",
-        "apps/playground/tests/run.mjs"
-      ],
-      "rules": {
-        "no-promise-executor-return": "off"
-      }
-    },
-    {
-      "files": [
-        "apps/playground/tests/coverage.mjs",
-        "apps/playground/tests/run.mjs"
-      ],
-      "rules": {
-        "require-await": "off"
-      }
-    },
-    {
-      "files": [
-        "apps/playground/fixtures/quantizedMesh.ts",
-        "apps/playground/fixtures/vectorTiles.ts",
-        "apps/playground/fixtures/vitePlugin.ts",
-        "apps/playground/src/MapDemo.tsx",
-        "apps/playground/src/examples/LoadingExample.tsx",
-        "apps/playground/tests/coverage.mjs",
-        "apps/playground/tests/run.mjs",
-        "apps/playground/tests/selection.mjs"
-      ],
-      "rules": {
-        "sonarjs/cognitive-complexity": "off"
-      }
-    },
-    {
-      "files": [
-        "apps/playground/tests/run.mjs"
-      ],
-      "rules": {
-        "sonarjs/no-identical-functions": "off"
-      }
-    },
-    {
-      "files": [
-        "apps/playground/fixtures/quantizedMesh.ts",
-        "apps/playground/tests/run.mjs"
-      ],
-      "rules": {
-        "sort-vars": "off"
-      }
-    },
-    {
-      "files": [
-        "apps/playground/vite.config.ts"
-      ],
-      "rules": {
-        "typescript/no-deprecated": "off"
-      }
-    },
-    {
-      "files": [
-        "apps/playground/tests/run.mjs"
-      ],
-      "rules": {
-        "typescript/no-misused-promises": "off"
-      }
-    },
-    {
-      "files": [
-        "apps/playground/src/AfterburnerDemo.tsx",
-        "apps/playground/src/MapDemo.tsx",
-        "apps/playground/src/examples/CompareExample.tsx",
-        "apps/playground/src/examples/EmbeddedExample.tsx",
-        "apps/playground/src/examples/OverlayExample.tsx",
-        "apps/playground/src/examples/SeaParts.tsx",
-        "apps/playground/src/examples/TerrainExample.tsx",
-        "apps/playground/src/examples/WeatherExample.tsx",
-        "apps/playground/src/examples/data.ts"
-      ],
-      "rules": {
-        "typescript/no-unsafe-assignment": "off"
-      }
-    },
-    {
-      "files": [
-        "apps/playground/tests/coverage.mjs",
-        "apps/playground/tests/run.mjs"
-      ],
-      "rules": {
-        "typescript/require-await": "off"
-      }
-    },
-    {
-      "files": [
-        "apps/playground/fixtures/vectorTiles.ts",
-        "apps/playground/fixtures/vitePlugin.ts",
-        "apps/playground/src/examples/ExampleSidebar.tsx",
-        "apps/playground/src/examples/TimeOfDay.tsx",
-        "apps/playground/src/examples/controls.tsx"
-      ],
-      "rules": {
-        "typescript/strict-boolean-expressions": "off"
-      }
-    },
-    {
-      "files": [
-        "apps/playground/fixtures/quantizedMesh.ts",
-        "apps/playground/tests/assert-results.mjs",
-        "apps/playground/tests/run.mjs"
-      ],
-      "rules": {
-        "unicorn/no-array-callback-reference": "off"
-      }
-    },
-    {
-      "files": [
-        "apps/playground/tests/run.mjs"
-      ],
-      "rules": {
-        "unicorn/no-hex-escape": "off"
-      }
-    },
-    {
-      "files": [
-        "apps/playground/tests/run.mjs"
-      ],
-      "rules": {
-        "unicorn/no-immediate-mutation": "off"
-      }
-    },
-    {
-      "files": [
-        "apps/playground/tests/run.mjs"
-      ],
-      "rules": {
-        "unicorn/no-object-as-default-parameter": "off"
-      }
-    },
-    {
-      "files": [
         "tools/oxlint-earthkit/allowlist.js"
       ],
       "rules": {
         "unicorn/prefer-import-meta-properties": "off"
-      }
-    },
-    {
-      "files": [
-        "apps/playground/tests/run.mjs"
-      ],
-      "rules": {
-        "unicorn/prefer-native-coercion-functions": "off"
       }
     }
   ]

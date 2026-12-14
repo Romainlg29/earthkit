@@ -1,12 +1,6 @@
-// Water mask test (`?test=water`): the terrain painted red on land and blue on water from `terrainWaterMask`, unlit, on
-// the water fixture (the fixture ridges with the sea left in). `?terrain=dem` builds it from Terrarium tiles (water from
-// elevation, seafloor drawn at sea level); otherwise from quantized-mesh tiles (water from their `watermask` extension).
-// `?camera=` as in the map demo; `?view=2d` lays it on the flat map. `?shade=glossy` lights it under the atmosphere instead
-// (`?date=`), the water a smooth dark sea that reflects the sky, the land matte; `?shade=matte` makes the sea matte too.
-// `?shade=water` lights it under the atmosphere with `<Water>` from `@earthkit/water` on the land's material
-// (`?preset=` a water preset, `?wind=` its wind in m/s, `?quality=` its quality: `high` draws the wave mesh in software too, `?bathymetry` its seafloor from the water
-// fixture's Terrarium tiles, `?seafloorFromShore=0` no seafloor sloping from the shore). `?atmosphereBudget=<milliseconds>`
-// (or Infinity) sets the GPU time per frame spent generating the atmosphere, as in the map demo.
+// Water mask test (`?test=water`): terrain painted red on land and blue on water from `terrainWaterMask`, on the water fixture.
+// Options: `?terrain=dem`, `?camera=`, `?view=2d`, `?shade=glossy|matte|water` (`?preset=`, `?wind=`, `?quality=`, `?bathymetry`,
+// `?seafloorFromShore=0`), `?date=` and `?atmosphereBudget=<milliseconds>`.
 import { Canvas, useThree } from '@react-three/fiber'
 import { setCameraView, type Earth as EarthImpl, type ViewMode } from '@earthkit/globe'
 import { terrainWaterMask } from '@earthkit/globe/nodes'

@@ -4,10 +4,9 @@ import { CloudCoverageMap, type CloudQuality, type CloudType, type Clouds as Clo
 import { CloudCoverageSource, Clouds, CloudShadows } from '@earthkit/clouds/react'
 import { useEffect, useMemo, useState } from 'react'
 
-import { SegmentedControl, SelectControl, SliderControl, SwitchControl } from './controls'
+import { CloudsChoices, CloudsSliders, VIEWS, type CloudSettings } from './CloudsPanel'
 import { rasterBasemapStyle } from './data'
 import { ExampleShell } from './ExampleShell'
-import { flyToPlace, type Place } from './places'
 import { paintClimateCoverage } from './climateCoverage'
 
 declare global {
@@ -16,14 +15,6 @@ declare global {
     CloudCoverageMap?: typeof CloudCoverageMap
   }
 }
-
-/** From orbit down to under the clouds: the same shell is seen from above, across and below. */
-const VIEWS: Place[] = [
-  { name: 'From orbit', view: { center: [-30, 25, 0], distanceMeters: 12_000_000, headingDegrees: 0, pitchDegrees: -90 } },
-  { name: 'A region', view: { center: [-5, 45, 0], distanceMeters: 900_000, headingDegrees: 20, pitchDegrees: -45 } },
-  { name: 'Above the clouds', view: { center: [2.35, 48.85, 0], distanceMeters: 40_000, headingDegrees: 250, pitchDegrees: -12 } },
-  { name: 'Under the clouds', view: { center: [2.35, 48.85, 0], distanceMeters: 400, headingDegrees: 250, pitchDegrees: -2 } },
-]
 
 /** The painted coverage map's URL while `mapped`, null otherwise (painted once, freed when the example unmounts). */
 const useClimateCoverage = (mapped: boolean): string | null => {
@@ -49,6 +40,41 @@ const useClimateCoverage = (mapped: boolean): string | null => {
   return mapped ? url : null
 }
 
+/** A thin high cirrus layer over the first, blown twice as fast. */
+const CirrusLayer = ({ quality, shadows, windMetersPerSecond }: { quality: CloudQuality | 'auto'; shadows: boolean; windMetersPerSecond: number }) => (
+  <Clouds
+    key={`cirrus-${quality}`}
+    name="cirrus"
+    cloudType="cirrus"
+    quality={quality}
+    coverage={0.3}
+    altitudeMeters={9000}
+    thicknessMeters={0}
+    windMetersPerSecond={windMetersPerSecond * 2}
+    seed={5}
+  >
+    {shadows ? <CloudShadows /> : null}
+  </Clouds>
+)
+
+/** The settings the example opens with, from the query: `?cloudType=`, `?cirrus` and `?cloudQuality=`. */
+const initialSettings = (): CloudSettings => {
+  const params = new URLSearchParams(location.search)
+
+  return {
+    coverage: 0.5,
+    altitudeMeters: 3000,
+    densityScale: 1,
+    thicknessMeters: 1500,
+    windMetersPerSecond: 20,
+    mapped: false,
+    shadows: true,
+    cloudType: (params.get('cloudType') as CloudType | null) ?? 'varied',
+    cirrusAbove: params.has('cirrus'),
+    quality: (params.get('cloudQuality') as CloudQuality | null) ?? 'auto',
+  }
+}
+
 /**
  * `?example=clouds`: `@earthkit/clouds` with no input, procedural clouds over the whole globe, lit by the atmosphere's
  * sun and sky, hazed with its air and shading the ground. Fly from orbit to under the clouds and change their coverage,
@@ -57,27 +83,13 @@ const useClimateCoverage = (mapped: boolean): string | null => {
 export const CloudsExample = () => {
   const [earth, setEarth] = useState<EarthImpl | null>(null)
   const [clouds, setClouds] = useState<CloudsImpl | null>(null)
-  const [view, setView] = useState(VIEWS[0]!)
-  const [coverage, setCoverage] = useState(0.5)
-  const [altitudeMeters, setAltitudeMeters] = useState(3000)
-  const [densityScale, setDensityScale] = useState(1)
-  const [thicknessMeters, setThicknessMeters] = useState(1500)
-  const [windMetersPerSecond, setWindMetersPerSecond] = useState(20)
-  const [mapped, setMapped] = useState(false)
-  const [shadows, setShadows] = useState(true)
-  // `?cloudType=stratus` (or cirrus, stratocumulus, cumulus) starts on one type; `?cirrus` adds a high cirrus layer over it.
-  const [cloudType, setCloudType] = useState<CloudType | 'varied'>(
-    () => (new URLSearchParams(location.search).get('cloudType') as CloudType | null) ?? 'varied',
-  )
-  // `?cloudQuality=high` (or ultra, low) sets the quality; it is read once, so changing it remounts the clouds.
-  const [cirrusAbove, setCirrusAbove] = useState(() => new URLSearchParams(location.search).has('cirrus'))
-  const [quality, setQuality] = useState<CloudQuality | 'auto'>(
-    () => (new URLSearchParams(location.search).get('cloudQuality') as CloudQuality | null) ?? 'auto',
-  )
+  const [settings, setSettings] = useState(initialSettings)
+  const { coverage, altitudeMeters, densityScale, thicknessMeters, windMetersPerSecond, shadows, cloudType, cirrusAbove, quality } = settings
+  const onChange = (changes: Partial<CloudSettings>) => setSettings(previous => ({ ...previous, ...changes }))
   // 'auto' resolves to ultra on desktops (dropping to high if too slow) and to low on phones.
   const volumetric = (clouds?.quality ?? quality) === 'ultra'
   const style = useMemo(() => rasterBasemapStyle(), [])
-  const coverageUrl = useClimateCoverage(mapped)
+  const coverageUrl = useClimateCoverage(settings.mapped)
 
   useEffect(() => {
     if (clouds === null) return
@@ -94,86 +106,8 @@ export const CloudsExample = () => {
       onEarth={setEarth}
       panel={
         <>
-          <SelectControl
-            label="View"
-            value={view.name}
-            options={VIEWS.map(place => ({ value: place.name, label: place.name }))}
-            onValueChange={name => {
-              const place = VIEWS.find(candidate => candidate.name === name)!
-
-              setView(place)
-              flyToPlace(earth, place)
-            }}
-          />
-          <SegmentedControl
-            label="Coverage from"
-            value={mapped ? 'map' : 'procedural'}
-            options={[
-              { value: 'procedural', label: 'Procedural' },
-              { value: 'map', label: 'Coverage map' },
-            ]}
-            onValueChange={value => setMapped(value === 'map')}
-          />
-          <SelectControl
-            label="Cloud type"
-            value={cloudType}
-            options={[
-              { value: 'varied', label: 'Varied' },
-              { value: 'cirrus', label: 'Cirrus' },
-              { value: 'stratus', label: 'Stratus' },
-              { value: 'stratocumulus', label: 'Stratocumulus' },
-              { value: 'cumulus', label: 'Cumulus' },
-            ]}
-            onValueChange={value => setCloudType(value as CloudType | 'varied')}
-          />
-          <SwitchControl label="Cirrus layer above (9 km)" checked={cirrusAbove} onCheckedChange={setCirrusAbove} />
-          <SwitchControl label="Shadows on the ground" checked={shadows} onCheckedChange={setShadows} />
-          <SwitchControl label="Volumetric (ultra)" checked={volumetric} onCheckedChange={checked => setQuality(checked ? 'ultra' : 'high')} />
-          <SliderControl
-            label="Coverage"
-            value={coverage}
-            min={0}
-            max={1}
-            step={0.05}
-            onValueChange={setCoverage}
-            format={value => `${Math.round(value * 100)} %`}
-          />
-          <SliderControl
-            label="Altitude"
-            value={altitudeMeters}
-            min={500}
-            max={12_000}
-            step={100}
-            onValueChange={setAltitudeMeters}
-            format={value => `${(value / 1000).toFixed(1)} km`}
-          />
-          <SliderControl
-            label="Thickness"
-            value={thicknessMeters}
-            min={0}
-            max={5000}
-            step={100}
-            onValueChange={setThicknessMeters}
-            format={value => `${(value / 1000).toFixed(1)} km`}
-          />
-          <SliderControl
-            label="Density"
-            value={densityScale}
-            min={0.1}
-            max={3}
-            step={0.1}
-            onValueChange={setDensityScale}
-            format={value => `${value.toFixed(1)}×`}
-          />
-          <SliderControl
-            label="Wind"
-            value={windMetersPerSecond}
-            min={-60}
-            max={60}
-            step={5}
-            onValueChange={setWindMetersPerSecond}
-            format={value => `${value} m/s`}
-          />
+          <CloudsChoices earth={earth} settings={settings} volumetric={volumetric} onChange={onChange} />
+          <CloudsSliders settings={settings} onChange={onChange} />
         </>
       }
     >
@@ -194,21 +128,7 @@ export const CloudsExample = () => {
         {shadows ? <CloudShadows /> : null}
         {coverageUrl === null ? null : <CloudCoverageSource url={coverageUrl} />}
       </Clouds>
-      {cirrusAbove ? (
-        <Clouds
-          key={`cirrus-${quality}`}
-          name="cirrus"
-          cloudType="cirrus"
-          quality={quality}
-          coverage={0.3}
-          altitudeMeters={9000}
-          thicknessMeters={0}
-          windMetersPerSecond={windMetersPerSecond * 2}
-          seed={5}
-        >
-          {shadows ? <CloudShadows /> : null}
-        </Clouds>
-      ) : null}
+      {cirrusAbove ? <CirrusLayer quality={quality} shadows={shadows} windMetersPerSecond={windMetersPerSecond} /> : null}
     </ExampleShell>
   )
 }

@@ -1,6 +1,6 @@
 import type { Feature, FeatureCollection } from 'geojson'
 import type { GeoJsonSource as GeoJsonSourceImpl } from '@earthkit/globe/vector'
-import { GeoJsonSource, StyleLayer } from '@earthkit/globe/react'
+import { GeoJsonSource, StyleLayer, useInstance } from '@earthkit/globe/react'
 import { useState } from 'react'
 
 declare global {
@@ -64,7 +64,7 @@ const route: FeatureCollection = {
 const stations: FeatureCollection = {
   type: 'FeatureCollection',
   features: [
-    ...Array.from({ length: 12 }, (_, index): Feature => ({
+    ...Array.from({ length: 12 }, (_entry, index): Feature => ({
       type: 'Feature',
       id: index + 1,
       properties: { seats: 10 },
@@ -86,7 +86,7 @@ export const GeoJsonExample = () => {
   const sources = (window.geoJsonSources ??= {})
 
   window.moveGeoJsonArea = setOffsetDegrees
-  const [areaData] = useState(() => new Map<number, FeatureCollection>())
+  const areaData = useInstance(() => new Map<number, FeatureCollection>(), [])
 
   if (!areaData.has(offsetDegrees)) areaData.set(offsetDegrees, area(offsetDegrees)) // memoised: one object per position
 

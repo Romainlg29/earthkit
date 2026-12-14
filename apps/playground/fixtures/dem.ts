@@ -25,8 +25,8 @@ export const terrariumTile = (z: number, x: number, y: number, { hills = true, w
 
   return encodePng(size, size, (px, py) => {
     const longitude = ((x + (px + 0.5) / size) / 2 ** z) * 360 - 180
-    const n = Math.PI - (2 * Math.PI * (y + (py + 0.5) / size)) / 2 ** z
-    const latitude = (180 / Math.PI) * Math.atan(Math.sinh(n))
+    const mercatorY = Math.PI - (2 * Math.PI * (y + (py + 0.5) / size)) / 2 ** z
+    const latitude = (180 / Math.PI) * Math.atan(Math.sinh(mercatorY))
     const value = height(longitude, latitude) + 32768
     const red = Math.floor(value / 256)
     const green = Math.floor(value) % 256

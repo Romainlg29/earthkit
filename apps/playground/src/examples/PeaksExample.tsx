@@ -29,6 +29,69 @@ const ELEVATION_COLOR: ExpressionSpecification = [
   '#f4f1ff',
 ]
 
+/** The clusters, their counts, the peaks and their names; a click on a cluster or a peak calls `onPick` with its layer. */
+const PeakLayers = ({ onPick }: { onPick: (layerId: string) => (event: LayerPointerEvent<'click'>) => void }) => (
+  <>
+    <StyleLayer
+      id="peak-clusters"
+      type="circle"
+      cursor="pointer"
+      tolerancePixels={12}
+      onClick={onPick('peak-clusters')}
+      filter={['has', 'point_count']}
+      paint={{
+        'circle-color': ['interpolate', ['linear'], ['get', 'highestMeters'], 3000, '#3aa267', 6000, '#e0603a', 8000, '#8f5cf6'],
+        'circle-radius': ['interpolate', ['linear'], ['get', 'point_count'], 2, 14, 20, 26],
+        'circle-opacity': 0.9,
+        'circle-stroke-color': '#ffffff',
+        'circle-stroke-width': 2,
+      }}
+    />
+    <StyleLayer
+      id="peak-counts"
+      type="symbol"
+      filter={['has', 'point_count']}
+      layout={{ 'text-field': '{point_count_abbreviated}', 'text-size': 14 }}
+      paint={{ 'text-color': '#ffffff' }}
+    />
+    <StyleLayer
+      id="peak-points"
+      type="circle"
+      cursor="pointer"
+      hoverState
+      tolerancePixels={12}
+      onClick={onPick('peak-points')}
+      filter={['!', ['has', 'point_count']]}
+      paint={{
+        'circle-color': ELEVATION_COLOR,
+        'circle-radius': ['case', ['boolean', ['feature-state', 'hover'], false], 11, 7],
+        'circle-stroke-color': ['case', ['boolean', ['feature-state', 'hover'], false], '#ffd43b', '#1d2333'],
+        'circle-stroke-width': 2,
+      }}
+    />
+    <StyleLayer
+      id="peak-names"
+      type="symbol"
+      filter={['!', ['has', 'point_count']]}
+      layout={{ 'text-field': '{name}', 'text-size': 13, 'text-anchor': 'top', 'text-offset': [0, 0.9] }}
+      paint={{ 'text-color': '#1d2333', 'text-halo-color': '#ffffff', 'text-halo-width': 1.5 }}
+    />
+  </>
+)
+
+/** A peak's popup, anchored on it. */
+const PeakPopup = ({ peak, onClose }: { peak: SelectedPeak; onClose: () => void }) => (
+  <AnchorHtml key={peak.name} position={[peak.longitudeDegrees, peak.latitudeDegrees]} anchor="bottom" offsetPixels={{ xPixels: 0, yPixels: -10 }}>
+    <div className="example-popup" role="dialog" aria-label={peak.name}>
+      <button type="button" className="example-popup-close" aria-label="Close" onClick={onClose}>
+        ×
+      </button>
+      <strong>{peak.name}</strong>
+      {peak.elevationMeters.toLocaleString('en')} m · {peak.country}
+    </div>
+  </AnchorHtml>
+)
+
 /**
  * `?example=geojson`: the world's notable summits from app data (`<GeoJsonSource cluster>`) over OpenStreetMap.
  * Clusters count their peaks and keep the highest; hovering a peak highlights it through feature-state.
@@ -85,69 +148,11 @@ export const PeaksExample = () => {
             clusterProperties={{ highestMeters: ['max', ['get', 'elevationMeters']] }}
             ref={source}
           >
-            <StyleLayer
-              id="peak-clusters"
-              type="circle"
-              cursor="pointer"
-              tolerancePixels={12}
-              onClick={onPick('peak-clusters')}
-              filter={['has', 'point_count']}
-              paint={{
-                'circle-color': ['interpolate', ['linear'], ['get', 'highestMeters'], 3000, '#3aa267', 6000, '#e0603a', 8000, '#8f5cf6'],
-                'circle-radius': ['interpolate', ['linear'], ['get', 'point_count'], 2, 14, 20, 26],
-                'circle-opacity': 0.9,
-                'circle-stroke-color': '#ffffff',
-                'circle-stroke-width': 2,
-              }}
-            />
-            <StyleLayer
-              id="peak-counts"
-              type="symbol"
-              filter={['has', 'point_count']}
-              layout={{ 'text-field': '{point_count_abbreviated}', 'text-size': 14 }}
-              paint={{ 'text-color': '#ffffff' }}
-            />
-            <StyleLayer
-              id="peak-points"
-              type="circle"
-              cursor="pointer"
-              hoverState
-              tolerancePixels={12}
-              onClick={onPick('peak-points')}
-              filter={['!', ['has', 'point_count']]}
-              paint={{
-                'circle-color': ELEVATION_COLOR,
-                'circle-radius': ['case', ['boolean', ['feature-state', 'hover'], false], 11, 7],
-                'circle-stroke-color': ['case', ['boolean', ['feature-state', 'hover'], false], '#ffd43b', '#1d2333'],
-                'circle-stroke-width': 2,
-              }}
-            />
-            <StyleLayer
-              id="peak-names"
-              type="symbol"
-              filter={['!', ['has', 'point_count']]}
-              layout={{ 'text-field': '{name}', 'text-size': 13, 'text-anchor': 'top', 'text-offset': [0, 0.9] }}
-              paint={{ 'text-color': '#1d2333', 'text-halo-color': '#ffffff', 'text-halo-width': 1.5 }}
-            />
+            <PeakLayers onPick={onPick} />
           </GeoJsonSource>
         </MapStyleSource>
       </Imagery>
-      {selected ? (
-        <AnchorHtml
-          key={selected.name}
-          position={[selected.longitudeDegrees, selected.latitudeDegrees]}
-          anchor="bottom"
-          offsetPixels={{ xPixels: 0, yPixels: -10 }}
-        >
-          <div className="example-popup" role="dialog" aria-label={selected.name}>
-            <button type="button" className="example-popup-close" aria-label="Close" onClick={() => setSelected(null)}>
-              ×
-            </button>
-            <strong>{selected.name}</strong>
-            {selected.elevationMeters.toLocaleString('en')} m · {selected.country}
-          </div>
-        </AnchorHtml>
-      ) : null}
+      {selected ? <PeakPopup peak={selected} onClose={() => setSelected(null)} /> : null}
     </ExampleShell>
   )
 }
