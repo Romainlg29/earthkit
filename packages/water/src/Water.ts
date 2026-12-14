@@ -442,7 +442,7 @@ export class Water implements StatefulPlugin<WaterSnapshot> {
     hooks.onStart = compiled => context.trackLoading(compiled)
     hooks.onReady = () => earth.requestFrame()
     // Animates only while waves can show: not on the flat map, not from high above (the frames stop there too).
-    const meshSource: WaveMeshGroundSource = { renderer: undefined, terrain: null, earth, bathymetry: null }
+    const meshSource: WaveMeshGroundSource = { renderer: undefined, camera: undefined, terrain: null, earth, bathymetry: null }
 
     context.onUpdate(frame => this.update(earth, frame, meshSource))
     context.onDispose(() => {

@@ -158,7 +158,7 @@ export interface CloudVolume {
 }
 
 /**
- * The layer's clouds over a point of the volume (`Clouds.volumeEnvelope`): shader values.
+ * The layer's clouds over a point of the volume (`CloudShading.volumeEnvelope`): shader values.
  *
  * @internal
  */
