@@ -92,13 +92,10 @@ export const terrainWaterMask: Node<'float'> = select(
 ) as unknown as Node<'float'>
 
 /**
- * The height of the water's surface at the fragment, metres above the WGS84 ellipsoid, where `terrainWaterMask` says
- * water: the source's `seaLevelMeters` for water from elevation (`RasterDemSource`, whose seafloor lies below it, drawn
- * or flattened), the terrain's own height where a tile's mask says water (quantized mesh, which draws its sea and lakes
- * at their surface). On land, the terrain's height. For anything drawn on the water (a sea mesh), rather than the
- * terrain's drawn height, which is the seafloor's where the source draws it. As loaded: multiply by the terrain's
- * `exaggeration` for the height it is drawn at. Under a mask the level is the mesh's own height, so a quantized mesh that
- * draws its seafloor under the mask (bathymetry) gives the seafloor here, not the sea.
+ * The height of the water's surface at the fragment, metres above the WGS84 ellipsoid, for anything drawn on the water
+ * (a sea mesh): the source's `seaLevelMeters` for water from elevation (`RasterDemSource`), the mesh's own height where a
+ * tile's mask says water (quantized mesh; with bathymetry under the mask that is the seafloor), the terrain's height on
+ * land. As loaded: multiply by the terrain's `exaggeration` for the height it is drawn at.
  */
 export const terrainWaterLevelMeters: Node<'float'> = select(
   modeUniform.equal(WaterMaskMode.Elevation),

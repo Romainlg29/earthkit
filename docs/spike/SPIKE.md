@@ -1338,6 +1338,155 @@ occluded markers still take clicks; no clustering (draw thousands of places as W
 | | the popup opens on click above the pin (gap 0 px, centred within 1 px) with focus inside; `Escape` closes it and returns focus to the marker |
 | | dragging 80 px moves the pin 80 px, fires one `dragend`, and moves the camera 0 m |
 
+## Atmosphere: design notes
+
+What the atmosphere's source comments point to: the reasons, sources and measurements behind its classes. The doc
+comments keep what an app needs; the rest is here.
+
+### Aerial perspective and the depth buffer
+
+`AerialPerspectiveNode` reads the scene camera given to it, never the renderer's: inside a post-processing pass the
+renderer draws a full-screen quad with its own camera. It works with standard, reversed and logarithmic depth buffers.
+Use a reversed one: a standard float depth buffer with a far plane at 1e8 m resolves distances from orbit only in steps
+of hundreds of kilometres, and the haze bands.
+
+Geometry over the sky (`AerialPerspectiveNode.overSky`): geometry that writes no depth (transparent faces, screen
+labels) leaves premultiplied colour over the cleared background (alpha 0), with its coverage in alpha: it goes over the
+sky, not under it. So do the multisampled edges of opaque geometry, such as the planet's limb: hazed as far away as the
+nearest neighbouring geometry, they blend into the haze beside them. A scene background colour (alpha 1) covers the
+sky.
+
+### Aerial perspective volume
+
+`AerialPerspectiveVolume` follows Hillaire 2020, "A Scalable and Production Ready Sky and Atmosphere Rendering
+Technique", §5.4: 32 × 32 cells across the screen, each with 32 depth slices spaced quadratically out to
+`AERIAL_PERSPECTIVE_VOLUME_RANGE_KILOMETERS`, holding the light scattered in and the transmittance. Filling it costs
+32 768 evaluations of the model, where the full-screen pass would make one per pixel; each pixel then reads four filtered
+taps instead of the model's lookups and coordinate maths.
+
+The slices are laid side by side in one 2D texture per quantity (1024 × 32, half floats), filled in one draw with two
+outputs, so WebGL2 and WebGPU fill and read it the same way. It is refilled once per frame for the camera (`update`),
+from `AtmosphereContext.getAerialPerspective`, so the model, the ellipsoid mapping and the sun are the same as the exact
+path's. Only perspective cameras.
+
+### Ellipsoid mapping
+
+`correctPositionForEllipsoid` moves an Earth-centred position radially so that its distance from the centre minus
+`bottomRadiusMeters` equals its height above the ellipsoid: the Bruneton model's planet is a sphere, the world's is an
+ellipsoid. Exact on the ground, at every latitude and from any camera altitude; above the ground the radial height
+differs slightly from the geodetic height (at 45°: 6 cm at 10 km, 2 m at 400 km, 27 m at 20 000 km, far above the
+atmosphere where it no longer matters). The mapping also tilts the local vertical from the ellipsoid normal to the
+radial direction (up to 0.19°); directions must be rotated to match (`getEllipsoidToAtmosphereRotation`).
+
+### Atmosphere light node
+
+Why `AtmosphereLight` is a light node rather than a `DirectionalLight` whose colour the CPU updates: a CPU colour would
+be one value for the whole view, and the sky irradiance would need a light probe re-fitted every frame. A light node
+reads the lookup textures where each fragment is (so mountains are brighter than valleys at sunset) and works with any
+node material that uses the standard lighting model (`MeshStandardNodeMaterial`, `MeshPhysicalNodeMaterial`, ...), so
+terrain tiles need no custom material. three r187 binds light classes to node classes with `Light.registerNode()` (the
+renderer-wide `renderer.library.addLight()` is deprecated).
+
+The sky reflection (`AtmosphereLightNode.skyReflection`) feeds the lighting model's indirect specular term, which
+applies the Fresnel and roughness weighting, as for an environment map. A matte surface sees the whole sky: the
+irradiance spread over the hemisphere (divided by π). A glossy one sees the sky along its mirror direction: water turns
+orange at sunset and pale towards the horizon. The sun's disc is left out: the light's direct term draws its glint
+(dimmed by the sun shadows, which are the clouds on the same path, from the fragment towards the sun). What stands in
+the sky (`earth.skyLayers`: clouds) shows in the mirror direction over the atmosphere's sky (`skyThroughLayers`, from the
+atmosphere's sky layer map), so a sea under broken cloud mirrors the clouds rather than a clear blue.
+
+### Air density profiles
+
+`AtmosphereParameters` gives spectral quantities at three wavelengths (red, green, blue). Its defaults describe Earth,
+following Bruneton's reference implementation, except that air molecules follow the International Standard Atmosphere
+(as @aeronautic/core's air does). The profiles: the International Standard Atmosphere (or an exponential) for air
+molecules (Rayleigh), exponential for aerosols (Mie), and a tent centred on `ozoneCenterAltitudeMeters` for ozone,
+which absorbs and does not scatter. `AtmosphereParameters.fromVisibility` sets the haze from a visibility,
+`AtmosphereParameters.fromAerosol` from a measured kind of haze (urban, maritime, desert...).
+
+### Multiple scattering
+
+`multipleScattering: 'approximated'` is Hillaire's table (2020, section 5.5), built in a small pass and folded into the
+single-scattering pass, as Unreal's sky and takram's WebGPU atmosphere do. Each texel holds the light scattered more
+than once arriving at a point, per unit of scattering coefficient and of sunlight, from all orders at once. The second
+order is gathered over 64 directions (single scattering and the sunlit ground, each scattered isotropically), and the
+higher orders follow as a geometric series, `L₂ / (1 − f)` with `f` the share of isotropic light the air around
+scatters back (the same for every order, and the ground reflecting the sun but not the sky: a close approximation).
+
+Each step along a direction takes the light scattered over its whole length, `(σs / σt)(T_start − T_end)` with the
+coefficients at its middle (Hillaire's own integration), not a sample times the step: the steps are tens of kilometres
+along low directions, much longer than a thick haze's height, where a sample per step counted many times the light there
+is (`f` over 1 at a visibility of 10 km, and a white sky).
+
+Measured against `'iterated'` (Bruneton's orders one by one): the first generation of the iterated sky is three to six
+times slower (on a desktop GPU 8 to 9 s against 2 to 3 s at the default budget). The approximated sky's luminance is
++0.5% at noon and +0.7% at sunset on average (1.6% and 3.2% at the 95th percentile), and about a fifth brighter in deep
+twilight (sun 5° below the horizon), where the sky is some fifty times dimmer. The skylight on the ground is slightly
+bluer: its blue +5 to 7% by day (luminance +1 to 4%), which tints distant haze by a few levels.
+
+### Generation pacing
+
+`AtmosphereTextures` sizes each frame's batch of passes from the measured GPU time of the previous ones, minus the
+waiter's own latency (a promise or a poll). On a fast GPU a batch can finish within that latency, leaving nothing
+measurable once it is subtracted. The whole wait is still an upper bound of its GPU time: using it lets batches keep
+growing instead of staying at one unit per frame for hundreds of frames. That bound only ever seeds or lowers the
+estimate: raising it from a tiny batch (a copy) would shrink the next batches for no reason.
+
+### Haze optics
+
+The optics of the air are shared with flight effects. @aeronautic/core describes haze by the day's visibility
+(Koschmieder), with Ångström's spectral law, a single scattering albedo and a Henyey-Greenstein asymmetry; `air.ts`
+uses the same constants, so a scene built with `AtmosphereParameters.fromVisibility` and an effect built from the same
+visibility see one haze.
+
+The kinds of haze (`fromAerosol`) follow the OPAC aerosol climatology (Hess, Koepke and Schult 1998, 80% relative
+humidity): the single scattering albedo and mean scattering cosine at 550 nm as tabulated there, and the Ångström
+exponent as the mean of OPAC's two bands (350 to 500 nm and 500 to 800 nm), which the model's 440 to 680 nm channels
+span. The typical visibilities and the scale heights are tuned values, not OPAC's: OPAC layers its profiles (a mixing
+layer, then a free troposphere), which the model's single exponential cannot follow.
+
+### Ephemeris
+
+A low-precision solar ephemeris, accurate to about 0.01° between 1950 and 2050:
+
+- Sun position: Astronomical Almanac, "Low precision formulas for the Sun" (section C).
+- Earth rotation: Greenwich mean sidereal time, IAU 1982 (Meeus, Astronomical Algorithms, eq. 12.4).
+- Moon position: Astronomical Almanac, "Low precision formulas for the Moon" (section D), about 0.3° in longitude, 0.2°
+  in latitude and 0.2 % in distance.
+
+Nutation, polar motion and the difference between UT1, UTC and TT are ignored: each is below 0.005°.
+
+### Airglow
+
+`NightSky.getAirglowRadiance` is the zenith brightness times the length of the ray inside the emitting shell over the
+shell's thickness, so it brightens towards the horizon (the van Rhijn effect) and, seen from above the layer, glows as a
+thin band along the limb; the part of the shell behind the planet is left out. From under the layer it is dimmed as
+Krisciunas & Schaefer (1991) model it, `10^(-0.4 k (X - 1))` with X the van Rhijn factor (the scattered airglow fills in
+what the air takes, so the horizon stays about three times the zenith); from above, by the air along the ray
+(`transmittance`). It fades out where the ray's lowest point is sunlit (sun above 12° below the horizon there), as the
+day's sky swamps it. It is not drawn over geometry, where it would add about six zeniths' worth along the night side's
+limb.
+
+### Sun shadow map
+
+`SunShadowMap` looks along the sun: each texel is one sun ray, and holds the light that reaches the ground through every
+registered shadow along it (`SunShadowDefinition.transmittance`, evaluated under the ground on that ray, below every
+caster). Any point of the ray below the casters is shadowed alike, so terrain, sea, buildings and models share it; points
+above every caster's `topAltitudeMeters` are in the sun. Two cascades side by side: a near one, three times the camera's
+altitude across (8 km at least, in powers of two), and a far one sixteen times wider or to the camera's horizon (the
+whole globe from orbit). Beyond, no shadow. A shadow registered or removed changes no shader but the map's own pass,
+compiled in the background while the map keeps its last content. It is redrawn every frame while shadows are registered,
+so they move with the wind and the sun.
+
+### Sky layer map
+
+`SkyLayerMap` is a hemi-octahedral map of the upper hemisphere in the frame of the ground point (up its vertical),
+without a seam. Each texel holds the layers' premultiplied light (rgb) and transmittance (a) along its direction, from
+that point. A reflection elsewhere reads it where its mirror ray meets the lowest layer's height
+(`SkyLayerDefinition.altitudeMeters`), seen from the ground point, so the clouds mirror where they stand; without a
+height, along its own direction. Rays that look below the point's horizon read the horizon. A layer registered or
+removed changes no shader but the map's own pass, compiled in the background while the map keeps its last content.
+
 ## Atmosphere and @aeronautic effects
 
 @aeronautic's effects (afterburner today; contrails and wing vapour later) render inside the atmosphere with one
@@ -1617,6 +1766,37 @@ nothing about phones. Measuring it on a Pixel and an iPhone is the first on-devi
   totals, for on-device profiling.
 - It overrides a private 3d-tiles-renderer class instance (`TiledRegionImageSource`), isolated in
   `composeRegionsOnGpu.ts`: pin the version, and ask upstream for an extension point.
+
+Why render-to-texture (`ImageryCompositor`), and not sampling the source tiles in the terrain shader:
+
+- The terrain fragment shader keeps one texture sample per imagery layer. Sampling the source tiles directly would need
+  a loop over every covering source tile, per-tile UV rectangles in uniforms, and a texture array or atlas with its own
+  slot allocator. That costs fragment time on every frame (phones are fill-rate bound) and many mobile GPUs only expose
+  16 samplers per stage.
+- Composition happens once per terrain tile and layer: a 256 × 256 pass with one quad per covering source tile (usually
+  1 to 4). The GPU cost is negligible; the main-thread cost is one `renderer.render` call.
+- It is a plain raster pass, so it runs the same on WebGPU and on the WebGL2 fallback.
+- No reprojection is needed per pixel: 3DTilesRenderer computes each terrain vertex's layer UV in the overlay's
+  normalised projected space (Web Mercator for EPSG:3857), so in that space the composite is an axis-aligned blit.
+  Placement is identical to the CPU canvas it replaces.
+- Source-tile GPU memory: a source tile's GPU copy is only needed while a queued composition (or a terrain tile that
+  shows that source tile as is) uses it. The compositor reference-counts those uses and disposes the GPU copy when the
+  count reaches zero, so source tiles do not sit uncounted next to the LRU-counted composites. `Texture.dispose()` frees
+  only the GPU copy: the decoded ImageBitmap stays with the image source (three never closes it), and a later use
+  uploads it again.
+- Orientation: three r187 samples ImageBitmap textures (decoded with `imageOrientation: 'flipY'`) and render targets
+  with v = 0 at the top of the image on both backends. Quads are drawn with north up, so the composite keeps that
+  convention, the same as a single source tile; the terrain shader flips v for both.
+- Queues keep latency low: 3DTilesRenderer locks (and so queues) a terrain tile's imagery as soon as the tile starts
+  downloading, in network order, but only waits for it later, in its own priority order. `prioritize` moves a
+  composition that is being waited for ahead of the ones that are only preloads. Recompositions (content that changed
+  under a texture already shown) go between the two: a stale texture is better than a hole, and a preload that becomes
+  visible is prioritised then.
+- Lifetime in `composeRegionsOnGpu`: the region cache (upstream `DataCache`) aborts an entry's signal whenever it drops
+  the entry, before calling `disposeItem`, whether the entry is queued, has just resolved, or is stored. So the abort
+  listener is the one place that frees what an entry holds. Removing it on success would leak the target when the entry
+  is dropped between the promise resolving and the cache storing the result (the cache then calls `disposeItem(null)`).
+  `disposeItem` only unlocks the source tiles.
 
 ### Results now
 

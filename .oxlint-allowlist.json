@@ -10,12 +10,6 @@
         "apps/playground/tests/assert-results.mjs",
         "apps/playground/tests/coverage.mjs",
         "apps/playground/tests/run.mjs",
-        "packages/react-three-earth/src/atmosphere/AtmosphereTextureFile.ts",
-        "packages/react-three-earth/src/atmosphere/AtmosphereTextures.ts",
-        "packages/react-three-earth/src/tiles/ImageOverlayPlugin.ts",
-        "packages/react-three-earth/src/tiles/dem/demSurface.ts",
-        "packages/react-three-earth/src/tiles/terrainHeights.ts",
-        "packages/react-three-earth/src/tiles/terrainMaterialSlots.ts",
         "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts"
       ],
       "rules": {
@@ -40,19 +34,6 @@
         "apps/playground/tests/coverage.mjs",
         "apps/playground/tests/run.mjs",
         "apps/playground/tests/selection.mjs",
-        "packages/react-three-earth/src/atmosphere/AerialPerspectiveNode.ts",
-        "packages/react-three-earth/src/atmosphere/AtmosphereIlluminance.ts",
-        "packages/react-three-earth/src/atmosphere/AtmosphereModel.ts",
-        "packages/react-three-earth/src/atmosphere/AtmosphereTextures.ts",
-        "packages/react-three-earth/src/atmosphere/StandInSky.ts",
-        "packages/react-three-earth/src/atmosphere/SunShadowMap.ts",
-        "packages/react-three-earth/src/tiles/FlatMapPlugin.ts",
-        "packages/react-three-earth/src/tiles/RasterDemTerrainPlugin.ts",
-        "packages/react-three-earth/src/tiles/dem/demSurface.ts",
-        "packages/react-three-earth/src/tiles/imagery/GeoreferencedImageOverlay.ts",
-        "packages/react-three-earth/src/tiles/terrainHeights.ts",
-        "packages/react-three-earth/src/tiles/wrapFadeNodeMaterial.ts",
-        "packages/react-three-earth/src/tiles/wrapOverlaysNodeMaterial.ts",
         "scripts/lint-allowlist.mjs",
         "tools/oxlint-earthkit/check-allowlist.mjs"
       ],
@@ -63,7 +44,6 @@
     {
       "files": [
         "apps/playground/tests/run.mjs",
-        "packages/react-three-earth/src/tiles/dem/demSurface.ts",
         "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts",
         "scripts/lint-allowlist.mjs"
       ],
@@ -88,14 +68,6 @@
         "apps/playground/src/styleLayers/sdfGlowWorker.js",
         "apps/playground/tests/run.mjs",
         "apps/playground/tests/selection.mjs",
-        "packages/react-three-earth/src/atmosphere/AerialPerspectiveNode.ts",
-        "packages/react-three-earth/src/atmosphere/AtmosphereTextures.ts",
-        "packages/react-three-earth/src/atmosphere/HeightFog.ts",
-        "packages/react-three-earth/src/atmosphere/StandInSky.ts",
-        "packages/react-three-earth/src/atmosphere/precompute.ts",
-        "packages/react-three-earth/src/tiles/FlatMapPlugin.ts",
-        "packages/react-three-earth/src/tiles/dem/demSurface.ts",
-        "packages/react-three-earth/src/tiles/imagery/composeRegionsOnGpu.ts",
         "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts"
       ],
       "rules": {
@@ -106,21 +78,6 @@
       "files": [
         "apps/playground/fixtures/vectorTiles.ts",
         "apps/playground/src/heatmap/HeatmapExample.tsx",
-        "packages/react-three-earth/src/atmosphere/AerialPerspectiveNode.ts",
-        "packages/react-three-earth/src/atmosphere/AtmosphereLight.ts",
-        "packages/react-three-earth/src/atmosphere/AtmosphereModel.ts",
-        "packages/react-three-earth/src/atmosphere/AtmosphereTextures.ts",
-        "packages/react-three-earth/src/atmosphere/NightSky.ts",
-        "packages/react-three-earth/src/atmosphere/SkyLayerMap.ts",
-        "packages/react-three-earth/src/atmosphere/StandInSky.ts",
-        "packages/react-three-earth/src/atmosphere/SunShadowMap.ts",
-        "packages/react-three-earth/src/atmosphere/precompute.ts",
-        "packages/react-three-earth/src/tiles/EarthTilesRenderer.ts",
-        "packages/react-three-earth/src/tiles/FlatMapPlugin.ts",
-        "packages/react-three-earth/src/tiles/RasterDemTerrainPlugin.ts",
-        "packages/react-three-earth/src/tiles/dem/demSurface.ts",
-        "packages/react-three-earth/src/tiles/terrainHeights.ts",
-        "packages/react-three-earth/src/tiles/terrainSurface.ts",
         "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts"
       ],
       "rules": {
@@ -131,10 +88,7 @@
       "files": [
         "apps/playground/src/AtmosphereTest.tsx",
         "apps/playground/tests/atmosphere-cost.mjs",
-        "apps/playground/tests/run.mjs",
-        "packages/react-three-earth/src/atmosphere/AtmosphereTextureCache.ts",
-        "packages/react-three-earth/src/atmosphere/AtmosphereTextures.ts",
-        "packages/react-three-earth/src/atmosphere/GpuIdleWaiter.ts"
+        "apps/playground/tests/run.mjs"
       ],
       "rules": {
         "no-promise-executor-return": "off"
@@ -143,8 +97,7 @@
     {
       "files": [
         "apps/playground/tests/coverage.mjs",
-        "apps/playground/tests/run.mjs",
-        "packages/react-three-earth/src/atmosphere/AtmosphereTextureFile.ts"
+        "apps/playground/tests/run.mjs"
       ],
       "rules": {
         "require-await": "off"
@@ -160,12 +113,6 @@
         "apps/playground/tests/coverage.mjs",
         "apps/playground/tests/run.mjs",
         "apps/playground/tests/selection.mjs",
-        "packages/react-three-earth/src/atmosphere/AtmosphereTextures.ts",
-        "packages/react-three-earth/src/atmosphere/StandInSky.ts",
-        "packages/react-three-earth/src/tiles/EarthTilesRenderer.ts",
-        "packages/react-three-earth/src/tiles/FlatMapPlugin.ts",
-        "packages/react-three-earth/src/tiles/ImageOverlayPlugin.ts",
-        "packages/react-three-earth/src/tiles/dem/demSurface.ts",
         "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts"
       ],
       "rules": {
@@ -183,29 +130,10 @@
     {
       "files": [
         "apps/playground/fixtures/quantizedMesh.ts",
-        "apps/playground/tests/run.mjs",
-        "packages/react-three-earth/src/tiles/RasterDemTerrainPlugin.ts"
+        "apps/playground/tests/run.mjs"
       ],
       "rules": {
         "sort-vars": "off"
-      }
-    },
-    {
-      "files": [
-        "packages/react-three-earth/src/tiles/FadeMaterialManager.ts",
-        "packages/react-three-earth/src/tiles/wrapFadeNodeMaterial.ts",
-        "packages/react-three-earth/src/tiles/wrapOverlaysNodeMaterial.ts"
-      ],
-      "rules": {
-        "typescript/ban-ts-comment": "off"
-      }
-    },
-    {
-      "files": [
-        "packages/react-three-earth/src/atmosphere/AtmosphereParameters.ts"
-      ],
-      "rules": {
-        "typescript/ban-types": "off"
       }
     },
     {
@@ -226,20 +154,6 @@
     },
     {
       "files": [
-        "packages/react-three-earth/src/tiles/FadeMaterialManager.ts",
-        "packages/react-three-earth/src/tiles/FlatMapPlugin.ts",
-        "packages/react-three-earth/src/tiles/ImageOverlayPlugin.ts",
-        "packages/react-three-earth/src/tiles/imagery/GeoreferencedImageOverlay.ts",
-        "packages/react-three-earth/src/tiles/imagery/XYZImageryOverlay.ts",
-        "packages/react-three-earth/src/tiles/wrapFadeNodeMaterial.ts",
-        "packages/react-three-earth/src/tiles/wrapOverlaysNodeMaterial.ts"
-      ],
-      "rules": {
-        "typescript/no-unsafe-argument": "off"
-      }
-    },
-    {
-      "files": [
         "apps/playground/src/AfterburnerDemo.tsx",
         "apps/playground/src/MapDemo.tsx",
         "apps/playground/src/examples/CompareExample.tsx",
@@ -248,58 +162,10 @@
         "apps/playground/src/examples/SeaParts.tsx",
         "apps/playground/src/examples/TerrainExample.tsx",
         "apps/playground/src/examples/WeatherExample.tsx",
-        "apps/playground/src/examples/data.ts",
-        "packages/react-three-earth/src/tiles/FadeMaterialManager.ts",
-        "packages/react-three-earth/src/tiles/FlatMapPlugin.ts",
-        "packages/react-three-earth/src/tiles/wrapFadeNodeMaterial.ts",
-        "packages/react-three-earth/src/tiles/wrapOverlaysNodeMaterial.ts"
+        "apps/playground/src/examples/data.ts"
       ],
       "rules": {
         "typescript/no-unsafe-assignment": "off"
-      }
-    },
-    {
-      "files": [
-        "packages/react-three-earth/src/tiles/FadeMaterialManager.ts",
-        "packages/react-three-earth/src/tiles/wrapFadeNodeMaterial.ts",
-        "packages/react-three-earth/src/tiles/wrapOverlaysNodeMaterial.ts"
-      ],
-      "rules": {
-        "typescript/no-unsafe-call": "off"
-      }
-    },
-    {
-      "files": [
-        "packages/react-three-earth/src/atmosphere/AtmosphereParameters.ts"
-      ],
-      "rules": {
-        "typescript/no-unsafe-function-type": "off"
-      }
-    },
-    {
-      "files": [
-        "packages/react-three-earth/src/tiles/wrapFadeNodeMaterial.ts",
-        "packages/react-three-earth/src/tiles/wrapOverlaysNodeMaterial.ts"
-      ],
-      "rules": {
-        "typescript/no-unsafe-member-access": "off"
-      }
-    },
-    {
-      "files": [
-        "packages/react-three-earth/src/tiles/wrapFadeNodeMaterial.ts"
-      ],
-      "rules": {
-        "typescript/no-unsafe-return": "off"
-      }
-    },
-    {
-      "files": [
-        "packages/react-three-earth/src/atmosphere/AtmosphereTextureCache.ts",
-        "packages/react-three-earth/src/tiles/imagery/ImageryCompositor.ts"
-      ],
-      "rules": {
-        "typescript/prefer-promise-reject-errors": "off"
       }
     },
     {
@@ -317,8 +183,7 @@
         "apps/playground/fixtures/vitePlugin.ts",
         "apps/playground/src/examples/ExampleSidebar.tsx",
         "apps/playground/src/examples/TimeOfDay.tsx",
-        "apps/playground/src/examples/controls.tsx",
-        "packages/react-three-earth/src/atmosphere/NightSky.ts"
+        "apps/playground/src/examples/controls.tsx"
       ],
       "rules": {
         "typescript/strict-boolean-expressions": "off"
@@ -328,8 +193,7 @@
       "files": [
         "apps/playground/fixtures/quantizedMesh.ts",
         "apps/playground/tests/assert-results.mjs",
-        "apps/playground/tests/run.mjs",
-        "packages/react-three-earth/src/atmosphere/AtmosphereTextureCache.ts"
+        "apps/playground/tests/run.mjs"
       ],
       "rules": {
         "unicorn/no-array-callback-reference": "off"
@@ -353,27 +217,10 @@
     },
     {
       "files": [
-        "apps/playground/tests/run.mjs",
-        "packages/react-three-earth/src/atmosphere/ephemeris.ts"
+        "apps/playground/tests/run.mjs"
       ],
       "rules": {
         "unicorn/no-object-as-default-parameter": "off"
-      }
-    },
-    {
-      "files": [
-        "packages/react-three-earth/src/tiles/imagery/GeoreferencedImageOverlay.ts"
-      ],
-      "rules": {
-        "unicorn/no-this-assignment": "off"
-      }
-    },
-    {
-      "files": [
-        "packages/react-three-earth/src/tiles/imagery/ImageryCompositor.ts"
-      ],
-      "rules": {
-        "unicorn/no-useless-undefined": "off"
       }
     },
     {

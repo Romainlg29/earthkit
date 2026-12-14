@@ -33,7 +33,7 @@ export interface AtmosphereTextureSizes {
 
 /** The writable data fields of `AtmosphereParameters`, all optional: what `AtmosphereParameters.create` takes. */
 export type AtmosphereParametersOverrides = Partial<{
-  [Key in keyof AtmosphereParameters as AtmosphereParameters[Key] extends Function ? never : Key]: AtmosphereParameters[Key]
+  [Key in keyof AtmosphereParameters as AtmosphereParameters[Key] extends (...parameters: never[]) => unknown ? never : Key]: AtmosphereParameters[Key]
 }>
 
 /**
@@ -46,19 +46,12 @@ export type MultipleScatteringMethod = 'iterated' | 'approximated'
 export type RayleighDensityProfile = 'standardAtmosphere' | 'exponential'
 
 /**
- * The physical description of a planet's atmosphere, in SI units, for the Bruneton 2017 precomputed
- * scattering model. Spectral quantities are given at three wavelengths (red, green, blue; see
- * `wavelengthsNanometers`). The defaults describe Earth, following Bruneton's reference implementation,
- * except that air molecules follow the International Standard Atmosphere (as @aeronautic/core's air does).
- *
- * Density profiles: the International Standard Atmosphere (or an exponential) for air molecules (Rayleigh),
- * exponential for aerosols (Mie), and a tent centred on `ozoneCenterAltitudeMeters` for ozone, which
- * absorbs and does not scatter. `AtmosphereParameters.fromVisibility` sets the haze from a visibility,
- * `AtmosphereParameters.fromAerosol` from a measured kind of haze (urban, maritime, desert...).
- *
- * Create with `new AtmosphereParameters()` and assign fields, or `AtmosphereParameters.create({ ... })`.
- * Parameters are compiled into the shaders, except the haze (`HAZE_PARAMETERS`), which `Atmosphere.setParameters` changes
- * live. An `Atmosphere` keeps its own copy: changing these fields afterwards does nothing.
+ * The physical description of a planet's atmosphere, in SI units, for the Bruneton 2017 precomputed scattering model,
+ * with spectral quantities at three wavelengths (`wavelengthsNanometers`). The defaults describe Earth (air molecules
+ * follow the International Standard Atmosphere). `fromVisibility` and `fromAerosol` set the haze. Create with
+ * `new AtmosphereParameters()` and assign fields, or `AtmosphereParameters.create({ ... })`. Parameters are compiled into
+ * the shaders, except the haze (`HAZE_PARAMETERS`), which `Atmosphere.setParameters` changes live. An `Atmosphere` keeps
+ * its own copy: changing these fields afterwards does nothing. Density profiles: docs/spike/SPIKE.md, "Air density profiles".
  *
  * @example
  * ```ts
@@ -202,13 +195,10 @@ export class AtmosphereParameters {
 
   /**
    * How the light scattered more than once is precomputed. `'approximated'` (the default): Hillaire's (2020) table of
-   * all the orders at once, built in a small pass and folded into the single-scattering pass, as Unreal's sky and takram's
-   * WebGPU atmosphere do. `'iterated'`: Bruneton's orders one by one, up to `scatteringOrders`, the reference sky, which
-   * makes the first generation three to six times slower (on a desktop GPU 8 to 9 s against 2 to 3 s at the default
-   * budget; the IndexedDB cache makes later loads fast either way). Measured against the
-   * iterated sky: luminance +0.5% at noon and +0.7% at sunset on average (1.6% and 3.2% at the 95th percentile), and about
-   * a fifth brighter in deep twilight (sun 5° below the horizon), where the sky is some fifty times dimmer. The skylight on the
-   * ground is slightly bluer: its blue +5 to 7% by day (luminance +1 to 4%), which tints distant haze by a few levels. `scatteringOrders` and the angular samples are only used by `'iterated'`.
+   * all the orders at once, as Unreal's sky does; within 1% of the reference by day. `'iterated'`: Bruneton's orders one
+   * by one, up to `scatteringOrders`, the reference sky, which makes the first generation three to six times slower (the
+   * IndexedDB cache makes later loads fast either way). `scatteringOrders` and the angular samples are only used by
+   * `'iterated'`. Measurements: docs/spike/SPIKE.md, "Multiple scattering".
    */
   multipleScattering: MultipleScatteringMethod = 'approximated'
 

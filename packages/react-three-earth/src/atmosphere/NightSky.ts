@@ -162,6 +162,36 @@ export const getMoonlightShare = (phaseAngleRadians: number, moonDistanceKilomet
   return MOON_GEOMETRIC_ALBEDO * (MOON_RADIUS_KILOMETERS / moonDistanceKilometers) ** 2 * Math.max(phase, 0)
 }
 
+/** The view ray `NightSky.getMoonRadiance` shades, ECEF. */
+export interface MoonRay {
+  /** The camera's ECEF position in kilometres. */
+  cameraPositionKilometers: Node<'vec3'>
+  /** Unit view direction, ECEF axes. */
+  worldDirection: Node<'vec3'>
+  /** Unit vector towards the sun, ECEF. */
+  sunDirection: Node<'vec3'>
+  /** The sun's irradiance above the atmosphere, in scaled luminance units. */
+  sunIrradiance: Node<'vec3'>
+  /** The angle a pixel covers, for a one-pixel soft edge. */
+  pixelAngleRadians: Node<'float'>
+}
+
+/** The view ray `NightSky.getAirglowRadiance` shades, in the model's frame (`toAtmosphereFrame`). */
+export interface AirglowRay {
+  /** The camera, in the model's frame, in kilometres. */
+  position: Node<'vec3'>
+  /** Unit view direction, in the model's frame. */
+  direction: Node<'vec3'>
+  /** The planet's radius in the model. */
+  bottomRadiusKilometers: number
+  /** The sun's irradiance above the atmosphere, in scaled luminance units. */
+  sunIrradiance: Node<'vec3'>
+  /** Unit vector towards the sun, in the model's frame. */
+  sunDirection: Node<'vec3'>
+  /** The air's transmittance along the ray, to the top of the atmosphere. */
+  transmittance: Node<'vec3'>
+}
+
 /**
  * The length of a ray inside the airglow's emitting shell, kilometres, on the CPU (`NightSky.getAirglowRadiance` takes
  * the same in shaders): 10 km straight up from the ground, about 60 km towards the horizon, and up to about 700 km
@@ -258,9 +288,12 @@ export class NightSky {
     this.starMapScale = uniform(0).onRenderUpdate(() => {
       const image = this.starMap?.image as { width?: number; height?: number } | null | undefined
 
-      if (!image?.width || !image.height) return 0
+      const width = image?.width ?? 0
+      const height = image?.height ?? 0
 
-      const texelSolidAngle = (2 * Math.PI * Math.PI) / (image.width * image.height)
+      if (!(width > 0 && height > 0)) return 0
+
+      const texelSolidAngle = (2 * Math.PI * Math.PI) / (width * height)
 
       return (10 ** (0.4 * SUN_MAGNITUDE) * STAR_DARK_ADAPTATION_GAIN) / texelSolidAngle
     })
@@ -268,6 +301,8 @@ export class NightSky {
 
   /**
    * Places the Moon and turns the stars for a date, with the sun's direction (ECEF) for the Moon's phase. Cheap.
+   *
+   * @hot
    */
   update(date: Date, sunDirection?: Vector3): void {
     const moon = getMoonPositionECEF(date, this.moonPosition.value)
@@ -302,6 +337,7 @@ export class NightSky {
    *
    * @param observerPositionMeters ECEF position of the observer (the camera).
    * @param sunDirection Unit vector towards the sun, ECEF.
+   * @hot
    */
   updateAdaptation(observerPositionMeters: Vector3, sunDirection: Vector3): void {
     const length = observerPositionMeters.length()
@@ -317,19 +353,10 @@ export class NightSky {
    * The Moon's radiance along a view ray (scaled luminance, before the atmosphere), 0 off its disk, and how much of the
    * pixel its disk covers (it hides the sun and the stars behind it).
    *
-   * @param cameraPositionKilometers The camera's ECEF position in kilometres.
-   * @param worldDirection Unit view direction, ECEF axes.
-   * @param sunDirection Unit vector towards the sun, ECEF.
-   * @param sunIrradiance The sun's irradiance above the atmosphere, in scaled luminance units.
-   * @param pixelAngleRadians The angle a pixel covers, for a one-pixel soft edge.
+   * @param ray The camera and view ray (ECEF), the sun, and the pixel's angle (`MoonRay`).
    */
-  getMoonRadiance(
-    cameraPositionKilometers: Node<'vec3'>,
-    worldDirection: Node<'vec3'>,
-    sunDirection: Node<'vec3'>,
-    sunIrradiance: Node<'vec3'>,
-    pixelAngleRadians: Node<'float'>,
-  ): { radiance: Node<'vec3'>; coverage: Node<'float'> } {
+  getMoonRadiance(ray: MoonRay): { radiance: Node<'vec3'>; coverage: Node<'float'> } {
+    const { cameraPositionKilometers, worldDirection, sunDirection, sunIrradiance, pixelAngleRadians } = ray
     const toMoon = this.moonPosition.sub(cameraPositionKilometers).toConst()
     const distance = toMoon.length().toConst()
     const moonDirection = toMoon.div(distance).toConst()
@@ -383,30 +410,16 @@ export class NightSky {
   }
 
   /**
-   * The airglow's radiance along a view ray (scaled luminance, as seen: its extinction included). Its zenith brightness
-   * times the length of the ray inside the emitting shell over the shell's thickness, so it brightens towards the
-   * horizon (the van Rhijn effect) and, seen from above the layer, glows as a thin band along the limb; the part of the
-   * shell behind the planet is left out. From under the layer it is dimmed as Krisciunas & Schaefer (1991) model it,
-   * `10^(-0.4 k (X - 1))` with X the van Rhijn factor (the scattered airglow fills in what the air takes, so the horizon
-   * stays about three times the zenith); from above, by the air along the ray (`transmittance`). It fades out where the
-   * ray's lowest point is sunlit (sun above 12° below the horizon there), as the day's sky swamps it. Not drawn over
-   * geometry, where it would add about six zeniths' worth along the night side's limb.
+   * The airglow's radiance along a view ray (scaled luminance, its extinction included): its zenith brightness times the
+   * ray's length inside the emitting shell over the shell's thickness, so it brightens towards the horizon and glows as a
+   * thin band along the limb from above. It fades out where the ray's lowest point is sunlit. Not drawn over geometry.
+   * The model: docs/spike/SPIKE.md, "Airglow".
    *
-   * @param position The camera, in the model's frame (`toAtmosphereFrame`), in kilometres.
-   * @param direction Unit view direction, in the model's frame.
-   * @param bottomRadiusKilometers The planet's radius in the model.
-   * @param sunIrradiance The sun's irradiance above the atmosphere, in scaled luminance units.
-   * @param sunDirection Unit vector towards the sun, in the model's frame.
-   * @param transmittance The air's transmittance along the ray, to the top of the atmosphere.
+   * @param ray The camera and view ray in the model's frame, the planet's radius, the sun and the air's transmittance (`AirglowRay`).
    */
-  getAirglowRadiance(
-    position: Node<'vec3'>,
-    direction: Node<'vec3'>,
-    bottomRadiusKilometers: number,
-    sunIrradiance: Node<'vec3'>,
-    sunDirection: Node<'vec3'>,
-    transmittance: Node<'vec3'>,
-  ): Node<'vec3'> {
+  getAirglowRadiance(ray: AirglowRay): Node<'vec3'> {
+    const { position, direction, bottomRadiusKilometers, sunIrradiance, sunDirection, transmittance } = ray
+
     return Fn(() => {
       const radiance = vec3(0).toVar()
 

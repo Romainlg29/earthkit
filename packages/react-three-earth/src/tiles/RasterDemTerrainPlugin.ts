@@ -46,6 +46,12 @@ interface DemTileInfo {
   cap: 'north' | 'south' | null
 }
 
+interface TileCoordinates {
+  x: number
+  y: number
+  z: number
+}
+
 interface DemTile {
   refine: 'REPLACE'
   geometricError: number
@@ -56,13 +62,18 @@ interface DemTile {
   [CHILDREN_EXPANDED]?: true
 }
 
+/** A tile this plugin made, with what it knows of it. */
+type MadeDemTile = Tile & DemTile & { [DEM_TILE]: DemTileInfo }
+
+const isMadeDemTile = (tile: Tile & DemTile): tile is MadeDemTile => tile[DEM_TILE] !== undefined
+
 /** The parts of `TilesRenderer` the plugin uses. */
 interface TilesRendererLike {
   errorTarget: number
   rootURL: string
   fetchOptions: RequestInit
   ellipsoid: unknown
-  invokeOnePlugin<T>(callback: (plugin: { fetchData?: (url: string, options: RequestInit) => unknown }) => T): T
+  invokeOnePlugin<Result>(callback: (plugin: { fetchData?: (url: string, options: RequestInit) => unknown }) => Result): Result
   preprocessTileset(json: object, url: string, parent?: unknown): void
 }
 
@@ -94,13 +105,11 @@ export interface RasterDemTerrainPluginOptions {
 }
 
 /**
- * A 3DTilesRenderer plugin building terrain from raster-dem tiles (Terrarium, Mapbox Terrain-RGB): an implicit
- * Web Mercator quadtree whose tiles carry region bounding volumes and geometric errors like quantized-mesh terrain,
- * so tile selection, fades, imagery and the flat map work unchanged.
+ * A 3DTilesRenderer plugin building terrain from raster-dem tiles (Terrarium, Mapbox Terrain-RGB): an implicit Web
+ * Mercator quadtree with region volumes and geometric errors like quantized-mesh terrain's.
  *
  * - Each tile is a 65 × 65 grid with skirts, decoded and built in a worker (`DemMeshBuilder`).
- * - Tiles deeper than the data (`maximumZoom`) read a part of their ancestor's raster, until a grid cell spans a
- *   pixel; the ancestor's encoded bytes are kept for them, so they need no new request.
+ * - Tiles deeper than the data (`maximumZoom`) read a part of their ancestor's raster, kept, until a cell spans a pixel.
  * - Web Mercator stops at about ±85.05°: two caps, built from the zoom 0 raster, close the globe at the poles.
  *
  * @example
@@ -133,9 +142,9 @@ export class RasterDemTerrainPlugin {
   /** Levels drawn past the data's deepest zoom, known once a raster's size is: until a grid cell spans a pixel. */
   protected extraLevels: number | null = null
   /** Tiles that read their own URL, by URL: the ones whose parent can stand in when the server lacks them. */
-  protected readonly tileCoordinates = new Map<string, { x: number; y: number; z: number }>()
+  protected readonly tileCoordinates = new Map<string, TileCoordinates>()
   /** URLs the server lacks, and the ancestor whose raster stands in for each. */
-  protected readonly substitutes = new Map<string, { x: number; y: number; z: number }>()
+  protected readonly substitutes = new Map<string, TileCoordinates>()
   /** Zooms already warned about missing tiles. */
   protected readonly warnedMissingZooms = new Set<number>()
   /** The rasters at `seafloorMaximumZoom` deeper tiles fill their sea from, encoded, by URL (null: none could load). */
@@ -175,7 +184,7 @@ export class RasterDemTerrainPlugin {
       this.template = absolute(this.template, pageUrl())
     }
 
-    const level0 = this.createTile(0, 0, 0, null, INITIAL_MINIMUM_HEIGHT_METERS, INITIAL_MAXIMUM_HEIGHT_METERS)
+    const level0 = this.createTile({ x: 0, y: 0, z: 0 }, null, INITIAL_MINIMUM_HEIGHT_METERS, INITIAL_MAXIMUM_HEIGHT_METERS)
     const tileset = {
       asset: { version: '1.0' },
       geometricError: Infinity,
@@ -203,7 +212,7 @@ export class RasterDemTerrainPlugin {
 
     const substitute = this.substitutes.get(url)
 
-    if (substitute !== undefined) return this.fetchAncestor(url, substitute.x, substitute.y, substitute.z + 1, options)
+    if (substitute !== undefined) return this.fetchAncestor(url, { x: substitute.x, y: substitute.y, z: substitute.z + 1 }, options)
 
     const coordinates = this.tileCoordinates.get(url)
 
@@ -214,20 +223,20 @@ export class RasterDemTerrainPlugin {
 
       this.warnMissing(coordinates.z)
 
-      return this.fetchAncestor(url, coordinates.x, coordinates.y, coordinates.z, options, response)
+      return this.fetchAncestor(url, coordinates, options, response)
     })
   }
 
+  // oxlint-disable-next-line max-params -- 3DTilesRenderer calls the plugin hook parseToMesh with these five
   parseToMesh(buffer: ArrayBuffer, tile: Tile & DemTile, _extension: string, url: string, abortSignal: AbortSignal): Promise<Object3D | null> | undefined {
-    const info = tile[DEM_TILE]
-
     // Not a promise: other plugins get the tiles this one did not make.
-    if (info === undefined) return undefined
+    if (!isMadeDemTile(tile)) return undefined
 
-    return this.parseDemTile(buffer, tile, info, url, abortSignal)
+    return this.parseDemTile(buffer, tile, url, abortSignal)
   }
 
-  protected async parseDemTile(buffer: ArrayBuffer, tile: Tile & DemTile, info: DemTileInfo, url: string, abortSignal: AbortSignal): Promise<Object3D | null> {
+  protected async parseDemTile(buffer: ArrayBuffer, tile: MadeDemTile, url: string, abortSignal: AbortSignal): Promise<Object3D | null> {
+    const info = tile[DEM_TILE]
     const substitute = this.substitutes.get(url)
 
     if (substitute !== undefined && info.sourceZ === info.z) {
@@ -247,11 +256,10 @@ export class RasterDemTerrainPlugin {
     if (abortSignal.aborted) return null
 
     let surface: TerrainSurface
-    let rasterWidth: number
 
     try {
       // Transferred to the worker: the tile renderer does not read the buffer again, and `retainRaster` kept a copy.
-      ;({ surface, rasterWidth } = await this.builder.build(buffer, task, seafloorBytes))
+      surface = await this.builder.build(buffer, task, seafloorBytes)
     } catch (error) {
       if ((error as Error).name === 'AbortError' || abortSignal.aborted) return null
 
@@ -263,7 +271,7 @@ export class RasterDemTerrainPlugin {
 
     if (abortSignal.aborted) return null
 
-    this.extraLevels ??= Math.max(0, Math.round(Math.log2(rasterWidth / DEM_TILE_SEGMENTS)))
+    this.extraLevels ??= Math.max(0, Math.round(Math.log2(surface.rasterWidth / DEM_TILE_SEGMENTS)))
     const region = tile.boundingVolume.region
 
     region[4] = surface.minimumHeightMeters
@@ -384,15 +392,17 @@ export class RasterDemTerrainPlugin {
   /** The raster of the nearest ancestor (above zoom `z`) the server has, kept or fetched; `fallback` when none answers. */
   protected async fetchAncestor(
     url: string,
-    x: number,
-    y: number,
-    z: number,
+    { x, y, z }: TileCoordinates,
     options: RequestInit | undefined,
     fallback?: Response,
   ): Promise<Response | ArrayBuffer> {
     let response = fallback
+    let ancestorX = x
+    let ancestorY = y
 
-    for (let level = z - 1, ancestorX = x >> 1, ancestorY = y >> 1; level >= 0; level--, ancestorX >>= 1, ancestorY >>= 1) {
+    for (let level = z - 1; level >= 0; level--) {
+      ancestorX >>= 1
+      ancestorY >>= 1
       const ancestorUrl = this.tileUrl(ancestorX, ancestorY, level)
       const retained = this.takeRetained(ancestorUrl)
 
@@ -445,13 +455,18 @@ export class RasterDemTerrainPlugin {
     for (let dy = 0; dy < 2; dy++) {
       for (let dx = 0; dx < 2; dx++) {
         tile.children.push(
-          this.createTile(2 * info.x + dx, 2 * info.y + dy, info.z + 1, source, surface.minimumHeightMeters - margin, surface.maximumHeightMeters + margin),
+          this.createTile(
+            { x: 2 * info.x + dx, y: 2 * info.y + dy, z: info.z + 1 },
+            source,
+            surface.minimumHeightMeters - margin,
+            surface.maximumHeightMeters + margin,
+          ),
         )
       }
     }
   }
 
-  protected createTile(x: number, y: number, z: number, source: DemTileInfo | null, minimumHeightMeters: number, maximumHeightMeters: number): DemTile {
+  protected createTile({ x, y, z }: TileCoordinates, source: DemTileInfo | null, minimumHeightMeters: number, maximumHeightMeters: number): DemTile {
     const { west, south, east, north } = webMercatorTileBounds(x, y, z)
     const sourceX = source?.sourceX ?? x
     const sourceY = source?.sourceY ?? y
@@ -515,11 +530,19 @@ const createMesh = ({ positions, normals, uvs, indices, center, elevations }: Te
   return mesh
 }
 
-const pageUrl = (): string => {
-  return typeof location === 'undefined' ? 'http://localhost/' : location.href
+/** The page's address to resolve relative URLs against; none outside a page (absolute URLs only). */
+const pageUrl = (): string | undefined => {
+  return typeof location === 'undefined' ? undefined : location.href
 }
 
-/** Resolves a URL or template against a base, keeping `{z}`-style placeholders (`new URL` would percent-encode them). */
-const absolute = (url: string, base: string): string => {
+/**
+ * Resolves a URL or template against a base, keeping `{z}`-style placeholders (`new URL` would percent-encode them).
+ * Without a base (outside a page) a relative URL cannot be resolved: it throws, naming the fix.
+ */
+const absolute = (url: string, base: string | undefined): string => {
+  if (base === undefined && !URL.canParse(url)) {
+    throw new Error(`RasterDemSource: the URL ${url} is relative and there is no page to resolve it against; pass an absolute URL.`)
+  }
+
   return new URL(url.replaceAll('{', '__open__').replaceAll('}', '__close__'), base).href.replaceAll('__open__', '{').replaceAll('__close__', '}')
 }

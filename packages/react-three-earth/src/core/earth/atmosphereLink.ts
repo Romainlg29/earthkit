@@ -2,11 +2,14 @@ import { Vector3, type Camera } from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
 
 import type { AtmosphereParameters } from '../../atmosphere/AtmosphereParameters.js'
+import type { AtmosphereMapView } from '../../atmosphere/SunShadowMap.js'
 import type { SkyLayerRegistry } from '../../plugins/skyLayers.js'
 import type { SunShadowRegistry } from '../../plugins/sunShadows.js'
 import type { Atmosphere } from '../Atmosphere.js'
 
 const mapCameraScratch = /*#__PURE__*/ new Vector3()
+// Its sun direction is the atmosphere's own vector, set each frame.
+const mapViewScratch: AtmosphereMapView = { cameraPositionMeters: mapCameraScratch, sunDirection: /*#__PURE__*/ new Vector3(), altitudeKilometers: 0 }
 const mapAtmosphereScratch = /*#__PURE__*/ new Vector3()
 
 /**
@@ -68,6 +71,8 @@ export const drawAtmosphereMaps = (atmosphere: Atmosphere, camera: Camera, rende
   mapCameraScratch.setFromMatrixPosition(camera.matrixWorld)
   const altitudeKilometers = context.toAtmosphereFrameKilometers(mapCameraScratch, mapAtmosphereScratch).length() - context.model.bottomRadiusKilometers
 
-  context.sunShadowMap.update(renderer, camera, layers?.sunShadows ?? null, mapCameraScratch, context.sunDirection.value, altitudeKilometers)
-  context.skyLayerMap.update(renderer, camera, layers?.skyLayers ?? null, mapCameraScratch, altitudeKilometers)
+  mapViewScratch.sunDirection = context.sunDirection.value
+  mapViewScratch.altitudeKilometers = altitudeKilometers
+  context.sunShadowMap.update(renderer, camera, layers?.sunShadows ?? null, mapViewScratch)
+  context.skyLayerMap.update(renderer, camera, layers?.skyLayers ?? null, mapViewScratch)
 }

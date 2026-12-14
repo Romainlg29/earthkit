@@ -11,49 +11,17 @@
     "apps/playground/tests/assert-results.mjs": 1,
     "apps/playground/tests/atmosphere-cost.mjs": 1,
     "apps/playground/tests/run.mjs": 1,
-    "apps/playground/tests/selection.mjs": 1,
-    "packages/react-three-earth/src/atmosphere/AerialPerspectiveNode.ts": 2,
-    "packages/react-three-earth/src/atmosphere/AerialPerspectiveVolume.ts": 1,
-    "packages/react-three-earth/src/atmosphere/air.ts": 2,
-    "packages/react-three-earth/src/atmosphere/AtmosphereContext.ts": 2,
-    "packages/react-three-earth/src/atmosphere/AtmosphereIlluminance.ts": 1,
-    "packages/react-three-earth/src/atmosphere/AtmosphereLight.ts": 3,
-    "packages/react-three-earth/src/atmosphere/AtmosphereModel.ts": 1,
-    "packages/react-three-earth/src/atmosphere/AtmosphereParameters.ts": 2,
-    "packages/react-three-earth/src/atmosphere/AtmosphereTextures.ts": 3,
-    "packages/react-three-earth/src/atmosphere/ephemeris.ts": 1,
-    "packages/react-three-earth/src/atmosphere/HeightFog.ts": 2,
-    "packages/react-three-earth/src/atmosphere/NightSky.ts": 1,
-    "packages/react-three-earth/src/atmosphere/precompute.ts": 2,
-    "packages/react-three-earth/src/atmosphere/SkyLayerMap.ts": 1,
-    "packages/react-three-earth/src/atmosphere/SunShadowMap.ts": 1,
-    "packages/react-three-earth/src/tiles/EarthTilesRenderer.ts": 1,
-    "packages/react-three-earth/src/tiles/FlatMapPlugin.ts": 2,
-    "packages/react-three-earth/src/tiles/ImageOverlayPlugin.ts": 1,
-    "packages/react-three-earth/src/tiles/imagery/composeRegionsOnGpu.ts": 2,
-    "packages/react-three-earth/src/tiles/imagery/ImageryCompositor.ts": 2,
-    "packages/react-three-earth/src/tiles/RasterDemTerrainPlugin.ts": 1,
-    "packages/react-three-earth/src/tiles/terrainWaterMask.ts": 1,
-    "packages/react-three-earth/src/tiles/wrapOverlaysNodeMaterial.ts": 3
+    "apps/playground/tests/selection.mjs": 1
   },
   "no-abbreviations": {
     "apps/playground/fixtures/quantizedMesh.ts": 5,
     "apps/playground/tests/atmosphere.mjs": 1,
-    "apps/playground/tests/run.mjs": 2,
-    "packages/react-three-earth/src/tiles/terrainHeights.ts": 1
+    "apps/playground/tests/run.mjs": 2
   },
   "no-allocation-in-hot-code": {
     "apps/playground/src/AfterburnerDemo.tsx": 2,
     "apps/playground/src/examples/SeaExample.tsx": 1,
-    "apps/playground/src/styleLayers/sdfGlowWorker.js": 41,
-    "packages/react-three-earth/src/tiles/dem/demTasks.ts": 5,
-    "packages/react-three-earth/src/tiles/dem/rasterDemWorker.ts": 5
-  },
-  "no-glsl": {
-    "packages/react-three-earth/src/tiles/FadeMaterialManager.ts": 1
-  },
-  "no-hardcoded-urls": {
-    "packages/react-three-earth/src/tiles/RasterDemTerrainPlugin.ts": 1
+    "apps/playground/src/styleLayers/sdfGlowWorker.js": 41
   },
   "no-new-in-render": {
     "apps/playground/src/examples/ShapesExample.tsx": 7,
@@ -63,7 +31,6 @@
     "apps/playground/fixtures/vectorTiles.ts": 1,
     "apps/playground/tests/run.mjs": 5,
     "apps/playground/tests/selection.mjs": 2,
-    "packages/react-three-earth/src/atmosphere/AtmosphereTextureCache.ts": 1,
     "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts": 2
   }
 }
