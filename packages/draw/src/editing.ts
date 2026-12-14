@@ -492,11 +492,10 @@ export const hitFeature = (feature: DrawFeature, input: HitTestInput): number | 
   const lowest = lowestAltitude(geometry)
   const placed = lowest === null || everyPositionHasAltitude(geometry) ? geometry : atLowestAltitude(geometry, lowest)
 
-  if (insideFill(placed, lowest, input)) return 0
+  if (insideFill(placed, lowest !== null, input)) return 0
 
   // Lines, and outlines tapped from just outside, where they are drawn.
   nearest[0] = Infinity
-  /** @hot */
   closestOnOutlines(placed, input)
 
   return nearest[0]! <= input.tolerancePixels ? nearest[0]! : null
@@ -515,16 +514,17 @@ const hitPoint = (position: Position, input: HitTestInput): number | null => {
 }
 
 /** @hot */
-const insideFill = (placed: DrawGeometry, lowest: number | null, input: HitTestInput): boolean => {
-  if (placed.type === 'Polygon') return insideRings(placed.coordinates, lowest, input)
+const insideFill = (placed: DrawGeometry, elevated: boolean, input: HitTestInput): boolean => {
+  if (placed.type === 'Polygon') return insideRings(placed.coordinates, elevated, input)
 
   if (placed.type === 'MultiPolygon') {
-    for (const rings of placed.coordinates) if (insideRings(rings, lowest, input)) return true
+    for (const rings of placed.coordinates) if (insideRings(rings, elevated, input)) return true
   }
 
   return false
 }
 
+/** @hot */
 const closestOnOutlines = (placed: DrawGeometry, input: HitTestInput): void => {
   if (placed.type === 'LineString') closestOnLine(placed.coordinates, input)
   else if (placed.type === 'Polygon') for (const ring of placed.coordinates) closestOnLine(ring, input)
@@ -541,8 +541,8 @@ const atLowestAltitude = (geometry: DrawGeometry, lowest: number): DrawGeometry 
  *
  * @hot
  */
-const insideRings = (rings: readonly Position[][], lowest: number | null, input: HitTestInput): boolean => {
-  return lowest !== null ? insideFace(rings, input) : pointInPolygon(input.ground, rings)
+const insideRings = (rings: readonly Position[][], elevated: boolean, input: HitTestInput): boolean => {
+  return elevated ? insideFace(rings, input) : pointInPolygon(input.ground, rings)
 }
 
 /** The closest screen distance found so far, in a typed array: a number returned from a function or kept in an object's field can be boxed on the heap. */

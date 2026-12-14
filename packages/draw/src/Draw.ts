@@ -16,10 +16,10 @@ import { StaticMode, type DrawModeContext } from './modes/DrawMode.js'
 import { ELEMENT_MODES, GIZMO_SPACES, GIZMO_TOOLS, SelectMode, type ElementMode, type GizmoSpace, type GizmoTool } from './modes/SelectMode.js'
 import { LineStringMode, PointMode, PolygonMode } from './modes/PathModes.js'
 import { CircleMode, RectangleMode, SphereMode } from './modes/ShapeModes.js'
-import { LiveOverlay } from './render/LiveOverlay.js'
+import { type HeightSampler, LiveOverlay } from './render/LiveOverlay.js'
 import { SolidFeatures } from './render/SolidFeatures.js'
 import { resolveStyle } from './style.js'
-import type { DrawFeature, DrawGeometry, DrawStyle, DrawStyleInput, DrawStyleState } from './types.js'
+import type { DrawFeature, DrawGeometry, DrawStyle, DrawStyleInput, DrawStyleState, LongitudeLatitude } from './types.js'
 
 export type { DrawEventMap, DrawFeatureInput, DrawOptions, DrawState, DrawStateListener } from './drawTypes.js'
 
@@ -421,49 +421,83 @@ export class Draw extends EventDispatcher<DrawEventMap> implements StatefulPlugi
   }
 
   protected createModeContext(): DrawModeContext {
-    const context: DrawModeContext = {
-      earth: undefined as never,
-      store: this.store,
-      heights: undefined as never,
-      style: (feature, state) => this.styleOf(feature, state),
-      createId: () => this.makeId(),
-      project: (position, fallbackHeightMeters = 0) =>
-        this.rendering.overlay?.project(position[0], position[1], this.rendering.overlay.heights.heightAt(position[0], position[1], fallbackHeightMeters), {
-          x: 0,
-          y: 0,
-        }) ?? null,
-      projectAtHeight: (position, heightMeters) => this.rendering.overlay?.project(position[0], position[1], heightMeters, { x: 0, y: 0 }) ?? null,
-      depthAtHeight: (position, heightMeters) => this.rendering.overlay?.depth(position[0], position[1], heightMeters) ?? null,
-      viewVersion: () => this.rendering.viewVersionNumber,
-      changed: () => this.refresh(),
-      create: features => {
-        this.store.set(features)
-        this.dispatchEvent({ type: 'create', features })
-        this.dispatchChange()
-      },
-      update: features => {
-        this.store.set(features)
-        this.dispatchEvent({ type: 'update', features })
-        this.dispatchChange()
-      },
-      remove: ids => this.removeFeatures(ids),
-      setCursor: cursor => this.input.applyCursor(cursor),
-      holdDoubleClickZoom: () => {
-        this.input.doubleClickZoomRelease ??= this.earth?.interactions.holdDoubleClickZoom() ?? null
-      },
-      releaseDoubleClickZoom: () => {
-        this.input.doubleClickZoomRelease?.()
-        this.input.doubleClickZoomRelease = null
-      },
+    class HostedModeContext implements DrawModeContext {
+      constructor(protected readonly draw: Draw) {}
+
+      get store(): FeatureStore {
+        return this.draw.store
+      }
+
+      /** Read when used, once the earth is installed. */
+      get earth(): Earth {
+        return this.draw.requireEarth()
+      }
+
+      get heights(): HeightSampler {
+        return this.draw.requireOverlay().heights
+      }
+
+      style(feature: DrawFeature, state: DrawStyleState): DrawStyle {
+        return this.draw.styleOf(feature, state)
+      }
+
+      createId(): string {
+        return this.draw.makeId()
+      }
+
+      project(position: LongitudeLatitude, fallbackHeightMeters = 0): { x: number; y: number } | null {
+        const overlay = this.draw.rendering.overlay
+
+        return overlay?.project(position[0], position[1], overlay.heights.heightAt(position[0], position[1], fallbackHeightMeters), { x: 0, y: 0 }) ?? null
+      }
+
+      projectAtHeight(position: LongitudeLatitude, heightMeters: number): { x: number; y: number } | null {
+        return this.draw.rendering.overlay?.project(position[0], position[1], heightMeters, { x: 0, y: 0 }) ?? null
+      }
+
+      depthAtHeight(position: LongitudeLatitude, heightMeters: number): number | null {
+        return this.draw.rendering.overlay?.depth(position[0], position[1], heightMeters) ?? null
+      }
+
+      viewVersion(): number {
+        return this.draw.rendering.viewVersionNumber
+      }
+
+      changed(): void {
+        this.draw.refresh()
+      }
+
+      create(features: DrawFeature[]): void {
+        this.draw.store.set(features)
+        this.draw.dispatchEvent({ type: 'create', features })
+        this.draw.dispatchChange()
+      }
+
+      update(features: DrawFeature[]): void {
+        this.draw.store.set(features)
+        this.draw.dispatchEvent({ type: 'update', features })
+        this.draw.dispatchChange()
+      }
+
+      remove(ids: string[]): void {
+        this.draw.removeFeatures(ids)
+      }
+
+      setCursor(cursor: string | null): void {
+        this.draw.input.applyCursor(cursor)
+      }
+
+      holdDoubleClickZoom(): void {
+        this.draw.input.doubleClickZoomRelease ??= this.draw.earth?.interactions.holdDoubleClickZoom() ?? null
+      }
+
+      releaseDoubleClickZoom(): void {
+        this.draw.input.doubleClickZoomRelease?.()
+        this.draw.input.doubleClickZoomRelease = null
+      }
     }
 
-    // Read when used, once the earth is installed.
-    Object.defineProperties(context, {
-      earth: { get: () => this.requireEarth(), enumerable: true },
-      heights: { get: () => this.requireOverlay().heights, enumerable: true },
-    })
-
-    return context
+    return new HostedModeContext(this)
   }
 
   protected requireEarth(): Earth {

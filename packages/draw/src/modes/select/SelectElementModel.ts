@@ -38,7 +38,7 @@ export class SelectElementModel {
 
     const type = feature.geometry.type
 
-    return type === 'LineString' || type === 'Polygon' || (type === 'MultiPolygon' && this.elementsOf(feature) !== null)
+    return type === 'LineString' || type === 'Polygon' || (type === 'MultiPolygon' && this.state.mode.elementsOf(feature) !== null)
   }
 
   /** A selected feature in edit mode shows its elements. */
@@ -74,12 +74,12 @@ export class SelectElementModel {
 
   /** The index of a line's or polygon's vertex among its elements (`featureVertices` order), or -1. */
   vertexIndex(feature: DrawFeature, path: VertexPath): number {
-    return this.elementsOf(feature)?.paths?.findIndex(each => each.ring === path.ring && each.index === path.index) ?? -1
+    return this.state.mode.elementsOf(feature)?.paths?.findIndex(each => each.ring === path.ring && each.index === path.index) ?? -1
   }
 
   /** The vertices, edges and faces of some faces of a feature version, to pick them after an edit. */
   faceElementsOf(feature: DrawFeature, faces: readonly number[]): { vertices: number[]; edges: Array<[number, number]>; faces: number[] } {
-    const elements = this.elementsOf(feature)
+    const elements = this.state.mode.elementsOf(feature)
 
     if (elements === null) return { vertices: [], edges: [], faces: [] }
 
@@ -100,7 +100,7 @@ export class SelectElementModel {
    * terrain under it, with its vertices first in their order then their copies on top; and the wall's top edges.
    */
   wallOf(feature: DrawFeature, heightMeters: number): { mesh: IndexedMesh; top: Array<[number, number]> } | null {
-    const elements = this.elementsOf(feature)
+    const elements = this.state.mode.elementsOf(feature)
 
     if (elements === null || feature.geometry.type !== 'LineString') return null
 
@@ -186,7 +186,7 @@ export class SelectElementModel {
 
   /** A feature version with a new mesh, its elements known (so indices picked on the mesh hold). */
   withMesh(feature: DrawFeature, mesh: IndexedMesh): DrawFeature {
-    const base = this.elementsOf(feature)
+    const base = this.state.mode.elementsOf(feature)
     const sameFaces = base?.mesh != null && base.mesh.faces === mesh.faces && feature.geometry.type === 'MultiPolygon'
     let geometry: MultiPolygon
 
@@ -285,11 +285,11 @@ export class SelectElementModel {
    * camera on a closed mesh.
    */
   elementAt(event: DrawPointerEvent, feature: DrawFeature): PickedElement | null {
-    const elements = this.elementsOf(feature)
+    const elements = this.state.mode.elementsOf(feature)
 
     if (elements === null) return null
 
-    const screens = this.screensOf(feature, elements)
+    const screens = this.state.mode.screensOf(feature, elements)
     const reach = hitTolerancePixels(event.pointerType)
 
     if (this.state.element === 'vertex') return nearestVertex(screens, event.screen, reach)

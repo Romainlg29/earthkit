@@ -69,7 +69,7 @@ export class SelectPointer {
   editAt(event: DrawPointerEvent, feature: DrawFeature, double: boolean): void {
     this.state.mode.setSelection([feature.id])
     this.state.mode.setEditingVertices(true)
-    if (double && this.state.elements.elementsOf(feature)?.mesh != null) this.state.mode.setElementMode('face')
+    if (double && this.state.mode.elementsOf(feature)?.mesh != null) this.state.mode.setElementMode('face')
 
     const element = this.state.mode.showsVertexHandles(feature)
       ? this.state.editing.vertexHandleAt(event, feature)
@@ -204,7 +204,7 @@ export class SelectPointer {
     const context = this.state.context!
 
     if (context.store.get(drag.feature.id) !== drag.base) {
-      this.pointerCancel()
+      this.state.mode.pointerCancel()
 
       return
     }
@@ -223,7 +223,7 @@ export class SelectPointer {
 
     // Changed or removed elsewhere mid-drag: drop the drag rather than edit another version.
     if (original === undefined || original !== drag.base) {
-      this.pointerCancel()
+      this.state.mode.pointerCancel()
 
       return
     }
@@ -324,13 +324,13 @@ export class SelectPointer {
       // A tap on a handle over the feature is a tap on the feature (a second tap edits its vertices); elsewhere, and
       // on the gizmo of picked elements (which a tap must not drop), nothing.
       if (drag.base === this.state.picked?.feature || this.state.hitTesting.featureAt(event) === null) this.state.context!.changed()
-      else this.click(event)
+      else this.state.mode.click(event)
 
       return true
     }
 
     // A tap on the selected feature selects what is under it, as on the map: a point or line inside a polygon.
-    this.click(event)
+    this.state.mode.click(event)
 
     return true
   }

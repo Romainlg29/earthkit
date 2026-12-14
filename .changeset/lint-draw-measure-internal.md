@@ -16,4 +16,4 @@ Internal refactor for the strict lint rules. Signatures with more than four para
 
 New exported types: `ShapePoint`, `PlanePoint`, `RefinableMesh`, `EllipseOutline`, `VertexOffsetting`, `StretchAbout`, `AxisRotation`, `AxisScale`.
 
-For subclasses: `SelectMode` keeps its state and collaborators in a protected `state` (its protected hooks are `canEditVertices`, `editsElements`, `showsVertexHandles`, `showsGizmo`, `elementsOf` and `screensOf`), and `Draw` keeps its source editing, rendering and input in protected `sourceEditing`, `rendering` and `input`. Public members are unchanged.
+For subclasses: `SelectMode` keeps its state and collaborators in a protected `state` (the overridable members that the mode's own code still dispatches through are `canEditVertices`, `editsElements`, `showsVertexHandles`, `showsGizmo`, `elementsOf`, `screensOf`, `click`, `pointerCancel`, `liveFeatureIds` and `canExtrude`, plus `selectedFeatureIds`, `setSelection`, `setEditingVertices`, `setElementMode` and `rememberGround`), and `Draw` keeps its source editing, rendering and input in protected `sourceEditing`, `rendering` and `input`. Public members are unchanged.

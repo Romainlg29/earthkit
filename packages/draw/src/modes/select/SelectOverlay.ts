@@ -97,7 +97,7 @@ export class SelectOverlay {
 
     this.refreshKeyboardView(context.viewVersion?.())
 
-    const live = new Set(this.liveFeatureIds())
+    const live = new Set(this.state.mode.liveFeatureIds())
 
     for (const id of this.state.mode.selectedFeatureIds()) {
       const stored = context.store.get(id)
@@ -263,11 +263,11 @@ export class SelectOverlay {
 
   /** Edit mode over the map: a mesh's edges, the elements to pick, what is hovered and picked, and the picked face's arrow. */
   elementsOverlay(feature: DrawFeature, content: OverlayContent, style: DrawStyle, drag: Extract<SelectDrag, { kind: 'element' }> | null): void {
-    const elements = this.state.elements.elementsOf(feature)
+    const elements = this.state.mode.elementsOf(feature)
 
     if (elements === null) return
 
-    const { visible, visibleEdges } = this.state.elements.screensOf(feature, elements)
+    const { visible, visibleEdges } = this.state.mode.screensOf(feature, elements)
     const drawing = new ElementsDrawing(content, elements, index => this.elementHeight(elements, index))
 
     if (elements.mesh !== null) {

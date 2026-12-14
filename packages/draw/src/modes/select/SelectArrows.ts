@@ -89,7 +89,7 @@ export class SelectArrows {
    * or on the terrain for a draped line or polygon. Null when the press is not over the map.
    */
   elementMoveUpdate(feature: DrawFeature, moved: readonly PickedElement[], press: DrawPointerEvent): ((event: DrawPointerEvent) => DrawFeature | null) | null {
-    const elements = this.state.elements.elementsOf(feature)
+    const elements = this.state.mode.elementsOf(feature)
 
     if (elements === null) return null
 
@@ -200,7 +200,7 @@ export class SelectArrows {
 
   /** The frame and the outward normal of a face (up, for a polygon), null for a face without one. */
   arrowPlace(feature: DrawFeature, face: number): { frame: LocalFrame; normal: LocalPoint } | null {
-    const elements = this.state.elements.elementsOf(feature)
+    const elements = this.state.mode.elementsOf(feature)
 
     if (elements?.faces[face] === undefined) return null
 
@@ -261,7 +261,7 @@ export class SelectArrows {
 
     if (lengthSquared < 1) return null
 
-    const elements = this.state.elements.elementsOf(arrow.feature)
+    const elements = this.state.mode.elementsOf(arrow.feature)
 
     if (elements === null) return null
 

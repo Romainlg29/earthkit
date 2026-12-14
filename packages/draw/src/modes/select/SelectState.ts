@@ -32,7 +32,7 @@ import {
   type SelectModeOptions,
 } from './selectShared.js'
 
-/** One edit, as what restores it: features to put back, and ids to remove (features the edit created). */
+/** One edit, as what restores it: the features as they were; undo updates those still stored and creates those that are gone (a delete). */
 interface UndoEntry {
   restore: DrawFeature[]
 }
@@ -48,6 +48,12 @@ export interface SelectModeCallbacks {
   showsVertexHandles(feature: DrawFeature): boolean
   showsGizmo(feature: DrawFeature): boolean
   rememberGround(ground: DrawPointerEvent['geographic']): LongitudeLatitude | null
+  elementsOf(feature: DrawFeature): FeatureElements | null
+  screensOf(feature: DrawFeature, elements: FeatureElements): ElementScreens
+  click(event: DrawPointerEvent): void
+  pointerCancel(): void
+  liveFeatureIds(): readonly string[]
+  canExtrude(): boolean
 }
 
 /**
@@ -58,6 +64,7 @@ export interface SelectModeCallbacks {
  */
 export class SelectState {
   readonly mode: SelectModeCallbacks
+  /** Set on `enter`, cleared on `exit`: the collaborators read it here, as the mode's own `context` is protected. */
   context: DrawModeContext | null = null
   readonly hitTesting = new SelectHitTesting(this)
   readonly elements = new SelectElementModel(this)
@@ -137,6 +144,8 @@ export class SelectState {
 
   /** What `extrude()` would do with each pick, on the feature version it was computed for. */
   readonly extrusionCache = new WeakMap<readonly PickedElement[], { feature: DrawFeature; extrusion: Extrusion | null }>()
+  /** Outlines of mesh versions: their vertices and sharp edges, computed once. */
+  readonly outlines = new WeakMap<DrawFeature, { vertices: Position[]; edges: Array<[number, number]> }>()
   /** The pieces of each gizmo, for a tool. */
   readonly partsCache = new WeakMap<GizmoBasis, { tool: GizmoTool; parts: GizmoPart[] }>()
   /** Each feature version's vertices and edges' middles (features are replaced, never changed in place): read, never changed. */
@@ -181,9 +190,6 @@ export class SelectState {
     this.lastPointer = { x: event.screen.xPixels, y: event.screen.yPixels }
     if (event.geographic !== null && Number.isFinite(event.geographic[2])) this.groundFallbackMeters = event.geographic[2]
   }
-
-  /** Outlines of mesh versions: their vertices and sharp edges, computed once. */
-  readonly outlines = new WeakMap<DrawFeature, { vertices: Position[]; edges: Array<[number, number]> }>()
 
   /** Records what restores an edit, then makes it. */
   commit(restore: DrawFeature[], edit: () => void): void {

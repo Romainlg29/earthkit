@@ -71,6 +71,12 @@ export class SelectMode extends DrawMode {
       showsVertexHandles: feature => this.showsVertexHandles(feature),
       showsGizmo: feature => this.showsGizmo(feature),
       rememberGround: ground => this.rememberGround(ground),
+      elementsOf: feature => this.elementsOf(feature),
+      screensOf: (feature, elements) => this.screensOf(feature, elements),
+      click: event => this.click(event),
+      pointerCancel: () => this.pointerCancel(),
+      liveFeatureIds: () => this.liveFeatureIds(),
+      canExtrude: () => this.canExtrude,
     })
     this.moveFeatures = this.state.moveFeatures
     this.editVertices = this.state.editVertices

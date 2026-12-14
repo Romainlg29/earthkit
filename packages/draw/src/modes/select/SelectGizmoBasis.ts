@@ -125,7 +125,7 @@ export class SelectGizmoBasis {
 
     if (!this.state.move || picked === null || picked.feature.id !== feature.id || !this.state.mode.editsElements(feature)) return null
 
-    return this.state.elements.elementsOf(feature)
+    return this.state.mode.elementsOf(feature)
   }
 
   /** How the picked vertices move by an offset in metres east, north and up of the gizmo's frame. */

@@ -89,7 +89,7 @@ export class SelectElementEditing {
   }
 
   findExtrusion(feature: DrawFeature, picked: readonly PickedElement[]): Extrusion | null {
-    const elements = this.state.elements.elementsOf(feature)
+    const elements = this.state.mode.elementsOf(feature)
 
     if (elements === null || picked.length === 0 || !picked.every(element => elementFits(elements, element))) return null
 
@@ -155,7 +155,7 @@ export class SelectElementEditing {
   selectAllElements(): boolean {
     const context = this.state.context
     const feature = this.state.elements.elementEditedFeature()
-    const elements = feature === null ? null : this.state.elements.elementsOf(feature)
+    const elements = feature === null ? null : this.state.mode.elementsOf(feature)
 
     if (context === null || feature === null || elements === null || this.state.drag !== null || this.state.keyboardTransform !== null) return false
 
@@ -240,7 +240,7 @@ export class SelectElementEditing {
 
     const feature = context.store.get(picked.feature.id)
     // Picked on another version of the feature: the indices may name other vertices now.
-    const paths = feature !== picked.feature ? null : this.state.elements.elementsOf(feature)?.paths
+    const paths = feature !== picked.feature ? null : this.state.mode.elementsOf(feature)?.paths
 
     if (feature === undefined || paths == null) return false
 
@@ -275,11 +275,11 @@ export class SelectElementEditing {
       )
     }
 
-    if (context === null || !this.canExtrude || this.state.drag !== null) return false
+    if (context === null || !this.state.mode.canExtrude() || this.state.drag !== null) return false
 
     const { feature, elements: picked } = this.state.picked!
     const extrusion = this.extrusionOf(feature, picked)
-    const elements = this.state.elements.elementsOf(feature)
+    const elements = this.state.mode.elementsOf(feature)
 
     if (extrusion === null || elements === null) return false
 
@@ -365,7 +365,7 @@ export class SelectElementEditing {
 
     if (arrow !== null) return arrow.lengthMeters * EXTRUDE_ARROW_SHARE
 
-    const elements = this.state.elements.elementsOf(feature)
+    const elements = this.state.mode.elementsOf(feature)
     const mesh = elements === null ? null : (elements.mesh ?? { vertices: elements.positions, faces: elements.faces })
     const area = mesh?.faces[face] === undefined ? 0 : meshFaceArea(mesh, face)
 
