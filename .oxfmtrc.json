@@ -23,7 +23,6 @@
     "**/*.bin.gz",
     ".jscpd-baseline.json",
     ".knip-baseline.json",
-    "**/allowlist.json",
     "package.json",
     "**/package.json",
     "**/tsconfig*.json"

@@ -86,7 +86,7 @@ const report = JSON.parse(
       return execFileSync(
         'npx',
         ['oxlint', '-c', 'tools/oxlint-earthkit/test/oxlintrc.json', '--no-ignore', '--format', 'json', 'tools/oxlint-earthkit/test/fixtures'],
-        { cwd: root, shell: process.platform === 'win32', encoding: 'utf8', env: { ...process.env, EARTHKIT_LINT_IGNORE_ALLOWLIST: '' } },
+        { cwd: root, shell: process.platform === 'win32', encoding: 'utf8' },
       )
     } catch (error) {
       return error.stdout
