@@ -9,4 +9,5 @@ export {
   type CompareSide,
   type CompareState,
   type CompareStateListener,
+  type HandleDragListeners,
 } from './Compare.js'

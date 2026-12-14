@@ -10,7 +10,6 @@
     },
     {
       "files": [
-        "apps/docs/scripts/reference.ts",
         "apps/playground/fixtures/quantizedMesh.ts",
         "apps/playground/fixtures/vitePlugin.ts",
         "apps/playground/src/MapDemo.tsx",
@@ -22,10 +21,6 @@
         "packages/boats/src/Boat.ts",
         "packages/clouds/src/CloudCoverageMap.ts",
         "packages/clouds/src/Clouds.ts",
-        "packages/geocoder/src/Geocoder.ts",
-        "packages/geocoder/src/providers/GeoJSONProvider.ts",
-        "packages/geocoder/src/providers/MapTilerProvider.ts",
-        "packages/geocoder/src/providers/NominatimProvider.ts",
         "packages/react-three-earth/src/atmosphere/AtmosphereTextureFile.ts",
         "packages/react-three-earth/src/atmosphere/AtmosphereTextures.ts",
         "packages/react-three-earth/src/core/AnchorHtml.ts",
@@ -70,21 +65,12 @@
         "packages/react-three-earth/src/vector/worker/styleLayers.ts",
         "packages/react-three-earth/src/vector/worker/types.ts",
         "packages/react-three-earth/src/vector/worker/vectorTileWorker.ts",
-        "packages/scatter/src/Scatter.ts",
-        "packages/scatter/src/ScatterDensityMap.ts",
-        "packages/scatter/src/ScatterFeatureMap.ts",
-        "packages/scatter/src/expression.ts",
-        "packages/scatter/src/placementTask.ts",
-        "packages/terrain-style/src/compile.ts",
-        "packages/terrain-style/src/expression.ts",
         "packages/water/src/Water.ts",
         "packages/water/src/waves/WaveDepthCache.ts",
         "packages/water/src/waves/WaveInteraction.ts",
         "packages/water/src/waves/WaveMesh.ts",
         "packages/water/src/waves/WaveSurface.ts",
-        "packages/water/src/waves/surfRefraction.ts",
-        "packages/weather/src/Weather.ts",
-        "tools/oxlint-earthkit/rules/noObjectDictionaries.js"
+        "packages/water/src/waves/surfRefraction.ts"
       ],
       "rules": {
         "complexity": "off"
@@ -92,10 +78,6 @@
     },
     {
       "files": [
-        "apps/docs/app/docs/??...slug??/page.tsx",
-        "apps/docs/components/landing/hero-globe.tsx",
-        "apps/docs/lib/source.ts",
-        "apps/docs/scripts/reference.ts",
         "apps/playground/fixtures/dem.ts",
         "apps/playground/fixtures/png.ts",
         "apps/playground/fixtures/quantizedMesh.ts",
@@ -118,12 +100,6 @@
         "packages/clouds/src/Clouds.ts",
         "packages/clouds/src/noiseVoxels.ts",
         "packages/clouds/src/shell.ts",
-        "packages/compare/src/react/store.tsx",
-        "packages/geocoder/src/providers/GeoJSONProvider.ts",
-        "packages/geocoder/src/providers/NominatimProvider.ts",
-        "packages/geocoder/src/providers/PhotonProvider.ts",
-        "packages/geocoder/src/react/store.tsx",
-        "packages/postprocessing/src/react/index.tsx",
         "packages/react-three-earth/src/atmosphere/AerialPerspectiveNode.ts",
         "packages/react-three-earth/src/atmosphere/AtmosphereIlluminance.ts",
         "packages/react-three-earth/src/atmosphere/AtmosphereModel.ts",
@@ -195,17 +171,6 @@
         "packages/react-three-earth/src/vector/worker/styleLayers.ts",
         "packages/react-three-earth/src/vector/worker/symbols.ts",
         "packages/react-three-earth/src/vector/worker/tileSources.ts",
-        "packages/scatter/src/Scatter.ts",
-        "packages/scatter/src/ScatterDensityMap.ts",
-        "packages/scatter/src/ScatterFeatureMap.ts",
-        "packages/scatter/src/expression.ts",
-        "packages/scatter/src/gpuCulling.ts",
-        "packages/scatter/src/groundTint.ts",
-        "packages/scatter/src/impostor.ts",
-        "packages/scatter/src/placement/seededBlocks.ts",
-        "packages/scatter/src/placementTask.ts",
-        "packages/scatter/test/locate.test.ts",
-        "packages/terrain-style/src/expression.ts",
         "packages/water/src/optics.ts",
         "packages/water/src/waves/WaveComputeField.ts",
         "packages/water/src/waves/WaveField.ts",
@@ -220,9 +185,6 @@
         "packages/water/src/waves/surf.ts",
         "packages/water/src/waves/surfRefraction.ts",
         "packages/water/src/waves/tileVariation.ts",
-        "packages/weather/src/lightning.ts",
-        "packages/weather/src/precipitation.ts",
-        "scripts/baseline.mjs",
         "scripts/lint-allowlist.mjs",
         "tools/oxlint-earthkit/check-allowlist.mjs"
       ],
@@ -240,8 +202,6 @@
         "packages/react-three-earth/src/vector/symbols/ScreenSymbols.ts",
         "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts",
         "packages/react-three-earth/src/vector/worker/labels.ts",
-        "packages/scatter/src/ScatterFeatureMap.ts",
-        "packages/scatter/src/placementTask.ts",
         "packages/water/src/waves/WaveMesh.ts",
         "scripts/lint-allowlist.mjs"
       ],
@@ -251,7 +211,6 @@
     },
     {
       "files": [
-        "apps/docs/examples/boats.tsx",
         "apps/playground/fixtures/quantizedMesh.ts",
         "apps/playground/fixtures/vitePlugin.ts",
         "apps/playground/src/MapDemo.tsx",
@@ -268,7 +227,6 @@
         "apps/playground/tests/run.mjs",
         "apps/playground/tests/selection.mjs",
         "packages/clouds/src/Clouds.ts",
-        "packages/compare/src/Compare.ts",
         "packages/react-three-earth/src/atmosphere/AerialPerspectiveNode.ts",
         "packages/react-three-earth/src/atmosphere/AtmosphereTextures.ts",
         "packages/react-three-earth/src/atmosphere/HeightFog.ts",
@@ -293,21 +251,13 @@
         "packages/react-three-earth/src/vector/worker/labels.ts",
         "packages/react-three-earth/src/vector/worker/styleDocument.ts",
         "packages/react-three-earth/src/vector/worker/vectorTileWorker.ts",
-        "packages/scatter/src/Scatter.ts",
-        "packages/scatter/src/ScatterFeatureMap.ts",
-        "packages/scatter/src/expression.ts",
-        "packages/scatter/src/gpuCulling.ts",
-        "packages/scatter/src/placementTask.ts",
-        "packages/terrain-style/src/compile.ts",
-        "packages/terrain-style/src/expression.ts",
         "packages/water/src/Water.ts",
         "packages/water/src/waves/WaveComputeField.ts",
         "packages/water/src/waves/WaveDepthCache.ts",
         "packages/water/src/waves/WaveField.ts",
         "packages/water/src/waves/WaveInteraction.ts",
         "packages/water/src/waves/WaveSurface.ts",
-        "packages/water/src/waves/surfRefraction.ts",
-        "tools/oxlint-earthkit/rules/noAllocationInHotCode.js"
+        "packages/water/src/waves/surfRefraction.ts"
       ],
       "rules": {
         "max-lines-per-function": "off"
@@ -365,13 +315,6 @@
         "packages/react-three-earth/src/vector/worker/symbols.ts",
         "packages/react-three-earth/src/vector/worker/tileProviders.ts",
         "packages/react-three-earth/src/vector/worker/tileSources.ts",
-        "packages/scatter/src/Scatter.ts",
-        "packages/scatter/src/ScatterDensityMap.ts",
-        "packages/scatter/src/ScatterFeatureMap.ts",
-        "packages/scatter/src/expression.ts",
-        "packages/scatter/src/gpuCulling.ts",
-        "packages/scatter/src/placement/seededBlocks.ts",
-        "packages/scatter/src/placementTask.ts",
         "packages/water/src/waves/WaveComputeField.ts",
         "packages/water/src/waves/WaveDepthCache.ts",
         "packages/water/src/waves/WaveMesh.ts",
@@ -379,19 +322,10 @@
         "packages/water/src/waves/WaveSurface.ts",
         "packages/water/src/waves/foamTexture.ts",
         "packages/water/src/waves/interaction.ts",
-        "packages/water/src/waves/surfRefraction.ts",
-        "packages/weather/src/effects/Precipitation.ts"
+        "packages/water/src/waves/surfRefraction.ts"
       ],
       "rules": {
         "max-params": "off"
-      }
-    },
-    {
-      "files": [
-        "scripts/check-examples.mjs"
-      ],
-      "rules": {
-        "no-loop-func": "off"
       }
     },
     {
@@ -407,8 +341,7 @@
         "packages/react-three-earth/src/core/sources.ts",
         "packages/react-three-earth/src/vector/MapStyle.ts",
         "packages/react-three-earth/src/vector/MapStyleBackend.ts",
-        "packages/react-three-earth/src/vector/MapStyleOverlay.ts",
-        "packages/scatter/src/ScatterFeatureMap.ts"
+        "packages/react-three-earth/src/vector/MapStyleOverlay.ts"
       ],
       "rules": {
         "no-promise-executor-return": "off"
@@ -440,7 +373,6 @@
     },
     {
       "files": [
-        "apps/docs/scripts/reference.ts",
         "apps/playground/fixtures/quantizedMesh.ts",
         "apps/playground/fixtures/vectorTiles.ts",
         "apps/playground/fixtures/vitePlugin.ts",
@@ -453,7 +385,6 @@
         "packages/boats/src/BoatSpray.ts",
         "packages/boats/src/waterline.ts",
         "packages/clouds/src/Clouds.ts",
-        "packages/geocoder/src/providers/GeoJSONProvider.ts",
         "packages/react-three-earth/src/atmosphere/AtmosphereTextures.ts",
         "packages/react-three-earth/src/atmosphere/StandInSky.ts",
         "packages/react-three-earth/src/controls/GeolocateControl.ts",
@@ -499,13 +430,6 @@
         "packages/react-three-earth/src/vector/worker/styleLayers.ts",
         "packages/react-three-earth/src/vector/worker/types.ts",
         "packages/react-three-earth/src/vector/worker/vectorTileWorker.ts",
-        "packages/scatter/src/Scatter.ts",
-        "packages/scatter/src/ScatterDensityMap.ts",
-        "packages/scatter/src/ScatterFeatureMap.ts",
-        "packages/scatter/src/expression.ts",
-        "packages/scatter/src/placementTask.ts",
-        "packages/terrain-style/src/compile.ts",
-        "packages/terrain-style/src/expression.ts",
         "packages/water/src/Water.ts",
         "packages/water/src/waves/WaveDepthCache.ts",
         "packages/water/src/waves/WaveField.ts",
@@ -515,14 +439,6 @@
       ],
       "rules": {
         "sonarjs/cognitive-complexity": "off"
-      }
-    },
-    {
-      "files": [
-        "apps/docs/scripts/reference.ts"
-      ],
-      "rules": {
-        "sonarjs/no-duplicated-branches": "off"
       }
     },
     {
@@ -589,7 +505,6 @@
     },
     {
       "files": [
-        "apps/docs/examples/first-globe.tsx",
         "apps/playground/tests/run.mjs"
       ],
       "rules": {
@@ -607,9 +522,7 @@
         "packages/react-three-earth/src/tiles/wrapFadeNodeMaterial.ts",
         "packages/react-three-earth/src/tiles/wrapOverlaysNodeMaterial.ts",
         "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts",
-        "packages/react-three-earth/src/vector/worker/featureIndex.ts",
-        "packages/scatter/src/Scatter.ts",
-        "packages/terrain-style/src/compile.ts"
+        "packages/react-three-earth/src/vector/worker/featureIndex.ts"
       ],
       "rules": {
         "typescript/no-unsafe-argument": "off"
@@ -617,7 +530,6 @@
     },
     {
       "files": [
-        "apps/docs/next.config.ts",
         "apps/playground/src/AfterburnerDemo.tsx",
         "apps/playground/src/MapDemo.tsx",
         "apps/playground/src/examples/CompareExample.tsx",
@@ -627,16 +539,13 @@
         "apps/playground/src/examples/TerrainExample.tsx",
         "apps/playground/src/examples/WeatherExample.tsx",
         "apps/playground/src/examples/data.ts",
-        "packages/geocoder/src/providers/GeoJSONProvider.ts",
         "packages/react-three-earth/src/core/store.ts",
         "packages/react-three-earth/src/tiles/FadeMaterialManager.ts",
         "packages/react-three-earth/src/tiles/FlatMapPlugin.ts",
         "packages/react-three-earth/src/tiles/wrapFadeNodeMaterial.ts",
         "packages/react-three-earth/src/tiles/wrapOverlaysNodeMaterial.ts",
         "packages/react-three-earth/src/vector/worker/geoJsonSource.ts",
-        "packages/react-three-earth/src/vector/worker/tileSources.ts",
-        "packages/scatter/src/Scatter.ts",
-        "packages/terrain-style/src/compile.ts"
+        "packages/react-three-earth/src/vector/worker/tileSources.ts"
       ],
       "rules": {
         "typescript/no-unsafe-assignment": "off"
@@ -646,8 +555,7 @@
       "files": [
         "packages/react-three-earth/src/tiles/FadeMaterialManager.ts",
         "packages/react-three-earth/src/tiles/wrapFadeNodeMaterial.ts",
-        "packages/react-three-earth/src/tiles/wrapOverlaysNodeMaterial.ts",
-        "packages/terrain-style/src/compile.ts"
+        "packages/react-three-earth/src/tiles/wrapOverlaysNodeMaterial.ts"
       ],
       "rules": {
         "typescript/no-unsafe-call": "off"
@@ -663,11 +571,9 @@
     },
     {
       "files": [
-        "apps/docs/next.config.ts",
         "packages/react-three-earth/src/tiles/wrapFadeNodeMaterial.ts",
         "packages/react-three-earth/src/tiles/wrapOverlaysNodeMaterial.ts",
-        "packages/react-three-earth/src/vector/worker/sprites.ts",
-        "packages/terrain-style/src/compile.ts"
+        "packages/react-three-earth/src/vector/worker/sprites.ts"
       ],
       "rules": {
         "typescript/no-unsafe-member-access": "off"
@@ -675,10 +581,8 @@
     },
     {
       "files": [
-        "apps/docs/next.config.ts",
         "packages/react-three-earth/src/react/context.ts",
-        "packages/react-three-earth/src/tiles/wrapFadeNodeMaterial.ts",
-        "packages/terrain-style/src/compile.ts"
+        "packages/react-three-earth/src/tiles/wrapFadeNodeMaterial.ts"
       ],
       "rules": {
         "typescript/no-unsafe-return": "off"
@@ -718,24 +622,16 @@
     },
     {
       "files": [
-        "apps/docs/app/docs/??...slug??/page.tsx",
-        "apps/docs/lib/source.ts",
-        "apps/docs/scripts/reference.ts",
         "apps/playground/fixtures/vectorTiles.ts",
         "apps/playground/fixtures/vitePlugin.ts",
         "apps/playground/src/examples/ExampleSidebar.tsx",
         "apps/playground/src/examples/TimeOfDay.tsx",
         "apps/playground/src/examples/controls.tsx",
-        "packages/compare/src/Compare.ts",
-        "packages/geocoder/src/Geocoder.ts",
         "packages/react-three-earth/src/atmosphere/NightSky.ts",
         "packages/react-three-earth/src/plugins/styleLayerTypes.ts",
         "packages/react-three-earth/src/vector/RefCountedCache.ts",
         "packages/react-three-earth/src/vector/worker/arabic.ts",
         "packages/react-three-earth/src/vector/worker/labels.ts",
-        "packages/scatter/src/expression.ts",
-        "packages/scatter/src/placementTask.ts",
-        "packages/terrain-style/src/expression.ts",
         "packages/water/src/waves/surfRefraction.ts"
       ],
       "rules": {
@@ -744,8 +640,7 @@
     },
     {
       "files": [
-        "packages/react-three-earth/src/vector/featureTransfer.ts",
-        "packages/scatter/src/ScatterFeatureMap.ts"
+        "packages/react-three-earth/src/vector/featureTransfer.ts"
       ],
       "rules": {
         "typescript/switch-exhaustiveness-check": "off"
@@ -757,7 +652,6 @@
         "apps/playground/tests/assert-results.mjs",
         "apps/playground/tests/run.mjs",
         "packages/boats/src/Boat.ts",
-        "packages/geocoder/src/providers/GeoJSONProvider.ts",
         "packages/react-three-earth/src/atmosphere/AtmosphereTextureCache.ts",
         "packages/react-three-earth/src/controls/AttributionControl.ts",
         "packages/react-three-earth/src/core/cameraLimits.ts",
@@ -770,12 +664,9 @@
         "packages/react-three-earth/src/vector/worker/geoJsonSource.ts",
         "packages/react-three-earth/src/vector/worker/tileProviders.ts",
         "packages/react-three-earth/src/vector/worker/tileSources.ts",
-        "packages/scatter/src/Scatter.ts",
         "packages/water/src/waves/WaveBuoyancy.ts",
         "packages/water/src/waves/WaveInteraction.ts",
-        "packages/water/src/waves/fourierPass.ts",
-        "scripts/check-examples.mjs",
-        "tools/oxlint-earthkit/test/rules.test.mjs"
+        "packages/water/src/waves/fourierPass.ts"
       ],
       "rules": {
         "unicorn/no-array-callback-reference": "off"
@@ -812,8 +703,6 @@
     {
       "files": [
         "apps/playground/tests/run.mjs",
-        "packages/controls/src/geodesy.ts",
-        "packages/controls/src/orientation.ts",
         "packages/react-three-earth/src/atmosphere/ephemeris.ts",
         "packages/react-three-earth/src/core/EarthCamera.ts",
         "packages/react-three-earth/src/vector/extrusions/extrusionMaterial.ts",
@@ -838,8 +727,7 @@
     {
       "files": [
         "packages/react-three-earth/src/tiles/imagery/ImageryCompositor.ts",
-        "packages/react-three-earth/src/vector/worker/vectorTileWorker.ts",
-        "tools/oxlint-earthkit/rules/noObjectDictionaries.js"
+        "packages/react-three-earth/src/vector/worker/vectorTileWorker.ts"
       ],
       "rules": {
         "unicorn/no-useless-undefined": "off"

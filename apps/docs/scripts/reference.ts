@@ -39,6 +39,9 @@ interface Entry {
   hasExample: boolean
 }
 
+/** An export's kind and the text of its signature. */
+type Described = Pick<Entry, 'kind' | 'signature'>
+
 const KIND_ORDER: Entry['kind'][] = ['Component', 'Hook', 'Class', 'Function', 'Constant', 'Interface', 'Type']
 
 const documentationOf = (symbol: ts.Symbol): string => {
@@ -77,52 +80,79 @@ const isPublicMember = (member: ts.ClassElement): boolean => {
   return true
 }
 
-const classSignature = (declaration: ts.ClassDeclaration, name: string): string => {
+const withLeadingSpace = (text: string | undefined): string => (text === undefined || text === '' ? '' : ` ${text}`)
+
+const classHeader = (declaration: ts.ClassDeclaration, name: string): string => {
   const heritage = declaration.heritageClauses?.map(clause => clause.getText()).join(' ')
   const isAbstract = ts.getCombinedModifierFlags(declaration) & ts.ModifierFlags.Abstract
-  const lines = [
-    `${isAbstract ? 'abstract ' : ''}class ${name}${declaration.typeParameters ? `<${declaration.typeParameters.map(parameter => parameter.getText()).join(', ')}>` : ''}${heritage ? ` ${heritage}` : ''} {`,
-  ]
+  const typeParameters = declaration.typeParameters ? `<${declaration.typeParameters.map(parameter => parameter.getText()).join(', ')}>` : ''
+
+  return `${isAbstract ? 'abstract ' : ''}class ${name}${typeParameters}${withLeadingSpace(heritage)} {`
+}
+
+const constructorLines = (member: ts.ConstructorDeclaration): string[] => {
+  const signature = checker.getSignatureFromDeclaration(member)
+  const lines = [`  constructor${signature ? parametersOf(signature, member) : '()'}`]
+
+  for (const parameter of member.parameters) {
+    const flags = ts.getCombinedModifierFlags(parameter)
+    const isProperty = ts.isParameterPropertyDeclaration(parameter, member)
+
+    if (!isProperty || flags & (ts.ModifierFlags.Private | ts.ModifierFlags.Protected)) continue
+
+    const type = parameter.type?.getText() ?? checker.typeToString(checker.getTypeAtLocation(parameter), parameter, typeFormat)
+
+    lines.push(`  ${flags & ts.ModifierFlags.Readonly ? 'readonly ' : ''}${parameter.name.getText()}: ${type}`)
+  }
+
+  return lines
+}
+
+const accessorLine = (member: ts.GetAccessorDeclaration | ts.SetAccessorDeclaration, prefix: string, memberName: string): string => {
+  if (ts.isGetAccessorDeclaration(member)) {
+    const type = checker.typeToString(checker.getTypeAtLocation(member), member, typeFormat)
+
+    return `  ${prefix}get ${memberName}(): ${type}`
+  }
+
+  const type = member.parameters[0]?.type?.getText() ?? 'unknown'
+
+  return `  ${prefix}set ${memberName}(value: ${type})`
+}
+
+const memberLines = (member: ts.ClassElement): string[] => {
+  const modifiers = (ts.canHaveModifiers(member) ? (ts.getModifiers(member) ?? []) : [])
+    .filter(modifier => modifier.kind !== ts.SyntaxKind.PublicKeyword && modifier.kind !== ts.SyntaxKind.OverrideKeyword)
+    .map(modifier => modifier.getText())
+  const prefix = modifiers.length > 0 ? `${modifiers.join(' ')} ` : ''
+  const memberName = member.name?.getText() ?? ''
+
+  if (ts.isConstructorDeclaration(member)) return constructorLines(member)
+
+  if (ts.isMethodDeclaration(member)) {
+    const signature = checker.getSignatureFromDeclaration(member)
+
+    return [`  ${prefix}${memberName}${signature ? methodText(signature, member) : '(): void'}`]
+  }
+
+  if (ts.isGetAccessorDeclaration(member) || ts.isSetAccessorDeclaration(member)) return [accessorLine(member, prefix, memberName)]
+
+  if (ts.isPropertyDeclaration(member)) {
+    const type = member.type?.getText() ?? checker.typeToString(checker.getTypeAtLocation(member), member, typeFormat)
+
+    return [`  ${prefix}${memberName}${member.questionToken ? '?' : ''}: ${type}`]
+  }
+
+  return []
+}
+
+const classSignature = (declaration: ts.ClassDeclaration, name: string): string => {
+  const lines = [classHeader(declaration, name)]
 
   for (const member of declaration.members) {
     if (!isPublicMember(member) || ts.isClassStaticBlockDeclaration(member) || ts.isSemicolonClassElement(member)) continue
 
-    const modifiers = (ts.canHaveModifiers(member) ? (ts.getModifiers(member) ?? []) : [])
-      .filter(modifier => modifier.kind !== ts.SyntaxKind.PublicKeyword && modifier.kind !== ts.SyntaxKind.OverrideKeyword)
-      .map(modifier => modifier.getText())
-    const prefix = modifiers.length > 0 ? `${modifiers.join(' ')} ` : ''
-    const memberName = member.name?.getText() ?? ''
-
-    if (ts.isConstructorDeclaration(member)) {
-      const signature = checker.getSignatureFromDeclaration(member)
-
-      lines.push(`  constructor${signature ? parametersOf(signature, member) : '()'}`)
-      for (const parameter of member.parameters) {
-        const flags = ts.getCombinedModifierFlags(parameter)
-        const isProperty = ts.isParameterPropertyDeclaration(parameter, member)
-
-        if (!isProperty || flags & (ts.ModifierFlags.Private | ts.ModifierFlags.Protected)) continue
-
-        const type = parameter.type?.getText() ?? checker.typeToString(checker.getTypeAtLocation(parameter), parameter, typeFormat)
-
-        lines.push(`  ${flags & ts.ModifierFlags.Readonly ? 'readonly ' : ''}${parameter.name.getText()}: ${type}`)
-      }
-    } else if (ts.isMethodDeclaration(member)) {
-      const signature = checker.getSignatureFromDeclaration(member)
-
-      lines.push(`  ${prefix}${memberName}${signature ? methodText(signature, member) : '(): void'}`)
-    } else if (ts.isGetAccessorDeclaration(member) || ts.isSetAccessorDeclaration(member)) {
-      const keyword = ts.isGetAccessorDeclaration(member) ? 'get' : 'set'
-      const type = ts.isGetAccessorDeclaration(member)
-        ? checker.typeToString(checker.getTypeAtLocation(member), member, typeFormat)
-        : (member.parameters[0]?.type?.getText() ?? 'unknown')
-
-      lines.push(ts.isGetAccessorDeclaration(member) ? `  ${prefix}${keyword} ${memberName}(): ${type}` : `  ${prefix}${keyword} ${memberName}(value: ${type})`)
-    } else if (ts.isPropertyDeclaration(member)) {
-      const type = member.type?.getText() ?? checker.typeToString(checker.getTypeAtLocation(member), member, typeFormat)
-
-      lines.push(`  ${prefix}${memberName}${member.questionToken ? '?' : ''}: ${type}`)
-    }
+    lines.push(...memberLines(member))
   }
 
   lines.push('}')
@@ -132,9 +162,11 @@ const classSignature = (declaration: ts.ClassDeclaration, name: string): string 
 
 /** `<T>(a: A, b?: B): R`, with a destructured parameter named `destructuredName` rather than spelled out. */
 const methodText = (signature: ts.Signature, declaration: ts.Node, destructuredName = 'options', withReturnType = true): string => {
-  const typeParameters = signature.typeParameters?.length
-    ? `<${signature.typeParameters.map(parameter => parameter.symbol.declarations?.[0]?.getText() ?? checker.typeToString(parameter)).join(', ')}>`
-    : ''
+  const typeParameterList = signature.typeParameters ?? []
+  const typeParameters =
+    typeParameterList.length > 0
+      ? `<${typeParameterList.map(parameter => parameter.symbol.declarations?.[0]?.getText() ?? checker.typeToString(parameter)).join(', ')}>`
+      : ''
   const parameters = signature.parameters.map(parameter => {
     const parameterDeclaration = parameter.valueDeclaration as ts.ParameterDeclaration | undefined
     const optional = parameterDeclaration && (parameterDeclaration.questionToken || parameterDeclaration.initializer) ? '?' : ''
@@ -186,7 +218,7 @@ const isWrappedComponent = (node: ts.Expression): boolean => {
 
 const groupOf = (fileName: string, root: string): string => {
   const relative = fileName.slice(root.length).replace(/^\/?src\//, '')
-  const folder = relative.split('/')[0]
+  const folder = relative.split('/')[0] ?? ''
   const names: Record<string, string> = {
     core: 'Engine',
     tiles: 'Tiles and imagery',
@@ -198,7 +230,41 @@ const groupOf = (fileName: string, root: string): string => {
     react: 'Components and hooks',
   }
 
-  return (folder && names[folder]) || 'Other'
+  return (folder === '' ? undefined : names[folder]) ?? 'Other'
+}
+
+const constantSignature = (symbol: ts.Symbol, declaration: ts.Declaration, name: string): string => {
+  const declared = ts.isVariableDeclaration(declaration) && declaration.type ? declaration.type.getText() : undefined
+
+  return `const ${name}: ${declared ?? checker.typeToString(checker.getTypeOfSymbolAtLocation(symbol, declaration), declaration, typeFormat)}`
+}
+
+/** A variable is documented as a function only when it holds one: createContext() is callable but is a value. */
+const valueSignature = (symbol: ts.Symbol, declaration: ts.FunctionDeclaration | ts.VariableDeclaration, name: string, isReact: boolean): Described => {
+  const initializer = ts.isVariableDeclaration(declaration) ? declaration.initializer : undefined
+  const holdsFunction =
+    ts.isFunctionDeclaration(declaration) ||
+    (initializer !== undefined && (ts.isArrowFunction(initializer) || ts.isFunctionExpression(initializer) || isWrappedComponent(initializer)))
+  const callable = holdsFunction && checker.getTypeOfSymbolAtLocation(symbol, declaration).getCallSignatures().length > 0
+
+  if (!callable) return { kind: 'Constant', signature: constantSignature(symbol, declaration, name) }
+
+  const kind: Entry['kind'] = /^use[A-Z]/.test(name) ? 'Hook' : isReact && /^[A-Z]/.test(name) ? 'Component' : 'Function'
+
+  return { kind, signature: functionSignature(symbol, declaration, name, kind === 'Component' ? 'props' : 'options') }
+}
+
+/** The kind and signature of an export's declaration, or undefined for a declaration kind the reference does not list. */
+const describeDeclaration = (symbol: ts.Symbol, declaration: ts.Declaration, name: string, isReact: boolean): Described | undefined => {
+  if (ts.isClassDeclaration(declaration)) return { kind: 'Class', signature: classSignature(declaration, name) }
+
+  if (ts.isInterfaceDeclaration(declaration)) return { kind: 'Interface', signature: declarationText(declaration) }
+
+  if (ts.isTypeAliasDeclaration(declaration) || ts.isEnumDeclaration(declaration)) return { kind: 'Type', signature: declarationText(declaration) }
+
+  if (ts.isFunctionDeclaration(declaration) || ts.isVariableDeclaration(declaration)) return valueSignature(symbol, declaration, name, isReact)
+
+  return undefined
 }
 
 const describe = (exported: ts.Symbol, entryFile: string, section: Section): Entry | undefined => {
@@ -215,47 +281,23 @@ const describe = (exported: ts.Symbol, entryFile: string, section: Section): Ent
   const root = repositoryRoot + section.repositoryPath
   const line = sourceFile.getLineAndCharacterOfPosition(declaration.getStart()).line + 1
   const sourceLink = `${repositoryUrl}${sourceFile.fileName.slice(repositoryRoot.length)}#L${line}`
-  const isReact = entryFile.includes('/react/')
-  let kind: Entry['kind']
-  let signature: string
+  const described = describeDeclaration(symbol, declaration, name, entryFile.includes('/react/'))
 
-  if (ts.isClassDeclaration(declaration)) {
-    kind = 'Class'
-    signature = classSignature(declaration, name)
-  } else if (ts.isInterfaceDeclaration(declaration)) {
-    kind = 'Interface'
-    signature = declarationText(declaration)
-  } else if (ts.isTypeAliasDeclaration(declaration)) {
-    kind = 'Type'
-    signature = declarationText(declaration)
-  } else if (ts.isFunctionDeclaration(declaration) || ts.isVariableDeclaration(declaration)) {
-    // a variable is documented as a function only when it holds one: createContext() is callable but is a value
-    const initializer = ts.isVariableDeclaration(declaration) ? declaration.initializer : undefined
-    const holdsFunction =
-      ts.isFunctionDeclaration(declaration) ||
-      (initializer !== undefined && (ts.isArrowFunction(initializer) || ts.isFunctionExpression(initializer) || isWrappedComponent(initializer)))
-    const callable = holdsFunction && checker.getTypeOfSymbolAtLocation(symbol, declaration).getCallSignatures().length > 0
-
-    if (!callable) {
-      kind = 'Constant'
-      const declared = ts.isVariableDeclaration(declaration) && declaration.type ? declaration.type.getText() : undefined
-
-      signature = `const ${name}: ${declared ?? checker.typeToString(checker.getTypeOfSymbolAtLocation(symbol, declaration), declaration, typeFormat)}`
-    } else {
-      kind = /^use[A-Z]/.test(name) ? 'Hook' : isReact && /^[A-Z]/.test(name) ? 'Component' : 'Function'
-      signature = functionSignature(symbol, declaration, name, kind === 'Component' ? 'props' : 'options')
-    }
-  } else if (ts.isEnumDeclaration(declaration)) {
-    kind = 'Type'
-    signature = declarationText(declaration)
-  } else {
-    return undefined
-  }
+  if (described === undefined) return undefined
 
   const hasDescription = ts.displayPartsToString(symbol.getDocumentationComment(checker)).trim() !== ''
   const hasExample = symbol.getJsDocTags(checker).some(tag => tag.name === 'example')
 
-  return { name, kind, group: groupOf(sourceFile.fileName, root), documentation: documentationOf(symbol), signature, sourceLink, hasDescription, hasExample }
+  return {
+    name,
+    kind: described.kind,
+    group: groupOf(sourceFile.fileName, root),
+    documentation: documentationOf(symbol),
+    signature: described.signature,
+    sourceLink,
+    hasDescription,
+    hasExample,
+  }
 }
 
 /** Keeps headings in the doc comments below the entry's own level. */
@@ -281,7 +323,7 @@ const entryLines = (item: Entry, headingLevel: string): string[] => {
 }
 
 const sortEntries = (entries: Entry[]): Entry[] => {
-  return [...entries].sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || a.name.localeCompare(b.name))
+  return [...entries].sort((left, right) => KIND_ORDER.indexOf(left.kind) - KIND_ORDER.indexOf(right.kind) || left.name.localeCompare(right.name))
 }
 
 const frontmatter = (title: string, description: string, intro: string): string[] => {
@@ -326,9 +368,9 @@ for (const section of SECTIONS) {
       .map(exported => describe(exported, entry.file, section))
       .filter((item): item is Entry => item !== undefined)
 
-    if (entry.requireDocumentation) undocumented.push(...entries.flatMap(item => missingDocumentation(item, entry.importPath)))
+    if (entry.requireDocumentation === true) undocumented.push(...entries.flatMap(item => missingDocumentation(item, entry.importPath)))
 
-    if (!entry.splitByGroup) {
+    if (entry.splitByGroup !== true) {
       writeFileSync(`${folder}${entry.slug}.md`, page(entry.title, entry.description, entry.importPath, entries))
       pages.push(entry.slug)
       console.log(`reference: ${section.section}/${entry.slug} (${entries.length} exports)`)
@@ -336,7 +378,7 @@ for (const section of SECTIONS) {
     }
 
     const groups = [...new Set(entries.map(item => item.group))].sort(
-      (a, b) => Object.keys(GROUP_DESCRIPTIONS).indexOf(a) - Object.keys(GROUP_DESCRIPTIONS).indexOf(b),
+      (left, right) => Object.keys(GROUP_DESCRIPTIONS).indexOf(left) - Object.keys(GROUP_DESCRIPTIONS).indexOf(right),
     )
 
     for (const group of groups) {
