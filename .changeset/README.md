@@ -77,8 +77,8 @@ Then the Release workflow publishes the real version with provenance, like the o
 
 The repository is in changesets' pre mode with the `beta` tag (`.changeset/pre.json`). While it is, the "Version
 packages" pull request produces `0.1.0-beta.0`, then `-beta.1` and so on, and publishing puts them on npm under the
-`beta` dist-tag (`npm i @earthkit/globe@beta`). npm points `latest` at a package's very first version (an alpha), so
-until a stable release, a plain `npm i @earthkit/globe` installs that first alpha: name the `beta` tag. Changesets stay
+`beta` dist-tag (`npm i @earthkit/globe@beta`). npm's `latest` still points at an early version (`0.0.0` or `0.1.0-alpha.0`), so
+until a stable release, a plain `npm i @earthkit/globe` installs that: name the `beta` tag. Changesets stay
 in the folder until pre mode ends; `pre.json` records which ones were already released (the alphas' included).
 
 To switch to another prerelease tag, run `pnpm changeset pre exit` then `pnpm changeset pre enter <tag>`: that keeps
