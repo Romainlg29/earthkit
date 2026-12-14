@@ -55,9 +55,9 @@ export const shallowWavenumber = (deep: number, depthMeters: number): number => 
  */
 export const shoalingCoefficient = (kh: number): number => {
   const clamped = Math.min(Math.max(kh, 0.01), 10)
-  const t = Math.tanh(clamped)
+  const hyperbolicTangent = Math.tanh(clamped)
 
-  return 1 / Math.sqrt(t * (1 + (2 * clamped) / Math.sinh(2 * clamped)))
+  return 1 / Math.sqrt(hyperbolicTangent * (1 + (2 * clamped) / Math.sinh(2 * clamped)))
 }
 
 /**
@@ -73,10 +73,10 @@ export const shoalingCoefficient = (kh: number): number => {
  * const phase = surfPhase(deepWavenumber(8), 120, SURF_BEACH_SLOPE)
  */
 export const surfPhase = (deep: number, distanceMeters: number, slope = SURF_BEACH_SLOPE): number => {
-  const u = Math.max(deep * slope * distanceMeters, 0)
-  const root = Math.sqrt(u)
+  const scaledDistance = Math.max(deep * slope * distanceMeters, 0)
+  const root = Math.sqrt(scaledDistance)
 
-  return (u + (2 * root) / (1 + (1.55 * root) ** 1.75) ** (1 / 1.75)) / slope
+  return (scaledDistance + (2 * root) / (1 + (1.55 * root) ** 1.75) ** (1 / 1.75)) / slope
 }
 
 /**
@@ -112,9 +112,9 @@ export const shoalingCoefficientNode = (kh: Node<'float'>): Node<'float'> => {
  * // const phase = surfPhaseNode(deepNode, distanceMetersNode, slope) // nodes in, a float node out
  */
 export const surfPhaseNode = (deep: Node<'float'>, distanceMeters: Node<'float'>, slope: Node<'float'> | number = SURF_BEACH_SLOPE): Node<'float'> => {
-  const u = max(deep.mul(distanceMeters).mul(slope), 0)
-  const root = sqrt(u)
+  const scaledDistance = max(deep.mul(distanceMeters).mul(slope), 0)
+  const root = sqrt(scaledDistance)
   const shallows = root.mul(2).div(pow(float(1).add(pow(root.mul(1.55).max(1e-6), 1.75)), 1 / 1.75))
 
-  return u.add(shallows).div(slope) as unknown as Node<'float'>
+  return scaledDistance.add(shallows).div(slope) as unknown as Node<'float'>
 }

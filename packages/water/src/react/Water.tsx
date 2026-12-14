@@ -1,7 +1,8 @@
 import { createPluginStore, useStableCallback, useStableValue, valuesEqual, type PluginState } from '@earthkit/globe/react'
 import { useLayoutEffect, type ReactNode } from 'react'
 
-import { Water as WaterImpl, type WaterFeature, type WaterOptions, type WaterQuality, type WaterSettings } from '../Water.js'
+import { Water as WaterImpl } from '../Water.js'
+import { type WaterFeature, type WaterOptions, type WaterQuality, type WaterSettings } from '../waterSettings.js'
 
 /** What `<Water>` leaves off: each part (`<WaterWaves>`, `<WaterWaveMesh>`, `<WaterSeafloor>`) switches its feature on while mounted. */
 const FEATURES_OFF: Record<WaterFeature, false> = { waves: false, waveMesh: false, seafloorFromShore: false, depthFromElevation: false }

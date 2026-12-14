@@ -483,21 +483,12 @@
     // Today's offenders of max-lines. This list only shrinks: split a file, then delete its line. Never add one.
     {
       "files": [
-        "packages/clouds/src/Clouds.ts",
         "packages/react-three-earth/src/atmosphere/AtmosphereModel.ts",
         "packages/react-three-earth/src/atmosphere/AtmosphereTextures.ts",
         "packages/react-three-earth/src/atmosphere/StandInSky.ts",
-        "packages/react-three-earth/src/vector/symbols/ScreenSymbols.ts",
         "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts",
         "packages/react-three-earth/src/vector/worker/geoJsonSource.ts",
-        "packages/react-three-earth/src/vector/worker/labels.ts",
-        "packages/water/src/Water.ts",
-        "packages/water/src/waves/WaveDepthCache.ts",
-        "packages/water/src/waves/WaveField.ts",
-        "packages/water/src/waves/WaveInteraction.ts",
-        "packages/water/src/waves/WaveMesh.ts",
-        "packages/water/src/waves/WaveSurfRefraction.ts",
-        "packages/water/src/waves/WaveSurface.ts"
+        "packages/react-three-earth/src/vector/worker/labels.ts"
       ],
       "rules": {
         "max-lines": "off"

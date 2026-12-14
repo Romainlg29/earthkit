@@ -1,12 +1,6 @@
 {
   "comment-length": {
     "packages/baked-atmosphere/scripts/bake.mjs": 1,
-    "packages/boats/src/Boat.ts": 1,
-    "packages/boats/src/BoatSpray.ts": 1,
-    "packages/clouds/src/Clouds.ts": 6,
-    "packages/clouds/src/noise.ts": 1,
-    "packages/clouds/src/shell.ts": 1,
-    "packages/clouds/src/temporal.ts": 1,
     "packages/react-three-earth/src/atmosphere/AerialPerspectiveNode.ts": 2,
     "packages/react-three-earth/src/atmosphere/AerialPerspectiveVolume.ts": 1,
     "packages/react-three-earth/src/atmosphere/air.ts": 2,
@@ -29,28 +23,12 @@
     "packages/react-three-earth/src/tiles/imagery/ImageryCompositor.ts": 2,
     "packages/react-three-earth/src/tiles/RasterDemTerrainPlugin.ts": 1,
     "packages/react-three-earth/src/tiles/terrainWaterMask.ts": 1,
-    "packages/react-three-earth/src/tiles/wrapOverlaysNodeMaterial.ts": 3,
-    "packages/water/src/Water.ts": 2,
-    "packages/water/src/waves/caustics.ts": 1,
-    "packages/water/src/waves/depth.ts": 1,
-    "packages/water/src/waves/foamTexture.ts": 1,
-    "packages/water/src/waves/interaction.ts": 1,
-    "packages/water/src/waves/surfRefraction.ts": 2,
-    "packages/water/src/waves/tileVariation.ts": 1,
-    "packages/water/src/waves/WaveComputeField.ts": 2,
-    "packages/water/src/waves/WaveDepthCache.ts": 2,
-    "packages/water/src/waves/WaveField.ts": 1,
-    "packages/water/src/waves/WaveInteraction.ts": 1,
-    "packages/water/src/waves/WaveMesh.ts": 3,
-    "packages/water/src/waves/WaveProbe.ts": 1,
-    "packages/water/src/waves/WaveSurface.ts": 3,
-    "packages/water/src/waves/WaveSurfRefraction.ts": 1
+    "packages/react-three-earth/src/tiles/wrapOverlaysNodeMaterial.ts": 3
   },
   "no-abbreviations": {
     "packages/react-three-earth/src/tiles/terrainHeights.ts": 1
   },
   "no-allocation-in-hot-code": {
-    "packages/clouds/src/noiseWorker.ts": 3,
     "packages/react-three-earth/src/tiles/dem/demTasks.ts": 5,
     "packages/react-three-earth/src/tiles/dem/rasterDemWorker.ts": 5
   },
@@ -58,12 +36,10 @@
     "packages/react-three-earth/src/tiles/FadeMaterialManager.ts": 1
   },
   "no-hardcoded-urls": {
-    "packages/clouds/src/CloudCoverageMap.ts": 1,
     "packages/react-three-earth/src/tiles/RasterDemTerrainPlugin.ts": 1
   },
   "no-object-dictionaries": {
     "packages/react-three-earth/src/atmosphere/AtmosphereTextureCache.ts": 1,
-    "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts": 2,
-    "packages/water/src/waves/surfRefraction.ts": 5
+    "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts": 2
   }
 }

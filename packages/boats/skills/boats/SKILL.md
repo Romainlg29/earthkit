@@ -14,7 +14,7 @@ metadata:
   library_version: '0.0.0'
 sources:
   - 'Romainlg29/earthkit:packages/boats/src/Boat.ts'
-  - 'Romainlg29/earthkit:packages/boats/src/hull.ts'
+  - 'Romainlg29/earthkit:packages/boats/src/hull/hullModel.ts'
   - 'Romainlg29/earthkit:packages/boats/src/react/Boat.tsx'
   - 'Romainlg29/earthkit:packages/boats/src/react/BoatParts.tsx'
   - 'Romainlg29/earthkit:packages/boats/src/spray.ts'

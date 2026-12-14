@@ -2,23 +2,13 @@
   "overrides": [
     {
       "files": [
-        "packages/boats/src/Boat.ts",
-        "packages/clouds/src/CloudCoverageMap.ts",
-        "packages/clouds/src/Clouds.ts",
         "packages/react-three-earth/src/atmosphere/AtmosphereTextureFile.ts",
         "packages/react-three-earth/src/atmosphere/AtmosphereTextures.ts",
         "packages/react-three-earth/src/tiles/ImageOverlayPlugin.ts",
         "packages/react-three-earth/src/tiles/dem/demSurface.ts",
         "packages/react-three-earth/src/tiles/terrainHeights.ts",
         "packages/react-three-earth/src/tiles/terrainMaterialSlots.ts",
-        "packages/react-three-earth/src/vector/symbols/ScreenSymbols.ts",
-        "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts",
-        "packages/water/src/Water.ts",
-        "packages/water/src/waves/WaveDepthCache.ts",
-        "packages/water/src/waves/WaveInteraction.ts",
-        "packages/water/src/waves/WaveMesh.ts",
-        "packages/water/src/waves/WaveSurface.ts",
-        "packages/water/src/waves/surfRefraction.ts"
+        "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts"
       ],
       "rules": {
         "complexity": "off"
@@ -26,12 +16,6 @@
     },
     {
       "files": [
-        "packages/boats/src/BoatSpray.ts",
-        "packages/boats/src/hull/hullModel.ts",
-        "packages/boats/src/waterline.ts",
-        "packages/clouds/src/Clouds.ts",
-        "packages/clouds/src/noiseVoxels.ts",
-        "packages/clouds/src/shell.ts",
         "packages/react-three-earth/src/atmosphere/AerialPerspectiveNode.ts",
         "packages/react-three-earth/src/atmosphere/AtmosphereIlluminance.ts",
         "packages/react-three-earth/src/atmosphere/AtmosphereModel.ts",
@@ -45,20 +29,6 @@
         "packages/react-three-earth/src/tiles/terrainHeights.ts",
         "packages/react-three-earth/src/tiles/wrapFadeNodeMaterial.ts",
         "packages/react-three-earth/src/tiles/wrapOverlaysNodeMaterial.ts",
-        "packages/water/src/optics.ts",
-        "packages/water/src/waves/WaveComputeField.ts",
-        "packages/water/src/waves/WaveField.ts",
-        "packages/water/src/waves/WaveInteraction.ts",
-        "packages/water/src/waves/WaveMesh.ts",
-        "packages/water/src/waves/WaveSurface.ts",
-        "packages/water/src/waves/fft.ts",
-        "packages/water/src/waves/foam.ts",
-        "packages/water/src/waves/foamTexture.ts",
-        "packages/water/src/waves/fourierPass.ts",
-        "packages/water/src/waves/interaction.ts",
-        "packages/water/src/waves/surf.ts",
-        "packages/water/src/waves/surfRefraction.ts",
-        "packages/water/src/waves/tileVariation.ts",
         "scripts/lint-allowlist.mjs",
         "tools/oxlint-earthkit/check-allowlist.mjs"
       ],
@@ -69,9 +39,7 @@
     {
       "files": [
         "packages/react-three-earth/src/tiles/dem/demSurface.ts",
-        "packages/react-three-earth/src/vector/symbols/ScreenSymbols.ts",
         "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts",
-        "packages/water/src/waves/WaveMesh.ts",
         "scripts/lint-allowlist.mjs"
       ],
       "rules": {
@@ -80,7 +48,6 @@
     },
     {
       "files": [
-        "packages/clouds/src/Clouds.ts",
         "packages/react-three-earth/src/atmosphere/AerialPerspectiveNode.ts",
         "packages/react-three-earth/src/atmosphere/AtmosphereTextures.ts",
         "packages/react-three-earth/src/atmosphere/HeightFog.ts",
@@ -89,15 +56,7 @@
         "packages/react-three-earth/src/tiles/FlatMapPlugin.ts",
         "packages/react-three-earth/src/tiles/dem/demSurface.ts",
         "packages/react-three-earth/src/tiles/imagery/composeRegionsOnGpu.ts",
-        "packages/react-three-earth/src/vector/symbols/ScreenSymbols.ts",
-        "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts",
-        "packages/water/src/Water.ts",
-        "packages/water/src/waves/WaveComputeField.ts",
-        "packages/water/src/waves/WaveDepthCache.ts",
-        "packages/water/src/waves/WaveField.ts",
-        "packages/water/src/waves/WaveInteraction.ts",
-        "packages/water/src/waves/WaveSurface.ts",
-        "packages/water/src/waves/surfRefraction.ts"
+        "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts"
       ],
       "rules": {
         "max-lines-per-function": "off"
@@ -105,12 +64,6 @@
     },
     {
       "files": [
-        "packages/boats/src/BoatSpray.ts",
-        "packages/boats/src/hull/hullModel.ts",
-        "packages/boats/src/waterline.ts",
-        "packages/clouds/src/CloudCoverageMap.ts",
-        "packages/clouds/src/Clouds.ts",
-        "packages/clouds/src/noiseVoxels.ts",
         "packages/react-three-earth/src/atmosphere/AerialPerspectiveNode.ts",
         "packages/react-three-earth/src/atmosphere/AtmosphereLight.ts",
         "packages/react-three-earth/src/atmosphere/AtmosphereModel.ts",
@@ -126,16 +79,7 @@
         "packages/react-three-earth/src/tiles/dem/demSurface.ts",
         "packages/react-three-earth/src/tiles/terrainHeights.ts",
         "packages/react-three-earth/src/tiles/terrainSurface.ts",
-        "packages/react-three-earth/src/vector/symbols/ScreenSymbols.ts",
-        "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts",
-        "packages/water/src/waves/WaveComputeField.ts",
-        "packages/water/src/waves/WaveDepthCache.ts",
-        "packages/water/src/waves/WaveMesh.ts",
-        "packages/water/src/waves/WaveProbe.ts",
-        "packages/water/src/waves/WaveSurface.ts",
-        "packages/water/src/waves/foamTexture.ts",
-        "packages/water/src/waves/interaction.ts",
-        "packages/water/src/waves/surfRefraction.ts"
+        "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts"
       ],
       "rules": {
         "max-params": "off"
@@ -143,7 +87,6 @@
     },
     {
       "files": [
-        "packages/clouds/src/noise.ts",
         "packages/react-three-earth/src/atmosphere/AtmosphereTextureCache.ts",
         "packages/react-three-earth/src/atmosphere/AtmosphereTextures.ts",
         "packages/react-three-earth/src/atmosphere/GpuIdleWaiter.ts"
@@ -162,24 +105,13 @@
     },
     {
       "files": [
-        "packages/boats/src/Boat.ts",
-        "packages/boats/src/BoatSpray.ts",
-        "packages/boats/src/waterline.ts",
-        "packages/clouds/src/Clouds.ts",
         "packages/react-three-earth/src/atmosphere/AtmosphereTextures.ts",
         "packages/react-three-earth/src/atmosphere/StandInSky.ts",
         "packages/react-three-earth/src/tiles/EarthTilesRenderer.ts",
         "packages/react-three-earth/src/tiles/FlatMapPlugin.ts",
         "packages/react-three-earth/src/tiles/ImageOverlayPlugin.ts",
         "packages/react-three-earth/src/tiles/dem/demSurface.ts",
-        "packages/react-three-earth/src/vector/symbols/ScreenSymbols.ts",
-        "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts",
-        "packages/water/src/Water.ts",
-        "packages/water/src/waves/WaveDepthCache.ts",
-        "packages/water/src/waves/WaveField.ts",
-        "packages/water/src/waves/WaveInteraction.ts",
-        "packages/water/src/waves/WaveMesh.ts",
-        "packages/water/src/waves/surfRefraction.ts"
+        "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts"
       ],
       "rules": {
         "sonarjs/cognitive-complexity": "off"
@@ -187,7 +119,6 @@
     },
     {
       "files": [
-        "packages/clouds/src/CloudCoverageMap.ts",
         "packages/react-three-earth/src/tiles/RasterDemTerrainPlugin.ts"
       ],
       "rules": {
@@ -234,7 +165,6 @@
     },
     {
       "files": [
-        "packages/boats/src/waterline.ts",
         "packages/react-three-earth/src/tiles/FadeMaterialManager.ts",
         "packages/react-three-earth/src/tiles/FlatMapPlugin.ts",
         "packages/react-three-earth/src/tiles/ImageOverlayPlugin.ts",
@@ -304,8 +234,7 @@
     },
     {
       "files": [
-        "packages/react-three-earth/src/atmosphere/NightSky.ts",
-        "packages/water/src/waves/surfRefraction.ts"
+        "packages/react-three-earth/src/atmosphere/NightSky.ts"
       ],
       "rules": {
         "typescript/strict-boolean-expressions": "off"
@@ -313,11 +242,7 @@
     },
     {
       "files": [
-        "packages/boats/src/Boat.ts",
-        "packages/react-three-earth/src/atmosphere/AtmosphereTextureCache.ts",
-        "packages/water/src/waves/WaveBuoyancy.ts",
-        "packages/water/src/waves/WaveInteraction.ts",
-        "packages/water/src/waves/fourierPass.ts"
+        "packages/react-three-earth/src/atmosphere/AtmosphereTextureCache.ts"
       ],
       "rules": {
         "unicorn/no-array-callback-reference": "off"
@@ -325,9 +250,7 @@
     },
     {
       "files": [
-        "packages/react-three-earth/src/atmosphere/ephemeris.ts",
-        "packages/water/src/waves/WaveSurface.ts",
-        "packages/water/src/waves/caustics.ts"
+        "packages/react-three-earth/src/atmosphere/ephemeris.ts"
       ],
       "rules": {
         "unicorn/no-object-as-default-parameter": "off"
@@ -335,8 +258,7 @@
     },
     {
       "files": [
-        "packages/react-three-earth/src/tiles/imagery/GeoreferencedImageOverlay.ts",
-        "packages/water/src/waves/WaveProbe.ts"
+        "packages/react-three-earth/src/tiles/imagery/GeoreferencedImageOverlay.ts"
       ],
       "rules": {
         "unicorn/no-this-assignment": "off"

@@ -10,7 +10,7 @@ interface AdaptiveClouds {
   qualityValue: string
   adaptiveQuality: boolean
   frameSamples: number[]
-  volumeRangeKilometers: { value: number }
+  shading: { volumeRangeKilometers: { value: number } }
   cameraPositionMeters: { set(x: number, y: number, z: number): void }
   measureFrame(deltaSeconds: number): void
 }
@@ -47,13 +47,13 @@ describe('quality: auto', () => {
       const internals = clouds as unknown as AdaptiveClouds
 
       expect(clouds.quality).toBe('ultra')
-      internals.volumeRangeKilometers.value = 50
+      internals.shading.volumeRangeKilometers.value = 50
       internals.cameraPositionMeters.set(6_378_137 + 1000, 0, 0)
       for (let frame = 0; frame < CLOUD_FRAME_SAMPLES; frame++) internals.measureFrame(frameSeconds)
 
       expect(clouds.quality).toBe(expected)
       expect(internals.adaptiveQuality).toBe(false)
-      if (expected === 'high') expect(internals.volumeRangeKilometers.value).toBe(0)
+      if (expected === 'high') expect(internals.shading.volumeRangeKilometers.value).toBe(0)
     }
 
     expect(info).toHaveBeenCalledTimes(1)
@@ -65,7 +65,7 @@ describe('quality: auto', () => {
     const clouds = new Clouds()
     const internals = clouds as unknown as AdaptiveClouds
 
-    internals.volumeRangeKilometers.value = 50
+    internals.shading.volumeRangeKilometers.value = 50
     internals.cameraPositionMeters.set(6_378_137 + 400_000, 0, 0)
     internals.measureFrame(1 / 30)
     internals.cameraPositionMeters.set(6_378_137 + 1000, 0, 0)

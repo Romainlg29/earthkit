@@ -1,19 +1,9 @@
 import { createFourierPlan, inverseTransform2D } from './fft.js'
 
 /**
- * The math of the interactive waves (`WaveInteraction`), shared by the GPU and a CPU reference: Tessendorf's eWave (2014),
- * the exact solution of linear deep-water waves on a grid, one step at a time in Fourier space, forced by moving pressure
- * patches (Havelock's model of a ship, as Darmon, Benzaquen and Raphaël 2014 use it). Deep water's dispersion is what
- * draws a wake's Kelvin pattern (its arms at 19.47° at low Froude numbers, narrower as the boat speeds up), so it comes
- * out of the step itself, for any course, turns and crossing wakes included.
- *
- * The state is the surface's height h and its velocity potential φ at the surface, per texel. Per wavenumber k, with
- * ω = √(g k), a step of Δt is exact whatever Δt:
- *
- *   h' = cos(ωΔt) h + (k / ω) sin(ωΔt) φ
- *   φ' = cos(ωΔt) φ - (g / ω) sin(ωΔt) h
- *
- * and a pressure p on the surface lowers φ by Δt p / ρ beforehand (∂φ/∂t = -g h - p / ρ, linearised Bernoulli).
+ * The math of the interactive waves (`WaveInteraction`), shared by the GPU and a CPU reference: Tessendorf's eWave
+ * (2014), the exact step of linear deep-water waves on a grid in Fourier space, forced by moving pressure patches
+ * (Havelock's ship). The step's equations: docs/spike/SPIKE.md, "Interactive waves".
  */
 
 /** Gravity at the surface, m/s². */
@@ -44,19 +34,19 @@ export const WAVE_INTERACTION_SHORT_WAVE_DAMPING_PER_SECOND = 6
 /** How long the waves run on with no pressure over them before they stop (and their cost), seconds. */
 export const WAVE_INTERACTION_SLEEP_SECONDS = 45
 
-/** Arithmetic on a value of type T: numbers on the CPU, shader nodes on the GPU. */
-export interface InteractionArithmetic<T> {
-  constant(value: number): T
-  add(value: T, other: T): T
-  subtract(value: T, other: T): T
-  multiply(value: T, other: T): T
-  divide(value: T, other: T): T
-  squareRoot(value: T): T
-  sine(value: T): T
-  cosine(value: T): T
-  exponential(value: T): T
-  maximum(value: T, other: T): T
-  minimum(value: T, other: T): T
+/** Arithmetic on a value of type `Value`: numbers on the CPU, shader nodes on the GPU. */
+export interface InteractionArithmetic<Value> {
+  constant(value: number): Value
+  add(value: Value, other: Value): Value
+  subtract(value: Value, other: Value): Value
+  multiply(value: Value, other: Value): Value
+  divide(value: Value, other: Value): Value
+  squareRoot(value: Value): Value
+  sine(value: Value): Value
+  cosine(value: Value): Value
+  exponential(value: Value): Value
+  maximum(value: Value, other: Value): Value
+  minimum(value: Value, other: Value): Value
 }
 
 /**
@@ -68,20 +58,20 @@ export interface InteractionArithmetic<T> {
  * // What a 20 ms step does to a wave of wavenumber 0.2 rad/m (31 m long).
  * const coefficients = interactionStepCoefficients(0.2, 0.02, numberInteractionArithmetic)
  */
-export const interactionStepCoefficients = <T>(
-  wavenumber: T,
-  deltaSeconds: T,
-  arithmetic: InteractionArithmetic<T>,
-): { cosine: T; heightFromPotential: T; potentialFromHeight: T } => {
+export const interactionStepCoefficients = <Value>(
+  wavenumber: Value,
+  deltaSeconds: Value,
+  arithmetic: InteractionArithmetic<Value>,
+): { cosine: Value; heightFromPotential: Value; potentialFromHeight: Value } => {
   const { constant, multiply, divide, squareRoot, sine, cosine, maximum } = arithmetic
-  const k = maximum(wavenumber, constant(1e-9))
-  const frequency = squareRoot(multiply(constant(WAVE_INTERACTION_GRAVITY), k))
+  const clampedWavenumber = maximum(wavenumber, constant(1e-9))
+  const frequency = squareRoot(multiply(constant(WAVE_INTERACTION_GRAVITY), clampedWavenumber))
   const phase = multiply(frequency, deltaSeconds)
   const sinePhase = sine(phase)
 
   return {
     cosine: cosine(phase),
-    heightFromPotential: multiply(divide(k, frequency), sinePhase),
+    heightFromPotential: multiply(divide(clampedWavenumber, frequency), sinePhase),
     potentialFromHeight: multiply(divide(constant(WAVE_INTERACTION_GRAVITY), frequency), sinePhase),
   }
 }
@@ -95,13 +85,21 @@ export const interactionStepCoefficients = <T>(
  * // On a grid whose Nyquist wavenumber is 2 rad/m, the share a wave at 1.5 rad/m keeps over a 1/60 s step.
  * const kept = shortWaveKept(1.5, 2, 1 / 60, numberInteractionArithmetic)
  */
-export const shortWaveKept = <T>(wavenumber: T, nyquistWavenumber: number, deltaSeconds: T, arithmetic: InteractionArithmetic<T>): T => {
+export const shortWaveKept = <Value>(wavenumber: Value, nyquistWavenumber: number, deltaSeconds: Value, arithmetic: InteractionArithmetic<Value>): Value => {
   const { constant, multiply } = arithmetic
   const relative = multiply(wavenumber, constant(1 / nyquistWavenumber))
   const squared = multiply(relative, relative)
   const fourth = multiply(squared, squared)
 
   return arithmetic.exponential(multiply(multiply(fourth, fourth), multiply(deltaSeconds, constant(-WAVE_INTERACTION_SHORT_WAVE_DAMPING_PER_SECOND))))
+}
+
+/** A pressure patch's half length along its heading and half width across it, metres. */
+export interface PressurePatchExtent<Value> {
+  /** Half its length along its heading, metres. */
+  halfLengthMeters: Value
+  /** Half its width across its heading, metres. */
+  halfWidthMeters: Value
 }
 
 /**
@@ -111,13 +109,13 @@ export const shortWaveKept = <T>(wavenumber: T, nyquistWavenumber: number, delta
  * import { numberInteractionArithmetic, pressureWeight } from '@earthkit/water/physics'
  *
  * // Half way along a 12 m long, 4 m wide hull's patch, on its centre line.
- * const weight = pressureWeight(3, 0, 6, 2, numberInteractionArithmetic)
+ * const weight = pressureWeight(3, 0, { halfLengthMeters: 6, halfWidthMeters: 2 }, numberInteractionArithmetic)
  */
-export const pressureWeight = <T>(along: T, across: T, halfLengthMeters: T, halfWidthMeters: T, arithmetic: InteractionArithmetic<T>): T => {
+export const pressureWeight = <Value>(along: Value, across: Value, patch: PressurePatchExtent<Value>, arithmetic: InteractionArithmetic<Value>): Value => {
   const { constant, add, subtract, multiply, divide, maximum } = arithmetic
-  const u = divide(along, halfLengthMeters)
-  const v = divide(across, halfWidthMeters)
-  const inside = maximum(subtract(constant(1), add(multiply(u, u), multiply(v, v))), constant(0))
+  const alongShare = divide(along, patch.halfLengthMeters)
+  const acrossShare = divide(across, patch.halfWidthMeters)
+  const inside = maximum(subtract(constant(1), add(multiply(alongShare, alongShare), multiply(acrossShare, acrossShare))), constant(0))
 
   return multiply(inside, inside)
 }
@@ -131,7 +129,7 @@ export const pressureWeight = <T>(along: T, across: T, halfLengthMeters: T, half
  * // What a texel 2 texels from the edge of a 256 texel square keeps over a 1/60 s step.
  * const kept = spongeKept(2, 256, 1 / 60, numberInteractionArithmetic)
  */
-export const spongeKept = <T>(distanceTexels: T, size: number, deltaSeconds: T, arithmetic: InteractionArithmetic<T>): T => {
+export const spongeKept = <Value>(distanceTexels: Value, size: number, deltaSeconds: Value, arithmetic: InteractionArithmetic<Value>): Value => {
   const { constant, subtract, multiply, divide, maximum, minimum } = arithmetic
   const width = size * WAVE_INTERACTION_SPONGE_SHARE
   const depth = minimum(maximum(divide(subtract(constant(width), distanceTexels), constant(width)), constant(0)), constant(1))
@@ -249,7 +247,7 @@ export const stepInteractionGrid = (grid: InteractionGrid, deltaSeconds: number,
         const along = dx * Math.cos(pressure.headingRadians) + dy * Math.sin(pressure.headingRadians)
         const across = dx * Math.sin(pressure.headingRadians) - dy * Math.cos(pressure.headingRadians)
 
-        forcing += pressure.pressurePascals * pressureWeight(along, across, pressure.halfLengthMeters, pressure.halfWidthMeters, arithmetic)
+        forcing += pressure.pressurePascals * pressureWeight(along, across, pressure, arithmetic)
       }
 
       const distance = Math.min(column + 0.5, row + 0.5, size - column - 0.5, size - row - 0.5)
@@ -281,12 +279,12 @@ export const stepInteractionGrid = (grid: InteractionGrid, deltaSeconds: number,
       const potentialImaginary = (-(real - mirrorReal) / 2) * normalisation
       const kx = interactionWavenumber(column, size, lengthMeters)
       const ky = interactionWavenumber(row, size, lengthMeters)
-      const k = Math.hypot(kx, ky)
+      const wavenumber = Math.hypot(kx, ky)
 
-      if (k === 0) continue
+      if (wavenumber === 0) continue
 
-      const { cosine, heightFromPotential, potentialFromHeight } = interactionStepCoefficients(k, deltaSeconds, arithmetic)
-      const kept = shortWaveKept(k, Math.PI / texel, deltaSeconds, arithmetic)
+      const { cosine, heightFromPotential, potentialFromHeight } = interactionStepCoefficients(wavenumber, deltaSeconds, arithmetic)
+      const kept = shortWaveKept(wavenumber, Math.PI / texel, deltaSeconds, arithmetic)
       const nextHeightReal = (cosine * heightReal + heightFromPotential * potentialReal) * kept
       const nextHeightImaginary = (cosine * heightImaginary + heightFromPotential * potentialImaginary) * kept
       const nextPotentialReal = (cosine * potentialReal - potentialFromHeight * heightReal) * kept

@@ -7,7 +7,8 @@ import { WaveField } from '../src/waves/WaveField.js'
 import { WaveMesh } from '../src/waves/WaveMesh.js'
 import { WaveProbe } from '../src/waves/WaveProbe.js'
 import { WaveProbePool, WaveProbeSlots } from '../src/waves/WaveProbePool.js'
-import { earthCenteredFromGeographic, geodeticLatitudeAndHeight, WaveSurface } from '../src/waves/WaveSurface.js'
+import { earthCenteredFromGeographic, geodeticLatitudeAndHeight } from '../src/waves/waveGeodesy.js'
+import { WaveSurface } from '../src/waves/WaveSurface.js'
 import { laidSurface, openOcean, shade, webgpu } from './helpers/meshFixtures.js'
 
 describe('wave seed and time', () => {
@@ -161,9 +162,9 @@ describe('WaveProbe, a shared dispatch', () => {
 
     mesh.update(true)
     const pool = new WaveProbePool(surface, mesh)
-    const first = new WaveProbe(surface, mesh, { capacity: 4 }, undefined, pool)
-    const second = new WaveProbe(surface, mesh, { capacity: 4 }, undefined, pool)
-    const idle = new WaveProbe(surface, mesh, { capacity: 2 }, undefined, pool)
+    const first = new WaveProbe(surface, mesh, { capacity: 4, pool })
+    const second = new WaveProbe(surface, mesh, { capacity: 4, pool })
+    const idle = new WaveProbe(surface, mesh, { capacity: 2, pool })
 
     expect(first.computeNode).toBe(second.computeNode)
     first.setPoints([[0.001, 0]])
@@ -183,7 +184,7 @@ describe('WaveProbe, a shared dispatch', () => {
     // Second's slots follow first's four; idle has no points and is skipped.
     expect(pool.targets![8]).toBeCloseTo(222.64, 1)
     // A probe added while the reading is in flight: the buffers grow, the old ones are read and then freed.
-    const late = new WaveProbe(surface, mesh, { capacity: 8 }, undefined, pool)
+    const late = new WaveProbe(surface, mesh, { capacity: 8, pool })
 
     expect(pool.targets!.length).toBe(2 * 32)
     const readings = new Float32Array(10 * 4)
@@ -200,7 +201,7 @@ describe('WaveProbe, a shared dispatch', () => {
     pool.update(renderer)
     expect(renderer.getArrayBufferAsync).toHaveBeenCalledTimes(2)
     first.dispose()
-    const next = new WaveProbe(surface, mesh, { capacity: 4 }, undefined, pool)
+    const next = new WaveProbe(surface, mesh, { capacity: 4, pool })
 
     expect((next as unknown as { offset: number }).offset).toBe(0)
     next.setPoints([[0.004, 0]])

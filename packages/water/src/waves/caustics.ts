@@ -1,7 +1,7 @@
 import { abs, dot, float, length, max, min, sqrt, vec2 } from 'three/tsl'
 import type { Node } from 'three/webgpu'
 
-import { WATER_INDEX_OF_REFRACTION } from './WaveMesh.js'
+import { WATER_INDEX_OF_REFRACTION } from './waveMeshDefinitions.js'
 
 /** A direction or point with three components, in the wave plane's frame (x east, y north, z up). */
 export interface PlaneVector {
@@ -43,17 +43,18 @@ export const REFRACTION_MAXIMUM_OFFSET_METERS = 10
  * const incoming = { x: Math.sin(Math.PI / 6), y: 0, z: -Math.cos(Math.PI / 6) }
  * const inWater = refractIntoWater(incoming, { x: 0, y: 0, z: 1 })
  */
-export const refractIntoWater = (direction: PlaneVector, normal: PlaneVector, target: PlaneVector = { x: 0, y: 0, z: 0 }): PlaneVector => {
+export const refractIntoWater = (direction: PlaneVector, normal: PlaneVector, target?: PlaneVector): PlaneVector => {
+  const result = target ?? { x: 0, y: 0, z: 0 }
   const ratio = 1 / WATER_INDEX_OF_REFRACTION
   const cosine = -(direction.x * normal.x + direction.y * normal.y + direction.z * normal.z)
   const transmitted = Math.sqrt(Math.max(1 - ratio * ratio * (1 - cosine * cosine), 0))
   const along = ratio * cosine - transmitted
 
-  target.x = ratio * direction.x + along * normal.x
-  target.y = ratio * direction.y + along * normal.y
-  target.z = ratio * direction.z + along * normal.z
+  result.x = ratio * direction.x + along * normal.x
+  result.y = ratio * direction.y + along * normal.y
+  result.z = ratio * direction.z + along * normal.z
 
-  return target
+  return result
 }
 
 /**
@@ -91,24 +92,23 @@ export const refractedSeafloorOffset = (toCamera: PlaneVector, normal: PlaneVect
  * const sunInPlane = { x: Math.SQRT1_2, y: 0, z: Math.SQRT1_2 }
  * const sunInWater = refractedSunDirection(sunInPlane)
  */
-export const refractedSunDirection = (sunInPlane: PlaneVector, target: PlaneVector = { x: 0, y: 0, z: 0 }): PlaneVector => {
+export const refractedSunDirection = (sunInPlane: PlaneVector, target?: PlaneVector): PlaneVector => {
+  const result = target ?? { x: 0, y: 0, z: 0 }
   const ratio = 1 / WATER_INDEX_OF_REFRACTION
 
-  target.x = sunInPlane.x * ratio
-  target.y = sunInPlane.y * ratio
-  target.z = Math.sqrt(Math.max(1 - target.x * target.x - target.y * target.y, 0))
+  result.x = sunInPlane.x * ratio
+  result.y = sunInPlane.y * ratio
+  result.z = Math.sqrt(Math.max(1 - result.x * result.x - result.y * result.y, 0))
 
-  return target
+  return result
 }
 
 /**
  * How strongly the waves focus sunlight on the seafloor, per metre of depth and per unit of the surface's curvature
  * (the Laplacian of its height, per metre): the Jacobian of the map from the surface to the seafloor along the refracted
- * rays is, to first order, `1 + focusing × depth × ∇²h`. A slope of the surface turns the refracted ray by
- * `(cos θt − cos θi / n) / cos θt` (Snell's law differentiated), and a turn shifts where it lands by the path's length
- * over cos θt, the path itself being depth / cos θt. Exact with the sun overhead (`1 − 1/n`, 0.25); for a low sun the
- * focusing differs along and across its azimuth (by `1 / cos θt` and not at all), and `(cos θt − cos θi / n) / cos² θt`
- * sits about at their mean, as it multiplies the isotropic ∇²h. 0 with the sun under the horizon.
+ * rays is, to first order, `1 + focusing × depth × ∇²h`, with focusing `(cos θt − cos θi / n) / cos² θt` (Snell's law
+ * differentiated, over a path of depth / cos θt). Exact with the sun overhead (`1 − 1/n`, 0.25); for a low sun it sits
+ * about at the mean of the focusing along and across its azimuth. 0 with the sun under the horizon.
  * @example
  * import { causticFocusingPerMeter } from '@earthkit/water/physics'
  *
