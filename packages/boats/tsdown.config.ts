@@ -7,7 +7,7 @@ export default defineConfig({
   platform: 'browser',
   dts: true,
   clean: true,
-  external: [/^@earthkit\/(globe|water)(\/.*)?$/, /^three(\/.*)?$/, /^@react-three\/fiber$/, 'react'],
+  deps: { neverBundle: [/^@earthkit\/(globe|water)(\/.*)?$/, /^three(\/.*)?$/, /^@react-three\/fiber$/, 'react'] },
   // Not minified, so the published code reads as it is
   sourcemap: false,
 })

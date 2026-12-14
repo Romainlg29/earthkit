@@ -1,8 +1,5 @@
-// Bakes atmosphere.bin.gz: the default parameters' lookup textures, generated in the playground and exported with
-// `atmosphere.exportTextures()` (which gzips them). Run it when `pnpm test` here says the file is stale (the precomputation
-// changed): start the playground (`pnpm dev` at the root), then `node packages/baked-atmosphere/scripts/bake.mjs`
-// (under `xvfb-run -a` without a display). Prefer `BROWSER_CHECKS_GPU=1` on a machine with a GPU: every visitor downloads
-// this file, and SwiftShader, the CPU rasteriser used otherwise, is only close to a GPU's results.
+// Bakes atmosphere.bin.gz from the running playground (`pnpm dev`) when this package's test says it is stale.
+// Prefer BROWSER_CHECKS_GPU=1 on a machine with a GPU; see "Baking atmosphere.bin.gz" in docs/spike/SPIKE.md.
 import { writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 
