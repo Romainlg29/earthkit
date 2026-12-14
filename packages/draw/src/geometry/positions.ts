@@ -230,10 +230,11 @@ export const lowestAltitude = (geometry: DrawGeometry): number | null => {
   // Loops over the rings, not `storedPositions(geometry)`: that flattens into a new array, and hit tests run on every pointer move.
   if (geometry.type === 'Point') lowerToPosition(geometry.coordinates)
   else if (geometry.type === 'LineString') lowerToLine(geometry.coordinates)
-  else if (geometry.type === 'Polygon') for (const ring of geometry.coordinates) lowerToLine(ring)
-  else for (const polygon of geometry.coordinates) for (const ring of polygon) lowerToLine(ring)
+  else if (geometry.type === 'Polygon') lowerToRings(geometry.coordinates)
+  else for (let index = 0; index < geometry.coordinates.length; index++) lowerToRings(geometry.coordinates[index]!)
 
-  return Number.isFinite(lowestFound[0]!) ? lowestFound[0]! : null
+  // Only finite altitudes lower it. Not `Number.isFinite`: V8's mid tier boxes a number it passes to a builtin.
+  return lowestFound[0]! < Infinity ? lowestFound[0]! : null
 }
 
 /** The lowest altitude found so far, in a typed array: a number passed to or returned from a call can be boxed on the heap. */
@@ -247,6 +248,11 @@ const lowerToLine = (line: readonly Position[]): void => {
   for (let index = 0; index < line.length; index++) lowerToPosition(line[index]!)
 }
 
+// Indexed loops in the hit test's helpers: V8's mid tier allocates the iterator of a `for...of`.
+const lowerToRings = (rings: readonly Position[][]): void => {
+  for (let index = 0; index < rings.length; index++) lowerToLine(rings[index]!)
+}
+
 /**
  * Whether every position of the geometry has an altitude. Allocates nothing.
  *
@@ -257,13 +263,15 @@ export const everyPositionHasAltitude = (geometry: DrawGeometry): boolean => {
 
   if (geometry.type === 'LineString') return everyOnLine(geometry.coordinates)
 
-  if (geometry.type === 'Polygon') {
-    for (const ring of geometry.coordinates) if (!everyOnLine(ring)) return false
+  if (geometry.type === 'Polygon') return everyOnRings(geometry.coordinates)
 
-    return true
-  }
+  for (let index = 0; index < geometry.coordinates.length; index++) if (!everyOnRings(geometry.coordinates[index]!)) return false
 
-  for (const polygon of geometry.coordinates) for (const ring of polygon) if (!everyOnLine(ring)) return false
+  return true
+}
+
+const everyOnRings = (rings: readonly Position[][]): boolean => {
+  for (let index = 0; index < rings.length; index++) if (!everyOnLine(rings[index]!)) return false
 
   return true
 }
@@ -416,7 +424,9 @@ export const pointInPolygon = (point: readonly number[], rings: readonly (readon
   const x = unwrapLongitudeNear(point[0]!, reference)
   const y = point[1]!
 
-  for (const ring of rings) {
+  for (let ringIndex = 0; ringIndex < rings.length; ringIndex++) {
+    const ring = rings[ringIndex]!
+
     for (let index = 0, previous = ring.length - 1; index < ring.length; previous = index++) {
       const xi = ring[index]![0]!
       const yi = ring[index]![1]!

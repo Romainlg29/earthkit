@@ -154,7 +154,7 @@ Every feature has a string `id` (a random UUID unless `createId` says otherwise;
 ones are made, in `features` and `addFeatures` alike). Draw holds `Point`, `LineString`, `Polygon` and `MultiPolygon`
 (a `MultiPolygon` with an altitude on every position and a steep face or a closed surface is a solid mesh, see below;
 any other is flat polygons, draped or at their altitudes); coordinates not shaped as GeoJSON says (rings of 4 or more
-positions, finite numbers, latitudes within ±90°) throw with the fix; split `MultiPoint`, `MultiLineString` and `GeometryCollection` into several features. Longitudes are kept as tapped, in -180 to 180: a line across the antimeridian (179.5° to -179.5°) is drawn the short way, but other GeoJSON tools read it as going around the world, so split it at 180° first. Ring winding is kept as drawn. `getFeatures()` returns the same object until something changes.
+positions, finite numbers, latitudes within ±90°) throw with the fix; split `MultiPoint`, `MultiLineString` and `GeometryCollection` into several features. Longitudes are kept as tapped, in -180 to 180: a line across the antimeridian (179.5° to -179.5°) is drawn the short way, but other GeoJSON tools read it as going around the world, so split it at 180° before handing it to them. Ring winding is kept as drawn. `getFeatures()` returns the same object until something changes.
 
 ### Styling
 

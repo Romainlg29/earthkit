@@ -322,9 +322,9 @@ export class SelectElementModel {
 
   /** How far in front of the camera a face's middle is, or 0 without a depth to read. */
   faceDepth(elements: FeatureElements, face: readonly number[][]): number {
-    const depthAtHeight = this.state.context!.depthAtHeight
+    const context = this.state.context!
 
-    if (depthAtHeight === undefined) return 0
+    if (context.depthAtHeight === undefined) return 0
 
     const indices = face[0]!
     let longitude = 0
@@ -339,7 +339,7 @@ export class SelectElementModel {
       height += (elements.heights[index] ?? this.state.groundFallbackMeters) / indices.length
     }
 
-    return depthAtHeight([longitude, latitude], height) ?? 0
+    return context.depthAtHeight([longitude, latitude], height) ?? 0
   }
 
   /** The vertex indices of some elements, each once (none for elements the version does not have). */

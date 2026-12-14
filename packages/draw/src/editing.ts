@@ -498,7 +498,7 @@ export const hitFeature = (feature: DrawFeature, input: HitTestInput): number | 
   nearest[0] = Infinity
   closestOnOutlines(placed, input)
 
-  return nearest[0]! <= input.tolerancePixels ? nearest[0]! : null
+  return nearestWithinTolerance(input.tolerancePixels)
 }
 
 /** @hot */
@@ -507,10 +507,27 @@ const hitPoint = (position: Position, input: HitTestInput): number | null => {
 
   if (screen === null) return null
 
-  // Not `Math.hypot`: it allocates on every call, and this runs on every pointer move.
-  const distance = Math.sqrt((screen.x - input.screen.x) ** 2 + (screen.y - input.screen.y) ** 2)
+  const offsetX = screen.x - input.screen.x
+  const offsetY = screen.y - input.screen.y
 
-  return distance <= input.tolerancePixels ? distance : null
+  nearest[0] = offsetX * offsetX + offsetY * offsetY
+
+  return nearestWithinTolerance(input.tolerancePixels)
+}
+
+/**
+ * The distance whose square is in `nearest[0]` when within `tolerancePixels`, else null. A miss takes no square root:
+ * V8's mid tier (Maglev) calls out for `Math.sqrt`, `Math.min` and `Math.max` and boxes the result on the heap.
+ *
+ * @hot
+ */
+const nearestWithinTolerance = (tolerancePixels: number): number | null => {
+  // A margin over the square, so the exact test below decides the last bit.
+  if (!(nearest[0]! <= tolerancePixels * tolerancePixels * NEAREST_SQUARED_MARGIN)) return null
+
+  const distance = Math.sqrt(nearest[0]!)
+
+  return distance <= tolerancePixels ? distance : null
 }
 
 /** @hot */
@@ -518,7 +535,7 @@ const insideFill = (placed: DrawGeometry, elevated: boolean, input: HitTestInput
   if (placed.type === 'Polygon') return insideRings(placed.coordinates, elevated, input)
 
   if (placed.type === 'MultiPolygon') {
-    for (const rings of placed.coordinates) if (insideRings(rings, elevated, input)) return true
+    for (let index = 0; index < placed.coordinates.length; index++) if (insideRings(placed.coordinates[index]!, elevated, input)) return true
   }
 
   return false
@@ -527,8 +544,13 @@ const insideFill = (placed: DrawGeometry, elevated: boolean, input: HitTestInput
 /** @hot */
 const closestOnOutlines = (placed: DrawGeometry, input: HitTestInput): void => {
   if (placed.type === 'LineString') closestOnLine(placed.coordinates, input)
-  else if (placed.type === 'Polygon') for (const ring of placed.coordinates) closestOnLine(ring, input)
-  else if (placed.type === 'MultiPolygon') for (const rings of placed.coordinates) for (const ring of rings) closestOnLine(ring, input)
+  else if (placed.type === 'Polygon') closestOnRings(placed.coordinates, input)
+  else if (placed.type === 'MultiPolygon') for (let index = 0; index < placed.coordinates.length; index++) closestOnRings(placed.coordinates[index]!, input)
+}
+
+/** @hot */
+const closestOnRings = (rings: readonly Position[][], input: HitTestInput): void => {
+  for (let index = 0; index < rings.length; index++) closestOnLine(rings[index]!, input)
 }
 
 /** The geometry with the positions that have no altitude put at `lowest`. In a function of its own: a closure over a local in `hitFeature` would allocate a context on every call, hits or not. */
@@ -545,14 +567,16 @@ const insideRings = (rings: readonly Position[][], elevated: boolean, input: Hit
   return elevated ? insideFace(rings, input) : pointInPolygon(input.ground, rings)
 }
 
-/** The closest screen distance found so far, in a typed array: a number returned from a function or kept in an object's field can be boxed on the heap. */
+/** The square of the closest screen distance found so far, in a typed array: a number returned from a function or kept in an object's field can be boxed on the heap. */
 const nearest = new Float64Array(1)
+/** Above 1 by far more than the rounding of a square, far below a visible pixel. */
+const NEAREST_SQUARED_MARGIN = 1 + 1e-9
 /** The segment being measured, from x, y to x, y in pixels: a typed array, whose numbers are never boxed. */
 const segment = new Float64Array(4)
 
 /**
- * Lowers `nearest[0]` to the distance from `point` to `segment`, if smaller. Written, not returned: a number returned
- * from a call the compiler does not inline is boxed on the heap, and this runs per segment on every pointer move.
+ * Lowers `nearest[0]` to the squared distance from `point` to `segment`, if smaller. Written, not returned: a number
+ * returned from a call the compiler does not inline is boxed on the heap, and this runs per segment on every pointer move.
  *
  * @hot
  */
@@ -562,16 +586,21 @@ const lowerNearestToSegment = (point: { x: number; y: number }): void => {
   const segmentX = segment[2]! - fromX
   const segmentY = segment[3]! - fromY
   const lengthSquared = segmentX * segmentX + segmentY * segmentY
-  const along = lengthSquared === 0 ? 0 : Math.min(1, Math.max(0, ((point.x - fromX) * segmentX + (point.y - fromY) * segmentY) / lengthSquared))
+  let along = lengthSquared === 0 ? 0 : ((point.x - fromX) * segmentX + (point.y - fromY) * segmentY) / lengthSquared
+
+  // Clamped by comparisons, not `Math.min` and `Math.max` (see `nearestWithinTolerance`).
+  if (along > 1) along = 1
+  else if (along < 0) along = 0
+
   const offsetX = point.x - fromX - along * segmentX
   const offsetY = point.y - fromY - along * segmentY
-  const distance = Math.sqrt(offsetX * offsetX + offsetY * offsetY)
+  const distanceSquared = offsetX * offsetX + offsetY * offsetY
 
-  if (distance < nearest[0]!) nearest[0] = distance
+  if (distanceSquared < nearest[0]!) nearest[0] = distanceSquared
 }
 
 /**
- * Lowers `nearest[0]` to the screen distance from the tap to the line as drawn, if smaller.
+ * Lowers `nearest[0]` to the squared screen distance from the tap to the line as drawn, if smaller.
  *
  * @hot
  */

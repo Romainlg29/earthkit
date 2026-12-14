@@ -421,11 +421,12 @@ export class Draw extends EventDispatcher<DrawEventMap> implements StatefulPlugi
   }
 
   protected createModeContext(): DrawModeContext {
+    // Local, so its members may read Draw's protected ones; arrow fields, so modes can detach them.
     class HostedModeContext implements DrawModeContext {
-      constructor(protected readonly draw: Draw) {}
+      readonly store: FeatureStore
 
-      get store(): FeatureStore {
-        return this.draw.store
+      constructor(protected readonly draw: Draw) {
+        this.store = draw.store
       }
 
       /** Read when used, once the earth is installed. */
@@ -437,61 +438,53 @@ export class Draw extends EventDispatcher<DrawEventMap> implements StatefulPlugi
         return this.draw.requireOverlay().heights
       }
 
-      style(feature: DrawFeature, state: DrawStyleState): DrawStyle {
-        return this.draw.styleOf(feature, state)
-      }
+      style = (feature: DrawFeature, state: DrawStyleState): DrawStyle => this.draw.styleOf(feature, state)
 
-      createId(): string {
-        return this.draw.makeId()
-      }
+      createId = (): string => this.draw.makeId()
 
-      project(position: LongitudeLatitude, fallbackHeightMeters = 0): { x: number; y: number } | null {
+      project = (position: LongitudeLatitude, fallbackHeightMeters = 0): { x: number; y: number } | null => {
         const overlay = this.draw.rendering.overlay
 
         return overlay?.project(position[0], position[1], overlay.heights.heightAt(position[0], position[1], fallbackHeightMeters), { x: 0, y: 0 }) ?? null
       }
 
-      projectAtHeight(position: LongitudeLatitude, heightMeters: number): { x: number; y: number } | null {
-        return this.draw.rendering.overlay?.project(position[0], position[1], heightMeters, { x: 0, y: 0 }) ?? null
-      }
+      projectAtHeight = (position: LongitudeLatitude, heightMeters: number): { x: number; y: number } | null =>
+        this.draw.rendering.overlay?.project(position[0], position[1], heightMeters, { x: 0, y: 0 }) ?? null
 
-      depthAtHeight(position: LongitudeLatitude, heightMeters: number): number | null {
-        return this.draw.rendering.overlay?.depth(position[0], position[1], heightMeters) ?? null
-      }
+      depthAtHeight = (position: LongitudeLatitude, heightMeters: number): number | null =>
+        this.draw.rendering.overlay?.depth(position[0], position[1], heightMeters) ?? null
 
-      viewVersion(): number {
-        return this.draw.rendering.viewVersionNumber
-      }
+      viewVersion = (): number => this.draw.rendering.viewVersionNumber
 
-      changed(): void {
+      changed = (): void => {
         this.draw.refresh()
       }
 
-      create(features: DrawFeature[]): void {
+      create = (features: DrawFeature[]): void => {
         this.draw.store.set(features)
         this.draw.dispatchEvent({ type: 'create', features })
         this.draw.dispatchChange()
       }
 
-      update(features: DrawFeature[]): void {
+      update = (features: DrawFeature[]): void => {
         this.draw.store.set(features)
         this.draw.dispatchEvent({ type: 'update', features })
         this.draw.dispatchChange()
       }
 
-      remove(ids: string[]): void {
+      remove = (ids: readonly string[]): void => {
         this.draw.removeFeatures(ids)
       }
 
-      setCursor(cursor: string | null): void {
+      setCursor = (cursor: string | null): void => {
         this.draw.input.applyCursor(cursor)
       }
 
-      holdDoubleClickZoom(): void {
+      holdDoubleClickZoom = (): void => {
         this.draw.input.doubleClickZoomRelease ??= this.draw.earth?.interactions.holdDoubleClickZoom() ?? null
       }
 
-      releaseDoubleClickZoom(): void {
+      releaseDoubleClickZoom = (): void => {
         this.draw.input.doubleClickZoomRelease?.()
         this.draw.input.doubleClickZoomRelease = null
       }

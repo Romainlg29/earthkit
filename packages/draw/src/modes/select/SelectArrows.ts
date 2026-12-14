@@ -219,14 +219,14 @@ export class SelectArrows {
 
   /** Whether a face whose normal points along the line of sight faces the camera. */
   facesCamera(frame: LocalFrame, normal: LocalPoint, lengthMeters: number): boolean {
-    const depthAtHeight = this.state.context!.depthAtHeight
+    const context = this.state.context!
 
-    if (depthAtHeight === undefined) return normal[2] > 0
+    if (context.depthAtHeight === undefined) return normal[2] > 0
 
     const center = frame.toGeographic(0, 0, 0)
     const tip = frame.toGeographic(normal[0] * lengthMeters, normal[1] * lengthMeters, normal[2] * lengthMeters)
-    const centerDepth = depthAtHeight([center[0], center[1]], center[2])
-    const tipDepth = depthAtHeight([tip[0], tip[1]], tip[2])
+    const centerDepth = context.depthAtHeight([center[0], center[1]], center[2])
+    const tipDepth = context.depthAtHeight([tip[0], tip[1]], tip[2])
 
     return centerDepth !== null && tipDepth !== null ? tipDepth < centerDepth : normal[2] > 0
   }
