@@ -8,7 +8,11 @@ import type { EarthState, EarthViewState } from './earthState.js'
  *
  * @internal
  */
-export const syncStatusStore = (store: Store<EarthState>, { loaded, idle }: { loaded: boolean; idle: boolean }, { mode, morph, transitioning }: ViewMorph): void => {
+export const syncStatusStore = (
+  store: Store<EarthState>,
+  { loaded, idle }: { loaded: boolean; idle: boolean },
+  { mode, morph, transitioning }: ViewMorph,
+): void => {
   const state = store.getState()
 
   if (state.loaded !== loaded || state.idle !== idle || state.viewMode !== mode || state.viewMorph !== morph || state.viewTransitioning !== transitioning) {

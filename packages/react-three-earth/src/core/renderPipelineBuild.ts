@@ -134,8 +134,12 @@ export class PipelineBuild {
     // Display passes and the dithering work on tone-mapped colour in the output colour space, so that transform
     // runs first, here. The dithering goes before the display passes: FXAA reads an 8-bit copy, which would
     // band the sky before any later noise could help.
-    const displayColor = this.reuse(DISPLAY_STEP, radiance)?.output ?? this.keep(DISPLAY_STEP, { input: radiance, output: renderOutput(radiance as never) as unknown as Node, owned: [] })
-    const dithered = dithers ? (this.reuse(DITHER_STEP, displayColor)?.output ?? this.keep(DITHER_STEP, { input: displayColor, output: dither(displayColor), owned: [] })) : displayColor
+    const displayColor =
+      this.reuse(DISPLAY_STEP, radiance)?.output ??
+      this.keep(DISPLAY_STEP, { input: radiance, output: renderOutput(radiance as never) as unknown as Node, owned: [] })
+    const dithered = dithers
+      ? (this.reuse(DITHER_STEP, displayColor)?.output ?? this.keep(DITHER_STEP, { input: displayColor, output: dither(displayColor), owned: [] }))
+      : displayColor
 
     this.outputColorTransform = false
 

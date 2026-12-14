@@ -37,7 +37,7 @@ import { listenToPointerEvents } from './earth/pointerEvents.js'
 import { RenderedFeatureQuery } from './earth/RenderedFeatureQuery.js'
 import { syncStatusStore, syncViewStore } from './earth/storeSync.js'
 import { connectTerrain, disconnectTerrain } from './earth/terrainLink.js'
-import { updateTerrainSymbols } from './earth/terrainSymbols.js'
+import { TerrainSymbolsFrame, updateTerrainSymbols } from './earth/terrainSymbols.js'
 import { EarthCamera, type MapView, type MapViewChange } from './EarthCamera.js'
 import { CameraMotionDetector, EarthEventTracker, type EarthEventMap, type EarthFrameState, type ViewSample } from './events.js'
 import type { RenderedFeature, RenderedFeatureQueryOptions, ScreenQueryGeometry } from './featureQuery.js'
@@ -50,7 +50,6 @@ import type { Store } from './store.js'
 import type { Terrain } from './Terrain.js'
 
 export type { EarthAtmosphereState, EarthControlsState, EarthInspection, EarthOptions, EarthState, EarthViewState } from './earth/earthState.js'
-
 
 /**
  * The root of a map: holds the terrain, imagery and atmosphere, all in Earth-centred, Earth-fixed
@@ -166,7 +165,7 @@ export class Earth extends Group<EarthEventMap> {
   /** The camera of the last `update`, to tell whether the app placed it before a style's view arrived. */
   protected lastCamera: Camera | null = null
   /** Answers `queryRenderedFeatures`. */
-  protected readonly featureQuery: RenderedFeatureQuery = new RenderedFeatureQuery({ camera: this.camera, imagery: this.imagery, viewportSize: this.viewportSize })
+  protected readonly featureQuery = new RenderedFeatureQuery({ camera: this.camera, imagery: this.imagery, viewportSize: this.viewportSize })
   /** What `drawAtmosphereMaps` draws on the globe. */
   protected readonly atmosphereMapLayers: AtmosphereMapLayers = { sunShadows: this.sunShadows, skyLayers: this.skyLayers }
   /** The map styles' root properties followed, and the terrain built from a style's root `terrain`. */
@@ -177,9 +176,12 @@ export class Earth extends Group<EarthEventMap> {
     applyRootView: root => this.applyStyleView(root),
     requestFrame: () => this.requestFrame(),
   })
+
   /** The element `attachPointerEvents` listens to, and how to stop listening. */
   protected pointerTarget: { element: HTMLElement; remove: () => void } | null = null
   protected readonly viewSample: ViewSample = { groundMetersPerPixel: 0, headingDegrees: 0, pitchDegrees: 0 }
+  /** `updateSymbols`' frame, made once and filled each frame. */
+  protected readonly symbolsFrame = new TerrainSymbolsFrame(this.viewportSize, this.view, () => this.requestFrame())
 
   constructor({ date = new Date(), view, initialView, cameraLimits }: EarthOptions = {}) {
     super()
@@ -521,15 +523,12 @@ export class Earth extends Group<EarthEventMap> {
     // The camera does not move for the rest of this update: `sampleView` reads this view too.
     this.frameEllipsoidView = view
 
-    return updateTerrainSymbols(terrain, {
-      camera,
-      view,
-      viewportSize: this.viewportSize,
-      morph: this.view,
-      deltaSeconds,
-      timeMilliseconds,
-      requestFrame: () => this.requestFrame(),
-    })
+    this.symbolsFrame.camera = camera
+    this.symbolsFrame.view = view
+    this.symbolsFrame.deltaSeconds = deltaSeconds
+    this.symbolsFrame.timeMilliseconds = timeMilliseconds
+
+    return updateTerrainSymbols(terrain, this.symbolsFrame)
   }
 
   /** Places the anchors made by `createAnchor` for this frame's morph. */

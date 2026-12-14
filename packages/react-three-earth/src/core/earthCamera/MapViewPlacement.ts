@@ -189,6 +189,7 @@ export class MapViewPlacement {
     // camera's axis, as on the globe.
     const flatForward = viewPoint.copy(forward).transformDirection(view.earthToFlat)
     const flatDistance = flatRay.origin.distanceTo(center) * flatRay.direction.dot(flatForward)
+
     east.set(1, 0, 0)
     north.set(0, 1, 0)
     up.set(0, 0, 1)
@@ -294,7 +295,11 @@ export class MapViewPlacement {
     north.set(0, 1, 0)
     up.set(0, 0, 1)
 
-    return headingAndPitch(viewPoint.copy(forward).transformDirection(view.earthToFlat), flatScenePoint.copy(cameraUp).transformDirection(view.earthToFlat), localFrame)
+    return headingAndPitch(
+      viewPoint.copy(forward).transformDirection(view.earthToFlat),
+      flatScenePoint.copy(cameraUp).transformDirection(view.earthToFlat),
+      localFrame,
+    )
   }
 
   protected globeAnglesAround(longitude: number, latitude: number, heightMeters: number): { headingRadians: number; pitchRadians: number } {

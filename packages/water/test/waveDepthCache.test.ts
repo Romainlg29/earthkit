@@ -75,11 +75,11 @@ describe('WaveDepthCache, bathymetry', () => {
     // Drawn at the cache's size into the terrain's target (copied out in between), cleared to nothing known with elevation
     // 0, so it filters weighted by what was drawn.
     expect((mesh.ground.seafloor.image as { width: number }).width).toBe(mesh.ground.texels)
-    const call = bathymetry.terrain.renderTiles.mock.lastCall as unknown as [unknown, unknown, unknown, unknown, Color, number]
+    const call = bathymetry.terrain.renderTiles.mock.lastCall as unknown as [unknown, unknown, unknown, { clearColor: Color; clearAlpha: number }]
 
     expect(call[2]).toBe(mesh.ground.target)
-    expect(call[4].getHex()).toBe(0)
-    expect(call[5]).toBe(0)
+    expect(call[3].clearColor.getHex()).toBe(0)
+    expect(call[3].clearAlpha).toBe(0)
     bathymetry.terrain.visibleTilesVersion++
     now.mockReturnValue(1500)
     mesh.update(true, source)

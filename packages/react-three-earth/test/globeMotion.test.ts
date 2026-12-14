@@ -319,7 +319,9 @@ describe('globe camera moves, turning and tilting about a pivot', () => {
     const pivot = new Vector3(0, 0.8, 0.5).unproject(camera).sub(camera.position).setLength(2000).add(camera.position)
     const up = WGS84_ELLIPSOID.getPositionToNormal(pivot, new Vector3())
 
-    for (let step = 0; step < 40; step++) rotateAroundPivot(camera, { pivot, groundUp: up, headingRadians: 0, tiltRadians: 0.05, minimumTiltRadians: 0, maximumTiltRadians: (80 * Math.PI) / 180 })
+    for (let step = 0; step < 40; step++) {
+      rotateAroundPivot(camera, { pivot, groundUp: up, headingRadians: 0, tiltRadians: 0.05, minimumTiltRadians: 0, maximumTiltRadians: (80 * Math.PI) / 180 })
+    }
 
     expect(camera.position.clone().sub(pivot).dot(up)).toBeGreaterThan(0)
   })

@@ -2,12 +2,7 @@ import type { Camera, Material, Object3D, RenderTarget } from 'three'
 import { renderOutput, select, uniform, vec4 } from 'three/tsl'
 import { RendererUtils, type Node, type PassNode, type RenderPipeline, type UniformNode } from 'three/webgpu'
 
-import {
-  sortRenderPasses,
-  type RegisteredRenderPass,
-  type RenderPassInspection,
-  type RenderPassResource,
-} from '../plugins/renderPasses.js'
+import { sortRenderPasses, type RegisteredRenderPass, type RenderPassInspection, type RenderPassResource } from '../plugins/renderPasses.js'
 import type { Atmosphere } from './Atmosphere.js'
 import { compileInBackground, holdBackgroundCompilation, stopCompilingInBackground } from './backgroundCompilation.js'
 import type { Earth } from './Earth.js'

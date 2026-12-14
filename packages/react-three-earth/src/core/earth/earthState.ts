@@ -204,7 +204,6 @@ export const NO_ATMOSPHERE_FEATURES: AtmosphereFeatures = {
   standInSky: false,
 }
 
-
 /**
  * The store `Earth.store` starts with: not loaded, not idle, on the globe.
  *

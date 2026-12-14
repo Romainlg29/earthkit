@@ -23,7 +23,7 @@ const DEFAULT_EASE_DURATION_SECONDS = 0.5
 const FLIGHT_ZOOM_SAMPLES = 64
 
 /** One frame of an animation: every field but the distance, and a centre with its height. */
-export type AnimationFrame = Partial<Omit<MapView, 'center'>> & { center: ElevatedTuple }
+type AnimationFrame = Partial<Omit<MapView, 'center'>> & { center: ElevatedTuple }
 
 /** What an animation does from its start view: its length and the view at each progress (0 to 1). */
 export interface AnimationPlan {

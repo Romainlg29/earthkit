@@ -92,4 +92,3 @@ const inspectImagery = (terrain: Terrain) => {
     extrusions: terrain.inspectExtrusions(),
   }
 }
-

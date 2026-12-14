@@ -330,7 +330,12 @@ export class Terrain implements AttributionProvider {
    * map of the water and the seafloor around the camera. Returns false, drawing nothing, while the tiles are in no scene.
    * Keep the drawing object across frames: the call allocates nothing of its own.
    */
-  renderTiles(renderer: WebGPURenderer, camera: Camera, target: RenderTarget, { material, clearColor, clearAlpha = 1 }: Readonly<TerrainTilesDrawing>): boolean {
+  renderTiles(
+    renderer: WebGPURenderer,
+    camera: Camera,
+    target: RenderTarget,
+    { material, clearColor, clearAlpha = 1 }: Readonly<TerrainTilesDrawing>,
+  ): boolean {
     const group = this.tiles.group
     let root: Object3D = group
     // Hidden with an ancestor (a hidden earth), the tiles draw nothing, as in the app's own frame.

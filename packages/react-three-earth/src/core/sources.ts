@@ -656,42 +656,40 @@ export class VideoSource extends AttributionTracker implements ImagerySource {
 
 /** Throws, stating the fix, when a `RasterDemSource`'s options do not fit together. */
 const validateRasterDemSourceOptions = (options: RasterDemSourceOptions): void => {
-    const { url, tileJsonUrl } = options
+  const { url, tileJsonUrl } = options
 
-    if ((url === undefined) === (tileJsonUrl === undefined)) {
-      throw new Error('RasterDemSource: pass either `url` (an elevation tile URL template) or `tileJsonUrl` (a TileJSON document).')
-    }
+  if ((url === undefined) === (tileJsonUrl === undefined)) {
+    throw new Error('RasterDemSource: pass either `url` (an elevation tile URL template) or `tileJsonUrl` (a TileJSON document).')
+  }
 
-    if (url !== undefined && (!url.includes('{z}') || !url.includes('{x}') || !/{-?y}/.test(url))) {
-      throw new Error(
-        `RasterDemSource: the url needs {z}, {x} and {y} (or {-y}) placeholders, got "${url}". For a TileJSON document, pass it as \`tileJsonUrl\`.`,
-      )
-    }
+  if (url !== undefined && (!url.includes('{z}') || !url.includes('{x}') || !/{-?y}/.test(url))) {
+    throw new Error(
+      `RasterDemSource: the url needs {z}, {x} and {y} (or {-y}) placeholders, got "${url}". For a TileJSON document, pass it as \`tileJsonUrl\`.`,
+    )
+  }
 
-    validateRasterDemSeaLevel(options)
+  validateRasterDemSeaLevel(options)
 }
 
 /** Throws, stating the fix, when a `RasterDemSource`'s sea level options do not fit together. */
 const validateRasterDemSeaLevel = (options: RasterDemSourceOptions): void => {
-    const { seaLevelMeters = 0, flattenBelowSeaLevel = false, seafloorMaximumZoom } = options
+  const { seaLevelMeters = 0, flattenBelowSeaLevel = false, seafloorMaximumZoom } = options
 
-    if (seaLevelMeters !== null && !Number.isFinite(seaLevelMeters)) {
-      throw new Error(`RasterDemSource: seaLevelMeters must be a finite number of metres, or null for no water, got ${seaLevelMeters}.`)
+  if (seaLevelMeters !== null && !Number.isFinite(seaLevelMeters)) {
+    throw new Error(`RasterDemSource: seaLevelMeters must be a finite number of metres, or null for no water, got ${seaLevelMeters}.`)
+  }
+
+  if (flattenBelowSeaLevel && seaLevelMeters === null) {
+    throw new Error('RasterDemSource: flattenBelowSeaLevel needs a sea level; pass seaLevelMeters (0 for tiles holding heights above sea level).')
+  }
+
+  if (seafloorMaximumZoom !== undefined) {
+    if (!Number.isInteger(seafloorMaximumZoom) || seafloorMaximumZoom < 0) {
+      throw new Error(`RasterDemSource: seafloorMaximumZoom must be a zoom level, a whole number from 0 (10 for Terrarium on AWS), got ${seafloorMaximumZoom}.`)
     }
 
-    if (flattenBelowSeaLevel && seaLevelMeters === null) {
-      throw new Error('RasterDemSource: flattenBelowSeaLevel needs a sea level; pass seaLevelMeters (0 for tiles holding heights above sea level).')
-    }
-
-    if (seafloorMaximumZoom !== undefined) {
-      if (!Number.isInteger(seafloorMaximumZoom) || seafloorMaximumZoom < 0) {
-        throw new Error(
-          `RasterDemSource: seafloorMaximumZoom must be a zoom level, a whole number from 0 (10 for Terrarium on AWS), got ${seafloorMaximumZoom}.`,
-        )
-      }
-
-      if (!flattenBelowSeaLevel) throw new Error('RasterDemSource: seafloorMaximumZoom keeps the seafloor under a flat sea; pass flattenBelowSeaLevel too.')
-    }
+    if (!flattenBelowSeaLevel) throw new Error('RasterDemSource: seafloorMaximumZoom keeps the seafloor under a flat sea; pass flattenBelowSeaLevel too.')
+  }
 }
 
 export { MapStyleSource, type MapStyleSourceOptions } from './MapStyleSource.js'
