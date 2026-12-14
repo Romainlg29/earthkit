@@ -1,7 +1,7 @@
 # @earthkit/globe
 
-[![npm](https://img.shields.io/npm/v/@earthkit/globe/alpha?label=%40earthkit%2Fglobe&color=cb3837)](https://www.npmjs.com/package/@earthkit/globe)
-![status: alpha](https://img.shields.io/badge/status-alpha-orange)
+[![npm](https://img.shields.io/npm/v/@earthkit/globe/beta?label=%40earthkit%2Fglobe&color=cb3837)](https://www.npmjs.com/package/@earthkit/globe)
+![status: beta](https://img.shields.io/badge/status-beta-yellow)
 [![CI](https://github.com/Romainlg29/earthkit/actions/workflows/ci.yml/badge.svg)](https://github.com/Romainlg29/earthkit/actions/workflows/ci.yml)
 [![docs](https://img.shields.io/badge/docs-earthkit-blue)](https://romainlg29.github.io/earthkit/)
 [![license: MIT](https://img.shields.io/badge/license-MIT-green)](https://github.com/Romainlg29/earthkit/blob/master/LICENSE)
@@ -11,8 +11,8 @@ imagery composed on the GPU, and a physically based atmosphere. Built to be exte
 coding agents: it ships its own agent skills, units are in every name, and `earth.inspect()` returns
 JSON.
 
-> **Alpha.** `0.1.0-alpha.0` is the first public release. The 3D globe, the flat map, vector map styles and the
-> plugins are usable today, but APIs, defaults and behaviour may still change between `0.1.0-alpha.*` releases without a
+> **Beta.** `0.1.0-beta.0` is the first beta, after eight alphas. The 3D globe, the flat map, vector map styles and the
+> plugins are usable today, but APIs, defaults and behaviour may still change between `0.1.0-beta.*` releases without a
 > deprecation period. Pin an exact version, read the [release notes](https://github.com/Romainlg29/earthkit/releases) before upgrading, and
 > [open an issue](https://github.com/Romainlg29/earthkit/issues) when something breaks or feels wrong. See [SPIKE.md](https://github.com/Romainlg29/earthkit/blob/master/docs/spike/SPIKE.md) for what was measured.
 
@@ -45,7 +45,7 @@ JSON.
 ## Install
 
 ```sh
-pnpm add -E @earthkit/globe@alpha three@0.187.0 @react-three/fiber@10.0.0-alpha.6 @react-three/tsl@10.0.0-alpha.6 react react-dom
+pnpm add -E @earthkit/globe@beta three@0.187.0 @react-three/fiber@10.0.0-alpha.6 @react-three/tsl@10.0.0-alpha.6 react react-dom
 ```
 
 three is pinned to r187 and React Three Fiber to v10. Vanilla three.js only needs `@earthkit/globe`

@@ -35,7 +35,7 @@ all-in-one plugin: add only the effects you use, from the app or from another pa
 ## Setup
 
 ```sh
-pnpm add -E @earthkit/postprocessing@alpha @earthkit/globe@alpha three@0.187.0
+pnpm add -E @earthkit/postprocessing@beta @earthkit/globe@beta three@0.187.0
 ```
 
 ```tsx no-check

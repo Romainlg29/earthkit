@@ -41,7 +41,7 @@ in `boat.hull`.
 ## Setup
 
 ```sh
-pnpm add -E @earthkit/boats@alpha @earthkit/water@alpha @earthkit/globe@alpha three@0.187.0
+pnpm add -E @earthkit/boats@beta @earthkit/water@beta @earthkit/globe@beta three@0.187.0
 ```
 
 ```tsx no-check

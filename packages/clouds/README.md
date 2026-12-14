@@ -1,10 +1,10 @@
 # @earthkit/clouds
 
-[![npm](https://img.shields.io/npm/v/@earthkit/clouds/alpha?label=npm&color=cb3837)](https://www.npmjs.com/package/@earthkit/clouds)
-![status: alpha](https://img.shields.io/badge/status-alpha-orange)
+[![npm](https://img.shields.io/npm/v/@earthkit/clouds/beta?label=npm&color=cb3837)](https://www.npmjs.com/package/@earthkit/clouds)
+![status: beta](https://img.shields.io/badge/status-beta-yellow)
 [![docs](https://img.shields.io/badge/docs-earthkit-blue)](https://romainlg29.github.io/earthkit/)
 
-> **Alpha:** APIs, defaults and behaviour may change between `0.1.0-alpha.*` releases without a deprecation period.
+> **Beta:** APIs, defaults and behaviour may still change between `0.1.0-beta.*` releases without a deprecation period.
 > Pin an exact version and read the [release notes](https://github.com/Romainlg29/earthkit/releases) before upgrading. [Docs](https://romainlg29.github.io/earthkit/) · [Playground](https://romainlg29.github.io/earthkit/playground/) ·
 > [Report an issue](https://github.com/Romainlg29/earthkit/issues)
 
@@ -21,7 +21,7 @@ whole globe that needs no data:
 - seen from orbit, from above them or from the ground under them; they fade out near the layer and on the flat map.
 
 ```sh
-pnpm add -E @earthkit/clouds@alpha @earthkit/globe@alpha three@0.187.0
+pnpm add -E @earthkit/clouds@beta @earthkit/globe@beta three@0.187.0
 ```
 
 ```tsx no-check

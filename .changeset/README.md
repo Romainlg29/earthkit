@@ -15,7 +15,7 @@ Only the maintainer publishes. The Release workflow (`.github/workflows/release.
    environment. With no changeset left pending, it runs the checks and builds, then `scripts/publish.mjs` publishes
    every package whose version is not on npm yet, through npm's trusted publishing (OIDC, with provenance): no npm
    token is stored anywhere. Once they are on npm, it tags the commit `vX.Y.Z` and creates the GitHub release, marked as
-   a prerelease for an alpha.
+   a prerelease for any prerelease version (`-alpha.N`, `-beta.N`).
 
 A failed run publishes nothing until its publish step, so it can be run again. `scripts/publish.mjs` skips versions
 already on npm, so a run that failed halfway through the packages finishes the rest when run again.
@@ -51,7 +51,7 @@ peer dependency with a `>=0.1.0-alpha.0 <1.0.0` range (and `workspace:*` as a de
 range to `^1.0.0` at 1.0. The range names a prerelease on purpose: a plain `0.x` does not match `0.1.0-alpha.0` in
 semver, so changesets would treat the peer as out of range and bump every plugin to a major (`1.0.0-alpha.0`). A
 prerelease only matches a range whose bound names the same version, so raise the lower bound (for example to
-`>=0.2.0-alpha.0 <1.0.0`) in the same pull request that starts the next minor's alphas. A plugin package added later
+`>=0.2.0-alpha.0 <1.0.0`) in the same pull request that starts the next minor's prereleases. A plugin package added later
 joins the group by its name alone, and needs its own trusted publisher once its first version is out.
 
 ## Adding a package
@@ -73,11 +73,18 @@ npx -y npm@12.2.3 trust list "@earthkit/<name>"   # check
 Then the Release workflow publishes the real version with provenance, like the other packages. Do not run
 `scripts/publish.mjs` by hand for this: it would publish every package that is not on npm yet, without provenance.
 
-## Prereleases (alpha)
+## Prereleases (beta)
 
-The repository is in changesets' pre mode with the `alpha` tag (`.changeset/pre.json`). While it is, the "Version
-packages" pull request produces `0.1.0-alpha.0`, then `-alpha.1` and so on, and publishing puts them on npm under the
-`alpha` dist-tag (`npm i @earthkit/globe@alpha`). npm also points `latest` at a package's very first version, so until a
-stable release, a plain `npm i @earthkit/globe` installs the first alpha too. Changesets stay in the folder until pre
-mode ends; `pre.json` records which ones were already released. To leave it for a stable release, run
-`pnpm changeset pre exit` in a pull request; the next "Version packages" pull request then produces `0.1.0`.
+The repository is in changesets' pre mode with the `beta` tag (`.changeset/pre.json`). While it is, the "Version
+packages" pull request produces `0.1.0-beta.0`, then `-beta.1` and so on, and publishing puts them on npm under the
+`beta` dist-tag (`npm i @earthkit/globe@beta`). npm points `latest` at a package's very first version (an alpha), so
+until a stable release, a plain `npm i @earthkit/globe` installs that first alpha: name the `beta` tag. Changesets stay
+in the folder until pre mode ends; `pre.json` records which ones were already released (the alphas' included).
+
+To switch to another prerelease tag, run `pnpm changeset pre exit` then `pnpm changeset pre enter <tag>`: that keeps
+`pre.json`'s list of released changesets, so none is applied twice. Changesets counts on from the current version's
+number whatever the tag (`0.1.0-alpha.7` would become `0.1.0-beta.8`), so the same pull request sets every
+`@earthkit/*` version to `0.1.0-<tag>` with no number, which the next "Version packages" pull request turns into
+`0.1.0-<tag>.0`. That version is never published, since the Release workflow refuses while changesets are pending.
+To leave pre mode for a stable release, run `pnpm changeset pre exit` in a pull request; the next "Version packages"
+pull request then produces `0.1.0`.

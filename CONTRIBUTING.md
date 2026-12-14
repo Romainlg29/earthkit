@@ -4,7 +4,7 @@ Thanks for helping. Contributions are welcome from people and from coding agents
 docs, examples, skills. Whoever or whatever writes a pull request, it is reviewed by a maintainer before it is merged,
 and held to the same bar.
 
-earthkit is in **alpha** (`0.1.0-alpha.*`): public APIs can still change, so a pull request may rename or reshape
+earthkit is in **beta** (`0.1.0-beta.*`): public APIs can still change, so a pull request may rename or reshape
 things when that makes the library clearer. Say so in its description.
 
 ## Before you start
