@@ -88,7 +88,6 @@
     "apps/playground/tests/run.mjs": 5,
     "apps/playground/tests/selection.mjs": 2,
     "packages/react-three-earth/src/atmosphere/AtmosphereTextureCache.ts": 1,
-    "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts": 2,
     "packages/water/src/waves/surfRefraction.ts": 5
   }
 }

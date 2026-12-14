@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import { IMAGE_ATLAS_PADDING, ImageAtlas, padAndPremultiply } from '../src/vector/worker/imageAtlas.js'
-import { MapStyleProcessor, planePatternMapping } from '../src/vector/worker/MapStyleProcessor.js'
+import { MapStyleProcessor } from '../src/vector/worker/MapStyleProcessor.js'
+import { planePatternMapping } from '../src/vector/worker/tileGeometry.js'
 import { ShapeBuilder } from '../src/vector/worker/ShapeBuilder.js'
 import { normalizeSprites, parseSpriteIndex, spriteUrls, type DecodedImage } from '../src/vector/worker/sprites.js'
 import type { StyleImage } from '../src/vector/worker/types.js'
