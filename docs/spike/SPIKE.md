@@ -1892,3 +1892,35 @@ are made on first use, so a sea without pressures costs nothing.
 
 Its waves break where they steepen (`WAVE_INTERACTION_BREAKING_SLOPES`) and the pressures leave foam
 (`foamPerSecond`); the foam fades over `WAVE_INTERACTION_FOAM_LIFETIME_SECONDS`.
+
+### WaveDepthCache: the ground under the wave mesh
+
+Internal. A map of the ground under the wave mesh, drawn from above (Crest's "sea floor depth cache"): per texel, whether the
+terrain is water there, the water's level and the seafloor's depth. The mesh reads it to draw only over water, at the
+water's own level, and to calm its waves in the shallows; the terrain's sea gives way under the mesh by the same map, so
+the two never leave a gap.
+
+The level is the water's own surface as the terrain gives it (`terrainWaterLevelMeters`): sea level for water from
+elevation (a raster DEM, its seafloor drawn or flattened), the drawn height under a quantized mesh's mask, so a lake
+below sea level (the Dead Sea) or a sea on the geoid comes out right. Only flat water counts: a coarse tile's coastal
+triangles climb into the land under the mask, so the water near a coast takes the level of the nearest flat water
+instead, and the land near the water takes it too, so the mesh does not climb the beach.
+
+It covers the mesh's outer ring and scrolls with it, as a clipmap (Crest's LOD data): its textures wrap round a fixed
+extent of the plane (a point's texel is `fract(plane / extent)`), so when the ring moves (the camera crosses two of its
+cells) only the strips it uncovered are drawn, at most two (an L), each from a camera over it alone, and the rest stays
+where it is. The whole square is drawn again when the cells change size, the plane is laid again, the move is longer
+than the square or tiles change (at most every `WAVE_DEPTH_CACHE_REFRESH_SECONDS`). Either way the shore pass runs
+over the whole square after: twenty-two compute dispatches, after one or two copies of the strips drawn (four with the
+bathymetry; outside `computeNodes`, so outside `gpuTimes`). Half floats, filtered: two samples a vertex (the ground and
+the shore). It also keeps the distance and way to the nearest shore, for the surf.
+
+### The depth cache's water level
+
+The water's level comes from its flat parts only. A quantized mesh's coastal triangles climb into the land under its
+water mask, the more the coarser the tile, so the last water texels can stand metres above the sea; skirts in the
+cracks between tiles hold their top's level. Flat water (each neighbour water within a few centimetres) is the
+water's surface: a raster DEM's sea (all at sea level, its seafloor drawn or flattened), a quantized mesh's sea on
+the geoid, a lake. The level is then spread to every texel without one (water near the coasts, and the land beside
+them) in passes of doubling steps: each takes the lowest level found at the step, so the nearest flat water wins, out
+to 63 texels (`createLevelKernels` in `packages/water/src/waves/depthCacheKernels.ts`).

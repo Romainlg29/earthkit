@@ -383,7 +383,7 @@ export class WaveMesh {
       const centre = this.centre.value
 
       scratchCentre.set(Math.floor(centre.x / (2 * outer)) * 2 * outer, Math.floor(centre.y / (2 * outer)) * 2 * outer)
-      this.ground.update(source.renderer, source.terrain, source.earth, scratchCentre, this.resolution * outer, source.bathymetry ?? null)
+      this.ground.update(source, scratchCentre, this.resolution * outer)
       // Solved only while there is surf to draw: after each redraw of the map, over a few frames.
       if (source.renderer !== undefined && this.surfHeightMeters.value > 0) {
         this.refraction.update(source.renderer, this.surfDeepWavenumber.value, this.surfDirectionRadians)
