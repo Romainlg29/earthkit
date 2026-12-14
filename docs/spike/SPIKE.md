@@ -1876,3 +1876,19 @@ published solve hands over to the fallback by height near its square's edge and 
 Cost per solve on the default map: 1 + 4 + 384 + 3 dispatches over 36 864 samples (14.2 million sample iterations,
 and 4 × 192 along the edges), over 12 frames; nothing between solves. One float RGBA texture of 192² (576 KiB) holds
 the result.
+
+### WaveInteraction: the GPU step
+
+Waves that pressures on the water make (boats' wakes), on the wave mesh: Tessendorf's eWave (`interaction.ts`), a
+square of `WAVE_INTERACTION_LENGTH_METERS` laid on the wave plane near the camera, stepped exactly in Fourier space on
+the GPU. Each step is four dispatches of the wind waves' own transform (`fourierPass`): rows and columns forward, the
+pressures, the sponge at its edges and the scroll folded into the first one's reads; rows and columns back, the step
+per wavenumber folded into the first one's reads and the slopes taken there in Fourier space. The last writes a texture
+(height, slopes, foam) the mesh's vertices and pixels read once each.
+
+The square follows the camera like a clipmap, by whole texels, only when it strays an eighth of its side; it sleeps
+(no work, nothing drawn) when no pressure has been over it for `WAVE_INTERACTION_SLEEP_SECONDS`. Its GPU resources
+are made on first use, so a sea without pressures costs nothing.
+
+Its waves break where they steepen (`WAVE_INTERACTION_BREAKING_SLOPES`) and the pressures leave foam
+(`foamPerSecond`); the foam fades over `WAVE_INTERACTION_FOAM_LIFETIME_SECONDS`.
