@@ -16,8 +16,10 @@ class Thing {
 
 const roots = new Set<ReturnType<typeof createRoot>>()
 const activity = (mode: 'visible' | 'hidden', child: ReactNode) => createElement(Activity as unknown as (props: { mode: string }) => ReactNode, { mode }, child)
-const flushMicrotasks = () => act(async () => {})
-
+const flushMicrotasks = () =>
+  act(() => {
+    return Promise.resolve()
+  })
 const render = (element: ReactNode) => {
   const root = createRoot(document.createElement('div'))
 
@@ -26,7 +28,6 @@ const render = (element: ReactNode) => {
 
   return root
 }
-
 const setup = () => {
   const created: Thing[] = []
   const seen: Thing[] = []
@@ -53,7 +54,7 @@ afterEach(() => {
   roots.clear()
 })
 
-describe('useInstance', () => {
+describe('useInstance, making and disposing instances', () => {
   it('makes one instance, available in the first render, and keeps it across renders', () => {
     const { created, seen, Probe } = setup()
     const root = render(createElement(Probe))
@@ -99,7 +100,9 @@ describe('useInstance', () => {
     await flushMicrotasks()
     expect(kept.disposeCount).toBe(1)
   })
+})
 
+describe('useInstance, child cleanups, hidden subtrees and custom dispose', () => {
   it('lets a child effect cleanup still use the instance when the parent unmounts', async () => {
     const calls: number[] = []
     const Child = ({ thing }: { thing: Thing }) => {

@@ -50,7 +50,7 @@ describe('compileScatterExpression', () => {
     for (const base of [2, 1.5, 0.5]) {
       const values = [0, 500, 1000, 1500, 1999, 2000, 3000].map(elevation => exponential(elevation, base))
 
-      expect(values.every(Number.isFinite)).toBe(true)
+      expect(values.every(value => Number.isFinite(value))).toBe(true)
       expect(values[0]).toBe(1)
       expect(values.at(-1)).toBe(3)
       for (let index = 1; index < values.length; index++) expect(values[index]!).toBeGreaterThanOrEqual(values[index - 1]!)
@@ -83,7 +83,9 @@ const objects = (settings: ConstructorParameters<typeof Scatter>[0], heightMeter
 
   if (mesh === undefined) return { tile, matrices: [] as Matrix4[], scatter, harness }
 
-  const matrices = Array.from({ length: mesh.count }, (_, index) => new Matrix4().fromArray(mesh.instanceMatrix.array, index * 16).premultiply(mesh.matrix))
+  const matrices = Array.from({ length: mesh.count }, (_value, index) =>
+    new Matrix4().fromArray(mesh.instanceMatrix.array, index * 16).premultiply(mesh.matrix),
+  )
 
   return { tile, matrices, scatter, harness }
 }
@@ -115,7 +117,9 @@ describe('Scatter object settings', () => {
       harness.dispose()
     }
   })
+})
 
+describe('Scatter object settings, scale and tilt', () => {
   it('scales, raises and tilts objects from expressions over the ground', () => {
     const { tile, matrices, scatter, harness } = objects({
       geometry,
@@ -173,7 +177,9 @@ describe('Scatter object settings', () => {
     tied.harness.dispose()
     grounded.harness.dispose()
   })
+})
 
+describe('Scatter object settings, heading and density', () => {
   it('keeps the heading steady as an object leans flat towards the north, and clamps scales below 0', () => {
     const forwards = [89.999, 90].map(tiltDegrees => {
       const { matrices, harness } = objects({ geometry, tiltDegrees, tiltDirectionDegrees: 0, rotationDegrees: 0, scale: 1 })

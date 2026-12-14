@@ -15,12 +15,11 @@ const tileMesh = (plugin: ImageOverlayPlugin): Mesh<BufferGeometry, MeshStandard
 
   return mesh
 }
-
 const setLayerCount = (mesh: Mesh<BufferGeometry, MeshStandardNodeMaterial>, count: number): void => {
   ;(mesh.material.defines as Record<string, number>).LAYER_COUNT = count
 }
 
-describe('ImageOverlayPlugin shader layer count', () => {
+describe('ImageOverlayPlugin shader layer count, keeping tiles on their shader', () => {
   it('keeps the tiles on their shader until the owner takes a larger count, then builds them all for it', () => {
     const plugin = new ImageOverlayPlugin()
     const wanted: number[] = []
@@ -65,7 +64,9 @@ describe('ImageOverlayPlugin shader layer count', () => {
     expect(late.material.colorNode).toBe(blend)
     expect(late.material.customProgramCacheKey()).toBe(mesh.material.customProgramCacheKey())
   })
+})
 
+describe('ImageOverlayPlugin shader layer count, packed layer UVs', () => {
   it('packs the layer UVs into one vertex buffer, padding the missing slots with zeros', () => {
     const geometry = new BufferGeometry()
 

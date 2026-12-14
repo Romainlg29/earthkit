@@ -16,6 +16,45 @@ const outline: SymbolEffectDefinition = { name: 'outline', shade: ({ standardCol
 afterEach(() => {
   vi.restoreAllMocks()
 })
+const createSymbols = (layerIds: string[]): SymbolMesh => {
+  const labelIndices = new Float32Array(layerIds.length * 4)
+  const indices = new Uint16Array(layerIds.length * 6)
+
+  layerIds.forEach((_value, label) => {
+    labelIndices.fill(label, label * 4, label * 4 + 4)
+    indices.set(
+      [0, 1, 2, 0, 2, 3].map(corner => label * 4 + corner),
+      label * 6,
+    )
+  })
+
+  return { keys: layerIds.map(id => `${id}\u0000text`), labelIndices, indices } as unknown as SymbolMesh
+}
+const createScreenSymbols = (metadata: Record<string, string>) => {
+  const host: ScreenSymbolsHost = {
+    summary: null,
+    glyphAtlas: new GlyphAtlasTexture(),
+    imageAtlas: new ImageAtlasTexture(),
+    maximumZoom: 14,
+    opacity: 1,
+    acquireSymbolTile: () => {
+      throw new Error('not in this test')
+    },
+    mapStyle: { getLayerMetadata: id => (id in metadata ? { [SYMBOL_EFFECT_METADATA_KEY]: metadata[id] } : undefined) },
+  }
+  const symbols = new ScreenSymbols(host)
+  const apply = (mesh: Mesh, meshSymbols: SymbolMesh) =>
+    (symbols as unknown as { applySymbolEffects(mesh: Mesh, symbols: SymbolMesh): void }).applySymbolEffects(mesh, meshSymbols)
+
+  return { symbols, apply }
+}
+const createMesh = () => {
+  const mesh = new Mesh(new BufferGeometry())
+
+  mesh.geometry.setAttribute('position', new BufferAttribute(new Float32Array(12), 3))
+
+  return mesh
+}
 
 describe('SymbolEffectRegistry', () => {
   it('registers, refuses a taken name with the fix, and removes', () => {
@@ -55,7 +94,9 @@ describe('getLayerSymbolEffect', () => {
     expect(getLayerSymbolEffect({ id: 'a', metadata: { other: 1 } })).toBeNull()
     expect(getLayerSymbolEffect({ id: 'a', metadata: { [SYMBOL_EFFECT_METADATA_KEY]: 3 } })).toBeNull()
     expect(getLayerSymbolEffect({ id: 'a' })).toBeNull()
-    expect(getLayerSymbolEffect(undefined)).toBeNull()
+    const missing: { layer?: object } = {}
+
+    expect(getLayerSymbolEffect(missing.layer)).toBeNull()
   })
 })
 
@@ -82,49 +123,7 @@ describe('splitSymbolDrawRuns', () => {
   })
 })
 
-describe('symbol effects on labels facing the viewer', () => {
-  const createSymbols = (layerIds: string[]): SymbolMesh => {
-    const labelIndices = new Float32Array(layerIds.length * 4)
-    const indices = new Uint16Array(layerIds.length * 6)
-
-    layerIds.forEach((_, label) => {
-      labelIndices.fill(label, label * 4, label * 4 + 4)
-      indices.set(
-        [0, 1, 2, 0, 2, 3].map(corner => label * 4 + corner),
-        label * 6,
-      )
-    })
-
-    return { keys: layerIds.map(id => `${id}\u0000text`), labelIndices, indices } as unknown as SymbolMesh
-  }
-
-  const createScreenSymbols = (metadata: Record<string, string>) => {
-    const host: ScreenSymbolsHost = {
-      summary: null,
-      glyphAtlas: new GlyphAtlasTexture(),
-      imageAtlas: new ImageAtlasTexture(),
-      maximumZoom: 14,
-      opacity: 1,
-      acquireSymbolTile: () => {
-        throw new Error('not in this test')
-      },
-      mapStyle: { getLayerMetadata: id => (id in metadata ? { [SYMBOL_EFFECT_METADATA_KEY]: metadata[id] } : undefined) },
-    }
-    const symbols = new ScreenSymbols(host)
-    const apply = (mesh: Mesh, meshSymbols: SymbolMesh) =>
-      (symbols as unknown as { applySymbolEffects(mesh: Mesh, symbols: SymbolMesh): void }).applySymbolEffects(mesh, meshSymbols)
-
-    return { symbols, apply }
-  }
-
-  const createMesh = () => {
-    const mesh = new Mesh(new BufferGeometry())
-
-    mesh.geometry.setAttribute('position', new BufferAttribute(new Float32Array(12), 3))
-
-    return mesh
-  }
-
+describe('symbol effects on labels facing the viewer, draw groups and materials', () => {
   it('draws in one call with no effect, and in style-ordered groups with effects', () => {
     const registry = new SymbolEffectRegistry()
 
@@ -177,7 +176,9 @@ describe('symbol effects on labels facing the viewer', () => {
     expect((second.material as MeshBasicNodeMaterial[])[1]).not.toBe(neonMaterial)
     symbols.dispose()
   })
+})
 
+describe('symbol effects on labels facing the viewer, detached and missing plugins', () => {
   it('stays quiet and keeps its materials while detached from the earth (terrain swaps, StrictMode)', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const registry = new SymbolEffectRegistry()

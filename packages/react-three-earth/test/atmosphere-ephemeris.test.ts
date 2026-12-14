@@ -25,8 +25,8 @@ const rightAscensionDegrees = (date: Date): number => {
 }
 
 /** Smallest difference between two angles, in degrees. */
-const angleDifference = (a: number, b: number): number => {
-  return Math.abs(((a - b + 540) % 360) - 180)
+const angleDifference = (firstAngle: number, secondAngle: number): number => {
+  return Math.abs(((firstAngle - secondAngle + 540) % 360) - 180)
 }
 
 describe('getJulianDate', () => {

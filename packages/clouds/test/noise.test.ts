@@ -25,7 +25,7 @@ describe('volumetric noise', () => {
     for (const slice of slices) slice()
 
     stretchVoxels(voxels)
-    const sorted = [...voxels].sort((a, b) => a - b)
+    const sorted = [...voxels].sort((left, right) => left - right)
 
     expect(sorted[Math.floor(voxels.length * 0.02)]).toBeLessThan(20)
     expect(sorted[Math.floor(voxels.length * 0.98)]).toBeGreaterThan(235)

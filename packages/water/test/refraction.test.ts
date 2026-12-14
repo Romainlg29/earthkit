@@ -33,14 +33,15 @@ const exactWavenumber = (periodSeconds: number, depthMeters: number): number => 
   return (low + high) / 2
 }
 
-const grid = (
-  columns: number,
-  rows: number,
-  sampleMeters: number,
-  periodSeconds: number,
-  directionDegrees: number,
-  depth: (column: number, row: number) => number,
-): SurfRefractionGrid => {
+const grid = (options: {
+  columns: number
+  rows: number
+  sampleMeters: number
+  periodSeconds: number
+  directionDegrees: number
+  depth: (column: number, row: number) => number
+}): SurfRefractionGrid => {
+  const { columns, rows, sampleMeters, periodSeconds, directionDegrees, depth } = options
   const depthMeters = new Float64Array(columns * rows)
 
   for (let row = 0; row < rows; row++) for (let column = 0; column < columns; column++) depthMeters[row * columns + column] = depth(column, row)
@@ -81,7 +82,9 @@ describe('surf refraction', () => {
     expect(surfRefractionIterations(192) % SURF_REFRACTION_ITERATIONS_PER_FRAME).toBe(0)
     expect(surfRefractionIterations(192)).toBeGreaterThanOrEqual(384)
   })
+})
 
+describe('surf refraction, edges and plane waves', () => {
   it('opens the edges the swell comes in over or runs along, closes those it leaves by, whatever the rounding', () => {
     // West: entering; east: leaving; south and north: along.
     expect(surfRefractionOpenEdges(1, 0)).toEqual([true, false, true, true])
@@ -94,7 +97,7 @@ describe('surf refraction', () => {
 
   it('keeps the plane wave k₀ d·x over a deep flat bottom, at any angle', () => {
     for (const direction of [0, 30, 45, 117, 200, 300]) {
-      const solution = solveSurfRefraction(grid(40, 30, 25, 8, direction, () => 4000))
+      const solution = solveSurfRefraction(grid({ columns: 40, rows: 30, sampleMeters: 25, periodSeconds: 8, directionDegrees: direction, depth: () => 4000 }))
       let largest = 0
 
       for (const value of solution.phase) largest = Math.max(largest, Math.abs(value))
@@ -109,7 +112,9 @@ describe('surf refraction', () => {
       }
     }
   })
+})
 
+describe('surf refraction, beaches', () => {
   it('bends the crests towards parallel to a sloping beach, as Snell says (sin θ / c constant)', () => {
     // A beach along the east, sloping at 1 in 50; swell from the south-west, 40° off the shore's normal.
     const columns = 160
@@ -119,7 +124,14 @@ describe('surf refraction', () => {
     const slope = 0.02
     const period = 10
     const incidence = 40
-    const beach = grid(columns, rows, sampleMeters, period, incidence, column => slope * (shoreColumn - column) * sampleMeters)
+    const beach = grid({
+      columns,
+      rows,
+      sampleMeters,
+      periodSeconds: period,
+      directionDegrees: incidence,
+      depth: column => slope * (shoreColumn - column) * sampleMeters,
+    })
     const solution = solveSurfRefraction(beach, { iterations: 200 })
     const deep = deepWavenumber(period)
     const invariant = deep * Math.sin((incidence * Math.PI) / 180)
@@ -153,7 +165,9 @@ describe('surf refraction', () => {
     // Nearly head-on at the shore.
     expect(previousAngle).toBeLessThan((12 * Math.PI) / 180)
   })
+})
 
+describe('surf refraction, open edges and islands', () => {
   it('meets a beach running out past the open edges head-on, right up to them', () => {
     // A north–south beach 1 in 50 at 8 m samples, a 10 s swell from the west (270°, rounded): the south and north edges
     // run along the swell and cross the beach.
@@ -191,12 +205,16 @@ describe('surf refraction', () => {
       }
     }
   })
+})
 
+describe('surf refraction, islands and convergence', () => {
   it('leaves the water behind an island in deep water unreached, and the open sea beside it reached', () => {
     const columns = 200
     const rows = 120
     const island = (column: number, row: number) => column >= 50 && column < 70 && row >= 50 && row < 70
-    const solution = solveSurfRefraction(grid(columns, rows, 20, 8, 0, (column, row) => (island(column, row) ? 0 : 4000)))
+    const solution = solveSurfRefraction(
+      grid({ columns, rows, sampleMeters: 20, periodSeconds: 8, directionDegrees: 0, depth: (column, row) => (island(column, row) ? 0 : 4000) }),
+    )
     const lit = (column: number, row: number) => solution.lit[row * columns + column]!
 
     expect(lit(30, 60)).toBeGreaterThan(0.99)
@@ -208,7 +226,9 @@ describe('surf refraction', () => {
     // Land is never reached.
     expect(solution.phase[60 * columns + 60]).toBe(1e9)
   })
+})
 
+describe('surf refraction, convergence', () => {
   it('reaches the converged solution within the GPU solve’s iterations, even as simultaneous (Jacobi) updates', () => {
     // A 192-sample map (the depth cache's 768 texels coarsened by 4): a beach with a headland, an island off it.
     const samples = 192
@@ -220,7 +240,7 @@ describe('surf refraction', () => {
 
       return island ? 0 : Math.min(0.03 * fromShore * sampleMeters, 4000)
     }
-    const map = grid(samples, samples, sampleMeters, 9, -20, depth)
+    const map = grid({ columns: samples, rows: samples, sampleMeters, periodSeconds: 9, directionDegrees: -20, depth })
     const reference = solveSurfRefraction(map, { iterations: 200 })
     const gpu = solveSurfRefraction(map, { ordering: 'jacobi', iterations: surfRefractionIterations(samples) })
     let largestPhase = 0

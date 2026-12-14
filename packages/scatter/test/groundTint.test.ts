@@ -33,7 +33,7 @@ describe('Scatter ground tint', () => {
     expect(uniforms.fadeStart!.value).toBe(4000)
     expect(uniforms.fadeEnd!.value).toBe(8000)
     // With a density map the tint has no patches to follow: off, without a rebuild.
-    scatter.setDensityMap({ sample: async () => new Float32Array(0) })
+    scatter.setDensityMap({ sample: () => Promise.resolve(new Float32Array(0)) })
     expect(uniforms.opacity!.value).toBe(0)
     scatter.setDensityMap(null)
     scatter.setSettings({})

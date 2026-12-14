@@ -63,7 +63,9 @@ describe('slope filtering', () => {
     expect(filteredSlopeVariance(0.02, 0, 0, 0)).toBe(0)
     expect(filteredSlopeVariance(0.02, 0, 0, 0.5)).toBeCloseTo(0.01)
   })
+})
 
+describe('slope filtering, variance up the chain', () => {
   it('conserves each cascade’s slope variance up the chain: at the top, all of it is variance', () => {
     const field = new WaveField({ seed: 5 })
 

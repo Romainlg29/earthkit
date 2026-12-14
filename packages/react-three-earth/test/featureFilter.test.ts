@@ -38,7 +38,9 @@ describe('MapStyleSource.querySourceFeatures with bounds', () => {
     let settled = false
 
     void source.querySourceFeatures('base', { bounds: { westDegrees: 0, southDegrees: 0, eastDegrees: 1, northDegrees: 1 } }).finally(() => (settled = true))
-    await new Promise(resolve => setTimeout(resolve, 10))
+    await new Promise(resolve => {
+      setTimeout(resolve, 10)
+    })
     expect(settled).toBe(false)
     // Without bounds it answers at once: no layer draws, so no tiles are drawn.
     expect(await source.querySourceFeatures('base')).toEqual([])
@@ -56,7 +58,9 @@ describe('MapStyleSource.querySourceFeatures with bounds, across overlays', () =
     const first = source.createOverlay({ opacity: 1 })
 
     first.dispose() // never initialised: a remount
-    await new Promise(resolve => setTimeout(resolve, 10))
+    await new Promise(resolve => {
+      setTimeout(resolve, 10)
+    })
     expect(answer).toBe(null)
     const second = source.createOverlay({ opacity: 1 })
     const read = vi.spyOn(second, 'querySourceFeatures').mockResolvedValue([])
@@ -64,7 +68,9 @@ describe('MapStyleSource.querySourceFeatures with bounds, across overlays', () =
     // Loaded: the summary is set and the backend ready.
     ;(second as unknown as { summary: object }).summary = { sources: [] }
     ;(second as unknown as { resolveBackendReady: () => void }).resolveBackendReady()
-    await new Promise(resolve => setTimeout(resolve, 10))
+    await new Promise(resolve => {
+      setTimeout(resolve, 10)
+    })
     expect(read).toHaveBeenCalledTimes(1)
     expect(answer).toEqual([])
     second.dispose()
