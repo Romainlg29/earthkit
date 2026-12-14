@@ -42,6 +42,8 @@ export interface MapStyleSyncOptions {
     readonly extrusions: Extrusions | null
   }
   backend: () => MapStyleBackend | null
+  /** The overlay's `requireBackend`, so a subclass override applies to every change sent. */
+  requireBackend: () => MapStyleBackend
   /** The style as it is now, for a backend that starts again. */
   takeSnapshot: () => MapStyleProcessorOptions
   onSummaryChange: ((summary: MapStyleSummary) => void) | undefined
@@ -142,10 +144,7 @@ export class MapStyleSync {
 
   /** Runs `apply` with the backend's answer once the answers to earlier changes were applied. */
   protected enqueue<Value>(send: (backend: MapStyleBackend) => Promise<Value>, apply: (value: Value) => void): void {
-    const backend = this.options.backend()
-
-    if (backend === null) throw new DOMException('MapStyleSource: disposed', 'AbortError')
-
+    const backend = this.options.requireBackend()
     const answer = send(backend)
 
     answer.catch(() => {}) // a rejection is handled below, in order

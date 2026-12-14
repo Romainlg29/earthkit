@@ -47,27 +47,27 @@ describe('RangeAllocator', () => {
   })
 })
 
+const setup = (renderer: unknown, options: Record<string, unknown> = {}) => {
+  const tile = createTile(300, 0)
+  const harness = createHarness([tile], { renderer })
+  const scatter = new Scatter({
+    geometry,
+    createWorker: null,
+    name: 'trees',
+    patchCoverage: 1,
+    density: 1,
+    spacingMeters: 40,
+    maximumDistanceMeters: 20_000,
+    ...options,
+  })
+
+  scatter.install(harness.context)
+  const at = tile.center.clone().add(up(0.1 + 1000 / 6_371_000, 0.7 + 1000 / 6_371_000).multiplyScalar(50))
+
+  return { tile, harness, scatter, at }
+}
+
 describe('Scatter GPU culling', () => {
-  const setup = (renderer: unknown, options: Record<string, unknown> = {}) => {
-    const tile = createTile(300, 0)
-    const harness = createHarness([tile], { renderer })
-    const scatter = new Scatter({
-      geometry,
-      createWorker: null,
-      name: 'trees',
-      patchCoverage: 1,
-      density: 1,
-      spacingMeters: 40,
-      maximumDistanceMeters: 20_000,
-      ...options,
-    })
-
-    scatter.install(harness.context)
-    const at = tile.center.clone().add(up(0.1 + 1000 / 6_371_000, 0.7 + 1000 / 6_371_000).multiplyScalar(50))
-
-    return { tile, harness, scatter, at }
-  }
-
   it('draws the tiles from pooled buffers, indirectly, culled in one compute call a frame', () => {
     const { renderer, calls } = fakeRenderer()
     const { harness, scatter, at } = setup(renderer)
@@ -96,7 +96,9 @@ describe('Scatter GPU culling', () => {
     harness.run(at.clone().multiplyScalar(1 + 1e-7))
     expect(calls.length).toBe(before + 1)
   })
+})
 
+describe('Scatter GPU culling, keeping objects', () => {
   it('keeps objects queryable, and goes back to per-tile culling when turned off', () => {
     const { renderer } = fakeRenderer()
     const { harness, scatter, at, tile } = setup(renderer)
@@ -119,7 +121,9 @@ describe('Scatter GPU culling', () => {
 
     expect(scatter.objectsWithin(tile.center, 5_000).length).toBe(found.length)
   })
+})
 
+describe('Scatter GPU culling, offsets and removal', () => {
   it('culls per tile without indirect draws from an offset, and the pool lets go of a removed tile', () => {
     const { renderer } = fakeRenderer(false)
     const { harness, scatter, at } = setup(renderer)
@@ -163,7 +167,7 @@ describe('CullingPool', () => {
   const source = (count: number, attributeCount: number, first: number) => ({
     instances: new Float32Array(count * 4).fill(first),
     matrices: new Float32Array(count * 16).fill(first),
-    attributes: Float32Array.from({ length: count * attributeCount }, (_, index) => first + index),
+    attributes: Float32Array.from({ length: count * attributeCount }, (_value, index) => first + index),
     grounds: null,
     groundOffsets: null,
   })

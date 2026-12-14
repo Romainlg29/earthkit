@@ -1,51 +1,10 @@
-import { Object3D, PerspectiveCamera } from 'three'
-import type { WebGPURenderer } from 'three/webgpu'
+import { PerspectiveCamera } from 'three'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import type { GeographicBounds } from '../src/core/camera.js'
-import { createFlightPath, cubicBezier, fitBoundsOnMap, flightDurationSeconds, mercatorDistancePixels, toViewPadding } from '../src/core/cameraAnimation.js'
+import { createFlightPath, cubicBezier, flightDurationSeconds, mercatorDistancePixels } from '../src/core/cameraAnimation.js'
 import { Earth } from '../src/core/Earth.js'
 import { EarthViewControls } from '../src/core/EarthViewControls.js'
-import { CameraMotionDetector, EarthEventTracker, type EarthEventType } from '../src/core/events.js'
-import { formatViewHash, parseViewHash } from '../src/core/viewHash.js'
-
-const WIDTH_PIXELS = 800
-const HEIGHT_PIXELS = 600
-const renderer = { getSize: (target: { set(x: number, y: number): void }) => target.set(WIDTH_PIXELS, HEIGHT_PIXELS) } as unknown as WebGPURenderer
-
-const createEarth = (view: '2d' | '3d' = '3d') => {
-  const earth = new Earth()
-  const camera = new PerspectiveCamera(60, WIDTH_PIXELS / HEIGHT_PIXELS, 1, 1e8)
-
-  earth.camera.setCamera(camera)
-  earth.camera.setViewportSize(WIDTH_PIXELS, HEIGHT_PIXELS)
-  earth.camera.jumpTo({ center: [139.69, 35.69], zoom: 10, headingDegrees: 0, pitchDegrees: -90 })
-  if (view === '2d') {
-    earth.setView('2d', { durationSeconds: 0 })
-    earth.view.update(camera, 0)
-    earth.view.updateWorldCopies(camera)
-  }
-
-  return { earth, camera }
-}
-
-/** Runs the camera animation to its end at 60 frames a second; returns the frames it took. */
-const runAnimation = (earth: Earth, onFrame?: () => void): number => {
-  let frames = 0
-
-  while (earth.camera.advanceAnimation(1 / 60)) {
-    frames++
-    onFrame?.()
-    if (frames > 100_000) throw new Error('animation never ends')
-  }
-
-  return frames
-}
-
-const angleDifference = (a: number, b: number) => ((((a - b + 180) % 360) + 360) % 360) - 180
-
-const TOKYO = { center: [139.69, 35.69] as [number, number] }
-const PARIS = { center: [2.35, 48.86] as [number, number] }
+import { angleDifference, createEarth, HEIGHT_PIXELS, PARIS, renderer, runAnimation, TOKYO, WIDTH_PIXELS } from './helpers/cameraAnimationHelpers.js'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -95,7 +54,7 @@ describe('easing and the flight path', () => {
   })
 })
 
-describe('flyTo and easeTo', () => {
+describe('flyTo and easeTo, ending at the requested view', () => {
   for (const view of ['3d', '2d'] as const) {
     it(`flies Tokyo to Paris and ends at the requested view (${view})`, async () => {
       const { earth } = createEarth(view)
@@ -123,7 +82,9 @@ describe('flyTo and easeTo', () => {
       expect(durationSeconds).toBeGreaterThan(3)
     })
   }
+})
 
+describe('flyTo and easeTo, duration, speed and reduced motion', () => {
   it('takes durationSeconds when given, and follows speed otherwise', () => {
     const { earth } = createEarth()
 
@@ -174,8 +135,10 @@ describe('flyTo and easeTo', () => {
     void earth.camera.flyTo({ ...TOKYO, zoom: 12 }, { essential: true })
     expect(earth.camera.animating).toBe(true)
   })
+})
 
-  it('zoomTo, rotateTo, resetNorth, resetNorthPitch and panBy', async () => {
+describe('flyTo and easeTo, zoomTo, rotateTo and panBy', () => {
+  it('zoomTo, rotateTo, resetNorth, resetNorthPitch and panBy', () => {
     const { earth } = createEarth()
 
     earth.camera.jumpTo({ ...TOKYO, zoom: 10, headingDegrees: 40, pitchDegrees: -60 })
@@ -202,6 +165,8 @@ describe('flyTo and easeTo', () => {
     expect(after.center[0]).toBeCloseTo(target[0], 6)
     expect(after.center[1]).toBeCloseTo(target[1], 6)
     expect(after.zoom).toBeCloseTo(before.zoom, 6)
+
+    return Promise.resolve()
   })
 })
 
@@ -260,398 +225,5 @@ describe('cancelling animations', () => {
 
     await expect(done).resolves.toBe(true)
     expect(earth.camera.getView().center[1]).toBeCloseTo(PARIS.center[1], 6)
-  })
-})
-
-/** Screen positions of points along a box's edges. */
-const projectBoundsEdges = (earth: Earth, { westDegrees, southDegrees, eastDegrees, northDegrees }: GeographicBounds) => {
-  const east = eastDegrees < westDegrees ? eastDegrees + 360 : eastDegrees
-  const points: { xPixels: number; yPixels: number; visible: boolean }[] = []
-
-  for (let index = 0; index <= 16; index++) {
-    const amount = index / 16
-    const longitudeDegrees = westDegrees + (east - westDegrees) * amount
-    const latitudeDegrees = southDegrees + (northDegrees - southDegrees) * amount
-
-    for (const position of [
-      [longitudeDegrees, southDegrees] as [number, number],
-      [longitudeDegrees, northDegrees] as [number, number],
-      [westDegrees, latitudeDegrees] as [number, number],
-      [east, latitudeDegrees] as [number, number],
-    ]) {
-      points.push({ ...earth.project(position) })
-    }
-  }
-
-  return points
-}
-
-describe('fitBounds', () => {
-  const cases: { name: string; bounds: GeographicBounds; padding?: number | object; viewPadding?: object; headingDegrees?: number }[] = [
-    { name: 'a city', bounds: { westDegrees: 2.22, southDegrees: 48.81, eastDegrees: 2.47, northDegrees: 48.9 }, padding: 20 },
-    {
-      name: 'a wide region with uneven padding',
-      bounds: { westDegrees: -5, southDegrees: 42, eastDegrees: 8, northDegrees: 51 },
-      padding: { leftPixels: 300, topPixels: 40 },
-    },
-    { name: 'across the antimeridian', bounds: { westDegrees: 170, southDegrees: -20, eastDegrees: -170, northDegrees: -10 }, padding: 50 },
-    { name: 'rotated', bounds: { westDegrees: 10, southDegrees: 45, eastDegrees: 12, northDegrees: 46 }, padding: 30, headingDegrees: 35 },
-    {
-      name: 'with view padding',
-      bounds: { westDegrees: 135, southDegrees: 34, eastDegrees: 141, northDegrees: 37 },
-      padding: 10,
-      viewPadding: { rightPixels: 250, bottomPixels: 60 },
-    },
-  ]
-
-  for (const view of ['2d', '3d'] as const) {
-    for (const { name, bounds, padding, viewPadding, headingDegrees } of cases) {
-      it(`contains ${name} inside the padding (${view})`, () => {
-        const { earth } = createEarth(view)
-
-        if (viewPadding !== undefined) earth.camera.setPadding(viewPadding)
-
-        const change = earth.camera.cameraForBounds(bounds, { paddingPixels: padding as never, headingDegrees, pitchDegrees: -90 })
-
-        expect(change).not.toBeNull()
-        earth.camera.jumpTo(change!)
-        const total = toViewPadding(padding as never)
-        const own = toViewPadding(viewPadding as never)
-        const left = total.leftPixels + own.leftPixels
-        const right = WIDTH_PIXELS - total.rightPixels - own.rightPixels
-        const top = total.topPixels + own.topPixels
-        const bottom = HEIGHT_PIXELS - total.bottomPixels - own.bottomPixels
-        const points = projectBoundsEdges(earth, bounds)
-
-        // Inside, within half a pixel...
-        for (const point of points) {
-          expect(point.xPixels).toBeGreaterThan(left - 0.5)
-          expect(point.xPixels).toBeLessThan(right + 0.5)
-          expect(point.yPixels).toBeGreaterThan(top - 0.5)
-          expect(point.yPixels).toBeLessThan(bottom + 0.5)
-        }
-
-        // ...and snug: the box reaches the padding on at least one side.
-        const gap = Math.min(
-          Math.min(...points.map(point => point.xPixels)) - left,
-          right - Math.max(...points.map(point => point.xPixels)),
-          Math.min(...points.map(point => point.yPixels)) - top,
-          bottom - Math.max(...points.map(point => point.yPixels)),
-        )
-
-        expect(gap).toBeLessThan(0.5)
-      })
-    }
-  }
-
-  it('fits a tilted view on screen too', () => {
-    const { earth } = createEarth()
-    const bounds = { westDegrees: 138.5, southDegrees: 35, eastDegrees: 139.5, northDegrees: 36 }
-
-    earth.camera.jumpTo(earth.camera.cameraForBounds(bounds, { paddingPixels: 40, headingDegrees: 20, pitchDegrees: -45 })!)
-    const points = projectBoundsEdges(earth, bounds)
-
-    expect(Math.min(...points.map(point => point.xPixels))).toBeGreaterThan(39.5)
-    expect(Math.max(...points.map(point => point.xPixels))).toBeLessThan(WIDTH_PIXELS - 39.5)
-    expect(Math.min(...points.map(point => point.yPixels))).toBeGreaterThan(39.5)
-    expect(Math.max(...points.map(point => point.yPixels))).toBeLessThan(HEIGHT_PIXELS - 39.5)
-  })
-
-  it('zooms out until a box wider than the visible globe shows, then fits it', () => {
-    const { earth } = createEarth()
-    const pacific = { westDegrees: 120, southDegrees: -40, eastDegrees: -120, northDegrees: 40 }
-
-    earth.camera.jumpTo(earth.camera.cameraForBounds(pacific, { paddingPixels: 20, pitchDegrees: -90 })!)
-    const points = projectBoundsEdges(earth, pacific)
-
-    expect(points.every(point => point.visible)).toBe(true)
-  })
-
-  it("keeps the map's fit for a box no single view of the globe shows whole", () => {
-    const { earth } = createEarth()
-    const world = { westDegrees: -180, southDegrees: -80, eastDegrees: 180, northDegrees: 80 }
-    const mapFit = fitBoundsOnMap(world, {
-      widthPixels: WIDTH_PIXELS,
-      heightPixels: HEIGHT_PIXELS,
-      padding: toViewPadding(0),
-      viewPadding: toViewPadding(0),
-      headingDegrees: 0,
-    })!
-
-    expect(earth.camera.cameraForBounds(world, { headingDegrees: 0, pitchDegrees: -90 })!.zoom).toBeCloseTo(mapFit.zoom, 9)
-  })
-
-  it("keeps the fit scratch camera free of the camera's children", () => {
-    const { earth, camera } = createEarth()
-
-    camera.add(new Object3D())
-    const bounds = { westDegrees: 2.22, southDegrees: 48.81, eastDegrees: 2.47, northDegrees: 48.9 }
-
-    earth.camera.cameraForBounds(bounds, { paddingPixels: 20 })
-    earth.camera.cameraForBounds(bounds, { paddingPixels: 20 })
-    const scratch = (earth.camera as unknown as { fitCamera: PerspectiveCamera | null }).fitCamera
-
-    expect(scratch).not.toBeNull()
-    expect(scratch!.children).toHaveLength(0)
-    expect(camera.children).toHaveLength(1)
-  })
-
-  it('stops at maximumZoom, and refuses padding that leaves no room', async () => {
-    const { earth } = createEarth()
-    const tiny = { westDegrees: 2.35, southDegrees: 48.86, eastDegrees: 2.3501, northDegrees: 48.8601 }
-
-    expect(earth.camera.cameraForBounds(tiny, { maximumZoom: 15 })!.zoom).toBe(15)
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-
-    expect(earth.camera.cameraForBounds(tiny, { paddingPixels: 400 })).toBeNull()
-    await expect(earth.camera.fitBounds(tiny, { paddingPixels: 400 })).resolves.toBe(false)
-    expect(warn).toHaveBeenCalled()
-    warn.mockRestore()
-  })
-
-  it('animates there with flyTo, or easeTo when linear', async () => {
-    const { earth } = createEarth()
-    const bounds = { westDegrees: -5, southDegrees: 42, eastDegrees: 8, northDegrees: 51 }
-    const expected = earth.camera.cameraForBounds(bounds, { pitchDegrees: -90 })!
-    const done = earth.camera.fitBounds(bounds, { linear: true, pitchDegrees: -90 })
-
-    expect(runAnimation(earth)).toBe(30) // easeTo's 0.5 s
-    await expect(done).resolves.toBe(true)
-    expect(earth.camera.getView().zoom).toBeCloseTo(expected.zoom!, 6)
-  })
-
-  it('fitBoundsOnMap puts the box centre at the middle of the padded area', () => {
-    const fit = fitBoundsOnMap(
-      { westDegrees: -1, southDegrees: -1, eastDegrees: 1, northDegrees: 1 },
-      { widthPixels: 800, heightPixels: 600, padding: toViewPadding({ leftPixels: 200 }), viewPadding: toViewPadding(0), headingDegrees: 0 },
-    )!
-
-    // The free area is 600 wide, its middle 100 pixels right of the screen's: the centre sits west of the box's.
-    expect(fit.center[0]).toBeLessThan(0)
-    expect(fit.center[1]).toBeCloseTo(0, 9)
-  })
-})
-
-describe('view padding', () => {
-  for (const view of ['3d', '2d'] as const) {
-    it(`centres jumpTo and getView in the padded area (${view})`, () => {
-      const { earth } = createEarth(view)
-
-      earth.camera.setPadding({ leftPixels: 300, topPixels: 100 })
-      earth.camera.jumpTo({ ...PARIS, zoom: 11, headingDegrees: 20, pitchDegrees: -60 })
-      const projected = earth.project(PARIS.center)
-
-      expect(projected.xPixels).toBeCloseTo(300 + (WIDTH_PIXELS - 300) / 2, 3)
-      expect(projected.yPixels).toBeCloseTo(100 + (HEIGHT_PIXELS - 100) / 2, 3)
-      const read = earth.camera.getView()
-
-      expect(read.center[0]).toBeCloseTo(PARIS.center[0], 6)
-      expect(read.center[1]).toBeCloseTo(PARIS.center[1], 6)
-      expect(read.zoom).toBeCloseTo(11, 6)
-      expect(read.headingDegrees).toBeCloseTo(20, 4)
-      expect(read.pitchDegrees).toBeCloseTo(-60, 4)
-    })
-  }
-})
-
-describe('zoom, rotate and pitch events', () => {
-  const view = (groundMetersPerPixel: number, headingDegrees = 0, pitchDegrees = -90) => ({ groundMetersPerPixel, headingDegrees, pitchDegrees })
-
-  it('start, repeat and end with the quantity, inside movestart and moveend', () => {
-    const tracker = new EarthEventTracker()
-
-    tracker.update({ cameraMoved: false, busy: true, view: view(10) })
-    expect(tracker.update({ cameraMoved: true, busy: false, view: view(5) })).toEqual(['movestart', 'zoomstart', 'move', 'zoom'])
-    expect(tracker.update({ cameraMoved: true, busy: false, view: view(4, 10) })).toEqual(['rotatestart', 'move', 'zoom', 'rotate'])
-    // Panning only: zoom and rotate end while the camera keeps moving.
-    expect(tracker.update({ cameraMoved: true, busy: false, view: view(4, 10) })).toEqual(['move', 'zoomend', 'rotateend'])
-    expect(tracker.update({ cameraMoved: true, busy: false, view: view(4, 10, -60) })).toEqual(['pitchstart', 'move', 'pitch'])
-    expect(tracker.update({ cameraMoved: false, busy: false })).toEqual(['pitchend', 'moveend', 'load', 'idle'])
-  })
-
-  it('treat a heading across ±180 as a small turn', () => {
-    const tracker = new EarthEventTracker()
-
-    tracker.update({ cameraMoved: false, busy: true, view: view(10, 179.99995) })
-    expect(tracker.update({ cameraMoved: true, busy: true, view: view(10, -179.99995) })).toEqual(['movestart', 'move'])
-  })
-
-  it('fire from earth.update during an animation', () => {
-    const { earth, camera } = createEarth()
-    const fired: EarthEventType[] = []
-
-    for (const type of ['movestart', 'zoomstart', 'zoomend', 'rotatestart', 'rotateend', 'pitchstart', 'moveend'] as const) {
-      earth.addEventListener(type, () => fired.push(type))
-    }
-
-    earth.update(camera, renderer, 1 / 60)
-    void earth.camera.easeTo({ zoom: 12, headingDegrees: 45 })
-    let frames = 0
-
-    while (earth.update(camera, renderer, 1 / 60) && frames < 1000) frames++
-
-    expect(fired).toEqual(['movestart', 'zoomstart', 'rotatestart', 'zoomend', 'rotateend', 'moveend'])
-  })
-})
-
-describe('camera motion', () => {
-  it('ignores rounding noise in the camera matrix, but adds up a slow creep', () => {
-    const detector = new CameraMotionDetector()
-    const camera = new PerspectiveCamera(60, 4 / 3, 1, 1e8)
-
-    camera.position.set(6_378_137, 1000, 2000)
-    camera.updateMatrixWorld()
-    detector.update(camera, 800, 600)
-    // Flip the last bits, as controls re-deriving the same pose do.
-    camera.matrixWorld.elements[12] = 6_378_137 + 2e-9
-    expect(detector.update(camera, 800, 600)).toBe(false)
-    camera.matrixWorld.elements[12] = 6_378_137 - 2e-9
-    expect(detector.update(camera, 800, 600)).toBe(false)
-    let moved = false
-
-    for (let step = 1; step <= 10 && !moved; step++) {
-      camera.matrixWorld.elements[12] = 6_378_137 + step * 2e-6
-      moved = detector.update(camera, 800, 600)
-    }
-
-    expect(moved).toBe(true)
-  })
-})
-
-describe('initialView', () => {
-  it('does not stop an animation called before the first frame; it starts from the initial view', async () => {
-    const earth = new Earth({ initialView: { ...TOKYO, zoom: 9, pitchDegrees: -90 } })
-    const camera = new PerspectiveCamera(60, WIDTH_PIXELS / HEIGHT_PIXELS, 1, 1e8)
-    const done = earth.camera.easeTo({ zoom: 11 }, { durationSeconds: 0.5 })
-
-    earth.update(camera, renderer, 1 / 60)
-    expect(earth.camera.getView().center[0]).toBeCloseTo(TOKYO.center[0], 6)
-    let frames = 0
-
-    while (earth.update(camera, renderer, 1 / 60) && frames < 1000) frames++
-
-    await expect(done).resolves.toBe(true)
-    expect(earth.camera.getView().zoom).toBeCloseTo(11, 6)
-  })
-
-  it("counts at most one frame of the host's idle time on the first step", () => {
-    const { earth } = createEarth()
-
-    void earth.camera.flyTo({ ...PARIS, zoom: 12 }, { durationSeconds: 2 })
-    // A vanilla host rendering on demand, idle for 5 s before this frame.
-    expect(earth.camera.advanceAnimation(5)).toBe(true)
-  })
-
-  it('applies on the first update, once the camera is known', () => {
-    const earth = new Earth({ initialView: { ...PARIS, zoom: 9, pitchDegrees: -70 } })
-    const camera = new PerspectiveCamera(60, WIDTH_PIXELS / HEIGHT_PIXELS, 1, 1e8)
-
-    earth.update(camera, renderer, 1 / 60)
-    const view = earth.camera.getView()
-
-    expect(view.center[0]).toBeCloseTo(PARIS.center[0], 6)
-    expect(view.zoom).toBeCloseTo(9, 6)
-    expect(view.pitchDegrees).toBeCloseTo(-70, 4)
-  })
-})
-
-/** A minimal element: listeners by type, and a bounding box. */
-const createElement = () => {
-  const listeners = new Map<string, ((event: unknown) => void)[]>()
-
-  return {
-    addEventListener: (type: string, listener: (event: unknown) => void) => listeners.set(type, [...(listeners.get(type) ?? []), listener]),
-    removeEventListener: (type: string, listener: (event: unknown) => void) =>
-      listeners.set(
-        type,
-        (listeners.get(type) ?? []).filter(item => item !== listener),
-      ),
-    getBoundingClientRect: () => ({ left: 10, top: 20, width: WIDTH_PIXELS, height: HEIGHT_PIXELS }),
-    fire: (type: string, event: object) => listeners.get(type)?.forEach(listener => listener(event)),
-    count: () => [...listeners.values()].reduce((sum, list) => sum + list.length, 0),
-  }
-}
-
-describe('pointer events', () => {
-  it('report the screen position and the position on Earth, and tell clicks from drags', () => {
-    const { earth } = createEarth()
-    const element = createElement()
-
-    earth.attachPointerEvents(element as unknown as HTMLElement)
-    const clicks: { screen: unknown; geographic: unknown }[] = []
-    const fired: string[] = []
-
-    earth.addEventListener('click', event => clicks.push({ screen: event.screen, geographic: event.geographic }))
-    for (const type of ['doubleclick', 'contextmenu', 'pointermove'] as const) {
-      earth.addEventListener(type, event => fired.push(`${type}:${event.screen.xPixels}`))
-    }
-
-    // The centre of the canvas, which starts 10 pixels right and 20 down in the page.
-    const center = { clientX: 10 + WIDTH_PIXELS / 2, clientY: 20 + HEIGHT_PIXELS / 2 }
-
-    element.fire('pointerdown', { ...center, isPrimary: true })
-    element.fire('click', center)
-    expect(clicks).toHaveLength(1)
-    expect(clicks[0]!.screen).toEqual({ xPixels: WIDTH_PIXELS / 2, yPixels: HEIGHT_PIXELS / 2 })
-    expect(clicks[0]!.geographic).toEqual([expect.closeTo(TOKYO.center[0], 6), expect.closeTo(TOKYO.center[1], 6), expect.any(Number)])
-
-    // A drag of 10 pixels is not a click.
-    element.fire('pointerdown', { ...center, isPrimary: true })
-    element.fire('click', { clientX: center.clientX + 10, clientY: center.clientY })
-    expect(clicks).toHaveLength(1)
-
-    element.fire('dblclick', center)
-    element.fire('contextmenu', center)
-    element.fire('pointermove', { clientX: 15, clientY: 20 })
-    expect(fired).toEqual([`doubleclick:${WIDTH_PIXELS / 2}`, `contextmenu:${WIDTH_PIXELS / 2}`, 'pointermove:5'])
-
-    earth.detachPointerEvents()
-    expect(element.count()).toBe(0)
-  })
-
-  it('measures from the canvas when events come from another element', () => {
-    const { earth } = createEarth()
-    const source = createElement()
-    const canvas = { getBoundingClientRect: () => ({ left: 110, top: 70, width: WIDTH_PIXELS, height: HEIGHT_PIXELS }) }
-
-    earth.attachPointerEvents(source as unknown as HTMLElement, { canvas: canvas as unknown as HTMLElement })
-    let screen: unknown
-
-    earth.addEventListener('pointermove', event => (screen = event.screen))
-    source.fire('pointermove', { clientX: 120, clientY: 75 })
-    expect(screen).toEqual({ xPixels: 10, yPixels: 5 })
-  })
-
-  it('reports null on sky', () => {
-    const { earth } = createEarth()
-
-    earth.camera.jumpTo({ zoom: 12, pitchDegrees: 0 })
-    const element = createElement()
-
-    earth.attachPointerEvents(element as unknown as HTMLElement)
-    let geographic: unknown = 'unset'
-
-    earth.addEventListener('click', event => (geographic = event.geographic))
-    element.fire('pointerdown', { clientX: 410, clientY: 30, isPrimary: true })
-    element.fire('click', { clientX: 410, clientY: 30 })
-    expect(geographic).toBeNull()
-  })
-})
-
-describe('view hash', () => {
-  it('round-trips the view in MapLibre format', () => {
-    const view = { zoom: 12.3456, center: [2.294_48, 48.858_37, 0] as [number, number, number], headingDegrees: -30.04, pitchDegrees: -40 }
-    const hash = formatViewHash(view)
-
-    expect(hash).toBe('#12.35/48.85837/2.29448/-30/50')
-    expect(parseViewHash(hash)).toEqual({ zoom: 12.35, center: [2.294_48, 48.858_37], headingDegrees: -30, pitchDegrees: -40 })
-  })
-
-  it('leaves out heading and pitch when they are 0, and rejects other hashes', () => {
-    expect(formatViewHash({ zoom: 3, center: [20, 10, 0], headingDegrees: 0, pitchDegrees: -90 })).toBe('#3/10/20')
-    expect(parseViewHash('#3/10/20')).toEqual({ zoom: 3, center: [20, 10], headingDegrees: 0, pitchDegrees: -90 })
-    expect(parseViewHash('#map')).toBeNull()
-    expect(parseViewHash('#3/100/20')).toBeNull()
-    expect(parseViewHash('')).toBeNull()
   })
 })

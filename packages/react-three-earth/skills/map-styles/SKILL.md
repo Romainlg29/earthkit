@@ -28,7 +28,6 @@ sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/mapStyleChangeStream.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/mapStyleTypes.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/styleRequests.ts'
-  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/styleDocumentHelpers.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/symbols/ScreenSymbols.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/StyleLayer.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/GeoJsonSource.ts'
@@ -53,10 +52,9 @@ layer and drapes on terrain.
 
 `MapStyleSource` takes a MapLibre style (version 8). A worker fetches and tessellates the vector tiles, tiles
 GeoJSON (fills, lines, circles, text labels) and decodes raster and elevation tiles; the main thread draws them
-straight into each terrain tile's texture on the GPU, at that texture's own resolution with 4× multisampling, so text
-stays sharp. `MapStyleOverlay` extends 3DTilesRenderer's `XYZTilesOverlay` only for its Web Mercator tiling; its image
-source is never fetched from. Labels, place and road names alike, face the viewer
-(`map-labels`), and `fill-extrusion` layers stand as 3D buildings (`3d-buildings`).
+straight into each terrain tile's texture on the GPU (4× multisampled, so text stays sharp). `MapStyleOverlay` extends
+3DTilesRenderer's `XYZTilesOverlay` only for its Web Mercator tiling and never fetches its image source. Labels face
+the viewer (`map-labels`), and `fill-extrusion` layers stand as 3D buildings (`3d-buildings`).
 
 ## Setup
 
@@ -341,7 +339,7 @@ export function SignedTiles({ token }: { token: string }) {
 
 ### Redraw after tile data changed: `invalidate(bounds)`
 
-Textures are drawn once per terrain tile. When the server's tiles change (live data, a saved edit), tell the source where:
+Textures are drawn once per terrain tile. When the server's tiles change (live data, a saved edit), say where:
 
 ```tsx
 import { Imagery, MapStyleSource } from '@earthkit/globe/react'
@@ -435,7 +433,8 @@ export function PatternedMap() {
 ### Satellite and relief layers
 
 `raster` and `raster-dem` sources draw `raster`, `hillshade` and `color-relief` layers in style order. Read
-`satellite-and-relief-styles` for sources, encodings, paint and the root's `terrain`, `center`, `zoom`, `bearing`, `pitch` and `projection`.
+`satellite-and-relief-styles` for sources, encodings, paint and the root's `terrain`, `center`, `zoom`, `bearing`,
+`pitch` and `projection`, which the earth follows.
 
 ## Common Mistakes
 
@@ -451,7 +450,8 @@ Replace it: `removeSource` (after its layers) then `addSource`, or `setStyle` wi
 
 ### HIGH: A new `requestHeaders` or `protocols` object every render
 
-Each new object reloads the source, worker included. Memoise them. Functions (`createWorker`, `transformRequest`, `onStyleImageMissing`) are read when used and never reload it. A new `style` object costs a diff: memoise it too.
+Each new object reloads the source, worker included: memoise them, and `style` too (a new one costs a diff).
+Functions (`createWorker`, `transformRequest`, `onStyleImageMissing`) are read when used and never reload it.
 
 ### HIGH: Feature-state on tiles without ids
 
@@ -459,7 +459,8 @@ Each new object reloads the source, worker included. Memoise them. Functions (`c
 
 ### MEDIUM: Feature-state driving widths for hover
 
-`line-width` or `circle-radius` from feature-state reprocesses tiles on every change; for hover, change a colour instead.
+`line-width` or `circle-radius` from feature-state reprocesses tiles on every change; for hover, change a colour
+or opacity instead: it only redraws.
 
 ### HIGH: A CDN caches the changed tiles
 
@@ -472,7 +473,7 @@ tile. Purge it, or serve changing tiles with `Cache-Control: no-cache` (or versi
 
 ### HIGH: Adding an image from an `<img>` that has not loaded
 
-`addImage` reads the pixels at once and throws on an unloaded image: `await image.decode()` first, or pass `{ width, height, data }`.
+`addImage` throws on an `<img>` not yet loaded: `await image.decode()` first, or pass `{ width, height, data }`.
 
 ### HIGH: Mutating GeoJSON data after passing it
 
@@ -481,19 +482,18 @@ on the map (and confuses later snapshots). Pass a new object, or use `updateData
 
 ### MEDIUM: `line-gradient` without `lineMetrics`
 
-A gradient needs `lineMetrics` on the `geojson` source; without it the line uses `line-color` and a warning names the layer.
+A gradient needs `lineMetrics` on the `geojson` source (or `<GeoJsonSource>`); without it the line uses `line-color`.
 
 ### MEDIUM: Unsupported layers
 
 Layers reading a source of the wrong kind (a hillshade on a vector source, a fill on a raster source) are skipped
-with one console warning listing them. `fill-extrusion` stands in 3D (`3d-buildings`). Labels (`symbols`, icons not drawn yet, other limits) are in `map-labels`. A layer of a type MapLibre does not define is drawn by the
-plugin that registers it (`write-a-plugin`); without one, it is skipped with a warning naming the type. Draped layers
-turn with the map, so `*-translate-anchor: 'viewport'` is drawn as `'map'` (warned once per layer).
+with one console warning listing them. `fill-extrusion` stands in 3D (`3d-buildings`); label limits are in
+`map-labels`. A layer of a type MapLibre does not define is drawn by the plugin that registers it (`write-a-plugin`);
+without one, it is skipped with a warning naming the type. Draped layers turn with the map, so `*-translate-anchor: 'viewport'` is drawn as `'map'` (warned once per layer).
 
 ## Completion
 
-- `earth.inspect().imageryLayers` counts the `<Imagery>`; `imageryCompositionsPending` returns to 0 once drawn.
-- After `invalidate` or a style change, `imageryRecompositionsPending` rises, then returns to 0 with the change shown.
-- `source.getStyle()` shows the change; `source.getFeatureState(feature)` returns what was set.
-- The console shows no `MapStyleSource:` error; a warning lists skipped layers, if any. A sprite that cannot load warns once, naming its URL.
+- `earth.inspect().imageryLayers` counts the `<Imagery>`; `imageryCompositionsPending` (`imageryRecompositionsPending`
+  after `invalidate`) returns to 0. `source.getStyle()` shows the change.
+- The console shows no `MapStyleSource:` error; a warning lists skipped layers, if any, and a sprite that cannot load.
 - `source.hasImage('name')` is true for sprite images once the style has loaded.

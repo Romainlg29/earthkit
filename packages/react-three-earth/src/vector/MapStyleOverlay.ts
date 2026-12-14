@@ -209,6 +209,7 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
     this.sync = new MapStyleSync({
       overlay: this,
       backend: () => this.backend,
+      requireBackend: () => this.requireBackend(),
       takeSnapshot: () => this.takeSnapshot(),
       onSummaryChange: this.onSummaryChange,
       buckets: this.buckets,
@@ -217,9 +218,7 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
       featureStates: this.featureStates,
       regionTextures: this.regionTextures,
       regionTiles: (range, level) => this.getRegionTiles(range, level),
-      reportMissingImages: ids => {
-        this.reportMissingImages(ids)
-      },
+      reportMissingImages: ids => this.reportMissingImages(ids),
       rasterLayers,
     })
   }

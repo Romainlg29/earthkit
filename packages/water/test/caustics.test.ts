@@ -102,7 +102,9 @@ describe('caustics', () => {
     // Where the rays meet, bounded.
     expect(causticIntensity(-1 / (focusing * 2), 2, focusing)).toBe(CAUSTIC_MAXIMUM_GAIN)
   })
+})
 
+describe('caustics, waves and the seafloor', () => {
   it('matches rays traced through a wave to first order', () => {
     // A long-crested wave h = A cos(k x), the sun overhead: trace each ray through the surface (Snell) to a seafloor D
     // deep, and compare the density they land with against the Laplacian's estimate.

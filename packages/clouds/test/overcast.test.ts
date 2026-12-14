@@ -150,7 +150,9 @@ describe('stacked cloud layers', () => {
     expect(atmosphere.sunOcclusion).toBe(0)
     expect(atmosphere.overcastTopMeters).toBe(6000)
   })
+})
 
+describe('stacked cloud layers, failures and order', () => {
   it('leave no trace when a second layer without its own name fails to install', () => {
     const atmosphere: FakeAtmosphere = { sunOcclusion: 0, overcastTopMeters: 6000, sunDirectionECEF: new Vector3(1, 0, 0) }
     const earth = { requestFrame: () => {}, atmosphere, date: new Date(0) }
@@ -185,18 +187,18 @@ describe('stacked cloud layers', () => {
     const registrations: Registrations = { passes: new Map(), skyLayers: [] }
     const high = new Clouds({ name: 'high', altitudeMeters: 6000, thicknessMeters: 1000 })
     const low = new Clouds({ altitudeMeters: 1000, thicknessMeters: 1000 })
-    const a = install(high, atmosphere, { earth, camera, registrations })
-    const b = install(low, atmosphere, { earth, camera, registrations })
+    const highInstalled = install(high, atmosphere, { earth, camera, registrations })
+    const lowInstalled = install(low, atmosphere, { earth, camera, registrations })
 
     expect(registrations.skyLayers).toEqual(['clouds', 'high'])
-    a.update()
-    b.update()
+    highInstalled.update()
+    lowInstalled.update()
     // From the ground, the high layer runs first and the low one covers it.
     expect(registrations.passes.get('high')!).toBeLessThan(registrations.passes.get('clouds')!)
     // From above both, the other way.
     camera.position.set(6_378_137 + 20_000, 0, 0)
-    a.update()
-    b.update()
+    highInstalled.update()
+    lowInstalled.update()
     expect(registrations.passes.get('clouds')!).toBeLessThan(registrations.passes.get('high')!)
   })
 })

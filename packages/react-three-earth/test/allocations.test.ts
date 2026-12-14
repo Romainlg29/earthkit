@@ -15,6 +15,18 @@ import { expectNoAllocations } from './helpers/expectNoAllocations.js'
 const WIDTH_PIXELS = 800
 const HEIGHT_PIXELS = 600
 const renderer = { getSize: (target: { set(x: number, y: number): void }) => target.set(WIDTH_PIXELS, HEIGHT_PIXELS) } as unknown as WebGPURenderer
+const restingCamera = () => {
+  const earth = new Earth({ view: '3d' })
+  const camera = new PerspectiveCamera(60, WIDTH_PIXELS / HEIGHT_PIXELS, 1, 1e8)
+
+  earth.camera.setCamera(camera)
+  earth.camera.setViewportSize(WIDTH_PIXELS, HEIGHT_PIXELS)
+  setCameraView(camera, { center: [8, 47], distanceMeters: 50_000, headingDegrees: 30, pitchDegrees: -45 })
+  earth.camera.setLimits({ minimumZoom: 2, maximumZoom: 18 })
+  earth.update(camera, renderer, 1 / 60)
+
+  return { earth, camera }
+}
 
 describe('expectNoAllocations', () => {
   it('passes for a function that allocates nothing', () => {
@@ -32,26 +44,16 @@ describe('expectNoAllocations', () => {
     expect(() =>
       expectNoAllocations(() => {
         kept.length = 0
-        kept.push({ a: 1, b: [1, 2, 3] })
+        kept.push({ count: 1, values: [1, 2, 3] })
       }),
     ).toThrow('expected no allocations')
   })
 })
 
-describe('allocation-free hot paths', () => {
-  const restingCamera = () => {
-    const earth = new Earth({ view: '3d' })
-    const camera = new PerspectiveCamera(60, WIDTH_PIXELS / HEIGHT_PIXELS, 1, 1e8)
-
-    earth.camera.setCamera(camera)
-    earth.camera.setViewportSize(WIDTH_PIXELS, HEIGHT_PIXELS)
-    setCameraView(camera, { center: [8, 47], distanceMeters: 50_000, headingDegrees: 30, pitchDegrees: -45 })
-    earth.camera.setLimits({ minimumZoom: 2, maximumZoom: 18 })
-    earth.update(camera, renderer, 1 / 60)
-
-    return { earth, camera }
-  }
-
+// Known gap: a whole `Earth.update` still allocates about 50 bytes a frame at rest: boxed doubles (`performance.now()` and
+// the timestamps and deltas kept in fields), found with V8's sampling heap profiler. Change this test to `expectNoAllocations`
+// alone once it does not: it then fails to say so. https://github.com/romainlg29/earthkit/issues/346
+describe('allocation-free hot paths, the camera, culling and imagery', () => {
   it('the camera: the steps of a frame with the camera at rest', () => {
     const { earth, camera } = restingCamera()
     const motion = new CameraMotionDetector()
@@ -67,9 +69,6 @@ describe('allocation-free hot paths', () => {
     }, 2_000)
   })
 
-  // Known gap: a whole `Earth.update` still allocates about 50 bytes a frame at rest: boxed doubles (`performance.now()` and
-  // the timestamps and deltas kept in fields), found with V8's sampling heap profiler. Change this test to `expectNoAllocations`
-  // alone once it does not: it then fails to say so. https://github.com/romainlg29/earthkit/issues/346
   it('the camera: a whole `earth.update` at rest still allocates', () => {
     const { earth, camera } = restingCamera()
 
@@ -78,7 +77,7 @@ describe('allocation-free hot paths', () => {
 
   it('culling: the ellipsoid occlusion test and the frustum point test', () => {
     const cameraPosition = toCartesian([0, 0, 400_000], new Vector3())
-    const points = Array.from({ length: 64 }, (_, index) => toCartesian([index * 5.6 - 180, index - 32, 0], new Vector3()))
+    const points = Array.from({ length: 64 }, (_value, index) => toCartesian([index * 5.6 - 180, index - 32, 0], new Vector3()))
     const camera = new PerspectiveCamera(60, 4 / 3, 1, 1e8)
 
     camera.position.copy(cameraPosition)
@@ -103,10 +102,12 @@ describe('allocation-free hot paths', () => {
       compositor.prioritize(target)
     }, 10_000)
   })
+})
 
+describe('allocation-free hot paths, label collision', () => {
   it('label collision: placing and fading a screen of labels', () => {
     const placement = new SymbolPlacement()
-    const candidates = Array.from({ length: 200 }, (_, index): PlacementCandidate => {
+    const candidates = Array.from({ length: 200 }, (_value, index): PlacementCandidate => {
       const x = (index % 20) * 38 + 10
       const y = Math.floor(index / 20) * 50 + 10
 
@@ -147,8 +148,8 @@ describe('allocation-free hot paths', () => {
 describe('sortInPlace', () => {
   it('orders like Array.sort for a comparator with no ties', () => {
     for (let trial = 0; trial < 200; trial++) {
-      const items = Array.from({ length: trial }, (_, index) => ({ key: Math.floor(Math.random() * 20), index }))
-      const compare = (a: { key: number; index: number }, b: { key: number; index: number }) => a.key - b.key || a.index - b.index
+      const items = Array.from({ length: trial }, (_value, index) => ({ key: Math.floor(Math.random() * 20), index }))
+      const compare = (left: { key: number; index: number }, right: { key: number; index: number }) => left.key - right.key || left.index - right.index
       const expected = [...items].sort(compare)
 
       sortInPlace(items, compare)

@@ -6,20 +6,20 @@ import { screenClipKeeps, screenClipPlane, type ScreenClip } from '../src/core/s
 import { MapStyleSource, RasterTileSource } from '../src/core/sources.js'
 
 /** Whether the half-plane keeps the pixel at (u, v), the canvas's normalised coordinates from the top left. */
-const keeps = (clip: ScreenClip | null, u: number, v: number): boolean => {
+const keeps = (clip: ScreenClip | null, unitX: number, unitY: number): boolean => {
   const plane = screenClipPlane(clip)
 
-  return plane.x * u + plane.y * v >= plane.z
+  return plane.x * unitX + plane.y * unitY >= plane.z
 }
 
 describe('screenClipPlane', () => {
   it('keeps every pixel without a clip', () => {
-    for (const [u, v] of [
+    for (const [unitX, unitY] of [
       [0, 0],
       [1, 1],
       [0.5, 0.2],
     ] as const) {
-      expect(keeps(null, u, v)).toBe(true)
+      expect(keeps(null, unitX, unitY)).toBe(true)
     }
   })
 
@@ -36,9 +36,9 @@ describe('screenClipPlane', () => {
   })
 
   it('leaves no pixel uncovered by opposite sides of the same line', () => {
-    for (let u = 0; u <= 1; u += 0.05) {
-      const left = keeps({ side: 'left', positionFraction: 0.45 }, u, 0.5)
-      const right = keeps({ side: 'right', positionFraction: 0.45 }, u, 0.5)
+    for (let unitX = 0; unitX <= 1; unitX += 0.05) {
+      const left = keeps({ side: 'left', positionFraction: 0.45 }, unitX, 0.5)
+      const right = keeps({ side: 'right', positionFraction: 0.45 }, unitX, 0.5)
 
       expect(left || right).toBe(true)
     }
@@ -89,12 +89,12 @@ describe('Imagery.screenClip', () => {
 describe('screenClipKeeps', () => {
   it('agrees with the shader half-plane', () => {
     for (const side of ['left', 'right', 'top', 'bottom'] as const) {
-      for (const [u, v] of [
+      for (const [unitX, unitY] of [
         [0.1, 0.9],
         [0.8, 0.2],
         [0.45, 0.55],
       ] as const) {
-        expect(screenClipKeeps({ side, positionFraction: 0.5 }, u, v)).toBe(keeps({ side, positionFraction: 0.5 }, u, v))
+        expect(screenClipKeeps({ side, positionFraction: 0.5 }, unitX, unitY)).toBe(keeps({ side, positionFraction: 0.5 }, unitX, unitY))
       }
     }
   })

@@ -4,9 +4,10 @@ import { cellLevel, cellSizeRadians, chosenCell, patchWeight, regionCandidates, 
 
 const keyOf = (candidate: { column: number; row: number }) => `${candidate.column},${candidate.row}`
 
-const collect = (west: number, south: number, east: number, north: number, spacingMeters: number, level: number, seed = 1) => {
+const collect = (bounds: readonly [number, number, number, number], spacingMeters: number, level: number, seed = 1) => {
   // The generator reuses one object: copy each.
   const candidates = []
+  const [west, south, east, north] = bounds
 
   for (const candidate of regionCandidates(west, south, east, north, spacingMeters, level, seed)) candidates.push({ ...candidate })
 
@@ -32,7 +33,7 @@ describe('the block hierarchy', () => {
   })
 
   it('keeps about one cell in four per level', () => {
-    const cells = collect(0.1, 0.2, 0.1 + cellSizeRadians(10) * 256, 0.2 + cellSizeRadians(10) * 256, 10, 0)
+    const cells = collect([0.1, 0.2, 0.1 + cellSizeRadians(10) * 256, 0.2 + cellSizeRadians(10) * 256], 10, 0)
 
     for (let level = 1; level <= 3; level++) {
       const share = cells.filter(cell => cell.level >= level).length / cells.length
@@ -49,39 +50,41 @@ describe('regionCandidates', () => {
   const size = cellSizeRadians(10) * 100
 
   it('places the same objects in a tile and in its four children, each once', () => {
-    const parent = collect(west, south, west + size, south + size, 10, 0)
+    const parent = collect([west, south, west + size, south + size], 10, 0)
     const half = size / 2
     const children = [
-      ...collect(west, south, west + half, south + half, 10, 0),
-      ...collect(west + half, south, west + size, south + half, 10, 0),
-      ...collect(west, south + half, west + half, south + size, 10, 0),
-      ...collect(west + half, south + half, west + size, south + size, 10, 0),
+      ...collect([west, south, west + half, south + half], 10, 0),
+      ...collect([west + half, south, west + size, south + half], 10, 0),
+      ...collect([west, south + half, west + half, south + size], 10, 0),
+      ...collect([west + half, south + half, west + size, south + size], 10, 0),
     ]
 
     expect(children.length).toBe(parent.length)
-    expect(new Set(children.map(keyOf))).toEqual(new Set(parent.map(keyOf)))
+    expect(new Set(children.map(candidate => keyOf(candidate)))).toEqual(new Set(parent.map(candidate => keyOf(candidate))))
     expect(parent.length).toBeGreaterThan(9000)
   })
 
   it('walks only the coarse levels of a coarse tile, and finds exactly those objects of the fine walk', () => {
-    const fine = collect(west, south, west + size, south + size, 10, 0)
-    const coarse = collect(west, south, west + size, south + size, 10, 2)
+    const fine = collect([west, south, west + size, south + size], 10, 0)
+    const coarse = collect([west, south, west + size, south + size], 10, 2)
 
-    expect(new Set(coarse.map(keyOf))).toEqual(new Set(fine.filter(candidate => candidate.level >= 2).map(keyOf)))
+    expect(new Set(coarse.map(candidate => keyOf(candidate)))).toEqual(
+      new Set(fine.filter(candidate => candidate.level >= 2).map(candidate => keyOf(candidate))),
+    )
     for (const candidate of coarse) expect(candidate.level).toBeGreaterThanOrEqual(2)
   })
 
   it('changes with the seed', () => {
-    const first = collect(west, south, west + size / 4, south + size / 4, 10, 0, 1)
-    const second = collect(west, south, west + size / 4, south + size / 4, 10, 0, 2)
+    const first = collect([west, south, west + size / 4, south + size / 4], 10, 0, 1)
+    const second = collect([west, south, west + size / 4, south + size / 4], 10, 0, 2)
     const firstPoints = new Set(first.map(candidate => candidate.longitudeRadians))
 
     expect(second.filter(candidate => firstPoints.has(candidate.longitudeRadians)).length).toBeLessThan(second.length / 10)
   })
 
   it('drops cells towards the poles to keep the density per square metre', () => {
-    const equator = collect(0, 0, size, size, 10, 0).length
-    const north = collect(0, 1.2, size, 1.2 + size, 10, 0).length
+    const equator = collect([0, 0, size, size], 10, 0).length
+    const north = collect([0, 1.2, size, 1.2 + size], 10, 0).length
 
     expect(north / equator).toBeGreaterThan(Math.cos(1.2) * 0.85)
     expect(north / equator).toBeLessThan(Math.cos(1.2) * 1.15)
