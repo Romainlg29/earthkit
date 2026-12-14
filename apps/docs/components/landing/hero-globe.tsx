@@ -90,7 +90,7 @@ const TimeLapse = ({ running }: { running: boolean }) => {
   const elapsedMilliseconds = useRef(0)
   const [stillness] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
 
-  useFrame((_, deltaSeconds) => {
+  useFrame((_state, deltaSeconds) => {
     if (stillness || !running) return
 
     elapsedMilliseconds.current += Math.min(deltaSeconds, 0.1) * 1000 * TIME_SCALE
