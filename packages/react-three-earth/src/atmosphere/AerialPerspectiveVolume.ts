@@ -19,16 +19,11 @@ const atmospherePositionScratch = /*#__PURE__*/ new Vector3()
 const AerialPerspectiveStruct = /*#__PURE__*/ struct({ radiance: 'vec3', transmittance: 'vec3' }, 'AerialPerspectiveVolumeTexel')
 
 /**
- * The air between a camera and the scene, precomputed on a coarse grid (Hillaire 2020, "A Scalable and
- * Production Ready Sky and Atmosphere Rendering Technique", §5.4): 32 × 32 cells across the screen, each with 32
- * depth slices spaced quadratically out to `AERIAL_PERSPECTIVE_VOLUME_RANGE_KILOMETERS`, holding the light scattered
- * in and the transmittance. Filling it costs 32 768 evaluations of the model, where the full-screen pass would make
- * one per pixel; each pixel then reads four filtered taps instead of the model's lookups and coordinate maths.
- *
- * The slices are laid side by side in one 2D texture per quantity (1024 × 32, half floats), filled in one draw with
- * two outputs, so WebGL2 and WebGPU fill and read it the same way. It is refilled once per frame for the camera
- * (`update`), from `AtmosphereContext.getAerialPerspective`, so the model, the ellipsoid mapping and the sun are the
- * same as the exact path's. Only perspective cameras.
+ * The air between a camera and the scene, precomputed on a coarse grid (Hillaire 2020, §5.4): 32 × 32 cells across the
+ * screen, each with 32 depth slices out to `AERIAL_PERSPECTIVE_VOLUME_RANGE_KILOMETERS`, holding the light scattered in
+ * and the transmittance. Each pixel reads four filtered taps instead of evaluating the model. Refill it once per frame
+ * for the camera (`update`); it uses `AtmosphereContext.getAerialPerspective`, so it matches the exact path. Only
+ * perspective cameras. Layout and cost: docs/spike/SPIKE.md, "Atmosphere".
  *
  * @example
  * ```ts

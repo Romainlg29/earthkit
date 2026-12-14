@@ -29,4 +29,4 @@ export {
 } from './tiles/terrainSurface.js'
 export { terrainWaterLevelMeters, terrainWaterMask } from './tiles/terrainWaterMask.js'
 export { AtmosphereLightNode } from './atmosphere/AtmosphereLight.js'
-export { AerialPerspectiveNode } from './atmosphere/AerialPerspectiveNode.js'
+export { AerialPerspectiveNode, type AerialPerspectiveNodeOptions } from './atmosphere/AerialPerspectiveNode.js'

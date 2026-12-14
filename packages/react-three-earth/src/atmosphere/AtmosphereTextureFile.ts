@@ -85,31 +85,16 @@ export type AtmosphereTextureFileProblem = 'format' | 'parameters' | 'decompress
  * ```
  */
 export const decodeAtmosphereTextures = (buffer: ArrayBuffer, parameters: AtmosphereParameters): AtmosphereTextureData | AtmosphereTextureFileProblem => {
-  if (buffer.byteLength < MAGIC_BYTES + 4) return 'format'
+  const read = readFileHeader(buffer)
 
-  const magic = new TextDecoder().decode(new Uint8Array(buffer, 0, MAGIC_BYTES))
+  if (read === null) return 'format'
 
-  if (magic !== MAGIC && magic !== MAGIC_VERSION_1) return 'format'
-
-  const headerLength = new DataView(buffer).getUint32(MAGIC_BYTES, true)
-
-  if (MAGIC_BYTES + 4 + headerLength > buffer.byteLength) return 'format'
-
-  let header: { key?: unknown; transmittance?: unknown; irradiance?: unknown; scattering?: unknown; scatteringRowValues?: unknown }
-
-  try {
-    header = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, MAGIC_BYTES + 4, headerLength))) as typeof header
-  } catch {
-    return 'format'
-  }
-
+  const { predicted, headerLength, header } = read
   const { key, transmittance, irradiance, scattering, scatteringRowValues: rowValues } = header
 
   if (!isCount(transmittance) || !isCount(irradiance) || !isCount(scattering)) return 'format'
 
-  const predicted = magic === MAGIC
-
-  if (predicted && (!isCount(rowValues) || rowValues === 0 || scattering % rowValues !== 0 || (scattering > 0 && rowValues > scattering))) return 'format'
+  if (predicted && !isRowLength(rowValues, scattering)) return 'format'
 
   if (key !== createAtmosphereCacheKey(parameters, true)) return 'parameters'
 
@@ -133,6 +118,40 @@ export const decodeAtmosphereTextures = (buffer: ArrayBuffer, parameters: Atmosp
     scatteringHalfFloat: true,
   }
 }
+
+/** The fields of a file's JSON header, unchecked. */
+interface FileHeader {
+  key?: unknown
+  transmittance?: unknown
+  irradiance?: unknown
+  scattering?: unknown
+  scatteringRowValues?: unknown
+}
+
+/** The magic's version (predicted is version 2), the header's length and its parsed JSON, or null when malformed. */
+const readFileHeader = (buffer: ArrayBuffer): { predicted: boolean; headerLength: number; header: FileHeader } | null => {
+  if (buffer.byteLength < MAGIC_BYTES + 4) return null
+
+  const magic = new TextDecoder().decode(new Uint8Array(buffer, 0, MAGIC_BYTES))
+
+  if (magic !== MAGIC && magic !== MAGIC_VERSION_1) return null
+
+  const headerLength = new DataView(buffer).getUint32(MAGIC_BYTES, true)
+
+  if (MAGIC_BYTES + 4 + headerLength > buffer.byteLength) return null
+
+  try {
+    const header = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, MAGIC_BYTES + 4, headerLength))) as FileHeader
+
+    return { predicted: magic === MAGIC, headerLength, header }
+  } catch {
+    return null
+  }
+}
+
+/** Whether a version 2 file's scattering row length is a count that divides the scattering into whole rows. */
+const isRowLength = (rowValues: unknown, scattering: number): rowValues is number =>
+  isCount(rowValues) && rowValues !== 0 && scattering % rowValues === 0 && !(scattering > 0 && rowValues > scattering)
 
 /**
  * Whether a buffer is gzipped (a file served without `Content-Encoding`, or bytes the app read itself).
@@ -167,8 +186,10 @@ export const isGzipped = (buffer: ArrayBuffer): boolean => {
  * const gzipped = await gzipAtmosphereTextures(file)
  * ```
  */
-export const gzipAtmosphereTextures = async (buffer: ArrayBuffer): Promise<ArrayBuffer> => {
-  if (typeof CompressionStream === 'undefined') throw new Error('gzipAtmosphereTextures needs CompressionStream: export the textures on a current browser.')
+export const gzipAtmosphereTextures = (buffer: ArrayBuffer): Promise<ArrayBuffer> => {
+  if (typeof CompressionStream === 'undefined') {
+    return Promise.reject(new Error('gzipAtmosphereTextures needs CompressionStream: export the textures on a current browser.'))
+  }
 
   return new Response(new Blob([buffer]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()
 }

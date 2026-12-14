@@ -900,8 +900,9 @@ export class Atmosphere {
   createAerialPerspective(colorNode: Node, depthNode: Node, camera: Camera, options: AerialPerspectiveOptions = {}): Node {
     const { volume = this.aerialPerspectiveVolume, lightShafts = this.lightShafts, ...rest } = options
 
-    return new AerialPerspectiveNode(this.context, colorNode as Node<'vec4'>, depthNode as Node<'vec4'>, camera, {
+    return new AerialPerspectiveNode(this.context, colorNode as Node<'vec4'>, depthNode as Node<'vec4'>, {
       ...rest,
+      camera,
       volume,
       lightShafts,
     })

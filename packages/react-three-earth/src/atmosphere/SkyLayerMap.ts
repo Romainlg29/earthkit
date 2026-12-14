@@ -4,6 +4,7 @@ import { NodeMaterial, QuadMesh, type ArrayCamera, type Node, type Renderer, typ
 
 import { compileInBackground } from '../core/backgroundCompilation.js'
 import type { SkyLayerRegistry } from '../plugins/skyLayers.js'
+import type { AtmosphereMapView } from './SunShadowMap.js'
 import { LENGTH_UNIT_METERS } from './AtmosphereModel.js'
 import { fullScreenTriangleVertex } from './fullScreenPass.js'
 
@@ -18,14 +19,8 @@ const scratchReference = /*#__PURE__*/ new Vector3()
 /**
  * The sky layers (`earth.skyLayers`: clouds) as seen from the ground under the camera, in every direction, as a texture
  * that the sky's reflections sample (a sea's), so that a layer registered or removed changes no shader but this map's own
- * pass (compiled in the background, the map keeping its last content meanwhile). Redrawn every frame while layers are
- * registered (`update`), so they move with the wind and the sun.
- *
- * A hemi-octahedral map of the upper hemisphere in the frame of the ground point (up its vertical), without a seam. Each
- * texel holds the layers' premultiplied light (rgb) and transmittance (a) along its direction, from that point. A
- * reflection elsewhere reads it where its mirror ray meets the lowest layer's height (`SkyLayerDefinition.altitudeMeters`),
- * seen from the ground point, so the clouds mirror where they stand; without a height, along its own direction. Rays
- * that look below the point's horizon read the horizon.
+ * pass. Reflections read it where their mirror ray meets the lowest layer, so the clouds mirror where they stand. Redraw
+ * it every frame while layers are registered (`update`). Layout: docs/spike/SPIKE.md, "Atmosphere".
  *
  * @example
  * ```ts
@@ -40,7 +35,7 @@ const scratchReference = /*#__PURE__*/ new Vector3()
  *
  * const map = new SkyLayerMap(new Vector3(6_378_137, 6_378_137, 6_356_752.314245))
  * // Each frame: redraw the layers the plugins registered, as seen from the ground under the camera.
- * map.update(renderer, camera, earth.skyLayers, camera.position, 0.1)
+ * map.update(renderer, camera, earth.skyLayers, { cameraPositionMeters: camera.position, sunDirection: new Vector3(0, 0, 1), altitudeKilometers: 0.1 })
  * map.dispose()
  * ```
  */
@@ -102,11 +97,14 @@ export class SkyLayerMap {
   }
 
   /**
-   * Draws the registered layers, with the scene's `camera`, as seen from the ground under the camera at `cameraPositionMeters` (ECEF), which is
-   * `altitudeKilometers` above it. Rebuilds the pass, in the background, after the registry changed. Call once per
-   * frame, before the scene renders.
+   * Draws the registered layers, with the scene's `camera`, as seen from the ground under the camera in `view`. Rebuilds
+   * the pass, in the background, after the registry changed. Call once per frame, before the scene renders.
+   *
+   * @hot
    */
-  update(renderer: Renderer, camera: Camera, registry: SkyLayerRegistry | null, cameraPositionMeters: Vector3, altitudeKilometers: number): void {
+  update(renderer: Renderer, camera: Camera, registry: SkyLayerRegistry | null, view: AtmosphereMapView): void {
+    const { cameraPositionMeters, altitudeKilometers } = view
+
     if (registry === null || registry.size === 0) {
       this.active.value = 0
 

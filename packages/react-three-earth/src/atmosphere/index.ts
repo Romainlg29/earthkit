@@ -39,7 +39,7 @@ export {
 } from './standardAtmosphere.js'
 export { AtmosphereIlluminance, type SunAndSkyIlluminance } from './AtmosphereIlluminance.js'
 export { SkyLayerMap, SKY_LAYER_MAP_SIZE } from './SkyLayerMap.js'
-export { SunShadowMap, SUN_SHADOW_MAP_SIZE } from './SunShadowMap.js'
+export { SunShadowMap, SUN_SHADOW_MAP_SIZE, type AtmosphereMapView } from './SunShadowMap.js'
 export { StandInSky, STAND_IN_SKY_FADE_MILLISECONDS } from './StandInSky.js'
 export {
   AtmosphereModel,
@@ -76,7 +76,15 @@ export {
 } from './AtmosphereContext.js'
 export { AtmosphereLight } from './AtmosphereLight.js'
 export { getRefractionRadians, removeRefraction } from './refraction.js'
-export { getAirglowPathKilometers, getMoonlightShare, MOONLIGHT_MINIMUM_SHARE, NightSky, type NightSkyOptions } from './NightSky.js'
+export {
+  getAirglowPathKilometers,
+  getMoonlightShare,
+  MOONLIGHT_MINIMUM_SHARE,
+  NightSky,
+  type NightSkyOptions,
+  type MoonRay,
+  type AirglowRay,
+} from './NightSky.js'
 export {
   AERIAL_PERSPECTIVE_VOLUME_CELLS,
   AERIAL_PERSPECTIVE_VOLUME_RANGE_KILOMETERS,

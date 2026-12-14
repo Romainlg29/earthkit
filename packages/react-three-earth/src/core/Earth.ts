@@ -5,6 +5,7 @@ import { ViewMorph, type ViewMode, type ViewTransitionOptions } from '../view/Vi
 import { collectAttributions, type AttributionProvider } from './attribution.js'
 import type { Atmosphere, AtmosphereFeatures } from './Atmosphere.js'
 import type { AtmosphereParameters } from '../atmosphere/AtmosphereParameters.js'
+import type { AtmosphereMapView } from '../atmosphere/SunShadowMap.js'
 import type { CameraController } from './CameraController.js'
 import type { EarthViewControls } from './EarthViewControls.js'
 import type { ElevatedTuple, GroundedTuple } from './geographicTuple.js'
@@ -185,6 +186,8 @@ const inspectImagery = (terrain: Terrain) => {
 }
 
 const mapCameraScratch = /*#__PURE__*/ new Vector3()
+// Its sun direction is the atmosphere's own vector, set each frame.
+const mapViewScratch: AtmosphereMapView = { cameraPositionMeters: mapCameraScratch, sunDirection: /*#__PURE__*/ new Vector3(), altitudeKilometers: 0 }
 const mapAtmosphereScratch = /*#__PURE__*/ new Vector3()
 
 /** What `useEarth(selector)` reads: the instance and its slow-changing status, kept up to date by `Earth.update`. */
@@ -906,8 +909,10 @@ export class Earth extends Group<EarthEventMap> {
     mapCameraScratch.setFromMatrixPosition(camera.matrixWorld)
     const altitudeKilometers = context.toAtmosphereFrameKilometers(mapCameraScratch, mapAtmosphereScratch).length() - context.model.bottomRadiusKilometers
 
-    context.sunShadowMap.update(renderer, camera, globe ? this.sunShadows : null, mapCameraScratch, context.sunDirection.value, altitudeKilometers)
-    context.skyLayerMap.update(renderer, camera, globe ? this.skyLayers : null, mapCameraScratch, altitudeKilometers)
+    mapViewScratch.sunDirection = context.sunDirection.value
+    mapViewScratch.altitudeKilometers = altitudeKilometers
+    context.sunShadowMap.update(renderer, camera, globe ? this.sunShadows : null, mapViewScratch)
+    context.skyLayerMap.update(renderer, camera, globe ? this.skyLayers : null, mapViewScratch)
   }
 
   /**

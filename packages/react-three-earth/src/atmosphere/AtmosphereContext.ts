@@ -13,16 +13,10 @@ import { SunShadowMap } from './SunShadowMap.js'
 import type { StandInSky } from './StandInSky.js'
 
 /**
- * Moves an Earth-centred position radially so that its distance from the centre minus
- * `bottomRadiusMeters` equals its height above the ellipsoid: the Bruneton model's planet is a sphere, the
- * world's is an ellipsoid. Exact on the ground, at every latitude and from any camera altitude; above the
- * ground the radial height differs slightly from the geodetic height (at 45°: 6 cm at 10 km, 2 m at
- * 400 km, 27 m at 20 000 km, far above the atmosphere where it no longer matters).
- *
- * The mapping also tilts the local vertical from the ellipsoid normal to the radial direction (up to 0.19°);
- * directions must be rotated to match (`getEllipsoidToAtmosphereRotation`).
- *
- * CPU version, in double precision. The shaders use `AtmosphereContext.toAtmosphereFrame`.
+ * Moves an Earth-centred position radially so that its distance from the centre minus `bottomRadiusMeters` equals its
+ * height above the ellipsoid (the Bruneton model's planet is a sphere): exact on the ground, within 27 m up to 20 000 km.
+ * Rotate directions to match with `getEllipsoidToAtmosphereRotation`. CPU version, in double precision; the shaders use
+ * `AtmosphereContext.toAtmosphereFrame`. Error figures: docs/spike/SPIKE.md, "Atmosphere".
  *
  * @param positionMeters ECEF position.
  * @param ellipsoidRadiiMeters Semi-axes of the ellipsoid (x, y, z).
@@ -361,10 +355,8 @@ export class AtmosphereContext {
     const { sun, sky } = this.model.getSunAndSkyIrradiance(this.textures, position, normal ?? up, this.sunDirection, up)
     const unattenuated = this.model.solarIrradianceWattsPerSquareMeterNanometer.mul(this.sunLuminanceFactor)
     const ready = this.texturesReady.greaterThan(0.5)
-    // The Moon lights like a faint sun from its own direction (the scattering is linear in the light): its share of the
-    // sun's light, through the same lookups.
-    // Moonlight on the surface (one transmittance lookup) and its sky (one irradiance lookup), each built only from the
-    // part of the result it reads.
+    // The Moon lights like a faint sun from its own direction (the scattering is linear in the light), through the same
+    // lookups; surface and sky moonlight are each built only from the part of the result they read.
     const moonlit = (part: 'sun' | 'sky', factor: Node<'vec3'>): Node<'vec3'> =>
       this.whenMoonlit(() => this.model.getSunAndSkyIrradiance(this.textures, position, normal ?? up, this.nightSky.moonDirection, up)[part].mul(factor))
     const moon = moonlit('sun', this.sunLuminanceFactor)

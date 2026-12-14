@@ -609,7 +609,7 @@ export class AtmosphereTextures implements AtmosphereTextureSet {
           const { scatteringDensityAngularSamples, higherOrderScatteringDensityAngularSamples } = model.parameters
           const samples = key === 2 ? scatteringDensityAngularSamples : (higherOrderScatteringDensityAngularSamples ?? scatteringDensityAngularSamples)
 
-          return vec4(computeScatteringDensity(model, transmittance, previous, groundIrradiance, coordinates, key, samples), 1)
+          return vec4(computeScatteringDensity(model, { transmittance, previous, groundIrradiance, coordinates, order: key, angularSamples: samples }), 1)
         })()
 
         material = createMaterial(density)
@@ -626,7 +626,7 @@ export class AtmosphereTextures implements AtmosphereTextureSet {
         const irradiance = Fn(() => {
           const { radius, sunZenithCosine } = model.radiusAndSunCosineFromIrradianceTextureUv(fragment2D.div(vec2(irradianceSize.x, irradianceSize.y)))
 
-          return vec4(computeIndirectIrradiance(model, previous, radius, sunZenithCosine, key), 1)
+          return vec4(computeIndirectIrradiance(model, previous, { radius, sunZenithCosine }, key), 1)
         })()
 
         material = createMaterial(irradiance)

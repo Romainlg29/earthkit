@@ -24,19 +24,11 @@ import { LENGTH_UNIT_METERS } from './AtmosphereModel.js'
 import type { SkyLayerMap } from './SkyLayerMap.js'
 
 /**
- * Shades an `AtmosphereLight`, per fragment: sun illuminance attenuated by the transmittance from the
- * fragment to the sun (so terrain reddens and darkens at sunset, and mountains are brighter than valleys),
- * plus the sky's irradiance as diffuse ambient light, and the sky's reflection for the indirect specular term
- * (`skyReflectionNode`).
- *
- * Why a light node rather than a DirectionalLight whose colour the CPU updates: a CPU colour would be one
- * value for the whole view, and the sky irradiance would need a light probe re-fitted every frame. A light
- * node reads the lookup textures where each fragment is and works with any node material that uses the
- * standard lighting model (MeshStandardNodeMaterial, MeshPhysicalNodeMaterial, ...), so terrain tiles need
- * no custom material. three r187 binds light classes to node classes with `Light.registerNode()` (the
- * renderer-wide `renderer.library.addLight()` is deprecated).
- *
- * Until the lookup textures are generated it lights with plain, unattenuated sunlight and a little ambient.
+ * Shades an `AtmosphereLight`, per fragment: sun illuminance attenuated by the transmittance from the fragment to the
+ * sun (so terrain reddens at sunset), the sky's irradiance as diffuse ambient light, and the sky's reflection for the
+ * indirect specular term (`skyReflection`). Works with any node material on the standard lighting model, so terrain
+ * tiles need no custom material. Until the lookup textures are generated it lights with plain sunlight and a little
+ * ambient. Why a light node: docs/spike/SPIKE.md, "Atmosphere".
  *
  * @example
  * ```ts
@@ -64,8 +56,25 @@ export class AtmosphereLightNode extends AnalyticLightNode<AtmosphereLight> {
   /** The rendered camera, shared by every material this light shades. */
   protected camera: AtmosphereCameraNodes | null = null
 
+  /**
+   * The sky light the surface reflects, for the indirect specular term: the even sky (irradiance over π) on a matte
+   * surface, the sky and its layers (clouds) along the mirror direction on a glossy one. Without the sun's disc, which the
+   * direct term draws. Details: docs/spike/SPIKE.md, "Atmosphere".
+   */
   protected skyReflection(positionKilometers: Node<'vec3'>, offsetWorld: Node<'vec3'>, skyIrradiance: Node<'vec3'>): Node<'vec3'> {
-    return skyReflectionNode(this.light!.atmosphere, this.camera!, positionKilometers, offsetWorld, skyIrradiance)
+    const context = this.light!.atmosphere
+    const camera = this.camera!
+    const evenSky = skyIrradiance.div(Math.PI).toVar()
+    const reflected = evenSky.toVar()
+
+    If(roughness.lessThan(SKY_REFLECTION_MAXIMUM_ROUGHNESS), () => {
+      const mirror = reflect(offsetWorld.normalize(), normalWorld).toConst()
+      const sky = skyThroughLayers(context.getSkyRadiance(camera, positionKilometers, mirror), context.skyLayerMap, positionKilometers, mirror)
+
+      reflected.assign(mix(sky, evenSky, smoothstep(0, SKY_REFLECTION_MAXIMUM_ROUGHNESS, roughness)))
+    })
+
+    return reflected as unknown as Node<'vec3'>
   }
 
   override setupDirect(builder: NodeBuilder): DirectLightData | undefined {
@@ -95,10 +104,8 @@ export class AtmosphereLightNode extends AnalyticLightNode<AtmosphereLight> {
     }
 
     lighting.irradiance.addAssign(ambient.mul(this.colorNode))
-    // Only the physically based model reads the reflected light (Lambert and Phong would leave roughness unset, at 0
-    // in WGSL, and pay for a lookup they never use).
-    // A material whose roughness is a constant above the reflection's range (the default terrain and buildings) gets the
-    // even sky without the mirror branch: compiled, that branch costs the sky layers' (clouds') whole lookup in the shader.
+    // Only the physically based model reads the reflected light (Lambert and Phong leave roughness unset). A constant
+    // roughness above the reflection's range (default terrain, buildings) skips the mirror branch and its clouds lookup.
     if (lighting.lightingModel instanceof PhysicalLightingModel) {
       const reflected = isMatte(builder.material) ? ambient.div(Math.PI) : this.skyReflection(positionKilometers, offsetWorld, ambient)
 
@@ -136,37 +143,6 @@ export const isMatte = (material: unknown): boolean => {
   const node = (material as { roughnessNode?: { isConstNode?: boolean; value?: unknown } | null } | null)?.roughnessNode
 
   return node?.isConstNode === true && typeof node.value === 'number' && node.value >= SKY_REFLECTION_MAXIMUM_ROUGHNESS
-}
-
-/**
- * The sky light the surface reflects, for the lighting model's indirect specular term (which applies the Fresnel and
- * roughness weighting, as for an environment map). A matte surface sees the whole sky: the irradiance spread over the
- * hemisphere (divided by π). A glossy one sees the sky along its mirror direction: water turns orange at sunset and pale
- * towards the horizon. The sun's disc is left out, the light's direct term draws its glint (dimmed by the sun shadows,
- * which are the clouds on the same path: from the fragment towards the sun).
- *
- * What stands in the sky (`earth.skyLayers`: clouds) shows in the mirror direction over the atmosphere's sky
- * (`skyThroughLayers`, from the atmosphere's sky layer map), so a sea under broken cloud mirrors the clouds rather than
- * a clear blue.
- */
-const skyReflectionNode = (
-  context: AtmosphereContext,
-  camera: AtmosphereCameraNodes,
-  positionKilometers: Node<'vec3'>,
-  offsetWorld: Node<'vec3'>,
-  skyIrradiance: Node<'vec3'>,
-): Node<'vec3'> => {
-  const evenSky = skyIrradiance.div(Math.PI).toVar()
-  const reflected = evenSky.toVar()
-
-  If(roughness.lessThan(SKY_REFLECTION_MAXIMUM_ROUGHNESS), () => {
-    const mirror = reflect(offsetWorld.normalize(), normalWorld).toConst()
-    const sky = skyThroughLayers(context.getSkyRadiance(camera, positionKilometers, mirror), context.skyLayerMap, positionKilometers, mirror)
-
-    reflected.assign(mix(sky, evenSky, smoothstep(0, SKY_REFLECTION_MAXIMUM_ROUGHNESS, roughness)))
-  })
-
-  return reflected as unknown as Node<'vec3'>
 }
 
 /**

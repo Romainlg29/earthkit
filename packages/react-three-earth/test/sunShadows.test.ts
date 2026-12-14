@@ -133,7 +133,12 @@ describe('Earth.sunShadows', () => {
     const camera = new PerspectiveCamera(60, 800 / 600, 1, 1e8)
 
     earth.update(camera, drawing)
-    expect(update).toHaveBeenLastCalledWith(drawing, camera, earth.sunShadows, expect.any(Vector3), expect.any(Vector3), expect.closeTo(1, 6))
+    expect(update).toHaveBeenLastCalledWith(
+      drawing,
+      camera,
+      earth.sunShadows,
+      expect.objectContaining({ cameraPositionMeters: expect.any(Vector3), sunDirection: expect.any(Vector3), altitudeKilometers: expect.closeTo(1, 6) }),
+    )
     const plugin = { name: 'shade', apiVersion: PLUGIN_API_VERSION, install: (context: PluginContext) => void context.registerSunShadow(half) }
 
     earth.addPlugin(plugin)

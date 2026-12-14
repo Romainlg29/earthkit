@@ -118,7 +118,12 @@ describe('Earth.skyLayers, drawing into the sky layer map', () => {
     earth.addPlugin(plugin)
     expect(earth.skyLayers.has('veil')).toBe(true)
     earth.update(camera, renderer)
-    expect(update).toHaveBeenLastCalledWith(renderer, camera, earth.skyLayers, expect.any(Vector3), expect.closeTo(2, 6))
+    expect(update).toHaveBeenLastCalledWith(
+      renderer,
+      camera,
+      earth.skyLayers,
+      expect.objectContaining({ cameraPositionMeters: expect.any(Vector3), altitudeKilometers: expect.closeTo(2, 6) }),
+    )
     earth.removePlugin(plugin)
     earth.update(camera, renderer)
     expect(update).toHaveBeenCalledTimes(2)

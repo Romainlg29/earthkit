@@ -50,15 +50,17 @@ export const createAtmosphereCacheKey = (parameters: AtmosphereParameters, scatt
 
 /** A copy with object keys sorted at every level, so that key order never changes the JSON. */
 const sortKeys = (value: unknown): unknown => {
-  if (Array.isArray(value)) return value.map(sortKeys)
+  if (Array.isArray(value)) return value.map(item => sortKeys(item))
 
   if (value === null || typeof value !== 'object') return value
 
-  const result: Record<string, unknown> = {}
+  const fields = value as Record<string, unknown>
 
-  for (const name of Object.keys(value).sort()) result[name] = sortKeys((value as Record<string, unknown>)[name])
-
-  return result
+  return Object.fromEntries(
+    Object.keys(fields)
+      .sort()
+      .map(name => [name, sortKeys(fields[name])]),
+  )
 }
 
 /**
@@ -80,15 +82,15 @@ export const hashString = (text: string): string => {
 const promisify = <Result>(request: IDBRequest<Result>): Promise<Result> => {
   return new Promise((resolve, reject) => {
     request.onsuccess = () => resolve(request.result)
-    request.onerror = () => reject(request.error)
+    request.onerror = () => reject(request.error ?? new Error('IndexedDB request failed'))
   })
 }
 
 const transactionDone = (transaction: IDBTransaction): Promise<void> => {
   return new Promise((resolve, reject) => {
     transaction.oncomplete = () => resolve()
-    transaction.onerror = () => reject(transaction.error)
-    transaction.onabort = () => reject(transaction.error)
+    transaction.onerror = () => reject(transaction.error ?? new Error('IndexedDB transaction failed'))
+    transaction.onabort = () => reject(transaction.error ?? new Error('IndexedDB transaction aborted'))
   })
 }
 
@@ -193,7 +195,11 @@ export class AtmosphereTextureCache {
       }
 
       this.database = new Promise(resolve => {
-        if (typeof indexedDB === 'undefined') return resolve(null)
+        if (typeof indexedDB === 'undefined') {
+          resolve(null)
+
+          return
+        }
 
         try {
           const request = indexedDB.open(DATABASE_NAME, DATABASE_VERSION)

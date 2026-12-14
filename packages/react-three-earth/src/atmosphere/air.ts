@@ -6,10 +6,8 @@ import { getStandardAir, type StandardAir } from './standardAtmosphere.js'
 /** Reused by `getRayleighDensity`, which the CPU transmittance integral calls 501 times a lookup. */
 const standardAirScratch: Partial<StandardAir> = {}
 
-// The optics of the air, shared with flight effects. @aeronautic/core describes haze by the day's
-// visibility (Koschmieder), with Ångström's spectral law, a single scattering albedo and a Henyey-Greenstein
-// asymmetry; these are the same constants, so a scene built with `AtmosphereParameters.fromVisibility` and
-// an effect built from the same visibility see one haze.
+// The optics of the air, the same constants as @aeronautic/core's, so a scene from `AtmosphereParameters.fromVisibility`
+// and a flight effect from the same visibility see one haze (docs/spike/SPIKE.md, "Atmosphere").
 
 /** Koschmieder's constant: -ln(0.02), the eye's contrast threshold. Visibility = constant / extinction. */
 export const KOSCHMIEDER_CONSTANT = 3.912
@@ -203,14 +201,10 @@ export interface AerosolProperties {
 }
 
 /**
- * Kinds of haze after the OPAC aerosol climatology (Hess, Koepke and Schult 1998, 80% relative humidity): the
- * single scattering albedo and mean scattering cosine at 550 nm as tabulated there, and the Ångström exponent as
- * the mean of OPAC's two bands (350 to 500 nm and 500 to 800 nm), which the model's 440 to 680 nm channels span.
- * The typical visibilities and the scale heights are tuned values, not OPAC's: OPAC layers its profiles (a mixing
- * layer, then a free troposphere), which the model's single exponential cannot follow.
- *
- * Soot makes urban haze absorb (grey-brown, darker skies near the horizon); sea salt makes maritime haze bright,
- * forward scattering and nearly grey (whitish horizons); mineral dust makes desert haze grey-yellow.
+ * Kinds of haze after the OPAC aerosol climatology (Hess, Koepke and Schult 1998); the typical visibilities and scale
+ * heights are tuned (docs/spike/SPIKE.md, "Atmosphere"). Soot makes urban haze absorb (grey-brown, darker skies near the
+ * horizon); sea salt makes maritime haze bright, forward scattering and nearly grey (whitish horizons); mineral dust
+ * makes desert haze grey-yellow.
  */
 export const AEROSOL_TYPES: Readonly<Record<AerosolType, Readonly<AerosolProperties>>> = {
   continentalClean: {
