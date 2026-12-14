@@ -1,7 +1,17 @@
 import type { GeoJSON } from 'geojson'
+import { EventDispatcher } from 'three'
 
 import { MapStyleChangeStream } from './mapStyleChangeStream.js'
-import type { ManagedStyleLayer, ManagedStyleSource, MapStyleOptions, SourceQueryHandler, StyleSnapshot } from './mapStyleTypes.js'
+import type {
+  ManagedStyleLayer,
+  ManagedStyleSource,
+  MapStyleChange,
+  MapStyleEventMap,
+  MapStyleOptions,
+  SequencedStyleChange,
+  SourceQueryHandler,
+  StyleSnapshot,
+} from './mapStyleTypes.js'
 import {
   checkFeatureIdentifier,
   clone,
@@ -38,7 +48,7 @@ const NO_STATE: FeatureState = Object.freeze({}) as FeatureState
  * const layerIds = style.getLayerIds()
  * ```
  */
-export class MapStyle extends MapStyleChangeStream {
+export class MapStyle extends EventDispatcher<MapStyleEventMap> {
   /** The style as it is now; null until it has loaded. */
   protected document: StyleDocument | null = null
   protected baseUrl: string | null = null
@@ -65,12 +75,19 @@ export class MapStyle extends MapStyleChangeStream {
   /** Renderers able to answer source queries, oldest first; queries wait in `queryWaiters` until one is there. */
   protected readonly queryHandlers: SourceQueryHandler[] = []
   protected queryWaiters: Array<() => void> = []
+  /** Queues changes for `subscribe` listeners and events for `addEventListener`, handed over once per microtask. */
+  protected readonly changeStream: MapStyleChangeStream = new MapStyleChangeStream(this)
 
   constructor(options: MapStyleOptions) {
     super()
     this.options = options
     this.source = options.style
     for (const [scheme, loader] of Object.entries(options.protocols ?? {})) this.addProtocol(scheme, loader)
+  }
+
+  /** The number of the latest change. */
+  get sequence(): number {
+    return this.changeStream.sequence
   }
 
   get isLoaded(): boolean {
@@ -133,6 +150,11 @@ export class MapStyle extends MapStyleChangeStream {
       globalState: Object.fromEntries(this.globalStateOverrides),
       transformsRequests: this.options.transformRequest !== undefined,
     }
+  }
+
+  /** Receives every change from now on, batched per microtask. Returns a function that stops it. */
+  subscribe(listener: (changes: SequencedStyleChange[]) => void): () => void {
+    return this.changeStream.subscribe(listener)
   }
 
   // Reading
@@ -580,5 +602,13 @@ export class MapStyle extends MapStyleChangeStream {
 
   protected checkFeature(feature: { source: string; sourceLayer?: string; id?: string | number }, method: string, needsId: boolean): void {
     checkFeatureIdentifier(this.document, feature, method, needsId)
+  }
+
+  protected emit(change: MapStyleChange): void {
+    this.changeStream.emit(change)
+  }
+
+  protected queueEvent<Type extends keyof MapStyleEventMap>(type: Type, event: MapStyleEventMap[Type]): void {
+    this.changeStream.queueEvent(type, event)
   }
 }

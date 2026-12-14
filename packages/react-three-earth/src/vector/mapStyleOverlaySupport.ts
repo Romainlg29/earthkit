@@ -105,9 +105,11 @@ export interface SourceFeatureQueryOptions {
 /** The most tiles a `querySourceFeatures` with `bounds` reads: pass a lower `zoom` or smaller bounds beyond it. */
 export const MAXIMUM_SOURCE_QUERY_TILES = 64
 
-/** One vector tile a region draws. */
+/** One vector tile a region draws, as `getRegionTiles` lists them for `drawRegion`. */
 export interface RegionTile {
+  /** The tile's bucket key: its source, zoom, column and row. */
   key: string
+  /** What the worker processes for it. */
   request: TileRequest
   /** Unwrapped column (may be outside 0 to 2^z - 1 next to the antimeridian), for placement. */
   column: number
@@ -115,9 +117,13 @@ export interface RegionTile {
   textOnly: boolean
 }
 
+/** A vector tile the worker processed, with the meshes built from it, as `drawRegion` receives them. */
 export interface LoadedBucket {
+  /** The same key as its `RegionTile`. */
   key: string
+  /** The worker's output for the tile: geometry, labels and raster data. */
   bucket: TileBucket
+  /** The tile's meshes, built on its first draw; null before. */
   meshes: BucketMeshes | null
 }
 

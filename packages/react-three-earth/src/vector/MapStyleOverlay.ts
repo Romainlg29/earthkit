@@ -54,17 +54,19 @@ export {
   bucketKey,
   MAXIMUM_SOURCE_QUERY_TILES,
   sourceQueryTiles,
+  type LoadedBucket,
   type MapStyleOverlayOptions,
   type RegionContents,
+  type RegionTile,
   type RenderedFeatureQueryOptions,
   type SourceFeatureQueryOptions,
 } from './mapStyleOverlaySupport.js'
 
 /**
  * Renders a MapLibre style (vector tiles from XYZ, TileJSON or PMTiles) onto terrain tiles, on the GPU: tiles are
- * processed in a worker and drawn straight into each terrain region's texture at the region's own resolution, through
- * the shared `ImageryCompositor` under its per-frame budget. `invalidate` redraws changed regions in place, with no
- * flicker and no hole. It extends 3DTilesRenderer's `XYZTilesOverlay` only for its Web Mercator tiling.
+ * processed in a worker and drawn straight into each terrain region's texture, through the shared `ImageryCompositor`
+ * under its per-frame budget. `invalidate` redraws changed regions in place, with no flicker and no hole. How it
+ * draws (resolution, multisampling, the `XYZTilesOverlay` it extends): the `map-styles` skill.
  *
  * @example
  * ```ts
@@ -214,7 +216,10 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
       layerTypes,
       featureStates: this.featureStates,
       regionTextures: this.regionTextures,
-      tileLayout: this.tileLayout,
+      regionTiles: (range, level) => this.getRegionTiles(range, level),
+      reportMissingImages: ids => {
+        this.reportMissingImages(ids)
+      },
       rasterLayers,
     })
   }

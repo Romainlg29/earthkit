@@ -24,10 +24,10 @@ import {
   sourcesToRebuild,
   sourcesToRedraw,
   type LoadedBucket,
+  type RegionTile,
 } from '../mapStyleOverlaySupport.js'
 import type { FeatureStateTracker } from './FeatureStateTracker.js'
 import type { RegionTextures } from './RegionTextures.js'
-import type { RegionTileLayout } from './RegionTileLayout.js'
 import type { StyleImageRegistry } from './StyleImageRegistry.js'
 import type { StyleLayerTypes } from './StyleLayerTypes.js'
 
@@ -50,7 +50,10 @@ export interface MapStyleSyncOptions {
   layerTypes: StyleLayerTypes
   featureStates: FeatureStateTracker
   regionTextures: RegionTextures
-  tileLayout: RegionTileLayout
+  /** The overlay's `getRegionTiles`, so a subclass override decides which tiles a region draws. */
+  regionTiles: (range: readonly number[], level: number) => RegionTile[]
+  /** The overlay's `reportMissingImages`, so a subclass override sees every missing image. */
+  reportMissingImages: (ids: readonly string[]) => void
   rasterLayers: RasterLayerRenderer
 }
 
@@ -185,7 +188,7 @@ export class MapStyleSync {
     }
 
     this.options.rasterLayers.pruneLayers(new Set((result.summary.rasterLayers ?? []).map(layer => layer.id)))
-    this.options.styleImages.reportMissing(result.summary.missingBackgroundImages)
+    this.options.reportMissingImages(result.summary.missingBackgroundImages)
     this.options.layerTypes.reportMissing(result.summary)
     this.summaryChanged(result.summary)
   }
@@ -270,20 +273,27 @@ export class MapStyleSync {
   /** Whether a held region draws tiles of any of these sources with the style `summary` describes. */
   protected regionDrawsSource(key: string, sources: ReadonlySet<string>, summary: MapStyleSummary): boolean {
     const { range, level } = parseRegionKey(key)
+    const { overlay } = this.options
+    const current = overlay.summary
 
-    return this.options.tileLayout.tiles(summary, range, level).some(tile => sources.has(tile.request.sourceId))
+    overlay.summary = summary
+    try {
+      return this.options.regionTiles(range, level).some(tile => sources.has(tile.request.sourceId))
+    } finally {
+      overlay.summary = current
+    }
   }
 
   /** Redraws what an image change touched: every region for the background pattern, else the tiles that used it. */
   applyImageChange(id: string, change: ImageChange, backgroundBefore: ReadonlyArray<BackgroundPattern | null>): void {
-    const { overlay, buckets, styleImages } = this.options
+    const { overlay, buckets, styleImages, reportMissingImages } = this.options
 
     if (overlay.summary !== null) {
       overlay.summary.backgroundPatternByZoom = change.backgroundPatternByZoom
       overlay.summary.missingBackgroundImages = change.missingBackgroundImages
     }
 
-    styleImages.reportMissing(change.missingBackgroundImages)
+    reportMissingImages(change.missingBackgroundImages)
     if (patternsUse(backgroundBefore, id) || patternsUse(change.backgroundPatternByZoom, id)) {
       this.options.regionTextures.markStale(() => true)
       if (!change.rebuild) return

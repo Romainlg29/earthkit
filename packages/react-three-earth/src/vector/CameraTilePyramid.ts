@@ -415,5 +415,7 @@ const flatHeightScale = (view: ViewMorph, cameraPosition: Vector3): number => {
 const cameraHeightAboveSurface = (view: ViewMorph, flat: boolean, cameraPosition: Vector3): number => {
   if (flat) return surfacePoint.copy(cameraPosition).applyMatrix4(view.earthToFlat).z * view.scale
 
-  return WGS84_ELLIPSOID.getPositionToCartographic(cameraPosition, cartographic).height
+  WGS84_ELLIPSOID.getPositionToCartographic(cameraPosition, cartographic)
+
+  return cartographic.height
 }
