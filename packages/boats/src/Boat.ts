@@ -75,14 +75,11 @@ const scratchHull = { position: [0, 0] as [number, number], headingDegrees: 0, l
 export const BOAT_UNREAD_WARNING_SECONDS = 10
 
 /**
- * A boat on an `@earthkit/water` sea, as a plugin: it moves on its own at its speed and rate of turn (or where
- * `setPosition` puts it), floats on the waves (a `WaveBuoyancy` at its corners) and presses the water with its weight
- * (a `WavePressure` over its waterline), so it makes its own wake, the Kelvin pattern from deep water's dispersion, in
- * which other boats rock. It leaves a turbulent trail of foam astern and, past a Froude number of 0.25, its bow wave
- * breaks white. Ships no model: put yours in `boat.hull` (x starboard, y forward, z up, metres, the keel at 0), which
- * heaves, pitches and rolls with the sea. Its bow foam and spray follow that model's waterline (where the plane at
- * `draftMeters` above the keel cuts it), measured when a model is added or removed or the draft changes
- * (`measureWaterline()` after editing a model already in it); without one, a pointed bow over the front quarter.
+ * A boat on an `@earthkit/water` sea, as a plugin: it moves on its own (or where `setPosition` puts it), floats on the
+ * waves (a `WaveBuoyancy`) and presses the water with its weight (a `WavePressure`), so it makes its own Kelvin wake,
+ * foam astern and, past a Froude number of 0.25, a breaking bow wave. Ships no model: put yours in `boat.hull` (x
+ * starboard, y forward, z up, metres, the keel at 0); its bow foam and spray follow that model's waterline at
+ * `draftMeters` (`measureWaterline()` after editing it in place), or a pointed bow over the front quarter without one.
  *
  * @example
  * import { Boat } from '@earthkit/boats'
@@ -340,7 +337,7 @@ export class Boat implements EarthPlugin {
 
     state.headingDegrees = (((state.headingDegrees + state.rateOfTurnDegreesPerSecond * step) % 360) + 360) % 360
     if (state.speedMetersPerSecond !== 0) {
-      Object.assign(state, offsetGeographic(state.longitudeDegrees, state.latitudeDegrees, state.headingDegrees, state.speedMetersPerSecond * step))
+      Object.assign(state, offsetGeographic(state, state.speedMetersPerSecond * step))
     }
 
     state.froudeNumber = froudeNumber(state.speedMetersPerSecond, shape.lengthMeters)
@@ -355,34 +352,7 @@ export class Boat implements EarthPlugin {
       this.placePatch(bow, bowFoamPatch(shape, state.speedMetersPerSecond, this.waterlineValue.stemForwardMeters))
     }
 
-    const buoyancy = this.buoyancy
-
-    if (buoyancy !== null) {
-      scratchHull.position[0] = state.longitudeDegrees
-      scratchHull.position[1] = state.latitudeDegrees
-      scratchHull.headingDegrees = state.headingDegrees
-      scratchHull.lengthMeters = shape.lengthMeters
-      scratchHull.beamMeters = shape.beamMeters
-      buoyancy.setHull(scratchHull)
-      const floated = buoyancy.state
-
-      this.secondsUnread = floated.ready ? 0 : this.secondsUnread + Math.max(deltaSeconds, 0)
-      if (this.secondsUnread > BOAT_UNREAD_WARNING_SECONDS && !this.warnedUnread) {
-        this.warnedUnread = true
-        console.warn(
-          `Boat "${this.name}": the sea has not been read in ${BOAT_UNREAD_WARNING_SECONDS} s. Install its \`water\` (the Water plugin) on the same earth as the boat; in React put the <Boat> inside the <Water>.`,
-        )
-      }
-
-      if (floated.ready) {
-        // The corners lie off the pressed ellipse, where a hull at rest leaves the water level (the static sink,
-        // p / ρ g, is pointwise): they feel only its waves under way, as the hull rides its own bow and stern waves.
-        state.heightMeters = floated.heightMeters
-        state.pitchRadians = floated.pitchRadians
-        state.rollRadians = floated.rollRadians
-        state.floating = true
-      }
-    }
+    this.floatOnWaves(deltaSeconds)
 
     const anchor = this.anchorValue
 
@@ -405,6 +375,45 @@ export class Boat implements EarthPlugin {
     return state.speedMetersPerSecond !== 0 || state.rateOfTurnDegreesPerSecond !== 0 || (this.sprayValue?.particles.count ?? 0) > 0
   }
 
+  /** Warns, once, that the sea has gone unread too long, stating the fix. */
+  protected warnUnread(): void {
+    this.warnedUnread = true
+    console.warn(
+      `Boat "${this.name}": the sea has not been read in ${BOAT_UNREAD_WARNING_SECONDS} s. Install its \`water\` (the Water plugin) on the same earth as the boat; in React put the <Boat> inside the <Water>.`,
+    )
+  }
+
+  /**
+   * Floats it on what its buoyancy's probes read, and warns once when the sea goes unread too long.
+   *
+   * @hot
+   */
+  protected floatOnWaves(deltaSeconds: number): void {
+    const { state, shape, buoyancy } = this
+
+    if (buoyancy === null) return
+
+    scratchHull.position[0] = state.longitudeDegrees
+    scratchHull.position[1] = state.latitudeDegrees
+    scratchHull.headingDegrees = state.headingDegrees
+    scratchHull.lengthMeters = shape.lengthMeters
+    scratchHull.beamMeters = shape.beamMeters
+    buoyancy.setHull(scratchHull)
+    const floated = buoyancy.state
+
+    this.secondsUnread = floated.ready ? 0 : this.secondsUnread + Math.max(deltaSeconds, 0)
+    if (this.secondsUnread > BOAT_UNREAD_WARNING_SECONDS && !this.warnedUnread) this.warnUnread()
+
+    if (floated.ready) {
+      // The corners lie off the pressed ellipse, where a hull at rest leaves the water level (the static sink,
+      // p / ρ g, is pointwise): they feel only its waves under way, as the hull rides its own bow and stern waves.
+      state.heightMeters = floated.heightMeters
+      state.pitchRadians = floated.pitchRadians
+      state.rollRadians = floated.rollRadians
+      state.floating = true
+    }
+  }
+
   /** Places a pressure at a patch of the boat's frame. */
   protected placePatch(pressure: WavePressure, patch: HullPatch): void {
     const { state } = this
@@ -424,7 +433,7 @@ export class Boat implements EarthPlugin {
       })
     }
 
-    const { longitudeDegrees, latitudeDegrees } = offsetGeographic(state.longitudeDegrees, state.latitudeDegrees, state.headingDegrees, patch.forwardMeters)
+    const { longitudeDegrees, latitudeDegrees } = offsetGeographic(state, patch.forwardMeters)
 
     scratchPose.position[0] = longitudeDegrees
     scratchPose.position[1] = latitudeDegrees
@@ -530,7 +539,7 @@ const checkResponse = (responseSeconds: number): number => {
 const checkFinite = (state: BoatState): void => {
   const { longitudeDegrees, latitudeDegrees, headingDegrees, speedMetersPerSecond, rateOfTurnDegreesPerSecond } = state
 
-  if (![longitudeDegrees, latitudeDegrees, headingDegrees, speedMetersPerSecond, rateOfTurnDegreesPerSecond].every(Number.isFinite)) {
+  if (![longitudeDegrees, latitudeDegrees, headingDegrees, speedMetersPerSecond, rateOfTurnDegreesPerSecond].every(value => Number.isFinite(value))) {
     throw new Error(
       `Boat: longitudeDegrees, latitudeDegrees, headingDegrees, speedMetersPerSecond and rateOfTurnDegreesPerSecond must be finite, got ${longitudeDegrees}, ${latitudeDegrees}, ${headingDegrees}, ${speedMetersPerSecond}, ${rateOfTurnDegreesPerSecond}.`,
     )

@@ -5,7 +5,8 @@ import { describe, expect, it } from 'vitest'
 import { cascadeMipLevel, filteredSlopeVariance, waveMipLevelCount, waveMipLevelSize } from '../src/waves/slopeFiltering.js'
 import type { SeaStateOptions } from '../src/waves/spectrum.js'
 import { WaveField } from '../src/waves/WaveField.js'
-import { WAVE_MAXIMUM_CAMERA_HEIGHT_METERS, WaveSurface } from '../src/waves/WaveSurface.js'
+import { WAVE_MAXIMUM_CAMERA_HEIGHT_METERS } from '../src/waves/waveSurfaceDefinitions.js'
+import { WaveSurface } from '../src/waves/WaveSurface.js'
 
 const openOcean: SeaStateOptions = {
   windSpeedMetersPerSecond: 10,

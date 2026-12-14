@@ -1,5 +1,11 @@
 import { meridianRadiusOfCurvatureMeters, primeVerticalRadiusOfCurvatureMeters } from '@earthkit/globe/geodesy'
-import { numberInteractionArithmetic, pressureWeight, WAVE_INTERACTION_GRAVITY, WAVE_INTERACTION_WATER_DENSITY } from '@earthkit/water/physics'
+import {
+  numberInteractionArithmetic,
+  pressureWeight,
+  type PressurePatchExtent,
+  WAVE_INTERACTION_GRAVITY,
+  WAVE_INTERACTION_WATER_DENSITY,
+} from '@earthkit/water/physics'
 
 /** A hull's size: what it presses on the water and how it floats. */
 export interface HullShape {
@@ -170,8 +176,14 @@ export const bowFoamPatch = (shape: HullShape, speedMetersPerSecond: number, ste
  * const weight = patchWeightAt(patch, 0, 0)
  */
 export const patchWeightAt = (patch: HullPatch, forwardMeters: number, starboardMeters: number): number => {
-  return pressureWeight(forwardMeters - patch.forwardMeters, starboardMeters, patch.lengthMeters / 2, patch.widthMeters / 2, numberInteractionArithmetic)
+  patchExtent.halfLengthMeters = patch.lengthMeters / 2
+  patchExtent.halfWidthMeters = patch.widthMeters / 2
+
+  return pressureWeight(forwardMeters - patch.forwardMeters, starboardMeters, patchExtent, numberInteractionArithmetic)
 }
+
+/** `patchWeightAt`'s patch halves, reused across calls. */
+const patchExtent: PressurePatchExtent<number> = { halfLengthMeters: 0, halfWidthMeters: 0 }
 
 const radii = { meridianRadius: 0, parallelRadius: 0 }
 
@@ -185,23 +197,32 @@ const curvatureRadii = (latitudeDegrees: number): { meridianRadius: number; para
   return radii
 }
 
+/** A geographic point and a heading from it, degrees (the heading clockwise from north). */
+export interface GeographicHeading {
+  /** Longitude, degrees. */
+  longitudeDegrees: number
+  /** Latitude, degrees. */
+  latitudeDegrees: number
+  /** Heading, degrees clockwise from north. */
+  headingDegrees: number
+}
+
 /**
- * A point `forwardMeters` along a heading (degrees clockwise from north) and `starboardMeters` to its right of a
- * geographic point, with the WGS84 ellipsoid's radii of curvature there: exact enough within a few kilometres.
+ * A point `forwardMeters` along `from`'s heading and `starboardMeters` to its right of `from`'s point, with the WGS84
+ * ellipsoid's radii of curvature there: exact enough within a few kilometres.
  *
  * @example
  * import { offsetGeographic } from '@earthkit/boats/hull'
  *
  * // 100 m ahead of a boat heading east.
- * const ahead = offsetGeographic(0.19, 49.7, 90, 100)
+ * const ahead = offsetGeographic({ longitudeDegrees: 0.19, latitudeDegrees: 49.7, headingDegrees: 90 }, 100)
  */
 export const offsetGeographic = (
-  longitudeDegrees: number,
-  latitudeDegrees: number,
-  headingDegrees: number,
+  from: Readonly<GeographicHeading>,
   forwardMeters: number,
   starboardMeters = 0,
 ): { longitudeDegrees: number; latitudeDegrees: number } => {
+  const { longitudeDegrees, latitudeDegrees, headingDegrees } = from
   const heading = (headingDegrees * Math.PI) / 180
   const { meridianRadius, parallelRadius } = curvatureRadii(latitudeDegrees)
   const east = forwardMeters * Math.sin(heading) + starboardMeters * Math.cos(heading)
@@ -247,7 +268,7 @@ export const geographicOffsetMeters = (
  * const share = smoothstep(0.25, 0.45, 0.35)
  */
 export const smoothstep = (edge0: number, edge1: number, value: number): number => {
-  const t = Math.min(Math.max((value - edge0) / (edge1 - edge0), 0), 1)
+  const parameter = Math.min(Math.max((value - edge0) / (edge1 - edge0), 0), 1)
 
-  return t * t * (3 - 2 * t)
+  return parameter * parameter * (3 - 2 * parameter)
 }

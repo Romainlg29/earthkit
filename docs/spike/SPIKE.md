@@ -1783,3 +1783,331 @@ Go ahead with 3DTilesRendererJS and takram as dependencies behind `src/compat/`.
 - Open upstream PRs for the two takram fixes and for an overlay-material hook in 3DTilesRendererJS.
 - Plan to vendor the atmosphere if upstream stalls.
 - Make GPU overlay composition the first performance task, before any mobile measurement.
+
+## Water, boats and clouds: design notes
+
+The reasoning behind the sea, the boats and the cloud layer, moved here from the source so its comments stay short.
+
+### Tile variation (`water/src/waves/tileVariation.ts`)
+
+Each cascade is one periodic tile of waves, so on its own it repeats: from a few hundred metres up, the same crests
+and the same foam come back on a grid. To break the grid, every cascade but the smallest is read twice: as itself,
+and as a second copy `WAVE_TILE_VARIATION_SCALE` times larger and shifted by `WAVE_TILE_VARIATION_OFFSET`, whose
+tiles fall on another grid. The two are mixed by weights that drift over a couple of tiles (`tileVariationWeights`),
+so no two tiles hold the same mix. (The smallest, 2.1 m by default, is filtered to its mean a few metres from the
+camera, and near it the close-up detail's turned copies already cover its repeats.)
+
+The copy is the same sea scaled up: its heights and displacements times the scale, its slopes, their derivatives and
+their mean square as they are. The weights (cos θ, sin θ / scale) keep the height variance, so the sea is as tall as
+its sea state everywhere (the mesh's breaking cap, the probes and boats rely on it); where the copy shows, its slopes
+are gentler by up to 1 / scale, and the slope variance it leaves out goes to the roughness, as a filtered cascade's.
+The copy runs on the original's clock, so its waves, longer by the scale, move about 11 % faster than deep water's
+would: invisible from the heights where the copy matters.
+
+The two grids meet again wherever a point reads the same texel in both copies, every `scale / (scale − 1)` (about
+5.2) tiles: there the copies match and would add up, so the weights give the first copy alone around those points.
+
+### Depth and the waves (`water/src/waves/depth.ts`)
+
+How the depth shapes the waves of each cascade: a wave feels the bottom where the water is shallower than about half
+its wavelength, so over the shallows the long waves change while the short chop runs on as in deep water.
+
+- The wind's sea takes the TMA spectrum (Bouws et al. 1985, as Horvath 2015 uses it for graphics): JONSWAP times
+  Kitaigorodskii's depth function φ(ω, h) (Kitaigorodskii, Krasitskii & Zaslavskii 1975), the share of its energy a
+  saturated sea keeps at the depth. φ = Ks² tanh³(kh): the linear shoaling (Ks²) is in it already, and the tanh³ is
+  the steepness a shallower, shorter wave can hold.
+- A swell, far from saturated, keeps its energy flux instead: its height grows by the linear shoaling coefficient Ks
+  (Green's law in the shallows), until it breaks.
+- Both are capped by the depth-limited breaking (McCowan), on the whole sea's height after the depth shaped it.
+
+Each cascade is shaped as one wave: its wind sea at its wind sea's energy-weighted mean wavenumber, its swell at the
+swell's (`WaveCascade.windMeanWavenumber`, `swellMeanWavenumber`, from the spectrum when the sea state changes).
+
+### Interactive waves (`water/src/waves/interaction.ts`)
+
+The math of the interactive waves (`WaveInteraction`), shared by the GPU and a CPU reference: Tessendorf's eWave (2014),
+the exact solution of linear deep-water waves on a grid, one step at a time in Fourier space, forced by moving pressure
+patches (Havelock's model of a ship, as Darmon, Benzaquen and Raphaël 2014 use it). Deep water's dispersion is what
+draws a wake's Kelvin pattern (its arms at 19.47° at low Froude numbers, narrower as the boat speeds up), so it comes
+out of the step itself, for any course, turns and crossing wakes included.
+
+The state is the surface's height h and its velocity potential φ at the surface, per texel. Per wavenumber k, with
+ω = √(g k), a step of Δt is exact whatever Δt:
+
+  h' = cos(ωΔt) h + (k / ω) sin(ωΔt) φ
+  φ' = cos(ωΔt) φ - (g / ω) sin(ωΔt) h
+
+and a pressure p on the surface lowers φ by Δt p / ρ beforehand (∂φ/∂t = -g h - p / ρ, linearised Bernoulli).
+
+### The GPU wave field (`water/src/waves/WaveComputeField.ts`)
+
+The wave field's per-frame work moved to the GPU (WebGPU compute): the spectrum advanced in time and four real fields
+transformed by inverse FFTs, for every cascade at once, in 2 dispatches (then one small one per mip level). Besides
+the slopes it transforms what the CPU path cannot afford: the derivatives of the waves' horizontal displacement
+(Tessendorf's choppy waves), whose Jacobian shows where the sea folds over and breaks, and the height. The spectrum itself still comes from `WaveField`.
+
+The transform is the CPU's (`fft.ts`), radix 2 with the bit reversal folded into the first stage's reads, its stages
+taken two at a time (`createFourierStages`). Each direction is one dispatch whose workgroups transform a line each in
+workgroup memory: the row pass advances the spectrum as it reads it, the column pass writes the textures and the foam
+as it finishes, so the only buffers between them are the row pass's output.
+
+The foam is carried from frame to frame, semi-Lagrangian (Stam 1999): each texel gathers the previous frame's foam
+where the surface drift brought its water from, blurred a little as the bubbles spread, then fades it and adds what
+breaks now. The texture coordinates already follow the water's orbits (fragments sample where a point lay before the
+choppy displacement moved it), so the drift is all that moves it across the grid. The previous frame's foam is the
+other half of a ping-pong buffer, as gathering neighbours from the half being written would race.
+
+The surface and foam textures carry mip chains, built after the transform by one small dispatch a level (each texel
+the mean of the 2 × 2 above it, every cascade at once), with the square of the slopes in the foam texture's w: a
+fragment far away reads the slopes' mean and their mean square at the level of its footprint, and the difference is
+the slope variance inside the pixel (LEAN mapping, `slopeFiltering.ts`).
+
+### Surf refraction on the GPU (`water/src/waves/WaveSurfRefraction.ts`)
+
+The surf's refraction on the GPU (`surfRefraction.ts` has the maths): the eikonal of the swell's phase over the depth
+cache's map, coarsened by `SURF_REFRACTION_COARSENING` (192 samples a side for the mesh's default 768 texels), solved
+after each redraw of the cache in `surfRefractionIterations` dispatches of one iteration each over every sample, in
+place (asynchronous Jacobi: a sample may read neighbours this dispatch already updated, which only speeds it up),
+`SURF_REFRACTION_ITERATIONS_PER_FRAME` a frame. The solve reads the depth once, at its start, into its own square, so
+the cache may scroll or redraw meanwhile (another solve then follows); the last solve stays in use until the next is
+done, and its phase is anchored to the plane (the plane wave `k₀ d·x` with `x` the plane's own), so crests stay put as
+the square moves. Then the way the waves run, and two passes that carry the phase a sample onto land (extrapolated
+along its gradient), so the filtered field holds up to the shore at the map's full resolution.
+
+Beyond the edges the swell comes in over, the ghosts (`surfRefractionEdgeGhosts`, four one-thread dispatches walking
+along the edges) carry the phase refracted along each edge, so a coast crossing one meets the swell as inside. The
+published solve hands over to the fallback by height near its square's edge and crossfades from the one before over
+`SURF_REFRACTION_TRANSITION_SECONDS` (`sample`'s `presence`); when the plane is laid again it moves along with it.
+
+Cost per solve on the default map: 1 + 4 + 384 + 3 dispatches over 36 864 samples (14.2 million sample iterations,
+and 4 × 192 along the edges), over 12 frames; nothing between solves. One float RGBA texture of 192² (576 KiB) holds
+the result.
+
+### WaveInteraction: the GPU step
+
+Waves that pressures on the water make (boats' wakes), on the wave mesh: Tessendorf's eWave (`interaction.ts`), a
+square of `WAVE_INTERACTION_LENGTH_METERS` laid on the wave plane near the camera, stepped exactly in Fourier space on
+the GPU. Each step is four dispatches of the wind waves' own transform (`fourierPass`): rows and columns forward, the
+pressures, the sponge at its edges and the scroll folded into the first one's reads; rows and columns back, the step
+per wavenumber folded into the first one's reads and the slopes taken there in Fourier space. The last writes a texture
+(height, slopes, foam) the mesh's vertices and pixels read once each.
+
+The square follows the camera like a clipmap, by whole texels, only when it strays an eighth of its side; it sleeps
+(no work, nothing drawn) when no pressure has been over it for `WAVE_INTERACTION_SLEEP_SECONDS`. Its GPU resources
+are made on first use, so a sea without pressures costs nothing.
+
+Its waves break where they steepen (`WAVE_INTERACTION_BREAKING_SLOPES`) and the pressures leave foam
+(`foamPerSecond`); the foam fades over `WAVE_INTERACTION_FOAM_LIFETIME_SECONDS`.
+
+### WaveDepthCache: the ground under the wave mesh
+
+Internal. A map of the ground under the wave mesh, drawn from above (Crest's "sea floor depth cache"): per texel, whether the
+terrain is water there, the water's level and the seafloor's depth. The mesh reads it to draw only over water, at the
+water's own level, and to calm its waves in the shallows; the terrain's sea gives way under the mesh by the same map, so
+the two never leave a gap.
+
+The level is the water's own surface as the terrain gives it (`terrainWaterLevelMeters`): sea level for water from
+elevation (a raster DEM, its seafloor drawn or flattened), the drawn height under a quantized mesh's mask, so a lake
+below sea level (the Dead Sea) or a sea on the geoid comes out right. Only flat water counts: a coarse tile's coastal
+triangles climb into the land under the mask, so the water near a coast takes the level of the nearest flat water
+instead, and the land near the water takes it too, so the mesh does not climb the beach.
+
+It covers the mesh's outer ring and scrolls with it, as a clipmap (Crest's LOD data): its textures wrap round a fixed
+extent of the plane (a point's texel is `fract(plane / extent)`), so when the ring moves (the camera crosses two of its
+cells) only the strips it uncovered are drawn, at most two (an L), each from a camera over it alone, and the rest stays
+where it is. The whole square is drawn again when the cells change size, the plane is laid again, the move is longer
+than the square or tiles change (at most every `WAVE_DEPTH_CACHE_REFRESH_SECONDS`). Either way the shore pass runs
+over the whole square after: twenty-two compute dispatches, after one or two copies of the strips drawn (four with the
+bathymetry; outside `computeNodes`, so outside `gpuTimes`). Half floats, filtered: two samples a vertex (the ground and
+the shore). It also keeps the distance and way to the nearest shore, for the surf.
+
+### The depth cache's water level
+
+The water's level comes from its flat parts only. A quantized mesh's coastal triangles climb into the land under its
+water mask, the more the coarser the tile, so the last water texels can stand metres above the sea; skirts in the
+cracks between tiles hold their top's level. Flat water (each neighbour water within a few centimetres) is the
+water's surface: a raster DEM's sea (all at sea level, its seafloor drawn or flattened), a quantized mesh's sea on
+the geoid, a lake. The level is then spread to every texel without one (water near the coasts, and the land beside
+them) in passes of doubling steps: each takes the lowest level found at the step, so the nearest flat water wins, out
+to 63 texels (`createLevelKernels` in `packages/water/src/waves/depthCacheKernels.ts`).
+
+### WaveMesh: the surf
+
+`surfCourse`: Where the surf's crests lie and which way they run at a point of the plane. Refracted (`refraction`, once solved over
+the point): the swell's phase from offshore, its crests bent towards the shallows, round headlands and into bays, and
+faded where no ray reaches (behind an island). Else, as a fallback, a train running straight at the nearest shore,
+its phase following a beach's slope from it (`surfPhase`) so its crests keep their spacing. The two hand over by
+height, never by phase: `reach` dips to 0 where the refraction's `presence` crosses one half (near its square's edge,
+and through the crossfade when a solve is published). The phase falls along the way the waves run (`towards`):
+crests are where `phase + ω t` is a whole number of turns.
+
+`surfAt`: The surf at a point of the plane: a train of waves coming in along `surfCourse` (refracted from offshore, or running
+straight at the nearest shore before a solve), shortening and steepening over the shallows (Eckart's dispersion and the shoaling of their
+energy flux), leaning forward, then breaking where they would stand taller than `WAVE_BREAKING_DEPTH_RATIO` of the
+depth, beyond which they shrink with it. It fades in where the water is shallower than half its wavelength (where
+waves start to feel the bottom), out where the vertices lie too far apart to draw it (`spacingMeters`) and behind
+land no ray of it reaches. Its height and breaking follow the depth itself.
+
+### WaveMesh: rings around the camera
+
+The sea's surface near the camera as geometry, moved by the waves: rings of cells around a point ahead of the camera
+along its view (`lookAhead`, so the detail lies where it looks rather than under and behind it), each twice the
+size of the one inside it (geometry clipmaps, Losasso & Hoppe 2004, as ocean renderers such as Crest lay them), so the
+detail per pixel is about even from the camera's feet to the mesh's edge. Each ring snaps to its own cells as the
+camera moves, so its vertices sample the waves at fixed places and never swim; the outer part of each ring morphs its
+odd vertices onto the next ring's grid, so rings meet without cracks or pops. The innermost cell scales with the
+camera's height (about a 96th of it, a power of two, from `WAVE_MESH_MINIMUM_CELL_METERS`, 1.6 cm, so right at the
+water the short chop becomes geometry). Vertices move by the GPU's displacement (height and the choppy waves'
+pull towards the crests); the fragments shade from the slopes, sampled per pixel. The outer ring flattens to the plane,
+where the terrain's sea takes over (`coverage`), with the Earth's curvature applied, so the two meet seamlessly.
+
+Only the blocks of each ring (a 4 × 4 grid, `WaveMeshBlock`) that can be in the view of the camera passed to `update`
+are drawn, as geometry groups of its one material: any other camera drawing the mesh (a reflection, a shadow) sees only
+what that camera sees.
+
+Needs the GPU path (`WaveSurface.compute`): without it, nothing displaces and the mesh is hidden.
+
+### WaveMesh: the seafloor shown through the water
+
+The seafloor shown through the water: the bathymetry's or the terrain's where they hold the depth, else the shore's
+slope. Its depth stays the slope's where the shore is half known, so the weights alone fade it. The terrain's sea
+beyond the mesh shows the terrain's depth too, but neither the bathymetry nor the slope: those fade with the mesh.
+Its depth takes the bathymetry's with the camera's height too (`shallowsWeight`): high up, where the mesh is about
+to give way to the terrain's sea, it shows the terrain's depth that sea shows.
+
+### WaveSurface: the plane on the globe
+
+The wave field laid on the globe: a flat plane tangent to the ellipsoid under the camera, on which the cascades tile.
+A fragment's place on it comes from its camera-relative position (exact under the renderer's `highPrecision`) and
+the camera's offset from the plane's anchor (64-bit, on the CPU), so the waves hold still to the millimetre anywhere on
+Earth. On the GPU path each cascade is read at the mip level of the pixel's footprint, its slopes filtered with their
+variance (LEAN mapping, `slopeFiltering.ts`): what a pixel covers but cannot draw becomes roughness, texel by texel,
+and nothing shimmers. On the CPU path, whose texture has no mips, each cascade fades out where a pixel covers several
+of its texels instead, and the roughness takes back its average slope variance.
+
+### WaveSurface: sampling the waves
+
+How the waves curve over a point of the seafloor: the Laplacian of their height (∂²h/∂x² + ∂²h/∂y², per metre),
+what focuses sunlight into caustics, where the surface sent the light that lands at `plane`. A ray through a surface
+of slope s lands `displacementPerSlopeMeters` × s along the plane from where it crossed it (the caustics' focusing
+times the depth), so the curvature is read back there, one step from the slope at `plane`: without that step, the
+bright foci, which gather light from wide stretches of the surface, would be drawn as wide as those stretches.
+
+It comes from the slopes of the shortest cascades, where curvature lives (it grows as the square of the
+wavenumber), differenced over `baselineMeters` (at least a texel), which smooths away the waves shorter than it;
+each cascade fades out where the baseline passes a sixteenth of its tile. The two shortest with `detail`, the
+shortest alone without: four reads a cascade (eight but for the smallest, read as two copies), at an explicit level, so callable inside a branch.
+
+
+The waves at a point of the plane (metres east and north of the anchor), in a fragment shader: each cascade read at
+the mip level of the fragment's footprint on the plane, the slope variance inside the pixel given back to the
+roughness (on the CPU path, faded out where the footprint covers several of its texels). Only where the waves show (on, and near
+enough for the largest cascade) and `where` holds does it sample anything: elsewhere the fragment skips the work,
+with no slope and the whitecap share as foam. With `depthMeters`, the water's depth there, each cascade's slopes
+scale by its `depthWeights`, at most 1: the long waves flatten over the shallows as the mesh's do, and the swell's
+shoaling, which the mesh caps by its breaking, never steepens them past deep water's.
+
+### Surf refraction: the eikonal
+
+The surf's refraction: the phase of a swell coming in from open water at one direction, over the depth cache's map, as
+the eikonal equation of geometrical optics gives it for water waves, `|∇φ| = k(h)` with `k(h)` from the linear
+dispersion relation `ω² = g k tanh(k h)`. The crests (`φ − ω t` constant) slow where the water shallows, so they bend
+towards the shallows: they turn to lie along the coast, wrap round headlands and fan into bays, and keep the phase the
+swell had offshore. Its gradient's direction is the way the waves run.
+
+Solved by fixed-point iterations of Godunov's upwind update (the local solver of Zhao 2005's fast sweeping and of Jeong
+& Whitaker 2008's fast iterative method, which runs it on every texel at once on the GPU), seeded by the swell's plane
+wave `φ = k₀ d·x`: it is exact in deep water, so only the shallows and what lies beyond them need iterations, and as
+the shallows only ever slow the waves it lies below the solution everywhere, so the iterations rise to it monotonically
+whatever their order. The phase is kept as its deviation from that plane wave, `ψ = φ − k₀ d·x`, which stays small
+where the phase itself grows by thousands of radians across the map.
+
+A second field, `lit`, says how much of the swell reaches each texel: 1 where it comes in, 0 on land, carried along the
+rays (upwind, as the phase). In deep water the rays run straight along the swell's direction, so land casts a shadow
+there; in the shallows they follow the phase's gradient, so the waves refracted round an island or a headland still
+arrive. Behind an island in deep water the eikonal's front still creeps round (its viscosity solution has no shadow),
+but no ray does: diffraction is not modelled, so the surf fades there.
+
+Shared by the GPU's iterations (`WaveSurfRefraction`) and the CPU's reference (`solveSurfRefraction`) through a generic
+arithmetic, as the foam's gather weights are.
+
+### Water: the plugin
+
+A physically based sea for the terrain, as a plugin: install it with
+`earth.addPlugin(water)` or `<Water>` from `@earthkit/water/react`, whose `useWater` reads its state. It shades wherever `terrainWaterMask` says the
+terrain is water, over the imagery and any terrain style:
+
+- The colour comes from the water's optics: absorption and scattering of seawater, phytoplankton (chlorophyll) and
+  dissolved matter, so clear ocean is deep blue and productive coasts green-blue. Shallow water shows the seafloor.
+- The gloss comes from the wind (Cox & Munk), so under `<Atmosphere>` the sea mirrors the sky with Fresnel and the
+  sun's glint widens as the wind rises; whitecaps pale a windy sea.
+- Near the camera, waves from a JONSWAP spectrum (wind, fetch, temperature, salinity) simulated by FFT tilt the
+  surface, and the roughness hands their slopes over to the wind's gloss farther off.
+- On the flat map the sea takes a map colour, as the terrain is drawn unlit there.
+
+Changing the settings (`setSettings`) updates uniforms only: no shader rebuild, no tile reload.
+
+### Water: the seafloor through the waves
+
+The seafloor seen through the waves at a fragment of the mesh, packed: its depth where the refracted view ray meets
+it (x, metres), and the sunlight the waves focus there (y, times a flat sea's: the caustics).
+
+- Refraction: the view ray bends at the wave's surface (Snell, `refractedSeafloorOffsetNode`) and meets the seafloor
+  depth × tan of its angle away, in one step (as Crest's and Unreal's single layer water). The seafloor's depth there
+  comes from the depth's gradient along the plane (from the pixel's derivatives: no texture read).
+- Caustics: where the sun's ray to that point of the seafloor crossed the surface, the waves' curvature
+  (`WaveSurface.sampleCurvature`) focuses or spreads it, 1 / |Jacobian| of the refracted rays (`causticIntensityNode`),
+  smoothed over the sun's disc and the water's forward scattering at that depth (`CAUSTIC_SPREAD_RADIANS`) and over
+  the pixel. They fade out from 10 m to 20 m deep, in a sun shadow,
+  and with the sky's share of the light, which no wave focuses.
+
+Both run only where the seafloor shows (`seafloorVisibleDepthMeters`): no cost over deep water; the caustics read four
+texels a cascade (two cascades with `detail`, one without), and none below 20 m.
+
+### Clouds: beer-powder
+
+Beer-powder, after Schneider 2015: a cloud's thin edges have had little light scattered into them yet, so
+its creases and rims turned from the light read darker; seen towards the light, the forward lobe hides it.
+From the local density alone (not faded with the far layer, and the same at any thickness), and divided by
+its mean over a cloud's rounded top, so it only moves light from the edges to the cores: a thick cloud seen
+from above still reflects as the flat layer does.
+
+### Clouds: striding through clear air
+
+Through clear air the march strides `VOLUME_CLEAR_STRIDE` steps at a time (on the same lattice of steps). A stride
+that lands in a cloud steps back and walks into it step by step, and `VOLUME_CLEAR_STEPS_BEFORE_STRIDE` clear steps
+in a row start striding again. Each stride still reads the clouds' columns, but a third as often in the gaps.
+A stride never jumps past the ray's last step: a thin cloud at the end of the ray (a flat layer's clouds, looking
+down onto them) would be skipped there for some step counts and not others, as rings around the camera.
+
+### Clouds: the volume's steps
+
+The steps spread over the ray, shorter near the camera: at a share u of the ray, the distance is
+start + length (a u + (1 - a) u²), and a step there is length (a + 2 (1 - a) u) / steps. Each pixel offsets them by its
+own share of a step, so their banding becomes a fine, even grain. A short ray (up or down through the layer) takes
+fewer steps, about one per `VOLUME_SHORTEST_STEP_KILOMETERS`.
+
+### Clouds: the volume's shape
+
+The clouds' density at a point of the noise, at a height in the layer, before erosion (Schneider 2015, 2017): the
+layer's own clouds set how much of the sky the 3D shape noise covers here and how high it may rise, and single
+cumulus heads come out of the noise where it beats that coverage. Under a height profile that is flat at the base
+and narrows towards the top, only the noise's strongest lumps reach up: towers with rounded heads, not domes.
+Stratus flattens it all: a profile that narrows only near its top, and the shape noise pressed towards its high
+values, so the layer fills in as a sheet with soft swells.
+
+### Clouds: the plugin
+
+A global cloud layer, as a plugin: install it with `earth.addPlugin(clouds)` or
+`<Clouds>` from `@earthkit/clouds/react`. It needs no input: the coverage is fractal noise on the globe, seeded,
+drifting with the wind.
+
+The clouds are a layer over the whole Earth from `altitudeMeters` up, `thicknessMeters` deep, drawn in the render
+pipeline's `radiance` stage and hidden by any terrain in front. Where the thickness does not show, each pixel reads
+a sheet at mid-height (its top seen from above, its base from below); at a slant it steps through the thickness,
+and dense clouds stand up from the layer. Under `<Atmosphere>` they are lit by its sun and sky at their own height (so they redden at
+sunset), bright on top and grey underneath as thick cloud is, with a silver lining against the sun, and hazed by
+the air between them and the camera. Without one they are drawn white, as on a map.
+
+They fade out as the camera comes within about a kilometre of the layer (they read as a sheet up close), are hidden
+inside it, and fade on the way to the flat map. Changing the settings (`setSettings`) updates uniforms only.

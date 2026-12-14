@@ -48,25 +48,40 @@ export const inverseStandardNormal = (coverage: number): number => {
 
   if (coverage >= 1) return 8
 
-  const a = [-3.969683028665376e1, 2.209460984245205e2, -2.759285104469687e2, 1.38357751867269e2, -3.066479806614716e1, 2.506628277459239]
-  const b = [-5.447609879822406e1, 1.615858368580409e2, -1.556989798598866e2, 6.680131188771972e1, -1.328068155288572e1]
-  const c = [-7.784894002430293e-3, -3.223964580411365e-1, -2.400758277161838, -2.549732539343734, 4.374664141464968, 2.938163982698783]
-  const d = [7.784695709041462e-3, 3.224671290700398e-1, 2.445134137142996, 3.754408661907416]
+  const centralNumerator = [-3.969683028665376e1, 2.209460984245205e2, -2.759285104469687e2, 1.38357751867269e2, -3.066479806614716e1, 2.506628277459239]
+  const centralDenominator = [-5.447609879822406e1, 1.615858368580409e2, -1.556989798598866e2, 6.680131188771972e1, -1.328068155288572e1]
+  const tailNumerator = [-7.784894002430293e-3, -3.223964580411365e-1, -2.400758277161838, -2.549732539343734, 4.374664141464968, 2.938163982698783]
+  const tailDenominator = [7.784695709041462e-3, 3.224671290700398e-1, 2.445134137142996, 3.754408661907416]
   const low = 0.02425
 
   if (coverage < low) {
-    const q = Math.sqrt(-2 * Math.log(coverage))
+    const tail = Math.sqrt(-2 * Math.log(coverage))
 
-    return (((((c[0]! * q + c[1]!) * q + c[2]!) * q + c[3]!) * q + c[4]!) * q + c[5]!) / ((((d[0]! * q + d[1]!) * q + d[2]!) * q + d[3]!) * q + 1)
+    return (
+      (((((tailNumerator[0]! * tail + tailNumerator[1]!) * tail + tailNumerator[2]!) * tail + tailNumerator[3]!) * tail + tailNumerator[4]!) * tail +
+        tailNumerator[5]!) /
+      ((((tailDenominator[0]! * tail + tailDenominator[1]!) * tail + tailDenominator[2]!) * tail + tailDenominator[3]!) * tail + 1)
+    )
   }
 
   if (coverage > 1 - low) return -inverseStandardNormal(1 - coverage)
 
-  const q = coverage - 0.5
-  const r = q * q
+  const centred = coverage - 0.5
+  const centredSquared = centred * centred
 
   return (
-    ((((((a[0]! * r + a[1]!) * r + a[2]!) * r + a[3]!) * r + a[4]!) * r + a[5]!) * q) / (((((b[0]! * r + b[1]!) * r + b[2]!) * r + b[3]!) * r + b[4]!) * r + 1)
+    ((((((centralNumerator[0]! * centredSquared + centralNumerator[1]!) * centredSquared + centralNumerator[2]!) * centredSquared + centralNumerator[3]!) *
+      centredSquared +
+      centralNumerator[4]!) *
+      centredSquared +
+      centralNumerator[5]!) *
+      centred) /
+    (((((centralDenominator[0]! * centredSquared + centralDenominator[1]!) * centredSquared + centralDenominator[2]!) * centredSquared +
+      centralDenominator[3]!) *
+      centredSquared +
+      centralDenominator[4]!) *
+      centredSquared +
+      1)
   )
 }
 
@@ -155,10 +170,10 @@ export const foamResampledDiffusionWeight = (targetWeight: number, fraction: num
   return Math.max(targetWeight - (fraction * (1 - fraction)) / 2, 0)
 }
 
-/** Arithmetic on a value of type T: numbers on the CPU, shader nodes on the GPU. */
-export interface FoamArithmetic<T> {
-  add(value: T, other: T | number): T
-  multiply(value: T, other: T | number): T
+/** Arithmetic on a value of type `Value`: numbers on the CPU, shader nodes on the GPU. */
+export interface FoamArithmetic<Value> {
+  add(value: Value, other: Value | number): Value
+  multiply(value: Value, other: Value | number): Value
 }
 
 /**
@@ -175,7 +190,7 @@ export interface FoamArithmetic<T> {
  * // The four texels' weights sum to 1.
  * const weights = foamGatherWeights(0.3, 0.1, numbers)
  */
-export const foamGatherWeights = <T>(fraction: T, weight: T, arithmetic: FoamArithmetic<T>): [T, T, T, T] => {
+export const foamGatherWeights = <Value>(fraction: Value, weight: Value, arithmetic: FoamArithmetic<Value>): [Value, Value, Value, Value] => {
   const { add, multiply } = arithmetic
   const rest = add(multiply(fraction, -1), 1)
   const centre = add(multiply(weight, -2), 1)

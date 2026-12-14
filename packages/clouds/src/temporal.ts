@@ -16,14 +16,11 @@ const drawingBufferSize = new Vector2()
 const scratchPosition = new Vector3()
 
 /**
- * The clouds drawn at a lower resolution (`lowResolution`, a texture of premultiplied colour and coverage), rebuilt at
- * full resolution from the frames before: each frame the low-resolution clouds are drawn with the rays and the steps
- * offset a little differently, and each pixel blends them with what the same cloud looked like in the previous frame
- * (reprojected by the cameras' motion at `reprojectionDistance`), clamped to the colours around it in this frame so
- * that a cloud uncovered or moved leaves no trail. As in Horizon Zero Dawn's clouds (Schneider 2015) and takram's.
- *
- * Its value is the rebuilt clouds at the pixel, premultiplied: composite them over the scene. It owns two render
- * targets the size of the drawing buffer: dispose it with the pass. Internal.
+ * The clouds drawn at a lower resolution (`lowResolution`, premultiplied colour and coverage), rebuilt at full
+ * resolution from the frames before: each frame's rays are offset a little, and each pixel blends them with the previous
+ * frame's (reprojected at `reprojectionDistance`), clamped to this frame's colours around it so nothing trails
+ * (Schneider 2015, as takram's). Its value is the rebuilt clouds, premultiplied: composite them over the scene. It owns
+ * two render targets the size of the drawing buffer: dispose it with the pass. Internal.
  *
  * @example
  * // no-check

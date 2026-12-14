@@ -79,14 +79,54 @@ const scratchPosition = new Vector3()
 const scratchIlluminance = { sun: new Vector3(), sky: new Vector3(), skyAvailable: false }
 const launch: SprayLaunch = { east: 0, north: 0, up: 0, velocityEast: 0, velocityNorth: 0, velocityUp: 0, sizeMeters: 0 }
 
+/** Where the boat lies in the spray's frame, metres east, north and up (its waterline). */
+interface SprayOrigin {
+  east: number
+  north: number
+  up: number
+}
+
+/** What one step's clumps are thrown from: the boat in the frame, its axes, speed and waterline, and the slam's share. */
+interface SprayThrows {
+  origin: Readonly<SprayOrigin>
+  speedMetersPerSecond: number
+  speed: number
+  /** 1 going ahead, -1 astern. */
+  direction: number
+  forwardEast: number
+  forwardNorth: number
+  starboardEast: number
+  starboardNorth: number
+  /** How fast the bow falls, metres per second (negative: rising). */
+  descent: number
+  slamShare: number
+  sheetSpeed: number
+  elevation: number
+  size: number
+}
+
+const sprayOrigin: SprayOrigin = { east: 0, north: 0, up: 0 }
+const sprayThrows: SprayThrows = {
+  origin: sprayOrigin,
+  speedMetersPerSecond: 0,
+  speed: 0,
+  direction: 1,
+  forwardEast: 0,
+  forwardNorth: 0,
+  starboardEast: 0,
+  starboardNorth: 0,
+  descent: 0,
+  slamShare: 0,
+  sheetSpeed: 0,
+  elevation: 0,
+  size: 0,
+}
+
 /**
- * A boat's spray: a sheet off each bow once its bow wave breaks, and a burst sideways when the bow slams down into a
- * wave, as white clumps of drops thrown ballistically, slowed by the air towards the wind and gone when they fall back
- * into the sea (`SprayParticles`, on the CPU). Drawn in one instanced draw of sphere impostors: each clump a square
- * facing the camera whose pixels take a sphere's normal from their distance to its centre (a signed distance field), so
- * it is lit round by the sun like the boat for two triangles, its edge soft and broken into drops by noise, and glows with
- * the sunlight the drops scatter forward (`BOAT_SPRAY_FORWARD_SCATTERING`) when it is against the sun. It lies in an
- * east-north-up frame laid near the boat (`Anchor`) and laid again under it when it has gone far.
+ * A boat's spray: a sheet off each bow once its bow wave breaks, and a burst sideways when the bow slams into a wave,
+ * as white clumps thrown ballistically, slowed by the air and gone when they fall back (`SprayParticles`, on the CPU).
+ * Drawn in one instanced draw of sphere impostors, lit round by the sun, soft-edged and glowing with the sunlight the
+ * drops scatter forward (`BOAT_SPRAY_FORWARD_SCATTERING`), in an east-north-up frame laid near the boat (`Anchor`).
  *
  * @example
  * import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe/plugin'
@@ -215,7 +255,12 @@ export class BoatSpray {
     )
     const waterUp = waterline - reference.heightMeters
 
-    if (input.floating && step > 0) this.emit(step, Math.max(frameSeconds, step), input, eastMeters, northMeters, waterUp)
+    if (input.floating && step > 0) {
+      sprayOrigin.east = eastMeters
+      sprayOrigin.north = northMeters
+      sprayOrigin.up = waterUp
+      this.emit(step, Math.max(frameSeconds, step), input, sprayOrigin)
+    }
 
     const windFrom = (input.windDirectionDegrees * Math.PI) / 180
 
@@ -284,17 +329,15 @@ export class BoatSpray {
     anchor.setPosition(position, 0)
   }
 
-  /** Throws the clumps the bow's breaking and its slamming owe over the step. */
-  protected emit(step: number, frameSeconds: number, input: BoatSprayInput, boatEast: number, boatNorth: number, waterUp: number): void {
+  /**
+   * Throws the clumps the bow's breaking and its slamming owe over the step, from the boat at `origin` in the frame.
+   *
+   * @hot
+   */
+  protected emit(step: number, frameSeconds: number, input: BoatSprayInput, origin: Readonly<SprayOrigin>): void {
     const { shape, speedMetersPerSecond } = input
     const speed = Math.abs(speedMetersPerSecond)
     const heading = (input.headingDegrees * Math.PI) / 180
-    const direction = Math.sign(speedMetersPerSecond) || 1
-    // Forward and starboard in the frame (east, north).
-    const forwardEast = Math.sin(heading)
-    const forwardNorth = Math.cos(heading)
-    const starboardEast = Math.cos(heading)
-    const starboardNorth = -Math.sin(heading)
     // At the waterline: a new draft moves the keel, not the bow's height on the sea.
     const bowHeight = input.heightMeters + shape.draftMeters + Math.sin(input.pitchRadians) * (shape.lengthMeters / 2)
     // At most a free fall's speed from a few metres: a jump in the sea's level is no slam.
@@ -306,45 +349,64 @@ export class BoatSpray {
     const slamRate = speed > 1 ? slamSprayRate(shape, descent) : 0
 
     this.owed += (sheetRate + slamRate) * step
-    const slamShare = sheetRate + slamRate > 0 ? slamRate / (sheetRate + slamRate) : 0
     const waterline = input.waterline ?? this.waterlineOf(shape)
-    const sheetSpeed = bowSheetSpeed(shape, speed, waterline)
-    const elevation = (BOAT_SPRAY_LAUNCH_ELEVATION_DEGREES * Math.PI) / 180
-    const random = this.random
-    const { sternForwardMeters: stern, stemForwardMeters: stem } = waterline
-    const waterlineLength = stem - stern
-    const entrance = stem - waterline.shoulderForwardMeters
-    const size = Math.min(shape.beamMeters / 10, 0.8)
+    const throws = sprayThrows
 
+    throws.origin = origin
+    throws.speedMetersPerSecond = speedMetersPerSecond
+    throws.speed = speed
+    throws.direction = Math.sign(speedMetersPerSecond) || 1
+    // Forward and starboard in the frame (east, north).
+    throws.forwardEast = Math.sin(heading)
+    throws.forwardNorth = Math.cos(heading)
+    throws.starboardEast = Math.cos(heading)
+    throws.starboardNorth = -Math.sin(heading)
+    throws.descent = descent
+    throws.slamShare = sheetRate + slamRate > 0 ? slamRate / (sheetRate + slamRate) : 0
+    throws.sheetSpeed = bowSheetSpeed(shape, speed, waterline)
+    throws.elevation = (BOAT_SPRAY_LAUNCH_ELEVATION_DEGREES * Math.PI) / 180
+    throws.size = Math.min(shape.beamMeters / 10, 0.8)
     // At most a full buffer a frame: a long stall must not throw thousands at once.
     this.owed = Math.min(this.owed, this.particles.capacity)
     while (this.owed >= 1) {
       this.owed -= 1
-      const side = random() < 0.5 ? -1 : 1
-      const slam = random() < slamShare
-      // How far aft of the end meeting the water (the stem, or the stern going astern): the sheet rises along the bow's
-      // entrance, most of it near the stem where the bow wave stands highest; a slam along the forward half.
-      const share = random()
-      const fromEnd = slam ? waterlineLength * (0.05 + 0.4 * share) : entrance * share * share
-      const forward = direction > 0 ? stem - fromEnd : stern + fromEnd
-      const sizeMeters = size * (slam ? 1.4 : 1) * (0.6 + 0.8 * random())
-      // On the hull's side at the waterline there, the clump just clear of it.
-      const out = side * (waterlineHalfWidthAt(waterline, forward) + sizeMeters * (0.2 + 0.2 * random()))
-      const jitter = 0.8 + 0.4 * random()
-      // A slam throws low and wide, the sheet higher and swept with the hull.
-      const outward = slam ? (2 * Math.max(descent, 0) + 0.3 * speed) * jitter : sheetSpeed * Math.cos(elevation) * jitter
-      const upward = slam ? outward * Math.tan((20 * Math.PI) / 180) : sheetSpeed * Math.sin(elevation) * jitter
-      const along = speedMetersPerSecond * (slam ? 0.5 : 0.25) * jitter
-
-      launch.east = boatEast + forward * forwardEast + out * starboardEast
-      launch.north = boatNorth + forward * forwardNorth + out * starboardNorth
-      launch.up = waterUp + 0.1
-      launch.velocityEast = along * forwardEast + side * outward * starboardEast
-      launch.velocityNorth = along * forwardNorth + side * outward * starboardNorth
-      launch.velocityUp = upward
-      launch.sizeMeters = sizeMeters
-      this.particles.emit(launch)
+      this.throwClump(throws, waterline)
     }
+  }
+
+  /**
+   * Throws one clump, off the bow's sheet or its slam, as this step's `throws` say, along `waterline`.
+   *
+   * @hot
+   */
+  protected throwClump(throws: Readonly<SprayThrows>, waterline: HullWaterline): void {
+    const random = this.random
+    const { origin, speed, descent, sheetSpeed, elevation, forwardEast, forwardNorth, starboardEast, starboardNorth } = throws
+    const { sternForwardMeters: stern, stemForwardMeters: stem } = waterline
+    const side = random() < 0.5 ? -1 : 1
+    const slam = random() < throws.slamShare
+    // How far aft of the end meeting the water (the stem, or the stern going astern): the sheet rises along the bow's
+    // entrance, most of it near the stem where the bow wave stands highest; a slam along the forward half.
+    const share = random()
+    const fromEnd = slam ? (stem - stern) * (0.05 + 0.4 * share) : (stem - waterline.shoulderForwardMeters) * share * share
+    const forward = throws.direction > 0 ? stem - fromEnd : stern + fromEnd
+    const sizeMeters = throws.size * (slam ? 1.4 : 1) * (0.6 + 0.8 * random())
+    // On the hull's side at the waterline there, the clump just clear of it.
+    const out = side * (waterlineHalfWidthAt(waterline, forward) + sizeMeters * (0.2 + 0.2 * random()))
+    const jitter = 0.8 + 0.4 * random()
+    // A slam throws low and wide, the sheet higher and swept with the hull.
+    const outward = slam ? (2 * Math.max(descent, 0) + 0.3 * speed) * jitter : sheetSpeed * Math.cos(elevation) * jitter
+    const upward = slam ? outward * Math.tan((20 * Math.PI) / 180) : sheetSpeed * Math.sin(elevation) * jitter
+    const along = throws.speedMetersPerSecond * (slam ? 0.5 : 0.25) * jitter
+
+    launch.east = origin.east + forward * forwardEast + out * starboardEast
+    launch.north = origin.north + forward * forwardNorth + out * starboardNorth
+    launch.up = origin.up + 0.1
+    launch.velocityEast = along * forwardEast + side * outward * starboardEast
+    launch.velocityNorth = along * forwardNorth + side * outward * starboardNorth
+    launch.velocityUp = upward
+    launch.sizeMeters = sizeMeters
+    this.particles.emit(launch)
   }
 
   /** The waterline a shape gives without a model's, made again only when its size changes. */
@@ -456,8 +518,8 @@ const createImpostorMaterial = (
   // into the sun. The sun's direction turned into the view's, as the camera's ray is.
   const sunInView = (modelViewMatrix as unknown as Node<'mat4'>).mul(vec4(sunInFrame, 0) as unknown as Node<'vec4'>).xyz.normalize()
   const cosine = dot(sunInView.negate(), positionViewDirection)
-  const g = BOAT_SPRAY_FORWARD_SCATTERING
-  const phase = float((1 - g * g) / (4 * Math.PI)).div(pow(float(1 + g * g).sub(cosine.mul(2 * g)), 1.5))
+  const asymmetry = BOAT_SPRAY_FORWARD_SCATTERING
+  const phase = float((1 - asymmetry * asymmetry) / (4 * Math.PI)).div(pow(float(1 + asymmetry * asymmetry).sub(cosine.mul(2 * asymmetry)), 1.5))
 
   material.emissiveNode = sunIlluminance.mul(phase) as unknown as Node<'vec3'>
 

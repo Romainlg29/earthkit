@@ -62,7 +62,7 @@ describe('GPU times of the depth cache', () => {
       },
     })
     const measure = (times: number) => {
-      for (let frame = 0; frame < times; frame++) (water as unknown as { measureGpuTimes(renderer: WebGPURenderer): void }).measureGpuTimes(renderer)
+      for (let frame = 0; frame < times; frame++) (water as unknown as { gpuTimer: { measure(renderer: WebGPURenderer): void } }).gpuTimer.measure(renderer)
     }
 
     measure(WATER_GPU_TIME_RESOLVE_FRAMES - 1)
@@ -89,7 +89,7 @@ describe('GPU times of the depth cache', () => {
       },
     })
     for (let frame = 0; frame < 2 * WATER_GPU_TIME_RESOLVE_FRAMES; frame++) {
-      ;(water as unknown as { measureGpuTimes(renderer: WebGPURenderer): void }).measureGpuTimes(untracked)
+      ;(water as unknown as { gpuTimer: { measure(renderer: WebGPURenderer): void } }).gpuTimer.measure(untracked)
     }
 
     expect(asked).toBe(0)

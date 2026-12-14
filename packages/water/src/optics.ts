@@ -6,7 +6,7 @@
  */
 
 /** Wavelengths of the tables, nanometres: 400 to 700 every 10. */
-const WAVELENGTHS = Array.from({ length: 31 }, (_, index) => 400 + index * 10)
+const WAVELENGTHS = Array.from({ length: 31 }, (_value, index) => 400 + index * 10)
 
 /** Absorption of pure water, per metre (Pope & Fry 1997), at `WAVELENGTHS`. */
 const PURE_WATER_ABSORPTION = [

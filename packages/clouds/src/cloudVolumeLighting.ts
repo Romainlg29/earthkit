@@ -1,0 +1,175 @@
+import type { Node } from 'three/webgpu'
+import { type Atmosphere } from '@earthkit/globe'
+/** The light scattered many times at an optical depth into the cloud, octave by octave, with each octave's phase. */
+import {
+  CLOUD_ALBEDO,
+  FAR_LIGHT_STEPS,
+  LIGHT_STEPS,
+  MULTIPLE_SCATTERING_OCTAVES,
+  REMAINING_SCATTERING_DEPTH_SCALE,
+  REMAINING_SCATTERING_SHARE,
+  UNLIT_VOLUME_SKY,
+  UNLIT_VOLUME_SUN,
+  VOLUME_BASE_SKY_SHARE,
+  VOLUME_FAINTEST_STEP,
+  VOLUME_FULL_LIGHT_MARCH_KILOMETERS,
+  VOLUME_GROUND_ALBEDO,
+  VOLUME_LIGHT_MARCH_KILOMETERS,
+  VOLUME_LONGEST_LIGHT_PATH_KILOMETERS,
+  VOLUME_LOWEST_LIGHT_COSINE,
+  VOLUME_MEAN_DENSITY,
+  VOLUME_OPAQUE_LIGHT_DEPTH,
+  VOLUME_POWDER_DENSITY_SCALE,
+  VOLUME_SKY_DEPTH_SCALE,
+  dualLobePhase,
+} from './cloudNodes.js'
+import type { CloudShading } from './cloudShading.js'
+import { If, dot, exp, float, max, min, mix, saturate, vec3 } from 'three/tsl'
+import { type VolumeColumn, type VolumeLights, type VolumeMarch } from './cloudMarchTypes.js'
+
+const scatteredLight = (opticalDepth: Node<'float'>, phases: Node<'float'>[]): Node<'float'> => {
+  let sum: Node<'float'> = float(0)
+
+  MULTIPLE_SCATTERING_OCTAVES.forEach(({ share, depthScale }, index) => {
+    sum = sum.add(exp(opticalDepth.mul(-depthScale)).mul(phases[index]!.mul(share))) as unknown as Node<'float'>
+  })
+
+  // The orders past the octaves, together: about isotropic, and deep into the cloud.
+  return sum.add(exp(opticalDepth.mul(-REMAINING_SCATTERING_DEPTH_SCALE)).mul(REMAINING_SCATTERING_SHARE / (4 * Math.PI))) as unknown as Node<'float'>
+}
+
+/**
+ * The light in the volumetric clouds: the sun, the Moon and the sky over a ray, the cloud between a step and the sun,
+ * and the light a step scatters towards the camera.
+ *
+ * @internal
+ */
+export class CloudVolumeLighting {
+  protected readonly shading: CloudShading
+
+  constructor(shading: CloudShading) {
+    this.shading = shading
+  }
+
+  /** The sun, the Moon and the sky at the ray's middle, and how each lights and scatters along the ray. */
+  volumeLights(atmosphere: Atmosphere | null, middle: Node<'vec3'>, up: Node<'vec3'>, direction: Node<'vec3'>): VolumeLights {
+    let moon: Node<'vec3'>, moonDirection: Node<'vec3'>, sky: Node<'vec3'>, sun: Node<'vec3'>, sunDirection: Node<'vec3'>
+
+    if (atmosphere !== null) {
+      ;({ sun, sky, moon } = atmosphere.getSunAndSkyIlluminanceNode(middle, up, { overcast: false }))
+      sunDirection = this.shading.sunDirection
+      moonDirection = atmosphere.context.nightSky.moonDirection
+    } else {
+      // Without an atmosphere, white light from overhead, as on a map.
+      sun = vec3(UNLIT_VOLUME_SUN)
+      sky = vec3(UNLIT_VOLUME_SKY)
+      moon = vec3(0)
+      sunDirection = up
+      moonDirection = up
+    }
+
+    // Whether the sun and the Moon light the clouds at all (the same over the screen, so the branches cost nothing).
+    const sunLit = dot(sun, vec3(1)).greaterThan(0).toConst()
+    const moonLit = dot(moon, vec3(1)).greaterThan(0).toConst()
+    const sunCosine = max(dot(up, sunDirection), VOLUME_LOWEST_LIGHT_COSINE).toConst()
+    const moonCosine = max(dot(up, moonDirection), VOLUME_LOWEST_LIGHT_COSINE).toConst()
+    const sunScatteringCosine = dot(direction, sunDirection).toConst()
+    const moonScatteringCosine = dot(direction, moonDirection).toConst()
+    // Each octave of the light scattered many times: a weaker share, through a thinner cloud, less forward.
+    const sunPhases = MULTIPLE_SCATTERING_OCTAVES.map(({ asymmetryScale }) => dualLobePhase(sunScatteringCosine, asymmetryScale).toConst())
+    const moonPhases = MULTIPLE_SCATTERING_OCTAVES.map(({ asymmetryScale }) => dualLobePhase(moonScatteringCosine, asymmetryScale).toConst())
+
+    return {
+      sun,
+      sky,
+      moon,
+      sunDirection,
+      moonDirection,
+      sunLit,
+      moonLit,
+      sunCosine,
+      moonCosine,
+      sunScatteringCosine,
+      moonScatteringCosine,
+      sunPhases,
+      moonPhases,
+    } as unknown as VolumeLights
+  }
+
+  /** The cloud between a step and the sun, as optical depth: a few steps towards it through the lumps, by day and when the step shows. */
+  sunDepth(march: VolumeMarch, column: VolumeColumn, absorbed: Node<'float'>): Node<'float'> {
+    const { textures, sunRise, sunDrifted } = march
+    const { sunLit } = march.lights
+    const { height, envelope, columnExtinction, noisePoint, distance } = column
+
+    const sunDepth = float(0).toVar()
+    // Far away, where a pixel spans more than the lumps' self-shadowing shows, fewer steps over the same reach.
+    const marchTowardsSun = (lightSteps: number): void => {
+      for (let index = 0; index < lightSteps; index++) {
+        const near = VOLUME_LIGHT_MARCH_KILOMETERS * (index / lightSteps) ** 2
+        const far = VOLUME_LIGHT_MARCH_KILOMETERS * ((index + 1) / lightSteps) ** 2
+        const middleKilometers = (near + far) / 2
+        const lightHeight = height.add(sunRise.mul(middleKilometers)).toConst()
+
+        If(lightHeight.greaterThan(0).and(lightHeight.lessThan(envelope.top)).and(sunDepth.mul(columnExtinction).lessThan(VOLUME_OPAQUE_LIGHT_DEPTH)), () => {
+          sunDepth.addAssign(this.shading.cloudAt(textures, noisePoint.add(sunDrifted.mul(middleKilometers)), lightHeight, envelope).mul(far - near))
+        })
+      }
+    }
+
+    If(sunLit.and(absorbed.greaterThan(VOLUME_FAINTEST_STEP)), () => {
+      If(distance.greaterThan(VOLUME_FULL_LIGHT_MARCH_KILOMETERS), () => marchTowardsSun(FAR_LIGHT_STEPS)).Else(() => marchTowardsSun(LIGHT_STEPS))
+    })
+    sunDepth.mulAssign(columnExtinction)
+
+    return sunDepth as unknown as Node<'float'>
+  }
+
+  /** The sun, the Moon, the sky and the ground's light a step scatters, with the cloud above it at the clouds' mean density. */
+  inScatteredLight(march: VolumeMarch, column: VolumeColumn, density: Node<'float'>, sunDepth: Node<'float'>): Node<'vec3'> {
+    const { up } = march
+    const { sun, sky, moon, sunDirection, moonLit, sunCosine, moonCosine, sunScatteringCosine, moonScatteringCosine, sunPhases, moonPhases } = march.lights
+    const { height, envelope, columnExtinction } = column
+    const aboveKilometers = envelope.top.sub(height).mul(this.shading.thicknessKilometers)
+    // Past the steps, the clouds' mean density under their cover: a low light crosses the gaps between them.
+    const meanExtinction = columnExtinction.mul(envelope.coverage.mul(envelope.coverage).mul(VOLUME_MEAN_DENSITY))
+    // The whole path at the mean density, on top of the steps (TSL builds the march's branch after this line, so
+    // the steps' reach was never subtracted: kept so the clouds look as they did).
+    const rest = min(aboveKilometers.div(sunCosine), VOLUME_LONGEST_LIGHT_PATH_KILOMETERS)
+
+    sunDepth.addAssign(rest.mul(meanExtinction))
+    const moonDepth = min(aboveKilometers.div(moonCosine), VOLUME_LONGEST_LIGHT_PATH_KILOMETERS).mul(meanExtinction)
+    // The sky lights the tops more than the bases, and less deep inside the cloud.
+    const skyShare = mix(float(VOLUME_BASE_SKY_SHARE), float(1), saturate(height.div(envelope.top))).mul(
+      exp(aboveKilometers.mul(meanExtinction).mul(-VOLUME_SKY_DEPTH_SCALE)),
+    )
+    // Beer-powder (Schneider 2015): darker thin edges and creases turned from the light, as a share of its mean over a
+    // rounded top; the forward lobe hides it. Why: docs/spike/SPIKE.md, "Clouds: beer-powder".
+    const powder = float(1)
+      .sub(exp(density.mul(-VOLUME_POWDER_DENSITY_SCALE)))
+      .div(this.shading.powderMean)
+      .toConst()
+    const powderFor = (scatteringCosine: Node<'float'>): Node<'float'> =>
+      mix(float(1), powder, saturate(scatteringCosine.mul(-0.5).add(0.5))) as unknown as Node<'float'>
+    // The ground lights the bases from below with the sun and sky it reflects (Hillaire 2016), dimmed by the cloud
+    // under the point: what keeps a thick cloud's base grey rather than the sky's blue.
+    const groundShare = exp(height.mul(this.shading.thicknessKilometers).mul(meanExtinction).mul(-VOLUME_SKY_DEPTH_SCALE)).mul(VOLUME_GROUND_ALBEDO / Math.PI)
+    const inScattered = sun
+      .mul(scatteredLight(sunDepth, sunPhases).mul(powderFor(sunScatteringCosine)))
+      .add(sky.mul(skyShare.mul(1 / Math.PI)))
+      .add(
+        sun
+          .mul(max(dot(up, sunDirection), 0))
+          .add(sky)
+          .mul(groundShare),
+      )
+      .toVar()
+
+    If(moonLit, () => {
+      inScattered.addAssign(moon.mul(scatteredLight(moonDepth, moonPhases).mul(powderFor(moonScatteringCosine))))
+    })
+    inScattered.mulAssign(CLOUD_ALBEDO)
+
+    return inScattered as unknown as Node<'vec3'>
+  }
+}
