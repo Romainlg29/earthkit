@@ -438,7 +438,7 @@ Line-placed labels (`line`, `line-center`) now face the viewer too; with `symbol
   point. The text is shaped once on one row; per glyph the tile stores its offset from the label's middle along
   the line and its half advance (`SymbolMesh.lineStarts`, `linePoints`, `glyphOffsets`, ...). Glyph corners are
   around each glyph's own centre on the baseline, with a `glyphIndex` vertex attribute.
-- **Each frame** (`ScreenSymbols.layoutLineGlyphs`): the stretch is projected at the anchor's terrain height,
+- **Each frame** (`LineGlyphLayout.layout`): the stretch is projected at the anchor's terrain height,
   point by point as the walk reaches it (a far end behind the camera does not hide the label), and the glyphs are
   found by one incremental walk each way from the anchor, offsets times the label's scale. Upright: turned around
   when the first glyph lands right of the last by more than a tenth of the label's length, so a name on a road
