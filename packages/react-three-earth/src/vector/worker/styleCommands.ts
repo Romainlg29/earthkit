@@ -18,7 +18,7 @@ export interface CommandBatch {
   areas: SourceArea[]
 }
 
-/** What style commands change besides the document: the processor's sources, raw tiles and global style. */
+/** What style commands change besides the document: the processor's sources, raw tiles and global state. */
 export interface CommandContext {
   style: StyleState
   sources: StyleSources

@@ -2,7 +2,7 @@ import type { LineCap, LineJoin } from './ShapeBuilder.js'
 import type { TextAnchor } from './labels.js'
 import type { CompiledStyleLayer, Rgba, StyleEvaluation, StyleFeature } from './styleLayers.js'
 
-/** A colour property at a feature-state, times the opacity `opacity` gives at the same style. */
+/** A colour property at a feature-state, times the opacity `opacity` gives at the same state. */
 export const colorWithOpacity = (layer: CompiledStyleLayer, name: string, at: StyleEvaluation, opacity: (at: StyleEvaluation) => number): Rgba => {
   return layer.evaluateColor(name, at, opacity(at))
 }

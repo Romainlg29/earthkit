@@ -30,7 +30,7 @@ export interface AcceptedFeatureSource {
   promotedProperty: string | undefined
 }
 
-/** A feature a layer's filter accepted, with its feature-state key and style. */
+/** A feature a layer's filter accepted, with its feature-state key and state. */
 export interface AcceptedFeature {
   feature: StyleFeature
   key: string | undefined
@@ -114,7 +114,7 @@ export class StyleState {
     return id === undefined ? NO_STATE : (this.featureStates.get(featureKey(sourceId, this.stateLayerOf(sourceId, sourceLayer), id)) ?? NO_STATE)
   }
 
-  /** A feature of a tile as `querySourceFeatures` and `queryRenderedFeatures` answer it, with its style. */
+  /** A feature of a tile as `querySourceFeatures` and `queryRenderedFeatures` answer it, with its state. */
   toSourceFeature(
     tile: { sourceId: string; x: number; y: number; z: number },
     sourceLayer: string,

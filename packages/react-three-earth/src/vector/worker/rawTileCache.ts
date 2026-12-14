@@ -141,13 +141,14 @@ export class RawTileCache {
     const key = tileKey(tile)
     const revalidate = this.revalidatedTiles.delete(key)
     const cached = revalidate ? undefined : this.rawRasterTiles.get(key)
-    const { x, y, z } = tile
 
     if (cached !== undefined) {
       this.rememberRaster(key, cached) // most recently used
 
       return cached.bytes
     }
+
+    const { x, y, z } = tile
 
     // Listed before the fetch, so an `invalidate` meanwhile makes the next request revalidate it.
     this.listFetched(key, x, y, z)
