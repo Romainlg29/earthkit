@@ -121,7 +121,7 @@ interface PoolResources {
  *
  * // `Water` owns one pool for all its probes; a pool of your own serves probes made with it.
  * const pool = new WaveProbePool(water.waveSurface, water.waveMesh)
- * const probe = new WaveProbe(water.waveSurface, water.waveMesh, { capacity: 4 }, undefined, pool)
+ * const probe = new WaveProbe(water.waveSurface, water.waveMesh, { capacity: 4, pool })
  * probe.setPoints([[0.19, 49.71]])
  */
 export class WaveProbePool {
@@ -190,7 +190,7 @@ export class WaveProbePool {
   }
 
   /** Dispatches one reading for every probe with points and starts reading it back, unless one is still in flight. */
-  update(renderer: WebGPURenderer | undefined): void {
+  update(renderer?: WebGPURenderer): void {
     const resources = this.resources
 
     if (this.disposed || resources === null || this.members.size === 0) return

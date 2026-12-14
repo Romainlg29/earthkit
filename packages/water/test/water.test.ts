@@ -6,7 +6,9 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { computeWaterOptics, inherentOpticalProperties, surfaceRoughness, whitecapCoverage } from '../src/optics.js'
 import { WATER_PRESETS } from '../src/presets.js'
-import { detectWaterQuality, isSoftwareRenderer, resolveState, Water, WATER_QUALITY_LEVELS, WATER_SLOW_FRAME_SECONDS } from '../src/Water.js'
+import { detectWaterQuality, isSoftwareRenderer, WATER_QUALITY_LEVELS, WATER_SLOW_FRAME_SECONDS } from '../src/waterSettings.js'
+import { resolveState } from '../src/waterState.js'
+import { Water } from '../src/Water.js'
 
 const ocean = { chlorophyllMilligramsPerCubicMeter: 0.1, salinityPartsPerThousand: 35 }
 

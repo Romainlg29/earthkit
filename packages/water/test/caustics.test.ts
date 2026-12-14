@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { resolveState } from '../src/Water.js'
+import { resolveState } from '../src/waterState.js'
 import {
   CAUSTIC_MAXIMUM_GAIN,
   causticFocusingPerMeter,
@@ -13,7 +13,7 @@ import {
   refractIntoWater,
   type PlaneVector,
 } from '../src/waves/caustics.js'
-import { WATER_INDEX_OF_REFRACTION } from '../src/waves/WaveMesh.js'
+import { WATER_INDEX_OF_REFRACTION } from '../src/waves/waveMeshDefinitions.js'
 
 const UP: PlaneVector = { x: 0, y: 0, z: 1 }
 

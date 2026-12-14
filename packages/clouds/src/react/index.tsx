@@ -3,7 +3,8 @@ import { use, useImperativeHandle, useLayoutEffect, type ReactNode, type Ref } f
 
 import { CloudsContext } from './context.js'
 import { CloudCoverageMap, type CloudCoverageMapOptions } from '../CloudCoverageMap.js'
-import { Clouds as CloudsImpl, type CloudOptions } from '../Clouds.js'
+import { Clouds as CloudsImpl } from '../Clouds.js'
+import { type CloudOptions } from '../cloudSettings.js'
 
 /** The props of `<Clouds>`: the `CloudOptions` (the settings, `name`, `quality`, `createNoiseWorker`) and a `ref` to the plugin. */
 export interface CloudsProps extends Omit<CloudOptions, 'shadows'> {

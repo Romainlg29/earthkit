@@ -1,6 +1,7 @@
 import { useLayoutEffect } from 'react'
 
-import type { Water, WaterFeature } from '../Water.js'
+import type { Water } from '../Water.js'
+import type { WaterFeature } from '../waterSettings.js'
 import { useWater } from './Water.js'
 
 const claims = new WeakMap<Water, Map<WaterFeature, number>>()

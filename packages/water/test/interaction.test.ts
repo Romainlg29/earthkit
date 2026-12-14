@@ -88,10 +88,10 @@ describe('pressureWeight and spongeKept', () => {
   it('presses most at the centre, nothing past the ellipse', () => {
     const arithmetic = numberInteractionArithmetic
 
-    expect(pressureWeight(0, 0, 5, 2, arithmetic)).toBe(1)
-    expect(pressureWeight(5, 0, 5, 2, arithmetic)).toBe(0)
-    expect(pressureWeight(0, 2.1, 5, 2, arithmetic)).toBe(0)
-    expect(pressureWeight(2.5, 0, 5, 2, arithmetic)).toBeCloseTo(0.5625)
+    expect(pressureWeight(0, 0, { halfLengthMeters: 5, halfWidthMeters: 2 }, arithmetic)).toBe(1)
+    expect(pressureWeight(5, 0, { halfLengthMeters: 5, halfWidthMeters: 2 }, arithmetic)).toBe(0)
+    expect(pressureWeight(0, 2.1, { halfLengthMeters: 5, halfWidthMeters: 2 }, arithmetic)).toBe(0)
+    expect(pressureWeight(2.5, 0, { halfLengthMeters: 5, halfWidthMeters: 2 }, arithmetic)).toBeCloseTo(0.5625)
   })
 
   it('absorbs only within the edge band, most at the edge', () => {

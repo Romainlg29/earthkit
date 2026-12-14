@@ -2,14 +2,9 @@ import { DoubleSide, Frustum, Group, Matrix4, PerspectiveCamera, Vector2, Vector
 import { vec3 } from 'three/tsl'
 import { describe, expect, it } from 'vitest'
 
-import {
-  lookAhead,
-  WATER_INDEX_OF_REFRACTION,
-  WAVE_MESH_LOOK_AHEAD_HEIGHTS,
-  WAVE_MESH_LOOK_AHEAD_SHARE,
-  WaveMesh,
-  type WaveMeshBlock,
-} from '../src/waves/WaveMesh.js'
+import { WaveMesh } from '../src/waves/WaveMesh.js'
+import { WATER_INDEX_OF_REFRACTION, WAVE_MESH_LOOK_AHEAD_HEIGHTS, WAVE_MESH_LOOK_AHEAD_SHARE } from '../src/waves/waveMeshDefinitions.js'
+import { lookAhead, type WaveMeshBlock } from '../src/waves/waveMeshGeometry.js'
 import { WaveSurface } from '../src/waves/WaveSurface.js'
 import { laidSurface, openOcean, shade, webgpu } from './helpers/meshFixtures.js'
 

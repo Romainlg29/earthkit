@@ -99,9 +99,9 @@ export const shapeNoise = (x: number, y: number, z: number): number => {
   const worley32 = periodicWorley(x, y, z, 32)
   const billows = worley4 * 0.625 + worley8 * 0.25 + worley16 * 0.125
   const carving = worley8 * 0.625 + worley16 * 0.25 + worley32 * 0.125
-  const perlinWorley = remap(saturate(perlin * 0.5 + 0.5), 0, 1, billows, 1)
+  const perlinWorley = lerp(billows, 1, saturate(perlin * 0.5 + 0.5))
 
-  return remap(perlinWorley, carving - 1, 1, 0, 1)
+  return inverseLerp(carving - 1, 1, perlinWorley)
 }
 
 /**
@@ -135,6 +135,9 @@ export const periodicWorley = (x: number, y: number, z: number, cells: number): 
   const cx = Math.floor(px)
   const cy = Math.floor(py)
   const cz = Math.floor(pz)
+  const seedX = latticeSeed(cells, 0)
+  const seedY = latticeSeed(cells, 1)
+  const seedZ = latticeSeed(cells, 2)
   let nearest = Infinity
 
   for (let dz = -1; dz <= 1; dz++) {
@@ -147,9 +150,9 @@ export const periodicWorley = (x: number, y: number, z: number, cells: number): 
         const wx = modulo(ix, cells)
         const wy = modulo(iy, cells)
         const wz = modulo(iz, cells)
-        const fx = ix + hash(wx, wy, wz, cells, 0) - px
-        const fy = iy + hash(wx, wy, wz, cells, 1) - py
-        const fz = iz + hash(wx, wy, wz, cells, 2) - pz
+        const fx = ix + hash(wx, wy, wz, seedX) - px
+        const fy = iy + hash(wx, wy, wz, seedY) - py
+        const fz = iz + hash(wx, wy, wz, seedZ) - pz
         const distance = fx * fx + fy * fy + fz * fz
 
         if (distance < nearest) nearest = distance
@@ -177,18 +180,19 @@ export const periodicPerlin = (x: number, y: number, z: number, period: number):
   const tx = px - x0
   const ty = py - y0
   const tz = pz - z0
+  const gradientSeed = latticeSeed(period, 3)
   const corner = (dx: number, dy: number, dz: number): number => {
     const ix = modulo(x0 + dx, period)
     const iy = modulo(y0 + dy, period)
     const iz = modulo(z0 + dz, period)
     // A gradient towards one of the cube's twelve edges, as Perlin's improved noise picks them.
-    const gradient = Math.floor(hash(ix, iy, iz, period, 3) * 12)
-    const u = tx - dx
-    const v = ty - dy
-    const w = tz - dz
+    const gradient = Math.floor(hash(ix, iy, iz, gradientSeed) * 12)
+    const offsetX = tx - dx
+    const offsetY = ty - dy
+    const offsetZ = tz - dz
     const [gx, gy, gz] = GRADIENTS[gradient]!
 
-    return gx * u + gy * v + gz * w
+    return gx * offsetX + gy * offsetY + gz * offsetZ
   }
   const sx = fade(tx)
   const sy = fade(ty)
@@ -216,34 +220,39 @@ const GRADIENTS: readonly (readonly [number, number, number])[] = [
   [0, -1, -1],
 ]
 
-/** A deterministic value in [0, 1) for a lattice cell, a lattice size and a channel. */
-const hash = (x: number, y: number, z: number, size: number, channel: number): number => {
-  let h = Math.imul(x, 0x8da6b343) ^ Math.imul(y, 0xd8163841) ^ Math.imul(z, 0xcb1ab31f) ^ Math.imul(size, 0x165667b1) ^ Math.imul(channel + 1, 0x27d4eb2d)
+/** The part of `hash` a lattice size and a channel give, the same for every cell. */
+const latticeSeed = (size: number, channel: number): number => {
+  return Math.imul(size, 0x165667b1) ^ Math.imul(channel + 1, 0x27d4eb2d)
+}
 
-  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d)
-  h = Math.imul(h ^ (h >>> 12), 0x297a2d39)
-  h ^= h >>> 15
+/** A deterministic value in [0, 1) for a lattice cell and a `latticeSeed`. */
+const hash = (x: number, y: number, z: number, seed: number): number => {
+  let mixed = Math.imul(x, 0x8da6b343) ^ Math.imul(y, 0xd8163841) ^ Math.imul(z, 0xcb1ab31f) ^ seed
 
-  return (h >>> 0) / 4294967296
+  mixed = Math.imul(mixed ^ (mixed >>> 15), 0x2c1b3c6d)
+  mixed = Math.imul(mixed ^ (mixed >>> 12), 0x297a2d39)
+  mixed ^= mixed >>> 15
+
+  return (mixed >>> 0) / 4294967296
 }
 
 const modulo = (value: number, period: number): number => {
   return ((value % period) + period) % period
 }
 
-const fade = (t: number): number => {
-  return t * t * t * (t * (t * 6 - 15) + 10)
+const fade = (parameter: number): number => {
+  return parameter * parameter * parameter * (parameter * (parameter * 6 - 15) + 10)
 }
 
-const lerp = (a: number, b: number, t: number): number => {
-  return a + (b - a) * t
+const lerp = (from: number, to: number, parameter: number): number => {
+  return from + (to - from) * parameter
 }
 
 const saturate = (value: number): number => {
   return Math.min(Math.max(value, 0), 1)
 }
 
-/** Maps `value` from [low, high] to [newLow, newHigh], unclamped. */
-const remap = (value: number, low: number, high: number, newLow: number, newHigh: number): number => {
-  return newLow + ((value - low) / (high - low)) * (newHigh - newLow)
+/** Where `value` lies from `low` (0) to `high` (1), unclamped. */
+const inverseLerp = (low: number, high: number, value: number): number => {
+  return (value - low) / (high - low)
 }

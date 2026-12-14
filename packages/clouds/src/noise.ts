@@ -14,14 +14,9 @@ export * from './noiseVoxels.js'
 
 /**
  * Tileable 3D noise for the volumetric clouds (`quality: 'ultra'`), generated once per page on the CPU, in a worker: the
- * library ships no texture and fetches none.
- *
- * - The shape noise (`CLOUD_SHAPE_NOISE_SIZE`³ texels): Perlin-Worley, billowy Perlin noise whose low values are carved
- *   by cells of Worley noise, so the clouds' lumps are rounded cauliflower heads rather than smooth blobs.
- * - The detail noise (`CLOUD_DETAIL_NOISE_SIZE`³ texels): Worley noise in three octaves, which erodes the clouds' edges
- *   into wisps.
- *
- * Both repeat seamlessly along each axis, so the shader tiles them over the globe at any scale.
+ * library ships no texture and fetches none. The shape noise (`CLOUD_SHAPE_NOISE_SIZE`³ texels) is Perlin-Worley, for
+ * rounded cauliflower heads; the detail noise (`CLOUD_DETAIL_NOISE_SIZE`³) is Worley in three octaves, eroding the
+ * edges into wisps. Both repeat seamlessly along each axis, so the shader tiles them over the globe at any scale.
  */
 /** The noise textures, one channel each, empty until `generateCloudNoise` fills them. */
 export interface CloudNoiseTextures {
@@ -150,7 +145,9 @@ const generateOnMainThread = async (shape: CloudNoiseVoxels, detail: CloudNoiseV
   for (const row of rows) {
     row()
     if (performance.now() - start > budgetMilliseconds) {
-      await new Promise(resolve => setTimeout(resolve, 0))
+      await new Promise(resolve => {
+        setTimeout(resolve, 0)
+      })
       start = performance.now()
     }
   }

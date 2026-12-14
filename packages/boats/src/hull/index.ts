@@ -10,6 +10,7 @@ export {
   bowFoamPatch,
   froudeNumber,
   geographicOffsetMeters,
+  type GeographicHeading,
   hullPressurePatch,
   offsetGeographic,
   patchWeightAt,
