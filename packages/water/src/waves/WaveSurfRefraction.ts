@@ -1,44 +1,20 @@
 import { ClampToEdgeWrapping, FloatType, LinearFilter, Vector2, Vector3, Vector4 } from 'three'
-import {
-  float,
-  Fn,
-  If,
-  instancedArray,
-  instanceIndex,
-  int,
-  ivec2,
-  Loop,
-  max,
-  min,
-  pow,
-  select,
-  smoothstep,
-  sqrt,
-  storageTexture,
-  tanh,
-  texture,
-  uniform,
-  vec2,
-  vec4,
-} from 'three/tsl'
+import { float, Fn, If, instancedArray, instanceIndex, max, min, select, smoothstep, texture, uniform, vec2, vec4 } from 'three/tsl'
 import { StorageTexture, type ComputeNode, type Node, type StorageBufferNode, type WebGPURenderer } from 'three/webgpu'
 
 import { ComputeCompilation } from './computeCompilation.js'
+import { createEdgeGhostKernel, createFinishKernels, nodeArithmetic, type SampleIndices, type SurfRefractionSolveNodes } from './surfRefractionKernels.js'
 import type { WaveDepthCache } from './WaveDepthCache.js'
 import type { WaveSurface } from './WaveSurface.js'
 import {
   dispersionWavenumber,
   SURF_REFRACTION_COARSENING,
-  SURF_REFRACTION_DEEP_SHARE,
   SURF_REFRACTION_ITERATIONS_PER_FRAME,
   SURF_REFRACTION_UNREACHED,
-  surfRefractionDirection,
-  surfRefractionEdgeWave,
   surfRefractionOpenEdges,
   surfRefractionIterations,
   surfRefractionShallowness,
   surfRefractionUpdate,
-  type SurfRefractionArithmetic,
   type SurfRefractionNeighbours,
 } from './surfRefraction.js'
 
@@ -72,23 +48,9 @@ export interface SurfRefractionSample {
 
 /**
  * The surf's refraction on the GPU (`surfRefraction.ts` has the maths): the eikonal of the swell's phase over the depth
- * cache's map, coarsened by `SURF_REFRACTION_COARSENING` (192 samples a side for the mesh's default 768 texels), solved
- * after each redraw of the cache in `surfRefractionIterations` dispatches of one iteration each over every sample, in
- * place (asynchronous Jacobi: a sample may read neighbours this dispatch already updated, which only speeds it up),
- * `SURF_REFRACTION_ITERATIONS_PER_FRAME` a frame. The solve reads the depth once, at its start, into its own square, so
- * the cache may scroll or redraw meanwhile (another solve then follows); the last solve stays in use until the next is
- * done, and its phase is anchored to the plane (the plane wave `k₀ d·x` with `x` the plane's own), so crests stay put as
- * the square moves. Then the way the waves run, and two passes that carry the phase a sample onto land (extrapolated
- * along its gradient), so the filtered field holds up to the shore at the map's full resolution.
- *
- * Beyond the edges the swell comes in over, the ghosts (`surfRefractionEdgeGhosts`, four one-thread dispatches walking
- * along the edges) carry the phase refracted along each edge, so a coast crossing one meets the swell as inside. The
- * published solve hands over to the fallback by height near its square's edge and crossfades from the one before over
- * `SURF_REFRACTION_TRANSITION_SECONDS` (`sample`'s `presence`); when the plane is laid again it moves along with it.
- *
- * Cost per solve on the default map: 1 + 4 + 384 + 3 dispatches over 36 864 samples (14.2 million sample iterations,
- * and 4 × 192 along the edges), over 12 frames; nothing between solves. One float RGBA texture of 192² (576 KiB) holds
- * the result.
+ * cache's map, coarsened by `SURF_REFRACTION_COARSENING`, solved after each redraw of the cache by asynchronous Jacobi
+ * iterations, `SURF_REFRACTION_ITERATIONS_PER_FRAME` a frame, the last solve in use until the next is done. The edge
+ * ghosts, the hand-over and the cost: docs/spike/SPIKE.md, "Surf refraction on the GPU".
  * @example
  * import { Water } from '@earthkit/water'
  *
@@ -134,6 +96,8 @@ export class WaveSurfRefraction {
   protected readonly ghosts: StorageBufferNode<'vec2'>
   /** `surfRefractionEdgeGhosts` per edge: one thread each, along it. */
   protected readonly edgeKernels: ComputeNode[]
+  /** What the edge and finishing kernels read and write, `indices` and `neighbours` called through this solver. */
+  protected readonly solveNodes: SurfRefractionSolveNodes
   /** Per sample, through a solve: `k h`, shallowness, 1 over water. */
   protected readonly statics: StorageBufferNode<'vec4'>
   /** Per sample, iterated in place: phase deviation, lit. */
@@ -197,6 +161,21 @@ export class WaveSurfRefraction {
     this.state = instancedArray(count, 'vec2')
     this.results = [instancedArray(count, 'vec4'), instancedArray(count, 'vec4')]
     this.ghosts = instancedArray(4 * samples, 'vec2')
+    this.solveNodes = {
+      samples,
+      field: this.field,
+      ghosts: this.ghosts,
+      statics: this.statics,
+      state: this.state,
+      results: this.results,
+      solvePlaneStep: this.solvePlaneStep,
+      solveDeepWavenumber: this.solveDeepWavenumber,
+      solveSampleMeters: this.solveSampleMeters,
+      solveDirection: this.solveDirection,
+      openEdges: this.openEdges,
+      indices: () => this.indices(),
+      neighbours: source => this.neighbours(source),
+    }
     this.prepare = this.createPrepare(groundAt)
     this.edgeKernels = [0, 1, 2, 3].map(side => this.createEdgeKernel(side))
     this.iterate = this.createIterate()
@@ -207,7 +186,7 @@ export class WaveSurfRefraction {
   }
 
   /** The sample's column and row (from the south-west), and a neighbour's index held inside the map. */
-  protected indices() {
+  protected indices(): SampleIndices {
     const { samples } = this
     const index = instanceIndex.toInt()
     const column = index.mod(samples)
@@ -268,69 +247,7 @@ export class WaveSurfRefraction {
    * walking along the edge from where the swell comes along it. Closed edges get nothing (unreached, unlit).
    */
   protected createEdgeKernel(side: number): ComputeNode {
-    const { samples } = this
-    const last = samples - 1
-    const sampleAt = (along: Node<'int'>) =>
-      (side === 0 ? along.mul(samples) : side === 1 ? along.mul(samples).add(last) : side === 2 ? along : along.add(last * samples)) as unknown as Node<'int'>
-    const inwardOffset = [1, -1, samples, -samples][side]!
-    const alongOffset = side < 2 ? samples : 1
-    const planeStepAlong = (side < 2 ? this.solvePlaneStep.y : this.solvePlaneStep.x) as unknown as Node<'float'>
-    const planeStepInward = [this.solvePlaneStep.x, this.solvePlaneStep.x.negate(), this.solvePlaneStep.y, this.solvePlaneStep.y.negate()][
-      side
-    ] as unknown as Node<'float'>
-    const open = [this.openEdges.x, this.openEdges.y, this.openEdges.z, this.openEdges.w][side]!
-    const unreached = vec2(SURF_REFRACTION_UNREACHED, 0)
-
-    return Fn(() => {
-      const forward = planeStepAlong.greaterThanEqual(0)
-      const line = float(0).toVar()
-      const blocked = float(0).toVar()
-      const first = float(1).toVar()
-      const deepStep = this.solveDeepWavenumber.mul(this.solveSampleMeters).mul(1 + SURF_REFRACTION_DEEP_SHARE)
-
-      Loop(samples, ({ i }: { i: Node<'int'> }) => {
-        const along = select(forward, i, int(last).sub(i)) as unknown as Node<'int'>
-        const at = sampleAt(along)
-        const ghost = this.ghosts.element(along.add(side * samples))
-        const here = this.statics.element(at)
-
-        If(open.lessThan(0.5), () => {
-          ghost.assign(unreached)
-        })
-          .ElseIf(here.z.lessThan(0.5), () => {
-            ghost.assign(unreached)
-            blocked.assign(1)
-          })
-          .Else(() => {
-            const step = here.x
-            const neighbourStep = (inside: Node<'bool'>, index: Node<'int'>) => {
-              const neighbour = this.statics.element(select(inside, index, at))
-
-              return select(inside.and(neighbour.z.greaterThan(0.5)), neighbour.x, step)
-            }
-            const before = neighbourStep(along.greaterThan(0) as never, at.sub(alongOffset) as never)
-            const after = neighbourStep(along.lessThan(last) as never, at.add(alongOffset) as never)
-            const inner = neighbourStep(float(1).greaterThan(0) as never, at.add(inwardOffset) as never)
-            const wave = surfRefractionEdgeWave(
-              step as unknown as Node<'float'>,
-              after.sub(before).mul(0.5) as unknown as Node<'float'>,
-              inner.sub(step) as unknown as Node<'float'>,
-              planeStepAlong,
-              planeStepInward,
-              nodeArithmetic,
-            )
-
-            If(step.lessThanEqual(deepStep), () => {
-              line.assign(0)
-              blocked.assign(0)
-            }).ElseIf(first.lessThan(0.5), () => {
-              line.addAssign(select(forward, float(1), float(-1)).mul(wave.along.sub(planeStepAlong)))
-            })
-            first.assign(0)
-            ghost.assign(select(blocked.greaterThan(0.5), unreached, vec2(line.sub(wave.inward.sub(planeStepInward)), 1)))
-          })
-      })
-    })().compute(1)
+    return createEdgeGhostKernel(this.solveNodes, side)
   }
 
   /** One iteration over every sample over water, in place (`surfRefractionUpdate`). */
@@ -365,66 +282,7 @@ export class WaveSurfRefraction {
    * `field` (what nothing reaches gets the plane wave, unlit).
    */
   protected createFinish(): ComputeNode[] {
-    const { index, column, row, west, east, south, north } = this.indices()
-    const { samples } = this
-    const count = samples * samples
-    const unreached = vec4(SURF_REFRACTION_UNREACHED, 0, 0, 0)
-    const direct = Fn(() => {
-      const here = this.state.element(index)
-      const reached = this.statics
-        .element(index)
-        .z.greaterThan(0.5)
-        .and(here.x.lessThan(SURF_REFRACTION_UNREACHED / 2))
-      const neighbours = this.neighbours(this.state)
-      const [x, y] = surfRefractionDirection(
-        here.x as unknown as Node<'float'>,
-        neighbours,
-        this.solvePlaneStep.x as unknown as Node<'float'>,
-        this.solvePlaneStep.y as unknown as Node<'float'>,
-        nodeArithmetic,
-      )
-
-      this.results[0]!.element(index).assign(select(reached, vec4(here.x, x, y, here.y), unreached))
-    })().compute(count)
-    const spread = (from: StorageBufferNode<'vec4'>, write: (value: Node<'vec4'>) => void) =>
-      Fn(() => {
-        const here = from.element(index)
-        const sum = vec4(0).toVar()
-        const found = float(0).toVar()
-        const gather = (inside: Node<'bool'>, at: Node<'int'>, offsetX: number, offsetY: number) => {
-          const value = from.element(at)
-
-          If(inside.and(value.x.lessThan(SURF_REFRACTION_UNREACHED / 2)), () => {
-            // The phase one sample on, along the wave: `k h` along its way, less the plane wave's own step.
-            const step = this.statics.element(at).x
-            const rise = value.y.mul(step).sub(this.solvePlaneStep.x).mul(offsetX).add(value.z.mul(step).sub(this.solvePlaneStep.y).mul(offsetY))
-
-            sum.addAssign(vec4(value.x.add(rise), value.y, value.z, value.w))
-            found.addAssign(1)
-          })
-        }
-
-        If(here.x.lessThan(SURF_REFRACTION_UNREACHED / 2), () => {
-          write(here as unknown as Node<'vec4'>)
-        }).Else(() => {
-          gather(column.greaterThan(0) as never, west as never, 1, 0)
-          gather(column.lessThan(samples - 1) as never, east as never, -1, 0)
-          gather(row.greaterThan(0) as never, south as never, 0, 1)
-          gather(row.lessThan(samples - 1) as never, north as never, 0, -1)
-          const mean = sum.div(max(found, 1))
-          const way = mean.yz.div(max(mean.yz.length(), 1e-6))
-
-          write(select(found.greaterThan(0), vec4(mean.x, way, mean.w), unreached) as unknown as Node<'vec4'>)
-        })
-      })().compute(count)
-    const first = spread(this.results[0]!, value => this.results[1]!.element(index).assign(value))
-    const last = spread(this.results[1]!, value => {
-      const known = value.x.lessThan(SURF_REFRACTION_UNREACHED / 2)
-
-      storageTexture(this.field, ivec2(column, row), select(known, value, vec4(0, this.solveDirection, 0))).toStack()
-    })
-
-    return [direct, first, last]
+    return createFinishKernels(this.solveNodes)
   }
 
   /**
@@ -623,20 +481,3 @@ export const SURF_REFRACTION_TRANSITION_SECONDS = 1.5
 const scratchPlane = new Vector2()
 const scratchEast = new Vector3()
 const scratchNorth = new Vector3()
-
-/** `SurfRefractionArithmetic` on float nodes. */
-const nodeArithmetic: SurfRefractionArithmetic<Node<'float'>, Node<'bool'>> = {
-  add: (value, other) => value.add(other) as unknown as Node<'float'>,
-  subtract: (value, other) => value.sub(other) as unknown as Node<'float'>,
-  multiply: (value, other) => value.mul(other) as unknown as Node<'float'>,
-  divide: (value, other) => value.div(other) as unknown as Node<'float'>,
-  minimum: (value, other) => value.min(other) as unknown as Node<'float'>,
-  maximum: (value, other) => value.max(other) as unknown as Node<'float'>,
-  absolute: value => value.abs() as unknown as Node<'float'>,
-  squareRoot: value => sqrt(value) as unknown as Node<'float'>,
-  power: (value, exponent) => pow(value, exponent) as unknown as Node<'float'>,
-  // Bounded by the callers at 10, where some GPUs' tanh would overflow.
-  hyperbolicTangent: value => tanh(value) as unknown as Node<'float'>,
-  atLeast: (value, other) => value.greaterThanEqual(other) as unknown as Node<'bool'>,
-  select: (condition, whenTrue, whenFalse) => select(condition, whenTrue, whenFalse) as unknown as Node<'float'>,
-}

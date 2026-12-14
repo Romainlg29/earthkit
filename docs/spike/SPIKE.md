@@ -1855,3 +1855,24 @@ The surface and foam textures carry mip chains, built after the transform by one
 the mean of the 2 × 2 above it, every cascade at once), with the square of the slopes in the foam texture's w: a
 fragment far away reads the slopes' mean and their mean square at the level of its footprint, and the difference is
 the slope variance inside the pixel (LEAN mapping, `slopeFiltering.ts`).
+
+### Surf refraction on the GPU (`water/src/waves/WaveSurfRefraction.ts`)
+
+The surf's refraction on the GPU (`surfRefraction.ts` has the maths): the eikonal of the swell's phase over the depth
+cache's map, coarsened by `SURF_REFRACTION_COARSENING` (192 samples a side for the mesh's default 768 texels), solved
+after each redraw of the cache in `surfRefractionIterations` dispatches of one iteration each over every sample, in
+place (asynchronous Jacobi: a sample may read neighbours this dispatch already updated, which only speeds it up),
+`SURF_REFRACTION_ITERATIONS_PER_FRAME` a frame. The solve reads the depth once, at its start, into its own square, so
+the cache may scroll or redraw meanwhile (another solve then follows); the last solve stays in use until the next is
+done, and its phase is anchored to the plane (the plane wave `k₀ d·x` with `x` the plane's own), so crests stay put as
+the square moves. Then the way the waves run, and two passes that carry the phase a sample onto land (extrapolated
+along its gradient), so the filtered field holds up to the shore at the map's full resolution.
+
+Beyond the edges the swell comes in over, the ghosts (`surfRefractionEdgeGhosts`, four one-thread dispatches walking
+along the edges) carry the phase refracted along each edge, so a coast crossing one meets the swell as inside. The
+published solve hands over to the fallback by height near its square's edge and crossfades from the one before over
+`SURF_REFRACTION_TRANSITION_SECONDS` (`sample`'s `presence`); when the plane is laid again it moves along with it.
+
+Cost per solve on the default map: 1 + 4 + 384 + 3 dispatches over 36 864 samples (14.2 million sample iterations,
+and 4 × 192 along the edges), over 12 frames; nothing between solves. One float RGBA texture of 192² (576 KiB) holds
+the result.

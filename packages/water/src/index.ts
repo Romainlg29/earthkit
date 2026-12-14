@@ -38,6 +38,7 @@ export {
   WAVE_PROBE_ITERATIONS,
   WAVE_PROBE_KEPT_READING_METERS,
   WaveProbe,
+  type WaveProbeConstructorOptions,
   type WaveProbeOptions,
   type WaveProbePoint,
   type WaveProbeSample,

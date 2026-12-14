@@ -863,7 +863,7 @@ export class Water implements StatefulPlugin<WaterSnapshot> {
    */
   createProbe(options?: WaveProbeOptions): WaveProbe {
     this.probePoolValue ??= new WaveProbePool(this.waveSurface, this.waveMesh)
-    const probe = new WaveProbe(this.waveSurface, this.waveMesh, options, disposed => this.probes.delete(disposed), this.probePoolValue)
+    const probe = new WaveProbe(this.waveSurface, this.waveMesh, { ...options, onDispose: disposed => this.probes.delete(disposed), pool: this.probePoolValue })
 
     this.probes.add(probe)
 

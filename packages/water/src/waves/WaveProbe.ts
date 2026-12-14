@@ -38,17 +38,24 @@ export interface WaveProbeOptions {
   capacity?: number
 }
 
+/** What `new WaveProbe` takes besides its surface and mesh: `WaveProbeOptions`, the buffers to share and a disposal callback. */
+export interface WaveProbeConstructorOptions extends WaveProbeOptions {
+  /** The buffers to share with other probes on the same sea (`Water` passes its own); without one, it makes its own. */
+  pool?: WaveProbePool
+  /** Called when it is disposed, with it. */
+  onDispose?: (probe: WaveProbe) => void
+}
+
+/** The pool's view of a probe, whose version the probe bumps. */
+interface ProbePoolMember extends WaveProbePoolMember {
+  version: number
+}
+
 /**
  * Samples the sea's surface at a few points, to float a boat on the waves: a compute pass reads the GPU's wave textures
- * exactly as the wave mesh does (the same ring, spacing and fades), so what it returns is what is drawn. The choppy waves
- * move the surface sideways too, so it first finds, by a fixed point, which point of the plane the waves moved over the
- * probe, then reads the height and slopes there.
- *
- * The readings come back asynchronously, one or two frames late (at most one is in flight); read `samples` each frame.
- * The probes of one `Water` share their buffers: one dispatch and one read-back a frame serve them all.
- * Without the GPU path (WebGL2) or while the mesh is hidden, the sea is drawn flat and the samples say so (sea level,
- * normal straight up) without a dispatch.
- *
+ * as the wave mesh does (first finding which point of the plane the choppy waves moved over the probe), so it returns what
+ * is drawn. Readings land one or two frames late; read `samples` each frame. The probes of one `Water` share one dispatch
+ * and read-back. Without the GPU path (WebGL2) or while the mesh is hidden, the samples are flat sea, without a dispatch.
  * Create it with `water.createProbe()`, which updates it every frame; `dispose` stops it.
  * @example
  * import { Water } from '@earthkit/water'
@@ -82,27 +89,15 @@ export class WaveProbe {
   protected readonly pool: WaveProbePool
   /** Whether it made `pool` itself (and frees it). */
   protected readonly ownsPool: boolean
-  /** What the pool calls: its slots' targets, readings and flat sea. */
-  protected readonly member: WaveProbePoolMember
+  /** What the pool calls: its slots' targets, readings and flat sea; its `version` is `pointsVersion`. */
+  protected readonly member: ProbePoolMember
   /** The first of its slots in the pool. */
   protected readonly offset: number
   protected computeNodeValue: ComputeNode
-  /** Bumped by `setPoints` and `dispose`: a reading started before is dropped. */
-  protected pointsVersion = 0
   protected disposed = false
   protected readonly onDispose: (probe: WaveProbe) => void
 
-  /**
-   * `pool`: the buffers to share with other probes on the same sea (`Water` passes its own); without one, it makes its
-   * own.
-   */
-  constructor(
-    surface: WaveSurface,
-    mesh: WaveMesh,
-    { capacity = WAVE_PROBE_CAPACITY }: WaveProbeOptions = {},
-    onDispose: (probe: WaveProbe) => void = () => {},
-    pool?: WaveProbePool,
-  ) {
+  constructor(surface: WaveSurface, mesh: WaveMesh, { capacity = WAVE_PROBE_CAPACITY, pool, onDispose = () => {} }: WaveProbeConstructorOptions = {}) {
     if (!Number.isInteger(capacity) || capacity < 1 || capacity > 4096) {
       throw new Error(`WaveProbe: capacity must be a whole number from 1 to 4096, got ${capacity}.`)
     }
@@ -113,14 +108,8 @@ export class WaveProbe {
     this.onDispose = onDispose
     this.ownsPool = pool === undefined
     this.pool = pool ?? new WaveProbePool(surface, mesh)
-    // The member's getters are accessors, which an arrow function cannot be
-    // oxlint-disable-next-line typescript/no-this-alias
-    const probe = this
-
     this.member = {
-      get version() {
-        return probe.pointsVersion
-      },
+      version: 0,
       writeTargets: (targets, offset) => this.writeTargets(targets, offset),
       read: (readings, offset) => this.read(readings, offset),
       setFlat: () => {
@@ -194,7 +183,7 @@ export class WaveProbe {
    * Dispatches a reading and starts reading it back, unless one is still in flight. `Water` updates its probes' shared
    * buffers once a frame instead; called on one of them, it updates them all, as `Water` would.
    */
-  update(renderer: WebGPURenderer | undefined): void {
+  update(renderer?: WebGPURenderer): void {
     if (this.disposed) return
 
     this.pool.update(renderer)
@@ -237,6 +226,15 @@ export class WaveProbe {
       sample.heightMeters = seaLevel + height
       sample.ready = true
     })
+  }
+
+  /** Bumped by `setPoints` and `dispose`: a reading started before is dropped. */
+  protected get pointsVersion(): number {
+    return this.member.version
+  }
+
+  protected set pointsVersion(version: number) {
+    this.member.version = version
   }
 
   /** The probe's compute node, shared with the other probes of its pool: for GPU timings. */
