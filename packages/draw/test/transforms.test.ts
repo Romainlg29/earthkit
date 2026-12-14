@@ -168,7 +168,7 @@ describe('stretching and lifting, stretching a box', () => {
     const box = rectangle()
     const frame = transformFrame(box)
     const right = frame.sideHandles.find(side => side.axis === 'across' && side.sideMeters > 0)!
-    const stretched = stretchFeature(box, frame, 'across', right.fixedMeters, 1.5)
+    const stretched = stretchFeature(box, frame, 'across', { fixedMeters: right.fixedMeters, factor: 1.5 })
 
     expectBox(stretched)
     expect(altitudes(stretched)).toEqual(altitudes(box))
@@ -187,15 +187,15 @@ describe('stretching and lifting, stretching a box', () => {
     const turned = { ...createRectangle(CENTER, 1000, 2000, { rotationDegrees: 30 }), id: 't' } as DrawFeature
     const turnedFrame = transformFrame(turned)
 
-    expect(measure(stretchFeature(turned, turnedFrame, 'along', -1000, 0.5))).toMatchObject({
+    expect(measure(stretchFeature(turned, turnedFrame, 'along', { fixedMeters: -1000, factor: 0.5 }))).toMatchObject({
       widthMeters: expect.closeTo(1000, 1) as unknown,
       lengthMeters: expect.closeTo(1000, 1) as unknown,
       rotationDegrees: expect.closeTo(30, 1) as unknown,
     })
     const point: DrawFeature = { type: 'Feature', id: 'p', properties: {}, geometry: { type: 'Point', coordinates: CENTER } }
 
-    expect(stretchFeature(point, frame, 'across', 0, 2)).toBe(point)
-    expect(() => stretchFeature(box, frame, 'across', 0, -1)).toThrow(/positive number/)
+    expect(stretchFeature(point, frame, 'across', { fixedMeters: 0, factor: 2 })).toBe(point)
+    expect(() => stretchFeature(box, frame, 'across', { fixedMeters: 0, factor: -1 })).toThrow(/positive number/)
   })
 })
 

@@ -120,7 +120,7 @@ export class PluginInstallation implements PluginContext {
     promise.then(settle, settle)
   }
 
-  addEventListener<T extends EarthEventType>(type: T, listener: (event: EarthEventMap[T] & { type: T; target: Earth }) => void): void {
+  addEventListener<Type extends EarthEventType>(type: Type, listener: (event: EarthEventMap[Type] & { type: Type; target: Earth }) => void): void {
     this.requireActive('addEventListener')
     const typed = listener as unknown as Parameters<Earth['addEventListener']>[1]
 
@@ -334,12 +334,12 @@ export class PluginManager {
   }
 
   has(nameOrPlugin: string | EarthPlugin): boolean {
-    return this.find(nameOrPlugin) !== undefined
+    return this.findInstallation(nameOrPlugin) !== undefined
   }
 
   /** The installed plugin with this name, or undefined. */
-  get<T extends EarthPlugin = EarthPlugin>(name: string): T | undefined {
-    return this.installations.get(name)?.plugin as T | undefined
+  get<Plugin extends EarthPlugin = EarthPlugin>(name: string): Plugin | undefined {
+    return this.installations.get(name)?.plugin as Plugin | undefined
   }
 
   /** Installed plugins, in install order. */
@@ -418,7 +418,7 @@ export class PluginManager {
 
   /** Removes a plugin (or the plugin with this name). Does nothing if it is not installed. */
   remove(nameOrPlugin: string | EarthPlugin): void {
-    const installation = this.find(nameOrPlugin)
+    const installation = this.findInstallation(nameOrPlugin)
 
     if (installation === undefined) return
 
@@ -447,14 +447,10 @@ export class PluginManager {
   }
 
   inspect(): Record<string, PluginInspection> {
-    const result: Record<string, PluginInspection> = {}
-
-    for (const [name, installation] of this.installations) result[name] = installation.inspect()
-
-    return result
+    return Object.fromEntries([...this.installations].map(([name, installation]) => [name, installation.inspect()]))
   }
 
-  protected find(nameOrPlugin: string | EarthPlugin): PluginInstallation | undefined {
+  protected findInstallation(nameOrPlugin: string | EarthPlugin): PluginInstallation | undefined {
     if (typeof nameOrPlugin === 'string') return this.installations.get(nameOrPlugin)
 
     const installation = this.installations.get(nameOrPlugin.name)

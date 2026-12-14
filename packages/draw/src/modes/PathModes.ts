@@ -21,6 +21,12 @@ export interface PlacementModeOptions {
   heightMeters?: number
 }
 
+/** What the point and path modes do on entering: the crosshair, and double taps that place rather than zoom. */
+const enterPlacement = (context: DrawModeContext): void => {
+  context.setCursor('crosshair')
+  context.holdDoubleClickZoom()
+}
+
 /**
  * Places a point at each tap.
  *
@@ -41,8 +47,7 @@ export class PointMode extends DrawMode {
 
   override enter(context: DrawModeContext): void {
     super.enter(context)
-    context.setCursor('crosshair')
-    context.holdDoubleClickZoom()
+    enterPlacement(context)
   }
 
   override click(event: DrawPointerEvent): void {
@@ -98,8 +103,7 @@ export abstract class PathMode extends DrawMode {
 
   override enter(context: DrawModeContext): void {
     super.enter(context)
-    context.setCursor('crosshair')
-    context.holdDoubleClickZoom()
+    enterPlacement(context)
   }
 
   /** The properties of a finished feature: a copy of the mode's. */

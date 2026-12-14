@@ -7,13 +7,10 @@ import { addListener, notifyListeners } from './listeners.js'
 
 /**
  * Where a render pass runs in `EarthRenderPipeline`:
- *
- * - `scene`: on the scene's colour, before the atmosphere. What it adds is hazed and lit like the ground
- *   (screen-space outlines, effects that belong to the scene).
- * - `radiance`: on the colour after aerial perspective and the sky, linear HDR (bloom, volumes composited
- *   with `createAerialPerspectiveAlongRay`). Without an atmosphere it receives the scene colour.
- * - `display`: on the tone-mapped, display-referred colour (grading, vignette). The built-in FXAA runs last
- *   here.
+ * - `scene`: on the scene's colour, before the atmosphere, so what it adds is hazed and lit like the ground (outlines).
+ * - `radiance`: on the colour after aerial perspective and the sky, linear HDR (bloom, volumes composited with
+ *   `createAerialPerspectiveAlongRay`). Without an atmosphere it receives the scene colour.
+ * - `display`: on the tone-mapped, display-referred colour (grading, vignette). The built-in FXAA runs last here.
  */
 export type RenderPassStage = 'scene' | 'radiance' | 'display'
 
@@ -142,8 +139,8 @@ const validateRenderPass = (definition: RenderPassDefinition): void => {
  * Sorts passes by `order`, then registration sequence (stages filter the result).
  * @internal
  */
-export const sortRenderPasses = <T extends RegisteredRenderPass>(passes: Iterable<T>): T[] => {
-  return [...passes].sort((a, b) => a.order - b.order || a.sequence - b.sequence)
+export const sortRenderPasses = <Pass extends RegisteredRenderPass>(passes: Iterable<Pass>): Pass[] => {
+  return [...passes].sort((left, right) => left.order - right.order || left.sequence - right.sequence)
 }
 
 /**

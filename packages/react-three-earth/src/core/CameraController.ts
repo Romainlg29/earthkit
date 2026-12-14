@@ -4,18 +4,11 @@ import type { TwoFingerFrame } from './TouchGestures.js'
 
 /**
  * What moves the camera from pointer input in one view: `EarthViewControls` drives one on the globe and one on the flat
- * map, turning it on for the view shown and off while the view morphs. `GlobeController` and `FlatMapController` are
- * the defaults; an app passes its own (`new EarthViewControls(earth, { globe: controller })`) for first-person, drone or
- * game cameras.
- *
- * Touch with two fingers, the keyboard, box zoom, cooperative gestures and the map's accessibility stay with
- * `EarthViewControls`, which also ends camera animations and follows on user input. A controller implements the
- * required members and leaves out the optional ones it has no use for: a controller without `applyTwoFingerGesture`
- * gets every touch as it is (no second finger is hidden from it), and one without `panning` never ends a camera follow
- * by dragging. Turn the keyboard off (`controls.keyboard.enabled = false`) when it should not move the camera.
- *
- * With `applyTwoFingerGesture`, the touch gestures hide the second finger from the controller: when it lands, the
- * controller receives a `pointerup` for the first finger, and when one finger is left, a `pointerdown` where it is.
+ * map, on for the view shown and off while it morphs. `GlobeController` and `FlatMapController` are the defaults; pass
+ * your own for first-person, drone or game cameras. Two-finger touch, the keyboard, box zoom and accessibility stay with
+ * `EarthViewControls`. Optional members can be left out: without `applyTwoFingerGesture` the controller gets every touch
+ * (with it, the second finger is hidden: a `pointerup` when it lands, a `pointerdown` when one finger is left), and
+ * without `panning` a drag never ends a camera follow. See the map-controls skill.
  */
 export interface CameraController {
   /**

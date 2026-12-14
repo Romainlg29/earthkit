@@ -222,7 +222,7 @@ const getColorNode = (layerCount: number, baseColorNode: Node | null): Node => {
     const result = vec4((baseColorNode ?? materialColor) as Node<'vec4'>).toVar()
     // The pixel's place on the canvas (0 to 1 from the top left) from its clip position, not three's `screenUV`: that
     // one's size uniform takes a place in the shared render uniforms that differs from build to build (r187), so a tile's
-    // shader would not match the one the terrain compiled ahead of time (`Terrain.warmUpShadings`), and compile in its frame.
+    // shader would not match the one the terrain compiled ahead of time (`TerrainShadingWarmUps.start`), and compile in its frame.
     const clipPosition = varying(modelViewProjection) as unknown as Node<'vec4'>
     const ndc = clipPosition.xy.div(clipPosition.w)
     const canvasUV = vec2(ndc.x.mul(0.5).add(0.5), ndc.y.mul(-0.5).add(0.5)) as unknown as Node<'vec2'>

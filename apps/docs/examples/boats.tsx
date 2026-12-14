@@ -71,6 +71,68 @@ const Hull = ({
   )
 }
 
+/** The Solent's relief: elevation tiles for the terrain, satellite imagery draped over it. */
+const SolentRelief = () => (
+  <>
+    <Terrain>
+      {/* Heights at or below sea level are the water mask the sea shades; Terrarium needs them flattened */}
+      <RasterDemSource
+        url="https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"
+        encoding="terrarium"
+        maximumZoom={15}
+        flattenBelowSeaLevel
+        // Terrarium holds the seafloor only to zoom 10 near coasts: closer tiles keep it, for the depth below
+        seafloorMaximumZoom={10}
+        attribution='Elevation: <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Mapzen Terrain Tiles</a>'
+      />
+    </Terrain>
+    <Imagery>
+      <RasterTileSource
+        url="https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg"
+        levels={15}
+        attribution='<a href="https://s2maps.eu">Sentinel-2 cloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2020)'
+      />
+    </Imagery>
+  </>
+)
+
+/** The motorboat, 11 m long and light: past Froude 0.5 it starts to plane and its wake narrows. */
+const Motorboat = ({ speed }: { speed: number }) => (
+  <Boat
+    lengthMeters={11}
+    beamMeters={3.6}
+    draftMeters={0.5}
+    blockCoefficient={0.4}
+    // Heading east, turning to starboard: north of the centre
+    {...offset(0, MOTORBOAT_RADIUS_METERS)}
+    headingDegrees={90}
+    speedMetersPerSecond={speed}
+    rateOfTurnDegreesPerSecond={rateOfTurn(speed, MOTORBOAT_RADIUS_METERS)}
+  >
+    <BoatWake />
+    <BoatSpray />
+    <Hull lengthMeters={11} beamMeters={3.6} depthMeters={1.2} paint={motorboatPaint} />
+  </Boat>
+)
+
+/** The trawler is slow and deep: the classic 19.5° Kelvin wedge, no breaking bow. */
+const Trawler = () => (
+  <Boat
+    lengthMeters={22}
+    beamMeters={6.5}
+    draftMeters={2.2}
+    // Heading east, turning to port: south of the centre
+    {...offset(0, -TRAWLER_RADIUS_METERS)}
+    headingDegrees={90}
+    speedMetersPerSecond={TRAWLER_SPEED}
+    rateOfTurnDegreesPerSecond={-rateOfTurn(TRAWLER_SPEED, TRAWLER_RADIUS_METERS)}
+  >
+    <BoatWake />
+    <BoatSpray />
+    <Hull lengthMeters={22} beamMeters={6.5} depthMeters={2.4} paint={trawlerPaint} />
+  </Boat>
+)
+
 /**
  * A motorboat and a trawler on the Solent. Each floats on the waves and presses the water with its weight, so its Kelvin
  * wake comes out of the sea's own physics; fast enough, its bow breaks and throws spray. Wakes need WebGPU.
@@ -83,25 +145,7 @@ export default function Boats() {
     <EarthProvider initialView={{ center: [LONGITUDE, LATITUDE, 0], distanceMeters: 350, headingDegrees: 20, pitchDegrees: -55 }}>
       <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
         <Earth>
-          <Terrain>
-            {/* Heights at or below sea level are the water mask the sea shades; Terrarium needs them flattened */}
-            <RasterDemSource
-              url="https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"
-              encoding="terrarium"
-              maximumZoom={15}
-              flattenBelowSeaLevel
-              // Terrarium holds the seafloor only to zoom 10 near coasts: closer tiles keep it, for the depth below
-              seafloorMaximumZoom={10}
-              attribution='Elevation: <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Mapzen Terrain Tiles</a>'
-            />
-          </Terrain>
-          <Imagery>
-            <RasterTileSource
-              url="https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg"
-              levels={15}
-              attribution='<a href="https://s2maps.eu">Sentinel-2 cloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2020)'
-            />
-          </Imagery>
+          <SolentRelief />
           <RenderPipeline>
             <Atmosphere />
           </RenderPipeline>
@@ -110,37 +154,8 @@ export default function Boats() {
             <WaterWaves />
             <WaterWaveMesh />
             <WaterSeafloor source="elevation" />
-            {/* The motorboat is 11 m long and light: past Froude 0.5 it starts to plane and its wake narrows */}
-            <Boat
-              lengthMeters={11}
-              beamMeters={3.6}
-              draftMeters={0.5}
-              blockCoefficient={0.4}
-              // Heading east, turning to starboard: north of the centre
-              {...offset(0, MOTORBOAT_RADIUS_METERS)}
-              headingDegrees={90}
-              speedMetersPerSecond={speed}
-              rateOfTurnDegreesPerSecond={rateOfTurn(speed, MOTORBOAT_RADIUS_METERS)}
-            >
-              <BoatWake />
-              <BoatSpray />
-              <Hull lengthMeters={11} beamMeters={3.6} depthMeters={1.2} paint={motorboatPaint} />
-            </Boat>
-            {/* The trawler is slow and deep: the classic 19.5° Kelvin wedge, no breaking bow */}
-            <Boat
-              lengthMeters={22}
-              beamMeters={6.5}
-              draftMeters={2.2}
-              // Heading east, turning to port: south of the centre
-              {...offset(0, -TRAWLER_RADIUS_METERS)}
-              headingDegrees={90}
-              speedMetersPerSecond={TRAWLER_SPEED}
-              rateOfTurnDegreesPerSecond={-rateOfTurn(TRAWLER_SPEED, TRAWLER_RADIUS_METERS)}
-            >
-              <BoatWake />
-              <BoatSpray />
-              <Hull lengthMeters={22} beamMeters={6.5} depthMeters={2.4} paint={trawlerPaint} />
-            </Boat>
+            <Motorboat speed={speed} />
+            <Trawler />
           </Water>
           <EarthControls />
           <Controls className="example-panel">

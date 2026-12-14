@@ -1,0 +1,122 @@
+// Line and polygon geometry the shape builder strokes and fills: dashes, subdivisions, normals, distances.
+import type { Point } from './ShapeBuilder.js'
+
+/** Writes a polygon's rings (those of 3 points or more) as earcut reads them: flat coordinates, hole starts. */
+export const flattenPolygon = (polygon: readonly (readonly Point[])[], coordinates: number[], holes: number[]): void => {
+  for (const ring of polygon) {
+    if (ring.length < 3) continue
+
+    if (coordinates.length > 0) holes.push(coordinates.length / 2)
+
+    for (const point of ring) coordinates.push(point.x, point.y)
+  }
+}
+
+/** Inserts points so that no segment is longer than `step` (a gradient is sampled at every point). */
+export const subdivideLine = (line: readonly Point[], step: number): Point[] => {
+  if (!(step > 0)) return line.slice()
+
+  const result: Point[] = [line[0]!]
+
+  for (let index = 1; index < line.length; index++) {
+    const from = line[index - 1]!
+    const to = line[index]!
+    const pieces = Math.min(1024, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / step))
+
+    for (let piece = 1; piece < pieces; piece++) result.push({ x: from.x + ((to.x - from.x) * piece) / pieces, y: from.y + ((to.y - from.y) * piece) / pieces })
+
+    result.push(to)
+  }
+
+  return result
+}
+
+export const cumulativeDistances = (line: readonly Point[]): number[] => {
+  const distances = [0]
+
+  for (let index = 1; index < line.length; index++) {
+    distances.push(distances[index - 1]! + Math.hypot(line[index]!.x - line[index - 1]!.x, line[index]!.y - line[index - 1]!.y))
+  }
+
+  return distances
+}
+
+/** Unit normals (to the right in y-down tile space) of each segment. */
+export const segmentNormals = (line: readonly Point[]): Point[] => {
+  const normals: Point[] = []
+
+  for (let index = 0; index < line.length - 1; index++) normals.push(segmentNormal(line[index]!, line[index + 1]!))
+
+  return normals
+}
+
+const segmentNormal = (from: Point, to: Point): Point => {
+  const dx = to.x - from.x
+  const dy = to.y - from.y
+  const length = Math.hypot(dx, dy)
+
+  return { x: -dy / length, y: dx / length }
+}
+
+export const removeDuplicatePoints = (points: readonly Point[]): Point[] => {
+  const result: Point[] = []
+
+  for (const point of points) {
+    const last = result.at(-1)
+
+    if (last === undefined || last.x !== point.x || last.y !== point.y) result.push(point)
+  }
+
+  return result
+}
+
+/** Where `splitIntoDashes` is along the pattern, and the dash it is drawing. */
+interface DashWalk {
+  readonly pattern: readonly number[]
+  readonly dashes: Point[][]
+  patternIndex: number
+  /** Length left of the current dash or gap. */
+  remaining: number
+  on: boolean
+  current: Point[]
+}
+
+/** Splits a polyline into its dashes. `pattern` alternates dash and gap lengths, in tile units. */
+export const splitIntoDashes = (line: readonly Point[], pattern: readonly number[]): Point[][] => {
+  const total = pattern.reduce((sum, length) => sum + length, 0)
+
+  if (!(total > 0)) return [line.slice()]
+
+  const walk: DashWalk = { pattern, dashes: [], patternIndex: 0, remaining: pattern[0]!, on: true, current: [line[0]!] }
+
+  for (let index = 0; index < line.length - 1; index++) walkSegment(walk, line[index]!, line[index + 1]!)
+
+  if (walk.on && walk.current.length >= 2) walk.dashes.push(walk.current)
+
+  return walk.dashes
+}
+
+const walkSegment = (walk: DashWalk, from: Point, to: Point): void => {
+  const length = Math.hypot(to.x - from.x, to.y - from.y)
+  let travelled = 0
+
+  while (length - travelled > walk.remaining) {
+    travelled += walk.remaining
+    const share = travelled / length
+    const point = { x: from.x + (to.x - from.x) * share, y: from.y + (to.y - from.y) * share }
+
+    if (walk.on) {
+      walk.current.push(point)
+      if (walk.current.length >= 2) walk.dashes.push(walk.current)
+    }
+
+    walk.current = [point]
+    walk.on = !walk.on
+    walk.patternIndex = (walk.patternIndex + 1) % walk.pattern.length
+    walk.remaining = walk.pattern[walk.patternIndex]!
+  }
+
+  walk.remaining -= length - travelled
+  if (walk.on) walk.current.push(to)
+  else walk.current = [to]
+}

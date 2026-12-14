@@ -34,6 +34,7 @@ const right = new Vector3()
 const cameraUp = new Vector3()
 const backward = new Vector3()
 const basis = new Matrix4()
+const viewPlacement: CameraPlacement = { target, east, north, up, headingRadians: 0, pitchRadians: 0, distanceMeters: 0 }
 
 /**
  * Places a camera looking at a point on Earth, in ECEF meters.
@@ -58,14 +59,31 @@ export const setCameraView = (
 
   WGS84_ELLIPSOID.getCartographicToPosition(latitude, longitude, heightMeters, target)
   WGS84_ELLIPSOID.getEastNorthUpAxes(latitude, longitude, east, north, up)
-  placeCameraAround(camera, target, east, north, up, heading, pitch, distanceMeters)
+  viewPlacement.headingRadians = heading
+  viewPlacement.pitchRadians = pitch
+  viewPlacement.distanceMeters = distanceMeters
+  placeCameraAround(camera, viewPlacement)
 }
 
 /**
- * Places a camera `distanceMeters` from `target`, facing it from `headingRadians` (clockwise from `north`)
- * and `pitchRadians` (below the horizon, negative looks down), in the frame `east`, `north`, `up` (unit,
- * orthogonal). Unlike `lookAt`, it stays well defined looking straight down: screen-up then points along
- * the heading. Sets `camera.up` to `up`.
+ * Where `placeCameraAround` puts a camera: `distanceMeters` from `target`, facing it from `headingRadians` (clockwise
+ * from `north`) and `pitchRadians` (below the horizon, negative looks down), in the frame `east`, `north`, `up` (unit,
+ * orthogonal). Keep one per call site and change its fields, so a per-frame placement allocates nothing.
+ */
+export interface CameraPlacement {
+  target: Vector3
+  east: Vector3
+  north: Vector3
+  up: Vector3
+  headingRadians: number
+  pitchRadians: number
+  distanceMeters: number
+}
+
+/**
+ * Places a camera as `placement` says: `distanceMeters` from `target`, facing it from a heading and a pitch in the frame
+ * `east`, `north`, `up`. Unlike `lookAt`, it stays well defined looking straight down: screen-up then points along the
+ * heading. Sets `camera.up` to `up`.
  *
  * @example
  * ```ts
@@ -75,19 +93,19 @@ export const setCameraView = (
  * const camera = new PerspectiveCamera()
  * const target = toCartesian([0, 0])
  * // At the equator and the prime meridian, east is +y, north is +z and up is +x in ECEF
- * placeCameraAround(camera, target, new Vector3(0, 1, 0), new Vector3(0, 0, 1), new Vector3(1, 0, 0), 0, -Math.PI / 4, 10000)
+ * placeCameraAround(camera, {
+ *   target,
+ *   east: new Vector3(0, 1, 0),
+ *   north: new Vector3(0, 0, 1),
+ *   up: new Vector3(1, 0, 0),
+ *   headingRadians: 0,
+ *   pitchRadians: -Math.PI / 4,
+ *   distanceMeters: 10000,
+ * })
  * ```
  */
-export const placeCameraAround = (
-  camera: Camera,
-  target: Vector3,
-  east: Vector3,
-  north: Vector3,
-  up: Vector3,
-  headingRadians: number,
-  pitchRadians: number,
-  distanceMeters: number,
-): void => {
+export const placeCameraAround = (camera: Camera, placement: Readonly<CameraPlacement>): void => {
+  const { target, east, north, up, headingRadians, pitchRadians, distanceMeters } = placement
   // The heading on the ground, then tipped down by the pitch.
   const horizontal = right.copy(north).multiplyScalar(Math.cos(headingRadians)).addScaledVector(east, Math.sin(headingRadians))
 

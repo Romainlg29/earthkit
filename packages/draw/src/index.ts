@@ -23,6 +23,6 @@ export { createFeatureId, FeatureStore, validateFeature, type FeatureStoreChange
 export { DEFAULT_DRAW_STYLE, DEFAULT_SELECTED_STYLE, resolveStyle } from './style.js'
 export { DrapedFeatures } from './render/DrapedFeatures.js'
 export { HeightSampler, LiveOverlay, type OverlayContent, type OverlayHandle, type OverlayLine, type OverlayPolygon } from './render/LiveOverlay.js'
-export { ShapeBatch } from './render/ShapeBatch.js'
-export { buildSolidGeometry, isSolidFeature, refineTriangles, SolidFeatures, type SolidGeometry } from './render/SolidFeatures.js'
+export { ShapeBatch, type ShapePoint } from './render/ShapeBatch.js'
+export { buildSolidGeometry, isSolidFeature, refineTriangles, type RefinableMesh, SolidFeatures, type SolidGeometry } from './render/SolidFeatures.js'
 export type { DrawFeature, DrawGeometry, DrawPointerEvent, DrawStyle, DrawStyleInput, DrawStyleState, GroundHeight, LongitudeLatitude } from './types.js'

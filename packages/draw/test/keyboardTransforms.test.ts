@@ -152,7 +152,7 @@ describe('right-click cancel in a Draw', () => {
       onSecondaryRelease(event: unknown): void
       onContextMenu(event: unknown): void
     }
-    const draw = new Draw({ keyboard: true }) as unknown as Handlers
+    const draw = (new Draw({ keyboard: true }) as unknown as { input: Handlers }).input
     const event = (button = 2) => ({ button, stopPropagation: vi.fn(), preventDefault: vi.fn() })
     const swallow = () => {
       draw.swallowContextMenu = true

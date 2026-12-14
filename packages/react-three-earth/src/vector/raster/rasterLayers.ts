@@ -97,14 +97,14 @@ const premultiplied = (color: Color | undefined): [number, number, number, numbe
 }
 
 /** The value at `index`, or the last one when the list is shorter (MapLibre pads shorter illumination lists). */
-const padded = <T>(values: readonly T[], index: number, fallback: T): T => {
+const padded = <Value>(values: readonly Value[], index: number, fallback: Value): Value => {
   return values[Math.min(index, values.length - 1)] ?? fallback
 }
 
 const raster: RasterLayerTypeHandler = {
   sourceType: 'raster',
   evaluatePaint(layer, zoom): RasterPaint | null {
-    const opacity = layer.evaluate<number>('paint', 'raster-opacity', zoom)
+    const opacity = layer.evaluate<number>('paint', 'raster-opacity', { zoom })
 
     if (opacity <= 0) return null
 
@@ -112,12 +112,12 @@ const raster: RasterLayerTypeHandler = {
 
     return {
       opacity,
-      spinWeights: spinWeights(layer.evaluate<number>('paint', 'raster-hue-rotate', zoom)),
-      brightnessMinimum: layer.evaluate<number>('paint', 'raster-brightness-min', zoom),
-      brightnessMaximum: layer.evaluate<number>('paint', 'raster-brightness-max', zoom),
-      saturationFactor: saturationFactor(layer.evaluate<number>('paint', 'raster-saturation', zoom)),
-      contrastFactor: contrastFactor(layer.evaluate<number>('paint', 'raster-contrast', zoom)),
-      nearest: layer.evaluate<string>('paint', resampling, zoom) === 'nearest',
+      spinWeights: spinWeights(layer.evaluate<number>('paint', 'raster-hue-rotate', { zoom })),
+      brightnessMinimum: layer.evaluate<number>('paint', 'raster-brightness-min', { zoom }),
+      brightnessMaximum: layer.evaluate<number>('paint', 'raster-brightness-max', { zoom }),
+      saturationFactor: saturationFactor(layer.evaluate<number>('paint', 'raster-saturation', { zoom })),
+      contrastFactor: contrastFactor(layer.evaluate<number>('paint', 'raster-contrast', { zoom })),
+      nearest: layer.evaluate<string>('paint', resampling, { zoom }) === 'nearest',
     }
   },
 }
@@ -125,29 +125,29 @@ const raster: RasterLayerTypeHandler = {
 const hillshade: RasterLayerTypeHandler = {
   sourceType: 'raster-dem',
   evaluatePaint(layer, zoom): HillshadePaint | null {
-    const exaggeration = layer.evaluate<number>('paint', 'hillshade-exaggeration', zoom)
-    const directions = layer.evaluate<{ values: number[] }>('paint', 'hillshade-illumination-direction', zoom).values
-    const altitudes = layer.evaluate<{ values: number[] }>('paint', 'hillshade-illumination-altitude', zoom).values
-    const shadows = layer.evaluate<{ values: Color[] }>('paint', 'hillshade-shadow-color', zoom).values
-    const highlights = layer.evaluate<{ values: Color[] }>('paint', 'hillshade-highlight-color', zoom).values
-    const method = HILLSHADE_METHODS.indexOf(layer.evaluate<HillshadeMethod>('paint', 'hillshade-method', zoom))
+    const exaggeration = layer.evaluate<number>('paint', 'hillshade-exaggeration', { zoom })
+    const directions = layer.evaluate<{ values: number[] }>('paint', 'hillshade-illumination-direction', { zoom }).values
+    const altitudes = layer.evaluate<{ values: number[] }>('paint', 'hillshade-illumination-altitude', { zoom }).values
+    const shadows = layer.evaluate<{ values: Color[] }>('paint', 'hillshade-shadow-color', { zoom }).values
+    const highlights = layer.evaluate<{ values: Color[] }>('paint', 'hillshade-highlight-color', { zoom }).values
+    const method = HILLSHADE_METHODS.indexOf(layer.evaluate<HillshadeMethod>('paint', 'hillshade-method', { zoom }))
     // Only `multidirectional` reads more than the first light.
     const count =
       method === HILLSHADE_METHODS.indexOf('multidirectional')
         ? Math.min(Math.max(directions.length, altitudes.length, shadows.length, highlights.length, 1), MAXIMUM_HILLSHADE_LIGHTS)
         : 1
-    const lights = Array.from({ length: count }, (_, index) => index)
+    const lights = Array.from({ length: count }, (_value, index) => index)
 
     return {
       method: Math.max(method, 0),
       exaggeration,
-      accentColor: premultiplied(layer.evaluate<Color>('paint', 'hillshade-accent-color', zoom)),
+      accentColor: premultiplied(layer.evaluate<Color>('paint', 'hillshade-accent-color', { zoom })),
       directionsRadians: lights.map(index => (padded(directions, index, 335) * Math.PI) / 180),
       altitudesRadians: lights.map(index => (padded(altitudes, index, 45) * Math.PI) / 180),
       shadowColors: lights.map(index => premultiplied(padded(shadows, index, undefined as Color | undefined))),
       highlightColors: lights.map(index => premultiplied(padded(highlights, index, undefined as Color | undefined))),
       slopeScale: hillshadeSlopeScale(zoom),
-      nearest: layer.evaluate<string>('paint', 'resampling', zoom) === 'nearest',
+      nearest: layer.evaluate<string>('paint', 'resampling', { zoom }) === 'nearest',
     }
   },
 }
@@ -155,7 +155,7 @@ const hillshade: RasterLayerTypeHandler = {
 const colorRelief: RasterLayerTypeHandler = {
   sourceType: 'raster-dem',
   evaluatePaint(layer, zoom): ColorReliefPaint | null {
-    const opacity = layer.evaluate<number>('paint', 'color-relief-opacity', zoom)
+    const opacity = layer.evaluate<number>('paint', 'color-relief-opacity', { zoom })
 
     if (opacity <= 0 || !layer.has('paint', 'color-relief-color')) return null
 
@@ -163,7 +163,7 @@ const colorRelief: RasterLayerTypeHandler = {
 
     if (ramp.elevations.length === 0) return null
 
-    return { opacity, nearest: layer.evaluate<string>('paint', 'resampling', zoom) === 'nearest', ...ramp }
+    return { opacity, nearest: layer.evaluate<string>('paint', 'resampling', { zoom }) === 'nearest', ...ramp }
   },
 }
 
@@ -206,7 +206,7 @@ export const colorReliefRamp = (layer: CompiledStyleLayer): { elevations: number
 
   if (stepped) {
     // A step holds its output up to the next label: two stops at each label, the lower one just below it.
-    const labels = expression!.labels!.filter(Number.isFinite)
+    const labels = expression!.labels!.filter(label => Number.isFinite(label))
 
     elevations =
       labels.length === 0
@@ -229,10 +229,10 @@ export const colorReliefRamp = (layer: CompiledStyleLayer): { elevations: number
     const first = elevations[0]!
     const last = elevations.at(-1)!
 
-    elevations = Array.from({ length: MAXIMUM_COLOR_RELIEF_STOPS }, (_, index) => first + ((last - first) * index) / (MAXIMUM_COLOR_RELIEF_STOPS - 1))
+    elevations = Array.from({ length: MAXIMUM_COLOR_RELIEF_STOPS }, (_value, index) => first + ((last - first) * index) / (MAXIMUM_COLOR_RELIEF_STOPS - 1))
   }
 
-  const ramp = { elevations, colors: elevations.flatMap(evaluate) }
+  const ramp = { elevations, colors: elevations.flatMap(elevation => evaluate(elevation)) }
 
   ramps.set(layer, ramp)
 
@@ -250,7 +250,7 @@ export const summarizeRasterLayers = (layers: readonly CompiledStyleLayer[], sou
 
     if (sources[layer.source]?.type !== handler.sourceType) continue
 
-    const paintByZoom = Array.from({ length: MAXIMUM_ZOOM + 1 }, (_, zoom) => {
+    const paintByZoom = Array.from({ length: MAXIMUM_ZOOM + 1 }, (_value, zoom) => {
       if (!layer.isVisibleAtZoom(zoom)) return null
 
       try {

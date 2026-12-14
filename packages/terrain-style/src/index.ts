@@ -1,6 +1,5 @@
+export { evaluateTerrainExpression, interpolationFactor } from './evaluate.js'
 export {
-  evaluateTerrainExpression,
-  interpolationFactor,
   parseTerrainExpression,
   TERRAIN_INPUTS,
   type TerrainColor,

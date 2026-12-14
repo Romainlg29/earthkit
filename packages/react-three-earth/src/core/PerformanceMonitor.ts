@@ -132,7 +132,7 @@ export class PerformanceMonitor {
       cpuRenderMillisecondsAverage:
         updateAverage === null
           ? null
-          : average(this.cpuFrameMilliseconds.filter((_, index) => !Number.isNaN(this.cpuUpdateMilliseconds[index]!))) - updateAverage,
+          : average(this.cpuFrameMilliseconds.filter((_value, index) => !Number.isNaN(this.cpuUpdateMilliseconds[index]!))) - updateAverage,
       gpuFrameMilliseconds: this.gpuFrameMilliseconds,
       longTasks: this.longTaskEnds.length,
       drawCalls: render.drawCalls,

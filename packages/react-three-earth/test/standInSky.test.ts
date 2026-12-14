@@ -32,7 +32,7 @@ class ManualAtmosphere extends Atmosphere {
       this.loads.push({
         signal,
         cache: this.cache,
-        precomputedTextures: this.precomputedTextures,
+        precomputedTextures: this.precomputed.source,
         finish: ready => {
           if (!signal.aborted) {
             if (ready) this.context.texturesReady.value = 1

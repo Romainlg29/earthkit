@@ -83,6 +83,14 @@ export const PRECIPITATION_PASS_ORDER = -50
 const UNLIT_SUN = 4
 const UNLIT_SKY = 2
 
+/** The per-pixel ray a drop's coverage is tested against: its direction in the local frame and the depth of the scene along it. */
+export interface DropRay {
+  direction: Node<'vec3'>
+  horizontal: Node<'float'>
+  sceneDistance: Node<'float'>
+  pixelPerMeter: Node<'float'>
+}
+
 const scratchPosition = new Vector3()
 const scratchUp = new Vector3()
 const scratchEast = new Vector3()
@@ -330,8 +338,10 @@ export class Precipitation extends ScreenEffect {
         const sideways = smoothstep(0.08, 0.3, horizontal).toConst()
         const transmittance = float(1).toVar()
 
+        const ray: DropRay = { direction, horizontal, sceneDistance, pixelPerMeter }
+
         SHELL_DISTANCES_METERS.forEach((distanceMeters, shell) => {
-          const coverage = this.dropCoverage(shell, distanceMeters, direction, horizontal, sceneDistance, pixelPerMeter)
+          const coverage = this.dropCoverage(shell, distanceMeters, ray)
 
           transmittance.mulAssign(coverage.mul(sideways).oneMinus())
         })
@@ -371,14 +381,8 @@ export class Precipitation extends ScreenEffect {
    * How much of the pixel the drop of one shell covers, 0 to 1: the ray meets the shell, and the drop in the grid cell
    * there is tested against the ray, as the streak it draws over the exposure.
    */
-  protected dropCoverage(
-    shell: number,
-    distanceMeters: number,
-    direction: Node<'vec3'>,
-    horizontal: Node<'float'>,
-    sceneDistance: Node<'float'>,
-    pixelPerMeter: Node<'float'>,
-  ): Node<'float'> {
+  protected dropCoverage(shell: number, distanceMeters: number, ray: DropRay): Node<'float'> {
+    const { direction, horizontal, sceneDistance, pixelPerMeter } = ray
     // A whole number of cells per pattern period, a multiple of the aspect so the cells' height divides it too.
     const cellsAcross = Math.max(CELL_ASPECT, CELL_ASPECT * Math.round(PATTERN_PERIOD_METERS / (distanceMeters * CELL_SHARE * CELL_ASPECT)))
     const width = PATTERN_PERIOD_METERS / cellsAcross

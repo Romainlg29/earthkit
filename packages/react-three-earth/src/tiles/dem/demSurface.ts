@@ -8,6 +8,8 @@ import { fillSeafloor, sampleRaster, type ElevationRaster } from './demRaster.js
 
 export { holdsFilledSea, sampleRaster, type ElevationRaster } from './demRaster.js'
 
+const scratchEarthCentered = new Float64Array(3)
+
 /** A terrain tile's geometry, ready for a `BufferGeometry`: positions relative to `center` (ECEF metres). */
 export interface TerrainSurface {
   /** ECEF metres, relative to `center`. Skirt vertices come after the grid's. */
@@ -117,7 +119,10 @@ const writeGridVertices = (build: SurfaceBuild, { longitudes, latitudes, heights
 
       if (elevations !== undefined) elevations[vertex] = trueHeight
 
-      geodeticToEarthCentered(longitudes[column]!, latitudes[row]!, height, ecef, vertex * 3)
+      geodeticToEarthCentered(longitudes[column]!, latitudes[row]!, height, scratchEarthCentered)
+      ecef[vertex * 3] = scratchEarthCentered[0]!
+      ecef[vertex * 3 + 1] = scratchEarthCentered[1]!
+      ecef[vertex * 3 + 2] = scratchEarthCentered[2]!
       if (height < build.minimumHeightMeters) build.minimumHeightMeters = height
 
       if (height > build.maximumHeightMeters) build.maximumHeightMeters = height

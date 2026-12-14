@@ -52,6 +52,8 @@ export {
   anchorTransformOrigin,
   CLICK_TOLERANCE_PIXELS,
   type AnchorAlignment,
+  type AnchoredPlacement,
+  type AnchorRotationOptions,
   type ScreenAnchor,
   type ScreenOffset,
 } from './core/anchorLayout.js'
@@ -66,7 +68,7 @@ export {
 } from './core/ScreenOverlay.js'
 export { holdContainerPosition, releaseContainerPosition } from './core/containerPosition.js'
 export { PerformanceMonitor, type PerformanceSample } from './core/PerformanceMonitor.js'
-export { Terrain, TERRAIN_LAYER, type TerrainOptions } from './core/Terrain.js'
+export { Terrain, TERRAIN_LAYER, type TerrainOptions, type TerrainTilesDrawing } from './core/Terrain.js'
 export { Imagery, type ImageryOptions } from './core/Imagery.js'
 export { screenClipPlane, type ScreenClip, type ScreenClipSide } from './core/screenClip.js'
 export {
@@ -81,7 +83,7 @@ export type { CameraController } from './core/CameraController.js'
 export { EarthViewControls, type EarthViewControlsOptions } from './core/EarthViewControls.js'
 export { FlatMapController } from './core/FlatMapController.js'
 export { GlobeController } from './core/GlobeController.js'
-export { PointerCameraController, type PointerPress } from './core/PointerCameraController.js'
+export { PointerCameraController, type DragStep, type PointerPress } from './core/PointerCameraController.js'
 export { BoxZoom, boundsAroundPositions, boxSamplePoints } from './core/BoxZoom.js'
 export {
   CooperativeGestures,
@@ -120,7 +122,7 @@ export {
   type TerrainSource,
   type ImagerySource,
 } from './core/sources.js'
-export { placeCameraAround, setCameraView, toCartesian, type CameraView, type GeographicBounds } from './core/camera.js'
+export { placeCameraAround, setCameraView, toCartesian, type CameraPlacement, type CameraView, type GeographicBounds } from './core/camera.js'
 export { EarthCamera, type MapView, type MapViewChange } from './core/EarthCamera.js'
 export { type CameraLimits, type LimitedView } from './core/cameraLimits.js'
 export { geographicBoundsOf, type BoundsInput } from './core/geographicBounds.js'
