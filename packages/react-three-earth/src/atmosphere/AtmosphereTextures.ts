@@ -50,7 +50,7 @@ interface PacedRun {
 
 /**
  * Feeds a timed batch to the pacer. On a fast GPU a batch can finish within the waiter's latency: the whole wait, an upper
- * bound of its GPU time, then only seeds or lowers the estimate, so batches keep growing. Details: docs/spike/SPIKE.md.
+ * bound of its GPU time, then only seeds or lowers the estimate, so batches keep growing. Details: docs/spike/SPIKE.md, "Generation pacing".
  */
 const observeBatch = (run: PacedRun, batch: WorkUnit[], waitedMilliseconds: number): void => {
   const { pacer } = run

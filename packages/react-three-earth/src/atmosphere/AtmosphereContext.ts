@@ -16,7 +16,7 @@ import type { StandInSky } from './StandInSky.js'
  * Moves an Earth-centred position radially so that its distance from the centre minus `bottomRadiusMeters` equals its
  * height above the ellipsoid (the Bruneton model's planet is a sphere): exact on the ground, within 27 m up to 20 000 km.
  * Rotate directions to match with `getEllipsoidToAtmosphereRotation`. CPU version, in double precision; the shaders use
- * `AtmosphereContext.toAtmosphereFrame`. Error figures: docs/spike/SPIKE.md, "Atmosphere".
+ * `AtmosphereContext.toAtmosphereFrame`. Error figures: docs/spike/SPIKE.md, "Ellipsoid mapping".
  *
  * @param positionMeters ECEF position.
  * @param ellipsoidRadiiMeters Semi-axes of the ellipsoid (x, y, z).

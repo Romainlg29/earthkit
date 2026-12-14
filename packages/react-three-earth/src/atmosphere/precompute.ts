@@ -227,7 +227,7 @@ const gatherTableBand = (texel: TableTexel, zenithIndex: Node<'int'>): void => {
  * One texel of Hillaire's multiple-scattering table (2020, section 5.5): the light scattered more than once arriving at
  * a point, per unit of scattering coefficient and of sunlight, from all orders at once. The second order is gathered over
  * 64 directions and the higher orders follow as a geometric series, `L₂ / (1 − f)`. By day within about a percent of the
- * iterated orders, at a small fraction of their cost. Details: docs/spike/SPIKE.md, "Atmosphere".
+ * iterated orders, at a small fraction of their cost. Details: docs/spike/SPIKE.md, "Multiple scattering".
  */
 export const computeMultipleScatteringTableTexel = (model: AtmosphereModel, transmittance: Texture, fragmentCoordinate: Vec2Node): Vec3Node => {
   const size = MULTIPLE_SCATTERING_TABLE_SIZE_TEXELS

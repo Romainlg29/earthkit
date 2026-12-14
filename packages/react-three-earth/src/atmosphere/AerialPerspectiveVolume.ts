@@ -23,7 +23,7 @@ const AerialPerspectiveStruct = /*#__PURE__*/ struct({ radiance: 'vec3', transmi
  * screen, each with 32 depth slices out to `AERIAL_PERSPECTIVE_VOLUME_RANGE_KILOMETERS`, holding the light scattered in
  * and the transmittance. Each pixel reads four filtered taps instead of evaluating the model. Refill it once per frame
  * for the camera (`update`); it uses `AtmosphereContext.getAerialPerspective`, so it matches the exact path. Only
- * perspective cameras. Layout and cost: docs/spike/SPIKE.md, "Atmosphere".
+ * perspective cameras. Layout and cost: docs/spike/SPIKE.md, "Aerial perspective volume".
  *
  * @example
  * ```ts

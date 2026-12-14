@@ -7,7 +7,7 @@ import { getStandardAir, type StandardAir } from './standardAtmosphere.js'
 const standardAirScratch: Partial<StandardAir> = {}
 
 // The optics of the air, the same constants as @aeronautic/core's, so a scene from `AtmosphereParameters.fromVisibility`
-// and a flight effect from the same visibility see one haze (docs/spike/SPIKE.md, "Atmosphere").
+// and a flight effect from the same visibility see one haze (docs/spike/SPIKE.md, "Haze optics").
 
 /** Koschmieder's constant: -ln(0.02), the eye's contrast threshold. Visibility = constant / extinction. */
 export const KOSCHMIEDER_CONSTANT = 3.912
@@ -202,7 +202,7 @@ export interface AerosolProperties {
 
 /**
  * Kinds of haze after the OPAC aerosol climatology (Hess, Koepke and Schult 1998); the typical visibilities and scale
- * heights are tuned (docs/spike/SPIKE.md, "Atmosphere"). Soot makes urban haze absorb (grey-brown, darker skies near the
+ * heights are tuned (docs/spike/SPIKE.md, "Haze optics"). Soot makes urban haze absorb (grey-brown, darker skies near the
  * horizon); sea salt makes maritime haze bright, forward scattering and nearly grey (whitish horizons); mineral dust
  * makes desert haze grey-yellow.
  */

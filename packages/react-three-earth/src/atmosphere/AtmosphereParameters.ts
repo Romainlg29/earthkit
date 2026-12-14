@@ -51,7 +51,7 @@ export type RayleighDensityProfile = 'standardAtmosphere' | 'exponential'
  * follow the International Standard Atmosphere). `fromVisibility` and `fromAerosol` set the haze. Create with
  * `new AtmosphereParameters()` and assign fields, or `AtmosphereParameters.create({ ... })`. Parameters are compiled into
  * the shaders, except the haze (`HAZE_PARAMETERS`), which `Atmosphere.setParameters` changes live. An `Atmosphere` keeps
- * its own copy: changing these fields afterwards does nothing. Density profiles: docs/spike/SPIKE.md, "Atmosphere".
+ * its own copy: changing these fields afterwards does nothing. Density profiles: docs/spike/SPIKE.md, "Air density profiles".
  *
  * @example
  * ```ts
@@ -198,7 +198,7 @@ export class AtmosphereParameters {
    * all the orders at once, as Unreal's sky does; within 1% of the reference by day. `'iterated'`: Bruneton's orders one
    * by one, up to `scatteringOrders`, the reference sky, which makes the first generation three to six times slower (the
    * IndexedDB cache makes later loads fast either way). `scatteringOrders` and the angular samples are only used by
-   * `'iterated'`. Measurements: docs/spike/SPIKE.md, "Atmosphere".
+   * `'iterated'`. Measurements: docs/spike/SPIKE.md, "Multiple scattering".
    */
   multipleScattering: MultipleScatteringMethod = 'approximated'
 

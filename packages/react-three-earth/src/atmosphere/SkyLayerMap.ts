@@ -20,11 +20,11 @@ const scratchReference = /*#__PURE__*/ new Vector3()
  * The sky layers (`earth.skyLayers`: clouds) as seen from the ground under the camera, in every direction, as a texture
  * that the sky's reflections sample (a sea's), so that a layer registered or removed changes no shader but this map's own
  * pass. Reflections read it where their mirror ray meets the lowest layer, so the clouds mirror where they stand. Redraw
- * it every frame while layers are registered (`update`). Layout: docs/spike/SPIKE.md, "Atmosphere".
+ * it every frame while layers are registered (`update`). Layout: docs/spike/SPIKE.md, "Sky layer map".
  *
  * @example
  * ```ts
- * import { SkyLayerMap } from '@earthkit/globe/atmosphere'
+ * import { SkyLayerMap, type AtmosphereMapView } from '@earthkit/globe/atmosphere'
  * import type { Earth } from '@earthkit/globe'
  * import { Vector3, type PerspectiveCamera } from 'three'
  * import type { WebGPURenderer } from 'three/webgpu'
@@ -34,8 +34,11 @@ const scratchReference = /*#__PURE__*/ new Vector3()
  * declare const camera: PerspectiveCamera
  *
  * const map = new SkyLayerMap(new Vector3(6_378_137, 6_378_137, 6_356_752.314245))
+ * // Made once: its fields follow the camera (set `altitudeKilometers` as the camera moves). The sun is not read here.
+ * const view: AtmosphereMapView = { cameraPositionMeters: camera.position, sunDirection: new Vector3(0, 0, 1), altitudeKilometers: 0.1 }
+ *
  * // Each frame: redraw the layers the plugins registered, as seen from the ground under the camera.
- * map.update(renderer, camera, earth.skyLayers, { cameraPositionMeters: camera.position, sunDirection: new Vector3(0, 0, 1), altitudeKilometers: 0.1 })
+ * map.update(renderer, camera, earth.skyLayers, view)
  * map.dispose()
  * ```
  */

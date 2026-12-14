@@ -28,7 +28,7 @@ import type { SkyLayerMap } from './SkyLayerMap.js'
  * sun (so terrain reddens at sunset), the sky's irradiance as diffuse ambient light, and the sky's reflection for the
  * indirect specular term (`skyReflection`). Works with any node material on the standard lighting model, so terrain
  * tiles need no custom material. Until the lookup textures are generated it lights with plain sunlight and a little
- * ambient. Why a light node: docs/spike/SPIKE.md, "Atmosphere".
+ * ambient. Why a light node: docs/spike/SPIKE.md, "Atmosphere light node".
  *
  * @example
  * ```ts
@@ -59,7 +59,7 @@ export class AtmosphereLightNode extends AnalyticLightNode<AtmosphereLight> {
   /**
    * The sky light the surface reflects, for the indirect specular term: the even sky (irradiance over π) on a matte
    * surface, the sky and its layers (clouds) along the mirror direction on a glossy one. Without the sun's disc, which the
-   * direct term draws. Details: docs/spike/SPIKE.md, "Atmosphere".
+   * direct term draws. Details: docs/spike/SPIKE.md, "Atmosphere light node".
    */
   protected skyReflection(positionKilometers: Node<'vec3'>, offsetWorld: Node<'vec3'>, skyIrradiance: Node<'vec3'>): Node<'vec3'> {
     const context = this.light!.atmosphere

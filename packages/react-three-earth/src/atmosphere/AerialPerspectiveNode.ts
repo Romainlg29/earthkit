@@ -328,7 +328,7 @@ export class AerialPerspectiveNode extends Node {
 
   /**
    * What the scene drew without depth over a background pixel (premultiplied, coverage in alpha), hazed as far away as
-   * the nearest geometry beside it, over the sky `behind`. Why: docs/spike/SPIKE.md, "Atmosphere".
+   * the nearest geometry beside it, over the sky `behind`. Why: docs/spike/SPIKE.md, "Aerial perspective and the depth buffer".
    */
   protected overSky(pass: AerialPerspectivePass, pixel: AerialPerspectivePixel, behind: Node<'vec3'>): Node<'vec3'> {
     const { colorNode } = this

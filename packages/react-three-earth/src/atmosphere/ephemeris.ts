@@ -1,7 +1,7 @@
 import { Vector3 } from 'three'
 
 // Low-precision ephemeris, about 0.01° between 1950 and 2050 (Moon 0.3°): Astronomical Almanac sections C and D, GMST
-// IAU 1982 (Meeus eq. 12.4). Sources and what is ignored: docs/spike/SPIKE.md, "Atmosphere".
+// IAU 1982 (Meeus eq. 12.4). Sources and what is ignored: docs/spike/SPIKE.md, "Ephemeris".
 
 const MILLISECONDS_PER_DAY = 86_400_000
 /** Julian date of the Unix epoch, 1970-01-01T00:00Z. */

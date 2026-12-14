@@ -66,12 +66,13 @@ export interface AtmosphereMapView {
  * The sun shadows (`earth.sunShadows`: clouds) as a texture around the camera, which every lit material and the light
  * shafts sample, so that a shadow registered or removed changes no shader but this map's own pass. Each texel is one sun
  * ray and holds the light that reaches the ground through every registered shadow along it, so terrain, sea, buildings
- * and models below the casters share it. Two cascades: a near one around the camera and a far one to its horizon; beyond,
- * no shadow. Redraw it every frame while shadows are registered (`update`). Details: docs/spike/SPIKE.md, "Atmosphere".
+ * and models below the casters share it; points above every caster's `topAltitudeMeters` are in the sun. Two cascades:
+ * a near one around the camera and a far one to its horizon; beyond, no shadow. Redraw it every frame while shadows are
+ * registered (`update`). Details: docs/spike/SPIKE.md, "Sun shadow map".
  *
  * @example
  * ```ts
- * import { SunShadowMap } from '@earthkit/globe/atmosphere'
+ * import { SunShadowMap, type AtmosphereMapView } from '@earthkit/globe/atmosphere'
  * import type { Earth } from '@earthkit/globe'
  * import { Vector3, type PerspectiveCamera } from 'three'
  * import type { WebGPURenderer } from 'three/webgpu'
@@ -82,8 +83,11 @@ export interface AtmosphereMapView {
  * declare const sunDirection: Vector3
  *
  * const map = new SunShadowMap(new Vector3(6_378_137, 6_378_137, 6_356_752.314245))
+ * // Made once: its fields follow the camera and the sun (set `altitudeKilometers` as the camera moves).
+ * const view: AtmosphereMapView = { cameraPositionMeters: camera.position, sunDirection, altitudeKilometers: 0.1 }
+ *
  * // Each frame: redraw the shadows the plugins registered, along the sun's rays around the camera.
- * map.update(renderer, camera, earth.sunShadows, { cameraPositionMeters: camera.position, sunDirection, altitudeKilometers: 0.1 })
+ * map.update(renderer, camera, earth.sunShadows, view)
  * map.dispose()
  * ```
  */

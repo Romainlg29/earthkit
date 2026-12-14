@@ -58,7 +58,11 @@ const enterAtmosphere = (model: AtmosphereModel, camera: Vec3Node, viewDirection
   return { radius, radiusTimesCosine }
 }
 
-/** `AtmosphereModel.getSkyRadiance`: the sky along a ray to infinity, and the transmittance along it. */
+/**
+ * `AtmosphereModel.getSkyRadiance`: the sky along a ray to infinity, and the transmittance along it.
+ *
+ * @internal
+ */
 export const skyRadiance = (steps: SkyRadianceSteps, textures: AtmosphereTextureSet, ray: SkyRay, viewCamera: boolean): RadianceAndTransmittance => {
   const { model } = steps
   const { cameraPosition, viewDirection, sunDirection } = ray
@@ -93,7 +97,11 @@ export const skyRadiance = (steps: SkyRadianceSteps, textures: AtmosphereTexture
   }
 }
 
-/** `AtmosphereModel.getSkyRadianceToPoint`: the light scattered between a camera and a point, and the transmittance. */
+/**
+ * `AtmosphereModel.getSkyRadianceToPoint`: the light scattered between a camera and a point, and the transmittance.
+ *
+ * @internal
+ */
 export const skyRadianceToPoint = (
   steps: SkyRadianceSteps,
   textures: AtmosphereTextureSet,

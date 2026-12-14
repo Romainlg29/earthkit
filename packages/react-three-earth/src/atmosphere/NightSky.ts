@@ -413,7 +413,7 @@ export class NightSky {
    * The airglow's radiance along a view ray (scaled luminance, its extinction included): its zenith brightness times the
    * ray's length inside the emitting shell over the shell's thickness, so it brightens towards the horizon and glows as a
    * thin band along the limb from above. It fades out where the ray's lowest point is sunlit. Not drawn over geometry.
-   * The model: docs/spike/SPIKE.md, "Atmosphere".
+   * The model: docs/spike/SPIKE.md, "Airglow".
    *
    * @param ray The camera and view ray in the model's frame, the planet's radius, the sun and the air's transmittance (`AirglowRay`).
    */
