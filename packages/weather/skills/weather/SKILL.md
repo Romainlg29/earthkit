@@ -51,7 +51,7 @@ public settings: the vanilla core works with any of them missing; the React part
 ## Setup
 
 ```sh
-pnpm add @earthkit/weather @earthkit/clouds @earthkit/water @earthkit/globe three@0.187.0
+pnpm add @earthkit/weather@beta @earthkit/clouds@beta @earthkit/water@beta @earthkit/globe@beta three@0.187.0
 ```
 
 ```tsx
@@ -209,7 +209,7 @@ the pass stands by (built once, skipped by a uniform branch), so rain starts wit
 set on the atmosphere by the provider, live, with no `<AtmosphereHeightFog>` needed:
 
 ```sh
-pnpm add @earthkit/postprocessing
+pnpm add @earthkit/postprocessing@beta
 ```
 
 ```tsx

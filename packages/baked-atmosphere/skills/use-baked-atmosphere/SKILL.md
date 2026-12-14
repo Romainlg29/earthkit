@@ -27,7 +27,7 @@ The atmosphere generates its lookup textures on the GPU on a first visit: 2 to 3
 ## Setup
 
 ```sh
-pnpm add -E @earthkit/baked-atmosphere@alpha @earthkit/globe@alpha three@0.187.0
+pnpm add -E @earthkit/baked-atmosphere@beta @earthkit/globe@beta three@0.187.0
 ```
 
 Keep it on the same version as `@earthkit/globe`: the file serves only the precomputation it was baked with.
