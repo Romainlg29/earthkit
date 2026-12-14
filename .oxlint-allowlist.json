@@ -210,20 +210,7 @@
     },
     {
       "files": [
-        "apps/playground/vite.config.ts",
-        "packages/baked-atmosphere/tsdown.config.ts",
-        "packages/boats/tsdown.config.ts",
-        "packages/clouds/tsdown.config.ts",
-        "packages/compare/tsdown.config.ts",
-        "packages/controls/tsdown.config.ts",
-        "packages/draw/tsdown.config.ts",
-        "packages/geocoder/tsdown.config.ts",
-        "packages/measure/tsdown.config.ts",
-        "packages/postprocessing/tsdown.config.ts",
-        "packages/scatter/tsdown.config.ts",
-        "packages/terrain-style/tsdown.config.ts",
-        "packages/water/tsdown.config.ts",
-        "packages/weather/tsdown.config.ts"
+        "apps/playground/vite.config.ts"
       ],
       "rules": {
         "typescript/no-deprecated": "off"

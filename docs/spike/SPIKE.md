@@ -1568,6 +1568,14 @@ generation; the bottom-left line gives the time and frame count.
 | Pixel | Chrome | to measure | | |
 | iPhone | Safari | to measure | | |
 
+### Baking atmosphere.bin.gz
+
+`@earthkit/baked-atmosphere` ships the default parameters' lookup textures, generated in the playground and exported with
+`atmosphere.exportTextures()` (which gzips them). Bake again when that package's `pnpm test` says the file is stale (the
+precomputation changed): start the playground (`pnpm dev` at the root), then run `node packages/baked-atmosphere/scripts/bake.mjs`
+(under `xvfb-run -a` without a display). Prefer `BROWSER_CHECKS_GPU=1` on a machine with a GPU: every visitor downloads this
+file, and SwiftShader, the CPU rasteriser used otherwise, is only close to a GPU's results.
+
 ## Round 2: our own atmosphere, GPU imagery, takram removed
 
 Romain's call after round 1: drop takram and write our own atmosphere, and move imagery composition to the GPU.
