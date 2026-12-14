@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { SymbolBuilder } from '../src/vector/worker/symbols.js'
-import { label, shaped } from './helpers/symbolsHelpers.js'
+import { label, shaped } from './helpers/symbolFixtures.js'
 
 describe('SymbolBuilder', () => {
   it('hands out exactly sized arrays of the mesh types, with 16-bit indices up to 65535 vertices', () => {

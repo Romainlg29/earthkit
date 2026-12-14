@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { computeFlatPositions, FlatMapPlugin } from '../src/tiles/FlatMapPlugin.js'
 import { sampleTerrainHeight } from '../src/tiles/terrainHeights.js'
 import { TERRAIN_SURFACE_ATTRIBUTE } from '../src/tiles/terrainSurface.js'
-import { degrees, hitHeight, summitTile, surfaceOf } from './helpers/viewHelpers.js'
+import { degrees, hitHeight, summitTile, surfaceOf } from './helpers/viewFixtures.js'
 
 describe('terrain surface attribute', () => {
   it('stores the elevation and the normal in east-north-up, from which slope and aspect come back', () => {

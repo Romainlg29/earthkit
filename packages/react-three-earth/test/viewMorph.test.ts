@@ -7,7 +7,7 @@ import { getFlatRegionBox } from '../src/tiles/EarthTilesRenderer.js'
 import { computeFlatPositions, FLAT_POSITION_ATTRIBUTE, HEIGHT_OFFSET_ATTRIBUTE } from '../src/tiles/FlatMapPlugin.js'
 import { ViewMorph } from '../src/view/ViewMorph.js'
 import { latitudeToMercatorY, longitudeToMercatorX, mercatorScaleFactor } from '../src/view/webMercator.js'
-import { degrees, FUJI } from './helpers/viewHelpers.js'
+import { degrees, FUJI } from './helpers/viewFixtures.js'
 
 describe('ViewMorph frames, the map tangent at the anchor', () => {
   it('lays the map tangent at the anchor, true to scale there', () => {

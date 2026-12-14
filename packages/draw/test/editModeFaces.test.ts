@@ -5,7 +5,7 @@ import { indexMesh, meshFromIndexed } from '../src/mesh.js'
 import { moveMeshVertices } from '../src/meshEditing.js'
 import { SelectMode } from '../src/modes/SelectMode.js'
 import type { DrawFeature } from '../src/types.js'
-import { altitudes, at, box, createContext, drag, northUp, pointer, road, shift, slanted, square, tapAt } from './helpers/editingHelpers.js'
+import { altitudes, at, box, createContext, drag, northUp, pointer, road, shift, slanted, square, tapAt } from './helpers/editFixtures.js'
 
 describe('select mode, edit mode, picking and extruding faces', () => {
   it('double tap on a face picks it; its arrow pulls the box taller in one update, and undo takes it back', () => {

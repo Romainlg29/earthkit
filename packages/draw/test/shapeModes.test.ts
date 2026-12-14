@@ -7,7 +7,8 @@ import { CircleMode, RectangleMode, SphereMode } from '../src/modes/ShapeModes.j
 import { HeightSampler, type OverlayContent } from '../src/render/LiveOverlay.js'
 import { isSolidFeature } from '../src/render/SolidFeatures.js'
 import type { DrawFeature } from '../src/types.js'
-import { createContext, distanceMeters, expectClosedOutwards, tap } from './helpers/shapesHelpers.js'
+import { createContext, expectClosedOutwards, tap } from './helpers/shapeFixtures.js'
+import { distanceMeters } from './helpers/positionFixtures.js'
 
 describe('shape modes, circles, rectangles and spheres', () => {
   it('draws a circle from its center and a point on its edge, ignoring a second tap on the center', () => {

@@ -226,6 +226,7 @@
         "packages/scatter/src/impostor.ts",
         "packages/scatter/src/placement/seededBlocks.ts",
         "packages/scatter/src/placementTask.ts",
+        "packages/scatter/test/locate.test.ts",
         "packages/terrain-style/src/expression.ts",
         "packages/water/src/optics.ts",
         "packages/water/src/waves/WaveComputeField.ts",

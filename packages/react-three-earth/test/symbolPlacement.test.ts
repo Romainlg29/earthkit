@@ -6,7 +6,7 @@ import { rayHitsTerrain } from '../src/vector/symbols/ScreenSymbols.js'
 import { SYMBOL_STATE_WIDTH, SymbolStateTexture } from '../src/vector/symbols/symbolMaterial.js'
 import { CollisionGrid, SymbolPlacement } from '../src/vector/symbols/SymbolPlacement.js'
 import { radialAnchorOffset, textOffsetForAnchor, variableAnchorShifts } from '../src/vector/worker/labels.js'
-import { candidate } from './helpers/symbolsHelpers.js'
+import { candidate } from './helpers/symbolFixtures.js'
 
 describe('CollisionGrid', () => {
   it('finds boxes overlapping across cells, and none that only touch', () => {

@@ -7,7 +7,8 @@ import { compileStyleLayers, toRgba } from '../src/vector/worker/styleLayers.js'
 import { PMTilesFetcher, resolveTemplate } from '../src/vector/worker/tileSources.js'
 import type { TileBucket } from '../src/vector/worker/types.js'
 import { createFakeFetch, encodePMTiles } from './helpers/encodeArchives.js'
-import { baseUrl, drawLocalGlyph, testStyle, testTile, triangleArea } from './helpers/vectorHelpers.js'
+import { baseUrl, testStyle, testTile, triangleArea } from './helpers/vectorTileFixtures.js'
+import { drawLocalGlyph } from './helpers/glyphFixtures.js'
 
 describe('style layers', () => {
   it('compiles filters and properties, numbers source groups and skips unsupported layers', () => {

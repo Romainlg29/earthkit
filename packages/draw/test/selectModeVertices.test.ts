@@ -6,7 +6,7 @@ import { SelectMode } from '../src/modes/SelectMode.js'
 import { createCircle, createSphere } from '../src/shapes.js'
 import { featureCenter } from '../src/transform.js'
 import type { DrawFeature } from '../src/types.js'
-import { createContext, pointer, square } from './helpers/editingHelpers.js'
+import { createContext, pointer, square } from './helpers/editFixtures.js'
 
 describe('select mode, dragging and inserting vertices', () => {
   it('drags a vertex, firing one update on release, and undoes it', () => {

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
 import { ShapeBuilder, splitIntoDashes } from '../src/vector/worker/ShapeBuilder.js'
-import { square, triangleArea } from './helpers/vectorHelpers.js'
+import { triangleArea } from './helpers/vectorTileFixtures.js'
+import { square } from './helpers/geometryFixtures.js'
 
 describe('ShapeBuilder, polygons and mitred lines', () => {
   it('triangulates polygons with holes', () => {

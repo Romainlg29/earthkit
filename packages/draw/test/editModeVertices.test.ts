@@ -2,7 +2,7 @@ import type { LineString, MultiPolygon } from 'geojson'
 import { describe, expect, it } from 'vitest'
 
 import { SelectMode } from '../src/modes/SelectMode.js'
-import { altitudes, at, box, drag, northUp, road, shift, slanted, tapAt } from './helpers/editingHelpers.js'
+import { altitudes, at, box, drag, northUp, road, shift, slanted, tapAt } from './helpers/editFixtures.js'
 
 describe('select mode, edit mode, dragging mesh vertices level', () => {
   it('drags a mesh vertex level, moving it in every face that shares it', () => {

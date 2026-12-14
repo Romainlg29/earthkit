@@ -16,7 +16,8 @@ import {
 } from '../src/mesh.js'
 import { LocalFrame } from '../src/render/SolidFeatures.js'
 import { bearingDegrees, createCircle, createEllipse, createRectangle, createRegularPolygon, createSphere, destination } from '../src/shapes.js'
-import { CENTER, distanceMeters, expectClosedOutwards, signedArea, square } from './helpers/shapesHelpers.js'
+import { expectClosedOutwards, signedArea, square } from './helpers/shapeFixtures.js'
+import { CENTER, distanceMeters } from './helpers/positionFixtures.js'
 
 describe('shape builders, circles, rectangles and polygons', () => {
   it('moves along the ground by distance and bearing, and back', () => {

@@ -1,3 +1,4 @@
+import { square } from './geometryFixtures.js'
 import type { RenderTarget } from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
 import { vi } from 'vitest'
@@ -16,15 +17,6 @@ import { encodeVectorTile } from './encodeVectorTile.js'
 import { farAway, fakeRenderer, tileCenter } from './overlayFixtures.js'
 
 export const TILES = 'https://maps.test/{z}/{x}/{y}.pbf'
-export const square = (min: number, max: number) =>
-  [
-    [min, min],
-    [max, min],
-    [max, max],
-    [min, max],
-    [min, min],
-  ] as Array<[number, number]>
-
 export const baseStyle = () => {
   return {
     version: 8,

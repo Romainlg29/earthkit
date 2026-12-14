@@ -5,7 +5,7 @@ import { setCameraView } from '../src/core/camera.js'
 import { toInstancedGeometry } from '../src/tiles/FlatMapPlugin.js'
 import { ViewMorph } from '../src/view/ViewMorph.js'
 import { WEB_MERCATOR_HALF_EXTENT_METERS } from '../src/view/webMercator.js'
-import { flatMapCamera } from './helpers/viewHelpers.js'
+import { flatMapCamera } from './helpers/viewFixtures.js'
 
 describe('flat map like MapLibre, north, zoom limits and world copies', () => {
   it('looks north when it starts from straight down', () => {

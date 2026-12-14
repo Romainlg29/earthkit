@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { FeatureColorTable, featureKey } from '../src/vector/worker/featureState.js'
 import { applyStyleCommand, copyStyleDocument, type StyleDocumentLayer } from '../src/vector/worker/styleDocument.js'
 import type { TileBucket } from '../src/vector/worker/types.js'
-import { bakedColors, baseStyle, createProcessor } from './helpers/styleHelpers.js'
+import { bakedColors, baseStyle, createProcessor } from './helpers/styleFixtures.js'
 
 describe('style commands in the worker, paint, background and visibility', () => {
   it('re-evaluates a changed paint property and rebuilds only the source of that layer', async () => {

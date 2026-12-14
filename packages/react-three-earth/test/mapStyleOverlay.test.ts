@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { bucketKey } from '../src/vector/MapStyleOverlay.js'
 import { RefCountedCache } from '../src/vector/RefCountedCache.js'
-import { overlayWithSource } from './helpers/vectorHelpers.js'
+import { overlayWithSource } from './helpers/vectorTileFixtures.js'
 
 describe('RefCountedCache', () => {
   it('loads once per key, keeps released values within the budget, and frees the rest', async () => {

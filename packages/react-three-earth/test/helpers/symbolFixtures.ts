@@ -1,20 +1,9 @@
+import { drawLocalGlyph } from './glyphFixtures.js'
 import { type PlacementCandidate } from '../../src/vector/symbols/SymbolPlacement.js'
-import type { Glyph } from '../../src/vector/worker/glyphs.js'
 import { MapStyleProcessor } from '../../src/vector/worker/MapStyleProcessor.js'
 import { type ScreenLabel } from '../../src/vector/worker/symbols.js'
 import { createFakeFetch } from './encodeArchives.js'
 import { encodeVectorTile } from './encodeVectorTile.js'
-
-/** Every character is a 10 × 14 box with a 12-pixel advance (spaces: no bitmap), as in vector.test.ts. */
-export const drawLocalGlyph = (_fontStack: string, codePoint: number): Glyph => ({
-  id: codePoint,
-  bitmap: codePoint === 32 ? null : new Uint8Array(16 * 20).fill(200),
-  width: codePoint === 32 ? 0 : 10,
-  height: codePoint === 32 ? 0 : 14,
-  left: 1,
-  top: -6,
-  advance: 12,
-})
 
 export const baseUrl = 'https://maps.test/style.json'
 

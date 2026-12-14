@@ -6,7 +6,8 @@ import { prismMesh } from '../src/mesh.js'
 import { createCircle, createRectangle, createSphere } from '../src/shapes.js'
 import { featureCenter } from '../src/transform.js'
 import type { DrawFeature } from '../src/types.js'
-import { distanceMeters, line, square } from './helpers/editingHelpers.js'
+import { line, square } from './helpers/editFixtures.js'
+import { distanceMeters } from './helpers/positionFixtures.js'
 
 describe('editing helpers, vertices and midpoints', () => {
   it('lists vertices without the closing position, and the midpoints of every edge', () => {

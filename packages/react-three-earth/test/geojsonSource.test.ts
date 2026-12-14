@@ -6,7 +6,7 @@ import { GeoJsonSource } from '../src/vector/GeoJsonSource.js'
 import { MapStyle } from '../src/vector/MapStyle.js'
 import { applyStyleCommand, copyStyleDocument } from '../src/vector/worker/styleDocument.js'
 import type { StyleCommand } from '../src/vector/worker/types.js'
-import { collection, point, route, loadRouteSource } from './helpers/geojsonHelpers.js'
+import { collection, point, route, loadRouteSource } from './helpers/geojsonFixtures.js'
 
 describe('GeoJSON in the style document, setting and diffing data', () => {
   it('sets and updates data in the document, and refuses updates to URL data with the fix', () => {

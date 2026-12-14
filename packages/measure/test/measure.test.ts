@@ -38,7 +38,7 @@ describe('geodesics on WGS84', () => {
   it('measures distances as GeographicLib does', () => {
     // GeographicLib's documented example: JFK to LHR, 5551.759 km.
     expect(geodesicDistanceMeters([-73.8, 40.6], [-0.5, 51.6])).toBeCloseTo(5_551_759.4, 0)
-    // equatorialRadiusMeters quarter meridian, pole to equator: 10 001 965.729 m.
+    // A quarter meridian, pole to equator: 10 001 965.729 m.
     expect(geodesicDistanceMeters([0, 0], [0, 90])).toBeCloseTo(10_001_965.729, 2)
     // One degree of longitude on the equator: the equatorial radius, not the mean one.
     expect(geodesicDistanceMeters([0, 0], [1, 0])).toBeCloseTo((equatorialRadiusMeters * Math.PI) / 180, 3)
@@ -78,7 +78,7 @@ describe('geodesics on WGS84, areas', () => {
         [0, 90],
       ]),
     ).toBeCloseTo(octant, -3)
-    // equatorialRadiusMeters small cell: its north side is a geodesic, close to the parallel (relative error well under 1e-4).
+    // A small cell: its north side is a geodesic, close to the parallel (relative error well under 1e-4).
     const cell = ((zoneArea(0.01) - zoneArea(0)) * 0.01 * Math.PI) / 180
     const ring = [
       [0, 0],
@@ -167,7 +167,7 @@ describe('geodesics on WGS84, ring labels', () => {
 
     expect(x).toBeCloseTo(1, 9)
     expect(y).toBeCloseTo(1, 9)
-    // equatorialRadiusMeters thin U: its centroid falls in the gap between the arms.
+    // A thin U: its centroid falls in the gap between the arms.
     const thinU = [
       [0, 0],
       [10, 0],
@@ -196,7 +196,7 @@ describe('geodesics on WGS84, ring labels', () => {
 
 describe('elevation profiles', () => {
   it('samples evenly along the path, with the extremes, ascent and descent', () => {
-    // equatorialRadiusMeters hill: 100 m at the ends, 600 m at longitude 0.5.
+    // A hill: 100 m at the ends, 600 m at longitude 0.5.
     const hill = (longitude: number) => 600 - 1000 * Math.abs(longitude - 0.5)
     const profile = elevationProfile(
       [

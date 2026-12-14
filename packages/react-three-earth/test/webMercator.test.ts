@@ -13,7 +13,7 @@ import {
   WEB_MERCATOR_MAX_LATITUDE_RADIANS,
   wrapMercatorXNear,
 } from '../src/view/webMercator.js'
-import { degrees } from './helpers/viewHelpers.js'
+import { degrees } from './helpers/viewFixtures.js'
 import { createCartographicTarget } from './helpers/cartographicTarget.js'
 
 describe('Web Mercator', () => {

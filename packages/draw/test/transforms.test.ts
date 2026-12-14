@@ -17,7 +17,8 @@ import {
   transformFrame,
 } from '../src/transform.js'
 import type { DrawFeature } from '../src/types.js'
-import { altitudes, CENTER, distanceMeters, expectBox, measure, rectangle } from './helpers/transformHelpers.js'
+import { altitudes, expectBox, measure, rectangle } from './helpers/transformFixtures.js'
+import { CENTER, distanceMeters } from './helpers/positionFixtures.js'
 
 describe('transforms, turning and scaling', () => {
   it('turns a mesh around the vertical through its center, keeping its size, altitudes and faces', () => {

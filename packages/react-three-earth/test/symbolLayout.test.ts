@@ -6,7 +6,8 @@ import { lineLabelPaths } from '../src/vector/worker/labels.js'
 import { MapStyleProcessor } from '../src/vector/worker/MapStyleProcessor.js'
 import { SYMBOL_ALLOW_OVERLAP, SYMBOL_KEEP_UPRIGHT, SYMBOL_LINE } from '../src/vector/worker/symbols.js'
 import { createFakeFetch } from './helpers/encodeArchives.js'
-import { baseUrl, drawLocalGlyph, labelStyle, labelTile } from './helpers/symbolsHelpers.js'
+import { baseUrl, labelStyle, labelTile } from './helpers/symbolFixtures.js'
+import { drawLocalGlyph } from './helpers/glyphFixtures.js'
 
 describe('labels facing the viewer in the worker, feature identity', () => {
   it('keeps the feature each label belongs to, and answers feature queries for labels hit on the screen', async () => {

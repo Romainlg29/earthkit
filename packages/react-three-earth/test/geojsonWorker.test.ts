@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { featureKey } from '../src/vector/worker/featureState.js'
 import { GEOJSON_LAYER } from '../src/vector/worker/geoJsonSource.js'
 import type { StyleCommand } from '../src/vector/worker/types.js'
-import { clusterIdAt, collection, colors, createProcessor, point, route, square } from './helpers/geojsonHelpers.js'
+import { clusterIdAt, collection, colors, createProcessor, point, route, square } from './helpers/geojsonFixtures.js'
 
 describe('GeoJSON sources in the worker, tiling and loading', () => {
   it('tiles polygons and lines, read by every layer of the source whatever its source-layer', async () => {

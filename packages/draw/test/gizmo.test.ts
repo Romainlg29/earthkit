@@ -8,7 +8,6 @@ import { baseAltitudeOf, featureCenter, featureRotationDegrees, rotateFeatureAro
 import type { DrawFeature } from '../src/types.js'
 import {
   altitudes,
-  CENTER,
   dragOnScreen,
   expectBox,
   handleOnScreen,
@@ -18,7 +17,8 @@ import {
   selectIn,
   topFace,
   vertexDistances,
-} from './helpers/transformHelpers.js'
+} from './helpers/transformFixtures.js'
+import { CENTER } from './helpers/positionFixtures.js'
 
 describe('the gizmo of the select mode, its handles', () => {
   it('draws arrows, plane squares, the center ring, arcs, cubes and the outer ring, the same size at any zoom', () => {

@@ -8,7 +8,8 @@ import { isSolidFeature } from '../src/render/SolidFeatures.js'
 import { createRectangle, destination } from '../src/shapes.js'
 import { extrudeFeature, liftFeature, placeOnTerrain } from '../src/transform.js'
 import type { DrawFeature } from '../src/types.js'
-import { CENTER, expectClosedOutwards, flatPair, meshFeature } from './helpers/shapesHelpers.js'
+import { expectClosedOutwards, flatPair, meshFeature } from './helpers/shapeFixtures.js'
+import { CENTER } from './helpers/positionFixtures.js'
 
 describe('mesh detection, flat and lifted multipolygons', () => {
   it('keeps flat multipolygons flat when lifted over relief, and drapes them again', () => {

@@ -7,7 +7,8 @@ import { buildSolidGeometry, isSolidFeature, LocalFrame, refineTriangles, SolidF
 import { createCircle, createRectangle, createSphere, destination } from '../src/shapes.js'
 import { DEFAULT_DRAW_STYLE } from '../src/style.js'
 import type { DrawFeature } from '../src/types.js'
-import { CENTER, feature, square2D } from './helpers/shapesHelpers.js'
+import { feature, square2D } from './helpers/shapeFixtures.js'
+import { CENTER } from './helpers/positionFixtures.js'
 
 describe('solids, the east-north-up frame', () => {
   it('tells 3D features from draped ones', () => {

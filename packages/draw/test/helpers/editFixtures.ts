@@ -1,15 +1,12 @@
-import type { LineString, MultiPolygon, Polygon, Position } from 'geojson'
+import type { LineString, MultiPolygon, Polygon } from 'geojson'
 import { expect, vi } from 'vitest'
 
 import { FeatureStore } from '../../src/FeatureStore.js'
-import { distanceMeters as distanceBetween } from '../../src/geometry/positions.js'
 import { prismMesh } from '../../src/mesh.js'
 import type { DrawModeContext } from '../../src/modes/DrawMode.js'
 import type { SelectMode } from '../../src/modes/SelectMode.js'
 import { DEFAULT_DRAW_STYLE } from '../../src/style.js'
 import type { DrawFeature, DrawPointerEvent } from '../../src/types.js'
-
-export const distanceMeters = (from: Position, to: Position): number => distanceBetween([from[0]!, from[1]!], [to[0]!, to[1]!])
 
 export const square = (): DrawFeature<Polygon> => ({
   type: 'Feature',

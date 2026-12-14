@@ -30,7 +30,7 @@ const result = (name: string, extra: Partial<GeocoderResult> = {}): GeocoderResu
 const key = (key: string) => ({ key, preventDefault: vi.fn() })
 
 /** Fake timers for the debounce, restored after each test. */
-const useFakeTimers = () => {
+const fakeTimersInEachTest = () => {
   beforeEach(() => void vi.useFakeTimers())
   afterEach(() => void vi.useRealTimers())
 }
@@ -56,7 +56,7 @@ const fakeEarth = (zoom = 12) => {
 }
 
 describe('Geocoder, typing and searching', () => {
-  useFakeTimers()
+  fakeTimersInEachTest()
 
   it('searches as you type after a pause, once', async () => {
     const { provider, calls } = controlledProvider('remote')
@@ -106,7 +106,7 @@ describe('Geocoder, typing and searching', () => {
 })
 
 describe('Geocoder, providers and results', () => {
-  useFakeTimers()
+  fakeTimersInEachTest()
 
   it('asks providers that forbid autocomplete only on submit, and lists the results in provider order', async () => {
     const typed = controlledProvider('typed')
@@ -164,7 +164,7 @@ describe('Geocoder, providers and results', () => {
 })
 
 describe('Geocoder, keys and selection', () => {
-  useFakeTimers()
+  fakeTimersInEachTest()
 
   it('moves the picked result with the arrow keys, wrapping, and selects it with Enter', async () => {
     const geocoder = new Geocoder({ provider: local() })
@@ -221,7 +221,7 @@ describe('Geocoder, keys and selection', () => {
 })
 
 describe('Geocoder, state and changes', () => {
-  useFakeTimers()
+  fakeTimersInEachTest()
 
   it('notifies subscribers with a new state on each change only', async () => {
     const geocoder = new Geocoder({ provider: local() })
@@ -285,7 +285,7 @@ describe('Geocoder, configuration', () => {
 })
 
 describe('Geocoder on an earth, camera', () => {
-  useFakeTimers()
+  fakeTimersInEachTest()
 
   it('fits the camera to a place with bounds, flies to a point at the point zoom', async () => {
     const { camera, context } = fakeEarth()
@@ -331,7 +331,7 @@ describe('Geocoder on an earth, camera', () => {
 })
 
 describe('Geocoder on an earth, flying and ranking', () => {
-  useFakeTimers()
+  fakeTimersInEachTest()
 
   it('keeps the heading and pitch asked for when flying to a point', async () => {
     const { camera, context } = fakeEarth()
@@ -370,7 +370,7 @@ describe('Geocoder on an earth, flying and ranking', () => {
 })
 
 describe('Geocoder on an earth, clicks', () => {
-  useFakeTimers()
+  fakeTimersInEachTest()
 
   it('reverse geocodes each click with reverseOnClick', async () => {
     const { context, listeners } = fakeEarth()

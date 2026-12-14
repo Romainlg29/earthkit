@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { featureMidpoints, featureVertices, groundBox, groundBoxWithinReach } from '../src/editing.js'
 import { SelectMode } from '../src/modes/SelectMode.js'
 import type { DrawFeature, DrawPointerEvent } from '../src/types.js'
-import { createContext, line, pointer, square } from './helpers/editingHelpers.js'
+import { createContext, line, pointer, square } from './helpers/editFixtures.js'
 
 describe('select mode, double-click zoom hold', () => {
   it('holds the double-click zoom while something is selected and releases it when the selection is deleted', () => {

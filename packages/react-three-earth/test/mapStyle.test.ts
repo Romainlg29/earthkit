@@ -7,7 +7,7 @@ import { MapStyleProcessor } from '../src/vector/worker/MapStyleProcessor.js'
 import type { StyleCommand } from '../src/vector/worker/types.js'
 import { createFakeFetch } from './helpers/encodeArchives.js'
 import { encodeVectorTile } from './helpers/encodeVectorTile.js'
-import { baseStyle, loadedStyle, microtask } from './helpers/styleHelpers.js'
+import { baseStyle, loadedStyle, microtask } from './helpers/styleFixtures.js'
 
 describe('MapStyle, changes before load and batching', () => {
   it('keeps changes made before load, applies them once loaded and reports those that fail', async () => {

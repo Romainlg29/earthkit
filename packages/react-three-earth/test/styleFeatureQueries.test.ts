@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { MapStyle } from '../src/vector/MapStyle.js'
-import { createFeatureQueryOverlay, StyleTestOverlay, TILES } from './helpers/styleHelpers.js'
+import { createFeatureQueryOverlay, StyleTestOverlay, TILES } from './helpers/styleFixtures.js'
 import { farAway, tileCenter } from './helpers/overlayFixtures.js'
 
 describe('MapStyleOverlay feature queries, the point under the cursor', () => {

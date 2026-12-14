@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { Draw } from '../src/Draw.js'
 import type { OverlayContent } from '../src/render/LiveOverlay.js'
 import { featureCenter, featureRotationDegrees } from '../src/transform.js'
-import { altitudes, CENTER, handleOnScreen, key, rectangle, screenEvent, selectIn } from './helpers/transformHelpers.js'
+import { altitudes, handleOnScreen, key, rectangle, screenEvent, selectIn } from './helpers/transformFixtures.js'
+import { CENTER } from './helpers/positionFixtures.js'
 
 describe('keyboard transforms, moving', () => {
   it('is off by default in a Draw', () => {

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { applyGeoJsonDiff, featureRectangles, geoJsonBounds } from '../src/vector/worker/geoJsonData.js'
 import type { MercatorRectangle } from '../src/vector/worker/rectangles.js'
 import { tileOverlapsWithMargin } from '../src/vector/worker/rectangles.js'
-import { point, route, square } from './helpers/geojsonHelpers.js'
+import { point, route, square } from './helpers/geojsonFixtures.js'
 
 describe('GeoJSON data helpers, applying diffs', () => {
   it('applies a diff in MapLibre order: removeAll, remove, add, update', () => {

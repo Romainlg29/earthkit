@@ -363,7 +363,7 @@ const createGlobe = () => {
   return { earth, controls, frame, press, move, release, dispose, starts: () => starts }
 }
 
-describe("the default globe controller's pointer input (1 of 2)", () => {
+describe("the default globe controller's pointer input, dragging and flinging", () => {
   it('drags the point grabbed under the pointer, flings on after a release while moving, then stops', () => {
     const { earth, controls, frame, press, move, release, dispose, starts } = createGlobe()
     const grabbed = earth.camera.unproject({ xPixels: 400, yPixels: 300 })!
@@ -422,7 +422,7 @@ describe("the default globe controller's pointer input (1 of 2)", () => {
   })
 })
 
-describe("the default globe controller's pointer input (2 of 2)", () => {
+describe("the default globe controller's pointer input, turning and tilting", () => {
   it("turns with the right button, held at the camera's tilt limit", () => {
     const { earth, frame, press, move, release, dispose } = createGlobe()
 

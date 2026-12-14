@@ -1,8 +1,8 @@
 import type { MultiPolygon, Polygon, Position } from 'geojson'
 import { expect, vi } from 'vitest'
 
+import { CENTER, distanceMeters } from './positionFixtures.js'
 import { FeatureStore } from '../../src/FeatureStore.js'
-import { distanceMeters as distanceBetween } from '../../src/geometry/positions.js'
 import { LocalFrame } from '../../src/localFrame.js'
 import { indexMesh, isClosedMesh, meshVolume } from '../../src/mesh.js'
 import type { DrawModeContext } from '../../src/modes/DrawMode.js'
@@ -12,9 +12,6 @@ import { DEFAULT_DRAW_STYLE } from '../../src/style.js'
 import { featureCenter } from '../../src/transform.js'
 import type { DrawFeature, DrawPointerEvent } from '../../src/types.js'
 
-export const distanceMeters = (from: Position, to: Position): number => distanceBetween([from[0]!, from[1]!], [to[0]!, to[1]!])
-
-export const CENTER: [number, number] = [6.6, 46.45]
 /** A box mesh 1000 m across, 2000 m along (north), on the ellipsoid, 300 m tall. */
 export const rectangle = (): DrawFeature => ({ ...createRectangle(CENTER, 1000, 2000, { baseHeightMeters: 0, heightMeters: 300 }), id: 'box' }) as DrawFeature
 

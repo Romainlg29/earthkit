@@ -13,7 +13,8 @@ import {
   scaleFeatureAlongAxis,
 } from '../src/transform.js'
 import type { DrawFeature } from '../src/types.js'
-import { altitudes, CENTER, distanceMeters, dot, expectBox, measure, rectangle, rotateVector, topFace, vertexDistances } from './helpers/transformHelpers.js'
+import { altitudes, dot, expectBox, measure, rectangle, rotateVector, topFace, vertexDistances } from './helpers/transformFixtures.js'
+import { CENTER, distanceMeters } from './helpers/positionFixtures.js'
 
 describe('3D transforms, tilting, scaling and offsetting', () => {
   it('tilts a box around an axis through its middle, keeping every distance and its faces', () => {

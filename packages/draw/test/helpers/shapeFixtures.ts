@@ -1,17 +1,13 @@
 import type { MultiPolygon, Polygon, Position } from 'geojson'
 import { expect, vi } from 'vitest'
 
+import { CENTER } from './positionFixtures.js'
 import { FeatureStore } from '../../src/FeatureStore.js'
-import { distanceMeters as distanceBetween } from '../../src/geometry/positions.js'
 import { indexMesh, isClosedMesh, meshVolume } from '../../src/mesh.js'
 import type { DrawModeContext } from '../../src/modes/DrawMode.js'
 import { createRectangle, destination } from '../../src/shapes.js'
 import { DEFAULT_DRAW_STYLE } from '../../src/style.js'
 import type { DrawFeature, DrawPointerEvent } from '../../src/types.js'
-
-export const distanceMeters = (from: Position, to: Position): number => distanceBetween([from[0]!, from[1]!], [to[0]!, to[1]!])
-
-export const CENTER: [number, number] = [6.6, 46.45]
 
 /** Twice the signed area in degrees: positive for counter-clockwise rings. */
 export const signedArea = (ring: number[][]): number => {

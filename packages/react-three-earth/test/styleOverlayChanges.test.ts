@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { MapStyleSource } from '../src/core/sources.js'
 import { bucketKey } from '../src/vector/MapStyleOverlay.js'
-import { baseStyle, microtask, createSettledOverlay, TILES } from './helpers/styleHelpers.js'
+import { baseStyle, microtask, createSettledOverlay, TILES } from './helpers/styleFixtures.js'
 import { farAway, tileCenter } from './helpers/overlayFixtures.js'
 
 describe('MapStyleOverlay style changes', () => {

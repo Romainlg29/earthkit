@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { GlyphAtlas, GlyphProvider, parseFontName, parseGlyphRange } from '../src/vector/worker/glyphs.js'
 import { CollisionGrid, layoutLineLabels, shapeText } from '../src/vector/worker/labels.js'
 import { createFakeFetch, encodeGlyphRange } from './helpers/encodeArchives.js'
-import { drawLocalGlyph, lookup, options } from './helpers/vectorHelpers.js'
+import { lookup, options } from './helpers/vectorTileFixtures.js'
+import { drawLocalGlyph } from './helpers/glyphFixtures.js'
 
 describe('glyphs', () => {
   it('decodes a glyph range PBF', () => {

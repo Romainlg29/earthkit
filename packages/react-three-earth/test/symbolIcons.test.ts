@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { boundBoxes, moveToAnchor } from '../src/vector/symbols/SymbolPlacement.js'
 import { iconPaddingPixels } from '../src/vector/worker/MapStyleProcessor.js'
 import { ICON_GLYPH_INDEX, SDF_ICON_GLYPH_INDEX, SYMBOL_ICON, SYMBOL_ICON_ONLY } from '../src/vector/worker/symbols.js'
-import { candidate, iconSymbols } from './helpers/symbolsHelpers.js'
+import { candidate, iconSymbols } from './helpers/symbolFixtures.js'
 
 describe('icons, atlas images and icon-size', () => {
   it('lays an icon at the point under its text, from the image atlas, sized by icon-size', async () => {
