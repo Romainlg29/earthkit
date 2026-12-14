@@ -711,7 +711,7 @@ class StyleTestOverlay extends MapStyleOverlay {
           missingImages: [],
           featureStateKeys: hot ? ['hot'] : [],
           rebuildFeatureKeys: wide ? ['wide'] : [],
-          featureStateVersion: this.featureStateVersion,
+          featureStateVersion: this.featureStates.version,
           byteLength: 1,
         }
       },
@@ -732,8 +732,8 @@ class StyleTestOverlay extends MapStyleOverlay {
 
     this.backend = backend
     this.summary = summary
-    this.snapshotSequence = 0
-    this.unsubscribe = style.subscribe(this.receiveStyleChanges)
+    this.sync.snapshotTaken(0)
+    this.detachStyle.push(style.subscribe(changes => this.sync.receive(changes)))
   }
 
   async settle(): Promise<void> {

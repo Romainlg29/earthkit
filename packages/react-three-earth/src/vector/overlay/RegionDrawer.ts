@@ -1,32 +1,101 @@
-import type { Mesh } from 'three'
-import { HalfFloatType, type Material, LinearFilter, LinearSRGBColorSpace, RenderTarget, SRGBColorSpace } from 'three'
-import type { WebGPURenderer } from 'three/webgpu'
+import { type Material, type Mesh, LinearFilter, OrthographicCamera, RenderTarget, Scene, SRGBColorSpace } from 'three'
+import type { MeshBasicNodeMaterial, WebGPURenderer } from 'three/webgpu'
 
-import { COMPOSITION_DEFERRED, type ImageryCompositor } from '../tiles/imagery/ImageryCompositor.js'
-import { backgroundDrawsSkipped, compileInBackground, compilesInBackground, onBackgroundCompilationSettled } from '../core/backgroundCompilation.js'
-import { setCustomLayerDrawValues } from './customLayerMaterials.js'
-import { BucketMeshes } from './VectorTileMeshes.js'
-import type { RasterRegionTile } from './raster/RasterLayerRenderer.js'
-import { TILE_EXTENT, TILE_SIZE_PIXELS, type BackgroundPattern } from './worker/types.js'
-import { MapStyleOverlayRegions } from './MapStyleOverlayRegions.js'
-import { type RegionTile, type LoadedBucket, type CustomLayerType, type PlacedMesh, type RegionDraw } from './mapStyleOverlaySupport.js'
+import { backgroundDrawsSkipped, compileInBackground, compilesInBackground, onBackgroundCompilationSettled } from '../../core/backgroundCompilation.js'
+import { COMPOSITION_DEFERRED, type ImageryCompositor } from '../../tiles/imagery/ImageryCompositor.js'
+import { setCustomLayerDrawValues } from '../customLayerMaterials.js'
+import type { RasterLayerRenderer, RasterRegionTile } from '../raster/RasterLayerRenderer.js'
+import {
+  BucketMeshes,
+  createBackgroundMaterial,
+  createBackgroundPatternMaterial,
+  createTextMaterial,
+  type FeatureColorTexture,
+  type GlyphAtlasTexture,
+  type ImageAtlasTexture,
+  type ShapeMaterials,
+} from '../VectorTileMeshes.js'
+import { TILE_EXTENT, TILE_SIZE_PIXELS, type BackgroundPattern, type MapStyleSummary } from '../worker/types.js'
+import {
+  createOverlayShapeMaterials,
+  createRegionQuad,
+  type CustomLayerType,
+  type LoadedBucket,
+  type RegionContents,
+  type RegionDraw,
+  type RegionTile,
+} from '../mapStyleOverlaySupport.js'
+import { OffscreenLayerPasses } from './OffscreenLayerPasses.js'
+import type { StyleLayerTypes } from './StyleLayerTypes.js'
 
-/** Drawing a region of a `MapStyleOverlay`: its background, tiles, raster layers and offscreen custom layers. */
-export abstract class MapStyleOverlayDrawing extends MapStyleOverlayRegions {
-  /** Draws a region (`drawRegion`): its background, tiles and raster layers, then renders them into `output`. */
-  protected drawRegionContents(
-    renderer: WebGPURenderer,
-    compositor: ImageryCompositor,
-    output: RenderTarget,
-    draw: RegionDraw,
-  ): void | typeof COMPOSITION_DEFERRED {
+/** What a `RegionDrawer` reads from its overlay. */
+export interface RegionDrawerOptions {
+  /** The overlay: its style summary when a region draws, and whether it was disposed. */
+  overlay: { readonly summary: MapStyleSummary | null; readonly isDisposed: boolean }
+  atlas: GlyphAtlasTexture
+  featureColors: FeatureColorTexture
+  imageAtlas: ImageAtlasTexture
+  layerTypes: StyleLayerTypes
+  rasterLayers: RasterLayerRenderer
+}
+
+const modulo = (value: number, modulus: number): number => ((value % modulus) + modulus) % modulus
+
+/**
+ * Draws a `MapStyleOverlay` region into its texture: the style's background, its tiles' shapes, labels and custom
+ * layers, and its raster layers, through a multisampled scratch target, deferring while a shader compiles.
+ *
+ * @internal
+ */
+export class RegionDrawer {
+  /** Shape materials by bucket kind: with or without patterns, with or without colour slots. */
+  protected readonly shapeMaterials: ShapeMaterials
+
+  protected readonly textMaterial: MeshBasicNodeMaterial
+
+  protected readonly backgroundPattern: ReturnType<typeof createBackgroundPatternMaterial>
+
+  protected readonly backgroundPatternMesh: Mesh
+
+  protected readonly background: ReturnType<typeof createBackgroundMaterial> & { mesh: Mesh }
+
+  protected readonly scene = new Scene()
+
+  protected readonly camera = new OrthographicCamera(0, 1, 1, 0, -1, 1)
+
+  protected scratch: RenderTarget | null = null
+
+  protected readonly offscreen = new OffscreenLayerPasses(this.scene, this.camera)
+
+  /** A region skipped a draw whose shader still compiles: regions wait (`COMPOSITION_DEFERRED`) until a compile settles. */
+  protected waitingForCompile = false
+
+  protected removeCompileListener: (() => void) | null = null
+
+  constructor(protected readonly options: RegionDrawerOptions) {
+    const { atlas, featureColors, imageAtlas } = options
+    const background = createBackgroundMaterial()
+
+    this.textMaterial = createTextMaterial(atlas)
+    this.shapeMaterials = createOverlayShapeMaterials(featureColors, imageAtlas)
+    this.backgroundPattern = createBackgroundPatternMaterial(imageAtlas)
+    this.backgroundPatternMesh = createRegionQuad(this.backgroundPattern.material, -1)
+    this.background = { ...background, mesh: createRegionQuad(background.material, -2) }
+    this.scene.matrixWorldAutoUpdate = true
+  }
+
+  /** Draws a region: its background, tiles and raster layers, then renders them into `output`. */
+  draw(renderer: WebGPURenderer, compositor: ImageryCompositor, output: RenderTarget, region: RegionContents): void | typeof COMPOSITION_DEFERRED {
     // A shader still compiles: every region waits, without placing anything.
     if (this.waitingForCompile) return COMPOSITION_DEFERRED
 
-    this.heatmap.setLayers(this.summary?.heatmapLayers)
-    this.atlas.upload()
-    this.featureColors.upload()
-    this.imageAtlas.upload()
+    const { atlas, featureColors, imageAtlas, layerTypes } = this.options
+    const draw: RegionDraw = { ...region, placed: [], skippedBefore: 0 }
+
+    layerTypes.heatmap.setLayers(this.options.overlay.summary?.heatmapLayers)
+    atlas.upload()
+    featureColors.upload()
+    imageAtlas.upload()
     this.addBackground(draw.range, draw.level)
     const placements = new Map<LoadedBucket, number>()
 
@@ -42,14 +111,15 @@ export abstract class MapStyleOverlayDrawing extends MapStyleOverlayRegions {
 
   /** Adds the style's background colour and pattern at the region's zoom to the region scene. */
   protected addBackground(range: readonly number[], level: number): void {
-    const backgrounds = this.summary?.backgroundByZoom ?? []
+    const summary = this.options.overlay.summary
+    const backgrounds = summary?.backgroundByZoom ?? []
     const background = backgrounds[Math.min(level, backgrounds.length - 1)] ?? null
-    const patterns = this.summary?.backgroundPatternByZoom ?? []
+    const patterns = summary?.backgroundPatternByZoom ?? []
     const pattern = patterns[Math.min(level, patterns.length - 1)] ?? null
 
     if (background !== null) {
-      this.backgroundColor.set(background[0] / 255, background[1] / 255, background[2] / 255, background[3] / 255)
-      this.scene.add(this.background)
+      this.background.color.set(background[0] / 255, background[1] / 255, background[2] / 255, background[3] / 255)
+      this.scene.add(this.background.mesh)
     }
 
     if (pattern !== null) {
@@ -65,7 +135,7 @@ export abstract class MapStyleOverlayDrawing extends MapStyleOverlayRegions {
 
     if (loaded === null || loaded === undefined) return
 
-    loaded.meshes ??= new BucketMeshes(loaded.bucket, this.shapeMaterials, this.textMaterial)
+    const meshes = (loaded.meshes ??= new BucketMeshes(loaded.bucket, this.shapeMaterials, this.textMaterial))
     const [minimumX = 0, minimumY = 0, maximumX = 0, maximumY = 0] = draw.range
     const width = maximumX - minimumX
     const height = maximumY - minimumY
@@ -77,7 +147,7 @@ export abstract class MapStyleOverlayDrawing extends MapStyleOverlayRegions {
 
     placements.set(loaded, placement + 1)
     const place = (source: Mesh, renderOrder: number, offscreen: CustomLayerType | null = null, layerId?: string) => {
-      const mesh = loaded.meshes!.placement(source, placement)
+      const mesh = meshes.placement(source, placement)
 
       mesh.position.set((tile.column * tileSize - minimumX) / width, (1 - y * tileSize - minimumY) / height, 0)
       mesh.scale.set(tileSize / width / TILE_EXTENT, -tileSize / height / TILE_EXTENT, 1)
@@ -87,13 +157,13 @@ export abstract class MapStyleOverlayDrawing extends MapStyleOverlayRegions {
       return mesh
     }
 
-    if (!tile.textOnly) for (const { group, mesh } of loaded.meshes.shapes) place(mesh, group * 10_000 + order)
+    if (!tile.textOnly) for (const { group, mesh } of meshes.shapes) place(mesh, group * 10_000 + order)
 
-    this.placeCustomLayers(loaded.meshes, tile, draw.level, (mesh, group, type, layerId) =>
+    this.placeCustomLayers(meshes, tile, draw.level, (mesh, group, type, layerId) =>
       place(mesh, group * 10_000 + order, type.definition.offscreen === undefined ? null : type, layerId),
     )
 
-    if (loaded.meshes.text !== null) place(loaded.meshes.text, 100_000_000 + order)
+    if (meshes.text !== null) place(meshes.text, 100_000_000 + order)
   }
 
   /** Places a tile's custom layer meshes with `place`, with their material and per-layer values. */
@@ -104,7 +174,7 @@ export abstract class MapStyleOverlayDrawing extends MapStyleOverlayRegions {
     place: (mesh: Mesh, group: number, type: CustomLayerType, layerId: string) => Mesh,
   ): void {
     for (const { layerId, layerType, group, mesh } of meshes.custom) {
-      const type = this.getCustomLayerType(layerType)
+      const type = this.options.layerTypes.get(layerType, this.background.mesh.geometry, this.offscreen.layerTexture)
 
       // Ring tiles only draw the layers that reach past their tile.
       if (type === null || (tile.textOnly && (type.definition.maximumReachPixels ?? 0) === 0)) continue
@@ -127,13 +197,14 @@ export abstract class MapStyleOverlayDrawing extends MapStyleOverlayRegions {
       if (raster != null) rasterTiles.push({ request: tile.request, column: tile.column, textOnly: tile.textOnly, order, raster })
     }
 
-    const rasterLayers = this.summary?.rasterLayers ?? []
+    const rasterLayers = this.options.overlay.summary?.rasterLayers ?? []
 
     if (rasterLayers.length === 0 || rasterTiles.length === 0) return
 
     const { range, level } = draw
+    const prepared = this.options.rasterLayers.prepareRegion(renderer, { range, level, resolution, layers: rasterLayers, tiles: rasterTiles })
 
-    for (const { mesh, renderOrder } of this.rasterLayers.prepareRegion(renderer, { range, level, resolution, layers: rasterLayers, tiles: rasterTiles })) {
+    for (const { mesh, renderOrder } of prepared) {
       mesh.renderOrder = renderOrder
       draw.placed.push({ mesh, renderOrder, offscreen: null })
     }
@@ -145,38 +216,38 @@ export abstract class MapStyleOverlayDrawing extends MapStyleOverlayRegions {
     const { placed } = draw
 
     try {
-      if (scene.children.length > 0 || placed.length > 0) {
-        this.markForBackgroundCompile(placed)
-        const scratch = this.getScratch(output.width)
-
-        renderer.setRenderTarget(scratch)
-        if (placed.some(entry => entry.offscreen !== null)) this.renderWithOffscreenLayers(renderer, scratch, placed, draw.level)
-        else renderer.render(scene, this.camera)
-
-        if (backgroundDrawsSkipped() !== draw.skippedBefore) {
-          this.waitForCompile(compositor)
-
-          return COMPOSITION_DEFERRED // the output keeps what it held
-        }
-
-        compositor.copyTexture(renderer, scratch.texture, output)
-      } else {
+      if (scene.children.length === 0 && placed.length === 0) {
         renderer.setRenderTarget(output)
         renderer.clear()
+
+        return
       }
+
+      this.markForBackgroundCompile(placed)
+      const scratch = this.getScratch(output.width)
+
+      renderer.setRenderTarget(scratch)
+      if (placed.some(entry => entry.offscreen !== null)) this.offscreen.render(renderer, scratch, placed, draw.level)
+      else renderer.render(scene, this.camera)
+
+      if (backgroundDrawsSkipped() !== draw.skippedBefore) {
+        this.waitForCompile(compositor)
+
+        return COMPOSITION_DEFERRED // the output keeps what it held
+      }
+
+      compositor.copyTexture(renderer, scratch.texture, output)
     } finally {
       scene.clear()
-      this.layerScene.clear()
-      this.compositeScene.clear()
     }
   }
 
   /**
    * Marks the materials a region draws with (the first fill, line, text, raster or heatmap layer, or one whose shader
    * changed) to compile in the background: the renderer skips their draws until ready instead of stalling the frame for
-   * tens to hundreds of milliseconds per shader, and `drawRegion` draws the region again once they are.
+   * tens to hundreds of milliseconds per shader, and the region draws again once they are.
    */
-  protected markForBackgroundCompile(placed: readonly PlacedMesh[]): void {
+  protected markForBackgroundCompile(placed: RegionDraw['placed']): void {
     const mark = (material: Material): void => {
       if (!compilesInBackground(material)) compileInBackground(material)
     }
@@ -198,93 +269,8 @@ export abstract class MapStyleOverlayDrawing extends MapStyleOverlayRegions {
       this.removeCompileListener?.()
       this.removeCompileListener = null
       this.waitingForCompile = false
-      if (!this.disposed) compositor.onQueued?.()
+      if (!this.options.overlay.isDisposed) compositor.onQueued?.()
     })
-  }
-
-  /**
-   * Draws the region in passes split at each offscreen layer: what is below it into the scratch, the layer into
-   * the layer target (maximum or additive blending), then the target composited over the scratch; and so on.
-   */
-  protected renderWithOffscreenLayers(renderer: WebGPURenderer, scratch: RenderTarget, placed: readonly PlacedMesh[], level: number): void {
-    const scene = this.scene
-    // One pass per offscreen layer group (its render orders share `group * 10_000`; a custom layer has a group of its own).
-    const passes = new Map<number, { type: CustomLayerType; layerId: string; meshes: Mesh[] }>()
-
-    for (const { mesh, renderOrder, offscreen, layerId = '' } of placed) {
-      if (offscreen === null) continue
-
-      const group = Math.floor(renderOrder / 10_000)
-      let pass = passes.get(group)
-
-      if (pass === undefined) passes.set(group, (pass = { type: offscreen, layerId, meshes: [] }))
-
-      pass.meshes.push(mesh)
-    }
-
-    const layerTarget = this.getLayerTarget(scratch.width)
-    const autoClear = renderer.autoClear
-
-    renderer.getClearColor(this.clearColor)
-    const clearAlpha = renderer.getClearAlpha()
-    const below = (limit: number) => {
-      for (const child of scene.children) child.visible = child.renderOrder < limit && child.userData.drawn !== true
-
-      renderer.setRenderTarget(scratch)
-      renderer.render(scene, this.camera)
-      for (const child of scene.children) if (child.visible) child.userData.drawn = true
-
-      renderer.autoClear = false // later passes draw over the first
-    }
-
-    try {
-      renderer.autoClear = true
-      for (const [group, { type, layerId, meshes }] of [...passes].sort(([first], [second]) => first - second)) {
-        below(group * 10_000)
-        this.layerScene.clear()
-        for (const mesh of meshes) this.layerScene.add(mesh)
-
-        renderer.setRenderTarget(layerTarget)
-        renderer.setClearColor(0x000000, 0)
-        renderer.clear()
-        renderer.render(this.layerScene, this.camera)
-        renderer.setClearColor(this.clearColor, clearAlpha)
-        this.compositeScene.clear()
-        type.prepareComposite?.(type.composite!, layerId, level)
-        this.compositeScene.add(type.composite!)
-        renderer.setRenderTarget(scratch)
-        renderer.render(this.compositeScene, this.camera)
-      }
-
-      below(Infinity)
-    } finally {
-      renderer.autoClear = autoClear
-      renderer.setClearColor(this.clearColor, clearAlpha)
-      for (const child of scene.children) {
-        child.visible = true
-        delete child.userData.drawn
-      }
-    }
-  }
-
-  /** The offscreen layers' target: linear, half float (sums and maxima above 1 stay exact), no multisampling. */
-  protected getLayerTarget(resolution: number): RenderTarget {
-    if (this.layerTarget?.width === resolution) return this.layerTarget
-
-    this.layerTarget?.dispose()
-    this.placeholderLayerTarget.dispose()
-    this.layerTarget = new RenderTarget(resolution, resolution, {
-      type: HalfFloatType,
-      colorSpace: LinearSRGBColorSpace,
-      depthBuffer: false,
-      generateMipmaps: false,
-      minFilter: LinearFilter,
-      magFilter: LinearFilter,
-    })
-    this.layerTarget.texture.name = 'MapStyleLayerTarget'
-    this.layerTexture.value = this.layerTarget.texture
-
-    return this.layerTarget
   }
 
   /**
@@ -294,7 +280,6 @@ export abstract class MapStyleOverlayDrawing extends MapStyleOverlayRegions {
   protected setBackgroundPattern({ rectangle, opacity }: BackgroundPattern, range: readonly number[], level: number): void {
     const [minimumX = 0, minimumY = 0, maximumX = 0, maximumY = 0] = range
     const imagePixelsAcrossWorld = TILE_SIZE_PIXELS * 2 ** level * rectangle.pixelRatio
-    const modulo = (value: number, modulus: number) => ((value % modulus) + modulus) % modulus
 
     this.backgroundPattern.rectangle.set(rectangle.x, rectangle.y, rectangle.width, rectangle.height)
     this.backgroundPattern.origin.set(
@@ -321,5 +306,22 @@ export abstract class MapStyleOverlayDrawing extends MapStyleOverlayRegions {
     this.scratch.texture.name = 'MapStyleScratch'
 
     return this.scratch
+  }
+
+  /** Frees the targets, materials and quads; stops waiting for a compile. */
+  dispose(): void {
+    this.removeCompileListener?.()
+    this.removeCompileListener = null
+    this.offscreen.dispose()
+    this.scratch?.dispose()
+    const { blurred, ...sharp } = this.shapeMaterials
+
+    for (const material of [...Object.values(sharp), ...Object.values(blurred ?? {})]) material?.dispose()
+
+    this.backgroundPattern.material.dispose()
+    this.backgroundPatternMesh.geometry.dispose()
+    this.textMaterial.dispose()
+    this.background.material.dispose()
+    this.background.mesh.geometry.dispose()
   }
 }

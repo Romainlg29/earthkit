@@ -25,6 +25,7 @@ import type {
   WorkerRequest,
   WorkerResponse,
 } from './worker/types.js'
+import { abortReason, asError } from './errors.js'
 
 /** Where a style's tiles are processed: a worker by default, the main thread as a fallback. */
 export interface MapStyleBackend {
@@ -179,7 +180,7 @@ export class WorkerMapStyleBackend implements MapStyleBackend {
     return new Promise((resolve, reject) => {
       const onAbort = () => {
         this.send({ type: 'cancel', id } satisfies WorkerRequest)
-        reject(signal.reason as Error)
+        reject(abortReason(signal))
       }
 
       signal.addEventListener('abort', onAbort, { once: true })
@@ -256,7 +257,7 @@ export class WorkerMapStyleBackend implements MapStyleBackend {
         error => {
           // A message that cannot be cloned (a function in a feature's properties): the caller hears it, nothing waits on it.
           this.pending.delete(message.id)
-          reject(error as Error)
+          reject(asError(error))
         },
         sending,
       )
@@ -279,7 +280,7 @@ export class WorkerMapStyleBackend implements MapStyleBackend {
 
     this.sendLater(() => {
       try {
-        if (sending?.error != null) throw sending.error as Error
+        if (sending?.error != null) throw asError(sending.error)
 
         this.worker.postMessage(message, transfer)
       } catch (error) {

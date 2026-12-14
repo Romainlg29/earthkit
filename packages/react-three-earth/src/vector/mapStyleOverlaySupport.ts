@@ -11,8 +11,9 @@ import { symbolTileKey } from './symbols/ScreenSymbols.js'
 import type { BucketMeshes, FeatureColorTexture, ImageAtlasTexture } from './VectorTileMeshes.js'
 import { createPatternShapeMaterial, createShapeMaterial, type ShapeMaterials } from './VectorTileMeshes.js'
 import type { Box } from './worker/labels.js'
-import { boundsToMercatorRectangles, tileOverlaps, type MercatorRectangle } from './worker/rectangles.js'
-import type { MapStyleSourceSummary, MapStyleSummary, MercatorPoint, StyleImage, StyleUpdateResult, TileBucket, TileRequest } from './worker/types.js'
+import { boundsToMercatorRectangles } from './worker/rectangles.js'
+import { abortReason } from './errors.js'
+import type { MapStyleSummary, MercatorPoint, StyleImage, StyleUpdateResult, TileBucket, TileRequest } from './worker/types.js'
 
 /**
  * Options of `MapStyleOverlay`: the style, its worker, and how labels and buildings are drawn.
@@ -223,7 +224,6 @@ export const everyRegionChanged = (previous: MapStyleSummary | null, summary: Ma
   return changed(value => value.backgroundByZoom) || changed(value => value.backgroundPatternByZoom) || changed(value => value.sources)
 }
 
-/** One region draw: what it places, and the count of skipped draws before its first compiled pass. */
 /** What a region draws: its range and level, its tiles and their processed buckets, in the same order. */
 export interface RegionContents {
   range: readonly number[]
@@ -232,65 +232,10 @@ export interface RegionContents {
   buckets: readonly LoadedBucket[]
 }
 
+/** One region draw: what it places, and the count of skipped draws before its first compiled pass. */
 export interface RegionDraw extends RegionContents {
   placed: PlacedMesh[]
   skippedBefore: number
-}
-
-/** The tiles of one source a region reads, in tile columns and rows at the source's zoom `z`. */
-export interface SourceTileWindow {
-  source: MapStyleSourceSummary
-  level: number
-  z: number
-  count: number
-  fromColumn: number
-  toColumn: number
-  fromRow: number
-  toRow: number
-  /** The region's edges in tiles. */
-  regionLeft: number
-  regionRight: number
-  regionTop: number
-  regionBottom: number
-  /** How far from the region ring tiles are read, in tiles; negative for none. */
-  reach: number
-  bounds: MercatorRectangle[] | null
-}
-
-/** Whether a tile is one the region covers, not one of its ring. */
-const insideRegion = (tileWindow: SourceTileWindow, column: number, row: number): boolean => {
-  return column >= tileWindow.fromColumn && column <= tileWindow.toColumn && row >= tileWindow.fromRow && row <= tileWindow.toRow
-}
-
-/** Whether a ring tile lies further from the region than the window's reach: it is skipped. */
-const ringTileOutOfReach = (tileWindow: SourceTileWindow, column: number, row: number): boolean => {
-  const gapX = Math.max(column - tileWindow.regionRight, tileWindow.regionLeft - (column + 1), 0)
-  const gapY = Math.max(row - tileWindow.regionBottom, tileWindow.regionTop - (row + 1), 0)
-
-  return gapX > tileWindow.reach || gapY > tileWindow.reach
-}
-
-/** Adds the window's tiles under the region, or the ring around it (`textOnly`), skipping those outside the source's bounds. */
-export const addWindowTiles = (tiles: RegionTile[], tileWindow: SourceTileWindow, textOnly: boolean): void => {
-  const { source, z, count, fromColumn, toColumn, fromRow, toRow, bounds } = tileWindow
-  const type = source.type ?? 'vector'
-  const ring = textOnly ? 1 : 0
-
-  for (let column = fromColumn - ring; column <= toColumn + ring; column++) {
-    for (let row = Math.max(0, fromRow - ring); row <= Math.min(count - 1, toRow + ring); row++) {
-      if (textOnly && (insideRegion(tileWindow, column, row) || ringTileOutOfReach(tileWindow, column, row))) continue
-
-      // Columns wrap at the antimeridian: the same tile can be placed at several columns (low zooms).
-      const x = ((column % count) + count) % count
-
-      if (bounds !== null && !tileOverlaps(x, row, z, bounds)) continue
-
-      // A raster tile is the same image at every zoom it is drawn at: one bucket for all of them.
-      const request: TileRequest = { sourceId: source.id, x, y: row, z, zoom: type === 'vector' ? tileWindow.level : z }
-
-      tiles.push({ key: bucketKey(request), request, column, textOnly })
-    }
-  }
 }
 
 /** The bounds of a query's geometry. */
@@ -358,10 +303,10 @@ export const parseBucketKey = (key: string): TileRequest => {
 
 /** Rejects with the signal's reason as soon as it aborts, without waiting for the promise. */
 export const abortable = <Value>(promise: Promise<Value>, signal: AbortSignal): Promise<Value> => {
-  if (signal.aborted) return Promise.reject(signal.reason as Error)
+  if (signal.aborted) return Promise.reject(abortReason(signal))
 
   return new Promise((resolve, reject) => {
-    const onAbort = () => reject(signal.reason as Error)
+    const onAbort = () => reject(abortReason(signal))
 
     signal.addEventListener('abort', onAbort, { once: true })
     promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort))
