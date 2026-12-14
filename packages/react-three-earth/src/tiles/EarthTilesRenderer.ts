@@ -149,6 +149,7 @@ export class EarthTilesRenderer extends TilesRendererWithInternals {
   }
 
   /** Terrain plugins refit a tile's region to its heights when it parses: scale it again after them. */
+  // oxlint-disable-next-line max-params -- overrides 3DTilesRenderer's parseTile, which takes these five
   override async parseTile(buffer: ArrayBuffer, tile: Tile, extension: string, url: string, abortSignal: AbortSignal): Promise<void> {
     await super.parseTile(buffer, tile, extension, url, abortSignal)
     if (this.exaggerationValue !== 1) this.fitExaggeratedVolume(tile)

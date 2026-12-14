@@ -227,6 +227,7 @@ export class RasterDemTerrainPlugin {
     })
   }
 
+  // oxlint-disable-next-line max-params -- 3DTilesRenderer calls the plugin hook parseToMesh with these five
   parseToMesh(buffer: ArrayBuffer, tile: Tile & DemTile, _extension: string, url: string, abortSignal: AbortSignal): Promise<Object3D | null> | undefined {
     // Not a promise: other plugins get the tiles this one did not make.
     if (!isMadeDemTile(tile)) return undefined

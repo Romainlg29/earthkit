@@ -335,12 +335,14 @@ export const enableFlatMorph = (mesh: Mesh, center: readonly [number, number, nu
   // see the globe matrix.
   const previousBeforeRender = mesh.onBeforeRender
 
+  // oxlint-disable-next-line max-params -- three's onBeforeRender hook passes these six, all forwarded
   mesh.onBeforeRender = (renderer, scene, camera, geometry, material, group) => {
     applyMorph(flatMesh, host)
     previousBeforeRender.call(mesh, renderer, scene, camera, geometry, material, group)
   }
   const previousAfterRender = mesh.onAfterRender
 
+  // oxlint-disable-next-line max-params -- three's onAfterRender hook passes these six, all forwarded
   mesh.onAfterRender = (renderer, scene, camera, geometry, material, group) => {
     previousAfterRender.call(mesh, renderer, scene, camera, geometry, material, group)
     restoreGlobeMatrix(flatMesh)
