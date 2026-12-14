@@ -1,15 +1,16 @@
 import { useLayoutEffect, useReducer, useRef, type DependencyList } from 'react'
 
-interface InstanceSlot<T> {
-  instance: T
+interface InstanceSlot<Instance> {
+  instance: Instance
   dependencies: DependencyList
-  dispose: (instance: T) => void
+  dispose: (instance: Instance) => void
   /** Set by the effect's cleanup, cleared when React sets the effect up again (StrictMode's simulated remount). */
   disposeRequested: boolean
   disposed: boolean
 }
 
-const sameDependencies = (a: DependencyList, b: DependencyList): boolean => a.length === b.length && a.every((value, index) => Object.is(value, b[index]))
+const sameDependencies = (left: DependencyList, right: DependencyList): boolean =>
+  left.length === right.length && left.every((value, index) => Object.is(value, right[index]))
 
 const disposeIfPossible = (instance: unknown): void => {
   const disposable = instance as { dispose?: () => void } | null
@@ -19,13 +20,10 @@ const disposeIfPossible = (instance: unknown): void => {
 
 /**
  * Makes a vanilla instance once per mount, available from the first render, and disposes it when the component unmounts
- * or `dependencies` change (then a new one is made). Safe under React's StrictMode: its simulated unmount and remount keep
- * the same instance, and a real unmount disposes it exactly once, in a microtask after the commit, so the cleanups of
- * the children React unmounts in the same commit still find it alive. When React hides the subtree (`<Suspense>`
- * showing its fallback, `<Activity mode="hidden">`) and shows it again after the disposal, a new instance is made.
- *
- * `create` runs during render and must have no side effect beyond building the object (StrictMode runs it twice and keeps
- * one result): connect it to the world in an effect. `dispose` defaults to the instance's own `dispose()` when it has one.
+ * or `dependencies` change (then a new one is made). Safe under StrictMode: a real unmount disposes it exactly once, in a
+ * microtask after the commit, so children unmounted in the same commit still find it alive; a subtree shown again after
+ * the disposal (`<Suspense>`, `<Activity>`) gets a new instance. `create` runs during render and must have no side effect
+ * beyond building the object: connect it in an effect. `dispose` defaults to the instance's own `dispose()`.
  *
  * @example
  * ```tsx
@@ -46,8 +44,12 @@ const disposeIfPossible = (instance: unknown): void => {
  * }
  * ```
  */
-export const useInstance = <T>(create: () => T, dependencies: DependencyList, dispose: (instance: T) => void = disposeIfPossible): T => {
-  const slotRef = useRef<InstanceSlot<T> | null>(null)
+export const useInstance = <Instance>(
+  create: () => Instance,
+  dependencies: DependencyList,
+  dispose: (instance: Instance) => void = disposeIfPossible,
+): Instance => {
+  const slotRef = useRef<InstanceSlot<Instance> | null>(null)
   const [, revive] = useReducer((count: number) => count + 1, 0)
 
   if (slotRef.current === null || !sameDependencies(slotRef.current.dependencies, dependencies)) {

@@ -12,6 +12,8 @@ metadata:
   library_version: '0.0.0'
 sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/Atmosphere.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/atmosphereSupport/PrecomputedTextures.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/atmosphereSupport/atmosphereTypes.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/Atmosphere.tsx'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/AtmosphereParts.tsx'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/context.ts'

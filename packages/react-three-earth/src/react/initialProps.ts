@@ -11,11 +11,11 @@ const production = (() => {
   }
 })()
 
-const sameValue = (a: unknown, b: unknown): boolean => {
-  if (Object.is(a, b)) return true
+const sameValue = (left: unknown, right: unknown): boolean => {
+  if (Object.is(left, right)) return true
 
   try {
-    return JSON.stringify(a) === JSON.stringify(b)
+    return JSON.stringify(left) === JSON.stringify(right)
   } catch {
     // Circular or too big to compare (a cache, a texture): another object is another value.
     return false

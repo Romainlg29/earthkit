@@ -2,14 +2,6 @@
   "overrides": [
     {
       "files": [
-        "packages/react-three-earth/src/core/EarthViewControls.ts"
-      ],
-      "rules": {
-        "accessor-pairs": "off"
-      }
-    },
-    {
-      "files": [
         "apps/playground/fixtures/quantizedMesh.ts",
         "apps/playground/fixtures/vitePlugin.ts",
         "apps/playground/src/MapDemo.tsx",
@@ -23,24 +15,6 @@
         "packages/clouds/src/Clouds.ts",
         "packages/react-three-earth/src/atmosphere/AtmosphereTextureFile.ts",
         "packages/react-three-earth/src/atmosphere/AtmosphereTextures.ts",
-        "packages/react-three-earth/src/core/AnchorHtml.ts",
-        "packages/react-three-earth/src/core/Atmosphere.ts",
-        "packages/react-three-earth/src/core/Earth.ts",
-        "packages/react-three-earth/src/core/EarthCamera.ts",
-        "packages/react-three-earth/src/core/EarthRenderPipeline.ts",
-        "packages/react-three-earth/src/core/EarthViewControls.ts",
-        "packages/react-three-earth/src/core/FlatMapController.ts",
-        "packages/react-three-earth/src/core/KeyboardControls.ts",
-        "packages/react-three-earth/src/core/LayerEvents.ts",
-        "packages/react-three-earth/src/core/PointerCameraController.ts",
-        "packages/react-three-earth/src/core/PointerInteractions.ts",
-        "packages/react-three-earth/src/core/ScreenOverlay.ts",
-        "packages/react-three-earth/src/core/attribution.ts",
-        "packages/react-three-earth/src/core/events.ts",
-        "packages/react-three-earth/src/core/featureQuery.ts",
-        "packages/react-three-earth/src/core/sources.ts",
-        "packages/react-three-earth/src/core/store.ts",
-        "packages/react-three-earth/src/plugins/styleLayerTypes.ts",
         "packages/react-three-earth/src/tiles/ImageOverlayPlugin.ts",
         "packages/react-three-earth/src/tiles/dem/demSurface.ts",
         "packages/react-three-earth/src/tiles/terrainHeights.ts",
@@ -88,33 +62,6 @@
         "packages/react-three-earth/src/atmosphere/AtmosphereTextures.ts",
         "packages/react-three-earth/src/atmosphere/StandInSky.ts",
         "packages/react-three-earth/src/atmosphere/SunShadowMap.ts",
-        "packages/react-three-earth/src/controls/GeolocateControl.ts",
-        "packages/react-three-earth/src/core/Atmosphere.ts",
-        "packages/react-three-earth/src/core/EarthCamera.ts",
-        "packages/react-three-earth/src/core/EarthRenderPipeline.ts",
-        "packages/react-three-earth/src/core/LayerEvents.ts",
-        "packages/react-three-earth/src/core/PerformanceMonitor.ts",
-        "packages/react-three-earth/src/core/TouchGestures.ts",
-        "packages/react-three-earth/src/core/cameraAnimation.ts",
-        "packages/react-three-earth/src/core/featureQuery.ts",
-        "packages/react-three-earth/src/core/geodesy.ts",
-        "packages/react-three-earth/src/core/geographicBounds.ts",
-        "packages/react-three-earth/src/core/globe/globeMotion.ts",
-        "packages/react-three-earth/src/core/sceneNodes.ts",
-        "packages/react-three-earth/src/core/screenClip.ts",
-        "packages/react-three-earth/src/core/screenNodes.ts",
-        "packages/react-three-earth/src/core/sources.ts",
-        "packages/react-three-earth/src/core/types.ts",
-        "packages/react-three-earth/src/plugins/PluginManager.ts",
-        "packages/react-three-earth/src/plugins/plugin.ts",
-        "packages/react-three-earth/src/plugins/pluginWorker.ts",
-        "packages/react-three-earth/src/plugins/renderPasses.ts",
-        "packages/react-three-earth/src/plugins/terrainShadings.ts",
-        "packages/react-three-earth/src/react/context.ts",
-        "packages/react-three-earth/src/react/hooks.ts",
-        "packages/react-three-earth/src/react/initialProps.ts",
-        "packages/react-three-earth/src/react/useInstance.ts",
-        "packages/react-three-earth/src/react/useSourcedLayer.ts",
         "packages/react-three-earth/src/tiles/FlatMapPlugin.ts",
         "packages/react-three-earth/src/tiles/RasterDemTerrainPlugin.ts",
         "packages/react-three-earth/src/tiles/dem/demSurface.ts",
@@ -146,8 +93,6 @@
     {
       "files": [
         "apps/playground/tests/run.mjs",
-        "packages/react-three-earth/src/core/EarthCamera.ts",
-        "packages/react-three-earth/src/core/LayerEvents.ts",
         "packages/react-three-earth/src/tiles/dem/demSurface.ts",
         "packages/react-three-earth/src/vector/symbols/ScreenSymbols.ts",
         "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts",
@@ -181,11 +126,6 @@
         "packages/react-three-earth/src/atmosphere/HeightFog.ts",
         "packages/react-three-earth/src/atmosphere/StandInSky.ts",
         "packages/react-three-earth/src/atmosphere/precompute.ts",
-        "packages/react-three-earth/src/core/EarthCamera.ts",
-        "packages/react-three-earth/src/core/EarthRenderPipeline.ts",
-        "packages/react-three-earth/src/react/Atmosphere.tsx",
-        "packages/react-three-earth/src/react/sources.tsx",
-        "packages/react-three-earth/src/react/useAnchorDrag.ts",
         "packages/react-three-earth/src/tiles/FlatMapPlugin.ts",
         "packages/react-three-earth/src/tiles/dem/demSurface.ts",
         "packages/react-three-earth/src/tiles/imagery/composeRegionsOnGpu.ts",
@@ -222,18 +162,6 @@
         "packages/react-three-earth/src/atmosphere/StandInSky.ts",
         "packages/react-three-earth/src/atmosphere/SunShadowMap.ts",
         "packages/react-three-earth/src/atmosphere/precompute.ts",
-        "packages/react-three-earth/src/core/EarthRenderPipeline.ts",
-        "packages/react-three-earth/src/core/FlatMapController.ts",
-        "packages/react-three-earth/src/core/GlobeController.ts",
-        "packages/react-three-earth/src/core/PointerCameraController.ts",
-        "packages/react-three-earth/src/core/Terrain.ts",
-        "packages/react-three-earth/src/core/TouchGestures.ts",
-        "packages/react-three-earth/src/core/TranslucentPass.ts",
-        "packages/react-three-earth/src/core/anchorLayout.ts",
-        "packages/react-three-earth/src/core/camera.ts",
-        "packages/react-three-earth/src/core/geodesy.ts",
-        "packages/react-three-earth/src/core/globe/globeMotion.ts",
-        "packages/react-three-earth/src/core/projection.ts",
         "packages/react-three-earth/src/tiles/EarthTilesRenderer.ts",
         "packages/react-three-earth/src/tiles/FlatMapPlugin.ts",
         "packages/react-three-earth/src/tiles/RasterDemTerrainPlugin.ts",
@@ -263,9 +191,7 @@
         "packages/clouds/src/noise.ts",
         "packages/react-three-earth/src/atmosphere/AtmosphereTextureCache.ts",
         "packages/react-three-earth/src/atmosphere/AtmosphereTextures.ts",
-        "packages/react-three-earth/src/atmosphere/GpuIdleWaiter.ts",
-        "packages/react-three-earth/src/core/EarthCamera.ts",
-        "packages/react-three-earth/src/core/sources.ts"
+        "packages/react-three-earth/src/atmosphere/GpuIdleWaiter.ts"
       ],
       "rules": {
         "no-promise-executor-return": "off"
@@ -297,20 +223,6 @@
         "packages/clouds/src/Clouds.ts",
         "packages/react-three-earth/src/atmosphere/AtmosphereTextures.ts",
         "packages/react-three-earth/src/atmosphere/StandInSky.ts",
-        "packages/react-three-earth/src/controls/GeolocateControl.ts",
-        "packages/react-three-earth/src/core/Atmosphere.ts",
-        "packages/react-three-earth/src/core/Earth.ts",
-        "packages/react-three-earth/src/core/EarthCamera.ts",
-        "packages/react-three-earth/src/core/EarthRenderPipeline.ts",
-        "packages/react-three-earth/src/core/LayerEvents.ts",
-        "packages/react-three-earth/src/core/PointerCameraController.ts",
-        "packages/react-three-earth/src/core/PointerInteractions.ts",
-        "packages/react-three-earth/src/core/attribution.ts",
-        "packages/react-three-earth/src/core/backgroundCompilation.ts",
-        "packages/react-three-earth/src/core/events.ts",
-        "packages/react-three-earth/src/core/featureQuery.ts",
-        "packages/react-three-earth/src/core/store.ts",
-        "packages/react-three-earth/src/plugins/styleLayerTypes.ts",
         "packages/react-three-earth/src/tiles/EarthTilesRenderer.ts",
         "packages/react-three-earth/src/tiles/FlatMapPlugin.ts",
         "packages/react-three-earth/src/tiles/ImageOverlayPlugin.ts",
@@ -420,7 +332,6 @@
         "apps/playground/src/examples/TerrainExample.tsx",
         "apps/playground/src/examples/WeatherExample.tsx",
         "apps/playground/src/examples/data.ts",
-        "packages/react-three-earth/src/core/store.ts",
         "packages/react-three-earth/src/tiles/FadeMaterialManager.ts",
         "packages/react-three-earth/src/tiles/FlatMapPlugin.ts",
         "packages/react-three-earth/src/tiles/wrapFadeNodeMaterial.ts",
@@ -459,7 +370,6 @@
     },
     {
       "files": [
-        "packages/react-three-earth/src/react/context.ts",
         "packages/react-three-earth/src/tiles/wrapFadeNodeMaterial.ts"
       ],
       "rules": {
@@ -492,7 +402,6 @@
         "apps/playground/src/examples/TimeOfDay.tsx",
         "apps/playground/src/examples/controls.tsx",
         "packages/react-three-earth/src/atmosphere/NightSky.ts",
-        "packages/react-three-earth/src/plugins/styleLayerTypes.ts",
         "packages/water/src/waves/surfRefraction.ts"
       ],
       "rules": {
@@ -506,9 +415,6 @@
         "apps/playground/tests/run.mjs",
         "packages/boats/src/Boat.ts",
         "packages/react-three-earth/src/atmosphere/AtmosphereTextureCache.ts",
-        "packages/react-three-earth/src/controls/AttributionControl.ts",
-        "packages/react-three-earth/src/core/cameraLimits.ts",
-        "packages/react-three-earth/src/plugins/PluginManager.ts",
         "packages/water/src/waves/WaveBuoyancy.ts",
         "packages/water/src/waves/WaveInteraction.ts",
         "packages/water/src/waves/fourierPass.ts"
@@ -535,17 +441,8 @@
     },
     {
       "files": [
-        "packages/react-three-earth/src/core/EarthCamera.ts"
-      ],
-      "rules": {
-        "unicorn/no-lonely-if": "off"
-      }
-    },
-    {
-      "files": [
         "apps/playground/tests/run.mjs",
         "packages/react-three-earth/src/atmosphere/ephemeris.ts",
-        "packages/react-three-earth/src/core/EarthCamera.ts",
         "packages/water/src/waves/WaveSurface.ts",
         "packages/water/src/waves/caustics.ts"
       ],
@@ -568,14 +465,6 @@
       ],
       "rules": {
         "unicorn/no-useless-undefined": "off"
-      }
-    },
-    {
-      "files": [
-        "packages/react-three-earth/src/plugins/PluginManager.ts"
-      ],
-      "rules": {
-        "unicorn/prefer-array-some": "off"
       }
     },
     {

@@ -110,10 +110,9 @@ describe('feature queries on a clipped layer', () => {
       screenClip: { side: 'left', positionFraction: 0.5 },
     })
     const overlaps = (box: readonly [number, number, number, number]) =>
-      (earth as unknown as { screenBoxOverlapsClip(imagery: Imagery, box: readonly [number, number, number, number]): boolean }).screenBoxOverlapsClip(
-        imagery,
-        box,
-      )
+      (
+        earth as unknown as { featureQuery: { screenBoxOverlapsClip(imagery: Imagery, box: readonly [number, number, number, number]): boolean } }
+      ).featureQuery.screenBoxOverlapsClip(imagery, box)
 
     expect(overlaps([100, 100, 100, 100])).toBe(true)
     expect(overlaps([600, 100, 600, 100])).toBe(false)

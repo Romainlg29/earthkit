@@ -34,25 +34,6 @@
     "packages/react-three-earth/src/atmosphere/precompute.ts": 2,
     "packages/react-three-earth/src/atmosphere/SkyLayerMap.ts": 1,
     "packages/react-three-earth/src/atmosphere/SunShadowMap.ts": 1,
-    "packages/react-three-earth/src/controls/GeolocateControl.ts": 1,
-    "packages/react-three-earth/src/core/Anchor.ts": 1,
-    "packages/react-three-earth/src/core/Atmosphere.ts": 4,
-    "packages/react-three-earth/src/core/CameraController.ts": 1,
-    "packages/react-three-earth/src/core/EarthCamera.ts": 4,
-    "packages/react-three-earth/src/core/EarthRenderPipeline.ts": 3,
-    "packages/react-three-earth/src/core/EarthViewControls.ts": 1,
-    "packages/react-three-earth/src/core/events.ts": 1,
-    "packages/react-three-earth/src/core/globe/globeMotion.ts": 1,
-    "packages/react-three-earth/src/core/GlobeController.ts": 1,
-    "packages/react-three-earth/src/core/PointerCameraController.ts": 1,
-    "packages/react-three-earth/src/core/renderer.ts": 1,
-    "packages/react-three-earth/src/core/sources.ts": 2,
-    "packages/react-three-earth/src/core/TranslucentPass.ts": 1,
-    "packages/react-three-earth/src/plugins/renderPasses.ts": 1,
-    "packages/react-three-earth/src/plugins/sunShadows.ts": 1,
-    "packages/react-three-earth/src/react/Atmosphere.tsx": 1,
-    "packages/react-three-earth/src/react/sources.tsx": 1,
-    "packages/react-three-earth/src/react/useInstance.ts": 1,
     "packages/react-three-earth/src/tiles/EarthTilesRenderer.ts": 1,
     "packages/react-three-earth/src/tiles/FlatMapPlugin.ts": 2,
     "packages/react-three-earth/src/tiles/ImageOverlayPlugin.ts": 1,
@@ -61,7 +42,6 @@
     "packages/react-three-earth/src/tiles/RasterDemTerrainPlugin.ts": 1,
     "packages/react-three-earth/src/tiles/terrainWaterMask.ts": 1,
     "packages/react-three-earth/src/tiles/wrapOverlaysNodeMaterial.ts": 3,
-    "packages/react-three-earth/src/view/ViewMorph.ts": 1,
     "packages/water/src/Water.ts": 2,
     "packages/water/src/waves/caustics.ts": 1,
     "packages/water/src/waves/depth.ts": 1,
@@ -82,11 +62,7 @@
     "apps/playground/fixtures/quantizedMesh.ts": 5,
     "apps/playground/tests/atmosphere.mjs": 1,
     "apps/playground/tests/run.mjs": 2,
-    "packages/react-three-earth/src/core/EarthCamera.ts": 1,
-    "packages/react-three-earth/src/core/globe/globeMotion.ts": 1,
-    "packages/react-three-earth/src/core/GlobeController.ts": 1,
-    "packages/react-three-earth/src/tiles/terrainHeights.ts": 1,
-    "packages/react-three-earth/src/view/ViewMorph.ts": 1
+    "packages/react-three-earth/src/tiles/terrainHeights.ts": 1
   },
   "no-allocation-in-hot-code": {
     "apps/playground/src/AfterburnerDemo.tsx": 2,
@@ -95,10 +71,6 @@
     "packages/clouds/src/noiseWorker.ts": 3,
     "packages/react-three-earth/src/tiles/dem/demTasks.ts": 5,
     "packages/react-three-earth/src/tiles/dem/rasterDemWorker.ts": 5
-  },
-  "no-filler-comments": {
-    "packages/react-three-earth/src/core/EarthCamera.ts": 1,
-    "packages/react-three-earth/src/core/ScreenOverlay.ts": 1
   },
   "no-glsl": {
     "packages/react-three-earth/src/tiles/FadeMaterialManager.ts": 1
@@ -116,7 +88,6 @@
     "apps/playground/tests/run.mjs": 5,
     "apps/playground/tests/selection.mjs": 2,
     "packages/react-three-earth/src/atmosphere/AtmosphereTextureCache.ts": 1,
-    "packages/react-three-earth/src/plugins/PluginManager.ts": 1,
     "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts": 2,
     "packages/water/src/waves/surfRefraction.ts": 5
   }

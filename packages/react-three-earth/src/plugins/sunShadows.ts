@@ -18,14 +18,11 @@ export interface SunShadowInputs {
 }
 
 /**
- * Something of a plugin's that stands between the sun and the ground: a cloud layer, smoke, an eclipse. The
- * atmosphere's light (`AtmosphereLight`) dims its direct sunlight by it on every material it shades (terrain, sea,
- * buildings, models), and the light shafts by it in the air; the sky's diffuse light stays. Several shadows multiply.
- *
- * The shadows are drawn into the atmosphere's sun shadow map (`SunShadowMap`) every frame: `transmittance` is evaluated
- * once per texel of the map, a sun ray each, from a point under the ground, never per pixel of the scene. Registering
- * or removing a shadow rebuilds only that map's pass, in the background: no lit material recompiles. Animate through your
- * own `uniform`, updated in `context.onUpdate`.
+ * Something of a plugin's that stands between the sun and the ground: a cloud layer, smoke, an eclipse. The atmosphere's
+ * light (`AtmosphereLight`) dims its direct sunlight by it on every material it shades, and the light shafts in the air;
+ * the sky's diffuse light stays. Several shadows multiply. `transmittance` is drawn into the sun shadow map
+ * (`SunShadowMap`) once per texel every frame, never per pixel; registering or removing a shadow rebuilds only that map's
+ * pass, in the background. Animate through your own `uniform`, updated in `context.onUpdate`.
  */
 export interface SunShadowDefinition {
   /** Unique on an earth, npm-style: `'@earthkit/clouds'`. */

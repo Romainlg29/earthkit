@@ -21,14 +21,11 @@ export interface EarthViewControlsOptions<Globe extends CameraController = Globe
 }
 
 /**
- * Hands the camera between a controller on the globe and one on the flat map, following `earth.view`: input goes to
- * the controller of the view shown, and is ignored while the view morphs. User input stops a running camera animation.
- * Two-finger touch, the keyboard, box zoom and cooperative gestures work the same over any controller. This is what
- * `<EarthControls>` uses; vanilla apps call `update` once per frame, before `earth.update`.
- *
- * The controllers are `GlobeController` and `FlatMapController` unless the options give others (any `CameraController`).
- * `dispose` disposes both, the app's own included, so give each controller to one `EarthViewControls`. Their `onStart`
- * belongs to `EarthViewControls`, which sets it.
+ * Hands the camera between a controller on the globe and one on the flat map, following `earth.view`: input goes to the
+ * controller of the view shown, is ignored while the view morphs, and stops a running camera animation. Two-finger touch,
+ * the keyboard, box zoom and cooperative gestures work over any controller. `<EarthControls>` uses it; vanilla apps call
+ * `update` once per frame, before `earth.update`. The controllers default to `GlobeController` and `FlatMapController`;
+ * `dispose` disposes both, so give each controller to one `EarthViewControls`, which also sets their `onStart`.
  *
  * @example
  * ```ts
@@ -226,6 +223,10 @@ export class EarthViewControls<Globe extends CameraController = GlobeController,
   }
 
   /** Smooths the camera's motion after the pointer lets go, on both controllers (their `damping`). */
+  get enableDamping(): boolean {
+    return this.globe.damping === true
+  }
+
   set enableDamping(value: boolean) {
     this.globe.damping = value
     this.flatMap.damping = value
@@ -260,9 +261,33 @@ export class EarthViewControls<Globe extends CameraController = GlobeController,
 
     globe.doubleClickZoom = doubleClickZoom
     flatMap.doubleClickZoom = doubleClickZoom
+    this.updateGestureLimits(onGlobe, onFlatMap)
+    // Taken every frame, so finger travel during a view transition is dropped rather than applied after it.
+    const gesture = this.touchGestures.takeFrame()
+
+    if (onGlobe || onFlatMap) {
+      const controller = onGlobe ? globe : flatMap
+
+      if (gesture !== null) controller.applyTwoFingerGesture?.(gesture)
+
+      controller.update(deltaSeconds)
+
+      return
+    }
+
+    // Mid-morph, keep the whole map and globe between the clipping planes.
+    const camera = this.camera as (Camera & { near: number; far: number }) | null
+
+    if (camera !== null && 'near' in camera) fitClippingPlanes(camera, camera.position.distanceTo(view.anchorPosition))
+  }
+
+  /** Two-finger tilt and gestures for the controller shown, and the keyboard's tilt within the camera's limits. */
+  protected updateGestureLimits(onGlobe: boolean, onFlatMap: boolean): void {
+    const { earth, globe, flatMap } = this
+
     this.touchGestures.tiltEnabled = onGlobe || (flatMap.maximumTiltRadians ?? 0) > 0
     // A controller without two-finger gestures gets every touch as it is, its own pinch included.
-    const shown = view.mode === '3d' ? globe : flatMap
+    const shown = earth.view.mode === '3d' ? globe : flatMap
 
     this.touchGestures.enabled = shown.applyTwoFingerGesture !== undefined
     // The camera's tilt limit, when tighter, stops a key press or a two-finger tilt there too.
@@ -270,23 +295,6 @@ export class EarthViewControls<Globe extends CameraController = GlobeController,
     const ownTiltRadians = (onFlatMap ? flatMap.maximumTiltRadians : globe.maximumTiltRadians) ?? Math.PI / 2
 
     this.keyboard.maximumTiltDegrees = Math.max(minimumTiltDegrees, Math.min(maximumTiltDegrees, MathUtils.radToDeg(ownTiltRadians)))
-    // Taken every frame, so finger travel during a view transition is dropped rather than applied after it.
-    const gesture = this.touchGestures.takeFrame()
-
-    if (onGlobe) {
-      if (gesture !== null) globe.applyTwoFingerGesture?.(gesture)
-
-      globe.update(deltaSeconds)
-    } else if (onFlatMap) {
-      if (gesture !== null) flatMap.applyTwoFingerGesture?.(gesture)
-
-      flatMap.update(deltaSeconds)
-    } else {
-      // Mid-morph, keep the whole map and globe between the clipping planes.
-      const camera = this.camera as (Camera & { near: number; far: number }) | null
-
-      if (camera !== null && 'near' in camera) fitClippingPlanes(camera, camera.position.distanceTo(view.anchorPosition))
-    }
   }
 
   dispose(): void {

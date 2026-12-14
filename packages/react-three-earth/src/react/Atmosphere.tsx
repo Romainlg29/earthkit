@@ -7,6 +7,7 @@ import type { AtmosphereParameters } from '../atmosphere/AtmosphereParameters.js
 import type { AtmosphereTextureCache } from '../atmosphere/AtmosphereTextureCache.js'
 import { HAZE_PARAMETERS } from '../atmosphere/AtmosphereModel.js'
 import { Atmosphere as AtmosphereImpl } from '../core/Atmosphere.js'
+import type { Earth } from '../core/Earth.js'
 import { AtmosphereContext } from './atmosphereContext.js'
 import { useEarth } from './context.js'
 import { useWarnWhenInitialPropChanges } from './initialProps.js'
@@ -67,13 +68,13 @@ export interface AtmosphereProps {
 }
 
 /**
- * Sky, sunlight and aerial perspective. Composited by the `<RenderPipeline>` it sits inside; outside one the app
- * composes it (`useAtmosphere(state => state.instance)?.createBackdropNode`) in its own render pipeline. Sets AgX tone mapping (restored on unmount).
- * Everything optional is a child that switches it on while mounted: `<AtmosphereStars>`, `<AtmosphereHeightFog>`,
- * `<AtmosphereLightShafts>`, `<AtmosphereAerialPerspectiveVolume>` and `<AtmosphereStandInSky>`; their state reads from
- * anywhere under `<EarthProvider>` with `useAtmosphere(selector)`. The `initial…` props are read at mount: the lookup
- * textures are generated from them (or loaded from the cache). A new haze applies live through
- * `useAtmosphere(state => state.setHaze)`. Create the canvas renderer with `reversedDepthBuffer: true` for clean haze at long range.
+ * Sky, sunlight and aerial perspective, composited by the `<RenderPipeline>` it sits inside (outside one, compose
+ * `useAtmosphere(state => state.instance)?.createBackdropNode` yourself). Sets AgX tone mapping while mounted. The
+ * optional parts are children: `<AtmosphereStars>`, `<AtmosphereHeightFog>`, `<AtmosphereLightShafts>`,
+ * `<AtmosphereAerialPerspectiveVolume>`, `<AtmosphereStandInSky>`; read state with `useAtmosphere(selector)`. The
+ * `initial…` props are read at mount (the lookup textures come from them); haze changes live through
+ * `useAtmosphere(state => state.setHaze)`. Create the renderer with `reversedDepthBuffer: true` for clean far haze.
+ *
  * @example
  * ```tsx
  * import { Atmosphere, AtmosphereStandInSky, AtmosphereStars, RenderPipeline } from '@earthkit/globe/react'
@@ -128,17 +129,7 @@ export const Atmosphere = ({
 
   const invalidate = useThree(state => state.invalidate)
 
-  useLayoutEffect(() => {
-    if (sunOcclusion === undefined) return
-
-    atmosphere.sunOcclusion = sunOcclusion
-    invalidate()
-
-    return () => {
-      atmosphere.sunOcclusion = 0
-      invalidate()
-    }
-  }, [atmosphere, sunOcclusion, invalidate])
+  useSunOcclusion(atmosphere, sunOcclusion, invalidate)
   // An effect event, so a new invalidate function never reinstalls the atmosphere
   const invalidateLatest = useEffectEvent(() => invalidate())
 
@@ -158,6 +149,30 @@ export const Atmosphere = ({
     }
   }, [atmosphere, earth, renderer])
 
+  useToneMapping(renderer, earth, exposure)
+
+  useJoinPipeline(atmosphere)
+
+  return <AtmosphereContext value={atmosphere}>{children}</AtmosphereContext>
+}
+
+/** Dims the sun by the occlusion while given, back to none after. */
+const useSunOcclusion = (atmosphere: AtmosphereImpl, sunOcclusion: number | undefined, invalidate: () => void): void => {
+  useLayoutEffect(() => {
+    if (sunOcclusion === undefined) return
+
+    atmosphere.sunOcclusion = sunOcclusion
+    invalidate()
+
+    return () => {
+      atmosphere.sunOcclusion = 0
+      invalidate()
+    }
+  }, [atmosphere, sunOcclusion, invalidate])
+}
+
+/** AgX tone mapping at this exposure while mounted, with the flat map's luminance undoing it; the renderer's own after. */
+const useToneMapping = (renderer: WebGPURenderer, earth: Earth, exposure: number): void => {
   useLayoutEffect(() => {
     const previousToneMapping = renderer.toneMapping
     const previousExposure = renderer.toneMappingExposure
@@ -174,8 +189,10 @@ export const Atmosphere = ({
       earth.view.flatMapLuminance = previousFlatMapLuminance
     }
   }, [renderer, exposure, earth])
+}
 
-  // Joins the pipeline it sits in; without one the app composes it.
+/** Joins the render pipeline it sits in; without one the app composes it. */
+const useJoinPipeline = (atmosphere: AtmosphereImpl): void => {
   const pipeline = use(RenderPipelineContext)
 
   useLayoutEffect(() => {
@@ -187,6 +204,4 @@ export const Atmosphere = ({
       pipeline.atmosphere = null
     }
   }, [pipeline, atmosphere])
-
-  return <AtmosphereContext value={atmosphere}>{children}</AtmosphereContext>
 }

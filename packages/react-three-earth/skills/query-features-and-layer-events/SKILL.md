@@ -15,10 +15,12 @@ metadata:
   library_version: '0.0.0'
 sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/Earth.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/earth/RenderedFeatureQuery.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/LayerEvents.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/featureQuery.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/featureFilter.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/sources.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/MapStyleSource.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/MapStyleOverlay.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/mapStyleOverlaySupport.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/overlay/RegionTextures.ts'

@@ -90,7 +90,7 @@ export const validateCameraLimits = (limits: CameraLimits): CameraLimits => {
   if (bounds !== undefined) {
     const values = [bounds.westDegrees, bounds.southDegrees, bounds.eastDegrees, bounds.northDegrees]
 
-    if (!values.every(Number.isFinite)) {
+    if (!values.every(value => Number.isFinite(value))) {
       console.warn('EarthCamera.setLimits: maximumBounds needs finite westDegrees, southDegrees, eastDegrees and northDegrees; it is ignored.')
     } else if (bounds.southDegrees > bounds.northDegrees) {
       console.warn(

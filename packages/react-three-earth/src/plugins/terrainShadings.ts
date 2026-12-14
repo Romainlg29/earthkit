@@ -123,7 +123,7 @@ export class TerrainShadingRegistry {
   /** The shadings in the order they run: by `order`, then by registration. */
   ordered(): TerrainShadingDefinition[] {
     // Array.prototype.sort is stable, so shadings of the same order keep their registration order.
-    return [...this.definitions.values()].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+    return [...this.definitions.values()].sort((left, right) => (left.order ?? 0) - (right.order ?? 0))
   }
 
   /** Calls `listener` after each change. Returns a function that removes it. */
