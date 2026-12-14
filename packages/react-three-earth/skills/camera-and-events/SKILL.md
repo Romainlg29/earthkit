@@ -25,6 +25,7 @@ sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/projection.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/zoom.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/Earth.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/earth/pointerEvents.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/hooks.ts'
 requires:
   - getting-started

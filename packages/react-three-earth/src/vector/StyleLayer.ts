@@ -68,8 +68,8 @@ export interface StyleLayerHost {
   getMapStyle(): MapStyle
 }
 
-const same = (a: unknown, b: unknown): boolean => {
-  return a === b || JSON.stringify(a) === JSON.stringify(b)
+const same = (left: unknown, right: unknown): boolean => {
+  return left === right || JSON.stringify(left) === JSON.stringify(right)
 }
 
 /**
@@ -172,17 +172,7 @@ export class StyleLayer<Custom extends string = never> {
       return
     }
 
-    for (const kind of ['paint', 'layout'] as const) {
-      const before: StylePropertyBag = previous[kind] ?? {}
-      const after: StylePropertyBag = next[kind] ?? {}
-
-      for (const name of new Set([...Object.keys(before), ...Object.keys(after)])) {
-        if (same(before[name], after[name])) continue
-
-        if (kind === 'paint') style.setPaintProperty(this.id, name, after[name])
-        else style.setLayoutProperty(this.id, name, after[name])
-      }
-    }
+    for (const kind of ['paint', 'layout'] as const) this.sendChangedProperties(style, kind, previous[kind] ?? {}, next[kind] ?? {})
 
     if (!same(previous.filter, next.filter)) style.setFilter(this.id, next.filter)
 
@@ -191,5 +181,14 @@ export class StyleLayer<Custom extends string = never> {
     }
 
     if (previous.beforeId !== next.beforeId) style.moveLayer(this.id, next.beforeId)
+  }
+
+  protected sendChangedProperties(style: MapStyle, kind: 'paint' | 'layout', before: StylePropertyBag, after: StylePropertyBag): void {
+    for (const name of new Set([...Object.keys(before), ...Object.keys(after)])) {
+      if (same(before[name], after[name])) continue
+
+      if (kind === 'paint') style.setPaintProperty(this.id, name, after[name])
+      else style.setLayoutProperty(this.id, name, after[name])
+    }
   }
 }

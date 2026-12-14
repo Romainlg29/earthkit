@@ -193,17 +193,17 @@ export const storedPositions = (geometry: DrawGeometry): Position[] => {
  * const raised = mapGeometryPositions(polygon, ([longitude, latitude]) => [longitude!, latitude!, 100])
  * ```
  */
-export const mapGeometryPositions = <G extends DrawGeometry>(geometry: G, map: (position: Position) => Position): G => {
+export const mapGeometryPositions = <GeometryType extends DrawGeometry>(geometry: GeometryType, convert: (position: Position) => Position): GeometryType => {
   const mapped: DrawGeometry =
     geometry.type === 'Point'
-      ? { type: 'Point', coordinates: map(geometry.coordinates) }
+      ? { type: 'Point', coordinates: convert(geometry.coordinates) }
       : geometry.type === 'LineString'
-        ? { type: 'LineString', coordinates: geometry.coordinates.map(map) }
+        ? { type: 'LineString', coordinates: geometry.coordinates.map(position => convert(position)) }
         : geometry.type === 'Polygon'
-          ? { type: 'Polygon', coordinates: geometry.coordinates.map(ring => ring.map(map)) }
-          : { type: 'MultiPolygon', coordinates: geometry.coordinates.map(polygon => polygon.map(ring => ring.map(map))) }
+          ? { type: 'Polygon', coordinates: geometry.coordinates.map(ring => ring.map(position => convert(position))) }
+          : { type: 'MultiPolygon', coordinates: geometry.coordinates.map(polygon => polygon.map(ring => ring.map(position => convert(position)))) }
 
-  return mapped as G
+  return mapped as GeometryType
 }
 
 /**
@@ -226,25 +226,31 @@ export const hasAltitude = (position: Position): boolean => {
  * @internal
  */
 export const lowestAltitude = (geometry: DrawGeometry): number | null => {
-  let lowest = Infinity
-
+  lowestFound[0] = Infinity
   // Loops over the rings, not `storedPositions(geometry)`: that flattens into a new array, and hit tests run on every pointer move.
-  if (geometry.type === 'Point') lowest = hasAltitude(geometry.coordinates) ? geometry.coordinates[2]! : Infinity
-  else if (geometry.type === 'LineString') lowest = lowestOnLine(geometry.coordinates, lowest)
-  else if (geometry.type === 'Polygon') for (const ring of geometry.coordinates) lowest = lowestOnLine(ring, lowest)
-  else for (const polygon of geometry.coordinates) for (const ring of polygon) lowest = lowestOnLine(ring, lowest)
+  if (geometry.type === 'Point') lowerToPosition(geometry.coordinates)
+  else if (geometry.type === 'LineString') lowerToLine(geometry.coordinates)
+  else if (geometry.type === 'Polygon') lowerToRings(geometry.coordinates)
+  else for (let index = 0; index < geometry.coordinates.length; index++) lowerToRings(geometry.coordinates[index]!)
 
-  return Number.isFinite(lowest) ? lowest : null
+  // Only finite altitudes lower it. Not `Number.isFinite`: V8's mid tier boxes a number it passes to a builtin.
+  return lowestFound[0]! < Infinity ? lowestFound[0]! : null
 }
 
-const lowestOnLine = (line: readonly Position[], lowest: number): number => {
-  for (let index = 0; index < line.length; index++) {
-    const position = line[index]!
+/** The lowest altitude found so far, in a typed array: a number passed to or returned from a call can be boxed on the heap. */
+const lowestFound = new Float64Array(1)
 
-    if (hasAltitude(position) && position[2]! < lowest) lowest = position[2]!
-  }
+const lowerToPosition = (position: Position): void => {
+  if (hasAltitude(position) && position[2]! < lowestFound[0]!) lowestFound[0] = position[2]!
+}
 
-  return lowest
+const lowerToLine = (line: readonly Position[]): void => {
+  for (let index = 0; index < line.length; index++) lowerToPosition(line[index]!)
+}
+
+// Indexed loops in the hit test's helpers: V8's mid tier allocates the iterator of a `for...of`.
+const lowerToRings = (rings: readonly Position[][]): void => {
+  for (let index = 0; index < rings.length; index++) lowerToLine(rings[index]!)
 }
 
 /**
@@ -257,13 +263,15 @@ export const everyPositionHasAltitude = (geometry: DrawGeometry): boolean => {
 
   if (geometry.type === 'LineString') return everyOnLine(geometry.coordinates)
 
-  if (geometry.type === 'Polygon') {
-    for (const ring of geometry.coordinates) if (!everyOnLine(ring)) return false
+  if (geometry.type === 'Polygon') return everyOnRings(geometry.coordinates)
 
-    return true
-  }
+  for (let index = 0; index < geometry.coordinates.length; index++) if (!everyOnRings(geometry.coordinates[index]!)) return false
 
-  for (const polygon of geometry.coordinates) for (const ring of polygon) if (!everyOnLine(ring)) return false
+  return true
+}
+
+const everyOnRings = (rings: readonly Position[][]): boolean => {
+  for (let index = 0; index < rings.length; index++) if (!everyOnLine(rings[index]!)) return false
 
   return true
 }
@@ -357,16 +365,16 @@ export const padBounds = (bounds: GeographicBounds, fraction: number, minimumDeg
  *
  * @internal
  */
-export const unionBounds = (a: GeographicBounds | null, b: GeographicBounds | null): GeographicBounds | null => {
-  if (a === null) return b
+export const unionBounds = (first: GeographicBounds | null, second: GeographicBounds | null): GeographicBounds | null => {
+  if (first === null) return second
 
-  if (b === null) return a
+  if (second === null) return first
 
   return {
-    westDegrees: Math.min(a.westDegrees, b.westDegrees),
-    southDegrees: Math.min(a.southDegrees, b.southDegrees),
-    eastDegrees: Math.max(a.eastDegrees, b.eastDegrees),
-    northDegrees: Math.max(a.northDegrees, b.northDegrees),
+    westDegrees: Math.min(first.westDegrees, second.westDegrees),
+    southDegrees: Math.min(first.southDegrees, second.southDegrees),
+    eastDegrees: Math.max(first.eastDegrees, second.eastDegrees),
+    northDegrees: Math.max(first.northDegrees, second.northDegrees),
   }
 }
 
@@ -416,7 +424,9 @@ export const pointInPolygon = (point: readonly number[], rings: readonly (readon
   const x = unwrapLongitudeNear(point[0]!, reference)
   const y = point[1]!
 
-  for (const ring of rings) {
+  for (let ringIndex = 0; ringIndex < rings.length; ringIndex++) {
+    const ring = rings[ringIndex]!
+
     for (let index = 0, previous = ring.length - 1; index < ring.length; previous = index++) {
       const xi = ring[index]![0]!
       const yi = ring[index]![1]!
@@ -430,23 +440,31 @@ export const pointInPolygon = (point: readonly number[], rings: readonly (readon
   return inside
 }
 
+/** A position on a plane, such as the screen in pixels. */
+export interface PlanePoint {
+  x: number
+  y: number
+}
+
 /**
  * Distance from a point to a segment, in the same units (screen pixels).
- *
  * @example
  * ```ts
  * import { distanceToSegment } from '@earthkit/draw/geometry'
- * const pixels = distanceToSegment(5, 5, 0, 0, 10, 0) // 5
+ * const pixels = distanceToSegment({ x: 5, y: 5 }, { x: 0, y: 0 }, { x: 10, y: 0 }) // 5
  * ```
  */
-export const distanceToSegment = (px: number, py: number, ax: number, ay: number, bx: number, by: number): number => {
+export const distanceToSegment = (point: PlanePoint, from: PlanePoint, to: PlanePoint): number => {
+  const { x: px, y: py } = point
+  const { x: ax, y: ay } = from
+  const { x: bx, y: by } = to
   const dx = bx - ax
   const dy = by - ay
   const lengthSquared = dx * dx + dy * dy
-  const t = lengthSquared === 0 ? 0 : Math.min(1, Math.max(0, ((px - ax) * dx + (py - ay) * dy) / lengthSquared))
+  const along = lengthSquared === 0 ? 0 : Math.min(1, Math.max(0, ((px - ax) * dx + (py - ay) * dy) / lengthSquared))
   // Not `Math.hypot`: it allocates on every call.
-  const offsetX = px - (ax + t * dx)
-  const offsetY = py - (ay + t * dy)
+  const offsetX = px - (ax + along * dx)
+  const offsetY = py - (ay + along * dy)
 
   return Math.sqrt(offsetX * offsetX + offsetY * offsetY)
 }

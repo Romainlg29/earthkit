@@ -35,10 +35,10 @@ export const getHeightAboveEllipsoidMeters = (positionMeters: Vector3): number =
   const x = positionMeters.x / radius
   const y = positionMeters.y / radius
   const z = positionMeters.z / radius
-  const a = WGS84_EQUATORIAL_RADIUS_METERS
-  const b = WGS84_POLAR_RADIUS_METERS
+  const equatorial = WGS84_EQUATORIAL_RADIUS_METERS
+  const polar = WGS84_POLAR_RADIUS_METERS
 
-  return radius - 1 / Math.sqrt((x * x + y * y) / (a * a) + (z * z) / (b * b))
+  return radius - 1 / Math.sqrt((x * x + y * y) / (equatorial * equatorial) + (z * z) / (polar * polar))
 }
 
 /**

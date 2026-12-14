@@ -1,7 +1,8 @@
-import { use, useLayoutEffect, useRef, useState } from 'react'
+import { use, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 
 import { CLICK_TOLERANCE_PIXELS } from '../core/anchorLayout.js'
-import { AnchorContext } from './anchorContext.js'
+import type { ScreenPosition } from '../core/projection.js'
+import { AnchorContext, type AnchorPlacement } from './anchorContext.js'
 import { useControlsContainer } from './controls.js'
 import { useEarth } from './context.js'
 
@@ -104,20 +105,7 @@ export const useAnchorDrag = ({ onDragStart, onDrag, onDragEnd, disabled = false
   const suppressClick = useRef(false)
   const position = useRef<[number, number]>([0, 0])
 
-  useLayoutEffect(() => {
-    const element = placement.element
-
-    if (element === null || disabled) return
-
-    element.setAttribute('data-draggable', '')
-    // Without it a touch drag scrolls the page and the browser cancels the pointer.
-    element.style.touchAction = 'none'
-
-    return () => {
-      element.removeAttribute('data-draggable')
-      element.style.touchAction = ''
-    }
-  }, [placement, disabled])
+  useDraggableMarking(placement, disabled)
 
   // Plain closures over this render's props: the handlers run in events, after the render that made them.
   const onPointerDown = (event: AnchorPointerEvent) => {
@@ -125,20 +113,7 @@ export const useAnchorDrag = ({ onDragStart, onDrag, onDragEnd, disabled = false
 
     position.current = placement.position()
     suppressClick.current = false
-    const rectangle = container.getBoundingClientRect()
-    const screen = placement.screenPosition
-
-    grab.current = {
-      pointerId: event.pointerId,
-      clientX: event.clientX,
-      clientY: event.clientY,
-      // Where it was grabbed, so it does not jump to the pointer.
-      grabXPixels: screen === null ? 0 : event.clientX - rectangle.left - screen.xPixels,
-      grabYPixels: screen === null ? 0 : event.clientY - rectangle.top - screen.yPixels,
-      containerLeft: rectangle.left,
-      containerTop: rectangle.top,
-      dragging: false,
-    }
+    grab.current = createGrab(event, container.getBoundingClientRect(), placement.screenPosition)
     // The press must not also pan the map; no text selection or native drag.
     event.stopPropagation()
     // R3F events carry the native one: the map's controllers listen to it, so it stops here too.
@@ -187,15 +162,53 @@ export const useAnchorDrag = ({ onDragStart, onDrag, onDragEnd, disabled = false
     onDragEnd?.(position.current)
   }
 
-  const onClickCapture = (event: { stopPropagation(): void; preventDefault?(): void }) => {
-    if (!suppressClick.current) return
-
-    suppressClick.current = false
-    event.stopPropagation()
-    event.preventDefault?.()
-  }
+  const onClickCapture = (event: ClickEvent) => swallowClick(suppressClick, event)
 
   const handlers: AnchorDragHandlers = { onPointerDown, onPointerMove, onPointerUp, onPointerCancel: onPointerUp, onClickCapture }
 
   return { dragging, handlers }
+}
+
+type ClickEvent = { stopPropagation(): void; preventDefault?(): void }
+
+/** Marks an `<AnchorHtml>` draggable while dragging is on: touch drags then move it instead of scrolling the page. */
+const useDraggableMarking = (placement: AnchorPlacement, disabled: boolean): void => {
+  useLayoutEffect(() => {
+    const element = placement.element
+
+    if (element === null || disabled) return
+
+    element.setAttribute('data-draggable', '')
+    // Without it a touch drag scrolls the page and the browser cancels the pointer.
+    element.style.touchAction = 'none'
+
+    return () => {
+      element.removeAttribute('data-draggable')
+      element.style.touchAction = ''
+    }
+  }, [placement, disabled])
+}
+
+/** A press on the dragged element, measured against the map's container. */
+const createGrab = (event: AnchorPointerEvent, rectangle: DOMRect, screen: ScreenPosition | null): Grab => {
+  return {
+    pointerId: event.pointerId,
+    clientX: event.clientX,
+    clientY: event.clientY,
+    // Where it was grabbed, so it does not jump to the pointer.
+    grabXPixels: screen === null ? 0 : event.clientX - rectangle.left - screen.xPixels,
+    grabYPixels: screen === null ? 0 : event.clientY - rectangle.top - screen.yPixels,
+    containerLeft: rectangle.left,
+    containerTop: rectangle.top,
+    dragging: false,
+  }
+}
+
+/** Drops the click that follows a drag. */
+const swallowClick = (suppressClick: RefObject<boolean>, event: ClickEvent): void => {
+  if (!suppressClick.current) return
+
+  suppressClick.current = false
+  event.stopPropagation()
+  event.preventDefault?.()
 }

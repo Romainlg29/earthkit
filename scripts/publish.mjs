@@ -1,10 +1,6 @@
-// Publishes every public package in packages/ whose version is not on npm yet. Used by the Release workflow
-// (`--provenance`, through npm trusted publishing) and, once, by hand for the very first version, before trusted
-// publishing can be set on packages that exist (see .changeset/README.md).
-//
-// Each package is packed by pnpm, which turns `workspace:*` into the version it is at, then published by npm from the
-// tarball, without its scripts and dev dependencies. The dist-tag is changesets' prerelease tag while in pre mode
-// (`alpha`), otherwise `latest`. `--dry-run` packs and checks without publishing.
+// Publishes every public package whose version is not on npm yet (Release workflow, `--provenance`; by hand for the first
+// version, see .changeset/README.md). pnpm packs (`workspace:*` becomes versions; scripts and dev dependencies are stripped).
+// Then npm publishes the tarball under the pre-mode tag or `latest`. `--dry-run` packs and checks only.
 import { execFileSync } from 'node:child_process'
 import { appendFileSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'

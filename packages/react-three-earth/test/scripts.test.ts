@@ -238,7 +238,7 @@ describe('vertical text', () => {
   })
 
   it('turns the quads of rotated glyphs when placing the label', () => {
-    const { quads } = layoutPointLabel(shape('東A'), { x: 0, y: 0 }, 1, { x: 0, y: 0 }, 0, 0)
+    const { quads } = layoutPointLabel(shape('東A'))
     const [upright, turned] = quads
 
     // Upright: the bitmap's top edge runs right. Turned: it runs down.

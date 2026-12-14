@@ -62,17 +62,30 @@ export const keyboardAction = (press: KeyPress, steps: Required<Omit<KeyboardCon
     case '-':
     case '_':
       return { type: 'zoom', levels: -zoomLevels }
-    case 'ArrowLeft':
-      return press.shiftKey ? { type: 'rotate', degrees: -rotateStepDegrees } : { type: 'pan', xPixels: -panStepPixels, yPixels: 0 }
-    case 'ArrowRight':
-      return press.shiftKey ? { type: 'rotate', degrees: rotateStepDegrees } : { type: 'pan', xPixels: panStepPixels, yPixels: 0 }
-    case 'ArrowUp':
-      return press.shiftKey ? { type: 'pitch', degrees: pitchStepDegrees } : { type: 'pan', xPixels: 0, yPixels: -panStepPixels }
-    case 'ArrowDown':
-      return press.shiftKey ? { type: 'pitch', degrees: -pitchStepDegrees } : { type: 'pan', xPixels: 0, yPixels: panStepPixels }
     default:
-      return null
+      return arrowKeyAction(press, panStepPixels, press.key === 'ArrowLeft' || press.key === 'ArrowRight' ? rotateStepDegrees : pitchStepDegrees)
   }
+}
+
+/** What an arrow key does: pans the screen one step, or with Shift turns (left, right) or tilts (up, down). */
+const ARROW_KEYS = new Map<string, { turn: 'rotate' | 'pitch'; sign: 1 | -1 }>([
+  ['ArrowLeft', { turn: 'rotate', sign: -1 }],
+  ['ArrowRight', { turn: 'rotate', sign: 1 }],
+  ['ArrowUp', { turn: 'pitch', sign: 1 }],
+  ['ArrowDown', { turn: 'pitch', sign: -1 }],
+])
+
+const arrowKeyAction = (press: KeyPress, panStepPixels: number, turnStepDegrees: number): KeyboardAction | null => {
+  const arrow = ARROW_KEYS.get(press.key)
+
+  if (arrow === undefined) return null
+
+  if (press.shiftKey) return { type: arrow.turn, degrees: arrow.sign * turnStepDegrees }
+
+  if (arrow.turn === 'rotate') return { type: 'pan', xPixels: arrow.sign * panStepPixels, yPixels: 0 }
+
+  // Up pans the screen up (negative y) where it tilts up (positive): the pan runs against the turn's sign.
+  return { type: 'pan', xPixels: 0, yPixels: -arrow.sign * panStepPixels }
 }
 
 /**

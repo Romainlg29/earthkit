@@ -20,8 +20,8 @@ describe('style layers', () => {
 
     expect(roads.accepts(10, { type: 2, properties: { class: 'primary' } })).toBe(true)
     expect(roads.accepts(10, { type: 2, properties: { class: 'minor' } })).toBe(false)
-    expect(roads.evaluateColor('line-color', 10, undefined, 1)).toEqual([255, 0, 0, 255])
-    expect(layers.find(layer => layer.id === 'background')!.evaluateColor('background-color', 5, undefined, 1)).toEqual([128, 128, 128, 255])
+    expect(roads.evaluateColor('line-color', { zoom: 10 }, 1)).toEqual([255, 0, 0, 255])
+    expect(layers.find(layer => layer.id === 'background')!.evaluateColor('background-color', { zoom: 5 }, 1)).toEqual([128, 128, 128, 255])
   })
 
   it('skips a layer with an invalid expression instead of failing its tiles', () => {
@@ -36,7 +36,7 @@ describe('style layers', () => {
   it('converts premultiplied style colours to straight-alpha bytes', () => {
     const { layers } = compileStyleLayers([{ id: 'fill', type: 'fill', source: 's', paint: { 'fill-color': 'rgba(255, 0, 0, 0.5)' } }])
 
-    expect(layers[0]!.evaluateColor('fill-color', 0, undefined, 0.5)).toEqual([255, 0, 0, 64])
+    expect(layers[0]!.evaluateColor('fill-color', { zoom: 0 }, 0.5)).toEqual([255, 0, 0, 64])
     expect(toRgba(undefined, 1)).toEqual([0, 0, 0, 0])
   })
 

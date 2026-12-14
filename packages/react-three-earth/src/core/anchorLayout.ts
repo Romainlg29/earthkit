@@ -41,6 +41,18 @@ export const anchorFraction = (anchor: ScreenAnchor): { x: number; y: number } =
 
 const ZERO_OFFSET: ScreenOffset = { xPixels: 0, yPixels: 0 }
 
+/** How `anchoredTransform` places an element on its point. */
+export interface AnchoredPlacement {
+  /** The point of the element put on the screen position. */
+  anchor: ScreenAnchor
+  /** Shift after anchoring, in pixels. Default: none. */
+  offset?: ScreenOffset
+  /** Clockwise turn around the anchor. Default: 0. */
+  rotationDegrees?: number
+  /** Tilt around the horizontal axis through the anchor. Default: 0. */
+  tiltDegrees?: number
+}
+
 /**
  * The CSS `transform` that puts an element's `anchor` on `point` (pixel-rounded), shifted by `offset`, then
  * tilted by `tiltDegrees` around the horizontal axis and turned clockwise by `rotationDegrees`, both around
@@ -53,16 +65,11 @@ const ZERO_OFFSET: ScreenOffset = { xPixels: 0, yPixels: 0 }
  *
  * declare const element: HTMLElement
  *
- * element.style.transform = anchoredTransform({ xPixels: 320, yPixels: 240 }, 'bottom', { xPixels: 0, yPixels: -8 })
+ * element.style.transform = anchoredTransform({ xPixels: 320, yPixels: 240 }, { anchor: 'bottom', offset: { xPixels: 0, yPixels: -8 } })
  * ```
  */
-export const anchoredTransform = (
-  point: ScreenPosition,
-  anchor: ScreenAnchor,
-  offset: ScreenOffset = ZERO_OFFSET,
-  rotationDegrees = 0,
-  tiltDegrees = 0,
-): string => {
+export const anchoredTransform = (point: ScreenPosition, placement: Readonly<AnchoredPlacement>): string => {
+  const { anchor, offset = ZERO_OFFSET, rotationDegrees = 0, tiltDegrees = 0 } = placement
   const { x, y } = anchorFraction(anchor)
   const left = Math.round(point.xPixels + offset.xPixels)
   const top = Math.round(point.yPixels + offset.yPixels)
@@ -93,6 +100,14 @@ export const anchorTransformOrigin = (anchor: ScreenAnchor): string => {
   return `${x * 100}% ${y * 100}%`
 }
 
+/** An anchored element's own rotation and how it aligns, for `anchorRotation`. */
+export interface AnchorRotationOptions {
+  /** Its own clockwise turn, in degrees. */
+  rotationDegrees: number
+  rotationAlignment: AnchorAlignment
+  pitchAlignment: AnchorAlignment
+}
+
 /**
  * An anchored element's screen rotation and tilt, in degrees, from its alignments and the camera's heading and pitch at
  * the element. With `'map'` rotation it turns against the heading so it keeps pointing the same way on the
@@ -102,14 +117,12 @@ export const anchorTransformOrigin = (anchor: ScreenAnchor): string => {
  * ```ts
  * import { anchorRotation } from '@earthkit/globe'
  *
- * const { rotationDegrees, tiltDegrees } = anchorRotation(0, 'map', 'map', 30, -45)
+ * const { rotationDegrees, tiltDegrees } = anchorRotation({ rotationDegrees: 0, rotationAlignment: 'map', pitchAlignment: 'map' }, 30, -45)
  * console.log(rotationDegrees, tiltDegrees)
  * ```
  */
 export const anchorRotation = (
-  rotationDegrees: number,
-  rotationAlignment: AnchorAlignment,
-  pitchAlignment: AnchorAlignment,
+  { rotationDegrees, rotationAlignment, pitchAlignment }: Readonly<AnchorRotationOptions>,
   headingDegrees: number,
   pitchDegrees: number,
 ): { rotationDegrees: number; tiltDegrees: number } => {

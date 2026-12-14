@@ -81,13 +81,10 @@ export class MapTilerProvider implements GeocoderService {
   }
 
   protected toResult(feature: Record<string, unknown>): GeocoderResult[] {
-    const center = Array.isArray(feature.center) ? feature.center : null
-    const longitude = center === null ? (pointOf(feature)?.[0] ?? null) : asNumber(center[0])
-    const latitude = center === null ? (pointOf(feature)?.[1] ?? null) : asNumber(center[1])
+    const point = centerOf(feature)
 
-    if (longitude === null || latitude === null) return []
+    if (point === null) return []
 
-    const point: [number, number] = [longitude, latitude]
     const name = asString(feature.text) ?? asString(feature.place_name) ?? ''
     const placeName = asString(feature.place_name) ?? name
     // `place_name` starts with the name: "Chamonix-Mont-Blanc, Haute-Savoie, France".
@@ -108,4 +105,14 @@ export class MapTilerProvider implements GeocoderService {
       },
     ]
   }
+}
+
+/** A feature's position: its `center` (longitude, latitude) when it has one, else its point geometry. */
+const centerOf = (feature: Record<string, unknown>): GeographicTuple | null => {
+  if (!Array.isArray(feature.center)) return pointOf(feature)
+
+  const longitude = asNumber(feature.center[0])
+  const latitude = asNumber(feature.center[1])
+
+  return longitude === null || latitude === null ? null : [longitude, latitude]
 }

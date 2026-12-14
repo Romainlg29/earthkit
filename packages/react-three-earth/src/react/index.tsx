@@ -77,16 +77,13 @@ export { useEarthCamera, useEarthEvent, useEarthFrame, useEarthLoaded, useInstal
 export { Anchor, type AnchorProps } from './Anchor.js'
 export { AnchorHtml, type AnchorHtmlProps } from './AnchorHtml.js'
 export { useAnchorDrag, type AnchorDragHandlers, type AnchorPointerEvent, type UseAnchorDragOptions, type UseAnchorDragResult } from './useAnchorDrag.js'
+export { Controls, useControls, type ControlButtonProps, type ControlsProps } from './controls.js'
 export {
-  Controls,
-  useControls,
   useFullscreenControl,
   useGeolocateControl,
   useNavigationControl,
   useScaleControl,
   useViewControl,
-  type ControlButtonProps,
-  type ControlsProps,
   type FullscreenControlResult,
   type GeolocateControlResult,
   type NavigationControlResult,
@@ -97,4 +94,4 @@ export {
   type UseScaleControlOptions,
   type UseViewControlOptions,
   type ViewControlResult,
-} from './controls.js'
+} from './controlHooks.js'

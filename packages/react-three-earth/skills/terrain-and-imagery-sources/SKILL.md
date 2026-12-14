@@ -15,6 +15,7 @@ metadata:
   library_version: '0.0.0'
 sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/sources.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/MapStyleSource.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/Imagery.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/screenClip.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/attribution.ts'
@@ -26,6 +27,7 @@ sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/tiles/imagery/XYZImageryOverlay.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/tiles/imagery/GeoreferencedImageOverlay.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/sources.tsx'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/react/mapStyleSourceSupport.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/Imagery.tsx'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/Terrain.tsx'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/context.ts'

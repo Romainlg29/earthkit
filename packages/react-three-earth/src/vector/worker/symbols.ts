@@ -73,6 +73,27 @@ export interface ScreenLabel {
   line?: LineLabelPath & { maximumAngleRadians: number; keepUpright: boolean }
 }
 
+/** The colours of a quad: a label's text or its icon. */
+type QuadPaint = Pick<ScreenLabelIcon, 'color' | 'haloColor' | 'haloWidthPixels'>
+
+/** Where a quad goes: its label, its glyph (−1 for none, or an icon kind), and its rectangle in pixels of its atlas. */
+interface QuadPlacement {
+  labelIndex: number
+  glyphIndex: number
+  left: number
+  top: number
+  right: number
+  bottom: number
+}
+
+/** Points a quad at a rectangle of its atlas, with `border` pixels around it (a glyph's SDF buffer). */
+const setQuadRectangle = (quad: QuadPlacement, { x, y, width, height }: { x: number; y: number; width: number; height: number }, border: number): void => {
+  quad.left = x
+  quad.top = y
+  quad.right = x + width + border * 2
+  quad.bottom = y + height + border * 2
+}
+
 /**
  * Accumulates the labels of one tile that face the viewer. Glyph corners are in pixels of a 24 px font around the
  * label's anchor (y down, as on the screen), so the main thread scales them by the size it interpolates for the
@@ -111,6 +132,10 @@ export class SymbolBuilder {
   protected readonly haloColors = new Growable(size => new Uint8Array(size))
   protected readonly haloWidths = new Growable(size => new Float32Array(size))
   protected readonly indices = new Growable(size => new Uint32Array(size))
+  /** Scratch: the box of the line label being added. */
+  protected readonly lineLabelBox: Box = { minimumX: 0, minimumY: 0, maximumX: 0, maximumY: 0 }
+  /** Reused for each quad added, passed to `addQuad`. */
+  protected readonly quad: QuadPlacement = { labelIndex: 0, glyphIndex: 0, left: 0, top: 0, right: 0, bottom: 0 }
 
   get labelCount(): number {
     return this.keys.length
@@ -124,7 +149,7 @@ export class SymbolBuilder {
     }
 
     const { quads, boxes } =
-      label.shaped === null ? { quads: [], boxes: [] } : layoutPointLabel(label.shaped, { x: 0, y: 0 }, 1, label.offset, label.rotationRadians, 0)
+      label.shaped === null ? { quads: [], boxes: [] } : layoutPointLabel(label.shaped, { offset: label.offset, rotationRadians: label.rotationRadians })
     const icon = label.icon
     const textBox = quads.length === 0 ? undefined : boxes[0]
 
@@ -139,7 +164,7 @@ export class SymbolBuilder {
       (icon === undefined ? 0 : SYMBOL_ICON) |
       (textBox === undefined ? SYMBOL_ICON_ONLY : 0)
 
-    this.addLabelData(label, box.minimumX, box.minimumY, box.maximumX, box.maximumY, flags, icon)
+    this.addLabelData(label, box, flags, icon)
     this.lineStarts.push(0)
     this.lineLengths.push(0)
     this.lineAnchors.push(0)
@@ -147,24 +172,17 @@ export class SymbolBuilder {
     this.glyphStarts.push(0)
     this.glyphCounts.push(0)
     // The icon first: drawn under its text.
-    if (icon !== undefined) {
-      const { x, y, width, height } = icon.rectangle
+    const quad = this.quad
 
-      this.addQuad(
-        labelIndex,
-        icon.sdf ? SDF_ICON_GLYPH_INDEX : ICON_GLYPH_INDEX,
-        icon.corners,
-        x,
-        y,
-        x + width,
-        y + height,
-        icon.color,
-        icon.haloColor,
-        icon.haloWidthPixels,
-      )
+    quad.labelIndex = labelIndex
+    if (icon !== undefined) {
+      quad.glyphIndex = icon.sdf ? SDF_ICON_GLYPH_INDEX : ICON_GLYPH_INDEX
+      setQuadRectangle(quad, icon.rectangle, 0)
+      this.addQuad(quad, icon.corners, icon)
     }
 
-    for (const { corners, glyph } of quads) this.addGlyphQuad(label, labelIndex, -1, glyph, corners)
+    quad.glyphIndex = -1
+    for (const { corners, glyph } of quads) this.addGlyphQuad(quad, glyph, corners, label)
   }
 
   /**
@@ -176,15 +194,17 @@ export class SymbolBuilder {
 
     if (shaped === null || shaped.glyphs.length === 0) return
 
-    const labelIndex = this.keys.length
     const middle = (shaped.left + shaped.right) / 2
+    const box = this.lineLabelBox
+    const quad = this.quad
 
+    box.minimumX = shaped.left - middle
+    box.minimumY = shaped.top
+    box.maximumX = shaped.right - middle
+    box.maximumY = shaped.bottom
     this.addLabelData(
       label,
-      shaped.left - middle,
-      shaped.top,
-      shaped.right - middle,
-      shaped.bottom,
+      box,
       SYMBOL_LINE |
         (line.keepUpright ? SYMBOL_KEEP_UPRIGHT : 0) |
         (label.allowOverlap ? SYMBOL_ALLOW_OVERLAP : 0) |
@@ -198,8 +218,9 @@ export class SymbolBuilder {
 
     this.glyphStarts.push(this.glyphOffsets.length)
     this.glyphCounts.push(shaped.glyphs.length)
+    quad.labelIndex = this.keys.length - 1
     for (const { glyph, x, y, scale, centerX } of shaped.glyphs) {
-      const glyphIndex = this.glyphOffsets.length
+      quad.glyphIndex = this.glyphOffsets.length
       const width = (glyph.width + GLYPH_BUFFER * 2) * scale
       const height = (glyph.height + GLYPH_BUFFER * 2) * scale
 
@@ -208,21 +229,23 @@ export class SymbolBuilder {
       this.glyphHalfWidths.push1(Math.max((glyph.advance * scale) / 2, 1))
       const left = x - centerX
 
-      this.addGlyphQuad(label, labelIndex, glyphIndex, glyph, [
+      const corners = [
         { x: left, y },
         { x: left + width, y },
         { x: left + width, y: y + height },
         { x: left, y: y + height },
-      ])
+      ]
+
+      this.addGlyphQuad(quad, glyph, corners, label)
     }
   }
 
-  protected addLabelData(label: ScreenLabel, left: number, top: number, right: number, bottom: number, flags: number, icon?: ScreenLabelIcon): void {
+  protected addLabelData(label: ScreenLabel, box: Box, flags: number, icon?: ScreenLabelIcon): void {
     this.iconBoxes.push(icon?.box.minimumX ?? 0, icon?.box.minimumY ?? 0, icon?.box.maximumX ?? 0, icon?.box.maximumY ?? 0)
     this.iconSizes.push(icon?.sizePixels ?? 0, icon?.nextZoomSizePixels ?? 0)
     this.anchors.push(label.anchor.x, label.anchor.y)
     this.sizes.push(label.sizePixels, label.nextZoomSizePixels)
-    this.boxes.push(left, top, right, bottom)
+    this.boxes.push(box.minimumX, box.minimumY, box.maximumX, box.maximumY)
     this.paddings.push(label.paddingPixels)
     this.flags.push(flags)
     this.layerIndices.push(label.layerIndex)
@@ -237,36 +260,26 @@ export class SymbolBuilder {
     for (const shift of shifts) this.anchorShifts.push(shift)
   }
 
-  protected addGlyphQuad(label: ScreenLabel, labelIndex: number, glyphIndex: number, glyph: AtlasGlyph, corners: readonly Point[]): void {
-    const right = glyph.x + (glyph.width + GLYPH_BUFFER * 2)
-    const bottom = glyph.y + (glyph.height + GLYPH_BUFFER * 2)
-
-    this.addQuad(labelIndex, glyphIndex, corners, glyph.x, glyph.y, right, bottom, label.color, label.haloColor, label.haloWidthPixels)
+  /** A glyph's quad for `quad`'s label and glyph slot, over the glyph's bitmap with its SDF buffer. */
+  protected addGlyphQuad(quad: QuadPlacement, glyph: AtlasGlyph, corners: readonly Point[], paint: QuadPaint): void {
+    setQuadRectangle(quad, glyph, GLYPH_BUFFER)
+    this.addQuad(quad, corners, paint)
   }
 
-  /** One quad: corners in the label's units, and its rectangle in pixels of its atlas. */
-  protected addQuad(
-    labelIndex: number,
-    glyphIndex: number,
-    corners: readonly Point[],
-    left: number,
-    top: number,
-    right: number,
-    bottom: number,
-    color: Rgba,
-    haloColor: Rgba,
-    haloWidthPixels: number,
-  ): void {
-    const first = this.labelIndices.length
-    const [red, green, blue, alpha] = color
-    const [haloRed, haloGreen, haloBlue, haloAlpha] = haloColor
-    const a = corners[0]!
-    const b = corners[1]!
-    const c = corners[2]!
-    const d = corners[3]!
+  /** One quad: corners in the label's units, at `quad`'s label, glyph slot and atlas rectangle. */
+  protected addQuad(quad: QuadPlacement, corners: readonly Point[], paint: QuadPaint): void {
+    const firstVertex = this.labelIndices.length
+    const { labelIndex, glyphIndex, left, top, right, bottom } = quad
+    const [red, green, blue, alpha] = paint.color
+    const [haloRed, haloGreen, haloBlue, haloAlpha] = paint.haloColor
+    const haloWidthPixels = paint.haloWidthPixels
+    const firstCorner = corners[0]!
+    const secondCorner = corners[1]!
+    const thirdCorner = corners[2]!
+    const fourthCorner = corners[3]!
 
-    this.corners.push4(a.x, a.y, b.x, b.y)
-    this.corners.push4(c.x, c.y, d.x, d.y)
+    this.corners.push4(firstCorner.x, firstCorner.y, secondCorner.x, secondCorner.y)
+    this.corners.push4(thirdCorner.x, thirdCorner.y, fourthCorner.x, fourthCorner.y)
     this.uvs.push4(left, top, right, top)
     this.uvs.push4(right, bottom, left, bottom)
     for (let corner = 0; corner < 4; corner++) {
@@ -277,8 +290,8 @@ export class SymbolBuilder {
       this.haloWidths.push1(haloWidthPixels)
     }
 
-    this.indices.push3(first, first + 1, first + 2)
-    this.indices.push3(first, first + 2, first + 3)
+    this.indices.push3(firstVertex, firstVertex + 1, firstVertex + 2)
+    this.indices.push3(firstVertex, firstVertex + 2, firstVertex + 3)
   }
 
   build(): SymbolMesh | null {

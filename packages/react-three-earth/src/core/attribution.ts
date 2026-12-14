@@ -198,78 +198,100 @@ const readSafeHref = (attributes: string): string | undefined => {
  * ```
  */
 export const parseAttribution = (html: string): AttributionSegment[] => {
-  const segments: AttributionSegment[] = []
-  let href: string | undefined
-  let skipping: string | null = null
-  let buffer = ''
+  const parser = new AttributionParser(html)
 
-  const flush = () => {
-    if (buffer === '') return
+  parser.run()
 
-    const text = decodeEntities(buffer)
+  return trimSegments(parser.segments)
+}
 
-    buffer = ''
-    const last = segments.at(-1)
+/** The parse of one attribution: text gathered between tags, flushed into segments at each link's edge. */
+class AttributionParser {
+  readonly segments: AttributionSegment[] = []
+  protected href: string | undefined
+  protected skipping: string | null = null
+  protected buffer = ''
+  protected index = 0
 
-    if (last !== undefined && last.href === href) last.text += text
-    else segments.push(href === undefined ? { text } : { text, href })
+  constructor(protected readonly html: string) {}
+
+  run(): void {
+    const html = this.html
+
+    while (this.index < html.length) {
+      if (html[this.index] !== '<') this.readText()
+      else if (html.startsWith('<!--', this.index)) this.skipComment()
+      else this.readTag()
+    }
+
+    this.flush()
   }
 
-  let index = 0
+  protected flush(): void {
+    if (this.buffer === '') return
 
-  while (index < html.length) {
-    if (html[index] !== '<') {
-      const next = html.indexOf('<', index)
-      const end = next === -1 ? html.length : next
+    const text = decodeEntities(this.buffer)
 
-      if (skipping === null) buffer += html.slice(index, end)
+    this.buffer = ''
+    const last = this.segments.at(-1)
 
-      index = end
-      continue
-    }
+    if (last !== undefined && last.href === this.href) last.text += text
+    else this.segments.push(this.href === undefined ? { text } : { text, href: this.href })
+  }
 
-    if (html.startsWith('<!--', index)) {
-      const end = html.indexOf('-->', index + 4)
+  protected readText(): void {
+    const next = this.html.indexOf('<', this.index)
+    const end = next === -1 ? this.html.length : next
 
-      index = end === -1 ? html.length : end + 3
-      continue
-    }
+    if (this.skipping === null) this.buffer += this.html.slice(this.index, end)
 
-    TAG_PATTERN.lastIndex = index
-    const tag = TAG_PATTERN.exec(html)
+    this.index = end
+  }
+
+  protected skipComment(): void {
+    const end = this.html.indexOf('-->', this.index + 4)
+
+    this.index = end === -1 ? this.html.length : end + 3
+  }
+
+  protected readTag(): void {
+    TAG_PATTERN.lastIndex = this.index
+    const tag = TAG_PATTERN.exec(this.html)
 
     if (tag === null) {
       // A lone "<" that starts no tag is text (or a half-written tag: its remaining text shows, harmlessly).
-      if (skipping === null) buffer += '<'
+      if (this.skipping === null) this.buffer += '<'
 
-      index++
-      continue
+      this.index++
+
+      return
     }
 
-    index += tag[0].length
+    this.index += tag[0].length
     const closing = tag[1] === '/'
     const name = tag[2]!.toLowerCase()
 
-    if (skipping !== null) {
-      if (closing && name === skipping) skipping = null
+    if (this.skipping !== null) {
+      if (closing && name === this.skipping) this.skipping = null
 
-      continue
+      return
     }
 
     if (!closing && OPAQUE_ELEMENTS.has(name)) {
-      if (!tag[3]!.trimEnd().endsWith('/')) skipping = name
+      if (!tag[3]!.trimEnd().endsWith('/')) this.skipping = name
 
-      continue
+      return
     }
 
-    if (name !== 'a') continue
+    if (name !== 'a') return
 
-    flush()
-    href = closing ? undefined : readSafeHref(tag[3]!)
+    this.flush()
+    this.href = closing ? undefined : readSafeHref(tag[3]!)
   }
+}
 
-  flush()
-
+/** The segments with text, the whole attribution's leading and trailing space trimmed. */
+const trimSegments = (segments: AttributionSegment[]): AttributionSegment[] => {
   const nonEmpty = segments.filter(segment => segment.text !== '')
   const first = nonEmpty[0]
 

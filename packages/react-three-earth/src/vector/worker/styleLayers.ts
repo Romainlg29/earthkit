@@ -35,6 +35,13 @@ export interface StyleLayerSpecification {
 /** A feature as the style expressions see it. */
 export type StyleFeature = Feature
 
+/** What a style property is evaluated at: the zoom, and the feature with its feature-state for data-driven properties. */
+export interface StyleEvaluation {
+  zoom: number
+  feature?: StyleFeature
+  featureState?: FeatureState
+}
+
 type PropertyKind = 'paint' | 'layout'
 
 interface PropertySpecification {
@@ -74,11 +81,14 @@ const SLOT_PAINT_PROPERTIES = new Set([
 /** How a layer's drawing depends on feature-state. */
 export type FeatureStateDependence = 'none' | 'colors' | 'geometry'
 
+/** A compiled property, with what the style specification records about it. */
+type CompiledProperty = StylePropertyExpression & { isStateDependent?: boolean; globalStateRefs?: Set<string> }
+
 /** A style layer with its filter and properties compiled once, evaluated per feature. */
 export class CompiledStyleLayer {
   readonly id: string
   /** A MapLibre type, or a plugin's custom type (`custom` is set then). */
-  readonly type: SupportedLayerType | (string & {})
+  readonly type: SupportedLayerType | (string & Record<never, never>)
   /** The specifications of a custom layer type (plugins); null for MapLibre types. */
   readonly custom: CustomLayerSpecifications | null
   readonly source: string | undefined
@@ -122,20 +132,26 @@ export class CompiledStyleLayer {
 
     for (const kind of ['paint', 'layout'] as const) {
       for (const name of Object.keys(this.propertySpecifications(kind))) {
-        const property = this.compile(kind, name) as StylePropertyExpression & { isStateDependent?: boolean; globalStateRefs?: Set<string> }
+        const property = this.compile(kind, name) as CompiledProperty
 
         if (property.globalStateRefs === undefined) unknownReferences ||= this.has(kind, name)
         else for (const reference of property.globalStateRefs) references.add(reference)
 
-        if (kind === 'paint' && property.isStateDependent === true) {
-          if (!SLOT_PAINT_PROPERTIES.has(name) || this.type === 'symbol') dependence = 'geometry'
-          else if (dependence === 'none') dependence = 'colors'
-        }
+        if (kind === 'paint') dependence = this.paintStateDependence(name, property, dependence)
       }
     }
 
     this.featureStateDependence = dependence
     this.globalStateReferences = unknownReferences ? null : references
+  }
+
+  /** The layer's feature-state dependence once a paint property is counted in. */
+  protected paintStateDependence(name: string, property: CompiledProperty, dependence: FeatureStateDependence): FeatureStateDependence {
+    if (property.isStateDependent !== true) return dependence
+
+    if (!SLOT_PAINT_PROPERTIES.has(name) || this.type === 'symbol') return 'geometry'
+
+    return dependence === 'none' ? 'colors' : dependence
   }
 
   /** Whether the layer draws at this zoom (MapLibre: minzoom inclusive, maxzoom exclusive). */
@@ -156,17 +172,23 @@ export class CompiledStyleLayer {
     return this.filter.filter({ zoom }, feature)
   }
 
-  /** Evaluates a paint or layout property for a feature (or for no feature, for zoom-only properties). */
-  evaluate<T>(kind: PropertyKind, name: string, zoom: number, feature?: StyleFeature, featureState?: FeatureState): T {
-    return this.compile(kind, name).evaluate({ zoom }, feature as never, featureState) as T
+  /**
+   * Evaluates a paint or layout property at a zoom, for a feature and its state (or for no feature, for zoom-only
+   * properties). Fill one `evaluation` per feature and pass it to every property.
+   *
+   * @hot
+   */
+  evaluate<Value>(kind: PropertyKind, name: string, evaluation: StyleEvaluation): Value {
+    // The evaluation doubles as the expression's globals, which read only `zoom` of it.
+    return this.compile(kind, name).evaluate(evaluation, evaluation.feature as never, evaluation.featureState) as Value
   }
 
   /**
    * Evaluates a property with more globals than the zoom: `elevation` for `color-relief-color`, `heatmapDensity`
    * for `heatmap-color`. Feature-less, so only for properties that do not read feature data.
    */
-  evaluateWithGlobals<T>(kind: PropertyKind, name: string, globals: { zoom: number; elevation?: number; heatmapDensity?: number }): T {
-    return this.compile(kind, name).evaluate(globals as never, undefined as never) as T
+  evaluateWithGlobals<Value>(kind: PropertyKind, name: string, globals: { zoom: number; elevation?: number; heatmapDensity?: number }): Value {
+    return this.compile(kind, name).evaluate(globals as never, undefined as never) as Value
   }
 
   /** Whether a property's value depends on the feature (`['get', …]`, `feature-state`), not only on the zoom. */
@@ -185,8 +207,8 @@ export class CompiledStyleLayer {
   }
 
   /** A colour property multiplied by an opacity, as straight-alpha sRGB bytes. */
-  evaluateColor(name: string, zoom: number, feature: StyleFeature | undefined, opacity = 1, featureState?: FeatureState): Rgba {
-    return toRgba(this.evaluate<Color | undefined>('paint', name, zoom, feature, featureState), opacity)
+  evaluateColor(name: string, evaluation: StyleEvaluation, opacity = 1): Rgba {
+    return toRgba(this.evaluate<Color | undefined>('paint', name, evaluation), opacity)
   }
 
   /** `line-gradient` at a line progress (0 at the line's start, 1 at its end), times an opacity. */
@@ -232,14 +254,15 @@ export class CompiledStyleLayer {
   }
 }
 
+const colorByte = (value: number): number => Math.round(Math.min(Math.max(value, 0), 1) * 255)
+
 /** Converts a style colour (premultiplied, 0 to 1) to straight-alpha bytes, times an opacity. */
 export const toRgba = (color: Color | undefined, opacity = 1): Rgba => {
   if (color === undefined || color.a <= 0 || opacity <= 0) return [0, 0, 0, 0]
 
-  const { r, g, b, a } = color
-  const byte = (value: number) => Math.round(Math.min(Math.max(value, 0), 1) * 255)
+  const { r: red, g: green, b: blue, a: alpha } = color
 
-  return [byte(r / a), byte(g / a), byte(b / a), byte(a * opacity)]
+  return [colorByte(red / alpha), colorByte(green / alpha), colorByte(blue / alpha), colorByte(alpha * opacity)]
 }
 
 /**
@@ -269,8 +292,7 @@ export const compileStyleLayer = (
   layer: StyleLayerSpecification,
   index: number,
   globalState: Record<string, unknown>,
-  onError?: (message: string) => void,
-  customTypes?: ReadonlyMap<string, CustomLayerSpecifications>,
+  { onError, customTypes }: { onError?: (message: string) => void; customTypes?: ReadonlyMap<string, CustomLayerSpecifications> } = {},
 ): CompiledStyleLayer | null => {
   const custom = customTypes?.get(layer.type) ?? null
 
@@ -298,7 +320,7 @@ export const assignLayerOrder = (compiled: readonly CompiledStyleLayer[], layers
   let groupSource: string | undefined | null = null
   let previousCustom = false
 
-  for (const layer of [...compiled].sort((a, b) => positions.get(a.id)! - positions.get(b.id)!)) {
+  for (const layer of [...compiled].sort((left, right) => positions.get(left.id)! - positions.get(right.id)!)) {
     layer.index = positions.get(layer.id)!
     // A custom layer (plugin) or a raster layer draws with its own material: it gets a group of its own, and
     // ends the one before.

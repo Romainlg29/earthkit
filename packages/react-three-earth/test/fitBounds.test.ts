@@ -115,7 +115,7 @@ describe('fitBounds, tilted views and wide boxes', () => {
 
     earth.camera.cameraForBounds(bounds, { paddingPixels: 20 })
     earth.camera.cameraForBounds(bounds, { paddingPixels: 20 })
-    const scratch = (earth.camera as unknown as { fitCamera: PerspectiveCamera | null }).fitCamera
+    const scratch = (earth.camera as unknown as { fitter: { fitCamera: PerspectiveCamera | null } }).fitter.fitCamera
 
     expect(scratch).not.toBeNull()
     expect(scratch!.children).toHaveLength(0)

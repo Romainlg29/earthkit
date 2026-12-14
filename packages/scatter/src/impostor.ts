@@ -364,10 +364,10 @@ export class ScatterImpostor {
  * const direction = viewDirection(3.5, 3.5, 8, new Vector3())
  */
 export const viewDirection = (column: number, row: number, framesPerSide: number, target: Vector3): Vector3 => {
-  const u = (column / (framesPerSide - 1)) * 2 - 1
-  const v = (row / (framesPerSide - 1)) * 2 - 1
-  const x = (u + v) / 2
-  const z = (u - v) / 2
+  const across = (column / (framesPerSide - 1)) * 2 - 1
+  const down = (row / (framesPerSide - 1)) * 2 - 1
+  const x = (across + down) / 2
+  const z = (across - down) / 2
 
   return target.set(x, 1 - Math.abs(x) - Math.abs(z), z).normalize()
 }

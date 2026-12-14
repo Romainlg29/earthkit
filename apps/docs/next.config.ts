@@ -5,6 +5,11 @@ import { fileURLToPath } from 'node:url'
 // GitHub Pages serves a project site under /<repository>/, and the workflow says which. Locally it is the root.
 const basePath = (process.env.BASE_PATH ?? '/').replace(/\/$/, '')
 
+/** The part of webpack's configuration the docs change: how modules resolve. */
+interface WebpackResolveConfiguration {
+  resolve: { alias: Record<string, string | false | string[]>; extensionAlias?: Record<string, string[]> }
+}
+
 /** A package's source, so the live examples always run the code in the tree, not a build. */
 const library = (path: string) => fileURLToPath(new URL(`../../packages/${path}`, import.meta.url))
 
@@ -46,7 +51,7 @@ const config: NextConfig = {
   },
   // webpack, not Turbopack: the libraries' source imports './Earth.js' for './Earth.ts', which only webpack's
   // extensionAlias maps (Turbopack has no equivalent yet)
-  webpack: webpackConfig => {
+  webpack: (webpackConfig: WebpackResolveConfiguration) => {
     webpackConfig.resolve.extensionAlias = { '.js': ['.ts', '.tsx', '.js'] }
     webpackConfig.resolve.alias = {
       ...webpackConfig.resolve.alias,

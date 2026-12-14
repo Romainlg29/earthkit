@@ -18,12 +18,20 @@ metadata:
   library_version: '0.0.0'
 sources:
   - 'Romainlg29/earthkit:packages/draw/src/Draw.ts'
+  - 'Romainlg29/earthkit:packages/draw/src/drawTypes.ts'
   - 'Romainlg29/earthkit:packages/draw/src/modes/DrawMode.ts'
   - 'Romainlg29/earthkit:packages/draw/src/modes/PathModes.ts'
   - 'Romainlg29/earthkit:packages/draw/src/modes/ShapeModes.ts'
   - 'Romainlg29/earthkit:packages/draw/src/modes/SelectMode.ts'
+  - 'Romainlg29/earthkit:packages/draw/src/modes/select/SelectPointer.ts'
+  - 'Romainlg29/earthkit:packages/draw/src/modes/select/SelectGizmoParts.ts'
+  - 'Romainlg29/earthkit:packages/draw/src/modes/select/SelectGizmoDrag.ts'
+  - 'Romainlg29/earthkit:packages/draw/src/modes/select/SelectKeyboardTransform.ts'
+  - 'Romainlg29/earthkit:packages/draw/src/modes/select/selectKeys.ts'
+  - 'Romainlg29/earthkit:packages/draw/src/drawInput.ts'
   - 'Romainlg29/earthkit:packages/draw/src/editing.ts'
-  - 'Romainlg29/earthkit:packages/draw/src/transform.ts'
+  - 'Romainlg29/earthkit:packages/draw/src/featureTransforms.ts'
+  - 'Romainlg29/earthkit:packages/draw/src/transformAxes.ts'
   - 'Romainlg29/earthkit:packages/draw/src/shapes.ts'
   - 'Romainlg29/earthkit:packages/draw/src/mesh.ts'
   - 'Romainlg29/earthkit:packages/draw/src/localFrame.ts'
@@ -53,9 +61,7 @@ map, and nothing else. No buttons, no CSS. The app builds its toolbar from the s
 | `draw.create`, `draw.update`, `draw.delete` events | `create`, `update`, `delete`, `change`, `modechange` events |
 | style layers with `user_` properties | `style`: an object, or a function of the feature and `{ selected, drawing }` |
 
-Finished features are draped on the terrain like an imagery layer: they follow the ground, on the globe and on the flat
-map, and redraw once when they change. The feature being drawn moves in a screen-space overlay every frame, so drawing
-never redraws terrain textures per pointer move.
+Finished features are draped on the terrain like an imagery layer (on the globe and the flat map) and redraw once when they change. The feature being drawn moves in a screen-space overlay, so drawing never redraws terrain textures per pointer move.
 
 ## Setup
 
@@ -99,16 +105,13 @@ export function App() {
 }
 ```
 
-`<DrawProvider>` takes the `Draw`'s options as props (read once at mount), makes the `Draw`, installs it on the `<EarthProvider>` and
-disposes it at unmount. The toolbar can live outside the canvas: `useDraw` reads the store from anywhere under the provider. Vanilla:
+`<DrawProvider>` takes the `Draw`'s options as props (read once at mount), makes the `Draw`, installs it on the `<EarthProvider>` and disposes it at unmount. The toolbar can live outside the canvas (`useDraw` reads the store from anywhere under the provider). Vanilla:
 
 ```ts
 import { Earth } from '@earthkit/globe'
 import { Draw } from '@earthkit/draw'
 
-declare const earth: Earth
-declare const polygonButton: HTMLButtonElement
-declare const finishButton: HTMLButtonElement
+declare const earth: Earth, polygonButton: HTMLButtonElement, finishButton: HTMLButtonElement
 
 const draw = new Draw()
 earth.addPlugin(draw)
@@ -151,10 +154,7 @@ Every feature has a string `id` (a random UUID unless `createId` says otherwise;
 ones are made, in `features` and `addFeatures` alike). Draw holds `Point`, `LineString`, `Polygon` and `MultiPolygon`
 (a `MultiPolygon` with an altitude on every position and a steep face or a closed surface is a solid mesh, see below;
 any other is flat polygons, draped or at their altitudes); coordinates not shaped as GeoJSON says (rings of 4 or more
-positions, finite numbers, latitudes within ±90°) throw with the fix; split `MultiPoint`, `MultiLineString` and `GeometryCollection` into several features. Longitudes are kept as tapped, in -180 to 180: a line drawn across the antimeridian
-(179.5° to -179.5°) is drawn the short way on the map, but other GeoJSON tools read it as going around the world, so
-split it at 180° before handing it to them. Ring winding is kept as drawn. `getFeatures()` returns the same object until something
-changes, so it can be compared by identity.
+positions, finite numbers, latitudes within ±90°) throw with the fix; split `MultiPoint`, `MultiLineString` and `GeometryCollection` into several features. Longitudes are kept as tapped, in -180 to 180: a line across the antimeridian (179.5° to -179.5°) is drawn the short way, but other GeoJSON tools read it as going around the world, so split it at 180° before handing it to them. Ring winding is kept as drawn. `getFeatures()` returns the same object until something changes.
 
 ### Styling
 
@@ -173,11 +173,10 @@ const draw = new Draw({
 draw.setStyle({ lineColor: '#000000' }) // redraws every feature
 ```
 
-Options: `fillColor`, `fillOpacity`, `lineColor`, `lineOpacity`, `lineWidthPixels`, `pointColor`, `pointRadiusPixels`,
-`pointOutlineColor`, `pointOutlineWidthPixels`, `solidOpacity` (3D solids, default 0.85; their edges use `lineColor`),
+Options: `fillColor`, `fillOpacity`, `lineColor`, `lineOpacity`, `lineWidthPixels`, `pointColor`, `pointRadiusPixels`, `pointOutlineColor`, `pointOutlineWidthPixels`, `solidOpacity` (3D solids, default 0.85; their edges use `lineColor`),
 and `vertex*` for the handles. Colours are CSS colours without alpha; opacities are separate.
 See-through solids are drawn after the atmosphere (`TRANSLUCENT_LAYER`, hazed at their own distance) when the pipeline runs that pass (`<Atmosphere>` does).
-A face turned from the sun gets skylight alone, so through haze it looks blue-grey, as a real building's shaded side: expected.
+A face turned from the sun gets skylight alone, so it looks blue-grey through haze, as a real shaded side: expected.
 
 ### Shapes and 3D solids
 
@@ -334,8 +333,8 @@ function GizmoBar() {
 const feature = draw.getFeature('parcel-12')!
 const [longitude, latitude] = featureCenter(feature)
 const raised = offsetFeature(feature, [200, 0, 50], 400) // 200 m east, 50 m up from the terrain (400 m) under it
-const tilted = rotateFeatureAroundAxis(raised, [longitude, latitude, 450], [1, 0, 0], 20, 400) // 20° around east
-const wider = scaleFeatureAlongAxis(tilted, [longitude, latitude, 450], [1, 0, 0], 2) // twice as wide east-west
+const tilted = rotateFeatureAroundAxis(raised, { center: [longitude, latitude, 450], axis: [1, 0, 0], angleDegrees: 20 }, 400) // 20° around east
+const wider = scaleFeatureAlongAxis(tilted, { center: [longitude, latitude, 450], axis: [1, 0, 0], factor: 2 }) // twice as wide east-west
 draw.addFeatures([rotateFeature(wider, [longitude, latitude], 30)]) // heading: 30° clockwise from north
 ```
 

@@ -402,6 +402,11 @@ const releaseRetained = (pipelines: RenderPipelines, retained: RetainedPipelines
 
   if (retained.programs.size === 0) return
 
+  releaseUnheldPrograms(pipelines, retained)
+}
+
+/** Releases the stages no kept pipeline holds and nothing uses again; those used again stop being kept. */
+const releaseUnheldPrograms = (pipelines: RenderPipelines, retained: RetainedPipelines): void => {
   // A stage a kept pipeline holds stays with it; the others, unused, belonged to pipelines released (by three only with
   // theirs): they go with them.
   const held = new Set<UsedProgram>()

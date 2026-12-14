@@ -135,7 +135,7 @@ export class AttributionControl extends MapControl<AttributionControlState> {
     const previous = this.state?.entries
     // The same array while the credits do not change, so the state compares by identity
     const key = strings.join('\0')
-    const entries = previous !== undefined && this.entriesKey === key ? previous : strings.map(parseAttribution)
+    const entries = previous !== undefined && this.entriesKey === key ? previous : strings.map(text => parseAttribution(text))
 
     this.entriesKey = key
     const compact = resolveCompact(this.compactOption, this.containerWidthPixels)
