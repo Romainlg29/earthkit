@@ -2,7 +2,7 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "workspaces": {
     ".": {
-      "entry": ["scripts/*.mjs", "tools/oxlint-earthkit/{index.js,check-allowlist.mjs,test/rules.test.mjs}"],
+      "entry": ["scripts/*.mjs", "tools/oxlint-earthkit/{index.js,test/rules.test.mjs}"],
       "ignore": ["tools/oxlint-earthkit/test/fixtures/**"],
       "ignoreDependencies": ["jscpd"]
     },

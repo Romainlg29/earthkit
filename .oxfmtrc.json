@@ -21,7 +21,6 @@
     ".changeset/**",
     "tools/oxlint-earthkit/test/fixtures/**",
     "**/*.bin.gz",
-    ".oxlint-allowlist.json",
     ".jscpd-baseline.json",
     ".knip-baseline.json",
     "**/allowlist.json",

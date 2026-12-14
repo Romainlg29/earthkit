@@ -67,7 +67,7 @@ instead.
   once it is added to that script's `SECTIONS`. The Reference pages are written the same way by `scripts/reference.ts`
   from each package's entry points with the TypeScript compiler: doc comments on exports are what the site shows.
 - `tools/oxlint-earthkit`: the local oxlint plugin with the rules no published plugin has (listed under Rules). Rules in
-  `rules/`, fixtures and their expected lines in `test/`, files that cannot be fixed yet in `allowlist.json`.
+  `rules/`, fixtures and their expected lines in `test/`.
 - `docs/spike/SPIKE.md`: what was built and measured so far. Read it before architectural changes.
 
 ## Rules
@@ -109,9 +109,9 @@ the rules above that a machine can check:
   `map`/`filter`/`reduce`/`forEach`, `Array.from`, `Object.keys`/`entries`, `new Vector3` and the other math types, template
   strings, string concatenation, `JSON.stringify` or `push`. Tag every per-frame function `@hot`.
 
-A file that breaks one of these today sits in `tools/oxlint-earthkit/allowlist.json`, by rule. The list only shrinks: fix a file,
-then delete its line (`pnpm lint:allowlist` fails on a stale line and on a new violation; `--update` rewrites it after a fix,
-never to add a file). Add a rule or change one with a fixture in `tools/oxlint-earthkit/test/fixtures` and its expected lines in
+There is no allowlist: every file passes every rule. Fix a violation instead of disabling the rule; the one accepted
+exception is a signature or field name a third-party API dictates, with an inline `oxlint-disable-next-line` that names the
+API. Add a rule or change one with a fixture in `tools/oxlint-earthkit/test/fixtures` and its expected lines in
 `test/rules.test.mjs` (`pnpm test:lint-plugin`).
 
 ### Review checklist for comments
