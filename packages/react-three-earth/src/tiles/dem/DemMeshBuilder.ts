@@ -1,4 +1,4 @@
-import { runDemTask, type DemImageDecoder, type DemTask, type DemTaskRequest, type DemTaskResponse, type DemTaskResult } from './demTasks.js'
+import { runDemTask, type DemImageDecoder, type DemTask, type DemTaskRequest, type DemTaskResponse, type DemTaskResult } from './demMessages.js'
 import type { DemUnpackFactors } from '../../vector/raster/rasterTiles.js'
 
 /**

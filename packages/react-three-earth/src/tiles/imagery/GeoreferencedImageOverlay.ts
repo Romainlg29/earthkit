@@ -4,7 +4,7 @@ import { MeshBasicNodeMaterial } from 'three/webgpu'
 
 import type { GeographicBounds } from '../../core/camera.js'
 import { wrapLongitudeDegrees } from '../../view/webMercatorShared.js'
-import { RegisteredDrapedLayer, type DrapedLayerDrawInputs } from '../../plugins/drapedLayers.js'
+import { RegisteredDrapedLayer, type DrapedLayerDefinition, type DrapedLayerDrawInputs } from '../../plugins/drapedLayers.js'
 import { DrapedLayerOverlay } from './DrapedLayerOverlay.js'
 
 /** The four corners of a georeferenced picture, in degrees: top-left, top-right, bottom-right, bottom-left, as MapLibre's `coordinates`. */
@@ -26,7 +26,7 @@ export function validateCorners(corners: unknown, componentName: string): assert
     Array.isArray(corners) &&
     corners.length === 4 &&
     corners.every(
-      corner => Array.isArray(corner) && corner.length >= 2 && Number.isFinite(corner[0]) && Number.isFinite(corner[1]) && Math.abs(corner[1]) <= 90,
+      corner => Array.isArray(corner) && corner.length >= 2 && Number.isFinite(corner[0]) && Number.isFinite(corner[1]) && Math.abs(corner[1] as number) <= 90,
     )
 
   if (valid) {
@@ -105,10 +105,20 @@ export const squareToQuad = (points: ReadonlyArray<{ x: number; y: number }>): n
 
   if (Math.abs(denominator) < 1e-30) return null
 
-  const g = (dx3 * dy2 - dy3 * dx2) / denominator
-  const h = (dx1 * dy3 - dy1 * dx3) / denominator
+  const projectiveX = (dx3 * dy2 - dy3 * dx2) / denominator
+  const projectiveY = (dx1 * dy3 - dy1 * dx3) / denominator
 
-  return [p1.x - p0.x + g * p1.x, p3.x - p0.x + h * p3.x, p0.x, p1.y - p0.y + g * p1.y, p3.y - p0.y + h * p3.y, p0.y, g, h, 1]
+  return [
+    p1.x - p0.x + projectiveX * p1.x,
+    p3.x - p0.x + projectiveY * p3.x,
+    p0.x,
+    p1.y - p0.y + projectiveX * p1.y,
+    p3.y - p0.y + projectiveY * p3.y,
+    p0.y,
+    projectiveX,
+    projectiveY,
+    1,
+  ]
 }
 
 /**
@@ -123,6 +133,8 @@ export interface GeoreferencedImageOverlayOptions {
 }
 
 let overlayCount = 0
+/** What an overlay draws before its constructor has set it up. */
+const drawNothing = (): void => undefined
 
 /**
  * A picture (image, video frame or canvas) stretched over four geographic corners, draped on the terrain: for
@@ -163,16 +175,12 @@ export class GeoreferencedImageOverlay extends DrapedLayerOverlay {
 
   constructor({ coordinates, opacity, label }: GeoreferencedImageOverlayOptions) {
     validateCorners(coordinates, label)
-    let overlay: GeoreferencedImageOverlay | null = null
-    const layer = new RegisteredDrapedLayer(
-      { id: `${label}-${++overlayCount}`, bounds: () => overlay?.unwrapped.bounds ?? null, draw: inputs => overlay?.drawPicture(inputs) },
-      0,
-    )
+    // Draws nothing until `super` returns; then reads the overlay.
+    const definition: DrapedLayerDefinition = { id: `${label}-${++overlayCount}`, bounds: null, draw: drawNothing }
 
-    super(layer)
-    // The material callbacks made before `super` returns read the overlay through this variable
-    // oxlint-disable-next-line typescript/no-this-alias
-    overlay = this
+    super(new RegisteredDrapedLayer(definition, 0))
+    definition.bounds = () => this.unwrapped.bounds
+    definition.draw = inputs => this.drawPicture(inputs)
     this.corners = coordinates
     this.unwrapped = unwrapCorners(coordinates)
     this.opacity = opacity

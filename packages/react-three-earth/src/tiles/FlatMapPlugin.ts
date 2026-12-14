@@ -3,7 +3,6 @@ import {
   BufferAttribute,
   BufferGeometry,
   InstancedBufferGeometry,
-  Matrix3,
   Matrix4,
   Mesh,
   Vector2,
@@ -33,24 +32,10 @@ import type { Node, NodeMaterial } from 'three/webgpu'
 import type { ViewMorph } from '../view/ViewMorph.js'
 import { getTerrainMaterialBase, setTerrainMaterialBase } from './terrainMaterialSlots.js'
 import { setBaseOutputNode } from './wrapFadeNodeMaterial.js'
-import { earthCenteredToGeodetic, type GeodeticRadians } from '../core/geodesy.js'
-import {
-  latitudeToMercatorY,
-  longitudeToMercatorX,
-  mercatorScaleFactor,
-  unwrapLongitude,
-  wrapMercatorXNear,
-  WEB_MERCATOR_HALF_EXTENT_METERS,
-} from '../view/webMercator.js'
-import { TERRAIN_ELEVATION_ATTRIBUTE, TERRAIN_SURFACE_ATTRIBUTE, writeTerrainSurface } from './terrainSurface.js'
+import { latitudeToMercatorY, wrapMercatorXNear, WEB_MERCATOR_HALF_EXTENT_METERS } from '../view/webMercator.js'
+import { computeFlatPositions, FLAT_POSITION_ATTRIBUTE, HEIGHT_OFFSET_ATTRIBUTE } from './flatPositions.js'
 
-/** Name of the vertex attribute holding each vertex's flat-map position, relative to the mesh's flat centre. */
-export const FLAT_POSITION_ATTRIBUTE = 'positionFlat'
-/**
- * Name of the vertex attribute holding each vertex's height as a vector in the mesh's frame: from the ellipsoid
- * straight up to the vertex (the ellipsoid normal times the height). Exaggeration adds it again, scaled.
- */
-export const HEIGHT_OFFSET_ATTRIBUTE = 'heightOffset'
+export { computeFlatPositions, FLAT_POSITION_ATTRIBUTE, HEIGHT_OFFSET_ATTRIBUTE } from './flatPositions.js'
 
 const FLAT_STATE = Symbol('FLAT_STATE')
 
@@ -194,27 +179,17 @@ const WRAPPED = Symbol('FLAT_MAP_WRAPPED')
 
 type WrappableMaterial = NodeMaterial & { [WRAPPED]?: true }
 
-const geodetic: GeodeticRadians = { longitude: 0, latitude: 0, heightMeters: 0 }
 const meshToTileScene = new Matrix4()
 const globeMatrix = new Matrix4()
 const flatMatrix = new Matrix4()
 const centerOffset = new Matrix4()
 
 /**
- * Lays terrain tiles on the flat map and morphs them between globe and map, for `ViewMorph`.
- *
- * - On load, each mesh gets a `positionFlat` attribute: every vertex converted to Web Mercator on the CPU
- *   in double precision, relative to the mesh's own flat centre (so float32 keeps centimetres), and a
- *   `heightOffset` attribute (its height along the ellipsoid normal), which `exaggeration` scales in the shader.
- * - Each tile material's `positionNode` mixes the globe and flat positions; the shader is shared by all
- *   tiles, and on the globe it returns the original position bit for bit.
- * - When a mesh is drawn while the morph is under way or done, its `matrixWorld` is swapped for its flat
- *   frame (the map plane placed by `ViewMorph`, offset to the mesh's flat centre), so `highPrecision`
- *   rendering stays exact on the map too. It is restored as soon as the globe is back.
- * - Standard materials emit their imagery colour on the map (see `ViewMorph.flatMapLuminance`).
- *
- * Runs after the material replacement and imagery overlay plugins (priority 0), and again on the meshes
- * that imagery tile splitting creates (their attribute is interpolated by the splitter, then recomputed).
+ * Lays terrain tiles on the flat map and morphs them between globe and map, for `ViewMorph` (docs/spike/SPIKE.md, "The
+ * flat map"). Each mesh gets `positionFlat` (Web Mercator from the CPU in double precision, relative to its flat centre)
+ * and `heightOffset` (scaled by `exaggeration`); its material's `positionNode` mixes the globe and flat positions, and a
+ * mesh drawn on the map swaps its `matrixWorld` for its flat frame. Standard materials emit their imagery colour on the
+ * map. Runs after the material replacement and imagery overlay plugins, and again on meshes imagery splitting makes.
  *
  * @example
  * ```ts
@@ -292,7 +267,8 @@ export class FlatMapPlugin implements FlatMorphHost {
         return
       }
 
-      const geometry = exaggeratedGeometry(object.geometry, exaggeration)
+      const mesh = object as Mesh
+      const geometry = exaggeratedGeometry(mesh.geometry, exaggeration)
 
       if (geometry === null) {
         raycaster.intersectObject(object, false, intersects)
@@ -301,7 +277,7 @@ export class FlatMapPlugin implements FlatMorphHost {
       }
 
       raycastProxy.geometry = geometry
-      raycastProxy.material = object.material
+      raycastProxy.material = mesh.material
       raycastProxy.matrixWorld.copy(object.matrixWorld)
       hits.length = 0
       raycastProxy.raycast(raycaster, hits)
@@ -391,10 +367,9 @@ const applyMorph = (mesh: FlatMesh, host: FlatMorphHost): void => {
   }
 
   globeMatrix.multiplyMatrices(mesh.parent.matrixWorld, mesh.matrix)
-  // The map is one world wide: place each mesh within half a world of the camera (of the anchor during
-  // the morph), so the map has no seam near the camera and everything near it is in the mesh matrix, at
-  // full precision. The other copies are instances of the same draw, offset in the shader: they are at
-  // least a quarter of a world away, so only seen zoomed out, where float32 metres don't show.
+  // The map is one world wide: each mesh sits within half a world of the camera (of the anchor during the morph), at
+  // full precision in the mesh matrix. The other copies are instances offset in the shader, at least a quarter of a
+  // world away, so seen only zoomed out, where float32 metres don't show.
   const centerXMeters = wrapMercatorXNear(state.centerXMeters, view.worldCopyReferenceXMeters)
 
   state.firstWorldCopyOffset = view.firstWorldCopy
@@ -497,95 +472,4 @@ export const toInstancedGeometry = (geometry: BufferGeometry): InstancedBufferGe
   instanced.instanceCount = 1
 
   return instanced
-}
-
-/**
- * Writes `positionFlat`: each vertex in Web Mercator metres (height scaled by the local scale factor),
- * relative to the centre of the mesh's flat bounding box, and `heightOffset`: each vertex's height along the
- * ellipsoid normal, in the mesh's frame, and `terrainSurface` (see `TERRAIN_SURFACE_ATTRIBUTE`): each vertex's
- * elevation and its normal in east-north-up. Returns the flat centre.
- *
- * @internal
- */
-export const computeFlatPositions = (geometry: BufferGeometry, meshToEarth: Matrix4, referenceLongitude: number | null): [number, number, number] => {
-  const position = geometry.getAttribute('position')
-  const count = position.count
-  const flat = new Float64Array(count * 3)
-  const e = meshToEarth.elements
-  let reference = referenceLongitude
-  const min = [Infinity, Infinity, Infinity]
-  const max = [-Infinity, -Infinity, -Infinity]
-  const heightOffsets = new Float32Array(count * 3)
-  // Directions from the tile set's frame back into the mesh's (the inverse of its linear part).
-  const earthToMesh = new Matrix3().setFromMatrix4(meshToEarth).invert().elements
-  const normal = geometry.getAttribute('normal')
-  const trueElevation = geometry.getAttribute(TERRAIN_ELEVATION_ATTRIBUTE)
-  const surface = new Float32Array(count * 3)
-
-  for (let index = 0; index < count; index++) {
-    const x = position.getX(index)
-    const y = position.getY(index)
-    const z = position.getZ(index)
-
-    earthCenteredToGeodetic(
-      e[0]! * x + e[4]! * y + e[8]! * z + e[12]!,
-      e[1]! * x + e[5]! * y + e[9]! * z + e[13]!,
-      e[2]! * x + e[6]! * y + e[10]! * z + e[14]!,
-      geodetic,
-    )
-    const cosLatitude = Math.cos(geodetic.latitude)
-    const upX = cosLatitude * Math.cos(geodetic.longitude) * geodetic.heightMeters
-    const upY = cosLatitude * Math.sin(geodetic.longitude) * geodetic.heightMeters
-    const upZ = Math.sin(geodetic.latitude) * geodetic.heightMeters
-
-    heightOffsets[index * 3] = earthToMesh[0]! * upX + earthToMesh[3]! * upY + earthToMesh[6]! * upZ
-    heightOffsets[index * 3 + 1] = earthToMesh[1]! * upX + earthToMesh[4]! * upY + earthToMesh[7]! * upZ
-    heightOffsets[index * 3 + 2] = earthToMesh[2]! * upX + earthToMesh[5]! * upY + earthToMesh[8]! * upZ
-    // Normals into the tile set's frame by the transpose of `earthToMesh` (the normal matrix).
-    const normalX = normal === undefined ? 0 : normal.getX(index)
-    const normalY = normal === undefined ? 0 : normal.getY(index)
-    const normalZ = normal === undefined ? 0 : normal.getZ(index)
-
-    writeTerrainSurface(
-      surface,
-      index,
-      geodetic.longitude,
-      geodetic.latitude,
-      trueElevation === undefined ? geodetic.heightMeters : trueElevation.getX(index),
-      earthToMesh[0]! * normalX + earthToMesh[1]! * normalY + earthToMesh[2]! * normalZ,
-      earthToMesh[3]! * normalX + earthToMesh[4]! * normalY + earthToMesh[5]! * normalZ,
-      earthToMesh[6]! * normalX + earthToMesh[7]! * normalY + earthToMesh[8]! * normalZ,
-    )
-    reference ??= geodetic.longitude
-    const longitude = unwrapLongitude(geodetic.longitude, reference)
-    const flatX = longitudeToMercatorX(longitude)
-    const flatY = latitudeToMercatorY(geodetic.latitude)
-    const flatZ = geodetic.heightMeters * mercatorScaleFactor(geodetic.latitude)
-
-    flat[index * 3] = flatX
-    flat[index * 3 + 1] = flatY
-    flat[index * 3 + 2] = flatZ
-    if (flatX < min[0]!) min[0] = flatX
-
-    if (flatX > max[0]!) max[0] = flatX
-
-    if (flatY < min[1]!) min[1] = flatY
-
-    if (flatY > max[1]!) max[1] = flatY
-
-    if (flatZ < min[2]!) min[2] = flatZ
-
-    if (flatZ > max[2]!) max[2] = flatZ
-  }
-
-  const center: [number, number, number] = count === 0 ? [0, 0, 0] : [(min[0]! + max[0]!) / 2, (min[1]! + max[1]!) / 2, (min[2]! + max[2]!) / 2]
-  const relative = new Float32Array(count * 3)
-
-  for (let index = 0; index < count * 3; index++) relative[index] = flat[index]! - center[index % 3]!
-
-  geometry.setAttribute(FLAT_POSITION_ATTRIBUTE, new BufferAttribute(relative, 3))
-  geometry.setAttribute(HEIGHT_OFFSET_ATTRIBUTE, new BufferAttribute(heightOffsets, 3))
-  geometry.setAttribute(TERRAIN_SURFACE_ATTRIBUTE, new BufferAttribute(surface, 3))
-
-  return center
 }

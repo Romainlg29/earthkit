@@ -1,7 +1,7 @@
 import { vi } from 'vitest'
 
 import { type ElevationRaster, type TerrainSurface } from '../../src/tiles/dem/demSurface.js'
-import type { DemImageDecoder } from '../../src/tiles/dem/demTasks.js'
+import type { DemImageDecoder } from '../../src/tiles/dem/demMessages.js'
 import { RasterDemTerrainPlugin } from '../../src/tiles/RasterDemTerrainPlugin.js'
 import { demUnpackFactors } from '../../src/vector/raster/rasterTiles.js'
 import { earthCenteredToGeodetic, type GeodeticRadians } from '../../src/core/geodesy.js'

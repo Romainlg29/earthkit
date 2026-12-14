@@ -1,5 +1,5 @@
 // The terrain worker's protocol: a raster-dem tile's bytes in, a terrain mesh out. Shared by the worker and the
-// main-thread fallback.
+// main-thread fallback; the per-vertex work is in `demSurface.ts`.
 import { decodeImageBytes } from '../../core/decodeImageBytes.js'
 import { decodeDemPixels, type DemUnpackFactors } from '../../vector/raster/rasterTiles.js'
 import {
@@ -79,4 +79,17 @@ export const surfaceTransferables = ({ surface }: DemTaskResult): ArrayBuffer[] 
   if (surface.elevations !== undefined) buffers.push(surface.elevations.buffer)
 
   return buffers as ArrayBuffer[]
+}
+
+/** How the worker sends an answer: its `postMessage`. */
+export type DemTaskPost = (message: DemTaskResponse, transfer?: Transferable[]) => void
+
+/** Runs a request's task and posts the result with its buffers transferred, or the error's message. */
+export const answerDemTask = (request: DemTaskRequest, post: DemTaskPost): void => {
+  const { id } = request
+
+  runDemTask(request).then(
+    result => post({ id, result }, surfaceTransferables(result)),
+    (error: unknown) => post({ id, error: error instanceof Error ? error.message : String(error) }),
+  )
 }

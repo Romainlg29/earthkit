@@ -272,6 +272,29 @@ const compose = (material: TerrainMaterial, state: TerrainMaterialState): void =
   if (changed) material.needsUpdate = true
 }
 
+/** Runs one shading over the inputs: the slots it returns replace theirs, and one that throws is skipped. */
+const applyShading = (inputs: TerrainShadingInputs, definition: TerrainShadingDefinition): TerrainShadingInputs => {
+  let outputs: Partial<TerrainShadingInputs>
+
+  try {
+    outputs = definition.shade(inputs)
+  } catch (error) {
+    console.error(`Terrain shading "${definition.name}": shade threw, the terrain is drawn without it. Fix its shade function.`, error)
+
+    return inputs
+  }
+
+  const next = { ...inputs }
+
+  for (const slot of SLOTS) {
+    const node = outputs?.[slot]
+
+    if (node != null) (next as Record<TerrainMaterialSlot, Node>)[slot] = node
+  }
+
+  return next
+}
+
 const buildSlots = ({ bases, overlay, shadings }: TerrainMaterialState): SlotNodes => {
   const color = overlay === null ? bases.color : overlay(bases.color)
   const definitions = shadings?.definitions ?? []
@@ -287,26 +310,7 @@ const buildSlots = ({ bases, overlay, shadings }: TerrainMaterialState): SlotNod
     mask: (bases.mask ?? KEEP_EVERY_FRAGMENT) as Node<'bool'>,
   }
 
-  for (const definition of definitions) {
-    let outputs: Partial<TerrainShadingInputs>
-
-    try {
-      outputs = definition.shade(inputs)
-    } catch (error) {
-      console.error(`Terrain shading "${definition.name}": shade threw, the terrain is drawn without it. Fix its shade function.`, error)
-      continue
-    }
-
-    const next = { ...inputs }
-
-    for (const slot of SLOTS) {
-      const node = outputs?.[slot]
-
-      if (node != null) (next as Record<TerrainMaterialSlot, Node>)[slot] = node
-    }
-
-    inputs = next
-  }
+  for (const definition of definitions) inputs = applyShading(inputs, definition)
 
   // No shading masked: no discard in the shader.
   return { ...inputs, mask: inputs.mask === KEEP_EVERY_FRAGMENT ? bases.mask : inputs.mask }

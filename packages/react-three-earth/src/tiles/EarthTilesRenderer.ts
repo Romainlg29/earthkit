@@ -49,6 +49,8 @@ const EXAGGERATED = Symbol('EXAGGERATED')
 
 const flatBox = new Box3()
 const flatError: TileViewError = { inView: false, error: 0, distanceFromCamera: Infinity }
+/** What `measureFlatBox` gathers over the cameras and world copies: scratch. */
+const flatMeasure = { inView: false, inViewError: 0, inViewDistance: Infinity, maximumError: 0, minimumDistance: Infinity }
 const groupToAnchor = new Matrix4()
 
 /**
@@ -91,12 +93,10 @@ export const getFlatRegionBox = (region: readonly number[], view: ViewMorph, tar
 }
 
 /**
- * A `TilesRenderer` that also selects tiles for the flat map. On the globe it is the stock renderer. On the
- * map, a tile's visibility and screen-space error come from where its region lies on the map plane, and its
- * geometric error is scaled by Web Mercator's enlargement there. During the morph, a tile is loaded if
- * either view needs it.
- *
- * Tiles without a region bounding volume (boxes, spheres) are selected as on the globe.
+ * A `TilesRenderer` that also selects tiles for the flat map. On the globe it is the stock renderer. On the map, a tile's
+ * visibility and screen-space error come from where its region lies on the map plane, its geometric error scaled by Web
+ * Mercator's enlargement there; during the morph, a tile is loaded if either view needs it. Tiles without a region
+ * (boxes, spheres) are selected as on the globe.
  *
  * With `exaggeration`, region volumes hold heights scaled like the drawn terrain, so tiles are culled, selected and
  * raycast against the ground as drawn. The tile's own `region` keeps the data's heights.
@@ -225,52 +225,68 @@ export class EarthTilesRenderer extends TilesRendererWithInternals {
     }
   }
 
+  /**
+   * A tile's view error on the flat map: over every copy of the world on screen (the tile is drawn once per copy, see
+   * FlatMapPlugin) and every camera.
+   *
+   * @hot
+   */
   protected calculateFlatTileViewError(tile: Tile, region: readonly number[], view: ViewMorph, target: TileViewError): void {
     const scaleFactor = getFlatRegionBox(region, view, flatBox, this.exaggerationValue)
     const geometricError = tile.geometricError * view.scale * scaleFactor
-    let inView = false
-    let inViewError = 0
-    let inViewDistance = Infinity
-    let maxError = 0
-    let minDistance = Infinity
-    // Every copy of the world on screen counts: the tile is drawn once per copy (see FlatMapPlugin).
     const worldWidthMeters = 2 * WEB_MERCATOR_HALF_EXTENT_METERS * view.scale
     const baseMinimumX = flatBox.min.x
     const baseMaximumX = flatBox.max.x
 
+    flatMeasure.inView = false
+    flatMeasure.inViewError = 0
+    flatMeasure.inViewDistance = Infinity
+    flatMeasure.maximumError = 0
+    flatMeasure.minimumDistance = Infinity
     for (let copy = view.firstWorldCopy; copy < view.firstWorldCopy + view.worldCopyCount; copy++) {
       flatBox.min.x = baseMinimumX + copy * worldWidthMeters
       flatBox.max.x = baseMaximumX + copy * worldWidthMeters
-      for (let index = 0; index < this.cameraInfo.length; index++) {
-        const info = this.cameraInfo[index]!
-        const flat = this.flatCameraInfo[index]
-
-        if (flat === undefined) continue
-
-        let error: number
-        let distance: number
-
-        if (info.isOrthographic) {
-          error = geometricError / info.pixelSize
-          distance = Infinity
-        } else {
-          distance = flatBox.distanceToPoint(flat.position)
-          error = distance === 0 ? Infinity : geometricError / (distance * info.sseDenominator)
-        }
-
-        if (flat.frustum.intersectsBox(flatBox)) {
-          inView = true
-          inViewError = Math.max(inViewError, error)
-          inViewDistance = Math.min(inViewDistance, distance)
-        }
-
-        maxError = Math.max(maxError, error)
-        minDistance = Math.min(minDistance, distance)
-      }
+      this.measureFlatBox(geometricError)
     }
 
+    const { inView } = flatMeasure
+
     target.inView = inView
-    target.error = inView ? inViewError : maxError
-    target.distanceFromCamera = inView ? inViewDistance : minDistance
+    target.error = inView ? flatMeasure.inViewError : flatMeasure.maximumError
+    target.distanceFromCamera = inView ? flatMeasure.inViewDistance : flatMeasure.minimumDistance
+  }
+
+  /**
+   * Adds `flatBox`, seen by every camera, to `flatMeasure`.
+   *
+   * @hot
+   */
+  protected measureFlatBox(geometricError: number): void {
+    for (let index = 0; index < this.cameraInfo.length; index++) {
+      const info = this.cameraInfo[index]!
+      const flat = this.flatCameraInfo[index]
+
+      if (flat === undefined) continue
+
+      let error: number
+      let distance: number
+
+      if (info.isOrthographic) {
+        error = geometricError / info.pixelSize
+        distance = Infinity
+      } else {
+        distance = flatBox.distanceToPoint(flat.position)
+        error = distance === 0 ? Infinity : geometricError / (distance * info.sseDenominator)
+      }
+
+      if (flat.frustum.intersectsBox(flatBox)) {
+        flatMeasure.inView = true
+        flatMeasure.inViewError = Math.max(flatMeasure.inViewError, error)
+        flatMeasure.inViewDistance = Math.min(flatMeasure.inViewDistance, distance)
+      }
+
+      flatMeasure.maximumError = Math.max(flatMeasure.maximumError, error)
+      flatMeasure.minimumDistance = Math.min(flatMeasure.minimumDistance, distance)
+    }
   }
 }

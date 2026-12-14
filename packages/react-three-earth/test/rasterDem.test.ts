@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { RasterDemSource } from '../src/core/sources.js'
 import { DemMeshBuilder } from '../src/tiles/dem/DemMeshBuilder.js'
-import type { DemImageDecoder } from '../src/tiles/dem/demTasks.js'
+import type { DemImageDecoder } from '../src/tiles/dem/demMessages.js'
 import { RasterDemTerrainPlugin } from '../src/tiles/RasterDemTerrainPlugin.js'
 import { demUnpackFactors } from '../src/vector/raster/rasterTiles.js'
 import { WEB_MERCATOR_MAX_LATITUDE_RADIANS } from '../src/view/webMercator.js'

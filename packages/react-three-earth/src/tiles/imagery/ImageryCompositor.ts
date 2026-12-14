@@ -14,30 +14,8 @@ import {
 import { texture, uv } from 'three/tsl'
 import { MeshBasicNodeMaterial, type WebGPURenderer } from 'three/webgpu'
 
-/**
- * Why render-to-texture, and not sampling the source tiles in the terrain shader:
- *
- * - The terrain fragment shader keeps one texture sample per imagery layer. Sampling the source tiles
- *   directly would need a loop over every covering source tile, per-tile UV rectangles in uniforms, and a
- *   texture array or atlas with its own slot allocator. That costs fragment time on every frame (phones are
- *   fill-rate bound) and many mobile GPUs only expose 16 samplers per stage.
- * - Composition happens once per terrain tile and layer: a 256 × 256 pass with one quad per covering source
- *   tile (usually 1 to 4). The GPU cost is negligible; the main-thread cost is one `renderer.render` call.
- * - It is a plain raster pass, so it runs the same on WebGPU and on the WebGL2 fallback.
- * - No reprojection is needed per pixel: 3DTilesRenderer computes each terrain vertex's layer UV in the
- *   overlay's normalised projected space (Web Mercator for EPSG:3857), so in that space the composite is
- *   an axis-aligned blit. Placement is identical to the CPU canvas it replaces.
- *
- * Source-tile GPU memory: a source tile's GPU copy is only needed while a queued composition (or a terrain
- * tile that shows that source tile as is) uses it. The compositor reference-counts those uses and disposes
- * the GPU copy when the count reaches zero, so source tiles do not sit uncounted next to the LRU-counted
- * composites. `Texture.dispose()` frees only the GPU copy: the decoded ImageBitmap stays with the image
- * source (three never closes it), and a later use uploads it again.
- *
- * Orientation: three r187 samples ImageBitmap textures (decoded with `imageOrientation: 'flipY'`) and render
- * targets with v = 0 at the top of the image on both backends. Quads are drawn with north up, so the
- * composite keeps that convention, the same as a single source tile; the terrain shader flips v for both.
- */
+// Why render-to-texture rather than sampling the source tiles in the terrain shader, source-tile memory and orientation:
+// docs/spike/SPIKE.md, "Imagery".
 
 /** One source tile to draw into a composite, in the composite's own 0 to 1 coordinates (y up, north). */
 export interface CompositeDraw {
@@ -98,15 +76,9 @@ const sourceColor = sourceTexture.sample(uv().flipY())
 /**
  * Composes imagery tiles into each terrain tile's overlay texture on the GPU.
  *
- * Compositions are queued as source tiles finish decoding (off the main thread, by `createImageBitmap`), and
- * drawn by `render`, which the terrain calls once per frame with a time budget, so a burst of new tiles
- * spreads over several frames instead of stalling one.
- *
- * Queues keep latency low: 3DTilesRenderer locks (and so queues) a terrain tile's imagery as soon as the
- * tile starts downloading, in network order, but only waits for it later, in its own priority order.
- * `prioritize` moves a composition that is being waited for ahead of the ones that are only preloads.
- * Recompositions (content that changed under a texture already shown) go between the two: a stale texture is
- * better than a hole, and a preload that becomes visible is prioritised then.
+ * Compositions are queued as source tiles finish decoding (off the main thread, by `createImageBitmap`), and drawn by
+ * `render`, which the terrain calls once per frame with a time budget, so a burst of new tiles spreads over several
+ * frames. Compositions being waited for go first (`prioritize`), then recompositions, then preloads (SPIKE.md, "Imagery").
  *
  * @example
  * ```ts
@@ -204,11 +176,8 @@ export class ImageryCompositor {
    */
   enqueue(target: RenderTarget, draws: readonly CompositeDraw[], signal?: AbortSignal, priority: CompositionPriority = 'preload'): Promise<Texture> {
     return new Promise((resolve, reject) => {
-      if (signal?.aborted === true) {
-        reject(signal.reason)
-
-        return
-      }
+      // Rejects with the signal's reason when it is aborted already.
+      signal?.throwIfAborted()
 
       const job: CompositionJob = { target, draws, render: null, priority, resolve, reject, signal, onAbort: () => this.cancel(job) }
 
@@ -226,11 +195,8 @@ export class ImageryCompositor {
    */
   enqueueRender(target: RenderTarget, render: CompositionRenderer, signal?: AbortSignal, priority: CompositionPriority = 'preload'): Promise<Texture> {
     return new Promise((resolve, reject) => {
-      if (signal?.aborted === true) {
-        reject(signal.reason)
-
-        return
-      }
+      // Rejects with the signal's reason when it is aborted already.
+      signal?.throwIfAborted()
 
       const job: CompositionJob = { target, draws: [], render, priority, resolve, reject, signal, onAbort: () => this.cancel(job) }
 
@@ -338,7 +304,7 @@ export class ImageryCompositor {
 
   /** Rejects every queued composition and frees the compositor's own GPU resources. */
   dispose(): void {
-    this.frameTasks.fill(undefined)
+    this.frameTasks.length = 0
     this.frameTaskCount = 0
     for (const job of [...this.waitedQueue.splice(0), ...this.recompositionQueue.splice(0), ...this.preloadQueue.splice(0)]) {
       this.settle(job)
