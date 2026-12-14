@@ -1,5 +1,5 @@
 import { Canvas } from '@react-three/fiber'
-import { type Earth as EarthImpl, type MapStyleSource as MapStyleSourceImpl, type VideoSource as VideoSourceImpl, type ViewMode } from '@earthkit/globe'
+import type { ViewMode } from '@earthkit/globe'
 import {
   Atmosphere,
   AtmosphereAerialPerspectiveVolume,
@@ -30,22 +30,6 @@ import { GeoJsonExample } from './geojson/GeoJsonExample'
 import { HeatmapExample } from './heatmap/HeatmapExample'
 import { AtmosphereStatus, FeatureInteractions, HoverLayer, InitialView, PlainLights, SdfShapes, StyleLayerTypeExamples } from './demoLayers'
 import * as demo from './demoParams'
-
-declare global {
-  interface Window {
-    earth?: EarthImpl
-    setView?: (view: ViewMode) => void
-    setExaggeration?: (exaggeration: number) => void
-    camera?: import('three').Camera
-    /** The canvas renderer, for scripts that resolve GPU timestamps themselves (`?timestamps`). */
-    renderer?: import('three/webgpu').WebGPURenderer
-    mapStyleSource?: MapStyleSourceImpl | null
-    videoSource?: VideoSourceImpl | null
-    styleImagesMissing?: string[]
-    layerClicks?: import('@earthkit/globe').RenderedFeature[][]
-    hoveredFeatures?: import('@earthkit/globe').RenderedFeature[]
-  }
-}
 
 /** The terrain: Terrarium elevation tiles with `?terrain=dem`, quantized-mesh otherwise, or the style's own. */
 const DemoTerrain = ({ exaggeration }: { exaggeration: number }) => (

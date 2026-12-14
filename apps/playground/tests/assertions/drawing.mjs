@@ -1,4 +1,7 @@
+// Drawing, measuring, editing, shapes, transforming and mesh editing, and solids over the sky.
+
 const near = (left, right, tolerance) => Math.abs(left - right) <= tolerance
+
 const turned = (left, right) => Math.abs(((left - right + 540) % 360) - 180)
 
 /** Selecting a box and moving it along an arrow. */
@@ -103,7 +106,8 @@ const meshExtruding = result => [
   ['one solid per stored feature', result.solids.stored === 6 && result.solids.inScene === 6],
 ]
 
-export const DRAWING = {
+/** check name → assertions on its result, each [description, passes]. */
+export const EXPECTATIONS = {
   ...Object.fromEntries(
     [
       ['globe, mouse', true],
@@ -113,4 +117,101 @@ export const DRAWING = {
   ...Object.fromEntries(
     ['globe, mouse', 'globe, touch'].map(name => [`mesh editing, ${name}`, result => [...meshEnteringAndPulling(result), ...meshExtruding(result)]]),
   ),
+  ...Object.fromEntries(
+    ['globe, mouse', 'globe, touch', 'flat map, touch'].map(name => [
+      `drawing, ${name}`,
+      result => [
+        [
+          'four taps place four vertices of a polygon that can finish',
+          result.inProgress.drawing && result.inProgress.vertexCount === 4 && result.inProgress.canFinish,
+        ],
+        [
+          'taps on the first and last vertices finish a polygon and a line, a tap places a point',
+          JSON.stringify(result.features) === '["Polygon","LineString","Point"]' && JSON.stringify(result.vertices) === '[5,3,1]',
+        ],
+        ['a drag still pans the map', result.panned],
+        ['finished features drape on the terrain (red line and point, green fill)', result.redPixels > 300 && result.greenPixels > 2000],
+        [
+          'the draped layer draws only inside its bounds',
+          result.drapedLayers[0]?.regionsDrawn > 0 && result.drapedLayers[0].regionsDrawn < result.drapedLayers[0].regions,
+        ],
+      ],
+    ]),
+  ),
+  ...Object.fromEntries(
+    ['globe, mouse', 'flat map, touch'].map(name => [
+      `measuring, ${name}`,
+      result => [
+        ...(name === 'globe, mouse' ? [['the length follows the pointer while drawing', result.liveFollowsPointer]] : []),
+        ['four taps show the area being drawn', result.liveArea > 0],
+        [
+          'taps on the last and first vertices finish a distance and an area',
+          JSON.stringify(result.kinds) === '["distance","area"]' && JSON.stringify(result.vertices) === '[3,4]' && result.liveAfter === null,
+        ],
+        ['the length is geodesic: within 0.5 % of the spherical one', result.lengthMeters > 1000 && Math.abs(result.lengthAgainstSphere - 1) < 0.005],
+        ['the area and its perimeter are measured', result.areaSquareMeters > 1e6 && result.perimeterMeters > 1000],
+        [
+          'the elevation profile samples the loaded terrain along the line',
+          result.profile?.samples === 64 &&
+            result.profile.known >= 60 &&
+            result.profile.finite &&
+            Math.abs(result.profile.lengthMeters - result.lengthMeters) < 1e-6,
+        ],
+        [
+          'each measurement has its label, and the panel draws the profile',
+          result.labels.length === 2 && result.labels.every(text => /\d/.test(text)) && result.chart,
+        ],
+        ['the measurements drape on the terrain in yellow', result.yellowPixels > 1500],
+      ],
+    ]),
+  ),
+  ...Object.fromEntries(
+    ['globe, mouse', 'globe, touch', 'flat map, touch'].map(name => [
+      `editing, ${name}`,
+      result => [
+        ['a tap selects the polygon, with its gizmo', result.selected === 1 && result.gizmoFirst],
+        ['a second tap on it shows its vertex handles', result.editingVertices],
+        ['a drag on a vertex handle moves that vertex only', result.vertexMoved],
+        ['a tap on a midpoint inserts a vertex, which is picked', result.verticesAfterInsert === 5 && result.pickedAfterInsert === 1],
+        ['a drag inside the selection moves it whole, and the camera stays', result.movedWhole && result.cameraHeldDuringMove],
+        ['each edit fires one update', result.updates === 3],
+        ['a picked vertex is deleted, and undo brings it back', result.deleted && result.verticesAfterDelete === 4 && result.verticesAfterUndo === 5],
+        ['a drag off the selection still pans', result.pannedOffSelection],
+        [
+          'a tap on the empty map leaves edit mode, keeping the selection; a second clears it',
+          result.leftEditingOnEmptyTap && result.selectedAfterEmptyTap === 0,
+        ],
+        ...(name === 'globe, mouse'
+          ? [
+              [
+                'G, then X, moves the selection east only under the pointer, in one update on Enter',
+                result.keyboardMove.updates === 1 &&
+                  result.keyboardMove.eastDegrees > 1e-4 &&
+                  result.keyboardMove.northDegrees < result.keyboardMove.eastDegrees * 0.01,
+              ],
+            ]
+          : []),
+      ],
+    ]),
+  ),
+  ...Object.fromEntries(
+    ['globe, mouse', 'flat map, touch'].map(name => [
+      `shapes, ${name}`,
+      result => [
+        ['the six starting shapes stand as solids', result.startingSolids === 6],
+        [
+          'two taps draw a cylinder and two more a box, meshes of faces as tall as the height picked',
+          JSON.stringify(result.drawn) === '[{"type":"MultiPolygon","faces":66,"heightMeters":600},{"type":"MultiPolygon","faces":6,"heightMeters":600}]' &&
+            result.solids === 8,
+        ],
+        ['the solids draw over the map (orange prisms, magenta sphere)', result.orangePixels > 8000 && result.magentaPixels > 300],
+        ['clearing removes every solid from the scene', result.solidsAfterClear === 0 && result.solidObjectsAfterClear === 0 && result.orangeAfterClear < 50],
+      ],
+    ]),
+  ),
+  'solids over the sky': result => [
+    ['a see-through solid keeps its colour above the horizon: the sky goes behind it, not over it', result.aboveHorizon > 0.9 && result.belowHorizon > 0.9],
+    // Before the translucent pass: 64 levels (dark above, pale below); after: 16, the sky and the ground behind differing.
+    ["its shaded face keeps its shade across the horizon: hazed at its own distance, not the ground's", result.shadeStep < 30],
+  ],
 }

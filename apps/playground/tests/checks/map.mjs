@@ -35,7 +35,7 @@ export const precision = async highPrecision => {
 
     const seen = await analyse(page, png, CENTROIDS)
     const expected = await page.evaluate(() => window.precision.expected())
-    const error = cube => (seen[cube] === null ? Infinity : Math.hypot(seen[cube][0] - expected[cube][0], seen[cube][1] - expected[cube][1]))
+    const error = colour => (seen[colour] === null ? Infinity : Math.hypot(seen[colour][0] - expected[colour][0], seen[colour][1] - expected[colour][1]))
 
     errorsPx.push(error('red'), error('blue'))
     steps.push({ seen, expected })

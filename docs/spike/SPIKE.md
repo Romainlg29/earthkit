@@ -932,6 +932,9 @@ is drawn by it in every map style source, at its place in the style. The worker 
   `host` (`classifyRings`, `earcut`, `clampReach`, `isInsideTile`, `TILE_EXTENT`). Its output is validated
   (attribute lengths, identifiers, indices) and transferred. A module that fails to load skips its type with a
   warning naming the URL.
+- **The `sdf-glow` example** (`apps/playground/src/styleLayers/`): one quad per segment from its worker module, the
+  capsule distance computed per pixel, so the halo is exact at any region resolution; drawn with maximum blending
+  into the offscreen target, so joins and overlaps never double up.
 - **Reach and clipping.** Region ring tiles reach `max(labels, maximumReachPixels)`; ring tiles draw labels and
   the layers with reach. Layers without reach keep the tile-square clip.
 - **Offscreen layers.** The region pass is split at each offscreen layer: what lies below into the multisampled
@@ -1358,6 +1361,12 @@ sun, one air and one haze. Playground: `/?test=afterburner&fixtures`.
   haze the way @aeronautic's `extinction()` does, and `parameters.getAirExtinction(altitude)` hands effects the
   sky's own air in @aeronautic's `Extinction` shape. This changes every sky slightly: the Rayleigh column goes
   from 8.0 to 8.43 km of sea-level air. `rayleighDensityProfile: 'exponential'` restores Bruneton's profile.
+- **Bridge rules.** An effect that takes the air's extinction (@aeronautic's `Extinction`) gets
+  `atmosphere.parameters.getAirExtinction(altitudeMeters)`, not `extinction(visibility, …)`: the sky's haze thins
+  with altitude, @aeronautic's visibility-based haze does not. One-point CPU lighting suits a nozzle; an effect
+  kilometres long (a contrail) reads `atmosphere.getSunAndSkyIlluminanceNode` per sample, with the same unit
+  conversion. The plume's exposure is the scene's (tone mapping applies to both alike), so a flame is as bright
+  against the sky as in nature.
 - **three 0.187.** @aeronautic 0.x pins three 0.186.x. A pnpm `peerDependencyRules` entry lets the playground
   run it on 0.187, and it works in the browser check. The proper fix is an @aeronautic release for 0.187.
 

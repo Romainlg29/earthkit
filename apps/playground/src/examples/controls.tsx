@@ -6,9 +6,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { Switch } from '../ui/switch'
 
 /**
- * The controls the examples build their panels from, on shadcn/ui: `SelectControl` for a list to pick one from,
- * `SegmentedControl` for two or three modes, `SwitchControl` for on or off, `SliderControl` for a number, and
- * `ActionButtons` with `Button`s for one-off actions.
+ * The controls the examples build their panels from, on shadcn/ui, so every panel reads the same way: a small label
+ * over each control, in this order of preference: `SelectControl` for a list to pick one from (places, views, presets:
+ * more than three, or long names), `SegmentedControl` for two or three modes side by side (one pressed button each,
+ * as shadcn's toggle group), `SwitchControl` for on or off, `SliderControl` for a number, and `ActionButtons` with
+ * `Button`s for one-off actions (fly, play, clear).
  */
 
 export interface Option<Value extends string> {

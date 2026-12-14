@@ -2,7 +2,8 @@ import { writeFileSync } from 'node:fs'
 
 import { OUT, analyse, analysePair, open, results } from './harness.mjs'
 
-const STAND_IN_COMPARISON = `
+/** The stand-in sky against the generated one, run in the page by `analysePair`. */
+const standInComparison = () => `
 let black = 0,
   difference = 0,
   realSky = 0,
@@ -36,7 +37,8 @@ return {
 }
 `
 
-const ATMOSPHERE_COMPARISON = `
+/** The generated atmosphere against the one loaded from precomputed textures, run in the page by `analysePair`. */
+const atmosphereComparison = () => `
 let differing = 0,
   sky = 0
 
@@ -81,7 +83,7 @@ export const standInSky = async () => {
   const realPng = await page.screenshot()
 
   writeFileSync(new URL('map-stand-in-sky-after.png', OUT), realPng)
-  const comparison = await analysePair(page, standInPng, realPng, STAND_IN_COMPARISON)
+  const comparison = await analysePair(page, standInPng, realPng, standInComparison())
 
   await page.close()
   results.push({ check: 'stand-in sky', readyBefore: before.ready, shareBefore: before.share, ...comparison, errors })
@@ -216,7 +218,7 @@ export const precomputedAtmosphere = async () => {
     milliseconds: window.earth.atmosphere.generationTimeMilliseconds,
   }))
   // Both screenshots in one canvas: the share of pixels that differ by more than a few levels.
-  const comparison = await analysePair(loaded.page, generatedPng, loadedPng, ATMOSPHERE_COMPARISON)
+  const comparison = await analysePair(loaded.page, generatedPng, loadedPng, atmosphereComparison())
 
   await loaded.page.close()
   results.push({

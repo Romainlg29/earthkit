@@ -3,15 +3,21 @@
 // default only the checks a change can reach run: see selection.mjs for the options (--list, --all, names).
 import { readdirSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
 
 import { BASE, OUT, crashed, results, session } from './checks/harness.mjs'
 import { CoverageRecorder } from './coverage.mjs'
 import { PENDING, checkRecord, emptyRecord, environmentHashes, selectChecks, writeRecord } from './selection.mjs'
 
 const checksDirectory = new URL('checks/', import.meta.url)
-const scripts = [import.meta.filename, ...readdirSync(checksDirectory).map(name => new URL(name, checksDirectory).pathname)]
+const scripts = [
+  import.meta.filename,
+  ...readdirSync(checksDirectory)
+    .filter(name => name.endsWith('.mjs'))
+    .map(name => fileURLToPath(new URL(name, checksDirectory))),
+]
 
-// Started before the check modules load, so the coverage of their top level is complete
+// Started before the check registry loads; V8 still records the blocks of harness.mjs, imported above
 const recorder = await new CoverageRecorder({ origin: new URL(BASE).origin, scripts }).start()
 const { CHECKS } = await import('./checks/index.mjs')
 
@@ -88,7 +94,7 @@ const runSelectedChecks = async pending => {
       results.slice(first).map(result => result.check),
       await recorder.endCheck(),
       environment,
-      pending,
+      pending.fingerprints,
     )
   }
 }

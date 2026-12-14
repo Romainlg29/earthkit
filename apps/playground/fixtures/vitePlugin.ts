@@ -75,7 +75,7 @@ const TILE_ROUTES: FixtureRoute[] = [
 /** The vector map styles: the base one (`?live` for the live tiles), buildings, labels, scripts, relief, patterns. */
 const STYLE_ROUTES: FixtureRoute[] = [
   { pattern: /^\/fixtures\/style\.json$/, respond: (match, query, response) => sendJson(response, fixtureStyle({ live: query.has('live') })) },
-  { pattern: /^\/fixtures\/style-buildings\.json$/, respond: (_match, _query, response) => sendJson(response, fixtureBuildingStyle()) },
+  { pattern: /^\/fixtures\/style-buildings\.json$/, respond: (match, query, response) => sendJson(response, fixtureBuildingStyle()) },
   {
     // `?effect=neon` makes the town labels name that symbol effect in their metadata.
     pattern: /^\/fixtures\/style-labels\.json$/,

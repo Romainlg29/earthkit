@@ -102,16 +102,16 @@ export const readRecords = ({ passingOnly = false } = {}) => {
 
 /**
  * A check's record from the lines it ran: `files` maps a repository path to `<content hash>:<line ranges>`, and the
- * fingerprint of each version goes to the `fingerprints` of `target`, the record being written.
+ * fingerprint of each version goes to `fingerprints`.
  */
-export const checkRecord = (results, linesByFile, environment, target) => {
+export const checkRecord = (results, linesByFile, environment, fingerprints) => {
   const files = new Map()
 
   for (const [file, lines] of [...linesByFile].sort(([left], [right]) => left.localeCompare(right))) {
     const content = readFileSync(path.join(ROOT, file), 'utf8')
     const hash = contentHash(content)
 
-    target.fingerprints[hash] ??= fingerprint(content)
+    fingerprints[hash] ??= fingerprint(content)
     files.set(file, `${hash}:${formatRanges(lines)}`)
   }
 

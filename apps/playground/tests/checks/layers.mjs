@@ -172,8 +172,6 @@ const measureEffects = async (page, name, label) => {
  */
 export const renderPassesAndDrapedLayers = async (name, query) => {
   const { page, errors } = await open(`/?fixtures&stats=0&effects=late&atmosphereBudget=Infinity&date=2026-11-22T18:00:00Z&camera=-90,0,0,20000,0,-90${query}`)
-  const first = EFFECT_FIRST_POINT
-  const second = EFFECT_SECOND_POINT
 
   await settleEffects(page)
   const result = { check: `render passes and draped layers, ${name}`, errors, plain: await measureEffects(page, name, 'plain') }
@@ -191,10 +189,10 @@ export const renderPassesAndDrapedLayers = async (name, query) => {
     return new Promise(resolve => {
       requestAnimationFrame(() => resolve(window.earth.inspect().terrain.imageryRecompositionsPending))
     })
-  }, first)
+  }, EFFECT_FIRST_POINT)
   await settleEffects(page)
   result.selected = await measureEffects(page, name, 'selected')
-  await page.evaluate(second => window.effectPlugins.selectionGlow.select(second), second)
+  await page.evaluate(second => window.effectPlugins.selectionGlow.select(second), EFFECT_SECOND_POINT)
   await settleEffects(page)
   result.moved = await measureEffects(page, name, 'moved')
   await page.evaluate(() => {

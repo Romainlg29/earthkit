@@ -150,17 +150,20 @@ xvfb-run -a node apps/playground/tests/run.mjs && node apps/playground/tests/ass
 
 `run.mjs` runs only the browser checks a change can reach, and nothing when no change reaches any. Each check
 (`labels/webgl2`, `draw/editing-globe-touch`, … 100 of them) records the source lines it ran when it last passed: in
-the page, in its workers, in `run.mjs` and in its assertions in `assert-results.mjs`. A check runs again only when one
+the page, in its workers, in `run.mjs` and its check modules (`tests/checks/`) and in its assertions (`tests/assertions/`). A check runs again only when one
 of those lines changed (or the code around an inserted line ran), when a file coverage cannot see changed (fixtures,
 `vite.config.ts`, `public/`, the lockfile), or when it failed last time. Comments, blank lines and types never run
 anything. So a fix round reruns the one check you are fixing, not the area, and never a check that already passed
 on the same code.
 
 - `run.mjs --list` prints what would run and why, without a browser or dev server. Use it before a run.
-- `run.mjs labels/webgl2` runs one check, `run.mjs labels buildings` named areas, whatever changed.
+  `run.mjs --list --all` prints every check id.
+- `run.mjs labels/webgl2` runs one check, `run.mjs labels buildings` named areas (a group name expands to its
+  members, `tests/areas.mjs`), whatever changed.
 - `run.mjs --all` runs every check (10 to 15 minutes): to refresh the baseline, never for a fix round.
-- Always run `assert-results.mjs` after `run.mjs`: it keeps the record of the checks that passed (in
-  `apps/playground/test-results/`) and drops those that failed, so the next run skips exactly the passing ones.
+- Always run `assert-results.mjs` after `run.mjs`: `run.mjs` writes `test-results/pending-coverage.json`, and
+  `assert-results.mjs` moves the checks that passed into this clone's record (`test-results/check-coverage.json`,
+  newer than the committed one) and drops those that failed, so the next run skips exactly the passing ones.
 - `tests/check-coverage.json.gz` is the committed starting point for fresh clones. After an `--all` run that passes,
   `assert-results.mjs --save-baseline` refreshes it; commit it only then, in its own commit.
 

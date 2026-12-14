@@ -105,8 +105,8 @@ export const scatterLayer = async (name, query) => {
 }
 
 /**
- * Stores on the page where each conifer placed stands in the frame of the earth or of the app's `scatterModel`
- * (`window.coniferPoints`, as `[x, y, z]`), and gives the number of conifers drawn.
+ * Where each conifer placed stands in the frame of the earth or of the app's `scatterModel` (`points`, as `[x, y, z]`),
+ * and the number of conifers drawn (`drawn`).
  */
 const placeConiferPoints = (page, frame) =>
   page.evaluate(frame => {
@@ -137,15 +137,14 @@ const placeConiferPoints = (page, frame) =>
       }
     }
 
-    window.coniferPoints = points
-
-    return drawn
+    return { drawn, points }
   }, frame)
 
-/** Stores on the page where each conifer placed stands as geodetic `[longitude, latitude]` in degrees (`window.coniferLocations`). */
+/** Where each conifer placed stands, as geodetic `[longitude, latitude]` in degrees. */
 const locateConifers = async page => {
-  await placeConiferPoints(page, 'earth')
-  await page.evaluate(() => {
+  const { points } = await placeConiferPoints(page, 'earth')
+
+  return page.evaluate(points => {
     const semiMajorAxis = 6_378_137
     const flattening = 1 / 298.257223563
     const semiMinorAxis = semiMajorAxis * (1 - flattening)
@@ -153,7 +152,7 @@ const locateConifers = async page => {
     const ep2 = e2 / (1 - e2)
 
     // ECEF (the earth's frame) to geodetic degrees, by Bowring's formula.
-    window.coniferLocations = window.coniferPoints.map(([x, y, z]) => {
+    return points.map(([x, y, z]) => {
       const equatorialDistance = Math.hypot(x, y)
       const theta = Math.atan2(z * semiMajorAxis, equatorialDistance * semiMinorAxis)
       const longitude = (Math.atan2(y, x) * 180) / Math.PI
@@ -162,7 +161,7 @@ const locateConifers = async page => {
 
       return [longitude, latitude]
     })
-  })
+  }, points)
 }
 
 /**
@@ -195,12 +194,12 @@ export const scatterDensity = async () => {
     null,
     { timeout: 480_000, polling: 500 },
   )
-  await locateConifers(page)
-  const located = await page.evaluate(() => {
+  const locations = await locateConifers(page)
+  const located = await page.evaluate(locations => {
     const { west, south, east, north, squares } = window.scatterMask
     const counts = { woods: 0, open: 0, outside: 0 }
 
-    for (const [longitude, latitude] of window.coniferLocations) {
+    for (const [longitude, latitude] of locations) {
       if (longitude < west || longitude >= east || latitude < south || latitude >= north) {
         counts.outside++
         continue
@@ -214,7 +213,7 @@ export const scatterDensity = async () => {
     }
 
     return counts
-  })
+  }, locations)
   const conifers = await page.evaluate(() => window.scatters.conifers.inspect())
 
   results.push({ check: 'scatter, density map', located, conifers, errors })
@@ -253,8 +252,8 @@ export const scatterFeatures = async () => {
     null,
     { timeout: 480_000, polling: 500 },
   )
-  await locateConifers(page)
-  const located = await page.evaluate(() => {
+  const locations = await locateConifers(page)
+  const located = await page.evaluate(locations => {
     // Even-odd over a polygon's rings.
     const inside = (rings, longitude, latitude) => {
       let odd = false
@@ -279,7 +278,7 @@ export const scatterFeatures = async () => {
     const clearing = [[forests[0][1]]]
     const counts = { forest: 0, clearing: 0, farmland: 0, elsewhere: 0 }
 
-    for (const [longitude, latitude] of window.coniferLocations) {
+    for (const [longitude, latitude] of locations) {
       if (forests.some(rings => inside(rings, longitude, latitude))) counts.forest++
       else if (clearing.some(rings => inside(rings, longitude, latitude))) counts.clearing++
       else if (farmland.some(rings => inside(rings, longitude, latitude))) counts.farmland++
@@ -287,7 +286,7 @@ export const scatterFeatures = async () => {
     }
 
     return counts
-  })
+  }, locations)
   const conifers = await page.evaluate(() => window.scatters.conifers.inspect())
 
   results.push({ check: 'scatter, map features', located, conifers, errors })
@@ -322,23 +321,26 @@ export const scatterSurface = async () => {
     null,
     { timeout: 480_000, polling: 500 },
   )
-  const drawn = await placeConiferPoints(page, 'model')
-  const located = await page.evaluate(drawn => {
-    const tops = { 30: 300, 60: 200, 90: 100 }
-    const counts = { onTops: 0, elsewhere: 0, drawn }
+  const { drawn, points } = await placeConiferPoints(page, 'model')
+  const located = await page.evaluate(
+    ({ drawn, points }) => {
+      const tops = { 30: 300, 60: 200, 90: 100 }
+      const counts = { onTops: 0, elsewhere: 0, drawn }
 
-    for (const [x, y, z] of window.coniferPoints) {
-      // On a terrace's top (within 0.5 m), and within its half width: a top at 30 m under the 60 m one is hidden.
-      const top = Object.entries(tops).find(([height]) => Math.abs(z - Number(height)) < 0.5)
-      const half = top === undefined ? -1 : top[1]
-      const higher = Object.entries(tops).find(([height, width]) => Number(height) > z + 0.5 && Math.abs(x) < width && Math.abs(y) < width)
+      for (const [x, y, z] of points) {
+        // On a terrace's top (within 0.5 m), and within its half width: a top at 30 m under the 60 m one is hidden.
+        const top = Object.entries(tops).find(([height]) => Math.abs(z - Number(height)) < 0.5)
+        const half = top === undefined ? -1 : top[1]
+        const higher = Object.entries(tops).find(([height, width]) => Number(height) > z + 0.5 && Math.abs(x) < width && Math.abs(y) < width)
 
-      if (top !== undefined && Math.abs(x) <= half + 0.5 && Math.abs(y) <= half + 0.5 && higher === undefined) counts.onTops++
-      else counts.elsewhere++
-    }
+        if (top !== undefined && Math.abs(x) <= half + 0.5 && Math.abs(y) <= half + 0.5 && higher === undefined) counts.onTops++
+        else counts.elsewhere++
+      }
 
-    return counts
-  }, drawn)
+      return counts
+    },
+    { drawn, points },
+  )
   const conifers = await page.evaluate(() => window.scatters.conifers.inspect())
 
   results.push({ check: 'scatter, surface', located, conifers, errors })

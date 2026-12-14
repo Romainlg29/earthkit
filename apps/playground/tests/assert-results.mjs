@@ -2,13 +2,15 @@
 // Run after tests/run.mjs. The checks that pass keep their coverage record, so the next run skips them until a line they ran
 // changes; `--save-baseline` also writes those records to the committed tests/check-coverage.json.gz.
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { CoverageRecorder, mergeLines } from './coverage.mjs'
 import { BASELINE, LOCAL, PENDING, checkRecord, readRecord, readRecords, writeRecord } from './selection.mjs'
 
 // Started first, so the coverage of this script's top level is complete
-const assertionModules = readdirSync(new URL('./assertions/', import.meta.url)).map(name => fileURLToPath(new URL(`./assertions/${name}`, import.meta.url)))
+const assertionModules = readdirSync(new URL('./assertions/', import.meta.url))
+  .filter(name => name.endsWith('.mjs'))
+  .map(name => fileURLToPath(new URL(`./assertions/${name}`, import.meta.url)))
 const recorder = await new CoverageRecorder({ scripts: [import.meta.filename, ...assertionModules] }).start()
 
 const results = JSON.parse(readFileSync(new URL('../test-results/results.json', import.meta.url), 'utf8'))
@@ -19,14 +21,10 @@ try {
   selection = JSON.parse(readFileSync(new URL('../test-results/selection.json', import.meta.url), 'utf8'))
 } catch {}
 
-const { DRAWING } = await import('./assertions/drawing.mjs')
-const { LABELS_AND_GALLERIES } = await import('./assertions/labelsAndGalleries.mjs')
-const { MAP_AND_WATER } = await import('./assertions/mapAndWater.mjs')
-const { STYLE_LAYERS } = await import('./assertions/styleLayers.mjs')
-const { TERRAIN_AND_CAMERA } = await import('./assertions/terrainAndCamera.mjs')
+/** check name → assertions on its result, each [description, passes], from every module in assertions/. */
+const expectations = {}
 
-/** check name → assertions on its result, each [description, passes]. */
-const expectations = { ...MAP_AND_WATER, ...TERRAIN_AND_CAMERA, ...STYLE_LAYERS, ...LABELS_AND_GALLERIES, ...DRAWING }
+for (const path of assertionModules) Object.assign(expectations, (await import(pathToFileURL(path).href)).EXPECTATIONS)
 
 let failures = 0
 let skipped = 0
@@ -105,7 +103,7 @@ if (existsSync(PENDING)) {
 
     for (const outcome of asserted) mergeLines(lines, outcome.lines)
 
-    const assertion = checkRecord([], lines, {}, local)
+    const assertion = checkRecord([], lines, {}, local.fingerprints)
 
     local.checks[id] = { ...record, files: { ...record.files, ...assertion.files } }
     if (assertion.alwaysRun !== undefined) local.checks[id].alwaysRun ??= assertion.alwaysRun

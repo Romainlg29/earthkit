@@ -302,6 +302,7 @@ const installBoatHelpers = async page => {
     })
     const spray = boat => ({ clumps: boat.spray?.particles.count ?? 0, drawn: boat.spray?.mesh.count ?? 0, visible: boat.spray?.mesh.visible ?? false })
 
+    // Kept on the page: functions cannot pass from Node into a later page.evaluate as an argument.
     window.boatHelpers = { metersPerDegree, around, pick, spray }
   })
 }

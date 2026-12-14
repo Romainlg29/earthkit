@@ -26,8 +26,10 @@ const up = new Vector3()
 /**
  * The profile fields that light a plume at an ECEF position with the atmosphere's sun and sky, physically: `exposure`
  * converts @aeronautic's radiance unit to the scene's, `sunLight` is the sunlight over 4π as scattered radiance per
- * metre, `skyLight` the mean radiance of the sky dome and the lit ground, `adaptation` 0. Both lights are luminances,
- * and the skylight is 0 until the atmosphere is ready.
+ * metre for an isotropic phase (@aeronautic normalises its phase to 1 there), `skyLight` the mean radiance of the sky
+ * dome and the lit ground, `adaptation` 0 (a physical exposure meters no flame). Both lights are luminances: the smoke
+ * takes one grey, so a sunset's colour reaches it only through its brightness. The skylight is 0 until the atmosphere
+ * is ready. The rest of the bridge's physics (air, haze, long effects): SPIKE.md, "Atmosphere and @aeronautic effects".
  */
 export const getAfterburnerLighting = (atmosphere: Atmosphere, positionMeters: Vector3, target: Partial<AfterburnerLighting> = {}): AfterburnerLighting => {
   const parameters = atmosphere.parameters

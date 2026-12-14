@@ -13,6 +13,23 @@ const INITIAL_VERTEX_CAPACITY = 256
 const VERTICES_PER_QUAD = 4
 const INDICES_PER_QUAD = 6
 
+/**
+ * A copy of `array` in a new array of `length` elements, the rest zero.
+ *
+ * @template {Float32Array | Uint8Array | Uint32Array} TypedArray
+ * @param {TypedArray} array The full array.
+ * @param {number} length The new length.
+ * @param {{ new (length: number): TypedArray }} ArrayType The array's own type.
+ * @returns {TypedArray} The larger array.
+ */
+const enlarged = (array, length, ArrayType) => {
+  const larger = new ArrayType(length)
+
+  larger.set(array)
+
+  return larger
+}
+
 /** The vertex attributes of the tiles' quads, in typed arrays that double when they fill. */
 class QuadBuffers {
   constructor() {
@@ -42,22 +59,13 @@ class QuadBuffers {
 
   grow() {
     this.vertexCapacity *= 2
-    this.positions = QuadBuffers.enlarged(this.positions, this.vertexCapacity * 2)
-    this.starts = QuadBuffers.enlarged(this.starts, this.vertexCapacity * 2)
-    this.ends = QuadBuffers.enlarged(this.ends, this.vertexCapacity * 2)
-    this.colors = QuadBuffers.enlarged(this.colors, this.vertexCapacity * 4)
-    this.radii = QuadBuffers.enlarged(this.radii, this.vertexCapacity)
-    this.intensities = QuadBuffers.enlarged(this.intensities, this.vertexCapacity)
-    this.indices = QuadBuffers.enlarged(this.indices, (this.vertexCapacity / VERTICES_PER_QUAD) * INDICES_PER_QUAD)
-  }
-
-  /** @template {Float32Array | Uint8Array | Uint32Array} Array */
-  static enlarged(array, length) {
-    const larger = new /** @type {any} */ (array.constructor)(length)
-
-    larger.set(array)
-
-    return larger
+    this.positions = enlarged(this.positions, this.vertexCapacity * 2, Float32Array)
+    this.starts = enlarged(this.starts, this.vertexCapacity * 2, Float32Array)
+    this.ends = enlarged(this.ends, this.vertexCapacity * 2, Float32Array)
+    this.colors = enlarged(this.colors, this.vertexCapacity * 4, Uint8Array)
+    this.radii = enlarged(this.radii, this.vertexCapacity, Float32Array)
+    this.intensities = enlarged(this.intensities, this.vertexCapacity, Float32Array)
+    this.indices = enlarged(this.indices, (this.vertexCapacity / VERTICES_PER_QUAD) * INDICES_PER_QUAD, Uint32Array)
   }
 
   /** One quad: the corners set in `corners`, the segment's endpoints and the paint on each vertex. */
@@ -94,7 +102,11 @@ class QuadBuffers {
   }
 }
 
-/** A vertex attribute as the library reads it. */
+// The tile's mesh is built from small classes, not object literals (the hot-code rule checks every function of a
+// worker module). Their methods sit on the prototype, which the worker's structured clone drops: the library receives
+// the same plain `{ attributes, indices }` the skill shows.
+
+/** A vertex attribute as the library reads it: `{ array, itemSize, normalized? }`. */
 class GlowAttribute {
   constructor(array, itemSize, normalized) {
     this.array = array
@@ -108,8 +120,9 @@ class GlowAttribute {
   }
 }
 
-/** The attributes of a tile's mesh, named as the material reads them. */
+/** The attributes of a tile's mesh, named as the material reads them: the used part of each buffer. */
 class GlowAttributes {
+  /** @param {QuadBuffers} buffers The quads of one layer in one tile. */
   constructor(buffers) {
     const count = buffers.vertexCount
 
@@ -126,8 +139,9 @@ class GlowAttributes {
   }
 }
 
-/** A tile's mesh. */
+/** A tile's mesh: `{ attributes, indices }`. */
 class GlowGeometry {
+  /** @param {QuadBuffers} buffers The quads of one layer in one tile. */
   constructor(buffers) {
     this.attributes = new GlowAttributes(buffers)
     this.indices = buffers.indices.slice(0, (buffers.vertexCount / VERTICES_PER_QUAD) * INDICES_PER_QUAD)
