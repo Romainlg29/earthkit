@@ -484,8 +484,7 @@
     },
     // Today's offenders of max-lines. This list only shrinks: split a file, then delete its line. Never add one.
     {
-      "files": [
-      ],
+      "files": [],
       "rules": {
         "max-lines": "off"
       }
