@@ -6,7 +6,6 @@
   "playground/src/examples/CityExample.tsx | playground/src/examples/CompareExample.tsx": 1,
   "playground/src/examples/CityExample.tsx | playground/src/examples/WorldLabelsExample.tsx": 1,
   "playground/src/examples/EarthExample.tsx | playground/src/examples/PerformanceExample.tsx": 1,
-  "react-three-earth/src/atmosphere/AtmosphereModel.ts | react-three-earth/src/atmosphere/AtmosphereModel.ts": 1,
   "react-three-earth/src/atmosphere/SkyLayerMap.ts | react-three-earth/src/atmosphere/SunShadowMap.ts": 1,
   "react-three-earth/src/plugins/skyLayers.ts | react-three-earth/src/plugins/sunShadows.ts": 1,
   "react-three-earth/src/tiles/terrainHeights.ts | scatter/src/triangleGrid.ts": 1,

@@ -37,10 +37,28 @@ const MAXIMUM_WALL_SHAPE = 1e-3
 const NEAREST_TRIANGLE_TOLERANCE = 1e-4
 const grids = new WeakMap<BufferGeometry, TriangleGrid | null>()
 const vertex = new Vector3()
-const a = new Vector3()
-const b = new Vector3()
-const c = new Vector3()
-const cartographic = { lat: 0, lon: 0, height: 0 }
+const vertexA = new Vector3()
+const vertexB = new Vector3()
+const vertexC = new Vector3()
+// 3DTilesRenderer's cartographic target names its fields `lat` and `lon`.
+const cartographic = { ['lat']: 0, lon: 0, height: 0 }
+
+/** The point being read, set by `sampleTerrainHeight`: scratch, so a read allocates nothing. */
+const query = { longitude: 0, latitude: 0, exaggeration: 1 }
+
+/** A triangle of a tile mesh (its vertex indices) and a point's barycentric weights in it. */
+interface WeightedTriangle {
+  index0: number
+  index1: number
+  index2: number
+  weight0: number
+  weight1: number
+  weight2: number
+}
+
+/** The triangle under the point, and the nearest one when none holds it: scratch. */
+const holding: WeightedTriangle = { index0: 0, index1: 0, index2: 0, weight0: 0, weight1: 0, weight2: 0 }
+const nearest: WeightedTriangle = { index0: 0, index1: 0, index2: 0, weight0: 0, weight1: 0, weight2: 0 }
 
 /**
  * Height of the terrain as drawn at a position, in metres above the ellipsoid: the deepest visible tile there, its
@@ -48,8 +66,31 @@ const cartographic = { lat: 0, lon: 0, height: 0 }
  * Null where no visible tile covers the point. Much cheaper than a raycast through the tiles: a tile's triangle grid
  * is built once, then each read tests a few triangles. With an `exaggeration` other than 1, the height is the one the
  * vertex shader draws: each vertex lifted by (exaggeration − 1) times its own height, so the chord stays unscaled.
+ *
+ * @hot
  */
 export const sampleTerrainHeight = (visibleTiles: Iterable<unknown>, longitudeRadians: number, latitudeRadians: number, exaggeration = 1): number | null => {
+  query.longitude = longitudeRadians
+  query.latitude = latitudeRadians
+  query.exaggeration = exaggeration
+  const best = findDeepestTile(visibleTiles)
+
+  if (best === null) return null
+
+  const mesh = findMesh(best.engineData!.scene!)
+
+  if (mesh === null) return null
+
+  return sampleMesh(mesh, best.boundingVolume!.region!)
+}
+
+/**
+ * The smallest visible tile with a scene that covers `query`: the deepest (tiles fading out keep their parent visible).
+ *
+ * @hot
+ */
+const findDeepestTile = (visibleTiles: Iterable<unknown>): TerrainTile | null => {
+  const { longitude: longitudeRadians, latitude: latitudeRadians } = query
   let best: TerrainTile | null = null
   let bestArea = Infinity
 
@@ -65,7 +106,6 @@ export const sampleTerrainHeight = (visibleTiles: Iterable<unknown>, longitudeRa
 
     if (longitudeRadians < west || longitudeRadians > east || latitudeRadians < south || latitudeRadians > north) continue
 
-    // The smallest tile is the deepest (tiles fading out keep their parent visible for a moment).
     const area = (east - west) * (north - south)
 
     if (area < bestArea) {
@@ -74,15 +114,7 @@ export const sampleTerrainHeight = (visibleTiles: Iterable<unknown>, longitudeRa
     }
   }
 
-  if (best === null) return null
-
-  const mesh = findMesh(best.engineData!.scene!)
-
-  if (mesh === null) return null
-
-  const region = best.boundingVolume!.region!
-
-  return sampleMesh(mesh, region[0]!, region[2]!, longitudeRadians, latitudeRadians, exaggeration)
+  return best
 }
 
 const findMesh = (scene: Object3D): Mesh | null => {
@@ -97,7 +129,12 @@ const findMesh = (scene: Object3D): Mesh | null => {
   return null
 }
 
-const sampleMesh = (mesh: Mesh, west: number, east: number, longitude: number, latitude: number, exaggeration: number): number | null => {
+/**
+ * The height at `query` on a tile's mesh, whose region is `region`.
+ *
+ * @hot
+ */
+const sampleMesh = (mesh: Mesh, region: number[]): number | null => {
   const geometry = mesh.geometry
 
   // A tile added this frame has not been through a render's matrix update yet.
@@ -105,96 +142,105 @@ const sampleMesh = (mesh: Mesh, west: number, east: number, longitude: number, l
   let grid = grids.get(geometry)
 
   if (grid === undefined) {
-    grid = buildGrid(geometry, mesh.matrixWorld, west, east)
+    grid = buildGrid(geometry, mesh.matrixWorld, region[0]!, region[2]!)
     grids.set(geometry, grid)
   }
 
   if (grid === null) return null
 
+  const { longitude, latitude } = query
   const column = Math.min(GRID_SIZE - 1, Math.max(0, Math.floor((longitude - grid.west) / grid.cellWidth)))
   const row = Math.min(GRID_SIZE - 1, Math.max(0, Math.floor((latitude - grid.south) / grid.cellHeight)))
-  const index = geometry.index!
-  const { longitudes, latitudes } = grid
+  const cell = grid.cells[row * GRID_SIZE + column]!
   // On a tile's edge, float32 vertices can leave the point a hair outside every triangle: take the nearest one then.
-  let nearestFirst = -1
   let nearestWeight = -NEAREST_TRIANGLE_TOLERANCE
-  let nearestWeight0 = 0
-  let nearestWeight1 = 0
-  let nearestWeight2 = 0
+  let hasNearest = false
 
-  for (const first of grid.cells[row * GRID_SIZE + column]!) {
-    const i0 = index.getX(first)
-    const i1 = index.getX(first + 1)
-    const i2 = index.getX(first + 2)
-    const x0 = longitudes[i0]!
-    const y0 = latitudes[i0]!
-    const x1 = longitudes[i1]!
-    const y1 = latitudes[i1]!
-    const x2 = longitudes[i2]!
-    const y2 = latitudes[i2]!
-    const determinant = (y1 - y2) * (x0 - x2) + (x2 - x1) * (y0 - y2)
+  for (let triangle = 0; triangle < cell.length; triangle++) {
+    if (!weighTriangle(geometry.index!, grid, cell[triangle]!)) continue
 
-    if (Math.abs(determinant) <= grid.minimumDeterminant) continue
+    const smallestWeight = Math.min(holding.weight0, holding.weight1, holding.weight2)
 
-    const w0 = ((y1 - y2) * (longitude - x2) + (x2 - x1) * (latitude - y2)) / determinant
-    const w1 = ((y2 - y0) * (longitude - x2) + (x0 - x2) * (latitude - y2)) / determinant
-    const w2 = 1 - w0 - w1
-    const tolerance = -1e-9
-    const smallestWeight = Math.min(w0, w1, w2)
-
-    if (smallestWeight < tolerance) {
+    if (smallestWeight < -1e-9) {
       if (smallestWeight > nearestWeight) {
         nearestWeight = smallestWeight
-        nearestFirst = first
-        nearestWeight0 = w0
-        nearestWeight1 = w1
-        nearestWeight2 = w2
+        hasNearest = true
+        copyTriangle(holding, nearest)
       }
 
       continue
     }
 
-    return interpolateHeight(mesh, grid, exaggeration, i0, i1, i2, w0, w1, w2)
+    return interpolateHeight(mesh, grid, holding)
   }
 
-  if (nearestFirst === -1) return null
+  if (!hasNearest) return null
 
-  return interpolateHeight(
-    mesh,
-    grid,
-    exaggeration,
-    index.getX(nearestFirst),
-    index.getX(nearestFirst + 1),
-    index.getX(nearestFirst + 2),
-    nearestWeight0,
-    nearestWeight1,
-    nearestWeight2,
-  )
+  return interpolateHeight(mesh, grid, nearest)
 }
 
-const interpolateHeight = (
-  mesh: Mesh,
-  grid: TriangleGrid,
-  exaggeration: number,
-  i0: number,
-  i1: number,
-  i2: number,
-  w0: number,
-  w1: number,
-  w2: number,
-): number => {
+/**
+ * Writes the triangle at `first` and the point's weights in it into `holding`; false for a skirt wall (no area).
+ *
+ * @hot
+ */
+const weighTriangle = (index: BufferAttribute, grid: TriangleGrid, first: number): boolean => {
+  const { longitudes, latitudes } = grid
+  const { longitude, latitude } = query
+  const i0 = index.getX(first)
+  const i1 = index.getX(first + 1)
+  const i2 = index.getX(first + 2)
+  const x0 = longitudes[i0]!
+  const y0 = latitudes[i0]!
+  const x1 = longitudes[i1]!
+  const y1 = latitudes[i1]!
+  const x2 = longitudes[i2]!
+  const y2 = latitudes[i2]!
+  const determinant = (y1 - y2) * (x0 - x2) + (x2 - x1) * (y0 - y2)
+
+  if (Math.abs(determinant) <= grid.minimumDeterminant) return false
+
+  const w0 = ((y1 - y2) * (longitude - x2) + (x2 - x1) * (latitude - y2)) / determinant
+  const w1 = ((y2 - y0) * (longitude - x2) + (x0 - x2) * (latitude - y2)) / determinant
+
+  holding.index0 = i0
+  holding.index1 = i1
+  holding.index2 = i2
+  holding.weight0 = w0
+  holding.weight1 = w1
+  holding.weight2 = 1 - w0 - w1
+
+  return true
+}
+
+/** @hot */
+const copyTriangle = (source: WeightedTriangle, target: WeightedTriangle): void => {
+  target.index0 = source.index0
+  target.index1 = source.index1
+  target.index2 = source.index2
+  target.weight0 = source.weight0
+  target.weight1 = source.weight1
+  target.weight2 = source.weight2
+}
+
+/**
+ * The height at the weighted triangle's point: interpolated in ECEF, then lifted by the exaggeration.
+ *
+ * @hot
+ */
+const interpolateHeight = (mesh: Mesh, grid: TriangleGrid, { index0, index1, index2, weight0, weight1, weight2 }: WeightedTriangle): number => {
   const positions = mesh.geometry.getAttribute('position')
 
-  a.fromBufferAttribute(positions, i0)
-  b.fromBufferAttribute(positions, i1)
-  c.fromBufferAttribute(positions, i2)
-  vertex.set(0, 0, 0).addScaledVector(a, w0).addScaledVector(b, w1).addScaledVector(c, w2).applyMatrix4(mesh.matrixWorld)
+  vertexA.fromBufferAttribute(positions, index0)
+  vertexB.fromBufferAttribute(positions, index1)
+  vertexC.fromBufferAttribute(positions, index2)
+  vertex.set(0, 0, 0).addScaledVector(vertexA, weight0).addScaledVector(vertexB, weight1).addScaledVector(vertexC, weight2).applyMatrix4(mesh.matrixWorld)
   WGS84_ELLIPSOID.getPositionToCartographic(vertex, cartographic)
-  if (exaggeration === 1) return cartographic.height
+  if (query.exaggeration === 1) return cartographic.height
 
   const { heights } = grid
 
-  return cartographic.height + (exaggeration - 1) * (heights[i0]! * w0 + heights[i1]! * w1 + heights[i2]! * w2)
+  return cartographic.height + (query.exaggeration - 1) * (heights[index0]! * weight0 + heights[index1]! * weight1 + heights[index2]! * weight2)
 }
 
 const projectVertices = (positions: BufferAttribute | InterleavedBufferAttribute, matrixWorld: Matrix4, west: number, east: number) => {

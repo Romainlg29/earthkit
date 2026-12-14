@@ -26,23 +26,17 @@ const transmittanceScratch = /*#__PURE__*/ new Vector3()
 const opticalDepthScratch = /*#__PURE__*/ new Vector3()
 
 const smoothstep = (edge0: number, edge1: number, value: number): number => {
-  const t = Math.min(Math.max((value - edge0) / (edge1 - edge0), 0), 1)
+  const amount = Math.min(Math.max((value - edge0) / (edge1 - edge0), 0), 1)
 
-  return t * t * (3 - 2 * t)
+  return amount * amount * (3 - 2 * amount)
 }
 
 /**
- * Sunlight and skylight at any ECEF point, on the CPU: for placing lights, lighting effects drawn with
- * their own shaders (an @aeronautic plume's smoke), or exposure. The shader counterpart is
- * `AtmosphereContext.getSunAndSkyIlluminance`; both give the same sunlight and skylight, but only the shader adds the
- * moonlight at night (its `moon`, and the moonlit sky in `sky`).
- *
- * Units are the atmosphere's scaled luminance (see `AtmosphereParameters.getLuminanceScale`): divide by the
- * scale for lux. Colours are the three wavelengths, read as linear RGB.
- *
- * - Sunlight: the transmittance from the point to the sun is integrated here, in double precision, exactly
- *   as the GPU precomputes its lookup texture, so it is available at once.
- * - Skylight: read from the GPU's irradiance lookup texture (4 KB) once it is generated (`readBack`).
+ * Sunlight and skylight at any ECEF point, on the CPU: for placing lights, effects drawn with their own shaders, or
+ * exposure. The shader counterpart is `AtmosphereContext.getSunAndSkyIlluminance`, which also adds moonlight. Units are
+ * the atmosphere's scaled luminance (divide by `AtmosphereParameters.getLuminanceScale` for lux), colours linear RGB.
+ * Sunlight is integrated here in double precision as the GPU precomputes it, so it is available at once; skylight is
+ * read from the GPU's irradiance lookup texture once it is generated (`readBack`).
  *
  * @example
  * ```ts

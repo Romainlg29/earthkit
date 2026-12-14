@@ -9,6 +9,10 @@ import { Earth } from '../src/core/Earth.js'
 import { PLUGIN_API_VERSION, type PluginContext } from '../src/plugins/plugin.js'
 import { SunShadowRegistry, type SunShadowDefinition, type SunShadowInputs } from '../src/plugins/sunShadows.js'
 
+/** Matchers typed as `unknown`, as `expect.any` and `expect.closeTo` return `any`. */
+const anyVector = (): unknown => expect.any(Vector3)
+const closeTo = (value: number): unknown => expect.closeTo(value, 6)
+
 const half: SunShadowDefinition = { name: 'half', transmittance: () => float(0.5) as unknown as Node<'float'> }
 
 const inputs: SunShadowInputs = {
@@ -133,7 +137,12 @@ describe('Earth.sunShadows', () => {
     const camera = new PerspectiveCamera(60, 800 / 600, 1, 1e8)
 
     earth.update(camera, drawing)
-    expect(update).toHaveBeenLastCalledWith(drawing, camera, earth.sunShadows, expect.any(Vector3), expect.any(Vector3), expect.closeTo(1, 6))
+    expect(update).toHaveBeenLastCalledWith(
+      drawing,
+      camera,
+      earth.sunShadows,
+      expect.objectContaining({ cameraPositionMeters: anyVector(), sunDirection: anyVector(), altitudeKilometers: closeTo(1) }),
+    )
     const plugin = { name: 'shade', apiVersion: PLUGIN_API_VERSION, install: (context: PluginContext) => void context.registerSunShadow(half) }
 
     earth.addPlugin(plugin)

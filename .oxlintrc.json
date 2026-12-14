@@ -399,6 +399,8 @@
         "packages/react-three-earth/src/atmosphere/air.ts",
         "packages/react-three-earth/src/atmosphere/ephemeris.ts",
         "packages/react-three-earth/src/atmosphere/refraction.ts",
+        "packages/react-three-earth/src/atmosphere/skyRadiance.ts",
+        "packages/react-three-earth/src/atmosphere/standInSkyTables.ts",
         "packages/react-three-earth/src/atmosphere/standardAtmosphere.ts",
         "packages/react-three-earth/src/core/EarthRenderPipeline.ts",
         "packages/react-three-earth/src/core/TranslucentPass.ts",
@@ -483,12 +485,6 @@
     // Today's offenders of max-lines. This list only shrinks: split a file, then delete its line. Never add one.
     {
       "files": [
-        "packages/react-three-earth/src/atmosphere/AtmosphereModel.ts",
-        "packages/react-three-earth/src/atmosphere/AtmosphereTextures.ts",
-        "packages/react-three-earth/src/atmosphere/StandInSky.ts",
-        "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts",
-        "packages/react-three-earth/src/vector/worker/geoJsonSource.ts",
-        "packages/react-three-earth/src/vector/worker/labels.ts"
       ],
       "rules": {
         "max-lines": "off"

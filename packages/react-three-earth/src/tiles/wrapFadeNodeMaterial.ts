@@ -1,4 +1,3 @@
-// @ts-nocheck -- ported TSL kept close to upstream for easy diffing; strict typing is a follow-up.
 // Adapted from takram three-geospatial (MIT, (c) 2024 Shota Matsuda),
 // storybook-webgpu at b012ad06, itself ported to TSL from 3DTilesRendererJS (Apache-2.0).
 
@@ -20,17 +19,17 @@ const getFadeParams = ({ material }: NodeFrame): FadeParams | undefined => {
   return (material as FadeParamsHost)[FADE_PARAMS]
 }
 
-const bayerDither2x2 = Fn(([v]) => {
-  return v.y.mul(3).add(v.x.mul(2)).mod(4)
+const bayerDither2x2 = Fn(([coordinate]: [Node<'vec2'>]) => {
+  return coordinate.y.mul(3).add(coordinate.x.mul(2)).mod(4)
 }).setLayout({
   name: 'bayerDither2x2',
   type: 'float',
   inputs: [{ name: 'v', type: 'vec2' }],
 })
 
-const bayerDither4x4 = Fn(([v]) => {
-  const P1 = v.mod(2)
-  const P2 = v.mod(4).mul(0.5).floor()
+const bayerDither4x4 = Fn(([coordinate]: [Node<'vec2'>]) => {
+  const P1 = coordinate.mod(2)
+  const P2 = coordinate.mod(4).mul(0.5).floor()
 
   return bayerDither2x2(P1).mul(4).add(bayerDither2x2(P2))
 }).setLayout({
