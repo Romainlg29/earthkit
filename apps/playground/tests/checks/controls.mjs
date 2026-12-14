@@ -150,10 +150,11 @@ export const controls = async () => {
     const sizes = [...document.querySelectorAll('.map-corner button')].map(button =>
       Math.round(Math.min(button.getBoundingClientRect().width, button.getBoundingClientRect().height)),
     )
+    // Rounded: under a display scale the layout snaps to device pixels, a fraction past the whole `innerWidth`
     const inside = [...document.querySelectorAll('.map-corner')].every(corner => {
       const box = corner.getBoundingClientRect()
 
-      return box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight
+      return Math.round(box.left) >= 0 && Math.round(box.right) <= innerWidth && Math.round(box.top) >= 0 && Math.round(box.bottom) <= innerHeight
     })
 
     return { sizes, inside }
