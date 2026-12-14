@@ -4,9 +4,9 @@ import type { LocalPoint } from '../../localFrame.js'
 import { offsetFeature, rotateFeatureAroundAxis, scaleFeature, scaleFeatureAlongAxis } from '../../transform.js'
 import type { DrawFeature, DrawPointerEvent } from '../../types.js'
 import { hitTolerancePixels } from '../DrawMode.js'
-import { SelectGizmoParts } from './SelectGizmoParts.js'
 import { angleBetween, axisIndex, insideConvex } from './selectHelpers.js'
 import { CUBE_DISTANCE, type GizmoBasis, type GizmoPart, MINIMUM_SCALE_FACTOR, type Screen } from './selectShared.js'
+import type { SelectState } from './SelectState.js'
 
 /** A gizmo handle under a press. */
 interface GizmoHit {
@@ -55,31 +55,34 @@ const tieBonus = (part: GizmoPart): number => {
  *
  * @internal
  */
-export abstract class SelectGizmoDrag extends SelectGizmoParts {
+export class SelectGizmoDrag {
+  /** Acts on the select mode's state, through it on the other collaborators. */
+  constructor(protected readonly state: SelectState) {}
+
   /** Where a press grabs the nearest piece, in metres from the center (an arc's nearest point; else its grab point). */
-  protected partNearest: LocalPoint = [0, 0, 0]
+  partNearest: LocalPoint = [0, 0, 0]
 
   /**
    * The gizmo handle of the selected features under a press, nearest first: a handle takes a press within reach
    * (`hitTolerancePixels`: 10 px with a mouse, 22 with a finger), on the feature or off it; the body takes the presses
    * no handle reaches.
    */
-  protected gizmoHandleAt(event: DrawPointerEvent): GizmoHit | null {
-    const context = this.context
+  gizmoHandleAt(event: DrawPointerEvent): GizmoHit | null {
+    const context = this.state.context
 
-    if (context === null || this.selection.length === 0) return null
+    if (context === null || this.state.selection.length === 0) return null
 
     const reach = hitTolerancePixels(event.pointerType)
     let best: GizmoHit | null = null
     let bestRank = Infinity
 
-    for (const id of this.selection) {
+    for (const id of this.state.selection) {
       const feature = context.store.get(id)
-      const basis = feature === undefined ? null : this.gizmoFor(feature)
+      const basis = feature === undefined ? null : this.state.gizmo.gizmoFor(feature)
 
       if (basis === null) continue
 
-      for (const part of this.gizmoParts(basis)) {
+      for (const part of this.state.gizmoParts.gizmoParts(basis)) {
         const rank = this.partRank(basis, part, event, reach)
 
         if (rank < bestRank) {
@@ -93,7 +96,7 @@ export abstract class SelectGizmoDrag extends SelectGizmoParts {
   }
 
   /** How near a press is to a part (smaller wins), Infinity out of reach; sets `partNearest`. */
-  protected partRank(basis: GizmoBasis, part: GizmoPart, event: DrawPointerEvent, reach: number): number {
+  partRank(basis: GizmoBasis, part: GizmoPart, event: DrawPointerEvent, reach: number): number {
     this.partNearest = part.grab
 
     const distance = this.partDistance(basis, part, event.screen.xPixels, event.screen.yPixels)
@@ -106,7 +109,7 @@ export abstract class SelectGizmoDrag extends SelectGizmoParts {
   }
 
   /** The distance in pixels from a press to a part. */
-  protected partDistance(basis: GizmoBasis, part: GizmoPart, pointerX: number, pointerY: number): number {
+  partDistance(basis: GizmoBasis, part: GizmoPart, pointerX: number, pointerY: number): number {
     const center = basis.centerScreen
 
     switch (part.kind) {
@@ -117,21 +120,21 @@ export abstract class SelectGizmoDrag extends SelectGizmoParts {
         return part.handle === 'move-free' || part.fromCenter === true ? Math.max(0, fromCenter - part.sizePixels) : Math.abs(fromCenter - part.sizePixels)
       }
       case 'knob':
-        return Math.hypot(pointerX - center.x, pointerY - (center.y - this.gizmoSizePixels * 0.85))
+        return Math.hypot(pointerX - center.x, pointerY - (center.y - this.state.gizmoSizePixels * 0.85))
       case 'dot': {
-        const screen = this.partScreens(basis, part)[0]!
+        const screen = this.state.gizmoParts.partScreens(basis, part)[0]!
 
         return screen === null ? Infinity : Math.max(Math.abs(pointerX - screen.x), Math.abs(pointerY - screen.y))
       }
       case 'plane':
-        return this.planeDistance(this.partScreens(basis, part), pointerX, pointerY)
+        return this.planeDistance(this.state.gizmoParts.partScreens(basis, part), pointerX, pointerY)
       case 'line':
         return this.lineDistance(basis, part, pointerX, pointerY)
     }
   }
 
   /** The distance from a press to a plane square (0 inside it), Infinity when a corner is hidden. */
-  protected planeDistance(corners: Array<Screen | null>, pointerX: number, pointerY: number): number {
+  planeDistance(corners: Array<Screen | null>, pointerX: number, pointerY: number): number {
     if (!corners.every(corner => corner !== null)) return Infinity
 
     pointerPoint.x = pointerX
@@ -154,8 +157,8 @@ export abstract class SelectGizmoDrag extends SelectGizmoParts {
   }
 
   /** The distance from a press to a polyline part; sets `partNearest` to the nearer end of the nearest piece (where an arc is grabbed). */
-  protected lineDistance(basis: GizmoBasis, part: GizmoPart, pointerX: number, pointerY: number): number {
-    const screens = this.partScreens(basis, part)
+  lineDistance(basis: GizmoBasis, part: GizmoPart, pointerX: number, pointerY: number): number {
+    const screens = this.state.gizmoParts.partScreens(basis, part)
     let previous: Screen | null = null
 
     pointerPoint.x = pointerX
@@ -184,8 +187,8 @@ export abstract class SelectGizmoDrag extends SelectGizmoParts {
   }
 
   /** The feature moved on the ground (level, at its altitude) so that its center is under screen pixels `x`, `y`. */
-  protected freeMove(basis: GizmoBasis, x: number, y: number): DrawFeature | null {
-    const target = this.positionUnderPointer(x, y, basis.heightMeters, basis.center)
+  freeMove(basis: GizmoBasis, x: number, y: number): DrawFeature | null {
+    const target = this.state.hitTesting.positionUnderPointer(x, y, basis.heightMeters, basis.center)
 
     if (target === null) return null
 
@@ -197,13 +200,13 @@ export abstract class SelectGizmoDrag extends SelectGizmoParts {
   }
 
   /** The feature moved `meters` along a gizmo axis; one on the terrain stays there unless raised a metre. */
-  protected moveAlong(basis: GizmoBasis, index: number, meters: number): DrawFeature {
+  moveAlong(basis: GizmoBasis, index: number, meters: number): DrawFeature {
     const axis = basis.axes[index]!
 
     return this.moveBy(basis, [axis[0] * meters, axis[1] * meters, axis[2] * meters])
   }
 
-  protected moveBy(basis: GizmoBasis, offset: LocalPoint): DrawFeature {
+  moveBy(basis: GizmoBasis, offset: LocalPoint): DrawFeature {
     const up = basis.onTerrain && Math.abs(offset[2]) < MINIMUM_LIFT_METERS ? 0 : offset[2]
 
     if (offset[0] === 0 && offset[1] === 0 && up === 0) return basis.feature
@@ -214,8 +217,9 @@ export abstract class SelectGizmoDrag extends SelectGizmoParts {
   }
 
   /** The feature turned `angleDegrees` (right-handed) around a gizmo axis through its center, snapped with Shift. */
-  protected turn(basis: GizmoBasis, index: number, angleDegrees: number, shiftKey: boolean): DrawFeature {
-    const angle = this.snapping && shiftKey && this.snapDegrees > 0 ? Math.round(angleDegrees / this.snapDegrees) * this.snapDegrees : angleDegrees
+  turn(basis: GizmoBasis, index: number, angleDegrees: number, shiftKey: boolean): DrawFeature {
+    const angle =
+      this.state.snapping && shiftKey && this.state.snapDegrees > 0 ? Math.round(angleDegrees / this.state.snapDegrees) * this.state.snapDegrees : angleDegrees
 
     return rotateFeatureAroundAxis(
       basis.feature,
@@ -228,9 +232,9 @@ export abstract class SelectGizmoDrag extends SelectGizmoParts {
    * The feature scaled along a gizmo axis through its center. Along up it scales from its base, so it stays standing
    * where it is; a feature on the terrain has no height to scale.
    */
-  protected scaleAlong(basis: GizmoBasis, index: number, factor: number): DrawFeature {
+  scaleAlong(basis: GizmoBasis, index: number, factor: number): DrawFeature {
     const axis = basis.axes[index]!
-    const vertical = this.isVertical(axis)
+    const vertical = this.state.gizmo.isVertical(axis)
 
     if (basis.onTerrain && Math.abs(axis[2]) > 1e-9) return basis.feature
 
@@ -240,7 +244,7 @@ export abstract class SelectGizmoDrag extends SelectGizmoParts {
   }
 
   /** The feature scaled uniformly around its center (a mesh from its base, `scaleFeature`). */
-  protected scaleUniformly(basis: GizmoBasis, factor: number): DrawFeature {
+  scaleUniformly(basis: GizmoBasis, factor: number): DrawFeature {
     return scaleFeature(basis.feature, basis.center, factor)
   }
 
@@ -248,7 +252,7 @@ export abstract class SelectGizmoDrag extends SelectGizmoParts {
    * The sign that turns a turn of the pointer around the gizmo's center on the screen (clockwise positive, y down) into
    * a right-handed turn around an axis: negative when the axis points at the camera.
    */
-  protected screenTurnSign(basis: GizmoBasis, index: number): number {
+  screenTurnSign(basis: GizmoBasis, index: number): number {
     const [first, second] = index === 0 ? [1, 2] : index === 1 ? [2, 0] : [0, 1]
     const firstScreen = basis.axisScreen[first]!
     const secondScreen = basis.axisScreen[second]!
@@ -262,7 +266,7 @@ export abstract class SelectGizmoDrag extends SelectGizmoParts {
   }
 
   /** How a drag on a gizmo handle changes the feature, from the press. Null when it cannot start here. */
-  protected gizmoUpdate(hit: GizmoHit, press: DrawPointerEvent): GizmoDragUpdate | null {
+  gizmoUpdate(hit: GizmoHit, press: DrawPointerEvent): GizmoDragUpdate | null {
     const handle = hit.part.handle
 
     if (handle === 'move-free') return this.gizmoFreeMoveUpdate(hit, press)
@@ -281,7 +285,7 @@ export abstract class SelectGizmoDrag extends SelectGizmoParts {
   }
 
   /** The center ring (or a level plane): the center follows the pointer, on the ground. */
-  protected gizmoFreeMoveUpdate({ basis }: GizmoHit, press: DrawPointerEvent): GizmoDragUpdate {
+  gizmoFreeMoveUpdate({ basis }: GizmoHit, press: DrawPointerEvent): GizmoDragUpdate {
     const offsetX = basis.centerScreen.x - press.screen.xPixels
     const offsetY = basis.centerScreen.y - press.screen.yPixels
 
@@ -289,21 +293,27 @@ export abstract class SelectGizmoDrag extends SelectGizmoParts {
   }
 
   /** An axis's arrow: along the axis by the pointer's travel along it on the screen. */
-  protected gizmoAxisMoveUpdate({ basis }: GizmoHit, press: DrawPointerEvent, axis: number): GizmoDragUpdate | null {
+  gizmoAxisMoveUpdate({ basis }: GizmoHit, press: DrawPointerEvent, axis: number): GizmoDragUpdate | null {
+    const travel = this.axisTravel(basis, axis, press)
+
+    return travel === null ? null : event => this.moveAlong(basis, axis, travel(event))
+  }
+
+  /** The pointer's travel since `press` along an axis as the screen shows it, in metres; null when the axis points at the camera. */
+  axisTravel(basis: GizmoBasis, axis: number, press: DrawPointerEvent): ((event: DrawPointerEvent) => number) | null {
     const pressX = press.screen.xPixels
     const pressY = press.screen.yPixels
-    const along = this.axisScreen(basis, axis)
+    const along = this.state.gizmo.axisScreen(basis, axis)
 
     if (along === null) return null
 
     const lengthSquared = along.x * along.x + along.y * along.y
 
-    return event =>
-      this.moveAlong(basis, axis, (((event.screen.xPixels - pressX) * along.x + (event.screen.yPixels - pressY) * along.y) / lengthSquared) * basis.sizeMeters)
+    return event => (((event.screen.xPixels - pressX) * along.x + (event.screen.yPixels - pressY) * along.y) / lengthSquared) * basis.sizeMeters
   }
 
   /** A plane's square, between axes `first` and `second`. */
-  protected gizmoPlaneMoveUpdate(hit: GizmoHit, press: DrawPointerEvent, first: number, second: number): GizmoDragUpdate | null {
+  gizmoPlaneMoveUpdate(hit: GizmoHit, press: DrawPointerEvent, first: number, second: number): GizmoDragUpdate | null {
     const { basis } = hit
     const pressX = press.screen.xPixels
     const pressY = press.screen.yPixels
@@ -331,7 +341,7 @@ export abstract class SelectGizmoDrag extends SelectGizmoParts {
   }
 
   /** A rotation ring around `axis`: around the center when seen face on, else along the arc where it was grabbed. */
-  protected gizmoRotateUpdate(hit: GizmoHit, press: DrawPointerEvent, axis: number): GizmoDragUpdate | null {
+  gizmoRotateUpdate(hit: GizmoHit, press: DrawPointerEvent, axis: number): GizmoDragUpdate | null {
     const { basis } = hit
     const pressX = press.screen.xPixels
     const pressY = press.screen.yPixels
@@ -339,7 +349,7 @@ export abstract class SelectGizmoDrag extends SelectGizmoParts {
     const [first, second] = axis === 0 ? [1, 2] : axis === 1 ? [2, 0] : [0, 1]
     const firstScreen = basis.axisScreen[first]!
     const secondScreen = basis.axisScreen[second]!
-    const faceOn = Math.abs(firstScreen.x * secondScreen.y - firstScreen.y * secondScreen.x) / (this.gizmoSizePixels * this.gizmoSizePixels)
+    const faceOn = Math.abs(firstScreen.x * secondScreen.y - firstScreen.y * secondScreen.x) / (this.state.gizmoSizePixels * this.state.gizmoSizePixels)
     const startX = pressX - center.x
     const startY = pressY - center.y
 
@@ -373,8 +383,8 @@ export abstract class SelectGizmoDrag extends SelectGizmoParts {
       rotationAxis[0] * grabbed[1] - rotationAxis[1] * grabbed[0],
     ]
     const step = 0.01
-    const from = this.gizmoScreen(basis, grabbed)
-    const to = this.gizmoScreen(basis, [grabbed[0] + tangent[0] * step, grabbed[1] + tangent[1] * step, grabbed[2] + tangent[2] * step])
+    const from = this.state.gizmo.gizmoScreen(basis, grabbed)
+    const to = this.state.gizmo.gizmoScreen(basis, [grabbed[0] + tangent[0] * step, grabbed[1] + tangent[1] * step, grabbed[2] + tangent[2] * step])
 
     if (from === null || to === null) return null
 
@@ -392,26 +402,19 @@ export abstract class SelectGizmoDrag extends SelectGizmoParts {
   }
 
   /** An axis's cube (or shaft): scales along the axis, the cube moving by the pointer's travel. */
-  protected gizmoAxisScaleUpdate({ basis, part }: GizmoHit, press: DrawPointerEvent, axis: number): GizmoDragUpdate | null {
-    const pressX = press.screen.xPixels
-    const pressY = press.screen.yPixels
-    const along = this.axisScreen(basis, axis)
+  gizmoAxisScaleUpdate({ basis, part }: GizmoHit, press: DrawPointerEvent, axis: number): GizmoDragUpdate | null {
+    const travelOf = this.axisTravel(basis, axis, press)
 
-    if (along === null) return null
+    if (travelOf === null) return null
 
-    const lengthSquared = along.x * along.x + along.y * along.y
     // Metres from the center to where it was grabbed: the cube (or its shaft) moves by the pointer's travel.
-    const reach = (part.kind === 'dot' ? (this.tool === 'scale' ? 1 : CUBE_DISTANCE) : 0.6) * basis.sizeMeters
+    const reach = (part.kind === 'dot' ? (this.state.tool === 'scale' ? 1 : CUBE_DISTANCE) : 0.6) * basis.sizeMeters
 
-    return event => {
-      const travel = (((event.screen.xPixels - pressX) * along.x + (event.screen.yPixels - pressY) * along.y) / lengthSquared) * basis.sizeMeters
-
-      return this.scaleAlong(basis, axis, Math.max(MINIMUM_SCALE_FACTOR, (reach + travel) / reach))
-    }
+    return event => this.scaleAlong(basis, axis, Math.max(MINIMUM_SCALE_FACTOR, (reach + travelOf(event)) / reach))
   }
 
   /** Uniform: the outer ring by the pointer's distance from the center; the center ring by its travel right and up. */
-  protected gizmoUniformScaleUpdate({ basis, part }: GizmoHit, press: DrawPointerEvent): GizmoDragUpdate | null {
+  gizmoUniformScaleUpdate({ basis, part }: GizmoHit, press: DrawPointerEvent): GizmoDragUpdate | null {
     const pressX = press.screen.xPixels
     const pressY = press.screen.yPixels
     const center = basis.centerScreen
@@ -420,7 +423,7 @@ export abstract class SelectGizmoDrag extends SelectGizmoParts {
       return event =>
         this.scaleUniformly(
           basis,
-          Math.max(MINIMUM_SCALE_FACTOR, 1 + (event.screen.xPixels - pressX - (event.screen.yPixels - pressY)) / 2 / this.gizmoSizePixels),
+          Math.max(MINIMUM_SCALE_FACTOR, 1 + (event.screen.xPixels - pressX - (event.screen.yPixels - pressY)) / 2 / this.state.gizmoSizePixels),
         )
     }
 

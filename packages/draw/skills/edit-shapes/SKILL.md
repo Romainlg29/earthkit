@@ -16,6 +16,13 @@ metadata:
   library_version: '0.0.0'
 sources:
   - 'Romainlg29/earthkit:packages/draw/src/modes/SelectMode.ts'
+  - 'Romainlg29/earthkit:packages/draw/src/modes/select/SelectState.ts'
+  - 'Romainlg29/earthkit:packages/draw/src/modes/select/SelectElementModel.ts'
+  - 'Romainlg29/earthkit:packages/draw/src/modes/select/SelectElementEditing.ts'
+  - 'Romainlg29/earthkit:packages/draw/src/modes/select/SelectArrows.ts'
+  - 'Romainlg29/earthkit:packages/draw/src/modes/select/SelectPointer.ts'
+  - 'Romainlg29/earthkit:packages/draw/src/modes/select/SelectOverlay.ts'
+  - 'Romainlg29/earthkit:packages/draw/src/modes/select/selectKeys.ts'
   - 'Romainlg29/earthkit:packages/draw/src/meshEditing.ts'
   - 'Romainlg29/earthkit:packages/draw/src/mesh.ts'
   - 'Romainlg29/earthkit:packages/draw/src/editing.ts'

@@ -13,9 +13,9 @@ import {
 } from '../../editing.js'
 import type { DrawFeature, DrawPointerEvent, LongitudeLatitude } from '../../types.js'
 import { hitTolerancePixels } from '../DrawMode.js'
-import { SelectState } from './SelectState.js'
 import { groundReachDegrees } from './selectHelpers.js'
 import type { GroundReach } from './selectShared.js'
+import type { SelectState } from './SelectState.js'
 
 /** A vertex or midpoint handle: where it is in the feature's coordinates, and its position. */
 type HandlePlace = { path: VertexPath; position: readonly number[] }
@@ -25,12 +25,15 @@ type HandlePlace = { path: VertexPath; position: readonly number[] }
  *
  * @internal
  */
-export abstract class SelectHitTesting extends SelectState {
+export class SelectHitTesting {
+  /** Acts on the select mode's state, through it on the other collaborators. */
+  constructor(protected readonly state: SelectState) {}
+
   /** What a hit test needs of a pointer event: the same object for the same event in the same view. */
-  protected hitInput(event: DrawPointerEvent): HitTestInput {
-    const context = this.context!
+  hitInput(event: DrawPointerEvent): HitTestInput {
+    const context = this.state.context!
     const view = context.viewVersion?.()
-    const cached = this.hitInputCache
+    const cached = this.state.hitInputCache
 
     if (cached?.event === event && cached.view === view) return cached.input
 
@@ -52,18 +55,18 @@ export abstract class SelectHitTesting extends SelectState {
     }
 
     // Without a view version a camera move cannot be told: nothing kept.
-    this.hitInputCache = view === undefined ? null : { event, view, input }
+    this.state.hitInputCache = view === undefined ? null : { event, view, input }
 
     return input
   }
 
   /** A line's or polygon's vertices and edges' middles, kept per feature version. */
-  protected vertexHandlesOf(feature: DrawFeature): { vertices: readonly FeatureVertex[]; midpoints: readonly FeatureMidpoint[] } {
-    let handles = this.vertexHandlesCache.get(feature)
+  vertexHandlesOf(feature: DrawFeature): { vertices: readonly FeatureVertex[]; midpoints: readonly FeatureMidpoint[] } {
+    let handles = this.state.vertexHandlesCache.get(feature)
 
     if (handles === undefined) {
       handles = { vertices: featureVertices(feature), midpoints: featureMidpoints(feature) }
-      this.vertexHandlesCache.set(feature, handles)
+      this.state.vertexHandlesCache.set(feature, handles)
     }
 
     return handles
@@ -73,8 +76,8 @@ export abstract class SelectHitTesting extends SelectState {
    * The feature a tap selects: the nearest point or line within reach, else a polygon: one containing the tap before
    * one whose outline is only near it, and the last drawn (on top) among equals.
    */
-  protected featureAt(event: DrawPointerEvent): DrawFeature | null {
-    const context = this.context
+  featureAt(event: DrawPointerEvent): DrawFeature | null {
+    const context = this.state.context
 
     if (context === null) return null
 
@@ -92,10 +95,10 @@ export abstract class SelectHitTesting extends SelectState {
   }
 
   /** The best feature under a tap, among those whose box is within `reach` (all of them without one). */
-  protected nearestFeature(input: HitTestInput, reach: GroundReach | null): DrawFeature | null {
+  nearestFeature(input: HitTestInput, reach: GroundReach | null): DrawFeature | null {
     let best: { feature: DrawFeature; rank: number; distance: number } | null = null
 
-    for (const feature of this.context!.store.values()) {
+    for (const feature of this.state.context!.store.values()) {
       if (reach !== null && outOfReach(feature, input, reach)) continue
 
       const distance = hitFeature(feature, input)
@@ -111,14 +114,14 @@ export abstract class SelectHitTesting extends SelectState {
   }
 
   /** The selected feature under a press (as dragged so far), or null. */
-  protected selectedFeatureAt(event: DrawPointerEvent): DrawFeature | null {
-    const context = this.context
+  selectedFeatureAt(event: DrawPointerEvent): DrawFeature | null {
+    const context = this.state.context
 
     if (context === null) return null
 
     const input = this.hitInput(event)
 
-    for (const id of this.selection) {
+    for (const id of this.state.selection) {
       const feature = context.store.get(id)
 
       if (feature !== undefined && hitFeature(feature, input) !== null) return feature
@@ -128,10 +131,10 @@ export abstract class SelectHitTesting extends SelectState {
   }
 
   /** The vertex or midpoint handle of a selected feature under a press, nearest first. */
-  protected handleAt(
+  handleAt(
     event: DrawPointerEvent,
   ): { kind: 'vertex' | 'midpoint'; featureId: string; path: VertexPath; position: LongitudeLatitude; heightMeters: number | null } | null {
-    const context = this.context
+    const context = this.state.context
 
     if (context === null) return null
 
@@ -160,10 +163,10 @@ export abstract class SelectHitTesting extends SelectState {
       }
     }
 
-    for (const id of this.selection) {
+    for (const id of this.state.selection) {
       const feature = context.store.get(id)
 
-      if (feature === undefined || !this.showsVertexHandles(feature)) continue
+      if (feature === undefined || !this.state.mode.showsVertexHandles(feature)) continue
 
       const { vertices, midpoints } = this.vertexHandlesOf(feature)
 
@@ -181,8 +184,8 @@ export abstract class SelectHitTesting extends SelectState {
    * The position at `heightMeters` whose projection is at screen pixels `targetX`, `targetY`, found by Newton steps on
    * the screen from `start`. Null when it is hidden or cannot be found (the pointer over the horizon).
    */
-  protected positionUnderPointer(targetX: number, targetY: number, heightMeters: number, start: LongitudeLatitude): LongitudeLatitude | null {
-    const context = this.context
+  positionUnderPointer(targetX: number, targetY: number, heightMeters: number, start: LongitudeLatitude): LongitudeLatitude | null {
+    const context = this.state.context
 
     if (context === null) return null
 

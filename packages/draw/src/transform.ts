@@ -1,2 +1,20 @@
-export * from './featureTransforms.js'
-export * from './transformAxes.js'
+export {
+  altitudeRangeOf,
+  baseAltitudeOf,
+  extrudeFeature,
+  featureCenter,
+  featureRotationDegrees,
+  liftFeature,
+  meshTopOf,
+  moveMeshTop,
+  placeOnTerrain,
+  rotateFeature,
+  scaleFeature,
+  stretchFeature,
+  type StretchAbout,
+  type TransformAxis,
+  type TransformFrame,
+  transformFrame,
+  type TransformSideHandle,
+} from './featureTransforms.js'
+export { type AxisRotation, type AxisScale, featureAxes, offsetFeature, rotateFeatureAroundAxis, scaleFeatureAlongAxis, WORLD_AXES } from './transformAxes.js'

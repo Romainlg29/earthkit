@@ -5,7 +5,6 @@ import type { OverlayContent } from '../../render/LiveOverlay.js'
 import { isSolidFeature } from '../../render/SolidFeatures.js'
 import type { DrawFeature, DrawStyle, DrawStyleState } from '../../types.js'
 import { NO_FEATURE_IDS } from '../DrawMode.js'
-import { SelectKeyboardTransform } from './SelectKeyboardTransform.js'
 import { elementFits, sameElement } from './selectHelpers.js'
 import {
   ACTIVE_COLOR,
@@ -18,6 +17,7 @@ import {
   type PickedElement,
   type SelectDrag,
 } from './selectShared.js'
+import type { SelectState } from './SelectState.js'
 
 /** The style state of selected features. */
 const SELECTED_STATE: DrawStyleState = Object.freeze({ selected: true, drawing: false })
@@ -71,24 +71,27 @@ class ElementsDrawing {
  *
  * @internal
  */
-export abstract class SelectOverlay extends SelectKeyboardTransform {
-  override liveFeatureIds(): readonly string[] {
-    const context = this.context
+export class SelectOverlay {
+  /** Acts on the select mode's state, through it on the other collaborators. */
+  constructor(protected readonly state: SelectState) {}
+
+  liveFeatureIds(): readonly string[] {
+    const context = this.state.context
 
     if (context === null) return NO_FEATURE_IDS
 
     // Draped features show live while selected; a solid only while it changes (then as a preview solid).
-    const live = this.selectedFeatureIds().filter(id => {
+    const live = this.state.mode.selectedFeatureIds().filter(id => {
       const feature = context.store.get(id)
 
-      return feature !== undefined && (!isSolidFeature(feature) || this.editedFeature(id) !== null)
+      return feature !== undefined && (!isSolidFeature(feature) || this.state.elements.editedFeature(id) !== null)
     })
 
     return live.length === 0 ? NO_FEATURE_IDS : live
   }
 
-  override overlay(content: OverlayContent): void {
-    const context = this.context
+  overlay(content: OverlayContent): void {
+    const context = this.state.context
 
     if (context === null) return
 
@@ -96,7 +99,7 @@ export abstract class SelectOverlay extends SelectKeyboardTransform {
 
     const live = new Set(this.liveFeatureIds())
 
-    for (const id of this.selectedFeatureIds()) {
+    for (const id of this.state.mode.selectedFeatureIds()) {
       const stored = context.store.get(id)
 
       if (stored !== undefined) this.selectedOverlay(id, stored, live.has(id), content)
@@ -104,19 +107,19 @@ export abstract class SelectOverlay extends SelectKeyboardTransform {
   }
 
   /** The camera moved (a wheel zoom) during a keyboard transform: the feature follows the pointer on the new view. */
-  protected refreshKeyboardView(view: number | undefined): void {
-    const transform = this.keyboardTransform
+  refreshKeyboardView(view: number | undefined): void {
+    const transform = this.state.keyboardTransform
 
     if (transform !== null && view !== undefined && view !== transform.view) {
-      this.keyboardTransform = { ...transform, view, feature: this.keyboardFeature(transform) ?? transform.feature }
+      this.state.keyboardTransform = { ...transform, view, feature: this.state.keyboard.keyboardFeature(transform) ?? transform.feature }
     }
   }
 
   /** One selected feature's overlay: the feature or its outline, then the transform, gizmo or handles over it. */
-  protected selectedOverlay(id: string, stored: DrawFeature, isLive: boolean, content: OverlayContent): void {
+  selectedOverlay(id: string, stored: DrawFeature, isLive: boolean, content: OverlayContent): void {
     const drag = this.shownDrag(id)
-    const feature = this.editedFeature(id) ?? stored
-    const style = this.context!.style(feature, SELECTED_STATE)
+    const feature = this.state.elements.editedFeature(id) ?? stored
+    const style = this.state.context!.style(feature, SELECTED_STATE)
 
     if (isLive) content.features.push({ feature, style })
     else this.outlineOverlay(feature, content, style.vertexOutlineColor)
@@ -124,40 +127,40 @@ export abstract class SelectOverlay extends SelectKeyboardTransform {
     // Moving whole: the handles wait for the release.
     if (drag?.kind === 'feature') return
 
-    if (this.keyboardTransform?.base.id === id) {
-      this.keyboardOverlay(this.keyboardTransform, content)
+    if (this.state.keyboardTransform?.base.id === id) {
+      this.keyboardOverlay(this.state.keyboardTransform, content)
 
       return
     }
 
-    const active = drag?.kind === 'transform' ? drag.handle : this.hoveredHandle
+    const active = drag?.kind === 'transform' ? drag.handle : this.state.hoveredHandle
 
-    if (this.showsGizmo(feature)) {
-      this.gizmoOverlay(this.gizmoBasis(feature), content, active)
+    if (this.state.mode.showsGizmo(feature)) {
+      this.state.gizmoParts.gizmoOverlay(this.state.gizmo.gizmoBasis(feature), content, active)
 
       return
     }
 
-    if (this.editsElements(feature) && !this.showsVertexHandles(feature)) {
+    if (this.state.mode.editsElements(feature) && !this.state.mode.showsVertexHandles(feature)) {
       this.elementsOverlay(feature, content, style, drag?.kind === 'element' ? drag : null)
-    } else if (this.showsVertexHandles(feature)) this.vertexHandlesOverlay(feature, content, style, drag)
+    } else if (this.state.mode.showsVertexHandles(feature)) this.vertexHandlesOverlay(feature, content, style, drag)
 
     // The picked elements' move gizmo, over them.
-    this.gizmoOverlay(this.elementGizmoBasis(feature), content, active)
+    this.state.gizmoParts.gizmoOverlay(this.state.gizmo.elementGizmoBasis(feature), content, active)
   }
 
   /** The drag of a feature that shows in the overlay: one that has begun, or a vertex drag. */
-  protected shownDrag(id: string): SelectDrag | null {
-    return this.drag?.feature.id === id && (this.dragging || this.drag.kind === 'vertex') ? this.drag : null
+  shownDrag(id: string): SelectDrag | null {
+    return this.state.drag?.feature.id === id && (this.state.dragging || this.state.drag.kind === 'vertex') ? this.state.drag : null
   }
 
   /** What shows of a feature that is not drawn live: its rings or a mesh's sharp edges, over the map. */
-  protected outlineOverlay(feature: DrawFeature, content: OverlayContent, color: string): void {
-    if (this.editsElements(feature)) {
+  outlineOverlay(feature: DrawFeature, content: OverlayContent, color: string): void {
+    if (this.state.mode.editsElements(feature)) {
       // In edit mode, `elementsOverlay` draws a mesh's edges.
       if (feature.geometry.type !== 'MultiPolygon') this.ringsOverlay(feature, content, color)
     } else if (isMeshGeometry(feature.geometry)) {
-      const { vertices, edges } = this.outlineOf(feature)
+      const { vertices, edges } = this.state.elements.outlineOf(feature)
 
       for (const [first, second] of edges) {
         const from = vertices[first]!
@@ -178,7 +181,7 @@ export abstract class SelectOverlay extends SelectKeyboardTransform {
   }
 
   /** The faint handles at the midpoints of a line's or polygon's edges. */
-  protected midpointHandles(midpoints: readonly FeatureMidpoint[], content: OverlayContent, style: DrawStyle): void {
+  midpointHandles(midpoints: readonly FeatureMidpoint[], content: OverlayContent, style: DrawStyle): void {
     for (const midpoint of midpoints) {
       content.handles.push({
         position: [midpoint.position[0], midpoint.position[1]],
@@ -193,8 +196,8 @@ export abstract class SelectOverlay extends SelectKeyboardTransform {
   }
 
   /** A line's or polygon's vertex and midpoint handles in edit mode, the picked vertices (or the dragged one) highlighted. */
-  protected vertexHandlesOverlay(feature: DrawFeature, content: OverlayContent, style: DrawStyle, drag: SelectDrag | null): void {
-    const { vertices, midpoints } = this.vertexHandlesOf(feature)
+  vertexHandlesOverlay(feature: DrawFeature, content: OverlayContent, style: DrawStyle, drag: SelectDrag | null): void {
+    const { vertices, midpoints } = this.state.hitTesting.vertexHandlesOf(feature)
 
     this.midpointHandles(midpoints, content, style)
 
@@ -218,14 +221,14 @@ export abstract class SelectOverlay extends SelectKeyboardTransform {
   }
 
   /** The indices of the picked vertices of a feature version. */
-  protected pickedVertexIndices(feature: DrawFeature): number[] {
-    if (this.picked?.feature.id !== feature.id) return []
+  pickedVertexIndices(feature: DrawFeature): number[] {
+    if (this.state.picked?.feature.id !== feature.id) return []
 
-    return this.picked.elements.flatMap(each => (each.kind === 'vertex' ? [each.index] : []))
+    return this.state.picked.elements.flatMap(each => (each.kind === 'vertex' ? [each.index] : []))
   }
 
   /** While a keyboard transform runs: the axis it is locked to, as a long line through the center. */
-  protected keyboardOverlay(transform: KeyboardTransform, content: OverlayContent): void {
+  keyboardOverlay(transform: KeyboardTransform, content: OverlayContent): void {
     if (transform.axis === null) return
 
     const { basis } = transform
@@ -248,7 +251,7 @@ export abstract class SelectOverlay extends SelectKeyboardTransform {
   }
 
   /** A line's or flat polygon's rings over the map, where they are drawn (positions without an altitude at the lowest, as `isSolidFeature` says). */
-  protected ringsOverlay(feature: DrawFeature, content: OverlayContent, color: string): void {
+  ringsOverlay(feature: DrawFeature, content: OverlayContent, color: string): void {
     const lowest = lowestAltitude(feature.geometry)
 
     for (const ring of storedLines(feature.geometry)) {
@@ -259,12 +262,12 @@ export abstract class SelectOverlay extends SelectKeyboardTransform {
   }
 
   /** Edit mode over the map: a mesh's edges, the elements to pick, what is hovered and picked, and the picked face's arrow. */
-  protected elementsOverlay(feature: DrawFeature, content: OverlayContent, style: DrawStyle, drag: Extract<SelectDrag, { kind: 'element' }> | null): void {
-    const elements = this.elementsOf(feature)
+  elementsOverlay(feature: DrawFeature, content: OverlayContent, style: DrawStyle, drag: Extract<SelectDrag, { kind: 'element' }> | null): void {
+    const elements = this.state.elements.elementsOf(feature)
 
     if (elements === null) return
 
-    const { visible, visibleEdges } = this.screensOf(feature, elements)
+    const { visible, visibleEdges } = this.state.elements.screensOf(feature, elements)
     const drawing = new ElementsDrawing(content, elements, index => this.elementHeight(elements, index))
 
     if (elements.mesh !== null) {
@@ -275,31 +278,31 @@ export abstract class SelectOverlay extends SelectKeyboardTransform {
 
     // Dragging an element not picked shows it picked alone; a picked one moves them all.
     const picked = this.shownPicked(feature, elements, drag?.element ?? null)
-    const hovered = drag === null ? fittingElement(elements, this.hoveredElement) : null
+    const hovered = drag === null ? fittingElement(elements, this.state.hoveredElement) : null
 
-    if (this.element === 'vertex') this.vertexElementHandles(drawing, style, visible, { picked, hovered })
+    if (this.state.element === 'vertex') this.vertexElementHandles(drawing, style, visible, { picked, hovered })
 
     this.highlightElements(feature, drawing, hovered, picked)
     this.arrowOverlay(feature, content, drag?.element === null)
   }
 
   /** The height of an element's vertex: its altitude, else the ground. */
-  protected elementHeight(elements: FeatureElements, index: number): number {
+  elementHeight(elements: FeatureElements, index: number): number {
     const position = elements.positions[index]!
 
-    return elements.heights[index] ?? this.context!.heights.heightAt(position[0]!, position[1]!, this.groundFallbackMeters)
+    return elements.heights[index] ?? this.state.context!.heights.heightAt(position[0]!, position[1]!, this.state.groundFallbackMeters)
   }
 
   /** The picked elements of the feature to show: those that still fit it (it may have changed since), the dragged one alone if not picked. */
-  protected shownPicked(feature: DrawFeature, elements: FeatureElements, dragged: PickedElement | null): PickedElement[] {
-    const stored = this.picked?.feature.id === feature.id ? this.picked.elements : []
+  shownPicked(feature: DrawFeature, elements: FeatureElements, dragged: PickedElement | null): PickedElement[] {
+    const stored = this.state.picked?.feature.id === feature.id ? this.state.picked.elements : []
     const shown = dragged !== null && !stored.some(each => sameElement(each, dragged)) ? [dragged] : stored
 
     return shown.filter(each => elementFits(elements, each))
   }
 
   /** The vertex handles of the elements seen, the picked and hovered ones highlighted. */
-  protected vertexElementHandles(drawing: ElementsDrawing, style: DrawStyle, visible: Uint8Array, state: ElementsState): void {
+  vertexElementHandles(drawing: ElementsDrawing, style: DrawStyle, visible: Uint8Array, state: ElementsState): void {
     const { picked, hovered } = state
     const pickedVertices = new Set(picked.flatMap(each => (each.kind === 'vertex' ? [each.index] : [])))
 
@@ -321,14 +324,14 @@ export abstract class SelectOverlay extends SelectKeyboardTransform {
   }
 
   /** The hovered element (faint) and the picked ones (full) in the active color; a picked face filled. */
-  protected highlightElements(feature: DrawFeature, drawing: ElementsDrawing, hovered: PickedElement | null, picked: readonly PickedElement[]): void {
+  highlightElements(feature: DrawFeature, drawing: ElementsDrawing, hovered: PickedElement | null, picked: readonly PickedElement[]): void {
     this.highlightElement(feature, drawing, hovered, 0.6)
 
     for (const element of picked) this.highlightElement(feature, drawing, element, 1)
   }
 
   /** One edge or face in the active color at `opacity` (a vertex has its handle instead). */
-  protected highlightElement(feature: DrawFeature, drawing: ElementsDrawing, element: PickedElement | null, opacity: number): void {
+  highlightElement(feature: DrawFeature, drawing: ElementsDrawing, element: PickedElement | null, opacity: number): void {
     if (element === null || element.kind === 'vertex') return
 
     if (element.kind === 'edge') {
@@ -345,17 +348,17 @@ export abstract class SelectOverlay extends SelectKeyboardTransform {
 
     // The picked face filled, a triangle at a time (it may be concave).
     if (opacity === 1) {
-      for (const triangle of this.trianglesOf(feature, drawing.elements, element.index)) drawing.polygon(triangle, ACTIVE_COLOR, 0.3)
+      for (const triangle of this.state.elements.trianglesOf(feature, drawing.elements, element.index)) drawing.polygon(triangle, ACTIVE_COLOR, 0.3)
     }
   }
 
   /** The picked face's push and pull arrow: a knob up the screen, or a line with an arrowhead. */
-  protected arrowOverlay(feature: DrawFeature, content: OverlayContent, grabbing: boolean): void {
-    const arrow = this.arrowOf(feature)
+  arrowOverlay(feature: DrawFeature, content: OverlayContent, grabbing: boolean): void {
+    const arrow = this.state.arrows.arrowOf(feature)
 
     if (arrow === null) return
 
-    const color = this.hoveredArrow || grabbing ? ACTIVE_COLOR : AXIS_COLORS[2]
+    const color = this.state.hoveredArrow || grabbing ? ACTIVE_COLOR : AXIS_COLORS[2]
     const center = arrow.frame.toGeographic(0, 0, 0)
 
     if (arrow.knob) {
@@ -366,7 +369,7 @@ export abstract class SelectOverlay extends SelectKeyboardTransform {
         color,
         outlineColor: color,
         outlineWidthPixels: 0,
-        offsetYPixels: -this.gizmoSizePixels * 0.85,
+        offsetYPixels: -this.state.gizmoSizePixels * 0.85,
         stemWidthPixels: ARROW_WIDTH_PIXELS,
       })
 

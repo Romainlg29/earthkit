@@ -848,7 +848,8 @@ describe('the gizmo of the select mode', () => {
     let view = 1
 
     setup.context.viewVersion = () => view
-    const basisOf = () => (mode as unknown as { gizmoBasis(feature: DrawFeature): unknown }).gizmoBasis(setup.store.get('box')!)
+    const basisOf = () =>
+      (mode as unknown as { state: { gizmo: { gizmoBasis(feature: DrawFeature): unknown } } }).state.gizmo.gizmoBasis(setup.store.get('box')!)
     const first = basisOf()
 
     expect(first).not.toBeNull()
@@ -858,9 +859,9 @@ describe('the gizmo of the select mode', () => {
     const arrow = handleOnScreen(mode, 'move-x')
 
     mode.hover(screenEvent(arrow.x, arrow.y))
-    expect((mode as unknown as { hoveredHandle: string | null }).hoveredHandle).toBe('move-x')
+    expect((mode as unknown as { state: { hoveredHandle: string | null } }).state.hoveredHandle).toBe('move-x')
     mode.setSelection([])
-    expect((mode as unknown as { hoveredHandle: string | null }).hoveredHandle).toBeNull()
+    expect((mode as unknown as { state: { hoveredHandle: string | null } }).state.hoveredHandle).toBeNull()
   })
 
   it('raises with a knob up the screen when seen from straight above', () => {
@@ -1042,7 +1043,7 @@ describe('right-click cancel in a Draw', () => {
       onSecondaryRelease(event: unknown): void
       onContextMenu(event: unknown): void
     }
-    const draw = new Draw({ keyboard: true }) as unknown as Handlers
+    const draw = (new Draw({ keyboard: true }) as unknown as { input: Handlers }).input
     const event = (button = 2) => ({ button, stopPropagation: vi.fn(), preventDefault: vi.fn() })
     const swallow = () => {
       draw.swallowContextMenu = true

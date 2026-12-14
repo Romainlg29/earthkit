@@ -1,7 +1,6 @@
 import type { LocalPoint } from '../../localFrame.js'
 import type { OverlayContent, OverlayHandle } from '../../render/LiveOverlay.js'
 import type { LongitudeLatitude } from '../../types.js'
-import { SelectGizmoBasis } from './SelectGizmoBasis.js'
 import {
   ACTIVE_COLOR,
   ARROW_START,
@@ -15,6 +14,7 @@ import {
   type GizmoPart,
   type Screen,
 } from './selectShared.js'
+import type { SelectState } from './SelectState.js'
 
 const RING_COLOR = '#ffffff'
 
@@ -117,56 +117,59 @@ const clearanceFromAxes = (basis: GizmoBasis, screen: Screen): number => {
  *
  * @internal
  */
-export abstract class SelectGizmoParts extends SelectGizmoBasis {
-  /** The pieces of a gizmo for the current camera and tool (kept per gizmo and tool). */
-  protected gizmoParts(basis: GizmoBasis): GizmoPart[] {
-    const cached = this.partsCache.get(basis)
+export class SelectGizmoParts {
+  /** Acts on the select mode's state, through it on the other collaborators. */
+  constructor(protected readonly state: SelectState) {}
 
-    if (cached !== undefined && cached.tool === this.toolOf(basis)) return cached.parts
+  /** The pieces of a gizmo for the current camera and tool (kept per gizmo and tool). */
+  gizmoParts(basis: GizmoBasis): GizmoPart[] {
+    const cached = this.state.partsCache.get(basis)
+
+    if (cached !== undefined && cached.tool === this.state.gizmo.toolOf(basis)) return cached.parts
 
     const parts = this.buildGizmoParts(basis)
 
-    this.partsCache.set(basis, { tool: this.toolOf(basis), parts })
+    this.state.partsCache.set(basis, { tool: this.state.gizmo.toolOf(basis), parts })
 
     return parts
   }
 
   /** The screen pixels of a part's points, projected once per gizmo. */
-  protected partScreens(basis: GizmoBasis, part: GizmoPart): Array<Screen | null> {
-    part.screens ??= part.local.map(local => this.gizmoScreen(basis, local))
+  partScreens(basis: GizmoBasis, part: GizmoPart): Array<Screen | null> {
+    part.screens ??= part.local.map(local => this.state.gizmo.gizmoScreen(basis, local))
 
     return part.screens
   }
 
-  protected buildGizmoParts(basis: GizmoBasis): GizmoPart[] {
+  buildGizmoParts(basis: GizmoBasis): GizmoPart[] {
     const parts: GizmoPart[] = []
-    const tool = this.toolOf(basis)
-    const moves = this.move && (tool === 'all' || tool === 'move')
-    const rotates = this.rotate && (tool === 'all' || tool === 'rotate')
-    const scales = this.scale && (tool === 'all' || tool === 'scale')
+    const tool = this.state.gizmo.toolOf(basis)
+    const moves = this.state.move && (tool === 'all' || tool === 'move')
+    const rotates = this.state.rotate && (tool === 'all' || tool === 'rotate')
+    const scales = this.state.scale && (tool === 'all' || tool === 'scale')
 
     if (rotates) this.rotationParts(basis, parts)
 
-    for (const index of [0, 1, 2] as const) this.axisParts(basis, index, parts, { moves, scales: scales && this.axisShows(basis, index), tool })
+    for (const index of [0, 1, 2] as const) this.axisParts(basis, index, parts, { moves, scales: scales && this.state.gizmo.axisShows(basis, index), tool })
 
     if (moves) this.planeParts(basis, parts)
 
     if (moves) parts.push({ handle: 'move-free', kind: 'ring', local: [[0, 0, 0]], color: RING_COLOR, sizePixels: CENTER_RING_PIXELS, grab: [0, 0, 0] })
     else if (scales && tool === 'scale') parts.push(centerScaleRing(CENTER_RING_PIXELS, true))
 
-    if (scales) parts.push(centerScaleRing(OUTER_RING_RADIUS * this.gizmoSizePixels, false))
+    if (scales) parts.push(centerScaleRing(OUTER_RING_RADIUS * this.state.gizmoSizePixels, false))
 
     return parts
   }
 
   /** Around z a full circle; around x and y the half above the plane of x and y, so they stand out of the ground. */
-  protected rotationParts(basis: GizmoBasis, parts: GizmoPart[]): void {
+  rotationParts(basis: GizmoBasis, parts: GizmoPart[]): void {
     for (const index of [2, 0, 1] as const) {
       const pair = ARC_PAIRS[index]
       const one = basis.axisScreen[pair[0]]!
       const two = basis.axisScreen[pair[1]]!
 
-      if (Math.abs(one.x * two.y - one.y * two.x) < EDGE_ON_SHARE * this.gizmoSizePixels * this.gizmoSizePixels) continue
+      if (Math.abs(one.x * two.y - one.y * two.x) < EDGE_ON_SHARE * this.state.gizmoSizePixels * this.state.gizmoSizePixels) continue
 
       const full = index === 2
       const samples = full ? FULL_ARC_SAMPLES : HALF_ARC_SAMPLES
@@ -185,18 +188,18 @@ export abstract class SelectGizmoParts extends SelectGizmoBasis {
   }
 
   /** The move arrow (or the knob of an up axis seen from above) and the scale piece of one axis. */
-  protected axisParts(basis: GizmoBasis, index: 0 | 1 | 2, parts: GizmoPart[], flags: AxisFlags): void {
+  axisParts(basis: GizmoBasis, index: 0 | 1 | 2, parts: GizmoPart[], flags: AxisFlags): void {
     const { moves, scales, tool } = flags
     const name = AXIS_NAMES[index]
     const color = AXIS_COLORS[index]
 
     if (basis.hiddenAxes?.includes(index) === true) {
       // Left to the push and pull arrow.
-    } else if (moves && this.axisShows(basis, index)) {
+    } else if (moves && this.state.gizmo.axisShows(basis, index)) {
       const line = { handle: `move-${name}` as GizmoHandle, kind: 'line' as const, color, sizePixels: ARROW_WIDTH_PIXELS, arrowhead: true }
 
       parts.push({ ...line, local: [alongAxis(basis, index, ARROW_START), alongAxis(basis, index, 1)], grab: alongAxis(basis, index, 0.6) })
-    } else if (moves && this.isVertical(basis.axes[index]!)) {
+    } else if (moves && this.state.gizmo.isVertical(basis.axes[index]!)) {
       // Up seen from above: a knob on a stem up the screen.
       parts.push({ handle: `move-${name}`, kind: 'knob', local: [[0, 0, 0]], color, sizePixels: 6, grab: [0, 0, 0] })
     }
@@ -227,8 +230,8 @@ export abstract class SelectGizmoParts extends SelectGizmoBasis {
   }
 
   /** The three squares between pairs of axes that move along a plane, those seen edge on left out. */
-  protected planeParts(basis: GizmoBasis, parts: GizmoPart[]): void {
-    const full = (PLANE_FAR - PLANE_NEAR) * this.gizmoSizePixels
+  planeParts(basis: GizmoBasis, parts: GizmoPart[]): void {
+    const full = (PLANE_FAR - PLANE_NEAR) * this.state.gizmoSizePixels
     const middle = (PLANE_NEAR + PLANE_FAR) / 2
 
     for (const pair of PLANE_PAIRS) {
@@ -256,25 +259,25 @@ export abstract class SelectGizmoParts extends SelectGizmoBasis {
   }
 
   /** Where a part is grabbed on the screen (`gizmoHandles`). */
-  protected grabScreen(basis: GizmoBasis, part: GizmoPart): Screen | null {
+  grabScreen(basis: GizmoBasis, part: GizmoPart): Screen | null {
     const center = basis.centerScreen
 
     if (part.kind === 'ring') {
       return part.fromCenter === true || part.handle === 'move-free' ? { x: center.x, y: center.y } : { x: center.x + part.sizePixels, y: center.y }
     }
 
-    if (part.kind === 'knob') return { x: center.x, y: center.y - this.gizmoSizePixels * 0.85 }
+    if (part.kind === 'knob') return { x: center.x, y: center.y - this.state.gizmoSizePixels * 0.85 }
 
-    return part.handle.startsWith('rotate-') ? this.clearestArcPoint(basis, part) : this.gizmoScreen(basis, part.grab)
+    return part.handle.startsWith('rotate-') ? this.clearestArcPoint(basis, part) : this.state.gizmo.gizmoScreen(basis, part.grab)
   }
 
   /** An arc's point farthest from the arrows' lines on the screen, clear of them. */
-  protected clearestArcPoint(basis: GizmoBasis, part: GizmoPart): Screen | null {
+  clearestArcPoint(basis: GizmoBasis, part: GizmoPart): Screen | null {
     let best: Screen | null = null
     let bestClearance = -1
 
     for (const local of part.local) {
-      const screen = this.gizmoScreen(basis, local)
+      const screen = this.state.gizmo.gizmoScreen(basis, local)
 
       if (screen === null) continue
 
@@ -295,13 +298,13 @@ export abstract class SelectGizmoParts extends SelectGizmoBasis {
    * Empty without a selected line, polygon or mesh showing its gizmo.
    */
   gizmoHandles(): GizmoHandleOnScreen[] {
-    const context = this.context
+    const context = this.state.context
 
     if (context === null) return []
 
-    for (const id of this.selection) {
+    for (const id of this.state.selection) {
       const feature = context.store.get(id)
-      const basis = feature === undefined ? null : this.gizmoFor(feature)
+      const basis = feature === undefined ? null : this.state.gizmo.gizmoFor(feature)
 
       if (basis === null) continue
 
@@ -320,7 +323,7 @@ export abstract class SelectGizmoParts extends SelectGizmoBasis {
   }
 
   /** Adds a gizmo of a selected feature (as changed so far) to the overlay, `active` highlighted. */
-  protected gizmoOverlay(basis: GizmoBasis | null, content: OverlayContent, active: GizmoHandle | null): void {
+  gizmoOverlay(basis: GizmoBasis | null, content: OverlayContent, active: GizmoHandle | null): void {
     if (basis === null) return
 
     const geographic = (local: LocalPoint) => basis.frame.toGeographic(local[0], local[1], local[2])
@@ -355,7 +358,7 @@ export abstract class SelectGizmoParts extends SelectGizmoBasis {
   }
 
   /** The overlay handle of a dot, knob or ring part. */
-  protected centerHandle(basis: GizmoBasis, part: GizmoPart, look: { color: string; active: GizmoHandle | null }, dotPoint: LocalPoint): OverlayHandle {
+  centerHandle(basis: GizmoBasis, part: GizmoPart, look: { color: string; active: GizmoHandle | null }, dotPoint: LocalPoint): OverlayHandle {
     const { color, active } = look
     const centerPosition: LongitudeLatitude = [basis.center[0], basis.center[1]]
 
@@ -379,7 +382,7 @@ export abstract class SelectGizmoParts extends SelectGizmoBasis {
         color,
         outlineColor: color,
         outlineWidthPixels: 0,
-        offsetYPixels: -this.gizmoSizePixels * 0.85,
+        offsetYPixels: -this.state.gizmoSizePixels * 0.85,
         stemWidthPixels: ARROW_WIDTH_PIXELS,
       }
     }

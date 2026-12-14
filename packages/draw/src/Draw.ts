@@ -3,9 +3,12 @@ import { PLUGIN_API_VERSION, type PluginContext, type StatefulPlugin } from '@ea
 import { shallowEqual, type Earth } from '@earthkit/globe'
 import { type GeoJsonSource } from '@earthkit/globe/vector'
 
-import type { DrawFeatureInput, DrawOptions, DrawState, DrawStateListener } from './drawTypes.js'
+import { EventDispatcher } from 'three'
+
 import { DrawInput } from './drawInput.js'
-import { INVALIDATE_PADDING_DEGREES, INVALIDATE_PADDING_FRACTION } from './drawRendering.js'
+import { DrawRendering, INVALIDATE_PADDING_DEGREES, INVALIDATE_PADDING_FRACTION } from './drawRendering.js'
+import { DrawSourceEditing } from './drawSource.js'
+import type { DrawEventMap, DrawFeatureInput, DrawOptions, DrawState, DrawStateListener } from './drawTypes.js'
 import { createFeatureId, FeatureStore, type FeatureStoreChange } from './FeatureStore.js'
 import { padBounds } from './geometry/positions.js'
 import type { DrawMode } from './modes/DrawMode.js'
@@ -45,7 +48,7 @@ const PLAIN_STATE: DrawStyleState = Object.freeze({ selected: false, drawing: fa
  * draw.subscribe(state => (finishButton.disabled = !state.canFinish))
  * ```
  */
-export class Draw extends DrawInput implements StatefulPlugin<DrawState> {
+export class Draw extends EventDispatcher<DrawEventMap> implements StatefulPlugin<DrawState> {
   readonly name: string
   readonly apiVersion = PLUGIN_API_VERSION
   readonly store = new FeatureStore()
@@ -60,12 +63,28 @@ export class Draw extends DrawInput implements StatefulPlugin<DrawState> {
   protected readonly listeners = new Set<DrawStateListener>()
   protected state: DrawState
   protected readonly modeContext: DrawModeContext
+  protected earth: Earth | null = null
+  /** The `GeoJsonSource` edited in place (`setSource`), what draws the features, and what takes the page's input. */
+  protected readonly sourceEditing: DrawSourceEditing
+  protected readonly rendering: DrawRendering
+  protected readonly input: DrawInput
   constructor({ name = 'draw', modes, mode = 'static', style, features, keyboard = false, createId = createFeatureId, source }: DrawOptions = {}) {
     super()
     this.name = name
     this.styleInput = style
     this.keyboard = keyboard
     this.makeId = createId
+    this.sourceEditing = new DrawSourceEditing(this.store, () => this.makeId())
+    this.rendering = new DrawRendering(
+      this.store,
+      this.sourceEditing,
+      () => this.mode,
+      (feature, state) => this.styleOf(feature, state),
+    )
+    this.input = new DrawInput(
+      () => this.mode,
+      () => this.earth,
+    )
     for (const each of modes ?? [
       new StaticMode(),
       new SelectMode(),
@@ -122,7 +141,7 @@ export class Draw extends DrawInput implements StatefulPlugin<DrawState> {
 
     const previous = this.mode
 
-    if (this.earth !== null) this.exitMode()
+    if (this.earth !== null) this.input.exitMode()
 
     this.mode = next
     if (this.earth !== null) next.enter(this.modeContext)
@@ -300,41 +319,41 @@ export class Draw extends DrawInput implements StatefulPlugin<DrawState> {
    * not a URL; call `setSource` again after changing it elsewhere (the selection drops only when the source changes).
    */
   setSource(source: GeoJsonSource | null): void {
-    if (source === null && this.source === null) return
+    if (source === null && this.sourceEditing.source === null) return
 
-    if (source === null) this.sourceKeys.clear()
+    if (source === null) this.sourceEditing.sourceKeys.clear()
 
-    const features = source === null ? [] : this.featuresOfSource(source)
+    const features = source === null ? [] : this.sourceEditing.featuresOfSource(source)
 
-    if (source !== this.source) {
-      this.source?.setHiddenFeatureIds([])
+    if (source !== this.sourceEditing.source) {
+      this.sourceEditing.source?.setHiddenFeatureIds([])
       // Another data set: what was selected there must not select a feature of the same id here.
       for (const mode of this.modes.values()) mode.setSelection([])
     }
 
-    this.source = source
-    this.fillingFromSource = true
+    this.sourceEditing.source = source
+    this.sourceEditing.fillingFromSource = true
     try {
       // Checked once already, in `featuresOfSource`.
       this.store.replace(features, { validated: true })
     } finally {
-      this.fillingFromSource = false
+      this.sourceEditing.fillingFromSource = false
     }
 
-    this.refreshDraped(null, true)
+    this.rendering.refreshDraped(null, true)
     this.dispatchChange()
   }
 
   /** The GeoJSON source edited in place (`setSource`), or null. */
   getSource(): GeoJsonSource | null {
-    return this.source
+    return this.sourceEditing.source
   }
 
   /** Changes how features look, and redraws them. */
   setStyle(style: DrawStyleInput | undefined): void {
     this.styleInput = style
-    this.refreshDraped(null, true)
-    this.overlayDirty = true
+    this.rendering.refreshDraped(null, true)
+    this.rendering.overlayDirty = true
     this.earth?.requestFrame()
   }
 
@@ -349,97 +368,56 @@ export class Draw extends DrawInput implements StatefulPlugin<DrawState> {
     this.earth = earth
     const overlay = new LiveOverlay(earth)
 
-    this.overlay = overlay
+    this.rendering.overlay = overlay
     context.addObject(overlay.object)
     const solids = new SolidFeatures(earth)
 
-    this.solids = solids
+    this.rendering.solids = solids
     context.addObject(solids.object)
-    this.drapedLayer = context.registerDrapedLayer({
+    this.rendering.drapedLayer = context.registerDrapedLayer({
       id: `${this.name}:features`,
       premultipliedAlpha: true,
       bounds: () => {
-        const bounds = this.draped.bounds()
+        const bounds = this.rendering.draped.bounds()
 
         return bounds === null ? null : padBounds(bounds, INVALIDATE_PADDING_FRACTION, INVALIDATE_PADDING_DEGREES)
       },
-      draw: inputs => this.draped.draw(inputs),
+      draw: inputs => this.rendering.draped.draw(inputs),
     })
-    this.installPointerEvents(context)
-    if (this.keyboard && typeof window !== 'undefined') this.installKeyboard(context)
+    this.input.install(context, this.keyboard)
 
     context.onUpdate(frame => {
       solids.update()
-      this.updateOverlay(frame)
+      this.rendering.updateOverlay(frame)
     })
     context.onDispose(() => {
-      this.exitMode()
-      this.source?.setHiddenFeatureIds([])
-      this.applyCursor(null)
+      this.input.exitMode()
+      this.sourceEditing.source?.setHiddenFeatureIds([])
+      this.input.applyCursor(null)
       overlay.dispose()
-      this.overlay = null
+      this.rendering.overlay = null
       solids.dispose()
-      this.solids = null
-      this.drapedLayer = null
+      this.rendering.solids = null
+      this.rendering.drapedLayer = null
       this.earth = null
     })
     this.mode.enter(this.modeContext)
     this.refresh()
-    this.refreshDraped(null, true)
-  }
-
-  protected installPointerEvents(context: PluginContext): void {
-    // A press goes to the mode that took it until it ends: a mode switched to mid-press never sees it.
-    context.addPointerInteraction({
-      pointerDown: event => {
-        const taken = this.mode.pointerDown(this.fromInteraction(event))
-
-        if (taken) this.pressMode = this.mode
-
-        return taken
-      },
-      pointerMove: event => this.pressMode?.pointerMove(this.fromInteraction(event)),
-      pointerUp: event => {
-        const mode = this.pressMode
-
-        this.pressMode = null
-        mode?.pointerUp(this.fromInteraction(event))
-      },
-      pointerCancel: () => this.cancelPress(),
-    })
-    context.addEventListener('click', event => this.mode.click(this.fromEarthEvent(event)))
-    context.addEventListener('doubleclick', event => this.mode.doubleClick(this.fromEarthEvent(event)))
-    context.addEventListener('pointermove', event => {
-      if ((event.originalEvent as PointerEvent).pointerType !== 'touch' && (event.originalEvent as PointerEvent).buttons === 0) {
-        this.mode.hover(this.fromEarthEvent(event))
-      }
-    })
-  }
-
-  protected installKeyboard(context: PluginContext): void {
-    window.addEventListener('keydown', this.onKeyDown)
-    // Captured on the window, before the camera controls see a right press.
-    window.addEventListener('pointerdown', this.onSecondaryPress, true)
-    window.addEventListener('pointerup', this.onSecondaryRelease, true)
-    window.addEventListener('contextmenu', this.onContextMenu, true)
-    window.addEventListener('blur', this.onFocusLost)
-    window.addEventListener('focusout', this.onFocusOut, true)
-    context.onDispose(() => {
-      window.removeEventListener('keydown', this.onKeyDown)
-      window.removeEventListener('pointerdown', this.onSecondaryPress, true)
-      window.removeEventListener('pointerup', this.onSecondaryRelease, true)
-      window.removeEventListener('contextmenu', this.onContextMenu, true)
-      window.removeEventListener('blur', this.onFocusLost)
-      window.removeEventListener('focusout', this.onFocusOut, true)
-    })
+    this.rendering.refreshDraped(null, true)
   }
 
   uninstall(): void {
-    this.draped.dispose()
+    this.rendering.draped.dispose()
   }
 
   inspect(): unknown {
-    return { mode: this.mode.name, features: this.store.size, solids: this.solids?.size ?? 0, live: [...this.liveIds], modeState: this.mode.inspect() }
+    return {
+      mode: this.mode.name,
+      features: this.store.size,
+      solids: this.rendering.solids?.size ?? 0,
+      live: [...this.rendering.liveIds],
+      modeState: this.mode.inspect(),
+    }
   }
 
   protected createModeContext(): DrawModeContext {
@@ -450,10 +428,13 @@ export class Draw extends DrawInput implements StatefulPlugin<DrawState> {
       style: (feature, state) => this.styleOf(feature, state),
       createId: () => this.makeId(),
       project: (position, fallbackHeightMeters = 0) =>
-        this.overlay?.project(position[0], position[1], this.overlay.heights.heightAt(position[0], position[1], fallbackHeightMeters), { x: 0, y: 0 }) ?? null,
-      projectAtHeight: (position, heightMeters) => this.overlay?.project(position[0], position[1], heightMeters, { x: 0, y: 0 }) ?? null,
-      depthAtHeight: (position, heightMeters) => this.overlay?.depth(position[0], position[1], heightMeters) ?? null,
-      viewVersion: () => this.viewVersionNumber,
+        this.rendering.overlay?.project(position[0], position[1], this.rendering.overlay.heights.heightAt(position[0], position[1], fallbackHeightMeters), {
+          x: 0,
+          y: 0,
+        }) ?? null,
+      projectAtHeight: (position, heightMeters) => this.rendering.overlay?.project(position[0], position[1], heightMeters, { x: 0, y: 0 }) ?? null,
+      depthAtHeight: (position, heightMeters) => this.rendering.overlay?.depth(position[0], position[1], heightMeters) ?? null,
+      viewVersion: () => this.rendering.viewVersionNumber,
       changed: () => this.refresh(),
       create: features => {
         this.store.set(features)
@@ -466,13 +447,13 @@ export class Draw extends DrawInput implements StatefulPlugin<DrawState> {
         this.dispatchChange()
       },
       remove: ids => this.removeFeatures(ids),
-      setCursor: cursor => this.applyCursor(cursor),
+      setCursor: cursor => this.input.applyCursor(cursor),
       holdDoubleClickZoom: () => {
-        this.doubleClickZoomRelease ??= this.earth?.interactions.holdDoubleClickZoom() ?? null
+        this.input.doubleClickZoomRelease ??= this.earth?.interactions.holdDoubleClickZoom() ?? null
       },
       releaseDoubleClickZoom: () => {
-        this.doubleClickZoomRelease?.()
-        this.doubleClickZoomRelease = null
+        this.input.doubleClickZoomRelease?.()
+        this.input.doubleClickZoomRelease = null
       },
     }
 
@@ -495,7 +476,7 @@ export class Draw extends DrawInput implements StatefulPlugin<DrawState> {
   protected withIds(features: DrawFeatureInput): DrawFeature[] {
     const list = 'features' in features ? features.features : features
     // Editing a source with `promoteId`, a feature without an id is known by that property when it has it.
-    const promoteId = this.source === null ? undefined : this.sourcePromoteId
+    const promoteId = this.sourceEditing.source === null ? undefined : this.sourceEditing.sourcePromoteId
     const idOf = (feature: (typeof list)[number]): string => {
       if (feature.id !== undefined && feature.id !== null) return String(feature.id)
 
@@ -508,16 +489,16 @@ export class Draw extends DrawInput implements StatefulPlugin<DrawState> {
   }
 
   protected requireOverlay(): LiveOverlay {
-    if (this.overlay === null) throw new Error(`Draw "${this.name}": not installed. Add it with earth.addPlugin(draw) or mount <DrawProvider>.`)
+    if (this.rendering.overlay === null) throw new Error(`Draw "${this.name}": not installed. Add it with earth.addPlugin(draw) or mount <DrawProvider>.`)
 
-    return this.overlay
+    return this.rendering.overlay
   }
 
   protected onStoreChange = (change: FeatureStoreChange): void => {
-    this.writeToSource(change)
+    this.sourceEditing.writeToSource(change)
     const changed = new Set<string>([...change.added, ...change.updated, ...change.removed.map(feature => feature.id)])
 
-    this.refreshDraped(changed, false)
+    this.rendering.refreshDraped(changed, false)
     this.refresh()
   }
 
@@ -530,9 +511,9 @@ export class Draw extends DrawInput implements StatefulPlugin<DrawState> {
     // The mode may have taken features live or let them go.
     const live = this.mode.liveFeatureIds()
 
-    if (live.length !== this.liveIds.size || live.some(id => !this.liveIds.has(id))) this.refreshDraped(null, false)
+    if (live.length !== this.rendering.liveIds.size || live.some(id => !this.rendering.liveIds.has(id))) this.rendering.refreshDraped(null, false)
 
-    this.overlayDirty = true
+    this.rendering.overlayDirty = true
     this.earth?.requestFrame()
     const next = this.computeState()
 

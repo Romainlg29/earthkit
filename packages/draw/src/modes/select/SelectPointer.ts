@@ -1,9 +1,9 @@
 import { insertVertex, moveVertex, translateFeature } from '../../editing.js'
 import type { DrawFeature, DrawPointerEvent } from '../../types.js'
 import { hitTolerancePixels } from '../DrawMode.js'
-import { SelectOverlay } from './SelectOverlay.js'
 import { isAdditive, sameElement } from './selectHelpers.js'
 import type { SelectDrag } from './selectShared.js'
+import type { SelectState } from './SelectState.js'
 
 /** Pixels a press moves before it counts as a drag rather than a tap. */
 const DRAG_THRESHOLD_PIXELS = 4
@@ -16,36 +16,39 @@ const DOUBLE_TAP_MILLISECONDS = 400
  *
  * @internal
  */
-export abstract class SelectPointer extends SelectOverlay {
-  override click(event: DrawPointerEvent): void {
-    const context = this.context
+export class SelectPointer {
+  /** Acts on the select mode's state, through it on the other collaborators. */
+  constructor(protected readonly state: SelectState) {}
+
+  click(event: DrawPointerEvent): void {
+    const context = this.state.context
 
     if (context === null) return
 
-    this.notePointer(event)
+    this.state.notePointer(event)
     // A keyboard transform is confirmed by its press (see `pointerUp`); a click without one confirms it too.
-    if (this.keyboardTransform !== null) {
-      this.confirmKeyboardTransform()
+    if (this.state.keyboardTransform !== null) {
+      this.state.keyboard.confirmKeyboardTransform()
 
       return
     }
 
     const double = this.isDoubleTap(event)
-    const hit = this.featureAt(event)
+    const hit = this.state.hitTesting.featureAt(event)
 
     if (hit === null) {
       // Off every feature: out of edit mode first, then the selection.
-      if (this.vertexEditing && this.selection.length > 0) this.setEditingVertices(false)
-      else this.setSelection([])
+      if (this.state.vertexEditing && this.state.selection.length > 0) this.state.mode.setEditingVertices(false)
+      else this.state.mode.setSelection([])
 
       return
     }
 
     // A tap on the selected feature (or a double tap on any) enters edit mode, picking the element under it.
-    const selected = this.selection.length === 1 && this.selection[0] === hit.id
+    const selected = this.state.selection.length === 1 && this.state.selection[0] === hit.id
 
-    if (!this.canEditVertices(hit) || (!selected && !double)) {
-      this.setSelection([hit.id])
+    if (!this.state.mode.canEditVertices(hit) || (!selected && !double)) {
+      this.state.mode.setSelection([hit.id])
 
       return
     }
@@ -54,63 +57,65 @@ export abstract class SelectPointer extends SelectOverlay {
   }
 
   /** A double click or double tap that reached the map (not taken by a press): edit mode, as a double tap. */
-  override doubleClick(event: DrawPointerEvent): void {
-    if (this.context === null || this.keyboardTransform !== null) return
+  doubleClick(event: DrawPointerEvent): void {
+    if (this.state.context === null || this.state.keyboardTransform !== null) return
 
-    const hit = this.featureAt(event)
+    const hit = this.state.hitTesting.featureAt(event)
 
-    if (hit !== null && this.canEditVertices(hit)) this.editAt(event, hit, true)
+    if (hit !== null && this.state.mode.canEditVertices(hit)) this.editAt(event, hit, true)
   }
 
   /** Selects a feature in edit mode and picks the element under a tap; a double tap on a mesh picks its face. */
-  protected editAt(event: DrawPointerEvent, feature: DrawFeature, double: boolean): void {
-    this.setSelection([feature.id])
-    this.setEditingVertices(true)
-    if (double && this.elementsOf(feature)?.mesh != null) this.setElementMode('face')
+  editAt(event: DrawPointerEvent, feature: DrawFeature, double: boolean): void {
+    this.state.mode.setSelection([feature.id])
+    this.state.mode.setEditingVertices(true)
+    if (double && this.state.elements.elementsOf(feature)?.mesh != null) this.state.mode.setElementMode('face')
 
-    const element = this.showsVertexHandles(feature) ? this.vertexHandleAt(event, feature) : this.elementAt(event, feature)
+    const element = this.state.mode.showsVertexHandles(feature)
+      ? this.state.editing.vertexHandleAt(event, feature)
+      : this.state.elements.elementAt(event, feature)
 
-    if (element !== null) this.pickElement(feature, element, isAdditive(event))
-    else if (!isAdditive(event)) this.picked = null
+    if (element !== null) this.state.editing.pickElement(feature, element, isAdditive(event))
+    else if (!isAdditive(event)) this.state.picked = null
 
-    this.context?.changed()
+    this.state.context?.changed()
   }
 
   /** Whether a tap is the second of a double tap (a third starts again). */
-  protected isDoubleTap(event: DrawPointerEvent): boolean {
+  isDoubleTap(event: DrawPointerEvent): boolean {
     // When the tap happened, not when it is handled: a slow frame between two taps must not split them.
     const stamp = event.originalEvent?.timeStamp
     const time = typeof stamp === 'number' && stamp > 0 ? stamp : typeof performance === 'undefined' ? Date.now() : performance.now()
     const x = event.screen.xPixels
     const y = event.screen.yPixels
-    const last = this.lastTap
+    const last = this.state.lastTap
     const double = last !== null && time - last.time < DOUBLE_TAP_MILLISECONDS && Math.hypot(x - last.x, y - last.y) <= hitTolerancePixels(event.pointerType)
 
-    this.lastTap = double ? null : { x, y, time }
+    this.state.lastTap = double ? null : { x, y, time }
 
     return double
   }
 
   /** Records where a press began, and that it has not yet moved past the drag threshold. */
-  protected beginPress(event: DrawPointerEvent): void {
-    this.pressStart = { x: event.screen.xPixels, y: event.screen.yPixels }
-    this.dragging = false
+  beginPress(event: DrawPointerEvent): void {
+    this.state.pressStart = { x: event.screen.xPixels, y: event.screen.yPixels }
+    this.state.dragging = false
   }
 
   /** Starts `drag` at a press. */
-  protected beginDrag(drag: SelectDrag, event: DrawPointerEvent): void {
-    this.drag = drag
+  beginDrag(drag: SelectDrag, event: DrawPointerEvent): void {
+    this.state.drag = drag
     this.beginPress(event)
   }
 
-  override pointerDown(event: DrawPointerEvent): boolean {
-    const context = this.context
+  pointerDown(event: DrawPointerEvent): boolean {
+    const context = this.state.context
 
-    if (context === null || this.selection.length === 0) return false
+    if (context === null || this.state.selection.length === 0) return false
 
-    this.notePointer(event)
+    this.state.notePointer(event)
     // A keyboard transform: the press confirms it on release, and never pans.
-    if (this.keyboardTransform !== null) {
+    if (this.state.keyboardTransform !== null) {
       this.beginPress(event)
 
       return true
@@ -127,25 +132,25 @@ export abstract class SelectPointer extends SelectOverlay {
   }
 
   /** The drag a press starts: a gizmo handle, an element, a vertex, or the whole feature; null when it starts none. */
-  protected dragAt(event: DrawPointerEvent): SelectDrag | null {
+  dragAt(event: DrawPointerEvent): SelectDrag | null {
     // Shift in edit mode adds to what is picked (or takes away): the press goes to the element, past the gizmo. A
     // picked face's push and pull arrow, and a vertex, edge or handle not picked, win over the gizmo's handles on them.
-    const additive = this.vertexEditing && isAdditive(event)
-    const gizmo = additive || this.gizmoCovered(event) ? null : this.gizmoHandleAt(event)
-    const update = gizmo === null ? null : this.gizmoUpdate(gizmo, event)
+    const additive = this.state.vertexEditing && isAdditive(event)
+    const gizmo = additive || this.state.arrows.gizmoCovered(event) ? null : this.state.gizmoDrag.gizmoHandleAt(event)
+    const update = gizmo === null ? null : this.state.gizmoDrag.gizmoUpdate(gizmo, event)
 
     if (gizmo !== null && update !== null) {
       return { kind: 'transform', base: gizmo.basis.feature, feature: gizmo.basis.feature, handle: gizmo.part.handle, update }
     }
 
-    return this.elementDragAt(event) ?? this.vertexOrFeatureDragAt(event, additive)
+    return this.state.arrows.elementDragAt(event) ?? this.vertexOrFeatureDragAt(event, additive)
   }
 
   /** The drag of a vertex or midpoint handle under a press, else of the selected feature under it (when it can move). */
-  protected vertexOrFeatureDragAt(event: DrawPointerEvent, additive: boolean): SelectDrag | null {
-    const store = this.context!.store
-    const handle = this.handleAt(event)
-    const group = handle?.kind === 'vertex' && !additive ? this.pickedGroupDrag(store.get(handle.featureId)!, handle.path, event) : null
+  vertexOrFeatureDragAt(event: DrawPointerEvent, additive: boolean): SelectDrag | null {
+    const store = this.state.context!.store
+    const handle = this.state.hitTesting.handleAt(event)
+    const group = handle?.kind === 'vertex' && !additive ? this.state.editing.pickedGroupDrag(store.get(handle.featureId)!, handle.path, event) : null
 
     if (group !== null) return group
 
@@ -164,39 +169,39 @@ export abstract class SelectPointer extends SelectOverlay {
       }
     }
 
-    if (!this.moveFeatures || event.geographic === null) return null
+    if (!this.state.moveFeatures || event.geographic === null) return null
 
-    const feature = this.selectedFeatureAt(event)
+    const feature = this.state.hitTesting.selectedFeatureAt(event)
 
     return feature === null ? null : { kind: 'feature', base: feature, feature, origin: [event.geographic[0], event.geographic[1]] }
   }
 
-  override pointerMove(event: DrawPointerEvent): void {
-    if (this.context === null) return
+  pointerMove(event: DrawPointerEvent): void {
+    if (this.state.context === null) return
 
-    this.notePointer(event)
-    if (this.keyboardTransform !== null) {
-      this.updateKeyboardTransform(event)
+    this.state.notePointer(event)
+    if (this.state.keyboardTransform !== null) {
+      this.state.keyboard.updateKeyboardTransform(event)
 
       return
     }
 
-    const drag = this.drag
-    const start = this.pressStart
+    const drag = this.state.drag
+    const start = this.state.pressStart
 
     if (drag === null || start === null) return
 
-    if (!this.dragging && Math.hypot(event.screen.xPixels - start.x, event.screen.yPixels - start.y) < DRAG_THRESHOLD_PIXELS) return
+    if (!this.state.dragging && Math.hypot(event.screen.xPixels - start.x, event.screen.yPixels - start.y) < DRAG_THRESHOLD_PIXELS) return
 
-    this.dragging = true
+    this.state.dragging = true
 
     if (drag.kind === 'transform' || drag.kind === 'element') this.moveHandleDrag(drag, event)
     else this.moveGroundDrag(drag, event)
   }
 
   /** A drag on a gizmo handle or an element: the feature as the handle's update makes it. */
-  protected moveHandleDrag(drag: Extract<SelectDrag, { kind: 'transform' | 'element' }>, event: DrawPointerEvent): void {
-    const context = this.context!
+  moveHandleDrag(drag: Extract<SelectDrag, { kind: 'transform' | 'element' }>, event: DrawPointerEvent): void {
+    const context = this.state.context!
 
     if (context.store.get(drag.feature.id) !== drag.base) {
       this.pointerCancel()
@@ -206,14 +211,14 @@ export abstract class SelectPointer extends SelectOverlay {
 
     const feature = drag.update(event)
 
-    if (feature !== null) this.drag = { ...drag, feature }
+    if (feature !== null) this.state.drag = { ...drag, feature }
 
     context.changed()
   }
 
   /** A drag of a vertex or of the whole feature: it follows the pointer on the ground (a vertex at an altitude, level). */
-  protected moveGroundDrag(drag: Extract<SelectDrag, { kind: 'vertex' | 'feature' }>, event: DrawPointerEvent): void {
-    const context = this.context!
+  moveGroundDrag(drag: Extract<SelectDrag, { kind: 'vertex' | 'feature' }>, event: DrawPointerEvent): void {
+    const context = this.state.context!
     const original = context.store.get(drag.feature.id)
 
     // Changed or removed elsewhere mid-drag: drop the drag rather than edit another version.
@@ -226,39 +231,39 @@ export abstract class SelectPointer extends SelectOverlay {
     // A vertex at an altitude moves level, under the pointer as drawn; the rest follow the ground.
     const level = drag.kind === 'vertex' && drag.heightMeters !== null
     const position = level
-      ? this.positionUnderPointer(event.screen.xPixels, event.screen.yPixels, drag.heightMeters!, drag.position)
+      ? this.state.hitTesting.positionUnderPointer(event.screen.xPixels, event.screen.yPixels, drag.heightMeters!, drag.position)
       : event.geographic === null
         ? null
-        : this.rememberGround(event.geographic)
+        : this.state.mode.rememberGround(event.geographic)
 
     if (position === null) return
 
     if (drag.kind === 'vertex') {
       const base = drag.inserted ? insertVertex(original, drag.path, position) : original
 
-      this.drag = { ...drag, position, feature: moveVertex(base, drag.path, position) }
+      this.state.drag = { ...drag, position, feature: moveVertex(base, drag.path, position) }
     } else {
-      this.drag = { ...drag, feature: translateFeature(original, drag.origin, position) }
+      this.state.drag = { ...drag, feature: translateFeature(original, drag.origin, position) }
     }
 
     context.changed()
   }
 
-  override pointerUp(event: DrawPointerEvent): void {
-    const context = this.context
+  pointerUp(event: DrawPointerEvent): void {
+    const context = this.state.context
 
-    if (this.keyboardTransform !== null) {
-      this.pressStart = null
-      this.updateKeyboardTransform(event)
-      this.confirmKeyboardTransform()
+    if (this.state.keyboardTransform !== null) {
+      this.state.pressStart = null
+      this.state.keyboard.updateKeyboardTransform(event)
+      this.state.keyboard.confirmKeyboardTransform()
 
       return
     }
 
-    const drag = this.drag
+    const drag = this.state.drag
 
-    this.drag = null
-    this.pressStart = null
+    this.state.drag = null
+    this.state.pressStart = null
     if (context === null || drag === null) return
 
     const original = context.store.get(drag.feature.id)
@@ -274,11 +279,11 @@ export abstract class SelectPointer extends SelectOverlay {
   }
 
   /** The release of an element drag: a tap picks the element, a drag moves it (or pushes the face), which stays picked. */
-  protected releaseElementDrag(drag: Extract<SelectDrag, { kind: 'element' }>, original: DrawFeature, event: DrawPointerEvent): void {
-    const context = this.context!
+  releaseElementDrag(drag: Extract<SelectDrag, { kind: 'element' }>, original: DrawFeature, event: DrawPointerEvent): void {
+    const context = this.state.context!
 
-    if (!this.dragging) {
-      if (drag.element !== null) this.pickElement(original, drag.element, isAdditive(event))
+    if (!this.state.dragging) {
+      if (drag.element !== null) this.state.editing.pickElement(original, drag.element, isAdditive(event))
 
       context.changed()
 
@@ -286,31 +291,31 @@ export abstract class SelectPointer extends SelectOverlay {
     }
 
     // What moved stays picked: the picked elements when the dragged one was among them, else the dragged one.
-    const picked = this.picked?.feature === original ? this.picked.elements : []
+    const picked = this.state.picked?.feature === original ? this.state.picked.elements : []
     const moved = drag.element === null ? picked : picked.some(each => sameElement(each, drag.element)) ? picked : [drag.element]
 
-    this.commitEdit(original, drag.feature)
+    this.state.editing.commitEdit(original, drag.feature)
     const edited = context.store.get(drag.feature.id)
 
     if (moved.length > 0 && edited !== undefined && edited !== original) {
-      this.picked = { feature: edited, elements: moved }
+      this.state.picked = { feature: edited, elements: moved }
       context.changed()
     }
   }
 
   /** Handles a release that was a tap (no drag), and says whether it was one. */
-  protected releasedAsTap(drag: Exclude<SelectDrag, { kind: 'element' }>, original: DrawFeature, event: DrawPointerEvent): boolean {
-    if (this.dragging) return false
+  releasedAsTap(drag: Exclude<SelectDrag, { kind: 'element' }>, original: DrawFeature, event: DrawPointerEvent): boolean {
+    if (this.state.dragging) return false
 
     if (drag.kind === 'vertex') {
       // A tap on a vertex picks it; a tap on a midpoint inserts a vertex there.
       if (drag.inserted) return false
 
-      const index = this.vertexIndex(original, drag.path)
+      const index = this.state.elements.vertexIndex(original, drag.path)
 
-      if (index >= 0) this.pickElement(original, { kind: 'vertex', index }, isAdditive(event))
+      if (index >= 0) this.state.editing.pickElement(original, { kind: 'vertex', index }, isAdditive(event))
 
-      this.context!.changed()
+      this.state.context!.changed()
 
       return true
     }
@@ -318,7 +323,7 @@ export abstract class SelectPointer extends SelectOverlay {
     if (drag.kind === 'transform') {
       // A tap on a handle over the feature is a tap on the feature (a second tap edits its vertices); elsewhere, and
       // on the gizmo of picked elements (which a tap must not drop), nothing.
-      if (drag.base === this.picked?.feature || this.featureAt(event) === null) this.context!.changed()
+      if (drag.base === this.state.picked?.feature || this.state.hitTesting.featureAt(event) === null) this.state.context!.changed()
       else this.click(event)
 
       return true
@@ -331,49 +336,49 @@ export abstract class SelectPointer extends SelectOverlay {
   }
 
   /** The release of a drag of a vertex, a gizmo handle or the feature: stores the edit and carries what is picked over. */
-  protected finishDrag(drag: Exclude<SelectDrag, { kind: 'element' }>, original: DrawFeature): void {
-    this.commitEdit(original, drag.feature)
+  finishDrag(drag: Exclude<SelectDrag, { kind: 'element' }>, original: DrawFeature): void {
+    this.state.editing.commitEdit(original, drag.feature)
 
-    const edited = this.context!.store.get(drag.feature.id)
+    const edited = this.state.context!.store.get(drag.feature.id)
 
     if (drag.kind === 'vertex' && edited !== undefined && edited !== original) {
-      const index = this.vertexIndex(edited, drag.path)
+      const index = this.state.elements.vertexIndex(edited, drag.path)
 
-      this.picked = index < 0 ? null : { feature: edited, elements: [{ kind: 'vertex', index }] }
-    } else this.carryPicked(original)
+      this.state.picked = index < 0 ? null : { feature: edited, elements: [{ kind: 'vertex', index }] }
+    } else this.state.editing.carryPicked(original)
   }
 
-  override pointerCancel(): void {
-    if (this.drag === null) return
+  pointerCancel(): void {
+    if (this.state.drag === null) return
 
-    this.drag = null
-    this.pressStart = null
-    this.context?.changed()
+    this.state.drag = null
+    this.state.pressStart = null
+    this.state.context?.changed()
   }
 
-  override hover(event: DrawPointerEvent): void {
-    const context = this.context
+  hover(event: DrawPointerEvent): void {
+    const context = this.state.context
 
     if (context === null) return
 
-    this.notePointer(event)
-    if (this.keyboardTransform !== null) {
-      this.updateKeyboardTransform(event)
+    this.state.notePointer(event)
+    if (this.state.keyboardTransform !== null) {
+      this.state.keyboard.updateKeyboardTransform(event)
 
       return
     }
 
-    if (this.selection.length === 0) {
+    if (this.state.selection.length === 0) {
       context.setCursor(null)
 
       return
     }
 
-    const gizmo = this.gizmoCovered(event) ? null : this.gizmoHandleAt(event)
+    const gizmo = this.state.arrows.gizmoCovered(event) ? null : this.state.gizmoDrag.gizmoHandleAt(event)
     const hovered = gizmo?.part.handle ?? null
 
-    if (hovered !== this.hoveredHandle) {
-      this.hoveredHandle = hovered
+    if (hovered !== this.state.hoveredHandle) {
+      this.state.hoveredHandle = hovered
       context.changed()
     }
 
@@ -382,24 +387,24 @@ export abstract class SelectPointer extends SelectOverlay {
   }
 
   /** Edit mode: the arrow, else the element under the mouse, highlighted. */
-  protected hoverElement(event: DrawPointerEvent, onGizmo: boolean): void {
-    const edited = this.elementEditedFeature()
-    const arrow = edited !== null && this.arrowAt(event) !== null
-    const element = edited === null || arrow || onGizmo || this.showsVertexHandles(edited) ? null : this.elementAt(event, edited)
+  hoverElement(event: DrawPointerEvent, onGizmo: boolean): void {
+    const edited = this.state.elements.elementEditedFeature()
+    const arrow = edited !== null && this.state.arrows.arrowAt(event) !== null
+    const element = edited === null || arrow || onGizmo || this.state.mode.showsVertexHandles(edited) ? null : this.state.elements.elementAt(event, edited)
 
-    if (arrow !== this.hoveredArrow || !sameElement(element, this.hoveredElement)) {
-      this.hoveredArrow = arrow
-      this.hoveredElement = element
-      this.context!.changed()
+    if (arrow !== this.state.hoveredArrow || !sameElement(element, this.state.hoveredElement)) {
+      this.state.hoveredArrow = arrow
+      this.state.hoveredElement = element
+      this.state.context!.changed()
     }
   }
 
   /** The cursor over what is hovered: grab on a handle or the arrow, pointer on an element or a vertex handle, move on the feature. */
-  protected cursorAt(event: DrawPointerEvent, onGizmo: boolean): string | null {
-    if (onGizmo || this.hoveredArrow) return 'grab'
+  cursorAt(event: DrawPointerEvent, onGizmo: boolean): string | null {
+    if (onGizmo || this.state.hoveredArrow) return 'grab'
 
-    if (this.hoveredElement !== null || this.handleAt(event) !== null) return 'pointer'
+    if (this.state.hoveredElement !== null || this.state.hitTesting.handleAt(event) !== null) return 'pointer'
 
-    return this.moveFeatures && this.selectedFeatureAt(event) !== null ? 'move' : null
+    return this.state.moveFeatures && this.state.hitTesting.selectedFeatureAt(event) !== null ? 'move' : null
   }
 }

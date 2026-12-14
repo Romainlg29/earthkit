@@ -332,7 +332,7 @@ const facesUsing = (mesh: IndexedMesh, vertexIndices: ReadonlySet<number>): Set<
   return touched
 }
 
-/** Whether some, but not all, of a face's vertices are in the set. */
+/** Whether some of a face's vertices did not move: every face passed has at least one moved vertex (`facesUsing`). */
 const movedPartly = (face: readonly number[][], moved: ReadonlySet<number>): boolean => {
   let count = 0
   let total = 0
@@ -525,8 +525,7 @@ export const extrudeMeshFaces = (mesh: IndexedMesh, faceIndices: readonly number
   const regionFaces = region.map(faceIndex => mesh.faces[faceIndex]!)
   // The region's directed edges: an edge whose reverse is in the region too lies between two of its faces.
   const directed = directedEdgeKeys(regionFaces)
-  const vertices = mesh.vertices.slice()
-  const copies = copyRegionVertices(mesh, indices, { frame, offset, outline: outlineVertices(directed) }, vertices)
+  const { vertices, copies } = copyRegionVertices(mesh, indices, { frame, offset, outline: outlineVertices(directed) })
   const faces = mesh.faces.slice()
 
   for (const faceIndex of region) faces[faceIndex] = mesh.faces[faceIndex]!.map(ring => ring.map(index => copies.get(index)!))
@@ -594,13 +593,16 @@ const outlineVertices = (directed: ReadonlySet<string>): Set<number> => {
   return outline
 }
 
-/** Moves the region's vertices by the offset: copies for the outline's, in place for the others. Returns each one's new index. */
+/**
+ * The mesh's vertices with the region's moved by the offset (copies for the outline's, the others in place), and each
+ * region vertex's new index.
+ */
 const copyRegionVertices = (
   mesh: IndexedMesh,
   indices: readonly number[],
   { frame, offset, outline }: { frame: LocalFrame; offset: LocalPoint; outline: ReadonlySet<number> },
-  vertices: Position[],
-): Map<number, number> => {
+): { vertices: Position[]; copies: Map<number, number> } => {
+  const vertices = mesh.vertices.slice()
   const copies = new Map<number, number>()
 
   for (const index of indices) {
@@ -614,7 +616,7 @@ const copyRegionVertices = (
     }
   }
 
-  return copies
+  return { vertices, copies }
 }
 
 /**

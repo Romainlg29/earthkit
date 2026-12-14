@@ -5,8 +5,6 @@ import { isMeshGeometry, meshAltitudeRange, meshTop, openRing, prismMesh, setMes
 import { bearingDegrees, destination } from './shapes.js'
 import type { DrawFeature, GroundHeight, LongitudeLatitude } from './types.js'
 
-export type { GroundHeight } from './types.js'
-
 /** The feature with every position's longitude and latitude mapped, altitudes kept (closing positions included). */
 const mapPositions = (feature: DrawFeature, map: (position: Position) => LongitudeLatitude): DrawFeature => {
   return {

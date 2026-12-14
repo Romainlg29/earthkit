@@ -5,7 +5,7 @@
 
 Internal refactor for the strict lint rules. Signatures with more than four parameters changed:
 
-- `ShapeBatch`: `pen(color, alpha)` sets the colour first; `triangle(first, second, third)`, `circle(center, radius)`, `segment(from, to, width)` and `polyline(points, width)` take `ShapePoint` objects (`{ x, y }`) and draw in the current pen.
+- `ShapeBatch` is now stateful: `pen(color, alpha)` sets the colour and opacity that every shape added after it is drawn in, until the next `pen`. `triangle(first, second, third)`, `circle(center, radius)` and `segment(from, to, width)` take `ShapePoint` objects (`{ x, y }`); `polyline(points, width, pointCount?)` draws the first `pointCount` pairs (all by default).
 - `distanceToSegment(point, from, to)` takes `PlanePoint` objects instead of six numbers.
 - `refineTriangles({ positions, local, indices }, maximumEdgeMeters, frame)` takes a `RefinableMesh`.
 - `ellipseRing(center, { semiMajorAxisMeters, semiMinorAxisMeters, rotationDegrees, steps })` takes an `EllipseOutline`.
@@ -13,3 +13,7 @@ Internal refactor for the strict lint rules. Signatures with more than four para
 - `stretchFeature(feature, frame, axis, { fixedMeters, factor })` takes a `StretchAbout`.
 - `rotateFeatureAroundAxis(feature, { center, axis, angleDegrees }, groundHeightMeters)` takes an `AxisRotation`.
 - `scaleFeatureAlongAxis(feature, { center, axis, factor }, groundHeightMeters)` takes an `AxisScale`.
+
+New exported types: `ShapePoint`, `PlanePoint`, `RefinableMesh`, `EllipseOutline`, `VertexOffsetting`, `StretchAbout`, `AxisRotation`, `AxisScale`.
+
+For subclasses: `SelectMode` keeps its state and collaborators in a protected `state` (its protected hooks are `canEditVertices`, `editsElements`, `showsVertexHandles`, `showsGizmo`, `elementsOf` and `screensOf`), and `Draw` keeps its source editing, rendering and input in protected `sourceEditing`, `rendering` and `input`. Public members are unchanged.

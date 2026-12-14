@@ -166,9 +166,9 @@ export const rotateFeatureAroundAxis = (
 /**
  * The feature scaled by `factor` along one axis through `center` (longitude, latitude, altitude in metres), the axis
  * in the center's east-north-up frame: each position's distance from the plane across the axis through the center is
- * multiplied, the other two distances kept. Along a horizontal axis it is `stretchFeature` around the center; along the
- * vertical, altitudes scale around the center's and the footprint stays. Every position gets an altitude, those on the
- * terrain starting from `groundHeightMeters`.
+ * multiplied, the other two kept. Along a horizontal axis it is `stretchFeature`: altitudes kept, draped positions stay
+ * draped. Along the vertical, altitudes scale around the center's, footprint kept; along an oblique axis positions move
+ * in the center's frame. Only those two give every position an altitude, from `groundHeightMeters` on the terrain.
  *
  * @example
  * ```ts

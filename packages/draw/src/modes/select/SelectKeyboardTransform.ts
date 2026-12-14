@@ -1,17 +1,20 @@
 import type { DrawFeature, DrawPointerEvent } from '../../types.js'
-import { SelectArrows } from './SelectArrows.js'
 import { angleBetween } from './selectHelpers.js'
 import { type KeyboardTransform, MINIMUM_SCALE_FACTOR, type TransformKind } from './selectShared.js'
+import type { SelectState } from './SelectState.js'
 
 /**
  * Moves, turns and scales started from the keyboard (G, R, S), following the pointer.
  *
  * @internal
  */
-export abstract class SelectKeyboardTransform extends SelectArrows {
+export class SelectKeyboardTransform {
+  /** Acts on the select mode's state, through it on the other collaborators. */
+  constructor(protected readonly state: SelectState) {}
+
   /** The keyboard transform in progress (G, R, S), or null. */
   get transforming(): TransformKind | null {
-    return this.keyboardTransform?.kind ?? null
+    return this.state.keyboardTransform?.kind ?? null
   }
 
   /**
@@ -23,25 +26,25 @@ export abstract class SelectKeyboardTransform extends SelectArrows {
    * line, polygon or mesh, nothing picked in edit mode, a drag in progress).
    */
   startTransform(kind: TransformKind): boolean {
-    const context = this.context
+    const context = this.state.context
 
-    if (context === null || this.drag !== null || (this.vertexEditing && kind !== 'move')) return false
+    if (context === null || this.state.drag !== null || (this.state.vertexEditing && kind !== 'move')) return false
 
-    const feature = this.vertexEditing
-      ? this.elementEditedFeature()
-      : this.selection.map(id => context.store.get(id)).find(each => each !== undefined && this.showsGizmo(each))
+    const feature = this.state.vertexEditing
+      ? this.state.elements.elementEditedFeature()
+      : this.state.selection.map(id => context.store.get(id)).find(each => each !== undefined && this.state.mode.showsGizmo(each))
 
     if (feature === undefined || feature === null) return false
 
-    const basis = this.gizmoFor(feature)
+    const basis = this.state.gizmo.gizmoFor(feature)
 
     if (basis === null) return false
 
     // Without a mouse over the map yet, from a gizmo's length to the right of the center.
-    const start = this.lastPointer ?? { x: basis.centerScreen.x + this.gizmoSizePixels, y: basis.centerScreen.y }
+    const start = this.state.lastPointer ?? { x: basis.centerScreen.x + this.state.gizmoSizePixels, y: basis.centerScreen.y }
     const grabOffset = { x: basis.centerScreen.x - start.x, y: basis.centerScreen.y - start.y }
 
-    this.keyboardTransform = {
+    this.state.keyboardTransform = {
       kind,
       axis: null,
       base: feature,
@@ -58,20 +61,24 @@ export abstract class SelectKeyboardTransform extends SelectArrows {
     return true
   }
 
-  protected updateKeyboardTransform(event: DrawPointerEvent): void {
-    const transform = this.keyboardTransform
+  updateKeyboardTransform(event: DrawPointerEvent): void {
+    const transform = this.state.keyboardTransform
 
     if (transform === null) return
 
-    this.notePointer(event)
-    this.keyboardTransform = { ...transform, pointer: { x: event.screen.xPixels, y: event.screen.yPixels }, shiftKey: Boolean(event.originalEvent?.shiftKey) }
+    this.state.notePointer(event)
+    this.state.keyboardTransform = {
+      ...transform,
+      pointer: { x: event.screen.xPixels, y: event.screen.yPixels },
+      shiftKey: Boolean(event.originalEvent?.shiftKey),
+    }
     this.refreshKeyboardTransform()
   }
 
   /** Recomputes the keyboard transform's feature from the pointer, its kind and its axis. */
-  protected refreshKeyboardTransform(): void {
-    const transform = this.keyboardTransform
-    const context = this.context
+  refreshKeyboardTransform(): void {
+    const transform = this.state.keyboardTransform
+    const context = this.state.context
 
     if (transform === null || context === null) return
 
@@ -84,34 +91,43 @@ export abstract class SelectKeyboardTransform extends SelectArrows {
     const feature = this.keyboardFeature(transform)
 
     // A locked move or scale that cannot be computed (over the horizon) shows and commits the feature unchanged.
-    this.keyboardTransform = { ...transform, view: context.viewVersion?.(), feature: feature ?? (transform.axis === null ? transform.feature : transform.base) }
+    this.state.keyboardTransform = {
+      ...transform,
+      view: context.viewVersion?.(),
+      feature: feature ?? (transform.axis === null ? transform.feature : transform.base),
+    }
     context.changed()
   }
 
   /** The keyboard transform's feature for the pointer, on the current view; null when it cannot be computed. */
-  protected keyboardFeature(transform: KeyboardTransform): DrawFeature | null {
+  keyboardFeature(transform: KeyboardTransform): DrawFeature | null {
     const { start, pointer, axis } = transform
     // On the current view: the camera may have zoomed since it started.
-    const basis = this.gizmoFor(transform.base) ?? transform.basis
+    const basis = this.state.gizmo.gizmoFor(transform.base) ?? transform.basis
     const center = basis.centerScreen
     const deltaX = pointer.x - start.x
     const deltaY = pointer.y - start.y
 
     if (transform.kind === 'move') {
-      if (axis === null) return this.freeMove(basis, pointer.x + transform.grabOffset.x, pointer.y + transform.grabOffset.y)
+      if (axis === null) return this.state.gizmoDrag.freeMove(basis, pointer.x + transform.grabOffset.x, pointer.y + transform.grabOffset.y)
 
-      const along = this.axisScreen(basis, axis)
+      const along = this.state.gizmo.axisScreen(basis, axis)
 
       return along === null
         ? null
-        : this.moveAlong(basis, axis, ((deltaX * along.x + deltaY * along.y) / (along.x * along.x + along.y * along.y)) * basis.sizeMeters)
+        : this.state.gizmoDrag.moveAlong(basis, axis, ((deltaX * along.x + deltaY * along.y) / (along.x * along.x + along.y * along.y)) * basis.sizeMeters)
     }
 
     if (transform.kind === 'rotate') {
       const rotationAxis = axis ?? 2
       const turn = angleBetween(start.x - center.x, start.y - center.y, pointer.x - center.x, pointer.y - center.y)
 
-      return this.turn(basis, rotationAxis, (this.screenTurnSign(basis, rotationAxis) * turn * 180) / Math.PI, transform.shiftKey)
+      return this.state.gizmoDrag.turn(
+        basis,
+        rotationAxis,
+        (this.state.gizmoDrag.screenTurnSign(basis, rotationAxis) * turn * 180) / Math.PI,
+        transform.shiftKey,
+      )
     }
 
     const factor = Math.max(
@@ -119,14 +135,14 @@ export abstract class SelectKeyboardTransform extends SelectArrows {
       Math.hypot(pointer.x - center.x, pointer.y - center.y) / Math.max(10, Math.hypot(start.x - center.x, start.y - center.y)),
     )
 
-    return axis === null ? this.scaleUniformly(basis, factor) : this.scaleAlong(basis, axis, factor)
+    return axis === null ? this.state.gizmoDrag.scaleUniformly(basis, factor) : this.state.gizmoDrag.scaleAlong(basis, axis, factor)
   }
 
-  protected confirmKeyboardTransform(): void {
-    const transform = this.keyboardTransform
-    const context = this.context
+  confirmKeyboardTransform(): void {
+    const transform = this.state.keyboardTransform
+    const context = this.state.context
 
-    this.keyboardTransform = null
+    this.state.keyboardTransform = null
     if (transform === null || context === null) return
 
     const original = context.store.get(transform.base.id)
@@ -137,14 +153,14 @@ export abstract class SelectKeyboardTransform extends SelectArrows {
       return
     }
 
-    this.commitEdit(original, transform.feature)
-    this.carryPicked(original)
+    this.state.editing.commitEdit(original, transform.feature)
+    this.state.editing.carryPicked(original)
   }
 
-  protected cancelKeyboardTransform(): void {
-    if (this.keyboardTransform === null) return
+  cancelKeyboardTransform(): void {
+    if (this.state.keyboardTransform === null) return
 
-    this.keyboardTransform = null
-    this.context?.changed()
+    this.state.keyboardTransform = null
+    this.state.context?.changed()
   }
 }

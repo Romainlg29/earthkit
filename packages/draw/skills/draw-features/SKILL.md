@@ -18,12 +18,16 @@ metadata:
   library_version: '0.0.0'
 sources:
   - 'Romainlg29/earthkit:packages/draw/src/Draw.ts'
+  - 'Romainlg29/earthkit:packages/draw/src/drawTypes.ts'
   - 'Romainlg29/earthkit:packages/draw/src/modes/DrawMode.ts'
   - 'Romainlg29/earthkit:packages/draw/src/modes/PathModes.ts'
   - 'Romainlg29/earthkit:packages/draw/src/modes/ShapeModes.ts'
   - 'Romainlg29/earthkit:packages/draw/src/modes/SelectMode.ts'
+  - 'Romainlg29/earthkit:packages/draw/src/modes/select/SelectPointer.ts'
+  - 'Romainlg29/earthkit:packages/draw/src/modes/select/SelectGizmoParts.ts'
   - 'Romainlg29/earthkit:packages/draw/src/editing.ts'
-  - 'Romainlg29/earthkit:packages/draw/src/transform.ts'
+  - 'Romainlg29/earthkit:packages/draw/src/featureTransforms.ts'
+  - 'Romainlg29/earthkit:packages/draw/src/transformAxes.ts'
   - 'Romainlg29/earthkit:packages/draw/src/shapes.ts'
   - 'Romainlg29/earthkit:packages/draw/src/mesh.ts'
   - 'Romainlg29/earthkit:packages/draw/src/localFrame.ts'
@@ -106,9 +110,7 @@ disposes it at unmount. The toolbar can live outside the canvas: `useDraw` reads
 import { Earth } from '@earthkit/globe'
 import { Draw } from '@earthkit/draw'
 
-declare const earth: Earth
-declare const polygonButton: HTMLButtonElement
-declare const finishButton: HTMLButtonElement
+declare const earth: Earth, polygonButton: HTMLButtonElement, finishButton: HTMLButtonElement
 
 const draw = new Draw()
 earth.addPlugin(draw)
@@ -153,8 +155,7 @@ ones are made, in `features` and `addFeatures` alike). Draw holds `Point`, `Line
 any other is flat polygons, draped or at their altitudes); coordinates not shaped as GeoJSON says (rings of 4 or more
 positions, finite numbers, latitudes within ±90°) throw with the fix; split `MultiPoint`, `MultiLineString` and `GeometryCollection` into several features. Longitudes are kept as tapped, in -180 to 180: a line drawn across the antimeridian
 (179.5° to -179.5°) is drawn the short way on the map, but other GeoJSON tools read it as going around the world, so
-split it at 180° before handing it to them. Ring winding is kept as drawn. `getFeatures()` returns the same object until something
-changes, so it can be compared by identity.
+split it at 180° before handing it to them. Ring winding is kept as drawn. `getFeatures()` returns the same object until something changes.
 
 ### Styling
 

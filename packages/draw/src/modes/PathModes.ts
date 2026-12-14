@@ -21,17 +21,10 @@ export interface PlacementModeOptions {
   heightMeters?: number
 }
 
-/** What the point and path modes share: the properties of the features they create, and the crosshair cursor. */
-abstract class PlacementMode extends DrawMode {
-  constructor(protected readonly properties: Record<string, unknown>) {
-    super()
-  }
-
-  override enter(context: DrawModeContext): void {
-    super.enter(context)
-    context.setCursor('crosshair')
-    context.holdDoubleClickZoom()
-  }
+/** What the point and path modes do on entering: the crosshair, and double taps that place rather than zoom. */
+const enterPlacement = (context: DrawModeContext): void => {
+  context.setCursor('crosshair')
+  context.holdDoubleClickZoom()
 }
 
 /**
@@ -43,11 +36,18 @@ abstract class PlacementMode extends DrawMode {
  * const draw = new Draw({ modes: [new StaticMode(), new PointMode({ properties: { kind: 'pin' } })] })
  * ```
  */
-export class PointMode extends PlacementMode {
+export class PointMode extends DrawMode {
   readonly name: string = 'point'
+  protected readonly properties: Record<string, unknown>
 
   constructor({ properties = {} }: PlacementModeOptions = {}) {
-    super(properties)
+    super()
+    this.properties = properties
+  }
+
+  override enter(context: DrawModeContext): void {
+    super.enter(context)
+    enterPlacement(context)
   }
 
   override click(event: DrawPointerEvent): void {
@@ -84,7 +84,8 @@ export class PointMode extends PlacementMode {
  * }
  * ```
  */
-export abstract class PathMode extends PlacementMode {
+export abstract class PathMode extends DrawMode {
+  protected readonly properties: Record<string, unknown>
   heightMeters: number | undefined
   protected readonly vertices: LongitudeLatitude[] = []
   /** The terrain's height under each vertex, from its tap. */
@@ -95,8 +96,14 @@ export abstract class PathMode extends PlacementMode {
   protected abstract readonly minimumVertices: number
 
   constructor({ properties = {}, heightMeters }: PlacementModeOptions = {}) {
-    super(properties)
+    super()
+    this.properties = properties
     this.heightMeters = heightMeters
+  }
+
+  override enter(context: DrawModeContext): void {
+    super.enter(context)
+    enterPlacement(context)
   }
 
   /** The properties of a finished feature: a copy of the mode's. */

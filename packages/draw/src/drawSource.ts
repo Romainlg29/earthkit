@@ -1,8 +1,6 @@
 import type { Feature, GeoJSON } from 'geojson'
 import { type GeoJsonFeatureId, type GeoJsonSource } from '@earthkit/globe/vector'
-import { EventDispatcher } from 'three'
 
-import type { DrawEventMap } from './drawTypes.js'
 import { isDrawableFeature, type FeatureStore, type FeatureStoreChange } from './FeatureStore.js'
 import type { DrawFeature } from './types.js'
 
@@ -27,26 +25,29 @@ const featuresOfData = (data: GeoJSON): readonly Feature[] => {
  *
  * @internal
  */
-export abstract class DrawSourceEditing extends EventDispatcher<DrawEventMap> {
-  abstract readonly store: FeatureStore
-  protected abstract readonly makeId: () => string
+export class DrawSourceEditing {
   /** The GeoJSON source edited in place (`setSource`), or null. */
-  protected source: GeoJsonSource | null = null
+  source: GeoJsonSource | null = null
   /**
    * For features of the source whose Draw id is not their own: the id the source knows them by (a number, or the
    * `promoteId` property) and their GeoJSON `id` as it was. Features with a string `id` and no `promoteId` need none.
    */
-  protected readonly sourceKeys = new Map<string, { key: GeoJsonFeatureId; featureId: GeoJsonFeatureId | undefined }>()
+  readonly sourceKeys = new Map<string, { key: GeoJsonFeatureId; featureId: GeoJsonFeatureId | undefined }>()
   /** The edited source's `promoteId`, read when editing starts. */
-  protected sourcePromoteId: string | undefined
+  sourcePromoteId: string | undefined
   /** Set while the store is filled from the source: those changes are not written back. */
-  protected fillingFromSource = false
+  fillingFromSource = false
+
+  constructor(
+    protected readonly store: FeatureStore,
+    protected readonly makeId: () => string,
+  ) {}
 
   /**
    * The editable features of a source, as Draw features: the source's own objects where their id is a string and
    * there is no `promoteId`, shallow copies (sharing the geometry) otherwise. Gives features without an id one first.
    */
-  protected featuresOfSource(source: GeoJsonSource): DrawFeature[] {
+  featuresOfSource(source: GeoJsonSource): DrawFeature[] {
     const data = source.data
 
     if (typeof data === 'string') {
@@ -70,7 +71,7 @@ export abstract class DrawSourceEditing extends EventDispatcher<DrawEventMap> {
   }
 
   /** The features, each with a key: those without one get one made, written to the source once. */
-  protected keyedFeatures(source: GeoJsonSource, list: readonly Feature[], promoteId: string | undefined): readonly Feature[] {
+  keyedFeatures(source: GeoJsonSource, list: readonly Feature[], promoteId: string | undefined): readonly Feature[] {
     if (list.every(feature => hasKey(feature, promoteId))) return list
 
     // Ids already taken are not made again.
@@ -93,7 +94,7 @@ export abstract class DrawSourceEditing extends EventDispatcher<DrawEventMap> {
     return keyed
   }
 
-  protected drawFeaturesOf(source: GeoJsonSource, list: readonly Feature[], promoteId: string | undefined): DrawFeature[] {
+  drawFeaturesOf(source: GeoJsonSource, list: readonly Feature[], promoteId: string | undefined): DrawFeature[] {
     const seen = new Set<string>()
     const features: DrawFeature[] = []
 
@@ -121,12 +122,12 @@ export abstract class DrawSourceEditing extends EventDispatcher<DrawEventMap> {
   }
 
   /** The id the source knows a Draw feature by. */
-  protected sourceKey(id: string): GeoJsonFeatureId {
+  sourceKey(id: string): GeoJsonFeatureId {
     return this.sourceKeys.get(id)?.key ?? id
   }
 
   /** A Draw feature as the source holds it: its own id (a number, or none with `promoteId`) and the promoted property. */
-  protected toSourceFeature(feature: DrawFeature): Feature {
+  toSourceFeature(feature: DrawFeature): Feature {
     const promoteId = this.sourcePromoteId
 
     if (promoteId === undefined) {
@@ -152,7 +153,7 @@ export abstract class DrawSourceEditing extends EventDispatcher<DrawEventMap> {
   }
 
   /** Writes a store change to the edited source, as one `updateData`. */
-  protected writeToSource(change: FeatureStoreChange): void {
+  writeToSource(change: FeatureStoreChange): void {
     const source = this.source
 
     if (source === null || this.fillingFromSource) return
