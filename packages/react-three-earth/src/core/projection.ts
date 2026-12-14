@@ -109,19 +109,25 @@ export const ellipsoidHorizonPoint = (cameraPosition: Vector3, angleRadians: num
 }
 
 /**
+ * A local frame: unit, orthogonal east, north and up directions.
+ *
+ * @internal
+ */
+export interface LocalFrame {
+  east: Vector3
+  north: Vector3
+  up: Vector3
+}
+
+/**
  * Heading (clockwise from north) and pitch (below the horizon, negative looks down) of a camera, in
  * radians, in a local frame. Looking steeply down or up, the heading comes from screen-up, so it stays
  * defined when looking straight down.
  *
  * @internal
  */
-export const headingAndPitch = (
-  forward: Vector3,
-  cameraUp: Vector3,
-  east: Vector3,
-  north: Vector3,
-  up: Vector3,
-): { headingRadians: number; pitchRadians: number } => {
+export const headingAndPitch = (forward: Vector3, cameraUp: Vector3, frame: Readonly<LocalFrame>): { headingRadians: number; pitchRadians: number } => {
+  const { east, north, up } = frame
   const pitchRadians = Math.asin(Math.min(1, Math.max(-1, forward.dot(up))))
   // Screen-up leans along the heading when looking down, against it when looking up.
   const steep = Math.abs(pitchRadians) > Math.PI / 4

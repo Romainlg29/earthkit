@@ -51,7 +51,8 @@ const scratchMatrix2 = new Matrix4()
 const scratchMatrix3 = new Matrix4()
 const ray = new Ray()
 const plane = new Plane()
-const cartographic = { lat: 0, lon: 0, height: 0 }
+// 3d-tiles-renderer's `getPositionToCartographic` writes the fields `lat`, `lon` and `height`
+const cartographic = { ['lat']: 0, lon: 0, height: 0 }
 const cameraFlat = new Vector3()
 const cameraFlatBefore = new Vector3()
 const cornerFlat = new Vector3()
@@ -105,16 +106,11 @@ const smoothstep = (value: number): number => {
 }
 
 /**
- * The state of the globe-to-map morph, shared by the terrain, the atmosphere and the controls.
- *
- * The flat map is laid on the plane tangent to the ellipsoid at an anchor, the point the camera looked at
- * when the morph started, and scaled so that around the anchor it matches the globe at true size. The
- * camera never jumps: near the anchor, globe and map coincide, and the rest of the globe unrolls into the
- * plane. The map's own coordinates ("flat coordinates") are Web Mercator metres: x east, y north, and z the
- * height times the projection's scale factor, so relief keeps its shape at every latitude.
- *
- * Everything here is in the Earth's frame (ECEF metres). The camera is read and moved in world space, so
- * keep the `Earth` at the scene origin (its default), as `setCameraView` and the controls also assume.
+ * The state of the globe-to-map morph, shared by the terrain, the atmosphere and the controls. The flat map is laid on
+ * the plane tangent to the ellipsoid at an anchor (the point looked at when the morph started), at true size around it, so
+ * the camera never jumps. Flat coordinates are Web Mercator metres: x east, y north, z the height times the projection's
+ * scale factor. Everything is in the Earth's frame (ECEF metres) and the camera moves in world space, so keep the `Earth`
+ * at the scene origin (its default), as `setCameraView` and the controls also assume.
  *
  * @example
  * ```ts

@@ -1,6 +1,15 @@
 import { Vector3 } from 'three'
 
-import { anchorRotation, anchorTransformOrigin, anchoredTransform, type AnchorAlignment, type ScreenAnchor, type ScreenOffset } from './anchorLayout.js'
+import {
+  anchorRotation,
+  anchorTransformOrigin,
+  anchoredTransform,
+  type AnchorAlignment,
+  type AnchoredPlacement,
+  type AnchorRotationOptions,
+  type ScreenAnchor,
+  type ScreenOffset,
+} from './anchorLayout.js'
 import type { Earth } from './Earth.js'
 import type { ElevatedTuple, GroundedTuple } from './geographicTuple.js'
 import {
@@ -42,6 +51,8 @@ export interface AnchorHtmlOptions {
 }
 
 const scenePoint = new Vector3()
+const alignment: AnchorRotationOptions = { rotationDegrees: 0, rotationAlignment: 'viewport', pitchAlignment: 'viewport' }
+const placement: AnchoredPlacement = { anchor: 'center', offset: { xPixels: 0, yPixels: 0 }, rotationDegrees: 0, tiltDegrees: 0 }
 
 /**
  * An HTML element pinned to a place on the earth, with no look of its own: the app brings the element, its
@@ -279,15 +290,7 @@ export class AnchorHtml implements ScreenOverlayItem {
       return
     }
 
-    if (this.heightOption === 'terrain' && earth.terrain !== null && startTerrainCheck(frame, this.terrainHeightCheck, this.terrainCheckIntervalMilliseconds)) {
-      // Where no tile is loaded yet, keep the last height rather than dropping to the ellipsoid.
-      const heightMeters = earth.camera.queryTerrainElevation([this.longitudeDegrees, this.latitudeDegrees]) ?? this.terrainHeightMeters
-
-      if (heightMeters !== this.terrainHeightMeters) {
-        this.terrainHeightMeters = heightMeters
-        point = this.project(frame)
-      }
-    }
+    point = this.refreshTerrainHeight(frame, earth, point)
 
     if (point === null) {
       this.setVisibility('hidden')
@@ -304,22 +307,44 @@ export class AnchorHtml implements ScreenOverlayItem {
 
     this.setVisibility(this.occludedByTerrain ? 'occluded' : 'visible')
 
+    this.applyTransform(frame)
+  }
+
+  /** Reads the terrain under a terrain-height element when its check is due, and projects it again if the height changed. */
+  protected refreshTerrainHeight(frame: ScreenOverlayFrame, earth: Earth, point: Vector3 | null): Vector3 | null {
+    if (this.heightOption !== 'terrain' || earth.terrain === null) return point
+
+    if (!startTerrainCheck(frame, this.terrainHeightCheck, this.terrainCheckIntervalMilliseconds)) return point
+
+    // Where no tile is loaded yet, keep the last height rather than dropping to the ellipsoid.
+    const heightMeters = earth.camera.queryTerrainElevation([this.longitudeDegrees, this.latitudeDegrees]) ?? this.terrainHeightMeters
+
+    if (heightMeters === this.terrainHeightMeters) return point
+
+    this.terrainHeightMeters = heightMeters
+
+    return this.project(frame)
+  }
+
+  /** Writes the element's CSS transform from its screen position, anchor, offset and alignment. */
+  protected applyTransform(frame: ScreenOverlayFrame): void {
     let rotation = this.rotationDegrees
     let tilt = 0
 
     if (this.rotationAlignment === 'map' || this.pitchAlignment === 'map') {
       const { headingDegrees, pitchDegrees } = localHeadingAndPitch(frame, this.longitudeDegrees, this.latitudeDegrees)
 
-      ;({ rotationDegrees: rotation, tiltDegrees: tilt } = anchorRotation(
-        this.rotationDegrees,
-        this.rotationAlignment,
-        this.pitchAlignment,
-        headingDegrees,
-        pitchDegrees,
-      ))
+      alignment.rotationDegrees = this.rotationDegrees
+      alignment.rotationAlignment = this.rotationAlignment
+      alignment.pitchAlignment = this.pitchAlignment
+      ;({ rotationDegrees: rotation, tiltDegrees: tilt } = anchorRotation(alignment, headingDegrees, pitchDegrees))
     }
 
-    const transform = anchoredTransform(this.screenPosition, this.anchor, this.offset, rotation, tilt)
+    placement.anchor = this.anchor
+    placement.offset = this.offset
+    placement.rotationDegrees = rotation
+    placement.tiltDegrees = tilt
+    const transform = anchoredTransform(this.screenPosition, placement)
 
     if (transform !== this.lastTransform) {
       this.element.style.transform = transform

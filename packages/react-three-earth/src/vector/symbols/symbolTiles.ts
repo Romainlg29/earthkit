@@ -398,7 +398,7 @@ const restoreTileState = (tile: SymbolTile, kept: KeptTileState): void => {
  *
  * @internal
  */
-export const fillTileSymbols = (tile: SymbolTile, symbols: SymbolMesh | null): symbols is SymbolMesh => {
+export const fillTileSymbols = (tile: SymbolTile, symbols: SymbolMesh | null): boolean => {
   const kept = keepTileState(tile, symbols)
 
   tile.symbols = symbols

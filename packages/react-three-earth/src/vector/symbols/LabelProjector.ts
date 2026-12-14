@@ -110,7 +110,7 @@ export class LabelProjector {
     this.labels += labelCount
     this.labelState[SIZE_FRACTION] = Math.min(1, Math.max(0, this.frame!.zoom - tile.request.zoom))
     for (let index = 0; index < labelCount; index++) {
-      // Appended in order, as `push` would.
+      // Index writes: no `push` in hot code.
       if (this.projectLabel(tile, index)) candidates[candidateCount++] = tile.candidates[index]!
     }
 
@@ -148,7 +148,7 @@ export class LabelProjector {
   }
 
   /**
-   * Projects the anchor at `groundHeightMeters`; false behind the globe, behind the camera or far off the screen.
+   * Projects the anchor at the ground height in `labelState`; false behind the globe, behind the camera or far off the screen.
    *
    * @hot
    */

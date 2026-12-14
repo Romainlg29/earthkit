@@ -1,13 +1,14 @@
-import { MathUtils, Plane, Vector2, Vector3, type Camera, type PerspectiveCamera, type Ray } from 'three'
+import { MathUtils, Plane, Vector2, Vector3, type Camera, type PerspectiveCamera } from 'three'
 
 import { mercatorScaleFactor, mercatorXToLongitude, mercatorYToLatitude, wrapMercatorXNear } from '../view/webMercator.js'
 import { zoomTowards } from './globe/globeMotion.js'
-import { PointerCameraController, WHEEL_SCALE_PER_PIXEL } from './PointerCameraController.js'
-import { applyTwoFingerTilt, applyTwoFingerTransformOnPlane, getScreenRay, type TwoFingerFrame } from './TouchGestures.js'
+import { PointerCameraController, WHEEL_SCALE_PER_PIXEL, type DragStep } from './PointerCameraController.js'
+import { applyTwoFingerTilt, applyTwoFingerTransformOnPlane, getScreenRay, type TwoFingerFrame, type TwoFingerTilt } from './TouchGestures.js'
 
 const cameraFlat = new Vector3()
 const screenCenter = new Vector2(0, 0)
 const gesturePivot = new Vector3()
+const gestureTilt: TwoFingerTilt = { pivot: gesturePivot, up: gesturePivot, maximumTiltRadians: 0 }
 const dragPlane = new Plane()
 const hit = new Vector3()
 const offset = new Vector3()
@@ -97,7 +98,7 @@ export class FlatMapController extends PointerCameraController {
   }
 
   /** Slides the camera along the map so the point is back under the pointer; its velocity is in metres per second. */
-  protected drag(camera: PerspectiveCamera, point: Vector3, ray: Ray, travelSeconds: number, smoothing: number): void {
+  protected drag(camera: PerspectiveCamera, { point, ray, travelSeconds, smoothing }: Readonly<DragStep>): void {
     dragPlane.setFromNormalAndCoplanarPoint(this.plane.normal, point)
     if (ray.intersectPlane(dragPlane, hit) === null) return
 
@@ -191,7 +192,9 @@ export class FlatMapController extends PointerCameraController {
     if (getScreenRay(camera, screenCenter).intersectPlane(this.plane, gesturePivot) === null) return
 
     this.updateTiltRange()
-    applyTwoFingerTilt(camera, gesture, gesturePivot, this.plane.normal, this.rangeMaximumTiltRadians)
+    gestureTilt.up = this.plane.normal
+    gestureTilt.maximumTiltRadians = this.rangeMaximumTiltRadians
+    applyTwoFingerTilt(camera, gesture, gestureTilt)
   }
 
   /**
@@ -226,23 +229,32 @@ export class FlatMapController extends PointerCameraController {
     this.terrainSource = terrain
     const longitudeRadians = MathUtils.euclideanModulo(mercatorXToLongitude(cameraFlat.x) + Math.PI, 2 * Math.PI) - Math.PI
     const latitudeRadians = mercatorYToLatitude(cameraFlat.y)
-    let highest = 0
-
-    for (const tile of tiles.visibleTiles as Set<{ boundingVolume?: { region?: number[] } }>) {
-      const region = tile.boundingVolume?.region
-
-      if (region === undefined) continue
-
-      const [west, south, east, north, , maximumHeight] = region as [number, number, number, number, number, number]
-
-      if (longitudeRadians < west || longitudeRadians > east || latitudeRadians < south || latitudeRadians > north) continue
-
-      highest = Math.max(highest, maximumHeight)
-    }
+    const highest = highestRegionHeight(tiles.visibleTiles as Set<RegionTile>, longitudeRadians, latitudeRadians)
 
     // The ground as drawn: exaggerated (raw tile regions hold the data's heights).
     this.terrainHeightMeters = highest * (terrain.exaggeration ?? 1) * mercatorScaleFactor(latitudeRadians) * view.scale
   }
+}
+
+interface RegionTile {
+  boundingVolume?: { region?: number[] }
+}
+
+/** The highest top (metres, 0 at least) of the tiles whose region holds the position: `[west, south, east, north, bottom, top]`. */
+const highestRegionHeight = (tiles: Iterable<RegionTile>, longitudeRadians: number, latitudeRadians: number): number => {
+  let highest = 0
+
+  for (const tile of tiles) {
+    const region = tile.boundingVolume?.region
+
+    if (region === undefined) continue
+
+    if (longitudeRadians < region[0]! || longitudeRadians > region[2]! || latitudeRadians < region[1]! || latitudeRadians > region[3]!) continue
+
+    highest = Math.max(highest, region[5]!)
+  }
+
+  return highest
 }
 
 /**

@@ -113,8 +113,8 @@ export const EarthControlsContext = createContext<EarthViewControls<CameraContro
  * Lets a layer component collect the source components rendered inside it.
  * @internal
  */
-export interface SourceRegistry<T> {
-  register(source: T): () => void
+export interface SourceRegistry<Source> {
+  register(source: Source): () => void
 }
 
 /**
@@ -142,16 +142,16 @@ export const GeoJsonSourceContext = createContext<string | null>(null)
  * A registry that also tells a layer component the sources registered so far, before React has rendered them.
  * @internal
  */
-export interface SourceList<T> extends SourceRegistry<T> {
+export interface SourceList<Source> extends SourceRegistry<Source> {
   /** The sources in mount order: a new array whenever one is added or removed, the same one otherwise. */
-  current(): readonly T[]
+  current(): readonly Source[]
 }
 
 /**
  * A registry whose `onChange` receives the sources in mount order.
  * @internal
  */
-export const useSourceRegistry = <T>(onChange: (sources: T[]) => void): SourceList<T> => {
+export const useSourceRegistry = <Source>(onChange: (sources: Source[]) => void): SourceList<Source> => {
   const callback = useRef(onChange)
 
   useLayoutEffect(() => {
@@ -159,15 +159,15 @@ export const useSourceRegistry = <T>(onChange: (sources: T[]) => void): SourceLi
   })
 
   return useMemo(() => {
-    let sources: readonly T[] = []
-    const change = (next: T[]) => {
+    let sources: readonly Source[] = []
+    const change = (next: Source[]) => {
       sources = next
       callback.current([...next])
     }
 
     return {
       current: () => sources,
-      register(source: T) {
+      register(source: Source) {
         change([...sources, source])
 
         return () => {
@@ -185,7 +185,7 @@ export const useSourceRegistry = <T>(onChange: (sources: T[]) => void): SourceLi
  * Registers a source with the layer component around it.
  * @internal
  */
-export const useRegisterSource = <T>(registry: SourceRegistry<T> | null, source: T, componentName: string, layerName: string): void => {
+export const useRegisterSource = <Source>(registry: SourceRegistry<Source> | null, source: Source, componentName: string, layerName: string): void => {
   if (registry === null) throw new Error(`<${componentName}> must sit inside <${layerName}>.`)
 
   useLayoutEffect(() => registry.register(source), [registry, source])
@@ -248,7 +248,7 @@ export const ControlsContext = createContext<import('../controls/Controls.js').C
  * @internal
  */
 export const usePointerElement = (): HTMLElement => {
-  return useThree(state => state.events.connected ?? state.renderer.domElement) as HTMLElement
+  return useThree(state => (state.events.connected as HTMLElement | null | undefined) ?? (state.renderer.domElement as HTMLElement))
 }
 
 /**

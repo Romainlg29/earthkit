@@ -42,6 +42,46 @@ export interface PointerPress {
   buttonBit: number
 }
 
+/**
+ * A step of a drag, for `PointerCameraController.drag`: the point grabbed, the pointer's ray now, the time the travel
+ * took (0 for a release's last move) and how much of the drag's velocity it blends in.
+ */
+export interface DragStep {
+  point: Vector3
+  ray: Ray
+  travelSeconds: number
+  smoothing: number
+}
+
+/** A new press at the pointer of `event`, on `point`, panning or turning (`rotate`). */
+export const createPointerPress = (event: PointerEvent, point: Vector3, groundUp: Vector3, rotate: boolean): PointerPress => {
+  const mouseButtonBit = event.button === 2 ? 2 : 1
+
+  return {
+    mode: rotate ? 'rotate' : 'pan',
+    pointerId: event.pointerId,
+    startX: event.clientX,
+    startY: event.clientY,
+    point,
+    groundUp,
+    pendingXPixels: 0,
+    pendingYPixels: 0,
+    buttonBit: event.pointerType === 'mouse' ? mouseButtonBit : 0,
+  }
+}
+
+/** Whether a press turns the view: the right button, or Ctrl or Shift with the left (Shift reaches here only with box zoom off). */
+export const pressTurns = (event: PointerEvent): boolean => {
+  return event.button === 2 || (event.button === 0 && (event.ctrlKey || event.shiftKey))
+}
+
+/** A wheel event's travel in pixels, whatever unit it came in (lines, pages). */
+export const wheelEventPixels = (event: WheelEvent): number => {
+  if (event.deltaMode === 2) return event.deltaY * 800
+
+  return event.deltaMode === 1 ? event.deltaY * 40 : event.deltaY
+}
+
 export interface DoubleClickZoom {
   point: Vector3
   /** Distance from the camera to the point when the zoom began, in metres. */

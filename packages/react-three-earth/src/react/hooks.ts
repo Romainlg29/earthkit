@@ -28,7 +28,7 @@ export const useEarthFrame = (callback: (earth: Earth, deltaSeconds: number) => 
   const earth = useEarth()
   const onFrame = useStableCallback((deltaSeconds: number) => callback(earth, deltaSeconds))
 
-  useFrame((_, deltaSeconds) => onFrame(deltaSeconds), { phase: 'update', after: 'earth:update' })
+  useFrame((_state, deltaSeconds) => onFrame(deltaSeconds), { phase: 'update', after: 'earth:update' })
 }
 
 /** Options of `useEarthLoaded`. */
@@ -108,7 +108,7 @@ export const useEarthCamera = (): EarthCamera => {
  * }
  * ```
  */
-export const useEarthEvent = <T extends EarthEventType>(type: T, handler: (event: EarthEventMap[T] & { type: T; target: Earth }) => void): void => {
+export const useEarthEvent = <Type extends EarthEventType>(type: Type, handler: (event: EarthEventMap[Type] & { type: Type; target: Earth }) => void): void => {
   const earth = useEarth()
   const onEvent = useEffectEvent(handler)
 

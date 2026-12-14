@@ -72,12 +72,12 @@ describe('two-finger gestures on the map', () => {
     const camera = topDown()
     const pivot = new Vector3()
 
-    applyTwoFingerTilt(camera, frame([-0.2, -0.5, 0.2, -0.5], [-0.2, 0, 0.2, 0], 'tilt'), pivot, plane.normal, Math.PI / 3)
+    applyTwoFingerTilt(camera, frame([-0.2, -0.5, 0.2, -0.5], [-0.2, 0, 0.2, 0], 'tilt'), { pivot, up: plane.normal, maximumTiltRadians: Math.PI / 3 })
     expect(getTiltRadians(camera, plane.normal)).toBeCloseTo(Math.PI / 4, 6)
     // Still looking at the pivot, from the same distance
     expect(groundOnPlane(camera, plane, 0, 0).length()).toBeLessThan(1e-3)
     expect(camera.position.length()).toBeCloseTo(10_000, 3)
-    applyTwoFingerTilt(camera, frame([-0.2, -1, 0.2, -1], [-0.2, 1, 0.2, 1], 'tilt'), pivot, plane.normal, Math.PI / 3)
+    applyTwoFingerTilt(camera, frame([-0.2, -1, 0.2, -1], [-0.2, 1, 0.2, 1], 'tilt'), { pivot, up: plane.normal, maximumTiltRadians: Math.PI / 3 })
     expect(getTiltRadians(camera, plane.normal)).toBeCloseTo(Math.PI / 3, 6)
   })
 })

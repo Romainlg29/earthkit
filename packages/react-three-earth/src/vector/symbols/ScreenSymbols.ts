@@ -478,7 +478,7 @@ export class ScreenSymbols {
     this.tilesChanged = true
     this.placementDue = true
     this.requestFrame?.()
-    if (drawable) this.createTileMesh(tile, symbols)
+    if (drawable && symbols !== null) this.createTileMesh(tile, symbols)
   }
 
   /** The tile's mesh and its state slots: two state texels a label (its anchor, and its text's shift), one a glyph. */

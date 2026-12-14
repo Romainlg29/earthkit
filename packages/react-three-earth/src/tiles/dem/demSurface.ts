@@ -4,6 +4,8 @@ import { geodeticToEarthCentered } from '../../core/geodesy.js'
 import { WEB_MERCATOR_MAX_LATITUDE_RADIANS, WEB_MERCATOR_RADIUS_METERS } from '../../view/webMercator.js'
 import { mercatorRowToLatitude } from '../../view/webMercatorShared.js'
 
+const scratchEarthCentered = new Float64Array(3)
+
 /** A terrain tile's geometry, ready for a `BufferGeometry`: positions relative to `center` (ECEF metres). */
 export interface TerrainSurface {
   /** ECEF metres, relative to `center`. Skirt vertices come after the grid's. */
@@ -68,7 +70,10 @@ export const buildSurface = ({ longitudes, latitudes, heights, skirtLengthMeters
 
       if (elevations !== undefined) elevations[vertex] = trueHeight
 
-      geodeticToEarthCentered(longitudes[column]!, latitudes[row]!, height, ecef, vertex * 3)
+      geodeticToEarthCentered(longitudes[column]!, latitudes[row]!, height, scratchEarthCentered)
+      ecef[vertex * 3] = scratchEarthCentered[0]!
+      ecef[vertex * 3 + 1] = scratchEarthCentered[1]!
+      ecef[vertex * 3 + 2] = scratchEarthCentered[2]!
       uvs[vertex * 2] = columns > 1 ? column / (columns - 1) : 0
       uvs[vertex * 2 + 1] = rows > 1 ? row / (rows - 1) : 0
       if (height < minimumHeightMeters) minimumHeightMeters = height

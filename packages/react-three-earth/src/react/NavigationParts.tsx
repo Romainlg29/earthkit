@@ -12,9 +12,8 @@ import {
   type UseNavigationControlOptions,
   type UseScaleControlOptions,
   type UseViewControlOptions,
-  buttonProps,
-  localeKey,
-} from './controls.js'
+} from './controlHooks.js'
+import { buttonProps, localeKey } from './controls.js'
 import { useEarth } from './context.js'
 import { useInstance } from './useInstance.js'
 

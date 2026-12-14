@@ -88,23 +88,23 @@ export const screenClipFactor = (plane: Node<'vec3'>, canvasUV: Node<'vec2'> = s
 }
 
 /**
- * Whether `clip` keeps the point at (u, v), the canvas's normalised coordinates from the top left.
+ * Whether `clip` keeps the point at (`horizontal`, `vertical`), the canvas's normalised coordinates from the top left.
  * @internal
  */
-export const screenClipKeeps = (clip: ScreenClip | null, u: number, v: number): boolean => {
+export const screenClipKeeps = (clip: ScreenClip | null, horizontal: number, vertical: number): boolean => {
   if (clip === null) return true
 
   const position = Math.min(1, Math.max(0, clip.positionFraction))
 
   switch (clip.side) {
     case 'left':
-      return u <= position
+      return horizontal <= position
     case 'right':
-      return u >= position
+      return horizontal >= position
     case 'top':
-      return v <= position
+      return vertical <= position
     case 'bottom':
-      return v >= position
+      return vertical >= position
   }
 }
 

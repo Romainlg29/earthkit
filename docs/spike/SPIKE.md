@@ -1010,6 +1010,12 @@ progress for the material tier (needs W2's `lineMetrics`), reach per zoom (the t
 Not done from the design: GPU timing of passes that own targets (reported `unavailable`), a normals buffer
 (left out on purpose), and draped layers that animate (static by design: motion belongs in passes or objects).
 
+**Background composite compile.** When the passes change, `EarthRenderPipeline` keeps the output shown untouched (the
+scene as it was when the inputs changed) and draws the new output each frame into a pixel of its own (`drawPending`),
+so its composite (the frame's largest shader) compiles in the background: compiled at once, it blocked the page for half
+a second or more on an integrated GPU. Rebuilding the output shown instead, with both in one output, would set its
+composite up again: compiled again, or nothing on screen meanwhile.
+
 **Source components from packages (W17, part 4).** Terrain and imagery sources were open interfaces, but a package
 could not ship a `<MySource>` component: the layer contexts were internal. `@earthkit/globe/react` now exports
 `useRegisterTerrainSource(source, componentName)` and `useRegisterImagerySource(source, componentName)`, the same

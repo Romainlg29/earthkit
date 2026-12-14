@@ -11,6 +11,7 @@ metadata:
   library_version: '0.0.0'
 sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/Earth.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/earth/inspectEarth.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/Terrain.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/PerformanceMonitor.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/PerformanceStats.tsx'
