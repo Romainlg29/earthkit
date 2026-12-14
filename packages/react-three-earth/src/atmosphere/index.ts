@@ -49,7 +49,10 @@ export {
   type RadianceAndTransmittance,
   type ScatteringCoordinates,
   type SunAndSkyIrradiance,
+  type TransmittanceRay,
+  type IrradianceSurface,
 } from './AtmosphereModel.js'
+export type { SkyRay } from './skyRadiance.js'
 export { AtmosphereTextures, type AtmosphereTexturesGenerateOptions } from './AtmosphereTextures.js'
 export { AtmosphereTextureCache, ATMOSPHERE_PRECOMPUTE_VERSION, createAtmosphereCacheKey, type AtmosphereTextureData } from './AtmosphereTextureCache.js'
 export {

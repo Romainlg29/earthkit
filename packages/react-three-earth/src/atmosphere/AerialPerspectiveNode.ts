@@ -285,7 +285,7 @@ export class AerialPerspectiveNode extends Node {
     const { model, textures, pixelAngle, cameraNodes, skyLuminanceFactor } = pass
     const { worldDirection, celestialDirection, sunDisk, viewDirectionModel, sunDirectionModel, litShare } = pixel
     const { atmospherePosition: cameraPosition, directionRotation } = cameraNodes
-    const sky = model.getSkyRadiance(textures, cameraPosition, viewDirectionModel, sunDirectionModel, true)
+    const sky = model.getSkyRadiance(textures, { cameraPosition, viewDirection: viewDirectionModel, sunDirection: sunDirectionModel }, true)
     // Under an overcast (`sunOcclusion`, as seen from the camera: clear above the deck), the deck's diffuse light
     // instead of the sky's, and no sun, Moon or stars.
     const seenOcclusion = this.context.getSeenOcclusion(cameraNodes).toConst()

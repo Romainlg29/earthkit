@@ -78,7 +78,7 @@ export const computeSingleScattering = (
     const distance = float(i).mul(stepLength).toConst()
     const sampleRadius = model.radiusAlongRay(radius, viewZenithCosine, distance).toConst()
     const sampleSunCosine = model.clampCosine(radius.mul(sunZenithCosine).add(distance.mul(viewSunCosine)).div(sampleRadius)).toConst()
-    const viewTransmittance = model.getTransmittance(transmittance, radius, viewZenithCosine, distance, rayIntersectsGround).toConst()
+    const viewTransmittance = model.getTransmittance(transmittance, { radius, viewZenithCosine, distance, rayIntersectsGround }).toConst()
     const pathTransmittance = viewTransmittance
       .mul(model.getTransmittanceToSun(transmittance, sampleRadius, sampleSunCosine))
       .mul(trapezoidWeight(i, sampleCount))
@@ -150,7 +150,9 @@ const marchTableDirection = (texel: TableTexel, ray: TableRay, viewSunCosine: Fl
     const sampleRadius = model.radiusAlongRay(radius, cosTheta, distance).toConst()
     const altitude = sampleRadius.sub(model.bottomRadiusKilometers).toConst()
     const sampleSunCosine = model.clampCosine(radius.mul(sunZenithCosine).add(distance.mul(viewSunCosine)).div(sampleRadius))
-    const endTransmittance = model.getTransmittance(transmittance, radius, cosTheta, float(i).add(1).mul(stepLength), hitsGround).toConst()
+    const endTransmittance = model
+      .getTransmittance(transmittance, { radius, viewZenithCosine: cosTheta, distance: float(i).add(1).mul(stepLength), rayIntersectsGround: hitsGround })
+      .toConst()
     // ∫ T σs over the step, at most the light the step takes out of the ray.
     const weighted = getScatteringCoefficient(model, altitude)
       .div(model.getExtinctionCoefficient(altitude).max(1e-9))
@@ -176,7 +178,7 @@ const tableGroundLight = (texel: TableTexel, ray: TableRay, viewSunCosine: Float
 
     fromGround.assign(
       model
-        .getTransmittance(transmittance, radius, cosTheta, length, hitsGround)
+        .getTransmittance(transmittance, { radius, viewZenithCosine: cosTheta, distance: length, rayIntersectsGround: hitsGround })
         .mul(model.getTransmittanceToSun(transmittance, float(model.bottomRadiusKilometers), groundSunCosine))
         .mul(max(groundSunCosine, 0))
         .mul(model.groundAlbedo)
@@ -383,7 +385,7 @@ export const computeScatteringDensity = (model: AtmosphereModel, inputs: Scatter
     If(hitsGround, () => {
       groundReflectance.assign(
         model
-          .getTransmittance(transmittance, radius, cosTheta, distanceToGround, hitsGround)
+          .getTransmittance(transmittance, { radius, viewZenithCosine: cosTheta, distance: distanceToGround, rayIntersectsGround: hitsGround })
           .mul(model.groundAlbedo)
           .mul(1 / Math.PI),
       )
@@ -433,7 +435,7 @@ export const computeMultipleScattering = (
       viewSunCosine,
       rayIntersectsGround,
     }).rgb
-    const pathTransmittance = model.getTransmittance(transmittance, radius, viewZenithCosine, distance, rayIntersectsGround)
+    const pathTransmittance = model.getTransmittance(transmittance, { radius, viewZenithCosine, distance, rayIntersectsGround })
 
     sum.addAssign(sampleDensity.mul(pathTransmittance).mul(trapezoidWeight(i, sampleCount)))
   })

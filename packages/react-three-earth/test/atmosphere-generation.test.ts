@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
 import modelSource from '../src/atmosphere/AtmosphereModel.ts?raw'
+import textureMappingSource from '../src/atmosphere/atmosphereTextureMapping.ts?raw'
+import densityProfilesSource from '../src/atmosphere/densityProfiles.ts?raw'
+import skyRadianceSource from '../src/atmosphere/skyRadiance.ts?raw'
 import { AtmosphereParameters } from '../src/atmosphere/AtmosphereParameters.js'
 import { ATMOSPHERE_PRECOMPUTE_VERSION, createAtmosphereCacheKey, hashString, type AtmosphereTextureData } from '../src/atmosphere/AtmosphereTextureCache.js'
 import { isPlausible } from '../src/atmosphere/AtmosphereTextures.js'
@@ -149,10 +152,12 @@ describe('ATMOSPHERE_PRECOMPUTE_VERSION', () => {
   // Cached lookup textures are keyed by this version. When these files change, decide whether the
   // generated textures change: if they do, bump ATMOSPHERE_PRECOMPUTE_VERSION; either way, record the new
   // hash and version here.
-  const recorded = { version: 3, sourceHash: '107b274a' }
+  const recorded = { version: 3, sourceHash: '301ae034' }
 
   it('is reviewed whenever the code that generates the lookup textures changes', () => {
-    const source = [modelSource, precomputeSource, texturesSource].map(text => text.replaceAll('\r\n', '\n')).join('\n')
+    const source = [modelSource, textureMappingSource, densityProfilesSource, skyRadianceSource, precomputeSource, texturesSource]
+      .map(text => text.replaceAll('\r\n', '\n'))
+      .join('\n')
 
     expect({ version: ATMOSPHERE_PRECOMPUTE_VERSION, sourceHash: hashString(source) }).toEqual(recorded)
   })

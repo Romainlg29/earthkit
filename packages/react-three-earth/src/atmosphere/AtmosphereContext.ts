@@ -352,13 +352,22 @@ export class AtmosphereContext {
     // Sun elevation and sky factor against the true (ellipsoid) vertical: normal and sun are world
     // directions, untouched by the model's radial mapping.
     const up = this.ellipsoidNormal(positionKilometers).toConst()
-    const { sun, sky } = this.model.getSunAndSkyIrradiance(this.textures, position, normal ?? up, this.sunDirection, up)
+    const { sun, sky } = this.model.getSunAndSkyIrradiance(this.textures, {
+      pointPosition: position,
+      normal: normal ?? up,
+      sunDirection: this.sunDirection,
+      up,
+    })
     const unattenuated = this.model.solarIrradianceWattsPerSquareMeterNanometer.mul(this.sunLuminanceFactor)
     const ready = this.texturesReady.greaterThan(0.5)
     // The Moon lights like a faint sun from its own direction (the scattering is linear in the light), through the same
     // lookups; surface and sky moonlight are each built only from the part of the result they read.
     const moonlit = (part: 'sun' | 'sky', factor: Node<'vec3'>): Node<'vec3'> =>
-      this.whenMoonlit(() => this.model.getSunAndSkyIrradiance(this.textures, position, normal ?? up, this.nightSky.moonDirection, up)[part].mul(factor))
+      this.whenMoonlit(() =>
+        this.model
+          .getSunAndSkyIrradiance(this.textures, { pointPosition: position, normal: normal ?? up, sunDirection: this.nightSky.moonDirection, up })
+          [part].mul(factor),
+      )
     const moon = moonlit('sun', this.sunLuminanceFactor)
     const moonSky = moonlit('sky', this.skyLuminanceFactor)
     const clearSky = sky.mul(this.skyLuminanceFactor).add(moonSky).toConst()
@@ -466,7 +475,11 @@ export class AtmosphereContext {
     const position = this.toAtmosphereFrame(positionKilometers)
     const { directionRotation } = camera
     const direction = directionRotation.mul(worldDirection).toConst()
-    const sky = this.model.getSkyRadiance(this.textures, position, direction, directionRotation.mul(this.sunDirection))
+    const sky = this.model.getSkyRadiance(this.textures, {
+      cameraPosition: position,
+      viewDirection: direction,
+      sunDirection: directionRotation.mul(this.sunDirection),
+    })
     const unattenuated = this.model.solarIrradianceWattsPerSquareMeterNanometer.mul(this.sunLuminanceFactor)
     const ready = this.texturesReady.greaterThan(0.5)
     const clear = sky.radiance.add(this.getMoonlitSkyRadiance(position, direction, directionRotation)).mul(this.skyLuminanceFactor)
@@ -486,7 +499,12 @@ export class AtmosphereContext {
    */
   getMoonlitSkyRadiance(position: Node<'vec3'>, direction: Node<'vec3'>, directionRotation: Node<'mat3'>, viewCamera = false): Node<'vec3'> {
     return this.whenMoonlit(
-      () => this.model.getSkyRadiance(this.textures, position, direction, directionRotation.mul(this.nightSky.moonDirection), viewCamera).radiance,
+      () =>
+        this.model.getSkyRadiance(
+          this.textures,
+          { cameraPosition: position, viewDirection: direction, sunDirection: directionRotation.mul(this.nightSky.moonDirection) },
+          viewCamera,
+        ).radiance,
     )
   }
 

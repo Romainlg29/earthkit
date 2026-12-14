@@ -14,9 +14,9 @@ earthkit depends on, and in places adapts code from, the projects below.
 ## Precomputed Atmospheric Scattering (Eric Bruneton)
 
 - Project: https://github.com/ebruneton/precomputed_atmospheric_scattering
-- License: BSD 3-Clause, Copyright (c) 2017 Eric Bruneton
-- `packages/react-three-earth/src/atmosphere/AtmosphereModel.ts` and `precompute.ts` port its
-  `functions.glsl` to TSL.
+- License: BSD 3-Clause, Copyright (c) 2017 Eric Bruneton. All rights reserved.
+- `packages/react-three-earth/src/atmosphere/AtmosphereModel.ts`, `atmosphereTextureMapping.ts`, `skyRadiance.ts` and
+  `precompute.ts` port its `functions.glsl` to TSL.
 
 > Redistribution and use in source and binary forms, with or without modification, are permitted
 > provided that the following conditions are met: 1. Redistributions of source code must retain the
@@ -26,7 +26,8 @@ earthkit depends on, and in places adapts code from, the projects below.
 > the name of the copyright holders nor the names of its contributors may be used to endorse or
 > promote products derived from this software without specific prior written permission.
 > THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR
-> IMPLIED WARRANTIES ARE DISCLAIMED.
+> IMPLIED WARRANTIES ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE
+> FOR ANY DAMAGES ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE.
 
 ## three-geospatial (takram)
 
