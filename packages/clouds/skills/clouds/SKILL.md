@@ -16,6 +16,13 @@ metadata:
   library_version: '0.0.0'
 sources:
   - 'Romainlg29/earthkit:packages/clouds/src/Clouds.ts'
+  - 'Romainlg29/earthkit:packages/clouds/src/cloudSettings.ts'
+  - 'Romainlg29/earthkit:packages/clouds/src/cloudLayers.ts'
+  - 'Romainlg29/earthkit:packages/clouds/src/cloudShading.ts'
+  - 'Romainlg29/earthkit:packages/clouds/src/cloudLighting.ts'
+  - 'Romainlg29/earthkit:packages/clouds/src/cloudMarch.ts'
+  - 'Romainlg29/earthkit:packages/clouds/src/cloudPass.ts'
+  - 'Romainlg29/earthkit:packages/clouds/src/cloudNodes.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/shell.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/noise.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/noiseVoxels.ts'

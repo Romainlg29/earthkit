@@ -9,13 +9,9 @@ import type { WaveSurface } from './waves/WaveSurface.js'
 const ignore = (): void => {}
 
 /**
-
  * The sea's parts whose compute passes `WaterGpuTimer` measures.
-
  *
-
  * @internal
-
  */
 export interface WaterGpuTimedParts {
   waveSurface: WaveSurface
@@ -26,13 +22,9 @@ export interface WaterGpuTimedParts {
 }
 
 /**
-
  * Reads the sea's compute passes' GPU times back now and then, when the renderer records them (`Water.gpuTimes`).
-
  *
-
  * @internal
-
  */
 export class WaterGpuTimer {
   readonly times: WaterGpuTimes = {
@@ -59,7 +51,11 @@ export class WaterGpuTimer {
     this.parts = parts
   }
 
-  /** @hot */
+  /**
+   * Starts a read of the GPU times every few frames, when the renderer records them; at most one read at a time.
+   *
+   * @hot
+   */
   measure(renderer: WebGPURenderer): void {
     // Asking three without timestamp tracking logs a warning, so only ask when it records them.
     if (!tracksGpuTimestamps(renderer) || this.pending || ++this.framesSinceRead < WATER_GPU_TIME_RESOLVE_FRAMES) return

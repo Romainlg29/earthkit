@@ -38,13 +38,9 @@ const isKnownColor = (value: string): boolean => {
 }
 
 /**
-
  * The wind and water a sea state needs, from the resolved settings.
-
  *
-
  * @internal
-
  */
 export const seaStateOf = (state: WaterState): SeaStateOptions => {
   return {

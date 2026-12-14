@@ -348,9 +348,7 @@ export class BoatSpray {
     const sheetRate = bowSprayRate(shape, speedMetersPerSecond)
     const slamRate = speed > 1 ? slamSprayRate(shape, descent) : 0
 
-    const owedThisStep = (sheetRate + slamRate) * step
-
-    this.owed += owedThisStep
+    this.owed += (sheetRate + slamRate) * step
     const waterline = input.waterline ?? this.waterlineOf(shape)
     const throws = sprayThrows
 

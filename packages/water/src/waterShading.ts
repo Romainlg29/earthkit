@@ -77,13 +77,9 @@ const GLITTER_MAXIMUM_HIGHLIGHT = 16
 const GLITTER_FLASHES_PER_SECOND = 6
 
 /**
-
  * What `WaterShading` reads: the plugin's uniforms and wave layers, and its sun shadow.
-
  *
-
  * @internal
-
  */
 export interface WaterShadingNodes {
   name: string
@@ -119,13 +115,9 @@ export interface WaterShadingNodes {
 }
 
 /**
-
  * The sea's colour, light and roughness, on the terrain and on the wave mesh, as node graphs over `Water`'s uniforms.
-
  *
-
  * @internal
-
  */
 export class WaterShading {
   protected readonly nodes: WaterShadingNodes

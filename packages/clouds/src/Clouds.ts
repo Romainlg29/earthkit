@@ -173,17 +173,17 @@ export class Clouds implements EarthPlugin {
     this.setSettings(settings)
   }
 
-  /** Makes `shading`: override to return a `CloudShading` subclass that changes the cloud field's node graphs. */
+  /** Makes `shading`: override to return a `CloudShading` subclass that changes the cloud field's node graphs. Called while constructing: a subclass's own fields are not set yet. */
   protected createShading(): CloudShading {
     return new CloudShading(() => this.qualityValue)
   }
 
-  /** Makes `lighting`, after `shading`: override to return a `CloudLighting` subclass. */
+  /** Makes `lighting`, after `shading`: override to return a `CloudLighting` subclass. Called while constructing: a subclass's own fields are not set yet. */
   protected createLighting(): CloudLighting {
     return new CloudLighting(this.shading)
   }
 
-  /** Makes `march`, after `shading`: override to return a `CloudMarch` subclass. */
+  /** Makes `march`, after `shading`: override to return a `CloudMarch` subclass. Called while constructing: a subclass's own fields are not set yet. */
   protected createMarch(): CloudMarch {
     return new CloudMarch(this.shading)
   }

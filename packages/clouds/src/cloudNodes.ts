@@ -144,7 +144,7 @@ export const lightOnTop = (cosine: Node<'float'>): Node<'float'> => {
 }
 
 /**
- * What the volumetric march finds along a pixel's ray (`Clouds.marchVolume`): shader variables.
+ * What the volumetric march finds along a pixel's ray (`CloudMarch.marchVolume`): shader variables.
  *
  * @internal
  */
@@ -580,7 +580,7 @@ export interface CloudViewNodes {
   visibility: UniformNode<'float', number>
 }
 
-/** What a pixel's ray finds of the clouds (`Clouds.build`, `Clouds.marchThickness`): shader variables. */
+/** What a pixel's ray finds of the clouds (`CloudPass.build`, `CloudMarch.marchThickness`): shader variables. */
 export interface CloudHit {
   /** Along the ray, kilometres; negative while nothing is found. */
   distanceKilometers: Node<'float'>

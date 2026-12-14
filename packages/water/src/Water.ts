@@ -165,7 +165,7 @@ export class Water implements StatefulPlugin<WaterSnapshot> {
     this.setSettings(settings)
   }
 
-  /** The node graphs of the sea's colour, light and roughness, over this plugin's uniforms: override to shade it otherwise. */
+  /** The node graphs of the sea's colour, light and roughness, over this plugin's uniforms: override to shade it otherwise. Called while constructing: a subclass's own fields are not set yet. */
   protected createShading(): WaterShading {
     return new WaterShading({
       name: this.name,

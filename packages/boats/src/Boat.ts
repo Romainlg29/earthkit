@@ -375,7 +375,19 @@ export class Boat implements EarthPlugin {
     return state.speedMetersPerSecond !== 0 || state.rateOfTurnDegreesPerSecond !== 0 || (this.sprayValue?.particles.count ?? 0) > 0
   }
 
-  /** Floats it on what its buoyancy's probes read, and warns once when the sea goes unread too long. */
+  /** Warns, once, that the sea has gone unread too long, stating the fix. */
+  protected warnUnread(): void {
+    this.warnedUnread = true
+    console.warn(
+      `Boat "${this.name}": the sea has not been read in ${BOAT_UNREAD_WARNING_SECONDS} s. Install its \`water\` (the Water plugin) on the same earth as the boat; in React put the <Boat> inside the <Water>.`,
+    )
+  }
+
+  /**
+   * Floats it on what its buoyancy's probes read, and warns once when the sea goes unread too long.
+   *
+   * @hot
+   */
   protected floatOnWaves(deltaSeconds: number): void {
     const { state, shape, buoyancy } = this
 
@@ -390,12 +402,7 @@ export class Boat implements EarthPlugin {
     const floated = buoyancy.state
 
     this.secondsUnread = floated.ready ? 0 : this.secondsUnread + Math.max(deltaSeconds, 0)
-    if (this.secondsUnread > BOAT_UNREAD_WARNING_SECONDS && !this.warnedUnread) {
-      this.warnedUnread = true
-      console.warn(
-        `Boat "${this.name}": the sea has not been read in ${BOAT_UNREAD_WARNING_SECONDS} s. Install its \`water\` (the Water plugin) on the same earth as the boat; in React put the <Boat> inside the <Water>.`,
-      )
-    }
+    if (this.secondsUnread > BOAT_UNREAD_WARNING_SECONDS && !this.warnedUnread) this.warnUnread()
 
     if (floated.ready) {
       // The corners lie off the pressed ellipse, where a hull at rest leaves the water level (the static sink,

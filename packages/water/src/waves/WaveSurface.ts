@@ -205,7 +205,7 @@ export class WaveSurface {
     this.sampling = this.createSampling()
   }
 
-  /** The helper that reads the waves in shaders, on this surface's nodes; the field it reads follows `field`. */
+  /** The helper that reads the waves in shaders, on this surface's nodes; the field it reads follows `field`. Called while constructing: a subclass's own fields are not set yet. */
   protected createSampling(): WaveSurfaceSampling {
     return new WaveSurfaceSampling({
       weight: this.weight,
@@ -400,6 +400,8 @@ export class WaveSurface {
    * Advances the waves and lays the plane under the camera. `earth` is the object whose frame is ECEF. With a WebGPU
    * `renderer` the simulation runs on the GPU (and draws foam); without one, or on WebGL2, on the CPU. Returns false,
    * doing nothing, when the camera is too high for any wave to show (`WAVE_MAXIMUM_CAMERA_HEIGHT_METERS`).
+   *
+   * @hot
    */
   update(deltaSeconds: number, camera: Camera, earth: Object3D, renderer?: WebGPURenderer): boolean {
     this.timeSecondsValue += deltaSeconds
@@ -425,7 +427,11 @@ export class WaveSurface {
     return true
   }
 
-  /** Steps the simulation: on the GPU with a WebGPU `renderer` (once its shaders compiled), else on the CPU. */
+  /**
+   * Steps the simulation: on the GPU with a WebGPU `renderer` (once its shaders compiled), else on the CPU.
+   *
+   * @hot
+   */
   protected step(renderer: WebGPURenderer | undefined): void {
     const webgpu = renderer !== undefined && isWebGPUBackend(renderer)
     let starting = false

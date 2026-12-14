@@ -289,6 +289,8 @@ export class WaveSurfRefraction {
    * Runs the solve's share for this frame: starts one when the cache was redrawn or the swell changed since the last
    * (once the running one is done), iterates, publishes when done. `deepWavenumber` (rad/m) and `directionRadians` (the
    * way the swell runs, from east towards north) are the surf's.
+   *
+   * @hot
    */
   update(renderer: WebGPURenderer, deepWavenumber: number, directionRadians: number): void {
     const { cache, surface } = this

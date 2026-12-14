@@ -13,11 +13,14 @@ metadata:
   library_version: '0.0.0'
 sources:
   - 'Romainlg29/earthkit:packages/water/src/Water.ts'
+  - 'Romainlg29/earthkit:packages/water/src/waterSettings.ts'
+  - 'Romainlg29/earthkit:packages/water/src/waterShading.ts'
   - 'Romainlg29/earthkit:packages/water/src/optics.ts'
   - 'Romainlg29/earthkit:packages/water/src/presets.ts'
   - 'Romainlg29/earthkit:packages/water/src/waves/spectrum.ts'
   - 'Romainlg29/earthkit:packages/water/src/waves/WaveField.ts'
   - 'Romainlg29/earthkit:packages/water/src/waves/WaveSurface.ts'
+  - 'Romainlg29/earthkit:packages/water/src/waves/waveSurfaceSampling.ts'
   - 'Romainlg29/earthkit:packages/water/src/waves/depth.ts'
   - 'Romainlg29/earthkit:packages/water/src/waves/WaveComputeField.ts'
   - 'Romainlg29/earthkit:packages/water/src/waves/slopeFiltering.ts'
@@ -30,6 +33,7 @@ sources:
   - 'Romainlg29/earthkit:packages/water/src/waves/interaction.ts'
   - 'Romainlg29/earthkit:packages/water/src/waves/WaveDepthCache.ts'
   - 'Romainlg29/earthkit:packages/water/src/waves/surfRefraction.ts'
+  - 'Romainlg29/earthkit:packages/water/src/waves/surfRefractionSolve.ts'
   - 'Romainlg29/earthkit:packages/water/src/waves/WaveSurfRefraction.ts'
   - 'Romainlg29/earthkit:packages/water/src/waves/WaveBathymetry.ts'
   - 'Romainlg29/earthkit:packages/water/src/react/Water.tsx'
@@ -480,10 +484,6 @@ try `RasterDemSource` with its default sea level.
 
 `new Water()` in a component body (with `useInstallPlugin`) installs a new plugin each render. Use `<Water>`, or
 create the plugin once.
-
-### MEDIUM: Expecting waves from `<Water>` alone
-
-The waves, the mesh and the seafloor are parts (`<WaterWaves />`, `<WaterWaveMesh />`, `<WaterSeafloor />`), not props.
 
 ### MEDIUM: Expecting a glossy sea without the atmosphere
 
