@@ -1,5 +1,193 @@
 # @earthkit/globe
 
+## 0.1.0-beta.0
+
+### Minor Changes
+
+- 2ac006d: `<AnchorHtml position>` places your own HTML at a place, `<Anchor position>` holds three.js children, and `useAnchorDrag` drags either; the library draws no markup and injects no CSS. Positions are `[longitudeDegrees, latitudeDegrees, heightMeters]` tuples, also in core: the core `GeographicAnchor` is now `Anchor` (`earth.createAnchor(position)`, `anchor.setPosition(position)`) and `AnchorHtml` is its DOM twin. `Marker`, `Popup`, `useMarker`, `defaultOverlayStyles` and the `earthkit-*` CSS classes and variables are gone: render a popup as an `<AnchorHtml>` while something is selected. `Geocoder` no longer takes `marker` or `markerContainer`: draw the selection from its state.
+- a99e5ee: The atmosphere splits into composable parts. Every optional feature is a child of `<Atmosphere>` that is on while mounted: `<AtmosphereStars>`, `<AtmosphereHeightFog>`, `<AtmosphereLightShafts>`, `<AtmosphereAerialPerspectiveVolume>` and `<AtmosphereStandInSky>`. `useAtmosphere(selector)` now reads the atmosphere's state from anywhere under `<EarthProvider>`, a panel outside the canvas included: the flags (`stars`, `heightFog`, `lightShafts`, `aerialPerspectiveVolume`, `standInSky`), `ready`, `lightShaftsReady` and `aerialPerspectiveVolumeReady` (false while the new shader compiles in the background), `instance` and `setHaze` (a live haze, remembered for each atmosphere that mounts later). Gone: the flat props `stars`, `heightFog`, `lightShafts`, `aerialPerspectiveVolume` and `standInSky` of `<Atmosphere>`, and the old `useAtmosphere()` (now `useAtmosphereInstance()`, inside `<Atmosphere>`). `parameters`, `cache`, `precomputedTextures` and the star map are now `initialParameters`, `initialCache`, `initialPrecomputedTextures` and `initialStarMap`, read at mount and warning in development when they change; a new haze goes through `setHaze`. Stars and the stand-in sky are off until their parts are mounted. Vanilla: `Atmosphere.store`, `Atmosphere.lightShafts` and `aerialPerspectiveVolume` are accessors that make a render pipeline rebuild, `Earth.atmosphereStore`. `@earthkit/weather/react` adds `<WeatherHaze>`, which applies a weather's haze live.
+- c6e0f67: The first fill, line, text, raster or heatmap layer of a map style (or one whose shader changed) no longer stalls a frame
+  while its shader compiles: the style's regions compile their shaders in the background and are drawn once they are ready,
+  keeping what they showed meanwhile. `ImageryCompositor` lets a custom composition wait for that with `COMPOSITION_DEFERRED`.
+- a3ab972: `<EarthControls>` takes its features as parts (`EarthControlsKeyboard`, `EarthControlsBoxZoom`, `EarthControlsDoubleClickZoom`, `EarthControlsCooperativeGestures`, `EarthControlsDefaults`), each on while mounted, and `useEarthControls(selector)` reads what is on from anywhere under `<EarthProvider>`; **breaking:** the `keyboard`, `doubleClickZoom`, `boxZoom` and `cooperativeGestures` props are gone. New headless `Navigation*` parts (`NavigationZoomIn`, `NavigationZoomOut`, `NavigationCompass`, `NavigationGroup`, `NavigationScale`, `NavigationView`, `NavigationFullscreen`, `NavigationGeolocate`) ship no CSS.
+- 1fcb046: `<EarthProvider>` sits outside `<Canvas>`, owns the vanilla `Earth` and takes its settings (`initialView`, `view`, `viewTransitionSeconds`, `date`, `cameraLimits`, `plugins`), so a panel next to the canvas reads the same map as the components inside it (`useEarth`, `useEarthView`, `useEarthEvent`). `<Earth>` now only connects that instance to the canvas's renderer and frame loop (`renderPipeline` stays on it) and throws `<Earth> must sit inside <EarthProvider>` without one: wrap every `<Canvas>` in `<EarthProvider>` and move the props above onto it. Each provider is its own map, so several fit on one page.
+- bf8e76d: Exports by subpath: `@earthkit/globe` keeps the everyday API and the rest moves to `/nodes`, `/rendering`, `/plugin`, `/atmosphere`, `/tiles`, `/vector` and `/geodesy`; `@earthkit/water/physics` and `/nodes`, `@earthkit/draw/geometry`, `@earthkit/boats/hull` and `@earthkit/scatter/placement` hold the rest of the plugin packages' names, and the root no longer re-exports them
+- 95bab5b: Internal refactor of the globe's core, React layer, plugins, controls and view for the strict lint rules, no behaviour change. Changed public signatures:
+
+  - `placeCameraAround(camera, target, east, north, up, headingRadians, pitchRadians, distanceMeters)` → `placeCameraAround(camera, placement: CameraPlacement)`.
+  - `anchoredTransform(point, anchor, offset, rotationDegrees, tiltDegrees)` → `anchoredTransform(point, placement: AnchoredPlacement)`.
+  - `anchorRotation(rotationDegrees, rotationAlignment, pitchAlignment, headingDegrees, pitchDegrees)` → `anchorRotation(options: AnchorRotationOptions, headingDegrees, pitchDegrees)`.
+  - `geodeticToEarthCentered` drops its `offset` parameter: it writes at 0, 1 and 2; copy the values out to fill a larger array.
+  - `new TranslucentCompositeNode(colorNode, depthNode, translucentColorNode, translucentDepthNode, camera, atmosphere)` → `new TranslucentCompositeNode(options: TranslucentCompositeOptions)`.
+  - `Terrain.renderTiles(renderer, camera, target, material, clearColor, clearAlpha)` → `Terrain.renderTiles(renderer, camera, target, drawing: TerrainTilesDrawing)`.
+  - `GlobeController.drag` and `FlatMapController.drag` (protected) take a `DragStep` (`{ point, ray, travelSeconds, smoothing }`) after the camera.
+  - `EarthViewControls.enableDamping` gains a getter (the globe controller's `damping`), next to its setter.
+  - `PluginManager.find` (protected) → `PluginManager.findInstallation`.
+  - `useNavigationControl`, `useScaleControl`, `useGeolocateControl`, `useFullscreenControl` and `useViewControl` move to `src/react/controlHooks.ts` (same `@earthkit/globe/react` exports).
+
+  Protected members moved to helpers the classes own:
+
+  - `EarthCamera`: the screen rays (`setScreenRay`, `toScreen`, `unprojectOnSurface`, `intersectTerrain`, `raycastTerrain`, `lastTerrainRaycast`, `toFlatRay`, `intersectFlatMap`, `flatToPosition`) → `rays.*` (`CameraRays`); `getGlobeView`, `getFlatMapView`, `distanceToZoom`, `paddingOffset`, `readViewAround` → `placement.readGlobeView`, `.readFlatMapView`, `.distanceToZoom`, `.paddingOffset`, `.readAround` (`MapViewPlacement`); `limits`, `limitsChecked`, `outsideZoomLimits`, `cutMoveAtZoomLimit`, `checkedViewportUnchanged`, `cameraChangedSinceCheck`, `rememberCheckedCamera`, `checkedMatrix`, `checkedDistanceMeters` → `limitKeeper.*` (`CameraLimitKeeper`); `planEase`, `planFlight`, `resolveTarget`, `followEndHeight`, `centerPath` → `planner.*` (`CameraAnimationPlanner`); `animation`, `startAnimation`, `stopAnimation`, `stepAnimation`, `stepRunningAnimation` → `animator.start`, `.stop`, `.step`, `.stepFrame` (`CameraAnimator`); `tracking`, `track`, `endTracking`, `stepTracking`, `planArrival`, `readTrackedPosition`, `trackedTerrainHeight` → `tracker.start`, `.end`, `.step`, `.planArrival`, `.readPosition`, `.terrainHeight` (`CameraTracker`); `fitCamera`, `refineFit`, `measureBoundsOnScreen` → `fitter.fitCamera`, `.refine`, `.measureBoundsOnScreen` (`CameraFitter`).
+  - `Earth`: `appTerrain`, `styleTerrain`, `followedStyles`, `styleRootWarnings`, `mapStyleSources`, `followStyles`, `applyStyleRoot`, `updateStyleTerrain` → `styles.appTerrain`, `.styleTerrain`, `.followed`, `.warnings`, `.mapStyleSources`, `.follow`, `.applyRoot`, `.updateTerrain` (`EarthStyles`); `atmosphereHaze`, `settingHaze`, `setAtmosphereHaze`, `applyAtmosphereHaze` → `haze.parameters`, `.set`, `.apply` (`AtmosphereHaze`); `unknownQueryLayers`, `screenBoxOverlapsClip`, `warnUnknownQueryLayers` → `featureQuery.*` (`RenderedFeatureQuery`).
+  - `Terrain`: `shadingWarmUp`, `retiredWarmUp`, `warmUpShadings`, `updateShadingWarmUp`, `swapWarmedShaders`, `disposeWarmUp` → `warmUps.current`, `.retired`, `.start`, `.update`, `.swap`, `.dispose` (`TerrainShadingWarmUps`).
+  - `Atmosphere`: `precomputedTextures`, `precomputedTexturesKey`, `precomputedTexturesDownload`, `loadPrecomputedTextures` → `precomputed.source`, `.key`, `.download`, `.loaderFor` (`PrecomputedTextures`); `pendingHaze`, `applyPendingHaze`, `staging`, `prepareStaging`, `releaseStaging` → `hazeStaging.pending`, `.applyPending`, `.set`, `.prepare`, `.release` (`HazeStaging`).
+
+- 229fa58: Adding or removing an imagery layer (or a draped layer) once the terrain is on screen no longer compiles the ground's shader in the middle of a frame. The terrain's tiles share one shader built for a layer count: a layer past it compiles in the background, as a terrain shading change does, and the new layer shows once its shader is ready; a layer taken away leaves its slot empty, skipped by the shader at no measurable cost, so nothing compiles. Tiles loaded afterwards take the same shader instead of one of their own.
+- 284821b: Every React component now makes its vanilla instance once per mount with the new `useInstance(create, dependencies)` hook (exported from `@earthkit/globe/react`, for your own components and plugins too), which disposes it on unmount and keeps one live instance through StrictMode's double mount, so `<Earth>`, `<Atmosphere>`, `<Water>`, `<Marker>`, `<Popup>` and the headless controls no longer leak or dispose early. `<Terrain>` and `<Imagery>` build in the commit that mounts their sources, without an extra render, and changing `<Earth initialView>` after mount now warns in development and says to remount with a `key`.
+- 8221a7d: A shader pipeline nothing draws with any more is kept for a minute (64 at most) instead of thrown away at once: objects that go and come back (a scatter placed again after a setting changes, terrain tiles reloaded, a layer switched off and on) draw at once with it instead of compiling it again in the frame they return. `Earth.update` releases those left unused; `earth.inspect().shadersKept` counts them. Wraps three r187's private `Pipelines._releasePipeline` and `_releaseProgram`.
+- 1793294: One render pipeline: `<RenderPipeline antialiasing dithering>` inside `<Earth>` hosts it, an `<Atmosphere>` inside it is composited and screen effects (`<Bloom>`, `<Precipitation>`, `<Effect>`) inside it register their passes; they throw outside one, stating the fix. `<Atmosphere antialiasing dithering renderPipeline>`, `<Earth renderPipeline>`, `EarthRenderPipelineHost` and `useClaimRenderPipeline` are gone: put `<RenderPipeline>` around the atmosphere and effects, and leave it out to build the pipeline output yourself (an `<Atmosphere>` outside one is not composited). Screen effects get one `active` state in place of `enabled` and `standby` (`effect.active = false` removes the pass; the weather's effects still stand by while there is nothing to draw), and `inspect()` reports `{ active, registered, drawing }`.
+- ea72287: Breaking: plugins install through providers. `<EarthProvider plugins>` and `usePlugin` are removed; `createPluginStore` (with `StatefulPlugin`) makes a plugin's provider and selector hook, and `useInstallPlugin` is what a plugin package's own components use. `@earthkit/draw` gets `DrawProvider` and `useDraw(selector)` (state, actions and `instance` in one store, like `useEarth`) and `@earthkit/measure` gets `MeasureProvider` and `useMeasure(selector)`; `useDrawState`, `useMeasureState` are removed, and `useDrawEvent` and `useElevationProfile` read the provider instead of taking an instance.
+
+  Migration: replace `<EarthProvider plugins={[draw]}>` and `useDrawState(draw)` with `<DrawProvider>` inside `<EarthProvider>` and `useDraw(state => state)` (`const [mode, setMode] = useDraw(s => [s.mode, s.setMode])`); `useDraw()` is the `Draw`. Likewise for `Measure`. For any other plugin, `createPluginStore({ name, create })`.
+
+- e8021f7: Sky layers (`registerSkyLayer`, the clouds' reflections in the sea) are drawn into a cached texture of every direction
+  from the ground under the camera, `atmosphere.context.skyLayerMap`, which the sky's reflections read. Installing or
+  removing the clouds no longer recompiles every lit shader: only the map's pass compiles, in the background. A glossy
+  pixel reads one texel instead of a cloud lookup; new `altitudeMeters` on a sky layer lets reflections meet it where it
+  stands (the clouds give their layer's height). The sun shadow map's far cascade now reaches the camera's horizon, the
+  whole globe from orbit, as before the map. Both passes are drawn with the scene's camera. Removed:
+  `AtmosphereLight.skyLayers`.
+- 697c53a: Breaking: `useEarthState` (the 10 Hz polling hook) is removed. `useEarth(selector)` and `useEarthView(selector)` read stores that the Earth writes from its frame loop only when a value changed, with shallow comparison so inline tuple selectors never loop and a component renders only when a picked field changes; `useEarth()` still returns the `Earth`. New: `createStore`, `shallowEqual`, `Store`, `useStore`, `EarthState`, `EarthViewState`, and `earth.store` and `earth.viewStore`.
+
+  Migration: replace `useEarthState()` with `useEarth(state => state.loaded)` or `useEarthView(view => view.zoom)`; for tile and memory figures call `earth.inspect()` in a handler or `useEarthFrame`.
+
+- f74a2d3: `<StyleLayer>` takes `onClick`, `onDoubleClick`, `onContextMenu`, `onPointerMove`, `onPointerEnter`, `onPointerLeave`, `cursor`, `hoverState` and `tolerancePixels`; `useEarthEvent` loses its `layers` option, and `useLayerCursor` and `useHoverFeatureState` are removed.
+- 8a2f088: `<StyleLayer>` props are a union on `type`, with `paint`, `layout` and `filter` typed from the MapLibre style-spec (a misspelled or wrong-type property is a compile error), `style` and `setStyle` take a `StyleSpecification`, and `setPaintProperty`, `setLayoutProperty` and `setFilter` take typed values. A plugin's layer type is a generic argument: `<StyleLayer<'striped-fill'> />`. New exported types: `StyleLayerPaint`, `StyleLayerLayout`, `StyleFilter`, `StylePropertyValue`, `StyleSpecification`, `ExpressionSpecification` and the other style-spec names.
+- 3eadae3: Sun shadows (`registerSunShadow`, such as the clouds') are drawn into a cached shadow texture around the camera,
+  `atmosphere.context.sunShadowMap`, which every lit material and the light shafts read. Adding or removing a shadow no longer
+  recompiles every lit shader: only the map's own pass compiles, in the background, so it no longer freezes the page. New `topAltitudeMeters` on a sun shadow: points above it are sunlit (the clouds give their
+  layer's height). Removed: `AtmosphereLight.sunShadows` and the `sunShadows` option of `AerialPerspectiveNode`, which
+  now read the map.
+- 16ce877: Positions are `[longitudeDegrees, latitudeDegrees, heightMeters?]` tuples in the core camera, anchor and geodesy APIs: `MapView` and `MapViewChange` hold a `center` tuple (`camera.jumpTo({ center: [6.86, 45.83], zoom: 12 })`), `CameraView` too, and `project`, `unproject`, `queryTerrainElevation`, `follow`, `orbit`, pointer events, `greatCircleDistanceMeters` and the geocoder's results take or return tuples. `GeographicPosition` is removed.
+- 83c809a: Positions are `[longitudeDegrees, latitudeDegrees]` tuples: `UserLocation.position`, `getSubsolarPoint`, `WaveProbe.setPoints`, `useWaveProbe`, and the `position` of a `WaveBuoyancy` hull and a `WavePressure` pose.
+- 2e4e148: Callbacks are read through React 19.2's `useEffectEvent`, so the `react` peer range starts at 19.2 and an inline arrow function reloads nothing: `createWorker`, `transformRequest` and `onStyleImageMissing` on the sources, `<Terrain material>`, and the event handlers of the hooks and components. `createMaterial` is renamed `material` (`Terrain` option and prop, `TerrainStyle.material`); a new `material` function applies to tiles loaded afterwards, so remount `<Terrain key>` to restyle.
+- e054485: Breaking: `<Water>` is a provider. It makes the `Water` plugin and `useWater(selector)` reads its state (resolved settings, which parts are on, `quality`, `setQuality`, `instance`) from anywhere under it; `<Boat>` and `useWaveProbe`, `useWaveBuoyancy` and `useWavePressure` read the sea from it, so the `water` prop, the `water` argument and `<Water ref>` are gone. The sea's parts are children, each on while mounted: `WaterWaves`, `WaterWaveMesh` and `WaterSeafloor` replace the `waves`, `waveMesh`, `depthFromElevation` and `seafloorFromShore` props, and `BoatWake` and `BoatSpray` replace `<Boat wake spray>`. `@earthkit/globe` gets `QuantizedMeshWaterMask` in place of `<QuantizedMeshSource waterMask>`; a React `QuantizedMeshSource` no longer reads the water mask unless that child is mounted (vanilla keeps `waterMask: true`), and `useStableValue` and `useStableCallback`, so option objects and worker factories compare by value instead of through `JSON.stringify`. In core, `Water` is a `StatefulPlugin` (`getState`, `subscribe`) with `setFeature`, and `QuantizedMeshSource` has `setWaterMask`.
+
+  Migration: `<Water ref={setWater} preset="calm" depthFromElevation />` and `<Boat water={water} wake spray />` become `<Water preset="calm"><WaterWaves /><WaterWaveMesh /><WaterSeafloor source="elevation" /><Boat><BoatWake /><BoatSpray /></Boat></Water>`; `<QuantizedMeshSource waterMask>` becomes `<QuantizedMeshSource><QuantizedMeshWaterMask /></QuantizedMeshSource>`; `useWaveBuoyancy(water, hull)` becomes `useWaveBuoyancy(hull)` under `<Water>`; `<Boat longitudeDegrees latitudeDegrees>` becomes `<Boat position={[longitudeDegrees, latitudeDegrees]}>` (and `new Boat({ position })`, `boat.setPosition({ position })`).
+
+### Patch Changes
+
+- 5ba7071: Per-frame paths no longer allocate: the imagery compositor's frame tasks and `prioritize`, label placement's own work (its collision grid, sort, fades and distances; its caller still allocates a little per frame), the camera's unplaced check, and the draw hit test's own work (the app's `project` callback still allocates per vertex).
+- bb971e8: A new haze applies live. `atmosphere.setParameters(parameters)` and new `parameters` on `<Atmosphere>` that change only
+  the haze (`fromVisibility`, `fromAerosol`: `HAZE_PARAMETERS`) update uniforms and reload the lookup textures in place.
+  Neither the sky's nor the lit materials' shaders compile, so there is no frame freeze; other fields still need a new
+  atmosphere. An atmosphere now keeps its own copy of the parameters it is given. `@earthkit/weather`: `weather.driveHaze(atmosphere)`
+  applies the weather's haze live; `useWeather`'s `atmosphereKey` changes only with `atmosphereOverrides`, so
+  `<Atmosphere parameters={weather.atmosphereParameters}>` needs no key.
+- ebfe234: `atmosphere.reload()` and a new haze (`setParameters`, `<Atmosphere parameters>`, `@earthkit/weather`) keep the sky on screen
+  while the new lookup textures load into a second set aside, then copy them in and switch the haze's uniforms in the same
+  frame: no stand-in sky, no unhazed frame in between. `reload({ keepSky: false })` refills the textures in place as before.
+- 487c7e2: `atmosphere.reload({ cache, precomputedTextures })` loads the lookup textures again in place, with new loading options,
+  instead of remounting the atmosphere (which compiled every lit shader again and froze the frame). `atmosphere.standInSky`
+  (and the `<Atmosphere standInSky>` prop) now turns the stand-in sky off and on at run time without a compile, in an
+  atmosphere built with one. The playground's loading example applies its switches this way.
+- 50c17ca: Refactor the screen labels (`ScreenSymbols`, internal) for the strict lint rules, with no change to placement, collision, fades or occlusion; its protected API for subclasses is reshaped.
+
+  `ScreenSymbols` keeps its public methods and delegates to helpers (each a `protected readonly` field):
+
+  - `effects` (`SymbolEffectMaterials`): `symbolEffects` → `effects.registry`, `unsubscribeSymbolEffects` → `effects.unsubscribe`, `effectMaterials` → `effects.materials`, `missingEffects` → `effects.missing`, `getEffectMaterial` → `effects.materialFor`; `applySymbolEffects` stays and calls `effects.apply`.
+  - `projector` (`LabelProjector`): `projectLabels` stays and calls `projector.project`. `layoutLineGlyphs` → `projector.lineGlyphs.layout` (takes `tile, index, scale, heightMeters`; the view, matrix and screen size come from `lineGlyphs.setFrame`), `walkGlyphs` → `projector.lineGlyphs.walk`, `lineGlyphBoxes` → `projector.lineGlyphs.boxes`, `projectPathPoint` → `projector.lineGlyphs.projectPathPoint`, `shiftLineGlyphs` → `projector.lineGlyphs.shift`.
+  - `occlusion` (`TerrainOcclusion`): `occlusionCursor` → `occlusion.cursor`; `occludeByTerrain` stays and calls `occlusion.occlude`.
+  - `labelPosition` and `pathPosition` are module functions in `symbols/labelPosition.ts`: `labelPosition(tile, index, flatView, heightMeters)` and `pathPosition(tile, pathPoint, flatView, anchor)`, with `flatView` null on the globe.
+  - `writeState` stays and calls `writeSymbolState`; `update` and `setTileSymbols` are split into the protected steps `trackCamera`, `choosePyramid`, `isIdle`, `runPass`, `placeLabels`, `createTileMesh`, `collectWaitingTiles` and `releaseTileDrawing`.
+  - Line label boxes and the per-frame tile choice no longer allocate each frame.
+
+- 05b0571: Refactor the atmosphere and the tile plugins for the strict lint rules, with the same shaders, lookup textures and stand-in sky. Signatures that took more than four parameters take one object:
+
+  - `new AerialPerspectiveNode(context, color, depth, camera, options)` → `new AerialPerspectiveNode(context, color, depth, { camera, ...options })` (`AerialPerspectiveNodeOptions`, exported from `@earthkit/globe/nodes`).
+  - `AtmosphereModel.getTransmittance(texture, radius, viewZenithCosine, distance, rayIntersectsGround)` → `getTransmittance(texture, ray)` (`TransmittanceRay`).
+  - `AtmosphereModel.getSkyRadiance(textures, cameraPosition, viewDirection, sunDirection, viewCamera)` → `getSkyRadiance(textures, ray, viewCamera)` (`SkyRay`).
+  - `AtmosphereModel.getSunAndSkyIrradiance(textures, pointPosition, normal, sunDirection, up)` → `getSunAndSkyIrradiance(textures, surface)` (`IrradianceSurface`).
+  - `NightSky.getMoonRadiance(...)` → `getMoonRadiance(ray)` (`MoonRay`); `NightSky.getAirglowRadiance(...)` → `getAirglowRadiance(ray)` (`AirglowRay`).
+  - `SunShadowMap.update(renderer, camera, registry, cameraPositionMeters, sunDirection, altitudeKilometers)` and `SkyLayerMap.update(renderer, camera, registry, cameraPositionMeters, altitudeKilometers)` → `update(renderer, camera, registry, view)` (`AtmosphereMapView`, exported from `@earthkit/globe/atmosphere`).
+  - `getSunEclipticCoordinates` and `getMoonEclipticCoordinates` take an optional `target` (a new object when it is left out, as before).
+
+  Protected members for subclasses:
+
+  - `AerialPerspectiveNode.fogged(light, cameraNodes, worldDirection, distanceKilometers, coverage)` → `fogged(light, ray, coverage)`; the pass is built by the new protected `createPixel`, `shade`, `shadeGeometry`, `shadeBackground`, `overSky` and `blendStandInSky`.
+  - `AtmosphereModel.viewCoordinates(camera, radius, radiusTimesCosine, viewDirection, sunDirection)` → `viewCoordinates(viewRay, sunDirection)`; added `scatteringMapping`, `skyRadianceSteps` and `sunZenithLimitUnit`, whose steps still dispatch through the model.
+  - `AtmosphereTextures`: every protected method stays; added the steps `prepareUnits`, `preparePrecomputedUnits`, `storeAfterGenerating`, `copyPassContext`, `measureWaiterLatency`, `runTimedBatch`, `runUntimedBatch` and `timedBatchCount`.
+  - `HeightFog`: added `fogSpan`, `integrateFog` and `fogLight`.
+  - `StandInSky`: added `fillState` and `fillTexels` (one fill's scratch, reused), and `createTables`, which a subclass overrides to return its own `StandInSkyTables`.
+  - `StandInSky` delegates its CPU tables to a protected `tables` (`StandInSkyTables`): `densities` → `tables.densities`, `transmittances` → `tables.transmittances`, `rowSamples` → `tables.rowSamples`, `sunTransmittanceScratch` → `tables.sunTransmittance`, `scatteredScratch` → `tables.scattered`, `densityOffset` → `tables.densityOffset`, `tabulateDensities` → `tables.tabulateDensities`, `tabulateTransmittances` → `tables.tabulateTransmittances`, `horizonCosine` → `tables.horizonCosine`, `lookUpTransmittanceToSun` → `tables.lookUpTransmittanceToSun`, `scatterAlongRow(transmittances, radialSun, viewSunCosine, rayleighPhase, miePhase)` → `tables.scatterAlongRow(transmittances)` (the angle in `tables.column`). `fill` stays on `StandInSky`. `StandInSkyTables` and its types are exported from `@earthkit/globe/atmosphere`.
+  - `RasterDemTerrainPlugin.createTile(x, y, z, ...)` → `createTile({ x, y, z }, ...)`, `fetchAncestor(url, x, y, z, ...)` → `fetchAncestor(url, { x, y, z }, ...)`, `parseDemTile(buffer, tile, info, url, abortSignal)` → `parseDemTile(buffer, tile, url, abortSignal)` (the info read from the tile).
+  - `EarthTilesRenderer`: added `measureFlatBox`.
+  - `TilesFadePlugin` keeps 3DTilesRenderer's own fade material manager and replaces its `prepareMaterial` for node materials, instead of a subclass of it.
+
+  Also exported, as types for the protected signatures: `FoggedRay`, `AerialPerspectivePass` and `AerialPerspectivePixel` from `@earthkit/globe/nodes`; `FogSpan`, `PacedRun`, `UnitRequest`, `PreparedUnits`, `StoreRequest`, `CopyPassContext`, `ViewRay`, `SkyRadianceSteps`, `StandInSkyFill`, `StandInSkyTexels` and `StandInSkyColumn` from `@earthkit/globe/atmosphere`.
+
+  `RasterDemSource` given a relative URL outside a page (no `location`, as in Node) now throws an error that asks for an absolute URL, instead of resolving it against `http://localhost/`.
+
+  The terrain worker's answer carries the surface alone: the raster's width moved to the surface (`rasterWidth`).
+
+- 01e181f: Refactor the vector renderer for the strict lint rules; the protected API for subclasses of `MapStyleOverlay` and `MapStyle` is reshaped.
+
+  `MapStyleOverlay` delegates its protected state and methods to helpers (each a `protected readonly` field):
+
+  - `regionDrawer`: the region scene and camera, `scratch` and `getScratch`, the background (`background`, `backgroundPattern`, `backgroundPatternMesh`, `setBackgroundPattern`; `backgroundColor` and `backgroundMaterial` are gone), `shapeMaterials`, `textMaterial`, compile waits (`markForBackgroundCompile`, `waitForCompile`, `waitingForCompile`, `removeCompileListener`) and, in its `offscreen` passes, the offscreen layers (`layerScene`, `layerTarget`, `layerTexture`, `placeholderLayerTarget`, `compositeScene`, `getLayerTarget`; `clearColor` → `regionDrawer.offscreen.clearColor`; `renderWithOffscreenLayers` is gone).
+  - `regionTextures`: `regions`, `loadingRegions`, `recompositions`, `staleRegions`, `visibleRegions`, `queuedTargets`, `waitedRegions`, `markRegionsStale` (now `markStale`), `recomposeStaleRegions`, `recomposeRegion`, `startRecompositions`, `loadRegion`, `acquireBuckets`, `getDrawnRegions`, and `getQueryTiles` (now `queryTiles`).
+  - `sync` (`receiveStyleChanges` → `sync.receive`, `snapshotSequence` → `sync.snapshotSequence` (set with `sync.snapshotTaken`), `styleWork` → `sync.styleWork`, `enqueueStyleWork` → `sync.enqueue`, `sendStyleCommands` → folded into `sync.receive`, `sendFeatureStates` → `sync.sendFeatureStates`, `reloadStyle`, `rebuildTiles`, `redrawRegions`, `regionDrawsSource`, `applyStyleResult` and `applyImageChange` → the same names on `sync`, `pruneImageUsers` → `sync.pruneImageUsers`).
+  - `styleImages` (`imageQueue` → `styleImages.queue`, `imageUsers` → `styleImages.users`, `recordImageUsers` → `styleImages.recordUsers`, `reportedMissingImages` → `styleImages.reportedMissing`; `onStyleImageMissing` is read from the options; `images` and `imagesSent` stay as accessors on the overlay).
+  - `layerTypes` (`customLayerTypes` → `layerTypes.types`, `heatmap` → `layerTypes.heatmap`, `styleLayerTypes` → `layerTypes.registry`, `layerTypesScheduled` → `layerTypes.scheduled`, `unsubscribeLayerTypes` → `layerTypes.unsubscribe`, `warnedLayerTypes` → `layerTypes.warnedTypes`, `getCustomLayerType` → `layerTypes.get`, `scheduleLayerTypes` → `layerTypes.schedule`, `sendLayerTypes` → `sync.sendLayerTypes`, `pruneCustomLayerTypes` → `layerTypes.prune`, `reportMissingLayerTypes` → `layerTypes.reportMissing`, `layerTypeDefinition` → `layerTypes.definition`, `maximumReachPixelsAt` → `layerTypes.maximumReachPixelsAt`).
+  - `featureStates` (`featureStateVersion` → `featureStates.version`, `featureBuckets` → `featureStates.colors` and `featureStates.rebuild`, `inFlightVersions` → `featureStates.inFlight`, `countInFlight` → `featureStates.count` (with `beginRequest` and `endRequest`), `pruneFeatureStateChanges` → `featureStates.prune`, `indexFeatures` → `featureStates.index`).
+  - `tileLayout`: `sourceTileZoom`, `sourceDrawnAt`, `sourceRectangles`, `getSourceRectangles`.
+
+  Also on `MapStyleOverlay`:
+
+  - `getRegionTiles`, `drawRegion`, `reportMissingImages` and `requireBackend` stay on the overlay, and overriding them still takes effect everywhere. `drawRegion` takes one `RegionContents` (range, level, tiles, buckets) instead of four parameters; `RegionContents`, `RegionTile` and `LoadedBucket` are exported from `@earthkit/globe/vector`.
+  - Added protected `loadBucket`, `processTile` and `disposeBucket`, the tile cache's load and dispose steps.
+  - `detachStyle` replaces `unsubscribe`, `removeStyleDataListener` and `detachSourceQueries`.
+  - `options` holds only `requestHeaders`, `localFontFamily`, `maximumZoom`, `createWorker` and `spritePixelRatio` (no `baseUrl`, `retainedTileBytes`).
+  - `assertSource` and `querySourceFeaturesInBounds` are module functions now, not methods.
+  - `queryRenderedFeatures` and `querySourceFeatures` are no longer `async` methods; they still return promises and reject on a wrong source id.
+  - Disposing the overlay while its worker was starting no longer leaves a main-thread backend running.
+
+  On `MapStyle`: its change stream moves to a protected `changeStream` helper (`MapStyleChangeStream`, internal, not exported from the entry) (`listeners`, `pending`, `pendingEvents`, `flushScheduled`, `currentSequence`, `scheduleFlush`, `flush` and `hasListeners` are gone from `MapStyle`); `subscribe`, `sequence`, `emit` and `queueEvent` stay. `resolveResource` is no longer an `async` method; it still returns a promise.
+
+- ecb2dfa: `eastNorthUpAxes(longitudeRadians, latitudeRadians)` in `@earthkit/globe/geodesy` gives the local east, north and up unit vectors at a position.
+- 3b72275: First beta: every `@earthkit` package moves from the `alpha` to the `beta` dist-tag (`npm i @earthkit/globe@beta`). The
+  APIs may still change before 1.0.
+- c67ac7c: A large GeoJSON source (more than 4096 features, in a style, `addSource`, `<GeoJsonSource>` or `setGeoJsonSourceData`) no
+  longer holds the main thread while it is handed to the vector tile worker: its features are sent in pieces, a few
+  milliseconds per task, instead of one structured clone (about 90 ms for 100 000 points).
+- 756daff: Every export of the root, `/react` and `/plugin` entry points has a description and an `@example` that typechecks against the source.
+- 5c0a28d: The globe's two-finger pinch keeps the heading and tilt: pinching back in from far out no longer spins the view.
+- 34feeb3: The globe's wheel zoom in keeps the heading and tilt: zooming back in from far out no longer spins the view.
+- 1cc78bc: The terrain draws with up to its 10 imagery layer slots on WebGPU again: each layer's UVs took a vertex buffer of their own, and with the terrain's own six attributes a third imagery layer passed WebGPU's limit of 8, so the ground vanished. The layer UVs now share one interleaved buffer. Adding an imagery layer while its tiles are on screen no longer throws from the frame's update (a region with no range yet, or a tile unloaded before the layer reached it).
+- 420dfa9: An imagery layer with an opacity below 1 no longer draws too dark: the ground's blend applied the opacity to the layer's colour twice (once with its alpha), so a layer at opacity 0.5 showed a quarter of its colour over half of what is below. Straight-alpha layers now take the opacity on their alpha only; premultiplied draped layers are unchanged.
+- 8a3e6df: Every export of `@earthkit/globe/nodes`, `/rendering`, `/atmosphere`, `/tiles`, `/vector` and `/geodesy` has a description, and every function and class an `@example`; lint and the reference build fail on a missing one.
+- b579386: A map style's labels and 3D buildings compile their shaders in the background the first time they draw: adding a style, or a style's first symbol or fill-extrusion layer, at runtime no longer stalls a frame while the driver compiles them (they show a few frames later, and `load` and `idle` wait for them). Once they have been drawn, a new shader (buildings turning translucent, a symbol effect, a change of lights) compiles at once, as before, so what is on screen never blinks out.
+- f692118: The packages now build for ES2024, and the code follows a strict type-aware lint with no change in behaviour.
+- 0219cfd: Internal refactor of the style worker's `MapStyleProcessor` for the strict lint rules, no behaviour change. The class
+  (internal, not exported from an entry point) now composes collaborators, so its protected members moved:
+
+  - `document`, `options`, `hooks`, `layers`, `layerTypes`, `images`, `glyphs`, `colorTable`, `fetchers`, `featureStates` → `style.*` (`StyleState`)
+  - `acceptFeature`, `featureId`, `stateLayerOf`, `layerNameOf`, `isVectorSource`, `toSourceFeature` → `style.*`; new `style.source`, `style.stateOf`, `style.featureSource`
+  - `rawTiles` → `rawTiles.decodedTiles`; `rawRasterTiles`, `rawRasterBytes`, `rawRasterGeneration`, `reportedRasterSources`, `fetchedTiles`, `revalidatedTiles` → `rawTiles.*` (`RawTileCache`)
+  - `getRawTile(sourceId, x, y, z, signal)` → `rawTiles.getTile({ sourceId, x, y, z }, signal)`; `dropRawTiles` → `rawTiles.dropSource`;
+    `forgetRawRaster`, `rememberRawRaster` → `rawTiles.forgetRaster`, `rawTiles.rememberRaster`; the raster fetch in `processRasterTile` → `rawTiles.getRasterBytes`
+  - `loadSource` → `sources.load`; `fetchSource`, `usedSources`, `readsRightSourceType`, `pendingSources`, `failedSources` → `sources.*` (`StyleSources`)
+  - `addShape` → `shapes.add`; `lookUpPattern`, `translateGeometry`, `shapeTranslate`, `lineGradientRamp`, `lineGradients`, `warnedLineGradients`,
+    `warnedTranslateAnchors`, `translateByLayer` → `shapes.*` (`ShapeLayers`)
+  - `placedLabels`, `rememberLabels`, `getPlacedLabels` → `queries.*` (`FeatureQueries`, which also answers `querySourceFeatures`)
+  - `globalState` → `globalState.values`; `globalStateOverrides` → `globalState.overrides`; `refreshGlobalState` → `globalState.refresh` (`GlobalState`)
+  - `applyCommand`, `rebuildForGlobalState`, `layerOrderBySource` → `styleCommands.ts`
+  - `computeSummary`'s parts, `summarizeSource`, `backgroundAt`, `backgroundPatterns` → `styleSummary.ts`
+  - `processExtrusionTile` → `extrusionTile.ts`; the draped part of `processTile` → `processDrapedTile` in `drapedTile.ts`
+  - `createSymbolCandidate`, `symbolText`, `loadGlyphs` (→ `loadCandidateGlyphs`) and the candidate loop of `processSymbolTile` (→ `collectScreenSymbols`) → `symbolCandidates.ts`
+  - `layoutLabels` → `layoutDrapedLabels` in `drapedLabels.ts`; `layoutIcon` and the screen label layout → `ScreenSymbolLayout` in `screenSymbolTile.ts`
+  - module exports: `planePatternMapping`, `TilePlacement` → `tileGeometry.ts`; `iconPaddingPixels` → `layerProperties.ts` (`resolveTokens` is still re-exported)
+
+- 1fd439c: Fewer freezes on settings changes. The clouds' `shadows` setting is now a uniform once the shadow was on: turning it off and on again compiles nothing, where it rebuilt every lit shader and the frame's composite before. And a render pass that a plugin registers again under the same name (the clouds' quality, a volumetric toggle) now compiles in the background, the previous frame staying on screen, instead of all at once, and the clouds stay drawn while their new shader compiles. Only a pass that goes away, or a new atmosphere, still shows at once.
+- 86df9aa: Removing a render pass (turning the clouds or a screen effect off) compiles the pipeline's new composite in the
+  background, as adding one does, instead of freezing the page while it compiles. The output shown meanwhile skips the
+  removed pass from the next frame (a pass whose output is a texture node draws until the new output shows). What a pass owns (`disposeOnRebuild`) is still freed when the output that drew it goes.
+- 1e040b8: A style change no longer copies every GeoJSON source's features on the main thread: the earth reads the style's root on each change through `getStyle()`, which deep-copied the whole document, so with a 100,000-feature source each `addLayer`, `removeLayer` or `setPaintProperty` cost a 100 to 180 ms task. `getStyle()` and `getSource()` now keep a GeoJSON source's `data` object by reference (as `setGeoJsonSourceData` does: treat it as immutable) and copy the rest.
+- 8f51fd1: Adding the first imagery layer of a kind (a map style over raster imagery, for example) no longer compiles the terrain's
+  shader in the frame: the terrain's layer shader no longer reads three's screen size uniform, whose place in the shared
+  render uniforms changed from build to build, so the tiles now reuse the shader the terrain compiled ahead of time.
+- 7b64eb7: Map style tiles reach the GPU without main-thread work on their vertices: shape and draped text positions are used as the worker sends them (two components, read as vec3 with z = 0 by the shader) instead of being padded to three on the main thread, and tile meshes carry their bounds instead of three computing them from every vertex to sort them. With dense data (100,000 points), a batch of tiles took 80 to 230 ms on the main thread for this.
+
 ## 0.1.0-alpha.7
 
 ### Minor Changes
