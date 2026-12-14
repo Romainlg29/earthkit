@@ -15,7 +15,21 @@ import { WaveProbe, type WaveProbeOptions } from './waves/WaveProbe.js'
 import { WaveProbePool } from './waves/WaveProbePool.js'
 import { WaveSurface } from './waves/WaveSurface.js'
 import { WATER_PRESETS } from './presets.js'
-import { type WaterSettings, type WaterOptions, type WaterQuality, WATER_QUALITY_LEVELS, ADAPTIVE_QUALITY_ORDER, WATER_SLOW_FRAME_SECONDS, WATER_SLOW_SECONDS, ADAPTIVE_SETTLE_SECONDS, isSoftwareRenderer, detectWaterQuality, type WaterFeature, type WaterSnapshot, type WaterState } from './waterSettings.js'
+import {
+  type WaterSettings,
+  type WaterOptions,
+  type WaterQuality,
+  WATER_QUALITY_LEVELS,
+  ADAPTIVE_QUALITY_ORDER,
+  WATER_SLOW_FRAME_SECONDS,
+  WATER_SLOW_SECONDS,
+  ADAPTIVE_SETTLE_SECONDS,
+  isSoftwareRenderer,
+  detectWaterQuality,
+  type WaterFeature,
+  type WaterSnapshot,
+  type WaterState,
+} from './waterSettings.js'
 import { WaterGpuTimer } from './waterGpuTimer.js'
 import { WaterShading } from './waterShading.js'
 import { WaterSunlight } from './waterSunlight.js'

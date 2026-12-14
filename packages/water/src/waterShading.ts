@@ -1,10 +1,46 @@
 import { type TerrainShadingDefinition } from '@earthkit/globe/plugin'
 import { terrainElevationMeters, terrainFlatMorph, terrainWaterMask } from '@earthkit/globe/nodes'
 import { type Color, type Vector3 } from 'three'
-import { abs, cameraViewMatrix, ceil, dFdx, dFdy, dot, exp, exp2, float, floor, Fn, fwidth, hash, If, length, log2, max, min, mix, normalize, pow, saturate, select, smoothstep, sqrt, step, vec2, vec3, vec4 } from 'three/tsl'
+import {
+  abs,
+  cameraViewMatrix,
+  ceil,
+  dFdx,
+  dFdy,
+  dot,
+  exp,
+  exp2,
+  float,
+  floor,
+  Fn,
+  fwidth,
+  hash,
+  If,
+  length,
+  log2,
+  max,
+  min,
+  mix,
+  normalize,
+  pow,
+  saturate,
+  select,
+  smoothstep,
+  sqrt,
+  step,
+  vec2,
+  vec3,
+  vec4,
+} from 'three/tsl'
 import type { Node, UniformNode } from 'three/webgpu'
 
-import { CAUSTIC_FADE_END_METERS, CAUSTIC_FADE_START_METERS, CAUSTIC_SPREAD_RADIANS, causticIntensityNode, refractedSeafloorOffsetNode } from './waves/caustics.js'
+import {
+  CAUSTIC_FADE_END_METERS,
+  CAUSTIC_FADE_START_METERS,
+  CAUSTIC_SPREAD_RADIANS,
+  causticIntensityNode,
+  refractedSeafloorOffsetNode,
+} from './waves/caustics.js'
 import { WAVE_UNKNOWN_DEPTH_METERS } from './waves/depth.js'
 import type { WaveMesh } from './waves/WaveMesh.js'
 import { WATER_INDEX_OF_REFRACTION, type WaveMeshGround, type WaveMeshShading, type WaveMeshView } from './waves/waveMeshDefinitions.js'
@@ -322,7 +358,8 @@ export class WaterShading {
         // between them). Land stays, though the map (a texel of up to 64 m) says water there: a cliff or a beach within
         // half a texel of the coast would otherwise be cut away, opening a hole to whatever lies behind it.
         const plane = this.nodes.waveSurface.fragmentPlane()
-        const underMesh = this.nodes.waveMesh()
+        const underMesh = this.nodes
+          .waveMesh()
           .coverage(plane, 4)
           .greaterThanEqual(0.5)
           .and(this.nodes.waveMesh().coversWater(plane))

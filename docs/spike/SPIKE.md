@@ -2057,3 +2057,51 @@ it (x, metres), and the sunlight the waves focus there (y, times a flat sea's: t
 
 Both run only where the seafloor shows (`seafloorVisibleDepthMeters`): no cost over deep water; the caustics read four
 texels a cascade (two cascades with `detail`, one without), and none below 20 m.
+
+### Clouds: beer-powder
+
+Beer-powder, after Schneider 2015: a cloud's thin edges have had little light scattered into them yet, so
+its creases and rims turned from the light read darker; seen towards the light, the forward lobe hides it.
+From the local density alone (not faded with the far layer, and the same at any thickness), and divided by
+its mean over a cloud's rounded top, so it only moves light from the edges to the cores: a thick cloud seen
+from above still reflects as the flat layer does.
+
+### Clouds: striding through clear air
+
+Through clear air the march strides `VOLUME_CLEAR_STRIDE` steps at a time (on the same lattice of steps). A stride
+that lands in a cloud steps back and walks into it step by step, and `VOLUME_CLEAR_STEPS_BEFORE_STRIDE` clear steps
+in a row start striding again. Each stride still reads the clouds' columns, but a third as often in the gaps.
+A stride never jumps past the ray's last step: a thin cloud at the end of the ray (a flat layer's clouds, looking
+down onto them) would be skipped there for some step counts and not others, as rings around the camera.
+
+### Clouds: the volume's steps
+
+The steps spread over the ray, shorter near the camera: at a share u of the ray, the distance is
+start + length (a u + (1 - a) u²), and a step there is length (a + 2 (1 - a) u) / steps. Each pixel offsets them by its
+own share of a step, so their banding becomes a fine, even grain. A short ray (up or down through the layer) takes
+fewer steps, about one per `VOLUME_SHORTEST_STEP_KILOMETERS`.
+
+### Clouds: the volume's shape
+
+The clouds' density at a point of the noise, at a height in the layer, before erosion (Schneider 2015, 2017): the
+layer's own clouds set how much of the sky the 3D shape noise covers here and how high it may rise, and single
+cumulus heads come out of the noise where it beats that coverage. Under a height profile that is flat at the base
+and narrows towards the top, only the noise's strongest lumps reach up: towers with rounded heads, not domes.
+Stratus flattens it all: a profile that narrows only near its top, and the shape noise pressed towards its high
+values, so the layer fills in as a sheet with soft swells.
+
+### Clouds: the plugin
+
+A global cloud layer, as a plugin: install it with `earth.addPlugin(clouds)` or
+`<Clouds>` from `@earthkit/clouds/react`. It needs no input: the coverage is fractal noise on the globe, seeded,
+drifting with the wind.
+
+The clouds are a layer over the whole Earth from `altitudeMeters` up, `thicknessMeters` deep, drawn in the render
+pipeline's `radiance` stage and hidden by any terrain in front. Where the thickness does not show, each pixel reads
+a sheet at mid-height (its top seen from above, its base from below); at a slant it steps through the thickness,
+and dense clouds stand up from the layer. Under `<Atmosphere>` they are lit by its sun and sky at their own height (so they redden at
+sunset), bright on top and grey underneath as thick cloud is, with a silver lining against the sun, and hazed by
+the air between them and the camera. Without one they are drawn white, as on a map.
+
+They fade out as the camera comes within about a kilometre of the layer (they read as a sheet up close), are hidden
+inside it, and fade on the way to the flat map. Changing the settings (`setSettings`) updates uniforms only.

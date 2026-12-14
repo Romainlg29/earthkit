@@ -1,0 +1,387 @@
+/** The clouds' settings, all optional: what `Clouds.setSettings` takes and `CloudOptions` extends. Changing them updates uniforms only. */
+export interface CloudSettings {
+  /** The clouds' height above the ellipsoid, metres: 1000 to 2000 for low cumulus, 6000 and more for high cloud. Default: 3000. */
+  altitudeMeters?: number
+  /**
+   * How far the densest clouds rise above their base at `altitudeMeters`, metres, 0 to 10 000: seen at a slant (towards the
+   * horizon, from a plane), thick clouds stand up from the layer and hide one another, and at the `'ultra'` quality the
+   * camera flies through them. 0 draws a flat sheet. Not at the `'low'` quality, which draws a sheet at mid-height.
+   * Default: 1500.
+   */
+  thicknessMeters?: number
+  /** The share of the sky under cloud, 0 (clear) to 1 (overcast). Default: 0.5. */
+  coverage?: number
+  /** Scales the clouds' optical depth: under 1 thinner, paler clouds, over 1 thicker, greyer bases. Default: 1. */
+  densityScale?: number
+  /**
+   * The wind carrying the clouds eastward, m/s (negative westward), and slowly reshaping them. Non-zero keeps frames
+   * coming while the clouds show, on hosts that render on demand. Default: 0.
+   */
+  windMetersPerSecond?: number
+  /**
+   * Whether the wind blows by the earth's `date` as it changes, not only by the time between frames: scrubbing the time of
+   * day carries the clouds as far as the wind would in that time, and back again to the same sky (a coverage map too).
+   * Between changes they drift by the time between frames, as without it, and the next change takes that drift into
+   * account, so a clock that ticks every second moves them at the wind's speed. A jump of hours carries them hundreds of
+   * kilometres; one of days draws an unrelated sky. Default: true.
+   */
+  windFollowsDate?: boolean
+  /**
+   * The size of weather systems, metres: the coarsest scale of the noise that spreads the coverage over the globe, cloudy
+   * here and clear there. Default: 1 000 000.
+   */
+  weatherSizeMeters?: number
+  /** The size of the largest single clouds or cloud cells, metres: the coarsest scale of the noise that shapes them. Default: 20 000. */
+  cloudSizeMeters?: number
+  /** Seeds the coverage noise (an integer from 0 to `MAXIMUM_SEED`): the same seed draws the same clouds. Default: 1. */
+  seed?: number
+  /**
+   * The kind of cloud the layer forms (`CLOUD_TYPES`): `'stratus'` (a low, flat, smooth sheet a fifth of `thicknessMeters`
+   * thick), `'stratocumulus'` (lumpy sheets about two fifths of it), `'cumulus'` (heaped clouds rising up to the full
+   * thickness), or `'varied'`: each of those three over regions about half `weatherSizeMeters` across, blending into one
+   * another. Seen at a slant and at the `'ultra'` quality. `'cirrus'` draws thin ice streaks drawn out east to west, a
+   * flat sheet that lets most light through (`CIRRUS_OPTICAL_DEPTH_SHARE`), never volumetric: for a high layer
+   * (`altitudeMeters` 8000 to 12 000) over another. Default: `'varied'`.
+   */
+  cloudType?: CloudType | 'varied'
+
+  /**
+   * Whether the clouds shade the ground, the sea and models from the sun (`registerSunShadow`): about as many noise reads
+   * per lit pixel as the clouds take per sky pixel. Needs an atmosphere. Once on, the shadow stays registered while the
+   * clouds are installed, turned off by a uniform, so turning it off and on again compiles nothing (clouds installed
+   * with it off register none until it is first turned on). Default: true.
+   */
+  shadows?: boolean
+  /**
+   * Whether the clouds set the atmosphere's overcast (`sunOcclusion` and `overcastTopMeters`) from their cover over the
+   * camera, for a grey sky under them. Turn it off to set those yourself (or let `@earthkit/weather` set them); turning
+   * it off puts back the values from before. Default: true.
+   */
+  overcast?: boolean
+}
+
+/** What `new Clouds(...)` takes: the settings plus the plugin's name, quality and noise worker, read once. */
+export interface CloudOptions extends CloudSettings {
+  /** Unique on an earth, as every plugin's, and the render pass's name. Default: `'clouds'`. */
+  name?: string
+  /**
+   * How much the clouds cost, read once: `'ultra'` (volumetric clouds within `CLOUD_VOLUME_RANGE_METERS` of the camera, to fly
+   * through: for desktops with a strong GPU), `'high'` or `'low'` (fewer octaves of noise: coarser small clouds, for
+   * phones; see `CLOUD_QUALITY_LEVELS`), or `'auto'`: low on a touch screen (a coarse pointer), ultra otherwise, dropping
+   * to high for good if frames near the clouds run slower than `CLOUD_SLOWEST_FRAME_SECONDS`. Default: `'auto'`.
+   */
+  quality?: CloudQuality | 'auto'
+  /**
+   * Starts the worker that generates the `'ultra'` quality's 3D noise, read once. Default: `createCloudNoiseWorker`, the
+   * package's own, which bundlers that follow `new Worker(new URL(…, import.meta.url))` (Vite, webpack 5, Rollup) load.
+   * Pass a factory for your bundler's worker, or null to generate the noise on the main thread (about a second, a row at
+   * a time). The noise is generated once per page, by the first clouds installed.
+   */
+  createNoiseWorker?: (() => Worker) | null
+}
+
+/** The kinds of cloud the layer forms: thin high ice streaks, then from the flattest to the most heaped. */
+export const CLOUD_TYPES = ['cirrus', 'stratus', 'stratocumulus', 'cumulus'] as const
+/** A kind of cloud: `'cirrus'`, `'stratus'`, `'stratocumulus'` or `'cumulus'`. */
+export type CloudType = (typeof CLOUD_TYPES)[number]
+/**
+ * How heaped each type's clouds are, 0 (a flat sheet) to 1 (towering): the share of the thickness they rise to follows.
+ *
+ * @internal
+ */
+export const CLOUD_TYPE_HEAPING: Record<CloudType, number> = { cirrus: 0, stratus: 0, stratocumulus: 0.5, cumulus: 1 }
+
+/** Cirrus' optical depth against the other types' at the same `densityScale`: thin ice that lets most light through. */
+export const CIRRUS_OPTICAL_DEPTH_SHARE = 0.025
+/**
+ * How much narrower cirrus' noise is north to south than east to west: streaks along the high winds.
+ *
+ * @internal
+ */
+export const CIRRUS_STRETCH = 4
+/**
+ * Evens out cirrus' folded noise (its median, about a third of the spread, to a half) so its cover matches `coverage`.
+ *
+ * @internal
+ */
+export const RIDGE_EVENING_POWER = 0.64
+
+/** What the clouds cost: `'ultra'` for volumetric clouds near the camera (opt-in), `'high'` on desktops, `'low'` on phones. */
+export type CloudQuality = 'ultra' | 'high' | 'low'
+
+/** What a quality level draws. */
+export interface CloudQualityLevel {
+  /** Octaves of the weather noise, from `weatherSizeMeters` down by halves. */
+  weatherOctaves: number
+  /** Octaves of the clouds' noise, from `cloudSizeMeters` down by halves. Octaves finer than a few pixels are skipped. */
+  cloudOctaves: number
+  /**
+   * The most steps through the layer's thickness (`thicknessMeters`) at a slant; 0 draws a sheet at mid-height. Views where
+   * the thickness spans under two pixels (from orbit, looking down) take one sample either way.
+   */
+  thicknessSteps: number
+  /**
+   * The most steps of the volumetric march through the clouds within `CLOUD_VOLUME_RANGE_METERS` of the camera, where they
+   * are a 3D density lit by the sun, the Moon and the sky; 0 draws them as above from any distance.
+   */
+  volumetricSteps: number
+  /**
+   * The share of the screen's width and height the clouds are drawn at, each frame with rays offset a little differently,
+   * then rebuilt at full resolution from the frames before (`CloudTemporalNode`); 1 draws every pixel every frame.
+   */
+  resolutionScale: number
+}
+
+/** The settings each quality level stands for, from `low` to `ultra`. */
+export const CLOUD_QUALITY_LEVELS: Readonly<Record<CloudQuality, Readonly<CloudQualityLevel>>> = {
+  // As high, and volumetric near the camera: the costliest by far, every pixel of cloud near the camera steps through it.
+  ultra: { weatherOctaves: 5, cloudOctaves: 6, thicknessSteps: 12, volumetricSteps: 96, resolutionScale: 0.5 },
+  // Weather down to about 60 km, clouds down to about 600 m with the default sizes.
+  // A quarter of the pixels each frame.
+  high: { weatherOctaves: 5, cloudOctaves: 6, thicknessSteps: 12, volumetricSteps: 0, resolutionScale: 0.5 },
+  // Weather down to about 125 km, clouds down to about 2.5 km: a third fewer noise reads near the clouds.
+  low: { weatherOctaves: 4, cloudOctaves: 4, thicknessSteps: 0, volumetricSteps: 0, resolutionScale: 1 },
+}
+
+/**
+ * At the `'ultra'` quality, how far from the camera the clouds are volumetric, metres: over the last
+ * `CLOUD_VOLUME_FADE_SHARE` of it they cross-fade into the layer drawn as at `'high'`.
+ */
+export const CLOUD_VOLUME_RANGE_METERS = 50_000
+/** The share of `CLOUD_VOLUME_RANGE_METERS` over which the volume fades into the far layer. */
+export const CLOUD_VOLUME_FADE_SHARE = 0.3
+
+/** The settings with defaults filled in, as `clouds.state` reports them. */
+export interface CloudState {
+  readonly altitudeMeters: number
+  readonly thicknessMeters: number
+  readonly coverage: number
+  readonly densityScale: number
+  readonly windMetersPerSecond: number
+  readonly windFollowsDate: boolean
+  readonly weatherSizeMeters: number
+  readonly cloudSizeMeters: number
+  readonly seed: number
+  readonly cloudType: CloudType | 'varied'
+  readonly shadows: boolean
+  readonly overcast: boolean
+}
+
+/** The optical depth of the thickest cloud at `densityScale` 1: a cumulus a kilometre or two thick. */
+export const CLOUD_MAXIMUM_OPTICAL_DEPTH = 32
+/**
+ * How much of the sky clouds at `coverage` (the share of the sky they cover, 0 to 1) and `densityScale` hide, for
+ * `Atmosphere.sunOcclusion`: their cover, less the light the thin ones let through (their mean optical depth is about half
+ * the thickest's).
+ *
+ * @example
+ * import { cloudSunOcclusion } from '@earthkit/clouds'
+ *
+ * const occlusion = cloudSunOcclusion(0.6, 1)
+ */
+export const cloudSunOcclusion = (coverage: number, densityScale: number): number => {
+  const opacity = 1 - Math.exp(-0.5 * CLOUD_MAXIMUM_OPTICAL_DEPTH * Math.max(densityScale, 0))
+
+  return Math.min(Math.max(coverage, 0), 1) * opacity
+}
+
+/**
+ * How far, metres, the wind carries the clouds over a frame. When the earth's date changed (`dateChangeSeconds`, negative
+ * when it went back), as far as the wind blows in that change, less `freeDriftMeters`, the drift by frame time since the
+ * date last changed: at each change the clouds stand where the date puts them, so a clock ticking slower than the frames
+ * moves them at the wind's speed, and the same date draws the same sky. Otherwise (`dateChangeSeconds` null) by
+ * `deltaSeconds` when it is a usable frame time (over 0 and under a second: not a pause).
+ *
+ * @example
+ * import { cloudDriftMeters } from '@earthkit/clouds'
+ *
+ * // 10 metres per second over a 16 millisecond frame, with no date change.
+ * const driftMeters = cloudDriftMeters(10, 0.016, null, 0)
+ */
+export const cloudDriftMeters = (windMetersPerSecond: number, deltaSeconds: number, dateChangeSeconds: number | null, freeDriftMeters: number): number => {
+  if (dateChangeSeconds !== null) return windMetersPerSecond * dateChangeSeconds - freeDriftMeters
+
+  return deltaSeconds > 0 && deltaSeconds < 1 ? windMetersPerSecond * deltaSeconds : 0
+}
+
+/**
+ * `densityScale` as the optical depth it gives `cloudType`'s clouds: cirrus' a share of the others'.
+ *
+ * @internal
+ */
+export const typeDensityScale = (densityScale: number, cloudType: CloudType | 'varied'): number => {
+  return cloudType === 'cirrus' ? densityScale * CIRRUS_OPTICAL_DEPTH_SHARE : densityScale
+}
+
+/** @internal */
+export const DEFAULTS: CloudState = {
+  altitudeMeters: 3000,
+  thicknessMeters: 1500,
+  coverage: 0.5,
+  densityScale: 1,
+  windMetersPerSecond: 0,
+  windFollowsDate: true,
+  weatherSizeMeters: 1_000_000,
+  cloudSizeMeters: 20_000,
+  seed: 1,
+  cloudType: 'varied',
+  shadows: true,
+  overcast: true,
+}
+
+/**
+ * `'low'` on a touch screen (a coarse pointer, as phones and tablets have), `'ultra'` otherwise, `'high'` without a window.
+ * With `quality: 'auto'`, the clouds drop from ultra to high if it proves too slow (`CLOUD_SLOWEST_FRAME_SECONDS`).
+ *
+ * @example
+ * import { Clouds, detectCloudQuality } from '@earthkit/clouds'
+ *
+ * earth.addPlugin(new Clouds({ quality: detectCloudQuality() }))
+ */
+export const detectCloudQuality = (): CloudQuality => {
+  const query = (globalThis as { matchMedia?: (query: string) => { matches: boolean } }).matchMedia
+
+  if (typeof query !== 'function') return 'high'
+
+  return query('(pointer: coarse)').matches ? 'low' : 'ultra'
+}
+
+/**
+ * With `quality: 'auto'` at `'ultra'`, the median frame time, seconds, over `CLOUD_FRAME_SAMPLES` frames drawn near the
+ * clouds (the volume within reach), above which they drop to `'high'` for good: 50 frames per second.
+ */
+export const CLOUD_SLOWEST_FRAME_SECONDS = 1 / 50
+/** How many frames near the clouds `quality: 'auto'` measures before deciding whether ultra is too slow. */
+export const CLOUD_FRAME_SAMPLES = 90
+/**
+ * Longer gaps between frames, seconds, are pauses (a hidden tab), not frame times.
+ *
+ * @internal
+ */
+export const MEASURED_FRAME_LONGEST_SECONDS = 2
+
+/**
+ * Whether `samples` frame times (seconds) say the volumetric clouds are too slow: their median is over
+ * `CLOUD_SLOWEST_FRAME_SECONDS`. A median, so shader compiles and the odd hitch do not count.
+ *
+ * @example
+ * import { framesTooSlow } from '@earthkit/clouds'
+ *
+ * const tooSlow = framesTooSlow([0.016, 0.017, 0.033, 0.016])
+ */
+export const framesTooSlow = (samples: readonly number[]): boolean => {
+  if (samples.length === 0) return false
+
+  const sorted = [...samples].sort((first, second) => first - second)
+
+  return sorted[Math.floor(sorted.length / 2)]! > CLOUD_SLOWEST_FRAME_SECONDS
+}
+
+/**
+ * Fills in the defaults and checks the settings, throwing an error that states the fix.
+ *
+ * @example
+ * import { resolveCloudState } from '@earthkit/clouds'
+ *
+ * const state = resolveCloudState({ coverage: 0.6 })
+ */
+export const resolveCloudState = (settings: CloudSettings): CloudState => {
+  const state: Record<keyof CloudState, unknown> = { ...DEFAULTS }
+
+  for (const key of Object.keys(DEFAULTS) as (keyof CloudState)[]) {
+    const value = settings[key]
+
+    if (value !== undefined) state[key] = value
+  }
+
+  return checkCloudState(state as unknown as CloudState)
+}
+
+/**
+ * Checks resolved settings, throwing an error that states the fix.
+ *
+ * @internal
+ */
+export const checkCloudState = (state: CloudState): CloudState => {
+  checkCloudLayer(state)
+  checkCloudMotion(state)
+  checkCloudFlags(state)
+
+  return state
+}
+
+/** Checks the layer's height, thickness, cover and density, throwing an error that states the fix. */
+const checkCloudLayer = (state: CloudState): void => {
+  const { altitudeMeters, coverage, densityScale } = state
+
+  if (!Number.isFinite(state.thicknessMeters) || state.thicknessMeters < 0 || state.thicknessMeters > 10_000) {
+    throw new Error(`Clouds: thicknessMeters must be between 0 (a flat sheet) and 10000, got ${String(state.thicknessMeters)}.`)
+  }
+
+  if (!Number.isFinite(altitudeMeters) || altitudeMeters < 100 || altitudeMeters > 20_000) {
+    throw new Error(`Clouds: altitudeMeters must be between 100 and 20000 (clouds form in the troposphere), got ${String(altitudeMeters)}.`)
+  }
+
+  if (!Number.isFinite(coverage) || coverage < 0 || coverage > 1) {
+    throw new Error(`Clouds: coverage must be between 0 (clear) and 1 (overcast), got ${String(coverage)}.`)
+  }
+
+  if (!Number.isFinite(densityScale) || densityScale < 0) {
+    throw new Error(`Clouds: densityScale must be 0 or more (1 is the default thickness), got ${String(densityScale)}.`)
+  }
+}
+
+/** Checks the wind and the weather's and clouds' sizes, throwing an error that states the fix. */
+const checkCloudMotion = (state: CloudState): void => {
+  const { windMetersPerSecond, weatherSizeMeters, cloudSizeMeters } = state
+
+  if (!Number.isFinite(windMetersPerSecond)) {
+    throw new Error(`Clouds: windMetersPerSecond must be a finite number of metres per second, got ${String(windMetersPerSecond)}.`)
+  }
+
+  if (!Number.isFinite(cloudSizeMeters) || cloudSizeMeters < 500) {
+    throw new Error(`Clouds: cloudSizeMeters must be at least 500 (single clouds are a few kilometres), got ${String(cloudSizeMeters)}.`)
+  }
+
+  if (!Number.isFinite(weatherSizeMeters) || weatherSizeMeters < cloudSizeMeters) {
+    throw new Error(
+      `Clouds: weatherSizeMeters must be at least cloudSizeMeters (weather systems are hundreds of kilometres), got ${String(weatherSizeMeters)}.`,
+    )
+  }
+}
+
+/** Checks the resolved switches, seed and type, throwing an error that states the fix. */
+const checkCloudFlags = (state: CloudState): void => {
+  const { seed } = state
+
+  if (typeof state.windFollowsDate !== 'boolean') throw new Error(`Clouds: windFollowsDate must be true or false, got ${String(state.windFollowsDate)}.`)
+
+  if (typeof state.shadows !== 'boolean') throw new Error(`Clouds: shadows must be true or false, got ${String(state.shadows)}.`)
+
+  if (typeof state.overcast !== 'boolean') throw new Error(`Clouds: overcast must be true or false, got ${String(state.overcast)}.`)
+
+  if (!Number.isInteger(seed) || seed < 0 || seed > MAXIMUM_SEED) {
+    throw new Error(`Clouds: seed must be an integer from 0 to ${MAXIMUM_SEED}, got ${String(seed)}.`)
+  }
+
+  if (state.cloudType !== 'varied' && !(CLOUD_TYPES as readonly string[]).includes(state.cloudType)) {
+    throw new Error(`Clouds: cloudType must be 'varied' or one of ${CLOUD_TYPES.map(type => `'${type}'`).join(', ')}, got ${String(state.cloudType)}.`)
+  }
+}
+
+/** The largest seed: beyond it the noise offsets lose precision and seeds start drawing the same clouds. */
+export const MAXIMUM_SEED = 2 ** 31 - 1
+
+/**
+ * The volume's state for `Clouds.inspect`: `'off'` below the ultra quality, `'generating'` while its noise is generated,
+ * `'flat'` for a layer too thin for one (no range), `'on'`.
+ *
+ * @internal
+ */
+export const cloudVolumeStatus = (quality: CloudQuality, noiseReady: boolean, rangeKilometers: number): 'off' | 'generating' | 'flat' | 'on' => {
+  if (CLOUD_QUALITY_LEVELS[quality].volumetricSteps === 0) return 'off'
+
+  if (!noiseReady) return 'generating'
+
+  return rangeKilometers > 0 ? 'on' : 'flat'
+}

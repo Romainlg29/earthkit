@@ -120,7 +120,10 @@ export const resolveState = (settings: WaterSettings): WaterState => {
   const caustics = settings.caustics ?? 1
 
   checkShore(settings, seafloorSlope, caustics)
-  const optics = computeWaterOptics({ chlorophyllMilligramsPerCubicMeter: sea.chlorophyllMilligramsPerCubicMeter, salinityPartsPerThousand: sea.salinityPartsPerThousand })
+  const optics = computeWaterOptics({
+    chlorophyllMilligramsPerCubicMeter: sea.chlorophyllMilligramsPerCubicMeter,
+    salinityPartsPerThousand: sea.salinityPartsPerThousand,
+  })
   const albedo = style.fixedColor === null ? optics.deepAlbedo : (new Color(style.fixedColor).toArray() as [number, number, number])
   // A fixed style has no foam: it draws the sea as given.
   const whitecaps = style.fixedColor === null ? whitecapCoverage(sea.windSpeedMetersPerSecond) : 0

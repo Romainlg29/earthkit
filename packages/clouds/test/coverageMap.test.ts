@@ -91,7 +91,7 @@ describe('Clouds reflections', () => {
 })
 
 describe('Clouds shadows', () => {
-  const shadowsOn = (clouds: Clouds) => (clouds as unknown as { shadowsOn: { value: number } }).shadowsOn.value
+  const shadowsOn = (clouds: Clouds) => (clouds as unknown as { shading: { shadowsOn: { value: number } } }).shading.shadowsOn.value
 
   it('registers its sun shadow once installed, and turns it on and off without removing it', () => {
     const clouds = new Clouds()
