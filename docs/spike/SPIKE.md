@@ -2000,3 +2000,27 @@ enough for the largest cascade) and `where` holds does it sample anything: elsew
 with no slope and the whitecap share as foam. With `depthMeters`, the water's depth there, each cascade's slopes
 scale by its `depthWeights`, at most 1: the long waves flatten over the shallows as the mesh's do, and the swell's
 shoaling, which the mesh caps by its breaking, never steepens them past deep water's.
+
+### Surf refraction: the eikonal
+
+The surf's refraction: the phase of a swell coming in from open water at one direction, over the depth cache's map, as
+the eikonal equation of geometrical optics gives it for water waves, `|∇φ| = k(h)` with `k(h)` from the linear
+dispersion relation `ω² = g k tanh(k h)`. The crests (`φ − ω t` constant) slow where the water shallows, so they bend
+towards the shallows: they turn to lie along the coast, wrap round headlands and fan into bays, and keep the phase the
+swell had offshore. Its gradient's direction is the way the waves run.
+
+Solved by fixed-point iterations of Godunov's upwind update (the local solver of Zhao 2005's fast sweeping and of Jeong
+& Whitaker 2008's fast iterative method, which runs it on every texel at once on the GPU), seeded by the swell's plane
+wave `φ = k₀ d·x`: it is exact in deep water, so only the shallows and what lies beyond them need iterations, and as
+the shallows only ever slow the waves it lies below the solution everywhere, so the iterations rise to it monotonically
+whatever their order. The phase is kept as its deviation from that plane wave, `ψ = φ − k₀ d·x`, which stays small
+where the phase itself grows by thousands of radians across the map.
+
+A second field, `lit`, says how much of the swell reaches each texel: 1 where it comes in, 0 on land, carried along the
+rays (upwind, as the phase). In deep water the rays run straight along the swell's direction, so land casts a shadow
+there; in the shallows they follow the phase's gradient, so the waves refracted round an island or a headland still
+arrive. Behind an island in deep water the eikonal's front still creeps round (its viscosity solution has no shadow),
+but no ray does: diffraction is not modelled, so the surf fades there.
+
+Shared by the GPU's iterations (`WaveSurfRefraction`) and the CPU's reference (`solveSurfRefraction`) through a generic
+arithmetic, as the foam's gather weights are.

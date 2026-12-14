@@ -99,10 +99,8 @@ export const createEdgeGhostKernel = (solve: SurfRefractionSolveNodes, side: num
           const inner = neighbourStep(float(1).greaterThan(0) as never, at.add(inwardOffset) as never)
           const wave = surfRefractionEdgeWave(
             step as unknown as Node<'float'>,
-            after.sub(before).mul(0.5) as unknown as Node<'float'>,
-            inner.sub(step) as unknown as Node<'float'>,
-            planeStepAlong,
-            planeStepInward,
+            { along: after.sub(before).mul(0.5) as unknown as Node<'float'>, inward: inner.sub(step) as unknown as Node<'float'> },
+            { along: planeStepAlong, inward: planeStepInward },
             nodeArithmetic,
           )
 
@@ -138,13 +136,8 @@ export const createFinishKernels = (solve: SurfRefractionSolveNodes): ComputeNod
       .z.greaterThan(0.5)
       .and(here.x.lessThan(SURF_REFRACTION_UNREACHED / 2))
     const neighbours = solve.neighbours(solve.state)
-    const [x, y] = surfRefractionDirection(
-      here.x as unknown as Node<'float'>,
-      neighbours,
-      solve.solvePlaneStep.x as unknown as Node<'float'>,
-      solve.solvePlaneStep.y as unknown as Node<'float'>,
-      nodeArithmetic,
-    )
+    const planeStep = { planeStepX: solve.solvePlaneStep.x as unknown as Node<'float'>, planeStepY: solve.solvePlaneStep.y as unknown as Node<'float'> }
+    const [x, y] = surfRefractionDirection(here.x as unknown as Node<'float'>, neighbours, planeStep, nodeArithmetic)
 
     solve.results[0]!.element(index).assign(select(reached, vec4(here.x, x, y, here.y), unreached))
   })().compute(count)

@@ -87,7 +87,6 @@ export {
   dispersionWavenumber,
   dispersionWavenumberOf,
   numberSurfRefractionArithmetic,
-  solveSurfRefraction,
   SURF_REFRACTION_COARSENING,
   SURF_REFRACTION_ITERATIONS_PER_FRAME,
   SURF_REFRACTION_UNREACHED,
@@ -102,11 +101,10 @@ export {
   surfRefractionUpdate,
   upwindTransport,
   type SurfRefractionArithmetic,
-  type SurfRefractionGrid,
   type SurfRefractionNeighbours,
   type SurfRefractionSample,
-  type SurfRefractionSolution,
 } from './waves/surfRefraction.js'
+export { solveSurfRefraction, type SurfRefractionGrid, type SurfRefractionSolution } from './waves/surfRefractionSolve.js'
 export { tileVariationWeights, WAVE_TILE_VARIATION_OFFSET, WAVE_TILE_VARIATION_SCALE } from './waves/tileVariation.js'
 export {
   createInteractionGrid,

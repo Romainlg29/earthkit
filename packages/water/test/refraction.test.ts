@@ -6,14 +6,8 @@ import { describe, expect, it } from 'vitest'
 import { WaveSurfRefraction } from '../src/waves/WaveSurfRefraction.js'
 
 import { deepWavenumber } from '../src/waves/surf.js'
-import {
-  dispersionWavenumberOf,
-  solveSurfRefraction,
-  SURF_REFRACTION_ITERATIONS_PER_FRAME,
-  surfRefractionOpenEdges,
-  surfRefractionIterations,
-  type SurfRefractionGrid,
-} from '../src/waves/surfRefraction.js'
+import { dispersionWavenumberOf, SURF_REFRACTION_ITERATIONS_PER_FRAME, surfRefractionOpenEdges, surfRefractionIterations } from '../src/waves/surfRefraction.js'
+import { solveSurfRefraction, type SurfRefractionGrid } from '../src/waves/surfRefractionSolve.js'
 
 const GRAVITY = 9.81
 

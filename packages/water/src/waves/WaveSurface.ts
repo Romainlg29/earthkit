@@ -10,7 +10,14 @@ import { WaveComputeField } from './WaveComputeField.js'
 import { ComputeCompilation, type ComputeCompilationHooks } from './computeCompilation.js'
 import { WaveField, type WaveFieldOptions } from './WaveField.js'
 import { WaveSurfaceSampling } from './waveSurfaceSampling.js'
-import { WAVE_MAXIMUM_CAMERA_HEIGHT_METERS, WAVE_COMPUTE_GRID_SIZE, cpuGridSizeFor, type WaveSurfaceNodes, type WaveSurfaceOptions, WAVE_FOAM_STREAK_STRETCH_PER_METER_PER_SECOND } from './waveSurfaceDefinitions.js'
+import {
+  WAVE_MAXIMUM_CAMERA_HEIGHT_METERS,
+  WAVE_COMPUTE_GRID_SIZE,
+  cpuGridSizeFor,
+  type WaveSurfaceNodes,
+  type WaveSurfaceOptions,
+  WAVE_FOAM_STREAK_STRETCH_PER_METER_PER_SECOND,
+} from './waveSurfaceDefinitions.js'
 import { checkComputeGridSize, checkFramesPerSimulationStep, createEmptyFold, isWebGPUBackend, sameSeaState } from './waveSurfaceChecks.js'
 import { EQUATORIAL_RADIUS_METERS, eastNorthAt, geodeticLatitudeAndHeight, horizontalDistance } from './waveGeodesy.js'
 
