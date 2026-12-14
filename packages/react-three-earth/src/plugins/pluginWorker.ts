@@ -26,7 +26,7 @@ export interface WorkerStyleLayer {
   readonly id: string
   readonly type: string
   /** A paint or layout property for a feature (its state included), or for no feature (zoom only). */
-  evaluate<T = unknown>(kind: 'paint' | 'layout', name: string, zoom: number, feature?: WorkerFeature): T
+  evaluate<Value = unknown>(kind: 'paint' | 'layout', name: string, zoom: number, feature?: WorkerFeature): Value
   /** A colour paint property times an opacity, as straight-alpha sRGB bytes. */
   evaluateColor(name: string, zoom: number, feature?: WorkerFeature, opacity?: number): WorkerRgba
   /** Whether the style sets the property, as opposed to relying on its default. */
@@ -50,6 +50,9 @@ export interface WorkerLayerTypeHost {
   isInsideTile(point: WorkerPoint): boolean
 }
 
+/**
+ * What a custom style layer type's tile builder is made for: the layer, the zoom, the tile and the scale of its units.
+ */
 export interface WorkerTileBuilderOptions {
   layer: WorkerStyleLayer
   /** The zoom the style is evaluated at. */
@@ -88,6 +91,9 @@ export interface WorkerTileBuilder {
   finish(): WorkerLayerGeometry | null
 }
 
+/**
+ * The worker side of a custom style layer type: it makes one tile builder per layer and tile.
+ */
 export interface WorkerLayerType {
   createTileBuilder(options: WorkerTileBuilderOptions): WorkerTileBuilder
 }

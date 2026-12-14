@@ -13,35 +13,43 @@ import { SunShadowMap } from './SunShadowMap.js'
 import type { StandInSky } from './StandInSky.js'
 
 /**
- * Moves an Earth-centred position radially so that its distance from the centre minus
- * `bottomRadiusMeters` equals its height above the ellipsoid: the Bruneton model's planet is a sphere, the
- * world's is an ellipsoid. Exact on the ground, at every latitude and from any camera altitude; above the
- * ground the radial height differs slightly from the geodetic height (at 45°: 6 cm at 10 km, 2 m at
- * 400 km, 27 m at 20 000 km, far above the atmosphere where it no longer matters).
- *
- * The mapping also tilts the local vertical from the ellipsoid normal to the radial direction (up to 0.19°);
- * directions must be rotated to match (`getEllipsoidToAtmosphereRotation`).
- *
- * CPU version, in double precision. The shaders use `AtmosphereContext.toAtmosphereFrame`.
+ * Moves an Earth-centred position radially so that its distance from the centre minus `bottomRadiusMeters` equals its
+ * height above the ellipsoid (the Bruneton model's planet is a sphere): exact on the ground, within 27 m up to 20 000 km.
+ * Rotate directions to match with `getEllipsoidToAtmosphereRotation`. CPU version, in double precision; the shaders use
+ * `AtmosphereContext.toAtmosphereFrame`. Error figures: docs/spike/SPIKE.md, "Ellipsoid mapping".
  *
  * @param positionMeters ECEF position.
  * @param ellipsoidRadiiMeters Semi-axes of the ellipsoid (x, y, z).
  * @param bottomRadiusMeters Radius of the model's ground sphere.
  * @returns The position in the model's frame, in metres.
+ *
+ * @example
+ * ```ts
+ * import { correctPositionForEllipsoid } from '@earthkit/globe/atmosphere'
+ * import { Vector3 } from 'three'
+ *
+ * const ellipsoidRadiiMeters = new Vector3(6_378_137, 6_378_137, 6_356_752.314245)
+ * const cameraEcef = new Vector3(0, 0, 6_356_752.314245 + 1000)
+ * // The same point in the model's spherical planet, whose ground radius is 6,360 km.
+ * const inModel = correctPositionForEllipsoid(cameraEcef, ellipsoidRadiiMeters, 6_360_000)
+ * ```
  */
-export function correctPositionForEllipsoid(
+export const correctPositionForEllipsoid = (
   positionMeters: Vector3,
   ellipsoidRadiiMeters: Vector3,
   bottomRadiusMeters: number,
   target = new Vector3(),
-): Vector3 {
+): Vector3 => {
   const radius = positionMeters.length()
+
   if (radius === 0) return target.set(0, 0, bottomRadiusMeters)
+
   const x = positionMeters.x / radius
   const y = positionMeters.y / radius
   const z = positionMeters.z / radius
   const radii = ellipsoidRadiiMeters
   const ellipsoidRadius = 1 / Math.sqrt((x * x) / radii.x ** 2 + (y * y) / radii.y ** 2 + (z * z) / radii.z ** 2)
+
   return target.set(x, y, z).multiplyScalar(radius - ellipsoidRadius + bottomRadiusMeters)
 }
 
@@ -52,12 +60,25 @@ const radialScratch = /*#__PURE__*/ new Vector3()
  * The rotation taking the ellipsoid's normal at a position to the position's radial direction: applied to
  * world directions (view rays, the sun), it makes them consistent with `correctPositionForEllipsoid` there,
  * so the model's horizon and sun elevation match the ellipsoid's as seen from that position.
+ *
+ * @example
+ * ```ts
+ * import { getEllipsoidToAtmosphereRotation } from '@earthkit/globe/atmosphere'
+ * import { Vector3 } from 'three'
+ *
+ * const ellipsoidRadiiMeters = new Vector3(6_378_137, 6_378_137, 6_356_752.314245)
+ * const rotation = getEllipsoidToAtmosphereRotation(new Vector3(4_500_000, 0, 4_500_000), ellipsoidRadiiMeters)
+ * const sunInModel = new Vector3(0, 0, 1).applyQuaternion(rotation)
+ * ```
  */
-export function getEllipsoidToAtmosphereRotation(positionMeters: Vector3, ellipsoidRadiiMeters: Vector3, target = new Quaternion()): Quaternion {
+export const getEllipsoidToAtmosphereRotation = (positionMeters: Vector3, ellipsoidRadiiMeters: Vector3, target = new Quaternion()): Quaternion => {
   if (positionMeters.lengthSq() === 0) return target.identity()
+
   const radii = ellipsoidRadiiMeters
+
   normalScratch.set(positionMeters.x / radii.x ** 2, positionMeters.y / radii.y ** 2, positionMeters.z / radii.z ** 2).normalize()
   radialScratch.copy(positionMeters).normalize()
+
   return target.setFromUnitVectors(normalScratch, radialScratch)
 }
 
@@ -81,6 +102,20 @@ export interface SunAndSkyIlluminanceNodes {
   moon: Node<'vec3'>
 }
 
+/**
+ * Options of `AtmosphereContext.getSunAndSkyIlluminance`.
+ *
+ * @example
+ * ```ts
+ * import type { AtmosphereContext } from '@earthkit/globe/atmosphere'
+ * import { vec3 } from 'three/tsl'
+ *
+ * declare const context: AtmosphereContext
+ *
+ * // Above the clouds, the overcast does not dim the light.
+ * const light = context.getSunAndSkyIlluminance(vec3(0, 0, 6360), undefined, { overcast: false })
+ * ```
+ */
 export interface SunAndSkyIlluminanceOptions {
   /**
    * Whether an overcast (`AtmosphereContext.sunOcclusion`) dims the skylight and the moonlight. Default: true. Pass false
@@ -111,9 +146,18 @@ export const OVERCAST_DIFFUSE_TRANSMITTANCE = 0.25
  * @param sky Skylight on the surface under a clear sky.
  * @param sunOnHorizontal Sunlight on a horizontal surface (the sun's illuminance times the cosine of its zenith angle).
  * @param skyFactor Share of the sky the surface sees: 1 facing up, (1 + normal·up) / 2 in general.
+ *
+ * @example
+ * ```ts
+ * import { getOvercastSkyIlluminance } from '@earthkit/globe/atmosphere'
+ *
+ * // A surface facing up under a complete overcast: skylight is the deck's diffuse light.
+ * const underOvercast = getOvercastSkyIlluminance(20_000, 60_000, 1, 1)
+ * ```
  */
-export function getOvercastSkyIlluminance(sky: number, sunOnHorizontal: number, skyFactor: number, sunOcclusion: number): number {
+export const getOvercastSkyIlluminance = (sky: number, sunOnHorizontal: number, skyFactor: number, sunOcclusion: number): number => {
   const overcast = (sky + sunOnHorizontal * skyFactor) * OVERCAST_DIFFUSE_TRANSMITTANCE
+
   return sky + (overcast - sky) * sunOcclusion
 }
 
@@ -134,6 +178,17 @@ const matrixScratch = /*#__PURE__*/ new Matrix4()
  * Positions reach the shaders as camera-relative offsets (exact under `renderer.highPrecision`) added to
  * the camera's ECEF position in kilometres, computed in double precision on the CPU. At Earth's radius a
  * float32 kilometre value resolves 0.5 m, which is plenty for atmospheric lookups.
+ *
+ * @example
+ * ```ts
+ * import { AtmosphereContext, AtmosphereParameters } from '@earthkit/globe/atmosphere'
+ * import { vec3 } from 'three/tsl'
+ *
+ * const context = new AtmosphereContext(AtmosphereParameters.create())
+ * // Sunlight and skylight at a point (kilometres from the planet's centre, ECEF), as shader nodes.
+ * const { sun, sky } = context.getSunAndSkyIlluminance(vec3(0, 0, 6360))
+ * context.dispose()
+ * ```
  */
 export class AtmosphereContext {
   readonly model: AtmosphereModel
@@ -176,16 +231,17 @@ export class AtmosphereContext {
 
   constructor(
     parameters: AtmosphereParameters,
-    { nightSky = new NightSky(), heightFog = new HeightFog(), standInSky = null }: { nightSky?: NightSky; heightFog?: HeightFog; standInSky?: StandInSky | null } = {},
+    {
+      nightSky = new NightSky(),
+      heightFog = new HeightFog(),
+      standInSky = null,
+    }: { nightSky?: NightSky; heightFog?: HeightFog; standInSky?: StandInSky | null } = {},
   ) {
     this.standInSky = standInSky
     this.model = new AtmosphereModel(parameters)
     const radii = parameters.ellipsoidRadiiMeters
-    this.inverseSquaredRadii = vec3(
-      (LENGTH_UNIT_METERS / radii.x) ** 2,
-      (LENGTH_UNIT_METERS / radii.y) ** 2,
-      (LENGTH_UNIT_METERS / radii.z) ** 2,
-    )
+
+    this.inverseSquaredRadii = vec3((LENGTH_UNIT_METERS / radii.x) ** 2, (LENGTH_UNIT_METERS / radii.y) ** 2, (LENGTH_UNIT_METERS / radii.z) ** 2)
     this.sunShadowMap = new SunShadowMap(radii)
     this.skyLayerMap = new SkyLayerMap(radii)
     this.textures = new AtmosphereTextures(this.model)
@@ -223,8 +279,11 @@ export class AtmosphereContext {
     let lastFollowed: Camera | undefined
     const update = (frame: NodeFrame): void => {
       const followed = camera ?? frame.camera
+
       if (followed == null) return
+
       if (frame === lastFrame && frame.renderId === lastRenderId && followed === lastFollowed) return
+
       lastFrame = frame
       lastRenderId = frame.renderId
       lastFollowed = followed
@@ -235,10 +294,12 @@ export class AtmosphereContext {
       getEllipsoidToAtmosphereRotation(cameraPositionScratch, this.parameters.ellipsoidRadiiMeters, rotationScratch)
       directionRotation.value.setFromMatrix4(matrixScratch.makeRotationFromQuaternion(rotationScratch))
     }
+
     // Whichever of them a shader uses keeps all three current.
     positionKilometers.onRenderUpdate(update)
     atmospherePosition.onRenderUpdate(update)
     directionRotation.onRenderUpdate(update)
+
     return { positionKilometers, atmospherePosition, directionRotation }
   }
 
@@ -248,6 +309,7 @@ export class AtmosphereContext {
    */
   prepare(renderer: Renderer): void {
     const filterable = renderer.hasFeature('float32-filterable')
+
     this.model.hardwareFiltering = filterable
     this.textures.setHardwareFiltering(filterable)
   }
@@ -260,6 +322,7 @@ export class AtmosphereContext {
   /** CPU counterpart of `toAtmosphereFrame`, for an ECEF position in metres. Returns kilometres. */
   toAtmosphereFrameKilometers(positionECEFMeters: Vector3, target = new Vector3()): Vector3 {
     const { ellipsoidRadiiMeters, bottomRadiusMeters } = this.parameters
+
     return correctPositionForEllipsoid(positionECEFMeters, ellipsoidRadiiMeters, bottomRadiusMeters, target).divideScalar(LENGTH_UNIT_METERS)
   }
 
@@ -271,6 +334,7 @@ export class AtmosphereContext {
     const radius = positionKilometers.length().toConst()
     const direction = positionKilometers.div(radius).toConst()
     const ellipsoidRadius = inverseSqrt(direction.mul(direction).dot(this.inverseSquaredRadii))
+
     return direction.mul(radius.sub(ellipsoidRadius).add(this.model.bottomRadiusKilometers))
   }
 
@@ -288,22 +352,36 @@ export class AtmosphereContext {
     // Sun elevation and sky factor against the true (ellipsoid) vertical: normal and sun are world
     // directions, untouched by the model's radial mapping.
     const up = this.ellipsoidNormal(positionKilometers).toConst()
-    const { sun, sky } = this.model.getSunAndSkyIrradiance(this.textures, position, normal ?? up, this.sunDirection, up)
+    const { sun, sky } = this.model.getSunAndSkyIrradiance(this.textures, {
+      pointPosition: position,
+      normal: normal ?? up,
+      sunDirection: this.sunDirection,
+      up,
+    })
     const unattenuated = this.model.solarIrradianceWattsPerSquareMeterNanometer.mul(this.sunLuminanceFactor)
     const ready = this.texturesReady.greaterThan(0.5)
-    // The Moon lights like a faint sun from its own direction (the scattering is linear in the light): its share of the
-    // sun's light, through the same lookups.
-    // Moonlight on the surface (one transmittance lookup) and its sky (one irradiance lookup), each built only from the
-    // part of the result it reads.
+    // The Moon lights like a faint sun from its own direction (the scattering is linear in the light), through the same
+    // lookups; surface and sky moonlight are each built only from the part of the result they read.
     const moonlit = (part: 'sun' | 'sky', factor: Node<'vec3'>): Node<'vec3'> =>
-      this.whenMoonlit(() => this.model.getSunAndSkyIrradiance(this.textures, position, normal ?? up, this.nightSky.moonDirection, up)[part].mul(factor))
+      this.whenMoonlit(() => {
+        const moonIrradiance = this.model.getSunAndSkyIrradiance(this.textures, {
+          pointPosition: position,
+          normal: normal ?? up,
+          sunDirection: this.nightSky.moonDirection,
+          up,
+        })
+
+        return moonIrradiance[part].mul(factor)
+      })
     const moon = moonlit('sun', this.sunLuminanceFactor)
     const moonSky = moonlit('sky', this.skyLuminanceFactor)
     const clearSky = sky.mul(this.skyLuminanceFactor).add(moonSky).toConst()
     const fallbackSky = unattenuated.mul(FALLBACK_SKY_SHARE)
+
     if (options.overcast === false) {
       return { sun: this.fromTextures(ready, sun.mul(this.sunLuminanceFactor), unattenuated), sky: this.fromTextures(ready, clearSky, fallbackSky), moon }
     }
+
     // Under an overcast, the covered share of the sky gives the deck's diffuse light (`getOvercastSkyIlluminance`): the
     // sun's and the Moon's light on the deck pass through it as skylight.
     const skyFactor = (normal ?? up).dot(up).mul(0.5).add(0.5)
@@ -312,6 +390,7 @@ export class AtmosphereContext {
       .mul(max(up.dot(this.sunDirection), 0))
       .add(moon.mul(max(up.dot(this.nightSky.moonDirection), 0)))
     const overcastSky = clearSky.add(onHorizontal.mul(skyFactor)).mul(OVERCAST_DIFFUSE_TRANSMITTANCE)
+
     return {
       sun: this.fromTextures(ready, sun.mul(this.sunLuminanceFactor), unattenuated),
       sky: this.fromTextures(ready, mix(clearSky, overcastSky, this.sunOcclusion), fallbackSky),
@@ -347,6 +426,7 @@ export class AtmosphereContext {
     // Under an overcast, the haze is lit by the deck: towards its light, as much as the air hides (an even sky's limit).
     const clear = between.radiance.add(moonlit).mul(this.skyLuminanceFactor)
     const overcast = this.getOvercastRadiance(positionKilometers).mul(vec3(1).sub(transmittance))
+
     return {
       transmittance: select(ready, transmittance, vec3(1)),
       radiance: select(ready, mix(clear, overcast, this.getSeenOcclusion(camera)), vec3(0)),
@@ -362,12 +442,15 @@ export class AtmosphereContext {
   getOvercastRadiance(positionKilometers: Node<'vec3'>): Node<'vec3'> {
     return Fn(() => {
       const radiance = vec3(0).toVar()
+
       If(this.sunOcclusion.greaterThan(0), () => {
         const { sun, sky, moon } = this.getSunAndSkyIlluminance(positionKilometers, undefined, { overcast: false })
         const up = this.ellipsoidNormal(positionKilometers).toConst()
         const onHorizontal = sun.mul(max(up.dot(this.sunDirection), 0)).add(moon.mul(max(up.dot(this.nightSky.moonDirection), 0)))
+
         radiance.assign(sky.add(onHorizontal).mul(OVERCAST_DIFFUSE_TRANSMITTANCE / Math.PI))
       })
+
       return radiance
     })() as Node<'vec3'>
   }
@@ -378,6 +461,7 @@ export class AtmosphereContext {
    */
   getSeenOcclusion(camera: AtmosphereCameraNodes): Node<'float'> {
     const altitude = camera.atmospherePosition.length().sub(this.model.bottomRadiusKilometers)
+
     return this.sunOcclusion.mul(float(1).sub(smoothstep(this.overcastTopKilometers.sub(0.5), this.overcastTopKilometers, altitude)))
   }
 
@@ -396,10 +480,15 @@ export class AtmosphereContext {
     const position = this.toAtmosphereFrame(positionKilometers)
     const { directionRotation } = camera
     const direction = directionRotation.mul(worldDirection).toConst()
-    const sky = this.model.getSkyRadiance(this.textures, position, direction, directionRotation.mul(this.sunDirection))
+    const sky = this.model.getSkyRadiance(this.textures, {
+      cameraPosition: position,
+      viewDirection: direction,
+      sunDirection: directionRotation.mul(this.sunDirection),
+    })
     const unattenuated = this.model.solarIrradianceWattsPerSquareMeterNanometer.mul(this.sunLuminanceFactor)
     const ready = this.texturesReady.greaterThan(0.5)
     const clear = sky.radiance.add(this.getMoonlitSkyRadiance(position, direction, directionRotation)).mul(this.skyLuminanceFactor)
+
     // Under an overcast, the covered share of the sky is the deck's underside.
     return select(ready, mix(clear, this.getOvercastRadiance(positionKilometers), this.sunOcclusion), unattenuated.mul(FALLBACK_SKY_SHARE / Math.PI))
   }
@@ -414,7 +503,14 @@ export class AtmosphereContext {
    * @param viewCamera The rendered camera's own sky (see `AtmosphereModel.getSkyRadiance`).
    */
   getMoonlitSkyRadiance(position: Node<'vec3'>, direction: Node<'vec3'>, directionRotation: Node<'mat3'>, viewCamera = false): Node<'vec3'> {
-    return this.whenMoonlit(() => this.model.getSkyRadiance(this.textures, position, direction, directionRotation.mul(this.nightSky.moonDirection), viewCamera).radiance)
+    return this.whenMoonlit(
+      () =>
+        this.model.getSkyRadiance(
+          this.textures,
+          { cameraPosition: position, viewDirection: direction, sunDirection: directionRotation.mul(this.nightSky.moonDirection) },
+          viewCamera,
+        ).radiance,
+    )
   }
 
   /**
@@ -425,9 +521,11 @@ export class AtmosphereContext {
   protected whenMoonlit(light: () => Node<'vec3'>): Node<'vec3'> {
     return Fn(() => {
       const moonlit = vec3(0).toVar()
+
       If(this.texturesReady.greaterThan(0.5).and(this.moonlightOn), () => {
         moonlit.assign(light().mul(this.nightSky.moonlight))
       })
+
       return moonlit
     })() as Node<'vec3'>
   }
@@ -438,6 +536,7 @@ export class AtmosphereContext {
    */
   protected fromTextures(ready: Node<'bool'>, lit: Node<'vec3'>, fallback: Node<'vec3'>): Node<'vec3'> {
     if (this.standInSky === null) return select(ready, lit, fallback)
+
     return select(ready, mix(lit, fallback, this.standInSky.share), fallback)
   }
 
@@ -449,12 +548,14 @@ export class AtmosphereContext {
   /** Factor from sky radiance to scaled luminance. */
   get skyLuminanceFactor(): Node<'vec3'> {
     const value = this.parameters.skyRadianceToLuminanceLumensPerWatt
+
     return vec3(value.x, value.y, value.z).mul(this.parameters.getLuminanceScale())
   }
 
   /** Factor from sun radiance or irradiance to scaled luminance or illuminance. */
   get sunLuminanceFactor(): Node<'vec3'> {
     const value = this.parameters.sunRadianceToLuminanceLumensPerWatt
+
     return vec3(value.x, value.y, value.z).mul(this.parameters.getLuminanceScale())
   }
 
@@ -464,10 +565,12 @@ export class AtmosphereContext {
    */
   getAerialPerspectiveVolume(camera: Camera): AerialPerspectiveVolume {
     let volume = this.volumes.get(camera)
+
     if (volume === undefined) {
       volume = new AerialPerspectiveVolume(this, camera)
       this.volumes.set(camera, volume)
     }
+
     return volume
   }
 
@@ -479,10 +582,13 @@ export class AtmosphereContext {
   /** Undoes `retainAerialPerspectiveVolume`; the last release frees the camera's volume. */
   releaseAerialPerspectiveVolume(camera: Camera): void {
     const references = (this.volumeReferences.get(camera) ?? 0) - 1
+
     if (references > 0) {
       this.volumeReferences.set(camera, references)
+
       return
     }
+
     this.volumeReferences.delete(camera)
     this.volumes.get(camera)?.dispose()
     this.volumes.delete(camera)
@@ -493,6 +599,7 @@ export class AtmosphereContext {
     this.textures.dispose()
     this.standInSky?.dispose()
     for (const volume of this.volumes.values()) volume.dispose()
+
     this.volumes.clear()
     this.volumeReferences.clear()
     this.sunShadowMap.dispose()

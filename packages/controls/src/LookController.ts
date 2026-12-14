@@ -14,6 +14,21 @@ const look = { xPixels: 0, yPixels: 0 }
  *
  * Each frame it reads where the camera looks, so a camera animation or another controller in between is picked up,
  * adds the look, calls `move`, then levels the camera where it now stands.
+ *
+ * @example
+ * ```ts
+ * import { PerspectiveCamera } from 'three'
+ * import { LookController } from '@earthkit/controls'
+ * import { Camera } from 'three'
+ * const camera = new PerspectiveCamera()
+ * class SlideController extends LookController {
+ *   speedMetersPerSecond = 3
+ *   protected move(camera: Camera, deltaSeconds: number): void {
+ *     const direction = this.keys.axis('KeyD', 'KeyA')
+ *     camera.position.x += direction * this.speedMetersPerSecond * deltaSeconds
+ *   }
+ * }
+ * ```
  */
 export abstract class LookController implements CameraController {
   onStart: (() => void) | null = null
@@ -33,6 +48,7 @@ export abstract class LookController implements CameraController {
     const start = () => {
       if (this.enabledValue) this.onStart?.()
     }
+
     this.keys.onKeyDown = start
     this.look.onStart = start
   }
@@ -47,6 +63,7 @@ export abstract class LookController implements CameraController {
 
   set enabled(value: boolean) {
     if (value === this.enabledValue) return
+
     this.enabledValue = value
     this.look.enabled = value
     if (!value) {
@@ -70,6 +87,7 @@ export abstract class LookController implements CameraController {
 
   attach(domElement: HTMLElement): void {
     if (this.element !== null) this.detach()
+
     this.element = domElement
     this.keys.attach(domElement)
     this.look.attach(domElement)
@@ -86,11 +104,16 @@ export abstract class LookController implements CameraController {
 
   update(deltaSeconds = 1 / 60): void {
     const camera = this.camera
+
     if (!this.enabledValue || camera === null) return
+
     readHeadingPitch(camera, this.view)
     this.look.take(look)
     this.view.headingRadians += look.xPixels * this.lookRadiansPerPixel
-    this.view.pitchRadians = Math.min(Math.max(this.view.pitchRadians - look.yPixels * this.lookRadiansPerPixel, -MAXIMUM_LOOK_PITCH_RADIANS), MAXIMUM_LOOK_PITCH_RADIANS)
+    this.view.pitchRadians = Math.min(
+      Math.max(this.view.pitchRadians - look.yPixels * this.lookRadiansPerPixel, -MAXIMUM_LOOK_PITCH_RADIANS),
+      MAXIMUM_LOOK_PITCH_RADIANS,
+    )
     this.move(camera, Math.min(deltaSeconds, 0.1))
     orientCamera(camera, this.view.headingRadians, this.view.pitchRadians)
   }

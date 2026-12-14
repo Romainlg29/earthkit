@@ -14,13 +14,19 @@ type Tab = 'preview' | 'code'
 const useSeen = () => {
   const ref = useRef<HTMLDivElement>(null)
   const [seen, setSeen] = useState(false)
+
   useEffect(() => {
     const element = ref.current
+
     if (!element || seen) return
+
     const observer = new IntersectionObserver(entries => entries.some(entry => entry.isIntersecting) && setSeen(true), { rootMargin: '100% 0px' })
+
     observer.observe(element)
+
     return () => observer.disconnect()
   }, [seen])
+
   return [ref, seen] as const
 }
 

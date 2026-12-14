@@ -7,7 +7,7 @@ import { addListener, notifyListeners } from './listeners.js'
  */
 export interface TerrainShadingInputs {
   /**
-   * The ground's colour with alpha: the terrain material's own colour (`createMaterial`, a terrain style), with the
+   * The ground's colour with alpha: the terrain material's own colour (`material`, a terrain style), with the
    * imagery layers and draped layers blended over it.
    */
   color: Node<'vec4'>
@@ -32,7 +32,7 @@ export type TerrainShadingOutputs = Partial<TerrainShadingInputs>
 /**
  * A plugin's change to how the terrain is shaded, above the imagery: a sea's gloss and colour, wet ground, snow. Every
  * terrain tile's material runs the registered shadings in turn, each reading what the last one left. The terrain's
- * own material (`createMaterial`, `TerrainStyle`) is the start, so the two compose. Read per-fragment terrain values
+ * own material (`material`, `TerrainStyle`) is the start, so the two compose. Read per-fragment terrain values
  * with `terrainElevationMeters`, `terrainWaterMask` and the other terrain nodes.
  *
  * `shade` runs once per shader, not per frame. Animate through your own `uniform`, updated in `context.onUpdate`.
@@ -48,23 +48,43 @@ export interface TerrainShadingDefinition {
 }
 
 /** Checks a definition, throwing an error that states the fix. */
-export function validateTerrainShading(definition: TerrainShadingDefinition): void {
+const validateTerrainShading = (definition: TerrainShadingDefinition): void => {
   const { name } = definition
+
   if (typeof name !== 'string' || name.length === 0) throw new Error('registerTerrainShading: give the shading a non-empty `name`.')
+
   if (typeof definition.shade !== 'function') {
     throw new Error(`registerTerrainShading("${name}"): \`shade\` must be a function returning the slots it changes ({ color, roughness, … }).`)
   }
+
   if (definition.order !== undefined && !Number.isFinite(definition.order)) {
     throw new Error(`registerTerrainShading("${name}"): \`order\` must be a finite number (lower runs first), got ${definition.order}.`)
   }
 }
 
-/** Listener of a registry: called after a shading was registered or removed. */
+/**
+ * Listener of a registry: called after a shading was registered or removed.
+ * @internal
+ */
 export type TerrainShadingListener = () => void
 
 /**
  * The terrain shadings installed on one `Earth` (`earth.terrainShadings`). Plugins register through
  * `context.registerTerrainShading`; the earth's terrain applies them to its tiles.
+ *
+ * @example
+ * ```ts
+ * import type { Earth } from '@earthkit/globe'
+ * import { float } from 'three/tsl'
+ *
+ * declare const earth: Earth
+ *
+ * const remove = earth.terrainShadings.register({
+ *   name: 'glossy',
+ *   shade: () => ({ roughness: float(0.2) }),
+ * })
+ * remove()
+ * ```
  */
 export class TerrainShadingRegistry {
   protected readonly definitions = new Map<string, TerrainShadingDefinition>()
@@ -76,10 +96,13 @@ export class TerrainShadingRegistry {
     if (this.definitions.has(definition.name)) {
       throw new Error(`registerTerrainShading: the terrain shading "${definition.name}" is already registered by another plugin; remove that plugin first.`)
     }
+
     this.definitions.set(definition.name, definition)
     this.notify()
+
     return () => {
       if (this.definitions.get(definition.name) !== definition) return
+
       this.definitions.delete(definition.name)
       this.notify()
     }
@@ -100,7 +123,7 @@ export class TerrainShadingRegistry {
   /** The shadings in the order they run: by `order`, then by registration. */
   ordered(): TerrainShadingDefinition[] {
     // Array.prototype.sort is stable, so shadings of the same order keep their registration order.
-    return [...this.definitions.values()].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+    return [...this.definitions.values()].sort((left, right) => (left.order ?? 0) - (right.order ?? 0))
   }
 
   /** Calls `listener` after each change. Returns a function that removes it. */

@@ -1,4 +1,3 @@
-// @ts-nocheck -- ported TSL kept close to upstream for easy diffing; strict typing is a follow-up.
 // Adapted from takram three-geospatial (MIT, (c) 2024 Shota Matsuda),
 // storybook-webgpu at b012ad06, itself ported to TSL from 3DTilesRendererJS (Apache-2.0).
 
@@ -16,35 +15,38 @@ interface FadeParamsHost {
   defines?: Record<string, unknown>
 }
 
-function getFadeParams({ material }: NodeFrame): FadeParams | undefined {
+const getFadeParams = ({ material }: NodeFrame): FadeParams | undefined => {
   return (material as FadeParamsHost)[FADE_PARAMS]
 }
 
-const bayerDither2x2 = Fn(([v]) => {
-  return v.y.mul(3).add(v.x.mul(2)).mod(4)
+const bayerDither2x2 = Fn(([coordinate]: [Node<'vec2'>]) => {
+  return coordinate.y.mul(3).add(coordinate.x.mul(2)).mod(4)
 }).setLayout({
   name: 'bayerDither2x2',
   type: 'float',
-  inputs: [{ name: 'v', type: 'vec2' }]
+  inputs: [{ name: 'v', type: 'vec2' }],
 })
 
-const bayerDither4x4 = Fn(([v]) => {
-  const P1 = v.mod(2)
-  const P2 = v.mod(4).mul(0.5).floor()
+const bayerDither4x4 = Fn(([coordinate]: [Node<'vec2'>]) => {
+  const P1 = coordinate.mod(2)
+  const P2 = coordinate.mod(4).mul(0.5).floor()
+
   return bayerDither2x2(P1).mul(4).add(bayerDither2x2(P2))
 }).setLayout({
   name: 'bayerDither4x4',
   type: 'float',
-  inputs: [{ name: 'v', type: 'vec2' }]
+  inputs: [{ name: 'v', type: 'vec2' }],
 })
 
 const fadeIn = uniform(0).onObjectUpdate((frame, self) => {
   const params = getFadeParams(frame)
+
   self.value = params?.fadeIn.value ?? 0
 })
 
 const fadeOut = uniform(0).onObjectUpdate((frame, self) => {
   const params = getFadeParams(frame)
+
   self.value = params?.fadeOut.value ?? 0
 })
 
@@ -54,40 +56,43 @@ const FADE_OUTPUT_BASE = Symbol('FADE_OUTPUT_BASE')
  * The output a material shows when it is not fading, in place of three's own (`output`): set by other
  * wrappers (the flat map's unroll), which the fade then dithers instead of replacing.
  */
-export function setBaseOutputNode(material: NodeMaterial, node: Node): void {
+export const setBaseOutputNode = (material: NodeMaterial, node: Node): void => {
   ;(material as { [FADE_OUTPUT_BASE]?: Node })[FADE_OUTPUT_BASE] = node
   const fading = (material as FadeParamsHost).defines?.FEATURE_FADE === 1
+
   material.outputNode = fading ? getFadeOutputNode(node) : node
   material.needsUpdate = true
 }
 
 const fadeOutputs = new Map<Node | null, Node>()
-function getFadeOutputNode(base: Node | null): Node {
+const getFadeOutputNode = (base: Node | null): Node => {
   let node = fadeOutputs.get(base)
+
   if (node === undefined) {
     node = createFadeOutputNode(base)
     fadeOutputs.set(base, node)
   }
+
   return node
 }
 
-const createFadeOutputNode = (base: Node | null) => Fn(() => {
-  const bayerValue = bayerDither4x4(screenCoordinate.xy.mod(4).floor())
-  const bayerBins = 16
-  const dither = bayerValue.add(0.5).div(bayerBins)
+const createFadeOutputNode = (base: Node | null) =>
+  Fn(() => {
+    const bayerValue = bayerDither4x4(screenCoordinate.xy.mod(4).floor())
+    const bayerBins = 16
+    const dither = bayerValue.add(0.5).div(bayerBins)
 
-  If(dither.greaterThanEqual(fadeIn), () => {
-    Discard()
-  })
-  If(dither.lessThan(fadeOut), () => {
-    Discard()
-  })
-  return base ?? output
-})()
+    If(dither.greaterThanEqual(fadeIn), () => {
+      Discard()
+    })
+    If(dither.lessThan(fadeOut), () => {
+      Discard()
+    })
 
-export function wrapFadeNodeMaterial(
-  material: NodeMaterial & FadeParamsHost
-): FadeParams {
+    return base ?? output
+  })()
+
+export const wrapFadeNodeMaterial = (material: NodeMaterial & FadeParamsHost): FadeParams => {
   if (material[FADE_PARAMS] != null) {
     return material[FADE_PARAMS]
   }
@@ -95,8 +100,9 @@ export function wrapFadeNodeMaterial(
   const params: FadeParams = {
     fadeIn: { value: 0 },
     fadeOut: { value: 0 },
-    fadeTexture: { value: null }
+    fadeTexture: { value: null },
   }
+
   material[FADE_PARAMS] = params
 
   let featureFade = 0
@@ -115,6 +121,7 @@ export function wrapFadeNodeMaterial(
       if (value !== featureFade) {
         featureFade = value
         const base = (material as { [FADE_OUTPUT_BASE]?: Node })[FADE_OUTPUT_BASE] ?? null
+
         material.outputNode = value === 1 ? getFadeOutputNode(base) : base
       }
     },

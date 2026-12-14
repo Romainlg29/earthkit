@@ -13,6 +13,7 @@ metadata:
   library_version: '0.0.0'
 sources:
   - 'Romainlg29/earthkit:packages/scatter/src/Scatter.ts'
+  - 'Romainlg29/earthkit:packages/scatter/src/scatterTypes.ts'
   - 'Romainlg29/earthkit:packages/scatter/src/foliage.ts'
 requires:
   - '@earthkit/scatter#scatter'
@@ -63,7 +64,7 @@ export function nearestTree(point: Vector3): Vector3 | null {
 }
 ```
 
-For a geographic point, take the world position from the earth first (a `GeographicAnchor`, or `earth.unproject` for
+For a geographic point, take the world position from the earth first (an `Anchor`, or `earth.unproject` for
 the ground under the pointer).
 
 ### Tile events

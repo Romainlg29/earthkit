@@ -37,9 +37,11 @@ const LAYER_DEFINITIONS: readonly (readonly [baseAltitudeMeters: number, lapseRa
   [STANDARD_ATMOSPHERE_CEILING_METERS, 0],
 ]
 
-function pressureRatioAcross(baseTemperatureKelvin: number, lapseRateKelvinPerMeter: number, riseMeters: number): number {
+const pressureRatioAcross = (baseTemperatureKelvin: number, lapseRateKelvinPerMeter: number, riseMeters: number): number => {
   if (lapseRateKelvinPerMeter === 0) return Math.exp((-HYDROSTATIC_KELVIN_PER_METER * riseMeters) / baseTemperatureKelvin)
+
   const topTemperature = baseTemperatureKelvin + lapseRateKelvinPerMeter * riseMeters
+
   return (topTemperature / baseTemperatureKelvin) ** (-HYDROSTATIC_KELVIN_PER_METER / lapseRateKelvinPerMeter)
 }
 
@@ -48,14 +50,19 @@ export const STANDARD_ATMOSPHERE_LAYERS: readonly StandardAtmosphereLayer[] = /*
   const layers: StandardAtmosphereLayer[] = []
   let baseTemperatureKelvin = SEA_LEVEL_TEMPERATURE_KELVIN
   let basePressureRatio = 1
+
   LAYER_DEFINITIONS.forEach(([baseAltitudeMeters, lapseRateKelvinPerMeter], index) => {
     layers.push({ baseAltitudeMeters, lapseRateKelvinPerMeter, baseTemperatureKelvin, basePressureRatio })
     const next = LAYER_DEFINITIONS[index + 1]
+
     if (next === undefined) return
+
     const rise = next[0] - baseAltitudeMeters
+
     basePressureRatio *= pressureRatioAcross(baseTemperatureKelvin, lapseRateKelvinPerMeter, rise)
     baseTemperatureKelvin += lapseRateKelvinPerMeter * rise
   })
+
   return layers
 })()
 
@@ -78,23 +85,36 @@ export interface StandardAir {
  *
  * @param altitudeMeters Height above sea level (taken as the ellipsoid; the geoid is ignored).
  * @param temperatureOffsetKelvin How much warmer the day is than the standard one, at every altitude.
+ *
+ * @example
+ * ```ts
+ * import { getStandardAir } from '@earthkit/globe/atmosphere'
+ *
+ * const air = getStandardAir(5000) // about 255.7 K and 54 kPa
+ * const warmDay = getStandardAir(5000, 15) // 15 K warmer, so thinner at the same pressure
+ * ```
  */
-export function getStandardAir(altitudeMeters: number, temperatureOffsetKelvin = 0, target: Partial<StandardAir> = {}): StandardAir {
+export const getStandardAir = (altitudeMeters: number, temperatureOffsetKelvin = 0, target: Partial<StandardAir> = {}): StandardAir => {
   const height = Math.max(altitudeMeters, 0)
   let layer = STANDARD_ATMOSPHERE_LAYERS[0]!
+
   for (const candidate of STANDARD_ATMOSPHERE_LAYERS) {
     if (candidate.baseAltitudeMeters <= height) layer = candidate
   }
+
   const rise = height - layer.baseAltitudeMeters
   const standardTemperature = layer.baseTemperatureKelvin + layer.lapseRateKelvinPerMeter * rise
   const pressureRatio = layer.basePressureRatio * pressureRatioAcross(layer.baseTemperatureKelvin, layer.lapseRateKelvinPerMeter, rise)
   const temperatureKelvin = Math.max(standardTemperature + temperatureOffsetKelvin, 1)
   const densityRatio = (pressureRatio * SEA_LEVEL_TEMPERATURE_KELVIN) / temperatureKelvin
   const result = target as StandardAir
+
   result.temperatureKelvin = temperatureKelvin
   result.pressurePascals = pressureRatio * SEA_LEVEL_PRESSURE_PASCALS
   result.pressureRatio = pressureRatio
   result.densityRatio = densityRatio
-  result.densityKilogramsPerCubicMeter = (densityRatio * SEA_LEVEL_PRESSURE_PASCALS) / (DRY_AIR_GAS_CONSTANT_JOULES_PER_KILOGRAM_KELVIN * SEA_LEVEL_TEMPERATURE_KELVIN)
+  result.densityKilogramsPerCubicMeter =
+    (densityRatio * SEA_LEVEL_PRESSURE_PASCALS) / (DRY_AIR_GAS_CONSTANT_JOULES_PER_KILOGRAM_KELVIN * SEA_LEVEL_TEMPERATURE_KELVIN)
+
   return result
 }

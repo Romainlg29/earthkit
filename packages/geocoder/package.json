@@ -1,6 +1,6 @@
 {
   "name": "@earthkit/geocoder",
-  "version": "0.1.0-alpha.7",
+  "version": "0.1.0-beta",
   "description": "Headless place search for @earthkit/globe: search as you type, keyboard selection, fly to the result, reverse geocoding, with Nominatim, Photon, Pelias, MapTiler or your own GeoJSON",
   "keywords": [
     "earthkit",
@@ -48,7 +48,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:changed": "vitest run --changed origin/master --passWithNoTests",
-    "validate:skills": "intent validate skills"
+    "validate:skills": "intent validate skills",
+    "check:examples": "node ../../scripts/check-examples.mjs"
   },
   "dependencies": {
     "@types/geojson": "^7946.0.16"
@@ -68,7 +69,7 @@
   },
   "peerDependencies": {
     "@earthkit/globe": ">=0.1.0-alpha.0 <1.0.0",
-    "react": ">=19.0 <19.4",
+    "react": ">=19.2 <19.4",
     "three": ">=0.187.0 <0.188.0"
   },
   "peerDependenciesMeta": {

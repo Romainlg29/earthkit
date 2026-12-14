@@ -1,9 +1,9 @@
 import { WGS84_ELLIPSOID } from '3d-tiles-renderer'
-import { MathUtils, Quaternion, Vector2, Vector3, type PerspectiveCamera, type Ray } from 'three'
+import { MathUtils, Quaternion, Vector2, Vector3, type PerspectiveCamera } from 'three'
 
 import { toCartesian } from './camera.js'
-import { PointerCameraController, WHEEL_SCALE_PER_PIXEL } from './PointerCameraController.js'
-import { applyTwoFingerTilt, applyTwoFingerTransformOnGlobe, getScreenRay, type TwoFingerFrame } from './TouchGestures.js'
+import { PointerCameraController, WHEEL_SCALE_PER_PIXEL, type DragStep } from './PointerCameraController.js'
+import { applyTwoFingerTilt, applyTwoFingerTransformOnGlobe, getScreenRay, type TwoFingerFrame, type TwoFingerTilt } from './TouchGestures.js'
 import {
   angularVelocityOf,
   dragGlobe,
@@ -26,22 +26,29 @@ const ZOOM_OUT_AROUND_POINT_MAXIMUM_HEIGHT_METERS = 600_000
 const pointerDirection = new Vector3()
 const gesturePivot = new Vector3()
 const gestureUp = new Vector3()
+const gestureTilt: TwoFingerTilt = { pivot: gesturePivot, up: gestureUp, maximumTiltRadians: 0 }
 const screenCenter = new Vector2(0, 0)
 const zoomPoint = new Vector3()
-const cartographic = { lat: 0, lon: 0, height: 0 }
+// 3d-tiles-renderer's `getPositionToCartographic` writes the fields `lat`, `lon` and `height`
+const cartographic = { ['lat']: 0, lon: 0, height: 0 }
 const appliedTurn = new Quaternion()
 const frameVelocity = new Vector3()
 
 /**
- * The default controller on the globe: a mouse or one-finger
- * drag turns the globe under the pointer (the point grabbed stays under it), the wheel zooms to the pointer, and a double
- * click or a double tap zooms in on that point. A zoom out near the ground keeps heading and pitch; far out it moves away
- * from the Earth's centre, turning the camera towards it so the globe stays in view. The camera stays above the terrain
- * (one height read when it moves, no raycast), and the near and far planes follow it.
+ * The default controller on the globe: a drag turns the globe under the pointer, the wheel zooms to the pointer, and a
+ * double click or tap zooms in. A zoom out near the ground keeps heading and pitch; far out it moves away from the centre.
+ * The right button (or Ctrl, or Shift without box zoom) turns the view about the point under the pointer: across turns the
+ * heading, up and down tilts, within `maximumTiltRadians`. Two fingers pan, pinch, twist and tilt. With `damping`, a drag
+ * let go while moving goes on, slowing by `dampingFactor`. The camera stays above the terrain; near and far follow it.
  *
- * The right button (or Ctrl, or Shift without box zoom, with the left) turns the view about the point under the pointer, marked by a ring: across
- * turns the heading, up and down tilts, within `maximumTiltRadians` and the camera's tilt limits. Two fingers pan, pinch,
- * twist and tilt. With `damping`, a drag or a turn let go while moving goes on, slowing down by `dampingFactor`.
+ * @example
+ * ```ts
+ * import { EarthViewControls, GlobeController, type Earth } from '@earthkit/globe'
+ *
+ * declare const earth: Earth
+ *
+ * const controls = new EarthViewControls(earth, { globe: new GlobeController(earth) })
+ * ```
  */
 export class GlobeController extends PointerCameraController {
   /** Steepest tilt away from looking straight down, in radians, for the mouse, keyboard and two-finger tilts. Default: 80°. */
@@ -60,16 +67,21 @@ export class GlobeController extends PointerCameraController {
    */
   protected pointUnder(clientX: number, clientY: number, target: Vector3): Vector3 | null {
     const element = this.element
+
     if (element === null || !this.earth.camera.ready) return null
+
     if (this.pickObject(clientX, clientY, target) !== null) return target
+
     const rect = element.getBoundingClientRect()
     const position = this.earth.unproject({ xPixels: clientX - rect.left, yPixels: clientY - rect.top })
+
     return position === null ? null : toCartesian(position, target)
   }
 
   /** The point a press grabs: the one under it, or on the sky the globe's horizon nearest the pointer. */
   protected grabPoint(clientX: number, clientY: number, target: Vector3): Vector3 | null {
     if (this.element === null) return null
+
     return this.pointUnder(clientX, clientY, target) ?? intersectSphereOrHorizon(this.screenRay(clientX, clientY), WGS84_ELLIPSOID.radius.x, target)
   }
 
@@ -78,7 +90,7 @@ export class GlobeController extends PointerCameraController {
   }
 
   /** Turns the globe about its centre to bring the point back under the pointer; its velocity is an angular one. */
-  protected drag(camera: PerspectiveCamera, point: Vector3, ray: Ray, travelSeconds: number, smoothing: number): void {
+  protected drag(camera: PerspectiveCamera, { point, ray, travelSeconds, smoothing }: Readonly<DragStep>): void {
     dragGlobe(camera, point, ray, appliedTurn)
     if (travelSeconds > 0) this.panVelocity.lerp(angularVelocityOf(appliedTurn, travelSeconds, frameVelocity), smoothing)
   }
@@ -89,23 +101,31 @@ export class GlobeController extends PointerCameraController {
 
   protected settle(camera: PerspectiveCamera, moved: boolean): void {
     if (moved) levelCamera(camera)
+
     this.keepAboveTerrain(camera)
     fitGlobeClippingPlanes(camera)
   }
 
   applyTwoFingerGesture(gesture: TwoFingerFrame): void {
     const camera = this.camera as PerspectiveCamera | null
-    if (camera === null || camera.isPerspectiveCamera !== true) return
+
+    if (camera === null || !camera.isPerspectiveCamera) return
+
     this.stopMotion()
     if (gesture.mode === 'transform') {
       const maximumHeightMeters = Math.max(maximumGlobeDistanceMeters(camera) - WGS84_ELLIPSOID.radius.x, this.minimumHeightMeters)
+
       applyTwoFingerTransformOnGlobe(camera, gesture, { minimumHeightMeters: this.minimumHeightMeters, maximumHeightMeters })
+
       return
     }
+
     if (WGS84_ELLIPSOID.intersectRay(getScreenRay(camera, screenCenter), gesturePivot) === null) return
+
     WGS84_ELLIPSOID.getPositionToNormal(gesturePivot, gestureUp)
     this.updateTiltRange()
-    applyTwoFingerTilt(camera, gesture, gesturePivot, gestureUp, this.rangeMaximumTiltRadians)
+    gestureTilt.maximumTiltRadians = this.rangeMaximumTiltRadians
+    applyTwoFingerTilt(camera, gesture, gestureTilt)
   }
 
   /**
@@ -115,25 +135,33 @@ export class GlobeController extends PointerCameraController {
   protected zoom(camera: PerspectiveCamera, pixels: number): void {
     const pointer = this.pointer
     const point = pointer === null ? null : this.pointUnder(pointer.xPixels, pointer.yPixels, zoomPoint)
+
     if (pixels < 0) {
       const share = 1 - Math.exp(-pixels * WHEEL_SCALE_PER_PIXEL)
+
       if (point !== null) zoomTowardsOnGlobe(camera, point, share, this.minimumHeightMeters)
       // Into the sky: towards the Earth's centre, by the share of the height.
       else zoomOutFromCenter(camera, -share, Infinity)
+
       return
     }
+
     const outShare = Math.exp(-pixels * WHEEL_SCALE_PER_PIXEL) - 1
     const heightMeters = camera.position.length() - EARTH_RADIUS_METERS
+
     if (heightMeters <= ZOOM_OUT_AROUND_POINT_MAXIMUM_HEIGHT_METERS && pointer !== null) {
       pointerDirection.copy(this.screenRay(pointer.xPixels, pointer.yPixels).direction)
       riseAroundPoint(camera, point, pointerDirection, outShare)
+
       return
     }
+
     // Far out, the camera turns towards the centre as it nears the farthest distance, more for a bigger step.
     const maximumDistanceMeters = maximumGlobeDistanceMeters(camera)
     const fillDistanceMeters = globeFillDistanceMeters(camera)
     const distanceAmount = MathUtils.clamp(MathUtils.mapLinear(camera.position.length(), fillDistanceMeters, maximumDistanceMeters, 0, 1), 0, 1)
     const stepAmount = MathUtils.clamp(outShare * 8, 0, 1)
+
     zoomOutFromCenter(camera, outShare, maximumDistanceMeters, 0.4 * distanceAmount * stepAmount)
   }
 
@@ -143,7 +171,9 @@ export class GlobeController extends PointerCameraController {
    */
   protected keepAboveTerrain(camera: PerspectiveCamera): void {
     const terrain = this.earth.terrain
+
     if (terrain === null || terrain === undefined) return
+
     WGS84_ELLIPSOID.getPositionToCartographic(camera.position, cartographic)
     if (
       cartographic.lon !== this.groundLongitudeRadians ||
@@ -157,6 +187,7 @@ export class GlobeController extends PointerCameraController {
       this.groundLatitudeRadians = cartographic.lat
       this.groundTilesVersion = terrain.visibleTilesVersion
     }
+
     // No tile loaded under the camera: nothing to stay above yet.
     if (this.groundHeightMeters !== null) keepAboveGround(camera, this.groundHeightMeters, this.minimumHeightMeters)
   }

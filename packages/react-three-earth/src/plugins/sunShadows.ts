@@ -18,14 +18,11 @@ export interface SunShadowInputs {
 }
 
 /**
- * Something of a plugin's that stands between the sun and the ground: a cloud layer, smoke, an eclipse. The
- * atmosphere's light (`AtmosphereLight`) dims its direct sunlight by it on every material it shades (terrain, sea,
- * buildings, models), and the light shafts by it in the air; the sky's diffuse light stays. Several shadows multiply.
- *
- * The shadows are drawn into the atmosphere's sun shadow map (`SunShadowMap`) every frame: `transmittance` is evaluated
- * once per texel of the map, a sun ray each, from a point under the ground, never per pixel of the scene. Registering
- * or removing a shadow rebuilds only that map's pass, in the background: no lit material recompiles. Animate through your
- * own `uniform`, updated in `context.onUpdate`.
+ * Something of a plugin's that stands between the sun and the ground: a cloud layer, smoke, an eclipse. The atmosphere's
+ * light (`AtmosphereLight`) dims its direct sunlight by it on every material it shades, and the light shafts in the air;
+ * the sky's diffuse light stays. Several shadows multiply. `transmittance` is drawn into the sun shadow map
+ * (`SunShadowMap`) once per texel every frame, never per pixel; registering or removing a shadow rebuilds only that map's
+ * pass, in the background. Animate through your own `uniform`, updated in `context.onUpdate`.
  */
 export interface SunShadowDefinition {
   /** Unique on an earth, npm-style: `'@earthkit/clouds'`. */
@@ -43,24 +40,46 @@ export interface SunShadowDefinition {
 }
 
 /** Checks a definition, throwing an error that states the fix. */
-export function validateSunShadow(definition: SunShadowDefinition): void {
+const validateSunShadow = (definition: SunShadowDefinition): void => {
   const { name } = definition
+
   if (typeof name !== 'string' || name.length === 0) throw new Error('registerSunShadow: give the shadow a non-empty `name`.')
+
   const top = definition.topAltitudeMeters
+
   if (top !== undefined && typeof top !== 'function' && !(typeof top === 'number' && Number.isFinite(top))) {
     throw new Error(`registerSunShadow("${name}"): \`topAltitudeMeters\` must be a finite number of metres or a function returning one.`)
   }
+
   if (typeof definition.transmittance !== 'function') {
     throw new Error(`registerSunShadow("${name}"): \`transmittance\` must be a function returning a float node (0 shadowed, 1 in the sun).`)
   }
 }
 
-/** Listener of a registry: called after a shadow was registered or removed. */
+/**
+ * Listener of a registry: called after a shadow was registered or removed.
+ * @internal
+ */
 export type SunShadowListener = () => void
 
 /**
  * The sun shadows installed on one `Earth` (`earth.sunShadows`). Plugins register through `context.registerSunShadow`;
  * the earth's atmosphere light applies them.
+ *
+ * @example
+ * ```ts
+ * import type { Earth } from '@earthkit/globe'
+ * import { float } from 'three/tsl'
+ *
+ * declare const earth: Earth
+ *
+ * const remove = earth.sunShadows.register({
+ *   name: 'eclipse',
+ *   transmittance: () => float(0.4),
+ *   topAltitudeMeters: 10000,
+ * })
+ * remove()
+ * ```
  */
 export class SunShadowRegistry {
   protected readonly definitions = new Map<string, SunShadowDefinition>()
@@ -78,10 +97,13 @@ export class SunShadowRegistry {
     if (this.definitions.has(definition.name)) {
       throw new Error(`registerSunShadow: the sun shadow "${definition.name}" is already registered by another plugin; remove that plugin first.`)
     }
+
     this.definitions.set(definition.name, definition)
     this.notify()
+
     return () => {
       if (this.definitions.get(definition.name) !== definition) return
+
       this.definitions.delete(definition.name)
       this.notify()
     }
@@ -103,8 +125,10 @@ export class SunShadowRegistry {
   /** The product of every shadow's transmittance at `inputs`, or null when none is registered (the light skips it). */
   transmittance(inputs: SunShadowInputs): Node<'float'> | null {
     let product: Node<'float'> | null = null
+
     for (const definition of this.definitions.values()) {
       let transmittance: Node<'float'>
+
       try {
         transmittance = definition.transmittance(inputs)
       } catch (error) {
@@ -112,20 +136,27 @@ export class SunShadowRegistry {
         console.error(`registerSunShadow("${definition.name}"): \`transmittance\` threw, so the shadow is left out; fix it or remove its plugin.`, error)
         continue
       }
+
       product = product === null ? transmittance : (product.mul(transmittance) as unknown as Node<'float'>)
     }
+
     return product
   }
 
   /** The highest `topAltitudeMeters` of the shadows, in kilometres, or null when any has no limit (or none is registered). */
   topAltitudeKilometers(): number | null {
     let highest = -Infinity
+
     for (const { topAltitudeMeters } of this.definitions.values()) {
       if (topAltitudeMeters === undefined) return null
+
       const meters = typeof topAltitudeMeters === 'function' ? topAltitudeMeters() : topAltitudeMeters
+
       if (!Number.isFinite(meters)) return null
+
       highest = Math.max(highest, meters)
     }
+
     return highest === -Infinity ? null : highest / 1000
   }
 

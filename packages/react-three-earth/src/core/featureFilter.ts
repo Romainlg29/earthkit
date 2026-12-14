@@ -17,19 +17,36 @@ export type FeatureFilterTest = (feature: FilterableFeature, zoom?: number) => b
  * feature, so the app's own data is picked with the same language as the map's. `['geometry-type']` reads the
  * geometry's type, as the map does: a MultiPolygon is a `'Polygon'`, and so on. Throws, stating the fix, on an expression that does not compile.
  * @example
+ * ```ts
+ * import { createFeatureFilter } from '@earthkit/globe/vector'
+ * import type { FeatureCollection } from 'geojson'
+ *
+ * declare const collection: FeatureCollection
+ *
  * const isForest = createFeatureFilter(['all', ['==', ['get', 'landuse'], 'forest'], ['>', ['get', 'area'], 1e4]])
  * const forests = collection.features.filter(feature => isForest(feature))
+ * ```
  */
-export function createFeatureFilter(filter: unknown): FeatureFilterTest {
+export const createFeatureFilter = (filter: unknown): FeatureFilterTest => {
   let compiled: ReturnType<typeof featureFilter>
+
   try {
     compiled = featureFilter(filter as never, 'filter')
   } catch (error) {
-    throw new Error(`createFeatureFilter: the filter does not compile (${(error as Error).message}); write it as a MapLibre filter expression, such as ['==', ['get', 'landuse'], 'forest'].`)
+    throw new Error(
+      `createFeatureFilter: the filter does not compile (${(error as Error).message}); write it as a MapLibre filter expression, such as ['==', ['get', 'landuse'], 'forest'].`,
+      { cause: error },
+    )
   }
+
   return (feature, zoom = 0) => {
     // As the map reads GeoJSON (through geojson-vt): a MultiPolygon is a 'Polygon', and so on.
-    const styleFeature = { type: SINGLE_GEOMETRY_TYPES[feature.geometry?.type ?? ''] ?? feature.geometry?.type ?? 'Unknown', properties: feature.properties ?? {}, ...(feature.id !== undefined && feature.id !== null ? { id: feature.id } : {}) }
-    return compiled.filter({ zoom }, styleFeature as never) === true
+    const styleFeature = {
+      type: SINGLE_GEOMETRY_TYPES[feature.geometry?.type ?? ''] ?? feature.geometry?.type ?? 'Unknown',
+      properties: feature.properties ?? {},
+      ...(feature.id !== undefined && feature.id !== null ? { id: feature.id } : {}),
+    }
+
+    return compiled.filter({ zoom }, styleFeature as never)
   }
 }

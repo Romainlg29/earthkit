@@ -14,6 +14,8 @@ metadata:
   library_version: '0.0.0'
 sources:
   - 'Romainlg29/earthkit:packages/draw/src/Draw.ts'
+  - 'Romainlg29/earthkit:packages/draw/src/drawSource.ts'
+  - 'Romainlg29/earthkit:packages/draw/src/drawRendering.ts'
   - 'Romainlg29/earthkit:packages/draw/src/modes/SelectMode.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/GeoJsonSource.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/geoJsonSource.ts'
@@ -41,7 +43,8 @@ into Draw's own store, as mapbox-gl-draw does: the app then holds the data twice
 
 ```ts
 import { Draw } from '@earthkit/draw'
-import { GeoJsonSource, MapStyleSource } from '@earthkit/globe'
+import { GeoJsonSource } from '@earthkit/globe/vector'
+import { MapStyleSource } from '@earthkit/globe'
 import type { FeatureCollection } from 'geojson'
 
 declare const style: MapStyleSource
@@ -62,20 +65,19 @@ draw.setSource(null)
 In React, take the core source from `<GeoJsonSource>`'s `ref`:
 
 ```tsx
-import { Draw } from '@earthkit/draw'
-import type { GeoJsonSource as GeoJsonSourceImpl } from '@earthkit/globe'
+import { useDraw } from '@earthkit/draw/react'
+import type { GeoJsonSource as GeoJsonSourceImpl } from '@earthkit/globe/vector'
 import { GeoJsonSource, StyleLayer } from '@earthkit/globe/react'
 import type { FeatureCollection } from 'geojson'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 
 export function EditableParcels({ data, editing }: { data: FeatureCollection; editing: boolean }) {
-  const draw = useMemo(() => new Draw({ name: 'parcels-editor' }), [])
+  const draw = useDraw() // under <DrawProvider name="parcels-editor">
   const [source, setSource] = useState<GeoJsonSourceImpl | null>(null)
   useEffect(() => {
     draw.setSource(editing ? source : null)
     draw.setMode(editing ? 'select' : 'static')
   }, [draw, editing, source])
-  // Install `draw` with <Earth plugins={[draw]}> (a stable array) or usePlugin(draw).
   return (
     <GeoJsonSource ref={setSource} id="parcels" data={data}>
       <StyleLayer id="parcels-fill" type="fill" paint={{ 'fill-color': '#0ca678', 'fill-opacity': 0.3 }} />
@@ -102,7 +104,7 @@ starts. A feature drawn new in a `promoteId` source gets that property set to it
 Any editor can do what Draw does: draw some features itself and hide them from the source meanwhile.
 
 ```ts
-import type { GeoJsonSource } from '@earthkit/globe'
+import type { GeoJsonSource } from '@earthkit/globe/vector'
 
 declare const source: GeoJsonSource
 source.setHiddenFeatureIds(['parcel-12']) // still in source.data, gone from the tiles

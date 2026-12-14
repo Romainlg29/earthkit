@@ -2,6 +2,12 @@ import { PMTiles, TileType } from 'pmtiles'
 
 import type { ResourceKind } from './types.js'
 
+/** How a tile is fetched: `signal` aborts it, `revalidate` asks the server again past the HTTP cache. */
+export interface TileLoadOptions {
+  signal?: AbortSignal
+  revalidate?: boolean
+}
+
 /** Fetches the raw (decompressed) bytes of the tiles of one style source: vector tiles, or raster images. */
 export interface VectorTileFetcher {
   /** The attribution in the source's TileJSON or PMTiles metadata, when it has one. */
@@ -18,7 +24,7 @@ export interface VectorTileFetcher {
    * Null for a tile that does not exist (404, or empty). `revalidate` bypasses the browser's HTTP cache
    * freshness (`cache: 'no-cache'`): the server is asked again, and answers 304 if the tile did not change.
    */
-  fetchTile(x: number, y: number, z: number, signal?: AbortSignal, revalidate?: boolean): Promise<Uint8Array | null>
+  fetchTile(x: number, y: number, z: number, options?: TileLoadOptions): Promise<Uint8Array | null>
   /** Forgets what the fetcher caches itself (a PMTiles archive's header and directories). */
   invalidate?(): void
 }
@@ -55,122 +61,180 @@ export interface FetcherContext {
  * Resolves a style source (`pmtiles://`, TileJSON `url`, or inline `tiles`) into a tile fetcher. Vector sources
  * fetch vector tiles; `raster` and `raster-dem` sources fetch images.
  */
-export async function createVectorTileFetcher(source: VectorSourceSpecification, context: FetcherContext): Promise<VectorTileFetcher> {
+export const createVectorTileFetcher = async (source: VectorSourceSpecification, context: FetcherContext): Promise<VectorTileFetcher> => {
   const raster = source.type === 'raster' || source.type === 'raster-dem'
+
   if (source.url?.startsWith('pmtiles://') === true) {
     // The style's own attribution wins, so the archive's metadata is only read when the style has none
-    const archive = await PMTilesFetcher.create(resolveUrl(source.url.slice('pmtiles://'.length), context.baseUrl), context, typeof source.attribution !== 'string', raster)
+    const archive = await PMTilesFetcher.create(
+      resolveUrl(source.url.slice('pmtiles://'.length), context.baseUrl),
+      context,
+      typeof source.attribution !== 'string',
+      raster,
+    )
+
     if (typeof source.attribution === 'string') archive.attribution = source.attribution
+
     copySourceMetadata(archive, source, {})
+
     return archive
   }
+
   let specification = source
   let baseUrl = context.baseUrl
+
   if (source.tiles === undefined && source.url !== undefined) {
     // TileJSON: its own `tiles` resolve against its URL.
     const tileJsonUrl = resolveUrl(source.url, context.baseUrl)
     const response = await context.fetch(tileJsonUrl, { headers: context.requestHeaders }, 'Source')
+
     if (!response.ok) throw new Error(`MapStyleSource: TileJSON ${tileJsonUrl} answered ${response.status}.`)
-    specification = { ...(await response.json()), ...withoutUndefined({ minzoom: source.minzoom, maxzoom: source.maxzoom, scheme: source.scheme }) }
+
+    specification = {
+      ...((await response.json()) as VectorSourceSpecification),
+      ...withoutUndefined({ minzoom: source.minzoom, maxzoom: source.maxzoom, scheme: source.scheme }),
+    }
     baseUrl = tileJsonUrl
   }
+
   const templates = specification.tiles
-  if (templates === undefined || templates.length === 0) throw new Error(`MapStyleSource: a ${source.type} source needs \`tiles\`, a TileJSON \`url\` or a \`pmtiles://\` url.`)
+
+  if (templates === undefined || templates.length === 0) {
+    throw new Error(`MapStyleSource: a ${source.type} source needs \`tiles\`, a TileJSON \`url\` or a \`pmtiles://\` url.`)
+  }
+
   const fetcher = new XYZFetcher(
-    templates.map(template => resolveTemplate(template, baseUrl)),
-    specification.minzoom ?? 0,
-    specification.maxzoom ?? 22,
-    specification.scheme === 'tms',
+    {
+      templates: templates.map(template => resolveTemplate(template, baseUrl)),
+      minimumZoom: specification.minzoom ?? 0,
+      maximumZoom: specification.maxzoom ?? 22,
+      tms: specification.scheme === 'tms',
+    },
     context,
   )
   // The style's own `attribution` on the source wins over the TileJSON's
   const attribution = source.attribution ?? specification.attribution
+
   if (typeof attribution === 'string') fetcher.attribution = attribution
+
   copySourceMetadata(fetcher, source, specification)
+
   return fetcher
 }
 
 /** Bounds, tile size and encoding: the style's source wins over its TileJSON, as in MapLibre. */
-function copySourceMetadata(fetcher: VectorTileFetcher, source: VectorSourceSpecification, tileJson: Partial<VectorSourceSpecification>): void {
+const copySourceMetadata = (fetcher: VectorTileFetcher, source: VectorSourceSpecification, tileJson: Partial<VectorSourceSpecification>): void => {
   const bounds = source.bounds ?? tileJson.bounds
-  if (Array.isArray(bounds) && bounds.length === 4 && bounds.every(Number.isFinite)) fetcher.bounds = [...bounds]
+
+  if (Array.isArray(bounds) && bounds.length === 4 && bounds.every(value => Number.isFinite(value))) fetcher.bounds = [...bounds]
+
   const tileSize = source.tileSize ?? tileJson.tileSize
+
   if (typeof tileSize === 'number' && tileSize > 0) fetcher.tileSize = tileSize
+
   const encoding = source.encoding ?? tileJson.encoding
+
   if (typeof encoding === 'string') fetcher.encoding = encoding
 }
 
-function withoutUndefined<T extends object>(value: T): Partial<T> {
-  return Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== undefined)) as Partial<T>
+const withoutUndefined = <Value extends object>(value: Value): Partial<Value> => {
+  return Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== undefined)) as Partial<Value>
 }
 
 /** Resolves a URL against a base, keeping `{z}`-style placeholders intact. */
-export function resolveTemplate(template: string, baseUrl: string): string {
+export const resolveTemplate = (template: string, baseUrl: string): string => {
   // `new URL` percent-encodes braces; protect them through the resolution.
-  const protectedTemplate = template.replace(/{/g, '__open__').replace(/}/g, '__close__')
-  return resolveUrl(protectedTemplate, baseUrl).replace(/__open__/g, '{').replace(/__close__/g, '}')
+  const protectedTemplate = template.replaceAll('{', '__open__').replaceAll('}', '__close__')
+
+  return resolveUrl(protectedTemplate, baseUrl).replaceAll('__open__', '{').replaceAll('__close__', '}')
 }
 
-export function resolveUrl(url: string, baseUrl: string): string {
+export const resolveUrl = (url: string, baseUrl: string): string => {
   return new URL(url, baseUrl).href
+}
+
+/** What an `XYZFetcher` serves: its URL templates, zoom range and row order. */
+export interface XYZFetcherOptions {
+  templates: string[]
+  minimumZoom: number
+  maximumZoom: number
+  /** Rows counted from the south (`scheme: 'tms'`). */
+  tms: boolean
 }
 
 /** XYZ (or TMS) URL templates, served in turn across `tiles` entries. */
 export class XYZFetcher implements VectorTileFetcher {
   attribution?: string
+  readonly minimumZoom: number
+  readonly maximumZoom: number
+  protected readonly templates: string[]
+  protected readonly tms: boolean
 
   constructor(
-    protected readonly templates: string[],
-    readonly minimumZoom: number,
-    readonly maximumZoom: number,
-    protected readonly tms: boolean,
+    options: XYZFetcherOptions,
     protected readonly context: FetcherContext,
-  ) {}
+  ) {
+    this.templates = options.templates
+    this.minimumZoom = options.minimumZoom
+    this.maximumZoom = options.maximumZoom
+    this.tms = options.tms
+  }
 
   /** Fills `{z}`, `{x}`, `{y}`, `{-y}` (the TMS row), `{quadkey}` and `{bbox-epsg-3857}` (WMS), as MapLibre does. */
   getUrl(x: number, y: number, z: number): string {
     const template = this.templates[Math.abs(x + y) % this.templates.length]!
     const row = this.tms ? 2 ** z - 1 - y : y
+
     return template
-      .replace(/{z}/g, String(z))
-      .replace(/{x}/g, String(x))
-      .replace(/{y}/g, String(row))
-      .replace(/{-y}/g, String(2 ** z - 1 - y))
-      .replace(/{quadkey}/g, () => quadkey(x, y, z))
-      .replace(/{bbox-epsg-3857}/g, () => mercatorBoundingBox(x, y, z).join(','))
+      .replaceAll('{z}', String(z))
+      .replaceAll('{x}', String(x))
+      .replaceAll('{y}', String(row))
+      .replaceAll('{-y}', String(2 ** z - 1 - y))
+      .replaceAll('{quadkey}', () => quadkey(x, y, z))
+      .replaceAll('{bbox-epsg-3857}', () => mercatorBoundingBox(x, y, z).join(','))
   }
 
-  async fetchTile(x: number, y: number, z: number, signal?: AbortSignal, revalidate = false): Promise<Uint8Array | null> {
+  async fetchTile(x: number, y: number, z: number, { signal, revalidate = false }: TileLoadOptions = {}): Promise<Uint8Array | null> {
     const init: RequestInit = { headers: this.context.requestHeaders, signal, ...(revalidate ? { cache: 'no-cache' as const } : {}) }
     const response = await this.context.fetch(this.getUrl(x, y, z), init, 'Tile')
+
     if (response.status === 404 || response.status === 204) return null
+
     if (!response.ok) throw new Error(`MapStyleSource: tile ${z}/${x}/${y} answered ${response.status}.`)
+
     const bytes = new Uint8Array(await response.arrayBuffer())
+
     return bytes.length === 0 ? null : decompressIfGzipped(bytes)
   }
 }
 
 /** Bing's tile key: one base-4 digit per zoom level. */
-export function quadkey(x: number, y: number, z: number): string {
+export const quadkey = (x: number, y: number, z: number): string => {
   let key = ''
+
   for (let level = z; level > 0; level--) {
     const mask = 1 << (level - 1)
+
     key += ((x & mask) !== 0 ? 1 : 0) + ((y & mask) !== 0 ? 2 : 0)
   }
+
   return key
 }
 
 /** A tile's bounds in EPSG:3857 meters: west, south, east, north. */
-export function mercatorBoundingBox(x: number, y: number, z: number): [number, number, number, number] {
+export const mercatorBoundingBox = (x: number, y: number, z: number): [number, number, number, number] => {
   const half = 20037508.342789244
   const size = (2 * half) / 2 ** z
+
   return [-half + x * size, half - (y + 1) * size, -half + (x + 1) * size, half - y * size]
 }
 
 /** Some servers send gzipped tiles without a Content-Encoding header, so fetch does not unzip them. */
-export async function decompressIfGzipped(bytes: Uint8Array): Promise<Uint8Array> {
+const decompressIfGzipped = async (bytes: Uint8Array): Promise<Uint8Array> => {
   if (bytes.length < 2 || bytes[0] !== 0x1f || bytes[1] !== 0x8b) return bytes
+
   const stream = new Blob([bytes as BlobPart]).stream().pipeThrough(new DecompressionStream('gzip'))
+
   return new Uint8Array(await new Response(stream).arrayBuffer())
 }
 
@@ -197,26 +261,30 @@ export class PMTilesFetcher implements VectorTileFetcher {
 
   /** `raster`: the archive must hold images (PNG, JPEG, WebP or AVIF) instead of vector tiles. */
   static async create(url: string, context: FetcherContext, readAttribution = false, raster = false): Promise<PMTilesFetcher> {
-    // Once invalidated, the archive may have been replaced: range requests skip the HTTP cache's freshness.
-    // pmtiles caches the header and directories but not the JSON metadata. The first read (offset 0, 16 KiB) almost
-    // always holds the metadata too, so later ranges inside it are answered from these bytes (`firstBytes`) instead of
-    // the network. `invalidate` forgets them.
+    // Once invalidated, the archive may have been replaced: range requests skip the HTTP cache's freshness. pmtiles caches
+    // the header and directories, not the JSON metadata, which the first read (offset 0, 16 KiB) almost always holds:
+    // later ranges inside it are answered from those bytes (`firstBytes`, forgotten by `invalidate`), not the network.
     const options: PMTilesFetcherState = { revalidate: false, firstBytes: undefined, generation: 0 }
     const archive = new PMTiles({
       getKey: () => url,
       // No If-Match: it is not a CORS-safelisted header, so it would add a preflight to every request.
       getBytes: async (offset: number, length: number, signal?: AbortSignal) => {
         const firstBytes = options.firstBytes
+
         if (firstBytes !== undefined && offset + length <= firstBytes.data.byteLength) {
           const { data, etag, cacheControl, expires } = firstBytes
+
           return { data: data.slice(offset, offset + length), etag, cacheControl, expires }
         }
+
         const generation = options.generation
         const headers: Record<string, string> = { ...context.requestHeaders, range: `bytes=${offset}-${offset + length - 1}` }
         const response = await context.fetch(url, { headers, signal, ...(options.revalidate ? { cache: 'no-cache' as const } : {}) }, 'Tile')
+
         if (response.status !== 206 && !(response.status === 200 && offset === 0)) {
           throw new Error(`MapStyleSource: PMTiles ${url} answered ${response.status}; the server must support range requests.`)
         }
+
         const data = await response.arrayBuffer()
         const result = {
           data,
@@ -224,7 +292,9 @@ export class PMTilesFetcher implements VectorTileFetcher {
           cacheControl: response.headers.get('Cache-Control') ?? undefined,
           expires: response.headers.get('Expires') ?? undefined,
         }
+
         if (offset === 0 && options.firstBytes === undefined && generation === options.generation) options.firstBytes = { ...result, data: data.slice(0) }
+
         return result
       },
     })
@@ -233,12 +303,18 @@ export class PMTilesFetcher implements VectorTileFetcher {
     // the tiles down: attribution is optional.
     const metadata = readAttribution ? archive.getMetadata().catch(() => null) : Promise.resolve(null)
     const [header, loaded] = await Promise.all([archive.getHeader(), metadata])
-    const holdsImages = header.tileType === TileType.Png || header.tileType === TileType.Jpeg || header.tileType === TileType.Webp || header.tileType === TileType.Avif
+    const holdsImages =
+      header.tileType === TileType.Png || header.tileType === TileType.Jpeg || header.tileType === TileType.Webp || header.tileType === TileType.Avif
+
     if (!raster && header.tileType !== TileType.Mvt) throw new Error(`MapStyleSource: ${url} holds raster tiles; use it as a raster source.`)
+
     if (raster && !holdsImages) throw new Error(`MapStyleSource: ${url} holds no images (PNG, JPEG, WebP or AVIF); use it as a vector source.`)
+
     const fetcher = new PMTilesFetcher(archive, header.minZoom, header.maxZoom, options)
     const attribution = (loaded as { attribution?: unknown } | null)?.attribution
+
     if (typeof attribution === 'string') fetcher.attribution = attribution
+
     return fetcher
   }
 
@@ -253,9 +329,11 @@ export class PMTilesFetcher implements VectorTileFetcher {
     this.archive = new PMTiles(this.archive.source)
   }
 
-  async fetchTile(x: number, y: number, z: number, signal?: AbortSignal): Promise<Uint8Array | null> {
-    const response = await this.archive.getZxy(z, x, y, signal)
+  async fetchTile(x: number, y: number, z: number, options?: TileLoadOptions): Promise<Uint8Array | null> {
+    const response = await this.archive.getZxy(z, x, y, options?.signal)
+
     if (response === undefined || response.data.byteLength === 0) return null
+
     return new Uint8Array(response.data)
   }
 }

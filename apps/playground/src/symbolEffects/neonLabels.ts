@@ -1,6 +1,6 @@
 // An example plugin for symbol effects: neon labels. Text and SDF icons of the style layers whose metadata says
 // `"react-three-earth:symbol-effect": "neon"` draw as a bright core with a coloured outline in place of the halo.
-import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe'
+import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe/plugin'
 import { Color } from 'three'
 import { max, min, mix, smoothstep, uniform, vec4 } from 'three/tsl'
 
@@ -11,10 +11,14 @@ export interface NeonLabelsOptions {
   outlineColor?: string
 }
 
-export function neonLabels({ coreColor = '#39ff14', outlineColor = '#ff2bd6' }: NeonLabelsOptions = {}): EarthPlugin & { coreColor: { value: Color }; outlineColor: { value: Color } } {
+export const neonLabels = ({ coreColor = '#39ff14', outlineColor = '#ff2bd6' }: NeonLabelsOptions = {}): EarthPlugin & {
+  coreColor: { value: Color }
+  outlineColor: { value: Color }
+} => {
   // Uniforms: changing a colour needs no new pipeline. Color converts the sRGB string to linear, as the inputs are.
   const core = uniform(new Color(coreColor))
   const outline = uniform(new Color(outlineColor))
+
   return {
     name: 'neon-labels',
     apiVersion: PLUGIN_API_VERSION,
@@ -30,6 +34,7 @@ export function neonLabels({ coreColor = '#39ff14', outlineColor = '#ff2bd6' }: 
           // is only 3 px of a 24 px font).
           const outlineEdge = max(min(haloEdge, edge.sub(distancePerPixel)), 0.05)
           const outlined = smoothstep(outlineEdge.sub(smoothing), outlineEdge.add(smoothing), distance)
+
           return vec4(mix(outline, core, inside), max(inside, outlined).mul(fillColor.a))
         },
       })

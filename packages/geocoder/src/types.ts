@@ -1,4 +1,4 @@
-import type { GeographicBounds, GeographicPosition } from '@earthkit/globe'
+import type { GeographicBounds, GeographicTuple } from '@earthkit/globe'
 
 /** A place a provider found, the same shape whichever service it came from. */
 export interface GeocoderResult {
@@ -8,9 +8,8 @@ export interface GeocoderResult {
   name: string
   /** Where it is, for a second line, without the name: `'Haute-Savoie, Auvergne-Rhône-Alpes, France'`. May be empty. */
   description: string
-  /** The point to show: the place's centre or entrance, as the provider gives it. */
-  longitudeDegrees: number
-  latitudeDegrees: number
+  /** The point to show, `[longitudeDegrees, latitudeDegrees]`: the place's centre or entrance, as the provider gives it. */
+  position: GeographicTuple
   /** The place's extent, to fit the camera to; null for a point (an address, a peak). */
   bounds: GeographicBounds | null
   /** What kind of place it is, in the provider's words (`'city'`, `'peak'`, `'street'`), or null. */
@@ -32,7 +31,7 @@ export interface GeocoderSearchOptions {
   /** Preferred language of the names, a BCP 47 tag (`'fr'`), or undefined for the provider's default. */
   language?: string
   /** Rank places near this point first (the view's centre), or null. */
-  proximity?: GeographicPosition | null
+  proximity?: GeographicTuple | null
   /** Keep to places inside this box, or null for anywhere. */
   bounds?: GeographicBounds | null
 }
@@ -52,7 +51,7 @@ export interface GeocoderReverseOptions {
  * by implementing this interface; `NominatimProvider`, `PhotonProvider`, `PeliasProvider`, `MapTilerProvider` and
  * `GeoJSONProvider` are examples.
  */
-export interface GeocoderProvider {
+export interface GeocoderService {
   /** Names the results' `provider` and the cache entries. Unique among the providers of a `Geocoder`. */
   readonly name: string
   /**
@@ -68,13 +67,26 @@ export interface GeocoderProvider {
   /** Places matching `query`, best first. Rejects on a network or service error. */
   search(query: string, options: GeocoderSearchOptions): Promise<GeocoderResult[]>
   /** Places at a position, the most precise first (the building, then the street, the town…). */
-  reverse?(position: GeographicPosition, options: GeocoderReverseOptions): Promise<GeocoderResult[]>
+  reverse?(position: GeographicTuple, options: GeocoderReverseOptions): Promise<GeocoderResult[]>
 }
 
 /** The `fetch` a provider calls: the global one by default, or a stand-in for tests, proxies and auth headers. */
 export type FetchFunction = (input: string, init?: RequestInit) => Promise<Response>
 
-/** A service answered with an error, or something that was not the expected JSON. */
+/**
+ * A service answered with an error, or something that was not the expected JSON.
+ *
+ * @example
+ * ```ts
+ * import { fetchJson, GeocoderError } from '@earthkit/geocoder'
+ * import { error } from 'three'
+ * try {
+ *   await fetchJson('photon', 'https://photon.komoot.io/api?q=geneva', {})
+ * } catch (error) {
+ *   if (error instanceof GeocoderError) console.log(error.provider, error.status)
+ * }
+ * ```
+ */
 export class GeocoderError extends Error {
   /** The HTTP status, or null for an error that was not one (invalid JSON). */
   readonly status: number | null

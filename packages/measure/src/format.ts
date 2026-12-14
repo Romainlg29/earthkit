@@ -1,6 +1,15 @@
 /** Metric (metres, kilometres, hectares) or imperial (feet, miles, acres). */
 export type UnitSystem = 'metric' | 'imperial'
 
+/**
+ * The options of `formatLength` and `formatArea`.
+ *
+ * @example
+ * ```ts
+ * import { formatLength } from '@earthkit/measure'
+ * const label = formatLength(1234, { unitSystem: 'imperial', locale: 'en-US', significantDigits: 2 })
+ * ```
+ */
 export interface FormatOptions {
   /** Default: 'metric'. */
   unitSystem?: UnitSystem
@@ -21,63 +30,97 @@ const SQUARE_METERS_PER_SQUARE_MILE = METERS_PER_MILE * METERS_PER_MILE
 /**
  * A length for a label: `850 m`, `1.23 km`, or with `unitSystem: 'imperial'` `920 ft`, `4.56 mi`. Units are the
  * locale's (`Intl.NumberFormat`), so `fr-FR` writes `1,23 km`.
+ *
+ * @example
+ * ```ts
+ * import { formatLength } from '@earthkit/measure'
+ * formatLength(850) // '850 m'
+ * formatLength(1234) // '1.23 km'
+ * formatLength(1234, { unitSystem: 'imperial' }) // '4,049 ft'
+ * formatLength(5000, { unitSystem: 'imperial' }) // '3.11 mi'
+ * ```
  */
-export function formatLength(lengthMeters: number, { unitSystem = 'metric', locale, significantDigits = 3 }: FormatOptions = {}): string {
+export const formatLength = (lengthMeters: number, { unitSystem = 'metric', locale, significantDigits = 3 }: FormatOptions = {}): string => {
   check('formatLength', lengthMeters, significantDigits)
   if (unitSystem === 'imperial') {
     const feet = lengthMeters / METERS_PER_FOOT
+
     if (Math.round(Math.abs(feet)) < 5280) return format(feet, 'foot', locale, null)
+
     return format(lengthMeters / METERS_PER_MILE, 'mile', locale, significantDigits)
   }
+
   if (Math.round(Math.abs(lengthMeters)) < 1000) return format(lengthMeters, 'meter', locale, null)
+
   return format(lengthMeters / 1000, 'kilometer', locale, significantDigits)
 }
 
 /**
  * An area for a label: `950 m²`, `4.2 ha` (from a hectare), `12.3 km²` (from a square kilometre), or with
  * `unitSystem: 'imperial'` `ft²`, `ac` (from an acre) and `mi²` (from a square mile).
+ *
+ * @example
+ * ```ts
+ * import { formatArea } from '@earthkit/measure'
+ * formatArea(950) // '950 m²'
+ * formatArea(42_000) // '4.2 ha'
+ * ```
  */
-export function formatArea(areaSquareMeters: number, { unitSystem = 'metric', locale, significantDigits = 3 }: FormatOptions = {}): string {
+export const formatArea = (areaSquareMeters: number, { unitSystem = 'metric', locale, significantDigits = 3 }: FormatOptions = {}): string => {
   check('formatArea', areaSquareMeters, significantDigits)
   const area = Math.abs(areaSquareMeters)
+
   if (unitSystem === 'imperial') {
-    if (Math.round(area / SQUARE_METERS_PER_SQUARE_FOOT) * SQUARE_METERS_PER_SQUARE_FOOT < SQUARE_METERS_PER_ACRE) return withSuffix(areaSquareMeters / SQUARE_METERS_PER_SQUARE_FOOT, 'ft²', locale, null)
+    if (Math.round(area / SQUARE_METERS_PER_SQUARE_FOOT) * SQUARE_METERS_PER_SQUARE_FOOT < SQUARE_METERS_PER_ACRE) {
+      return withSuffix(areaSquareMeters / SQUARE_METERS_PER_SQUARE_FOOT, 'ft²', locale, null)
+    }
+
     if (area < SQUARE_METERS_PER_SQUARE_MILE) return format(areaSquareMeters / SQUARE_METERS_PER_ACRE, 'acre', locale, significantDigits)
+
     return withSuffix(areaSquareMeters / SQUARE_METERS_PER_SQUARE_MILE, 'mi²', locale, significantDigits)
   }
+
   if (Math.round(area) < SQUARE_METERS_PER_HECTARE) return withSuffix(areaSquareMeters, 'm²', locale, null)
+
   if (area < SQUARE_METERS_PER_SQUARE_KILOMETER) return format(areaSquareMeters / SQUARE_METERS_PER_HECTARE, 'hectare', locale, significantDigits)
+
   return withSuffix(areaSquareMeters / SQUARE_METERS_PER_SQUARE_KILOMETER, 'km²', locale, significantDigits)
 }
 
-function check(name: string, value: number, significantDigits: number): void {
+const check = (name: string, value: number, significantDigits: number): void => {
   if (!Number.isFinite(value)) throw new Error(`${name}: the value must be a finite number of metres or square metres, got ${value}.`)
-  if (!Number.isInteger(significantDigits) || significantDigits < 1 || significantDigits > 21) throw new Error(`${name}: significantDigits must be a whole number from 1 to 21, got ${significantDigits}.`)
+
+  if (!Number.isInteger(significantDigits) || significantDigits < 1 || significantDigits > 21) {
+    throw new Error(`${name}: significantDigits must be a whole number from 1 to 21, got ${significantDigits}.`)
+  }
 }
 
 const formatters = new Map<string, Intl.NumberFormat>()
 
-function numberFormat(locale: string | undefined, options: Intl.NumberFormatOptions): Intl.NumberFormat {
+const numberFormat = (locale: string | undefined, options: Intl.NumberFormatOptions): Intl.NumberFormat => {
   const key = `${locale ?? ''}|${JSON.stringify(options)}`
   let formatter = formatters.get(key)
+
   if (formatter === undefined) {
     formatter = new Intl.NumberFormat(locale, options)
     if (formatters.size > 64) formatters.clear()
+
     formatters.set(key, formatter)
   }
+
   return formatter
 }
 
 /** Whole numbers when `significantDigits` is null, else that many significant digits. */
-function digits(significantDigits: number | null): Intl.NumberFormatOptions {
+const digits = (significantDigits: number | null): Intl.NumberFormatOptions => {
   return significantDigits === null ? { maximumFractionDigits: 0 } : { maximumSignificantDigits: significantDigits }
 }
 
-function format(value: number, unit: string, locale: string | undefined, significantDigits: number | null): string {
+const format = (value: number, unit: string, locale: string | undefined, significantDigits: number | null): string => {
   return numberFormat(locale, { style: 'unit', unit, unitDisplay: 'short', ...digits(significantDigits) }).format(value)
 }
 
 /** Square units are not in `Intl`'s list: the number in the locale's digits, then the symbol. */
-function withSuffix(value: number, symbol: string, locale: string | undefined, significantDigits: number | null): string {
+const withSuffix = (value: number, symbol: string, locale: string | undefined, significantDigits: number | null): string => {
   return `${numberFormat(locale, digits(significantDigits)).format(value)} ${symbol}`
 }

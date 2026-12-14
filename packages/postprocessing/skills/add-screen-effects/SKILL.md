@@ -35,21 +35,27 @@ all-in-one plugin: add only the effects you use, from the app or from another pa
 ## Setup
 
 ```sh
-pnpm add -E @earthkit/postprocessing@alpha @earthkit/globe@alpha three@0.187.0
+pnpm add -E @earthkit/postprocessing@beta @earthkit/globe@beta three@0.187.0
 ```
 
 ```tsx no-check
-import { Atmosphere, Earth } from '@earthkit/globe/react'
+import { Atmosphere, Earth, EarthProvider, RenderPipeline } from '@earthkit/globe/react'
 import { Bloom, ColorGrading, Vignette } from '@earthkit/postprocessing/react'
 
 export function Scene() {
   return (
-    <Earth>
-      <Atmosphere />
-      <Bloom strength={0.4} />
-      <ColorGrading contrast={1.05} saturation={1.1} />
-      <Vignette strength={0.4} />
-    </Earth>
+    <EarthProvider>
+      <Canvas>
+        <Earth>
+          <RenderPipeline>
+            <Atmosphere />
+            <Bloom strength={0.4} />
+            <ColorGrading contrast={1.05} saturation={1.1} />
+            <Vignette strength={0.4} />
+          </RenderPipeline>
+        </Earth>
+      </Canvas>
+    </EarthProvider>
   )
 }
 ```
@@ -65,7 +71,7 @@ export function addEffects(earth: Earth) {
   earth.addPlugin(bloom)
   earth.addPlugin(new Vignette())
   bloom.setSettings({ threshold: 1.5 }) // a uniform: nothing rebuilds
-  bloom.enabled = false // its pass is removed: no cost until turned on again
+  bloom.active = false // its pass is removed: no cost until turned on again
   bloom.setSettings({ strength: 0 }) // the same: a zero strength drops the pass too, unless it stands by (`Bloom` and `Vignette`; `ColorGrading` at 1, 1, 1)
   return () => earth.removePlugin(bloom)
 }
@@ -90,7 +96,7 @@ Within a stage, lower `order` runs first, then the order the effects were added.
 Subclass `ScreenEffect`, give it a name and a stage, and write `build`. Keep settings in uniforms.
 
 ```ts
-import type { RenderPassInputs } from '@earthkit/globe'
+import type { RenderPassInputs } from '@earthkit/globe/plugin'
 import { ScreenEffect, type ScreenEffectOptions } from '@earthkit/postprocessing'
 import { Color } from 'three'
 import { uniform, vec4 } from 'three/tsl'
@@ -109,11 +115,11 @@ export class Underwater extends ScreenEffect {
 }
 ```
 
-In React, mount any effect with `<Effect>`:
+In React, mount any effect with `<Effect>`, inside `<RenderPipeline>` (an effect outside one throws, stating the fix):
 
 ```tsx no-check
-const [underwater] = useState(() => new Underwater())
-return <Effect effect={underwater} enabled={diving} />
+const underwater = useInstance(() => new Underwater(), [])
+return <Effect effect={underwater} active={diving} />
 ```
 
 For a component of its own with props that follow settings, give the effect a `setSettings` and wrap it with
@@ -128,7 +134,7 @@ function Underwater({ ref, name, order, ...settings }: UnderwaterProps) {
 
 A package does the same: it owns its effect classes (`@earthkit/weather/effects` has `Precipitation`, its rain and snow).
 When a setting makes the effect invisible (no rain falling), override `wantsPass()` to return false then. Call
-`changed()` after each settings change: it syncs the pass (it goes as with `enabled = false`, while `enabled` stays the
+`changed()` after each settings change: it syncs the pass (it goes as with `active = false`, while `active` stays the
 app's switch) and asks for a frame, so an on-demand render loop shows the change. For the
 pixel's ray or the scene's distance, use the globe's screen helpers (`createScreenCameraNodes`, `screenViewDirection`,
 `viewZFromDepth`, see atmosphere-and-sun), and `getEastNorthUpAxes` and `getHeightAboveEllipsoidMeters` for the axes and
@@ -141,19 +147,20 @@ same pixels glow at noon and at dusk. It renders its stage to a half-float targe
 
 ## Standing by
 
-An effect whose settings move in and out of their visible range at run time (rain starting, a slider through 0) takes
-`standby: true` (`new Vignette({ standby: true })`, `<Vignette standby />`): its pass stays built, skipped by a uniform branch
-while there is nothing to draw, so turning it visible compiles no shader. Without it, adding the pass rebuilds the output
-(a hitch of up to a second on some GPUs). `inspect().drawing` says whether it draws; `@earthkit/weather`'s effects stand by by default.
+An effect whose settings move in and out of their visible range at run time (rain starting, a slider through 0) sets
+`standby: true` in its definition (`super({ name, stage, standby: true })`): while it is `active` its pass stays built, skipped by a
+uniform branch while there is nothing to draw, so turning it visible compiles no shader. Without it, adding the pass rebuilds the output
+(a hitch of up to a second on some GPUs). `inspect().drawing` says whether it draws; `@earthkit/weather`'s effects stand by.
+`active = false` still removes the pass.
 The branch skips per-pixel work only: an effect that renders a target of its own (an `rtt`) sets that target's `autoUpdate`
-from `isDrawing` in an overridden `syncPass`. `Bloom` does not, so a standing-by `Bloom` still pays for its blur.
+from `isDrawing` in an overridden `syncPass`. `Bloom` does not stand by.
 
 ## Common Mistakes
 
 - **Two effects with one name.** Names are unique on an earth: give a second `Vignette` its own `name`.
 - **Changing a setting by re-adding the effect.** Settings are uniforms: call `setSettings` (writing `.value` directly skips adding
   or dropping the pass at the settings that change nothing). Re-adding rebuilds the pipeline from that pass on.
-- **Disabling by removing and re-creating.** Set `enabled = false`: the pass goes, the effect stays installed.
+- **Disabling by removing and re-creating.** Set `active = false`: the pass goes, the effect stays installed.
 - **Reading three's `cameraWorldMatrix` in `build`.** In a full-screen pass it is the pass's camera, not the scene's: use
   `createScreenCameraNodes(inputs.camera)`.
 - **Grading in `radiance`.** Contrast and saturation belong on tone-mapped colour (`display`), or they change with the
@@ -163,6 +170,6 @@ from `isDrawing` in an overridden `syncPass`. `Bloom` does not, so a standing-by
 
 - The effect is listed `active` in `earth.inspect().renderPasses` (unless its settings change nothing: `Bloom` or `Vignette`
   at a strength of 0, `ColorGrading` at 1, 1, 1), and `earth.inspect().plugins` shows its
-  `{ stage, order, enabled, active }`.
-- It shows with and without `<Atmosphere>`, on WebGPU and with `forceWebGL`.
-- Changing a setting does not rebuild the pipeline; toggling `enabled` rebuilds it once.
+  `{ stage, order, active, registered, drawing }`.
+- It shows with and without `<Atmosphere>` inside `<RenderPipeline>`, on WebGPU and with `forceWebGL`.
+- Changing a setting does not rebuild the pipeline; toggling `active` rebuilds it once.

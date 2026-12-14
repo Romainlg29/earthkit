@@ -13,13 +13,15 @@ import { useRegisterImagerySource, useRegisterTerrainSource } from '../src/react
 const imagerySource: ImagerySource = { kind: 'imagery', createOverlay: () => ({}) }
 const terrainSource: TerrainSource = { kind: 'terrain', url: 'https://example.com/terrain/', createPlugins: () => [] }
 
-function TenantImagerySource() {
+const TenantImagerySource = () => {
   useRegisterImagerySource(imagerySource, 'TenantImagerySource')
+
   return null
 }
 
-function TenantTerrainSource() {
+const TenantTerrainSource = () => {
   useRegisterTerrainSource(terrainSource, 'TenantTerrainSource')
+
   return null
 }
 
@@ -27,23 +29,27 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function createRegistry<T>() {
+const createRegistry = <Value>() => {
   const unregister = vi.fn()
-  const registry: SourceRegistry<T> = { register: vi.fn(() => unregister) }
+  const registry: SourceRegistry<Value> = { register: vi.fn(() => unregister) }
+
   return { registry, unregister }
 }
 
 const roots = new Set<ReturnType<typeof createRoot>>()
 
-function render(element: ReactNode) {
+const render = (element: ReactNode) => {
   const root = createRoot(document.createElement('div'))
+
   roots.add(root)
   act(() => root.render(element))
+
   return root
 }
 
 afterEach(() => {
   for (const root of roots) act(() => root.unmount())
+
   roots.clear()
 })
 
@@ -51,6 +57,7 @@ describe('third-party source components', () => {
   it('register an imagery source with the surrounding <Imagery> and unregister it on unmount', () => {
     const { registry, unregister } = createRegistry<ImagerySource>()
     const root = render(createElement(ImagerySourceContext, { value: registry }, createElement(TenantImagerySource)))
+
     expect(registry.register).toHaveBeenCalledExactlyOnceWith(imagerySource)
     expect(unregister).not.toHaveBeenCalled()
     act(() => root.unmount())
@@ -60,6 +67,7 @@ describe('third-party source components', () => {
 
   it('register a terrain source with the surrounding <Terrain>', () => {
     const { registry } = createRegistry<TerrainSource>()
+
     render(createElement(TerrainSourceContext, { value: registry }, createElement(TenantTerrainSource)))
     expect(registry.register).toHaveBeenCalledExactlyOnceWith(terrainSource)
   })
@@ -67,11 +75,13 @@ describe('third-party source components', () => {
   it('replace the registered source when the component gets a new instance', () => {
     const { registry, unregister } = createRegistry<ImagerySource>()
     const otherSource: ImagerySource = { kind: 'imagery', createOverlay: () => ({}) }
-    function Switching({ source }: { source: ImagerySource }) {
+    const Switching = ({ source }: { source: ImagerySource }) => {
       useRegisterImagerySource(source, 'Switching')
+
       return null
     }
     const root = render(createElement(ImagerySourceContext, { value: registry }, createElement(Switching, { source: imagerySource })))
+
     act(() => root.render(createElement(ImagerySourceContext, { value: registry }, createElement(Switching, { source: otherSource }))))
     expect(unregister).toHaveBeenCalledOnce()
     expect(registry.register).toHaveBeenLastCalledWith(otherSource)

@@ -10,12 +10,18 @@ export interface CooperativeGesturesLocale {
   touch: string
 }
 
+/**
+ * English hints of cooperative gestures.
+ */
 export const DEFAULT_COOPERATIVE_GESTURES_LOCALE: CooperativeGesturesLocale = {
   wheel: 'Use Ctrl + scroll to zoom the map',
   wheelApple: 'Use ⌘ + scroll to zoom the map',
   touch: 'Use two fingers to move the map',
 }
 
+/**
+ * How `CooperativeGestures` words its hints and how long it shows them.
+ */
 export interface CooperativeGesturesOptions {
   locale?: Partial<CooperativeGesturesLocale>
   /** How long a hint stays. Default: 1.5. */
@@ -25,32 +31,53 @@ export interface CooperativeGesturesOptions {
 /** What a gesture does with cooperative gestures on. */
 export type CooperativeDecision = 'map' | 'page'
 
-/** A wheel turn moves the map only with `Ctrl` (or `⌘`); otherwise it scrolls the page. */
-export function wheelDecision(event: Pick<WheelEvent, 'ctrlKey' | 'metaKey'>): CooperativeDecision {
+/**
+ * A wheel turn moves the map only with `Ctrl` (or `⌘`); otherwise it scrolls the page.
+ *
+ * @example
+ * ```ts
+ * import { wheelDecision } from '@earthkit/globe'
+ *
+ * wheelDecision({ ctrlKey: true, metaKey: false }) // 'map'
+ * ```
+ */
+export const wheelDecision = (event: Pick<WheelEvent, 'ctrlKey' | 'metaKey'>): CooperativeDecision => {
   return event.ctrlKey || event.metaKey ? 'map' : 'page'
 }
 
-/** Touches move the map with two fingers or more; one finger scrolls the page. */
-export function touchDecision(touchCount: number): CooperativeDecision {
+/**
+ * Touches move the map with two fingers or more; one finger scrolls the page.
+ *
+ * @example
+ * ```ts
+ * import { touchDecision } from '@earthkit/globe'
+ *
+ * touchDecision(1) // 'page'
+ * ```
+ */
+export const touchDecision = (touchCount: number): CooperativeDecision => {
   return touchCount >= 2 ? 'map' : 'page'
 }
 
-/** Overlays that take the wheel themselves: a popup's or a control's scrolling. */
-const WHEEL_OVERLAYS = '[data-earthkit-popup], [data-earthkit-controls]'
-/** Overlays that take touches themselves: a draggable marker, a popup's content, a control. */
-const TOUCH_OVERLAYS = '[data-earthkit-marker][data-draggable], [data-earthkit-popup], [data-earthkit-controls]'
+/** Overlays that take the wheel themselves: a control's scrolling. */
+const WHEEL_OVERLAYS = '[data-earthkit-controls]'
+/** Overlays that take touches themselves: a draggable anchored element (`data-draggable`), a control. */
+const TOUCH_OVERLAYS = '[data-earthkit-anchor][data-draggable], [data-earthkit-controls]'
 
 /** True for targets inside one of the overlays over the map that `selector` names. */
-function isInsideOverlay(target: EventTarget | null, selector: string): boolean {
+const isInsideOverlay = (target: EventTarget | null, selector: string): boolean => {
   const element = target as Element | null
+
   if (element === null || typeof element.closest !== 'function') return false
+
   return element.closest(selector) !== null
 }
 
 /** True on macOS, iOS and iPadOS, where the modifier is `⌘`. */
-function isApplePlatform(): boolean {
+const isApplePlatform = (): boolean => {
   const navigatorWithData = globalThis.navigator as (Navigator & { userAgentData?: { platform?: string } }) | undefined
   const platform = navigatorWithData?.userAgentData?.platform ?? navigatorWithData?.platform ?? ''
+
   return /mac|iphone|ipad|ipod/i.test(platform)
 }
 
@@ -59,6 +86,16 @@ function isApplePlatform(): boolean {
  * (`⌘` on Apple systems) is held, and one finger scrolls the page while two move the map. A hint over the map
  * says so, and is announced by screen readers. Mouse drags and the keyboard are unchanged. `EarthViewControls`
  * owns one, off by default; attach it before the touch gestures and pointer controls.
+ *
+ * @example
+ * ```ts
+ * import { CooperativeGestures } from '@earthkit/globe'
+ *
+ * declare const container: HTMLElement
+ *
+ * const gestures = new CooperativeGestures({ locale: { touch: 'Deux doigts pour déplacer la carte' } })
+ * gestures.attach(container)
+ * ```
  */
 export class CooperativeGestures {
   readonly locale: CooperativeGesturesLocale
@@ -74,6 +111,9 @@ export class CooperativeGestures {
     this.hintDurationSeconds = hintDurationSeconds
   }
 
+  /** Called after `enabled` changed: `EarthViewControls` mirrors it into the controls store. */
+  onEnabledChange: (() => void) | null = null
+
   /** Turns cooperative gestures on or off; it can change while attached. Default: false. */
   get enabled(): boolean {
     return this.isEnabled
@@ -81,10 +121,15 @@ export class CooperativeGestures {
 
   set enabled(value: boolean) {
     if (value === this.isEnabled) return
+
     const domElement = this.domElement
+
     if (domElement !== null) this.stop(domElement)
+
     this.isEnabled = value
     if (domElement !== null) this.start(domElement)
+
+    this.onEnabledChange?.()
   }
 
   /** Changes the hints given; the others keep their text. */
@@ -100,12 +145,14 @@ export class CooperativeGestures {
 
   detach(): void {
     if (this.domElement === null) return
+
     this.stop(this.domElement)
     this.domElement = null
   }
 
   protected start(domElement: HTMLElement): void {
     if (!this.isEnabled) return
+
     // Capture on the element, so the wheel and the first finger are stopped before the pointer controls see them
     domElement.addEventListener('wheel', this.onWheel, { capture: true, passive: true })
     domElement.addEventListener('pointerdown', this.onPointerDown, { capture: true })
@@ -115,6 +162,7 @@ export class CooperativeGestures {
     this.savedTouchAction = domElement.style.touchAction
     domElement.style.touchAction = 'pan-x pan-y'
     const hint = domElement.ownerDocument.createElement('div')
+
     hint.className = 'earthkit-cooperative-hint'
     hint.setAttribute('role', 'status')
     hint.setAttribute('aria-live', 'polite')
@@ -142,27 +190,34 @@ export class CooperativeGestures {
 
   protected stop(domElement: HTMLElement): void {
     if (!this.isEnabled) return
+
     domElement.removeEventListener('wheel', this.onWheel, { capture: true })
     domElement.removeEventListener('pointerdown', this.onPointerDown, { capture: true })
     domElement.removeEventListener('touchstart', this.onTouch)
     domElement.removeEventListener('touchmove', this.onTouch)
     domElement.style.touchAction = this.savedTouchAction
     if (this.hintTimer !== null) clearTimeout(this.hintTimer)
+
     this.hintTimer = null
     if (this.hint !== null) {
       this.hint.remove()
       releaseContainerPosition(domElement)
     }
+
     this.hint = null
   }
 
   /** Shows a hint for `hintDurationSeconds`. */
   showHint(text: string): void {
     const hint = this.hint
+
     if (hint === null) return
+
     if (hint.textContent !== text) hint.textContent = text
+
     hint.style.opacity = '1'
     if (this.hintTimer !== null) clearTimeout(this.hintTimer)
+
     this.hintTimer = setTimeout(() => {
       this.hintTimer = null
       hint.style.opacity = '0'
@@ -172,8 +227,9 @@ export class CooperativeGestures {
   }
 
   protected onWheel = (event: WheelEvent): void => {
-    // A popup or control scrolls itself
+    // A control scrolls itself
     if (wheelDecision(event) === 'map' || isInsideOverlay(event.target, WHEEL_OVERLAYS)) return
+
     // Not prevented: the page scrolls. Stopped: the pointer controls do not zoom.
     event.stopImmediatePropagation()
     this.showHint(isApplePlatform() ? this.locale.wheelApple : this.locale.wheel)
@@ -184,8 +240,8 @@ export class CooperativeGestures {
    * Here every touch that reaches the pointer controls is stopped, so one finger never drags the map.
    */
   protected onPointerDown = (event: PointerEvent): void => {
-    // A draggable marker, a popup or a control keeps its touches (a slider in a popup); a plain marker does not, so a
-    // finger on it never drags the map (its tap still opens its popup: `click` is not stopped)
+    // A draggable anchored element or a control keeps its touches; a plain anchored element does not, so a
+    // finger on it never drags the map (its tap still clicks: `click` is not stopped)
     if (event.pointerType === 'touch' && !isInsideOverlay(event.target, TOUCH_OVERLAYS)) event.stopImmediatePropagation()
   }
 
@@ -193,8 +249,10 @@ export class CooperativeGestures {
     if (touchDecision(event.touches.length) === 'map') {
       // Two fingers: the map's, so the page neither pans nor zooms
       if (event.cancelable) event.preventDefault()
+
       return
     }
+
     if (event.type === 'touchmove') this.showHint(this.locale.touch)
   }
 

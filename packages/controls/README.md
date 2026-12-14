@@ -1,10 +1,10 @@
 # @earthkit/controls
 
-[![npm](https://img.shields.io/npm/v/@earthkit/controls/alpha?label=npm&color=cb3837)](https://www.npmjs.com/package/@earthkit/controls)
-![status: alpha](https://img.shields.io/badge/status-alpha-orange)
+[![npm](https://img.shields.io/npm/v/@earthkit/controls/beta?label=npm&color=cb3837)](https://www.npmjs.com/package/@earthkit/controls)
+![status: beta](https://img.shields.io/badge/status-beta-yellow)
 [![docs](https://img.shields.io/badge/docs-earthkit-blue)](https://romainlg29.github.io/earthkit/)
 
-> **Alpha:** APIs, defaults and behaviour may change between `0.1.0-alpha.*` releases without a deprecation period.
+> **Beta:** APIs, defaults and behaviour may still change between `0.1.0-beta.*` releases without a deprecation period.
 > Pin an exact version and read the [release notes](https://github.com/Romainlg29/earthkit/releases) before upgrading. [Docs](https://romainlg29.github.io/earthkit/) · [Playground](https://romainlg29.github.io/earthkit/playground/) ·
 > [Report an issue](https://github.com/Romainlg29/earthkit/issues)
 
@@ -19,17 +19,17 @@ Touch gestures, box zoom and the map's accessibility keep working around them.
 | `OrbitTargetController` | drag turns around the target, wheel closer or farther; follows a moving target, `autoRotateRadiansPerSecond` |
 
 ```sh
-pnpm add -E @earthkit/controls@alpha @earthkit/globe@alpha three@0.187.0
+pnpm add -E @earthkit/controls@beta @earthkit/globe@beta three@0.187.0
 ```
 
 ```tsx no-check
 import { FlyController } from '@earthkit/controls'
 import { useCameraController } from '@earthkit/controls/react'
-import { Earth, EarthControls } from '@earthkit/globe/react'
+import { Earth, EarthControls, EarthControlsBoxZoom } from '@earthkit/globe/react'
 
 function Drone() {
   const fly = useCameraController(earth => new FlyController(earth))
-  return <EarthControls globe={fly} keyboard={false} />
+  return <EarthControls globe={fly}><EarthControlsBoxZoom /></EarthControls>
 }
 ```
 

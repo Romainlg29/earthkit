@@ -1,4 +1,4 @@
-import type { PluginContext } from '@earthkit/globe'
+import type { PluginContext } from '@earthkit/globe/plugin'
 import { Texture } from 'three'
 import { vec3 } from 'three/tsl'
 import { describe, expect, it, vi } from 'vitest'
@@ -21,8 +21,8 @@ describe('coverage map options', () => {
   it('counts and names tiles in both tilings', () => {
     expect(tileCount(2, 'EPSG:3857')).toBe(16)
     expect(tileCount(2, 'EPSG:4326')).toBe(32)
-    expect(tileUrl('https://t/{z}/{x}/{y}.png', 2, 3, 1, 4)).toBe('https://t/2/3/1.png')
-    expect(tileUrl('https://t/{z}/{x}/{-y}.png', 2, 3, 1, 4)).toBe('https://t/2/3/2.png')
+    expect(tileUrl('https://t/{z}/{x}/{y}.png', { zoom: 2, x: 3, y: 1 }, 4)).toBe('https://t/2/3/1.png')
+    expect(tileUrl('https://t/{z}/{x}/{-y}.png', { zoom: 2, x: 3, y: 1 }, 4)).toBe('https://t/2/3/2.png')
   })
 
   it('reads Mercator rows at the right latitude', () => {
@@ -49,10 +49,11 @@ class FakeMap extends CloudCoverageMap {
   }
 }
 
-function fakeContext(): PluginContext & { loading: Promise<unknown>[]; shadows: Set<string>; skyLayers: Set<string> } {
+const fakeContext = (): PluginContext & { loading: Promise<unknown>[]; shadows: Set<string>; skyLayers: Set<string> } => {
   const loading: Promise<unknown>[] = []
   const shadows = new Set<string>()
   const skyLayers = new Set<string>()
+
   return {
     earth: { requestFrame: () => {}, atmosphere: null },
     apiVersion: 1,
@@ -61,10 +62,12 @@ function fakeContext(): PluginContext & { loading: Promise<unknown>[]; shadows: 
     skyLayers,
     registerSkyLayer: ({ name }: { name: string }) => {
       skyLayers.add(name)
+
       return () => void skyLayers.delete(name)
     },
     registerSunShadow: ({ name }: { name: string }) => {
       shadows.add(name)
+
       return () => void shadows.delete(name)
     },
     trackLoading: (promise: Promise<unknown>) => void loading.push(promise),
@@ -78,19 +81,22 @@ describe('Clouds reflections', () => {
   it('registers a sky layer when installed, whose radiance builds a node', () => {
     const clouds = new Clouds()
     const context = fakeContext()
+
     clouds.install(context)
     expect([...context.skyLayers]).toEqual(['clouds'])
     const node = clouds.reflectionRadiance({ positionKilometers: vec3(6378.2, 0, 0) as never, direction: vec3(0.6, 0.8, 0) as never })
+
     expect(node).toBeDefined()
   })
 })
 
 describe('Clouds shadows', () => {
-  const shadowsOn = (clouds: Clouds) => (clouds as unknown as { shadowsOn: { value: number } }).shadowsOn.value
+  const shadowsOn = (clouds: Clouds) => (clouds as unknown as { shading: { shadowsOn: { value: number } } }).shading.shadowsOn.value
 
   it('registers its sun shadow once installed, and turns it on and off without removing it', () => {
     const clouds = new Clouds()
     const context = fakeContext()
+
     clouds.install(context)
     expect([...context.shadows]).toEqual(['clouds'])
     expect(shadowsOn(clouds)).toBe(1)
@@ -105,6 +111,7 @@ describe('Clouds shadows', () => {
   it('registers none when installed with shadows off, until they are first turned on', () => {
     const clouds = new Clouds({ shadows: false })
     const context = fakeContext()
+
     clouds.install(context)
     expect(context.shadows.size).toBe(0)
     clouds.setSettings({ ...clouds.settings, shadows: true })
@@ -117,9 +124,11 @@ describe('Clouds.setCoverageMap', () => {
   it('loads the map once installed, and drops it for the procedural weather with null', async () => {
     const clouds = new Clouds()
     const map = new FakeMap({ url: 'https://example.com/clouds.png' })
+
     clouds.setCoverageMap(map)
     expect(clouds.inspect().coverageMap).toBe('loading')
     const context = fakeContext()
+
     clouds.install(context)
     expect(context.loading).toHaveLength(1)
     await Promise.all(context.loading)
@@ -130,13 +139,16 @@ describe('Clouds.setCoverageMap', () => {
 
   it('keeps the procedural weather and warns when the map fails', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
     class FailingMap extends CloudCoverageMap {
       protected override build(): Promise<Texture> {
         return Promise.reject(new Error('CloudCoverageMap: https://example.com/missing.png answered 404; check the URL.'))
       }
     }
+
     const clouds = new Clouds()
     const context = fakeContext()
+
     clouds.install(context)
     clouds.setCoverageMap(new FailingMap({ url: 'https://example.com/missing.png' }))
     await Promise.all(context.loading)
@@ -148,9 +160,11 @@ describe('Clouds.setCoverageMap', () => {
   it('ignores a map replaced before it loaded', async () => {
     const clouds = new Clouds()
     const context = fakeContext()
+
     clouds.install(context)
     const first = new FakeMap({ url: 'https://example.com/a.png' })
     const second = new FakeMap({ url: 'https://example.com/b.png' })
+
     clouds.setCoverageMap(first)
     clouds.setCoverageMap(second)
     await Promise.all(context.loading)
@@ -162,8 +176,10 @@ describe('Clouds.setCoverageMap', () => {
 describe('Clouds volume', () => {
   it('generates the 3D noise when installed at ultra, tracked as loading, then turns the volume on', async () => {
     const clouds = new Clouds({ quality: 'ultra' })
+
     expect(clouds.inspect().volume).toBe('generating')
     const context = fakeContext()
+
     clouds.install(context)
     expect(context.loading).toHaveLength(1)
     await Promise.all(context.loading)
@@ -177,6 +193,7 @@ describe('Clouds volume', () => {
   it('generates nothing below ultra', () => {
     const clouds = new Clouds({ quality: 'high' })
     const context = fakeContext()
+
     clouds.install(context)
     expect(context.loading).toHaveLength(0)
     expect(clouds.inspect().volume).toBe('off')
@@ -200,11 +217,13 @@ describe('CloudCoverageMap conversion', () => {
       [90, 200, 30, 200],
     ]
     const pixels = new Uint8ClampedArray(source.flat())
+
     map.convert(pixels, 5)
-    source.forEach(([r, g, b, a], index) => {
-      const value = ((0.2126 * r! + 0.7152 * g! + 0.0722 * b!) * (a! / 255)) / 255
+    source.forEach(([red, green, blue, alpha], index) => {
+      const value = ((0.2126 * red! + 0.7152 * green! + 0.0722 * blue!) * (alpha! / 255)) / 255
       const expected = Math.round(Math.min(Math.max((value - 0.2) / 0.4, 0), 1) * 255)
       const got = Array.from(pixels.slice(index * 4, index * 4 + 4))
+
       expect(Math.abs(got[0]! - expected)).toBeLessThanOrEqual(1)
       expect(got.slice(1)).toEqual([got[0], got[0], 255])
     })
@@ -214,6 +233,7 @@ describe('CloudCoverageMap conversion', () => {
     const map = new Converter({ tiles: { url: 'https://example.com/{z}/{x}/{y}.png', zoom: 0 } })
     // 1 × 400 rows: the first and last (beyond ±85.05°) clear, the middle kept.
     const pixels = new Uint8ClampedArray(400 * 4).fill(255)
+
     map.convert(pixels, 1, true)
     expect(pixels[0]).toBe(0)
     expect(pixels[399 * 4]).toBe(0)

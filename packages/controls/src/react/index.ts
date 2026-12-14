@@ -7,13 +7,20 @@ import { useState } from 'react'
  * `<EarthControls globe={controller}>`. `EarthControls` disposes it with itself. Change its settings on the instance;
  * remount `<EarthControls>` with a new `key` for a different controller.
  *
+ * @example
  * ```tsx
- * const fly = useCameraController(earth => new FlyController(earth))
- * return <EarthControls globe={fly} keyboard={false} />
+ * import { useCameraController } from '@earthkit/controls/react'
+ * import { FlyController } from '@earthkit/controls'
+ * import { EarthControls, EarthControlsBoxZoom } from '@earthkit/globe/react'
+ * const Controls = () => {
+ *   const fly = useCameraController(earth => new FlyController(earth))
+ *   return <EarthControls globe={fly}><EarthControlsBoxZoom /></EarthControls>
+ * }
  * ```
  */
-export function useCameraController<Controller extends CameraController>(create: (earth: Earth) => Controller): Controller {
+export const useCameraController = <Controller extends CameraController>(create: (earth: Earth) => Controller): Controller => {
   const earth = useEarth()
   const [controller] = useState(() => create(earth))
+
   return controller
 }

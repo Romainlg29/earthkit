@@ -18,7 +18,10 @@ const here: Geodetic = { longitudeRadians: 0, latitudeRadians: 0, heightMeters: 
  * down, `Shift` faster; the mouse looks. The speed grows with the height above the ground, so the same keys cross a
  * street low down and a country from orbit. It speeds up and slows down smoothly, and stays above the terrain.
  *
+ * @example
  * ```ts
+ * import { EarthViewControls } from '@earthkit/globe'
+ * import { FlyController } from '@earthkit/controls'
  * const controls = new EarthViewControls(earth, { globe: new FlyController(earth) })
  * controls.keyboard.enabled = false // its arrows would stop the flight's momentum
  * ```
@@ -48,25 +51,34 @@ export class FlyController extends LookController {
 
   protected move(camera: Camera, deltaSeconds: number): void {
     const keys = this.keys
+
     localFrameAt(camera.position, east, north, up)
     const { headingRadians, pitchRadians } = this.view
     const horizontal = Math.cos(pitchRadians)
-    forward.copy(north).multiplyScalar(Math.cos(headingRadians) * horizontal).addScaledVector(east, Math.sin(headingRadians) * horizontal).addScaledVector(up, Math.sin(pitchRadians))
+
+    forward
+      .copy(north)
+      .multiplyScalar(Math.cos(headingRadians) * horizontal)
+      .addScaledVector(east, Math.sin(headingRadians) * horizontal)
+      .addScaledVector(up, Math.sin(pitchRadians))
     right.copy(east).multiplyScalar(Math.cos(headingRadians)).addScaledVector(north, -Math.sin(headingRadians))
     geodeticFromCartesian(camera.position, here)
     const ground = this.earth.terrain?.sampleElevation(here.longitudeRadians, here.latitudeRadians) ?? 0
     const heightAboveGround = Math.max(here.heightMeters - ground, 0)
     const boost = keys.isHeld('ShiftLeft') || keys.isHeld('ShiftRight') ? this.boostMultiplier : 1
     const speed = Math.max(this.minimumSpeedMetersPerSecond, heightAboveGround * this.speedPerHeightPerSecond) * boost
+
     target
       .copy(forward)
       .multiplyScalar(keys.axis('KeyW', 'KeyS'))
       .addScaledVector(right, keys.axis('KeyD', 'KeyA'))
       .addScaledVector(up, Math.sign((keys.isHeld('KeyE') || keys.isHeld('Space') ? 1 : 0) - (keys.isHeld('KeyQ') || keys.isHeld('KeyC') ? 1 : 0)))
     if (target.lengthSq() > 0) target.setLength(speed)
+
     this.velocity.lerp(target, 1 - Math.exp(-this.accelerationPerSecond * deltaSeconds))
     // Too slow to see: at rest, so a still camera reads still.
     if (this.velocity.lengthSq() < 1e-6) this.velocity.set(0, 0, 0)
+
     camera.position.addScaledVector(this.velocity, deltaSeconds)
     camera.updateMatrixWorld()
     clampAboveTerrain(this.earth, camera, this.minimumHeightMeters)

@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
 import { wrapLongitudeDegrees as exportedWrap } from '../src/core/projection.js'
-import { WEB_MERCATOR_MAX_LATITUDE_DEGREES, latitudeDegreesToNormalizedMercatorY, mercatorRowToLatitude, wrapLongitudeDegrees } from '../src/view/webMercatorShared.js'
+import {
+  WEB_MERCATOR_MAX_LATITUDE_DEGREES,
+  latitudeDegreesToNormalizedMercatorY,
+  mercatorRowToLatitude,
+  wrapLongitudeDegrees,
+} from '../src/view/webMercatorShared.js'
 
 describe('wrapLongitudeDegrees', () => {
   it('is still exported from projection', () => {
@@ -43,6 +48,7 @@ describe('latitudeDegreesToNormalizedMercatorY', () => {
 describe('mercatorRowToLatitude', () => {
   it('runs from the north edge at 0 to the south edge at 1', () => {
     const maximum = (WEB_MERCATOR_MAX_LATITUDE_DEGREES * Math.PI) / 180
+
     expect(mercatorRowToLatitude(0)).toBeCloseTo(maximum, 12)
     expect(mercatorRowToLatitude(0.5)).toBe(0)
     expect(mercatorRowToLatitude(1)).toBeCloseTo(-maximum, 12)

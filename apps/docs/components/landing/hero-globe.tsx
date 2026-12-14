@@ -1,8 +1,26 @@
 'use client'
 
-import { AtmosphereParameters, prefersWebGLBackend, toCartesian } from '@earthkit/globe'
+import { AtmosphereParameters } from '@earthkit/globe/atmosphere'
+import { prefersWebGLBackend } from '@earthkit/globe/rendering'
+import { toCartesian } from '@earthkit/globe'
 import { Clouds } from '@earthkit/clouds/react'
-import { Atmosphere, Earth, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, useAtmosphere, useEarth } from '@earthkit/globe/react'
+import {
+  Atmosphere,
+  AtmosphereStandInSky,
+  AtmosphereStars,
+  Earth,
+  EarthProvider,
+  EarthControls,
+  EarthControlsBoxZoom,
+  EarthControlsDoubleClickZoom,
+  Imagery,
+  QuantizedMeshSource,
+  RasterTileSource,
+  Terrain,
+  useAtmosphereInstance,
+  useEarth,
+  RenderPipeline,
+} from '@earthkit/globe/react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useRef, useState } from 'react'
 import { MathUtils, Vector3 } from 'three'
@@ -42,12 +60,20 @@ const forward = new Vector3()
 const target = new Vector3()
 
 /** Places the camera at the start, over a longitude, looking east and down so the limb sits near the top of the screen. */
-function placeCamera(camera: { position: Vector3; up: Vector3; lookAt: (target: Vector3) => void; updateMatrixWorld: () => void }, longitudeDegrees: number) {
-  toCartesian({ longitudeDegrees, latitudeDegrees: LATITUDE_DEGREES, heightMeters: HEIGHT_METERS }, camera.position)
+const placeCamera = (
+  camera: { position: Vector3; up: Vector3; lookAt: (target: Vector3) => void; updateMatrixWorld: () => void },
+  longitudeDegrees: number,
+) => {
+  toCartesian([longitudeDegrees, LATITUDE_DEGREES, HEIGHT_METERS], camera.position)
   // Local up and east from neighbouring points, whatever the scene's axes
-  toCartesian({ longitudeDegrees, latitudeDegrees: LATITUDE_DEGREES, heightMeters: HEIGHT_METERS + 1000 }, up).sub(camera.position).normalize()
-  toCartesian({ longitudeDegrees: longitudeDegrees + 0.01, latitudeDegrees: LATITUDE_DEGREES, heightMeters: HEIGHT_METERS }, east).sub(camera.position).normalize()
+  toCartesian([longitudeDegrees, LATITUDE_DEGREES, HEIGHT_METERS + 1000], up)
+    .sub(camera.position)
+    .normalize()
+  toCartesian([longitudeDegrees + 0.01, LATITUDE_DEGREES, HEIGHT_METERS], east)
+    .sub(camera.position)
+    .normalize()
   const pitch = MathUtils.degToRad(PITCH_DEGREES)
+
   forward.copy(east).multiplyScalar(Math.cos(pitch)).addScaledVector(up, -Math.sin(pitch))
   camera.up.copy(up)
   camera.lookAt(target.copy(camera.position).add(forward))
@@ -58,20 +84,25 @@ function placeCamera(camera: { position: Vector3; up: Vector3; lookAt: (target: 
  * Runs the sun's clock fast from dawn, and starts over behind a fade to black. Still for readers who asked for less
  * motion.
  */
-function TimeLapse({ running }: { running: boolean }) {
+const TimeLapse = ({ running }: { running: boolean }) => {
   const earth = useEarth()
   const canvas = useThree(state => state.renderer.domElement)
   const elapsedMilliseconds = useRef(0)
   const [stillness] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
-  useFrame((_, deltaSeconds) => {
+
+  useFrame((_state, deltaSeconds) => {
     if (stillness || !running) return
+
     elapsedMilliseconds.current += Math.min(deltaSeconds, 0.1) * 1000 * TIME_SCALE
     const fadeMilliseconds = FADE_SECONDS * 1000 * TIME_SCALE
+
     if (elapsedMilliseconds.current > LOOP_MILLISECONDS + fadeMilliseconds) elapsedMilliseconds.current = 0
+
     // Faded out over the loop's last seconds, back in once it starts again
     canvas.style.opacity = elapsedMilliseconds.current > LOOP_MILLISECONDS ? '0' : '1'
     earth.date = new Date(START_MILLISECONDS + elapsedMilliseconds.current)
   })
+
   return null
 }
 
@@ -82,20 +113,23 @@ const SETTLE_FRAMES = 12
  * Brings the scene up in stages so no single frame does all the work: the atmosphere's lookup textures first (a few
  * milliseconds of GPU per frame, or a read from IndexedDB on later visits), then the clouds, then a fade in once their shaders have compiled.
  */
-function Stages({ onReady }: { onReady: () => void }) {
-  const atmosphere = useAtmosphere()
+const Stages = ({ onReady }: { onReady: () => void }) => {
+  const atmosphere = useAtmosphereInstance()
   const [stage, setStage] = useState<'atmosphere' | 'clouds' | 'ready'>('atmosphere')
   const framesSinceClouds = useRef(0)
+
   useFrame(() => {
     // The textures are in once their generation time is known, before `ready` settles (it also reads the skylight
     // back to the CPU, which the hero does not need); a failed generation moves on too, without a sky
     const texturesDone = atmosphere.generationTimeMilliseconds !== null || (atmosphere.ready !== null && !atmosphere.generating)
+
     if (stage === 'atmosphere' && texturesDone) setStage('clouds')
     else if (stage === 'clouds' && ++framesSinceClouds.current > SETTLE_FRAMES) {
       setStage('ready')
       onReady()
     }
   })
+
   return (
     <>
       {stage !== 'atmosphere' && <Clouds coverage={0.35} />}
@@ -107,30 +141,39 @@ function Stages({ onReady }: { onReady: () => void }) {
 /** The landing's background: a sliver of the Earth from orbit, dawn along its rim, night below. */
 export default function HeroGlobe({ onReady }: { onReady: () => void }) {
   return (
-    <Canvas
-      renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }}
-      camera={{ fov: FIELD_OF_VIEW_DEGREES, near: 10, far: 1e8 }}
-      dpr={[1, 1.25]}
-      onCreated={state => placeCamera(state.camera, LONGITUDE_DEGREES)}
-    >
-      <Earth date={START_DATE}>
-        <Terrain>
-          <QuantizedMeshSource url="https://terrain.reearth.land/cesium-mesh/ellipsoid/" attribution="Terrain: Re:Earth Terrain, Mapterhorn" />
-        </Terrain>
-        <Imagery>
-          <RasterTileSource
-            url="https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg"
-            levels={15}
-            attribution='<a href="https://s2maps.eu">Sentinel-2 cloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2020)'
-          />
-        </Imagery>
-        {/* Under the default exposure: a darker, moodier morning that keeps the title readable */}
-        <Atmosphere parameters={ATMOSPHERE_PARAMETERS} exposure={5}>
-          <Stages onReady={onReady} />
-        </Atmosphere>
-        {/* The landing page does not scroll: the wheel and one finger move the globe directly */}
-        <EarthControls keyboard={false} label="The Earth at dawn" />
-      </Earth>
-    </Canvas>
+    <EarthProvider date={START_DATE}>
+      <Canvas
+        renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }}
+        camera={{ fov: FIELD_OF_VIEW_DEGREES, near: 10, far: 1e8 }}
+        dpr={[1, 1.25]}
+        onCreated={state => placeCamera(state.camera, LONGITUDE_DEGREES)}
+      >
+        <Earth>
+          <Terrain>
+            <QuantizedMeshSource url="https://terrain.reearth.land/cesium-mesh/ellipsoid/" attribution="Terrain: Re:Earth Terrain, Mapterhorn" />
+          </Terrain>
+          <Imagery>
+            <RasterTileSource
+              url="https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg"
+              levels={15}
+              attribution='<a href="https://s2maps.eu">Sentinel-2 cloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2020)'
+            />
+          </Imagery>
+          {/* Under the default exposure: a darker, moodier morning that keeps the title readable */}
+          <RenderPipeline>
+            <Atmosphere initialParameters={ATMOSPHERE_PARAMETERS} exposure={5}>
+              <AtmosphereStars />
+              <AtmosphereStandInSky />
+              <Stages onReady={onReady} />
+            </Atmosphere>
+          </RenderPipeline>
+          {/* The landing page does not scroll: the wheel and one finger move the globe directly */}
+          <EarthControls label="The Earth at dawn">
+            <EarthControlsBoxZoom />
+            <EarthControlsDoubleClickZoom />
+          </EarthControls>
+        </Earth>
+      </Canvas>
+    </EarthProvider>
   )
 }

@@ -16,16 +16,25 @@ metadata:
   library: '@earthkit/globe'
   library_version: '0.0.0'
 sources:
-  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/sources.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/MapStyleSource.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/sources.tsx'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/MapStyleOverlay.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/mapStyleOverlaySupport.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/overlay/MapStyleSync.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/overlay/StyleImageRegistry.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/overlay/RegionTextures.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/overlay/startMapStyleBackend.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/MapStyle.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/mapStyleChangeStream.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/mapStyleTypes.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/styleRequests.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/symbols/ScreenSymbols.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/StyleLayer.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/GeoJsonSource.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/GeoJsonSource.tsx'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/geoJsonSource.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/geoJsonData.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/geoJsonTiles.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/styleLayers.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/rectangles.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/sprites.ts'
@@ -43,24 +52,25 @@ layer and drapes on terrain.
 
 `MapStyleSource` takes a MapLibre style (version 8). A worker fetches and tessellates the vector tiles, tiles
 GeoJSON (fills, lines, circles, text labels) and decodes raster and elevation tiles; the main thread draws them
-straight into each terrain tile's texture on the GPU. Labels, place and road names alike, face the viewer
-(`map-labels`), and `fill-extrusion` layers stand as 3D buildings (`3d-buildings`).
+straight into each terrain tile's texture on the GPU (4× multisampled, so text stays sharp). `MapStyleOverlay` extends
+3DTilesRenderer's `XYZTilesOverlay` only for its Web Mercator tiling and never fetches its image source. Labels face
+the viewer (`map-labels`), and `fill-extrusion` layers stand as 3D buildings (`3d-buildings`).
 
 ## Setup
 
 ```tsx
-import { Earth, Imagery, MapStyleSource, QuantizedMeshSource, Terrain } from '@earthkit/globe/react'
+import { Earth, EarthProvider, Imagery, MapStyleSource, QuantizedMeshSource, Terrain } from '@earthkit/globe/react'
 
 export function VectorMap() {
   return (
-    <Earth>
-      <Terrain>
-        <QuantizedMeshSource url="https://terrain.reearth.land/cesium-mesh/ellipsoid/" />
-      </Terrain>
-      <Imagery>
-        <MapStyleSource url="https://demotiles.maplibre.org/style.json" />
-      </Imagery>
-    </Earth>
+    <EarthProvider>
+      <Canvas>
+        <Earth>
+          <Terrain><QuantizedMeshSource url="https://terrain.reearth.land/cesium-mesh/ellipsoid/" /></Terrain>
+          <Imagery><MapStyleSource url="https://demotiles.maplibre.org/style.json" /></Imagery>
+        </Earth>
+      </Canvas>
+    </EarthProvider>
   )
 }
 ```
@@ -73,12 +83,13 @@ Vanilla: `earth.addImagery(new Imagery({ sources: [new MapStyleSource({ url })] 
 ### Pass a style object, headers or a font
 
 ```tsx
+import type { StyleSpecification } from '@earthkit/globe/vector'
 import { Imagery, MapStyleSource } from '@earthkit/globe/react'
 import { useMemo } from 'react'
 
 export function OwnStyle({ token }: { token: string }) {
   const style = useMemo(
-    () => ({
+    (): StyleSpecification => ({
       version: 8,
       sources: { base: { type: 'vector', url: 'pmtiles://https://example.com/planet.pmtiles' } },
       layers: [
@@ -179,7 +190,7 @@ export function Highlights({ selectedClass }: { selectedClass: string }) {
 
 - Prop changes send only what changed (`setPaintProperty`, `setFilter`, `moveLayer`…). A new `type`,
   `source` or `sourceLayer` replaces the layer where it is. Zoom props are `minimumZoom` / `maximumZoom`.
-- `<StyleLayer>` layers survive `setStyle` and a new `style` prop.
+- `<StyleLayer>` layers survive `setStyle` and a new `style` prop. Props are a union on `type`: `paint`, `layout` and `filter` take the MapLibre style-spec's names and values (`StyleLayerPaint<'fill'>`, `StyleFilter`), and a style document is a `StyleSpecification`. A plugin's layer type is a generic argument: `<StyleLayer<'striped-fill'> type="striped-fill" … />`.
 - Vanilla: `new StyleLayer(options).addTo(source)`, then `layer.update(options)` and `layer.remove()`.
 
 ### App data: `<GeoJsonSource>` (routes, points, clusters)
@@ -224,7 +235,8 @@ Change a few features by id without sending everything (moving vehicles), and as
 the vanilla class:
 
 ```ts
-import { GeoJsonSource, MapStyleSource } from '@earthkit/globe'
+import { MapStyleSource } from '@earthkit/globe'
+import { GeoJsonSource } from '@earthkit/globe/vector'
 
 const style = new MapStyleSource({ url: 'https://example.com/style.json' })
 const buses = new GeoJsonSource({ id: 'buses', data: { type: 'FeatureCollection', features: [] }, cluster: true })
@@ -285,7 +297,7 @@ export function HoveredBuilding({ hoveredId }: { hoveredId: number | null }) {
 - A transparent colour that turns visible with state is still drawn (as with MapLibre).
 - Feature-state works in paint properties only, as in MapLibre.
 - To find the feature under the pointer, or to set hover state from pointer moves, see
-  `query-features-and-layer-events` (`earth.queryRenderedFeatures`, `useHoverFeatureState`).
+  `query-features-and-layer-events` (`earth.queryRenderedFeatures`, `<StyleLayer hoverState>`).
 
 ### App state in filters and layout: `global-state`
 
@@ -305,20 +317,20 @@ changed name are processed again. `undefined` returns it to the style root `stat
 
 ```tsx
 import { Imagery, MapStyleSource } from '@earthkit/globe/react'
-import { useCallback } from 'react'
-
 export function SignedTiles({ token }: { token: string }) {
-  const transformRequest = useCallback((url: string, kind: string) => (kind === 'Tile' ? { headers: { Authorization: `Bearer ${token}` } } : undefined), [token])
   return (
     <Imagery>
-      <MapStyleSource url="https://example.com/style.json" transformRequest={transformRequest} />
+      <MapStyleSource
+        url="https://example.com/style.json"
+        transformRequest={(url, kind) => (kind === 'Tile' ? { headers: { Authorization: `Bearer ${token}` } } : undefined)}
+      />
     </Imagery>
   )
 }
 ```
 
 - `kind` is `'Style'`, `'Source'` (TileJSON), `'Tile'`, `'Glyphs'`, `'SpriteJSON'` or `'SpriteImage'`. Return
-  `{ url?, headers? }` or nothing. A new function does not reload the source.
+  `{ url?, headers? }` or nothing. The latest function is called: an inline arrow reloads nothing (so does `createWorker`, `onStyleImageMissing`).
 - With `transformRequest`, the worker asks the main thread about each request (a short round trip per tile);
   for fixed headers, `requestHeaders` costs nothing.
 - `protocols={{ offline: loader }}` or `source.addProtocol('offline', loader)` serves `offline://…` URLs:
@@ -327,8 +339,7 @@ export function SignedTiles({ token }: { token: string }) {
 
 ### Redraw after tile data changed: `invalidate(bounds)`
 
-Textures are drawn once per terrain tile. When the server's tiles change (live data, an edit you saved),
-tell the source where:
+Textures are drawn once per terrain tile. When the server's tiles change (live data, a saved edit), say where:
 
 ```tsx
 import { Imagery, MapStyleSource } from '@earthkit/globe/react'
@@ -421,9 +432,9 @@ export function PatternedMap() {
 
 ### Satellite and relief layers
 
-A style's `raster` and `raster-dem` sources draw `raster`, `hillshade` and `color-relief` layers in style order
-with the vector layers. Read `satellite-and-relief-styles` for sources, encodings and paint, and for the style
-root's `terrain`, `center`, `zoom`, `bearing`, `pitch` and `projection`, which the earth follows.
+`raster` and `raster-dem` sources draw `raster`, `hillshade` and `color-relief` layers in style order. Read
+`satellite-and-relief-styles` for sources, encodings, paint and the root's `terrain`, `center`, `zoom`, `bearing`,
+`pitch` and `projection`, which the earth follows.
 
 ## Common Mistakes
 
@@ -434,40 +445,35 @@ root's `terrain`, `center`, `zoom`, `bearing`, `pitch` and `projection`, which t
 
 ### MEDIUM: Waiting for a failed source to come back on its own
 
-A source whose TileJSON or PMTiles header failed to load is skipped (a warning and an `error` event) and is
-not retried on later style changes. Retry it by replacing it: `removeSource` (after its layers) then
-`addSource`, or `setStyle` with the corrected source.
+A source whose TileJSON or PMTiles header failed to load is skipped (a warning and an `error` event), never retried.
+Replace it: `removeSource` (after its layers) then `addSource`, or `setStyle` with the corrected source.
 
-### HIGH: A new `requestHeaders`, `protocols` or `createWorker` every render
+### HIGH: A new `requestHeaders` or `protocols` object every render
 
-Each new object reloads the source, worker included. Memoise them. A new `style` object is fine but costs a
-diff each render: memoise it too.
+Each new object reloads the source, worker included: memoise them, and `style` too (a new one costs a diff).
+Functions (`createWorker`, `transformRequest`, `onStyleImageMissing`) are read when used and never reload it.
 
 ### HIGH: Feature-state on tiles without ids
 
-`setFeatureState` silently matches nothing when the tiles carry no feature ids (most MVT tiles). Set
-`promoteId` on the source to a property that identifies features.
+`setFeatureState` matches nothing when tiles carry no feature ids (most MVT tiles): set the source's `promoteId`.
 
 ### MEDIUM: Feature-state driving widths for hover
 
-`line-width` or `circle-radius` from feature-state processes tiles again on every change. For hover, change a
-colour or opacity instead: it only redraws.
+`line-width` or `circle-radius` from feature-state reprocesses tiles on every change; for hover, change a colour
+or opacity instead: it only redraws.
 
 ### HIGH: A CDN caches the changed tiles
 
-`invalidate` drops the library's caches and makes the browser revalidate, but a CDN in front of the tile
-server can still answer with the old tile. Purge it, or serve changing tiles with `Cache-Control: no-cache`
-(or versioned URLs).
+`invalidate` drops the library's caches and makes the browser revalidate, but a CDN can still answer with the old
+tile. Purge it, or serve changing tiles with `Cache-Control: no-cache` (or versioned URLs).
 
 ### MEDIUM: Bounds in the wrong order
 
-`southDegrees` greater than `northDegrees` throws and says to swap them. Longitudes need no order: 170 to
--170 is the 20° across the antimeridian.
+`southDegrees` above `northDegrees` throws (swap them). Longitudes need no order: 170 to -170 crosses the antimeridian.
 
 ### HIGH: Adding an image from an `<img>` that has not loaded
 
-`addImage` reads the pixels immediately and throws on an image element that has not loaded. `await
-image.decode()` first, or pass `{ width, height, data }`.
+`addImage` throws on an `<img>` not yet loaded: `await image.decode()` first, or pass `{ width, height, data }`.
 
 ### HIGH: Mutating GeoJSON data after passing it
 
@@ -476,24 +482,18 @@ on the map (and confuses later snapshots). Pass a new object, or use `updateData
 
 ### MEDIUM: `line-gradient` without `lineMetrics`
 
-A gradient needs the line's progress, which only a `geojson` source with `lineMetrics` (or `lineMetrics` on
-`<GeoJsonSource>`) carries. Without it the line draws with `line-color` and one warning names the layer.
+A gradient needs `lineMetrics` on the `geojson` source (or `<GeoJsonSource>`); without it the line uses `line-color`.
 
 ### MEDIUM: Unsupported layers
 
 Layers reading a source of the wrong kind (a hillshade on a vector source, a fill on a raster source) are skipped
-with one console warning listing them. `fill-extrusion`
-stands in 3D (`3d-buildings`). Labels (`symbols`, icons not drawn yet, other limits) are in `map-labels`. A layer of a type MapLibre does not define is drawn by the
-plugin that registers it (`write-a-plugin`); without one, it is skipped with a warning naming the type. Draped layers
-turn with the map, so `*-translate-anchor: 'viewport'` is drawn as `'map'` (warned once per layer).
+with one console warning listing them. `fill-extrusion` stands in 3D (`3d-buildings`); label limits are in
+`map-labels`. A layer of a type MapLibre does not define is drawn by the plugin that registers it (`write-a-plugin`);
+without one, it is skipped with a warning naming the type. Draped layers turn with the map, so `*-translate-anchor: 'viewport'` is drawn as `'map'` (warned once per layer).
 
 ## Completion
 
-- `earth.inspect().imageryLayers` counts the `<Imagery>` holding the style; `imageryCompositionsPending`
-  returns to 0 once the view is drawn.
-- After `invalidate` or a style change, `imageryRecompositionsPending` is above 0, then returns to 0 with the
-  new content shown.
-- `source.getStyle()` shows the change; `source.getFeatureState(feature)` returns what was set.
-- The console shows no `MapStyleSource:` error; a warning lists skipped layers, if any. A sprite that cannot
-  load warns once, naming its URL.
+- `earth.inspect().imageryLayers` counts the `<Imagery>`; `imageryCompositionsPending` (`imageryRecompositionsPending`
+  after `invalidate`) returns to 0. `source.getStyle()` shows the change.
+- The console shows no `MapStyleSource:` error; a warning lists skipped layers, if any, and a sprite that cannot load.
 - `source.hasImage('name')` is true for sprite images once the style has loaded.

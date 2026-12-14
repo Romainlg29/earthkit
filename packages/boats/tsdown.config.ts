@@ -1,12 +1,13 @@
 import { defineConfig } from 'tsdown'
 
 export default defineConfig({
-  entry: { index: 'src/index.ts', react: 'src/react/index.tsx' },
+  entry: { index: 'src/index.ts', react: 'src/react/index.tsx', hull: 'src/hull/index.ts' },
   format: 'esm',
+  target: 'es2024',
   platform: 'browser',
   dts: true,
   clean: true,
-  external: [/^@earthkit\/(globe|water)(\/.*)?$/, /^three(\/.*)?$/, /^@react-three\/fiber$/, 'react'],
+  deps: { neverBundle: [/^@earthkit\/(globe|water)(\/.*)?$/, /^three(\/.*)?$/, /^@react-three\/fiber$/, 'react'] },
   // Not minified, so the published code reads as it is
   sourcemap: false,
 })

@@ -1,6 +1,6 @@
-import { geodeticToEarthCentered } from '@earthkit/globe'
+import { geodeticToEarthCentered } from '@earthkit/globe/geodesy'
 
-import { unwrapLongitudeNear } from './geometry.js'
+import { unwrapLongitudeNear } from './geometry/positions.js'
 
 const DEGREES = Math.PI / 180
 const WGS84_SEMI_MAJOR_AXIS_METERS = 6_378_137
@@ -12,8 +12,16 @@ export type LocalPoint = [east: number, north: number, up: number]
 
 /**
  * Converts positions to and from the east-north-up frame of an origin (x east, y north, z up, metres), on the WGS84
- * ellipsoid: the frame of a `GeographicAnchor` at that origin. Exact on the globe, both ways. On the flat map the anchor
+ * ellipsoid: the frame of a `Anchor` at that origin. Exact on the globe, both ways. On the flat map the anchor
  * keeps this curved geometry, so solids hundreds of kilometres wide droop at their edges there.
+ *
+ * @example
+ * ```ts
+ * import { LocalFrame } from '@earthkit/draw/geometry'
+ * const frame = new LocalFrame(6.14, 46.2, 0)
+ * const [east, north, up] = frame.toLocal(6.141, 46.201, 0)
+ * const [longitude, latitude] = frame.toGeographic(east, north, up)
+ * ```
  */
 export class LocalFrame {
   protected readonly origin: [number, number, number]
@@ -26,11 +34,13 @@ export class LocalFrame {
     this.longitudeDegrees = longitudeDegrees
     const longitude = longitudeDegrees * DEGREES
     const latitude = latitudeDegrees * DEGREES
+
     this.origin = earthCentered(longitude, latitude, heightMeters)
     const sinLongitude = Math.sin(longitude)
     const cosLongitude = Math.cos(longitude)
     const sinLatitude = Math.sin(latitude)
     const cosLatitude = Math.cos(latitude)
+
     this.east = [-sinLongitude, cosLongitude, 0]
     this.north = [-sinLatitude * cosLongitude, -sinLatitude * sinLongitude, cosLatitude]
     this.up = [cosLatitude * cosLongitude, cosLatitude * sinLongitude, sinLatitude]
@@ -44,6 +54,7 @@ export class LocalFrame {
     const dy = point[1] - this.origin[1]
     const dz = point[2] - this.origin[2]
     const { east, north, up } = this
+
     return [dx * east[0] + dy * east[1] + dz * east[2], dx * north[0] + dy * north[1] + dz * north[2], dx * up[0] + dy * up[1] + dz * up[2]]
   }
 
@@ -56,29 +67,34 @@ export class LocalFrame {
     const y = this.origin[1] + east * this.east[1] + north * this.north[1] + up * this.up[1]
     const z = this.origin[2] + east * this.east[2] + north * this.north[2] + up * this.up[2]
     const [longitude, latitude, height] = geodetic(x, y, z)
+
     return [unwrapLongitudeNear(longitude / DEGREES, this.longitudeDegrees), latitude / DEGREES, height]
   }
 }
 
 const scratchEarthCentered = new Float64Array(3)
 
-function earthCentered(longitude: number, latitude: number, heightMeters: number): [number, number, number] {
+const earthCentered = (longitude: number, latitude: number, heightMeters: number): [number, number, number] => {
   geodeticToEarthCentered(longitude, latitude, heightMeters, scratchEarthCentered)
+
   return [scratchEarthCentered[0]!, scratchEarthCentered[1]!, scratchEarthCentered[2]!]
 }
 
 /** Longitude, latitude (radians) and height of an earth-centred point, by fixed-point iteration (sub-millimetre in 4 steps). */
-function geodetic(x: number, y: number, z: number): [number, number, number] {
+const geodetic = (x: number, y: number, z: number): [number, number, number] => {
   const longitude = Math.atan2(y, x)
-  const p = Math.hypot(x, y)
-  let latitude = Math.atan2(z, p * (1 - WGS84_ECCENTRICITY_SQUARED))
+  const horizontal = Math.hypot(x, y)
+  let latitude = Math.atan2(z, horizontal * (1 - WGS84_ECCENTRICITY_SQUARED))
   let height = 0
+
   for (let iteration = 0; iteration < 6; iteration++) {
     const sinLatitude = Math.sin(latitude)
     const radius = WGS84_SEMI_MAJOR_AXIS_METERS / Math.sqrt(1 - WGS84_ECCENTRICITY_SQUARED * sinLatitude * sinLatitude)
-    // Stable at the poles too, unlike p / cos(latitude).
-    height = p * Math.cos(latitude) + (z + WGS84_ECCENTRICITY_SQUARED * radius * sinLatitude) * sinLatitude - radius
-    latitude = Math.atan2(z, p * (1 - (WGS84_ECCENTRICITY_SQUARED * radius) / (radius + height)))
+
+    // Stable at the poles too, unlike horizontal / cos(latitude).
+    height = horizontal * Math.cos(latitude) + (z + WGS84_ECCENTRICITY_SQUARED * radius * sinLatitude) * sinLatitude - radius
+    latitude = Math.atan2(z, horizontal * (1 - (WGS84_ECCENTRICITY_SQUARED * radius) / (radius + height)))
   }
+
   return [longitude, latitude, height]
 }

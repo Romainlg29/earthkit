@@ -1,10 +1,10 @@
 # @earthkit/measure
 
-[![npm](https://img.shields.io/npm/v/@earthkit/measure/alpha?label=npm&color=cb3837)](https://www.npmjs.com/package/@earthkit/measure)
-![status: alpha](https://img.shields.io/badge/status-alpha-orange)
+[![npm](https://img.shields.io/npm/v/@earthkit/measure/beta?label=npm&color=cb3837)](https://www.npmjs.com/package/@earthkit/measure)
+![status: beta](https://img.shields.io/badge/status-beta-yellow)
 [![docs](https://img.shields.io/badge/docs-earthkit-blue)](https://romainlg29.github.io/earthkit/)
 
-> **Alpha:** APIs, defaults and behaviour may change between `0.1.0-alpha.*` releases without a deprecation period.
+> **Beta:** APIs, defaults and behaviour may still change between `0.1.0-beta.*` releases without a deprecation period.
 > Pin an exact version and read the [release notes](https://github.com/Romainlg29/earthkit/releases) before upgrading. [Docs](https://romainlg29.github.io/earthkit/) · [Playground](https://romainlg29.github.io/earthkit/playground/) ·
 > [Report an issue](https://github.com/Romainlg29/earthkit/issues)
 
@@ -14,29 +14,35 @@ areas are geodesic on the WGS84 ellipsoid. It is a plugin built on [`@earthkit/d
 public API, and it ships no UI: your app shows the figures and draws the toolbar.
 
 ```sh
-pnpm add -E @earthkit/measure@alpha @earthkit/draw@alpha @earthkit/globe@alpha three@0.187.0
+pnpm add -E @earthkit/measure@beta @earthkit/draw@beta @earthkit/globe@beta three@0.187.0
 ```
 
 ```tsx no-check
-import { Measure, formatLength } from '@earthkit/measure'
-import { useMeasureState } from '@earthkit/measure/react'
-import { Earth } from '@earthkit/globe/react'
-
-const measure = new Measure()
-const plugins = [measure]
+import { formatLength } from '@earthkit/measure'
+import { MeasureProvider, useMeasure } from '@earthkit/measure/react'
+import { Canvas } from '@react-three/fiber'
+import { Earth, EarthProvider } from '@earthkit/globe/react'
 
 function Readout() {
-  const live = useMeasureState(measure, state => state.live)
-  return live?.kind === 'distance' ? <output>{formatLength(live.lengthMeters)}</output> : null
+  const [live, setMode] = useMeasure(state => [state.live, state.setMode] as const)
+  return (
+    <>
+      <button onClick={() => setMode('distance')}>Measure a distance</button>
+      {live?.kind === 'distance' ? <output>{formatLength(live.lengthMeters)}</output> : null}
+    </>
+  )
 }
 
 function App() {
   return (
-    <>
-      <button onClick={() => measure.setMode('distance')}>Measure a distance</button>
-      <Readout />
-      <Earth plugins={plugins}>{/* sources and layers */}</Earth>
-    </>
+    <EarthProvider>
+      <MeasureProvider>
+        <Readout />
+        <Canvas>
+          <Earth>{/* sources and layers */}</Earth>
+        </Canvas>
+      </MeasureProvider>
+    </EarthProvider>
   )
 }
 ```

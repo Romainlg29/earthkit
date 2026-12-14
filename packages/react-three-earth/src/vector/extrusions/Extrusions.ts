@@ -1,15 +1,33 @@
-import { WGS84_ELLIPSOID } from '3d-tiles-renderer'
-import { Group, Matrix4, Vector3, type Mesh } from 'three'
+import { Group, Matrix4, type Vector3 } from 'three'
 
-import { enableFlatMorph, type FlatMorphHost } from '../../tiles/FlatMapPlugin.js'
+import { BackgroundCompilationGroup, waitingForFirstDraw } from '../../core/backgroundCompilation.js'
+import { screenClipPlane, setScreenClipMask } from '../../core/screenClip.js'
+import type { FlatMorphHost } from '../../tiles/FlatMapPlugin.js'
 import type { ViewMorph } from '../../view/ViewMorph.js'
 import { computeViewTilePyramid, tileRowToLatitude } from '../CameraTilePyramid.js'
 import type { Lease } from '../RefCountedCache.js'
 import type { SymbolFrame } from '../symbols/ScreenSymbols.js'
-import { BackgroundCompilationGroup, waitingForFirstDraw } from '../../core/backgroundCompilation.js'
-import { screenClipPlane, setScreenClipMask } from '../../core/screenClip.js'
-import { TILE_EXTENT, type ExtrusionMesh, type MapStyleSummary, type TileBucket, type TileRequest } from '../worker/types.js'
-import { createExtrusionAttributes, createExtrusionGeometry, createExtrusionMaterials, createExtrusionMesh, type ExtrusionAttributes, type ExtrusionMaterials, type ExtrusionMeshUserData } from './extrusionMaterial.js'
+import type { ExtrusionMesh, MapStyleSummary, TileBucket, TileRequest } from '../worker/types.js'
+import { createExtrusionMaterials, type ExtrusionMaterials, type ExtrusionMeshUserData } from './extrusionMaterial.js'
+import {
+  buildingElevations,
+  buildTileGroup,
+  collectDataTiles,
+  createExtrusionTile,
+  ELEVATION_REFRESH_MILLISECONDS,
+  ELEVATION_RETRY_MILLISECONDS,
+  ELEVATION_TOLERANCE_METERS,
+  extrusionTileKey,
+  fillUnknownGridPoints,
+  initializeGrid,
+  isReady,
+  MINIMUM_ELEVATION_METERS,
+  overlaps,
+  PYRAMID_INTERVAL_MILLISECONDS,
+  type ExtrusionTile,
+} from './extrusionTiles.js'
+
+export { buildingElevations, extrusionTileKey, fillUnknownGridPoints } from './extrusionTiles.js'
 
 const UNCLIPPED_PLANE = screenClipPlane(null)
 
@@ -44,76 +62,11 @@ export interface ExtrusionsInspection {
   updateMilliseconds: number
 }
 
-/** One building tile: its meshes and the terrain under it. */
-interface ExtrusionTile {
-  key: string
-  request: TileRequest
-  /** Normalised Web Mercator range of the data tile, for overlap tests. */
-  left: number
-  top: number
-  right: number
-  bottom: number
-  lease: Lease<{ bucket: TileBucket }>
-  /** A fresher copy being processed after a style, data or feature-state change; replaces this one when it arrives. */
-  refresh: Lease<{ bucket: TileBucket }> | null
-  loaded: boolean
-  extrusions: ExtrusionMesh | null
-  /** Holds the layers' meshes, placed in the tile centre's east-north-up frame. */
-  group: Group | null
-  attributes: ExtrusionAttributes | null
-  /** Per style layer: its colour mesh, the depth mesh drawn before it when translucent, and its opacities. */
-  layers: Array<{ color: Mesh; depth: Mesh; opacity: number; nextZoomOpacity: number }>
-  /** Terrain heights on a grid over the tile, row by row from the north-west, NaN until read; `gridCells` + 1 per side. */
-  grid: Float64Array
-  gridCells: number
-  /** Next grid point to read, and when the grid was last read through. */
-  gridCursor: number
-  gridReadAt: number
-  /** When the last full pass (not a retry of unknown points) finished: finer terrain is read again from it. */
-  gridRefreshedAt: number
-  /** The terrain's version when the last full pass started, and when the one under way started. */
-  gridTerrainVersion: number
-  gridPassTerrainVersion: number
-  /** The pass under way reads only the points still unknown (a retry), not the whole grid (a refresh). */
-  gridRetry: boolean
-  /** Grid points still unknown after the last pass. */
-  gridUnknown: number
-  /** True once every building stands on terrain read at least once. */
-  ready: boolean
-  drawn: boolean
-}
-
-/** Between two choices of tiles while the camera moves. */
-const PYRAMID_INTERVAL_MILLISECONDS = 100
-/** The terrain under buildings is read again at most this often, once its drawn tiles have changed (finer terrain). */
-const ELEVATION_REFRESH_MILLISECONDS = 1000
-/** A grid with points where no terrain was loaded is read again this soon. */
-const ELEVATION_RETRY_MILLISECONDS = 500
-/** As labels: coarse terrain tiles sag below the ellipsoid between their vertices. */
-const MINIMUM_ELEVATION_METERS = -500
-/** Grid spacing on the ground the terrain under buildings is read at, and the limits on the cells per side. */
-const GRID_SPACING_METERS = 40
-const MINIMUM_GRID_CELLS = 4
-const MAXIMUM_GRID_CELLS = 32
-/** An elevation change smaller than this is not uploaded again. */
-const ELEVATION_TOLERANCE_METERS = 0.05
-const EARTH_CIRCUMFERENCE_METERS = 2 * Math.PI * 6_378_137
-
-const east = new Vector3()
-const north = new Vector3()
-const up = new Vector3()
-const origin = new Vector3()
-const frameMatrix = new Matrix4()
-
 /**
  * `fill-extrusion` layers as real 3D buildings (MapLibre's 3D buildings), for a map style source. Building tiles come
- * from the camera (`computeViewTilePyramid`, as labels facing the viewer): one zoom per area of the screen, deeper
- * near the camera, never overlapping, so no building is drawn twice. The worker builds walls and roofs at elevation 0
- * in each tile centre's east-north-up frame; here each building is lifted onto the terrain as drawn (the lowest
- * ground under its footprint, read on a grid over the tile), heights follow the camera's zoom between the tile's
- * zoom and the next, and the meshes morph to the flat map with the terrain. Lit by the scene's lights (the
- * atmosphere's sun) and hazed by aerial perspective like the ground; translucent layers draw a depth pass first, so
- * only the front-most surface blends, as MapLibre.
+ * from the camera (`computeViewTilePyramid`), never overlapping; each building stands on the lowest terrain under its
+ * footprint, heights follow the camera's zoom, and the meshes morph to the flat map with the terrain. Lit and hazed
+ * like the ground; translucent layers draw a depth pass first, as MapLibre. The 3d-buildings skill explains the rest.
  */
 export class Extrusions implements FlatMorphHost {
   /** Add it to the scene under the earth: holds one group per drawn tile. `Terrain` adds it. */
@@ -139,7 +92,14 @@ export class Extrusions implements FlatMorphHost {
 
   constructor(host: ExtrusionsHost) {
     this.host = host
-    this.materials = createExtrusionMaterials({ get value() { return host.screenClipPlane ?? UNCLIPPED_PLANE } }, this.compilationGroup)
+    this.materials = createExtrusionMaterials(
+      {
+        get value() {
+          return host.screenClipPlane ?? UNCLIPPED_PLANE
+        },
+      },
+      this.compilationGroup,
+    )
     this.object.name = 'MapStyleExtrusions'
     this.object.matrixAutoUpdate = false
   }
@@ -165,10 +125,13 @@ export class Extrusions implements FlatMorphHost {
   get loading(): boolean {
     // Buildings reading the ground again since the terrain changed are still settling.
     if (this.refreshPending) return true
+
     for (const key of this.requestedKeys) {
       const tile = this.tiles.get(key)
+
       if (tile === undefined || !tile.loaded || (tile.extrusions !== null && !tile.ready)) return true
     }
+
     return false
   }
 
@@ -177,32 +140,40 @@ export class Extrusions implements FlatMorphHost {
     this.requestFrame = frame.requestFrame
     this.view = frame.view
     const summary = this.host.summary
+
     if (this.disposed || summary === null) return false
+
     const start = performance.now()
     const { camera, view, timeMilliseconds } = frame
+
     camera.updateMatrixWorld()
     if (!this.lastCameraMatrix.equals(camera.matrixWorld) || !this.lastProjectionMatrix.equals(camera.projectionMatrix)) {
       this.lastCameraMatrix.copy(camera.matrixWorld)
       this.lastProjectionMatrix.copy(camera.projectionMatrix)
       this.pyramidDue = true
     }
+
     // The morph moves the ground between two projections: the tiles of either end stay until it settles.
     const morphing = view.transitioning || (view.morph > 0 && view.morph < 1)
     const sincePyramid = timeMilliseconds - this.lastPyramidMilliseconds
+
     if (!morphing && ((this.pyramidDue && sincePyramid >= PYRAMID_INTERVAL_MILLISECONDS) || this.tilesChanged || sincePyramid > 1000)) {
       this.requestTiles(frame, summary)
       this.lastPyramidMilliseconds = timeMilliseconds
       this.pyramidDue = false
     }
+
     this.tilesChanged = false
     this.readElevations(frame)
     this.chooseDrawnTiles()
     this.setDrawState(frame.zoom)
     const plane = this.host.screenClipPlane ?? UNCLIPPED_PLANE
+
     setScreenClipMask(this.materials.opaque, plane)
     setScreenClipMask(this.materials.translucent, plane)
     setScreenClipMask(this.materials.depth, plane)
     this.statistics.updateMilliseconds = performance.now() - start
+
     // Buildings waiting for their first ground, or to read it again since the terrain changed (both `loading`), ask for
     // frames; retries of points with no terrain under them ride on frames drawn anyway.
     return this.pyramidDue || this.loading
@@ -218,12 +189,15 @@ export class Extrusions implements FlatMorphHost {
   refresh(matches: (request: TileRequest) => boolean): void {
     for (const tile of this.tiles.values()) {
       if (!matches(tile.request)) continue
+
       tile.refresh?.release()
       const refresh = this.host.acquireExtrusionTile(tile.request)
+
       tile.refresh = refresh
       refresh.promise.then(
         ({ bucket }) => {
           if (tile.refresh !== refresh || this.tiles.get(tile.key) !== tile) return
+
           tile.lease.release()
           tile.lease = refresh
           tile.refresh = null
@@ -231,6 +205,7 @@ export class Extrusions implements FlatMorphHost {
         },
         () => {
           if (tile.refresh === refresh) tile.refresh = null
+
           refresh.release()
         },
       )
@@ -240,6 +215,7 @@ export class Extrusions implements FlatMorphHost {
   dispose(): void {
     this.disposed = true
     for (const tile of this.tiles.values()) this.releaseTile(tile)
+
     this.tiles.clear()
     this.materials.opaque.dispose()
     this.materials.translucent.dispose()
@@ -254,72 +230,51 @@ export class Extrusions implements FlatMorphHost {
   protected requestTiles(frame: ExtrusionFrame, summary: MapStyleSummary): void {
     const layers = summary.extrusionLayers ?? []
     const requested = new Set<string>()
+
     if (layers.length > 0) {
-      const pyramid = computeViewTilePyramid(frame.camera, frame.widthPixels, frame.heightPixels, frame.view, this.host.maximumZoom, frame.centerHeightMeters)
+      const pyramid = computeViewTilePyramid({
+        camera: frame.camera,
+        widthPixels: frame.widthPixels,
+        heightPixels: frame.heightPixels,
+        view: frame.view,
+        maximumZoom: this.host.maximumZoom,
+        groundHeightMeters: frame.centerHeightMeters,
+      })
+
       for (const source of summary.sources) {
         const sourceLayers = layers.filter(layer => layer.source === source.id)
+
         if (sourceLayers.length === 0 || (source.type !== undefined && source.type !== 'vector')) continue
-        const dataTiles = new Map<string, TileRequest>()
-        for (const tile of pyramid) {
-          if (tile.z < source.minimumZoom) continue
-          // No layer draws at this zoom (MapLibre: minzoom inclusive, maxzoom exclusive).
-          if (!sourceLayers.some(layer => tile.z >= layer.minimumZoom && tile.z < layer.maximumZoom)) continue
-          const z = Math.min(tile.z, source.maximumZoom)
-          const shift = tile.z - z
-          const x = tile.x >> shift
-          const y = tile.y >> shift
-          const dataKey = `${z}/${x}/${y}`
-          const known = dataTiles.get(dataKey)
-          if (known === undefined || known.zoom < tile.z) dataTiles.set(dataKey, { sourceId: source.id, x, y, z, zoom: tile.z, extrusions: true })
-        }
+
+        const dataTiles = collectDataTiles(pyramid, source, sourceLayers)
+
         for (const request of dataTiles.values()) {
           const key = extrusionTileKey(request)
+
           requested.add(key)
           if (!this.tiles.has(key)) this.addTile(key, request)
         }
       }
     }
+
     this.requestedKeys = requested
     this.statistics.tilesRequested = requested.size
   }
 
   protected addTile(key: string, request: TileRequest): void {
-    const count = 2 ** request.z
     const lease = this.host.acquireExtrusionTile(request)
-    const tile: ExtrusionTile = {
-      key,
-      request,
-      left: request.x / count,
-      top: request.y / count,
-      right: (request.x + 1) / count,
-      bottom: (request.y + 1) / count,
-      lease,
-      refresh: null,
-      loaded: false,
-      extrusions: null,
-      group: null,
-      attributes: null,
-      layers: [],
-      grid: new Float64Array(0),
-      gridCells: 0,
-      gridCursor: 0,
-      gridReadAt: -Infinity,
-      gridRefreshedAt: -Infinity,
-      gridTerrainVersion: -1,
-      gridPassTerrainVersion: -1,
-      gridRetry: false,
-      gridUnknown: 0,
-      ready: false,
-      drawn: false,
-    }
+    const tile = createExtrusionTile(key, request, lease)
+
     this.tiles.set(key, tile)
     lease.promise.then(
       ({ bucket }) => {
         if (this.tiles.get(key) !== tile || tile.lease !== lease) return
+
         this.setTileExtrusions(tile, bucket.extrusions ?? null)
       },
       error => {
         if (this.tiles.get(key) !== tile || tile.lease !== lease || (error as Error | undefined)?.name === 'AbortError') return
+
         console.warn(
           `MapStyleSource: buildings of tile ${request.z}/${request.x}/${request.y} could not be processed (${(error as Error).message}). Check that the tile decodes; it is retried when it comes back into view.`,
         )
@@ -336,37 +291,11 @@ export class Extrusions implements FlatMorphHost {
     this.tilesChanged = true
     this.requestFrame?.()
     if (extrusions === null) return
-    if (tile.gridCells === 0) {
-      const latitude = tileRowToLatitude(tile.request.y + 0.5, tile.request.z)
-      const sizeMeters = (EARTH_CIRCUMFERENCE_METERS * Math.cos(latitude)) / 2 ** tile.request.z
-      tile.gridCells = Math.min(MAXIMUM_GRID_CELLS, Math.max(MINIMUM_GRID_CELLS, Math.ceil(sizeMeters / GRID_SPACING_METERS)))
-      tile.grid = new Float64Array((tile.gridCells + 1) ** 2).fill(Number.NaN)
-    }
-    const group = new Group()
-    group.name = `MapStyleExtrusionTile ${tile.request.z}/${tile.request.x}/${tile.request.y}`
-    group.matrixAutoUpdate = false
-    WGS84_ELLIPSOID.getCartographicToPosition(extrusions.originLatitudeRadians, extrusions.originLongitudeRadians, 0, origin)
-    WGS84_ELLIPSOID.getEastNorthUpAxes(extrusions.originLatitudeRadians, extrusions.originLongitudeRadians, east, north, up)
-    group.matrix.copy(frameMatrix.makeBasis(east, north, up).setPosition(origin))
-    group.visible = false
-    const attributes = createExtrusionAttributes(extrusions)
-    tile.attributes = attributes
-    const center = [extrusions.originMercatorXMeters, extrusions.originMercatorYMeters, 0] as const
-    for (const layer of extrusions.layers) {
-      const geometry = createExtrusionGeometry(attributes, extrusions.indices.subarray(layer.start, layer.start + layer.count))
-      const name = `${layer.layerId} ${tile.request.z}/${tile.request.x}/${tile.request.y}`
-      const depth = createExtrusionMesh(geometry, this.materials.depth, `MapStyleExtrusionDepth ${name}`)
-      const color = createExtrusionMesh(geometry, this.materials.opaque, `MapStyleExtrusion ${name}`)
-      for (const mesh of [depth, color]) {
-        ;(mesh.userData as ExtrusionMeshUserData).extrusionCenterMercatorYMeters = extrusions.originMercatorYMeters
-        enableFlatMorph(mesh, center, this)
-        group.add(mesh)
-      }
-      // Style order among translucent layers: each one's depth pass, then its colour.
-      depth.renderOrder = layer.layerIndex * 2
-      color.renderOrder = layer.layerIndex * 2 + 1
-      tile.layers.push({ color, depth, opacity: layer.opacity, nextZoomOpacity: layer.nextZoomOpacity })
-    }
+
+    if (tile.gridCells === 0) initializeGrid(tile)
+
+    const group = buildTileGroup(tile, extrusions, this.materials, this)
+
     tile.group = group
     this.object.add(group)
     // New buildings at the same place (a refresh): lift them as the old ones were, at once.
@@ -378,101 +307,165 @@ export class Extrusions implements FlatMorphHost {
    * passes, then retries; requested tiles before others, passes under way before new ones.
    */
   protected readElevations(frame: ExtrusionFrame): void {
-    const sample = frame.sampleTerrainElevation
-    const budget = frame.elevationBudget
     const start = performance.now()
     let pending = 0
+
     this.refreshPending = false
-    const due: ExtrusionTile[] = []
-    for (const tile of this.tiles.values()) {
-      // Tiles kept only until their replacement is ready are not read again.
-      if (tile.extrusions === null || (tile.ready && !this.requestedKeys.has(tile.key))) continue
-      if (tile.gridCursor > 0 || !Number.isFinite(tile.gridReadAt)) {
-        if (tile.ready) this.refreshPending = true
-        due.push(tile)
-        continue
-      }
-      // Retries of unknown points (every 500 ms) never put off the full refresh, once the terrain has changed.
-      const terrainChanged = tile.gridTerrainVersion !== frame.terrainVersion
-      if (terrainChanged) this.refreshPending = true
-      if (terrainChanged && frame.timeMilliseconds - tile.gridRefreshedAt >= ELEVATION_REFRESH_MILLISECONDS) tile.gridRetry = false
-      else if (frame.timeMilliseconds - tile.gridReadAt >= ELEVATION_RETRY_MILLISECONDS && tile.gridUnknown > 0) tile.gridRetry = true
-      else continue
-      due.push(tile)
-    }
+    const due = this.collectDueTiles(frame)
+
     // Buildings not shown yet first, then full passes over the ground (it changed) before retries of points with no
     // terrain under them (off the screen, often: they must not starve the rest).
     due.sort(
-      (a, b) =>
-        Number(a.ready) - Number(b.ready) ||
-        Number(a.gridRetry) - Number(b.gridRetry) ||
-        Number(this.requestedKeys.has(b.key)) - Number(this.requestedKeys.has(a.key)) ||
-        b.gridCursor - a.gridCursor ||
-        b.request.z - a.request.z,
+      (first, second) =>
+        Number(first.ready) - Number(second.ready) ||
+        Number(first.gridRetry) - Number(second.gridRetry) ||
+        Number(this.requestedKeys.has(second.key)) - Number(this.requestedKeys.has(first.key)) ||
+        second.gridCursor - first.gridCursor ||
+        second.request.z - first.request.z,
     )
     for (const tile of due) {
-      const side = tile.gridCells + 1
-      const total = side * side
-      if (sample === null) {
-        tile.grid.fill(0)
-        tile.gridCursor = total
-      }
-      if (tile.gridCursor === 0 && !tile.gridRetry) tile.gridPassTerrainVersion = frame.terrainVersion
-      while (tile.gridCursor < total) {
-        if (budget.remaining <= 0 || performance.now() - start > budget.milliseconds) break
-        const index = tile.gridCursor++
-        if (tile.gridRetry && !Number.isNaN(tile.grid[index]!)) continue
-        const column = index % side
-        const row = Math.floor(index / side)
-        const count = 2 ** tile.request.z
-        const longitude = ((tile.request.x + column / tile.gridCells) / count) * 2 * Math.PI - Math.PI
-        const latitude = tileRowToLatitude(tile.request.y + row / tile.gridCells, tile.request.z)
-        const height = sample!(longitude, latitude)
-        budget.remaining--
-        tile.grid[index] = height === null ? Number.NaN : Math.max(MINIMUM_ELEVATION_METERS, height)
-      }
+      const total = (tile.gridCells + 1) ** 2
+
+      this.readGrid(tile, frame, start)
       if (tile.gridCursor < total) {
         if (!tile.ready || !tile.gridRetry) pending += total - tile.gridCursor
+
         continue
       }
-      tile.gridCursor = 0
-      tile.gridReadAt = frame.timeMilliseconds
-      if (!tile.gridRetry) {
-        tile.gridRefreshedAt = frame.timeMilliseconds
-        tile.gridTerrainVersion = tile.gridPassTerrainVersion
-      }
-      const previousUnknown = tile.gridUnknown
-      tile.gridUnknown = 0
-      for (const height of tile.grid) if (Number.isNaN(height)) tile.gridUnknown++
-      // Points still unknown (no terrain tile drawn there yet, or off the screen) take their nearest known neighbour,
-      // or 0 when none is known; they are read again soon. A retry only reads unknown points: when none became known
-      // the grid is the one already written, so the fill and the elevation pass are skipped.
-      if (!tile.gridRetry || tile.gridUnknown !== previousUnknown) this.writeElevations(tile, false)
-      if (!tile.ready) {
-        tile.ready = true
-        this.tilesChanged = true
-      }
+
+      this.finishGridPass(tile, frame.timeMilliseconds)
     }
+
     this.statistics.elevationsPending = pending
+  }
+
+  /** The tiles whose terrain is to be read this frame: passes under way, first reads, refreshes and retries. */
+  protected collectDueTiles(frame: ExtrusionFrame): ExtrusionTile[] {
+    const due: ExtrusionTile[] = []
+
+    for (const tile of this.tiles.values()) {
+      // Tiles kept only until their replacement is ready are not read again.
+      if (tile.extrusions === null || (tile.ready && !this.requestedKeys.has(tile.key))) continue
+
+      if (tile.gridCursor > 0 || !Number.isFinite(tile.gridReadAt)) {
+        if (tile.ready) this.refreshPending = true
+
+        due.push(tile)
+        continue
+      }
+
+      if (this.startsGridPass(tile, frame)) due.push(tile)
+    }
+
+    return due
+  }
+
+  /**
+   * Whether a read tile's grid is read again now: in full once the terrain changed, or its unknown points (a retry).
+   *
+   * @hot
+   */
+  protected startsGridPass(tile: ExtrusionTile, frame: ExtrusionFrame): boolean {
+    // Retries of unknown points (every 500 ms) never put off the full refresh, once the terrain has changed.
+    const terrainChanged = tile.gridTerrainVersion !== frame.terrainVersion
+
+    if (terrainChanged) this.refreshPending = true
+
+    if (terrainChanged && frame.timeMilliseconds - tile.gridRefreshedAt >= ELEVATION_REFRESH_MILLISECONDS) tile.gridRetry = false
+    else if (frame.timeMilliseconds - tile.gridReadAt >= ELEVATION_RETRY_MILLISECONDS && tile.gridUnknown > 0) tile.gridRetry = true
+    else return false
+
+    return true
+  }
+
+  /**
+   * Reads the tile's next grid points within the frame's budget (counted from `start`).
+   *
+   * @hot
+   */
+  protected readGrid(tile: ExtrusionTile, frame: ExtrusionFrame, start: number): void {
+    const sample = frame.sampleTerrainElevation
+    const budget = frame.elevationBudget
+    const side = tile.gridCells + 1
+    const total = side * side
+
+    if (sample === null) {
+      tile.grid.fill(0)
+      tile.gridCursor = total
+    }
+
+    if (tile.gridCursor === 0 && !tile.gridRetry) tile.gridPassTerrainVersion = frame.terrainVersion
+
+    while (tile.gridCursor < total) {
+      if (budget.remaining <= 0 || performance.now() - start > budget.milliseconds) break
+
+      const index = tile.gridCursor++
+
+      if (tile.gridRetry && !Number.isNaN(tile.grid[index]!)) continue
+
+      const column = index % side
+      const row = Math.floor(index / side)
+      const count = 2 ** tile.request.z
+      const longitude = ((tile.request.x + column / tile.gridCells) / count) * 2 * Math.PI - Math.PI
+      const latitude = tileRowToLatitude(tile.request.y + row / tile.gridCells, tile.request.z)
+      const height = sample!(longitude, latitude)
+
+      budget.remaining--
+      tile.grid[index] = height === null ? Number.NaN : Math.max(MINIMUM_ELEVATION_METERS, height)
+    }
+  }
+
+  /**
+   * A pass over the tile's grid is done: counts the points still unknown and lifts the buildings when the grid changed.
+   *
+   * @hot
+   */
+  protected finishGridPass(tile: ExtrusionTile, timeMilliseconds: number): void {
+    tile.gridCursor = 0
+    tile.gridReadAt = timeMilliseconds
+    if (!tile.gridRetry) {
+      tile.gridRefreshedAt = timeMilliseconds
+      tile.gridTerrainVersion = tile.gridPassTerrainVersion
+    }
+
+    const previousUnknown = tile.gridUnknown
+
+    tile.gridUnknown = 0
+    for (const height of tile.grid) if (Number.isNaN(height)) tile.gridUnknown++
+
+    // Unknown points take their nearest known neighbour (or 0) and are read again soon. A retry that made none known
+    // leaves the grid as already written, so the fill and the elevation pass are skipped.
+    if (!tile.gridRetry || tile.gridUnknown !== previousUnknown) this.writeElevations(tile, false)
+
+    if (!tile.ready) {
+      tile.ready = true
+      this.tilesChanged = true
+    }
   }
 
   /** Writes each building's elevation from the grid; `force` uploads them even when none changed. */
   protected writeElevations(tile: ExtrusionTile, force: boolean): void {
     const extrusions = tile.extrusions
     const attributes = tile.attributes
+
     if (extrusions === null || attributes === null) return
+
     const grid = fillUnknownGridPoints(tile.grid, tile.gridCells) ?? new Float64Array(tile.grid.length)
     const elevations = buildingElevations(grid, tile.gridCells, extrusions.buildingBounds)
     const array = attributes.elevation.array as Float32Array
     const starts = extrusions.buildingVertexStarts
     let changed = force
+
     for (let building = 0; building < elevations.length; building++) {
       const elevation = elevations[building]!
       const first = starts[building]!
+
       if (!changed && Math.abs(array[first]! - elevation) < ELEVATION_TOLERANCE_METERS) continue
+
       changed = true
       array.fill(elevation, first, starts[building + 1]!)
     }
+
     if (changed) {
       attributes.elevation.needsUpdate = true
       this.requestFrame?.()
@@ -486,52 +479,82 @@ export class Extrusions implements FlatMorphHost {
    */
   protected chooseDrawnTiles(): void {
     const waiting: ExtrusionTile[] = []
+
     for (const key of this.requestedKeys) {
       const tile = this.tiles.get(key)
+
       if (tile !== undefined && !isReady(tile)) waiting.push(tile)
     }
-    const kept: ExtrusionTile[] = []
-    for (const [key, tile] of this.tiles) {
-      if (this.requestedKeys.has(key)) continue
-      const keep = isReady(tile) && tile.drawn && waiting.some(other => other.request.sourceId === tile.request.sourceId && overlaps(tile, other))
-      if (keep) {
-        kept.push(tile)
-        continue
-      }
-      this.releaseTile(tile)
-      this.tiles.delete(key)
-    }
+
+    const kept = this.releaseUnneededTiles(waiting)
     let drawnCount = 0
     let buildings = 0
+
     for (const [key, tile] of this.tiles) {
-      const drawn = this.requestedKeys.has(key) ? isReady(tile) && !kept.some(other => other.request.sourceId === tile.request.sourceId && overlaps(tile, other)) : true
+      const drawn = this.requestedKeys.has(key)
+        ? isReady(tile) && !kept.some(other => other.request.sourceId === tile.request.sourceId && overlaps(tile, other))
+        : true
+
       tile.drawn = drawn
       if (tile.group !== null) tile.group.visible = drawn && tile.extrusions !== null
+
       if (drawn) {
         drawnCount++
         buildings += (tile.extrusions?.buildingVertexStarts.length ?? 1) - 1
       }
     }
+
     this.statistics.tilesDrawn = drawnCount
     this.statistics.buildings = buildings
   }
 
-  /** Heights between zooms and opacities for the camera's zoom. */
+  /** Releases the tiles not requested, except those standing in for a requested tile still loading: returns the ones kept. */
+  protected releaseUnneededTiles(waiting: readonly ExtrusionTile[]): ExtrusionTile[] {
+    const kept: ExtrusionTile[] = []
+
+    for (const [key, tile] of this.tiles) {
+      if (this.requestedKeys.has(key)) continue
+
+      const keep = isReady(tile) && tile.drawn && waiting.some(other => other.request.sourceId === tile.request.sourceId && overlaps(tile, other))
+
+      if (keep) {
+        kept.push(tile)
+        continue
+      }
+
+      this.releaseTile(tile)
+      this.tiles.delete(key)
+    }
+
+    return kept
+  }
+
+  /**
+   * Heights between zooms and opacities for the camera's zoom.
+   *
+   * @hot
+   */
   protected setDrawState(cameraZoom: number): void {
     const layerOpacity = this.host.opacity
+
     for (const tile of this.tiles.values()) {
       if (!tile.drawn || tile.group === null) continue
+
       const factor = Math.min(1, Math.max(0, cameraZoom - tile.request.zoom))
+
       for (const layer of tile.layers) {
         const opacity = (layer.opacity + (layer.nextZoomOpacity - layer.opacity) * factor) * layerOpacity
         const translucent = opacity < 1
+
         layer.color.material = translucent ? this.materials.translucent : this.materials.opaque
         layer.color.visible = opacity > 0
         layer.depth.visible = translucent && opacity > 0
         const colorData = layer.color.userData as ExtrusionMeshUserData
+
         colorData.extrusionZoomFactor = factor
         colorData.extrusionOpacity = opacity
         const depthData = layer.depth.userData as ExtrusionMeshUserData
+
         depthData.extrusionZoomFactor = factor
         depthData.extrusionOpacity = opacity
       }
@@ -547,6 +570,7 @@ export class Extrusions implements FlatMorphHost {
         layer.depth.geometry.dispose()
       }
     }
+
     tile.group = null
     tile.layers = []
     tile.attributes = null
@@ -558,80 +582,4 @@ export class Extrusions implements FlatMorphHost {
     tile.refresh = null
     this.disposeMeshes(tile)
   }
-}
-
-function isReady(tile: ExtrusionTile): boolean {
-  return tile.loaded && (tile.extrusions === null || tile.ready)
-}
-
-function overlaps(a: ExtrusionTile, b: ExtrusionTile): boolean {
-  return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
-}
-
-export function extrusionTileKey({ sourceId, x, y, z, zoom }: TileRequest): string {
-  return `e:${zoom}/${z}/${x}/${y}/${sourceId}`
-}
-
-/**
- * The grid with its unknown points (NaN) set to their nearest known point, row by row from the north-west, or null
- * when none is known. A copy: the grid keeps NaN where the terrain is still to be read.
- */
-export function fillUnknownGridPoints(grid: Float64Array, cells: number): Float64Array | null {
-  const side = cells + 1
-  const known: number[] = []
-  for (let index = 0; index < grid.length; index++) if (!Number.isNaN(grid[index]!)) known.push(index)
-  if (known.length === 0) return null
-  if (known.length === grid.length) return grid
-  const filled = new Float64Array(grid)
-  for (let index = 0; index < grid.length; index++) {
-    if (!Number.isNaN(grid[index]!)) continue
-    let best = known[0]!
-    let bestDistance = Infinity
-    for (const other of known) {
-      const distance = (other % side - (index % side)) ** 2 + (Math.floor(other / side) - Math.floor(index / side)) ** 2
-      if (distance < bestDistance) {
-        bestDistance = distance
-        best = other
-      }
-    }
-    filled[index] = grid[best]!
-  }
-  return filled
-}
-
-/**
- * Each building's elevation: the lowest ground under its footprint, read bilinearly from the grid at the corners and
- * centre of its bounds (tile units). The lowest, so a building on a slope sinks into it on the uphill side rather
- * than float on the downhill side, as in MapLibre.
- */
-export function buildingElevations(grid: Float64Array, cells: number, bounds: Float32Array): Float32Array {
-  const side = cells + 1
-  const at = (x: number, y: number): number => {
-    const gridX = Math.min(cells, Math.max(0, (x / TILE_EXTENT) * cells))
-    const gridY = Math.min(cells, Math.max(0, (y / TILE_EXTENT) * cells))
-    const column = Math.min(cells - 1, Math.floor(gridX))
-    const row = Math.min(cells - 1, Math.floor(gridY))
-    const fx = gridX - column
-    const fy = gridY - row
-    const index = row * side + column
-    const top = grid[index]! + (grid[index + 1]! - grid[index]!) * fx
-    const bottom = grid[index + side]! + (grid[index + side + 1]! - grid[index + side]!) * fx
-    return top + (bottom - top) * fy
-  }
-  const count = bounds.length / 4
-  const elevations = new Float32Array(count)
-  for (let building = 0; building < count; building++) {
-    const minimumX = bounds[building * 4]!
-    const minimumY = bounds[building * 4 + 1]!
-    const maximumX = bounds[building * 4 + 2]!
-    const maximumY = bounds[building * 4 + 3]!
-    elevations[building] = Math.min(
-      at(minimumX, minimumY),
-      at(maximumX, minimumY),
-      at(minimumX, maximumY),
-      at(maximumX, maximumY),
-      at((minimumX + maximumX) / 2, (minimumY + maximumY) / 2),
-    )
-  }
-  return elevations
 }

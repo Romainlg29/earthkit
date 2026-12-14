@@ -1,6 +1,16 @@
 import { Vector2, Vector3 } from 'three'
 
-import { AEROSOL_PHASE_ASYMMETRY, AEROSOL_TYPES, getAirExtinction, getCornetteShanksAsymmetry, getHazeForVisibility, getVisibilityMeters, type AerosolType, type AirExtinction, type HazeOptions } from './air.js'
+import {
+  AEROSOL_PHASE_ASYMMETRY,
+  AEROSOL_TYPES,
+  getAirExtinction,
+  getCornetteShanksAsymmetry,
+  getHazeForVisibility,
+  getVisibilityMeters,
+  type AerosolType,
+  type AirExtinction,
+  type HazeOptions,
+} from './air.js'
 
 /** Rec. 709 relative luminance of linear RGB. */
 const LUMINANCE_COEFFICIENTS = /*#__PURE__*/ new Vector3(0.2126, 0.7152, 0.0722)
@@ -23,8 +33,7 @@ export interface AtmosphereTextureSizes {
 
 /** The writable data fields of `AtmosphereParameters`, all optional: what `AtmosphereParameters.create` takes. */
 export type AtmosphereParametersOverrides = Partial<{
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-function-type
-  [Key in keyof AtmosphereParameters as AtmosphereParameters[Key] extends Function ? never : Key]: AtmosphereParameters[Key]
+  [Key in keyof AtmosphereParameters as AtmosphereParameters[Key] extends (...parameters: never[]) => unknown ? never : Key]: AtmosphereParameters[Key]
 }>
 
 /**
@@ -37,19 +46,23 @@ export type MultipleScatteringMethod = 'iterated' | 'approximated'
 export type RayleighDensityProfile = 'standardAtmosphere' | 'exponential'
 
 /**
- * The physical description of a planet's atmosphere, in SI units, for the Bruneton 2017 precomputed
- * scattering model. Spectral quantities are given at three wavelengths (red, green, blue; see
- * `wavelengthsNanometers`). The defaults describe Earth, following Bruneton's reference implementation,
- * except that air molecules follow the International Standard Atmosphere (as @aeronautic/core's air does).
+ * The physical description of a planet's atmosphere, in SI units, for the Bruneton 2017 precomputed scattering model,
+ * with spectral quantities at three wavelengths (`wavelengthsNanometers`). The defaults describe Earth (air molecules
+ * follow the International Standard Atmosphere). `fromVisibility` and `fromAerosol` set the haze. Create with
+ * `new AtmosphereParameters()` and assign fields, or `AtmosphereParameters.create({ ... })`. Parameters are compiled into
+ * the shaders, except the haze (`HAZE_PARAMETERS`), which `Atmosphere.setParameters` changes live. An `Atmosphere` keeps
+ * its own copy: changing these fields afterwards does nothing. Density profiles: docs/spike/SPIKE.md, "Air density profiles".
  *
- * Density profiles: the International Standard Atmosphere (or an exponential) for air molecules (Rayleigh),
- * exponential for aerosols (Mie), and a tent centred on `ozoneCenterAltitudeMeters` for ozone, which
- * absorbs and does not scatter. `AtmosphereParameters.fromVisibility` sets the haze from a visibility,
- * `AtmosphereParameters.fromAerosol` from a measured kind of haze (urban, maritime, desert...).
+ * @example
+ * ```ts
+ * import { AtmosphereParameters } from '@earthkit/globe/atmosphere'
  *
- * Create with `new AtmosphereParameters()` and assign fields, or `AtmosphereParameters.create({ ... })`.
- * Parameters are compiled into the shaders, except the haze (`HAZE_PARAMETERS`), which `Atmosphere.setParameters` changes
- * live. An `Atmosphere` keeps its own copy: changing these fields afterwards does nothing.
+ * const earth = AtmosphereParameters.create()
+ * // A hazy day: 20 km visibility at the ground.
+ * const hazy = AtmosphereParameters.fromVisibility(20_000)
+ * // Urban haze absorbs light and greys the horizon.
+ * const city = AtmosphereParameters.fromAerosol('urban')
+ * ```
  */
 export class AtmosphereParameters {
   /** A new instance (of the subclass it is called on) with the given fields replaced. */
@@ -76,8 +89,10 @@ export class AtmosphereParameters {
   ): Instance {
     const parameters = Object.assign(new this(), { miePhaseAsymmetry: AEROSOL_PHASE_ASYMMETRY }, overrides)
     const haze = getHazeForVisibility(visibilityMeters, parameters, hazeOptions)
+
     parameters.mieExtinctionPerMeter = haze.mieExtinctionPerMeter
     parameters.mieScatteringPerMeter = haze.mieScatteringPerMeter
+
     return parameters
   }
 
@@ -98,7 +113,9 @@ export class AtmosphereParameters {
     if (!Object.hasOwn(AEROSOL_TYPES, type)) {
       throw new TypeError(`AtmosphereParameters.fromAerosol: unknown aerosol type '${String(type)}'; use one of ${Object.keys(AEROSOL_TYPES).join(', ')}.`)
     }
+
     const aerosol = AEROSOL_TYPES[type]
+
     return (this as unknown as typeof AtmosphereParameters).fromVisibility(
       visibilityMeters ?? aerosol.typicalVisibilityMeters,
       { miePhaseAsymmetry: getCornetteShanksAsymmetry(aerosol.meanScatteringCosine), mieScaleHeightMeters: aerosol.scaleHeightMeters, ...overrides },
@@ -178,13 +195,10 @@ export class AtmosphereParameters {
 
   /**
    * How the light scattered more than once is precomputed. `'approximated'` (the default): Hillaire's (2020) table of
-   * all the orders at once, built in a small pass and folded into the single-scattering pass, as Unreal's sky and takram's
-   * WebGPU atmosphere do. `'iterated'`: Bruneton's orders one by one, up to `scatteringOrders`, the reference sky, which
-   * makes the first generation three to six times slower (on a desktop GPU 8 to 9 s against 2 to 3 s at the default
-   * budget; the IndexedDB cache makes later loads fast either way). Measured against the
-   * iterated sky: luminance +0.5% at noon and +0.7% at sunset on average (1.6% and 3.2% at the 95th percentile), and about
-   * a fifth brighter in deep twilight (sun 5° below the horizon), where the sky is some fifty times dimmer. The skylight on the
-   * ground is slightly bluer: its blue +5 to 7% by day (luminance +1 to 4%), which tints distant haze by a few levels. `scatteringOrders` and the angular samples are only used by `'iterated'`.
+   * all the orders at once, as Unreal's sky does; within 1% of the reference by day. `'iterated'`: Bruneton's orders one
+   * by one, up to `scatteringOrders`, the reference sky, which makes the first generation three to six times slower (the
+   * IndexedDB cache makes later loads fast either way). `scatteringOrders` and the angular samples are only used by
+   * `'iterated'`. Measurements: docs/spike/SPIKE.md, "Multiple scattering".
    */
   multipleScattering: MultipleScatteringMethod = 'approximated'
 
@@ -230,6 +244,7 @@ export class AtmosphereParameters {
   /** Width, height and depth of the 3D scattering texture, in texels. */
   getScatteringTextureSizeTexels(target = new Vector3()): Vector3 {
     const sizes = this.textureSizesTexels
+
     return target.set(sizes.scatteringViewSunAngle * sizes.scatteringSunZenith, sizes.scatteringViewZenith, sizes.scatteringAltitude)
   }
 

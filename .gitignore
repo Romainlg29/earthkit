@@ -5,3 +5,5 @@ dist
 *.log
 test-results
 playwright-report
+.examples
+.oxlint-probe.json

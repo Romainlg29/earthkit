@@ -1,7 +1,7 @@
 import type { Camera, Object3DEventMap } from 'three'
 
 import { wrapLongitudeDegrees } from '../view/webMercatorShared.js'
-import type { GeographicPosition } from './camera.js'
+import type { ElevatedTuple } from './geographicTuple.js'
 import type { ScreenPosition } from './projection.js'
 
 /**
@@ -15,20 +15,17 @@ export interface EarthPointerEvent {
    * The position under the pointer, on the loaded terrain (`earth.camera.unproject`), or null on sky.
    * Computed when first read, so read it in the listener.
    */
-  readonly geographic: (GeographicPosition & { heightMeters: number }) | null
+  readonly geographic: ElevatedTuple | null
   /** The DOM event. Call `originalEvent.preventDefault()` to stop the browser's own handling. */
   originalEvent: MouseEvent
 }
 
 /**
- * Events an `Earth` dispatches, on top of three's `Object3D` events. Listen with
- * `earth.addEventListener('moveend', listener)`, or `useEarthEvent('moveend', listener)` in React.
- *
- * The camera and loading events fire from `earth.update`, once per frame at most, in this order: `movestart`,
- * `zoomstart`, `rotatestart`, `pitchstart`, `move`, `zoom`, `rotate`, `pitch`, `zoomend`, `rotateend`,
- * `pitchend`, `moveend`, `load`, `idle`, then `update` last. `framerequest` fires at once, from `earth.requestFrame`. The
- * pointer events (`click`, `doubleclick`, `contextmenu`, `pointermove`, `pointerout`) fire from the DOM, once
- * `earth.attachPointerEvents(canvas)` is called; `<Earth>` does it.
+ * Events an `Earth` dispatches, on top of three's `Object3D` events: `earth.addEventListener('moveend', listener)`, or `useEarthEvent('moveend',
+ * listener)` in React. The camera and loading events fire from `earth.update`, at most once per frame, in this order: `movestart`, `zoomstart`,
+ * `rotatestart`, `pitchstart`, `move`, `zoom`, `rotate`, `pitch`, `zoomend`, `rotateend`, `pitchend`, `moveend`, `load`, `idle`, then `update`.
+ * `framerequest` fires at once, from `earth.requestFrame`. The pointer events (`click`, `doubleclick`, `contextmenu`, `pointermove`, `pointerout`)
+ * fire from the DOM once `earth.attachPointerEvents(canvas)` is called; `<Earth>` does it.
  */
 export interface EarthEventMap extends Object3DEventMap {
   /**
@@ -92,7 +89,7 @@ export interface EarthEventMap extends Object3DEventMap {
   attributionchange: object
   /**
    * The end of every `earth.update`: the camera, the morph and the tiles are final for the frame about to be
-   * drawn. Markers and popups place themselves here, so they never lag behind the map. Move the camera before
+   * drawn. Anchored elements place themselves here, so they never lag behind the map. Move the camera before
    * `earth.update` (as `EarthControls` does) for anything listening here to see it in the same frame.
    */
   update: object
@@ -100,6 +97,9 @@ export interface EarthEventMap extends Object3DEventMap {
   pluginerror: { pluginName: string; error: unknown }
 }
 
+/**
+ * The names of the events an `Earth` emits.
+ */
 export type EarthEventType = Exclude<keyof EarthEventMap, keyof Object3DEventMap>
 
 /** The parts of the view the `zoom`, `rotate` and `pitch` events follow. */
@@ -129,6 +129,16 @@ const VIEW_QUANTITIES: readonly ViewQuantity[] = ['zoom', 'rotate', 'pitch']
 /**
  * Turns per-frame state into the `move*`, `load` and `idle` events, in order. Pure bookkeeping, so it can
  * be tested and reused without a renderer.
+ *
+ * @example
+ * ```ts
+ * import { EarthEventTracker } from '@earthkit/globe'
+ *
+ * const tracker = new EarthEventTracker()
+ * // Once per frame, with what the frame did; it returns the events to emit, in order
+ * const events = tracker.update({ cameraMoved: true, busy: false })
+ * console.log(events)
+ * ```
  */
 export class EarthEventTracker {
   moving = false
@@ -143,34 +153,61 @@ export class EarthEventTracker {
   /** The events to dispatch for this frame, in order. The array is reused by the next call. */
   update({ cameraMoved, busy, view }: EarthFrameState): readonly EarthEventType[] {
     const events = this.events
+
     events.length = 0
     const changed = this.compareView(view, cameraMoved)
-    if (cameraMoved) {
-      if (!this.moving) events.push('movestart')
-      this.moving = true
-      for (const quantity of VIEW_QUANTITIES) if (changed[quantity] && !this.changing[quantity]) events.push(`${quantity}start`)
-      events.push('move')
-      for (const quantity of VIEW_QUANTITIES) if (changed[quantity]) events.push(quantity)
-    }
-    for (const quantity of VIEW_QUANTITIES) {
+
+    if (cameraMoved) this.pushMoveEvents(changed)
+
+    for (let index = 0; index < VIEW_QUANTITIES.length; index++) {
+      const quantity = VIEW_QUANTITIES[index]!
+
       if (this.changing[quantity] && !changed[quantity]) events.push(`${quantity}end`)
+
       this.changing[quantity] = changed[quantity]
     }
+
     if (!cameraMoved && this.moving) {
       this.moving = false
       events.push('moveend')
     }
-    if (cameraMoved || busy) {
-      this.idle = false
-    } else if (!this.idle) {
-      this.idle = true
-      if (!this.loaded) {
-        this.loaded = true
-        events.push('load')
-      }
-      events.push('idle')
-    }
+
+    if (cameraMoved || busy) this.idle = false
+    else if (!this.idle) this.pushIdleEvents()
+
     return events
+  }
+
+  /** `movestart` and the quantities' starts on the first frame they move, then `move` and the quantities that changed. */
+  protected pushMoveEvents(changed: Readonly<Record<ViewQuantity, boolean>>): void {
+    const events = this.events
+
+    if (!this.moving) events.push('movestart')
+
+    this.moving = true
+    for (let index = 0; index < VIEW_QUANTITIES.length; index++) {
+      const quantity = VIEW_QUANTITIES[index]!
+
+      if (changed[quantity] && !this.changing[quantity]) events.push(`${quantity}start`)
+    }
+
+    events.push('move')
+    for (let index = 0; index < VIEW_QUANTITIES.length; index++) {
+      const quantity = VIEW_QUANTITIES[index]!
+
+      if (changed[quantity]) events.push(quantity)
+    }
+  }
+
+  /** The first still, settled frame: `load` the first time, then `idle`. */
+  protected pushIdleEvents(): void {
+    this.idle = true
+    if (!this.loaded) {
+      this.loaded = true
+      this.events.push('load')
+    }
+
+    this.events.push('idle')
   }
 
   protected readonly changed: Record<ViewQuantity, boolean> = { zoom: false, rotate: false, pitch: false }
@@ -179,16 +216,21 @@ export class EarthEventTracker {
   protected compareView(view: ViewSample | undefined, cameraMoved: boolean): Readonly<Record<ViewQuantity, boolean>> {
     const changed = this.changed
     const last = this.lastView
+
     changed.zoom = changed.rotate = changed.pitch = false
     if (view === undefined) return changed
+
     if (last !== null && cameraMoved) {
       changed.zoom = Math.abs(Math.log2(view.groundMetersPerPixel / last.groundMetersPerPixel)) > ZOOM_CHANGE_THRESHOLD
       const heading = wrapLongitudeDegrees(view.headingDegrees - last.headingDegrees)
+
       changed.rotate = Math.abs(heading) > ANGLE_CHANGE_THRESHOLD_DEGREES
       changed.pitch = Math.abs(view.pitchDegrees - last.pitchDegrees) > ANGLE_CHANGE_THRESHOLD_DEGREES
     }
+
     if (last === null) this.lastView = { ...view }
     else Object.assign(last, view)
+
     return changed
   }
 
@@ -204,25 +246,38 @@ const MATRIX_NOISE_RELATIVE = 1e-12
 /**
  * Tells whether a camera moved between calls: its world matrix, field of view or the viewport changed.
  * Near and far planes are left out, since the controls refit them every frame.
+ *
+ * @example
+ * ```ts
+ * import { CameraMotionDetector } from '@earthkit/globe'
+ * import { PerspectiveCamera } from 'three'
+ *
+ * const camera = new PerspectiveCamera()
+ * const detector = new CameraMotionDetector()
+ * console.log(detector.update(camera, 800, 600))
+ * ```
  */
 export class CameraMotionDetector {
   protected readonly lastMatrix = new Float64Array(16)
   protected lastCamera: Camera | null = null
   protected lastFieldOfView = 0
+  protected lastZoom = 1
   protected lastWidthPixels = 0
   protected lastHeightPixels = 0
 
-  /** True when the camera differs from the last call. The first call only records it. */
+  /**
+   * True when the camera differs from the last call. The first call only records it.
+   *
+   * @hot
+   */
   update(camera: Camera, viewportWidthPixels: number, viewportHeightPixels: number): boolean {
     const elements = camera.matrixWorld.elements
-    const fieldOfView = (camera as { getEffectiveFOV?: () => number }).getEffectiveFOV?.() ?? 0
     const first = this.lastCamera !== camera
-    let moved =
-      fieldOfView !== this.lastFieldOfView ||
-      viewportWidthPixels !== this.lastWidthPixels ||
-      viewportHeightPixels !== this.lastHeightPixels
+    let moved = this.readFieldOfView(camera) || viewportWidthPixels !== this.lastWidthPixels || viewportHeightPixels !== this.lastHeightPixels
+
     for (let index = 0; index < 16; index++) {
       const value = elements[index]!
+
       // A few units in the last place is float noise, not motion: a controller can re-derive the same pose
       // every frame with the last bits flipping, which would hold `idle` back forever.
       if (first || Math.abs(value - this.lastMatrix[index]!) > MATRIX_NOISE_RELATIVE * Math.max(1, Math.abs(value))) {
@@ -231,10 +286,28 @@ export class CameraMotionDetector {
         this.lastMatrix[index] = value
       }
     }
+
     this.lastCamera = camera
-    this.lastFieldOfView = fieldOfView
     this.lastWidthPixels = viewportWidthPixels
     this.lastHeightPixels = viewportHeightPixels
+
     return moved && !first
+  }
+
+  /**
+   * Keeps the camera's field of view and zoom, true when either changed. A perspective camera's are read as fields:
+   * a call returning a fraction (`getEffectiveFOV`) boxes it on every frame where the call is not inlined.
+   */
+  protected readFieldOfView(camera: Camera): boolean {
+    const perspective = camera as Camera & { isPerspectiveCamera?: boolean; fov?: number; zoom?: number; getEffectiveFOV?: () => number }
+    const usesFields = perspective.isPerspectiveCamera === true
+    const fieldOfView = usesFields ? perspective.fov! : (perspective.getEffectiveFOV?.() ?? 0)
+    const zoom = usesFields ? perspective.zoom! : 1
+    const changed = fieldOfView !== this.lastFieldOfView || zoom !== this.lastZoom
+
+    this.lastFieldOfView = fieldOfView
+    this.lastZoom = zoom
+
+    return changed
   }
 }

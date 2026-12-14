@@ -8,13 +8,15 @@ The atmosphere generates its lookup textures on the GPU on a first visit: 2 to 3
 `@earthkit/globe` so the engine stays small.
 
 ```sh
-pnpm add -E @earthkit/baked-atmosphere@alpha @earthkit/globe@alpha three@0.187.0
+pnpm add -E @earthkit/baked-atmosphere@beta @earthkit/globe@beta three@0.187.0
 ```
 
 ```tsx
 import { bakedAtmosphereTexturesUrl } from '@earthkit/baked-atmosphere'
 
-<Atmosphere precomputedTextures={bakedAtmosphereTexturesUrl} />
+<RenderPipeline>
+  <Atmosphere initialPrecomputedTextures={bakedAtmosphereTexturesUrl} />
+</RenderPipeline>
 ```
 
 The file is fetched only when the IndexedDB cache does not hold the textures. It serves only the default

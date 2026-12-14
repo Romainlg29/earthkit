@@ -4,6 +4,12 @@ import { geodeticToEarthCentered } from '../../core/geodesy.js'
 import { WEB_MERCATOR_MAX_LATITUDE_RADIANS, WEB_MERCATOR_RADIUS_METERS } from '../../view/webMercator.js'
 import { mercatorRowToLatitude } from '../../view/webMercatorShared.js'
 
+import { fillSeafloor, sampleRaster, type ElevationRaster } from './demRaster.js'
+
+export { holdsFilledSea, sampleRaster, type ElevationRaster } from './demRaster.js'
+
+const scratchEarthCentered = new Float64Array(3)
+
 /** A terrain tile's geometry, ready for a `BufferGeometry`: positions relative to `center` (ECEF metres). */
 export interface TerrainSurface {
   /** ECEF metres, relative to `center`. Skirt vertices come after the grid's. */
@@ -19,10 +25,13 @@ export interface TerrainSurface {
   maximumHeightMeters: number
   /** The true heights, metres, one per vertex, when `floorHeightMeters` lifted some: skirts take their top's. */
   elevations?: Float32Array
+  /** The width in pixels of the raster the surface was sampled from: how many levels deeper than the data its pixels
+   * still add detail. 0 for a surface built from a grid alone. */
+  rasterWidth: number
 }
 
 /** Which edges of a grid get a skirt: a wall hanging below the edge that hides cracks against coarser neighbours. */
-export interface SkirtEdges {
+interface SkirtEdges {
   west: boolean
   south: boolean
   east: boolean
@@ -42,40 +51,107 @@ export interface SurfaceGrid {
   floorHeightMeters?: number | null
 }
 
+/** The working arrays of `buildSurface`, filled by its steps in turn. */
+interface SurfaceBuild {
+  columns: number
+  rows: number
+  gridCount: number
+  vertexCount: number
+  /** ECEF metres, double precision. */
+  ecef: Float64Array
+  uvs: Float32Array
+  elevations: Float32Array | undefined
+  gridNormals: Float64Array
+  normals: Float32Array
+  triangles: number[]
+  /** The first skirt vertex of the edge being walled. */
+  skirtStart: number
+  minimumHeightMeters: number
+  maximumHeightMeters: number
+}
+
+type GridEdge = 'south' | 'east' | 'north' | 'west'
+
 /**
  * Builds a grid surface: one vertex per longitude and latitude, two triangles per cell (counter-clockwise seen from
  * above), skirts on the chosen edges and smooth normals from the neighbouring vertices.
  */
-export function buildSurface({ longitudes, latitudes, heights, skirtLengthMeters, skirtEdges, floorHeightMeters = null }: SurfaceGrid): TerrainSurface {
+export const buildSurface = (grid: SurfaceGrid): TerrainSurface => {
+  const { longitudes, latitudes, skirtLengthMeters, skirtEdges, floorHeightMeters = null } = grid
   const columns = longitudes.length
   const rows = latitudes.length
   const gridCount = columns * rows
   const edges = (['south', 'east', 'north', 'west'] as const).filter(edge => skirtEdges[edge] && skirtLengthMeters > 0)
-  const edgeLength = (edge: 'south' | 'east' | 'north' | 'west') => (edge === 'south' || edge === 'north' ? columns : rows)
+  const edgeLength = (edge: GridEdge) => (edge === 'south' || edge === 'north' ? columns : rows)
   const vertexCount = gridCount + edges.reduce((sum, edge) => sum + edgeLength(edge), 0)
+  const build: SurfaceBuild = {
+    columns,
+    rows,
+    gridCount,
+    vertexCount,
+    ecef: new Float64Array(vertexCount * 3),
+    uvs: new Float32Array(vertexCount * 2),
+    elevations: floorHeightMeters === null ? undefined : new Float32Array(vertexCount),
+    gridNormals: new Float64Array(gridCount * 3),
+    normals: new Float32Array(vertexCount * 3),
+    triangles: [],
+    skirtStart: gridCount,
+    minimumHeightMeters: Infinity,
+    maximumHeightMeters: -Infinity,
+  }
 
-  const ecef = new Float64Array(vertexCount * 3)
-  const uvs = new Float32Array(vertexCount * 2)
-  const elevations = floorHeightMeters === null ? undefined : new Float32Array(vertexCount)
-  let minimumHeightMeters = Infinity
-  let maximumHeightMeters = -Infinity
+  writeGridVertices(build, grid, floorHeightMeters)
+  writeGridUvs(build)
+  writeGridNormals(build, grid)
+  build.normals.set(build.gridNormals)
+  writeGridTriangles(build)
+  writeSkirts(build, grid, edges)
+
+  return finishSurface(build)
+}
+
+/** The grid's positions, texture coordinates and true heights, and the range of the heights as drawn. */
+const writeGridVertices = (build: SurfaceBuild, { longitudes, latitudes, heights }: SurfaceGrid, floorHeightMeters: number | null): void => {
+  const { columns, rows, ecef, elevations } = build
+
   for (let row = 0; row < rows; row++) {
     for (let column = 0; column < columns; column++) {
       const vertex = row * columns + column
       const trueHeight = heights[vertex]!
       const height = floorHeightMeters === null ? trueHeight : Math.max(trueHeight, floorHeightMeters)
+
       if (elevations !== undefined) elevations[vertex] = trueHeight
-      geodeticToEarthCentered(longitudes[column]!, latitudes[row]!, height, ecef, vertex * 3)
-      uvs[vertex * 2] = columns > 1 ? column / (columns - 1) : 0
-      uvs[vertex * 2 + 1] = rows > 1 ? row / (rows - 1) : 0
-      if (height < minimumHeightMeters) minimumHeightMeters = height
-      if (height > maximumHeightMeters) maximumHeightMeters = height
+
+      geodeticToEarthCentered(longitudes[column]!, latitudes[row]!, height, scratchEarthCentered)
+      ecef[vertex * 3] = scratchEarthCentered[0]!
+      ecef[vertex * 3 + 1] = scratchEarthCentered[1]!
+      ecef[vertex * 3 + 2] = scratchEarthCentered[2]!
+      if (height < build.minimumHeightMeters) build.minimumHeightMeters = height
+
+      if (height > build.maximumHeightMeters) build.maximumHeightMeters = height
     }
   }
+}
 
-  // Normals: the cross product of the east and north differences, falling back to the ellipsoid's up where the grid
-  // degenerates (a cap's pole row).
-  const gridNormals = new Float64Array(gridCount * 3)
+/** East and north across the grid, 0 to 1. */
+const writeGridUvs = ({ columns, rows, uvs }: SurfaceBuild): void => {
+  for (let row = 0; row < rows; row++) {
+    for (let column = 0; column < columns; column++) {
+      const vertex = row * columns + column
+
+      uvs[vertex * 2] = columns > 1 ? column / (columns - 1) : 0
+      uvs[vertex * 2 + 1] = rows > 1 ? row / (rows - 1) : 0
+    }
+  }
+}
+
+/**
+ * Normals: the cross product of the east and north differences, falling back to the ellipsoid's up where the grid
+ * degenerates (a cap's pole row).
+ */
+const writeGridNormals = (build: SurfaceBuild, { longitudes, latitudes }: SurfaceGrid): void => {
+  const { columns, rows, ecef, gridNormals } = build
+
   for (let row = 0; row < rows; row++) {
     for (let column = 0; column < columns; column++) {
       const east = (row * columns + Math.min(column + 1, columns - 1)) * 3
@@ -92,201 +168,168 @@ export function buildSurface({ longitudes, latitudes, heights, skirtLengthMeters
       let y = ez * nx - ex * nz
       let z = ex * ny - ey * nx
       let length = Math.hypot(x, y, z)
+
       if (length < 1e-6 * (Math.hypot(ex, ey, ez) * Math.hypot(nx, ny, nz) + 1e-30)) {
         const longitude = longitudes[column]!
         const latitude = latitudes[row]!
+
         x = Math.cos(latitude) * Math.cos(longitude)
         y = Math.cos(latitude) * Math.sin(longitude)
         z = Math.sin(latitude)
         length = 1
       }
+
       const offset = (row * columns + column) * 3
+
       gridNormals[offset] = x / length
       gridNormals[offset + 1] = y / length
       gridNormals[offset + 2] = z / length
     }
   }
+}
 
-  const normals = new Float32Array(vertexCount * 3)
-  normals.set(gridNormals)
-  const triangles: number[] = []
+/** Two triangles per grid cell, counter-clockwise seen from above. */
+const writeGridTriangles = ({ columns, rows, triangles }: SurfaceBuild): void => {
   for (let row = 0; row + 1 < rows; row++) {
     for (let column = 0; column + 1 < columns; column++) {
-      const a = row * columns + column
-      const b = a + 1
-      const c = a + columns
-      const d = c + 1
-      triangles.push(a, b, d, a, d, c)
+      const southWest = row * columns + column
+      const southEast = southWest + 1
+      const northWest = southWest + columns
+      const northEast = northWest + 1
+
+      triangles.push(southWest, southEast, northEast, southWest, northEast, northWest)
     }
   }
+}
 
-  // Skirts: each edge walked so that its direction crossed with up points outwards, then walled down.
-  let next = gridCount
+/** Skirts: each edge walked so that its direction crossed with up points outwards, then walled down. */
+const writeSkirts = (build: SurfaceBuild, grid: SurfaceGrid, edges: readonly GridEdge[]): void => {
   for (const edge of edges) {
-    const top = edgeVertices(edge, columns, rows)
-    for (let k = 0; k < top.length; k++) {
-      const source = top[k]!
-      const skirt = next + k
-      const nx = gridNormals[source * 3]!
-      const ny = gridNormals[source * 3 + 1]!
-      const nz = gridNormals[source * 3 + 2]!
-      // Down along the ellipsoid normal, so the wall hangs straight whatever the slope.
-      const row = Math.floor(source / columns)
-      const column = source % columns
-      const longitude = longitudes[column]!
-      const latitude = latitudes[row]!
-      ecef[skirt * 3] = ecef[source * 3]! - Math.cos(latitude) * Math.cos(longitude) * skirtLengthMeters
-      ecef[skirt * 3 + 1] = ecef[source * 3 + 1]! - Math.cos(latitude) * Math.sin(longitude) * skirtLengthMeters
-      ecef[skirt * 3 + 2] = ecef[source * 3 + 2]! - Math.sin(latitude) * skirtLengthMeters
-      normals[skirt * 3] = nx
-      normals[skirt * 3 + 1] = ny
-      normals[skirt * 3 + 2] = nz
-      if (elevations !== undefined) elevations[skirt] = elevations[source]!
-      uvs[skirt * 2] = uvs[source * 2]!
-      uvs[skirt * 2 + 1] = uvs[source * 2 + 1]!
-      if (k + 1 < top.length) {
-        const t0 = source
-        const t1 = top[k + 1]!
-        const s0 = skirt
-        const s1 = skirt + 1
-        triangles.push(s0, s1, t1, s0, t1, t0)
-      }
-    }
-    next += top.length
-  }
+    const top = edgeVertices(edge, build.columns, build.rows)
 
+    for (let k = 0; k < top.length; k++) writeSkirtVertex(build, grid, top, k)
+
+    build.skirtStart += top.length
+  }
+}
+
+/** The skirt vertex below an edge's `k`th vertex, and the wall's two triangles to the next one. */
+const writeSkirtVertex = (build: SurfaceBuild, { longitudes, latitudes, skirtLengthMeters }: SurfaceGrid, top: number[], k: number): void => {
+  const { columns, ecef, gridNormals, normals, elevations, uvs, triangles } = build
+  const source = top[k]!
+  const skirt = build.skirtStart + k
+  const nx = gridNormals[source * 3]!
+  const ny = gridNormals[source * 3 + 1]!
+  const nz = gridNormals[source * 3 + 2]!
+  // Down along the ellipsoid normal, so the wall hangs straight whatever the slope.
+  const row = Math.floor(source / columns)
+  const column = source % columns
+  const longitude = longitudes[column]!
+  const latitude = latitudes[row]!
+
+  ecef[skirt * 3] = ecef[source * 3]! - Math.cos(latitude) * Math.cos(longitude) * skirtLengthMeters
+  ecef[skirt * 3 + 1] = ecef[source * 3 + 1]! - Math.cos(latitude) * Math.sin(longitude) * skirtLengthMeters
+  ecef[skirt * 3 + 2] = ecef[source * 3 + 2]! - Math.sin(latitude) * skirtLengthMeters
+  normals[skirt * 3] = nx
+  normals[skirt * 3 + 1] = ny
+  normals[skirt * 3 + 2] = nz
+  if (elevations !== undefined) elevations[skirt] = elevations[source]!
+
+  uvs[skirt * 2] = uvs[source * 2]!
+  uvs[skirt * 2 + 1] = uvs[source * 2 + 1]!
+  if (k + 1 < top.length) {
+    const t0 = source
+    const t1 = top[k + 1]!
+    const s0 = skirt
+    const s1 = skirt + 1
+
+    triangles.push(s0, s1, t1, s0, t1, t0)
+  }
+}
+
+/** The surface's positions relative to its origin (the centre of the grid's box), and its indices. */
+const finishSurface = (build: SurfaceBuild): TerrainSurface => {
+  const { vertexCount, ecef, normals, uvs, triangles, elevations, minimumHeightMeters, maximumHeightMeters } = build
+  const center = gridBoxCenter(build)
+  const positions = new Float32Array(vertexCount * 3)
+
+  for (let index = 0; index < vertexCount * 3; index++) positions[index] = ecef[index]! - center[index % 3]!
+
+  const indices = vertexCount > 65535 ? Uint32Array.from(triangles) : Uint16Array.from(triangles)
+
+  return {
+    positions,
+    normals,
+    uvs,
+    indices,
+    center,
+    minimumHeightMeters,
+    maximumHeightMeters,
+    ...(elevations !== undefined ? { elevations } : {}),
+    rasterWidth: 0,
+  }
+}
+
+/** The centre of the box around the grid's vertices (skirts left out), ECEF metres. */
+const gridBoxCenter = ({ gridCount, ecef }: SurfaceBuild): [number, number, number] => {
   let minimumX = Infinity
   let minimumY = Infinity
   let minimumZ = Infinity
   let maximumX = -Infinity
   let maximumY = -Infinity
   let maximumZ = -Infinity
+
   for (let vertex = 0; vertex < gridCount; vertex++) {
     const x = ecef[vertex * 3]!
     const y = ecef[vertex * 3 + 1]!
     const z = ecef[vertex * 3 + 2]!
+
     if (x < minimumX) minimumX = x
+
     if (y < minimumY) minimumY = y
+
     if (z < minimumZ) minimumZ = z
+
     if (x > maximumX) maximumX = x
+
     if (y > maximumY) maximumY = y
+
     if (z > maximumZ) maximumZ = z
   }
-  const center: [number, number, number] = [(minimumX + maximumX) / 2, (minimumY + maximumY) / 2, (minimumZ + maximumZ) / 2]
-  const positions = new Float32Array(vertexCount * 3)
-  for (let index = 0; index < vertexCount * 3; index++) positions[index] = ecef[index]! - center[index % 3]!
-  const indices = vertexCount > 65535 ? Uint32Array.from(triangles) : Uint16Array.from(triangles)
-  return { positions, normals, uvs, indices, center, minimumHeightMeters, maximumHeightMeters, ...(elevations !== undefined ? { elevations } : {}) }
+
+  return [(minimumX + maximumX) / 2, (minimumY + maximumY) / 2, (minimumZ + maximumZ) / 2]
 }
 
 /** The grid vertices along an edge, walked so that the walk direction crossed with up points out of the grid. */
-function edgeVertices(edge: 'south' | 'east' | 'north' | 'west', columns: number, rows: number): number[] {
+const edgeVertices = (edge: GridEdge, columns: number, rows: number): number[] => {
   const vertices: number[] = []
+
   switch (edge) {
     case 'south': // west to east
       for (let column = 0; column < columns; column++) vertices.push(column)
+
       break
     case 'east': // south to north
       for (let row = 0; row < rows; row++) vertices.push(row * columns + columns - 1)
+
       break
     case 'north': // east to west
       for (let column = columns - 1; column >= 0; column--) vertices.push((rows - 1) * columns + column)
+
       break
     case 'west': // north to south
       for (let row = rows - 1; row >= 0; row--) vertices.push(row * columns)
+
       break
   }
+
   return vertices
 }
 
-/** Elevations of a raster tile, metres, one per pixel, rows from the top (north). */
-export interface ElevationRaster {
-  width: number
-  height: number
-  elevations: Float32Array
-}
-
-/**
- * Bilinear elevation at a point of the raster, `u` east and `v` down from the top-left corner, 0 to 1. Pixels are
- * sampled at their centres; points within half a pixel of the edge take the edge pixels' values.
- */
-export function sampleRaster({ width, height, elevations }: ElevationRaster, u: number, v: number): number {
-  const fx = Math.min(Math.max(u * width - 0.5, 0), width - 1)
-  const fy = Math.min(Math.max(v * height - 0.5, 0), height - 1)
-  const x0 = Math.floor(fx)
-  const y0 = Math.floor(fy)
-  const x1 = Math.min(x0 + 1, width - 1)
-  const y1 = Math.min(y0 + 1, height - 1)
-  const tx = fx - x0
-  const ty = fy - y0
-  const top = elevations[y0 * width + x0]! * (1 - tx) + elevations[y0 * width + x1]! * tx
-  const bottom = elevations[y1 * width + x0]! * (1 - tx) + elevations[y1 * width + x1]! * tx
-  return top * (1 - ty) + bottom * ty
-}
-
-/** Heights within this of the floor are the sea filled with sea level, holding no seafloor (Terrarium's 0 exactly). */
-export const FILLED_SEA_TOLERANCE_METERS = 0.01
-
-/** Whether a raster holds the sea filled at the floor anywhere within `subview`: only then is a seafloor worth decoding. */
-export function holdsFilledSea({ width, height, elevations }: ElevationRaster, subview: readonly [number, number, number, number], floorHeightMeters: number): boolean {
-  const [west, top, east, bottom] = subview
-  const x0 = Math.max(0, Math.floor(west * width) - 1)
-  const x1 = Math.min(width - 1, Math.ceil(east * width))
-  const y0 = Math.max(0, Math.floor(top * height) - 1)
-  const y1 = Math.min(height - 1, Math.ceil(bottom * height))
-  for (let y = y0; y <= y1; y++) {
-    for (let x = x0; x <= x1; x++) if (Math.abs(elevations[y * width + x]! - floorHeightMeters) <= FILLED_SEA_TOLERANCE_METERS) return true
-  }
-  return false
-}
-
-/**
- * Gives the grid's filled sea (heights at the floor, `FILLED_SEA_TOLERANCE_METERS`) the seafloor's heights below the
- * floor, sampled from `seafloor` over `subview`: the true heights only, as the ground is drawn at the floor there either
- * way. A vertex next to one above the floor (the coast) keeps the floor, so the coastline stays this tile's;
- * `heightOutside` gives the heights one vertex past the grid's edges (column or row -1 or `size`).
- */
-export function fillSeafloor(
-  heights: Float32Array,
-  size: number,
-  seafloor: ElevationRaster,
-  subview: readonly [number, number, number, number],
-  floorHeightMeters: number,
-  heightOutside: (column: number, row: number) => number = () => floorHeightMeters,
-): void {
-  const [west, top, east, bottom] = subview
-  const segments = size - 1
-  const filled = (height: number) => Math.abs(height - floorHeightMeters) <= FILLED_SEA_TOLERANCE_METERS
-  const coastal = (height: number) => height > floorHeightMeters + FILLED_SEA_TOLERANCE_METERS
-  const source = heights.slice()
-  for (let row = 0; row < size; row++) {
-    for (let column = 0; column < size; column++) {
-      const vertex = row * size + column
-      if (!filled(source[vertex]!)) continue
-      let nearLand = false
-      for (let dy = -1; dy <= 1 && !nearLand; dy++) {
-        const neighbourRow = row + dy
-        for (let dx = -1; dx <= 1; dx++) {
-          const neighbourColumn = column + dx
-          // Past the tile's edge, the neighbour tile's side: both tiles judge an edge vertex alike, so no depth step.
-          const inside = neighbourRow >= 0 && neighbourRow < size && neighbourColumn >= 0 && neighbourColumn < size
-          if (coastal(inside ? source[neighbourRow * size + neighbourColumn]! : heightOutside(neighbourColumn, neighbourRow))) {
-            nearLand = true
-            break
-          }
-        }
-      }
-      if (nearLand) continue
-      // Rows run south to north, as the grid's.
-      const height = sampleRaster(seafloor, west + (east - west) * (column / segments), bottom + (top - bottom) * (row / segments))
-      if (height < floorHeightMeters) heights[vertex] = height
-    }
-  }
-}
-
 /** The bounds of an XYZ tile (Web Mercator, rows from the north), radians. */
-export function webMercatorTileBounds(x: number, y: number, z: number): { west: number; south: number; east: number; north: number } {
+export const webMercatorTileBounds = (x: number, y: number, z: number): { west: number; south: number; east: number; north: number } => {
   const count = 2 ** z
+
   return {
     west: (x / count) * 2 * Math.PI - Math.PI,
     east: ((x + 1) / count) * 2 * Math.PI - Math.PI,
@@ -319,58 +362,86 @@ export interface DemTileRequest {
   seafloorSubview?: readonly [number, number, number, number]
 }
 
+/** Records on a surface the width of the raster it was sampled from. */
+const sampledFrom = (surface: TerrainSurface, raster: ElevationRaster): TerrainSurface => {
+  surface.rasterWidth = raster.width
+
+  return surface
+}
+
 /** A terrain tile from an elevation raster: a grid uniform in Web Mercator, skirts on every edge. */
-export function buildDemTileSurface(
+export const buildDemTileSurface = (
   raster: ElevationRaster,
   { x, y, z, subview, segments, skirtLengthMeters, floorHeightMeters = null, seafloorSubview }: DemTileRequest,
   seafloor: ElevationRaster | null = null,
-): TerrainSurface {
+): TerrainSurface => {
   const count = 2 ** z
   const size = segments + 1
   const longitudes = new Float64Array(size)
   const latitudes = new Float64Array(size)
   const heights = new Float32Array(size * size)
   const [subviewWest, subviewTop, subviewEast, subviewBottom] = subview
+
   for (let index = 0; index < size; index++) {
     longitudes[index] = ((x + index / segments) / count) * 2 * Math.PI - Math.PI
     // Rows run south to north; row 0 is the bottom of the tile.
     latitudes[index] = mercatorRowToLatitude((y + 1 - index / segments) / count)
   }
+
   for (let row = 0; row < size; row++) {
-    const v = subviewBottom + (subviewTop - subviewBottom) * (row / segments)
+    const down = subviewBottom + (subviewTop - subviewBottom) * (row / segments)
+
     for (let column = 0; column < size; column++) {
-      const u = subviewWest + (subviewEast - subviewWest) * (column / segments)
-      heights[row * size + column] = sampleRaster(raster, u, v)
+      const east = subviewWest + (subviewEast - subviewWest) * (column / segments)
+
+      heights[row * size + column] = sampleRaster(raster, east, down)
     }
   }
+
   if (seafloor !== null && seafloorSubview !== undefined && floorHeightMeters !== null) {
-    const outside = (column: number, row: number) =>
+    const heightOutside = (column: number, row: number) =>
       sampleRaster(raster, subviewWest + (subviewEast - subviewWest) * (column / segments), subviewBottom + (subviewTop - subviewBottom) * (row / segments))
-    fillSeafloor(heights, size, seafloor, seafloorSubview, floorHeightMeters, outside)
+
+    fillSeafloor(heights, { size, seafloor, subview: seafloorSubview, floorHeightMeters, heightOutside })
   }
+
   // Neighbours sample their own edge pixels, so a shared edge can differ by about a pixel's step: the skirt reaches
   // at least three times the steepest half-pixel step across this tile's edges.
   const skirt = Math.max(skirtLengthMeters, 3 * edgePixelStepMeters(raster, subview, segments))
-  return buildSurface({ longitudes, latitudes, heights, skirtLengthMeters: skirt, skirtEdges: { west: true, south: true, east: true, north: true }, floorHeightMeters })
+
+  return sampledFrom(
+    buildSurface({
+      longitudes,
+      latitudes,
+      heights,
+      skirtLengthMeters: skirt,
+      skirtEdges: { west: true, south: true, east: true, north: true },
+      floorHeightMeters,
+    }),
+    raster,
+  )
 }
 
 /** The largest height change from a subview's edges to half a pixel inwards (the first pixel centre on), metres. */
-export function edgePixelStepMeters(raster: ElevationRaster, subview: readonly [number, number, number, number], segments: number): number {
+const edgePixelStepMeters = (raster: ElevationRaster, subview: readonly [number, number, number, number], segments: number): number => {
   const [west, top, east, bottom] = subview
   const pixelU = 1 / raster.width
   const pixelV = 1 / raster.height
   let step = 0
+
   for (let index = 0; index <= segments; index++) {
-    const u = west + ((east - west) * index) / segments
-    const v = top + ((bottom - top) * index) / segments
+    const across = west + ((east - west) * index) / segments
+    const down = top + ((bottom - top) * index) / segments
+
     step = Math.max(
       step,
-      Math.abs(sampleRaster(raster, u, top) - sampleRaster(raster, u, top + pixelV)),
-      Math.abs(sampleRaster(raster, u, bottom) - sampleRaster(raster, u, bottom - pixelV)),
-      Math.abs(sampleRaster(raster, west, v) - sampleRaster(raster, west + pixelU, v)),
-      Math.abs(sampleRaster(raster, east, v) - sampleRaster(raster, east - pixelU, v)),
+      Math.abs(sampleRaster(raster, across, top) - sampleRaster(raster, across, top + pixelV)),
+      Math.abs(sampleRaster(raster, across, bottom) - sampleRaster(raster, across, bottom - pixelV)),
+      Math.abs(sampleRaster(raster, west, down) - sampleRaster(raster, west + pixelU, down)),
+      Math.abs(sampleRaster(raster, east, down) - sampleRaster(raster, east - pixelU, down)),
     )
   }
+
   return step
 }
 
@@ -391,31 +462,50 @@ export interface PolarCapRequest {
  * A polar cap from a zoom 0 raster (the whole Web Mercator square): its edge follows the raster's top or bottom row,
  * and it rises or falls evenly to the pole at the mean of that row.
  */
-export function buildPolarCapSurface(raster: ElevationRaster, { north, rings, segments, skirtLengthMeters, floorHeightMeters = null }: PolarCapRequest): TerrainSurface {
+export const buildPolarCapSurface = (
+  raster: ElevationRaster,
+  { north, rings, segments, skirtLengthMeters, floorHeightMeters = null }: PolarCapRequest,
+): TerrainSurface => {
   const columns = segments + 1
   const rows = rings + 1
   const longitudes = new Float64Array(columns)
   const edgeHeights = new Float64Array(columns)
   const edgeV = north ? 0 : 1
   let sum = 0
+
   for (let column = 0; column < columns; column++) {
-    const u = column / segments
-    longitudes[column] = u * 2 * Math.PI - Math.PI
-    edgeHeights[column] = sampleRaster(raster, u, edgeV)
+    const east = column / segments
+
+    longitudes[column] = east * 2 * Math.PI - Math.PI
+    edgeHeights[column] = sampleRaster(raster, east, edgeV)
     if (column < segments) sum += edgeHeights[column]!
   }
+
   const poleHeight = sum / segments
   const latitudes = new Float64Array(rows)
   const heights = new Float32Array(rows * columns)
+
   for (let row = 0; row < rows; row++) {
     // Rows run south to north: the north cap starts at its edge, the south one at the pole.
     const towardsPole = north ? row / rings : 1 - row / rings
     const edgeLatitude = north ? WEB_MERCATOR_MAX_LATITUDE_RADIANS : -WEB_MERCATOR_MAX_LATITUDE_RADIANS
     const poleLatitude = north ? Math.PI / 2 : -Math.PI / 2
+
     latitudes[row] = edgeLatitude + (poleLatitude - edgeLatitude) * towardsPole
     for (let column = 0; column < columns; column++) heights[row * columns + column] = edgeHeights[column]! + (poleHeight - edgeHeights[column]!) * towardsPole
   }
-  return buildSurface({ longitudes, latitudes, heights, skirtLengthMeters, skirtEdges: { west: false, east: false, south: north, north: !north }, floorHeightMeters })
+
+  return sampledFrom(
+    buildSurface({
+      longitudes,
+      latitudes,
+      heights,
+      skirtLengthMeters,
+      skirtEdges: { west: false, east: false, south: north, north: !north },
+      floorHeightMeters,
+    }),
+    raster,
+  )
 }
 
 /**
@@ -423,9 +513,10 @@ export function buildPolarCapSurface(raster: ElevationRaster, { north, rings, se
  * samples), the width taken at the tile's latitude nearest the equator. A tile at zoom `z` matches quantized-mesh
  * level `z − 1`, which is as wide.
  */
-export function demTileGeometricError(x: number, y: number, z: number, segments: number): number {
+export const demTileGeometricError = (x: number, y: number, z: number, segments: number): number => {
   const { south, north } = webMercatorTileBounds(x, y, z)
   const nearestEquator = south <= 0 && north >= 0 ? 0 : Math.min(Math.abs(south), Math.abs(north))
   const widthMeters = ((2 * Math.PI * WEB_MERCATOR_RADIUS_METERS) / 2 ** z) * Math.cos(nearestEquator)
+
   return (widthMeters * 0.25) / (segments + 1)
 }

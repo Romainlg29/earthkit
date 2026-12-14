@@ -1,4 +1,5 @@
 import type { Earth as EarthImpl } from '@earthkit/globe'
+import type { StyleSpecification } from '@earthkit/globe/vector'
 import { Imagery, MapStyleSource } from '@earthkit/globe/react'
 import { useMemo, useState } from 'react'
 
@@ -9,10 +10,10 @@ import { FIXTURE_PEAK, flyToPlace, placesFor, type Place } from './places'
 
 const CITIES = placesFor(
   [
-    { name: 'New York', view: { longitudeDegrees: -74.0115, latitudeDegrees: 40.7075, heightMeters: 10, distanceMeters: 2400, headingDegrees: 25, pitchDegrees: -28 } },
-    { name: 'Hong Kong', view: { longitudeDegrees: 114.1615, latitudeDegrees: 22.2835, heightMeters: 20, distanceMeters: 3200, headingDegrees: 165, pitchDegrees: -22 } },
-    { name: 'Tokyo', view: { longitudeDegrees: 139.6935, latitudeDegrees: 35.6905, heightMeters: 40, distanceMeters: 2600, headingDegrees: -35, pitchDegrees: -32 } },
-    { name: 'Chicago', view: { longitudeDegrees: -87.627, latitudeDegrees: 41.8815, heightMeters: 180, distanceMeters: 2600, headingDegrees: -70, pitchDegrees: -28 } },
+    { name: 'New York', view: { center: [-74.0115, 40.7075, 10], distanceMeters: 2400, headingDegrees: 25, pitchDegrees: -28 } },
+    { name: 'Hong Kong', view: { center: [114.1615, 22.2835, 20], distanceMeters: 3200, headingDegrees: 165, pitchDegrees: -22 } },
+    { name: 'Tokyo', view: { center: [139.6935, 35.6905, 40], distanceMeters: 2600, headingDegrees: -35, pitchDegrees: -32 } },
+    { name: 'Chicago', view: { center: [-87.627, 41.8815, 180], distanceMeters: 2600, headingDegrees: -70, pitchDegrees: -28 } },
   ],
   [FIXTURE_PEAK],
 )
@@ -21,8 +22,9 @@ const CITIES = placesFor(
  * A light map with buildings standing in 3D (`fill-extrusion`), tinted from warm stone to blue glass with their
  * height. Built from the OpenMapTiles `building` layer: `render_height` and `render_min_height`.
  */
-function cityStyle(): object {
+const cityStyle = (): StyleSpecification => {
   const { source, water, roads, majorRoadClasses, buildings, buildingHeight, buildingBase } = vectorSchema
+
   return {
     version: 8,
     sources: { map: source },
@@ -58,10 +60,11 @@ function cityStyle(): object {
 }
 
 /** `?example=city`: 3D buildings in four skylines, flown between with `earth.camera.flyTo`. */
-export function CityExample() {
+export const CityExample = () => {
   const [earth, setEarth] = useState<EarthImpl | null>(null)
   const [city, setCity] = useState<Place>(CITIES[0]!)
   const style = useMemo(cityStyle, [])
+
   return (
     <ExampleShell
       title="3D buildings"
@@ -76,6 +79,7 @@ export function CityExample() {
             options={CITIES.map(place => ({ value: place.name, label: place.name }))}
             onValueChange={name => {
               const place = CITIES.find(candidate => candidate.name === name)!
+
               setCity(place)
               flyToPlace(earth, place)
             }}

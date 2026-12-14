@@ -1,10 +1,10 @@
 # @earthkit/weather
 
-[![npm](https://img.shields.io/npm/v/@earthkit/weather/alpha?label=npm&color=cb3837)](https://www.npmjs.com/package/@earthkit/weather)
-![status: alpha](https://img.shields.io/badge/status-alpha-orange)
+[![npm](https://img.shields.io/npm/v/@earthkit/weather/beta?label=npm&color=cb3837)](https://www.npmjs.com/package/@earthkit/weather)
+![status: beta](https://img.shields.io/badge/status-beta-yellow)
 [![docs](https://img.shields.io/badge/docs-earthkit-blue)](https://romainlg29.github.io/earthkit/)
 
-> **Alpha:** APIs, defaults and behaviour may change between `0.1.0-alpha.*` releases without a deprecation period.
+> **Beta:** APIs, defaults and behaviour may still change between `0.1.0-beta.*` releases without a deprecation period.
 > Pin an exact version and read the [release notes](https://github.com/Romainlg29/earthkit/releases) before upgrading. [Docs](https://romainlg29.github.io/earthkit/) · [Playground](https://romainlg29.github.io/earthkit/playground/) ·
 > [Report an issue](https://github.com/Romainlg29/earthkit/issues)
 
@@ -23,28 +23,39 @@ turned into the settings of each part so that they agree:
 The weather itself installs nothing: a thin layer over the other packages' public settings.
 
 ```sh
-pnpm add -E @earthkit/weather@alpha @earthkit/clouds@alpha @earthkit/water@alpha @earthkit/globe@alpha three@0.187.0
+pnpm add -E @earthkit/weather@beta @earthkit/clouds@beta @earthkit/water@beta @earthkit/globe@beta three@0.187.0
 ```
 
 ```tsx no-check
 import { Precipitation } from '@earthkit/weather/effects/react'
-import { useWeather } from '@earthkit/weather/react'
+import { WeatherClouds, WeatherProvider, WeatherWater } from '@earthkit/weather/react'
 
 function Scene() {
-  const weather = useWeather({ preset: 'storm' })
   return (
-    <Earth>
-      <Atmosphere key={weather.atmosphereKey} parameters={weather.atmosphereParameters} heightFog={weather.heightFog} />
-      <Clouds {...weather.clouds} />
-      <Water preset="open-ocean" {...weather.water} />
-      <Precipitation {...weather.precipitation} />
-    </Earth>
+    <EarthProvider>
+      <Canvas>
+        <Earth>
+          <WeatherProvider preset="storm">
+            <RenderPipeline>
+              <Atmosphere />
+              <Precipitation />
+            </RenderPipeline>
+            <Clouds>
+              <CloudShadows />
+              <WeatherClouds />
+            </Clouds>
+            <Water preset="open-ocean">
+              <WeatherWater />
+            </Water>
+          </WeatherProvider>
+        </Earth>
+      </Canvas>
+    </EarthProvider>
   )
 }
 ```
 
-Cloud cover, wind, fog and rain or snow change live (`@earthkit/postprocessing` is needed only for the rain and snow). The haze is compiled into the atmosphere: a new visibility or aerosol remounts
-`<Atmosphere>` through its key and generates its lookup textures again.
+Cloud cover, wind, fog and rain or snow change live (`@earthkit/postprocessing` is needed only for the rain and snow). A new visibility or aerosol applies live through `<WeatherProvider>`: the atmosphere loads its lookup textures aside, swaps them in and compiles no shader.
 
 Vanilla three.js: `const weather = new Weather({ preset: 'overcast' })`, `new Atmosphere({ parameters:
 weather.createAtmosphereParameters() })`, then `weather.driveClouds(clouds)`, `weather.driveWater(water)`,

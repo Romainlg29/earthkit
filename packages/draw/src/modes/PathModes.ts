@@ -1,6 +1,6 @@
 import type { LineString, MultiPolygon, Polygon } from 'geojson'
 
-import { closeRing } from '../geometry.js'
+import { closeRing } from '../geometry/positions.js'
 import { prismMesh, wallMesh } from '../mesh.js'
 import type { OverlayContent } from '../render/LiveOverlay.js'
 import type { DrawFeature, DrawPointerEvent, LongitudeLatitude } from '../types.js'
@@ -21,7 +21,21 @@ export interface PlacementModeOptions {
   heightMeters?: number
 }
 
-/** Places a point at each tap. */
+/** What the point and path modes do on entering: the crosshair, and double taps that place rather than zoom. */
+const enterPlacement = (context: DrawModeContext): void => {
+  context.setCursor('crosshair')
+  context.holdDoubleClickZoom()
+}
+
+/**
+ * Places a point at each tap.
+ *
+ * @example
+ * ```ts
+ * import { Draw, StaticMode, PointMode } from '@earthkit/draw'
+ * const draw = new Draw({ modes: [new StaticMode(), new PointMode({ properties: { kind: 'pin' } })] })
+ * ```
+ */
 export class PointMode extends DrawMode {
   readonly name: string = 'point'
   protected readonly properties: Record<string, unknown>
@@ -33,15 +47,18 @@ export class PointMode extends DrawMode {
 
   override enter(context: DrawModeContext): void {
     super.enter(context)
-    context.setCursor('crosshair')
-    context.holdDoubleClickZoom()
+    enterPlacement(context)
   }
 
   override click(event: DrawPointerEvent): void {
     const context = this.context
     const ground = event.geographic
+
     if (context === null || ground === null) return
-    context.create([{ type: 'Feature', id: context.createId(), properties: { ...this.properties }, geometry: { type: 'Point', coordinates: this.rememberGround(ground) } }])
+
+    context.create([
+      { type: 'Feature', id: context.createId(), properties: { ...this.properties }, geometry: { type: 'Point', coordinates: this.rememberGround(ground) } },
+    ])
   }
 }
 
@@ -49,6 +66,23 @@ export class PointMode extends DrawMode {
  * Shared by the line string and polygon modes: a tap places a vertex, the mouse shows the next segment, a tap on the
  * last vertex (or a double click, or `finish()`, or Enter) completes the feature, Escape drops it, Backspace and `undo()`
  * remove the last vertex. The mode stays active, ready for the next feature.
+ *
+ * @example
+ * ```ts
+ * import { PathMode, type LongitudeLatitude } from '@earthkit/draw'
+ * import { type LineString, type MultiPolygon } from 'geojson'
+ * import { wallMesh } from '@earthkit/draw/geometry'
+ * class RouteMode extends PathMode {
+ *   readonly name = 'route'
+ *   protected readonly minimumVertices = 2
+ *   protected toGeometry(vertices: LongitudeLatitude[]): LineString {
+ *     return { type: 'LineString', coordinates: vertices }
+ *   }
+ *   protected toMesh(vertices: LongitudeLatitude[], baseHeightsMeters: number[], heightMeters: number): MultiPolygon {
+ *     return wallMesh(vertices, position => baseHeightsMeters[vertices.indexOf(position as LongitudeLatitude)] ?? 0, heightMeters)
+ *   }
+ * }
+ * ```
  */
 export abstract class PathMode extends DrawMode {
   protected readonly properties: Record<string, unknown>
@@ -69,8 +103,7 @@ export abstract class PathMode extends DrawMode {
 
   override enter(context: DrawModeContext): void {
     super.enter(context)
-    context.setCursor('crosshair')
-    context.holdDoubleClickZoom()
+    enterPlacement(context)
   }
 
   /** The properties of a finished feature: a copy of the mode's. */
@@ -90,8 +123,11 @@ export abstract class PathMode extends DrawMode {
   /** True when a tap at `event` lands on the vertex at `index`. */
   protected hits(event: DrawPointerEvent, index: number): boolean {
     const vertex = this.vertices[index]
+
     if (vertex === undefined || this.context === null) return false
+
     const screen = this.context.project(vertex)
+
     return screen !== null && Math.hypot(screen.x - event.screen.xPixels, screen.y - event.screen.yPixels) <= hitTolerancePixels(event.pointerType)
   }
 
@@ -102,17 +138,24 @@ export abstract class PathMode extends DrawMode {
 
   override click(event: DrawPointerEvent): void {
     const context = this.context
+
     if (context === null) return
+
     if (this.completes(event)) {
       this.finish()
+
       return
     }
+
     // A tap on the last vertex of a feature too short to finish places nothing (a double tap's second tap).
     if (this.vertices.length > 0 && this.hits(event, this.vertices.length - 1)) return
+
     const ground = event.geographic
+
     if (ground === null) return
+
     this.vertices.push(this.rememberGround(ground))
-    this.vertexHeights.push(ground.heightMeters)
+    this.vertexHeights.push(ground[2])
     context.changed()
   }
 
@@ -123,8 +166,11 @@ export abstract class PathMode extends DrawMode {
 
   override hover(event: DrawPointerEvent): void {
     const ground = event.geographic
+
     if (ground === null && this.hoverPosition === null) return
+
     const next = this.rememberGround(ground)
+
     this.hoverPosition = next
     if (this.vertices.length > 0) this.context?.changed()
   }
@@ -132,31 +178,45 @@ export abstract class PathMode extends DrawMode {
   override keyDown(event: KeyboardEvent): boolean {
     if (event.key === 'Escape' && this.vertices.length > 0) {
       this.cancel()
+
       return true
     }
+
     if (event.key === 'Enter' && this.vertices.length >= this.minimumVertices) {
       this.finish()
+
       return true
     }
+
     if (event.key === 'Backspace' && this.vertices.length > 0) {
       this.undo()
+
       return true
     }
+
     return false
   }
 
   override finish(): void {
     const context = this.context
+
     if (context === null || this.vertices.length < this.minimumVertices) return
+
     const height = this.heightMeters
     let geometry: LineString | Polygon | MultiPolygon
+
     if (height !== undefined && height > 0) {
       // The terrain under each vertex sampled now (finer tiles may have loaded since its tap), else the height remembered
       // for it (its tap's), else the tap's height kept with the vertex.
-      const bases = this.vertices.map(([longitude, latitude], index) => context.heights.heightAt(longitude, latitude, this.vertexHeights[index] ?? 0, { immediate: true }))
+      const bases = this.vertices.map(([longitude, latitude], index) =>
+        context.heights.heightAt(longitude, latitude, this.vertexHeights[index] ?? 0, { immediate: true }),
+      )
+
       geometry = this.toMesh([...this.vertices], bases, height)
     } else geometry = this.toGeometry([...this.vertices])
+
     const feature: DrawFeature = { type: 'Feature', id: context.createId(), properties: this.featureProperties(), geometry }
+
     this.vertices.length = 0
     this.vertexHeights.length = 0
     context.create([feature])
@@ -165,6 +225,7 @@ export abstract class PathMode extends DrawMode {
 
   override cancel(): void {
     if (this.vertices.length === 0) return
+
     this.vertices.length = 0
     this.vertexHeights.length = 0
     this.context?.changed()
@@ -177,18 +238,23 @@ export abstract class PathMode extends DrawMode {
 
   override status(): DrawModeStatus {
     if (this.vertices.length === 0) return IDLE_STATUS
+
     return { drawing: true, vertexCount: this.vertices.length, canFinish: this.vertices.length >= this.minimumVertices, canUndo: true }
   }
 
   override overlay(content: OverlayContent): void {
     const context = this.context
+
     if (context === null || this.vertices.length === 0) return
+
     const withHover = this.hoverPosition === null ? this.vertices : [...this.vertices, this.hoverPosition]
     const feature: DrawFeature = { type: 'Feature', id: IN_PROGRESS_ID, properties: { ...this.properties }, geometry: this.inProgressGeometry(withHover) }
     const style = context.style(feature, { selected: false, drawing: true })
+
     content.features.push({ feature, style })
     this.vertices.forEach((position, index) => {
       const closing = this.closesOnVertex(index)
+
       content.handles.push({
         position,
         radiusPixels: closing ? style.vertexRadiusPixels + 2 : style.vertexRadiusPixels,
@@ -217,6 +283,12 @@ export abstract class PathMode extends DrawMode {
 /**
  * Draws line strings: a tap per vertex, then a tap on the last vertex (or Enter, a double click, `finish()`). With
  * `heightMeters`, wall meshes.
+ *
+ * @example
+ * ```ts
+ * import { Draw, StaticMode, LineStringMode } from '@earthkit/draw'
+ * const draw = new Draw({ modes: [new StaticMode(), new LineStringMode({ heightMeters: 3 })] }) // walls 3 m tall
+ * ```
  */
 export class LineStringMode extends PathMode {
   readonly name: string = 'linestring'
@@ -238,6 +310,12 @@ export class LineStringMode extends PathMode {
 /**
  * Draws polygons: a tap per vertex, then a tap on the first or last vertex (or Enter, a double click, `finish()`)
  * closes the ring. The fill shows from the third vertex. With `heightMeters`, prism meshes.
+ *
+ * @example
+ * ```ts
+ * import { Draw, StaticMode, PolygonMode } from '@earthkit/draw'
+ * const draw = new Draw({ modes: [new StaticMode(), new PolygonMode({ heightMeters: 10 })] }) // prisms 10 m tall
+ * ```
  */
 export class PolygonMode extends PathMode {
   readonly name: string = 'polygon'

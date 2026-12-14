@@ -21,7 +21,7 @@ requires:
 
 # Flat map (2D)
 
-`<Earth view="2d">` shows the same terrain and imagery as a flat Web Mercator map, the projection XYZ raster
+`<EarthProvider view="2d">` shows the same terrain and imagery as a flat Web Mercator map, the projection XYZ raster
 servers use. On the flat map:
 
 - The world repeats east and west.
@@ -42,7 +42,7 @@ transition: the view switches at once, unless `earth.setView(mode, { essential: 
 ## Setup
 
 ```tsx
-import { Earth, EarthControls } from '@earthkit/globe/react'
+import { Earth, EarthProvider, EarthControls } from '@earthkit/globe/react'
 ```
 
 The view lives on the vanilla `Earth` (`earth.setView`, `earth.view`), so it works the same without React.
@@ -53,19 +53,21 @@ The view lives on the vanilla `Earth` (`earth.setView`, `earth.view`), so it wor
 
 ```tsx
 import { Canvas } from '@react-three/fiber'
-import { Earth, EarthControls } from '@earthkit/globe/react'
+import { Earth, EarthProvider, EarthControls } from '@earthkit/globe/react'
 import { useState } from 'react'
 
 export function Map() {
   const [view, setView] = useState<'2d' | '3d'>('3d')
   return (
     <>
-      <Canvas>
-        <Earth view={view} viewTransitionSeconds={2.4}>
-          {/* <Terrain>, <Imagery>, <Atmosphere> */}
-          <EarthControls />
-        </Earth>
-      </Canvas>
+      <EarthProvider view={view} viewTransitionSeconds={2.4}>
+        <Canvas>
+          <Earth>
+            {/* <Terrain>, <Imagery>, <Atmosphere> */}
+            <EarthControls />
+          </Earth>
+        </Canvas>
+      </EarthProvider>
       <button onClick={() => setView(view === '3d' ? '2d' : '3d')}>{view === '3d' ? '2D' : '3D'}</button>
     </>
   )

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { WATER_PRESETS } from '../src/presets.js'
-import { resolveState } from '../src/Water.js'
+import { resolveState } from '../src/waterState.js'
 import { choppinessForWind, WAVE_CHOPPINESS } from '../src/waves/foam.js'
 
 describe('a storm', () => {

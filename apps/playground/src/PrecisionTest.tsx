@@ -2,14 +2,15 @@
 // At ECEF magnitudes (about 6.4e6 m), a 32-bit float only resolves about 0.5 m, so without
 // camera-relative 64-bit matrices the cubes collapse onto each other or jitter.
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { setCameraView, toCartesian } from '@earthkit/globe'
+import { setCameraView, toCartesian, type ElevatedTuple } from '@earthkit/globe'
 import { useLayoutEffect, useMemo, useRef } from 'react'
-import { Color, Mesh, Vector3 } from 'three'
+import type { Mesh } from 'three'
+import { Color, Vector3 } from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
 
 const params = new URLSearchParams(location.search)
 const highPrecision = params.get('highPrecision') !== '0'
-const point = { longitudeDegrees: 138.7274, latitudeDegrees: 35.3606, heightMeters: 3776 }
+const point: ElevatedTuple = [138.7274, 35.3606, 3776]
 const SEPARATION_METERS = 0.01
 
 declare global {
@@ -25,7 +26,7 @@ declare global {
   }
 }
 
-function Scene() {
+const Scene = () => {
   const renderer = useThree(state => state.renderer) as unknown as WebGPURenderer
   const camera = useThree(state => state.camera)
   const scene = useThree(state => state.scene)
@@ -35,13 +36,14 @@ function Scene() {
   const frames = useRef(0)
 
   // Cubes sit either side of the summit along the camera's right axis, so they appear side by side.
-  const { a, b, right } = useMemo(() => {
-    setCameraView(camera, { ...point, distanceMeters: 0.05, headingDegrees: 0, pitchDegrees: -1 })
+  const { redPosition, bluePosition, right } = useMemo(() => {
+    setCameraView(camera, { center: point, distanceMeters: 0.05, headingDegrees: 0, pitchDegrees: -1 })
     const right = new Vector3(1, 0, 0).applyQuaternion(camera.quaternion)
     const summit = toCartesian(point)
+
     return {
-      a: summit.clone().addScaledVector(right, -SEPARATION_METERS / 2),
-      b: summit.clone().addScaledVector(right, SEPARATION_METERS / 2),
+      redPosition: summit.clone().addScaledVector(right, -SEPARATION_METERS / 2),
+      bluePosition: summit.clone().addScaledVector(right, SEPARATION_METERS / 2),
       right,
     }
   }, [camera])
@@ -49,17 +51,19 @@ function Scene() {
   useLayoutEffect(() => {
     renderer.highPrecision = highPrecision
     scene.background = new Color(0)
-    red.current?.position.copy(a)
-    blue.current?.position.copy(b)
+    red.current?.position.copy(redPosition)
+    blue.current?.position.copy(bluePosition)
     window.precision = {
       highPrecision,
       expected: () => {
         camera.updateMatrixWorld()
-        const project = (v: Vector3): [number, number] => {
-          const ndc = v.clone().project(camera)
+        const project = (vector: Vector3): [number, number] => {
+          const ndc = vector.clone().project(camera)
+
           return [((ndc.x + 1) / 2) * size.width, ((1 - ndc.y) / 2) * size.height]
         }
-        return { red: project(a), blue: project(b) }
+
+        return { red: project(redPosition), blue: project(bluePosition) }
       },
       nudge: meters => {
         camera.position.addScaledVector(right, meters)
@@ -67,7 +71,7 @@ function Scene() {
       },
       frames: 0,
     }
-  }, [renderer, scene, camera, a, b, right, size])
+  }, [renderer, scene, camera, redPosition, bluePosition, right, size])
 
   useFrame(() => {
     frames.current++
@@ -88,7 +92,7 @@ function Scene() {
   )
 }
 
-export function PrecisionTest() {
+export const PrecisionTest = () => {
   return (
     <Canvas renderer camera={{ fov: 50, near: 0.001, far: 10 }} dpr={1}>
       <Scene />

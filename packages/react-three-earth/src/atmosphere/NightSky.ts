@@ -1,5 +1,30 @@
 import { Matrix3, RepeatWrapping, Vector3, type Texture } from 'three'
-import { abs, asin, atan, clamp, exp, float, floor, Fn, fract, If, log, max, min, mix, pow, select, sign, smoothstep, sqrt, tan, texture, uniform, vec2, vec3 } from 'three/tsl'
+import {
+  abs,
+  asin,
+  atan,
+  clamp,
+  exp,
+  float,
+  floor,
+  Fn,
+  fract,
+  If,
+  log,
+  max,
+  min,
+  mix,
+  pow,
+  select,
+  sign,
+  smoothstep,
+  sqrt,
+  tan,
+  texture,
+  uniform,
+  vec2,
+  vec3,
+} from 'three/tsl'
 import type { Node, UniformNode } from 'three/webgpu'
 
 import { getGreenwichMeanSiderealTime, getMoonPositionECEF, MOON_RADIUS_KILOMETERS } from './ephemeris.js'
@@ -58,7 +83,8 @@ const SQUARE_ARCSECONDS_PER_STERADIAN = (180 / Math.PI) ** 2 * 3600 ** 2
  * The airglow's zenith radiance as a share of the sun's irradiance above the atmosphere (per steradian), drawn with the
  * stars' dark-adapted gain so the two keep their real ratio.
  */
-const AIRGLOW_ZENITH_SHARE = 10 ** (-0.4 * (AIRGLOW_ZENITH_MAGNITUDE_PER_SQUARE_ARCSECOND - SUN_MAGNITUDE)) * SQUARE_ARCSECONDS_PER_STERADIAN * STAR_DARK_ADAPTATION_GAIN
+const AIRGLOW_ZENITH_SHARE =
+  10 ** (-0.4 * (AIRGLOW_ZENITH_MAGNITUDE_PER_SQUARE_ARCSECOND - SUN_MAGNITUDE)) * SQUARE_ARCSECONDS_PER_STERADIAN * STAR_DARK_ADAPTATION_GAIN
 /** The extinction in V of one air mass at a dark site, magnitudes (Krisciunas & Schaefer 1991). */
 const AIRGLOW_EXTINCTION_MAGNITUDES_PER_AIR_MASS = 0.172
 /** Minus the sine of the sun's elevation (12° below the horizon) under which the airglow shows fully. */
@@ -76,6 +102,17 @@ const AIRGLOW_COLOR = [0.8 / 0.9358, 1 / 0.9358, 0.7 / 0.9358] as const
 const STARS_FULLY_VISIBLE_BELOW = 3e-4
 const STARS_HIDDEN_ABOVE = 6e-3
 
+/**
+ * What `NightSky` draws behind the atmosphere at night.
+ *
+ * @example
+ * ```ts
+ * import { NightSky, type NightSkyOptions } from '@earthkit/globe/atmosphere'
+ *
+ * const options: NightSkyOptions = { starIntensity: 1.5, airglowIntensity: 0.5, moonlightIntensity: 1 }
+ * const nightSky = new NightSky(options)
+ * ```
+ */
 export interface NightSkyOptions {
   /**
    * Brightness of the stars: 1 draws them as a dark-adapted eye sees them, 0 hides them. Default: 1. Changeable at run
@@ -108,12 +145,51 @@ export interface NightSkyOptions {
  * The Moon's light at the Earth as a share of the sun's (both at the top of the atmosphere), from its phase angle (between
  * the sun and the observer, seen from the Moon) and its distance: the Lommel-Seeliger law integrated over the disk, so 1 at
  * full moon and 0 at new moon. The real Moon is a little brighter near full (the opposition surge) and darker at quarters.
+ *
+ * @example
+ * ```ts
+ * import { getMoonlightShare } from '@earthkit/globe/atmosphere'
+ *
+ * const fullMoon = getMoonlightShare(0, 384_400) // the Moon's brightest, by its phase
+ * const quarter = getMoonlightShare(Math.PI / 2, 384_400)
+ * ```
  */
-export function getMoonlightShare(phaseAngleRadians: number, moonDistanceKilometers: number): number {
+export const getMoonlightShare = (phaseAngleRadians: number, moonDistanceKilometers: number): number => {
   const half = Math.min(Math.max(phaseAngleRadians, 0), Math.PI) / 2
   // 1 - sin(α/2) tan(α/2) ln(cot(α/4)): its limits are 1 at α = 0 and 0 at α = π.
   const phase = half < 1e-6 ? 1 : half > Math.PI / 2 - 1e-6 ? 0 : 1 - Math.sin(half) * Math.tan(half) * Math.log(1 / Math.tan(half / 2))
+
   return MOON_GEOMETRIC_ALBEDO * (MOON_RADIUS_KILOMETERS / moonDistanceKilometers) ** 2 * Math.max(phase, 0)
+}
+
+/** The view ray `NightSky.getMoonRadiance` shades, ECEF. */
+export interface MoonRay {
+  /** The camera's ECEF position in kilometres. */
+  cameraPositionKilometers: Node<'vec3'>
+  /** Unit view direction, ECEF axes. */
+  worldDirection: Node<'vec3'>
+  /** Unit vector towards the sun, ECEF. */
+  sunDirection: Node<'vec3'>
+  /** The sun's irradiance above the atmosphere, in scaled luminance units. */
+  sunIrradiance: Node<'vec3'>
+  /** The angle a pixel covers, for a one-pixel soft edge. */
+  pixelAngleRadians: Node<'float'>
+}
+
+/** The view ray `NightSky.getAirglowRadiance` shades, in the model's frame (`toAtmosphereFrame`). */
+export interface AirglowRay {
+  /** The camera, in the model's frame, in kilometres. */
+  position: Node<'vec3'>
+  /** Unit view direction, in the model's frame. */
+  direction: Node<'vec3'>
+  /** The planet's radius in the model. */
+  bottomRadiusKilometers: number
+  /** The sun's irradiance above the atmosphere, in scaled luminance units. */
+  sunIrradiance: Node<'vec3'>
+  /** Unit vector towards the sun, in the model's frame. */
+  sunDirection: Node<'vec3'>
+  /** The air's transmittance along the ray, to the top of the atmosphere. */
+  transmittance: Node<'vec3'>
 }
 
 /**
@@ -124,8 +200,18 @@ export function getMoonlightShare(phaseAngleRadians: number, moonDistanceKilomet
  * @param position The camera, kilometres from the planet's centre.
  * @param direction Unit view direction.
  * @param bottomRadiusKilometers The planet's radius.
+ *
+ * @example
+ * ```ts
+ * import { getAirglowPathKilometers } from '@earthkit/globe/atmosphere'
+ *
+ * import { Vector3 } from 'three'
+ *
+ * const camera = new Vector3(0, 0, 6371) // on the ground at the pole
+ * const lookingUp = getAirglowPathKilometers(camera, new Vector3(0, 0, 1), 6371) // 10 km straight up
+ * ```
  */
-export function getAirglowPathKilometers(position: Vector3, direction: Vector3, bottomRadiusKilometers: number): number {
+export const getAirglowPathKilometers = (position: Vector3, direction: Vector3, bottomRadiusKilometers: number): number => {
   const along = position.dot(direction)
   const squaredRadius = position.lengthSq()
   const closestSquaredDistance = squaredRadius - along * along
@@ -139,6 +225,7 @@ export function getAirglowPathKilometers(position: Vector3, direction: Vector3, 
   const outer = bottom + AIRGLOW_ALTITUDE_KILOMETERS + AIRGLOW_THICKNESS_KILOMETERS / 2
   const inOuter = Math.max(Math.min(exit(outer), end) - entry(outer), 0)
   const inInner = Math.max(Math.min(exit(inner), end) - Math.min(entry(inner), end), 0)
+
   return Math.max(inOuter - inInner, 0)
 }
 
@@ -152,6 +239,16 @@ const observerScratch = /*#__PURE__*/ new Vector3()
  * their physical light, as a dark-adapted eye sees them, and fade out as the sky behind them brightens.
  *
  * Call `update` with the date (Atmosphere.update does).
+ *
+ * @example
+ * ```ts
+ * import { NightSky } from '@earthkit/globe/atmosphere'
+ *
+ * const nightSky = new NightSky({ starIntensity: 1, moonlightIntensity: 0.5 })
+ * // The Moon's direction (and its phase) for a date; the atmosphere calls this every frame.
+ * nightSky.update(new Date())
+ * const moonDirection = nightSky.moonDirection.value
+ * ```
  */
 export class NightSky {
   /** The Moon's position relative to the Earth's centre, ECEF, in kilometres. */
@@ -187,29 +284,41 @@ export class NightSky {
       starMap.wrapS = RepeatWrapping
       starMap.needsUpdate = true
     }
+
     this.starMapScale = uniform(0).onRenderUpdate(() => {
       const image = this.starMap?.image as { width?: number; height?: number } | null | undefined
-      if (!image?.width || !image.height) return 0
-      const texelSolidAngle = (2 * Math.PI * Math.PI) / (image.width * image.height)
-      return (Math.pow(10, 0.4 * SUN_MAGNITUDE) * STAR_DARK_ADAPTATION_GAIN) / texelSolidAngle
+
+      const width = image?.width ?? 0
+      const height = image?.height ?? 0
+
+      if (!(width > 0 && height > 0)) return 0
+
+      const texelSolidAngle = (2 * Math.PI * Math.PI) / (width * height)
+
+      return (10 ** (0.4 * SUN_MAGNITUDE) * STAR_DARK_ADAPTATION_GAIN) / texelSolidAngle
     })
   }
 
   /**
    * Places the Moon and turns the stars for a date, with the sun's direction (ECEF) for the Moon's phase. Cheap.
+   *
+   * @hot
    */
   update(date: Date, sunDirection?: Vector3): void {
     const moon = getMoonPositionECEF(date, this.moonPosition.value)
     const distance = moon.length()
+
     this.moonDirection.value.copy(moon).divideScalar(distance)
     if (sunDirection !== undefined) {
       // The phase angle, seen from the Moon: between the sun (as far as parallel rays) and the Earth's centre.
       toSunScratch.copy(sunDirection)
       this.moonlightShare = getMoonlightShare(Math.acos(Math.min(Math.max(-toSunScratch.dot(this.moonDirection.value), -1), 1)), distance)
     }
+
     const angle = getGreenwichMeanSiderealTime(date)
     const cosine = Math.cos(angle)
     const sine = Math.sin(angle)
+
     // The inverse of rotateECIToECEF: a rotation by +GMST about the pole.
     this.celestialRotation.value.set(cosine, -sine, 0, sine, cosine, 0, 0, 0, 1)
   }
@@ -218,6 +327,7 @@ export class NightSky {
   get drawnMoonlightShare(): number {
     const share = this.moonlightShare * this.moonlightAdaptation * Math.max(this.moonlightIntensity.value, 0)
     const fade = Math.min(Math.max((share - MOONLIGHT_MINIMUM_SHARE) / (3 * MOONLIGHT_MINIMUM_SHARE), 0), 1)
+
     return share * fade * fade * (3 - 2 * fade)
   }
 
@@ -227,6 +337,7 @@ export class NightSky {
    *
    * @param observerPositionMeters ECEF position of the observer (the camera).
    * @param sunDirection Unit vector towards the sun, ECEF.
+   * @hot
    */
   updateAdaptation(observerPositionMeters: Vector3, sunDirection: Vector3): void {
     const length = observerPositionMeters.length()
@@ -234,6 +345,7 @@ export class NightSky {
     const sunElevationSine = up.dot(sunDirection)
     const darkness = Math.min(Math.max(-sunElevationSine / Math.sin(FULL_DARK_ADAPTATION_SUN_ELEVATION_RADIANS), 0), 1)
     const smooth = darkness * darkness * (3 - 2 * darkness)
+
     this.moonlightAdaptation = MOONLIGHT_DARK_ADAPTATION_GAIN ** smooth
   }
 
@@ -241,19 +353,10 @@ export class NightSky {
    * The Moon's radiance along a view ray (scaled luminance, before the atmosphere), 0 off its disk, and how much of the
    * pixel its disk covers (it hides the sun and the stars behind it).
    *
-   * @param cameraPositionKilometers The camera's ECEF position in kilometres.
-   * @param worldDirection Unit view direction, ECEF axes.
-   * @param sunDirection Unit vector towards the sun, ECEF.
-   * @param sunIrradiance The sun's irradiance above the atmosphere, in scaled luminance units.
-   * @param pixelAngleRadians The angle a pixel covers, for a one-pixel soft edge.
+   * @param ray The camera and view ray (ECEF), the sun, and the pixel's angle (`MoonRay`).
    */
-  getMoonRadiance(
-    cameraPositionKilometers: Node<'vec3'>,
-    worldDirection: Node<'vec3'>,
-    sunDirection: Node<'vec3'>,
-    sunIrradiance: Node<'vec3'>,
-    pixelAngleRadians: Node<'float'>,
-  ): { radiance: Node<'vec3'>; coverage: Node<'float'> } {
+  getMoonRadiance(ray: MoonRay): { radiance: Node<'vec3'>; coverage: Node<'float'> } {
+    const { cameraPositionKilometers, worldDirection, sunDirection, sunIrradiance, pixelAngleRadians } = ray
     const toMoon = this.moonPosition.sub(cameraPositionKilometers).toConst()
     const distance = toMoon.length().toConst()
     const moonDirection = toMoon.div(distance).toConst()
@@ -262,7 +365,9 @@ export class NightSky {
     const offAxis = worldDirection.cross(moonDirection).length().toConst()
     const along = worldDirection.dot(moonDirection).toConst()
     const angle = atan(offAxis, along)
-    const coverage = float(1).sub(smoothstep(angularRadius.sub(pixelAngleRadians.mul(0.5)), angularRadius.add(pixelAngleRadians.mul(0.5)), angle)).toConst()
+    const coverage = float(1)
+      .sub(smoothstep(angularRadius.sub(pixelAngleRadians.mul(0.5)), angularRadius.add(pixelAngleRadians.mul(0.5)), angle))
+      .toConst()
     // Where the ray meets the Moon's sphere, in units of its radius: the surface normal there, lit by the sun.
     const sine = clamp(offAxis.div(max(float(MOON_RADIUS_KILOMETERS).div(distance), 1e-9)), 0, 1)
     const towardsCamera = moonDirection.negate()
@@ -272,6 +377,7 @@ export class NightSky {
     const incidence = max(normal.dot(sunDirection), 0)
     const emergence = max(normal.dot(towardsCamera), 1e-3)
     const reflectance = incidence.div(incidence.add(emergence)).mul(MOON_LOMMEL_SEELIGER_ALBEDO)
+
     return { radiance: sunIrradiance.mul(reflectance.mul(coverage)), coverage }
   }
 
@@ -286,45 +392,37 @@ export class NightSky {
   getStarRadiance(worldDirection: Node<'vec3'>, sunIrradiance: Node<'vec3'>, skyLuminance: Node<'float'>, pixelAngleRadians: Node<'float'>): Node<'vec3'> {
     return Fn(() => {
       const radiance = vec3(0).toVar()
-      const visibility = float(1).sub(smoothstep(STARS_FULLY_VISIBLE_BELOW, STARS_HIDDEN_ABOVE, skyLuminance)).toConst()
+      const visibility = float(1)
+        .sub(smoothstep(STARS_FULLY_VISIBLE_BELOW, STARS_HIDDEN_ABOVE, skyLuminance))
+        .toConst()
+
       // The stars' hashes and transcendentals run only where they show: not by day, nor with the stars off. Nothing in
       // them takes a derivative or an implicit mip level, so they may sit in this per-pixel branch.
       If(visibility.greaterThan(0).and(this.starIntensity.greaterThan(0)), () => {
         const celestial = this.celestialRotation.mul(worldDirection).toConst()
         const stars = this.starMap === null ? this.proceduralStars(celestial, sunIrradiance, pixelAngleRadians) : this.mappedStars(celestial, sunIrradiance)
+
         radiance.assign(stars.mul(visibility).mul(this.starIntensity))
       })
+
       return radiance
     })() as Node<'vec3'>
   }
 
   /**
-   * The airglow's radiance along a view ray (scaled luminance, as seen: its extinction included). Its zenith brightness
-   * times the length of the ray inside the emitting shell over the shell's thickness, so it brightens towards the
-   * horizon (the van Rhijn effect) and, seen from above the layer, glows as a thin band along the limb; the part of the
-   * shell behind the planet is left out. From under the layer it is dimmed as Krisciunas & Schaefer (1991) model it,
-   * `10^(-0.4 k (X - 1))` with X the van Rhijn factor (the scattered airglow fills in what the air takes, so the horizon
-   * stays about three times the zenith); from above, by the air along the ray (`transmittance`). It fades out where the
-   * ray's lowest point is sunlit (sun above 12° below the horizon there), as the day's sky swamps it. Not drawn over
-   * geometry, where it would add about six zeniths' worth along the night side's limb.
+   * The airglow's radiance along a view ray (scaled luminance, its extinction included): its zenith brightness times the
+   * ray's length inside the emitting shell over the shell's thickness, so it brightens towards the horizon and glows as a
+   * thin band along the limb from above. It fades out where the ray's lowest point is sunlit. Not drawn over geometry.
+   * The model: docs/spike/SPIKE.md, "Airglow".
    *
-   * @param position The camera, in the model's frame (`toAtmosphereFrame`), in kilometres.
-   * @param direction Unit view direction, in the model's frame.
-   * @param bottomRadiusKilometers The planet's radius in the model.
-   * @param sunIrradiance The sun's irradiance above the atmosphere, in scaled luminance units.
-   * @param sunDirection Unit vector towards the sun, in the model's frame.
-   * @param transmittance The air's transmittance along the ray, to the top of the atmosphere.
+   * @param ray The camera and view ray in the model's frame, the planet's radius, the sun and the air's transmittance (`AirglowRay`).
    */
-  getAirglowRadiance(
-    position: Node<'vec3'>,
-    direction: Node<'vec3'>,
-    bottomRadiusKilometers: number,
-    sunIrradiance: Node<'vec3'>,
-    sunDirection: Node<'vec3'>,
-    transmittance: Node<'vec3'>,
-  ): Node<'vec3'> {
+  getAirglowRadiance(ray: AirglowRay): Node<'vec3'> {
+    const { position, direction, bottomRadiusKilometers, sunIrradiance, sunDirection, transmittance } = ray
+
     return Fn(() => {
       const radiance = vec3(0).toVar()
+
       If(this.airglowIntensity.greaterThan(0), () => {
         const along = position.dot(direction).toConst()
         const squaredRadius = position.dot(position).toConst()
@@ -337,7 +435,9 @@ export class NightSky {
         const entry = (radius: number): Node<'float'> => select(meets(radius), max(along.negate().sub(chord(radius)), 0), float(0))
         // Where the ray ends: on the ground if it meets the planet ahead, else never.
         const bottom = bottomRadiusKilometers
-        const groundHit = meets(bottom).and(along.lessThan(0)).and(squaredRadius.greaterThan(bottom * bottom))
+        const groundHit = meets(bottom)
+          .and(along.lessThan(0))
+          .and(squaredRadius.greaterThan(bottom * bottom))
         const end = select(groundHit, entry(bottom), float(1e9)).toConst()
         const inner = bottom + AIRGLOW_ALTITUDE_KILOMETERS - AIRGLOW_THICKNESS_KILOMETERS / 2
         const outer = bottom + AIRGLOW_ALTITUDE_KILOMETERS + AIRGLOW_THICKNESS_KILOMETERS / 2
@@ -346,19 +446,29 @@ export class NightSky {
         const inInner = max(min(exit(inner), end).sub(min(entry(inner), end)), 0)
         const brightening = max(inOuter.sub(inInner), 0).div(AIRGLOW_THICKNESS_KILOMETERS).toConst()
         // Seen from under the layer, the measured zenith value already holds one air mass of extinction.
-        const fromBelow = vec3(pow(10, brightening.sub(1).max(0).mul(-0.4 * AIRGLOW_EXTINCTION_MAGNITUDES_PER_AIR_MASS)))
+        const fromBelow = vec3(
+          pow(
+            10,
+            brightening
+              .sub(1)
+              .max(0)
+              .mul(-0.4 * AIRGLOW_EXTINCTION_MAGNITUDES_PER_AIR_MASS),
+          ),
+        )
         const fromAbove = transmittance.mul(10 ** (0.4 * AIRGLOW_EXTINCTION_MAGNITUDES_PER_AIR_MASS))
         const extinction = select(squaredRadius.lessThan(((inner + outer) / 2) ** 2), fromBelow, fromAbove)
         // Darkness at the ray's lowest point (the camera, for rays climbing away from it).
         const lowest = position.add(direction.mul(max(along.negate(), 0))).normalize()
         const darkness = smoothstep(0, -AIRGLOW_FULL_DARKNESS_SUN_ELEVATION_SINE, lowest.dot(sunDirection).negate())
         const sunLuminance = sunIrradiance.dot(vec3(0.2126, 0.7152, 0.0722))
+
         radiance.assign(
           vec3(...AIRGLOW_COLOR)
             .mul(extinction)
             .mul(sunLuminance.mul(AIRGLOW_ZENITH_SHARE).mul(brightening).mul(darkness).mul(this.airglowIntensity)),
         )
       })
+
       return radiance
     })() as Node<'vec3'>
   }
@@ -384,7 +494,13 @@ export class NightSky {
     const exists = hash(seed, 0).lessThan(STAR_DENSITY)
     // Kept in the cell's middle half, so that a star never straddles a cell edge.
     const centre = cell.add(vec2(hash(seed, 1), hash(seed, 2)).mul(0.5).add(0.25))
-    const centreOnFace = tan(centre.div(STAR_GRID_CELLS).mul(2).sub(1).mul(Math.PI / 4)).toConst()
+    const centreOnFace = tan(
+      centre
+        .div(STAR_GRID_CELLS)
+        .mul(2)
+        .sub(1)
+        .mul(Math.PI / 4),
+    ).toConst()
     const star = select(
       onX,
       vec3(majorSign, centreOnFace.x, centreOnFace.y),
@@ -400,6 +516,7 @@ export class NightSky {
     const profile = exp(angle.mul(angle).div(width.mul(width).mul(-2))).div(width.mul(width).mul(2 * Math.PI))
     // From blue-white to orange, the spread of the brighter stars' colours.
     const tint = mix(vec3(0.75, 0.85, 1.15), vec3(1.15, 0.9, 0.65), hash(seed, 4))
+
     return select(exists, sunIrradiance.mul(tint).mul(irradiance.mul(profile)), vec3(0))
   }
 
@@ -409,13 +526,15 @@ export class NightSky {
     // 0h at the centre, right ascension increasing to the left: the sky seen from inside, as published star maps are.
     const coordinates = vec2(fract(float(0.5).sub(rightAscension.div(2 * Math.PI))), declination.div(Math.PI).add(0.5))
     const value = texture(this.starMap!, coordinates).level(float(0)).rgb
+
     return sunIrradiance.mul(value).mul(this.starMapScale)
   }
 }
 
 /** A hash of a cell and a channel to [0, 1) (Dave Hoskins' hash without sine, 2014). */
-function hash(cell: Node<'vec3'>, channel: number): Node<'float'> {
+const hash = (cell: Node<'vec3'>, channel: number): Node<'float'> => {
   const point = fract(cell.add(channel * 17.13).mul(vec3(0.1031, 0.103, 0.0973))).toConst()
   const mixed = point.add(point.dot(point.yzx.add(33.33)))
+
   return fract(mixed.x.add(mixed.y).mul(mixed.z))
 }

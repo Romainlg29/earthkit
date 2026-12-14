@@ -73,6 +73,9 @@ export interface StyleLayerTileNodes {
   position: Node<'vec2'>
 }
 
+/**
+ * What a style layer type's material reads: the layer's paint properties and the tile's position and zoom.
+ */
 export interface StyleLayerMaterialInputs {
   paint: StyleLayerPaintNodes
   tile: StyleLayerTileNodes
@@ -114,44 +117,95 @@ export interface StyleLayerTypeDefinition {
 const MAPLIBRE_LAYER_TYPES = new Set(['background', 'fill', 'line', 'symbol', 'circle', 'fill-extrusion', 'raster', 'hillshade', 'heatmap', 'color-relief'])
 
 /** At most this many paint properties per material-tier type: each is a vertex buffer (WebGPU allows 8). */
-export const MAXIMUM_MATERIAL_PAINT_PROPERTIES = 6
+const MAXIMUM_MATERIAL_PAINT_PROPERTIES = 6
 
-/** Checks a definition, throwing an error that states the fix. */
-export function validateStyleLayerType(definition: StyleLayerTypeDefinition): void {
-  const { type } = definition
-  if (typeof type !== 'string' || type.length === 0) throw new Error('registerStyleLayerType: give the layer type a non-empty `type`.')
-  if (MAPLIBRE_LAYER_TYPES.has(type)) throw new Error(`registerStyleLayerType: "${type}" is a MapLibre layer type; pick another name, such as "my-${type}".`)
+const VALUE_TYPES = new Set(['color', 'number', 'enum', 'boolean'])
+
+const validateStyleLayerTier = (definition: StyleLayerTypeDefinition, type: string): void => {
   if ((definition.geometry === undefined) === (definition.worker === undefined)) {
-    throw new Error(`registerStyleLayerType("${type}"): set exactly one of \`geometry\` (reuse a built-in tessellation) or \`worker\` (your own worker module).`)
+    throw new Error(
+      `registerStyleLayerType("${type}"): set exactly one of \`geometry\` (reuse a built-in tessellation) or \`worker\` (your own worker module).`,
+    )
   }
-  if (typeof definition.createMaterial !== 'function') throw new Error(`registerStyleLayerType("${type}"): \`createMaterial\` must be a function returning a node material.`)
-  const reach = definition.maximumReachPixels ?? 0
-  if (!(reach >= 0 && reach <= 512)) throw new Error(`registerStyleLayerType("${type}"): \`maximumReachPixels\` must be between 0 and 512 (one tile), not ${reach}.`)
-  if (reach > 0 && definition.geometry !== undefined && definition.offscreen?.blending !== 'maximum') {
-    throw new Error(`registerStyleLayerType("${type}"): a material-tier type with \`maximumReachPixels\` needs \`offscreen: { blending: 'maximum' }\`, or the features two tiles share are drawn twice.`)
-  }
-  for (const kind of ['paint', 'layout'] as const) {
-    for (const [name, property] of Object.entries(definition[kind] ?? {})) {
-      if (!['color', 'number', 'enum', 'boolean'].includes(property.type)) throw new Error(`registerStyleLayerType("${type}"): ${kind} property "${name}" needs a type: 'color', 'number', 'enum' or 'boolean'.`)
-      if (property.type === 'enum' && !(property.values?.length)) throw new Error(`registerStyleLayerType("${type}"): enum property "${name}" needs its \`values\`.`)
-      if (property.geometryInput !== undefined && definition.geometry === undefined) {
-        throw new Error(`registerStyleLayerType("${type}"): "${name}" sets \`geometryInput\`, which only material-tier types (\`geometry\`) read.`)
-      }
-    }
-  }
-  if (definition.geometry !== undefined && Object.keys(definition.paint ?? {}).length > MAXIMUM_MATERIAL_PAINT_PROPERTIES) {
-    throw new Error(`registerStyleLayerType("${type}"): at most ${MAXIMUM_MATERIAL_PAINT_PROPERTIES} paint properties in the material tier; use a worker module for more.`)
+
+  if (typeof definition.createMaterial !== 'function') {
+    throw new Error(`registerStyleLayerType("${type}"): \`createMaterial\` must be a function returning a node material.`)
   }
 }
 
-/** The shader attribute name of a paint property: its index, since property names are not identifiers. */
-export function paintAttributeName(definition: Pick<StyleLayerTypeDefinition, 'paint'>, name: string): string {
+const validateStyleLayerReach = (definition: StyleLayerTypeDefinition, type: string): void => {
+  const reach = definition.maximumReachPixels ?? 0
+
+  if (!(reach >= 0 && reach <= 512)) {
+    throw new Error(`registerStyleLayerType("${type}"): \`maximumReachPixels\` must be between 0 and 512 (one tile), not ${reach}.`)
+  }
+
+  if (reach > 0 && definition.geometry !== undefined && definition.offscreen?.blending !== 'maximum') {
+    throw new Error(
+      `registerStyleLayerType("${type}"): a material-tier type with \`maximumReachPixels\` needs \`offscreen: { blending: 'maximum' }\`, or the features two tiles share are drawn twice.`,
+    )
+  }
+}
+
+const validateStyleLayerProperty = (
+  definition: StyleLayerTypeDefinition,
+  kind: 'paint' | 'layout',
+  name: string,
+  property: StyleLayerPropertyDefinition,
+): void => {
+  const { type } = definition
+
+  if (!VALUE_TYPES.has(property.type)) {
+    throw new Error(`registerStyleLayerType("${type}"): ${kind} property "${name}" needs a type: 'color', 'number', 'enum' or 'boolean'.`)
+  }
+
+  if (property.type === 'enum' && (property.values === undefined || property.values.length === 0)) {
+    throw new Error(`registerStyleLayerType("${type}"): enum property "${name}" needs its \`values\`.`)
+  }
+
+  if (property.geometryInput !== undefined && definition.geometry === undefined) {
+    throw new Error(`registerStyleLayerType("${type}"): "${name}" sets \`geometryInput\`, which only material-tier types (\`geometry\`) read.`)
+  }
+}
+
+/** Checks a definition, throwing an error that states the fix. */
+const validateStyleLayerType = (definition: StyleLayerTypeDefinition): void => {
+  const { type } = definition
+
+  if (typeof type !== 'string' || type.length === 0) throw new Error('registerStyleLayerType: give the layer type a non-empty `type`.')
+
+  if (MAPLIBRE_LAYER_TYPES.has(type)) throw new Error(`registerStyleLayerType: "${type}" is a MapLibre layer type; pick another name, such as "my-${type}".`)
+
+  validateStyleLayerTier(definition, type)
+  validateStyleLayerReach(definition, type)
+
+  for (const kind of ['paint', 'layout'] as const) {
+    for (const [name, property] of Object.entries(definition[kind] ?? {})) validateStyleLayerProperty(definition, kind, name, property)
+  }
+
+  if (definition.geometry !== undefined && Object.keys(definition.paint ?? {}).length > MAXIMUM_MATERIAL_PAINT_PROPERTIES) {
+    throw new Error(
+      `registerStyleLayerType("${type}"): at most ${MAXIMUM_MATERIAL_PAINT_PROPERTIES} paint properties in the material tier; use a worker module for more.`,
+    )
+  }
+}
+
+/**
+ * The shader attribute name of a paint property: its index, since property names are not identifiers.
+ * @internal
+ */
+export const paintAttributeName = (definition: Pick<StyleLayerTypeDefinition, 'paint'>, name: string): string => {
   const index = Object.keys(definition.paint ?? {}).indexOf(name)
+
   if (index === -1) throw new Error(`Style layer type: there is no paint property "${name}"; declare it in \`paint\`.`)
+
   return `paint${index}`
 }
 
-/** What the vector tile worker needs of a layer type: plain data, posted to it. */
+/**
+ * What the vector tile worker needs of a layer type: plain data, posted to it.
+ * @internal
+ */
 export interface WorkerLayerTypeDescriptor {
   type: string
   paint: Record<string, StyleLayerPropertyDefinition>
@@ -164,12 +218,25 @@ export interface WorkerLayerTypeDescriptor {
   revision: number
 }
 
-/** Listener of a registry: called after a type was registered or removed. */
+/**
+ * Listener of a registry: called after a type was registered or removed.
+ * @internal
+ */
 export type StyleLayerTypeListener = () => void
 
 /**
  * The custom style layer types installed on one `Earth` (`earth.styleLayerTypes`). Plugins register through
  * `context.registerStyleLayerType`; map style sources read it and draw the layers of these types.
+ *
+ * @example
+ * ```ts
+ * import type { Earth } from '@earthkit/globe'
+ *
+ * declare const earth: Earth
+ *
+ * console.log(earth.styleLayerTypes.has('heat'))
+ * for (const definition of earth.styleLayerTypes.values()) console.log(definition.type)
+ * ```
  */
 export class StyleLayerTypeRegistry {
   protected readonly definitions = new Map<string, { definition: StyleLayerTypeDefinition; revision: number }>()
@@ -182,11 +249,15 @@ export class StyleLayerTypeRegistry {
     if (this.definitions.has(definition.type)) {
       throw new Error(`registerStyleLayerType: the layer type "${definition.type}" is already registered by another plugin; remove that plugin first.`)
     }
+
     const entry = { definition, revision: ++this.revision }
+
     this.definitions.set(definition.type, entry)
     this.notify()
+
     return () => {
       if (this.definitions.get(definition.type) !== entry) return
+
       this.definitions.delete(definition.type)
       this.notify()
     }
@@ -220,7 +291,10 @@ export class StyleLayerTypeRegistry {
       paint: { ...definition.paint },
       layout: { ...definition.layout },
       geometry: definition.geometry ?? null,
-      module: definition.worker === undefined ? null : { href: new URL(String(definition.worker.moduleUrl), baseHref).href, exportName: definition.worker.exportName },
+      module:
+        definition.worker === undefined
+          ? null
+          : { href: new URL(String(definition.worker.moduleUrl), baseHref).href, exportName: definition.worker.exportName },
       maximumReachPixels: definition.maximumReachPixels ?? 0,
       revision,
     }))

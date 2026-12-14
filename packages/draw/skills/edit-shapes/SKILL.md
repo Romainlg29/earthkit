@@ -16,6 +16,13 @@ metadata:
   library_version: '0.0.0'
 sources:
   - 'Romainlg29/earthkit:packages/draw/src/modes/SelectMode.ts'
+  - 'Romainlg29/earthkit:packages/draw/src/modes/select/SelectState.ts'
+  - 'Romainlg29/earthkit:packages/draw/src/modes/select/SelectElementModel.ts'
+  - 'Romainlg29/earthkit:packages/draw/src/modes/select/SelectElementEditing.ts'
+  - 'Romainlg29/earthkit:packages/draw/src/modes/select/SelectArrows.ts'
+  - 'Romainlg29/earthkit:packages/draw/src/modes/select/SelectPointer.ts'
+  - 'Romainlg29/earthkit:packages/draw/src/modes/select/SelectOverlay.ts'
+  - 'Romainlg29/earthkit:packages/draw/src/modes/select/selectKeys.ts'
   - 'Romainlg29/earthkit:packages/draw/src/meshEditing.ts'
   - 'Romainlg29/earthkit:packages/draw/src/mesh.ts'
   - 'Romainlg29/earthkit:packages/draw/src/editing.ts'
@@ -46,28 +53,31 @@ Nothing is rendered outside the map: the app builds the buttons from the state.
 ## Setup
 
 ```tsx
-import { Draw } from '@earthkit/draw'
-import { useDrawState } from '@earthkit/draw/react'
+import { DrawProvider, useDraw } from '@earthkit/draw/react'
 
-function EditToolbar({ draw }: { draw: Draw }) {
-  const { editingVertices, elementMode, canExtrude, canUndo } = useDrawState(draw)
+function EditToolbar() {
+  const { editingVertices, elementMode, canExtrude, canUndo, setElementMode, selectAllElements, extrude, undo } = useDraw(state => state)
   if (!editingVertices) return <span>Tap a shape twice, or double tap a solid's face, to edit it.</span>
   return (
     <div role="group" aria-label="Edit mode">
       {(['vertex', 'edge', 'face'] as const).map(mode => (
-        <button key={mode} aria-pressed={elementMode === mode} onClick={() => draw.setElementMode(mode)}>
+        <button key={mode} aria-pressed={elementMode === mode} onClick={() => setElementMode(mode)}>
           {mode}
         </button>
       ))}
-      <button onClick={() => draw.selectAllElements()}>Select all</button>
-      <button disabled={!canExtrude} onClick={() => draw.extrude()}>Extrude</button>
-      <button disabled={!canUndo} onClick={() => draw.undo()}>Undo</button>
+      <button onClick={() => selectAllElements()}>Select all</button>
+      <button disabled={!canExtrude} onClick={() => extrude()}>Extrude</button>
+      <button disabled={!canUndo} onClick={() => undo()}>Undo</button>
     </div>
   )
 }
 
-// Keys are opt-in: Tab, 1, 2, 3, A, G and E only with `keyboard: true`, while the map has focus.
-export const draw = new Draw({ mode: 'select', keyboard: true })
+// Keys are opt-in: Tab, 1, 2, 3, A, G and E only with `keyboard`, while the map has focus.
+export const EditableMap = () => (
+  <DrawProvider mode="select" keyboard>
+    <EditToolbar />
+  </DrawProvider>
+)
 ```
 
 State: `editingVertices` (in edit mode), `elementMode` (`'vertex'` by default), `canExtrude` (one face is picked),
@@ -174,7 +184,8 @@ the input (new vertices and faces come after), so an element found before an edi
 are metres east, north and up in the east-north-up frame at the moved vertices' middle (`meshElementFrame`).
 
 ```ts
-import { createRectangle, Draw, indexMesh, meshFaceNormal, meshFromIndexed, extrudeMeshFace, extrudeMeshFaces, moveMeshVertices, pushMeshFace } from '@earthkit/draw'
+import { createRectangle, indexMesh, meshFaceNormal, meshFromIndexed, extrudeMeshFace, extrudeMeshFaces, moveMeshVertices, pushMeshFace } from '@earthkit/draw/geometry'
+import { Draw } from '@earthkit/draw'
 import type { MultiPolygon } from 'geojson'
 
 declare const draw: Draw
@@ -191,7 +202,7 @@ draw.addFeatures([{ ...box, geometry: meshFromIndexed(wider) }])
 ```
 
 `moveVertices(feature, paths, from, to)` moves several vertices of a line or polygon by one step, keeping altitudes.
-`offsetVertices(feature, paths, [east, north, up], frame, groundHeightMeters)` moves them by metres in a `LocalFrame`,
+`offsetVertices(feature, paths, [east, north, up], { frame, groundHeightMeters })` moves them by metres in a `LocalFrame`,
 giving the feature altitudes when `up` is not 0.
 `meshFaceVertices`, `meshFaceArea` and `meshFaceTriangles` read a face.
 

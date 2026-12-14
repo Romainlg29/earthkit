@@ -13,14 +13,27 @@ export interface LightningSettings {
 /** The settings a `Lightning` effect starts from. */
 export const LIGHTNING_DEFAULTS: Readonly<Required<LightningSettings>> = { flashesPerMinute: 4, intensity: 1, seed: 1 }
 
-/** Resolves settings against the defaults, throwing an error that states the fix on a value out of range. */
-export function resolveLightningSettings(settings: LightningSettings = {}): Required<LightningSettings> {
+/**
+ * Resolves settings against the defaults, throwing an error that states the fix on a value out of range.
+ *
+ * @example
+ * import { resolveLightningSettings } from '@earthkit/weather'
+ *
+ * const settings = resolveLightningSettings({ flashesPerMinute: 8, seed: 3 })
+ */
+export const resolveLightningSettings = (settings: LightningSettings = {}): Required<LightningSettings> => {
   const resolved = { ...LIGHTNING_DEFAULTS, ...withoutUndefined(settings) }
+
   if (!(Number.isFinite(resolved.flashesPerMinute) && resolved.flashesPerMinute >= 0 && resolved.flashesPerMinute <= 60)) {
     throw new Error(`Lightning: flashesPerMinute must be between 0 (none) and 60, got ${String(resolved.flashesPerMinute)}.`)
   }
-  if (!(Number.isFinite(resolved.intensity) && resolved.intensity >= 0)) throw new Error(`Lightning: intensity must be 0 or more (1 is the default), got ${String(resolved.intensity)}.`)
+
+  if (!(Number.isFinite(resolved.intensity) && resolved.intensity >= 0)) {
+    throw new Error(`Lightning: intensity must be 0 or more (1 is the default), got ${String(resolved.intensity)}.`)
+  }
+
   if (!Number.isInteger(resolved.seed)) throw new Error(`Lightning: seed must be a whole number, got ${String(resolved.seed)}.`)
+
   return resolved
 }
 
@@ -38,6 +51,13 @@ const MINIMUM_FLASH_GAP_SECONDS = 1
 /**
  * The flashes of a storm, in order, from a seed: they come at random (a Poisson process at `flashesPerMinute`), each with
  * two to four strokes within half a second. The same seed and rate give the same storm.
+ *
+ * @example
+ * import { LightningSchedule } from '@earthkit/weather'
+ *
+ * const schedule = new LightningSchedule(6, 1)
+ * const flash = schedule.next()
+ * console.log(flash.startSeconds, flash.azimuthDegrees)
  */
 export class LightningSchedule {
   protected state: number
@@ -55,9 +75,13 @@ export class LightningSchedule {
     const startSeconds = this.nextStart
     const strokes = 2 + Math.floor(this.random() * 3)
     const strokeSeconds = [0]
+
     for (let stroke = 1; stroke < strokes; stroke++) strokeSeconds.push(strokeSeconds[stroke - 1]! + 0.05 + this.random() * 0.15)
+
     const azimuthDegrees = this.random() * 360
+
     this.nextStart = startSeconds + this.interval()
+
     return { startSeconds, strokeSeconds, azimuthDegrees }
   }
 
@@ -67,25 +91,39 @@ export class LightningSchedule {
    */
   protected interval(): number {
     if (this.flashesPerMinute <= 0) return Infinity
+
     return MINIMUM_FLASH_GAP_SECONDS - Math.log(1 - this.random()) * (60 / this.flashesPerMinute - MINIMUM_FLASH_GAP_SECONDS)
   }
 
   /** Mulberry32: small, fast and the same everywhere. */
   protected random(): number {
     this.state = (this.state + 0x6d2b79f5) >>> 0
-    let t = this.state
-    t = Math.imul(t ^ (t >>> 15), t | 1)
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+    let mixed = this.state
+
+    mixed = Math.imul(mixed ^ (mixed >>> 15), mixed | 1)
+    mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), mixed | 61)
+
+    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296
   }
 }
 
-/** How bright a flash is at a time after it starts, 0 to 1: each stroke flares and fades over about 60 milliseconds. */
-export function lightningBrightness(flash: LightningFlash, secondsSinceStart: number): number {
+/**
+ * How bright a flash is at a time after it starts, 0 to 1: each stroke flares and fades over about 60 milliseconds.
+ *
+ * @example
+ * import { LightningSchedule, lightningBrightness } from '@earthkit/weather'
+ *
+ * const flash = new LightningSchedule(6, 1).next()
+ * const brightness = lightningBrightness(flash, 0.05)
+ */
+export const lightningBrightness = (flash: LightningFlash, secondsSinceStart: number): number => {
   let brightness = 0
+
   for (const stroke of flash.strokeSeconds) {
     const since = secondsSinceStart - stroke
+
     if (since >= 0) brightness = Math.max(brightness, Math.exp(-since / 0.06))
   }
+
   return brightness
 }

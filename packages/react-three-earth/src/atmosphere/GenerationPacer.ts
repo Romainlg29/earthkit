@@ -5,6 +5,19 @@
  * milliseconds one weight unit takes from measured batches and plans the next batch to fit the budget.
  *
  * Pure bookkeeping, no GPU access: `AtmosphereTextures` measures the batches (see `GpuIdleWaiter`).
+ *
+ * @example
+ * ```ts
+ * import { GenerationPacer } from '@earthkit/globe/atmosphere'
+ *
+ * const pacer = new GenerationPacer(4) // a 4 ms GPU budget per frame
+ * const weights = [1, 1, 8, 8, 64]
+ * let next = 0
+ * const count = pacer.plan(weights, next)
+ * // ...submit `count` passes, measure the GPU time they took...
+ * pacer.observe(weights.slice(next, next + count).reduce((sum, weight) => sum + weight, 0), 2.5)
+ * next += count
+ * ```
  */
 export class GenerationPacer {
   /** GPU time to spend per frame, in milliseconds. */
@@ -40,17 +53,24 @@ export class GenerationPacer {
    */
   plan(weights: readonly number[], first: number): number {
     const remaining = weights.length - first
+
     if (remaining <= 0) return 0
+
     const perWeight = this.millisecondsPerWeight
+
     if (perWeight === null) return 1
+
     const maximumWeight = Math.min(this.lastWeight * this.maximumGrowth, this.maximumWeight)
     let count = 0
     let weight = 0
+
     while (count < remaining) {
       weight += weights[first + count]!
       if (count > 0 && (weight * perWeight > this.budgetMilliseconds || weight > maximumWeight)) break
+
       count++
     }
+
     return count
   }
 
@@ -60,9 +80,13 @@ export class GenerationPacer {
    */
   estimateRemaining(weights: readonly number[], first: number): number {
     const perWeight = this.millisecondsPerWeight
+
     if (perWeight === null) return Infinity
+
     let weight = 0
+
     for (let index = first; index < weights.length; index++) weight += weights[index]!
+
     return weight * perWeight
   }
 
@@ -74,9 +98,11 @@ export class GenerationPacer {
   observe(weight: number, milliseconds: number): void {
     // Nothing measurable (at or below the waiter's own latency) says nothing about the cost.
     if (!(weight > 0) || !(milliseconds > 0) || !Number.isFinite(milliseconds)) return
+
     this.lastWeight = weight
     const sample = milliseconds / weight
     const previous = this.millisecondsPerWeight
+
     this.millisecondsPerWeight = previous === null || sample > previous ? sample : previous * 0.7 + sample * 0.3
   }
 }

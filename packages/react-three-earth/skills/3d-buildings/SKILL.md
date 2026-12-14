@@ -12,8 +12,11 @@ metadata:
   library_version: '0.0.0'
 sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/sources.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/MapStyleSource.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/sources.tsx'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/react/mapStyleSourceSupport.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/extrusions/Extrusions.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/extrusions/extrusionTiles.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/extrusions/extrusionMaterial.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/extrusions.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/Terrain.ts'
@@ -35,9 +38,10 @@ Nothing to set up: a style with `fill-extrusion` layers shows buildings once the
 layer's `minzoom`, usually 14 or 15).
 
 ```tsx
-import { Earth, Imagery, MapStyleSource, QuantizedMeshSource, Terrain } from '@earthkit/globe/react'
+import type { StyleSpecification } from '@earthkit/globe/vector'
+import { Earth, EarthProvider, Imagery, MapStyleSource, QuantizedMeshSource, Terrain } from '@earthkit/globe/react'
 
-const style = {
+const style: StyleSpecification = {
   version: 8,
   sources: { openmaptiles: { type: 'vector', url: 'https://tiles.example.com/planet.json' } },
   layers: [
@@ -60,14 +64,18 @@ const style = {
 
 export function City() {
   return (
-    <Earth>
-      <Terrain>
-        <QuantizedMeshSource url="https://terrain.example.com/" />
-      </Terrain>
-      <Imagery>
-        <MapStyleSource style={style} />
-      </Imagery>
-    </Earth>
+    <EarthProvider>
+      <Canvas>
+        <Earth>
+          <Terrain>
+            <QuantizedMeshSource url="https://terrain.example.com/" />
+          </Terrain>
+          <Imagery>
+            <MapStyleSource style={style} />
+          </Imagery>
+        </Earth>
+      </Canvas>
+    </EarthProvider>
   )
 }
 ```

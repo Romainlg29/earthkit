@@ -39,8 +39,9 @@ export {
 } from './standardAtmosphere.js'
 export { AtmosphereIlluminance, type SunAndSkyIlluminance } from './AtmosphereIlluminance.js'
 export { SkyLayerMap, SKY_LAYER_MAP_SIZE } from './SkyLayerMap.js'
-export { SunShadowMap, SUN_SHADOW_MAP_SIZE } from './SunShadowMap.js'
+export { SunShadowMap, SUN_SHADOW_MAP_SIZE, type AtmosphereMapView } from './SunShadowMap.js'
 export { StandInSky, STAND_IN_SKY_FADE_MILLISECONDS } from './StandInSky.js'
+export { StandInSkyTables, type StandInSkyColumn, type StandInSkyFill, type StandInSkyTexels } from './standInSkyTables.js'
 export {
   AtmosphereModel,
   HAZE_PARAMETERS,
@@ -49,14 +50,20 @@ export {
   type RadianceAndTransmittance,
   type ScatteringCoordinates,
   type SunAndSkyIrradiance,
+  type TransmittanceRay,
+  type IrradianceSurface,
 } from './AtmosphereModel.js'
-export { AtmosphereTextures, type AtmosphereTexturesGenerateOptions } from './AtmosphereTextures.js'
+export type { SkyRadianceSteps, SkyRay, ViewRay } from './skyRadiance.js'
 export {
-  AtmosphereTextureCache,
-  ATMOSPHERE_PRECOMPUTE_VERSION,
-  createAtmosphereCacheKey,
-  type AtmosphereTextureData,
-} from './AtmosphereTextureCache.js'
+  AtmosphereTextures,
+  type AtmosphereTexturesGenerateOptions,
+  type PacedRun,
+  type PreparedUnits,
+  type StoreRequest,
+  type UnitRequest,
+} from './AtmosphereTextures.js'
+export type { CopyPassContext } from './atmosphereTextureTargets.js'
+export { AtmosphereTextureCache, ATMOSPHERE_PRECOMPUTE_VERSION, createAtmosphereCacheKey, type AtmosphereTextureData } from './AtmosphereTextureCache.js'
 export {
   decodeAtmosphereTextures,
   encodeAtmosphereTextures,
@@ -79,10 +86,17 @@ export {
   type SunAndSkyIlluminanceNodes,
   type SunAndSkyIlluminanceOptions,
 } from './AtmosphereContext.js'
-export { AtmosphereLight, AtmosphereLightNode } from './AtmosphereLight.js'
-export { AerialPerspectiveNode } from './AerialPerspectiveNode.js'
+export { AtmosphereLight } from './AtmosphereLight.js'
 export { getRefractionRadians, removeRefraction } from './refraction.js'
-export { getAirglowPathKilometers, getMoonlightShare, MOONLIGHT_MINIMUM_SHARE, NightSky, type NightSkyOptions } from './NightSky.js'
+export {
+  getAirglowPathKilometers,
+  getMoonlightShare,
+  MOONLIGHT_MINIMUM_SHARE,
+  NightSky,
+  type NightSkyOptions,
+  type MoonRay,
+  type AirglowRay,
+} from './NightSky.js'
 export {
   AERIAL_PERSPECTIVE_VOLUME_CELLS,
   AERIAL_PERSPECTIVE_VOLUME_RANGE_KILOMETERS,
@@ -105,4 +119,4 @@ export {
   type MoonEclipticCoordinates,
   type SunEclipticCoordinates,
 } from './ephemeris.js'
-export { FOG_MAXIMUM_DEPTH_SCALE_HEIGHTS, FOG_PHASE_ASYMMETRY, HeightFog, type HeightFogOptions } from './HeightFog.js'
+export { FOG_MAXIMUM_DEPTH_SCALE_HEIGHTS, FOG_PHASE_ASYMMETRY, HeightFog, type FogSpan, type HeightFogOptions } from './HeightFog.js'

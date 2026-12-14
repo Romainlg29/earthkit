@@ -1,150 +1,147 @@
 import { useThree } from '@react-three/fiber/extension'
-import { createContext, use, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { AgXToneMapping } from 'three'
+import { use, useEffectEvent, useLayoutEffect, type ReactNode } from 'react'
+import { AgXToneMapping, type Texture } from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
 
-import { AtmosphereParameters } from '../atmosphere/AtmosphereParameters.js'
-import { Atmosphere as AtmosphereImpl, type AtmosphereOptions } from '../core/Atmosphere.js'
+import type { AtmosphereParameters } from '../atmosphere/AtmosphereParameters.js'
+import type { AtmosphereTextureCache } from '../atmosphere/AtmosphereTextureCache.js'
+import { HAZE_PARAMETERS } from '../atmosphere/AtmosphereModel.js'
+import { Atmosphere as AtmosphereImpl } from '../core/Atmosphere.js'
+import type { Earth } from '../core/Earth.js'
+import { AtmosphereContext } from './atmosphereContext.js'
 import { useEarth } from './context.js'
-import { RenderPipelineHost, useClaimRenderPipeline } from './RenderPipeline.js'
+import { useWarnWhenInitialPropChanges } from './initialProps.js'
+import { RenderPipelineContext } from './RenderPipeline.js'
+import { useInstance } from './useInstance.js'
 
-/** What an unset `parameters` stands for. */
-const DEFAULT_PARAMETERS = /*#__PURE__*/ new AtmosphereParameters()
+/** The parameters without the haze's fields, for comparing what is compiled in. */
+const withoutHaze = (parameters: AtmosphereParameters): object => {
+  const haze: readonly string[] = HAZE_PARAMETERS
+
+  return Object.fromEntries(Object.entries(parameters).filter(([key]) => !haze.includes(key)))
+}
 
 /** AgX compresses highlights: imagery emitted at about 1.6 comes out close to its own colours. */
 const FLAT_MAP_LUMINANCE_UNDER_AGX = 1.6
 
-export interface AtmosphereProps extends AtmosphereOptions {
+/**
+ * The settings of `<Atmosphere>`; the `initial*` ones are read once, at mount.
+ */
+export interface AtmosphereProps {
   /** Camera exposure applied before AgX tone mapping. Default: 10. */
   exposure?: number
+  /**
+   * The physical atmosphere and lookup texture sizes the lookup textures are generated from (`AtmosphereParameters`). Read once, at mount (a
+   * change warns in development: remount with a `key`). A new haze applies live without remounting:
+   * `useAtmosphere(state => state.setHaze)` (`@earthkit/weather` calls it). Default: Earth's.
+   * @example <Atmosphere initialParameters={AtmosphereParameters.fromVisibility(12_000)} />
+   */
+  initialParameters?: AtmosphereParameters
+  /**
+   * Keeps the generated lookup textures in IndexedDB so later page loads skip generation: true (the default) uses a shared
+   * cache, false always generates, or pass your own `AtmosphereTextureCache`. Read once, at mount (a change warns in development);
+   * `useAtmosphere(state => state.instance)?.reload({ cache })` loads them again with another.
+   */
+  initialCache?: boolean | AtmosphereTextureCache
+  /**
+   * Lookup textures generated earlier, so that even a first visit skips generation: the URL of a file
+   * `atmosphere.exportTextures()` wrote (or `@earthkit/baked-atmosphere`'s), or its bytes. Read once, at mount (a change warns in
+   * development); `instance.reload({ precomputedTextures })` loads others without a remount. Default: none.
+   */
+  initialPrecomputedTextures?: string | URL | ArrayBuffer
+  /**
+   * An equirectangular map of the stars instead of the procedural ones (see `NightSkyOptions.starMap`), for `<AtmosphereStars>`.
+   * Pass it loaded; read once, at mount (a change warns in development). Default: procedural stars.
+   */
+  initialStarMap?: Texture
+  /** GPU time spent generating the lookup textures per frame, in milliseconds. Read once, at mount. Default: 4. Infinity generates them in one frame. */
+  generationBudgetMillisecondsPerFrame?: number
+  /** Brightness of the moonlight on the sky, the haze and the ground: 1 (the default) as a dark-adapted eye sees it, 0 turns it off. A uniform. */
+  moonlightIntensity?: number
   /**
    * How much of the sky clouds cover, 0 to 1 (see `Atmosphere.sunOcclusion`), for an app that draws no clouds or its own.
    * Leave it unset while `@earthkit/clouds` is installed: the clouds drive it. Unsetting it returns it to 0.
    */
   sunOcclusion?: number
-  /**
-   * Edge antialiasing after the atmosphere pass. The pass decides sky or ground per pixel from one depth
-   * sample, which undoes the canvas's multisampling along silhouettes such as the planet's limb. `'fxaa'` is a
-   * single cheap pass that smooths them again; it also softens fine text in imagery slightly. It runs last in
-   * the pipeline's `display` stage, after plugins' display passes. Ignored when `renderPipeline` is false.
-   * Default: `'fxaa'`.
-   */
-  antialiasing?: 'fxaa' | 'none'
-  /**
-   * Half a step of noise on the 8-bit output, so that smooth sky gradients (dusk, deep blue) do not band. Runs
-   * after tone mapping, before the `display` passes. Ignored when `renderPipeline` is false. Default: true.
-   */
-  dithering?: boolean
-  /**
-   * Whether the atmosphere sets the canvas's render pipeline output: an `EarthRenderPipeline` with the scene,
-   * aerial perspective and the sky, and the render passes plugins register (`earth.renderPasses`). False
-   * leaves the pipeline to the children, which build it from `useAtmosphere()`: for example with
-   * `createBackdropNode` as the `backdropNode` of @aeronautic/core's `volume_pass`, or with their own
-   * `EarthRenderPipeline` for the plugins' passes. Default: true.
-   */
-  renderPipeline?: boolean
-  /** Rendered inside the atmosphere: `useAtmosphere()` returns it there. */
+  /** The features: `<AtmosphereStars>`, `<AtmosphereHeightFog>`, `<AtmosphereLightShafts>`, `<AtmosphereAerialPerspectiveVolume>` and `<AtmosphereStandInSky>`. */
   children?: ReactNode
 }
 
-const AtmosphereContext = createContext<AtmosphereImpl | null>(null)
-
 /**
- * The vanilla `Atmosphere` of the nearest `<Atmosphere>`, for children that build their own render pipeline
- * or light effects with it. Reading it never causes a React render.
+ * Sky, sunlight and aerial perspective, composited by the `<RenderPipeline>` it sits inside (outside one, compose
+ * `useAtmosphere(state => state.instance)?.createBackdropNode` yourself). Sets AgX tone mapping while mounted. The
+ * optional parts are children: `<AtmosphereStars>`, `<AtmosphereHeightFog>`, `<AtmosphereLightShafts>`,
+ * `<AtmosphereAerialPerspectiveVolume>`, `<AtmosphereStandInSky>`; read state with `useAtmosphere(selector)`. The
+ * `initial…` props are read at mount (the lookup textures come from them); haze changes live through
+ * `useAtmosphere(state => state.setHaze)`. Create the renderer with `reversedDepthBuffer: true` for clean far haze.
+ *
+ * @example
+ * ```tsx
+ * import { Atmosphere, AtmosphereStandInSky, AtmosphereStars, RenderPipeline } from '@earthkit/globe/react'
+ *
+ * export const Example = () => (
+ *   <RenderPipeline>
+ *     <Atmosphere exposure={10}>
+ *       <AtmosphereStandInSky />
+ *       <AtmosphereStars />
+ *     </Atmosphere>
+ *   </RenderPipeline>
+ * )
+ * ```
  */
-export function useAtmosphere(): AtmosphereImpl {
-  const atmosphere = use(AtmosphereContext)
-  if (atmosphere === null) throw new Error('useAtmosphere: call it inside <Atmosphere>.')
-  return atmosphere
-}
-
-/**
- * Sky, sunlight and aerial perspective. Takes over the canvas's render pipeline (unless `renderPipeline` is
- * false) and sets AgX tone mapping (restored on unmount). New `parameters` that change only the haze (`fromVisibility`,
- * `fromAerosol`) apply live (`Atmosphere.setParameters`: the textures load again, no shader compiles); others warn and
- * need a remount with a `key`. The first `parameters`, `cache`, `precomputedTextures`,
- * `generationBudgetMillisecondsPerFrame`, `aerialPerspectiveVolume`, `lightShafts` and `stars.starMap` are read once, at mount: the lookup textures are generated from the
- * parameters (or loaded from the cache). To load them again with another `cache` or `precomputedTextures` without remounting (which
- * rebuilds every shader), call `useAtmosphere().reload({ cache, precomputedTextures })`. `heightFog`, `moonlightIntensity`,
- * `stars.starIntensity`, `stars.airglowIntensity` and `standInSky` follow their props (a `standInSky` false at mount builds
- * none, so it cannot turn on later). Create the canvas renderer with `reversedDepthBuffer: true` for clean
- * haze at long range.
- */
-export function Atmosphere({
+export const Atmosphere = ({
   exposure = 10,
-  parameters,
-  cache,
-  precomputedTextures,
+  initialParameters,
+  initialCache,
+  initialPrecomputedTextures,
+  initialStarMap,
   generationBudgetMillisecondsPerFrame,
-  stars,
   moonlightIntensity = 1,
-  aerialPerspectiveVolume,
-  heightFog,
-  lightShafts,
-  standInSky,
   sunOcclusion,
-  antialiasing = 'fxaa',
-  dithering = true,
-  renderPipeline = true,
   children,
-}: AtmosphereProps) {
+}: AtmosphereProps) => {
   const earth = useEarth()
   const renderer = useThree(state => state.renderer) as unknown as WebGPURenderer
-  const [atmosphere] = useState(() => new AtmosphereImpl({ parameters, cache, precomputedTextures, generationBudgetMillisecondsPerFrame, stars, aerialPerspectiveVolume, lightShafts, standInSky }))
 
-  const starIntensity = stars?.starIntensity ?? 1
-  useLayoutEffect(() => {
-    atmosphere.starIntensity = starIntensity
-  }, [atmosphere, starIntensity])
-  const airglowIntensity = stars?.airglowIntensity ?? 1
-  useLayoutEffect(() => {
-    atmosphere.airglowIntensity = airglowIntensity
-  }, [atmosphere, airglowIntensity])
+  // The haze applies live (`setHaze`), so only the fields compiled into the shaders count as a change.
+  useWarnWhenInitialPropChanges('Atmosphere', 'initialParameters', initialParameters === undefined ? undefined : withoutHaze(initialParameters))
+  useWarnWhenInitialPropChanges('Atmosphere', 'initialCache', initialCache)
+  useWarnWhenInitialPropChanges('Atmosphere', 'initialPrecomputedTextures', initialPrecomputedTextures)
+  useWarnWhenInitialPropChanges('Atmosphere', 'initialStarMap', initialStarMap?.uuid)
+  const atmosphere = useInstance(() => {
+    // The stand-in is built (its branch is in the shaders) and the stars are off, until their parts turn them on.
+    const created = new AtmosphereImpl({
+      parameters: initialParameters,
+      cache: initialCache,
+      precomputedTextures: initialPrecomputedTextures,
+      generationBudgetMillisecondsPerFrame,
+      stars: { starMap: initialStarMap, starIntensity: 0, airglowIntensity: 0 },
+    })
+
+    created.standInSky = false
+
+    return created
+  }, [])
+
   useLayoutEffect(() => {
     atmosphere.moonlightIntensity = moonlightIntensity
   }, [atmosphere, moonlightIntensity])
-  useLayoutEffect(() => {
-    // Compared by value (the atmosphere keeps its own copy): the first parameters change nothing. Unset, the default's.
-    const next = parameters ?? DEFAULT_PARAMETERS
-    if (atmosphere.canSetParameters(next)) atmosphere.setParameters(next)
-    else console.warn('<Atmosphere>: new parameters change more than the haze, which are compiled into the shaders: remount <Atmosphere> with a key that changes with them.')
-  }, [atmosphere, parameters])
 
   const invalidate = useThree(state => state.invalidate)
-  useLayoutEffect(() => {
-    // Built at mount when true (the default); a uniform afterwards, so toggling it compiles nothing.
-    if (standInSky === undefined) return
-    atmosphere.standInSky = standInSky
-    invalidate()
-  }, [atmosphere, standInSky, invalidate])
-  useLayoutEffect(() => {
-    if (sunOcclusion === undefined) return
-    atmosphere.sunOcclusion = sunOcclusion
-    invalidate()
-    return () => {
-      atmosphere.sunOcclusion = 0
-      invalidate()
-    }
-  }, [atmosphere, sunOcclusion, invalidate])
-  const { visibilityMeters: fogVisibilityMeters, altitudeMeters: fogAltitudeMeters, scaleHeightMeters: fogScaleHeightMeters } = heightFog ?? {}
-  useLayoutEffect(() => {
-    atmosphere.heightFog.set({ visibilityMeters: fogVisibilityMeters, altitudeMeters: fogAltitudeMeters, scaleHeightMeters: fogScaleHeightMeters })
-    invalidate()
-  }, [atmosphere, fogVisibilityMeters, fogAltitudeMeters, fogScaleHeightMeters, invalidate])
-  // Read through a ref, so a new invalidate function never reinstalls the atmosphere
-  const invalidateRef = useRef(invalidate)
-  useLayoutEffect(() => {
-    invalidateRef.current = invalidate
-  }, [invalidate])
+
+  useSunOcclusion(atmosphere, sunOcclusion, invalidate)
+  // An effect event, so a new invalidate function never reinstalls the atmosphere
+  const invalidateLatest = useEffectEvent(() => invalidate())
 
   useLayoutEffect(() => {
     // With frameloop="demand", nothing else would redraw once the lookup textures are ready (after a reload too).
     atmosphere.onLoad = ready => {
-      if (ready) invalidateRef.current()
+      if (ready) invalidateLatest()
     }
-    const uninstall = atmosphere.install(renderer)
+    // Set first: a haze given to `setHaze` before this mounted applies before the textures start to generate.
     earth.setAtmosphere(atmosphere)
+    const uninstall = atmosphere.install(renderer)
+
     return () => {
       earth.setAtmosphere(null)
       atmosphere.onLoad = null
@@ -152,30 +149,59 @@ export function Atmosphere({
     }
   }, [atmosphere, earth, renderer])
 
+  useToneMapping(renderer, earth, exposure)
+
+  useJoinPipeline(atmosphere)
+
+  return <AtmosphereContext value={atmosphere}>{children}</AtmosphereContext>
+}
+
+/** Dims the sun by the occlusion while given, back to none after. */
+const useSunOcclusion = (atmosphere: AtmosphereImpl, sunOcclusion: number | undefined, invalidate: () => void): void => {
+  useLayoutEffect(() => {
+    if (sunOcclusion === undefined) return
+
+    atmosphere.sunOcclusion = sunOcclusion
+    invalidate()
+
+    return () => {
+      atmosphere.sunOcclusion = 0
+      invalidate()
+    }
+  }, [atmosphere, sunOcclusion, invalidate])
+}
+
+/** AgX tone mapping at this exposure while mounted, with the flat map's luminance undoing it; the renderer's own after. */
+const useToneMapping = (renderer: WebGPURenderer, earth: Earth, exposure: number): void => {
   useLayoutEffect(() => {
     const previousToneMapping = renderer.toneMapping
     const previousExposure = renderer.toneMappingExposure
     const previousFlatMapLuminance = earth.view.flatMapLuminance
+
     renderer.toneMapping = AgXToneMapping
     renderer.toneMappingExposure = exposure
     // The flat map shows imagery unlit: undo the exposure so it keeps its colours.
     earth.view.flatMapLuminance = FLAT_MAP_LUMINANCE_UNDER_AGX / exposure
+
     return () => {
       renderer.toneMapping = previousToneMapping
       renderer.toneMappingExposure = previousExposure
       earth.view.flatMapLuminance = previousFlatMapLuminance
     }
   }, [renderer, exposure, earth])
+}
 
-  useLayoutEffect(() => () => atmosphere.dispose(), [atmosphere])
+/** Joins the render pipeline it sits in; without one the app composes it. */
+const useJoinPipeline = (atmosphere: AtmosphereImpl): void => {
+  const pipeline = use(RenderPipelineContext)
 
-  // The atmosphere decides the render pipeline (its own, or the app's): <Earth> does not host one meanwhile.
-  useClaimRenderPipeline()
+  useLayoutEffect(() => {
+    if (pipeline === null) return
 
-  return (
-    <AtmosphereContext value={atmosphere}>
-      {renderPipeline ? <RenderPipelineHost atmosphere={atmosphere} antialiasing={antialiasing} dithering={dithering} /> : null}
-      {children}
-    </AtmosphereContext>
-  )
+    pipeline.atmosphere = atmosphere
+
+    return () => {
+      pipeline.atmosphere = null
+    }
+  }, [pipeline, atmosphere])
 }

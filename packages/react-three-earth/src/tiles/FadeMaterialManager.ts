@@ -1,9 +1,6 @@
-// @ts-nocheck -- ported TSL kept close to upstream for easy diffing; strict typing is a follow-up.
 // Adapted from takram three-geospatial (MIT, (c) 2024 Shota Matsuda),
 // storybook-webgpu at b012ad06, itself ported to TSL from 3DTilesRendererJS (Apache-2.0).
 
-import { FadeMaterialManager as FadeMaterialManagerBase } from '3d-tiles-renderer/src/three/plugins/fade/FadeMaterialManager.js'
-import { wrapFadeMaterial } from '3d-tiles-renderer/src/three/plugins/fade/wrapFadeMaterial.js'
 import type { Material } from 'three'
 import { NodeMaterial } from 'three/webgpu'
 
@@ -15,23 +12,32 @@ export interface FadeParams {
   fadeTexture: { value: unknown }
 }
 
-export class FadeMaterialManager extends FadeMaterialManagerBase {
-  declare protected _fadeParams: WeakMap<Material, FadeParams>
+/** The parts of 3DTilesRenderer's private `FadeMaterialManager` (0.5.4) that the node-material fade overrides. */
+export interface FadeMaterialManager {
+  _fadeParams: WeakMap<Material, FadeParams>
+  prepareMaterial(material: Material): void
+}
 
-  // HACK: Override "wrapFadeMaterial" to support NodeMaterial:
-  override prepareMaterial(material: Material): void {
-    const fadeParams = this._fadeParams
+/**
+ * Makes a `FadeMaterialManager` wrap node materials with the TSL fade (`wrapFadeNodeMaterial`). Replaces its
+ * `prepareMaterial` on the instance, as the class is private to 3DTilesRenderer; other materials keep the upstream wrapper.
+ */
+export const prepareNodeMaterialFades = (manager: FadeMaterialManager): void => {
+  const prepareOtherMaterial = manager.prepareMaterial.bind(manager)
+
+  manager.prepareMaterial = (material: Material): void => {
+    if (!(material instanceof NodeMaterial)) {
+      prepareOtherMaterial(material)
+
+      return
+    }
+
+    const fadeParams = manager._fadeParams
+
     if (fadeParams.has(material)) {
       return
     }
 
-    let params
-    if (material instanceof NodeMaterial) {
-      params = wrapFadeNodeMaterial(material)
-    } else {
-      // eslint-disable-next-line @typescript-eslint/unbound-method
-      params = wrapFadeMaterial(material, material.onBeforeCompile)
-    }
-    fadeParams.set(material, params)
+    fadeParams.set(material, wrapFadeNodeMaterial(material))
   }
 }

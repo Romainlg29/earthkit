@@ -15,6 +15,15 @@ export const WAVE_PROBE_ITERATIONS = 3
 /**
  * Ranges of slots in one buffer: first fit over the freed ranges, else at the end. A live range never moves, so a
  * reading in flight still finds its probe's slots; freed neighbours merge, and a range freed at the end shortens it.
+ * @example
+ * import { WaveProbeSlots } from '@earthkit/water'
+ *
+ * const slots = new WaveProbeSlots()
+ * const first = slots.allocate(4)
+ * const second = slots.allocate(16)
+ * // The freed range is reused first.
+ * slots.free(first, 4)
+ * const reused = slots.allocate(2)
  */
 export class WaveProbeSlots {
   /** One past the last slot in use. */
@@ -25,18 +34,27 @@ export class WaveProbeSlots {
   /** Takes `length` slots and returns the first. */
   allocate(length: number): number {
     if (!Number.isInteger(length) || length < 1) throw new Error(`WaveProbeSlots: length must be a whole number of 1 or more, got ${length}.`)
+
     const ranges = this.freeRanges
+
     for (let index = 0; index < ranges.length; index++) {
       const range = ranges[index]!
+
       if (range.length < length) continue
+
       const start = range.start
+
       range.start += length
       range.length -= length
       if (range.length === 0) ranges.splice(index, 1)
+
       return start
     }
+
     const start = this.extent
+
     this.extent += length
+
     return start
   }
 
@@ -44,10 +62,13 @@ export class WaveProbeSlots {
   free(start: number, length: number): void {
     const ranges = this.freeRanges
     let index = 0
+
     while (index < ranges.length && ranges[index]!.start < start) index++
+
     const before = ranges[index - 1]
     const after = ranges[index]
     let range: { start: number; length: number }
+
     if (before !== undefined && before.start + before.length === start) {
       before.length += length
       range = before
@@ -56,10 +77,12 @@ export class WaveProbeSlots {
       range = { start, length }
       ranges.splice(index, 0, range)
     }
-    if (after !== undefined && range.start + range.length === after.start) {
+
+    if (range.start + range.length === after?.start) {
       range.length += after.length
       ranges.splice(index + 1, 1)
     }
+
     if (range.start + range.length === this.extent) {
       this.extent = range.start
       ranges.splice(index, 1)
@@ -90,6 +113,16 @@ interface PoolResources {
  * The probes of one sea in one pair of buffers: each probe holds a slice of slots, and one dispatch and one read-back a
  * frame serve them all, however many boats float. At most one reading is in flight; it lands for every probe at once.
  * `Water` owns one; a probe made on its own makes its own.
+ * @example
+ * import { Water, WaveProbe, WaveProbePool } from '@earthkit/water'
+ *
+ * const water = new Water({ preset: 'open-ocean', waves: true, waveMesh: true })
+ * earth.addPlugin(water)
+ *
+ * // `Water` owns one pool for all its probes; a pool of your own serves probes made with it.
+ * const pool = new WaveProbePool(water.waveSurface, water.waveMesh)
+ * const probe = new WaveProbe(water.waveSurface, water.waveMesh, { capacity: 4, pool })
+ * probe.setPoints([[0.19, 49.71]])
  */
 export class WaveProbePool {
   protected readonly surface: WaveSurface
@@ -117,10 +150,13 @@ export class WaveProbePool {
   /** Gives `member` `length` slots and returns the first. The buffers grow (to at least twice their size) when it needs. */
   add(member: WaveProbePoolMember, length: number): number {
     if (this.disposed) throw new Error('WaveProbePool: it was disposed.')
+
     const offset = this.slots.allocate(length)
+
     this.members.set(member, { offset, length })
     const extent = this.slots.extent
     const current = this.resources
+
     if (current === null || current.size < extent) {
       this.resources = this.createResources(current === null ? extent : Math.max(extent, current.size * 2))
       if (current !== null) {
@@ -129,13 +165,16 @@ export class WaveProbePool {
         else this.compilation.afterCompile(() => disposeResources(current))
       }
     }
+
     return offset
   }
 
   /** Frees `member`'s slots: a reading in flight no longer lands on it. */
   remove(member: WaveProbePoolMember): void {
     const slice = this.members.get(member)
+
     if (slice === undefined) return
+
     this.members.delete(member)
     this.slots.free(slice.offset, slice.length)
   }
@@ -151,31 +190,41 @@ export class WaveProbePool {
   }
 
   /** Dispatches one reading for every probe with points and starts reading it back, unless one is still in flight. */
-  update(renderer: WebGPURenderer | undefined): void {
+  update(renderer?: WebGPURenderer): void {
     const resources = this.resources
+
     if (this.disposed || resources === null || this.members.size === 0) return
+
     // Compiled in the background from the first frame with probes, even while the mesh does not draw yet.
     const compiled = renderer !== undefined && this.compilation.ready(renderer, resources.kernel)
+
     if (renderer === undefined || this.surface.compute === null || this.mesh.active.value === 0 || this.surface.planePosition(origin, scratchPlane) === null) {
       // Nothing displaces the sea: it is drawn flat.
       for (const member of this.members.keys()) member.setFlat()
+
       return
     }
+
     if (this.pending || !compiled) return
+
     const targets = resources.targets.value.array as Float32Array
     const members = this.inFlightMembers
     const offsets = this.inFlightOffsets
     const versions = this.inFlightVersions
+
     members.length = 0
     offsets.length = 0
     versions.length = 0
     for (const [member, { offset }] of this.members) {
       if (member.writeTargets(targets, offset) === 0) continue
+
       members.push(member)
       offsets.push(offset)
       versions.push(member.version)
     }
+
     if (members.length === 0) return
+
     resources.targets.value.needsUpdate = true
     void renderer.compute(resources.kernel)
     this.pending = true
@@ -183,8 +232,10 @@ export class WaveProbePool {
       .getArrayBufferAsync(resources.readings.value)
       .then(buffer => {
         const readings = new Float32Array(buffer)
+
         for (let index = 0; index < members.length; index++) {
           const member = members[index]!
+
           if (member.version === versions[index] && this.members.has(member)) member.read(readings, offsets[index]!)
         }
       })
@@ -194,6 +245,7 @@ export class WaveProbePool {
       .finally(() => {
         this.pending = false
         for (const old of this.retired) disposeResources(old)
+
         this.retired.length = 0
       })
   }
@@ -201,12 +253,16 @@ export class WaveProbePool {
   /** Frees the GPU buffers. */
   dispose(): void {
     if (this.disposed) return
+
     this.disposed = true
     this.members.clear()
     const resources = this.resources
+
     if (resources !== null) this.compilation.afterCompile(() => disposeResources(resources))
+
     this.resources = null
     for (const old of this.retired) disposeResources(old)
+
     this.retired.length = 0
   }
 
@@ -218,18 +274,22 @@ export class WaveProbePool {
       const target = targets.element(instanceIndex).toVar() as unknown as Node<'vec2'>
       // x0 + D(x0) = target: the plane's point the waves moved over the probe.
       let origin: Node<'vec2'> = target
+
       for (let round = 0; round < WAVE_PROBE_ITERATIONS; round++) {
         origin = target.sub(mesh.sampleSurface(origin).displacement.xy).toVar() as unknown as Node<'vec2'>
       }
+
       const { heightAboveSeaMeters, slope, water } = mesh.sampleSurface(origin)
+
       // 1 once written over water, 2 over land.
       readings.element(instanceIndex).assign(vec4(heightAboveSeaMeters, slope.x, slope.y, water.lessThan(0.5).select(float(2), float(1))))
     })().compute(size)
+
     return { size, targets, readings, kernel }
   }
 }
 
-function disposeResources({ kernel, targets, readings }: PoolResources): void {
+const disposeResources = ({ kernel, targets, readings }: PoolResources): void => {
   kernel.dispose()
   targets.value.dispose()
   readings.value.dispose()

@@ -6,7 +6,12 @@ instead.
 
 ## Layout
 
-- `packages/react-three-earth`: the library.
+- `packages/react-three-earth`: the library. Names are exported by subpath (`@earthkit/globe`, `/react`, `/nodes`, `/rendering`,
+  `/plugin`, `/atmosphere`, `/tiles`, `/vector`, `/geodesy`): the entry files are `src/index.ts`, `src/react/index.tsx`, `src/nodes.ts`,
+  `src/rendering.ts`, `src/plugin.ts`, `src/atmosphere/index.ts`, `src/tiles/index.ts`, `src/vector/index.ts` and `src/geodesy.ts`. A new
+  export goes in the entry that fits what it is for. Plugin packages split the same way (`@earthkit/water/physics` and `/nodes`,
+  `@earthkit/draw/geometry`, `@earthkit/boats/hull`, `@earthkit/scatter/placement`); an entry is `src/<subpath>.ts` or
+  `src/<subpath>/index.ts`, which is where `validate:skills` looks for it.
   - `src/core`: vanilla three.js classes (`Earth`, `Terrain`, `Imagery`, `Atmosphere`, `EarthViewControls` and its camera controllers,
     sources, camera helpers). Exported from `src/index.ts`.
   - `src/react`: R3F v10 components and hooks wrapping the core classes. Exported from `src/react/index.tsx`.
@@ -52,7 +57,7 @@ instead.
   `atmosphere.bin.gz` (`bakedAtmosphereTexturesUrl` for `precomputedTextures`). Its test fails when `ATMOSPHERE_PRECOMPUTE_VERSION` or the
   default parameters change: bake it again with `scripts/bake.mjs` (the playground running). Ships its skill.
 - `apps/playground`: Vite app on the library source. `?fixtures` serves synthetic tiles, `?test=precision`
-  is the centimetre test, `?test=interaction` the interactive waves' GPU step against its CPU reference, `?atmosphere=0` turns the atmosphere off, `?markers` adds markers and popups, `?strict`
+  is the centimetre test, `?test=interaction` the interactive waves' GPU step against its CPU reference, `?test=lifecycle` mounts, unmounts and remounts a map counting disposals (add `&strict`), `?atmosphere=0` turns the atmosphere off, `?anchors` adds anchored pins and popups, `?strict`
   renders under React's StrictMode, `?example=<name>` opens a gallery example (`src/examples/`, live data or `?fixtures`); the bare address opens the gallery on `earth`, `?globe` the full demo map, and `?details=0` hides the gallery's sidebar. `tests/run.mjs` drives it in Chromium.
 - `apps/docs`: the docs site (Next.js + Fumadocs, static export to GitHub Pages with the playground under `/playground/`).
   Pages are MDX in `content/docs/<package>/`; live examples are self-contained files in `examples/`, registered in
@@ -61,6 +66,8 @@ instead.
   written from the packages' skills by `scripts/guides.ts` before each build (not committed): a new skill appears there
   once it is added to that script's `SECTIONS`. The Reference pages are written the same way by `scripts/reference.ts`
   from each package's entry points with the TypeScript compiler: doc comments on exports are what the site shows.
+- `tools/oxlint-earthkit`: the local oxlint plugin with the rules no published plugin has (listed under Rules). Rules in
+  `rules/`, fixtures and their expected lines in `test/`.
 - `docs/spike/SPIKE.md`: what was built and measured so far. Read it before architectural changes.
 
 ## Rules
@@ -69,9 +76,11 @@ instead.
 - Full names, no abbreviations. SI units spelled out in public names: `heightMeters`, `memoryBudgetBytes`,
   `imageryCompositionBudgetMilliseconds`.
 - `protected`, not `#private`, so classes stay extensible.
-- Vanilla is first-class: every React component wraps a core class of the same name, and the React layer
-  only wires it to R3F (scheduler, render pipeline, context).
+- Vanilla is first-class: a React provider wraps the class it is named after (`<EarthProvider>` owns the `Earth`), and each part
+  sets a property of its parent's class (`<Terrain>` the earth's terrain); the React layer only wires them to R3F (scheduler,
+  render pipeline, context). A component inside `<Canvas>` that needs the instance reads it from the provider.
 - Composable JSX: layers hold source components (`<Terrain><QuantizedMeshSource /></Terrain>`).
+- Every export of the entry points has a JSDoc description and, for a function, class, component or hook, a fenced `@example` with its imports (`jsdoc-js/require-jsdoc` and `require-example` in `.oxlintrc.json`, per file list: add the files of a package you document). `pnpm check:examples` (per package) typechecks them against the source; `@internal` marks an export that is not public.
 - Errors and warnings state the fix (`<RasterTileSource> must sit inside <Imagery>`).
 - The library makes no network request of its own; every URL comes from the app.
 - Performance floor: 60 fps on a Pixel, constant 60 fps on an iPhone. When writing or optimizing hot paths, follow
@@ -79,6 +88,42 @@ instead.
   [`.claude/skills/optimize-webgpu/SKILL.md`](.claude/skills/optimize-webgpu/SKILL.md) for WebGPU and render code.
 - three is pinned to r187, 3d-tiles-renderer to 0.5.4 and @mapbox/tiny-sdf to 2.3.0: some code overrides their private APIs
   (`composeRegionsOnGpu.ts`, `ImageOverlayPlugin.ts`, `MapStyleOverlay.setRegionVisible`, `regionVisibility.ts`; `Earth.hasListeners` reads three's `EventDispatcher._listeners`; `enableBackgroundCompilation` wraps three's `Pipelines.getForRender`, `_releasePipeline`, `_releaseProgram` and `dispose` and the backend's `destroyPipeline` and `@earthkit/clouds` marks the material of an `RTTNode`'s `_quadMesh`; `GlyphProvider.drawLocal` sets TinySDF's untyped `ctx.font` for clusters; `@earthkit/water`'s `computeGroupMilliseconds` reads three's compute timestamp pool and its `c:<call>:<ids>:f<frame>` keys). Re-check those when bumping.
+
+## Lint
+
+`pnpm lint` (oxlint, type-aware, zero warnings, `.oxlintrc.json`) runs in CI. The local plugin `tools/oxlint-earthkit` enforces
+the rules above that a machine can check:
+
+- `no-private-fields`: no `#private`; `no-glsl`: no `onBeforeCompile`, `ShaderMaterial`, `RawShaderMaterial` or glsl templates.
+- `no-new-in-render`: no `new` inside `useMemo` or `useState`; make the instance with `useInstance`.
+- `no-abbreviations`: no `Ms`, `Deg`, `Rad`, `Lng`, `Lat`, `Pos`, `Opts`, `Cfg` or `Btn` in a name.
+- `no-hardcoded-urls`: no URL string in `packages/*/src`.
+- `no-dotted-compound-parts`: no `Component.Part = …`; every part is a flat export.
+- `no-object-dictionaries`: a `Map`, not `object[key] = …` or `delete object[key]`, for an object declared as a dictionary.
+- `comment-length`: a `//` or `/* */` comment over 3 lines, or a JSDoc description over 6 lines (`@example` and tags not counted),
+  fails; put the long explanation in a skill or `SPIKE.md` and leave a one-line pointer.
+- `no-filler-comments`: no "This function", "Here we", "Note that", "Simply", "Basically", "It's important", "Step 1" openings,
+  no banner lines (`// -----`), no emoji.
+- `no-allocation-in-hot-code`: in a function tagged `/** @hot */`, in a `useFrame` or `onBeforeRender` callback and in every worker
+  task file (`*Task.ts`, `*Tasks.ts`, `*Worker.ts`), no object or array literals, spread, rest, array destructuring, closures, `bind`,
+  `map`/`filter`/`reduce`/`forEach`, `Array.from`, `Object.keys`/`entries`, `new Vector3` and the other math types, template
+  strings, string concatenation, `JSON.stringify` or `push`. Tag every per-frame function `@hot`.
+
+No per-file allowlist: a rule that is on holds for every file, except two React overrides the component redesign removes
+(`exhaustive-deps` for the wrappers keyed on a value, `no-array-index-key` for `AttributionControl.tsx`). Fix a violation instead of disabling the rule. When a line cannot be fixed (a signature a
+third-party API dictates, a dependency list keyed on a value), disable that line only with `oxlint-disable-next-line` and
+the reason beside it. Add a rule or change one with a fixture in `tools/oxlint-earthkit/test/fixtures` and its expected lines in
+`test/rules.test.mjs` (`pnpm test:lint-plugin`).
+
+### Review checklist for comments
+
+A linter cannot judge what a comment says. In every review, read each new or changed comment and ask:
+
+1. Does it say why (a reason, a constraint, a trap, a measurement), never what the next line already says?
+2. Would the code read the same without it? Then delete it.
+3. Is it still true after this change (names, numbers, behaviour)?
+4. Does a long explanation belong in a skill or `docs/spike/SPIKE.md`, with a one-line pointer here?
+5. Is a public export's JSDoc description what a user needs (what it is for, what to pass) rather than how it works inside?
 
 ## Releases
 
@@ -88,13 +133,17 @@ Never publish from a local machine.
 
 ## Checks
 
-Run before pushing. CI runs the first four on every pull request; the browser checks are local only, so
+Run before pushing. CI runs all of these on every pull request except the browser checks, which are local only, so
 run them yourself when you change rendering.
 
 ```sh
+pnpm format      # oxfmt, the one formatter (CI runs `pnpm format:check`); lint adds the blank lines between statements and class members
 pnpm typecheck
+pnpm lint        # oxlint, type-aware, zero warnings; `pnpm lint --fix` applies the safe fixes
+pnpm duplication && pnpm dead-code   # jscpd and knip: fail on a finding the baselines (.jscpd-baseline.json, .knip-baseline.json) do not hold
 pnpm test        # about 10 s; `pnpm test:changed` runs only the unit tests the branch's changes reach
 pnpm -r --if-present validate:skills
+pnpm -r --if-present check:examples   # every @example in the JSDoc typechecks (a package with the script)
 pnpm build
 pnpm dev &   # then:
 xvfb-run -a node apps/playground/tests/run.mjs && node apps/playground/tests/assert-results.mjs
@@ -102,17 +151,21 @@ xvfb-run -a node apps/playground/tests/run.mjs && node apps/playground/tests/ass
 
 `run.mjs` runs only the browser checks a change can reach, and nothing when no change reaches any. Each check
 (`labels/webgl2`, `draw/editing-globe-touch`, … 100 of them) records the source lines it ran when it last passed: in
-the page, in its workers, in `run.mjs` and in its assertions in `assert-results.mjs`. A check runs again only when one
+the page, in its workers, in `run.mjs` and its check modules (`tests/checks/`) and in its assertions
+(`tests/assertions/`). A check runs again only when one
 of those lines changed (or the code around an inserted line ran), when a file coverage cannot see changed (fixtures,
 `vite.config.ts`, `public/`, the lockfile), or when it failed last time. Comments, blank lines and types never run
 anything. So a fix round reruns the one check you are fixing, not the area, and never a check that already passed
 on the same code.
 
 - `run.mjs --list` prints what would run and why, without a browser or dev server. Use it before a run.
-- `run.mjs labels/webgl2` runs one check, `run.mjs labels buildings` named areas, whatever changed.
+  `run.mjs --list --all` prints every check id.
+- `run.mjs labels/webgl2` runs one check, `run.mjs labels buildings` named areas (a group name expands to its
+  members, `tests/areas.mjs`), whatever changed.
 - `run.mjs --all` runs every check (10 to 15 minutes): to refresh the baseline, never for a fix round.
-- Always run `assert-results.mjs` after `run.mjs`: it keeps the record of the checks that passed (in
-  `apps/playground/test-results/`) and drops those that failed, so the next run skips exactly the passing ones.
+- Always run `assert-results.mjs` after `run.mjs`: `run.mjs` writes `test-results/pending-coverage.json`, and
+  `assert-results.mjs` moves the checks that passed into this clone's record (`test-results/check-coverage.json`,
+  newer than the committed one) and drops those that failed, so the next run skips exactly the passing ones.
 - `tests/check-coverage.json.gz` is the committed starting point for fresh clones. After an `--all` run that passes,
   `assert-results.mjs --save-baseline` refreshes it; commit it only then, in its own commit.
 
@@ -129,6 +182,14 @@ and run the checks with `NODE_PATH="$(npm root -g)"` in front. The browser check
 the sandbox cannot reach tile hosts, so they use `?fixtures`. They run on SwiftShader, a CPU
 rasteriser: they prove correctness, never frame times. On a machine with a GPU (Windows included, no xvfb), set
 `BROWSER_CHECKS_GPU=1` to run them on it, about four times faster. Screenshots land in `apps/playground/test-results/`.
+
+## Documenting exports
+
+Every export of a package's entry points has a JSDoc description, and every function, class and component a fenced
+`@example` that compiles on its own (imports from the public subpaths, `declare const` for what the app owns; mark a
+fence `no-check` only when it cannot). `pnpm lint` requires both in the files listed under the JSDoc override of
+`.oxlintrc.json`, and `scripts/reference.ts` fails the docs build for the entry points marked `requireDocumentation`.
+An export that is not part of the entry points says `@internal` instead of an example.
 
 ## Keeping the skills current
 

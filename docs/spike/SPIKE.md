@@ -64,8 +64,8 @@ Not done yet:
 ## Map camera, project / unproject and events (`earth.camera`)
 
 ```ts
-earth.camera.getView() // { longitudeDegrees, latitudeDegrees, heightMeters, zoom, headingDegrees, pitchDegrees, distanceMeters }
-earth.camera.jumpTo({ longitudeDegrees: 2.35, latitudeDegrees: 48.86, zoom: 12 })
+earth.camera.getView() // { center: [longitudeDegrees, latitudeDegrees, heightMeters], zoom, headingDegrees, pitchDegrees, distanceMeters }
+earth.camera.jumpTo({ center: [2.35, 48.86], zoom: 12 })
 earth.camera.getBounds(); earth.project(position); earth.unproject({ xPixels, yPixels }); earth.queryTerrainElevation(position)
 earth.addEventListener('moveend', …) // React: useEarthCamera(), useEarthEvent('moveend', …)
 ```
@@ -119,7 +119,7 @@ during a 3D→2D morph. `getBounds` ignores terrain. `idle` does not wait for im
 ## Camera animations and pointer events (W1b)
 
 ```ts
-await earth.camera.flyTo({ longitudeDegrees: 2.35, latitudeDegrees: 48.86, zoom: 12 }) // true, or false when stopped
+await earth.camera.flyTo({ center: [2.35, 48.86], zoom: 12 }) // true, or false when stopped
 earth.camera.fitBounds(bounds, { paddingPixels: 40 }); earth.camera.setPadding({ leftPixels: 320 })
 earth.addEventListener('click', event => event.geographic) // <Earth initialView={…}>, formatViewHash / parseViewHash
 ```
@@ -438,7 +438,7 @@ Line-placed labels (`line`, `line-center`) now face the viewer too; with `symbol
   point. The text is shaped once on one row; per glyph the tile stores its offset from the label's middle along
   the line and its half advance (`SymbolMesh.lineStarts`, `linePoints`, `glyphOffsets`, ...). Glyph corners are
   around each glyph's own centre on the baseline, with a `glyphIndex` vertex attribute.
-- **Each frame** (`ScreenSymbols.layoutLineGlyphs`): the stretch is projected at the anchor's terrain height,
+- **Each frame** (`LineGlyphLayout.layout`): the stretch is projected at the anchor's terrain height,
   point by point as the walk reaches it (a far end behind the camera does not hide the label), and the glyphs are
   found by one incremental walk each way from the anchor, offsets times the label's scale. Upright: turned around
   when the first glyph lands right of the last by more than a tenth of the label's length, so a name on a road
@@ -521,7 +521,7 @@ Not supported yet: icons along lines (`symbol-placement: line`), `icon-text-fit`
 `properties`, GeoJSON `geometry` in degrees, `source`, `sourceLayer`, `state`, `layer`; rendered ones also
 `mapStyleSource`). `earth.layerEvents` adds layer-scoped `click`, `doubleclick`, `contextmenu`, `pointermove`,
 `pointerenter` and `pointerleave` (MapLibre's `mouseenter` / `mouseleave`), `addCursor` and `addHoverState`;
-React has `useEarthEvent(type, handler, { layers })`, `useLayerCursor` and `useHoverFeatureState`. `Earth`
+React has `<StyleLayer>` props `onClick`, `onPointerEnter`, `cursor` and `hoverState`. `Earth`
 fires a new `pointerout` when the pointer leaves its element.
 
 How it works:
@@ -932,6 +932,9 @@ is drawn by it in every map style source, at its place in the style. The worker 
   `host` (`classifyRings`, `earcut`, `clampReach`, `isInsideTile`, `TILE_EXTENT`). Its output is validated
   (attribute lengths, identifiers, indices) and transferred. A module that fails to load skips its type with a
   warning naming the URL.
+- **The `sdf-glow` example** (`apps/playground/src/styleLayers/`): one quad per segment from its worker module, the
+  capsule distance computed per pixel, so the halo is exact at any region resolution; drawn with maximum blending
+  into the offscreen target, so joins and overlaps never double up.
 - **Reach and clipping.** Region ring tiles reach `max(labels, maximumReachPixels)`; ring tiles draw labels and
   the layers with reach. Layers without reach keep the tile-square clip.
 - **Offscreen layers.** The region pass is split at each offscreen layer: what lies below into the multisampled
@@ -1009,6 +1012,12 @@ progress for the material tier (needs W2's `lineMetrics`), reach per zoom (the t
 
 Not done from the design: GPU timing of passes that own targets (reported `unavailable`), a normals buffer
 (left out on purpose), and draped layers that animate (static by design: motion belongs in passes or objects).
+
+**Background composite compile.** When the passes change, `EarthRenderPipeline` keeps the output shown untouched (the
+scene as it was when the inputs changed) and draws the new output each frame into a pixel of its own (`drawPending`),
+so its composite (the frame's largest shader) compiles in the background: compiled at once, it blocked the page for half
+a second or more on an integrated GPU. Rebuilding the output shown instead, with both in one output, would set its
+composite up again: compiled again, or nothing on screen meanwhile.
 
 **Source components from packages (W17, part 4).** Terrain and imagery sources were open interfaces, but a package
 could not ship a `<MySource>` component: the layer contexts were internal. `@earthkit/globe/react` now exports
@@ -1115,7 +1124,7 @@ is the example.
   (`computeScaleBar`, MapLibre's 1-2-3-5 steps, from `getGroundResolutionMetersPerPixel` on `move`/`zoom`; width rounded
   to whole pixels), `GeolocateControl`, `FullscreenControl`, `ViewControl` (`earth.setView`, follows `earth.view.mode` on
   the `update` event, `viewchange` event for apps that keep `<Earth view>` in state). Labels come from `ControlsLocale`.
-- **Geolocate.** Statuses `off | waiting | tracking | background | error`. The state carries `userLocation` and
+- **Geolocate.** Statuses `off | waiting | tracking | background | error`. The state carries `userLocation` (`{ position, accuracyMeters, timestamp }`) and
   `accuracyDiameterPixels` (accuracy over metres per pixel at the centre); the app draws the dot and circle (the
   playground uses two `<Marker>`s, the circle `pitchAlignment: 'map'`). "The user took the map" is a `pointerdown`, `wheel`
   or `touchstart` on the container outside `[data-earthkit-controls]` (a `movestart` check was dropped because viewport
@@ -1141,7 +1150,7 @@ The map works with a keyboard and a screen reader (`src/core/KeyboardControls.ts
 - **Map region.** `EarthViewControls.attach` gives the element it listens to `tabindex="0"`, `role="region"` and
   `aria-label` (`label`, default "Map"), as MapLibre's canvas container. The element's own values come back on `detach`;
   an app's own `tabindex` is kept (3DTilesRenderer sets -1 when there is none, which kept the map out of the tab order).
-- **Keys.** `KeyboardControls` (owned by `EarthViewControls`, `<EarthControls keyboard>`): MapLibre's bindings, from the
+- **Keys.** `KeyboardControls` (owned by `EarthViewControls`, `<EarthControlsKeyboard>`): MapLibre's bindings, from the
   pure `keyboardAction(press, steps)`. Arrows `panBy` 100 px, `+` / `-` zoom 1 level (2 with `Shift`), `Shift` + left /
   right turn 15°, `Shift` + up / down tilt 10°, clamped to the view's tilt limit (80° on the globe, the flat map's
   `maximumTiltRadians`). Every press goes through `earth.camera.easeTo` (0.3 s, ease-out), so it stops other animations,
@@ -1151,7 +1160,7 @@ The map works with a keyboard and a screen reader (`src/core/KeyboardControls.ts
   and keys during a morph are not applied (during a morph the key is still taken, so arrows do not scroll the page).
   The binding table is a protected `actionFor`, the seam for other bindings.
 - **Double-click zoom.** 3DTilesRenderer 0.5.4 already zooms in on a double click or double tap (`enableDoubleTapZoom`);
-  `<EarthControls doubleClickZoom>` exposes it for both views.
+  `<EarthControlsDoubleClickZoom>` exposes it for both views.
 - **Reduced motion.** `ViewMorph.setMode` switches at once for `prefers-reduced-motion` users unless
   `{ essential: true }`, as camera animations already did.
 - **ARIA audit of W9 and W10.** Markers, popups and controls already had names, `aria-expanded`, `aria-pressed` and
@@ -1177,8 +1186,8 @@ belong in `EarthCamera`); `<Earth>` has no prop for `essential` on the morph (us
 
 ## Keyboard and accessibility (W15), part 2: box zoom and cooperative gestures
 
-`src/core/BoxZoom.ts`, `src/core/CooperativeGestures.ts`, both owned by `EarthViewControls` (`<EarthControls boxZoom
-cooperativeGestures>`), skill `map-controls`.
+`src/core/BoxZoom.ts`, `src/core/CooperativeGestures.ts`, both owned by `EarthViewControls` (`<EarthControlsBoxZoom>`,
+`<EarthControlsCooperativeGestures>`), skill `map-controls`.
 
 - **Box zoom.** A capture `pointerdown` listener on the controls' element (it runs before 3DTilesRenderer's own
   listener there, whatever the order of registration) takes `Shift` + left drag with a mouse or pen, draws a DOM box,
@@ -1332,6 +1341,155 @@ occluded markers still take clicks; no clustering (draw thousands of places as W
 | | the popup opens on click above the pin (gap 0 px, centred within 1 px) with focus inside; `Escape` closes it and returns focus to the marker |
 | | dragging 80 px moves the pin 80 px, fires one `dragend`, and moves the camera 0 m |
 
+## Atmosphere: design notes
+
+What the atmosphere's source comments point to: the reasons, sources and measurements behind its classes. The doc
+comments keep what an app needs; the rest is here.
+
+### Aerial perspective and the depth buffer
+
+`AerialPerspectiveNode` reads the scene camera given to it, never the renderer's: inside a post-processing pass the
+renderer draws a full-screen quad with its own camera. It works with standard, reversed and logarithmic depth buffers.
+Use a reversed one: a standard float depth buffer with a far plane at 1e8 m resolves distances from orbit only in steps
+of hundreds of kilometres, and the haze bands.
+
+Geometry over the sky (`AerialPerspectiveNode.overSky`): geometry that writes no depth (transparent faces, screen
+labels) leaves premultiplied colour over the cleared background (alpha 0), with its coverage in alpha: it goes over the
+sky, not under it. So do the multisampled edges of opaque geometry, such as the planet's limb: hazed as far away as the
+nearest neighbouring geometry, they blend into the haze beside them. A scene background colour (alpha 1) covers the
+sky.
+
+### Aerial perspective volume
+
+`AerialPerspectiveVolume` follows Hillaire 2020, "A Scalable and Production Ready Sky and Atmosphere Rendering
+Technique", §5.4: 32 × 32 cells across the screen, each with 32 depth slices spaced quadratically out to
+`AERIAL_PERSPECTIVE_VOLUME_RANGE_KILOMETERS`, holding the light scattered in and the transmittance. Filling it costs
+32 768 evaluations of the model, where the full-screen pass would make one per pixel; each pixel then reads four filtered
+taps instead of the model's lookups and coordinate maths.
+
+The slices are laid side by side in one 2D texture per quantity (1024 × 32, half floats), filled in one draw with two
+outputs, so WebGL2 and WebGPU fill and read it the same way. It is refilled once per frame for the camera (`update`),
+from `AtmosphereContext.getAerialPerspective`, so the model, the ellipsoid mapping and the sun are the same as the exact
+path's. Only perspective cameras.
+
+### Ellipsoid mapping
+
+`correctPositionForEllipsoid` moves an Earth-centred position radially so that its distance from the centre minus
+`bottomRadiusMeters` equals its height above the ellipsoid: the Bruneton model's planet is a sphere, the world's is an
+ellipsoid. Exact on the ground, at every latitude and from any camera altitude; above the ground the radial height
+differs slightly from the geodetic height (at 45°: 6 cm at 10 km, 2 m at 400 km, 27 m at 20 000 km, far above the
+atmosphere where it no longer matters). The mapping also tilts the local vertical from the ellipsoid normal to the
+radial direction (up to 0.19°); directions must be rotated to match (`getEllipsoidToAtmosphereRotation`).
+
+### Atmosphere light node
+
+Why `AtmosphereLight` is a light node rather than a `DirectionalLight` whose colour the CPU updates: a CPU colour would
+be one value for the whole view, and the sky irradiance would need a light probe re-fitted every frame. A light node
+reads the lookup textures where each fragment is (so mountains are brighter than valleys at sunset) and works with any
+node material that uses the standard lighting model (`MeshStandardNodeMaterial`, `MeshPhysicalNodeMaterial`, ...), so
+terrain tiles need no custom material. three r187 binds light classes to node classes with `Light.registerNode()` (the
+renderer-wide `renderer.library.addLight()` is deprecated).
+
+The sky reflection (`AtmosphereLightNode.skyReflection`) feeds the lighting model's indirect specular term, which
+applies the Fresnel and roughness weighting, as for an environment map. A matte surface sees the whole sky: the
+irradiance spread over the hemisphere (divided by π). A glossy one sees the sky along its mirror direction: water turns
+orange at sunset and pale towards the horizon. The sun's disc is left out: the light's direct term draws its glint
+(dimmed by the sun shadows, which are the clouds on the same path, from the fragment towards the sun). What stands in
+the sky (`earth.skyLayers`: clouds) shows in the mirror direction over the atmosphere's sky (`skyThroughLayers`, from the
+atmosphere's sky layer map), so a sea under broken cloud mirrors the clouds rather than a clear blue.
+
+### Air density profiles
+
+`AtmosphereParameters` gives spectral quantities at three wavelengths (red, green, blue). Its defaults describe Earth,
+following Bruneton's reference implementation, except that air molecules follow the International Standard Atmosphere
+(as @aeronautic/core's air does). The profiles: the International Standard Atmosphere (or an exponential) for air
+molecules (Rayleigh), exponential for aerosols (Mie), and a tent centred on `ozoneCenterAltitudeMeters` for ozone,
+which absorbs and does not scatter. `AtmosphereParameters.fromVisibility` sets the haze from a visibility,
+`AtmosphereParameters.fromAerosol` from a measured kind of haze (urban, maritime, desert...).
+
+### Multiple scattering
+
+`multipleScattering: 'approximated'` is Hillaire's table (2020, section 5.5), built in a small pass and folded into the
+single-scattering pass, as Unreal's sky and takram's WebGPU atmosphere do. Each texel holds the light scattered more
+than once arriving at a point, per unit of scattering coefficient and of sunlight, from all orders at once. The second
+order is gathered over 64 directions (single scattering and the sunlit ground, each scattered isotropically), and the
+higher orders follow as a geometric series, `L₂ / (1 − f)` with `f` the share of isotropic light the air around
+scatters back (the same for every order, and the ground reflecting the sun but not the sky: a close approximation).
+
+Each step along a direction takes the light scattered over its whole length, `(σs / σt)(T_start − T_end)` with the
+coefficients at its middle (Hillaire's own integration), not a sample times the step: the steps are tens of kilometres
+along low directions, much longer than a thick haze's height, where a sample per step counted many times the light there
+is (`f` over 1 at a visibility of 10 km, and a white sky).
+
+Measured against `'iterated'` (Bruneton's orders one by one): the first generation of the iterated sky is three to six
+times slower (on a desktop GPU 8 to 9 s against 2 to 3 s at the default budget). The approximated sky's luminance is
++0.5% at noon and +0.7% at sunset on average (1.6% and 3.2% at the 95th percentile), and about a fifth brighter in deep
+twilight (sun 5° below the horizon), where the sky is some fifty times dimmer. The skylight on the ground is slightly
+bluer: its blue +5 to 7% by day (luminance +1 to 4%), which tints distant haze by a few levels.
+
+### Generation pacing
+
+`AtmosphereTextures` sizes each frame's batch of passes from the measured GPU time of the previous ones, minus the
+waiter's own latency (a promise or a poll). On a fast GPU a batch can finish within that latency, leaving nothing
+measurable once it is subtracted. The whole wait is still an upper bound of its GPU time: using it lets batches keep
+growing instead of staying at one unit per frame for hundreds of frames. That bound only ever seeds or lowers the
+estimate: raising it from a tiny batch (a copy) would shrink the next batches for no reason.
+
+### Haze optics
+
+The optics of the air are shared with flight effects. @aeronautic/core describes haze by the day's visibility
+(Koschmieder), with Ångström's spectral law, a single scattering albedo and a Henyey-Greenstein asymmetry; `air.ts`
+uses the same constants, so a scene built with `AtmosphereParameters.fromVisibility` and an effect built from the same
+visibility see one haze.
+
+The kinds of haze (`fromAerosol`) follow the OPAC aerosol climatology (Hess, Koepke and Schult 1998, 80% relative
+humidity): the single scattering albedo and mean scattering cosine at 550 nm as tabulated there, and the Ångström
+exponent as the mean of OPAC's two bands (350 to 500 nm and 500 to 800 nm), which the model's 440 to 680 nm channels
+span. The typical visibilities and the scale heights are tuned values, not OPAC's: OPAC layers its profiles (a mixing
+layer, then a free troposphere), which the model's single exponential cannot follow.
+
+### Ephemeris
+
+A low-precision solar ephemeris, accurate to about 0.01° between 1950 and 2050:
+
+- Sun position: Astronomical Almanac, "Low precision formulas for the Sun" (section C).
+- Earth rotation: Greenwich mean sidereal time, IAU 1982 (Meeus, Astronomical Algorithms, eq. 12.4).
+- Moon position: Astronomical Almanac, "Low precision formulas for the Moon" (section D), about 0.3° in longitude, 0.2°
+  in latitude and 0.2 % in distance.
+
+Nutation, polar motion and the difference between UT1, UTC and TT are ignored: each is below 0.005°.
+
+### Airglow
+
+`NightSky.getAirglowRadiance` is the zenith brightness times the length of the ray inside the emitting shell over the
+shell's thickness, so it brightens towards the horizon (the van Rhijn effect) and, seen from above the layer, glows as a
+thin band along the limb; the part of the shell behind the planet is left out. From under the layer it is dimmed as
+Krisciunas & Schaefer (1991) model it, `10^(-0.4 k (X - 1))` with X the van Rhijn factor (the scattered airglow fills in
+what the air takes, so the horizon stays about three times the zenith); from above, by the air along the ray
+(`transmittance`). It fades out where the ray's lowest point is sunlit (sun above 12° below the horizon there), as the
+day's sky swamps it. It is not drawn over geometry, where it would add about six zeniths' worth along the night side's
+limb.
+
+### Sun shadow map
+
+`SunShadowMap` looks along the sun: each texel is one sun ray, and holds the light that reaches the ground through every
+registered shadow along it (`SunShadowDefinition.transmittance`, evaluated under the ground on that ray, below every
+caster). Any point of the ray below the casters is shadowed alike, so terrain, sea, buildings and models share it; points
+above every caster's `topAltitudeMeters` are in the sun. Two cascades side by side: a near one, three times the camera's
+altitude across (8 km at least, in powers of two), and a far one sixteen times wider or to the camera's horizon (the
+whole globe from orbit). Beyond, no shadow. A shadow registered or removed changes no shader but the map's own pass,
+compiled in the background while the map keeps its last content. It is redrawn every frame while shadows are registered,
+so they move with the wind and the sun.
+
+### Sky layer map
+
+`SkyLayerMap` is a hemi-octahedral map of the upper hemisphere in the frame of the ground point (up its vertical),
+without a seam. Each texel holds the layers' premultiplied light (rgb) and transmittance (a) along its direction, from
+that point. A reflection elsewhere reads it where its mirror ray meets the lowest layer's height
+(`SkyLayerDefinition.altitudeMeters`), seen from the ground point, so the clouds mirror where they stand; without a
+height, along its own direction. Rays that look below the point's horizon read the horizon. A layer registered or
+removed changes no shader but the map's own pass, compiled in the background while the map keeps its last content.
+
 ## Atmosphere and @aeronautic effects
 
 @aeronautic's effects (afterburner today; contrails and wing vapour later) render inside the atmosphere with one
@@ -1352,6 +1510,12 @@ sun, one air and one haze. Playground: `/?test=afterburner&fixtures`.
   haze the way @aeronautic's `extinction()` does, and `parameters.getAirExtinction(altitude)` hands effects the
   sky's own air in @aeronautic's `Extinction` shape. This changes every sky slightly: the Rayleigh column goes
   from 8.0 to 8.43 km of sea-level air. `rayleighDensityProfile: 'exponential'` restores Bruneton's profile.
+- **Bridge rules.** An effect that takes the air's extinction (@aeronautic's `Extinction`) gets
+  `atmosphere.parameters.getAirExtinction(altitudeMeters)`, not `extinction(visibility, …)`: the sky's haze thins
+  with altitude, @aeronautic's visibility-based haze does not. One-point CPU lighting suits a nozzle; an effect
+  kilometres long (a contrail) reads `atmosphere.getSunAndSkyIlluminanceNode` per sample, with the same unit
+  conversion. The plume's exposure is the scene's (tone mapping applies to both alike), so a flame is as bright
+  against the sky as in nature.
 - **three 0.187.** @aeronautic 0.x pins three 0.186.x. A pnpm `peerDependencyRules` entry lets the playground
   run it on 0.187, and it works in the browser check. The proper fix is an @aeronautic release for 0.187.
 
@@ -1562,6 +1726,14 @@ generation; the bottom-left line gives the time and frame count.
 | Pixel | Chrome | to measure | | |
 | iPhone | Safari | to measure | | |
 
+### Baking atmosphere.bin.gz
+
+`@earthkit/baked-atmosphere` ships the default parameters' lookup textures, generated in the playground and exported with
+`atmosphere.exportTextures()` (which gzips them). Bake again when that package's `pnpm test` says the file is stale (the
+precomputation changed): start the playground (`pnpm dev` at the root), then run `node packages/baked-atmosphere/scripts/bake.mjs`
+(under `xvfb-run -a` without a display). Prefer `BROWSER_CHECKS_GPU=1` on a machine with a GPU: every visitor downloads this
+file, and SwiftShader, the CPU rasteriser used otherwise, is only close to a GPU's results.
+
 ## Round 2: our own atmosphere, GPU imagery, takram removed
 
 Romain's call after round 1: drop takram and write our own atmosphere, and move imagery composition to the GPU.
@@ -1603,6 +1775,37 @@ nothing about phones. Measuring it on a Pixel and an iPhone is the first on-devi
   totals, for on-device profiling.
 - It overrides a private 3d-tiles-renderer class instance (`TiledRegionImageSource`), isolated in
   `composeRegionsOnGpu.ts`: pin the version, and ask upstream for an extension point.
+
+Why render-to-texture (`ImageryCompositor`), and not sampling the source tiles in the terrain shader:
+
+- The terrain fragment shader keeps one texture sample per imagery layer. Sampling the source tiles directly would need
+  a loop over every covering source tile, per-tile UV rectangles in uniforms, and a texture array or atlas with its own
+  slot allocator. That costs fragment time on every frame (phones are fill-rate bound) and many mobile GPUs only expose
+  16 samplers per stage.
+- Composition happens once per terrain tile and layer: a 256 × 256 pass with one quad per covering source tile (usually
+  1 to 4). The GPU cost is negligible; the main-thread cost is one `renderer.render` call.
+- It is a plain raster pass, so it runs the same on WebGPU and on the WebGL2 fallback.
+- No reprojection is needed per pixel: 3DTilesRenderer computes each terrain vertex's layer UV in the overlay's
+  normalised projected space (Web Mercator for EPSG:3857), so in that space the composite is an axis-aligned blit.
+  Placement is identical to the CPU canvas it replaces.
+- Source-tile GPU memory: a source tile's GPU copy is only needed while a queued composition (or a terrain tile that
+  shows that source tile as is) uses it. The compositor reference-counts those uses and disposes the GPU copy when the
+  count reaches zero, so source tiles do not sit uncounted next to the LRU-counted composites. `Texture.dispose()` frees
+  only the GPU copy: the decoded ImageBitmap stays with the image source (three never closes it), and a later use
+  uploads it again.
+- Orientation: three r187 samples ImageBitmap textures (decoded with `imageOrientation: 'flipY'`) and render targets
+  with v = 0 at the top of the image on both backends. Quads are drawn with north up, so the composite keeps that
+  convention, the same as a single source tile; the terrain shader flips v for both.
+- Queues keep latency low: 3DTilesRenderer locks (and so queues) a terrain tile's imagery as soon as the tile starts
+  downloading, in network order, but only waits for it later, in its own priority order. `prioritize` moves a
+  composition that is being waited for ahead of the ones that are only preloads. Recompositions (content that changed
+  under a texture already shown) go between the two: a stale texture is better than a hole, and a preload that becomes
+  visible is prioritised then.
+- Lifetime in `composeRegionsOnGpu`: the region cache (upstream `DataCache`) aborts an entry's signal whenever it drops
+  the entry, before calling `disposeItem`, whether the entry is queued, has just resolved, or is stored. So the abort
+  listener is the one place that frees what an entry holds. Removing it on success would leak the target when the entry
+  is dropped between the promise resolving and the cache storing the result (the cache then calls `disposeItem(null)`).
+  `disposeItem` only unlocks the source tiles.
 
 ### Results now
 
@@ -1777,3 +1980,331 @@ Go ahead with 3DTilesRendererJS and takram as dependencies behind `src/compat/`.
 - Open upstream PRs for the two takram fixes and for an overlay-material hook in 3DTilesRendererJS.
 - Plan to vendor the atmosphere if upstream stalls.
 - Make GPU overlay composition the first performance task, before any mobile measurement.
+
+## Water, boats and clouds: design notes
+
+The reasoning behind the sea, the boats and the cloud layer, moved here from the source so its comments stay short.
+
+### Tile variation (`water/src/waves/tileVariation.ts`)
+
+Each cascade is one periodic tile of waves, so on its own it repeats: from a few hundred metres up, the same crests
+and the same foam come back on a grid. To break the grid, every cascade but the smallest is read twice: as itself,
+and as a second copy `WAVE_TILE_VARIATION_SCALE` times larger and shifted by `WAVE_TILE_VARIATION_OFFSET`, whose
+tiles fall on another grid. The two are mixed by weights that drift over a couple of tiles (`tileVariationWeights`),
+so no two tiles hold the same mix. (The smallest, 2.1 m by default, is filtered to its mean a few metres from the
+camera, and near it the close-up detail's turned copies already cover its repeats.)
+
+The copy is the same sea scaled up: its heights and displacements times the scale, its slopes, their derivatives and
+their mean square as they are. The weights (cos θ, sin θ / scale) keep the height variance, so the sea is as tall as
+its sea state everywhere (the mesh's breaking cap, the probes and boats rely on it); where the copy shows, its slopes
+are gentler by up to 1 / scale, and the slope variance it leaves out goes to the roughness, as a filtered cascade's.
+The copy runs on the original's clock, so its waves, longer by the scale, move about 11 % faster than deep water's
+would: invisible from the heights where the copy matters.
+
+The two grids meet again wherever a point reads the same texel in both copies, every `scale / (scale − 1)` (about
+5.2) tiles: there the copies match and would add up, so the weights give the first copy alone around those points.
+
+### Depth and the waves (`water/src/waves/depth.ts`)
+
+How the depth shapes the waves of each cascade: a wave feels the bottom where the water is shallower than about half
+its wavelength, so over the shallows the long waves change while the short chop runs on as in deep water.
+
+- The wind's sea takes the TMA spectrum (Bouws et al. 1985, as Horvath 2015 uses it for graphics): JONSWAP times
+  Kitaigorodskii's depth function φ(ω, h) (Kitaigorodskii, Krasitskii & Zaslavskii 1975), the share of its energy a
+  saturated sea keeps at the depth. φ = Ks² tanh³(kh): the linear shoaling (Ks²) is in it already, and the tanh³ is
+  the steepness a shallower, shorter wave can hold.
+- A swell, far from saturated, keeps its energy flux instead: its height grows by the linear shoaling coefficient Ks
+  (Green's law in the shallows), until it breaks.
+- Both are capped by the depth-limited breaking (McCowan), on the whole sea's height after the depth shaped it.
+
+Each cascade is shaped as one wave: its wind sea at its wind sea's energy-weighted mean wavenumber, its swell at the
+swell's (`WaveCascade.windMeanWavenumber`, `swellMeanWavenumber`, from the spectrum when the sea state changes).
+
+### Interactive waves (`water/src/waves/interaction.ts`)
+
+The math of the interactive waves (`WaveInteraction`), shared by the GPU and a CPU reference: Tessendorf's eWave (2014),
+the exact solution of linear deep-water waves on a grid, one step at a time in Fourier space, forced by moving pressure
+patches (Havelock's model of a ship, as Darmon, Benzaquen and Raphaël 2014 use it). Deep water's dispersion is what
+draws a wake's Kelvin pattern (its arms at 19.47° at low Froude numbers, narrower as the boat speeds up), so it comes
+out of the step itself, for any course, turns and crossing wakes included.
+
+The state is the surface's height h and its velocity potential φ at the surface, per texel. Per wavenumber k, with
+ω = √(g k), a step of Δt is exact whatever Δt:
+
+  h' = cos(ωΔt) h + (k / ω) sin(ωΔt) φ
+  φ' = cos(ωΔt) φ - (g / ω) sin(ωΔt) h
+
+and a pressure p on the surface lowers φ by Δt p / ρ beforehand (∂φ/∂t = -g h - p / ρ, linearised Bernoulli).
+
+### The GPU wave field (`water/src/waves/WaveComputeField.ts`)
+
+The wave field's per-frame work moved to the GPU (WebGPU compute): the spectrum advanced in time and four real fields
+transformed by inverse FFTs, for every cascade at once, in 2 dispatches (then one small one per mip level). Besides
+the slopes it transforms what the CPU path cannot afford: the derivatives of the waves' horizontal displacement
+(Tessendorf's choppy waves), whose Jacobian shows where the sea folds over and breaks, and the height. The spectrum itself still comes from `WaveField`.
+
+The transform is the CPU's (`fft.ts`), radix 2 with the bit reversal folded into the first stage's reads, its stages
+taken two at a time (`createFourierStages`). Each direction is one dispatch whose workgroups transform a line each in
+workgroup memory: the row pass advances the spectrum as it reads it, the column pass writes the textures and the foam
+as it finishes, so the only buffers between them are the row pass's output.
+
+The foam is carried from frame to frame, semi-Lagrangian (Stam 1999): each texel gathers the previous frame's foam
+where the surface drift brought its water from, blurred a little as the bubbles spread, then fades it and adds what
+breaks now. The texture coordinates already follow the water's orbits (fragments sample where a point lay before the
+choppy displacement moved it), so the drift is all that moves it across the grid. The previous frame's foam is the
+other half of a ping-pong buffer, as gathering neighbours from the half being written would race.
+
+The surface and foam textures carry mip chains, built after the transform by one small dispatch a level (each texel
+the mean of the 2 × 2 above it, every cascade at once), with the square of the slopes in the foam texture's w: a
+fragment far away reads the slopes' mean and their mean square at the level of its footprint, and the difference is
+the slope variance inside the pixel (LEAN mapping, `slopeFiltering.ts`).
+
+### Surf refraction on the GPU (`water/src/waves/WaveSurfRefraction.ts`)
+
+The surf's refraction on the GPU (`surfRefraction.ts` has the maths): the eikonal of the swell's phase over the depth
+cache's map, coarsened by `SURF_REFRACTION_COARSENING` (192 samples a side for the mesh's default 768 texels), solved
+after each redraw of the cache in `surfRefractionIterations` dispatches of one iteration each over every sample, in
+place (asynchronous Jacobi: a sample may read neighbours this dispatch already updated, which only speeds it up),
+`SURF_REFRACTION_ITERATIONS_PER_FRAME` a frame. The solve reads the depth once, at its start, into its own square, so
+the cache may scroll or redraw meanwhile (another solve then follows); the last solve stays in use until the next is
+done, and its phase is anchored to the plane (the plane wave `k₀ d·x` with `x` the plane's own), so crests stay put as
+the square moves. Then the way the waves run, and two passes that carry the phase a sample onto land (extrapolated
+along its gradient), so the filtered field holds up to the shore at the map's full resolution.
+
+Beyond the edges the swell comes in over, the ghosts (`surfRefractionEdgeGhosts`, four one-thread dispatches walking
+along the edges) carry the phase refracted along each edge, so a coast crossing one meets the swell as inside. The
+published solve hands over to the fallback by height near its square's edge and crossfades from the one before over
+`SURF_REFRACTION_TRANSITION_SECONDS` (`sample`'s `presence`); when the plane is laid again it moves along with it.
+
+Cost per solve on the default map: 1 + 4 + 384 + 3 dispatches over 36 864 samples (14.2 million sample iterations,
+and 4 × 192 along the edges), over 12 frames; nothing between solves. One float RGBA texture of 192² (576 KiB) holds
+the result.
+
+### WaveInteraction: the GPU step
+
+Waves that pressures on the water make (boats' wakes), on the wave mesh: Tessendorf's eWave (`interaction.ts`), a
+square of `WAVE_INTERACTION_LENGTH_METERS` laid on the wave plane near the camera, stepped exactly in Fourier space on
+the GPU. Each step is four dispatches of the wind waves' own transform (`fourierPass`): rows and columns forward, the
+pressures, the sponge at its edges and the scroll folded into the first one's reads; rows and columns back, the step
+per wavenumber folded into the first one's reads and the slopes taken there in Fourier space. The last writes a texture
+(height, slopes, foam) the mesh's vertices and pixels read once each.
+
+The square follows the camera like a clipmap, by whole texels, only when it strays an eighth of its side; it sleeps
+(no work, nothing drawn) when no pressure has been over it for `WAVE_INTERACTION_SLEEP_SECONDS`. Its GPU resources
+are made on first use, so a sea without pressures costs nothing.
+
+Its waves break where they steepen (`WAVE_INTERACTION_BREAKING_SLOPES`) and the pressures leave foam
+(`foamPerSecond`); the foam fades over `WAVE_INTERACTION_FOAM_LIFETIME_SECONDS`.
+
+### WaveDepthCache: the ground under the wave mesh
+
+Internal. A map of the ground under the wave mesh, drawn from above (Crest's "sea floor depth cache"): per texel, whether the
+terrain is water there, the water's level and the seafloor's depth. The mesh reads it to draw only over water, at the
+water's own level, and to calm its waves in the shallows; the terrain's sea gives way under the mesh by the same map, so
+the two never leave a gap.
+
+The level is the water's own surface as the terrain gives it (`terrainWaterLevelMeters`): sea level for water from
+elevation (a raster DEM, its seafloor drawn or flattened), the drawn height under a quantized mesh's mask, so a lake
+below sea level (the Dead Sea) or a sea on the geoid comes out right. Only flat water counts: a coarse tile's coastal
+triangles climb into the land under the mask, so the water near a coast takes the level of the nearest flat water
+instead, and the land near the water takes it too, so the mesh does not climb the beach.
+
+It covers the mesh's outer ring and scrolls with it, as a clipmap (Crest's LOD data): its textures wrap round a fixed
+extent of the plane (a point's texel is `fract(plane / extent)`), so when the ring moves (the camera crosses two of its
+cells) only the strips it uncovered are drawn, at most two (an L), each from a camera over it alone, and the rest stays
+where it is. The whole square is drawn again when the cells change size, the plane is laid again, the move is longer
+than the square or tiles change (at most every `WAVE_DEPTH_CACHE_REFRESH_SECONDS`). Either way the shore pass runs
+over the whole square after: twenty-two compute dispatches, after one or two copies of the strips drawn (four with the
+bathymetry; outside `computeNodes`, so outside `gpuTimes`). Half floats, filtered: two samples a vertex (the ground and
+the shore). It also keeps the distance and way to the nearest shore, for the surf.
+
+### The depth cache's water level
+
+The water's level comes from its flat parts only. A quantized mesh's coastal triangles climb into the land under its
+water mask, the more the coarser the tile, so the last water texels can stand metres above the sea; skirts in the
+cracks between tiles hold their top's level. Flat water (each neighbour water within a few centimetres) is the
+water's surface: a raster DEM's sea (all at sea level, its seafloor drawn or flattened), a quantized mesh's sea on
+the geoid, a lake. The level is then spread to every texel without one (water near the coasts, and the land beside
+them) in passes of doubling steps: each takes the lowest level found at the step, so the nearest flat water wins, out
+to 63 texels (`createLevelKernels` in `packages/water/src/waves/depthCacheKernels.ts`).
+
+### WaveMesh: the surf
+
+`surfCourse`: Where the surf's crests lie and which way they run at a point of the plane. Refracted (`refraction`, once solved over
+the point): the swell's phase from offshore, its crests bent towards the shallows, round headlands and into bays, and
+faded where no ray reaches (behind an island). Else, as a fallback, a train running straight at the nearest shore,
+its phase following a beach's slope from it (`surfPhase`) so its crests keep their spacing. The two hand over by
+height, never by phase: `reach` dips to 0 where the refraction's `presence` crosses one half (near its square's edge,
+and through the crossfade when a solve is published). The phase falls along the way the waves run (`towards`):
+crests are where `phase + ω t` is a whole number of turns.
+
+`surfAt`: The surf at a point of the plane: a train of waves coming in along `surfCourse` (refracted from offshore, or running
+straight at the nearest shore before a solve), shortening and steepening over the shallows (Eckart's dispersion and the shoaling of their
+energy flux), leaning forward, then breaking where they would stand taller than `WAVE_BREAKING_DEPTH_RATIO` of the
+depth, beyond which they shrink with it. It fades in where the water is shallower than half its wavelength (where
+waves start to feel the bottom), out where the vertices lie too far apart to draw it (`spacingMeters`) and behind
+land no ray of it reaches. Its height and breaking follow the depth itself.
+
+### WaveMesh: rings around the camera
+
+The sea's surface near the camera as geometry, moved by the waves: rings of cells around a point ahead of the camera
+along its view (`lookAhead`, so the detail lies where it looks rather than under and behind it), each twice the
+size of the one inside it (geometry clipmaps, Losasso & Hoppe 2004, as ocean renderers such as Crest lay them), so the
+detail per pixel is about even from the camera's feet to the mesh's edge. Each ring snaps to its own cells as the
+camera moves, so its vertices sample the waves at fixed places and never swim; the outer part of each ring morphs its
+odd vertices onto the next ring's grid, so rings meet without cracks or pops. The innermost cell scales with the
+camera's height (about a 96th of it, a power of two, from `WAVE_MESH_MINIMUM_CELL_METERS`, 1.6 cm, so right at the
+water the short chop becomes geometry). Vertices move by the GPU's displacement (height and the choppy waves'
+pull towards the crests); the fragments shade from the slopes, sampled per pixel. The outer ring flattens to the plane,
+where the terrain's sea takes over (`coverage`), with the Earth's curvature applied, so the two meet seamlessly.
+
+Only the blocks of each ring (a 4 × 4 grid, `WaveMeshBlock`) that can be in the view of the camera passed to `update`
+are drawn, as geometry groups of its one material: any other camera drawing the mesh (a reflection, a shadow) sees only
+what that camera sees.
+
+Needs the GPU path (`WaveSurface.compute`): without it, nothing displaces and the mesh is hidden.
+
+### WaveMesh: the seafloor shown through the water
+
+The seafloor shown through the water: the bathymetry's or the terrain's where they hold the depth, else the shore's
+slope. Its depth stays the slope's where the shore is half known, so the weights alone fade it. The terrain's sea
+beyond the mesh shows the terrain's depth too, but neither the bathymetry nor the slope: those fade with the mesh.
+Its depth takes the bathymetry's with the camera's height too (`shallowsWeight`): high up, where the mesh is about
+to give way to the terrain's sea, it shows the terrain's depth that sea shows.
+
+### WaveSurface: the plane on the globe
+
+The wave field laid on the globe: a flat plane tangent to the ellipsoid under the camera, on which the cascades tile.
+A fragment's place on it comes from its camera-relative position (exact under the renderer's `highPrecision`) and
+the camera's offset from the plane's anchor (64-bit, on the CPU), so the waves hold still to the millimetre anywhere on
+Earth. On the GPU path each cascade is read at the mip level of the pixel's footprint, its slopes filtered with their
+variance (LEAN mapping, `slopeFiltering.ts`): what a pixel covers but cannot draw becomes roughness, texel by texel,
+and nothing shimmers. On the CPU path, whose texture has no mips, each cascade fades out where a pixel covers several
+of its texels instead, and the roughness takes back its average slope variance.
+
+### WaveSurface: sampling the waves
+
+How the waves curve over a point of the seafloor: the Laplacian of their height (∂²h/∂x² + ∂²h/∂y², per metre),
+what focuses sunlight into caustics, where the surface sent the light that lands at `plane`. A ray through a surface
+of slope s lands `displacementPerSlopeMeters` × s along the plane from where it crossed it (the caustics' focusing
+times the depth), so the curvature is read back there, one step from the slope at `plane`: without that step, the
+bright foci, which gather light from wide stretches of the surface, would be drawn as wide as those stretches.
+
+It comes from the slopes of the shortest cascades, where curvature lives (it grows as the square of the
+wavenumber), differenced over `baselineMeters` (at least a texel), which smooths away the waves shorter than it;
+each cascade fades out where the baseline passes a sixteenth of its tile. The two shortest with `detail`, the
+shortest alone without: four reads a cascade (eight but for the smallest, read as two copies), at an explicit level, so callable inside a branch.
+
+
+The waves at a point of the plane (metres east and north of the anchor), in a fragment shader: each cascade read at
+the mip level of the fragment's footprint on the plane, the slope variance inside the pixel given back to the
+roughness (on the CPU path, faded out where the footprint covers several of its texels). Only where the waves show (on, and near
+enough for the largest cascade) and `where` holds does it sample anything: elsewhere the fragment skips the work,
+with no slope and the whitecap share as foam. With `depthMeters`, the water's depth there, each cascade's slopes
+scale by its `depthWeights`, at most 1: the long waves flatten over the shallows as the mesh's do, and the swell's
+shoaling, which the mesh caps by its breaking, never steepens them past deep water's.
+
+### Surf refraction: the eikonal
+
+The surf's refraction: the phase of a swell coming in from open water at one direction, over the depth cache's map, as
+the eikonal equation of geometrical optics gives it for water waves, `|∇φ| = k(h)` with `k(h)` from the linear
+dispersion relation `ω² = g k tanh(k h)`. The crests (`φ − ω t` constant) slow where the water shallows, so they bend
+towards the shallows: they turn to lie along the coast, wrap round headlands and fan into bays, and keep the phase the
+swell had offshore. Its gradient's direction is the way the waves run.
+
+Solved by fixed-point iterations of Godunov's upwind update (the local solver of Zhao 2005's fast sweeping and of Jeong
+& Whitaker 2008's fast iterative method, which runs it on every texel at once on the GPU), seeded by the swell's plane
+wave `φ = k₀ d·x`: it is exact in deep water, so only the shallows and what lies beyond them need iterations, and as
+the shallows only ever slow the waves it lies below the solution everywhere, so the iterations rise to it monotonically
+whatever their order. The phase is kept as its deviation from that plane wave, `ψ = φ − k₀ d·x`, which stays small
+where the phase itself grows by thousands of radians across the map.
+
+A second field, `lit`, says how much of the swell reaches each texel: 1 where it comes in, 0 on land, carried along the
+rays (upwind, as the phase). In deep water the rays run straight along the swell's direction, so land casts a shadow
+there; in the shallows they follow the phase's gradient, so the waves refracted round an island or a headland still
+arrive. Behind an island in deep water the eikonal's front still creeps round (its viscosity solution has no shadow),
+but no ray does: diffraction is not modelled, so the surf fades there.
+
+Shared by the GPU's iterations (`WaveSurfRefraction`) and the CPU's reference (`solveSurfRefraction`) through a generic
+arithmetic, as the foam's gather weights are.
+
+### Water: the plugin
+
+A physically based sea for the terrain, as a plugin: install it with
+`earth.addPlugin(water)` or `<Water>` from `@earthkit/water/react`, whose `useWater` reads its state. It shades wherever `terrainWaterMask` says the
+terrain is water, over the imagery and any terrain style:
+
+- The colour comes from the water's optics: absorption and scattering of seawater, phytoplankton (chlorophyll) and
+  dissolved matter, so clear ocean is deep blue and productive coasts green-blue. Shallow water shows the seafloor.
+- The gloss comes from the wind (Cox & Munk), so under `<Atmosphere>` the sea mirrors the sky with Fresnel and the
+  sun's glint widens as the wind rises; whitecaps pale a windy sea.
+- Near the camera, waves from a JONSWAP spectrum (wind, fetch, temperature, salinity) simulated by FFT tilt the
+  surface, and the roughness hands their slopes over to the wind's gloss farther off.
+- On the flat map the sea takes a map colour, as the terrain is drawn unlit there.
+
+Changing the settings (`setSettings`) updates uniforms only: no shader rebuild, no tile reload.
+
+### Water: the seafloor through the waves
+
+The seafloor seen through the waves at a fragment of the mesh, packed: its depth where the refracted view ray meets
+it (x, metres), and the sunlight the waves focus there (y, times a flat sea's: the caustics).
+
+- Refraction: the view ray bends at the wave's surface (Snell, `refractedSeafloorOffsetNode`) and meets the seafloor
+  depth × tan of its angle away, in one step (as Crest's and Unreal's single layer water). The seafloor's depth there
+  comes from the depth's gradient along the plane (from the pixel's derivatives: no texture read).
+- Caustics: where the sun's ray to that point of the seafloor crossed the surface, the waves' curvature
+  (`WaveSurface.sampleCurvature`) focuses or spreads it, 1 / |Jacobian| of the refracted rays (`causticIntensityNode`),
+  smoothed over the sun's disc and the water's forward scattering at that depth (`CAUSTIC_SPREAD_RADIANS`) and over
+  the pixel. They fade out from 10 m to 20 m deep, in a sun shadow,
+  and with the sky's share of the light, which no wave focuses.
+
+Both run only where the seafloor shows (`seafloorVisibleDepthMeters`): no cost over deep water; the caustics read four
+texels a cascade (two cascades with `detail`, one without), and none below 20 m.
+
+### Clouds: beer-powder
+
+Beer-powder, after Schneider 2015: a cloud's thin edges have had little light scattered into them yet, so
+its creases and rims turned from the light read darker; seen towards the light, the forward lobe hides it.
+From the local density alone (not faded with the far layer, and the same at any thickness), and divided by
+its mean over a cloud's rounded top, so it only moves light from the edges to the cores: a thick cloud seen
+from above still reflects as the flat layer does.
+
+### Clouds: striding through clear air
+
+Through clear air the march strides `VOLUME_CLEAR_STRIDE` steps at a time (on the same lattice of steps). A stride
+that lands in a cloud steps back and walks into it step by step, and `VOLUME_CLEAR_STEPS_BEFORE_STRIDE` clear steps
+in a row start striding again. Each stride still reads the clouds' columns, but a third as often in the gaps.
+A stride never jumps past the ray's last step: a thin cloud at the end of the ray (a flat layer's clouds, looking
+down onto them) would be skipped there for some step counts and not others, as rings around the camera.
+
+### Clouds: the volume's steps
+
+The steps spread over the ray, shorter near the camera: at a share u of the ray, the distance is
+start + length (a u + (1 - a) u²), and a step there is length (a + 2 (1 - a) u) / steps. Each pixel offsets them by its
+own share of a step, so their banding becomes a fine, even grain. A short ray (up or down through the layer) takes
+fewer steps, about one per `VOLUME_SHORTEST_STEP_KILOMETERS`.
+
+### Clouds: the volume's shape
+
+The clouds' density at a point of the noise, at a height in the layer, before erosion (Schneider 2015, 2017): the
+layer's own clouds set how much of the sky the 3D shape noise covers here and how high it may rise, and single
+cumulus heads come out of the noise where it beats that coverage. Under a height profile that is flat at the base
+and narrows towards the top, only the noise's strongest lumps reach up: towers with rounded heads, not domes.
+Stratus flattens it all: a profile that narrows only near its top, and the shape noise pressed towards its high
+values, so the layer fills in as a sheet with soft swells.
+
+### Clouds: the plugin
+
+A global cloud layer, as a plugin: install it with `earth.addPlugin(clouds)` or
+`<Clouds>` from `@earthkit/clouds/react`. It needs no input: the coverage is fractal noise on the globe, seeded,
+drifting with the wind.
+
+The clouds are a layer over the whole Earth from `altitudeMeters` up, `thicknessMeters` deep, drawn in the render
+pipeline's `radiance` stage and hidden by any terrain in front. Where the thickness does not show, each pixel reads
+a sheet at mid-height (its top seen from above, its base from below); at a slant it steps through the thickness,
+and dense clouds stand up from the layer. Under `<Atmosphere>` they are lit by its sun and sky at their own height (so they redden at
+sunset), bright on top and grey underneath as thick cloud is, with a silver lining against the sun, and hazed by
+the air between them and the camera. Without one they are drawn white, as on a map.
+
+They fade out as the camera comes within about a kilometre of the layer (they read as a sheet up close), are hidden
+inside it, and fade on the way to the flat map. Changing the settings (`setSettings`) updates uniforms only.

@@ -1,4 +1,5 @@
-import type { GeographicBounds, GeographicPosition } from './camera.js'
+import type { GeographicBounds } from './camera.js'
+import type { GeographicTuple } from './geographicTuple.js'
 import { holdContainerPosition, releaseContainerPosition } from './containerPosition.js'
 import type { Earth } from './Earth.js'
 import { wrapLongitudeDegrees, type ScreenPosition } from './projection.js'
@@ -10,58 +11,117 @@ const MINIMUM_BOX_PIXELS = 3
  * The longitude-latitude box around ground points (the corners, edge middles and centre of a box drawn on the
  * screen). Longitudes are unwrapped around the first point, so a box over the antimeridian comes back with
  * `westDegrees` greater than `eastDegrees`. Null with fewer than two points (the box was mostly sky).
+ *
+ * @example
+ * ```ts
+ * import { boundsAroundPositions } from '@earthkit/globe'
+ *
+ * const bounds = boundsAroundPositions([
+ *   [-10, 40],
+ *   [5, 52],
+ * ])
+ * console.log(bounds?.westDegrees, bounds?.northDegrees)
+ * ```
  */
-export function boundsAroundPositions(positions: readonly GeographicPosition[]): GeographicBounds | null {
+export const boundsAroundPositions = (positions: readonly GeographicTuple[]): GeographicBounds | null => {
   if (positions.length < 2) return null
-  const reference = positions[0]!.longitudeDegrees
+
+  const reference = positions[0]![0]
   let west = Infinity
   let east = -Infinity
   let south = Infinity
   let north = -Infinity
-  for (const { longitudeDegrees, latitudeDegrees } of positions) {
+
+  for (const [longitudeDegrees, latitudeDegrees] of positions) {
     const longitude = reference + wrapLongitudeDegrees(longitudeDegrees - reference)
+
     west = Math.min(west, longitude)
     east = Math.max(east, longitude)
     south = Math.min(south, latitudeDegrees)
     north = Math.max(north, latitudeDegrees)
   }
+
   if (east - west >= 360) return { westDegrees: -180, southDegrees: south, eastDegrees: 180, northDegrees: north }
+
   return { westDegrees: wrapLongitudeDegrees(west), southDegrees: south, eastDegrees: wrapLongitudeDegrees(east), northDegrees: north }
 }
 
 /**
- * True when a pointer event landed on the map itself (its element or the canvas), not on a marker, popup or control
+ * True when a pointer event landed on the map itself (its element or the canvas), not on an anchored element or control
  * inside it, which keep their own handling.
  */
-export function isMapSurface(target: EventTarget | null, domElement: HTMLElement): boolean {
+const isMapSurface = (target: EventTarget | null, domElement: HTMLElement): boolean => {
   return target === domElement || (typeof HTMLCanvasElement !== 'undefined' && target instanceof HTMLCanvasElement)
 }
 
-/** Zoom levels that make a screen box fill a viewport, as MapLibre's `fitScreenCoordinates`. */
-export function boxZoomLevels(start: ScreenPosition, end: ScreenPosition, viewportWidthPixels: number, viewportHeightPixels: number): number {
+/**
+ * Zoom levels that make a screen box fill a viewport, as MapLibre's `fitScreenCoordinates`.
+ * @internal
+ */
+export const boxZoomLevels = (start: ScreenPosition, end: ScreenPosition, viewportWidthPixels: number, viewportHeightPixels: number): number => {
   const width = Math.max(Math.abs(end.xPixels - start.xPixels), 1)
   const height = Math.max(Math.abs(end.yPixels - start.yPixels), 1)
+
   return Math.log2(Math.min(viewportWidthPixels / width, viewportHeightPixels / height))
 }
 
-/** Nine points of a screen box: corners, edge middles and centre, in CSS pixels. */
-export function boxSamplePoints(start: ScreenPosition, end: ScreenPosition): ScreenPosition[] {
+/**
+ * Nine points of a screen box: corners, edge middles and centre, in CSS pixels.
+ *
+ * @example
+ * ```ts
+ * import { boxSamplePoints } from '@earthkit/globe'
+ *
+ * const points = boxSamplePoints({ xPixels: 10, yPixels: 20 }, { xPixels: 210, yPixels: 120 })
+ * console.log(points.length) // 9
+ * ```
+ */
+export const boxSamplePoints = (start: ScreenPosition, end: ScreenPosition): ScreenPosition[] => {
   const xs = [start.xPixels, (start.xPixels + end.xPixels) / 2, end.xPixels]
   const ys = [start.yPixels, (start.yPixels + end.yPixels) / 2, end.yPixels]
   // The centre first: it is the most likely to be on the ground, and longitudes unwrap around it.
   const points: ScreenPosition[] = [{ xPixels: xs[1]!, yPixels: ys[1]! }]
+
   for (const xPixels of xs) for (const yPixels of ys) if (xPixels !== xs[1] || yPixels !== ys[1]) points.push({ xPixels, yPixels })
+
   return points
 }
 
 /**
  * Zooms to a box drawn with `Shift` + drag, as MapLibre's box zoom (`fitScreenCoordinates`): the camera eases to
  * centre the box and zoom until it fills the screen, keeping its heading and pitch. `Escape`, leaving the window
- * or a tiny box cancels. Mouse and pen only, on the map itself (not on markers, popups or controls). It takes `Shift` + drag from the pointer controls, where it used to rotate: rotate with the right button.
+ * or a tiny box cancels. Mouse and pen only, on the map itself (not on anchored elements or controls). It takes `Shift` + drag from the pointer controls, where it used to rotate: rotate with the right button.
  * `EarthViewControls` owns one.
+ *
+ * @example
+ * ```ts
+ * import { BoxZoom, type Earth } from '@earthkit/globe'
+ *
+ * declare const earth: Earth
+ * declare const canvas: HTMLCanvasElement
+ *
+ * const boxZoom = new BoxZoom(earth)
+ * boxZoom.attach(canvas)
+ * // Later
+ * boxZoom.dispose()
+ * ```
  */
 export class BoxZoom {
-  enabled = true
+  /** Called after `enabled` changed: `EarthViewControls` mirrors it into the controls store. */
+  onEnabledChange: (() => void) | null = null
+  protected isEnabled = true
+
+  get enabled(): boolean {
+    return this.isEnabled
+  }
+
+  set enabled(value: boolean) {
+    if (value === this.isEnabled) return
+
+    this.isEnabled = value
+    this.onEnabledChange?.()
+  }
+
   /** Length of the ease to the box. Default: 0.5. */
   durationSeconds = 0.5
   protected domElement: HTMLElement | null = null
@@ -94,6 +154,7 @@ export class BoxZoom {
   /** Stops drawing without zooming. */
   cancel(): void {
     if (this.pointerId === null) return
+
     this.pointerId = null
     window.removeEventListener('pointermove', this.onPointerMove, { capture: true })
     window.removeEventListener('pointerup', this.onPointerUp, { capture: true })
@@ -104,19 +165,25 @@ export class BoxZoom {
       this.box.remove()
       releaseContainerPosition(this.domElement)
     }
+
     this.box = null
   }
 
   protected toElementPixels(event: PointerEvent): ScreenPosition {
     const rect = this.domElement!.getBoundingClientRect()
+
     return { xPixels: event.clientX - rect.left, yPixels: event.clientY - rect.top }
   }
 
   protected onPointerDown = (event: PointerEvent): void => {
     const earth = this.earth
+
     if (!this.enabled || this.pointerId !== null || !event.shiftKey || event.button !== 0 || event.pointerType === 'touch') return
+
     if (this.domElement === null || !isMapSurface(event.target, this.domElement)) return
+
     if (!earth.camera.ready || earth.view.transitioning) return
+
     // The box's, not the pointer controls' (which would rotate)
     event.stopImmediatePropagation()
     event.preventDefault()
@@ -134,18 +201,22 @@ export class BoxZoom {
 
   protected onPointerMove = (event: PointerEvent): void => {
     if (event.pointerId !== this.pointerId) return
+
     this.end = this.toElementPixels(event)
     this.drawBox()
   }
 
   protected onPointerUp = (event: PointerEvent): void => {
     if (event.pointerId !== this.pointerId) return
+
     this.end = this.toElementPixels(event)
     const start = this.start
     const end = this.end
+
     this.cancel()
     // A tiny box is a click, and stays one
     if (Math.abs(end.xPixels - start.xPixels) < MINIMUM_BOX_PIXELS && Math.abs(end.yPixels - start.yPixels) < MINIMUM_BOX_PIXELS) return
+
     // The release still fires `click` (the map's `click` event would follow every box): swallow that one
     window.addEventListener('click', this.swallowClick, { capture: true, once: true })
     setTimeout(() => window.removeEventListener('click', this.swallowClick, { capture: true }), 0)
@@ -165,6 +236,7 @@ export class BoxZoom {
 
   protected onKeyDown = (event: KeyboardEvent): void => {
     if (event.key !== 'Escape') return
+
     event.preventDefault()
     event.stopPropagation()
     this.cancel()
@@ -172,9 +244,12 @@ export class BoxZoom {
 
   protected drawBox(): void {
     const domElement = this.domElement
+
     if (domElement === null) return
+
     if (this.box === null) {
       const box = domElement.ownerDocument.createElement('div')
+
       box.className = 'earthkit-box-zoom'
       box.setAttribute('aria-hidden', 'true')
       Object.assign(box.style, {
@@ -189,8 +264,10 @@ export class BoxZoom {
       domElement.append(box)
       this.box = box
     }
+
     const left = Math.min(this.start.xPixels, this.end.xPixels)
     const top = Math.min(this.start.yPixels, this.end.yPixels)
+
     this.box.style.left = `${left}px`
     this.box.style.top = `${top}px`
     this.box.style.width = `${Math.abs(this.end.xPixels - this.start.xPixels)}px`
@@ -205,22 +282,28 @@ export class BoxZoom {
     const camera = this.earth.camera
     const rect = this.domElement?.getBoundingClientRect()
     const centre = camera.unproject({ xPixels: (start.xPixels + end.xPixels) / 2, yPixels: (start.yPixels + end.yPixels) / 2 })
+
     if (centre !== null && rect !== undefined && rect.width > 0 && rect.height > 0) {
       const zoomLevels = boxZoomLevels(start, end, rect.width, rect.height)
-      void camera.easeTo(
-        { longitudeDegrees: centre.longitudeDegrees, latitudeDegrees: centre.latitudeDegrees, heightMeters: centre.heightMeters, zoom: camera.getView().zoom + zoomLevels },
-        { durationSeconds: this.durationSeconds },
-      )
+
+      void camera.easeTo({ center: centre, zoom: camera.getView().zoom + zoomLevels }, { durationSeconds: this.durationSeconds })
       this.earth.requestFrame()
+
       return
     }
-    const positions: GeographicPosition[] = []
+
+    const positions: GeographicTuple[] = []
+
     for (const point of boxSamplePoints(start, end)) {
       const position = camera.unproject(point)
+
       if (position !== null) positions.push(position)
     }
+
     const bounds = boundsAroundPositions(positions)
+
     if (bounds === null) return
+
     void camera.fitBounds(bounds, { linear: true, durationSeconds: this.durationSeconds })
     this.earth.requestFrame()
   }

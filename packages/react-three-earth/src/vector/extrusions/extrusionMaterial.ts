@@ -1,5 +1,22 @@
 import { BufferAttribute, BufferGeometry, LessEqualDepth, Mesh, Vector3, type Object3D } from 'three'
-import { attribute, clamp, cosh, dot, float, max, mix, mat3, normalGeometry, output, positionGeometry, sRGBTransferEOTF, transformNormalToView, uniform, vec3, vec4 } from 'three/tsl'
+import {
+  attribute,
+  clamp,
+  cosh,
+  dot,
+  float,
+  max,
+  mix,
+  mat3,
+  normalGeometry,
+  output,
+  positionGeometry,
+  sRGBTransferEOTF,
+  transformNormalToView,
+  uniform,
+  vec3,
+  vec4,
+} from 'three/tsl'
 import { MeshBasicNodeMaterial, MeshStandardNodeMaterial, type Node } from 'three/webgpu'
 
 import { BackgroundCompilationGroup, compileInBackground } from '../../core/backgroundCompilation.js'
@@ -18,7 +35,7 @@ export interface ExtrusionMeshUserData {
   extrusionCenterMercatorYMeters: number
 }
 
-function userDataOf(object: Object3D | null): ExtrusionMeshUserData | null {
+const userDataOf = (object: Object3D | null): ExtrusionMeshUserData | null => {
   return object === null ? null : (object.userData as ExtrusionMeshUserData)
 }
 
@@ -72,11 +89,15 @@ export interface ExtrusionMaterials {
 }
 
 /** `clipPlane`: the part of the canvas the buildings keep (the imagery layer's `screenClip`, from `screenClipPlane`). */
-export function createExtrusionMaterials(clipPlane: { readonly value: Vector3 } = { value: screenClipPlane(null) }, compilationGroup = new BackgroundCompilationGroup()): ExtrusionMaterials {
+export const createExtrusionMaterials = (clipPlane?: { readonly value: Vector3 }, compilationGroup = new BackgroundCompilationGroup()): ExtrusionMaterials => {
+  const plane = clipPlane ?? { value: screenClipPlane(null) }
   // Discarded, not faded: a clipped building must not hide what is behind it in the depth buffer either.
-  const kept = screenClipFactor(uniform(new Vector3()).onRenderUpdate((_, self) => void self.value.copy(clipPlane.value)) as unknown as Node<'vec3'>).greaterThan(0.5)
+  const kept = screenClipFactor(
+    uniform(new Vector3()).onRenderUpdate((_frame, self) => void self.value.copy(plane.value)) as unknown as Node<'vec3'>,
+  ).greaterThan(0.5)
   const create = (transparent: boolean) => {
     const material = new MeshStandardNodeMaterial({ roughness: 1, metalness: 0, transparent })
+
     material.name = transparent ? 'ExtrusionTranslucent' : 'ExtrusionOpaque'
     // A constant: the atmosphere's light leaves the sky's mirror reflection out of the shader (`isMatte`).
     material.roughnessNode = float(1)
@@ -88,20 +109,24 @@ export function createExtrusionMaterials(clipPlane: { readonly value: Vector3 } 
       material.depthWrite = false
       material.depthFunc = LessEqualDepth
     }
+
     material.outputNode = vec4(mix(output.rgb, flatColor, flatMorphFactor), output.a)
     prepareScreenClipMask(material, kept)
+
     return material
   }
   const depth = new MeshBasicNodeMaterial({ colorWrite: false })
+
   depth.name = 'ExtrusionDepth'
   depth.positionNode = extrusionPosition
   prepareScreenClipMask(depth, kept)
   const materials = { opaque: create(false), translucent: create(true), depth }
-  // Drawn on screen every frame: the buildings of a style added at runtime show a few frames later rather than a frame
-  // stalling while the driver compiles their shaders. One group for the three: once buildings have been drawn, a shader
-  // they switch to (translucent when their opacity drops below 1) or a later change (the scene's lights) compiles at
-  // once, as before, so buildings on screen never blink out.
+
+  // Compiled in the background so a style added at runtime shows a few frames late instead of stalling a frame. One group
+  // for the three: once drawn, a shader they switch to (translucent below opacity 1) or a later change (the lights)
+  // compiles at once, so buildings on screen never blink out.
   for (const material of Object.values(materials)) compileInBackground(material, { onlyBeforeFirstDraw: compilationGroup })
+
   return materials
 }
 
@@ -112,8 +137,9 @@ export interface ExtrusionAttributes {
   elevation: BufferAttribute
 }
 
-export function createExtrusionAttributes(extrusions: ExtrusionMesh): ExtrusionAttributes {
+export const createExtrusionAttributes = (extrusions: ExtrusionMesh): ExtrusionAttributes => {
   const elevation = new BufferAttribute(new Float32Array(extrusions.positions.length / 3), 1)
+
   return {
     attributes: {
       position: new BufferAttribute(extrusions.positions, 3),
@@ -128,20 +154,25 @@ export function createExtrusionAttributes(extrusions: ExtrusionMesh): ExtrusionA
 }
 
 /** The geometry of one layer's buildings in a tile: the tile's attributes, the layer's triangles. */
-export function createExtrusionGeometry({ attributes }: ExtrusionAttributes, indices: Uint16Array | Uint32Array): BufferGeometry {
+export const createExtrusionGeometry = ({ attributes }: ExtrusionAttributes, indices: Uint16Array | Uint32Array): BufferGeometry => {
   const geometry = new BufferGeometry()
+
   for (const [name, value] of Object.entries(attributes)) geometry.setAttribute(name, value)
+
   geometry.setIndex(new BufferAttribute(indices, 1))
+
   return geometry
 }
 
 /** A building mesh: drawn without frustum culling (the camera's tiles are already in view) and never hit by raycasts. */
-export function createExtrusionMesh(geometry: BufferGeometry, material: MeshStandardNodeMaterial | MeshBasicNodeMaterial, name: string): Mesh {
+export const createExtrusionMesh = (geometry: BufferGeometry, material: MeshStandardNodeMaterial | MeshBasicNodeMaterial, name: string): Mesh => {
   const mesh = new Mesh(geometry, material)
+
   mesh.name = name
   mesh.frustumCulled = false
   mesh.matrixAutoUpdate = false
   // Terrain queries raycast the scene graph: buildings must not answer them.
   mesh.raycast = () => {}
+
   return mesh
 }

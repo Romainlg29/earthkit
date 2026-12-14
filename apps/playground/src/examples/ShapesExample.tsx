@@ -1,28 +1,14 @@
 import type { Earth as EarthImpl } from '@earthkit/globe'
-import { Imagery, MapStyleSource } from '@earthkit/globe/react'
-import {
-  CircleMode,
-  createCircle,
-  createRectangle,
-  createRegularPolygon,
-  createSphere,
-  destination,
-  Draw,
-  LineStringMode,
-  PolygonMode,
-  RectangleMode,
-  SelectMode,
-  SphereMode,
-  StaticMode,
-  wallMesh,
-  type GroundHeight,
-} from '@earthkit/draw'
-import { useDrawState } from '@earthkit/draw/react'
-import { useEffect, useMemo, useState } from 'react'
+import { Imagery, MapStyleSource, useInstance } from '@earthkit/globe/react'
+import { CircleMode, LineStringMode, PolygonMode, RectangleMode, SelectMode, SphereMode, StaticMode, type GroundHeight } from '@earthkit/draw'
+import { createCircle, createRectangle, createRegularPolygon, createSphere, destination, wallMesh } from '@earthkit/draw/geometry'
+import { DrawProvider, useDraw } from '@earthkit/draw/react'
+import { createContext, use, useEffect, useMemo, useState, type ReactNode } from 'react'
 
 import { rasterBasemapStyle } from './data'
 import { DrawGizmoToolbar, EDIT_HELP, GIZMO_HELP } from './DrawGizmoToolbar'
 import { ActionButton, ActionButtons, ControlStatus, SegmentedControl } from './controls'
+import { ExposeDraw } from './DrawExample'
 import { ExampleShell } from './ExampleShell'
 
 const CENTER: [number, number] = [6.6, 46.45]
@@ -47,9 +33,10 @@ const HEIGHTS = [
  * Solids to start with, as meshes standing on the terrain under each vertex (`ground`): a cylinder, a turned box, a
  * hexagonal tower, a slab floating at 2.5 km, a sphere and a wall.
  */
-function startingShapes(ground: GroundHeight) {
+const startingShapes = (ground: GroundHeight) => {
   const at = (distanceMeters: number, bearingDegrees: number) => destination(CENTER, distanceMeters, bearingDegrees)
   const wall = wallMesh([at(8000, 220), at(8000, 180), at(8000, 140)], position => ground(position[0]!, position[1]!), 400)
+
   return [
     createCircle(at(5000, 270), 1500, { id: 'cylinder', baseHeightMeters: ground, heightMeters: 1500 }),
     createRectangle(at(5000, 90), 2000, 3500, { id: 'box', rotationDegrees: 30, baseHeightMeters: ground, heightMeters: 900 }),
@@ -61,49 +48,71 @@ function startingShapes(ground: GroundHeight) {
 }
 
 /** Adds the starting shapes once the first view has loaded, so the terrain under them is known. */
-function useStartingShapes(earth: EarthImpl | null, draw: Draw): void {
+const useStartingShapes = (earth: EarthImpl | null): void => {
+  const draw = useDraw()
+
   useEffect(() => {
     if (earth === null) return
+
     const add = () => {
       if (draw.getFeatures().features.length > 0) return
-      const fallback = earth.queryTerrainElevation({ longitudeDegrees: CENTER[0], latitudeDegrees: CENTER[1] }) ?? 0
-      draw.addFeatures(startingShapes((longitudeDegrees, latitudeDegrees) => earth.queryTerrainElevation({ longitudeDegrees, latitudeDegrees }) ?? fallback))
+
+      const fallback = earth.queryTerrainElevation([CENTER[0], CENTER[1]]) ?? 0
+
+      draw.addFeatures(startingShapes((longitudeDegrees, latitudeDegrees) => earth.queryTerrainElevation([longitudeDegrees, latitudeDegrees]) ?? fallback))
     }
+
     if (earth.inspect().loaded) {
       add()
+
       return
     }
+
     earth.addEventListener('load', add)
+
     return () => earth.removeEventListener('load', add)
   }, [earth, draw])
 }
 
-function ShapesToolbar({ draw, setSolidHeight }: { draw: Draw; setSolidHeight: (meters: number) => void }) {
-  const state = useDrawState(draw)
+const ShapesToolbar = () => {
+  const state = useDraw(state => state)
+  const { setMode, finish, cancel, deleteSelected, undo, clear } = state
+  const setSolidHeight = use(SolidHeightContext)
   const [height, setHeight] = useState(600)
   const pick = (meters: number) => {
     setHeight(meters)
     setSolidHeight(meters)
   }
+
   return (
     <>
-      <SegmentedControl label="Tool" value={state.mode as (typeof TOOLS)[number]['mode']} options={TOOLS.map(tool => ({ value: tool.mode, label: tool.label }))} onValueChange={mode => draw.setMode(mode)} />
-      <SegmentedControl label="Solid height" value={String(height)} options={HEIGHTS.map(option => ({ value: String(option.meters), label: option.label }))} onValueChange={meters => pick(Number(meters))} />
-      {state.mode === 'select' && <DrawGizmoToolbar draw={draw} />}
+      <SegmentedControl
+        label="Tool"
+        value={state.mode as (typeof TOOLS)[number]['mode']}
+        options={TOOLS.map(tool => ({ value: tool.mode, label: tool.label }))}
+        onValueChange={setMode}
+      />
+      <SegmentedControl
+        label="Solid height"
+        value={String(height)}
+        options={HEIGHTS.map(option => ({ value: String(option.meters), label: option.label }))}
+        onValueChange={meters => pick(Number(meters))}
+      />
+      {state.mode === 'select' && <DrawGizmoToolbar />}
       <ActionButtons>
-        <ActionButton disabled={!state.canFinish} onClick={() => draw.finish()}>
+        <ActionButton disabled={!state.canFinish} onClick={() => finish()}>
           Finish
         </ActionButton>
-        <ActionButton disabled={!state.drawing} onClick={() => draw.cancel()}>
+        <ActionButton disabled={!state.drawing} onClick={() => cancel()}>
           Cancel
         </ActionButton>
-        <ActionButton disabled={state.selectedIds.length === 0} onClick={() => draw.deleteSelected()}>
+        <ActionButton disabled={state.selectedIds.length === 0} onClick={() => deleteSelected()}>
           Delete
         </ActionButton>
-        <ActionButton disabled={!state.canUndo} onClick={() => draw.undo()}>
+        <ActionButton disabled={!state.canUndo} onClick={() => undo()}>
           Undo
         </ActionButton>
-        <ActionButton disabled={state.features.features.length === 0} onClick={() => draw.clear()}>
+        <ActionButton disabled={state.features.features.length === 0} onClick={() => clear()}>
           Clear
         </ActionButton>
       </ActionButtons>
@@ -124,45 +133,66 @@ function ShapesToolbar({ draw, setSolidHeight }: { draw: Draw; setSolidHeight: (
   )
 }
 
+/** Sets the height the solid modes extrude to (0 draws flat shapes). */
+const SolidHeightContext = createContext<(meters: number) => void>(() => {})
+
+/** Adds the starting shapes to the `Draw` once the first view has loaded. */
+const StartingShapes = ({ earth }: { earth: EarthImpl | null }) => {
+  useStartingShapes(earth)
+
+  return null
+}
+
+/** The draw with its solid modes (opt-in keyboard: Escape, Enter, Delete, and G, R, S with X, Y, Z for the gizmo). */
+const ShapesProvider = ({ children }: { children?: ReactNode }) => {
+  const { modes, setSolidHeight } = useInstance(() => {
+    const solidModes = [new CircleMode(), new RectangleMode(), new PolygonMode(), new LineStringMode()]
+    const setSolidHeight = (meters: number) => {
+      for (const mode of solidModes) mode.heightMeters = meters > 0 ? meters : undefined
+    }
+
+    setSolidHeight(600)
+
+    return { modes: [new StaticMode(), new SelectMode({ snapping: true }), ...solidModes, new SphereMode({ properties: { kind: 'sphere' } })], setSolidHeight }
+  }, [])
+
+  return (
+    <SolidHeightContext value={setSolidHeight}>
+      <DrawProvider
+        modes={modes}
+        keyboard
+        style={feature => ({
+          fillColor: feature.properties?.kind === 'sphere' ? '#d946ef' : '#f97316',
+          lineColor: '#7c2d12',
+          lineWidthPixels: 2,
+        })}
+      >
+        {children}
+      </DrawProvider>
+    </SolidHeightContext>
+  )
+}
+
 /**
  * `?example=shapes`: circles, rectangles, spheres, polygons and walls with `@earthkit/draw`. A tap places the
  * center or a corner, a second tap sets the size. With a height, shapes become meshes (cylinders, boxes, prisms, walls)
  * standing on the terrain: GeoJSON multipolygons of faces whose positions carry their altitude.
  */
-export function ShapesExample() {
+export const ShapesExample = () => {
   const [earth, setEarth] = useState<EarthImpl | null>(null)
-  const { draw, setSolidHeight } = useMemo(() => {
-    const solidModes = [new CircleMode(), new RectangleMode(), new PolygonMode(), new LineStringMode()]
-    const setSolidHeight = (meters: number) => {
-      for (const mode of solidModes) mode.heightMeters = meters > 0 ? meters : undefined
-    }
-    setSolidHeight(600)
-    const created = new Draw({
-      modes: [new StaticMode(), new SelectMode({ snapping: true }), ...solidModes, new SphereMode({ properties: { kind: 'sphere' } })],
-      // Opt-in: Escape, Enter, Delete, and G, R, S with X, Y, Z for the gizmo.
-      keyboard: true,
-      style: feature => ({
-        fillColor: feature.properties?.kind === 'sphere' ? '#d946ef' : '#f97316',
-        lineColor: '#7c2d12',
-        lineWidthPixels: 2,
-      }),
-    })
-    // `window.draw` lets the browser checks drive it (`draw.getMode().gizmoHandles()` says where the gizmo's handles are).
-    Object.assign(window, { draw: created })
-    return { draw: created, setSolidHeight }
-  }, [])
-  useStartingShapes(earth, draw)
-  const plugins = useMemo(() => [draw], [draw])
   const style = useMemo(() => rasterBasemapStyle({ 'raster-saturation': -0.6 }), [])
+
   return (
     <ExampleShell
       title="Shapes and solids"
       description="Circles, rectangles and spheres in two taps; polygons and walls vertex by vertex. Pick a height to make them cylinders, boxes and prisms standing on the terrain. Everything stays GeoJSON: solids are multipolygons of faces, the third coordinate an altitude."
-      camera={{ longitudeDegrees: CENTER[0], latitudeDegrees: CENTER[1], heightMeters: 0, distanceMeters: 30_000, headingDegrees: 0, pitchDegrees: -45 }}
+      camera={{ center: [CENTER[0], CENTER[1], 0], distanceMeters: 30_000, headingDegrees: 0, pitchDegrees: -45 }}
       onEarth={setEarth}
-      plugins={plugins}
-      panel={<ShapesToolbar draw={draw} setSolidHeight={setSolidHeight} />}
+      provider={ShapesProvider}
+      panel={<ShapesToolbar />}
     >
+      <StartingShapes earth={earth} />
+      <ExposeDraw />
       <Imagery>
         <MapStyleSource style={style} />
       </Imagery>

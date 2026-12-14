@@ -1,10 +1,10 @@
 # @earthkit/scatter
 
-[![npm](https://img.shields.io/npm/v/@earthkit/scatter/alpha?label=npm&color=cb3837)](https://www.npmjs.com/package/@earthkit/scatter)
-![status: alpha](https://img.shields.io/badge/status-alpha-orange)
+[![npm](https://img.shields.io/npm/v/@earthkit/scatter/beta?label=npm&color=cb3837)](https://www.npmjs.com/package/@earthkit/scatter)
+![status: beta](https://img.shields.io/badge/status-beta-yellow)
 [![docs](https://img.shields.io/badge/docs-earthkit-blue)](https://romainlg29.github.io/earthkit/)
 
-> **Alpha:** APIs, defaults and behaviour may change between `0.1.0-alpha.*` releases without a deprecation period.
+> **Beta:** APIs, defaults and behaviour may still change between `0.1.0-beta.*` releases without a deprecation period.
 > Pin an exact version and read the [release notes](https://github.com/Romainlg29/earthkit/releases) before upgrading. [Docs](https://romainlg29.github.io/earthkit/) · [Playground](https://romainlg29.github.io/earthkit/playground/) ·
 > [Report an issue](https://github.com/Romainlg29/earthkit/issues)
 
@@ -28,7 +28,7 @@ your object (trees, rocks, anything) standing on the terrain.
 - Lit by the atmosphere, follows the terrain's exaggeration.
 
 ```sh
-pnpm add -E @earthkit/scatter@alpha @earthkit/globe@alpha three@0.187.0
+pnpm add -E @earthkit/scatter@beta @earthkit/globe@beta three@0.187.0
 ```
 
 ```tsx no-check
@@ -36,11 +36,17 @@ import { Scatter } from '@earthkit/scatter/react'
 
 const treeGeometry = new ConeGeometry(2, 8, 6).translate(0, 4, 0) // standing on y = 0, +y up, metres
 
-<Earth>
-  <Terrain>…</Terrain>
-  <Atmosphere />
-  <Scatter name="trees" geometry={treeGeometry} density={0.8} />
-</Earth>
+<EarthProvider>
+  <Canvas>
+    <Earth>
+      <Terrain>…</Terrain>
+      <RenderPipeline>
+        <Atmosphere />
+      </RenderPipeline>
+      <Scatter name="trees" geometry={treeGeometry} density={0.8} />
+    </Earth>
+  </Canvas>
+</EarthProvider>
 ```
 
 See the `scatter` skill in `skills/scatter/SKILL.md`, `skills/scatter-rendering/SKILL.md` for levels of detail, impostors, shadows, wind and foliage, and

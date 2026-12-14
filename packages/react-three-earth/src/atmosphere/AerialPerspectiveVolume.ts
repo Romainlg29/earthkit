@@ -7,6 +7,9 @@ import type { AerialPerspectiveNodes, AtmosphereCameraNodes, AtmosphereContext }
 
 /** Cells across and down the screen, and depth slices. Hillaire 2020 uses 32 × 32 × 32. */
 export const AERIAL_PERSPECTIVE_VOLUME_CELLS = 32
+/**
+ * Depth slices of an `AerialPerspectiveVolume`, spaced quadratically out to `AERIAL_PERSPECTIVE_VOLUME_RANGE_KILOMETERS`.
+ */
 export const AERIAL_PERSPECTIVE_VOLUME_SLICES = 32
 /** Distance of the farthest slice, in kilometres. Points farther away get the exact lookup. */
 export const AERIAL_PERSPECTIVE_VOLUME_RANGE_KILOMETERS = 256
@@ -16,16 +19,28 @@ const atmospherePositionScratch = /*#__PURE__*/ new Vector3()
 const AerialPerspectiveStruct = /*#__PURE__*/ struct({ radiance: 'vec3', transmittance: 'vec3' }, 'AerialPerspectiveVolumeTexel')
 
 /**
- * The air between a camera and the scene, precomputed on a coarse grid (Hillaire 2020, "A Scalable and
- * Production Ready Sky and Atmosphere Rendering Technique", §5.4): 32 × 32 cells across the screen, each with 32
- * depth slices spaced quadratically out to `AERIAL_PERSPECTIVE_VOLUME_RANGE_KILOMETERS`, holding the light scattered
- * in and the transmittance. Filling it costs 32 768 evaluations of the model, where the full-screen pass would make
- * one per pixel; each pixel then reads four filtered taps instead of the model's lookups and coordinate maths.
+ * The air between a camera and the scene, precomputed on a coarse grid (Hillaire 2020, §5.4): 32 × 32 cells across the
+ * screen, each with 32 depth slices out to `AERIAL_PERSPECTIVE_VOLUME_RANGE_KILOMETERS`, holding the light scattered in
+ * and the transmittance. Each pixel reads four filtered taps instead of evaluating the model. Refill it once per frame
+ * for the camera (`update`); it uses `AtmosphereContext.getAerialPerspective`, so it matches the exact path. Only
+ * perspective cameras. Layout and cost: docs/spike/SPIKE.md, "Aerial perspective volume".
  *
- * The slices are laid side by side in one 2D texture per quantity (1024 × 32, half floats), filled in one draw with
- * two outputs, so WebGL2 and WebGPU fill and read it the same way. It is refilled once per frame for the camera
- * (`update`), from `AtmosphereContext.getAerialPerspective`, so the model, the ellipsoid mapping and the sun are the
- * same as the exact path's. Only perspective cameras.
+ * @example
+ * ```ts
+ * import { AerialPerspectiveVolume } from '@earthkit/globe/atmosphere'
+ * import type { Atmosphere } from '@earthkit/globe'
+ * import type { PerspectiveCamera } from 'three'
+ * import type { WebGPURenderer } from 'three/webgpu'
+ *
+ * declare const atmosphere: Atmosphere
+ * declare const renderer: WebGPURenderer
+ * declare const camera: PerspectiveCamera
+ *
+ * const volume = new AerialPerspectiveVolume(atmosphere.context, camera)
+ * // Each frame, before the scene draws: refill the grid for this camera.
+ * volume.update(renderer, 1)
+ * volume.dispose()
+ * ```
  */
 export class AerialPerspectiveVolume {
   readonly context: AtmosphereContext
@@ -45,8 +60,10 @@ export class AerialPerspectiveVolume {
     this.context = context
     this.camera = camera
     const width = AERIAL_PERSPECTIVE_VOLUME_CELLS * AERIAL_PERSPECTIVE_VOLUME_SLICES
+
     this.target = new RenderTarget(width, AERIAL_PERSPECTIVE_VOLUME_CELLS, { depthBuffer: false, format: RGBAFormat, type: HalfFloatType, count: 2 })
     const [radiance, transmittance] = this.target.textures as [Texture, Texture]
+
     for (const [texture, name] of [
       [radiance, 'aerialPerspectiveRadiance'],
       [transmittance, 'aerialPerspectiveTransmittance'],
@@ -57,6 +74,7 @@ export class AerialPerspectiveVolume {
       texture.colorSpace = NoColorSpace
       texture.generateMipmaps = false
     }
+
     this.cameraNodes = context.createCameraNodes(camera)
     this.quad = new QuadMesh(this.createFillMaterial())
     this.quad.name = 'Aerial perspective volume'
@@ -74,23 +92,31 @@ export class AerialPerspectiveVolume {
   /**
    * Fills the volume for the camera as it is now, once per `frameId`. Skipped while the camera is too high for any
    * point to fall inside the range, where every pixel takes the exact lookup anyway.
+   *
+   * @hot
    */
   update(renderer: Renderer, frameId: number): void {
     if (frameId === this.lastFrame) return
+
     this.lastFrame = frameId
     this.camera.updateMatrixWorld()
     cameraPositionScratch.setFromMatrixPosition(this.camera.matrixWorld)
-    const altitudeKilometers = this.context.toAtmosphereFrameKilometers(cameraPositionScratch, atmospherePositionScratch).length() - this.context.model.bottomRadiusKilometers
+    const altitudeKilometers =
+      this.context.toAtmosphereFrameKilometers(cameraPositionScratch, atmospherePositionScratch).length() - this.context.model.bottomRadiusKilometers
+
     // The highest summits are under 9 km.
     if (altitudeKilometers > AERIAL_PERSPECTIVE_VOLUME_RANGE_KILOMETERS + 10) {
       this.filled.value = 0
+
       return
     }
+
     this.filled.value = 1
     const previousTarget = renderer.getRenderTarget()
     const previousCubeFace = renderer.getActiveCubeFace()
     const previousMipmapLevel = renderer.getActiveMipmapLevel()
     const previousAutoClear = renderer.autoClear
+
     // Every texel is written: no clear needed.
     renderer.autoClear = false
     try {
@@ -123,6 +149,7 @@ export class AerialPerspectiveVolume {
     const upperRadiance = texture(this.radianceTexture, at(lower.add(1))).level(float(0)).rgb
     const upperTransmittance = texture(this.transmittanceTexture, at(lower.add(1))).level(float(0)).rgb
     const atCamera = lower.lessThan(0)
+
     return {
       radiance: mix(select(atCamera, vec3(0), lowerRadiance), upperRadiance, blend),
       transmittance: mix(select(atCamera, vec3(1), lowerTransmittance), upperTransmittance, blend),
@@ -132,6 +159,7 @@ export class AerialPerspectiveVolume {
   dispose(): void {
     this.target.dispose()
     const material = this.quad.material as NodeMaterial
+
     material.dispose()
   }
 
@@ -140,22 +168,25 @@ export class AerialPerspectiveVolume {
     const slices = AERIAL_PERSPECTIVE_VOLUME_SLICES
     const { projectionMatrixInverse, worldMatrix } = createScreenCameraNodes(camera)
     // A multiple-render-target output must be the material's fragment node itself: the evaluation returns a struct,
-    // held in a variable, read twice (as AtmosphereTextures does).
+    // held in a variable, read twice (as precomputePasses.ts does).
     const evaluation = Fn(() => {
       const slice = floor(screenUV.x.mul(slices)).toConst()
       const cell = vec2(fract(screenUV.x.mul(slices)), screenUV.y).toConst()
       const distance = float(AERIAL_PERSPECTIVE_VOLUME_RANGE_KILOMETERS).mul(slice.add(1).div(slices).pow(2))
       const worldDirection = viewToWorldDirection(screenViewDirection(cell, projectionMatrixInverse), worldMatrix)
       const between = this.context.getAerialPerspective(this.cameraNodes, worldDirection, distance)
+
       return AerialPerspectiveStruct(between.radiance, between.transmittance)
     })() as unknown as { toVar(name: string): { get(member: 'radiance' | 'transmittance'): Node<'vec3'> } }
     const between = evaluation.toVar('aerialPerspective')
     const material = new NodeMaterial()
+
     material.name = 'Aerial perspective volume'
     material.fragmentNode = mrt({
       aerialPerspectiveRadiance: vec4(between.get('radiance'), 1),
       aerialPerspectiveTransmittance: vec4(between.get('transmittance'), 1),
     }) as unknown as Node
+
     return material
   }
 }

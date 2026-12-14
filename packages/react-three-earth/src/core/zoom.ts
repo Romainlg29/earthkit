@@ -11,13 +11,31 @@ export const MAP_TILE_SIZE_PIXELS = 512
 
 const EQUATOR_LENGTH_METERS = 2 * Math.PI * WEB_MERCATOR_RADIUS_METERS
 
-/** Web Mercator metres per pixel at a zoom level. */
-export function zoomToMercatorMetersPerPixel(zoom: number): number {
+/**
+ * Web Mercator metres per pixel at a zoom level.
+ *
+ * @example
+ * ```ts
+ * import { zoomToMercatorMetersPerPixel } from '@earthkit/globe/geodesy'
+ *
+ * const metersPerPixel = zoomToMercatorMetersPerPixel(10) // about 76.4
+ * ```
+ */
+export const zoomToMercatorMetersPerPixel = (zoom: number): number => {
   return EQUATOR_LENGTH_METERS / (MAP_TILE_SIZE_PIXELS * 2 ** zoom)
 }
 
-/** The zoom level at which a pixel spans this many Web Mercator metres. */
-export function mercatorMetersPerPixelToZoom(metersPerPixel: number): number {
+/**
+ * The zoom level at which a pixel spans this many Web Mercator metres.
+ *
+ * @example
+ * ```ts
+ * import { mercatorMetersPerPixelToZoom } from '@earthkit/globe/geodesy'
+ *
+ * const zoom = mercatorMetersPerPixelToZoom(76.4) // about 10
+ * ```
+ */
+export const mercatorMetersPerPixelToZoom = (metersPerPixel: number): number => {
   return Math.log2(EQUATOR_LENGTH_METERS / (MAP_TILE_SIZE_PIXELS * metersPerPixel))
 }
 
@@ -25,17 +43,35 @@ export function mercatorMetersPerPixelToZoom(metersPerPixel: number): number {
  * `cos(latitude)`, with the latitude clamped to the edge of the Web Mercator square (about ±85.05°) as
  * MapLibre does, so zoom stays finite at the poles.
  */
-function groundScale(latitudeDegrees: number): number {
+const groundScale = (latitudeDegrees: number): number => {
   return Math.cos(clampLatitudeToWebMercator((latitudeDegrees * Math.PI) / 180))
 }
 
-/** Ground metres per pixel at a zoom level and latitude (clamped to about ±85.05°). */
-export function zoomToGroundMetersPerPixel(zoom: number, latitudeDegrees: number): number {
+/**
+ * Ground metres per pixel at a zoom level and latitude (clamped to about ±85.05°).
+ *
+ * @example
+ * ```ts
+ * import { zoomToGroundMetersPerPixel } from '@earthkit/globe/geodesy'
+ *
+ * const metersPerPixel = zoomToGroundMetersPerPixel(10, 48.86) // Paris: about 50 m, less than at the equator
+ * ```
+ */
+export const zoomToGroundMetersPerPixel = (zoom: number, latitudeDegrees: number): number => {
   return zoomToMercatorMetersPerPixel(zoom) * groundScale(latitudeDegrees)
 }
 
-/** The zoom level at which a pixel spans this many ground metres at this latitude (clamped to about ±85.05°). */
-export function groundMetersPerPixelToZoom(metersPerPixel: number, latitudeDegrees: number): number {
+/**
+ * The zoom level at which a pixel spans this many ground metres at this latitude (clamped to about ±85.05°).
+ *
+ * @example
+ * ```ts
+ * import { groundMetersPerPixelToZoom } from '@earthkit/globe/geodesy'
+ *
+ * const zoom = groundMetersPerPixelToZoom(50, 48.86) // about 10
+ * ```
+ */
+export const groundMetersPerPixelToZoom = (metersPerPixel: number, latitudeDegrees: number): number => {
   return mercatorMetersPerPixelToZoom(metersPerPixel / groundScale(latitudeDegrees))
 }
 
@@ -43,11 +79,25 @@ export function groundMetersPerPixelToZoom(metersPerPixel: number, latitudeDegre
  * Distance, in pixels, from a perspective camera to the screen plane where one pixel is one unit: the
  * camera's focal length for a viewport this many CSS pixels high. A point `d` metres from the camera, on
  * its axis, sees `d / focalLength` metres per pixel.
+ *
+ * @example
+ * ```ts
+ * import { focalLengthPixels } from '@earthkit/globe/geodesy'
+ *
+ * import type { PerspectiveCamera } from 'three'
+ *
+ * declare const camera: PerspectiveCamera
+ *
+ * // Metres per pixel of a point 10 km ahead, on the camera axis.
+ * const metersPerPixel = 10_000 / focalLengthPixels(camera, 800)
+ * ```
  */
-export function focalLengthPixels(camera: Camera, viewportHeightPixels: number): number {
+export const focalLengthPixels = (camera: Camera, viewportHeightPixels: number): number => {
   if (!(camera as PerspectiveCamera).isPerspectiveCamera) {
     throw new Error('@earthkit/globe: zoom needs a PerspectiveCamera (the <Canvas> default); orthographic cameras are not supported yet.')
   }
+
   const fieldOfViewRadians = ((camera as PerspectiveCamera).getEffectiveFOV() * Math.PI) / 180
+
   return viewportHeightPixels / 2 / Math.tan(fieldOfViewRadians / 2)
 }

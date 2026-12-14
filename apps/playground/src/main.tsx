@@ -34,20 +34,59 @@ import { MapDemo } from './MapDemo'
 import { PrecisionTest } from './PrecisionTest'
 import { WaterTest } from './WaterTest'
 import { InteractionTest } from './InteractionTest'
+import { LifecycleTest } from './LifecycleTest'
+import { ProviderTest } from './ProviderTest'
 import { ExampleNavigationContext, type ExampleNavigation } from './examples/navigation'
 
 const params = new URLSearchParams(location.search)
 const test = params.get('test')
 
-const scenes = { precision: PrecisionTest, afterburner: AfterburnerDemo, atmosphere: AtmosphereTest, water: WaterTest, interaction: InteractionTest }
+const scenes = {
+  precision: PrecisionTest,
+  afterburner: AfterburnerDemo,
+  atmosphere: AtmosphereTest,
+  water: WaterTest,
+  interaction: InteractionTest,
+  lifecycle: LifecycleTest,
+  provider: ProviderTest,
+}
 // `?example=<name>`: the gallery's focused examples (src/examples/), on live data or `?fixtures`.
-const examples = { earth: EarthExample, camera: CameraExample, city: CityExample, labels: WorldLabelsExample, geojson: PeaksExample, heatmap: HeatmapExample, terrain: TerrainExample, overlay: OverlayExample, embedded: EmbeddedExample, draw: DrawExample, shapes: ShapesExample, measure: MeasureExample, geocoder: GeocoderExample, compare: CompareExample, controllers: ControllersExample, sea: SeaExample, boats: BoatsExample, clouds: CloudsExample, scatter: ScatterExample, weather: WeatherExample, performance: PerformanceExample, loading: LoadingExample, sdf: SdfShapesExample, effects: RenderPassesExample, afterburner: AfterburnerExample }
+const examples = {
+  earth: EarthExample,
+  camera: CameraExample,
+  city: CityExample,
+  labels: WorldLabelsExample,
+  geojson: PeaksExample,
+  heatmap: HeatmapExample,
+  terrain: TerrainExample,
+  overlay: OverlayExample,
+  embedded: EmbeddedExample,
+  draw: DrawExample,
+  shapes: ShapesExample,
+  measure: MeasureExample,
+  geocoder: GeocoderExample,
+  compare: CompareExample,
+  controllers: ControllersExample,
+  sea: SeaExample,
+  boats: BoatsExample,
+  clouds: CloudsExample,
+  scatter: ScatterExample,
+  weather: WeatherExample,
+  performance: PerformanceExample,
+  loading: LoadingExample,
+  sdf: SdfShapesExample,
+  effects: RenderPassesExample,
+  afterburner: AfterburnerExample,
+}
+
 type ExampleName = keyof typeof examples
 const isExample = (name: string | null): name is ExampleName => name !== null && name !== 'embedded' && Object.hasOwn(examples, name)
 /** The gallery example an address opens: `?example=<name>`, or the first one for the bare address. */
 const galleryExample = (search: string): ExampleName | null => {
   if (search === '' || search === '?') return 'earth'
+
   const name = new URLSearchParams(search).get('example')
+
   return isExample(name) ? name : null
 }
 
@@ -55,26 +94,35 @@ const galleryExample = (search: string): ExampleName | null => {
  * The gallery as one page: the sidebar opens another example in place (a new address, the back button returns), and
  * the example remounts with a canvas of its own.
  */
-function Gallery({ initial }: { initial: ExampleName }) {
+const Gallery = ({ initial }: { initial: ExampleName }) => {
   const [current, setCurrent] = useState(initial)
+
   useEffect(() => {
     const follow = () => {
       const name = galleryExample(location.search)
+
       if (name !== null) setCurrent(name)
       else location.reload()
     }
+
     addEventListener('popstate', follow)
+
     return () => removeEventListener('popstate', follow)
   }, [])
-  const navigation = useMemo<ExampleNavigation>(() => ({
-    current,
-    open: (example, href) => {
-      if (!isExample(example) || example === current) return
-      history.pushState(null, '', href)
-      setCurrent(example)
-    },
-  }), [current])
+  const navigation = useMemo<ExampleNavigation>(
+    () => ({
+      current,
+      open: (example, href) => {
+        if (!isExample(example) || example === current) return
+
+        history.pushState(null, '', href)
+        setCurrent(example)
+      },
+    }),
+    [current],
+  )
   const Example = examples[current]
+
   return (
     <ExampleNavigationContext.Provider value={navigation}>
       <Example key={current} />
@@ -85,9 +133,18 @@ function Gallery({ initial }: { initial: ExampleName }) {
 // The bare address opens the gallery; `?globe` (or any other parameters) the full demo map.
 const requestedExample = params.get('example')
 const initialExample = galleryExample(location.search)
-const Scene: ComponentType = initialExample !== null
-  ? () => <Gallery initial={initialExample} />
-  : (examples[requestedExample as ExampleName] ?? scenes[test as keyof typeof scenes] ?? MapDemo)
+const Scene: ComponentType =
+  initialExample !== null
+    ? () => <Gallery initial={initialExample} />
+    : (examples[requestedExample as ExampleName] ?? scenes[test as keyof typeof scenes] ?? MapDemo)
 
 // `?strict` renders under React's StrictMode, which runs every effect twice.
-createRoot(document.getElementById('root')!).render(params.has('strict') ? <StrictMode><Scene /></StrictMode> : <Scene />)
+createRoot(document.querySelector('#root')!).render(
+  params.has('strict') ? (
+    <StrictMode>
+      <Scene />
+    </StrictMode>
+  ) : (
+    <Scene />
+  ),
+)

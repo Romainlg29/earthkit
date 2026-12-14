@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   check:
-    name: Typecheck, unit tests, skills, build
+    name: Typecheck, lint, unit tests, duplication, dead code, skills, build
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -29,9 +29,20 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
+      # oxfmt: the one formatter; run `pnpm format` to fix
+      - run: pnpm format:check
+      # oxlint, type-aware, zero warnings (.oxlintrc.json)
+      - run: pnpm lint
+      # The earthkit lint plugin's own tests
+      - run: pnpm test:lint-plugin
       - run: pnpm test
+      # jscpd (clones of 8 lines or 70 tokens) and knip (unused files, exports, dependencies), against baselines that only shrink
+      - run: pnpm duplication
+      - run: pnpm dead-code
       # Frontmatter, size limits, links, and every TypeScript example in the skills typechecked against the source
       - run: pnpm -r --if-present validate:skills
+      # Every @example in a package's JSDoc typechecked against the source
+      - run: pnpm -r --if-present check:examples
       - run: pnpm build
       # The docs site, with its live examples built from the libraries' source
       - run: pnpm --filter docs build

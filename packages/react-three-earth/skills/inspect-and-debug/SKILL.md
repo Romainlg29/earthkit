@@ -11,6 +11,7 @@ metadata:
   library_version: '0.0.0'
 sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/Earth.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/earth/inspectEarth.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/Terrain.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/PerformanceMonitor.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/PerformanceStats.tsx'
@@ -61,14 +62,14 @@ export function report(earth: Earth) {
 | `shadersCompiling` | shaders compiling in the background: what they draw is not on screen yet (a new atmosphere or render pass shows once its composite compiled, the previous output staying meanwhile; the labels and buildings of a style added at runtime show once theirs compiled) |
 | `shadersKept` | shader pipelines nothing draws with now, kept up to a minute (64 at most) so objects that come back (a scatter placed again, a layer switched on again) draw at once instead of compiling |
 
-In React, get the Earth with `useEarth()`; for a HUD use `useEarthState` (see
+In React, get the Earth with `useEarth()`; for a HUD use `useEarth(selector)` or `useEarthView(selector)` (see
 `react-hooks-and-frame-loop`).
 
 ### Diagnose by symptom
 
 | Symptom | Check | Likely cause and fix |
 | --- | --- | --- |
-| Error `useEarth: call it inside <Earth>` | component tree | move the component inside `<Earth>` |
+| Error `useEarth: call it inside <EarthProvider>` or `<Earth> must sit inside <EarthProvider>` | component tree | wrap the `<Canvas>` (and any panel that reads the map) in `<EarthProvider>` |
 | Error `must sit inside <Imagery>` / `<Terrain>` | tree | put the source component in its layer |
 | Nothing at all, `terrain` is null | `inspect().terrain` | `<Terrain>` has no source child |
 | `tilesLoaded` stays 0, network errors | DevTools network | wrong terrain URL (it must hold `layer.json`), CORS, or offline |
@@ -80,7 +81,7 @@ In React, get the Earth with `useEarth()`; for a HUD use `useEarthState` (see
 | Objects jitter close up | `renderer.highPrecision` | must be true (`<Earth>` sets it); keep vertices local, position objects |
 | Errors about `instanceof` or node materials | `pnpm why three` | two copies of three; pin `three@0.187.0` |
 | `idle` never fires, or frames slow with plugins | `inspect().plugins` | a plugin with `ready: false` or a pending `trackLoading`, or high `updateMilliseconds`; see `write-a-plugin` |
-| A plugin's screen effect or draped layer does not show | `inspect().renderPasses`, `inspect().drapedLayers` | a pass with `active: false` (no pipeline hosts it, e.g. `renderPipeline={false}`) or an `error`; a layer with `regionsDrawn: 0` (bounds null or elsewhere); see `write-a-plugin` |
+| A plugin's screen effect or draped layer does not show | `inspect().renderPasses`, `inspect().drapedLayers` | a pass with `active: false` (no `<RenderPipeline>` hosts it) or an `error`; a layer with `regionsDrawn: 0` (bounds null or elsewhere); see `write-a-plugin` |
 | Blank in headless Chromium | browser flags | WebGPU needs a headed browser, see the test recipe |
 
 ### Tune performance
@@ -109,7 +110,7 @@ the canvas renderer has `trackTimestamp: true` and the device has timestamp quer
 ```tsx
 import { Canvas } from '@react-three/fiber'
 import type { PerformanceSample } from '@earthkit/globe'
-import { Earth, usePerformanceSample } from '@earthkit/globe/react'
+import { Earth, EarthProvider, usePerformanceSample } from '@earthkit/globe/react'
 import { useEffect, useState } from 'react'
 
 // Inside <Earth>: lifts the sample out to a panel outside the canvas.
@@ -123,11 +124,13 @@ export function App() {
   const [sample, setSample] = useState<PerformanceSample | null>(null)
   return (
     <>
-      <Canvas renderer={{ trackTimestamp: true }}>
-        <Earth>
-          <FrameStatistics onSample={setSample} />
-        </Earth>
-      </Canvas>
+      <EarthProvider>
+        <Canvas renderer={{ trackTimestamp: true }}>
+          <Earth>
+            <FrameStatistics onSample={setSample} />
+          </Earth>
+        </Canvas>
+      </EarthProvider>
       <p>
         {sample === null ? '…' : `${sample.framesPerSecond.toFixed(0)} fps, ${sample.drawCalls} draw calls`}
         {sample?.gpuFrameMilliseconds == null ? '' : `, GPU ${sample.gpuFrameMilliseconds.toFixed(1)} ms`}
@@ -166,7 +169,7 @@ Numbers from CI or a laptop say nothing about a Pixel or an iPhone. Profile on t
 
 ### HIGH: Polling `inspect()` into React state every frame
 
-See `react-hooks-and-frame-loop`: use `useEarthState` with a primitive and a low `hz`.
+See `react-hooks-and-frame-loop`: use `useEarth(selector)` or `useEarthView(selector)`.
 
 ### MEDIUM: Screenshotting before tiles settle
 

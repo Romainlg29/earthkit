@@ -1,140 +1,104 @@
-// Precomputation sequence after Eric Bruneton's "Precomputed Atmospheric Scattering: a New Implementation"
-// (2017), atmosphere/model.cc (Model::Precompute), BSD 3-Clause; the full notice is in AtmosphereModel.ts.
-// Render-target handling (slice-by-slice 3D rendering) after takram three-geospatial (MIT, (c) 2024 Shota
-// Matsuda), @takram/three-atmosphere src/webgpu/AtmosphereLUTTexturesWebGL.ts.
+// Generation and caching of the Bruneton lookup textures; the passes are in precomputePasses.ts, the targets in
+// atmosphereTextureTargets.ts.
 
-import {
-  AddEquation,
-  CustomBlending,
-  Data3DTexture,
-  DataTexture,
-  FloatType,
-  HalfFloatType,
-  LinearFilter,
-  NearestFilter,
-  NoColorSpace,
-  OneFactor,
-  RenderTarget,
-  RenderTarget3D,
-  RGBAFormat,
-  type Texture,
-  type TextureDataType,
-  type Vector3,
-} from 'three'
-import { float, Fn, int, ivec2, ivec3, mrt, screenCoordinate, struct, texture3D, texture3DLoad, textureLoad, uniform, vec2, vec3, vec4 } from 'three/tsl'
+import { FloatType, HalfFloatType, LinearFilter, NearestFilter, type RenderTarget, type RenderTarget3D, type Texture, type TextureDataType } from 'three'
+import { uniform } from 'three/tsl'
 import { NodeMaterial, QuadMesh, type Node, type Renderer } from 'three/webgpu'
 
 import type { AtmosphereModel, AtmosphereTextureSet } from './AtmosphereModel.js'
 import { createAtmosphereCacheKey, type AtmosphereTextureCache, type AtmosphereTextureData } from './AtmosphereTextureCache.js'
-import { GenerationPacer } from './GenerationPacer.js'
-import { createGpuIdleWaiter, nextTask, type GpuIdleWaiter } from './GpuIdleWaiter.js'
+import { fitsTargets, isPlausible, readLookupTargets } from './atmosphereTextureChecks.js'
 import {
-  computeDirectIrradianceTexel,
-  computeIndirectIrradiance,
-  computeMultipleScattering,
-  computeMultipleScatteringTableTexel,
-  computeScatteringDensity,
-  computeSingleScattering,
-  computeTransmittanceTexel,
-  MULTIPLE_SCATTERING_TABLE_SIZE_TEXELS,
-  type PreviousOrderTextures,
-} from './precompute.js'
+  createCopyUnits,
+  createPassUnits,
+  createScatteringSource,
+  createDataSource,
+  createPreciseTarget,
+  createScatteringTarget,
+  makeAdditive,
+  TransientTargets,
+  type CopyPassContext,
+  type MaterialFactory,
+  type WorkUnit,
+} from './atmosphereTextureTargets.js'
+import { GenerationPacer } from './GenerationPacer.js'
+import { createGpuIdleWaiter, nextFrame, nextTask, type GpuIdleWaiter } from './GpuIdleWaiter.js'
+import { createPrecomputeUnits } from './precomputePasses.js'
 
-/**
- * Transmittance and irradiance: always 32-bit floats (Bruneton: 16-bit "gives artifacts" there), never
- * blended, filtered by the GPU where it can filter 32-bit floats and by hand otherwise (see
- * `AtmosphereModel.sampleBilinear`).
- */
-function createPreciseTarget(name: string, width: number, height: number, hardwareFiltering: boolean): RenderTarget {
-  const target = new RenderTarget(width, height, { depthBuffer: false, format: RGBAFormat, type: FloatType })
-  configureTexture(target.texture, name, hardwareFiltering ? LinearFilter : NearestFilter)
-  return target
-}
-
-/**
- * Scattering: filtered by the GPU, 32-bit or half floats (see `selectScatteringType`). With several
- * names, one target with a texture per name, written together by a multiple-render-target pass whose
- * outputs carry those names.
- */
-function createScatteringTarget(names: string[], width: number, height: number, depth: number, type: TextureDataType = HalfFloatType): RenderTarget3D {
-  const target = new RenderTarget3D(width, height, depth, { depthBuffer: false, format: RGBAFormat, type, count: names.length })
-  target.textures.forEach((texture, index) => configureTexture(texture, names[index]!, LinearFilter))
-  return target
-}
-
-function configureTexture(result: Texture, name: string, filter: typeof LinearFilter | typeof NearestFilter): void {
-  result.name = name
-  result.minFilter = filter
-  result.magFilter = filter
-  result.colorSpace = NoColorSpace
-  result.generateMipmaps = false
-}
-
-/** Adds the pass output to what the target holds, for accumulating scattering orders. */
-function makeAdditive(material: NodeMaterial): NodeMaterial {
-  material.transparent = true
-  material.blending = CustomBlending
-  material.blendEquation = AddEquation
-  material.blendSrc = OneFactor
-  material.blendDst = OneFactor
-  material.blendEquationAlpha = AddEquation
-  material.blendSrcAlpha = OneFactor
-  material.blendDstAlpha = OneFactor
-  return material
-}
-
-/** Resolves on the next animation frame (or macrotask outside a browser), so the app keeps rendering. */
-function nextFrame(): Promise<void> {
-  return new Promise(resolve => {
-    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => resolve())
-    else setTimeout(resolve, 0)
-  })
-}
+export { isPlausible } from './atmosphereTextureChecks.js'
 
 /** Thrown inside `generate` when its signal aborts; `generate` turns it into a `null` result. */
 class GenerationAborted extends Error {}
 
-function throwIfAborted(signal: AbortSignal | undefined): void {
+const throwIfAborted = (signal: AbortSignal | undefined): void => {
   if (signal?.aborted === true) throw new GenerationAborted()
 }
 
-/** Single Rayleigh and Mie scattering of one texel, as the single-scattering pass computes them. */
-const SingleScatteringStruct = struct({ rayleigh: 'vec3', mie: 'vec3' }, 'AtmosphereSingleScattering')
-
-type MaterialFactory = (fragment: Node, additive?: boolean) => NodeMaterial
-
-/** Full-screen draws run together: a 2D pass, or slices of a 3D pass. */
-interface WorkUnit {
-  target: RenderTarget
-  material: NodeMaterial
-  /** The slices to draw (3D targets), or [0]; a number n stands for slices 0 to n - 1. */
-  slices: number[] | number
-  /** Relative GPU cost: estimated texture fetches (or equivalent work) per texel, times texels. */
-  weight: number
+/** A paced generation in progress (`AtmosphereTextures.runPaced`). */
+export interface PacedRun {
+  renderer: Renderer
+  units: WorkUnit[]
+  weights: number[]
+  pacer: GenerationPacer
+  /** Null once the GPU failed to answer a wait: untimed batches from then on. */
+  timer: GpuIdleWaiter | null
+  latencyMilliseconds: number
+  compiled: Set<NodeMaterial>
+  next: number
+  signal: AbortSignal | undefined
 }
 
 /**
- * Rough texture fetches per texel of each pass, for `GenerationPacer`. Only their ratios matter: the pacer
- * measures milliseconds per unit of weight. Loops count their samples times the lookups in each.
+ * Feeds a timed batch to the pacer. On a fast GPU a batch can finish within the waiter's latency: the whole wait, an upper
+ * bound of its GPU time, then only seeds or lowers the estimate, so batches keep growing. Details: docs/spike/SPIKE.md, "Generation pacing".
  */
-const PASS_COST = {
-  /** 500 transmittance integration steps, arithmetic only. */
-  transmittance: 125,
-  copy: 1,
-  /** 51 samples, two transmittance lookups each. */
-  singleScattering: 102,
-  /** 64 directions × 21 steps, two transmittance lookups each (a table of 32 × 32 texels). */
-  multipleScatteringTable: 2700,
-  /** The same, plus a filtered read of the multiple-scattering table (four loads without hardware filtering) each. */
-  singleScatteringWithTable: 200,
-  /** 2 × 8 × 16 directions, a scattering lookup (two fetches) each, plus ground terms. */
-  scatteringDensity: 600,
-  /** 16 × 64 directions, one or two scattering lookups each. */
-  indirectIrradiance: 2048,
-  /** 51 samples, a scattering lookup (two fetches) and a transmittance lookup each. */
-  multipleScattering: 153,
-} as const
+const observeBatch = (run: PacedRun, batch: WorkUnit[], waitedMilliseconds: number): void => {
+  const { pacer } = run
+  const weight = batch.reduce((sum, unit) => sum + unit.weight, 0)
+  const gpuMilliseconds = waitedMilliseconds - run.latencyMilliseconds
+  const estimate = pacer.millisecondsPerWeight
 
+  if (gpuMilliseconds > 0) pacer.observe(weight, gpuMilliseconds)
+  else if (estimate === null || waitedMilliseconds / weight < estimate) pacer.observe(weight, waitedMilliseconds)
+}
+
+/** What `AtmosphereTextures.prepareUnits` loads or generates from. */
+export interface UnitRequest {
+  cache: AtmosphereTextureCache | null
+  cacheKey: string | null
+  scatteringType: TextureDataType
+  createMaterial: MaterialFactory
+  disposables: { dispose(): void }[]
+  precomputed: (() => Promise<AtmosphereTextureData | null>) | null
+  signal: AbortSignal | undefined
+}
+
+/** The units that fill the textures, and where their data came from. */
+export interface PreparedUnits {
+  units: WorkUnit[]
+  loadedFromCache: boolean
+  /** The precomputed file's data when it was uploaded, else null. */
+  precomputed: AtmosphereTextureData | null
+}
+
+/** What `AtmosphereTextures.storeAfterGenerating` stores, and where. */
+export interface StoreRequest {
+  cache: AtmosphereTextureCache | null
+  cacheKey: string | null
+  source: PreparedUnits
+  signal: AbortSignal | undefined
+}
+
+/**
+ * Options of `AtmosphereTextures.generate`.
+ *
+ * @example
+ * ```ts
+ * import { AtmosphereTextureCache, type AtmosphereTexturesGenerateOptions } from '@earthkit/globe/atmosphere'
+ *
+ * const options: AtmosphereTexturesGenerateOptions = { cache: new AtmosphereTextureCache(), precomputed: null }
+ * ```
+ */
 export interface AtmosphereTexturesGenerateOptions {
   /** Loads the textures from this cache when it holds them, and stores them in it otherwise. */
   cache?: AtmosphereTextureCache | null
@@ -149,6 +113,19 @@ export interface AtmosphereTexturesGenerateOptions {
  * The precomputed lookup textures of the Bruneton model: transmittance, scattering (4D packed into 3D) and
  * ground irradiance. `generate` fills them once, on the GPU, with fragment passes only (3D textures are
  * rendered slice by slice), so the WebGL 2 backend works too.
+ *
+ * @example
+ * ```ts
+ * import { AtmosphereModel, AtmosphereParameters, AtmosphereTextureCache, AtmosphereTextures } from '@earthkit/globe/atmosphere'
+ * import type { WebGPURenderer } from 'three/webgpu'
+ *
+ * declare const renderer: WebGPURenderer
+ *
+ * const textures = new AtmosphereTextures(new AtmosphereModel(AtmosphereParameters.create()))
+ * // Fills the lookups on the GPU over several frames; a cache makes the next visit skip it.
+ * await textures.generate(renderer, undefined, { cache: new AtmosphereTextureCache() })
+ * textures.dispose()
+ * ```
  */
 export class AtmosphereTextures implements AtmosphereTextureSet {
   readonly model: AtmosphereModel
@@ -158,13 +135,11 @@ export class AtmosphereTextures implements AtmosphereTextureSet {
   protected readonly irradianceTarget: RenderTarget
 
   /**
-   * GPU time spent on generation per animation frame, in milliseconds. Each frame's batch of passes (or
-   * slices of 3D passes) is sized from the measured cost of the previous ones, so that on any device
-   * generation adds about this much to a frame: the app keeps its frame rate while the textures fill. A
-   * single slice is never split, so one batch can exceed a very small budget. Raise it for a faster
-   * startup when the app has headroom, lower it if frames still drop. Infinity generates everything in
-   * one frame, for a loading screen (a long frame, the shortest total time). Textures from the cache or a
-   * precomputed file ignore it: their upload takes one frame (about 30 ms on an integrated GPU).
+   * GPU time spent on generation per animation frame, in milliseconds: each frame's batch of passes is sized from the
+   * measured cost of the previous ones, so the app keeps its frame rate while the textures fill (a single slice is never
+   * split). Raise it for a faster startup when the app has headroom, lower it if frames still drop. Infinity generates
+   * everything in one frame, for a loading screen. Textures from the cache or a precomputed file ignore it: their upload
+   * takes one frame (about 30 ms on an integrated GPU).
    */
   budgetMillisecondsPerFrame = 4
 
@@ -209,8 +184,9 @@ export class AtmosphereTextures implements AtmosphereTextureSet {
     this.model = model
     const sizes = model.parameters.textureSizesTexels
     const scatteringSize = model.parameters.getScatteringTextureSizeTexels()
+
     this.transmittanceTarget = createPreciseTarget('atmosphereTransmittance', sizes.transmittance.x, sizes.transmittance.y, false)
-    this.scatteringTarget = createScatteringTarget(['atmosphereScattering'], scatteringSize.x, scatteringSize.y, scatteringSize.z)
+    this.scatteringTarget = createScatteringTarget(['atmosphereScattering'], scatteringSize)
     this.irradianceTarget = createPreciseTarget('atmosphereIrradiance', sizes.irradiance.x, sizes.irradiance.y, false)
     this.quad.name = 'AtmosphereTextures'
   }
@@ -218,6 +194,7 @@ export class AtmosphereTextures implements AtmosphereTextureSet {
   /** Matches the 32-bit textures' filters to how the model reads them. Call before their first use. */
   setHardwareFiltering(enabled: boolean): void {
     const filter = enabled ? LinearFilter : NearestFilter
+
     for (const target of [this.transmittanceTarget, this.irradianceTarget]) {
       target.texture.minFilter = filter
       target.texture.magFilter = filter
@@ -254,71 +231,111 @@ export class AtmosphereTextures implements AtmosphereTextureSet {
    */
   async generate(renderer: Renderer, signal?: AbortSignal, options: AtmosphereTexturesGenerateOptions = {}): Promise<number | null> {
     const start = performance.now()
+
     this.storing = null
     const scatteringType = this.selectScatteringType(renderer)
+
     this.scatteringTarget.texture.type = scatteringType
     const cache = options.cache ?? null
     const cacheKey = cache === null ? null : createAtmosphereCacheKey(this.model.parameters, scatteringType === HalfFloatType)
     const materials: NodeMaterial[] = []
     const createMaterial: MaterialFactory = (fragment, additive = false) => {
       const material = new NodeMaterial()
+
       material.name = 'AtmosphereTexturesPass'
       material.fragmentNode = fragment
       material.depthTest = false
       material.depthWrite = false
       materials.push(material)
+
       return additive ? makeAdditive(material) : material
     }
     const disposables: { dispose(): void }[] = []
-    let loadedFromCache = false
-    let precomputed: AtmosphereTextureData | null = null
+    let source: PreparedUnits
+
     try {
-      let units: WorkUnit[] | null = null
-      // The cache first (local, and it holds what a precomputed file gave on an earlier visit), then the file, then generation.
-      let cached = cache === null || cacheKey === null ? null : await cache.read(cacheKey)
-      if (cached === null && cache !== null && scatteringType !== HalfFloatType) cached = await cache.read(createAtmosphereCacheKey(this.model.parameters, true))
-      throwIfAborted(signal)
-      if (cached !== null) {
-        units = this.createUploadUnits(cached, scatteringType, createMaterial, disposables)
-        loadedFromCache = units !== null
-      }
-      if (units === null && options.precomputed != null) {
-        precomputed = await options.precomputed()
-        throwIfAborted(signal)
-        if (precomputed !== null) {
-          units = this.createUploadUnits(precomputed, scatteringType, createMaterial, disposables)
-          if (units === null) console.warn('Atmosphere: the precomputed textures have other sizes than these parameters; generating them instead.')
-        }
-        if (units === null) precomputed = null
-      }
-      if (units === null) {
-        const transient = new TransientTargets(this.model, scatteringType, this.model.hardwareFiltering)
-        disposables.push(transient)
-        units = this.createUnits(transient, createMaterial)
-      }
+      source = await this.prepareUnits({ cache, cacheKey, scatteringType, createMaterial, disposables, precomputed: options.precomputed ?? null, signal })
       // Uploaded textures (from the cache or a file) are a few copies: no GPU work worth pacing.
-      const uploading = loadedFromCache || precomputed !== null
-      this.generationFrames = uploading ? await this.runInOneFrame(renderer, units, signal) : await this.runPaced(renderer, units, signal)
+      const uploading = source.loadedFromCache || source.precomputed !== null
+
+      this.generationFrames = uploading ? await this.runInOneFrame(renderer, source.units, signal) : await this.runPaced(renderer, source.units, signal)
       // Reading one texel back waits for every pass to finish on the GPU.
       await renderer.readRenderTargetPixelsAsync(this.irradianceTarget, 0, 0, 1, 1)
       throwIfAborted(signal)
     } catch (error) {
       // A readback interrupted by disposal is a cancellation too, not a failure.
       if (error instanceof GenerationAborted || signal?.aborted === true) return null
+
       throw error
     } finally {
       for (const material of materials) material.dispose()
+
       for (const disposable of disposables) disposable.dispose()
     }
-    this.loadedFromCache = loadedFromCache
-    this.loadedFromPrecomputed = precomputed !== null
+
+    this.loadedFromCache = source.loadedFromCache
+    this.loadedFromPrecomputed = source.precomputed !== null
     this.generationTimeMilliseconds = performance.now() - start
-    if (cache !== null && precomputed !== null) {
-      // Stored as given (half floats), so later visits skip the download; no readback needed.
-      const data = precomputed
-      this.storing = cache.write(createAtmosphereCacheKey(this.model.parameters, true), data).catch((error: unknown) => console.warn('Atmosphere: could not cache the lookup textures.', error))
-    } else if (cache !== null && cacheKey !== null && !loadedFromCache) this.storing = this.store(renderer, cache, cacheKey, signal)
+    this.storing = this.storeAfterGenerating(renderer, { cache, cacheKey, source, signal })
+
     return this.generationTimeMilliseconds
+  }
+
+  /** The units that fill the textures: from the cache first, then the precomputed file, then generation. */
+  protected async prepareUnits(request: UnitRequest): Promise<PreparedUnits> {
+    const { cache, cacheKey, scatteringType, createMaterial, disposables, signal } = request
+    let cached = cache === null || cacheKey === null ? null : await cache.read(cacheKey)
+
+    if (cached === null && cache !== null && scatteringType !== HalfFloatType) {
+      cached = await cache.read(createAtmosphereCacheKey(this.model.parameters, true))
+    }
+
+    throwIfAborted(signal)
+    const fromCache = cached === null ? null : this.createUploadUnits(cached, scatteringType, createMaterial, disposables)
+
+    if (fromCache !== null) return { units: fromCache, loadedFromCache: true, precomputed: null }
+
+    const fromFile = await this.preparePrecomputedUnits(request)
+
+    if (fromFile !== null) return fromFile
+
+    const transient = new TransientTargets(this.model, scatteringType, this.model.hardwareFiltering)
+
+    disposables.push(transient)
+
+    return { units: this.createUnits(transient, createMaterial), loadedFromCache: false, precomputed: null }
+  }
+
+  /** Upload units for the precomputed file, or null without one or when it holds other sizes. */
+  protected async preparePrecomputedUnits(request: UnitRequest): Promise<PreparedUnits | null> {
+    if (request.precomputed === null) return null
+
+    const precomputed = await request.precomputed()
+
+    throwIfAborted(request.signal)
+    if (precomputed === null) return null
+
+    const units = this.createUploadUnits(precomputed, request.scatteringType, request.createMaterial, request.disposables)
+
+    if (units !== null) return { units, loadedFromCache: false, precomputed }
+
+    console.warn('Atmosphere: the precomputed textures have other sizes than these parameters; generating them instead.')
+
+    return null
+  }
+
+  /** Stores what was generated or uploaded in the cache (in the background), or returns null when nothing is stored. */
+  protected storeAfterGenerating(renderer: Renderer, { cache, cacheKey, source, signal }: StoreRequest): Promise<void> | null {
+    if (cache === null) return null
+
+    if (source.precomputed !== null) {
+      // Stored as given (half floats), so later visits skip the download; no readback needed.
+      return cache
+        .write(createAtmosphereCacheKey(this.model.parameters, true), source.precomputed)
+        .catch((error: unknown) => console.warn('Atmosphere: could not cache the lookup textures.', error))
+    }
+
+    return cacheKey !== null && !source.loadedFromCache ? this.store(renderer, cache, cacheKey, signal) : null
   }
 
   /**
@@ -328,73 +345,100 @@ export class AtmosphereTextures implements AtmosphereTextureSet {
    */
   protected async runPaced(renderer: Renderer, units: WorkUnit[], signal?: AbortSignal): Promise<number> {
     const waiter = createGpuIdleWaiter(renderer)
-    const pacer = new GenerationPacer(this.budgetMillisecondsPerFrame)
-    const weights = units.map(unit => unit.weight)
-    // The waiter's own latency (a promise or a poll) is not GPU work: the fastest of a few waits with
-    // nothing of ours queued (the app may slip a frame into one of them).
-    let latencyMilliseconds = 0
     // Becomes null (untimed batches from then on) if the GPU ever fails to answer a wait.
-    let timer = this.budgetMillisecondsPerFrame === Infinity ? null : waiter
-    if (timer !== null) {
-      let answered = await this.waitForGpu(timer, signal)
-      latencyMilliseconds = Infinity
-      for (let sample = 0; sample < 3 && answered; sample++) {
-        const before = performance.now()
-        answered = await this.waitForGpu(timer, signal)
-        latencyMilliseconds = Math.min(latencyMilliseconds, performance.now() - before)
-      }
-      if (!answered) timer = null
+    const timer = this.budgetMillisecondsPerFrame === Infinity ? null : waiter
+    const latencyMilliseconds = timer === null ? 0 : await this.measureWaiterLatency(timer, signal)
+    const run: PacedRun = {
+      renderer,
+      units,
+      weights: units.map(unit => unit.weight),
+      pacer: new GenerationPacer(this.budgetMillisecondsPerFrame),
+      timer: latencyMilliseconds === null ? null : timer,
+      latencyMilliseconds: latencyMilliseconds ?? 0,
+      // A material's first draw compiles its shader, which says nothing about the GPU cost of later draws.
+      compiled: new Set<NodeMaterial>(),
+      next: 0,
+      signal,
     }
-    // A material's first draw compiles its shader, which says nothing about the GPU cost of later draws.
-    const compiled = new Set<NodeMaterial>()
     let frames = 0
-    let next = 0
-    while (next < units.length) {
+
+    while (run.next < units.length) {
       await nextFrame()
       throwIfAborted(signal)
       frames++
-      if (timer === null) {
-        const perFrame = this.budgetMillisecondsPerFrame === Infinity ? Infinity : Math.max(1, Math.floor(this.untimedUnitsPerFrame))
-        const count = Math.min(units.length - next, perFrame)
-        this.runUnits(renderer, units.slice(next, next + count))
-        next += count
-        continue
-      }
-      // Let the app's own animation-frame callbacks submit this frame first, then wait for the GPU to
-      // finish it: otherwise the app's frame would queue ahead of the batch and be timed as part of it.
-      await nextTask()
-      if (!(await this.waitForGpu(timer, signal))) timer = null
-      // Only once every remaining shader has compiled: a first draw compiles synchronously, and the estimate
-      // covers GPU time only.
-      const finish =
-        timer !== null &&
-        pacer.estimateRemaining(weights, next) <= this.maximumStallMilliseconds &&
-        units.slice(next).every(unit => compiled.has(unit.material))
-      const count = finish ? units.length - next : timer === null ? 1 : pacer.plan(weights, next)
-      const batch = units.slice(next, next + count)
-      const compiling = batch.some(unit => !compiled.has(unit.material))
-      for (const unit of batch) compiled.add(unit.material)
-      const before = performance.now()
-      this.runUnits(renderer, batch)
-      if (timer !== null) {
-        if (!(await this.waitForGpu(timer, signal))) timer = null
-        else if (!compiling) {
-          // On a fast GPU a batch can finish within the waiter's own latency, leaving nothing measurable
-          // once that is subtracted. The whole wait is still an upper bound of its GPU time: using it
-          // lets batches keep growing instead of staying at one unit per frame for hundreds of frames.
-          // That bound only ever seeds or lowers the estimate: raising it from a tiny batch (a copy) would
-          // shrink the next batches for no reason.
-          const weight = batch.reduce((sum, unit) => sum + unit.weight, 0)
-          const waitedMilliseconds = performance.now() - before
-          const gpuMilliseconds = waitedMilliseconds - latencyMilliseconds
-          const estimate = pacer.millisecondsPerWeight
-          if (gpuMilliseconds > 0) pacer.observe(weight, gpuMilliseconds)
-          else if (estimate === null || waitedMilliseconds / weight < estimate) pacer.observe(weight, waitedMilliseconds)
-        }
-      }
-      next += count
+      if (run.timer === null) this.runUntimedBatch(run)
+      else await this.runTimedBatch(run, run.timer)
     }
+
     return frames
+  }
+
+  /**
+   * The waiter's own latency (a promise or a poll), which is not GPU work: the fastest of a few waits with nothing of ours
+   * queued (the app may slip a frame into one of them). Null if the GPU failed to answer.
+   */
+  protected async measureWaiterLatency(timer: GpuIdleWaiter, signal: AbortSignal | undefined): Promise<number | null> {
+    let answered = await this.waitForGpu(timer, signal)
+    let latencyMilliseconds = Infinity
+
+    for (let sample = 0; sample < 3 && answered; sample++) {
+      const before = performance.now()
+
+      answered = await this.waitForGpu(timer, signal)
+      latencyMilliseconds = Math.min(latencyMilliseconds, performance.now() - before)
+    }
+
+    return answered ? latencyMilliseconds : null
+  }
+
+  /** Runs `untimedUnitsPerFrame` units where the GPU cannot be timed. */
+  protected runUntimedBatch(run: PacedRun): void {
+    const perFrame = this.budgetMillisecondsPerFrame === Infinity ? Infinity : Math.max(1, Math.floor(this.untimedUnitsPerFrame))
+    const count = Math.min(run.units.length - run.next, perFrame)
+
+    this.runUnits(run.renderer, run.units.slice(run.next, run.next + count))
+    run.next += count
+  }
+
+  /** Runs one batch sized by the pacer, timed until the GPU finishes it, which sizes the next one. */
+  protected async runTimedBatch(run: PacedRun, timer: GpuIdleWaiter): Promise<void> {
+    const { units, compiled, signal } = run
+
+    // Let the app's own animation-frame callbacks submit this frame first, then wait for the GPU to
+    // finish it: otherwise the app's frame would queue ahead of the batch and be timed as part of it.
+    await nextTask()
+    if (!(await this.waitForGpu(timer, signal))) run.timer = null
+
+    const count = this.timedBatchCount(run)
+    const batch = units.slice(run.next, run.next + count)
+    const compiling = batch.some(unit => !compiled.has(unit.material))
+
+    for (const unit of batch) compiled.add(unit.material)
+
+    const before = performance.now()
+
+    this.runUnits(run.renderer, batch)
+    if (run.timer !== null) {
+      if (!(await this.waitForGpu(timer, signal))) run.timer = null
+      else if (!compiling) observeBatch(run, batch, performance.now() - before)
+    }
+
+    run.next += count
+  }
+
+  /** How many units the next timed batch runs: all that remain once they fit `maximumStallMilliseconds`, else the pacer's plan. */
+  protected timedBatchCount(run: PacedRun): number {
+    const { units, weights, pacer, compiled, next } = run
+    // Only once every remaining shader has compiled: a first draw compiles synchronously, and the estimate
+    // covers GPU time only.
+    const finish =
+      run.timer !== null &&
+      pacer.estimateRemaining(weights, next) <= this.maximumStallMilliseconds &&
+      units.slice(next).every(unit => compiled.has(unit.material))
+
+    if (finish) return units.length - next
+
+    return run.timer === null ? 1 : pacer.plan(weights, next)
   }
 
   /**
@@ -406,6 +450,7 @@ export class AtmosphereTextures implements AtmosphereTextureSet {
     await nextFrame()
     throwIfAborted(signal)
     this.runUnits(renderer, units)
+
     return 1
   }
 
@@ -418,12 +463,15 @@ export class AtmosphereTextures implements AtmosphereTextureSet {
     let timeout: ReturnType<typeof setTimeout> | undefined
     let onAbort: (() => void) | undefined
     let answered = false
+
     try {
       await Promise.race([
         waiter.wait().then(() => {
           answered = true
         }),
-        new Promise<void>(resolve => (timeout = setTimeout(resolve, this.maximumGpuWaitMilliseconds))),
+        new Promise<void>(resolve => {
+          timeout = setTimeout(resolve, this.maximumGpuWaitMilliseconds)
+        }),
         new Promise<void>(resolve => {
           onAbort = resolve
           signal?.addEventListener('abort', onAbort, { once: true })
@@ -433,7 +481,9 @@ export class AtmosphereTextures implements AtmosphereTextureSet {
       clearTimeout(timeout)
       if (onAbort !== undefined) signal?.removeEventListener('abort', onAbort)
     }
+
     throwIfAborted(signal)
+
     return answered
   }
 
@@ -444,11 +494,13 @@ export class AtmosphereTextures implements AtmosphereTextureSet {
     const previousMipmapLevel = renderer.getActiveMipmapLevel()
     // Accumulating passes blend onto what the target holds: the renderer must not clear it first.
     const previousAutoClear = renderer.autoClear
+
     renderer.autoClear = false
     try {
       for (const unit of units) {
         this.quad.material = unit.material
-        const slices = typeof unit.slices === 'number' ? Array.from({ length: unit.slices }, (_, slice) => slice) : unit.slices
+        const slices = typeof unit.slices === 'number' ? Array.from({ length: unit.slices }, (_value, slice) => slice) : unit.slices
+
         for (const slice of slices) {
           this.slice.value = slice
           renderer.setRenderTarget(unit.target, slice)
@@ -463,132 +515,16 @@ export class AtmosphereTextures implements AtmosphereTextureSet {
 
   /** The pass sequence of Bruneton's Model::Precompute, as frame-sized units. */
   protected createUnits(transient: TransientTargets, createMaterial: MaterialFactory): WorkUnit[] {
-    const model = this.model
-    const transmittance = this.transmittance
-    const units: WorkUnit[] = []
-    const fragment2D = screenCoordinate
-    const texel2D = ivec2(int(screenCoordinate.x), int(screenCoordinate.y))
-    const fragment3D = vec3(screenCoordinate, this.slice.add(0.5))
-    const texel3D = ivec3(int(screenCoordinate.x), int(screenCoordinate.y), int(this.slice))
-    const scatteringCoordinates = () => model.coordinatesFromScatteringFragmentCoordinate(fragment3D)
-    const pass = (target: RenderTarget, material: NodeMaterial, costPerTexel: number): void => {
-      units.push(...this.passUnits(target, material, costPerTexel))
-    }
-    const singleTarget = transient.singleScattering
-    const [singleRayleigh, singleMie] = singleTarget.textures as [Texture, Texture]
-    const approximated = model.parameters.multipleScattering === 'approximated'
-
-    pass(this.transmittanceTarget, createMaterial(Fn(() => vec4(computeTransmittanceTexel(model, fragment2D), 1))()), PASS_COST.transmittance)
-    pass(
-      transient.deltaIrradiance,
-      createMaterial(Fn(() => vec4(computeDirectIrradianceTexel(model, transmittance, fragment2D), 1))()),
-      PASS_COST.copy,
-    )
-    // Ground irradiance only holds indirect light: the sun's direct light is computed at runtime.
-    pass(this.irradianceTarget, createMaterial(vec4(0)), PASS_COST.copy)
-
-    // Approximated multiple scattering: Hillaire's table first, read by the single-scattering pass.
-    const multipleScatteringTable = approximated ? transient.createMultipleScatteringTable(model.hardwareFiltering) : undefined
-    if (multipleScatteringTable !== undefined) {
-      pass(
-        multipleScatteringTable,
-        createMaterial(Fn(() => vec4(computeMultipleScatteringTableTexel(model, transmittance, fragment2D), 1))()),
-        PASS_COST.multipleScatteringTable,
-      )
-    }
-
-    // Single Rayleigh and Mie scattering, integrated once and written to both textures of one target.
-    // A multiple-render-target output must be the material's fragment node itself (anything else is
-    // converted to one vec4), so the integration returns a struct, held in a variable, read twice.
-    const singleCall = Fn(() => {
-      const { rayleigh, mie } = computeSingleScattering(model, transmittance, scatteringCoordinates(), multipleScatteringTable?.texture)
-      return SingleScatteringStruct(rayleigh, mie)
-    })() as unknown as { toVar(name: string): { get(member: 'rayleigh' | 'mie'): Node<'vec3'> } }
-    const single = singleCall.toVar('singleScattering')
-    const singleScattering = mrt({ [singleRayleigh.name]: vec4(single.get('rayleigh'), 1), [singleMie.name]: vec4(single.get('mie'), 1) })
-    pass(singleTarget, createMaterial(singleScattering), approximated ? PASS_COST.singleScatteringWithTable : PASS_COST.singleScattering)
-    // The scattering texture packs them as (Rayleigh, Mie red): copied exactly, texel for texel.
-    const combineSingle = Fn(() => vec4(texture3DLoad(singleRayleigh, texel3D, int(0)).rgb, texture3DLoad(singleMie, texel3D, int(0)).r))()
-    pass(this.scatteringTarget, createMaterial(combineSingle), PASS_COST.copy)
-
-    // The single-scattering target is reused for the multiple scattering of the previous order once single
-    // scattering is no longer needed (after the order 2 density and order 1 irradiance passes): Rayleigh's
-    // texture takes it, Mie's is cleared.
-    const previous: PreviousOrderTextures = { singleRayleigh, singleMie, multiple: singleRayleigh }
-    const irradianceSize = model.parameters.textureSizesTexels.irradiance
-    // 32-bit irradiance is accumulated by ping-pong (sum into a scratch target, copy back), not blending,
-    // which many GPUs cannot do on 32-bit floats.
-    const sumIrradiance = createMaterial(textureLoad(this.irradiance, texel2D, 0).add(textureLoad(transient.deltaIrradiance.texture, texel2D, 0)))
-    const copyIrradiance = createMaterial(textureLoad(transient.irradianceSum.texture, texel2D, 0))
-
-    // Order 2 reads single scattering; later orders all read the previous multiple scattering, so their
-    // shaders are identical and compile once.
-    const densityMaterials = new Map<number, NodeMaterial>()
-    const indirectIrradianceMaterials = new Map<number, NodeMaterial>()
-    const densityMaterial = (order: number): NodeMaterial => {
-      const key = Math.min(order, 3)
-      let material = densityMaterials.get(key)
-      if (material === undefined) {
-        const density = Fn(() => {
-          const coordinates = scatteringCoordinates()
-          const groundIrradiance = transient.deltaIrradiance.texture
-          const { scatteringDensityAngularSamples, higherOrderScatteringDensityAngularSamples } = model.parameters
-          const samples = key === 2 ? scatteringDensityAngularSamples : (higherOrderScatteringDensityAngularSamples ?? scatteringDensityAngularSamples)
-          return vec4(computeScatteringDensity(model, transmittance, previous, groundIrradiance, coordinates, key, samples), 1)
-        })()
-        material = createMaterial(density)
-        densityMaterials.set(key, material)
-      }
-      return material
-    }
-    const indirectIrradianceMaterial = (order: number): NodeMaterial => {
-      const key = Math.min(order, 2)
-      let material = indirectIrradianceMaterials.get(key)
-      if (material === undefined) {
-        const irradiance = Fn(() => {
-          const { radius, sunZenithCosine } = model.radiusAndSunCosineFromIrradianceTextureUv(fragment2D.div(vec2(irradianceSize.x, irradianceSize.y)))
-          return vec4(computeIndirectIrradiance(model, previous, radius, sunZenithCosine, key), 1)
-        })()
-        material = createMaterial(irradiance)
-        indirectIrradianceMaterials.set(key, material)
-      }
-      return material
-    }
-
-    // With the approximation, the scattering texture already holds every order: the ground's sky light follows from it in
-    // one irradiance pass (`getScatteringOfOrder` of order 1 reads Rayleigh's texture, the higher orders included).
-    if (approximated) {
-      pass(transient.deltaIrradiance, indirectIrradianceMaterial(1), PASS_COST.indirectIrradiance)
-      pass(transient.irradianceSum, sumIrradiance, PASS_COST.copy)
-      pass(this.irradianceTarget, copyIrradiance, PASS_COST.copy)
-      return units
-    }
-
-    const scatteringSize = model.parameters.getScatteringTextureSizeTexels()
-    const accumulateScattering = createMaterial(
-      Fn(() => {
-        const uvw = fragment3D.div(vec3(scatteringSize.x, scatteringSize.y, scatteringSize.z))
-        const multiple = texture3D(singleRayleigh, uvw).level(float(0)).rgb
-        // Stored divided by the Rayleigh phase function, which runtime lookups multiply back.
-        return vec4(multiple.div(model.rayleighPhaseFunction(scatteringCoordinates().viewSunCosine)), 0)
-      })(),
-      true,
-    )
-    const multiple = Fn(() => vec4(computeMultipleScattering(model, transmittance, transient.deltaScatteringDensity.texture, scatteringCoordinates()), 1))()
-    const multipleScattering = createMaterial(mrt({ [singleRayleigh.name]: multiple, [singleMie.name]: vec4(0) }))
-
-    const densityCost = (samples: number): number => PASS_COST.scatteringDensity * (samples / 8) ** 2
-    const { scatteringDensityAngularSamples, higherOrderScatteringDensityAngularSamples } = model.parameters
-    for (let order = 2; order <= model.parameters.scatteringOrders; order++) {
-      const samples = order === 2 ? scatteringDensityAngularSamples : (higherOrderScatteringDensityAngularSamples ?? scatteringDensityAngularSamples)
-      pass(transient.deltaScatteringDensity, densityMaterial(order), densityCost(samples))
-      pass(transient.deltaIrradiance, indirectIrradianceMaterial(order - 1), PASS_COST.indirectIrradiance)
-      pass(transient.irradianceSum, sumIrradiance, PASS_COST.copy)
-      pass(this.irradianceTarget, copyIrradiance, PASS_COST.copy)
-      pass(singleTarget, multipleScattering, PASS_COST.multipleScattering)
-      pass(this.scatteringTarget, accumulateScattering, PASS_COST.copy)
-    }
-    return units
+    return createPrecomputeUnits({
+      model: this.model,
+      slice: this.slice,
+      transmittanceTarget: this.transmittanceTarget,
+      irradianceTarget: this.irradianceTarget,
+      scatteringTarget: this.scatteringTarget,
+      transient,
+      createMaterial,
+      passUnits: (target, material, costPerTexel) => this.passUnits(target, material, costPerTexel),
+    })
   }
 
   /**
@@ -597,10 +533,7 @@ export class AtmosphereTextures implements AtmosphereTextureSet {
    * per slice.
    */
   protected passUnits(target: RenderTarget, material: NodeMaterial, costPerTexel: number): WorkUnit[] {
-    const depth = target instanceof RenderTarget3D ? target.depth : 1
-    const weight = costPerTexel * target.width * target.height
-    if (costPerTexel <= PASS_COST.copy) return [{ target, material, slices: depth, weight: weight * depth }]
-    return Array.from({ length: depth }, (_, slice) => ({ target, material, slices: [slice], weight }))
+    return createPassUnits(target, material, costPerTexel)
   }
 
   /**
@@ -616,40 +549,31 @@ export class AtmosphereTextures implements AtmosphereTextureSet {
     const transmittanceTarget = this.transmittanceTarget
     const irradianceTarget = this.irradianceTarget
     const scatteringTarget = this.scatteringTarget
-    const texels = (target: RenderTarget, depth = 1) => target.width * target.height * depth * 4
-    // The source's own type: half floats copy into a 32-bit target as well (the passes read texels, unfiltered).
-    const halfFloat = data.scatteringHalfFloat
-    const valid =
-      data.scattering instanceof (halfFloat ? Uint16Array : Float32Array) &&
-      data.transmittance instanceof Float32Array &&
-      data.irradiance instanceof Float32Array &&
-      data.transmittance.length === texels(transmittanceTarget) &&
-      data.irradiance.length === texels(irradianceTarget) &&
-      data.scattering.length === texels(scatteringTarget, scatteringTarget.depth)
-    if (!valid) return null
 
-    const source2D = (array: Float32Array, target: RenderTarget): DataTexture => {
-      const result = new DataTexture(array, target.width, target.height, RGBAFormat, FloatType)
-      configureTexture(result, 'atmosphereCachedTexture', NearestFilter)
-      result.needsUpdate = true
-      disposables.push(result)
-      return result
+    if (!fitsTargets(data, { transmittance: transmittanceTarget, irradiance: irradianceTarget, scattering: scatteringTarget })) return null
+
+    const sources = {
+      transmittance: createDataSource(data.transmittance, transmittanceTarget),
+      irradiance: createDataSource(data.irradiance, irradianceTarget),
+      scattering: createScatteringSource(data, scatteringTarget),
     }
-    const scatteringSource = new Data3DTexture(data.scattering, scatteringTarget.width, scatteringTarget.height, scatteringTarget.depth)
-    scatteringSource.format = RGBAFormat
-    scatteringSource.type = halfFloat ? HalfFloatType : FloatType
-    configureTexture(scatteringSource, 'atmosphereCachedScattering', NearestFilter)
-    scatteringSource.needsUpdate = true
-    disposables.push(scatteringSource)
 
-    const texel2D = ivec2(int(screenCoordinate.x), int(screenCoordinate.y))
-    const texel3D = ivec3(int(screenCoordinate.x), int(screenCoordinate.y), int(this.slice))
-    const copy2D = (source: DataTexture) => createMaterial(textureLoad(source, texel2D, 0))
-    return [
-      ...this.passUnits(transmittanceTarget, copy2D(source2D(data.transmittance, transmittanceTarget)), PASS_COST.copy),
-      ...this.passUnits(irradianceTarget, copy2D(source2D(data.irradiance, irradianceTarget)), PASS_COST.copy),
-      ...this.passUnits(scatteringTarget, createMaterial(texture3DLoad(scatteringSource, texel3D, int(0))), PASS_COST.copy),
-    ]
+    disposables.push(sources.transmittance, sources.irradiance, sources.scattering)
+
+    return createCopyUnits(
+      this.copyPassContext(fragment => createMaterial(fragment)),
+      sources,
+    )
+  }
+
+  /** What the copy passes (uploads, `copyFrom`) draw into, with their materials. */
+  protected copyPassContext(createMaterial: (fragment: Node) => NodeMaterial): CopyPassContext {
+    return {
+      targets: { transmittance: this.transmittanceTarget, irradiance: this.irradianceTarget, scattering: this.scatteringTarget },
+      slice: this.slice,
+      createMaterial,
+      passUnits: (target, material, costPerTexel) => this.passUnits(target, material, costPerTexel),
+    }
   }
 
   /** The copy passes of `copyFrom`, kept for their source: compiled once, not on every copy. */
@@ -663,25 +587,21 @@ export class AtmosphereTextures implements AtmosphereTextureSet {
   copyFrom(renderer: Renderer, source: AtmosphereTextures): void {
     if (this.copyPasses?.source !== source) {
       for (const unit of this.copyPasses?.units ?? []) unit.material.dispose()
-      const texel2D = ivec2(int(screenCoordinate.x), int(screenCoordinate.y))
-      const texel3D = ivec3(int(screenCoordinate.x), int(screenCoordinate.y), int(this.slice))
+
       const material = (fragment: Node) => {
         const result = new NodeMaterial()
+
         result.name = 'AtmosphereTexturesCopy'
         result.fragmentNode = fragment
         result.depthTest = false
         result.depthWrite = false
+
         return result
       }
-      this.copyPasses = {
-        source,
-        units: [
-          ...this.passUnits(this.transmittanceTarget, material(textureLoad(source.transmittance, texel2D, 0)), PASS_COST.copy),
-          ...this.passUnits(this.irradianceTarget, material(textureLoad(source.irradiance, texel2D, 0)), PASS_COST.copy),
-          ...this.passUnits(this.scatteringTarget, material(texture3DLoad(source.scattering, texel3D, int(0))), PASS_COST.copy),
-        ],
-      }
+
+      this.copyPasses = { source, units: createCopyUnits(this.copyPassContext(material), source) }
     }
+
     this.runUnits(renderer, this.copyPasses.units)
     this.generationTimeMilliseconds = source.generationTimeMilliseconds
     this.generationFrames = source.generationFrames
@@ -690,29 +610,8 @@ export class AtmosphereTextures implements AtmosphereTextureSet {
   }
 
   /** Reads the lookup textures back from the GPU, RGBA, rows in WebGPU's order. They must be generated. */
-  async readBack(renderer: Renderer): Promise<AtmosphereTextureData> {
-    // The WebGL backend stores render targets upside down (its texture lookups flip them back), while
-    // data textures are not flipped: rows are put in WebGPU's order, which the cached data uses.
-    const flipRows = (renderer.backend as { isWebGLBackend?: boolean }).isWebGLBackend === true
-    const read = async (target: RenderTarget, slice = 0) => {
-      const data = (await renderer.readRenderTargetPixelsAsync(target, 0, 0, target.width, target.height, 0, slice)) as Float32Array | Uint16Array
-      return flipRows ? reverseRows(data, target.width * 4) : data
-    }
-    const transmittance = await read(this.transmittanceTarget)
-    const irradiance = await read(this.irradianceTarget)
-    const target = this.scatteringTarget
-    const sliceLength = target.width * target.height * 4
-    const halfFloat = target.texture.type === HalfFloatType
-    const scattering = halfFloat ? new Uint16Array(sliceLength * target.depth) : new Float32Array(sliceLength * target.depth)
-    for (let slice = 0; slice < target.depth; slice++) {
-      const data = await read(target, slice)
-      if (data.length !== sliceLength) throw new Error(`Atmosphere: read ${data.length} values from a scattering slice, expected ${sliceLength}.`)
-      scattering.set(data, slice * sliceLength)
-    }
-    if (!(transmittance instanceof Float32Array) || !(irradiance instanceof Float32Array) || !(scattering instanceof (halfFloat ? Uint16Array : Float32Array))) {
-      throw new Error('Atmosphere: lookup textures read back with unexpected types.')
-    }
-    return { transmittance, irradiance, scattering, scatteringHalfFloat: halfFloat }
+  readBack(renderer: Renderer): Promise<AtmosphereTextureData> {
+    return readLookupTargets(renderer, { transmittance: this.transmittanceTarget, irradiance: this.irradianceTarget, scattering: this.scatteringTarget })
   }
 
   /**
@@ -723,11 +622,15 @@ export class AtmosphereTextures implements AtmosphereTextureSet {
   protected async store(renderer: Renderer, cache: AtmosphereTextureCache, key: string, signal?: AbortSignal): Promise<void> {
     try {
       const data = await this.readBack(renderer)
+
       if (signal?.aborted === true) return
+
       if (!isPlausible(data)) {
         console.warn('Atmosphere: the lookup textures read back wrong; not caching them.')
+
         return
       }
+
       await cache.write(key, data)
     } catch (error) {
       if (signal?.aborted !== true) console.warn('Atmosphere: could not cache the lookup textures.', error)
@@ -739,115 +642,9 @@ export class AtmosphereTextures implements AtmosphereTextureSet {
     this.scatteringTarget.dispose()
     this.irradianceTarget.dispose()
     for (const unit of this.copyPasses?.units ?? []) unit.material.dispose()
+
     this.copyPasses = null
     // The quad's geometry is shared by every QuadMesh in three: not ours to dispose.
     this.placeholderMaterial.dispose()
-  }
-}
-
-/** A copy of row-major data with its rows in reverse order. */
-function reverseRows<Data extends Float32Array | Uint16Array>(data: Data, rowLength: number): Data {
-  const result = data.slice() as Data
-  const rows = data.length / rowLength
-  for (let row = 0; row < rows; row++) result.set(data.subarray(row * rowLength, (row + 1) * rowLength), (rows - 1 - row) * rowLength)
-  return result
-}
-
-/**
- * Whether read-back textures can be right: every value finite, transmittance within [0, 1] and reaching
- * 1 somewhere (rays that leave the atmosphere at once), irradiance and scattering not negative, and
- * scattering not all zero.
- */
-export function isPlausible(data: AtmosphereTextureData): boolean {
-  const transmittance = data.transmittance
-  let transmittanceMaximum = 0
-  for (let index = 0; index < transmittance.length; index++) {
-    const value = transmittance[index]!
-    if (!(value >= 0 && value <= 1.001)) return false
-    if (value > transmittanceMaximum) transmittanceMaximum = value
-  }
-  if (transmittanceMaximum < 0.999) return false
-  const irradiance = data.irradiance
-  for (let index = 0; index < irradiance.length; index++) {
-    const value = irradiance[index]!
-    if (!(value >= 0) || value === Infinity) return false
-  }
-  // A failed readback (WebGL 2 does not guarantee half-float reads) leaves zeros: a sky must have light.
-  return data.scatteringHalfFloat ? halfFloatsPlausible(data.scattering as Uint16Array) : floatsPlausible(data.scattering as Float32Array)
-}
-
-/**
- * Half floats none negative (sign bit, -0 included), infinite or NaN (exponent bits all set), and not all zero. Two
- * at a time through a 32-bit view where aligned: millions of values, read on the main thread when a file loads.
- */
-function halfFloatsPlausible(words: Uint16Array): boolean {
-  let any = 0
-  let index = 0
-  if (words.byteOffset % 4 === 0) {
-    const pairs = new Uint32Array(words.buffer, words.byteOffset, words.length >>> 1)
-    for (let pair = 0; pair < pairs.length; pair++) {
-      const value = pairs[pair]!
-      if ((value & 0x80008000) !== 0 || (value & 0x7c00) === 0x7c00 || (value & 0x7c000000) === 0x7c000000) return false
-      any |= value
-    }
-    index = pairs.length * 2
-  }
-  for (; index < words.length; index++) {
-    const word = words[index]!
-    if ((word & 0x8000) !== 0 || (word & 0x7c00) === 0x7c00) return false
-    any |= word
-  }
-  return any !== 0
-}
-
-function floatsPlausible(values: Float32Array): boolean {
-  let nonZero = false
-  for (let index = 0; index < values.length; index++) {
-    const value = values[index]!
-    if (!(value >= 0) || value === Infinity) return false
-    if (value > 0) nonZero = true
-  }
-  return nonZero
-}
-
-/** Intermediate textures, released once the lookup textures are generated. */
-class TransientTargets {
-  readonly deltaIrradiance: RenderTarget
-  readonly irradianceSum: RenderTarget
-  /** Single Rayleigh and Mie scattering; later, multiple scattering of the previous order (Rayleigh's texture). */
-  readonly singleScattering: RenderTarget3D
-  protected readonly scatteringType: TextureDataType
-  protected readonly scatteringSize: Vector3
-  protected densityTarget: RenderTarget3D | null = null
-  /** Hillaire's multiple-scattering table, with `multipleScattering: 'approximated'`. */
-  protected multipleScatteringTable: RenderTarget | null = null
-
-  constructor(model: AtmosphereModel, scatteringType: TextureDataType, hardwareFiltering: boolean) {
-    const irradianceSize = model.parameters.textureSizesTexels.irradiance
-    this.scatteringSize = model.parameters.getScatteringTextureSizeTexels()
-    const { x, y, z } = this.scatteringSize
-    this.deltaIrradiance = createPreciseTarget('atmosphereDeltaIrradiance', irradianceSize.x, irradianceSize.y, hardwareFiltering)
-    this.irradianceSum = createPreciseTarget('atmosphereIrradianceSum', irradianceSize.x, irradianceSize.y, hardwareFiltering)
-    this.singleScattering = createScatteringTarget(['atmosphereDeltaRayleigh', 'atmosphereDeltaMie'], x, y, z, scatteringType)
-    this.scatteringType = scatteringType
-  }
-
-  /** The scattering density of one order, for the iterated orders only (allocated on first use). */
-  get deltaScatteringDensity(): RenderTarget3D {
-    const { x, y, z } = this.scatteringSize
-    this.densityTarget ??= createScatteringTarget(['atmosphereDeltaScatteringDensity'], x, y, z, this.scatteringType)
-    return this.densityTarget
-  }
-
-  createMultipleScatteringTable(hardwareFiltering: boolean): RenderTarget {
-    const size = MULTIPLE_SCATTERING_TABLE_SIZE_TEXELS
-    this.multipleScatteringTable ??= createPreciseTarget('atmosphereMultipleScatteringTable', size, size, hardwareFiltering)
-    return this.multipleScatteringTable
-  }
-
-  dispose(): void {
-    for (const target of [this.deltaIrradiance, this.irradianceSum, this.singleScattering]) target.dispose()
-    this.densityTarget?.dispose()
-    this.multipleScatteringTable?.dispose()
   }
 }

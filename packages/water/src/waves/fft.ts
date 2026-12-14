@@ -11,42 +11,63 @@ export interface FourierPlan {
   readonly twiddles: Float64Array
 }
 
-export function createFourierPlan(size: number): FourierPlan {
+/**
+ * Internal. The bit reversal and twiddle factors for transforms of `size` (a power of two of at least 2), worked out once
+ * and shared by every transform of that size. Throws for any other size.
+ * @example
+ * // no-check
+ * // const plan = createFourierPlan(256)
+ */
+export const createFourierPlan = (size: number): FourierPlan => {
   if (!Number.isInteger(Math.log2(size)) || size < 2) throw new Error(`createFourierPlan: the size must be a power of two of at least 2, got ${size}.`)
+
   const bits = Math.log2(size)
   const reversed = new Uint32Array(size)
+
   for (let index = 0; index < size; index++) {
     let value = 0
+
     for (let bit = 0; bit < bits; bit++) value |= ((index >> bit) & 1) << (bits - 1 - bit)
+
     reversed[index] = value
   }
+
   const twiddles = new Float64Array(size)
+
   for (let index = 0; index < size / 2; index++) {
     const angle = (2 * Math.PI * index) / size
+
     twiddles[index * 2] = Math.cos(angle)
     twiddles[index * 2 + 1] = Math.sin(angle)
   }
+
   return { size, reversed, twiddles }
 }
 
 /** One inverse transform of `size` complex values starting at `offset`, `stride` complex values apart. */
-function inverseTransform(data: Float32Array | Float64Array, offset: number, stride: number, plan: FourierPlan): void {
+const inverseTransform = (data: Float32Array | Float64Array, offset: number, stride: number, plan: FourierPlan): void => {
   const { size, reversed, twiddles } = plan
+
   for (let index = 0; index < size; index++) {
     const swap = reversed[index]!
+
     if (swap <= index) continue
-    const a = (offset + index * stride) * 2
-    const b = (offset + swap * stride) * 2
-    const real = data[a]!
-    const imaginary = data[a + 1]!
-    data[a] = data[b]!
-    data[a + 1] = data[b + 1]!
-    data[b] = real
-    data[b + 1] = imaginary
+
+    const first = (offset + index * stride) * 2
+    const second = (offset + swap * stride) * 2
+    const real = data[first]!
+    const imaginary = data[first + 1]!
+
+    data[first] = data[second]!
+    data[first + 1] = data[second + 1]!
+    data[second] = real
+    data[second + 1] = imaginary
   }
+
   for (let span = 2; span <= size; span *= 2) {
     const half = span / 2
     const twiddleStep = size / span
+
     for (let start = 0; start < size; start += span) {
       for (let pair = 0; pair < half; pair++) {
         const twiddleReal = twiddles[pair * twiddleStep * 2]!
@@ -57,6 +78,7 @@ function inverseTransform(data: Float32Array | Float64Array, offset: number, str
         const oddImaginary = data[odd]! * twiddleImaginary + data[odd + 1]! * twiddleReal
         const evenReal = data[even]!
         const evenImaginary = data[even + 1]!
+
         data[even] = evenReal + oddReal
         data[even + 1] = evenImaginary + oddImaginary
         data[odd] = evenReal - oddReal
@@ -67,11 +89,16 @@ function inverseTransform(data: Float32Array | Float64Array, offset: number, str
 }
 
 /**
- * The inverse transform of a `size × size` grid, rows of `size` complex values, in place. Rows that `nonzeroRows` marks
+ * Internal. The inverse transform of a `size × size` grid, rows of `size` complex values, in place. Rows that `nonzeroRows` marks
  * 0 must hold only zeros: their transform (zeros) is skipped.
+ * @example
+ * // no-check
+ * // inverseTransform2D(complexGrid, createFourierPlan(256)) // in place, 256 × 256 interleaved complex values
  */
-export function inverseTransform2D(data: Float32Array | Float64Array, plan: FourierPlan, nonzeroRows?: Uint8Array): void {
+export const inverseTransform2D = (data: Float32Array | Float64Array, plan: FourierPlan, nonzeroRows?: Uint8Array): void => {
   const { size } = plan
-  for (let row = 0; row < size; row++) if (nonzeroRows === undefined || nonzeroRows[row] !== 0) inverseTransform(data, row * size, 1, plan)
+
+  for (let row = 0; row < size; row++) if (nonzeroRows?.[row] !== 0) inverseTransform(data, row * size, 1, plan)
+
   for (let column = 0; column < size; column++) inverseTransform(data, column, size, plan)
 }

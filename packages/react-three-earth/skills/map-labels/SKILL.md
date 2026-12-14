@@ -15,14 +15,27 @@ metadata:
   library_version: '0.0.0'
 sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/sources.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/MapStyleSource.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/sources.tsx'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/react/mapStyleSourceSupport.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/symbols/ScreenSymbols.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/symbols/LabelProjector.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/symbols/LineGlyphLayout.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/symbols/TerrainOcclusion.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/symbols/SymbolEffectMaterials.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/symbols/screenLabels.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/symbols/symbolTiles.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/symbols/labelPosition.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/symbols/symbolStateWriter.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/symbols/screenSymbolTypes.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/symbols/ScreenProjection.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/symbols/SymbolPlacement.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/Terrain.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/plugins/symbolEffects.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/symbols/symbolMaterial.ts'
   - 'Romainlg29/earthkit:apps/playground/src/symbolEffects/neonLabels.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/labels.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/labelPlacement.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/bidi.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/arabic.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/clusters.ts'
@@ -43,18 +56,22 @@ readable at any pitch, as in MapLibre. Line-placed labels (road names, `symbol-p
 Nothing to set up: labels face the viewer by default.
 
 ```tsx
-import { Earth, Imagery, MapStyleSource, QuantizedMeshSource, Terrain } from '@earthkit/globe/react'
+import { Earth, EarthProvider, Imagery, MapStyleSource, QuantizedMeshSource, Terrain } from '@earthkit/globe/react'
 
 export function LabelledMap() {
   return (
-    <Earth>
-      <Terrain>
-        <QuantizedMeshSource url="https://terrain.reearth.land/cesium-mesh/ellipsoid/" />
-      </Terrain>
-      <Imagery>
-        <MapStyleSource url="https://demotiles.maplibre.org/style.json" />
-      </Imagery>
-    </Earth>
+    <EarthProvider>
+      <Canvas>
+        <Earth>
+          <Terrain>
+            <QuantizedMeshSource url="https://terrain.reearth.land/cesium-mesh/ellipsoid/" />
+          </Terrain>
+          <Imagery>
+            <MapStyleSource url="https://demotiles.maplibre.org/style.json" />
+          </Imagery>
+        </Earth>
+      </Canvas>
+    </EarthProvider>
   )
 }
 ```
@@ -168,7 +185,7 @@ layer opts in through its `metadata`, so the style stays valid for MapLibre, whi
 ```
 
 ```ts
-import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe'
+import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe/plugin'
 import { Color } from 'three'
 import { max, min, mix, smoothstep, uniform, vec4 } from 'three/tsl'
 

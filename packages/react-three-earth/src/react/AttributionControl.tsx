@@ -1,14 +1,21 @@
-import { useLayoutEffect, useMemo, type CSSProperties } from 'react'
+import { useLayoutEffect, type CSSProperties } from 'react'
 
 import { AttributionControl as AttributionControlImpl, type AttributionControlOptions, type AttributionControlState } from '../controls/AttributionControl.js'
 import { buttonProps, Controls, localeKey, useControlsContainer, useControlState, type ControlButtonProps } from './controls.js'
 import { useEarth } from './context.js'
+import { useInstance } from './useInstance.js'
 
+/**
+ * What `useAttributionControl` and `<AttributionControl>` take: your own credits, compact mode and the locale.
+ */
 export interface UseAttributionControlOptions extends Omit<AttributionControlOptions, 'earth' | 'container'> {
   /** The element whose width decides the automatic compact mode. Default: the element around the canvas. */
   container?: HTMLElement | null
 }
 
+/**
+ * What `useAttributionControl` returns: the credits, the compact mode and ready-made props for the group and the toggle.
+ */
 export interface AttributionControlResult extends AttributionControlState {
   control: AttributionControlImpl
   toggle: () => void
@@ -21,19 +28,38 @@ export interface AttributionControlResult extends AttributionControlState {
 /**
  * The credits of the sources inside `<Earth>`, headless: the vanilla `AttributionControl`'s entries (text and safe
  * links) and compact mode. Render each entry's segments as text and `<a href>` elements, never as HTML.
+ *
+ * @example
+ * ```tsx
+ * import { AttributionText, useAttributionControl } from '@earthkit/globe/react'
+ *
+ * export const Credits = () => {
+ *   const attribution = useAttributionControl()
+ *   return (
+ *     <div {...attribution.groupProps}>
+ *       <button {...attribution.toggleButtonProps}>ⓘ</button>
+ *       {attribution.textVisible && <AttributionText entries={attribution.entries} />}
+ *     </div>
+ *   )
+ * }
+ * ```
  */
-export function useAttributionControl(options: UseAttributionControlOptions = {}): AttributionControlResult {
+export const useAttributionControl = (options: UseAttributionControlOptions = {}): AttributionControlResult => {
   const earth = useEarth()
   const { container, compact, customAttribution, locale } = options
   const parent = useControlsContainer(container) ?? undefined
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const control = useMemo(() => new AttributionControlImpl({ earth, container: parent, compact, customAttribution, locale }), [earth, parent, localeKey(locale)])
+  const control = useInstance(
+    () => new AttributionControlImpl({ earth, container: parent, compact, customAttribution, locale }),
+    [earth, parent, localeKey(locale)],
+  )
   const customKey = typeof customAttribution === 'string' ? customAttribution : customAttribution?.join('\0')
+
   // Applied without rebuilding, so the user's expanded state stays
   useLayoutEffect(() => control.setCompact(compact), [control, compact])
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useLayoutEffect(() => control.setCustomAttribution(customAttribution), [control, customKey])
   const state = useControlState(control)
+
   return {
     ...state,
     control,
@@ -43,8 +69,17 @@ export function useAttributionControl(options: UseAttributionControlOptions = {}
   }
 }
 
-/** The credits as text and links, `separator` between entries. */
-export function AttributionText({ entries, separator = ' | ' }: { entries: AttributionControlState['entries']; separator?: string }) {
+/**
+ * The credits as text and links, `separator` between entries.
+ *
+ * @example
+ * ```tsx
+ * import { AttributionText } from '@earthkit/globe/react'
+ *
+ * export const Credits = () => <AttributionText entries={[[{ text: '© OpenStreetMap contributors' }]]} separator=" · " />
+ * ```
+ */
+export const AttributionText = ({ entries, separator = ' | ' }: { entries: AttributionControlState['entries']; separator?: string }) => {
   return (
     <>
       {entries.map((entry, index) => (
@@ -65,6 +100,9 @@ export function AttributionText({ entries, separator = ' | ' }: { entries: Attri
   )
 }
 
+/**
+ * The props of `<AttributionControl>`: the options of `useAttributionControl`, plus where and how the element is placed.
+ */
 export interface AttributionControlProps extends UseAttributionControlOptions {
   /** Class names for the control's element, added to `earthkit-attribution`. Place it with them. */
   className?: string
@@ -76,8 +114,19 @@ export interface AttributionControlProps extends UseAttributionControlOptions {
  * The credits of the sources inside `<Earth>`, as unstyled HTML: a `role="group"` element with the text and links
  * (`.earthkit-attribution-text`) and, in compact mode, an "ⓘ" toggle (`.earthkit-attribution-toggle`).
  * No CSS ships: place and style it with `className`. For markup of your own, use `useAttributionControl`.
+ *
+ * @example
+ * ```tsx
+ * import { AttributionControl, Controls } from '@earthkit/globe/react'
+ *
+ * export const Overlay = () => (
+ *   <Controls>
+ *     <AttributionControl className="attribution" customAttribution="© My data" />
+ *   </Controls>
+ * )
+ * ```
  */
-export function AttributionControl({ className, style, container, ...options }: AttributionControlProps) {
+export const AttributionControl = ({ className, style, container, ...options }: AttributionControlProps) => {
   return (
     <Controls className={className === undefined ? 'earthkit-attribution' : `earthkit-attribution ${className}`} style={style} container={container}>
       <AttributionContent {...options} container={container} />
@@ -85,8 +134,9 @@ export function AttributionControl({ className, style, container, ...options }: 
   )
 }
 
-function AttributionContent(options: UseAttributionControlOptions) {
+const AttributionContent = (options: UseAttributionControlOptions) => {
   const attribution = useAttributionControl(options)
+
   return (
     <div {...attribution.groupProps}>
       <span className="earthkit-attribution-text" hidden={!attribution.textVisible}>

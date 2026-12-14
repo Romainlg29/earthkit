@@ -5,7 +5,11 @@ import type { WebGPURenderer } from 'three/webgpu'
 import type { EarthInspection } from '../core/Earth.js'
 import { PerformanceMonitor, type PerformanceSample } from '../core/PerformanceMonitor.js'
 import { useEarth } from './context.js'
+import { useInstance } from './useInstance.js'
 
+/**
+ * The props of `<PerformanceStats>`: how often it refreshes and which corner it sits in.
+ */
 export interface PerformanceStatsProps {
   /** Overlay refreshes per second, clamped to 0.5–30. Default: 4. */
   refreshesPerSecond?: number
@@ -17,8 +21,19 @@ export interface PerformanceStatsProps {
  * A small overlay over the canvas: frame rate, CPU and GPU frame times, stutters, memory, tiles and imagery
  * work. Put it inside `<Earth>`. It never re-renders React: it writes text into its own element a few times a
  * second. GPU time needs the canvas renderer created with `trackTimestamp: true`.
+ *
+ * @example
+ * ```tsx
+ * import { Earth, PerformanceStats } from '@earthkit/globe/react'
+ *
+ * export const Layers = () => (
+ *   <Earth>
+ *     <PerformanceStats corner="bottom-left" refreshesPerSecond={2} />
+ *   </Earth>
+ * )
+ * ```
  */
-export function PerformanceStats({ refreshesPerSecond = 4, corner = 'top-left' }: PerformanceStatsProps) {
+export const PerformanceStats = ({ refreshesPerSecond = 4, corner = 'top-left' }: PerformanceStatsProps) => {
   const earth = useEarth()
   const renderer = useThree(state => state.renderer) as unknown as WebGPURenderer
   const monitor = usePerformanceMonitor()
@@ -28,8 +43,10 @@ export function PerformanceStats({ refreshesPerSecond = 4, corner = 'top-left' }
     const refresh = () => {
       element.textContent = formatStatistics(monitor.sample(), earth.inspect())
     }
+
     refresh()
     const interval = setInterval(refresh, refreshIntervalMilliseconds(refreshesPerSecond))
+
     return () => {
       clearInterval(interval)
       element.remove()
@@ -44,14 +61,28 @@ export function PerformanceStats({ refreshesPerSecond = 4, corner = 'top-left' }
  * and after it, and disposed on unmount. Put the component inside `<Earth>`. Read `monitor.sample()` whenever you
  * like (from an interval, an event, a test); the hook itself never re-renders. GPU time needs the canvas renderer
  * created with `trackTimestamp: true`.
+ *
+ * @example
+ * ```tsx
+ * import { useEffect } from 'react'
+ * import { usePerformanceMonitor } from '@earthkit/globe/react'
+ *
+ * export const Logger = () => {
+ *   const monitor = usePerformanceMonitor()
+ *   useEffect(() => {
+ *     const interval = setInterval(() => console.log(monitor.sample().framesPerSecond), 1000)
+ *     return () => clearInterval(interval)
+ *   }, [monitor])
+ *   return null
+ * }
+ * ```
  */
-export function usePerformanceMonitor(): PerformanceMonitor {
+export const usePerformanceMonitor = (): PerformanceMonitor => {
   const renderer = useThree(state => state.renderer) as unknown as WebGPURenderer
-  const [monitor] = useState(() => new PerformanceMonitor(renderer))
+  const monitor = useInstance(() => new PerformanceMonitor(renderer), [renderer])
 
   useLayoutEffect(() => {
     monitor.start()
-    return () => monitor.dispose()
   }, [monitor])
 
   // No ids: the scheduler generates unique ones, so several monitors can coexist.
@@ -62,6 +93,9 @@ export function usePerformanceMonitor(): PerformanceMonitor {
   return monitor
 }
 
+/**
+ * How often `usePerformanceSample` renders again.
+ */
 export interface UsePerformanceSampleOptions {
   /** Samples per second, each one re-rendering the component, clamped to 0.5–30. Default: 4. */
   refreshesPerSecond?: number
@@ -72,24 +106,38 @@ export interface UsePerformanceSampleOptions {
  * new `PerformanceSample` a few times a second (null until the first). Put the component inside `<Earth>`; lift the
  * sample out through a callback or a store when the panel renders outside the canvas. It re-renders the component
  * at `refreshesPerSecond`, never per frame. For a ready-made overlay, use `<PerformanceStats>`.
+ *
+ * @example
+ * ```tsx
+ * import { usePerformanceSample } from '@earthkit/globe/react'
+ *
+ * export const Fps = () => {
+ *   const sample = usePerformanceSample({ refreshesPerSecond: 2 })
+ *   return <output>{sample?.framesPerSecond.toFixed(0)} fps</output>
+ * }
+ * ```
  */
-export function usePerformanceSample({ refreshesPerSecond = 4 }: UsePerformanceSampleOptions = {}): PerformanceSample | null {
+export const usePerformanceSample = ({ refreshesPerSecond = 4 }: UsePerformanceSampleOptions = {}): PerformanceSample | null => {
   const monitor = usePerformanceMonitor()
   const [sample, setSample] = useState<PerformanceSample | null>(null)
+
   useEffect(() => {
     const interval = setInterval(() => setSample(monitor.sample()), refreshIntervalMilliseconds(refreshesPerSecond))
+
     return () => clearInterval(interval)
   }, [monitor, refreshesPerSecond])
+
   return sample
 }
 
 const refreshIntervalMilliseconds = (refreshesPerSecond: number) => 1000 / Math.min(Math.max(refreshesPerSecond, 0.5), 30)
 
-function createOverlay(canvas: HTMLCanvasElement, corner: NonNullable<PerformanceStatsProps['corner']>): HTMLElement {
+const createOverlay = (canvas: HTMLCanvasElement, corner: NonNullable<PerformanceStatsProps['corner']>): HTMLElement => {
   // R3F wraps the canvas in two divs; the outer one is already position: relative, so nothing is restyled.
   const container = canvas.parentElement?.parentElement ?? canvas.parentElement ?? document.body
   const element = document.createElement('pre')
   const [vertical, horizontal] = corner.split('-') as ['top' | 'bottom', 'left' | 'right']
+
   Object.assign(element.style, {
     position: 'absolute',
     [vertical]: '8px',
@@ -104,28 +152,44 @@ function createOverlay(canvas: HTMLCanvasElement, corner: NonNullable<Performanc
     whiteSpace: 'pre',
     zIndex: '10',
   })
-  container.appendChild(element)
+  container.append(element)
+
   return element
 }
 
 const megabytes = (bytes: number) => `${(bytes / 1048576).toFixed(0)} MB`
 const milliseconds = (value: number) => `${value.toFixed(1)} ms`
 
-/** The overlay's text. Exported so tests and agents can log the same summary. */
-export function formatStatistics(sample: PerformanceSample, inspection: EarthInspection): string {
+/**
+ * The overlay's text. Exported so tests and agents can log the same summary.
+ *
+ * @example
+ * ```tsx
+ * import { formatStatistics, usePerformanceMonitor, useEarth } from '@earthkit/globe/react'
+ *
+ * export const Report = () => {
+ *   const earth = useEarth()
+ *   const monitor = usePerformanceMonitor()
+ *   console.log(formatStatistics(monitor.sample(), earth.inspect()))
+ *   return null
+ * }
+ * ```
+ */
+export const formatStatistics = (sample: PerformanceSample, inspection: EarthInspection): string => {
   const lines = [
     `${sample.framesPerSecond.toFixed(0)} fps   worst gap ${milliseconds(sample.frameIntervalMillisecondsWorst)}   long tasks ${sample.longTasks}`,
     `CPU ${milliseconds(sample.cpuFrameMillisecondsAverage)} (worst ${milliseconds(sample.cpuFrameMillisecondsWorst)})   ` +
       `GPU ${sample.gpuFrameMilliseconds === null ? 'n/a' : milliseconds(sample.gpuFrameMilliseconds)}`,
-    (sample.cpuUpdateMillisecondsAverage === null || sample.cpuRenderMillisecondsAverage === null
-      ? ''
-      : `CPU split: update ${milliseconds(sample.cpuUpdateMillisecondsAverage)}, render ${milliseconds(sample.cpuRenderMillisecondsAverage)}   `) +
-      `earth.update ${milliseconds(inspection.updateMilliseconds)}`,
+    `${
+      sample.cpuUpdateMillisecondsAverage === null || sample.cpuRenderMillisecondsAverage === null
+        ? ''
+        : `CPU split: update ${milliseconds(sample.cpuUpdateMillisecondsAverage)}, render ${milliseconds(sample.cpuRenderMillisecondsAverage)}   `
+    }earth.update ${milliseconds(inspection.updateMilliseconds)}`,
     `draws ${sample.drawCalls}   triangles ${(sample.triangles / 1000).toFixed(0)}k`,
-    `GPU memory ${megabytes(sample.gpuMemoryBytes)}   textures ${sample.textures}   geometries ${sample.geometries}` +
-      (sample.javascriptHeapBytes === null ? '' : `   JS heap ${megabytes(sample.javascriptHeapBytes)}`),
+    `GPU memory ${megabytes(sample.gpuMemoryBytes)}   textures ${sample.textures}   geometries ${sample.geometries}${sample.javascriptHeapBytes === null ? '' : `   JS heap ${megabytes(sample.javascriptHeapBytes)}`}`,
   ]
   const { terrain, atmosphere } = inspection
+
   if (terrain !== null) {
     lines.push(
       `tiles ${terrain.tilesVisible} visible / ${terrain.tilesLoaded} loaded   downloading ${terrain.tilesDownloading}   parsing ${terrain.tilesParsing}`,
@@ -133,6 +197,7 @@ export function formatStatistics(sample: PerformanceSample, inspection: EarthIns
       `imagery ${milliseconds(terrain.imageryMainThreadMilliseconds)} (${terrain.imageryTilesComposited} composed, ${terrain.imageryCompositionsPending} pending)`,
     )
   }
+
   if (atmosphere !== null) {
     lines.push(
       atmosphere.ready
@@ -140,5 +205,6 @@ export function formatStatistics(sample: PerformanceSample, inspection: EarthIns
         : 'atmosphere generating…',
     )
   }
+
   return lines.join('\n')
 }

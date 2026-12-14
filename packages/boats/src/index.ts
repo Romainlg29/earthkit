@@ -1,5 +1,14 @@
 export { Boat, BOAT_UNREAD_WARNING_SECONDS, type BoatOptions, type BoatState } from './Boat.js'
-export { BOAT_SPRAY_FADE_SECONDS, BOAT_SPRAY_FORWARD_SCATTERING, BOAT_SPRAY_FRAME_KEPT_METERS, BOAT_SPRAY_MAXIMUM_DESCENT_METERS_PER_SECOND, BOAT_SPRAY_FRAME_REACH_METERS, BOAT_SPRAY_GROWTH_PER_SECOND, BoatSpray, type BoatSprayInput } from './BoatSpray.js'
+export {
+  BOAT_SPRAY_FADE_SECONDS,
+  BOAT_SPRAY_FORWARD_SCATTERING,
+  BOAT_SPRAY_FRAME_KEPT_METERS,
+  BOAT_SPRAY_MAXIMUM_DESCENT_METERS_PER_SECOND,
+  BOAT_SPRAY_FRAME_REACH_METERS,
+  BOAT_SPRAY_GROWTH_PER_SECOND,
+  BoatSpray,
+  type BoatSprayInput,
+} from './BoatSpray.js'
 export {
   BOAT_SPRAY_CAPACITY,
   BOAT_SPRAY_DRAG_PER_SECOND,
@@ -15,34 +24,3 @@ export {
   SprayParticles,
   type SprayLaunch,
 } from './spray.js'
-export {
-  BOAT_BLOCK_COEFFICIENT,
-  BOAT_BOW_BREAKING_FROUDE_NUMBERS,
-  BOAT_BOW_FOAM,
-  BOAT_PLANING_FROUDE_NUMBERS,
-  BOAT_PLANING_WETTED_SHARE,
-  BOAT_STERN_FOAM,
-  BOAT_STERN_FOAM_SPEEDS,
-  boatResponseSeconds,
-  bowFoamPatch,
-  froudeNumber,
-  geographicOffsetMeters,
-  hullPressurePatch,
-  offsetGeographic,
-  patchWeightAt,
-  planingShare,
-  sternFoamPatch,
-  type HullPatch,
-  type HullShape,
-} from './hull.js'
-export {
-  BOAT_BOW_ENTRANCE_SHARE,
-  BOAT_WATERLINE_MAXIMUM_ENTRANCE_SHARE,
-  BOAT_WATERLINE_SHOULDER_SHARE,
-  BOAT_WATERLINE_STATIONS,
-  createWaterline,
-  measureWaterline,
-  waterlineFromShape,
-  waterlineHalfWidthAt,
-  type HullWaterline,
-} from './waterline.js'

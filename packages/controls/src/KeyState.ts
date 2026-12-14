@@ -2,6 +2,17 @@
  * The keys held down on an element, by `KeyboardEvent.code` (`KeyW`, `ShiftLeft`, `Space`: where the key sits, whatever
  * the layout), for controllers that move while a key is held. It listens on the element (focused, as the map is once
  * clicked or tabbed to), and lets every key go when the element loses focus, so none stays held.
+ *
+ * @example
+ * ```ts
+ * import { KeyState } from '@earthkit/controls'
+ * import { is } from '@react-three/fiber'
+ * const canvas = document.createElement('canvas')
+ * const keys = new KeyState()
+ * keys.attach(document.createElement('canvas'))
+ * const forward = keys.axis('KeyW', 'KeyS') // 1 while W is held, -1 while S is
+ * keys.detach()
+ * ```
  */
 export class KeyState {
   /** Called on the first key down of a press, the moment input begins. */
@@ -28,6 +39,7 @@ export class KeyState {
 
   attach(element: HTMLElement): void {
     if (this.element !== null) this.detach()
+
     this.element = element
     element.addEventListener('keydown', this.handleKeyDown)
     element.addEventListener('keyup', this.handleKeyUp)
@@ -37,7 +49,9 @@ export class KeyState {
 
   detach(): void {
     const element = this.element
+
     if (element === null) return
+
     element.removeEventListener('keydown', this.handleKeyDown)
     element.removeEventListener('keyup', this.handleKeyUp)
     element.removeEventListener('blur', this.release)
@@ -53,13 +67,18 @@ export class KeyState {
 
   protected readonly handleKeyDown = (event: KeyboardEvent): void => {
     if (isEditable(event.target)) return
+
     // Shortcuts belong to the page and the browser. On macOS a key let go while Command is held fires no keyup.
     if (event.ctrlKey || event.metaKey || event.altKey) {
       if (event.metaKey) this.held.clear()
+
       return
     }
+
     if (this.preventDefaultKeys.has(event.code)) event.preventDefault()
+
     if (event.repeat || this.held.has(event.code)) return
+
     this.held.add(event.code)
     this.onKeyDown?.(event.code)
   }
@@ -70,7 +89,8 @@ export class KeyState {
 }
 
 /** True for a text field or an editable element: typing there is not a move. */
-function isEditable(target: EventTarget | null): boolean {
+const isEditable = (target: EventTarget | null): boolean => {
   if (!(target instanceof HTMLElement)) return false
+
   return target.isContentEditable || target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT'
 }

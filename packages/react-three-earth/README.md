@@ -1,7 +1,7 @@
 # @earthkit/globe
 
-[![npm](https://img.shields.io/npm/v/@earthkit/globe/alpha?label=%40earthkit%2Fglobe&color=cb3837)](https://www.npmjs.com/package/@earthkit/globe)
-![status: alpha](https://img.shields.io/badge/status-alpha-orange)
+[![npm](https://img.shields.io/npm/v/@earthkit/globe/beta?label=%40earthkit%2Fglobe&color=cb3837)](https://www.npmjs.com/package/@earthkit/globe)
+![status: beta](https://img.shields.io/badge/status-beta-yellow)
 [![CI](https://github.com/Romainlg29/earthkit/actions/workflows/ci.yml/badge.svg)](https://github.com/Romainlg29/earthkit/actions/workflows/ci.yml)
 [![docs](https://img.shields.io/badge/docs-earthkit-blue)](https://romainlg29.github.io/earthkit/)
 [![license: MIT](https://img.shields.io/badge/license-MIT-green)](https://github.com/Romainlg29/earthkit/blob/master/LICENSE)
@@ -11,8 +11,8 @@ imagery composed on the GPU, and a physically based atmosphere. Built to be exte
 coding agents: it ships its own agent skills, units are in every name, and `earth.inspect()` returns
 JSON.
 
-> **Alpha.** `0.1.0-alpha.0` is the first public release. The 3D globe, the flat map, vector map styles and the
-> plugins are usable today, but APIs, defaults and behaviour may still change between `0.1.0-alpha.*` releases without a
+> **Beta.** `0.1.0-beta.0` is the first beta, after eight alphas. The 3D globe, the flat map, vector map styles and the
+> plugins are usable today, but APIs, defaults and behaviour may still change between `0.1.0-beta.*` releases without a
 > deprecation period. Pin an exact version, read the [release notes](https://github.com/Romainlg29/earthkit/releases) before upgrading, and
 > [open an issue](https://github.com/Romainlg29/earthkit/issues) when something breaks or feels wrong. See [SPIKE.md](https://github.com/Romainlg29/earthkit/blob/master/docs/spike/SPIKE.md) for what was measured.
 
@@ -37,15 +37,15 @@ JSON.
   relief, and `queryRenderedFeatures` with layer events.
 - **Globe and flat map**: a flat 2D Web Mercator map like MapLibre's, a transition between globe and map, and MapLibre's
   camera API (`jumpTo`, `easeTo`, `flyTo`, `fitBounds`) with headless map controls.
-- **Markers and popups**: HTML pins and popups on the globe and the flat map, like MapLibre's, that sit on the terrain,
-  hide behind the horizon and fade behind ridges.
+- **Anchors**: your own HTML, or three.js children, at a place on the globe and the flat map, unstyled; they sit on the
+  terrain, hide behind the horizon and fade behind ridges.
 - **React and vanilla are equal**: every component has a three.js class of the same name.
 - **Agent-first**: [skills](#agent-skills) shipped in the package, JSON `inspect()`, errors that say the fix.
 
 ## Install
 
 ```sh
-pnpm add -E @earthkit/globe@alpha three@0.187.0 @react-three/fiber@10.0.0-alpha.6 @react-three/tsl@10.0.0-alpha.6 react react-dom
+pnpm add -E @earthkit/globe@beta three@0.187.0 @react-three/fiber@10.0.0-alpha.6 @react-three/tsl@10.0.0-alpha.6 react react-dom
 ```
 
 three is pinned to r187 and React Three Fiber to v10. Vanilla three.js only needs `@earthkit/globe`
@@ -55,38 +55,43 @@ and `three@0.187.0`.
 
 ```tsx
 import { Canvas, useThree } from '@react-three/fiber'
-import { prefersWebGLBackend, setCameraView } from '@earthkit/globe'
-import { Atmosphere, AttributionControl, Earth, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain } from '@earthkit/globe/react'
+import { prefersWebGLBackend } from '@earthkit/globe/rendering'
+import { setCameraView } from '@earthkit/globe'
+import { Atmosphere, AttributionControl, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, RenderPipeline } from '@earthkit/globe/react'
 import { useLayoutEffect } from 'react'
 
 /** Starts the camera over Mount Fuji. R3F's default camera sits at the centre of the Earth. */
 function InitialView() {
   const camera = useThree(state => state.camera)
   useLayoutEffect(() => {
-    setCameraView(camera, { longitudeDegrees: 138.7274, latitudeDegrees: 35.3606, heightMeters: 2000, distanceMeters: 60_000, headingDegrees: -40, pitchDegrees: -25 })
+    setCameraView(camera, { center: [138.7274, 35.3606, 2000], distanceMeters: 60_000, headingDegrees: -40, pitchDegrees: -25 })
   }, [camera])
   return null
 }
 
 export function App() {
   return (
-    <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ near: 1, far: 1e8 }} dpr={[1, 2]}>
-      <Earth date={new Date('2026-11-22T07:00:00Z')}>
-        <InitialView />
-        <Terrain>
-          <QuantizedMeshSource url="https://terrain.reearth.land/cesium-mesh/ellipsoid/" attribution="Terrain: Re:Earth Terrain, Mapterhorn" />
-        </Terrain>
-        <Imagery>
-          <RasterTileSource
-            url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-            attribution='© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-          />
-        </Imagery>
-        <Atmosphere />
-        <EarthControls />
-        <AttributionControl style={{ position: 'absolute', right: 0, bottom: 0, background: '#fffc' }} />
-      </Earth>
-    </Canvas>
+    <EarthProvider date={new Date('2026-11-22T07:00:00Z')}>
+      <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ near: 1, far: 1e8 }} dpr={[1, 2]}>
+        <Earth>
+          <InitialView />
+          <Terrain>
+            <QuantizedMeshSource url="https://terrain.reearth.land/cesium-mesh/ellipsoid/" attribution="Terrain: Re:Earth Terrain, Mapterhorn" />
+          </Terrain>
+          <Imagery>
+            <RasterTileSource
+              url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+              attribution='© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+            />
+          </Imagery>
+          <RenderPipeline>
+            <Atmosphere />
+          </RenderPipeline>
+          <EarthControls />
+          <AttributionControl style={{ position: 'absolute', right: 0, bottom: 0, background: '#fffc' }} />
+        </Earth>
+      </Canvas>
+    </EarthProvider>
   )
 }
 ```
@@ -99,7 +104,8 @@ The canvas needs a sized parent (`html, body, #root { height: 100%; margin: 0 }`
 import { AgXToneMapping, PerspectiveCamera, Scene, Timer } from 'three'
 import { pass } from 'three/tsl'
 import { RenderPipeline, WebGPURenderer } from 'three/webgpu'
-import { Atmosphere, Earth, EarthViewControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, prefersWebGLBackend, setCameraView } from '@earthkit/globe'
+import { Atmosphere, Earth, EarthViewControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, setCameraView } from '@earthkit/globe'
+import { prefersWebGLBackend } from '@earthkit/globe/rendering'
 
 const renderer = new WebGPURenderer({ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() })
 renderer.setSize(innerWidth, innerHeight)
@@ -108,7 +114,7 @@ await renderer.init()
 
 const scene = new Scene()
 const camera = new PerspectiveCamera(60, innerWidth / innerHeight, 1, 1e8)
-setCameraView(camera, { longitudeDegrees: 138.7274, latitudeDegrees: 35.3606, distanceMeters: 60_000, pitchDegrees: -25 })
+setCameraView(camera, { center: [138.7274, 35.3606], distanceMeters: 60_000, pitchDegrees: -25 })
 
 const earth = new Earth()
 earth.connect(renderer) // 64-bit model-view matrices
@@ -145,17 +151,17 @@ renderer.setAnimationLoop(() => {
 
 | React (`@earthkit/globe/react`) | Vanilla (`@earthkit/globe`) | Role |
 | --- | --- | --- |
-| `<Earth date>` | `new Earth({ date })`, `connect`, `update`, `inspect` | root; ECEF metres; drives the sun |
-| `<Terrain exaggeration errorTargetPixels memoryBudgetBytes createMaterial …>` | `new Terrain({ sources, … })` | the ground, one terrain source; `exaggeration` scales heights |
+| `<EarthProvider date>` | `new Earth({ date })`, `connect`, `update`, `inspect` | root; ECEF metres; drives the sun |
+| `<Terrain exaggeration errorTargetPixels memoryBudgetBytes material …>` | `new Terrain({ sources, … })` | the ground, one terrain source; `exaggeration` scales heights |
 | `<QuantizedMeshSource url attribution>` | `new QuantizedMeshSource({ url, attribution })` | quantized-mesh terrain |
 | `<RasterDemSource url encoding attribution>` | `new RasterDemSource({ url, encoding, attribution })` | terrain from raster-dem tiles (Terrarium, Terrain-RGB) |
 | `<Imagery opacity>` | `new Imagery({ sources, opacity })` | a raster layer; layers stack |
 | `<RasterTileSource url levels tileDimensionPixels projection attribution>` | `new RasterTileSource({ … })` | XYZ raster tiles |
-| `<Atmosphere exposure parameters>` | `new Atmosphere({ parameters })`, `install`, `createAerialPerspective` | sky, sun, haze |
-| `<EarthControls enableDamping globe flatMap>` | `new EarthViewControls(earth, { globe, flatMap })`, `GlobeController`, `FlatMapController`, `PointerCameraController` | pan, zoom, turn; bring your own `CameraController` |
+| `<Atmosphere exposure initialParameters>` with the `Atmosphere*` parts; `useAtmosphere(selector)` | `new Atmosphere({ parameters })`, `install`, `createAerialPerspective` | sky, sun, haze; features are children |
+| `<EarthControls enableDamping globe flatMap>` with `EarthControlsKeyboard`, `EarthControlsBoxZoom`, `EarthControlsDoubleClickZoom`, `EarthControlsCooperativeGestures` inside; `useEarthControls(selector)` | `new EarthViewControls(earth, { globe, flatMap })`, `GlobeController`, `FlatMapController`, `PointerCameraController` | pan, zoom, turn; bring your own `CameraController` |
 | `<AttributionControl className compact customAttribution>`, `useAttributionControl()` | `new AttributionControl({ earth, container, compact })` (`getState`, `subscribe`), `appendAttribution`, `earth.getAttributions()` | credit line, unstyled, compact on small screens |
-| `<Marker longitudeDegrees latitudeDegrees draggable>`, `<Popup>` | `new Marker({ … })`, `new Popup({ … })`, `marker.addTo(earth, container)` | HTML pinned to a place; popups open on click |
-| `useEarth`, `useEarthFrame`, `useEarthState` | | hooks |
+| `<AnchorHtml position>`, `<Anchor position>`, `useAnchorDrag()` | `new AnchorHtml({ element, position })`, `anchorHtml.addTo(earth, container)`, `earth.createAnchor(position)` | your HTML or three.js objects at a place; unstyled, drag with a hook |
+| `useEarth`, `useEarthView`, `useEarthFrame`, `useStore` | | hooks, read with selectors |
 | | `setCameraView`, `toCartesian`, `AtmosphereParameters` | helpers |
 
 Units are SI and spelled out in names: `heightMeters`, `memoryBudgetBytes`,
@@ -193,7 +199,7 @@ npx @tanstack/intent@latest load @earthkit/globe#getting-started
 | `getting-started` | building a globe from scratch, in React or vanilla |
 | `coordinates-and-units` | placing objects or the camera at a longitude, latitude and height |
 | `camera-and-events` | MapLibre-style centre and zoom, `jumpTo`, bounds, project / unproject, `load` / `idle` / `move` events |
-| `markers-and-popups` | HTML pins and labels at a place, popups on click, draggable markers, tooltips, terrain and horizon occlusion |
+| `anchors` | HTML and three.js children at a place, popups the app draws, draggable pins, terrain and horizon occlusion |
 | `terrain-and-imagery-sources` | choosing terrain (quantized-mesh, raster-dem) and imagery providers, stacking layers, custom sources |
 | `map-styles` | MapLibre vector styles and PMTiles with `MapStyleSource`, GeoJSON and clusters with `GeoJsonSource`, redrawing changed tiles with `invalidate` |
 | `atmosphere-and-sun` | sky, time of day, exposure, haze, custom post-processing |

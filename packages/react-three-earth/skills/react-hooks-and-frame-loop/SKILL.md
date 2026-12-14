@@ -6,7 +6,7 @@ description: >
   getting the vanilla Earth object inside R3F, ordering frame callbacks, or using frameloop="demand"
   to save battery.
 metadata:
-  purpose: 'Documents useEarth, useEarthFrame, useEarthState and useEarthLoaded (with Suspense), the R3F v10 scheduler ids the library registers, and on-demand rendering.'
+  purpose: 'Documents useEarth and useEarthView (selector hooks on frame-fed stores), useStore, useEarthFrame and useEarthLoaded (with Suspense), the R3F v10 scheduler ids the library registers, and on-demand rendering.'
   type: framework
   framework: 'react'
   library: '@earthkit/globe'
@@ -14,9 +14,12 @@ metadata:
 sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/hooks.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/context.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/react/useStore.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/store.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/Earth.tsx'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/EarthControls.tsx'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/Terrain.tsx'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/react/useInstance.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/events.ts'
 requires:
   - getting-started
@@ -24,7 +27,8 @@ requires:
 
 # React hooks and the frame loop
 
-Read `getting-started` first. All hooks must be called inside `<Earth>`, which sits inside `<Canvas>`.
+Read `getting-started` first. `useEarth`, `useEarthView`, `useEarthCamera`, `useEarthEvent`, `useEarthLoaded` work anywhere under
+`<EarthProvider>`, inside or outside `<Canvas>`. `useEarthFrame` and R3F's own hooks need the canvas (inside `<Earth>`).
 
 ## Core Patterns
 
@@ -46,38 +50,49 @@ Everything the vanilla API offers is available from there: `earth.terrain`, `ear
 
 ### Show Earth state in the UI without re-rendering every frame
 
-`useEarthState(selector, { hz })` polls `selector` at most `hz` times a second (default 10) and
-re-renders only when the result changes by `Object.is`. Return primitives or memoised values: a new
-object every call re-renders at every poll.
+`useEarth(selector)` and `useEarthView(selector)` read two stores that the Earth writes from its frame loop,
+and only when a value changed: nothing is written, and no component renders, while the map is idle. A component
+renders again only when the value its selector picked changed, compared one level deep, so an inline tuple
+such as `useEarthView(view => [view.center[0], view.center[1]])` never loops.
 
-A component under `<Canvas>` lives in the R3F renderer and cannot return DOM elements. Keep the HUD
-outside `<Canvas>` and pass values out through a callback or a store:
+| Hook | Picks from | Fields |
+|---|---|---|
+| `useEarth(selector)` | `EarthState` | `instance` (the vanilla `Earth`), `loaded`, `idle`, `viewMode`, `viewMorph`, `viewTransitioning` |
+| `useEarthView(selector)` | `EarthViewState` | `ready`, `center` (`[longitudeDegrees, latitudeDegrees, heightMeters]`), `zoom`, `headingDegrees`, `pitchDegrees`, `distanceMeters` |
+
+`useEarth()` with no selector returns the vanilla `Earth`. The view store is written when the camera moves
+(a `zoom` readout needs no per-frame code); the numbers are zeros until `ready`. For other numbers (tile counts,
+memory) read `earth.inspect()` in a handler or in `useEarthFrame`, never in render. View values follow camera moves only:
+terrain loading under a still camera does not update them. They are read on the ellipsoid, without terrain
+(`center[2]` about 0 on the globe, `zoom` not following the ground); call `earth.camera.getView()` for terrain values.
+
+A component under `<Canvas>` lives in the R3F renderer and cannot return DOM elements, but the provider sits
+outside it: put the HUD beside the canvas and read the view there.
 
 ```tsx
 import { Canvas } from '@react-three/fiber'
-import { Earth, useEarthState } from '@earthkit/globe/react'
-import { useEffect, useState } from 'react'
+import { Earth, EarthProvider, useEarthView } from '@earthkit/globe/react'
 
-function ReportTiles({ onChange }: { onChange: (tiles: number) => void }) {
-  const tiles = useEarthState(earth => earth.inspect().terrain?.tilesLoaded ?? 0, { hz: 4 })
-  useEffect(() => onChange(tiles), [tiles, onChange])
-  return null
+function ZoomReadout() {
+  const zoom = useEarthView(view => Math.round(view.zoom * 10) / 10)
+  return <div style={{ position: 'absolute', top: 8, left: 8 }}>zoom {zoom}</div>
 }
 
 export function App() {
-  const [tiles, setTiles] = useState(0)
   return (
-    <>
+    <EarthProvider>
+      <ZoomReadout />
       <Canvas renderer={{ reversedDepthBuffer: true }}>
-        <Earth>
-          <ReportTiles onChange={setTiles} />
-        </Earth>
+        <Earth />
       </Canvas>
-      <div style={{ position: 'absolute', top: 8, left: 8 }}>{tiles} tiles</div>
-    </>
+    </EarthProvider>
   )
 }
 ```
+
+`createStore(initialState)` and `useStore(store, selector)` are the same machinery for your own state (`getState`,
+`setState`, `subscribe`; `setState` does nothing when every field it sets is unchanged), so a plugin can keep its
+state in a store that apps read the same way.
 
 ### Wait for the first view to load
 
@@ -90,7 +105,7 @@ component instead, so the `<Suspense>` around it shows its fallback meanwhile. I
 import { Suspense, useEffect, useRef, type ReactNode } from 'react'
 import { useEarthLoaded } from '@earthkit/globe/react'
 
-// Inside <Earth>: tells the app's DOM (outside <Canvas>) to hide its loading screen, once.
+// Anywhere under <EarthProvider>, outside the canvas too: hides the app's loading screen, once.
 export function LoadingReporter({ onLoaded }: { onLoaded: () => void }) {
   const loaded = useEarthLoaded()
   const latest = useRef(onLoaded)
@@ -175,7 +190,7 @@ still being composed, `<Atmosphere>` invalidates once its lookup textures are re
 invalidates on `earth.camera.jumpTo` (the `framerequest` event) and for one more frame after the camera
 moves, so `moveend` fires. Call
 `useThree(state => state.invalidate)()` after your own changes (moving a marker, changing `earth.date`),
-and also after changing `<Earth date>`, `<Imagery opacity>` or `<Atmosphere exposure>`: those props
+and also after changing `<EarthProvider date>`, `<Imagery opacity>` or `<Atmosphere exposure>`: those props
 update the vanilla objects without requesting a frame.
 
 `<EarthControls>` does not request frames on pointer input yet, so with `frameloop="demand"` dragging
@@ -187,7 +202,7 @@ default loop for interactive maps.
 ### HIGH: Calling `earth.inspect()` in render or in a `setState` every frame
 
 `inspect()` allocates a fresh object; calling it in `useFrame` and setting state re-renders React 60
-times a second. Use `useEarthState` with a primitive selector and a low `hz`.
+times a second. Use `useEarth(selector)` or `useEarthView(selector)`: they render only when the picked value changes.
 
 ### HIGH: Moving the camera after `earth:update`
 
@@ -205,8 +220,8 @@ Wrap the suspending component in a `<Suspense>` inside `<Earth>` (see "Wait for 
 
 ### MEDIUM: Creating vanilla objects in render
 
-Create library classes once (`useState(() => new X())` or `useMemo`), as the library's own components
-do, and dispose them in an effect cleanup. A new `Terrain` per render reloads every tile.
+Create library classes once with `useInstance(() => new X(), [])` (from `@earthkit/globe/react`), as the library's own
+components do: it disposes them on unmount and survives StrictMode's double mount. A new `Terrain` per render reloads every tile.
 
 ## Completion
 

@@ -114,13 +114,13 @@ html {
   cursor: default;
 }
 
-/* A measurement's figure, in a marker: the marker's own box lets taps through too, or it swallows the one that
-   finishes a line under it */
-[data-earthkit-marker]:has(> .example-tag) {
+/* A measurement's figure: its anchor's own box lets taps through too, or it swallows the one that finishes a line
+   under it */
+.example-tag-anchor {
   pointer-events: none;
 }
 
-/* A measurement's figure, in a marker */
+/* A measurement's figure, in an anchor */
 .example-tag {
   pointer-events: none;
   padding: 0.1rem 0.4rem;
@@ -205,9 +205,7 @@ html {
   /* The whole screen under the top bar: the landing does not scroll unless the screen is too short for its content */
   min-height: calc(100svh - 3.5rem);
   overflow: hidden;
-  background:
-    radial-gradient(120% 60% at 50% -18%, rgb(255 190 140 / 0.22), transparent 60%),
-    #000;
+  background: radial-gradient(120% 60% at 50% -18%, rgb(255 190 140 / 0.22), transparent 60%), #000;
   color: #f5f5f5;
 }
 

@@ -1,5 +1,5 @@
+import type { Color } from '@maplibre/maplibre-gl-style-spec'
 import {
-  Color,
   createVisibilityExpression,
   featureFilter,
   latest,
@@ -12,10 +12,11 @@ import {
 } from '@maplibre/maplibre-gl-style-spec'
 
 /** MapLibre style layer types the renderer draws natively. `heatmap` is drawn as a built-in custom layer type (`src/vector/heatmap/`). */
-export const SUPPORTED_LAYER_TYPES = ['background', 'fill', 'line', 'symbol', 'circle', 'fill-extrusion', 'raster', 'hillshade', 'color-relief'] as const
+const SUPPORTED_LAYER_TYPES = ['background', 'fill', 'line', 'symbol', 'circle', 'fill-extrusion', 'raster', 'hillshade', 'color-relief'] as const
 
 /** Layer types drawn from raster tiles, each with a draw group of its own (`assignLayerOrder`). */
 const RASTER_LAYER_TYPES = new Set(['raster', 'hillshade', 'color-relief'])
+
 export type SupportedLayerType = (typeof SUPPORTED_LAYER_TYPES)[number]
 
 /** The parts of a style layer read here. */
@@ -33,6 +34,13 @@ export interface StyleLayerSpecification {
 
 /** A feature as the style expressions see it. */
 export type StyleFeature = Feature
+
+/** What a style property is evaluated at: the zoom, and the feature with its feature-state for data-driven properties. */
+export interface StyleEvaluation {
+  zoom: number
+  feature?: StyleFeature
+  featureState?: FeatureState
+}
 
 type PropertyKind = 'paint' | 'layout'
 
@@ -73,11 +81,14 @@ const SLOT_PAINT_PROPERTIES = new Set([
 /** How a layer's drawing depends on feature-state. */
 export type FeatureStateDependence = 'none' | 'colors' | 'geometry'
 
+/** A compiled property, with what the style specification records about it. */
+type CompiledProperty = StylePropertyExpression & { isStateDependent?: boolean; globalStateRefs?: Set<string> }
+
 /** A style layer with its filter and properties compiled once, evaluated per feature. */
 export class CompiledStyleLayer {
   readonly id: string
   /** A MapLibre type, or a plugin's custom type (`custom` is set then). */
-  readonly type: SupportedLayerType | (string & {})
+  readonly type: SupportedLayerType | (string & Record<never, never>)
   /** The specifications of a custom layer type (plugins); null for MapLibre types. */
   readonly custom: CustomLayerSpecifications | null
   readonly source: string | undefined
@@ -118,19 +129,29 @@ export class CompiledStyleLayer {
     const references = new Set(this.filter.getGlobalStateRefs())
     let unknownReferences = Array.isArray(layer.layout?.visibility)
     let dependence: FeatureStateDependence = 'none'
+
     for (const kind of ['paint', 'layout'] as const) {
       for (const name of Object.keys(this.propertySpecifications(kind))) {
-        const property = this.compile(kind, name) as StylePropertyExpression & { isStateDependent?: boolean; globalStateRefs?: Set<string> }
+        const property = this.compile(kind, name) as CompiledProperty
+
         if (property.globalStateRefs === undefined) unknownReferences ||= this.has(kind, name)
         else for (const reference of property.globalStateRefs) references.add(reference)
-        if (kind === 'paint' && property.isStateDependent === true) {
-          if (!SLOT_PAINT_PROPERTIES.has(name) || this.type === 'symbol') dependence = 'geometry'
-          else if (dependence === 'none') dependence = 'colors'
-        }
+
+        if (kind === 'paint') dependence = this.paintStateDependence(name, property, dependence)
       }
     }
+
     this.featureStateDependence = dependence
     this.globalStateReferences = unknownReferences ? null : references
+  }
+
+  /** The layer's feature-state dependence once a paint property is counted in. */
+  protected paintStateDependence(name: string, property: CompiledProperty, dependence: FeatureStateDependence): FeatureStateDependence {
+    if (property.isStateDependent !== true) return dependence
+
+    if (!SLOT_PAINT_PROPERTIES.has(name) || this.type === 'symbol') return 'geometry'
+
+    return dependence === 'none' ? 'colors' : dependence
   }
 
   /** Whether the layer draws at this zoom (MapLibre: minzoom inclusive, maxzoom exclusive). */
@@ -141,30 +162,39 @@ export class CompiledStyleLayer {
   /** Whether the layer reads any of these `global-state` names. */
   readsGlobalState(names: Iterable<string>): boolean {
     if (this.globalStateReferences === null) return true
+
     for (const name of names) if (this.globalStateReferences.has(name)) return true
+
     return false
   }
 
   accepts(zoom: number, feature: StyleFeature): boolean {
-    return this.filter.filter({ zoom }, feature) === true
+    return this.filter.filter({ zoom }, feature)
   }
 
-  /** Evaluates a paint or layout property for a feature (or for no feature, for zoom-only properties). */
-  evaluate<T>(kind: PropertyKind, name: string, zoom: number, feature?: StyleFeature, featureState?: FeatureState): T {
-    return this.compile(kind, name).evaluate({ zoom }, feature as never, featureState) as T
+  /**
+   * Evaluates a paint or layout property at a zoom, for a feature and its state (or for no feature, for zoom-only
+   * properties). Fill one `evaluation` per feature and pass it to every property.
+   *
+   * @hot
+   */
+  evaluate<Value>(kind: PropertyKind, name: string, evaluation: StyleEvaluation): Value {
+    // The evaluation doubles as the expression's globals, which read only `zoom` of it.
+    return this.compile(kind, name).evaluate(evaluation, evaluation.feature as never, evaluation.featureState) as Value
   }
 
   /**
    * Evaluates a property with more globals than the zoom: `elevation` for `color-relief-color`, `heatmapDensity`
    * for `heatmap-color`. Feature-less, so only for properties that do not read feature data.
    */
-  evaluateWithGlobals<T>(kind: PropertyKind, name: string, globals: { zoom: number; elevation?: number; heatmapDensity?: number }): T {
-    return this.compile(kind, name).evaluate(globals as never, undefined as never) as T
+  evaluateWithGlobals<Value>(kind: PropertyKind, name: string, globals: { zoom: number; elevation?: number; heatmapDensity?: number }): Value {
+    return this.compile(kind, name).evaluate(globals as never, undefined as never) as Value
   }
 
   /** Whether a property's value depends on the feature (`['get', …]`, `feature-state`), not only on the zoom. */
   isFeatureDependent(kind: PropertyKind, name: string): boolean {
     const expressionKind = this.compile(kind, name).kind
+
     return expressionKind === 'source' || expressionKind === 'composite'
   }
 
@@ -177,8 +207,8 @@ export class CompiledStyleLayer {
   }
 
   /** A colour property multiplied by an opacity, as straight-alpha sRGB bytes. */
-  evaluateColor(name: string, zoom: number, feature: StyleFeature | undefined, opacity = 1, featureState?: FeatureState): Rgba {
-    return toRgba(this.evaluate<Color | undefined>('paint', name, zoom, feature, featureState), opacity)
+  evaluateColor(name: string, evaluation: StyleEvaluation, opacity = 1): Rgba {
+    return toRgba(this.evaluate<Color | undefined>('paint', name, evaluation), opacity)
   }
 
   /** `line-gradient` at a line progress (0 at the line's start, 1 at its end), times an opacity. */
@@ -208,60 +238,74 @@ export class CompiledStyleLayer {
   protected compile(kind: PropertyKind, name: string): StylePropertyExpression {
     const properties = kind === 'paint' ? this.paintProperties : this.layoutProperties
     let property = properties.get(name)
+
     if (property === undefined) {
       const propertySpecification = this.propertySpecifications(kind)[name]
+
       if (propertySpecification === undefined) throw new Error(`Style layer "${this.id}": unknown ${kind} property "${name}".`)
+
       const value = this.specification[kind]?.[name] ?? propertySpecification.default
+
       property = normalizePropertyExpression(value as never, name, propertySpecification as never, this.globalState)
       properties.set(name, property)
     }
+
     return property
   }
 }
 
+const colorByte = (value: number): number => Math.round(Math.min(Math.max(value, 0), 1) * 255)
+
 /** Converts a style colour (premultiplied, 0 to 1) to straight-alpha bytes, times an opacity. */
-export function toRgba(color: Color | undefined, opacity = 1): Rgba {
+export const toRgba = (color: Color | undefined, opacity = 1): Rgba => {
   if (color === undefined || color.a <= 0 || opacity <= 0) return [0, 0, 0, 0]
-  const { r, g, b, a } = color
-  const byte = (value: number) => Math.round(Math.min(Math.max(value, 0), 1) * 255)
-  return [byte(r / a), byte(g / a), byte(b / a), byte(a * opacity)]
+
+  const { r: red, g: green, b: blue, a: alpha } = color
+
+  return [colorByte(red / alpha), colorByte(green / alpha), colorByte(blue / alpha), colorByte(alpha * opacity)]
 }
 
 /**
  * Compiles the style's layers that the renderer supports and numbers the groups of consecutive layers that
  * share a source (the draw order across tiles). Returns the ids of skipped layers too.
  */
-export function compileStyleLayers(
+export const compileStyleLayers = (
   layers: readonly StyleLayerSpecification[],
   globalState: Record<string, unknown> = {},
-): { layers: CompiledStyleLayer[]; skipped: string[] } {
+): { layers: CompiledStyleLayer[]; skipped: string[] } => {
   const compiled: CompiledStyleLayer[] = []
   const skipped: string[] = []
+
   layers.forEach((layer, index) => {
     const compiledLayer = compileStyleLayer(layer, index, globalState)
+
     if (compiledLayer === null) skipped.push(layer.id)
     else compiled.push(compiledLayer)
   })
   assignLayerOrder(compiled, layers)
+
   return { layers: compiled, skipped }
 }
 
 /** Compiles one layer; null (with a warning) when its type is not drawn yet or an expression does not compile. */
-export function compileStyleLayer(
+export const compileStyleLayer = (
   layer: StyleLayerSpecification,
   index: number,
   globalState: Record<string, unknown>,
-  onError?: (message: string) => void,
-  customTypes?: ReadonlyMap<string, CustomLayerSpecifications>,
-): CompiledStyleLayer | null {
+  { onError, customTypes }: { onError?: (message: string) => void; customTypes?: ReadonlyMap<string, CustomLayerSpecifications> } = {},
+): CompiledStyleLayer | null => {
   const custom = customTypes?.get(layer.type) ?? null
+
   if (custom === null && !(SUPPORTED_LAYER_TYPES as readonly string[]).includes(layer.type)) return null
+
   try {
     return new CompiledStyleLayer(layer, index, globalState, custom)
   } catch (error) {
     const message = `MapStyleSource: skipping layer "${layer.id}": ${(error as Error).message}`
+
     console.warn(message)
     onError?.(message)
+
     return null
   }
 }
@@ -270,21 +314,25 @@ export function compileStyleLayer(
  * Sets each compiled layer's `index` (its position among the style's `layers`) and `group` (consecutive layers
  * sharing a source), after layers were added, removed or moved.
  */
-export function assignLayerOrder(compiled: readonly CompiledStyleLayer[], layers: readonly StyleLayerSpecification[]): void {
+export const assignLayerOrder = (compiled: readonly CompiledStyleLayer[], layers: readonly StyleLayerSpecification[]): void => {
   const positions = new Map(layers.map((layer, index) => [layer.id, index]))
   let group = -1
   let groupSource: string | undefined | null = null
   let previousCustom = false
-  for (const layer of [...compiled].sort((a, b) => positions.get(a.id)! - positions.get(b.id)!)) {
+
+  for (const layer of [...compiled].sort((left, right) => positions.get(left.id)! - positions.get(right.id)!)) {
     layer.index = positions.get(layer.id)!
     // A custom layer (plugin) or a raster layer draws with its own material: it gets a group of its own, and
     // ends the one before.
     const custom = layer.custom !== null || RASTER_LAYER_TYPES.has(layer.type)
+
     if (layer.type !== 'background' && (layer.source !== groupSource || custom || previousCustom)) {
       group++
       groupSource = layer.source
     }
+
     if (layer.type !== 'background') previousCustom = custom
+
     layer.group = Math.max(group, 0)
   }
 }

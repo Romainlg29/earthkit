@@ -13,14 +13,20 @@ metadata:
   library_version: '0.0.0'
 sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/sources.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/MapStyleSource.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/MapStyleOverlay.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/mapStyleOverlaySupport.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/overlay/RegionTileLayout.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/overlay/RegionDrawer.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/tileSources.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/tileProviders.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/raster/rasterLayers.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/raster/rasterTiles.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/raster/RasterLayerRenderer.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/raster/rasterMaterials.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/styleRoot.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/Earth.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/earth/EarthStyles.ts'
 requires:
   - map-styles
 ---
@@ -36,9 +42,10 @@ A style's `raster` sources (satellite, scanned maps) and `raster-dem` sources (e
 with its vector layers: roads and labels listed after a raster layer draw on top of it.
 
 ```tsx
+import type { StyleSpecification } from '@earthkit/globe/vector'
 import { Imagery, MapStyleSource } from '@earthkit/globe/react'
 
-const reliefStyle = {
+const reliefStyle: StyleSpecification = {
   version: 8,
   sources: {
     satellite: { type: 'raster', tiles: ['https://example.com/satellite/{z}/{x}/{y}.jpg'], tileSize: 256, maxzoom: 19 },
@@ -101,12 +108,13 @@ The earth follows a style's root properties when the app does not set them itsel
 | --- | --- | --- |
 | `terrain: { source, exaggeration }` | a `RasterDemSource` of that raster-dem source, with its exaggeration | the app sets a terrain source |
 | `center`, `zoom`, `bearing`, `pitch` | the starting camera (`pitch` 0 is `pitchDegrees: -90`) | `initialView`, or the app placed the camera first (`setCameraView`, `jumpTo`) |
-| `projection.type` | `'mercator'`: `view="2d"`; `'globe'`, `'vertical-perspective'`, expressions: `'3d'` | `<Earth view>` is given |
+| `projection.type` | `'mercator'`: `view="2d"`; `'globe'`, `'vertical-perspective'`, expressions: `'3d'` | `<EarthProvider view>` is given |
 
 ```tsx
-import { Earth, Imagery, MapStyleSource, Terrain } from '@earthkit/globe/react'
+import type { StyleSpecification } from '@earthkit/globe/vector'
+import { Earth, EarthProvider, Imagery, MapStyleSource, Terrain } from '@earthkit/globe/react'
 
-const style = {
+const style: StyleSpecification = {
   version: 8,
   center: [7.66, 45.98],
   zoom: 11,
@@ -121,13 +129,17 @@ const style = {
 
 export function StyleTerrain() {
   return (
-    <Earth>
-      {/* Empty: the earth builds the terrain from the style's root `terrain`. */}
-      <Terrain />
-      <Imagery>
-        <MapStyleSource style={style} />
-      </Imagery>
-    </Earth>
+    <EarthProvider>
+      <Canvas>
+        <Earth>
+          {/* Empty: the earth builds the terrain from the style's root `terrain`. */}
+          <Terrain />
+          <Imagery>
+            <MapStyleSource style={style} />
+          </Imagery>
+        </Earth>
+      </Canvas>
+    </EarthProvider>
   )
 }
 ```

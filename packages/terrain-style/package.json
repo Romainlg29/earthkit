@@ -1,6 +1,6 @@
 {
   "name": "@earthkit/terrain-style",
-  "version": "0.1.0-alpha.7",
+  "version": "0.1.0-beta",
   "description": "Stylised terrain for @earthkit/globe: colour the ground by elevation, slope and aspect with MapLibre-style expressions, or a ready-made look",
   "keywords": [
     "earthkit",
@@ -48,7 +48,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:changed": "vitest run --changed origin/master --passWithNoTests",
-    "validate:skills": "intent validate skills"
+    "validate:skills": "intent validate skills",
+    "check:examples": "node ../../scripts/check-examples.mjs"
   },
   "devDependencies": {
     "@earthkit/globe": "workspace:*",
@@ -65,7 +66,7 @@
   },
   "peerDependencies": {
     "@earthkit/globe": ">=0.1.0-alpha.0 <1.0.0",
-    "react": ">=19.0 <19.4",
+    "react": ">=19.2 <19.4",
     "three": ">=0.187.0 <0.188.0"
   },
   "peerDependenciesMeta": {

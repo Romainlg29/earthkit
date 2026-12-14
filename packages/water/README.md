@@ -1,10 +1,10 @@
 # @earthkit/water
 
-[![npm](https://img.shields.io/npm/v/@earthkit/water/alpha?label=npm&color=cb3837)](https://www.npmjs.com/package/@earthkit/water)
-![status: alpha](https://img.shields.io/badge/status-alpha-orange)
+[![npm](https://img.shields.io/npm/v/@earthkit/water/beta?label=npm&color=cb3837)](https://www.npmjs.com/package/@earthkit/water)
+![status: beta](https://img.shields.io/badge/status-beta-yellow)
 [![docs](https://img.shields.io/badge/docs-earthkit-blue)](https://romainlg29.github.io/earthkit/)
 
-> **Alpha:** APIs, defaults and behaviour may change between `0.1.0-alpha.*` releases without a deprecation period.
+> **Beta:** APIs, defaults and behaviour may still change between `0.1.0-beta.*` releases without a deprecation period.
 > Pin an exact version and read the [release notes](https://github.com/Romainlg29/earthkit/releases) before upgrading. [Docs](https://romainlg29.github.io/earthkit/) · [Playground](https://romainlg29.github.io/earthkit/playground/) ·
 > [Report an issue](https://github.com/Romainlg29/earthkit/issues)
 
@@ -27,31 +27,42 @@ the terrain is water, over the imagery and any terrain style:
 - on the flat map, the sea takes a map colour.
 
 ```sh
-pnpm add -E @earthkit/water@alpha @earthkit/globe@alpha three@0.187.0
+pnpm add -E @earthkit/water@beta @earthkit/globe@beta three@0.187.0
 ```
 
 ```tsx no-check
-import { Atmosphere, Earth, QuantizedMeshSource, Terrain } from '@earthkit/globe/react'
-import { Water } from '@earthkit/water/react'
+import { Atmosphere, Earth, EarthProvider, QuantizedMeshSource, QuantizedMeshWaterMask, RenderPipeline, Terrain } from '@earthkit/globe/react'
+import { Water, WaterWaveMesh, WaterWaves } from '@earthkit/water/react'
 
 function App() {
   return (
-    <Earth>
-      <Terrain>
-        <QuantizedMeshSource url="https://example.com/terrain" />
-      </Terrain>
-      <Atmosphere />
-      <Water preset="open-ocean" />
-    </Earth>
+    <EarthProvider>
+      <Canvas>
+        <Earth>
+          <Terrain>
+            <QuantizedMeshSource url="https://example.com/terrain">
+              <QuantizedMeshWaterMask />
+            </QuantizedMeshSource>
+          </Terrain>
+          <RenderPipeline>
+            <Atmosphere />
+          </RenderPipeline>
+          <Water preset="open-ocean">
+            <WaterWaves />
+            <WaterWaveMesh />
+          </Water>
+        </Earth>
+      </Canvas>
+    </EarthProvider>
   )
 }
 ```
 
 - Presets: `map` (flat light blue, as street maps), `calm`, `breeze` (default), `open-ocean`, `storm`, `coastal`.
-- Settings: `windSpeedMetersPerSecond`, `windDirectionDegrees`, `fetchKilometers`, `swell`, `temperatureCelsius`, `waves`, `waveMesh`, `waveSeed`,
+- Settings: `windSpeedMetersPerSecond`, `windDirectionDegrees`, `fetchKilometers`, `swell`, `temperatureCelsius`, `waveSeed`,
   `chlorophyllMilligramsPerCubicMeter`, `salinityPartsPerThousand`,
-  `depthFromElevation`, `seafloorFromShore`, `seafloorSlope`, `seafloorColor`, `caustics`, `imageryOpacity`, `flatMapColor`, and `color` / `roughness` for a stylised sea. Changing them
-  updates uniforms only.
+  `seafloorSlope`, `seafloorColor`, `caustics`, `imageryOpacity`, `flatMapColor`, and `color` / `roughness` for a stylised sea. Changing them
+  updates uniforms only. `waves`, `waveMesh`, `depthFromElevation` and `seafloorFromShore` are settings in vanilla and the parts `<WaterWaves>`, `<WaterWaveMesh>` and `<WaterSeafloor>` in React.
 - `water.gpuTimes`: the simulation's, depth cache's, surf refraction's and probes' GPU time, with a renderer created with `trackTimestamp: true`.
 - Optional `bathymetry`: the seafloor's depth on the wave mesh from elevation tiles of its own (a `RasterDemSource`'s
   options, such as GEBCO or Terrarium), loaded only near the camera. Changing it rebuilds its tiles.

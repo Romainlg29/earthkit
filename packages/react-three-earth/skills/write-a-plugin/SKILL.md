@@ -2,16 +2,16 @@
 name: write-a-plugin
 description: >
   Use when extending @earthkit/globe from a package or an app without forking it: writing an EarthPlugin,
-  installing plugins with earth.addPlugin or <Earth plugins>, custom MapLibre style layer types drawn by a plugin
+  installing plugins with earth.addPlugin or a provider made with createPluginStore, custom MapLibre style layer types drawn by a plugin
   (registerStyleLayerType: a shader over built-in fills, lines or circles, or a worker module with its own
   tessellation, glows, offscreen layers), screen effects composited with the atmosphere (registerRenderPass:
   bloom, vignette, grading, EarthRenderPipeline stages), layers drawn by plugin code draped above the imagery
   (registerDrapedLayer: a selection glow, a measurement buffer), placing 3D objects at a longitude and latitude
-  that follow the globe-to-map morph (createGeographicAnchor), raymarched signed-distance (SDF) shapes that
+  that follow the globe-to-map morph (createAnchor), raymarched signed-distance (SDF) shapes that
   sort against terrain and take the atmosphere's haze, per-frame plugin code, label looks (registerSymbolEffect:
   see map-labels), or reading plugin state from earth.inspect().
 metadata:
-  purpose: 'Documents the plugin API (EarthPlugin, PluginContext, addPlugin / removePlugin, <Earth plugins>, usePlugin), custom style layer types (registerStyleLayerType, worker modules), render passes (registerRenderPass, EarthRenderPipeline, compileInBackground), draped layers (registerDrapedLayer), terrain shadings (registerTerrainShading), sun shadows (registerSunShadow), sky layers for reflections (registerSkyLayer, earth.skyLayers), pointer interactions (addPointerInteraction, holdDoubleClickZoom), GeographicAnchor, the scene helpers (createLocalCameraPositionNode, depthFromViewZ, createFlatMapEmissionNode) and the screen helpers (createScreenCameraNodes, viewZFromDepth: see atmosphere-and-sun), with the sdf-shapes, sdf-glow, striped-fill, vignette and selection-glow example plugins.'
+  purpose: 'Documents the plugin API (EarthPlugin, PluginContext, addPlugin / removePlugin, createPluginStore, useInstallPlugin), custom style layer types (registerStyleLayerType, worker modules), render passes (registerRenderPass, EarthRenderPipeline, compileInBackground), draped layers (registerDrapedLayer), terrain shadings (registerTerrainShading), sun shadows (registerSunShadow), sky layers for reflections (registerSkyLayer, earth.skyLayers), pointer interactions (addPointerInteraction, holdDoubleClickZoom), Anchor, the scene helpers (createLocalCameraPositionNode, depthFromViewZ, createFlatMapEmissionNode) and the screen helpers (createScreenCameraNodes, viewZFromDepth: see atmosphere-and-sun), with the sdf-shapes, sdf-glow, striped-fill, vignette and selection-glow example plugins.'
   type: framework
   framework: 'react'
   library: '@earthkit/globe'
@@ -19,7 +19,7 @@ metadata:
 sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/plugins/plugin.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/plugins/PluginManager.ts'
-  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/GeographicAnchor.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/Anchor.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/PointerInteractions.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/sceneNodes.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/Earth.ts'
@@ -56,8 +56,8 @@ is undone when it is removed, so `earth.removePlugin(plugin)` leaves the earth a
 
 | You want | Use |
 | --- | --- |
-| Install for the whole map | `<Earth plugins={plugins}>` / `earth.addPlugin(plugin)` |
-| Install from one component | `usePlugin(plugin)` |
+| Install in React, state for the app | `createPluginStore({ name, create, actions })`: a provider and a `useX(selector)` hook |
+| Install in vanilla code, or from your package's own component | `earth.addPlugin(plugin)`, `useInstallPlugin(plugin)` |
 | Code every frame | `context.onUpdate(frame => …)` |
 | A new MapLibre layer `type` (look over built-in geometry) | `context.registerStyleLayerType({ type, geometry: 'line', paint, createMaterial })` |
 | A new layer `type` with its own tessellation | `registerStyleLayerType({ type, worker: { moduleUrl, exportName }, … })` |
@@ -66,7 +66,7 @@ is undone when it is removed, so `earth.removePlugin(plugin)` leaves the earth a
 | Change the terrain's colour, gloss or normal over the imagery (a sea, snow) | `context.registerTerrainShading({ name, shade })` (see `customize-terrain-shading`) |
 | Shade the ground from the sun; show in reflections of the sky (clouds) | `context.registerSunShadow({ name, transmittance })` (see `atmosphere-and-sun`); `context.registerSkyLayer({ name, radiance })`, drawn each frame into `atmosphere.context.skyLayerMap`, read by materials with `skyLayerMap.radiance(positionKilometers, direction)` (vec4: `sky * a + rgb`; give the layer's `altitudeMeters` so reflections meet it where it stands). Registering either recompiles only its map's pass, in the background |
 | Dragging on the map without panning it (see `@earthkit/draw#draw-features`) | `context.addPointerInteraction({ pointerDown, pointerMove, pointerUp })` |
-| A 3D object at a place, also on the flat map | `earth.createGeographicAnchor(position)` + `context.addObject(anchor)` (disposed with the plugin) |
+| A 3D object at a place, also on the flat map | `earth.createAnchor([longitudeDegrees, latitudeDegrees, heightMeters])` + `context.addObject(anchor)` (disposed with the plugin) |
 | A raymarched or depth-writing surface | `createLocalCameraPositionNode()`, `depthFromViewZ(viewZ)` |
 | Keep colour on the flat map | `createFlatMapEmissionNode(colorNode, earth.view)` |
 | Hold `idle` while loading | `context.trackLoading(promise)`, or an `async install` |
@@ -75,29 +75,33 @@ is undone when it is removed, so `earth.removePlugin(plugin)` leaves the earth a
 ## Setup
 
 ```tsx
-import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe'
-import { Earth } from '@earthkit/globe/react'
+import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe/plugin'
+import { Canvas } from '@react-three/fiber'
+import { Earth, EarthProvider, createPluginStore } from '@earthkit/globe/react'
 
 const helloPlugin: EarthPlugin = {
   name: 'hello',
   apiVersion: PLUGIN_API_VERSION,
   install(context) {
     context.onUpdate(({ morph }) => {
-      // Runs at the end of every earth.update, after the camera, the morph, the tiles and the sun.
       if (morph === 1) console.log('on the flat map')
     })
   },
 }
 
-const plugins = [helloPlugin] // module scope: the array is compared by identity
+// The provider makes the plugin once per mount, installs it and removes it at unmount. A `StatefulPlugin` also has its state in the hook (`usePluginStore`).
+const { Provider: HelloProvider } = createPluginStore({ name: 'Hello', create: () => helloPlugin })
 
-export function Map() {
-  return <Earth plugins={plugins}>{/* <Terrain>, <Imagery>, <Atmosphere>… */}</Earth>
-}
+export const Map = () => (
+  <EarthProvider>
+    <HelloProvider>
+      <Canvas><Earth>{/* <Terrain>, <Imagery>, <Atmosphere>… */}</Earth></Canvas>
+    </HelloProvider>
+  </EarthProvider>
+)
 ```
 
-Vanilla: `earth.addPlugin(helloPlugin)`, `earth.removePlugin(helloPlugin)` (or its name). `earth.dispose()`
-removes every plugin, last installed first.
+Vanilla: `earth.addPlugin(helloPlugin)`, `earth.removePlugin(helloPlugin)` (or its name); `earth.dispose()` removes all, last first.
 
 ## Core Patterns
 
@@ -105,7 +109,7 @@ removes every plugin, last installed first.
 
 ```ts
 import { BoxGeometry, Mesh, MeshStandardMaterial } from 'three'
-import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe'
+import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe/plugin'
 
 export function spinningBox(): EarthPlugin {
   let inspectedTurns = 0
@@ -113,7 +117,7 @@ export function spinningBox(): EarthPlugin {
     name: 'spinning-box',
     apiVersion: PLUGIN_API_VERSION,
     install(context) {
-      const anchor = context.earth.createGeographicAnchor({ longitudeDegrees: 138.7274, latitudeDegrees: 35.3606, heightMeters: 4500 })
+      const anchor = context.earth.createAnchor([138.7274, 35.3606, 4500])
       const box = new Mesh(new BoxGeometry(400, 400, 400), new MeshStandardMaterial({ color: 'orange' }))
       anchor.add(box)
       context.addObject(anchor) // removed and disposed with the plugin
@@ -134,7 +138,7 @@ export function spinningBox(): EarthPlugin {
 ```
 
 - Every `context` call is recorded and undone in reverse order on removal; `addObject` also returns a function
-  that removes the object early, and a `GeographicAnchor` it added is disposed (it stops following the morph).
+  that removes the object early, and an `Anchor` it added is disposed (it stops following the morph).
   Calls after removal throw.
 - `install` may be `async`: until it settles the plugin is `ready: false` and the earth does not fire `idle`. A
   rejection removes the plugin and fires the earth's `pluginerror` event.
@@ -146,7 +150,7 @@ export function spinningBox(): EarthPlugin {
 ### Objects that follow the flat map
 
 The terrain does not move to a flat position: each vertex is blended in the shader between the globe and the
-map by `earth.view.morph`. A `GeographicAnchor` does the same for an `Object3D`: `earth.update` moves, turns
+map by `earth.view.morph`. An `Anchor` does the same for an `Object3D`: `earth.update` moves, turns
 and scales it every frame, so its children stay on their spot and keep their size against the terrain. Its
 frame is east-north-up in metres (x east, y north, z up), turned by `headingDegrees` clockwise. On the flat map
 it is drawn on the copy of the world nearest the camera.
@@ -156,7 +160,7 @@ import { Mesh, MeshStandardMaterial, SphereGeometry } from 'three'
 import type { Earth } from '@earthkit/globe'
 
 export function addBall(earth: Earth) {
-  const anchor = earth.createGeographicAnchor({ longitudeDegrees: 2.3522, latitudeDegrees: 48.8566, heightMeters: 500 }, { headingDegrees: 30 })
+  const anchor = earth.createAnchor([2.3522, 48.8566, 500], { headingDegrees: 30 })
   anchor.add(new Mesh(new SphereGeometry(100), new MeshStandardMaterial({ color: 'tomato' })))
   earth.add(anchor)
   return () => anchor.dispose() // stops the updates and removes it
@@ -183,7 +187,7 @@ hazes it like everything else. Three rules keep it exact and cheap at planet sca
    share one material per distance function with per-object uniforms (`uniform(…).onObjectUpdate`).
 
 ```ts
-import { createLocalCameraPositionNode, depthFromViewZ } from '@earthkit/globe'
+import { createLocalCameraPositionNode, depthFromViewZ } from '@earthkit/globe/nodes'
 import { BackSide } from 'three'
 import { Break, Discard, float, Fn, If, Loop, modelViewMatrix, positionLocal, positionView, vec4 } from 'three/tsl'
 import { MeshStandardNodeMaterial } from 'three/webgpu'
@@ -241,7 +245,7 @@ property becomes a vertex attribute (at most 6); `geometryInput` feeds the tesse
 `line-offset`, `line-cap`, `line-join`, `circle-radius`, in pixels).
 
 ```ts
-import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe'
+import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe/plugin'
 import { fract, mix, step, vec4 } from 'three/tsl'
 import { MeshBasicNodeMaterial } from 'three/webgpu'
 
@@ -330,7 +334,7 @@ output in three stages:
 | `display` | tone-mapped, in the output colour space | vignette, grading; the built-in FXAA runs last here |
 
 ```ts
-import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe'
+import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe/plugin'
 import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 import { screenUV, smoothstep, uniform, vec4 } from 'three/tsl'
 
@@ -366,9 +370,8 @@ export function screenEffects(): EarthPlugin {
   new output compiles in the background, the old one skipping a removed pass: free its targets through `disposeOnRebuild`.
 - `color` is a texture node only for the first pass of the `scene` stage, then a plain node: to sample neighbours (blur,
   edges), wrap it in `convertToTexture(color)` or `rtt(color)` and hand that to `disposeOnRebuild`, as FXAA does.
-- Without `<Atmosphere>` or `<EarthRenderPipelineHost>` (both claim the pipeline), `<Earth>` hosts it itself while a pass is
-  registered. An app with its own `useRenderPipeline` opts out with `<Earth renderPipeline={false}>` (or `useClaimRenderPipeline()`),
-  as with `<Atmosphere renderPipeline={false}>`: attach an `EarthRenderPipeline` there (atmosphere-and-sun) or the passes do not run.
+- Passes run in the one pipeline `<RenderPipeline>` hosts, inside `<Earth>`; without it R3F renders the scene directly and no pass runs.
+  An app with its own `useRenderPipeline` leaves `<RenderPipeline>` out and attaches an `EarthRenderPipeline` there (atmosphere-and-sun).
 - Cost: pure node passes are fused into the stage's fullscreen shader (`timing: 'fused'` in `earth.inspect().renderPasses`),
   passes owning targets report `'unavailable'`. Every pass costs fill rate on a phone: prefer one fused pass.
 - A shader that takes seconds to compile, drawn into a target of its own (a `QuadMesh`): `compileInBackground(material, { onReady })`
@@ -381,20 +384,21 @@ earlier ones), through the imagery compositor's queue and per-frame budget. It i
 `handle.invalidate(bounds)`.
 
 ```ts
-import { PLUGIN_API_VERSION, type DrapedLayerHandle, type EarthPlugin, type GeographicBounds, type GeographicPosition } from '@earthkit/globe'
+import { PLUGIN_API_VERSION, type DrapedLayerHandle, type EarthPlugin } from '@earthkit/globe/plugin'
+import { type GeographicBounds, type GeographicTuple } from '@earthkit/globe'
 import { Mesh, NoBlending, PlaneGeometry, Scene } from 'three'
 import { smoothstep, uv, vec3, vec4 } from 'three/tsl'
 import { MeshBasicNodeMaterial } from 'three/webgpu'
 
 export function selectionGlow(radiusDegrees = 0.03) {
-  let selected: GeographicPosition | null = null
+  let selected: GeographicTuple | null = null
   let handle: DrapedLayerHandle | null = null
-  const around = ({ longitudeDegrees: x, latitudeDegrees: y }: GeographicPosition): GeographicBounds => ({ westDegrees: x - radiusDegrees, southDegrees: y - radiusDegrees, eastDegrees: x + radiusDegrees, northDegrees: y + radiusDegrees })
+  const around = ([x, y]: GeographicTuple): GeographicBounds => ({ westDegrees: x - radiusDegrees, southDegrees: y - radiusDegrees, eastDegrees: x + radiusDegrees, northDegrees: y + radiusDegrees })
   const material = new MeshBasicNodeMaterial({ blending: NoBlending }) // the region is cleared: write straight alpha as is
   material.colorNode = vec4(vec3(1, 0.17, 0.84), smoothstep(1, 0, uv().sub(0.5).length().mul(2)))
   const quad = new Mesh(new PlaneGeometry(1, 1), material)
   const scene = new Scene().add(quad)
-  const plugin: EarthPlugin & { select(position: GeographicPosition | null): void } = {
+  const plugin: EarthPlugin & { select(position: GeographicTuple | null): void } = {
     name: 'selection-glow',
     apiVersion: PLUGIN_API_VERSION,
     select(position) {
@@ -409,7 +413,7 @@ export function selectionGlow(radiusDegrees = 0.03) {
         draw: ({ renderer, region }) => {
           if (selected === null) return
           const centre = region.project(selected) // 64-bit, in the region's 0 to 1 space (y north)
-          const corner = region.project({ longitudeDegrees: selected.longitudeDegrees + radiusDegrees, latitudeDegrees: selected.latitudeDegrees + radiusDegrees })
+          const corner = region.project([selected[0] + radiusDegrees, selected[1] + radiusDegrees])
           quad.position.set(centre.x, centre.y, 0)
           quad.scale.set((corner.x - centre.x) * 2, (corner.y - centre.y) * 2, 1)
           quad.updateMatrixWorld()
@@ -440,25 +444,21 @@ export function selectionGlow(radiusDegrees = 0.03) {
   per region inside the bounds. Animate with scene objects or render passes, not by invalidating every frame.
   `earth.inspect().drapedLayers` lists `regions` and `regionsDrawn`.
 
-The playground's `src/effects/` has both: run `?fixtures&effects` and call `window.effectPlugins.selectionGlow.select({ longitudeDegrees: -90, latitudeDegrees: 0 })`.
+The playground's `src/effects/` has both: run `?fixtures&effects` and call `window.effectPlugins.selectionGlow.select([-90, 0])`.
 
 ### Plugins that offer objects to React
 
-React runs children's effects before their parent's, so a child component mounts before `<Earth plugins>`
-has installed the plugin, and `useEarth().plugins.get(name)` finds nothing yet. Pass the plugin instance to
-the components that use it (a prop or a context), and let its own methods (`plugin.add(shape)`) queue work until
-`install` runs, as `sdfShapes()` and the playground's `<SdfShape plugin={…}>` do.
+React runs children's effects before their parent's, so a child mounts before its provider has installed the
+plugin, and `useEarth().plugins.get(name)` finds nothing yet. Pass the plugin instance to the components that use it,
+and let its methods (`plugin.add(shape)`) queue work until `install` runs, as `sdfShapes()` and `<SdfShape plugin={…}>` do.
 
 Create anchors and other per-earth objects in an effect or in the plugin, never in `useState` or `useMemo`:
 under StrictMode the earth is disposed and reused once at mount, which stops every anchor made before it.
 
 ## Common Mistakes
 
-### HIGH: A new plugins array every render
-
-`<Earth plugins={[myPlugin()]}>` creates a new plugin each render: it is removed and installed again, and
-whatever it built is lost. Create plugins at module scope or with `useState(() => myPlugin())`.
-
+### HIGH: A new plugin every render
+`useInstallPlugin(myPlugin())` loses what the plugin built on each render: let a `createPluginStore` provider make it.
 ### HIGH: World positions in a raymarching shader
 
 `cameraPosition` and `positionWorld` are ECEF metres: rays built from them shimmer by half a metre. Use
@@ -466,8 +466,8 @@ whatever it built is lost. Create plugins at module scope or with `useState(() =
 
 ### HIGH: Placing an object once with `toCartesian`
 
-It stays on the globe while the terrain unrolls into the map. Use `earth.createGeographicAnchor` (or call
-`anchor.update(earth.view)` yourself every frame for a `new GeographicAnchor`).
+It stays on the globe while the terrain unrolls into the map. Use `earth.createAnchor` (or call
+`anchor.update(earth.view)` yourself every frame for a `new Anchor`).
 
 ### HIGH: Bare imports in a worker module
 
@@ -495,5 +495,4 @@ Pixel: move per-feature work to a worker or the GPU, and watch `updateMillisecon
   `earth.inspect().renderPasses`, and removing its plugin restores the plain image.
 - A draped layer draws above the imagery only inside its bounds (`regionsDrawn` well below `regions`), and an
   `invalidate` redraws only the regions around the change.
-- A depth-writing shape is hidden where it is underground and hazed when far away; the WebGL2 fallback
-  (`forceWebGL`) draws the same image.
+- A depth-writing shape is hidden where it is underground and hazed when far away; the WebGL2 fallback (`forceWebGL`) draws the same image.

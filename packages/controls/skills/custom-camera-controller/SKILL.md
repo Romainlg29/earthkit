@@ -47,26 +47,31 @@ on the flat map, keep the default `FlatMapController`.
 ## Setup
 
 ```sh
-pnpm add @earthkit/controls
+pnpm add @earthkit/controls@beta
 ```
 
 ```tsx
 import { FlyController } from '@earthkit/controls'
 import { useCameraController } from '@earthkit/controls/react'
-import { Earth, EarthControls } from '@earthkit/globe/react'
+import { Earth, EarthProvider, EarthControls, EarthControlsBoxZoom } from '@earthkit/globe/react'
+import { Canvas } from '@react-three/fiber'
 
 function Drone() {
   // Made once for this <Earth>; <EarthControls> disposes it.
   const fly = useCameraController(earth => new FlyController(earth))
-  // The arrows of the default keyboard would fly the camera too: off.
-  return <EarthControls globe={fly} keyboard={false} />
+  // No keyboard part: the arrows of the default keyboard would fly the camera too.
+  return <EarthControls globe={fly}><EarthControlsBoxZoom /></EarthControls>
 }
 
 export function App() {
   return (
-    <Earth>
-      <Drone />
-    </Earth>
+    <EarthProvider>
+      <Canvas>
+        <Earth>
+          <Drone />
+        </Earth>
+      </Canvas>
+    </EarthProvider>
   )
 }
 ```
@@ -114,9 +119,9 @@ the eyes' height. Where no terrain tile is loaded under it, it keeps its height.
 
 ```ts
 import { OrbitTargetController } from '@earthkit/controls'
-import type { Earth, GeographicPosition } from '@earthkit/globe'
+import type { Earth, GeographicTuple } from '@earthkit/globe'
 
-export function followBoat(earth: Earth, boatPosition: () => GeographicPosition) {
+export function followBoat(earth: Earth, boatPosition: () => GeographicTuple) {
   const orbit = new OrbitTargetController(earth, { target: boatPosition, distanceMeters: 120, pitchDegrees: -20 })
   orbit.autoRotateRadiansPerSecond = 0.1
   orbit.followPerSecond = 4 // catches up with the boat smoothly; Infinity for a rigid follow
@@ -133,17 +138,21 @@ The target function is read every frame; returning null holds the camera. After 
 
 ```tsx
 import { FlyController, OrbitTargetController } from '@earthkit/controls'
-import { EarthControls, useEarth } from '@earthkit/globe/react'
+import { EarthControls, EarthControlsBoxZoom, EarthControlsDefaults, useEarth } from '@earthkit/globe/react'
 import { useMemo } from 'react'
 
 export function Cameras({ mode }: { mode: 'map' | 'fly' | 'orbit' }) {
   const earth = useEarth()
   const globe = useMemo(() => {
     if (mode === 'fly') return new FlyController(earth)
-    if (mode === 'orbit') return new OrbitTargetController(earth, { target: { longitudeDegrees: 6.86, latitudeDegrees: 45.83 } })
+    if (mode === 'orbit') return new OrbitTargetController(earth, { target: [6.86, 45.83] })
     return undefined
   }, [earth, mode])
-  return <EarthControls key={mode} globe={globe} keyboard={mode === 'map'} />
+  return (
+    <EarthControls key={mode} globe={globe}>
+      {mode === 'map' ? <EarthControlsDefaults /> : <EarthControlsBoxZoom />}
+    </EarthControls>
+  )
 }
 ```
 
@@ -185,8 +194,8 @@ surface of your own, extend `PointerCameraController` from `@earthkit/globe` ins
 ## Common Mistakes
 
 - Leaving the default keyboard on with these controllers: its arrows start camera animations of their own, which
-  `OrbitTargetController` undoes each frame and which stop `FlyController`'s momentum. Pass `keyboard={false}` (or
-  `controls.keyboard.enabled = false`).
+  `OrbitTargetController` undoes each frame and which stop `FlyController`'s momentum. Give `<EarthControls>` children that leave out
+  `<EarthControlsKeyboard>` (`<EarthControlsBoxZoom />` alone, say), or set `controls.keyboard.enabled = false`.
 - Expecting keys before the map has focus: the controllers listen on the map's element. Click it, or focus it.
 - Passing a new controller to a mounted `<EarthControls>`: it reads `globe` once. Change `key` to swap.
 - Disposing the controller yourself while `EarthControls` (or `EarthViewControls`) holds it: they dispose it.
@@ -197,5 +206,5 @@ surface of your own, extend `PointerCameraController` from `@earthkit/globe` ins
 ## Completion
 
 - The camera moves with the keys and the mouse once the map is clicked, and stays above the terrain.
-- `keyboard` is off on `<EarthControls>` with the walking and flying controllers.
+- The `EarthControlsKeyboard` part is left out of `<EarthControls>` with the walking and flying controllers.
 - Switching cameras remounts `<EarthControls>` with a new `key`.

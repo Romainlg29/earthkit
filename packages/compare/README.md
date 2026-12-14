@@ -1,10 +1,10 @@
 # @earthkit/compare
 
-[![npm](https://img.shields.io/npm/v/@earthkit/compare/alpha?label=npm&color=cb3837)](https://www.npmjs.com/package/@earthkit/compare)
-![status: alpha](https://img.shields.io/badge/status-alpha-orange)
+[![npm](https://img.shields.io/npm/v/@earthkit/compare/beta?label=npm&color=cb3837)](https://www.npmjs.com/package/@earthkit/compare)
+![status: beta](https://img.shields.io/badge/status-beta-yellow)
 [![docs](https://img.shields.io/badge/docs-earthkit-blue)](https://romainlg29.github.io/earthkit/)
 
-> **Alpha:** APIs, defaults and behaviour may change between `0.1.0-alpha.*` releases without a deprecation period.
+> **Beta:** APIs, defaults and behaviour may still change between `0.1.0-beta.*` releases without a deprecation period.
 > Pin an exact version and read the [release notes](https://github.com/Romainlg29/earthkit/releases) before upgrading. [Docs](https://romainlg29.github.io/earthkit/) · [Playground](https://romainlg29.github.io/earthkit/playground/) ·
 > [Report an issue](https://github.com/Romainlg29/earthkit/issues)
 
@@ -14,31 +14,30 @@ the other, side by side or top and bottom. Both sides are one earth with one cam
 clipped per pixel, so dragging the line costs nothing. It ships no UI: your app draws the slider's handle.
 
 ```sh
-pnpm add -E @earthkit/compare@alpha @earthkit/globe@alpha three@0.187.0
+pnpm add -E @earthkit/compare@beta @earthkit/globe@beta three@0.187.0
 ```
 
 ```tsx no-check
-import { Compare } from '@earthkit/compare'
-import { useCompareHandle, useCompareImagery } from '@earthkit/compare/react'
-
-const compare = new Compare()
-const plugins = [compare]
+import { CompareAfter, CompareBefore, CompareHandle, CompareProvider } from '@earthkit/compare/react'
+import { Canvas } from '@react-three/fiber'
+import { Earth, EarthProvider } from '@earthkit/globe/react'
 
 function App() {
-  const beforeRef = useCompareImagery(compare, 'before')
-  const afterRef = useCompareImagery(compare, 'after')
-  const handleRef = useCompareHandle(compare)
   return (
-    <div style={{ position: 'relative', height: '100vh' }}>
-      <Canvas>
-        <Earth plugins={plugins}>
-          <Imagery ref={beforeRef}>{/* streets */}</Imagery>
-          <Imagery ref={afterRef}>{/* satellite */}</Imagery>
-        </Earth>
-      </Canvas>
-      {/* .swiper { position: absolute; top: 0; bottom: 0; left: var(--compare-position) } */}
-      <div ref={handleRef} className="swiper" />
-    </div>
+    <EarthProvider>
+      <CompareProvider>
+        <div style={{ position: 'relative', height: '100vh' }}>
+          <Canvas>
+            <Earth>
+              <CompareBefore>{/* streets: imagery sources */}</CompareBefore>
+              <CompareAfter>{/* satellite: imagery sources */}</CompareAfter>
+            </Earth>
+          </Canvas>
+          {/* .swiper { position: absolute; top: 0; bottom: 0; left: var(--compare-position) } */}
+          <CompareHandle className="swiper" />
+        </div>
+      </CompareProvider>
+    </EarthProvider>
   )
 }
 ```

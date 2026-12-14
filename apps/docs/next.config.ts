@@ -5,6 +5,11 @@ import { fileURLToPath } from 'node:url'
 // GitHub Pages serves a project site under /<repository>/, and the workflow says which. Locally it is the root.
 const basePath = (process.env.BASE_PATH ?? '/').replace(/\/$/, '')
 
+/** The part of webpack's configuration the docs change: how modules resolve. */
+interface WebpackResolveConfiguration {
+  resolve: { alias: Record<string, string | false | string[]>; extensionAlias?: Record<string, string[]> }
+}
+
 /** A package's source, so the live examples always run the code in the tree, not a build. */
 const library = (path: string) => fileURLToPath(new URL(`../../packages/${path}`, import.meta.url))
 
@@ -24,6 +29,14 @@ const PLUGINS = [
   { name: 'controls', react: 'ts' },
 ]
 
+/** Subpath entry points of the plugin packages, by folder under packages/. */
+const PLUGIN_SUBPATHS: Record<string, Record<string, string>> = {
+  water: { physics: 'physics.ts', nodes: 'nodes.ts' },
+  draw: { geometry: 'geometry/index.ts' },
+  boats: { hull: 'hull/index.ts' },
+  scatter: { placement: 'placement/index.ts' },
+}
+
 const config: NextConfig = {
   output: 'export',
   basePath,
@@ -38,14 +51,26 @@ const config: NextConfig = {
   },
   // webpack, not Turbopack: the libraries' source imports './Earth.js' for './Earth.ts', which only webpack's
   // extensionAlias maps (Turbopack has no equivalent yet)
-  webpack: webpackConfig => {
+  webpack: (webpackConfig: WebpackResolveConfiguration) => {
     webpackConfig.resolve.extensionAlias = { '.js': ['.ts', '.tsx', '.js'] }
     webpackConfig.resolve.alias = {
       ...webpackConfig.resolve.alias,
       '@earthkit/globe/react$': library('react-three-earth/src/react/index.tsx'),
       '@earthkit/globe$': library('react-three-earth/src/index.ts'),
+      '@earthkit/globe/nodes$': library('react-three-earth/src/nodes.ts'),
+      '@earthkit/globe/rendering$': library('react-three-earth/src/rendering.ts'),
+      '@earthkit/globe/plugin$': library('react-three-earth/src/plugin.ts'),
+      '@earthkit/globe/atmosphere$': library('react-three-earth/src/atmosphere/index.ts'),
+      '@earthkit/globe/tiles$': library('react-three-earth/src/tiles/index.ts'),
+      '@earthkit/globe/vector$': library('react-three-earth/src/vector/index.ts'),
+      '@earthkit/globe/geodesy$': library('react-three-earth/src/geodesy.ts'),
       '@earthkit/weather/effects/react$': library('weather/src/effects/react.tsx'),
       '@earthkit/weather/effects$': library('weather/src/effects/index.ts'),
+      ...Object.fromEntries(
+        Object.entries(PLUGIN_SUBPATHS).flatMap(([name, subpaths]) =>
+          Object.entries(subpaths).map(([subpath, file]) => [`@earthkit/${name}/${subpath}$`, library(`${name}/src/${file}`)]),
+        ),
+      ),
       ...Object.fromEntries(
         PLUGINS.flatMap(({ name, react }) => [
           [`@earthkit/${name}/react$`, library(`${name}/src/react/index.${react}`)],
@@ -53,6 +78,7 @@ const config: NextConfig = {
         ]),
       ),
     }
+
     return webpackConfig
   },
 }

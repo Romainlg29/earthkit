@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { QuantizedMeshSource } from '../src/core/sources.js'
 import { Terrain, TERRAIN_LAYER } from '../src/core/Terrain.js'
 
-describe('Terrain.renderTiles', () => {
+describe('Terrain.renderTiles, drawing tiles alone', () => {
   it('draws the tiles alone with the material given, without walking or changing the app scene, then puts the renderer back', () => {
     const terrain = new Terrain({ sources: [new QuantizedMeshSource({ url: 'https://t.test/' })] })
     const camera = new OrthographicCamera()
@@ -33,15 +33,16 @@ describe('Terrain.renderTiles', () => {
     const scene = new Scene()
     const earth = new Group()
     const marker = new Mesh()
+
     // Not in a scene yet: nothing drawn.
-    expect(terrain.renderTiles(renderer as unknown as WebGPURenderer, camera, target, material, new Color(1, 0, 0), 0)).toBe(false)
+    expect(terrain.renderTiles(renderer as unknown as WebGPURenderer, camera, target, { material, clearColor: new Color(1, 0, 0), clearAlpha: 0 })).toBe(false)
     scene.background = new Color('white')
     earth.position.set(1, 2, 3)
     earth.add(terrain.object)
     scene.add(earth)
     marker.name = 'marker'
     scene.add(marker)
-    expect(terrain.renderTiles(renderer as unknown as WebGPURenderer, camera, target, material, new Color(1, 0, 0), 0)).toBe(true)
+    expect(terrain.renderTiles(renderer as unknown as WebGPURenderer, camera, target, { material, clearColor: new Color(1, 0, 0), clearAlpha: 0 })).toBe(true)
     expect(renderer.render).toHaveBeenCalledTimes(1)
     expect(renderer.setRenderTarget).toHaveBeenNthCalledWith(1, target)
     expect(renderer.setRenderTarget).toHaveBeenLastCalledWith(null)
@@ -56,13 +57,16 @@ describe('Terrain.renderTiles', () => {
     expect(camera.layers.mask).toBe(1)
     // Hidden with its earth, the terrain draws nothing (the target is still cleared).
     earth.visible = false
-    expect(terrain.renderTiles(renderer as unknown as WebGPURenderer, camera, target, material, new Color(1, 0, 0), 0)).toBe(true)
+    expect(terrain.renderTiles(renderer as unknown as WebGPURenderer, camera, target, { material, clearColor: new Color(1, 0, 0), clearAlpha: 0 })).toBe(true)
     expect(renderer.clear).toHaveBeenCalledTimes(2)
   })
+})
 
+describe('Terrain.renderTiles, the terrain layer', () => {
   it('puts every tile mesh on the terrain layer as it loads', () => {
     const terrain = new Terrain({ sources: [new QuantizedMeshSource({ url: 'https://t.test/' })] })
     const tile = new Mesh()
+
     ;(terrain.tiles as unknown as { dispatchEvent(event: object): void }).dispatchEvent({ type: 'load-model', scene: tile, tile: {} })
     expect(tile.layers.isEnabled(TERRAIN_LAYER)).toBe(true)
     expect(tile.layers.isEnabled(0)).toBe(true)

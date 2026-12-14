@@ -1,0 +1,16 @@
+{
+  "jsPlugins": [{ "name": "earthkit", "specifier": "../index.js" }],
+  "categories": { "correctness": "off" },
+  "rules": {
+    "earthkit/comment-length": "error",
+    "earthkit/no-abbreviations": "error",
+    "earthkit/no-allocation-in-hot-code": "error",
+    "earthkit/no-dotted-compound-parts": "error",
+    "earthkit/no-filler-comments": "error",
+    "earthkit/no-glsl": "error",
+    "earthkit/no-hardcoded-urls": "error",
+    "earthkit/no-new-in-render": "error",
+    "earthkit/no-object-dictionaries": "error",
+    "earthkit/no-private-fields": "error"
+  }
+}

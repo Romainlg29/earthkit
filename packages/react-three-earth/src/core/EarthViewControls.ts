@@ -21,14 +21,24 @@ export interface EarthViewControlsOptions<Globe extends CameraController = Globe
 }
 
 /**
- * Hands the camera between a controller on the globe and one on the flat map, following `earth.view`: input goes to
- * the controller of the view shown, and is ignored while the view morphs. User input stops a running camera animation.
- * Two-finger touch, the keyboard, box zoom and cooperative gestures work the same over any controller. This is what
- * `<EarthControls>` uses; vanilla apps call `update` once per frame, before `earth.update`.
+ * Hands the camera between a controller on the globe and one on the flat map, following `earth.view`: input goes to the
+ * controller of the view shown, is ignored while the view morphs, and stops a running camera animation. Two-finger touch,
+ * the keyboard, box zoom and cooperative gestures work over any controller. `<EarthControls>` uses it; vanilla apps call
+ * `update` once per frame, before `earth.update`. The controllers default to `GlobeController` and `FlatMapController`;
+ * `dispose` disposes both, so give each controller to one `EarthViewControls`, which also sets their `onStart`.
  *
- * The controllers are `GlobeController` and `FlatMapController` unless the options give others (any `CameraController`).
- * `dispose` disposes both, the app's own included, so give each controller to one `EarthViewControls`. Their `onStart`
- * belongs to `EarthViewControls`, which sets it.
+ * @example
+ * ```ts
+ * import { EarthViewControls, type Earth } from '@earthkit/globe'
+ *
+ * declare const earth: Earth
+ * declare const canvas: HTMLCanvasElement
+ *
+ * const controls = new EarthViewControls(earth)
+ * controls.attach(canvas)
+ * // Once per frame, before `earth.update`
+ * controls.update(1 / 60)
+ * ```
  */
 export class EarthViewControls<Globe extends CameraController = GlobeController, FlatMap extends CameraController = FlatMapController> {
   /** Moves the camera on the globe. */
@@ -52,7 +62,10 @@ export class EarthViewControls<Globe extends CameraController = GlobeController,
   /** The element's accessibility attributes before `attach`, put back by `detach`. */
   protected savedAttributes = new Map<string, string | null>()
 
-  constructor(protected readonly earth: Earth, options: EarthViewControlsOptions<Globe, FlatMap> = {}) {
+  constructor(
+    protected readonly earth: Earth,
+    options: EarthViewControlsOptions<Globe, FlatMap> = {},
+  ) {
     this.globe = options.globe ?? (new GlobeController(earth) as CameraController as Globe)
     this.flatMap = options.flatMap ?? (new FlatMapController(earth) as CameraController as FlatMap)
     this.keyboard = new KeyboardControls(earth)
@@ -60,6 +73,7 @@ export class EarthViewControls<Globe extends CameraController = GlobeController,
     // User input takes over from a running camera animation (`earth.camera.flyTo` and the rest) and an orbit; a
     // follow keeps going until a drag pans the map (`handlePointerMove`).
     const stopAnimation = () => earth.camera.handleUserInput()
+
     this.globe.onStart = stopAnimation
     this.flatMap.onStart = stopAnimation
     this.touchGestures.onStart = () => {
@@ -69,6 +83,7 @@ export class EarthViewControls<Globe extends CameraController = GlobeController,
       earth.interactions.cancelTouch()
     }
     // A key press replaces the fling of the last drag (the press starts its own animation).
+    this.keyboard.onEnabledChange = this.boxZoom.onEnabledChange = this.cooperativeGestures.onEnabledChange = this.syncStore
     this.keyboard.onStart = () => {
       this.globe.stopMotion?.()
       this.flatMap.stopMotion?.()
@@ -87,6 +102,7 @@ export class EarthViewControls<Globe extends CameraController = GlobeController,
    */
   attach(domElement: HTMLElement): void {
     if (this.domElement !== null) this.detach()
+
     this.domElement = domElement
     this.describe(domElement)
     domElement.addEventListener('pointerdown', this.handlePointerDown, { capture: true })
@@ -102,6 +118,7 @@ export class EarthViewControls<Globe extends CameraController = GlobeController,
     // gestures come last, to set `touch-action` over the controllers' 'none'.
     this.boxZoom.attach(domElement)
     this.cooperativeGestures.attach(domElement)
+    this.syncStore()
   }
 
   detach(): void {
@@ -110,6 +127,7 @@ export class EarthViewControls<Globe extends CameraController = GlobeController,
       window.removeEventListener('pointermove', this.handlePointerMove)
       window.removeEventListener('pointerup', this.handlePointerUp)
     }
+
     this.pressPosition = null
     this.touchGestures.detach()
     // In the reverse order of `attach`, so the element's own `touch-action` is the one put back last.
@@ -119,12 +137,16 @@ export class EarthViewControls<Globe extends CameraController = GlobeController,
     this.boxZoom.detach()
     this.cooperativeGestures.detach()
     const domElement = this.domElement
+
     this.domElement = null
+    this.syncStore()
     if (domElement === null) return
+
     for (const [name, value] of this.savedAttributes) {
       if (value === null) domElement.removeAttribute(name)
       else domElement.setAttribute(name, value)
     }
+
     this.savedAttributes.clear()
   }
 
@@ -135,9 +157,13 @@ export class EarthViewControls<Globe extends CameraController = GlobeController,
   /** A mouse or one-finger drag that pans the map ends a follow; a tap, a double tap, a zoom or a turn does not. */
   protected readonly handlePointerMove = (event: { clientX: number; clientY: number }): void => {
     const press = this.pressPosition
+
     if (press === null || this.earth.camera.trackingMode !== 'follow') return
+
     if (this.globe.panning !== true && this.flatMap.panning !== true) return
+
     if (Math.hypot(event.clientX - press.xPixels, event.clientY - press.yPixels) <= DRAG_TOLERANCE_PIXELS) return
+
     this.pressPosition = null
     this.earth.camera.handleUserInput('pan')
   }
@@ -160,18 +186,47 @@ export class EarthViewControls<Globe extends CameraController = GlobeController,
     this.domElement?.setAttribute('aria-label', value)
   }
 
+  /**
+   * Mirrors the features into `earth.controlsStore` while attached, and clears them on `detach` (only when this
+   * instance is the one shown, so a new controls attached first is not wiped by the old one's detach).
+   */
+  protected readonly syncStore = (): void => {
+    const { controlsStore } = this.earth
+    const attached = this.domElement !== null
+
+    if (!attached && controlsStore.getState().instance !== this) return
+
+    controlsStore.setState(
+      attached
+        ? {
+            instance: this,
+            keyboard: this.keyboard.enabled,
+            boxZoom: this.boxZoom.enabled,
+            doubleClickZoom: this.doubleClickZoomEnabled,
+            cooperativeGestures: this.cooperativeGestures.enabled,
+          }
+        : { instance: null, keyboard: false, boxZoom: false, doubleClickZoom: false, cooperativeGestures: false },
+    )
+  }
+
   /** Sets the map's accessibility attributes, keeping the element's own values to put back on `detach`. */
   protected describe(domElement: HTMLElement): void {
     const attributes: Record<string, string> = { tabindex: '0', role: 'region', 'aria-label': this.mapLabel }
+
     for (const [name, value] of Object.entries(attributes)) {
       // An app's own `tabindex` (for example -1, to keep the map out of the tab order) wins
       if (name === 'tabindex' && domElement.hasAttribute('tabindex')) continue
+
       this.savedAttributes.set(name, domElement.getAttribute(name))
       domElement.setAttribute(name, value)
     }
   }
 
   /** Smooths the camera's motion after the pointer lets go, on both controllers (their `damping`). */
+  get enableDamping(): boolean {
+    return this.globe.damping === true
+  }
+
   set enableDamping(value: boolean) {
     this.globe.damping = value
     this.flatMap.damping = value
@@ -183,7 +238,9 @@ export class EarthViewControls<Globe extends CameraController = GlobeController,
    */
   set doubleClickZoom(value: boolean) {
     this.doubleClickZoomEnabled = value
+    this.syncStore()
     const allowed = value && this.earth.interactions.doubleClickZoomAllowed
+
     this.globe.doubleClickZoom = allowed
     this.flatMap.doubleClickZoom = allowed
   }
@@ -197,32 +254,47 @@ export class EarthViewControls<Globe extends CameraController = GlobeController,
     const view = earth.view
     const onGlobe = view.mode === '3d' && !view.transitioning
     const onFlatMap = view.mode === '2d' && !view.transitioning
+
     globe.enabled = onGlobe
     flatMap.enabled = onFlatMap
     const doubleClickZoom = this.doubleClickZoomEnabled && earth.interactions.doubleClickZoomAllowed
+
     globe.doubleClickZoom = doubleClickZoom
     flatMap.doubleClickZoom = doubleClickZoom
+    this.updateGestureLimits(onGlobe, onFlatMap)
+    // Taken every frame, so finger travel during a view transition is dropped rather than applied after it.
+    const gesture = this.touchGestures.takeFrame()
+
+    if (onGlobe || onFlatMap) {
+      const controller = onGlobe ? globe : flatMap
+
+      if (gesture !== null) controller.applyTwoFingerGesture?.(gesture)
+
+      controller.update(deltaSeconds)
+
+      return
+    }
+
+    // Mid-morph, keep the whole map and globe between the clipping planes.
+    const camera = this.camera as (Camera & { near: number; far: number }) | null
+
+    if (camera !== null && 'near' in camera) fitClippingPlanes(camera, camera.position.distanceTo(view.anchorPosition))
+  }
+
+  /** Two-finger tilt and gestures for the controller shown, and the keyboard's tilt within the camera's limits. */
+  protected updateGestureLimits(onGlobe: boolean, onFlatMap: boolean): void {
+    const { earth, globe, flatMap } = this
+
     this.touchGestures.tiltEnabled = onGlobe || (flatMap.maximumTiltRadians ?? 0) > 0
     // A controller without two-finger gestures gets every touch as it is, its own pinch included.
-    const shown = view.mode === '3d' ? globe : flatMap
+    const shown = earth.view.mode === '3d' ? globe : flatMap
+
     this.touchGestures.enabled = shown.applyTwoFingerGesture !== undefined
     // The camera's tilt limit, when tighter, stops a key press or a two-finger tilt there too.
     const { minimumTiltDegrees = 0, maximumTiltDegrees = 90 } = earth.camera.getLimits()
     const ownTiltRadians = (onFlatMap ? flatMap.maximumTiltRadians : globe.maximumTiltRadians) ?? Math.PI / 2
+
     this.keyboard.maximumTiltDegrees = Math.max(minimumTiltDegrees, Math.min(maximumTiltDegrees, MathUtils.radToDeg(ownTiltRadians)))
-    // Taken every frame, so finger travel during a view transition is dropped rather than applied after it.
-    const gesture = this.touchGestures.takeFrame()
-    if (onGlobe) {
-      if (gesture !== null) globe.applyTwoFingerGesture?.(gesture)
-      globe.update(deltaSeconds)
-    } else if (onFlatMap) {
-      if (gesture !== null) flatMap.applyTwoFingerGesture?.(gesture)
-      flatMap.update(deltaSeconds)
-    } else {
-      // Mid-morph, keep the whole map and globe between the clipping planes.
-      const camera = this.camera as (Camera & { near: number; far: number }) | null
-      if (camera !== null && 'near' in camera) fitClippingPlanes(camera, camera.position.distanceTo(view.anchorPosition))
-    }
   }
 
   dispose(): void {

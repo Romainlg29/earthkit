@@ -1,0 +1,484 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["eslint", "typescript", "unicorn", "oxc", "import", "react", "jsdoc", "jsx-a11y", "promise", "vitest"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error",
+    "perf": "error",
+    "pedantic": "error"
+  },
+  "jsPlugins": [
+    { "name": "earthkit", "specifier": "./tools/oxlint-earthkit/index.js" },
+    { "name": "jsdoc-js", "specifier": "eslint-plugin-jsdoc" },
+    { "name": "sonarjs", "specifier": "eslint-plugin-sonarjs" },
+    { "name": "stylistic", "specifier": "@stylistic/eslint-plugin" }
+  ],
+  "options": {
+    "typeAware": true,
+    "denyWarnings": true,
+    "reportUnusedDisableDirectives": "error"
+  },
+  "env": {
+    "browser": true,
+    "es2024": true,
+    "node": true
+  },
+  "ignorePatterns": [
+    "**/dist/**",
+    "**/node_modules/**",
+    "**/.next/**",
+    "**/out/**",
+    "**/test-results/**",
+    "**/public/**",
+    "apps/docs/.source/**",
+    "apps/docs/content/**",
+    "tools/oxlint-earthkit/test/fixtures/**"
+  ],
+  "rules": {
+    // Blank lines between statements and class members: oxfmt keeps the ones that are there but never adds one.
+    // `block-like` is left out: oxlint's JS plugin API cannot resolve it yet, so the block statements are listed.
+    "stylistic/padding-line-between-statements": [
+      "error",
+      { "blankLine": "always", "prev": "*", "next": ["return", "throw", "function", "class"] },
+      {
+        "blankLine": "always",
+        "prev": ["function", "class", "if", "for", "while", "do", "switch", "try", "block", "multiline-const", "multiline-let"],
+        "next": "*"
+      },
+      { "blankLine": "always", "prev": ["const", "let", "var"], "next": "*" },
+      { "blankLine": "any", "prev": ["const", "let", "var"], "next": ["const", "let", "var"] },
+      { "blankLine": "always", "prev": "import", "next": "*" },
+      { "blankLine": "any", "prev": "import", "next": "import" },
+      { "blankLine": "always", "prev": "directive", "next": "*" }
+    ],
+    "stylistic/lines-between-class-members": ["error", "always", { "exceptAfterSingleLine": true }],
+    // The earthkit plugin (tools/oxlint-earthkit): the repository rules listed in AGENTS.md, under Lint.
+    "earthkit/comment-length": "error",
+    "earthkit/no-abbreviations": "error",
+    "earthkit/no-allocation-in-hot-code": "error",
+    "earthkit/no-dotted-compound-parts": "error",
+    "earthkit/no-filler-comments": "error",
+    "earthkit/no-glsl": "error",
+    "earthkit/no-hardcoded-urls": "error",
+    "earthkit/no-new-in-render": "error",
+    "earthkit/no-object-dictionaries": "error",
+    "earthkit/no-private-fields": "error",
+    // Pedantic stays on in full except for these, each off for a reason.
+    // prefer-readonly-parameter-types: the maths types are mutable on purpose, three's own API takes them mutable.
+    "typescript/prefer-readonly-parameter-types": "off",
+    // jsdoc require-param, require-returns and the type tags: TypeScript already states the types, and a description that
+    // restates the name is filler. check-param-names below keeps the names that are written honest.
+    "jsdoc/require-param": "off",
+    "jsdoc/require-returns": "off",
+    "jsdoc/require-param-type": "off",
+    "jsdoc/require-returns-type": "off",
+    // `@hot` marks a per-frame function for earthkit/no-allocation-in-hot-code.
+    "jsdoc/check-tag-names": ["error", { "definedTags": ["hot"] }],
+    // A short trailing comment is the clearest place for a unit or a reason.
+    "no-inline-comments": "off",
+    // The u flag changes what an escape means and has no bug behind it here.
+    "require-unicode-regexp": "off",
+    // Arrow shorthand that returns a void call (`() => callback()`) is how callbacks are written here.
+    "typescript/no-confusing-void-expression": "off",
+    "typescript/strict-void-return": "off",
+    // `if (!found) {...} else {...}` often reads best with the short branch first.
+    "no-negated-condition": "off",
+    "unicorn/no-negated-condition": "off",
+    // File size is limited by max-lines; the import count and the class count of a file add no bug to catch.
+    "import/max-dependencies": "off",
+    "max-classes-per-file": "off",
+    // Table-driven tests branch on their cases.
+    "vitest/no-conditional-in-test": "off",
+    // A validator throws one error class for a bad type and a bad range alike, and TypeError would misname state and range errors.
+    "unicorn/prefer-type-error": "off",
+    // `| 0` is the int32 idiom of the hot paths (optimize-javascript skill), and Math.trunc differs past 2^31.
+    "unicorn/prefer-math-trunc": "off",
+    // charCodeAt reads UTF-16 units, which is what the glyph, cluster and hash code wants.
+    "unicorn/prefer-code-point": "off",
+    // parseFloat accepts a trailing unit ("12px") or text from a service, where Number gives NaN.
+    "unicorn/prefer-number-coercion": "off",
+    // A data attribute is greppable by its full name; dataset camel-cases it.
+    "unicorn/prefer-dom-node-dataset": "off",
+    // A const and a type of the same name is the TypeScript idiom for an enum-like object.
+    "no-redeclare": "off",
+    "typescript/strict-boolean-expressions": ["error", { "allowNullableObject": true }],
+    "id-length": ["error", { "min": 2, "exceptions": ["i", "j", "k", "x", "y", "z"] }],
+    "curly": ["error", "multi-line"],
+    "max-lines-per-function": ["error", { "max": 60, "skipBlankLines": true, "skipComments": true }],
+    "complexity": ["error", 15],
+    "max-depth": ["error", 4],
+    "max-params": ["error", 4],
+    "eqeqeq": ["error", "always", { "null": "ignore" }],
+    "sonarjs/cognitive-complexity": ["error", 15],
+    "sonarjs/no-identical-functions": "error",
+    "sonarjs/no-duplicated-branches": "error",
+    "sonarjs/no-commented-code": "error",
+    "jsdoc-js/check-param-names": ["error", { "disableMissingParamChecks": true }],
+    "no-warning-comments": ["error", { "terms": ["todo", "fixme", "xxx"], "location": "anywhere" }],
+    // Rules that are off because they have hundreds of manual violations, or a fix that changes behaviour (counts when
+    // this file was written). Each turns on in the PR that clears it: no-non-null-assertion 3995, no-unsafe-type-assertion
+    // 1975, no-unnecessary-type-assertion 825 (its autofix disagrees with tsc), no-await-in-loop 100,
+    // consistent-function-scoping 224, require-mock-type-parameters 214, unbound-method 128, no-shadow 106,
+    // no-underscore-dangle 86, no-unsafe-class-instance-assignment 64, no-array-sort and no-array-reverse 65,
+    // react/immutability 48, consistent-return 30, no-useless-spread 25 and the React Compiler rules (about 100).
+    // react-in-jsx-scope is off for good: the automatic JSX runtime needs no React in scope.
+    "typescript/no-explicit-any": "error",
+    "typescript/consistent-type-imports": ["error", { "disallowTypeAnnotations": false }],
+    "typescript/no-non-null-assertion": "off",
+    "typescript/no-require-imports": "error",
+    "import/no-default-export": "error",
+    "import/no-cycle": "error",
+    "import/no-commonjs": "error",
+    "unicorn/prefer-module": "error",
+    "react/rules-of-hooks": "error",
+    "react/exhaustive-deps": "error",
+    "react/jsx-key": "error",
+    "logical-assignment-operators": "error",
+    "typescript/prefer-optional-chain": "error",
+    "prefer-object-has-own": "error",
+    "unicorn/prefer-at": "error",
+    "unicorn/prefer-string-replace-all": "error",
+    "unicorn/prefer-structured-clone": "error",
+    "no-var": "error",
+    "func-style": ["error", "expression"],
+    "prefer-arrow-callback": "error",
+    "prefer-const": ["error", { "destructuring": "all" }],
+    "object-shorthand": "error",
+    "prefer-template": "error",
+    "prefer-exponentiation-operator": "error",
+    "oxc/no-accumulating-spread": "error",
+    "unicorn/prefer-set-has": "error",
+    "no-await-in-loop": "off",
+    "max-lines": [
+      "error",
+      {
+        "max": 400,
+        "skipBlankLines": true,
+        "skipComments": true
+      }
+    ],
+    "typescript/no-unsafe-type-assertion": "off",
+    "eslint/no-unused-vars": ["error", { "ignoreRestSiblings": true, "varsIgnorePattern": "^_", "argsIgnorePattern": "^_" }],
+    "unicorn/no-useless-spread": "off",
+    "jsdoc/require-yields": "off",
+    "vitest/expect-expect": ["error", { "assertFunctionNames": ["expect", "expect*"] }],
+    "oxc/no-map-spread": "off",
+    "typescript/prefer-nullish-coalescing": "off",
+    "typescript/consistent-return": "off",
+    "promise/always-return": "off",
+    "react/exhaustive-effect-dependencies": "off",
+    "react/hooks": "off",
+    "react/memo-dependencies": "off",
+    "react/set-state-in-effect": "off",
+    "react/refs": "off",
+    "react/use-memo": "off",
+    "unicorn/prefer-add-event-listener": "off",
+    "vitest/no-conditional-expect": "off",
+    "typescript/no-unnecessary-type-conversion": "off",
+    "unicorn/no-new-array": "off",
+    "unicorn/require-post-message-target-origin": "off",
+    "typescript/no-base-to-string": "off",
+    "typescript/no-unsafe-enum-assignment": "off",
+    "typescript/restrict-template-expressions": "off",
+    "jsx-a11y/prefer-tag-over-role": "off",
+    "typescript/no-unnecessary-type-parameters": "off",
+    "typescript/require-array-sort-compare": "off",
+    "import/no-unassigned-import": "off",
+    "vitest/valid-expect": "off",
+    "typescript/no-misused-spread": "off",
+    "import/default": "off",
+    "vitest/require-to-throw-message": "off",
+    "typescript/no-meaningless-void-operator": "off",
+    "typescript/no-unnecessary-type-assertion": "off",
+    "react/react-in-jsx-scope": "off",
+    "unicorn/consistent-function-scoping": "off",
+    "vitest/require-mock-type-parameters": "off",
+    "typescript/unbound-method": "off",
+    "no-shadow": "off",
+    "no-underscore-dangle": "off",
+    "typescript/no-unsafe-class-instance-assignment": "off",
+    "react/immutability": "off",
+    "unicorn/no-array-sort": "off",
+    "unicorn/no-array-reverse": "off"
+  },
+  "overrides": [
+    {
+      // Plain JavaScript (the browser checks, scripts, a worker) has no types to read: playwright's page is `any` there.
+      "files": ["**/*.{js,mjs,cjs}"],
+      "rules": {
+        "typescript/no-unsafe-member-access": "off",
+        "typescript/no-unsafe-call": "off",
+        "typescript/no-unsafe-assignment": "off",
+        "typescript/no-unsafe-return": "off",
+        "typescript/no-unsafe-argument": "off",
+        "typescript/strict-boolean-expressions": "off"
+      }
+    },
+    {
+      // Every export of the globe's root, /react and /plugin entry points has a description and an @example (PR 14).
+      // jsPlugins is alpha in oxlint, so eslint-plugin-jsdoc is pinned exactly.
+      "files": [
+        "packages/react-three-earth/src/react/{atmosphereContext,context,hooks,styleLayerEvents,useAnchorDrag,useInstance,useStableCallback,useStableValue,useStore}.ts",
+        "packages/react-three-earth/src/react/{Anchor,AnchorHtml,Atmosphere,AtmosphereParts,AttributionControl,Earth,EarthControls,EarthControlsParts,EarthProvider,GeoJsonSource,Imagery,NavigationParts,PerformanceStats,QuantizedMeshSource,RenderPipeline,Terrain,controls,createPluginStore,sources}.tsx",
+        "packages/react-three-earth/src/core/{Anchor,AnchorHtml,Atmosphere,BoxZoom,CameraController,CooperativeGestures,Earth,EarthCamera,EarthViewControls,FlatMapController,GlobeController,Imagery,KeyboardControls,LayerEvents,PerformanceMonitor,PointerCameraController,PointerInteractions,ScreenOverlay,Terrain,TouchGestures,anchorLayout,attribution,camera,cameraAnimation,cameraLimits,cameraTracking,containerPosition,events,featureQuery,geographicBounds,geographicTuple,screenClip,sources,store,viewHash}.ts",
+        "packages/react-three-earth/src/controls/{AttributionControl,Controls,FullscreenControl,GeolocateControl,NavigationControl,ScaleControl,ViewControl,locale,navigation,scale}.ts",
+        "packages/react-three-earth/src/plugins/{PluginManager,drapedLayers,plugin,pluginWorker,renderPasses,skyLayers,styleLayerTypes,sunShadows,symbolEffects,terrainShadings}.ts",
+        "packages/react-three-earth/src/view/ViewMorph.ts"
+      ],
+
+      "jsPlugins": [{ "name": "jsdoc-js", "specifier": "eslint-plugin-jsdoc" }],
+      "rules": {
+        "jsdoc-js/require-jsdoc": [
+          "error",
+          {
+            "publicOnly": true,
+            "require": { "FunctionDeclaration": true, "ClassDeclaration": true, "ArrowFunctionExpression": true, "FunctionExpression": true },
+            "contexts": [
+              "ExportNamedDeclaration > VariableDeclaration",
+              "ExportNamedDeclaration > TSInterfaceDeclaration",
+              "ExportNamedDeclaration > TSTypeAliasDeclaration"
+            ]
+          }
+        ],
+        "jsdoc-js/require-example": [
+          "error",
+          {
+            "exemptedBy": ["internal"],
+            "contexts": [
+              "ExportNamedDeclaration > FunctionDeclaration",
+              "ExportNamedDeclaration > ClassDeclaration",
+              "ExportNamedDeclaration > VariableDeclaration[declarations.0.init.type=/^(ArrowFunctionExpression|FunctionExpression)$/]"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/*/src/react/**/*.tsx"],
+      "plugins": ["react-perf"],
+      "rules": {
+        "react-perf/jsx-no-new-object-as-prop": "error",
+        "react-perf/jsx-no-new-array-as-prop": "error",
+        "react-perf/jsx-no-new-function-as-prop": "error",
+        "react-perf/jsx-no-jsx-as-prop": "error"
+      }
+    },
+    {
+      "files": ["**/*.tsx"],
+      "rules": {
+        "max-lines": [
+          "error",
+          {
+            "max": 200,
+            "skipBlankLines": true,
+            "skipComments": true
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "**/*.config.ts",
+        "**/*.config.mjs",
+        "**/*.config.js",
+        "tools/oxlint-earthkit/index.js",
+        "apps/docs/app/**/{page,layout,not-found,loading,error,route,sitemap,robots}.{ts,tsx}",
+        "apps/docs/**/*.config.{ts,mjs}"
+      ],
+      "rules": {
+        "import/no-default-export": "off"
+      }
+    },
+    {
+      "files": ["packages/!(react-three-earth)/**/*.{ts,tsx}", "apps/**/*.{ts,tsx}"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["**/react-three-earth/src/**", "**/react-three-earth/src"],
+                "message": "Import @earthkit/globe through its public subpaths, never its src/ files."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      // The docs load each live example and the landing globe with next/dynamic, which takes a default export
+      "files": ["apps/docs/examples/**", "apps/docs/components/landing/hero-globe.tsx"],
+      "rules": { "import/no-default-export": "off" }
+    },
+    {
+      // The React wrappers' dependency lists are keyed on a value (a JSON key), not on the settings object. The
+      // component redesign rewrites these files; each deletes its line from this list as it does.
+      "files": [
+        "apps/playground/src/examples/ExampleShell.tsx",
+        "packages/boats/src/react/index.tsx",
+        "packages/clouds/src/react/index.tsx",
+        "packages/postprocessing/src/react/index.tsx",
+        "packages/react-three-earth/src/react/Earth.tsx",
+        "packages/react-three-earth/src/react/sources.tsx",
+        "packages/terrain-style/src/react/index.ts",
+        "packages/water/src/react/index.tsx",
+        "packages/weather/src/react/index.ts"
+      ],
+      "rules": { "react/exhaustive-deps": "off" }
+    },
+    {
+      // The attribution list has no stable id to key on yet
+      "files": ["packages/react-three-earth/src/react/AttributionControl.tsx"],
+      "rules": { "react/no-array-index-key": "off" }
+    },
+    {
+      // Every export of these packages carries JSDoc, and every exported function, class and component an @example (class members need neither) (the documentation PRs add the rest of the packages)
+      "files": [
+        "packages/water/src/**",
+        "packages/boats/src/**",
+        "packages/clouds/src/**",
+        "packages/scatter/src/**",
+        "packages/weather/src/**",
+        "packages/terrain-style/src/**",
+        "packages/postprocessing/src/**",
+        "packages/baked-atmosphere/src/**",
+        "packages/draw/src/**",
+        "packages/measure/src/**",
+        "packages/geocoder/src/**",
+        "packages/compare/src/**",
+        "packages/controls/src/**"
+      ],
+      "jsPlugins": [{ "name": "jsdoc-js", "specifier": "eslint-plugin-jsdoc" }],
+      "rules": {
+        "jsdoc-js/require-jsdoc": [
+          "error",
+          {
+            "publicOnly": { "esm": true },
+            "require": { "FunctionDeclaration": true, "ClassDeclaration": true, "ArrowFunctionExpression": true, "FunctionExpression": true },
+            "contexts": ["TSInterfaceDeclaration", "TSTypeAliasDeclaration", "TSEnumDeclaration", "ExportNamedDeclaration > VariableDeclaration"]
+          }
+        ],
+        "jsdoc-js/require-example": [
+          "error",
+          {
+            "contexts": [
+              "ExportNamedDeclaration > FunctionDeclaration",
+              "ExportNamedDeclaration > ClassDeclaration",
+              "ExportNamedDeclaration > VariableDeclaration > VariableDeclarator > ArrowFunctionExpression"
+            ],
+            "exemptedBy": ["internal", "inheritdoc"],
+            "checkConstructors": false,
+            "exemptNoArguments": false
+          }
+        ]
+      }
+    },
+    // Every export of these files has JSDoc, and every function, class and component an @example (`pnpm check:examples`
+    // typechecks them). An export outside the package's entry points says `@internal` instead of an example.
+    // Each documentation PR adds its package's files here: the files an entry point exports from, as the reference lists.
+    {
+      "files": [
+        "packages/react-three-earth/src/atmosphere/AerialPerspectiveNode.ts",
+        "packages/react-three-earth/src/atmosphere/AerialPerspectiveVolume.ts",
+        "packages/react-three-earth/src/atmosphere/AtmosphereContext.ts",
+        "packages/react-three-earth/src/atmosphere/AtmosphereIlluminance.ts",
+        "packages/react-three-earth/src/atmosphere/AtmosphereLight.ts",
+        "packages/react-three-earth/src/atmosphere/AtmosphereModel.ts",
+        "packages/react-three-earth/src/atmosphere/AtmosphereParameters.ts",
+        "packages/react-three-earth/src/atmosphere/AtmosphereTextureCache.ts",
+        "packages/react-three-earth/src/atmosphere/AtmosphereTextureFile.ts",
+        "packages/react-three-earth/src/atmosphere/AtmosphereTextures.ts",
+        "packages/react-three-earth/src/atmosphere/GenerationPacer.ts",
+        "packages/react-three-earth/src/atmosphere/HeightFog.ts",
+        "packages/react-three-earth/src/atmosphere/NightSky.ts",
+        "packages/react-three-earth/src/atmosphere/SkyLayerMap.ts",
+        "packages/react-three-earth/src/atmosphere/StandInSky.ts",
+        "packages/react-three-earth/src/atmosphere/SunShadowMap.ts",
+        "packages/react-three-earth/src/atmosphere/air.ts",
+        "packages/react-three-earth/src/atmosphere/ephemeris.ts",
+        "packages/react-three-earth/src/atmosphere/refraction.ts",
+        "packages/react-three-earth/src/atmosphere/skyRadiance.ts",
+        "packages/react-three-earth/src/atmosphere/standInSkyTables.ts",
+        "packages/react-three-earth/src/atmosphere/standardAtmosphere.ts",
+        "packages/react-three-earth/src/core/EarthRenderPipeline.ts",
+        "packages/react-three-earth/src/core/TranslucentPass.ts",
+        "packages/react-three-earth/src/core/backgroundCompilation.ts",
+        "packages/react-three-earth/src/core/featureFilter.ts",
+        "packages/react-three-earth/src/core/geodesy.ts",
+        "packages/react-three-earth/src/core/projection.ts",
+        "packages/react-three-earth/src/core/renderer.ts",
+        "packages/react-three-earth/src/core/sceneNodes.ts",
+        "packages/react-three-earth/src/core/screenNodes.ts",
+        "packages/react-three-earth/src/core/zoom.ts",
+        "packages/react-three-earth/src/tiles/EarthTilesRenderer.ts",
+        "packages/react-three-earth/src/tiles/FlatMapPlugin.ts",
+        "packages/react-three-earth/src/tiles/ImageOverlayPlugin.ts",
+        "packages/react-three-earth/src/tiles/QuantizedMeshVersionPlugin.ts",
+        "packages/react-three-earth/src/tiles/RasterDemTerrainPlugin.ts",
+        "packages/react-three-earth/src/tiles/TileMaterialReplacementPlugin.ts",
+        "packages/react-three-earth/src/tiles/TilesFadePlugin.ts",
+        "packages/react-three-earth/src/tiles/dem/DemMeshBuilder.ts",
+        "packages/react-three-earth/src/tiles/imagery/DrapedLayerOverlay.ts",
+        "packages/react-three-earth/src/tiles/imagery/GeoreferencedImageOverlay.ts",
+        "packages/react-three-earth/src/tiles/imagery/ImageryCompositor.ts",
+        "packages/react-three-earth/src/tiles/imagery/ImageryStatistics.ts",
+        "packages/react-three-earth/src/tiles/imagery/XYZImageryOverlay.ts",
+        "packages/react-three-earth/src/tiles/terrainSurface.ts",
+        "packages/react-three-earth/src/tiles/terrainWaterMask.ts",
+        "packages/react-three-earth/src/vector/GeoJsonSource.ts",
+        "packages/react-three-earth/src/vector/MapStyle.ts",
+        "packages/react-three-earth/src/vector/MapStyleBackend.ts",
+        "packages/react-three-earth/src/vector/MapStyleOverlay.ts",
+        "packages/react-three-earth/src/vector/StyleLayer.ts",
+        "packages/react-three-earth/src/vector/styleImageInput.ts",
+        "packages/react-three-earth/src/vector/styleTypes.ts",
+        "packages/react-three-earth/src/vector/worker/featureState.ts",
+        "packages/react-three-earth/src/vector/worker/geoJsonData.ts",
+        "packages/react-three-earth/src/vector/worker/styleDocument.ts",
+        "packages/react-three-earth/src/vector/worker/types.ts",
+        "packages/react-three-earth/src/view/webMercator.ts"
+      ],
+      "jsPlugins": [{ "name": "jsdoc-js", "specifier": "eslint-plugin-jsdoc" }],
+      "rules": {
+        "jsdoc-js/require-jsdoc": [
+          "error",
+          {
+            "contexts": [
+              "ExportNamedDeclaration > FunctionDeclaration",
+              "ExportNamedDeclaration > ClassDeclaration",
+              "ExportNamedDeclaration > VariableDeclaration",
+              "ExportNamedDeclaration > TSInterfaceDeclaration",
+              "ExportNamedDeclaration > TSTypeAliasDeclaration",
+              "ExportNamedDeclaration > TSEnumDeclaration"
+            ],
+            "require": { "FunctionDeclaration": false }
+          }
+        ],
+        "jsdoc-js/require-example": [
+          "error",
+          {
+            "checkConstructors": false,
+            "checkGetters": false,
+            "checkSetters": false,
+            "exemptedBy": ["internal"],
+            "contexts": [
+              "ExportNamedDeclaration > FunctionDeclaration",
+              "ExportNamedDeclaration > ClassDeclaration",
+              "ExportNamedDeclaration > VariableDeclaration > VariableDeclarator > ArrowFunctionExpression",
+              "ExportNamedDeclaration > VariableDeclaration > VariableDeclarator > FunctionExpression"
+            ]
+          }
+        ],
+        "jsdoc-js/check-param-names": ["error", { "disableMissingParamChecks": true }],
+        "jsdoc-js/check-tag-names": ["error", { "definedTags": ["internal", "hot"] }],
+        "jsdoc/check-access": "error",
+        "jsdoc/empty-tags": "error",
+        "jsdoc/no-bad-blocks": "error",
+        "jsdoc/no-blank-blocks": "error",
+        "jsdoc/require-asterisk-prefix": "error",
+        "jsdoc/require-param-name": "error",
+        "jsdoc/require-param-description": "error"
+      }
+    }
+  ]
+}

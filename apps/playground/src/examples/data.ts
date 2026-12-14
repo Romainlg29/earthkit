@@ -1,4 +1,6 @@
-import { prefersWebGLBackend, type CameraView } from '@earthkit/globe'
+import { prefersWebGLBackend } from '@earthkit/globe/rendering'
+import { type CameraView } from '@earthkit/globe'
+import { type ExpressionSpecification, type StyleLayerPaint, type StyleSpecification, type VectorSourceSpecification } from '@earthkit/globe/vector'
 
 /**
  * Where the examples read their data. The live pages stream free public services (no key): Re:Earth terrain,
@@ -6,13 +8,18 @@ import { prefersWebGLBackend, type CameraView } from '@earthkit/globe'
  * `?fixtures` swaps every URL for the playground's synthetic tiles, for the browser checks (the sandbox reaches
  * no tile host). Override the live hosts in apps/playground/.env.
  */
-export const params = new URLSearchParams(location.search)
+const params = new URLSearchParams(location.search)
+
 export const useFixtures = params.has('fixtures')
 const base = import.meta.env.BASE_URL
 
-export const terrainUrl = useFixtures ? `${base}fixtures/terrain/` : (import.meta.env.VITE_TERRAIN_URL ?? 'https://terrain.reearth.land/cesium-mesh/ellipsoid/')
+export const terrainUrl = useFixtures
+  ? `${base}fixtures/terrain/`
+  : ((import.meta.env.VITE_TERRAIN_URL as string | undefined) ?? 'https://terrain.reearth.land/cesium-mesh/ellipsoid/')
 export const terrainAttribution = useFixtures ? 'Synthetic test terrain' : 'Terrain: Re:Earth Terrain, Mapterhorn'
-export const rasterTilesUrl = useFixtures ? `${base}fixtures/imagery/{z}/{x}/{y}.png` : (import.meta.env.VITE_IMAGERY_URL ?? 'https://tile.openstreetmap.org/{z}/{x}/{y}.png')
+export const rasterTilesUrl = useFixtures
+  ? `${base}fixtures/imagery/{z}/{x}/{y}.png`
+  : (import.meta.env.VITE_IMAGERY_URL ?? 'https://tile.openstreetmap.org/{z}/{x}/{y}.png')
 export const rasterAttribution = useFixtures ? 'Fixture imagery' : '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
 export const elevationTilesUrl = useFixtures
   ? `${base}fixtures/dem/{z}/{x}/{y}.png`
@@ -28,7 +35,7 @@ export const withAtmosphere = params.get('atmosphere') !== '0'
  * theirs differently and carry a few of each, so the same style functions draw both.
  */
 export interface VectorSchema {
-  source: Record<string, unknown>
+  source: VectorSourceSpecification
   water: string
   roads: string
   /** Line features with a `name`, for road labels. */
@@ -37,8 +44,8 @@ export interface VectorSchema {
   majorRoadClasses: string[]
   places: string
   buildings: string
-  buildingHeight: unknown
-  buildingBase: unknown
+  buildingHeight: ExpressionSpecification
+  buildingBase: ExpressionSpecification
 }
 
 export const vectorSchema: VectorSchema = useFixtures
@@ -66,7 +73,7 @@ export const vectorSchema: VectorSchema = useFixtures
     }
 
 /** A raster basemap as a one-layer style, so GeoJSON layers can sit on it. `paint` tints it. */
-export function rasterBasemapStyle(paint: Record<string, unknown> = {}): object {
+export const rasterBasemapStyle = (paint: StyleLayerPaint<'raster'> = {}): StyleSpecification => {
   return {
     version: 8,
     sources: { basemap: { type: 'raster', tiles: [rasterTilesUrl], tileSize: 256, maxzoom: useFixtures ? 18 : 19, attribution: rasterAttribution } },
@@ -75,14 +82,24 @@ export function rasterBasemapStyle(paint: Record<string, unknown> = {}): object 
 }
 
 /** A camera view from `?camera=longitude,latitude,height,distance,heading,pitch`, else `fallback`. */
-export function cameraFromParams(fallback: CameraView): CameraView {
+export const cameraFromParams = (fallback: CameraView): CameraView => {
   // Read now, not at load: switching examples in place drops `?camera` from the address.
   const given = new URLSearchParams(location.search).get('camera')?.split(',') ?? []
-  const keys = ['longitudeDegrees', 'latitudeDegrees', 'heightMeters', 'distanceMeters', 'headingDegrees', 'pitchDegrees'] as const
-  const view = { ...fallback }
-  keys.forEach((key, index) => {
-    const value = Number.parseFloat(given[index] ?? '')
-    if (Number.isFinite(value)) view[key] = value
-  })
+  const numbers = given.map(text => Number.parseFloat(text))
+  const [longitudeDegrees, latitudeDegrees, heightMeters, distanceMeters, headingDegrees, pitchDegrees] = numbers
+  const view = { ...fallback, center: [...fallback.center] as [number, number, number?] }
+
+  if (Number.isFinite(longitudeDegrees)) view.center[0] = longitudeDegrees!
+
+  if (Number.isFinite(latitudeDegrees)) view.center[1] = latitudeDegrees!
+
+  if (Number.isFinite(heightMeters)) view.center[2] = heightMeters
+
+  if (Number.isFinite(distanceMeters)) view.distanceMeters = distanceMeters!
+
+  if (Number.isFinite(headingDegrees)) view.headingDegrees = headingDegrees
+
+  if (Number.isFinite(pitchDegrees)) view.pitchDegrees = pitchDegrees
+
   return view
 }

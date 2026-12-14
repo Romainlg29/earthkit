@@ -5,6 +5,9 @@ import type { ViewMode, ViewTransitionOptions } from '../view/ViewMorph.js'
 import { MapControl } from './Controls.js'
 import { resolveLocale, type ControlsLocale } from './locale.js'
 
+/**
+ * What a `ViewControl` needs: the earth, and optionally the morph's options.
+ */
 export interface ViewControlOptions {
   earth: Earth
   /** Options of the morph `toggle` starts, such as `durationSeconds`. */
@@ -12,11 +15,17 @@ export interface ViewControlOptions {
   locale?: Partial<ControlsLocale>
 }
 
+/**
+ * The events of `ViewControl.events`.
+ */
 export interface ViewControlEventMap {
   /** `toggle` was called: the view it asked for. Apps that keep the view in state set it here. */
   viewchange: { mode: ViewMode }
 }
 
+/**
+ * What to draw for a globe and flat map button: the current view, the one a press switches to, and the labels.
+ */
 export interface ViewControlState {
   /** The view the earth shows (or is morphing to). */
   mode: ViewMode
@@ -32,7 +41,13 @@ export interface ViewControlState {
  * Switches between the globe and the flat map, MapLibre's `GlobeControl` for both ways, without any DOM. It follows
  * the earth's view when other code changes it.
  *
+ * @example
  * ```ts
+ * import { ViewControl, type Earth } from '@earthkit/globe'
+ *
+ * declare const earth: Earth
+ * declare const button: HTMLButtonElement
+ *
  * const view = new ViewControl({ earth })
  * button.onclick = view.toggle
  * view.subscribe(state => (button.textContent = state.label))
@@ -63,6 +78,7 @@ export class ViewControl extends MapControl<ViewControlState> {
   /** Switches to the other view. */
   toggle = (): void => {
     const mode: ViewMode = this.earth.view.mode === '3d' ? '2d' : '3d'
+
     this.earth.setView(mode, this.transition)
     this.earth.requestFrame()
     this.events.dispatchEvent({ type: 'viewchange', mode })
@@ -72,6 +88,7 @@ export class ViewControl extends MapControl<ViewControlState> {
   protected computeState(): ViewControlState {
     const mode = this.earth.view.mode
     const toFlat = mode === '3d'
+
     return {
       mode,
       nextMode: toFlat ? '2d' : '3d',

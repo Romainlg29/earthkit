@@ -24,5 +24,12 @@ export {
   ringPerimeterMeters,
   segmentLengthsMeters,
 } from './geodesic.js'
-export { DEFAULT_PROFILE_SAMPLE_COUNT, elevationProfile, type ElevationProfile, type ElevationProfileOptions, type ElevationSample, type HeightQuery } from './profile.js'
+export {
+  DEFAULT_PROFILE_SAMPLE_COUNT,
+  elevationProfile,
+  type ElevationProfile,
+  type ElevationProfileOptions,
+  type ElevationSample,
+  type HeightQuery,
+} from './profile.js'
 export { formatArea, formatLength, type FormatOptions, type UnitSystem } from './format.js'

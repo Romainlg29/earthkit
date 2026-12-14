@@ -5,6 +5,7 @@ const workerUrl = {
   name: 'earthkit-clouds:worker-url',
   transform(code: string, id: string) {
     if (id.endsWith('noise.ts')) return code.replace("new URL('./noiseWorker.ts', import.meta.url)", "new URL('./noise-worker.js', import.meta.url)")
+
     return null
   },
 }
@@ -12,10 +13,11 @@ const workerUrl = {
 export default defineConfig({
   entry: { index: 'src/index.ts', react: 'src/react/index.tsx', 'noise-worker': 'src/noiseWorker.ts' },
   format: 'esm',
+  target: 'es2024',
   platform: 'browser',
   dts: true,
   clean: true,
-  external: [/^@earthkit\/globe(\/.*)?$/, /^three(\/.*)?$/, 'react'],
+  deps: { neverBundle: [/^@earthkit\/globe(\/.*)?$/, /^three(\/.*)?$/, 'react'] },
   plugins: [workerUrl],
   // Not minified, so the published code reads as it is
   sourcemap: false,

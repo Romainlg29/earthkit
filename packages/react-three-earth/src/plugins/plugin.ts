@@ -20,10 +20,14 @@ export const PLUGIN_API_VERSION = 1
 
 /**
  * A package that extends @earthkit/globe: install it with `earth.addPlugin(plugin)` or
- * `<Earth plugins={[plugin]}>`. Everything it registers through its `PluginContext` is undone when it is
+ * a provider made with `createPluginStore`. Everything it registers through its `PluginContext` is undone when it is
  * removed, so `earth.removePlugin(plugin)` leaves the earth as it was.
  *
  * @example
+ * ```ts
+ * import { BoxGeometry, Mesh } from 'three'
+ * import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe/plugin'
+ *
  * const spinner: EarthPlugin = {
  *   name: 'spinner',
  *   apiVersion: PLUGIN_API_VERSION,
@@ -33,6 +37,7 @@ export const PLUGIN_API_VERSION = 1
  *     context.onUpdate(({ deltaSeconds }) => void (box.rotation.z += deltaSeconds))
  *   },
  * }
+ * ```
  */
 export interface EarthPlugin {
   /** Unique on an earth, npm-style: `'@acme/sdf-shapes'`. */
@@ -49,6 +54,37 @@ export interface EarthPlugin {
   uninstall?(): void
   /** A JSON-serialisable snapshot for `earth.inspect().plugins[name]`, for agents and devtools. */
   inspect?(): unknown
+}
+
+/**
+ * A plugin with state apps read: `getState()` returns the same object until something changes, and `subscribe` calls the
+ * listener after each change. The one shape every plugin with state has, so `createPluginStore` serves them all.
+ * @example
+ * ```ts
+ * import { PLUGIN_API_VERSION, type StatefulPlugin } from '@earthkit/globe/plugin'
+ *
+ * const listeners = new Set<(state: { count: number }) => void>()
+ * let state = { count: 0 }
+ *
+ * const counter: StatefulPlugin<{ count: number }> = {
+ *   name: 'counter',
+ *   apiVersion: PLUGIN_API_VERSION,
+ *   install() {},
+ *   getState: () => state,
+ *   subscribe: (listener) => {
+ *     listeners.add(listener)
+ *     return () => listeners.delete(listener)
+ *   },
+ * }
+ * state = { count: 1 }
+ * for (const listener of listeners) listener(state)
+ * ```
+ */
+export interface StatefulPlugin<State extends object> extends EarthPlugin {
+  /** The current state: a new object on each change, so it can be compared by identity. */
+  getState(): State
+  /** Calls `listener` with the new state after each change; returns the function that stops it. */
+  subscribe(listener: (state: State) => void): () => void
 }
 
 /** What `PluginContext.onUpdate` callbacks receive, once per `earth.update`. */
@@ -79,14 +115,14 @@ export interface PluginContext {
    */
   onUpdate(callback: (frame: PluginFrame) => boolean | void): void
   /**
-   * Adds an object under the earth, in ECEF metres (place it with `earth.createGeographicAnchor`). Returns
+   * Adds an object under the earth, in ECEF metres (place it with `earth.createAnchor`). Returns
    * a function that removes it; whatever is left is removed when the plugin is.
    */
   addObject(object: Object3D): () => void
   /** Counts as loading until the promise settles, so `load` and `idle` wait for it. */
   trackLoading(promise: Promise<unknown>): void
   /** Listens to an earth event; the listener is removed with the plugin. */
-  addEventListener<T extends EarthEventType>(type: T, listener: (event: EarthEventMap[T] & { type: T; target: Earth }) => void): void
+  addEventListener<Type extends EarthEventType>(type: Type, listener: (event: EarthEventMap[Type] & { type: Type; target: Earth }) => void): void
   /** Runs `callback` when the plugin is removed, after the context's own clean-up steps registered later. */
   onDispose(callback: () => void): void
   /**
@@ -103,7 +139,7 @@ export interface PluginContext {
   registerSymbolEffect(definition: SymbolEffectDefinition): () => void
   /**
    * Adds a terrain shading: every terrain tile's material runs it over its own colour and the imagery, to change the
-   * colour, roughness, metalness, normal or emission (a sea's gloss, snow). It composes with `createMaterial` and
+   * colour, roughness, metalness, normal or emission (a sea's gloss, snow). It composes with `material` and
    * terrain styles. Tiles already loaded rebuild their shaders, without reloading. Returns a function that removes it early.
    */
   registerTerrainShading(definition: TerrainShadingDefinition): () => void

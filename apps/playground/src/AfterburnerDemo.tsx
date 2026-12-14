@@ -6,8 +6,20 @@ import { Canvas, useThree } from '@react-three/fiber'
 import { useFrame } from '@react-three/fiber/extension'
 import { useRenderPipeline } from '@react-three/tsl'
 import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
-import { AtmosphereParameters, setCameraView, toCartesian, type Earth as EarthImpl } from '@earthkit/globe'
-import { Atmosphere, Earth, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, useAtmosphere, useEarth } from '@earthkit/globe/react'
+import { AtmosphereParameters } from '@earthkit/globe/atmosphere'
+import { setCameraView, toCartesian, type ElevatedTuple, type Earth as EarthImpl } from '@earthkit/globe'
+import {
+  Atmosphere,
+  Earth,
+  EarthProvider,
+  EarthControls,
+  Imagery,
+  QuantizedMeshSource,
+  RasterTileSource,
+  Terrain,
+  useAtmosphereInstance,
+  useEarth,
+} from '@earthkit/globe/react'
 import { FloatType, RenderTarget, Vector3 } from 'three'
 import { Fn, screenCoordinate, select, uniform, vec4 } from 'three/tsl'
 import { NodeMaterial, QuadMesh, type WebGPURenderer } from 'three/webgpu'
@@ -21,9 +33,9 @@ const withPlume = params.get('plume') !== '0'
 const imageryUrl = useFixtures ? '/fixtures/imagery/{z}/{x}/{y}.png' : (import.meta.env.VITE_IMAGERY_URL ?? 'https://tile.openstreetmap.org/{z}/{x}/{y}.png')
 
 /** A nozzle 3 km up, west of Fuji, its exhaust streaming east. */
-const NOZZLE = { longitudeDegrees: 138.6, latitudeDegrees: 35.33, heightMeters: 3000 }
+const NOZZLE: ElevatedTuple = [138.6, 35.33, 3000]
 const NOZZLE_POSITION = toCartesian(NOZZLE)
-const EAST = new Vector3(-Math.sin((NOZZLE.longitudeDegrees * Math.PI) / 180), Math.cos((NOZZLE.longitudeDegrees * Math.PI) / 180), 0)
+const EAST = new Vector3(-Math.sin((NOZZLE[0] * Math.PI) / 180), Math.cos((NOZZLE[0] * Math.PI) / 180), 0)
 
 /** A hazy day: 40 km visibility, the haze worked out as @aeronautic/core does. */
 const ATMOSPHERE_PARAMETERS = AtmosphereParameters.fromVisibility(40_000)
@@ -41,46 +53,55 @@ declare global {
 }
 
 /** Renders the shader illuminance at the nozzle into a 2×1 target and reads it back, next to the CPU's. */
-function IlluminanceProbe() {
-  const atmosphere = useAtmosphere()
+const IlluminanceProbe = () => {
+  const atmosphere = useAtmosphereInstance()
   const renderer = useThree(state => state.renderer) as unknown as WebGPURenderer
+
   useLayoutEffect(() => {
     const target = new RenderTarget(2, 1, { type: FloatType, depthBuffer: false })
     const position = uniform(NOZZLE_POSITION.clone().divideScalar(1000))
     const { sun, sky } = atmosphere.getSunAndSkyIlluminanceNode(position)
     const material = new NodeMaterial()
+
     material.fragmentNode = Fn(() => vec4(select(screenCoordinate.x.lessThan(1), sun, sky), 1))()
     const quad = new QuadMesh(material)
     const compareIlluminance = async () => {
       const previous = renderer.getRenderTarget()
+
       renderer.setRenderTarget(target)
       quad.render(renderer)
       renderer.setRenderTarget(previous)
       const pixels = (await renderer.readRenderTargetPixelsAsync(target, 0, 0, 2, 1)) as Float32Array
       const cpu = atmosphere.getSunAndSkyIlluminance(NOZZLE_POSITION)
+
       return { cpu: [...cpu.sun.toArray(), ...cpu.sky.toArray()], gpu: [...pixels.slice(0, 3), ...pixels.slice(4, 7)] }
     }
+
     if (window.afterburnerDemo) window.afterburnerDemo.compareIlluminance = compareIlluminance
+
     return () => {
       material.dispose()
       target.dispose()
     }
   }, [atmosphere, renderer])
+
   return null
 }
 
-function InitialView() {
+const InitialView = () => {
   const camera = useThree(state => state.camera)
   const earth = useEarth()
+
   useLayoutEffect(() => {
     // Abeam the plume, a little below it, looking north at the terrain and the horizon
-    setCameraView(camera, { ...NOZZLE, heightMeters: NOZZLE.heightMeters + 3, distanceMeters: 28, headingDegrees: -20, pitchDegrees: -4 })
+    setCameraView(camera, { center: [NOZZLE[0], NOZZLE[1], NOZZLE[2] + 3], distanceMeters: 28, headingDegrees: -20, pitchDegrees: -4 })
     window.earth = earth
     window.afterburnerDemo = { frames: 0, lighting: null }
   }, [camera, earth])
   useFrame(() => {
     if (window.afterburnerDemo) window.afterburnerDemo.frames++
   })
+
   return null
 }
 
@@ -88,14 +109,15 @@ function InitialView() {
  * The canvas's render pipeline, owned by @aeronautic's volume pass: the opaque scene goes through the
  * atmosphere's aerial perspective (its backdrop), the plumes are drawn at half resolution over it.
  */
-function VolumePipeline({ children }: { children: ReactNode }) {
-  const atmosphere = useAtmosphere()
+const VolumePipeline = ({ children }: { children: ReactNode }) => {
+  const atmosphere = useAtmosphereInstance()
   const scene = useThree(state => state.scene)
   const camera = useThree(state => state.camera)
   const split: VolumePass = useMemo(
     () => volume_pass(scene, camera, { resolutionScale: 0.5, backdropNode: atmosphere.createBackdropNode(camera) }),
     [atmosphere, scene, camera],
   )
+
   useRenderPipeline(({ renderPipeline }) => {
     renderPipeline.outputNode = split.output as never
   })
@@ -107,26 +129,33 @@ function VolumePipeline({ children }: { children: ReactNode }) {
     },
     [split],
   )
+
   return <VolumePassContext value={split}>{children}</VolumePassContext>
 }
 
 /** An afterburner lit by the atmosphere's sun and sky at its position, and hazed by the air in front of it. */
-function AtmosphericAfterburner({ throttle, plume }: { throttle: number; plume: boolean }) {
-  const atmosphere = useAtmosphere()
+const AtmosphericAfterburner = ({ throttle, plume }: { throttle: number; plume: boolean }) => {
+  const atmosphere = useAtmosphereInstance()
   const batch = useRef<AfterburnerBatchHandle>(null)
   const hooks: AfterburnerHooks = useMemo(() => ({ radiance: createAerialPerspectiveHook(atmosphere) }), [atmosphere])
   const lighting = useMemo<Partial<AfterburnerLighting>>(() => ({}), [])
+  const snapshot = useMemo<Partial<AfterburnerLighting>>(() => ({}), [])
+
   useFrame(() => {
     // Hidden rather than unmounted: the plume's compiled material stays, so switching it back draws at once. The batch
     // draws its own mesh in the volume pass, whatever its nozzles' visibility.
     const mesh = batch.current?.mesh
+
     if (mesh !== undefined) mesh.visible = plume
+
     if (!plume) return
+
     // Cheap: a 500-step integral on the CPU, and uniform writes
     getAfterburnerLighting(atmosphere, NOZZLE_POSITION, lighting)
     batch.current?.updateProfile(lighting as AfterburnerLighting)
-    if (window.afterburnerDemo) window.afterburnerDemo.lighting = { ...(lighting as AfterburnerLighting) }
+    if (window.afterburnerDemo) window.afterburnerDemo.lighting = Object.assign(snapshot, lighting) as AfterburnerLighting
   })
+
   return (
     <AfterburnerBatch ref={batch} preset="afterburner" hooks={hooks} source={null}>
       <Afterburner position={NOZZLE_POSITION} direction={[EAST.x, EAST.y, EAST.z]} throttle={throttle} source={null} params={{ nozzleRadiusM: 0.55 }} />
@@ -142,30 +171,32 @@ export interface AfterburnerCanvasProps {
 }
 
 /** The scene: terrain, imagery, the hazy atmosphere and the plume in @aeronautic's volume pass. */
-export function AfterburnerCanvas({ throttle = 1.1, plume = withPlume }: AfterburnerCanvasProps) {
+export const AfterburnerCanvas = ({ throttle = 1.1, plume = withPlume }: AfterburnerCanvasProps) => {
   return (
-    <Canvas renderer={{ antialias: true, reversedDepthBuffer: true }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
-      <Earth date={new Date('2026-11-22T03:00:00Z')}>
-        <InitialView />
-        <Terrain>
-          <QuantizedMeshSource url={terrainUrl} />
-        </Terrain>
-        <Imagery>
-          <RasterTileSource url={imageryUrl} levels={useFixtures ? 18 : 19} />
-        </Imagery>
-        <Atmosphere parameters={ATMOSPHERE_PARAMETERS} renderPipeline={false}>
-          <IlluminanceProbe />
-          <VolumePipeline>
-            <AtmosphericAfterburner throttle={throttle} plume={plume} />
-          </VolumePipeline>
-        </Atmosphere>
-        <EarthControls />
-      </Earth>
-    </Canvas>
+    <EarthProvider date={new Date('2026-11-22T03:00:00Z')}>
+      <Canvas renderer={{ antialias: true, reversedDepthBuffer: true }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
+        <Earth>
+          <InitialView />
+          <Terrain>
+            <QuantizedMeshSource url={terrainUrl} />
+          </Terrain>
+          <Imagery>
+            <RasterTileSource url={imageryUrl} levels={useFixtures ? 18 : 19} />
+          </Imagery>
+          <Atmosphere initialParameters={ATMOSPHERE_PARAMETERS}>
+            <IlluminanceProbe />
+            <VolumePipeline>
+              <AtmosphericAfterburner throttle={throttle} plume={plume} />
+            </VolumePipeline>
+          </Atmosphere>
+          <EarthControls />
+        </Earth>
+      </Canvas>
+    </EarthProvider>
   )
 }
 
 /** `?test=afterburner`: the scene alone, for the browser checks. */
-export function AfterburnerDemo() {
+export const AfterburnerDemo = () => {
   return <AfterburnerCanvas />
 }

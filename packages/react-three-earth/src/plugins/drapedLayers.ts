@@ -1,7 +1,8 @@
 import type { OrthographicCamera, RenderTarget } from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
 
-import type { GeographicBounds, GeographicPosition } from '../core/camera.js'
+import type { GeographicBounds } from '../core/camera.js'
+import type { GeographicTuple } from '../core/geographicTuple.js'
 import { addListener, notifyListeners } from './listeners.js'
 
 /** The terrain region a draped layer draws, handed to its `draw`. */
@@ -27,7 +28,7 @@ export interface DrapedLayerRegion {
    * CPU, so placement stays exact at street zooms. Points outside the region fall outside 0 to 1. Longitudes
    * wrap to the copy closest to the region.
    */
-  project(position: GeographicPosition): { x: number; y: number }
+  project(position: GeographicTuple): { x: number; y: number }
 }
 
 /** What a draped layer's `draw` receives. */
@@ -86,7 +87,10 @@ export interface DrapedLayerHandle {
   remove(): void
 }
 
-/** Something that draws a draped layer (one overlay per terrain): told to redraw on `invalidate`. */
+/**
+ * Something that draws a draped layer (one overlay per terrain): told to redraw on `invalidate`.
+ * @internal
+ */
 export interface DrapedLayerDrawer {
   invalidate(bounds?: GeographicBounds): void
   /** Regions held and regions with a texture, for `inspect`. */
@@ -105,7 +109,19 @@ export interface DrapedLayerInspection {
 
 const EVERYWHERE: GeographicBounds = { westDegrees: -180, southDegrees: -90, eastDegrees: 180, northDegrees: 90 }
 
-/** A registered draped layer: its definition, its place in the stack, and its drawers. */
+/**
+ * A registered draped layer: its definition, its place in the stack, and its drawers.
+ *
+ * @example
+ * ```ts
+ * import type { Earth } from '@earthkit/globe'
+ *
+ * declare const earth: Earth
+ *
+ * const layer = earth.drapedLayers.get('selection-glow')
+ * console.log(layer?.inspect().regionsDrawn)
+ * ```
+ */
 export class RegisteredDrapedLayer {
   readonly definition: DrapedLayerDefinition
   /** Registration order: later layers draw above earlier ones. */
@@ -124,12 +140,16 @@ export class RegisteredDrapedLayer {
   /** The bounds now, or null when it draws nowhere. Errors in a bounds function count as nowhere, reported. */
   readBounds(): GeographicBounds | null {
     const { bounds } = this.definition
+
     if (bounds === undefined) return EVERYWHERE
+
     if (typeof bounds !== 'function') return bounds
+
     try {
       return bounds()
     } catch (error) {
       console.error(`Draped layer "${this.id}": its bounds function threw, so it draws nowhere until the next invalidate(). Fix the function.`, error)
+
       return null
     }
   }
@@ -137,6 +157,7 @@ export class RegisteredDrapedLayer {
   /** Adds a drawer (an overlay on a terrain). Returns a function that removes it. */
   addDrawer(drawer: DrapedLayerDrawer): () => void {
     this.drawers.add(drawer)
+
     return () => this.drawers.delete(drawer)
   }
 
@@ -147,23 +168,32 @@ export class RegisteredDrapedLayer {
   inspect(): DrapedLayerInspection {
     let regions = 0
     let regionsDrawn = 0
+
     for (const drawer of this.drawers) {
       regions += drawer.regionCount
       regionsDrawn += drawer.drawnRegionCount
     }
+
     return { id: this.id, regions, regionsDrawn }
   }
 }
 
-/** Listener of a registry: called after a layer was registered or removed. */
+/**
+ * Listener of a registry: called after a layer was registered or removed.
+ * @internal
+ */
 export type DrapedLayerListener = () => void
 
 /** Checks a definition, throwing an error that states the fix. */
-export function validateDrapedLayer(definition: DrapedLayerDefinition): void {
+const validateDrapedLayer = (definition: DrapedLayerDefinition): void => {
   const id = definition?.id
+
   if (typeof id !== 'string' || id.length === 0) throw new Error('registerDrapedLayer: give the layer a non-empty `id`.')
+
   if (typeof definition.draw !== 'function') throw new Error(`registerDrapedLayer("${id}"): \`draw\` must be a function that draws one region into its target.`)
+
   const { bounds } = definition
+
   if (bounds !== undefined && bounds !== null && typeof bounds !== 'function' && typeof bounds !== 'object') {
     throw new Error(`registerDrapedLayer("${id}"): \`bounds\` must be geographic bounds, null, or a function returning them.`)
   }
@@ -172,6 +202,23 @@ export function validateDrapedLayer(definition: DrapedLayerDefinition): void {
 /**
  * The draped layers installed on one `Earth` (`earth.drapedLayers`), bottom to top. Plugins register through
  * `context.registerDrapedLayer`; the terrain draws each above every imagery layer.
+ *
+ * @example
+ * ```ts
+ * import type { Earth } from '@earthkit/globe'
+ *
+ * declare const earth: Earth
+ *
+ * const handle = earth.drapedLayers.register({
+ *   id: 'selection-glow',
+ *   bounds: { westDegrees: 2, southDegrees: 48, eastDegrees: 3, northDegrees: 49 },
+ *   draw: ({ renderer, target, region }) => {
+ *     // Render a scene placed with `region.project` through `region.camera` into `target`
+ *     console.log(renderer, target, region.zoom)
+ *   },
+ * })
+ * handle.invalidate()
+ * ```
  */
 export class DrapedLayerRegistry {
   protected readonly layers = new Map<string, RegisteredDrapedLayer>()
@@ -185,6 +232,7 @@ export class DrapedLayerRegistry {
    */
   addValidator(validator: (definition: DrapedLayerDefinition) => void): () => void {
     this.validators.add(validator)
+
     return () => this.validators.delete(validator)
   }
 
@@ -192,11 +240,18 @@ export class DrapedLayerRegistry {
   register(definition: DrapedLayerDefinition): DrapedLayerHandle {
     validateDrapedLayer(definition)
     const { id } = definition
-    if (this.layers.has(id)) throw new Error(`registerDrapedLayer: a draped layer with id "${id}" is already registered; pick another id or remove the other layer first.`)
+
+    if (this.layers.has(id)) {
+      throw new Error(`registerDrapedLayer: a draped layer with id "${id}" is already registered; pick another id or remove the other layer first.`)
+    }
+
     for (const validator of this.validators) validator(definition)
+
     const layer = new RegisteredDrapedLayer(definition, ++this.sequence)
+
     this.layers.set(id, layer)
     this.notify()
+
     return {
       id,
       invalidate: bounds => {
@@ -204,6 +259,7 @@ export class DrapedLayerRegistry {
       },
       remove: () => {
         if (this.layers.get(id) !== layer) return
+
         this.layers.delete(id)
         this.notify()
       },

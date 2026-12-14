@@ -1,3 +1,4 @@
+import type { ExpressionSpecification } from '@earthkit/globe/vector'
 import { GeoJsonSource, Imagery, MapStyleSource, StyleLayer } from '@earthkit/globe/react'
 import { useMemo, useState } from 'react'
 
@@ -7,7 +8,7 @@ import { ExampleShell } from './ExampleShell'
 import { cities } from './cities'
 
 /** Ramps from transparent through deep blue and magenta to a white-hot core. */
-const RAMPS = {
+const RAMPS: Record<'ember' | 'ice', ExpressionSpecification> = {
   ember: ['interpolate', ['linear'], ['heatmap-density'], 0, 'rgba(20, 0, 60, 0)', 0.15, '#3b1c8c', 0.4, '#c2257a', 0.7, '#ff7a2f', 1, '#fff3c4'],
   ice: ['interpolate', ['linear'], ['heatmap-density'], 0, 'rgba(0, 30, 60, 0)', 0.2, '#0b4f8a', 0.5, '#1fa2c4', 0.8, '#8ef0e0', 1, '#ffffff'],
 }
@@ -16,14 +17,15 @@ const RAMPS = {
  * `?example=heatmap`: the world's largest urban areas as a heatmap weighted by population, on a darkened
  * OpenStreetMap; the heat turns into circles sized by population as you zoom in.
  */
-export function HeatmapExample() {
+export const HeatmapExample = () => {
   const [ramp, setRamp] = useState<keyof typeof RAMPS>('ember')
   const style = useMemo(() => rasterBasemapStyle({ 'raster-saturation': -1, 'raster-brightness-max': 0.35, 'raster-contrast': 0.1 }), [])
+
   return (
     <ExampleShell
       title="Heatmap"
       description="Nearly 90 of the largest urban areas, weighted by population. The heat stays smooth across tile edges and turns into circles as you zoom in."
-      camera={{ longitudeDegrees: 80, latitudeDegrees: 25, heightMeters: 0, distanceMeters: 14_000_000, headingDegrees: 0, pitchDegrees: -90 }}
+      camera={{ center: [80, 25, 0], distanceMeters: 14_000_000, headingDegrees: 0, pitchDegrees: -90 }}
       panel={
         <SegmentedControl
           label="Ramp"

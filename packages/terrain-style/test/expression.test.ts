@@ -1,13 +1,28 @@
 import { describe, expect, it } from 'vitest'
 
-import { compileTerrainColor, compileTerrainNumber, evaluateTerrainExpression, parseTerrainExpression, TERRAIN_STYLE_PRESETS, TerrainStyle, type TerrainExpression } from '../src/index.js'
+import {
+  compileTerrainColor,
+  compileTerrainNumber,
+  evaluateTerrainExpression,
+  parseTerrainExpression,
+  TERRAIN_STYLE_PRESETS,
+  TerrainStyle,
+  type TerrainExpression,
+} from '../src/index.js'
 
 const hex = (color: unknown) =>
-  `#${(color as number[]).map(channel => Math.round(channel * 255).toString(16).padStart(2, '0')).join('')}`
+  `#${(color as number[])
+    .map(channel =>
+      Math.round(channel * 255)
+        .toString(16)
+        .padStart(2, '0'),
+    )
+    .join('')}`
 
 describe('evaluateTerrainExpression', () => {
   it('colours by slope then elevation with case, as the shader does', () => {
     const expression: TerrainExpression = ['case', ['>', ['slope'], 20], '#cccccc', ['>=', ['elevation'], 2000], '#ffffff', '#336633']
+
     expect(hex(evaluateTerrainExpression(expression, { slope: 25, elevation: 500 }))).toBe('#cccccc')
     expect(hex(evaluateTerrainExpression(expression, { slope: 10, elevation: 2000 }))).toBe('#ffffff')
     expect(hex(evaluateTerrainExpression(expression, { slope: 10, elevation: 1999 }))).toBe('#336633')
@@ -15,6 +30,7 @@ describe('evaluateTerrainExpression', () => {
 
   it('reads the water mask as an input, land when not given', () => {
     const expression: TerrainExpression = ['case', ['>=', ['water'], 0.5], '#1d3f6e', '#4f7f45']
+
     expect(hex(evaluateTerrainExpression(expression, { water: 1 }))).toBe('#1d3f6e')
     expect(hex(evaluateTerrainExpression(expression, {}))).toBe('#4f7f45')
     expect(() => compileTerrainColor(expression)).not.toThrow()
@@ -22,6 +38,7 @@ describe('evaluateTerrainExpression', () => {
 
   it('steps at each stop and before the first', () => {
     const expression: TerrainExpression = ['step', ['elevation'], 1, 1000, 2, 2000, 3]
+
     expect(evaluateTerrainExpression(expression, { elevation: -50 })).toBe(1)
     expect(evaluateTerrainExpression(expression, { elevation: 1000 })).toBe(2)
     expect(evaluateTerrainExpression(expression, { elevation: 5000 })).toBe(3)
@@ -34,16 +51,21 @@ describe('evaluateTerrainExpression', () => {
     expect(evaluateTerrainExpression(['interpolate', ['exponential', 2], ['elevation'], 0, 0, 100, 10], { elevation: 25 })).toBeCloseTo(0, 6)
     // A base meant for zoom levels, over metres: 1.5^1000 overflows the naive formula
     const wide: TerrainExpression = ['interpolate', ['exponential', 1.5], ['elevation'], 0, 0, 1000, 10]
+
     expect(evaluateTerrainExpression(wide, { elevation: 999 })).toBeCloseTo(10 / 1.5, 6)
     expect(evaluateTerrainExpression(wide, { elevation: 2000 })).toBe(10)
     expect(evaluateTerrainExpression(wide, { elevation: 500 })).toBeCloseTo(0, 6)
-    expect(evaluateTerrainExpression(['interpolate', ['exponential', 0.5], ['elevation'], 0, 0, 10, 10], { elevation: 1 })).toBeCloseTo((10 * (0.5 - 1)) / (0.5 ** 10 - 1), 6)
+    expect(evaluateTerrainExpression(['interpolate', ['exponential', 0.5], ['elevation'], 0, 0, 10, 10], { elevation: 1 })).toBeCloseTo(
+      (10 * (0.5 - 1)) / (0.5 ** 10 - 1),
+      6,
+    )
     expect(hex(evaluateTerrainExpression(['interpolate', ['linear'], ['slope'], 0, '#000000', 90, '#ffffff'], { slope: 45 }))).toMatch(/^#(7f7f7f|808080)$/)
   })
 
   it('reads slope-percent and aspect, with maths and logic', () => {
     expect(evaluateTerrainExpression(['slope-percent'], { slope: 45 })).toBeCloseTo(100)
     const southFacingSteep: TerrainExpression = ['all', ['>', ['aspect'], 135], ['<', ['aspect'], 225], ['>=', ['slope'], 30]]
+
     expect(evaluateTerrainExpression(southFacingSteep, { aspect: 180, slope: 35 })).toBe(true)
     expect(evaluateTerrainExpression(['!', southFacingSteep], { aspect: 0, slope: 35 })).toBe(true)
     expect(evaluateTerrainExpression(['+', ['*', ['elevation'], 2], ['%', 7, 4], ['-', 1]], { elevation: 10 })).toBe(22)
@@ -60,7 +82,9 @@ describe('parseTerrainExpression', () => {
     expect(() => new TerrainStyle({ color: 'alpin' })).toThrow(/or a preset name \(alpine/)
     expect(() => new TerrainStyle({ color: 'constructor' })).toThrow(/not a colour/)
     expect(() => parseTerrainExpression(['elevation'])).toThrow(/must give a color, but it gives a number/)
-    expect(() => parseTerrainExpression(['interpolate', ['cubic-bezier', 0, 0, 1, 1], ['slope'], 0, '#000', 1, '#fff'])).toThrow(/cubic-bezier is not supported/)
+    expect(() => parseTerrainExpression(['interpolate', ['cubic-bezier', 0, 0, 1, 1], ['slope'], 0, '#000', 1, '#fff'])).toThrow(
+      /cubic-bezier is not supported/,
+    )
     expect(() => parseTerrainExpression(['case', ['slope'], '#000', '#fff'])).toThrow(/condition of "case" must be boolean/)
   })
 
@@ -72,6 +96,7 @@ describe('parseTerrainExpression', () => {
 
   it('gives the alpine preset its bands', () => {
     const alpine = TERRAIN_STYLE_PRESETS.alpine
+
     expect(hex(evaluateTerrainExpression(alpine, { elevation: 0, slope: 5 }))).toBe('#4f7f45')
     expect(hex(evaluateTerrainExpression(alpine, { elevation: 1000, slope: 40 }))).toBe('#8a8580')
     expect(hex(evaluateTerrainExpression(alpine, { elevation: 3500, slope: 10 }))).toBe('#f4f6fa')
@@ -86,10 +111,52 @@ describe('compiling to TSL', () => {
     expect(() => compileTerrainColor(['slope'])).toThrow(/must give a color/)
   })
 
+  const COLOR_EXPRESSIONS: Record<string, TerrainExpression> = {
+    color: '#336633',
+    rgb: ['rgb', 0.2, ['/', ['slope'], 90], 0.4],
+    interpolate: ['interpolate', ['linear'], ['elevation'], 0, '#336633', 2000, '#ffffff'],
+    step: ['step', ['slope'], '#336633', 30, '#cccccc'],
+    case: ['case', ['all', ['>', ['slope'], 20], ['<', ['elevation'], 3000]], '#cccccc', '#336633'],
+  }
+  const NUMBER_EXPRESSIONS: Record<string, TerrainExpression> = {
+    number: 0.5,
+    input: ['aspect'],
+    math: ['+', ['*', ['slope'], 0.01], 0.1],
+    interpolate: ['interpolate', ['linear'], ['slope'], 0, 1, 90, 0.4],
+    step: ['step', ['elevation'], 0.2, 1000, 0.8],
+    case: ['case', ['>=', ['elevation'], 0], 1, 0],
+    remainder: ['%', ['elevation'], 7],
+    negate: ['-', ['slope']],
+    subtract: ['-', ['elevation'], 10],
+    power: ['^', ['slope'], 2],
+    minimum: ['min', ['slope'], 30],
+    maximum: ['max', ['slope'], 30],
+    absolute: ['abs', ['-', ['elevation'], 100]],
+    squareRoot: ['sqrt', ['slope']],
+    sine: ['sin', ['aspect']],
+    cosine: ['cos', ['aspect']],
+    lessOrEqual: ['case', ['<=', ['slope'], 30], 1, 0],
+    equal: ['case', ['==', ['slope'], 30], 1, 0],
+    notEqual: ['case', ['!=', ['slope'], 30], 1, 0],
+    not: ['case', ['!', ['>', ['slope'], 30]], 1, 0],
+    any: ['case', ['any', ['>', ['slope'], 30], ['<', ['elevation'], 0]], 1, 0],
+    exponentialSteep: ['interpolate', ['exponential', 2], ['elevation'], 0, 0, 100, 10],
+    exponentialShallow: ['interpolate', ['exponential', 0.5], ['elevation'], 0, 0, 100, 10],
+  }
+
+  it.each(Object.entries(COLOR_EXPRESSIONS))('compiles a %s colour expression', (_kind, expression) => {
+    expect(compileTerrainColor(expression)).toBeDefined()
+  })
+
+  it.each(Object.entries(NUMBER_EXPRESSIONS))('compiles a %s number expression', (_kind, expression) => {
+    expect(compileTerrainNumber(expression)).toBeDefined()
+  })
+
   it('shares one colour node between every tile material', () => {
     const style = new TerrainStyle({ color: 'alpine' })
-    const first = style.createMaterial() as unknown as { colorNode: unknown; roughness: number }
-    const second = style.createMaterial() as unknown as { colorNode: unknown }
+    const first = style.material() as unknown as { colorNode: unknown; roughness: number }
+    const second = style.material() as unknown as { colorNode: unknown }
+
     expect(first.colorNode).toBe(style.colorNode)
     expect(second.colorNode).toBe(first.colorNode)
     expect(first.roughness).toBe(1)

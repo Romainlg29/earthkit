@@ -10,6 +10,7 @@ describe('plugin registry listeners', () => {
     const first = vi.fn()
     const second = vi.fn()
     const unsubscribe = addListener(set, first)
+
     addListener(set, second)
     notifyListeners(set, 'Registry')
     unsubscribe()
@@ -23,6 +24,7 @@ describe('plugin registry listeners', () => {
     const set = new Set<() => void>()
     const thrown = new Error('boom')
     const after = vi.fn()
+
     addListener(set, () => {
       throw thrown
     })
@@ -36,6 +38,7 @@ describe('plugin registry listeners', () => {
     const set = new Set<() => void>()
     const later = vi.fn()
     let unsubscribeLater = () => {}
+
     addListener(set, () => unsubscribeLater())
     unsubscribeLater = addListener(set, later)
     notifyListeners(set, 'Registry')

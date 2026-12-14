@@ -9,12 +9,16 @@ export interface ComputeCompilationHooks {
 }
 
 /**
- * Compiles a group of compute nodes in the background before their first dispatch: a dispatch of a node whose pipeline
+ * Internal. Compiles a group of compute nodes in the background before their first dispatch: a dispatch of a node whose pipeline
  * is new compiles it at once, and the GPU stalls the frame meanwhile (tens of milliseconds a shader on Windows, a second
  * or more for the sea's dozens). `ready` starts three's `compileComputeAsync` for the group and answers false until its
  * pipelines are ready; the caller skips the group's work meanwhile, and dispatches as before once it answers true.
  * A failed compile stays not ready (the group's work stays skipped). Only on WebGPU: elsewhere (WebGL 2's transform
  * feedback) it answers true at once, as before.
+ * @example
+ * // no-check
+ * // const compilation = new ComputeCompilation(surface.compilationHooks)
+ * // if (compilation.ready(renderer, kernels)) renderer.compute(kernels)
  */
 export class ComputeCompilation {
   /** Read at each compilation, so one hooks object set later serves every group sharing it. */
@@ -40,33 +44,41 @@ export class ComputeCompilation {
    */
   ready(renderer: WebGPURenderer, group: ComputeNode | readonly ComputeNode[]): boolean {
     if (group === this.group) return this.readyValue
+
     this.group = group
     const generation = ++this.generation
+
     // Without `compileComputeAsync` (a stand-in renderer), the dispatch compiles, as before.
     if ((renderer.backend as { isWebGPUBackend?: boolean } | undefined)?.isWebGPUBackend !== true || typeof renderer.compileComputeAsync !== 'function') {
       this.readyValue = true
       this.compiled = Promise.resolve()
+
       return true
     }
+
     this.readyValue = false
     const nodes = Array.isArray(group) ? [...(group as readonly ComputeNode[])] : [group as ComputeNode]
     const succeed = (): void => {
       if (generation !== this.generation) return
+
       this.readyValue = true
       this.hooks.onReady?.()
     }
     // A failed compile (three reports the error) stays not ready: dispatching it would throw every frame.
     const compiled = renderer.compileComputeAsync(nodes).then(succeed, () => {})
+
     this.compiled = compiled
     this.inFlight.add(compiled)
     void compiled.then(() => this.inFlight.delete(compiled))
     this.hooks.onStart?.(compiled)
+
     return false
   }
 
   /** Starts compiling `group` as `ready` does, and settles once it is ready. */
   whenReady(renderer: WebGPURenderer, group: ComputeNode | readonly ComputeNode[]): Promise<void> {
     this.ready(renderer, group)
+
     return this.compiled
   }
 
@@ -76,7 +88,7 @@ export class ComputeCompilation {
    */
   afterCompile(dispose: () => void): void {
     if (this.inFlight.size === 0) dispose()
-    else void Promise.all([...this.inFlight]).then(dispose)
+    else void Promise.all(this.inFlight).then(dispose)
   }
 
   /** Forgets the group: the next `ready` compiles again (after its nodes were disposed). */

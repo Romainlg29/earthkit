@@ -13,8 +13,13 @@ metadata:
 sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/heatmap/HeatmapLayers.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/heatmap/heatmapWorker.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/heatmap/heatmapLayerType.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/heatmap/heatmapKernel.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/MapStyleOverlay.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/mapStyleOverlaySupport.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/overlay/StyleLayerTypes.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/overlay/OffscreenLayerPasses.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/overlay/RegionTileLayout.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/StyleLayer.ts'
 requires:
   - map-styles
@@ -88,7 +93,8 @@ export function QuakeLayers() {
 ### Vanilla
 
 ```ts
-import { GeoJsonSource, MapStyleSource } from '@earthkit/globe'
+import { GeoJsonSource } from '@earthkit/globe/vector'
+import { MapStyleSource } from '@earthkit/globe'
 
 const style = new MapStyleSource({ url: 'https://example.com/style.json' })
 style.addGeoJsonSource(new GeoJsonSource({ id: 'sightings', data: 'data/sightings.geojson' }))

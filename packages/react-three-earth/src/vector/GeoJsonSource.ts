@@ -1,5 +1,6 @@
 import type { Feature, GeoJSON, Point } from 'geojson'
 
+import type { ExpressionSpecification, StyleFilter } from './styleTypes.js'
 import type { MapStyle } from './MapStyle.js'
 import { applyGeoJsonDiff, toFeatures, type GeoJsonFeatureId, type GeoJsonSourceDiff } from './worker/geoJsonData.js'
 import type { GeoJsonSourceSpecification } from './worker/geoJsonSource.js'
@@ -33,7 +34,7 @@ export interface GeoJsonSourceOptions {
    * Properties computed over each cluster's points, as in MapLibre: `{ name: [operator, map expression] }`.
    * @example { totalSeats: ['+', ['get', 'seats']] }
    */
-  clusterProperties?: Record<string, [unknown, unknown]>
+  clusterProperties?: Record<string, [operator: string | ExpressionSpecification, mapExpression: ExpressionSpecification]>
   /** Tracks progress along lines, for `line-gradient`. Default: false. */
   lineMetrics?: boolean
   /** Gives features without an id one (their index), for feature-state. Default: false. */
@@ -41,7 +42,7 @@ export interface GeoJsonSourceOptions {
   /** A property to use as the feature id (feature-state, `updateData`). */
   promoteId?: string
   /** A MapLibre filter expression: only matching features are tiled. */
-  filter?: unknown
+  filter?: StyleFilter
 }
 
 /** What a `GeoJsonSource` is added to: a `MapStyleSource`. */
@@ -66,8 +67,8 @@ const OPTION_NAMES = [
   'filter',
 ] as const satisfies ReadonlyArray<keyof GeoJsonSourceOptions>
 
-function same(a: unknown, b: unknown): boolean {
-  return a === b || JSON.stringify(a) === JSON.stringify(b)
+const same = (left: unknown, right: unknown): boolean => {
+  return left === right || JSON.stringify(left) === JSON.stringify(right)
 }
 
 /**
@@ -79,9 +80,14 @@ function same(a: unknown, b: unknown): boolean {
  * worker. The source survives `setStyle`. `<GeoJsonSource>` in React wraps it.
  *
  * @example
+ * ```ts
+ * import { GeoJsonSource } from '@earthkit/globe/vector'
+ *
+ * declare const mapStyleSource: Parameters<GeoJsonSource['addTo']>[0]
+ *
  * const points = new GeoJsonSource({ id: 'stations', data: '/stations.geojson', cluster: true })
- * mapStyleSource.addGeoJsonSource(points)
- * mapStyleSource.addLayer({ id: 'clusters', type: 'circle', source: 'stations', filter: ['has', 'point_count'], paint: { 'circle-radius': 18 } })
+ * points.addTo(mapStyleSource)
+ * ```
  */
 export class GeoJsonSource {
   readonly id: string
@@ -106,7 +112,21 @@ export class GeoJsonSource {
 
   /** The MapLibre `geojson` source object. */
   toSpecification(): GeoJsonSourceSpecification {
-    const { maximumZoom, attribution, bufferPixels, tolerancePixels, cluster, clusterRadiusPixels, clusterMaximumZoom, clusterMinimumPoints, clusterProperties, lineMetrics, generateId, promoteId, filter } = this.options
+    const {
+      maximumZoom,
+      attribution,
+      bufferPixels,
+      tolerancePixels,
+      cluster,
+      clusterRadiusPixels,
+      clusterMaximumZoom,
+      clusterMinimumPoints,
+      clusterProperties,
+      lineMetrics,
+      generateId,
+      promoteId,
+      filter,
+    } = this.options
     const optional = {
       maxzoom: maximumZoom,
       attribution,
@@ -123,16 +143,20 @@ export class GeoJsonSource {
       filter,
     }
     const hidden = this.hiddenIds.length > 0 ? { hiddenFeatureIds: [...this.hiddenIds] } : {}
+
     return { type: 'geojson', data: this.data, ...Object.fromEntries(Object.entries(optional).filter(([, value]) => value !== undefined)), ...hidden }
   }
 
   /** Adds the source to a `MapStyleSource`'s style, replacing a source of the same id (its layers keep reading it). */
   addTo(host: GeoJsonSourceHost): this {
     if (this.style !== null) throw new Error(`GeoJsonSource "${this.id}" is already added; remove() it first.`)
+
     const style = host.getMapStyle()
+
     style.setSource(this.id, this.toSpecification())
     style.manageSource(this)
     this.style = style
+
     return this
   }
 
@@ -142,19 +166,25 @@ export class GeoJsonSource {
    */
   remove(): void {
     const style = this.style
+
     if (style === null) return
+
     this.style = null
     style.unmanageSource(this)
     const removeIfUnread = (): void => {
       // Added again meanwhile (React StrictMode), or replaced by another GeoJsonSource of the same id
       if (this.style !== null || style.isSourceManaged(this.id)) return
+
       // Still loading (or a setStyle pending): the queued setSource applies first, so check again then.
       if (!style.isSettled) {
         void style.whenSettled().then(removeIfUnread)
+
         return
       }
+
       if (style.hasSource(this.id) && style.getLayerIdsReadingSource(this.id).length === 0) style.removeSource(this.id)
     }
+
     queueMicrotask(removeIfUnread)
   }
 
@@ -164,14 +194,18 @@ export class GeoJsonSource {
    */
   update(next: GeoJsonSourceOptions): void {
     if (next.id !== this.id) throw new Error(`GeoJsonSource.update: the id cannot change ("${this.id}" to "${next.id}"); create another GeoJsonSource.`)
+
     const previous = this.options
     const optionsChanged = OPTION_NAMES.some(name => !same(previous[name], next[name]))
     const dataChanged = this.suppliedData !== next.data
+
     if (!optionsChanged && !dataChanged) return
+
     // Same data object: keep the `updateData` changes applied since.
     this.options = dataChanged ? { ...next } : { ...next, data: previous.data }
     this.suppliedData = next.data
     if (this.style === null) return
+
     if (optionsChanged) this.style.setSource(this.id, this.toSpecification())
     else this.style.setGeoJsonSourceData(this.id, next.data)
   }
@@ -189,15 +223,27 @@ export class GeoJsonSource {
   /**
    * Changes features by id without sending the whole data again (MapLibre's `updateData`): cheap enough for moving
    * vehicles. Every feature needs an id (`id`, or the `promoteId` property). Needs the data as an object, not a URL.
-   * @example source.updateData({ update: [{ id: 'bus-12', newGeometry: { type: 'Point', coordinates: [2.35, 48.86] } }] })
+   * @example
+   * ```ts
+   * import type { GeoJsonSource } from '@earthkit/globe/vector'
+   *
+   * declare const source: GeoJsonSource
+   *
+   * source.updateData({ update: [{ id: 'bus-12', newGeometry: { type: 'Point', coordinates: [2.35, 48.86] } }] })
+   * ```
    */
   updateData(diff: GeoJsonSourceDiff): void {
     const { data, promoteId } = this.options
+
     if (typeof data === 'string') {
-      throw new Error(`GeoJsonSource.updateData: source "${this.id}" loads its data from a URL; fetch it in the app and pass the object with setData, then update it by id.`)
+      throw new Error(
+        `GeoJsonSource.updateData: source "${this.id}" loads its data from a URL; fetch it in the app and pass the object with setData, then update it by id.`,
+      )
     }
+
     // Applied here first, so a diff naming no feature throws to the caller and changes nothing.
     const { features } = applyGeoJsonDiff(toFeatures(data), diff, promoteId, this.id)
+
     this.options = { ...this.options, data: { type: 'FeatureCollection', features } }
     this.style?.updateGeoJsonSourceData(this.id, diff)
   }
@@ -215,6 +261,7 @@ export class GeoJsonSource {
    */
   setHiddenFeatureIds(ids: readonly GeoJsonFeatureId[]): void {
     if (ids.length === this.hiddenIds.length && ids.every((id, index) => id === this.hiddenIds[index])) return
+
     this.hiddenIds = [...ids]
     this.style?.setGeoJsonSourceHiddenFeatures(this.id, this.hiddenIds)
   }
@@ -236,6 +283,7 @@ export class GeoJsonSource {
 
   protected requireStyle(method: string): MapStyle {
     if (this.style === null) throw new Error(`GeoJsonSource.${method}: source "${this.id}" is not added to a MapStyleSource; call addTo(mapStyleSource) first.`)
+
     return this.style
   }
 }

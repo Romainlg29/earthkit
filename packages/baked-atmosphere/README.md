@@ -1,10 +1,10 @@
 # @earthkit/baked-atmosphere
 
-[![npm](https://img.shields.io/npm/v/@earthkit/baked-atmosphere/alpha?label=npm&color=cb3837)](https://www.npmjs.com/package/@earthkit/baked-atmosphere)
-![status: alpha](https://img.shields.io/badge/status-alpha-orange)
+[![npm](https://img.shields.io/npm/v/@earthkit/baked-atmosphere/beta?label=npm&color=cb3837)](https://www.npmjs.com/package/@earthkit/baked-atmosphere)
+![status: beta](https://img.shields.io/badge/status-beta-yellow)
 [![docs](https://img.shields.io/badge/docs-earthkit-blue)](https://romainlg29.github.io/earthkit/)
 
-> **Alpha:** APIs, defaults and behaviour may change between `0.1.0-alpha.*` releases without a deprecation period.
+> **Beta:** APIs, defaults and behaviour may still change between `0.1.0-beta.*` releases without a deprecation period.
 > Pin an exact version and read the [release notes](https://github.com/Romainlg29/earthkit/releases) before upgrading. [Docs](https://romainlg29.github.io/earthkit/) · [Playground](https://romainlg29.github.io/earthkit/playground/) ·
 > [Report an issue](https://github.com/Romainlg29/earthkit/issues)
 
@@ -13,15 +13,21 @@ one 3 MB file, so that a first visit downloads them instead of generating them (
 phone). It lives in its own package to keep `@earthkit/globe` small.
 
 ```sh
-pnpm add -E @earthkit/baked-atmosphere@alpha @earthkit/globe@alpha three@0.187.0
+pnpm add -E @earthkit/baked-atmosphere@beta @earthkit/globe@beta three@0.187.0
 ```
 
 ```tsx no-check
 import { bakedAtmosphereTexturesUrl } from '@earthkit/baked-atmosphere'
 
-<Earth>
-  <Atmosphere precomputedTextures={bakedAtmosphereTexturesUrl} />
-</Earth>
+<EarthProvider>
+  <Canvas>
+    <Earth>
+      <RenderPipeline>
+        <Atmosphere initialPrecomputedTextures={bakedAtmosphereTexturesUrl} />
+      </RenderPipeline>
+    </Earth>
+  </Canvas>
+</EarthProvider>
 ```
 
 - The URL is resolved by your bundler (`new URL(..., import.meta.url)`): webpack 5 (Next.js on webpack) and Vite in a

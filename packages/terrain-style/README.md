@@ -1,10 +1,10 @@
 # @earthkit/terrain-style
 
-[![npm](https://img.shields.io/npm/v/@earthkit/terrain-style/alpha?label=npm&color=cb3837)](https://www.npmjs.com/package/@earthkit/terrain-style)
-![status: alpha](https://img.shields.io/badge/status-alpha-orange)
+[![npm](https://img.shields.io/npm/v/@earthkit/terrain-style/beta?label=npm&color=cb3837)](https://www.npmjs.com/package/@earthkit/terrain-style)
+![status: beta](https://img.shields.io/badge/status-beta-yellow)
 [![docs](https://img.shields.io/badge/docs-earthkit-blue)](https://romainlg29.github.io/earthkit/)
 
-> **Alpha:** APIs, defaults and behaviour may change between `0.1.0-alpha.*` releases without a deprecation period.
+> **Beta:** APIs, defaults and behaviour may still change between `0.1.0-beta.*` releases without a deprecation period.
 > Pin an exact version and read the [release notes](https://github.com/Romainlg29/earthkit/releases) before upgrading. [Docs](https://romainlg29.github.io/earthkit/) · [Playground](https://romainlg29.github.io/earthkit/playground/) ·
 > [Report an issue](https://github.com/Romainlg29/earthkit/issues)
 
@@ -13,23 +13,27 @@ by elevation, slope and aspect with MapLibre-style expressions, or pick a ready-
 with no imagery, and imagery layers blend over the style when you add some.
 
 ```sh
-pnpm add -E @earthkit/terrain-style@alpha @earthkit/globe@alpha three@0.187.0
+pnpm add -E @earthkit/terrain-style@beta @earthkit/globe@beta three@0.187.0
 ```
 
 ```tsx no-check
-import { Earth, RasterDemSource, Terrain } from '@earthkit/globe/react'
+import { Earth, EarthProvider, RasterDemSource, Terrain } from '@earthkit/globe/react'
 import { useTerrainStyle } from '@earthkit/terrain-style/react'
 
 function App() {
-  const createMaterial = useTerrainStyle({
+  const material = useTerrainStyle({
     color: ['case', ['>', ['slope'], 30], '#8a8580', ['>=', ['elevation'], 3000], '#ffffff', '#4f7f45'],
   })
   return (
-    <Earth>
-      <Terrain createMaterial={createMaterial}>
-        <RasterDemSource url="https://example.com/terrarium/{z}/{x}/{y}.png" encoding="terrarium" />
-      </Terrain>
-    </Earth>
+    <EarthProvider>
+      <Canvas>
+        <Earth>
+          <Terrain material={material}>
+            <RasterDemSource url="https://example.com/terrarium/{z}/{x}/{y}.png" encoding="terrarium" />
+          </Terrain>
+        </Earth>
+      </Canvas>
+    </EarthProvider>
   )
 }
 ```

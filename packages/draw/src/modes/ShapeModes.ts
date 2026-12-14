@@ -1,4 +1,4 @@
-import { distanceMeters, unwrapLongitudeNear } from '../geometry.js'
+import { distanceMeters, unwrapLongitudeNear } from '../geometry/positions.js'
 import type { OverlayContent } from '../render/LiveOverlay.js'
 import { createCircle, createRectangle, createSphere, type ShapeFeature, type ShapeOptions } from '../shapes.js'
 import type { DrawFeature, DrawPointerEvent, GroundHeight, LongitudeLatitude } from '../types.js'
@@ -22,6 +22,19 @@ export interface ShapeModeOptions {
  * Shared by the shape modes: a first tap places an anchor point (a center or a corner), the mouse shows the shape, a
  * second tap sets its size and creates it. Escape, Backspace, `cancel()` and `undo()` drop the first point. The mode
  * stays active, ready for the next shape.
+ *
+ * @example
+ * ```ts
+ * import { TwoTapShapeMode, type LongitudeLatitude, type GroundHeight } from '@earthkit/draw'
+ * import { type ShapeFeature, distanceMeters, createRectangle } from '@earthkit/draw/geometry'
+ * class SquareMode extends TwoTapShapeMode {
+ *   readonly name = 'square'
+ *   protected build(start: LongitudeLatitude, end: LongitudeLatitude, ground: GroundHeight): ShapeFeature | null {
+ *     const sideMeters = distanceMeters(start, end)
+ *     return sideMeters === 0 ? null : createRectangle(start, sideMeters, sideMeters, { baseHeightMeters: ground })
+ *   }
+ * }
+ * ```
  */
 export abstract class TwoTapShapeMode extends DrawMode {
   protected readonly properties: Record<string, unknown>
@@ -57,7 +70,9 @@ export abstract class TwoTapShapeMode extends DrawMode {
   protected ground(immediate: boolean): GroundHeight {
     const heights = this.context?.heights
     const fallback = this.startHeightMeters
+
     if (heights === undefined) return () => fallback
+
     return (longitude, latitude) => heights.heightAt(longitude, latitude, fallback, { immediate })
   }
 
@@ -70,19 +85,33 @@ export abstract class TwoTapShapeMode extends DrawMode {
   override click(event: DrawPointerEvent): void {
     const context = this.context
     const ground = event.geographic
+
     if (context === null || ground === null) return
+
     const position = this.rememberGround(ground)
+
     if (this.start === null) {
       this.start = position
-      this.startHeightMeters = ground.heightMeters
+      this.startHeightMeters = ground[2]
       context.changed()
+
       return
     }
+
     // A second tap on the first point (a double tap) makes nothing: wait for a real size.
     const startScreen = context.project(this.start)
-    if (startScreen !== null && Math.hypot(startScreen.x - event.screen.xPixels, startScreen.y - event.screen.yPixels) <= hitTolerancePixels(event.pointerType)) return
+
+    if (
+      startScreen !== null &&
+      Math.hypot(startScreen.x - event.screen.xPixels, startScreen.y - event.screen.yPixels) <= hitTolerancePixels(event.pointerType)
+    ) {
+      return
+    }
+
     const shape = this.build(this.start, position, this.ground(true))
+
     if (shape === null) return
+
     this.start = null
     context.create([{ ...shape, id: shape.id ?? context.createId() } as DrawFeature])
     context.changed()
@@ -90,6 +119,7 @@ export abstract class TwoTapShapeMode extends DrawMode {
 
   override hover(event: DrawPointerEvent): void {
     const ground = event.geographic
+
     this.hoverPosition = this.rememberGround(ground)
     if (this.start !== null) this.context?.changed()
   }
@@ -97,13 +127,16 @@ export abstract class TwoTapShapeMode extends DrawMode {
   override keyDown(event: KeyboardEvent): boolean {
     if ((event.key === 'Escape' || event.key === 'Backspace') && this.start !== null) {
       this.cancel()
+
       return true
     }
+
     return false
   }
 
   override cancel(): void {
     if (this.start === null) return
+
     this.start = null
     this.context?.changed()
   }
@@ -121,39 +154,69 @@ export abstract class TwoTapShapeMode extends DrawMode {
    * so its solid is not rebuilt; built again while terrain heights under it are still loading, so its base follows
    * the terrain as the created shape's will.
    */
-  protected lastPreview: { start: LongitudeLatitude; end: LongitudeLatitude; heightMeters: number | undefined; feature: DrawFeature | null; settled: boolean } | null = null
+  protected lastPreview: {
+    start: LongitudeLatitude
+    end: LongitudeLatitude
+    heightMeters: number | undefined
+    feature: DrawFeature | null
+    settled: boolean
+  } | null = null
 
   /** The preview spanning the first tap and the mouse, reused when nothing changed (see `lastPreview`). */
   protected currentPreview(start: LongitudeLatitude, end: LongitudeLatitude): DrawFeature | null {
     const last = this.lastPreview
+
     if (last !== null && last.settled && last.start === start && last.end === end && last.heightMeters === this.heightMeters) return last.feature
+
     const heights = this.context?.heights
     const wasPending = heights?.pending ?? false
+
     if (heights !== undefined) heights.pending = false
+
     const shape = this.preview(start, end, this.ground(false))
     const settled = !(heights?.pending ?? false)
+
     if (heights !== undefined) heights.pending ||= wasPending
+
     const feature = shape === null ? null : ({ ...shape, id: IN_PROGRESS_ID } as DrawFeature)
+
     this.lastPreview = { start, end, heightMeters: this.heightMeters, feature, settled }
+
     return feature
   }
 
   override overlay(content: OverlayContent): void {
     const context = this.context
     const start = this.start
+
     if (context === null || start === null) return
+
     const feature = this.hoverPosition === null ? null : this.currentPreview(start, this.hoverPosition)
-    const style = context.style({ type: 'Feature', id: IN_PROGRESS_ID, properties: this.properties, geometry: { type: 'Point', coordinates: start } }, { selected: false, drawing: true })
+    const style = context.style(
+      { type: 'Feature', id: IN_PROGRESS_ID, properties: this.properties, geometry: { type: 'Point', coordinates: start } },
+      { selected: false, drawing: true },
+    )
+
     if (feature !== null) {
       content.features.push({ feature, style: context.style(feature, { selected: false, drawing: true }) })
     }
-    content.handles.push({ position: start, radiusPixels: style.vertexRadiusPixels, color: style.vertexColor, outlineColor: style.vertexOutlineColor, outlineWidthPixels: style.vertexOutlineWidthPixels })
+
+    content.handles.push({
+      position: start,
+      radiusPixels: style.vertexRadiusPixels,
+      color: style.vertexColor,
+      outlineColor: style.vertexOutlineColor,
+      outlineWidthPixels: style.vertexOutlineWidthPixels,
+    })
   }
 
   /** The options of the shape builders: the mode's properties and, with a height, the base on the terrain. */
   protected shapeOptions(ground: GroundHeight): ShapeOptions {
     const height = this.heightMeters
-    return height !== undefined && height > 0 ? { properties: { ...this.properties }, heightMeters: height, baseHeightMeters: ground } : { properties: { ...this.properties } }
+
+    return height !== undefined && height > 0
+      ? { properties: { ...this.properties }, heightMeters: height, baseHeightMeters: ground }
+      : { properties: { ...this.properties } }
   }
 
   override inspect(): unknown {
@@ -161,12 +224,21 @@ export abstract class TwoTapShapeMode extends DrawMode {
   }
 }
 
-/** Draws circles: a tap on the center, a tap on the edge. With `heightMeters`, cylinder meshes. */
+/**
+ * Draws circles: a tap on the center, a tap on the edge. With `heightMeters`, cylinder meshes.
+ *
+ * @example
+ * ```ts
+ * import { Draw, StaticMode, CircleMode } from '@earthkit/draw'
+ * const draw = new Draw({ modes: [new StaticMode(), new CircleMode({ heightMeters: 5 })] }) // cylinders
+ * ```
+ */
 export class CircleMode extends TwoTapShapeMode {
   readonly name: string = 'circle'
 
   protected build(center: LongitudeLatitude, edge: LongitudeLatitude, ground: GroundHeight): ShapeFeature | null {
     const radius = distanceMeters(center, edge)
+
     return radius > 0 ? createCircle(center, radius, this.shapeOptions(ground)) : null
   }
 }
@@ -174,6 +246,12 @@ export class CircleMode extends TwoTapShapeMode {
 /**
  * Draws rectangles facing north: a tap on a corner, a tap on the opposite corner. With `heightMeters`, box meshes. Turn
  * them afterwards with the select mode's gizmo (or `rotateFeature`).
+ *
+ * @example
+ * ```ts
+ * import { Draw, StaticMode, RectangleMode } from '@earthkit/draw'
+ * const draw = new Draw({ modes: [new StaticMode(), new RectangleMode({ heightMeters: 8 })] }) // boxes
+ * ```
  */
 export class RectangleMode extends TwoTapShapeMode {
   readonly name: string = 'rectangle'
@@ -184,7 +262,9 @@ export class RectangleMode extends TwoTapShapeMode {
     const middleLatitude = (corner[1] + opposite[1]) / 2
     const width = distanceMeters([corner[0], middleLatitude], [opposite[0], middleLatitude])
     const length = distanceMeters([corner[0], corner[1]], [corner[0], opposite[1]])
+
     if (width === 0 || length === 0) return null
+
     return createRectangle([(corner[0] + opposite[0]) / 2, middleLatitude], width, length, this.shapeOptions(ground))
   }
 }
@@ -192,17 +272,25 @@ export class RectangleMode extends TwoTapShapeMode {
 /**
  * Places spheres resting on the terrain under their center: a tap on the center, a tap at the radius. Each is a closed
  * sphere mesh (`createSphere`). `heightMeters` is not used.
+ *
+ * @example
+ * ```ts
+ * import { Draw, StaticMode, SphereMode } from '@earthkit/draw'
+ * const draw = new Draw({ modes: [new StaticMode(), new SphereMode()] })
+ * ```
  */
 export class SphereMode extends TwoTapShapeMode {
   readonly name: string = 'sphere'
 
   protected build(center: LongitudeLatitude, edge: LongitudeLatitude, ground: GroundHeight): ShapeFeature | null {
     const radius = distanceMeters(center, edge)
+
     return radius > 0 ? createSphere(center, radius, { properties: { ...this.properties }, baseHeightMeters: ground }) : null
   }
 
   protected override preview(center: LongitudeLatitude, edge: LongitudeLatitude): ShapeFeature | null {
     const radius = distanceMeters(center, edge)
+
     return radius > 0 ? createCircle(center, radius, { properties: { ...this.properties } }) : null
   }
 }

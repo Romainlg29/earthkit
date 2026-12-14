@@ -3,7 +3,7 @@ name: draw-features
 description: >
   Use when an app lets users draw on an earthkit map, like maplibre-gl-draw or terra-draw: place points, draw
   lines and polygons by tapping, get the result as GeoJSON, load saved features back, style them, or build a drawing
-  toolbar (headless: the app renders the buttons from useDrawState). Also when drawing must work with touch on
+  toolbar (headless: the app renders the buttons from useDraw). Also when drawing must work with touch on
   iPhone Safari, on the globe and on the flat 2D map, or when writing a custom drawing mode. Also for circles,
   rectangles, ellipses, regular polygons and spheres in metres (createCircle, createRectangle…, like turf.circle), and
   for 3D: solids stored as meshes of faces (MultiPolygon with altitudes, like Blender): boxes, cylinders, prisms,
@@ -11,19 +11,27 @@ description: >
   selecting features, a Blender-style gizmo (arrows, planes, arcs, scale cubes, tools, local axes) to move, raise,
   tilt and scale them, G / R / S keys, dragging, adding and deleting vertices, undo (edit mode: edit-shapes).
 metadata:
-  purpose: 'Documents @earthkit/draw: the Draw plugin (modes, actions, features, events, style), useDrawState and useDrawEvent, custom DrawMode subclasses, and the PointerInteractions core it uses to take presses from the camera controls.'
+  purpose: 'Documents @earthkit/draw: the Draw plugin (modes, actions, features, events, style), DrawProvider, useDraw and useDrawEvent, custom DrawMode subclasses, and the PointerInteractions core it uses to take presses from the camera controls.'
   type: framework
   framework: 'react'
   library: '@earthkit/draw'
   library_version: '0.0.0'
 sources:
   - 'Romainlg29/earthkit:packages/draw/src/Draw.ts'
+  - 'Romainlg29/earthkit:packages/draw/src/drawTypes.ts'
   - 'Romainlg29/earthkit:packages/draw/src/modes/DrawMode.ts'
   - 'Romainlg29/earthkit:packages/draw/src/modes/PathModes.ts'
   - 'Romainlg29/earthkit:packages/draw/src/modes/ShapeModes.ts'
   - 'Romainlg29/earthkit:packages/draw/src/modes/SelectMode.ts'
+  - 'Romainlg29/earthkit:packages/draw/src/modes/select/SelectPointer.ts'
+  - 'Romainlg29/earthkit:packages/draw/src/modes/select/SelectGizmoParts.ts'
+  - 'Romainlg29/earthkit:packages/draw/src/modes/select/SelectGizmoDrag.ts'
+  - 'Romainlg29/earthkit:packages/draw/src/modes/select/SelectKeyboardTransform.ts'
+  - 'Romainlg29/earthkit:packages/draw/src/modes/select/selectKeys.ts'
+  - 'Romainlg29/earthkit:packages/draw/src/drawInput.ts'
   - 'Romainlg29/earthkit:packages/draw/src/editing.ts'
-  - 'Romainlg29/earthkit:packages/draw/src/transform.ts'
+  - 'Romainlg29/earthkit:packages/draw/src/featureTransforms.ts'
+  - 'Romainlg29/earthkit:packages/draw/src/transformAxes.ts'
   - 'Romainlg29/earthkit:packages/draw/src/shapes.ts'
   - 'Romainlg29/earthkit:packages/draw/src/mesh.ts'
   - 'Romainlg29/earthkit:packages/draw/src/localFrame.ts'
@@ -45,7 +53,7 @@ map, and nothing else. No buttons, no CSS. The app builds its toolbar from the s
 
 | maplibre-gl-draw / terra-draw | @earthkit/draw |
 | --- | --- |
-| `new MapboxDraw()`, `map.addControl(draw)` | `new Draw()`, `earth.addPlugin(draw)` or `<Earth plugins={[draw]}>` |
+| `new MapboxDraw()`, `map.addControl(draw)` | `<DrawProvider>` (React), or `new Draw()` and `earth.addPlugin(draw)` |
 | `draw.changeMode('draw_polygon')` | `draw.setMode('polygon')` (`'static'`, `'select'`, `'point'`, `'linestring'`, `'polygon'`, `'circle'`, `'rectangle'`, `'sphere'`) |
 | `draw.changeMode('simple_select', { featureIds })`, `draw.getSelectedIds()`, `draw.trash()` | `draw.select(ids)`, `draw.getSelectedIds()` (or `state.selectedIds`), `draw.deleteSelected()` |
 | `draw.getAll()` | `draw.getFeatures()` (a `FeatureCollection`) |
@@ -53,64 +61,57 @@ map, and nothing else. No buttons, no CSS. The app builds its toolbar from the s
 | `draw.create`, `draw.update`, `draw.delete` events | `create`, `update`, `delete`, `change`, `modechange` events |
 | style layers with `user_` properties | `style`: an object, or a function of the feature and `{ selected, drawing }` |
 
-Finished features are draped on the terrain like an imagery layer: they follow the ground, on the globe and on the flat
-map, and redraw once when they change. The feature being drawn moves in a screen-space overlay every frame, so drawing
-never redraws terrain textures per pointer move.
+Finished features are draped on the terrain like an imagery layer (on the globe and the flat map) and redraw once when they change. The feature being drawn moves in a screen-space overlay, so drawing never redraws terrain textures per pointer move.
 
 ## Setup
 
 ```tsx
 import { Canvas } from '@react-three/fiber'
-import { Earth, EarthControls, QuantizedMeshSource, Terrain } from '@earthkit/globe/react'
-import { Draw } from '@earthkit/draw'
-import { useDrawState } from '@earthkit/draw/react'
-import { useMemo } from 'react'
+import { Earth, EarthProvider, EarthControls, QuantizedMeshSource, Terrain } from '@earthkit/globe/react'
+import { DrawProvider, useDraw } from '@earthkit/draw/react'
 
-function Toolbar({ draw }: { draw: Draw }) {
-  const { mode, canFinish, canUndo, features } = useDrawState(draw)
+function Toolbar() {
+  const { mode, canFinish, canUndo, features, setMode, finish, undo } = useDraw(state => state)
   return (
     <div className="toolbar">
       {(['static', 'point', 'linestring', 'polygon'] as const).map(name => (
-        <button key={name} aria-pressed={mode === name} onClick={() => draw.setMode(name)}>
+        <button key={name} aria-pressed={mode === name} onClick={() => setMode(name)}>
           {name}
         </button>
       ))}
-      <button disabled={!canFinish} onClick={() => draw.finish()}>Finish</button>
-      <button disabled={!canUndo} onClick={() => draw.undo()}>Undo</button>
+      <button disabled={!canFinish} onClick={() => finish()}>Finish</button>
+      <button disabled={!canUndo} onClick={() => undo()}>Undo</button>
       <span>{features.features.length} features</span>
     </div>
   )
 }
 
 export function App() {
-  // Once: a new Draw every render would reinstall the plugin and lose the features.
-  const draw = useMemo(() => new Draw(), [])
-  const plugins = useMemo(() => [draw], [draw])
   return (
-    <>
-      <Canvas>
-        <Earth plugins={plugins}>
-          <Terrain>
-            <QuantizedMeshSource url="https://example.com/terrain/layer.json" />
-          </Terrain>
-          <EarthControls />
-        </Earth>
-      </Canvas>
-      <Toolbar draw={draw} />
-    </>
+    <EarthProvider>
+      <DrawProvider>
+        <Toolbar />
+        <Canvas>
+          <Earth>
+            <Terrain>
+              <QuantizedMeshSource url="https://example.com/terrain/layer.json" />
+            </Terrain>
+            <EarthControls />
+          </Earth>
+        </Canvas>
+      </DrawProvider>
+    </EarthProvider>
   )
 }
 ```
 
-The toolbar can live outside the canvas: `useDrawState` only needs the `Draw`. Vanilla:
+`<DrawProvider>` takes the `Draw`'s options as props (read once at mount), makes the `Draw`, installs it on the `<EarthProvider>` and disposes it at unmount. The toolbar can live outside the canvas (`useDraw` reads the store from anywhere under the provider). Vanilla:
 
 ```ts
 import { Earth } from '@earthkit/globe'
 import { Draw } from '@earthkit/draw'
 
-declare const earth: Earth
-declare const polygonButton: HTMLButtonElement
-declare const finishButton: HTMLButtonElement
+declare const earth: Earth, polygonButton: HTMLButtonElement, finishButton: HTMLButtonElement
 
 const draw = new Draw()
 earth.addPlugin(draw)
@@ -153,10 +154,7 @@ Every feature has a string `id` (a random UUID unless `createId` says otherwise;
 ones are made, in `features` and `addFeatures` alike). Draw holds `Point`, `LineString`, `Polygon` and `MultiPolygon`
 (a `MultiPolygon` with an altitude on every position and a steep face or a closed surface is a solid mesh, see below;
 any other is flat polygons, draped or at their altitudes); coordinates not shaped as GeoJSON says (rings of 4 or more
-positions, finite numbers, latitudes within ±90°) throw with the fix; split `MultiPoint`, `MultiLineString` and `GeometryCollection` into several features. Longitudes are kept as tapped, in -180 to 180: a line drawn across the antimeridian
-(179.5° to -179.5°) is drawn the short way on the map, but other GeoJSON tools read it as going around the world, so
-split it at 180° before handing it to them. Ring winding is kept as drawn. `getFeatures()` returns the same object until something
-changes, so it can be compared by identity.
+positions, finite numbers, latitudes within ±90°) throw with the fix; split `MultiPoint`, `MultiLineString` and `GeometryCollection` into several features. Longitudes are kept as tapped, in -180 to 180: a line across the antimeridian (179.5° to -179.5°) is drawn the short way, but other GeoJSON tools read it as going around the world, so split it at 180° before handing it to them. Ring winding is kept as drawn. `getFeatures()` returns the same object until something changes.
 
 ### Styling
 
@@ -175,11 +173,10 @@ const draw = new Draw({
 draw.setStyle({ lineColor: '#000000' }) // redraws every feature
 ```
 
-Options: `fillColor`, `fillOpacity`, `lineColor`, `lineOpacity`, `lineWidthPixels`, `pointColor`, `pointRadiusPixels`,
-`pointOutlineColor`, `pointOutlineWidthPixels`, `solidOpacity` (3D solids, default 0.85; their edges use `lineColor`),
+Options: `fillColor`, `fillOpacity`, `lineColor`, `lineOpacity`, `lineWidthPixels`, `pointColor`, `pointRadiusPixels`, `pointOutlineColor`, `pointOutlineWidthPixels`, `solidOpacity` (3D solids, default 0.85; their edges use `lineColor`),
 and `vertex*` for the handles. Colours are CSS colours without alpha; opacities are separate.
 See-through solids are drawn after the atmosphere (`TRANSLUCENT_LAYER`, hazed at their own distance) when the pipeline runs that pass (`<Atmosphere>` does).
-A face turned from the sun gets skylight alone, so through haze it looks blue-grey, as a real building's shaded side: expected.
+A face turned from the sun gets skylight alone, so it looks blue-grey through haze, as a real shaded side: expected.
 
 ### Shapes and 3D solids
 
@@ -197,7 +194,8 @@ clockwise). Faces share vertices by equal coordinates. No property holds a heigh
 scaling or raising a solid writes new vertex positions.
 
 ```ts
-import { createCircle, createEllipse, createRectangle, createRegularPolygon, createSphere, Draw } from '@earthkit/draw'
+import { createCircle, createEllipse, createRectangle, createRegularPolygon, createSphere } from '@earthkit/draw/geometry'
+import { Draw } from '@earthkit/draw'
 
 const draw = new Draw()
 draw.addFeatures([
@@ -216,7 +214,8 @@ bottom follows the ground under each vertex. With `heightMeters`, the top is lev
 vertex. The geometry helpers build meshes from your own outlines, and read them back:
 
 ```ts
-import { indexMesh, isClosedMesh, isMeshFeature, meshTop, prismMesh, sphereMesh, wallMesh, type DrawFeature } from '@earthkit/draw'
+import { indexMesh, isClosedMesh, isMeshFeature, meshTop, prismMesh, sphereMesh, wallMesh } from '@earthkit/draw/geometry'
+import { type DrawFeature } from '@earthkit/draw'
 
 const box = prismMesh([[[6.6, 46.45], [6.61, 46.45], [6.61, 46.46], [6.6, 46.46]]], 420, 30) // MultiPolygon, 6 faces
 const fence = wallMesh([[6.6, 46.45], [6.62, 46.45]], 400, 2) // open: a quad per segment, 2 m tall
@@ -283,17 +282,17 @@ Points have no gizmo and no vertices: they move whole. For all features:
 - Changes made elsewhere (`addFeatures`, `clear`, another tool) clear the undo history, drop a picked vertex, and cancel a drag on that feature.
 
 ```tsx
-import { Draw } from '@earthkit/draw'
-import { useDrawEvent, useDrawState } from '@earthkit/draw/react'
+import type { Draw } from '@earthkit/draw'
+import { useDraw, useDrawEvent } from '@earthkit/draw/react'
 
-function EditBar({ draw }: { draw: Draw }) {
-  const { mode, selectedIds, canUndo, editingVertices } = useDrawState(draw)
-  useDrawEvent(draw, 'update', ({ features }) => console.log('edited', features.map(feature => feature.id)))
+function EditBar() {
+  const { mode, selectedIds, canUndo, editingVertices, setMode, deleteSelected, undo } = useDraw(state => state)
+  useDrawEvent('update', ({ features }) => console.log('edited', features.map(feature => feature.id)))
   return (
     <div>
-      <button aria-pressed={mode === 'select'} onClick={() => draw.setMode('select')}>Select</button>
-      <button disabled={selectedIds.length === 0} onClick={() => draw.deleteSelected()}>Delete</button>
-      <button disabled={!canUndo} onClick={() => draw.undo()}>Undo</button>
+      <button aria-pressed={mode === 'select'} onClick={() => setMode('select')}>Select</button>
+      <button disabled={selectedIds.length === 0} onClick={() => deleteSelected()}>Delete</button>
+      <button disabled={!canUndo} onClick={() => undo()}>Undo</button>
       <span>{editingVertices ? 'Tap the empty map for the gizmo.' : 'Tap it again to edit it.'}</span>
     </div>
   )
@@ -310,20 +309,22 @@ Options turn parts off: `editVertices: false` keeps the gizmo (`select.setEditin
 button), `moveFeatures: false` leaves the body to the camera, `move`, `rotate` and `scale` remove handle groups:
 
 ```tsx
-import { Draw, featureCenter, offsetFeature, rotateFeature, rotateFeatureAroundAxis, scaleFeatureAlongAxis, SelectMode, StaticMode } from '@earthkit/draw'
-import { useDrawState } from '@earthkit/draw/react'
+import { Draw, SelectMode, StaticMode } from '@earthkit/draw'
+import { featureCenter, offsetFeature, rotateFeature, rotateFeatureAroundAxis, scaleFeatureAlongAxis } from '@earthkit/draw/geometry'
+import { useDraw } from '@earthkit/draw/react'
 
 const select = new SelectMode({ snapping: true, rotate: true, scale: false })
+// In React, <DrawProvider modes={[new StaticMode(), select]} keyboard> around GizmoBar makes the same Draw.
 const draw = new Draw({ modes: [new StaticMode(), select], keyboard: true })
 
 function GizmoBar() {
-  const { gizmoTool, gizmoSpace } = useDrawState(draw)
+  const { gizmoTool, gizmoSpace, setGizmoTool, setGizmoSpace } = useDraw(state => state)
   return (
     <div>
       {(['all', 'move', 'rotate', 'scale'] as const).map(tool => (
-        <button key={tool} aria-pressed={gizmoTool === tool} onClick={() => draw.setGizmoTool(tool)}>{tool}</button>
+        <button key={tool} aria-pressed={gizmoTool === tool} onClick={() => setGizmoTool(tool)}>{tool}</button>
       ))}
-      <button onClick={() => draw.setGizmoSpace(gizmoSpace === 'world' ? 'local' : 'world')}>{gizmoSpace} axes</button>
+      <button onClick={() => setGizmoSpace(gizmoSpace === 'world' ? 'local' : 'world')}>{gizmoSpace} axes</button>
     </div>
   )
 }
@@ -332,8 +333,8 @@ function GizmoBar() {
 const feature = draw.getFeature('parcel-12')!
 const [longitude, latitude] = featureCenter(feature)
 const raised = offsetFeature(feature, [200, 0, 50], 400) // 200 m east, 50 m up from the terrain (400 m) under it
-const tilted = rotateFeatureAroundAxis(raised, [longitude, latitude, 450], [1, 0, 0], 20, 400) // 20° around east
-const wider = scaleFeatureAlongAxis(tilted, [longitude, latitude, 450], [1, 0, 0], 2) // twice as wide east-west
+const tilted = rotateFeatureAroundAxis(raised, { center: [longitude, latitude, 450], axis: [1, 0, 0], angleDegrees: 20 }, 400) // 20° around east
+const wider = scaleFeatureAlongAxis(tilted, { center: [longitude, latitude, 450], axis: [1, 0, 0], factor: 2 }) // twice as wide east-west
 draw.addFeatures([rotateFeature(wider, [longitude, latitude], 30)]) // heading: 30° clockwise from north
 ```
 
@@ -351,12 +352,16 @@ altitude, and `select.gizmoHandles()` where each gizmo handle is on the screen (
 
 ### React hooks
 
-- `useDrawState(draw)`: the state (`mode`, `modes`, `features`, `selectedIds`, `drawing`, `vertexCount`, `canFinish`,
-  `canUndo`, `editingVertices`, `elementMode`, `canExtrude`, `gizmoTool`, `gizmoSpace`), re-rendering on change;
-  `useDrawState(draw, state => state.mode)` only when that part changes.
-- `useDrawEvent(draw, 'create', ({ features }) => …)`: an event listener for the component's lifetime.
-- Install with `<Earth plugins={[draw]}>` (a stable array) or `usePlugin(draw)` from `@earthkit/globe/react` inside
-  `<Earth>`.
+- `<DrawProvider {...options}>`: makes the `Draw`, installs it and disposes it; its props are `DrawOptions`, read once. Put it
+  inside `<EarthProvider>`, around the canvas and the toolbar.
+- `useDraw(selector)`: a value of the store, which holds the state (`mode`, `modes`, `features`, `selectedIds`, `drawing`,
+  `vertexCount`, `canFinish`, `canUndo`, `editingVertices`, `elementMode`, `canExtrude`, `gizmoTool`, `gizmoSpace`), the
+  actions (`setMode`, `finish`, `cancel`, `undo`, `select`, `deleteSelected`, `addFeatures`, `removeFeatures`, `clear`,
+  `setGizmoTool`, `setGizmoSpace`, `setElementMode`, `extrude`, …) and `instance`, the `Draw`. It renders again only when
+  the picked value changed (one level deep, so `state => [state.mode, state.setMode]` is fine).
+  `useDraw()` is the `Draw` itself.
+- `useDrawEvent('create', ({ features }) => …)`: an event listener for the component's lifetime.
+- Another plugin of your own installs the same way: `createPluginStore` from `@earthkit/globe/react` makes its provider and hook.
 
 ### A custom mode
 
@@ -373,7 +378,7 @@ class OnePointMode extends DrawMode {
   override click(event: DrawPointerEvent): void {
     const context = this.context
     if (context === null || event.geographic === null) return
-    const { longitudeDegrees, latitudeDegrees } = event.geographic
+    const [longitudeDegrees, latitudeDegrees] = event.geographic
     context.create([{ type: 'Feature', id: context.createId(), properties: {}, geometry: { type: 'Point', coordinates: [longitudeDegrees, latitudeDegrees] } }])
   }
 }
@@ -393,7 +398,7 @@ The draw plugin uses `earth.interactions` (`PointerInteractions`), which any plu
 `context.addPointerInteraction`:
 
 ```ts
-import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe'
+import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe/plugin'
 
 export const dragLogger: EarthPlugin = {
   name: 'drag-logger',
@@ -414,14 +419,14 @@ earth's `click` and `doubleclick`; a second finger landing cancels it (`pointerC
 
 ## Common Mistakes
 
-### HIGH: A new `Draw` or plugins array every render
+### HIGH: Changing `<DrawProvider>`'s props to change the `Draw`
 
-`<Earth plugins={[new Draw()]}>` reinstalls the plugin on each render and loses every feature. Create the `Draw` once
-(`useMemo`, a ref, or module scope) and keep the array stable.
+The props are read once, at mount: a new `style` or `modes` later does nothing. Call `draw.setStyle(…)` (from `useDraw()`), or remount
+the provider with a `key` to start from new options.
 
 ### HIGH: Expecting buttons or CSS
 
-Nothing is rendered outside the map. Build the toolbar from `useDrawState` (or `getState`/`subscribe`), and call
+Nothing is rendered outside the map. Build the toolbar from `useDraw` (or `getState`/`subscribe`), and call
 `setMode`, `finish`, `undo`, `cancel`, `clear`.
 
 ### MEDIUM: Reading features from the store between frames to animate them
@@ -475,23 +480,18 @@ altitudes), which `placeOnTerrain` drapes again and `extrudeFeature` turns into 
 
 ### MEDIUM: Expecting scaling to keep a mesh's height
 
-`scaleFeature` (and the gizmo's outer ring) scales anything with altitudes in 3D, around its base: a box twice as wide
-is twice as tall, a tilted polygon keeps its slope; draped positions stay draped. To change only the footprint use a cube (`scaleFeatureAlongAxis` along east or north), or set the top
-back with `moveMeshTop`.
+`scaleFeature` (and the gizmo's outer ring) scales anything with altitudes in 3D, around its base: a box twice as wide is twice as tall, a tilted polygon keeps its slope; draped positions stay draped. To change only the footprint use a cube (`scaleFeatureAlongAxis` along east or north), or set the top back with `moveMeshTop`.
 
 ### MEDIUM: Expecting the keys without opting in
 
-`keyboard` defaults to false: Escape, Enter, Delete and G / R / S do nothing until `new Draw({ keyboard: true })`, and
-then only while the map has focus. Shift snaps turns only with `new SelectMode({ snapping: true })`.
+`keyboard` defaults to false: Escape, Enter, Delete and G / R / S do nothing until `new Draw({ keyboard: true })`, and then only while the map has focus. Shift snaps turns only with `new SelectMode({ snapping: true })`.
 
 ## Completion
 
 - The toolbar switches modes, and `canFinish`/`canUndo` enable its buttons.
 - Taps place vertices on the globe and on the flat map, with a finger on a phone too; one finger still pans.
 - `getFeatures()` (or the `change` event) gives the GeoJSON to save, and `features`/`addFeatures` load it back.
-- In the select mode, a tap selects and shows the gizmo: arrows and squares move, the ring moves on the ground, arcs
-  turn and tilt, cubes and the outer ring scale; tool and axes buttons call `setGizmoTool` and `setGizmoSpace`. A drag
-  on the feature off the handles moves it, while a drag elsewhere still pans.
+- In the select mode, a tap selects and shows the gizmo: arrows and squares move, the ring moves on the ground, arcs turn and tilt, cubes and the outer ring scale; tool and axes buttons call `setGizmoTool` and `setGizmoSpace`. A drag on the feature off the handles moves it, while a drag elsewhere still pans.
 - A second tap enters edit mode (see edit-shapes): vertex handles drag, midpoints add, Delete removes the picked one.
 - Shapes made in two taps or with the builders are plain GeoJSON; those with a height are meshes (faces with
   altitudes) and stand as solids on the globe and the flat map, as do features at an altitude.

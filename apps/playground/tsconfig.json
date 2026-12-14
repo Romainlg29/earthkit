@@ -1,14 +1,25 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "types": ["vite/client", "node"],
+    "types": [
+      "vite/client",
+      "node"
+    ],
     "allowImportingTsExtensions": true,
     "noEmit": true,
     "paths": {
       "@earthkit/globe": ["../../packages/react-three-earth/src/index.ts"],
+      "@earthkit/globe/nodes": ["../../packages/react-three-earth/src/nodes.ts"],
+      "@earthkit/globe/rendering": ["../../packages/react-three-earth/src/rendering.ts"],
+      "@earthkit/globe/plugin": ["../../packages/react-three-earth/src/plugin.ts"],
+      "@earthkit/globe/atmosphere": ["../../packages/react-three-earth/src/atmosphere/index.ts"],
+      "@earthkit/globe/tiles": ["../../packages/react-three-earth/src/tiles/index.ts"],
+      "@earthkit/globe/vector": ["../../packages/react-three-earth/src/vector/index.ts"],
+      "@earthkit/globe/geodesy": ["../../packages/react-three-earth/src/geodesy.ts"],
       "@earthkit/globe/react": ["../../packages/react-three-earth/src/react/index.tsx"],
       "@earthkit/globe/plugin-worker": ["../../packages/react-three-earth/src/plugins/pluginWorker.ts"],
       "@earthkit/draw": ["../../packages/draw/src/index.ts"],
+      "@earthkit/draw/geometry": ["../../packages/draw/src/geometry/index.ts"],
       "@earthkit/draw/react": ["../../packages/draw/src/react/index.ts"],
       "@earthkit/geocoder": ["../../packages/geocoder/src/index.ts"],
       "@earthkit/geocoder/react": ["../../packages/geocoder/src/react/index.ts"],
@@ -22,10 +33,14 @@
       "@earthkit/clouds": ["../../packages/clouds/src/index.ts"],
       "@earthkit/clouds/react": ["../../packages/clouds/src/react/index.tsx"],
       "@earthkit/scatter": ["../../packages/scatter/src/index.ts"],
+      "@earthkit/scatter/placement": ["../../packages/scatter/src/placement/index.ts"],
       "@earthkit/scatter/react": ["../../packages/scatter/src/react/index.tsx"],
       "@earthkit/water": ["../../packages/water/src/index.ts"],
+      "@earthkit/water/physics": ["../../packages/water/src/physics.ts"],
+      "@earthkit/water/nodes": ["../../packages/water/src/nodes.ts"],
       "@earthkit/water/react": ["../../packages/water/src/react/index.tsx"],
       "@earthkit/boats": ["../../packages/boats/src/index.ts"],
+      "@earthkit/boats/hull": ["../../packages/boats/src/hull/index.ts"],
       "@earthkit/boats/react": ["../../packages/boats/src/react/index.tsx"],
       "@earthkit/weather": ["../../packages/weather/src/index.ts"],
       "@earthkit/weather/react": ["../../packages/weather/src/react/index.ts"],
@@ -36,5 +51,9 @@
       "@earthkit/postprocessing/react": ["../../packages/postprocessing/src/react/index.tsx"]
     }
   },
-  "include": ["src", "fixtures", "vite.config.ts"]
+  "include": [
+    "src",
+    "fixtures",
+    "vite.config.ts"
+  ]
 }

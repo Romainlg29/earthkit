@@ -5,9 +5,13 @@
 
 import type { GeoJSON } from 'geojson'
 
+import type { StyleFilter, StylePropertyValue } from '../styleTypes.js'
+
 import type { WorkerLayerTypeDescriptor } from '../../plugins/styleLayerTypes.js'
 import type { GeoJsonFeatureId, GeoJsonSourceDiff } from './geoJsonData.js'
 import type { MercatorRectangle } from './rectangles.js'
+// The cycle with these two modules is only used when a function runs, never while the modules load
+// oxlint-disable-next-line import/no-cycle
 import { extrusionMeshBuffers } from './extrusions.js'
 import { symbolMeshBuffers } from './symbols.js'
 
@@ -86,9 +90,9 @@ export type ResourceAnswer = { url: string; headers: Record<string, string> } | 
  * `setStyle` sends `diff(before, after)` as it comes; `moveLayer` and `setGlobalStateProperty` are runtime-only.
  */
 export type StyleCommand =
-  | { command: 'setPaintProperty'; args: [layerId: string, name: string, value: unknown] }
-  | { command: 'setLayoutProperty'; args: [layerId: string, name: string, value: unknown] }
-  | { command: 'setFilter'; args: [layerId: string, filter: unknown] }
+  | { command: 'setPaintProperty'; args: [layerId: string, name: string, value: StylePropertyValue | undefined] }
+  | { command: 'setLayoutProperty'; args: [layerId: string, name: string, value: StylePropertyValue | undefined] }
+  | { command: 'setFilter'; args: [layerId: string, filter: StyleFilter | null | undefined] }
   | { command: 'setLayerZoomRange'; args: [layerId: string, minimumZoom: number | undefined, maximumZoom: number | undefined] }
   | { command: 'addLayer'; args: [layer: object, beforeId: string | undefined] }
   | { command: 'removeLayer'; args: [layerId: string] }
@@ -605,6 +609,11 @@ export interface TileBucket {
   byteLength: number
 }
 
+/**
+ * A message the main thread sends to the vector tile worker.
+ *
+ * @internal
+ */
 export type WorkerRequest =
   | { type: 'init'; id: number; options: MapStyleProcessorOptions }
   | { type: 'tile'; id: number; request: TileRequest }
@@ -662,30 +671,56 @@ export type WorkerResponse =
   /** The worker gave up on a `resource` request (its tile was cancelled). */
   | { type: 'resource-cancel'; id: number }
 
-/** Typed arrays a bucket can hand over without copying. */
-export function collectTransferables(bucket: TileBucket | null): Transferable[] {
+const collectShapeBuffers = (shapes: NonNullable<TileBucket['shapes']>, buffers: ArrayBufferLike[]): void => {
+  buffers.push(shapes.positions.buffer, shapes.colors.buffer, shapes.indices.buffer)
+  if (shapes.colorSlots) buffers.push(shapes.colorSlots.buffer)
+
+  if (shapes.patterns != null && shapes.patternCoordinates !== null) buffers.push(shapes.patterns.buffer, shapes.patternCoordinates.buffer)
+
+  if (shapes.edges) buffers.push(shapes.edges.buffer)
+}
+
+/**
+ * Typed arrays a bucket can hand over without copying.
+ *
+ * @internal
+ */
+export const collectTransferables = (bucket: TileBucket | null): Transferable[] => {
   if (bucket === null) return []
+
   const buffers: ArrayBufferLike[] = []
   const { shapes, text, atlas, layers, raster, symbols, extrusions } = bucket
+
   if (raster?.kind === 'dem') buffers.push(raster.elevations.buffer)
-  if (shapes !== null) buffers.push(shapes.positions.buffer, shapes.colors.buffer, shapes.indices.buffer)
-  if (shapes?.colorSlots) buffers.push(shapes.colorSlots.buffer)
-  if (shapes?.patterns != null && shapes.patternCoordinates !== null) buffers.push(shapes.patterns.buffer, shapes.patternCoordinates.buffer)
-  if (shapes?.edges) buffers.push(shapes.edges.buffer)
-  if (text !== null) buffers.push(text.positions.buffer, text.uvs.buffer, text.colors.buffer, text.haloColors.buffer, text.haloEdges.buffer, text.indices.buffer)
+
+  if (shapes !== null) collectShapeBuffers(shapes, buffers)
+
+  if (text !== null) {
+    buffers.push(text.positions.buffer, text.uvs.buffer, text.colors.buffer, text.haloColors.buffer, text.haloEdges.buffer, text.indices.buffer)
+  }
+
   if (atlas !== null) for (const glyph of atlas.glyphs) buffers.push(glyph.data.buffer)
+
   if (symbols != null) buffers.push(...symbolMeshBuffers(symbols))
+
   buffers.push(...extrusionMeshBuffers(extrusions))
   for (const layer of layers) {
     buffers.push(layer.indices.buffer)
     for (const attribute of layer.attributes) buffers.push(attribute.array.buffer)
   }
+
   const transferables = [...new Set(buffers)] as Transferable[]
+
   if (raster?.kind === 'image' && typeof ImageBitmap !== 'undefined' && raster.image instanceof ImageBitmap) transferables.push(raster.image)
+
   return transferables
 }
 
-/** Typed arrays of an image atlas update, to transfer. */
-export function collectImageAtlasTransferables(update: ImageAtlasUpdate | null | undefined): Transferable[] {
+/**
+ * Typed arrays of an image atlas update, to transfer.
+ *
+ * @internal
+ */
+export const collectImageAtlasTransferables = (update: ImageAtlasUpdate | null | undefined): Transferable[] => {
   return update == null ? [] : update.images.map(image => image.data.buffer as Transferable)
 }

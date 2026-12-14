@@ -5,9 +5,9 @@ description: >
   roughness, base colour under the imagery, a stylised globe with no imagery, colouring by elevation, slope
   or aspect (terrainElevationMeters, terrainSlopeDegrees, terrainAspectDegrees), sea and lakes (terrainWaterMask),
   emissive overlays,
-  wireframe debugging, or writing TSL node code for terrain tiles with the createMaterial option.
+  wireframe debugging, or writing TSL node code for terrain tiles with the material option.
 metadata:
-  purpose: 'Explains the createMaterial factory, the terrain surface nodes (elevation, slope, aspect), which node material slots are free and which the imagery owns, terrain shadings from plugins (registerTerrainShading), and how to keep custom terrain shading fast.'
+  purpose: 'Explains the material factory, the terrain surface nodes (elevation, slope, aspect), which node material slots are free and which the imagery owns, terrain shadings from plugins (registerTerrainShading), and how to keep custom terrain shading fast.'
   type: sub-skill
   library: '@earthkit/globe'
   library_version: '0.0.0'
@@ -21,7 +21,7 @@ sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/tiles/terrainWaterMask.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/Terrain.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/tiles/FlatMapPlugin.ts'
-  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/Terrain.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/terrain/TerrainShadingWarmUps.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/Terrain.tsx'
 requires:
   - terrain-and-imagery-sources
@@ -30,7 +30,7 @@ requires:
 # Customize terrain shading
 
 Read `terrain-and-imagery-sources` first. Every terrain tile mesh gets a material from
-`createMaterial`, a function returning a three.js node material. The default is
+`material`, a function returning a three.js node material. The default is
 `new MeshStandardNodeMaterial({ roughness: 1, metalness: 0 })` with `roughnessNode = float(1)`, which the atmosphere's
 sun lights. Give a matte factory a constant `roughnessNode` too, made once outside the factory and shared (a node per tile gives
 each tile its own shader build): the atmosphere then leaves the sky's mirror reflection (and the clouds' lookup in it)
@@ -44,19 +44,19 @@ out of the shader, which compiles faster and runs lighter. With a `roughnessNode
 import { QuantizedMeshSource, Terrain } from '@earthkit/globe/react'
 import { MeshStandardNodeMaterial } from 'three/webgpu'
 
-// Module level: a stable function, so <Terrain> is not rebuilt on every render
-const createMaterial = () => new MeshStandardNodeMaterial({ color: '#c8c8c8', roughness: 0.9, metalness: 0 })
+// Called for each tile that loads; an inline function would do too
+const material = () => new MeshStandardNodeMaterial({ color: '#c8c8c8', roughness: 0.9, metalness: 0 })
 
 export function GreyGround() {
   return (
-    <Terrain createMaterial={createMaterial}>
+    <Terrain material={material}>
       <QuantizedMeshSource url="https://terrain.reearth.land/cesium-mesh/ellipsoid/" attribution="Terrain: Re:Earth Terrain" />
     </Terrain>
   )
 }
 ```
 
-Vanilla: `new Terrain({ sources, createMaterial })`. The factory is called once per tile mesh.
+Vanilla: `new Terrain({ sources, material })`. The factory is called once per tile mesh.
 `color` is the base colour, visible where no imagery covers the tile, and imagery is blended over it.
 
 ### Colour the ground by elevation, slope and aspect
@@ -74,11 +74,11 @@ Every terrain tile carries what it needs for this, whatever the source (quantize
 | `terrainWaterMask` | 1 on sea and lakes, 0 on land, between along coasts (see "Colour the sea") |
 | `terrainWaterLevelMeters` | Where it is water, the water's surface above the ellipsoid: the source's sea level for `RasterDemSource`, the terrain's height for a quantized-mesh mask |
 
-Set them on the material's `colorNode` in `createMaterial`: with no imagery the globe shows that colour, and
+Set them on the material's `colorNode` in `material`: with no imagery the globe shows that colour, and
 imagery layers blend over it.
 
 ```ts
-import { terrainAspectRadians, terrainElevationMeters, terrainSlopeDegrees } from '@earthkit/globe'
+import { terrainAspectRadians, terrainElevationMeters, terrainSlopeDegrees } from '@earthkit/globe/nodes'
 import { color, cos, float, mix, smoothstep } from 'three/tsl'
 import { MeshStandardNodeMaterial } from 'three/webgpu'
 
@@ -97,7 +97,7 @@ export const createStylizedTerrainMaterial = () => {
 }
 ```
 
-Pass `createStylizedTerrainMaterial` as `createMaterial` and leave out `<Imagery>` for a stylised globe. Hard
+Pass `createStylizedTerrainMaterial` as `material` and leave out `<Imagery>` for a stylised globe. Hard
 bands are a `step` instead of a `smoothstep`: `select(terrainSlopeDegrees.greaterThan(30), rock, grass)`.
 
 - Values are smooth per vertex, from the source's normals, and interpolated across each triangle: a coarse tile
@@ -117,7 +117,7 @@ Free slots on `MeshStandardNodeMaterial` include `emissiveNode`, `roughnessNode`
 `opacityNode`: add effects there that light should not dim.
 
 ```ts
-import { terrainSlopeDegrees } from '@earthkit/globe'
+import { terrainSlopeDegrees } from '@earthkit/globe/nodes'
 import { mix, smoothstep, vec3 } from 'three/tsl'
 import { MeshStandardNodeMaterial } from 'three/webgpu'
 
@@ -149,13 +149,13 @@ export const createWireframeMaterial = () => new MeshStandardNodeMaterial({ wire
 `terrainWaterMask` says where the terrain is water, from the terrain source:
 
 - `QuantizedMeshSource`: the tiles' water mask (the quantized-mesh `watermask` extension, 256 × 256 per tile), when
-  the server's `layer.json` lists it (Cesium World Terrain does). Tiles without one are land. `waterMask={false}` skips it.
+  the server's `layer.json` lists it (Cesium World Terrain does). Tiles without one are land. Add a `<QuantizedMeshWaterMask />` child to read it (`source.setWaterMask(true)` in vanilla); mount it with the source: mounted later it applies to tiles loaded from then on.
 - `RasterDemSource`: heights at or below `seaLevelMeters` (default 0). Low land counts as water too (polders, Death
   Valley), and coasts are as coarse as the elevation tiles. With Terrarium, which holds the seafloor, add
   `flattenBelowSeaLevel` so the sea is drawn flat; `terrainElevationMeters` keeps the true depth for a tint.
 
 ```tsx
-import { terrainElevationMeters, terrainWaterMask } from '@earthkit/globe'
+import { terrainElevationMeters, terrainWaterMask } from '@earthkit/globe/nodes'
 import { RasterDemSource, Terrain } from '@earthkit/globe/react'
 import { color, mix, smoothstep } from 'three/tsl'
 import { MeshStandardNodeMaterial } from 'three/webgpu'
@@ -164,7 +164,7 @@ const land = mix(color('#4f7f45'), color('#c4ad7e'), smoothstep(0, 2400, terrain
 const sea = mix(color('#1d3f6e'), color('#5fa8d3'), smoothstep(-4000, 0, terrainElevationMeters))
 const ground = mix(land, sea, terrainWaterMask)
 
-const createMaterial = () => {
+const material = () => {
   const material = new MeshStandardNodeMaterial({ roughness: 1, metalness: 0 })
   material.colorNode = ground
   return material
@@ -172,7 +172,7 @@ const createMaterial = () => {
 
 export function BlueSea() {
   return (
-    <Terrain createMaterial={createMaterial}>
+    <Terrain material={material}>
       <RasterDemSource url="https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png" encoding="terrarium" flattenBelowSeaLevel />
     </Terrain>
   )
@@ -193,7 +193,7 @@ plugin (next section).
 
 A terrain shading changes how every terrain tile is shaded, above the imagery: its `shade` reads the slots
 (`color` with alpha, `roughness`, `metalness`, `normal` in view space, `emissive`, `mask`) and returns those it changes. The
-terrain's own material (`createMaterial`, `@earthkit/terrain-style`) is the start, the imagery and draped layers blend
+terrain's own material (`material`, `@earthkit/terrain-style`) is the start, the imagery and draped layers blend
 over its colour, then the shadings run in turn (lower `order` first, then registration order), each reading what the
 last left. So a plugin's sea composes with any terrain style and any imagery.
 
@@ -202,7 +202,8 @@ own can stand in for the ground there (`@earthkit/water`'s displaced sea mesh ne
 never replace it: `mask: inputs.mask.and(myMesh.covers(point).not())`.
 
 ```ts
-import { PLUGIN_API_VERSION, terrainWaterMask, type EarthPlugin } from '@earthkit/globe'
+import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe/plugin'
+import { terrainWaterMask } from '@earthkit/globe/nodes'
 import { Color } from 'three'
 import { float, mix, uniform, vec4 } from 'three/tsl'
 
@@ -237,23 +238,25 @@ export function glossySea() {
 
 ### Draw the ground from a camera of your own
 
-`earth.terrain.renderTiles(renderer, camera, target, material, clearColor, clearAlpha)` draws the terrain's tiles
+`earth.terrain.renderTiles(renderer, camera, target, { material, clearColor, clearAlpha })` draws the terrain's tiles
 alone (every tile mesh sits on `TERRAIN_LAYER`) into a render target, all with one node material whose `outputNode`
 reads the terrain's nodes: a map of the water and the seafloor around the camera, an elevation map for a shader. The
 tiles keep their own positions; the scene's background, fog and the renderer's target are put back after. Call it from a
 plugin's `onUpdate` (the tiles are current then), and only when what it shows changed: it draws every visible tile.
 
 ```ts
-import { terrainElevationMeters, terrainWaterMask, type Earth } from '@earthkit/globe'
+import { terrainElevationMeters, terrainWaterMask } from '@earthkit/globe/nodes'
+import { type Earth } from '@earthkit/globe'
 import { Color, OrthographicCamera, RenderTarget } from 'three'
 import { vec4 } from 'three/tsl'
 import { MeshBasicNodeMaterial, type WebGPURenderer } from 'three/webgpu'
 
 const material = new MeshBasicNodeMaterial()
 material.outputNode = vec4(terrainWaterMask, terrainElevationMeters, 0, 1)
+const drawing = { material, clearColor: new Color(0, 0, 0), clearAlpha: 0 }
 
 export function drawGround(earth: Earth, renderer: WebGPURenderer, topDown: OrthographicCamera, target: RenderTarget): boolean {
-  return earth.terrain?.renderTiles(renderer, topDown, target, material, new Color(0, 0, 0), 0) ?? false
+  return earth.terrain?.renderTiles(renderer, topDown, target, drawing) ?? false
 }
 ```
 
@@ -272,13 +275,12 @@ colour in the factory; for colours that change at runtime, read a `uniform` from
 `terrainElevationMeters` and `terrainSlopeDegrees` describe the ground as loaded. With `<Terrain exaggeration={2}>`
 a 30° slope still reads 30, so colour bands stay true to the real terrain.
 
-### HIGH: An inline arrow function in JSX
+### HIGH: Expecting a new `material` to restyle loaded tiles
 
-`createMaterial` is a dependency of `<Terrain>`: `createMaterial={() => new ...}` creates a new function
-each render, which disposes the terrain and reloads every tile. Define it at module level or with
-`useCallback`/`useMemo`. The same goes for the other construction props (`fade`, `errorTargetPixels`,
-`memoryBudgetBytes`, `imageryCompositionBudgetMilliseconds`): a changed value rebuilds the terrain, so only
-`exaggeration` is safe to animate.
+`<Terrain material>` is read as each tile loads, so an inline arrow function is free and reloads nothing, but tiles
+already on screen keep the material they have. To restyle the whole terrain, give `<Terrain>` a new `key`. The other
+construction props (`fade`, `errorTargetPixels`, `memoryBudgetBytes`, `imageryCompositionBudgetMilliseconds`): a
+changed value rebuilds the terrain and reloads every tile, so only `exaggeration` is safe to animate.
 
 ### HIGH: A classic (non-node) material
 

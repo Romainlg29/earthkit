@@ -9,13 +9,16 @@ import type { RenderedFeature } from './featureQuery.js'
 export type LayerEventType = 'click' | 'doubleclick' | 'contextmenu' | 'pointermove' | 'pointerenter' | 'pointerleave'
 
 /** A pointer event over features of the layers a listener asked for. */
-export interface LayerPointerEvent<T extends LayerEventType = LayerEventType> extends EarthPointerEvent {
-  type: T
+export interface LayerPointerEvent<Type extends LayerEventType = LayerEventType> extends EarthPointerEvent {
+  type: Type
   /** The features under the pointer in the listener's layers, top-most first. Empty for `pointerleave`. */
   features: RenderedFeature[]
   target: Earth
 }
 
+/**
+ * Which style layers a layer event listens to, and how close the pointer must be.
+ */
 export interface LayerEventOptions {
   /** Style layer ids (of any `MapStyleSource` on the earth). The listener runs only over their features. */
   layers: readonly string[]
@@ -23,7 +26,10 @@ export interface LayerEventOptions {
   tolerancePixels?: number
 }
 
-export type LayerEventListener<T extends LayerEventType = LayerEventType> = (event: LayerPointerEvent<T>) => void
+/**
+ * The function a layer event calls with the features under the pointer.
+ */
+export type LayerEventListener<Type extends LayerEventType = LayerEventType> = (event: LayerPointerEvent<Type>) => void
 
 interface Registration {
   type: LayerEventType
@@ -36,7 +42,7 @@ interface Registration {
 
 type EarthPointerType = 'click' | 'doubleclick' | 'contextmenu' | 'pointermove' | 'pointerout'
 const DISCRETE_TYPES = ['click', 'doubleclick', 'contextmenu'] as const
-const HOVER_TYPES: readonly LayerEventType[] = ['pointermove', 'pointerenter', 'pointerleave']
+const HOVER_TYPES: ReadonlySet<LayerEventType> = new Set<LayerEventType>(['pointermove', 'pointerenter', 'pointerleave'])
 
 /**
  * Layer-scoped pointer events, cursors and hover state for an `Earth` (`earth.layerEvents`). Each pointer event is
@@ -45,6 +51,17 @@ const HOVER_TYPES: readonly LayerEventType[] = ['pointermove', 'pointerenter', '
  *
  * Listeners run once the worker answered, a few milliseconds after the DOM event: `originalEvent.preventDefault()`
  * comes too late there. Listen on the earth itself (`earth.addEventListener('click', …)`) for that.
+ *
+ * @example
+ * ```ts
+ * import type { Earth } from '@earthkit/globe'
+ *
+ * declare const earth: Earth
+ *
+ * const stop = earth.layerEvents.addEventListener('click', (event) => console.log(event.features[0]?.properties), { layers: ['places'] })
+ * // Later
+ * stop()
+ * ```
  */
 export class LayerEvents {
   protected readonly registrations = new Set<Registration>()
@@ -69,16 +86,27 @@ export class LayerEvents {
    * @example
    * earth.layerEvents.addEventListener('click', event => console.log(event.features[0]?.properties), { layers: ['roads'] })
    */
-  addEventListener<T extends LayerEventType>(type: T, listener: LayerEventListener<T>, { layers, tolerancePixels = 0 }: LayerEventOptions): () => void {
-    if (layers.length === 0) throw new Error(`LayerEvents.addEventListener("${type}"): pass at least one style layer id in \`layers\`; for events anywhere on the map, use earth.addEventListener.`)
+  addEventListener<Type extends LayerEventType>(
+    type: Type,
+    listener: LayerEventListener<Type>,
+    { layers, tolerancePixels = 0 }: LayerEventOptions,
+  ): () => void {
+    if (layers.length === 0) {
+      throw new Error(
+        `LayerEvents.addEventListener("${type}"): pass at least one style layer id in \`layers\`; for events anywhere on the map, use earth.addEventListener.`,
+      )
+    }
+
     const registration: Registration = { type, layers: new Set(layers), listener: listener as LayerEventListener<never>, tolerancePixels, inside: false }
+
     this.registrations.add(registration)
     this.updateEarthListeners()
+
     return () => this.remove(registration)
   }
 
   /** Removes every registration of `listener` for `type`. */
-  removeEventListener<T extends LayerEventType>(type: T, listener: LayerEventListener<T>): void {
+  removeEventListener<Type extends LayerEventType>(type: Type, listener: LayerEventListener<Type>): void {
     for (const registration of [...this.registrations]) if (registration.type === type && registration.listener === listener) this.remove(registration)
   }
 
@@ -91,6 +119,7 @@ export class LayerEvents {
     const request = {}
     const removeEnter = this.addEventListener('pointerenter', () => this.requestCursor(request, cursor), { ...options, layers })
     const removeLeave = this.addEventListener('pointerleave', () => this.requestCursor(request, null), { ...options, layers })
+
     return () => {
       removeEnter()
       removeLeave()
@@ -108,21 +137,33 @@ export class LayerEvents {
    */
   addHoverState(layers: readonly string[], { stateKey = 'hover', ...options }: Omit<LayerEventOptions, 'layers'> & { stateKey?: string } = {}): () => void {
     let hovered: RenderedFeature | null = null
-    const setState = (feature: RenderedFeature, value: boolean) => feature.mapStyleSource.setFeatureState({ source: feature.source, sourceLayer: feature.sourceLayer, id: feature.id! }, { [stateKey]: value })
+    const setState = (feature: RenderedFeature, value: boolean) =>
+      feature.mapStyleSource.setFeatureState({ source: feature.source, sourceLayer: feature.sourceLayer, id: feature.id! }, { [stateKey]: value })
     const clear = () => {
       if (hovered !== null) setState(hovered, false)
+
       hovered = null
     }
     const removeMove = this.addEventListener(
       'pointermove',
       event => {
         const top = event.features.find(feature => feature.id !== undefined)
+
         if (top === undefined) {
           const layer = event.features[0]?.layer.id
-          if (layer !== undefined) this.warnOnce(`hover:${layer}`, `LayerEvents.addHoverState: features of layer "${layer}" have no id, so they cannot hold feature-state; set the source's \`promoteId\` to a property holding a unique id.`)
+
+          if (layer !== undefined) {
+            this.warnOnce(
+              `hover:${layer}`,
+              `LayerEvents.addHoverState: features of layer "${layer}" have no id, so they cannot hold feature-state; set the source's \`promoteId\` to a property holding a unique id.`,
+            )
+          }
+
           return
         }
+
         if (hovered !== null && isSameFeature(hovered, top)) return
+
         clear()
         hovered = top
         setState(top, true)
@@ -130,7 +171,9 @@ export class LayerEvents {
       { ...options, layers },
     )
     const removeLeave = this.addEventListener('pointerleave', clear, { ...options, layers })
+
     this.hoverClears.add(clear)
+
     return () => {
       removeMove()
       removeLeave()
@@ -142,51 +185,69 @@ export class LayerEvents {
   /** Removes every listener, cursor and hover state, and restores the cursor. */
   dispose(): void {
     for (const clear of this.hoverClears) clear()
+
     this.hoverClears.clear()
     for (const registration of [...this.registrations]) this.remove(registration)
+
     this.cursorRequests.clear()
     this.applyCursor()
   }
 
   protected remove(registration: Registration): void {
     if (!this.registrations.delete(registration)) return
+
     this.updateEarthListeners()
   }
 
   /** Listens on the earth to what the registrations need, and to nothing else (pointer moves are frequent). */
   protected updateEarthListeners(): void {
     const needed = new Set<EarthPointerType>()
+
     for (const { type } of this.registrations) {
-      if (HOVER_TYPES.includes(type)) needed.add('pointermove').add('pointerout')
+      if (HOVER_TYPES.has(type)) needed.add('pointermove').add('pointerout')
       else needed.add(type as EarthPointerType)
     }
+
     for (const [type, listener] of this.earthListeners) {
       if (needed.has(type)) continue
+
       this.earth.removeEventListener(type, listener as never)
       this.earthListeners.delete(type)
     }
+
     for (const type of needed) {
       if (this.earthListeners.has(type)) continue
-      const listener =
-        type === 'pointermove'
-          ? (event: EarthPointerEvent) => this.onPointerMove(event)
-          : type === 'pointerout'
-            ? (event: EarthPointerEvent) => this.onPointerOut(event)
-            : (event: EarthPointerEvent) => void this.onDiscreteEvent(type, event)
+
+      const listener = this.createEarthListener(type)
+
       this.earth.addEventListener(type, listener as never)
       this.earthListeners.set(type, listener as never)
     }
+
     if (!needed.has('pointermove')) this.pendingMove = null
+  }
+
+  protected createEarthListener(type: EarthPointerType): (event: EarthPointerEvent) => void {
+    if (type === 'pointermove') return (event: EarthPointerEvent) => this.onPointerMove(event)
+
+    if (type === 'pointerout') return (event: EarthPointerEvent) => this.onPointerOut(event)
+
+    return (event: EarthPointerEvent) => void this.onDiscreteEvent(type, event)
   }
 
   protected async onDiscreteEvent(type: (typeof DISCRETE_TYPES)[number], event: EarthPointerEvent): Promise<void> {
     const registrations = [...this.registrations].filter(registration => registration.type === type)
+
     if (registrations.length === 0) return
+
     try {
       const answers = await this.query(event, registrations)
+
       for (const registration of registrations) {
         if (!this.registrations.has(registration)) continue
+
         const matching = answers.get(registration) ?? []
+
         if (matching.length > 0) this.call(registration, event, matching)
       }
     } catch (error) {
@@ -205,35 +266,49 @@ export class LayerEvents {
     try {
       while (this.pendingMove !== null) {
         const event = this.pendingMove
+
         this.pendingMove = null
-        const registrations = [...this.registrations].filter(registration => HOVER_TYPES.includes(registration.type))
+        const registrations = [...this.registrations].filter(registration => HOVER_TYPES.has(registration.type))
+
         if (registrations.length === 0) break
+
         const exitCount = this.exitCount
         let answers: Map<Registration, RenderedFeature[]>
+
         try {
           answers = await this.query(event, registrations)
         } catch (error) {
           console.error(error)
           continue
         }
+
         if (exitCount !== this.exitCount) continue // the pointer left the map meanwhile
-        for (const registration of registrations) {
-          if (!this.registrations.has(registration)) continue
-          const matching = answers.get(registration) ?? []
-          const inside = matching.length > 0
-          if (registration.type === 'pointermove') {
-            if (inside) this.call(registration, event, matching)
-            continue
-          }
-          const was = registration.inside
-          registration.inside = inside
-          if (registration.type === 'pointerenter' && inside && !was) this.call(registration, event, matching)
-          else if (registration.type === 'pointerleave' && !inside && was) this.call(registration, event, [])
-        }
+
+        for (const registration of registrations) this.dispatchMove(registration, event, answers)
       }
     } finally {
       this.moveQueryRunning = false
     }
+  }
+
+  /** Calls a hover registration with the answer of a pointer move: every move, or on entering or leaving its layers. */
+  protected dispatchMove(registration: Registration, event: EarthPointerEvent, answers: Map<Registration, RenderedFeature[]>): void {
+    if (!this.registrations.has(registration)) return
+
+    const matching = answers.get(registration) ?? []
+    const inside = matching.length > 0
+
+    if (registration.type === 'pointermove') {
+      if (inside) this.call(registration, event, matching)
+
+      return
+    }
+
+    const was = registration.inside
+
+    registration.inside = inside
+    if (registration.type === 'pointerenter' && inside && !was) this.call(registration, event, matching)
+    else if (registration.type === 'pointerleave' && !inside && was) this.call(registration, event, [])
   }
 
   protected onPointerOut(event: EarthPointerEvent): void {
@@ -241,6 +316,7 @@ export class LayerEvents {
     this.pendingMove = null
     for (const registration of [...this.registrations]) {
       if (!registration.inside) continue
+
       registration.inside = false
       if (registration.type === 'pointerleave') this.call(registration, event, [])
     }
@@ -252,19 +328,30 @@ export class LayerEvents {
    */
   protected async query(event: EarthPointerEvent, registrations: readonly Registration[]): Promise<Map<Registration, RenderedFeature[]>> {
     const groups = new Map<number, Registration[]>()
+
     for (const registration of registrations) {
       const group = groups.get(registration.tolerancePixels)
+
       if (group === undefined) groups.set(registration.tolerancePixels, [registration])
       else group.push(registration)
     }
+
     const answers = new Map<Registration, RenderedFeature[]>()
+
     await Promise.all(
       [...groups].map(async ([tolerancePixels, group]) => {
         const layers = [...new Set(group.flatMap(registration => [...registration.layers]))]
         const features = await this.earth.queryRenderedFeatures(event.screen, { layers, tolerancePixels })
-        for (const registration of group) answers.set(registration, features.filter(feature => registration.layers.has(feature.layer.id)))
+
+        for (const registration of group) {
+          answers.set(
+            registration,
+            features.filter(feature => registration.layers.has(feature.layer.id)),
+          )
+        }
       }),
     )
+
     return answers
   }
 
@@ -280,6 +367,7 @@ export class LayerEvents {
       features,
       target: earth,
     }
+
     try {
       ;(registration.listener as LayerEventListener)(event)
     } catch (error) {
@@ -290,33 +378,42 @@ export class LayerEvents {
   protected requestCursor(request: object, cursor: string | null): void {
     this.cursorRequests.delete(request)
     if (cursor !== null) this.cursorRequests.set(request, cursor)
+
     this.applyCursor()
   }
 
   protected applyCursor(): void {
     const element = this.earth.pointerEventsElement
+
     if (this.savedCursor !== null && this.savedCursor.element !== element) {
       this.savedCursor.element.style.cursor = this.savedCursor.cursor
       this.savedCursor = null
     }
+
     if (element === null) return
+
     const cursor = [...this.cursorRequests.values()].at(-1)
+
     if (cursor === undefined) {
       if (this.savedCursor !== null) element.style.cursor = this.savedCursor.cursor
+
       this.savedCursor = null
+
       return
     }
+
     this.savedCursor ??= { element, cursor: element.style.cursor }
     element.style.cursor = cursor
   }
 
   protected warnOnce(key: string, message: string): void {
     if (this.warnings.has(key)) return
+
     this.warnings.add(key)
     console.warn(message)
   }
 }
 
-function isSameFeature(a: RenderedFeature, b: RenderedFeature): boolean {
-  return a.mapStyleSource === b.mapStyleSource && a.source === b.source && a.sourceLayer === b.sourceLayer && a.id === b.id
+const isSameFeature = (left: RenderedFeature, right: RenderedFeature): boolean => {
+  return left.mapStyleSource === right.mapStyleSource && left.source === right.source && left.sourceLayer === right.sourceLayer && left.id === right.id
 }

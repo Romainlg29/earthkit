@@ -1,4 +1,15 @@
-import { BufferAttribute, BufferGeometry, CustomBlending, DoubleSide, DynamicDrawUsage, Mesh, OneFactor, OneMinusSrcAlphaFactor, NormalBlending, Vector2 } from 'three'
+import {
+  BufferAttribute,
+  BufferGeometry,
+  CustomBlending,
+  DoubleSide,
+  DynamicDrawUsage,
+  Mesh,
+  OneFactor,
+  OneMinusSrcAlphaFactor,
+  NormalBlending,
+  Vector2,
+} from 'three'
 import { attribute, clamp, float, length, uniform, vec4 } from 'three/tsl'
 import { MeshBasicNodeMaterial } from 'three/webgpu'
 
@@ -7,11 +18,28 @@ const STRIDE = 9
 /** A radius that never clips: plain fills. */
 const SOLID_RADIUS = 1e9
 
+/** A position in the batch's pixel space. */
+export interface ShapePoint {
+  x: number
+  y: number
+}
+
 /**
  * Antialiased 2D shapes built on the CPU in pixels and drawn in one call: polygon fills, lines with round joins, and
  * circles. Used for draped regions (pixels of the region's texture, y up) and for the live overlay (CSS pixels of the
  * screen, y down). Each vertex carries its offset from the shape's centre line and the shape's radius, and the
  * fragment fades the last pixel, so edges are smooth without multisampling.
+ *
+ * @example
+ * ```ts
+ * import { ShapeBatch } from '@earthkit/draw'
+ * const batch = new ShapeBatch({ flipY: true })
+ * batch.pen([1, 1, 1], 1)
+ * batch.circle({ x: 100, y: 100 }, 12)
+ * batch.pen([1, 0.8, 0], 1)
+ * batch.segment({ x: 0, y: 0 }, { x: 200, y: 100 }, 3)
+ * const geometry = batch.upload()
+ * ```
  */
 export class ShapeBatch {
   protected data = new Float32Array(STRIDE * 3 * 256)
@@ -20,6 +48,13 @@ export class ShapeBatch {
   /** Size of the pixel space the shapes are built in: the target or the viewport. */
   readonly sizePixels = uniform(new Vector2(1, 1))
   protected capacity = 0
+  protected red = 1
+  protected green = 1
+  protected blue = 1
+  protected alpha = 1
+  protected scratch: ShapePoint = { x: 0, y: 0 }
+  protected segmentFrom: ShapePoint = { x: 0, y: 0 }
+  protected segmentTo: ShapePoint = { x: 0, y: 0 }
 
   /**
    * `flipY`: pixels count down from the top (screen space) rather than up from the bottom (texture space).
@@ -28,6 +63,7 @@ export class ShapeBatch {
    */
   constructor({ flipY, premultipliedAlpha = false }: { flipY: boolean; premultipliedAlpha?: boolean }) {
     const material = new MeshBasicNodeMaterial({ transparent: true, blending: NormalBlending, depthTest: false, depthWrite: false, side: DoubleSide })
+
     if (premultipliedAlpha) {
       material.blending = CustomBlending
       material.blendSrc = OneFactor
@@ -35,14 +71,17 @@ export class ShapeBatch {
       material.blendSrcAlpha = OneFactor
       material.blendDstAlpha = OneMinusSrcAlphaFactor
     }
+
     const pixel = attribute<'vec2'>('shapePixel', 'vec2')
     const ndc = pixel.div(this.sizePixels).mul(2).sub(1)
+
     material.vertexNode = vec4(ndc.x, flipY ? ndc.y.negate() : ndc.y, 0, 1)
     const color = attribute<'vec4'>('shapeColor', 'vec4')
     const offset = attribute<'vec2'>('shapeOffset', 'vec2')
     const radius = attribute<'float'>('shapeRadius', 'float')
     const coverage = clamp(radius.sub(length(offset)).add(0.5), float(0), float(1))
     const alpha = color.a.mul(coverage)
+
     material.colorNode = premultipliedAlpha ? vec4(color.rgb.mul(alpha), alpha) : vec4(color.rgb, alpha)
     this.mesh = new Mesh(new BufferGeometry(), material)
     this.mesh.frustumCulled = false
@@ -57,75 +96,141 @@ export class ShapeBatch {
     this.vertexCount = 0
   }
 
-  protected vertex(x: number, y: number, color: readonly [number, number, number], alpha: number, offsetX: number, offsetY: number, radius: number): void {
+  /**
+   * Sets the colour (linear red, green, blue) and opacity of the shapes added next.
+   *
+   * @hot
+   */
+  pen(color: readonly [number, number, number], alpha: number): void {
+    this.red = color[0]
+    this.green = color[1]
+    this.blue = color[2]
+    this.alpha = alpha
+  }
+
+  /** @hot */
+  protected vertex(position: ShapePoint, offsetX: number, offsetY: number, radius: number): void {
     if ((this.vertexCount + 1) * STRIDE > this.data.length) {
       const grown = new Float32Array(this.data.length * 2)
+
       grown.set(this.data)
       this.data = grown
     }
+
     const data = this.data
     let index = this.vertexCount * STRIDE
-    data[index++] = x
-    data[index++] = y
-    data[index++] = color[0]
-    data[index++] = color[1]
-    data[index++] = color[2]
-    data[index++] = alpha
+
+    data[index++] = position.x
+    data[index++] = position.y
+    data[index++] = this.red
+    data[index++] = this.green
+    data[index++] = this.blue
+    data[index++] = this.alpha
     data[index++] = offsetX
     data[index++] = offsetY
     data[index] = radius
     this.vertexCount++
   }
 
-  /** A filled triangle. */
-  triangle(ax: number, ay: number, bx: number, by: number, cx: number, cy: number, color: readonly [number, number, number], alpha: number): void {
-    this.vertex(ax, ay, color, alpha, 0, 0, SOLID_RADIUS)
-    this.vertex(bx, by, color, alpha, 0, 0, SOLID_RADIUS)
-    this.vertex(cx, cy, color, alpha, 0, 0, SOLID_RADIUS)
+  /**
+   * Moves the batch's scratch point to `x`, `y` and returns it: valid until the next call.
+   *
+   * @hot
+   */
+  protected at(x: number, y: number): ShapePoint {
+    this.scratch.x = x
+    this.scratch.y = y
+
+    return this.scratch
   }
 
-  /** A circle of `radius` pixels. */
-  circle(x: number, y: number, radius: number, color: readonly [number, number, number], alpha: number): void {
-    if (radius <= 0 || alpha <= 0) return
-    const r = radius + 1 // a pixel of margin for the fade
-    this.vertex(x - r, y - r, color, alpha, -r, -r, radius)
-    this.vertex(x + r, y - r, color, alpha, r, -r, radius)
-    this.vertex(x + r, y + r, color, alpha, r, r, radius)
-    this.vertex(x - r, y - r, color, alpha, -r, -r, radius)
-    this.vertex(x + r, y + r, color, alpha, r, r, radius)
-    this.vertex(x - r, y + r, color, alpha, -r, r, radius)
+  /**
+   * A filled triangle in the current pen.
+   *
+   * @hot
+   */
+  triangle(first: ShapePoint, second: ShapePoint, third: ShapePoint): void {
+    this.vertex(first, 0, 0, SOLID_RADIUS)
+    this.vertex(second, 0, 0, SOLID_RADIUS)
+    this.vertex(third, 0, 0, SOLID_RADIUS)
   }
 
-  /** A segment `width` pixels wide, with flat ends (joins are circles: see `polyline`). */
-  segment(ax: number, ay: number, bx: number, by: number, width: number, color: readonly [number, number, number], alpha: number): void {
+  /**
+   * A circle of `radius` pixels in the current pen.
+   *
+   * @hot
+   */
+  circle(center: ShapePoint, radius: number): void {
+    if (radius <= 0 || this.alpha <= 0) return
+
+    const x = center.x
+    const y = center.y
+    const margin = radius + 1 // a pixel of margin for the fade
+
+    this.vertex(this.at(x - margin, y - margin), -margin, -margin, radius)
+    this.vertex(this.at(x + margin, y - margin), margin, -margin, radius)
+    this.vertex(this.at(x + margin, y + margin), margin, margin, radius)
+    this.vertex(this.at(x - margin, y - margin), -margin, -margin, radius)
+    this.vertex(this.at(x + margin, y + margin), margin, margin, radius)
+    this.vertex(this.at(x - margin, y + margin), -margin, margin, radius)
+  }
+
+  /**
+   * A segment `width` pixels wide, with flat ends (joins are circles: see `polyline`), in the current pen.
+   *
+   * @hot
+   */
+  segment(from: ShapePoint, to: ShapePoint, width: number): void {
+    const ax = from.x
+    const ay = from.y
+    const bx = to.x
+    const by = to.y
     const dx = bx - ax
     const dy = by - ay
     const length = Math.hypot(dx, dy)
-    if (length === 0 || width <= 0 || alpha <= 0) return
+
+    if (length === 0 || width <= 0 || this.alpha <= 0) return
+
     const half = width / 2
     const reach = half + 1
     const nx = (-dy / length) * reach
     const ny = (dx / length) * reach
-    this.vertex(ax + nx, ay + ny, color, alpha, reach, 0, half)
-    this.vertex(bx + nx, by + ny, color, alpha, reach, 0, half)
-    this.vertex(bx - nx, by - ny, color, alpha, -reach, 0, half)
-    this.vertex(ax + nx, ay + ny, color, alpha, reach, 0, half)
-    this.vertex(bx - nx, by - ny, color, alpha, -reach, 0, half)
-    this.vertex(ax - nx, ay - ny, color, alpha, -reach, 0, half)
+
+    this.vertex(this.at(ax + nx, ay + ny), reach, 0, half)
+    this.vertex(this.at(bx + nx, by + ny), reach, 0, half)
+    this.vertex(this.at(bx - nx, by - ny), -reach, 0, half)
+    this.vertex(this.at(ax + nx, ay + ny), reach, 0, half)
+    this.vertex(this.at(bx - nx, by - ny), -reach, 0, half)
+    this.vertex(this.at(ax - nx, ay - ny), -reach, 0, half)
   }
 
-  /** A line through `points` (flat x, y pairs), with round joins and caps. */
-  polyline(points: ArrayLike<number>, width: number, color: readonly [number, number, number], alpha: number): void {
-    const count = points.length / 2
+  /**
+   * A line through `points` (flat x, y pairs), with round joins and caps, in the current pen. `pointCount`: how many
+   * pairs to draw from the start, by default all of them (a reused buffer passes how much it holds).
+   *
+   * @hot
+   */
+  polyline(points: ArrayLike<number>, width: number, pointCount = points.length / 2): void {
+    const count = pointCount
+
     for (let index = 0; index + 1 < count; index++) {
-      this.segment(points[index * 2]!, points[index * 2 + 1]!, points[index * 2 + 2]!, points[index * 2 + 3]!, width, color, alpha)
+      this.segmentFrom.x = points[index * 2]!
+      this.segmentFrom.y = points[index * 2 + 1]!
+      this.segmentTo.x = points[index * 2 + 2]!
+      this.segmentTo.y = points[index * 2 + 3]!
+      this.segment(this.segmentFrom, this.segmentTo, width)
     }
+
     // Round joins only where a line is thick enough for gaps to show.
     if (width < 2.5) return
-    for (let index = 0; index < count; index++) this.circle(points[index * 2]!, points[index * 2 + 1]!, width / 2, color, alpha)
+
+    for (let index = 0; index < count; index++) {
+      this.segmentFrom.x = points[index * 2]!
+      this.segmentFrom.y = points[index * 2 + 1]!
+      this.circle(this.segmentFrom, width / 2)
+    }
   }
 
-  /** Uploads the shapes built since `clear` to the mesh. */
   /**
    * Uploads the shapes built since `clear` to the mesh. `fresh`: into a new geometry, returning the old one for the
    * caller to dispose once the GPU is done with it (for several draws in one frame, which must not share buffers).
@@ -134,11 +239,13 @@ export class ShapeBatch {
     const needed = this.vertexCount
     let geometry = this.mesh.geometry
     let replaced: BufferGeometry | null = null
+
     if (fresh) {
       replaced = geometry
       this.capacity = 0
       geometry = this.mesh.geometry = new BufferGeometry()
     }
+
     if (needed > this.capacity || this.capacity === 0) {
       // GPU buffers cannot grow: a new geometry, twice as large as needed (exactly as large when fresh).
       geometry.dispose()
@@ -150,8 +257,10 @@ export class ShapeBatch {
       geometry.setAttribute('shapeOffset', new BufferAttribute(new Float32Array(this.capacity * 2), 2))
       geometry.setAttribute('shapeRadius', new BufferAttribute(new Float32Array(this.capacity), 1))
       for (const name of ['shapePixel', 'shapeColor', 'shapeOffset', 'shapeRadius']) (geometry.getAttribute(name) as BufferAttribute).setUsage(DynamicDrawUsage)
+
       this.mesh.geometry = geometry
     }
+
     const pixel = geometry.getAttribute('shapePixel') as BufferAttribute
     const color = geometry.getAttribute('shapeColor') as BufferAttribute
     const offset = geometry.getAttribute('shapeOffset') as BufferAttribute
@@ -161,8 +270,10 @@ export class ShapeBatch {
     const offsets = offset.array as Float32Array
     const radii = radius.array as Float32Array
     const data = this.data
+
     for (let vertex = 0; vertex < needed; vertex++) {
       const source = vertex * STRIDE
+
       pixels[vertex * 2] = data[source]!
       pixels[vertex * 2 + 1] = data[source + 1]!
       colors[vertex * 4] = data[source + 2]!
@@ -173,13 +284,16 @@ export class ShapeBatch {
       offsets[vertex * 2 + 1] = data[source + 7]!
       radii[vertex] = data[source + 8]!
     }
+
     for (const attributeToUpload of [pixel, color, offset, radius]) {
       attributeToUpload.clearUpdateRanges()
       attributeToUpload.addUpdateRange(0, needed * attributeToUpload.itemSize)
       attributeToUpload.needsUpdate = true
     }
+
     geometry.setDrawRange(0, needed)
     this.mesh.visible = needed > 0
+
     return replaced
   }
 

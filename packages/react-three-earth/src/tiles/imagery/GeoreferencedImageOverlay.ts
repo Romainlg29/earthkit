@@ -4,7 +4,7 @@ import { MeshBasicNodeMaterial } from 'three/webgpu'
 
 import type { GeographicBounds } from '../../core/camera.js'
 import { wrapLongitudeDegrees } from '../../view/webMercatorShared.js'
-import { RegisteredDrapedLayer, type DrapedLayerDrawInputs } from '../../plugins/drapedLayers.js'
+import { RegisteredDrapedLayer, type DrapedLayerDefinition, type DrapedLayerDrawInputs } from '../../plugins/drapedLayers.js'
 import { DrapedLayerOverlay } from './DrapedLayerOverlay.js'
 
 /** The four corners of a georeferenced picture, in degrees: top-left, top-right, bottom-right, bottom-left, as MapLibre's `coordinates`. */
@@ -15,12 +15,20 @@ export type GeoreferencedCorners = readonly [
   readonly [longitudeDegrees: number, latitudeDegrees: number],
 ]
 
-/** Throws an error stating the fix when `corners` is not four finite `[longitude, latitude]` pairs. */
+/**
+ * Throws an error stating the fix when `corners` is not four finite `[longitude, latitude]` pairs.
+ *
+ * @internal
+ */
+// oxlint-disable-next-line func-style -- an assertion signature needs a function declaration
 export function validateCorners(corners: unknown, componentName: string): asserts corners is GeoreferencedCorners {
   const valid =
     Array.isArray(corners) &&
     corners.length === 4 &&
-    corners.every(corner => Array.isArray(corner) && corner.length >= 2 && Number.isFinite(corner[0]) && Number.isFinite(corner[1]) && Math.abs(corner[1]) <= 90)
+    corners.every(
+      corner => Array.isArray(corner) && corner.length >= 2 && Number.isFinite(corner[0]) && Number.isFinite(corner[1]) && Math.abs(corner[1] as number) <= 90,
+    )
+
   if (valid) {
     // Convex, as a picture's corners are: a concave or bow-tie quad would smear the picture over its whole box.
     const unwrapped = unwrapCorners(corners as unknown as GeoreferencedCorners).longitudes
@@ -28,8 +36,10 @@ export function validateCorners(corners: unknown, componentName: string): assert
     const signs = points.map(([x, y], index) => {
       const [nextX, nextY] = points[(index + 1) % 4]!
       const [lastX, lastY] = points[(index + 2) % 4]!
+
       return Math.sign((nextX - x) * (lastY - nextY) - (nextY - y) * (lastX - nextX))
     })
+
     if (!(signs.every(sign => sign >= 0) || signs.every(sign => sign <= 0)) || signs.every(sign => sign === 0)) {
       throw new Error(
         `${componentName}: \`coordinates\` must form a convex quadrilateral listed in order around it (top-left, top-right, bottom-right, bottom-left); ` +
@@ -48,16 +58,24 @@ export function validateCorners(corners: unknown, componentName: string): assert
  * Longitudes made continuous from the first corner (a picture across the antimeridian lists 179 then -179: the
  * second becomes 181), and the bounds that hold them. West is greater than east when the box crosses the
  * antimeridian, as `GeographicBounds` everywhere.
+ *
+ * @internal
  */
-export function unwrapCorners(corners: GeoreferencedCorners): { longitudes: number[]; bounds: GeographicBounds } {
+export const unwrapCorners = (corners: GeoreferencedCorners): { longitudes: number[]; bounds: GeographicBounds } => {
   const first = corners[0][0]
   const longitudes = corners.map(([longitude]) => longitude - Math.round((longitude - first) / 360) * 360)
   const west = Math.min(...longitudes)
   const east = Math.max(...longitudes)
   const latitudes = corners.map(([, latitude]) => latitude)
+
   return {
     longitudes,
-    bounds: { westDegrees: wrapLongitudeDegrees(west), southDegrees: Math.min(...latitudes), eastDegrees: east - west >= 360 ? wrapLongitudeDegrees(west) + 360 : wrapLongitudeDegrees(east), northDegrees: Math.max(...latitudes) },
+    bounds: {
+      westDegrees: wrapLongitudeDegrees(west),
+      southDegrees: Math.min(...latitudes),
+      eastDegrees: east - west >= 360 ? wrapLongitudeDegrees(west) + 360 : wrapLongitudeDegrees(east),
+      northDegrees: Math.max(...latitudes),
+    },
   }
 }
 
@@ -65,8 +83,10 @@ export function unwrapCorners(corners: GeoreferencedCorners): { longitudes: numb
  * The projective map from the unit square of a picture (u right, v up, 0 to 1) to a quad in the region's space:
  * Heckbert's `squareToQuad`. Corners are bottom-left, bottom-right, top-right, top-left. Returns the matrix
  * row-major as nine numbers, or null for a degenerate quad (zero area, or not convex).
+ *
+ * @internal
  */
-export function squareToQuad(points: ReadonlyArray<{ x: number; y: number }>): number[] | null {
+export const squareToQuad = (points: ReadonlyArray<{ x: number; y: number }>): number[] | null => {
   const [p0, p1, p2, p3] = points as [{ x: number; y: number }, { x: number; y: number }, { x: number; y: number }, { x: number; y: number }]
   const dx1 = p1.x - p2.x
   const dx2 = p3.x - p2.x
@@ -74,17 +94,36 @@ export function squareToQuad(points: ReadonlyArray<{ x: number; y: number }>): n
   const dy1 = p1.y - p2.y
   const dy2 = p3.y - p2.y
   const dy3 = p0.y - p1.y + p2.y - p3.y
+
   if (Math.abs(dx3) < 1e-15 && Math.abs(dy3) < 1e-15) {
     const matrix = [p1.x - p0.x, p2.x - p1.x, p0.x, p1.y - p0.y, p2.y - p1.y, p0.y, 0, 0, 1]
+
     return Math.abs(matrix[0]! * matrix[4]! - matrix[1]! * matrix[3]!) < 1e-30 ? null : matrix
   }
+
   const denominator = dx1 * dy2 - dy1 * dx2
+
   if (Math.abs(denominator) < 1e-30) return null
-  const g = (dx3 * dy2 - dy3 * dx2) / denominator
-  const h = (dx1 * dy3 - dy1 * dx3) / denominator
-  return [p1.x - p0.x + g * p1.x, p3.x - p0.x + h * p3.x, p0.x, p1.y - p0.y + g * p1.y, p3.y - p0.y + h * p3.y, p0.y, g, h, 1]
+
+  const projectiveX = (dx3 * dy2 - dy3 * dx2) / denominator
+  const projectiveY = (dx1 * dy3 - dy1 * dx3) / denominator
+
+  return [
+    p1.x - p0.x + projectiveX * p1.x,
+    p3.x - p0.x + projectiveY * p3.x,
+    p0.x,
+    p1.y - p0.y + projectiveX * p1.y,
+    p3.y - p0.y + projectiveY * p3.y,
+    p0.y,
+    projectiveX,
+    projectiveY,
+    1,
+  ]
 }
 
+/**
+ * Options of `GeoreferencedImageOverlay`: the picture's corners, opacity and a name for error messages.
+ */
 export interface GeoreferencedImageOverlayOptions {
   /** The picture's corners (see `GeoreferencedCorners`). */
   coordinates: GeoreferencedCorners
@@ -94,6 +133,8 @@ export interface GeoreferencedImageOverlayOptions {
 }
 
 let overlayCount = 0
+/** What an overlay draws before its constructor has set it up. */
+const drawNothing = (): void => undefined
 
 /**
  * A picture (image, video frame or canvas) stretched over four geographic corners, draped on the terrain: for
@@ -103,6 +144,22 @@ let overlayCount = 0
  * It is a draped layer owned by the source: the same region cache, per-frame budget and redraw-in-place as
  * plugins' draped layers. A new picture or new corners redraw only the regions they touch. Give it a texture
  * with `setTexture` and call `invalidate` when its content changed.
+ *
+ * @example
+ * ```ts
+ * import { GeoreferencedImageOverlay } from '@earthkit/globe/tiles'
+ * import type { Texture } from 'three'
+ *
+ * declare const picture: Texture
+ *
+ * // Top-left, top-right, bottom-right, bottom-left, in degrees.
+ * const overlay = new GeoreferencedImageOverlay({
+ *   coordinates: [[-80, 30], [-70, 30], [-70, 20], [-80, 20]],
+ *   opacity: 0.8,
+ *   label: 'Radar',
+ * })
+ * overlay.setTexture(picture)
+ * ```
  */
 export class GeoreferencedImageOverlay extends DrapedLayerOverlay {
   protected corners: GeoreferencedCorners
@@ -118,13 +175,12 @@ export class GeoreferencedImageOverlay extends DrapedLayerOverlay {
 
   constructor({ coordinates, opacity, label }: GeoreferencedImageOverlayOptions) {
     validateCorners(coordinates, label)
-    let overlay: GeoreferencedImageOverlay | null = null
-    const layer = new RegisteredDrapedLayer(
-      { id: `${label}-${++overlayCount}`, bounds: () => overlay?.unwrapped.bounds ?? null, draw: inputs => overlay?.drawPicture(inputs) },
-      0,
-    )
-    super(layer)
-    overlay = this
+    // Draws nothing until `super` returns; then reads the overlay.
+    const definition: DrapedLayerDefinition = { id: `${label}-${++overlayCount}`, bounds: null, draw: drawNothing }
+
+    super(new RegisteredDrapedLayer(definition, 0))
+    definition.bounds = () => this.unwrapped.bounds
+    definition.draw = inputs => this.drawPicture(inputs)
     this.corners = coordinates
     this.unwrapped = unwrapCorners(coordinates)
     this.opacity = opacity
@@ -143,15 +199,19 @@ export class GeoreferencedImageOverlay extends DrapedLayerOverlay {
     const inside = step(0, uv.x).mul(step(uv.x, 1)).mul(step(0, uv.y)).mul(step(uv.y, 1))
     const picture = this.textureReader.sample(uv)
     const material = new MeshBasicNodeMaterial({ blending: NoBlending, depthTest: false, depthWrite: false, side: DoubleSide })
+
     material.colorNode = vec4(picture.rgb, picture.a.mul(inside))
+
     return material
   }
 
   /** The texture drawn, or null while there is none (nothing is drawn). Redraws the covered regions. */
   setTexture(picture: Texture | null): void {
     if (this.pictureTexture === picture) return
+
     this.pictureTexture = picture
     if (picture !== null) picture.colorSpace = SRGBColorSpace
+
     this.invalidate()
   }
 
@@ -166,7 +226,9 @@ export class GeoreferencedImageOverlay extends DrapedLayerOverlay {
   /** Draws the picture into one region. */
   protected drawPicture({ renderer, region }: DrapedLayerDrawInputs): void {
     const picture = this.pictureTexture
+
     if (picture === null) return
+
     const [minimumX, , maximumX] = region.mercatorRange
     const width = maximumX - minimumX
     const centreX = (minimumX + maximumX) / 2
@@ -176,15 +238,20 @@ export class GeoreferencedImageOverlay extends DrapedLayerOverlay {
     const shift = Math.round(unwrappedCentreX - centreX)
     const point = (index: number) => {
       const longitude = this.unwrapped.longitudes[index] ?? 0
-      const { y } = region.project({ longitudeDegrees: 0, latitudeDegrees: this.corners[index]?.[1] ?? 0 })
+      const { y } = region.project([0, this.corners[index]?.[1] ?? 0])
+
       return { x: ((longitude + 180) / 360 - shift - minimumX) / width, y }
     }
     // Unit square corners bottom-left, bottom-right, top-right, top-left ↔ corners 3, 2, 1, 0.
     const forward = squareToQuad([point(3), point(2), point(1), point(0)])
+
     if (forward === null) return
+
     const matrix = this.homography.value as Matrix3
+
     matrix.set(...(forward as [number, number, number, number, number, number, number, number, number]))
     if (Math.abs(matrix.determinant()) < 1e-300) return
+
     matrix.invert()
     this.homography.value = matrix
     this.textureReader.value = picture
@@ -197,7 +264,9 @@ export class GeoreferencedImageOverlay extends DrapedLayerOverlay {
 
   override dispose(): void {
     if (this.disposed) return
+
     for (const dispose of this.disposers.splice(0)) dispose()
+
     super.dispose()
     this.material.dispose()
     this.quad.geometry.dispose()

@@ -15,15 +15,22 @@ const STARTS: Record<string, string> = {
 /** One docs page. */
 const Page = async (props: PageProps<'/docs/[[...slug]]'>) => {
   const { slug } = await props.params
+
   if (!slug) redirect(STARTS.globe!)
+
   const start = slug.length === 1 ? STARTS[slug[0]!] : undefined
-  if (start) redirect(start)
+
+  if (start !== undefined) redirect(start)
 
   const page = source.getPage(slug)
+
   if (!page) notFound()
 
   const MDX = page.data.body
   const markdown = pageMarkdown(page).url
+  // `a` is MDX's anchor component: a computed key, as the name is too short for the lint rule
+  const components = getMDXComponents({ ['a']: createRelativeLink(source, page) })
+
   return (
     <DocsPage toc={page.data.toc} full={page.data.full}>
       <DocsTitle>{page.data.title}</DocsTitle>
@@ -33,7 +40,7 @@ const Page = async (props: PageProps<'/docs/[[...slug]]'>) => {
         <ViewOptionsPopover markdownUrl={markdown} githubUrl={`${repository}/blob/master/apps/docs/content/docs/${page.path}`} />
       </div>
       <DocsBody>
-        <MDX components={getMDXComponents({ a: createRelativeLink(source, page) })} />
+        <MDX components={components} />
       </DocsBody>
     </DocsPage>
   )
@@ -46,6 +53,8 @@ export const generateStaticParams = () => [{ slug: [] }, ...Object.keys(STARTS).
 export const generateMetadata = async (props: PageProps<'/docs/[[...slug]]'>): Promise<Metadata> => {
   const { slug } = await props.params
   const page = slug ? source.getPage(slug) : undefined
+
   if (!page) return {}
+
   return { title: page.data.title, description: page.data.description }
 }

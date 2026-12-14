@@ -1,0 +1,87 @@
+// Clouds (coverage, maps, shadows, ultra quality) and the weather's precipitation effects.
+
+/** The clouds' coverage assertions: none at zero, more as it grows. */
+const cloudCoverage = result => [
+  ['no clouds at coverage 0 (under 1 % of pixels changed by the plugin)', result.shares?.[0] < 0.01],
+  [
+    'the clouds cover more of the globe as the coverage grows (0.25 < 0.5 < 0.8, by 2 points of the screen each; measured 5.6, 9.1, 11.9 lit and 10.3, 15.7, 19.3 unlit)',
+    result.shares?.[0.25] + 0.02 < result.shares?.[0.5] && result.shares?.[0.5] + 0.02 < result.shares?.[0.8],
+  ],
+  ['half cover changes 8 to 30 % of the screen from orbit (the globe fills about 40 %)', result.shares?.[0.5] > 0.08 && result.shares?.[0.5] < 0.3],
+]
+
+/** The clouds' coverage maps, flat view and sky bands. */
+const cloudMaps = result => [
+  [
+    'a coverage map overcast west of -30° and clear east of it: clouds west (over 40 % of pixels changed), none east (under 2 %)',
+    result.map?.west > 0.4 && result.map?.east < 0.02,
+  ],
+  [
+    'a coverage map overcast north of 25° N and a faint transparent haze south of it: clouds north (over 40 %), none south (under 2 %)',
+    result.map?.north > 0.4 && result.map?.south < 0.02,
+  ],
+  [
+    'no clouds on the flat map at coverage 0.8 (view settled, under 1 % of pixels changed)',
+    result.flatView?.mode === '2d' && result.flatView?.morph === 1 && result.flat < 0.01,
+  ],
+  ['under the clouds, their bases change over 10 % of the sky band', result.sky > 0.1],
+  ['towards the horizon from above, thick clouds change over 3 % of the band below it against a flat sheet', result.thick > 0.03],
+]
+
+/** The clouds' shadows on the ground (WebGPU only). */
+const cloudShadows = result => [
+  // Under the overcast's diffuse light (a quarter of the light above the deck) the shade is lighter than under a blue sky.
+  [
+    'overcast clouds shade the ground from the sun (mean luminance under 85 % of the same ground without shadows)',
+    result.shadow?.overcast < result.shadow?.sunlit * 0.85,
+  ],
+  [
+    'clear skies cast no shadow (mean luminance within 2 levels of the ground without shadows)',
+    Math.abs(result.shadow?.clear - result.shadow?.clearSunlit) < 2,
+  ],
+]
+
+/** The passes a dry weather, a storm and rain register. */
+const precipitationPasses = result => [
+  ['a dry weather draws no pass', result.dryPasses?.length === 0 && result.dryAgainPasses?.length === 0],
+  [
+    'the effects stand by: the passes registered when dry are those of the storm',
+    typeof result.dryRegistered === 'string' && result.dryRegistered.includes('precipitation') && result.dryRegistered === result.stormRegistered,
+  ],
+  [
+    'rain adds one fused radiance pass after the clouds, and the drops on the lens last',
+    result.rainPasses?.join() === 'precipitation:radiance:-50:fused,lens-droplets:radiance:50:unavailable',
+  ],
+]
+
+/** What rain, snow, drying up and a storm draw. */
+const precipitationDrawn = result => [
+  ['the rain streaks the sky (over 0.5 % of its pixels beyond the noise, under 40 %)', result.rain > result.noise + 0.005 && result.rain < 0.4],
+  ['snow streaks it too, on the same pass (uniforms only)', result.snow > result.noise + 0.005 && result.snowKeptPass === true],
+  ['drying up restores the sky (within 0.1 % of the noise)', result.dryAgain < result.noise + 0.001],
+  [
+    'a downpour with lightning adds the flashes and the wet lens, in order after the rain',
+    result.stormPasses?.join() === 'precipitation:radiance:-50:fused,lightning:radiance:-40:fused,lens-droplets:radiance:50:unavailable',
+  ],
+  ['the lightning flashes (several in 4 s at 60 a minute) and the lens is wet', result.stormPlugins?.flashes > 0 && result.stormPlugins?.wetness > 0.3],
+]
+
+/** check name → assertions on its result, each [description, passes]. */
+export const EXPECTATIONS = {
+  ...Object.fromEntries(
+    ['webgpu', 'webgl2'].map(name => [`precipitation, ${name}`, result => [...precipitationPasses(result), ...precipitationDrawn(result)]]),
+  ),
+  'clouds, ultra': result => [
+    ['inside the layer, the volumetric clouds surround the camera (over 20 % of pixels changed by the plugin)', result.inside > 0.2],
+    // Measured 34 % under the iterated multiple scattering and 27 % under Hillaire's table (the default): the clouds draw the
+    // same, but the haze around them is 3 to 4 levels bluer, and many pixels sit at the check's 20-level line.
+    ['from above, they change over 25 % of the ground below the horizon', result.below > 0.25],
+    ['and nothing in the sky above it (under 1 %: no clouds from behind the camera)', result.sky < 0.01],
+  ],
+  ...Object.fromEntries(
+    ['webgpu', 'webgl2'].map(name => [
+      `clouds, ${name}`,
+      result => [...cloudCoverage(result), ...cloudMaps(result), ...(name === 'webgpu' ? cloudShadows(result) : [])],
+    ]),
+  ),
+}

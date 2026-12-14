@@ -1,8 +1,17 @@
-import type { GeographicPosition } from '@earthkit/globe'
+import type { GeographicTuple } from '@earthkit/globe'
 
-import type { GeocoderProvider, GeocoderResult, GeocoderReverseOptions, GeocoderSearchOptions } from '../types.js'
+import type { GeocoderService, GeocoderResult, GeocoderReverseOptions, GeocoderSearchOptions } from '../types.js'
 import { asNumber, asString, boundsParameter, buildUrl, featuresOf, fetchJson, languageParameter, pointOf, toBounds, type HttpProviderOptions } from './http.js'
 
+/**
+ * The options of a `MapTilerProvider`: `url` and your `key`.
+ *
+ * @example
+ * ```ts
+ * import { type MapTilerProviderOptions } from '@earthkit/geocoder'
+ * const options: MapTilerProviderOptions = { url: 'https://api.maptiler.com/geocoding', key: 'YOUR_KEY', countryCodes: ['fr', 'ch'] }
+ * ```
+ */
 export interface MapTilerProviderOptions extends HttpProviderOptions {
   /** Your MapTiler API key, sent as `key`. */
   key: string
@@ -16,8 +25,14 @@ export interface MapTilerProviderOptions extends HttpProviderOptions {
  * MapTiler Geocoding (`url: 'https://api.maptiler.com/geocoding'`). Its answers use the Carmen GeoJSON format of
  * Mapbox's v5 geocoding API too, so the same adapter reads a Mapbox v5 endpoint given its own `url` and, through
  * `parameters`, `access_token`.
+ *
+ * @example
+ * ```ts
+ * import { Geocoder, MapTilerProvider } from '@earthkit/geocoder'
+ * const geocoder = new Geocoder({ provider: new MapTilerProvider({ url: 'https://api.maptiler.com/geocoding', key: 'YOUR_KEY' }) })
+ * ```
  */
-export class MapTilerProvider implements GeocoderProvider {
+export class MapTilerProvider implements GeocoderService {
   readonly name: string
   readonly autocomplete: boolean
   protected readonly options: MapTilerProviderOptions
@@ -36,19 +51,28 @@ export class MapTilerProvider implements GeocoderProvider {
         limit,
         autocomplete,
         language: languageParameter(language),
-        proximity: proximity === null || proximity === undefined ? undefined : `${proximity.longitudeDegrees},${proximity.latitudeDegrees}`,
+        proximity: proximity === null || proximity === undefined ? undefined : `${proximity[0]},${proximity[1]}`,
         bbox: boundsParameter(bounds),
         country: countryCodes === undefined || countryCodes.length === 0 ? undefined : countryCodes.join(','),
         ...this.options.parameters,
       }),
       signal,
     )
+
     return featuresOf(this.name, json).flatMap(feature => this.toResult(feature))
   }
 
   /** No `limit`: the service refuses one above 1 on a reverse search without a single `types`. */
-  async reverse({ longitudeDegrees, latitudeDegrees }: GeographicPosition, { signal, language }: GeocoderReverseOptions): Promise<GeocoderResult[]> {
-    const json = await this.fetch(buildUrl(this.options.url, `${longitudeDegrees},${latitudeDegrees}.json`, { key: this.options.key, language: languageParameter(language), ...this.options.parameters }), signal)
+  async reverse([longitudeDegrees, latitudeDegrees]: GeographicTuple, { signal, language }: GeocoderReverseOptions): Promise<GeocoderResult[]> {
+    const json = await this.fetch(
+      buildUrl(this.options.url, `${longitudeDegrees},${latitudeDegrees}.json`, {
+        key: this.options.key,
+        language: languageParameter(language),
+        ...this.options.parameters,
+      }),
+      signal,
+    )
+
     return featuresOf(this.name, json).flatMap(feature => this.toResult(feature))
   }
 
@@ -57,24 +81,23 @@ export class MapTilerProvider implements GeocoderProvider {
   }
 
   protected toResult(feature: Record<string, unknown>): GeocoderResult[] {
-    const center = Array.isArray(feature.center) ? feature.center : null
-    const longitude = center === null ? (pointOf(feature)?.[0] ?? null) : asNumber(center[0])
-    const latitude = center === null ? (pointOf(feature)?.[1] ?? null) : asNumber(center[1])
-    if (longitude === null || latitude === null) return []
-    const point: [number, number] = [longitude, latitude]
+    const point = centerOf(feature)
+
+    if (point === null) return []
+
     const name = asString(feature.text) ?? asString(feature.place_name) ?? ''
     const placeName = asString(feature.place_name) ?? name
     // `place_name` starts with the name: "Chamonix-Mont-Blanc, Haute-Savoie, France".
     const description = placeName.startsWith(`${name}, `) ? placeName.slice(name.length + 2) : placeName === name ? '' : placeName
     const bbox = Array.isArray(feature.bbox) ? feature.bbox : []
     const placeType = Array.isArray(feature.place_type) ? asString(feature.place_type[0]) : null
+
     return [
       {
         id: `${this.name}:${asString(feature.id) ?? `${point[0]},${point[1]}`}`,
         name,
         description,
-        longitudeDegrees: point[0],
-        latitudeDegrees: point[1],
+        position: [point[0], point[1]],
         bounds: toBounds(bbox[0], bbox[1], bbox[2], bbox[3]),
         category: placeType,
         provider: this.name,
@@ -82,4 +105,14 @@ export class MapTilerProvider implements GeocoderProvider {
       },
     ]
   }
+}
+
+/** A feature's position: its `center` (longitude, latitude) when it has one, else its point geometry. */
+const centerOf = (feature: Record<string, unknown>): GeographicTuple | null => {
+  if (!Array.isArray(feature.center)) return pointOf(feature)
+
+  const longitude = asNumber(feature.center[0])
+  const latitude = asNumber(feature.center[1])
+
+  return longitude === null || latitude === null ? null : [longitude, latitude]
 }

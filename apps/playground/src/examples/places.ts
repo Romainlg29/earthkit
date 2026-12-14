@@ -9,17 +9,17 @@ export interface Place {
 }
 
 /** Flies the camera to a place, MapLibre style (zooms out and back in). */
-export function flyToPlace(earth: Earth | null, place: Place): void {
+export const flyToPlace = (earth: Earth | null, place: Place): void => {
   void earth?.camera.flyTo(place.view)
 }
 
 /** The fixture terrain's highest hill (3900 m at -90°, 0°), where the synthetic buildings stand. */
 export const FIXTURE_PEAK: Place = {
   name: 'Fixture peak',
-  view: { longitudeDegrees: -90, latitudeDegrees: 0, heightMeters: 3900, distanceMeters: 2500, headingDegrees: 30, pitchDegrees: -35 },
+  view: { center: [-90, 0, 3900], distanceMeters: 2500, headingDegrees: 30, pitchDegrees: -35 },
 }
 
 /** Picks the live places, or the fixture's stand-ins for the browser checks. */
-export function placesFor<T extends Place>(live: T[], fixture: T[]): T[] {
+export const placesFor = <Item extends Place>(live: Item[], fixture: Item[]): Item[] => {
   return useFixtures ? fixture : live
 }

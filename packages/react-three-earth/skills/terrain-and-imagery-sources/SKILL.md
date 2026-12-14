@@ -15,6 +15,7 @@ metadata:
   library_version: '0.0.0'
 sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/sources.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/MapStyleSource.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/Imagery.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/screenClip.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/attribution.ts'
@@ -26,6 +27,7 @@ sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/tiles/imagery/XYZImageryOverlay.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/tiles/imagery/GeoreferencedImageOverlay.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/sources.tsx'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/react/mapStyleSourceSupport.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/Imagery.tsx'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/Terrain.tsx'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/context.ts'
@@ -100,9 +102,10 @@ export function Ground() {
   stands in (the console names the zoom to set); the terrain stays whole.
 - Each tile is a 65 × 65 grid with skirts (the sampling of a Cesium heightmap tile), decoded and built in a worker;
   `createWorker` starts your bundler's worker instead (`null` builds on the main thread; a worker that fails to load
-  falls back to the main thread with a warning). Tile selection, fades,
+  falls back to the main thread with a warning; a new `createWorker` function reloads nothing). Tile selection, fades,
   imagery, labels, the flat map and `queryTerrainElevation` work as with quantized-mesh.
 - Web Mercator stops at about ±85.05°: caps built from the zoom 0 tile close the globe at the poles.
+- Sea from quantized mesh: add `<QuantizedMeshWaterMask />` inside `<QuantizedMeshSource>` to read the tiles' water mask (off by default in React; `source.setWaterMask(true)` in vanilla).
 - Sea: heights at or below `seaLevelMeters` (default 0; `null` for none) are water in `terrainWaterMask`
   (`customize-terrain-shading`). Terrarium holds bathymetry, so by default the seafloor's relief is drawn under the
   imagery's sea; `flattenBelowSeaLevel` draws it at sea level instead (height queries, markers and the camera meet the
@@ -281,9 +284,8 @@ A source is any object with the `kind` tag and one factory method, plus an optio
 
 ```tsx
 import { QuantizedMeshPlugin } from '3d-tiles-renderer/three/plugins'
-import { useMemo } from 'react'
 import { RasterTileSource, type ImagerySource, type TerrainSource } from '@earthkit/globe'
-import { useRegisterImagerySource, useRegisterTerrainSource } from '@earthkit/globe/react'
+import { useRegisterImagerySource, useRegisterTerrainSource, useInstance } from '@earthkit/globe/react'
 
 /** A tenant's tiles: picks the URL template, then reuses RasterTileSource's overlay. */
 export class TenantImagerySource implements ImagerySource {
@@ -309,13 +311,13 @@ export class CustomTerrainSource implements TerrainSource {
 
 /* JSX components: memoise on what changes the tiles, then register with the layer around them. */
 export function TenantImagery({ tenant }: { tenant: string }) {
-  const source = useMemo(() => new TenantImagerySource(tenant), [tenant])
+  const source = useInstance(() => new TenantImagerySource(tenant), [tenant])
   useRegisterImagerySource(source, 'TenantImagery')
   return null
 }
 
 export function CustomTerrain({ url }: { url: string }) {
-  const source = useMemo(() => new CustomTerrainSource(url), [url])
+  const source = useInstance(() => new CustomTerrainSource(url), [url])
   useRegisterTerrainSource(source, 'CustomTerrain')
   return null
 }

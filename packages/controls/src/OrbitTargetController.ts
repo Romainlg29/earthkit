@@ -1,4 +1,4 @@
-import { placeCameraAround, toCartesian, type CameraController, type Earth, type GeographicPosition } from '@earthkit/globe'
+import { placeCameraAround, toCartesian, type CameraController, type CameraPlacement, type Earth, type GeographicTuple } from '@earthkit/globe'
 import { MathUtils, Vector3, type Camera } from 'three'
 
 import { clampAboveTerrain } from './geodesy.js'
@@ -10,17 +10,22 @@ const north = new Vector3()
 const up = new Vector3()
 const center = new Vector3()
 const look = { xPixels: 0, yPixels: 0 }
+const placement: CameraPlacement = { target: new Vector3(), east, north, up, headingRadians: 0, pitchRadians: 0, distanceMeters: 0 }
 
 /** What `OrbitTargetController` orbits: a place, or a function read every frame (a moving object), null to hold. */
-export type OrbitTarget = GeographicPosition | (() => GeographicPosition | null)
+export type OrbitTarget = GeographicTuple | (() => GeographicTuple | null)
 
 /**
  * Orbits a place or a moving object, for showcases and games: the camera stays `distanceMeters` from the target, at
  * `headingRadians` and `pitchRadians`, and follows it as it moves. A drag turns around it, the wheel moves closer or
  * farther, and `autoRotateRadiansPerSecond` turns on its own. The camera stays above the terrain.
  *
+ * @example
  * ```ts
- * const orbit = new OrbitTargetController(earth, { target: () => boat.position })
+ * import { OrbitTargetController } from '@earthkit/controls'
+ * import { EarthViewControls } from '@earthkit/globe'
+ * const boat = { longitude: 6.8, latitude: 45.8 }
+ * const orbit = new OrbitTargetController(earth, { target: () => [boat.longitude, boat.latitude, 0] })
  * const controls = new EarthViewControls(earth, { globe: orbit })
  * ```
  */
@@ -58,7 +63,12 @@ export class OrbitTargetController implements CameraController {
 
   constructor(
     protected readonly earth: Earth,
-    { target = null, distanceMeters = 500, headingDegrees = 0, pitchDegrees = -30 }: { target?: OrbitTarget | null; distanceMeters?: number; headingDegrees?: number; pitchDegrees?: number } = {},
+    {
+      target = null,
+      distanceMeters = 500,
+      headingDegrees = 0,
+      pitchDegrees = -30,
+    }: { target?: OrbitTarget | null; distanceMeters?: number; headingDegrees?: number; pitchDegrees?: number } = {},
   ) {
     this.target = target
     this.distanceMeters = distanceMeters
@@ -76,6 +86,7 @@ export class OrbitTargetController implements CameraController {
 
   set enabled(value: boolean) {
     if (value === this.enabledValue) return
+
     this.enabledValue = value
     this.look.enabled = value
   }
@@ -86,6 +97,7 @@ export class OrbitTargetController implements CameraController {
 
   attach(domElement: HTMLElement): void {
     if (this.element !== null) this.detach()
+
     this.element = domElement
     this.look.attach(domElement)
     domElement.addEventListener('wheel', this.handleWheel, { passive: false })
@@ -105,25 +117,37 @@ export class OrbitTargetController implements CameraController {
 
   update(deltaSeconds = 1 / 60): void {
     const camera = this.camera
+
     if (!this.enabledValue || camera === null || this.target === null) return
+
     const position = typeof this.target === 'function' ? this.target() : this.target
+
     if (position === null) {
       this.look.take(look)
+
       return
     }
+
     const seconds = Math.min(deltaSeconds, 0.1)
+
     this.look.take(look)
     this.headingRadians += look.xPixels * this.lookRadiansPerPixel + this.autoRotateRadiansPerSecond * seconds
     this.pitchRadians = MathUtils.clamp(this.pitchRadians + look.yPixels * this.lookRadiansPerPixel, MathUtils.degToRad(-89), MathUtils.degToRad(-1))
     const ease = this.followPerSecond === Infinity ? 1 : 1 - Math.exp(-this.followPerSecond * seconds)
+
     toCartesian(position, center)
     // A target far away is jumped to: easing there would pass through the Earth.
     if (this.hasFollowed && this.followed.distanceToSquared(center) < (20 * this.distanceMeters) ** 2) this.followed.lerp(center, ease)
     else this.followed.copy(center)
+
     this.hasFollowed = true
     this.distanceMeters += (this.targetDistanceMeters - this.distanceMeters) * ease
     localFrameAt(this.followed, east, north, up)
-    placeCameraAround(camera, this.followed, east, north, up, this.headingRadians, this.pitchRadians, this.distanceMeters)
+    placement.target = this.followed
+    placement.headingRadians = this.headingRadians
+    placement.pitchRadians = this.pitchRadians
+    placement.distanceMeters = this.distanceMeters
+    placeCameraAround(camera, placement)
     clampAboveTerrain(this.earth, camera, this.minimumHeightMeters)
   }
 
@@ -133,8 +157,10 @@ export class OrbitTargetController implements CameraController {
 
   protected readonly handleWheel = (event: WheelEvent): void => {
     if (!this.enabledValue) return
+
     event.preventDefault()
     const pixels = event.deltaMode === 2 ? event.deltaY * 800 : event.deltaMode === 1 ? event.deltaY * 40 : event.deltaY
+
     // A notch (100 pixels) is 12 % closer or farther.
     this.targetDistanceMeters = MathUtils.clamp(this.targetDistanceMeters * Math.exp(pixels * 0.0012), this.minimumDistanceMeters, this.maximumDistanceMeters)
     this.onStart?.()

@@ -25,23 +25,30 @@ const normalScratch = /*#__PURE__*/ new Vector3()
 const transmittanceScratch = /*#__PURE__*/ new Vector3()
 const opticalDepthScratch = /*#__PURE__*/ new Vector3()
 
-function smoothstep(edge0: number, edge1: number, value: number): number {
-  const t = Math.min(Math.max((value - edge0) / (edge1 - edge0), 0), 1)
-  return t * t * (3 - 2 * t)
+const smoothstep = (edge0: number, edge1: number, value: number): number => {
+  const amount = Math.min(Math.max((value - edge0) / (edge1 - edge0), 0), 1)
+
+  return amount * amount * (3 - 2 * amount)
 }
 
 /**
- * Sunlight and skylight at any ECEF point, on the CPU: for placing lights, lighting effects drawn with
- * their own shaders (an @aeronautic plume's smoke), or exposure. The shader counterpart is
- * `AtmosphereContext.getSunAndSkyIlluminance`; both give the same sunlight and skylight, but only the shader adds the
- * moonlight at night (its `moon`, and the moonlit sky in `sky`).
+ * Sunlight and skylight at any ECEF point, on the CPU: for placing lights, effects drawn with their own shaders, or
+ * exposure. The shader counterpart is `AtmosphereContext.getSunAndSkyIlluminance`, which also adds moonlight. Units are
+ * the atmosphere's scaled luminance (divide by `AtmosphereParameters.getLuminanceScale` for lux), colours linear RGB.
+ * Sunlight is integrated here in double precision as the GPU precomputes it, so it is available at once; skylight is
+ * read from the GPU's irradiance lookup texture once it is generated (`readBack`).
  *
- * Units are the atmosphere's scaled luminance (see `AtmosphereParameters.getLuminanceScale`): divide by the
- * scale for lux. Colours are the three wavelengths, read as linear RGB.
+ * @example
+ * ```ts
+ * import { AtmosphereIlluminance, AtmosphereParameters } from '@earthkit/globe/atmosphere'
+ * import { Vector3 } from 'three'
  *
- * - Sunlight: the transmittance from the point to the sun is integrated here, in double precision, exactly
- *   as the GPU precomputes its lookup texture, so it is available at once.
- * - Skylight: read from the GPU's irradiance lookup texture (4 KB) once it is generated (`readBack`).
+ * const illuminance = new AtmosphereIlluminance(AtmosphereParameters.create())
+ * const point = new Vector3(0, 0, 6_356_752)
+ * const sunDirection = new Vector3(0, 0, 1)
+ * // Scaled luminance: divide by `parameters.getLuminanceScale()` for lux.
+ * const { sun, sky, skyAvailable } = illuminance.getSunAndSkyIlluminance(point, sunDirection)
+ * ```
  */
 export class AtmosphereIlluminance {
   readonly parameters: AtmosphereParameters
@@ -55,6 +62,7 @@ export class AtmosphereIlluminance {
   constructor(parameters: AtmosphereParameters) {
     this.parameters = parameters
     const scale = parameters.getLuminanceScale()
+
     this.sunLuminanceFactor = parameters.sunRadianceToLuminanceLumensPerWatt.clone().multiplyScalar(scale)
     this.skyLuminanceFactor = parameters.skyRadianceToLuminanceLumensPerWatt.clone().multiplyScalar(scale)
   }
@@ -73,22 +81,26 @@ export class AtmosphereIlluminance {
     const { model, textures } = context
     const size = this.parameters.textureSizesTexels.irradiance
     const target = new RenderTarget(size.x, size.y, { depthBuffer: false, format: RGBAFormat, type: FloatType })
+
     target.texture.minFilter = NearestFilter
     target.texture.magFilter = NearestFilter
     target.texture.colorSpace = NoColorSpace
     target.texture.generateMipmaps = false
     const material = new NodeMaterial()
+
     material.name = 'AtmosphereIlluminanceReadBack'
     material.depthTest = false
     material.depthWrite = false
     material.fragmentNode = Fn(() => {
       const { radius, sunZenithCosine } = model.radiusAndSunCosineFromIrradianceTextureUv(screenCoordinate.div(vec2(size.x, size.y)))
+
       return vec4(model.getIrradiance(textures.irradiance, radius, sunZenithCosine), floor(screenCoordinate.y))
     })()
     const quad = new QuadMesh(material)
     const previousTarget = renderer.getRenderTarget()
     const previousCubeFace = renderer.getActiveCubeFace()
     const previousMipmapLevel = renderer.getActiveMipmapLevel()
+
     try {
       try {
         renderer.setRenderTarget(target)
@@ -98,7 +110,9 @@ export class AtmosphereIlluminance {
         // redirected to the stale previous target afterwards.
         renderer.setRenderTarget(previousTarget, previousCubeFace, previousMipmapLevel)
       }
+
       const pixels = (await renderer.readRenderTargetPixelsAsync(target, 0, 0, size.x, size.y)) as Float32Array
+
       // Generation was cancelled (the textures released) meanwhile: keep nothing from it.
       if (signal?.aborted !== true) this.setIrradianceTexels(pixels)
     } finally {
@@ -114,12 +128,16 @@ export class AtmosphereIlluminance {
   setIrradianceTexels(pixels: Float32Array): void {
     const { x: width, y: height } = this.parameters.textureSizesTexels.irradiance
     const ordered = new Float32Array(width * height * 4)
+
     for (let row = 0; row < height; row++) {
       const offset = row * width * 4
       const textureRow = Math.round(pixels[offset + 3]!)
+
       if (textureRow < 0 || textureRow >= height) throw new Error(`AtmosphereIlluminance: unexpected irradiance row tag ${textureRow}.`)
+
       ordered.set(pixels.subarray(offset, offset + width * 4), textureRow * width * 4)
     }
+
     this.irradiance = ordered
   }
 
@@ -143,11 +161,13 @@ export class AtmosphereIlluminance {
     const sunZenithCosine = Math.min(Math.max(up.dot(sunDirection), -1), 1)
 
     const transmittance = this.getTransmittanceToSun(radius, sunZenithCosine, transmittanceScratch)
+
     result.sun.copy(parameters.solarIrradianceWattsPerSquareMeterNanometer).multiply(transmittance).multiply(this.sunLuminanceFactor)
 
     result.skyAvailable = this.irradiance !== null
     if (this.irradiance === null) result.sky.set(0, 0, 0)
     else this.sampleIrradiance(radius, sunZenithCosine, result.sky).multiply(this.skyLuminanceFactor)
+
     return result
   }
 
@@ -161,6 +181,7 @@ export class AtmosphereIlluminance {
     const cosHorizon = -Math.sqrt(Math.max(1 - sinHorizon * sinHorizon, 0))
     const halfWidth = sinHorizon * parameters.sunAngularRadiusRadians
     const visibleFraction = smoothstep(-halfWidth, halfWidth, sunZenithCosine - cosHorizon)
+
     return this.getTransmittanceToTopAtmosphereBoundary(radiusMeters, sunZenithCosine, target).multiplyScalar(visibleFraction)
   }
 
@@ -174,19 +195,23 @@ export class AtmosphereIlluminance {
     let rayleigh = 0
     let mie = 0
     let ozone = 0
+
     for (let index = 0; index <= TRANSMITTANCE_SAMPLES; index++) {
       const along = index * step
       const altitude = Math.sqrt(along * along + 2 * radius * viewZenithCosine * along + radius * radius) - parameters.bottomRadiusMeters
       const weight = index === 0 || index === TRANSMITTANCE_SAMPLES ? 0.5 : 1
+
       rayleigh += getRayleighDensity(parameters, altitude) * weight
       mie += getMieDensity(parameters, altitude) * weight
       ozone += getOzoneDensity(parameters, altitude) * weight
     }
+
     const depth = opticalDepthScratch
       .copy(parameters.rayleighScatteringPerMeter)
       .multiplyScalar(rayleigh * step)
       .addScaledVector(parameters.mieExtinctionPerMeter, mie * step)
       .addScaledVector(parameters.ozoneAbsorptionPerMeter, ozone * step)
+
     return target.set(Math.exp(-depth.x), Math.exp(-depth.y), Math.exp(-depth.z))
   }
 
@@ -210,8 +235,10 @@ export class AtmosphereIlluminance {
     const channel = (channelIndex: number): number => {
       const bottom = texel(lowerX, lowerY, channelIndex) * (1 - fractionX) + texel(upperX, lowerY, channelIndex) * fractionX
       const top = texel(lowerX, upperY, channelIndex) * (1 - fractionX) + texel(upperX, upperY, channelIndex) * fractionX
+
       return bottom * (1 - fractionY) + top * fractionY
     }
+
     return target.set(channel(0), channel(1), channel(2))
   }
 }

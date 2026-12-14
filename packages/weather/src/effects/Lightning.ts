@@ -1,4 +1,12 @@
-import { createScreenCameraNodes, getEastNorthUpAxes, getHeightAboveEllipsoidMeters, screenViewDirection, viewToWorldDirection, viewZFromDepth, type PluginContext, type PluginFrame, type RenderPassInputs } from '@earthkit/globe'
+import {
+  createScreenCameraNodes,
+  getEastNorthUpAxes,
+  getHeightAboveEllipsoidMeters,
+  screenViewDirection,
+  viewToWorldDirection,
+  viewZFromDepth,
+} from '@earthkit/globe/nodes'
+import { type PluginContext, type PluginFrame, type RenderPassInputs } from '@earthkit/globe/plugin'
 import { ScreenEffect, type ScreenEffectInspection, type ScreenEffectOptions } from '@earthkit/postprocessing'
 import { Vector3 } from 'three'
 import { dot, float, Fn, If, isBackgroundDepth, max, mix, pow, screenUV, select, smoothstep, toneMappingExposure, uniform, vec3, vec4 } from 'three/tsl'
@@ -8,6 +16,7 @@ import { lightningBrightness, LightningSchedule, resolveLightningSettings, type 
 import { withoutUndefined } from '../precipitation.js'
 import { shareBelowCeiling } from './ceiling.js'
 
+/** What `new Lightning(...)` takes: the settings (`LightningSettings`) and the pass's `name`, `order` and `active`. */
 export interface LightningOptions extends ScreenEffectOptions, LightningSettings {}
 
 /** What `Lightning.inspect()` reports, read in `earth.inspect().plugins`. */
@@ -38,11 +47,12 @@ const scratchUp = new Vector3()
  * each flickering two to four times, the sky and the clouds flare from one side and the ground takes a little of it. The
  * flash is measured against the exposure, so it reads the same by day and by night. It fades on the flat map and above
  * `PRECIPITATION_MAXIMUM_HEIGHT_METERS` (10 km), where the storm is far below. Its settings are uniforms; at a rate or an
- * intensity of 0 the pass stands by (`ScreenEffectOptions.standby`, on by default here).
+ * intensity of 0 the pass stands by (built in).
  *
- * ```ts
+ * @example
+ * import { Lightning } from '@earthkit/weather/effects'
+ *
  * earth.addPlugin(new Lightning({ flashesPerMinute: 6 }))
- * ```
  */
 export class Lightning extends ScreenEffect {
   protected settingsValue: Required<LightningSettings>
@@ -59,8 +69,8 @@ export class Lightning extends ScreenEffect {
   /** The world direction the flash lights from. */
   protected readonly flashDirection = uniform(new Vector3(0, 0, 1))
 
-  constructor({ name, order = LIGHTNING_PASS_ORDER, enabled, standby, ...settings }: LightningOptions = {}) {
-    super({ name: 'lightning', stage: 'radiance', order: LIGHTNING_PASS_ORDER, standby: true }, { name, order, enabled, standby })
+  constructor({ name, order = LIGHTNING_PASS_ORDER, active, ...settings }: LightningOptions = {}) {
+    super({ name: 'lightning', stage: 'radiance', order: LIGHTNING_PASS_ORDER, standby: true }, { name, order, active })
     this.settingsValue = resolveLightningSettings(settings)
     this.intensity.value = this.settingsValue.intensity
     this.schedule = new LightningSchedule(this.settingsValue.flashesPerMinute, this.settingsValue.seed)
@@ -78,9 +88,11 @@ export class Lightning extends ScreenEffect {
    */
   setSettings(settings: LightningSettings): void {
     const previous = this.settingsValue
+
     this.settingsValue = resolveLightningSettings({ ...previous, ...withoutUndefined(settings) })
     this.intensity.value = this.settingsValue.intensity
     if (this.settingsValue.flashesPerMinute !== previous.flashesPerMinute || this.settingsValue.seed !== previous.seed) this.restartSchedule()
+
     this.syncPass()
     this.context?.earth.requestFrame()
   }
@@ -112,21 +124,27 @@ export class Lightning extends ScreenEffect {
   protected update({ deltaSeconds, camera, morph }: PluginFrame): boolean {
     if (!this.isDrawing) {
       this.brightness.value = 0
+
       return false
     }
+
     camera.updateMatrixWorld()
     scratchPosition.setFromMatrixPosition(camera.matrixWorld)
     const visibility = (1 - morph) * shareBelowCeiling(getHeightAboveEllipsoidMeters(scratchPosition), Infinity)
+
     // A slow frame counts a quarter of a second at most, so a stall does not jump over a whole storm.
     this.secondsElapsed += Math.min(Math.max(deltaSeconds, 0), 0.25)
     // Past the flash's last stroke: on to the next one, skipping those missed while no frame was drawn.
     while (this.secondsElapsed > this.flash.startSeconds + this.flash.strokeSeconds.at(-1)! + 0.5) {
       if (this.litFlash !== this.flash) this.flashCount++
+
       this.flash = this.schedule.next()
       this.flash.startSeconds += this.offset
     }
+
     const since = this.secondsElapsed - this.flash.startSeconds
     const brightness = since >= 0 ? lightningBrightness(this.flash, since) : 0
+
     if (since >= 0 && this.litFlash !== this.flash) {
       this.litFlash = this.flash
       this.flashCount++
@@ -134,22 +152,28 @@ export class Lightning extends ScreenEffect {
       getEastNorthUpAxes(scratchPosition, scratchEast, scratchNorth, scratchUp)
       const azimuth = (this.flash.azimuthDegrees * Math.PI) / 180
       const horizontal = Math.sqrt(1 - FLASH_ELEVATION_SINE * FLASH_ELEVATION_SINE)
+
       this.flashDirection.value
         .copy(scratchNorth)
         .multiplyScalar(Math.cos(azimuth) * horizontal)
         .addScaledVector(scratchEast, Math.sin(azimuth) * horizontal)
         .addScaledVector(scratchUp, FLASH_ELEVATION_SINE)
     }
+
     const seen = brightness * visibility
+
     this.brightness.value = seen < 1e-3 ? 0 : seen
+
     return visibility > 0
   }
 
   protected build({ color, depth, camera }: RenderPassInputs): Node {
     const { projectionMatrixInverse, worldMatrix, near, far } = createScreenCameraNodes(camera)
     const exposure = toneMappingExposure as unknown as Node<'float'>
+
     return Fn(() => {
       const result = vec4(color).toVar()
+
       If(this.brightness.greaterThan(0), () => {
         const viewDirection = screenViewDirection(screenUV, projectionMatrixInverse).toConst()
         const direction = viewToWorldDirection(viewDirection, worldMatrix)
@@ -160,8 +184,10 @@ export class Lightning extends ScreenEffect {
         const toward = float(0.35).add(pow(max(dot(direction, this.flashDirection), 0), 2).mul(0.65))
         // In exposed units, so a flash of intensity 1 lights the sky about as bright as white on screen.
         const light = vec3(...FLASH_COLOR).mul(this.brightness.mul(this.intensity).mul(sky).mul(toward).div(exposure))
+
         result.assign(vec4(color.rgb.add(light), color.a))
       })
+
       return result
     })() as unknown as Node
   }

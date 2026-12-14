@@ -33,12 +33,12 @@ const ZERO_WIDTH_SPACE = '​'
 
 const inRanges = (codePoint: number, ranges: ReadonlyArray<readonly [number, number]>) => ranges.some(([start, end]) => codePoint >= start && codePoint <= end)
 
-export function isComplexScriptCodePoint(codePoint: number): boolean {
+const isComplexScriptCodePoint = (codePoint: number): boolean => {
   return codePoint >= 0x0900 && inRanges(codePoint, COMPLEX_RANGES)
 }
 
 /** Whether a code point stands for a cluster drawn whole (see `ClusterRegistry`). */
-export function isClusterCodePoint(codePoint: number): boolean {
+export const isClusterCodePoint = (codePoint: number): boolean => {
   return codePoint >= FIRST_CLUSTER_CODE_POINT && codePoint <= LAST_CLUSTER_CODE_POINT
 }
 
@@ -53,11 +53,16 @@ export class ClusterRegistry {
   /** The code point standing for a cluster, or null once all 65,534 are taken. */
   codePointFor(cluster: string): number | null {
     const known = this.codePoints.get(cluster)
+
     if (known !== undefined) return known
+
     const codePoint = FIRST_CLUSTER_CODE_POINT + this.clusters.length
+
     if (codePoint > LAST_CLUSTER_CODE_POINT) return null
+
     this.codePoints.set(cluster, codePoint)
     this.clusters.push(cluster)
+
     return codePoint
   }
 
@@ -73,19 +78,35 @@ export const clusterRegistry = new ClusterRegistry()
 let graphemes: Intl.Segmenter | null | undefined
 let words: Intl.Segmenter | null | undefined
 
-function segmenter(granularity: 'grapheme' | 'word'): Intl.Segmenter | null {
+const segmenter = (granularity: 'grapheme' | 'word'): Intl.Segmenter | null => {
   if (typeof Intl === 'undefined' || typeof Intl.Segmenter !== 'function') return null
+
   if (granularity === 'grapheme') return (graphemes ??= new Intl.Segmenter(undefined, { granularity }))
+
   return (words ??= new Intl.Segmenter(undefined, { granularity }))
 }
 
 /** Whether a string has a character of a complex script, to skip the work for every other label. */
-export function needsClusters(text: string): boolean {
+export const needsClusters = (text: string): boolean => {
   for (let index = 0; index < text.length; index++) {
     const code = text.charCodeAt(index)
+
     if (code >= 0x0900 && isComplexScriptCodePoint(code)) return true
   }
+
   return false
+}
+
+const substituteGraphemes = (piece: string, graphemeSegmenter: Intl.Segmenter, registry: ClusterRegistry): string => {
+  let result = ''
+
+  for (const { segment } of graphemeSegmenter.segment(piece)) {
+    const codePoint = isComplexScriptCodePoint(segment.codePointAt(0)!) ? registry.codePointFor(segment) : null
+
+    result += codePoint === null ? segment : String.fromCodePoint(codePoint)
+  }
+
+  return result
 }
 
 /**
@@ -93,23 +114,27 @@ export function needsClusters(text: string): boolean {
  * space between the words of scripts written without spaces, where lines may wrap. Other text is unchanged.
  * Without `Intl.Segmenter` the text is returned as it is (drawn code point by code point).
  */
-export function substituteClusters(text: string, registry: ClusterRegistry = clusterRegistry): string {
+export const substituteClusters = (text: string, registry: ClusterRegistry = clusterRegistry): string => {
   if (!needsClusters(text)) return text
+
   const graphemeSegmenter = segmenter('grapheme')
+
   if (graphemeSegmenter === null) return text
+
   const unspaced = (segment: string) => inRanges(segment.codePointAt(0)!, UNSPACED_RANGES)
   const wordSegmenter = [...text].some(character => unspaced(character)) ? segmenter('word') : null
   const pieces = wordSegmenter === null ? [text] : Array.from(wordSegmenter.segment(text), segment => segment.segment)
   let result = ''
   let previousUnspaced = false
+
   for (const piece of pieces) {
     const pieceUnspaced = unspaced(piece)
+
     if (previousUnspaced && pieceUnspaced) result += ZERO_WIDTH_SPACE
+
     previousUnspaced = pieceUnspaced
-    for (const { segment } of graphemeSegmenter.segment(piece)) {
-      const codePoint = isComplexScriptCodePoint(segment.codePointAt(0)!) ? registry.codePointFor(segment) : null
-      result += codePoint === null ? segment : String.fromCodePoint(codePoint)
-    }
+    result += substituteGraphemes(piece, graphemeSegmenter, registry)
   }
+
   return result
 }

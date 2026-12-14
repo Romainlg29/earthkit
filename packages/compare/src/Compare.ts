@@ -1,4 +1,5 @@
-import { PLUGIN_API_VERSION, type Earth, type EarthPlugin, type Imagery, type PluginContext, type ScreenClipSide } from '@earthkit/globe'
+import { PLUGIN_API_VERSION, type EarthPlugin, type PluginContext } from '@earthkit/globe/plugin'
+import { type Earth, type Imagery, type ScreenClipSide } from '@earthkit/globe'
 import { EventDispatcher } from 'three'
 
 /**
@@ -10,6 +11,15 @@ export type CompareOrientation = 'vertical' | 'horizontal'
 /** Which side of the line a layer shows on. */
 export type CompareSide = 'before' | 'after'
 
+/**
+ * The options of a `Compare`, all optional.
+ *
+ * @example
+ * ```ts
+ * import { Compare } from '@earthkit/compare'
+ * const compare = new Compare({ orientation: 'horizontal', positionFraction: 0.3, followPointer: true })
+ * ```
+ */
 export interface CompareOptions {
   /** Unique on an earth, as every plugin's (`earth.addPlugin`). Default: `'compare'`. */
   name?: string
@@ -39,11 +49,32 @@ export interface CompareState {
   readonly after: readonly Imagery[]
 }
 
+/**
+ * A function called with the new state after every change of a `Compare`.
+ *
+ * @example
+ * ```ts
+ * import { Compare } from '@earthkit/compare'
+ * const compare = new Compare()
+ * const stop = compare.subscribe(state => console.log(state.positionFraction))
+ * stop()
+ * ```
+ */
 export type CompareStateListener = (state: CompareState) => void
 
 /** How the line moved: by dragging a handle, a key on it, the pointer (`followPointer`) or code (`setPosition`). */
 export type CompareInput = 'drag' | 'keyboard' | 'pointer' | 'code'
 
+/**
+ * The events of a `Compare`, by name, with what each carries.
+ *
+ * @example
+ * ```ts
+ * import { Compare } from '@earthkit/compare'
+ * const compare = new Compare()
+ * compare.addEventListener('slide', event => console.log(event.positionFraction, event.input))
+ * ```
+ */
 export interface CompareEventMap {
   /** After every change of state (position, orientation, layers, dragging). */
   change: { state: CompareState }
@@ -55,27 +86,50 @@ export interface CompareEventMap {
   slideend: { positionFraction: number }
 }
 
+/**
+ * The options of `Compare.attachHandle`.
+ *
+ * @example
+ * ```ts
+ * import { Compare } from '@earthkit/compare'
+ * const compare = new Compare()
+ * const detach = compare.attachHandle(document.createElement('div'), { label: 'Street map and satellite' })
+ * detach()
+ * ```
+ */
 export interface AttachHandleOptions {
   /** The handle's accessible name, unless it has one (`aria-label`, `aria-labelledby`). Default: `'Comparison position'`. */
   label?: string
 }
 
-/** The CSS custom property `attachHandle` sets on the handle: the line's position, as a percentage (`'37.5%'`). */
+/**
+ * The CSS custom property `attachHandle` sets on the handle: the line's position, as a percentage (`'37.5%'`).
+ *
+ * @example
+ * ```ts
+ * import { Compare, COMPARE_POSITION_PROPERTY } from '@earthkit/compare'
+ * const element = document.createElement('div')
+ * new Compare().attachHandle(element)
+ * console.log(element.style.getPropertyValue(COMPARE_POSITION_PROPERTY))
+ * ```
+ */
 export const COMPARE_POSITION_PROPERTY = '--compare-position'
 
 const DEFAULT_LABEL = 'Comparison position'
 
-function clampFraction(value: number): number {
+const clampFraction = (value: number): number => {
   return Math.min(1, Math.max(0, value))
 }
 
-function validateFraction(value: number, what: string): number {
+const validateFraction = (value: number, what: string): number => {
   if (!Number.isFinite(value)) throw new Error(`Compare: ${what} must be a number from 0 to 1, not ${String(value)}.`)
+
   return clampFraction(value)
 }
 
-function validateOrientation(value: CompareOrientation): CompareOrientation {
+const validateOrientation = (value: CompareOrientation): CompareOrientation => {
   if (value !== 'vertical' && value !== 'horizontal') throw new Error(`Compare: orientation must be 'vertical' or 'horizontal', not ${JSON.stringify(value)}.`)
+
   return value
 }
 
@@ -89,9 +143,15 @@ function validateOrientation(value: CompareOrientation): CompareOrientation {
  * keyboard, sets its ARIA slider attributes and the `--compare-position` CSS property to place it.
  *
  * @example
+ * ```ts
+ * import { Imagery, MapStyleSource, RasterTileSource } from '@earthkit/globe'
+ * import { Compare } from '@earthkit/compare'
+ * const streets = new Imagery({ sources: [new MapStyleSource({ url: 'https://tiles.openfreemap.org/styles/liberty' })] })
+ * const satellite = new Imagery({ sources: [new RasterTileSource({ url: 'https://example.com/satellite/{z}/{x}/{y}.jpg' })] })
  * const compare = new Compare({ before: [streets], after: [satellite] })
  * earth.addPlugin(compare)
- * const detach = compare.attachHandle(document.querySelector('#swiper')!)
+ * const detach = compare.attachHandle(document.createElement('div'))
+ * ```
  */
 export class Compare extends EventDispatcher<CompareEventMap> implements EarthPlugin {
   readonly name: string
@@ -108,7 +168,15 @@ export class Compare extends EventDispatcher<CompareEventMap> implements EarthPl
   /** Handles being dragged now: `dragging` holds while any is. */
   protected activeDrags = 0
 
-  constructor({ name = 'compare', before = [], after = [], orientation = 'vertical', positionFraction = 0.5, followPointer = false, keyboardStepFraction = 0.01 }: CompareOptions = {}) {
+  constructor({
+    name = 'compare',
+    before = [],
+    after = [],
+    orientation = 'vertical',
+    positionFraction = 0.5,
+    followPointer = false,
+    keyboardStepFraction = 0.01,
+  }: CompareOptions = {}) {
     super()
     this.name = name
     this.keyboardStepFraction = validateFraction(keyboardStepFraction, 'keyboardStepFraction')
@@ -121,6 +189,7 @@ export class Compare extends EventDispatcher<CompareEventMap> implements EarthPl
       after: [],
     }
     for (const imagery of before) this.addImagery(imagery, 'before')
+
     for (const imagery of after) this.addImagery(imagery, 'after')
   }
 
@@ -132,6 +201,7 @@ export class Compare extends EventDispatcher<CompareEventMap> implements EarthPl
   /** Calls `listener` after every change. Returns a function that removes it. */
   subscribe = (listener: CompareStateListener): (() => void) => {
     this.listeners.add(listener)
+
     return () => this.listeners.delete(listener)
   }
 
@@ -146,7 +216,9 @@ export class Compare extends EventDispatcher<CompareEventMap> implements EarthPl
   /** Moves the line, from 0 to 1 of the canvas's width (or height); values outside are clamped. */
   setPosition(positionFraction: number, input: CompareInput = 'code'): void {
     const next = validateFraction(positionFraction, 'positionFraction')
+
     if (next === this.state.positionFraction) return
+
     this.setState({ positionFraction: next })
     this.dispatchEvent({ type: 'slide', positionFraction: next, input })
   }
@@ -157,7 +229,9 @@ export class Compare extends EventDispatcher<CompareEventMap> implements EarthPl
    */
   setPositionFromScreen(screen: { xPixels: number; yPixels: number }, input: CompareInput = 'code'): void {
     const length = this.canvasLength()
+
     if (length <= 0) return
+
     this.setPosition((this.state.orientation === 'vertical' ? screen.xPixels : screen.yPixels) / length, input)
   }
 
@@ -167,6 +241,7 @@ export class Compare extends EventDispatcher<CompareEventMap> implements EarthPl
 
   set orientation(value: CompareOrientation) {
     if (validateOrientation(value) === this.state.orientation) return
+
     this.setState({ orientation: value })
   }
 
@@ -177,6 +252,7 @@ export class Compare extends EventDispatcher<CompareEventMap> implements EarthPl
   /** While true, the line follows the pointer over the map. */
   set followPointer(value: boolean) {
     if (value === this.state.followPointer) return
+
     this.setState({ followPointer: value })
     this.updatePointerListener()
   }
@@ -184,13 +260,16 @@ export class Compare extends EventDispatcher<CompareEventMap> implements EarthPl
   /** Shows `imagery` on one side only. A layer already on the other side moves. Takes effect at once when installed. */
   addImagery(imagery: Imagery, side: CompareSide): void {
     const other = side === 'before' ? 'after' : 'before'
+
     if (this.state[side].includes(imagery)) return
+
     this.setState({ [other]: this.state[other].filter(layer => layer !== imagery), [side]: [...this.state[side], imagery] })
   }
 
   /** Shows `imagery` on the whole canvas again. */
   removeImagery(imagery: Imagery): void {
     if (!this.state.before.includes(imagery) && !this.state.after.includes(imagery)) return
+
     this.setState({ before: this.state.before.filter(layer => layer !== imagery), after: this.state.after.filter(layer => layer !== imagery) })
   }
 
@@ -202,46 +281,90 @@ export class Compare extends EventDispatcher<CompareEventMap> implements EarthPl
    * property (`'37.5%'`) to place it with, kept current. Returns a function that undoes it all.
    *
    * @example
+   * ```ts
+   * import { Compare } from '@earthkit/compare'
    * // CSS: #swiper { position: absolute; top: 0; bottom: 0; left: var(--compare-position); }
-   * const detach = compare.attachHandle(document.querySelector('#swiper')!)
+   * const compare = new Compare()
+   * const detach = compare.attachHandle(document.querySelector<HTMLElement>('#swiper')!)
+   * ```
    */
   attachHandle(element: HTMLElement, { label = DEFAULT_LABEL }: AttachHandleOptions = {}): () => void {
-    if (this.handles.has(element)) throw new Error('Compare: this element is already a handle. Call the function attachHandle returned before attaching it again.')
-    const previous = {
-      role: element.getAttribute('role'),
-      tabIndex: element.getAttribute('tabindex'),
-      label: element.getAttribute('aria-label'),
-      touchAction: element.style.touchAction,
-      pointerEvents: element.style.pointerEvents,
+    if (this.handles.has(element)) {
+      throw new Error('Compare: this element is already a handle. Call the function attachHandle returned before attaching it again.')
     }
+
+    const previous = snapshotHandle(element)
+
     element.setAttribute('role', 'slider')
     if (previous.tabIndex === null) element.tabIndex = 0
+
     if (previous.label === null && !element.hasAttribute('aria-labelledby')) element.setAttribute('aria-label', label)
+
     element.style.touchAction = 'none'
     this.handles.add(element)
     this.updateHandle(element)
 
+    const drag = this.dragListenersFor(element)
+    const onKeyDown = (event: KeyboardEvent) => {
+      const next = keyboardPosition(event.key, this.state.positionFraction, this.keyboardStepFraction, this.state.orientation === 'horizontal')
+
+      if (next === undefined) return
+
+      // The arrows move the map too (keyboard controls): this key is the slider's.
+      event.preventDefault()
+      event.stopPropagation()
+      this.setPosition(next, 'keyboard')
+    }
+
+    element.addEventListener('pointerdown', drag.onPointerDown)
+    element.addEventListener('pointermove', drag.onPointerMove)
+    element.addEventListener('pointerup', drag.onPointerEnd)
+    element.addEventListener('pointercancel', drag.onPointerEnd)
+    element.addEventListener('lostpointercapture', drag.onPointerEnd)
+    element.addEventListener('keydown', onKeyDown)
+
+    return () => {
+      if (!this.handles.delete(element)) return
+
+      element.removeEventListener('pointerdown', drag.onPointerDown)
+      element.removeEventListener('pointermove', drag.onPointerMove)
+      element.removeEventListener('pointerup', drag.onPointerEnd)
+      element.removeEventListener('pointercancel', drag.onPointerEnd)
+      element.removeEventListener('lostpointercapture', drag.onPointerEnd)
+      element.removeEventListener('keydown', onKeyDown)
+      drag.end()
+      restoreHandle(element, previous)
+    }
+  }
+
+  /** The pointer handlers that drag a handle: the line follows the pointer along the axis it had when the drag began. */
+  protected dragListenersFor(element: HTMLElement): HandleDragListeners {
     // The axis is kept for the whole drag: an orientation change during it does not make the line jump.
-    let drag: { pointerId: number; vertical: boolean; startClient: number; startFraction: number; length: number } | null = null
-    const clientAlong = (event: PointerEvent, vertical: boolean) => (vertical ? event.clientX : event.clientY)
-    const endDrag = () => {
+    let drag: HandleDragState | null = null
+    const end = () => {
       if (drag === null) return
+
       if (element.hasPointerCapture?.(drag.pointerId)) element.releasePointerCapture(drag.pointerId)
+
       drag = null
       this.activeDrags--
       if (this.activeDrags === 0) this.setState({ dragging: false })
+
       this.dispatchEvent({ type: 'slideend', positionFraction: this.state.positionFraction })
     }
     const onPointerDown = (event: PointerEvent) => {
       if (drag !== null || (event.pointerType === 'mouse' && event.button !== 0)) return
+
       // Measured once per drag: the canvas's size, else the handle's container (before the first frame).
-      const container = element.offsetParent ?? element.parentElement
-      const length = this.canvasLength() || (this.state.orientation === 'vertical' ? container?.clientWidth : container?.clientHeight) || 0
+      const length = this.canvasLength() || this.containerLength(element)
+
       if (length <= 0) return
+
       event.preventDefault()
       event.stopPropagation()
       element.setPointerCapture?.(event.pointerId)
       const vertical = this.state.orientation === 'vertical'
+
       drag = { pointerId: event.pointerId, vertical, startClient: clientAlong(event, vertical), startFraction: this.state.positionFraction, length }
       this.activeDrags++
       this.setState({ dragging: true })
@@ -249,62 +372,17 @@ export class Compare extends EventDispatcher<CompareEventMap> implements EarthPl
     }
     const onPointerMove = (event: PointerEvent) => {
       if (drag === null || event.pointerId !== drag.pointerId) return
+
       event.stopPropagation()
       this.setPosition(drag.startFraction + (clientAlong(event, drag.vertical) - drag.startClient) / drag.length, 'drag')
     }
     const onPointerEnd = (event: PointerEvent) => {
       if (drag === null || event.pointerId !== drag.pointerId) return
-      endDrag()
-    }
-    const onKeyDown = (event: KeyboardEvent) => {
-      const step = this.keyboardStepFraction
-      const position = this.state.positionFraction
-      // The keys move the line the way they point on the screen: up is towards the top edge (position 0) for a
-      // horizontal line. Page Up and Page Down follow Up and Down; Home and End follow the slider's value (see
-      // `updateHandle`), which grows to the right and upwards.
-      const horizontal = this.state.orientation === 'horizontal'
-      const next = (
-        {
-          ArrowLeft: position - step,
-          ArrowRight: position + step,
-          ArrowDown: position + (horizontal ? step : -step),
-          ArrowUp: position + (horizontal ? -step : step),
-          PageDown: position + (horizontal ? step : -step) * 10,
-          PageUp: position + (horizontal ? -step : step) * 10,
-          Home: horizontal ? 1 : 0,
-          End: horizontal ? 0 : 1,
-        } as Record<string, number>
-      )[event.key]
-      if (next === undefined) return
-      // The arrows move the map too (keyboard controls): this key is the slider's.
-      event.preventDefault()
-      event.stopPropagation()
-      this.setPosition(next, 'keyboard')
-    }
-    element.addEventListener('pointerdown', onPointerDown)
-    element.addEventListener('pointermove', onPointerMove)
-    element.addEventListener('pointerup', onPointerEnd)
-    element.addEventListener('pointercancel', onPointerEnd)
-    element.addEventListener('lostpointercapture', onPointerEnd)
-    element.addEventListener('keydown', onKeyDown)
 
-    return () => {
-      if (!this.handles.delete(element)) return
-      element.removeEventListener('pointerdown', onPointerDown)
-      element.removeEventListener('pointermove', onPointerMove)
-      element.removeEventListener('pointerup', onPointerEnd)
-      element.removeEventListener('pointercancel', onPointerEnd)
-      element.removeEventListener('lostpointercapture', onPointerEnd)
-      element.removeEventListener('keydown', onKeyDown)
-      endDrag()
-      restoreAttribute(element, 'role', previous.role)
-      restoreAttribute(element, 'tabindex', previous.tabIndex)
-      restoreAttribute(element, 'aria-label', previous.label)
-      for (const name of ['aria-valuemin', 'aria-valuemax', 'aria-valuenow', 'aria-valuetext', 'aria-orientation']) element.removeAttribute(name)
-      element.style.touchAction = previous.touchAction
-      element.style.pointerEvents = previous.pointerEvents
-      element.style.removeProperty(COMPARE_POSITION_PROPERTY)
+      end()
     }
+
+    return { onPointerDown, onPointerMove, onPointerEnd, end }
   }
 
   install(context: PluginContext): void {
@@ -320,6 +398,7 @@ export class Compare extends EventDispatcher<CompareEventMap> implements EarthPl
 
   inspect(): unknown {
     const { orientation, positionFraction, followPointer, dragging, before, after } = this.state
+
     return { orientation, positionFraction, followPointer, dragging, beforeLayers: before.length, afterLayers: after.length }
   }
 
@@ -327,7 +406,9 @@ export class Compare extends EventDispatcher<CompareEventMap> implements EarthPl
     this.state = { ...this.state, ...change }
     this.applyClips()
     for (const handle of this.handles) this.updateHandle(handle)
+
     for (const listener of [...this.listeners]) listener(this.state)
+
     this.dispatchEvent({ type: 'change', state: this.state })
   }
 
@@ -335,8 +416,18 @@ export class Compare extends EventDispatcher<CompareEventMap> implements EarthPl
   protected applyClips(): void {
     const { orientation, positionFraction, before, after } = this.state
     const installed = this.earth !== null
-    const sides: Array<[readonly Imagery[], ScreenClipSide]> = orientation === 'vertical' ? [[before, 'left'], [after, 'right']] : [[before, 'top'], [after, 'bottom']]
+    const sides: Array<[readonly Imagery[], ScreenClipSide]> =
+      orientation === 'vertical'
+        ? [
+            [before, 'left'],
+            [after, 'right'],
+          ]
+        : [
+            [before, 'top'],
+            [after, 'bottom'],
+          ]
     const listed = new Set<Imagery>()
+
     if (installed) {
       for (const [layers, side] of sides) {
         for (const imagery of layers) {
@@ -346,11 +437,14 @@ export class Compare extends EventDispatcher<CompareEventMap> implements EarthPl
         }
       }
     }
+
     for (const imagery of this.clipped) {
       if (listed.has(imagery)) continue
+
       imagery.screenClip = null
       this.clipped.delete(imagery)
     }
+
     this.earth?.requestFrame()
   }
 
@@ -359,6 +453,7 @@ export class Compare extends EventDispatcher<CompareEventMap> implements EarthPl
     // A slider's value grows to the right, or upwards: from the bottom edge for a horizontal line.
     const value = orientation === 'vertical' ? positionFraction : 1 - positionFraction
     const percent = Math.round(value * 1000) / 10
+
     element.setAttribute('aria-valuemin', '0')
     element.setAttribute('aria-valuemax', '100')
     element.setAttribute('aria-valuenow', String(percent))
@@ -374,28 +469,104 @@ export class Compare extends EventDispatcher<CompareEventMap> implements EarthPl
   /** The canvas's width (vertical line) or height, in CSS pixels; 0 before the first frame. */
   protected canvasLength(): number {
     const camera = this.earth?.camera
+
     if (camera === undefined) return 0
+
     return this.state.orientation === 'vertical' ? camera.viewportWidthPixels : camera.viewportHeightPixels
+  }
+
+  /** The handle's container's width (vertical line) or height, read only when the canvas has no size yet. */
+  protected containerLength(element: HTMLElement): number {
+    const container = element.offsetParent ?? element.parentElement
+
+    return (this.state.orientation === 'vertical' ? container?.clientWidth : container?.clientHeight) ?? 0
   }
 
   protected updatePointerListener(): void {
     const wanted = this.earth !== null && this.state.followPointer
+
     if (wanted === (this.removePointerListener !== null)) return
+
     if (!wanted) {
       this.removePointerListener?.()
       this.removePointerListener = null
+
       return
     }
+
     const earth = this.earth!
     const listener = ({ screen }: { screen: { xPixels: number; yPixels: number } }) => {
       if (!this.state.dragging) this.setPositionFromScreen(screen, 'pointer')
     }
+
     earth.addEventListener('pointermove', listener)
     this.removePointerListener = () => earth.removeEventListener('pointermove', listener)
   }
 }
 
-function restoreAttribute(element: HTMLElement, name: string, value: string | null): void {
+/** The attributes and styles a handle changes, as they were before it was attached. */
+const snapshotHandle = (element: HTMLElement) => ({
+  role: element.getAttribute('role'),
+  tabIndex: element.getAttribute('tabindex'),
+  label: element.getAttribute('aria-label'),
+  touchAction: element.style.touchAction,
+  pointerEvents: element.style.pointerEvents,
+})
+
+type HandleSnapshot = ReturnType<typeof snapshotHandle>
+
+const restoreHandle = (element: HTMLElement, previous: HandleSnapshot): void => {
+  restoreAttribute(element, 'role', previous.role)
+  restoreAttribute(element, 'tabindex', previous.tabIndex)
+  restoreAttribute(element, 'aria-label', previous.label)
+  for (const name of ['aria-valuemin', 'aria-valuemax', 'aria-valuenow', 'aria-valuetext', 'aria-orientation']) element.removeAttribute(name)
+
+  element.style.touchAction = previous.touchAction
+  element.style.pointerEvents = previous.pointerEvents
+  element.style.removeProperty(COMPARE_POSITION_PROPERTY)
+}
+
+type HandleDragState = { pointerId: number; vertical: boolean; startClient: number; startFraction: number; length: number }
+
+/** The pointer listeners that drag a handle, and `end` to stop a drag in progress. */
+export interface HandleDragListeners {
+  onPointerDown(event: PointerEvent): void
+  onPointerMove(event: PointerEvent): void
+  onPointerEnd(event: PointerEvent): void
+  end(): void
+}
+
+const clientAlong = (event: PointerEvent, vertical: boolean): number => (vertical ? event.clientX : event.clientY)
+
+/**
+ * Where a key moves the line from `position`, or undefined for a key that is not the slider's. The keys move the line
+ * the way they point on screen: up is towards the top edge (position 0) on a horizontal line. Home and End follow the
+ * slider's value, which grows to the right and upwards.
+ */
+const keyboardPosition = (key: string, position: number, step: number, horizontal: boolean): number | undefined => {
+  switch (key) {
+    case 'ArrowLeft':
+      return position - step
+    case 'ArrowRight':
+      return position + step
+    case 'ArrowDown':
+      return position + (horizontal ? step : -step)
+    case 'ArrowUp':
+      return position + (horizontal ? -step : step)
+    case 'PageDown':
+      return position + (horizontal ? step : -step) * 10
+    case 'PageUp':
+      return position + (horizontal ? -step : step) * 10
+    case 'Home':
+      return horizontal ? 1 : 0
+    case 'End':
+      return horizontal ? 0 : 1
+    default:
+      return undefined
+  }
+}
+
+const restoreAttribute = (element: HTMLElement, name: string, value: string | null): void => {
   if (value === null) element.removeAttribute(name)
   else element.setAttribute(name, value)
 }

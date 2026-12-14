@@ -13,6 +13,7 @@ const packageOptions = (tree: ReturnType<typeof source.getPageTree>): PackageOpt
 /** The docs: sidebar (with the package picker in place of fumadocs' tab dropdown), search and table of contents. */
 const Layout = ({ children }: { children: ReactNode }) => {
   const tree = source.getPageTree()
+
   return (
     <DocsLayout tree={tree} {...baseOptions()} tabs={false} sidebar={{ banner: <PackagePicker options={packageOptions(tree)} /> }}>
       {children}

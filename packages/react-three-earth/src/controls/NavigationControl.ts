@@ -3,6 +3,9 @@ import { MapControl } from './Controls.js'
 import { resolveLocale, type ControlsLocale } from './locale.js'
 import { compassIsReset, compassRotation, compassTransform } from './navigation.js'
 
+/**
+ * What a `NavigationControl` needs: the earth, and optionally the zoom step and whether the compass shows the pitch.
+ */
 export interface NavigationControlOptions {
   earth: Earth
   /** Tilt the compass needle with the camera, and make the compass reset the pitch too. Default: false. */
@@ -14,6 +17,9 @@ export interface NavigationControlOptions {
   locale?: Partial<ControlsLocale>
 }
 
+/**
+ * What to draw for zoom and compass buttons: the heading, a ready-made needle transform and the accessible names.
+ */
 export interface NavigationControlState {
   /** False until the camera has a view: the buttons do nothing yet. */
   ready: boolean
@@ -39,13 +45,20 @@ export interface NavigationControlState {
  * heading, a ready-made needle transform, whether it faces north), the accessible names, and the actions. Draw the
  * buttons yourself and call `zoomIn`, `zoomOut` and `resetNorth` from them.
  *
+ * Repeated zooms add up while the camera is still easing to the last one.
+ *
+ * @example
  * ```ts
+ * import { NavigationControl, type Earth } from '@earthkit/globe'
+ *
+ * declare const earth: Earth
+ * declare const zoomInButton: HTMLButtonElement
+ * declare const needle: HTMLElement
+ *
  * const navigation = new NavigationControl({ earth, visualizePitch: true })
  * zoomInButton.onclick = () => navigation.zoomIn()
  * navigation.subscribe(state => (needle.style.transform = state.compassTransform))
  * ```
- *
- * Repeated zooms add up while the camera is still easing to the last one.
  */
 export class NavigationControl extends MapControl<NavigationControlState> {
   protected readonly visualizePitch: boolean
@@ -86,10 +99,13 @@ export class NavigationControl extends MapControl<NavigationControlState> {
   /** Eases the zoom by `levels` (negative zooms out). Calls made during the ease add to its target. */
   zoomBy = (levels: number): void => {
     const earth = this.earth
+
     if (!earth.camera.ready) return
+
     const camera = earth.camera
     const base = camera.animating && this.pendingZoom !== null ? this.pendingZoom : camera.getView().zoom
     const target = base + levels
+
     this.pendingZoom = target
     void camera.zoomTo(target, { durationSeconds: this.durationSeconds }).then(() => {
       if (this.pendingZoom === target) this.pendingZoom = null
@@ -100,8 +116,11 @@ export class NavigationControl extends MapControl<NavigationControlState> {
   /** What pressing the compass does: north, and straight down with `visualizePitch`. */
   resetNorth = (): void => {
     const earth = this.earth
+
     if (!earth.camera.ready) return
+
     const options = { durationSeconds: this.durationSeconds }
+
     void (this.visualizePitch ? earth.camera.resetNorthPitch(options) : earth.camera.resetNorth(options))
     earth.requestFrame()
   }
@@ -111,6 +130,7 @@ export class NavigationControl extends MapControl<NavigationControlState> {
     const ready = this.earth.camera.ready
     const { headingDegrees, pitchDegrees } = ready ? this.earth.camera.getView() : { headingDegrees: 0, pitchDegrees: -90 }
     const { rotateDegrees, tiltDegrees } = compassRotation(headingDegrees, pitchDegrees, visualizePitch)
+
     return {
       ready,
       // Rounded so a heading that drifts in the last digits does not count as a change

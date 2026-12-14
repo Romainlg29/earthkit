@@ -1,9 +1,13 @@
-import { use, useImperativeHandle, useLayoutEffect, useMemo, useState, type ReactNode, type Ref } from 'react'
+import { use, useImperativeHandle, useLayoutEffect, useState, type ReactNode, type Ref } from 'react'
 
 import type { MapStyleSource } from '../core/sources.js'
 import { GeoJsonSource as GeoJsonSourceImpl, type GeoJsonSourceOptions } from '../vector/GeoJsonSource.js'
 import { GeoJsonSourceContext, MapStyleSourceContext } from './context.js'
+import { useInstance } from './useInstance.js'
 
+/**
+ * The props of `<GeoJsonSource>`: the options of the vanilla `GeoJsonSource`, a ref, and the `<StyleLayer>`s that draw it.
+ */
 export interface GeoJsonSourceProps extends GeoJsonSourceOptions {
   /** Receives the vanilla `GeoJsonSource`: `updateData` (changes by id) and the cluster queries. */
   ref?: Ref<GeoJsonSourceImpl>
@@ -18,25 +22,37 @@ export interface GeoJsonSourceProps extends GeoJsonSourceOptions {
  * `data` memoised, and change features by id through the ref's `updateData` when only a few move. Wraps the vanilla
  * `GeoJsonSource`.
  * @example
- * <GeoJsonSource id="stations" data={stations} cluster clusterRadiusPixels={40}>
- *   <StyleLayer id="clusters" type="circle" filter={['has', 'point_count']} paint={{ 'circle-radius': 18 }} />
- * </GeoJsonSource>
+ * ```tsx
+ * import { GeoJsonSource, StyleLayer } from '@earthkit/globe/react'
+ *
+ * const stations = { type: 'FeatureCollection' as const, features: [] }
+ *
+ * export const Example = () => (
+ *   <GeoJsonSource id="stations" data={stations} cluster clusterRadiusPixels={40}>
+ *     <StyleLayer id="clusters" type="circle" filter={['has', 'point_count']} paint={{ 'circle-radius': 18 }} />
+ *   </GeoJsonSource>
+ * )
+ * ```
  */
-export function GeoJsonSource({ ref, children, ...options }: GeoJsonSourceProps) {
+export const GeoJsonSource = ({ ref, children, ...options }: GeoJsonSourceProps) => {
   const mapStyleSource = use(MapStyleSourceContext)
+
   if (mapStyleSource === null) throw new Error('<GeoJsonSource> must sit inside <MapStyleSource>.')
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const source = useMemo(() => new GeoJsonSourceImpl(options), [options.id])
+
+  const source = useInstance(() => new GeoJsonSourceImpl(options), [options.id])
   // Layers inside mount once the source is in the style, so their `addLayer` finds it.
   const [added, setAdded] = useState<{ source: GeoJsonSourceImpl; host: MapStyleSource } | null>(null)
   const report = (error: unknown) => mapStyleSource.getMapStyle().reportError(error as Error)
+
   useLayoutEffect(() => {
     try {
       source.addTo(mapStyleSource)
     } catch (error) {
       report(error)
     }
+
     setAdded({ source, host: mapStyleSource })
+
     return () => source.remove()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [source, mapStyleSource])
@@ -49,5 +65,6 @@ export function GeoJsonSource({ ref, children, ...options }: GeoJsonSourceProps)
   })
   useImperativeHandle(ref, () => source, [source])
   const ready = added?.source === source && added.host === mapStyleSource
+
   return <GeoJsonSourceContext value={options.id}>{ready ? children : null}</GeoJsonSourceContext>
 }

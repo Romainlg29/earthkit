@@ -7,7 +7,7 @@ description: >
   under them, flying through volumetric clouds (quality 'ultra'), the same clouds every load (seed), clouds on phones
   (quality), real cloud cover from a satellite image,
   a weather map or raster tiles (CloudCoverageSource, CloudCoverageMap), cloud shadows on the ground, the sea and
-  buildings (shadows).
+  buildings (CloudShadows).
 metadata:
   purpose: 'Documents @earthkit/clouds: the Clouds plugin and <Clouds> component, its settings and quality levels, how it draws (a shell in the radiance stage) and how it composes with the atmosphere and the flat map.'
   type: framework
@@ -16,6 +16,16 @@ metadata:
   library_version: '0.0.0'
 sources:
   - 'Romainlg29/earthkit:packages/clouds/src/Clouds.ts'
+  - 'Romainlg29/earthkit:packages/clouds/src/cloudSettings.ts'
+  - 'Romainlg29/earthkit:packages/clouds/src/cloudLayers.ts'
+  - 'Romainlg29/earthkit:packages/clouds/src/cloudShading.ts'
+  - 'Romainlg29/earthkit:packages/clouds/src/cloudLighting.ts'
+  - 'Romainlg29/earthkit:packages/clouds/src/cloudVolumeLighting.ts'
+  - 'Romainlg29/earthkit:packages/clouds/src/cloudViewNodes.ts'
+  - 'Romainlg29/earthkit:packages/clouds/src/cloudMarchTypes.ts'
+  - 'Romainlg29/earthkit:packages/clouds/src/cloudMarch.ts'
+  - 'Romainlg29/earthkit:packages/clouds/src/cloudPass.ts'
+  - 'Romainlg29/earthkit:packages/clouds/src/cloudNodes.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/shell.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/noise.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/noiseVoxels.ts'
@@ -24,6 +34,7 @@ sources:
   - 'Romainlg29/earthkit:packages/clouds/src/react/index.tsx'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/plugins/renderPasses.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/plugins/sunShadows.ts'
+  - 'Romainlg29/earthkit:packages/clouds/src/react/CloudShadows.tsx'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/plugins/skyLayers.ts'
 requires:
   - '@earthkit/globe#getting-started'
@@ -44,23 +55,31 @@ from a plane, from the ground) the pixel steps through the thickness, so dense c
 the gaps behind them. Under
 `<Atmosphere>` the clouds are lit by its sun and sky at their own height, so they redden at sunset and are moonlit at night,
 are white on top and grey underneath when thick, show a silver lining against the sun, and are hazed by the air between
-them and the camera. Without an atmosphere they are drawn white, as on a map.
+them and the camera. Without an atmosphere they are drawn white, as on a map. They are a render pass, so a `<RenderPipeline>` must be in the tree (nothing is drawn without one).
 
 ## Setup
 
 ```tsx
-import { Atmosphere, Earth, QuantizedMeshSource, Terrain } from '@earthkit/globe/react'
-import { Clouds } from '@earthkit/clouds/react'
+import { Atmosphere, Earth, EarthProvider, QuantizedMeshSource, Terrain, RenderPipeline } from '@earthkit/globe/react'
+import { Clouds, CloudShadows } from '@earthkit/clouds/react'
 
 export function Globe({ url }: { url: string }) {
   return (
-    <Earth>
-      <Terrain>
-        <QuantizedMeshSource url={url} />
-      </Terrain>
-      <Atmosphere />
-      <Clouds />
-    </Earth>
+    <EarthProvider>
+      <Canvas>
+        <Earth>
+          <Terrain>
+            <QuantizedMeshSource url={url} />
+          </Terrain>
+          <RenderPipeline>
+            <Atmosphere />
+          </RenderPipeline>
+          <Clouds>
+            <CloudShadows />
+          </Clouds>
+        </Earth>
+      </Canvas>
+    </EarthProvider>
   )
 }
 ```
@@ -100,7 +119,7 @@ export function Weather() {
   opaque clouds with grey bases. Default 1.
 - `windMetersPerSecond`: carries the clouds eastward (negative westward) and slowly reshapes them. Default 0. Non-zero
   keeps frames coming while the clouds show, on hosts that render on demand.
-- `windFollowsDate`: the wind also blows by the `<Earth date>` as it changes, so scrubbing the time of day carries the
+- `windFollowsDate`: the wind also blows by the `<EarthProvider date>` as it changes, so scrubbing the time of day carries the
   clouds as far as the wind would in that time, and back again to the same sky. Between changes they drift by frame
   time, which the next change takes into account (a clock ticking every second moves them at the wind's speed). A jump
   of days draws an unrelated sky. Default true; false drifts by frame time only.
@@ -115,7 +134,7 @@ export function Weather() {
   odd one: thin ice streaks drawn out east to west, a flat sheet with a small share of the others' optical depth
   (`CIRRUS_OPTICAL_DEPTH_SHARE`, so the sun shows through and the overcast stays light), never volumetric. Use it for
   a second, high layer (`altitudeMeters` 8000 to 12 000, `thicknessMeters={0}`); `'varied'` never forms it.
-- `shadows`: whether the clouds shade the ground from the sun (see below). Default true.
+- `shadows`: whether the clouds shade the ground from the sun (see below). Default true on the plugin; in React it is the `<CloudShadows />` child, off without it.
 
 Changing the settings updates uniforms only. Outside React: `clouds.setSettings({ ...clouds.settings, coverage: 0.8 })`;
 `setSettings` replaces all settings, so spread the current ones. Out-of-range values throw an error stating the fix and
@@ -171,11 +190,15 @@ them in the wind. The sky's diffuse light stays, so shaded ground is dimmer, not
 (a high mountain) is in the clear. A coverage map shades the same way.
 
 ```tsx
-import { Clouds } from '@earthkit/clouds/react'
+import { Clouds, CloudShadows } from '@earthkit/clouds/react'
 
-// Clouds that cast no shadow: cheaper, and as before the shadows existed.
-export function NoShadows() {
-  return <Clouds coverage={0.6} shadows={false} />
+// Clouds cast no shadow unless `<CloudShadows />` is mounted: on while mounted, a uniform either way.
+export function Shadows() {
+  return (
+    <Clouds coverage={0.6}>
+      <CloudShadows />
+    </Clouds>
+  )
 }
 ```
 
@@ -193,8 +216,8 @@ one point (a few noise reads, cheap per pixel) with the drawn clouds' coverage, 
 the point and the clouds. Call it from a material drawn with the scene's camera. Rays into the ground see none.
 
 The shadow costs one texture read per lit pixel, plus the map's pass each frame (1024 × 512 cloud lookups). Turning
-`shadows` off and on again is a uniform: it compiles nothing (clouds installed with it off register their shadow when it is first turned on). Without an atmosphere there are no shadows (nothing is sunlit).
-`<Atmosphere lightShafts>` lets the shadows fall on the haze too: shafts of light between the clouds at sunset, dimmer
+`<CloudShadows />` mounted and unmounted again (`shadows` on the plugin) is a uniform: it compiles nothing (clouds installed with it off register their shadow when it is first turned on). Without an atmosphere there are no shadows (nothing is sunlit).
+`<AtmosphereLightShafts />` inside `<Atmosphere>` lets the shadows fall on the haze too: shafts of light between the clouds at sunset, dimmer
 haze under an overcast, for twelve more shadow map reads per pixel (see the globe's `atmosphere-and-sun` skill).
 
 ### A grey sky under an overcast
@@ -283,16 +306,17 @@ the layer (`CLOUD_FADE_END_METERS` to `CLOUD_FADE_START_METERS`), above or below
 ### HIGH: A new `Clouds` every render
 
 ```tsx
-import { Earth } from '@earthkit/globe/react'
+import { useInstallPlugin } from '@earthkit/globe/react'
 import { Clouds } from '@earthkit/clouds'
 
 // Wrong: a new plugin (and shader) on every render
 export function Wrong() {
-  return <Earth plugins={[new Clouds()]} />
+  useInstallPlugin(new Clouds())
+  return null
 }
 ```
 
-Use `<Clouds>` from `@earthkit/clouds/react`, or create the plugin once (`useState(() => new Clouds())`).
+Use `<Clouds>` from `@earthkit/clouds/react`, or create the plugin once (`useInstance(() => new Clouds(), [])`).
 
 ### MEDIUM: Expecting lit clouds without the atmosphere
 
@@ -317,6 +341,6 @@ over the other, not mixed in one volume.
 - From a plane looking at the horizon, clouds stand up from the layer with greyer flanks; with `thicknessMeters={0}`
   they lie flat.
 - Under `<Atmosphere>` and partly cloudy skies, the ground shows darker patches near the clouds, offset away from the
-  sun; with `shadows={false}` it does not.
+  sun; without `<CloudShadows />` it does not.
 - With a `<CloudCoverageSource>`, `clouds.inspect().coverageMap` is `'loaded'` and the clouds follow the map.
 - At `quality: 'ultra'`, clouds near the camera are lumpy volumes, and the camera inside the layer sees them around it.

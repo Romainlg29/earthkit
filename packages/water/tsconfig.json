@@ -3,8 +3,18 @@
   "compilerOptions": {
     "paths": {
       "@earthkit/globe": ["../react-three-earth/src/index.ts"],
+      "@earthkit/globe/nodes": ["../react-three-earth/src/nodes.ts"],
+      "@earthkit/globe/rendering": ["../react-three-earth/src/rendering.ts"],
+      "@earthkit/globe/plugin": ["../react-three-earth/src/plugin.ts"],
+      "@earthkit/globe/atmosphere": ["../react-three-earth/src/atmosphere/index.ts"],
+      "@earthkit/globe/tiles": ["../react-three-earth/src/tiles/index.ts"],
+      "@earthkit/globe/vector": ["../react-three-earth/src/vector/index.ts"],
+      "@earthkit/globe/geodesy": ["../react-three-earth/src/geodesy.ts"],
       "@earthkit/globe/react": ["../react-three-earth/src/react/index.tsx"]
     }
   },
-  "include": ["src", "test"]
+  "include": [
+    "src",
+    "test"
+  ]
 }

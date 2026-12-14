@@ -1,0 +1,94 @@
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
+
+import { Earth as EarthImpl } from '../core/Earth.js'
+import type { CameraLimits } from '../core/cameraLimits.js'
+import type { MapViewChange } from '../core/EarthCamera.js'
+import type { ViewMode } from '../view/ViewMorph.js'
+import { EarthContext } from './context.js'
+import { disposeEarth } from './earthConnection.js'
+import { useWarnWhenInitialPropChanges } from './initialProps.js'
+import { useInstance } from './useInstance.js'
+
+/**
+ * The props of `<EarthProvider>`: the date, the view, the initial camera and its limits.
+ */
+export interface EarthProviderProps {
+  /** Drives the sun, moon and stars. Default: now, fixed at mount. */
+  date?: Date
+  /**
+   * `'3d'` shows the globe, `'2d'` a flat Web Mercator map of the same terrain and imagery. Changing it
+   * morphs between them over `viewTransitionSeconds`; the first value applies at once. Default: the first map
+   * style's root `projection` (`'mercator'` is `'2d'`), else '3d'.
+   */
+  view?: ViewMode
+  /** Length of the globe-to-map transition, in which the map unrolls off the globe. Default: 1.8. */
+  viewTransitionSeconds?: number
+  /**
+   * Where the camera starts, applied on the first frame (`earth.camera.jumpTo`). Read once at mount (a change warns in development; remount
+   * with a `key` to start from a new one); move the camera afterwards with `useEarthCamera()`. Default: the first map style's root `center`, `zoom`, `bearing`
+   * and `pitch` when it loads, if nothing moved the camera before; otherwise the camera stays where it is.
+   * @example <EarthProvider initialView={{ center: [2.35, 48.86], zoom: 11, pitchDegrees: -60 }} />
+   */
+  initialView?: MapViewChange
+  /**
+   * Bounds the camera stays within (`earth.camera.setLimits`): zoom, tilt from looking straight down, and the box the
+   * centre of the screen stays in. Compared by value, so an inline object is fine. Default: none.
+   * @example <EarthProvider cameraLimits={{ minimumZoom: 4, maximumZoom: 16, maximumTiltDegrees: 60 }} />
+   */
+  cameraLimits?: CameraLimits
+  children?: ReactNode
+}
+
+/**
+ * Owns the vanilla `Earth` and its stores. It sits outside `<Canvas>`, which carries it inside, so a panel next to the
+ * canvas and a component in it read the same instance (`useEarth`, `useEarthView`, `useEarthEvent`). It makes the
+ * instance at mount and disposes it at unmount; `<Earth>` inside the canvas connects it to the renderer and the frame
+ * loop. Plugins install through their own providers inside it (`DrawProvider`, or one made with `createPluginStore`). Each provider is its own map and serves one canvas: several can share a page, each with its own provider. Never touches `document` or `window` while rendering.
+ * @example
+ * ```tsx
+ * import { Canvas } from '@react-three/fiber'
+ * import { Earth, EarthProvider, useEarthView } from '@earthkit/globe/react'
+ *
+ * const ZoomReadout = () => <output>{useEarthView((view) => view.zoom.toFixed(1))}</output>
+ *
+ * export const Example = () => (
+ *   <EarthProvider initialView={{ center: [2.35, 48.86], zoom: 11 }}>
+ *     <ZoomReadout />
+ *     <Canvas>
+ *       <Earth />
+ *     </Canvas>
+ *   </EarthProvider>
+ * )
+ * ```
+ */
+export const EarthProvider = ({ date, view, viewTransitionSeconds, initialView, cameraLimits, children }: EarthProviderProps) => {
+  const earth = useInstance(() => new EarthImpl({ date, view, initialView, cameraLimits }), [], disposeEarth)
+
+  useWarnWhenInitialPropChanges('EarthProvider', 'initialView', initialView)
+
+  // By value: an inline object does not reset the limits on every render.
+  // The constructor applied the first value; the key holds every value the closure reads.
+  const cameraLimitsKey = JSON.stringify(cameraLimits ?? {})
+  const appliedCameraLimitsKey = useRef(cameraLimitsKey)
+
+  useLayoutEffect(() => {
+    if (appliedCameraLimitsKey.current === cameraLimitsKey) return
+
+    appliedCameraLimitsKey.current = cameraLimitsKey
+    earth.camera.setLimits(JSON.parse(cameraLimitsKey) as CameraLimits)
+  }, [earth, cameraLimitsKey])
+
+  useLayoutEffect(() => {
+    if (date !== undefined) earth.date = date
+  }, [earth, date])
+
+  useLayoutEffect(() => {
+    // Without `view`, the style's root `projection` (or the globe) stands.
+    if (view === undefined) return
+
+    earth.setView(view, { durationSeconds: viewTransitionSeconds })
+    earth.requestFrame()
+  }, [earth, view, viewTransitionSeconds])
+
+  return <EarthContext value={earth}>{children}</EarthContext>
+}

@@ -3,6 +3,9 @@ import { normalizeAttributions, parseAttribution, resolveCompact, type Attributi
 import { MapControl } from './Controls.js'
 import { resolveLocale, type ControlsLocale } from './locale.js'
 
+/**
+ * What an `AttributionControl` needs: the earth to read credits from, and optionally the container, compact mode and your own credits.
+ */
 export interface AttributionControlOptions {
   /** The earth whose `getAttributions()` the control reports and whose `attributionchange` event it follows. */
   earth: Earth
@@ -18,6 +21,9 @@ export interface AttributionControlOptions {
   locale?: Partial<ControlsLocale>
 }
 
+/**
+ * What to draw for the credits: parsed entries, whether to show them, and the compact toggle's labels.
+ */
 export interface AttributionControlState {
   /** The credits, de-duplicated, each parsed into text and safe `http(s)` links. Render them as text nodes and `<a>`s, never as HTML. */
   entries: readonly (readonly AttributionSegment[])[]
@@ -43,7 +49,14 @@ export interface AttributionControlState {
  * Credits are text from tile servers, styles and metadata: `entries` holds them parsed by `parseAttribution` into text
  * and `http(s)` links, so they never need `innerHTML`.
  *
+ * @example
  * ```ts
+ * import { AttributionControl, appendAttribution, type Earth } from '@earthkit/globe'
+ *
+ * declare const earth: Earth
+ * declare const container: HTMLElement
+ * declare const credits: HTMLElement
+ *
  * const attribution = new AttributionControl({ earth, container })
  * const draw = (state = attribution.getState()) => {
  *   credits.hidden = !state.visible
@@ -122,9 +135,11 @@ export class AttributionControl extends MapControl<AttributionControlState> {
     const previous = this.state?.entries
     // The same array while the credits do not change, so the state compares by identity
     const key = strings.join('\0')
-    const entries = previous !== undefined && this.entriesKey === key ? previous : strings.map(parseAttribution)
+    const entries = previous !== undefined && this.entriesKey === key ? previous : strings.map(text => parseAttribution(text))
+
     this.entriesKey = key
     const compact = resolveCompact(this.compactOption, this.containerWidthPixels)
+
     return {
       entries,
       visible: strings.length > 0,
@@ -139,25 +154,40 @@ export class AttributionControl extends MapControl<AttributionControlState> {
   protected entriesKey: string | null = null
 }
 
-function toList(customAttribution: string | readonly string[] | undefined): readonly string[] {
+const toList = (customAttribution: string | readonly string[] | undefined): readonly string[] => {
   return typeof customAttribution === 'string' ? [customAttribution] : [...(customAttribution ?? [])]
 }
 
 /**
  * Replaces the children of `element` with the credits: text nodes, `<a target="_blank" rel="noopener noreferrer">`
  * links, and `separator` between entries. Never uses `innerHTML`.
+ *
+ * @example
+ * ```ts
+ * import { appendAttribution, AttributionControl, type Earth } from '@earthkit/globe'
+ *
+ * declare const earth: Earth
+ * declare const credits: HTMLElement
+ *
+ * const attribution = new AttributionControl({ earth })
+ * appendAttribution(credits, attribution.getState().entries, ' · ')
+ * ```
  */
-export function appendAttribution(element: HTMLElement, entries: AttributionControlState['entries'], separator = ' | '): void {
+export const appendAttribution = (element: HTMLElement, entries: AttributionControlState['entries'], separator = ' | '): void => {
   const document = element.ownerDocument
+
   element.replaceChildren()
   entries.forEach((entry, index) => {
     if (index > 0) element.append(separator)
+
     for (const segment of entry) {
       if (segment.href === undefined) {
         element.append(segment.text)
         continue
       }
+
       const link = document.createElement('a')
+
       link.href = segment.href
       link.target = '_blank'
       link.rel = 'noopener noreferrer'
