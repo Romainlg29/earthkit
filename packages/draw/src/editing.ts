@@ -2,7 +2,6 @@ import type { Position } from 'geojson'
 
 import {
   distanceMeters,
-  distanceToSegment,
   everyPositionHasAltitude,
   hasAltitude,
   lowestAltitude,
@@ -481,6 +480,8 @@ export const groundBoxWithinReach = (box: GroundBox, ground: LongitudeLatitude, 
  *   project: position => ({ x: position[0]! * 1000, y: position[1]! * 1000 }),
  * })
  * ```
+ *
+ * @hot
  */
 export const hitFeature = (feature: DrawFeature, input: HitTestInput): number | null => {
   const geometry = feature.geometry
@@ -495,11 +496,13 @@ export const hitFeature = (feature: DrawFeature, input: HitTestInput): number | 
 
   // Lines, and outlines tapped from just outside, where they are drawn.
   nearest[0] = Infinity
+  /** @hot */
   closestOnOutlines(placed, input)
 
   return nearest[0]! <= input.tolerancePixels ? nearest[0]! : null
 }
 
+/** @hot */
 const hitPoint = (position: Position, input: HitTestInput): number | null => {
   const screen = input.project(position)
 
@@ -511,6 +514,7 @@ const hitPoint = (position: Position, input: HitTestInput): number | null => {
   return distance <= input.tolerancePixels ? distance : null
 }
 
+/** @hot */
 const insideFill = (placed: DrawGeometry, lowest: number | null, input: HitTestInput): boolean => {
   if (placed.type === 'Polygon') return insideRings(placed.coordinates, lowest, input)
 
@@ -532,36 +536,66 @@ const atLowestAltitude = (geometry: DrawGeometry, lowest: number): DrawGeometry 
   return mapGeometryPositions(geometry, position => (hasAltitude(position) ? position : [position[0]!, position[1]!, lowest]))
 }
 
-/** A face in the air (a mesh's, a polygon's at an altitude): where it is drawn; otherwise the polygon on the ground. */
+/**
+ * A face in the air (a mesh's, a polygon's at an altitude): where it is drawn; otherwise the polygon on the ground.
+ *
+ * @hot
+ */
 const insideRings = (rings: readonly Position[][], lowest: number | null, input: HitTestInput): boolean => {
   return lowest !== null ? insideFace(rings, input) : pointInPolygon(input.ground, rings)
 }
 
 /** The closest screen distance found so far, in a typed array: a number returned from a function or kept in an object's field can be boxed on the heap. */
 const nearest = new Float64Array(1)
-const segmentStart = { x: 0, y: 0 }
+/** The segment being measured, from x, y to x, y in pixels: a typed array, whose numbers are never boxed. */
+const segment = new Float64Array(4)
 
-/** Lowers `nearest[0]` to the screen distance from the tap to the line as drawn, if smaller. */
+/**
+ * Lowers `nearest[0]` to the distance from `point` to `segment`, if smaller. Written, not returned: a number returned
+ * from a call the compiler does not inline is boxed on the heap, and this runs per segment on every pointer move.
+ *
+ * @hot
+ */
+const lowerNearestToSegment = (point: { x: number; y: number }): void => {
+  const fromX = segment[0]!
+  const fromY = segment[1]!
+  const segmentX = segment[2]! - fromX
+  const segmentY = segment[3]! - fromY
+  const lengthSquared = segmentX * segmentX + segmentY * segmentY
+  const along = lengthSquared === 0 ? 0 : Math.min(1, Math.max(0, ((point.x - fromX) * segmentX + (point.y - fromY) * segmentY) / lengthSquared))
+  const offsetX = point.x - fromX - along * segmentX
+  const offsetY = point.y - fromY - along * segmentY
+  const distance = Math.sqrt(offsetX * offsetX + offsetY * offsetY)
+
+  if (distance < nearest[0]!) nearest[0] = distance
+}
+
+/**
+ * Lowers `nearest[0]` to the screen distance from the tap to the line as drawn, if smaller.
+ *
+ * @hot
+ */
 const closestOnLine = (line: readonly Position[], input: HitTestInput): void => {
-  let previous = input.project(line[0]!)
-  let previousX = previous === null ? 0 : previous.x
-  let previousY = previous === null ? 0 : previous.y
+  const first = input.project(line[0]!)
+  let previousVisible = first !== null
+
+  if (first !== null) {
+    segment[2] = first.x
+    segment[3] = first.y
+  }
 
   for (let index = 1; index < line.length; index++) {
     // `project` may return one object for every call: read it before the next.
     const current = input.project(line[index]!)
 
-    if (previous !== null && current !== null) {
-      segmentStart.x = previousX
-      segmentStart.y = previousY
-
-      const distance = distanceToSegment(input.screen, segmentStart, current)
-
-      if (distance < nearest[0]!) nearest[0] = distance
+    segment[0] = segment[2]!
+    segment[1] = segment[3]!
+    if (current !== null) {
+      segment[2] = current.x
+      segment[3] = current.y
+      if (previousVisible) lowerNearestToSegment(input.screen)
     }
 
-    previous = current
-    previousX = current === null ? 0 : current.x
-    previousY = current === null ? 0 : current.y
+    previousVisible = current !== null
   }
 }

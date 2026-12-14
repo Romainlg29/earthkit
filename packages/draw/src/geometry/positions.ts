@@ -226,25 +226,25 @@ export const hasAltitude = (position: Position): boolean => {
  * @internal
  */
 export const lowestAltitude = (geometry: DrawGeometry): number | null => {
-  let lowest = Infinity
-
+  lowestFound[0] = Infinity
   // Loops over the rings, not `storedPositions(geometry)`: that flattens into a new array, and hit tests run on every pointer move.
-  if (geometry.type === 'Point') lowest = hasAltitude(geometry.coordinates) ? geometry.coordinates[2]! : Infinity
-  else if (geometry.type === 'LineString') lowest = lowestOnLine(geometry.coordinates, lowest)
-  else if (geometry.type === 'Polygon') for (const ring of geometry.coordinates) lowest = lowestOnLine(ring, lowest)
-  else for (const polygon of geometry.coordinates) for (const ring of polygon) lowest = lowestOnLine(ring, lowest)
+  if (geometry.type === 'Point') lowerToPosition(geometry.coordinates)
+  else if (geometry.type === 'LineString') lowerToLine(geometry.coordinates)
+  else if (geometry.type === 'Polygon') for (const ring of geometry.coordinates) lowerToLine(ring)
+  else for (const polygon of geometry.coordinates) for (const ring of polygon) lowerToLine(ring)
 
-  return Number.isFinite(lowest) ? lowest : null
+  return Number.isFinite(lowestFound[0]!) ? lowestFound[0]! : null
 }
 
-const lowestOnLine = (line: readonly Position[], lowest: number): number => {
-  for (let index = 0; index < line.length; index++) {
-    const position = line[index]!
+/** The lowest altitude found so far, in a typed array: a number passed to or returned from a call can be boxed on the heap. */
+const lowestFound = new Float64Array(1)
 
-    if (hasAltitude(position) && position[2]! < lowest) lowest = position[2]!
-  }
+const lowerToPosition = (position: Position): void => {
+  if (hasAltitude(position) && position[2]! < lowestFound[0]!) lowestFound[0] = position[2]!
+}
 
-  return lowest
+const lowerToLine = (line: readonly Position[]): void => {
+  for (let index = 0; index < line.length; index++) lowerToPosition(line[index]!)
 }
 
 /**

@@ -96,7 +96,11 @@ export class ShapeBatch {
     this.vertexCount = 0
   }
 
-  /** Sets the colour (linear red, green, blue) and opacity of the shapes added next. */
+  /**
+   * Sets the colour (linear red, green, blue) and opacity of the shapes added next.
+   *
+   * @hot
+   */
   pen(color: readonly [number, number, number], alpha: number): void {
     this.red = color[0]
     this.green = color[1]
@@ -104,6 +108,7 @@ export class ShapeBatch {
     this.alpha = alpha
   }
 
+  /** @hot */
   protected vertex(position: ShapePoint, offsetX: number, offsetY: number, radius: number): void {
     if ((this.vertexCount + 1) * STRIDE > this.data.length) {
       const grown = new Float32Array(this.data.length * 2)
@@ -129,6 +134,8 @@ export class ShapeBatch {
 
   /**
    * Moves the batch's scratch point to `x`, `y` and returns it: valid until the next call.
+   *
+   * @hot
    */
   protected at(x: number, y: number): ShapePoint {
     this.scratch.x = x
@@ -139,6 +146,8 @@ export class ShapeBatch {
 
   /**
    * A filled triangle in the current pen.
+   *
+   * @hot
    */
   triangle(first: ShapePoint, second: ShapePoint, third: ShapePoint): void {
     this.vertex(first, 0, 0, SOLID_RADIUS)
@@ -148,11 +157,14 @@ export class ShapeBatch {
 
   /**
    * A circle of `radius` pixels in the current pen.
+   *
+   * @hot
    */
   circle(center: ShapePoint, radius: number): void {
     if (radius <= 0 || this.alpha <= 0) return
 
-    const { x, y } = center
+    const x = center.x
+    const y = center.y
     const margin = radius + 1 // a pixel of margin for the fade
 
     this.vertex(this.at(x - margin, y - margin), -margin, -margin, radius)
@@ -165,10 +177,14 @@ export class ShapeBatch {
 
   /**
    * A segment `width` pixels wide, with flat ends (joins are circles: see `polyline`), in the current pen.
+   *
+   * @hot
    */
   segment(from: ShapePoint, to: ShapePoint, width: number): void {
-    const { x: ax, y: ay } = from
-    const { x: bx, y: by } = to
+    const ax = from.x
+    const ay = from.y
+    const bx = to.x
+    const by = to.y
     const dx = bx - ax
     const dy = by - ay
     const length = Math.hypot(dx, dy)
@@ -189,10 +205,13 @@ export class ShapeBatch {
   }
 
   /**
-   * A line through `points` (flat x, y pairs), with round joins and caps, in the current pen.
+   * A line through `points` (flat x, y pairs), with round joins and caps, in the current pen. `pointCount`: how many
+   * pairs to draw from the start, by default all of them (a reused buffer passes how much it holds).
+   *
+   * @hot
    */
-  polyline(points: ArrayLike<number>, width: number): void {
-    const count = points.length / 2
+  polyline(points: ArrayLike<number>, width: number, pointCount = points.length / 2): void {
+    const count = pointCount
 
     for (let index = 0; index + 1 < count; index++) {
       this.segmentFrom.x = points[index * 2]!

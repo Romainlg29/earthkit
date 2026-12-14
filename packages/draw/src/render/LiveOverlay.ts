@@ -79,6 +79,11 @@ const cornerPoints: ShapePoint[] = [
 ]
 const viewPoint = new Vector3()
 const cameraPosition = new Vector3()
+/** The geographic position `project` and `depth` hand to the camera, and the screen points the drawing projects into. */
+const geographic: [number, number, number] = [0, 0, 0]
+const firstPoint: ShapePoint = { x: 0, y: 0 }
+const secondPoint: ShapePoint = { x: 0, y: 0 }
+const thirdPoint: ShapePoint = { x: 0, y: 0 }
 
 /**
  * Terrain heights of positions, for drawing over the map where the ground is: raycasts are cached by position and
@@ -202,6 +207,10 @@ export class LiveOverlay {
   protected heightPixels = 0
   protected onGlobe = true
   protected readonly span: LineSpan = { from: [0, 0], to: [0, 0], fromHeight: 0, toHeight: 0, pieces: 1 }
+  /** The pen of the line being drawn, and the screen points (x, y pairs) of its visible run. */
+  protected readonly linePen: LinePen = { widthPixels: 0, color: [1, 1, 1], alpha: 1 }
+  protected run = new Float64Array(256)
+  protected runLength = 0
 
   constructor(protected readonly earth: Earth) {
     this.heights = new HeightSampler(earth)
@@ -211,6 +220,8 @@ export class LiveOverlay {
 
   /**
    * Redraws `content` for the camera. Returns true when heights are still being sampled (draw again next frame).
+   *
+   * @hot
    */
   draw(camera: Camera, content: OverlayContent): boolean {
     const batch = this.batch
@@ -228,7 +239,10 @@ export class LiveOverlay {
     for (const line of content.lines) {
       const color = linearColor(line.color)
 
-      this.drawLine(line.positions, { widthPixels: line.widthPixels, color, alpha: line.opacity }, line.heightsMeters)
+      this.linePen.widthPixels = line.widthPixels
+      this.linePen.color = color
+      this.linePen.alpha = line.opacity
+      this.drawLine(line.positions, this.linePen, line.heightsMeters)
       if (line.arrowheadPixels !== undefined && line.arrowheadPixels > 0) this.drawArrowhead(line, color)
     }
 
@@ -261,13 +275,20 @@ export class LiveOverlay {
     return true
   }
 
-  /** Screen pixels of a position (written to `target`), or null behind the camera or the horizon. */
+  /**
+   * Screen pixels of a position (written to `target`), or null behind the camera or the horizon.
+   *
+   * @hot
+   */
   project(longitude: number, latitude: number, heightMeters: number, target: { x: number; y: number }): { x: number; y: number } | null {
     const camera = this.camera
 
     if (camera === null) return null
 
-    this.earth.camera.toScenePosition([longitude, latitude, heightMeters], scenePoint)
+    geographic[0] = longitude
+    geographic[1] = latitude
+    geographic[2] = heightMeters
+    this.earth.camera.toScenePosition(geographic, scenePoint)
     if (this.onGlobe && isOccludedByEllipsoid(cameraPosition, scenePoint)) return null
 
     viewPoint.copy(scenePoint).applyMatrix4(camera.matrixWorldInverse)
@@ -280,24 +301,33 @@ export class LiveOverlay {
     return target
   }
 
-  /** How far in front of the camera a position is (its view-space depth, in scene units), or null without a camera. */
+  /**
+   * How far in front of the camera a position is (its view-space depth, in scene units), or null without a camera.
+   *
+   * @hot
+   */
   depth(longitude: number, latitude: number, heightMeters: number): number | null {
     const camera = this.camera
 
     if (camera === null) return null
 
-    this.earth.camera.toScenePosition([longitude, latitude, heightMeters], scenePoint)
+    geographic[0] = longitude
+    geographic[1] = latitude
+    geographic[2] = heightMeters
+    this.earth.camera.toScenePosition(geographic, scenePoint)
     viewPoint.copy(scenePoint).applyMatrix4(camera.matrixWorldInverse)
 
     return -viewPoint.z
   }
 
+  /** @hot */
   protected drawFeature(feature: DrawFeature, style: DrawStyle): void {
     const geometry = feature.geometry
 
     if (geometry.type === 'Point') {
-      const [longitude, latitude] = geometry.coordinates as [number, number]
-      const point = this.project(longitude, latitude, this.heights.heightAt(longitude, latitude), { x: 0, y: 0 })
+      const longitude = geometry.coordinates[0]!
+      const latitude = geometry.coordinates[1]!
+      const point = this.project(longitude, latitude, this.heights.heightAt(longitude, latitude), firstPoint)
 
       if (point === null) return
 
@@ -315,8 +345,11 @@ export class LiveOverlay {
 
     if (style.lineOpacity <= 0 || style.lineWidthPixels <= 0) return
 
-    const pen: LinePen = { widthPixels: style.lineWidthPixels, color: linearColor(style.lineColor), alpha: style.lineOpacity }
+    const pen = this.linePen
 
+    pen.widthPixels = style.lineWidthPixels
+    pen.color = linearColor(style.lineColor)
+    pen.alpha = style.lineOpacity
     for (const line of lines) this.drawLine(line, pen)
   }
 
@@ -346,12 +379,15 @@ export class LiveOverlay {
     }
   }
 
-  /** A line through positions, cut into pieces that follow the globe; pieces behind the camera or horizon are skipped. */
+  /**
+   * A line through positions, cut into pieces that follow the globe; pieces behind the camera or horizon are skipped.
+   *
+   * @hot
+   */
   protected drawLine(positions: readonly LongitudeLatitude[], pen: LinePen, heightsMeters?: readonly number[]): void {
     if (positions.length < 2 || pen.widthPixels <= 0 || pen.alpha <= 0) return
 
-    const run: number[] = []
-    const point = { x: 0, y: 0 }
+    const point = firstPoint
     const span = this.span
     let previousHeight = heightsMeters?.[0] ?? this.heights.heightAt(positions[0]![0], positions[0]![1])
 
@@ -359,34 +395,54 @@ export class LiveOverlay {
       const from = positions[index]!
 
       span.from = from
-      span.to = [unwrapLongitudeNear(positions[index + 1]![0], from[0]), positions[index + 1]![1]]
+      span.to[0] = unwrapLongitudeNear(positions[index + 1]![0], from[0])
+      span.to[1] = positions[index + 1]![1]
       span.fromHeight = previousHeight
       span.toHeight = heightsMeters?.[index + 1] ?? this.heights.heightAt(span.to[0], span.to[1], span.fromHeight)
       previousHeight = span.toHeight
       span.pieces = this.onGlobe ? Math.min(MAXIMUM_SUBDIVISIONS, Math.max(1, Math.ceil(distanceMeters(from, span.to) / SUBDIVISION_METERS))) : 1
 
       for (let piece = index === 0 ? 0 : 1; piece <= span.pieces; piece++) {
-        if (this.projectPiece(span, piece / span.pieces, point)) {
-          run.push(point.x, point.y)
-        } else {
-          this.flushRun(run, pen)
-        }
+        if (this.projectPiece(span, piece / span.pieces, point)) this.addToRun(point)
+        else this.flushRun(pen)
       }
     }
 
-    this.flushRun(run, pen)
+    this.flushRun(pen)
   }
 
-  protected flushRun(run: number[], pen: LinePen): void {
-    if (run.length >= 4) {
+  /** @hot */
+  protected flushRun(pen: LinePen): void {
+    if (this.runLength >= 4) {
       this.batch.pen(pen.color, pen.alpha)
-      this.batch.polyline(run, pen.widthPixels)
+      this.batch.polyline(this.run, pen.widthPixels, this.runLength / 2)
     }
 
-    run.length = 0
+    this.runLength = 0
   }
 
-  /** Projects the point a `fraction` of the way along `span` into `target`; false when it is hidden. */
+  /**
+   * Adds a screen point to the visible run of the line being drawn.
+   *
+   * @hot
+   */
+  protected addToRun(point: ShapePoint): void {
+    if (this.runLength + 2 > this.run.length) {
+      const grown = new Float64Array(this.run.length * 2)
+
+      grown.set(this.run)
+      this.run = grown
+    }
+
+    this.run[this.runLength++] = point.x
+    this.run[this.runLength++] = point.y
+  }
+
+  /**
+   * Projects the point a `fraction` of the way along `span` into `target`; false when it is hidden.
+   *
+   * @hot
+   */
   protected projectPiece(span: LineSpan, fraction: number, target: { x: number; y: number }): boolean {
     const { from, to, pieces } = span
     // Straight on the map (Web Mercator), as the draped line is drawn.
@@ -396,7 +452,11 @@ export class LiveOverlay {
     return this.project(longitude, latitude, span.fromHeight + (span.toHeight - span.fromHeight) * fraction, target) !== null
   }
 
-  /** A triangle at the line's last position, pointing along its last piece on the screen. */
+  /**
+   * A triangle at the line's last position, pointing along its last piece on the screen.
+   *
+   * @hot
+   */
   protected drawArrowhead(line: OverlayLine, color: readonly [number, number, number]): void {
     const count = line.positions.length
 
@@ -404,14 +464,18 @@ export class LiveOverlay {
 
     const tipPosition = line.positions[count - 1]!
     const backPosition = line.positions[count - 2]!
-    const tip = this.project(tipPosition[0], tipPosition[1], line.heightsMeters?.[count - 1] ?? this.heights.heightAt(tipPosition[0], tipPosition[1]), {
-      x: 0,
-      y: 0,
-    })
-    const back = this.project(backPosition[0], backPosition[1], line.heightsMeters?.[count - 2] ?? this.heights.heightAt(backPosition[0], backPosition[1]), {
-      x: 0,
-      y: 0,
-    })
+    const tip = this.project(
+      tipPosition[0],
+      tipPosition[1],
+      line.heightsMeters?.[count - 1] ?? this.heights.heightAt(tipPosition[0], tipPosition[1]),
+      firstPoint,
+    )
+    const back = this.project(
+      backPosition[0],
+      backPosition[1],
+      line.heightsMeters?.[count - 2] ?? this.heights.heightAt(backPosition[0], backPosition[1]),
+      secondPoint,
+    )
 
     if (tip === null || back === null) return
 
@@ -434,15 +498,19 @@ export class LiveOverlay {
     this.batch.triangle(tip, cornerPoints[0]!, cornerPoints[1]!)
   }
 
-  /** A convex polygon, filled as a fan on the screen; left out when a corner is hidden. */
+  /**
+   * A convex polygon, filled as a fan on the screen; left out when a corner is hidden.
+   *
+   * @hot
+   */
   protected drawPolygon(polygon: OverlayPolygon): void {
     const { positions, heightsMeters } = polygon
 
     if (positions.length < 3 || polygon.opacity <= 0) return
 
-    const first = this.project(positions[0]![0], positions[0]![1], heightsMeters[0]!, { x: 0, y: 0 })
-    const previous = { x: 0, y: 0 }
-    const current = { x: 0, y: 0 }
+    const first = this.project(positions[0]![0], positions[0]![1], heightsMeters[0]!, firstPoint)
+    const previous = secondPoint
+    const current = thirdPoint
 
     if (first === null || this.project(positions[1]![0], positions[1]![1], heightsMeters[1]!, previous) === null) return
 
@@ -457,9 +525,11 @@ export class LiveOverlay {
     }
   }
 
+  /** @hot */
   protected drawHandle(handle: OverlayHandle): void {
-    const [longitude, latitude] = handle.position
-    const point = this.project(longitude, latitude, handle.heightMeters ?? this.heights.heightAt(longitude, latitude), { x: 0, y: 0 })
+    const longitude = handle.position[0]
+    const latitude = handle.position[1]
+    const point = this.project(longitude, latitude, handle.heightMeters ?? this.heights.heightAt(longitude, latitude), firstPoint)
 
     if (point === null) return
 
@@ -507,7 +577,11 @@ export class LiveOverlay {
     this.batch.circle(point, radius)
   }
 
-  /** A filled square `half` pixels from its middle to each side. */
+  /**
+   * A filled square `half` pixels from its middle to each side.
+   *
+   * @hot
+   */
   protected square({ x, y }: { x: number; y: number }, half: number, color: readonly [number, number, number], alpha: number): void {
     cornerPoints[0]!.x = x - half
     cornerPoints[0]!.y = y - half
@@ -530,9 +604,15 @@ export class LiveOverlay {
 
 const DEGREES = Math.PI / 180
 
-/** The latitude a fraction of the way between two, straight in Web Mercator. */
+/** A latitude's Web Mercator y, clamped to the map's square. */
+const mercatorY = (latitude: number): number => Math.log(Math.tan(Math.PI / 4 + (Math.max(-85.06, Math.min(85.06, latitude)) * DEGREES) / 2))
+
+/**
+ * The latitude a fraction of the way between two, straight in Web Mercator.
+ *
+ * @hot
+ */
 const mercatorLatitudeLerp = (from: number, to: number, fraction: number): number => {
-  const mercatorY = (latitude: number) => Math.log(Math.tan(Math.PI / 4 + (Math.max(-85.06, Math.min(85.06, latitude)) * DEGREES) / 2))
   const value = mercatorY(from) + (mercatorY(to) - mercatorY(from)) * fraction
 
   return (2 * Math.atan(Math.exp(value)) - Math.PI / 2) / DEGREES
