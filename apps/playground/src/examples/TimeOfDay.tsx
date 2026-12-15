@@ -23,6 +23,25 @@ export const dateAtLocalSolarHours = (hours: number, longitudeDegrees: number, d
   return new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), 0, utcMinutes))
 }
 
+/** The sun's elevation the examples open at on live data: low, warm afternoon light that shades the relief. */
+const OPENING_SUN_ELEVATION_DEGREES = 15
+
+/**
+ * The afternoon local solar time, hours, when the sun stands at `OPENING_SUN_ELEVATION_DEGREES` at a latitude on a
+ * day (Cooper's declination, good to a degree), or noon when it never climbs that high.
+ */
+export const afternoonSolarHours = (latitudeDegrees: number, day: Date = new Date()): number => {
+  const dayOfYear = (Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate()) - Date.UTC(day.getUTCFullYear(), 0, 0)) / 86_400_000
+  const declination = ((23.44 * Math.PI) / 180) * Math.sin((2 * Math.PI * (284 + dayOfYear)) / 365)
+  const latitude = (latitudeDegrees * Math.PI) / 180
+  const elevation = (OPENING_SUN_ELEVATION_DEGREES * Math.PI) / 180
+  const hourAngleCosine = (Math.sin(elevation) - Math.sin(latitude) * Math.sin(declination)) / (Math.cos(latitude) * Math.cos(declination))
+
+  if (!(hourAngleCosine < 1)) return 12
+
+  return 12 + (Math.acos(Math.max(-1, hourAngleCosine)) * 12) / Math.PI
+}
+
 /** `HH:MM` (or `H:MM`) as hours, or null when it is not a time of day. */
 export const parseTimeOfDay = (text: string | null): number | null => {
   const match = text?.match(/^(\d{1,2}):(\d{2})$/)
