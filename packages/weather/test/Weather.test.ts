@@ -55,6 +55,13 @@ describe('resolveWeatherState', () => {
     expect(() => resolveWeatherState({ preset: 'drizzle' as WeatherPreset })).toThrow(/use one of clear, fair/)
     expect(() => resolveWeatherState({ aerosol: 'smoke' as never })).toThrow(/unknown aerosol 'smoke'/)
     expect(() => resolveWeatherState({ cloudThicknessMeters: 20_000 })).toThrow(/cloudThicknessMeters/)
+    expect(() => resolveWeatherState({ cloudType: 'nimbus' as never })).toThrow(/cloudType must be 'varied' or one of cirrus/)
+    const highLayer = { cloudType: 'cirrus', cloudCover: 0.3, altitudeMeters: 9000, thicknessMeters: 0 } as const
+
+    expect(() => resolveWeatherState({ cloudLayersAbove: [{ ...highLayer, altitudeMeters: 30_000 }] })).toThrow(/cloudLayersAbove\[0\]\.altitudeMeters/)
+    expect(() => resolveWeatherState({ cloudLayersAbove: [highLayer, { ...highLayer, cloudType: 'fog' as never }] })).toThrow(
+      /cloudLayersAbove\[1\]\.cloudType/,
+    )
   })
 
   it('keeps every preset within the plugins’ ranges', () => {
@@ -62,6 +69,9 @@ describe('resolveWeatherState', () => {
       const state = resolveWeatherState({ preset })
 
       expect(() => new Clouds(cloudSettingsForWeather(state))).not.toThrow()
+
+      for (let layer = 1; layer <= state.cloudLayersAbove.length; layer++) expect(() => new Clouds(cloudSettingsForWeather(state, layer))).not.toThrow()
+
       expect(() => new Water({ ...waterSettingsForWeather(state, { cloudShadows: false }) })).not.toThrow()
       expect(AEROSOL_TYPES[state.aerosol]).toBeDefined()
     }
@@ -89,7 +99,18 @@ describe('cloudSettingsForWeather', () => {
       altitudeMeters: 1200,
       thicknessMeters: WEATHER_PRESETS.overcast.cloudThicknessMeters,
       densityScale: state.cloudDensityScale,
+      cloudType: 'stratocumulus',
     })
+  })
+
+  it('gives a layer above its own type, cover and heights, a faster wind, and no cover for a layer the weather lacks', () => {
+    const state = resolveWeatherState({ preset: 'fair', windSpeedMetersPerSecond: 10, windDirectionDegrees: 270 })
+    const cirrus = cloudSettingsForWeather(state, 1)
+
+    expect(cirrus).toMatchObject({ cloudType: 'cirrus', coverage: 0.25, altitudeMeters: 9000, thicknessMeters: 0 })
+    expect(cirrus.windMetersPerSecond).toBeCloseTo(10 * CLOUD_WIND_FACTOR * (9000 / 1500) ** (1 / 7), 2)
+    expect(cloudSettingsForWeather(state, 2)).toMatchObject({ coverage: 0, altitudeMeters: 9000 })
+    expect(() => cloudSettingsForWeather(state, 1.5)).toThrow(/a cloud layer is 0/)
   })
 })
 
@@ -142,6 +163,20 @@ describe('Weather', () => {
     weather.setSettings({ preset: 'clear' })
     expect(clouds.state.coverage).toBe(0.9) // keeps the last weather it was given
     expect(water.state.windSpeedMetersPerSecond).toBe(WEATHER_PRESETS.clear.windSpeedMetersPerSecond)
+  })
+
+  it('drives a layer above with its own settings, following the preset', () => {
+    const weather = new Weather({ preset: 'fair' })
+    const cirrus = new Clouds({ seed: 5 })
+
+    weather.driveClouds(cirrus, { layer: 1 })
+    expect(cirrus.state).toMatchObject({ seed: 5, cloudType: 'cirrus', altitudeMeters: 9000 })
+
+    weather.setSettings({ preset: 'overcast' })
+    expect(cirrus.state).toMatchObject({ cloudType: 'stratus', altitudeMeters: 4500 })
+
+    weather.setSettings({ preset: 'storm' })
+    expect(cirrus.state).toMatchObject({ coverage: 0, altitudeMeters: 9000 }) // stays above the low clouds
   })
 
   it('changes nothing on a value out of range', () => {

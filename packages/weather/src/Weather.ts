@@ -1,6 +1,9 @@
 import { AtmosphereParameters, HAZE_PARAMETERS, type AerosolType, type AtmosphereParametersOverrides, type HeightFogOptions } from '@earthkit/globe/atmosphere'
 
+import type { CloudType } from '@earthkit/clouds'
+
 import { precipitationRate, PRECIPITATIONS, validateWeatherState } from './weatherValidation.js'
+import { WEATHER_PRESETS } from './weatherPresets.js'
 import type { LensDropletsSettings } from './lensDroplets.js'
 import type { LightningSettings } from './lightning.js'
 import { precipitationDensity, type PrecipitationKind, type PrecipitationSettings } from './precipitation.js'
@@ -12,6 +15,25 @@ export type WeatherPreset = 'clear' | 'fair' | 'hazy' | 'overcast' | 'storm' | '
 export type WeatherPrecipitation = 'none' | PrecipitationKind
 
 export { PRECIPITATION_DEFAULT_MILLIMETERS_PER_HOUR } from './weatherValidation.js'
+
+/**
+ * A cloud layer over the weather's low clouds: altocumulus or altostratus in the middle of the sky, cirrus high up.
+ *
+ * @example
+ * import type { WeatherCloudLayer } from '@earthkit/weather'
+ *
+ * const cirrus: WeatherCloudLayer = { cloudType: 'cirrus', cloudCover: 0.3, altitudeMeters: 9000, thicknessMeters: 0 }
+ */
+export interface WeatherCloudLayer {
+  /** The kind of cloud (`CLOUD_TYPES` of `@earthkit/clouds`): `'stratocumulus'` for altocumulus puffs, `'stratus'` for an altostratus sheet, `'cirrus'`. */
+  readonly cloudType: CloudType
+  /** The share of the sky the layer covers, 0 to 1. */
+  readonly cloudCover: number
+  /** Its base above the ellipsoid, metres, 100 to 20 000. */
+  readonly altitudeMeters: number
+  /** How far its densest clouds rise above its base, metres, 0 (a flat sheet) to 10 000. */
+  readonly thicknessMeters: number
+}
 
 /** What the weather takes: a preset and any setting to override it; every setting left out takes the preset's value. */
 export interface WeatherSettings {
@@ -45,6 +67,13 @@ export interface WeatherSettings {
   cloudAltitudeMeters?: number
   /** How far the densest clouds rise above their base, metres, 0 to 10 000: thousands for a thunderstorm. Default: the preset's. */
   cloudThicknessMeters?: number
+  /**
+   * The kind of the low clouds (`CLOUD_TYPES` of `@earthkit/clouds`, or `'varied'`): cumulus on a fair day, a stratocumulus
+   * deck when overcast, stratus under rain or snow. Default: the preset's.
+   */
+  cloudType?: CloudType | 'varied'
+  /** The layers over the low clouds, lowest first (`WeatherCloudLayer`), each drawn by its own `Clouds`. Default: the preset's. */
+  cloudLayersAbove?: readonly WeatherCloudLayer[]
   /** Scales the clouds' optical depth: thicker, greyer clouds over 1. Default: `cloudDensityScaleForCover(cloudCover)`. */
   cloudDensityScale?: number
   /** What falls: `'none'`, `'rain'` or `'snow'`, drawn by the `Precipitation` effect (`@earthkit/weather/effects`). Default: the preset's. */
@@ -77,6 +106,8 @@ export interface WeatherState {
   readonly aerosol: AerosolType
   readonly cloudAltitudeMeters: number
   readonly cloudThicknessMeters: number
+  readonly cloudType: CloudType | 'varied'
+  readonly cloudLayersAbove: readonly WeatherCloudLayer[]
   readonly cloudDensityScale: number
   readonly precipitation: WeatherPrecipitation
   /** 0 when nothing falls. */
@@ -90,131 +121,10 @@ export interface WeatherState {
 /** What a preset sets. */
 export type WeatherPresetValues = Omit<WeatherState, 'preset' | 'cloudDensityScale'>
 
-/** No ground fog: the fields a preset without fog sets. */
-const NO_FOG = { fogVisibilityMeters: Infinity, fogAltitudeMeters: 0, fogScaleHeightMeters: 100 } as const
+export { WEATHER_PRESETS } from './weatherPresets.js'
 
-/**
- * The presets. The cloud heights follow the cloud types each weather brings (WMO cloud atlas): small fair-weather cumulus
- * about 1.5 km up, a stratocumulus deck about 1 km up, cumulonimbus from under 1 km up to the tropopause (shortened here
- * to 6 km). The haze's visibilities are typical days. Rain and snow follow the usual rates (moderate rain 2.5 to 7.6 mm/h).
- * The fog in `foggy` sits at the ellipsoid: set `fogAltitudeMeters` to the ground where it should lie.
- */
-export const WEATHER_PRESETS: Readonly<Record<WeatherPreset, Readonly<WeatherPresetValues>>> = {
-  /** Clean air after a front: a few small clouds, a light breeze, the horizon sharp at 80 km. */
-  clear: {
-    cloudCover: 0.05,
-    windSpeedMetersPerSecond: 3,
-    windDirectionDegrees: 270,
-    visibilityMeters: 80_000,
-    aerosol: 'continentalClean',
-    cloudAltitudeMeters: 2000,
-    cloudThicknessMeters: 800,
-    precipitation: 'none',
-    precipitationMillimetersPerHour: 0,
-    lightningFlashesPerMinute: 0,
-    ...NO_FOG,
-  },
-  /** A fine day: scattered cumulus, a gentle breeze, 40 km visibility. The default. */
-  fair: {
-    cloudCover: 0.35,
-    windSpeedMetersPerSecond: 5,
-    windDirectionDegrees: 270,
-    visibilityMeters: 40_000,
-    aerosol: 'continentalAverage',
-    cloudAltitudeMeters: 1500,
-    cloudThicknessMeters: 1500,
-    precipitation: 'none',
-    precipitationMillimetersPerHour: 0,
-    lightningFlashesPerMinute: 0,
-    ...NO_FOG,
-  },
-  /** A still summer day under high pressure: little cloud, little wind, the distance lost in haze at 10 km. */
-  hazy: {
-    cloudCover: 0.1,
-    windSpeedMetersPerSecond: 2,
-    windDirectionDegrees: 270,
-    visibilityMeters: 10_000,
-    aerosol: 'continentalAverage',
-    cloudAltitudeMeters: 2500,
-    cloudThicknessMeters: 600,
-    precipitation: 'none',
-    precipitationMillimetersPerHour: 0,
-    lightningFlashesPerMinute: 0,
-    ...NO_FOG,
-  },
-  /** A grey day: a low, nearly unbroken deck of cloud and a fresh wind. */
-  overcast: {
-    cloudCover: 0.9,
-    windSpeedMetersPerSecond: 8,
-    windDirectionDegrees: 270,
-    visibilityMeters: 20_000,
-    aerosol: 'continentalAverage',
-    cloudAltitudeMeters: 1000,
-    cloudThicknessMeters: 1000,
-    precipitation: 'none',
-    precipitationMillimetersPerHour: 0,
-    lightningFlashesPerMinute: 0,
-    ...NO_FOG,
-  },
-  /** A gale: towering, dark clouds, spray-laden air, breaking seas. */
-  storm: {
-    cloudCover: 0.95,
-    windSpeedMetersPerSecond: 20,
-    windDirectionDegrees: 270,
-    visibilityMeters: 6000,
-    aerosol: 'maritimeClean',
-    cloudAltitudeMeters: 800,
-    cloudThicknessMeters: 6000,
-    precipitation: 'rain',
-    precipitationMillimetersPerHour: 12,
-    lightningFlashesPerMinute: 6,
-    ...NO_FOG,
-  },
-  /** Steady rain from a low grey deck: a fresh wind, the distance greyed at 8 km. */
-  rain: {
-    cloudCover: 0.9,
-    windSpeedMetersPerSecond: 7,
-    windDirectionDegrees: 270,
-    visibilityMeters: 8000,
-    aerosol: 'continentalAverage',
-    cloudAltitudeMeters: 700,
-    cloudThicknessMeters: 2500,
-    precipitation: 'rain',
-    precipitationMillimetersPerHour: 4,
-    lightningFlashesPerMinute: 0,
-    ...NO_FOG,
-  },
-  /** Snow falling from a low deck in light wind, the distance whitened at 4 km. */
-  snow: {
-    cloudCover: 0.9,
-    windSpeedMetersPerSecond: 4,
-    windDirectionDegrees: 270,
-    visibilityMeters: 4000,
-    aerosol: 'continentalClean',
-    cloudAltitudeMeters: 600,
-    cloudThicknessMeters: 2000,
-    precipitation: 'snow',
-    precipitationMillimetersPerHour: 1.5,
-    lightningFlashesPerMinute: 0,
-    ...NO_FOG,
-  },
-  /** A still morning: fog of 300 m lying in the low ground, a clear sky above it. */
-  foggy: {
-    cloudCover: 0.2,
-    windSpeedMetersPerSecond: 1,
-    windDirectionDegrees: 270,
-    visibilityMeters: 15_000,
-    aerosol: 'continentalAverage',
-    cloudAltitudeMeters: 1500,
-    cloudThicknessMeters: 500,
-    precipitation: 'none',
-    precipitationMillimetersPerHour: 0,
-    fogVisibilityMeters: 300,
-    fogAltitudeMeters: 0,
-    fogScaleHeightMeters: 100,
-    lightningFlashesPerMinute: 0,
-  },
-}
+/** What a layer the weather does not have takes: no cover, as high as cirrus. */
+const MISSING_LAYER: WeatherCloudLayer = { cloudType: 'cirrus', cloudCover: 0, altitudeMeters: 9000, thicknessMeters: 0 }
 
 /**
  * The wind at the clouds' height as a multiple of the wind 10 m up: the wind strengthens through the boundary layer (the
@@ -242,6 +152,16 @@ export interface WeatherCloudSettings {
   windMetersPerSecond: number
   altitudeMeters: number
   thicknessMeters: number
+  cloudType: CloudType | 'varied'
+}
+
+/** Options of `Weather.driveClouds`. */
+export interface WeatherCloudOptions {
+  /**
+   * Which of the weather's cloud layers the clouds draw: 0 the low clouds, 1 the first of `cloudLayersAbove`, and so on. A
+   * layer the weather does not have (fewer layers above in its preset) gets no cover. Default: 0.
+   */
+  layer?: number
 }
 
 /** The weather's settings for `@earthkit/water` (a `WaterSettings` subset). */
@@ -314,10 +234,12 @@ const windAndHazeOf = (settings: WeatherSettings, values: WeatherPresetValues) =
   aerosol: settings.aerosol ?? values.aerosol,
 })
 
-/** The clouds' altitude and thickness: each the setting if given, else the preset's value. */
+/** The clouds' altitude, thickness, type and layers above: each the setting if given, else the preset's value. */
 const cloudHeightsOf = (settings: WeatherSettings, values: WeatherPresetValues) => ({
   cloudAltitudeMeters: settings.cloudAltitudeMeters ?? values.cloudAltitudeMeters,
   cloudThicknessMeters: settings.cloudThicknessMeters ?? values.cloudThicknessMeters,
+  cloudType: settings.cloudType ?? values.cloudType,
+  cloudLayersAbove: settings.cloudLayersAbove ?? values.cloudLayersAbove,
 })
 
 /** The height fog: each the setting if given, else the preset's value. */
@@ -328,27 +250,43 @@ const fogOf = (settings: WeatherSettings, values: WeatherPresetValues) => ({
 })
 
 /**
- * The clouds' settings for a weather: its cover, density and heights, and its wind at their height. The clouds drift east
- * or west only, so the wind's eastward part carries them (none in a north or south wind).
+ * The clouds' settings for one of a weather's cloud layers (`layer` 0, the default, the low clouds; 1 the first of
+ * `cloudLayersAbove`): its cover, density, type and heights, and the wind at its height. The clouds drift east or west
+ * only, so the wind's eastward part carries them (none in a north or south wind). A layer the weather does not have gets
+ * no cover, so its clouds draw nothing until a weather with that layer comes.
  *
  * @example
  * import { Clouds } from '@earthkit/clouds'
  * import { cloudSettingsForWeather, resolveWeatherState } from '@earthkit/weather'
  *
- * const clouds = new Clouds()
- * clouds.setSettings({ ...clouds.settings, ...cloudSettingsForWeather(resolveWeatherState({ preset: 'overcast' })) })
+ * const state = resolveWeatherState({ preset: 'fair' })
+ * const cumulus = new Clouds()
+ * const cirrus = new Clouds()
+ * cumulus.setSettings({ ...cumulus.settings, ...cloudSettingsForWeather(state) })
+ * cirrus.setSettings({ ...cirrus.settings, ...cloudSettingsForWeather(state, 1) })
  */
-export const cloudSettingsForWeather = (state: WeatherState): WeatherCloudSettings => {
+export const cloudSettingsForWeather = (state: WeatherState, layer = 0): WeatherCloudSettings => {
+  if (!(Number.isInteger(layer) && layer >= 0)) {
+    throw new Error(`Weather: a cloud layer is 0 (the low clouds) or 1, 2… (the cloudLayersAbove), got ${String(layer)}.`)
+  }
+
+  // A layer the weather lacks stays high with no cover, so its pass keeps its place over the low clouds.
+  const above = layer > 0 ? (state.cloudLayersAbove[layer - 1] ?? MISSING_LAYER) : undefined
+  const altitudeMeters = above?.altitudeMeters ?? state.cloudAltitudeMeters
+  // Higher layers ride a stronger wind: the 1/7 power law over the low clouds' height.
+  const windFactor = CLOUD_WIND_FACTOR * (altitudeMeters / state.cloudAltitudeMeters) ** (1 / 7)
   // The wind blows from windDirectionDegrees: from the west (270) it carries the clouds east.
-  const eastward = -Math.sin((state.windDirectionDegrees * Math.PI) / 180) * state.windSpeedMetersPerSecond * CLOUD_WIND_FACTOR
+  const eastward = -Math.sin((state.windDirectionDegrees * Math.PI) / 180) * state.windSpeedMetersPerSecond * windFactor
+  const coverage = above?.cloudCover ?? state.cloudCover
 
   return {
-    coverage: state.cloudCover,
-    densityScale: state.cloudDensityScale,
+    coverage,
+    densityScale: above === undefined ? state.cloudDensityScale : cloudDensityScaleForCover(coverage),
     // Rounded so that a wind from due north is 0, not a float residue.
     windMetersPerSecond: Math.round(eastward * 1000) / 1000 + 0,
-    altitudeMeters: state.cloudAltitudeMeters,
-    thicknessMeters: state.cloudThicknessMeters,
+    altitudeMeters,
+    thicknessMeters: above?.thicknessMeters ?? state.cloudThicknessMeters,
+    cloudType: above?.cloudType ?? state.cloudType,
   }
 }
 
@@ -531,7 +469,7 @@ export const atmosphereKeyForWeather = (state: WeatherState): string => {
 export class Weather {
   protected settingsValue: WeatherSettings
   protected stateValue: WeatherState
-  protected readonly clouds = new Set<WeatherTarget<Partial<WeatherCloudSettings>>>()
+  protected readonly clouds = new Map<WeatherTarget<Partial<WeatherCloudSettings>>, number>()
   protected readonly waters = new Map<WeatherTarget<Partial<WeatherWaterSettings>>, WeatherWaterOptions>()
   protected readonly atmospheres = new Set<WeatherAtmosphereTarget>()
   protected readonly precipitations = new Set<WeatherTarget<Partial<WeatherPrecipitationSettings>>>()
@@ -555,9 +493,9 @@ export class Weather {
     return this.stateValue
   }
 
-  /** The settings the clouds take for this weather. */
-  getCloudSettings(): WeatherCloudSettings {
-    return cloudSettingsForWeather(this.stateValue)
+  /** The settings the clouds of one of its layers take for this weather (0, the default, the low clouds; see `cloudSettingsForWeather`). */
+  getCloudSettings(layer = 0): WeatherCloudSettings {
+    return cloudSettingsForWeather(this.stateValue, layer)
   }
 
   /** The settings the sea takes for this weather. */
@@ -584,7 +522,7 @@ export class Weather {
   setSettings(settings: WeatherSettings): void {
     this.stateValue = resolveWeatherState(settings)
     this.settingsValue = { ...settings }
-    for (const clouds of this.clouds) this.applyToClouds(clouds)
+    for (const [clouds, layer] of this.clouds) this.applyToClouds(clouds, layer)
 
     for (const [water, options] of this.waters) this.applyToWater(water, options)
 
@@ -603,11 +541,14 @@ export class Weather {
 
   /**
    * Applies the weather to a `Clouds` plugin now and on every `setSettings`, over its other settings (seed, sizes,
-   * shadows). Returns a function that stops; the clouds keep the last weather.
+   * shadows): its low clouds, or with `layer` one of its `cloudLayersAbove`. Returns a function that stops; the clouds keep
+   * the last weather.
    */
-  driveClouds(clouds: WeatherTarget<Partial<WeatherCloudSettings>>): () => void {
-    this.clouds.add(clouds)
-    this.applyToClouds(clouds)
+  driveClouds(clouds: WeatherTarget<Partial<WeatherCloudSettings>>, options: WeatherCloudOptions = {}): () => void {
+    const layer = options.layer ?? 0
+
+    this.applyToClouds(clouds, layer)
+    this.clouds.set(clouds, layer)
 
     return () => {
       this.clouds.delete(clouds)
@@ -734,8 +675,8 @@ export class Weather {
     mergeSettings(precipitation, this.getPrecipitationSettings())
   }
 
-  protected applyToClouds(clouds: WeatherTarget<Partial<WeatherCloudSettings>>): void {
-    mergeSettings(clouds, this.getCloudSettings())
+  protected applyToClouds(clouds: WeatherTarget<Partial<WeatherCloudSettings>>, layer: number): void {
+    mergeSettings(clouds, this.getCloudSettings(layer))
   }
 
   protected applyToWater(water: WeatherTarget<Partial<WeatherWaterSettings>>, options: WeatherWaterOptions): void {

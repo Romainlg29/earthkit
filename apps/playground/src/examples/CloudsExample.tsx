@@ -1,11 +1,11 @@
 import type { Earth as EarthImpl } from '@earthkit/globe'
 import { Imagery, MapStyleSource } from '@earthkit/globe/react'
-import { CloudCoverageMap, type CloudQuality, type CloudType, type Clouds as CloudsImpl } from '@earthkit/clouds'
+import { CloudCoverageMap, detectCloudQuality, type CloudQuality, type CloudType, type Clouds as CloudsImpl } from '@earthkit/clouds'
 import { CloudCoverageSource, Clouds, CloudShadows } from '@earthkit/clouds/react'
 import { useEffect, useMemo, useState } from 'react'
 
 import { CloudsChoices, CloudsSliders, VIEWS, type CloudSettings } from './CloudsPanel'
-import { rasterBasemapStyle } from './data'
+import { rasterBasemapStyle, withLayersAbove } from './data'
 import { ExampleShell } from './ExampleShell'
 import { paintClimateCoverage } from './climateCoverage'
 
@@ -40,24 +40,50 @@ const useClimateCoverage = (mapped: boolean): string | null => {
   return mapped ? url : null
 }
 
-/** A thin high cirrus layer over the first, blown twice as fast. */
-const CirrusLayer = ({ quality, shadows, windMetersPerSecond }: { quality: CloudQuality | 'auto'; shadows: boolean; windMetersPerSecond: number }) => (
-  <Clouds
-    key={`cirrus-${quality}`}
-    name="cirrus"
-    cloudType="cirrus"
-    quality={quality}
-    coverage={0.3}
-    altitudeMeters={9000}
-    thicknessMeters={0}
-    windMetersPerSecond={windMetersPerSecond * 2}
-    seed={5}
-  >
-    {shadows ? <CloudShadows /> : null}
-  </Clouds>
+interface LayerAboveProps {
+  quality: CloudQuality | 'auto'
+  shadows: boolean
+  windMetersPerSecond: number
+}
+
+/**
+ * The layers a sky stacks over the low clouds: patches of small altocumulus puffs in the middle (at most `'high'`, so the
+ * frame pays for one volume; `'low'` on phones), and thin cirrus high up, each blown faster than the one below.
+ */
+const LayersAbove = ({ quality, shadows, windMetersPerSecond }: LayerAboveProps) => (
+  <>
+    <Clouds
+      key={`altocumulus-${quality}`}
+      name="altocumulus"
+      cloudType="stratocumulus"
+      quality={(quality === 'auto' ? detectCloudQuality() : quality) === 'low' ? 'low' : 'high'}
+      coverage={0.25}
+      altitudeMeters={5500}
+      thicknessMeters={400}
+      cloudSizeMeters={6000}
+      densityScale={0.5}
+      windMetersPerSecond={windMetersPerSecond * 1.5}
+      seed={3}
+    >
+      {shadows ? <CloudShadows /> : null}
+    </Clouds>
+    <Clouds
+      key={`cirrus-${quality}`}
+      name="cirrus"
+      cloudType="cirrus"
+      quality={quality}
+      coverage={0.3}
+      altitudeMeters={9000}
+      thicknessMeters={0}
+      windMetersPerSecond={windMetersPerSecond * 2}
+      seed={5}
+    >
+      {shadows ? <CloudShadows /> : null}
+    </Clouds>
+  </>
 )
 
-/** The settings the example opens with, from the query: `?cloudType=`, `?cirrus` and `?cloudQuality=`. */
+/** The settings the example opens with, from the query: `?cloudType=`, `?layers=` and `?cloudQuality=`. */
 const initialSettings = (): CloudSettings => {
   const params = new URLSearchParams(location.search)
 
@@ -70,7 +96,7 @@ const initialSettings = (): CloudSettings => {
     mapped: false,
     shadows: true,
     cloudType: (params.get('cloudType') as CloudType | null) ?? 'varied',
-    cirrusAbove: params.has('cirrus'),
+    layersAbove: withLayersAbove,
     quality: (params.get('cloudQuality') as CloudQuality | null) ?? 'auto',
   }
 }
@@ -84,7 +110,7 @@ export const CloudsExample = () => {
   const [earth, setEarth] = useState<EarthImpl | null>(null)
   const [clouds, setClouds] = useState<CloudsImpl | null>(null)
   const [settings, setSettings] = useState(initialSettings)
-  const { coverage, altitudeMeters, densityScale, thicknessMeters, windMetersPerSecond, shadows, cloudType, cirrusAbove, quality } = settings
+  const { coverage, altitudeMeters, densityScale, thicknessMeters, windMetersPerSecond, shadows, cloudType, layersAbove, quality } = settings
   const onChange = (changes: Partial<CloudSettings>) => setSettings(previous => ({ ...previous, ...changes }))
   // 'auto' resolves to ultra on desktops (dropping to high if too slow) and to low on phones.
   const volumetric = (clouds?.quality ?? quality) === 'ultra'
@@ -128,7 +154,7 @@ export const CloudsExample = () => {
         {shadows ? <CloudShadows /> : null}
         {coverageUrl === null ? null : <CloudCoverageSource url={coverageUrl} />}
       </Clouds>
-      {cirrusAbove ? <CirrusLayer quality={quality} shadows={shadows} windMetersPerSecond={windMetersPerSecond} /> : null}
+      {layersAbove ? <LayersAbove quality={quality} shadows={shadows} windMetersPerSecond={windMetersPerSecond} /> : null}
     </ExampleShell>
   )
 }

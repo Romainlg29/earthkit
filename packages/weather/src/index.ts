@@ -16,6 +16,8 @@ export {
   Weather,
   WEATHER_PRESETS,
   type WeatherAtmosphereTarget,
+  type WeatherCloudLayer,
+  type WeatherCloudOptions,
   type WeatherCloudSettings,
   type WeatherHeightFogTarget,
   type WeatherLensDropletsSettings,

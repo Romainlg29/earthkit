@@ -22,7 +22,7 @@ export interface CloudSettings {
   mapped: boolean
   shadows: boolean
   cloudType: CloudType | 'varied'
-  cirrusAbove: boolean
+  layersAbove: boolean
   quality: CloudQuality | 'auto'
 }
 
@@ -61,7 +61,11 @@ export const CloudsChoices = ({ earth, settings, volumetric, onChange }: CloudsP
         options={CLOUD_TYPE_OPTIONS}
         onValueChange={value => onChange({ cloudType: value as CloudType | 'varied' })}
       />
-      <SwitchControl label="Cirrus layer above (9 km)" checked={settings.cirrusAbove} onCheckedChange={cirrusAbove => onChange({ cirrusAbove })} />
+      <SwitchControl
+        label="Layers above (altocumulus 5.5 km, cirrus 9 km)"
+        checked={settings.layersAbove}
+        onCheckedChange={layersAbove => onChange({ layersAbove })}
+      />
       <SwitchControl label="Shadows on the ground" checked={settings.shadows} onCheckedChange={shadows => onChange({ shadows })} />
       <SwitchControl label="Volumetric (ultra)" checked={volumetric} onCheckedChange={checked => onChange({ quality: checked ? 'ultra' : 'high' })} />
     </>
