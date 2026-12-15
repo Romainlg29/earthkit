@@ -7,7 +7,6 @@ import {
   asin,
   atan,
   float,
-  inverseSqrt,
   max,
   min,
   mix,
@@ -58,27 +57,8 @@ import { DataTexture, LinearFilter, Vector3 } from 'three'
 import { CLOUD_TYPE_HEAPING, type CloudState, typeDensityScale } from './cloudSettings.js'
 import { DOME_EDGE_HEIGHT_SHARE, DOME_RISE_GAIN, VOLUME_SMALLEST_THICKNESS_KILOMETERS, fractional, setInverseRadii } from './cloudNodes.js'
 import { type CloudNoiseTextures } from './cloudMarchTypes.js'
-import {
-  STRATUS_SHAPE_FLOOR,
-  STRATUS_TOP_NARROWING,
-  VOLUME_BASE_LIFT,
-  STRATUS_BASE_SOFTNESS,
-  VOLUME_CELL_EDGE_SOFTNESS,
-  VOLUME_CELL_EROSION,
-  VOLUME_CELL_VERTICALITY,
-  VOLUME_CELL_LOWEST_TOP,
-  VOLUME_CELL_THRESHOLD_FLOOR,
-  VOLUME_CELL_THRESHOLD_RANGE,
-  VOLUME_HEAPED_MOST_COVERAGE,
-  VOLUME_BASE_ROUNDING,
-  VOLUME_LARGE_SHAPE_SCALE,
-  VOLUME_LARGE_SHAPE_SHARE,
-  VOLUME_SIZE_GAIN,
-  SHAPE_NOISE_MEAN,
-  VOLUME_DENSITY_CONTRAST,
-  VOLUME_SHAPE_TILE_KILOMETERS,
-  VOLUME_TOP_NARROWING,
-} from './cloudNodes.js'
+import { heapedDensity, stratusDensity } from './cloudVolumeShape.js'
+import { VOLUME_HEAPED_MOST_COVERAGE, VOLUME_SIZE_GAIN, VOLUME_SHAPE_TILE_KILOMETERS } from './cloudNodes.js'
 import { texture3D } from 'three/tsl'
 
 /**
@@ -506,7 +486,7 @@ export class CloudShading {
       heaping,
       lumpiness,
       size: saturate(margin.mul(VOLUME_SIZE_GAIN)).toConst() as unknown as Node<'float'>,
-      // Geocentric rather than geodetic up: a fifth of a degree apart at most, which a column 2 km tall never shows.
+      // Geocentric rather than geodetic up: a fifth of a degree apart at most, which a column of the layer's thickness never shows.
       upNoise: drifted.normalize().toConst() as unknown as Node<'vec3'>,
     }
   }
@@ -559,43 +539,22 @@ export class CloudShading {
 
   /** The clouds' density at a point of the noise, at a height in the layer, before erosion: docs/spike/SPIKE.md, "Clouds: the volume's shape". */
   cloudAt(textures: CloudNoiseTextures, noisePoint: Node<'vec3'>, height: Node<'float'>, envelope: CloudEnvelope): Node<'float'> {
-    const { coverage, top, lumpiness, size, upNoise } = envelope
+    const { lumpiness } = envelope
     const evolving = vec3(0, 0, this.evolution.mul(0.5))
     const lumps = texture3D(textures.shape, noisePoint.div(VOLUME_SHAPE_TILE_KILOMETERS).add(evolving)).level(float(0)).r.toConst()
-    // Stratus: one sheet, its lumps pressed flat, from a soft base to a narrowing top.
-    const stratusProfile = saturate(height.div(STRATUS_BASE_SOFTNESS)).mul(float(1).sub(smoothstep(top.mul(STRATUS_TOP_NARROWING), top, height)))
-    const stratus = saturate(
-      lumps
-        .mul(1 - STRATUS_SHAPE_FLOOR)
-        .add(STRATUS_SHAPE_FLOOR)
-        .mul(stratusProfile)
-        .sub(float(1).sub(coverage))
-        .mul(VOLUME_DENSITY_CONTRAST),
-    )
-    // Heaped clouds: single cells from the noise read where the column meets the base (small and large cells mixed),
-    // each tall and low-based in its core, short and lifted at its edge, its outline carved by the lumps.
-    const columnPoint = noisePoint.sub(upNoise.mul(height.mul(this.thicknessKilometers).mul(VOLUME_CELL_VERTICALITY))).toConst()
-    const small = texture3D(textures.shape, columnPoint.div(VOLUME_SHAPE_TILE_KILOMETERS).add(evolving).add(0.61)).level(float(0)).r
-    const large = texture3D(
-      textures.shape,
-      columnPoint
-        .div(VOLUME_SHAPE_TILE_KILOMETERS * VOLUME_LARGE_SHAPE_SCALE)
-        .add(evolving)
-        .add(0.37),
-    ).level(float(0)).r
-    const share = size.mul(VOLUME_LARGE_SHAPE_SHARE).toConst()
-    const spread = inverseSqrt(float(1).sub(share).pow(2).add(share.mul(share)))
-    const cell = mix(small, large, share).sub(SHAPE_NOISE_MEAN).mul(spread).add(SHAPE_NOISE_MEAN)
-    // The cover as the share of columns in a cell: the noise's quantiles, close enough.
-    const threshold = float(1).sub(coverage).mul(VOLUME_CELL_THRESHOLD_RANGE).add(VOLUME_CELL_THRESHOLD_FLOOR)
-    const strength = saturate(cell.sub(threshold).div(VOLUME_CELL_EDGE_SOFTNESS)).toConst()
-    const cellTop = top.mul(mix(float(VOLUME_CELL_LOWEST_TOP), float(1), strength)).toConst()
-    const cellBase = top.mul(VOLUME_BASE_LIFT).mul(float(1).sub(strength))
-    const profile = saturate(height.sub(cellBase).div(top.mul(VOLUME_BASE_ROUNDING))).mul(
-      float(1).sub(smoothstep(cellTop.mul(VOLUME_TOP_NARROWING), cellTop, height)),
-    )
-    const heaped = saturate(profile.mul(strength).sub(float(1).sub(lumps).mul(VOLUME_CELL_EROSION)).mul(VOLUME_DENSITY_CONTRAST))
+    const density = float(0).toVar()
 
-    return mix(stratus, heaped, lumpiness) as unknown as Node<'float'>
+    // Each shape only where some of it shows: the types vary over hundreds of kilometres, so a pixel's neighbours branch
+    // alike, and heaped clouds skip the stratus' formula (and the reverse) in the view's steps and the light's.
+    If(lumpiness.lessThan(1), () => {
+      density.assign(stratusDensity(lumps, height, envelope))
+    })
+    If(lumpiness.greaterThan(0), () => {
+      density.assign(
+        mix(density, heapedDensity({ textures, noisePoint, height, lumps, evolving, thicknessKilometers: this.thicknessKilometers }, envelope), lumpiness),
+      )
+    })
+
+    return density as unknown as Node<'float'>
   }
 }

@@ -163,7 +163,7 @@ export interface CloudVolume {
  * @internal
  */
 export interface CloudEnvelope {
-  /** The share of the sky the 3D shape noise covers, 0 to 1. */
+  /** The share of the sky the clouds cover, 0 to 1: the 3D shape noise's for stratus, the cells' for heaped clouds. */
   coverage: Node<'float'>
   /** How high the clouds may rise, as a share of the thickness. */
   top: Node<'float'>
@@ -171,7 +171,7 @@ export interface CloudEnvelope {
   heaping: Node<'float'>
   /** How lumpy rather than smooth: 0 for stratus, 1 from stratocumulus up. */
   lumpiness: Node<'float'>
-  /** How large the lumps grow, 0 (the shape noise's own) to 1 (`VOLUME_LARGE_SHAPE_SCALE` times larger, mixed in). */
+  /** How large heaped clouds' cells grow, 0 (the shape noise's own) to 1 (`VOLUME_LARGE_SHAPE_SCALE` times larger, mixed in). */
   size: Node<'float'>
   /** Up at the point, in the drifted noise: the cells are read down their columns, at the layer's base. */
   upNoise: Node<'vec3'>
@@ -275,8 +275,8 @@ export const cloudPowderMean = (densityScale: number): number => {
   return 0.67 * Math.max(densityScale, 0.05) ** -0.26
 }
 /**
- * The share of a cloud's top's height from which the profile narrows to none at the top: only the strongest lumps of
- * the shape noise rise past it.
+ * The share of a cloud's top's height from which the profile narrows to none at the top (a heaped cell's own top): only
+ * the strongest lumps of the shape noise rise past it.
  *
  * @internal
  */
@@ -423,12 +423,14 @@ export const VOLUME_LOWEST_TOP = 0.35
 export const VOLUME_TOP_GAIN = 1.5
 /**
  * The clouds' mean density below their top under a full cover, against their densest: what light crosses on its way
- * down. It goes about as the square of the cover (measured over the shape noise: 0.76 at a full cover, 0.39 at 0.7,
- * 0.14 at 0.45).
+ * down. It goes about as the square of the cover: for stratus' sheet (measured: 0.76 at a full cover, 0.39 at 0.7, 0.14
+ * at 0.45), and for heaped clouds' cells (0.33 at 0.8, 0.18 at 0.6, 0.08 at 0.45).
  *
  * @internal
  */
 export const VOLUME_MEAN_DENSITY = 0.75
+/** @internal */
+export const HEAPED_MEAN_DENSITY = 0.5
 /**
  * The longest path the light takes through a cloud to a point in it, kilometres: at a low light, it comes in through the
  * cloud's flank rather than down its column.
