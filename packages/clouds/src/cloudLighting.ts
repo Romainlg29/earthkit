@@ -85,10 +85,13 @@ export class CloudLighting {
       .add(moon.mul(lightOnTop(dot(up, moonDirection))))
       .add(sky)
     // A top lit on its own slope: the lumps' flanks turned from the sun darken, those facing it brighten.
-    const topIrradiance = sun
-      .mul(lightOnTop(dot(normal, this.shading.sunDirection)))
-      .add(moon.mul(lightOnTop(dot(normal, moonDirection))))
-      .add(sky)
+    const topIrradiance =
+      normal === up
+        ? irradiance
+        : sun
+            .mul(lightOnTop(dot(normal, this.shading.sunDirection)))
+            .add(moon.mul(lightOnTop(dot(normal, moonDirection))))
+            .add(sky)
     // From above, a white diffuse reflector over what it hides; from below, the share the layer lets through.
     const diffuse = mix(irradiance.mul(transmitted), topIrradiance, fromAbove)
       .mul(CLOUD_ALBEDO / Math.PI)

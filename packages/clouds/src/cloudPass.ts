@@ -273,7 +273,7 @@ export class CloudPass {
             hit.point.assign(point)
             hit.opticalDepth.assign(density.mul(this.shading.maximumOpticalDepth))
             hit.viewOpticalDepth.assign(hit.opticalDepth.div(incidence))
-            // Lit as the steps light a cloud's dome, so the two meet without a seam.
+            // Lit as the steps light a cloud's dome where its slopes fade out, so the two meet without a seam.
             hit.fromAbove.assign(select(outside, saturate(density.mul(DOME_TOP_LIGHT_GAIN)), float(0)))
             hit.normal.assign(up)
           })
@@ -314,7 +314,7 @@ export class CloudPass {
         this.lighting.light(atmosphere, {
           point: hit.point,
           up,
-          normal: hit.normal,
+          normal: pass.thicknessSteps > 0 ? hit.normal : up,
           direction,
           opticalDepth: hit.opticalDepth,
           viewOpticalDepth: hit.viewOpticalDepth,

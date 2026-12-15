@@ -2285,10 +2285,12 @@ to look for a seam. So is the narrow lobe against the sun (12 times the old peak
 
 The far layer is a height field, and its clouds stood as tall as their density, which barely varies inside a cloud: flat
 plateaus with soft edges, lit as flat (up as the normal). They now stand as domes, x (2 - x) of the noise's margin
-over the cover's threshold (full height two thirds of the spread in), and a top seen from above is lit on its own normal, from
-two differences of the dome's height with all the octaves down to two pixels (three reads at the hit). At a high sun
-the slopes change the light little and the tone mapping's shoulder hides most of it; at a low sun the flanks turned
-from it shade, which is where it shows.
+over the cover's threshold (full height two thirds of the spread in), never under a quarter of the density's height so
+the soft edges stay findable. The hit the steps find reads the dome's height twice more across the tangent plane (two
+pixels apart, with the hit's octaves; a loop, not three inlined noises), and its top is lit on that normal. The sheet,
+drawn where the layer spans under two pixels, stays flat, so the slopes fade in from two to four pixels and the
+handover keeps no seam. At a high sun the slopes change the light little and the tone mapping's shoulder hides most of
+it; at a low sun the flanks turned from it shade, which is where it shows.
 
 ### Clouds: striding through clear air
 

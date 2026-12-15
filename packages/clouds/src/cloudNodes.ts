@@ -522,8 +522,16 @@ export const cloudPhase = (cosine: Node<'float'>, asymmetryScale: number): Node<
 export const DOME_RISE_GAIN = 1.5
 
 /**
+ * The share of a far cloud's density its dome keeps at least as its height, so the soft edge where the dome starts at 0
+ * still stands tens of metres over the base and the steps through the thickness find it.
+ *
+ * @internal
+ */
+export const DOME_EDGE_HEIGHT_SHARE = 0.25
+
+/**
  * How far apart the domes' normal reads their heights: this many pixels, kept between the shortest and longest
- * kilometres, so the slopes are the finest lumps the pixel resolves and not a pixel's grain.
+ * kilometres, so the slopes are the lumps the pixel resolves and not a pixel's grain.
  *
  * @internal
  */

@@ -35,7 +35,7 @@ import {
 import { COVERAGE_NOISE_SPREAD, weatherCoverageMean } from './shell.js'
 import { DataTexture, LinearFilter, Vector3 } from 'three'
 import { CLOUD_TYPE_HEAPING, type CloudState, typeDensityScale } from './cloudSettings.js'
-import { DOME_RISE_GAIN, VOLUME_SMALLEST_THICKNESS_KILOMETERS, fractional, setInverseRadii } from './cloudNodes.js'
+import { DOME_EDGE_HEIGHT_SHARE, DOME_RISE_GAIN, VOLUME_SMALLEST_THICKNESS_KILOMETERS, fractional, setInverseRadii } from './cloudNodes.js'
 import { type CloudNoiseTextures } from './cloudMarchTypes.js'
 import {
   STRATUS_SHAPE_FLOOR,
@@ -324,6 +324,11 @@ export class CloudShading {
     return this.cloudField(drifted, this.localCoverage(point, drifted, footprintKilometers), footprintKilometers, cloudOctaves)
   }
 
+  /** How many octaves of the clouds' noise the quality draws, read when a shader is built. */
+  get cloudOctaves(): number {
+    return CLOUD_QUALITY_LEVELS[this.quality()].cloudOctaves
+  }
+
   /** `noisePointForWind`: the point turned back by the wind's angle, so the clouds move east. */
   driftedPoint(point: Node<'vec3'>): Node<'vec3'> {
     return vec3(
@@ -374,11 +379,6 @@ export class CloudShading {
     return this.cloudFieldWithTop(drifted, localCoverage, footprintKilometers, octaves).density
   }
 
-  /** How high the cloud's dome stands over a drifted point (`cloudFieldWithTop`'s top), with all the quality's octaves. */
-  domeTop(drifted: Node<'vec3'>, localCoverage: Node<'float'>, footprintKilometers: Node<'float'>): Node<'float'> {
-    return this.cloudFieldWithTop(drifted, localCoverage, footprintKilometers, CLOUD_QUALITY_LEVELS[this.quality()].cloudOctaves).top
-  }
-
   /**
    * `cloudField`'s density, and how high the cloud's dome stands there as a share of its tallest (0 at its edge, rounding
    * up to 1 in its core), for the steps through the layer's thickness and their slope lighting.
@@ -401,8 +401,11 @@ export class CloudShading {
 
     return {
       density: edge.mul(core).mul(shownLayer) as unknown as Node<'float'>,
-      // A dome, x (2 - x): steep at the edge, flat on top, so its flanks catch or turn from the light.
-      top: rise.mul(float(2).sub(rise)).mul(edge).mul(shownLayer) as unknown as Node<'float'>,
+      // A dome, x (2 - x): steep at the edge, flat on top, so its flanks catch or turn from the light. Its soft edge keeps a
+      // share of the density's height, so a thin cloud still stands clear of the base for the steps to find.
+      top: max(rise.mul(float(2).sub(rise)), core.mul(DOME_EDGE_HEIGHT_SHARE))
+        .mul(edge)
+        .mul(shownLayer) as unknown as Node<'float'>,
     }
   }
 
