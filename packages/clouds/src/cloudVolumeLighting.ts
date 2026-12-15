@@ -14,14 +14,14 @@ import {
   VOLUME_FAINTEST_STEP,
   VOLUME_FULL_LIGHT_MARCH_KILOMETERS,
   VOLUME_GROUND_ALBEDO,
-  VOLUME_LIGHT_MARCH_KILOMETERS,
+  lightStepStartKilometers,
   VOLUME_LONGEST_LIGHT_PATH_KILOMETERS,
   VOLUME_LOWEST_LIGHT_COSINE,
   VOLUME_MEAN_DENSITY,
   VOLUME_OPAQUE_LIGHT_DEPTH,
   VOLUME_POWDER_DENSITY_SCALE,
   VOLUME_SKY_DEPTH_SCALE,
-  dualLobePhase,
+  cloudPhase,
 } from './cloudNodes.js'
 import type { CloudShading } from './cloudShading.js'
 import { If, dot, exp, float, max, min, mix, saturate, vec3 } from 'three/tsl'
@@ -76,8 +76,8 @@ export class CloudVolumeLighting {
     const sunScatteringCosine = dot(direction, sunDirection).toConst()
     const moonScatteringCosine = dot(direction, moonDirection).toConst()
     // Each octave of the light scattered many times: a weaker share, through a thinner cloud, less forward.
-    const sunPhases = MULTIPLE_SCATTERING_OCTAVES.map(({ asymmetryScale }) => dualLobePhase(sunScatteringCosine, asymmetryScale).toConst())
-    const moonPhases = MULTIPLE_SCATTERING_OCTAVES.map(({ asymmetryScale }) => dualLobePhase(moonScatteringCosine, asymmetryScale).toConst())
+    const sunPhases = MULTIPLE_SCATTERING_OCTAVES.map(({ asymmetryScale }) => cloudPhase(sunScatteringCosine, asymmetryScale).toConst())
+    const moonPhases = MULTIPLE_SCATTERING_OCTAVES.map(({ asymmetryScale }) => cloudPhase(moonScatteringCosine, asymmetryScale).toConst())
 
     return {
       sun,
@@ -106,8 +106,8 @@ export class CloudVolumeLighting {
     // Far away, where a pixel spans more than the lumps' self-shadowing shows, fewer steps over the same reach.
     const marchTowardsSun = (lightSteps: number): void => {
       for (let index = 0; index < lightSteps; index++) {
-        const near = VOLUME_LIGHT_MARCH_KILOMETERS * (index / lightSteps) ** 2
-        const far = VOLUME_LIGHT_MARCH_KILOMETERS * ((index + 1) / lightSteps) ** 2
+        const near = lightStepStartKilometers(index, lightSteps)
+        const far = lightStepStartKilometers(index + 1, lightSteps)
         const middleKilometers = (near + far) / 2
         const lightHeight = height.add(sunRise.mul(middleKilometers)).toConst()
 
@@ -133,8 +133,8 @@ export class CloudVolumeLighting {
     const aboveKilometers = envelope.top.sub(height).mul(this.shading.thicknessKilometers)
     // Past the steps, the clouds' mean density under their cover: a low light crosses the gaps between them.
     const meanExtinction = columnExtinction.mul(envelope.coverage.mul(envelope.coverage).mul(VOLUME_MEAN_DENSITY))
-    // The whole path at the mean density, on top of the steps (TSL builds the march's branch after this line, so
-    // the steps' reach was never subtracted: kept so the clouds look as they did).
+    // The whole path at the mean density, on top of the steps: counting their reach twice deepens the shade of thick
+    // cloud under a low sun, which the remainder's calibration assumes (docs/spike/SPIKE.md, "Clouds: the volume's light").
     const rest = min(aboveKilometers.div(sunCosine), VOLUME_LONGEST_LIGHT_PATH_KILOMETERS)
 
     sunDepth.addAssign(rest.mul(meanExtinction))
