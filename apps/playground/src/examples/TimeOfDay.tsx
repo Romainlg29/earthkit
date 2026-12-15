@@ -28,7 +28,7 @@ const OPENING_SUN_ELEVATION_DEGREES = 15
 
 /**
  * The afternoon local solar time, hours, when the sun stands at `OPENING_SUN_ELEVATION_DEGREES` at a latitude on a
- * day (Cooper's declination, good to a degree), or noon when it never climbs that high.
+ * day (Cooper's declination, good to a degree): noon when it never climbs that high, 18:00 when it never sinks that low.
  */
 export const afternoonSolarHours = (latitudeDegrees: number, day: Date = new Date()): number => {
   const dayOfYear = (Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate()) - Date.UTC(day.getUTCFullYear(), 0, 0)) / 86_400_000
@@ -39,7 +39,9 @@ export const afternoonSolarHours = (latitudeDegrees: number, day: Date = new Dat
 
   if (!(hourAngleCosine < 1)) return 12
 
-  return 12 + (Math.acos(Math.max(-1, hourAngleCosine)) * 12) / Math.PI
+  if (hourAngleCosine <= -1) return 18
+
+  return 12 + (Math.acos(hourAngleCosine) * 12) / Math.PI
 }
 
 /** `HH:MM` (or `H:MM`) as hours, or null when it is not a time of day. */

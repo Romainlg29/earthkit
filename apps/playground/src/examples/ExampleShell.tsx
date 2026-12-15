@@ -88,7 +88,7 @@ export interface ExampleShellProps {
   overlay?: ReactNode
   /** The DOM around the canvas, for an example that embeds the map in a page. Default: the whole window. */
   className?: string
-  /** The sun's time, overriding `?date`, `?time` and the time-of-day slider (which it hides). Default: now. */
+  /** The sun's time, overriding `?date`, `?time` and the time-of-day slider (which it hides). Default: the slider's, which opens in low afternoon light (now under `?fixtures`). */
   date?: Date
   /** Show the globe / flat map button in the map controls. Default: false. */
   viewSwitch?: boolean
