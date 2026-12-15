@@ -1,5 +1,15 @@
 # @earthkit/clouds
 
+## 0.1.0-beta.1
+
+### Patch Changes
+
+- 6011d65: At the `'ultra'` quality, heaped clouds' surfaces show finer cauliflower billows, cumulus rise from their cores as towers with rounded heads, and stratocumulus stay broad with flat tops.
+- d283d5f: The far cloud layer (past the volume at `'ultra'`, and everywhere at `'high'`) draws its clouds as domes that rise from their edges, and lights each top it finds through the layer's thickness on its own slope. At a low sun the lumps' flanks turned from it shade, where before every top was lit as flat. Each such top reads the clouds' noise twice more, from above.
+- d04b209: At the `'ultra'` quality, heaped clouds near the camera are single clouds with clear sky between them, of many sizes, each with its own rounded, uneven base, instead of a continuous layer with a flat underside. A cumulus field's core now covers about 60 % of the sky with volumetric clouds. Each step through a heaped cloud, and each step of its light towards the sun, reads the shape noise twice more.
+- 66810d1: `cloudType: 'varied'` (the default) leans towards heaped clouds: most regions form cumulus or stratocumulus, and flat stratus decks are the rarest, where before a third of the globe was a featureless sheet.
+- e1c7f10: The volumetric clouds shade themselves more: the light march towards the sun takes six steps that each grow 1.9 times longer and reach 2.5 km (before: five steps over 1.2 km). The phase function gains a narrow forward lobe for the silver lining (lightweightvk_ai's three lobes). The light scattered deep into a cloud fades faster, and less skylight reaches the bases and the inside, so cumulus heads keep dark creases and bases at the `'ultra'` quality.
+
 ## 0.1.0-beta.0
 
 ### Minor Changes
