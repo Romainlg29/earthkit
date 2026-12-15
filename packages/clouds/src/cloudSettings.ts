@@ -39,7 +39,7 @@ export interface CloudSettings {
    * The kind of cloud the layer forms (`CLOUD_TYPES`): `'stratus'` (a low, flat, smooth sheet a fifth of `thicknessMeters`
    * thick), `'stratocumulus'` (lumpy sheets about two fifths of it), `'cumulus'` (heaped clouds rising up to the full
    * thickness), or `'varied'`: each of those three over regions about half `weatherSizeMeters` across, blending into one
-   * another. Seen at a slant and at the `'ultra'` quality. `'cirrus'` draws thin ice streaks drawn out east to west, a
+   * another, mostly heaped (stratus the rarest). Seen at a slant and at the `'ultra'` quality. `'cirrus'` draws thin ice streaks drawn out east to west, a
    * flat sheet that lets most light through (`CIRRUS_OPTICAL_DEPTH_SHARE`), never volumetric: for a high layer
    * (`altitudeMeters` 8000 to 12 000) over another. Default: `'varied'`.
    */

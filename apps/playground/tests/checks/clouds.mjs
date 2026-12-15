@@ -172,7 +172,7 @@ export const cloudLayer = async (name, query) => {
 
   // From a plane above the clouds (about 5.6 km up, 40 km from the point looked at), towards the horizon: their thickness stands them up from the layer, hiding the gaps
   // between them that a flat sheet leaves open.
-  // Cumulus, so that the clouds rise through the whole thickness (the default 'varied' makes flatter types here).
+  // Cumulus, so that the clouds rise through the whole thickness wherever the camera is.
   const { above, thick } = await cloudsAbove(query, changedShare)
 
   // Under the clouds looking down at the ground: overcast clouds shade it from the sun, clear ones change nothing. Only
