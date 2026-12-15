@@ -1,7 +1,7 @@
 import type { Node, UniformNode } from 'three/webgpu'
 import { CLOUD_ASYMMETRY, WGS84_EQUATORIAL_RADIUS_METERS, WGS84_POLAR_RADIUS_METERS } from './shell.js'
 import type { Vector3 } from 'three'
-import { dot, float, max, mix, pow, smoothstep, sqrt, uniform, vec3 } from 'three/tsl'
+import { dot, float, max, pow, smoothstep, sqrt, uniform, vec3 } from 'three/tsl'
 import { henyeyGreenstein } from '@earthkit/globe/nodes'
 
 /**
@@ -373,11 +373,15 @@ export const loopBound = (count: number): UniformNode<'int', number> => {
 }
 
 /**
- * The steps towards the sun from each lit point in the volume, and how far they reach, kilometres.
+ * The steps towards the sun from each lit point in the volume, each `LIGHT_STEP_GROWTH` times longer than the one before
+ * (a widening cone, as in lightweightvk_ai), and how far they reach, kilometres.
  *
  * @internal
  */
-export const LIGHT_STEPS = 5
+export const LIGHT_STEPS = 6
+/** @internal */
+const LIGHT_STEP_GROWTH = 1.9
+
 /**
  * Past this distance from the camera, kilometres, the light march takes `FAR_LIGHT_STEPS` steps over the same reach.
  *
@@ -387,7 +391,20 @@ export const VOLUME_FULL_LIGHT_MARCH_KILOMETERS = 12
 /** @internal */
 export const FAR_LIGHT_STEPS = 2
 /** @internal */
-export const VOLUME_LIGHT_MARCH_KILOMETERS = 1.2
+const VOLUME_LIGHT_MARCH_KILOMETERS = 2.5
+
+/**
+ * Where the light march's step `index` of `steps` starts, kilometres from the lit point: the same widening cone at any
+ * step count, so the far march's two steps cover the near march's six.
+ *
+ * @internal
+ */
+export const lightStepStartKilometers = (index: number, steps: number): number => {
+  const whole = LIGHT_STEP_GROWTH ** LIGHT_STEPS
+
+  return (VOLUME_LIGHT_MARCH_KILOMETERS * (whole ** (index / steps) - 1)) / (whole - 1)
+}
+
 /**
  * The light march stops past this optical depth towards the sun (under 2 % gets through), and skips steps that add under this share of the light.
  *
@@ -408,13 +425,13 @@ export const VOLUME_GROUND_ALBEDO = 0.08
  *
  * @internal
  */
-export const VOLUME_BASE_SKY_SHARE = 0.35
+export const VOLUME_BASE_SKY_SHARE = 0.2
 /**
  * How much of the cloud's optical depth above a point dims the skylight there (it comes from all around, not only from above).
  *
  * @internal
  */
-export const VOLUME_SKY_DEPTH_SCALE = 0.25
+export const VOLUME_SKY_DEPTH_SCALE = 0.5
 /**
  * Without an atmosphere: the light on the volume, from overhead and from the sky.
  *
@@ -436,22 +453,23 @@ export const MULTIPLE_SCATTERING_OCTAVES: readonly { share: number; depthScale: 
   { share: 0.34, depthScale: 0.125, asymmetryScale: 0.125 },
 ]
 /**
- * The two lobes of the droplets' phase function: forward (the silver lining) and back, and the forward one's share.
+ * The lobes of the droplets' phase function (lightweightvk_ai's fit): forward, back, and a narrow forward one that
+ * makes the silver lining of thin cloud against the sun. Each octave scales their asymmetries.
  *
  * @internal
  */
-const FORWARD_LOBE_ASYMMETRY = 0.75
-/** @internal */
-const BACKWARD_LOBE_ASYMMETRY = -0.25
-/** @internal */
-const FORWARD_LOBE_SHARE = 0.7
+const PHASE_LOBES: readonly { share: number; asymmetry: number }[] = [
+  { share: 0.5, asymmetry: 0.8 },
+  { share: 0.4, asymmetry: -0.25 },
+  { share: 0.1, asymmetry: 0.97 },
+]
 
 /**
  * How much of the optical depth dims the light scattered past the octaves: it reaches deeper than the last octave, not as deep as light through clear air, so cores shade themselves.
  *
  * @internal
  */
-export const REMAINING_SCATTERING_DEPTH_SCALE = 1 / 8
+export const REMAINING_SCATTERING_DEPTH_SCALE = 1 / 4
 
 /** @internal */
 const remainingScatteringShare = (): number => {
@@ -460,8 +478,7 @@ const remainingScatteringShare = (): number => {
   // Straight down, against an overhead sun: the view and the light cross the same optical depth t, so each octave adds
   // its share and phase times the integral of e^-t e^(-depthScale t), 1 / (1 + depthScale).
   const octaves = MULTIPLE_SCATTERING_OCTAVES.reduce((sum, { share, depthScale, asymmetryScale }) => {
-    const backPhase =
-      FORWARD_LOBE_SHARE * phase(-1, FORWARD_LOBE_ASYMMETRY * asymmetryScale) + (1 - FORWARD_LOBE_SHARE) * phase(-1, BACKWARD_LOBE_ASYMMETRY * asymmetryScale)
+    const backPhase = PHASE_LOBES.reduce((lobes, lobe) => lobes + lobe.share * phase(-1, lobe.asymmetry * asymmetryScale), 0)
 
     return sum + (share * backPhase) / (1 + depthScale)
   }, 0)
@@ -479,16 +496,18 @@ const remainingScatteringShare = (): number => {
 export const REMAINING_SCATTERING_SHARE = remainingScatteringShare()
 
 /**
- * The droplets' phase function as two Henyey-Greenstein lobes, their asymmetries scaled by `asymmetryScale`.
+ * The droplets' phase function as Henyey-Greenstein lobes (`PHASE_LOBES`), their asymmetries scaled by `asymmetryScale`.
  *
  * @internal
  */
-export const dualLobePhase = (cosine: Node<'float'>, asymmetryScale: number): Node<'float'> => {
-  return mix(
-    henyeyGreenstein(cosine, BACKWARD_LOBE_ASYMMETRY * asymmetryScale),
-    henyeyGreenstein(cosine, FORWARD_LOBE_ASYMMETRY * asymmetryScale),
-    FORWARD_LOBE_SHARE,
-  ) as unknown as Node<'float'>
+export const cloudPhase = (cosine: Node<'float'>, asymmetryScale: number): Node<'float'> => {
+  let sum: Node<'float'> = float(0)
+
+  for (const { share, asymmetry } of PHASE_LOBES) {
+    sum = sum.add(henyeyGreenstein(cosine, asymmetry * asymmetryScale).mul(share)) as unknown as Node<'float'>
+  }
+
+  return sum
 }
 
 /**

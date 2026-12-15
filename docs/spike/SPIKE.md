@@ -2269,6 +2269,15 @@ From the local density alone (not faded with the far layer, and the same at any 
 its mean over a cloud's rounded top, so it only moves light from the edges to the cores: a thick cloud seen
 from above still reflects as the flat layer does.
 
+### Clouds: the volume's light
+
+The light march towards the sun is a widening cone (lightweightvk_ai): six steps, each 1.9 times longer, reaching
+2.5 km, so a point sees the lumps beside it and the head above it. The far march takes two steps over the same cone.
+The phase has three lobes (0.5 at g 0.8, 0.4 at g -0.25, 0.1 at g 0.97); the narrow one is the silver lining of thin
+cloud against the sun. What looked flat before was the light scattered past the octaves (isotropic) reaching too deep
+and the sky lighting the bases nearly as much as the tops: the remainder's optical depth scale went from 1/8 to 1/4,
+the bases' skylight from 0.35 to 0.2 of the tops', and the cloud above dims the skylight twice as fast (0.5).
+
 ### Clouds: striding through clear air
 
 Through clear air the march strides `VOLUME_CLEAR_STRIDE` steps at a time (on the same lattice of steps). A stride
