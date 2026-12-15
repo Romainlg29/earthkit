@@ -44,8 +44,8 @@ export const stratusDensity = (lumps: Node<'float'>, height: Node<'float'>, { co
 }
 
 /**
- * Where a heaped cloud is read: the point in the drifted noise, its height as a share of the thickness, the lumps read
- * the noise's evolution and the layer's thickness.
+ * Where a heaped cloud is read: the noise textures, the point in the drifted noise, its height as a share of the
+ * thickness, the noise's evolution and the layer's thickness.
  *
  * @internal
  */

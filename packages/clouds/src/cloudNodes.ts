@@ -283,7 +283,7 @@ export const STRATUS_BASE_SOFTNESS = 0.06
 
 /**
  * A heaped cloud's cell: the noise's threshold for a cover (`floor + (1 - cover) × range`, close to the noise's
- * quantiles), how far over it the cell grows from its edge to its core, how deep its lumps carve its outline, and how tall
+ * quantiles), how far over it the cell grows from its edge to its core, how deep its billows carve its outline, and how tall
  * its edge stands against its core, stratocumulus to cumulus.
  *
  * @internal
@@ -432,10 +432,10 @@ export const VOLUME_LOWEST_TOP = 0.35
 /** @internal */
 export const VOLUME_TOP_GAIN = 1.5
 /**
- * The clouds' mean density below their top under a full cover, against their densest: what light crosses on its way
- * down, against the square of the cover: 0.75 for stratus (measured on the raw shape noise heaped clouds once used;
- * stratus' own not measured), and for heaped cells modelled over uniform noise: stratocumulus' broad cells 0.65,
- * cumulus' towers 0.42.
+ * The clouds' mean density below their top, against their densest: what light crosses on its way down. It goes about as
+ * the square of the cover, times 0.75 for stratus (measured on the raw shape noise heaped clouds once used; stratus' own
+ * not measured), 0.65 for stratocumulus' broad cells and 0.42 for cumulus' towers (modelled over uniform noise at the
+ * covers each type usually shows).
  *
  * @internal
  */
