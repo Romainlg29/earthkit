@@ -1,5 +1,25 @@
 import type { Node } from 'three/webgpu'
-import { Break, If, Loop, abs, asin, atan, float, max, mix, mx_noise_float, pow, saturate, select, smoothstep, texture, uniform, vec2, vec3 } from 'three/tsl'
+import {
+  Break,
+  If,
+  Loop,
+  abs,
+  asin,
+  atan,
+  float,
+  max,
+  min,
+  mix,
+  mx_noise_float,
+  pow,
+  saturate,
+  select,
+  smoothstep,
+  texture,
+  uniform,
+  vec2,
+  vec3,
+} from 'three/tsl'
 import {
   CIRRUS_STRETCH,
   CLOUD_MAXIMUM_OPTICAL_DEPTH,
@@ -37,14 +57,8 @@ import { DataTexture, LinearFilter, Vector3 } from 'three'
 import { CLOUD_TYPE_HEAPING, type CloudState, typeDensityScale } from './cloudSettings.js'
 import { DOME_EDGE_HEIGHT_SHARE, DOME_RISE_GAIN, VOLUME_SMALLEST_THICKNESS_KILOMETERS, fractional, setInverseRadii } from './cloudNodes.js'
 import { type CloudNoiseTextures } from './cloudMarchTypes.js'
-import {
-  STRATUS_SHAPE_FLOOR,
-  STRATUS_TOP_NARROWING,
-  VOLUME_BASE_SOFTNESS,
-  VOLUME_DENSITY_CONTRAST,
-  VOLUME_SHAPE_TILE_KILOMETERS,
-  VOLUME_TOP_NARROWING,
-} from './cloudNodes.js'
+import { heapedDensity, stratusDensity } from './cloudVolumeShape.js'
+import { VOLUME_HEAPED_MOST_COVERAGE, VOLUME_SIZE_GAIN, VOLUME_SHAPE_TILE_KILOMETERS } from './cloudNodes.js'
 import { texture3D } from 'three/tsl'
 
 /**
@@ -462,7 +476,8 @@ export class CloudShading {
     const edgeCoverage = mix(float(0.5), float(VOLUME_EDGE_COVERAGE), lumpiness)
 
     return {
-      coverage: saturate(margin.mul(coverageGain).add(edgeCoverage))
+      // Cumulus stand apart with clear sky between them even in their field's core; stratocumulus may close into a deck.
+      coverage: min(saturate(margin.mul(coverageGain).add(edgeCoverage)), mix(float(1), float(VOLUME_HEAPED_MOST_COVERAGE), smoothstep(0.5, 1, heaping)))
         .mul(saturate(this.coverage.mul(50)))
         .toConst() as unknown as Node<'float'>,
       top: mix(float(VOLUME_LOWEST_TOP), float(1), saturate(margin.mul(VOLUME_TOP_GAIN).add(0.5)))
@@ -470,6 +485,9 @@ export class CloudShading {
         .toConst() as unknown as Node<'float'>,
       heaping,
       lumpiness,
+      size: saturate(margin.mul(VOLUME_SIZE_GAIN)).toConst() as unknown as Node<'float'>,
+      // Geocentric rather than geodetic up: a fifth of a degree apart at most, which a column of the layer's thickness never shows.
+      upNoise: drifted.normalize().toConst() as unknown as Node<'vec3'>,
     }
   }
 
@@ -521,11 +539,22 @@ export class CloudShading {
 
   /** The clouds' density at a point of the noise, at a height in the layer, before erosion: docs/spike/SPIKE.md, "Clouds: the volume's shape". */
   cloudAt(textures: CloudNoiseTextures, noisePoint: Node<'vec3'>, height: Node<'float'>, envelope: CloudEnvelope): Node<'float'> {
-    const narrowing = mix(float(STRATUS_TOP_NARROWING), float(VOLUME_TOP_NARROWING), envelope.lumpiness)
-    const profile = saturate(height.div(VOLUME_BASE_SOFTNESS)).mul(float(1).sub(smoothstep(envelope.top.mul(narrowing), envelope.top, height)))
-    const noise = texture3D(textures.shape, noisePoint.div(VOLUME_SHAPE_TILE_KILOMETERS).add(vec3(0, 0, this.evolution.mul(0.5)))).level(float(0)).r
-    const shape = mix(noise.mul(1 - STRATUS_SHAPE_FLOOR).add(STRATUS_SHAPE_FLOOR), noise, envelope.lumpiness)
+    const { lumpiness } = envelope
+    const evolving = vec3(0, 0, this.evolution.mul(0.5))
+    const lumps = texture3D(textures.shape, noisePoint.div(VOLUME_SHAPE_TILE_KILOMETERS).add(evolving)).level(float(0)).r.toConst()
+    const density = float(0).toVar()
 
-    return saturate(shape.mul(profile).sub(float(1).sub(envelope.coverage)).mul(VOLUME_DENSITY_CONTRAST)) as unknown as Node<'float'>
+    // Each shape only where some of it shows: the types vary over hundreds of kilometres, so a pixel's neighbours branch
+    // alike, and heaped clouds skip the stratus' formula (and the reverse) in the view's steps and the light's.
+    If(lumpiness.lessThan(1), () => {
+      density.assign(stratusDensity(lumps, height, envelope))
+    })
+    If(lumpiness.greaterThan(0), () => {
+      density.assign(
+        mix(density, heapedDensity({ textures, noisePoint, height, lumps, evolving, thicknessKilometers: this.thicknessKilometers }, envelope), lumpiness),
+      )
+    })
+
+    return density as unknown as Node<'float'>
   }
 }

@@ -19,6 +19,7 @@ sources:
   - 'Romainlg29/earthkit:packages/clouds/src/cloudSettings.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cloudLayers.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cloudShading.ts'
+  - 'Romainlg29/earthkit:packages/clouds/src/cloudVolumeShape.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cloudLighting.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cloudVolumeLighting.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cloudViewNodes.ts'
@@ -275,7 +276,8 @@ seconds on a first load (longer on WebGL 2), instead of freezing the page.
 
 `'ultra'` is what `'auto'` picks on desktops: within `CLOUD_VOLUME_RANGE_METERS`
 (50 km) of the camera the clouds are a 3D volume: the layer's clouds set how much of the sky 3D noise covers and how
-high it rises, so single cumulus heads stand up from a flat base, narrowing towards rounded tops and eroded into wisps,
+high it rises, so heaped clouds stand apart as single clouds of many sizes (a cumulus field's core covers about 60 % of the
+sky), each with its own rounded, uneven base, narrowing towards rounded tops and eroded into wisps,
 lit by the sun, the Moon, the sky and the ground below with light scattered many times (bright sunlit tops, shaded
 creases, grey bases, a silver lining against the sun). Once the noise is ready, the camera can fly into them: they no longer fade near the layer. Farther
 away they cross-fade into the layer drawn as at `'high'`. The 3D noise is generated in a worker when the plugin installs

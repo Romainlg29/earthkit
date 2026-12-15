@@ -163,7 +163,7 @@ export interface CloudVolume {
  * @internal
  */
 export interface CloudEnvelope {
-  /** The share of the sky the 3D shape noise covers, 0 to 1. */
+  /** The share of the sky the clouds cover, 0 to 1: the 3D shape noise's for stratus, the cells' for heaped clouds. */
   coverage: Node<'float'>
   /** How high the clouds may rise, as a share of the thickness. */
   top: Node<'float'>
@@ -171,6 +171,10 @@ export interface CloudEnvelope {
   heaping: Node<'float'>
   /** How lumpy rather than smooth: 0 for stratus, 1 from stratocumulus up. */
   lumpiness: Node<'float'>
+  /** How large heaped clouds' cells grow, 0 (the shape noise's own) to 1 (`VOLUME_LARGE_SHAPE_SCALE` times larger, mixed in). */
+  size: Node<'float'>
+  /** Up at the point, in the drifted noise: the cells are read down their columns, at the layer's base. */
+  upNoise: Node<'vec3'>
 }
 
 /**
@@ -271,14 +275,77 @@ export const cloudPowderMean = (densityScale: number): number => {
   return 0.67 * Math.max(densityScale, 0.05) ** -0.26
 }
 /**
- * The share of the thickness over which a cloud's base fades in, and the share of its top's height from which the
- * profile narrows to none at the top: only the strongest lumps of the shape noise rise past it.
+ * The share of a cloud's top's height from which the profile narrows to none at the top (a heaped cell's own top): only
+ * the strongest lumps of the shape noise rise past it.
  *
  * @internal
  */
-export const VOLUME_BASE_SOFTNESS = 0.06
-/** @internal */
 export const VOLUME_TOP_NARROWING = 0.25
+/**
+ * Stratus' base fades in over this share of the thickness.
+ *
+ * @internal
+ */
+export const STRATUS_BASE_SOFTNESS = 0.06
+
+/**
+ * A heaped cloud's cell: the noise's threshold for a cover (`floor + (1 - cover) × range`, close to the noise's
+ * quantiles), how far over it the cell grows from its edge to its core, how tall its edge stands against its core, and
+ * how deep its lumps carve its outline.
+ *
+ * @internal
+ */
+export const VOLUME_CELL_THRESHOLD_FLOOR = 0.15
+/** @internal */
+export const VOLUME_CELL_THRESHOLD_RANGE = 0.8
+/** @internal */
+export const VOLUME_CELL_EDGE_SOFTNESS = 0.3
+/** @internal */
+export const VOLUME_CELL_LOWEST_TOP = 0.3
+/** @internal */
+export const VOLUME_CELL_EROSION = 0.7
+/**
+ * How much of its height a cell's column is read straight down: the rest moves through the noise as it rises, so its
+ * sides bulge and lean rather than stand as walls.
+ *
+ * @internal
+ */
+export const VOLUME_CELL_VERTICALITY = 0.6
+
+/**
+ * A cloud's base rounds over this share of its top's height, and sits up to this share higher at a heaped cell's edge
+ * than in its core, so no two bases line up and each underside is a dome of its own.
+ *
+ * @internal
+ */
+export const VOLUME_BASE_ROUNDING = 0.25
+/** @internal */
+export const VOLUME_BASE_LIFT = 0.1
+
+/**
+ * The large lumps' scale against the shape noise's tile, not a whole number so the two tiles never repeat together,
+ * and their share of the shape where the clouds grow largest (in the cores of the layer's clouds).
+ *
+ * @internal
+ */
+export const VOLUME_LARGE_SHAPE_SCALE = 2.63
+/** @internal */
+export const VOLUME_LARGE_SHAPE_SHARE = 0.65
+/**
+ * How fast heaped clouds' cells grow from the layer's cloud edges (small) to its cores (large), per `COVERAGE_NOISE_SPREAD` of
+ * the clouds' noise over its threshold.
+ *
+ * @internal
+ */
+export const VOLUME_SIZE_GAIN = 1.5
+
+/**
+ * The shape noise's mean over the stretched texture: a mix of two independent reads is spread back about it by
+ * `1 / sqrt((1 - share)² + share²)`, so the mix covers as much of the sky as one read.
+ *
+ * @internal
+ */
+export const SHAPE_NOISE_MEAN = 0.56
 /**
  * The volume's cover at the layer's cloud edge, and how fast it grows inwards (and shrinks outwards) per
  * `COVERAGE_NOISE_SPREAD` of the clouds' noise over its threshold.
@@ -294,6 +361,12 @@ export const VOLUME_EDGE_COVERAGE = 0.45
 export const VOLUME_SMALLEST_COVERAGE = 0.1
 /** @internal */
 export const VOLUME_COVERAGE_GAIN = 1
+/**
+ * The most cover the shape noise gets in a cumulus field's core, so single clouds keep clear sky between them.
+ *
+ * @internal
+ */
+export const VOLUME_HEAPED_MOST_COVERAGE = 0.6
 /**
  * The share of the thickness the clouds' tops reach at a heaping (0 stratus, 0.5 stratocumulus, 1 cumulus): a fifth for
  * stratus, about two fifths for stratocumulus, all of it for cumulus.
@@ -350,12 +423,15 @@ export const VOLUME_LOWEST_TOP = 0.35
 export const VOLUME_TOP_GAIN = 1.5
 /**
  * The clouds' mean density below their top under a full cover, against their densest: what light crosses on its way
- * down. It goes about as the square of the cover (measured over the shape noise: 0.76 at a full cover, 0.39 at 0.7,
- * 0.14 at 0.45).
+ * down. It goes about as the square of the cover: 0.75 for stratus (measured on the raw shape noise heaped clouds used
+ * before: 0.76 at a full cover, 0.39 at 0.7, 0.14 at 0.45; stratus' own not measured), 0.5 for heaped clouds' cells
+ * (0.33 at 0.8, 0.18 at 0.6, 0.08 at 0.45).
  *
  * @internal
  */
 export const VOLUME_MEAN_DENSITY = 0.75
+/** @internal */
+export const HEAPED_MEAN_DENSITY = 0.5
 /**
  * The longest path the light takes through a cloud to a point in it, kilometres: at a low light, it comes in through the
  * cloud's flank rather than down its column.

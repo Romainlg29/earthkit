@@ -352,6 +352,8 @@ export class CloudMarch {
       top: float(0).toVar(),
       heaping: float(0).toVar(),
       lumpiness: float(0).toVar(),
+      size: float(0).toVar(),
+      upNoise: vec3(0, 0, 1).toVar(),
     } as unknown as CloudEnvelope
     const inColumn = float(0).toVar()
 
@@ -364,6 +366,8 @@ export class CloudMarch {
       envelope.top.assign(here.top)
       envelope.heaping.assign(here.heaping)
       envelope.lumpiness.assign(here.lumpiness)
+      envelope.size.assign(here.size)
+      envelope.upNoise.assign(here.upNoise)
       inColumn.assign(select(here.coverage.greaterThan(VOLUME_SMALLEST_COVERAGE).and(here.top.greaterThan(height)), float(1), float(0)))
     })
 
