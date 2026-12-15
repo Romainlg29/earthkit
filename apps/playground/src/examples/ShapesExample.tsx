@@ -180,7 +180,7 @@ const ShapesProvider = ({ children }: { children?: ReactNode }) => {
  */
 export const ShapesExample = () => {
   const [earth, setEarth] = useState<EarthImpl | null>(null)
-  const style = useMemo(() => rasterBasemapStyle({ 'raster-saturation': -0.6 }), [])
+  const style = useMemo(() => rasterBasemapStyle({ 'raster-saturation': -0.6 }, 'map'), [])
 
   return (
     <ExampleShell

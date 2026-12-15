@@ -4,7 +4,8 @@ import { type ExpressionSpecification, type StyleLayerPaint, type StyleSpecifica
 
 /**
  * Where the examples read their data. The live pages stream free public services (no key): Re:Earth terrain,
- * OpenStreetMap raster tiles, OpenFreeMap vector tiles (OpenMapTiles schema) and Terrarium elevation on AWS.
+ * EOX's Sentinel-2 cloudless satellite mosaic and OpenStreetMap raster tiles, OpenFreeMap vector tiles (OpenMapTiles
+ * schema) and Terrarium elevation on AWS.
  * `?fixtures` swaps every URL for the playground's synthetic tiles, for the browser checks (the sandbox reaches
  * no tile host). Override the live hosts in apps/playground/.env.
  */
@@ -21,6 +22,15 @@ export const rasterTilesUrl = useFixtures
   ? `${base}fixtures/imagery/{z}/{x}/{y}.png`
   : (import.meta.env.VITE_IMAGERY_URL ?? 'https://tile.openstreetmap.org/{z}/{x}/{y}.png')
 export const rasterAttribution = useFixtures ? 'Fixture imagery' : '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+/** EOX's Sentinel-2 cloudless mosaic for a year (s2maps.eu): about 10 m a pixel, so sharp to zoom 15. */
+export const eoxSatelliteUrl = (layer: string) => `https://tiles.maps.eox.at/wmts/1.0.0/${layer}/default/g/{z}/{y}/{x}.jpg`
+export const satelliteTilesUrl = useFixtures ? rasterTilesUrl : (import.meta.env.VITE_SATELLITE_URL ?? eoxSatelliteUrl('s2cloudless-2020_3857'))
+export const satelliteAttribution = useFixtures
+  ? rasterAttribution
+  : '<a href="https://s2maps.eu">Sentinel-2 cloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data)'
+export const satelliteMaximumZoom = useFixtures ? 18 : 15
+/** `?imagery=map` shows the street map where an example would show satellite imagery. */
+const preferStreetMap = params.get('imagery') === 'map'
 export const elevationTilesUrl = useFixtures
   ? `${base}fixtures/dem/{z}/{x}/{y}.png`
   : (import.meta.env.VITE_DEM_URL ?? 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png')
@@ -72,11 +82,18 @@ export const vectorSchema: VectorSchema = useFixtures
       buildingBase: ['coalesce', ['get', 'render_min_height'], 0],
     }
 
+/** Which raster basemap an example shows: satellite imagery for scenery, the street map under data it draws. */
+export type Basemap = 'satellite' | 'map'
+
 /** A raster basemap as a one-layer style, so GeoJSON layers can sit on it. `paint` tints it. */
-export const rasterBasemapStyle = (paint: StyleLayerPaint<'raster'> = {}): StyleSpecification => {
+export const rasterBasemapStyle = (paint: StyleLayerPaint<'raster'> = {}, basemap: Basemap = 'satellite'): StyleSpecification => {
+  const satellite = basemap === 'satellite' && !preferStreetMap
+  const source = satellite
+    ? { type: 'raster' as const, tiles: [satelliteTilesUrl], tileSize: 256, maxzoom: satelliteMaximumZoom, attribution: satelliteAttribution }
+    : { type: 'raster' as const, tiles: [rasterTilesUrl], tileSize: 256, maxzoom: useFixtures ? 18 : 19, attribution: rasterAttribution }
   return {
     version: 8,
-    sources: { basemap: { type: 'raster', tiles: [rasterTilesUrl], tileSize: 256, maxzoom: useFixtures ? 18 : 19, attribution: rasterAttribution } },
+    sources: { basemap: source },
     layers: [{ id: 'basemap', type: 'raster', source: 'basemap', paint }],
   }
 }

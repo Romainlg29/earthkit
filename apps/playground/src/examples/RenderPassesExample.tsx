@@ -39,7 +39,7 @@ const SelectOnClick = ({ onSelect }: { onSelect: (position: ElevatedTuple) => vo
 export const RenderPassesExample = () => {
   const [strength, setStrength] = useState(vignettePlugin.strength.value)
   const [selected, setSelected] = useState<ElevatedTuple | null>(glowPlugin.selected)
-  const style = useMemo(() => rasterBasemapStyle({ 'raster-saturation': -0.3 }), [])
+  const style = useMemo(() => rasterBasemapStyle({ 'raster-saturation': -0.3 }, 'map'), [])
 
   return (
     <ExampleShell

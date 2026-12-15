@@ -95,7 +95,7 @@ const DrawingProvider = ({ children }: { children?: ReactNode }) => (
  * vertices while one finger still pans and two fingers pinch; finished features are draped on the terrain, as GeoJSON.
  */
 export const DrawExample = () => {
-  const style = useMemo(() => rasterBasemapStyle({ 'raster-saturation': -0.3 }), [])
+  const style = useMemo(() => rasterBasemapStyle({ 'raster-saturation': -0.3 }, 'map'), [])
 
   return (
     <ExampleShell
