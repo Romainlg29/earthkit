@@ -3,14 +3,14 @@ import type { AtmosphereParameters, HeightFogOptions } from '@earthkit/globe/atm
 import { EarthProvider, type EarthControls, type Terrain } from '@earthkit/globe/react'
 import { Fragment, useEffect, useState, type ComponentProps, type ComponentType, type ReactNode } from 'react'
 
-import { cameraFromParams } from './data'
+import { cameraFromParams, useFixtures } from './data'
 import { ExampleSidebar, useMediaQuery } from './ExampleSidebar'
 import { ShellCanvas } from './ShellCanvas'
-import { cameraLongitude, dateAtLocalSolarHours, parseTimeOfDay, TimeOfDay } from './TimeOfDay'
+import { afternoonSolarHours, cameraLongitude, dateAtLocalSolarHours, parseTimeOfDay, TimeOfDay } from './TimeOfDay'
 import './examples.css'
 
 const searchParams = new URLSearchParams(location.search)
-/** `?date=<ISO time>` fixes the sun, so browser checks see the same light at any hour. Default: now. */
+/** `?date=<ISO time>` fixes the sun, so browser checks see the same light at any hour. Default: today, in low afternoon light (now under `?fixtures`). */
 const requestedDate = new Date(searchParams.get('date') ?? Number.NaN)
 const date = Number.isNaN(requestedDate.getTime()) ? undefined : requestedDate
 /** `?time=HH:MM`: local solar time at the example's starting view, on the UTC day of `?date`, or today. */
@@ -28,10 +28,15 @@ declare global {
   }
 }
 
+/** The sun's time an example opens at: `?time`, else `?date`, else low afternoon light at its starting view (now under `?fixtures`). */
 const initialDate = (view: CameraView): Date => {
-  const startView = cameraFromParams(view)
+  const [longitudeDegrees, latitudeDegrees] = cameraFromParams(view).center
 
-  return requestedTimeOfDay === null ? (date ?? new Date()) : dateAtLocalSolarHours(requestedTimeOfDay, startView.center[0], date)
+  if (requestedTimeOfDay !== null) return dateAtLocalSolarHours(requestedTimeOfDay, longitudeDegrees, date)
+
+  if (date !== undefined) return date
+
+  return useFixtures ? new Date() : dateAtLocalSolarHours(afternoonSolarHours(latitudeDegrees), longitudeDegrees)
 }
 
 export interface ExampleShellProps {
@@ -83,7 +88,7 @@ export interface ExampleShellProps {
   overlay?: ReactNode
   /** The DOM around the canvas, for an example that embeds the map in a page. Default: the whole window. */
   className?: string
-  /** The sun's time, overriding `?date`, `?time` and the time-of-day slider (which it hides). Default: now. */
+  /** The sun's time, overriding `?date`, `?time` and the time-of-day slider (which it hides). Default: the slider's, which opens in low afternoon light (now under `?fixtures`). */
   date?: Date
   /** Show the globe / flat map button in the map controls. Default: false. */
   viewSwitch?: boolean
