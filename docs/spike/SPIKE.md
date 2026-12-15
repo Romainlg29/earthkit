@@ -2317,16 +2317,16 @@ two scales (the tile's and 2.63 times it, more of the large one in the cores of 
 to one read's contrast about the noise's mean), says which columns hold a cloud and how far inside it they are. A cell
 stands tall in its core and short at its edge, its base sits low in its core and lifted up to a tenth of the top at its
 edge (so undersides are rounded and no two bases line up), and billows of the shape noise at half its tile (about 750 m down to 190 m) carve its outline. The type shapes the cells:
-stratocumulus' edges stand at 70 % of the core's height and round only near the top (broad, flat-topped cells),
+stratocumulus' edges stand at 70 % of the core's height and round from 60 % of their height up (broad, flat-topped cells),
 cumulus' edges at 20 % and narrow from 15 % of the height up (towers with rounded heads). The column is read
 only 60 % of the way down, so the cells' sides bulge and lean rather than stand as walls. In a cumulus field's core the
 columns cover about 60 % at most, so single clouds keep clear sky between them; stratocumulus may close into a deck.
 
-What it costs and leaves open: a heaped step reads the shape texture three times (the lumps, the small and the large
+What it costs and leaves open: a heaped step reads the shape texture three times (the billows, the small and the large
 cells), in the view's steps and in each of the light's, and branches on the type so stratus and heaped clouds each pay
-for their own formula only. The cells are about a third less dense on average than the old shape (the light's
-`HEAPED_MEAN_DENSITY`), but `cloudPowderMean` and the near/far reflectance seam were measured on the old shape and not
-again. The far layer and the ground shadows still draw a cumulus field's core in full, so its cover differs across the
+for their own formula only. The light's mean density over the cells is modelled over uniform noise
+(`STRATOCUMULUS_MEAN_DENSITY`, `CUMULUS_MEAN_DENSITY`), not measured on the texture; `cloudPowderMean` and the near/far
+reflectance seam were measured on the old shape and not again. The far layer and the ground shadows still draw a cumulus field's core in full, so its cover differs across the
 fade band at 50 km.
 
 Stratus flattens it all: one sheet from a soft base, its profile narrowing only near its top, and the shape noise

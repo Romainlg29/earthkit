@@ -294,6 +294,8 @@ export const VOLUME_CELL_THRESHOLD_RANGE = 0.8
 /** @internal */
 export const VOLUME_CELL_EDGE_SOFTNESS = 0.3
 /** @internal */
+export const VOLUME_CELL_EROSION = 0.7
+/** @internal */
 export const STRATOCUMULUS_LOWEST_TOP = 0.7
 /** @internal */
 export const CUMULUS_LOWEST_TOP = 0.2
@@ -312,8 +314,6 @@ export const CUMULUS_TOP_NARROWING = 0.15
  * @internal
  */
 export const HEAPED_BILLOW_TILE_SHARE = 0.5
-/** @internal */
-export const VOLUME_CELL_EROSION = 0.7
 /**
  * How much of its height a cell's column is read straight down: the rest moves through the noise as it rises, so its
  * sides bulge and lean rather than stand as walls.
@@ -433,15 +433,17 @@ export const VOLUME_LOWEST_TOP = 0.35
 export const VOLUME_TOP_GAIN = 1.5
 /**
  * The clouds' mean density below their top under a full cover, against their densest: what light crosses on its way
- * down. It goes about as the square of the cover: 0.75 for stratus (measured on the raw shape noise heaped clouds used
- * before: 0.76 at a full cover, 0.39 at 0.7, 0.14 at 0.45; stratus' own not measured), 0.5 for heaped clouds' cells
- * (0.33 at 0.8, 0.18 at 0.6, 0.08 at 0.45).
+ * down, against the square of the cover: 0.75 for stratus (measured on the raw shape noise heaped clouds once used;
+ * stratus' own not measured), and for heaped cells modelled over uniform noise: stratocumulus' broad cells 0.65,
+ * cumulus' towers 0.42.
  *
  * @internal
  */
 export const VOLUME_MEAN_DENSITY = 0.75
 /** @internal */
-export const HEAPED_MEAN_DENSITY = 0.5
+export const STRATOCUMULUS_MEAN_DENSITY = 0.65
+/** @internal */
+export const CUMULUS_MEAN_DENSITY = 0.42
 /**
  * The longest path the light takes through a cloud to a point in it, kilometres: at a low light, it comes in through the
  * cloud's flank rather than down its column.

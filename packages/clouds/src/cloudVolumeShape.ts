@@ -59,7 +59,8 @@ export interface HeapedCloudPoint {
 
 /**
  * Heaped clouds' density: single cells from the noise read where the column meets the base (small and large cells
- * mixed), each tall and low-based in its core, short and lifted at its edge, its outline carved by the lumps.
+ * mixed), each tall and low-based in its core, short and lifted at its edge, its outline carved by billows at half the
+ * shape noise's tile; stratocumulus' cells broad and flat-topped, cumulus' towers rising from their cores.
  *
  * @internal
  */
