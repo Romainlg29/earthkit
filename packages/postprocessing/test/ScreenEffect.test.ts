@@ -105,7 +105,7 @@ describe('ready-made effects', () => {
     const grading = new ColorGrading()
 
     grading.setSettings({ saturation: 1.2 })
-    expect([grading.brightness.value, grading.contrast.value, grading.saturation.value]).toEqual([1, 1, 1.2])
+    expect([grading.brightness.value, grading.power.value, grading.contrast.value, grading.saturation.value]).toEqual([1, 1, 1, 1.2])
     const bloom = new Bloom()
 
     bloom.setSettings({ threshold: 2 })
@@ -213,5 +213,9 @@ describe('ready-made effects, bloom and grading passes', () => {
     expect(earth.renderPasses.has('color-grading')).toBe(false)
     grading.setSettings({ brightness: 1.2 })
     expect(earth.renderPasses.has('color-grading')).toBe(true)
+    grading.setSettings({ brightness: 1, power: 1.15 })
+    expect(earth.renderPasses.has('color-grading')).toBe(true)
+    grading.setSettings({ power: 1 })
+    expect(earth.renderPasses.has('color-grading')).toBe(false)
   })
 })

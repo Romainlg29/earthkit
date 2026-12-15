@@ -14,10 +14,11 @@ import {
   Terrain,
   useEarth,
 } from '@earthkit/globe/react'
+import { Bloom, ColorGrading, Vignette } from '@earthkit/postprocessing/react'
 import { useLayoutEffect, useRef, useState, type ComponentProps } from 'react'
 
 import { MapControls } from '../controls/MapControls'
-import { cameraFromParams, forceWebGL, terrainAttribution, terrainUrl, withAtmosphere } from './data'
+import { cameraFromParams, forceWebGL, terrainAttribution, terrainUrl, withAtmosphere, withCinematicLook } from './data'
 import type { ExampleShellProps } from './ExampleShell'
 
 /** `?shafts`: the sun shadows (clouds) shadow the haze too, for light shafts. */
@@ -48,6 +49,15 @@ const ShellControls = ({ create, ...props }: ComponentProps<typeof EarthControls
 
   return <EarthControls globe={globe} {...props} />
 }
+
+/** A filmic grade for aerial views: a little punch and colour, a faint glow on the brightest pixels, a soft vignette. */
+const CinematicLook = () => (
+  <>
+    <Bloom strength={0.1} threshold={4} />
+    <ColorGrading power={1.15} saturation={1.15} />
+    <Vignette strength={0.3} />
+  </>
+)
 
 /** Plain lights for `?atmosphere=0`. */
 const PlainLights = () => {
@@ -83,6 +93,7 @@ export const ShellCanvas = ({
   atmosphereSunOcclusion,
   atmosphereHeightFog,
   standInSky = true,
+  cinematicLook = true,
   atmosphereLoading,
   viewSwitch = false,
   gpuTimings,
@@ -114,6 +125,7 @@ export const ShellCanvas = ({
         ) : (
           <PlainLights />
         )}
+        {atmosphere && cinematicLook && withCinematicLook ? <CinematicLook /> : null}
       </RenderPipeline>
       <ShellControls key={controlsKey} create={createGlobeController} {...controls} />
       <MapControls viewSwitch={viewSwitch} />

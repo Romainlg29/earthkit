@@ -46,6 +46,7 @@ export const RenderPassesExample = () => {
       title="Render passes"
       description="Plugins that add render passes and draped layers: a vignette over the finished picture, a lift of the brightest highlights, and a glow draped on the terrain. Click the map to move the glow."
       camera={VIEW}
+      cinematicLook={false}
       provider={provider}
       panel={
         <>
