@@ -313,8 +313,8 @@ export const VOLUME_CELL_EROSION = 0.7
 export const VOLUME_CELL_VERTICALITY = 0.6
 
 /**
- * A cloud's base rounds over this share of its top's height, and sits up to this share higher under its smaller lumps
- * than under its largest, so no two bases line up and each underside is a dome of its own.
+ * A cloud's base rounds over this share of its top's height, and sits up to this share higher at a heaped cell's edge
+ * than in its core, so no two bases line up and each underside is a dome of its own.
  *
  * @internal
  */
@@ -332,7 +332,7 @@ export const VOLUME_LARGE_SHAPE_SCALE = 2.63
 /** @internal */
 export const VOLUME_LARGE_SHAPE_SHARE = 0.65
 /**
- * How fast the lumps grow from the layer's cloud edges (small) to its cores (large), per `COVERAGE_NOISE_SPREAD` of
+ * How fast heaped clouds' cells grow from the layer's cloud edges (small) to its cores (large), per `COVERAGE_NOISE_SPREAD` of
  * the clouds' noise over its threshold.
  *
  * @internal
@@ -423,8 +423,9 @@ export const VOLUME_LOWEST_TOP = 0.35
 export const VOLUME_TOP_GAIN = 1.5
 /**
  * The clouds' mean density below their top under a full cover, against their densest: what light crosses on its way
- * down. It goes about as the square of the cover: for stratus' sheet (measured: 0.76 at a full cover, 0.39 at 0.7, 0.14
- * at 0.45), and for heaped clouds' cells (0.33 at 0.8, 0.18 at 0.6, 0.08 at 0.45).
+ * down. It goes about as the square of the cover: 0.75 for stratus (measured on the raw shape noise heaped clouds used
+ * before: 0.76 at a full cover, 0.39 at 0.7, 0.14 at 0.45; stratus' own not measured), 0.5 for heaped clouds' cells
+ * (0.33 at 0.8, 0.18 at 0.6, 0.08 at 0.45).
  *
  * @internal
  */

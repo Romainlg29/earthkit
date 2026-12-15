@@ -2322,7 +2322,7 @@ columns cover about 60 % at most, so single clouds keep clear sky between them; 
 
 What it costs and leaves open: a heaped step reads the shape texture three times (the lumps, the small and the large
 cells), in the view's steps and in each of the light's, and branches on the type so stratus and heaped clouds each pay
-for their own formula only. The cells are about two fifths less dense on average than the old shape (the light's
+for their own formula only. The cells are about a third less dense on average than the old shape (the light's
 `HEAPED_MEAN_DENSITY`), but `cloudPowderMean` and the near/far reflectance seam were measured on the old shape and not
 again. The far layer and the ground shadows still draw a cumulus field's core in full, so its cover differs across the
 fade band at 50 km.
