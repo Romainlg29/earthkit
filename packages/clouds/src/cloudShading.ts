@@ -380,7 +380,7 @@ export class CloudShading {
   }
 
   /**
-   * `cloudField`'s density, and how high the cloud's dome stands there as a share of its tallest (0 at its edge, rounding
+   * `cloudField`'s density, and how high the cloud's dome stands there as a share of its tallest (low at its soft edge, rounding
    * up to 1 in its core), for the steps through the layer's thickness and their slope lighting.
    */
   cloudFieldWithTop(

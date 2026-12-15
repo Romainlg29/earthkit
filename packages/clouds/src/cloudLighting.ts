@@ -33,7 +33,7 @@ export interface CloudLightInputs {
   /** ECEF, kilometres, with the up there and the view's direction. */
   point: Node<'vec3'>
   up: Node<'vec3'>
-  /** The top's normal, which the sun and the Moon light from above; `up` when the cloud is flat. */
+  /** The top's normal, which the sun and the Moon light from above; `up` itself (the same node) when flat, which skips the slope light. */
   normal?: Node<'vec3'>
   direction: Node<'vec3'>
   /** Upwards through the cloud, and along the view. */

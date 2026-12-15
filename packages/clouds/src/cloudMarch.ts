@@ -150,7 +150,7 @@ export class CloudMarch {
     const up = point.mul(this.shading.inverseSquaredRadii).normalize().toConst()
     const incidence = max(abs(dot(direction, up)), 0.02).toConst()
     const pixelKilometers = hitDistance.mul(pixelPerKilometer).toConst()
-    // All the octaves, filtered as the sheet filters them, so the two meet without a seam; the normal's reads use the same.
+    // All the octaves, filtered close to the sheet's filtering where it hands over, so the two meet without a seam; the normal's reads use the same.
     const footprintKilometers = max(pixelKilometers, stepKilometers.div(SMALLEST_OCTAVE_PIXELS)).toConst()
     const coverage = this.shading.localCoverage(point, this.shading.driftedPoint(point), footprintKilometers).toConst()
     const spacing = clamp(
