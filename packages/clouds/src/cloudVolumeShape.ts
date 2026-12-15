@@ -10,7 +10,11 @@ import {
   VOLUME_BASE_ROUNDING,
   VOLUME_CELL_EDGE_SOFTNESS,
   VOLUME_CELL_EROSION,
-  VOLUME_CELL_LOWEST_TOP,
+  CUMULUS_LOWEST_TOP,
+  CUMULUS_TOP_NARROWING,
+  HEAPED_BILLOW_TILE_SHARE,
+  STRATOCUMULUS_LOWEST_TOP,
+  STRATOCUMULUS_TOP_NARROWING,
   VOLUME_CELL_THRESHOLD_FLOOR,
   VOLUME_CELL_THRESHOLD_RANGE,
   VOLUME_CELL_VERTICALITY,
@@ -18,7 +22,6 @@ import {
   VOLUME_LARGE_SHAPE_SCALE,
   VOLUME_LARGE_SHAPE_SHARE,
   VOLUME_SHAPE_TILE_KILOMETERS,
-  VOLUME_TOP_NARROWING,
 } from './cloudNodes.js'
 import { type CloudNoiseTextures } from './cloudMarchTypes.js'
 
@@ -42,7 +45,7 @@ export const stratusDensity = (lumps: Node<'float'>, height: Node<'float'>, { co
 
 /**
  * Where a heaped cloud is read: the point in the drifted noise, its height as a share of the thickness, the lumps read
- * there, the noise's evolution and the layer's thickness.
+ * the noise's evolution and the layer's thickness.
  *
  * @internal
  */
@@ -50,7 +53,6 @@ export interface HeapedCloudPoint {
   textures: CloudNoiseTextures
   noisePoint: Node<'vec3'>
   height: Node<'float'>
-  lumps: Node<'float'>
   evolving: Node<'vec3'>
   thicknessKilometers: Node<'float'>
 }
@@ -62,9 +64,21 @@ export interface HeapedCloudPoint {
  * @internal
  */
 export const heapedDensity = (
-  { textures, noisePoint, height, lumps, evolving, thicknessKilometers }: HeapedCloudPoint,
-  { coverage, top, size, upNoise }: CloudEnvelope,
+  { textures, noisePoint, height, evolving, thicknessKilometers }: HeapedCloudPoint,
+  { coverage, top, size, upNoise, heaping }: CloudEnvelope,
 ): Node<'float'> => {
+  // Billows half the stratus' lumps across: the cauliflower a cell's surface shows.
+  const lumps = texture3D(
+    textures.shape,
+    noisePoint
+      .div(VOLUME_SHAPE_TILE_KILOMETERS * HEAPED_BILLOW_TILE_SHARE)
+      .add(evolving)
+      .add(0.19),
+  )
+    .level(float(0))
+    .r.toConst()
+  // Stratocumulus (0) to cumulus (1): broad cells with flat tops, or towers rising from their cores to rounded heads.
+  const cumulus = saturate(heaping.mul(2).sub(1)).toConst()
   const columnPoint = noisePoint.sub(upNoise.mul(height.mul(thicknessKilometers).mul(VOLUME_CELL_VERTICALITY))).toConst()
   const small = texture3D(textures.shape, columnPoint.div(VOLUME_SHAPE_TILE_KILOMETERS).add(evolving).add(0.61)).level(float(0)).r
   const large = texture3D(
@@ -80,10 +94,10 @@ export const heapedDensity = (
   // The cover as the share of columns in a cell: the noise's quantiles, close enough.
   const threshold = float(1).sub(coverage).mul(VOLUME_CELL_THRESHOLD_RANGE).add(VOLUME_CELL_THRESHOLD_FLOOR)
   const strength = saturate(cell.sub(threshold).div(VOLUME_CELL_EDGE_SOFTNESS)).toConst()
-  const cellTop = top.mul(mix(float(VOLUME_CELL_LOWEST_TOP), float(1), strength)).toConst()
+  const cellTop = top.mul(mix(mix(float(STRATOCUMULUS_LOWEST_TOP), float(CUMULUS_LOWEST_TOP), cumulus), float(1), strength)).toConst()
   const cellBase = top.mul(VOLUME_BASE_LIFT).mul(float(1).sub(strength))
   const profile = saturate(height.sub(cellBase).div(top.mul(VOLUME_BASE_ROUNDING))).mul(
-    float(1).sub(smoothstep(cellTop.mul(VOLUME_TOP_NARROWING), cellTop, height)),
+    float(1).sub(smoothstep(cellTop.mul(mix(float(STRATOCUMULUS_TOP_NARROWING), float(CUMULUS_TOP_NARROWING), cumulus)), cellTop, height)),
   )
 
   return saturate(profile.mul(strength).sub(float(1).sub(lumps).mul(VOLUME_CELL_EROSION)).mul(VOLUME_DENSITY_CONTRAST)) as unknown as Node<'float'>

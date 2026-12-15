@@ -275,13 +275,6 @@ export const cloudPowderMean = (densityScale: number): number => {
   return 0.67 * Math.max(densityScale, 0.05) ** -0.26
 }
 /**
- * The share of a cloud's top's height from which the profile narrows to none at the top (a heaped cell's own top): only
- * the strongest lumps of the shape noise rise past it.
- *
- * @internal
- */
-export const VOLUME_TOP_NARROWING = 0.25
-/**
  * Stratus' base fades in over this share of the thickness.
  *
  * @internal
@@ -290,8 +283,8 @@ export const STRATUS_BASE_SOFTNESS = 0.06
 
 /**
  * A heaped cloud's cell: the noise's threshold for a cover (`floor + (1 - cover) × range`, close to the noise's
- * quantiles), how far over it the cell grows from its edge to its core, how tall its edge stands against its core, and
- * how deep its lumps carve its outline.
+ * quantiles), how far over it the cell grows from its edge to its core, how deep its lumps carve its outline, and how tall
+ * its edge stands against its core, stratocumulus to cumulus.
  *
  * @internal
  */
@@ -301,7 +294,24 @@ export const VOLUME_CELL_THRESHOLD_RANGE = 0.8
 /** @internal */
 export const VOLUME_CELL_EDGE_SOFTNESS = 0.3
 /** @internal */
-export const VOLUME_CELL_LOWEST_TOP = 0.3
+export const STRATOCUMULUS_LOWEST_TOP = 0.7
+/** @internal */
+export const CUMULUS_LOWEST_TOP = 0.2
+/**
+ * Where a heaped cell's top starts to round, as a share of its height: late for stratocumulus' flat tops, early for
+ * cumulus' towers, which narrow all the way up to their heads.
+ *
+ * @internal
+ */
+export const STRATOCUMULUS_TOP_NARROWING = 0.6
+/** @internal */
+export const CUMULUS_TOP_NARROWING = 0.15
+/**
+ * Heaped clouds' billows: the shape noise at this share of its tile, lumps of about 750 m down to 190 m.
+ *
+ * @internal
+ */
+export const HEAPED_BILLOW_TILE_SHARE = 0.5
 /** @internal */
 export const VOLUME_CELL_EROSION = 0.7
 /**

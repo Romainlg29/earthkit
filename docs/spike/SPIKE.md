@@ -2316,7 +2316,9 @@ Heaped clouds (stratocumulus up) are single cells. The shape noise read where th
 two scales (the tile's and 2.63 times it, more of the large one in the cores of the layer's clouds, the mix spread back
 to one read's contrast about the noise's mean), says which columns hold a cloud and how far inside it they are. A cell
 stands tall in its core and short at its edge, its base sits low in its core and lifted up to a tenth of the top at its
-edge (so undersides are rounded and no two bases line up), and the 3D lumps carve its outline. The column is read
+edge (so undersides are rounded and no two bases line up), and billows of the shape noise at half its tile (about 750 m down to 190 m) carve its outline. The type shapes the cells:
+stratocumulus' edges stand at 70 % of the core's height and round only near the top (broad, flat-topped cells),
+cumulus' edges at 20 % and narrow from 15 % of the height up (towers with rounded heads). The column is read
 only 60 % of the way down, so the cells' sides bulge and lean rather than stand as walls. In a cumulus field's core the
 columns cover about 60 % at most, so single clouds keep clear sky between them; stratocumulus may close into a deck.
 
