@@ -1,5 +1,5 @@
 import type { Node } from 'three/webgpu'
-import { Break, If, Loop, abs, ceil, clamp, dot, exp, float, max, min, mix, saturate, select, texture3D, vec3 } from 'three/tsl'
+import { Break, If, Loop, abs, ceil, clamp, cross, dot, exp, float, int, max, min, mix, normalize, saturate, select, sqrt, texture3D, vec3 } from 'three/tsl'
 import {
   type CloudEnvelope,
   type CloudHit,
@@ -24,6 +24,9 @@ import {
   VOLUME_SMALLEST_COVERAGE,
   VOLUME_STEP_BACK_BUDGET,
   heapedTop,
+  HEIGHT_FIELD_NORMAL_LONGEST_KILOMETERS,
+  HEIGHT_FIELD_NORMAL_PIXELS,
+  HEIGHT_FIELD_NORMAL_SHORTEST_KILOMETERS,
 } from './cloudNodes.js'
 import type { CloudShading } from './cloudShading.js'
 import { type CloudRaySpan } from './cloudShading.js'
@@ -96,11 +99,15 @@ export class CloudMarch {
         // is left out (the clouds' edges widen instead), so long steps towards the horizon draw smooth, softer clouds.
         const footprintKilometers = max(distanceKilometers.mul(pixelPerKilometer), stepKilometers.div(SMALLEST_OCTAVE_PIXELS))
         const drifted = this.shading.driftedPoint(point)
-        const density = this.shading
-          .cloudField(drifted, this.shading.localCoverage(point, drifted, footprintKilometers), footprintKilometers, MARCH_SEARCH_OCTAVES)
-          .toConst()
-        // How far above the cloud's top the step is: inside it when not positive.
-        const gap = heightKilometers.sub(density.mul(this.shading.thicknessKilometers).mul(heapedTop(heapingAlong(distanceKilometers)))).toConst()
+        const field = this.shading.cloudFieldWithTop(
+          drifted,
+          this.shading.localCoverage(point, drifted, footprintKilometers),
+          footprintKilometers,
+          MARCH_SEARCH_OCTAVES,
+        )
+        const density = field.density.toConst()
+        // How far above the cloud's dome the step is: inside it when not positive.
+        const gap = heightKilometers.sub(field.top.mul(this.shading.thicknessKilometers).mul(heapedTop(heapingAlong(distanceKilometers)))).toConst()
         // At the ultra quality, in the fade band, only the pixels where the far layer has taken over from the volume see it.
         const counts =
           farJitter === null
@@ -126,27 +133,74 @@ export class CloudMarch {
         previousDensity.assign(density)
       })
       If(hitDistance.greaterThanEqual(0), () => {
-        this.writeThicknessHit({ cameraKilometers, direction, pixelPerKilometer, belowBase, hitDistance, hitDensity, stepKilometers }, hit)
+        const heaping = heapingAlong(hitDistance)
+
+        this.writeThicknessHit({ cameraKilometers, direction, pixelPerKilometer, belowBase, hitDistance, hitDensity, stepKilometers, heaping }, hit)
       })
     })
   }
 
-  /** Writes the cloud the thickness march found at `hitDistance` to `hit`, with all its octaves. */
+  /**
+   * Writes the cloud the thickness march found at `hitDistance` to `hit`, with all its octaves, and the normal of its dome:
+   * two more reads of the dome's height across the tangent plane, from above only, for the slopes' light and shade.
+   */
   protected writeThicknessHit(found: CloudThicknessFind, hit: CloudHit): void {
-    const { cameraKilometers, direction, pixelPerKilometer, belowBase, hitDistance, hitDensity, stepKilometers } = found
+    const { cameraKilometers, direction, pixelPerKilometer, belowBase, hitDistance, hitDensity, stepKilometers, heaping } = found
     const point = cameraKilometers.add(direction.mul(hitDistance)).toConst()
-    const up = point.mul(this.shading.inverseSquaredRadii).normalize()
-    // The cloud's density with all its octaves, once: as the sheet draws it, so the two meet without a seam.
-    const density = max(
-      this.shading.density(point, max(hitDistance.mul(pixelPerKilometer), stepKilometers.div(SMALLEST_OCTAVE_PIXELS))),
-      hitDensity.mul(MARCH_SEARCH_DENSITY_FLOOR),
+    const up = point.mul(this.shading.inverseSquaredRadii).normalize().toConst()
+    const incidence = max(abs(dot(direction, up)), 0.02).toConst()
+    const pixelKilometers = hitDistance.mul(pixelPerKilometer).toConst()
+    // All the octaves, filtered close to the sheet's filtering where it hands over, so the two meet without a seam; the normal's reads use the same.
+    const footprintKilometers = max(pixelKilometers, stepKilometers.div(SMALLEST_OCTAVE_PIXELS)).toConst()
+    const coverage = this.shading.localCoverage(point, this.shading.driftedPoint(point), footprintKilometers).toConst()
+    const spacing = clamp(
+      pixelKilometers.mul(HEIGHT_FIELD_NORMAL_PIXELS),
+      HEIGHT_FIELD_NORMAL_SHORTEST_KILOMETERS,
+      HEIGHT_FIELD_NORMAL_LONGEST_KILOMETERS,
     ).toConst()
+    // Any two directions across the tangent plane will do; the polar axis fails only at the poles.
+    const across = normalize(cross(select(abs(up.z).lessThan(0.99), vec3(0, 0, 1), vec3(1, 0, 0)), up)).toConst()
+    const along = cross(up, across).toConst()
+    const centreDensity = float(0).toVar()
+    const centreTop = float(0).toVar()
+    const acrossTop = float(0).toVar()
+    const alongTop = float(0).toVar()
+
+    // The reads in a loop rather than three inlined copies of the noise, which made this pass slow to compile.
+    Loop({ start: int(0), end: select(belowBase, int(1), int(3)), type: 'int', condition: '<' }, ({ i }) => {
+      const offset = select(i.equal(0), vec3(0), select(i.equal(1), across, along))
+        .mul(spacing)
+        .toConst()
+      const field = this.shading.cloudFieldWithTop(this.shading.driftedPoint(point.add(offset)), coverage, footprintKilometers, this.shading.cloudOctaves)
+      const top = field.top.toConst()
+
+      If(i.equal(0), () => {
+        centreDensity.assign(field.density)
+        centreTop.assign(top)
+      })
+        .ElseIf(i.equal(1), () => {
+          acrossTop.assign(top)
+        })
+        .Else(() => {
+          alongTop.assign(top)
+        })
+    })
+    const density = max(centreDensity, hitDensity.mul(MARCH_SEARCH_DENSITY_FLOOR)).toConst()
 
     hit.distanceKilometers.assign(hitDistance)
     hit.point.assign(point)
     hit.opticalDepth.assign(density.mul(this.shading.maximumOpticalDepth))
-    hit.viewOpticalDepth.assign(hit.opticalDepth.div(max(abs(dot(direction, up)), 0.02)))
+    hit.viewOpticalDepth.assign(hit.opticalDepth.div(incidence))
     hit.fromAbove.assign(select(belowBase, float(0), saturate(density.mul(DOME_TOP_LIGHT_GAIN))))
+
+    const slopeScale = this.shading.thicknessKilometers.mul(heapedTop(heaping)).div(spacing).toConst()
+    const tilted = up.sub(across.mul(acrossTop.sub(centreTop).mul(slopeScale))).sub(along.mul(alongTop.sub(centreTop).mul(slopeScale)))
+    // The sheet lights its tops as flat where the layer spans under two pixels: the slopes fade in from there to four.
+    const thicknessPixels = this.shading.thicknessKilometers.mul(sqrt(float(1).sub(incidence.mul(incidence)))).div(pixelKilometers)
+    const slopeShare = saturate(thicknessPixels.mul(0.5).sub(1))
+
+    // Only a top seen from above shows its slopes.
+    hit.normal.assign(select(belowBase, up, normalize(mix(up, tilted, slopeShare))))
   }
 
   /**

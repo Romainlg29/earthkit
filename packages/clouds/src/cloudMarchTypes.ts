@@ -51,6 +51,8 @@ export interface CloudThicknessFind {
   hitDistance: Node<'float'>
   hitDensity: Node<'float'>
   stepKilometers: Node<'float'>
+  /** How heaped the clouds are at the hit, 0 to 1. */
+  heaping: Node<'float'>
 }
 
 /**

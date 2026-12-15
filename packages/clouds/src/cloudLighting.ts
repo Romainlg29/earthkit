@@ -33,6 +33,8 @@ export interface CloudLightInputs {
   /** ECEF, kilometres, with the up there and the view's direction. */
   point: Node<'vec3'>
   up: Node<'vec3'>
+  /** The top's normal, which the sun and the Moon light from above; `up` itself (the same node) when flat, which skips the slope light. */
+  normal?: Node<'vec3'>
   direction: Node<'vec3'>
   /** Upwards through the cloud, and along the view. */
   opticalDepth: Node<'float'>
@@ -62,7 +64,10 @@ export class CloudLighting {
    * scattered forward through thin cloud seen against the sun. `fromAbove` is 1 for its top, 0 for its base, and between
    * for a cloud's side seen through the layer's thickness.
    */
-  light(atmosphere: Atmosphere | null, { point, up, direction, opticalDepth, viewOpticalDepth, alpha, fromAbove, visibility }: CloudLightInputs): Node<'vec3'> {
+  light(
+    atmosphere: Atmosphere | null,
+    { point, up, normal = up, direction, opticalDepth, viewOpticalDepth, alpha, fromAbove, visibility }: CloudLightInputs,
+  ): Node<'vec3'> {
     const transmitted = diffuseTransmittance(opticalDepth).toConst()
 
     if (atmosphere === null) {
@@ -73,13 +78,24 @@ export class CloudLighting {
 
     const { sun, sky, moon } = atmosphere.getSunAndSkyIlluminanceNode(point, up, { overcast: false })
     const sunCosine = dot(up, this.shading.sunDirection).toConst()
+    const moonDirection = atmosphere.context.nightSky.moonDirection
     // The Moon lights the tops as a faint sun from its own direction (0 by day), so night clouds stand out against the moonlit sky.
     const irradiance = sun
       .mul(lightOnTop(sunCosine))
-      .add(moon.mul(lightOnTop(dot(up, atmosphere.context.nightSky.moonDirection))))
+      .add(moon.mul(lightOnTop(dot(up, moonDirection))))
       .add(sky)
+    // A top lit on its own slope: the lumps' flanks turned from the sun darken, those facing it brighten.
+    const topIrradiance =
+      normal === up
+        ? irradiance
+        : sun
+            .mul(lightOnTop(dot(normal, this.shading.sunDirection)))
+            .add(moon.mul(lightOnTop(dot(normal, moonDirection))))
+            .add(sky)
     // From above, a white diffuse reflector over what it hides; from below, the share the layer lets through.
-    const diffuse = irradiance.mul(mix(transmitted, float(1), fromAbove).mul(CLOUD_ALBEDO / Math.PI)).mul(alpha)
+    const diffuse = mix(irradiance.mul(transmitted), topIrradiance, fromAbove)
+      .mul(CLOUD_ALBEDO / Math.PI)
+      .mul(alpha)
     // Henyey-Greenstein's forward lobe, single scattered through the layer (τ e^-τ), only from beneath a sunlit cloud.
     const asymmetry = FORWARD_ASYMMETRY
     const scatteringCosine = dot(direction, this.shading.sunDirection)
