@@ -94,7 +94,7 @@ function Scene({ preset, url }: { preset: WeatherPreset; url: string }) {
 
 `<WeatherProvider>` takes the settings as props (compared by value, so an inline object is fine) and sits inside `<Earth>`. It sets
 the atmosphere's haze and height fog live itself. `<WeatherClouds>` (inside `<Clouds>`) and `<WeatherWater>` (inside `<Water>`)
-make those plugins follow it over their other settings (seed, shadows, water preset); a part you leave out is not driven.
+make those plugins follow it over their other settings (seed, shadows, water preset; the clouds' `cloudType` is the weather's); a part you leave out is not driven.
 `<Precipitation>`, `<Lightning>` and `<LensDroplets>` follow it with no part. Read it anywhere under the provider with
 `useWeather(weather => weather.state.cloudCover)`; change it through the provider's props, which state above the canvas can hold.
 The core (`Weather`, the presets, the mapping functions) comes from `@earthkit/weather`.
@@ -119,6 +119,8 @@ left out take the preset's.
 | `aerosol` | an `AerosolType` | the haze's colour and absorption (live) |
 | `cloudAltitudeMeters` | 100 to 20 000 | clouds' `altitudeMeters` |
 | `cloudThicknessMeters` | 0 to 10 000 | clouds' `thicknessMeters` |
+| `cloudType` | a `CloudType` of `@earthkit/clouds`, or `'varied'` | clouds' `cloudType`: the low clouds' shape |
+| `cloudLayersAbove` | `WeatherCloudLayer[]`, lowest first | the clouds of `<WeatherClouds layer={1} />` and up (see Layers above the low clouds) |
 | `cloudDensityScale` | 0 and more | clouds' `densityScale`, instead of the cover's |
 | `precipitation` | `'none'`, `'rain'`, `'snow'` | what `<Precipitation>` draws |
 | `precipitationMillimetersPerHour` | 0 to 100 | how hard it falls (1 light, 4 moderate, 10+ heavy); a kind the preset lacks takes `PRECIPITATION_DEFAULT_MILLIMETERS_PER_HOUR` |
@@ -129,22 +131,54 @@ left out take the preset's.
 
 The presets (`WEATHER_PRESETS`):
 
-| Preset | Cover | Wind | Visibility, haze | Clouds |
-| --- | --- | --- | --- | --- |
-| `clear` | 0.05 | 3 m/s | 80 km, `continentalClean` | a few, 2 km up, 0.8 km deep |
-| `fair` | 0.35 | 5 m/s | 40 km, `continentalAverage` | scattered cumulus, 1.5 km up, 1.5 km deep |
-| `hazy` | 0.1 | 2 m/s | 10 km, `continentalAverage` | few, 2.5 km up, 0.6 km deep |
-| `overcast` | 0.9 | 8 m/s | 20 km, `continentalAverage` | a low deck, 1 km up, 1 km deep |
-| `storm` | 0.95 | 20 m/s | 6 km, `maritimeClean` (spray-laden: the sea fades into it within a few km) | towering and dark, 0.8 km up, 6 km deep; rain at 12 mm/h |
-| `rain` | 0.9 | 7 m/s | 8 km, `continentalAverage` | a low deck, 0.7 km up, 2.5 km deep; rain at 4 mm/h |
-| `snow` | 0.9 | 4 m/s | 4 km, `continentalClean` | a low deck, 0.6 km up, 2 km deep; snow at 1.5 mm/h |
-| `foggy` | 0.2 | 1 m/s | 15 km, `continentalAverage` | a few, 1.5 km up; ground fog of 300 m at 0 m, 100 m scale height |
+| Preset | Cover | Wind | Visibility, haze | Clouds | Layer above |
+| --- | --- | --- | --- | --- | --- |
+| `clear` | 0.05 | 3 m/s | 80 km, `continentalClean` | a few cumulus, 2 km up, 0.8 km deep | none |
+| `fair` | 0.35 | 5 m/s | 40 km, `continentalAverage` | scattered cumulus, 1.5 km up, 1.5 km deep | cirrus, 0.25, 9 km |
+| `hazy` | 0.1 | 2 m/s | 10 km, `continentalAverage` | few cumulus, 2.5 km up, 0.6 km deep | cirrus, 0.15, 10 km |
+| `overcast` | 0.9 | 8 m/s | 20 km, `continentalAverage` | a stratocumulus deck, 1 km up, 1 km deep | altostratus, 0.6, 4.5 km |
+| `storm` | 0.95 | 20 m/s | 6 km, `maritimeClean` (spray-laden: the sea fades into it within a few km) | towering cumulus, dark, 0.8 km up, 6 km deep; rain at 12 mm/h | none |
+| `rain` | 0.9 | 7 m/s | 8 km, `continentalAverage` | a stratus deck, 0.7 km up, 2.5 km deep; rain at 4 mm/h | altostratus, 0.8, 4 km |
+| `snow` | 0.9 | 4 m/s | 4 km, `continentalClean` | a stratus deck, 0.6 km up, 2 km deep; snow at 1.5 mm/h | none |
+| `foggy` | 0.2 | 1 m/s | 15 km, `continentalAverage` | a few cumulus, 1.5 km up; ground fog of 300 m at 0 m, 100 m scale height | cirrus, 0.2, 9 km |
 
 Only `foggy` has a ground fog, at the ellipsoid: set `fogAltitudeMeters` to the ground where it should lie (a valley
 floor at 400 m, the sea plus the local geoid offset).
 
 The clouds ride the wind at their height, `CLOUD_WIND_FACTOR` (2) times the wind 10 m up. `@earthkit/clouds` drifts
 east or west only, so a north or south wind leaves them still while the waves run with it.
+
+### Layers above the low clouds
+
+Real skies stack clouds: cumulus low, altocumulus or altostratus in the middle, cirrus high up. One `<Clouds>` draws one
+layer, so draw each layer the weather has with its own `<Clouds>` and a `<WeatherClouds layer={n} />` (0, the default,
+the low clouds; 1 the first of `cloudLayersAbove`). A layer the weather lacks gets `coverage` 0 and draws nothing, so
+keep the `<Clouds>` mounted across presets rather than mounting it per preset. A layer above rides a faster wind (the
+1/7 power law over the low clouds' height) and takes `cloudDensityScaleForCover` of its own cover.
+
+```tsx
+import { Clouds } from '@earthkit/clouds/react'
+import { WeatherClouds, WeatherProvider } from '@earthkit/weather/react'
+
+const Sky = () => (
+  <WeatherProvider
+    preset="fair"
+    cloudLayersAbove={[
+      { cloudType: 'stratocumulus', cloudCover: 0.25, altitudeMeters: 5500, thicknessMeters: 400 },
+      { cloudType: 'cirrus', cloudCover: 0.3, altitudeMeters: 9000, thicknessMeters: 0 },
+    ]}
+  >
+    <Clouds><WeatherClouds /></Clouds>
+    <Clouds name="altocumulus" quality="high" seed={2}><WeatherClouds layer={1} /></Clouds>
+    <Clouds name="cirrus" quality="high" seed={3}><WeatherClouds layer={2} /></Clouds>
+  </WeatherProvider>
+)
+```
+
+Each `<Clouds>` is one more render pass every frame: cheap while it has no cover, but not free. Draw the layers above at
+`quality="high"` at most (one volume a frame is enough) and `'low'` on phones (`detectCloudQuality()`), and give each its own
+`seed` so its cloudy regions do not line up with the layer below. Only the low clouds' cover dims a sea with no cloud
+shadows. Vanilla: `weather.driveClouds(clouds, { layer: 1 })`, or `cloudSettingsForWeather(state, 1)`.
 
 ### Live changes and the atmosphere
 
@@ -357,6 +391,11 @@ falls up to 10 km (`PRECIPITATION_MAXIMUM_HEIGHT_METERS`) unless given `ceilingM
 
 It costs next to nothing at a rate of 0 (its pass stands by, a uniform branch), and starting the rain then compiles no shader. Keep it mounted and let the weather set the rate, rather than
 mounting and unmounting it, which reinstalls the plugin.
+
+### MEDIUM: A `cloudType` on a driven `<Clouds>`
+
+The weather sets the clouds' `cloudType` (cumulus for `fair`, stratus for `rain`…), so `<Clouds cloudType="stratus">` with
+a `<WeatherClouds />` inside loses its type. Set `cloudType` on the weather instead (`'varied'` for the clouds' own mix).
 
 ### MEDIUM: A part outside its host
 

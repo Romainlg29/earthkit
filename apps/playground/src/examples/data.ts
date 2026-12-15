@@ -42,6 +42,11 @@ export const forceWebGL = params.has('webgl') || (!params.has('webgpu') && prefe
 export const withAtmosphere = params.get('atmosphere') !== '0'
 /** The examples' cinematic grade on live data; `?look=0` or `?look=1` overrides. Off under `?fixtures`, whose checks compare pixels. */
 export const withCinematicLook = params.has('look') ? params.get('look') !== '0' : !useFixtures
+/**
+ * The clouds example's layers above the low clouds (altocumulus and cirrus), as a sky stacks them, on live data;
+ * `?layers=stacked` or `?layers=one` overrides (`?cirrus` too, for stacked). Off under `?fixtures`, whose checks measure one layer.
+ */
+export const withLayersAbove = params.has('layers') ? params.get('layers') !== 'one' : params.has('cirrus') || !useFixtures
 
 /**
  * The vector tile layers the examples' styles read. OpenMapTiles names live (OpenFreeMap); the fixture tiles name

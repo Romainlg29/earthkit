@@ -12,7 +12,7 @@ One weather setting for [`@earthkit/globe`](https://github.com/Romainlg29/earthk
 ground fog and rain or snow, from a preset (`clear`, `fair`, `hazy`, `overcast`, `storm`, `rain`, `snow`, `foggy`),
 turned into the settings of each part so that they agree:
 
-- [`@earthkit/clouds`](https://github.com/Romainlg29/earthkit/tree/master/packages/clouds): coverage, density, heights, and drift with the wind at their height;
+- [`@earthkit/clouds`](https://github.com/Romainlg29/earthkit/tree/master/packages/clouds): coverage, density, cloud type, heights, the layers above the low clouds (each its own `<Clouds>`), and drift with the wind at their height;
 - [`@earthkit/water`](https://github.com/Romainlg29/earthkit/tree/master/packages/water): the wind's speed and direction (waves, gloss, whitecaps and foam);
 - the atmosphere: its haze, from a measured kind of aerosol at the weather's visibility (`AtmosphereParameters.fromAerosol`),
   and its height fog;

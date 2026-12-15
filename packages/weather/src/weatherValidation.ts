@@ -1,7 +1,8 @@
+import type { CloudType } from '@earthkit/clouds'
 import { AEROSOL_TYPES } from '@earthkit/globe/atmosphere'
 
 import type { PrecipitationKind } from './precipitation.js'
-import type { WeatherPrecipitation, WeatherPresetValues, WeatherState } from './Weather.js'
+import type { WeatherCloudLayer, WeatherPrecipitation, WeatherPresetValues, WeatherState } from './Weather.js'
 
 /**
  * Whether `value` is a finite number within the range, ends included.
@@ -32,17 +33,7 @@ export const validateWeatherState = (state: WeatherState): void => {
     throw new Error(`Weather: unknown aerosol '${String(state.aerosol)}'; use one of ${Object.keys(AEROSOL_TYPES).join(', ')}.`)
   }
 
-  if (!inRange(state.cloudAltitudeMeters, 100, 20_000)) {
-    throw new Error(`Weather: cloudAltitudeMeters must be between 100 and 20000, got ${String(state.cloudAltitudeMeters)}.`)
-  }
-
-  if (!inRange(state.cloudThicknessMeters, 0, 10_000)) {
-    throw new Error(`Weather: cloudThicknessMeters must be between 0 (a flat sheet) and 10000, got ${String(state.cloudThicknessMeters)}.`)
-  }
-
-  if (!(Number.isFinite(state.cloudDensityScale) && state.cloudDensityScale >= 0)) {
-    throw new Error(`Weather: cloudDensityScale must be 0 or more (1 is the clouds' default), got ${String(state.cloudDensityScale)}.`)
-  }
+  validateClouds(state)
 
   if (!inRange(state.precipitationMillimetersPerHour, 0, 100)) {
     throw new Error(
@@ -64,6 +55,61 @@ export const validateWeatherState = (state: WeatherState): void => {
 
   if (!inRange(state.fogScaleHeightMeters, 1, 10_000)) {
     throw new Error(`Weather: fogScaleHeightMeters must be between 1 and 10000 (100 pools in valleys), got ${String(state.fogScaleHeightMeters)}.`)
+  }
+}
+
+/** Throws, stating the fix, when the clouds' heights, type, density or layers above are out of range. */
+const validateClouds = (state: WeatherState): void => {
+  if (!inRange(state.cloudAltitudeMeters, 100, 20_000)) {
+    throw new Error(`Weather: cloudAltitudeMeters must be between 100 and 20000, got ${String(state.cloudAltitudeMeters)}.`)
+  }
+
+  if (!inRange(state.cloudThicknessMeters, 0, 10_000)) {
+    throw new Error(`Weather: cloudThicknessMeters must be between 0 (a flat sheet) and 10000, got ${String(state.cloudThicknessMeters)}.`)
+  }
+
+  if (state.cloudType !== 'varied' && !isCloudType(state.cloudType)) {
+    throw new Error(`Weather: cloudType must be 'varied' or one of ${CLOUD_TYPE_LIST}, got ${String(state.cloudType)}.`)
+  }
+
+  if (!Array.isArray(state.cloudLayersAbove)) {
+    throw new Error(`Weather: cloudLayersAbove must be an array of layers, lowest first ([] for none), got ${String(state.cloudLayersAbove)}.`)
+  }
+
+  state.cloudLayersAbove.forEach(validateCloudLayer)
+
+  if (!(Number.isFinite(state.cloudDensityScale) && state.cloudDensityScale >= 0)) {
+    throw new Error(`Weather: cloudDensityScale must be 0 or more (1 is the clouds' default), got ${String(state.cloudDensityScale)}.`)
+  }
+}
+
+/** `@earthkit/clouds`' cloud types, without importing its runtime (a `Record` so a new type fails to compile here). */
+const CLOUD_TYPE_NAMES: Readonly<Record<CloudType, true>> = { cirrus: true, stratus: true, stratocumulus: true, cumulus: true }
+
+/** The cloud types, listed for an error. */
+const CLOUD_TYPE_LIST = Object.keys(CLOUD_TYPE_NAMES).join(', ')
+
+/** Whether a value names one of `@earthkit/clouds`' cloud types. */
+const isCloudType = (value: unknown): boolean => typeof value === 'string' && Object.hasOwn(CLOUD_TYPE_NAMES, value)
+
+/** Throws, stating the fix, when a layer of `cloudLayersAbove` has a value out of range. */
+const validateCloudLayer = (layer: WeatherCloudLayer, index: number): void => {
+  const name = `cloudLayersAbove[${String(index)}]`
+
+  if (typeof layer !== 'object' || layer === null) {
+    throw new Error(`Weather: ${name} must be a layer ({ cloudType, cloudCover, altitudeMeters, thicknessMeters }), got ${String(layer)}.`)
+  }
+
+  if (!isCloudType(layer.cloudType)) throw new Error(`Weather: ${name}.cloudType must be one of ${CLOUD_TYPE_LIST}, got ${String(layer.cloudType)}.`)
+
+  if (!inRange(layer.cloudCover, 0, 1)) throw new Error(`Weather: ${name}.cloudCover must be between 0 and 1, got ${String(layer.cloudCover)}.`)
+
+  if (!inRange(layer.altitudeMeters, 100, 20_000)) {
+    throw new Error(`Weather: ${name}.altitudeMeters must be between 100 and 20000 (cirrus sit at 8000 to 12000), got ${String(layer.altitudeMeters)}.`)
+  }
+
+  if (!inRange(layer.thicknessMeters, 0, 10_000)) {
+    throw new Error(`Weather: ${name}.thicknessMeters must be between 0 (a flat sheet) and 10000, got ${String(layer.thicknessMeters)}.`)
   }
 }
 
