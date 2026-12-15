@@ -318,13 +318,16 @@ export const heapedTopShare = (heaping: number): number => {
 const STRATUS_TOP_SHARE = 0.2
 
 /**
- * With `cloudType: 'varied'`, the regions of one type against `weatherSizeMeters`, and how sharply the types part.
+ * With `cloudType: 'varied'`, the regions of one type against `weatherSizeMeters`, how sharply the types part, and the
+ * heaping at the noise's mean: above stratocumulus' half, so heaped clouds are the most common and flat decks the rarest.
  *
  * @internal
  */
 export const HEAPING_REGION_SHARE = 0.5
 /** @internal */
 export const HEAPING_CONTRAST = 3
+/** @internal */
+export const HEAPING_MEAN = 0.9
 /**
  * Stratus: the share of its top from which its profile narrows, the floor its shape noise is pressed to, its cover's gain, and its erosion against cumulus'.
  *

@@ -14,6 +14,7 @@ import {
   type CloudEnvelope,
   type CloudViewNodes,
   HEAPING_CONTRAST,
+  HEAPING_MEAN,
   HEAPING_REGION_SHARE,
   NOISE_GAIN,
   RESOLVED_EDGE_WIDTH,
@@ -256,7 +257,7 @@ export class CloudShading {
 
   /**
    * How heaped the clouds are over a drifted point, 0 (stratus) to 1 (cumulus), stratocumulus at a half: the set
-   * `cloudType`, or with `'varied'` two octaves of noise over regions about half `weatherSizeMeters` across.
+   * `cloudType`, or with `'varied'` two octaves of noise over regions about half `weatherSizeMeters` across, leaning heaped.
    */
   heaping(drifted: Node<'vec3'>, footprintKilometers: Node<'float'>): Node<'float'> {
     const heaping = float(0).toVar()
@@ -272,7 +273,7 @@ export class CloudShading {
         persistence: 0.5,
       })
 
-      heaping.assign(saturate(noise.value.sub(0.5).mul(HEAPING_CONTRAST).add(0.5)))
+      heaping.assign(saturate(noise.value.sub(0.5).mul(HEAPING_CONTRAST).add(HEAPING_MEAN)))
     })
 
     return heaping as unknown as Node<'float'>
