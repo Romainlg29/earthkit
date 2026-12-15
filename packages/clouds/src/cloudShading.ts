@@ -35,7 +35,7 @@ import {
 import { COVERAGE_NOISE_SPREAD, weatherCoverageMean } from './shell.js'
 import { DataTexture, LinearFilter, Vector3 } from 'three'
 import { CLOUD_TYPE_HEAPING, type CloudState, typeDensityScale } from './cloudSettings.js'
-import { VOLUME_SMALLEST_THICKNESS_KILOMETERS, fractional, setInverseRadii } from './cloudNodes.js'
+import { DOME_RISE_GAIN, VOLUME_SMALLEST_THICKNESS_KILOMETERS, fractional, setInverseRadii } from './cloudNodes.js'
 import { type CloudNoiseTextures } from './cloudMarchTypes.js'
 import {
   STRATUS_SHAPE_FLOOR,
@@ -371,14 +371,39 @@ export class CloudShading {
    * thresholded by it: cores thicker than edges.
    */
   cloudField(drifted: Node<'vec3'>, localCoverage: Node<'float'>, footprintKilometers: Node<'float'>, octaves: number): Node<'float'> {
+    return this.cloudFieldWithTop(drifted, localCoverage, footprintKilometers, octaves).density
+  }
+
+  /** How high the cloud's dome stands over a drifted point (`cloudFieldWithTop`'s top), with all the quality's octaves. */
+  domeTop(drifted: Node<'vec3'>, localCoverage: Node<'float'>, footprintKilometers: Node<'float'>): Node<'float'> {
+    return this.cloudFieldWithTop(drifted, localCoverage, footprintKilometers, CLOUD_QUALITY_LEVELS[this.quality()].cloudOctaves).top
+  }
+
+  /**
+   * `cloudField`'s density, and how high the cloud's dome stands there as a share of its tallest (0 at its edge, rounding
+   * up to 1 in its core), for the steps through the layer's thickness and their slope lighting.
+   */
+  cloudFieldWithTop(
+    drifted: Node<'vec3'>,
+    localCoverage: Node<'float'>,
+    footprintKilometers: Node<'float'>,
+    octaves: number,
+  ): { density: Node<'float'>; top: Node<'float'> } {
     const { value, threshold, shown } = this.cloudNoise(drifted, localCoverage, footprintKilometers, octaves)
     // Where the clouds' octaves are too fine to draw, the noise is its mean, 0.5, and the threshold alone would cut the
     // weather's coverage into hard blobs: the edge widens instead, so far clouds thin out over the weather's partly cloudy areas.
     const edgeWidth = mix(float(UNRESOLVED_EDGE_WIDTH), float(RESOLVED_EDGE_WIDTH), shown).toConst()
-    const edge = smoothstep(threshold.sub(edgeWidth), threshold.add(edgeWidth), value)
-    const core = saturate(value.sub(threshold).div(COVERAGE_NOISE_SPREAD)).mul(0.6).add(0.4)
+    const edge = smoothstep(threshold.sub(edgeWidth), threshold.add(edgeWidth), value).toConst()
+    const margin = value.sub(threshold).div(COVERAGE_NOISE_SPREAD).toConst()
+    const core = saturate(margin).mul(0.6).add(0.4)
+    const rise = saturate(margin.mul(DOME_RISE_GAIN)).toConst()
+    const shownLayer = saturate(this.coverage.mul(50))
 
-    return edge.mul(core).mul(saturate(this.coverage.mul(50))) as unknown as Node<'float'>
+    return {
+      density: edge.mul(core).mul(shownLayer) as unknown as Node<'float'>,
+      // A dome, x (2 - x): steep at the edge, flat on top, so its flanks catch or turn from the light.
+      top: rise.mul(float(2).sub(rise)).mul(edge).mul(shownLayer) as unknown as Node<'float'>,
+    }
   }
 
   /**

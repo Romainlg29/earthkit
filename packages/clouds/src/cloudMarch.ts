@@ -1,5 +1,5 @@
 import type { Node } from 'three/webgpu'
-import { Break, If, Loop, abs, ceil, clamp, dot, exp, float, max, min, mix, saturate, select, texture3D, vec3 } from 'three/tsl'
+import { Break, If, Loop, abs, ceil, clamp, cross, dot, exp, float, max, min, mix, normalize, saturate, select, texture3D, vec3 } from 'three/tsl'
 import {
   type CloudEnvelope,
   type CloudHit,
@@ -24,6 +24,9 @@ import {
   VOLUME_SMALLEST_COVERAGE,
   VOLUME_STEP_BACK_BUDGET,
   heapedTop,
+  HEIGHT_FIELD_NORMAL_LONGEST_KILOMETERS,
+  HEIGHT_FIELD_NORMAL_PIXELS,
+  HEIGHT_FIELD_NORMAL_SHORTEST_KILOMETERS,
 } from './cloudNodes.js'
 import type { CloudShading } from './cloudShading.js'
 import { type CloudRaySpan } from './cloudShading.js'
@@ -96,11 +99,15 @@ export class CloudMarch {
         // is left out (the clouds' edges widen instead), so long steps towards the horizon draw smooth, softer clouds.
         const footprintKilometers = max(distanceKilometers.mul(pixelPerKilometer), stepKilometers.div(SMALLEST_OCTAVE_PIXELS))
         const drifted = this.shading.driftedPoint(point)
-        const density = this.shading
-          .cloudField(drifted, this.shading.localCoverage(point, drifted, footprintKilometers), footprintKilometers, MARCH_SEARCH_OCTAVES)
-          .toConst()
-        // How far above the cloud's top the step is: inside it when not positive.
-        const gap = heightKilometers.sub(density.mul(this.shading.thicknessKilometers).mul(heapedTop(heapingAlong(distanceKilometers)))).toConst()
+        const field = this.shading.cloudFieldWithTop(
+          drifted,
+          this.shading.localCoverage(point, drifted, footprintKilometers),
+          footprintKilometers,
+          MARCH_SEARCH_OCTAVES,
+        )
+        const density = field.density.toConst()
+        // How far above the cloud's dome the step is: inside it when not positive.
+        const gap = heightKilometers.sub(field.top.mul(this.shading.thicknessKilometers).mul(heapedTop(heapingAlong(distanceKilometers)))).toConst()
         // At the ultra quality, in the fade band, only the pixels where the far layer has taken over from the volume see it.
         const counts =
           farJitter === null
@@ -126,16 +133,18 @@ export class CloudMarch {
         previousDensity.assign(density)
       })
       If(hitDistance.greaterThanEqual(0), () => {
-        this.writeThicknessHit({ cameraKilometers, direction, pixelPerKilometer, belowBase, hitDistance, hitDensity, stepKilometers }, hit)
+        const heaping = heapingAlong(hitDistance)
+
+        this.writeThicknessHit({ cameraKilometers, direction, pixelPerKilometer, belowBase, hitDistance, hitDensity, stepKilometers, heaping }, hit)
       })
     })
   }
 
   /** Writes the cloud the thickness march found at `hitDistance` to `hit`, with all its octaves. */
   protected writeThicknessHit(found: CloudThicknessFind, hit: CloudHit): void {
-    const { cameraKilometers, direction, pixelPerKilometer, belowBase, hitDistance, hitDensity, stepKilometers } = found
+    const { cameraKilometers, direction, pixelPerKilometer, belowBase, hitDistance, hitDensity, stepKilometers, heaping } = found
     const point = cameraKilometers.add(direction.mul(hitDistance)).toConst()
-    const up = point.mul(this.shading.inverseSquaredRadii).normalize()
+    const up = point.mul(this.shading.inverseSquaredRadii).normalize().toConst()
     // The cloud's density with all its octaves, once: as the sheet draws it, so the two meet without a seam.
     const density = max(
       this.shading.density(point, max(hitDistance.mul(pixelPerKilometer), stepKilometers.div(SMALLEST_OCTAVE_PIXELS))),
@@ -147,6 +156,37 @@ export class CloudMarch {
     hit.opticalDepth.assign(density.mul(this.shading.maximumOpticalDepth))
     hit.viewOpticalDepth.assign(hit.opticalDepth.div(max(abs(dot(direction, up)), 0.02)))
     hit.fromAbove.assign(select(belowBase, float(0), saturate(density.mul(DOME_TOP_LIGHT_GAIN))))
+    hit.normal.assign(up)
+    // Only a top seen from above shows its slopes.
+    If(belowBase.not(), () => {
+      hit.normal.assign(this.heightFieldNormal(point, up, hitDistance.mul(pixelPerKilometer), heaping))
+    })
+  }
+
+  /**
+   * The normal of the clouds' domes (all their octaves down to the spacing, as tall as `marchThickness` stands them) at a
+   * point of the layer, from two differences across its tangent plane two pixels wide: the lumps' relief as light and shade.
+   */
+  protected heightFieldNormal(point: Node<'vec3'>, up: Node<'vec3'>, footprintKilometers: Node<'float'>, heaping: Node<'float'>): Node<'vec3'> {
+    const spacing = clamp(
+      footprintKilometers.mul(HEIGHT_FIELD_NORMAL_PIXELS),
+      HEIGHT_FIELD_NORMAL_SHORTEST_KILOMETERS,
+      HEIGHT_FIELD_NORMAL_LONGEST_KILOMETERS,
+    ).toConst()
+    // Any direction across the tangent plane will do; the polar axis fails only at the poles.
+    const east = normalize(cross(select(abs(up.z).lessThan(0.99), vec3(0, 0, 1), vec3(1, 0, 0)), up)).toConst()
+    const north = cross(up, east).toConst()
+    const drifted = this.shading.driftedPoint(point).toConst()
+    // The weather varies over hundreds of kilometres: the hit's serves the three reads.
+    const coverage = this.shading.localCoverage(point, drifted, spacing).toConst()
+    const tallest = this.shading.thicknessKilometers.mul(heapedTop(heaping)).toConst()
+    const heightAt = (offset: Node<'vec3'>): Node<'float'> =>
+      this.shading.domeTop(this.shading.driftedPoint(point.add(offset)), coverage, spacing).mul(tallest) as unknown as Node<'float'>
+    const centre = heightAt(vec3(0)).toConst()
+    const eastSlope = heightAt(east.mul(spacing)).sub(centre).div(spacing)
+    const northSlope = heightAt(north.mul(spacing)).sub(centre).div(spacing)
+
+    return normalize(up.sub(east.mul(eastSlope)).sub(north.mul(northSlope))) as unknown as Node<'vec3'>
   }
 
   /**

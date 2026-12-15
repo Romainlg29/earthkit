@@ -514,6 +514,26 @@ export const cloudPhase = (cosine: Node<'float'>, asymmetryScale: number): Node<
 }
 
 /**
+ * How fast a far cloud's dome rises from its edge, against the noise's margin over the cover's threshold: full height two
+ * thirds of the spread inside the edge, so the height keeps varying through most of a cloud.
+ *
+ * @internal
+ */
+export const DOME_RISE_GAIN = 1.5
+
+/**
+ * How far apart the domes' normal reads their heights: this many pixels, kept between the shortest and longest
+ * kilometres, so the slopes are the finest lumps the pixel resolves and not a pixel's grain.
+ *
+ * @internal
+ */
+export const HEIGHT_FIELD_NORMAL_PIXELS = 2
+/** @internal */
+export const HEIGHT_FIELD_NORMAL_SHORTEST_KILOMETERS = 0.2
+/** @internal */
+export const HEIGHT_FIELD_NORMAL_LONGEST_KILOMETERS = 4
+
+/**
  * Octaves of the clouds' noise the steps through the thickness search with (20 to 5 km with the default size): the
  * cloud's outline at a slant. The fine octaves are read once, where the search ends.
  *
@@ -613,4 +633,6 @@ export interface CloudHit {
   viewOpticalDepth: Node<'float'>
   /** 1 lit as a cloud's top, 0 as its base. */
   fromAbove: Node<'float'>
+  /** The cloud top's normal, ECEF: tilted by the height field where the steps through the thickness found it, else up. */
+  normal: Node<'vec3'>
 }

@@ -2281,6 +2281,15 @@ The `rest` path past the steps still counts their reach again at the mean densit
 seen from above now reflects about 0.85 of the far layer instead of about 0.9: a fade band seen from above is the place
 to look for a seam. So is the narrow lobe against the sun (12 times the old peak; the far layer's lobe is 0.6).
 
+### Clouds: the far layer's domes
+
+The far layer is a height field, and its clouds stood as tall as their density, which barely varies inside a cloud: flat
+plateaus with soft edges, lit as flat (up as the normal). They now stand as domes, x (2 - x) of the noise's margin
+over the cover's threshold (full height two thirds of the spread in), and a top seen from above is lit on its own normal, from
+two differences of the dome's height with all the octaves down to two pixels (three reads at the hit). At a high sun
+the slopes change the light little and the tone mapping's shoulder hides most of it; at a low sun the flanks turned
+from it shade, which is where it shows.
+
 ### Clouds: striding through clear air
 
 Through clear air the march strides `VOLUME_CLEAR_STRIDE` steps at a time (on the same lattice of steps). A stride
