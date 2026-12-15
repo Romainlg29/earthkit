@@ -72,7 +72,7 @@ export function addEffects(earth: Earth) {
   earth.addPlugin(new Vignette())
   bloom.setSettings({ threshold: 1.5 }) // a uniform: nothing rebuilds
   bloom.active = false // its pass is removed: no cost until turned on again
-  bloom.setSettings({ strength: 0 }) // the same: a zero strength drops the pass too, unless it stands by (`Bloom` and `Vignette`; `ColorGrading` at 1, 1, 1)
+  bloom.setSettings({ strength: 0 }) // the same: a zero strength drops the pass too, unless it stands by (`Bloom` and `Vignette`; `ColorGrading` with every setting at 1)
   return () => earth.removePlugin(bloom)
 }
 ```
@@ -145,6 +145,21 @@ height around the camera.
 `Bloom` (`strength` 0.3, `radius` 0.4, `threshold` 1) glows pixels brighter than `threshold` after exposure, so the
 same pixels glow at noon and at dusk. It renders its stage to a half-float target and blurs at five sizes.
 
+### A cinematic look
+
+`ColorGrading` takes `brightness`, `power`, `contrast` and `saturation`, all 1 by default. `power` raises each display
+channel to that power: over 1 deepens the mid tones without moving black or white. A filmic grade for aerial views of
+the globe is a little punch and colour, a faint glow on the brightest highlights only (a low `threshold` hazes every bright cloud) and a soft vignette:
+
+```tsx no-check
+<RenderPipeline>
+  <Atmosphere />
+  <Bloom strength={0.1} threshold={4} />
+  <ColorGrading power={1.15} saturation={1.15} />
+  <Vignette strength={0.3} />
+</RenderPipeline>
+```
+
 ## Standing by
 
 An effect whose settings move in and out of their visible range at run time (rain starting, a slider through 0) sets
@@ -169,7 +184,7 @@ from `isDrawing` in an overridden `syncPass`. `Bloom` does not stand by.
 ## Completion
 
 - The effect is listed `active` in `earth.inspect().renderPasses` (unless its settings change nothing: `Bloom` or `Vignette`
-  at a strength of 0, `ColorGrading` at 1, 1, 1), and `earth.inspect().plugins` shows its
+  at a strength of 0, `ColorGrading` with every setting at 1), and `earth.inspect().plugins` shows its
   `{ stage, order, active, registered, drawing }`.
 - It shows with and without `<Atmosphere>` inside `<RenderPipeline>`, on WebGPU and with `forceWebGL`.
 - Changing a setting does not rebuild the pipeline; toggling `active` rebuilds it once.

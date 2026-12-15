@@ -63,6 +63,8 @@ export interface ExampleShellProps {
   atmosphereSunOcclusion?: number
   /** `<AtmosphereHeightFog>`: a ground fog, live. */
   atmosphereHeightFog?: HeightFogOptions
+  /** The cinematic grade (bloom, colour grading, vignette) over the atmosphere; false for an example with its own screen effects. Default: true unless `?look=0` or `?fixtures`. */
+  cinematicLook?: boolean
   /** `<AtmosphereStandInSky>`: the approximate sky while the textures load, on while true (live). Default: true. */
   standInSky?: boolean
   /** `<Atmosphere initialCache initialPrecomputedTextures>`, read when it mounts: `atmosphere.reload` applies new ones. */

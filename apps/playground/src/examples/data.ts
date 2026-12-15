@@ -40,6 +40,8 @@ export const elevationAttribution = useFixtures ? 'Synthetic test elevation' : '
 /** WebGL 2 where WebGPU is slow (Safari); `?webgl` forces it, `?webgpu` forces WebGPU. */
 export const forceWebGL = params.has('webgl') || (!params.has('webgpu') && prefersWebGLBackend())
 export const withAtmosphere = params.get('atmosphere') !== '0'
+/** The examples' cinematic grade on live data; `?look=0` or `?look=1` overrides. Off under `?fixtures`, whose checks compare pixels. */
+export const withCinematicLook = params.has('look') ? params.get('look') !== '0' : !useFixtures
 
 /**
  * The vector tile layers the examples' styles read. OpenMapTiles names live (OpenFreeMap); the fixture tiles name

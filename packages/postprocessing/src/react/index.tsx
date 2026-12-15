@@ -130,7 +130,7 @@ export interface ColorGradingProps extends ColorGradingOptions {
  * const View = () => (
  *   <Earth>
  *     <RenderPipeline>
- *       <ColorGrading contrast={1.05} saturation={1.15} />
+ *       <ColorGrading power={1.15} saturation={1.15} />
  *     </RenderPipeline>
  *   </Earth>
  * )
