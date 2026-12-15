@@ -10,7 +10,7 @@ export interface ColorGradingSettings {
   brightness?: number
   /**
    * Raises each channel of the display colour to this power: over 1 deepens the mid tones and gives the picture more
-   * punch (1.15 is a cinematic look), under 1 lifts them. Black and white stay. Default: 1.
+   * punch (1.15 is a cinematic look), between 0 and 1 lifts them. Black and white stay. Default: 1.
    */
   power?: number
   /** Stretches the tones away from mid grey (over 1) or towards it (under 1). Default: 1. */
