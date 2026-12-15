@@ -2310,11 +2310,18 @@ fewer steps, about one per `VOLUME_SHORTEST_STEP_KILOMETERS`.
 ### Clouds: the volume's shape
 
 The clouds' density at a point of the noise, at a height in the layer, before erosion (Schneider 2015, 2017): the
-layer's own clouds set how much of the sky the 3D shape noise covers here and how high it may rise, and single
-cumulus heads come out of the noise where it beats that coverage. Under a height profile that is flat at the base
-and narrows towards the top, only the noise's strongest lumps reach up: towers with rounded heads, not domes.
-Stratus flattens it all: a profile that narrows only near its top, and the shape noise pressed towards its high
-values, so the layer fills in as a sheet with soft swells.
+layer's own clouds set how much of the sky is covered here and how high the clouds may rise.
+
+Heaped clouds (stratocumulus up) are single cells. The shape noise read where the point's column meets the base, at
+two scales (the tile's and 2.63 times it, more of the large one in the cores of the layer's clouds, the mix spread back
+to one read's contrast about the noise's mean), says which columns hold a cloud and how far inside it they are. A cell
+stands tall in its core and short at its edge, its base sits low in its core and lifted up to a tenth of the top at its
+edge (so undersides are rounded and no two bases line up), and the 3D lumps carve its outline. The column is read
+only 60 % of the way down, so the cells' sides bulge and lean rather than stand as walls. In a cumulus field's core the
+columns cover about 60 % at most, so single clouds keep clear sky between them; stratocumulus may close into a deck.
+
+Stratus flattens it all: one sheet from a soft base, its profile narrowing only near its top, and the shape noise
+pressed towards its high values, so the layer fills in as a sheet with soft swells.
 
 ### Clouds: the plugin
 
