@@ -374,7 +374,7 @@ export const loopBound = (count: number): UniformNode<'int', number> => {
 
 /**
  * The steps towards the sun from each lit point in the volume, each `LIGHT_STEP_GROWTH` times longer than the one before
- * (a widening cone, as in lightweightvk_ai), and how far they reach, kilometres.
+ * (geometric steps along the ray, as in lightweightvk_ai), and how far they reach, kilometres.
  *
  * @internal
  */
@@ -394,8 +394,8 @@ export const FAR_LIGHT_STEPS = 2
 const VOLUME_LIGHT_MARCH_KILOMETERS = 2.5
 
 /**
- * Where the light march's step `index` of `steps` starts, kilometres from the lit point: the same widening cone at any
- * step count, so the far march's two steps cover the near march's six.
+ * Where the light march's step `index` of `steps` starts, kilometres from the lit point: the same geometric spacing at
+ * any step count, so the far march's two steps end where the near march's second and sixth do.
  *
  * @internal
  */
@@ -406,7 +406,7 @@ export const lightStepStartKilometers = (index: number, steps: number): number =
 }
 
 /**
- * The light march stops past this optical depth towards the sun (under 2 % gets through), and skips steps that add under this share of the light.
+ * The light march stops past this optical depth towards the sun (under 2 % of the first octave gets through), and skips steps that add under this share of the light.
  *
  * @internal
  */

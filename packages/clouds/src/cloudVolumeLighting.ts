@@ -133,8 +133,8 @@ export class CloudVolumeLighting {
     const aboveKilometers = envelope.top.sub(height).mul(this.shading.thicknessKilometers)
     // Past the steps, the clouds' mean density under their cover: a low light crosses the gaps between them.
     const meanExtinction = columnExtinction.mul(envelope.coverage.mul(envelope.coverage).mul(VOLUME_MEAN_DENSITY))
-    // The whole path at the mean density, on top of the steps (TSL builds the march's branch after this line, so
-    // the steps' reach was never subtracted: kept so the clouds look as they did).
+    // The whole path at the mean density, on top of the steps: counting their reach twice deepens the shade of thick
+    // cloud under a low sun, which the remainder's calibration assumes (docs/spike/SPIKE.md, "Clouds: the volume's light").
     const rest = min(aboveKilometers.div(sunCosine), VOLUME_LONGEST_LIGHT_PATH_KILOMETERS)
 
     sunDepth.addAssign(rest.mul(meanExtinction))

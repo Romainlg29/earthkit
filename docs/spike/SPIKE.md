@@ -2271,12 +2271,15 @@ from above still reflects as the flat layer does.
 
 ### Clouds: the volume's light
 
-The light march towards the sun is a widening cone (lightweightvk_ai): six steps, each 1.9 times longer, reaching
-2.5 km, so a point sees the lumps beside it and the head above it. The far march takes two steps over the same cone.
+The light march towards the sun takes geometric steps along the ray (lightweightvk_ai): six, each 1.9 times longer,
+reaching 2.5 km, so a point sees the head above it. The far march takes two steps over the same reach.
 The phase has three lobes (0.5 at g 0.8, 0.4 at g -0.25, 0.1 at g 0.97); the narrow one is the silver lining of thin
 cloud against the sun. What looked flat before was the light scattered past the octaves (isotropic) reaching too deep
 and the sky lighting the bases nearly as much as the tops: the remainder's optical depth scale went from 1/8 to 1/4,
 the bases' skylight from 0.35 to 0.2 of the tops', and the cloud above dims the skylight twice as fast (0.5).
+The `rest` path past the steps still counts their reach again at the mean density (at most 1.5 km), so a thick cloud
+seen from above now reflects about 0.85 of the far layer instead of about 0.9: a fade band seen from above is the place
+to look for a seam. So is the narrow lobe against the sun (12 times the old peak; the far layer's lobe is 0.6).
 
 ### Clouds: striding through clear air
 
