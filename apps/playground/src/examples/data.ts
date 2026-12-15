@@ -28,9 +28,10 @@ export const satelliteTilesUrl = useFixtures ? rasterTilesUrl : (import.meta.env
 export const satelliteAttribution = useFixtures
   ? rasterAttribution
   : '<a href="https://s2maps.eu">Sentinel-2 cloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data)'
-export const satelliteMaximumZoom = useFixtures ? 18 : 15
+const satelliteMaximumZoom = useFixtures ? 18 : 15
 /** `?imagery=map` shows the street map where an example would show satellite imagery. */
 const preferStreetMap = params.get('imagery') === 'map'
+
 export const elevationTilesUrl = useFixtures
   ? `${base}fixtures/dem/{z}/{x}/{y}.png`
   : (import.meta.env.VITE_DEM_URL ?? 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png')
@@ -91,6 +92,7 @@ export const rasterBasemapStyle = (paint: StyleLayerPaint<'raster'> = {}, basema
   const source = satellite
     ? { type: 'raster' as const, tiles: [satelliteTilesUrl], tileSize: 256, maxzoom: satelliteMaximumZoom, attribution: satelliteAttribution }
     : { type: 'raster' as const, tiles: [rasterTilesUrl], tileSize: 256, maxzoom: useFixtures ? 18 : 19, attribution: rasterAttribution }
+
   return {
     version: 8,
     sources: { basemap: source },
