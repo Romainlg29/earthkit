@@ -148,7 +148,7 @@ const SearchProvider = ({ children }: { children?: ReactNode }) => {
  * a pin drops on it. A click on the map reverse geocodes it.
  */
 export const GeocoderExample = () => {
-  const style = useMemo(() => rasterBasemapStyle({ 'raster-saturation': -0.2 }), [])
+  const style = useMemo(() => rasterBasemapStyle({ 'raster-saturation': -0.2 }, 'map'), [])
 
   return (
     <ExampleShell

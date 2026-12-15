@@ -6,7 +6,7 @@ import { MapStyleSource, RasterTileSource } from '@earthkit/globe/react'
 import { useMemo, useState, type ReactNode } from 'react'
 
 import { SegmentedControl, SelectControl, SwitchControl } from './controls'
-import { rasterAttribution, rasterTilesUrl, useFixtures, vectorSchema } from './data'
+import { eoxSatelliteUrl, satelliteAttribution, satelliteTilesUrl, useFixtures, vectorSchema } from './data'
 import { ExampleShell } from './ExampleShell'
 import { flyToPlace, placesFor, type Place } from './places'
 
@@ -18,14 +18,6 @@ const PLACES = placesFor<Place>(
   ],
   [{ name: 'Fixture city', view: { center: [-90, 0, 3900], distanceMeters: 1800, headingDegrees: 20, pitchDegrees: -40 } }],
 )
-
-/** EOX's Sentinel-2 cloudless mosaics (s2maps.eu), one per year; `VITE_SATELLITE_URL` overrides the recent one. */
-const satelliteUrl = (layer: string) => `https://tiles.maps.eox.at/wmts/1.0.0/${layer}/default/g/{z}/{y}/{x}.jpg`
-const SATELLITE = {
-  recent: import.meta.env.VITE_SATELLITE_URL ?? satelliteUrl('s2cloudless-2020_3857'),
-  older: satelliteUrl('s2cloudless_3857'),
-  attribution: '<a href="https://s2maps.eu">Sentinel-2 cloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data)',
-}
 
 type Pair = 'map-satellite' | 'years'
 
@@ -124,7 +116,6 @@ export const CompareExample = () => {
   const [place, setPlace] = useState<Place>(PLACES[0]!)
   const [pair, setPair] = useState<Pair>('map-satellite')
   const style = useMemo(() => streetStyle(), [])
-  const fixtureOrRecent = useFixtures ? rasterTilesUrl : SATELLITE.recent
 
   return (
     <ExampleShell
@@ -161,11 +152,11 @@ export const CompareExample = () => {
         </CompareBefore>
       ) : (
         <CompareBefore key="older">
-          <RasterTileSource url={SATELLITE.older} levels={15} attribution={SATELLITE.attribution} />
+          <RasterTileSource url={eoxSatelliteUrl('s2cloudless_3857')} levels={15} attribution={satelliteAttribution} />
         </CompareBefore>
       )}
       <CompareAfter>
-        <RasterTileSource url={fixtureOrRecent} levels={useFixtures ? 19 : 15} attribution={useFixtures ? rasterAttribution : SATELLITE.attribution} />
+        <RasterTileSource url={satelliteTilesUrl} levels={useFixtures ? 19 : 15} attribution={satelliteAttribution} />
       </CompareAfter>
     </ExampleShell>
   )

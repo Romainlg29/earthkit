@@ -150,7 +150,7 @@ const ExposeMeasure = () => {
  */
 export const MeasureExample = () => {
   const [unitSystem, setUnitSystem] = useState<UnitSystem>('metric')
-  const style = useMemo(() => rasterBasemapStyle({ 'raster-saturation': -0.3 }), [])
+  const style = useMemo(() => rasterBasemapStyle({ 'raster-saturation': -0.3 }, 'map'), [])
 
   return (
     <ExampleShell
