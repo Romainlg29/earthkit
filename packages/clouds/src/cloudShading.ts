@@ -541,17 +541,18 @@ export class CloudShading {
   cloudAt(textures: CloudNoiseTextures, noisePoint: Node<'vec3'>, height: Node<'float'>, envelope: CloudEnvelope): Node<'float'> {
     const { lumpiness } = envelope
     const evolving = vec3(0, 0, this.evolution.mul(0.5))
-    const lumps = texture3D(textures.shape, noisePoint.div(VOLUME_SHAPE_TILE_KILOMETERS).add(evolving)).level(float(0)).r.toConst()
     const density = float(0).toVar()
 
     // Each shape only where some of it shows: the types vary over hundreds of kilometres, so a pixel's neighbours branch
     // alike, and heaped clouds skip the stratus' formula (and the reverse) in the view's steps and the light's.
     If(lumpiness.lessThan(1), () => {
+      const lumps = texture3D(textures.shape, noisePoint.div(VOLUME_SHAPE_TILE_KILOMETERS).add(evolving)).level(float(0)).r
+
       density.assign(stratusDensity(lumps, height, envelope))
     })
     If(lumpiness.greaterThan(0), () => {
       density.assign(
-        mix(density, heapedDensity({ textures, noisePoint, height, lumps, evolving, thicknessKilometers: this.thicknessKilometers }, envelope), lumpiness),
+        mix(density, heapedDensity({ textures, noisePoint, height, evolving, thicknessKilometers: this.thicknessKilometers }, envelope), lumpiness),
       )
     })
 
