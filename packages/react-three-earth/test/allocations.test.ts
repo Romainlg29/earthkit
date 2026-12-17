@@ -50,9 +50,6 @@ describe('expectNoAllocations', () => {
   })
 })
 
-// Known gap: a whole `Earth.update` still allocates about 50 bytes a frame at rest: boxed doubles (`performance.now()` and
-// the timestamps and deltas kept in fields), found with V8's sampling heap profiler. Change this test to `expectNoAllocations`
-// alone once it does not: it then fails to say so. https://github.com/romainlg29/earthkit/issues/346
 describe('allocation-free hot paths, the camera, culling and imagery', () => {
   it('the camera: the steps of a frame with the camera at rest', () => {
     const { earth, camera } = restingCamera()
@@ -69,10 +66,10 @@ describe('allocation-free hot paths, the camera, culling and imagery', () => {
     }, 2_000)
   })
 
-  it('the camera: a whole `earth.update` at rest still allocates', () => {
+  it('the camera: a whole `earth.update` at rest', () => {
     const { earth, camera } = restingCamera()
 
-    expect(() => expectNoAllocations(() => void earth.update(camera, renderer, 1 / 60), 2_000)).toThrow('expected no allocations')
+    expectNoAllocations(() => void earth.update(camera, renderer, 1 / 60), 2_000)
   })
 
   it('culling: the ellipsoid occlusion test and the frustum point test', () => {

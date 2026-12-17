@@ -148,8 +148,8 @@ export class Earth extends Group<EarthEventMap> {
   protected readonly viewportSize = new Vector2()
   protected readonly imagery = new Set<Imagery>()
   protected readonly attributionSubscriptions = new Map<AttributionProvider, () => void>()
-  /** `performance.now()` at the last `update()`, for the morph's clock. */
-  protected lastUpdateTimestamp: number | null = null
+  /** A numeric field keeps V8 from boxing each timestamp. Zero is a valid first reading. */
+  protected lastUpdateTimestamp = Number.NaN
   /** The ellipsoid view `updateSymbols` read in this update, for `sampleView` (null outside an update, or when it read none). */
   protected frameEllipsoidView: MapView | null = null
   /** Whether the camera moved while nobody listened to `viewStore`. */
@@ -445,25 +445,23 @@ export class Earth extends Group<EarthEventMap> {
    */
   update(camera: Camera, renderer: WebGPURenderer, deltaSeconds?: number): boolean {
     const now = performance.now()
-    const delta = deltaSeconds ?? (this.lastUpdateTimestamp === null ? 0 : (now - this.lastUpdateTimestamp) / 1000)
+    const delta = deltaSeconds ?? (Number.isNaN(this.lastUpdateTimestamp) ? 0 : (now - this.lastUpdateTimestamp) / 1000)
 
     this.lastUpdateTimestamp = now
     this.frameEllipsoidView = null
-    this.prepareFrame(camera, renderer, now)
+    this.prepareFrame(camera, renderer)
     // Before the morph and the tiles, so they follow this frame's camera.
     const animating = this.camera.advanceAnimation(delta)
 
-    // After the animation and the controls (which ran before this update), so every move keeps to the limits. Not
-    // before the camera is placed: a fresh camera inside the Earth would be moved out, and a style's start view lost.
-    if (this.camera.hasLimits && this.pendingInitialView === null && !this.cameraUnplaced()) this.camera.applyLimits()
+    this.applyCameraLimits()
 
-    const morphing = this.view.update(camera, Math.min(delta, 0.1))
+    const morphing = this.view.transitioning && this.view.update(camera, Math.min(delta, 0.1))
 
     this.view.updateWorldCopies(camera)
     this.updateAnchors()
     this.terrain?.update(camera, renderer)
     const atmosphereNeedsFrame = this.updateAtmosphere(camera)
-    const symbolsNeedFrame = this.updateSymbols(camera, delta, now)
+    const symbolsNeedFrame = this.terrain !== null && this.updateSymbols(camera, delta, now)
     const cameraMoved = this.dispatchFrameEvents(camera, morphing)
 
     this.syncStores(cameraMoved)
@@ -471,7 +469,8 @@ export class Earth extends Group<EarthEventMap> {
 
     // After the plugins, so the shadows' own uniforms (the clouds' wind) are this frame's.
     this.drawAtmosphereMaps(camera, renderer)
-    this.dispatchEvent({ type: 'update' })
+    if (this.hasListeners('update')) this.dispatchEvent({ type: 'update' })
+
     this.frameEllipsoidView = null
     this.lastUpdateMilliseconds = performance.now() - now
 
@@ -479,12 +478,18 @@ export class Earth extends Group<EarthEventMap> {
     return morphing || this.view.transitioning || cameraMoved || animating || pluginsNeedFrame || symbolsNeedFrame || atmosphereNeedsFrame
   }
 
+  protected applyCameraLimits(): void {
+    // After the animation and the controls (which ran before this update), so every move keeps to the limits. Not
+    // before the camera is placed: a fresh camera inside the Earth would be moved out, and a style's start view lost.
+    if (this.camera.hasLimits && this.pendingInitialView === null && !this.cameraUnplaced()) this.camera.applyLimits()
+  }
+
   /** The renderer's size and background compilation, this frame's camera, and the initial view once the camera is known. */
-  protected prepareFrame(camera: Camera, renderer: WebGPURenderer, now: number): void {
+  protected prepareFrame(camera: Camera, renderer: WebGPURenderer): void {
     renderer.getSize(this.viewportSize)
     if (this.backgroundCompilationRenderer !== renderer && enableBackgroundCompilation(renderer)) this.watchBackgroundCompilation(renderer)
 
-    if (this.backgroundCompilationRenderer === renderer) releaseUnusedPipelines(renderer, now)
+    if (this.backgroundCompilationRenderer === renderer) releaseUnusedPipelines(renderer, this.lastUpdateTimestamp)
 
     this.camera.setCamera(camera)
     this.camera.setViewportSize(this.viewportSize.x, this.viewportSize.y)
