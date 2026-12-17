@@ -184,6 +184,38 @@ describe('earth.addPlugin and removePlugin, disposing', () => {
   })
 })
 
+describe('Earth.update frame timing', () => {
+  it('keeps the frame clock in sync across explicit deltas and measures through update listeners', () => {
+    const earth = new Earth()
+    const camera = createCamera()
+    const deltas: number[] = []
+    let now = 0
+
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
+    earth.addPlugin(
+      plugin('clock', context =>
+        context.onUpdate(frame => {
+          deltas.push(frame.deltaSeconds)
+        }),
+      ),
+    )
+    earth.addEventListener('update', () => {
+      now += 0.25
+    })
+
+    earth.update(camera, renderer)
+    now = 16
+    earth.update(camera, renderer)
+    now = 40
+    earth.update(camera, renderer, 0)
+    now = 50
+    earth.update(camera, renderer)
+
+    expect(deltas).toEqual([0, 0.016, 0, 0.01])
+    expect(earth.inspect().updateMilliseconds).toBe(0.25)
+  })
+})
+
 describe('plugin frames, loading and inspection, onUpdate callbacks', () => {
   it('runs onUpdate callbacks each frame and asks for another frame when one returns true', () => {
     const earth = new Earth()
