@@ -50,7 +50,7 @@ import { CloudLighting } from './cloudLighting.js'
 import { CloudMarch } from './cloudMarch.js'
 import { CloudPass } from './cloudPass.js'
 import { cloudVolumeStatus } from './cloudSettings.js'
-import { type CloudViewer, createCloudViewNodes } from './cloudViewNodes.js'
+import { type CloudViewer, createCloudViewNodes, layerNearFade } from './cloudViewNodes.js'
 
 const scratchSun = new Vector3()
 
@@ -151,10 +151,10 @@ export class Clouds implements EarthPlugin {
   protected settleFrames = 0
   /** The camera's position in the frame being drawn, ECEF metres: the clouds over it set the atmosphere's overcast. */
   protected readonly cameraPositionMeters = new Vector3()
-  /** The atmosphere whose `sunOcclusion` and `overcastTopMeters` the clouds set while installed, with the earth's other layers. */
+  /** The atmosphere whose overcast the clouds set while installed, with the earth's other layers. */
   protected overcastAtmosphere: Atmosphere | null = null
   /** What the clouds ask of that atmosphere's overcast, filled in place each frame. */
-  protected readonly overcastRequest: CloudOvercastRequest = { sunOcclusion: 0, topMeters: 0, cameraHeightMeters: 0 }
+  protected readonly overcastRequest: CloudOvercastRequest = { sunOcclusion: 0, topMeters: 0, cameraHeightMeters: 0, drawnShare: 0 }
   /** Whether the frame being drawn is one of those: any other frame (tiles loading, the app's own changes) starts them. */
   protected drawingSettleFrame = false
 
@@ -287,9 +287,9 @@ export class Clouds implements EarthPlugin {
   }
 
   /**
-   * Sets the atmosphere's overcast from the clouds over the camera: under them its sky, haze and skylight dim, and above
-   * their top they clear. The cover is the coverage map's over the camera once loaded, else `coverage` (the procedural
-   * weather's average cover). Passing null, or another atmosphere, puts the last one back as it was before.
+   * Sets the atmosphere's overcast from the clouds over the camera: under them its haze and skylight dim (its
+   * sky only where the clouds do not show), and above their top they clear. The cover is the coverage map's over the
+   * camera once loaded, else `coverage` (the procedural weather's average cover). Passing null, or another atmosphere, puts the last one back as it was before.
    */
   protected followOvercast(atmosphere: Atmosphere | null): void {
     if (this.overcastAtmosphere !== atmosphere) {
@@ -308,16 +308,14 @@ export class Clouds implements EarthPlugin {
     const metersAboveTop = position.lengthSq() === 0 ? 0 : getHeightAboveEllipsoidMeters(position) - topMeters
     const nearness = 1 - MathUtils.smoothstep(metersAboveTop, OVERCAST_FADE_START_METERS, OVERCAST_FADE_END_METERS)
     const sunOcclusion = cloudSunOcclusion(this.coverAboveCamera(coverage), typeDensityScale(densityScale, cloudType)) * this.morphVisibility * nearness
-    const before = atmosphere.sunOcclusion
-
     const request = this.overcastRequest
 
     request.sunOcclusion = sunOcclusion
     request.topMeters = topMeters
     request.cameraHeightMeters = metersAboveTop + topMeters
-    joinOvercast(atmosphere, this, request)
+    request.drawnShare = this.pass.drawn ? layerNearFade(this.shading, this.stateValue, request.cameraHeightMeters) : 0
     // Set before this frame's render, but a change (a jump, the map loading) asks for one more to settle on it.
-    if (Math.abs(atmosphere.sunOcclusion - before) > 1e-3) this.earth?.requestFrame()
+    if (joinOvercast(atmosphere, this, request)) this.earth?.requestFrame()
   }
 
   /** Registers the render pass at `passOrder`, in place of the one before, with rain shafts once it has rained. */
@@ -437,6 +435,7 @@ export class Clouds implements EarthPlugin {
     context.onUpdate(frame => this.update(earth, context, frame))
     context.onDispose(() => {
       this.followOvercast(null)
+      this.pass.drawn = false
       layersOf(earth).delete(this)
       // The context removes this layer's own registrations; the others' sky layers keep their order.
       this.removePass = null

@@ -108,6 +108,8 @@ export class CloudPass {
   protected readonly march: CloudMarch
   /** Whether the pass draws rain shafts: from the first finite `showerVisibilityMeters` on, off by a uniform after. */
   protected showersBuilt = false
+  /** Whether the layer has compiled since it was installed; a later build shows the one before while it compiles. */
+  drawn = false
 
   constructor(host: CloudPassHost) {
     this.host = host
@@ -469,42 +471,43 @@ export class CloudPass {
   /** The clouds as the pass shows them: rebuilt from the frames before at a lower resolution, or as drawn. */
   protected layerNode(pass: CloudPassFrame, clouds: Node<'vec4'>, layerShown: UniformNode<'float', number>): Node<'vec4'> {
     const { camera, disposeOnRebuild, resolutionScale, temporal, frameOffset } = pass
-    let layer: Node<'vec4'>
 
-    if (temporal) {
-      const lowResolution = rtt(clouds, null, null, { resolutionScale, type: HalfFloatType })
-
-      disposeOnRebuild(lowResolution as unknown as { dispose(): void })
-      // The clouds' shader is the largest of the frame (seconds for the driver to compile, tens on WebGL 2): it compiles
-      // in the background, and the layer stays clear until it is ready instead of freezing the frame. Reads three r187's
-      // RTTNode `_quadMesh`.
-      const quad = (lowResolution as unknown as { _quadMesh?: { material?: Material } })._quadMesh
-
-      if (quad?.material !== undefined) {
-        const material = quad.material
-
-        this.host.compiling(material)
-        layerShown.value = 0
-        compileInBackground(material, {
-          onReady: () => {
-            layerShown.value = 1
-            this.host.compiled(material)
-          },
-        })
-      }
-
-      const rebuilt = new CloudTemporalNode(lowResolution as unknown as TextureNode, camera, frameOffset as unknown as Node<'vec2'>, direction =>
-        this.reprojectionDistance(pass, direction),
-      )
-
-      disposeOnRebuild(rebuilt)
-      layer = rebuilt as unknown as Node<'vec4'>
-    } else {
-      layer = clouds as unknown as Node<'vec4'>
+    if (!temporal) {
       this.host.compiling(null)
+      this.drawn = true
+
+      return clouds
     }
 
-    return layer
+    const lowResolution = rtt(clouds, null, null, { resolutionScale, type: HalfFloatType })
+
+    disposeOnRebuild(lowResolution as unknown as { dispose(): void })
+    // The clouds' shader is the largest of the frame (seconds for the driver to compile, tens on WebGL 2): it compiles
+    // in the background, and the layer stays clear until it is ready instead of freezing the frame. Reads three r187's
+    // RTTNode `_quadMesh`.
+    const quad = (lowResolution as unknown as { _quadMesh?: { material?: Material } })._quadMesh
+
+    if (quad?.material !== undefined) {
+      const material = quad.material
+
+      this.host.compiling(material)
+      layerShown.value = 0
+      compileInBackground(material, {
+        onReady: () => {
+          layerShown.value = 1
+          this.drawn = true
+          this.host.compiled(material)
+        },
+      })
+    }
+
+    const rebuilt = new CloudTemporalNode(lowResolution as unknown as TextureNode, camera, frameOffset as unknown as Node<'vec2'>, direction =>
+      this.reprojectionDistance(pass, direction),
+    )
+
+    disposeOnRebuild(rebuilt)
+
+    return rebuilt as unknown as Node<'vec4'>
   }
 
   // Reprojected at the layer's mid-height shell, where most of the clouds' light comes from. The volume's clouds are

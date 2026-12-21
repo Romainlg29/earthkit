@@ -211,8 +211,8 @@ export class AtmosphereContext {
    * fade with it. The sun's direct light on surfaces is left to the sun shadows, which know where the clouds are.
    */
   readonly sunOcclusion: UniformNode<'float', number> = uniform(0)
-  /** 1 while something draws the clouds over the sky (`Atmosphere.cloudsDrawn`): the background then keeps its gaps clear. */
-  readonly cloudsDrawn: UniformNode<'float', number> = uniform(0)
+  /** 0 to 1: how much of `sunOcclusion` is clouds drawn over the sky (`Atmosphere.drawnCloudShare`), which hide it themselves. */
+  readonly drawnCloudShare: UniformNode<'float', number> = uniform(0)
   /** Top of that deck above the ellipsoid, kilometres: a camera above it sees the sky and the haze clear. */
   readonly overcastTopKilometers: UniformNode<'float', number> = uniform(DEFAULT_OVERCAST_TOP_METERS / 1000)
   /** The share of the sky the clouds leave open (`1 - sunOcclusion`), seen from under them: moonlight, the fog's sunlight. */

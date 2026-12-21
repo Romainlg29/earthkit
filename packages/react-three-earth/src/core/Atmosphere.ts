@@ -321,16 +321,16 @@ export class Atmosphere {
   }
 
   /**
-   * Whether something draws the clouds `sunOcclusion` describes over the sky (`@earthkit/clouds` sets it while
-   * installed). Default: false, so the covered share of the sky shows a deck's underside; true keeps the sky, the sun,
-   * the Moon and the stars clear behind the drawn clouds, while the light on surfaces and in the haze stays overcast.
+   * How much of the clouds `sunOcclusion` describes is drawn over the sky, 0 (none, the default) to 1 (all of it). The
+   * background shows a deck's flat grey for the rest only, so the sky and the stars stay clear between drawn clouds; the
+   * haze and the light on surfaces take the whole overcast either way. `@earthkit/clouds` sets it while installed.
    */
-  get cloudsDrawn(): boolean {
-    return this.context.cloudsDrawn.value === 1
+  get drawnCloudShare(): number {
+    return this.context.drawnCloudShare.value
   }
 
-  set cloudsDrawn(value: boolean) {
-    this.context.cloudsDrawn.value = value ? 1 : 0
+  set drawnCloudShare(value: number) {
+    this.context.drawnCloudShare.value = Number.isFinite(value) ? Math.min(Math.max(value, 0), 1) : 0
   }
 
   /**

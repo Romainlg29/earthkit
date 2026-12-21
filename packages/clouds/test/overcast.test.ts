@@ -2,12 +2,20 @@ import type { PluginContext } from '@earthkit/globe/plugin'
 import { PerspectiveCamera, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 
-import { CIRRUS_OPTICAL_DEPTH_SHARE, CloudCoverageMap, cloudSunOcclusion, Clouds, meanClampedCoverage, weatherCoverageMean } from '../src/index.js'
+import {
+  CIRRUS_OPTICAL_DEPTH_SHARE,
+  CloudCoverageMap,
+  cloudNearFade,
+  cloudSunOcclusion,
+  Clouds,
+  meanClampedCoverage,
+  weatherCoverageMean,
+} from '../src/index.js'
 
 interface FakeAtmosphere {
   sunOcclusion: number
   overcastTopMeters: number
-  cloudsDrawn?: boolean
+  drawnCloudShare?: number
   sunDirectionECEF: Vector3
 }
 
@@ -70,14 +78,12 @@ describe('Clouds overcast', () => {
   })
 
   it('sets the atmosphere from the clouds while installed, and puts it back on uninstall', () => {
-    const atmosphere: FakeAtmosphere = { sunOcclusion: 0.4, overcastTopMeters: 6000, cloudsDrawn: false, sunDirectionECEF: new Vector3(1, 0, 0) }
+    const atmosphere: FakeAtmosphere = { sunOcclusion: 0.4, overcastTopMeters: 6000, drawnCloudShare: 0.25, sunDirectionECEF: new Vector3(1, 0, 0) }
     const clouds = new Clouds({ coverage: 0.7, altitudeMeters: 1500, thicknessMeters: 2500 })
     const { update, dispose } = install(clouds, atmosphere)
 
     update()
     expect(atmosphere.sunOcclusion).toBeCloseTo(0.7, 3)
-    // The clouds are drawn, so the sky keeps its gaps clear.
-    expect(atmosphere.cloudsDrawn).toBe(true)
     expect(atmosphere.overcastTopMeters).toBe(4000)
     clouds.setSettings({ coverage: 0.2 })
     update()
@@ -86,14 +92,65 @@ describe('Clouds overcast', () => {
     update()
     expect(atmosphere.sunOcclusion).toBe(0.4)
     expect(atmosphere.overcastTopMeters).toBe(6000)
-    expect(atmosphere.cloudsDrawn).toBe(false)
+    expect(atmosphere.drawnCloudShare).toBe(0.25)
     clouds.setSettings({ ...clouds.settings, overcast: true })
     update()
     expect(atmosphere.sunOcclusion).toBeCloseTo(0.2, 3)
     dispose()
     expect(atmosphere.sunOcclusion).toBe(0.4)
     expect(atmosphere.overcastTopMeters).toBe(6000)
-    expect(atmosphere.cloudsDrawn).toBe(false)
+    expect(atmosphere.drawnCloudShare).toBe(0.25)
+  })
+})
+
+describe('the drawn share of the clouds', () => {
+  const atmosphereUnder = (): FakeAtmosphere => ({ sunOcclusion: 0, overcastTopMeters: 8000, drawnCloudShare: 0, sunDirectionECEF: new Vector3(1, 0, 0) })
+  const compile = (clouds: Clouds): void => void ((clouds as unknown as { pass: { drawn: boolean } }).pass.drawn = true)
+
+  it('is none while the clouds compile, all of them once drawn, and none again after an uninstall', () => {
+    const atmosphere = atmosphereUnder()
+    const clouds = new Clouds({ coverage: 0.7, altitudeMeters: 3000, quality: 'high' })
+    const first = install(clouds, atmosphere)
+
+    first.update()
+    expect(atmosphere.sunOcclusion).toBeCloseTo(0.7, 3)
+    expect(atmosphere.drawnCloudShare).toBe(0)
+    compile(clouds)
+    first.update()
+    expect(atmosphere.drawnCloudShare).toBeCloseTo(1, 6)
+    first.dispose()
+    install(clouds, atmosphere).update()
+    expect(atmosphere.drawnCloudShare).toBe(0)
+  })
+
+  it('follows a flat sheet as it fades near the camera, and stays whole for the volume', () => {
+    const atmosphere = atmosphereUnder()
+    const clouds = new Clouds({ coverage: 0.9, altitudeMeters: 800, quality: 'high' })
+    const { update } = install(clouds, atmosphere)
+
+    compile(clouds)
+    update()
+    expect(atmosphere.drawnCloudShare).toBeCloseTo(cloudNearFade(700), 3)
+    clouds.setSettings({ ...clouds.settings, altitudeMeters: 200 })
+    update()
+    expect(atmosphere.drawnCloudShare).toBeCloseTo(0, 6)
+    ;(clouds as unknown as { shading: { volumeRangeKilometers: { value: number } } }).shading.volumeRangeKilometers.value = 50
+    update()
+    expect(atmosphere.drawnCloudShare).toBeCloseTo(1, 6)
+  })
+
+  it('leaves the sky the cover of the layer that does not show, of two', () => {
+    const atmosphere = atmosphereUnder()
+    const faded = new Clouds({ name: 'low', coverage: 0.5, altitudeMeters: 200, quality: 'high' })
+    const drawn = new Clouds({ name: 'above', coverage: 0.6, altitudeMeters: 5000, quality: 'high' })
+    const updates = [faded, drawn].map(layer => install(layer, atmosphere).update)
+
+    compile(faded)
+    compile(drawn)
+    for (const update of updates) update()
+
+    expect(atmosphere.sunOcclusion).toBeCloseTo(0.8, 3)
+    expect(atmosphere.sunOcclusion * (1 - (atmosphere.drawnCloudShare ?? 0))).toBeCloseTo(0.5, 3)
   })
 })
 

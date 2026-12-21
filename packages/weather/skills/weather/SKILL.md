@@ -231,7 +231,7 @@ a dim, overcast sea with no cloud layer drawn, or clouds with no shadows.
 ### Darker skies under an overcast: `sunOcclusion`
 
 `Atmosphere.sunOcclusion` (0 to 1) turns the covered share of the sky, the haze and the skylight into an overcast's
-diffuse light, so a storm darkens instead of glowing in full sun. `@earthkit/clouds` sets it itself while installed (from
+diffuse light, so a storm darkens instead of glowing in full sun (the sky itself stays clear between clouds that are drawn). `@earthkit/clouds` sets it itself while installed (from
 the clouds over the camera), so while a `<WeatherClouds>` is mounted the provider leaves it alone. With no cloud layer
 driven, the provider sets it to the weather's cover and clears it when it unmounts: nothing to do. Vanilla:
 `weather.driveAtmosphere(atmosphere)`, and `sunOcclusionForWeather(state)` gives the value.

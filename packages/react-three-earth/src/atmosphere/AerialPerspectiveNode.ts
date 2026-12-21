@@ -286,17 +286,18 @@ export class AerialPerspectiveNode extends Node {
     const { worldDirection, celestialDirection, sunDisk, viewDirectionModel, sunDirectionModel, litShare } = pixel
     const { atmospherePosition: cameraPosition, directionRotation } = cameraNodes
     const sky = model.getSkyRadiance(textures, { cameraPosition, viewDirection: viewDirectionModel, sunDirection: sunDirectionModel }, true)
-    // Under an overcast (`sunOcclusion`, as seen from the camera: clear above the deck), the deck's diffuse light
-    // instead of the sky's, and no sun, Moon or stars; drawn clouds cover their share themselves and leave the gaps clear.
-    const seenOcclusion = this.context.getSeenOcclusion(cameraNodes).mul(float(1).sub(this.context.cloudsDrawn)).toConst()
+    // Under an overcast (`sunOcclusion`, as seen from the camera: clear above the deck), no sun or Moon: drawn clouds let
+    // a little light through, enough of a disc's to show.
+    const seenOcclusion = this.context.getSeenOcclusion(cameraNodes).toConst()
     const openSky = float(1).sub(seenOcclusion).toConst()
     const sun = sky.transmittance.mul(model.solarRadiance).mul(this.context.sunLuminanceFactor).mul(sunDisk).mul(openSky)
     const clearSky = sky.radiance
       .mul(litShare)
       .add(this.context.getMoonlitSkyRadiance(cameraPosition, viewDirectionModel, directionRotation, true))
       .mul(skyLuminanceFactor)
-    // The covered share shows the deck's underside.
-    const skyRadiance = mix(clearSky, this.context.getOvercastRadiance(cameraNodes.positionKilometers), seenOcclusion).toConst()
+    // The covered share shows the deck's underside, unless drawn clouds cover it: the sky stays clear in their gaps.
+    const undrawnOcclusion = seenOcclusion.mul(float(1).sub(this.context.drawnCloudShare)).toConst()
+    const skyRadiance = mix(clearSky, this.context.getOvercastRadiance(cameraNodes.positionKilometers), undrawnOcclusion).toConst()
     // The Moon and the stars, seen through the air.
     const sunIrradiance = model.solarIrradianceWattsPerSquareMeterNanometer.mul(this.context.sunLuminanceFactor).toConst()
     const nightSky = this.context.nightSky
@@ -319,7 +320,10 @@ export class AerialPerspectiveNode extends Node {
     })
     const besideMoon = float(1).sub(moon.coverage)
     const behind = this.fogged(
-      skyRadiance.add(sun.mul(besideMoon)).add(moon.radiance.add(stars.mul(besideMoon)).mul(sky.transmittance).add(airglow).mul(openSky)),
+      skyRadiance
+        .add(sun.mul(besideMoon))
+        .add(moon.radiance.mul(sky.transmittance).mul(openSky))
+        .add(stars.mul(besideMoon).mul(sky.transmittance).add(airglow).mul(float(1).sub(undrawnOcclusion))),
       { cameraNodes, worldDirection, distanceKilometers: float(BACKGROUND_FOG_DISTANCE_KILOMETERS) },
     )
 

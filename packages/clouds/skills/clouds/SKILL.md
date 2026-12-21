@@ -226,15 +226,17 @@ The shadow costs one texture read per lit pixel, plus the map's pass each frame 
 `<AtmosphereLightShafts />` inside `<Atmosphere>` lets the shadows fall on the haze too: shafts of light between the clouds at sunset, dimmer
 haze under an overcast, for twelve more shadow map reads per pixel (see the globe's `atmosphere-and-sun` skill).
 
-### A grey sky under an overcast
+### Overcast light under the clouds
 
-While installed, the clouds set the atmosphere's `sunOcclusion` from their cover over the camera (the coverage map's
-there once loaded, else `coverage`, less what thin clouds let through: `cloudSunOcclusion`) and `overcastTopMeters` to
-their top, and `cloudsDrawn` to true. Under them the haze and the skylight on the ground turn an overcast's flat grey,
-while the sky between the clouds stays clear (the clouds cover their own share); above their top
-the sky is clear; from space it fades out. Uninstalling puts both back as they were. Do not set them yourself while
-the clouds are installed: they are set again every frame. To set them yourself (or from `@earthkit/weather`), pass
-`overcast={false}`, which puts back the values from before.
+While installed, the clouds set three values of the atmosphere every frame: `sunOcclusion` from their cover over the
+camera (the coverage map's there once loaded, else `coverage`, less what thin clouds let through: `cloudSunOcclusion`),
+`overcastTopMeters` to their top, and `drawnCloudShare` to how much of them shows. Under them the haze and the skylight
+on the ground turn an overcast's flat grey, while the sky stays clear in the gaps between the clouds; where they do not
+show (still compiling, or faded out within about a kilometre of the layer at `'low'` and `'high'`) the sky turns grey
+instead. Above their top the sky is clear; from space it all fades out. Uninstalling puts the values back. Do not set
+them yourself while the clouds are installed. To set them yourself (or from `@earthkit/weather`), pass
+`overcast={false}`, which puts back the values from before; set `atmosphere.drawnCloudShare = 1` too, or the sky between
+the clouds turns grey.
 
 ### Two layers, stacked
 

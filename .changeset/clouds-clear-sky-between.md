@@ -3,4 +3,4 @@
 '@earthkit/clouds': patch
 ---
 
-The sky between drawn clouds stays clear: `@earthkit/clouds` sets the new `atmosphere.cloudsDrawn` while installed, so the background sky, the sun, the Moon and the stars no longer turn the overcast's grey in the gaps between the clouds. The skylight on the ground and the haze still follow `sunOcclusion`.
+The sky between drawn clouds stays clear instead of turning the overcast's grey. New `atmosphere.drawnCloudShare` (0 to 1, default 0): how much of the clouds `sunOcclusion` describes is drawn over the sky; the background turns grey for the rest only. `@earthkit/clouds` sets it while installed, so the sky still turns grey where its clouds are fading out near the camera or still compiling. The skylight on the ground and the haze follow `sunOcclusion` as before.
