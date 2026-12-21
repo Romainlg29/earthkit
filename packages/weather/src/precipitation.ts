@@ -39,7 +39,7 @@ export const PRECIPITATION_DEFAULTS: Readonly<Required<PrecipitationSettings>> =
 export interface PrecipitationAppearance {
   /** Speed of fall, m/s: raindrops of 1 to 2 mm fall at 4 to 6.5 m/s, snowflakes at about 1 m/s. */
   fallSpeedMetersPerSecond: number
-  /** A drop's or flake's apparent radius, metres: thinner than a pixel, it fades rather than flickers. */
+  /** A large drop's or flake's apparent radius, metres (most are smaller): thinner than a pixel, it fades rather than flickers. */
   radiusMeters: number
   /** Exposure time of the streaks, seconds: a drop is drawn as the path it covers in that time. */
   streakSeconds: number
@@ -59,20 +59,20 @@ export interface PrecipitationAppearance {
 export const PRECIPITATION_APPEARANCES: Readonly<Record<PrecipitationKind, Readonly<PrecipitationAppearance>>> = {
   rain: {
     fallSpeedMetersPerSecond: 6,
-    radiusMeters: 0.0012,
-    streakSeconds: 0.025,
+    radiusMeters: 0.0015,
+    streakSeconds: 0.035,
     swayMeters: 0,
-    opacity: 0.5,
+    opacity: 0.85,
     albedo: 0.7,
     asymmetry: 0.7,
     halfDensityMillimetersPerHour: 3,
   },
   snow: {
     fallSpeedMetersPerSecond: 1,
-    radiusMeters: 0.005,
+    radiusMeters: 0.009,
     streakSeconds: 0.004,
     swayMeters: 0.04,
-    opacity: 0.9,
+    opacity: 1,
     albedo: 0.9,
     asymmetry: 0.2,
     halfDensityMillimetersPerHour: 0.8,
