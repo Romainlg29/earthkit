@@ -278,7 +278,7 @@ Lightning and drops on the lens come the same way: `<Lightning />` flashes
 the sky and the clouds at `lightningFlashesPerMinute` (from one side, flickering, measured against the exposure so it
 reads by day and night; `boltShare` of the flashes, 0.4 by default, also strike the ground 2.5 km to `farthestBoltMeters` away as a
 branching bolt from the clouds' base, `cloudBaseMeters` above the ellipsoid; the weather sets the base to its clouds' altitude
-and the farthest to 0.8 of its visibility, at most 12 km, so bolts show through its haze), and `<LensDroplets />` wets the lens as it rains harder (none in snow
+and the farthest to 0.8 of its visibility, between 2.5 and 12 km, so bolts show through its haze), and `<LensDroplets />` wets the lens as it rains harder (none in snow
 or dry weather; `LENS_WETNESS_IN_DOWNPOUR` at most). Both fade on the flat map and above their ceiling (the lens above
 the clouds' base, the lightning above 10 km) and stand by when there is nothing to draw (a rate or amount of 0, or
 a lens that stays dry): their pass stays built and skipped, the lens renders no texture, so keep them mounted. Without a provider, `<Lightning>` takes `flashesPerMinute` (0 to 60),

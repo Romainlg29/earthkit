@@ -173,6 +173,8 @@ export class Lightning extends ScreenEffect {
   /**
    * Advances the storm; asks for frames while it shows, to time the flashes. On the flat map or high above, it asks for
    * none and its clock waits.
+   *
+   * @hot
    */
   protected update({ earth, deltaSeconds, camera, morph, renderer }: PluginFrame): boolean {
     if (!this.isDrawing) {
