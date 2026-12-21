@@ -153,6 +153,8 @@ export interface WeatherCloudSettings {
   altitudeMeters: number
   thicknessMeters: number
   cloudType: CloudType | 'varied'
+  /** How far one sees through the rain or snow under the low clouds' cores, metres (`Infinity` with none, and above them). */
+  showerVisibilityMeters: number
 }
 
 /** Options of `Weather.driveClouds`. */
@@ -287,7 +289,20 @@ export const cloudSettingsForWeather = (state: WeatherState, layer = 0): Weather
     altitudeMeters,
     thicknessMeters: above?.thicknessMeters ?? state.cloudThicknessMeters,
     cloudType: above?.cloudType ?? state.cloudType,
+    showerVisibilityMeters: showerVisibilityMeters(state, layer),
   }
+}
+
+/**
+ * How far one sees through the weather's rain or snow, metres, from its rate: rain's extinction 0.25 R^0.63 per km
+ * (R in mm/h), snow's about 1.3 S^0.7 (S as melted water); `Infinity` when dry, and for the layers above the low clouds.
+ */
+const showerVisibilityMeters = ({ precipitation, precipitationMillimetersPerHour: rate }: WeatherState, layer: number): number => {
+  if (layer > 0 || precipitation === 'none' || rate <= 0) return Infinity
+
+  const extinctionPerKilometer = precipitation === 'snow' ? 1.3 * rate ** 0.7 : 0.25 * rate ** 0.63
+
+  return Math.max((1000 * Math.log(50)) / extinctionPerKilometer, 10)
 }
 
 /**

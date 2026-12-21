@@ -148,6 +148,10 @@ export class CloudShading {
   readonly weatherCoverage = uniform(weatherCoverageMean(DEFAULTS.coverage))
 
   readonly maximumOpticalDepth = uniform(CLOUD_MAXIMUM_OPTICAL_DEPTH)
+  /** The rain's or snow's extinction under the thickest clouds, per kilometre: 0 for no shafts. */
+  readonly showerExtinction = uniform(0)
+  /** The layer's base above the ellipsoid, kilometres. */
+  readonly baseKilometers = uniform(DEFAULTS.altitudeMeters / 1000)
 
   readonly weatherSizeKilometers = uniform(DEFAULTS.weatherSizeMeters / 1000)
 
@@ -199,6 +203,9 @@ export class CloudShading {
     setInverseRadii(this.inverseBaseRadii.value, baseKilometers, 1)
     setInverseRadii(this.inverseTopRadii.value, baseKilometers + thicknessKilometers, 1)
     this.thicknessKilometers.value = thicknessKilometers
+    this.baseKilometers.value = baseKilometers
+    // Koschmieder's law: a black object fades to 2 % contrast at the visibility, so the extinction is ln 50 over it.
+    this.showerExtinction.value = Number.isFinite(state.showerVisibilityMeters) ? Math.log(50) / (state.showerVisibilityMeters / 1000) : 0
     this.coverage.value = state.coverage
     this.weatherCoverage.value = weatherCoverageMean(state.coverage)
     this.maximumOpticalDepth.value = CLOUD_MAXIMUM_OPTICAL_DEPTH * typeDensityScale(state.densityScale, state.cloudType)

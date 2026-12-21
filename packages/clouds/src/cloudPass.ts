@@ -1,6 +1,6 @@
 import type { Node, UniformNode } from 'three/webgpu'
 import { type Atmosphere } from '@earthkit/globe'
-import { CLOUD_QUALITY_LEVELS, CLOUD_VOLUME_FADE_SHARE, type CloudQuality } from './cloudSettings.js'
+import { CLOUD_QUALITY_LEVELS, CLOUD_VOLUME_FADE_SHARE, type CloudQuality, type CloudState } from './cloudSettings.js'
 import { type Camera, HalfFloatType, type Material, type PerspectiveCamera, Vector2 } from 'three'
 import {
   type CloudHit,
@@ -16,6 +16,7 @@ import type { CloudLighting } from './cloudLighting.js'
 import type { CloudMarch } from './cloudMarch.js'
 import type { CloudShading } from './cloudShading.js'
 import { CloudTemporalNode, cloudFrameOffset } from './temporal.js'
+import { rainShafts } from './rainShafts.js'
 import { Fn, If, abs, dot, float, isBackgroundDepth, max, min, rtt, saturate, screenSize, screenUV, select, sqrt, uniform, vec3, vec4 } from 'three/tsl'
 import { type RenderPassInputs } from '@earthkit/globe/plugin'
 import { type TextureNode } from 'three/webgpu'
@@ -37,6 +38,8 @@ export interface CloudPassHost {
   /** The material compiling in the background (null for none), and the one that has compiled. */
   compiling: (material: Material | null) => void
   compiled: (material: Material) => void
+  /** The shafts' pass compiled: frames to show and settle them. */
+  showersCompiled: () => void
 }
 
 /**
@@ -77,6 +80,14 @@ export interface CloudPixelRay {
   pixelPerKilometer: Node<'float'>
 }
 
+/** Where a pixel's ray is cast on the screen and its direction in view axes. */
+type CloudRayAim = Pick<CloudPixelRay, 'rayCoordinates' | 'viewDirection'>
+
+/** Where the shafts' frames are reprojected, kilometres along the ray. */
+const SHAFT_REPROJECTION_KILOMETERS = 4
+/** The shafts' resolution where the clouds are drawn at full resolution (`'low'`): soft, so half loses nothing. */
+const SHAFT_RESOLUTION_SCALE = 0.5
+
 /** What the sheet finds: where the ray meets the mid-height shell, the cloud there, and the pixels to step through. */
 interface CloudSheetFind {
   sheet: { hits: Node<'bool'>; near: Node<'float'>; far: Node<'float'> }
@@ -95,12 +106,23 @@ export class CloudPass {
   protected readonly shading: CloudShading
   protected readonly lighting: CloudLighting
   protected readonly march: CloudMarch
+  /** Whether the pass draws rain shafts: from the first finite `showerVisibilityMeters` on, off by a uniform after. */
+  protected showersBuilt = false
 
   constructor(host: CloudPassHost) {
     this.host = host
     this.shading = host.shading
     this.lighting = host.lighting
     this.march = host.march
+  }
+
+  /** Builds the rain shafts in from the first `state` that rains: true when the pass must be built again for them. */
+  followShowers(state: CloudState): boolean {
+    if (this.showersBuilt || !Number.isFinite(state.showerVisibilityMeters)) return false
+
+    this.showersBuilt = true
+
+    return true
   }
 
   /** The render pass: the clouds over the stage's colour (the scene with its sky and haze). */
@@ -111,8 +133,9 @@ export class CloudPass {
     // still showing an earlier build keeps its clouds while this one compiles.
     const layerShown = uniform(1)
     const layer = this.layerNode(pass, clouds, layerShown)
+    const shafts = this.showersBuilt ? this.shaftsNode(pass) : null
 
-    return this.composite(pass, layer, layerShown)
+    return this.composite(pass, layer, layerShown, shafts)
   }
 
   /** The build's camera nodes, quality and per-frame jitter. */
@@ -184,18 +207,10 @@ export class CloudPass {
 
   /** A pixel's clouds into `result`: the sheet or the steps through the thickness, their light and haze, then the volume. */
   protected drawClouds(pass: CloudPassFrame, ray: CloudPixelRay, result: Node<'vec4'>): void {
-    const { depth, near, far, view, focal, thicknessSteps, temporal, farStartKilometers, farJitter } = pass
+    const { view, focal, thicknessSteps, farStartKilometers, farJitter } = pass
     const { scaledCamera, scaledOffset } = pass.view
-    const { rayCoordinates, viewDirection, direction } = ray
-    // At a lower resolution, the scene's depth is read where this pixel's ray goes: as given, it would be read by the
-    // low-resolution pixel's coordinates, from the wrong place in the full-resolution depth.
-    const depthTexture = depth as unknown as Partial<TextureNode>
-    const sceneDepth = (temporal && typeof depthTexture.sample === 'function'
-      ? depthTexture.sample(rayCoordinates).x
-      : depth
-    ).toConst() as unknown as Node<'float'>
-    const viewZ = viewZFromDepth(sceneDepth, near, far)
-    const sceneKilometers = select(isBackgroundDepth(sceneDepth), float(1e9), viewZ.div(viewDirection.z).div(1000)).toConst()
+    const { direction } = ray
+    const sceneKilometers = this.sceneKilometers(pass, ray)
     // A pixel's width at one kilometre, kilometres.
     const pixelPerKilometer = float(2).div(focal.mul(screenSize.y)).toConst()
     // What the sheet or the steps through the thickness find: the cloud's point, its optical depth upwards and along
@@ -240,6 +255,85 @@ export class CloudPass {
 
     this.shadeHit(pass, pixel, hit, result)
     if (pass.volumetric) this.addVolume(pass, pixel, result)
+  }
+
+  /** How far the scene is along a pixel's ray, kilometres (1e9 for the sky). */
+  protected sceneKilometers(pass: CloudPassFrame, { rayCoordinates, viewDirection }: CloudRayAim, sampleDepthAtRay = pass.temporal): Node<'float'> {
+    const { depth, near, far } = pass
+    // At a lower resolution, the scene's depth is read where this pixel's ray goes: as given, it would be read by the
+    // low-resolution pixel's coordinates, from the wrong place in the full-resolution depth.
+    const depthTexture = depth as unknown as Partial<TextureNode>
+    const sceneDepth = (sampleDepthAtRay && typeof depthTexture.sample === 'function'
+      ? depthTexture.sample(rayCoordinates).x
+      : depth
+    ).toConst() as unknown as Node<'float'>
+    const viewZ = viewZFromDepth(sceneDepth, near, far)
+
+    return select(isBackgroundDepth(sceneDepth), float(1e9), viewZ.div(viewDirection.z).div(1000)).toConst() as unknown as Node<'float'>
+  }
+
+  /**
+   * The rain shafts under the layer, premultiplied, in their own pass: drawn and rebuilt as the clouds are, but composed
+   * over the terrain in front of the layer too, where the clouds' pass draws nothing.
+   */
+  protected shaftsNode(pass: CloudPassFrame): Node<'vec4'> {
+    const { camera, disposeOnRebuild, resolutionScale, temporal, frameOffset, projectionMatrixInverse, worldMatrix, view, jitter, atmosphere, alongRay } = pass
+    const shafts = Fn(() => {
+      const rayCoordinates = temporal ? screenUV.add(frameOffset.div(screenSize)) : screenUV
+      const viewDirection = screenViewDirection(rayCoordinates, projectionMatrixInverse).toConst()
+      const direction = viewToWorldDirection(viewDirection, worldMatrix).toConst()
+      const sceneKilometers = this.sceneKilometers(pass, { rayCoordinates, viewDirection } as unknown as CloudPixelRay, true)
+
+      // Without frames to rebuild from, a dither would stay as grain: the steps sit mid-way instead.
+      return rainShafts(this.shading, { view, direction, sceneKilometers, jitter: temporal ? jitter : float(0.5), atmosphere, alongRay })
+    })() as unknown as Node<'vec4'>
+
+    // At every quality at a lower resolution: without the clouds' frames to rebuild from (`'low'`), at half.
+    const lowResolution = rtt(shafts, null, null, { resolutionScale: temporal ? resolutionScale : SHAFT_RESOLUTION_SCALE, type: HalfFloatType })
+    const shown = uniform(1)
+
+    disposeOnRebuild(lowResolution as unknown as { dispose(): void })
+    // Compiled in the background as the clouds' pass is, hidden until then. Reads three r187's RTTNode `_quadMesh`.
+    const material = (lowResolution as unknown as { _quadMesh?: { material?: Material } })._quadMesh?.material
+
+    if (material !== undefined) {
+      shown.value = 0
+      compileInBackground(material, {
+        onReady: () => {
+          shown.value = 1
+          this.host.showersCompiled()
+        },
+      })
+    }
+
+    // Reprojected a few kilometres out, where most of the shafts' light comes from.
+    const rebuilt = temporal
+      ? new CloudTemporalNode(lowResolution as unknown as TextureNode, camera, frameOffset as unknown as Node<'vec2'>, () =>
+          float(SHAFT_REPROJECTION_KILOMETERS),
+        )
+      : null
+
+    if (rebuilt !== null) disposeOnRebuild(rebuilt)
+
+    // Rendered only while it rains under the base: dry, or above it, neither pass draws. The passes read this a frame
+    // late (before the frame's uniforms), so the output is read from the second raining frame on, never stale.
+    let rainedBefore = false
+    const drawing = uniform(0).onFrameUpdate(() => {
+      const raining = this.shading.showerExtinction.value > 0 && view.scaledOffsetBase.value < 0
+      const drawn = raining && rainedBefore
+
+      lowResolution.autoUpdate = raining
+      if (rebuilt !== null) rebuilt.active = raining
+
+      rainedBefore = raining
+
+      return drawn ? shown.value : 0
+    })
+
+    // The render target's own node, not a sampled copy, so this shader draws it (a copy has no update of its own).
+    lowResolution.uvNode = screenUV
+
+    return vec4((rebuilt ?? lowResolution) as unknown as Node<'vec4'>).mul(drawing) as unknown as Node<'vec4'>
   }
 
   /** Where the ray meets the mid-height shell: the sheet's cloud into `hit`, or how many pixels to step through the thickness. */
@@ -434,7 +528,7 @@ export class CloudPass {
   }
 
   /** The clouds over the stage's colour; at a lower resolution, none in front of terrain before the layer. */
-  protected composite(pass: CloudPassFrame, layer: Node<'vec4'>, layerShown: UniformNode<'float', number>): Node {
+  protected composite(pass: CloudPassFrame, layer: Node<'vec4'>, layerShown: UniformNode<'float', number>, shafts: Node<'vec4'> | null): Node {
     const { color, depth, projectionMatrixInverse, worldMatrix, near, far, view, temporal } = pass
 
     return Fn(() => {
@@ -457,7 +551,14 @@ export class CloudPass {
         })
       }
 
-      return vec4(color.rgb.mul(float(1).sub(cloud.a)).add(cloud.rgb), color.a.add(cloud.a.mul(float(1).sub(color.a))))
+      const clouded = vec4(color.rgb.mul(float(1).sub(cloud.a)).add(cloud.rgb), color.a.add(cloud.a.mul(float(1).sub(color.a))))
+
+      if (shafts === null) return clouded
+
+      // The shafts hang under the layer, in front of its clouds.
+      const veil = vec4(shafts).toConst()
+
+      return vec4(clouded.rgb.mul(float(1).sub(veil.a)).add(veil.rgb), clouded.a.add(veil.a.mul(float(1).sub(clouded.a))))
     })()
   }
 }

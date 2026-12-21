@@ -724,6 +724,8 @@ export interface CloudViewNodes {
   scaledOffsetTop: UniformNode<'float', number>
   /** 0 to 1: the flat map and the camera's nearness to the layer fade the clouds (hidden inside it). */
   visibility: UniformNode<'float', number>
+  /** 0 to 1: the flat map's fade alone, for the rain shafts, which show right up to the base. */
+  morphVisibility: UniformNode<'float', number>
 }
 
 /** What a pixel's ray finds of the clouds (`CloudPass.build`, `CloudMarch.marchThickness`): shader variables. */

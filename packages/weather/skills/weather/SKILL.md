@@ -124,7 +124,7 @@ left out take the preset's.
 | `cloudType` | a `CloudType` of `@earthkit/clouds`, or `'varied'` | clouds' `cloudType`: the low clouds' shape |
 | `cloudLayersAbove` | `WeatherCloudLayer[]`, lowest first | the clouds of `<WeatherClouds layer={1} />` and up (see Layers above the low clouds) |
 | `cloudDensityScale` | 0 and more | clouds' `densityScale`, instead of the cover's |
-| `precipitation` | `'none'`, `'rain'`, `'snow'` | what `<Precipitation>` draws |
+| `precipitation` | `'none'`, `'rain'`, `'snow'` | what `<Precipitation>` draws, and the low clouds' rain shafts |
 | `precipitationMillimetersPerHour` | 0 to 100 | how hard it falls (1 light, 4 moderate, 10+ heavy); a kind the preset lacks takes `PRECIPITATION_DEFAULT_MILLIMETERS_PER_HOUR` |
 | `fogVisibilityMeters` | 10 and more, Infinity for none | the atmosphere's `heightFog.visibilityMeters` (live) |
 | `fogAltitudeMeters` | -1000 to 10 000 | `heightFog.altitudeMeters`: where the fog lies, above the ellipsoid |
@@ -240,7 +240,9 @@ driven, the provider sets it to the weather's cover and clears it when it unmoun
 
 `<Precipitation>` (`@earthkit/weather/effects/react`) draws the rain or snow around the camera as a `radiance` screen
 effect: streaks or flakes carried by the wind, hidden behind the scene, lit by the atmosphere, fading on the flat map and
-above the clouds' base (`ceilingMeters`). Install `@earthkit/postprocessing` with it. A dry weather gives a rate of 0:
+above the clouds' base (`ceilingMeters`). Install `@earthkit/postprocessing` with it. Farther off, the low clouds draw the
+same rain or snow as grey shafts under their thickest cells (`cloudSettingsForWeather` sets their `showerVisibilityMeters`
+from the rate), so a shower shows from kilometres away. A dry weather gives a rate of 0:
 the pass stands by (built once, skipped by a uniform branch), so rain starts without a shader compile. Keep it mounted. The fog is
 set on the atmosphere by the provider, live, with no `<AtmosphereHeightFog>` needed:
 

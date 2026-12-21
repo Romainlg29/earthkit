@@ -124,15 +124,14 @@ export class Clouds implements EarthPlugin {
     march: this.march,
     createViewNodes: camera => this.createViewNodes(camera),
     quality: () => this.qualityValue,
-    compiling: material => {
-      this.compilingMaterial = material
-    },
+    compiling: material => void (this.compilingMaterial = material),
     compiled: material => {
       if (this.compilingMaterial !== material) return
 
       this.compilingMaterial = null
       this.requestSettledFrames()
     },
+    showersCompiled: () => this.requestSettledFrames(),
   })
 
   /** 1 on the globe, 0 on the flat map. */
@@ -222,6 +221,8 @@ export class Clouds implements EarthPlugin {
     this.followVolumeRange()
     this.settleFrames = SETTLE_FRAMES
     if (this.context !== null) this.followShadowSetting(this.context)
+
+    if (this.pass.followShowers(state) && this.context !== null) this.registerPass(this.context)
 
     if (this.earth !== null) orderSkyLayers(this.earth)
 
@@ -319,8 +320,9 @@ export class Clouds implements EarthPlugin {
     if (Math.abs(atmosphere.sunOcclusion - before) > 1e-3) this.earth?.requestFrame()
   }
 
-  /** Registers the render pass at `passOrder`. */
+  /** Registers the render pass at `passOrder`, in place of the one before, with rain shafts once it has rained. */
   protected registerPass(context: PluginContext): void {
+    this.removePass?.()
     this.removePass = context.registerRenderPass({ name: this.name, stage: 'radiance', order: this.passOrder, build: inputs => this.pass.build(inputs) })
   }
 
@@ -341,7 +343,6 @@ export class Clouds implements EarthPlugin {
     if (order === null || order === this.passOrder) return
 
     this.passOrder = order
-    this.removePass()
     this.registerPass(context)
   }
 
