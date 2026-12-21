@@ -17,7 +17,7 @@ import { describe, expect, it } from 'vitest'
 import { QuantizedMeshSource } from '../src/core/sources.js'
 import { computeFlatPositions } from '../src/tiles/FlatMapPlugin.js'
 import { TERRAIN_ELEVATION_ATTRIBUTE, TERRAIN_SURFACE_ATTRIBUTE } from '../src/tiles/terrainSurface.js'
-import { getTerrainWaterMaskState, terrainWaterMask, TerrainWaterMaskPlugin, toMaskTexture } from '../src/tiles/terrainWaterMask.js'
+import { getTerrainWaterMaskState, mayTileHoldWater, terrainWaterMask, TerrainWaterMaskPlugin, toMaskTexture } from '../src/tiles/terrainWaterMask.js'
 
 /** The quantized-mesh loader's mask: two channels, 0 water and 255 land, as 3DTilesRenderer builds it. */
 const loaderMask = (water: (column: number, row: number) => boolean, size = 4): DataTexture => {
@@ -200,6 +200,23 @@ describe('terrain water mask, imagery splits, sea level and plugins', () => {
     geometry.setAttribute(TERRAIN_ELEVATION_ATTRIBUTE, new BufferAttribute(new Float32Array([-1500]), 1))
     computeFlatPositions(geometry, new Matrix4().makeTranslation(new Vector3(6_378_137, 0, 0)), null)
     expect(geometry.getAttribute(TERRAIN_SURFACE_ATTRIBUTE).getX(0)).toBe(-1500)
+  })
+
+  it('knows a tile without water from one with some, by its mask or by how low its ground reaches', () => {
+    const shown = (plugin: TerrainWaterMaskPlugin, scene: Group, region?: number[]) => {
+      plugin.processTileModel(scene, tile('tile') as never)
+
+      return mayTileHoldWater({ boundingVolume: { region }, engineData: { scene } })
+    }
+    const masks = new TerrainWaterMaskPlugin({ tileMasks: true })
+    const elevation = new TerrainWaterMaskPlugin({ seaLevelMeters: 0 })
+
+    expect(shown(masks, tileScene(loaderMask(() => false)))).toBe(false)
+    expect(shown(masks, tileScene(loaderMask(column => column === 0)))).toBe(true)
+    expect(shown(masks, tileScene())).toBe(false)
+    expect(shown(elevation, tileScene(), [0, 0, 1, 1, 120, 900])).toBe(false)
+    expect(shown(elevation, tileScene(), [0, 0, 1, 1, -5, 900])).toBe(true)
+    expect(shown(elevation, tileScene())).toBe(true)
   })
 
   it('compiles one terrain shader for tiles with a mask and tiles without: their textures share a format and filters', () => {

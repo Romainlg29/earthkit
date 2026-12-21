@@ -33,7 +33,7 @@ export const recordingPass = (
 }
 
 export const fakeRenderPipeline = () =>
-  ({ outputNode: null as Node | null, outputColorTransform: true, needsUpdate: false }) as unknown as RenderPipeline & { outputNode: Node }
+  ({ renderer: {}, outputNode: null as Node | null, outputColorTransform: true, needsUpdate: false }) as unknown as RenderPipeline & { outputNode: Node }
 
 export const fakeScenePass = (color: Node, depth: Node): PassNode =>
   ({ getTextureNode: (name: string) => (name === 'output' ? color : depth) }) as unknown as PassNode

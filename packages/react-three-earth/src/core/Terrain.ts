@@ -12,6 +12,7 @@ import { MAXIMUM_TERRAIN_LAYERS } from '../tiles/wrapOverlaysNodeMaterial.js'
 import { TileMaterialReplacementPlugin, type MaterialFactory } from '../tiles/TileMaterialReplacementPlugin.js'
 import type { BackgroundCompilationGroup } from './backgroundCompilation.js'
 import { SettledSelectionPlugin } from '../tiles/SettledSelectionPlugin.js'
+import { mayTileHoldWater } from '../tiles/terrainWaterMask.js'
 import { TilesFadePlugin } from '../tiles/TilesFadePlugin.js'
 import { recomposeTerrainMaterial, TerrainShadingSet } from '../tiles/terrainMaterialSlots.js'
 import { sampleTerrainHeight } from '../tiles/terrainHeights.js'
@@ -120,6 +121,9 @@ export class Terrain implements AttributionProvider {
   /** Set when the tiles ask for another `update` (a tile finished loading), cleared by `update`. */
   protected updateRequested = false
   protected visibleTilesVersionValue = 0
+  /** `waterInView`, as of the `visibleTilesVersion` it was read at. */
+  protected waterInViewValue = true
+  protected waterReadVersion = -1
   /** The tiles' materials, which compile in the background until the first tile is drawn. */
   protected readonly compilationGroup: BackgroundCompilationGroup
   /** The plugins' terrain shadings its tile materials run, from the earth's registry (`setTerrainShadings`). */
@@ -391,6 +395,29 @@ export class Terrain implements AttributionProvider {
   /** Goes up whenever a terrain tile is shown or hidden or the exaggeration changes: heights read before may have changed. */
   get visibleTilesVersion(): number {
     return this.visibleTilesVersionValue
+  }
+
+  /**
+   * Whether a tile on screen may show water (`terrainWaterMask`), so a sea can rest while the view holds none. True until
+   * tiles show.
+   *
+   * @hot
+   */
+  get waterInView(): boolean {
+    if (this.waterReadVersion !== this.visibleTilesVersionValue) {
+      this.waterReadVersion = this.visibleTilesVersionValue
+      const tiles = this.tiles.visibleTiles as Set<object>
+
+      this.waterInViewValue = tiles.size === 0
+      for (const tile of tiles) {
+        if (!mayTileHoldWater(tile)) continue
+
+        this.waterInViewValue = true
+        break
+      }
+    }
+
+    return this.waterInViewValue
   }
 
   /** Goes up whenever a terrain tile turns active or inactive (off screen too): what a raycast tests may have changed. */

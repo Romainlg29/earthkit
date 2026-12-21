@@ -1,6 +1,6 @@
 import { PLUGIN_API_VERSION, type PluginContext, type PluginFrame, type StatefulPlugin } from '@earthkit/globe/plugin'
 import { type Earth } from '@earthkit/globe'
-import { Color, Vector3, type Object3D } from 'three'
+import { Color, Vector3, type Camera, type Object3D } from 'three'
 import { uniform } from 'three/tsl'
 import type { WebGPURenderer } from 'three/webgpu'
 
@@ -127,6 +127,11 @@ export class Water implements StatefulPlugin<WaterSnapshot> {
   protected averageFrameSeconds = 0
   protected checkedRenderer = false
 
+  /**
+   * Whether the waves rest, and ask for no frame, while no terrain tile on screen holds water and no probe or boat reads
+   * them. Turn it off for a mesh of your own that samples `waveSurface`.
+   */
+  pausesOutOfView = true
   protected readonly probes = new Set<WaveProbe>()
   /** The probes' shared buffers: one dispatch and one read-back a frame for all of them. */
   protected probePoolValue: WaveProbePool | null = null
@@ -462,7 +467,7 @@ export class Water implements StatefulPlugin<WaterSnapshot> {
     this.sunlight.followShadowMap(earth, this.waveMesh)
     // The gloss follows a new wind on the flat map too, where the waves do not update.
     this.waveSurface.followSeaState()
-    const animating = this.stateValue.waves && morph < 1 && this.waveSurface.update(deltaSeconds, camera, earth, renderer)
+    const animating = this.stateValue.waves && morph < 1 && this.updateWaves(earth, deltaSeconds, camera, renderer)
 
     this.sunlight.followPlane(this.waveSurface)
     this.wavesAnimated = animating
@@ -479,6 +484,18 @@ export class Water implements StatefulPlugin<WaterSnapshot> {
     if (renderer !== undefined) this.gpuTimer.measure(renderer)
 
     return animating
+  }
+
+  /** Moves the waves on: their clock alone while no water shows and nothing floats or reads them (`pausesOutOfView`). @hot */
+  protected updateWaves(earth: Earth, deltaSeconds: number, camera: Camera, renderer: WebGPURenderer | undefined): boolean {
+    const { terrain } = earth
+    const needed = !this.pausesOutOfView || this.probes.size > 0 || terrain === null || terrain.waterInView
+
+    if (needed) return this.waveSurface.update(deltaSeconds, camera, earth, renderer)
+
+    this.waveSurface.timeSeconds += deltaSeconds
+
+    return false
   }
 
   /**

@@ -1,6 +1,6 @@
 import { Earth } from '@earthkit/globe'
-import type { Group } from 'three'
-import { Color, Mesh } from 'three'
+import type { Camera, Group } from 'three'
+import { Color, Mesh, PerspectiveCamera } from 'three'
 import { bool, float, vec3, vec4 } from 'three/tsl'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -143,6 +143,34 @@ describe('Water', () => {
     expect(water.state.windSpeedMetersPerSecond).toBe(12)
     expect(earth.terrainShadings.get('water')).toBe(shading)
     expect(requestFrame).toHaveBeenCalled()
+  })
+
+  it('rests its waves while no water is in view, keeps their clock, and wakes for a probe', () => {
+    const water = new Water({ preset: 'calm' })
+    const internals = water as unknown as { updateWaves(earth: Earth, deltaSeconds: number, camera: Camera, renderer: undefined): boolean }
+    const updateSurface = vi.spyOn(water.waveSurface, 'update').mockReturnValue(true)
+    const camera = new PerspectiveCamera()
+    const terrain = { waterInView: false }
+    const earth = { terrain } as unknown as Earth
+    const update = (): boolean => internals.updateWaves(earth, 0.5, camera, undefined)
+    const startSeconds = water.waveSurface.timeSeconds
+
+    expect(update()).toBe(false)
+    expect(updateSurface).not.toHaveBeenCalled()
+    expect(water.waveSurface.timeSeconds).toBeCloseTo(startSeconds + 0.5)
+
+    const probe = water.createProbe()
+
+    expect(update()).toBe(true)
+    probe.dispose()
+    expect(update()).toBe(false)
+
+    terrain.waterInView = true
+    expect(update()).toBe(true)
+
+    terrain.waterInView = false
+    water.pausesOutOfView = false
+    expect(update()).toBe(true)
   })
 })
 

@@ -20,6 +20,8 @@ export interface TerrainWaterMaskState {
   readonly uvOffset: Vector2
   /** Elevation mode: heights at or below it are water, metres. */
   readonly seaLevelMeters: number
+  /** False for a mask that is land all over: the tile shows no water. True when unknown. */
+  readonly mayHoldWater: boolean
 }
 
 const WATER_MASK_STATE = Symbol('WATER_MASK_STATE')
@@ -228,7 +230,7 @@ export class TerrainWaterMaskPlugin {
 
       this.ownedTextures.set(tile, texture)
 
-      return { mode: WaterMaskMode.Texture, texture, uvScale: one.clone(), uvOffset: zero.clone(), seaLevelMeters: 0 }
+      return { mode: WaterMaskMode.Texture, texture, uvScale: one.clone(), uvOffset: zero.clone(), seaLevelMeters: 0, mayHoldWater: hasWater(texture) }
     }
 
     // A tile the imagery split from its parent (`ImageOverlayPlugin`): same mesh, cut up, its `uv` still the parent's.
@@ -241,9 +243,37 @@ export class TerrainWaterMaskPlugin {
 
   protected fallbackState(): TerrainWaterMaskState {
     return this.seaLevelMeters === null
-      ? { mode: WaterMaskMode.None, texture: null, uvScale: one.clone(), uvOffset: zero.clone(), seaLevelMeters: 0 }
-      : { mode: WaterMaskMode.Elevation, texture: null, uvScale: one.clone(), uvOffset: zero.clone(), seaLevelMeters: this.seaLevelMeters }
+      ? { mode: WaterMaskMode.None, texture: null, uvScale: one.clone(), uvOffset: zero.clone(), seaLevelMeters: 0, mayHoldWater: false }
+      : { mode: WaterMaskMode.Elevation, texture: null, uvScale: one.clone(), uvOffset: zero.clone(), seaLevelMeters: this.seaLevelMeters, mayHoldWater: true }
   }
+}
+
+const hasWater = (mask: DataTexture): boolean => (mask.image.data as Uint8Array).some(value => value > 0)
+
+/** A tile's region (radians, then its lowest and highest metres), as the terrain plugins fit it to its heights. */
+type RegionVolume = { boundingVolume?: { region?: number[] }; engineData?: { scene?: Object3D | null } }
+
+/**
+ * Whether a loaded terrain tile may show water, as `terrainWaterMask` would read it: a mask with some, or ground that
+ * reaches down to the sea level.
+ *
+ * @internal
+ */
+export const mayTileHoldWater = (tile: object): boolean => {
+  const { boundingVolume, engineData } = tile as RegionVolume
+  const lowestMeters = boundingVolume?.region?.[4] ?? -Infinity
+  let holds = false
+
+  engineData?.scene?.traverse(object => {
+    const state = getTerrainWaterMaskState(object)
+
+    if (state === undefined || !state.mayHoldWater) return
+
+    // The node's slack: a quarter metre over the sea level, and about a pixel of antialiasing beyond.
+    if (state.mode !== WaterMaskMode.Elevation || lowestMeters <= state.seaLevelMeters + 1) holds = true
+  })
+
+  return holds
 }
 
 const tileUri = (tile: Tile): string | undefined => {
