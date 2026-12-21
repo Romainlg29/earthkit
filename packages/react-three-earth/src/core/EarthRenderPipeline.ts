@@ -8,7 +8,7 @@ import { compileInBackground, holdBackgroundCompilation, stopCompilingInBackgrou
 import type { Earth } from './Earth.js'
 import { PipelineBuild, type BuiltStep } from './renderPipelineBuild.js'
 import { createFxaaEntry, isCopyOf, PassPresenceNode } from './renderPipelineNodes.js'
-import { afterRender, createCompiler, disposeAll, type RendererState } from './renderPipelineSupport.js'
+import { afterRender, createCompiler, disposeAll, releaseFrameBufferTargets, type RendererState } from './renderPipelineSupport.js'
 
 /** Edge antialiasing in the `display` stage. */
 export type EarthRenderPipelineAntialiasing = 'fxaa' | 'none'
@@ -238,6 +238,7 @@ export class EarthRenderPipeline {
 
     this.renderPipeline = renderPipeline
     this.inputs = inputs
+    releaseFrameBufferTargets(renderPipeline.renderer)
     this.rebuild()
   }
 

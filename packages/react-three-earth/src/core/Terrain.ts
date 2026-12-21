@@ -11,6 +11,7 @@ import { ImageOverlayPlugin } from '../tiles/ImageOverlayPlugin.js'
 import { MAXIMUM_TERRAIN_LAYERS } from '../tiles/wrapOverlaysNodeMaterial.js'
 import { TileMaterialReplacementPlugin, type MaterialFactory } from '../tiles/TileMaterialReplacementPlugin.js'
 import type { BackgroundCompilationGroup } from './backgroundCompilation.js'
+import { SettledSelectionPlugin } from '../tiles/SettledSelectionPlugin.js'
 import { TilesFadePlugin } from '../tiles/TilesFadePlugin.js'
 import { recomposeTerrainMaterial, TerrainShadingSet } from '../tiles/terrainMaterialSlots.js'
 import { sampleTerrainHeight } from '../tiles/terrainHeights.js'
@@ -173,6 +174,7 @@ export class Terrain implements AttributionProvider {
 
     this.flatMap = new FlatMapPlugin()
     this.tiles.registerPlugin(this.flatMap)
+    this.tiles.registerPlugin(new SettledSelectionPlugin())
 
     // A tile whose plugins were still processing it when the shadings changed was not listed as loaded then: catch it up.
     ;(this.tiles as unknown as { addEventListener(type: 'load-model', listener: (event: { scene: Object3D }) => void): void }).addEventListener(
