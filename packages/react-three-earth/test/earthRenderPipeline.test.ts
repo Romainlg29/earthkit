@@ -1,9 +1,10 @@
-import { float, vec4 } from 'three/tsl'
+import { float, rtt, vec4 } from 'three/tsl'
 import type { Node } from 'three/webgpu'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { Earth } from '../src/core/Earth.js'
 import { EarthRenderPipeline } from '../src/core/EarthRenderPipeline.js'
+import { PassPresenceNode } from '../src/core/renderPipelineNodes.js'
 import { PLUGIN_API_VERSION } from '../src/plugins/plugin.js'
 import { createCamera, fakeAtmosphere, fakeRenderPipeline, fakeScenePass, passOutput, recordingPass } from './helpers/renderPassesHelpers.js'
 
@@ -53,6 +54,37 @@ describe('EarthRenderPipeline, plain output and stage order', () => {
       'radiance:radiance-late',
       'display:vignette',
     ])
+  })
+})
+
+describe('EarthRenderPipeline, the colour behind a pass', () => {
+  const build = (definition: Parameters<Earth['renderPasses']['register']>[0]) => {
+    const earth = new Earth()
+
+    earth.renderPasses.register(definition)
+
+    return new EarthRenderPipeline(earth).buildOutput({ color: vec4(0.5) as never, depth: float(0) as never, camera: createCamera() }).outputNode
+  }
+
+  it('is held once for a pass that draws over it, so the shader does not double with every pass', () => {
+    expect(build({ name: 'grade', stage: 'radiance', build: ({ color }) => color.mul(0.5) as unknown as Node })).toBeInstanceOf(PassPresenceNode)
+  })
+
+  it('is left out of the shown branch for a pass that reads its own texture of it, so it is not drawn twice a pixel', () => {
+    const output = build({
+      name: 'blur',
+      stage: 'radiance',
+      build: ({ color, disposeOnRebuild }) => {
+        const copy = rtt(color)
+
+        disposeOnRebuild(copy as never)
+
+        return copy.mul(0.5) as unknown as Node
+      },
+    }) as Node & { condNode?: unknown }
+
+    expect(output).not.toBeInstanceOf(PassPresenceNode)
+    expect(output.condNode).toBeDefined()
   })
 })
 

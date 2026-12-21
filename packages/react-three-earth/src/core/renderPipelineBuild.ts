@@ -51,7 +51,7 @@ export interface PipelineBuildOptions {
   scene: Object3D | null
   atmosphere: Atmosphere | null
   passes: readonly RegisteredRenderPass[]
-  present: (registered: RegisteredRenderPass, input: Node, output: Node) => Node
+  present: (registered: RegisteredRenderPass, input: Node, output: Node, owned: readonly RenderPassResource[]) => Node
 }
 
 /**
@@ -181,7 +181,7 @@ export class PipelineBuild {
 
       if ((output as { isNode?: boolean } | null | undefined)?.isNode !== true) throw new Error("build must return a node (the stage's new colour)")
 
-      const current = this.keep(registered, { input, output: this.options.present(registered, input, output), owned })
+      const current = this.keep(registered, { input, output: this.options.present(registered, input, output, owned), owned })
 
       this.resources.push(...owned)
       if (owned.length > 0) entry.timing = 'unavailable'

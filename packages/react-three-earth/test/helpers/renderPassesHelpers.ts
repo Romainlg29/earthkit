@@ -5,15 +5,14 @@ import type { Node, PassNode, RenderPipeline } from 'three/webgpu'
 import { vi } from 'vitest'
 
 import type { Atmosphere } from '../../src/core/Atmosphere.js'
+import { PassPresenceNode } from '../../src/core/renderPipelineNodes.js'
 import { type RenderPassDefinition } from '../../src/plugins/renderPasses.js'
 
 export const createCamera = () => new PerspectiveCamera()
 
-/** A pass's own output, through the pipeline's `select(present, output, input)` that skips it once removed. */
+/** A pass's own output, through the pipeline's `PassPresenceNode` that skips it once removed. */
 export const passOutput = (node: Node): Node => {
-  const conditional = node as Node & { condNode?: unknown; ifNode?: Node }
-
-  return conditional.condNode !== undefined && conditional.ifNode !== undefined ? conditional.ifNode : node
+  return node instanceof PassPresenceNode ? node.output : node
 }
 
 /** A pass that records its input and returns a fresh node, so the chain can be read back. */

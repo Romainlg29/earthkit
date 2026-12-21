@@ -1,7 +1,7 @@
 import { UnsignedByteType, type Material } from 'three'
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js'
-import { rtt, vec3, vec4 } from 'three/tsl'
-import type { Node } from 'three/webgpu'
+import { Fn, rtt, select, vec3, vec4 } from 'three/tsl'
+import { Node, type UniformNode } from 'three/webgpu'
 
 import type { RegisteredRenderPass, RenderPassDefinition, RenderPassResource } from '../plugins/renderPasses.js'
 import { interleavedGradientNoise } from './screenNodes.js'
@@ -45,4 +45,33 @@ export const dither = (color: Node): Node => {
   const rgba = color as Node<'vec4'>
 
   return vec4(rgba.rgb.add(vec3(offset)), rgba.a) as unknown as Node
+}
+
+/** Whether `resource`, handed over by a pass, is a texture that `color` is rendered to (`rtt(color)`, `convertToTexture(color)`). */
+export const isCopyOf = (resource: RenderPassResource, color: Node): boolean => {
+  const { isRTTNode, node } = resource as { isRTTNode?: boolean; node?: Node }
+
+  return isRTTNode === true && node === color
+}
+
+/**
+ * A pass's `output` while `presence` is 1, else its `input`. The input goes into a variable first: a bare `select` writes
+ * the whole graph of the input into both of its branches, so the shader doubled with every pass (5.6 MB of WGSL for five).
+ */
+export class PassPresenceNode extends Node {
+  constructor(
+    readonly presence: UniformNode<'float', number>,
+    readonly output: Node,
+    readonly input: Node,
+  ) {
+    super('vec4')
+  }
+
+  override setup(): Node {
+    return Fn(() => {
+      const kept = vec4(this.input as Node<'vec4'>).toVar()
+
+      return select(this.presence.greaterThan(0.5), this.output, kept)
+    })() as unknown as Node
+  }
 }
