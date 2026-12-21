@@ -1,6 +1,7 @@
 import type { PluginContext } from '@earthkit/globe/plugin'
+import type { CloudsOnScreen } from '../src/cloudsOnScreen.js'
 import { PerspectiveCamera, Vector3 } from 'three'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
   CIRRUS_OPTICAL_DEPTH_SHARE,
@@ -11,6 +12,13 @@ import {
   meanClampedCoverage,
   weatherCoverageMean,
 } from '../src/index.js'
+
+const compilations = vi.hoisted(() => ({ pending: 0 }))
+
+vi.mock('@earthkit/globe/rendering', async importOriginal => ({
+  ...(await importOriginal<object>()),
+  backgroundCompilationsPending: () => compilations.pending,
+}))
 
 interface FakeAtmosphere {
   sunOcclusion: number
@@ -104,8 +112,11 @@ describe('Clouds overcast', () => {
 })
 
 describe('the drawn share of the clouds', () => {
+  afterEach(() => void (compilations.pending = 0))
+
   const atmosphereUnder = (): FakeAtmosphere => ({ sunOcclusion: 0, overcastTopMeters: 8000, drawnCloudShare: 0, sunDirectionECEF: new Vector3(1, 0, 0) })
-  const compile = (clouds: Clouds): void => void ((clouds as unknown as { pass: { drawn: boolean } }).pass.drawn = true)
+  /** As a build whose low-resolution pass is ready. */
+  const compile = (clouds: Clouds): void => (clouds as unknown as { onScreen: CloudsOnScreen }).onScreen.built(null)
 
   it('is none while the clouds compile, all of them once drawn, and none again after an uninstall', () => {
     const atmosphere = atmosphereUnder()
@@ -116,6 +127,11 @@ describe('the drawn share of the clouds', () => {
     expect(atmosphere.sunOcclusion).toBeCloseTo(0.7, 3)
     expect(atmosphere.drawnCloudShare).toBe(0)
     compile(clouds)
+    // The frame's output, with the clouds in it, still compiles: the one before it shows.
+    compilations.pending = 1
+    first.update()
+    expect(atmosphere.drawnCloudShare).toBe(0)
+    compilations.pending = 0
     first.update()
     expect(atmosphere.drawnCloudShare).toBeCloseTo(1, 6)
     first.dispose()

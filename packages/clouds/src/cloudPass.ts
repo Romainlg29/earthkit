@@ -35,6 +35,8 @@ export interface CloudPassHost {
   march: CloudMarch
   createViewNodes: (camera: Camera) => CloudViewNodes
   quality: () => CloudQuality
+  /** A build of the pass starts, under this atmosphere. */
+  building: (atmosphere: Atmosphere | null) => void
   /** The material compiling in the background (null for none), and the one that has compiled. */
   compiling: (material: Material | null) => void
   compiled: (material: Material) => void
@@ -108,8 +110,6 @@ export class CloudPass {
   protected readonly march: CloudMarch
   /** Whether the pass draws rain shafts: from the first finite `showerVisibilityMeters` on, off by a uniform after. */
   protected showersBuilt = false
-  /** Whether the layer has compiled since it was installed; a later build shows the one before while it compiles. */
-  drawn = false
 
   constructor(host: CloudPassHost) {
     this.host = host
@@ -129,6 +129,7 @@ export class CloudPass {
 
   /** The render pass: the clouds over the stage's colour (the scene with its sky and haze). */
   build(inputs: RenderPassInputs): Node {
+    this.host.building(inputs.atmosphere)
     const pass = this.beginPass(inputs)
     const clouds = this.cloudsNode(pass)
     // 1 once this build's pass has compiled (it compiles in the background), 0 before: one per build, so that an output
@@ -474,7 +475,6 @@ export class CloudPass {
 
     if (!temporal) {
       this.host.compiling(null)
-      this.drawn = true
 
       return clouds
     }
@@ -495,7 +495,6 @@ export class CloudPass {
       compileInBackground(material, {
         onReady: () => {
           layerShown.value = 1
-          this.drawn = true
           this.host.compiled(material)
         },
       })

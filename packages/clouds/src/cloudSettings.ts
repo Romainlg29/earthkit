@@ -61,8 +61,9 @@ export interface CloudSettings {
   shadows?: boolean
   /**
    * Whether the clouds set the atmosphere's overcast (`sunOcclusion`, `overcastTopMeters` and `drawnCloudShare`) from
-   * their cover over the camera, for overcast light and haze under them. Turn it off to set those
-   * yourself (or let `@earthkit/weather` set them); turning it off puts back the values from before. Default: true.
+   * their cover over the camera, for overcast light and haze under them. Turn it off to set those yourself (or let
+   * `@earthkit/weather` set them), with `drawnCloudShare` at 1 for a clear sky between the clouds; turning it off puts
+   * back the values from before. Default: true.
    */
   overcast?: boolean
 }

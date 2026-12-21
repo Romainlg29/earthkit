@@ -207,8 +207,9 @@ export class AtmosphereContext {
   /**
    * 0 to 1: how much of the sky clouds cover over the scene (0 clear, 1 an unbroken overcast), set by whatever draws the
    * clouds (`@earthkit/clouds`). The covered share of the sky's light, of the haze's and of the skylight on surfaces is
-   * the deck's diffuse light (`OVERCAST_DIFFUSE_TRANSMITTANCE`); the sun's disc, the Moon, the stars and the moonlight
-   * fade with it. The sun's direct light on surfaces is left to the sun shadows, which know where the clouds are.
+   * the deck's diffuse light (`OVERCAST_DIFFUSE_TRANSMITTANCE`); the sun's disc, the Moon and the moonlight fade with
+   * it, and the sky behind and the stars where nothing draws the clouds (`drawnCloudShare`). The sun's direct light
+   * on surfaces is left to the sun shadows, which know where the clouds are.
    */
   readonly sunOcclusion: UniformNode<'float', number> = uniform(0)
   /** 0 to 1: how much of `sunOcclusion` is clouds drawn over the sky (`Atmosphere.drawnCloudShare`), which hide it themselves. */
