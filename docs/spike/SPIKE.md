@@ -1478,8 +1478,12 @@ caster). Any point of the ray below the casters is shadowed alike, so terrain, s
 above every caster's `topAltitudeMeters` are in the sun. Two cascades side by side: a near one, three times the camera's
 altitude across (8 km at least, in powers of two), and a far one sixteen times wider or to the camera's horizon (the
 whole globe from orbit). Beyond, no shadow. A shadow registered or removed changes no shader but the map's own pass,
-compiled in the background while the map keeps its last content. It is redrawn every frame while shadows are registered,
-so they move with the wind and the sun.
+compiled in the background while the map keeps its last content.
+
+It is drawn again when what it holds changed (`DrawnValues`): a shadow's `revision` (the clouds': 2 m of drift, a
+setting, the fade to the flat map), the sun by 1e-4 rad (held until then, so the snapped centres stand still), a texel of
+camera movement in either cascade, or their extents; 30 frames after the last draw at the latest. A shadow without a
+`revision` is drawn every frame. With a 10 m/s wind that is about 5 draws a second instead of 60.
 
 ### Sky layer map
 
@@ -1488,7 +1492,9 @@ without a seam. Each texel holds the layers' premultiplied light (rgb) and trans
 that point. A reflection elsewhere reads it where its mirror ray meets the lowest layer's height
 (`SkyLayerDefinition.altitudeMeters`), seen from the ground point, so the clouds mirror where they stand; without a
 height, along its own direction. Rays that look below the point's horizon read the horizon. A layer registered or
-removed changes no shader but the map's own pass, compiled in the background while the map keeps its last content.
+removed changes no shader but the map's own pass, compiled in the background while the map keeps its last content. It is
+drawn again like the sun shadow map: a layer's `revision`, the sun, the ground point by 0.5 % of the layer's height, or
+the light and the air (`AtmosphereContext.followLight`).
 
 ## Atmosphere and @aeronautic effects
 

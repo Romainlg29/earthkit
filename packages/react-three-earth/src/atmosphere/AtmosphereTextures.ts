@@ -215,7 +215,7 @@ export class AtmosphereTextures implements AtmosphereTextureSet {
 
   /**
    * The scattering texture is filtered in hardware and accumulates orders by additive blending. Half floats on every
-   * device: enough for radiance, half the memory, and phones filter them at full rate (32-bit reads cost several times more).
+   * device: enough for radiance, at half the memory and bandwidth of 32-bit.
    */
   protected selectScatteringType(): TextureDataType {
     return HalfFloatType

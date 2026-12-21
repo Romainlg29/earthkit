@@ -415,7 +415,7 @@ gives the staged output with plugin passes included.
 
 The atmosphere lights the terrain, the sea and lit models with its own light (`atmosphere.light`): the sun through the
 air, plus the sky's diffuse light. A plugin dims the sun's direct part with `context.registerSunShadow`: the earth draws
-every registered shadow's `transmittance` into the atmosphere's sun shadow map each frame (two cascades around the camera,
+every registered shadow's `transmittance` into the atmosphere's sun shadow map (two cascades around the camera,
 `atmosphere.context.sunShadowMap`), and the light multiplies the sun by the map on every material it shades. `@earthkit/clouds`
 casts its cloud shadows this way (its `clouds` skill).
 
@@ -424,7 +424,7 @@ jittered points along each pixel's ray, within 40 km, so broken clouds at a low 
 an overcast darkens the haze. Only the sun's single scattering is shaded, air beyond 40 km counts as sunlit (the shafts
 fade out over about 20 km up), and edges against the sky and the fog are not shaded. Off by default: for desktop GPUs.
 
-A plugin's `transmittance` gets a point's ECEF position in kilometres and animates through uniforms; a worked smoke-plume plugin, the map's texel size and
+A plugin's `transmittance` gets a point's ECEF position in kilometres and animates through uniforms (count their changes in `revision`); a worked smoke-plume plugin, the map's texel size and
 `topAltitudeMeters`: [sun-shadow-plugin](references/sun-shadow-plugin.md).
 
 ## Common Mistakes

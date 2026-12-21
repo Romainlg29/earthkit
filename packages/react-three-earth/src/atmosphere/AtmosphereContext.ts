@@ -6,6 +6,7 @@ import { AerialPerspectiveVolume } from './AerialPerspectiveVolume.js'
 import { AtmosphereModel, LENGTH_UNIT_METERS } from './AtmosphereModel.js'
 import type { AtmosphereParameters } from './AtmosphereParameters.js'
 import { AtmosphereTextures } from './AtmosphereTextures.js'
+import { DrawnValues } from './DrawnValues.js'
 import { HeightFog } from './HeightFog.js'
 import { MOONLIGHT_MINIMUM_SHARE, NightSky } from './NightSky.js'
 import { SkyLayerMap } from './SkyLayerMap.js'
@@ -254,14 +255,52 @@ export class AtmosphereContext {
 
   /**
    * The sun shadows (`earth.sunShadows`) around the camera, which the light and the light shafts read: drawn by the earth
-   * every frame (`SunShadowMap.update`).
+   * when they change (`SunShadowMap.update`, called every frame).
    */
   readonly sunShadowMap: SunShadowMap
   /**
    * The sky layers (`earth.skyLayers`) seen from the ground under the camera, which the sky's reflections read: drawn by
-   * the earth every frame (`SkyLayerMap.update`).
+   * the earth when they change (`SkyLayerMap.update`, called every frame).
    */
   readonly skyLayerMap: SkyLayerMap
+  protected readonly lightDrawnFrom = new DrawnValues()
+  protected lightRevisionValue = 0
+
+  /**
+   * Goes up when the light or the air changes other than by the sun's direction (haze, moonlight, overcast, the lookup
+   * textures loading), for what is drawn from them and kept. Call it once per frame.
+   *
+   * @internal
+   * @hot
+   */
+  followLight(): number {
+    const { lightDrawnFrom: from, model, nightSky } = this
+    const moon = nightSky.moonDirection.value
+    const scattering = model.mieScatteringPerKilometer.value
+    const extinction = model.mieExtinctionPerKilometer.value
+
+    from.begin()
+    from.follow(this.texturesReady.value)
+    from.follow(this.opacity.value, 1e-3)
+    from.follow(this.standInSky?.share.value ?? 0, 1e-2)
+    from.follow(this.sunOcclusion.value, 1e-3)
+    from.follow(this.overcastTopKilometers.value, 1e-2)
+    from.follow(scattering.x)
+    from.follow(scattering.z)
+    from.follow(extinction.x)
+    from.follow(extinction.z)
+    from.follow(model.mieScaleHeightKilometers.value)
+    from.follow(nightSky.moonlight.value, 1e-3 * nightSky.moonlight.value)
+    from.follow(moon.x, 1e-3)
+    from.follow(moon.y, 1e-3)
+    from.follow(moon.z, 1e-3)
+    if (from.stale) {
+      from.drawn()
+      this.lightRevisionValue++
+    }
+
+    return this.lightRevisionValue
+  }
 
   get parameters(): AtmosphereParameters {
     return this.model.parameters

@@ -4,7 +4,7 @@ import { type Atmosphere, type Earth } from '@earthkit/globe'
 import { MathUtils, Vector3, type Camera } from 'three'
 import type { Node } from 'three/webgpu'
 
-import type { CloudCoverageMap } from './CloudCoverageMap.js'
+import { type CloudCoverageMap, mappedCoverage } from './CloudCoverageMap.js'
 import { createCloudNoiseWorker, generateCloudNoise } from './noise.js'
 import { WGS84_EQUATORIAL_RADIUS_METERS } from './shell.js'
 import {
@@ -49,6 +49,7 @@ import { CloudShading, PLACEHOLDER_TEXTURE } from './cloudShading.js'
 import { CloudLighting } from './cloudLighting.js'
 import { CloudMarch } from './cloudMarch.js'
 import { CloudPass } from './cloudPass.js'
+import { CloudRevision } from './cloudRevision.js'
 import { cloudVolumeStatus } from './cloudSettings.js'
 import { CloudsOnScreen } from './cloudsOnScreen.js'
 import { type CloudViewer, createCloudViewNodes, layerNearFade } from './cloudViewNodes.js'
@@ -138,6 +139,8 @@ export class Clouds implements EarthPlugin {
   /** The clouds' visibility in the last frame drawn, 0 to 1: frames are only asked for while they show. */
   protected lastVisibility = 1
   protected windAngleRadians = 0
+  /** The changes their sun shadow and their reflection show. */
+  protected readonly revision = new CloudRevision()
   /** The earth's date at the last update, milliseconds since 1970 (NaN before the first): `windFollowsDate` drifts by its change. */
   protected lastDateMilliseconds = Number.NaN
   /** How far the wind carried the clouds by frame time since the date last changed, metres (`cloudDriftMeters`). */
@@ -251,6 +254,7 @@ export class Clouds implements EarthPlugin {
         name: this.name,
         transmittance: inputs => this.lighting.sunTransmittance(inputs),
         topAltitudeMeters: () => this.layerMiddleMeters(),
+        revision: () => this.revision.value,
       })
     }
   }
@@ -370,6 +374,7 @@ export class Clouds implements EarthPlugin {
         name: this.name,
         radiance: inputs => this.reflectionRadiance(inputs),
         altitudeMeters: () => this.layerMiddleMeters(),
+        revision: () => this.revision.value,
       })
     }
   }
@@ -381,12 +386,7 @@ export class Clouds implements EarthPlugin {
 
     if (map === null || this.shading.mapWeight.value < 0.5 || position.lengthSq() === 0) return coverage
 
-    // As the shader reads the map: drifted by the wind since it loaded, at the geocentric latitude.
-    const longitudeDegrees = ((Math.atan2(position.y, position.x) - (this.windAngleRadians - this.mapLoadAngleRadians)) * 180) / Math.PI
-    const latitudeDegrees = (Math.asin(position.z / position.length()) * 180) / Math.PI
-    const mapped = map.coverageAt(latitudeDegrees, longitudeDegrees)
-
-    return mapped === null ? coverage : Math.min(Math.max(mapped + (coverage - 0.5) * 2, 0), 1)
+    return mappedCoverage(map, position, this.windAngleRadians - this.mapLoadAngleRadians, coverage)
   }
 
   /** Sets the coverage map's drift uniforms: the wind's angle since the map loaded. Call it when either angle changes. */
@@ -483,6 +483,7 @@ export class Clouds implements EarthPlugin {
     this.followWind(earth, deltaSeconds)
     this.morphVisibility = 1 - morph
     this.shading.shadowVisibility.value = this.morphVisibility
+    this.revision.follow(this.shading, this.stateValue, this.windAngleRadians)
     const atmosphere = earth.atmosphere
 
     if (atmosphere !== null) this.followSun(atmosphere)
