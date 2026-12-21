@@ -50,3 +50,4 @@ export {
   type LightningFlash,
   type LightningSettings,
 } from './lightning.js'
+export { buildLightningChannel, type LightningChannel, type LightningChannelOptions } from './lightningChannel.js'

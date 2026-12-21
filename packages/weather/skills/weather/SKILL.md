@@ -24,6 +24,8 @@ sources:
   - 'Romainlg29/earthkit:packages/weather/src/effects/Lightning.ts'
   - 'Romainlg29/earthkit:packages/weather/src/effects/LensDroplets.ts'
   - 'Romainlg29/earthkit:packages/weather/src/lightning.ts'
+  - 'Romainlg29/earthkit:packages/weather/src/lightningChannel.ts'
+  - 'Romainlg29/earthkit:packages/weather/src/effects/lightningBolt.ts'
   - 'Romainlg29/earthkit:packages/weather/src/lensDroplets.ts'
   - 'Romainlg29/earthkit:packages/weather/src/effects/ceiling.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/atmosphere/HeightFog.ts'
@@ -274,11 +276,15 @@ function RainyScene({ settings }: { settings: WeatherSettings }) {
 
 Lightning and drops on the lens come the same way: `<Lightning />` flashes
 the sky and the clouds at `lightningFlashesPerMinute` (from one side, flickering, measured against the exposure so it
-reads by day and night), and `<LensDroplets />` wets the lens as it rains harder (none in snow
+reads by day and night; `boltShare` of the flashes, 0.4 by default, also strike the ground 2.5 km to `farthestBoltMeters` away as a
+branching bolt from the clouds' base, `cloudBaseMeters` above the ellipsoid; the weather sets the base to its clouds' altitude
+and the farthest to 0.8 of its visibility, between 2.5 and 12 km, so bolts show through its haze), and `<LensDroplets />` wets the lens as it rains harder (none in snow
 or dry weather; `LENS_WETNESS_IN_DOWNPOUR` at most). Both fade on the flat map and above their ceiling (the lens above
 the clouds' base, the lightning above 10 km) and stand by when there is nothing to draw (a rate or amount of 0, or
 a lens that stays dry): their pass stays built and skipped, the lens renders no texture, so keep them mounted. Without a provider, `<Lightning>` takes `flashesPerMinute` (0 to 60),
-`intensity` (1) and `seed` (the same seed gives the same storm), and `<LensDroplets>` takes `amount` (0 to 1), `radius`
+`intensity` (1), `seed` (the same seed gives the same storm and the same bolts), `boltShare` (0 to 1), `cloudBaseMeters` (1500) and `farthestBoltMeters` (12000, 2500 or more); its `inspect()` counts
+`flashes` and `bolts`. `buildLightningChannel({ seed, heightMeters })` builds the same seeded channel (segments in metres east,
+north and up from the strike) for an app that draws its own bolt. And `<LensDroplets>` takes `amount` (0 to 1), `radius`
 (a large drop's, as a share of the screen's height, 0.025) and `ceilingMeters`. `LensDroplets` renders the stage to a texture to bend it, the one of the three with a real cost; leave it out on
 a phone if frames are tight.
 

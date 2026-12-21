@@ -8,10 +8,29 @@ export interface LightningSettings {
   intensity?: number
   /** Seeds the flashes' timing and places, so a scene flashes the same way each time. Default: 1. */
   seed?: number
+  /** The share of flashes that strike the ground as a visible bolt, 0 to 1; the others light the clouds only. Default: 0.4. */
+  boltShare?: number
+  /** Where the bolts start, metres above the ellipsoid: the clouds' base (`Clouds`' `altitudeMeters`). Default: 1500. */
+  cloudBaseMeters?: number
+  /**
+   * How far from the camera bolts strike at most, metres, 2500 or more (they strike from 2500 out): within the haze's
+   * visibility, or they fade into it. Default: 12000.
+   */
+  farthestBoltMeters?: number
 }
 
+/** How near the camera a bolt strikes at the least, metres: never on top of it. */
+export const NEAREST_BOLT_METERS = 2500
+
 /** The settings a `Lightning` effect starts from. */
-export const LIGHTNING_DEFAULTS: Readonly<Required<LightningSettings>> = { flashesPerMinute: 4, intensity: 1, seed: 1 }
+export const LIGHTNING_DEFAULTS: Readonly<Required<LightningSettings>> = {
+  flashesPerMinute: 4,
+  intensity: 1,
+  seed: 1,
+  boltShare: 0.4,
+  cloudBaseMeters: 1500,
+  farthestBoltMeters: 12_000,
+}
 
 /**
  * Resolves settings against the defaults, throwing an error that states the fix on a value out of range.
@@ -30,6 +49,20 @@ export const resolveLightningSettings = (settings: LightningSettings = {}): Requ
 
   if (!(Number.isFinite(resolved.intensity) && resolved.intensity >= 0)) {
     throw new Error(`Lightning: intensity must be 0 or more (1 is the default), got ${String(resolved.intensity)}.`)
+  }
+
+  if (!(Number.isFinite(resolved.boltShare) && resolved.boltShare >= 0 && resolved.boltShare <= 1)) {
+    throw new Error(`Lightning: boltShare must be between 0 (no bolts) and 1 (every flash), got ${String(resolved.boltShare)}.`)
+  }
+
+  if (!(Number.isFinite(resolved.cloudBaseMeters) && resolved.cloudBaseMeters > 0)) {
+    throw new Error(`Lightning: cloudBaseMeters must be over 0 (the clouds' base above the ellipsoid), got ${String(resolved.cloudBaseMeters)}.`)
+  }
+
+  if (!(Number.isFinite(resolved.farthestBoltMeters) && resolved.farthestBoltMeters >= NEAREST_BOLT_METERS)) {
+    throw new Error(
+      `Lightning: farthestBoltMeters must be ${NEAREST_BOLT_METERS} or more (bolts strike from ${NEAREST_BOLT_METERS} m out), got ${String(resolved.farthestBoltMeters)}.`,
+    )
   }
 
   if (!Number.isInteger(resolved.seed)) throw new Error(`Lightning: seed must be a whole number, got ${String(resolved.seed)}.`)
