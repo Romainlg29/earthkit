@@ -1,5 +1,5 @@
 import type { Tile } from '3d-tiles-renderer'
-import { DataTexture, LinearFilter, Mesh, RedFormat, Texture, UnsignedByteType, Vector2, type Object3D } from 'three'
+import { DataTexture, LinearFilter, Mesh, RedFormat, UnsignedByteType, Vector2, type Object3D, type Texture } from 'three'
 import { clamp, float, fwidth, max, select, texture, uniform, uv, vec2 } from 'three/tsl'
 import type { Node } from 'three/webgpu'
 
@@ -35,7 +35,21 @@ export const getTerrainWaterMaskState = (object: Object3D): TerrainWaterMaskStat
   return (object as WaterMaskMesh)[WATER_MASK_STATE]
 }
 
-const emptyTexture = new Texture()
+/** A mask as the node samples it. */
+const createMask = (water: Uint8Array<ArrayBuffer>, width: number): DataTexture => {
+  const mask = new DataTexture(water, width, width, RedFormat, UnsignedByteType)
+
+  mask.minFilter = LinearFilter
+  mask.magFilter = LinearFilter
+  mask.generateMipmaps = false
+  mask.flipY = false
+  mask.needsUpdate = true
+
+  return mask
+}
+
+// Format and filters of the tiles' masks: three writes both into the shader, so any other compiles the terrain a second time.
+const emptyTexture = createMask(new Uint8Array(1), 1)
 const zero = new Vector2(0, 0)
 const one = new Vector2(1, 1)
 
@@ -272,13 +286,5 @@ export const toMaskTexture = (map: { image: { data: Uint8Array; width: number } 
 
   for (let index = 0; index < water.length; index++) water[index] = 255 - data[index * 2]!
 
-  const result = new DataTexture(water, width, width, RedFormat, UnsignedByteType)
-
-  result.minFilter = LinearFilter
-  result.magFilter = LinearFilter
-  result.generateMipmaps = false
-  result.flipY = false
-  result.needsUpdate = true
-
-  return result
+  return createMask(water, width)
 }
