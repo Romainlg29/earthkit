@@ -279,3 +279,28 @@ describe('Clouds.setSettings with the same settings', () => {
     expect(clouds.settings).toEqual({ coverage: 0.5 })
   })
 })
+
+describe('rain shafts', () => {
+  it('build into the pass once, the first time it rains, and come and go by a uniform after', () => {
+    const atmosphere: FakeAtmosphere = { sunOcclusion: 0, overcastTopMeters: 0, sunDirectionECEF: new Vector3(1, 0, 0) }
+    const passes = new Map<string, number>()
+    let registered = 0
+    const set = passes.set.bind(passes)
+
+    passes.set = (name, order) => {
+      registered++
+
+      return set(name, order)
+    }
+    const clouds = new Clouds({ coverage: 0.7 })
+
+    install(clouds, atmosphere, { registrations: { passes, skyLayers: [] } })
+    expect(registered).toBe(1)
+    clouds.setSettings({ coverage: 0.7, showerVisibilityMeters: 2000 })
+    expect(registered).toBe(2)
+    clouds.setSettings({ coverage: 0.7 })
+    clouds.setSettings({ coverage: 0.7, showerVisibilityMeters: 500 })
+    expect(registered).toBe(2)
+    expect(() => clouds.setSettings({ showerVisibilityMeters: 0 })).toThrow(/showerVisibilityMeters must be 10 or more \(Infinity for no rain shafts\)/)
+  })
+})

@@ -44,6 +44,13 @@ export interface CloudSettings {
    * (`altitudeMeters` 8000 to 12 000) over another. Default: `'varied'`.
    */
   cloudType?: CloudType | 'varied'
+  /**
+   * How far one sees through the rain or snow falling under the thickest clouds, metres: grey shafts hang from their
+   * cores to the ground, thinning out at the cells' edges, seen from below the layer. `Infinity` draws none; 1000 to
+   * 5000 is moderate rain, a few hundred heavy snow. The first value under `Infinity` builds the shafts' pass once.
+   * Default: `Infinity`.
+   */
+  showerVisibilityMeters?: number
 
   /**
    * Whether the clouds shade the ground, the sea and models from the sun (`registerSunShadow`): about as many noise reads
@@ -163,6 +170,7 @@ export interface CloudState {
   readonly cloudSizeMeters: number
   readonly seed: number
   readonly cloudType: CloudType | 'varied'
+  readonly showerVisibilityMeters: number
   readonly shadows: boolean
   readonly overcast: boolean
 }
@@ -225,6 +233,7 @@ export const DEFAULTS: CloudState = {
   cloudSizeMeters: 20_000,
   seed: 1,
   cloudType: 'varied',
+  showerVisibilityMeters: Infinity,
   shadows: true,
   overcast: true,
 }
@@ -328,6 +337,10 @@ const checkCloudLayer = (state: CloudState): void => {
 
   if (!Number.isFinite(densityScale) || densityScale < 0) {
     throw new Error(`Clouds: densityScale must be 0 or more (1 is the default thickness), got ${String(densityScale)}.`)
+  }
+
+  if (Number.isNaN(state.showerVisibilityMeters) || !(state.showerVisibilityMeters >= 10)) {
+    throw new Error(`Clouds: showerVisibilityMeters must be 10 or more (Infinity for no rain shafts), got ${String(state.showerVisibilityMeters)}.`)
   }
 }
 

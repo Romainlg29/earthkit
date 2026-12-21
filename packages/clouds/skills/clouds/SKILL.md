@@ -135,9 +135,14 @@ export function Weather() {
   odd one: thin ice streaks drawn out east to west, a flat sheet with a small share of the others' optical depth
   (`CIRRUS_OPTICAL_DEPTH_SHARE`, so the sun shows through and the overcast stays light), never volumetric. Use it for
   a second, high layer (`altitudeMeters` 8000 to 12 000, `thicknessMeters={0}`); `'varied'` never forms it.
+- `showerVisibilityMeters`: rain or snow falling from the thickest cells, as grey shafts from the base to the ground,
+  seen from below the layer: how far one sees through it under the cores, metres (1000 to 5000 moderate rain, a few
+  hundred heavy snow). Default `Infinity`, none. Weak showers evaporate on the way down. The first finite value builds
+  the shafts into the pass (one rebuild); after that they come and go by a uniform. `@earthkit/weather` sets it from its
+  precipitation on the low layer.
 - `shadows`: whether the clouds shade the ground from the sun (see below). Default true on the plugin; in React it is the `<CloudShadows />` child, off without it.
 
-Changing the settings updates uniforms only. Outside React: `clouds.setSettings({ ...clouds.settings, coverage: 0.8 })`;
+Changing the settings updates uniforms only (but for the first rain shafts). Outside React: `clouds.setSettings({ ...clouds.settings, coverage: 0.8 })`;
 `setSettings` replaces all settings, so spread the current ones. Out-of-range values throw an error stating the fix and
 change nothing. `clouds.state` has the resolved settings, and `earth.inspect().plugins.clouds` the same plus the quality.
 
