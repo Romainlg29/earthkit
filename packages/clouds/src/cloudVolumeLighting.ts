@@ -149,8 +149,8 @@ export class CloudVolumeLighting {
     // The whole path at the mean density, on top of the steps: counting their reach twice deepens the shade of thick
     // cloud under a low sun, which the remainder's calibration assumes (docs/spike/SPIKE.md, "Clouds: the volume's light").
     const rest = min(aboveKilometers.div(sunCosine), VOLUME_LONGEST_LIGHT_PATH_KILOMETERS)
-    // At the far layer's density near the tops, so they stay as white; at the volume's deep in the cloud, whose column
-    // above is cloud rather than the mean over the gaps (docs/spike/SPIKE.md, "Clouds: dense volume").
+    // The mean at the far layer's density near the tops, so they stay as white, and at the volume's deep inside, where
+    // the denser column above dims the sun more (docs/spike/SPIKE.md, "Clouds: dense volume").
     const depthShare = float(1).sub(saturate(height.div(envelope.top)))
     const restExtinction = meanExtinction.mul(mix(float(1 / VOLUME_EXTINCTION_SCALE), float(1), depthShare.mul(depthShare))).toConst()
 
