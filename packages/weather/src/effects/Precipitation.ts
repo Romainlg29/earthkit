@@ -11,35 +11,11 @@ import { type Earth } from '@earthkit/globe'
 import { type PluginContext, type PluginFrame, type RenderPassInputs } from '@earthkit/globe/plugin'
 import { ScreenEffect, type ScreenEffectInspection, type ScreenEffectOptions } from '@earthkit/postprocessing'
 import { Matrix3, Vector3, type Camera, type PerspectiveCamera } from 'three'
-import {
-  clamp,
-  cos,
-  dot,
-  float,
-  floor,
-  Fn,
-  hash,
-  If,
-  isBackgroundDepth,
-  max,
-  min,
-  mix,
-  select,
-  screenSize,
-  screenUV,
-  sin,
-  smoothstep,
-  time,
-  uint,
-  uniform,
-  varying,
-  vec2,
-  vec3,
-  vec4,
-} from 'three/tsl'
+import { dot, float, Fn, If, isBackgroundDepth, mix, select, screenSize, screenUV, uniform, varying, vec2, vec3, vec4 } from 'three/tsl'
 import type { Node } from 'three/webgpu'
 
-import { CEILING_FADE_METERS, effectiveCeilingMeters, PRECIPITATION_MAXIMUM_HEIGHT_METERS, shareBelowCeiling } from './ceiling.js'
+import { effectiveCeilingMeters, PRECIPITATION_MAXIMUM_HEIGHT_METERS, shareBelowCeiling } from './ceiling.js'
+import { PATTERN_PERIOD_METERS, shellCoverage, SHELLS, type DropRay } from './precipitationDrops.js'
 import {
   PRECIPITATION_APPEARANCES,
   precipitationDensity,
@@ -62,51 +38,17 @@ export interface PrecipitationInspection extends ScreenEffectInspection {
   cameraHeightMeters: number
 }
 
-/**
- * Distances from the camera of the shells the drops are drawn on, metres: near enough that each drop is seen, more of them
- * further out. Each shell holds a grid of places a drop can be, sized with its distance so the drops look as dense on
- * screen at every distance.
- */
-const SHELL_DISTANCES_METERS = [1.2, 1.7, 2.5, 3.6, 5.2, 7.5, 11, 16]
-/** A shell's grid cell, across, as a share of its distance: about 3 degrees on screen. */
-const CELL_SHARE = 1 / 20
-/** A cell's height over its width: tall enough for a streak to fit inside. */
-const CELL_ASPECT = 4
-/**
- * The drops' pattern repeats every this many metres, a whole number of cells on every shell, so that the offset the wind
- * and the camera's motion add can wrap around without a seam (and stays precise in 32-bit floats).
- */
-const PATTERN_PERIOD_METERS = 512
-
 /** The render pass's order in the `radiance` stage: after the clouds (-100), before bloom. */
 export const PRECIPITATION_PASS_ORDER = -50
 /** Light without an atmosphere, as on a map: white from above. */
 const UNLIT_SUN = 4
 const UNLIT_SKY = 2
 
-/** The per-pixel ray a drop's coverage is tested against: its direction in the local frame and the depth of the scene along it. */
-export interface DropRay {
-  direction: Node<'vec3'>
-  horizontal: Node<'float'>
-  sceneDistance: Node<'float'>
-  pixelPerMeter: Node<'float'>
-}
-
 const scratchPosition = new Vector3()
 const scratchUp = new Vector3()
 const scratchEast = new Vector3()
 const scratchNorth = new Vector3()
 const scratchDisplacement = new Vector3()
-
-/** A hash seed for one grid cell of a shell: the same cell always gives the same drop. */
-const cellSeed = (wrapped: Node<'vec3'>, shell: number) =>
-  wrapped.x
-    .toUint()
-    .mul(uint(73856093))
-    .bitXor(wrapped.y.toUint().mul(uint(19349663)))
-    .bitXor(wrapped.z.toUint().mul(uint(83492791)))
-    .bitXor(uint((shell + 1) * 7919))
-    .toConst()
 
 /**
  * Rain or snow falling around the camera, as a screen effect in the `radiance` stage: streaks or flakes on a few shells
@@ -337,17 +279,14 @@ export class Precipitation extends ScreenEffect {
         const horizontal = vec2(direction.x, direction.y).length().toConst()
         // A pixel's width at one metre, metres.
         const pixelPerMeter = float(2).div(focal.mul(screenSize.y)).toConst()
-        // Straight up or down, the shells are met far away and the grid is stretched: fade there.
-        const sideways = smoothstep(0.08, 0.3, horizontal).toConst()
         const transmittance = float(1).toVar()
 
         const ray: DropRay = { direction, horizontal, sceneDistance, pixelPerMeter }
 
-        SHELL_DISTANCES_METERS.forEach((distanceMeters, shell) => {
-          const coverage = this.dropCoverage(shell, distanceMeters, ray)
+        for (let shell = 0; shell < SHELLS.length; shell++) {
+          transmittance.mulAssign(this.dropCoverage(shell, ray).oneMinus())
+        }
 
-          transmittance.mulAssign(coverage.mul(sideways).oneMinus())
-        })
         // The light a drop or flake sends to the camera: the sky's from all round, the sun's by its phase function.
         const phase = (lightDirection: Node<'vec3'>): Node<'float'> => {
           const cosine = dot(worldDirection, lightDirection)
@@ -380,74 +319,22 @@ export class Precipitation extends ScreenEffect {
     })() as unknown as Node
   }
 
-  /**
-   * How much of the pixel the drop of one shell covers, 0 to 1: the ray meets the shell, and the drop in the grid cell
-   * there is tested against the ray, as the streak it draws over the exposure.
-   */
-  protected dropCoverage(shell: number, distanceMeters: number, ray: DropRay): Node<'float'> {
-    const { direction, horizontal, sceneDistance, pixelPerMeter } = ray
-    // A whole number of cells per pattern period, a multiple of the aspect so the cells' height divides it too.
-    const cellsAcross = Math.max(CELL_ASPECT, CELL_ASPECT * Math.round(PATTERN_PERIOD_METERS / (distanceMeters * CELL_SHARE * CELL_ASPECT)))
-    const width = PATTERN_PERIOD_METERS / cellsAcross
-    const cellSize = vec3(width, width, width * CELL_ASPECT)
-    const cellCount = vec3(cellsAcross, cellsAcross, cellsAcross / CELL_ASPECT)
+  /** How much of the pixel the drop of one shell covers, 0 to 1. Override it to draw the drops another way. */
+  protected dropCoverage(shell: number, ray: DropRay): Node<'float'> {
+    const { patternOffset, halfStreak, density, opacity, visibility, radiusMeters, swayMeters, snowShare, cameraHeightMeters, ceilingMeters } = this
 
-    const alongRay = float(distanceMeters).div(max(horizontal, 1e-3))
-    const patternPoint = direction.mul(alongRay).add(this.patternOffset)
-    const cell = floor(patternPoint.div(cellSize)).toConst()
-    // Wrapped by the period, so the cells either side of the wrap are the same cells.
-    // Half a cell over, so a float division just under a whole number cannot land on the wrong side.
-    const wrapped = cell.sub(cellCount.mul(floor(cell.add(0.5).div(cellCount))))
-    const seed = cellSeed(wrapped, shell)
-    const jitter = vec3(hash(seed.add(uint(1))), hash(seed.add(uint(2))), hash(seed.add(uint(3))))
-    const swayPhase = hash(seed.add(uint(4))).mul(2 * Math.PI)
-
-    // On the nearest shells a gale's streak is longer than a cell: shortened to fit (the drop is that close, the streak is
-    // still many pixels long).
-    const streakFit = min(
-      float(width * 0.35).div(max(this.halfStreak.xy.length(), 1e-6)),
-      float(width * CELL_ASPECT * 0.35).div(max(this.halfStreak.z.abs(), 1e-6)),
-    )
-    const halfStreak = this.halfStreak.mul(min(streakFit, 1)).toConst()
-    // The drop sits far enough inside its cell that its streak and its sway stay in it.
-    const sideways = halfStreak.xy.length().add(this.swayMeters)
-    const margin = clamp(vec3(sideways, sideways, halfStreak.z.abs()).add(this.radiusMeters).div(cellSize), 0.05, 0.45)
-    const swaying = vec3(sin(time.mul(1.7).add(swayPhase)), cos(time.mul(1.3).add(swayPhase)), 0).mul(this.swayMeters)
-    const jittered = cell
-      .add(margin)
-      .add(jitter.mul(margin.mul(-2).add(1)))
-      .mul(cellSize)
-      .sub(this.patternOffset)
-      .add(swaying)
-      .toConst()
-    // On the shell, where the rays that test it meet it; dropped when that moves it out of its cell, where those rays
-    // would cut it off.
-    const middle = vec3(vec2(jittered.x, jittered.y).normalize().mul(distanceMeters), jittered.z).toConst()
-    const middleCell = floor(middle.add(this.patternOffset).div(cellSize))
-    const inCell = middleCell.x.equal(cell.x).and(middleCell.y.equal(cell.y)).and(middleCell.z.equal(cell.z))
-    const present = hash(seed).lessThan(this.density).and(inCell)
-
-    // The streak, seen across the ray: its nearest point to the ray, and how far from it the ray passes.
-    const across = middle.sub(direction.mul(dot(middle, direction))).toConst()
-    const halfAcross = halfStreak.sub(direction.mul(dot(halfStreak, direction))).toConst()
-    const along = clamp(
-      dot(across, halfAcross)
-        .negate()
-        .div(max(dot(halfAcross, halfAcross), 1e-12)),
-      -1,
-      1,
-    ).toConst()
-    const missMeters = across.add(halfAcross.mul(along)).length()
-    const dropDistance = dot(middle.add(halfStreak.mul(along)), direction).toConst()
-
-    // Thinner than a pixel, a drop spreads over it and fades, so it never flickers.
-    const radius = max(this.radiusMeters, dropDistance.mul(pixelPerMeter).mul(0.75)).toConst()
-    const shape = smoothstep(0, radius, missMeters).oneMinus().mul(this.radiusMeters.div(radius))
-    const inFront = dropDistance.lessThan(sceneDistance).and(dropDistance.greaterThan(0))
-    const height = this.cameraHeightMeters.add(middle.z)
-    const underCeiling = clamp(this.ceilingMeters.sub(height).div(CEILING_FADE_METERS), 0, 1)
-
-    return shape.mul(this.opacity).mul(underCeiling).mul(this.visibility).mul(present.and(inFront).select(1, 0)) as unknown as Node<'float'>
+    return shellCoverage(shell, ray, {
+      patternOffset,
+      halfStreak,
+      density,
+      opacity,
+      visibility,
+      radiusMeters,
+      swayMeters,
+      snowShare,
+      cameraHeightMeters,
+      ceilingMeters,
+    })
   }
 }
 

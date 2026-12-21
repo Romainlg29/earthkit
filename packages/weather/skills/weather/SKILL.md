@@ -23,6 +23,8 @@ sources:
   - 'Romainlg29/earthkit:packages/weather/src/effects/react.tsx'
   - 'Romainlg29/earthkit:packages/weather/src/effects/Lightning.ts'
   - 'Romainlg29/earthkit:packages/weather/src/effects/LensDroplets.ts'
+  - 'Romainlg29/earthkit:packages/weather/src/effects/lensDropletsNodes.ts'
+  - 'Romainlg29/earthkit:packages/weather/src/effects/precipitationDrops.ts'
   - 'Romainlg29/earthkit:packages/weather/src/lightning.ts'
   - 'Romainlg29/earthkit:packages/weather/src/lightningChannel.ts'
   - 'Romainlg29/earthkit:packages/weather/src/effects/lightningBolt.ts'
@@ -239,7 +241,7 @@ driven, the provider sets it to the weather's cover and clears it when it unmoun
 ### Rain, snow and fog
 
 `<Precipitation>` (`@earthkit/weather/effects/react`) draws the rain or snow around the camera as a `radiance` screen
-effect: streaks or flakes carried by the wind, hidden behind the scene, lit by the atmosphere, fading on the flat map and
+effect: streaks or flakes of many sizes carried by the wind (near ones blurred, thicker here than there), hidden behind the scene, lit by the atmosphere, fading on the flat map and
 above the clouds' base (`ceilingMeters`). Install `@earthkit/postprocessing` with it. Farther off, the low clouds draw the
 same rain or snow as grey shafts under their thickest cells (`cloudSettingsForWeather` sets their `showerVisibilityMeters`
 from the rate), so a shower shows from kilometres away. A dry weather gives a rate of 0:
@@ -287,7 +289,8 @@ a lens that stays dry): their pass stays built and skipped, the lens renders no 
 `intensity` (1), `seed` (the same seed gives the same storm and the same bolts), `boltShare` (0 to 1), `cloudBaseMeters` (1500) and `farthestBoltMeters` (12000, 2500 or more); its `inspect()` counts
 `flashes` and `bolts`. `buildLightningChannel({ seed, heightMeters })` builds the same seeded channel (segments in metres east,
 north and up from the strike) for an app that draws its own bolt. And `<LensDroplets>` takes `amount` (0 to 1), `radius`
-(a large drop's, as a share of the screen's height, 0.025) and `ceilingMeters`. `LensDroplets` renders the stage to a texture to bend it, the one of the three with a real cost; leave it out on
+(a large drop's, as a share of the screen's height, 0.025) and `ceilingMeters`. A drop shows the scene upside down and tiny; some run down, as gravity
+pulls on the screen, wiping others off and leaving beads. `LensDroplets` renders the stage to a texture with mip levels to bend it, the one of the three with a real cost; leave it out on
 a phone if frames are tight.
 
 ```tsx
