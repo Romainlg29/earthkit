@@ -125,7 +125,7 @@ export class Clouds implements EarthPlugin {
     march: this.march,
     createViewNodes: camera => this.createViewNodes(camera),
     quality: () => this.qualityValue,
-    building: atmosphere => this.onScreen.built(atmosphere),
+    built: atmosphere => this.onScreen.built(atmosphere),
     compiling: material => this.onScreen.compile(material),
     compiled: material => {
       if (this.onScreen.compiled(material)) this.requestSettledFrames()
@@ -307,10 +307,9 @@ export class Clouds implements EarthPlugin {
     const position = this.cameraPositionMeters
     const metersAboveTop = position.lengthSq() === 0 ? 0 : getHeightAboveEllipsoidMeters(position) - topMeters
     const nearness = 1 - MathUtils.smoothstep(metersAboveTop, OVERCAST_FADE_START_METERS, OVERCAST_FADE_END_METERS)
-    const sunOcclusion = cloudSunOcclusion(this.coverAboveCamera(coverage), typeDensityScale(densityScale, cloudType)) * this.morphVisibility * nearness
     const request = this.overcastRequest
 
-    request.sunOcclusion = sunOcclusion
+    request.sunOcclusion = cloudSunOcclusion(this.coverAboveCamera(coverage), typeDensityScale(densityScale, cloudType)) * this.morphVisibility * nearness
     request.topMeters = topMeters
     request.cameraHeightMeters = metersAboveTop + topMeters
     request.drawnShare = this.onScreen.hasShown() ? layerNearFade(this.shading, this.stateValue, request.cameraHeightMeters) : 0
@@ -320,7 +319,9 @@ export class Clouds implements EarthPlugin {
 
   /** Registers the render pass at `passOrder`, in place of the one before, with rain shafts once it has rained. */
   protected registerPass(context: PluginContext): void {
+    // A pass registered again leaves the screen until its own build shows.
     this.removePass?.()
+    this.onScreen.reset()
     this.removePass = context.registerRenderPass({ name: this.name, stage: 'radiance', order: this.passOrder, build: inputs => this.pass.build(inputs) })
   }
 

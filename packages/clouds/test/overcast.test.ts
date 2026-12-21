@@ -111,12 +111,12 @@ describe('Clouds overcast', () => {
   })
 })
 
+const atmosphereUnder = (): FakeAtmosphere => ({ sunOcclusion: 0, overcastTopMeters: 8000, drawnCloudShare: 0, sunDirectionECEF: new Vector3(1, 0, 0) })
+/** As a build whose low-resolution pass is ready. */
+const compile = (clouds: Clouds): void => (clouds as unknown as { onScreen: CloudsOnScreen }).onScreen.built(null)
+
 describe('the drawn share of the clouds', () => {
   afterEach(() => void (compilations.pending = 0))
-
-  const atmosphereUnder = (): FakeAtmosphere => ({ sunOcclusion: 0, overcastTopMeters: 8000, drawnCloudShare: 0, sunDirectionECEF: new Vector3(1, 0, 0) })
-  /** As a build whose low-resolution pass is ready. */
-  const compile = (clouds: Clouds): void => (clouds as unknown as { onScreen: CloudsOnScreen }).onScreen.built(null)
 
   it('is none while the clouds compile, all of them once drawn, and none again after an uninstall', () => {
     const atmosphere = atmosphereUnder()
@@ -137,6 +137,22 @@ describe('the drawn share of the clouds', () => {
     first.dispose()
     install(clouds, atmosphere).update()
     expect(atmosphere.drawnCloudShare).toBe(0)
+  })
+
+  it('is none again when rain has the pass registered again, until that build shows', () => {
+    const atmosphere = atmosphereUnder()
+    const clouds = new Clouds({ coverage: 0.9, altitudeMeters: 3000, quality: 'high' })
+    const { update } = install(clouds, atmosphere)
+
+    compile(clouds)
+    update()
+    expect(atmosphere.drawnCloudShare).toBeCloseTo(1, 6)
+    clouds.setSettings({ ...clouds.settings, showerVisibilityMeters: 2000 })
+    update()
+    expect(atmosphere.drawnCloudShare).toBe(0)
+    compile(clouds)
+    update()
+    expect(atmosphere.drawnCloudShare).toBeCloseTo(1, 6)
   })
 
   it('follows a flat sheet as it fades near the camera, and stays whole for the volume', () => {

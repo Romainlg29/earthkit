@@ -35,8 +35,8 @@ export interface CloudPassHost {
   march: CloudMarch
   createViewNodes: (camera: Camera) => CloudViewNodes
   quality: () => CloudQuality
-  /** A build of the pass starts, under this atmosphere. */
-  building: (atmosphere: Atmosphere | null) => void
+  /** The pass is built, under this atmosphere (not on screen yet). */
+  built: (atmosphere: Atmosphere | null) => void
   /** The material compiling in the background (null for none), and the one that has compiled. */
   compiling: (material: Material | null) => void
   compiled: (material: Material) => void
@@ -129,14 +129,15 @@ export class CloudPass {
 
   /** The render pass: the clouds over the stage's colour (the scene with its sky and haze). */
   build(inputs: RenderPassInputs): Node {
-    this.host.building(inputs.atmosphere)
     const pass = this.beginPass(inputs)
     const clouds = this.cloudsNode(pass)
     // 1 once this build's pass has compiled (it compiles in the background), 0 before: one per build, so that an output
-    // still showing an earlier build keeps its clouds while this one compiles.
+    // still showing an earlier build of this registration keeps its clouds while this one compiles.
     const layerShown = uniform(1)
     const layer = this.layerNode(pass, clouds, layerShown)
     const shafts = this.showersBuilt ? this.shaftsNode(pass) : null
+
+    this.host.built(inputs.atmosphere)
 
     return this.composite(pass, layer, layerShown, shafts)
   }

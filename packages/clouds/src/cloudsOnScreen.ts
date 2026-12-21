@@ -11,7 +11,7 @@ import type { Material } from 'three'
 export class CloudsOnScreen {
   /** The low-resolution pass's material while it compiles in the background, null once it is ready. */
   protected compilingMaterial: Material | null = null
-  /** The atmosphere of the last build since the clouds were installed; undefined before one. */
+  /** The atmosphere of the last build since the pass was registered; undefined before one. */
   protected atmosphere: Atmosphere | null | undefined = undefined
   protected shown = false
 
@@ -20,7 +20,7 @@ export class CloudsOnScreen {
     return this.compilingMaterial !== null
   }
 
-  /** A build for this atmosphere starts. A new atmosphere's output shows at once, before its clouds have compiled. */
+  /** The pass is built for this atmosphere. A new atmosphere's output shows at once, before its clouds have compiled. */
   built(atmosphere: Atmosphere | null): void {
     if (atmosphere !== this.atmosphere) this.shown = false
 
@@ -42,8 +42,8 @@ export class CloudsOnScreen {
   }
 
   /**
-   * Whether the clouds have reached the screen since they were installed; a later build with the same atmosphere keeps
-   * them there while it compiles. Read every frame.
+   * Whether the clouds have reached the screen since they were registered; a later build of the same registration and
+   * atmosphere keeps them there while it compiles. Read every frame.
    *
    * @hot
    */
@@ -53,7 +53,7 @@ export class CloudsOnScreen {
     return this.shown
   }
 
-  /** The clouds leave their earth. */
+  /** The clouds' pass leaves the screen: uninstalled, or registered again. */
   reset(): void {
     this.compilingMaterial = null
     this.atmosphere = undefined
