@@ -2,6 +2,8 @@ import type { Node } from 'three/webgpu'
 import { float, inverseSqrt, mix, saturate, smoothstep, texture3D } from 'three/tsl'
 import {
   type CloudEnvelope,
+  BASE_EROSION_SHARE,
+  TOP_EROSION_SHARE,
   SHAPE_NOISE_MEAN,
   STRATUS_BASE_SOFTNESS,
   STRATUS_SHAPE_FLOOR,
@@ -59,8 +61,8 @@ export interface HeapedCloudPoint {
 
 /**
  * Heaped clouds' density: single cells from the noise read where the column meets the base (small and large cells
- * mixed), each tall and low-based in its core, short and lifted at its edge, its outline carved by billows at half the
- * shape noise's tile; stratocumulus' cells broad and flat-topped, cumulus' towers rising from their cores.
+ * mixed), each tall and low-based in its core, short and lifted at its edge, its outline carved by billows at a quarter of
+ * the shape noise's tile, more towards its head; stratocumulus' cells broad and flat-topped, cumulus' towers rising from their cores.
  *
  * @internal
  */
@@ -68,7 +70,7 @@ export const heapedDensity = (
   { textures, noisePoint, height, evolving, thicknessKilometers }: HeapedCloudPoint,
   { coverage, top, size, upNoise, heaping }: CloudEnvelope,
 ): Node<'float'> => {
-  // Billows half the stratus' lumps across: the cauliflower a cell's surface shows.
+  // Billows a quarter of the stratus' lumps across: the cauliflower a cell's surface shows.
   const lumps = texture3D(
     textures.shape,
     noisePoint
@@ -101,5 +103,11 @@ export const heapedDensity = (
     float(1).sub(smoothstep(cellTop.mul(mix(float(STRATOCUMULUS_TOP_NARROWING), float(CUMULUS_TOP_NARROWING), cumulus)), cellTop, height)),
   )
 
-  return saturate(profile.mul(strength).sub(float(1).sub(lumps).mul(VOLUME_CELL_EROSION)).mul(VOLUME_DENSITY_CONTRAST)) as unknown as Node<'float'>
+  const rise = saturate(height.div(cellTop))
+  const erosion = float(1)
+    .sub(lumps)
+    .mul(VOLUME_CELL_EROSION)
+    .mul(mix(float(BASE_EROSION_SHARE), float(TOP_EROSION_SHARE), rise))
+
+  return saturate(profile.mul(strength).sub(erosion).mul(VOLUME_DENSITY_CONTRAST)) as unknown as Node<'float'>
 }

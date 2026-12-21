@@ -2345,9 +2345,11 @@ layer's own clouds set how much of the sky is covered here and how high the clou
 Heaped clouds (stratocumulus up) are single cells. The shape noise read where the point's column meets the base, at
 two scales (the tile's and 2.63 times it, more of the large one in the cores of the layer's clouds, the mix spread
 back to one read's contrast about the noise's mean), says which columns hold a cloud and how far inside it they are. A
-cell stands tall in its core and short at its edge, its base sits low in its core and lifted up to a tenth of the top
-at its edge (so undersides are rounded and no two bases line up), and billows of the shape noise at half its tile
-(about 750 m down to 190 m) carve its outline. The type shapes the cells: stratocumulus' edges stand at 70 % of the
+cell stands tall in its core and short at its edge, its base sits low in its core and lifted up to a twentieth of the top
+at its edge, rounding over 15 % of the top's height (nearly flat undersides, as a cumulus' at the condensation level, no
+two exactly in line), and billows of the shape noise at a quarter of its tile (about 375 m down to 95 m) carve its
+outline, a third as deep at its base as at its head (flat underside, cauliflower top). Against AllWeatherJS's, ours
+were round cotton balls with rounded bases (a rounding of 25 %, billows twice as large and as deep all the way up). The type shapes the cells: stratocumulus' edges stand at 70 % of the
 core's height and round from 60 % of their height up (broad, flat-topped cells), cumulus' edges at 20 % and narrow
 from 15 % of the height up (towers with rounded heads). The column is read only 60 % of the way down, so the cells'
 sides bulge and lean rather than stand as walls. In a cumulus field's core the columns cover about 60 % at most, so

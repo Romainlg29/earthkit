@@ -303,6 +303,15 @@ export const VOLUME_CELL_THRESHOLD_RANGE = 0.8
 export const VOLUME_CELL_EDGE_SOFTNESS = 0.3
 /** @internal */
 export const VOLUME_CELL_EROSION = 0.7
+/**
+ * How much of `VOLUME_CELL_EROSION` the billows carve at a heaped cell's base, and at its top: a smooth, flat underside
+ * under a lumpy head.
+ *
+ * @internal
+ */
+export const BASE_EROSION_SHARE = 0.35
+/** @internal */
+export const TOP_EROSION_SHARE = 1.3
 /** @internal */
 export const STRATOCUMULUS_LOWEST_TOP = 0.7
 /** @internal */
@@ -317,11 +326,12 @@ export const STRATOCUMULUS_TOP_NARROWING = 0.6
 /** @internal */
 export const CUMULUS_TOP_NARROWING = 0.15
 /**
- * Heaped clouds' billows: the shape noise at this share of its tile, lumps of about 750 m down to 190 m.
+ * Heaped clouds' billows: the shape noise at this share of its tile, lumps of about 375 m down to 95 m, as a cumulus'
+ * cauliflower shows them.
  *
  * @internal
  */
-export const HEAPED_BILLOW_TILE_SHARE = 0.5
+export const HEAPED_BILLOW_TILE_SHARE = 0.25
 /**
  * How much of its height a cell's column is read straight down: the rest moves through the noise as it rises, so its
  * sides bulge and lean rather than stand as walls.
@@ -332,13 +342,13 @@ export const VOLUME_CELL_VERTICALITY = 0.6
 
 /**
  * A cloud's base rounds over this share of its top's height, and sits up to this share higher at a heaped cell's edge
- * than in its core, so no two bases line up and each underside is a dome of its own.
+ * than in its core: nearly flat, as a cumulus' base is at the condensation level, but no two exactly in line.
  *
  * @internal
  */
-export const VOLUME_BASE_ROUNDING = 0.25
+export const VOLUME_BASE_ROUNDING = 0.15
 /** @internal */
-export const VOLUME_BASE_LIFT = 0.1
+export const VOLUME_BASE_LIFT = 0.05
 
 /**
  * The large lumps' scale against the shape noise's tile, not a whole number so the two tiles never repeat together,
