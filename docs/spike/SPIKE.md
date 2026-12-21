@@ -2290,7 +2290,7 @@ volume's alone; the far layer keeps its two-stream calibration. The `rest` path 
 (it counts the layer's envelope above a point, not the cell's), so its extinction runs from the far layer's at the
 envelope's top to the volume's at the base (the square of the depth share): the mean over the gaps at the far layer's
 density near the tops, at the volume's deep inside. The skylight and the ground's light keep the full, denser mean on
-purpose: the cloud above dims them three times faster, which is most of what turns the bases grey-blue. The handover
+purpose: the cloud above (and, for the ground's light, below) dims them three times faster, which is most of what turns the bases grey-blue. The handover
 to the far layer at 35 to 50 km shows the same seam as before (cell shapes, not brightness). Measured on the fixtures at 10:00 local: from below 138 to 224 (bases grey-blue, sunlit
 lumps white), from above the 98th percentile 233 against 236 before (the tops as white).
 

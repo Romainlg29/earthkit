@@ -259,7 +259,7 @@ export const VOLUME_BILLOW_RISE = 3
 /**
  * How much denser the volume is than the far layer's optical depth over the same thickness: about 100 through a
  * 1.5 km cumulus, as real ones are, so its bases shade grey-blue under bright tops (the far layer keeps its calibration).
- * The sun's path past the light steps divides by it near the tops, to keep them as white as the far layer's.
+ * The sun's and Moon's path past the light steps divides by it near the tops, to keep them as white as the far layer's.
  *
  * @internal
  */
