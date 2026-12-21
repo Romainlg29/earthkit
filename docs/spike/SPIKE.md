@@ -2250,6 +2250,16 @@ terrain is water, over the imagery and any terrain style:
 
 Changing the settings (`setSettings`) updates uniforms only: no shader rebuild, no tile reload.
 
+### Water and terrain at rest
+
+A sea or sky that animates asks for every frame, camera still or not. Two costs stop when they can change nothing:
+
+- `SettledSelectionPlugin` skips the terrain's tile selection three updates after the last change of the camera, the view or
+  the tiles. It keeps selecting while `tiles.isLoading`: only a full selection clears it, once the download queues (shared
+  with every other tileset) are idle. One selection in 30 updates still runs, for a field an app sets with no event.
+- The waves rest while `Terrain.waterInView` is false and no probe, boat or pressure needs them: their clock runs on, the
+  mesh is hidden but keeps its shallows, and the first update after steps at once.
+
 ### Water: the seafloor through the waves
 
 The seafloor seen through the waves at a fragment of the mesh, packed: its depth where the refracted view ray meets

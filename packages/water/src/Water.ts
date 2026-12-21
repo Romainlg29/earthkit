@@ -497,7 +497,7 @@ export class Water implements StatefulPlugin<WaterSnapshot> {
     this.resting = this.pausesOutOfViewValue && !read && terrain !== null && !terrain.waterInView
     if (!this.resting) return this.waveSurface.update(deltaSeconds, camera, earth, renderer)
 
-    this.waveSurface.timeSeconds += deltaSeconds
+    this.waveSurface.rest(deltaSeconds)
 
     return false
   }

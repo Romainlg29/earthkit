@@ -330,7 +330,11 @@ export class WaveSurface {
     if (!Number.isFinite(value)) throw new Error(`WaveSurface: timeSeconds must be a finite number, got ${value}.`)
 
     this.timeSecondsValue = value
-    // The next update shows it, however rarely the waves step.
+  }
+
+  /** Lets time pass while nothing shows or reads the waves: their clock alone, and the next `update` steps at once. @hot */
+  rest(deltaSeconds: number): void {
+    this.timeSecondsValue += deltaSeconds
     this.framesSinceStep = Infinity
   }
 
@@ -451,16 +455,12 @@ export class WaveSurface {
       this.stopCompute()
     }
 
-    if (webgpu && this.computeField !== null) {
-      // Every `framesPerSimulationStep` updates: the textures hold the sea meanwhile, as fixed on the plane as ever.
-      if (starting || ++this.framesSinceStep >= this.framesPerSimulationStep) {
-        this.framesSinceStep = 0
-        this.computeField.update(renderer, this.timeSecondsValue)
-      }
-    } else if (++this.framesSinceStep >= this.framesPerSimulationStep) {
-      this.framesSinceStep = 0
-      this.cpuField.update(this.timeSecondsValue)
-    }
+    // Every `framesPerSimulationStep` updates: the textures hold the sea meanwhile, as fixed on the plane as ever.
+    if (!starting && ++this.framesSinceStep < this.framesPerSimulationStep) return
+
+    this.framesSinceStep = 0
+    if (webgpu && this.computeField !== null) this.computeField.update(renderer, this.timeSecondsValue)
+    else this.cpuField.update(this.timeSecondsValue)
   }
 
   /** The GPU simulation at `computeGridSize`, for the seed and sea state drawn now, not drawn yet (`startCompute`). */

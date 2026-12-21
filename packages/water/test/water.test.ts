@@ -189,7 +189,7 @@ describe('Water, out of view', () => {
 
     earth.addPlugin(water)
     vi.spyOn(earth, 'terrain', 'get').mockReturnValue(terrain as never)
-    vi.spyOn(waveSurface, 'update').mockReturnValue(true)
+    const updateSurface = vi.spyOn(waveSurface, 'update').mockReturnValue(true)
     const updateMesh = vi.spyOn(waveMesh, 'update').mockImplementation(() => {
       waveMesh.cameraNearSurface = true
       waveMesh.mesh.visible = true
@@ -205,11 +205,13 @@ describe('Water, out of view', () => {
     expect(updateMesh).not.toHaveBeenCalled()
     expect(waveMesh.mesh.visible).toBe(false)
     expect(waveMesh.cameraNearSurface).toBe(true)
-    const steps = waveSurface as unknown as { framesSinceStep: number; framesPerSimulationStep: number }
+    updateSurface.mockRestore()
+    waveSurface.framesPerSimulationStep = 3
+    const step = vi.spyOn((waveSurface as unknown as { cpuField: { update(seconds: number): void } }).cpuField, 'update')
 
-    expect(steps.framesSinceStep).toBeGreaterThanOrEqual(steps.framesPerSimulationStep)
     terrain.waterInView = true
     expect(internals.update(earth, frame, source)).toBe(true)
+    expect(step).toHaveBeenCalledOnce()
     expect(waveMesh.mesh.visible).toBe(true)
   })
 })
