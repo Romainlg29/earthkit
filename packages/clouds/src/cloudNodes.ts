@@ -257,6 +257,13 @@ export const VOLUME_DETAIL_EROSION = 0.45
  */
 export const VOLUME_BILLOW_RISE = 3
 /**
+ * How much denser the volume is than the far layer's optical depth over the same thickness: about 100 through a
+ * 1.5 km cumulus, as real ones are, so its bases shade grey-blue under bright tops (the far layer keeps its calibration).
+ *
+ * @internal
+ */
+export const VOLUME_EXTINCTION_SCALE = 3
+/**
  * How fast Beer-powder fades with the cloud's local density: 1 - e^(-scale × density) at a step.
  *
  * @internal

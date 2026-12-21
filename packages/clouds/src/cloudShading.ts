@@ -55,7 +55,14 @@ import {
 import { COVERAGE_NOISE_SPREAD, weatherCoverageMean } from './shell.js'
 import { DataTexture, LinearFilter, Vector3 } from 'three'
 import { CLOUD_TYPE_HEAPING, type CloudState, typeDensityScale } from './cloudSettings.js'
-import { DOME_EDGE_HEIGHT_SHARE, DOME_RISE_GAIN, VOLUME_SMALLEST_THICKNESS_KILOMETERS, fractional, setInverseRadii } from './cloudNodes.js'
+import {
+  DOME_EDGE_HEIGHT_SHARE,
+  DOME_RISE_GAIN,
+  VOLUME_EXTINCTION_SCALE,
+  VOLUME_SMALLEST_THICKNESS_KILOMETERS,
+  fractional,
+  setInverseRadii,
+} from './cloudNodes.js'
 import { type CloudNoiseTextures } from './cloudMarchTypes.js'
 import { heapedDensity, stratusDensity } from './cloudVolumeShape.js'
 import { VOLUME_HEAPED_MOST_COVERAGE, VOLUME_SIZE_GAIN, VOLUME_SHAPE_TILE_KILOMETERS } from './cloudNodes.js'
@@ -195,7 +202,8 @@ export class CloudShading {
     this.coverage.value = state.coverage
     this.weatherCoverage.value = weatherCoverageMean(state.coverage)
     this.maximumOpticalDepth.value = CLOUD_MAXIMUM_OPTICAL_DEPTH * typeDensityScale(state.densityScale, state.cloudType)
-    this.volumeExtinction.value = this.maximumOpticalDepth.value / Math.max(thicknessKilometers, VOLUME_SMALLEST_THICKNESS_KILOMETERS)
+    this.volumeExtinction.value =
+      (VOLUME_EXTINCTION_SCALE * this.maximumOpticalDepth.value) / Math.max(thicknessKilometers, VOLUME_SMALLEST_THICKNESS_KILOMETERS)
     this.powderMean.value = cloudPowderMean(typeDensityScale(state.densityScale, state.cloudType))
     this.weatherSizeKilometers.value = state.weatherSizeMeters / 1000
     this.cloudSizeKilometers.value = state.cloudSizeMeters / 1000
