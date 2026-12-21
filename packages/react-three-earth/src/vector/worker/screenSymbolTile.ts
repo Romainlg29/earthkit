@@ -66,6 +66,17 @@ const turnedCorners = (half: { width: number; height: number }, shift: { x: numb
   ].map(([x, y]) => ({ x: (x! + shift.x) * cosine - (y! + shift.y) * sine, y: (x! + shift.x) * sine + (y! + shift.y) * cosine }))
 }
 
+/** How high a point symbol stands (`symbol-height-offset`, `symbol-height-anchor`); nothing for one on the ground. */
+const raisedHeight = (layer: SymbolCandidate['layer'], { evaluation, nextZoomEvaluation }: SymbolStyle) => {
+  if (!layer.has('layout', 'symbol-height-offset')) return {}
+
+  return {
+    heightOffsetMeters: layer.evaluate<number>('layout', 'symbol-height-offset', evaluation),
+    nextZoomHeightOffsetMeters: layer.evaluate<number>('layout', 'symbol-height-offset', nextZoomEvaluation),
+    absoluteHeight: layer.evaluate<'ground' | 'absolute'>('layout', 'symbol-height-anchor', evaluation) === 'absolute',
+  }
+}
+
 /**
  * The labels of a tile that face the viewer (`screenSymbols`): point-placed text, laid out once around its anchor, and
  * text along lines. Collision is left to the main thread, which sees every tile on the screen.
@@ -228,7 +239,7 @@ export class ScreenSymbolLayout {
 
     if (shaped === null && icon === undefined) return
 
-    const placementRules = this.placementRules(symbol, style, shaped, icon)
+    const placementRules = { ...this.placementRules(symbol, style, shaped, icon), ...raisedHeight(layer, style) }
     const [offsetX = 0, offsetY = 0] = layer.evaluate<number[]>('layout', 'text-offset', evaluation)
     const rotationRadians = (layer.evaluate<number>('layout', 'text-rotate', evaluation) * Math.PI) / 180
     const iconPart = icon === undefined ? {} : { icon }

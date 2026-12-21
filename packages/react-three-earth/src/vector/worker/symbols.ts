@@ -16,6 +16,8 @@ export const SYMBOL_KEEP_UPRIGHT = 8
 export const SYMBOL_ICON = 16
 /** An icon without text: `SymbolMesh.boxes` holds the icon's box. */
 export const SYMBOL_ICON_ONLY = 32
+/** `symbol-height-anchor: absolute`: its height is measured from sea level, whatever the ground under it. */
+export const SYMBOL_ABSOLUTE_HEIGHT = 64
 /** `SymbolMesh.glyphIndices` of an icon's vertices: a colour image, or an SDF image tinted with `icon-color`. */
 export const ICON_GLYPH_INDEX = -2
 export const SDF_ICON_GLYPH_INDEX = -3
@@ -51,6 +53,11 @@ export interface ScreenLabel {
   sizePixels: number
   nextZoomSizePixels: number
   paddingPixels: number
+  /** `symbol-height-offset` at the tile's zoom and one zoom deeper, in metres. Default: 0, on the ground. */
+  heightOffsetMeters?: number
+  nextZoomHeightOffsetMeters?: number
+  /** `symbol-height-anchor: absolute`: the offset is measured from sea level rather than the ground. Default: false. */
+  absoluteHeight?: boolean
   allowOverlap: boolean
   ignorePlacement: boolean
   /** The style layer's position among the style's layers: higher draws and places first. */
@@ -104,6 +111,7 @@ export class SymbolBuilder {
   protected readonly sizes: number[] = []
   protected readonly boxes: number[] = []
   protected readonly paddings: number[] = []
+  protected readonly heightOffsets: number[] = []
   protected readonly flags: number[] = []
   protected readonly layerIndices: number[] = []
   protected readonly sortKeys: number[] = []
@@ -161,6 +169,7 @@ export class SymbolBuilder {
     const flags =
       (label.allowOverlap ? SYMBOL_ALLOW_OVERLAP : 0) |
       (label.ignorePlacement ? SYMBOL_IGNORE_PLACEMENT : 0) |
+      (label.absoluteHeight === true ? SYMBOL_ABSOLUTE_HEIGHT : 0) |
       (icon === undefined ? 0 : SYMBOL_ICON) |
       (textBox === undefined ? SYMBOL_ICON_ONLY : 0)
 
@@ -247,6 +256,7 @@ export class SymbolBuilder {
     this.sizes.push(label.sizePixels, label.nextZoomSizePixels)
     this.boxes.push(box.minimumX, box.minimumY, box.maximumX, box.maximumY)
     this.paddings.push(label.paddingPixels)
+    this.heightOffsets.push(label.heightOffsetMeters ?? 0, label.nextZoomHeightOffsetMeters ?? label.heightOffsetMeters ?? 0)
     this.flags.push(flags)
     this.layerIndices.push(label.layerIndex)
     this.sortKeys.push(label.sortKey)
@@ -304,6 +314,7 @@ export class SymbolBuilder {
       sizes: new Float32Array(this.sizes),
       boxes: new Float32Array(this.boxes),
       paddings: new Float32Array(this.paddings),
+      heightOffsets: new Float32Array(this.heightOffsets),
       flags: new Uint8Array(this.flags),
       layerIndices: new Uint16Array(this.layerIndices),
       sortKeys: new Float32Array(this.sortKeys),
@@ -342,6 +353,7 @@ const symbolMeshArrays = (mesh: SymbolMesh) => [
   mesh.sizes,
   mesh.boxes,
   mesh.paddings,
+  mesh.heightOffsets,
   mesh.flags,
   mesh.layerIndices,
   mesh.sortKeys,

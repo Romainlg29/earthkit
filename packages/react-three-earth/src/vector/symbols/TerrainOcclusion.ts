@@ -189,7 +189,7 @@ export class TerrainOcclusion {
 
     if (ground === null) return true
 
-    const end = labelPosition(tile, index, null, Math.max(height, ground))
+    const end = labelPosition(tile, index, null, Math.max(height, ground) + tile.raises[index]!)
 
     tile.occluded[index] = rayHitsTerrain(cameraPoint, end, sample, this.maximumTerrainHeightMeters) ? 1 : 0
 

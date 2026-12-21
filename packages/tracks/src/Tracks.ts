@@ -1,0 +1,456 @@
+import { GeographicInstances, type CameraTarget, type GeographicInstance, type GroundedTuple } from '@earthkit/globe'
+import type { ScreenPosition } from '@earthkit/globe/geodesy'
+import { PLUGIN_API_VERSION, type EarthPlugin, type PluginContext, type PluginFrame } from '@earthkit/globe/plugin'
+import { Box3, Color, Matrix4, Sphere, Vector3, type ColorRepresentation, type Object3D, type PerspectiveCamera } from 'three'
+
+import { Track, type TrackInterpolation, type TrackSample, type TrackState } from './Track.js'
+import { TrackClock } from './TrackClock.js'
+import { TrackTrails, type Trail, type TrackTrailOptions } from './trackTrails.js'
+
+/** The settings of a `Tracks` that can change while it runs (`setSettings`). */
+export interface TracksSettings {
+  /** Objects never look smaller than this, so a ship still shows from space. 0: their true size only. Default: 0. */
+  minimumSizePixels?: number
+  /** Times the model's size. Default: 1. */
+  scale?: number
+  /** What heights are above: `'ellipsoid'` (GPS heights, near sea level), or `'ground'`, the terrain below. Default: `'ellipsoid'`. */
+  heightReference?: 'ellipsoid' | 'ground'
+  /** Whether objects show before their first sample and after their last (past `extrapolateSeconds`). Default: true. */
+  showOutsideSamples?: boolean
+}
+
+/** The options of a `Tracks`. */
+export interface TracksOptions extends TracksSettings {
+  /** Names the plugin: give each `Tracks` of an earth its own. Default: `'tracks'`. */
+  name?: string
+  /**
+   * What every object looks like: a mesh or a group of meshes (a loaded glTF scene), with x to the right, y forward and z
+   * up, in metres. Use one `Tracks` per kind of object. Its materials stay yours to dispose.
+   */
+  model: Object3D
+  /** The time shown. Share one between several `Tracks`. Default: a clock of its own. */
+  clock?: TrackClock
+  /** How objects pass from sample to sample. Default: `'smooth'`. */
+  interpolation?: TrackInterpolation
+  /** How long past its last sample an object keeps going, in seconds. Default: 0. */
+  extrapolateSeconds?: number
+  /** How long samples are kept, before each object's newest. Set it for live data that never ends. Default: Infinity. */
+  historySeconds?: number
+  /** The trail behind each object. Null: none. Default: null. */
+  trail?: TrackTrailOptions | null
+}
+
+/** One object given to `Tracks.add`. */
+export interface TrackedObjectOptions {
+  samples?: Iterable<TrackSample>
+  /** Multiplies the model's own colours, and colours the trail. Default: white. */
+  color?: ColorRepresentation
+}
+
+/** What the plugin holds per object. */
+interface TrackedObject {
+  id: string
+  track: Track
+  color: ColorRepresentation
+  trail: Trail | null
+  state: TrackState
+  groundMeters: number
+  /** Whether it has samples to show at the clock's time. */
+  shown: boolean
+  /** The clock's time it was last placed at, and the size of a pixel there. */
+  placedSeconds: number
+  metersPerPixel: number
+}
+
+/** An object may lie this share of a pixel from where it should: smaller moves wait. */
+const UNSEEN_MOVE_PIXELS = 0.2
+/** The longest an object that moves too little to see waits before it is placed again (it may be turning), in seconds of the clock. */
+const LONGEST_WAIT_SECONDS = 1
+/** Below this size of a pixel the ground is read under every moving object each frame; above it, a hill is a pixel or two. */
+const NEAR_METERS_PER_PIXEL = 5
+/** Frames between two reads of the ground under objects seen from afar. */
+const FAR_GROUND_FRAMES = 16
+
+const createState = (): TrackState => ({ longitudeDegrees: 0, latitudeDegrees: 0, heightMeters: 0, headingDegrees: 0, pitchDegrees: 0, rollDegrees: 0, speedMetersPerSecond: 0 })
+const trailState = createState()
+const instance: GeographicInstance = { longitudeDegrees: 0, latitudeDegrees: 0, heightMeters: 0, headingDegrees: 0, pitchDegrees: 0, rollDegrees: 0, scaleX: 1, scaleY: 1, scaleZ: 1 }
+const cameraPosition = new Vector3()
+const scenePoint = new Vector3()
+const color = new Color()
+const scenePosition: [number, number, number] = [0, 0, 0]
+
+const modelSizeMeters = (model: Object3D): number => 2 * new Box3().setFromObject(model).getBoundingSphere(new Sphere()).radius
+
+/**
+ * Moving objects (ships, aircraft, vehicles, players) from the positions the app gives with their times: drawn by the
+ * thousand in a few draw calls, smooth between updates, each with a trail if asked, at the time of a `TrackClock`: played
+ * back, or live a little behind the real time. A plugin: install it with `earth.addPlugin`.
+ *
+ * @example
+ * ```ts
+ * import type { Earth } from '@earthkit/globe'
+ * import { TrackClock, Tracks } from '@earthkit/tracks'
+ * import { ConeGeometry, Mesh, MeshStandardMaterial } from 'three'
+ *
+ * declare const earth: Earth
+ * declare const socket: WebSocket
+ *
+ * const ships = new Tracks({
+ *   // A cone points along y, as the model must.
+ *   model: new Mesh(new ConeGeometry(15, 120), new MeshStandardMaterial()),
+ *   clock: new TrackClock({ liveDelaySeconds: 12 }),
+ *   minimumSizePixels: 14,
+ *   historySeconds: 3600,
+ *   trail: { seconds: 900 },
+ * })
+ *
+ * earth.addPlugin(ships)
+ * socket.addEventListener('message', ({ data }) => {
+ *   const { id, time, longitude, latitude } = JSON.parse(data)
+ *   ships.addSample(id, { timeSeconds: time, position: [longitude, latitude] })
+ * })
+ * ```
+ */
+export class Tracks implements EarthPlugin {
+  readonly name: string
+  readonly apiVersion = PLUGIN_API_VERSION
+  readonly clock: TrackClock
+  readonly settings: Required<TracksSettings>
+  protected readonly instances: GeographicInstances
+  protected readonly modelSize: number
+  protected readonly trackOptions: { interpolation?: TrackInterpolation; extrapolateSeconds?: number; historySeconds?: number }
+  protected trails: TrackTrails | null = null
+  protected readonly byId = new Map<string, TrackedObject>()
+  /** The objects by their instance: the last takes the place of a removed one. */
+  protected readonly objects: TrackedObject[] = []
+  protected context: PluginContext | null = null
+  protected readonly lastCamera = new Matrix4()
+  protected frame = 0
+  protected placeAll = true
+
+  constructor(options: TracksOptions) {
+    const { name = 'tracks', model, clock = new TrackClock(), interpolation, extrapolateSeconds, historySeconds, trail = null, ...settings } = options
+
+    this.name = name
+    this.clock = clock
+    this.trackOptions = { interpolation, extrapolateSeconds, historySeconds }
+    this.settings = { minimumSizePixels: 0, scale: 1, heightReference: 'ellipsoid', showOutsideSamples: true }
+    this.setSettings(settings)
+    this.instances = new GeographicInstances({ model, colors: true })
+    this.modelSize = modelSizeMeters(model)
+    this.setTrail(trail)
+  }
+
+  /** Objects held. */
+  get size(): number {
+    return this.objects.length
+  }
+
+  /** The ids of the objects. */
+  get ids(): IterableIterator<string> {
+    return this.byId.keys()
+  }
+
+  install(context: PluginContext): void {
+    this.context = context
+    this.placeAll = true
+    context.addObject(this.instances.object)
+    if (this.trails !== null) context.addObject(this.trails.lines.mesh)
+
+    const stopListening = this.clock.subscribe(() => context.earth.requestFrame())
+
+    context.onUpdate(frame => this.update(frame))
+    context.onDispose(() => {
+      stopListening()
+      this.instances.dispose()
+      this.trails?.dispose()
+      this.context = null
+    })
+  }
+
+  /** Changes some settings; the others stay. */
+  setSettings(settings: TracksSettings): void {
+    const defined = Object.entries(settings).filter(([, value]) => value !== undefined)
+
+    Object.assign(this.settings, Object.fromEntries(defined))
+    this.changed()
+  }
+
+  /** Changes the trails: null takes them away. */
+  setTrail(trail: TrackTrailOptions | null): void {
+    const trails = trail === null ? null : new TrackTrails(trail)
+
+    this.trails?.dispose()
+    this.trails = trails
+    for (const object of this.objects) object.trail = trails?.add(object.color) ?? null
+
+    if (trails !== null) this.context?.addObject(trails.lines.mesh)
+
+    this.changed()
+  }
+
+  /** Adds an object, or replaces the one with this id. */
+  add(id: string, { samples = [], color: objectColor = 'white' }: TrackedObjectOptions = {}): Track {
+    this.remove(id)
+    const track = new Track(this.trackOptions)
+
+    for (const sample of samples) track.add(sample)
+
+    const object: TrackedObject = {
+      id,
+      track,
+      color: objectColor,
+      trail: this.trails?.add(objectColor) ?? null,
+      state: createState(),
+      groundMeters: 0,
+      shown: false,
+      placedSeconds: Number.NaN,
+      metersPerPixel: 0,
+    }
+
+    this.byId.set(id, object)
+    this.objects.push(object)
+    this.instances.setColorAt(this.objects.length - 1, color.set(objectColor))
+    this.changed()
+
+    return track
+  }
+
+  /** Adds a position to an object, making the object when it is new. */
+  addSample(id: string, sample: TrackSample): void {
+    const object = this.byId.get(id)
+
+    if (object === undefined) {
+      this.add(id, { samples: [sample] })
+
+      return
+    }
+
+    const late = sample.timeSeconds < object.track.endSeconds
+
+    object.track.add(sample)
+    object.placedSeconds = Number.NaN
+    // A sample put between others changes the way already gone.
+    if (late && object.trail !== null) object.trail.headSeconds = Number.NaN
+
+    this.context?.earth.requestFrame()
+  }
+
+  /** Changes an object's colour, and its trail's. False when there is no such object. */
+  setColor(id: string, objectColor: ColorRepresentation): boolean {
+    const object = this.byId.get(id)
+
+    if (object === undefined) return false
+
+    object.color = objectColor
+    this.instances.setColorAt(this.objects.indexOf(object), color.set(objectColor))
+    if (object.trail !== null) this.trails?.setColor(object.trail, objectColor)
+
+    this.context?.earth.requestFrame()
+
+    return true
+  }
+
+  /** Removes an object. False when there was none. */
+  remove(id: string): boolean {
+    const object = this.byId.get(id)
+
+    if (object === undefined) return false
+
+    if (object.trail !== null) this.trails?.remove(object.trail)
+
+    this.byId.delete(id)
+    const last = this.objects.pop()!
+
+    if (last !== object) {
+      const index = this.objects.indexOf(object)
+
+      this.objects[index] = last
+      last.placedSeconds = Number.NaN
+      this.instances.setColorAt(index, color.set(last.color))
+    }
+
+    this.context?.earth.requestFrame()
+
+    return true
+  }
+
+  clear(): void {
+    this.byId.clear()
+    this.objects.length = 0
+    this.trails?.lines.clear()
+    this.context?.earth.requestFrame()
+  }
+
+  /** An object's track: its samples, and where it is at any time (`track.read`). */
+  getTrack(id: string): Track | null {
+    return this.byId.get(id)?.track ?? null
+  }
+
+  /**
+   * Where an object is at the clock's time, with its heading and speed; null without one, or before it has a sample. Its
+   * height is above the setting's `heightReference`.
+   */
+  getState(id: string): TrackState | null {
+    const state = createState()
+
+    return this.byId.get(id)?.track.read(this.clock.timeSeconds, state) === true ? state : null
+  }
+
+  /**
+   * An object as a camera target: `earth.camera.follow(tracks.target('F-GKXA'))` keeps it at the centre as it moves. The
+   * camera holds while the object is gone.
+   */
+  target(id: string): CameraTarget {
+    const state = createState()
+    const position: GroundedTuple = [0, 0, 0]
+
+    return () => {
+      const object = this.byId.get(id)
+
+      if (object?.track.read(this.clock.timeSeconds, state) !== true) return null
+
+      position[0] = state.longitudeDegrees
+      position[1] = state.latitudeDegrees
+      position[2] = state.heightMeters + this.groundOffset(object)
+
+      return position
+    }
+  }
+
+  /** The object drawn nearest a screen point (CSS pixels from the canvas's corner), within `radiusPixels` of its middle; null for none. */
+  pick(screen: ScreenPosition, radiusPixels = 16): string | null {
+    const camera = this.context?.earth.camera
+
+    if (camera === undefined) return null
+
+    let nearest: string | null = null
+    let nearestPixels = Infinity
+    const projected = { xPixels: 0, yPixels: 0, visible: false }
+
+    for (const object of this.objects) {
+      if (!object.shown) continue
+
+      this.readScenePosition(object)
+      camera.project(scenePosition, projected)
+      const distance = Math.hypot(projected.xPixels - screen.xPixels, projected.yPixels - screen.yPixels)
+      // A close object is picked on its whole body.
+      const reach = Math.max(radiusPixels, (this.modelSize * this.settings.scale) / 2 / Math.max(object.metersPerPixel, 1e-6))
+
+      if (!projected.visible || distance > reach || distance >= nearestPixels) continue
+
+      nearest = object.id
+      nearestPixels = distance
+    }
+
+    return nearest
+  }
+
+  protected changed(): void {
+    this.placeAll = true
+    this.context?.earth.requestFrame()
+  }
+
+  /** @hot */
+  protected update(frame: PluginFrame): boolean {
+    const { earth, camera } = frame
+    const running = this.clock.tick(performance.now())
+    const nowSeconds = this.clock.timeSeconds
+    const cameraMoved = !this.lastCamera.equals(camera.matrixWorld)
+    const placeAll = this.instances.begin(camera, earth.view) || this.placeAll
+    const again = this.trails?.begin(nowSeconds) ?? false
+
+    this.placeAll = false
+    this.frame++
+    this.lastCamera.copy(camera.matrixWorld)
+    cameraPosition.setFromMatrixPosition(camera.matrixWorld)
+    const pixelAngle = this.pixelAngle(frame)
+    // The size on screen depends on the distance, so it must follow the camera.
+    const placeMoved = placeAll || (cameraMoved && this.settings.minimumSizePixels > 0)
+
+    for (let index = 0; index < this.objects.length; index++) {
+      const object = this.objects[index]!
+
+      if (placeMoved || this.hasMoved(object, nowSeconds)) this.place(frame, index, pixelAngle)
+
+      if (object.trail !== null && object.track.sampleCount > 0) this.trails!.extend(object.trail, object.track, trailState, this.groundOffset(object), nowSeconds, again)
+    }
+
+    this.instances.commit(this.objects.length)
+    this.trails?.update(frame)
+
+    return running && this.objects.length > 0
+  }
+
+  /** What a pixel covers a metre away, in metres. @hot */
+  protected pixelAngle({ camera, earth }: PluginFrame): number {
+    // Times the projection's vertical scale, a perspective camera's field of view.
+    const verticalScale = (camera as PerspectiveCamera).projectionMatrix.elements[5]!
+
+    return 2 / (verticalScale * Math.max(earth.camera.viewportHeightPixels, 1))
+  }
+
+  /** Whether an object went far enough since it was placed for it to show. @hot */
+  protected hasMoved(object: TrackedObject, nowSeconds: number): boolean {
+    const elapsed = Math.abs(nowSeconds - object.placedSeconds)
+
+    if (elapsed === 0) return this.settings.heightReference === 'ground' && object.metersPerPixel < NEAR_METERS_PER_PIXEL
+
+    return !(elapsed < LONGEST_WAIT_SECONDS && elapsed * object.state.speedMetersPerSecond < UNSEEN_MOVE_PIXELS * object.metersPerPixel)
+  }
+
+  /** @hot */
+  protected place(frame: PluginFrame, index: number, pixelAngle: number): void {
+    const object = this.objects[index]!
+    const { state, track } = object
+    const { settings, clock } = this
+    const { timeSeconds } = clock
+    const hasSamples = track.read(timeSeconds, state)
+    const within = timeSeconds >= track.startSeconds && timeSeconds <= track.endSeconds + track.extrapolateSeconds
+
+    object.shown = hasSamples && (within || settings.showOutsideSamples)
+    object.placedSeconds = timeSeconds
+    if (object.shown && settings.heightReference === 'ground') this.readGround(frame, object, index)
+
+    this.readScenePosition(object)
+    frame.earth.camera.toScenePosition(scenePosition, scenePoint)
+    object.metersPerPixel = scenePoint.distanceTo(cameraPosition) * pixelAngle
+    const smallest = this.modelSize > 0 ? (settings.minimumSizePixels * object.metersPerPixel) / this.modelSize : 0
+    const scale = object.shown ? Math.max(settings.scale, smallest) : 0
+
+    instance.longitudeDegrees = scenePosition[0]
+    instance.latitudeDegrees = scenePosition[1]
+    instance.heightMeters = scenePosition[2]
+    instance.headingDegrees = state.headingDegrees
+    instance.pitchDegrees = state.pitchDegrees
+    instance.rollDegrees = state.rollDegrees
+    instance.scaleX = scale
+    instance.scaleY = scale
+    instance.scaleZ = scale
+    this.instances.setAt(index, instance)
+  }
+
+  /** Where an object was last placed, into `scenePosition`. @hot */
+  protected readScenePosition(object: TrackedObject): void {
+    scenePosition[0] = object.state.longitudeDegrees
+    scenePosition[1] = object.state.latitudeDegrees
+    scenePosition[2] = object.state.heightMeters + this.groundOffset(object)
+  }
+
+  /** @hot */
+  protected groundOffset(object: TrackedObject): number {
+    return this.settings.heightReference === 'ground' ? object.groundMeters : 0
+  }
+
+  /** The terrain under an object; the last known where none is loaded. @hot */
+  protected readGround({ earth }: PluginFrame, object: TrackedObject, index: number): void {
+    const far = object.metersPerPixel > NEAR_METERS_PER_PIXEL
+
+    if (far && (index + this.frame) % FAR_GROUND_FRAMES !== 0) return
+
+    const { longitudeDegrees, latitudeDegrees } = object.state
+    const degrees = Math.PI / 180
+
+    object.groundMeters = earth.terrain?.sampleElevation(longitudeDegrees * degrees, latitudeDegrees * degrees) ?? object.groundMeters
+  }
+}
