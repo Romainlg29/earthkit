@@ -31,6 +31,16 @@ describe('overcast (sunOcclusion)', () => {
     atmosphere.sunOcclusion = 0.6
     expect(atmosphere.context.sunOcclusion.value).toBe(0.6)
   })
+
+  it('shows the deck in the background unless the clouds are drawn', () => {
+    const atmosphere = new Atmosphere({ cache: false })
+
+    expect(atmosphere.cloudsDrawn).toBe(false)
+    atmosphere.cloudsDrawn = true
+    expect(atmosphere.context.cloudsDrawn.value).toBe(1)
+    atmosphere.cloudsDrawn = false
+    expect(atmosphere.context.cloudsDrawn.value).toBe(0)
+  })
   it('dims the CPU skylight towards the deck’s share of the sun and sky, as the shaders do, and leaves the sun alone', () => {
     const atmosphere = new Atmosphere({ cache: false })
 

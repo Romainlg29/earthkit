@@ -230,7 +230,8 @@ haze under an overcast, for twelve more shadow map reads per pixel (see the glob
 
 While installed, the clouds set the atmosphere's `sunOcclusion` from their cover over the camera (the coverage map's
 there once loaded, else `coverage`, less what thin clouds let through: `cloudSunOcclusion`) and `overcastTopMeters` to
-their top. Under them the sky, the haze and the skylight on the ground turn an overcast's flat grey; above their top
+their top, and `cloudsDrawn` to true. Under them the haze and the skylight on the ground turn an overcast's flat grey,
+while the sky between the clouds stays clear (the clouds cover their own share); above their top
 the sky is clear; from space it fades out. Uninstalling puts both back as they were. Do not set them yourself while
 the clouds are installed: they are set again every frame. To set them yourself (or from `@earthkit/weather`), pass
 `overcast={false}`, which puts back the values from before.

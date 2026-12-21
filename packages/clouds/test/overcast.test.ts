@@ -7,6 +7,7 @@ import { CIRRUS_OPTICAL_DEPTH_SHARE, CloudCoverageMap, cloudSunOcclusion, Clouds
 interface FakeAtmosphere {
   sunOcclusion: number
   overcastTopMeters: number
+  cloudsDrawn?: boolean
   sunDirectionECEF: Vector3
 }
 
@@ -69,12 +70,14 @@ describe('Clouds overcast', () => {
   })
 
   it('sets the atmosphere from the clouds while installed, and puts it back on uninstall', () => {
-    const atmosphere: FakeAtmosphere = { sunOcclusion: 0.4, overcastTopMeters: 6000, sunDirectionECEF: new Vector3(1, 0, 0) }
+    const atmosphere: FakeAtmosphere = { sunOcclusion: 0.4, overcastTopMeters: 6000, cloudsDrawn: false, sunDirectionECEF: new Vector3(1, 0, 0) }
     const clouds = new Clouds({ coverage: 0.7, altitudeMeters: 1500, thicknessMeters: 2500 })
     const { update, dispose } = install(clouds, atmosphere)
 
     update()
     expect(atmosphere.sunOcclusion).toBeCloseTo(0.7, 3)
+    // The clouds are drawn, so the sky keeps its gaps clear.
+    expect(atmosphere.cloudsDrawn).toBe(true)
     expect(atmosphere.overcastTopMeters).toBe(4000)
     clouds.setSettings({ coverage: 0.2 })
     update()
@@ -83,12 +86,14 @@ describe('Clouds overcast', () => {
     update()
     expect(atmosphere.sunOcclusion).toBe(0.4)
     expect(atmosphere.overcastTopMeters).toBe(6000)
+    expect(atmosphere.cloudsDrawn).toBe(false)
     clouds.setSettings({ ...clouds.settings, overcast: true })
     update()
     expect(atmosphere.sunOcclusion).toBeCloseTo(0.2, 3)
     dispose()
     expect(atmosphere.sunOcclusion).toBe(0.4)
     expect(atmosphere.overcastTopMeters).toBe(6000)
+    expect(atmosphere.cloudsDrawn).toBe(false)
   })
 })
 

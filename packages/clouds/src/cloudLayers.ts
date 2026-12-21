@@ -86,7 +86,7 @@ const skyLayerOrderByEarth = new WeakMap<Earth, string[]>()
  * @internal
  */
 interface OvercastEntry {
-  before: { sunOcclusion: number; overcastTopMeters: number }
+  before: { sunOcclusion: number; overcastTopMeters: number; cloudsDrawn: boolean }
   layers: Map<Clouds, { sunOcclusion: number; topMeters: number }>
   /** The camera's height when a layer last joined, metres above the ellipsoid. */
   cameraHeightMeters: number
@@ -105,8 +105,14 @@ export const joinOvercast = (atmosphere: Atmosphere, layer: Clouds, request: Clo
   let entry = overcastByAtmosphere.get(atmosphere)
 
   if (entry === undefined) {
-    entry = { before: { sunOcclusion: atmosphere.sunOcclusion, overcastTopMeters: atmosphere.overcastTopMeters }, layers: new Map(), cameraHeightMeters }
+    entry = {
+      before: { sunOcclusion: atmosphere.sunOcclusion, overcastTopMeters: atmosphere.overcastTopMeters, cloudsDrawn: atmosphere.cloudsDrawn },
+      layers: new Map(),
+      cameraHeightMeters,
+    }
     overcastByAtmosphere.set(atmosphere, entry)
+    // The layers draw their clouds: the sky between them stays clear.
+    atmosphere.cloudsDrawn = true
   }
 
   entry.cameraHeightMeters = cameraHeightMeters
@@ -140,6 +146,7 @@ export const leaveOvercast = (atmosphere: Atmosphere, layer: Clouds): void => {
 
   atmosphere.sunOcclusion = entry.before.sunOcclusion
   atmosphere.overcastTopMeters = entry.before.overcastTopMeters
+  atmosphere.cloudsDrawn = entry.before.cloudsDrawn
   overcastByAtmosphere.delete(atmosphere)
 }
 

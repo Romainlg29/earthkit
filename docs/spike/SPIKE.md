@@ -2312,6 +2312,15 @@ purpose: the cloud above (and, for the ground's light, below) dims them three ti
 to the far layer at 35 to 50 km shows the same seam as before (cell shapes, not brightness). Measured on the fixtures at 10:00 local: from below 138 to 224 (bases grey-blue, sunlit
 lumps white), from above the 98th percentile 233 against 236 before (the tops as white).
 
+### Clouds: the clear sky between them
+
+The atmosphere's overcast (`sunOcclusion`) also turned the background sky towards the deck's flat grey by the cover over
+the camera, and dimmed the sun, the Moon and the stars, even where the clouds drew gaps: at 42 % cumulus the sky 50°
+up read (139, 140, 154) against (103, 127, 161) with no cloud layer, where AllWeatherJS's is a deep blue. That mix stands
+in for clouds nobody draws. `Atmosphere.cloudsDrawn`, which `@earthkit/clouds` sets while it joins the overcast, turns it
+off for the background only: the drawn clouds cover their share, the gaps show the clear sky (the same pixel now reads
+(103, 127, 161)), and the skylight on surfaces, the haze and the reflections still take the overcast's light.
+
 ### Clouds: the far layer's domes
 
 The far layer is a height field, and its clouds stood as tall as their density, which barely varies inside a cloud: flat

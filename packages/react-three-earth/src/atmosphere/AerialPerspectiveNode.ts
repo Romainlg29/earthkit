@@ -287,15 +287,15 @@ export class AerialPerspectiveNode extends Node {
     const { atmospherePosition: cameraPosition, directionRotation } = cameraNodes
     const sky = model.getSkyRadiance(textures, { cameraPosition, viewDirection: viewDirectionModel, sunDirection: sunDirectionModel }, true)
     // Under an overcast (`sunOcclusion`, as seen from the camera: clear above the deck), the deck's diffuse light
-    // instead of the sky's, and no sun, Moon or stars.
-    const seenOcclusion = this.context.getSeenOcclusion(cameraNodes).toConst()
+    // instead of the sky's, and no sun, Moon or stars; drawn clouds cover their share themselves and leave the gaps clear.
+    const seenOcclusion = this.context.getSeenOcclusion(cameraNodes).mul(float(1).sub(this.context.cloudsDrawn)).toConst()
     const openSky = float(1).sub(seenOcclusion).toConst()
     const sun = sky.transmittance.mul(model.solarRadiance).mul(this.context.sunLuminanceFactor).mul(sunDisk).mul(openSky)
     const clearSky = sky.radiance
       .mul(litShare)
       .add(this.context.getMoonlitSkyRadiance(cameraPosition, viewDirectionModel, directionRotation, true))
       .mul(skyLuminanceFactor)
-    // The covered share shows the deck's underside (clouds drawn over it cover it anyway).
+    // The covered share shows the deck's underside.
     const skyRadiance = mix(clearSky, this.context.getOvercastRadiance(cameraNodes.positionKilometers), seenOcclusion).toConst()
     // The Moon and the stars, seen through the air.
     const sunIrradiance = model.solarIrradianceWattsPerSquareMeterNanometer.mul(this.context.sunLuminanceFactor).toConst()
