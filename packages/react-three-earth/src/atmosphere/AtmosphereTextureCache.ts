@@ -96,7 +96,7 @@ const transactionDone = (transaction: IDBTransaction): Promise<void> => {
 
 /**
  * Keeps generated lookup textures in IndexedDB, so that a later visit with the same parameters skips
- * generation (8 MB with half-float scattering, 16 MB with 32-bit). Holds the `maximumEntries` most recent
+ * generation (8 MB at the default sizes). Holds the `maximumEntries` most recent
  * sets. Every method fails soft: without IndexedDB (private browsing, workers without it, quota), reads
  * miss and writes are dropped.
  *

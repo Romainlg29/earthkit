@@ -213,10 +213,10 @@ export function Shadows() {
 The clouds also register a sky layer (`context.registerSkyLayer`), so materials that reflect the sky can show them:
 `earth.skyLayers.radiance({ positionKilometers, direction })` gives the clouds along a ray as a vec4 node (their light
 premultiplied by their coverage, and the share of the sky behind them they let through), or null without clouds, to
-compose as `sky * a + rgb`. The earth draws it each frame into the atmosphere's sky layer map (every direction, from
+compose as `sky * a + rgb`. The earth draws it into the atmosphere's sky layer map (every direction, from
 the ground under the camera), which the atmosphere's light reads for every glossy material it lights (roughness under
 0.6: `@earthkit/water`'s sea), so the clouds mirror in the sea with no code, and installing them recompiles no material.
-That map costs 256 × 256 cloud lookups each frame while the clouds are installed; a reflection reads them where its ray
+That map costs 256 × 256 cloud lookups when it is drawn, a few times a second as the wind moves the clouds; a reflection reads them where its ray
 meets the layer's height, so the clouds mirror where they stand. `clouds.reflectionRadiance(inputs)` is the same lookup. It is the flat layer's shading at
 one point (a few noise reads, cheap per pixel) with the drawn clouds' coverage, wind and light, hazed by the air between
 the point and the clouds. Call it from a material drawn with the scene's camera. Rays into the ground see none.

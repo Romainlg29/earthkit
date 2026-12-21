@@ -1,5 +1,6 @@
 import { vec4 } from 'three/tsl'
 import type { Node } from 'three/webgpu'
+import { readRevision } from '../atmosphere/DrawnValues.js'
 import { addListener, notifyListeners } from './listeners.js'
 
 /** Where a sky layer is read: from a point, along a direction (a sea's reflected ray, a probe's texel). */
@@ -15,9 +16,9 @@ export interface SkyLayerInputs {
  * show the sky indirectly (a sea's reflection) compose it over the atmosphere's sky radiance, as
  * `sky * radiance.a + radiance.rgb`; the drawn sky already shows it through the plugin's own render pass.
  *
- * The earth draws the layers into the atmosphere's sky layer map (`SkyLayerMap`) each frame, which the materials read:
- * `radiance` runs once, when that map's pass is built. Animate through your own `uniform`, updated in
- * `context.onUpdate`. Registering or removing a sky layer rebuilds only that pass, in the background: no other shader.
+ * The earth draws the layers into the atmosphere's sky layer map (`SkyLayerMap`), which the materials read: `radiance`
+ * runs once, when that map's pass is built. Animate through your own `uniform`, updated in `context.onUpdate`, and count
+ * its changes in `revision`. Registering or removing a layer rebuilds only that pass, in the background: no other shader.
  */
 export interface SkyLayerDefinition {
   /** Unique on an earth, npm-style: `'@earthkit/clouds'`. */
@@ -33,6 +34,12 @@ export interface SkyLayerDefinition {
    * the layer counts as infinitely far (a sky beyond the clouds).
    */
   altitudeMeters?: number | (() => number)
+  /**
+   * A number that changes whenever `radiance` would give another sky (a counter you raise when a uniform moves; 0 for one
+   * that never changes): the map then rests while it, the sun, the air and the camera's ground stay. A function is read
+   * every frame. Default: none, and the map is drawn every frame.
+   */
+  revision?: number | (() => number)
 }
 
 /** Checks a definition, throwing an error that states the fix. */
@@ -156,6 +163,20 @@ export class SkyLayerRegistry {
     }
 
     return lowest === null ? null : lowest / 1000
+  }
+
+  /**
+   * One number that changes when any layer's `revision` does; NaN when one has none (it is then redrawn every frame).
+   *
+   * @hot
+   */
+  revision(): number {
+    let combined = 0
+
+    // Weighted by the order: two that change by opposite amounts do not cancel out.
+    for (const { revision } of this.definitions.values()) combined = combined * 31 + readRevision(revision)
+
+    return combined
   }
 
   /** Calls `listener` after each change. Returns a function that removes it. */

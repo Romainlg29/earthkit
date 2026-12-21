@@ -1,10 +1,11 @@
-import { float, vec4 } from 'three/tsl'
+import { float, rtt, screenUV, sin, vec4 } from 'three/tsl'
 import type { Node } from 'three/webgpu'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { Earth } from '../src/core/Earth.js'
 import { EarthRenderPipeline } from '../src/core/EarthRenderPipeline.js'
 import { PLUGIN_API_VERSION } from '../src/plugins/plugin.js'
+import { generateFragmentShader } from './helpers/generateFragmentShader.js'
 import { createCamera, fakeAtmosphere, fakeRenderPipeline, fakeScenePass, passOutput, recordingPass } from './helpers/renderPassesHelpers.js'
 
 afterEach(() => vi.restoreAllMocks())
@@ -53,6 +54,56 @@ describe('EarthRenderPipeline, plain output and stage order', () => {
       'radiance:radiance-late',
       'display:vignette',
     ])
+  })
+})
+
+describe('EarthRenderPipeline, the colour behind a pass', () => {
+  /** How many times the final shader evaluates the colour the passes start from, told by a constant in it. */
+  const evaluations = (...definitions: Parameters<Earth['renderPasses']['register']>[0][]): number => {
+    const earth = new Earth()
+
+    for (const definition of definitions) earth.renderPasses.register(definition)
+
+    const color = vec4(sin(screenUV.x.mul(0.1234)))
+    const { outputNode } = new EarthRenderPipeline(earth).buildOutput({ color: color as never, depth: float(0) as never, camera: createCamera() })
+
+    return generateFragmentShader(outputNode).split('0.1234').length - 1
+  }
+
+  it('is written once whatever the number of passes that draw over it, so the shader does not double with every pass', () => {
+    const passes = ['tint', 'grade', 'vignette', 'grain'].map((name, order) => ({
+      name,
+      order,
+      stage: 'radiance' as const,
+      build: ({ color }: { color: Node }) => (color as Node<'vec4'>).mul(0.5) as unknown as Node,
+    }))
+
+    expect(evaluations(...passes)).toBe(1)
+  })
+
+  it('is written only in the branch of a removed pass when the pass reads its own texture of it, so it is not drawn twice a pixel', () => {
+    const owningCopy: Parameters<Earth['renderPasses']['register']>[0] = {
+      name: 'blur',
+      stage: 'radiance',
+      build: ({ color, disposeOnRebuild }) => {
+        const copy = rtt(color)
+
+        disposeOnRebuild(copy as never)
+
+        return copy.mul(0.5) as unknown as Node
+      },
+    }
+    const earth = new Earth()
+
+    earth.renderPasses.register(owningCopy)
+    const { outputNode } = new EarthRenderPipeline(earth).buildOutput({
+      color: vec4(sin(screenUV.x.mul(0.1234))) as never,
+      depth: float(0) as never,
+      camera: createCamera(),
+    })
+
+    expect(generateFragmentShader(outputNode)).toMatch(/\} else \{[^}]*0\.1234/)
+    expect(evaluations(owningCopy)).toBe(1)
   })
 })
 

@@ -17,6 +17,8 @@ export const smokeShadow: EarthPlugin = {
     context.registerSunShadow({
       name: 'smoke-shadow',
       transmittance: ({ positionKilometers }) => smoothstep(20, 40, positionKilometers.distance(centreKilometers)).max(float(0.3)) as unknown as Node<'float'>,
+      // The plume stays put: the map is drawn once, not every frame.
+      revision: 0,
     })
   },
 }
@@ -24,4 +26,5 @@ export const smokeShadow: EarthPlugin = {
 
 `transmittance` gets a point's ECEF position in kilometres (under every caster: the map evaluates one ray towards the
 sun per texel), the light's direction and the map's texel size (`pixelSizeKilometers`, to skip finer detail). Animate it
-through uniforms. Registering or removing a shadow recompiles only the map's own pass, in the background (the last shadows stay shown meanwhile). With `topAltitudeMeters` (the casters' top, a number or a function) points above are sunlit. The sky's diffuse light is not dimmed. Read the map in your own material with `atmosphere.context.sunShadowMap.transmittance(positionKilometers, altitudeKilometers)`.
+through uniforms, and raise a counter that `revision: () => counter` returns when they moved enough to see: the map is then drawn
+only when the shadow, the sun or the camera's surroundings changed (without `revision`, every frame). Registering or removing a shadow recompiles only the map's own pass, in the background (the last shadows stay shown meanwhile). With `topAltitudeMeters` (the casters' top, a number or a function) points above are sunlit. The sky's diffuse light is not dimmed. Read the map in your own material with `atmosphere.context.sunShadowMap.transmittance(positionKilometers, altitudeKilometers)`.

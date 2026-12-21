@@ -3,7 +3,8 @@ import { MathUtils, Raycaster, Vector3, type Camera, type Intersection } from 't
 
 import { holdContainerPosition, releaseContainerPosition } from './containerPosition.js'
 import type { Earth } from './Earth.js'
-import { headingAndPitch, isOccludedByEllipsoid, type LocalFrame, type ScreenPosition } from './projection.js'
+import { isOccludedByEllipsoid } from './horizon.js'
+import { headingAndPitch, type LocalFrame, type ScreenPosition } from './projection.js'
 
 /**
  * Whether an anchored element shows. `'visible'`; `'occluded'` behind terrain (drawn at `occludedOpacity`); `'hidden'`

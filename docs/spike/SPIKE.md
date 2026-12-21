@@ -1478,8 +1478,12 @@ caster). Any point of the ray below the casters is shadowed alike, so terrain, s
 above every caster's `topAltitudeMeters` are in the sun. Two cascades side by side: a near one, three times the camera's
 altitude across (8 km at least, in powers of two), and a far one sixteen times wider or to the camera's horizon (the
 whole globe from orbit). Beyond, no shadow. A shadow registered or removed changes no shader but the map's own pass,
-compiled in the background while the map keeps its last content. It is redrawn every frame while shadows are registered,
-so they move with the wind and the sun.
+compiled in the background while the map keeps its last content.
+
+It is drawn again when what it holds changed (`DrawnValues`): a shadow's `revision` (the clouds': 2 m of drift, a
+setting, the fade to the flat map), the sun by 1e-4 rad (held until then, so the snapped centres stand still), a texel of
+camera movement in either cascade, or their extents; 30 frames after the last draw at the latest. A shadow without a
+`revision` is drawn every frame. With a 10 m/s wind that is about 5 draws a second instead of 60.
 
 ### Sky layer map
 
@@ -1488,7 +1492,9 @@ without a seam. Each texel holds the layers' premultiplied light (rgb) and trans
 that point. A reflection elsewhere reads it where its mirror ray meets the lowest layer's height
 (`SkyLayerDefinition.altitudeMeters`), seen from the ground point, so the clouds mirror where they stand; without a
 height, along its own direction. Rays that look below the point's horizon read the horizon. A layer registered or
-removed changes no shader but the map's own pass, compiled in the background while the map keeps its last content.
+removed changes no shader but the map's own pass, compiled in the background while the map keeps its last content. It is
+drawn again like the sun shadow map: a layer's `revision`, the sun, the ground point by 0.5 % of the layer's height, or
+the light and the air (`AtmosphereContext.followLight`).
 
 ## Atmosphere and @aeronautic effects
 
@@ -1665,7 +1671,7 @@ Lookup-texture generation was the slowest part of startup and caused long frames
 - **IndexedDB cache.** Generated textures are stored keyed by every parameter, the storage type and
   `ATMOSPHERE_PRECOMPUTE_VERSION` (a unit test fails when the generating code changes, as a reminder to bump
   it). Later page loads copy them back instead of generating. On by default (`<Atmosphere cache={false} />`
-  opts out); two sets are kept, 8 MB each with half-float scattering (16 MB with 32-bit). A read-back that
+  opts out); two sets are kept, 8 MB each. A read-back that
   cannot be right (a WebGL 2 driver that cannot read half floats leaves zeros) is never stored. The
   playground caches in dev too (`?nocache` turns it off).
 
@@ -1748,8 +1754,8 @@ and (optionally) React and R3F, and it makes no network request of its own.
   and the textures regenerate. Generation is spread over about 60 frames to avoid a hitch; until it finishes the
   scene renders without haze or sky, and `earth.inspect().atmosphere.ready` turns true when it does.
 - Transmittance and irradiance are always 32-bit (half floats flush grazing-ray transmittance to zero and give
-  NaNs near the horizon on phones). Scattering is 32-bit where the device can filter and blend it, half float
-  otherwise. Memory: 8 MB (half) or 16 MB (float) kept, plus 24 / 48 MB transient during generation.
+  NaNs near the horizon on phones). Scattering is half float everywhere: the sky it
+  draws is the 32-bit one within a display step. Memory: 8 MB kept, plus 24 MB transient during generation.
 - Positions are corrected per fragment so the model's altitude equals the height above WGS84 (view and sun
   directions are rotated to match, so the sky horizon meets the terrain within 0.01°): exact on the
   ground at every latitude, within 27 m above ground even from 20,000 km.
@@ -2243,6 +2249,16 @@ terrain is water, over the imagery and any terrain style:
 - On the flat map the sea takes a map colour, as the terrain is drawn unlit there.
 
 Changing the settings (`setSettings`) updates uniforms only: no shader rebuild, no tile reload.
+
+### Water and terrain at rest
+
+A sea or sky that animates asks for every frame, camera still or not. Two costs stop when they can change nothing:
+
+- `SettledSelectionPlugin` skips the terrain's tile selection three updates after the last change of the camera, the view or
+  the tiles. It keeps selecting while `tiles.isLoading`: only a full selection clears it, once the download queues (shared
+  with every other tileset) are idle. One selection in 30 updates still runs, for a field an app sets with no event.
+- The waves rest while `Terrain.waterInView` is false and no probe, boat or pressure needs them: their clock runs on, the
+  mesh is hidden but keeps its shallows, and the first update after steps at once.
 
 ### Water: the seafloor through the waves
 

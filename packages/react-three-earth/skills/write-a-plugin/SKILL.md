@@ -64,7 +64,7 @@ is undone when it is removed, so `earth.removePlugin(plugin)` leaves the earth a
 | A screen effect (bloom, vignette, grading) | `context.registerRenderPass({ name, stage, build })`; the pixel's ray and distance from the screen helpers (see `atmosphere-and-sun`) |
 | A layer you draw yourself, draped over the imagery | `context.registerDrapedLayer({ id, bounds, draw })` → `handle.invalidate(bounds)` |
 | Change the terrain's colour, gloss or normal over the imagery (a sea, snow) | `context.registerTerrainShading({ name, shade })` (see `customize-terrain-shading`) |
-| Shade the ground from the sun; show in reflections of the sky (clouds) | `context.registerSunShadow({ name, transmittance })` (see `atmosphere-and-sun`); `context.registerSkyLayer({ name, radiance })`, drawn each frame into `atmosphere.context.skyLayerMap`, read by materials with `skyLayerMap.radiance(positionKilometers, direction)` (vec4: `sky * a + rgb`; give the layer's `altitudeMeters` so reflections meet it where it stands). Registering either recompiles only its map's pass, in the background |
+| Shade the ground from the sun; show in reflections of the sky (clouds) | `context.registerSunShadow({ name, transmittance })` (see `atmosphere-and-sun`); `context.registerSkyLayer({ name, radiance })`, drawn into `atmosphere.context.skyLayerMap`, read by materials with `skyLayerMap.radiance(positionKilometers, direction)` (vec4: `sky * a + rgb`; give the layer's `altitudeMeters` so reflections meet it where it stands). Registering either recompiles only its map's pass, in the background. Give either a `revision` (a number that changes when it would look different), or its map is drawn every frame |
 | Dragging on the map without panning it (see `@earthkit/draw#draw-features`) | `context.addPointerInteraction({ pointerDown, pointerMove, pointerUp })` |
 | A 3D object at a place, also on the flat map | `earth.createAnchor([longitudeDegrees, latitudeDegrees, heightMeters])` + `context.addObject(anchor)` (disposed with the plugin) |
 | A raymarched or depth-writing surface | `createLocalCameraPositionNode()`, `depthFromViewZ(viewZ)` |
@@ -369,7 +369,8 @@ export function screenEffects(): EarthPlugin {
   the camera) or it was registered again; never per frame: animate through uniforms. A build that throws is skipped. The
   new output compiles in the background, the old one skipping a removed pass: free its targets through `disposeOnRebuild`.
 - `color` is a texture node only for the first pass of the `scene` stage, then a plain node: to sample neighbours (blur,
-  edges), wrap it in `convertToTexture(color)` or `rtt(color)` and hand that to `disposeOnRebuild`, as FXAA does.
+  edges), wrap it (itself, not a node derived from it) in `convertToTexture(color)` or `rtt(color)`, hand that to `disposeOnRebuild`,
+  as FXAA does, and read only the texture: else the sky and haze are computed twice per pixel.
 - Passes run in the one pipeline `<RenderPipeline>` hosts, inside `<Earth>`; without it R3F renders the scene directly and no pass runs.
   An app with its own `useRenderPipeline` leaves `<RenderPipeline>` out and attaches an `EarthRenderPipeline` there (atmosphere-and-sun).
 - Cost: pure node passes are fused into the stage's fullscreen shader (`timing: 'fused'` in `earth.inspect().renderPasses`),

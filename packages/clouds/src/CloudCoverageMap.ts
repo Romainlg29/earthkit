@@ -1,4 +1,4 @@
-import { DataTexture, LinearFilter, NoColorSpace, RepeatWrapping, ClampToEdgeWrapping, type Texture } from 'three'
+import { DataTexture, LinearFilter, NoColorSpace, RepeatWrapping, ClampToEdgeWrapping, type Texture, type Vector3 } from 'three'
 
 /** Which part of a pixel holds the cloud cover. */
 export type CloudCoverageChannel = 'luminance' | 'red' | 'green' | 'blue' | 'alpha'
@@ -466,4 +466,18 @@ const fetchImage = async (url: string, signal: AbortSignal): Promise<ImageBitmap
   return createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }).catch(() => {
     throw new Error(`CloudCoverageMap: ${url} is not an image the browser can decode (${blob.type || 'no type'}); point it at a PNG, JPEG or WebP.`)
   })
+}
+
+/**
+ * The cover over `position` (ECEF) as the shader reads the map: drifted by the wind since it loaded, at the geocentric
+ * latitude, shifted by the `coverage` setting; `coverage` itself until the map has loaded.
+ *
+ * @internal
+ */
+export const mappedCoverage = (map: CloudCoverageMap, position: Vector3, driftRadians: number, coverage: number): number => {
+  const longitudeDegrees = ((Math.atan2(position.y, position.x) - driftRadians) * 180) / Math.PI
+  const latitudeDegrees = (Math.asin(position.z / position.length()) * 180) / Math.PI
+  const mapped = map.coverageAt(latitudeDegrees, longitudeDegrees)
+
+  return mapped === null ? coverage : Math.min(Math.max(mapped + (coverage - 0.5) * 2, 0), 1)
 }

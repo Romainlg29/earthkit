@@ -4,7 +4,8 @@ import type { GeographicBounds } from '../camera.js'
 import { DEFAULT_FIT_MAXIMUM_ZOOM, fitBoundsOnMap, toViewPadding, type FitBoundsOptions, type ViewPadding } from '../cameraAnimation.js'
 import type { EarthCamera, MapViewChange } from '../EarthCamera.js'
 import type { GeographicTuple } from '../geographicTuple.js'
-import { isOccludedByEllipsoid, wrapLongitudeDegrees } from '../projection.js'
+import { isOccludedByEllipsoid } from '../horizon.js'
+import { wrapLongitudeDegrees } from '../projection.js'
 import type { CameraRays } from './CameraRays.js'
 
 /** Steps that refine a fit on screen. */

@@ -1,11 +1,12 @@
 import { Matrix3, Matrix4, Quaternion, Vector3, type Camera } from 'three'
-import { float, Fn, If, inverseSqrt, max, mix, select, smoothstep, uniform, vec3 } from 'three/tsl'
+import { float, Fn, If, inverseSqrt, max, mix, select, smoothstep, uniform, varying, vec3 } from 'three/tsl'
 import type { Node, NodeFrame, Renderer, UniformNode } from 'three/webgpu'
 
 import { AerialPerspectiveVolume } from './AerialPerspectiveVolume.js'
 import { AtmosphereModel, LENGTH_UNIT_METERS } from './AtmosphereModel.js'
 import type { AtmosphereParameters } from './AtmosphereParameters.js'
 import { AtmosphereTextures } from './AtmosphereTextures.js'
+import { DrawnValues } from './DrawnValues.js'
 import { HeightFog } from './HeightFog.js'
 import { MOONLIGHT_MINIMUM_SHARE, NightSky } from './NightSky.js'
 import { SkyLayerMap } from './SkyLayerMap.js'
@@ -90,6 +91,11 @@ export interface AtmosphereCameraNodes {
   atmospherePosition: Node<'vec3'>
   /** Rotation of world directions into the model's frame at the camera (`getEllipsoidToAtmosphereRotation`). */
   directionRotation: Node<'mat3'>
+  /**
+   * The cloud deck's light over the camera (`getOvercastRadiance`), looked up once per vertex: the same for every pixel.
+   * Leave it out of nodes for a point of your own.
+   */
+  overcastRadiance?: Node<'vec3'>
 }
 
 /** Sunlight and skylight illuminance at a point, as shader nodes (scaled luminance units). */
@@ -254,14 +260,48 @@ export class AtmosphereContext {
 
   /**
    * The sun shadows (`earth.sunShadows`) around the camera, which the light and the light shafts read: drawn by the earth
-   * every frame (`SunShadowMap.update`).
+   * when they change (`SunShadowMap.update`, called every frame).
    */
   readonly sunShadowMap: SunShadowMap
   /**
    * The sky layers (`earth.skyLayers`) seen from the ground under the camera, which the sky's reflections read: drawn by
-   * the earth every frame (`SkyLayerMap.update`).
+   * the earth when they change (`SkyLayerMap.update`, called every frame).
    */
   readonly skyLayerMap: SkyLayerMap
+  protected readonly lightDrawnFrom = new DrawnValues()
+  protected lightRevisionValue = 0
+
+  /**
+   * Goes up when the light or the air changes other than by the sun's direction (haze, moonlight, overcast, the lookup
+   * textures loading), for what is drawn from them and kept. Call it once per frame.
+   *
+   * @internal
+   * @hot
+   */
+  followLight(): number {
+    const { lightDrawnFrom: from, model, nightSky } = this
+    const moon = nightSky.moonDirection.value
+    const moonlight = nightSky.drawnMoonlightShare
+
+    from.begin()
+    from.follow(this.texturesReady.value)
+    from.follow(this.opacity.value, 1e-3)
+    from.follow(this.standInSky?.share.value ?? 0, 1e-2)
+    from.follow(this.sunOcclusion.value, 1e-3)
+    from.follow(this.overcastTopKilometers.value, 1e-2)
+    from.follow(model.hazeRevision)
+    // Not the uniform, which takes this share at the render: a frame late, and on demand there is no other frame.
+    from.follow(moonlight, 1e-3 * moonlight)
+    from.follow(moon.x, 1e-3)
+    from.follow(moon.y, 1e-3)
+    from.follow(moon.z, 1e-3)
+    if (from.stale) {
+      from.drawn()
+      this.lightRevisionValue++
+    }
+
+    return this.lightRevisionValue
+  }
 
   get parameters(): AtmosphereParameters {
     return this.model.parameters
@@ -303,7 +343,7 @@ export class AtmosphereContext {
     atmospherePosition.onRenderUpdate(update)
     directionRotation.onRenderUpdate(update)
 
-    return { positionKilometers, atmospherePosition, directionRotation }
+    return { positionKilometers, atmospherePosition, directionRotation, overcastRadiance: varying(this.getOvercastRadiance(positionKilometers)) }
   }
 
   /**
@@ -428,7 +468,7 @@ export class AtmosphereContext {
     const transmittance = between.transmittance.toConst()
     // Under an overcast, the haze is lit by the deck: towards its light, as much as the air hides (an even sky's limit).
     const clear = between.radiance.add(moonlit).mul(this.skyLuminanceFactor)
-    const overcast = this.getOvercastRadiance(positionKilometers).mul(vec3(1).sub(transmittance))
+    const overcast = (camera.overcastRadiance ?? this.getOvercastRadiance(positionKilometers)).mul(vec3(1).sub(transmittance))
 
     return {
       transmittance: select(ready, transmittance, vec3(1)),

@@ -69,7 +69,7 @@ export class Bloom extends ScreenEffect {
   protected build({ color, disposeOnRebuild }: RenderPassInputs): Node {
     // One texture for both the glow and the picture, so the stage before (the atmosphere) runs once per pixel, not once
     // per read. Its half-float target (rtt's default) keeps the HDR highlights the glow comes from.
-    const scene = rtt(color)
+    const scene = rtt(color, null, null, { depthBuffer: false })
 
     disposeOnRebuild(scene)
     // In exposed units, so the threshold means the same at every exposure; back to scene units after.

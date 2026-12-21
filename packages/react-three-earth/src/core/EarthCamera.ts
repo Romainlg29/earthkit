@@ -26,7 +26,8 @@ import { CameraTracker } from './earthCamera/CameraTracker.js'
 import { MapViewPlacement, movesCenter } from './earthCamera/MapViewPlacement.js'
 import { readScreenBounds } from './earthCamera/screenBounds.js'
 import { geographicBoundsOf, isGeographicBounds, type BoundsInput } from './geographicBounds.js'
-import { isOccludedByEllipsoid, type ProjectedPosition, type ScreenPosition } from './projection.js'
+import { isOccludedByEllipsoid } from './horizon.js'
+import { type ProjectedPosition, type ScreenPosition } from './projection.js'
 import { focalLengthPixels, zoomToGroundMetersPerPixel, zoomToMercatorMetersPerPixel } from './zoom.js'
 
 /** Where the camera is and looks, the way a map describes it. Returned by `EarthCamera.getView`. */

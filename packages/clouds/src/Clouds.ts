@@ -1,16 +1,15 @@
 import { getHeightAboveEllipsoidMeters } from '@earthkit/globe/nodes'
 import { PLUGIN_API_VERSION, type EarthPlugin, type PluginContext, type PluginFrame, type SkyLayerInputs } from '@earthkit/globe/plugin'
 import { type Atmosphere, type Earth } from '@earthkit/globe'
-import { MathUtils, Vector3, type Camera } from 'three'
+import { Vector3, type Camera } from 'three'
 import type { Node } from 'three/webgpu'
 
-import type { CloudCoverageMap } from './CloudCoverageMap.js'
+import { type CloudCoverageMap, mappedCoverage } from './CloudCoverageMap.js'
 import { createCloudNoiseWorker, generateCloudNoise } from './noise.js'
 import { WGS84_EQUATORIAL_RADIUS_METERS } from './shell.js'
 import {
   CLOUD_FRAME_SAMPLES,
   CLOUD_QUALITY_LEVELS,
-  CLOUD_TYPE_HEAPING,
   CLOUD_VOLUME_RANGE_METERS,
   type CloudOptions,
   type CloudQuality,
@@ -19,25 +18,16 @@ import {
   DEFAULTS,
   MEASURED_FRAME_LONGEST_SECONDS,
   cloudDriftMeters,
-  cloudSunOcclusion,
+  cloudVolumeStatus,
   detectCloudQuality,
   framesTooSlow,
   resolveCloudState,
-  typeDensityScale,
 } from './cloudSettings.js'
-import {
-  type CloudViewNodes,
-  EVOLUTION_PERIOD,
-  EVOLUTION_RATE,
-  OVERCAST_FADE_END_METERS,
-  OVERCAST_FADE_START_METERS,
-  SETTLE_FRAMES,
-  VOLUME_SMALLEST_THICKNESS_KILOMETERS,
-  heapedTopShare,
-} from './cloudNodes.js'
+import { type CloudViewNodes, EVOLUTION_PERIOD, EVOLUTION_RATE, SETTLE_FRAMES, VOLUME_SMALLEST_THICKNESS_KILOMETERS } from './cloudNodes.js'
 import {
   CLOUD_PASS_ORDER,
   type CloudOvercastRequest,
+  fillOvercastRequest,
   joinOvercast,
   passOrderFor,
   layersOf,
@@ -49,7 +39,7 @@ import { CloudShading, PLACEHOLDER_TEXTURE } from './cloudShading.js'
 import { CloudLighting } from './cloudLighting.js'
 import { CloudMarch } from './cloudMarch.js'
 import { CloudPass } from './cloudPass.js'
-import { cloudVolumeStatus } from './cloudSettings.js'
+import { CloudRevision } from './cloudRevision.js'
 import { CloudsOnScreen } from './cloudsOnScreen.js'
 import { type CloudViewer, createCloudViewNodes, layerNearFade } from './cloudViewNodes.js'
 
@@ -138,6 +128,8 @@ export class Clouds implements EarthPlugin {
   /** The clouds' visibility in the last frame drawn, 0 to 1: frames are only asked for while they show. */
   protected lastVisibility = 1
   protected windAngleRadians = 0
+  /** The changes their sun shadow and their reflection show. */
+  protected readonly revision = new CloudRevision()
   /** The earth's date at the last update, milliseconds since 1970 (NaN before the first): `windFollowsDate` drifts by its change. */
   protected lastDateMilliseconds = Number.NaN
   /** How far the wind carried the clouds by frame time since the date last changed, metres (`cloudDriftMeters`). */
@@ -251,6 +243,7 @@ export class Clouds implements EarthPlugin {
         name: this.name,
         transmittance: inputs => this.lighting.sunTransmittance(inputs),
         topAltitudeMeters: () => this.layerMiddleMeters(),
+        revision: () => this.revision.value,
       })
     }
   }
@@ -300,18 +293,10 @@ export class Clouds implements EarthPlugin {
 
     if (atmosphere === null) return
 
-    const { coverage, densityScale, altitudeMeters, thicknessMeters, cloudType } = this.stateValue
-    // A set type's clouds stop at its top; varied ones may reach the layer's.
-    const topMeters = altitudeMeters + thicknessMeters * (cloudType === 'varied' ? 1 : heapedTopShare(CLOUD_TYPE_HEAPING[cloudType]))
-    // The cover over the camera says little of the ground seen from space: it fades out on the way there.
-    const position = this.cameraPositionMeters
-    const metersAboveTop = position.lengthSq() === 0 ? 0 : getHeightAboveEllipsoidMeters(position) - topMeters
-    const nearness = 1 - MathUtils.smoothstep(metersAboveTop, OVERCAST_FADE_START_METERS, OVERCAST_FADE_END_METERS)
     const request = this.overcastRequest
 
-    request.sunOcclusion = cloudSunOcclusion(this.coverAboveCamera(coverage), typeDensityScale(densityScale, cloudType)) * this.morphVisibility * nearness
-    request.topMeters = topMeters
-    request.cameraHeightMeters = metersAboveTop + topMeters
+    fillOvercastRequest(request, this.stateValue, this.coverAboveCamera(this.stateValue.coverage), this.cameraPositionMeters)
+    request.sunOcclusion *= this.morphVisibility
     request.drawnShare = this.onScreen.hasShown() ? layerNearFade(this.shading, this.stateValue, request.cameraHeightMeters) : 0
     // Set before this frame's render, but a change (a jump, the map loading) asks for one more to settle on it.
     if (joinOvercast(atmosphere, this, request)) this.earth?.requestFrame()
@@ -370,6 +355,7 @@ export class Clouds implements EarthPlugin {
         name: this.name,
         radiance: inputs => this.reflectionRadiance(inputs),
         altitudeMeters: () => this.layerMiddleMeters(),
+        revision: () => this.revision.value,
       })
     }
   }
@@ -381,12 +367,7 @@ export class Clouds implements EarthPlugin {
 
     if (map === null || this.shading.mapWeight.value < 0.5 || position.lengthSq() === 0) return coverage
 
-    // As the shader reads the map: drifted by the wind since it loaded, at the geocentric latitude.
-    const longitudeDegrees = ((Math.atan2(position.y, position.x) - (this.windAngleRadians - this.mapLoadAngleRadians)) * 180) / Math.PI
-    const latitudeDegrees = (Math.asin(position.z / position.length()) * 180) / Math.PI
-    const mapped = map.coverageAt(latitudeDegrees, longitudeDegrees)
-
-    return mapped === null ? coverage : Math.min(Math.max(mapped + (coverage - 0.5) * 2, 0), 1)
+    return mappedCoverage(map, position, this.windAngleRadians - this.mapLoadAngleRadians, coverage)
   }
 
   /** Sets the coverage map's drift uniforms: the wind's angle since the map loaded. Call it when either angle changes. */
@@ -483,6 +464,7 @@ export class Clouds implements EarthPlugin {
     this.followWind(earth, deltaSeconds)
     this.morphVisibility = 1 - morph
     this.shading.shadowVisibility.value = this.morphVisibility
+    this.revision.follow(this.shading, this.stateValue, this.windAngleRadians)
     const atmosphere = earth.atmosphere
 
     if (atmosphere !== null) this.followSun(atmosphere)
@@ -582,9 +564,13 @@ export class Clouds implements EarthPlugin {
    */
   inspect(): CloudState & { quality: CloudQuality; coverageMap: 'none' | 'loading' | 'loaded' | 'failed'; volume: 'off' | 'generating' | 'flat' | 'on' } {
     const coverageMap = this.coverageMapValue === null ? 'none' : this.shading.mapWeight.value > 0 ? 'loaded' : this.coverageMapFailed ? 'failed' : 'loading'
-    const volume = cloudVolumeStatus(this.qualityValue, this.volumeNoiseReady, this.shading.volumeRangeKilometers.value)
 
-    return { ...this.stateValue, quality: this.qualityValue, coverageMap, volume }
+    return {
+      ...this.stateValue,
+      quality: this.qualityValue,
+      coverageMap,
+      volume: cloudVolumeStatus(this.qualityValue, this.volumeNoiseReady, this.shading.volumeRangeKilometers.value),
+    }
   }
 
   /** The uniforms that follow the camera a pipeline renders with, made per build (`createCloudViewNodes`). */
@@ -609,8 +595,6 @@ export class Clouds implements EarthPlugin {
       this.reflectionCamera = { atmosphere, nodes: atmosphere.context.createCameraNodes() }
     }
 
-    const cameraNodes = atmosphere === null ? null : this.reflectionCamera!.nodes
-
-    return this.lighting.reflectionRadiance(inputs, atmosphere, cameraNodes)
+    return this.lighting.reflectionRadiance(inputs, atmosphere, atmosphere === null ? null : this.reflectionCamera!.nodes)
   }
 }

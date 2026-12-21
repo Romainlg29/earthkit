@@ -7,8 +7,8 @@ import type { Atmosphere } from './Atmosphere.js'
 import { compileInBackground, holdBackgroundCompilation, stopCompilingInBackground } from './backgroundCompilation.js'
 import type { Earth } from './Earth.js'
 import { PipelineBuild, type BuiltStep } from './renderPipelineBuild.js'
-import { createFxaaEntry } from './renderPipelineNodes.js'
-import { afterRender, createCompiler, disposeAll, type RendererState } from './renderPipelineSupport.js'
+import { createFxaaEntry, isCopyOf, PassPresenceNode } from './renderPipelineNodes.js'
+import { afterRender, createCompiler, disposeAll, releaseFrameBufferTargets, type RendererState } from './renderPipelineSupport.js'
 
 /** Edge antialiasing in the `display` stage. */
 export type EarthRenderPipelineAntialiasing = 'fxaa' | 'none'
@@ -157,7 +157,7 @@ export class EarthRenderPipeline {
   protected builtSteps = new Map<object, BuiltStep>()
   /**
    * 1 while a pass is registered, 0 once removed: the output shown while the new one compiles skips a removed pass at
-   * once (its step reads `select(present, output, input)`), so turning an effect off shows on the next frame. A pass
+   * once (its step reads its output or its input by it, `presentOnly`), so turning an effect off shows on the next frame. A pass
    * whose output is a texture node is left as it is, and draws until the new output shows.
    */
   protected readonly passPresence = new WeakMap<RegisteredRenderPass, UniformNode<'float', number>>()
@@ -238,6 +238,7 @@ export class EarthRenderPipeline {
 
     this.renderPipeline = renderPipeline
     this.inputs = inputs
+    releaseFrameBufferTargets(renderPipeline.renderer)
     this.rebuild()
   }
 
@@ -441,7 +442,7 @@ export class EarthRenderPipeline {
       scene,
       atmosphere,
       passes,
-      present: (registered, input, output) => (registered === this.fxaaEntry ? output : this.presentOnly(registered, input, output)),
+      present: (registered, input, output, owned) => (registered === this.fxaaEntry ? output : this.presentOnly(registered, input, output, owned)),
     })
     const radiance = build.runStage('radiance', build.addAerialPerspective(build.runStage('scene', color)))
     const current = build.addDisplay(radiance, this._dithering)
@@ -491,7 +492,7 @@ export class EarthRenderPipeline {
   }
 
   /** `output` while `registered` is registered, `input` once it is removed (`passPresence`). */
-  protected presentOnly(registered: RegisteredRenderPass, input: Node, output: Node): Node {
+  protected presentOnly(registered: RegisteredRenderPass, input: Node, output: Node, owned: readonly RenderPassResource[] = []): Node {
     // A texture stays one, for the passes that sample it as such (FXAA reads it directly): such a pass lingers instead.
     if ((output as Node & { isTextureNode?: boolean }).isTextureNode === true) return output
 
@@ -502,7 +503,10 @@ export class EarthRenderPipeline {
       this.passPresence.set(registered, presence)
     }
 
-    return select(presence.greaterThan(0.5), output, input) as unknown as Node
+    // A pass that renders the colour to a texture of its own reads it there: held in a variable, it would run twice a pixel.
+    if (owned.some(resource => isCopyOf(resource, input))) return select(presence.greaterThan(0.5), output, input) as unknown as Node
+
+    return new PassPresenceNode(presence, output, input)
   }
 
   /** Registered passes plus the built-in ones, in the order they run within each stage. FXAA always runs last. */

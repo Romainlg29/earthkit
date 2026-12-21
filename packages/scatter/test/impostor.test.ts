@@ -104,6 +104,27 @@ describe('ScatterImpostor', () => {
   })
 })
 
+describe('ScatterImpostor memory', () => {
+  it('holds depth textures only while it bakes', () => {
+    const impostor = new ScatterImpostor({ geometry: low })
+    const { renderer } = fakeRenderer()
+
+    impostor.bake(renderer)
+    expect(impostor.colorTarget.depthTexture).not.toBeNull()
+    compiled(impostor)
+    impostor.bake(renderer)
+    expect(impostor.baked).toBe(true)
+    expect(impostor.colorTarget.depthTexture).toBeNull()
+    expect(impostor.normalTarget.depthTexture).toBeNull()
+    // A bake after `dispose` gets its own again.
+    impostor.dispose()
+    impostor.bake(renderer)
+    expect(impostor.normalTarget.depthTexture).not.toBeNull()
+    impostor.dispose()
+    expect(impostor.normalTarget.depthTexture).toBeNull()
+  })
+})
+
 const installImpostorScatter = () => {
   const tile = createTile(300, 0)
   const harness = createHarness([tile])

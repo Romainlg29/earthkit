@@ -6,6 +6,7 @@ import { compileInBackground } from '../core/backgroundCompilation.js'
 import type { SkyLayerRegistry } from '../plugins/skyLayers.js'
 import type { AtmosphereMapView } from './SunShadowMap.js'
 import { LENGTH_UNIT_METERS } from './AtmosphereModel.js'
+import { DrawnValues } from './DrawnValues.js'
 import { fullScreenTriangleVertex } from './fullScreenPass.js'
 
 /** Texels across the sky layer map (`SkyLayerMap`), which holds the upper hemisphere. */
@@ -13,14 +14,24 @@ export const SKY_LAYER_MAP_SIZE = 256
 /** The lowest direction the map's texels look along, as the sine of its elevation: rays lower than this read it. */
 const LOWEST_ELEVATION_SINE = 0.02
 
+/** How far the sun may turn from the direction the map was drawn for before it is drawn again, radians. */
+const SUN_TURN_RADIANS = 1e-4
+/**
+ * How far the ground point may move from where the map was drawn, as a share of the lowest layer's height: under a texel
+ * (0.7°) of the layer overhead, which the readers correct for (`parallax`). Within the two bounds after it.
+ */
+const ORIGIN_MOVE_SHARE = 0.005
+const LEAST_ORIGIN_MOVE_KILOMETERS = 0.0005
+const LARGEST_ORIGIN_MOVE_KILOMETERS = 0.05
+
 const scratchProbe = /*#__PURE__*/ new Vector3()
 const scratchReference = /*#__PURE__*/ new Vector3()
 
 /**
  * The sky layers (`earth.skyLayers`: clouds) as seen from the ground under the camera, in every direction, as a texture
  * that the sky's reflections sample (a sea's), so that a layer registered or removed changes no shader but this map's own
- * pass. Reflections read it where their mirror ray meets the lowest layer, so the clouds mirror where they stand. Redraw
- * it every frame while layers are registered (`update`). Layout: docs/spike/SPIKE.md, "Sky layer map".
+ * pass. Reflections read it where their mirror ray meets the lowest layer, so the clouds mirror where they stand. Call
+ * `update` every frame: it draws when a layer, its light or the camera's ground changed. Layout: SPIKE.md, "Sky layer map".
  *
  * @example
  * ```ts
@@ -34,10 +45,10 @@ const scratchReference = /*#__PURE__*/ new Vector3()
  * declare const camera: PerspectiveCamera
  *
  * const map = new SkyLayerMap(new Vector3(6_378_137, 6_378_137, 6_356_752.314245))
- * // Made once: its fields follow the camera (set `altitudeKilometers` as the camera moves). The sun is not read here.
+ * // Made once: its fields follow the camera (set `altitudeKilometers` as the camera moves) and the sun that lights the layers.
  * const view: AtmosphereMapView = { cameraPositionMeters: camera.position, sunDirection: new Vector3(0, 0, 1), altitudeKilometers: 0.1 }
  *
- * // Each frame: redraw the layers the plugins registered, as seen from the ground under the camera.
+ * // Each frame: draws the layers the plugins registered, as seen from the ground under the camera, when they changed.
  * map.update(renderer, camera, earth.skyLayers, view)
  * map.dispose()
  * ```
@@ -70,6 +81,8 @@ export class SkyLayerMap {
   protected builtVersion = -1
   /** Whether the pass built for the current layers has compiled (it then draws them). */
   protected built = false
+  /** What the map's content was drawn from. */
+  protected readonly drawnFrom = new DrawnValues()
 
   /** @param ellipsoidRadiiMeters The ellipsoid's semi-axes (x, y, z). */
   constructor(ellipsoidRadiiMeters: Vector3) {
@@ -100,8 +113,9 @@ export class SkyLayerMap {
   }
 
   /**
-   * Draws the registered layers, with the scene's `camera`, as seen from the ground under the camera in `view`. Rebuilds
-   * the pass, in the background, after the registry changed. Call once per frame, before the scene renders.
+   * Draws the registered layers, with the scene's `camera`, as seen from the ground under the camera in `view`, unless the
+   * map already holds them (`SkyLayerDefinition.revision`). Rebuilds the pass, in the background, after the registry
+   * changed. Call once per frame, before the scene renders.
    *
    * @hot
    */
@@ -110,6 +124,7 @@ export class SkyLayerMap {
 
     if (registry === null || registry.size === 0) {
       this.active.value = 0
+      this.drawnFrom.invalidate()
 
       return
     }
@@ -117,6 +132,10 @@ export class SkyLayerMap {
     if (registry !== this.builtFor || registry.version !== this.builtVersion) this.build(registry)
 
     this.place(cameraPositionMeters, altitudeKilometers)
+    const layerKilometers = registry.altitudeKilometers()
+
+    if (!this.needsDrawing(registry, view, layerKilometers)) return
+
     const previousTarget = renderer.getRenderTarget()
     const previousCubeFace = renderer.getActiveCubeFace()
     const previousMipmapLevel = renderer.getActiveMipmapLevel()
@@ -139,8 +158,6 @@ export class SkyLayerMap {
       this.north.value.copy(this.passNorth.value)
       this.up.value.copy(this.passUp.value)
       this.origin.value.copy(this.passOrigin.value)
-      const layerKilometers = registry.altitudeKilometers()
-
       this.parallax.value = layerKilometers === null ? 0 : 1
       if (layerKilometers !== null) {
         const radii = this.radiiKilometers
@@ -149,7 +166,28 @@ export class SkyLayerMap {
       }
 
       this.active.value = 1
+      this.drawnFrom.drawn()
     }
+  }
+
+  /** Whether the layers, their light or the ground point differ from what the map holds. @hot */
+  protected needsDrawing(registry: SkyLayerRegistry, { sunDirection, lightRevision = 0 }: AtmosphereMapView, layerKilometers: number | null): boolean {
+    const { drawnFrom } = this
+    const origin = this.passOrigin.value
+    const move = Math.min(Math.max(Math.abs(layerKilometers ?? 0) * ORIGIN_MOVE_SHARE, LEAST_ORIGIN_MOVE_KILOMETERS), LARGEST_ORIGIN_MOVE_KILOMETERS)
+
+    drawnFrom.begin()
+    drawnFrom.follow(registry.revision())
+    drawnFrom.follow(lightRevision)
+    drawnFrom.follow(layerKilometers ?? -1)
+    drawnFrom.follow(origin.x, move)
+    drawnFrom.follow(origin.y, move)
+    drawnFrom.follow(origin.z, move)
+    drawnFrom.follow(sunDirection.x, SUN_TURN_RADIANS)
+    drawnFrom.follow(sunDirection.y, SUN_TURN_RADIANS)
+    drawnFrom.follow(sunDirection.z, SUN_TURN_RADIANS)
+
+    return drawnFrom.stale
   }
 
   /**
@@ -191,6 +229,7 @@ export class SkyLayerMap {
     this.builtFor = registry
     this.builtVersion = registry.version
     this.built = false
+    this.drawnFrom.invalidate()
     const { passEast, passNorth, passUp, passOrigin } = this
     const fragment = Fn(() => {
       const local = hemiOctahedralDirection(uv())

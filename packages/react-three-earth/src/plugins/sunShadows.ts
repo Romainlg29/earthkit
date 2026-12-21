@@ -1,4 +1,5 @@
 import type { Node } from 'three/webgpu'
+import { readRevision } from '../atmosphere/DrawnValues.js'
 import { addListener, notifyListeners } from './listeners.js'
 
 /**
@@ -21,8 +22,8 @@ export interface SunShadowInputs {
  * Something of a plugin's that stands between the sun and the ground: a cloud layer, smoke, an eclipse. The atmosphere's
  * light (`AtmosphereLight`) dims its direct sunlight by it on every material it shades, and the light shafts in the air;
  * the sky's diffuse light stays. Several shadows multiply. `transmittance` is drawn into the sun shadow map
- * (`SunShadowMap`) once per texel every frame, never per pixel; registering or removing a shadow rebuilds only that map's
- * pass, in the background. Animate through your own `uniform`, updated in `context.onUpdate`.
+ * (`SunShadowMap`) once per texel, never per pixel; registering or removing a shadow rebuilds only that map's pass, in
+ * the background. Animate through your own `uniform`, updated in `context.onUpdate`, and count its changes in `revision`.
  */
 export interface SunShadowDefinition {
   /** Unique on an earth, npm-style: `'@earthkit/clouds'`. */
@@ -37,6 +38,12 @@ export interface SunShadowDefinition {
    * sun shines. A function is read every frame. Default: no limit.
    */
   topAltitudeMeters?: number | (() => number)
+  /**
+   * A number that changes whenever `transmittance` would give another shadow (a counter you raise when a uniform moves; 0
+   * for one that never changes): the map then rests while it, the sun and the camera's surroundings stay. A function is
+   * read every frame. Default: none, and the map is drawn every frame.
+   */
+  revision?: number | (() => number)
 }
 
 /** Checks a definition, throwing an error that states the fix. */
@@ -158,6 +165,20 @@ export class SunShadowRegistry {
     }
 
     return highest === -Infinity ? null : highest / 1000
+  }
+
+  /**
+   * One number that changes when any shadow's `revision` does; NaN when one has none (it is then redrawn every frame).
+   *
+   * @hot
+   */
+  revision(): number {
+    let combined = 0
+
+    // Weighted by the order: two that change by opposite amounts do not cancel out.
+    for (const { revision } of this.definitions.values()) combined = combined * 31 + readRevision(revision)
+
+    return combined
   }
 
   /** Calls `listener` after each change. Returns a function that removes it. */

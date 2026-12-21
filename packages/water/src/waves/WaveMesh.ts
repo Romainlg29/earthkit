@@ -254,6 +254,11 @@ export class WaveMesh {
     if (source !== undefined) this.updateGround(source)
   }
 
+  /** Hides the mesh for a frame with no water in view, keeping all else: seen again, the sea is as it was. @hot */
+  rest(): void {
+    this.mesh.visible = false
+  }
+
   /**
    * Sets `active` while `shown`, once the material's pipeline and the depth cache's kernels compiled.
    *

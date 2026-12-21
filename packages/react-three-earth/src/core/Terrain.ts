@@ -1,4 +1,5 @@
-import { Color, Group, Scene, type Camera, type Material, type Object3D, type RenderTarget } from 'three'
+import type { Scene } from 'three'
+import { Color, Group, type Camera, type Object3D, type RenderTarget } from 'three'
 import type { NodeMaterial, WebGPURenderer } from 'three/webgpu'
 
 import type { DrapedLayerRegistry } from '../plugins/drapedLayers.js'
@@ -11,8 +12,11 @@ import { ImageOverlayPlugin } from '../tiles/ImageOverlayPlugin.js'
 import { MAXIMUM_TERRAIN_LAYERS } from '../tiles/wrapOverlaysNodeMaterial.js'
 import { TileMaterialReplacementPlugin, type MaterialFactory } from '../tiles/TileMaterialReplacementPlugin.js'
 import type { BackgroundCompilationGroup } from './backgroundCompilation.js'
+import { SettledSelectionPlugin } from '../tiles/SettledSelectionPlugin.js'
+import { WaterInView } from '../tiles/WaterInView.js'
+import { createTilesScene, recomposeScene } from './terrainSupport.js'
 import { TilesFadePlugin } from '../tiles/TilesFadePlugin.js'
-import { recomposeTerrainMaterial, TerrainShadingSet } from '../tiles/terrainMaterialSlots.js'
+import { TerrainShadingSet } from '../tiles/terrainMaterialSlots.js'
 import { sampleTerrainHeight } from '../tiles/terrainHeights.js'
 import type { ImageryFrameStatistics } from '../tiles/imagery/ImageryStatistics.js'
 import type { ViewMorph } from '../view/ViewMorph.js'
@@ -119,6 +123,7 @@ export class Terrain implements AttributionProvider {
   /** Set when the tiles ask for another `update` (a tile finished loading), cleared by `update`. */
   protected updateRequested = false
   protected visibleTilesVersionValue = 0
+  protected readonly waterReader = new WaterInView()
   /** The tiles' materials, which compile in the background until the first tile is drawn. */
   protected readonly compilationGroup: BackgroundCompilationGroup
   /** The plugins' terrain shadings its tile materials run, from the earth's registry (`setTerrainShadings`). */
@@ -173,6 +178,7 @@ export class Terrain implements AttributionProvider {
 
     this.flatMap = new FlatMapPlugin()
     this.tiles.registerPlugin(this.flatMap)
+    this.tiles.registerPlugin(new SettledSelectionPlugin())
 
     // A tile whose plugins were still processing it when the shadings changed was not listed as loaded then: catch it up.
     ;(this.tiles as unknown as { addEventListener(type: 'load-model', listener: (event: { scene: Object3D }) => void): void }).addEventListener(
@@ -389,6 +395,16 @@ export class Terrain implements AttributionProvider {
   /** Goes up whenever a terrain tile is shown or hidden or the exaggeration changes: heights read before may have changed. */
   get visibleTilesVersion(): number {
     return this.visibleTilesVersionValue
+  }
+
+  /**
+   * Whether a tile on screen may show water (`terrainWaterMask`), so a sea can rest while the view holds none. True until
+   * tiles show.
+   *
+   * @hot
+   */
+  get waterInView(): boolean {
+    return this.waterReader.read(this.tiles.visibleTiles as Set<object>, this.visibleTilesVersionValue)
   }
 
   /** Goes up whenever a terrain tile turns active or inactive (off screen too): what a raycast tests may have changed. */
@@ -620,15 +636,6 @@ export class Terrain implements AttributionProvider {
   }
 }
 
-/** Rebuilds the terrain materials of a tile's meshes for the terrain's current shadings (cached: cheap when unchanged). */
-const recomposeScene = (scene: Object3D): void => {
-  scene.traverse(object => {
-    const { material } = object as { material?: Material | Material[] }
-
-    if (material !== undefined && !Array.isArray(material)) recomposeTerrainMaterial(material)
-  })
-}
-
 const extrusionsOf = (overlay: unknown): Extrusions | null => {
   return (overlay as { extrusions?: Extrusions | null }).extrusions ?? null
 }
@@ -638,12 +645,3 @@ const screenSymbolsOf = (overlay: unknown): ScreenSymbols | null => {
 }
 
 const scratchClearColor = new Color()
-
-const createTilesScene = (): Scene => {
-  const scene = new Scene()
-
-  scene.matrixAutoUpdate = false
-  scene.matrixWorldAutoUpdate = false
-
-  return scene
-}

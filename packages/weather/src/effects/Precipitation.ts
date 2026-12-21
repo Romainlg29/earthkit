@@ -32,6 +32,7 @@ import {
   time,
   uint,
   uniform,
+  varying,
   vec2,
   vec3,
   vec4,
@@ -320,7 +321,9 @@ export class Precipitation extends ScreenEffect {
     const { projectionMatrixInverse, worldMatrix, near, far } = createScreenCameraNodes(camera)
     // The projection's vertical scale: one over the tangent of half the field of view.
     const focal = uniform(1).onRenderUpdate(() => camera.projectionMatrix.elements[5])
-    const lighting = atmosphere?.getSunAndSkyIlluminanceNode(this.cameraKilometers) ?? null
+    // The same for every pixel: looked up per vertex of the full-screen triangle.
+    const atCamera = atmosphere?.getSunAndSkyIlluminanceNode(this.cameraKilometers) ?? null
+    const lighting = atCamera === null ? null : { sun: varying(atCamera.sun), sky: varying(atCamera.sky), moon: varying(atCamera.moon) }
 
     return Fn(() => {
       const result = vec4(color).toVar()

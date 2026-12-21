@@ -10,7 +10,7 @@ import { LensDroplets, Precipitation, PRECIPITATION_PASS_ORDER } from '../src/ef
 import { PRECIPITATION_DEFAULTS, precipitationDensity, Weather } from '../src/index.js'
 
 const attachedPipeline = (earth: Earth) => {
-  const renderPipeline = { outputNode: null, outputColorTransform: true, needsUpdate: false } as unknown as RenderPipeline
+  const renderPipeline = { renderer: {}, outputNode: null, outputColorTransform: true, needsUpdate: false } as unknown as RenderPipeline
   const color = vec4(1, 1, 1, 1) as unknown as Node
   const scenePass = { getTextureNode: (name: string) => (name === 'output' ? color : float(0.5)) } as unknown as PassNode
   const pipeline = new EarthRenderPipeline(earth)

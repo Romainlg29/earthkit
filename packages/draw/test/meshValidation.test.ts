@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 import { FeatureStore } from '../src/FeatureStore.js'
 import { isMeshFeature, meshTop, prismMesh, wallMesh } from '../src/mesh.js'
-import { HeightSampler } from '../src/render/LiveOverlay.js'
+import { HeightSampler } from '../src/render/HeightSampler.js'
 import { isSolidFeature } from '../src/render/SolidFeatures.js'
 import { createRectangle, destination } from '../src/shapes.js'
 import { extrudeFeature, liftFeature, placeOnTerrain } from '../src/transform.js'
