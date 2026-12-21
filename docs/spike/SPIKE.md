@@ -2281,6 +2281,19 @@ The `rest` path past the steps still counts their reach again at the mean densit
 seen from above now reflects about 0.85 of the far layer instead of about 0.9: a fade band seen from above is the place
 to look for a seam. So is the narrow lobe against the sun (12 times the old peak; the far layer's lobe is 0.6).
 
+### Clouds: dense volume
+
+Compared with AllWeatherJS's cumulus, ours read as flat cotton: from the ground the 2nd to 98th luminance percentiles
+of the sky spanned 182 to 233 (theirs 100 to 236), bases as bright as the pale sky. The volume used the far layer's
+optical depth, 32 over the thickness, about a third of a real 1.5 km cumulus'. `VOLUME_EXTINCTION_SCALE` (3) raises the
+volume's alone; the far layer keeps its two-stream calibration. The `rest` path then darkened the tops seen from above
+(it counts the layer's envelope above a point, not the cell's), so its extinction runs from the far layer's at the
+envelope's top to the volume's at the base (the square of the depth share): the mean over the gaps at the far layer's
+density near the tops, at the volume's deep inside. The skylight and the ground's light keep the full, denser mean on
+purpose: the cloud above (and, for the ground's light, below) dims them three times faster, which is most of what turns the bases grey-blue. The handover
+to the far layer at 35 to 50 km shows the same seam as before (cell shapes, not brightness). Measured on the fixtures at 10:00 local: from below 138 to 224 (bases grey-blue, sunlit
+lumps white), from above the 98th percentile 233 against 236 before (the tops as white).
+
 ### Clouds: the far layer's domes
 
 The far layer is a height field, and its clouds stood as tall as their density, which barely varies inside a cloud: flat

@@ -11,6 +11,7 @@ import {
   UNLIT_VOLUME_SKY,
   UNLIT_VOLUME_SUN,
   VOLUME_BASE_SKY_SHARE,
+  VOLUME_EXTINCTION_SCALE,
   VOLUME_FAINTEST_STEP,
   VOLUME_FULL_LIGHT_MARCH_KILOMETERS,
   VOLUME_GROUND_ALBEDO,
@@ -148,9 +149,13 @@ export class CloudVolumeLighting {
     // The whole path at the mean density, on top of the steps: counting their reach twice deepens the shade of thick
     // cloud under a low sun, which the remainder's calibration assumes (docs/spike/SPIKE.md, "Clouds: the volume's light").
     const rest = min(aboveKilometers.div(sunCosine), VOLUME_LONGEST_LIGHT_PATH_KILOMETERS)
+    // The mean at the far layer's density near the tops, so they stay as white, and at the volume's deep inside, where
+    // the denser column above dims the sun more (docs/spike/SPIKE.md, "Clouds: dense volume").
+    const depthShare = float(1).sub(saturate(height.div(envelope.top)))
+    const restExtinction = meanExtinction.mul(mix(float(1 / VOLUME_EXTINCTION_SCALE), float(1), depthShare.mul(depthShare))).toConst()
 
-    sunDepth.addAssign(rest.mul(meanExtinction))
-    const moonDepth = min(aboveKilometers.div(moonCosine), VOLUME_LONGEST_LIGHT_PATH_KILOMETERS).mul(meanExtinction)
+    sunDepth.addAssign(rest.mul(restExtinction))
+    const moonDepth = min(aboveKilometers.div(moonCosine), VOLUME_LONGEST_LIGHT_PATH_KILOMETERS).mul(restExtinction)
     // The sky lights the tops more than the bases, and less deep inside the cloud.
     const skyShare = mix(float(VOLUME_BASE_SKY_SHARE), float(1), saturate(height.div(envelope.top))).mul(
       exp(aboveKilometers.mul(meanExtinction).mul(-VOLUME_SKY_DEPTH_SCALE)),
