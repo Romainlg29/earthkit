@@ -2286,7 +2286,8 @@ to look for a seam. So is the narrow lobe against the sun (12 times the old peak
 AllWeatherJS hangs grey veils under its showers. Ours (`rainShafts.ts`) march a pixel's ray under the base, out to the
 scene, the base or 40 km, in 10 steps closer together near the camera (at u², dithered and rebuilt over frames as the
 clouds are). Each step reads the far layer's density straight above, at a 0.4 km footprint and at most 3 octaves (cells, not lumps),
-under the weather's coverage read once over the camera (it changes over hundreds of kilometres); it rains from 0.25 and is heaviest at 0.6, as the layer's densities run 0.3 to 0.6 at that footprint. Rain extinguishes at
+under the weather's coverage read once over the camera (it changes mostly over hundreds of kilometres, its finest octaves
+tens: a far shaft may rain under slightly different cover than its cloud); it rains from 0.25 and is heaviest at 0.6, as the layer's densities run 0.3 to 0.6 at that footprint. Rain extinguishes at
 `ln 50 / showerVisibilityMeters` (Koschmieder) times that share, times streaks (Perlin noise, 0.6 km across, six times taller down the fall) and a fade
 that lets weak rain evaporate before the ground. Light: the irradiance at the base over the camera, through the cell above
 at four times its depth (a raining cell is thicker than the mean), times 0.4 of a white diffuser's (drops scatter forward).

@@ -306,7 +306,7 @@ describe('rain shafts', () => {
 })
 
 describe('rain shafts, before install and on reinstall', () => {
-  it('are built in from the first registration when the clouds rain from the start, and stay after a reinstall', () => {
+  it('register once at install when the clouds rain from the start, once on reinstall, never again for rain', () => {
     const atmosphere: FakeAtmosphere = { sunOcclusion: 0, overcastTopMeters: 0, sunDirectionECEF: new Vector3(1, 0, 0) }
     const passes = new Map<string, number>()
     let registered = 0

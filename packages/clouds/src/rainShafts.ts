@@ -60,7 +60,7 @@ export const rainShafts = (shading: CloudShading, { view, direction, sceneKilome
       const radiance = vec3(0).toVar()
       const distance = float(0).toVar()
       const footprint = float(SHAFT_FOOTPRINT_KILOMETERS)
-      // The weather's coverage changes over hundreds of kilometres: read once, over the camera, not at every step.
+      // The weather's coverage changes mostly over hundreds of kilometres: read once, over the camera, not at every step.
       const overCamera = cameraKilometers.div(length(cameraKilometers.mul(shading.inverseRadii))).toConst()
       const coverage = shading.localCoverage(overCamera, shading.driftedPoint(overCamera), footprint).toConst()
       const octaves = Math.min(shading.cloudOctaves, SHAFT_CLOUD_OCTAVES)

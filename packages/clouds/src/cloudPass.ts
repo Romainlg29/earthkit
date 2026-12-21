@@ -80,6 +80,9 @@ export interface CloudPixelRay {
   pixelPerKilometer: Node<'float'>
 }
 
+/** Where a pixel's ray is cast on the screen and its direction in view axes. */
+type CloudRayAim = Pick<CloudPixelRay, 'rayCoordinates' | 'viewDirection'>
+
 /** Where the shafts' frames are reprojected, kilometres along the ray. */
 const SHAFT_REPROJECTION_KILOMETERS = 4
 /** The shafts' resolution where the clouds are drawn at full resolution (`'low'`): soft, so half loses nothing. */
@@ -255,16 +258,12 @@ export class CloudPass {
   }
 
   /** How far the scene is along a pixel's ray, kilometres (1e9 for the sky). */
-  protected sceneKilometers(
-    pass: CloudPassFrame,
-    { rayCoordinates, viewDirection }: Pick<CloudPixelRay, 'rayCoordinates' | 'viewDirection'>,
-    lowResolution = pass.temporal,
-  ): Node<'float'> {
+  protected sceneKilometers(pass: CloudPassFrame, { rayCoordinates, viewDirection }: CloudRayAim, sampleDepthAtRay = pass.temporal): Node<'float'> {
     const { depth, near, far } = pass
     // At a lower resolution, the scene's depth is read where this pixel's ray goes: as given, it would be read by the
     // low-resolution pixel's coordinates, from the wrong place in the full-resolution depth.
     const depthTexture = depth as unknown as Partial<TextureNode>
-    const sceneDepth = (lowResolution && typeof depthTexture.sample === 'function'
+    const sceneDepth = (sampleDepthAtRay && typeof depthTexture.sample === 'function'
       ? depthTexture.sample(rayCoordinates).x
       : depth
     ).toConst() as unknown as Node<'float'>
@@ -316,17 +315,25 @@ export class CloudPass {
 
     if (rebuilt !== null) disposeOnRebuild(rebuilt)
 
-    // Rendered only while it rains under the base: dry, or above it, neither pass draws, and their stale output is not read.
+    // Rendered only while it rains under the base: dry, or above it, neither pass draws. The passes read this a frame
+    // late (before the frame's uniforms), so the output is read from the second raining frame on, never stale.
+    let rainedBefore = false
     const drawing = uniform(0).onFrameUpdate(() => {
       const raining = this.shading.showerExtinction.value > 0 && view.scaledOffsetBase.value < 0
+      const drawn = raining && rainedBefore
 
       lowResolution.autoUpdate = raining
       if (rebuilt !== null) rebuilt.active = raining
 
-      return raining ? shown.value : 0
+      rainedBefore = raining
+
+      return drawn ? shown.value : 0
     })
 
-    return vec4((rebuilt ?? lowResolution.sample(screenUV)) as unknown as Node<'vec4'>).mul(drawing) as unknown as Node<'vec4'>
+    // The render target's own node, not a sampled copy, so this shader draws it (a copy has no update of its own).
+    lowResolution.uvNode = screenUV
+
+    return vec4((rebuilt ?? lowResolution) as unknown as Node<'vec4'>).mul(drawing) as unknown as Node<'vec4'>
   }
 
   /** Where the ray meets the mid-height shell: the sheet's cloud into `hit`, or how many pixels to step through the thickness. */
