@@ -10,11 +10,18 @@ import { type Anchor } from '@earthkit/globe'
 import { earthCenteredToGeodetic, type GeodeticRadians } from '@earthkit/globe/geodesy'
 import { type PluginContext, type PluginFrame, type RenderPassInputs } from '@earthkit/globe/plugin'
 import { ScreenEffect, type ScreenEffectInspection, type ScreenEffectOptions } from '@earthkit/postprocessing'
-import { MathUtils, Vector2, Vector3, type PerspectiveCamera } from 'three'
+import { MathUtils, Vector2, Vector3 } from 'three'
 import { dot, float, Fn, If, isBackgroundDepth, max, mix, pow, screenUV, select, smoothstep, toneMappingExposure, uniform, vec3, vec4 } from 'three/tsl'
 import type { Node } from 'three/webgpu'
 
-import { lightningBrightness, LightningSchedule, resolveLightningSettings, type LightningFlash, type LightningSettings } from '../lightning.js'
+import {
+  lightningBrightness,
+  LightningSchedule,
+  NEAREST_BOLT_METERS,
+  resolveLightningSettings,
+  type LightningFlash,
+  type LightningSettings,
+} from '../lightning.js'
 import { buildLightningChannel } from '../lightningChannel.js'
 import { withoutUndefined } from '../precipitation.js'
 import { shareBelowCeiling } from './ceiling.js'
@@ -44,9 +51,6 @@ const GROUND_SHARE = 0.25
 const FLASH_ELEVATION_SINE = 0.3
 /** The shortest bolt, metres: under clouds lower than this over the ground, bolts still reach down this far. */
 const SHORTEST_BOLT_METERS = 300
-/** How far from the camera a bolt strikes, metres: near enough to see under the clouds, never on top of the camera. */
-const NEAREST_BOLT_METERS = 2500
-const FARTHEST_BOLT_METERS = 12_000
 
 const scratchPosition = new Vector3()
 const scratchEast = new Vector3()
@@ -69,7 +73,7 @@ const flashRandom = (seed: number, flash: number, salt: number): number => {
 /**
  * Flashes of lightning inside the clouds, as a screen effect in the `radiance` stage: at random times (`flashesPerMinute`),
  * each flickering two to four times, the sky and the clouds flare from one side and the ground takes a little of it;
- * `boltShare` of them strike the ground 2.5 to 12 km away as a branching bolt from the clouds' base. The
+ * `boltShare` of them strike the ground 2.5 km to `farthestBoltMeters` (12 km) away as a branching bolt from the clouds' base. The
  * flash is measured against the exposure, so it reads the same by day and by night. It fades on the flat map and above
  * `PRECIPITATION_MAXIMUM_HEIGHT_METERS` (10 km), where the storm is far below. Its settings are uniforms; at a rate or an
  * intensity of 0 the pass stands by (built in).
@@ -89,6 +93,8 @@ export class Lightning extends ScreenEffect {
   /** The flash whose side the light comes from, once it has started. */
   protected litFlash: LightningFlash | null = null
   protected flashCount = 0
+  /** The flash's place in the schedule, from 0 at its start: what its bolt is drawn from, so a seed gives the same bolts. */
+  protected scheduleIndex = 0
   protected boltCount = 0
   /** The bolt and where it strikes, while installed. */
   protected bolt: LightningBolt | null = null
@@ -161,6 +167,7 @@ export class Lightning extends ScreenEffect {
     this.offset = this.secondsElapsed
     this.flash = this.schedule.next()
     this.flash.startSeconds += this.offset
+    this.scheduleIndex = 0
   }
 
   /**
@@ -187,6 +194,7 @@ export class Lightning extends ScreenEffect {
 
       this.flash = this.schedule.next()
       this.flash.startSeconds += this.offset
+      this.scheduleIndex++
     }
 
     const since = this.secondsElapsed - this.flash.startSeconds
@@ -205,7 +213,7 @@ export class Lightning extends ScreenEffect {
         .multiplyScalar(Math.cos(azimuth) * horizontal)
         .addScaledVector(scratchEast, Math.sin(azimuth) * horizontal)
         .addScaledVector(scratchUp, FLASH_ELEVATION_SINE)
-      this.strike(earth, azimuth)
+      this.strike(earth, azimuth, visibility)
     }
 
     const seen = brightness * visibility
@@ -218,13 +226,14 @@ export class Lightning extends ScreenEffect {
 
   /**
    * Whether the flash that starts now strikes the ground (`boltShare` of them), and if so where: towards `azimuth`
-   * (radians from north) from the camera, on the ground there, with a new channel down from the clouds' base.
+   * (radians from north) from the camera, on the ground there, with a new channel down from the clouds' base. None is
+   * built while the storm is out of sight (`visibility` 0).
    */
-  protected strike(earth: PluginFrame['earth'], azimuth: number): void {
-    const { seed, boltShare, cloudBaseMeters } = this.settingsValue
-    const { bolt, boltAnchor: anchor } = this
+  protected strike(earth: PluginFrame['earth'], azimuth: number, visibility: number): void {
+    const { seed, boltShare, cloudBaseMeters, farthestBoltMeters } = this.settingsValue
+    const { bolt, boltAnchor: anchor, scheduleIndex } = this
 
-    this.striking = flashRandom(seed, this.flashCount, 0) < boltShare
+    this.striking = visibility > 0 && flashRandom(seed, scheduleIndex, 0) < boltShare
     if (bolt === null || anchor === null) return
 
     if (!this.striking) {
@@ -233,45 +242,63 @@ export class Lightning extends ScreenEffect {
       return
     }
 
-    const distanceMeters = MathUtils.lerp(NEAREST_BOLT_METERS, FARTHEST_BOLT_METERS, Math.sqrt(flashRandom(seed, this.flashCount, 1)))
+    const distanceMeters = MathUtils.lerp(NEAREST_BOLT_METERS, farthestBoltMeters, Math.sqrt(flashRandom(seed, scheduleIndex, 1)))
 
     scratchStrike
       .copy(scratchPosition)
       .addScaledVector(scratchNorth, Math.cos(azimuth) * distanceMeters)
       .addScaledVector(scratchEast, Math.sin(azimuth) * distanceMeters)
     const { longitude, latitude } = earthCenteredToGeodetic(scratchStrike.x, scratchStrike.y, scratchStrike.z, scratchGeodetic)
-    // On the ground there where its tile is loaded; the channel runs on below, so it meets ground a little higher too.
-    const groundMeters = earth.terrain?.sampleElevation(longitude, latitude) ?? 0
+    const groundMeters = this.groundHeight(earth, longitude, latitude)
 
     anchor.setPosition([MathUtils.radToDeg(longitude), MathUtils.radToDeg(latitude), groundMeters])
+    // Placed now: the earth updated its anchors before this frame's plugins.
+    anchor.update(earth.view)
     bolt.setChannel(
       buildLightningChannel({
-        seed: Math.floor(flashRandom(seed, this.flashCount, 2) * 2 ** 31),
+        seed: Math.floor(flashRandom(seed, scheduleIndex, 2) * 2 ** 31),
         heightMeters: Math.max(cloudBaseMeters - groundMeters, SHORTEST_BOLT_METERS),
       }),
     )
     this.boltCount++
   }
 
-  /** The bolt as bright as the flash while it strikes, facing the camera; dark otherwise. */
+  /**
+   * The ground's height where a bolt strikes: the terrain's there if a visible tile covers it, else the ground's under
+   * the camera (a bolt off screen), else the ellipsoid.
+   */
+  protected groundHeight(earth: PluginFrame['earth'], longitude: number, latitude: number): number {
+    const terrain = earth.terrain
+
+    if (!terrain) return 0
+
+    const below = terrain.sampleElevation(longitude, latitude)
+
+    if (below !== null) return below
+
+    const camera = earthCenteredToGeodetic(scratchPosition.x, scratchPosition.y, scratchPosition.z, scratchGeodetic)
+
+    return terrain.sampleElevation(camera.longitude, camera.latitude) ?? 0
+  }
+
+  /** The bolt as bright as the flash while it strikes, facing the camera; not drawn otherwise. @hot */
   protected showBolt(camera: PluginFrame['camera'], renderer: PluginFrame['renderer']): void {
     const { bolt, boltAnchor: anchor } = this
 
     if (bolt === null || anchor === null) return
 
-    bolt.brightness.value = this.striking ? this.brightness.value * this.settingsValue.intensity : 0
+    bolt.show(this.striking ? this.brightness.value * this.settingsValue.intensity : 0)
     if (bolt.brightness.value > 0) this.followCamera(camera, renderer, bolt, anchor)
   }
 
-  /** The camera in the strike's frame and a pixel's angle, which the bolt's ribbons face and keep a few pixels wide by. */
+  /** The camera in the strike's frame and a pixel's angle, which the bolt's ribbons face and keep a few pixels wide by. @hot */
   protected followCamera(camera: PluginFrame['camera'], renderer: PluginFrame['renderer'], bolt: LightningBolt, anchor: Anchor): void {
     anchor.updateMatrixWorld()
     bolt.cameraPosition.value.copy(scratchPosition)
     anchor.worldToLocal(bolt.cameraPosition.value)
-    const fieldOfView = (camera as PerspectiveCamera).isPerspectiveCamera ? MathUtils.degToRad((camera as PerspectiveCamera).fov) : 1
-
     renderer.getDrawingBufferSize(scratchSize)
-    bolt.pixelAngle.value = fieldOfView / Math.max(scratchSize.y, 1)
+    // The screen's height over the projection's vertical scale: its zoom counted, as the field of view alone would not.
+    bolt.pixelAngle.value = 2 / (camera.projectionMatrix.elements[5]! * Math.max(scratchSize.y, 1))
   }
 
   protected build({ color, depth, camera }: RenderPassInputs): Node {

@@ -19,7 +19,7 @@ export interface LightningChannel {
   segmentCount: number
 }
 
-/** The trunk's points: 2 ** levels segments. */
+/** Levels of midpoint splits: the trunk has 2 ** levels segments, a branch 2 ** `BRANCH_LEVELS`. */
 const TRUNK_LEVELS = 7
 const BRANCH_LEVELS = 5
 /** The most branches a bolt forks into. */
@@ -33,11 +33,16 @@ const TRUNK_WIDTH_METERS = 6
 const BRANCH_WIDTH_SHARE = 0.45
 const BRANCH_STRENGTH = 0.55
 
-const SEGMENT_CAPACITY = 2 ** TRUNK_LEVELS + MOST_BRANCHES * 2 ** BRANCH_LEVELS
+/**
+ * The most segments a channel has, which `LightningBolt` holds room for.
+ *
+ * @internal
+ */
+export const LIGHTNING_CHANNEL_SEGMENT_CAPACITY = 2 ** TRUNK_LEVELS + MOST_BRANCHES * 2 ** BRANCH_LEVELS
 
-/** Mulberry32, as `LightningSchedule`'s, so a seed draws the same bolt everywhere. */
+/** Mulberry32: small, fast and the same everywhere, so a seed draws the same bolt. */
 const createRandom = (seed: number): (() => number) => {
-  let state = (seed * 0x9e3779b1) >>> 0 || 1
+  let state = Math.imul(seed, 0x9e3779b1) >>> 0 || 1
 
   return () => {
     state = (state + 0x6d2b79f5) >>> 0
@@ -98,9 +103,9 @@ export const buildLightningChannel = ({ seed, heightMeters, belowGroundMeters = 
   }
 
   const random = createRandom(seed)
-  const positions = new Float32Array(SEGMENT_CAPACITY * 6)
-  const widthsMeters = new Float32Array(SEGMENT_CAPACITY)
-  const strengths = new Float32Array(SEGMENT_CAPACITY)
+  const positions = new Float32Array(LIGHTNING_CHANNEL_SEGMENT_CAPACITY * 6)
+  const widthsMeters = new Float32Array(LIGHTNING_CHANNEL_SEGMENT_CAPACITY)
+  const strengths = new Float32Array(LIGHTNING_CHANNEL_SEGMENT_CAPACITY)
   let segmentCount = 0
   // A branch tapers and fades towards its end; the trunk does neither.
   const addPath = (
@@ -109,7 +114,8 @@ export const buildLightningChannel = ({ seed, heightMeters, belowGroundMeters = 
     { widthMeters, strength, taper }: { widthMeters: number; strength: number; taper: boolean },
   ): void => {
     for (let index = 0; index < pointCount - 1; index++) {
-      positions.set(points.subarray(index * 3, index * 3 + 6), segmentCount * 6)
+      for (let value = 0; value < 6; value++) positions[segmentCount * 6 + value] = points[index * 3 + value]!
+
       const share = taper ? 1 - index / (pointCount - 1) : 1
 
       widthsMeters[segmentCount] = widthMeters * (0.35 + 0.65 * share)
@@ -142,7 +148,8 @@ export const buildLightningChannel = ({ seed, heightMeters, belowGroundMeters = 
     const heading = random() * 2 * Math.PI
     const drop = 0.4 + 0.5 * random()
 
-    branch.set(trunk.subarray(from * 3, from * 3 + 3), 0)
+    for (let axis = 0; axis < 3; axis++) branch[axis] = trunk[from * 3 + axis]!
+
     branch[branchPoints * 3 - 3] = branch[0]! + Math.sin(heading) * reachMeters
     branch[branchPoints * 3 - 2] = branch[1]! + Math.cos(heading) * reachMeters
     branch[branchPoints * 3 - 1] = Math.max(fromHeight - drop * reachMeters, heightMeters * 0.1)

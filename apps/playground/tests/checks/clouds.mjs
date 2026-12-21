@@ -317,7 +317,8 @@ export const precipitation = async (name, query) => {
   await setWeather({ preset: 'overcast', cloudAltitudeMeters: 3000, precipitation: 'snow', precipitationMillimetersPerHour: 3 })
   result.snow = await changedShare('snow')
   result.snowKeptPass = await page.evaluate(() => window.earth.renderPasses.get('precipitation') === window.precipitationPass)
-  // A downpour with lightning: the lens gets wet, and the flashes come (60 a minute, so several within seconds).
+  // A downpour with lightning: the lens gets wet, and the flashes come (60 a minute, so several within seconds), each a bolt.
+  await page.evaluate(() => [...window.earth.plugins].find(plugin => 'bolt' in plugin)?.setSettings({ boltShare: 1 }))
   await setWeather({ preset: 'overcast', cloudAltitudeMeters: 3000, precipitation: 'rain', precipitationMillimetersPerHour: 30, lightningFlashesPerMinute: 60 })
   result.storm = await changedShare('storm')
   await page.waitForTimeout(4000)
@@ -326,7 +327,7 @@ export const precipitation = async (name, query) => {
   result.stormPlugins = await page.evaluate(() => {
     const { lightning, 'lens-droplets': lens } = window.earth.inspect().plugins
 
-    return { flashes: lightning?.details.flashes, wetness: lens?.details.wetness }
+    return { flashes: lightning?.details.flashes, bolts: lightning?.details.bolts, wetness: lens?.details.wetness }
   })
   await setWeather({ preset: 'overcast', cloudAltitudeMeters: 3000 })
   result.dryAgain = await changedShare('dry-after')

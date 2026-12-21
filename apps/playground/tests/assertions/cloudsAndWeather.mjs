@@ -64,6 +64,7 @@ const precipitationDrawn = result => [
     result.stormPasses?.join() === 'precipitation:radiance:-50:fused,lightning:radiance:-40:fused,lens-droplets:radiance:50:unavailable',
   ],
   ['the lightning flashes (several in 4 s at 60 a minute) and the lens is wet', result.stormPlugins?.flashes > 0 && result.stormPlugins?.wetness > 0.3],
+  ['every flash strikes as a bolt at a boltShare of 1', result.stormPlugins?.bolts > 0],
 ]
 
 /** check name → assertions on its result, each [description, passes]. */

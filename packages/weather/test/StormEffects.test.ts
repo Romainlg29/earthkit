@@ -112,6 +112,7 @@ describe('Lightning and LensDroplets, registration and settings', () => {
     expect(() => new Lightning({ flashesPerMinute: 100 })).toThrow(/between 0 \(none\) and 60/)
     expect(() => new Lightning({ boltShare: 1.5 })).toThrow(/between 0 \(no bolts\) and 1/)
     expect(() => new Lightning({ cloudBaseMeters: 0 })).toThrow(/cloudBaseMeters must be over 0/)
+    expect(() => new Lightning({ farthestBoltMeters: 1000 })).toThrow(/farthestBoltMeters must be 2500 or more/)
     expect(() => new LensDroplets({ amount: 2 })).toThrow(/between 0 \(dry\) and 1/)
   })
 
@@ -128,6 +129,8 @@ describe('Lightning and LensDroplets, registration and settings', () => {
     weather.driveLensDroplets(lens)
     expect(lightning.settings.flashesPerMinute).toBe(6)
     expect(lightning.settings.cloudBaseMeters).toBe(weather.state.cloudAltitudeMeters)
+    // Within the storm's haze, where a bolt still shows.
+    expect(lightning.settings.farthestBoltMeters).toBeCloseTo(0.8 * weather.state.visibilityMeters)
     expect(lens.settings.amount).toBeCloseTo(LENS_WETNESS_IN_DOWNPOUR * 0.8)
     expect(lens.settings.ceilingMeters).toBe(800)
     weather.setSettings({ preset: 'snow' })

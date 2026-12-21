@@ -5,7 +5,7 @@ import type { CloudType } from '@earthkit/clouds'
 import { precipitationRate, PRECIPITATIONS, validateWeatherState } from './weatherValidation.js'
 import { WEATHER_PRESETS } from './weatherPresets.js'
 import type { LensDropletsSettings } from './lensDroplets.js'
-import type { LightningSettings } from './lightning.js'
+import { LIGHTNING_DEFAULTS, NEAREST_BOLT_METERS, type LightningSettings } from './lightning.js'
 import { precipitationDensity, type PrecipitationKind, type PrecipitationSettings } from './precipitation.js'
 
 /** A ready-made weather: the starting point that the other settings override. */
@@ -365,8 +365,11 @@ export const precipitationSettingsForWeather = (state: WeatherState): WeatherPre
   }
 }
 
+/** The share of the visibility bolts strike within. */
+const LIGHTNING_VISIBILITY_SHARE = 0.8
+
 /** The weather's settings for the `Lightning` effect. */
-export type WeatherLightningSettings = Required<Pick<LightningSettings, 'flashesPerMinute' | 'cloudBaseMeters'>>
+export type WeatherLightningSettings = Required<Pick<LightningSettings, 'flashesPerMinute' | 'cloudBaseMeters' | 'farthestBoltMeters'>>
 
 /**
  * The `Lightning` effect's settings for a weather (0 flashes when it has none, which stands its pass by).
@@ -378,7 +381,10 @@ export type WeatherLightningSettings = Required<Pick<LightningSettings, 'flashes
  * const lightning = new Lightning(lightningSettingsForWeather(resolveWeatherState({ preset: 'storm' })))
  */
 export const lightningSettingsForWeather = (state: WeatherState): WeatherLightningSettings => {
-  return { flashesPerMinute: state.lightningFlashesPerMinute, cloudBaseMeters: state.cloudAltitudeMeters }
+  // Within the haze's visibility, where a bolt still shows through it.
+  const farthestBoltMeters = Math.min(Math.max(LIGHTNING_VISIBILITY_SHARE * state.visibilityMeters, NEAREST_BOLT_METERS), LIGHTNING_DEFAULTS.farthestBoltMeters)
+
+  return { flashesPerMinute: state.lightningFlashesPerMinute, cloudBaseMeters: state.cloudAltitudeMeters, farthestBoltMeters }
 }
 
 /** The weather's settings for the `LensDroplets` effect. */
