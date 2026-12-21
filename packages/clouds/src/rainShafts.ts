@@ -11,12 +11,15 @@ const SHAFT_RANGE_KILOMETERS = 40
 /** The cloud field is read this coarse under the base, kilometres a pixel: cells, not their small lumps, rain. */
 const SHAFT_FOOTPRINT_KILOMETERS = 0.4
 /** The cloud's density over which it rains, and where the rain is at its heaviest. */
-const RAIN_DENSITY_START = 0.3
-const RAIN_DENSITY_FULL = 0.55
+const RAIN_DENSITY_START = 0.25
+const RAIN_DENSITY_FULL = 0.6
 /** The streaks' width across, kilometres, and how much they stretch down the fall. */
-const STREAK_KILOMETERS = 0.35
+const STREAK_KILOMETERS = 0.6
 const STREAK_STRETCH = 6
+/** A raining cell is thicker than the layer's mean cloud there: the light reaches its rain through this many times the depth. */
 const RAINING_DEPTH_GAIN = 4
+/** The most octaves of the clouds' noise the shafts read: cells, not lumps, rain, and each read is per step and pixel. */
+const SHAFT_CLOUD_OCTAVES = 3
 /** How much of a white diffuser's light the rain scatters back to the side: drops scatter mostly forward. */
 const RAIN_SIDE_REFLECTANCE = 0.4
 
@@ -43,7 +46,7 @@ export interface RainShaftRay {
  * @internal
  */
 export const rainShafts = (shading: CloudShading, { view, direction, sceneKilometers, jitter, atmosphere, alongRay }: RainShaftRay): Node<'vec4'> => {
-  const { cameraKilometers, scaledCameraBase, scaledOffsetBase, visibility } = view
+  const { cameraKilometers, scaledCameraBase, scaledOffsetBase, morphVisibility: visibility } = view
 
   return Fn(() => {
     const result = vec4(0).toVar()
@@ -56,6 +59,11 @@ export const rainShafts = (shading: CloudShading, { view, direction, sceneKilome
       const transmittance = float(1).toVar()
       const radiance = vec3(0).toVar()
       const distance = float(0).toVar()
+      const footprint = float(SHAFT_FOOTPRINT_KILOMETERS)
+      // The weather's coverage changes over hundreds of kilometres: read once, over the camera, not at every step.
+      const overCamera = cameraKilometers.div(length(cameraKilometers.mul(shading.inverseRadii))).toConst()
+      const coverage = shading.localCoverage(overCamera, shading.driftedPoint(overCamera), footprint).toConst()
+      const octaves = Math.min(shading.cloudOctaves, SHAFT_CLOUD_OCTAVES)
 
       Loop(loopBound(SHAFT_STEPS), ({ i }) => {
         // Closer together near the camera, where the shafts are wide on the screen; far off the haze softens them.
@@ -66,18 +74,21 @@ export const rainShafts = (shading: CloudShading, { view, direction, sceneKilome
         // Straight up onto the base and the mid-height shell: close enough over a few kilometres of fall.
         const above = point.div(length(point.mul(shading.inverseBaseRadii))).toConst()
         const fall = saturate(length(above.sub(point)).div(shading.baseKilometers)).toConst()
-        const core = shading.density(point.div(length(point.mul(shading.inverseRadii))), float(SHAFT_FOOTPRINT_KILOMETERS)).toConst()
+        const middle = point.div(length(point.mul(shading.inverseRadii)))
+        const core = shading.cloudField(shading.driftedPoint(middle), coverage, footprint, octaves).toConst()
         const rain = smoothstep(RAIN_DENSITY_START, RAIN_DENSITY_FULL, core)
-        const streak = mx_noise_float(above.div(STREAK_KILOMETERS).add(vec3(fall.mul(STREAK_STRETCH))))
+        // Across the streaks every `STREAK_KILOMETERS`, down the fall `STREAK_STRETCH` times slower.
+        const fallKilometers = fall.mul(shading.baseKilometers)
+        const up = above.normalize()
+        const streak = mx_noise_float(above.div(STREAK_KILOMETERS).add(up.mul(fallKilometers.div(STREAK_KILOMETERS * STREAK_STRETCH))))
           .mul(0.5)
           .add(0.5)
-        const streaks = smoothstep(0.25, 0.75, streak).mul(0.65).add(0.35)
+        const streaks = smoothstep(0.2, 0.8, streak).mul(0.5).add(0.5)
         // Weak rain evaporates on the way down (virga); the cores reach the ground.
         const reaches = smoothstep(0, 0.35, rain.sub(fall.mul(0.5)))
         const stepDepth = shading.showerExtinction.mul(rain).mul(streaks).mul(reaches).mul(stride).toConst()
         const absorbed = transmittance.mul(float(1).sub(exp(stepDepth.negate()))).toConst()
 
-        // A raining cell is thicker than the layer's mean cloud there: its light comes through `RAINING_DEPTH_GAIN` times the depth.
         radiance.addAssign(lit.mul(diffuseTransmittance(core.mul(shading.maximumOpticalDepth).mul(RAINING_DEPTH_GAIN))).mul(absorbed))
         distance.addAssign(along.mul(absorbed))
         transmittance.mulAssign(exp(stepDepth.negate()))

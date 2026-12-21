@@ -82,6 +82,8 @@ export interface CloudPixelRay {
 
 /** Where the shafts' frames are reprojected, kilometres along the ray. */
 const SHAFT_REPROJECTION_KILOMETERS = 4
+/** The shafts' resolution where the clouds are drawn at full resolution (`'low'`): soft, so half loses nothing. */
+const SHAFT_RESOLUTION_SCALE = 0.5
 
 /** What the sheet finds: where the ray meets the mid-height shell, the cloud there, and the pixels to step through. */
 interface CloudSheetFind {
@@ -253,12 +255,16 @@ export class CloudPass {
   }
 
   /** How far the scene is along a pixel's ray, kilometres (1e9 for the sky). */
-  protected sceneKilometers(pass: CloudPassFrame, { rayCoordinates, viewDirection }: Pick<CloudPixelRay, 'rayCoordinates' | 'viewDirection'>): Node<'float'> {
-    const { depth, near, far, temporal } = pass
+  protected sceneKilometers(
+    pass: CloudPassFrame,
+    { rayCoordinates, viewDirection }: Pick<CloudPixelRay, 'rayCoordinates' | 'viewDirection'>,
+    lowResolution = pass.temporal,
+  ): Node<'float'> {
+    const { depth, near, far } = pass
     // At a lower resolution, the scene's depth is read where this pixel's ray goes: as given, it would be read by the
     // low-resolution pixel's coordinates, from the wrong place in the full-resolution depth.
     const depthTexture = depth as unknown as Partial<TextureNode>
-    const sceneDepth = (temporal && typeof depthTexture.sample === 'function'
+    const sceneDepth = (lowResolution && typeof depthTexture.sample === 'function'
       ? depthTexture.sample(rayCoordinates).x
       : depth
     ).toConst() as unknown as Node<'float'>
@@ -277,14 +283,14 @@ export class CloudPass {
       const rayCoordinates = temporal ? screenUV.add(frameOffset.div(screenSize)) : screenUV
       const viewDirection = screenViewDirection(rayCoordinates, projectionMatrixInverse).toConst()
       const direction = viewToWorldDirection(viewDirection, worldMatrix).toConst()
-      const sceneKilometers = this.sceneKilometers(pass, { rayCoordinates, viewDirection } as unknown as CloudPixelRay)
+      const sceneKilometers = this.sceneKilometers(pass, { rayCoordinates, viewDirection } as unknown as CloudPixelRay, true)
 
-      return rainShafts(this.shading, { view, direction, sceneKilometers, jitter, atmosphere, alongRay })
+      // Without frames to rebuild from, a dither would stay as grain: the steps sit mid-way instead.
+      return rainShafts(this.shading, { view, direction, sceneKilometers, jitter: temporal ? jitter : float(0.5), atmosphere, alongRay })
     })() as unknown as Node<'vec4'>
 
-    if (!temporal) return shafts
-
-    const lowResolution = rtt(shafts, null, null, { resolutionScale, type: HalfFloatType })
+    // At every quality at a lower resolution: without the clouds' frames to rebuild from (`'low'`), at half.
+    const lowResolution = rtt(shafts, null, null, { resolutionScale: temporal ? resolutionScale : SHAFT_RESOLUTION_SCALE, type: HalfFloatType })
     const shown = uniform(1)
 
     disposeOnRebuild(lowResolution as unknown as { dispose(): void })
@@ -302,13 +308,25 @@ export class CloudPass {
     }
 
     // Reprojected a few kilometres out, where most of the shafts' light comes from.
-    const rebuilt = new CloudTemporalNode(lowResolution as unknown as TextureNode, camera, frameOffset as unknown as Node<'vec2'>, () =>
-      float(SHAFT_REPROJECTION_KILOMETERS),
-    )
+    const rebuilt = temporal
+      ? new CloudTemporalNode(lowResolution as unknown as TextureNode, camera, frameOffset as unknown as Node<'vec2'>, () =>
+          float(SHAFT_REPROJECTION_KILOMETERS),
+        )
+      : null
 
-    disposeOnRebuild(rebuilt)
+    if (rebuilt !== null) disposeOnRebuild(rebuilt)
 
-    return vec4(rebuilt as unknown as Node<'vec4'>).mul(shown) as unknown as Node<'vec4'>
+    // Rendered only while it rains under the base: dry, or above it, neither pass draws, and their stale output is not read.
+    const drawing = uniform(0).onFrameUpdate(() => {
+      const raining = this.shading.showerExtinction.value > 0 && view.scaledOffsetBase.value < 0
+
+      lowResolution.autoUpdate = raining
+      if (rebuilt !== null) rebuilt.active = raining
+
+      return raining ? shown.value : 0
+    })
+
+    return vec4((rebuilt ?? lowResolution.sample(screenUV)) as unknown as Node<'vec4'>).mul(drawing) as unknown as Node<'vec4'>
   }
 
   /** Where the ray meets the mid-height shell: the sheet's cloud into `hit`, or how many pixels to step through the thickness. */

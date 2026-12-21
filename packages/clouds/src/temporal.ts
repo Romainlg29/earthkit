@@ -54,6 +54,8 @@ export class CloudTemporalNode extends Node {
   protected readonly previousMatrixWorldInverse = new Matrix4()
   protected readonly previousProjectionMatrix = new Matrix4()
   protected hasPrevious = false
+  /** Whether it renders each frame; off, it keeps no history, and its output is stale until it is back on. */
+  active = true
   protected rendererState: ReturnType<typeof RendererUtils.saveRendererState> = {} as ReturnType<typeof RendererUtils.saveRendererState>
   protected lastFrame = -1
 
@@ -148,6 +150,12 @@ export class CloudTemporalNode extends Node {
     const { renderer } = frame
 
     if (renderer === null || frame.frameId === this.lastFrame) return undefined
+
+    if (!this.active) {
+      this.hasPrevious = false
+
+      return undefined
+    }
 
     this.lastFrame = frame.frameId
     const camera = this.camera as PerspectiveCamera

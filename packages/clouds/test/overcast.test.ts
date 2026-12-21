@@ -304,3 +304,28 @@ describe('rain shafts', () => {
     expect(() => clouds.setSettings({ showerVisibilityMeters: 0 })).toThrow(/showerVisibilityMeters must be 10 or more \(Infinity for no rain shafts\)/)
   })
 })
+
+describe('rain shafts, before install and on reinstall', () => {
+  it('are built in from the first registration when the clouds rain from the start, and stay after a reinstall', () => {
+    const atmosphere: FakeAtmosphere = { sunOcclusion: 0, overcastTopMeters: 0, sunDirectionECEF: new Vector3(1, 0, 0) }
+    const passes = new Map<string, number>()
+    let registered = 0
+    const set = passes.set.bind(passes)
+
+    passes.set = (name, order) => {
+      registered++
+
+      return set(name, order)
+    }
+    const clouds = new Clouds({ coverage: 0.7, showerVisibilityMeters: 2000 })
+    const { dispose } = install(clouds, atmosphere, { registrations: { passes, skyLayers: [] } })
+
+    clouds.setSettings({ coverage: 0.7, showerVisibilityMeters: 800 })
+    expect(registered).toBe(1)
+    dispose()
+    clouds.setSettings({ coverage: 0.7 })
+    install(clouds, atmosphere, { registrations: { passes, skyLayers: [] } })
+    clouds.setSettings({ coverage: 0.7, showerVisibilityMeters: 800 })
+    expect(registered).toBe(2)
+  })
+})

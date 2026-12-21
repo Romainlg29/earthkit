@@ -339,7 +339,7 @@ const checkCloudLayer = (state: CloudState): void => {
     throw new Error(`Clouds: densityScale must be 0 or more (1 is the default thickness), got ${String(densityScale)}.`)
   }
 
-  if (Number.isNaN(state.showerVisibilityMeters) || !(state.showerVisibilityMeters >= 10)) {
+  if (!(state.showerVisibilityMeters >= 10)) {
     throw new Error(`Clouds: showerVisibilityMeters must be 10 or more (Infinity for no rain shafts), got ${String(state.showerVisibilityMeters)}.`)
   }
 }

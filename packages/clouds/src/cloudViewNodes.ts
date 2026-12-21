@@ -41,6 +41,7 @@ export const createCloudViewNodes = (camera: Camera, viewer: CloudViewer): Cloud
     scaledCameraTop: uniform(new Vector3()),
     scaledOffsetTop: uniform(0),
     visibility: uniform(1),
+    morphVisibility: uniform(1),
   }
   const scale = (target: Vector3, position: Vector3, inverse: Vector3): number =>
     target.set((position.x / 1000) * inverse.x, (position.y / 1000) * inverse.y, (position.z / 1000) * inverse.z).lengthSq() - 1
@@ -72,8 +73,12 @@ export const createCloudViewNodes = (camera: Camera, viewer: CloudViewer): Cloud
     const { altitudeMeters, thicknessMeters } = viewer.state()
     const metersFromLayer = Math.max(altitudeMeters - height, height - altitudeMeters - thicknessMeters, 0)
 
-    nodes.visibility.value = viewer.morphVisibility() * (viewer.shading.volumeRangeKilometers.value > 0 ? 1 : cloudNearFade(metersFromLayer))
-    viewer.shown(nodes.visibility.value)
+    nodes.morphVisibility.value = viewer.morphVisibility()
+    nodes.visibility.value = nodes.morphVisibility.value * (viewer.shading.volumeRangeKilometers.value > 0 ? 1 : cloudNearFade(metersFromLayer))
+    // Raining under the base, the shafts show (and want their frames) though the clouds fade near it.
+    const raining = viewer.shading.showerExtinction.value > 0 && nodes.scaledOffsetBase.value < 0
+
+    viewer.shown(raining ? nodes.morphVisibility.value : nodes.visibility.value)
   }
 
   for (const node of Object.values(nodes)) (node as UniformNode<'float', number>).onRenderUpdate(follow)

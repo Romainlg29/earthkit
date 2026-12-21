@@ -2285,13 +2285,16 @@ to look for a seam. So is the narrow lobe against the sun (12 times the old peak
 
 AllWeatherJS hangs grey veils under its showers. Ours (`rainShafts.ts`) march a pixel's ray under the base, out to the
 scene, the base or 40 km, in 10 steps closer together near the camera (at u², dithered and rebuilt over frames as the
-clouds are). Each step reads the far layer's density straight above, at a 0.4 km footprint (cells, not lumps); it rains
-from 0.3 and is heaviest at 0.55, as the layer's densities run 0.3 to 0.6 at that footprint. Rain extinguishes at
-`ln 50 / showerVisibilityMeters` (Koschmieder) times that share, times streaks (Perlin noise down the fall) and a fade
+clouds are). Each step reads the far layer's density straight above, at a 0.4 km footprint and at most 3 octaves (cells, not lumps),
+under the weather's coverage read once over the camera (it changes over hundreds of kilometres); it rains from 0.25 and is heaviest at 0.6, as the layer's densities run 0.3 to 0.6 at that footprint. Rain extinguishes at
+`ln 50 / showerVisibilityMeters` (Koschmieder) times that share, times streaks (Perlin noise, 0.6 km across, six times taller down the fall) and a fade
 that lets weak rain evaporate before the ground. Light: the irradiance at the base over the camera, through the cell above
-at twice its depth (a raining cell is thicker than the mean), times 0.4 of a white diffuser's (drops scatter forward).
-They have their own low-resolution pass, composed over the terrain in front of the layer too, where the clouds' pass
-draws nothing. Through the fixtures' haze they darken the horizon by about 30 levels at a visibility of 1.5 km. Not
+at four times its depth (a raining cell is thicker than the mean), times 0.4 of a white diffuser's (drops scatter forward).
+They have their own low-resolution pass (half resolution at `'low'`, which has no frames to rebuild from), composed over
+the terrain in front of the layer too, where the clouds' pass draws nothing; with no depth-aware upsampling, a ridge
+against the sky keeps a halo about a low-resolution pixel wide. The pass renders only while it rains under the base. At `'low'` the steps are not dithered (no frames
+to rebuild the dither from: it showed as grain), so the shafts show their 10 slices as soft bands.
+They fade on the flat map only, not near the base as the clouds do: the rain presets' bases are 600 to 800 m up. Through the fixtures' haze they darken the horizon by about 30 levels at a visibility of 1.5 km. Not
 drawn from above the base yet. The weather maps its rate: rain 0.25 R^0.63 per km, snow about 1.3 S^0.7.
 
 ### Clouds: dense volume
