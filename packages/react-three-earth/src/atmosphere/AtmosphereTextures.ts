@@ -1,7 +1,7 @@
 // Generation and caching of the Bruneton lookup textures; the passes are in precomputePasses.ts, the targets in
 // atmosphereTextureTargets.ts.
 
-import { FloatType, HalfFloatType, LinearFilter, NearestFilter, type RenderTarget, type RenderTarget3D, type Texture, type TextureDataType } from 'three'
+import { HalfFloatType, LinearFilter, NearestFilter, type RenderTarget, type RenderTarget3D, type Texture, type TextureDataType } from 'three'
 import { uniform } from 'three/tsl'
 import { NodeMaterial, QuadMesh, type Node, type Renderer } from 'three/webgpu'
 
@@ -214,11 +214,11 @@ export class AtmosphereTextures implements AtmosphereTextureSet {
   }
 
   /**
-   * The scattering texture is filtered in hardware and accumulates orders by additive blending: 32-bit
-   * floats where the GPU can filter and blend them, half floats otherwise (enough for radiance).
+   * The scattering texture is filtered in hardware and accumulates orders by additive blending. Half floats on every
+   * device: enough for radiance, half the memory, and phones filter them at full rate (32-bit reads cost several times more).
    */
-  protected selectScatteringType(renderer: Renderer): TextureDataType {
-    return renderer.hasFeature('float32-filterable') && renderer.hasFeature('float32-blendable') ? FloatType : HalfFloatType
+  protected selectScatteringType(): TextureDataType {
+    return HalfFloatType
   }
 
   /**
@@ -233,7 +233,7 @@ export class AtmosphereTextures implements AtmosphereTextureSet {
     const start = performance.now()
 
     this.storing = null
-    const scatteringType = this.selectScatteringType(renderer)
+    const scatteringType = this.selectScatteringType()
 
     this.scatteringTarget.texture.type = scatteringType
     const cache = options.cache ?? null
@@ -284,11 +284,7 @@ export class AtmosphereTextures implements AtmosphereTextureSet {
   /** The units that fill the textures: from the cache first, then the precomputed file, then generation. */
   protected async prepareUnits(request: UnitRequest): Promise<PreparedUnits> {
     const { cache, cacheKey, scatteringType, createMaterial, disposables, signal } = request
-    let cached = cache === null || cacheKey === null ? null : await cache.read(cacheKey)
-
-    if (cached === null && cache !== null && scatteringType !== HalfFloatType) {
-      cached = await cache.read(createAtmosphereCacheKey(this.model.parameters, true))
-    }
+    const cached = cache === null || cacheKey === null ? null : await cache.read(cacheKey)
 
     throwIfAborted(signal)
     const fromCache = cached === null ? null : this.createUploadUnits(cached, scatteringType, createMaterial, disposables)

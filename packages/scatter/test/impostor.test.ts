@@ -95,7 +95,14 @@ describe('ScatterImpostor', () => {
     expect(impostor.baked).toBe(true)
     expect(drawn).toEqual([impostor.colorTarget, impostor.normalTarget, impostor.colorTarget, impostor.normalTarget])
     expect(called).toBe(1)
+    // The bake's depth textures go with it; a bake after `dispose` gets its own again.
+    expect(impostor.colorTarget.depthTexture).toBeNull()
+    expect(impostor.normalTarget.depthTexture).toBeNull()
     impostor.dispose()
+    impostor.bake(renderer)
+    expect(impostor.colorTarget.depthTexture).not.toBeNull()
+    impostor.dispose()
+    expect(impostor.colorTarget.depthTexture).toBeNull()
   })
 
   it('states the fix for wrong options', () => {

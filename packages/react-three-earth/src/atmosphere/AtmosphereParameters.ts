@@ -219,8 +219,8 @@ export class AtmosphereParameters {
 
   /**
    * Lookup texture sizes. The defaults are Bruneton's. The 3D scattering texture is 256 × 128 × 32
-   * texels: 8 MB in half floats (used on most phones) or 16 MB in 32-bit floats. Generation needs three
-   * more textures of that size for a moment (+24 MB or +48 MB at peak), freed when it finishes.
+   * texels: 8 MB in half floats. Generation needs three more textures of that size for a moment (+24 MB at
+   * peak), freed when it finishes.
    */
   textureSizesTexels: AtmosphereTextureSizes = {
     transmittance: new Vector2(256, 64),

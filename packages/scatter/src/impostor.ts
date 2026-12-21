@@ -2,7 +2,7 @@ import {
   BufferAttribute,
   BufferGeometry,
   Color,
-  HalfFloatType,
+  DepthTexture,
   InstancedMesh,
   LinearFilter,
   LinearMipmapLinearFilter,
@@ -10,6 +10,7 @@ import {
   OrthographicCamera,
   RenderTarget,
   Scene,
+  SRGBColorSpace,
   UnsignedByteType,
   Vector3,
   type Material,
@@ -70,7 +71,7 @@ const VIEW_MARGIN = 0.86
  * the four views nearest the direction it is seen from and lit like the object. `Scatter` bakes one for a level of
  * detail given `impostor`; create one yourself to share it between scatters.
  *
- * The colour atlas is half float (8 bytes a pixel), the normals 8-bit, both with mipmaps: about 11 MB at the defaults.
+ * Both atlases are 8-bit (the colour in sRGB) with mipmaps: about 11 MB at the defaults.
  * @example
  * import { Scatter, ScatterImpostor } from '@earthkit/scatter'
  * import { ConeGeometry } from 'three'
@@ -130,10 +131,11 @@ export class ScatterImpostor {
     this.center.copy(geometry.boundingSphere!.center)
     this.viewRadius = Math.max(1e-3, geometry.boundingSphere!.radius) / VIEW_MARGIN
     const size = framesPerSide * frameSizePixels
-    const options = { depthBuffer: true, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter }
+    const options = { depthBuffer: false, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, type: UnsignedByteType }
 
-    this.colorTarget = new RenderTarget(size, size, { ...options, type: HalfFloatType })
-    this.normalTarget = new RenderTarget(size, size, { ...options, type: UnsignedByteType })
+    // sRGB: the GPU encodes on write and decodes on read, so 8 bits hold dark bark and leaves without banding.
+    this.colorTarget = new RenderTarget(size, size, { ...options, colorSpace: SRGBColorSpace })
+    this.normalTarget = new RenderTarget(size, size, options)
   }
 
   /** Whether the views are baked and the impostor can be drawn. */
@@ -268,6 +270,8 @@ export class ScatterImpostor {
 
     camera.position.set(0, 0, this.viewRadius * 2)
     camera.updateMatrixWorld(true)
+    this.attachDepth(this.colorTarget)
+    this.attachDepth(this.normalTarget)
     const state: BakeScene = { scene, camera, views, colorMaterial, normalMaterial, colorReady: false, normalReady: false, startedAt: performance.now() }
 
     compileInBackground(colorMaterial, { onReady: () => void (state.colorReady = true) })
@@ -299,6 +303,20 @@ export class ScatterImpostor {
     scene.colorMaterial.dispose()
     scene.normalMaterial.dispose()
     scene.views.dispose()
+    this.detachDepth(this.colorTarget)
+    this.detachDepth(this.normalTarget)
+  }
+
+  /** Gives an atlas a depth texture while it is baked: the impostor keeps its colours only. */
+  protected attachDepth(target: RenderTarget): void {
+    target.depthBuffer = true
+    target.depthTexture = new DepthTexture(target.width, target.height)
+  }
+
+  protected detachDepth(target: RenderTarget): void {
+    target.depthTexture?.dispose()
+    target.depthTexture = null
+    target.depthBuffer = false
   }
 
   /** The geometry baked: the object's attributes, with normals (flat ones when it has none) and the per-object numbers. */

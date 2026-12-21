@@ -31,6 +31,17 @@ describe('overcast (sunOcclusion)', () => {
     atmosphere.sunOcclusion = 0.6
     expect(atmosphere.context.sunOcclusion.value).toBe(0.6)
   })
+
+  it('clamps the drawn share of the clouds to 0..1, none by default', () => {
+    const atmosphere = new Atmosphere({ cache: false })
+
+    expect(atmosphere.drawnCloudShare).toBe(0)
+    atmosphere.drawnCloudShare = 2
+    expect(atmosphere.context.drawnCloudShare.value).toBe(1)
+    atmosphere.drawnCloudShare = Number.NaN
+    expect(atmosphere.drawnCloudShare).toBe(0)
+  })
+
   it('dims the CPU skylight towards the deck’s share of the sun and sky, as the shaders do, and leaves the sun alone', () => {
     const atmosphere = new Atmosphere({ cache: false })
 
