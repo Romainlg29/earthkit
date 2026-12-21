@@ -270,9 +270,8 @@ sun, Moon and sky light above it), and the sun's disc, the Moon, the stars and t
 light on surfaces is left to the sun shadows, which know where the clouds are. A camera above the deck's top
 (`atmosphere.overcastTopMeters`, default 8000) sees the sky clear again, while the ground under it stays overcast.
 
-`@earthkit/clouds` sets both while installed, and `atmosphere.drawnCloudShare` (0 to 1) to how much of its clouds
-shows, so the sky and stars stay clear in the gaps: leave the prop unset then. Without it, set it yourself (a uniform,
-so any time), and give the ground a sun shadow too or it stays sunlit:
+`@earthkit/clouds` sets both, and `atmosphere.drawnCloudShare` (0 to 1: how much of its clouds shows, so the sky stays
+clear in the gaps): leave the prop unset then. Without it, set it yourself (a uniform), with a sun shadow for the ground:
 
 ```tsx
 import { Atmosphere } from '@earthkit/globe/react'
