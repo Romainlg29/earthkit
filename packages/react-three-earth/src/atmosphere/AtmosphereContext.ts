@@ -1,5 +1,5 @@
 import { Matrix3, Matrix4, Quaternion, Vector3, type Camera } from 'three'
-import { float, Fn, If, inverseSqrt, max, mix, select, smoothstep, uniform, vec3 } from 'three/tsl'
+import { float, Fn, If, inverseSqrt, max, mix, select, smoothstep, uniform, varying, vec3 } from 'three/tsl'
 import type { Node, NodeFrame, Renderer, UniformNode } from 'three/webgpu'
 
 import { AerialPerspectiveVolume } from './AerialPerspectiveVolume.js'
@@ -91,6 +91,11 @@ export interface AtmosphereCameraNodes {
   atmospherePosition: Node<'vec3'>
   /** Rotation of world directions into the model's frame at the camera (`getEllipsoidToAtmosphereRotation`). */
   directionRotation: Node<'mat3'>
+  /**
+   * The cloud deck's light over the camera (`getOvercastRadiance`), looked up once per vertex: the same for every pixel.
+   * Leave it out of nodes for a point of your own.
+   */
+  overcastRadiance?: Node<'vec3'>
 }
 
 /** Sunlight and skylight illuminance at a point, as shader nodes (scaled luminance units). */
@@ -342,7 +347,7 @@ export class AtmosphereContext {
     atmospherePosition.onRenderUpdate(update)
     directionRotation.onRenderUpdate(update)
 
-    return { positionKilometers, atmospherePosition, directionRotation }
+    return { positionKilometers, atmospherePosition, directionRotation, overcastRadiance: varying(this.getOvercastRadiance(positionKilometers)) }
   }
 
   /**
@@ -467,7 +472,7 @@ export class AtmosphereContext {
     const transmittance = between.transmittance.toConst()
     // Under an overcast, the haze is lit by the deck: towards its light, as much as the air hides (an even sky's limit).
     const clear = between.radiance.add(moonlit).mul(this.skyLuminanceFactor)
-    const overcast = this.getOvercastRadiance(positionKilometers).mul(vec3(1).sub(transmittance))
+    const overcast = (camera.overcastRadiance ?? this.getOvercastRadiance(positionKilometers)).mul(vec3(1).sub(transmittance))
 
     return {
       transmittance: select(ready, transmittance, vec3(1)),
