@@ -7,6 +7,7 @@ interface ShaderBackend {
     renderer: WebGPURenderer,
   ): NodeBuilder & {
     build(): void
+    // oxlint-disable-next-line earthkit/no-glsl -- three's name for the shader its node builder wrote
     fragmentShader: string
     scene: Scene
     material: NodeMaterial
@@ -18,6 +19,7 @@ interface ShaderBackend {
 export const generateFragmentShader = (node: Node): string => {
   const canvas = { addEventListener: () => {}, removeEventListener: () => {}, style: {}, width: 4, height: 4 } as unknown as HTMLCanvasElement
   const renderer = new WebGPURenderer({ canvas })
+
   // What `init` sets up, which needs a GPU: no shared bind groups, and no optional feature.
   Object.assign(renderer, { _bindings: undefined, hasFeature: () => false })
   const material = new NodeMaterial()
@@ -31,5 +33,6 @@ export const generateFragmentShader = (node: Node): string => {
   builder.camera = quad.camera
   builder.build()
 
+  // oxlint-disable-next-line earthkit/no-glsl -- three's name for the shader its node builder wrote
   return builder.fragmentShader
 }

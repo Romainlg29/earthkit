@@ -201,7 +201,9 @@ describe('terrain water mask, imagery splits, sea level and plugins', () => {
     computeFlatPositions(geometry, new Matrix4().makeTranslation(new Vector3(6_378_137, 0, 0)), null)
     expect(geometry.getAttribute(TERRAIN_SURFACE_ATTRIBUTE).getX(0)).toBe(-1500)
   })
+})
 
+describe('terrain water mask, what the sea reads of it', () => {
   it('knows a tile without water from one with some, by its mask or by how low its ground reaches', () => {
     const shown = (plugin: TerrainWaterMaskPlugin, scene: Group, region?: number[]) => {
       plugin.processTileModel(scene, tile('tile') as never)

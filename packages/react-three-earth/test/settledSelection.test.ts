@@ -48,6 +48,7 @@ describe('SettledSelectionPlugin', () => {
 
     tiles.view.morph = 1
     while (plugin.doTilesNeedUpdate());
+
     tiles.view.anchorMercatorXMeters = 100
     expect(plugin.doTilesNeedUpdate()).toBe(true)
   })
@@ -60,6 +61,7 @@ describe('SettledSelectionPlugin', () => {
 
     tiles.stats.downloading = 0
     while (plugin.doTilesNeedUpdate());
+
     for (const type of ['load-model', 'load-error', 'dispose-model', 'needs-update', 'tile-visibility-change']) {
       tiles.dispatchEvent({ type })
       expect(plugin.doTilesNeedUpdate()).toBe(true)

@@ -95,19 +95,33 @@ describe('ScatterImpostor', () => {
     expect(impostor.baked).toBe(true)
     expect(drawn).toEqual([impostor.colorTarget, impostor.normalTarget, impostor.colorTarget, impostor.normalTarget])
     expect(called).toBe(1)
-    // The bake's depth textures go with it; a bake after `dispose` gets its own again.
-    expect(impostor.colorTarget.depthTexture).toBeNull()
-    expect(impostor.normalTarget.depthTexture).toBeNull()
     impostor.dispose()
-    impostor.bake(renderer)
-    expect(impostor.colorTarget.depthTexture).not.toBeNull()
-    impostor.dispose()
-    expect(impostor.colorTarget.depthTexture).toBeNull()
   })
 
   it('states the fix for wrong options', () => {
     expect(() => new ScatterImpostor({ geometry: low, framesPerSide: 1 })).toThrow('framesPerSide must be an integer from 2 to 32')
     expect(() => new ScatterImpostor({ geometry: low, framesPerSide: 32, frameSizePixels: 256 })).toThrow('at most 4096')
+  })
+})
+
+describe('ScatterImpostor memory', () => {
+  it('holds depth textures only while it bakes', () => {
+    const impostor = new ScatterImpostor({ geometry: low })
+    const { renderer } = fakeRenderer()
+
+    impostor.bake(renderer)
+    expect(impostor.colorTarget.depthTexture).not.toBeNull()
+    compiled(impostor)
+    impostor.bake(renderer)
+    expect(impostor.baked).toBe(true)
+    expect(impostor.colorTarget.depthTexture).toBeNull()
+    expect(impostor.normalTarget.depthTexture).toBeNull()
+    // A bake after `dispose` gets its own again.
+    impostor.dispose()
+    impostor.bake(renderer)
+    expect(impostor.normalTarget.depthTexture).not.toBeNull()
+    impostor.dispose()
+    expect(impostor.normalTarget.depthTexture).toBeNull()
   })
 })
 

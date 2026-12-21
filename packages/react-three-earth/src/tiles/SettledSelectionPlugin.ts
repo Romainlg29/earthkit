@@ -1,5 +1,5 @@
 import type { TilesRenderer } from '3d-tiles-renderer'
-import { Matrix4, type Camera } from 'three'
+import { type Matrix4, type Camera } from 'three'
 
 import type { EarthTilesRenderer } from './EarthTilesRenderer.js'
 

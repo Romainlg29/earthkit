@@ -1,7 +1,9 @@
+import { getHeightAboveEllipsoidMeters } from '@earthkit/globe/nodes'
 import { type Atmosphere, type Earth } from '@earthkit/globe'
-import { type CloudState } from './cloudSettings.js'
+import { MathUtils, type Vector3 } from 'three'
+import { CLOUD_TYPE_HEAPING, cloudSunOcclusion, type CloudState, typeDensityScale } from './cloudSettings.js'
 import type { Clouds } from './Clouds.js'
-import { LAYER_ORDER_MARGIN_METERS } from './cloudNodes.js'
+import { heapedTopShare, LAYER_ORDER_MARGIN_METERS, OVERCAST_FADE_END_METERS, OVERCAST_FADE_START_METERS } from './cloudNodes.js'
 
 /**
  * The render pass's order among the radiance passes, for the cloud layer nearest the camera's height (the others run before).
@@ -37,6 +39,25 @@ export interface CloudOvercastRequest {
   topMeters: number
   cameraHeightMeters: number
   drawnShare: number
+}
+
+/**
+ * Fills in what a layer with this state, covering `cover` of the sky over the camera, asks for (all but `drawnShare`).
+ *
+ * @internal
+ * @hot
+ */
+export const fillOvercastRequest = (request: CloudOvercastRequest, state: CloudState, cover: number, cameraPositionMeters: Vector3): void => {
+  const { densityScale, altitudeMeters, thicknessMeters, cloudType } = state
+  // A set type's clouds stop at its top; varied ones may reach the layer's.
+  const topMeters = altitudeMeters + thicknessMeters * (cloudType === 'varied' ? 1 : heapedTopShare(CLOUD_TYPE_HEAPING[cloudType]))
+  // The cover over the camera says little of the ground seen from space: it fades out on the way there.
+  const metersAboveTop = cameraPositionMeters.lengthSq() === 0 ? 0 : getHeightAboveEllipsoidMeters(cameraPositionMeters) - topMeters
+  const nearness = 1 - MathUtils.smoothstep(metersAboveTop, OVERCAST_FADE_START_METERS, OVERCAST_FADE_END_METERS)
+
+  request.sunOcclusion = cloudSunOcclusion(cover, typeDensityScale(densityScale, cloudType)) * nearness
+  request.topMeters = topMeters
+  request.cameraHeightMeters = metersAboveTop + topMeters
 }
 
 /**

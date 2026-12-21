@@ -1,5 +1,5 @@
 import type { Earth } from '@earthkit/globe'
-import { PerspectiveCamera, Vector3 } from 'three'
+import { PerspectiveCamera, type Vector3 } from 'three'
 import { describe, expect, it, vi } from 'vitest'
 
 import * as positions from '../src/geometry/positions.js'
@@ -69,7 +69,11 @@ describe('LiveOverlay', () => {
       [-half, -half],
     ]
     const polygon = feature({ type: 'Polygon', coordinates: [square(2), square(1).reverse()] })
-    const content: OverlayContent = { features: [{ feature: polygon, style: { ...DEFAULT_DRAW_STYLE, fillOpacity: 0.5, lineOpacity: 0 } }], lines: [], handles: [] }
+    const content: OverlayContent = {
+      features: [{ feature: polygon, style: { ...DEFAULT_DRAW_STYLE, fillOpacity: 0.5, lineOpacity: 0 } }],
+      lines: [],
+      handles: [],
+    }
 
     overlay.draw(camera, content)
     // 40 pixels a unit: a square of 4 by 4 less one of 2 by 2.

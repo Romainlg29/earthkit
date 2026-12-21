@@ -147,12 +147,12 @@ describe('Water', () => {
 
   it('rests its waves while no water is in view, keeps their clock, and wakes for a probe', () => {
     const water = new Water({ preset: 'calm' })
-    const internals = water as unknown as { updateWaves(earth: Earth, deltaSeconds: number, camera: Camera, renderer: undefined): boolean }
+    const internals = water as unknown as { updateWaves(earth: Earth, deltaSeconds: number, camera: Camera, renderer?: undefined): boolean }
     const updateSurface = vi.spyOn(water.waveSurface, 'update').mockReturnValue(true)
     const camera = new PerspectiveCamera()
     const terrain = { waterInView: false }
     const earth = { terrain } as unknown as Earth
-    const update = (): boolean => internals.updateWaves(earth, 0.5, camera, undefined)
+    const update = (): boolean => internals.updateWaves(earth, 0.5, camera)
     const startSeconds = water.waveSurface.timeSeconds
 
     expect(update()).toBe(false)

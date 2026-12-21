@@ -40,6 +40,22 @@ const compiled = (map: SunShadowMap | SkyLayerMap): void => {
 
 const camera = new PerspectiveCamera()
 
+/** Updates a map for a frame and gives how many times it drew. */
+const drawCounter = <Registry>(
+  map: { update(renderer: Renderer, camera: PerspectiveCamera, registry: Registry, view: AtmosphereMapView): void },
+  registry: Registry,
+  view: AtmosphereMapView,
+) => {
+  const { renderer, render } = countingRenderer()
+
+  return (): number => {
+    render.mockClear()
+    map.update(renderer, camera, registry, view)
+
+    return render.mock.calls.length
+  }
+}
+
 describe('DrawnValues', () => {
   it('goes stale past a tolerance from what was drawn, not from the last frame, and rests a limited time', () => {
     const values = new DrawnValues()
@@ -59,6 +75,7 @@ describe('DrawnValues', () => {
     let rests = 0
 
     while (!follow(1.2)) rests++
+
     expect(rests).toBe(29)
     values.drawn()
     expect(follow(Number.NaN)).toBe(true)
@@ -71,16 +88,10 @@ describe('SunShadowMap', () => {
   const setup = (revision?: () => number) => {
     const registry = new SunShadowRegistry()
     const map = new SunShadowMap(RADII_METERS)
-    const { renderer, render } = countingRenderer()
     const view = viewAt(0.1)
 
     registry.register({ name: 'shade', transmittance: () => float(0.5), ...(revision === undefined ? {} : { revision }) })
-    const draws = (): number => {
-      render.mockClear()
-      map.update(renderer, camera, registry, view)
-
-      return render.mock.calls.length
-    }
+    const draws = drawCounter(map, registry, view)
 
     // While the pass compiles, each frame asks for it.
     expect(draws() + draws()).toBe(2)
@@ -138,14 +149,8 @@ describe('SkyLayerMap', () => {
     let revision = 1
     const registry = new SkyLayerRegistry()
     const map = new SkyLayerMap(RADII_METERS)
-    const { renderer, render } = countingRenderer()
     const view = viewAt(0.1)
-    const draws = (): number => {
-      render.mockClear()
-      map.update(renderer, camera, registry, view)
-
-      return render.mock.calls.length
-    }
+    const draws = drawCounter(map, registry, view)
 
     registry.register({ name: 'veil', radiance: () => vec4(0, 0, 0, 1), altitudeMeters: 2000, revision: () => revision })
     draws()

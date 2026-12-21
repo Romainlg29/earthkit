@@ -293,7 +293,8 @@ export class CloudPass {
     })() as unknown as Node<'vec4'>
 
     // At every quality at a lower resolution: without the clouds' frames to rebuild from (`'low'`), at half.
-    const lowResolution = rtt(shafts, null, null, { resolutionScale: temporal ? resolutionScale : SHAFT_RESOLUTION_SCALE, type: HalfFloatType, depthBuffer: false })
+    const scale = temporal ? resolutionScale : SHAFT_RESOLUTION_SCALE
+    const lowResolution = rtt(shafts, null, null, { resolutionScale: scale, type: HalfFloatType, depthBuffer: false })
     const shown = uniform(1)
 
     disposeOnRebuild(lowResolution as unknown as { dispose(): void })

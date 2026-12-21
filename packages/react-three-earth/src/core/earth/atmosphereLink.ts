@@ -9,7 +9,12 @@ import type { Atmosphere } from '../Atmosphere.js'
 
 const mapCameraScratch = /*#__PURE__*/ new Vector3()
 // Its sun direction is the atmosphere's own vector, set each frame.
-const mapViewScratch: AtmosphereMapView = { cameraPositionMeters: mapCameraScratch, sunDirection: /*#__PURE__*/ new Vector3(), altitudeKilometers: 0, lightRevision: 0 }
+const mapViewScratch: AtmosphereMapView = {
+  cameraPositionMeters: mapCameraScratch,
+  sunDirection: /*#__PURE__*/ new Vector3(),
+  altitudeKilometers: 0,
+  lightRevision: 0,
+}
 const mapAtmosphereScratch = /*#__PURE__*/ new Vector3()
 
 /**
