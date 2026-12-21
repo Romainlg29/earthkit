@@ -103,7 +103,7 @@ export class CloudVolumeLighting {
   sunDepth(march: VolumeMarch, column: VolumeColumn, absorbed: Node<'float'>): Node<'float'> {
     const { textures, sunRise, sunDrifted } = march
     const { sunLit } = march.lights
-    const { height, envelope, columnExtinction, noisePoint, distance } = column
+    const { height, envelope, columnExtinction, noisePoint, distance, footprintKilometers } = column
 
     const sunDepth = float(0).toVar()
     // Far away, where a pixel spans more than the lumps' self-shadowing shows, fewer steps over the same reach.
@@ -115,7 +115,11 @@ export class CloudVolumeLighting {
         const lightHeight = height.add(sunRise.mul(middleKilometers)).toConst()
 
         If(lightHeight.greaterThan(0).and(lightHeight.lessThan(envelope.top)).and(sunDepth.mul(columnExtinction).lessThan(VOLUME_OPAQUE_LIGHT_DEPTH)), () => {
-          sunDepth.addAssign(this.shading.cloudAt(textures, noisePoint.add(sunDrifted.mul(middleKilometers)), lightHeight, envelope).mul(far - near))
+          sunDepth.addAssign(
+            this.shading
+              .cloudAt(textures, { noisePoint: noisePoint.add(sunDrifted.mul(middleKilometers)), height: lightHeight, footprintKilometers }, envelope)
+              .mul(far - near),
+          )
         })
       }
     }

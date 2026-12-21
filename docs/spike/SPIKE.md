@@ -2277,7 +2277,8 @@ The phase has three lobes (0.5 at g 0.8, 0.4 at g -0.25, 0.1 at g 0.97); the nar
 cloud against the sun. What looked flat before was the light scattered past the octaves (isotropic) reaching too deep
 and the sky lighting the bases nearly as much as the tops: the remainder's optical depth scale went from 1/8 to 1/4,
 the bases' skylight from 0.35 to 0.2 of the tops', and the cloud above dims the skylight twice as fast (0.5).
-The `rest` path past the steps still counts their reach again at the mean density (at most 1.5 km), so a thick cloud
+The `rest` path past the steps still counts their reach again at the mean density (at most 1.5 km; the heaped types'
+means rose to 0.7 and 0.55 of the cover squared with the cumulus' flat bases, see "the volume's shape"), so a thick cloud
 seen from above now reflects about 0.85 of the far layer instead of about 0.9: a fade band seen from above is the place
 to look for a seam. So is the narrow lobe against the sun (12 times the old peak; the far layer's lobe is 0.6).
 
@@ -2345,9 +2346,11 @@ layer's own clouds set how much of the sky is covered here and how high the clou
 Heaped clouds (stratocumulus up) are single cells. The shape noise read where the point's column meets the base, at
 two scales (the tile's and 2.63 times it, more of the large one in the cores of the layer's clouds, the mix spread
 back to one read's contrast about the noise's mean), says which columns hold a cloud and how far inside it they are. A
-cell stands tall in its core and short at its edge, its base sits low in its core and lifted up to a tenth of the top
-at its edge (so undersides are rounded and no two bases line up), and billows of the shape noise at half its tile
-(about 750 m down to 190 m) carve its outline. The type shapes the cells: stratocumulus' edges stand at 70 % of the
+cell stands tall in its core and short at its edge, its base sits low in its core and lifted up to a twentieth of the top
+at its edge, rounding over 15 % of the top's height (nearly flat undersides, as a cumulus' at the condensation level, no
+two exactly in line), and billows of the shape noise at a quarter of its tile (about 375 m down to 95 m) carve its
+outline, about a quarter as deep at the cell's base as at its head (flat underside, cauliflower top); finer than a
+pixel or a step they fade to the noise's mean, as the detail noise does, so they never shimmer. The type shapes the cells: stratocumulus' edges stand at 70 % of the
 core's height and round from 60 % of their height up (broad, flat-topped cells), cumulus' edges at 20 % and narrow
 from 15 % of the height up (towers with rounded heads). The column is read only 60 % of the way down, so the cells'
 sides bulge and lean rather than stand as walls. In a cumulus field's core the columns cover about 60 % at most, so
@@ -2356,7 +2359,7 @@ single clouds keep clear sky between them; stratocumulus may close into a deck.
 What it costs and leaves open: a heaped step reads the shape texture three times (the billows, the small and the large
 cells), in the view's steps and in each of the light's, and branches on the type so stratus and heaped clouds each pay
 for their own formula only. The light's mean density over the cells is modelled over uniform noise
-(`STRATOCUMULUS_MEAN_DENSITY`, `CUMULUS_MEAN_DENSITY`), not measured on the texture; `cloudPowderMean` and the
+(`STRATOCUMULUS_MEAN_DENSITY`, `CUMULUS_MEAN_DENSITY`, 0.7 and 0.55 of the cover squared since the flat bases), not measured on the texture; `cloudPowderMean` and the
 near/far reflectance seam were measured on the old shape and not again. The far layer and the ground shadows still
 draw a cumulus field's core in full, so its cover differs across the fade band at 50 km.
 

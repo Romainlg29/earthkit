@@ -64,7 +64,7 @@ import {
   setInverseRadii,
 } from './cloudNodes.js'
 import { type CloudNoiseTextures } from './cloudMarchTypes.js'
-import { heapedDensity, stratusDensity } from './cloudVolumeShape.js'
+import { type CloudPoint, heapedDensity, stratusDensity } from './cloudVolumeShape.js'
 import { VOLUME_HEAPED_MOST_COVERAGE, VOLUME_SIZE_GAIN, VOLUME_SHAPE_TILE_KILOMETERS } from './cloudNodes.js'
 import { texture3D } from 'three/tsl'
 
@@ -553,7 +553,7 @@ export class CloudShading {
   }
 
   /** The clouds' density at a point of the noise, at a height in the layer, before erosion: docs/spike/SPIKE.md, "Clouds: the volume's shape". */
-  cloudAt(textures: CloudNoiseTextures, noisePoint: Node<'vec3'>, height: Node<'float'>, envelope: CloudEnvelope): Node<'float'> {
+  cloudAt(textures: CloudNoiseTextures, { noisePoint, height, footprintKilometers }: CloudPoint, envelope: CloudEnvelope): Node<'float'> {
     const { lumpiness } = envelope
     const evolving = vec3(0, 0, this.evolution.mul(0.5))
     const density = float(0).toVar()
@@ -567,7 +567,11 @@ export class CloudShading {
     })
     If(lumpiness.greaterThan(0), () => {
       density.assign(
-        mix(density, heapedDensity({ textures, noisePoint, height, evolving, thicknessKilometers: this.thicknessKilometers }, envelope), lumpiness),
+        mix(
+          density,
+          heapedDensity({ textures, noisePoint, height, evolving, thicknessKilometers: this.thicknessKilometers, footprintKilometers }, envelope),
+          lumpiness,
+        ),
       )
     })
 

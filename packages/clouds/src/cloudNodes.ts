@@ -303,6 +303,15 @@ export const VOLUME_CELL_THRESHOLD_RANGE = 0.8
 export const VOLUME_CELL_EDGE_SOFTNESS = 0.3
 /** @internal */
 export const VOLUME_CELL_EROSION = 0.7
+/**
+ * Scales `VOLUME_CELL_EROSION` at a heaped cell's base and at its top (over 1 at the head): a smooth, flat underside
+ * under a lumpy head.
+ *
+ * @internal
+ */
+export const HEAPED_BASE_EROSION_SHARE = 0.35
+/** @internal */
+export const HEAPED_TOP_EROSION_SHARE = 1.3
 /** @internal */
 export const STRATOCUMULUS_LOWEST_TOP = 0.7
 /** @internal */
@@ -317,11 +326,14 @@ export const STRATOCUMULUS_TOP_NARROWING = 0.6
 /** @internal */
 export const CUMULUS_TOP_NARROWING = 0.15
 /**
- * Heaped clouds' billows: the shape noise at this share of its tile, lumps of about 750 m down to 190 m.
+ * Heaped clouds' billows: the shape noise at this share of its tile, lumps of about 375 m down to 95 m, as a cumulus'
+ * cauliflower shows them.
  *
  * @internal
  */
-export const HEAPED_BILLOW_TILE_SHARE = 0.5
+export const HEAPED_BILLOW_TILE_SHARE = 0.25
+/** Noise fades out once a pixel or a step spans more than this share of its tile: finer, it would only shimmer. @internal */
+export const NOISE_FADE_TILE_SHARE = 0.15
 /**
  * How much of its height a cell's column is read straight down: the rest moves through the noise as it rises, so its
  * sides bulge and lean rather than stand as walls.
@@ -332,13 +344,13 @@ export const VOLUME_CELL_VERTICALITY = 0.6
 
 /**
  * A cloud's base rounds over this share of its top's height, and sits up to this share higher at a heaped cell's edge
- * than in its core, so no two bases line up and each underside is a dome of its own.
+ * than in its core: nearly flat, as a cumulus' base is at the condensation level, but no two exactly in line.
  *
  * @internal
  */
-export const VOLUME_BASE_ROUNDING = 0.25
+export const VOLUME_BASE_ROUNDING = 0.15
 /** @internal */
-export const VOLUME_BASE_LIFT = 0.1
+export const VOLUME_BASE_LIFT = 0.05
 
 /**
  * The large lumps' scale against the shape noise's tile, not a whole number so the two tiles never repeat together,
@@ -442,16 +454,16 @@ export const VOLUME_TOP_GAIN = 1.5
 /**
  * The clouds' mean density below their top, against their densest: what light crosses on its way down. It goes about as
  * the square of the cover, times 0.75 for stratus (measured on the raw shape noise heaped clouds once used; stratus' own
- * not measured), 0.65 for stratocumulus' broad cells and 0.42 for cumulus' towers (modelled over uniform noise at the
- * covers each type usually shows).
+ * not measured), 0.7 for stratocumulus' broad cells and 0.55 for cumulus' towers (`heapedDensity` modelled over uniform
+ * noise at the covers each type usually shows).
  *
  * @internal
  */
 export const VOLUME_MEAN_DENSITY = 0.75
 /** @internal */
-export const STRATOCUMULUS_MEAN_DENSITY = 0.65
+export const STRATOCUMULUS_MEAN_DENSITY = 0.7
 /** @internal */
-export const CUMULUS_MEAN_DENSITY = 0.42
+export const CUMULUS_MEAN_DENSITY = 0.55
 /**
  * The longest path the light takes through a cloud to a point in it, kilometres: at a low light, it comes in through the
  * cloud's flank rather than down its column.
