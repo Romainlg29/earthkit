@@ -366,7 +366,7 @@ export const precipitationSettingsForWeather = (state: WeatherState): WeatherPre
 }
 
 /** The weather's settings for the `Lightning` effect. */
-export type WeatherLightningSettings = Required<Pick<LightningSettings, 'flashesPerMinute'>>
+export type WeatherLightningSettings = Required<Pick<LightningSettings, 'flashesPerMinute' | 'cloudBaseMeters'>>
 
 /**
  * The `Lightning` effect's settings for a weather (0 flashes when it has none, which stands its pass by).
@@ -378,7 +378,7 @@ export type WeatherLightningSettings = Required<Pick<LightningSettings, 'flashes
  * const lightning = new Lightning(lightningSettingsForWeather(resolveWeatherState({ preset: 'storm' })))
  */
 export const lightningSettingsForWeather = (state: WeatherState): WeatherLightningSettings => {
-  return { flashesPerMinute: state.lightningFlashesPerMinute }
+  return { flashesPerMinute: state.lightningFlashesPerMinute, cloudBaseMeters: state.cloudAltitudeMeters }
 }
 
 /** The weather's settings for the `LensDroplets` effect. */
