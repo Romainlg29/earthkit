@@ -35,6 +35,8 @@ export interface CloudPassHost {
   march: CloudMarch
   createViewNodes: (camera: Camera) => CloudViewNodes
   quality: () => CloudQuality
+  /** The pass is built, under this atmosphere (not on screen yet). */
+  built: (atmosphere: Atmosphere | null) => void
   /** The material compiling in the background (null for none), and the one that has compiled. */
   compiling: (material: Material | null) => void
   compiled: (material: Material) => void
@@ -130,10 +132,12 @@ export class CloudPass {
     const pass = this.beginPass(inputs)
     const clouds = this.cloudsNode(pass)
     // 1 once this build's pass has compiled (it compiles in the background), 0 before: one per build, so that an output
-    // still showing an earlier build keeps its clouds while this one compiles.
+    // still showing an earlier build of this registration keeps its clouds while this one compiles.
     const layerShown = uniform(1)
     const layer = this.layerNode(pass, clouds, layerShown)
     const shafts = this.showersBuilt ? this.shaftsNode(pass) : null
+
+    this.host.built(inputs.atmosphere)
 
     return this.composite(pass, layer, layerShown, shafts)
   }
@@ -469,42 +473,41 @@ export class CloudPass {
   /** The clouds as the pass shows them: rebuilt from the frames before at a lower resolution, or as drawn. */
   protected layerNode(pass: CloudPassFrame, clouds: Node<'vec4'>, layerShown: UniformNode<'float', number>): Node<'vec4'> {
     const { camera, disposeOnRebuild, resolutionScale, temporal, frameOffset } = pass
-    let layer: Node<'vec4'>
 
-    if (temporal) {
-      const lowResolution = rtt(clouds, null, null, { resolutionScale, type: HalfFloatType })
-
-      disposeOnRebuild(lowResolution as unknown as { dispose(): void })
-      // The clouds' shader is the largest of the frame (seconds for the driver to compile, tens on WebGL 2): it compiles
-      // in the background, and the layer stays clear until it is ready instead of freezing the frame. Reads three r187's
-      // RTTNode `_quadMesh`.
-      const quad = (lowResolution as unknown as { _quadMesh?: { material?: Material } })._quadMesh
-
-      if (quad?.material !== undefined) {
-        const material = quad.material
-
-        this.host.compiling(material)
-        layerShown.value = 0
-        compileInBackground(material, {
-          onReady: () => {
-            layerShown.value = 1
-            this.host.compiled(material)
-          },
-        })
-      }
-
-      const rebuilt = new CloudTemporalNode(lowResolution as unknown as TextureNode, camera, frameOffset as unknown as Node<'vec2'>, direction =>
-        this.reprojectionDistance(pass, direction),
-      )
-
-      disposeOnRebuild(rebuilt)
-      layer = rebuilt as unknown as Node<'vec4'>
-    } else {
-      layer = clouds as unknown as Node<'vec4'>
+    if (!temporal) {
       this.host.compiling(null)
+
+      return clouds
     }
 
-    return layer
+    const lowResolution = rtt(clouds, null, null, { resolutionScale, type: HalfFloatType })
+
+    disposeOnRebuild(lowResolution as unknown as { dispose(): void })
+    // The clouds' shader is the largest of the frame (seconds for the driver to compile, tens on WebGL 2): it compiles
+    // in the background, and the layer stays clear until it is ready instead of freezing the frame. Reads three r187's
+    // RTTNode `_quadMesh`.
+    const quad = (lowResolution as unknown as { _quadMesh?: { material?: Material } })._quadMesh
+
+    if (quad?.material !== undefined) {
+      const material = quad.material
+
+      this.host.compiling(material)
+      layerShown.value = 0
+      compileInBackground(material, {
+        onReady: () => {
+          layerShown.value = 1
+          this.host.compiled(material)
+        },
+      })
+    }
+
+    const rebuilt = new CloudTemporalNode(lowResolution as unknown as TextureNode, camera, frameOffset as unknown as Node<'vec2'>, direction =>
+      this.reprojectionDistance(pass, direction),
+    )
+
+    disposeOnRebuild(rebuilt)
+
+    return rebuilt as unknown as Node<'vec4'>
   }
 
   // Reprojected at the layer's mid-height shell, where most of the clouds' light comes from. The volume's clouds are

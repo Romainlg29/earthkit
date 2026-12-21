@@ -25,6 +25,15 @@ export interface CloudViewer {
 const scratchPosition = new Vector3()
 
 /**
+ * How much of the layer shows to a camera at this height above the ellipsoid, 0 to 1: a flat sheet fades within about a
+ * kilometre of it, above or below, and inside it; volumetric clouds stay, to fly through.
+ *
+ * @internal
+ */
+export const layerNearFade = (shading: CloudShading, { altitudeMeters, thicknessMeters }: CloudState, heightMeters: number): number =>
+  shading.volumeRangeKilometers.value > 0 ? 1 : cloudNearFade(Math.max(altitudeMeters - heightMeters, heightMeters - altitudeMeters - thicknessMeters, 0))
+
+/**
  * The uniforms that follow the camera a pipeline renders with, made per build so that each pipeline (or earth) keeps
  * its own: the camera's position, the shell's quadratic in double precision, and the fade near the shell and on the
  * flat map. Whichever of them a shader reads first updates them all (a few dozen flops).
@@ -68,13 +77,10 @@ export const createCloudViewNodes = (camera: Camera, viewer: CloudViewer): Cloud
     nodes.scaledOffset.value = scale(nodes.scaledCamera.value, position, viewer.shading.inverseRadii.value)
     nodes.scaledOffsetBase.value = scale(nodes.scaledCameraBase.value, position, viewer.shading.inverseBaseRadii.value)
     nodes.scaledOffsetTop.value = scale(nodes.scaledCameraTop.value, position, viewer.shading.inverseTopRadii.value)
-    // Fades within about a kilometre of the layer, above or below it, and inside it; volumetric clouds stay, to fly through.
     const height = getHeightAboveEllipsoidMeters(position)
-    const { altitudeMeters, thicknessMeters } = viewer.state()
-    const metersFromLayer = Math.max(altitudeMeters - height, height - altitudeMeters - thicknessMeters, 0)
 
     nodes.morphVisibility.value = viewer.morphVisibility()
-    nodes.visibility.value = nodes.morphVisibility.value * (viewer.shading.volumeRangeKilometers.value > 0 ? 1 : cloudNearFade(metersFromLayer))
+    nodes.visibility.value = nodes.morphVisibility.value * layerNearFade(viewer.shading, viewer.state(), height)
     // Raining under the base, the shafts show (and want their frames) though the clouds fade near it.
     const raining = viewer.shading.showerExtinction.value > 0 && nodes.scaledOffsetBase.value < 0
 

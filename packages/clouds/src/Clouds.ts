@@ -1,7 +1,7 @@
 import { getHeightAboveEllipsoidMeters } from '@earthkit/globe/nodes'
 import { PLUGIN_API_VERSION, type EarthPlugin, type PluginContext, type PluginFrame, type SkyLayerInputs } from '@earthkit/globe/plugin'
 import { type Atmosphere, type Earth } from '@earthkit/globe'
-import { MathUtils, Vector3, type Camera, type Material } from 'three'
+import { MathUtils, Vector3, type Camera } from 'three'
 import type { Node } from 'three/webgpu'
 
 import type { CloudCoverageMap } from './CloudCoverageMap.js'
@@ -50,7 +50,8 @@ import { CloudLighting } from './cloudLighting.js'
 import { CloudMarch } from './cloudMarch.js'
 import { CloudPass } from './cloudPass.js'
 import { cloudVolumeStatus } from './cloudSettings.js'
-import { type CloudViewer, createCloudViewNodes } from './cloudViewNodes.js'
+import { CloudsOnScreen } from './cloudsOnScreen.js'
+import { type CloudViewer, createCloudViewNodes, layerNearFade } from './cloudViewNodes.js'
 
 const scratchSun = new Vector3()
 
@@ -124,12 +125,10 @@ export class Clouds implements EarthPlugin {
     march: this.march,
     createViewNodes: camera => this.createViewNodes(camera),
     quality: () => this.qualityValue,
-    compiling: material => void (this.compilingMaterial = material),
+    built: atmosphere => this.onScreen.built(atmosphere),
+    compiling: material => this.onScreen.compile(material),
     compiled: material => {
-      if (this.compilingMaterial !== material) return
-
-      this.compilingMaterial = null
-      this.requestSettledFrames()
+      if (this.onScreen.compiled(material)) this.requestSettledFrames()
     },
     showersCompiled: () => this.requestSettledFrames(),
   })
@@ -143,18 +142,18 @@ export class Clouds implements EarthPlugin {
   protected lastDateMilliseconds = Number.NaN
   /** How far the wind carried the clouds by frame time since the date last changed, metres (`cloudDriftMeters`). */
   protected freeDriftMeters = 0
-  /** The low-resolution pass's material while it compiles in the background, null once it is ready. */
-  protected compilingMaterial: Material | null = null
+  /** Whether the clouds have compiled and show yet: until then, the atmosphere's sky stands in for them. */
+  protected readonly onScreen = new CloudsOnScreen()
   /** At the `'ultra'` quality: true once the 3D noise is generated. */
   protected volumeNoiseReady = false
   /** Frames still to draw so that the clouds rebuilt from the frames before converge (at a resolution scale under 1). */
   protected settleFrames = 0
   /** The camera's position in the frame being drawn, ECEF metres: the clouds over it set the atmosphere's overcast. */
   protected readonly cameraPositionMeters = new Vector3()
-  /** The atmosphere whose `sunOcclusion` and `overcastTopMeters` the clouds set while installed, with the earth's other layers. */
+  /** The atmosphere whose overcast the clouds set while installed, with the earth's other layers. */
   protected overcastAtmosphere: Atmosphere | null = null
   /** What the clouds ask of that atmosphere's overcast, filled in place each frame. */
-  protected readonly overcastRequest: CloudOvercastRequest = { sunOcclusion: 0, topMeters: 0, cameraHeightMeters: 0 }
+  protected readonly overcastRequest: CloudOvercastRequest = { sunOcclusion: 0, topMeters: 0, cameraHeightMeters: 0, drawnShare: 0 }
   /** Whether the frame being drawn is one of those: any other frame (tiles loading, the app's own changes) starts them. */
   protected drawingSettleFrame = false
 
@@ -287,9 +286,10 @@ export class Clouds implements EarthPlugin {
   }
 
   /**
-   * Sets the atmosphere's overcast from the clouds over the camera: under them its sky, haze and skylight dim, and above
-   * their top they clear. The cover is the coverage map's over the camera once loaded, else `coverage` (the procedural
-   * weather's average cover). Passing null, or another atmosphere, puts the last one back as it was before.
+   * Sets the atmosphere's overcast from the clouds over the camera: under them its haze and skylight dim (its sky only
+   * where the clouds do not show), and above their top they clear. The cover is the coverage map's over the camera once
+   * loaded, else `coverage` (the procedural weather's average cover). Passing null, or another atmosphere, puts the last
+   * one back as it was before.
    */
   protected followOvercast(atmosphere: Atmosphere | null): void {
     if (this.overcastAtmosphere !== atmosphere) {
@@ -307,22 +307,21 @@ export class Clouds implements EarthPlugin {
     const position = this.cameraPositionMeters
     const metersAboveTop = position.lengthSq() === 0 ? 0 : getHeightAboveEllipsoidMeters(position) - topMeters
     const nearness = 1 - MathUtils.smoothstep(metersAboveTop, OVERCAST_FADE_START_METERS, OVERCAST_FADE_END_METERS)
-    const sunOcclusion = cloudSunOcclusion(this.coverAboveCamera(coverage), typeDensityScale(densityScale, cloudType)) * this.morphVisibility * nearness
-    const before = atmosphere.sunOcclusion
-
     const request = this.overcastRequest
 
-    request.sunOcclusion = sunOcclusion
+    request.sunOcclusion = cloudSunOcclusion(this.coverAboveCamera(coverage), typeDensityScale(densityScale, cloudType)) * this.morphVisibility * nearness
     request.topMeters = topMeters
     request.cameraHeightMeters = metersAboveTop + topMeters
-    joinOvercast(atmosphere, this, request)
+    request.drawnShare = this.onScreen.hasShown() ? layerNearFade(this.shading, this.stateValue, request.cameraHeightMeters) : 0
     // Set before this frame's render, but a change (a jump, the map loading) asks for one more to settle on it.
-    if (Math.abs(atmosphere.sunOcclusion - before) > 1e-3) this.earth?.requestFrame()
+    if (joinOvercast(atmosphere, this, request)) this.earth?.requestFrame()
   }
 
   /** Registers the render pass at `passOrder`, in place of the one before, with rain shafts once it has rained. */
   protected registerPass(context: PluginContext): void {
+    // A pass registered again leaves the screen until its own build shows.
     this.removePass?.()
+    this.onScreen.reset()
     this.removePass = context.registerRenderPass({ name: this.name, stage: 'radiance', order: this.passOrder, build: inputs => this.pass.build(inputs) })
   }
 
@@ -437,6 +436,7 @@ export class Clouds implements EarthPlugin {
     context.onUpdate(frame => this.update(earth, context, frame))
     context.onDispose(() => {
       this.followOvercast(null)
+      this.onScreen.reset()
       layersOf(earth).delete(this)
       // The context removes this layer's own registrations; the others' sky layers keep their order.
       this.removePass = null
@@ -495,7 +495,7 @@ export class Clouds implements EarthPlugin {
 
     // Not before the first view has loaded: parsing and composing its tiles slows frames the clouds do not cost. (Tiles
     // loading later, as the camera moves, are counted: they may never stop while it does.)
-    if (this.adaptiveQuality && showing && this.askedForFrame && earth.loaded && this.compilingMaterial === null) this.measureFrame(deltaSeconds)
+    if (this.adaptiveQuality && showing && this.askedForFrame && earth.loaded && !this.onScreen.compiling) this.measureFrame(deltaSeconds)
 
     const settling = this.settleFrames > 0 && CLOUD_QUALITY_LEVELS[this.qualityValue].resolutionScale < 1
 
