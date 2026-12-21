@@ -1,6 +1,6 @@
 import { Matrix4, Vector3, type Camera } from 'three'
 
-import { isOccludedByEllipsoid } from '../../core/projection.js'
+import { isOccludedByEllipsoid } from '../../core/horizon.js'
 import type { ViewMorph } from '../../view/ViewMorph.js'
 import { SYMBOL_LINE } from '../worker/symbols.js'
 import { labelPosition } from './labelPosition.js'

@@ -1,7 +1,8 @@
 import type { Earth } from '@earthkit/globe'
 
 import type { FeatureStore } from '../FeatureStore.js'
-import type { HeightSampler, OverlayContent } from '../render/LiveOverlay.js'
+import type { HeightSampler } from '../render/HeightSampler.js'
+import type { OverlayContent } from '../render/LiveOverlay.js'
 import type { ElementMode } from './SelectMode.js'
 import type { DrawFeature, DrawPointerEvent, DrawStyle, DrawStyleState, LongitudeLatitude } from '../types.js'
 

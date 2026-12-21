@@ -10,5 +10,6 @@ export {
   type EastNorthUpAxes,
   type GeodeticRadians,
 } from './core/geodesy.js'
-export { isOccludedByEllipsoid, type ProjectedPosition, type ScreenPosition } from './core/projection.js'
+export { isOccludedByEllipsoid } from './core/horizon.js'
+export { type ProjectedPosition, type ScreenPosition } from './core/projection.js'
 export * from './core/zoom.js'

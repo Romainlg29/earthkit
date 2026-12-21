@@ -16,41 +16,7 @@ export interface ProjectedPosition extends ScreenPosition {
 }
 
 const scaledCamera = new Vector3()
-const scaledPoint = new Vector3()
 const closestPoint = new Vector3()
-
-/**
- * True when the WGS84 ellipsoid hides `point` from `cameraPosition` (both ECEF metres): the point lies
- * beyond the horizon. Exact for points on the ellipsoid, conservative for points above it. Terrain is not
- * taken into account. From Cesium's ellipsoidal occluder: in a frame where the ellipsoid is the unit sphere,
- * a point is hidden when it is behind the horizon plane and inside the cone that the sphere casts.
- *
- * @example
- * ```ts
- * import { isOccludedByEllipsoid } from '@earthkit/globe/geodesy'
- *
- * import { Vector3 } from 'three'
- *
- * // Hide a marker on the far side of the Earth.
- * const camera = new Vector3(6_378_137 + 1_000_000, 0, 0)
- * const marker = new Vector3(-6_378_137, 0, 0)
- * const hidden = isOccludedByEllipsoid(camera, marker) // true
- * ```
- */
-export const isOccludedByEllipsoid = (cameraPosition: Vector3, point: Vector3): boolean => {
-  const radius = WGS84_ELLIPSOID.radius
-
-  scaledCamera.copy(cameraPosition).divide(radius)
-  scaledPoint.copy(point).divide(radius)
-  const horizonDistanceSquared = scaledCamera.lengthSq() - 1
-
-  if (horizonDistanceSquared <= 0) return false // the camera is inside the ellipsoid
-
-  const toPoint = scaledPoint.sub(scaledCamera)
-  const alongCamera = -toPoint.dot(scaledCamera)
-
-  return alongCamera > horizonDistanceSquared && (alongCamera * alongCamera) / toPoint.lengthSq() > horizonDistanceSquared
-}
 
 /**
  * The ellipsoid point where `ray` meets the WGS84 ellipsoid, or, when it misses, the surface point under

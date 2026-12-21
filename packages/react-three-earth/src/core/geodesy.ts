@@ -11,7 +11,8 @@ export const EARTH_MEAN_RADIUS_METERS = 6_371_008.8
  */
 export const WGS84_SEMI_MAJOR_AXIS_METERS = 6_378_137
 const WGS84_FLATTENING = 1 / 298.257223563
-const WGS84_SEMI_MINOR_AXIS_METERS = WGS84_SEMI_MAJOR_AXIS_METERS * (1 - WGS84_FLATTENING)
+/** @internal */
+export const WGS84_SEMI_MINOR_AXIS_METERS = WGS84_SEMI_MAJOR_AXIS_METERS * (1 - WGS84_FLATTENING)
 
 /**
  * The WGS84 ellipsoid's first eccentricity squared. For the library's own unrolled loops.
