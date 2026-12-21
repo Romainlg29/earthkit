@@ -224,9 +224,29 @@ export class LensDroplets extends ScreenEffect {
     return this.isDrawing && (this.wetness.value > 0 || !wasDropped)
   }
 
+  /**
+   * The drops read the stage from its texture: its colour is evaluated only while they stand by. The base class evaluates
+   * it in both cases, which ran the sky, haze and clouds twice a pixel while the drops drew.
+   */
+  protected override buildWithStandby(inputs: RenderPassInputs): Node {
+    const drops = this.build(inputs) as Node<'vec4'>
+
+    return Fn(() => {
+      const result = vec4(0).toVar()
+
+      If(this.drawing.greaterThan(0.5), () => {
+        result.assign(drops)
+      }).Else(() => {
+        result.assign(vec4(inputs.color))
+      })
+
+      return result
+    })() as unknown as Node
+  }
+
   protected build({ color, disposeOnRebuild }: RenderPassInputs): Node {
     // The stage as a texture, read at the drops' offsets.
-    const scene = rtt(color)
+    const scene = rtt(color, null, null, { depthBuffer: false })
 
     disposeOnRebuild(scene)
     // Rendered once now (compiling its shader with the rebuild, not when the drops first show), then only while they draw.

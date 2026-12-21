@@ -289,7 +289,7 @@ export class CloudPass {
     })() as unknown as Node<'vec4'>
 
     // At every quality at a lower resolution: without the clouds' frames to rebuild from (`'low'`), at half.
-    const lowResolution = rtt(shafts, null, null, { resolutionScale: temporal ? resolutionScale : SHAFT_RESOLUTION_SCALE, type: HalfFloatType })
+    const lowResolution = rtt(shafts, null, null, { resolutionScale: temporal ? resolutionScale : SHAFT_RESOLUTION_SCALE, type: HalfFloatType, depthBuffer: false })
     const shown = uniform(1)
 
     disposeOnRebuild(lowResolution as unknown as { dispose(): void })
@@ -472,7 +472,7 @@ export class CloudPass {
     let layer: Node<'vec4'>
 
     if (temporal) {
-      const lowResolution = rtt(clouds, null, null, { resolutionScale, type: HalfFloatType })
+      const lowResolution = rtt(clouds, null, null, { resolutionScale, type: HalfFloatType, depthBuffer: false })
 
       disposeOnRebuild(lowResolution as unknown as { dispose(): void })
       // The clouds' shader is the largest of the frame (seconds for the driver to compile, tens on WebGL 2): it compiles

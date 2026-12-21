@@ -21,7 +21,7 @@ export const createFxaaEntry = (onComposite: (material: Material) => void): Regi
       // of the default half-float target's memory.
       if ((color as Node & { isTextureNode?: boolean }).isTextureNode === true) return fxaa(color as never) as unknown as Node
 
-      const input = rtt(color, null, null, { type: UnsignedByteType })
+      const input = rtt(color, null, null, { type: UnsignedByteType, depthBuffer: false })
 
       disposeOnRebuild(input as unknown as RenderPassResource)
       // Three r187's RTTNode draws with its `_quadMesh`.

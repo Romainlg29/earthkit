@@ -1,11 +1,11 @@
-import { float, rtt, vec4 } from 'three/tsl'
+import { float, rtt, screenUV, sin, vec4 } from 'three/tsl'
 import type { Node } from 'three/webgpu'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { Earth } from '../src/core/Earth.js'
 import { EarthRenderPipeline } from '../src/core/EarthRenderPipeline.js'
-import { PassPresenceNode } from '../src/core/renderPipelineNodes.js'
 import { PLUGIN_API_VERSION } from '../src/plugins/plugin.js'
+import { generateFragmentShader } from './helpers/generateFragmentShader.js'
 import { createCamera, fakeAtmosphere, fakeRenderPipeline, fakeScenePass, passOutput, recordingPass } from './helpers/renderPassesHelpers.js'
 
 afterEach(() => vi.restoreAllMocks())
@@ -58,20 +58,31 @@ describe('EarthRenderPipeline, plain output and stage order', () => {
 })
 
 describe('EarthRenderPipeline, the colour behind a pass', () => {
-  const build = (definition: Parameters<Earth['renderPasses']['register']>[0]) => {
+  /** How many times the final shader evaluates the colour the passes start from, told by a constant in it. */
+  const evaluations = (...definitions: Parameters<Earth['renderPasses']['register']>[0][]): number => {
     const earth = new Earth()
 
-    earth.renderPasses.register(definition)
+    for (const definition of definitions) earth.renderPasses.register(definition)
 
-    return new EarthRenderPipeline(earth).buildOutput({ color: vec4(0.5) as never, depth: float(0) as never, camera: createCamera() }).outputNode
+    const color = vec4(sin(screenUV.x.mul(0.1234)))
+    const { outputNode } = new EarthRenderPipeline(earth).buildOutput({ color: color as never, depth: float(0) as never, camera: createCamera() })
+
+    return generateFragmentShader(outputNode).split('0.1234').length - 1
   }
 
-  it('is held once for a pass that draws over it, so the shader does not double with every pass', () => {
-    expect(build({ name: 'grade', stage: 'radiance', build: ({ color }) => color.mul(0.5) as unknown as Node })).toBeInstanceOf(PassPresenceNode)
+  it('is written once whatever the number of passes that draw over it, so the shader does not double with every pass', () => {
+    const passes = ['tint', 'grade', 'vignette', 'grain'].map((name, order) => ({
+      name,
+      order,
+      stage: 'radiance' as const,
+      build: ({ color }: { color: Node }) => (color as Node<'vec4'>).mul(0.5) as unknown as Node,
+    }))
+
+    expect(evaluations(...passes)).toBe(1)
   })
 
-  it('is left out of the shown branch for a pass that reads its own texture of it, so it is not drawn twice a pixel', () => {
-    const output = build({
+  it('is written only in the branch of a removed pass when the pass reads its own texture of it, so it is not drawn twice a pixel', () => {
+    const owningCopy: Parameters<Earth['renderPasses']['register']>[0] = {
       name: 'blur',
       stage: 'radiance',
       build: ({ color, disposeOnRebuild }) => {
@@ -81,10 +92,18 @@ describe('EarthRenderPipeline, the colour behind a pass', () => {
 
         return copy.mul(0.5) as unknown as Node
       },
-    }) as Node & { condNode?: unknown }
+    }
+    const earth = new Earth()
 
-    expect(output).not.toBeInstanceOf(PassPresenceNode)
-    expect(output.condNode).toBeDefined()
+    earth.renderPasses.register(owningCopy)
+    const { outputNode } = new EarthRenderPipeline(earth).buildOutput({
+      color: vec4(sin(screenUV.x.mul(0.1234))) as never,
+      depth: float(0) as never,
+      camera: createCamera(),
+    })
+
+    expect(generateFragmentShader(outputNode)).toMatch(/\} else \{[^}]*0\.1234/)
+    expect(evaluations(owningCopy)).toBe(1)
   })
 })
 

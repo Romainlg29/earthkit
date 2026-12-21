@@ -48,7 +48,7 @@ const createMask = (water: Uint8Array<ArrayBuffer>, width: number): DataTexture 
   return mask
 }
 
-// Format and filters of the tiles' masks: three writes both into the shader, so any other compiles the terrain a second time.
+// The tiles' masks' format: three writes a texture's channel count into the shader, so another compiles the terrain twice.
 const emptyTexture = createMask(new Uint8Array(1), 1)
 const zero = new Vector2(0, 0)
 const one = new Vector2(1, 1)

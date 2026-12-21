@@ -369,7 +369,9 @@ export function screenEffects(): EarthPlugin {
   the camera) or it was registered again; never per frame: animate through uniforms. A build that throws is skipped. The
   new output compiles in the background, the old one skipping a removed pass: free its targets through `disposeOnRebuild`.
 - `color` is a texture node only for the first pass of the `scene` stage, then a plain node: to sample neighbours (blur,
-  edges), wrap it in `convertToTexture(color)` or `rtt(color)` and hand that to `disposeOnRebuild`, as FXAA does.
+  edges), wrap it in `convertToTexture(color)` or `rtt(color)` and hand that to `disposeOnRebuild`, as FXAA does. Wrap `color`
+  itself, not a node derived from it, and read only the texture: otherwise the sky and haze are also computed in the final
+  shader, twice per pixel.
 - Passes run in the one pipeline `<RenderPipeline>` hosts, inside `<Earth>`; without it R3F renders the scene directly and no pass runs.
   An app with its own `useRenderPipeline` leaves `<RenderPipeline>` out and attaches an `EarthRenderPipeline` there (atmosphere-and-sun).
 - Cost: pure node passes are fused into the stage's fullscreen shader (`timing: 'fused'` in `earth.inspect().renderPasses`),
