@@ -144,7 +144,9 @@ describe('Water', () => {
     expect(earth.terrainShadings.get('water')).toBe(shading)
     expect(requestFrame).toHaveBeenCalled()
   })
+})
 
+describe('Water, out of view', () => {
   it('rests its waves while no water is in view, keeps their clock, and wakes for a probe', () => {
     const water = new Water({ preset: 'calm' })
     const internals = water as unknown as { updateWaves(earth: Earth, deltaSeconds: number, camera: Camera, renderer?: undefined): boolean }
@@ -165,12 +167,50 @@ describe('Water', () => {
     probe.dispose()
     expect(update()).toBe(false)
 
+    const pressure = water.createWavePressure({ lengthMeters: 10, widthMeters: 3, pressurePascals: 1000 } as never)
+
+    expect(update()).toBe(true)
+    pressure.dispose()
+
     terrain.waterInView = true
     expect(update()).toBe(true)
 
     terrain.waterInView = false
     water.pausesOutOfView = false
     expect(update()).toBe(true)
+  })
+
+  it('shows the sea as it was after a look inland: its shallows do not fade in again, and it steps at once', () => {
+    const water = new Water({ preset: 'calm' })
+    const { waveMesh, waveSurface } = water
+    const internals = water as unknown as { update(earth: Earth, frame: object, source: object): boolean; meshAllowed: boolean }
+    const earth = new Earth()
+    const terrain = { waterInView: true, exaggeration: 1 }
+
+    earth.addPlugin(water)
+    vi.spyOn(earth, 'terrain', 'get').mockReturnValue(terrain as never)
+    vi.spyOn(waveSurface, 'update').mockReturnValue(true)
+    const updateMesh = vi.spyOn(waveMesh, 'update').mockImplementation(() => {
+      waveMesh.cameraNearSurface = true
+      waveMesh.mesh.visible = true
+    })
+    const frame = { deltaSeconds: 1 / 60, camera: new PerspectiveCamera(), morph: 0, renderer: undefined }
+    const source = { renderer: undefined, camera: undefined, terrain: null, earth, bathymetry: null }
+
+    internals.meshAllowed = true
+    expect(internals.update(earth, frame, source)).toBe(true)
+    updateMesh.mockClear()
+    terrain.waterInView = false
+    expect(internals.update(earth, frame, source)).toBe(false)
+    expect(updateMesh).not.toHaveBeenCalled()
+    expect(waveMesh.mesh.visible).toBe(false)
+    expect(waveMesh.cameraNearSurface).toBe(true)
+    const steps = waveSurface as unknown as { framesSinceStep: number; framesPerSimulationStep: number }
+
+    expect(steps.framesSinceStep).toBeGreaterThanOrEqual(steps.framesPerSimulationStep)
+    terrain.waterInView = true
+    expect(internals.update(earth, frame, source)).toBe(true)
+    expect(waveMesh.mesh.visible).toBe(true)
   })
 })
 

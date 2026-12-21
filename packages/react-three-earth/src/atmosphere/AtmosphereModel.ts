@@ -108,6 +108,8 @@ export class AtmosphereModel {
   readonly mieScaleHeightKilometers: UniformNode<'float', number> = uniform(0)
   /** `miePhaseAsymmetry`, the Cornette-Shanks g. */
   protected readonly miePhaseAsymmetry: UniformNode<'float', number> = uniform(0)
+  /** Goes up each time the haze's uniforms are read again (`updateHaze`). */
+  hazeRevision = 0
   /** The Mie scattering coefficients over the red one, times Rayleigh's red over its colours (0 without haze). */
   protected readonly mieExtrapolationRatio: UniformNode<'vec3', Vector3> = uniform(new Vector3())
   protected readonly ozoneCenterAltitudeKilometers: number
@@ -145,6 +147,7 @@ export class AtmosphereModel {
 
     this.mieScaleHeightKilometers.value = parameters.mieScaleHeightMeters / perUnit
     this.miePhaseAsymmetry.value = parameters.miePhaseAsymmetry
+    this.hazeRevision++
     this.mieScatteringPerKilometer.value.copy(parameters.mieScatteringPerMeter).multiplyScalar(perUnit)
     this.mieExtinctionPerKilometer.value.copy(parameters.mieExtinctionPerMeter).multiplyScalar(perUnit)
     const mie = parameters.mieScatteringPerMeter

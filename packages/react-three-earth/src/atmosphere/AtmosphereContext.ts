@@ -281,8 +281,7 @@ export class AtmosphereContext {
   followLight(): number {
     const { lightDrawnFrom: from, model, nightSky } = this
     const moon = nightSky.moonDirection.value
-    const scattering = model.mieScatteringPerKilometer.value
-    const extinction = model.mieExtinctionPerKilometer.value
+    const moonlight = nightSky.drawnMoonlightShare
 
     from.begin()
     from.follow(this.texturesReady.value)
@@ -290,12 +289,9 @@ export class AtmosphereContext {
     from.follow(this.standInSky?.share.value ?? 0, 1e-2)
     from.follow(this.sunOcclusion.value, 1e-3)
     from.follow(this.overcastTopKilometers.value, 1e-2)
-    from.follow(scattering.x)
-    from.follow(scattering.z)
-    from.follow(extinction.x)
-    from.follow(extinction.z)
-    from.follow(model.mieScaleHeightKilometers.value)
-    from.follow(nightSky.moonlight.value, 1e-3 * nightSky.moonlight.value)
+    from.follow(model.hazeRevision)
+    // Not the uniform, which takes this share at the render: a frame late, and on demand there is no other frame.
+    from.follow(moonlight, 1e-3 * moonlight)
     from.follow(moon.x, 1e-3)
     from.follow(moon.y, 1e-3)
     from.follow(moon.z, 1e-3)

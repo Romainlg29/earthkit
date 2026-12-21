@@ -172,9 +172,8 @@ export class WaveSurface {
   readonly detailWeight = uniform(1)
   /** The GPU simulation steps every this many updates. */
   framesPerSimulationStep: number
-  protected framesSinceStep = 0
-  /** Whether the CPU field has stepped since it was made or took over: its first update always steps. */
-  protected cpuStepped = false
+  /** Updates since the last step; Infinity where the next one must step. */
+  protected framesSinceStep = Infinity
   /** The waves read in shaders (`sampleWaves` and the others), from the nodes above. */
   protected readonly sampling: WaveSurfaceSampling
 
@@ -306,7 +305,7 @@ export class WaveSurface {
     }
 
     // The next update steps the new field at once: its texture starts empty.
-    this.cpuStepped = false
+    this.framesSinceStep = Infinity
   }
 
   /** The GPU simulation while a WebGPU renderer runs `update`; null on the CPU path (WebGL2). */
@@ -331,6 +330,8 @@ export class WaveSurface {
     if (!Number.isFinite(value)) throw new Error(`WaveSurface: timeSeconds must be a finite number, got ${value}.`)
 
     this.timeSecondsValue = value
+    // The next update shows it, however rarely the waves step.
+    this.framesSinceStep = Infinity
   }
 
   /** The seed of the waves' random phases: the same seed, sea state and time draw the same sea everywhere. */
@@ -342,7 +343,7 @@ export class WaveSurface {
   setSeed(seed: number): void {
     if (seed === this.field.seed) return
 
-    this.cpuStepped = false
+    this.framesSinceStep = Infinity
     this.field.setSeed(seed)
     this.computeSpectrum?.setSeed(seed)
     this.pendingCompute?.spectrum.setSeed(seed)
@@ -355,7 +356,7 @@ export class WaveSurface {
 
     this.seaState = { ...options, swell: options.swell === undefined || options.swell === null ? options.swell : { ...options.swell } }
     // The CPU's texture shows the new sea on the next update, with the roughness that already follows it.
-    this.cpuStepped = false
+    this.framesSinceStep = Infinity
     this.field.setSeaState(options)
     if (this.computeSpectrum === null) this.useField(this.field)
 
@@ -456,9 +457,8 @@ export class WaveSurface {
         this.framesSinceStep = 0
         this.computeField.update(renderer, this.timeSecondsValue)
       }
-    } else if (!this.cpuStepped || ++this.framesSinceStep >= this.framesPerSimulationStep) {
+    } else if (++this.framesSinceStep >= this.framesPerSimulationStep) {
       this.framesSinceStep = 0
-      this.cpuStepped = true
       this.cpuField.update(this.timeSecondsValue)
     }
   }
@@ -509,7 +509,7 @@ export class WaveSurface {
 
     this.pendingCompute = null
     this.computeCompilation.reset()
-    this.cpuStepped = false
+    this.framesSinceStep = Infinity
     this.useField(this.field)
   }
 

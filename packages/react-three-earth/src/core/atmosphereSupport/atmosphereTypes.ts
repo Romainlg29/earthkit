@@ -18,7 +18,7 @@ export interface AtmosphereOptions {
   /**
    * Keeps the generated lookup textures in IndexedDB, keyed by the parameters, so that later page loads
    * with the same parameters skip generation. True (the default) uses a shared cache holding the two most
-   * recent sets (8 MB each with half-float scattering, 16 MB with 32-bit); false always generates; or pass
+   * recent sets (8 MB each); false always generates; or pass
    * your own `AtmosphereTextureCache`.
    */
   cache?: boolean | AtmosphereTextureCache
@@ -112,7 +112,7 @@ export interface AtmosphereReloadOptions {
   /**
    * Whether the sky on screen stays until the new textures are ready: they load into a second set aside, then are copied
    * in within one frame (a few copy passes), so the change shows at once and nothing in between. Costs a second set of
-   * textures (8 to 16 MB) while loading. False refills the textures on screen, showing the scene as on a first load
+   * textures (8 MB) while loading. False refills the textures on screen, showing the scene as on a first load
    * meanwhile (the stand-in sky, when on). Ignored while no sky shows yet (a first load). Default: true.
    */
   keepSky?: boolean

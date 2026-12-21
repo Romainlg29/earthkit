@@ -6,6 +6,8 @@ import { SettledSelectionPlugin } from '../src/tiles/SettledSelectionPlugin.js'
 class FakeTiles extends EventDispatcher<Record<string, object>> {
   readonly cameras = [new PerspectiveCamera()]
   readonly group = { matrixWorld: new Matrix4() }
+  errorTarget = 2
+  isLoading = false
   readonly stats = { queued: 0, downloading: 0, parsing: 0 }
   readonly view = { morph: 0, anchorMercatorXMeters: 0, anchorLatitudeRadians: 0, scale: 1, firstWorldCopy: 0, worldCopyCount: 1 }
 }
@@ -35,6 +37,7 @@ describe('SettledSelectionPlugin', () => {
         tiles.cameras[0]!.updateProjectionMatrix()
       },
       tiles => (tiles.view.morph = 1),
+      tiles => (tiles.errorTarget = 8),
     ]
 
     for (const change of changes) {
@@ -59,7 +62,12 @@ describe('SettledSelectionPlugin', () => {
     tiles.stats.downloading = 1
     for (let update = 0; update < 10; update++) expect(plugin.doTilesNeedUpdate()).toBe(true)
 
+    // Its own tiles are in, but the queues it shares with another tileset are not idle: only a selection clears this.
     tiles.stats.downloading = 0
+    tiles.isLoading = true
+    for (let update = 0; update < 10; update++) expect(plugin.doTilesNeedUpdate()).toBe(true)
+
+    tiles.isLoading = false
     while (plugin.doTilesNeedUpdate());
 
     for (const type of ['load-model', 'load-error', 'dispose-model', 'needs-update', 'tile-visibility-change']) {

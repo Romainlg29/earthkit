@@ -3,6 +3,7 @@ import { float, vec4 } from 'three/tsl'
 import type { Renderer } from 'three/webgpu'
 import { describe, expect, it, vi } from 'vitest'
 
+import { AtmosphereContext, AtmosphereParameters } from '../src/atmosphere/index.js'
 import { DrawnValues } from '../src/atmosphere/DrawnValues.js'
 import { SkyLayerMap } from '../src/atmosphere/SkyLayerMap.js'
 import { SunShadowMap, type AtmosphereMapView } from '../src/atmosphere/SunShadowMap.js'
@@ -169,5 +170,22 @@ describe('SkyLayerMap', () => {
     view.sunDirection.applyAxisAngle(new Vector3(0, 0, 1), 2e-4)
     expect(draws()).toBe(1)
     expect(draws()).toBe(0)
+  })
+})
+
+describe('AtmosphereContext.followLight', () => {
+  it('goes up with any haze parameter and with the moonlight as it will be drawn, and holds while nothing changes', () => {
+    const context = new AtmosphereContext(AtmosphereParameters.create())
+    const first = context.followLight()
+
+    expect(context.followLight()).toBe(first)
+    context.model.updateHaze()
+    const hazed = context.followLight()
+
+    expect(hazed).toBeGreaterThan(first)
+    const share = vi.spyOn(context.nightSky, 'drawnMoonlightShare', 'get').mockReturnValue(0.5)
+
+    expect(context.followLight()).toBeGreaterThan(hazed)
+    share.mockRestore()
   })
 })

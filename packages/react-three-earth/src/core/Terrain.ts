@@ -1,4 +1,4 @@
-import type { Scene} from 'three';
+import type { Scene } from 'three'
 import { Color, Group, type Camera, type Object3D, type RenderTarget } from 'three'
 import type { NodeMaterial, WebGPURenderer } from 'three/webgpu'
 

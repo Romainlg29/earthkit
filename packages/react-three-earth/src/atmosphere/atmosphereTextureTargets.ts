@@ -41,7 +41,7 @@ export const createPreciseTarget = (name: string, width: number, height: number,
 }
 
 /**
- * Scattering: filtered by the GPU, 32-bit or half floats (see `selectScatteringType`). With several
+ * Scattering: half floats, which every GPU filters (see `selectScatteringType`). With several
  * names, one target with a texture per name, written together by a multiple-render-target pass whose
  * outputs carry those names.
  */

@@ -19,14 +19,15 @@ const SELECTION_EVENTS = [
 const SETTLING_UPDATES = 3
 /** A selection runs at least this often, in updates, for what changes with no event (a field an app sets on `tiles`). */
 const LONGEST_REST_UPDATES = 30
-/** The numbers of the flat map's view the selection reads (`readView`). */
-const VIEW_VALUES = 6
+/** The numbers the selection reads: the flat map's view (`readView`) and the error target. */
+const VIEW_VALUES = 7
 
 interface SelectionTiles {
   addEventListener(type: string, listener: () => void): void
   removeEventListener(type: string, listener: () => void): void
   cameras: Camera[]
   stats: { queued: number; downloading: number; parsing: number }
+  isLoading: boolean
 }
 
 /**
@@ -64,10 +65,11 @@ export class SettledSelectionPlugin {
    * @hot
    */
   doTilesNeedUpdate(): boolean {
-    const { stats } = this.events
+    const { stats, isLoading } = this.events
     const moved = this.followView()
 
-    if (moved || stats.queued + stats.downloading + stats.parsing > 0) this.updatesLeft = SETTLING_UPDATES
+    // `isLoading` too: only a selection clears it, once queues shared with other tilesets are idle.
+    if (moved || isLoading || stats.queued + stats.downloading + stats.parsing > 0) this.updatesLeft = SETTLING_UPDATES
 
     if (this.updatesLeft > 0) this.updatesLeft--
     else if (++this.restedUpdates < LONGEST_REST_UPDATES) return false
@@ -93,7 +95,8 @@ export class SettledSelectionPlugin {
   protected followView(): boolean {
     const { cameras } = this.events
     const tiles = this.tiles!
-    let changed = this.follow(0, tiles.group.matrixWorld)
+    const sharpened = this.followNumber(6, tiles.errorTarget)
+    let changed = this.follow(0, tiles.group.matrixWorld) || sharpened
 
     for (let index = 0; index < cameras.length; index++) {
       const camera = cameras[index]!

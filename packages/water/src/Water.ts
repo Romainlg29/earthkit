@@ -127,11 +127,9 @@ export class Water implements StatefulPlugin<WaterSnapshot> {
   protected averageFrameSeconds = 0
   protected checkedRenderer = false
 
-  /**
-   * Whether the waves rest, and ask for no frame, while no terrain tile on screen holds water and no probe or boat reads
-   * them. Turn it off for a mesh of your own that samples `waveSurface`.
-   */
-  pausesOutOfView = true
+  protected pausesOutOfViewValue = true
+  /** Whether the waves rested last frame (`pausesOutOfView`). */
+  protected resting = false
   protected readonly probes = new Set<WaveProbe>()
   /** The probes' shared buffers: one dispatch and one read-back a frame for all of them. */
   protected probePoolValue: WaveProbePool | null = null
@@ -467,6 +465,7 @@ export class Water implements StatefulPlugin<WaterSnapshot> {
     this.sunlight.followShadowMap(earth, this.waveMesh)
     // The gloss follows a new wind on the flat map too, where the waves do not update.
     this.waveSurface.followSeaState()
+    this.resting = false
     const animating = this.stateValue.waves && morph < 1 && this.updateWaves(earth, deltaSeconds, camera, renderer)
 
     this.sunlight.followPlane(this.waveSurface)
@@ -475,8 +474,12 @@ export class Water implements StatefulPlugin<WaterSnapshot> {
     // The mesh only on the globe: on the way to the flat map the terrain bends away from its plane.
     meshSource.renderer = renderer
     meshSource.camera = camera
-    this.updateMesh(earth, meshSource, animating && this.stateValue.waveMesh && this.meshAllowed && morph === 0)
-    // While the mesh may draw, even with none of its blocks in view this frame: a look at the sky keeps the wakes.
+    const meshWanted = this.stateValue.waveMesh && this.meshAllowed && morph === 0
+
+    if (this.resting && meshWanted) this.waveMesh.rest()
+    else this.updateMesh(earth, meshSource, animating && meshWanted)
+
+    // While the mesh may draw, even with none of its blocks in view this frame: a look at the sky or inland keeps the wakes.
     this.waveInteraction.update(deltaSeconds, renderer, this.waveMesh.cameraNearSurface && this.waveSurface.compute !== null, this.waveMesh.centre.value)
     this.probePoolValue?.update(renderer)
     for (const buoyancy of this.buoyancies) buoyancy.update(deltaSeconds)
@@ -486,12 +489,13 @@ export class Water implements StatefulPlugin<WaterSnapshot> {
     return animating
   }
 
-  /** Moves the waves on: their clock alone while no water shows and nothing floats or reads them (`pausesOutOfView`). @hot */
+  /** Moves the waves on: their clock alone while no water shows and nothing floats on, reads or presses them (`pausesOutOfView`). @hot */
   protected updateWaves(earth: Earth, deltaSeconds: number, camera: Camera, renderer: WebGPURenderer | undefined): boolean {
     const { terrain } = earth
-    const needed = !this.pausesOutOfView || this.probes.size > 0 || terrain === null || terrain.waterInView
+    const read = this.probes.size > 0 || this.waveInteraction.activePressures.length > 0
 
-    if (needed) return this.waveSurface.update(deltaSeconds, camera, earth, renderer)
+    this.resting = this.pausesOutOfViewValue && !read && terrain !== null && !terrain.waterInView
+    if (!this.resting) return this.waveSurface.update(deltaSeconds, camera, earth, renderer)
 
     this.waveSurface.timeSeconds += deltaSeconds
 
@@ -506,6 +510,19 @@ export class Water implements StatefulPlugin<WaterSnapshot> {
     const surface = this.waveSurface
 
     return this.waveMesh.mesh.visible || (this.wavesAnimated && surface.compute === null && !surface.computeCompiling && this.waveMesh.cameraNearSurface)
+  }
+
+  /**
+   * Whether the waves rest, and ask for no frame, while no terrain tile on screen holds water and no probe, boat or
+   * pressure needs them. Turn it off for a mesh of your own that samples `waveSurface`.
+   */
+  get pausesOutOfView(): boolean {
+    return this.pausesOutOfViewValue
+  }
+
+  set pausesOutOfView(pauses: boolean) {
+    this.pausesOutOfViewValue = pauses
+    this.earth?.requestFrame()
   }
 
   /** The bathymetry's tiles and the wave mesh, for a frame in which the mesh is wanted or not. @hot */
@@ -540,6 +557,8 @@ export class Water implements StatefulPlugin<WaterSnapshot> {
     const probe = new WaveProbe(this.waveSurface, this.waveMesh, { ...options, onDispose: disposed => this.probes.delete(disposed), pool: this.probePoolValue })
 
     this.probes.add(probe)
+    // The waves may be resting, with no frame to come.
+    this.earth?.requestFrame()
 
     return probe
   }
@@ -562,6 +581,8 @@ export class Water implements StatefulPlugin<WaterSnapshot> {
    * `pressure.dispose()` to lift it. Its waves show only where the mesh does (WebGPU, below 1.5 km).
    */
   createWavePressure(options: WavePressureOptions): WavePressure {
+    this.earth?.requestFrame()
+
     return this.waveInteraction.createPressure(options)
   }
 
