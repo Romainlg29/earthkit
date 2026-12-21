@@ -15,6 +15,7 @@ import {
   VOLUME_CLEAR_STEPS_BEFORE_STRIDE,
   VOLUME_CLEAR_STRIDE,
   VOLUME_DETAIL_EROSION,
+  NOISE_FADE_TILE_SHARE,
   VOLUME_DETAIL_TILE_KILOMETERS,
   VOLUME_FEWEST_STEPS,
   VOLUME_NEAR_STEP_SHARE,
@@ -377,10 +378,10 @@ export class CloudMarch {
   /** A step in a cloud's column: its lumps from the shape noise, then eroded and lit where there are any. */
   protected sampleColumn(march: VolumeMarch, sample: VolumeSample): void {
     const { textures } = march
-    const { height, drifted, envelope } = sample
+    const { height, drifted, envelope, footprintKilometers } = sample
     const columnExtinction = this.shading.volumeExtinction.div(heapedTop(envelope.heaping)).toConst()
     const noisePoint = drifted.add(this.shading.seedOffset.zxy.mul(VOLUME_SHAPE_TILE_KILOMETERS)).toConst()
-    const lumps = this.shading.cloudAt(textures, noisePoint, height, envelope).toConst()
+    const lumps = this.shading.cloudAt(textures, { noisePoint, height, footprintKilometers }, envelope).toConst()
 
     If(lumps.greaterThan(0), () => {
       this.erodeLumps(march, { ...sample, columnExtinction, noisePoint }, lumps)
@@ -400,7 +401,7 @@ export class CloudMarch {
       .mul(mix(float(VOLUME_DETAIL_EROSION * STRATUS_EROSION_SHARE), float(VOLUME_DETAIL_EROSION), envelope.lumpiness))
       .mul(
         saturate(
-          float(VOLUME_DETAIL_TILE_KILOMETERS * 0.15)
+          float(VOLUME_DETAIL_TILE_KILOMETERS * NOISE_FADE_TILE_SHARE)
             .div(footprintKilometers)
             .sub(1),
         ),

@@ -304,14 +304,14 @@ export const VOLUME_CELL_EDGE_SOFTNESS = 0.3
 /** @internal */
 export const VOLUME_CELL_EROSION = 0.7
 /**
- * How much of `VOLUME_CELL_EROSION` the billows carve at a heaped cell's base, and at its top: a smooth, flat underside
+ * Scales `VOLUME_CELL_EROSION` at a heaped cell's base and at its top (over 1 at the head): a smooth, flat underside
  * under a lumpy head.
  *
  * @internal
  */
-export const BASE_EROSION_SHARE = 0.35
+export const HEAPED_BASE_EROSION_SHARE = 0.35
 /** @internal */
-export const TOP_EROSION_SHARE = 1.3
+export const HEAPED_TOP_EROSION_SHARE = 1.3
 /** @internal */
 export const STRATOCUMULUS_LOWEST_TOP = 0.7
 /** @internal */
@@ -332,6 +332,8 @@ export const CUMULUS_TOP_NARROWING = 0.15
  * @internal
  */
 export const HEAPED_BILLOW_TILE_SHARE = 0.25
+/** Noise fades out once a pixel or a step spans more than this share of its tile: finer, it would only shimmer. @internal */
+export const NOISE_FADE_TILE_SHARE = 0.15
 /**
  * How much of its height a cell's column is read straight down: the rest moves through the noise as it rises, so its
  * sides bulge and lean rather than stand as walls.
@@ -452,16 +454,16 @@ export const VOLUME_TOP_GAIN = 1.5
 /**
  * The clouds' mean density below their top, against their densest: what light crosses on its way down. It goes about as
  * the square of the cover, times 0.75 for stratus (measured on the raw shape noise heaped clouds once used; stratus' own
- * not measured), 0.65 for stratocumulus' broad cells and 0.42 for cumulus' towers (modelled over uniform noise at the
- * covers each type usually shows).
+ * not measured), 0.7 for stratocumulus' broad cells and 0.55 for cumulus' towers (`heapedDensity` modelled over uniform
+ * noise at the covers each type usually shows).
  *
  * @internal
  */
 export const VOLUME_MEAN_DENSITY = 0.75
 /** @internal */
-export const STRATOCUMULUS_MEAN_DENSITY = 0.65
+export const STRATOCUMULUS_MEAN_DENSITY = 0.7
 /** @internal */
-export const CUMULUS_MEAN_DENSITY = 0.42
+export const CUMULUS_MEAN_DENSITY = 0.55
 /**
  * The longest path the light takes through a cloud to a point in it, kilometres: at a low light, it comes in through the
  * cloud's flank rather than down its column.
