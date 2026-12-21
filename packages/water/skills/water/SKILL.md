@@ -202,7 +202,8 @@ it runs on the CPU (64 texels a side at high, about 1.5 ms a frame on a desktop;
 
 - `useWater(state => state.significantWaveHeightMeters)` (vanilla `water.state`) gives the sea state's wave height (about 1 m at 5 m/s over 100 km).
 - Waves animate: the earth renders every frame while they can show, that is below 30 km and off the flat map.
-  Unmount `<WaterWaves />` (vanilla `waves: false`) to stop them and their cost. Nothing is simulated from high above.
+  Unmount `<WaterWaves />` (vanilla `waves: false`) to stop them and their cost. Nothing is simulated from high above, nor
+  while no water is in view (`water.pausesOutOfView = false` keeps the waves running there).
 - The plane the waves lie on follows the camera, laid again after 20 km: the pattern shifts once then, unseen from
   the heights such a move takes.
 - Under WebGPU, below 1.5 km over the sea, a displaced mesh draws the sea near the camera (`<WaterWaveMesh />`, vanilla `waveMesh`, default true):
