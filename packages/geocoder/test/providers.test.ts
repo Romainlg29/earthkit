@@ -104,6 +104,16 @@ describe('NominatimProvider, reverse geocoding and failures', () => {
     expect(error).toBeInstanceOf(GeocoderError)
     expect(error).toMatchObject({ status: 429, provider: 'nominatim' })
   })
+
+  it('keeps the key out of its errors', async () => {
+    for (const fetch of [fakeFetch('refused', 403), fakeFetch('not json')]) {
+      const provider = new MapTilerProvider({ url: 'https://maptiler.example/geocoding', key: 'secret', fetch })
+      const error = await provider.search('x', searchOptions).catch((caught: unknown) => caught)
+
+      expect(String(error)).toContain('https://maptiler.example/geocoding')
+      expect(String(error)).not.toContain('secret')
+    }
+  })
 })
 
 describe('PhotonProvider', () => {

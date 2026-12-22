@@ -20,7 +20,7 @@ export const FLAT_POSITION_ATTRIBUTE = 'positionFlat'
  */
 export const HEIGHT_OFFSET_ATTRIBUTE = 'heightOffset'
 
-/** Floats per vertex in the buffer the three attributes share: WebGPU draws with 8 vertex buffers at most, and each `Imagery` needs its own. */
+/** Floats per vertex in the buffer the three attributes share: WebGPU draws with 8 vertex buffers at most. */
 const STRIDE = 9
 const HEIGHT_OFFSET = 3
 const SURFACE_OFFSET = 6

@@ -2,7 +2,7 @@ import { WGS84_ELLIPSOID } from '3d-tiles-renderer'
 import { MathUtils, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 
-import { earthCenteredToGeodetic } from '../src/core/geodesy.js'
+import { earthCenteredToGeodetic, earthCenteredToSurface } from '../src/core/geodesy.js'
 import {
   latitudeToMercatorY,
   longitudeToMercatorX,
@@ -70,6 +70,33 @@ describe('earthCenteredToGeodetic', () => {
       // 2e-11 rad is 0.13 mm on the ground
       expect(Math.abs(result.latitude - degrees(latitude))).toBeLessThan(2e-11)
       expect(Math.abs(result.heightMeters - height)).toBeLessThan(1e-4)
+    }
+  })
+  it("gives numbers at the Earth's centre, where nothing is placed yet", () => {
+    const result = earthCenteredToGeodetic(0, 0, 0, { longitude: 1, latitude: 1, heightMeters: 1 })
+
+    expect(result.longitude).toBe(0)
+    expect(result.latitude).toBeCloseTo(Math.PI / 2, 12)
+    expect(result.heightMeters).toBeCloseTo(-6_356_752.314, 2)
+  })
+
+  it('gives the sines and cosines of the position it finds, at the poles too', () => {
+    const surface = { longitude: 0, latitude: 0, heightMeters: 0, sinLongitude: 0, cosLongitude: 0, sinLatitude: 0, cosLatitude: 0 }
+    const position = new Vector3()
+
+    for (const [longitude, latitude] of [
+      [138.7, 35.4],
+      [-70, -89.9],
+      [0, 90],
+      [180, 0],
+    ] as const) {
+      WGS84_ELLIPSOID.getCartographicToPosition(degrees(latitude), degrees(longitude), 1200, position)
+      earthCenteredToSurface(position.x, position.y, position.z, surface)
+      expect(surface.heightMeters).toBeCloseTo(1200, 3)
+      expect(surface.sinLatitude).toBeCloseTo(Math.sin(surface.latitude), 12)
+      expect(surface.cosLatitude).toBeCloseTo(Math.cos(surface.latitude), 12)
+      expect(surface.sinLongitude).toBeCloseTo(Math.sin(surface.longitude), 12)
+      expect(surface.cosLongitude).toBeCloseTo(Math.cos(surface.longitude), 12)
     }
   })
 })

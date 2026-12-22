@@ -111,8 +111,10 @@ export const earthCenteredToSurface = (x: number, y: number, z: number, target: 
   const parametricZ = z * WGS84_SEMI_MAJOR_AXIS_METERS
   const parametricAxis = axisDistance * WGS84_SEMI_MINOR_AXIS_METERS
   const parametricLength = Math.sqrt(parametricZ * parametricZ + parametricAxis * parametricAxis)
-  const sinParametric = parametricZ / parametricLength
-  const cosParametric = parametricAxis / parametricLength
+  // The Earth's centre (an object not placed yet) counts as under the North Pole, instead of giving NaN.
+  const atCenter = parametricLength === 0
+  const sinParametric = atCenter ? 1 : parametricZ / parametricLength
+  const cosParametric = atCenter ? 0 : parametricAxis / parametricLength
   const normalZ = z + WGS84_SECOND_ECCENTRICITY_SQUARED * WGS84_SEMI_MINOR_AXIS_METERS * sinParametric * sinParametric * sinParametric
   const normalAxis = axisDistance - WGS84_FIRST_ECCENTRICITY_SQUARED * WGS84_SEMI_MAJOR_AXIS_METERS * cosParametric * cosParametric * cosParametric
   const normalLength = Math.sqrt(normalZ * normalZ + normalAxis * normalAxis)
