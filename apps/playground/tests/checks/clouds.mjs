@@ -23,6 +23,17 @@ const setCoverage = (page, coverage) =>
   page.evaluate(coverage => window.clouds.setSettings({ ...window.clouds.settings, windMetersPerSecond: 0, coverage }), coverage)
 const setInstalled = (page, installed) =>
   page.evaluate(installed => (installed ? window.earth.addPlugin(window.clouds) : window.earth.removePlugin(window.clouds)), installed)
+// The clouds are rebuilt over about 32 frames after a change, which can take longer than a fixed wait on WebGL 2.
+const cloudsSettled = page =>
+  page.evaluate(
+    frames =>
+      new Promise(resolve => {
+        const next = () => (frames-- > 0 ? requestAnimationFrame(next) : resolve())
+
+        next()
+      }),
+    40,
+  )
 // The share of pixels in a box whose luminance moved over 20 levels from the base screenshot (`base: true` keeps
 // this one as the base): what the clouds changed, whatever the ground and haze look like.
 const changedShareIn =
@@ -33,6 +44,7 @@ const changedShareIn =
     await page.waitForTimeout(100)
     await page.waitForFunction(() => window.earth.inspect().shadersCompiling === 0, null, { timeout: 300_000, polling: 250 })
     await page.waitForTimeout(1500)
+    await cloudsSettled(page)
     const png = await page.screenshot()
 
     writeFileSync(new URL(`clouds-${name}-${label}.png`, OUT), png)
