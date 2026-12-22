@@ -27,6 +27,13 @@ const capture = async (page, label) => {
   // A frame after the last change: a CPU rasteriser takes seconds for one.
   await page.evaluate(() => window.earth.requestFrame())
   await page.waitForTimeout(4000)
+  await page.evaluate(async () => {
+    for (let frame = 0; frame < 3; frame++) {
+      await new Promise(resolve => {
+        requestAnimationFrame(resolve)
+      })
+    }
+  })
   const png = await page.screenshot()
 
   writeFileSync(new URL(`${label}.png`, OUT), png)
@@ -37,13 +44,34 @@ const capture = async (page, label) => {
 const removePlugin = (page, name) => page.evaluate(name => window.earth.removePlugin(window[name]), name)
 
 /**
+ * Waits for the fine tiles under a camera close to the ground: coarse ones cut far below it, and between two levels
+ * nothing is loading for a moment, which `waitForSettledMap` takes for the end.
+ */
+const waitForGroundAt = (page, longitude, latitude, lowestMeters) =>
+  page.waitForFunction(
+    ([longitude, latitude, lowestMeters]) => {
+      const height = window.earth.terrain.sampleElevation((longitude * Math.PI) / 180, (latitude * Math.PI) / 180)
+
+      return height !== null && height > lowestMeters
+    },
+    [longitude, latitude, lowestMeters],
+    { timeout: 240_000, polling: 500 },
+  )
+
+/**
  * The grass (`?example=grass`, @earthkit/scatter/grass) with no data: blades stand around a walking camera in two draw
  * calls, fewer once a map feature fences them in, and none on the flat map.
  */
 export const grassLayer = async (name, query) => {
   const { page, errors } = await open(`/?fixtures&example=grass&details=0&date=2026-06-21T10:00:00Z${query}`, SMALL_VIEWPORT)
 
+  // A CPU rasteriser takes seconds a frame for the whole meadow, and tiles load a few a frame.
+  await page.waitForFunction(() => window.grass)
+  await page.evaluate(() => window.grass.setSettings({ distanceMeters: 5, meadowDistanceMeters: 0 }))
   await waitForSettledMap(page)
+  await waitForGroundAt(page, 20, 5, 800)
+  await waitForSettledMap(page)
+  await page.evaluate(() => window.grass.setSettings({ distanceMeters: 140, meadowDistanceMeters: 4000 }))
   await page.waitForFunction(() => window.grass?.inspect().drawn === true, null, { timeout: 240_000, polling: 500 })
   const near = await page.evaluate(() => window.grass.inspect())
   const shown = await capture(page, `grass-${name}`)
