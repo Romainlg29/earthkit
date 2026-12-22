@@ -1,4 +1,19 @@
-import { Sphere, Vector3, type Box3, type BufferGeometry, type Camera, type InstancedMesh, type Material, type Matrix4, type Mesh, type Object3D } from 'three'
+import {
+  Mesh,
+  Sphere,
+  Vector3,
+  type BatchedMesh,
+  type Box3,
+  type BufferGeometry,
+  type Camera,
+  type InstancedMesh,
+  type Material,
+  type Matrix4,
+  type Object3D,
+  type SkinnedMesh,
+} from 'three'
+
+import type { DrawnValues } from './DrawnValues.js'
 
 /** Bounds an owner gives for a mesh whose vertices move in its shader (`setShadowCasterBounds`). */
 export interface ShadowCasterBounds {
@@ -8,19 +23,24 @@ export interface ShadowCasterBounds {
   revision: number
 }
 
-const registeredBounds = new WeakMap<Object3D, ShadowCasterBounds>()
+interface BoundedObject extends Object3D {
+  objectShadowBounds?: ShadowCasterBounds
+}
 
 /**
- * Tells the object shadows where a mesh really is when its shader moves its vertices, and when they moved. Without it such
- * a mesh counts as moving, and its shadow is drawn every frame.
+ * Makes a mesh whose shader moves its vertices cast object shadows, by telling where they really are and when they moved.
+ * It leaves three's `castShadow` alone: an app's own shadow-casting light does not start drawing the mesh too.
  *
  * @internal
  */
 export const setShadowCasterBounds = (object: Object3D, bounds: ShadowCasterBounds): void => {
-  registeredBounds.set(object, bounds)
+  ;(object as BoundedObject).objectShadowBounds = bounds
 }
 
-/** One mesh with `castShadow`, as found this frame. */
+/** Whether the object itself casts: three's flag, or bounds given to `setShadowCasterBounds`. @internal @hot */
+export const castsObjectShadow = (object: Object3D): boolean => object.castShadow || (object as BoundedObject).objectShadowBounds !== undefined
+
+/** One casting mesh, as found this frame. */
 export interface ShadowCaster {
   mesh: Mesh
   /** The outermost caster it sits under (itself when none): rendering that one draws this one too. */
@@ -31,12 +51,13 @@ export interface ShadowCaster {
   distanceMeters: number
   /** Drawn whatever its bounds say: the app turned its frustum culling off. */
   unbounded: boolean
-  /** Its vertices may move at any time (skinning, morph targets, a position node): its shadow is never kept. */
+  /** Its vertices may move at any time (skinning, morph targets, batching, a position node): its shadow is never kept. */
   animated: boolean
   /** `ShadowCasterBounds.revision`, 0 without. */
   revision: number
 }
 
+const noMesh = /*#__PURE__*/ new Mesh()
 const cameraScratch = /*#__PURE__*/ new Vector3()
 const closestScratch = /*#__PURE__*/ new Vector3()
 
@@ -74,7 +95,7 @@ const localSphere = (mesh: Mesh): Sphere => {
 }
 
 /**
- * The visible meshes with `castShadow` under a scene, collected again each frame without allocating once warm.
+ * The visible casting meshes under a scene, collected again each frame without allocating once warm.
  *
  * @internal
  */
@@ -90,9 +111,13 @@ export class ShadowCasterList {
 
   /** Finds the casters `camera` could see were they in view (its layers), with their distance from it. @hot */
   collect(scene: Object3D, camera: Camera): void {
+    const before = this.length
+
     this.length = 0
     cameraScratch.setFromMatrixPosition(camera.matrixWorld)
     this.visit(scene, camera, null)
+    // The rest of the pool would keep unloaded tiles in memory.
+    for (let index = this.length; index < before; index++) this.pool[index]!.mesh = this.pool[index]!.root = noMesh
   }
 
   /** Lets go of the scene's objects. */
@@ -107,7 +132,7 @@ export class ShadowCasterList {
 
     let casterRoot = root
 
-    if (object.castShadow && (object as Mesh).isMesh && object.layers.test(camera.layers)) {
+    if (castsObjectShadow(object) && (object as Mesh).isMesh && object.layers.test(camera.layers)) {
       casterRoot ??= object
       this.add(object as Mesh, casterRoot)
     }
@@ -118,7 +143,7 @@ export class ShadowCasterList {
   /** @hot */
   protected add(mesh: Mesh, root: Object3D): void {
     const caster = (this.pool[this.length] ??= createCaster(mesh))
-    const bounds = registeredBounds.get(mesh)
+    const bounds = (mesh as BoundedObject).objectShadowBounds
     const { sphere } = caster
 
     this.length++
@@ -141,9 +166,12 @@ export class ShadowCasterList {
 
     caster.unbounded = !mesh.frustumCulled
     caster.animated =
-      (mesh as unknown as { isSkinnedMesh?: boolean }).isSkinnedMesh === true || (mesh.morphTargetInfluences?.length ?? 0) > 0 || movesVertices(mesh.material)
+      (mesh as Partial<SkinnedMesh>).isSkinnedMesh === true ||
+      (mesh as Partial<BatchedMesh>).isBatchedMesh === true ||
+      (mesh.morphTargetInfluences?.length ?? 0) > 0 ||
+      movesVertices(mesh.material)
     sphere.copy(localSphere(mesh)).applyMatrix4(mesh.matrixWorld)
-    caster.distanceMeters = caster.unbounded ? 0 : Math.max(sphere.center.distanceTo(cameraScratch) - sphere.radius, 0)
+    caster.distanceMeters = Math.max(sphere.center.distanceTo(cameraScratch) - sphere.radius, 0)
   }
 }
 
@@ -151,12 +179,31 @@ const createCaster = (mesh: Mesh): ShadowCaster => {
   return { mesh, root: mesh, sphere: new Sphere(), distanceMeters: 0, unbounded: false, animated: false, revision: 0 }
 }
 
-/** What an instanced mesh's shadow follows besides its matrix: the version of its instances' matrices. @internal @hot */
-export const instanceVersion = (mesh: Mesh): number => (mesh as InstancedMesh).instanceMatrix?.version ?? 0
+/** What draws a material differently in a depth map. @hot */
+const followMaterial = (material: Material, values: DrawnValues): void => {
+  values.follow(material.id)
+  values.follow(material.version)
+  values.follow(material.visible ? 1 : 0)
+}
 
-/** The version of a mesh's vertex positions, whichever kind of buffer holds them. @internal @hot */
-export const positionVersion = (mesh: Mesh): number => {
-  const position = mesh.geometry.attributes.position as { version?: number; data?: { version: number } } | undefined
+/** Follows everything of a caster that its shadow shows, but for what `animated` stands for. @internal @hot */
+export const followCaster = ({ mesh, revision }: ShadowCaster, values: DrawnValues): void => {
+  const { geometry, material } = mesh
+  const position = geometry.attributes.position as { version?: number; data?: { version: number } } | undefined
+  const { instanceMatrix, count } = mesh as Partial<InstancedMesh>
 
-  return position?.version ?? position?.data?.version ?? 0
+  values.follow(mesh.id)
+  values.follow(revision)
+  values.follow(geometry.id)
+  values.follow(position?.version ?? position?.data?.version ?? 0)
+  values.follow(geometry.index?.version ?? 0)
+  values.follow(geometry.drawRange.start)
+  // Infinity, its default, is never near itself.
+  values.follow(Math.min(geometry.drawRange.count, Number.MAX_SAFE_INTEGER))
+  values.follow(instanceMatrix?.version ?? 0)
+  values.follow(count ?? 1)
+  if (Array.isArray(material)) for (const part of material) followMaterial(part, values)
+  else followMaterial(material, values)
+
+  for (const element of mesh.matrixWorld.elements) values.follow(element)
 }

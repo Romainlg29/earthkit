@@ -16,6 +16,8 @@ export interface Cascade {
   /** How far off its surface a point is tested, metres; 0 while the cascade holds nothing. */
   normalOffsetMeters: UniformNode<'float', number>
   drawnFrom: DrawnValues
+  /** Whether a caster in it may have moved without a trace: it is drawn again every frame there is. */
+  animated: boolean
   /** The sphere around the part of this frame's view it shades, world metres. */
   viewCenter: Vector3
   viewRadius: number
@@ -41,7 +43,8 @@ export const createCascade = (): Cascade => {
     worldToMap,
     viewToMap,
     normalOffsetMeters: uniform(0),
-    drawnFrom: new DrawnValues(),
+    drawnFrom: new DrawnValues(Infinity),
+    animated: false,
     viewCenter: new Vector3(),
     viewRadius: 0,
     waitingFrames: 0,

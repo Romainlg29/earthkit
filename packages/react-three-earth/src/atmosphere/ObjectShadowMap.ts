@@ -28,7 +28,7 @@ import {
   type CascadeReach,
   type CascadeSlice,
 } from './shadowCascades.js'
-import { instanceVersion, positionVersion, ShadowCasterList, type ShadowCaster } from './shadowCasters.js'
+import { castsObjectShadow, followCaster, ShadowCasterList, type ShadowCaster } from './shadowCasters.js'
 
 /** What `ObjectShadowMap.set` and `AtmosphereOptions.objectShadows` take. */
 export interface ObjectShadowOptions {
@@ -99,6 +99,8 @@ export class ObjectShadowMap {
   readonly strength: UniformNode<'float', number> = uniform(0)
   /** Called after the shadows are turned on or off, so an owner can mirror `enabled`. */
   onChange: (() => void) | null = null
+  /** Called when the shadows on screen are older than the scene and another frame would bring them up to date. The earth sets it. */
+  requestFrame: (() => void) | null = null
 
   protected enabledValue = false
   protected distanceMetersValue = DEFAULT_DISTANCE_METERS
@@ -106,7 +108,7 @@ export class ObjectShadowMap {
   protected cascadeCount = OBJECT_SHADOW_MAXIMUM_CASCADES
   protected readonly depthTexture: DepthTexture
   protected readonly target: RenderTarget
-  protected readonly cascades: Cascade[] = []
+  protected readonly maps: Cascade[] = []
   protected readonly casters = new ShadowCasterList()
   /** The casters of the cascade being drawn, as its children without being their parent. */
   protected readonly scene = new Scene()
@@ -115,7 +117,7 @@ export class ObjectShadowMap {
   /** Skips what hangs under a caster without casting itself. */
   // oxlint-disable-next-line max-params -- three's render object function is given these nine, all forwarded
   protected readonly drawCaster: RenderObjectFunction = (object, scene, camera, geometry, material, group, lightsNode, clippingContext, passId) => {
-    if (!object.castShadow) return
+    if (!castsObjectShadow(object)) return
 
     const { shadowSide } = material
 
@@ -140,7 +142,7 @@ export class ObjectShadowMap {
     this.depthTexture.compareFunction = LessEqualCompare
     this.target = new RenderTarget(1, 1, { count: 0, depth: 2, depthTexture: this.depthTexture })
 
-    for (let index = 0; index < OBJECT_SHADOW_MAXIMUM_CASCADES; index++) this.cascades.push(createCascade())
+    for (let index = 0; index < OBJECT_SHADOW_MAXIMUM_CASCADES; index++) this.maps.push(createCascade())
 
     const material = new NodeMaterial()
 
@@ -204,12 +206,11 @@ export class ObjectShadowMap {
     this.resize()
   }
 
-  /** The number of cascades (`ObjectShadowOptions.cascades`). */
-  get cascadesUsed(): number {
+  get cascades(): number {
     return this.cascadeCount
   }
 
-  set cascadesUsed(value: number) {
+  set cascades(value: number) {
     if (!Number.isInteger(value) || value < 1 || value > OBJECT_SHADOW_MAXIMUM_CASCADES) {
       throw new Error(`Object shadows: cascades must be 1, 2 or ${OBJECT_SHADOW_MAXIMUM_CASCADES}, got ${String(value)}.`)
     }
@@ -220,7 +221,7 @@ export class ObjectShadowMap {
     this.resize()
   }
 
-  /** True while a cascade still shows an older state than the scene's: the host should render another frame. */
+  /** Whether a cascade still shows an older state than the scene's: `requestFrame` was called for it. */
   get needsFrame(): boolean {
     return this.enabledValue && this.waiting
   }
@@ -234,8 +235,21 @@ export class ObjectShadowMap {
   }: ObjectShadowOptions = {}): void {
     this.distanceMeters = distanceMeters
     this.mapSize = mapSize
-    this.cascadesUsed = cascades
+    this.cascades = cascades
     this.enabled = enabled
+  }
+
+  /**
+   * Draws every cascade again in the next frame, for a change the shadows cannot see by themselves: the pixels of an alpha
+   * map, or vertices written straight into a GPU buffer. Then ask for a frame (`earth.requestFrame()`) when rendering on demand.
+   */
+  invalidate(): void {
+    for (const cascade of this.maps) {
+      cascade.placement.extent = 0
+      cascade.normalOffsetMeters.value = 0
+    }
+
+    this.waiting = this.enabledValue
   }
 
   inspect(): ObjectShadowInspection {
@@ -270,6 +284,7 @@ export class ObjectShadowMap {
     else this.drawCascades(renderer, viewer, sunDirection)
 
     this.statistics.updateMilliseconds = performance.now() - start
+    if (this.waiting) this.requestFrame?.()
   }
 
   /**
@@ -288,7 +303,7 @@ export class ObjectShadowMap {
         // The share of the answer still to come from wider cascades.
         const remaining = float(1).toVar()
 
-        for (const [index, cascade] of this.cascades.entries()) {
+        for (const [index, cascade] of this.maps.entries()) {
           If(remaining.greaterThan(0).and(cascade.normalOffsetMeters.greaterThan(0)), () => {
             const point = cascade.viewToMap.mul(vec4(positionInView.add(normalInView.mul(cascade.normalOffsetMeters)), 1)).xyz.toConst()
             const weight = clamp(float(1).sub(max(point.x.abs(), point.y.abs())).div(EDGE_FADE), 0, 1).toConst()
@@ -313,10 +328,12 @@ export class ObjectShadowMap {
     })() as unknown as Node<'float'>
   }
 
+  /** Frees the GPU memory and lets go of the scene's objects. The settings stay: a render afterwards draws the shadows again. */
   dispose(): void {
-    this.enabledValue = false
     this.strength.value = 0
+    this.invalidate()
     this.casters.clear()
+    this.renderer = null
     this.scene.children.length = 0
     this.target.dispose()
     this.depthTexture.dispose()
@@ -330,14 +347,9 @@ export class ObjectShadowMap {
     const size = this.enabledValue ? this.mapSizeValue : 1
     const image = this.depthTexture.image as { width: number; height: number; depth: number }
 
-    for (const cascade of this.cascades) {
-      cascade.placement.extent = 0
-      cascade.normalOffsetMeters.value = 0
-      cascade.drawnFrom.invalidate()
-    }
-
+    this.invalidate()
     this.statistics.cascadesDrawnTotal = 0
-    this.waiting = this.enabledValue
+    this.requestFrame?.()
     const layers = this.enabledValue ? Math.max(this.cascadeCount, 2) : 2
 
     if (image.width === size && image.depth === layers) return
@@ -361,9 +373,11 @@ export class ObjectShadowMap {
     this.reach.count = this.cascadeCount
     this.reach.distanceMeters = this.distanceMetersValue
     let longestWaiting = -1
+    let changedCount = 0
+    let longestWaitingChanged = false
 
     for (let index = 0; index < this.cascadeCount; index++) {
-      const cascade = this.cascades[index]!
+      const cascade = this.maps[index]!
 
       cascadeSlice(camera.projectionMatrix, cascadeRange(index, this.reach, range), slice)
       pointOnViewAxis(camera, slice.centerDepthMeters, cascade.viewCenter)
@@ -371,19 +385,24 @@ export class ObjectShadowMap {
       const covered = cascade.placement.covers(cascade.viewCenter, cascade.viewRadius)
       const changed = covered && this.changed(cascade, sunDirection)
 
-      if (!covered || (changed && index === 0)) {
+      if (!covered || ((changed || cascade.animated) && index === 0)) {
         this.draw(renderer, camera, index, sunDirection)
         continue
       }
 
-      if (!changed) continue
+      if (!changed && !cascade.animated) continue
 
       cascade.waitingFrames++
-      if (longestWaiting !== -1) this.waiting = true
+      if (changed) changedCount++
 
-      if (longestWaiting === -1 || cascade.waitingFrames > this.cascades[longestWaiting]!.waitingFrames) longestWaiting = index
+      if (longestWaiting !== -1 && cascade.waitingFrames <= this.maps[longestWaiting]!.waitingFrames) continue
+
+      longestWaiting = index
+      longestWaitingChanged = changed
     }
 
+    // Only for changes that were seen: a mesh that may be animated would keep an app that renders on demand awake.
+    this.waiting = changedCount > (longestWaitingChanged ? 1 : 0)
     if (longestWaiting !== -1) this.draw(renderer, camera, longestWaiting, sunDirection)
   }
 
@@ -401,37 +420,30 @@ export class ObjectShadowMap {
     return caster.unbounded || placement.reaches(caster.sphere.center, caster.sphere.radius)
   }
 
-  /** Whether the sun, or the casters that reach the cascade, differ from what it holds. @hot */
+  /** Whether the sun, or the casters that reach the cascade, differ from what it holds. Notes whether one may be animated. @hot */
   protected changed(cascade: Cascade, sunDirection: Vector3): boolean {
     const { drawnFrom, placement } = cascade
-    let animated = false
 
+    cascade.animated = false
     drawnFrom.begin()
     for (let index = 0; index < this.casters.length; index++) {
       const caster = this.casters.at(index)
 
       if (!this.reaches(cascade, caster)) continue
 
-      const { mesh } = caster
-
-      animated ||= caster.animated
-      drawnFrom.follow(mesh.id)
-      drawnFrom.follow(mesh.geometry.id)
-      drawnFrom.follow(positionVersion(mesh))
-      drawnFrom.follow(instanceVersion(mesh))
-      drawnFrom.follow(caster.revision)
-      for (const element of mesh.matrixWorld.elements) drawnFrom.follow(element)
+      cascade.animated ||= caster.animated
+      followCaster(caster, drawnFrom)
     }
 
     // Ends the list with what is no mesh's id, so that one caster fewer shows.
     drawnFrom.follow(-1)
 
-    return drawnFrom.stale || animated || placement.light.distanceTo(sunDirection) > SUN_TURN_RADIANS
+    return drawnFrom.stale || placement.light.distanceTo(sunDirection) > SUN_TURN_RADIANS
   }
 
   /** Draws the casters that reach one cascade into its layer, placed anew around the view. @hot */
   protected draw(renderer: Renderer, camera: Camera, layer: number, sunDirection: Vector3): void {
-    const cascade = this.cascades[layer]!
+    const cascade = this.maps[layer]!
 
     cascade.placement.place(cascade.viewCenter, cascade.viewRadius, sunDirection, this.mapSizeValue)
     this.changed(cascade, sunDirection)

@@ -586,7 +586,7 @@ export class Atmosphere {
    * the sun's elevation at the camera (see `NightSky.updateAdaptation`). Cheap. With `standInSky`, also refills the
    * stand-in for the camera and fades it out once the lookup textures are ready.
    *
-   * @returns True while the stand-in sky fades or a shadow is still to be drawn, when the host should render another frame.
+   * @returns True while the stand-in sky fades, when the host should render another frame.
    */
   update(camera: Camera, date: Date): boolean {
     const sunDirection = getSunDirectionECEF(date, this.context.sunDirection.value)
@@ -601,15 +601,13 @@ export class Atmosphere {
     this.light.updateMatrixWorld()
     const standInSky = this.context.standInSky
 
-    const shadowsWait = this.objectShadows.needsFrame
-
-    if (standInSky === null || !standInSky.active) return shadowsWait
+    if (standInSky === null || !standInSky.active) return false
 
     const { ellipsoidRadiiMeters, bottomRadiusMeters } = this.parameters
     const sunZenithCosine = StandInSky.sunZenithCosine(cameraPosition, ellipsoidRadiiMeters, sunDirection)
     const modelPosition = correctPositionForEllipsoid(cameraPosition, ellipsoidRadiiMeters, bottomRadiusMeters, modelPositionScratch)
 
-    return standInSky.update(modelPosition, sunZenithCosine, this.context.texturesReady.value === 1) || shadowsWait
+    return standInSky.update(modelPosition, sunZenithCosine, this.context.texturesReady.value === 1)
   }
 
   /**

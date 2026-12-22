@@ -267,7 +267,6 @@ export const buildTileGroup = (tile: ExtrusionTile, extrusions: ExtrusionMesh, m
     }
 
     // The atmosphere draws their shadows once `objectShadows` is on.
-    color.castShadow = true
     setShadowCasterBounds(color, tile.shadowBounds)
 
     // Style order among translucent layers: each one's depth pass, then its colour.

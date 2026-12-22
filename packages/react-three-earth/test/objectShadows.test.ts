@@ -1,8 +1,21 @@
-import { BoxGeometry, Group, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, Vector3, WebGPUCoordinateSystem } from 'three'
+import {
+  Box3,
+  BoxGeometry,
+  Float32BufferAttribute,
+  Group,
+  Matrix4,
+  Mesh,
+  MeshBasicMaterial,
+  PerspectiveCamera,
+  Scene,
+  Vector3,
+  WebGPUCoordinateSystem,
+} from 'three'
 import type { NodeFrame, Renderer } from 'three/webgpu'
 import { describe, expect, it, vi } from 'vitest'
 
 import { ObjectShadowMap } from '../src/atmosphere/ObjectShadowMap.js'
+import { setShadowCasterBounds } from '../src/atmosphere/shadowCasters.js'
 import { CascadePlacement, cascadeRange, cascadeSlice } from '../src/atmosphere/shadowCascades.js'
 
 const EARTH_RADIUS_METERS = 6_371_000
@@ -135,7 +148,101 @@ describe('ObjectShadowMap', () => {
   })
 })
 
-describe('ObjectShadowMap casters and settings', () => {
+/** Renders as an app on demand does: a frame now, then one for each time the shadows ask. Gives the draws of each. */
+const renderOnDemand = (shadows: ObjectShadowMap, frame: () => string[][]): number[] => {
+  const draws: number[] = []
+  let asked = true
+
+  shadows.requestFrame = () => {
+    asked = true
+  }
+  while (asked && draws.length < 20) {
+    asked = false
+    draws.push(frame().length)
+  }
+
+  return draws
+}
+
+describe('ObjectShadowMap on demand', () => {
+  it('asks for the frames that bring every cascade up to date, then rests for good', () => {
+    const shadows = new ObjectShadowMap()
+    const view = createScene()
+    const frame = createFrames(shadows, view)
+
+    shadows.set()
+    renderOnDemand(shadows, frame)
+    view.box.position.y += 5
+    expect(renderOnDemand(shadows, frame)).toEqual([2, 1])
+    for (let count = 0; count < 100; count++) expect(frame()).toEqual([])
+  })
+
+  it('draws a mesh that may be animated in every frame there is, without asking for more', () => {
+    const shadows = new ObjectShadowMap()
+    const view = createScene()
+
+    view.box.geometry.morphAttributes.position = [new Float32BufferAttribute(new Float32Array(72), 3)]
+    view.box.updateMorphTargets()
+    const frame = createFrames(shadows, view)
+
+    shadows.set()
+    frame()
+    expect(renderOnDemand(shadows, frame)).toEqual([2])
+    expect(renderOnDemand(shadows, frame)).toEqual([2])
+  })
+
+  it('draws again after `invalidate`, and after `dispose` with the settings kept', () => {
+    const shadows = new ObjectShadowMap()
+    const frame = createFrames(shadows, createScene())
+
+    shadows.set({ cascades: 2 })
+    frame()
+    shadows.invalidate()
+    expect(frame()).toHaveLength(2)
+    shadows.dispose()
+    expect(shadows.enabled).toBe(true)
+    expect(frame()).toHaveLength(2)
+  })
+})
+
+describe('ObjectShadowMap casters', () => {
+  it('sees a new material, a part of the geometry and moved bounds', () => {
+    const shadows = new ObjectShadowMap()
+    const view = createScene()
+    const frame = createFrames(shadows, view)
+    const bounds = { box: new Box3().setFromObject(new Mesh(new BoxGeometry(20, 20, 20))), revision: 0 }
+
+    shadows.set({ cascades: 1 })
+    frame()
+    view.box.material = new MeshBasicMaterial({ alphaTest: 0.5 })
+    expect(frame()).toHaveLength(1)
+    view.box.geometry.setDrawRange(0, 6)
+    expect(frame()).toHaveLength(1)
+    // Bounds alone make it cast.
+    view.box.castShadow = false
+    setShadowCasterBounds(view.box, bounds)
+    expect(frame()).toEqual([])
+    bounds.revision++
+    expect(frame()).toHaveLength(1)
+  })
+
+  it('keeps its reach over a city with a mesh elsewhere that is never culled', () => {
+    const shadows = new ObjectShadowMap()
+    const view = createScene()
+    const elsewhere = view.box.clone()
+
+    elsewhere.name = 'elsewhere'
+    elsewhere.frustumCulled = false
+    elsewhere.position.set(-EARTH_RADIUS_METERS, 0, 0)
+    view.scene.add(elsewhere)
+    // 5 km from the box: past the 1500 m that the shadows reach from the camera on.
+    view.box.position.z = 5000
+    shadows.set({ cascades: 1 })
+    expect(createFrames(shadows, view)()[0]).toContain('box')
+  })
+})
+
+describe('ObjectShadowMap settings', () => {
   it('leaves out casters whose shadow falls outside, and draws a model with its parts once', () => {
     const shadows = new ObjectShadowMap()
     const view = createScene()

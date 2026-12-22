@@ -46,15 +46,19 @@ One to three depth maps (`cascades`, default 3) follow the camera, each five tim
 ## Cost
 
 - A map is drawn again only when the view leaves it, a caster in it moved or changed, or the sun turned by 0.006°. A still
-  camera over a still city draws none, whatever the frame rate.
+  camera over a still city draws none, whatever the frame rate; rendering on demand gets the frames it needs by itself.
 - A moving caster costs two maps a frame at most: the nearest at once, the wider ones in turn.
-- Skinned and morphing meshes, and materials with a `positionNode`, count as always moving. Turn `castShadow` off on
-  those too small to matter.
+- Skinned, morphing and batched meshes, and materials with a `positionNode`, count as moving in every frame there is. Turn
+  `castShadow` off on those too small to matter.
 - Every lit pixel costs four texture reads, eight where two maps meet. Off, one branch.
+- Every lit shader binds one more texture, on or off: a WebGPU fragment shader has 16 at most, and the sea with every feature uses 13.
 - `atmosphere.objectShadows.inspect()` gives the casters, the maps drawn in the last frame and in all, and the CPU time.
 
 ## Common mistakes
 
+- **The shadow keeps an old shape**: the pixels of an alpha map changed, or vertices were written on the GPU. Call
+  `atmosphere.objectShadows.invalidate()` and `earth.requestFrame()`.
+- **Two views of one scene**: the maps follow the first camera that renders in a frame. A second view far from it has few shadows or none.
 - **No shadow from a model**: `castShadow` is on the group, not its meshes. three does not inherit it.
 - **No shadow at all**: the map is flat (it is unlit), the sun is down, or the scene has its own lights instead of `<Atmosphere>`.
 - **A thin object's shadow breaks up** far away: it is narrower than a texel there. Lower `distanceMeters` or raise `mapSize`.
