@@ -30,11 +30,11 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # TypeScript 7 (@typescript/native). Before the docs build: both write apps/docs/.next
       - run: pnpm typecheck
-      # The docs site, with its live examples built from the libraries' source, beside the steps below. On master, pages.yml builds it
+      # The docs site, with its live examples built from the libraries' source, beside the steps below. On master, pages.yml
+      # does. The condition is in the script because a `wait` step takes no `if`
       - id: docs
-        if: github.event_name != 'push'
         background: true
-        run: pnpm --filter docs build
+        run: '[ "$GITHUB_EVENT_NAME" = push ] || pnpm --filter docs build'
       # oxfmt: the one formatter; run `pnpm format` to fix
       - run: pnpm format:check
       # oxlint, type-aware, zero warnings (.oxlintrc.json)
@@ -52,5 +52,4 @@ jobs:
           - run: pnpm -r --if-present check:examples
           - run: pnpm build
       - name: Wait for the docs build
-        if: github.event_name != 'push'
         wait: docs

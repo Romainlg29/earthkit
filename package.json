@@ -34,6 +34,7 @@
     "knip": "^6.55.0",
     "oxfmt": "^0.82.0",
     "oxlint": "^1.97.0",
-    "oxlint-tsgolint": "^7.0.2009"
+    "oxlint-tsgolint": "^7.0.2009",
+    "typescript": "~6.0.3"
   }
 }
