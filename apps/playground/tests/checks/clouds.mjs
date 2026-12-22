@@ -102,6 +102,26 @@ const cloudsUnder = async (query, changedShare) => {
   return { under, sky }
 }
 
+// From orbit, what the ground's depth cut out of the clouds: holes that moved from frame to frame, and holes that stayed.
+const holesFromOrbit = async (page, changedShare) => {
+  // Drawn again one frame further round the eight ray offsets each time: the clouds stay the same.
+  const settled = []
+
+  for (let frame = 0; frame < 4; frame++) {
+    await page.evaluate(() => window.earth.requestFrame())
+    settled.push(await changedShare(page, `orbit-settled-${frame}`))
+  }
+
+  // Overcast, towards the limb, where the ground is seen at a slant and once cut the clouds away in blocks.
+  await setCoverage(page, 1)
+  const overcast = {
+    north: await changedShare(page, 'orbit-overcast', { left: 330, right: 470, top: 80, bottom: 140 }),
+    south: await changedShare(page, 'orbit-overcast', { left: 330, right: 470, top: 460, bottom: 520 }),
+  }
+
+  return { settled, overcast }
+}
+
 const cloudsInOrbit = async (query, changedShare) => {
   const orbit = await open(`/?fixtures&example=clouds&date=2026-06-21T13:00:00Z&cloudQuality=high${query}`)
 
@@ -117,20 +137,7 @@ const cloudsInOrbit = async (query, changedShare) => {
     shares.set(coverage, await changedShare(orbit.page, `orbit-${coverage}`))
   }
 
-  // Drawn again one frame further round the eight ray offsets each time: the clouds stay the same.
-  const settled = []
-
-  for (let frame = 0; frame < 4; frame++) {
-    await orbit.page.evaluate(() => window.earth.requestFrame())
-    settled.push(await changedShare(orbit.page, `orbit-settled-${frame}`))
-  }
-
-  // Overcast, towards the limb, where the ground is seen at a slant and once cut the clouds away in blocks.
-  await setCoverage(orbit.page, 1)
-  const overcast = {
-    north: await changedShare(orbit.page, 'orbit-overcast', { left: 330, right: 470, top: 80, bottom: 140 }),
-    south: await changedShare(orbit.page, 'orbit-overcast', { left: 330, right: 470, top: 460, bottom: 520 }),
-  }
+  const { settled, overcast } = await holesFromOrbit(orbit.page, changedShare)
 
   // A coverage map overcast west of the view's central meridian (-30°) and clear east of it: clouds on the left half.
   await orbit.page.evaluate(() => {
