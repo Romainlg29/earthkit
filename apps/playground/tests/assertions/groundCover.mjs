@@ -6,7 +6,10 @@ export const EXPECTATIONS = {
     ['webgpu', 'webgl2'].map(name => [
       `grass, ${name}`,
       result => [
-        ['blades stand around a walking camera with no data (over 20,000), in two draw calls', result.near?.blades > 20_000 && result.near?.drawCalls <= 2],
+        [
+          'blades stand around a camera at walking height with no data (over 20,000), in two draw calls',
+          result.near?.blades > 20_000 && result.near?.drawCalls <= 2,
+        ],
         ['they show on the ground (over 20 % of the lower half changes when mown by a density map)', result.changed > 0.2],
         ['none on the flat map', result.flat?.drawn === false],
       ],

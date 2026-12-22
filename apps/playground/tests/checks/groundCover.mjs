@@ -59,14 +59,15 @@ const waitForGroundAt = (page, longitude, latitude, lowestMeters) =>
   )
 
 /**
- * The grass (`?example=grass`, @earthkit/scatter/grass) with no data: blades stand around a walking camera in two draw
+ * The grass (`?example=grass`, @earthkit/scatter/grass) with no data: blades stand around the camera in two draw
  * calls, fewer once a map feature fences them in, and none on the flat map.
  */
 export const grassLayer = async (name, query) => {
-  const { page, errors } = await open(`/?fixtures&example=grass&details=0&date=2026-06-21T10:00:00Z${query}`, SMALL_VIEWPORT)
+  const { page, errors } = await open(`/?fixtures&example=grass&details=0&map&date=2026-06-21T10:00:00Z${query}`, SMALL_VIEWPORT)
 
+  // `&map`: the walking camera would drop to the coarse tiles that come first, under the ground that follows.
   // A CPU rasteriser takes seconds a frame for the whole meadow, and tiles load a few a frame.
-  await page.waitForFunction(() => window.grass)
+  await page.waitForFunction(() => window.grass, null, { timeout: 120_000 })
   await page.evaluate(() => window.grass.setSettings({ distanceMeters: 5, meadowDistanceMeters: 0 }))
   await waitForSettledMap(page)
   await waitForGroundAt(page, 20, 5, 800)

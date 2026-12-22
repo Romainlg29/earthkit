@@ -85,6 +85,13 @@ describe('buildFlowMap', () => {
       10,
     )(390, 390)
 
+    expect(lake.speed).toBe(0)
+    expect(far.speed).toBe(0)
+  })
+})
+
+describe('buildFlowMap beside a lake', () => {
+  it('keeps a lake still beside a stream that does not reach it', () => {
     // 20 texels from the lake's shore: near, but no water leads there.
     const beside = build({
       polygons: [[box(100, 100, 400, 400)]],
@@ -101,8 +108,6 @@ describe('buildFlowMap', () => {
     expect(touching(99, 250).speed).toBe(0)
     expect(touching(250, 250).speed).toBe(0)
     expect(touching(96, 250).speed).toBeCloseTo(3, 1)
-    expect(lake.speed).toBe(0)
-    expect(far.speed).toBe(0)
     expect(beside(250, 250).speed).toBe(0)
     expect(beside(110, 250).speed).toBe(0)
     expect(beside(80, 250).speed).toBeCloseTo(3, 1)
