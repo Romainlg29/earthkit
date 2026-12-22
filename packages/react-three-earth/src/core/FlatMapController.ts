@@ -2,6 +2,7 @@ import { MathUtils, Plane, Vector2, Vector3, type Camera, type PerspectiveCamera
 
 import { mercatorScaleFactor, mercatorXToLongitude, mercatorYToLatitude, wrapMercatorXNear } from '../view/webMercator.js'
 import { zoomTowards } from './globe/globeMotion.js'
+import type { Earth } from './Earth.js'
 import { PointerCameraController, WHEEL_SCALE_PER_PIXEL, type DragStep } from './PointerCameraController.js'
 import { applyTwoFingerTilt, applyTwoFingerTransformOnPlane, getScreenRay, type TwoFingerFrame, type TwoFingerTilt } from './TouchGestures.js'
 
@@ -41,8 +42,10 @@ export class FlatMapController extends PointerCameraController {
 
   /** The map plane for this frame, from the view's anchor. */
   protected readonly plane = new Plane()
-  /** Highest terrain under the camera, in map metres above the plane, with what it was worked out for. */
+  /** Highest ground under the camera, in map metres above the plane: the terrain's or a tileset's. */
   protected terrainHeightMeters = 0
+  /** Highest terrain under the camera, in the same metres, with what it was worked out for. */
+  protected highestTerrainMeters = 0
   protected terrainCameraX = Number.NaN
   protected terrainCameraY = Number.NaN
   protected terrainTilesVersion = -1
@@ -198,22 +201,37 @@ export class FlatMapController extends PointerCameraController {
   }
 
   /**
-   * Highest point of the visible tiles under the camera, from their regions, in map metres: worked out again only when
-   * the camera moved across the map or the visible tiles changed.
+   * Highest point under the camera, in map metres: of the visible terrain tiles, from their regions, and of the tilesets.
+   * The terrain's is worked out again only when the camera moved across the map or the visible tiles changed.
    */
   protected updateTerrainHeight(camera: PerspectiveCamera): void {
-    const terrain = this.earth.terrain
+    const { terrain, tilesets, view } = this.earth
+
+    cameraFlat.copy(camera.position).applyMatrix4(view.earthToFlat)
+    const latitudeRadians = mercatorYToLatitude(cameraFlat.y)
+    const longitudeRadians = MathUtils.euclideanModulo(mercatorXToLongitude(cameraFlat.x) + Math.PI, 2 * Math.PI) - Math.PI
+
+    this.readTerrainHeight(terrain, longitudeRadians, latitudeRadians)
+    this.terrainHeightMeters = this.highestTerrainMeters
+    if (tilesets === undefined || tilesets.size === 0) return
+
+    const heightToMap = mercatorScaleFactor(latitudeRadians) * view.scale
+    const cameraHeightMeters = (cameraFlat.z * view.scale - this.minimumHeightMeters) / heightToMap
+    const top = tilesets.sampleElevation(longitudeRadians, latitudeRadians, cameraHeightMeters)
+
+    if (top !== null) this.terrainHeightMeters = Math.max(this.terrainHeightMeters, top * heightToMap)
+  }
+
+  protected readTerrainHeight(terrain: Earth['terrain'], longitudeRadians: number, latitudeRadians: number): void {
     const tiles = terrain?.tiles
 
     if (terrain === null || terrain === undefined || tiles === undefined) {
-      this.terrainHeightMeters = 0
+      this.highestTerrainMeters = 0
+      this.terrainSource = null
 
       return
     }
 
-    const view = this.earth.view
-
-    cameraFlat.copy(camera.position).applyMatrix4(view.earthToFlat)
     if (
       cameraFlat.x === this.terrainCameraX &&
       cameraFlat.y === this.terrainCameraY &&
@@ -227,12 +245,10 @@ export class FlatMapController extends PointerCameraController {
     this.terrainCameraY = cameraFlat.y
     this.terrainTilesVersion = terrain.visibleTilesVersion
     this.terrainSource = terrain
-    const longitudeRadians = MathUtils.euclideanModulo(mercatorXToLongitude(cameraFlat.x) + Math.PI, 2 * Math.PI) - Math.PI
-    const latitudeRadians = mercatorYToLatitude(cameraFlat.y)
     const highest = highestRegionHeight(tiles.visibleTiles as Set<RegionTile>, longitudeRadians, latitudeRadians)
 
     // The ground as drawn: exaggerated (raw tile regions hold the data's heights).
-    this.terrainHeightMeters = highest * (terrain.exaggeration ?? 1) * mercatorScaleFactor(latitudeRadians) * view.scale
+    this.highestTerrainMeters = highest * (terrain.exaggeration ?? 1) * mercatorScaleFactor(latitudeRadians) * this.earth.view.scale
   }
 }
 

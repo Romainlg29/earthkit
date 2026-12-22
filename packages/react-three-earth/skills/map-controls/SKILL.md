@@ -2,7 +2,7 @@
 name: map-controls
 description: >
   Use when an app needs buttons and widgets over the earthkit map, like MapLibre's controls: zoom
-  in and out, a compass that resets north, a scale bar, a "find my location" button, fullscreen, or a
+  in and out, a compass that resets north, a scale bar, a "find my location" button, fullscreen, a minimap, or a
   2D / 3D toggle, built headless with hooks (useNavigationControl, useScaleControl…) and styled by the app, translated
   labels, or making them work on iPhone Safari. Also when the map must work with a keyboard or a screen reader (arrow
   keys, zoom keys, the map's label, reduced motion), box zoom, or a map inside a scrolling page that should not catch
@@ -20,6 +20,7 @@ sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/controls/GeolocateControl.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/controls/FullscreenControl.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/controls/ViewControl.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/controls/MinimapControl.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/controls/locale.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/controls.tsx'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/controlHooks.ts'
@@ -227,6 +228,22 @@ export const Zoom = () => (
     <NavigationZoomOut />
     <NavigationCompass visualizePitch>{state => <span style={{ transform: state.compassTransform }}>N</span>}</NavigationCompass>
   </NavigationGroup>
+)
+```
+
+### An overview map
+
+`<NavigationMinimap>` draws the same place from further out on a canvas, with the part the camera shows outlined; a click goes
+there and a drag pulls the map along. It takes a raster tile template and its size from your CSS. Vanilla: `new MinimapControl({ earth, url })`,
+then `attachCanvas(canvas)`.
+
+```tsx
+import { Controls, NavigationMinimap } from '@earthkit/globe/react'
+
+export const Overview = () => (
+  <Controls>
+    <NavigationMinimap url="https://example.com/tiles/{z}/{x}/{y}.png" zoomOffset={5} style={{ width: 180, height: 120 }} />
+  </Controls>
 )
 ```
 

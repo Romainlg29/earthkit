@@ -30,6 +30,8 @@ export interface ControlsLocale {
   userLocationAccuracy: string
   /** The accessible name of the scale bar. */
   scale: string
+  /** The accessible name of the overview map. */
+  minimap: string
   /** The attribution's toggle in compact mode, and the name of its group. */
   showAttribution: string
   hideAttribution: string
@@ -67,6 +69,7 @@ export const DEFAULT_CONTROLS_LOCALE: ControlsLocale = {
   userLocation: 'Your location',
   userLocationAccuracy: 'Accuracy of your location',
   scale: 'Map scale',
+  minimap: 'Overview map',
   showAttribution: 'Show attribution',
   hideAttribution: 'Hide attribution',
   attribution: 'Map attribution',

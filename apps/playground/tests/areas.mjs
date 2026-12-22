@@ -39,6 +39,7 @@ export const AREAS = [
   'grass',
   'rivers',
   'night',
+  'tilesets',
   'style-root',
   'screen-clip',
   'examples',

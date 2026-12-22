@@ -17,6 +17,7 @@ import { vectorPatterns } from './patterns.mjs'
 import { RELIEF_FUJI, SEAMS, georeferenced, rasterDemTerrain, reliefMap, styleRoot, terrainExaggeration } from './relief.mjs'
 import { cityAtNight, grassLayer, inlandWater, streetLights } from './groundCover.mjs'
 import { scatterDensity, scatterFeatures, scatterLayer, scatterSurface } from './scatter.mjs'
+import { tilesetLayer } from './tilesets.mjs'
 import { sdfShapes } from './sdf.mjs'
 import { shapes, solidsOverSky } from './shapes.mjs'
 import { heightFog, precomputedAtmosphere, shadingAfterDraw, standInSky } from './sky.mjs'
@@ -145,6 +146,9 @@ export const LIST_CORE = [
   ['rivers/webgl2', () => inlandWater('webgl2', '&webgl&atmosphere=0')],
   ['night/windows', () => cityAtNight()],
   ['night/streets', () => streetLights()],
+  ['tilesets/webgpu', () => tilesetLayer('webgpu', '')],
+  // WebGL2 without the atmosphere: the unlit path.
+  ['tilesets/webgl2', () => tilesetLayer('webgl2', '&webgl&atmosphere=0')],
   ['clouds/ultra', () => cloudVolume()],
   ['clouds/light-shafts', () => lightShafts()],
   ['exaggeration/raster-dem', () => terrainExaggeration('raster-dem', '&terrain=dem&exaggeration=2')],

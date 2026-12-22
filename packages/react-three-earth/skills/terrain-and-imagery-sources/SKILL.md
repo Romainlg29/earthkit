@@ -17,6 +17,7 @@ sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/sources.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/MapStyleSource.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/Imagery.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/mapServices.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/screenClip.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/attribution.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/Terrain.ts'
@@ -45,7 +46,7 @@ source object with the layer around them, so the JSX tree reads like the data fl
 | Layer | Sources | Rule |
 | --- | --- | --- |
 | `<Terrain>` / `new Terrain({ sources })` | `QuantizedMeshSource`, `RasterDemSource` | exactly one (more logs a warning; only the first is used) |
-| `<Imagery>` / `new Imagery({ sources })` | `RasterTileSource`, `ImageSource`, `VideoSource` (and `MapStyleSource`, see map-styles) | stacked bottom to top |
+| `<Imagery>` / `new Imagery({ sources })` | `RasterTileSource`, `WmsSource`, `WmtsSource`, `ImageSource`, `VideoSource` (and `MapStyleSource`, see map-styles) | stacked bottom to top |
 
 The library makes no network request of its own: every URL comes from you.
 
@@ -176,6 +177,33 @@ export function Basemap() {
   sources and their TileJSON or PMTiles metadata after loading.
 
 Tiles decode off the main thread and are composed onto each terrain tile on the GPU.
+
+### Use a WMS or WMTS service
+
+```tsx
+import { Imagery, WmsSource, WmtsSource } from '@earthkit/globe/react'
+
+export const Services = () => (
+  <Imagery>
+    <WmtsSource
+      url="https://example.com/wmts/{Layer}/{Style}/{TileMatrixSet}/{TileMatrix}/{TileRow}/{TileCol}.png"
+      layer="orthophotos"
+      tileMatrixSet="GoogleMapsCompatible"
+      levels={20}
+    />
+    <WmsSource url="https://example.com/geoserver/wms" layers={['parcels', 'zoning']} parameters={{ TIME: '2026-06-21' }} />
+  </Imagery>
+)
+```
+
+- The names come from the service's capabilities document: read it yourself, the library does not fetch it.
+- `<WmsSource>` asks for a transparent PNG per tile, from version 1.3.0 (`version="1.1.1"` for old servers).
+  `tileDimensionPixels={512}` makes a quarter of the requests.
+- `<WmtsSource>` takes the `ResourceURL` template, or the address of a key-value service. The tile matrix set must be the standard
+  grid of `projection`; one with its own identifiers (`EPSG:4326:0`…) lists them in `tileMatrixLabels`.
+- `dimensions` (WMTS) and `parameters` (WMS) pass a time or an elevation.
+
+A GeoTIFF or COG file needs no server: see `@earthkit/geotiff#show-geotiff-imagery`.
 
 ### Drape a picture or a video over four corners
 
@@ -355,7 +383,7 @@ is planned, not available.
 ### HIGH: A WMTS capabilities URL or `{s}` subdomain template
 
 `RasterTileSource` only understands `{z}`, `{x}`, `{y}` and `{-y}` (TMS). Replace `{s}` with one subdomain,
-and convert WMTS to its REST tile template. A TileJSON URL goes in `tileJsonUrl`, not `url`.
+and give a WMTS layer to `<WmtsSource>`, by its layer and tile matrix set rather than its capabilities URL. A TileJSON URL goes in `tileJsonUrl`, not `url`.
 
 ### MEDIUM: Corners in the wrong order or with swapped coordinates
 

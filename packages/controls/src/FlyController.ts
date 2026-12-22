@@ -74,7 +74,7 @@ export class FlyController extends LookController {
       .addScaledVector(up, Math.sin(pitchRadians))
     right.copy(east).multiplyScalar(Math.cos(headingRadians)).addScaledVector(north, -Math.sin(headingRadians))
     geodeticFromCartesian(camera.position, here)
-    const ground = this.earth.terrain?.sampleElevation(here.longitudeRadians, here.latitudeRadians) ?? 0
+    const ground = this.earth.sampleGroundElevation(here.longitudeRadians, here.latitudeRadians) ?? 0
     const heightAboveGround = Math.max(here.heightMeters - ground, 0)
     const boosted = keys.isHeld('ShiftLeft') || keys.isHeld('ShiftRight') || gamepad.isPressed(GAMEPAD_BUTTONS.rightBumper)
     const boost = boosted ? this.boostMultiplier : 1

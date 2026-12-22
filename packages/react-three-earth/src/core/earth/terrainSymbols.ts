@@ -23,12 +23,10 @@ const EXTRUSION_ELEVATION_MILLISECONDS_PER_FRAME = 1
  * @internal
  */
 export class TerrainSymbolsFrame {
-  /** This frame's camera, set before `update`. */
-  camera: Camera | null = null
-  /** The camera's view on the ellipsoid (no terrain raycast), set before `update`. */
-  view: MapView | null = null
-  deltaSeconds = 0
-  timeMilliseconds = 0
+  protected camera: Camera | null = null
+  protected view: MapView | null = null
+  protected deltaSeconds = 0
+  protected timeMilliseconds = 0
   protected terrain: Terrain | null = null
   protected readonly symbolsBudget = { remaining: 0, milliseconds: 0 }
   protected readonly extrusionsBudget = { remaining: 0, milliseconds: 0 }
@@ -58,6 +56,18 @@ export class TerrainSymbolsFrame {
       terrainVersion: 0,
       sunDirection: null,
     }
+  }
+
+  /** This frame's camera and its view on the ellipsoid (no terrain raycast), before `update`. @hot */
+  setCamera(camera: Camera, view: MapView): void {
+    this.camera = camera
+    this.view = view
+  }
+
+  /** This frame's clock, before `update`. @hot */
+  setTime(deltaSeconds: number, timeMilliseconds: number): void {
+    this.deltaSeconds = deltaSeconds
+    this.timeMilliseconds = timeMilliseconds
   }
 
   /**
