@@ -68,10 +68,10 @@ describe('quality: auto, slow frames', () => {
     const { clouds, internals, frames } = nearClouds()
     const followed = vi.spyOn(internals.pass, 'followResolutionScale')
 
-    for (const scale of CLOUD_ULTRA_RESOLUTION_SCALES) {
+    for (const [step, scale] of CLOUD_ULTRA_RESOLUTION_SCALES.entries()) {
       expect(clouds.quality).toBe('ultra')
       expect(clouds.resolutionScale).toBe(scale)
-      frames(CLOUD_GIVE_UP_FRAME_SECONDS * 1.1)
+      frames(CLOUD_GIVE_UP_FRAME_SECONDS * (1.6 - step * 0.2))
     }
 
     expect(clouds.quality).toBe('high')
@@ -100,32 +100,30 @@ describe('quality: auto, slow frames', () => {
 describe('quality: auto, which frames count', () => {
   afterEach(() => vi.unstubAllGlobals())
 
-  it('goes back to the first resolution when lower ones shorten nothing: a display capped at 30 frames per second', () => {
+  /** The clouds after windows of frames of these times, milliseconds, and whether they still measure. */
+  const after = (milliseconds: readonly number[]) => {
     stubPointer(false)
     const info = vi.spyOn(console, 'info').mockImplementation(() => {})
     const { clouds, internals, frames } = nearClouds()
 
-    for (let step = 0; step < CLOUD_ULTRA_RESOLUTION_SCALES.length; step++) frames(1 / 30)
+    for (const time of milliseconds) frames(time / 1000)
 
-    expect(clouds.quality).toBe('ultra')
-    expect(clouds.resolutionScale).toBe(CLOUD_ULTRA_RESOLUTION_SCALES[0])
-    expect(internals.adaptive.deciding).toBe(false)
-    expect(info).toHaveBeenLastCalledWith(expect.stringContaining('something else sets the frame rate'))
     info.mockRestore()
+
+    return [clouds.quality, clouds.resolutionScale, internals.adaptive.deciding]
+  }
+
+  it('goes back to the first resolution when lower ones shorten nothing: a capped display, a busy main thread', () => {
+    const [first] = CLOUD_ULTRA_RESOLUTION_SCALES
+
+    expect(after([33, 33, 33])).toEqual(['ultra', first, true])
+    expect(after([33, 33, 33, 33])).toEqual(['ultra', first, false])
+    expect(after([60, 60, 60, 60])).toEqual(['ultra', first, false])
   })
 
-  it('keeps the first resolution that is fast enough', () => {
-    stubPointer(false)
-    const info = vi.spyOn(console, 'info').mockImplementation(() => {})
-    const { clouds, internals, frames } = nearClouds()
-
-    frames(1 / 30)
-    frames(1 / 120)
-    expect(clouds.quality).toBe('ultra')
-    expect(clouds.resolutionScale).toBe(CLOUD_ULTRA_RESOLUTION_SCALES[1])
-    expect(internals.adaptive.deciding).toBe(false)
-    expect(CLOUD_ULTRA_RESOLUTION_SCALES[0]).toBe(CLOUD_QUALITY_LEVELS.ultra.resolutionScale)
-    info.mockRestore()
+  it('returns to the lowest resolution when the first proves slower: the view had grown heavier meanwhile', () => {
+    expect(after([22, 30, 25, 45])).toEqual(['ultra', CLOUD_ULTRA_RESOLUTION_SCALES.at(-1), false])
+    expect(after([45, 60, 50, 90])).toEqual(['high', CLOUD_QUALITY_LEVELS.high.resolutionScale, false])
   })
 
   it('measures nothing far above the clouds, nor gaps between frames, nor an explicit quality', () => {

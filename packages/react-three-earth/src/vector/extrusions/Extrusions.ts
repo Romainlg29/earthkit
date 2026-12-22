@@ -184,6 +184,11 @@ export class Extrusions implements FlatMorphHost {
     return this.pyramidDue || this.loading
   }
 
+  /** The building tiles held, drawn or not, for feature queries. */
+  get heldTiles(): Iterable<ExtrusionTile> {
+    return this.tiles.values()
+  }
+
   /** The style loaded or its sources changed: asks for a frame, which picks tiles again. */
   summaryChanged(): void {
     this.tilesChanged = true

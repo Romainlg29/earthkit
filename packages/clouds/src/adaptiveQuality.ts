@@ -8,18 +8,19 @@ export interface CloudQualityStep {
   /** The resolution scale to draw at from now on, or null to give the volume up. */
   resolutionScale: number | null
   medianMilliseconds: number
-  /** The lower resolutions gained nothing: something else sets the frame rate. */
+  /** The lower resolutions seemed to gain nothing: the first is tried again. */
   withoutGain: boolean
 }
 
-/** The lowest resolution must bring the median frame time under this share of what it was at first, or it gained nothing. */
+/** A resolution gains something when its median frame time is under this share of the other's. */
 const GAIN_SHARE = 0.9
+const LOWEST_SCALE_INDEX = CLOUD_ULTRA_RESOLUTION_SCALES.length - 1
 
 /**
  * Decides, for `quality: 'auto'` at ultra, how the volumetric clouds are drawn on this GPU: it takes the times of frames
  * drawn near them, and after each `CLOUD_FRAME_SAMPLES` too slow by their median, a step down
- * (`CLOUD_ULTRA_RESOLUTION_SCALES`, then high past `CLOUD_GIVE_UP_FRAME_SECONDS`). It goes back up only once, to the first
- * resolution, when the lowest one gained nothing: a display capped at 30 frames per second, or a busy main thread.
+ * (`CLOUD_ULTRA_RESOLUTION_SCALES`, then high past `CLOUD_GIVE_UP_FRAME_SECONDS`). When the lowest one gained nothing (a
+ * display capped at 30 frames per second, a busy main thread), it tries the first again, and keeps it unless it is slower.
  *
  * @internal
  */
@@ -29,6 +30,8 @@ export class AdaptiveCloudQuality {
   protected readonly samples: number[] = []
   protected scaleIndex = 0
   protected firstMedian = 0
+  /** The median at the lowest resolution while the first is tried again; null before. */
+  protected lowestMedian: number | null = null
 
   constructor(deciding: boolean) {
     this.deciding = deciding
@@ -39,32 +42,57 @@ export class AdaptiveCloudQuality {
     return CLOUD_ULTRA_RESOLUTION_SCALES[this.scaleIndex] ?? CLOUD_QUALITY_LEVELS.ultra.resolutionScale
   }
 
-  /** Takes a frame's time, seconds; returns the step down to take now, or null for none. */
+  /** Takes a frame's time, seconds; returns the step to take now, or null for none. */
   measure(deltaSeconds: number): CloudQualityStep | null {
     const { samples } = this
 
     samples.push(deltaSeconds)
     if (samples.length < CLOUD_FRAME_SAMPLES) return null
 
-    this.deciding = framesTooSlow(samples)
+    const slow = framesTooSlow(samples)
     const median = samples.sort((first, second) => first - second)[samples.length >> 1]!
 
     samples.length = 0
-    if (!this.deciding) return null
+    if (this.lowestMedian !== null) return this.judgeReturn(median, this.lowestMedian)
+
+    this.deciding = slow
+    if (!slow) return null
 
     if (this.scaleIndex === 0) this.firstMedian = median
 
-    this.deciding = this.scaleIndex < CLOUD_ULTRA_RESOLUTION_SCALES.length - 1
-    if (!this.deciding && median <= CLOUD_GIVE_UP_FRAME_SECONDS) {
-      if (median < this.firstMedian * GAIN_SHARE) return null
+    if (this.scaleIndex < LOWEST_SCALE_INDEX) {
+      this.scaleIndex++
 
-      this.scaleIndex = 0
-
-      return { resolutionScale: this.resolutionScale, medianMilliseconds: median * 1000, withoutGain: true }
+      return this.step(median)
     }
 
-    this.scaleIndex++
+    if (median < this.firstMedian * GAIN_SHARE) return this.stayLowest(median)
 
-    return { resolutionScale: this.deciding ? this.resolutionScale : null, medianMilliseconds: median * 1000, withoutGain: false }
+    // Measured once more there: the view may have grown heavier meanwhile, hiding the gain.
+    this.lowestMedian = median
+    this.scaleIndex = 0
+
+    return { ...this.step(median), withoutGain: true }
+  }
+
+  /** The first resolution again, after the lowest one seemed to gain nothing: kept unless its frames are longer. */
+  protected judgeReturn(median: number, lowestMedian: number): CloudQualityStep | null {
+    this.deciding = false
+    if (median * GAIN_SHARE <= lowestMedian) return null
+
+    this.scaleIndex = LOWEST_SCALE_INDEX
+
+    return this.stayLowest(lowestMedian) ?? this.step(median)
+  }
+
+  /** Ends at the lowest resolution, or gives the volume up when its frames are very slow. */
+  protected stayLowest(median: number): CloudQualityStep | null {
+    this.deciding = false
+
+    return median > CLOUD_GIVE_UP_FRAME_SECONDS ? { ...this.step(median), resolutionScale: null } : null
+  }
+
+  protected step(median: number): CloudQualityStep {
+    return { resolutionScale: this.resolutionScale, medianMilliseconds: median * 1000, withoutGain: false }
   }
 }

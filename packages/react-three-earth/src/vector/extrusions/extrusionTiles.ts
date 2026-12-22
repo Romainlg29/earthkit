@@ -180,7 +180,7 @@ export const buildingElevations = (grid: Float64Array, cells: number, bounds: Fl
  * The zoom vector tiles have single buildings with their heights from (OpenMapTiles, OpenFreeMap, MapTiler). One zoom
  * above it they merge each block into one shape without a height, which would stand as a low slab.
  */
-export const DETAILED_BUILDINGS_ZOOM = 14
+const DETAILED_BUILDINGS_ZOOM = 14
 
 /** The zoom a pyramid tile's buildings are read at: its own within what the source has, one deeper where that is where single buildings start. */
 const buildingDataZoom = (zoom: number, sourceMaximumZoom: number): number => {

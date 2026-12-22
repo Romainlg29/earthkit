@@ -547,7 +547,7 @@ export class Clouds implements EarthPlugin {
 
     if (step.withoutGain) {
       console.info(
-        `Clouds: frames near the volumetric clouds stayed at ${step.medianMilliseconds.toFixed(1)} ms at a lower resolution, so 'auto' draws them at ${this.resolutionScale} again: something else sets the frame rate.`,
+        `Clouds: frames near the volumetric clouds stayed at ${step.medianMilliseconds.toFixed(1)} ms at a lower resolution, so something else seems to set the frame rate: 'auto' tries ${this.resolutionScale} again.`,
       )
     } else if (step.resolutionScale === null) {
       console.info(`${slow} as at 'high'; pass quality="ultra" to keep them volumetric, or quality="high" to skip this.`)
