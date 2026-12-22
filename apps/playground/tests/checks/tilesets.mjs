@@ -20,7 +20,8 @@ const frameSettled = async (page, change, argument) => {
     window.framesAfter = apply => {
       let left = 2
 
-      return new Promise(resolve => {
+      return new Promise((resolve, reject) => {
+        setTimeout(reject, 60_000, new Error('No frame of the map within 60 s of a change.'))
         const count = () => {
           if (--left > 0) return
 
