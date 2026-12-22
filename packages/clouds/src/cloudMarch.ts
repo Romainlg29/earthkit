@@ -214,10 +214,10 @@ export class CloudMarch {
    */
   marchVolume(view: CloudViewNodes, ray: CloudVolumeRay, volume: CloudVolume): void {
     const { cameraKilometers } = view
-    const { direction, enter, leave, pixelPerKilometer, maximumSteps } = ray
+    const { direction, enter, leave, pixelPerKilometer, maximumSteps, jitter } = ray
     // A ray going away from the layer still meets its shells behind the camera: only ahead counts.
     const start = max(enter, 0).toConst()
-    const end = min(leave, this.shading.volumeRangeKilometers).toConst()
+    const end = min(leave, this.shading.volumeEndKilometers(jitter)).toConst()
 
     If(end.greaterThan(start), () => {
       const march = this.beginVolumeMarch(view, ray, { cameraKilometers, direction, start, end, pixelPerKilometer })
@@ -398,17 +398,14 @@ export class CloudMarch {
   /** The lumps eroded by the detail noise into the step's density and extinction, then lit where they show. */
   protected erodeLumps(march: VolumeMarch, column: VolumeColumn, lumps: Node<'float'>): void {
     const { textures } = march
-    const { noisePoint, height, envelope, footprintKilometers, columnExtinction, distance } = column
+    const { noisePoint, height, envelope, footprintKilometers, columnExtinction } = column
     const evolved = noisePoint.add(vec3(0, this.shading.evolution.mul(VOLUME_DETAIL_TILE_KILOMETERS), 0)).toConst()
     const { erosion, creases } = cloudDetail({ textures, noisePoint: evolved, height, footprintKilometers }, envelope, lumps)
     // The noise's bumps add at most what is there: the density still starts from 0 at the outline.
     const eroded = saturate(lumps.sub(max(erosion, lumps.negate()))).toConst()
     // Thin where it starts, so that the torn edges fade out as wisps.
     const density = eroded.mul(mix(float(VOLUME_EDGE_DENSITY), float(1), eroded)).toConst()
-    const extinction = density
-      .mul(columnExtinction)
-      .mul(float(1).sub(this.shading.farWeight(distance)))
-      .toConst()
+    const extinction = density.mul(columnExtinction).toConst()
 
     If(extinction.greaterThan(0), () => {
       this.scatterStep(march, { ...column, creases }, density, extinction)

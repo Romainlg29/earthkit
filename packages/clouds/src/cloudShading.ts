@@ -14,6 +14,7 @@ import {
   pow,
   saturate,
   select,
+  sin,
   smoothstep,
   texture,
   uniform,
@@ -337,6 +338,18 @@ export class CloudShading {
     const share = saturate(distanceKilometers.sub(range.mul(1 - CLOUD_VOLUME_FADE_SHARE)).div(range.mul(CLOUD_VOLUME_FADE_SHARE).add(1e-3)))
 
     return share.mul(share).mul(float(3).sub(share.mul(2))) as unknown as Node<'float'>
+  }
+
+  /**
+   * At the `'ultra'` quality, how far a pixel's volume reaches, kilometres: where `farWeight` comes to its `jitter`, past
+   * which the far layer draws in that pixel. Thinning the volume with `farWeight` instead kept thick clouds opaque almost
+   * to the end of the range, a sharp line around the camera.
+   */
+  volumeEndKilometers(jitter: Node<'float'>): Node<'float'> {
+    // The inverse of the smoothstep in `farWeight`.
+    const share = float(0.5).sub(sin(asin(float(1).sub(jitter.mul(2))).div(3)))
+
+    return this.volumeRangeKilometers.mul(share.mul(CLOUD_VOLUME_FADE_SHARE).add(1 - CLOUD_VOLUME_FADE_SHARE)) as unknown as Node<'float'>
   }
 
   /**
