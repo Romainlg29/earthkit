@@ -58,6 +58,9 @@ function App() {
 }
 ```
 
+Rivers and lakes are a second plugin, `<InlandWater>`: from GeoJSON or a map style's vector tiles, with water that runs along
+each river's line, white where the bed drops, and lakes the wind ripples. See `skills/rivers-and-lakes/SKILL.md`.
+
 - Presets: `map` (flat light blue, as street maps), `calm`, `breeze` (default), `open-ocean`, `storm`, `coastal`.
 - Settings: `windSpeedMetersPerSecond`, `windDirectionDegrees`, `fetchKilometers`, `swell`, `temperatureCelsius`, `waveSeed`,
   `chlorophyllMilligramsPerCubicMeter`, `salinityPartsPerThousand`,

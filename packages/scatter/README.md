@@ -49,5 +49,8 @@ const treeGeometry = new ConeGeometry(2, 8, 6).translate(0, 4, 0) // standing on
 </EarthProvider>
 ```
 
+`<Grass>` (`@earthkit/scatter/react`, or `Grass` from `@earthkit/scatter/grass`) grows grass with no model and no data: blades
+around the camera bending in the gusts, and past them a meadow shaded on the ground to the horizon. See `skills/grass/SKILL.md`.
+
 See the `scatter` skill in `skills/scatter/SKILL.md`, `skills/scatter-rendering/SKILL.md` for levels of detail, impostors, shadows, wind and foliage, and
 `skills/scatter-objects/SKILL.md` for objects near a point and tile events.

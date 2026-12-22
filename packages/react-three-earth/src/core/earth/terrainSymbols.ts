@@ -1,4 +1,4 @@
-import { PerspectiveCamera, type Camera, type Vector2 } from 'three'
+import { PerspectiveCamera, type Camera, type Vector2, type Vector3 } from 'three'
 
 import type { ExtrusionFrame } from '../../vector/extrusions/Extrusions.js'
 import type { ViewMorph } from '../../view/ViewMorph.js'
@@ -29,6 +29,8 @@ export class TerrainSymbolsFrame {
   view: MapView | null = null
   deltaSeconds = 0
   timeMilliseconds = 0
+  /** Towards the sun in ECEF, or null without an atmosphere: the buildings' windows light up at night. Set before `update`. */
+  sunDirection: Vector3 | null = null
   protected terrain: Terrain | null = null
   protected readonly symbolsBudget = { remaining: 0, milliseconds: 0 }
   protected readonly extrusionsBudget = { remaining: 0, milliseconds: 0 }
@@ -56,6 +58,7 @@ export class TerrainSymbolsFrame {
       deltaSeconds: 0,
       requestFrame,
       terrainVersion: 0,
+      sunDirection: null,
     }
   }
 
@@ -101,6 +104,7 @@ export class TerrainSymbolsFrame {
     this.extrusionsBudget.milliseconds = EXTRUSION_ELEVATION_MILLISECONDS_PER_FRAME
     frame.elevationBudget = this.extrusionsBudget
     frame.terrainVersion = terrain.visibleTilesVersion
+    frame.sunDirection = this.sunDirection
     const extrusionsNeedFrame = terrain.hasExtrusions && terrain.updateExtrusions(frame)
 
     return symbolsNeedFrame || extrusionsNeedFrame

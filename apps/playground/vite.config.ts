@@ -58,6 +58,7 @@ export default defineConfig({
       { find: /^@earthkit\/scatter\/react$/, replacement: scatterLibrary('react/index.tsx') },
       { find: /^@earthkit\/scatter$/, replacement: scatterLibrary('index.ts') },
       { find: /^@earthkit\/scatter\/placement$/, replacement: scatterLibrary('placement/index.ts') },
+      { find: /^@earthkit\/scatter\/grass$/, replacement: scatterLibrary('grass/index.ts') },
       { find: /^@earthkit\/water\/react$/, replacement: waterLibrary('react/index.tsx') },
       { find: /^@earthkit\/water$/, replacement: waterLibrary('index.ts') },
       { find: /^@earthkit\/water\/physics$/, replacement: waterLibrary('physics.ts') },

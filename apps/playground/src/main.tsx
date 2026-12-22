@@ -14,6 +14,9 @@ import { CloudsExample } from './examples/CloudsExample'
 import { LoadingExample } from './examples/LoadingExample'
 import { WeatherExample } from './examples/WeatherExample'
 import { ScatterExample } from './examples/ScatterExample'
+import { GrassExample } from './examples/GrassExample'
+import { NightExample } from './examples/NightExample'
+import { RiversExample } from './examples/RiversExample'
 import { SeaExample } from './examples/SeaExample'
 import { BoatsExample } from './examples/BoatsExample'
 import { DrawExample } from './examples/DrawExample'
@@ -71,6 +74,9 @@ const examples = {
   boats: BoatsExample,
   clouds: CloudsExample,
   scatter: ScatterExample,
+  grass: GrassExample,
+  rivers: RiversExample,
+  night: NightExample,
   weather: WeatherExample,
   performance: PerformanceExample,
   loading: LoadingExample,

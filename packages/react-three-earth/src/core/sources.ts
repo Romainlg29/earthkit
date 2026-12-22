@@ -693,3 +693,4 @@ const validateRasterDemSeaLevel = (options: RasterDemSourceOptions): void => {
 }
 
 export { MapStyleSource, type MapStyleSourceOptions } from './MapStyleSource.js'
+export { DEFAULT_WINDOW_LIGHTS, type WindowLights } from '../vector/extrusions/windowLights.js'

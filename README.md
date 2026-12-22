@@ -67,10 +67,10 @@ All packages are versioned together: the same version of each works with the oth
 | [`@earthkit/geocoder`](packages/geocoder) | [![npm](https://img.shields.io/npm/v/@earthkit/geocoder/beta?label=)](https://www.npmjs.com/package/@earthkit/geocoder) | Headless place search: an accessible combobox hook, Nominatim, Photon, Pelias, MapTiler or your own GeoJSON |
 | [`@earthkit/compare`](packages/compare) | [![npm](https://img.shields.io/npm/v/@earthkit/compare/beta?label=)](https://www.npmjs.com/package/@earthkit/compare) | Headless swipe comparison of two imagery layers or map styles |
 | [`@earthkit/terrain-style`](packages/terrain-style) | [![npm](https://img.shields.io/npm/v/@earthkit/terrain-style/beta?label=)](https://www.npmjs.com/package/@earthkit/terrain-style) | Stylised terrain: colour by elevation, slope and aspect with MapLibre-style expressions or presets |
-| [`@earthkit/water`](packages/water) | [![npm](https://img.shields.io/npm/v/@earthkit/water/beta?label=)](https://www.npmjs.com/package/@earthkit/water) | A physically based sea: optics, FFT waves, foam, surf and shallows |
+| [`@earthkit/water`](packages/water) | [![npm](https://img.shields.io/npm/v/@earthkit/water/beta?label=)](https://www.npmjs.com/package/@earthkit/water) | A physically based sea: optics, FFT waves, foam, surf and shallows; and rivers that flow and lakes from map data |
 | [`@earthkit/boats`](packages/boats) | [![npm](https://img.shields.io/npm/v/@earthkit/boats/beta?label=)](https://www.npmjs.com/package/@earthkit/boats) | Boats on the sea: hulls that float on the waves and make real wakes and foam trails |
 | [`@earthkit/clouds`](packages/clouds) | [![npm](https://img.shields.io/npm/v/@earthkit/clouds/beta?label=)](https://www.npmjs.com/package/@earthkit/clouds) | A global cloud layer lit and hazed by the atmosphere, procedural or from your coverage data |
-| [`@earthkit/scatter`](packages/scatter) | [![npm](https://img.shields.io/npm/v/@earthkit/scatter/beta?label=)](https://www.npmjs.com/package/@earthkit/scatter) | Ground scattering: forests, rocks or any instanced object placed on the terrain, with levels of detail, impostors, contact shadows, wind and GPU culling on WebGPU |
+| [`@earthkit/scatter`](packages/scatter) | [![npm](https://img.shields.io/npm/v/@earthkit/scatter/beta?label=)](https://www.npmjs.com/package/@earthkit/scatter) | Grass and meadows, and ground scattering: forests, rocks or any instanced object placed on the terrain, with levels of detail, impostors, contact shadows, wind and GPU culling on WebGPU |
 | [`@earthkit/weather`](packages/weather) | [![npm](https://img.shields.io/npm/v/@earthkit/weather/beta?label=)](https://www.npmjs.com/package/@earthkit/weather) | One weather setting (clear to storm, rain, snow, fog) driving the clouds, the sea, the haze, the fog and the rain or snow together |
 | [`@earthkit/controls`](packages/controls) | [![npm](https://img.shields.io/npm/v/@earthkit/controls/beta?label=)](https://www.npmjs.com/package/@earthkit/controls) | Camera controllers: first-person walking, drone flight, orbiting a place or a moving object, and the helpers to write more |
 | [`@earthkit/postprocessing`](packages/postprocessing) | [![npm](https://img.shields.io/npm/v/@earthkit/postprocessing/beta?label=)](https://www.npmjs.com/package/@earthkit/postprocessing) | Screen effects as plugins: bloom, colour grading, vignette, and a base class for your own |
@@ -300,6 +300,7 @@ npx @tanstack/intent@latest load @earthkit/globe#getting-started
 | `map-styles` | MapLibre vector styles: sources, fonts, sprite patterns, `addImage`, GeoJSON and clusters, `invalidate` after data changes |
 | `map-labels` | labels facing the viewer or on the ground, collision, priorities, fades, reading labels in tests |
 | `3d-buildings` | 3D buildings from `fill-extrusion` layers: heights, colours, standing on terrain, the flat map |
+| `cities-at-night` | lit windows on 3D buildings, city lights imagery and glowing streets on the night side |
 | `heatmap-layers` | point density as a MapLibre heatmap: weight, radius, intensity, colour ramp, heat to points by zoom |
 | `satellite-and-relief-styles` | satellite imagery, hillshade and colour relief in a MapLibre style (`raster`, `raster-dem`) |
 | `query-features-and-layer-events` | `queryRenderedFeatures`, `querySourceFeatures`, layer click / enter / leave events, cursor, hover feature-state |
@@ -316,11 +317,12 @@ The terrain style package, `@earthkit/terrain-style`, ships its own skill:
 | --- | --- |
 | `style-terrain` | a stylised globe with no imagery: colouring the ground by elevation, slope and aspect with expressions or presets, legends |
 
-The water package, `@earthkit/water`, ships its own skill:
+The water package, `@earthkit/water`, ships its own skills:
 
 | Skill | Use when |
 | --- | --- |
 | `water` | a sea that looks real or like a map: colour from the water's optics, gloss and whitecaps from the wind, shallow water, presets |
+| `rivers-and-lakes` | rivers that flow and lakes from GeoJSON or vector tiles: direction, speed, silt, rapids, reading the current |
 
 The boats package, `@earthkit/boats`, ships its own skill:
 
@@ -340,6 +342,7 @@ The scatter package, `@earthkit/scatter`, ships its own skills:
 | --- | --- |
 | `scatter` | many copies of your object on the terrain (forests, rocks): placed by slope, elevation and patches with no data, seeded, thinned with distance |
 | `scatter-rendering` | scattered objects that should cost less or look better afar: levels of detail with a dithered crossfade, octahedral impostors, a ground tint to the horizon, contact shadows, wind sway, a foliage material |
+| `grass` | grass and meadows: blades around the camera, a shaded meadow to the horizon, wind, only inside a map's meadows |
 | `scatter-objects` | reading scattered objects back: objects near a point, tile placed and removed events, a random number per object in materials |
 
 The weather package, `@earthkit/weather`, ships its own skill:

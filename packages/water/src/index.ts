@@ -53,3 +53,13 @@ export {
   type WavePressureOptions,
   type WavePressurePose,
 } from './waves/WaveInteraction.js'
+export { InlandWater, type InlandWaterFlow, type InlandWaterOptions } from './inland/InlandWater.js'
+export { DEFAULT_INLAND_WATER_SETTINGS, type InlandWaterSettings } from './inland/inlandWaterSettings.js'
+export {
+  riverWidthMeters,
+  type InlandWaterData,
+  type InlandWaterFeature,
+  type InlandWaterGeometry,
+  type InlandWaterLineOptions,
+  type InlandWaterSource,
+} from './inland/inlandWaterFeatures.js'

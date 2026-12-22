@@ -10,7 +10,7 @@ instead.
   `/plugin`, `/atmosphere`, `/tiles`, `/vector`, `/geodesy`): the entry files are `src/index.ts`, `src/react/index.tsx`, `src/nodes.ts`,
   `src/rendering.ts`, `src/plugin.ts`, `src/atmosphere/index.ts`, `src/tiles/index.ts`, `src/vector/index.ts` and `src/geodesy.ts`. A new
   export goes in the entry that fits what it is for. Plugin packages split the same way (`@earthkit/water/physics` and `/nodes`,
-  `@earthkit/draw/geometry`, `@earthkit/boats/hull`, `@earthkit/scatter/placement`); an entry is `src/<subpath>.ts` or
+  `@earthkit/draw/geometry`, `@earthkit/boats/hull`, `@earthkit/scatter/placement` and `/grass`); an entry is `src/<subpath>.ts` or
   `src/<subpath>/index.ts`, which is where `validate:skills` looks for it.
   - `src/core`: vanilla three.js classes (`Earth`, `Terrain`, `Imagery`, `Atmosphere`, `EarthViewControls` and its camera controllers,
     sources, camera helpers). Exported from `src/index.ts`.
@@ -31,8 +31,9 @@ instead.
 - `packages/terrain-style`: `@earthkit/terrain-style`, stylised terrain: MapLibre-style expressions over elevation, slope
   and aspect compiled to TSL for a terrain material, with presets. Ships its skill in `packages/terrain-style/skills/`.
 - `packages/water`: `@earthkit/water`, a physically based sea as a plugin on the public API (a terrain shading over
-  `terrainWaterMask`): colour from the water's optics (`src/optics.ts`), gloss and whitecaps from the wind, presets. Ships
-  its skill in `packages/water/skills/`.
+  `terrainWaterMask`): colour from the water's optics (`src/optics.ts`), gloss and whitecaps from the wind, presets. Its `InlandWater`
+  (`src/inland`) draws rivers and lakes from map features through camera-centred flow maps (`flowField.ts`). Ships
+  its skills in `packages/water/skills/`.
 - `packages/boats`: `@earthkit/boats`, boats on an `@earthkit/water` sea as plugins on the public API: a hull that floats
   (`WaveBuoyancy`), moves on its own, and presses the water with its displaced weight (`WavePressure`), so its wake comes
   from the water's interactive waves (`src/hull.ts` for the hull model). Ships no model. Ships its skill in `packages/boats/skills/`.
@@ -41,7 +42,8 @@ instead.
   atmosphere. Ships its skill in `packages/clouds/skills/`.
 - `packages/scatter`: `@earthkit/scatter`, ground scattering as a plugin on the public API: the app's geometry placed per
   terrain tile (or per mesh of an app's `surface`) in a worker (`src/placementTask.ts`) from a seeded block hierarchy over the globe (`src/placement.ts`),
-  drawn instanced per tile and thinned with distance. Ships no objects. Ships its skill in `packages/scatter/skills/`.
+  drawn instanced per tile and thinned with distance. Ships no objects. Its `<Grass>` (`src/grass`, `@earthkit/scatter/grass`) is a plugin of its own: a
+  quadtree of blade chunks around the camera on a `GroundPlane`, stood on the terrain by a top-down map, and a meadow shading past them. Ships its skill in `packages/scatter/skills/`.
 - `packages/weather`: `@earthkit/weather`, one weather setting (cloud cover, wind, haze, fog, rain or snow, from presets)
   mapped onto the public settings of `@earthkit/clouds`, `@earthkit/water`, `AtmosphereParameters.fromAerosol` and the
   height fog; installs nothing. Its rain and snow, lightning and lens droplets are `ScreenEffect`s in `src/effects` (`@earthkit/weather/effects`,

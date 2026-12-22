@@ -165,6 +165,13 @@ export const SECTIONS: Section[] = [
           title: 'Placement',
           description: 'The seeded placement hierarchy and worker task in @earthkit/scatter/placement.',
         },
+        {
+          importPath: '@earthkit/scatter/grass',
+          file: 'packages/scatter/src/grass/index.ts',
+          slug: 'grass',
+          title: 'Grass',
+          description: 'The grass plugin and its settings in @earthkit/scatter/grass.',
+        },
       ],
     },
     {

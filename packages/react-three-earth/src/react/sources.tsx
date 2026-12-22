@@ -13,7 +13,7 @@ import type { TransformRequest } from '../vector/MapStyle.js'
 import { StyleLayer as StyleLayerImpl, type AnyStyleLayerOptions, type StyleLayerOptions } from '../vector/StyleLayer.js'
 import { GeoJsonSourceContext, ImagerySourceContext, MapStyleSourceContext, TerrainSourceContext, useRegisterSource } from './context.js'
 import { useStyleLayerEvents, type StyleLayerEventProps } from './styleLayerEvents.js'
-import { mapStyleSourceOptions, useStyleUpdates } from './mapStyleSourceSupport.js'
+import { mapStyleSourceOptions, useStyleUpdates, useWindowLights } from './mapStyleSourceSupport.js'
 import { useInstance } from './useInstance.js'
 import { useStableCallback } from './useStableCallback.js'
 import { useWorkerFactory } from './workerFactory.js'
@@ -169,7 +169,7 @@ export const MapStyleSource = ({ ref, createWorker, attribution, onStyleImageMis
           { createWorker: factory, transformRequest: hasTransform ? transform : undefined, onStyleImageMissing: styleImageMissing },
         ),
       ),
-    // url and style are applied below with setStyle; attribution by useAttribution
+    // url and style are applied below with setStyle, windowLights by useWindowLights; attribution by useAttribution
     [
       baseUrl,
       requestHeaders,
@@ -187,6 +187,7 @@ export const MapStyleSource = ({ ref, createWorker, attribution, onStyleImageMis
   )
 
   useStyleUpdates(source, url ?? style, setRetries)
+  useWindowLights(source, options.windowLights)
   useAttribution(source, attribution)
   useImperativeHandle(ref, () => source, [source])
   useRegisterSource(use(ImagerySourceContext), source, 'MapStyleSource', 'Imagery')

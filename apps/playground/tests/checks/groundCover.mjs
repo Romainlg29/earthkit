@@ -1,0 +1,144 @@
+import { writeFileSync } from 'node:fs'
+
+import { analysePair, open, OUT, results, waitForSettledMap } from './harness.mjs'
+
+/** The share of the pixels of the picture's lower half whose luminance differs by over 12 levels between two screenshots. */
+const changedShare = (page, first, second) =>
+  analysePair(
+    page,
+    first,
+    second,
+    `
+    const luminance = (p, i) => 0.2126 * p[i] + 0.7152 * p[i + 1] + 0.0722 * p[i + 2]
+    let changed = 0, count = 0
+    for (let y = Math.floor(height / 2); y < height; y += 2) for (let x = 0; x < width; x += 2) {
+      const i = (y * width + x) * 4
+      count++
+      if (Math.abs(luminance(firstPixels, i) - luminance(secondPixels, i)) > 12) changed++
+    }
+    return +(changed / count).toFixed(3)
+  `,
+  )
+
+const capture = async (page, label) => {
+  // A frame after the last change: a CPU rasteriser takes seconds for one.
+  await page.evaluate(() => window.earth.requestFrame())
+  await page.waitForTimeout(4000)
+  const png = await page.screenshot()
+
+  writeFileSync(new URL(`${label}.png`, OUT), png)
+
+  return png
+}
+
+const removePlugin = (page, name) => page.evaluate(name => window.earth.removePlugin(window[name]), name)
+
+/**
+ * The grass (`?example=grass`, @earthkit/scatter/grass) with no data: blades stand around a walking camera in two draw
+ * calls, fewer once a map feature fences them in, and none on the flat map.
+ */
+export const grassLayer = async (name, query) => {
+  const { page, errors } = await open(`/?fixtures&example=grass&details=0&date=2026-06-21T10:00:00Z${query}`)
+
+  await waitForSettledMap(page)
+  await page.waitForFunction(() => window.grass?.inspect().drawn === true, null, { timeout: 240_000, polling: 500 })
+  const near = await page.evaluate(() => window.grass.inspect())
+  const shown = await capture(page, `grass-${name}`)
+
+  await page.evaluate(() => window.grass.setDensityMap({ sample: (_region, size) => Promise.resolve(new Float32Array(size * size)) }))
+  await page.waitForFunction(() => !window.grass.inspect().reading, null, { timeout: 60_000, polling: 250 })
+  const mown = await capture(page, `grass-${name}-mown`)
+  const changed = await changedShare(page, shown, mown)
+
+  await page.evaluate(() => window.earth.setView('2d', { durationSeconds: 0 }))
+  await page.waitForFunction(() => window.grass.inspect().drawn === false, null, { timeout: 60_000, polling: 500 }).catch(() => {})
+  const flat = await page.evaluate(() => window.grass.inspect())
+
+  results.push({ check: `grass, ${name}`, near, changed, flat, errors })
+  await page.close()
+}
+
+/**
+ * Rivers and lakes (`?example=rivers`, InlandWater of @earthkit/water): a river winding into a lake, from GeoJSON. It is
+ * drawn over the ground, runs along its line, and keeps moving with no wind.
+ */
+export const inlandWater = async (name, query) => {
+  const { page, errors } = await open(`/?fixtures&example=rivers&details=0&date=2026-06-21T14:00:00Z&camera=20,5.0003,845,90,30,-16${query}`)
+
+  await waitForSettledMap(page)
+  await page.waitForFunction(() => window.inlandWater?.loading === false && window.inlandWater.flowAt(20, 5.0003) !== null, null, {
+    timeout: 240_000,
+    polling: 500,
+  })
+  const read = await page.evaluate(() => ({
+    river: window.inlandWater.flowAt(20, 5.0003),
+    bank: window.inlandWater.flowAt(20, 5.0009),
+    lake: window.inlandWater.flowAt(20.0045, 5.0052),
+  }))
+
+  await page.evaluate(() => window.inlandWater.setSettings({ windSpeedMetersPerSecond: 0, flowSpeedFactor: 3 }))
+  const first = await capture(page, `rivers-${name}`)
+  const later = await capture(page, `rivers-${name}-later`)
+
+  await removePlugin(page, 'inlandWater')
+  const dry = await capture(page, `rivers-${name}-dry`)
+
+  results.push({ check: `rivers, ${name}`, ...read, moved: await changedShare(page, first, later), changed: await changedShare(page, first, dry), errors })
+  await page.close()
+}
+
+const setWindowLights = (page, lit) =>
+  page.evaluate(lit => {
+    for (const imagery of window.earth.imagery) {
+      for (const source of imagery.sources) source.setWindowLights?.(lit)
+    }
+  }, lit)
+
+/**
+ * A city at night (`?example=night`): the windows of the 3D buildings light up after dark and not by day, and an
+ * `<Imagery nightLights>` of streets glows.
+ */
+export const cityAtNight = async () => {
+  const { page, errors } = await open('/?fixtures&example=night&details=0&date=2026-06-21T04:30:00Z&camera=-90,0,3950,700,30,-30')
+
+  await waitForSettledMap(page)
+  await page.waitForFunction(() => window.earth.inspect().terrain.extrusions?.buildings >= 20, null, { timeout: 240_000, polling: 500 })
+  const lit = await capture(page, 'night-windows')
+
+  await setWindowLights(page, false)
+  const dark = await capture(page, 'night-dark')
+
+  await page.evaluate(() => (window.earth.date = new Date('2026-06-21T18:00:00Z')))
+  const dayDark = await capture(page, 'night-day')
+
+  await setWindowLights(page, true)
+  const dayLit = await capture(page, 'night-day-windows')
+
+  results.push({ check: 'night, windows', atNight: await changedShare(page, lit, dark), byDay: await changedShare(page, dayDark, dayLit), errors })
+  await page.close()
+}
+
+/** The fixture's road grid as street lights: a layer that draws at night alone. */
+export const streetLights = async () => {
+  const { page, errors } = await open('/?fixtures&example=night&details=0&date=2026-06-21T15:00:00Z&camera=138.55,35.35,0,14000,20,-60')
+  const setNightLights = value =>
+    page.evaluate(value => {
+      for (const imagery of window.earth.imagery) if (imagery.nightLights !== null) imagery.nightLights = value
+    }, value)
+
+  await waitForSettledMap(page)
+  await setNightLights(2)
+  const lit = await capture(page, 'night-streets')
+
+  await setNightLights(0)
+  const dark = await capture(page, 'night-streets-off')
+
+  await page.evaluate(() => (window.earth.date = new Date('2026-06-21T03:00:00Z')))
+  const dayDark = await capture(page, 'night-streets-day-off')
+
+  await setNightLights(2)
+  const dayLit = await capture(page, 'night-streets-day')
+
+  results.push({ check: 'night, streets', atNight: await changedShare(page, lit, dark), byDay: await changedShare(page, dayDark, dayLit), errors })
+  await page.close()
+}

@@ -15,6 +15,7 @@ import { map, precision } from './map.mjs'
 import { measuring } from './measure.mjs'
 import { vectorPatterns } from './patterns.mjs'
 import { RELIEF_FUJI, SEAMS, georeferenced, rasterDemTerrain, reliefMap, styleRoot, terrainExaggeration } from './relief.mjs'
+import { cityAtNight, grassLayer, inlandWater, streetLights } from './groundCover.mjs'
 import { scatterDensity, scatterFeatures, scatterLayer, scatterSurface } from './scatter.mjs'
 import { sdfShapes } from './sdf.mjs'
 import { shapes, solidsOverSky } from './shapes.mjs'
@@ -136,6 +137,12 @@ export const LIST_CORE = [
   ['scatter/density', () => scatterDensity()],
   ['scatter/features', () => scatterFeatures()],
   ['scatter/surface', () => scatterSurface()],
+  ['grass/webgpu', () => grassLayer('webgpu', '')],
+  ['grass/webgl2', () => grassLayer('webgl2', '&webgl&atmosphere=0')],
+  ['rivers/webgpu', () => inlandWater('webgpu', '')],
+  ['rivers/webgl2', () => inlandWater('webgl2', '&webgl&atmosphere=0')],
+  ['night/windows', () => cityAtNight()],
+  ['night/streets', () => streetLights()],
   ['clouds/ultra', () => cloudVolume()],
   ['clouds/light-shafts', () => lightShafts()],
   ['exaggeration/raster-dem', () => terrainExaggeration('raster-dem', '&terrain=dem&exaggeration=2')],

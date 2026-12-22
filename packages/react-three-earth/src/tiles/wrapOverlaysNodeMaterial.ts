@@ -4,8 +4,8 @@
 // Ported to TSL from: https://github.com/NASA-AMMOS/3DTilesRendererJS/blob/v0.4.24/src/three/plugins/images/overlays/wrapOverlaysMaterial.js
 
 import { Color, Texture, Vector3 } from 'three'
-import { attribute, Fn, fwidth, If, materialColor, modelViewProjection, smoothstep, texture, uniform, varying, vec2, vec4 } from 'three/tsl'
-import type { Node, NodeMaterial } from 'three/webgpu'
+import { attribute, float, Fn, fwidth, If, materialColor, modelViewProjection, smoothstep, step, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl'
+import type { Node, NodeBuilder, NodeMaterial } from 'three/webgpu'
 
 import { screenClipFactor, screenClipPlane } from '../core/screenClip.js'
 import { reinterpretType } from '../core/types.js'
@@ -90,7 +90,20 @@ const layerOpacity = Array.from({ length: MAX_LAYER_COUNT }, (_value, index) =>
   uniform('float').onObjectUpdate(({ material }, self) => {
     const { [OVERLAY_PARAMS]: params } = material as OverlayNodeMaterial
 
-    self.value = params?.layerInfo.value[index]?.opacity ?? 0
+    const layer = params?.layerInfo.value[index]
+
+    // A layer of night lights is no part of the ground's colour (`nightLayersEmissionNode` draws it).
+    self.value = layer === undefined || layer.nightLights != null ? 0 : layer.opacity
+  }),
+)
+
+// How brightly each layer of night lights shines (`Imagery.nightLights`), times its opacity; 0 for the other layers.
+const layerNightLight = Array.from({ length: MAX_LAYER_COUNT }, (_value, index) =>
+  uniform('float').onObjectUpdate(({ material }, self) => {
+    const { [OVERLAY_PARAMS]: params } = material as OverlayNodeMaterial
+    const layer = params?.layerInfo.value[index]
+
+    self.value = (layer?.nightLights ?? 0) * (layer?.opacity ?? 0)
   }),
 )
 
@@ -156,10 +169,15 @@ const layerNodes: LayerNodes[] = layerMap.map((map, index) => ({
   uv: layerUV[index]!,
 }))
 
+/** The layer's texture at the fragment. */
+const sampleLayer = (layer: LayerNodes): Node<'vec4'> => {
+  return layer.map.sample(layer.flipY.select(layer.uv.xy.flipY(), layer.uv.xy).uniformFlow()) as unknown as Node<'vec4'>
+}
+
 /** Blends one layer over `result`: upstream's per-layer block of the overlay shader. */
 const blendLayer = (result: Node<'vec4'>, layer: LayerNodes, canvasUV: Node<'vec2'>): void => {
   If(layer.present, () => {
-    const tint = layer.map.sample(layer.flipY.select(layer.uv.xy.flipY(), layer.uv.xy).uniformFlow()).toVar()
+    const tint = sampleLayer(layer).toVar()
 
     // Discard texture outside 0, 1 on w - offset the stepped value by an
     // epsilon to avoid cases where wDelta is near 0 (eg a flat surface) at
@@ -198,6 +216,42 @@ const blendLayer = (result: Node<'vec4'>, layer: LayerNodes, canvasUV: Node<'vec
   })
 }
 
+/** The pixel's place on the canvas, 0 to 1 from the top left, from its clip position (see `getColorNode`). */
+const canvasUVNode = (): Node<'vec2'> => {
+  const clipPosition = varying(modelViewProjection) as unknown as Node<'vec4'>
+  const ndc = clipPosition.xy.div(clipPosition.w)
+
+  return vec2(ndc.x.mul(0.5).add(0.5), ndc.y.mul(-0.5).add(0.5)) as unknown as Node<'vec2'>
+}
+
+/**
+ * The light of the layers shown as night lights (`Imagery.nightLights`), where `night` (0 to 1) has fallen. Read in a
+ * terrain material's `emissiveNode`: the layers a tile's shader holds are those its geometry has coordinates for.
+ */
+export const nightLayersEmissionNode = (night: Node<'float'>): Node<'vec3'> => {
+  return Fn((_inputs: unknown, builder: NodeBuilder) => {
+    const light = vec3(0).toVar()
+    const canvasUV = canvasUVNode()
+
+    for (const [index, layer] of layerNodes.entries()) {
+      if (!builder.geometry.hasAttribute(`layer_uv_${index}`)) break
+
+      const strength = layerNightLight[index]!.mul(night)
+
+      If(layer.present.and(strength.greaterThan(0)), () => {
+        const texel = sampleLayer(layer)
+        // The tile's own levels only: past them the coordinate's third component leaves 0 to 1.
+        const inside = step(0, layer.uv.z).mul(step(layer.uv.z, 1))
+        const alpha = layer.premultipliedAlpha.select(float(1), texel.a)
+
+        light.addAssign(texel.rgb.mul(layer.color).mul(alpha).mul(strength).mul(inside).mul(screenClipFactor(layer.screenClip, canvasUV)))
+      })
+    }
+
+    return light
+  })() as unknown as Node<'vec3'>
+}
+
 // By the base colour node (the material's own `colorNode`, or none for `material.color`), then by layer count.
 // Weak: a factory that builds its colour node per tile must not keep every one alive.
 const colorNodeCache = new WeakMap<object, Map<number, Node>>()
@@ -223,9 +277,7 @@ const getColorNode = (layerCount: number, baseColorNode: Node | null): Node => {
     // The pixel's place on the canvas (0 to 1 from the top left) from its clip position, not three's `screenUV`: that
     // one's size uniform takes a place in the shared render uniforms that differs from build to build (r187), so a tile's
     // shader would not match the one the terrain compiled ahead of time (`TerrainShadingWarmUps.start`), and compile in its frame.
-    const clipPosition = varying(modelViewProjection) as unknown as Node<'vec4'>
-    const ndc = clipPosition.xy.div(clipPosition.w)
-    const canvasUV = vec2(ndc.x.mul(0.5).add(0.5), ndc.y.mul(-0.5).add(0.5)) as unknown as Node<'vec2'>
+    const canvasUV = canvasUVNode()
 
     for (let i = 0; i < layerCount; ++i) blendLayer(result, layerNodes[i]!, canvasUV)
 

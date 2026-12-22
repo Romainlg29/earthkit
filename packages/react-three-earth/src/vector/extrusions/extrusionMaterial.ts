@@ -33,13 +33,17 @@ export interface ExtrusionMeshUserData {
   extrusionOpacity: number
   /** Web Mercator y of the tile's centre, in metres: the flat map's scale factor follows it. */
   extrusionCenterMercatorYMeters: number
+  /** 0 by day to 1 once night has fallen over the tile: how many windows are lit. Set while windows light up. */
+  extrusionNight?: number
 }
 
-const userDataOf = (object: Object3D | null): ExtrusionMeshUserData | null => {
+/** @internal */
+export const userDataOf = (object: Object3D | null): ExtrusionMeshUserData | null => {
   return object === null ? null : (object.userData as ExtrusionMeshUserData)
 }
 
-const zoomFactor = uniform(0).onObjectUpdate(({ object }) => userDataOf(object)?.extrusionZoomFactor ?? 0)
+/** How far the heights have moved towards the next zoom's. @internal */
+export const extrusionZoomFactor = uniform(0).onObjectUpdate(({ object }) => userDataOf(object)?.extrusionZoomFactor ?? 0)
 const opacity = uniform(1).onObjectUpdate(({ object }) => userDataOf(object)?.extrusionOpacity ?? 1)
 const centerMercatorY = uniform(0).onObjectUpdate(({ object }) => userDataOf(object)?.extrusionCenterMercatorYMeters ?? 0)
 
@@ -51,7 +55,7 @@ const EARTH_RADIUS_METERS = 6_371_000
  * and by its height's change towards the next zoom. Positions are in the tile centre's east-north-up frame; the up
  * direction tilts with the Earth's curvature across the tile.
  */
-const lift = attribute('elevation', 'float').add(attribute('heightDelta', 'float').mul(zoomFactor))
+const lift = attribute('elevation', 'float').add(attribute('heightDelta', 'float').mul(extrusionZoomFactor))
 const globeUp = positionGeometry.add(vec3(0, 0, EARTH_RADIUS_METERS)).normalize()
 const globePosition = positionGeometry.add(globeUp.mul(lift))
 const flatPosition = attribute('positionFlat', 'vec3')

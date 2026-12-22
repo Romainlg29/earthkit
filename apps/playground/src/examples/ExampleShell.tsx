@@ -29,12 +29,14 @@ declare global {
 }
 
 /** The sun's time an example opens at: `?time`, else `?date`, else low afternoon light at its starting view (now under `?fixtures`). */
-const initialDate = (view: CameraView): Date => {
+const initialDate = (view: CameraView, openingSolarHours?: number): Date => {
   const [longitudeDegrees, latitudeDegrees] = cameraFromParams(view).center
 
   if (requestedTimeOfDay !== null) return dateAtLocalSolarHours(requestedTimeOfDay, longitudeDegrees, date)
 
   if (date !== undefined) return date
+
+  if (openingSolarHours !== undefined) return dateAtLocalSolarHours(openingSolarHours, longitudeDegrees)
 
   return useFixtures ? new Date() : dateAtLocalSolarHours(afternoonSolarHours(latitudeDegrees), longitudeDegrees)
 }
@@ -44,6 +46,8 @@ export interface ExampleShellProps {
   /** One or two sentences on what the example shows; plain text or inline elements. */
   description: ReactNode
   camera: CameraView
+  /** The local solar time the example opens at, hours, unless `?time` or `?date` says otherwise. Default: low afternoon light. */
+  openingSolarHours?: number
   /** Inside `<Earth>`: imagery, markers, hooks. */
   children?: ReactNode
   /** The terrain's source. Default: the quantized-mesh terrain. */
@@ -105,6 +109,7 @@ export const ExampleShell = ({
   title,
   description,
   camera,
+  openingSolarHours,
   panel,
   provider: PluginProvider = Fragment,
   overlay,
@@ -115,7 +120,7 @@ export const ExampleShell = ({
   onEarth,
   ...canvasProps
 }: ExampleShellProps) => {
-  const [sunDate, setSunDate] = useState(() => initialDate(camera))
+  const [sunDate, setSunDate] = useState(() => initialDate(camera, openingSolarHours))
   const [earth, setEarth] = useState<EarthImpl | null>(null)
   const [longitudeDegrees, setLongitudeDegrees] = useState(() => cameraFromParams(camera).center[0])
   // The browser checks clear the map of the sidebar and the time bar (`?details=0`, or `setExampleDetailsHidden`).
