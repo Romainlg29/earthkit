@@ -18,8 +18,8 @@ import {
   type RegionWork,
 } from '../mapStyleOverlaySupport.js'
 
-/** How long the tiles of a region that failed are kept: a little longer than the longest wait of `FailedTextureRetry`. */
-const KEPT_BUCKETS_MILLISECONDS = 70_000
+/** How long the tiles of a region that failed are kept: the longest wait of `FailedTextureRetry`, and a slow batch before it. */
+const KEPT_BUCKETS_MILLISECONDS = 120_000
 
 /** A region texture drawn now, with its key. */
 interface DrawnRegion {
@@ -248,8 +248,12 @@ export class RegionTextures {
    * draws dozens, and with a few in ten failing would never have them all at once.
    */
   protected keepBuckets(key: string, leases: ReadonlyMap<string, Lease<LoadedBucket>>, signal: AbortSignal): void {
+    // A new try lets go of the region first, and asks for it again in the same turn of the event loop.
+    const onAbort = (): void => void setTimeout(release)
     const release = (): void => {
       clearTimeout(timer)
+      // It would keep the tiles in memory as long as the region is locked.
+      signal.removeEventListener('abort', onAbort)
       for (const lease of leases.values()) lease.release()
 
       if (this.releaseKept.get(key) === release) this.releaseKept.delete(key)
@@ -258,8 +262,7 @@ export class RegionTextures {
 
     for (const lease of leases.values()) lease.promise.catch(() => lease.release())
 
-    // A new try lets go of the region first, and asks for it again in the same turn of the event loop.
-    signal.addEventListener('abort', () => setTimeout(release), { once: true })
+    signal.addEventListener('abort', onAbort, { once: true })
     this.releaseKept.set(key, release)
   }
 
