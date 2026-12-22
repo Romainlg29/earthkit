@@ -2474,6 +2474,9 @@ under 0.7 ms, JavaScript no bottleneck. So a saving counts when it is per pixel.
   copy turns storing back on for that scene pass.
 - **Program cache keys.** three hashes a material's whole node graph for each new material to find its program. Terrain tiles
   share their nodes, so `terrainMaterialSlots.ts` keeps the key per set of nodes: 0.4 ms down to 0.02 ms per tile under a sea.
+- **Tried and dropped: the terrain hidden under the wave mesh.** Drawing the mesh first, for the depth test to skip the terrain,
+  and ending the terrain's shader where it discards (WGSL runs a discarded fragment to the end) saved nothing measurable on
+  the M4, and the extra branch may have cost 0.2 ms.
 
 ### 3D Tiles: the tileset layer
 

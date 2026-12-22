@@ -17,7 +17,6 @@ export {
   viewZFromDepth,
   type ScreenCameraNodes,
 } from './core/screenNodes.js'
-export { endDiscardedFragments } from './core/endDiscardedFragments.js'
 export { terrainFlatMorph } from './tiles/FlatMapPlugin.js'
 export {
   TERRAIN_SURFACE_ATTRIBUTE,

@@ -266,7 +266,9 @@ export class InlandWater implements EarthPlugin {
     this.groundHeightMeters = earth.terrain?.sampleElevation(position.longitude, position.latitude) ?? this.groundHeightMeters
     plane.follow(camera, earth)
     // On this frame's camera, not the last one's: after a jump the maps are sized by the plane where it now is.
-    if (!this.placed || Math.hypot(plane.camera.value.x, plane.camera.value.y) > RELAY_METERS) {
+    const { x, y } = plane.camera.value
+
+    if (!this.placed || x * x + y * y > RELAY_METERS * RELAY_METERS) {
       this.layPlane(position.longitude, position.latitude)
       plane.follow(camera, earth)
     } else if (Math.abs(this.groundHeightMeters - plane.heightMeters) > RELAY_HEIGHT_METERS) {

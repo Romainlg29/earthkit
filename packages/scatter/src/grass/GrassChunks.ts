@@ -122,7 +122,9 @@ export class GrassChunks {
     const side = this.chunkMeters(level)
     const west = (this.originColumn + columnOffset) * this.spacingMeters
     const south = (this.originRow + rowOffset) * this.spacingMeters
-    const distance = Math.hypot(axisDistance(this.cameraEast, west, side), axisDistance(this.cameraNorth, south, side), this.heightAboveGround)
+    const eastward = axisDistance(this.cameraEast, west, side)
+    const northward = axisDistance(this.cameraNorth, south, side)
+    const distance = Math.sqrt(eastward * eastward + northward * northward + this.heightAboveGround * this.heightAboveGround)
 
     if (distance > this.distanceMeters || !this.inView(west, south, side)) return
 
@@ -154,7 +156,9 @@ export class GrassChunks {
 
   /** Whether a chunk may show, its ground anywhere within `GROUND_RISE` of the camera's. @hot */
   protected inView(west: number, south: number, side: number): boolean {
-    const farthest = Math.hypot(west + side / 2 - this.cameraEast, south + side / 2 - this.cameraNorth) + side
+    const eastward = west + side / 2 - this.cameraEast
+    const northward = south + side / 2 - this.cameraNorth
+    const farthest = Math.sqrt(eastward * eastward + northward * northward) + side
     const rise = farthest * GROUND_RISE + 3
 
     this.box.min.set(west - CHUNK_MARGIN_METERS, south - CHUNK_MARGIN_METERS, this.groundUp - rise)
