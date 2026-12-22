@@ -1,4 +1,4 @@
-import { CLOUD_FRAME_SAMPLES, CLOUD_QUALITY_LEVELS, CLOUD_ULTRA_RESOLUTION_SCALES, framesTooSlow } from './cloudSettings.js'
+import { CLOUD_FRAME_SAMPLES, CLOUD_GIVE_UP_FRAME_SECONDS, CLOUD_QUALITY_LEVELS, CLOUD_ULTRA_RESOLUTION_SCALES, framesTooSlow } from './cloudSettings.js'
 
 /** What slow frames near the volumetric clouds lead to: drawn at a lower resolution, or, at the lowest one, as at high. */
 export interface CloudQualityStep {
@@ -10,7 +10,7 @@ export interface CloudQualityStep {
 /**
  * Decides, for `quality: 'auto'` at ultra, how the volumetric clouds are drawn on this GPU: it takes the times of frames
  * drawn near them, and after each `CLOUD_FRAME_SAMPLES` too slow by their median, a step down
- * (`CLOUD_ULTRA_RESOLUTION_SCALES`, then high). The first fast enough set of frames ends it: nothing goes back up.
+ * (`CLOUD_ULTRA_RESOLUTION_SCALES`, then high past `CLOUD_GIVE_UP_FRAME_SECONDS`). Nothing goes back up.
  *
  * @internal
  */
@@ -42,8 +42,10 @@ export class AdaptiveCloudQuality {
     samples.length = 0
     if (!this.deciding) return null
 
+    this.deciding = this.scaleIndex < CLOUD_ULTRA_RESOLUTION_SCALES.length - 1
+    if (!this.deciding && median <= CLOUD_GIVE_UP_FRAME_SECONDS) return null
+
     this.scaleIndex++
-    this.deciding = this.scaleIndex < CLOUD_ULTRA_RESOLUTION_SCALES.length
 
     return { resolutionScale: this.deciding ? this.resolutionScale : null, medianMilliseconds: median * 1000 }
   }

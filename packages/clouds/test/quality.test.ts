@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   CLOUD_FRAME_SAMPLES,
+  CLOUD_GIVE_UP_FRAME_SECONDS,
   CLOUD_QUALITY_LEVELS,
   CLOUD_ULTRA_RESOLUTION_SCALES,
   CLOUD_SLOWEST_FRAME_SECONDS,
@@ -56,8 +57,12 @@ describe('quality: auto', () => {
     expect(framesTooSlow([...fast, 0.09, 0.09])).toBe(false)
     expect(framesTooSlow(Array.from({ length: 9 }, () => CLOUD_SLOWEST_FRAME_SECONDS * 1.5))).toBe(true)
   })
+})
 
-  it('draws ultra at lower resolutions while frames near the clouds are slow, then as at high for good', () => {
+describe('quality: auto, slow frames', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('draws ultra at lower resolutions while frames near the clouds are very slow, then as at high for good', () => {
     stubPointer(false)
     const info = vi.spyOn(console, 'info').mockImplementation(() => {})
     const { clouds, internals, frames } = nearClouds()
@@ -66,7 +71,7 @@ describe('quality: auto', () => {
     for (const scale of CLOUD_ULTRA_RESOLUTION_SCALES) {
       expect(clouds.quality).toBe('ultra')
       expect(clouds.resolutionScale).toBe(scale)
-      frames(1 / 30)
+      frames(CLOUD_GIVE_UP_FRAME_SECONDS * 1.1)
     }
 
     expect(clouds.quality).toBe('high')
@@ -75,6 +80,19 @@ describe('quality: auto', () => {
     expect(internals.shading.volumeRangeKilometers.value).toBe(0)
     expect(followed).toHaveBeenCalledTimes(CLOUD_ULTRA_RESOLUTION_SCALES.length)
     expect(info).toHaveBeenCalledTimes(CLOUD_ULTRA_RESOLUTION_SCALES.length)
+    info.mockRestore()
+  })
+
+  it('keeps the volume at the lowest resolution, where high would save nothing, unless frames are very slow', () => {
+    stubPointer(false)
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+    const { clouds, internals, frames } = nearClouds()
+
+    for (let step = 0; step < CLOUD_ULTRA_RESOLUTION_SCALES.length; step++) frames(1 / 30)
+
+    expect(clouds.quality).toBe('ultra')
+    expect(clouds.resolutionScale).toBe(CLOUD_ULTRA_RESOLUTION_SCALES.at(-1))
+    expect(internals.adaptive.deciding).toBe(false)
     info.mockRestore()
   })
 

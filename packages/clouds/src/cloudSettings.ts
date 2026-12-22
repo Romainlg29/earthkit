@@ -262,10 +262,15 @@ export const detectCloudQuality = (): CloudQuality => {
  */
 export const CLOUD_SLOWEST_FRAME_SECONDS = 1 / 50
 /**
- * The resolution scales `quality: 'auto'` tries at ultra, in turn while frames near the clouds stay too slow, before it
- * gives the volume up and draws them as at `'high'`.
+ * The resolution scales `quality: 'auto'` tries at ultra, in turn while frames near the clouds stay too slow. At the last
+ * one the volume costs about what `'high'` does, so it is kept up to `CLOUD_GIVE_UP_FRAME_SECONDS`.
  */
-export const CLOUD_ULTRA_RESOLUTION_SCALES: readonly number[] = [0.5, 0.375, 0.25]
+export const CLOUD_ULTRA_RESOLUTION_SCALES: readonly number[] = [0.5, 1 / 3, 0.25]
+/**
+ * The median frame time, seconds, above which `quality: 'auto'` gives the volume up for `'high'` once it is at the lowest
+ * of `CLOUD_ULTRA_RESOLUTION_SCALES`: 25 frames per second.
+ */
+export const CLOUD_GIVE_UP_FRAME_SECONDS = 1 / 25
 /** How many frames near the clouds `quality: 'auto'` measures before deciding whether ultra is too slow. */
 export const CLOUD_FRAME_SAMPLES = 90
 /**

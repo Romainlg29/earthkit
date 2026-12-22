@@ -553,7 +553,7 @@ export class Clouds implements EarthPlugin {
       this.followVolumeRange()
     } else {
       console.info(
-        `${slow} at ${step.resolutionScale} of the screen's width and height; pass quality="ultra" to keep ${CLOUD_QUALITY_LEVELS.ultra.resolutionScale}.`,
+        `${slow} at ${step.resolutionScale.toFixed(2)} of the screen's width and height; pass quality="ultra" to keep ${CLOUD_QUALITY_LEVELS.ultra.resolutionScale}.`,
       )
     }
 
