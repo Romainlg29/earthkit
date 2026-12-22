@@ -17,7 +17,7 @@ import { WaterInView } from '../tiles/WaterInView.js'
 import { createTilesScene, extrusionsOf, prepareLoadedModels, recomposeScene, screenSymbolsOf, TERRAIN_LAYER } from './terrainSupport.js'
 import { TilesFadePlugin } from '../tiles/TilesFadePlugin.js'
 import { TerrainShadingSet } from '../tiles/terrainMaterialSlots.js'
-import { sampleTerrainError, sampleTerrainHeight } from '../tiles/terrainHeights.js'
+import { TerrainHeights } from '../tiles/terrainHeights.js'
 import type { TerrainEditSet } from './terrainEdits.js'
 import type { ImageryFrameStatistics } from '../tiles/imagery/ImageryStatistics.js'
 import type { ViewMorph } from '../view/ViewMorph.js'
@@ -122,6 +122,7 @@ export class Terrain implements AttributionProvider {
   protected updateRequested = false
   protected visibleTilesVersionValue = 0
   protected readonly waterReader = new WaterInView()
+  protected readonly heights = new TerrainHeights()
   /** The tiles' materials, which compile in the background until the first tile is drawn. */
   protected readonly compilationGroup: BackgroundCompilationGroup
   /** The plugins' terrain shadings its tile materials run, from the earth's registry (`setTerrainShadings`). */
@@ -427,7 +428,7 @@ export class Terrain implements AttributionProvider {
    * tile there; null where no visible tile covers it. Cheaper than a raycast: for many reads per frame (labels).
    */
   sampleElevation(longitudeRadians: number, latitudeRadians: number): number | null {
-    return sampleTerrainHeight(this.tiles.visibleTiles, longitudeRadians, latitudeRadians, this.flatMap.exaggeration)
+    return this.heights.follow(this.tiles.visibleTiles, this.visibleTilesVersionValue).height(longitudeRadians, latitudeRadians, this.flatMap.exaggeration)
   }
 
   /**
@@ -436,7 +437,7 @@ export class Terrain implements AttributionProvider {
    * accuracy. Null where no visible tile covers it.
    */
   sampleElevationErrorMeters(longitudeRadians: number, latitudeRadians: number): number | null {
-    return sampleTerrainError(this.tiles.visibleTiles, longitudeRadians, latitudeRadians, this.flatMap.exaggeration)
+    return this.heights.follow(this.tiles.visibleTiles, this.visibleTilesVersionValue).error(longitudeRadians, latitudeRadians, this.flatMap.exaggeration)
   }
 
   /** True when a map style source draws labels that face the viewer. */

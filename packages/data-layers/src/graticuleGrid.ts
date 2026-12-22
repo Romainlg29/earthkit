@@ -12,6 +12,24 @@ export const chooseSpacingDegrees = (zoom: number, minimumSpacingPixels: number)
   return SPACINGS_DEGREES.findLast(spacing => spacing * pixelsPerDegree >= minimumSpacingPixels) ?? SPACINGS_DEGREES[0]!
 }
 
+/** Lines closer than this would fill a region's texture with one even tint. */
+const CLOSEST_LINES_TEXELS = 6
+
+/**
+ * The distance between the lines drawn in a region: the grid's own, or every second, fourth… line of it in regions so far
+ * away that all of them would run together, thousands of them.
+ *
+ * @internal
+ */
+export const regionSpacingDegrees = (spacingDegrees: number, regionZoom: number): number => {
+  const texelsPerDegree = (512 * 2 ** regionZoom) / 360
+  let spacing = spacingDegrees
+
+  while (spacing * texelsPerDegree < CLOSEST_LINES_TEXELS && spacing < 90) spacing *= 2
+
+  return spacing
+}
+
 /**
  * An angle as maps write it: `48° 30′ N`, with as many parts as the grid's spacing needs.
  *

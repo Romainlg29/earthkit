@@ -3,7 +3,7 @@ import { BufferAttribute, BufferGeometry, Group, Matrix4, Mesh, MeshBasicMateria
 import { describe, expect, it, vi } from 'vitest'
 
 import { computeFlatPositions, FlatMapPlugin } from '../src/tiles/FlatMapPlugin.js'
-import { sampleTerrainError, sampleTerrainHeight } from '../src/tiles/terrainHeights.js'
+import { TerrainHeights } from '../src/tiles/terrainHeights.js'
 import { TERRAIN_SURFACE_ATTRIBUTE } from '../src/tiles/terrainSurface.js'
 import { degrees, hitHeight, summitTile, surfaceOf } from './helpers/viewFixtures.js'
 
@@ -73,7 +73,7 @@ describe('terrain exaggeration', () => {
 
     for (const exaggeration of [1, 2, 0.5]) {
       plugin.exaggeration = exaggeration
-      expect(sampleTerrainHeight([tile], degrees(138.73), degrees(35.357), exaggeration)! - hitHeight(plugin, scene)!).toBeCloseTo(0, 1)
+      expect(new TerrainHeights().follow([tile], 0).height(degrees(138.73), degrees(35.357), exaggeration)! - hitHeight(plugin, scene)!).toBeCloseTo(0, 1)
     }
   })
 })
@@ -85,13 +85,29 @@ describe('terrain height reads', () => {
       engineData: { scene: summitTile() },
       geometricError,
     })
-    const tiles = [tile(10, 2400), tile(5, 300)]
+    const heights = new TerrainHeights().follow([tile(10, 2400), tile(5, 300)], 0)
 
-    expect(sampleTerrainError(tiles, degrees(8), degrees(8))).toBe(2400)
-    expect(sampleTerrainError(tiles, degrees(2), degrees(2))).toBe(300)
-    expect(sampleTerrainError(tiles, degrees(2), degrees(2), 2)).toBe(600)
-    expect(sampleTerrainError(tiles, degrees(2), degrees(2), 0.5)).toBe(300)
-    expect(sampleTerrainError(tiles, degrees(20), degrees(2))).toBeNull()
+    expect(heights.error(degrees(8), degrees(8))).toBe(2400)
+    expect(heights.error(degrees(2), degrees(2))).toBe(300)
+    expect(heights.error(degrees(2), degrees(2), 2)).toBe(600)
+    expect(heights.error(degrees(2), degrees(2), 0.5)).toBe(300)
+    expect(heights.error(degrees(20), degrees(2))).toBeNull()
+  })
+
+  it('reads the deepest tile there, whichever was read before, and follows the tiles on screen as they change', () => {
+    const tile = (west: number, east: number, geometricError: number) => ({
+      boundingVolume: { region: [degrees(west), 0, degrees(east), degrees(10), 0, 4000] },
+      engineData: { scene: summitTile() },
+      geometricError,
+    })
+    // A child fading in over a part of its parent, and a neighbour.
+    const child = tile(0, 5, 300)
+    const heights = new TerrainHeights().follow([tile(0, 10, 2400), child, tile(10, 20, 2000)], 0)
+    const read = (longitude: number) => heights.error(degrees(longitude), degrees(2))
+
+    expect([read(8), read(2), read(8), read(15), read(16), read(2), read(25)]).toEqual([2400, 300, 2400, 2000, 2000, 300, null])
+    expect(heights.follow([child], 0).error(degrees(15), degrees(2))).toBe(2000)
+    expect(heights.follow([child], 1).error(degrees(15), degrees(2))).toBeNull()
   })
 
   it('never reads a skirt wall on a tile edge', () => {
@@ -126,7 +142,7 @@ describe('terrain height reads', () => {
 
     for (let step = 1; step < 20; step++) {
       for (const offset of [0, -1e-12, 1e-12]) {
-        const height = sampleTerrainHeight([tile], degrees(10 + step * 0.0005), degrees(20) + offset)
+        const height = new TerrainHeights().follow([tile], 0).height(degrees(10 + step * 0.0005), degrees(20) + offset)
 
         expect(height === null || height > 2999).toBe(true)
       }

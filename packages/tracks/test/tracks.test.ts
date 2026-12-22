@@ -1,6 +1,6 @@
-import { ViewMorph } from '@earthkit/globe'
+import { ViewMorph, type GeographicInstances } from '@earthkit/globe'
 import type { PluginContext, PluginFrame } from '@earthkit/globe/plugin'
-import { BoxGeometry, Mesh, MeshBasicMaterial, PerspectiveCamera, type Vector3 } from 'three'
+import { BoxGeometry, Color, Mesh, MeshBasicMaterial, PerspectiveCamera, type Vector3 } from 'three'
 import { describe, expect, it, vi } from 'vitest'
 
 import { Track, TrackClock, Tracks, type TrackState } from '../src/index.js'
@@ -300,6 +300,30 @@ describe('Tracks', () => {
     expect(tracks.getState('b')).toBeNull()
     expect(tracks.remove('a')).toBe(true)
     expect([...tracks.ids]).toEqual(['b'])
+  })
+
+  it('keeps each object its own colour as others are removed', () => {
+    const tracks = new Tracks({ model })
+    const colors = { red: 0xff0000, green: 0x00ff00, blue: 0x0000ff, white: 0xffffff }
+
+    for (const [id, color] of Object.entries(colors)) tracks.add(id, { color })
+
+    tracks.remove('red')
+    tracks.remove('blue')
+    tracks.setColor('white', 0xff00ff)
+    const { objects, instances } = tracks as unknown as { objects: Array<{ id: string }>; instances: GeographicInstances }
+    const drawn = objects.map(({ id }, index) => {
+      const color = new Color()
+
+      instances.getMeshes()[0]!.getColorAt(index, color)
+
+      return [id, color.getHex()]
+    })
+
+    expect(drawn).toEqual([
+      ['white', 0xff00ff],
+      ['green', 0x00ff00],
+    ])
   })
 
   it('gives a camera target that holds while the object is gone', () => {

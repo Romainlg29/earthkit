@@ -3,7 +3,7 @@ import type { Earth } from '@earthkit/globe'
 import { PerspectiveCamera } from 'three'
 import { describe, expect, it } from 'vitest'
 
-import { chooseSpacingDegrees, findGridCrossing, formatGraticuleAngle, turnTowards } from '../src/graticuleGrid.js'
+import { chooseSpacingDegrees, findGridCrossing, formatGraticuleAngle, regionSpacingDegrees, turnTowards } from '../src/graticuleGrid.js'
 import { createGreatCircle, readGreatCircle } from '../src/greatCircle.js'
 import { Arcs, Columns, FlowLines, Graticule, GridVectorField } from '../src/index.js'
 
@@ -127,6 +127,18 @@ describe('FlowLines', () => {
 })
 
 describe('graticule', () => {
+  it('draws fewer of its lines in regions far away, always lines of the same grid', () => {
+    const second = 1 / 3600
+
+    expect(regionSpacingDegrees(second, 18)).toBe(second)
+    const far = regionSpacingDegrees(second, 8)
+
+    expect(Math.log2(far / second) % 1).toBe(0)
+    expect((far * 512 * 2 ** 8) / 360).toBeGreaterThanOrEqual(6)
+    expect((far * 512 * 2 ** 8) / 360).toBeLessThan(12)
+    expect(regionSpacingDegrees(30, 0)).toBe(30)
+  })
+
   it('picks closer lines as the zoom grows', () => {
     expect(chooseSpacingDegrees(0, 110)).toBe(30)
     expect(chooseSpacingDegrees(2, 110)).toBe(30)

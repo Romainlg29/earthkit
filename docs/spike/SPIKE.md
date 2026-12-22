@@ -389,7 +389,7 @@ Point-placed labels no longer go into region textures: they stand upright on the
   the main thread interpolates by the camera zoom. Label key: layer id and text.
 - **Each frame** (`ScreenSymbols.update`, from `Earth.update`): anchors are lifted onto the terrain as drawn,
   projected with double-precision matrices, and culled behind the ellipsoid's horizon. Sizes follow MapLibre's
-  perspective ratio, `clamp(0.5 + 0.5 · centreDistance / w, 0, 4)`. Heights come from `sampleTerrainHeight`
+  perspective ratio, `clamp(0.5 + 0.5 · centreDistance / w, 0, 4)`. Heights come from `TerrainHeights`
   (`src/tiles/terrainHeights.ts`): the deepest visible terrain tile, a 16×16 longitude/latitude grid of its
   triangles built once per geometry, barycentric in ECEF, skirts skipped. A raycast per label was far too slow
   (88 reads pending after seconds on SwiftShader). Reads are budgeted (512 reads or 1 ms of reading a frame), refreshed every
@@ -738,7 +738,7 @@ and `{-y}`.
   MapLibre's default light, unlit.
 - **Zoom.** Heights and opacity interpolate in the shader between the tile's zoom and the next by the camera's
   zoom, so a style growing buildings from 0 at z14 to full height at z15 grows them smoothly.
-- **Terrain reads on tile edges.** W8's nearest-triangle fallback in `sampleTerrainHeight` could answer from a skirt
+- **Terrain reads on tile edges.** W8's nearest-triangle fallback in `TerrainHeights` could answer from a skirt
   wall, whose float32 bottom edge sits a hair off the tile's edge, so reads on terrain tile edges came out metres low.
   Walls are now told apart by shape (area against their longest edge) rather than by an absolute area.
 - **Camera zoom over high ground.** `Earth` now measures the camera's zoom and the tile pyramid from the ground
