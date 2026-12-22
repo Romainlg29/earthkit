@@ -4,9 +4,12 @@ import type { Material } from 'three'
 
 import type { TerrainSource } from '../core/sources.js'
 import { Terrain as TerrainImpl, type TerrainOptions } from '../core/Terrain.js'
+import type { TerrainEditSet } from '../core/terrainEdits.js'
 import { TerrainSourceContext, useEarth, useSourceRegistry } from './context.js'
 import { useSourcedLayer } from './useSourcedLayer.js'
 import { useStableCallback } from './useStableCallback.js'
+
+const NO_EDITS: readonly TerrainEditSet[] = []
 
 /**
  * The props of `<Terrain>`: the options of the vanilla `Terrain` except its sources, which are its children.
@@ -18,12 +21,17 @@ export interface TerrainProps extends Omit<TerrainOptions, 'sources' | 'material
    * tiles already loaded keep the material they have. To restyle everything, give `<Terrain>` a new `key`.
    */
   material?: TerrainOptions['material']
+  /**
+   * Ground flattened, raised or lowered (see `Terrain.setTerrainEdits`), applied without a reload. Keep the array stable
+   * between renders (state or `useMemo`): a new array re-applies the edits.
+   */
+  edits?: readonly TerrainEditSet[]
   /** One terrain source component, for example `<QuantizedMeshSource url="…" />`. */
   children?: ReactNode
 }
 
 /**
- * The ground. Put one terrain source component inside it. `exaggeration` changes apply without a reload; a change to any
+ * The ground. Put one terrain source component inside it. `exaggeration` and `edits` changes apply without a reload; a change to any
  * other prop (`errorTargetPixels`, `memoryBudgetBytes`, `fade`, `imageryCompositionBudgetMilliseconds`) rebuilds the
  * terrain and reloads its tiles. `material` is read for each tile that loads: a new function reloads nothing.
  *
@@ -48,6 +56,7 @@ export const Terrain = ({
   material,
   imageryCompositionBudgetMilliseconds,
   exaggeration = 1,
+  edits = NO_EDITS,
 }: TerrainProps) => {
   const earth = useEarth()
   const [sources, setSources] = useState<TerrainSource[]>([])
@@ -94,6 +103,14 @@ export const Terrain = ({
     built.current.layer.exaggeration = exaggeration
     invalidateLatest()
   }, [built, exaggeration, invalidateLatest])
+
+  // After every build too (the dependencies the terrain is built from): a rebuilt terrain takes the edits again.
+  useLayoutEffect(() => {
+    if (built.current === null || built.current.layer.terrainEdits === edits) return
+
+    built.current.layer.setTerrainEdits(edits)
+    invalidateLatest()
+  })
 
   return <TerrainSourceContext value={registry}>{children}</TerrainSourceContext>
 }

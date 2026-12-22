@@ -14,10 +14,11 @@ import { TileMaterialReplacementPlugin, type MaterialFactory } from '../tiles/Ti
 import type { BackgroundCompilationGroup } from './backgroundCompilation.js'
 import { SettledSelectionPlugin } from '../tiles/SettledSelectionPlugin.js'
 import { WaterInView } from '../tiles/WaterInView.js'
-import { createTilesScene, recomposeScene } from './terrainSupport.js'
+import { createTilesScene, prepareLoadedModels, recomposeScene, TERRAIN_LAYER } from './terrainSupport.js'
 import { TilesFadePlugin } from '../tiles/TilesFadePlugin.js'
 import { TerrainShadingSet } from '../tiles/terrainMaterialSlots.js'
 import { sampleTerrainHeight } from '../tiles/terrainHeights.js'
+import type { TerrainEditSet } from './terrainEdits.js'
 import type { ImageryFrameStatistics } from '../tiles/imagery/ImageryStatistics.js'
 import type { ViewMorph } from '../view/ViewMorph.js'
 import type { ExtrusionFrame, Extrusions, ExtrusionsInspection } from '../vector/extrusions/Extrusions.js'
@@ -66,9 +67,6 @@ interface FrameRequestDispatcher {
   addEventListener(type: string, listener: () => void): void
   removeEventListener(type: string, listener: () => void): void
 }
-
-/** The layer every terrain tile mesh is on (besides layer 0): `Terrain.renderTiles` draws it alone. */
-export const TERRAIN_LAYER = 29
 
 /**
  * How `Terrain.renderTiles` draws the tiles: the node material every tile is drawn with, and the colour and alpha
@@ -180,14 +178,7 @@ export class Terrain implements AttributionProvider {
     this.tiles.registerPlugin(this.flatMap)
     this.tiles.registerPlugin(new SettledSelectionPlugin())
 
-    // A tile whose plugins were still processing it when the shadings changed was not listed as loaded then: catch it up.
-    ;(this.tiles as unknown as { addEventListener(type: 'load-model', listener: (event: { scene: Object3D }) => void): void }).addEventListener(
-      'load-model',
-      ({ scene }) => {
-        recomposeScene(scene)
-        scene.traverse(object => object.layers.enable(TERRAIN_LAYER))
-      },
-    )
+    prepareLoadedModels(this.tiles, { terrainEdits: this.flatMap.terrainEdits, requestRender: () => this.requestRender() })
     ;(this.tiles as unknown as FrameRequestDispatcher).addEventListener('tile-visibility-change', () => {
       this.visibleTilesVersionValue++
     })
@@ -222,6 +213,24 @@ export class Terrain implements AttributionProvider {
     this.visibleTilesVersionValue++
     this.updateRequested = true
     ;(this.tiles as unknown as { dispatchEvent(event: { type: string }): void }).dispatchEvent({ type: 'needs-update' })
+  }
+
+  /**
+   * Ground flattened, raised or lowered, from `TerrainEditSet`s applied in order; `[]` puts the source back. The tiles
+   * move their vertices, so drawing, raycasts, `sampleElevation`, anchors on the ground and the flat map all follow.
+   * Only the loaded tiles the edits touch, or touched, are updated.
+   */
+  setTerrainEdits(editSets: readonly TerrainEditSet[]): void {
+    if (editSets === this.terrainEdits || this.flatMap.terrainEdits.show(editSets) === 0) return
+
+    this.visibleTilesVersionValue++
+    this.updateRequested = true
+    this.requestRender()
+  }
+
+  /** The terrain edits the ground shows, oldest first (see `setTerrainEdits`). */
+  get terrainEdits(): readonly TerrainEditSet[] {
+    return this.flatMap.terrainEdits.editSets
   }
 
   /** The credits of the terrain source. */

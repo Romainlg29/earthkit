@@ -73,6 +73,7 @@ All packages are versioned together: the same version of each works with the oth
 | [`@earthkit/scatter`](packages/scatter) | [![npm](https://img.shields.io/npm/v/@earthkit/scatter/beta?label=)](https://www.npmjs.com/package/@earthkit/scatter) | Ground scattering: forests, rocks or any instanced object placed on the terrain, with levels of detail, impostors, contact shadows, wind and GPU culling on WebGPU |
 | [`@earthkit/weather`](packages/weather) | [![npm](https://img.shields.io/npm/v/@earthkit/weather/beta?label=)](https://www.npmjs.com/package/@earthkit/weather) | One weather setting (clear to storm, rain, snow, fog) driving the clouds, the sea, the haze, the fog and the rain or snow together |
 | [`@earthkit/controls`](packages/controls) | [![npm](https://img.shields.io/npm/v/@earthkit/controls/beta?label=)](https://www.npmjs.com/package/@earthkit/controls) | Camera controllers: first-person walking, drone flight, orbiting a place or a moving object, and the helpers to write more |
+| [`@earthkit/physics`](packages/physics) | [![npm](https://img.shields.io/npm/v/@earthkit/physics/beta?label=)](https://www.npmjs.com/package/@earthkit/physics) | Solid ground for a physics engine: the terrain around each body as colliders, edits included, with a Rapier adapter |
 | [`@earthkit/postprocessing`](packages/postprocessing) | [![npm](https://img.shields.io/npm/v/@earthkit/postprocessing/beta?label=)](https://www.npmjs.com/package/@earthkit/postprocessing) | Screen effects as plugins: bloom, colour grading, vignette, and a base class for your own |
 | [`@earthkit/baked-atmosphere`](packages/baked-atmosphere) | [![npm](https://img.shields.io/npm/v/@earthkit/baked-atmosphere/beta?label=)](https://www.npmjs.com/package/@earthkit/baked-atmosphere) | The default sky's lookup textures baked into a 3 MB file, so a first visit skips generating them |
 
@@ -297,6 +298,7 @@ npx @tanstack/intent@latest load @earthkit/globe#getting-started
 | `anchors` | HTML and three.js children at a place, popups the app draws, draggable pins, terrain and horizon occlusion |
 | `map-controls` | headless hooks for zoom buttons, compass, scale bar, geolocate, fullscreen, 2D / 3D toggle; translated labels, phone use, keyboard and screen readers |
 | `terrain-and-imagery-sources` | choosing terrain (quantized-mesh, raster-dem) and imagery providers, stacking layers, custom sources |
+| `edit-terrain` | flattening a runway or a pad into a hillside, raising and lowering ground with a brush |
 | `map-styles` | MapLibre vector styles: sources, fonts, sprite patterns, `addImage`, GeoJSON and clusters, `invalidate` after data changes |
 | `map-labels` | labels facing the viewer or on the ground, collision, priorities, fades, reading labels in tests |
 | `3d-buildings` | 3D buildings from `fill-extrusion` layers: heights, colours, standing on terrain, the flat map |
@@ -358,7 +360,13 @@ The controls package, `@earthkit/controls`, ships its own skill:
 
 | Skill | Use when |
 | --- | --- |
-| `custom-camera-controller` | a first-person, drone or orbiting camera (following a moving object), switching cameras, or a camera controller of your own |
+| `custom-camera-controller` | a first-person, drone or orbiting camera (following a moving object), from keys, mouse or gamepad, switching cameras, or a camera controller of your own |
+
+The physics package, `@earthkit/physics`, ships its own skill:
+
+| Skill | Use when |
+| --- | --- |
+| `ground-collision` | cars, characters or crates that stand on the terrain with Rapier or another physics engine |
 
 The baked atmosphere package, `@earthkit/baked-atmosphere`, ships its own skill:
 

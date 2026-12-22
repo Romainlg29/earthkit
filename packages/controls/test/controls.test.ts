@@ -1,13 +1,14 @@
 import { Earth, toCartesian } from '@earthkit/globe'
 import type { Vector3 } from 'three'
 import { MathUtils, PerspectiveCamera } from 'three'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 
 import { FirstPersonController } from '../src/FirstPersonController.js'
 import { FlyController } from '../src/FlyController.js'
 import { clampAboveTerrain, geodeticFromCartesian } from '../src/geodesy.js'
 import { OrbitTargetController } from '../src/OrbitTargetController.js'
 import { orientCamera, readHeadingPitch } from '../src/orientation.js'
+import { GAMEPAD_BUTTONS, GamepadInput } from '../src/GamepadInput.js'
 
 const PARIS: [number, number] = [2.35, 48.86]
 
@@ -222,6 +223,162 @@ describe('input', () => {
     element.append(input)
     input.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyD', bubbles: true }))
     expect(controller.keys.isHeld('KeyD')).toBe(false)
+    controller.dispose()
+  })
+})
+
+/** Connects a gamepad whose sticks and buttons the test sets: `axes` left x, left y, right x, right y. */
+const connectGamepad = () => {
+  const axes = [0, 0, 0, 0]
+  const buttons = Array.from({ length: 17 }, () => ({ value: 0, pressed: false }))
+  const gamepad = { index: 0, mapping: 'standard', connected: true, axes, buttons }
+
+  Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [null, gamepad] })
+
+  return { axes, gamepad, push: (button: number, value: number) => (buttons[button] = { value, pressed: value > 0.5 }) }
+}
+
+describe('GamepadInput', () => {
+  afterEach(() => {
+    Reflect.deleteProperty(navigator, 'getGamepads')
+  })
+
+  it('reads a stick past its dead zone, growing from 0 to 1, and calls onStart once per use', () => {
+    const { axes, push } = connectGamepad()
+    const input = new GamepadInput()
+    let starts = 0
+
+    input.onStart = () => starts++
+    input.poll()
+    expect(input.active).toBe(false)
+    input.attach()
+    axes[0] = 0.08
+    axes[1] = 0.08
+    input.poll()
+    expect(input.leftStick).toEqual({ x: 0, y: 0 })
+    axes[0] = 1
+    axes[1] = 1
+    input.poll()
+    input.poll()
+    expect(Math.hypot(input.leftStick.x, input.leftStick.y)).toBeCloseTo(1, 6)
+    expect(starts).toBe(1)
+    axes[0] = axes[1] = 0
+    input.poll()
+    expect(input.active).toBe(false)
+    push(GAMEPAD_BUTTONS.rightTrigger, 0.56)
+    input.poll()
+    expect(input.pressure(GAMEPAD_BUTTONS.rightTrigger)).toBeCloseTo(0.5, 6)
+    expect(starts).toBe(2)
+    input.enabled = false
+    expect(input.pressure(GAMEPAD_BUTTONS.rightTrigger)).toBe(0)
+  })
+
+  it('goes quiet where the browser has no gamepad, or takes it away', () => {
+    const input = new GamepadInput()
+
+    input.attach()
+    input.poll()
+    expect(input.active).toBe(false)
+    const { axes, gamepad } = connectGamepad()
+
+    window.dispatchEvent(new Event('gamepadconnected'))
+    axes[0] = 1
+    input.poll()
+    expect(input.active).toBe(true)
+    gamepad.connected = false
+    input.poll()
+    expect(input.active).toBe(false)
+    expect(input.leftStick.x).toBe(0)
+  })
+})
+
+/** A controller with the gamepad connected, at eye height over Paris. */
+const start = (createController: (earth: Earth) => FirstPersonController | FlyController | OrbitTargetController) => {
+  const connected = connectGamepad()
+  const { earth, camera } = createEarth(100)
+
+  camera.position.copy(toCartesian([...PARIS, 101.7]))
+  orientCamera(camera, 0, 0)
+  const controller = createController(earth)
+
+  controller.setCamera(camera)
+  controller.attach(document.createElement('div'))
+
+  return { ...connected, camera, controller }
+}
+
+describe('controllers on a gamepad', () => {
+  afterEach(() => {
+    Reflect.deleteProperty(navigator, 'getGamepads')
+  })
+
+  it('walks with the left stick, slower when pushed part way, and runs with the bumper', () => {
+    const { axes, push, camera, controller } = start(earth => new FirstPersonController(earth))
+    const walked = (): number => {
+      const before = camera.position.clone()
+
+      frames(controller, 60)
+
+      return camera.position.distanceTo(before)
+    }
+
+    axes[1] = -1
+    expect(walked()).toBeCloseTo(5, 1)
+    axes[1] = -0.56
+    expect(walked()).toBeCloseTo(2.5, 1)
+    axes[1] = -1
+    push(GAMEPAD_BUTTONS.rightBumper, 1)
+    expect(walked()).toBeCloseTo(20, 1)
+    controller.dispose()
+  })
+
+  it('looks with the right stick: right turns clockwise, up looks up', () => {
+    const { axes, camera, controller } = start(earth => new FirstPersonController(earth))
+
+    axes[2] = 1
+    frames(controller, 30)
+    expect(readHeadingPitch(camera).headingRadians).toBeCloseTo(1.25, 2)
+    axes[2] = 0
+    axes[3] = -1
+    frames(controller, 12)
+    expect(readHeadingPitch(camera).pitchRadians).toBeCloseTo(0.5, 2)
+    controller.dispose()
+  })
+})
+
+describe('the drone and the orbit on a gamepad', () => {
+  afterEach(() => {
+    Reflect.deleteProperty(navigator, 'getGamepads')
+  })
+
+  it('climbs a drone with the right trigger, and ignores the gamepad when turned off', () => {
+    const { push, camera, controller } = start(earth => new FlyController(earth))
+
+    push(GAMEPAD_BUTTONS.rightTrigger, 1)
+    frames(controller, 60)
+    const climbed = heightOf(camera.position)
+
+    expect(climbed).toBeGreaterThan(103)
+    controller.enabled = false
+    controller.enabled = true
+    ;(controller as FlyController).gamepad.enabled = false
+    frames(controller, 60)
+    expect(heightOf(camera.position)).toBeCloseTo(climbed, 3)
+    controller.dispose()
+  })
+
+  it('orbits with the right stick and comes closer with the right trigger', () => {
+    const { axes, push, controller } = start(earth => new OrbitTargetController(earth, { target: [...PARIS, 0], distanceMeters: 900 }))
+    const orbit = controller as OrbitTargetController
+
+    axes[2] = 1
+    push(GAMEPAD_BUTTONS.rightTrigger, 1)
+    frames(orbit, 60)
+    expect(orbit.headingRadians).toBeCloseTo(2, 3)
+    axes[2] = 0
+    push(GAMEPAD_BUTTONS.rightTrigger, 0)
+    frames(orbit, 60)
+    expect(orbit.distanceMeters).toBeCloseTo(300, 0)
     controller.dispose()
   })
 })
