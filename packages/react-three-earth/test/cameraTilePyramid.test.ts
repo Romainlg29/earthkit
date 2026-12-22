@@ -1,6 +1,6 @@
-import { WGS84_ELLIPSOID } from '3d-tiles-renderer'
+import { Ellipsoid, WGS84_ELLIPSOID } from '3d-tiles-renderer'
 import type { Vector3 } from 'three'
-import { PerspectiveCamera } from 'three'
+import { PerspectiveCamera, Raycaster, Vector2, Vector3 as Vector } from 'three'
 import { describe, expect, it } from 'vitest'
 
 import { setCameraView } from '../src/core/camera.js'
@@ -13,7 +13,7 @@ const HEIGHT = 650
 
 const pyramidFor = (
   view: { center: [number, number]; distanceMeters: number; headingDegrees: number; pitchDegrees: number },
-  limits: { maximumZoom?: number; maximumTiles?: number } = {},
+  limits: { maximumZoom?: number; maximumTiles?: number; marginMeters?: number } = {},
 ): PyramidTile[] => {
   const camera = new PerspectiveCamera(60, WIDTH / HEIGHT, 1, 1e8)
 
@@ -86,6 +86,38 @@ describe('computeCameraTilePyramid, pitched and from afar', () => {
 
     expect(covers(138, 36)).toBe(true)
     expect(covers(-30, 30)).toBe(false)
+  })
+})
+
+describe('computeCameraTilePyramid near the ground', () => {
+  const view = { center: [138.75, 35.4] as [number, number], distanceMeters: 600, headingDegrees: 30, pitchDegrees: -45 }
+
+  it.each([0, 150])('holds all the ground on the screen, up to its corners, %i m over the ellipsoid', heightMeters => {
+    const ground = new Ellipsoid(...(WGS84_ELLIPSOID.radius.toArray().map(radius => radius + heightMeters) as [number, number, number]))
+    const tiles = pyramidFor(view)
+    const camera = new PerspectiveCamera(60, WIDTH / HEIGHT, 1, 1e8)
+    const raycaster = new Raycaster()
+    const point = new Vector()
+
+    setCameraView(camera, view)
+    camera.updateMatrixWorld()
+    for (let step = 0; step < 121; step++) {
+      raycaster.setFromCamera(new Vector2((step % 11) / 5 - 1, Math.floor(step / 11) / 5 - 1), camera)
+      expect(ground.intersectRay(raycaster.ray, point)).not.toBeNull()
+      const up = WGS84_ELLIPSOID.getPositionToNormal(point, new Vector()) as Vector
+      const x = Math.atan2(up.y, up.x) / (2 * Math.PI) + 0.5
+      const y = 0.5 - Math.atanh(up.z) / (2 * Math.PI)
+
+      expect(tiles.some(tile => Math.floor(x * 2 ** tile.z) === tile.x && Math.floor(y * 2 ** tile.z) === tile.y)).toBe(true)
+    }
+  })
+
+  it('leaves out the tiles beside and behind the camera, but for the margin asked for', () => {
+    const tiles = pyramidFor(view).length
+
+    // 126 when a tile was in view as soon as the sphere around it was.
+    expect(tiles).toBeLessThan(110)
+    expect(pyramidFor(view, { marginMeters: 1000 }).length).toBeGreaterThan(tiles)
   })
 })
 

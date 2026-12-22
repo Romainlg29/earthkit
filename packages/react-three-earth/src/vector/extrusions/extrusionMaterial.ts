@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, LessEqualDepth, Mesh, Vector3, type Object3D } from 'three'
+import { BufferAttribute, BufferGeometry, LessEqualDepth, Vector3, type Box3, type Mesh, type Object3D } from 'three'
 import {
   attribute,
   bool,
@@ -25,6 +25,7 @@ import { prepareScreenClipMask, screenClipFactor, screenClipPlane } from '../../
 import { flatMapLuminanceNode, flatMorphFactor, globeToFlatMatrix, morphPosition } from '../../tiles/FlatMapPlugin.js'
 import { WEB_MERCATOR_RADIUS_METERS } from '../../view/webMercator.js'
 import type { ExtrusionMesh } from '../worker/types.js'
+import { TileMesh } from './TileMesh.js'
 
 /** What the shared materials read from each building mesh when it is drawn (`mesh.userData`). */
 export interface ExtrusionMeshUserData {
@@ -171,12 +172,10 @@ export const createExtrusionGeometry = ({ attributes }: ExtrusionAttributes, ind
   return geometry
 }
 
-/** A building mesh: drawn without frustum culling (the camera's tiles are already in view) and never hit by raycasts. */
-export const createExtrusionMesh = (geometry: BufferGeometry, material: MeshStandardNodeMaterial | MeshBasicNodeMaterial, name: string): Mesh => {
-  const mesh = new Mesh(geometry, material)
+/** A building mesh, culled by `box` (where its shader puts the buildings, in the mesh's frame), and never hit by raycasts. */
+export const createExtrusionMesh = (geometry: BufferGeometry, material: MeshStandardNodeMaterial | MeshBasicNodeMaterial, box: Box3): Mesh => {
+  const mesh = new TileMesh<MeshStandardNodeMaterial | MeshBasicNodeMaterial>(geometry, material, box)
 
-  mesh.name = name
-  mesh.frustumCulled = false
   mesh.matrixAutoUpdate = false
   // Terrain queries raycast the scene graph: buildings must not answer them.
   mesh.raycast = () => {}
