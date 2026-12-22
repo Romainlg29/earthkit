@@ -82,6 +82,7 @@ export const ShellCanvas = ({
   children,
   terrain,
   exaggeration,
+  terrainEdits,
   createTerrainMaterial,
   terrainKey,
   controls,
@@ -106,7 +107,7 @@ export const ShellCanvas = ({
   >
     <Earth>
       <InitialView view={camera} onEarth={onEarth} />
-      <Terrain key={terrainKey} exaggeration={exaggeration} material={createTerrainMaterial}>
+      <Terrain key={terrainKey} exaggeration={exaggeration} edits={terrainEdits} material={createTerrainMaterial}>
         {terrain ?? (
           <QuantizedMeshSource url={terrainUrl} attribution={terrainAttribution}>
             <QuantizedMeshWaterMask />

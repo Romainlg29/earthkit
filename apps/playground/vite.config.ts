@@ -16,6 +16,7 @@ const terrainStyleLibrary = (path: string) => fileURLToPath(new URL(`../../packa
 const cloudsLibrary = (path: string) => fileURLToPath(new URL(`../../packages/clouds/src/${path}`, import.meta.url))
 const scatterLibrary = (path: string) => fileURLToPath(new URL(`../../packages/scatter/src/${path}`, import.meta.url))
 const waterLibrary = (path: string) => fileURLToPath(new URL(`../../packages/water/src/${path}`, import.meta.url))
+const physicsLibrary = (path: string) => fileURLToPath(new URL(`../../packages/physics/src/${path}`, import.meta.url))
 const boatsLibrary = (path: string) => fileURLToPath(new URL(`../../packages/boats/src/${path}`, import.meta.url))
 const postprocessingLibrary = (path: string) => fileURLToPath(new URL(`../../packages/postprocessing/src/${path}`, import.meta.url))
 const weatherLibrary = (path: string) => fileURLToPath(new URL(`../../packages/weather/src/${path}`, import.meta.url))
@@ -63,6 +64,9 @@ export default defineConfig({
       { find: /^@earthkit\/water$/, replacement: waterLibrary('index.ts') },
       { find: /^@earthkit\/water\/physics$/, replacement: waterLibrary('physics.ts') },
       { find: /^@earthkit\/water\/nodes$/, replacement: waterLibrary('nodes.ts') },
+      { find: /^@earthkit\/physics\/react$/, replacement: physicsLibrary('react/index.tsx') },
+      { find: /^@earthkit\/physics\/rapier$/, replacement: physicsLibrary('rapier.ts') },
+      { find: /^@earthkit\/physics$/, replacement: physicsLibrary('index.ts') },
       { find: /^@earthkit\/boats\/react$/, replacement: boatsLibrary('react/index.tsx') },
       { find: /^@earthkit\/boats$/, replacement: boatsLibrary('index.ts') },
       { find: /^@earthkit\/boats\/hull$/, replacement: boatsLibrary('hull/index.ts') },

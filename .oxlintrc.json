@@ -346,7 +346,8 @@
         "packages/measure/src/**",
         "packages/geocoder/src/**",
         "packages/compare/src/**",
-        "packages/controls/src/**"
+        "packages/controls/src/**",
+        "packages/physics/src/**"
       ],
       "jsPlugins": [{ "name": "jsdoc-js", "specifier": "eslint-plugin-jsdoc" }],
       "rules": {
