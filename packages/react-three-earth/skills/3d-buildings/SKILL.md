@@ -110,6 +110,10 @@ export function FlatBuildings({ url }: { url: string }) {
 }
 ```
 
+### Lit windows at night
+
+`<MapStyleSource windowLights>` lights the windows as the sun sets: see `cities-at-night`.
+
 ### How buildings meet the terrain
 
 Building tiles come from the camera, as labels facing the viewer do: deeper near the camera, past the source's

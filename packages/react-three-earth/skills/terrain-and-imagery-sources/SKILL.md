@@ -273,6 +273,10 @@ stack, above layers that mounted after it.
 Vanilla: `const labels = new Imagery({ sources: [...], opacity: 0.8 })`, `earth.addImagery(labels)`,
 `labels.opacity = 0.5`, `earth.removeImagery(labels)`.
 
+### Show a layer only at night
+
+`<Imagery nightLights={0.6}>` draws its sources as light on the night side (city lights, streets): see `cities-at-night`.
+
 ### Clip a layer to one side of the canvas
 
 ```tsx

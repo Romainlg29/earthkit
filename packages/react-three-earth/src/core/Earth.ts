@@ -37,6 +37,7 @@ import { listenToPointerEvents } from './earth/pointerEvents.js'
 import { RenderedFeatureQuery } from './earth/RenderedFeatureQuery.js'
 import { syncStatusStore, syncViewStore } from './earth/storeSync.js'
 import { connectTerrain, disconnectTerrain } from './earth/terrainLink.js'
+import { NightLights } from './earth/nightLights.js'
 import { TerrainSymbolsFrame } from './earth/terrainSymbols.js'
 import { EarthCamera, type MapView, type MapViewChange } from './EarthCamera.js'
 import { CameraMotionDetector, EarthEventTracker, type EarthEventMap, type EarthFrameState, type ViewSample } from './events.js'
@@ -192,6 +193,8 @@ export class Earth extends Group<EarthEventMap> {
   /** The element `attachPointerEvents` listens to, and how to stop listening. */
   protected pointerTarget: { element: HTMLElement; remove: () => void } | null = null
   protected readonly viewSample: ViewSample = { groundMetersPerPixel: 0, headingDegrees: 0, pitchDegrees: 0 }
+  /** The imagery layers shown as lights at night (`Imagery.nightLights`). */
+  protected readonly nightLights = new NightLights({ shadings: this.terrainShadings, imagery: this.imagery, earth: this })
   /** Places the terrain's labels and buildings for `updateSymbols`, with a frame made once and refilled each frame. */
   protected readonly symbolsFrame = new TerrainSymbolsFrame(this.viewportSize, this.view, () => this.requestFrame())
 
@@ -470,6 +473,8 @@ export class Earth extends Group<EarthEventMap> {
     this.terrain?.update(camera, renderer)
     this.tilesets.update(camera, renderer)
     const atmosphereNeedsFrame = this.updateAtmosphere(camera)
+
+    this.nightLights.update(this.atmosphere?.sunDirectionECEF ?? null)
     const symbolsNeedFrame = this.updateSymbols(camera, delta, now)
     const cameraMoved = this.dispatchFrameEvents(camera, morphing)
 
@@ -530,12 +535,10 @@ export class Earth extends Group<EarthEventMap> {
     // The camera does not move for the rest of this update: `sampleView` reads this view too.
     this.frameEllipsoidView = view
 
-    this.symbolsFrame.camera = camera
-    this.symbolsFrame.view = view
-    this.symbolsFrame.deltaSeconds = deltaSeconds
-    this.symbolsFrame.timeMilliseconds = timeMilliseconds
+    this.symbolsFrame.setCamera(camera, view)
+    this.symbolsFrame.setTime(deltaSeconds, timeMilliseconds)
 
-    return this.symbolsFrame.update(terrain)
+    return this.symbolsFrame.update(terrain, this.atmosphere?.sunDirectionECEF ?? null)
   }
 
   /** Places the anchors made by `createAnchor` for this frame's morph. */

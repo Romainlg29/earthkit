@@ -15,6 +15,7 @@ import { map, precision } from './map.mjs'
 import { measuring } from './measure.mjs'
 import { vectorPatterns } from './patterns.mjs'
 import { RELIEF_FUJI, SEAMS, georeferenced, rasterDemTerrain, reliefMap, styleRoot, terrainExaggeration } from './relief.mjs'
+import { cityAtNight, grassLayer, inlandWater, streetLights } from './groundCover.mjs'
 import { scatterDensity, scatterFeatures, scatterLayer, scatterSurface } from './scatter.mjs'
 import { tilesetLayer } from './tilesets.mjs'
 import { sdfShapes } from './sdf.mjs'
@@ -139,6 +140,12 @@ export const LIST_CORE = [
   ['scatter/density', () => scatterDensity()],
   ['scatter/features', () => scatterFeatures()],
   ['scatter/surface', () => scatterSurface()],
+  ['grass/webgpu', () => grassLayer('webgpu', '')],
+  ['grass/webgl2', () => grassLayer('webgl2', '&webgl&atmosphere=0')],
+  ['rivers/webgpu', () => inlandWater('webgpu', '')],
+  ['rivers/webgl2', () => inlandWater('webgl2', '&webgl&atmosphere=0')],
+  ['night/windows', () => cityAtNight()],
+  ['night/streets', () => streetLights()],
   ['tilesets/webgpu', () => tilesetLayer('webgpu', '')],
   // WebGL2 without the atmosphere: the unlit path.
   ['tilesets/webgl2', () => tilesetLayer('webgl2', '&webgl&atmosphere=0')],

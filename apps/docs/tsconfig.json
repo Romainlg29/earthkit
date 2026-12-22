@@ -65,6 +65,7 @@
       "@earthkit/boats/react": ["../../packages/boats/src/react/index.tsx"],
       "@earthkit/scatter": ["../../packages/scatter/src/index.ts"],
       "@earthkit/scatter/placement": ["../../packages/scatter/src/placement/index.ts"],
+      "@earthkit/scatter/grass": ["../../packages/scatter/src/grass/index.ts"],
       "@earthkit/scatter/react": ["../../packages/scatter/src/react/index.tsx"],
       "@earthkit/weather": ["../../packages/weather/src/index.ts"],
       "@earthkit/weather/react": ["../../packages/weather/src/react/index.ts"],

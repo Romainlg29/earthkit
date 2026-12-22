@@ -42,6 +42,7 @@
       "@earthkit/clouds/react": ["../../packages/clouds/src/react/index.tsx"],
       "@earthkit/scatter": ["../../packages/scatter/src/index.ts"],
       "@earthkit/scatter/placement": ["../../packages/scatter/src/placement/index.ts"],
+      "@earthkit/scatter/grass": ["../../packages/scatter/src/grass/index.ts"],
       "@earthkit/scatter/react": ["../../packages/scatter/src/react/index.tsx"],
       "@earthkit/water": ["../../packages/water/src/index.ts"],
       "@earthkit/water/physics": ["../../packages/water/src/physics.ts"],
