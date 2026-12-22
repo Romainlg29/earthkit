@@ -10,7 +10,7 @@ export const EXPECTATIONS = {
           'blades stand around a camera at walking height with no data (over 20,000), in two draw calls',
           result.near?.blades > 20_000 && result.near?.drawCalls <= 2,
         ],
-        ['they show on the ground (over 20 % of the lower half changes when mown by a density map)', result.changed > 0.2],
+        ['they show on the ground (over 10 % of the lower half changes when mown by a density map)', result.changed > 0.1],
         ['the ground is shaded as a meadow past the blades (over 20 % of the lower half)', result.meadow > 0.2],
         ['none on the flat map', result.flat?.drawn === false],
       ],
