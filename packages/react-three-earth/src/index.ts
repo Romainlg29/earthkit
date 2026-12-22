@@ -1,4 +1,12 @@
-export { Earth, type EarthOptions, type EarthInspection, type EarthState, type EarthViewState, type EarthControlsState } from './core/Earth.js'
+export {
+  Earth,
+  type EarthOptions,
+  type EarthInspection,
+  type TilesetInspection,
+  type EarthState,
+  type EarthViewState,
+  type EarthControlsState,
+} from './core/Earth.js'
 export { createStore, shallowEqual, type Store, type StoreListener } from './core/store.js'
 export { Anchor, type AnchorOptions } from './core/Anchor.js'
 export { AnchorHtml, type AnchorHtmlOptions } from './core/AnchorHtml.js'
@@ -68,6 +76,11 @@ export {
 } from './core/ScreenOverlay.js'
 export { holdContainerPosition, releaseContainerPosition } from './core/containerPosition.js'
 export { PerformanceMonitor, type PerformanceSample } from './core/PerformanceMonitor.js'
+export { Tileset, type TilesetFrame } from './core/Tileset.js'
+export type { TilesetLoadError, TilesetOptions } from './core/tileset/TilesetOptions.js'
+export { EarthTilesets, type TilesetHit } from './core/tileset/EarthTilesets.js'
+export type { TilesetMaterialCallback } from './core/tileset/TilesetMaterialsPlugin.js'
+export { createSplatWorker } from './core/tileset/SplatDecoder.js'
 export { Terrain, type TerrainOptions, type TerrainTilesDrawing } from './core/Terrain.js'
 export { TERRAIN_LAYER } from './core/terrainSupport.js'
 export { Imagery, type ImageryOptions } from './core/Imagery.js'

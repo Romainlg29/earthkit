@@ -12,8 +12,8 @@ instead.
   export goes in the entry that fits what it is for. Plugin packages split the same way (`@earthkit/water/physics` and `/nodes`,
   `@earthkit/draw/geometry`, `@earthkit/boats/hull`, `@earthkit/scatter/placement`, `@earthkit/physics/rapier`); an entry is `src/<subpath>.ts` or
   `src/<subpath>/index.ts`, which is where `validate:skills` looks for it.
-  - `src/core`: vanilla three.js classes (`Earth`, `Terrain`, `Imagery`, `Atmosphere`, `EarthViewControls` and its camera controllers,
-    sources, camera helpers). Exported from `src/index.ts`.
+  - `src/core`: vanilla three.js classes (`Earth`, `Terrain`, `Tileset`, `Imagery`, `Atmosphere`, `EarthViewControls` and its camera controllers,
+    sources, camera helpers). Exported from `src/index.ts`. `src/core/tileset` holds the 3D Tiles layer's parts (placement on both views, node materials, points, splats).
   - `src/react`: R3F v10 components and hooks wrapping the core classes. Exported from `src/react/index.tsx`.
   - `src/atmosphere`: Bruneton 2017 precomputed scattering in TSL, solar ephemeris.
   - `src/tiles`: 3DTilesRenderer plugins; `src/tiles/imagery` is the GPU imagery compositor.
@@ -91,7 +91,7 @@ instead.
   [`.claude/skills/optimize-javascript/SKILL.md`](.claude/skills/optimize-javascript/SKILL.md) for JavaScript/TypeScript and
   [`.claude/skills/optimize-webgpu/SKILL.md`](.claude/skills/optimize-webgpu/SKILL.md) for WebGPU and render code.
 - three is pinned to r187, 3d-tiles-renderer to 0.5.4 and @mapbox/tiny-sdf to 2.3.0: some code overrides their private APIs
-  (`composeRegionsOnGpu.ts`, `ImageOverlayPlugin.ts`, `MapStyleOverlay.setRegionVisible`, `regionVisibility.ts`; `Earth.hasListeners` reads three's `EventDispatcher._listeners`; `releaseFrameBufferTargets` clears `Renderer._frameBufferTargets` and `_quadCache`; `enableBackgroundCompilation` wraps three's `Pipelines.getForRender`, `_releasePipeline`, `_releaseProgram` and `dispose` and the backend's `destroyPipeline` and `@earthkit/clouds` marks the material of an `RTTNode`'s `_quadMesh`; `GlyphProvider.drawLocal` sets TinySDF's untyped `ctx.font` for clusters; `@earthkit/water`'s `computeGroupMilliseconds` reads three's compute timestamp pool and its `c:<call>:<ids>:f<frame>` keys; terrain edits wrap `QuantizedMeshPlugin.parseToMesh` for `quantized_tile_split` (`keepTileSplitsOnSourceHeights`), call `TileBoundingVolume.setRegionData` through `tile.engineData.boundingVolume` and read `tile.internal.loadingState` (`TerrainEditTiles`)). Re-check those when bumping.
+  (`composeRegionsOnGpu.ts`, `ImageOverlayPlugin.ts`, `MapStyleOverlay.setRegionVisible`, `regionVisibility.ts`; `Earth.hasListeners` reads three's `EventDispatcher._listeners`; `releaseFrameBufferTargets` clears `Renderer._frameBufferTargets` and `_quadCache`; `enableBackgroundCompilation` wraps three's `Pipelines.getForRender`, `_releasePipeline`, `_releaseProgram` and `dispose` and the backend's `destroyPipeline` and `@earthkit/clouds` marks the material of an `RTTNode`'s `_quadMesh`; `src/core/tileset/splatMesh.ts` frees `GaussianSplat`'s `_buffers`, `_sort` and `_sphericalHarmonicsComputeNode`; `Tileset` switches 3DTilesRenderer's untyped `accelerateRaycast`; `GlyphProvider.drawLocal` sets TinySDF's untyped `ctx.font` for clusters; `@earthkit/water`'s `computeGroupMilliseconds` reads three's compute timestamp pool and its `c:<call>:<ids>:f<frame>` keys; terrain edits wrap `QuantizedMeshPlugin.parseToMesh` for `quantized_tile_split` (`keepTileSplitsOnSourceHeights`), call `TileBoundingVolume.setRegionData` through `tile.engineData.boundingVolume` and read `tile.internal.loadingState` (`TerrainEditTiles`)). Re-check those when bumping.
 
 ## Lint
 

@@ -27,6 +27,7 @@ const SECTIONS: Section[] = [
       'satellite-and-relief-styles',
       'map-styles',
       '3d-buildings',
+      '3d-tiles',
       'map-labels',
       'heatmap-layers',
       'anchors',

@@ -8,6 +8,7 @@ import { AfterburnerExample } from './examples/AfterburnerExample'
 import { AtmosphereTest } from './AtmosphereTest'
 import { CameraExample } from './examples/CameraExample'
 import { CityExample } from './examples/CityExample'
+import { TilesetExample } from './examples/TilesetExample'
 import { CompareExample } from './examples/CompareExample'
 import { ControllersExample } from './examples/ControllersExample'
 import { CloudsExample } from './examples/CloudsExample'
@@ -57,6 +58,7 @@ const examples = {
   earth: EarthExample,
   camera: CameraExample,
   city: CityExample,
+  tileset: TilesetExample,
   labels: WorldLabelsExample,
   geojson: PeaksExample,
   heatmap: HeatmapExample,

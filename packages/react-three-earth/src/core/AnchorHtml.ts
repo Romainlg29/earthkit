@@ -312,7 +312,7 @@ export class AnchorHtml implements ScreenOverlayItem {
 
   /** Reads the terrain under a terrain-height element when its check is due, and projects it again if the height changed. */
   protected refreshTerrainHeight(frame: ScreenOverlayFrame, earth: Earth, point: Vector3 | null): Vector3 | null {
-    if (this.heightOption !== 'terrain' || earth.terrain === null) return point
+    if (this.heightOption !== 'terrain' || (earth.terrain === null && (earth.tilesets?.size ?? 0) === 0)) return point
 
     if (!startTerrainCheck(frame, this.terrainHeightCheck, this.terrainCheckIntervalMilliseconds)) return point
 

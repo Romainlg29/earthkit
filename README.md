@@ -46,6 +46,8 @@ JSON.
 - **Vector map styles**: MapLibre styles (vector tiles, XYZ, TileJSON, PMTiles, GeoJSON with clusters) draped on the
   terrain, with labels that collide and fade, 3D buildings from `fill-extrusion` layers, heatmaps, hillshade and colour
   relief, and `queryRenderedFeatures` with layer events.
+- **3D Tiles**: photogrammetry, buildings, point clouds and Gaussian splats from any tileset or Cesium ion, lit and hazed
+  with the terrain, on the globe and the flat map; the camera, picking, drawing, measuring and anchors meet them as ground.
 - **Globe and flat map**: a flat 2D Web Mercator map like MapLibre's, a transition between globe and map, and MapLibre's
   camera API (`jumpTo`, `easeTo`, `flyTo`, `fitBounds`) with headless map controls.
 - **Cameras**: the globe and flat map controllers are our own, and any `CameraController` plugs into `<EarthControls>`.
@@ -253,6 +255,7 @@ export function FastFirstLoad() {
 | `<RasterDemSource url encoding flattenBelowSeaLevel seafloorMaximumZoom attribution>` | `new RasterDemSource({ url, encoding, … })` | terrain from raster-dem tiles (Terrarium, Terrain-RGB) |
 | `<Imagery opacity>` | `new Imagery({ sources, opacity })` | a raster layer; layers stack |
 | `<RasterTileSource url levels tileDimensionPixels projection attribution>` | `new RasterTileSource({ … })` | XYZ raster tiles |
+| `<Tileset url position errorTargetPixels ground …>` | `new Tileset({ url, … })`, `earth.addTileset(tileset)`, `earth.pickTileset(screen)` | a 3D Tiles layer |
 | `<Atmosphere exposure initialParameters initialPrecomputedTextures>` with `<AtmosphereStars>`, `<AtmosphereHeightFog>`, `<AtmosphereObjectShadows>`, `<AtmosphereLightShafts>`, `<AtmosphereAerialPerspectiveVolume>`, `<AtmosphereStandInSky>`; `useAtmosphere(selector)` | `new Atmosphere({ parameters, precomputedTextures, standInSky })`, `install`, `createAerialPerspective`, `exportTextures` | sky, sun, haze; baked textures; features are children |
 | `<EarthControls enableDamping globe flatMap>` with `EarthControlsKeyboard`, `EarthControlsBoxZoom`, `EarthControlsDoubleClickZoom`, `EarthControlsCooperativeGestures` inside; `useEarthControls(selector)` | `new EarthViewControls(earth, { globe, flatMap })`, `GlobeController`, `FlatMapController`, `PointerCameraController` | pan, zoom, turn; bring your own `CameraController` |
 | `<AttributionControl className compact customAttribution>`, `useAttributionControl()` | `new AttributionControl({ earth, container, compact })` (`getState`, `subscribe`), `appendAttribution`, `earth.getAttributions()` | credit line, unstyled, compact on small screens |
@@ -302,6 +305,7 @@ npx @tanstack/intent@latest load @earthkit/globe#getting-started
 | `map-styles` | MapLibre vector styles: sources, fonts, sprite patterns, `addImage`, GeoJSON and clusters, `invalidate` after data changes |
 | `map-labels` | labels facing the viewer or on the ground, collision, priorities, fades, reading labels in tests |
 | `3d-buildings` | 3D buildings from `fill-extrusion` layers: heights, colours, standing on terrain, the flat map |
+| `3d-tiles` | 3D Tiles tilesets: photogrammetry, buildings, point clouds, Gaussian splats, Cesium ion, picking features, placement |
 | `heatmap-layers` | point density as a MapLibre heatmap: weight, radius, intensity, colour ramp, heat to points by zoom |
 | `satellite-and-relief-styles` | satellite imagery, hillshade and colour relief in a MapLibre style (`raster`, `raster-dem`) |
 | `query-features-and-layer-events` | `queryRenderedFeatures`, `querySourceFeatures`, layer click / enter / leave events, cursor, hover feature-state |

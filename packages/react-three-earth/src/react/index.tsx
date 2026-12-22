@@ -2,6 +2,7 @@ export { Earth, type EarthProps } from './Earth.js'
 export { EarthProvider, type EarthProviderProps } from './EarthProvider.js'
 export { Terrain, type TerrainProps } from './Terrain.js'
 export { Imagery, type ImageryProps } from './Imagery.js'
+export { Tileset, type TilesetProps } from './Tileset.js'
 export { Atmosphere, type AtmosphereProps } from './Atmosphere.js'
 export {
   AtmosphereAerialPerspectiveVolume,
