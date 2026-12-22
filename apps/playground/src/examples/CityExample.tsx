@@ -3,10 +3,10 @@ import type { StyleSpecification } from '@earthkit/globe/vector'
 import { Imagery, MapStyleSource } from '@earthkit/globe/react'
 import { useMemo, useState } from 'react'
 
-import { SelectControl } from './controls'
 import { vectorSchema } from './data'
 import { ExampleShell } from './ExampleShell'
-import { FIXTURE_PEAK, flyToPlace, placesFor, type Place } from './places'
+import { FIXTURE_PEAK, placesFor } from './places'
+import { PlaceSelect } from './PlaceSelect'
 
 const CITIES = placesFor(
   [
@@ -62,7 +62,6 @@ const cityStyle = (): StyleSpecification => {
 /** `?example=city`: 3D buildings in four skylines, flown between with `earth.camera.flyTo`. */
 export const CityExample = () => {
   const [earth, setEarth] = useState<EarthImpl | null>(null)
-  const [city, setCity] = useState<Place>(CITIES[0]!)
   const style = useMemo(cityStyle, [])
 
   return (
@@ -71,21 +70,7 @@ export const CityExample = () => {
       description="Buildings from OpenStreetMap stand on the terrain, lit by the sun, tinted by height. Drag to orbit, pinch or scroll to zoom."
       camera={CITIES[0]!.view}
       onEarth={setEarth}
-      panel={
-        CITIES.length > 1 ? (
-          <SelectControl
-            label="City"
-            value={city.name}
-            options={CITIES.map(place => ({ value: place.name, label: place.name }))}
-            onValueChange={name => {
-              const place = CITIES.find(candidate => candidate.name === name)!
-
-              setCity(place)
-              flyToPlace(earth, place)
-            }}
-          />
-        ) : null
-      }
+      panel={CITIES.length > 1 ? <PlaceSelect label="City" places={CITIES} earth={earth} /> : null}
     >
       <Imagery>
         <MapStyleSource style={style} />

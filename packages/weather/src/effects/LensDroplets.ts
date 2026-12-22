@@ -133,7 +133,7 @@ export class LensDroplets extends ScreenEffect {
   protected runDrops(camera: Camera, deltaSeconds: number): void {
     getEastNorthUpAxes(scratchPosition, scratchEast, scratchNorth, scratchDown)
     scratchDown.negate().transformDirection(camera.matrixWorldInverse)
-    const alongLens = Math.hypot(scratchDown.x, scratchDown.y)
+    const alongLens = Math.sqrt(scratchDown.x * scratchDown.x + scratchDown.y * scratchDown.y)
 
     // Looking straight up or down the direction is noise: it stays as it was.
     if (alongLens > 0.05) this.down.value.set(scratchDown.x / alongLens, -scratchDown.y / alongLens)

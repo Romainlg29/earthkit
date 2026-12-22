@@ -207,7 +207,7 @@ class ResultWriter {
     const meshX = inverse[0]! * groundX + inverse[1]! * groundY + inverse[2]! * groundZ
     const meshY = inverse[3]! * groundX + inverse[4]! * groundY + inverse[5]! * groundZ
     const meshZ = inverse[6]! * groundX + inverse[7]! * groundY + inverse[8]! * groundZ
-    const meshLength = Math.hypot(meshX, meshY, meshZ) || 1
+    const meshLength = Math.sqrt(meshX * meshX + meshY * meshY + meshZ * meshZ) || 1
 
     this.grounds[at * 4] = meshX / meshLength
     this.grounds[at * 4 + 1] = meshY / meshLength

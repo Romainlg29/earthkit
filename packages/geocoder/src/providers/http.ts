@@ -44,7 +44,8 @@ export const buildUrl = (base: string, path: string, parameters: QueryParameters
 }
 
 /**
- * GETs JSON, throwing a `GeocoderError` that names the provider and the status. Lets an `AbortError` through as is.
+ * GETs JSON, throwing a `GeocoderError` that names the provider, the status and the address, without its query (which may
+ * hold a key). Lets an `AbortError` through as is.
  *
  * @example
  * ```ts
@@ -60,10 +61,12 @@ export const fetchJson = async (
   if (typeof fetch !== 'function') throw new GeocoderError(`${provider}: no fetch here; pass one in the provider's \`fetch\` option.`, provider)
 
   const response = await fetch(url, { headers: { Accept: 'application/json', ...headers }, signal })
+  // Without its query: the services' keys are in there, and errors end up in logs and on screens.
+  const address = url.split('?')[0]
 
   if (!response.ok) {
     throw new GeocoderError(
-      `${provider}: the service answered ${response.status} ${response.statusText} for ${url}; check the provider's \`url\` and key.`,
+      `${provider}: the service answered ${response.status} ${response.statusText} for ${address}; check the provider's \`url\` and key.`,
       provider,
       response.status,
     )
@@ -72,7 +75,7 @@ export const fetchJson = async (
   try {
     return await response.json()
   } catch {
-    throw new GeocoderError(`${provider}: the answer from ${url} is not JSON; check that \`url\` points at the service's API.`, provider, response.status)
+    throw new GeocoderError(`${provider}: the answer from ${address} is not JSON; check that \`url\` points at the service's API.`, provider, response.status)
   }
 }
 

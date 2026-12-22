@@ -187,7 +187,7 @@ export class ShapeBatch {
     const by = to.y
     const dx = bx - ax
     const dy = by - ay
-    const length = Math.hypot(dx, dy)
+    const length = Math.sqrt(dx * dx + dy * dy)
 
     if (length === 0 || width <= 0 || this.alpha <= 0) return
 

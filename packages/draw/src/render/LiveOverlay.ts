@@ -436,7 +436,7 @@ export class LiveOverlay {
 
     const dx = tip.x - back.x
     const dy = tip.y - back.y
-    const length = Math.hypot(dx, dy)
+    const length = Math.sqrt(dx * dx + dy * dy)
 
     if (length < 1) return
 

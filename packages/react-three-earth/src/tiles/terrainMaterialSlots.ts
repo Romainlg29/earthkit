@@ -147,9 +147,56 @@ const ensureState = (material: TerrainMaterial): TerrainMaterialState => {
   return setState(material, { bases, overlay: null, overlayKey: 'none', shadings: null, key: '' })
 }
 
+/** Program cache keys by the material's colour node, then by the nodes it holds. */
+const programCacheKeys = new WeakMap<Node, Map<string, string>>()
+
+/** The nodes a material holds directly, with their versions: the same for every tile of a terrain. */
+const heldNodesKey = (material: NodeMaterial): string => {
+  const properties = material as unknown as Record<string, Partial<Node> | null | undefined>
+  let key = material.type
+
+  for (const property of Object.keys(material)) {
+    const node = properties[property]
+
+    if (node?.isNode === true && !property.startsWith('_')) key += `,${property}${node.id}.${node.version}`
+  }
+
+  return key
+}
+
+/**
+ * The material's own program cache key, read once per set of nodes instead of once per tile: three walks every node of the
+ * shader for it (a millisecond or more under a sea), and a terrain's tiles share theirs. Asked again with the same nodes
+ * (`needsUpdate` after a change inside one), it walks them again.
+ */
+const createSharedProgramCacheKey = (material: NodeMaterial): (() => string) => {
+  const readKey = material.customProgramCacheKey.bind(material)
+  let lastNodes = ''
+
+  return () => {
+    const { colorNode } = material
+
+    if (colorNode === null) return readKey()
+
+    const nodes = heldNodesKey(material)
+    const keys = programCacheKeys.get(colorNode) ?? new Map<string, string>()
+    const known = nodes === lastNodes ? undefined : keys.get(nodes)
+
+    lastNodes = nodes
+    if (known !== undefined) return known
+
+    const key = readKey()
+
+    keys.set(nodes, key)
+    programCacheKeys.set(colorNode, keys)
+
+    return key
+  }
+}
+
 const setState = (material: TerrainMaterial, state: TerrainMaterialState): TerrainMaterialState => {
   material[STATE] = state
-  const baseProgramCacheKey = material.customProgramCacheKey.bind(material)
+  const baseProgramCacheKey = createSharedProgramCacheKey(material)
 
   material.customProgramCacheKey = () => `${baseProgramCacheKey()}:terrain:${state.key}`
 

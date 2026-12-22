@@ -5,6 +5,7 @@ import { BackgroundCompilationGroup, waitingForFirstDraw } from '../../core/back
 import { screenClipPlane, setScreenClipMask } from '../../core/screenClip.js'
 import type { SymbolEffectDefinition, SymbolEffectRegistry } from '../../plugins/symbolEffects.js'
 import { computeViewTilePyramid } from '../CameraTilePyramid.js'
+import { holdTile, refreshTiles, releaseLeases, tilesOverlap, type LeasedTilesOwner } from '../leasedTiles.js'
 import type { MapStyleSummary, ScreenLabelHit, SymbolMesh, TileRequest } from '../worker/types.js'
 import { LabelProjector } from './LabelProjector.js'
 import { getScreenLabels, hitScreenLabels, type ScreenLabelInspection } from './screenLabels.js'
@@ -13,7 +14,7 @@ import { createSymbolMaterial, createSymbolTileMesh, SymbolStateTexture, type Sy
 import { SymbolPlacement } from './SymbolPlacement.js'
 import { writeSymbolState } from './symbolStateWriter.js'
 import type { ScreenSymbolsHost, ScreenSymbolsInspection, SymbolFrame } from './screenSymbolTypes.js'
-import { createSymbolTile, fillTileSymbols, overlaps, symbolTileRequests, type LabelCandidate, type SymbolTile } from './symbolTiles.js'
+import { createSymbolTile, fillTileSymbols, symbolTileRequests, type LabelCandidate, type SymbolTile } from './symbolTiles.js'
 import { TerrainOcclusion } from './TerrainOcclusion.js'
 
 export type { ScreenLabelInspection } from './screenLabels.js'
@@ -49,6 +50,15 @@ export class ScreenSymbols {
   protected readonly compilationGroup = new BackgroundCompilationGroup()
   protected readonly host: ScreenSymbolsHost
   protected readonly tiles = new Map<string, SymbolTile>()
+  /** What `leasedTiles.ts` holds and refreshes the tiles with. */
+  protected readonly leased: LeasedTilesOwner<SymbolTile> = {
+    tiles: this.tiles,
+    acquire: request => this.host.acquireSymbolTile(request),
+    place: (tile, bucket) => this.setTileSymbols(tile, bucket?.symbols ?? null),
+    content: 'labels',
+    advice: "the tile decodes and the style's glyphs URL answers",
+  }
+
   protected readonly placement: SymbolPlacement
   protected readonly state = new SymbolStateTexture()
   /** Per line label glyph: screen position and angle. */
@@ -347,29 +357,7 @@ export class ScreenSymbols {
    * its labels until the new ones arrive.
    */
   refresh(matches: (request: TileRequest) => boolean): void {
-    for (const tile of this.tiles.values()) {
-      if (!matches(tile.request)) continue
-
-      tile.refresh?.release()
-      const refresh = this.host.acquireSymbolTile(tile.request)
-
-      tile.refresh = refresh
-      refresh.promise.then(
-        ({ bucket }) => {
-          if (tile.refresh !== refresh || this.tiles.get(tile.key) !== tile) return
-
-          tile.lease.release()
-          tile.lease = refresh
-          tile.refresh = null
-          this.setTileSymbols(tile, bucket.symbols ?? null)
-        },
-        () => {
-          if (tile.refresh === refresh) tile.refresh = null
-
-          refresh.release()
-        },
-      )
-    }
+    refreshTiles(this.leased, matches)
   }
 
   /**
@@ -447,27 +435,7 @@ export class ScreenSymbols {
   }
 
   protected addTile(key: string, request: TileRequest): void {
-    const lease = this.host.acquireSymbolTile(request)
-    const tile = createSymbolTile(key, request, lease)
-
-    this.tiles.set(key, tile)
-    lease.promise.then(
-      ({ bucket }) => {
-        // Replaced meanwhile: by another tile, or by a refresh that finished first.
-        if (this.tiles.get(key) !== tile || tile.lease !== lease) return
-
-        this.setTileSymbols(tile, bucket.symbols ?? null)
-      },
-      error => {
-        if (this.tiles.get(key) !== tile || tile.lease !== lease || (error as Error | undefined)?.name === 'AbortError') return
-
-        // A failed tile shows nothing; it is asked for again once the camera leaves and comes back.
-        console.warn(
-          `MapStyleSource: labels of tile ${request.z}/${request.x}/${request.y} could not be processed (${(error as Error).message}). Check that the tile decodes and the style's glyphs URL answers; the tile is retried when it comes back into view.`,
-        )
-        this.setTileSymbols(tile, null)
-      },
-    )
+    holdTile(this.leased, createSymbolTile(key, request, this.host.acquireSymbolTile(request)))
   }
 
   /** Puts a tile's (new) labels in place: geographic anchors, GPU mesh, state slots. */
@@ -551,9 +519,7 @@ export class ScreenSymbols {
   }
 
   protected releaseTile(tile: SymbolTile): void {
-    tile.lease.release()
-    tile.refresh?.release()
-    tile.refresh = null
+    releaseLeases(tile)
     this.releaseTileDrawing(tile)
   }
 
@@ -621,7 +587,7 @@ const standsIn = (tile: SymbolTile, waiting: SymbolTile[]): boolean => {
   for (let index = 0; index < waiting.length; index++) {
     const other = waiting[index]!
 
-    if (other.request.sourceId === tile.request.sourceId && overlaps(tile, other)) return true
+    if (other.request.sourceId === tile.request.sourceId && tilesOverlap(tile, other)) return true
   }
 
   return false

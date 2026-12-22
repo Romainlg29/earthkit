@@ -33,8 +33,6 @@ export class OrbitTargetController implements CameraController {
   onStart: (() => void) | null = null
   /** What the camera orbits; null holds the camera where it is. */
   target: OrbitTarget | null
-  /** Distance from the target, in metres. Default: 500. */
-  distanceMeters: number
   /** Closest and farthest the wheel goes, in metres. Defaults: 20 and 20 000 000. */
   minimumDistanceMeters = 20
   maximumDistanceMeters = 20_000_000
@@ -55,6 +53,7 @@ export class OrbitTargetController implements CameraController {
   protected enabledValue = true
   protected camera: Camera | null = null
   protected element: HTMLElement | null = null
+  protected distanceMetersValue: number
   /** The distance the wheel asked for, which `distanceMeters` eases to. */
   protected targetDistanceMeters: number
   /** The point orbited as the camera sees it, easing to the target. */
@@ -71,13 +70,23 @@ export class OrbitTargetController implements CameraController {
     }: { target?: OrbitTarget | null; distanceMeters?: number; headingDegrees?: number; pitchDegrees?: number } = {},
   ) {
     this.target = target
-    this.distanceMeters = distanceMeters
+    this.distanceMetersValue = distanceMeters
     this.targetDistanceMeters = distanceMeters
     this.headingRadians = MathUtils.degToRad(headingDegrees)
     this.pitchRadians = MathUtils.degToRad(pitchDegrees)
     this.look.onStart = () => {
       if (this.enabledValue) this.onStart?.()
     }
+  }
+
+  /** Distance from the target, in metres; setting it moves the camera there on the next update. Default: 500. */
+  get distanceMeters(): number {
+    return this.distanceMetersValue
+  }
+
+  set distanceMeters(value: number) {
+    this.distanceMetersValue = value
+    this.targetDistanceMeters = value
   }
 
   get enabled(): boolean {
@@ -112,7 +121,7 @@ export class OrbitTargetController implements CameraController {
   /** Moves to the target at once, without easing (after setting a new `target` far away, for example). */
   jumpToTarget(): void {
     this.hasFollowed = false
-    this.distanceMeters = this.targetDistanceMeters
+    this.distanceMetersValue = this.targetDistanceMeters
   }
 
   update(deltaSeconds = 1 / 60): void {
@@ -141,7 +150,7 @@ export class OrbitTargetController implements CameraController {
     else this.followed.copy(center)
 
     this.hasFollowed = true
-    this.distanceMeters += (this.targetDistanceMeters - this.distanceMeters) * ease
+    this.distanceMetersValue += (this.targetDistanceMeters - this.distanceMeters) * ease
     localFrameAt(this.followed, east, north, up)
     placement.target = this.followed
     placement.headingRadians = this.headingRadians

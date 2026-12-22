@@ -4,6 +4,7 @@ import { Group, Matrix4, Vector3, type Mesh } from 'three'
 import { enableFlatMorph, type FlatMorphHost } from '../../tiles/FlatMapPlugin.js'
 
 import { tileRowToLatitude, type PyramidTile } from '../CameraTilePyramid.js'
+import { createLeasedTile, type LeasedTile } from '../leasedTiles.js'
 import type { Lease } from '../RefCountedCache.js'
 import { TILE_EXTENT, type ExtrusionMesh, type MapStyleSourceSummary, type MapStyleSummary, type TileBucket, type TileRequest } from '../worker/types.js'
 import {
@@ -22,17 +23,7 @@ const origin = new Vector3()
 const frameMatrix = new Matrix4()
 
 /** One building tile: its meshes and the terrain under it. */
-export interface ExtrusionTile {
-  key: string
-  request: TileRequest
-  /** Normalised Web Mercator range of the data tile, for overlap tests. */
-  left: number
-  top: number
-  right: number
-  bottom: number
-  lease: Lease<{ bucket: TileBucket }>
-  /** A fresher copy being processed after a style, data or feature-state change; replaces this one when it arrives. */
-  refresh: Lease<{ bucket: TileBucket }> | null
+export interface ExtrusionTile extends LeasedTile {
   loaded: boolean
   extrusions: ExtrusionMesh | null
   /** Holds the layers' meshes, placed in the tile centre's east-north-up frame. */
@@ -78,10 +69,6 @@ const EARTH_CIRCUMFERENCE_METERS = 2 * Math.PI * 6_378_137
 
 export const isReady = (tile: ExtrusionTile): boolean => {
   return tile.loaded && (tile.extrusions === null || tile.ready)
-}
-
-export const overlaps = (first: ExtrusionTile, second: ExtrusionTile): boolean => {
-  return first.left < second.right && second.left < first.right && first.top < second.bottom && second.top < first.bottom
 }
 
 export const extrusionTileKey = ({ sourceId, x, y, z, zoom }: TileRequest): string => {
@@ -195,17 +182,8 @@ export const collectDataTiles = (
 
 /** A new building tile, its buildings still to load. */
 export const createExtrusionTile = (key: string, request: TileRequest, lease: Lease<{ bucket: TileBucket }>): ExtrusionTile => {
-  const count = 2 ** request.z
-
   return {
-    key,
-    request,
-    left: request.x / count,
-    top: request.y / count,
-    right: (request.x + 1) / count,
-    bottom: (request.y + 1) / count,
-    lease,
-    refresh: null,
+    ...createLeasedTile(key, request, lease),
     loaded: false,
     extrusions: null,
     group: null,

@@ -1,5 +1,6 @@
-import { WGS84_ELLIPSOID } from '3d-tiles-renderer'
 import { Vector3, type BufferAttribute, type BufferGeometry, type InterleavedBufferAttribute, type Matrix4, type Mesh, type Object3D } from 'three'
+
+import { earthCenteredToGeodetic, type GeodeticRadians } from '../core/geodesy.js'
 
 /** What the sampler reads from a terrain tile (3DTilesRenderer's tile objects). */
 interface TerrainTile {
@@ -40,8 +41,7 @@ const vertex = new Vector3()
 const vertexA = new Vector3()
 const vertexB = new Vector3()
 const vertexC = new Vector3()
-// 3DTilesRenderer's cartographic target names its fields `lat` and `lon`.
-const cartographic = { ['lat']: 0, lon: 0, height: 0 }
+const geodetic: GeodeticRadians = { longitude: 0, latitude: 0, heightMeters: 0 }
 
 /** The point being read, set by `sampleTerrainHeight`: scratch, so a read allocates nothing. */
 const query = { longitude: 0, latitude: 0, exaggeration: 1 }
@@ -235,12 +235,12 @@ const interpolateHeight = (mesh: Mesh, grid: TriangleGrid, { index0, index1, ind
   vertexB.fromBufferAttribute(positions, index1)
   vertexC.fromBufferAttribute(positions, index2)
   vertex.set(0, 0, 0).addScaledVector(vertexA, weight0).addScaledVector(vertexB, weight1).addScaledVector(vertexC, weight2).applyMatrix4(mesh.matrixWorld)
-  WGS84_ELLIPSOID.getPositionToCartographic(vertex, cartographic)
-  if (query.exaggeration === 1) return cartographic.height
+  earthCenteredToGeodetic(vertex.x, vertex.y, vertex.z, geodetic)
+  if (query.exaggeration === 1) return geodetic.heightMeters
 
   const { heights } = grid
 
-  return cartographic.height + (query.exaggeration - 1) * (heights[index0]! * weight0 + heights[index1]! * weight1 + heights[index2]! * weight2)
+  return geodetic.heightMeters + (query.exaggeration - 1) * (heights[index0]! * weight0 + heights[index1]! * weight1 + heights[index2]! * weight2)
 }
 
 const projectVertices = (positions: BufferAttribute | InterleavedBufferAttribute, matrixWorld: Matrix4, west: number, east: number) => {
@@ -255,20 +255,20 @@ const projectVertices = (positions: BufferAttribute | InterleavedBufferAttribute
 
   for (let i = 0; i < count; i++) {
     vertex.fromBufferAttribute(positions, i).applyMatrix4(matrixWorld)
-    WGS84_ELLIPSOID.getPositionToCartographic(vertex, cartographic)
-    let longitude = cartographic.lon
+    earthCenteredToGeodetic(vertex.x, vertex.y, vertex.z, geodetic)
+    let longitude = geodetic.longitude
 
     // A vertex on the antimeridian may come back on the other side of it.
     if (longitude < west - Math.PI) longitude += 2 * Math.PI
     else if (longitude > east + Math.PI) longitude -= 2 * Math.PI
 
     longitudes[i] = longitude
-    latitudes[i] = cartographic.lat
-    heights[i] = cartographic.height
+    latitudes[i] = geodetic.latitude
+    heights[i] = geodetic.heightMeters
     minimumX = Math.min(minimumX, longitude)
     maximumX = Math.max(maximumX, longitude)
-    minimumY = Math.min(minimumY, cartographic.lat)
-    maximumY = Math.max(maximumY, cartographic.lat)
+    minimumY = Math.min(minimumY, geodetic.latitude)
+    maximumY = Math.max(maximumY, geodetic.latitude)
   }
 
   return { longitudes, latitudes, heights, minimumX, minimumY, maximumX, maximumY }

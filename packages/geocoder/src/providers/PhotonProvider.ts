@@ -1,7 +1,8 @@
 import type { GeographicTuple } from '@earthkit/globe'
 
-import type { GeocoderService, GeocoderResult, GeocoderReverseOptions, GeocoderSearchOptions } from '../types.js'
-import { asString, boundsParameter, buildUrl, featuresOf, fetchJson, joinDescription, pointOf, toBounds, type HttpProviderOptions } from './http.js'
+import type { GeocoderResult, GeocoderReverseOptions, GeocoderSearchOptions } from '../types.js'
+import { asString, boundsParameter, buildUrl, joinDescription, pointOf, toBounds, type HttpProviderOptions } from './http.js'
+import { HttpProvider } from './HttpProvider.js'
 
 /**
  * The options of a `PhotonProvider`.
@@ -28,19 +29,13 @@ export interface PhotonProviderOptions extends HttpProviderOptions {
  * const geocoder = new Geocoder({ provider: new PhotonProvider({ url: 'https://photon.komoot.io' }) })
  * ```
  */
-export class PhotonProvider implements GeocoderService {
-  readonly name: string
-  readonly autocomplete: boolean
-  protected readonly options: PhotonProviderOptions
-
+export class PhotonProvider extends HttpProvider<PhotonProviderOptions> {
   constructor(options: PhotonProviderOptions) {
-    this.options = options
-    this.name = options.name ?? 'photon'
-    this.autocomplete = options.autocomplete ?? true
+    super(options, 'photon', options.autocomplete ?? true)
   }
 
-  async search(query: string, { signal, limit, language, proximity, bounds }: GeocoderSearchOptions): Promise<GeocoderResult[]> {
-    const json = await this.fetch(
+  search(query: string, { signal, limit, language, proximity, bounds }: GeocoderSearchOptions): Promise<GeocoderResult[]> {
+    return this.fetchFeatures(
       // The service's query parameters are `q` and `lat`: computed keys, as the names are too short for the lint rule.
       buildUrl(this.options.url, 'api', {
         ['q']: query,
@@ -53,12 +48,10 @@ export class PhotonProvider implements GeocoderService {
       }),
       signal,
     )
-
-    return featuresOf(this.name, json).flatMap(feature => this.toResult(feature))
   }
 
-  async reverse([longitudeDegrees, latitudeDegrees]: GeographicTuple, { signal, limit, language }: GeocoderReverseOptions): Promise<GeocoderResult[]> {
-    const json = await this.fetch(
+  reverse([longitudeDegrees, latitudeDegrees]: GeographicTuple, { signal, limit, language }: GeocoderReverseOptions): Promise<GeocoderResult[]> {
+    return this.fetchFeatures(
       buildUrl(this.options.url, 'reverse', {
         lon: longitudeDegrees,
         // The service's parameter is `lat`: a computed key, as the name is too short for the lint rule.
@@ -69,12 +62,6 @@ export class PhotonProvider implements GeocoderService {
       }),
       signal,
     )
-
-    return featuresOf(this.name, json).flatMap(feature => this.toResult(feature))
-  }
-
-  protected fetch(url: string, signal: AbortSignal | undefined): Promise<unknown> {
-    return fetchJson(this.name, url, { fetch: this.options.fetch, headers: this.options.headers, signal })
   }
 
   protected toResult(feature: Record<string, unknown>): GeocoderResult[] {

@@ -42,8 +42,6 @@ import type { WaveInteraction } from './WaveInteraction.js'
 import type { WaveSurface } from './WaveSurface.js'
 import type { WaveSurfaceNodes } from './waveSurfaceDefinitions.js'
 
-export { WAVE_BREAKING_DEPTH_RATIO } from './depth.js'
-
 /**
  * The sea's surface near the camera as geometry, moved by the waves: rings of cells around a point ahead of the camera,
  * each twice the size of the one inside it (geometry clipmaps), snapping to their own cells so the vertices never swim.

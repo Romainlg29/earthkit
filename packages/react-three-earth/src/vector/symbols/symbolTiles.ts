@@ -2,6 +2,7 @@ import { WGS84_ELLIPSOID } from '3d-tiles-renderer'
 import { Vector3, type Mesh } from 'three'
 
 import { tileRowToLatitude } from '../CameraTilePyramid.js'
+import { createLeasedTile, type LeasedTile } from '../leasedTiles.js'
 import type { Lease } from '../RefCountedCache.js'
 import { SYMBOL_ALLOW_OVERLAP, SYMBOL_ICON, SYMBOL_ICON_ONLY, SYMBOL_IGNORE_PLACEMENT, SYMBOL_LINE } from '../worker/symbols.js'
 import { TILE_EXTENT, type MapStyleSummary, type SymbolMesh, type TileBucket, type TileRequest } from '../worker/types.js'
@@ -12,17 +13,7 @@ import type { PlacementCandidate, SymbolFade } from './SymbolPlacement.js'
  *
  * @internal
  */
-export interface SymbolTile {
-  key: string
-  request: TileRequest
-  /** Normalised Web Mercator range of the data tile (x east, y south, 0 to 1), for overlap tests. */
-  left: number
-  top: number
-  right: number
-  bottom: number
-  lease: Lease<{ bucket: TileBucket }>
-  /** A fresher copy being processed after a style or data change; replaces this one when it arrives. */
-  refresh: Lease<{ bucket: TileBucket }> | null
+export interface SymbolTile extends LeasedTile {
   loaded: boolean
   symbols: SymbolMesh | null
   mesh: Mesh | null
@@ -98,17 +89,8 @@ const surfacePoint = new Vector3()
  * @internal
  */
 export const createSymbolTile = (key: string, request: TileRequest, lease: Lease<{ bucket: TileBucket }>): SymbolTile => {
-  const count = 2 ** request.z
-
   return {
-    key,
-    request,
-    left: request.x / count,
-    top: request.y / count,
-    right: (request.x + 1) / count,
-    bottom: (request.y + 1) / count,
-    lease,
-    refresh: null,
+    ...createLeasedTile(key, request, lease),
     loaded: false,
     symbols: null,
     mesh: null,
@@ -159,15 +141,6 @@ const sameShifts = (first: Float32Array | null, second: Float32Array | null): bo
   for (let index = 0; index < first.length; index++) if (first[index] !== second[index]) return false
 
   return true
-}
-
-/**
- * Whether two tiles' ranges overlap (a parent and its children do).
- *
- * @internal
- */
-export const overlaps = (first: SymbolTile, second: SymbolTile): boolean => {
-  return first.left < second.right && second.left < first.right && first.top < second.bottom && second.top < first.bottom
 }
 
 /**

@@ -1,6 +1,5 @@
 import type { Node } from 'three/webgpu'
-import { readRevision } from '../atmosphere/DrawnValues.js'
-import { addListener, notifyListeners } from './listeners.js'
+import { DrawnDefinitionRegistry } from './DefinitionRegistry.js'
 
 /**
  * Where a sun shadow is read: per fragment of every material the atmosphere's sunlight shades, and, with the atmosphere's
@@ -64,12 +63,6 @@ const validateSunShadow = (definition: SunShadowDefinition): void => {
 }
 
 /**
- * Listener of a registry: called after a shadow was registered or removed.
- * @internal
- */
-export type SunShadowListener = () => void
-
-/**
  * The sun shadows installed on one `Earth` (`earth.sunShadows`). Plugins register through `context.registerSunShadow`;
  * the earth's atmosphere light applies them.
  *
@@ -88,45 +81,9 @@ export type SunShadowListener = () => void
  * remove()
  * ```
  */
-export class SunShadowRegistry {
-  protected readonly definitions = new Map<string, SunShadowDefinition>()
-  protected readonly listeners = new Set<SunShadowListener>()
-  protected versionValue = 0
-
-  /** Counts the changes: a shadow registered or removed. */
-  get version(): number {
-    return this.versionValue
-  }
-
-  /** Adds a shadow. Returns a function that removes it. Throws when the name is taken, stating the fix. */
-  register(definition: SunShadowDefinition): () => void {
-    validateSunShadow(definition)
-    if (this.definitions.has(definition.name)) {
-      throw new Error(`registerSunShadow: the sun shadow "${definition.name}" is already registered by another plugin; remove that plugin first.`)
-    }
-
-    this.definitions.set(definition.name, definition)
-    this.notify()
-
-    return () => {
-      if (this.definitions.get(definition.name) !== definition) return
-
-      this.definitions.delete(definition.name)
-      this.notify()
-    }
-  }
-
-  has(name: string): boolean {
-    return this.definitions.has(name)
-  }
-
-  get size(): number {
-    return this.definitions.size
-  }
-
-  /** The shadows in the order they were registered. */
-  ordered(): SunShadowDefinition[] {
-    return [...this.definitions.values()]
+export class SunShadowRegistry extends DrawnDefinitionRegistry<SunShadowDefinition> {
+  constructor() {
+    super({ registry: 'SunShadowRegistry', method: 'registerSunShadow', definition: 'sun shadow' }, validateSunShadow)
   }
 
   /** The product of every shadow's transmittance at `inputs`, or null when none is registered (the light skips it). */
@@ -165,29 +122,5 @@ export class SunShadowRegistry {
     }
 
     return highest === -Infinity ? null : highest / 1000
-  }
-
-  /**
-   * One number that changes when any shadow's `revision` does; NaN when one has none (it is then redrawn every frame).
-   *
-   * @hot
-   */
-  revision(): number {
-    let combined = 0
-
-    // Weighted by the order: two that change by opposite amounts do not cancel out.
-    for (const { revision } of this.definitions.values()) combined = combined * 31 + readRevision(revision)
-
-    return combined
-  }
-
-  /** Calls `listener` after each change. Returns a function that removes it. */
-  subscribe(listener: SunShadowListener): () => void {
-    return addListener(this.listeners, listener)
-  }
-
-  protected notify(): void {
-    this.versionValue++
-    notifyListeners(this.listeners, 'SunShadowRegistry')
   }
 }

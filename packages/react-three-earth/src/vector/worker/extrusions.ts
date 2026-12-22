@@ -227,7 +227,7 @@ export class ExtrusionBuilder {
 
     const dx = end.x - start.x
     const dy = end.y - start.y
-    const length = Math.hypot(dx, dy)
+    const length = Math.sqrt(dx * dx + dy * dy)
 
     if (length === 0) return
 

@@ -306,13 +306,13 @@ const behindCameraPixels = (input: CameraTilePyramidInput): number => {
  * @hot
  */
 const longestSampleEdge = (): number => {
-  let longest = 0
+  let longestSquared = 0
 
   for (let edge = 0; edge < SAMPLE_EDGES.length / 2; edge++) {
-    longest = Math.max(longest, samples[SAMPLE_EDGES[edge * 2]!]!.distanceTo(samples[SAMPLE_EDGES[edge * 2 + 1]!]!))
+    longestSquared = Math.max(longestSquared, samples[SAMPLE_EDGES[edge * 2]!]!.distanceToSquared(samples[SAMPLE_EDGES[edge * 2 + 1]!]!))
   }
 
-  return longest
+  return Math.sqrt(longestSquared)
 }
 
 /**
@@ -321,16 +321,16 @@ const longestSampleEdge = (): number => {
  * @hot
  */
 const longestScreenEdge = (): number => {
-  let longest = 0
+  let longestSquared = 0
 
   for (let edge = 0; edge < SAMPLE_EDGES.length / 2; edge++) {
     const from = screen[SAMPLE_EDGES[edge * 2]!]!
     const to = screen[SAMPLE_EDGES[edge * 2 + 1]!]!
 
-    longest = Math.max(longest, Math.hypot(from.x - to.x, from.y - to.y))
+    longestSquared = Math.max(longestSquared, (from.x - to.x) ** 2 + (from.y - to.y) ** 2)
   }
 
-  return longest
+  return Math.sqrt(longestSquared)
 }
 
 /** What `computeViewTilePyramid` chooses tiles from. */

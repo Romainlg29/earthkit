@@ -1,3 +1,4 @@
+import { segmentLength } from './lineGeometry.js'
 import type { LineGradient, Point } from './ShapeBuilder.js'
 import type { Rgba } from './styleLayers.js'
 import type { VectorTileFeatureLike } from './tileProviders.js'
@@ -46,7 +47,7 @@ export const planePatternMapping = (rectangle: PatternRectangle, placement: Tile
 const lineLength = (line: readonly Point[]): number => {
   let length = 0
 
-  for (let index = 1; index < line.length; index++) length += Math.hypot(line[index]!.x - line[index - 1]!.x, line[index]!.y - line[index - 1]!.y)
+  for (let index = 1; index < line.length; index++) length += segmentLength(line[index - 1]!, line[index]!)
 
   return length
 }
@@ -86,7 +87,7 @@ const lineMiddle = (line: readonly Point[]): Point => {
   for (let index = 1; index < line.length; index++) {
     const start = line[index - 1]!
     const end = line[index]!
-    const length = Math.hypot(end.x - start.x, end.y - start.y)
+    const length = segmentLength(start, end)
 
     if (remaining <= length && length > 0) {
       return { x: start.x + ((end.x - start.x) * remaining) / length, y: start.y + ((end.y - start.y) * remaining) / length }
