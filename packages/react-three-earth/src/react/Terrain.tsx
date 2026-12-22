@@ -1,5 +1,5 @@
 import { useThree } from '@react-three/fiber/extension'
-import { useLayoutEffect, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { Material } from 'three'
 
 import type { TerrainSource } from '../core/sources.js'
@@ -56,7 +56,7 @@ export const Terrain = ({
   material,
   imageryCompositionBudgetMilliseconds,
   exaggeration = 1,
-  edits = NO_EDITS,
+  edits,
 }: TerrainProps) => {
   const earth = useEarth()
   const [sources, setSources] = useState<TerrainSource[]>([])
@@ -104,11 +104,21 @@ export const Terrain = ({
     invalidateLatest()
   }, [built, exaggeration, invalidateLatest])
 
-  // After every build too (the dependencies the terrain is built from): a rebuilt terrain takes the edits again.
-  useLayoutEffect(() => {
-    if (built.current === null || built.current.layer.terrainEdits === edits) return
+  const applied = useRef<{ layer: TerrainImpl; edits: readonly TerrainEditSet[] | undefined } | null>(null)
 
-    built.current.layer.setTerrainEdits(edits)
+  // Every render, as a rebuilt terrain takes the edits again. Without the prop, now and before, the terrain is left the
+  // edits the app gave it with `setTerrainEdits`.
+  useLayoutEffect(() => {
+    const layer = built.current?.layer
+
+    if (layer === undefined) return
+
+    const before = applied.current?.layer === layer ? applied.current.edits : undefined
+
+    applied.current = { layer, edits }
+    if (edits === before) return
+
+    layer.setTerrainEdits(edits ?? NO_EDITS)
     invalidateLatest()
   })
 

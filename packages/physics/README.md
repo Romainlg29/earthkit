@@ -8,8 +8,6 @@
 > Pin an exact version and read the [release notes](https://github.com/Romainlg29/earthkit/releases) before upgrading. [Docs](https://romainlg29.github.io/earthkit/) · [Playground](https://romainlg29.github.io/earthkit/playground/) ·
 > [Report an issue](https://github.com/Romainlg29/earthkit/issues)
 
-Camera controllers for [`@earthkit/globe`](https://github.com/Romainlg29/earthkit), built only on its public
-`CameraController` interface: walk the terrain in first person, fly like a drone, or orbit a place or a moving object.
 Solid ground for a physics engine on an [`@earthkit/globe`](https://github.com/Romainlg29/earthkit) terrain:
 
 - The terrain around each moving body becomes colliders in a local world (x east, y north, z up, metres), as drawn:

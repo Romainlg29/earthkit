@@ -24,7 +24,7 @@ export interface GroundCollisionOptions<Collider = unknown> {
   patchCells?: number
   /** How far around each body the ground is solid, metres; more for a fast body. Default: 24. */
   radiusMeters?: number
-  /** Time a frame may spend reading ground that changed, beyond the ground right under the bodies. Default: 1. */
+  /** Time a frame may spend reading the ground again as tiles load; a body with no ground yet does not wait for it. Default: 1. */
   budgetMilliseconds?: number
 }
 
@@ -41,6 +41,8 @@ export interface TrackOptions {
 
 /** Beyond this from the origin, metres, a body has no ground: 'up' is then a degree off the frame's z. */
 const MAXIMUM_DISTANCE_METERS = 100_000
+/** How deep a body that stands on the ground may read, metres: engines let bodies sink a little, and round slopes. */
+const SUNK_TOLERANCE_METERS = 0.25
 
 interface TrackedBody {
   readonly body: GroundBody
@@ -225,8 +227,8 @@ export class GroundCollision<Collider = unknown> implements EarthPlugin {
       return
     }
 
-    // The ground a body may touch this frame does not wait for the budget.
-    this.grid.refreshAt(this.ground, position.x, position.y)
+    // A body with no ground at all does not wait for the budget.
+    this.grid.loadAt(this.ground, position.x, position.y)
     const patch = this.grid.patchAt(position.x, position.y)
 
     if (patch !== null) {
@@ -274,10 +276,10 @@ export class GroundCollision<Collider = unknown> implements EarthPlugin {
 
       const heightBefore = position.z - patchUpMeters(before, position.x, position.y)
 
-      // Already under the ground (a tunnel, a body that fell through): not the ground's to lift.
-      if (heightBefore < 0) continue
+      // Well under the ground (in a tunnel, or fallen through): not the ground's to lift.
+      if (heightBefore < -SUNK_TOLERANCE_METERS) continue
 
-      const missingMeters = Math.min(heightBefore, clearanceMeters) - (position.z - patchUpMeters(after, position.x, position.y))
+      const missingMeters = Math.min(Math.max(heightBefore, 0), clearanceMeters) - (position.z - patchUpMeters(after, position.x, position.y))
 
       if (missingMeters <= 0) continue
 

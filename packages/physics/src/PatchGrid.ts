@@ -135,11 +135,11 @@ export class PatchGrid<Collider> {
     this.staleCount = this.entries.size
   }
 
-  /** Reads the patch over a point now, if it waits. */
-  refreshAt(ground: GroundSampler, eastMeters: number, northMeters: number): void {
+  /** Reads the patch over a point now, if its ground was never loaded. @hot */
+  loadAt(ground: GroundSampler, eastMeters: number, northMeters: number): void {
     const entry = this.entries.get(this.keyAt(eastMeters, northMeters))
 
-    if (entry?.stale === true) this.read(ground, entry)
+    if (entry?.stale === true && entry.patch === null) this.read(ground, entry)
   }
 
   /** Reads waiting patches, those with no ground first, until `deadlineMilliseconds` (`performance.now()`); one at least. */
@@ -157,10 +157,13 @@ export class PatchGrid<Collider> {
 
   /** Reads the waiting patches that have (or lack) ground; false once out of time. */
   protected refreshWhere(ground: GroundSampler, deadlineMilliseconds: number, missing: boolean): boolean {
-    for (const entry of this.entries.values()) {
+    for (const [key, entry] of this.entries) {
       if (!entry.stale || (entry.patch === null) !== missing) continue
 
       this.read(ground, entry)
+      // Last in turn now: while tiles keep loading, every patch goes stale each frame and the budget reads only a few.
+      this.entries.delete(key)
+      this.entries.set(key, entry)
       if (performance.now() >= deadlineMilliseconds) return false
     }
 

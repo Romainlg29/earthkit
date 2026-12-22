@@ -105,7 +105,22 @@ export const findMesh = (scene: Object3D): Mesh | null => {
   return null
 }
 
+/**
+ * The version of a mesh's positions: it goes up when terrain edits move them in place.
+ * @internal
+ * @hot
+ */
+export const groundVersion = (mesh: Mesh): number => (mesh.geometry.getAttribute('position') as BufferAttribute).version
+
 const worldSpheres = new WeakMap<Mesh, Sphere>()
+
+/**
+ * Drops the bounding sphere `distanceToMesh` keeps for a mesh whose positions moved.
+ * @internal
+ */
+export const forgetDistance = (mesh: Mesh): void => {
+  worldSpheres.delete(mesh)
+}
 
 /**
  * Distance from a point to a terrain mesh's bounding sphere, in metres; 0 inside it. The sphere bounds the mesh as

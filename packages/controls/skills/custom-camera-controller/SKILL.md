@@ -128,7 +128,7 @@ The three controllers follow the first connected gamepad with the standard layou
 | Right bumper | runs (or press the left stick) | faster | |
 
 A browser shows a gamepad to the page only after one of its buttons is pressed. `controller.gamepad` has the settings:
-`enabled`, `deadZone` (0.12) and `index` (which gamepad, for local multiplayer). `gamepadLookRadiansPerSecond` sets how fast
+`enabled`, `deadZone` (0.2) and `index` (which gamepad, for local multiplayer). `gamepadLookRadiansPerSecond` sets how fast
 the right stick turns. Read the buttons the controllers leave free yourself, once per frame:
 
 ```ts

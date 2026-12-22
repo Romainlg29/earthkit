@@ -89,7 +89,8 @@ export class TerrainEditTiles {
    * Tiles that load later take them on load. Returns the number of meshes that changed.
    */
   show(editSets: readonly TerrainEditSet[]): number {
-    this.editSets = editSets
+    // A copy: an app may change its array and pass it again.
+    this.editSets = [...editSets]
     let changed = 0
 
     this.host.tiles?.forEachLoadedModel((scene, tile) => {

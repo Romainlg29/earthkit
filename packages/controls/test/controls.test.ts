@@ -265,12 +265,40 @@ describe('GamepadInput', () => {
     axes[0] = axes[1] = 0
     input.poll()
     expect(input.active).toBe(false)
-    push(GAMEPAD_BUTTONS.rightTrigger, 0.56)
+    push(GAMEPAD_BUTTONS.rightTrigger, 0.6)
     input.poll()
     expect(input.pressure(GAMEPAD_BUTTONS.rightTrigger)).toBeCloseTo(0.5, 6)
     expect(starts).toBe(2)
     input.enabled = false
     expect(input.pressure(GAMEPAD_BUTTONS.rightTrigger)).toBe(0)
+  })
+
+  it('lets a worn stick rest at the edge of its dead zone, and still sees other input begin', () => {
+    const { axes, push } = connectGamepad()
+    const input = new GamepadInput()
+    let starts = 0
+
+    input.onStart = () => starts++
+    input.attach()
+    for (let frame = 0; frame < 60; frame++) {
+      axes[0] = frame % 2 === 0 ? 0.195 : 0.205
+      input.poll()
+    }
+
+    expect(starts).toBe(0)
+    axes[0] = 0.4
+    input.poll()
+    expect(starts).toBe(1)
+    push(GAMEPAD_BUTTONS.bottom, 1)
+    input.poll()
+    input.poll()
+    expect(starts).toBe(2)
+  })
+})
+
+describe('GamepadInput, without a gamepad', () => {
+  afterEach(() => {
+    Reflect.deleteProperty(navigator, 'getGamepads')
   })
 
   it('goes quiet where the browser has no gamepad, or takes it away', () => {
@@ -324,7 +352,7 @@ describe('controllers on a gamepad', () => {
 
     axes[1] = -1
     expect(walked()).toBeCloseTo(5, 1)
-    axes[1] = -0.56
+    axes[1] = -0.6
     expect(walked()).toBeCloseTo(2.5, 1)
     axes[1] = -1
     push(GAMEPAD_BUTTONS.rightBumper, 1)

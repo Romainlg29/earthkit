@@ -122,6 +122,7 @@ there. In React, `useGroundCollision()` gives the `ground`.
 - **Lifted.** When finer tiles or an edit raise the ground into a body, it is lifted to stand as high over the new ground
   as over the old, up to `clearanceMeters` (default 2): about how high its position stands over the ground at rest.
 - **Ground that falls** leaves the body in the air, and it falls.
+- **Without the plugin** (removed, or `<GroundCollision>` unmounted) every body is let go: stop stepping the world first.
 
 ### Tune the ground
 
@@ -130,7 +131,7 @@ there. In React, `useGroundCollision()` gives the `ground`.
 | `cellSizeMeters` | 2 | small wheels need a closer fit (1), or large bodies need less (4) |
 | `radiusMeters` | 24 | a body is fast: at least the distance it covers in half a second. `track` and `useGroundBody` take one per body |
 | `patchCells` | 16 | rarely: patches of `patchCells × cellSizeMeters` metres a side |
-| `budgetMilliseconds` | 1 | many bodies are spread out, and ground far from them loads late |
+| `budgetMilliseconds` | 1 | many bodies are spread out, and their ground follows finer tiles late |
 
 Bodies near each other share patches, so a crowd costs about as much as one body.
 

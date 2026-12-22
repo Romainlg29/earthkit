@@ -210,6 +210,11 @@ export class Terrain implements AttributionProvider {
 
     this.flatMap.exaggeration = value
     this.tiles.exaggeration = value
+    this.handleGroundMoved()
+  }
+
+  /** The ground moved: what reads it reads it again, and the tiles are selected again even under a still camera. */
+  protected handleGroundMoved(): void {
     this.visibleTilesVersionValue++
     this.updateRequested = true
     ;(this.tiles as unknown as { dispatchEvent(event: { type: string }): void }).dispatchEvent({ type: 'needs-update' })
@@ -221,11 +226,7 @@ export class Terrain implements AttributionProvider {
    * Only the loaded tiles the edits touch, or touched, are updated.
    */
   setTerrainEdits(editSets: readonly TerrainEditSet[]): void {
-    if (editSets === this.terrainEdits || this.flatMap.terrainEdits.show(editSets) === 0) return
-
-    this.visibleTilesVersionValue++
-    this.updateRequested = true
-    this.requestRender()
+    if (this.flatMap.terrainEdits.show(editSets) > 0) this.handleGroundMoved()
   }
 
   /** The terrain edits the ground shows, oldest first (see `setTerrainEdits`). */

@@ -143,6 +143,30 @@ describe('Scatter, elevation and removal', () => {
     expect(after.clone().sub(before).dot(up(0.1, 0.7))).toBeCloseTo(300, 0)
   })
 
+  it('places a tile again when terrain edits move its ground', () => {
+    const tile = createTile(300, 0)
+    const harness = createHarness([tile])
+    const scatter = new Scatter({ geometry, createWorker: null, name: 'trees', patchCoverage: 1, spacingMeters: 40 })
+
+    scatter.install(harness.context)
+    const camera = tile.center.clone().add(up(0.1, 0.7).multiplyScalar(100))
+
+    harness.settle(camera)
+    const firstObject = () => new Vector3().fromArray(harness.meshes()[0]!.instanceMatrix.array as Float32Array, 12)
+    const before = firstObject()
+    const positions = tile.mesh.geometry.getAttribute('position')
+    const lift = up(0.1, 0.7).multiplyScalar(50)
+
+    for (let vertex = 0; vertex < positions.count; vertex++) {
+      positions.setXYZ(vertex, positions.getX(vertex) + lift.x, positions.getY(vertex) + lift.y, positions.getZ(vertex) + lift.z)
+    }
+
+    positions.needsUpdate = true
+    harness.settle(camera)
+    expect(firstObject().sub(before).dot(up(0.1, 0.7))).toBeCloseTo(50, 0)
+    expect(scatter.inspect().tiles).toBe(1)
+  })
+
   it('drops a tile when the terrain disposes it', () => {
     const tile = createTile(300, 0)
     const harness = createHarness([tile])

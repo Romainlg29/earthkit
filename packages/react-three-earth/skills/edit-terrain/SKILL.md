@@ -22,7 +22,7 @@ sources:
 Read `terrain-and-imagery-sources` first. Terrain edits change where the ground is, not how it looks: the loaded tiles
 move their vertices on the CPU, so everything that reads the ground follows the edit. That covers drawing, raycasts
 (`earth.camera.unproject`, pointer events, the controls), `terrain.sampleElevation`, markers clamped to the ground,
-terrain shading (slope and elevation nodes) and the flat map. Tiles that load later take the edits on load.
+terrain shading (slope and elevation nodes), `@earthkit/scatter`'s objects, `@earthkit/physics`'s ground and the flat map. Tiles that load later take the edits on load.
 
 ## Setup
 
