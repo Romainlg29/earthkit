@@ -1,5 +1,5 @@
 import type { CameraController, CameraView, Earth as EarthImpl } from '@earthkit/globe'
-import type { AtmosphereParameters, HeightFogOptions } from '@earthkit/globe/atmosphere'
+import type { AtmosphereParameters, HeightFogOptions, ObjectShadowOptions } from '@earthkit/globe/atmosphere'
 import { EarthProvider, type EarthControls, type Terrain } from '@earthkit/globe/react'
 import { Fragment, useEffect, useState, type ComponentProps, type ComponentType, type ReactNode } from 'react'
 
@@ -50,6 +50,8 @@ export interface ExampleShellProps {
   terrain?: ReactNode
   /** `<Terrain exaggeration>`. */
   exaggeration?: number
+  /** `<Terrain edits>`: a stable array (state or `useMemo`). */
+  terrainEdits?: ComponentProps<typeof Terrain>['edits']
   /** `<Terrain material>`. */
   createTerrainMaterial?: ComponentProps<typeof Terrain>['material']
   /** `<Terrain key>`: a new one remounts the terrain, so tiles on screen take a new `createTerrainMaterial`. */
@@ -68,6 +70,8 @@ export interface ExampleShellProps {
   atmosphereSunOcclusion?: number
   /** `<AtmosphereHeightFog>`: a ground fog, live. */
   atmosphereHeightFog?: HeightFogOptions
+  /** `<AtmosphereObjectShadows>`: buildings and meshes with `castShadow` cast shadows, live. */
+  objectShadows?: ObjectShadowOptions
   /** The cinematic grade (bloom, colour grading, vignette) over the atmosphere; false for an example with its own screen effects. Default: true unless `?look=0` or `?fixtures`. */
   cinematicLook?: boolean
   /** `<AtmosphereStandInSky>`: the approximate sky while the textures load, on while true (live). Default: true. */

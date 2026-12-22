@@ -1,5 +1,6 @@
 export { FirstPersonController } from './FirstPersonController.js'
 export { FlyController } from './FlyController.js'
+export { GAMEPAD_BUTTONS, GamepadInput, type GamepadStick } from './GamepadInput.js'
 export { clampAboveTerrain, geodeticFromCartesian, groundHeightMeters, type Geodetic } from './geodesy.js'
 export { KeyState } from './KeyState.js'
 export { LookController } from './LookController.js'

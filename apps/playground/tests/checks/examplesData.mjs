@@ -107,6 +107,13 @@ const waitForResult = page => page.waitForFunction(() => window.analysis?.getSta
 export const analysisExample = () =>
   galleryExample('analysis', '', async page => {
     await waitForResult(page)
+    // The fixture's ground is smooth: from close to it, the Earth's own curve hides what is over a kilometre away.
+    await page.evaluate(() => {
+      window.resultBefore = window.analysis.getState().result
+      window.analysis.setSettings({ observerHeightMeters: 0.05 })
+    })
+    await page.waitForFunction(() => window.analysis.getState().result !== window.resultBefore, null, { timeout: 60_000, polling: 200 })
+    await waitForResult(page)
     const viewshed = await page.evaluate(() => {
       const { result, grid } = window.analysis.getState()
 

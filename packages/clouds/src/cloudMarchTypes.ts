@@ -140,3 +140,8 @@ export interface VolumeColumn extends VolumeSample {
   columnExtinction: Node<'float'>
   noisePoint: Node<'vec3'>
 }
+
+/** A step to light: `creases` scales its light: under 1 between the bumps the detail noise cuts, over 1 on them. @internal */
+export interface LitVolumeColumn extends VolumeColumn {
+  creases: Node<'float'>
+}

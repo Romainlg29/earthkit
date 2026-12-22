@@ -10,6 +10,7 @@ import { DrawnValues } from './DrawnValues.js'
 import { HeightFog } from './HeightFog.js'
 import { MOONLIGHT_MINIMUM_SHARE, NightSky } from './NightSky.js'
 import { SkyLayerMap } from './SkyLayerMap.js'
+import { ObjectShadowMap } from './ObjectShadowMap.js'
 import { SunShadowMap } from './SunShadowMap.js'
 import type { StandInSky } from './StandInSky.js'
 
@@ -263,6 +264,8 @@ export class AtmosphereContext {
    * when they change (`SunShadowMap.update`, called every frame).
    */
   readonly sunShadowMap: SunShadowMap
+  /** The shadows that models and buildings cast, off by default: drawn by the light from within the scene's render. */
+  readonly objectShadows = new ObjectShadowMap()
   /**
    * The sky layers (`earth.skyLayers`) seen from the ground under the camera, which the sky's reflections read: drawn by
    * the earth when they change (`SkyLayerMap.update`, called every frame).
@@ -518,8 +521,14 @@ export class AtmosphereContext {
    *   only shows at grazing angles far from the camera.
    * @param positionKilometers ECEF position in kilometres (see `getSunAndSkyIlluminance`).
    * @param worldDirection Unit direction from the point towards the sky, world (ECEF) axes.
+   * @param layersDrawn 1 when the caller draws the sky layers (clouds) over it, which then leave their gaps clear. Default: 0.
    */
-  getSkyRadiance(camera: AtmosphereCameraNodes, positionKilometers: Node<'vec3'>, worldDirection: Node<'vec3'>): Node<'vec3'> {
+  getSkyRadiance(
+    camera: AtmosphereCameraNodes,
+    positionKilometers: Node<'vec3'>,
+    worldDirection: Node<'vec3'>,
+    layersDrawn: Node<'float'> = float(0),
+  ): Node<'vec3'> {
     const position = this.toAtmosphereFrame(positionKilometers)
     const { directionRotation } = camera
     const direction = directionRotation.mul(worldDirection).toConst()
@@ -532,8 +541,10 @@ export class AtmosphereContext {
     const ready = this.texturesReady.greaterThan(0.5)
     const clear = sky.radiance.add(this.getMoonlitSkyRadiance(position, direction, directionRotation)).mul(this.skyLuminanceFactor)
 
-    // Under an overcast, the covered share of the sky is the deck's underside.
-    return select(ready, mix(clear, this.getOvercastRadiance(positionKilometers), this.sunOcclusion), unattenuated.mul(FALLBACK_SKY_SHARE / Math.PI))
+    // Under an overcast, the covered share of the sky is the deck's underside, unless drawn clouds cover it.
+    const undrawnOcclusion = this.sunOcclusion.mul(float(1).sub(this.drawnCloudShare.mul(layersDrawn)))
+
+    return select(ready, mix(clear, this.getOvercastRadiance(positionKilometers), undrawnOcclusion), unattenuated.mul(FALLBACK_SKY_SHARE / Math.PI))
   }
 
   /**
@@ -646,6 +657,7 @@ export class AtmosphereContext {
     this.volumes.clear()
     this.volumeReferences.clear()
     this.sunShadowMap.dispose()
+    this.objectShadows.dispose()
     this.skyLayerMap.dispose()
   }
 }

@@ -25,11 +25,13 @@ import { HeatmapExample } from './examples/HeatmapExample'
 import { MeasureExample } from './examples/MeasureExample'
 import { OverlayExample } from './examples/OverlayExample'
 import { PeaksExample } from './examples/PeaksExample'
+import { PhysicsExample } from './examples/PhysicsExample'
 import { PerformanceExample } from './examples/PerformanceExample'
 import { RenderPassesExample } from './examples/RenderPassesExample'
 import { SdfShapesExample } from './examples/SdfShapesExample'
 import { ShapesExample } from './examples/ShapesExample'
 import { LayersExample } from './examples/LayersExample'
+import { TerrainEditsExample } from './examples/TerrainEditsExample'
 import { TerrainExample } from './examples/TerrainExample'
 import { SourcesExample } from './examples/SourcesExample'
 import { TracksExample } from './examples/TracksExample'
@@ -63,6 +65,7 @@ const examples = {
   geojson: PeaksExample,
   heatmap: HeatmapExample,
   terrain: TerrainExample,
+  'terrain-edits': TerrainEditsExample,
   overlay: OverlayExample,
   sources: SourcesExample,
   tracks: TracksExample,
@@ -77,6 +80,7 @@ const examples = {
   controllers: ControllersExample,
   sea: SeaExample,
   boats: BoatsExample,
+  physics: PhysicsExample,
   clouds: CloudsExample,
   scatter: ScatterExample,
   weather: WeatherExample,

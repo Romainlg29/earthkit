@@ -201,6 +201,7 @@ npx @tanstack/intent@latest load @earthkit/globe#getting-started
 | `camera-and-events` | MapLibre-style centre and zoom, `jumpTo`, bounds, project / unproject, `load` / `idle` / `move` events |
 | `anchors` | HTML and three.js children at a place, popups the app draws, draggable pins, terrain and horizon occlusion |
 | `terrain-and-imagery-sources` | choosing terrain (quantized-mesh, raster-dem) and imagery providers, stacking layers, custom sources |
+| `edit-terrain` | flattening a runway or a pad into a hillside, raising and lowering ground with a brush, the same heights in a worker or on a server |
 | `map-styles` | MapLibre vector styles and PMTiles with `MapStyleSource`, GeoJSON and clusters with `GeoJsonSource`, redrawing changed tiles with `invalidate` |
 | `atmosphere-and-sun` | sky, time of day, exposure, haze, custom post-processing |
 | `react-hooks-and-frame-loop` | Earth state in React UI, per-frame code, scheduler order, `frameloop="demand"` |

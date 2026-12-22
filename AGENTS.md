@@ -10,7 +10,7 @@ instead.
   `/plugin`, `/atmosphere`, `/tiles`, `/vector`, `/geodesy`): the entry files are `src/index.ts`, `src/react/index.tsx`, `src/nodes.ts`,
   `src/rendering.ts`, `src/plugin.ts`, `src/atmosphere/index.ts`, `src/tiles/index.ts`, `src/vector/index.ts` and `src/geodesy.ts`. A new
   export goes in the entry that fits what it is for. Plugin packages split the same way (`@earthkit/water/physics` and `/nodes`,
-  `@earthkit/draw/geometry`, `@earthkit/boats/hull`, `@earthkit/scatter/placement`); an entry is `src/<subpath>.ts` or
+  `@earthkit/draw/geometry`, `@earthkit/boats/hull`, `@earthkit/scatter/placement`, `@earthkit/physics/rapier`); an entry is `src/<subpath>.ts` or
   `src/<subpath>/index.ts`, which is where `validate:skills` looks for it.
   - `src/core`: vanilla three.js classes (`Earth`, `Terrain`, `Imagery`, `Atmosphere`, `EarthViewControls` and its camera controllers,
     sources, camera helpers). Exported from `src/index.ts`.
@@ -48,6 +48,10 @@ instead.
 - `packages/boats`: `@earthkit/boats`, boats on an `@earthkit/water` sea as plugins on the public API: a hull that floats
   (`WaveBuoyancy`), moves on its own, and presses the water with its displaced weight (`WavePressure`), so its wake comes
   from the water's interactive waves (`src/hull.ts` for the hull model). Ships no model. Ships its skill in `packages/boats/skills/`.
+- `packages/physics`: `@earthkit/physics`, solid ground for a physics engine as a plugin on the public API: `GroundCollision`
+  reads the terrain around each tracked body into patches of heights in a local frame (x east, y north, z up) and reads
+  them again as tiles or terrain edits change; the engine sits behind `GroundPhysics` (`src/rapier.ts` for Rapier, whose
+  module the app passes in). Ships its skill in `packages/physics/skills/`.
 - `packages/clouds`: `@earthkit/clouds`, a global cloud layer as a plugin on the public API (a `radiance` render pass that
   meets a shell over the ellipsoid per pixel): procedural coverage from fractal noise by default, lit and hazed by the
   atmosphere. Ships its skill in `packages/clouds/skills/`.
@@ -61,7 +65,7 @@ instead.
   Ships its skill in `packages/weather/skills/`.
 - `packages/controls`: `@earthkit/controls`, camera controllers on the public `CameraController` interface:
   `FirstPersonController`, `FlyController`, `OrbitTargetController`, the `LookController` base (pointer look, held keys)
-  and helpers (`KeyState`, `PointerLook`, terrain height without a raycast). Ships its skill in `packages/controls/skills/`.
+  and helpers (`KeyState`, `PointerLook`, `GamepadInput`, terrain height without a raycast). Ships its skill in `packages/controls/skills/`.
 - `packages/postprocessing`: `@earthkit/postprocessing`, screen effects as plugins on the public API: `ScreenEffect` (one
   effect, one render pass, off at no cost) and `Bloom`, `ColorGrading`, `Vignette` built on it. Other packages write their own
   effects on `ScreenEffect`. Ships its skill in `packages/postprocessing/skills/`.
@@ -99,7 +103,7 @@ instead.
   [`.claude/skills/optimize-javascript/SKILL.md`](.claude/skills/optimize-javascript/SKILL.md) for JavaScript/TypeScript and
   [`.claude/skills/optimize-webgpu/SKILL.md`](.claude/skills/optimize-webgpu/SKILL.md) for WebGPU and render code.
 - three is pinned to r187, 3d-tiles-renderer to 0.5.4 and @mapbox/tiny-sdf to 2.3.0: some code overrides their private APIs
-  (`composeRegionsOnGpu.ts`, `ImageOverlayPlugin.ts`, `MapStyleOverlay.setRegionVisible`, `regionVisibility.ts`; `Earth.hasListeners` reads three's `EventDispatcher._listeners`; `releaseFrameBufferTargets` clears `Renderer._frameBufferTargets` and `_quadCache`; `enableBackgroundCompilation` wraps three's `Pipelines.getForRender`, `_releasePipeline`, `_releaseProgram` and `dispose` and the backend's `destroyPipeline` and `@earthkit/clouds` marks the material of an `RTTNode`'s `_quadMesh`; `GlyphProvider.drawLocal` sets TinySDF's untyped `ctx.font` for clusters; `@earthkit/water`'s `computeGroupMilliseconds` reads three's compute timestamp pool and its `c:<call>:<ids>:f<frame>` keys). Re-check those when bumping.
+  (`composeRegionsOnGpu.ts`, `ImageOverlayPlugin.ts`, `MapStyleOverlay.setRegionVisible`, `regionVisibility.ts`; `Earth.hasListeners` reads three's `EventDispatcher._listeners`; `releaseFrameBufferTargets` clears `Renderer._frameBufferTargets` and `_quadCache`; `enableBackgroundCompilation` wraps three's `Pipelines.getForRender`, `_releasePipeline`, `_releaseProgram` and `dispose` and the backend's `destroyPipeline` and `@earthkit/clouds` marks the material of an `RTTNode`'s `_quadMesh`; `GlyphProvider.drawLocal` sets TinySDF's untyped `ctx.font` for clusters; `@earthkit/water`'s `computeGroupMilliseconds` reads three's compute timestamp pool and its `c:<call>:<ids>:f<frame>` keys; terrain edits wrap `QuantizedMeshPlugin.parseToMesh` for `quantized_tile_split` (`keepTileSplitsOnSourceHeights`), call `TileBoundingVolume.setRegionData` through `tile.engineData.boundingVolume` and read `tile.internal.loadingState` (`TerrainEditTiles`)). Re-check those when bumping.
 
 ## Lint
 

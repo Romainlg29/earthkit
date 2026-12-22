@@ -39,6 +39,7 @@ export {
 } from './standardAtmosphere.js'
 export { AtmosphereIlluminance, type SunAndSkyIlluminance } from './AtmosphereIlluminance.js'
 export { SkyLayerMap, SKY_LAYER_MAP_SIZE } from './SkyLayerMap.js'
+export { ObjectShadowMap, type ObjectShadowInspection, type ObjectShadowOptions } from './ObjectShadowMap.js'
 export { SunShadowMap, SUN_SHADOW_MAP_SIZE, type AtmosphereMapView } from './SunShadowMap.js'
 export { StandInSky, STAND_IN_SKY_FADE_MILLISECONDS } from './StandInSky.js'
 export { StandInSkyTables, type StandInSkyColumn, type StandInSkyFill, type StandInSkyTexels } from './standInSkyTables.js'

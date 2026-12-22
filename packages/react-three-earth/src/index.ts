@@ -71,7 +71,8 @@ export {
 } from './core/ScreenOverlay.js'
 export { holdContainerPosition, releaseContainerPosition } from './core/containerPosition.js'
 export { PerformanceMonitor, type PerformanceSample } from './core/PerformanceMonitor.js'
-export { Terrain, TERRAIN_LAYER, type TerrainOptions, type TerrainTilesDrawing } from './core/Terrain.js'
+export { Terrain, type TerrainOptions, type TerrainTilesDrawing } from './core/Terrain.js'
+export { TERRAIN_LAYER } from './core/terrainSupport.js'
 export { Imagery, type ImageryOptions } from './core/Imagery.js'
 export { screenClipPlane, type ScreenClip, type ScreenClipSide } from './core/screenClip.js'
 export {
@@ -130,6 +131,14 @@ export { placeCameraAround, setCameraView, toCartesian, type CameraPlacement, ty
 export { EarthCamera, type MapView, type MapViewChange } from './core/EarthCamera.js'
 export { type CameraLimits, type LimitedView } from './core/cameraLimits.js'
 export { geographicBoundsOf, type BoundsInput } from './core/geographicBounds.js'
+export {
+  sampleEditedHeightMeters,
+  TerrainEditSet,
+  type GeographicBoundsRadians,
+  type LocalPointMeters,
+  type TerrainEditSetOptions,
+} from './core/terrainEdits.js'
+export type { TerrainEdit, TerrainFlattenEdit, TerrainHeightDeltaEdit } from './core/terrainEditShapes.js'
 export { DEFAULT_ORBIT_DEGREES_PER_SECOND, type CameraTarget, type FollowOptions, type OrbitOptions } from './core/cameraTracking.js'
 export {
   createFlightPath,
