@@ -431,8 +431,9 @@ export class Terrain implements AttributionProvider {
   }
 
   /**
-   * How far `sampleElevation` may be from the real ground at a position (radians), in metres: kilometres under the coarse
-   * tiles that load first, a few metres once the finest are there. Null where no visible tile covers it.
+   * How much the ground at a position (radians) may still move as finer tiles load, in metres: the geometric error of the
+   * tile `sampleElevation` reads, kilometres for the coarse tiles that load first. It says nothing of the source's own
+   * accuracy. Null where no visible tile covers it.
    */
   sampleElevationErrorMeters(longitudeRadians: number, latitudeRadians: number): number | null {
     return sampleTerrainError(this.tiles.visibleTiles, longitudeRadians, latitudeRadians, this.flatMap.exaggeration)

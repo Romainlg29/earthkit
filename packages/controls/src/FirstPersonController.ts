@@ -10,8 +10,8 @@ const north = new Vector3()
 const up = new Vector3()
 const ahead = new Vector3()
 const right = new Vector3()
-/** Ground known this well, in metres, is walked on at once; finer tiles then move the camera by a step at most. */
-const WALKABLE_ERROR_METERS = 20
+/** Ground known this well, or this close under the feet, in metres, is walked on at once: a slope, or a step as finer tiles load. */
+const WALKABLE_METERS = 20
 /** How long nothing must load for the ground to be final: between a tile and the finer ones it asks for, a frame can go by. */
 const SETTLED_SECONDS = 0.25
 const here: Geodetic = { longitudeRadians: 0, latitudeRadians: 0, heightMeters: 0 }
@@ -43,7 +43,7 @@ export class FirstPersonController extends LookController {
   protected settledSeconds = 0
   /** The ground last seen under the camera, in metres, and how far off it may be; null after a jump. */
   protected lastGroundMeters: number | null = null
-  protected lastErrorMeters = 0
+  protected lastErrorMeters = Infinity
   /** Where the last frame left the camera. */
   protected readonly lastPosition = new Vector3()
 
@@ -103,8 +103,8 @@ export class FirstPersonController extends LookController {
 
   /**
    * How low the camera may come at `here`, in metres, or null before any ground was seen there. Over coarse tiles it stays
-   * above the ground by as much as they may be wrong: once under the real ground, the finer tiles would be out of view, and
-   * never load.
+   * above the ground by as much as they may be wrong (a 3D tileset does not say, so it waits): once under the real ground,
+   * the finer tiles would be out of view, and never load.
    */
   protected lowestHeight(deltaSeconds: number): number | null {
     const { terrain, tilesets } = this.earth
@@ -114,13 +114,14 @@ export class FirstPersonController extends LookController {
     // High up, the tile straight below can be out of view: the last one seen still holds.
     if (ground !== null) {
       this.lastGroundMeters = ground
-      this.lastErrorMeters = terrain?.sampleElevationErrorMeters(here.longitudeRadians, here.latitudeRadians) ?? 0
+      this.lastErrorMeters = terrain?.sampleElevationErrorMeters(here.longitudeRadians, here.latitudeRadians) ?? Infinity
     }
 
     if (this.lastGroundMeters === null) return null
 
-    const marginMeters = this.settledSeconds >= SETTLED_SECONDS || this.lastErrorMeters < WALKABLE_ERROR_METERS ? 0 : this.lastErrorMeters
+    const standing = this.lastGroundMeters + this.eyeHeightMeters
+    const walkable = Math.min(this.lastErrorMeters, here.heightMeters - standing) < WALKABLE_METERS
 
-    return this.lastGroundMeters + this.eyeHeightMeters + marginMeters
+    return walkable || this.settledSeconds >= SETTLED_SECONDS ? standing : standing + this.lastErrorMeters
   }
 }
