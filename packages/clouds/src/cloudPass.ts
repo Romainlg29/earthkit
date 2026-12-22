@@ -1,7 +1,7 @@
 import type { Node, UniformNode } from 'three/webgpu'
 import { type Atmosphere } from '@earthkit/globe'
 import { CLOUD_QUALITY_LEVELS, CLOUD_VOLUME_FADE_SHARE, type CloudState } from './cloudSettings.js'
-import { type HalfFloatType, type Material, type PerspectiveCamera, Vector2 } from 'three'
+import { HalfFloatType, type Material, type PerspectiveCamera, Vector2 } from 'three'
 import {
   type CloudHit,
   type CloudViewNodes,
