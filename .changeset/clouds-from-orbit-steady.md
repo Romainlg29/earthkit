@@ -2,4 +2,4 @@
 '@earthkit/clouds': patch
 ---
 
-From orbit, clouds are no longer cut away in blocks that change from frame to frame: drawn at a lower resolution, part of the layer counted as behind the ground, mostly towards the limb.
+From orbit, clouds are no longer cut away in blocks, mostly towards the limb: part of the layer counted as behind the ground, whose depth is read up to a pixel beside the ray. Some of these holes changed from frame to frame.
