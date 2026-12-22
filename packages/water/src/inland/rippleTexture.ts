@@ -1,7 +1,8 @@
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, RGBAFormat, UnsignedByteType } from 'three'
 
 /** Texels along the ripples' texture, which tiles. */
-export const RIPPLE_TEXTURE_SIZE = 128
+const RIPPLE_TEXTURE_SIZE = 128
+
 /** The steepest slope a byte holds. */
 export const RIPPLE_MAXIMUM_SLOPE = 4
 /** The steepness the ripples are brought to, root mean square, before `rippleStrength`. */

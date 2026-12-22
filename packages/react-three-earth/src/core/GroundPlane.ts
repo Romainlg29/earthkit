@@ -122,7 +122,7 @@ export class GroundPlane {
 
   /**
    * A geographic position (radians) on the plane, metres east (x) and north (y) of the anchor: along the ground, by the
-   * ellipsoid's curvature there, within a metre up to about 10 km away. For laying map data on the plane.
+   * ellipsoid's curvature there, within a metre up to about 10 km away for ground at the plane's own height. For laying map data on the plane.
    *
    * @hot
    */

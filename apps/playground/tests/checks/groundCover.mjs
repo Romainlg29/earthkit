@@ -2,6 +2,9 @@ import { writeFileSync } from 'node:fs'
 
 import { analysePair, open, OUT, results, waitForSettledMap } from './harness.mjs'
 
+/** These scenes draw every frame, which takes a CPU rasteriser seconds at the full size, and tiles load a few a frame. */
+const SMALL_VIEWPORT = { width: 600, height: 400 }
+
 /** The share of the pixels of the picture's lower half whose luminance differs by over 12 levels between two screenshots. */
 const changedShare = (page, first, second) =>
   analysePair(
@@ -38,7 +41,7 @@ const removePlugin = (page, name) => page.evaluate(name => window.earth.removePl
  * calls, fewer once a map feature fences them in, and none on the flat map.
  */
 export const grassLayer = async (name, query) => {
-  const { page, errors } = await open(`/?fixtures&example=grass&details=0&date=2026-06-21T10:00:00Z${query}`)
+  const { page, errors } = await open(`/?fixtures&example=grass&details=0&date=2026-06-21T10:00:00Z${query}`, SMALL_VIEWPORT)
 
   await waitForSettledMap(page)
   await page.waitForFunction(() => window.grass?.inspect().drawn === true, null, { timeout: 240_000, polling: 500 })
@@ -63,7 +66,7 @@ export const grassLayer = async (name, query) => {
  * drawn over the ground, runs along its line, and keeps moving with no wind.
  */
 export const inlandWater = async (name, query) => {
-  const { page, errors } = await open(`/?fixtures&example=rivers&details=0&date=2026-06-21T14:00:00Z&camera=20,5.0003,845,90,30,-16${query}`)
+  const { page, errors } = await open(`/?fixtures&example=rivers&details=0&date=2026-06-21T14:00:00Z&camera=20,5.0003,845,90,30,-16${query}`, SMALL_VIEWPORT)
 
   await waitForSettledMap(page)
   await page.waitForFunction(() => window.inlandWater?.loading === false && window.inlandWater.flowAt(20, 5.0003) !== null, null, {
@@ -99,7 +102,7 @@ const setWindowLights = (page, lit) =>
  * `<Imagery nightLights>` of streets glows.
  */
 export const cityAtNight = async () => {
-  const { page, errors } = await open('/?fixtures&example=night&details=0&date=2026-06-21T04:30:00Z&camera=-90,0,3950,700,30,-30')
+  const { page, errors } = await open('/?fixtures&example=night&details=0&date=2026-06-21T04:30:00Z&camera=-90,0,3950,700,30,-30', SMALL_VIEWPORT)
 
   await waitForSettledMap(page)
   await page.waitForFunction(() => window.earth.inspect().terrain.extrusions?.buildings >= 20, null, { timeout: 240_000, polling: 500 })
@@ -120,7 +123,7 @@ export const cityAtNight = async () => {
 
 /** The fixture's road grid as street lights: a layer that draws at night alone. */
 export const streetLights = async () => {
-  const { page, errors } = await open('/?fixtures&example=night&details=0&date=2026-06-21T15:00:00Z&camera=138.55,35.35,0,14000,20,-60')
+  const { page, errors } = await open('/?fixtures&example=night&details=0&date=2026-06-21T15:00:00Z&camera=138.55,35.35,0,14000,20,-60', SMALL_VIEWPORT)
   const setNightLights = value =>
     page.evaluate(value => {
       for (const imagery of window.earth.imagery) if (imagery.nightLights !== null) imagery.nightLights = value

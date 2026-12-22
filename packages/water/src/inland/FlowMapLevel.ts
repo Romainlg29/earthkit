@@ -1,8 +1,8 @@
 import type { GeodeticRadians } from '@earthkit/globe/geodesy'
 import type { GroundPlane } from '@earthkit/globe/nodes'
-import { DataTexture, LinearFilter, RGBAFormat, UnsignedByteType, Vector4 } from 'three'
-import { float, texture, uniform } from 'three/tsl'
-import type { Node, UniformNode } from 'three/webgpu'
+import { DataArrayTexture, LinearFilter, RGBAFormat, UnsignedByteType, Vector4 } from 'three'
+import { uniform } from 'three/tsl'
+import type { UniformNode } from 'three/webgpu'
 
 import { FLOW_MAP_SIZE, type FlowMapLine, type FlowMapTarget, type FlowMapWater } from './flowField.js'
 import { visitGeometry, type InlandWaterFeature } from './inlandWaterFeatures.js'
@@ -28,11 +28,12 @@ export type ReadLine = (feature: InlandWaterFeature) => { widthMeters: number; s
  * @internal
  */
 export class FlowMapLevel implements FlowMapTarget {
-  /** The map drawn, and the one being built: swapped once complete. */
-  data: Uint8Array<ArrayBuffer> = new Uint8Array(FLOW_MAP_SIZE ** 2 * 4)
+  /** The map being built: copied to the texture once complete. */
+  readonly data = new Uint8Array(FLOW_MAP_SIZE ** 2 * 4)
+  /** The map drawn: its layer of the texture. */
+  readonly shown: Uint8Array
   readonly reachTexels: number
   readonly metersPerTexel: number
-  readonly map: DataTexture
   /** Its centre on the plane (x, y) and its half sides (z, w), metres. A half side of 0: nothing built yet. */
   readonly rectangle: UniformNode<'vec4', Vector4> = uniform(new Vector4())
   place: FlowMapPlace | null = null
@@ -40,14 +41,14 @@ export class FlowMapLevel implements FlowMapTarget {
   reading: object | null = null
   retryAt = 0
 
-  constructor(readonly halfSizeMeters: number) {
+  constructor(
+    readonly halfSizeMeters: number,
+    protected readonly map: DataArrayTexture,
+    readonly layer: number,
+  ) {
     this.metersPerTexel = (halfSizeMeters * 2) / FLOW_MAP_SIZE
     this.reachTexels = FLOW_REACH_METERS / this.metersPerTexel
-    this.map = new DataTexture(new Uint8Array(this.data.length), FLOW_MAP_SIZE, FLOW_MAP_SIZE, RGBAFormat, UnsignedByteType)
-    this.map.name = 'InlandWaterFlow'
-    this.map.minFilter = LinearFilter
-    this.map.magFilter = LinearFilter
-    this.map.needsUpdate = true
+    this.shown = (map.image.data as Uint8Array).subarray(layer * this.data.length, (layer + 1) * this.data.length)
   }
 
   /** Forgets the water: nothing is drawn from it until it is built again. */
@@ -79,10 +80,8 @@ export class FlowMapLevel implements FlowMapTarget {
 
   /** Shows the map built, at its place. */
   show(place: FlowMapPlace, plane: GroundPlane): void {
-    const shown = this.map.image.data as Uint8Array<ArrayBuffer>
-
-    this.map.image.data = this.data
-    this.data = shown
+    this.shown.set(this.data)
+    this.map.addLayerUpdate(this.layer)
     this.map.needsUpdate = true
     this.place = place
     this.lay(plane)
@@ -98,15 +97,24 @@ export class FlowMapLevel implements FlowMapTarget {
 
     this.rectangle.value.set(centre.x, centre.y, corner.x - centre.x, corner.y - centre.y)
   }
+}
 
-  sample(local: Node<'vec2'>): Node<'vec4'> {
-    return texture(this.map, local.mul(0.5).add(0.5)).level(float(0)) as unknown as Node<'vec4'>
-  }
+/**
+ * The flow maps' texture, a layer each: one texture, of the few a terrain shader may read.
+ *
+ * @internal
+ */
+export const createFlowTexture = (layers: number): DataArrayTexture => {
+  const map = new DataArrayTexture(new Uint8Array(FLOW_MAP_SIZE ** 2 * 4 * layers), FLOW_MAP_SIZE, FLOW_MAP_SIZE, layers)
 
-  dispose(): void {
-    this.reading = null
-    this.map.dispose()
-  }
+  map.name = 'InlandWaterFlow'
+  map.format = RGBAFormat
+  map.type = UnsignedByteType
+  map.minFilter = LinearFilter
+  map.magFilter = LinearFilter
+  map.needsUpdate = true
+
+  return map
 }
 
 /**

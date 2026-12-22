@@ -12,20 +12,24 @@ const zoomFor = (place: FlowMapPlace, maximumZoom: number): number => {
 }
 
 /** A promise, or a rejection once the time is up or `signal` aborts. */
-const settleWithin = <Result>(promise: Promise<Result>, signal: AbortSignal, sourceId: string): Promise<Result> => {
-  return Promise.race([
-    promise,
-    new Promise<never>((_resolve, reject) => {
-      const timer = setTimeout(
-        () =>
-          reject(new Error(`no answer from "${sourceId}"; put its MapStyleSource in an <Imagery> (its worker reads the tiles) and check that its style loads`)),
-        READ_TIMEOUT_MILLISECONDS,
-      )
+const settleWithin = async <Result>(promise: Promise<Result>, signal: AbortSignal, sourceId: string): Promise<Result> => {
+  let reject!: (reason: Error) => void
+  const given = new Promise<never>((_resolve, fail) => {
+    reject = fail
+  })
+  const timer = setTimeout(
+    () => reject(new Error(`no answer from "${sourceId}"; put its MapStyleSource in an <Imagery> (its worker reads the tiles) and check that its style loads`)),
+    READ_TIMEOUT_MILLISECONDS,
+  )
+  const onAbort = () => reject(new Error('the water changed'))
 
-      signal.addEventListener('abort', () => (clearTimeout(timer), reject(new Error('the water changed'))), { once: true })
-      promise.finally(() => clearTimeout(timer)).catch(() => {})
-    }),
-  ])
+  signal.addEventListener('abort', onAbort, { once: true })
+  try {
+    return await Promise.race([promise, given])
+  } finally {
+    clearTimeout(timer)
+    signal.removeEventListener('abort', onAbort)
+  }
 }
 
 /**

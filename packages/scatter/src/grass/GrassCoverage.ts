@@ -1,7 +1,7 @@
 import type { GroundPlane } from '@earthkit/globe/nodes'
 import type { GeodeticRadians } from '@earthkit/globe/geodesy'
-import { DataTexture, LinearFilter, RedFormat, UnsignedByteType, Vector4 } from 'three'
-import { float, max, select, step, texture, uniform, vec2 } from 'three/tsl'
+import { DataArrayTexture, LinearFilter, RedFormat, UnsignedByteType, Vector4 } from 'three'
+import { float, int, max, select, step, texture, uniform, vec2 } from 'three/tsl'
 import type { Node, UniformNode } from 'three/webgpu'
 
 import type { ScatterDensitySampler } from '../scatterTypes.js'
@@ -15,8 +15,8 @@ const RETRY_MILLISECONDS = 3000
 
 /** One square map of the weights, centred near the camera. */
 class CoverageLevel {
-  readonly data = new Uint8Array(COVERAGE_SIZE * COVERAGE_SIZE)
-  readonly map: DataTexture
+  /** Its layer of the maps' texture. */
+  readonly data: Uint8Array
   /** Its centre on the plane (x, y) and its half sides (z, w), metres. A half side of 0: nothing read yet. */
   readonly rectangle: UniformNode<'vec4', Vector4> = uniform(new Vector4())
   /** What it covers, radians: its centre and half sides. */
@@ -27,13 +27,32 @@ class CoverageLevel {
   /** The reading under way, or null. */
   reading: object | null = null
   retryAt = 0
+  /** Whether it was read and no grass grows anywhere on it. */
+  bare = false
 
-  constructor(readonly halfSizeMeters: number) {
-    this.map = new DataTexture(this.data, COVERAGE_SIZE, COVERAGE_SIZE, RedFormat, UnsignedByteType)
-    this.map.name = 'GrassCoverage'
-    this.map.minFilter = LinearFilter
-    this.map.magFilter = LinearFilter
-    this.map.unpackAlignment = 1
+  constructor(
+    readonly halfSizeMeters: number,
+    protected readonly map: DataArrayTexture,
+    protected readonly layer: number,
+  ) {
+    const length = COVERAGE_SIZE * COVERAGE_SIZE
+
+    this.data = (map.image.data as Uint8Array).subarray(layer * length, (layer + 1) * length)
+  }
+
+  /** Fills the map with weights, 0 to 1. */
+  write(weights: ArrayLike<number>): void {
+    let highest = 0
+
+    for (let index = 0; index < this.data.length; index++) {
+      const weight = Math.round(Math.min(Math.max(weights[index] ?? 0, 0), 1) * 255)
+
+      this.data[index] = weight
+      highest = Math.max(highest, weight)
+    }
+
+    this.bare = highest === 0
+    this.map.addLayerUpdate(this.layer)
     this.map.needsUpdate = true
   }
 
@@ -43,8 +62,22 @@ class CoverageLevel {
     const local = plane.sub(rectangle.xy).div(max(rectangle.zw, vec2(1e-3)))
     const inside = step(max(local.x.abs(), local.y.abs()), float(0.995)).mul(step(1e-3, rectangle.z))
 
-    return vec2(texture(this.map, local.mul(0.5).add(0.5)).level(float(0)).x, inside) as unknown as Node<'vec2'>
+    return vec2(texture(this.map, local.mul(0.5).add(0.5)).depth(int(this.layer)).level(float(0)).x, inside) as unknown as Node<'vec2'>
   }
+}
+
+const createCoverageTexture = (): DataArrayTexture => {
+  const map = new DataArrayTexture(new Uint8Array(COVERAGE_SIZE * COVERAGE_SIZE * 2), COVERAGE_SIZE, COVERAGE_SIZE, 2)
+
+  map.name = 'GrassCoverage'
+  map.format = RedFormat
+  map.type = UnsignedByteType
+  map.minFilter = LinearFilter
+  map.magFilter = LinearFilter
+  map.unpackAlignment = 1
+  map.needsUpdate = true
+
+  return map
 }
 
 /** Where the camera stands, for `GrassCoverage.update`. */
@@ -61,8 +94,10 @@ export interface CoverageFrame {
 export class GrassCoverage {
   /** 1 while a sampler decides where grass grows, 0 for everywhere. */
   protected readonly enabled: UniformNode<'float', number> = uniform(0)
-  protected readonly near = new CoverageLevel(300)
-  protected readonly far = new CoverageLevel(6000)
+  /** Both maps, a layer each: one texture, of the few a terrain shader may read. */
+  protected readonly map = createCoverageTexture()
+  protected readonly near = new CoverageLevel(300, this.map, 0)
+  protected readonly far = new CoverageLevel(6000, this.map, 1)
   protected sampler: ScatterDensitySampler | null = null
   protected laidVersion = -1
   /** Counts the maps that came in: what was drawn from them is drawn again. */
@@ -80,10 +115,16 @@ export class GrassCoverage {
       level.reading = null
       level.retryAt = 0
       level.halfLongitude = 0
+      level.bare = false
       level.rectangle.value.set(0, 0, 0, 0)
     }
 
     this.version++
+  }
+
+  /** Whether the sampler lets no grass grow anywhere around: nothing to draw, nor to keep moving. */
+  get bare(): boolean {
+    return this.near.bare && this.far.bare
   }
 
   /** True while a map is being read. */
@@ -117,8 +158,7 @@ export class GrassCoverage {
     // The sampler stays: a grass installed again (StrictMode) reads on with it.
     this.near.reading = null
     this.far.reading = null
-    this.near.map.dispose()
-    this.far.map.dispose()
+    this.map.dispose()
   }
 
   /** @hot */
@@ -154,9 +194,7 @@ export class GrassCoverage {
 
       const weights = sample instanceof Float32Array ? sample : sample.weights
 
-      for (let index = 0; index < level.data.length; index++) level.data[index] = Math.round(Math.min(Math.max(weights[index] ?? 0, 0), 1) * 255)
-
-      level.map.needsUpdate = true
+      level.write(weights)
       Object.assign(level, { centreLongitude: longitude, centreLatitude: latitude, halfLongitude, halfLatitude })
       this.layLevel(level, plane)
       this.version++
@@ -167,6 +205,8 @@ export class GrassCoverage {
       if (level.retryAt === 0) console.warn(`Grass: reading where it grows failed, trying again: ${error instanceof Error ? error.message : String(error)}`)
 
       level.retryAt = performance.now() + RETRY_MILLISECONDS
+      // An idle earth draws no frame to try again in.
+      setTimeout(() => this.onChange?.(), RETRY_MILLISECONDS + 1)
     }
 
     level.reading = null

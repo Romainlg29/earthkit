@@ -16,8 +16,8 @@ import { resolveGrassSettings, type GrassSettings } from './grassSettings.js'
 import { GrassUniforms } from './grassUniforms.js'
 import { createMeadowShading, type GrassNodes } from './meadowShading.js'
 
-/** How far the camera may go from the plane's anchor before the grass is laid from the field it is over, metres. */
-const RELAY_METERS = 8000
+/** How far north, south, east or west of its field's middle the camera may go before the grass is laid from the field it is over, metres: just past the border. */
+const RELAY_METERS = 5900
 /** Quads along a blade near the camera, and beyond `GRASS_LAST_NEAR_LEVEL`. */
 const GRASS_NEAR_SEGMENTS = 3
 const GRASS_FAR_SEGMENTS = 1
@@ -235,12 +235,12 @@ export class Grass implements EarthPlugin {
 
     this.follow(frame)
     this.coverage.update(this.scratch.coverage)
-    if (morph > 0 || terrain === null || !this.near(frame)) {
+    if (morph > 0 || terrain === null || this.coverage.bare || !this.near(frame)) {
       this.group.visible = false
       this.chunks.nearCount = 0
       this.chunks.farCount = 0
 
-      return this.settingsValue.windSpeedMetersPerSecond > 0 && morph < 1 && this.meadowInView()
+      return this.settingsValue.windSpeedMetersPerSecond > 0 && morph < 1 && !this.coverage.bare && this.meadowInView()
     }
 
     const ground = this.ground!
@@ -267,9 +267,15 @@ export class Grass implements EarthPlugin {
 
     cameraEarth.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(earthInverse.copy(earth.matrixWorld).invert())
     earthCenteredToGeodetic(cameraEarth.x, cameraEarth.y, cameraEarth.z, position)
-    if (!this.placed || Math.hypot(this.plane.camera.value.x, this.plane.camera.value.y) > RELAY_METERS) this.layField(position)
-
     this.plane.follow(camera, earth)
+    const { x, y } = this.plane.camera.value
+
+    // On this frame's camera, not the last one's: after a jump the coverage maps are sized by the plane where it now is.
+    if (!this.placed || Math.max(Math.abs(x), Math.abs(y)) > RELAY_METERS) {
+      this.layField(position)
+      this.plane.follow(camera, earth)
+    }
+
     // Gusts travel at the wind's speed over the grass; a pause (a hidden tab) does not send them off.
     const seconds = Math.min(deltaSeconds, 0.1)
 
@@ -283,6 +289,9 @@ export class Grass implements EarthPlugin {
   /** Lays the plane at the middle of the field a position lies in (`grassFieldAt`). */
   protected layField(position: Readonly<GeodeticRadians>): void {
     const field = grassFieldAt(position.longitude, position.latitude)
+
+    // Fields are wider near the poles: still the same one.
+    if (this.placed && field.longitude === this.plane.longitudeRadians && field.latitude === this.plane.latitudeRadians) return
 
     this.plane.place(field.longitude, field.latitude, 0)
     this.plane.frame.extractBasis(axisEast, axisNorth, axisUp)

@@ -1,7 +1,8 @@
 /** Texels along a flow map's side. */
 export const FLOW_MAP_SIZE = 512
 /** Cells along the coarser grid the flow's direction is spread on. */
-export const FLOW_GRID_SIZE = 128
+const FLOW_GRID_SIZE = 128
+
 /** How far from a bank its distance is known, either side, texels. */
 export const FLOW_BANK_TEXELS = 8
 /** The fastest water a flow map holds, metres per second. */
@@ -54,12 +55,11 @@ export class FlowMapScratch {
   readonly line = new Float64Array(FLOW_MAP_SIZE)
   readonly boundaries = new Float64Array(FLOW_MAP_SIZE + 1)
   readonly sites = new Uint16Array(FLOW_MAP_SIZE)
-  /** The flow's grid and its halvings: east, north, speed and weight, four numbers a cell. */
-  readonly flow: Float32Array[] = []
-
-  constructor() {
-    for (let size = FLOW_GRID_SIZE; size >= 4; size /= 2) this.flow.push(new Float32Array(size * size * 4))
-  }
+  /** The flow's grid: east, north, speed and weight, four numbers a cell. */
+  readonly flow = new Float32Array(FLOW_GRID_SIZE ** 2 * 4)
+  /** Cells from a river's line to each cell through the water, plus 1; 0 where none leads. */
+  readonly steps = new Uint16Array(FLOW_GRID_SIZE ** 2)
+  readonly queue = new Uint16Array(FLOW_GRID_SIZE ** 2)
 }
 
 /** Raises each texel to the share of it the polygons cover. Overlapping ones (a river cut into map tiles) join without a seam. */
@@ -283,28 +283,117 @@ const lowerEnvelope = (distances: Float64Array, offset: number, stride: number, 
 
 const parabolaCrossing = (line: Float64Array, from: number, to: number): number => (line[to]! - line[from]! + to * to - from * from) / (2 * (to - from))
 
-/** Spreads the lines' direction and speed over the water around them, by halving the grid until it reaches far enough. */
-const spreadFlow = function* (lines: FlowMapWater['lines'], reachTexels: number, { flow }: FlowMapScratch): Generator<void, void, void> {
+/**
+ * Spreads the lines' direction and speed over the water around them, cell by cell through the water: a wide river flows from
+ * bank to bank, and a lake beside a stream stays still.
+ */
+const spreadFlow = function* (lines: FlowMapWater['lines'], reachTexels: number, scratch: FlowMapScratch): Generator<void, void, void> {
+  const { flow, steps, queue } = scratch
   let segments = 0
 
-  for (const grid of flow) grid.fill(0)
-
+  flow.fill(0)
   for (const line of lines) {
     for (let index = 0; index + 3 < line.path.length; index += 2) {
-      layFlow(flow[0]!, segmentOf(line.path, index), line.speedMetersPerSecond)
+      layFlow(flow, segmentOf(line.path, index), line.speedMetersPerSecond)
       if (++segments % (POINTS_PER_STEP / 20) === 0) yield
     }
   }
 
-  // Each halving doubles how far a line is felt: about three of the coarsest grid's cells.
-  const levels = Math.min(Math.max(Math.ceil(Math.log2((reachTexels * GRID_SCALE) / 3)), 0), flow.length - 1)
-
-  for (let level = 0; level < levels; level++) halve(flow[level]!, flow[level + 1]!)
+  let queued = startSpreading(scratch)
 
   yield
-  for (let level = levels - 1; level >= 0; level--) fillFrom(flow[level + 1]!, flow[level]!)
+  const reachCells = reachTexels * GRID_SCALE
 
-  yield
+  for (let at = 0; at < queued; at++) {
+    const cell = queue[at]!
+
+    if (at % POINTS_PER_STEP === 0) yield
+
+    // Dry cells take the flow beside them, for the banks between, and pass it no further.
+    if (steps[cell]! <= reachCells && isWet(scratch.coverage, cell)) queued = flowOn(scratch, cell, queued)
+  }
+
+  for (let cell = 0; cell < steps.length; cell++) flow[cell * 4 + 2]! *= 1 - smoothShare((steps[cell]! - 1) / reachCells)
+}
+
+/** Averages the lines' flow in the cells they cross and queues those. Returns how many. */
+const startSpreading = ({ flow, steps, queue }: FlowMapScratch): number => {
+  let queued = 0
+
+  for (let cell = 0; cell < steps.length; cell++) {
+    const weight = flow[cell * 4 + 3]!
+
+    steps[cell] = weight > 0 ? 1 : 0
+    if (weight === 0) continue
+
+    for (let part = 0; part < 4; part++) flow[cell * 4 + part]! /= weight
+
+    queue[queued++] = cell
+  }
+
+  return queued
+}
+
+/** 0 up to a quarter, 1 from 1 on: how much a flow has slowed at a share of its reach. */
+const smoothShare = (share: number): number => {
+  const within = Math.min(Math.max((share - 0.25) / 0.75, 0), 1)
+
+  return within * within * (3 - 2 * within)
+}
+
+/** Whether any of a cell's texels holds water. */
+const isWet = (coverage: Float32Array, cell: number): boolean => {
+  const side = FLOW_MAP_SIZE / FLOW_GRID_SIZE
+  const column = (cell % FLOW_GRID_SIZE) * side
+  const row = Math.floor(cell / FLOW_GRID_SIZE) * side
+
+  for (let y = row; y < row + side; y++) {
+    for (let x = column; x < column + side; x++) if (coverage[y * FLOW_MAP_SIZE + x]! > 0) return true
+  }
+
+  return false
+}
+
+/** Gives a cell's flow on to the neighbours that have none, and queues them. Returns the queue's new length. */
+const flowOn = ({ flow, steps, queue }: FlowMapScratch, cell: number, queued: number): number => {
+  const column = cell % FLOW_GRID_SIZE
+  let length = queued
+
+  for (let side = 0; side < 4; side++) {
+    const step = side < 2 ? side * 2 - 1 : (side * 2 - 5) * FLOW_GRID_SIZE
+    const next = cell + step
+
+    if (next < 0 || next >= steps.length || steps[next] !== 0) continue
+
+    // Not round the map's edge.
+    if (side < 2 && (column + step < 0 || column + step >= FLOW_GRID_SIZE)) continue
+
+    averageAround(flow, steps, next, steps[cell]!)
+    steps[next] = steps[cell]! + 1
+    queue[length++] = next
+  }
+
+  return length
+}
+
+/** A cell's flow as the mean of the cells around it that are at most `farthest` steps from a line. */
+const averageAround = (flow: Float32Array, steps: Uint16Array, cell: number, farthest: number): void => {
+  const column = cell % FLOW_GRID_SIZE
+  const row = Math.floor(cell / FLOW_GRID_SIZE)
+  let count = 0
+
+  for (let y = Math.max(row - 1, 0); y <= Math.min(row + 1, FLOW_GRID_SIZE - 1); y++) {
+    for (let x = Math.max(column - 1, 0); x <= Math.min(column + 1, FLOW_GRID_SIZE - 1); x++) {
+      const from = y * FLOW_GRID_SIZE + x
+
+      if (steps[from] === 0 || steps[from]! > farthest) continue
+
+      count++
+      for (let part = 0; part < 4; part++) flow[cell * 4 + part]! += flow[from * 4 + part]!
+    }
+  }
+
+  for (let part = 0; part < 4; part++) flow[cell * 4 + part]! /= count
 }
 
 /** Adds a piece's direction to the grid's cells around it, the nearer the stronger. */
@@ -321,15 +410,15 @@ const layFlow = (grid: Float32Array, texels: Segment, speed: number): void => {
     alongY: texels.alongY * GRID_SCALE,
     lengthSquared: lengthSquared * GRID_SCALE * GRID_SCALE,
   }
-  const { west, east, south, north } = cellsReached(segment, 1.5, FLOW_GRID_SIZE)
+  const { west, east, south, north } = cellsReached(segment, 1, FLOW_GRID_SIZE)
 
   for (let row = south; row <= north; row++) {
     for (let column = west; column <= east; column++) {
       const squared = squaredDistanceTo(segment, column + 0.5, row + 0.5)
 
-      if (squared > 2.25) continue
+      if (squared >= 1) continue
 
-      const weight = (1 - squared / 2.25) ** 2
+      const weight = (1 - squared) ** 2
       const at = (row * FLOW_GRID_SIZE + column) * 4
 
       grid[at]! += (texels.alongX / length) * weight
@@ -340,43 +429,9 @@ const layFlow = (grid: Float32Array, texels: Segment, speed: number): void => {
   }
 }
 
-/** Sums each four cells into one of a grid half as fine. */
-const halve = (fine: Float32Array, coarse: Float32Array): void => {
-  const size = Math.sqrt(coarse.length / 4)
-
-  for (let row = 0; row < size; row++) {
-    for (let column = 0; column < size; column++) {
-      const to = (row * size + column) * 4
-      const from = (row * 2 * size * 2 + column * 2) * 4
-      const above = from + size * 8
-
-      for (let part = 0; part < 4; part++) {
-        coarse[to + part] = fine[from + part]! + fine[from + 4 + part]! + fine[above + part]! + fine[above + 4 + part]!
-      }
-    }
-  }
-}
-
-/** Gives the cells no line reached the flow of the coarser grid, blended between its cells. */
-const fillFrom = (coarse: Float32Array, fine: Float32Array): void => {
-  const size = Math.sqrt(fine.length / 4)
-
-  for (let row = 0; row < size; row++) {
-    for (let column = 0; column < size; column++) {
-      const at = (row * size + column) * 4
-      const missing = 1 - Math.min(fine[at + 3]!, 1)
-
-      if (missing <= 0) continue
-
-      // A hundredth: where a line's own flow is known at all, it outweighs what spreads from afar.
-      for (let part = 0; part < 4; part++) fine[at + part]! += sampleGrid(coarse, column / 2 + 0.25, row / 2 + 0.25, part) * missing * 0.01
-    }
-  }
-}
-
 /** A grid's value at a point in its cells, blended between the four around it. */
 const sampleGrid = (grid: Float32Array, x: number, y: number, part: number): number => {
-  const size = Math.sqrt(grid.length / 4)
+  const size = FLOW_GRID_SIZE
   const column = Math.min(Math.max(x - 0.5, 0), size - 1.001)
   const row = Math.min(Math.max(y - 0.5, 0), size - 1.001)
   const west = Math.floor(column)
@@ -390,8 +445,6 @@ const sampleGrid = (grid: Float32Array, x: number, y: number, part: number): num
 
 /** Writes the map's texels: bytes, the flow only near the water. */
 const writeTexels = function* ({ data }: FlowMapTarget, { outside, inside, flow }: FlowMapScratch): Generator<void, void, void> {
-  const grid = flow[0]!
-
   for (let row = 0; row < FLOW_MAP_SIZE; row++) {
     if (row % ROWS_PER_STEP === 0) yield
 
@@ -400,7 +453,7 @@ const writeTexels = function* ({ data }: FlowMapTarget, { outside, inside, flow 
       const distance = Math.sqrt(inside[at]!) - Math.sqrt(outside[at]!)
 
       data[at * 4] = Math.round(Math.min(Math.max(distance / (FLOW_BANK_TEXELS * 2) + 0.5, 0), 1) * 255)
-      if (distance > -FLOW_BANK_TEXELS) writeFlow(data, at, grid)
+      if (distance > -FLOW_BANK_TEXELS) writeFlow(data, at, flow)
       else writeStill(data, at * 4)
     }
   }

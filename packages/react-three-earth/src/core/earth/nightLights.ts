@@ -28,6 +28,8 @@ export interface NightLightsOptions {
 export class NightLights {
   /** Towards the sun in the world's axes; zero without an atmosphere. */
   protected readonly sunDirection = uniform(new Vector3())
+  /** The Earth's centre in the world. */
+  protected readonly center = uniform(new Vector3())
   protected remove: (() => void) | null = null
 
   constructor(protected readonly options: NightLightsOptions) {}
@@ -42,6 +44,9 @@ export class NightLights {
 
     if (shown !== (this.remove !== null)) this.setShown(shown)
 
+    if (!shown) return
+
+    this.center.value.setFromMatrixPosition(earth.matrixWorld)
     if (sunDirection === null) this.sunDirection.value.set(0, 0, 0)
     else this.sunDirection.value.copy(sunDirection).transformDirection(earth.matrixWorld)
   }
@@ -57,7 +62,9 @@ export class NightLights {
   protected emission(emissive: Node<'vec3'>): Node<'vec3'> {
     const sun = this.sunDirection
     // Without an atmosphere (a zero sun) no light comes on, as nothing darkens.
-    const night = nightShareNode(normalize(positionWorld).dot(sun) as unknown as Node<'float'>).mul(sun.dot(sun).greaterThan(0.5).select(float(1), float(0)))
+    const night = nightShareNode(normalize(positionWorld.sub(this.center)).dot(sun) as unknown as Node<'float'>).mul(
+      sun.dot(sun).greaterThan(0.5).select(float(1), float(0)),
+    )
     const onGlobe = float(1).sub(terrainFlatMorph)
 
     return emissive.add(nightLayersEmissionNode(night.mul(onGlobe) as unknown as Node<'float'>)) as unknown as Node<'vec3'>

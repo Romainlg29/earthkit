@@ -10,7 +10,7 @@ const NOISE_TEXEL_METERS = 3
 const BROAD_SCALE = 6
 
 /** The noise repeats after this distance, metres, every scale together: positions are taken modulo it in 64-bit. */
-export const GRASS_NOISE_PERIOD_METERS = NOISE_SIZE * NOISE_TEXEL_METERS * BROAD_SCALE
+const GRASS_NOISE_PERIOD_METERS = NOISE_SIZE * NOISE_TEXEL_METERS * BROAD_SCALE
 
 /** A small repeatable random sequence (mulberry32), 0 to 255. */
 const createRandomByte = (seed: number): (() => number) => {

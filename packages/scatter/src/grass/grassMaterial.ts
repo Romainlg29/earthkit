@@ -33,7 +33,8 @@ import type { GrassGroundMap } from './GrassGroundMap.js'
 import { grassColorNode, type GrassNodes } from './meadowShading.js'
 
 /** Per vertex: the blade's cell in its chunk (x, y), the side of the blade (z: -1, 1, 0 the tip) and the height along it (w). */
-export const GRASS_VERTEX_ATTRIBUTE = 'grassVertex'
+const GRASS_VERTEX_ATTRIBUTE = 'grassVertex'
+
 /** Per instance, a chunk: its corner in cells of the finest level from the origin (x, y) and its level (z). */
 export const GRASS_CHUNK_ATTRIBUTE = 'grassChunk'
 /** The distance over which blades double their width as they thin out, metres. */

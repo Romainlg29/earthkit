@@ -1,7 +1,7 @@
 import { terrainFlatMorph, type GroundPlane } from '@earthkit/globe/nodes'
 import type { TerrainShadingDefinition } from '@earthkit/globe/plugin'
-import type { Color, DataTexture, Vector2, Vector3 } from 'three'
-import { cameraViewMatrix, dot, exp, float, Fn, fwidth, If, length, max, min, mix, saturate, smoothstep, step, texture, vec2, vec3, vec4 } from 'three/tsl'
+import type { Color, DataArrayTexture, DataTexture, Vector2, Vector3 } from 'three'
+import { cameraViewMatrix, dot, exp, float, Fn, fwidth, If, int, length, max, min, mix, saturate, smoothstep, step, texture, vec2, vec3, vec4 } from 'three/tsl'
 import type { Node, UniformNode } from 'three/webgpu'
 
 import { FLOW_BANK_TEXELS, FLOW_MAP_SIZE, FLOW_MAXIMUM_SPEED } from './flowField.js'
@@ -30,6 +30,8 @@ export interface InlandWaterNodes {
   plane: GroundPlane
   /** From the sharpest to the widest. */
   levels: readonly FlowMapLevel[]
+  /** The levels' maps, a layer each. */
+  map: DataArrayTexture
   ripples: DataTexture
   deepColor: UniformNode<'color', Color>
   bedColor: UniformNode<'color', Color>
@@ -58,9 +60,10 @@ interface FlowSample {
 }
 
 /** Reads the sharpest map holding the fragment: its bank distance (texels, metres) and its flow. */
-const sampleFlow = ({ levels, flowSpeedFactor }: InlandWaterNodes, point: Node<'vec2'>): FlowSample => {
+const sampleFlow = ({ levels, map, flowSpeedFactor }: InlandWaterNodes, point: Node<'vec2'>): FlowSample => {
   const packed = Fn(() => {
-    const result = vec4(0).toVar()
+    const place = vec2(0).toVar()
+    const layer = int(0).toVar()
     const metersPerTexel = float(1).toVar()
     const found = float(0).toVar()
 
@@ -69,12 +72,14 @@ const sampleFlow = ({ levels, flowSpeedFactor }: InlandWaterNodes, point: Node<'
       const inside = step(max(local.x.abs(), local.y.abs()), 1 - 2 / FLOW_MAP_SIZE).mul(step(1e-3, level.rectangle.z))
 
       If(found.lessThan(0.5).and(inside.greaterThan(0.5)), () => {
-        result.assign(level.sample(local as unknown as Node<'vec2'>))
+        place.assign(local.mul(0.5).add(0.5))
+        layer.assign(level.layer)
         metersPerTexel.assign(level.metersPerTexel)
         found.assign(1)
       })
     }
 
+    const result = texture(map, place).depth(layer).level(float(0)).toVar()
     const bankTexels = result.x.sub(0.5).mul(FLOW_BANK_TEXELS * 2)
     const cover = saturate(bankTexels.add(0.5)).mul(found)
     const speed = result.w.mul(FLOW_MAXIMUM_SPEED).mul(flowSpeedFactor)

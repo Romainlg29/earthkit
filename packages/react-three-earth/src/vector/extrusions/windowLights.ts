@@ -17,6 +17,7 @@ import {
   positionGeometry,
   smoothstep,
   step,
+  uint,
   uniform,
   varying,
   vec2,
@@ -77,6 +78,16 @@ export const resolveWindowLights = (lights: Partial<WindowLights>): WindowLights
   return resolved
 }
 
+/** Random numbers of a cell of a wall, from 0 to 1, by whole-number arithmetic: sums of floats this large would round together. */
+const cellHash = (cell: Node<'vec2'>, wall: Node<'float'>, salt: Node<'float'>): Node<'float'> => {
+  const seed = uint(cell.x)
+    .mul(uint(0x9e3779b1))
+    .bitXor(uint(cell.y).mul(uint(0x85ebca77)))
+    .bitXor(uint(wall).add(uint(salt)).mul(uint(0xc2b2ae3d)))
+
+  return hash(seed) as unknown as Node<'float'>
+}
+
 /** How much of a band from `low` to `high` a footprint as wide as `width` round `value` covers: a box filter of the band. */
 const bandCoverage = (value: Node<'float'>, width: Node<'float'>, low: number, high: number): Node<'float'> => {
   const half = max(width.mul(0.5), 1e-3)
@@ -95,7 +106,7 @@ const farVariation = (place: Node<'vec2'>, footprint: Node<'float'>, wall: Node<
   const level = max(log2(footprint.mul(1.5)), 0)
   const variationAt = (whole: Node<'float'>) => {
     const group = floor(place.div(exp2(whole))).add(4096)
-    const share = hash(group.x.add(group.y.mul(8191)).add(floor(wall).mul(269)).add(whole.mul(977)))
+    const share = cellHash(group as unknown as Node<'vec2'>, wall, whole.add(7).mul(131_072) as unknown as Node<'float'>)
 
     // Its mean is 1.
     return share.mul(0.8).add(0.6)
@@ -136,15 +147,17 @@ export class WindowLightNodes {
     const along = varying(dot(positionGeometry.xy, vec2(outward.y.negate(), outward.x)))
     const isWall = varying(step(normalGeometry.z.abs(), 0.5))
     // The wall's direction in whole steps, so that a building's walls do not light alike.
-    const wall = varying(floor(outward.x.mul(63).add(64)).add(floor(outward.y.mul(63).add(64)).mul(131)))
+    const wallVarying = varying(floor(outward.x.mul(63).add(64)).add(floor(outward.y.mul(63).add(64)).mul(131)))
 
     return Fn(() => {
       const place = vec2(along.div(this.spacing), height.div(this.floorHeight)).toVar()
       const footprint = max(fwidth(place.x), fwidth(place.y)).toVar()
       const cell = floor(place).add(4096).toVar()
       const inCell = fract(place).toVar()
-      const first = hash(cell.x.add(cell.y.mul(8191)).add(floor(wall).mul(269)))
-      const second = hash(cell.y.mul(613).add(cell.x.mul(3)).add(floor(wall)))
+      // Rounded: interpolated, the wall's number comes a hair off.
+      const wall = floor(wallVarying.add(0.5)).toVar() as unknown as Node<'float'>
+      const first = cellHash(cell as unknown as Node<'vec2'>, wall, float(0))
+      const second = cellHash(cell as unknown as Node<'vec2'>, wall, float(65_536))
       // As night falls windows light one after another.
       const lit = step(first, this.litShare.mul(night))
       const opening = bandCoverage(inCell.x, fwidth(place.x), OPENING.left, OPENING.right).mul(

@@ -65,7 +65,7 @@ describe('Imagery.nightLights', () => {
 
   it('turns the sun into the axes of an earth that is itself turned', () => {
     const earth = new Object3D()
-    const lights = new NightLights({ shadings: new TerrainShadingRegistry(), imagery: new Set(), earth })
+    const lights = new NightLights({ shadings: new TerrainShadingRegistry(), imagery: new Set([new Imagery({ sources: [raster()], nightLights: 1 })]), earth })
 
     earth.matrixWorld.copy(new Matrix4().makeRotationZ(Math.PI / 2))
     lights.update(new Vector3(1, 0, 0))

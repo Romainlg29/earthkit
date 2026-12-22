@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { buildFlowMap, FLOW_BANK_TEXELS, FLOW_MAP_SIZE, FLOW_MAXIMUM_SPEED, FlowMapScratch, type FlowMapWater } from '../src/inland/flowField.js'
 import { FlowMapBuilder } from '../src/inland/FlowMapBuilder.js'
-import { FlowMapLevel, waterOnMap } from '../src/inland/FlowMapLevel.js'
+import { createFlowTexture, FlowMapLevel, waterOnMap } from '../src/inland/FlowMapLevel.js'
 import { InlandWater, riverWidthMeters, type InlandWaterFeature } from '../src/index.js'
 
 const scratch = new FlowMapScratch()
@@ -75,7 +75,7 @@ describe('buildFlowMap', () => {
     expect(at(250, 250).north).toBeGreaterThan(0.99)
     // Towards the bank, 100 texels from the line.
     expect(at(150, 250).north).toBeGreaterThan(0.95)
-    expect(at(150, 250).speed).toBeCloseTo(1, 1)
+    expect(at(200, 250).speed).toBeCloseTo(1, 1)
   })
 
   it('leaves a lake no line reaches still', () => {
@@ -85,8 +85,17 @@ describe('buildFlowMap', () => {
       10,
     )(390, 390)
 
+    // 20 texels from the lake's shore: near, but no water leads there.
+    const beside = build({
+      polygons: [[box(100, 100, 400, 400)]],
+      lines: [{ path: Float64Array.of(80, 10, 80, 500), widthTexels: 4, speedMetersPerSecond: 3 }],
+    })
+
     expect(lake.speed).toBe(0)
     expect(far.speed).toBe(0)
+    expect(beside(250, 250).speed).toBe(0)
+    expect(beside(110, 250).speed).toBe(0)
+    expect(beside(80, 250).speed).toBeCloseTo(3, 1)
   })
 })
 
@@ -113,7 +122,7 @@ describe('waterOnMap', () => {
     const plane = new GroundPlane()
 
     plane.place(0.1, 0.8, 0)
-    const level = new FlowMapLevel(512)
+    const level = new FlowMapLevel(512, createFlowTexture(1), 0)
     const place = level.placeAt({ longitude: 0.1, latitude: 0.8, heightMeters: 0 }, plane)
     const degrees = 180 / Math.PI
     const line = (offset: number): InlandWaterFeature => ({

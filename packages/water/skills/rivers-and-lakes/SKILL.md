@@ -17,6 +17,8 @@ sources:
   - 'Romainlg29/earthkit:packages/water/src/inland/inlandWaterFeatures.ts'
   - 'Romainlg29/earthkit:packages/water/src/inland/inlandWaterShading.ts'
   - 'Romainlg29/earthkit:packages/water/src/react/InlandWater.tsx'
+requires:
+  - '@earthkit/globe#map-styles'
 ---
 
 # Rivers and lakes
@@ -87,6 +89,9 @@ export const Rivers = () => <InlandWater data={rivers} speedMetersPerSecond={spe
 
 Draw lines downstream: that is the way the water goes. `lineWidthMeters` is a number or a function too; by default
 `riverWidthMeters` reads the feature's `width`, else its class (river and canal 10 m, stream 2.5 m, ditch 1.5 m).
+
+The flow spreads from a line through the water around it, slowing until it stops some hundred metres away. A lake with no
+line stays still, however near a stream is; one that a river's line crosses moves along the line only.
 
 ### How the water looks
 

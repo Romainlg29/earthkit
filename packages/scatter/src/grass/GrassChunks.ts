@@ -3,23 +3,25 @@ import { Box3, Frustum, type Camera, type Matrix4 } from 'three'
 /** Blades along a chunk's side, at every level: a chunk is one instance of the blades' geometry. */
 export const GRASS_CHUNK_BLADES = 32
 /** The most levels: each halves the blades along a side and doubles the chunk. */
-export const GRASS_MAXIMUM_LEVELS = 7
+const GRASS_MAXIMUM_LEVELS = 7
+
 /** How far a chunk must be to be drawn at its level, in its own sides: nearer, it splits into four of the level below. */
 export const GRASS_SPLIT_SIDES = 2
 /** The last level drawn with the curved blades (`GRASS_NEAR_SEGMENTS`): farther ones are triangles. */
-export const GRASS_LAST_NEAR_LEVEL = 1
+const GRASS_LAST_NEAR_LEVEL = 1
+
 /** The most chunks drawn at once, in each of the two draws. */
 export const GRASS_CHUNK_CAPACITY = 384
 /** The side of the lattice of places the grass is laid from, degrees of latitude: about 11 km. */
-export const GRASS_FIELD_DEGREES = 0.1
+const GRASS_FIELD_DEGREES = 0.1
 /** Metres of clearance round a chunk when it is culled: blades lean out of it. */
 const CHUNK_MARGIN_METERS = 1.5
 /** How steeply the ground may rise or fall from the camera's and its chunks still be kept in view. */
 const GROUND_RISE = 0.8
 
 /**
- * Internal: the place the grass around a geographic position is laid from, on a lattice over the globe, so that the same
- * place grows the same blades on every visit. Radians, and a seed of its own.
+ * Internal: the place the grass around a geographic position is laid from, on a lattice over the globe, so that a
+ * place grows the same blades on every visit (but for a walk a little past its border). Radians, and a seed of its own.
  * @example
  * // no-check
  * const { longitude, latitude, seed } = grassFieldAt(0.1, 0.7)

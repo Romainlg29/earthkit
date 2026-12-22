@@ -8,7 +8,7 @@ import { uniform } from 'three/tsl'
 import { computeWaterOptics } from '../optics.js'
 import { FLOW_BANK_TEXELS, FLOW_MAP_SIZE, FLOW_MAXIMUM_SPEED } from './flowField.js'
 import { FlowMapBuilder } from './FlowMapBuilder.js'
-import { FlowMapLevel, waterOnMap, wrapLongitude, type ReadLine } from './FlowMapLevel.js'
+import { createFlowTexture, FlowMapLevel, waterOnMap, wrapLongitude, type ReadLine } from './FlowMapLevel.js'
 import {
   featuresOf,
   riverWidthMeters,
@@ -31,6 +31,8 @@ const RECENTRE_SHARE = 0.4
 const HEIGHT_SHARE = 3
 /** How far the camera may go from the plane's anchor before the plane is laid again, metres. */
 const RELAY_METERS = 8000
+/** And how far the ground may lie over or under it: maps are laid true at the plane's own height. */
+const RELAY_HEIGHT_METERS = 300
 /** How long after a reading that failed (a style still loading) it is tried again, milliseconds. */
 const RETRY_MILLISECONDS = 3000
 const BUILD_BUDGET_MILLISECONDS = 2
@@ -52,7 +54,7 @@ export interface InlandWaterOptions extends Partial<InlandWaterSettings>, Inland
 
 /** The water at a place, for `InlandWater.flowAt`. */
 export interface InlandWaterFlow {
-  /** Metres per second towards the east and the north: both 0 on a lake. */
+  /** Metres per second towards the east and the north: both 0 where no river's line runs through the water. */
   eastMetersPerSecond: number
   northMetersPerSecond: number
   /** How far the nearest bank is, metres, as far as the map there knows (16 m near the camera). */
@@ -94,11 +96,13 @@ export class InlandWater implements EarthPlugin {
   protected source: InlandWaterSource | null = null
   protected lineOptions: InlandWaterLineOptions = {}
   protected readonly plane = new GroundPlane()
-  protected readonly levels = LEVEL_HALF_SIZES.map(halfSize => new FlowMapLevel(halfSize))
+  protected readonly map = createFlowTexture(LEVEL_HALF_SIZES.length)
+  protected readonly levels = LEVEL_HALF_SIZES.map((halfSize, layer) => new FlowMapLevel(halfSize, this.map, layer))
   protected readonly builder = new FlowMapBuilder()
   protected readonly nodes: InlandWaterNodes = {
     plane: this.plane,
     levels: this.levels,
+    map: this.map,
     ripples: createRippleTexture(),
     deepColor: uniform(new Color()),
     bedColor: uniform(new Color()),
@@ -117,6 +121,8 @@ export class InlandWater implements EarthPlugin {
   protected readonly windDirection = new Vector2()
   protected readonly position: GeodeticRadians = { longitude: 0, latitude: 0, heightMeters: 0 }
   protected placed = false
+  /** The ground's height under the camera, metres over the ellipsoid: kept where no tile answers. */
+  protected groundHeightMeters = 0
   /** Aborted when the source changes or the plugin goes: readings still out are dropped. */
   protected abort = new AbortController()
 
@@ -186,7 +192,8 @@ export class InlandWater implements EarthPlugin {
   uninstall(): void {
     this.builder.dispose()
     this.nodes.ripples.dispose()
-    for (const level of this.levels) level.dispose()
+    this.map.dispose()
+    for (const level of this.levels) level.reading = null
   }
 
   /** Whether water is being read or laid out: false once what the camera sees is drawn. */
@@ -216,7 +223,7 @@ export class InlandWater implements EarthPlugin {
   }
 
   protected flowOf(level: FlowMapLevel, at: number): InlandWaterFlow | null {
-    const data = level.map.image.data as Uint8Array
+    const data = level.shown
     const bankTexels = (data[at]! / 255 - 0.5) * FLOW_BANK_TEXELS * 2
 
     if (bankTexels <= 0) return null
@@ -256,9 +263,18 @@ export class InlandWater implements EarthPlugin {
 
     cameraEarth.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(earthInverse.copy(earth.matrixWorld).invert())
     earthCenteredToGeodetic(cameraEarth.x, cameraEarth.y, cameraEarth.z, position)
-    if (!this.placed || Math.hypot(plane.camera.value.x, plane.camera.value.y) > RELAY_METERS) this.layPlane()
-
+    this.groundHeightMeters = earth.terrain?.sampleElevation(position.longitude, position.latitude) ?? this.groundHeightMeters
     plane.follow(camera, earth)
+    // On this frame's camera, not the last one's: after a jump the maps are sized by the plane where it now is.
+    if (
+      !this.placed ||
+      Math.hypot(plane.camera.value.x, plane.camera.value.y) > RELAY_METERS ||
+      Math.abs(this.groundHeightMeters - plane.heightMeters) > RELAY_HEIGHT_METERS
+    ) {
+      this.layPlane()
+      plane.follow(camera, earth)
+    }
+
     if ((this.features === null && this.source === null) || morph >= 1) return false
 
     for (const level of this.levels) this.updateLevel(level)
@@ -279,11 +295,11 @@ export class InlandWater implements EarthPlugin {
     nodes.windOffset.value.x += windDirection.x * drift
     nodes.windOffset.value.y += windDirection.y * drift
 
-    return near.place !== null && position.heightMeters < near.halfSizeMeters * HEIGHT_SHARE + 9000 && (drift > 0 || flowSpeedFactor > 0)
+    return near.place !== null && position.heightMeters - this.groundHeightMeters < near.halfSizeMeters * HEIGHT_SHARE && (drift > 0 || flowSpeedFactor > 0)
   }
 
   protected layPlane(): void {
-    this.plane.place(this.position.longitude, this.position.latitude, 0)
+    this.plane.place(this.position.longitude, this.position.latitude, this.groundHeightMeters)
     this.placed = true
     for (const level of this.levels) level.lay(this.plane)
   }
@@ -292,7 +308,7 @@ export class InlandWater implements EarthPlugin {
   protected updateLevel(level: FlowMapLevel): void {
     if (level.reading !== null || performance.now() < level.retryAt) return
 
-    const height = this.position.heightMeters - (this.earth?.terrain?.sampleElevation(this.position.longitude, this.position.latitude) ?? 0)
+    const height = this.position.heightMeters - this.groundHeightMeters
 
     if (height > level.halfSizeMeters * HEIGHT_SHARE || !level.left(this.position, RECENTRE_SHARE)) return
 
@@ -325,6 +341,8 @@ export class InlandWater implements EarthPlugin {
 
       level.reading = null
       level.retryAt = performance.now() + RETRY_MILLISECONDS
+      // An idle earth draws no frame to try again in.
+      setTimeout(() => this.earth?.requestFrame(), RETRY_MILLISECONDS + 1)
     }
 
     this.earth?.requestFrame()
