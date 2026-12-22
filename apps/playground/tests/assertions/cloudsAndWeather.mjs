@@ -7,6 +7,10 @@ const cloudCoverage = result => [
     'the clouds cover more of the globe as the coverage grows (0.25 < 0.5 < 0.8, by 2 points of the screen each; measured 5.6, 9.1, 11.9 lit and 10.3, 15.7, 19.3 unlit)',
     result.shares?.[0.25] + 0.02 < result.shares?.[0.5] && result.shares?.[0.5] + 0.02 < result.shares?.[0.8],
   ],
+  [
+    'the clouds stay the same from orbit as their rays move within the pixel (four pictures within 1 point of the screen; 3 when the ground cut them)',
+    result.settled?.length === 4 && Math.max(...result.settled) - Math.min(...result.settled) < 0.01,
+  ],
   ['half cover changes 8 to 30 % of the screen from orbit (the globe fills about 40 %)', result.shares?.[0.5] > 0.08 && result.shares?.[0.5] < 0.3],
 ]
 

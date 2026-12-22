@@ -117,6 +117,14 @@ const cloudsInOrbit = async (query, changedShare) => {
     shares.set(coverage, await changedShare(orbit.page, `orbit-${coverage}`))
   }
 
+  // Drawn again one frame further round the eight ray offsets each time: the clouds stay the same.
+  const settled = []
+
+  for (let frame = 0; frame < 4; frame++) {
+    await orbit.page.evaluate(() => window.earth.requestFrame())
+    settled.push(await changedShare(orbit.page, `orbit-settled-${frame}`))
+  }
+
   // A coverage map overcast west of the view's central meridian (-30°) and clear east of it: clouds on the left half.
   await orbit.page.evaluate(() => {
     const canvas = document.createElement('canvas')
@@ -167,7 +175,7 @@ const cloudsInOrbit = async (query, changedShare) => {
 
   await orbit.page.close()
 
-  return { orbit, shares, map, flat, flatView }
+  return { orbit, shares, settled, map, flat, flatView }
 }
 
 /**
@@ -177,7 +185,7 @@ const cloudsInOrbit = async (query, changedShare) => {
  */
 export const cloudLayer = async (name, query) => {
   const changedShare = changedShareIn(name)
-  const { orbit, shares, map, flat, flatView } = await cloudsInOrbit(query, changedShare)
+  const { orbit, shares, settled, map, flat, flatView } = await cloudsInOrbit(query, changedShare)
 
   // Under the clouds, looking at the horizon: their bases change the sky over a clear one.
   const { under, sky } = await cloudsUnder(query, changedShare)
@@ -238,7 +246,7 @@ export const cloudLayer = async (name, query) => {
     await ground.page.close()
   }
 
-  results.push({ check: `clouds, ${name}`, shares: Object.fromEntries(shares), map, flat, flatView, sky, thick, shadow, errors })
+  results.push({ check: `clouds, ${name}`, shares: Object.fromEntries(shares), settled, map, flat, flatView, sky, thick, shadow, errors })
 }
 
 // The passes that draw: a screen effect standing by stays registered, drawing nothing.

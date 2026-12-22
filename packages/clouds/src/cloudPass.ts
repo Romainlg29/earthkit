@@ -332,6 +332,18 @@ export class CloudPass {
     return vec4((rebuilt ?? lowResolution) as unknown as Node<'vec4'>).mul(drawing) as unknown as Node<'vec4'>
   }
 
+  /**
+   * How much nearer than the ground on the ray the depth read for it may be, kilometres. The depth is that of the
+   * nearest full-resolution pixel, up to half its diagonal away: from orbit, on ground seen at a slant, more than the
+   * height of the clouds, which it then cut away in blocks, others each frame. None at full resolution.
+   */
+  protected sceneSlackKilometers(pass: CloudPassFrame, footprintKilometers: Node<'float'>, slant: Node<'float'>): Node<'float'> {
+    if (!pass.temporal) return float(0)
+
+    // The highest scale: `'auto'` may lower it without building the pass again, which only leaves more slack.
+    return footprintKilometers.mul(slant).mul(CLOUD_QUALITY_LEVELS[this.host.quality()].resolutionScale * Math.SQRT1_2) as unknown as Node<'float'>
+  }
+
   /** Where the ray meets the mid-height shell: the sheet's cloud into `hit`, or how many pixels to step through the thickness. */
   protected findSheet(pass: CloudPassFrame, pixel: CloudPixelRay, found: CloudSheetFind): void {
     const { thicknessSteps, volumetric, farJitter } = pass
@@ -350,11 +362,13 @@ export class CloudPass {
         const incidence = max(abs(dot(direction, up)), 0.02).toConst()
         // A pixel's size on the shell, kilometres: wider at grazing angles.
         const footprintKilometers = distanceKilometers.mul(pixelPerKilometer).div(incidence).toConst()
+        const slant = sqrt(float(1).sub(incidence.mul(incidence))).toConst()
+        const sceneLimitKilometers = sceneKilometers.add(select(outside, this.sceneSlackKilometers(pass, footprintKilometers, slant), float(0))).toConst()
         // At the ultra quality, the far layer takes over from the volume pixel by pixel across the fade band, so a cloud it
         // finds there never hides the clouds behind it from the pixels where the volume still counts.
         const inFront = volumetric
-          ? distanceKilometers.lessThan(sceneKilometers).and(this.shading.farWeight(distanceKilometers).greaterThan(farJitter!))
-          : distanceKilometers.lessThan(sceneKilometers)
+          ? distanceKilometers.lessThan(sceneLimitKilometers).and(this.shading.farWeight(distanceKilometers).greaterThan(farJitter!))
+          : distanceKilometers.lessThan(sceneLimitKilometers)
         const sampleSheet = (): void => {
           const density = this.shading.density(point, footprintKilometers).toConst()
 
@@ -373,10 +387,7 @@ export class CloudPass {
         else {
           // How far apart on the screen the layer's base and top are along this pixel, in pixels: its thickness only
           // shows at a slant, close enough.
-          const thicknessPixels = this.shading.thicknessKilometers
-            .mul(sqrt(float(1).sub(incidence.mul(incidence))))
-            .div(incidence)
-            .div(footprintKilometers)
+          const thicknessPixels = this.shading.thicknessKilometers.mul(slant).div(incidence).div(footprintKilometers)
 
           // Terrain in front of the mid-height shell may still stand in the layer (a mountain): clouds can hide its slopes.
           If(inFront.and(thicknessPixels.lessThan(2)), sampleSheet).Else(() => {
