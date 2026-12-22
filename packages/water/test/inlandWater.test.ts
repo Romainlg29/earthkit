@@ -91,6 +91,15 @@ describe('buildFlowMap', () => {
       lines: [{ path: Float64Array.of(80, 10, 80, 500), widthTexels: 4, speedMetersPerSecond: 3 }],
     })
 
+    // 3 texels of land between them: within one cell of the flow's grid.
+    const touching = build({
+      polygons: [[box(100, 100, 400, 400)]],
+      lines: [{ path: Float64Array.of(96, 10, 96, 500), widthTexels: 2, speedMetersPerSecond: 3 }],
+    })
+
+    expect(touching(105, 250).speed).toBe(0)
+    expect(touching(250, 250).speed).toBe(0)
+    expect(touching(96, 250).speed).toBeCloseTo(3, 1)
     expect(lake.speed).toBe(0)
     expect(far.speed).toBe(0)
     expect(beside(250, 250).speed).toBe(0)

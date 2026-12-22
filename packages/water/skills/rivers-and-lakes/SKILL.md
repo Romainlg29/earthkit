@@ -91,7 +91,7 @@ Draw lines downstream: that is the way the water goes. `lineWidthMeters` is a nu
 `riverWidthMeters` reads the feature's `width`, else its class (river and canal 10 m, stream 2.5 m, ditch 1.5 m).
 
 The flow spreads from a line through the water around it, slowing until it stops some hundred metres away. A lake with no
-line stays still, however near a stream is; one that a river's line crosses moves along the line only.
+line stays still beside a stream, as long as a texel of land parts them (2 m near the camera, 72 m far away); one that a river's line crosses moves along the line only.
 
 ### How the water looks
 

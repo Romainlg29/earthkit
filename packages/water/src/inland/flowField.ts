@@ -60,6 +60,9 @@ export class FlowMapScratch {
   /** Cells from a river's line to each cell through the water, plus 1; 0 where none leads. */
   readonly steps = new Uint16Array(FLOW_GRID_SIZE ** 2)
   readonly queue = new Uint16Array(FLOW_GRID_SIZE ** 2)
+  /** 1 for each texel whose water a river's line runs through, however far along the water. */
+  readonly running = new Uint8Array(FLOW_MAP_SIZE ** 2)
+  readonly texels = new Uint32Array(FLOW_MAP_SIZE ** 2)
 }
 
 /** Raises each texel to the share of it the polygons cover. Overlapping ones (a river cut into map tiles) join without a seam. */
@@ -284,6 +287,70 @@ const lowerEnvelope = (distances: Float64Array, offset: number, stride: number, 
 const parabolaCrossing = (line: Float64Array, from: number, to: number): number => (line[to]! - line[from]! + to * to - from * from) / (2 * (to - from))
 
 /**
+ * Marks the water the lines run through, texel by texel: the flow's grid is too coarse to tell a lake from the stream that
+ * passes beside it.
+ */
+const markRunningWater = function* (lines: FlowMapWater['lines'], scratch: FlowMapScratch): Generator<void, void, void> {
+  let marked = 0
+  let segments = 0
+
+  scratch.running.fill(0)
+  for (const { path } of lines) {
+    for (let index = 0; index + 3 < path.length; index += 2) {
+      marked = markSegment(segmentOf(path, index), marked, scratch)
+      if (++segments % (POINTS_PER_STEP / 20) === 0) yield
+    }
+  }
+
+  for (let at = 0; at < marked; at++) {
+    if (at % (POINTS_PER_STEP * 10) === 0) yield
+
+    marked = markAround(scratch.texels[at]!, marked, scratch)
+  }
+}
+
+/** Marks the wet texels beside one. Returns how many are marked. */
+const markAround = (texel: number, marked: number, scratch: FlowMapScratch): number => {
+  const column = texel % FLOW_MAP_SIZE
+  let count = marked
+
+  if (column > 0) count = markTexel(texel - 1, count, scratch)
+
+  if (column < FLOW_MAP_SIZE - 1) count = markTexel(texel + 1, count, scratch)
+
+  if (texel >= FLOW_MAP_SIZE) count = markTexel(texel - FLOW_MAP_SIZE, count, scratch)
+
+  if (texel < FLOW_MAP_SIZE * (FLOW_MAP_SIZE - 1)) count = markTexel(texel + FLOW_MAP_SIZE, count, scratch)
+
+  return count
+}
+
+/** Marks the wet texels a piece of a line crosses. Returns how many are marked. */
+const markSegment = (segment: Segment, marked: number, scratch: FlowMapScratch): number => {
+  const { west, east, south, north } = cellsReached(segment, 1, FLOW_MAP_SIZE)
+  let count = marked
+
+  for (let row = south; row <= north; row++) {
+    for (let column = west; column <= east; column++) {
+      // Half a texel's diagonal, squared.
+      if (squaredDistanceTo(segment, column + 0.5, row + 0.5) <= 0.5) count = markTexel(row * FLOW_MAP_SIZE + column, count, scratch)
+    }
+  }
+
+  return count
+}
+
+/** Marks and queues a texel, if it is wet and not marked yet. Returns how many are marked. */
+const markTexel = (texel: number, marked: number, { coverage, running, texels }: FlowMapScratch): number => {
+  if (running[texel] === 1 || coverage[texel] === 0) return marked
+
+  running[texel] = 1
+  texels[marked] = texel
+
+  return marked + 1
+}
+
+/**
  * Spreads the lines' direction and speed over the water around them, cell by cell through the water: a wide river flows from
  * bank to bank, and a lake beside a stream stays still.
  */
@@ -310,7 +377,7 @@ const spreadFlow = function* (lines: FlowMapWater['lines'], reachTexels: number,
     if (at % POINTS_PER_STEP === 0) yield
 
     // Dry cells take the flow beside them, for the banks between, and pass it no further.
-    if (steps[cell]! <= reachCells && isWet(scratch.coverage, cell)) queued = flowOn(scratch, cell, queued)
+    if (steps[cell]! <= reachCells && isRunning(scratch.running, cell)) queued = flowOn(scratch, cell, queued)
   }
 
   for (let cell = 0; cell < steps.length; cell++) flow[cell * 4 + 2]! *= 1 - smoothShare((steps[cell]! - 1) / reachCells)
@@ -341,14 +408,14 @@ const smoothShare = (share: number): number => {
   return within * within * (3 - 2 * within)
 }
 
-/** Whether any of a cell's texels holds water. */
-const isWet = (coverage: Float32Array, cell: number): boolean => {
+/** Whether any of a cell's texels holds running water. */
+const isRunning = (running: Uint8Array, cell: number): boolean => {
   const side = FLOW_MAP_SIZE / FLOW_GRID_SIZE
   const column = (cell % FLOW_GRID_SIZE) * side
   const row = Math.floor(cell / FLOW_GRID_SIZE) * side
 
   for (let y = row; y < row + side; y++) {
-    for (let x = column; x < column + side; x++) if (coverage[y * FLOW_MAP_SIZE + x]! > 0) return true
+    for (let x = column; x < column + side; x++) if (running[y * FLOW_MAP_SIZE + x] === 1) return true
   }
 
   return false
@@ -444,7 +511,7 @@ const sampleGrid = (grid: Float32Array, x: number, y: number, part: number): num
 }
 
 /** Writes the map's texels: bytes, the flow only near the water. */
-const writeTexels = function* ({ data }: FlowMapTarget, { outside, inside, flow }: FlowMapScratch): Generator<void, void, void> {
+const writeTexels = function* ({ data }: FlowMapTarget, { coverage, running, outside, inside, flow }: FlowMapScratch): Generator<void, void, void> {
   for (let row = 0; row < FLOW_MAP_SIZE; row++) {
     if (row % ROWS_PER_STEP === 0) yield
 
@@ -453,7 +520,8 @@ const writeTexels = function* ({ data }: FlowMapTarget, { outside, inside, flow 
       const distance = Math.sqrt(inside[at]!) - Math.sqrt(outside[at]!)
 
       data[at * 4] = Math.round(Math.min(Math.max(distance / (FLOW_BANK_TEXELS * 2) + 0.5, 0), 1) * 255)
-      if (distance > -FLOW_BANK_TEXELS) writeFlow(data, at, flow)
+      // The land beside water carries its flow too, for the blend across the bank.
+      if (distance > -FLOW_BANK_TEXELS && (running[at] === 1 || coverage[at] === 0)) writeFlow(data, at, flow)
       else writeStill(data, at * 4)
     }
   }
@@ -500,6 +568,7 @@ export const buildFlowMap = function* (water: FlowMapWater, target: FlowMapTarge
   yield* coverPolygons(water.polygons, scratch)
   yield* coverLines(water.lines, scratch.coverage)
   yield* bankDistances(scratch)
+  yield* markRunningWater(water.lines, scratch)
   yield* spreadFlow(water.lines, target.reachTexels, scratch)
   yield* writeTexels(target, scratch)
 }

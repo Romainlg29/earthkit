@@ -159,6 +159,9 @@ export class GrassCoverage {
     this.near.reading = null
     this.far.reading = null
     this.map.dispose()
+    // Installed again, one map read anew must not be the only one uploaded.
+    this.map.addLayerUpdate(0)
+    this.map.addLayerUpdate(1)
   }
 
   /** @hot */

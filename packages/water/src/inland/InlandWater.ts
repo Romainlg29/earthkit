@@ -266,12 +266,12 @@ export class InlandWater implements EarthPlugin {
     this.groundHeightMeters = earth.terrain?.sampleElevation(position.longitude, position.latitude) ?? this.groundHeightMeters
     plane.follow(camera, earth)
     // On this frame's camera, not the last one's: after a jump the maps are sized by the plane where it now is.
-    if (
-      !this.placed ||
-      Math.hypot(plane.camera.value.x, plane.camera.value.y) > RELAY_METERS ||
-      Math.abs(this.groundHeightMeters - plane.heightMeters) > RELAY_HEIGHT_METERS
-    ) {
-      this.layPlane()
+    if (!this.placed || Math.hypot(plane.camera.value.x, plane.camera.value.y) > RELAY_METERS) {
+      this.layPlane(position.longitude, position.latitude)
+      plane.follow(camera, earth)
+    } else if (Math.abs(this.groundHeightMeters - plane.heightMeters) > RELAY_HEIGHT_METERS) {
+      // Where it is: the ripples lie on the plane, and would jump with its anchor.
+      this.layPlane(plane.longitudeRadians, plane.latitudeRadians)
       plane.follow(camera, earth)
     }
 
@@ -298,8 +298,8 @@ export class InlandWater implements EarthPlugin {
     return near.place !== null && position.heightMeters - this.groundHeightMeters < near.halfSizeMeters * HEIGHT_SHARE && (drift > 0 || flowSpeedFactor > 0)
   }
 
-  protected layPlane(): void {
-    this.plane.place(this.position.longitude, this.position.latitude, this.groundHeightMeters)
+  protected layPlane(longitude: number, latitude: number): void {
+    this.plane.place(longitude, latitude, this.groundHeightMeters)
     this.placed = true
     for (const level of this.levels) level.lay(this.plane)
   }
