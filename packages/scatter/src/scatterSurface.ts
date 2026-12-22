@@ -110,7 +110,13 @@ export const findMesh = (scene: Object3D): Mesh | null => {
  * @internal
  * @hot
  */
-export const groundVersion = (mesh: Mesh): number => (mesh.geometry.getAttribute('position') as BufferAttribute).version
+export const groundVersion = (mesh: Mesh): number => {
+  const position = mesh.geometry.getAttribute('position') as BufferAttribute | InterleavedBufferAttribute
+
+  return (position as InterleavedBufferAttribute).isInterleavedBufferAttribute
+    ? (position as InterleavedBufferAttribute).data.version
+    : (position as BufferAttribute).version
+}
 
 interface WorldSphere {
   readonly sphere: Sphere
