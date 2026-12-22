@@ -33,6 +33,32 @@ const frames = (controller: { update(deltaSeconds: number): void }, count: numbe
   for (let frame = 0; frame < count; frame++) controller.update(1 / 60)
 }
 
+describe('clampAboveTerrain over a tileset below the ellipsoid', () => {
+  /** Tilesets answer null from above every top, here -115 m, and the roof at -120 m below it. */
+  const createSunkenEarth = (): Earth => {
+    const earth = new Earth()
+
+    earth.sampleGroundElevation = (_longitude, _latitude, belowMeters = -Infinity) => (belowMeters > -115 ? null : -120)
+
+    return earth
+  }
+
+  it.each([-113, -60, -10, 5])('leaves a camera above the roof at %s m', heightMeters => {
+    const camera = new PerspectiveCamera()
+
+    camera.position.copy(toCartesian([...PARIS, heightMeters]))
+    expect(clampAboveTerrain(createSunkenEarth(), camera, 2)).toBe(false)
+  })
+
+  it('lifts a camera inside the roof', () => {
+    const camera = new PerspectiveCamera()
+
+    camera.position.copy(toCartesian([...PARIS, -130]))
+    expect(clampAboveTerrain(createSunkenEarth(), camera, 2)).toBe(true)
+    expect(heightOf(camera.position)).toBeCloseTo(-118, 2)
+  })
+})
+
 describe('geodesy and orientation', () => {
   it('turns ECEF positions back into longitude, latitude and height', () => {
     for (const position of [

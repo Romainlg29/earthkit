@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setCameraView, toCartesian } from '../src/core/camera.js'
 import { GlobeController } from '../src/core/GlobeController.js'
 import { Tileset } from '../src/core/Tileset.js'
+import { tileDrawStateOf } from '../src/core/tileset/tilesetState.js'
 import { TilesetPlacement } from '../src/core/tileset/TilesetPlacement.js'
 import type { TilesetLoadError } from '../src/core/tileset/TilesetOptions.js'
 import { SUMMIT, URL_OF_FIXTURE, createEarth, load, renderer, serve, settle, stubBrowser } from './helpers/tilesetFixtures.js'
@@ -310,6 +311,28 @@ describe('a tileset of the whole Earth', () => {
 })
 
 describe('tiles on the flat map', () => {
+  it('follow the change of view while other tiles stream in', async () => {
+    const { earth, camera, tileset } = await load()
+    const internals = tileset as unknown as { placement: { dirty: boolean } }
+
+    earth.setView('2d', { durationSeconds: 0.5 })
+    for (let frame = 0; frame < 60; frame++) {
+      internals.placement.dirty = true
+      earth.update(camera, renderer, 1 / 60)
+    }
+
+    expect(earth.view.morph).toBe(1)
+    const morphs: number[] = []
+
+    tileset.object.traverse(part => {
+      const state = tileDrawStateOf(part)
+
+      if (state !== undefined) morphs.push(state.morph)
+    })
+    expect(morphs.length).toBeGreaterThan(0)
+    for (const morph of morphs) expect(morph).toBeCloseTo(1, 6)
+  })
+
   const loadFlat = async () => {
     const { earth, camera, tileset } = await load()
 

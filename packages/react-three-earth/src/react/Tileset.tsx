@@ -82,7 +82,10 @@ const useTilesetSettings = (
  *     <Tileset
  *       url="https://example.com/city/tileset.json"
  *       attribution="© Example City"
- *       onLoad={tileset => void earth.camera.fitBounds(tileset.getBounds()!)}
+ *       onLoad={tileset => {
+ *         const bounds = tileset.getBounds()
+ *         if (bounds !== null) void earth.camera.fitBounds(bounds)
+ *       }}
  *     />
  *   )
  * }

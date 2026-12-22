@@ -118,7 +118,9 @@ export class TilesetPlacement {
   apply(visibleTiles: ReadonlySet<Tile>, activeTiles: ReadonlySet<Tile>, view: ViewMorph | null): boolean {
     const morph = view?.morph ?? 0
 
-    if (!this.dirty && !this.followView(view, morph)) return false
+    const viewChanged = this.followView(view, morph)
+
+    if (!this.dirty && !viewChanged) return false
 
     this.dirty = false
     let moved = false

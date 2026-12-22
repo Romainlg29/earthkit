@@ -58,7 +58,10 @@ const hits: Intersection[] = []
  *
  * const tileset = new Tileset({
  *   url: 'https://example.com/city/tileset.json',
- *   onLoad: tileset => void earth.camera.fitBounds(tileset.getBounds()!),
+ *   onLoad: tileset => {
+ *     const bounds = tileset.getBounds()
+ *     if (bounds !== null) void earth.camera.fitBounds(bounds)
+ *   },
  * })
  * earth.addTileset(tileset)
  * ```
@@ -209,8 +212,11 @@ export class Tileset implements AttributionProvider {
   }
 
   set ground(value: boolean) {
+    if (this.groundValue === value) return
+
     this.groundValue = value
     this.groundVersionValue++
+    this.requestFrame()
   }
 
   /** Screen-space error target in pixels (`TilesetOptions.errorTargetPixels`). Applies without a reload. */
@@ -383,11 +389,14 @@ export class Tileset implements AttributionProvider {
     if (!this.visible || this.object.parent === null || !this.ready) return null
 
     const tiles = this.tiles as unknown as { accelerateRaycast: boolean }
+    const { accelerateRaycast } = tiles
 
     // The bounds the fast way walks stand on the globe; on the flat map every shown tile is tested by its own sphere.
-    tiles.accelerateRaycast = (this.view?.morph ?? 0) === 0
+    if ((this.view?.morph ?? 0) !== 0) tiles.accelerateRaycast = false
+
     hits.length = 0
     raycaster.intersectObject(this.object, true, hits)
+    tiles.accelerateRaycast = accelerateRaycast
     let closest: Intersection | null = null
 
     for (const hit of hits) {

@@ -6,7 +6,7 @@ description: >
   photorealistic tiles. Covers tokens, decoders, placement, picking features and their properties, custom
   materials, and drawing, measuring and pins on top of a tileset.
 metadata:
-  purpose: 'Documents <Tileset> and the vanilla Tileset: any 3D Tiles 1.0 or 1.1 URL lit and hazed with the terrain, Gaussian splats and point clouds, Cesium ion and Google sign-in, placement, picking features, ground behaviour, materials, memory and its limits.'
+  purpose: 'Documents <Tileset> and the vanilla Tileset: a 3D Tiles 1.0 or 1.1 URL lit and hazed with the terrain, Gaussian splats and point clouds, Cesium ion and Google sign-in, placement, picking features, ground behaviour, materials, memory and its limits.'
   type: framework
   framework: 'react'
   library: '@earthkit/globe'
@@ -16,6 +16,7 @@ sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/tileset/EarthTilesets.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/tileset/SplatDecoder.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/tileset/TilesetMaterialsPlugin.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/tileset/TilesetOptions.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/Tileset.tsx'
   - 'Romainlg29/earthkit:apps/playground/src/examples/TilesetExample.tsx'
 requires:
