@@ -511,7 +511,9 @@ const sampleGrid = (grid: Float32Array, x: number, y: number, part: number): num
 }
 
 /** Writes the map's texels: bytes, the flow only near the water. */
-const writeTexels = function* ({ data }: FlowMapTarget, { coverage, running, outside, inside, flow }: FlowMapScratch): Generator<void, void, void> {
+const writeTexels = function* ({ data }: FlowMapTarget, scratch: FlowMapScratch): Generator<void, void, void> {
+  const { coverage, running, outside, inside, flow } = scratch
+
   for (let row = 0; row < FLOW_MAP_SIZE; row++) {
     if (row % ROWS_PER_STEP === 0) yield
 
@@ -521,10 +523,23 @@ const writeTexels = function* ({ data }: FlowMapTarget, { coverage, running, out
 
       data[at * 4] = Math.round(Math.min(Math.max(distance / (FLOW_BANK_TEXELS * 2) + 0.5, 0), 1) * 255)
       // The land beside water carries its flow too, for the blend across the bank.
-      if (distance > -FLOW_BANK_TEXELS && (running[at] === 1 || coverage[at] === 0)) writeFlow(data, at, flow)
+      if (distance > -FLOW_BANK_TEXELS && (running[at] === 1 || (coverage[at] === 0 && !isBesideStill(scratch, column, row)))) writeFlow(data, at, flow)
       else writeStill(data, at * 4)
     }
   }
+}
+
+/** Whether a texel touches still water, whose bank its flow would show on: the map is read blended between texels. */
+const isBesideStill = ({ coverage, running }: FlowMapScratch, column: number, row: number): boolean => {
+  for (let y = Math.max(row - 1, 0); y <= Math.min(row + 1, FLOW_MAP_SIZE - 1); y++) {
+    for (let x = Math.max(column - 1, 0); x <= Math.min(column + 1, FLOW_MAP_SIZE - 1); x++) {
+      const at = y * FLOW_MAP_SIZE + x
+
+      if (coverage[at]! > 0 && running[at] === 0) return true
+    }
+  }
+
+  return false
 }
 
 const writeStill = (data: Uint8Array, at: number): void => {
