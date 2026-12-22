@@ -1,0 +1,38 @@
+name: Supply chain
+
+# Runs only when a pull request changes a workflow or a dependency
+on:
+  pull_request:
+    paths:
+      - .github/**
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - '**/package.json'
+
+permissions:
+  contents: read
+
+cache-mode: none
+
+concurrency:
+  group: supply-chain-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Workflow scan and dependency review
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Script injection, excessive permissions, unpinned actions, cache poisoning
+      - uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          version: 1.33.1
+          advanced-security: false
+      # Fails on a dependency the pull request adds that is malware or has a known vulnerability
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high

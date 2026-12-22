@@ -11,3 +11,20 @@ peerDependencyRules:
     # Remove once @aeronautic publishes a release for three 0.187.
     '@aeronautic/core>three': '0.187'
     '@aeronautic/afterburner>three': '0.187'
+
+# Supply chain rules (https://pnpm.io/supply-chain-security), checked when a version is resolved, so when the lockfile changes.
+# A hijacked release is usually found and unpublished within hours: only take versions at least 3 days old (in minutes)
+minimumReleaseAge: 4320
+# Refuse a version published with weaker proof of its origin than an earlier one (provenance, trusted publisher)
+trustPolicy: no-downgrade
+# The React Three Fiber 10 alpha, published by hand by one of its maintainers after releases from CI
+trustPolicyExclude:
+  - '@react-three/fiber@10.0.0-alpha.6'
+  - '@react-three/tsl@10.0.0-alpha.6'
+# A dependency's own dependencies come from the registry, never from a git or tarball address
+blockExoticSubdeps: true
+# No dependency runs a script at install, and a new one that wants to fails the install until it is listed here. esbuild's
+# only checks its binary, which its platform package already provides
+strictDepBuilds: true
+ignoredBuiltDependencies:
+  - esbuild

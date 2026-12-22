@@ -1,15 +1,12 @@
-// Publishes every public package whose version is not on npm yet (Release workflow, `--provenance`; by hand for the first
-// version, see .changeset/README.md). pnpm packs (`workspace:*` becomes versions; scripts and dev dependencies are stripped).
-// Then npm publishes the tarball under the pre-mode tag or `latest`. `--dry-run` packs and checks only.
+// Publishes the tarballs `pack.mjs` left in release/ whose version is not on npm yet, under the pre-mode tag or `latest`.
+// The Release workflow runs it with `--provenance` in a job that installs nothing, so it uses Node's own modules only and
+// checks each tarball against the repository first. `--dry-run` checks and publishes nothing.
 import { execFileSync } from 'node:child_process'
-import { appendFileSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { basename, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { appendFileSync, existsSync, readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 
-const root = fileURLToPath(new URL('..', import.meta.url))
-// npm and pnpm are .cmd files on Windows, which Node only starts through a shell. Every argument is a plain name, never a
-// path (the folder may hold `&`): the commands run in the package's folder.
-const shell = process.platform === 'win32'
+import { packages, readPackedManifest, releaseDirectory, root, shell } from './releasePackages.mjs'
+
 const dryRun = process.argv.includes('--dry-run')
 const provenance = process.argv.includes('--provenance')
 
@@ -17,23 +14,44 @@ const preStatePath = join(root, '.changeset/pre.json')
 const preState = existsSync(preStatePath) ? JSON.parse(readFileSync(preStatePath, 'utf8')) : undefined
 const distTag = preState?.mode === 'pre' ? preState.tag : 'latest'
 
-const run = (command, args, cwd, quiet = false) => {
-  return execFileSync(command, args, { cwd, shell, encoding: 'utf8', stdio: ['ignore', 'pipe', quiet ? 'ignore' : 'inherit'] })
-}
-
 const isOnNpm = (name, version) => {
   try {
-    return run('npm', ['view', `${name}@${version}`, 'version'], root, true).trim() === version
+    const published = execFileSync('npm', ['view', `${name}@${version}`, 'version'], {
+      cwd: root,
+      shell,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    })
+
+    return published.trim() === version
   } catch {
     return false // E404: the package or the version does not exist yet
   }
 }
 
-const packages = readdirSync(join(root, 'packages'))
-  .map(folder => join(root, 'packages', folder))
-  .filter(directory => existsSync(join(directory, 'package.json')))
-  .map(directory => ({ directory, manifest: JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8')) }))
-  .filter(({ manifest }) => !manifest.private)
+/** Throws when a tarball is not the repository's package: another name or version, scripts, or dependencies it does not declare. */
+const checkTarball = ({ manifest, tarball }) => {
+  const packed = readPackedManifest(tarball)
+
+  if (packed.name !== manifest.name || packed.version !== manifest.version) {
+    throw new Error(`${tarball} holds ${packed.name}@${packed.version}, not ${manifest.name}@${manifest.version}.`)
+  }
+
+  if (packed.scripts !== undefined) throw new Error(`${tarball} has scripts, which would run on the machines that install it.`)
+
+  for (const field of ['dependencies', 'optionalDependencies', 'peerDependencies']) {
+    const declared = manifest[field] ?? {}
+    const found = packed[field] ?? {}
+
+    for (const name of new Set([...Object.keys(declared), ...Object.keys(found)])) {
+      const isWorkspaceRange = declared[name]?.startsWith('workspace:') && found[name] !== undefined && !found[name].startsWith('workspace:')
+
+      if (found[name] !== declared[name] && !isWorkspaceRange) {
+        throw new Error(`${tarball} has ${name}@${found[name]} in its ${field}, and the repository ${declared[name]}.`)
+      }
+    }
+  }
+}
 
 const versions = new Set(packages.map(({ manifest }) => manifest.version))
 
@@ -42,10 +60,21 @@ if (versions.size !== 1) {
 }
 
 const [version] = versions
+const tarballs = existsSync(releaseDirectory) ? readdirSync(releaseDirectory) : []
+const expected = new Set(packages.map(({ tarball }) => tarball))
+const missing = [...expected].filter(tarball => !tarballs.includes(tarball))
+const unexpected = tarballs.filter(tarball => !expected.has(tarball))
+
+if (missing.length > 0) throw new Error(`release/ lacks ${missing.join(', ')}: run \`node scripts/pack.mjs\` first.`)
+
+if (unexpected.length > 0) throw new Error(`release/ holds files that are no package of this version: ${unexpected.join(', ')}.`)
+
+// Every tarball is checked before the first is published
+for (const entry of packages) checkTarball(entry)
 
 const published = []
 
-for (const { directory, manifest } of packages) {
+for (const { manifest, tarball } of packages) {
   const id = `${manifest.name}@${manifest.version}`
 
   if (isOnNpm(manifest.name, manifest.version)) {
@@ -53,32 +82,15 @@ for (const { directory, manifest } of packages) {
     continue
   }
 
-  const manifestPath = join(directory, 'package.json')
-  const original = readFileSync(manifestPath, 'utf8')
-  let tarball
+  const args = ['publish', tarball, '--access', 'public', '--tag', distTag, '--ignore-scripts']
 
-  try {
-    const { scripts, devDependencies, ...installable } = manifest
+  if (provenance) args.push('--provenance')
 
-    writeFileSync(manifestPath, `${JSON.stringify(installable, null, 2)}\n`)
-    tarball = basename(JSON.parse(run('pnpm', ['pack', '--json'], directory)).filename)
-    const packed = run('tar', ['-xOzf', tarball, 'package/package.json'], directory)
+  if (dryRun) args.push('--dry-run')
 
-    if (packed.includes('"workspace:')) throw new Error(`The packed package.json of ${id} still names a workspace: version.`)
-
-    const args = ['publish', tarball, '--access', 'public', '--tag', distTag, '--ignore-scripts']
-
-    if (provenance) args.push('--provenance')
-
-    if (dryRun) args.push('--dry-run')
-
-    console.log(`npm ${args.join(' ')}`)
-    execFileSync('npm', args, { cwd: directory, shell, stdio: 'inherit' })
-    published.push(id)
-  } finally {
-    writeFileSync(manifestPath, original)
-    if (tarball) rmSync(join(directory, tarball), { force: true })
-  }
+  console.log(`npm ${args.join(' ')}`)
+  execFileSync('npm', args, { cwd: releaseDirectory, shell, stdio: 'inherit' })
+  published.push(id)
 }
 
 console.log(published.length > 0 ? `Published${dryRun ? ' (dry run)' : ''} under "${distTag}": ${published.join(', ')}` : 'Nothing to publish.')

@@ -11,14 +11,19 @@ Only the maintainer publishes. The Release workflow (`.github/workflows/release.
 1. On every push to `master`, it opens or updates a "Version packages" pull request that applies the pending
    changesets: new versions and changelogs.
 2. Merge that pull request when you want to release.
-3. Run the Release workflow by hand (Actions → Release → Run workflow) on `master`, then approve the run in the `npm`
-   environment. With no changeset left pending, it runs the checks and builds, then `scripts/publish.mjs` publishes
-   every package whose version is not on npm yet, through npm's trusted publishing (OIDC, with provenance): no npm
-   token is stored anywhere. Once they are on npm, it tags the commit `vX.Y.Z` and creates the GitHub release, marked as
-   a prerelease for any prerelease version (`-alpha.N`, `-beta.N`).
+3. Run the Release workflow by hand (Actions → Release → Run workflow) on `master`. With no changeset left pending, its
+   `pack` job runs the checks, builds, and packs every package with `scripts/pack.mjs`. It can only read the repository.
+4. Approve the `publish` job in the `npm` environment. The packages are on the run's page (the `tarballs` artifact) to
+   look at first. `scripts/publish.mjs` checks each one against the repository (name, version, dependencies, no
+   scripts), then publishes those not on npm yet through npm's trusted publishing (OIDC, with provenance): no npm token is
+   stored anywhere. Once they are on npm, the last job tags the commit `vX.Y.Z` and creates the GitHub release, marked as a
+   prerelease for any prerelease version (`-alpha.N`, `-beta.N`).
 
-A failed run publishes nothing until its publish step, so it can be run again. `scripts/publish.mjs` skips versions
-already on npm, so a run that failed halfway through the packages finishes the rest when run again.
+Nothing is published before the `publish` job, so a failed run can be run again. `scripts/publish.mjs` skips versions
+already on npm, so re-running a `publish` job that failed halfway finishes the rest.
+
+Keep the `publish` job free of installs and caches: whatever code runs in it can publish under our name. The 2026 TanStack
+compromise went through a poisoned dependency cache restored by such a job.
 
 ### One-time setup
 
@@ -31,6 +36,7 @@ Already done once; kept for a rebuild.
   ```sh
   npm login
   pnpm install && pnpm build
+  node scripts/pack.mjs
   node scripts/publish.mjs --dry-run   # what would publish, and under which dist-tag
   node scripts/publish.mjs
   ```

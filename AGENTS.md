@@ -149,6 +149,11 @@ The packages publish to npm under the `@earthkit` scope (`@earthkit/globe`, `@ea
 pull request that changes a published package adds one (`pnpm changeset`); see [.changeset/README.md](.changeset/README.md).
 Never publish from a local machine.
 
+`pnpm-workspace.yaml` holds the supply chain rules for dependencies: a new version waits 3 days, one published with weaker
+proof of origin than before is refused, and no dependency runs a script at install. When one blocks an update, check the
+package before adding an exception, and name the exact version. Pin actions to a full commit SHA, and never give a job that
+runs dependencies' code `id-token: write`.
+
 ## Checks
 
 Run before pushing. CI runs all of these on every pull request except the browser checks, which are local only, so
