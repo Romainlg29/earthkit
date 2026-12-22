@@ -73,7 +73,9 @@ describe('a region of a map style that failed', () => {
     const waiting = await setUp()
     const removed = vi.spyOn(AbortSignal.prototype, 'removeEventListener')
 
-    await vi.advanceTimersByTimeAsync(120_000)
+    await vi.advanceTimersByTimeAsync(119_000)
+    expect(waiting.overlay.heldTileCount).toBeGreaterThan(0)
+    await vi.advanceTimersByTimeAsync(1000)
     expect(waiting.overlay.heldTileCount).toBe(0)
     expect(removed).toHaveBeenCalledWith('abort', expect.any(Function))
   })
