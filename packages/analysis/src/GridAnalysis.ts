@@ -63,6 +63,7 @@ export abstract class GridAnalysis<Result> implements StatefulPlugin<AnalysisSta
   protected terrainVersion = -1
   protected quietSeconds = 0
   protected sampledDistanceMeters = Infinity
+  protected lastEdits: unknown = null
 
   constructor(name: string) {
     this.name = name
@@ -200,6 +201,12 @@ export abstract class GridAnalysis<Result> implements StatefulPlugin<AnalysisSta
   /** Has the heights read again when other terrain, finer or missing before, has come in: the analysis follows if they changed. True while it waits for quiet. */
   protected watchTerrain({ earth, camera, deltaSeconds }: PluginFrame, grid: ElevationGrid): boolean {
     const version = earth.terrain?.visibleTilesVersion ?? -1
+
+    if (earth.terrain !== null && earth.terrain.terrainEdits !== this.lastEdits) {
+      this.lastEdits = earth.terrain.terrainEdits
+      // The ground itself changed: from any distance, what was read is out of date.
+      this.sampledDistanceMeters = Infinity
+    }
 
     if (version !== this.terrainVersion) {
       this.terrainVersion = version

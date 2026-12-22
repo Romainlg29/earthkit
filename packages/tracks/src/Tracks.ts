@@ -151,6 +151,7 @@ export class Tracks implements EarthPlugin {
   protected placeAll = true
   /** Counts the changes of the terrain in view, for heights above it; -1 for heights above the ellipsoid. */
   protected groundVersion = -1
+  protected lastEdits: unknown = null
 
   constructor(options: TracksOptions) {
     const { name = 'tracks', model, clock = new TrackClock(), interpolation, extrapolateSeconds, historySeconds, trail = null, ...settings } = options
@@ -390,9 +391,8 @@ export class Tracks implements EarthPlugin {
     const cameraMoved = !this.lastCamera.equals(camera.matrixWorld)
     const placeAll = this.instances.begin(camera, earth.view) || this.placeAll
 
-    const terrain = this.settings.heightReference === 'ground' ? earth.terrain : null
+    const terrain = this.watchTerrain(earth)
 
-    this.groundVersion = terrain?.visibleTilesVersion ?? -1
     this.trails?.begin(nowSeconds, terrain)
     this.placeAll = false
     this.frame++
@@ -417,6 +417,19 @@ export class Tracks implements EarthPlugin {
     this.trails?.update(frame)
 
     return waitsForGround || (running && this.objects.length > 0)
+  }
+
+  /** The terrain the heights are above, or null for the ellipsoid; the trails are laid again once it is reshaped. @hot */
+  protected watchTerrain({ terrain }: PluginFrame['earth']): PluginFrame['earth']['terrain'] {
+    const followed = this.settings.heightReference === 'ground' ? terrain : null
+
+    this.groundVersion = followed?.visibleTilesVersion ?? -1
+    if (followed === null || followed.terrainEdits === this.lastEdits) return followed
+
+    this.lastEdits = followed.terrainEdits
+    for (const { trail } of this.objects) if (trail !== null) trail.headSeconds = Number.NaN
+
+    return followed
   }
 
   /** @hot */

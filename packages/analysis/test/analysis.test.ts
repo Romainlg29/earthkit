@@ -299,7 +299,13 @@ describe('the antimeridian and the poles', () => {
 
 /** A map whose terrain is one height everywhere, or not in view. */
 const createHost = () => {
-  const terrain = { exaggeration: 1, visibleTilesVersion: 1, height: null as number | null, sampleElevation: () => terrain.height }
+  const terrain = {
+    exaggeration: 1,
+    visibleTilesVersion: 1,
+    terrainEdits: [] as readonly string[],
+    height: null as number | null,
+    sampleElevation: () => terrain.height,
+  }
   const camera = new PerspectiveCamera()
   const earth = {
     terrain,
@@ -336,7 +342,7 @@ const createHost = () => {
 
 describe('plugins over loading terrain', () => {
   it('reads the heights again as finer terrain loads, not as coarser does', () => {
-    const { context, camera, load, run } = createHost()
+    const { terrain, context, camera, load, run } = createHost()
     const viewshed = new Viewshed({ observer: [0, 0], radiusMeters: 100, resolution: 8 })
     const heightNow = () => viewshed.getState().grid?.heightAt(0, 0) ?? null
 
@@ -356,6 +362,11 @@ describe('plugins over loading terrain', () => {
     load(90)
     run()
     expect(heightNow()).toBe(120)
+    // Unless the ground itself was reshaped.
+    terrain.terrainEdits = ['dug']
+    load(80)
+    run()
+    expect(heightNow()).toBe(80)
   })
 
   it('answers with the settings of now when an end has left the screen', () => {

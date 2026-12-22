@@ -92,32 +92,6 @@ describe('the samples of a Track', () => {
     expect(later.speedMetersPerSecond).toBe(0)
   })
 
-  it('faces the way it came while it stands, whatever was read before', () => {
-    const track = new Track()
-
-    track.add({ timeSeconds: 0, position: [0, 0] })
-    track.add({ timeSeconds: 10, position: [0.01, 0] })
-    track.add({ timeSeconds: 500, position: [0.01, 0] })
-    expect(readAt(track, 400).headingDegrees).toBeCloseTo(90, 3)
-    expect(readAt(track, 900).headingDegrees).toBeCloseTo(90, 3)
-
-    // Slowing down to stand after a turn, it does not look back at the leg before.
-    const turning = new Track()
-
-    turning.add({ timeSeconds: 0, position: [0, 0] })
-    turning.add({ timeSeconds: 600, position: [0.05, 0] })
-    turning.add({ timeSeconds: 1200, position: [0.05, 0.05] })
-    turning.add({ timeSeconds: 1800, position: [0.05, 0.05] })
-    for (const time of [1199.5, 1199.99, 1200, 1500]) expect(Math.abs(((readAt(turning, time).headingDegrees + 180) % 360) - 180)).toBeLessThan(15)
-
-    const waiting = new Track()
-
-    waiting.add({ timeSeconds: 0, position: [0, 0] })
-    waiting.add({ timeSeconds: 100, position: [0, 0] })
-    waiting.add({ timeSeconds: 110, position: [0, -0.01] })
-    expect(readAt(waiting, 50).headingDegrees).toBeCloseTo(180, 3)
-  })
-
   it('turns the short way between given headings', () => {
     const track = new Track()
 
@@ -137,6 +111,44 @@ describe('the samples of a Track', () => {
 
   it('reads nothing without samples', () => {
     expect(new Track().read(0, createState())).toBe(false)
+  })
+})
+
+describe('a standing object', () => {
+  it('faces the way it came while it stands, whatever was read before', () => {
+    const track = new Track()
+
+    track.add({ timeSeconds: 0, position: [0, 0] })
+    track.add({ timeSeconds: 10, position: [0.01, 0] })
+    track.add({ timeSeconds: 500, position: [0.01, 0] })
+    expect(readAt(track, 400).headingDegrees).toBeCloseTo(90, 3)
+    expect(readAt(track, 900).headingDegrees).toBeCloseTo(90, 3)
+
+    // Slowing down to stand after a turn, it does not look back at the leg before.
+    const turning = new Track()
+
+    turning.add({ timeSeconds: 0, position: [0, 0] })
+    turning.add({ timeSeconds: 600, position: [0.05, 0] })
+    turning.add({ timeSeconds: 1200, position: [0.05, 0.05] })
+    turning.add({ timeSeconds: 1800, position: [0.05, 0.05] })
+    for (const time of [1199.5, 1199.99, 1200, 1500]) expect(Math.abs(((readAt(turning, time).headingDegrees + 180) % 360) - 180)).toBeLessThan(15)
+
+    // Paris to New York leaves to the west-north-west and arrives from the north-east.
+    const flight = new Track()
+
+    flight.add({ timeSeconds: -500, position: [2.35, 48.86] })
+    flight.add({ timeSeconds: 0, position: [2.35, 48.86] })
+    flight.add({ timeSeconds: 28_000, position: [-74, 40.71] })
+    for (const time of [-600, 0, 0.5, 5]) expect(readAt(flight, time).headingDegrees).toBeCloseTo(291.5, 0)
+
+    expect(readAt(flight, 30_000).headingDegrees).toBeCloseTo(233.5, 0)
+
+    const waiting = new Track()
+
+    waiting.add({ timeSeconds: 0, position: [0, 0] })
+    waiting.add({ timeSeconds: 100, position: [0, 0] })
+    waiting.add({ timeSeconds: 110, position: [0, -0.01] })
+    expect(readAt(waiting, 50).headingDegrees).toBeCloseTo(180, 3)
   })
 })
 

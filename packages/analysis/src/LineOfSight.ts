@@ -88,6 +88,7 @@ export class LineOfSight implements StatefulPlugin<LineOfSightState> {
   protected earth: Earth | null = null
   protected stale = true
   protected terrainVersion = -1
+  protected lastEdits: unknown = null
   protected elapsedSeconds = 0
 
   constructor({ name = 'line-of-sight', sights = [], ...settings }: LineOfSightSettings & { name?: string; sights?: Iterable<Sight> } = {}) {
@@ -153,6 +154,14 @@ export class LineOfSight implements StatefulPlugin<LineOfSightState> {
 
   protected lookAlong(earth: Earth): void {
     const heightAt = createTerrainHeightQuery(earth)
+    const edits = earth.terrain?.terrainEdits ?? this.lastEdits
+
+    // The ground itself changed: nothing found before holds.
+    if (edits !== this.lastEdits) {
+      this.lastEdits = edits
+      this.findings = []
+      this.endHeights.clear()
+    }
 
     this.findings = this.sights.map((sight, index) => this.look(sight, this.findings[index], heightAt))
     const results = this.findings.map(finding => finding?.result ?? null)

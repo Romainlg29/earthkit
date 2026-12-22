@@ -85,8 +85,8 @@ export class Track {
   protected count = 0
   /** The interval read last: the next read is usually in it, or the one after. */
   protected hint = 0
-  /** The sample the object last stood at, and the heading found there; -1 after the samples changed. */
-  protected facedIndex = -1
+  /** The half of an interval the object last stood in (twice its sample, plus one in the second), and the heading found there; -1 after the samples changed. */
+  protected facedHalf = -1
   protected facedDegrees = Number.NaN
 
   constructor({ interpolation = 'smooth', extrapolateSeconds = 0, historySeconds = Infinity }: TrackOptions = {}) {
@@ -135,7 +135,7 @@ export class Track {
 
     const index = this.makePlace(timeSeconds)
 
-    this.facedIndex = -1
+    this.facedHalf = -1
     const at = (this.first + index) * STRIDE
     const latitude = latitudeDegrees * DEGREES
     const longitude = longitudeDegrees * DEGREES
@@ -155,7 +155,7 @@ export class Track {
     this.first = 0
     this.count = 0
     this.hint = 0
-    this.facedIndex = -1
+    this.facedHalf = -1
   }
 
   /**
@@ -174,7 +174,7 @@ export class Track {
     else this.passBetween(index, timeSeconds)
 
     this.writeState(target)
-    if (target.speedMetersPerSecond <= STANDING_METERS_PER_SECOND) this.faceLastMove(Math.max(index, 0), target)
+    if (target.speedMetersPerSecond <= STANDING_METERS_PER_SECOND) this.faceLastMove(Math.max(index, 0), timeSeconds, target)
 
     this.writeAttitude(Math.max(index, 0), timeSeconds, target)
 
@@ -371,21 +371,27 @@ export class Track {
   }
 
   /** Standing still: the way it came, or else the way it will go. @hot */
-  protected faceLastMove(index: number, target: TrackState): void {
+  protected faceLastMove(index: number, timeSeconds: number, target: TrackState): void {
     // A heading given with the sample goes before any other.
     if (!Number.isNaN(this.data[(this.first + index) * STRIDE + HEADING]!)) return
 
-    if (this.facedIndex !== index) {
-      this.facedIndex = index
-      this.facedDegrees = this.findMoveDegrees(index, target)
+    // About to leave, or arriving: on a long way the heading at its start is not the one at its end.
+    const end = index < this.count - 1 && timeSeconds * 2 < this.timeAt(index) + this.timeAt(index + 1) ? 0 : 1
+    const half = index * 2 + end
+
+    if (this.facedHalf !== half) {
+      this.facedHalf = half
+      this.facedDegrees = this.findMoveDegrees(index, end, target)
     }
 
     if (!Number.isNaN(this.facedDegrees)) target.headingDegrees = this.facedDegrees
   }
 
   /** The heading of the move nearest a sample: from it, before it, then after it. NaN for none. @hot */
-  protected findMoveDegrees(index: number, target: TrackState): number {
-    for (let step = 0; step < LONGEST_STAND_SAMPLES; step++) if (this.isMove(index - step)) return this.moveDegrees(index - step, 1, target)
+  protected findMoveDegrees(index: number, end: number, target: TrackState): number {
+    if (this.isMove(index)) return this.moveDegrees(index, end, target)
+
+    for (let step = 1; step < LONGEST_STAND_SAMPLES; step++) if (this.isMove(index - step)) return this.moveDegrees(index - step, 1, target)
 
     for (let step = 1; step < LONGEST_STAND_SAMPLES; step++) if (this.isMove(index + step)) return this.moveDegrees(index + step, 0, target)
 
