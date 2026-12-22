@@ -205,8 +205,38 @@ const followMaterial = (material: Material, values: DrawnValues): void => {
   values.follow(displacementBias ?? 0)
 }
 
-/** Follows everything of a caster that its shadow shows, but for what `animated` stands for. @internal @hot */
-export const followCaster = ({ mesh, revision }: ShadowCaster, values: DrawnValues): void => {
+/**
+ * Follows where a caster stands, by its centre and how far each of its axes reaches: a move that takes none of them
+ * farther than the tolerance does not count, so a crane turning far away does not have a city's shadows drawn every frame.
+ *
+ * @hot
+ */
+const followPlace = ({ mesh, sphere, unbounded }: ShadowCaster, values: DrawnValues, toleranceMeters: number): void => {
+  const { elements } = mesh.matrixWorld
+  const reach = sphere.radius / maximumScale(mesh.matrixWorld)
+
+  // Its bounds do not tell how far its vertices are.
+  if (unbounded || !(reach > 0 && reach < Infinity)) {
+    for (const element of elements) values.follow(element)
+
+    return
+  }
+
+  values.follow(sphere.center.x, toleranceMeters)
+  values.follow(sphere.center.y, toleranceMeters)
+  values.follow(sphere.center.z, toleranceMeters)
+  for (let index = 0; index < 11; index++) if (index % 4 !== 3) values.follow(elements[index]! * reach, toleranceMeters)
+}
+
+/**
+ * Follows everything of a caster that its shadow shows, but for what `animated` stands for, and for moves of less than
+ * `toleranceMeters`.
+ *
+ * @internal
+ * @hot
+ */
+export const followCaster = (caster: ShadowCaster, values: DrawnValues, toleranceMeters = 0): void => {
+  const { mesh, revision } = caster
   const { geometry, material } = mesh
   const position = geometry.attributes.position as { version?: number; data?: { version: number } } | undefined
   const { instanceMatrix, count } = mesh as Partial<InstancedMesh>
@@ -224,5 +254,5 @@ export const followCaster = ({ mesh, revision }: ShadowCaster, values: DrawnValu
   if (Array.isArray(material)) for (const part of material) followMaterial(part, values)
   else followMaterial(material, values)
 
-  for (const element of mesh.matrixWorld.elements) values.follow(element)
+  followPlace(caster, values, toleranceMeters)
 }

@@ -166,6 +166,56 @@ const renderOnDemand = (shadows: ObjectShadowMap, frame: () => string[][]): numb
   return draws
 }
 
+describe('ObjectShadowMap with a caster that hardly moves', () => {
+  it('draws a wide cascade again only once a caster has moved enough to show in it', () => {
+    const shadows = new ObjectShadowMap()
+    const view = createScene()
+    const frame = createFrames(shadows, view)
+    const turned: number[] = []
+
+    shadows.set()
+    frame()
+    // A tenth of a millimetre at the box's corners.
+    view.box.rotation.z += 1e-5
+    expect(frame()).toEqual([])
+    for (let count = 1; count <= 200; count++) {
+      view.box.rotation.z += 1e-3
+      turned.push(frame().length)
+    }
+
+    // The nearest follows the turn; none is left behind for good, however slow it is.
+    expect(turned.filter(draws => draws > 0).length).toBeGreaterThan(10)
+    expect(turned.filter(draws => draws > 1).length).toBeGreaterThan(0)
+    expect(turned.filter(draws => draws > 1).length).toBeLessThan(turned.filter(draws => draws > 0).length)
+  })
+
+  it('draws the nearest cascade again within a texel of a slow drift, and for a growing or broken caster', () => {
+    const shadows = new ObjectShadowMap()
+    const view = createScene()
+    const frame = createFrames(shadows, view)
+
+    shadows.set()
+    frame()
+    let meters = 0
+
+    while (frame().length === 0 && meters < 10) {
+      view.box.position.y += 0.01
+      meters += 0.01
+    }
+
+    expect(meters).toBeGreaterThan(0.01)
+    expect(meters).toBeLessThan(1)
+    while (shadows.needsFrame) frame()
+
+    view.box.scale.setScalar(1.5)
+    expect(frame().length).toBeGreaterThan(0)
+    while (shadows.needsFrame) frame()
+
+    view.box.scale.setScalar(Number.NaN)
+    expect(frame().length).toBeGreaterThan(0)
+  })
+})
+
 describe('ObjectShadowMap on demand', () => {
   it('asks for the frames that bring every cascade up to date, then rests for good', () => {
     const shadows = new ObjectShadowMap()

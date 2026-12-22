@@ -42,12 +42,19 @@ export const createLeasedTile = (key: string, request: TileRequest, lease: Lease
   }
 }
 
+/** How long a tile that failed waits before each new try. It counts as loading meanwhile, so what it replaces stays drawn. */
+const RETRY_DELAYS_MILLISECONDS = [500, 2000, 5000]
+
 /** Holds a new tile and places its bucket when it arrives, unless the tile left or a refresh finished first. */
 export const holdTile = <Tile extends LeasedTile>(owner: LeasedTilesOwner<Tile>, tile: Tile): void => {
+  owner.tiles.set(tile.key, tile)
+  waitForBucket(owner, tile, 0)
+}
+
+const waitForBucket = <Tile extends LeasedTile>(owner: LeasedTilesOwner<Tile>, tile: Tile, failures: number): void => {
   const { key, lease, request } = tile
   const isCurrent = () => owner.tiles.get(key) === tile && tile.lease === lease
 
-  owner.tiles.set(key, tile)
   lease.promise.then(
     ({ bucket }) => {
       if (isCurrent()) owner.place(tile, bucket)
@@ -55,7 +62,22 @@ export const holdTile = <Tile extends LeasedTile>(owner: LeasedTilesOwner<Tile>,
     error => {
       if (!isCurrent() || (error as Error | undefined)?.name === 'AbortError') return
 
-      // A failed tile shows nothing; it is asked for again once the camera leaves and comes back.
+      const delay = RETRY_DELAYS_MILLISECONDS[failures]
+
+      if (delay !== undefined) {
+        setTimeout(() => {
+          if (!isCurrent()) return
+
+          // Let go first: the cache keeps a failed tile as long as something holds it.
+          lease.release()
+          tile.lease = owner.acquire(request)
+          waitForBucket(owner, tile, failures + 1)
+        }, delay)
+
+        return
+      }
+
+      // It shows nothing from here on; it is asked for again once the camera leaves and comes back.
       console.warn(
         `MapStyleSource: ${owner.content} of tile ${request.z}/${request.x}/${request.y} could not be processed (${(error as Error).message}). Check that ${owner.advice}; the tile is retried when it comes back into view.`,
       )
