@@ -10,6 +10,8 @@ export interface PyramidTile {
   x: number
   y: number
   z: number
+  /** The view asks for deeper tiles here than `maximumZoom` or `maximumTiles` allows: it is nearer than its zoom tells. */
+  unsplit?: boolean
 }
 
 export interface CameraTilePyramidInput {
@@ -30,7 +32,7 @@ export interface CameraTilePyramidInput {
   cameraHeightMeters: number
   /** Deepest tile zoom. */
   maximumZoom: number
-  /** Most tiles returned; past it, tiles stop splitting. Default: 128. */
+  /** Most tiles returned: the largest on the screen split first, and past it the rest stay whole. Default: 128. */
   maximumTiles?: number
   /**
    * A tile splits when its half-edge spans more than this on the screen, in CSS pixels. Default: 512, as MapLibre:
@@ -161,51 +163,65 @@ export const tileRowToLatitude = (row: number, z: number): number => {
  * returned tiles do not overlap. Shared with 3D extrusions (W12).
  */
 export const computeCameraTilePyramid = (input: CameraTilePyramidInput): PyramidTile[] => {
-  const { camera, maximumZoom, maximumTiles = 128, splitPixels = 512 } = input
+  const { camera, maximumTiles = 128 } = input
 
   camera.updateMatrixWorld()
   cameraPosition.setFromMatrixPosition(camera.matrixWorld)
   viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
   frustum.setFromProjectionMatrix(viewProjection, camera.coordinateSystem, (camera as { reversedDepth?: boolean }).reversedDepth ?? false)
   const result: PyramidTile[] = []
-  let queue: PyramidTile[] = [{ x: 0, y: 0, z: 0 }]
+  const waiting: SizedTile[] = []
 
-  while (queue.length > 0) {
-    const next: PyramidTile[] = []
+  addTile({ x: 0, y: 0, z: 0 }, input, result, waiting)
 
-    for (let index = 0; index < queue.length; index++) {
-      const tile = queue[index]!
-      const decision = classify(tile, input, splitPixels)
+  // Largest on the screen first, so that past the limit the tiles left whole are far ones, not those under the camera.
+  while (waiting.length > 0 && result.length + waiting.length + 3 <= maximumTiles) {
+    const { x, y, z } = takeLargest(waiting)
 
-      if (decision === 'cull') continue
-
-      // Leaves already kept plus everything still queued: splitting must not pass the limit.
-      const committed = result.length + next.length + (queue.length - index)
-
-      if (decision === 'split' && tile.z < maximumZoom && committed + 3 <= maximumTiles) {
-        const { x, y, z } = tile
-
-        next.push(
-          { x: x * 2, y: y * 2, z: z + 1 },
-          { x: x * 2 + 1, y: y * 2, z: z + 1 },
-          { x: x * 2, y: y * 2 + 1, z: z + 1 },
-          { x: x * 2 + 1, y: y * 2 + 1, z: z + 1 },
-        )
-      } else result.push(tile)
-    }
-
-    queue = next
+    for (let child = 0; child < 4; child++) addTile({ x: x * 2 + (child % 2), y: y * 2 + (child >> 1), z: z + 1 }, input, result, waiting)
   }
+
+  for (const { x, y, z } of waiting) result.push({ x, y, z, unsplit: true })
 
   return result
 }
 
+/** A tile to split, with its size on the screen in CSS pixels (Infinity for those that always split). */
+interface SizedTile extends PyramidTile {
+  pixels: number
+}
+
+/** Puts a tile with those to split or those kept, or leaves it out when it is out of view. */
+const addTile = (tile: PyramidTile, input: CameraTilePyramidInput, kept: PyramidTile[], waiting: SizedTile[]): void => {
+  const pixels = pixelsOnScreen(tile, input)
+
+  if (pixels === null) return
+
+  if (pixels <= (input.splitPixels ?? 512)) kept.push(tile)
+  else if (tile.z >= input.maximumZoom) kept.push({ ...tile, unsplit: true })
+  else waiting.push({ ...tile, pixels })
+}
+
+/** Takes the largest tile out of the list; the list is at most `maximumTiles` long, so it is not kept sorted. */
+const takeLargest = (waiting: SizedTile[]): SizedTile => {
+  let largest = 0
+
+  for (let index = 1; index < waiting.length; index++) if (waiting[index]!.pixels > waiting[largest]!.pixels) largest = index
+
+  const taken = waiting[largest]!
+  const last = waiting.pop()!
+
+  if (largest < waiting.length) waiting[largest] = last
+
+  return taken
+}
+
 /**
- * Whether a tile is culled (behind the horizon or out of view), split (too large on the screen) or kept.
+ * The size of a tile on the screen in CSS pixels, or null when it is behind the horizon or out of view.
  *
  * @hot
  */
-const classify = (tile: PyramidTile, input: CameraTilePyramidInput, splitPixels: number): 'cull' | 'split' | 'keep' => {
+const pixelsOnScreen = (tile: PyramidTile, input: CameraTilePyramidInput): number | null => {
   const { x, y, z } = tile
   const count = 2 ** z
   const cap = input.visibleCap
@@ -214,16 +230,14 @@ const classify = (tile: PyramidTile, input: CameraTilePyramidInput, splitPixels:
   tileBounds.east = ((x + 1) / count) * 2 * Math.PI - Math.PI
   tileBounds.north = tileRowToLatitude(y, z)
   tileBounds.south = tileRowToLatitude(y + 1, z)
-  if (cap !== null && isOutsideCap(cap, tileBounds)) return 'cull'
+  if (cap !== null && isOutsideCap(cap, tileBounds)) return null
 
-  if (z < ALWAYS_SPLIT_BELOW_ZOOM) return 'split'
+  if (z < ALWAYS_SPLIT_BELOW_ZOOM) return Infinity
 
   sampleTile(tile, input)
-  if (!boundsInView(count, cap !== null)) return 'cull'
+  if (!boundsInView(count, cap !== null)) return null
 
-  const pixels = projectSamples(input) ? longestScreenEdge() : behindCameraPixels(input)
-
-  return pixels > splitPixels ? 'split' : 'keep'
+  return projectSamples(input) ? longestScreenEdge() : behindCameraPixels(input)
 }
 
 /**

@@ -78,7 +78,7 @@ const MAXIMUM_TILE_LEAN = 2e-3
 export const PYRAMID_INTERVAL_MILLISECONDS = 100
 /** The terrain under buildings is read again at most this often, once its drawn tiles have changed (finer terrain). */
 export const ELEVATION_REFRESH_MILLISECONDS = 1000
-/** A grid with points where no terrain was loaded is read again this soon. */
+/** Points where no terrain was loaded are read again this soon, once the drawn tiles have changed. */
 export const ELEVATION_RETRY_MILLISECONDS = 500
 /** As labels: coarse terrain tiles sag below the ellipsoid between their vertices. */
 export const MINIMUM_ELEVATION_METERS = -500
@@ -176,7 +176,21 @@ export const buildingElevations = (grid: Float64Array, cells: number, bounds: Fl
   return elevations
 }
 
-/** The data tiles one source's building layers need for the pyramid, each at the deepest zoom of the pyramid tiles sharing it. */
+/**
+ * The zoom vector tiles have single buildings with their heights from (OpenMapTiles, OpenFreeMap, MapTiler). One zoom
+ * above it they merge each block into one shape without a height, which would stand as a low slab.
+ */
+const DETAILED_BUILDINGS_ZOOM = 14
+
+/** The zoom a pyramid tile's buildings are read at: its own within what the source has, one deeper where that is where single buildings start. */
+const buildingDataZoom = (zoom: number, sourceMaximumZoom: number): number => {
+  return Math.min(zoom === DETAILED_BUILDINGS_ZOOM - 1 ? DETAILED_BUILDINGS_ZOOM : zoom, sourceMaximumZoom)
+}
+
+/**
+ * The data tiles one source's building layers need for the pyramid, each at the deepest zoom of the pyramid tiles
+ * sharing it. A tile one zoom short of single buildings takes its four children, still styled at its own zoom.
+ */
 export const collectDataTiles = (
   pyramid: readonly PyramidTile[],
   source: MapStyleSourceSummary,
@@ -187,17 +201,24 @@ export const collectDataTiles = (
   for (const tile of pyramid) {
     if (tile.z < source.minimumZoom) continue
 
+    const z = buildingDataZoom(tile.z, source.maximumZoom)
+    // A tile left whole though the view asks for deeper ones is near: its buildings are styled, and keep their walls, as such.
+    const zoom = tile.unsplit === true ? Math.max(tile.z, z) : tile.z
+
     // No layer draws at this zoom (MapLibre: minzoom inclusive, maxzoom exclusive).
-    if (!sourceLayers.some(layer => tile.z >= layer.minimumZoom && tile.z < layer.maximumZoom)) continue
+    if (!sourceLayers.some(layer => zoom >= layer.minimumZoom && zoom < layer.maximumZoom)) continue
 
-    const z = Math.min(tile.z, source.maximumZoom)
-    const shift = tile.z - z
-    const x = tile.x >> shift
-    const y = tile.y >> shift
-    const dataKey = `${z}/${x}/${y}`
-    const known = dataTiles.get(dataKey)
+    const scale = 2 ** (z - tile.z)
+    const perSide = Math.max(1, scale)
 
-    if (known === undefined || known.zoom < tile.z) dataTiles.set(dataKey, { sourceId: source.id, x, y, z, zoom: tile.z, extrusions: true })
+    for (let child = 0; child < perSide * perSide; child++) {
+      const x = Math.floor(tile.x * scale) + (child % perSide)
+      const y = Math.floor(tile.y * scale) + Math.floor(child / perSide)
+      const dataKey = `${z}/${x}/${y}`
+      const known = dataTiles.get(dataKey)
+
+      if (known === undefined || known.zoom < zoom) dataTiles.set(dataKey, { sourceId: source.id, x, y, z, zoom, extrusions: true })
+    }
   }
 
   return dataTiles

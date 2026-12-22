@@ -3,7 +3,6 @@ import { type Atmosphere } from '@earthkit/globe'
 /** The light scattered many times at an optical depth into the cloud, octave by octave, with each octave's phase. */
 import {
   CLOUD_ALBEDO,
-  FAR_LIGHT_STEPS,
   LIGHT_STEPS,
   MULTIPLE_SCATTERING_OCTAVES,
   REMAINING_SCATTERING_DEPTH_SCALE,
@@ -13,7 +12,6 @@ import {
   VOLUME_BASE_SKY_SHARE,
   VOLUME_EXTINCTION_SCALE,
   VOLUME_FAINTEST_STEP,
-  VOLUME_FULL_LIGHT_MARCH_KILOMETERS,
   VOLUME_GROUND_ALBEDO,
   lightStepStartKilometers,
   VOLUME_LONGEST_LIGHT_PATH_KILOMETERS,
@@ -103,14 +101,14 @@ export class CloudVolumeLighting {
   sunDepth(march: VolumeMarch, column: VolumeColumn, absorbed: Node<'float'>): Node<'float'> {
     const { textures, sunRise, sunDrifted } = march
     const { sunLit } = march.lights
-    const { height, envelope, columnExtinction, noisePoint, distance, footprintKilometers } = column
+    const { height, envelope, columnExtinction, noisePoint, footprintKilometers } = column
 
     const sunDepth = float(0).toVar()
-    // Far away, where a pixel spans more than the lumps' self-shadowing shows, fewer steps over the same reach.
-    const marchTowardsSun = (lightSteps: number): void => {
-      for (let index = 0; index < lightSteps; index++) {
-        const near = lightStepStartKilometers(index, lightSteps)
-        const far = lightStepStartKilometers(index + 1, lightSteps)
+
+    If(sunLit.and(absorbed.greaterThan(VOLUME_FAINTEST_STEP)), () => {
+      for (let index = 0; index < LIGHT_STEPS; index++) {
+        const near = lightStepStartKilometers(index)
+        const far = lightStepStartKilometers(index + 1)
         const middleKilometers = (near + far) / 2
         const lightHeight = height.add(sunRise.mul(middleKilometers)).toConst()
 
@@ -126,10 +124,6 @@ export class CloudVolumeLighting {
           )
         })
       }
-    }
-
-    If(sunLit.and(absorbed.greaterThan(VOLUME_FAINTEST_STEP)), () => {
-      If(distance.greaterThan(VOLUME_FULL_LIGHT_MARCH_KILOMETERS), () => marchTowardsSun(FAR_LIGHT_STEPS)).Else(() => marchTowardsSun(LIGHT_STEPS))
     })
     sunDepth.mulAssign(columnExtinction)
 

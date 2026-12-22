@@ -444,6 +444,7 @@ export class EarthRenderPipeline {
       scene,
       atmosphere,
       passes,
+      requestFrame: () => this.earth.requestFrame(),
       present: (registered, input, output, owned) => (registered === this.fxaaEntry ? output : this.presentOnly(registered, input, output, owned)),
     })
     const radiance = build.runStage('radiance', build.addAerialPerspective(build.runStage('scene', color)))

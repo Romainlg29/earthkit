@@ -43,6 +43,8 @@ describe('discardMultisampledColor', () => {
     const requestFrame = vi.fn()
     const texture = new FramebufferTexture(4, 4)
 
+    // As the translucent pass has it: a resumed pass loads its depth too.
+    renderTarget.storeMultisampledDepthBuffer = false
     discardMultisampledColor(pass, renderer, requestFrame)
     setCurrent(renderTarget)
     renderer.copyFramebufferToTexture(texture)
@@ -51,6 +53,7 @@ describe('discardMultisampledColor', () => {
     expect(renderTarget.storeMultisampledColorBuffer).toBe(false)
     await Promise.resolve()
     expect(renderTarget.storeMultisampledColorBuffer).toBe(true)
+    expect(renderTarget.storeMultisampledDepthBuffer).toBe(true)
     expect(requestFrame).toHaveBeenCalledOnce()
     renderer.copyFramebufferToTexture(texture)
     expect(copy).toHaveBeenCalledOnce()

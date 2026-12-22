@@ -23,16 +23,29 @@ const setCoverage = (page, coverage) =>
   page.evaluate(coverage => window.clouds.setSettings({ ...window.clouds.settings, windMetersPerSecond: 0, coverage }), coverage)
 const setInstalled = (page, installed) =>
   page.evaluate(installed => (installed ? window.earth.addPlugin(window.clouds) : window.earth.removePlugin(window.clouds)), installed)
+// The clouds are rebuilt over about 32 frames after a change, which can take longer than a fixed wait on WebGL 2.
+const cloudsSettled = page =>
+  page.evaluate(
+    frames =>
+      new Promise(resolve => {
+        const next = () => (frames-- > 0 ? requestAnimationFrame(next) : resolve())
+
+        next()
+      }),
+    40,
+  )
 // The share of pixels in a box whose luminance moved over 20 levels from the base screenshot (`base: true` keeps
-// this one as the base): what the clouds changed, whatever the ground and haze look like.
+// this one as the base): what the clouds changed, whatever the ground and haze look like. With `brighterThan`, the share
+// over that luminance instead, for white clouds over pale ground.
 const changedShareIn =
   name =>
-  async (page, label, { base = false, top = 0, bottom = 600, left = 0, right = 800 } = {}) => {
+  async (page, label, { base = false, top = 0, bottom = 600, left = 0, right = 800, brighterThan = null } = {}) => {
     // Adding or removing the plugin rebuilds the frame's composite, which compiles in the background (the previous one
     // stays on screen meanwhile): wait until it shows.
     await page.waitForTimeout(100)
     await page.waitForFunction(() => window.earth.inspect().shadersCompiling === 0, null, { timeout: 300_000, polling: 250 })
     await page.waitForTimeout(1500)
+    await cloudsSettled(page)
     const png = await page.screenshot()
 
     writeFileSync(new URL(`clouds-${name}-${label}.png`, OUT), png)
@@ -47,7 +60,7 @@ const changedShareIn =
     for (let y = ${top}; y < ${bottom}; y += 2) for (let x = ${left}; x < ${right}; x += 2) {
       const i = (y * width + x) * 4
       count++
-      if (Math.abs(luminance(px, i) - luminance(window.cloudsBase, i)) > 20) changed++
+      if (${brighterThan} !== null ? luminance(px, i) > ${brighterThan} : Math.abs(luminance(px, i) - luminance(window.cloudsBase, i)) > 20) changed++
     }
     return +(changed / count).toFixed(3)
   `,
@@ -90,6 +103,26 @@ const cloudsUnder = async (query, changedShare) => {
   return { under, sky }
 }
 
+// From orbit, what the ground's depth cut out of the clouds: holes that moved from frame to frame, and holes that stayed.
+const holesFromOrbit = async (page, changedShare) => {
+  // Drawn again one frame further round the eight ray offsets each time: the clouds stay the same.
+  const settled = []
+
+  for (let frame = 0; frame < 4; frame++) {
+    await page.evaluate(() => window.earth.requestFrame())
+    settled.push(await changedShare(page, `orbit-settled-${frame}`))
+  }
+
+  // Overcast, towards the limb, where the ground is seen at a slant and once cut the clouds away in blocks.
+  await setCoverage(page, 1)
+  const overcast = {
+    north: await changedShare(page, 'orbit-overcast', { left: 330, right: 470, top: 125, bottom: 165, brighterThan: 200 }),
+    south: await changedShare(page, 'orbit-overcast', { left: 330, right: 470, top: 435, bottom: 475, brighterThan: 200 }),
+  }
+
+  return { settled, overcast }
+}
+
 const cloudsInOrbit = async (query, changedShare) => {
   const orbit = await open(`/?fixtures&example=clouds&date=2026-06-21T13:00:00Z&cloudQuality=high${query}`)
 
@@ -104,6 +137,8 @@ const cloudsInOrbit = async (query, changedShare) => {
     await setCoverage(orbit.page, coverage)
     shares.set(coverage, await changedShare(orbit.page, `orbit-${coverage}`))
   }
+
+  const { settled, overcast } = await holesFromOrbit(orbit.page, changedShare)
 
   // A coverage map overcast west of the view's central meridian (-30°) and clear east of it: clouds on the left half.
   await orbit.page.evaluate(() => {
@@ -155,7 +190,7 @@ const cloudsInOrbit = async (query, changedShare) => {
 
   await orbit.page.close()
 
-  return { orbit, shares, map, flat, flatView }
+  return { orbit, shares, settled, overcast, map, flat, flatView }
 }
 
 /**
@@ -165,7 +200,7 @@ const cloudsInOrbit = async (query, changedShare) => {
  */
 export const cloudLayer = async (name, query) => {
   const changedShare = changedShareIn(name)
-  const { orbit, shares, map, flat, flatView } = await cloudsInOrbit(query, changedShare)
+  const { orbit, shares, settled, overcast, map, flat, flatView } = await cloudsInOrbit(query, changedShare)
 
   // Under the clouds, looking at the horizon: their bases change the sky over a clear one.
   const { under, sky } = await cloudsUnder(query, changedShare)
@@ -226,7 +261,7 @@ export const cloudLayer = async (name, query) => {
     await ground.page.close()
   }
 
-  results.push({ check: `clouds, ${name}`, shares: Object.fromEntries(shares), map, flat, flatView, sky, thick, shadow, errors })
+  results.push({ check: `clouds, ${name}`, shares: Object.fromEntries(shares), settled, overcast, map, flat, flatView, sky, thick, shadow, errors })
 }
 
 // The passes that draw: a screen effect standing by stays registered, drawing nothing.

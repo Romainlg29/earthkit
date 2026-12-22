@@ -75,8 +75,8 @@ export interface CloudOptions extends CloudSettings {
   /**
    * How much the clouds cost, read once: `'ultra'` (volumetric clouds within `CLOUD_VOLUME_RANGE_METERS` of the camera, to fly
    * through: for desktops with a strong GPU), `'high'` or `'low'` (fewer octaves of noise: coarser small clouds, for
-   * phones; see `CLOUD_QUALITY_LEVELS`), or `'auto'`: low on a touch screen (a coarse pointer), ultra otherwise, dropping
-   * to high for good if frames near the clouds run slower than `CLOUD_SLOWEST_FRAME_SECONDS`. Default: `'auto'`.
+   * phones; see `CLOUD_QUALITY_LEVELS`), or `'auto'`: low on a touch screen (a coarse pointer), ultra otherwise, at
+   * a lower resolution, then high, while frames near the clouds run slower than `CLOUD_SLOWEST_FRAME_SECONDS`. Default: `'auto'`.
    */
   quality?: CloudQuality | 'auto'
   /**
@@ -241,7 +241,8 @@ export const DEFAULTS: CloudState = {
 
 /**
  * `'low'` on a touch screen (a coarse pointer, as phones and tablets have), `'ultra'` otherwise, `'high'` without a window.
- * With `quality: 'auto'`, the clouds drop from ultra to high if it proves too slow (`CLOUD_SLOWEST_FRAME_SECONDS`).
+ * With `quality: 'auto'`, ultra clouds that prove too slow (`CLOUD_SLOWEST_FRAME_SECONDS`) are drawn at a lower resolution
+ * (`CLOUD_ULTRA_RESOLUTION_SCALES`), and as at high only when that is not enough.
  *
  * @example
  * import { Clouds, detectCloudQuality } from '@earthkit/clouds'
@@ -258,9 +259,19 @@ export const detectCloudQuality = (): CloudQuality => {
 
 /**
  * With `quality: 'auto'` at `'ultra'`, the median frame time, seconds, over `CLOUD_FRAME_SAMPLES` frames drawn near the
- * clouds (the volume within reach), above which they drop to `'high'` for good: 50 frames per second.
+ * clouds (the volume within reach), above which they step down (`CLOUD_ULTRA_RESOLUTION_SCALES`, then `'high'`): 50 frames per second.
  */
 export const CLOUD_SLOWEST_FRAME_SECONDS = 1 / 50
+/**
+ * The resolution scales `quality: 'auto'` tries at ultra, in turn while frames near the clouds stay too slow. At the last
+ * one the volume costs about what `'high'` does, so it is kept up to `CLOUD_GIVE_UP_FRAME_SECONDS`.
+ */
+export const CLOUD_ULTRA_RESOLUTION_SCALES: readonly number[] = [0.5, 1 / 3, 0.25]
+/**
+ * The median frame time, seconds, above which `quality: 'auto'` gives the volume up for `'high'` once it is at the lowest
+ * of `CLOUD_ULTRA_RESOLUTION_SCALES`: 25 frames per second. When the lower ones shortened nothing, the first is kept instead.
+ */
+export const CLOUD_GIVE_UP_FRAME_SECONDS = 1 / 25
 /** How many frames near the clouds `quality: 'auto'` measures before deciding whether ultra is too slow. */
 export const CLOUD_FRAME_SAMPLES = 90
 /**

@@ -1,6 +1,6 @@
-import { Mesh, Scene } from 'three'
+import { Mesh, NoBlending, Scene, type RenderTarget, type Vector2 } from 'three'
 import { float, vec4 } from 'three/tsl'
-import type { Node, PassNode } from 'three/webgpu'
+import type { Node, NodeFrame, PassNode } from 'three/webgpu'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { Earth } from '../src/core/Earth.js'
@@ -117,6 +117,44 @@ describe('translucent pass, the translucent layer', () => {
 
     mesh.layers.set(TRANSLUCENT_LAYER)
     expect(mesh.layers.test(camera.layers)).toBe(false)
+    pass.dispose()
+  })
+
+  it('draws the colour, then the depth alone in a target of its own', () => {
+    const scene = new Scene()
+    const mesh = new Mesh()
+
+    mesh.layers.set(TRANSLUCENT_LAYER)
+    scene.add(mesh)
+    const pass = new TranslucentPassNode(scene, createCamera())
+    const colorTarget = pass.renderTarget
+    let target: RenderTarget | null = null
+    const drawn: Array<{ target: RenderTarget | null; material: string | undefined; blending: number | undefined; clears: boolean }> = []
+    const renderer = {
+      autoClear: true,
+      getOutputRenderTarget: () => null,
+      getDrawingBufferSize: (size: Vector2) => size.set(8, 6),
+      getRenderTarget: () => target,
+      setRenderTarget: (next: RenderTarget | null) => void (target = next),
+      getMRT: () => null,
+      setMRT: () => {},
+      getClearColor: () => {},
+      getClearAlpha: () => 1,
+      setClearColor: () => {},
+      render: () => void drawn.push({ target, material: scene.overrideMaterial?.name, blending: scene.overrideMaterial?.blending, clears: renderer.autoClear }),
+    }
+
+    pass.updateBefore({ renderer } as unknown as NodeFrame)
+    const depthTarget = drawn[1]?.target
+
+    expect(drawn).toEqual([
+      { target: colorTarget, material: undefined, blending: undefined, clears: true },
+      { target: depthTarget, material: 'TranslucentDepthOnly', blending: NoBlending, clears: true },
+    ])
+    expect(depthTarget).not.toBe(colorTarget)
+    expect([depthTarget?.width, depthTarget?.height, depthTarget?.samples]).toEqual([8, 6, 0])
+    expect(pass.getTexture('depth')).toBe(depthTarget?.depthTexture)
+    expect(pass.renderTarget).toBe(colorTarget)
     pass.dispose()
   })
 })

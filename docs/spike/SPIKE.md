@@ -389,7 +389,7 @@ Point-placed labels no longer go into region textures: they stand upright on the
   the main thread interpolates by the camera zoom. Label key: layer id and text.
 - **Each frame** (`ScreenSymbols.update`, from `Earth.update`): anchors are lifted onto the terrain as drawn,
   projected with double-precision matrices, and culled behind the ellipsoid's horizon. Sizes follow MapLibre's
-  perspective ratio, `clamp(0.5 + 0.5 · centreDistance / w, 0, 4)`. Heights come from `sampleTerrainHeight`
+  perspective ratio, `clamp(0.5 + 0.5 · centreDistance / w, 0, 4)`. Heights come from `TerrainHeights`
   (`src/tiles/terrainHeights.ts`): the deepest visible terrain tile, a 16×16 longitude/latitude grid of its
   triangles built once per geometry, barycentric in ECEF, skirts skipped. A raycast per label was far too slow
   (88 reads pending after seconds on SwiftShader). Reads are budgeted (512 reads or 1 ms of reading a frame), refreshed every
@@ -738,7 +738,7 @@ and `{-y}`.
   MapLibre's default light, unlit.
 - **Zoom.** Heights and opacity interpolate in the shader between the tile's zoom and the next by the camera's
   zoom, so a style growing buildings from 0 at z14 to full height at z15 grows them smoothly.
-- **Terrain reads on tile edges.** W8's nearest-triangle fallback in `sampleTerrainHeight` could answer from a skirt
+- **Terrain reads on tile edges.** W8's nearest-triangle fallback in `TerrainHeights` could answer from a skirt
   wall, whose float32 bottom edge sits a hair off the tile's edge, so reads on terrain tile edges came out metres low.
   Walls are now told apart by shape (area against their longest edge) rather than by an absolute area.
 - **Camera zoom over high ground.** `Earth` now measures the camera's zoom and the tile pyramid from the ground
@@ -2312,8 +2312,11 @@ from above still reflects as the flat layer does.
 
 ### Clouds: the volume's light
 
-The light march towards the sun takes geometric steps along the ray (lightweightvk_ai): six, each 1.9 times longer,
-reaching 2.5 km, so a point sees the head above it. The far march takes two steps over the same reach.
+The light march towards the sun takes geometric steps along the ray (lightweightvk_ai): three, each 3.6 times longer,
+reaching 2.5 km, so a point sees the head above it, at any distance from the camera. It took six of 1.9 up to 12 km and
+two past it, which drew a sharp line where the light changed. Against sixteen steps (cumulus of 20 km from above at 40 km,
+mean brightness of 255, near clouds and those past 12 km): six -3.7 and -0.2, four (2.62) -15.0 and -0.5, three -3.6 and
+-0.1. Three cost 1.4 ms less than six there (20.7 against 22.1 ms, Mac M4, Retina, half resolution).
 The phase has three lobes (0.5 at g 0.8, 0.4 at g -0.25, 0.1 at g 0.97); the narrow one is the silver lining of thin
 cloud against the sun. What looked flat before was the light scattered past the octaves (isotropic) reaching too deep
 and the sky lighting the bases nearly as much as the tops: the remainder's optical depth scale went from 1/8 to 1/4,
@@ -2349,8 +2352,7 @@ volume's alone; the far layer keeps its two-stream calibration. The `rest` path 
 (it counts the layer's envelope above a point, not the cell's), so its extinction runs from the far layer's at the
 envelope's top to the volume's at the base (the square of the depth share): the mean over the gaps at the far layer's
 density near the tops, at the volume's deep inside. The skylight and the ground's light keep the full, denser mean on
-purpose: the cloud above (and, for the ground's light, below) dims them three times faster, which is most of what turns the bases grey-blue. The handover
-to the far layer at 35 to 50 km shows the same seam as before (cell shapes, not brightness). Measured on the fixtures at 10:00 local: from below 138 to 224 (bases grey-blue, sunlit
+purpose: the cloud above (and, for the ground's light, below) dims them three times faster, which is most of what turns the bases grey-blue. Measured on the fixtures at 10:00 local: from below 138 to 224 (bases grey-blue, sunlit
 lumps white), from above the 98th percentile 233 against 236 before (the tops as white).
 
 ### Clouds: the clear sky between them

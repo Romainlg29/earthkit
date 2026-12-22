@@ -56,6 +56,9 @@ export interface SymbolTile extends LeasedTile {
   /** Per label: `projected` of the previous pass, so a road name whose layout fails keeps its glyphs only if it showed then. */
   projectedBefore: Uint8Array
   drawn: boolean
+  /** Loaded, but the tiles it takes over from still show: its labels read their heights meanwhile, until all have one (`arrived`). */
+  arriving: boolean
+  arrived: boolean
 }
 
 /**
@@ -121,6 +124,8 @@ export const createSymbolTile = (key: string, request: TileRequest, lease: Lease
     occlusionRead: new Uint8Array(0),
     layoutFailed: new Uint8Array(0),
     drawn: false,
+    arriving: false,
+    arrived: false,
   }
 }
 

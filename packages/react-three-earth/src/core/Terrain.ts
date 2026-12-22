@@ -17,7 +17,7 @@ import { WaterInView } from '../tiles/WaterInView.js'
 import { createTilesScene, extrusionsOf, prepareLoadedModels, recomposeScene, screenSymbolsOf, TERRAIN_LAYER } from './terrainSupport.js'
 import { TilesFadePlugin } from '../tiles/TilesFadePlugin.js'
 import { TerrainShadingSet } from '../tiles/terrainMaterialSlots.js'
-import { sampleTerrainError, sampleTerrainHeight } from '../tiles/terrainHeights.js'
+import { nextTerrainVersion, TerrainHeights } from '../tiles/terrainHeights.js'
 import type { TerrainEditSet } from './terrainEdits.js'
 import type { ImageryFrameStatistics } from '../tiles/imagery/ImageryStatistics.js'
 import type { ViewMorph } from '../view/ViewMorph.js'
@@ -120,8 +120,9 @@ export class Terrain implements AttributionProvider {
   protected readonly source: TerrainSource
   /** Set when the tiles ask for another `update` (a tile finished loading), cleared by `update`. */
   protected updateRequested = false
-  protected visibleTilesVersionValue = 0
+  protected visibleTilesVersionValue = nextTerrainVersion()
   protected readonly waterReader = new WaterInView()
+  protected readonly heights = new TerrainHeights()
   /** The tiles' materials, which compile in the background until the first tile is drawn. */
   protected readonly compilationGroup: BackgroundCompilationGroup
   /** The plugins' terrain shadings its tile materials run, from the earth's registry (`setTerrainShadings`). */
@@ -180,7 +181,7 @@ export class Terrain implements AttributionProvider {
 
     prepareLoadedModels(this.tiles, { terrainEdits: this.flatMap.terrainEdits, requestRender: () => this.requestRender() })
     ;(this.tiles as unknown as FrameRequestDispatcher).addEventListener('tile-visibility-change', () => {
-      this.visibleTilesVersionValue++
+      this.visibleTilesVersionValue = nextTerrainVersion()
     })
     // A failed load needs an update too, to see that nothing is loading any more.
     for (const type of ['needs-update', 'load-error']) {
@@ -215,7 +216,7 @@ export class Terrain implements AttributionProvider {
 
   /** The ground moved: what reads it reads it again, and the tiles are selected again even under a still camera. */
   protected handleGroundMoved(): void {
-    this.visibleTilesVersionValue++
+    this.visibleTilesVersionValue = nextTerrainVersion()
     this.updateRequested = true
     ;(this.tiles as unknown as { dispatchEvent(event: { type: string }): void }).dispatchEvent({ type: 'needs-update' })
   }
@@ -402,7 +403,10 @@ export class Terrain implements AttributionProvider {
     return true
   }
 
-  /** Goes up whenever a terrain tile is shown or hidden or the exaggeration changes: heights read before may have changed. */
+  /**
+   * Goes up whenever a terrain tile is shown or hidden, terrain edits move the ground or the exaggeration changes: heights
+   * read before may have changed. No two terrains share a value.
+   */
   get visibleTilesVersion(): number {
     return this.visibleTilesVersionValue
   }
@@ -427,7 +431,7 @@ export class Terrain implements AttributionProvider {
    * tile there; null where no visible tile covers it. Cheaper than a raycast: for many reads per frame (labels).
    */
   sampleElevation(longitudeRadians: number, latitudeRadians: number): number | null {
-    return sampleTerrainHeight(this.tiles.visibleTiles, longitudeRadians, latitudeRadians, this.flatMap.exaggeration)
+    return this.heights.follow(this.tiles.visibleTiles, this.visibleTilesVersionValue).height(longitudeRadians, latitudeRadians, this.flatMap.exaggeration)
   }
 
   /**
@@ -436,7 +440,7 @@ export class Terrain implements AttributionProvider {
    * accuracy. Null where no visible tile covers it.
    */
   sampleElevationErrorMeters(longitudeRadians: number, latitudeRadians: number): number | null {
-    return sampleTerrainError(this.tiles.visibleTiles, longitudeRadians, latitudeRadians, this.flatMap.exaggeration)
+    return this.heights.follow(this.tiles.visibleTiles, this.visibleTilesVersionValue).error(longitudeRadians, latitudeRadians, this.flatMap.exaggeration)
   }
 
   /** True when a map style source draws labels that face the viewer. */

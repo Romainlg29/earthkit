@@ -50,6 +50,8 @@ export interface TrackedObjectOptions {
 /** What the plugin holds per object. */
 interface TrackedObject {
   id: string
+  /** Its place among the objects, and its instance. */
+  index: number
   track: Track
   color: ColorRepresentation
   trail: Trail | null
@@ -223,6 +225,7 @@ export class Tracks implements EarthPlugin {
 
     const object: TrackedObject = {
       id,
+      index: this.objects.length,
       track,
       color: objectColor,
       trail: this.trails?.add(objectColor) ?? null,
@@ -238,7 +241,7 @@ export class Tracks implements EarthPlugin {
 
     this.byId.set(id, object)
     this.objects.push(object)
-    this.instances.setColorAt(this.objects.length - 1, color.set(objectColor))
+    this.instances.setColorAt(object.index, color.set(objectColor))
     this.changed()
 
     return track
@@ -275,7 +278,7 @@ export class Tracks implements EarthPlugin {
     if (object === undefined) return false
 
     object.color = objectColor
-    this.instances.setColorAt(this.objects.indexOf(object), color.set(objectColor))
+    this.instances.setColorAt(object.index, color.set(objectColor))
     if (object.trail !== null) this.trails?.setColor(object.trail, objectColor)
 
     this.context?.earth.requestFrame()
@@ -295,11 +298,10 @@ export class Tracks implements EarthPlugin {
     const last = this.objects.pop()!
 
     if (last !== object) {
-      const index = this.objects.indexOf(object)
-
-      this.objects[index] = last
+      last.index = object.index
+      this.objects[last.index] = last
       last.placedSeconds = Number.NaN
-      this.instances.setColorAt(index, color.set(last.color))
+      this.instances.setColorAt(last.index, color.set(last.color))
     }
 
     this.context?.earth.requestFrame()

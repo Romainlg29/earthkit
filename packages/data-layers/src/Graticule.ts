@@ -25,7 +25,7 @@ import { attribute, float, uniform, vec4 } from 'three/tsl'
 import { MeshBasicNodeMaterial } from 'three/webgpu'
 
 import { defined } from './defined.js'
-import { chooseSpacingDegrees, findGridCrossing, formatGraticuleAngle, turnTowards } from './graticuleGrid.js'
+import { chooseSpacingDegrees, findGridCrossing, formatGraticuleAngle, regionSpacingDegrees, turnTowards } from './graticuleGrid.js'
 import { readScreenGround, type ScreenGround, type ScreenView } from './screenGround.js'
 
 /** The settings of `Graticule`, all of which can change while it runs. */
@@ -279,7 +279,7 @@ export class Graticule implements StatefulPlugin<GraticuleState> {
   /** The lines through one region of the terrain. */
   protected drawRegion({ renderer, region }: DrapedLayerDrawInputs): void {
     const { bounds, mercatorRange, resolutionPixels, zoom } = region
-    const { spacingDegrees } = this.state
+    const spacingDegrees = regionSpacingDegrees(this.state.spacingDegrees, zoom)
     const regionPixels = (mercatorRange[2] - mercatorRange[0]) * ((2 * WEB_MERCATOR_HALF_EXTENT_METERS) / zoomToMercatorMetersPerPixel(zoom))
     const halfTexels = Math.max((this.settings.widthPixels * resolutionPixels) / regionPixels / 2, 0.35)
     const positions: number[] = []

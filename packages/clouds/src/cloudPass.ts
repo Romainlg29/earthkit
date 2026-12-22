@@ -1,7 +1,7 @@
-import type { Node, UniformNode } from 'three/webgpu'
+import type { Node, RTTNode, TextureNode, UniformNode } from 'three/webgpu'
 import { type Atmosphere } from '@earthkit/globe'
-import { CLOUD_QUALITY_LEVELS, CLOUD_VOLUME_FADE_SHARE, type CloudQuality, type CloudState } from './cloudSettings.js'
-import { type Camera, HalfFloatType, type Material, type PerspectiveCamera, Vector2 } from 'three'
+import { CLOUD_QUALITY_LEVELS, CLOUD_VOLUME_FADE_SHARE, type CloudState } from './cloudSettings.js'
+import { HalfFloatType, type Material, type PerspectiveCamera, Vector2 } from 'three'
 import {
   type CloudHit,
   type CloudViewNodes,
@@ -14,35 +14,15 @@ import {
 } from './cloudNodes.js'
 import type { CloudLighting } from './cloudLighting.js'
 import type { CloudMarch } from './cloudMarch.js'
+import type { CloudPassHost } from './cloudPassHost.js'
 import type { CloudShading } from './cloudShading.js'
 import { CloudTemporalNode, cloudFrameOffset } from './temporal.js'
+import { DEPTH_SAMPLE_OFFSET_PIXELS, depthSlackKilometers, shellPixel } from './shellPixel.js'
 import { rainShafts } from './rainShafts.js'
-import { Fn, If, abs, dot, float, isBackgroundDepth, max, min, rtt, saturate, screenSize, screenUV, select, sqrt, uniform, vec3, vec4 } from 'three/tsl'
+import { Fn, If, float, isBackgroundDepth, max, min, rtt, saturate, screenSize, screenUV, select, uniform, vec3, vec4 } from 'three/tsl'
 import { type RenderPassInputs } from '@earthkit/globe/plugin'
-import { type TextureNode } from 'three/webgpu'
 import { compileInBackground } from '@earthkit/globe/rendering'
 import { createScreenCameraNodes, interleavedGradientNoise, screenViewDirection, viewToWorldDirection, viewZFromDepth } from '@earthkit/globe/nodes'
-
-/**
- * What `CloudPass` reads from its `Clouds`: the layer's shading, lighting and marches, the camera's nodes per build, the
- * quality, and when the pass's material compiles.
- *
- * @internal
- */
-export interface CloudPassHost {
-  shading: CloudShading
-  lighting: CloudLighting
-  march: CloudMarch
-  createViewNodes: (camera: Camera) => CloudViewNodes
-  quality: () => CloudQuality
-  /** The pass is built, under this atmosphere (not on screen yet). */
-  built: (atmosphere: Atmosphere | null) => void
-  /** The material compiling in the background (null for none), and the one that has compiled. */
-  compiling: (material: Material | null) => void
-  compiled: (material: Material) => void
-  /** The shafts' pass compiled: frames to show and settle them. */
-  showersCompiled: () => void
-}
 
 /**
  * One build's render-pass inputs and the nodes that hold for every pixel of it.
@@ -110,6 +90,8 @@ export class CloudPass {
   protected readonly march: CloudMarch
   /** Whether the pass draws rain shafts: from the first finite `showerVisibilityMeters` on, off by a uniform after. */
   protected showersBuilt = false
+  /** What the last build draws at the host's resolution scale and rebuilds at full resolution: the clouds, and the rain shafts. */
+  protected lowResolution: RTTNode[] = []
 
   constructor(host: CloudPassHost) {
     this.host = host
@@ -127,8 +109,14 @@ export class CloudPass {
     return true
   }
 
+  /** Draws at the host's resolution scale from the next frame on: a resize, nothing compiles. */
+  followResolutionScale(): void {
+    for (const target of this.lowResolution) target.setResolutionScale(this.host.resolutionScale())
+  }
+
   /** The render pass: the clouds over the stage's colour (the scene with its sky and haze). */
   build(inputs: RenderPassInputs): Node {
+    this.lowResolution = []
     const pass = this.beginPass(inputs)
     const clouds = this.cloudsNode(pass)
     // 1 once this build's pass has compiled (it compiles in the background), 0 before: one per build, so that an output
@@ -154,7 +142,8 @@ export class CloudPass {
     // The projection's vertical scale: one over the tangent of half the field of view.
     const focal = uniform(1).onRenderUpdate(() => camera.projectionMatrix.elements[5])
     const alongRay = atmosphere?.createAerialPerspectiveAlongRay(camera) ?? null
-    const { thicknessSteps, volumetricSteps, resolutionScale } = CLOUD_QUALITY_LEVELS[this.host.quality()]
+    const { thicknessSteps, volumetricSteps } = CLOUD_QUALITY_LEVELS[this.host.quality()]
+    const resolutionScale = this.host.resolutionScale()
     // Drawn at a lower resolution and rebuilt from the frames before: the rays and the steps move a little each frame.
     const temporal = resolutionScale < 1
     const frameOffset = uniform(new Vector2()).onFrameUpdate(
@@ -297,6 +286,8 @@ export class CloudPass {
     const lowResolution = rtt(shafts, null, null, { resolutionScale: scale, type: HalfFloatType, depthBuffer: false })
     const shown = uniform(1)
 
+    if (temporal) this.lowResolution.push(lowResolution as unknown as RTTNode)
+
     disposeOnRebuild(lowResolution as unknown as { dispose(): void })
     // Compiled in the background as the clouds' pass is, hidden until then. Reads three r187's RTTNode `_quadMesh`.
     const material = (lowResolution as unknown as { _quadMesh?: { material?: Material } })._quadMesh?.material
@@ -341,6 +332,14 @@ export class CloudPass {
     return vec4((rebuilt ?? lowResolution) as unknown as Node<'vec4'>).mul(drawing) as unknown as Node<'vec4'>
   }
 
+  /**
+   * How far the scene's depth may be read from the ray, in pixels of the target drawn. At a lower resolution, the depth
+   * is the nearest full-resolution pixel's: at the highest scale, as `'auto'` may lower it without building again.
+   */
+  protected depthOffsetPixels({ temporal }: CloudPassFrame): number {
+    return temporal ? CLOUD_QUALITY_LEVELS[this.host.quality()].resolutionScale * (Math.SQRT1_2 + DEPTH_SAMPLE_OFFSET_PIXELS) : DEPTH_SAMPLE_OFFSET_PIXELS
+  }
+
   /** Where the ray meets the mid-height shell: the sheet's cloud into `hit`, or how many pixels to step through the thickness. */
   protected findSheet(pass: CloudPassFrame, pixel: CloudPixelRay, found: CloudSheetFind): void {
     const { thicknessSteps, volumetric, farJitter } = pass
@@ -354,16 +353,14 @@ export class CloudPass {
       const distanceKilometers = select(outside, sheet.near, sheet.far).toConst()
 
       If(distanceKilometers.greaterThan(0), () => {
-        const point = cameraKilometers.add(direction.mul(distanceKilometers)).toConst()
-        const up = point.mul(this.shading.inverseSquaredRadii).normalize().toConst()
-        const incidence = max(abs(dot(direction, up)), 0.02).toConst()
-        // A pixel's size on the shell, kilometres: wider at grazing angles.
-        const footprintKilometers = distanceKilometers.mul(pixelPerKilometer).div(incidence).toConst()
+        const seen = shellPixel({ cameraKilometers, direction, distanceKilometers, pixelPerKilometer }, this.shading.inverseSquaredRadii)
+        const { point, up, incidence, slant, footprintKilometers } = seen
+        const sceneLimitKilometers = sceneKilometers.add(depthSlackKilometers(seen, outside, this.depthOffsetPixels(pass))).toConst()
         // At the ultra quality, the far layer takes over from the volume pixel by pixel across the fade band, so a cloud it
         // finds there never hides the clouds behind it from the pixels where the volume still counts.
         const inFront = volumetric
-          ? distanceKilometers.lessThan(sceneKilometers).and(this.shading.farWeight(distanceKilometers).greaterThan(farJitter!))
-          : distanceKilometers.lessThan(sceneKilometers)
+          ? distanceKilometers.lessThan(sceneLimitKilometers).and(this.shading.farWeight(distanceKilometers).greaterThan(farJitter!))
+          : distanceKilometers.lessThan(sceneLimitKilometers)
         const sampleSheet = (): void => {
           const density = this.shading.density(point, footprintKilometers).toConst()
 
@@ -382,10 +379,7 @@ export class CloudPass {
         else {
           // How far apart on the screen the layer's base and top are along this pixel, in pixels: its thickness only
           // shows at a slant, close enough.
-          const thicknessPixels = this.shading.thicknessKilometers
-            .mul(sqrt(float(1).sub(incidence.mul(incidence))))
-            .div(incidence)
-            .div(footprintKilometers)
+          const thicknessPixels = this.shading.thicknessKilometers.mul(slant).div(incidence).div(footprintKilometers)
 
           // Terrain in front of the mid-height shell may still stand in the layer (a mountain): clouds can hide its slopes.
           If(inFront.and(thicknessPixels.lessThan(2)), sampleSheet).Else(() => {
@@ -483,6 +477,7 @@ export class CloudPass {
 
     const lowResolution = rtt(clouds, null, null, { resolutionScale, type: HalfFloatType, depthBuffer: false })
 
+    this.lowResolution.push(lowResolution as unknown as RTTNode)
     disposeOnRebuild(lowResolution as unknown as { dispose(): void })
     // The clouds' shader is the largest of the frame (seconds for the driver to compile, tens on WebGL 2): it compiles
     // in the background, and the layer stays clear until it is ready instead of freezing the frame. Reads three r187's
@@ -533,7 +528,7 @@ export class CloudPass {
 
   /** The clouds over the stage's colour; at a lower resolution, none in front of terrain before the layer. */
   protected composite(pass: CloudPassFrame, layer: Node<'vec4'>, layerShown: UniformNode<'float', number>, shafts: Node<'vec4'> | null): Node {
-    const { color, depth, projectionMatrixInverse, worldMatrix, near, far, view, temporal } = pass
+    const { color, depth, projectionMatrixInverse, worldMatrix, near, far, view, temporal, focal } = pass
 
     return Fn(() => {
       // Until the low-resolution pass has compiled its target holds the renderer's clear colour, not clouds.
@@ -548,8 +543,12 @@ export class CloudPass {
           const viewZ = viewZFromDepth(depth, near, far)
           const sceneKilometers = viewZ.div(viewDirection.z).div(1000)
           const slab = this.shading.slabSegment(view, direction)
+          const pixelPerKilometer = float(2).div(focal.mul(screenSize.y))
+          const ray = { cameraKilometers: view.cameraKilometers, direction, distanceKilometers: slab.enter, pixelPerKilometer }
+          const seen = shellPixel(ray, this.shading.inverseSquaredRadii)
+          const slackKilometers = depthSlackKilometers(seen, view.scaledOffsetTop.greaterThan(0), DEPTH_SAMPLE_OFFSET_PIXELS)
 
-          If(slab.hits.not().or(sceneKilometers.lessThan(slab.enter)), () => {
+          If(slab.hits.not().or(sceneKilometers.add(slackKilometers).lessThan(slab.enter)), () => {
             cloud.assign(vec4(0))
           })
         })

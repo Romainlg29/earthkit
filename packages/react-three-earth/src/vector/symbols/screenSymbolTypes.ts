@@ -49,7 +49,7 @@ export interface ScreenSymbolsHost {
 
 /** What `ScreenSymbols.inspect` reports. */
 export interface ScreenSymbolsInspection {
-  /** Symbol tiles the camera asks for, and those drawn (loaded ones, plus older ones standing in for tiles still loading). */
+  /** Symbol tiles the camera asks for, and those drawn (loaded ones, plus older ones standing in for tiles not drawn yet). */
   tilesRequested: number
   tilesDrawn: number
   /** Labels in drawn tiles, labels on the screen (fading in or shown), and labels hidden by collisions. */

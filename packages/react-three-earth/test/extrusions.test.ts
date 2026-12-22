@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
 import { buildingElevations, extrusionTileKey, fillUnknownGridPoints } from '../src/vector/extrusions/Extrusions.js'
+import type { PyramidTile } from '../src/vector/CameraTilePyramid.js'
+import { collectDataTiles } from '../src/vector/extrusions/extrusionTiles.js'
 import { bucketKey } from '../src/vector/MapStyleOverlay.js'
 import { clipRingToSquare, ExtrusionBuilder, wallShade, type ExtrusionStyle } from '../src/vector/worker/extrusions.js'
 import { MapStyleProcessor } from '../src/vector/worker/MapStyleProcessor.js'
-import { TILE_EXTENT, type ExtrusionMesh } from '../src/vector/worker/types.js'
+import { TILE_EXTENT, type ExtrusionMesh, type MapStyleSourceSummary } from '../src/vector/worker/types.js'
 import { createFakeFetch } from './helpers/encodeArchives.js'
 import { encodeVectorTile } from './helpers/encodeVectorTile.js'
 
@@ -439,5 +441,53 @@ describe('extrusion tiles', () => {
 
     expect(bucketKey({ ...request, extrusions: true })).toBe(extrusionTileKey(request))
     expect(new Set([bucketKey(request), bucketKey({ ...request, symbols: true }), bucketKey({ ...request, extrusions: true })]).size).toBe(3)
+  })
+})
+
+describe('far extrusion tiles', () => {
+  it('reads far buildings at the zoom that has single buildings, four tiles for one', () => {
+    const source = { id: 'base', type: 'vector', minimumZoom: 0, maximumZoom: 14 } as MapStyleSourceSummary
+    const layers = [{ id: 'buildings', source: 'base', minimumZoom: 13, maximumZoom: 25 }]
+    const requests = (tile: PyramidTile, maximumZoom = 14) => {
+      return [...collectDataTiles([tile], { ...source, maximumZoom }, layers).values()].map(({ x, y, z, zoom }) => [z, x, y, zoom])
+    }
+
+    expect(requests({ x: 3, y: 5, z: 13 })).toEqual([
+      [14, 6, 10, 13],
+      [14, 7, 10, 13],
+      [14, 6, 11, 13],
+      [14, 7, 11, 13],
+    ])
+    // A source without that zoom gives what it has, and deeper tiles share theirs.
+    expect(requests({ x: 3, y: 5, z: 13 }, 13)).toEqual([[13, 3, 5, 13]])
+    expect(requests({ x: 3, y: 5, z: 13 }, 12)).toEqual([[12, 1, 2, 13]])
+    expect(requests({ x: 13, y: 21, z: 15 })).toEqual([[14, 6, 10, 15]])
+    expect(requests({ x: 3, y: 5, z: 12 })).toEqual([])
+    // Left whole though near the camera: styled at the data's zoom, so its low buildings keep their walls.
+    expect(requests({ x: 3, y: 5, z: 13, unsplit: true })[0]).toEqual([14, 6, 10, 14])
+    expect(requests({ x: 3, y: 5, z: 13, unsplit: true }, 13)).toEqual([[13, 3, 5, 13]])
+    expect(requests({ x: 13, y: 21, z: 15, unsplit: true })).toEqual([[14, 6, 10, 15]])
+  })
+
+  it('leaves out the low walls of a tile drawn a zoom above its data, and keeps towers whole', async () => {
+    const { fetch } = createFakeFetch({ 'https://maps.test/tiles/14/8000/6000.pbf': buildingTile() })
+    const style = buildingStyle()
+    const [layer] = style.layers
+
+    // 10 and 30 m: two pixels at zoom 13 are 14 m there.
+    Object.assign(layer!.paint, { 'fill-extrusion-height': ['/', ['get', 'height'], 3] })
+    const processor = await MapStyleProcessor.create(
+      { style, baseUrl: 'https://maps.test/style.json', requestHeaders: {}, localFontFamily: 'x', extrusions: true },
+      { fetch },
+    )
+    const vertexCounts = async (zoom: number) => {
+      const starts = (await processor.processTile({ sourceId: 'base', x: 8000, y: 6000, z: 14, zoom, extrusions: true })).extrusions!.buildingVertexStarts
+
+      return [starts[1]! - starts[0]!, starts[2]! - starts[1]!]
+    }
+
+    // Four roof corners, and four per wall.
+    expect(await vertexCounts(14)).toEqual([20, 20])
+    expect(await vertexCounts(13)).toEqual([4, 20])
   })
 })
