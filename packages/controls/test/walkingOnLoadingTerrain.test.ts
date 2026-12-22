@@ -71,7 +71,9 @@ describe('FirstPersonController over terrain that loads', () => {
   it('walks down a slope of coarse terrain while tiles load', () => {
     const { terrain, camera, walker } = walkOver(1001.7)
 
-    Object.assign(terrain, { ground: 1000, errorMeters: 75 })
+    Object.assign(terrain, { ground: 1000, errorMeters: 75, loading: false })
+    frames(walker, 30)
+    terrain.loading = true
     for (let step = 0; step < 100; step++) {
       terrain.ground! -= 0.5
       frames(walker, 6)
@@ -81,16 +83,12 @@ describe('FirstPersonController over terrain that loads', () => {
     expect(heightOf(camera.position)).toBeCloseTo(951.7, 1)
   })
 
-  it('waits over a 3D tileset that loads, which does not say how far off it is', () => {
-    const { earth, camera, walker } = walkOver(847)
-    const tilesets = { ground: -1239, loading: true, sampleElevation: () => tilesets.ground }
+  it('does not follow a coarse tile that happens to lie close under the camera', () => {
+    const { terrain, camera, walker } = walkOver(846.7)
 
-    Object.assign(earth, { terrain: null, tilesets })
+    Object.assign(terrain, { ground: 832, errorMeters: 150 })
     frames(walker, 60)
-    expect(heightOf(camera.position)).toBeCloseTo(847, 2)
-    Object.assign(tilesets, { ground: 800, loading: false })
-    frames(walker, 120)
-    expect(heightOf(camera.position)).toBeCloseTo(801.7, 1)
+    expect(heightOf(camera.position)).toBeCloseTo(846.7, 2)
   })
 
   it('forgets the ground it knew after a jump', () => {
@@ -106,5 +104,37 @@ describe('FirstPersonController over terrain that loads', () => {
     Object.assign(terrain, { ground: -1239, errorMeters: 9600 })
     frames(walker, 1)
     expect(heightOf(camera.position)).toBeCloseTo(5000, 2)
+  })
+})
+
+describe('FirstPersonController over a 3D tileset that loads', () => {
+  it('waits for a 3D tileset that loads over terrain it knows', () => {
+    const { earth, terrain, camera, walker } = walkOver(900)
+    const tilesets = { ground: null as number | null, loading: true, sampleElevation: () => tilesets.ground, topAt: () => 2000 as number | null }
+
+    Object.assign(terrain, { ground: 800, errorMeters: 5, loading: false })
+    Object.assign(earth, { tilesets })
+    frames(walker, 60)
+    expect(heightOf(camera.position)).toBeCloseTo(900, 2)
+    Object.assign(tilesets, { ground: 845, loading: false })
+    frames(walker, 120)
+    expect(heightOf(camera.position)).toBeCloseTo(846.7, 1)
+    // Elsewhere, a tileset that loads is no reason to wait.
+    camera.position.copy(toCartesian([...PARIS, 900]))
+    Object.assign(tilesets, { ground: null, loading: true, topAt: () => null })
+    frames(walker, 120)
+    expect(heightOf(camera.position)).toBeCloseTo(801.7, 1)
+  })
+
+  it('waits over a 3D tileset that loads, which does not say how far off it is', () => {
+    const { earth, camera, walker } = walkOver(847)
+    const tilesets = { ground: -1239, loading: true, sampleElevation: () => tilesets.ground, topAt: () => 2000 }
+
+    Object.assign(earth, { terrain: null, tilesets })
+    frames(walker, 60)
+    expect(heightOf(camera.position)).toBeCloseTo(847, 2)
+    Object.assign(tilesets, { ground: 800, loading: false })
+    frames(walker, 120)
+    expect(heightOf(camera.position)).toBeCloseTo(801.7, 1)
   })
 })

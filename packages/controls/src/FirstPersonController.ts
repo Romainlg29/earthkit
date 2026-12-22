@@ -10,7 +10,7 @@ const north = new Vector3()
 const up = new Vector3()
 const ahead = new Vector3()
 const right = new Vector3()
-/** Ground known this well, or this close under the feet, in metres, is walked on at once: a slope, or a step as finer tiles load. */
+/** Ground known this well, in metres, is walked on at once, and so is a slope this far under a camera that already walks. */
 const WALKABLE_METERS = 20
 /** How long nothing must load for the ground to be final: between a tile and the finer ones it asks for, a frame can go by. */
 const SETTLED_SECONDS = 0.25
@@ -44,6 +44,8 @@ export class FirstPersonController extends LookController {
   /** The ground last seen under the camera, in metres, and how far off it may be; null after a jump. */
   protected lastGroundMeters: number | null = null
   protected lastErrorMeters = Infinity
+  /** Whether the camera has stood on ground it could trust since the last jump. */
+  protected walking = false
   /** Where the last frame left the camera. */
   protected readonly lastPosition = new Vector3()
 
@@ -63,6 +65,7 @@ export class FirstPersonController extends LookController {
     if (camera !== null && camera.position.distanceToSquared(lastPosition) > 1) {
       this.settledSeconds = 0
       this.lastGroundMeters = null
+      this.walking = false
     }
 
     super.update(deltaSeconds)
@@ -114,14 +117,28 @@ export class FirstPersonController extends LookController {
     // High up, the tile straight below can be out of view: the last one seen still holds.
     if (ground !== null) {
       this.lastGroundMeters = ground
-      this.lastErrorMeters = terrain?.sampleElevationErrorMeters(here.longitudeRadians, here.latitudeRadians) ?? Infinity
+      this.lastErrorMeters = this.groundErrorMeters()
     }
 
     if (this.lastGroundMeters === null) return null
 
     const standing = this.lastGroundMeters + this.eyeHeightMeters
-    const walkable = Math.min(this.lastErrorMeters, here.heightMeters - standing) < WALKABLE_METERS
+    const close = here.heightMeters - standing < WALKABLE_METERS
+    const trusted = this.lastErrorMeters < WALKABLE_METERS || this.settledSeconds >= SETTLED_SECONDS
 
-    return walkable || this.settledSeconds >= SETTLED_SECONDS ? standing : standing + this.lastErrorMeters
+    if (trusted && close) this.walking = true
+
+    return trusted || (this.walking && close) ? standing : standing + this.lastErrorMeters
+  }
+
+  /** How much the ground at `here` may still move as tiles load, in metres; Infinity when nothing tells. */
+  protected groundErrorMeters(): number {
+    const { terrain, tilesets } = this.earth
+    const { longitudeRadians, latitudeRadians } = here
+
+    // A tileset still loading here may yet stand over the terrain, however well that is known.
+    if (tilesets.loading && tilesets.topAt(longitudeRadians, latitudeRadians) !== null) return Infinity
+
+    return terrain?.sampleElevationErrorMeters(longitudeRadians, latitudeRadians) ?? Infinity
   }
 }
