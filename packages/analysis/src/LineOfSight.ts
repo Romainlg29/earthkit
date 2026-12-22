@@ -3,6 +3,7 @@ import { PLUGIN_API_VERSION, type PluginContext, type PluginFrame, type Stateful
 import { Color, type ColorRepresentation } from 'three'
 
 import { computeLineOfSight, type LineOfSightOptions, type LineOfSightResult, type SightPoint } from './computeLineOfSight.js'
+import type { HeightQuery } from './ElevationGrid.js'
 import { createTerrainHeightQuery } from './terrainHeightQuery.js'
 
 /** One line to look along. */
@@ -36,6 +37,14 @@ export const LINE_OF_SIGHT_DEFAULTS: Required<LineOfSightSettings> = {
   refraction: 0.13,
 }
 
+/** A result, and the sight and settings it answers. */
+interface Finding {
+  key: string
+  result: LineOfSightResult
+}
+
+/** Ends remembered while sights are dragged about. */
+const MAXIMUM_END_HEIGHTS = 1000
 /** Seconds between two looks at the terrain while it loads. */
 const CHECK_SECONDS = 0.5
 const color = new Color()
@@ -72,6 +81,10 @@ export class LineOfSight implements StatefulPlugin<LineOfSightState> {
   protected readonly listeners = new Set<(state: LineOfSightState) => void>()
   protected readonly lines = new GeographicLines()
   protected sights: readonly Sight[] = []
+  /** What was found for each sight. */
+  protected findings: Array<Finding | null> = []
+  /** The ground last seen under the ends, by position. */
+  protected readonly endHeights = new Map<string, number>()
   protected earth: Earth | null = null
   protected stale = true
   protected terrainVersion = -1
@@ -105,6 +118,8 @@ export class LineOfSight implements StatefulPlugin<LineOfSightState> {
   /** Replaces the lines. */
   setSights(sights: Iterable<Sight>): void {
     this.sights = [...sights]
+    if (this.endHeights.size > MAXIMUM_END_HEIGHTS) this.endHeights.clear()
+
     this.redraw()
   }
 
@@ -138,12 +153,9 @@ export class LineOfSight implements StatefulPlugin<LineOfSightState> {
 
   protected lookAlong(earth: Earth): void {
     const heightAt = createTerrainHeightQuery(earth)
-    // The terrain leaves the screen as the camera turns: what was found stays.
-    const results = this.sights.map(({ observer, target }, index) => {
-      const known = heightAt(observer.position[0], observer.position[1]) !== null && heightAt(target.position[0], target.position[1]) !== null
 
-      return known ? computeLineOfSight(observer, target, heightAt, this.settings) : (this.previousResult(index) ?? null)
-    })
+    this.findings = this.sights.map((sight, index) => this.look(sight, this.findings[index], heightAt))
+    const results = this.findings.map(finding => finding?.result ?? null)
 
     this.state = { results }
     this.lines.clear()
@@ -152,22 +164,43 @@ export class LineOfSight implements StatefulPlugin<LineOfSightState> {
     for (const listener of this.listeners) listener(this.state)
   }
 
-  /** The last result of a sight that has not moved since. */
-  protected previousResult(index: number): LineOfSightResult | null | undefined {
-    const result = this.state.results[index]
-    const sight = this.sights[index]!
-    const start = result?.samples[0]
-    const end = result?.samples.at(-1)
-    const near = (first: number, second: number): boolean => Math.abs(first - second) < 1e-9
-    const same =
-      start !== undefined &&
-      end !== undefined &&
-      near(start.longitudeDegrees, sight.observer.position[0]) &&
-      near(start.latitudeDegrees, sight.observer.position[1]) &&
-      near(end.longitudeDegrees, sight.target.position[0]) &&
-      near(end.latitudeDegrees, sight.target.position[1])
+  /** Looks along one line. The terrain leaves the screen as the camera turns: what was found with more of it stays. */
+  protected look(sight: Sight, held: Finding | null | undefined, heightAt: HeightQuery): Finding | null {
+    const { sampleCount, refraction } = this.settings
+    const key = JSON.stringify([sight, sampleCount, refraction])
+    const last = held?.key === key ? held : null
+    const observerMeters = this.endHeight(sight.observer, heightAt)
+    const targetMeters = this.endHeight(sight.target, heightAt)
 
-    return same ? result : null
+    if (observerMeters === null || targetMeters === null) return last
+
+    const [longitudeDegrees, latitudeDegrees] = sight.observer.position
+    const result = computeLineOfSight(
+      sight.observer,
+      sight.target,
+      (longitude, latitude) => {
+        const height = heightAt(longitude, latitude)
+
+        if (height !== null) return height
+
+        if (longitude === longitudeDegrees && latitude === latitudeDegrees) return observerMeters
+
+        return longitude === sight.target.position[0] && latitude === sight.target.position[1] ? targetMeters : null
+      },
+      this.settings,
+    )
+
+    return last?.result.complete === true && !result.complete ? last : { key, result }
+  }
+
+  /** The ground under an end, or the last seen there. */
+  protected endHeight({ position }: SightPoint, heightAt: HeightQuery): number | null {
+    const key = `${position[0]},${position[1]}`
+    const height = heightAt(position[0], position[1]) ?? this.endHeights.get(key) ?? null
+
+    if (height !== null) this.endHeights.set(key, height)
+
+    return height
   }
 
   protected drawResult({ samples, obstruction }: LineOfSightResult, exaggeration: number): void {

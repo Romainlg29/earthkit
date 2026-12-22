@@ -1,9 +1,11 @@
 import { greatCircleDistanceMeters } from '@earthkit/globe/geodesy'
+import type { Earth } from '@earthkit/globe'
+import { PerspectiveCamera } from 'three'
 import { describe, expect, it } from 'vitest'
 
-import { chooseSpacingDegrees, findGridCrossing, formatGraticuleAngle } from '../src/graticuleGrid.js'
+import { chooseSpacingDegrees, findGridCrossing, formatGraticuleAngle, turnTowards } from '../src/graticuleGrid.js'
 import { createGreatCircle, readGreatCircle } from '../src/greatCircle.js'
-import { Arcs, FlowLines, GridVectorField } from '../src/index.js'
+import { Arcs, Columns, FlowLines, Graticule, GridVectorField } from '../src/index.js'
 
 const point = () => ({ longitudeDegrees: 0, latitudeDegrees: 0 })
 
@@ -148,5 +150,67 @@ describe('graticule', () => {
     expect(crossing?.share).toBeCloseTo(0.5)
     expect(findGridCrossing(11, 14, 5)).toBeNull()
     expect(findGridCrossing(179, -179, 5)).toBeNull()
+  })
+})
+
+describe('the ground under a layer', () => {
+  const terrain = {
+    height: 250 as number | null,
+    longitudes: [] as number[],
+    sampleElevation: (longitude: number) => (terrain.longitudes.push(longitude), terrain.height),
+  }
+  const earth = { terrain } as unknown as Earth
+
+  it('stays as last seen once it leaves the screen', () => {
+    const columns = new Columns({ columns: [{ position: [190, 0], heightMeters: 10 }], heightReference: 'ground' })
+    const flows = new FlowLines({
+      lines: [
+        {
+          coordinates: [
+            [190, 0],
+            [190.001, 0],
+          ],
+        },
+      ],
+      heightReference: 'ground',
+    })
+    const under = columns as unknown as { earth: Earth; readGroundUnder(index: number, longitude: number, latitude: number): number }
+    const along = flows as unknown as { earth: Earth; vertices(line: unknown): Array<{ heightMeters: number }> }
+
+    under.earth = earth
+    along.earth = earth
+    terrain.height = null
+    expect(under.readGroundUnder(0, 190, 0)).toBe(0)
+    terrain.height = 250
+    const [seen] = along.vertices(flows.flowLines[0])
+
+    expect(under.readGroundUnder(0, 190, 0)).toBe(250)
+    // Past 180° the terrain is asked for the longitude it knows.
+    expect(terrain.longitudes.at(-1)).toBeCloseTo((-170 * Math.PI) / 180, 9)
+    terrain.height = null
+    expect(under.readGroundUnder(0, 190, 0)).toBe(250)
+    expect(along.vertices(flows.flowLines[0])[0]).toEqual(seen)
+  })
+})
+
+describe('the numbers of a graticule', () => {
+  it('goes on across the antimeridian', () => {
+    expect(formatGraticuleAngle(190, 'longitude', 10)).toBe('170° W')
+    expect(formatGraticuleAngle(-190, 'longitude', 10)).toBe('170° E')
+    expect(formatGraticuleAngle(-180, 'longitude', 10)).toBe('180°')
+    expect(findGridCrossing(179, turnTowards(-179, 179), 10)?.degrees).toBe(180)
+  })
+
+  it('is worked out again when the canvas is resized', () => {
+    const graticule = new Graticule() as unknown as { hasViewChanged(view: unknown): boolean }
+    const camera = new PerspectiveCamera()
+    const viewOf = (viewportWidthPixels: number) => ({ camera, earth: { camera: { viewportWidthPixels, viewportHeightPixels: 100 } } })
+
+    expect(graticule.hasViewChanged(viewOf(200))).toBe(true)
+    expect(graticule.hasViewChanged(viewOf(200))).toBe(false)
+    expect(graticule.hasViewChanged(viewOf(300))).toBe(true)
+    camera.fov = 20
+    camera.updateProjectionMatrix()
+    expect(graticule.hasViewChanged(viewOf(300))).toBe(true)
   })
 })

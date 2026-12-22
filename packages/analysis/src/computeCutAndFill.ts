@@ -46,6 +46,21 @@ const isInside = (longitude: number, latitude: number, rings: readonly (readonly
   return inside
 }
 
+/** The rings with each longitude beside the last: a polygon across the antimeridian in one piece, its holes with it. */
+const unwrapRings = (rings: readonly (readonly AnalysisPosition[])[]): AnalysisPosition[][] => {
+  const start = rings[0]?.[0]?.[0] ?? 0
+
+  return rings.map(ring => {
+    let last = start
+
+    return ring.map(([longitude = 0, latitude = 0]) => {
+      last = longitude - Math.round((longitude - last) / 360) * 360
+
+      return [last, latitude]
+    })
+  })
+}
+
 /** The heights read inside the polygon, each with the area it stands for. */
 interface Soundings {
   heights: number[]
@@ -115,7 +130,7 @@ export const computeCutAndFill = (
     throw new Error("computeCutAndFill: pass a polygon's coordinates, [outline, ...holes], with 3 positions or more in the outline.")
   }
 
-  const { heights, areas, areaSquareMeters } = sound(rings, heightAt, Math.max(1, samples))
+  const { heights, areas, areaSquareMeters } = sound(unwrapRings(rings), heightAt, Math.max(1, samples))
   let known = 0
   let weighted = 0
   let lowestMeters = Infinity

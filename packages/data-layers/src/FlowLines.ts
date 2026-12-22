@@ -78,6 +78,8 @@ export const FLOW_LINES_DEFAULTS: Required<FlowLinesSettings> = {
  */
 export class FlowLines extends LineLayer<FlowLine> {
   readonly settings: Required<FlowLinesSettings>
+  /** The ground last seen under each line's vertices: it is not known off the screen. */
+  protected groundOfLines = new WeakMap<FlowLine, number[]>()
 
   constructor({ name = 'flow-lines', lines = [], ...settings }: FlowLinesSettings & { name?: string; lines?: Iterable<FlowLine> } = {}) {
     super(name, {})
@@ -107,6 +109,8 @@ export class FlowLines extends LineLayer<FlowLine> {
     Object.assign(this.settings, defined(settings))
     const { opacity, spacingMeters: period, speedMetersPerSecond, pulseLength, baseOpacity } = this.settings
 
+    if (settings.maximumSegmentMeters !== undefined) this.groundOfLines = new WeakMap()
+
     this.lines.setOptions({ opacity, pulses: { period, length: pulseLength, perSecond: speedMetersPerSecond / period, baseOpacity } })
     this.redraw()
   }
@@ -115,8 +119,13 @@ export class FlowLines extends LineLayer<FlowLine> {
     return this.settings.heightReference === 'ground'
   }
 
-  protected vertices({ coordinates }: FlowLine): GeographicLineVertex[] {
+  protected vertices(line: FlowLine): GeographicLineVertex[] {
+    const { coordinates } = line
     const vertices: GeographicLineVertex[] = []
+    const ground = this.groundOfLines.get(line) ?? []
+
+    if (this.followsGround) this.groundOfLines.set(line, ground)
+
     let distanceMeters = 0
 
     for (let index = 0; index + 1 < coordinates.length; index++) {
@@ -132,7 +141,7 @@ export class FlowLines extends LineLayer<FlowLine> {
         readGreatCircle(circle, share, point)
         const heightMeters = (from[2] ?? 0) * (1 - share) + (to[2] ?? 0) * share
 
-        vertices.push({ ...point, heightMeters: this.heightAt(heightMeters), value: distanceMeters + lengthMeters * share })
+        vertices.push({ ...point, heightMeters: heightMeters + this.offsetAt(ground, vertices.length), value: distanceMeters + lengthMeters * share })
       }
 
       distanceMeters += lengthMeters
@@ -141,11 +150,13 @@ export class FlowLines extends LineLayer<FlowLine> {
     return vertices
   }
 
-  /** The height drawn at `point`. */
-  protected heightAt(heightMeters: number): number {
-    const groundMeters = this.followsGround ? (readGround(this.earth, point.longitudeDegrees, point.latitudeDegrees) ?? 0) : 0
+  /** What is added to the height of the vertex at `point`: with the ground, the last seen there. */
+  protected offsetAt(ground: number[], vertex: number): number {
+    if (!this.followsGround) return this.settings.heightOffsetMeters
 
-    return heightMeters + groundMeters + this.settings.heightOffsetMeters
+    ground[vertex] = readGround(this.earth, point.longitudeDegrees, point.latitudeDegrees) ?? ground[vertex] ?? 0
+
+    return ground[vertex] + this.settings.heightOffsetMeters
   }
 
   protected drawItem(item: FlowLine, index: number, vertices: readonly GeographicLineVertex[]): void {

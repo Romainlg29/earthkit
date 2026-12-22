@@ -16,18 +16,30 @@ const aborted = (): DOMException => new DOMException('GeoTIFF tile no longer wan
  */
 export class GeoTiffClient {
   protected readonly pending = new Map<number, PendingRequest>()
-  protected readonly worker: Worker | null
+  protected readonly worker: Worker | null = null
   protected readonly send: (request: ReaderRequest) => void
   protected requestCount = 0
   protected failure: Error | null = null
 
   constructor(createWorker: (() => Worker) | null) {
-    this.worker = createWorker?.() ?? null
-    if (this.worker === null) {
+    if (createWorker === null) {
       // Loaded only here: the reader and its decoders weigh a megabyte, which the worker has of its own.
       const answerer = import('./answerRequests.js').then(({ createRequestAnswerer }) => createRequestAnswerer(response => this.receive(response)))
 
-      this.send = request => void answerer.then(answer => answer(request))
+      this.send = request =>
+        void answerer.then(
+          answer => answer(request),
+          (error: unknown) => this.fail(new Error(`its reader did not load (${(error as Error).message}): reload the page.`)),
+        )
+
+      return
+    }
+
+    try {
+      this.worker = createWorker()
+    } catch (error) {
+      this.send = () => {}
+      this.fail(new Error(`its worker did not start (${(error as Error).message}): check \`createWorker\`, or pass null to read on the main thread.`))
 
       return
     }

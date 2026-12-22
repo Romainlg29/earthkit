@@ -11,6 +11,7 @@ export const TILE_SIZE_PIXELS = 256
 const USER_DEFINED_CODE = 32767
 const PIXEL_IS_POINT = 2
 /** Bits of the TIFF `NewSubfileType` tag. */
+const REDUCED_IMAGE = 1
 const MASK_IMAGE = 4
 const PHOTOMETRIC_WHITE_IS_ZERO = 0
 const PHOTOMETRIC_PALETTE = 3
@@ -27,6 +28,8 @@ const CACHED_BLOCKS = 256
 const CACHED_DECODED_TILES = 32
 /** Pixels read for one tile at most: more only happens in a file without overviews, seen from afar. */
 const MAXIMUM_WINDOW_PIXELS = 4096 * 4096
+/** An overlap thinner than this, in pixels, is only rounding. */
+const THINNEST_OVERLAP_PIXELS = 1e-3
 
 /** One size of the file's picture, with its transparency mask when it has one. */
 interface PyramidLevel {
@@ -38,6 +41,17 @@ interface PyramidLevel {
 
 /** Part of an image, in its pixels. */
 type ImageWindow = [left: number, top: number, right: number, bottom: number]
+
+/** The part of the full-size image under a tile, and how many of its pixels one of the tile's covers. */
+interface FullSizeExtent {
+  west: number
+  north: number
+  east: number
+  south: number
+  pixelsPerTilePixel: number
+}
+
+type CellBox = readonly [west: number, north: number, east: number, south: number]
 
 const readTransform = (image: GeoTIFFImage): PixelTransform => {
   const directory = image.getFileDirectory()
@@ -59,6 +73,13 @@ const readTransform = (image: GeoTIFFImage): PixelTransform => {
   const [xPerColumn, xPerRow, originX, yPerColumn, yPerRow, originY] = transform
 
   return [xPerColumn, xPerRow, originX - (xPerColumn + xPerRow) / 2, yPerColumn, yPerRow, originY - (yPerColumn + yPerRow) / 2]
+}
+
+/** Whether an image is another scaled down, its sides rounded to whole pixels. */
+const isSameShape = (full: GeoTIFFImage, image: GeoTIFFImage): boolean => {
+  const ratio = full.getHeight() / full.getWidth()
+
+  return Math.abs(image.getWidth() * ratio - image.getHeight()) <= 1 + ratio
 }
 
 type DecodedTile = ReturnType<GeoTIFFImage['getTileOrStrip']>
@@ -114,7 +135,8 @@ export class GeoTiffReader {
     const pyramid = await GeoTiffReader.readPyramid(tiff)
     const { image } = pyramid[0]!
     const directory = image.getFileDirectory()
-    const isPalette = directory.getValue('PhotometricInterpretation') === PHOTOMETRIC_PALETTE
+    // The app's own colours for the values go before the file's.
+    const isPalette = directory.getValue('PhotometricInterpretation') === PHOTOMETRIC_PALETTE && style.ramp === null && style.valueRange === null
     const header = { width: image.getWidth(), height: image.getHeight(), transform: readTransform(image), code: readCode(image) }
     const missingBand = style.bands.find(band => band >= image.getSamplesPerPixel())
 
@@ -175,20 +197,23 @@ export class GeoTiffReader {
     const images = await Promise.all(Array.from({ length: count }, (_unused, index) => tiff.getImage(index)))
 
     cacheDecodedTiles(images)
-    const isMask = (image: GeoTIFFImage): boolean => (((image.getFileDirectory().getValue('NewSubfileType') as number | undefined) ?? 0) & MASK_IMAGE) !== 0
-    const masks = new Map(images.filter(image => isMask(image)).map(image => [image.getWidth(), image]))
+    const isKind = (image: GeoTIFFImage, kind: number): boolean =>
+      (((image.getFileDirectory().getValue('NewSubfileType') as number | undefined) ?? 0) & kind) !== 0
+    const masks = new Map(images.filter(image => isKind(image, MASK_IMAGE)).map(image => [image.getWidth(), image]))
     const full = images[0]!
 
-    return images
-      .filter(image => !isMask(image))
-      .map(image => ({ image, mask: masks.get(image.getWidth()) ?? null, factor: full.getWidth() / image.getWidth() }))
-      .sort((one, other) => one.factor - other.factor)
+    return (
+      images
+        // The other pages of a file with several are other pictures.
+        .filter(image => image === full || (isKind(image, REDUCED_IMAGE) && !isKind(image, MASK_IMAGE) && isSameShape(full, image)))
+        .map(image => ({ image, mask: masks.get(image.getWidth()) ?? null, factor: full.getWidth() / image.getWidth() }))
+        .sort((one, other) => one.factor - other.factor)
+    )
   }
 
   /** The part of the full-size image under the tile, and how many of its pixels one of the tile's covers. */
-  protected fullSizeExtent({ gridSize, positions }: TilePlan): { west: number; north: number; east: number; south: number; pixelsPerTilePixel: number } | null {
-    const { width, height } = this.header
-    const extent = { west: width, north: height, east: 0, south: 0, pixelsPerTilePixel: Infinity }
+  protected fullSizeExtent({ gridSize, positions, turnColumns }: TilePlan): FullSizeExtent | null {
+    const extent = { west: this.header.width, north: this.header.height, east: 0, south: 0, pixelsPerTilePixel: Infinity }
     const cellPixels = (TILE_SIZE_PIXELS / (gridSize - 1)) * Math.SQRT2
 
     for (let row = 0; row < gridSize - 1; row++) {
@@ -196,20 +221,34 @@ export class GeoTiffReader {
         const corners = [row * gridSize + column, row * gridSize + column + 1, (row + 1) * gridSize + column, (row + 1) * gridSize + column + 1]
         const xs = corners.map(corner => positions[corner * 2]!)
         const ys = corners.map(corner => positions[corner * 2 + 1]!)
-        const [west, east, north, south] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
+        const box: CellBox = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
+        const pixels = Math.hypot(xs[3]! - xs[0]!, ys[3]! - ys[0]!) / cellPixels
 
-        // Written so that NaN, a point the projection does not reach, is left out.
-        if (!(west < width && east > 0 && north < height && south > 0)) continue
+        this.extendBy(extent, box, 0, pixels)
+        if (turnColumns === 0) continue
 
-        extent.west = Math.min(extent.west, Math.max(west, 0))
-        extent.east = Math.max(extent.east, Math.min(east, width))
-        extent.north = Math.min(extent.north, Math.max(north, 0))
-        extent.south = Math.max(extent.south, Math.min(south, height))
-        extent.pixelsPerTilePixel = Math.min(extent.pixelsPerTilePixel, Math.hypot(xs[3]! - xs[0]!, ys[3]! - ys[0]!) / cellPixels)
+        this.extendBy(extent, box, turnColumns, pixels)
+        this.extendBy(extent, box, -turnColumns, pixels)
       }
     }
 
     return extent.pixelsPerTilePixel === Infinity ? null : extent
+  }
+
+  /** Takes in the part of the file under one cell of the grid, moved along by some columns. */
+  protected extendBy(extent: FullSizeExtent, [west, north, east, south]: CellBox, columns: number, pixelsPerTilePixel: number): void {
+    const { width, height } = this.header
+    const left = Math.max(west + columns, 0)
+    const right = Math.min(east + columns, width)
+
+    // Written so that NaN, a point the projection does not reach, is left out.
+    if (!(right - left > THINNEST_OVERLAP_PIXELS && north < height && south > 0)) return
+
+    extent.west = Math.min(extent.west, left)
+    extent.east = Math.max(extent.east, right)
+    extent.north = Math.min(extent.north, Math.max(north, 0))
+    extent.south = Math.max(extent.south, Math.min(south, height))
+    extent.pixelsPerTilePixel = Math.min(extent.pixelsPerTilePixel, pixelsPerTilePixel)
   }
 
   /** The smallest image whose pixels are not much larger than the tile's. */
@@ -239,6 +278,7 @@ export class GeoTiffReader {
     const { samples, hasAlpha } = this.samplesOf(image)
     const values = await image.readRasters({ ...options, samples })
     const bits = image.getBitsPerSample(samples.at(-1))
+    const noDataValue = this.style.noDataValue ?? this.pyramid[0]!.image.getGDALNoData()
     const pixels: RawPixels = {
       values,
       stride: samples.length,
@@ -247,7 +287,8 @@ export class GeoTiffReader {
       valueRange: this.valueRangeOf(image),
       ramp: this.palette ?? this.style.ramp,
       isPalette: this.palette !== null,
-      noDataValue: this.style.noDataValue ?? this.pyramid[0]!.image.getGDALNoData(),
+      // As the band holds it: -9999.9 is another number in 32 bits.
+      noDataValue: noDataValue !== null && values instanceof Float32Array ? Math.fround(noDataValue) : noDataValue,
     }
 
     return colorizePixels(pixels, count)

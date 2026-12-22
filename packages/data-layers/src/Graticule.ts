@@ -25,7 +25,7 @@ import { attribute, float, uniform, vec4 } from 'three/tsl'
 import { MeshBasicNodeMaterial } from 'three/webgpu'
 
 import { defined } from './defined.js'
-import { chooseSpacingDegrees, findGridCrossing, formatGraticuleAngle } from './graticuleGrid.js'
+import { chooseSpacingDegrees, findGridCrossing, formatGraticuleAngle, turnTowards } from './graticuleGrid.js'
 import { readScreenGround, type ScreenGround, type ScreenView } from './screenGround.js'
 
 /** The settings of `Graticule`, all of which can change while it runs. */
@@ -108,6 +108,9 @@ export class Graticule implements StatefulPlugin<GraticuleState> {
   protected earth: Earth | null = null
   protected frame = 0
   protected readonly lastView = new Matrix4()
+  protected readonly lastProjection = new Matrix4()
+  protected lastWidthPixels = 0
+  protected lastHeightPixels = 0
   protected labelsStale = true
 
   constructor({ name = 'graticule', ...settings }: GraticuleSettings & { name?: string } = {}) {
@@ -176,16 +179,11 @@ export class Graticule implements StatefulPlugin<GraticuleState> {
   }
 
   protected update(frame: PluginFrame): void {
-    const { camera } = frame
-
     this.frame++
     while (this.retired.length > 0 && this.retired[0]!.frame < this.frame - RETIRE_FRAMES) this.retired.shift()!.geometry.dispose()
 
-    const moved = !this.lastView.equals(camera.matrixWorld)
+    if (!this.hasViewChanged(frame) && !this.labelsStale) return
 
-    if (!moved && !this.labelsStale) return
-
-    this.lastView.copy(camera.matrixWorld)
     const spacingDegrees = this.settings.spacingDegrees ?? chooseSpacingDegrees(this.readZoom(frame), this.settings.minimumSpacingPixels)
     const spacingChanged = spacingDegrees !== this.state.spacingDegrees
 
@@ -198,6 +196,23 @@ export class Graticule implements StatefulPlugin<GraticuleState> {
 
     this.labelsStale = false
     if (spacingChanged) this.handle?.invalidate()
+  }
+
+  /** Whether another part of the Earth shows since the last time: the camera moved, its lens changed or the canvas was resized. */
+  protected hasViewChanged({ camera, earth }: ScreenView): boolean {
+    const { viewportWidthPixels, viewportHeightPixels } = earth.camera
+    const isSame =
+      this.lastView.equals(camera.matrixWorld) &&
+      this.lastProjection.equals(camera.projectionMatrix) &&
+      this.lastWidthPixels === viewportWidthPixels &&
+      this.lastHeightPixels === viewportHeightPixels
+
+    this.lastView.copy(camera.matrixWorld)
+    this.lastProjection.copy(camera.projectionMatrix)
+    this.lastWidthPixels = viewportWidthPixels
+    this.lastHeightPixels = viewportHeightPixels
+
+    return !isSame
   }
 
   /** The zoom at the middle of the screen, or at its bottom when the sky fills it. */
@@ -235,7 +250,10 @@ export class Graticule implements StatefulPlugin<GraticuleState> {
     for (let index = 0; index < EDGE_SAMPLES; index++) {
       if (!seen[index]! || !seen[index + 1]!) continue
 
-      const crossing = findGridCrossing(samples[index]![`${axis}Degrees`], samples[index + 1]![`${axis}Degrees`], spacingDegrees)
+      const first = samples[index]![`${axis}Degrees`]
+      const second = samples[index + 1]![`${axis}Degrees`]
+      // Beside the first, so the line at 180° is found too.
+      const crossing = findGridCrossing(first, isBottom ? turnTowards(second, first) : second, spacingDegrees)
 
       if (crossing === null) continue
 

@@ -130,6 +130,8 @@ export class GeographicInstances {
   protected changed = false
   protected colorsChanged = false
   protected count = 0
+  /** How many of them the GPU was sent. */
+  protected sentCount = 0
 
   constructor({ model, capacity = 64, colors = false }: GeographicInstancesOptions) {
     this.parts = modelParts(model)
@@ -227,11 +229,12 @@ export class GeographicInstances {
       mesh.visible = this.count > 0
     }
 
-    if (this.changed) {
+    if (this.changed || this.count > this.sentCount) {
       this.matrices.clearUpdateRanges()
       this.matrices.addUpdateRange(0, this.count * 16)
       this.matrices.needsUpdate = true
       this.changed = false
+      this.sentCount = this.count
     }
 
     if (this.colorsChanged) {

@@ -1,6 +1,12 @@
+import { ViewMorph, type Earth } from '@earthkit/globe'
+import type { PluginContext, PluginFrame } from '@earthkit/globe/plugin'
+import { PerspectiveCamera, type Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 
 import {
+  createTerrainHeightQuery,
+  LineOfSight,
+  Viewshed,
   boundsAround,
   computeContourLines,
   computeCutAndFill,
@@ -236,5 +242,157 @@ describe('computeContourLines', () => {
 
     expect(middle).toHaveLength(3)
     expect(middle[0]!.geometry.coordinates).toHaveLength(41)
+  })
+})
+
+describe('the antimeridian and the poles', () => {
+  const flat: HeightQuery = () => 100
+
+  it('asks the terrain for longitudes it knows', () => {
+    const longitudes: number[] = []
+    const terrain = { exaggeration: 2, sampleElevation: (longitude: number) => (longitudes.push((longitude * 180) / Math.PI), 50) }
+    const heightAt = createTerrainHeightQuery({ terrain } as unknown as Earth)
+
+    expect(heightAt(190, 0)).toBe(25)
+    heightAt(-181, 0)
+    expect(longitudes[0]).toBeCloseTo(-170, 9)
+    expect(longitudes[1]).toBeCloseTo(179, 9)
+  })
+
+  it('measures a polygon across the antimeridian in one piece', () => {
+    const across = computeCutAndFill(
+      [
+        [
+          [179.99, 0],
+          [-179.99, 0],
+          [-179.99, 0.02],
+          [179.99, 0.02],
+        ],
+      ],
+      flat,
+    )
+    const beside = computeCutAndFill(
+      [
+        [
+          [9.99, 0],
+          [10.01, 0],
+          [10.01, 0.02],
+          [9.99, 0.02],
+        ],
+      ],
+      flat,
+    )
+
+    expect(across.areaSquareMeters).toBeCloseTo(beside.areaSquareMeters, -1)
+  })
+
+  it('leaves nothing to analyse where the map has ended', () => {
+    const [, south, , north] = boundsAround([0, 89], 5000)
+
+    expect(north).toBe(south)
+    const viewshed = new Viewshed({ observer: [0, 89] })
+
+    expect(() => viewshed.setSettings({ observer: [10, -89] })).not.toThrow()
+    expect(viewshed.getState().status).toBe('idle')
+  })
+})
+
+/** A map whose terrain is one height everywhere, or not in view. */
+const createHost = () => {
+  const terrain = { exaggeration: 1, visibleTilesVersion: 1, height: null as number | null, sampleElevation: () => terrain.height }
+  const camera = new PerspectiveCamera()
+  const earth = {
+    terrain,
+    view: new ViewMorph(),
+    atmosphere: null,
+    requestFrame: () => {},
+    camera: { viewportWidthPixels: 1, viewportHeightPixels: 1, toScenePosition: (_position: unknown, target: Vector3) => target.set(0, 0, 0) },
+  }
+  const updates: Array<(frame: PluginFrame) => boolean> = []
+  const context = {
+    earth,
+    addObject: () => {},
+    registerDrapedLayer: () => ({ invalidate: () => {} }),
+    onUpdate: (update: (frame: PluginFrame) => boolean) => updates.push(update),
+    onDispose: () => {},
+  } as unknown as PluginContext
+
+  camera.position.z = 1000
+  camera.updateMatrixWorld()
+
+  return {
+    terrain,
+    camera,
+    context,
+    load: (height: number | null) => {
+      terrain.height = height
+      terrain.visibleTilesVersion++
+    },
+    run: () => {
+      for (let frame = 0; frame < 40; frame++) updates[0]!({ earth, camera, deltaSeconds: 0.1 } as unknown as PluginFrame)
+    },
+  }
+}
+
+describe('plugins over loading terrain', () => {
+  it('reads the heights again as finer terrain loads, not as coarser does', () => {
+    const { context, camera, load, run } = createHost()
+    const viewshed = new Viewshed({ observer: [0, 0], radiusMeters: 100, resolution: 8 })
+    const heightNow = () => viewshed.getState().grid?.heightAt(0, 0) ?? null
+
+    viewshed.install(context)
+    run()
+    expect(viewshed.getState().status).toBe('waiting')
+    load(100)
+    run()
+    expect(viewshed.getState().status).toBe('ready')
+    expect(heightNow()).toBe(100)
+    // The camera stays where it was.
+    load(120)
+    run()
+    expect(heightNow()).toBe(120)
+    camera.position.z = 5000
+    camera.updateMatrixWorld()
+    load(90)
+    run()
+    expect(heightNow()).toBe(120)
+  })
+
+  it('answers with the settings of now when an end has left the screen', () => {
+    const { context, load, run } = createHost()
+    const sight = { observer: { position: [0, 0], heightAboveGroundMeters: 10 }, target: { position: [0.01, 0] } } as const
+    const lineOfSight = new LineOfSight({ sights: [sight] })
+    const startHeight = () => lineOfSight.getState().results[0]?.samples[0]?.lineHeightMeters
+
+    lineOfSight.install(context)
+    run()
+    expect(startHeight()).toBeUndefined()
+    load(100)
+    run()
+    expect(startHeight()).toBe(110)
+    load(null)
+    run()
+    expect(startHeight()).toBe(110)
+    expect(lineOfSight.getState().results[0]?.complete).toBe(true)
+    lineOfSight.setSights([{ ...sight, observer: { position: [0, 0], heightAboveGroundMeters: 40 } }])
+    run()
+    expect(startHeight()).toBe(140)
+  })
+})
+
+describe('contours through the points of the grid', () => {
+  it('have no piece without a length', () => {
+    const grid = createGrid(
+      400,
+      9,
+      ground(east => Math.round(east / 100) * 10),
+    )
+    const { features } = computeContourLines(grid, { intervalMeters: 10 })
+
+    expect(features.length).toBeGreaterThan(0)
+    for (const { geometry } of features) {
+      expect(geometry.coordinates.length).toBeGreaterThan(1)
+      expect(new Set(geometry.coordinates.map(String)).size).toBeGreaterThanOrEqual(geometry.coordinates.length - 1)
+    }
   })
 })

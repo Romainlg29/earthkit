@@ -8,6 +8,8 @@ const HEIGHT = 4
 const HEADING = 5
 const PITCH = 6
 const ROLL = 7
+/** How many samples back and ahead a standing object looks for a move to face along. */
+const LONGEST_STAND_SAMPLES = 64
 /** Under this speed an object has no direction of its own: it keeps the last. */
 const STANDING_METERS_PER_SECOND = 0.05
 
@@ -109,6 +111,11 @@ export class Track {
     return this.count === 0 ? Number.NaN : this.timeAt(this.count - 1)
   }
 
+  /** Up to when the way is known: a new sample at the end bends the smooth curve from the sample before the last. */
+  get settledSeconds(): number {
+    return this.interpolation === 'linear' || this.count < 2 ? this.endSeconds : this.timeAt(this.count - 2)
+  }
+
   /** The time of sample `index`, counted from the oldest held. */
   timeAt(index: number): number {
     return this.data[(this.first + index) * STRIDE + TIME]!
@@ -161,6 +168,8 @@ export class Track {
     else this.passBetween(index, timeSeconds)
 
     this.writeState(target)
+    if (target.speedMetersPerSecond <= STANDING_METERS_PER_SECOND) this.faceLastMove(Math.max(index, 0), target)
+
     this.writeAttitude(Math.max(index, 0), timeSeconds, target)
 
     return true
@@ -352,8 +361,37 @@ export class Track {
     const north = (-z * cosine * velocity[0]! - z * sine * velocity[1]! + across * velocity[2]!) / length
 
     target.speedMetersPerSecond = Math.hypot(east, north) * (EARTH_MEAN_RADIUS_METERS + place[3]!)
-    // Standing still: the heading of the last move stays.
     if (target.speedMetersPerSecond > STANDING_METERS_PER_SECOND) target.headingDegrees = (Math.atan2(east, north) / DEGREES + 360) % 360
+  }
+
+  /** Standing still: the way it came, or else the way it will go. @hot */
+  protected faceLastMove(index: number, target: TrackState): void {
+    for (let step = 0; step < LONGEST_STAND_SAMPLES; step++) {
+      if (this.faceAlong(index - 1 - step, 1, target)) return
+    }
+
+    for (let step = 0; step < LONGEST_STAND_SAMPLES; step++) {
+      if (this.faceAlong(index + step, 0, target)) return
+    }
+  }
+
+  /** The heading between sample `index` and the next, at its start (0) or end (1); false when it does not move there. @hot */
+  protected faceAlong(index: number, end: number, target: TrackState): boolean {
+    if (index < 0 || index >= this.count - 1) return false
+
+    this.standAt(index + end)
+    this.chord(index, velocity)
+    const { longitudeDegrees, latitudeDegrees, heightMeters } = target
+
+    this.writeState(target)
+    const moves = target.speedMetersPerSecond > STANDING_METERS_PER_SECOND
+
+    target.longitudeDegrees = longitudeDegrees
+    target.latitudeDegrees = latitudeDegrees
+    target.heightMeters = heightMeters
+    target.speedMetersPerSecond = 0
+
+    return moves
   }
 
   /** The heading given with the samples (over the one it moves along), the pitch and the roll. @hot */

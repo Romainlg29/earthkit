@@ -33,6 +33,22 @@ export const createSunHoursDefaults = (): Required<SunHoursSettings> => ({
   opacity: 0.6,
 })
 
+const RAMP_ENTRIES = 256
+
+/** The colours, evenly spread, as sRGB bytes. */
+const buildRamp = (values: readonly ColorRepresentation[]): Uint8Array[] => {
+  const colors = values.map(value => new Color(value))
+  const mixed = new Color()
+
+  return Array.from({ length: RAMP_ENTRIES }, (_unused, entry) => {
+    const place = (entry / (RAMP_ENTRIES - 1)) * (colors.length - 1)
+    const stop = Math.floor(place)
+    const hex = mixed.lerpColors(colors[stop]!, colors[Math.min(stop + 1, colors.length - 1)]!, place - stop).getHex()
+
+    return Uint8Array.of((hex >> 16) & 255, (hex >> 8) & 255, hex & 255, 255)
+  })
+}
+
 const LOOK_SETTINGS = new Set(['colors', 'opacity'])
 
 /**
@@ -94,20 +110,16 @@ export class SunHours extends GridAnalysis<SunHoursResult> {
   }
 
   protected paint(_grid: ElevationGrid, { hours, daylightHours }: SunHoursResult, pixels: Uint8Array): void {
-    const colors = this.settings.colors.map(value => new Color(value))
-    const mixed = new Color()
+    const ramp = buildRamp(this.settings.colors)
 
-    for (const [index, value] of hours.entries()) {
+    for (let index = 0; index < hours.length; index++) {
+      const value = hours[index]!
+
       if (Number.isNaN(value)) continue
 
-      const place = daylightHours === 0 ? 0 : (value / daylightHours) * (colors.length - 1)
-      const stop = Math.min(Math.floor(place), colors.length - 1)
-      const hex = mixed.lerpColors(colors[stop]!, colors[Math.min(stop + 1, colors.length - 1)]!, place - stop).getHex()
+      const share = daylightHours === 0 ? 0 : Math.min(value / daylightHours, 1)
 
-      pixels[index * 4] = (hex >> 16) & 255
-      pixels[index * 4 + 1] = (hex >> 8) & 255
-      pixels[index * 4 + 2] = hex & 255
-      pixels[index * 4 + 3] = 255
+      pixels.set(ramp[Math.round(share * (RAMP_ENTRIES - 1))]!, index * 4)
     }
   }
 }

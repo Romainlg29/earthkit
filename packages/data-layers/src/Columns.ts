@@ -108,6 +108,8 @@ export class Columns implements EarthPlugin {
   protected earth: Earth | null = null
   protected camera: Camera | null = null
   protected items: readonly Column[] = []
+  /** The ground last seen under each column: it is not known off the screen. NaN before the first time. */
+  protected groundMeters = new Float64Array(0)
   protected stale = true
 
   constructor({ name = 'columns', columns = [], sides = 6, material, ...settings }: ColumnsOptions = {}) {
@@ -145,6 +147,7 @@ export class Columns implements EarthPlugin {
   /** Replaces the columns. */
   setColumns(columns: Iterable<Column>): void {
     this.items = [...columns]
+    this.groundMeters = new Float64Array(this.items.length).fill(Number.NaN)
     this.redraw()
   }
 
@@ -189,6 +192,17 @@ export class Columns implements EarthPlugin {
     this.instances.commit(this.items.length)
   }
 
+  /** The ground under a column, or the last seen there; 0 until then. */
+  protected readGroundUnder(index: number, longitudeDegrees: number, latitudeDegrees: number): number {
+    const seen = readGround(this.earth, longitudeDegrees, latitudeDegrees)
+
+    if (seen !== null) this.groundMeters[index] = seen
+
+    const known = this.groundMeters[index]!
+
+    return Number.isNaN(known) ? 0 : known
+  }
+
   protected placeAll(withColors: boolean): void {
     const { settings } = this
     const onGround = settings.heightReference === 'ground'
@@ -196,13 +210,13 @@ export class Columns implements EarthPlugin {
     for (const [index, column] of this.items.entries()) {
       const [longitudeDegrees, latitudeDegrees, footMeters = 0] = column.position
       const radius = column.radiusMeters ?? settings.radiusMeters
-      const groundMeters = onGround ? readGround(this.earth, longitudeDegrees, latitudeDegrees) : null
-      const buried = groundMeters === null ? 0 : FOOT_DEPTH * radius
+      const groundMeters = onGround ? this.readGroundUnder(index, longitudeDegrees, latitudeDegrees) : 0
+      const buried = onGround ? FOOT_DEPTH * radius : 0
       const height = column.heightMeters * settings.heightScale
 
       instance.longitudeDegrees = longitudeDegrees
       instance.latitudeDegrees = latitudeDegrees
-      instance.heightMeters = footMeters + (groundMeters ?? 0) - buried
+      instance.heightMeters = footMeters + groundMeters - buried
       instance.scaleX = radius
       instance.scaleY = radius
       // A flat box has no volume to light.

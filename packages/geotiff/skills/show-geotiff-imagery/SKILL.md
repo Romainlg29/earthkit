@@ -93,7 +93,7 @@ whole file, and the source says so in the console instead.
 ### CRITICAL: A server without range requests or CORS
 
 The file server must answer `Range` requests with 206, and for another origin send `Access-Control-Allow-Origin` and allow the
-`Range` header. A plain static host and S3 buckets do ranges; CORS is a setting. Errors are logged as `GeoTiffSource: could not open …`.
+`Range` header. A plain static host and S3 buckets do ranges; CORS is a setting. Errors are logged as `GeoTiffSource: cannot read …`.
 
 ### HIGH: Floating point values without a range
 
@@ -103,6 +103,13 @@ The source cannot know what is dark and bright: it asks for `valueRange` or `col
 
 Vite, webpack, Rollup and Parcel follow `new Worker(new URL(…, import.meta.url))`. For others, pass `createWorker`, or `null` to read on the
 main thread (slower frames while tiles load).
+
+Vite's development server bundles dependencies ahead, which loses the worker's file. Leave this one out:
+
+```ts no-check
+// vite.config.ts
+export default defineConfig({ optimizeDeps: { exclude: ['@earthkit/geotiff'] } })
+```
 
 ### MEDIUM: Expecting terrain
 

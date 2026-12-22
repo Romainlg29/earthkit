@@ -125,6 +125,8 @@ export class WindParticles implements EarthPlugin {
   /** What a pixel covered at the middle of the screen when the particles in flight started. */
   protected metersPerPixel = 0
   protected morph = 0
+  /** The ground last seen along the way being laid, for where it leaves the screen. */
+  protected groundMeters = 0
 
   constructor({ name = 'wind-particles', field = null, count = 3000, segments = 20, ...settings }: WindParticlesOptions = {}) {
     if (!Number.isInteger(count) || count < 1) throw new Error(`WindParticles: count must be a whole number of 1 or more, got ${count}.`)
@@ -208,7 +210,10 @@ export class WindParticles implements EarthPlugin {
 
   /** Has the particles start anew soon when the camera went to another scale, where their ways are too short or too long. @hot */
   protected followView(view: ScreenView): void {
-    const metersPerPixel = readScreenGround(view, 0, 0, center) ? center.distanceMeters * this.pixelAngle(view) : this.metersPerPixel
+    // The sky may fill the middle of the screen.
+    if (!readScreenGround(view, 0, 0, center) && !readScreenGround(view, 0, -0.9, center)) return
+
+    const metersPerPixel = center.distanceMeters * this.pixelAngle(view)
     const ratio = metersPerPixel / this.metersPerPixel
     const morphed = Math.abs(view.earth.view.morph - this.morph) > 0.5
 
@@ -270,7 +275,9 @@ export class WindParticles implements EarthPlugin {
     // Not all the same length, so no beat shows.
     const life = lifeSeconds * (0.6 + Math.random() * 0.8)
     const stepSeconds = life / this.segments
-    const metersPerPixel = ground.distanceMeters * this.pixelAngle(view)
+    // The flat map's metres are Mercator's, longer than the ground's away from the equator.
+    const metersPerMapMeter = view.earth.view.morph > 0.5 ? Math.cos(ground.latitudeDegrees * DEGREES) : 1
+    const metersPerPixel = ground.distanceMeters * this.pixelAngle(view) * metersPerMapMeter
     // Seconds of the flow per second on the screen.
     const hurry = this.settings.pixelsPerSecond * metersPerPixel
     let { longitudeDegrees, latitudeDegrees } = ground
@@ -310,7 +317,9 @@ export class WindParticles implements EarthPlugin {
     this.readColor(Math.hypot(flow.east, flow.north), line)
     vertex.longitudeDegrees = longitudeDegrees
     vertex.latitudeDegrees = latitudeDegrees
-    vertex.heightMeters = heightMeters + (heightReference === 'ground' ? (readGround(this.earth, longitudeDegrees, latitudeDegrees) ?? 0) : 0)
+    if (heightReference === 'ground') this.groundMeters = readGround(this.earth, longitudeDegrees, latitudeDegrees) ?? this.groundMeters
+
+    vertex.heightMeters = heightMeters + (heightReference === 'ground' ? this.groundMeters : 0)
     vertex.value = value
     this.lines.append(line, vertex)
   }

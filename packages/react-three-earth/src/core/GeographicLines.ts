@@ -54,7 +54,7 @@ export interface GeographicLineVertex {
   latitudeDegrees: number
   /** Above the WGS84 ellipsoid. */
   heightMeters: number
-  /** What `valueWindow` and `pulses` read, growing along the line: a time, or a distance. */
+  /** What `valueWindow` and `pulses` read, growing along the line: a time, or a distance. A 32-bit float: count from a nearby start, not from 1970. */
   value: number
 }
 
@@ -76,6 +76,8 @@ export class GeographicLine {
   readonly pen: GeographicLinePen = { color: [1, 1, 1], opacity: 1, widthPixels: 2, pulseOffset: 0 }
   /** Segments held now. */
   segmentCount = 0
+  /** @internal Places used since the line was last cleared, from `start`: the held segments lie among them. */
+  extent = 0
   /** @internal Where the next segment goes, from `start`. */
   cursor = 0
   /** @internal Whether a vertex is waiting for the next one. */
@@ -173,6 +175,7 @@ export class GeographicLines {
     this.mesh.visible = false
     this.mesh.onBeforeRender = (_renderer, _scene, camera) => this.placeForCamera(camera)
     this.placement = new TranslucentPlacement(this.mesh)
+    this.setValueWindow(-NO_WINDOW, NO_WINDOW)
     this.setOptions(options)
   }
 
@@ -193,7 +196,9 @@ export class GeographicLines {
 
     uniforms.opacity.value = opacity
     uniforms.depthBias.value = depthBias
-    this.setValueWindow(valueWindow?.[0] ?? -NO_WINDOW, valueWindow?.[1] ?? NO_WINDOW)
+    // Left out, the window stays where `setValueWindow` moved it.
+    if (options.valueWindow !== undefined) this.setValueWindow(valueWindow?.[0] ?? -NO_WINDOW, valueWindow?.[1] ?? NO_WINDOW)
+
     uniforms.windowFade.value = fadeWindow ? 1 : 0
     uniforms.pulsePeriod.value = pulses?.period ?? 0
     uniforms.pulseLength.value = pulses?.length ?? 0.3
@@ -240,10 +245,33 @@ export class GeographicLines {
     line.started = false
   }
 
+  /** Takes the last vertex off a line, and its segment: the line goes on from the one before. False when it has no segment. @hot */
+  removeLast(line: GeographicLine): boolean {
+    if (line.segmentCount === 0) return false
+
+    line.cursor = (line.cursor + line.capacity - 1) % line.capacity
+    line.segmentCount--
+    const segment = line.start + line.cursor
+    const at = segment * LINE_SEGMENT_STRIDE
+    const { array } = this.buffer
+
+    for (let index = 0; index < 6; index++) line.last[index] = this.positions[segment * POSITION_STRIDE + index]!
+
+    line.last[6] = array[at + 3]!
+    for (let index = 0; index < 4; index++) line.last[7 + index] = array[at + 16 + index]!
+
+    line.started = true
+    array.fill(0, at, at + LINE_SEGMENT_STRIDE)
+    this.markDirty(segment, segment + 1)
+
+    return true
+  }
+
   /** Removes a line's segments and keeps the line, for new vertices. */
   clearLine(line: GeographicLine): void {
     this.blank(line)
     line.segmentCount = 0
+    line.extent = 0
     line.cursor = 0
     line.started = false
   }
@@ -254,14 +282,16 @@ export class GeographicLines {
 
     this.blank(line)
     line.removed = true
-    this.freeRanges.push({ start: line.start, capacity: line.capacity })
     if (this.lines.size === 0) this.clear()
+    else this.free(line.start, line.capacity)
   }
 
   /** Removes every line. */
   clear(): void {
     for (const line of this.lines) line.removed = true
 
+    // The next lines take these places, and may fill them only in part.
+    this.buffer.array.fill(0, 0, this.used * LINE_SEGMENT_STRIDE)
     this.lines.clear()
     this.freeRanges.length = 0
     this.used = 0
@@ -334,6 +364,24 @@ export class GeographicLines {
     return start
   }
 
+  /** Gives a range back, joined to the free ones beside it so a larger line fits there. */
+  protected free(start: number, capacity: number): void {
+    const { freeRanges } = this
+    const range = { start, capacity }
+
+    for (let index = freeRanges.length - 1; index >= 0; index--) {
+      const other = freeRanges[index]!
+
+      if (other.start + other.capacity !== range.start && range.start + range.capacity !== other.start) continue
+
+      range.start = Math.min(range.start, other.start)
+      range.capacity += other.capacity
+      freeRanges.splice(index, 1)
+    }
+
+    freeRanges.push(range)
+  }
+
   /** Larger buffers, holding what the old ones did. The old GPU buffer goes with its geometry. */
   protected grow(segments: number): void {
     const positions = new Float64Array(segments * POSITION_STRIDE)
@@ -393,6 +441,7 @@ export class GeographicLines {
     }
 
     this.writePositions(segment, line.worldShiftMeters)
+    line.extent = Math.max(line.extent, line.cursor + 1)
     line.cursor = (line.cursor + 1) % line.capacity
     line.segmentCount = Math.min(line.segmentCount + 1, line.capacity)
     this.markDirty(segment, segment + 1)
@@ -429,7 +478,7 @@ export class GeographicLines {
       if (line.segmentCount === 0) continue
 
       line.worldShiftMeters = this.worldShift(this.positions[line.start * POSITION_STRIDE + 3]!)
-      for (let index = 0; index < line.segmentCount; index++) this.writePositions(line.start + index, line.worldShiftMeters)
+      for (let index = 0; index < line.extent; index++) this.writePositions(line.start + index, line.worldShiftMeters)
     }
 
     this.markDirty(0, this.used)
@@ -444,10 +493,10 @@ export class GeographicLines {
 
   /** Zeroes a line's segments: an empty segment covers no pixel. */
   protected blank(line: GeographicLine): void {
-    if (line.segmentCount === 0) return
+    if (line.extent === 0) return
 
-    this.buffer.array.fill(0, line.start * LINE_SEGMENT_STRIDE, (line.start + line.segmentCount) * LINE_SEGMENT_STRIDE)
-    this.markDirty(line.start, line.start + line.segmentCount)
+    this.buffer.array.fill(0, line.start * LINE_SEGMENT_STRIDE, (line.start + line.extent) * LINE_SEGMENT_STRIDE)
+    this.markDirty(line.start, line.start + line.extent)
   }
 
   /** @hot */

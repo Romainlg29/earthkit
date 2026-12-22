@@ -8,6 +8,8 @@ import { earthCenteredToGeodetic, type GeodeticRadians } from './geodesy.js'
 const MINIMUM_REACH_METERS = 20_000
 /** From higher up the reach grows with the camera's height, as what a pixel covers does. */
 const REACH_PER_HEIGHT = 2
+/** On the flat map things are drawn on the copy of the world nearest the origin: a tenth of the world on, another may be. */
+const MAXIMUM_FLAT_REACH_METERS = 4e6
 
 const cameraPosition = new Vector3()
 const cameraFlat = new Vector3()
@@ -41,7 +43,7 @@ export class GeographicRebase {
     const heightMeters = morph === 0 ? geodetic.heightMeters : cameraFlat.z
     const reach = Math.max(MINIMUM_REACH_METERS, REACH_PER_HEIGHT * Math.abs(heightMeters))
     const globeHolds = morph === 1 || this.globe.distanceTo(cameraPosition) <= reach
-    const flatHolds = morph === 0 || Math.hypot(this.flat.x - cameraFlat.x, this.flat.y - cameraFlat.y) <= reach
+    const flatHolds = morph === 0 || Math.hypot(this.flat.x - cameraFlat.x, this.flat.y - cameraFlat.y) <= Math.min(reach, MAXIMUM_FLAT_REACH_METERS)
 
     if (globeHolds && flatHolds) return false
 

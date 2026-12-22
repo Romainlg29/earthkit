@@ -118,6 +118,90 @@ describe('the lines of a GeographicLines', () => {
     expect(() => lines.addLine(0)).toThrow(/1 or more/)
   })
 
+  it('joins the room of removed neighbours for a longer line', () => {
+    const lines = new GeographicLines()
+    const [first, second, third] = [lines.addLine(4), lines.addLine(4), lines.addLine(4)]
+
+    lines.addLine(1)
+    lines.removeLine(first)
+    lines.removeLine(third)
+    lines.removeLine(second)
+    expect(lines.addLine(12).start).toBe(first.start)
+  })
+})
+
+describe('changing the lines of a GeographicLines', () => {
+  it('draws nothing of the lines cleared before', () => {
+    const lines = new GeographicLines()
+    const frame = frameOf(cameraAbove(0, 0, 1000))
+    const old = lines.addLine(3)
+
+    for (let index = 0; index < 4; index++) lines.append(old, vertex(index, 0))
+
+    lines.update(frame)
+    lines.clear()
+    const next = lines.addLine(3)
+
+    lines.append(next, vertex(0, 1))
+    lines.append(next, vertex(0, 2))
+    lines.update(frame)
+    const { buffer } = readLines(lines)
+
+    expect(buffer.array.subarray(0, 24).some(value => value !== 0)).toBe(true)
+    expect(buffer.array.subarray(24, 72).every(value => value === 0)).toBe(true)
+  })
+
+  it('takes vertices back from the end, in a full line too', () => {
+    const lines = new GeographicLines()
+    const line = lines.addLine(3)
+
+    for (let index = 0; index < 6; index++) lines.append(line, vertex(index, 0, index))
+
+    expect(lines.removeLast(line)).toBe(true)
+    expect(line.last[6]).toBe(4)
+    lines.append(line, vertex(9, 0, 9))
+    expect(line.segmentCount).toBe(3)
+    expect([lines.removeLast(line), lines.removeLast(line), lines.removeLast(line), lines.removeLast(line)]).toEqual([true, true, true, false])
+    expect(
+      readLines(lines)
+        .buffer.array.subarray(0, 72)
+        .every(value => value === 0),
+    ).toBe(true)
+  })
+})
+
+describe('a GeographicLines whose view or options change', () => {
+  it('follows a zoomed-out flat map onto the next copy of the world', () => {
+    const lines = new GeographicLines()
+    const view = new ViewMorph()
+    const camera = new PerspectiveCamera(50, 1.5, 1, 1e8)
+    const line = lines.addLine(1)
+    const flatXOfLine = (cameraX: number): number => {
+      camera.position.set(cameraX, 0, 3e7).applyMatrix4(view.flatToEarth)
+      camera.updateMatrixWorld()
+      lines.update(frameOf(camera, view))
+      const { rebase } = lines as unknown as { rebase: { flat: Vector3 } }
+
+      return rebase.flat.x + readLines(lines).buffer.array[8]!
+    }
+
+    ;(view as unknown as { progress: number }).progress = 1
+    lines.append(line, vertex(-170, 0))
+    lines.append(line, vertex(-169, 0))
+    expect(flatXOfLine(0)).toBeCloseTo(-18_924_313, -2)
+    // Past the antimeridian, 170° W is just to the east.
+    expect(flatXOfLine(1.9e7)).toBeCloseTo(-18_924_313 + 40_075_017, -2)
+  })
+
+  it('keeps the window it was moved to when other options change', () => {
+    const lines = new GeographicLines()
+    const { uniforms } = lines as unknown as { uniforms: { windowStart: { value: number } } }
+
+    lines.setValueWindow(5, 9)
+    lines.setOptions({ opacity: 0.5 })
+    expect(uniforms.windowStart.value).toBe(5)
+  })
+
   it('asks for frames while pulses run', () => {
     const lines = new GeographicLines({ pulses: { period: 10, perSecond: 1 } })
     const frame = frameOf(cameraAbove(0, 0, 1000))

@@ -133,6 +133,28 @@ const follow = (links: Map<number, number[]>, start: number): number[] => {
   }
 }
 
+/** Through a point of the grid at the very height of the line, several sides are crossed at one place. */
+const withoutRepeats = (places: ReadonlyArray<[number, number]>): Array<[number, number]> =>
+  places.filter(([x, y], index) => index === 0 || x !== places[index - 1]![0] || y !== places[index - 1]![1])
+
+/** The whole lines at one height. */
+const linesAt = (grid: ElevationGrid, heightMeters: number): Array<Array<[number, number]>> => {
+  const links = linkSides(grid, heightMeters)
+  // From their ends first, so an open line comes out whole; what is left closes on itself.
+  const ends = [...links].filter(([, held]) => held.length === 1).map(([key]) => key)
+  const lines: Array<Array<[number, number]>> = []
+
+  for (const start of [...ends, ...links.keys()]) {
+    if (links.get(start)!.length === 0) continue
+
+    const coordinates = withoutRepeats(follow(links, start).map(key => crossing(grid, key, heightMeters)))
+
+    if (coordinates.length > 1) lines.push(coordinates)
+  }
+
+  return lines
+}
+
 /**
  * The contour lines of a grid as GeoJSON, joined into whole lines, each with its height: to export, or to style and label
  * with a map style (`symbol-placement: 'line'`). To see contours on the terrain only, the `Contours` plugin needs no
@@ -177,15 +199,8 @@ export const computeContourLines = (
 
   for (let level = firstLevel; level <= lastLevel; level++) {
     const heightMeters = level * intervalMeters
-    const links = linkSides(grid, heightMeters)
-    // From their ends first, so an open line comes out whole; what is left closes on itself.
-    const ends = [...links].filter(([, held]) => held.length === 1).map(([key]) => key)
 
-    for (const start of [...ends, ...links.keys()]) {
-      if (links.get(start)!.length === 0) continue
-
-      const coordinates = follow(links, start).map(key => crossing(grid, key, heightMeters))
-
+    for (const coordinates of linesAt(grid, heightMeters)) {
       collection.features.push({
         type: 'Feature',
         geometry: { type: 'LineString', coordinates },

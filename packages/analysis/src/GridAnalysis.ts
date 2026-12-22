@@ -32,8 +32,8 @@ const FRAME_BUDGET_SHARE = 0.2
 const LONGEST_BUDGET_MILLISECONDS = 50
 /** Terrain keeps loading for a while: seconds without a change before its heights are read again. */
 const QUIET_SECONDS = 0.6
-/** The heights are read again when the camera is this many times nearer than the last time: finer terrain is there. */
-const NEARER = 0.7
+/** The heights are not read again from this many times further than the last time: coarser terrain is there. */
+const FARTHER = 1.2
 
 const cameraPosition = new Vector3()
 const areaPosition = new Vector3()
@@ -90,6 +90,7 @@ export abstract class GridAnalysis<Result> implements StatefulPlugin<AnalysisSta
       this.handle = null
       this.earth = null
     })
+    this.terrainVersion = -1
     this.restart()
   }
 
@@ -125,9 +126,13 @@ export abstract class GridAnalysis<Result> implements StatefulPlugin<AnalysisSta
   /** Starts over with a new grid, after the settings changed. */
   protected restart(): void {
     const area = this.readArea()
+    const bounds = area === null ? null : boundsAround(area.center, area.radiusMeters)
 
     this.steps = null
-    if (area === null) {
+    this.sampledDistanceMeters = Infinity
+    this.quietSeconds = 0
+    // Near the poles the map, and the terrain with it, ends.
+    if (area === null || bounds === null || !(bounds[3] > bounds[1])) {
       this.grid = null
       this.row = null
       this.clearRaster()
@@ -136,9 +141,9 @@ export abstract class GridAnalysis<Result> implements StatefulPlugin<AnalysisSta
       return
     }
 
-    const { center, radiusMeters, resolution } = area
+    const { resolution } = area
 
-    this.grid = new ElevationGrid({ bounds: boundsAround(center, radiusMeters), columns: resolution, rows: resolution })
+    this.grid = new ElevationGrid({ bounds, columns: resolution, rows: resolution })
     this.refresh()
   }
 
@@ -192,7 +197,7 @@ export abstract class GridAnalysis<Result> implements StatefulPlugin<AnalysisSta
     return watching || working
   }
 
-  /** Has the heights read again when terrain that may be finer, or missing before, has come in. True while it waits for quiet. */
+  /** Has the heights read again when other terrain, finer or missing before, has come in: the analysis follows if they changed. True while it waits for quiet. */
   protected watchTerrain({ earth, camera, deltaSeconds }: PluginFrame, grid: ElevationGrid): boolean {
     const version = earth.terrain?.visibleTilesVersion ?? -1
 
@@ -212,7 +217,7 @@ export abstract class GridAnalysis<Result> implements StatefulPlugin<AnalysisSta
     const middle = [(bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2] as [number, number]
     const distance = cameraPosition.setFromMatrixPosition(camera.matrixWorld).distanceTo(earth.camera.toScenePosition(middle, areaPosition))
 
-    if (this.row !== null || (distance > this.sampledDistanceMeters * NEARER && grid.missingShare === 0)) return false
+    if (distance > this.sampledDistanceMeters * FARTHER && grid.missingShare === 0) return false
 
     this.sampledDistanceMeters = Math.min(distance, this.sampledDistanceMeters)
     this.row = 0

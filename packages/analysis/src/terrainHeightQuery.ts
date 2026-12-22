@@ -26,7 +26,9 @@ export const createTerrainHeightQuery =
 
     if (terrain === null || terrain.exaggeration === 0) return null
 
-    const height = terrain.sampleElevation(longitudeDegrees * DEGREES, latitudeDegrees * DEGREES)
+    // Grids and lines go on past 180° across the antimeridian.
+    const turned = Math.abs(longitudeDegrees) <= 180 ? longitudeDegrees : longitudeDegrees - Math.round(longitudeDegrees / 360) * 360
+    const height = terrain.sampleElevation(turned * DEGREES, latitudeDegrees * DEGREES)
 
     return height === null ? null : height / terrain.exaggeration
   }

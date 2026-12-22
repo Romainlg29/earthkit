@@ -142,7 +142,7 @@ return { green: green / (width * height), red: red / (width * height) }
     })
 
     await page.getByRole('button', { name: 'Cut and fill' }).click()
-    const earthworks = await page.getByText('moving').textContent()
+    const earthworks = await page.getByText('m³ of earth').textContent()
 
     return { viewshed, paint, sight, sun, earthworks }
   })

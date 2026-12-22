@@ -55,6 +55,10 @@ interface TrackedObject {
   trail: Trail | null
   state: TrackState
   groundMeters: number
+  groundKnown: boolean
+  /** The terrain in view (`groundVersion`) and the frame the ground was last read at. */
+  groundVersion: number
+  groundFrame: number
   /** Whether it has samples to show at the clock's time. */
   shown: boolean
   /** The clock's time it was last placed at, and the size of a pixel there. */
@@ -145,6 +149,8 @@ export class Tracks implements EarthPlugin {
   protected readonly lastCamera = new Matrix4()
   protected frame = 0
   protected placeAll = true
+  /** Counts the changes of the terrain in view, for heights above it; -1 for heights above the ellipsoid. */
+  protected groundVersion = -1
 
   constructor(options: TracksOptions) {
     const { name = 'tracks', model, clock = new TrackClock(), interpolation, extrapolateSeconds, historySeconds, trail = null, ...settings } = options
@@ -221,6 +227,9 @@ export class Tracks implements EarthPlugin {
       trail: this.trails?.add(objectColor) ?? null,
       state: createState(),
       groundMeters: 0,
+      groundKnown: false,
+      groundVersion: -1,
+      groundFrame: 0,
       shown: false,
       placedSeconds: Number.NaN,
       metersPerPixel: 0,
@@ -244,12 +253,16 @@ export class Tracks implements EarthPlugin {
       return
     }
 
-    const late = sample.timeSeconds < object.track.endSeconds
+    const { endSeconds, settledSeconds } = object.track
+    const { trail } = object
 
     object.track.add(sample)
     object.placedSeconds = Number.NaN
     // A sample put between others changes the way already gone.
-    if (late && object.trail !== null) object.trail.headSeconds = Number.NaN
+    if (trail !== null) {
+      if (sample.timeSeconds < endSeconds) trail.headSeconds = Number.NaN
+      else trail.staleSeconds = Math.min(trail.staleSeconds, settledSeconds)
+    }
 
     this.context?.earth.requestFrame()
   }
@@ -377,30 +390,43 @@ export class Tracks implements EarthPlugin {
     const cameraMoved = !this.lastCamera.equals(camera.matrixWorld)
     const placeAll = this.instances.begin(camera, earth.view) || this.placeAll
 
-    this.trails?.begin(nowSeconds)
+    const terrain = this.settings.heightReference === 'ground' ? earth.terrain : null
+
+    this.groundVersion = terrain?.visibleTilesVersion ?? -1
+    this.trails?.begin(nowSeconds, terrain)
     this.placeAll = false
     this.frame++
     this.lastCamera.copy(camera.matrixWorld)
     cameraPosition.setFromMatrixPosition(camera.matrixWorld)
     const pixelAngle = this.pixelAngle(frame)
-    // The size on screen depends on the distance, so it must follow the camera.
-    const placeMoved = placeAll || (cameraMoved && this.settings.minimumSizePixels > 0)
+    // The size on screen, and how exactly it must be placed, depend on the distance.
+    const placeMoved = placeAll || cameraMoved
+    let waitsForGround = false
 
     for (let index = 0; index < this.objects.length; index++) {
       const object = this.objects[index]!
 
-      if (placeMoved || this.hasMoved(object, nowSeconds)) this.place(frame, index, pixelAngle)
+      if (placeMoved || this.isPlaceDue(object, nowSeconds)) this.place(frame, index, pixelAngle)
 
-      if (object.trail !== null && object.track.sampleCount > 0) {
-        object.trail.heightMeters = this.groundOffset(object)
-        this.trails!.extend(object.trail, object.track, trailState, nowSeconds)
-      }
+      if (object.shown && this.isGroundStale(object)) waitsForGround = true
+
+      this.extendTrail(object, nowSeconds)
     }
 
     this.instances.commit(this.objects.length)
     this.trails?.update(frame)
 
-    return running && this.objects.length > 0
+    return waitsForGround || (running && this.objects.length > 0)
+  }
+
+  /** @hot */
+  protected extendTrail(object: TrackedObject, nowSeconds: number): void {
+    const { trail, track } = object
+
+    if (trail === null || this.trails === null || track.sampleCount === 0) return
+
+    trail.heightMeters = this.groundOffset(object)
+    this.trails.extend(trail, track, trailState, nowSeconds)
   }
 
   /** What a pixel covers a metre away, in metres. @hot */
@@ -411,11 +437,19 @@ export class Tracks implements EarthPlugin {
     return 2 / (verticalScale * Math.max(earth.camera.viewportHeightPixels, 1))
   }
 
+  /** @hot */
+  protected isPlaceDue(object: TrackedObject, nowSeconds: number): boolean {
+    return this.hasMoved(object, nowSeconds) || this.isGroundDue(object)
+  }
+
   /** Whether an object went far enough since it was placed for it to show. @hot */
   protected hasMoved(object: TrackedObject, nowSeconds: number): boolean {
     const elapsed = Math.abs(nowSeconds - object.placedSeconds)
 
-    if (elapsed === 0) return this.settings.heightReference === 'ground' && object.metersPerPixel < NEAR_METERS_PER_PIXEL
+    if (elapsed === 0) return false
+
+    // From nearby a climb, a turn on the spot or a start show at once.
+    if (object.metersPerPixel < NEAR_METERS_PER_PIXEL) return true
 
     return !(elapsed < LONGEST_WAIT_SECONDS && elapsed * object.state.speedMetersPerSecond < UNSEEN_MOVE_PIXELS * object.metersPerPixel)
   }
@@ -431,7 +465,7 @@ export class Tracks implements EarthPlugin {
 
     object.shown = hasSamples && (within || settings.showOutsideSamples)
     object.placedSeconds = timeSeconds
-    if (object.shown && settings.heightReference === 'ground') this.readGround(frame, object, index)
+    if (object.shown && settings.heightReference === 'ground') this.readGround(frame, object)
 
     this.readScenePosition(object)
     frame.earth.camera.toScenePosition(scenePosition, scenePoint)
@@ -463,15 +497,35 @@ export class Tracks implements EarthPlugin {
     return this.settings.heightReference === 'ground' ? object.groundMeters : 0
   }
 
-  /** The terrain under an object; the last known where none is loaded. @hot */
-  protected readGround({ earth }: PluginFrame, object: TrackedObject, index: number): void {
-    const far = object.metersPerPixel > NEAR_METERS_PER_PIXEL
+  /** Whether the ground may be read again: far objects take turns, each some frames after its last time. @hot */
+  protected mayReadGround(object: TrackedObject): boolean {
+    return !object.groundKnown || object.metersPerPixel < NEAR_METERS_PER_PIXEL || this.frame - object.groundFrame >= FAR_GROUND_FRAMES
+  }
 
-    if (far && (index + this.frame) % FAR_GROUND_FRAMES !== 0) return
+  /** Whether the terrain changed since an object, standing or not, was put on it. @hot */
+  protected isGroundStale(object: TrackedObject): boolean {
+    return this.settings.heightReference === 'ground' && object.groundVersion !== this.groundVersion
+  }
+
+  /** @hot */
+  protected isGroundDue(object: TrackedObject): boolean {
+    return this.isGroundStale(object) && this.mayReadGround(object)
+  }
+
+  /** The terrain under an object; the last known where none is loaded. @hot */
+  protected readGround({ earth }: PluginFrame, object: TrackedObject): void {
+    if (!this.mayReadGround(object)) return
 
     const { longitudeDegrees, latitudeDegrees } = object.state
     const degrees = Math.PI / 180
 
-    object.groundMeters = earth.terrain?.sampleElevation(longitudeDegrees * degrees, latitudeDegrees * degrees) ?? object.groundMeters
+    const groundMeters = earth.terrain?.sampleElevation(longitudeDegrees * degrees, latitudeDegrees * degrees) ?? null
+
+    object.groundVersion = this.groundVersion
+    object.groundFrame = this.frame
+    if (groundMeters === null) return
+
+    object.groundMeters = groundMeters
+    object.groundKnown = true
   }
 }

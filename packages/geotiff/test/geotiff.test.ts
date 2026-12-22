@@ -8,6 +8,7 @@ import { GeoTiffReader, TILE_SIZE_PIXELS } from '../src/GeoTiffReader.js'
 import { GeoTiffSource, type GeoTiffSourceOptions } from '../src/GeoTiffSource.js'
 import { isGeographicCode, projectionOfCode, type GeoTiffProjection } from '../src/projections.js'
 import type { GeoTiffStyle, ReaderResponse } from '../src/readerMessages.js'
+import { samplePixels } from '../src/samplePixels.js'
 import { TilePlanner } from '../src/tilePlan.js'
 
 const NATURAL: GeoTiffStyle = { bands: [], valueRange: null, ramp: null, noDataValue: null, resampling: 'linear' }
@@ -131,6 +132,30 @@ describe('GeoTiffReader', () => {
 
     expect(await colorAt(custom, 3 + 0.03, 46.49, 14)).toEqual([85, 85, 85, 255])
   })
+})
+
+describe('what a GeoTiffReader takes from the file', () => {
+  it("colours a palette file's classes by the app's stops when it gives some", async () => {
+    const ramp = Uint8Array.from({ length: 256 * 4 }, (_unused, index) => (index % 4 === 3 ? 255 : 9))
+    const file = await open('classes-palette.tif', { resampling: 'nearest', ramp, valueRange: [0, 3] })
+
+    expect(await colorAt(file, 0.007, -0.007, 14)).toEqual([9, 9, 9, 255])
+  })
+
+  it('leaves out the other pages of a file', async () => {
+    const page = (width: number, height: number, kind: number) => ({
+      getWidth: () => width,
+      getHeight: () => height,
+      getFileDirectory: () => ({ getValue: () => kind }),
+      getTileOrStrip: () => {},
+    })
+    const images = [page(1001, 500, 0), page(1001, 500, 0), page(501, 250, 1), page(200, 200, 1), page(1001, 500, 4)]
+    const { readPyramid } = GeoTiffReader as unknown as { readPyramid(tiff: unknown): Promise<Array<{ image: unknown; mask: unknown }>> }
+    const pyramid = await readPyramid({ getImageCount: () => Promise.resolve(images.length), getImage: (index: number) => Promise.resolve(images[index]) })
+
+    expect(pyramid.map(({ image }) => images.indexOf(image as (typeof images)[number]))).toEqual([0, 2])
+    expect(pyramid[0]!.mask).toBe(images[4])
+  })
 
   it('refuses a band the file does not have', async () => {
     await expect(open('survey-utm.tif', { bands: [7] })).rejects.toThrow(/3 bands/)
@@ -147,6 +172,39 @@ describe('TilePlanner', () => {
     // The tile west of Greenwich starts at 270°, the file's column 270.
     expect(planner.plan(1, 1, 2).positions[0]).toBeCloseTo(270)
     expect(planner.plan(2, 1, 2).positions[0]).toBeCloseTo(0)
+  })
+
+  it('draws both halves of such a file on one tile of the whole Earth', () => {
+    const planner = new TilePlanner({ ...header, transform: [1, 0, 0, 0, -1, 90] }, projectionOfCode(4326)!, true)
+    // One row whose red is its longitude counted from Greenwich.
+    const colors = Uint8ClampedArray.from({ length: 360 * 4 }, (_unused, index) => (index % 4 === 0 ? Math.floor(index / 4) / 2 : 255))
+    const image = { left: 0, top: 0, width: 360, height: 1, imageWidth: 360, imageHeight: 180, scaleX: 1, scaleY: 1, resampling: 'nearest' as const }
+    const tile = samplePixels({ ...image, colors }, planner.plan(0, 0, 0), 256)
+    const at = (column: number) => [...tile.subarray((128 * 256 + column) * 4, (128 * 256 + column) * 4 + 4)]
+
+    // 90° W is column 270, 90° E column 90.
+    expect(at(64)).toEqual([135, 255, 255, 255])
+    expect(at(192)).toEqual([45, 255, 255, 255])
+  })
+
+  it('covers the pole in the middle of a polar file, down to its pixels', () => {
+    // A plane touching the north pole, 1 km to a pixel: like EPSG:3413.
+    const polar: GeoTiffProjection = {
+      forward: ([longitude, latitude]) => {
+        const radius = 2 * 6_371_000 * Math.tan((Math.PI / 4) * (1 - latitude / 90))
+
+        return [radius * Math.sin((longitude * Math.PI) / 180), -radius * Math.cos((longitude * Math.PI) / 180)]
+      },
+      inverse: ([x, y]) => [(Math.atan2(x, -y) * 180) / Math.PI, 90 - (Math.atan(Math.hypot(x, y) / (2 * 6_371_000)) * 360) / Math.PI],
+    }
+    const planner = new TilePlanner({ width: 4000, height: 4000, code: null, transform: [1000, 0, -2e6, 0, -1000, 2e6] }, polar, false)
+    const { bounds, levels } = planner.footprint()
+
+    expect(bounds).toMatchObject({ westDegrees: -180, eastDegrees: 180, northDegrees: 90 })
+    expect(bounds.southDegrees).toBeGreaterThan(60)
+    expect(bounds.southDegrees).toBeLessThan(72)
+    expect(levels).toBeGreaterThan(4)
+    expect(levels).toBeLessThan(10)
   })
 
   it('keeps a file across the antimeridian in one piece', () => {
@@ -191,6 +249,18 @@ describe('GeoTiffSource', () => {
 
     expect(log).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/EPSG:2154\) is not built in: pass `projection`/))
     expect(overlay.hasContent([0, 0, 1, 1])).toBe(false)
+  })
+
+  it('reports a worker that does not start', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    await start({
+      data: await load('survey-utm.tif'),
+      createWorker: () => {
+        throw new Error('blocked by the page')
+      },
+    })
+    expect(log).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/did not start \(blocked by the page\): check `createWorker`/))
   })
 
   it('states the fix for options that do not fit together', () => {

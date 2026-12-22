@@ -17,7 +17,8 @@ export interface ElevationGridOptions {
 }
 
 /**
- * The bounds of a square around a place, `radiusMeters` to each side.
+ * The bounds of a square around a place, `radiusMeters` to each side. They end where the Web Mercator map does, at 85.05°:
+ * past it nothing is left, and its south is its north.
  *
  * @example
  * ```ts
@@ -28,14 +29,10 @@ export interface ElevationGridOptions {
  */
 export const boundsAround = ([longitudeDegrees, latitudeDegrees]: readonly [number, number, ...unknown[]], radiusMeters: number): AnalysisBounds => {
   const up = radiusMeters / EARTH_MEAN_RADIUS_METERS / DEGREES
-  const across = up / Math.max(Math.cos(latitudeDegrees * DEGREES), 0.01)
+  const across = Math.min(up / Math.max(Math.cos(latitudeDegrees * DEGREES), 0.01), 180)
+  const clamp = (latitude: number): number => Math.min(Math.max(latitude, -MAXIMUM_LATITUDE_DEGREES), MAXIMUM_LATITUDE_DEGREES)
 
-  return [
-    longitudeDegrees - across,
-    Math.max(latitudeDegrees - up, -MAXIMUM_LATITUDE_DEGREES),
-    longitudeDegrees + across,
-    Math.min(latitudeDegrees + up, MAXIMUM_LATITUDE_DEGREES),
-  ]
+  return [longitudeDegrees - across, clamp(latitudeDegrees - up), longitudeDegrees + across, clamp(latitudeDegrees + up)]
 }
 
 /**

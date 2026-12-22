@@ -1,4 +1,6 @@
-import { Mesh, BoxGeometry, MeshBasicMaterial } from 'three'
+import { ViewMorph } from '@earthkit/globe'
+import type { PluginContext, PluginFrame } from '@earthkit/globe/plugin'
+import { BoxGeometry, Mesh, MeshBasicMaterial, PerspectiveCamera, type Vector3 } from 'three'
 import { describe, expect, it, vi } from 'vitest'
 
 import { Track, TrackClock, Tracks, type TrackState } from '../src/index.js'
@@ -90,6 +92,23 @@ describe('the samples of a Track', () => {
     expect(later.speedMetersPerSecond).toBe(0)
   })
 
+  it('faces the way it came while it stands, whatever was read before', () => {
+    const track = new Track()
+
+    track.add({ timeSeconds: 0, position: [0, 0] })
+    track.add({ timeSeconds: 10, position: [0.01, 0] })
+    track.add({ timeSeconds: 500, position: [0.01, 0] })
+    expect(readAt(track, 400).headingDegrees).toBeCloseTo(90, 3)
+    expect(readAt(track, 900).headingDegrees).toBeCloseTo(90, 3)
+
+    const waiting = new Track()
+
+    waiting.add({ timeSeconds: 0, position: [0, 0] })
+    waiting.add({ timeSeconds: 100, position: [0, 0] })
+    waiting.add({ timeSeconds: 110, position: [0, -0.01] })
+    expect(readAt(waiting, 50).headingDegrees).toBeCloseTo(180, 3)
+  })
+
   it('turns the short way between given headings', () => {
     const track = new Track()
 
@@ -114,20 +133,21 @@ describe('the samples of a Track', () => {
 
 describe('TrackClock', () => {
   it('plays at its rate and starts again when looping', () => {
-    const clock = new TrackClock({ range: [100, 200], rate: 10, loop: true })
+    const clock = new TrackClock({ range: [100, 200], rate: 50, loop: true })
 
     clock.tick(0)
-    clock.tick(5000)
+    clock.tick(1000)
     expect(clock.timeSeconds).toBe(150)
-    clock.tick(11_000)
+    clock.tick(1700)
+    clock.tick(2200)
     expect(clock.timeSeconds).toBe(110)
   })
 
   it('stops at the end of its range and plays again from the start', () => {
-    const clock = new TrackClock({ range: [0, 10] })
+    const clock = new TrackClock({ range: [0, 10], rate: 20 })
 
     clock.tick(0)
-    expect(clock.tick(20_000)).toBe(false)
+    expect(clock.tick(1000)).toBe(false)
     expect(clock.getState()).toMatchObject({ playing: false, timeSeconds: 10 })
     clock.play()
     expect(clock.timeSeconds).toBe(0)
@@ -140,6 +160,24 @@ describe('TrackClock', () => {
     clock.tick(1000)
     clock.tick(1000)
     expect(clock.timeSeconds).toBe(1)
+  })
+
+  it('goes on from where it paused, however long the pause', () => {
+    const clock = new TrackClock({ timeSeconds: 100 })
+
+    clock.tick(0)
+    clock.tick(500)
+    clock.pause()
+    clock.play()
+    clock.tick(3_600_000)
+    clock.tick(3_600_500)
+    expect(clock.timeSeconds).toBe(101)
+  })
+
+  it('starts within its range, at its end when played backwards', () => {
+    expect(new TrackClock({ range: [10, 20], rate: -1 }).timeSeconds).toBe(20)
+    expect(new TrackClock({ range: [10, 20], timeSeconds: 50 }).timeSeconds).toBe(20)
+    expect(() => new TrackClock().goLive(-5)).toThrow(/0 seconds or more/)
   })
 
   it('follows the real time behind it until a seek', () => {
@@ -157,7 +195,7 @@ describe('TrackClock', () => {
 
 describe('TrackTrails', () => {
   const lay = (trails: TrackTrails, trail: ReturnType<TrackTrails['add']>, track: Track, now: number): void => {
-    trails.begin(now)
+    trails.begin(now, null)
     trails.extend(trail, track, createState(), now)
   }
 
@@ -175,6 +213,33 @@ describe('TrackTrails', () => {
       expect(trail.headSeconds).toBeLessThan(now + 30)
       expect(trail.line.segmentCount).toBeGreaterThanOrEqual(10)
     }
+  })
+
+  it('keeps its length and lays guesses again as live positions arrive', () => {
+    const tracks = new Tracks({
+      model: new Mesh(new BoxGeometry(1, 2, 1), new MeshBasicMaterial()),
+      trail: { seconds: 100, segments: 10 },
+      extrapolateSeconds: 5,
+    })
+    const { trails, byId } = tracks as unknown as { trails: TrackTrails; byId: Map<string, { trail: ReturnType<TrackTrails['add']>; track: Track }> }
+
+    // Every second to the east, then to the north: the guess ahead of the corner goes on east.
+    for (let time = 0; time <= 400; time++) {
+      tracks.addSample('a', { timeSeconds: time, position: time <= 300 ? [time * 1e-3, 0] : [0.3, (time - 300) * 1e-3] })
+      const { trail, track } = byId.get('a')!
+
+      lay(trails, trail, track, time + 0.5)
+    }
+
+    const { trail } = byId.get('a')!
+    const { positions } = trails.lines as unknown as { positions: Float64Array }
+    const flatX = Array.from({ length: trail.line.segmentCount }, (_unused, index) => positions[(trail.line.start + index) * 12 + 3]!)
+
+    // Ten steps back from the clock, so all of the 100 seconds.
+    expect(trail.line.segmentCount).toBeGreaterThanOrEqual(10)
+    expect(trail.headSeconds - 400).toBeLessThan(15)
+    // 0.3° is 33 396 m; nothing overshot it.
+    expect(Math.max(...flatX)).toBeLessThan(33_400)
   })
 
   it('is empty before the track starts', () => {
@@ -215,5 +280,77 @@ describe('Tracks', () => {
 
     expect(position[0]).toBeCloseTo(3, 9)
     expect(position[2]).toBe(5)
+  })
+})
+
+/** The parts of a frame a `Tracks` reads, over terrain of one height or none in view. */
+const createHost = (tracks: Tracks, metersPerPixel: number) => {
+  const terrain = { visibleTilesVersion: 1, height: null as number | null, sampleElevation: () => terrain.height }
+  const updates: Array<(frame: PluginFrame) => boolean> = []
+  const camera = new PerspectiveCamera(90, 1, 1, 1e8)
+  const earth = {
+    terrain,
+    view: new ViewMorph(),
+    requestFrame: () => {},
+    camera: { viewportHeightPixels: 100, toScenePosition: (_position: unknown, target: Vector3) => target.set(0, 0, -metersPerPixel * 50) },
+  }
+
+  camera.updateMatrixWorld()
+  tracks.install({ earth, addObject: () => {}, onUpdate: (update: () => boolean) => updates.push(update), onDispose: () => {} } as unknown as PluginContext)
+  const place = vi.spyOn(tracks as unknown as { place(): void }, 'place')
+
+  return { terrain, place, update: () => updates[0]!({ earth, camera, deltaSeconds: 0.016 } as unknown as PluginFrame) }
+}
+
+describe('Tracks on the screen', () => {
+  const model = new Mesh(new BoxGeometry(1, 2, 1), new MeshBasicMaterial())
+
+  it('draws a climb on the spot from nearby, and waits for one too small to see from afar', () => {
+    for (const [metersPerPixel, times] of [
+      [0.1, 1],
+      [1000, 0],
+    ] as const) {
+      const clock = new TrackClock({ playing: false })
+      const tracks = new Tracks({ model, clock, interpolation: 'linear' })
+
+      tracks.addSample('lift', { timeSeconds: 0, position: [0, 0, 0] })
+      tracks.addSample('lift', { timeSeconds: 10, position: [0, 0, 100] })
+      const { place, update } = createHost(tracks, metersPerPixel)
+
+      update()
+      place.mockClear()
+      clock.seek(0.5)
+      update()
+      expect(place).toHaveBeenCalledTimes(times)
+    }
+  })
+
+  it('stands on the ground once it is seen, from afar and with the clock stopped too', () => {
+    const tracks = new Tracks({ model, clock: new TrackClock({ playing: false }), heightReference: 'ground' })
+
+    tracks.addSample('a', { timeSeconds: 0, position: [3, 4, 5] })
+    const { terrain, update } = createHost(tracks, 1000)
+    const target = tracks.target('a') as () => number[]
+
+    update()
+    expect(target()[2]).toBe(5)
+    terrain.height = 700
+    terrain.visibleTilesVersion++
+    update()
+    expect(target()[2]).toBe(705)
+    // Finer terrain: read again in its turn, asking for the frames until then.
+    terrain.height = 720
+    terrain.visibleTilesVersion++
+    expect(update()).toBe(true)
+    for (let frame = 0; frame < 20; frame++) update()
+
+    expect(target()[2]).toBe(725)
+    expect(update()).toBe(false)
+    // Off the screen the last height stays.
+    terrain.height = null
+    terrain.visibleTilesVersion++
+    for (let frame = 0; frame < 20; frame++) update()
+
+    expect(target()[2]).toBe(725)
   })
 })

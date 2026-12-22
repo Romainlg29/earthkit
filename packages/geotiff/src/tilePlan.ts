@@ -12,12 +12,18 @@ const COARSE_GRID_SIZE = 65
 const COARSE_GRID_LAST_LEVEL = 5
 const MAXIMUM_LEVELS = 25
 const EDGE_SAMPLES = 16
+/** Where the file's pixels are measured, as shares of its width and height. */
+const LEVEL_SAMPLES = [0.1, 0.5, 0.9]
+/** The map ends there, and its pixels are not measured closer to a pole. */
+const MAXIMUM_LATITUDE_DEGREES = 85
 
 /** Where a tile's pixels come from: a square grid of positions in the file, in pixels of its full-size image. */
 export interface TilePlan {
   gridSize: number
   /** x then y of each point, row by row from the north-west; NaN where the projection does not reach. */
   positions: Float64Array
+  /** Columns of the file for a whole turn of the Earth, when the tile may show it from both ends; 0 otherwise. */
+  turnColumns: number
 }
 
 /** What the overlay needs to know of a file before its tiles load. */
@@ -71,12 +77,13 @@ export class TilePlanner {
       }
     }
 
-    return { gridSize, positions }
+    return { gridSize, positions, turnColumns: level <= COARSE_GRID_LAST_LEVEL ? this.turnColumns() : 0 }
   }
 
   footprint(): GeoTiffFootprint {
     const { width, height } = this.header
-    const [centreLongitude, centreLatitude] = this.toGeographic(width / 2, height / 2)
+    const [middleLongitude] = this.toGeographic(width / 2, height / 2)
+    const centreLongitude = Number.isFinite(middleLongitude) ? middleLongitude : 0
     const longitudes: number[] = []
     const latitudes: number[] = []
 
@@ -92,33 +99,69 @@ export class TilePlanner {
       ] as const) {
         const [longitude, latitude] = this.toGeographic(pixelX, pixelY)
 
+        // The projection does not reach every corner of some files.
+        if (!Number.isFinite(longitude) || !Number.isFinite(latitude)) continue
+
         // Beside the centre, so a file across the antimeridian keeps its two sides together.
         longitudes.push(this.isGeographic ? longitude : centreLongitude + wrapDegrees(longitude - centreLongitude))
         latitudes.push(latitude)
       }
     }
 
+    if (latitudes.length === 0) throw new Error('its edges are nowhere on Earth: check its georeference and `projection`.')
+
+    const poles = [-90, 90].filter(latitude => this.holdsPole(latitude))
     const west = Math.min(...longitudes)
     const east = Math.max(...longitudes)
-    const isWholeTurn = east - west >= 360
+    const isWholeTurn = poles.length > 0 || east - west >= 360
 
     return {
       bounds: {
         westDegrees: isWholeTurn ? -180 : wrapDegrees(west),
-        southDegrees: Math.min(...latitudes),
+        southDegrees: Math.min(...latitudes, ...poles),
         eastDegrees: isWholeTurn ? 180 : wrapDegrees(west) + (east - west),
-        northDegrees: Math.max(...latitudes),
+        northDegrees: Math.max(...latitudes, ...poles),
       },
-      levels: this.levelsAt(centreLongitude, centreLatitude),
+      levels: this.countLevels(),
     }
   }
 
-  /** Levels until a tile's pixel is no larger than the file's, measured at its centre. */
-  protected levelsAt(longitude: number, latitude: number): number {
+  /** Whether a pole lies inside the picture: its edges then go all around it, and none is the furthest north or south. */
+  protected holdsPole(latitude: number): boolean {
+    // In degrees a pole is a whole edge, already counted.
+    if (this.isGeographic) return false
+
     const { width, height } = this.header
-    const [nextLongitude, nextLatitude] = this.toGeographic(width / 2 + 1, height / 2)
-    const cosine = Math.cos(latitude / DEGREES)
-    const pixelDegrees = Math.hypot((nextLongitude - longitude) * cosine, nextLatitude - latitude)
+    const [pixelX, pixelY] = this.toPixel(this.projection.forward([0, latitude]))
+
+    return pixelX > 1 && pixelX < width - 1 && pixelY > 1 && pixelY < height - 1
+  }
+
+  /** The file's columns for 360° of longitude, or 0 when its x is not a longitude. */
+  protected turnColumns(): number {
+    const [xPerColumn, xPerRow, , yPerColumn] = this.header.transform
+
+    return this.isGeographic && xPerRow === 0 && yPerColumn === 0 ? 360 / Math.abs(xPerColumn) : 0
+  }
+
+  /** Levels until a tile's pixel is no larger than the file's, where the map shows them the finest. */
+  protected countLevels(): number {
+    const { width, height } = this.header
+    let levels = 1
+
+    for (const alongY of LEVEL_SAMPLES) for (const alongX of LEVEL_SAMPLES) levels = Math.max(levels, this.levelsAt(alongX * width, alongY * height))
+
+    return levels
+  }
+
+  protected levelsAt(pixelX: number, pixelY: number): number {
+    const [longitude, latitude] = this.toGeographic(pixelX, pixelY)
+    const [nextLongitude, nextLatitude] = this.toGeographic(pixelX + 1, pixelY)
+
+    if (!Number.isFinite(longitude + latitude + nextLongitude + nextLatitude)) return 1
+
+    const cosine = Math.cos(Math.min(Math.abs(latitude), MAXIMUM_LATITUDE_DEGREES) / DEGREES)
+    const pixelDegrees = Math.hypot(wrapDegrees(nextLongitude - longitude) * Math.cos(latitude / DEGREES), nextLatitude - latitude)
     const pixelMeters = (pixelDegrees / 360) * EARTH_CIRCUMFERENCE_METERS
     const level = Math.ceil(Math.log2((EARTH_CIRCUMFERENCE_METERS * cosine) / (TILE_PIXELS * pixelMeters)) - 0.1)
 

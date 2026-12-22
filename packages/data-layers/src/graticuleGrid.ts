@@ -24,7 +24,8 @@ export const chooseSpacingDegrees = (zoom: number, minimumSpacingPixels: number)
  */
 export const formatGraticuleAngle = (degrees: number, axis: 'longitude' | 'latitude', spacingDegrees: number): string => {
   // The nearest whole second: grid lines all lie on one.
-  const seconds = Math.round(Math.abs(degrees) * 3600)
+  const angle = axis === 'longitude' ? turnTowards(degrees, 0) : degrees
+  const seconds = Math.round(Math.abs(angle) * 3600)
   const parts = [`${Math.floor(seconds / 3600)}°`]
 
   if (spacingDegrees < 1) parts.push(`${String(Math.floor(seconds / 60) % 60).padStart(2, '0')}′`)
@@ -33,10 +34,18 @@ export const formatGraticuleAngle = (degrees: number, axis: 'longitude' | 'latit
 
   const isPlain = seconds === 0 || (axis === 'longitude' && seconds === 180 * 3600)
 
-  if (!isPlain) parts.push(axis === 'longitude' ? (degrees > 0 ? 'E' : 'W') : degrees > 0 ? 'N' : 'S')
+  if (!isPlain) parts.push(axis === 'longitude' ? (angle > 0 ? 'E' : 'W') : angle > 0 ? 'N' : 'S')
 
   return parts.join(' ')
 }
+
+/**
+ * A longitude brought within half a turn of another.
+ *
+ * @internal
+ */
+export const turnTowards = (longitudeDegrees: number, otherDegrees: number): number =>
+  longitudeDegrees - Math.round((longitudeDegrees - otherDegrees) / 360) * 360
 
 /** Where a grid line crosses between two samples along an edge of the screen. */
 export interface GridCrossing {

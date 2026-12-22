@@ -37,7 +37,10 @@ export interface GeoTiffSourceOptions {
   valueRange?: readonly [number, number]
   /** Colours of a single band by value, lowest first, blended in between. Sets `valueRange`. */
   colorStops?: readonly GeoTiffColorStop[]
-  /** The value that means "no data", drawn clear. Default: the one written in the file. */
+  /**
+   * The value that means "no data", drawn clear. Default: the one written in the file. Pictures stored as YCbCr (JPEG), CMYK
+   * or CIELab have none: they leave parts out with a mask.
+   */
   noDataValue?: number
   /** `nearest` keeps pixels sharp and classes unmixed (land cover). Default: 'linear'. */
   resampling?: 'linear' | 'nearest'

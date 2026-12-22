@@ -94,6 +94,7 @@ export class MinimapControl extends MapControl<MinimapControlState> {
   /** By `level/x/y`, the least recently drawn first. */
   protected readonly tiles = new Map<string, HTMLImageElement>()
   protected canvas: HTMLCanvasElement | null = null
+  protected detachCanvas: (() => void) | null = null
   protected frame: number | null = null
   protected drag: MinimapDrag | null = null
 
@@ -118,6 +119,7 @@ export class MinimapControl extends MapControl<MinimapControlState> {
 
   /** Draws on the canvas, and takes its presses, until the function it returns is called. */
   attachCanvas(canvas: HTMLCanvasElement): () => void {
+    this.detachCanvas?.()
     this.canvas = canvas
     const unsubscribe = this.subscribe(this.requestDraw)
     // The camera can turn or tilt with the overview's own centre and zoom unchanged.
@@ -135,7 +137,7 @@ export class MinimapControl extends MapControl<MinimapControlState> {
 
     this.requestDraw()
 
-    return () => {
+    const detach = (): void => {
       for (const type of cameraEvents) this.earth.removeEventListener(type, this.requestDraw)
 
       resize.disconnect()
@@ -148,10 +150,16 @@ export class MinimapControl extends MapControl<MinimapControlState> {
       if (this.frame !== null) cancelAnimationFrame(this.frame)
 
       this.frame = null
+      this.detachCanvas = null
     }
+
+    this.detachCanvas = detach
+
+    return detach
   }
 
   override dispose(): void {
+    this.detachCanvas?.()
     super.dispose()
     for (const image of this.tiles.values()) image.onload = null
 

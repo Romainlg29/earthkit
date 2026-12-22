@@ -1,6 +1,9 @@
 import type { Earth } from '@earthkit/globe'
 
 const DEGREES = Math.PI / 180
+
+const wrapDegrees = (longitude: number): number => (Math.abs(longitude) <= 180 ? longitude : longitude - Math.round(longitude / 360) * 360)
+
 /** How often heights are read again while terrain loads, at most. */
 const CHECK_SECONDS = 0.5
 
@@ -15,7 +18,7 @@ export class GroundWatch {
 
   /** @hot */
   hasChanged(earth: Earth, deltaSeconds: number): boolean {
-    const version = earth.terrain?.activeTilesVersion ?? -1
+    const version = earth.terrain?.visibleTilesVersion ?? -1
 
     this.elapsedSeconds += deltaSeconds
     if (version === this.version) return false
@@ -41,9 +44,9 @@ export class GroundWatch {
 }
 
 /**
- * The terrain's height at a position, or null where none is loaded.
+ * The terrain's height at a position, or null where none is in view.
  *
  * @internal
  */
 export const readGround = (earth: Earth | null, longitudeDegrees: number, latitudeDegrees: number): number | null =>
-  earth?.terrain?.sampleElevation(longitudeDegrees * DEGREES, latitudeDegrees * DEGREES) ?? null
+  earth?.terrain?.sampleElevation(wrapDegrees(longitudeDegrees) * DEGREES, latitudeDegrees * DEGREES) ?? null

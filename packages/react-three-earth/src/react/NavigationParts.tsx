@@ -208,6 +208,7 @@ export const NavigationMinimap = ({
   footprintColor,
   locale,
   className,
+  'aria-label': label,
   ...attributes
 }: NavigationMinimapProps) => {
   const earth = useEarth()
@@ -222,7 +223,7 @@ export const NavigationMinimap = ({
       {...attributes}
       ref={canvasRef}
       role="img"
-      aria-label={control.getState().accessibleLabel}
+      aria-label={label ?? control.getState().accessibleLabel}
       className={withClass('earthkit-navigation-minimap', className)}
     />
   )

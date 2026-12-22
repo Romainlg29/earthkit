@@ -54,6 +54,15 @@ const readAt = (window: PixelWindow, x: number, y: number): void => {
   accumulate(window, column + 1 - window.left, row + 1 - window.top, right * down)
 }
 
+/** A column of the file, taken from its other end when it lies a turn of the Earth away. @hot */
+const turnIntoFile = (x: number, imageWidth: number, turn: number): number => {
+  if (turn === 0) return x
+
+  if (x < 0) return x + turn
+
+  return x > imageWidth ? x - turn : x
+}
+
 /** Writes one row of the square tile: `fromX`… walk the grid's row, interpolated between the two lines of points around it. @hot */
 const sampleRow = (window: PixelWindow, plan: TilePlan, target: Uint8ClampedArray, row: number): void => {
   const size = Math.sqrt(target.length / 4)
@@ -71,7 +80,7 @@ const sampleRow = (window: PixelWindow, plan: TilePlan, target: Uint8ClampedArra
     const right = alongX - cellX
     const upper = (cellY * gridSize + cellX) * 2
     const lower = upper + gridSize * 2
-    const x =
+    const turned =
       ((positions[upper]! * (1 - right) + positions[upper + 2]! * right) * (1 - down) +
         (positions[lower]! * (1 - right) + positions[lower + 2]! * right) * down) *
       window.scaleX
@@ -79,6 +88,8 @@ const sampleRow = (window: PixelWindow, plan: TilePlan, target: Uint8ClampedArra
       ((positions[upper + 1]! * (1 - right) + positions[upper + 3]! * right) * (1 - down) +
         (positions[lower + 1]! * (1 - right) + positions[lower + 3]! * right) * down) *
       window.scaleY
+
+    const x = turnIntoFile(turned, window.imageWidth, plan.turnColumns * window.scaleX)
 
     // Written so that NaN, a point the projection does not reach, is outside.
     if (!(x >= 0 && y >= 0 && x <= window.imageWidth && y <= window.imageHeight)) continue

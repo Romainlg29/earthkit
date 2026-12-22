@@ -8,7 +8,7 @@ export interface TrackClockOptions {
   liveDelaySeconds?: number | null
   /** The first and last time it plays, in seconds. Default: none (it runs on). */
   range?: readonly [startSeconds: number, endSeconds: number] | null
-  /** Where it starts. Default: the range's start, or 0. */
+  /** Where it starts, kept within the range. Default: the range's start (its end when played backwards), or 0. */
   timeSeconds?: number
   /** Seconds of the tracks per real second; negative plays backwards. Default: 1. */
   rate?: number
@@ -30,6 +30,12 @@ export interface TrackClockState {
 }
 
 /** How often listeners hear of the time passing, at most: ten times a second, enough for a time bar. */
+/** A longer gap between two frames is one nobody watched (a hidden tab, a map at rest): the playback waited too. */
+const LONGEST_TICK_MILLISECONDS = 1000
+
+const withinRange = (timeSeconds: number, range: readonly [number, number] | null): number =>
+  range === null ? timeSeconds : Math.min(Math.max(timeSeconds, range[0]), range[1])
+
 const NOTIFICATION_MILLISECONDS = 100
 
 const validateRange = (range: TrackClockState['range']): TrackClockState['range'] => {
@@ -71,7 +77,7 @@ export class TrackClock {
 
     if (liveDelaySeconds !== null && !(liveDelaySeconds >= 0)) throw new Error(`TrackClock: liveDelaySeconds must be 0 or more, got ${liveDelaySeconds}.`)
 
-    this.timeSeconds = liveDelaySeconds === null ? (timeSeconds ?? range?.[0] ?? 0) : Date.now() / 1000 - liveDelaySeconds
+    this.timeSeconds = liveDelaySeconds === null ? withinRange(timeSeconds ?? range?.[rate < 0 ? 1 : 0] ?? 0, range) : Date.now() / 1000 - liveDelaySeconds
     this.state = { timeSeconds: this.timeSeconds, playing, rate, range: validateRange(range), loop, liveDelaySeconds }
   }
 
@@ -94,6 +100,9 @@ export class TrackClock {
       else if (rate < 0 && this.timeSeconds <= range[0]) this.timeSeconds = range[1]
     }
 
+    // No time passed while it stood, whether frames were drawn or not.
+    if (!this.state.playing) this.lastTickMilliseconds = null
+
     this.change({ playing: true })
   }
 
@@ -105,9 +114,7 @@ export class TrackClock {
   seek(timeSeconds: number): void {
     if (!Number.isFinite(timeSeconds)) throw new Error(`TrackClock.seek: pass a time in seconds, got ${timeSeconds}.`)
 
-    const { range } = this.state
-
-    this.timeSeconds = range === null ? timeSeconds : Math.min(Math.max(timeSeconds, range[0]), range[1])
+    this.timeSeconds = withinRange(timeSeconds, this.state.range)
     this.change({ liveDelaySeconds: null })
   }
 
@@ -124,13 +131,14 @@ export class TrackClock {
   /** Changes the range, bringing the time into it. */
   setRange(range: readonly [startSeconds: number, endSeconds: number] | null): void {
     validateRange(range)
-    if (range !== null) this.timeSeconds = Math.min(Math.max(this.timeSeconds, range[0]), range[1])
-
+    this.timeSeconds = withinRange(this.timeSeconds, range)
     this.change({ range })
   }
 
   /** Follows the real time, `delaySeconds` behind. */
   goLive(delaySeconds: number): void {
+    if (!(delaySeconds >= 0)) throw new Error(`TrackClock.goLive: pass a delay of 0 seconds or more, got ${delaySeconds}.`)
+
     this.change({ liveDelaySeconds: delaySeconds, playing: true })
   }
 
@@ -141,7 +149,8 @@ export class TrackClock {
    * @hot
    */
   tick(nowMilliseconds: number): boolean {
-    const elapsedSeconds = this.lastTickMilliseconds === null ? 0 : Math.max(0, nowMilliseconds - this.lastTickMilliseconds) / 1000
+    const elapsedMilliseconds = this.lastTickMilliseconds === null ? 0 : nowMilliseconds - this.lastTickMilliseconds
+    const elapsedSeconds = Math.min(Math.max(elapsedMilliseconds, 0), LONGEST_TICK_MILLISECONDS) / 1000
 
     this.lastTickMilliseconds = nowMilliseconds
     const { playing, rate, liveDelaySeconds } = this.state
@@ -173,7 +182,7 @@ export class TrackClock {
     const length = range[1] - range[0]
     const past = this.timeSeconds - range[0]
 
-    this.timeSeconds = loop ? range[0] + (((past % length) + length) % length) : Math.min(Math.max(this.timeSeconds, range[0]), range[1])
+    this.timeSeconds = loop ? range[0] + (((past % length) + length) % length) : withinRange(this.timeSeconds, range)
 
     return loop
   }
