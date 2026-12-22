@@ -117,6 +117,11 @@ const findDeepestTile = (visibleTiles: Iterable<unknown>): TerrainTile | null =>
   return best
 }
 
+/** Drops the triangle grid built for `geometry`: its positions moved (terrain edits), so the next read rebuilds it. */
+export const forgetTerrainHeightGrid = (geometry: BufferGeometry): void => {
+  grids.delete(geometry)
+}
+
 const findMesh = (scene: Object3D): Mesh | null => {
   if ((scene as Mesh).isMesh) return scene as Mesh
 

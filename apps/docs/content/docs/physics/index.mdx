@@ -1,0 +1,27 @@
+---
+title: Overview
+description: 'Solid ground for a physics engine.'
+---
+
+`GroundCollision` makes the terrain solid for a physics engine. Around each moving body, it reads the ground as drawn into colliders, in a local world (x east, y north, z up, metres), and reads it again when finer tiles load or the ground is edited. It has an adapter for Rapier, and a two-method interface for any other engine.
+
+## Installation
+
+```sh
+pnpm add @earthkit/physics@beta @dimforge/rapier3d-compat
+```
+
+It needs `@earthkit/globe` and the same three.js and React Three Fiber versions: see [Installation](../globe/start/installation.mdx).
+
+## Entry points
+
+| Import | What it holds |
+| --- | --- |
+| `@earthkit/physics` | The `GroundCollision` plugin and the interfaces an engine implements. |
+| `@earthkit/physics/rapier` | `RapierGround` and `rapierBody`, for Rapier. |
+| `@earthkit/physics/react` | The `<GroundCollision>` component and `useGroundBody`. |
+
+## Next
+
+- [Ground collision](./guides/ground-collision.md): the setup and the patterns, from the skill an agent reads.
+- [Reference](./reference/core.md): every export.

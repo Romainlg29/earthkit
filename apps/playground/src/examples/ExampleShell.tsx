@@ -50,6 +50,8 @@ export interface ExampleShellProps {
   terrain?: ReactNode
   /** `<Terrain exaggeration>`. */
   exaggeration?: number
+  /** `<Terrain edits>`: a stable array (state or `useMemo`). */
+  terrainEdits?: ComponentProps<typeof Terrain>['edits']
   /** `<Terrain material>`. */
   createTerrainMaterial?: ComponentProps<typeof Terrain>['material']
   /** `<Terrain key>`: a new one remounts the terrain, so tiles on screen take a new `createTerrainMaterial`. */

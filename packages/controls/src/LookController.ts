@@ -1,6 +1,7 @@
 import type { CameraController, Earth } from '@earthkit/globe'
 import type { Camera } from 'three'
 
+import { GamepadInput } from './GamepadInput.js'
 import { KeyState } from './KeyState.js'
 import { MAXIMUM_LOOK_PITCH_RADIANS, orientCamera, readHeadingPitch, type HeadingPitch } from './orientation.js'
 import { PointerLook } from './PointerLook.js'
@@ -10,7 +11,7 @@ const look = { xPixels: 0, yPixels: 0 }
 /**
  * The base of the controllers that look with the pointer and move with held keys, on the globe: a drag (or, with
  * `pointerLock`, the locked mouse) turns the view, level with the ground, and a subclass moves the camera in `move`
- * from the keys held (`keys`). Write a controller of your own on it by implementing `move`.
+ * from the keys held (`keys`) and the `gamepad`. Write a controller of your own on it by implementing `move`.
  *
  * Each frame it reads where the camera looks, so a camera animation or another controller in between is picked up,
  * adds the look, calls `move`, then levels the camera where it now stands.
@@ -36,6 +37,10 @@ export abstract class LookController implements CameraController {
   readonly keys = new KeyState()
   /** The pointer's look. */
   readonly look = new PointerLook()
+  /** The gamepad: its right stick looks, and a subclass moves with the rest. `gamepad.enabled = false` turns it off. */
+  readonly gamepad = new GamepadInput()
+  /** How fast the gamepad's right stick turns the view at full push, in radians per second. Default: 2.5. */
+  gamepadLookRadiansPerSecond = 2.5
   /** How far a pixel of pointer travel turns the view, in radians. Default: 0.004. */
   lookRadiansPerPixel = 0.004
   protected enabledValue = true
@@ -51,6 +56,7 @@ export abstract class LookController implements CameraController {
 
     this.keys.onKeyDown = start
     this.look.onStart = start
+    this.gamepad.onStart = start
   }
 
   /** Moves the camera for this frame from the keys held, in its local frame; `view` is where it looks. */
@@ -68,6 +74,7 @@ export abstract class LookController implements CameraController {
     this.look.enabled = value
     if (!value) {
       this.keys.release()
+      this.gamepad.release()
       this.stopMotion()
     }
   }
@@ -91,11 +98,13 @@ export abstract class LookController implements CameraController {
     this.element = domElement
     this.keys.attach(domElement)
     this.look.attach(domElement)
+    this.gamepad.attach()
   }
 
   detach(): void {
     this.keys.detach()
     this.look.detach()
+    this.gamepad.detach()
     this.element = null
   }
 
@@ -107,14 +116,22 @@ export abstract class LookController implements CameraController {
 
     if (!this.enabledValue || camera === null) return
 
+    const seconds = Math.min(deltaSeconds, 0.1)
+
+    // First: an input that begins now stops a camera animation before the camera is read.
+    this.gamepad.poll()
     readHeadingPitch(camera, this.view)
     this.look.take(look)
-    this.view.headingRadians += look.xPixels * this.lookRadiansPerPixel
+    const { rightStick } = this.gamepad
+    // Squared, so a light push aims finely.
+    const stickRadians = this.gamepadLookRadiansPerSecond * Math.hypot(rightStick.x, rightStick.y) * seconds
+
+    this.view.headingRadians += look.xPixels * this.lookRadiansPerPixel + rightStick.x * stickRadians
     this.view.pitchRadians = Math.min(
-      Math.max(this.view.pitchRadians - look.yPixels * this.lookRadiansPerPixel, -MAXIMUM_LOOK_PITCH_RADIANS),
+      Math.max(this.view.pitchRadians - look.yPixels * this.lookRadiansPerPixel - rightStick.y * stickRadians, -MAXIMUM_LOOK_PITCH_RADIANS),
       MAXIMUM_LOOK_PITCH_RADIANS,
     )
-    this.move(camera, Math.min(deltaSeconds, 0.1))
+    this.move(camera, seconds)
     orientCamera(camera, this.view.headingRadians, this.view.pitchRadians)
   }
 
