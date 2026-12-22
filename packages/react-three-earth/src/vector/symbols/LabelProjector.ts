@@ -58,6 +58,8 @@ export class LabelProjector {
   /** Labels in drawn tiles, and terrain reads waiting for the budget, at the last pass. */
   labels = 0
   elevationsPending = 0
+  /** Labels on the screen still without a first height, since `project` began. */
+  protected heightsMissing = 0
   protected readonly projection = new ScreenProjection()
   /** The pass under way: the frame, and the flat map's view (null on the globe). */
   protected frame: ProjectionFrame | null = null
@@ -83,6 +85,7 @@ export class LabelProjector {
     this.placementDue = false
     this.labels = 0
     this.elevationsPending = 0
+    this.heightsMissing = 0
     let count = 0
 
     for (const tile of tiles) count = this.projectTile(tile, candidates, count)
@@ -102,7 +105,13 @@ export class LabelProjector {
 
     tile.projectedBefore.set(tile.projected)
     tile.projected.fill(0)
-    if (!tile.drawn || symbols === null) return count
+    if (symbols === null || (!tile.drawn && !tile.arriving)) return count
+
+    if (tile.arriving) {
+      this.readArrivingHeights(tile, symbols.keys.length)
+
+      return count
+    }
 
     const labelCount = symbols.keys.length
     let candidateCount = count
@@ -115,6 +124,21 @@ export class LabelProjector {
     }
 
     return candidateCount
+  }
+
+  /**
+   * Reads the terrain under the labels a tile about to be drawn has on the screen, so that they all show at once.
+   *
+   * @hot
+   */
+  protected readArrivingHeights(tile: SymbolTile, labelCount: number): void {
+    const missingBefore = this.heightsMissing
+
+    this.labelState[SIZE_FRACTION] = Math.min(1, Math.max(0, this.frame!.zoom - tile.request.zoom))
+    for (let index = 0; index < labelCount; index++) this.projectLabel(tile, index)
+
+    tile.projected.fill(0)
+    tile.arrived = this.heightsMissing === missingBefore
   }
 
   /**
@@ -214,7 +238,11 @@ export class LabelProjector {
     else {
       this.elevationsPending++
       // Not placed before its first height: it would jump once read.
-      if (!known) return false
+      if (!known) {
+        this.heightsMissing++
+
+        return false
+      }
     }
 
     const groundHeight = this.labelState[HEIGHT_METERS]!
