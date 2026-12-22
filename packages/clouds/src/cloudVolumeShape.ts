@@ -142,7 +142,7 @@ export const heapedDensity = (
 
 /**
  * What the detail noise does at a point `depth` densities inside a cloud (`CloudShading.cloudAt`): how much density it
- * erodes, and the share of the light its creases leave. Two reads near the camera, one farther, none deep inside. Why:
+ * erodes, and how its creases dim the light and its bumps gather it (about 1). Two reads near the camera, one farther, none deep inside. Why:
  * docs/spike/SPIKE.md, "Clouds: torn edges".
  *
  * @internal

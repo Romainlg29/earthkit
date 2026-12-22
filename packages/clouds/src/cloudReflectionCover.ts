@@ -1,6 +1,6 @@
 import type { Node } from 'three/webgpu'
 import { Loop, exp, float, max, saturate, vec3 } from 'three/tsl'
-import { SMALLEST_OCTAVE_PIXELS, VOLUME_SHAPE_TILE_KILOMETERS, heapedTop } from './cloudNodes.js'
+import { SMALLEST_OCTAVE_PIXELS, VOLUME_EXTINCTION_SCALE, VOLUME_SHAPE_TILE_KILOMETERS, heapedTop } from './cloudNodes.js'
 import type { CloudShading } from './cloudShading.js'
 import { cloudNoiseTextures } from './noise.js'
 
@@ -18,12 +18,12 @@ export interface ReflectionCoverRay {
 }
 
 /**
- * How opaque the volumetric clouds are along a ray: the single clouds the view draws, with the sky between them, where
+ * How opaque the volumetric clouds are along a ray, and how deep upwards (on the flat layer's scale, which lights them): the single clouds the view draws, with the sky between them, where
  * the flat layer covers a cumulus field's core in full. Why: docs/spike/SPIKE.md, "Clouds: the gaps the sea mirrors".
  *
  * @internal
  */
-export const volumeReflectionOpacity = (shading: CloudShading, ray: ReflectionCoverRay): Node<'float'> => {
+export const volumeReflectionCover = (shading: CloudShading, ray: ReflectionCoverRay): { opacity: Node<'float'>; opticalDepth: Node<'float'> } => {
   const { point, direction, incidence } = ray
   const textures = cloudNoiseTextures()
   const chordKilometers = shading.thicknessKilometers.div(incidence).toConst()
@@ -45,7 +45,13 @@ export const volumeReflectionOpacity = (shading: CloudShading, ray: ReflectionCo
 
     depth.addAssign(saturate(shading.cloudAt(textures, { noisePoint, height, footprintKilometers }, envelope)))
   })
-  const extinction = shading.volumeExtinction.div(heapedTop(heaping))
+  const viewDepth = depth
+    .mul(stepKilometers)
+    .mul(shading.volumeExtinction.div(heapedTop(heaping)))
+    .toConst()
 
-  return float(1).sub(exp(depth.mul(stepKilometers).mul(extinction).negate())) as unknown as Node<'float'>
+  return {
+    opacity: float(1).sub(exp(viewDepth.negate())).toConst() as unknown as Node<'float'>,
+    opticalDepth: viewDepth.mul(incidence).div(VOLUME_EXTINCTION_SCALE).toConst() as unknown as Node<'float'>,
+  }
 }

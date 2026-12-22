@@ -393,7 +393,8 @@ export class CloudMarch {
     const { noisePoint, height, envelope, footprintKilometers, columnExtinction, distance } = column
     const evolved = noisePoint.add(vec3(0, this.shading.evolution.mul(VOLUME_DETAIL_TILE_KILOMETERS), 0)).toConst()
     const { erosion, creases } = cloudDetail({ textures, noisePoint: evolved, height, footprintKilometers }, envelope, lumps)
-    const eroded = saturate(lumps.sub(erosion)).toConst()
+    // The noise's bumps add at most what is there: the density still starts from 0 at the outline.
+    const eroded = saturate(lumps.sub(max(erosion, lumps.negate()))).toConst()
     // Thin where it starts, so that the torn edges fade out as wisps.
     const density = eroded.mul(mix(float(VOLUME_EDGE_DENSITY), float(1), eroded)).toConst()
     const extinction = density

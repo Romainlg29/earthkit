@@ -353,6 +353,11 @@ export class CloudShading {
     return this.cloudField(drifted, this.localCoverage(point, drifted, footprintKilometers), footprintKilometers, cloudOctaves)
   }
 
+  /** Whether the quality draws the volume at all, read when a shader is built: the others leave it, and its textures, out. */
+  get drawsVolume(): boolean {
+    return CLOUD_QUALITY_LEVELS[this.quality()].volumetricSteps > 0
+  }
+
   /** How many octaves of the clouds' noise the quality draws, read when a shader is built. */
   get cloudOctaves(): number {
     return CLOUD_QUALITY_LEVELS[this.quality()].cloudOctaves

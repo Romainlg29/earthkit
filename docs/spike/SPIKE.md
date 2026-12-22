@@ -2351,8 +2351,8 @@ billows do (94 m), so nothing finer showed; and the light ignored it, so undersi
 The density now stays unsaturated until it is eroded: 0 at the edge, rising past 1 inside, so it doubles as the depth
 in the cloud. The detail noise (1.5 km tile) carves up to 1.5 densities, and a second read of it (0.3 km tile, its point
 bent by the first so round cells draw out into wisps) up to 0.8 either way. What is left is thinned at its edge
-(`VOLUME_EDGE_DENSITY`), so torn edges fade out. The creases between the bumps also lose some of the light, about the noise's mean
-so the clouds keep their brightness. Stratus takes a quarter of all this: a sheet is smooth.
+(`VOLUME_EDGE_DENSITY`), so torn edges fade out. The creases between the bumps also lose some of the light and the bumps gather some, about the noise's mean:
+as the noise eats the creases first, what is left gains a little, which makes up for its thinner edges. Stratus takes a quarter of all this: a sheet is smooth.
 
 Each read fades out where its tile is finer than the pixel or the step, and both are skipped deeper inside a cloud than
 the noise could reach (`VOLUME_DETAIL_REACH`), so the second read costs only near the camera and near an edge. The light
@@ -2363,10 +2363,10 @@ march still ignores the detail, but for the creases.
 The sky layer map drew the flat layer, which covers a cumulus field's core in full (the volume's cells cover 60 % at
 most). Under a fair-weather field the map let through 0.2 % of the sky on average where the view showed separate clouds
 with sky between them, so the sea mirrored a closed grey deck. Within the volume's range the map now takes its opacity
-from the volume's own density (`volumeReflectionOpacity`: eight steps through the layer's height, without the detail
+from the volume's own density (`volumeReflectionCover`: eight steps through the layer's height, without the detail
 noise), under the flat layer's light: 26 % on average in the same place, with the high cirrus showing in the gaps. The sun's light
-through a cloud counts by that opacity too. The map is 256 × 256 and redrawn only when `CloudRevision` changes, so this adds
-no work to the sea's shader. The ground shadows still draw the core in full.
+through a cloud counts by that opacity too. The map is 256 × 256 and redrawn when the clouds, the sun or the ground point under the
+camera move (every frame in flight), so the sea's shader stays as it was. Only the qualities with a volume build this. The ground shadows still draw the core in full.
 
 ### Clouds: the far layer's domes
 

@@ -268,7 +268,7 @@ export const VOLUME_FINE_WARP_KILOMETERS = 0.12
 /** Deeper inside a cloud than this, in densities, the detail noise could not show: it is not read. @internal */
 export const VOLUME_DETAIL_REACH = 1 + VOLUME_DETAIL_EROSION * (1 - VOLUME_DETAIL_FLOOR) + VOLUME_FINE_EROSION * (1 - DETAIL_NOISE_MEAN)
 /** How much of the light the creases between the detail's bumps lose, per density of erosion. @internal */
-export const VOLUME_CREASE_SHADE = 0.5
+export const VOLUME_CREASE_SHADE = 0.8
 /** The density at the very edge of a cloud, against a straight rise. @internal */
 export const VOLUME_EDGE_DENSITY = 0.3
 /**
