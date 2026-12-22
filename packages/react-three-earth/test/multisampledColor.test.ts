@@ -14,23 +14,26 @@ const createRenderer = (webGPU = true) => {
     renderer: { backend: { isWebGPUBackend: webGPU }, getRenderTarget: () => current, copyFramebufferToTexture: copy } as unknown as Renderer,
   }
 }
-const createPass = (autoClear = true) => {
+const createPass = (autoClear = true, autoClearColor = true) => {
   const renderTarget = new RenderTarget(4, 4, { samples: 4 })
 
-  return { renderTarget, pass: { renderTarget, autoClear } as unknown as PassNode }
+  return { renderTarget, pass: { renderTarget, autoClear, autoClearColor } as unknown as PassNode }
 }
 
 describe('discardMultisampledColor', () => {
   it('drops the samples of a pass that starts from a clear, under WebGPU only', () => {
     const cleared = createPass()
     const adding = createPass(false)
+    const addingColor = createPass(true, false)
     const webGL = createPass()
 
     discardMultisampledColor(cleared.pass, createRenderer().renderer, vi.fn())
     discardMultisampledColor(adding.pass, createRenderer().renderer, vi.fn())
+    discardMultisampledColor(addingColor.pass, createRenderer().renderer, vi.fn())
     discardMultisampledColor(webGL.pass, createRenderer(false).renderer, vi.fn())
     expect(cleared.renderTarget.storeMultisampledColorBuffer).toBe(false)
     expect(adding.renderTarget.storeMultisampledColorBuffer).toBe(true)
+    expect(addingColor.renderTarget.storeMultisampledColorBuffer).toBe(true)
     expect(webGL.renderTarget.storeMultisampledColorBuffer).toBe(true)
   })
 

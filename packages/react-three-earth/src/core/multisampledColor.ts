@@ -24,8 +24,8 @@ const isWebGPU = (renderer: FrameBufferCopier): boolean => {
 export const discardMultisampledColor = (scenePass: PassNode, renderer: FrameBufferCopier, requestFrame: () => void): void => {
   const target = scenePass.renderTarget as RenderTarget | undefined
 
-  // A pass that adds to what it drew before (`autoClear` off) reads it back.
-  if (target === undefined || !isWebGPU(renderer) || !scenePass.autoClear) return
+  // A pass that adds to what it drew before (no clear of its colour) reads it back.
+  if (target === undefined || !isWebGPU(renderer) || !scenePass.autoClear || !scenePass.autoClearColor) return
 
   watchFrameBufferCopies(renderer)
   discarding.set(target, requestFrame)

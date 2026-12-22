@@ -1,6 +1,6 @@
 import type { Material } from 'three'
 import { bool, materialColor, materialEmissive, materialMetalness, materialNormal, materialRoughness, vec4 } from 'three/tsl'
-import type { Node, NodeMaterial } from 'three/webgpu'
+import { NodeMaterial, type Node } from 'three/webgpu'
 
 import { endDiscardedFragments } from '../core/endDiscardedFragments.js'
 import type { TerrainShadingDefinition, TerrainShadingInputs } from '../plugins/terrainShadings.js'
@@ -172,6 +172,10 @@ const heldNodesKey = (material: NodeMaterial): string => {
  */
 const createSharedProgramCacheKey = (material: NodeMaterial): (() => string) => {
   const readKey = material.customProgramCacheKey.bind(material)
+
+  // A key of the app's own may tell apart materials that hold the same nodes.
+  if (material.customProgramCacheKey !== NodeMaterial.prototype.customProgramCacheKey) return readKey
+
   let lastNodes = ''
 
   return () => {
