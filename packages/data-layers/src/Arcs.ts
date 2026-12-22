@@ -1,4 +1,4 @@
-import type { GeographicLineVertex } from '@earthkit/globe'
+import type { GeographicLine, GeographicLineVertex } from '@earthkit/globe'
 import { EARTH_MEAN_RADIUS_METERS } from '@earthkit/globe/geodesy'
 import { Color, type ColorRepresentation } from 'three'
 
@@ -141,9 +141,7 @@ export class Arcs extends LineLayer<Arc> {
     return vertices
   }
 
-  protected drawItem(arc: Arc, index: number, vertices: readonly GeographicLineVertex[]): void {
-    const line = this.lines.addLine(vertices.length - 1)
-
+  protected drawItem(line: GeographicLine, arc: Arc, index: number, vertices: readonly GeographicLineVertex[]): void {
     fromColor.set(arc.color ?? this.settings.color)
     toColor.set(arc.toColor ?? arc.color ?? this.settings.color)
     line.pen.widthPixels = arc.widthPixels ?? this.settings.widthPixels

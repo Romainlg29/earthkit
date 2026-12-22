@@ -1,4 +1,4 @@
-import type { GeographicLineVertex } from '@earthkit/globe'
+import type { GeographicLine, GeographicLineVertex } from '@earthkit/globe'
 import { EARTH_MEAN_RADIUS_METERS } from '@earthkit/globe/geodesy'
 import { Color, type ColorRepresentation } from 'three'
 
@@ -159,9 +159,7 @@ export class FlowLines extends LineLayer<FlowLine> {
     return ground[vertex] + this.settings.heightOffsetMeters
   }
 
-  protected drawItem(item: FlowLine, index: number, vertices: readonly GeographicLineVertex[]): void {
-    const line = this.lines.addLine(vertices.length - 1)
-
+  protected drawItem(line: GeographicLine, item: FlowLine, index: number, vertices: readonly GeographicLineVertex[]): void {
     color.set(item.color ?? this.settings.color)
     line.pen.color = [color.r, color.g, color.b]
     line.pen.widthPixels = item.widthPixels ?? this.settings.widthPixels

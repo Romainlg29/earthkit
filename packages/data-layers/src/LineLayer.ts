@@ -1,8 +1,8 @@
-import { GeographicLines, type Earth, type GeographicLineVertex, type GeographicLinesOptions } from '@earthkit/globe'
+import { GeographicLines, type Earth, type GeographicLine, type GeographicLineVertex, type GeographicLinesOptions } from '@earthkit/globe'
 import type { ScreenPosition } from '@earthkit/globe/geodesy'
 import { PLUGIN_API_VERSION, type EarthPlugin, type PluginContext, type PluginFrame } from '@earthkit/globe/plugin'
 
-import { GroundWatch } from './GroundWatch.js'
+import { GroundFollower } from './GroundWatch.js'
 
 /** A position: `[longitudeDegrees, latitudeDegrees, heightMeters]`. The height defaults to 0. */
 export type LayerPosition = readonly [longitudeDegrees: number, latitudeDegrees: number, heightMeters?: number]
@@ -29,7 +29,9 @@ export abstract class LineLayer<Item> implements EarthPlugin {
   protected readonly lines: GeographicLines
   protected items: readonly Item[] = []
   protected earth: Earth | null = null
-  protected readonly ground = new GroundWatch()
+  /** Each item's line, or null for one too short to draw. */
+  protected drawnLines: Array<GeographicLine | null> = []
+  protected readonly ground = new GroundFollower(index => this.layLine(index))
   protected stale = false
 
   constructor(name: string, lineOptions: GeographicLinesOptions) {
@@ -78,8 +80,8 @@ export abstract class LineLayer<Item> implements EarthPlugin {
 
   /** The vertices of an item's line. */
   protected abstract vertices(item: Item): GeographicLineVertex[]
-  /** Gives the lines the item's look: called before its vertices, with the share of the way for each vertex after. */
-  protected abstract drawItem(item: Item, index: number, vertices: readonly GeographicLineVertex[]): void
+  /** Gives an empty line the item's look and its vertices. */
+  protected abstract drawItem(line: GeographicLine, item: Item, index: number, vertices: readonly GeographicLineVertex[]): void
   /** Whether the lines' heights are read from the terrain. */
   protected abstract get followsGround(): boolean
 
@@ -95,18 +97,38 @@ export abstract class LineLayer<Item> implements EarthPlugin {
   }
 
   protected update(frame: PluginFrame): boolean {
-    if (this.followsGround && this.ground.hasChanged(frame.earth, frame.deltaSeconds)) this.stale = true
-
     if (this.stale) {
       this.stale = false
-      this.lines.clear()
-      for (const [index, item] of this.items.entries()) {
-        const vertices = this.vertices(item)
-
-        if (vertices.length > 1) this.drawItem(item, index, vertices)
-      }
-    }
+      this.layAll()
+    } else if (this.followsGround) this.ground.update(frame.earth, frame.deltaSeconds, this.items.length)
 
     return this.lines.update(frame)
+  }
+
+  protected layAll(): void {
+    this.lines.clear()
+    this.ground.placedAll()
+    this.drawnLines = this.items.map((item, index) => {
+      const vertices = this.vertices(item)
+
+      if (vertices.length < 2) return null
+
+      const line = this.lines.addLine(vertices.length - 1)
+
+      this.drawItem(line, item, index, vertices)
+
+      return line
+    })
+  }
+
+  /** Lays an item's line again in its place: as many vertices, on the ground as it is now. */
+  protected layLine(index: number): void {
+    const line = this.drawnLines[index]
+    const item = this.items[index]
+
+    if (line == null || item === undefined) return
+
+    this.lines.clearLine(line)
+    this.drawItem(line, item, index, this.vertices(item))
   }
 }

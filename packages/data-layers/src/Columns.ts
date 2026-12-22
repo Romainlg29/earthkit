@@ -16,7 +16,7 @@ import {
 import { MeshStandardNodeMaterial } from 'three/webgpu'
 
 import { defined } from './defined.js'
-import { GroundWatch, readGround } from './GroundWatch.js'
+import { GroundFollower, readGround } from './GroundWatch.js'
 import type { LayerPosition } from './LineLayer.js'
 
 /** One column. */
@@ -103,7 +103,7 @@ export class Columns implements EarthPlugin {
   readonly settings: Required<ColumnsSettings>
   protected readonly instances: GeographicInstances
   protected readonly ownMaterial: Material | null
-  protected readonly ground = new GroundWatch()
+  protected readonly ground = new GroundFollower(index => this.place(index, false))
   protected readonly raycaster = new Raycaster()
   protected earth: Earth | null = null
   protected camera: Camera | null = null
@@ -183,10 +183,9 @@ export class Columns implements EarthPlugin {
   }
 
   protected update({ camera, earth, deltaSeconds }: PluginFrame): void {
-    const groundChanged = this.settings.heightReference === 'ground' && this.ground.hasChanged(earth, deltaSeconds)
-
     this.camera = camera
-    if (this.instances.begin(camera, earth.view) || groundChanged || this.stale) this.placeAll(this.stale)
+    if (this.instances.begin(camera, earth.view) || this.stale) this.placeAll(this.stale)
+    else if (this.settings.heightReference === 'ground') this.ground.update(earth, deltaSeconds, this.items.length)
 
     this.stale = false
     this.instances.commit(this.items.length)
@@ -204,25 +203,28 @@ export class Columns implements EarthPlugin {
   }
 
   protected placeAll(withColors: boolean): void {
+    this.ground.placedAll()
+    for (let index = 0; index < this.items.length; index++) this.place(index, withColors)
+  }
+
+  protected place(index: number, withColor: boolean): void {
     const { settings } = this
+    const column = this.items[index]!
     const onGround = settings.heightReference === 'ground'
+    const [longitudeDegrees, latitudeDegrees, footMeters = 0] = column.position
+    const radius = column.radiusMeters ?? settings.radiusMeters
+    const groundMeters = onGround ? this.readGroundUnder(index, longitudeDegrees, latitudeDegrees) : 0
+    const buried = onGround ? FOOT_DEPTH * radius : 0
+    const height = column.heightMeters * settings.heightScale
 
-    for (const [index, column] of this.items.entries()) {
-      const [longitudeDegrees, latitudeDegrees, footMeters = 0] = column.position
-      const radius = column.radiusMeters ?? settings.radiusMeters
-      const groundMeters = onGround ? this.readGroundUnder(index, longitudeDegrees, latitudeDegrees) : 0
-      const buried = onGround ? FOOT_DEPTH * radius : 0
-      const height = column.heightMeters * settings.heightScale
-
-      instance.longitudeDegrees = longitudeDegrees
-      instance.latitudeDegrees = latitudeDegrees
-      instance.heightMeters = footMeters + groundMeters - buried
-      instance.scaleX = radius
-      instance.scaleY = radius
-      // A flat box has no volume to light.
-      instance.scaleZ = Math.max(height + buried, 1e-3)
-      this.instances.setAt(index, instance)
-      if (withColors) this.instances.setColorAt(index, color.set(column.color ?? settings.color))
-    }
+    instance.longitudeDegrees = longitudeDegrees
+    instance.latitudeDegrees = latitudeDegrees
+    instance.heightMeters = footMeters + groundMeters - buried
+    instance.scaleX = radius
+    instance.scaleY = radius
+    // A flat box has no volume to light.
+    instance.scaleZ = Math.max(height + buried, 1e-3)
+    this.instances.setAt(index, instance)
+    if (withColor) this.instances.setColorAt(index, color.set(column.color ?? settings.color))
   }
 }

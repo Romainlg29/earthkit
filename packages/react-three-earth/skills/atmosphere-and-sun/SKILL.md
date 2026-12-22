@@ -490,7 +490,7 @@ function addGlassBox(earth: Earth, geometry: BufferGeometry): { update(): void; 
 }
 ```
 
-The pass runs in an `EarthRenderPipeline` attached with the scene pass (`<RenderPipeline>` hosts one; vanilla apps call `attach(renderPipeline, scenePass, camera)`, or give `buildOutput` the `scene`). Lights the camera sees light the layer; faces behind faces still blend. Other effects can haze themselves with `createAerialPerspectiveAlongRay`. A `scene.background` colour covers the sky: leave it unset with an atmosphere.
+The pass runs in an `EarthRenderPipeline` attached with the scene pass (`<RenderPipeline>` hosts one; vanilla apps call `attach(renderPipeline, scenePass, camera)`, or give `buildOutput` the `scene`). Lights the camera sees light the layer; faces behind faces still blend; materials that read the picture behind them (`transmission`, `viewportTexture`) see nothing there. Other effects can haze themselves with `createAerialPerspectiveAlongRay`. A `scene.background` colour covers the sky: leave it unset with an atmosphere.
 
 ## Completion
 
