@@ -245,11 +245,32 @@ export const VOLUME_DETAIL_TILE_KILOMETERS = 1.5
  */
 export const VOLUME_DENSITY_CONTRAST = 4
 /**
- * How far the detail noise eats into the clouds' edges, 0 to 1.
+ * How far the detail noise eats into a heaped cloud's edges, in densities (`cloudAt`, 1 the densest): taken before the
+ * density saturates, so it tears the outline instead of nibbling a hard one.
  *
  * @internal
  */
-export const VOLUME_DETAIL_EROSION = 0.45
+export const VOLUME_DETAIL_EROSION = 1.8
+/** The share of the detail noise that only adds cloud back: the rest erodes, so the cover shrinks a little. @internal */
+export const VOLUME_DETAIL_FLOOR = 0.15
+/** The mean of the detail noise, which its finer read fades to. @internal */
+export const DETAIL_NOISE_MEAN = 0.5
+/**
+ * A second, finer read of the detail noise near the camera (75 m down to 19 m), kilometres, and how far it eats either way.
+ *
+ * @internal
+ */
+export const VOLUME_FINE_TILE_KILOMETERS = 0.3
+/** @internal */
+export const VOLUME_FINE_EROSION = 1.6
+/** How far the coarser noise bends the finer one, kilometres: round cells drawn out into wisps. @internal */
+export const VOLUME_FINE_WARP_KILOMETERS = 0.12
+/** Deeper inside a cloud than this, in densities, the detail noise could not show: it is not read. @internal */
+export const VOLUME_DETAIL_REACH = 1 + VOLUME_DETAIL_EROSION * (1 - VOLUME_DETAIL_FLOOR) + VOLUME_FINE_EROSION * (1 - DETAIL_NOISE_MEAN)
+/** How much of the light the creases between the detail's bumps lose, per density of erosion. @internal */
+export const VOLUME_CREASE_SHADE = 0.5
+/** The density at the very edge of a cloud, against a straight rise. @internal */
+export const VOLUME_EDGE_DENSITY = 0.3
 /**
  * The detail noise turns from wisps at a cloud's base to billows by one over this share of its top's height.
  *
@@ -442,7 +463,7 @@ export const STRATUS_SHAPE_FLOOR = 0.6
 /** @internal */
 export const STRATUS_COVERAGE_GAIN = 3
 /** @internal */
-export const STRATUS_EROSION_SHARE = 0.5
+export const STRATUS_EROSION_SHARE = 0.25
 /**
  * The clouds' lowest tops, a third of `COVERAGE_NOISE_SPREAD` outside the layer's cloud edge, as a share of the thickness, and how fast they rise inwards.
  *

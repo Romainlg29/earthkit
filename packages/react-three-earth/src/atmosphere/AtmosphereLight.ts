@@ -69,7 +69,8 @@ export class AtmosphereLightNode extends AnalyticLightNode<AtmosphereLight> {
 
     If(roughness.lessThan(SKY_REFLECTION_MAXIMUM_ROUGHNESS), () => {
       const mirror = reflect(offsetWorld.normalize(), normalWorld).toConst()
-      const sky = skyThroughLayers(context.getSkyRadiance(camera, positionKilometers, mirror), context.skyLayerMap, positionKilometers, mirror)
+      const clearSky = context.getSkyRadiance(camera, positionKilometers, mirror, context.skyLayerMap.active)
+      const sky = skyThroughLayers(clearSky, context.skyLayerMap, positionKilometers, mirror)
 
       reflected.assign(mix(sky, evenSky, smoothstep(0, SKY_REFLECTION_MAXIMUM_ROUGHNESS, roughness)))
     })

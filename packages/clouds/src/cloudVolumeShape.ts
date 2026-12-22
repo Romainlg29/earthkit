@@ -1,7 +1,8 @@
 import type { Node } from 'three/webgpu'
-import { float, inverseSqrt, max, mix, saturate, smoothstep, texture3D } from 'three/tsl'
+import { If, float, inverseSqrt, max, mix, saturate, smoothstep, texture3D, vec3 } from 'three/tsl'
 import {
   type CloudEnvelope,
+  DETAIL_NOISE_MEAN,
   HEAPED_BASE_EROSION_SHARE,
   HEAPED_TOP_EROSION_SHARE,
   SHAPE_NOISE_MEAN,
@@ -20,7 +21,17 @@ import {
   STRATOCUMULUS_TOP_NARROWING,
   VOLUME_CELL_THRESHOLD_FLOOR,
   VOLUME_CELL_THRESHOLD_RANGE,
+  VOLUME_BILLOW_RISE,
   VOLUME_CELL_VERTICALITY,
+  VOLUME_CREASE_SHADE,
+  VOLUME_DETAIL_EROSION,
+  VOLUME_DETAIL_FLOOR,
+  VOLUME_DETAIL_REACH,
+  VOLUME_DETAIL_TILE_KILOMETERS,
+  VOLUME_FINE_EROSION,
+  VOLUME_FINE_TILE_KILOMETERS,
+  VOLUME_FINE_WARP_KILOMETERS,
+  STRATUS_EROSION_SHARE,
   VOLUME_DENSITY_CONTRAST,
   VOLUME_LARGE_SHAPE_SCALE,
   VOLUME_LARGE_SHAPE_SHARE,
@@ -29,20 +40,21 @@ import {
 import { type CloudNoiseTextures } from './cloudMarchTypes.js'
 
 /**
- * Stratus' density at a height in the layer: one sheet, its lumps pressed flat, from a soft base to a narrowing top.
+ * Stratus' density at a height in the layer, past 1 inside (see `cloudAt`): one sheet, its lumps pressed flat, from a soft base to a narrowing top.
  *
  * @internal
  */
 export const stratusDensity = (lumps: Node<'float'>, height: Node<'float'>, { coverage, top }: CloudEnvelope): Node<'float'> => {
   const profile = saturate(height.div(STRATUS_BASE_SOFTNESS)).mul(float(1).sub(smoothstep(top.mul(STRATUS_TOP_NARROWING), top, height)))
 
-  return saturate(
+  return max(
     lumps
       .mul(1 - STRATUS_SHAPE_FLOOR)
       .add(STRATUS_SHAPE_FLOOR)
       .mul(profile)
       .sub(float(1).sub(coverage))
       .mul(VOLUME_DENSITY_CONTRAST),
+    0,
   ) as unknown as Node<'float'>
 }
 
@@ -125,5 +137,60 @@ export const heapedDensity = (
     .mul(VOLUME_CELL_EROSION)
     .mul(mix(float(HEAPED_BASE_EROSION_SHARE), float(HEAPED_TOP_EROSION_SHARE), rise))
 
-  return saturate(profile.mul(strength).sub(erosion).mul(VOLUME_DENSITY_CONTRAST)) as unknown as Node<'float'>
+  return max(profile.mul(strength).sub(erosion).mul(VOLUME_DENSITY_CONTRAST), 0) as unknown as Node<'float'>
+}
+
+/**
+ * What the detail noise does at a point `depth` densities inside a cloud (`CloudShading.cloudAt`): how much density it
+ * erodes, and the share of the light its creases leave. Two reads near the camera, one farther, none deep inside. Why:
+ * docs/spike/SPIKE.md, "Clouds: torn edges".
+ *
+ * @internal
+ */
+export const cloudDetail = (
+  { textures, noisePoint, height, footprintKilometers }: CloudPoint & { textures: CloudNoiseTextures },
+  { top, lumpiness }: CloudEnvelope,
+  depth: Node<'float'>,
+): { erosion: Node<'float'>; creases: Node<'float'> } => {
+  // Detail finer than the pixel or the step would only shimmer: it fades out.
+  const fade = (tileKilometers: number): Node<'float'> =>
+    saturate(
+      float(tileKilometers * NOISE_FADE_TILE_SHARE)
+        .div(footprintKilometers)
+        .sub(1),
+    ).toConst() as unknown as Node<'float'>
+  // Wisps at the base, billows above (Schneider 2015): the detail noise eats the base as it is, the top inverted.
+  const rise = saturate(height.div(top).mul(VOLUME_BILLOW_RISE)).toConst()
+  const carved = (noise: Node<'float'>): Node<'float'> => mix(noise, float(1).sub(noise), rise).sub(DETAIL_NOISE_MEAN) as unknown as Node<'float'>
+  const read = (point: Node<'vec3'>, tileKilometers: number): Node<'float'> =>
+    texture3D(textures.detail, point.div(tileKilometers)).level(float(0)).r as unknown as Node<'float'>
+  // How far the noise eats, about its mean: the bumps (negative) and the creases between them.
+  const relief = float(0).toVar()
+  const erosion = float(0).toVar()
+
+  If(depth.lessThan(VOLUME_DETAIL_REACH), () => {
+    const coarseFade = fade(VOLUME_DETAIL_TILE_KILOMETERS)
+    const fineFade = fade(VOLUME_FINE_TILE_KILOMETERS)
+
+    If(coarseFade.greaterThan(0), () => {
+      const coarse = read(noisePoint, VOLUME_DETAIL_TILE_KILOMETERS).toConst()
+
+      relief.assign(carved(coarse).mul(coarseFade).mul(VOLUME_DETAIL_EROSION))
+      If(fineFade.greaterThan(0), () => {
+        const bent = noisePoint.add(vec3(coarse, depth.mul(0.5), coarse.negate()).mul(VOLUME_FINE_WARP_KILOMETERS))
+
+        relief.addAssign(carved(read(bent, VOLUME_FINE_TILE_KILOMETERS)).mul(fineFade).mul(VOLUME_FINE_EROSION))
+      })
+      erosion.assign(relief.add(coarseFade.mul(VOLUME_DETAIL_EROSION * (DETAIL_NOISE_MEAN - VOLUME_DETAIL_FLOOR))))
+      // A flat sheet is smooth: it is carved less, and so its creases are shallower.
+      const share = mix(float(STRATUS_EROSION_SHARE), float(1), lumpiness).toConst()
+
+      erosion.mulAssign(share)
+      relief.mulAssign(share)
+    })
+  })
+  // The creases fade towards the depth where the noise stops being read.
+  const creases = float(1).sub(relief.mul(VOLUME_CREASE_SHADE).mul(saturate(float(1).sub(depth.div(VOLUME_DETAIL_REACH)))))
+
+  return { erosion: erosion as unknown as Node<'float'>, creases: max(creases, 0).toConst() as unknown as Node<'float'> }
 }

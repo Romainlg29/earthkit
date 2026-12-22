@@ -13,6 +13,7 @@ import {
   lightOnTop,
   shellCrossing,
 } from './cloudNodes.js'
+import { volumeReflectionOpacity } from './cloudReflectionCover.js'
 import type { CloudShading } from './cloudShading.js'
 import { Fn, If, abs, dot, exp, float, max, mix, pow, saturate, select, smoothstep, sqrt, vec3, vec4 } from 'three/tsl'
 import { type SkyLayerInputs, type SunShadowInputs } from '@earthkit/globe/plugin'
@@ -150,11 +151,21 @@ export class CloudLighting {
           If(density.greaterThan(0), () => {
             const opticalDepth = density.mul(this.shading.maximumOpticalDepth).toConst()
             const viewOpticalDepth = opticalDepth.div(incidence).toConst()
-            const alpha = cloudOpacity(viewOpticalDepth).mul(this.shading.shadowVisibility).toConst()
+            // How much of the clouds' opacity and of the light through them shows: all of the flat layer's, or the volume's.
+            const opacity = cloudOpacity(viewOpticalDepth).toVar()
+            const visibility = this.shading.shadowVisibility.toVar()
+
+            // The light through a cloud counts by its share of the sky, which the flat layer takes as all of it.
+            If(this.shading.volumeRangeKilometers.greaterThan(distanceKilometers), () => {
+              const volumeOpacity = volumeReflectionOpacity(this.shading, { point, direction, incidence, footprintKilometers }).toConst()
+              const near = float(1).sub(this.shading.farWeight(distanceKilometers)).toConst()
+
+              opacity.assign(mix(opacity, volumeOpacity, near))
+              visibility.mulAssign(mix(1, volumeOpacity, near))
+            })
+            const alpha = opacity.mul(this.shading.shadowVisibility).toConst()
             const fromAbove = select(outside, saturate(density.mul(DOME_TOP_LIGHT_GAIN)), float(0))
-            const light = vec3(
-              this.light(atmosphere, { point, up, direction, opticalDepth, viewOpticalDepth, alpha, fromAbove, visibility: this.shading.shadowVisibility }),
-            ).toVar()
+            const light = vec3(this.light(atmosphere, { point, up, direction, opticalDepth, viewOpticalDepth, alpha, fromAbove, visibility })).toVar()
 
             if (atmosphere !== null && cameraNodes !== null) {
               const from = {

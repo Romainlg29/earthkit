@@ -1,5 +1,5 @@
 import type { Node } from 'three/webgpu'
-import { Break, If, Loop, abs, ceil, clamp, cross, dot, exp, float, int, max, min, mix, normalize, saturate, select, sqrt, texture3D, vec3 } from 'three/tsl'
+import { Break, If, Loop, abs, ceil, clamp, cross, dot, exp, float, int, max, min, mix, normalize, saturate, select, sqrt, vec3 } from 'three/tsl'
 import {
   type CloudEnvelope,
   type CloudHit,
@@ -10,13 +10,10 @@ import {
   MARCH_SEARCH_OCTAVES,
   MARCH_SMALLEST_DENSITY,
   SMALLEST_OCTAVE_PIXELS,
-  STRATUS_EROSION_SHARE,
-  VOLUME_BILLOW_RISE,
   VOLUME_CLEAR_STEPS_BEFORE_STRIDE,
   VOLUME_CLEAR_STRIDE,
-  VOLUME_DETAIL_EROSION,
-  NOISE_FADE_TILE_SHARE,
   VOLUME_DETAIL_TILE_KILOMETERS,
+  VOLUME_EDGE_DENSITY,
   VOLUME_FEWEST_STEPS,
   VOLUME_NEAR_STEP_SHARE,
   VOLUME_OPAQUE_TRANSMITTANCE,
@@ -31,11 +28,13 @@ import {
 } from './cloudNodes.js'
 import type { CloudShading } from './cloudShading.js'
 import { type CloudRaySpan } from './cloudShading.js'
+import { cloudDetail } from './cloudVolumeShape.js'
 import { cloudNoiseTextures } from './noise.js'
 import {
   type CloudThicknessFind,
   type CloudThicknessRay,
   type CloudVolumeRay,
+  type LitVolumeColumn,
   type VolumeColumn,
   type VolumeMarch,
   type VolumeSample,
@@ -392,34 +391,23 @@ export class CloudMarch {
   protected erodeLumps(march: VolumeMarch, column: VolumeColumn, lumps: Node<'float'>): void {
     const { textures } = march
     const { noisePoint, height, envelope, footprintKilometers, columnExtinction, distance } = column
-
-    const noise = texture3D(textures.detail, noisePoint.div(VOLUME_DETAIL_TILE_KILOMETERS).add(vec3(0, this.shading.evolution, 0))).level(float(0)).r
-    // Wisps at the base, billows above (Schneider 2015): the detail noise eats the base as it is, the top inverted.
-    const detail = mix(noise, float(1).sub(noise), saturate(height.div(envelope.top).mul(VOLUME_BILLOW_RISE)))
-    // Detail finer than the pixel or the step would only shimmer: it fades out.
-    const erosion = detail
-      .mul(mix(float(VOLUME_DETAIL_EROSION * STRATUS_EROSION_SHARE), float(VOLUME_DETAIL_EROSION), envelope.lumpiness))
-      .mul(
-        saturate(
-          float(VOLUME_DETAIL_TILE_KILOMETERS * NOISE_FADE_TILE_SHARE)
-            .div(footprintKilometers)
-            .sub(1),
-        ),
-      )
-      .toConst()
-    const density = saturate(lumps.sub(erosion).div(float(1).sub(erosion)))
+    const evolved = noisePoint.add(vec3(0, this.shading.evolution.mul(VOLUME_DETAIL_TILE_KILOMETERS), 0)).toConst()
+    const { erosion, creases } = cloudDetail({ textures, noisePoint: evolved, height, footprintKilometers }, envelope, lumps)
+    const eroded = saturate(lumps.sub(erosion)).toConst()
+    // Thin where it starts, so that the torn edges fade out as wisps.
+    const density = eroded.mul(mix(float(VOLUME_EDGE_DENSITY), float(1), eroded)).toConst()
     const extinction = density
       .mul(columnExtinction)
       .mul(float(1).sub(this.shading.farWeight(distance)))
       .toConst()
 
     If(extinction.greaterThan(0), () => {
-      this.scatterStep(march, column, density, extinction)
+      this.scatterStep(march, { ...column, creases }, density, extinction)
     })
   }
 
   /** The light a step scatters towards the camera and the share of the light behind it that it lets through. */
-  protected scatterStep(march: VolumeMarch, column: VolumeColumn, density: Node<'float'>, extinction: Node<'float'>): void {
+  protected scatterStep(march: VolumeMarch, column: LitVolumeColumn, density: Node<'float'>, extinction: Node<'float'>): void {
     const { transmittance, radiance, weightedDistance, weights } = march
     const { step, distance } = column
     const stepTransmittance = exp(extinction.mul(step).negate()).toConst()

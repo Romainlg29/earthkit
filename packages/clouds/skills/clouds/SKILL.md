@@ -218,8 +218,9 @@ the ground under the camera), which the atmosphere's light reads for every gloss
 0.6: `@earthkit/water`'s sea), so the clouds mirror in the sea with no code, and installing them recompiles no material.
 That map costs 256 × 256 cloud lookups when it is drawn, a few times a second as the wind moves the clouds; a reflection reads them where its ray
 meets the layer's height, so the clouds mirror where they stand. `clouds.reflectionRadiance(inputs)` is the same lookup. It is the flat layer's shading at
-one point (a few noise reads, cheap per pixel) with the drawn clouds' coverage, wind and light, hazed by the air between
-the point and the clouds. Call it from a material drawn with the scene's camera. Rays into the ground see none.
+one point, with the drawn clouds' coverage, wind and light, hazed by the air between the point and the clouds; at the
+`'ultra'` quality eight steps through the layer leave the gaps between the volume's clouds clear (about thirty noise reads: read the earth's map
+rather than calling it per pixel). Call it from a material drawn with the scene's camera. Rays into the ground see none.
 
 The shadow costs one texture read per lit pixel, plus the map's pass each frame (1024 × 512 cloud lookups). Turning
 `<CloudShadows />` mounted and unmounted again (`shadows` on the plugin) is a uniform: it compiles nothing (clouds installed with it off register their shadow when it is first turned on). Without an atmosphere there are no shadows (nothing is sunlit).

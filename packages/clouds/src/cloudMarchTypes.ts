@@ -140,3 +140,8 @@ export interface VolumeColumn extends VolumeSample {
   columnExtinction: Node<'float'>
   noisePoint: Node<'vec3'>
 }
+
+/** A step to light: `creases` is the share of the light that reaches it between the bumps the detail noise cuts. @internal */
+export interface LitVolumeColumn extends VolumeColumn {
+  creases: Node<'float'>
+}
