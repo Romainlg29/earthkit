@@ -1,4 +1,4 @@
-import type { Node, UniformNode } from 'three/webgpu'
+import type { Node, RTTNode, TextureNode, UniformNode } from 'three/webgpu'
 import { type Atmosphere } from '@earthkit/globe'
 import { CLOUD_QUALITY_LEVELS, CLOUD_VOLUME_FADE_SHARE, type CloudState } from './cloudSettings.js'
 import { HalfFloatType, type Material, type PerspectiveCamera, Vector2 } from 'three'
@@ -17,10 +17,10 @@ import type { CloudMarch } from './cloudMarch.js'
 import type { CloudPassHost } from './cloudPassHost.js'
 import type { CloudShading } from './cloudShading.js'
 import { CloudTemporalNode, cloudFrameOffset } from './temporal.js'
+import { DEPTH_SAMPLE_OFFSET_PIXELS, depthSlackKilometers, shellPixel } from './shellPixel.js'
 import { rainShafts } from './rainShafts.js'
-import { Fn, If, abs, dot, float, isBackgroundDepth, max, min, rtt, saturate, screenSize, screenUV, select, sqrt, uniform, vec3, vec4 } from 'three/tsl'
+import { Fn, If, float, isBackgroundDepth, max, min, rtt, saturate, screenSize, screenUV, select, uniform, vec3, vec4 } from 'three/tsl'
 import { type RenderPassInputs } from '@earthkit/globe/plugin'
-import type { RTTNode, TextureNode } from 'three/webgpu'
 import { compileInBackground } from '@earthkit/globe/rendering'
 import { createScreenCameraNodes, interleavedGradientNoise, screenViewDirection, viewToWorldDirection, viewZFromDepth } from '@earthkit/globe/nodes'
 
@@ -333,15 +333,11 @@ export class CloudPass {
   }
 
   /**
-   * How much nearer than the ground on the ray the depth read for it may be, kilometres. The depth is that of the
-   * nearest full-resolution pixel, up to half its diagonal away: from orbit, on ground seen at a slant, more than the
-   * height of the clouds, which it then cut away in blocks, others each frame. None at full resolution.
+   * How far the scene's depth may be read from the ray, in pixels of the target drawn. At a lower resolution, the depth
+   * is the nearest full-resolution pixel's: at the highest scale, as `'auto'` may lower it without building again.
    */
-  protected sceneSlackKilometers(pass: CloudPassFrame, footprintKilometers: Node<'float'>, slant: Node<'float'>): Node<'float'> {
-    if (!pass.temporal) return float(0)
-
-    // The highest scale: `'auto'` may lower it without building the pass again, which only leaves more slack.
-    return footprintKilometers.mul(slant).mul(CLOUD_QUALITY_LEVELS[this.host.quality()].resolutionScale * Math.SQRT1_2) as unknown as Node<'float'>
+  protected depthOffsetPixels({ temporal }: CloudPassFrame): number {
+    return temporal ? CLOUD_QUALITY_LEVELS[this.host.quality()].resolutionScale * (Math.SQRT1_2 + DEPTH_SAMPLE_OFFSET_PIXELS) : DEPTH_SAMPLE_OFFSET_PIXELS
   }
 
   /** Where the ray meets the mid-height shell: the sheet's cloud into `hit`, or how many pixels to step through the thickness. */
@@ -357,13 +353,9 @@ export class CloudPass {
       const distanceKilometers = select(outside, sheet.near, sheet.far).toConst()
 
       If(distanceKilometers.greaterThan(0), () => {
-        const point = cameraKilometers.add(direction.mul(distanceKilometers)).toConst()
-        const up = point.mul(this.shading.inverseSquaredRadii).normalize().toConst()
-        const incidence = max(abs(dot(direction, up)), 0.02).toConst()
-        // A pixel's size on the shell, kilometres: wider at grazing angles.
-        const footprintKilometers = distanceKilometers.mul(pixelPerKilometer).div(incidence).toConst()
-        const slant = sqrt(float(1).sub(incidence.mul(incidence))).toConst()
-        const sceneLimitKilometers = sceneKilometers.add(select(outside, this.sceneSlackKilometers(pass, footprintKilometers, slant), float(0))).toConst()
+        const seen = shellPixel({ cameraKilometers, direction, distanceKilometers, pixelPerKilometer }, this.shading.inverseSquaredRadii)
+        const { point, up, incidence, slant, footprintKilometers } = seen
+        const sceneLimitKilometers = sceneKilometers.add(depthSlackKilometers(seen, outside, this.depthOffsetPixels(pass))).toConst()
         // At the ultra quality, the far layer takes over from the volume pixel by pixel across the fade band, so a cloud it
         // finds there never hides the clouds behind it from the pixels where the volume still counts.
         const inFront = volumetric
@@ -536,7 +528,7 @@ export class CloudPass {
 
   /** The clouds over the stage's colour; at a lower resolution, none in front of terrain before the layer. */
   protected composite(pass: CloudPassFrame, layer: Node<'vec4'>, layerShown: UniformNode<'float', number>, shafts: Node<'vec4'> | null): Node {
-    const { color, depth, projectionMatrixInverse, worldMatrix, near, far, view, temporal } = pass
+    const { color, depth, projectionMatrixInverse, worldMatrix, near, far, view, temporal, focal } = pass
 
     return Fn(() => {
       // Until the low-resolution pass has compiled its target holds the renderer's clear colour, not clouds.
@@ -551,8 +543,12 @@ export class CloudPass {
           const viewZ = viewZFromDepth(depth, near, far)
           const sceneKilometers = viewZ.div(viewDirection.z).div(1000)
           const slab = this.shading.slabSegment(view, direction)
+          const pixelPerKilometer = float(2).div(focal.mul(screenSize.y))
+          const ray = { cameraKilometers: view.cameraKilometers, direction, distanceKilometers: slab.enter, pixelPerKilometer }
+          const seen = shellPixel(ray, this.shading.inverseSquaredRadii)
+          const slackKilometers = depthSlackKilometers(seen, view.scaledOffsetTop.greaterThan(0), DEPTH_SAMPLE_OFFSET_PIXELS)
 
-          If(slab.hits.not().or(sceneKilometers.lessThan(slab.enter)), () => {
+          If(slab.hits.not().or(sceneKilometers.add(slackKilometers).lessThan(slab.enter)), () => {
             cloud.assign(vec4(0))
           })
         })

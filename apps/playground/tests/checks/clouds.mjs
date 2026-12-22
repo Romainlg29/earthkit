@@ -125,6 +125,13 @@ const cloudsInOrbit = async (query, changedShare) => {
     settled.push(await changedShare(orbit.page, `orbit-settled-${frame}`))
   }
 
+  // Overcast, towards the limb, where the ground is seen at a slant and once cut the clouds away in blocks.
+  await setCoverage(orbit.page, 1)
+  const overcast = {
+    north: await changedShare(orbit.page, 'orbit-overcast', { left: 330, right: 470, top: 80, bottom: 140 }),
+    south: await changedShare(orbit.page, 'orbit-overcast', { left: 330, right: 470, top: 460, bottom: 520 }),
+  }
+
   // A coverage map overcast west of the view's central meridian (-30°) and clear east of it: clouds on the left half.
   await orbit.page.evaluate(() => {
     const canvas = document.createElement('canvas')
@@ -175,7 +182,7 @@ const cloudsInOrbit = async (query, changedShare) => {
 
   await orbit.page.close()
 
-  return { orbit, shares, settled, map, flat, flatView }
+  return { orbit, shares, settled, overcast, map, flat, flatView }
 }
 
 /**
@@ -185,7 +192,7 @@ const cloudsInOrbit = async (query, changedShare) => {
  */
 export const cloudLayer = async (name, query) => {
   const changedShare = changedShareIn(name)
-  const { orbit, shares, settled, map, flat, flatView } = await cloudsInOrbit(query, changedShare)
+  const { orbit, shares, settled, overcast, map, flat, flatView } = await cloudsInOrbit(query, changedShare)
 
   // Under the clouds, looking at the horizon: their bases change the sky over a clear one.
   const { under, sky } = await cloudsUnder(query, changedShare)
@@ -246,7 +253,7 @@ export const cloudLayer = async (name, query) => {
     await ground.page.close()
   }
 
-  results.push({ check: `clouds, ${name}`, shares: Object.fromEntries(shares), settled, map, flat, flatView, sky, thick, shadow, errors })
+  results.push({ check: `clouds, ${name}`, shares: Object.fromEntries(shares), settled, overcast, map, flat, flatView, sky, thick, shadow, errors })
 }
 
 // The passes that draw: a screen effect standing by stays registered, drawing nothing.

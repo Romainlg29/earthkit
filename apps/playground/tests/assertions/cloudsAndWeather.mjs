@@ -11,6 +11,10 @@ const cloudCoverage = result => [
     'the clouds stay the same from orbit as their rays move within the pixel (four pictures within 1 point of the screen; 3 when the ground cut them)',
     result.settled?.length === 4 && Math.max(...result.settled) - Math.min(...result.settled) < 0.01,
   ],
+  [
+    'overcast clouds leave no hole from orbit towards the limb (over 95 % of pixels changed, north and south)',
+    result.overcast?.north > 0.95 && result.overcast?.south > 0.95,
+  ],
   ['half cover changes 8 to 30 % of the screen from orbit (the globe fills about 40 %)', result.shares?.[0.5] > 0.08 && result.shares?.[0.5] < 0.3],
 ]
 
