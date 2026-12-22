@@ -176,7 +176,21 @@ export const buildingElevations = (grid: Float64Array, cells: number, bounds: Fl
   return elevations
 }
 
-/** The data tiles one source's building layers need for the pyramid, each at the deepest zoom of the pyramid tiles sharing it. */
+/**
+ * The zoom vector tiles have single buildings with their heights from (OpenMapTiles, OpenFreeMap, MapTiler). One zoom
+ * above it they merge each block into one shape without a height, which would stand as a low slab.
+ */
+const DETAILED_BUILDINGS_ZOOM = 14
+
+/** The zoom a pyramid tile's buildings are read at: its own within what the source has, one deeper where that is where single buildings start. */
+const buildingDataZoom = (zoom: number, sourceMaximumZoom: number): number => {
+  return Math.min(zoom === DETAILED_BUILDINGS_ZOOM - 1 ? DETAILED_BUILDINGS_ZOOM : zoom, sourceMaximumZoom)
+}
+
+/**
+ * The data tiles one source's building layers need for the pyramid, each at the deepest zoom of the pyramid tiles
+ * sharing it. A tile one zoom short of single buildings takes its four children, still styled at its own zoom.
+ */
 export const collectDataTiles = (
   pyramid: readonly PyramidTile[],
   source: MapStyleSourceSummary,
@@ -190,14 +204,18 @@ export const collectDataTiles = (
     // No layer draws at this zoom (MapLibre: minzoom inclusive, maxzoom exclusive).
     if (!sourceLayers.some(layer => tile.z >= layer.minimumZoom && tile.z < layer.maximumZoom)) continue
 
-    const z = Math.min(tile.z, source.maximumZoom)
-    const shift = tile.z - z
-    const x = tile.x >> shift
-    const y = tile.y >> shift
-    const dataKey = `${z}/${x}/${y}`
-    const known = dataTiles.get(dataKey)
+    const z = buildingDataZoom(tile.z, source.maximumZoom)
+    const scale = 2 ** (z - tile.z)
+    const perSide = Math.max(1, scale)
 
-    if (known === undefined || known.zoom < tile.z) dataTiles.set(dataKey, { sourceId: source.id, x, y, z, zoom: tile.z, extrusions: true })
+    for (let child = 0; child < perSide * perSide; child++) {
+      const x = Math.floor(tile.x * scale) + (child % perSide)
+      const y = Math.floor(tile.y * scale) + Math.floor(child / perSide)
+      const dataKey = `${z}/${x}/${y}`
+      const known = dataTiles.get(dataKey)
+
+      if (known === undefined || known.zoom < tile.z) dataTiles.set(dataKey, { sourceId: source.id, x, y, z, zoom: tile.z, extrusions: true })
+    }
   }
 
   return dataTiles

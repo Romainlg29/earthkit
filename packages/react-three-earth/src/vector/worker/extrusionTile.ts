@@ -1,12 +1,14 @@
 import { classifyRings } from '@maplibre/maplibre-gl-style-spec'
 
+import { WGS84_SEMI_MAJOR_AXIS_METERS } from '../../core/geodesy.js'
+import { mercatorRowToLatitude } from '../../view/webMercatorShared.js'
 import { ExtrusionBuilder, extrusionMeshByteLength } from './extrusions.js'
 import type { AcceptedFeatureSource, StyleState } from './styleState.js'
 import type { Point } from './ShapeBuilder.js'
 import type { CompiledStyleLayer, StyleEvaluation } from './styleLayers.js'
 import { scaleGeometry } from './tileGeometry.js'
 import type { VectorTileFeatureLike, VectorTileLike } from './tileProviders.js'
-import { TILE_EXTENT, type TileBucket, type TileRequest } from './types.js'
+import { TILE_EXTENT, TILE_SIZE_PIXELS, type TileBucket, type TileRequest } from './types.js'
 
 /** One layer of a tile's buildings being built. */
 interface ExtrusionLayer {
@@ -14,8 +16,26 @@ interface ExtrusionLayer {
   layer: CompiledStyleLayer
   zoom: number
   factor: number
+  /** Buildings lower than this keep only their roof: from a tile drawn this far away their walls are a few pixels. */
+  roofOnlyBelowMeters: number
   featureSource: AcceptedFeatureSource
   rebuildKeys: Set<string>
+}
+
+/** Height of the walls left out in tiles read deeper than they are drawn at, in CSS pixels at the zoom they are drawn at. */
+const ROOF_ONLY_PIXELS = 3
+const EARTH_CIRCUMFERENCE_METERS = 2 * Math.PI * WGS84_SEMI_MAJOR_AXIS_METERS
+
+/**
+ * The height below which a tile's buildings keep only their roof, in metres: 0 (none) unless the tile is read deeper
+ * than it is drawn at (`collectDataTiles`), where a skyline has tens of thousands of small walls.
+ */
+const roofOnlyHeightMeters = ({ y, z, zoom }: TileRequest): number => {
+  if (zoom >= z) return 0
+
+  const metersPerPixel = (EARTH_CIRCUMFERENCE_METERS * Math.cos(mercatorRowToLatitude((y + 0.5) / 2 ** z))) / (TILE_SIZE_PIXELS * 2 ** zoom)
+
+  return ROOF_ONLY_PIXELS * metersPerPixel
 }
 
 /** A height property at an evaluation, never below the ground. */
@@ -53,6 +73,8 @@ const addBuilding = (style: StyleState, building: ExtrusionLayer, vectorFeature:
 
   const polygons = classifyRings(scaleGeometry(vectorFeature.loadGeometry(), building.factor) as never, 500) as unknown as Point[][][]
 
+  const tallestMeters = Math.max(heightMeters - baseMeters, nextZoomHeightMeters - nextZoomBaseMeters)
+
   builder.addBuilding(polygons, {
     baseMeters,
     heightMeters,
@@ -60,6 +82,7 @@ const addBuilding = (style: StyleState, building: ExtrusionLayer, vectorFeature:
     nextZoomHeightMeters,
     color,
     verticalGradient: layer.evaluate<boolean>('paint', 'fill-extrusion-vertical-gradient', { zoom }),
+    walls: tallestMeters >= building.roofOnlyBelowMeters,
   })
 }
 
@@ -96,6 +119,7 @@ export const processExtrusionTile = (style: StyleState, tile: VectorTileLike, re
       layer,
       zoom,
       factor: TILE_EXTENT / sourceLayer.extent,
+      roofOnlyBelowMeters: roofOnlyHeightMeters(request),
       featureSource: style.featureSource(sourceId, layer, layerName),
       rebuildKeys,
     }

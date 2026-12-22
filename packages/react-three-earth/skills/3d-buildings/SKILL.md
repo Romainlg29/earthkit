@@ -143,8 +143,10 @@ they finish, so `earth.inspect().idle` means the buildings stand on the terrain 
 ### HIGH: Expecting buildings far from the camera
 
 Like MapLibre, buildings exist only in tiles at or above the layer's `minzoom`: tiles towards the horizon are
-shallower, so far buildings are left out on a pitched view. Lower the layer's `minzoom` to keep them, at a cost
-in triangles.
+shallower, so far buildings are left out on a pitched view. Lower the layer's `minzoom` to 13 to keep a skyline
+standing a few kilometres out. OpenMapTiles data (OpenFreeMap, MapTiler) merges each block into one shape without a
+height at zoom 13, so buildings drawn there are read from the source's zoom 14 tiles, and those under about 3 CSS
+pixels tall keep only their roof. At zoom 12 and below a layer gets what the tiles hold.
 
 ### MEDIUM: Clicking a building's roof
 

@@ -293,7 +293,7 @@ export interface TileRequest {
   x: number
   y: number
   z: number
-  /** Zoom the style is evaluated at: at least `z`, more when the tile is overzoomed. */
+  /** Zoom the style is evaluated at: `z`, more when the tile is overzoomed, one less for far buildings (`collectDataTiles`). */
   zoom: number
   /**
    * Lays out only the labels that face the viewer (`SymbolMesh`), for the camera's symbol tiles, instead of the

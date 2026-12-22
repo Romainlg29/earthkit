@@ -75,8 +75,8 @@ export interface CloudOptions extends CloudSettings {
   /**
    * How much the clouds cost, read once: `'ultra'` (volumetric clouds within `CLOUD_VOLUME_RANGE_METERS` of the camera, to fly
    * through: for desktops with a strong GPU), `'high'` or `'low'` (fewer octaves of noise: coarser small clouds, for
-   * phones; see `CLOUD_QUALITY_LEVELS`), or `'auto'`: low on a touch screen (a coarse pointer), ultra otherwise, dropping
-   * to high for good if frames near the clouds run slower than `CLOUD_SLOWEST_FRAME_SECONDS`. Default: `'auto'`.
+   * phones; see `CLOUD_QUALITY_LEVELS`), or `'auto'`: low on a touch screen (a coarse pointer), ultra otherwise, at
+   * a lower resolution, then high, while frames near the clouds run slower than `CLOUD_SLOWEST_FRAME_SECONDS`. Default: `'auto'`.
    */
   quality?: CloudQuality | 'auto'
   /**
@@ -258,7 +258,7 @@ export const detectCloudQuality = (): CloudQuality => {
 
 /**
  * With `quality: 'auto'` at `'ultra'`, the median frame time, seconds, over `CLOUD_FRAME_SAMPLES` frames drawn near the
- * clouds (the volume within reach), above which they drop to `'high'` for good: 50 frames per second.
+ * clouds (the volume within reach), above which they step down (`CLOUD_ULTRA_RESOLUTION_SCALES`, then `'high'`): 50 frames per second.
  */
 export const CLOUD_SLOWEST_FRAME_SECONDS = 1 / 50
 /**
