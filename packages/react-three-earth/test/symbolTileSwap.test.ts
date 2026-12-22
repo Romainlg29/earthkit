@@ -78,6 +78,7 @@ const createRunner = (labels: ChosenTiles) => {
       deltaSeconds: FRAME_MILLISECONDS / 1000,
       requestFrame: () => {},
     } satisfies SymbolFrame)
+
     timeMilliseconds += FRAME_MILLISECONDS
     await Promise.resolve()
 
