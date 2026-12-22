@@ -38,6 +38,7 @@ const fakeAtmosphere = () => {
     opacity: 1,
     update: () => {},
     dispose: () => {},
+    objectShadows: { requestFrame: null },
     store: createStore({}),
     canSetParameters: () => true,
   } as unknown as Atmosphere

@@ -42,6 +42,10 @@
       "types": "./dist/placement.d.ts",
       "default": "./dist/placement.js"
     },
+    "./grass": {
+      "types": "./dist/grass.d.ts",
+      "default": "./dist/grass.js"
+    },
     "./package.json": "./package.json"
   },
   "publishConfig": {

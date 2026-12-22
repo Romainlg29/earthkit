@@ -2,7 +2,7 @@ import { Matrix4, Vector3, type Camera } from 'three'
 
 import { isOccludedByEllipsoid } from '../../core/horizon.js'
 import type { ViewMorph } from '../../view/ViewMorph.js'
-import { SYMBOL_LINE } from '../worker/symbols.js'
+import { SYMBOL_ABSOLUTE_HEIGHT, SYMBOL_LINE } from '../worker/symbols.js'
 import { labelPosition } from './labelPosition.js'
 import { LineGlyphLayout } from './LineGlyphLayout.js'
 import { ScreenProjection } from './ScreenProjection.js'
@@ -20,7 +20,7 @@ const ELEVATION_RETRY_MILLISECONDS = 500
 const MINIMUM_LABEL_HEIGHT_METERS = -500
 /** Labels whose anchor is this far outside the screen still project (their text may reach in). */
 const SCREEN_MARGIN_PIXELS = 256
-/** Slots of `LabelProjector.labelState`: the label's height (NaN until read), the ground it is culled at, its scale and its icon's, and the tile's size between two zooms. */
+/** Slots of `LabelProjector.labelState`: the ground's height (NaN until read), the height it is culled at (raised), its scale and its icon's, and the tile's size between two zooms. */
 const HEIGHT_METERS = 0
 const GROUND_METERS = 1
 const SCALE = 2
@@ -130,7 +130,7 @@ export class LabelProjector {
     if (frame.sampleTerrainElevation === null && !known) tile.heights[index] = height = 0
 
     this.labelState[HEIGHT_METERS] = height
-    this.labelState[GROUND_METERS] = known ? height : 0
+    this.labelState[GROUND_METERS] = (known ? height : 0) + this.raise(tile, index, known ? height : 0)
     if (!this.projectAnchor(tile, index)) return false
 
     if (frame.sampleTerrainElevation !== null && !this.liftOntoTerrain(tile, index, known)) return false
@@ -145,6 +145,23 @@ export class LabelProjector {
     if (!alongLine) this.fitPointBoxes(tile, index, candidate)
 
     return true
+  }
+
+  /**
+   * How far above the ground a label stands (`symbol-height-offset` at the camera's zoom), in metres: 0 for most. Kept
+   * in the tile for the occlusion.
+   *
+   * @hot
+   */
+  protected raise(tile: SymbolTile, index: number, groundHeightMeters: number): number {
+    const symbols = tile.symbols!
+    const offset = symbols.heightOffsets[index * 2]!
+    const offsetMeters = offset + (symbols.heightOffsets[index * 2 + 1]! - offset) * this.labelState[SIZE_FRACTION]!
+    const raise = (symbols.flags[index]! & SYMBOL_ABSOLUTE_HEIGHT) === 0 ? offsetMeters : offsetMeters - groundHeightMeters
+
+    tile.raises[index] = raise
+
+    return raise
   }
 
   /**
@@ -200,7 +217,9 @@ export class LabelProjector {
       if (!known) return false
     }
 
-    return this.projection.project(labelPosition(tile, index, this.flatView, this.labelState[HEIGHT_METERS]!))
+    const groundHeight = this.labelState[HEIGHT_METERS]!
+
+    return this.projection.project(labelPosition(tile, index, this.flatView, groundHeight + this.raise(tile, index, groundHeight)))
   }
 
   /**

@@ -22,7 +22,10 @@ JSON.
 
 - **Terrain and imagery**: quantized-mesh or raster elevation tiles, streamed within a memory budget, with stacked raster
   layers composed on the GPU. Flatten or raise the ground with terrain edits.
-- **Atmosphere**: physically based sky, sun, Moon, stars and haze for any date, computed on the device.
+- **Atmosphere**: physically based sky, sun, Moon, stars and haze for any date, with shadows from buildings and models. Computed
+  on the device.
+- **3D Tiles**: photogrammetry, buildings, point clouds and Gaussian splats, lit and hazed with the terrain, from any tileset or
+  Cesium ion.
 - **Vector map styles**: MapLibre styles on the terrain, with labels, 3D buildings, heatmaps, hillshade, feature queries and
   layer events.
 - **Globe and flat map**: one map, a 2D Web Mercator view, the transition between them, and MapLibre's camera API.
@@ -134,7 +137,7 @@ renderer.setAnimationLoop(() => {
 ## More
 
 - **A faster first visit**: [`@earthkit/baked-atmosphere`](https://www.npmjs.com/package/@earthkit/baked-atmosphere) downloads the sky's textures instead of generating them.
-- **Plugins**: drawing, measuring, place search, a sea, clouds, weather, forests, physics and more, in the
+- **Plugins**: drawing, measuring, moving objects, data layers, a sea, clouds, weather, forests, physics and more, in the
   [list of packages](https://github.com/Romainlg29/earthkit#packages).
 - **Reference and guides**: every export, on the [docs site](https://romainlg29.github.io/earthkit/).
 

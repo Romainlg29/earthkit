@@ -44,6 +44,9 @@ importers:
       '@dimforge/rapier3d-compat':
         specifier: 0.21.0
         version: 0.21.0
+      '@earthkit/analysis':
+        specifier: workspace:*
+        version: link:../../packages/analysis
       '@earthkit/baked-atmosphere':
         specifier: workspace:*
         version: link:../../packages/baked-atmosphere
@@ -59,12 +62,18 @@ importers:
       '@earthkit/controls':
         specifier: workspace:*
         version: link:../../packages/controls
+      '@earthkit/data-layers':
+        specifier: workspace:*
+        version: link:../../packages/data-layers
       '@earthkit/draw':
         specifier: workspace:*
         version: link:../../packages/draw
       '@earthkit/geocoder':
         specifier: workspace:*
         version: link:../../packages/geocoder
+      '@earthkit/geotiff':
+        specifier: workspace:*
+        version: link:../../packages/geotiff
       '@earthkit/globe':
         specifier: workspace:*
         version: link:../../packages/react-three-earth
@@ -83,6 +92,9 @@ importers:
       '@earthkit/terrain-style':
         specifier: workspace:*
         version: link:../../packages/terrain-style
+      '@earthkit/tracks':
+        specifier: workspace:*
+        version: link:../../packages/tracks
       '@earthkit/water':
         specifier: workspace:*
         version: link:../../packages/water
@@ -162,6 +174,9 @@ importers:
       '@dimforge/rapier3d-compat':
         specifier: 0.21.0
         version: 0.21.0
+      '@earthkit/analysis':
+        specifier: workspace:*
+        version: link:../../packages/analysis
       '@earthkit/baked-atmosphere':
         specifier: workspace:*
         version: link:../../packages/baked-atmosphere
@@ -177,12 +192,18 @@ importers:
       '@earthkit/controls':
         specifier: workspace:*
         version: link:../../packages/controls
+      '@earthkit/data-layers':
+        specifier: workspace:*
+        version: link:../../packages/data-layers
       '@earthkit/draw':
         specifier: workspace:*
         version: link:../../packages/draw
       '@earthkit/geocoder':
         specifier: workspace:*
         version: link:../../packages/geocoder
+      '@earthkit/geotiff':
+        specifier: workspace:*
+        version: link:../../packages/geotiff
       '@earthkit/globe':
         specifier: workspace:*
         version: link:../../packages/react-three-earth
@@ -201,6 +222,9 @@ importers:
       '@earthkit/terrain-style':
         specifier: workspace:*
         version: link:../../packages/terrain-style
+      '@earthkit/tracks':
+        specifier: workspace:*
+        version: link:../../packages/tracks
       '@earthkit/water':
         specifier: workspace:*
         version: link:../../packages/water
@@ -271,6 +295,48 @@ importers:
       vite:
         specifier: ^8.3.8
         version: 8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)
+
+  packages/analysis:
+    devDependencies:
+      '@earthkit/globe':
+        specifier: workspace:*
+        version: link:../react-three-earth
+      '@react-three/fiber':
+        specifier: 10.0.0-alpha.6
+        version: 10.0.0-alpha.6(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0)
+      '@tanstack/intent':
+        specifier: 0.5.6
+        version: 0.5.6
+      '@types/geojson':
+        specifier: ^7946.0.16
+        version: 7946.0.16
+      '@types/react':
+        specifier: ^19.3.0
+        version: 19.3.0
+      '@types/react-dom':
+        specifier: ^19.3.0
+        version: 19.3.0(@types/react@19.3.0)
+      '@types/three':
+        specifier: ^0.187.0
+        version: 0.187.0
+      happy-dom:
+        specifier: ^20.0.0
+        version: 20.14.6
+      react:
+        specifier: ~19.3.1
+        version: 19.3.1
+      three:
+        specifier: 0.187.0
+        version: 0.187.0
+      tsdown:
+        specifier: ^0.23.7
+        version: 0.23.7(oxc-resolver@11.25.0)(typescript@6.0.3)
+      typescript:
+        specifier: ~6.0.2
+        version: 6.0.3
+      vitest:
+        specifier: ^5.1.1
+        version: 5.1.1(@types/node@26.6.6)(happy-dom@20.14.6)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
 
   packages/baked-atmosphere:
     devDependencies:
@@ -464,6 +530,45 @@ importers:
         specifier: ^5.1.1
         version: 5.1.1(@types/node@26.6.6)(happy-dom@20.14.6)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
 
+  packages/data-layers:
+    devDependencies:
+      '@earthkit/globe':
+        specifier: workspace:*
+        version: link:../react-three-earth
+      '@react-three/fiber':
+        specifier: 10.0.0-alpha.6
+        version: 10.0.0-alpha.6(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0)
+      '@tanstack/intent':
+        specifier: 0.5.6
+        version: 0.5.6
+      '@types/react':
+        specifier: ^19.3.0
+        version: 19.3.0
+      '@types/react-dom':
+        specifier: ^19.3.0
+        version: 19.3.0(@types/react@19.3.0)
+      '@types/three':
+        specifier: ^0.187.0
+        version: 0.187.0
+      happy-dom:
+        specifier: ^20.0.0
+        version: 20.14.6
+      react:
+        specifier: ~19.3.1
+        version: 19.3.1
+      three:
+        specifier: 0.187.0
+        version: 0.187.0
+      tsdown:
+        specifier: ^0.23.7
+        version: 0.23.7(oxc-resolver@11.25.0)(typescript@6.0.3)
+      typescript:
+        specifier: ~6.0.2
+        version: 6.0.3
+      vitest:
+        specifier: ^5.1.1
+        version: 5.1.1(@types/node@26.6.6)(happy-dom@20.14.6)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+
   packages/draw:
     dependencies:
       '@types/geojson':
@@ -534,6 +639,52 @@ importers:
       '@types/three':
         specifier: ^0.187.0
         version: 0.187.0
+      react:
+        specifier: ~19.3.1
+        version: 19.3.1
+      three:
+        specifier: 0.187.0
+        version: 0.187.0
+      tsdown:
+        specifier: ^0.23.7
+        version: 0.23.7(oxc-resolver@11.25.0)(typescript@6.0.3)
+      typescript:
+        specifier: ~6.0.2
+        version: 6.0.3
+      vitest:
+        specifier: ^5.1.1
+        version: 5.1.1(@types/node@26.6.6)(happy-dom@20.14.6)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+
+  packages/geotiff:
+    dependencies:
+      geotiff:
+        specifier: ^3.0.0
+        version: 3.0.5
+    devDependencies:
+      '@earthkit/globe':
+        specifier: workspace:*
+        version: link:../react-three-earth
+      '@react-three/fiber':
+        specifier: 10.0.0-alpha.6
+        version: 10.0.0-alpha.6(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0)
+      '@tanstack/intent':
+        specifier: 0.5.6
+        version: 0.5.6
+      '@types/node':
+        specifier: ^26.6.6
+        version: 26.6.6
+      '@types/react':
+        specifier: ^19.3.0
+        version: 19.3.0
+      '@types/react-dom':
+        specifier: ^19.3.0
+        version: 19.3.0(@types/react@19.3.0)
+      '@types/three':
+        specifier: ^0.187.0
+        version: 0.187.0
+      happy-dom:
+        specifier: ^20.0.0
+        version: 20.14.6
       react:
         specifier: ~19.3.1
         version: 19.3.1
@@ -689,8 +840,8 @@ importers:
         specifier: ^2.0.5
         version: 2.0.5
       '@maplibre/maplibre-gl-style-spec':
-        specifier: ^26.9.0
-        version: 26.9.0
+        specifier: ^27.6.0
+        version: 27.6.0
       '@types/geojson':
         specifier: ^7946.0.16
         version: 7946.0.16
@@ -815,6 +966,45 @@ importers:
       '@types/three':
         specifier: ^0.187.0
         version: 0.187.0
+      react:
+        specifier: ~19.3.1
+        version: 19.3.1
+      three:
+        specifier: 0.187.0
+        version: 0.187.0
+      tsdown:
+        specifier: ^0.23.7
+        version: 0.23.7(oxc-resolver@11.25.0)(typescript@6.0.3)
+      typescript:
+        specifier: ~6.0.2
+        version: 6.0.3
+      vitest:
+        specifier: ^5.1.1
+        version: 5.1.1(@types/node@26.6.6)(happy-dom@20.14.6)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+
+  packages/tracks:
+    devDependencies:
+      '@earthkit/globe':
+        specifier: workspace:*
+        version: link:../react-three-earth
+      '@react-three/fiber':
+        specifier: 10.0.0-alpha.6
+        version: 10.0.0-alpha.6(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0)
+      '@tanstack/intent':
+        specifier: 0.5.6
+        version: 0.5.6
+      '@types/react':
+        specifier: ^19.3.0
+        version: 19.3.0
+      '@types/react-dom':
+        specifier: ^19.3.0
+        version: 19.3.0(@types/react@19.3.0)
+      '@types/three':
+        specifier: ^0.187.0
+        version: 0.187.0
+      happy-dom:
+        specifier: ^20.0.0
+        version: 20.14.6
       react:
         specifier: ~19.3.1
         version: 19.3.1
@@ -1585,8 +1775,8 @@ packages:
   '@mapbox/vector-tile@2.0.5':
     resolution: {integrity: sha512-pXj8m7KTsqZt+1jsE0xIpGvqTSbblfkuEJL/NJmNePMtEwxO8V3XMDo9WMSfDeqHvCtBI9Lmt4mGcGR10zecmw==}
 
-  '@maplibre/maplibre-gl-style-spec@26.9.0':
-    resolution: {integrity: sha512-cQZK2lG3d6I5FjriPZCgJx/LiVMpWqoVibF+cgp2mkQ/P4BIGOsrA3WsvLw1wB28Q9JU9v2fapsQUJUbjjwa6g==}
+  '@maplibre/maplibre-gl-style-spec@27.6.0':
+    resolution: {integrity: sha512-7hmM15WNG8Gyz16XGQQ2lGl6TO7RSXcqoy7FhpexzFNGgpa53/N9hgMh21QtPeiJZUd8ZwotHoKPEliD172vKw==}
     hasBin: true
 
   '@mdx-js/mdx@3.1.1':
@@ -2144,6 +2334,9 @@ packages:
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [x64]
     os: [win32]
+
+  '@petamoriken/float16@3.9.3':
+    resolution: {integrity: sha512-8awtpHXCx/bNpFt4mt2xdkgtgVvKqty8VbjHI/WWWQuEw+KLzFot3f4+LkQY9YmOtq7A5GdOnqoIC8Pdygjk2g==}
 
   '@pmndrs/scheduler@0.3.0':
     resolution: {integrity: sha512-zz1//QQphScVT8Hk/s9IIJBII8l0SIdN8DOKHChgE7BZfnJZiaZgXtpnhmRBVKsZeJBvMNvbGA/ALeqlIK3TbA==}
@@ -3777,6 +3970,7 @@ packages:
   dts-resolver@3.0.0:
     resolution: {integrity: sha512-1T1f+z+4tl9XD+m+0HBgWoL/nm0bOIffyWaUuUSBlFg/86IWvfx+wjNaO/ybU0AJzG9/Mi5hBUgGV6zCmWEN7Q==}
     engines: {node: ^22.18.0 || >=24.0.0}
+    deprecated: 'Deprecated: oxc-resolver now has a built-in .d.ts resolver. Use ResolverFactory#resolveDtsSync from oxc-resolver >= 11.25.0 instead. See https://github.com/sxzz/dts-resolver#migration'
     peerDependencies:
       oxc-resolver: '>=11.0.0'
     peerDependenciesMeta:
@@ -4125,6 +4319,10 @@ packages:
   geojson-vt@5.0.4:
     resolution: {integrity: sha512-K2tn8Fth4vSx807TgI1sQnQqArmI0QPOJDs2UqOOtDViXigPC5In1kiLb+HWcmLtQcni/6ss5x1QUl4eyv3zlg==}
 
+  geotiff@3.0.5:
+    resolution: {integrity: sha512-OWcL9S9+yDZ6iAlXMt32T1iwUApJM8UiD47xbm6ZP1h33d10fqkPs14EG/ttT5EnefpZSx3G15iDFC5FxUNUwA==}
+    engines: {node: '>=10.19'}
+
   get-nonce@1.0.1:
     resolution: {integrity: sha512-FJhYRoDaiatfEkUK8HKlicmu/3SGFD51q3itKDGoSTysQJBnfOcxU5GxnhE1E6soB76MbT0MBtnKJuXyAx+96Q==}
     engines: {node: '>=6'}
@@ -4387,6 +4585,9 @@ packages:
     resolution: {integrity: sha512-in9W70/o85y4Ogy060DARmwvzVkvqfurrVX0yOyOFyMV2qlqVXIAt9GumiG5pIH1WfK5ZjUZllLNQ253N5HxXQ==}
     engines: {node: ^20.19.0 || >=22.12.0}
     hasBin: true
+
+  lerc@3.0.0:
+    resolution: {integrity: sha512-Rm4J/WaHhRa93nCN2mwWDZFoRVF18G1f47C+kvQWyHGEZxFpTUi73p7lMVSAndyxGt6lJ2/CFbOcf9ra5p8aww==}
 
   levn@0.4.1:
     resolution: {integrity: sha512-+bT2uH4E5LGE7h/n3evcS/sQlJXCpIp6ym8OWJ5eV6+67Dsql/LaaT7qJBAt2rzfoa/5QBGBhxDix1dMt2kQKQ==}
@@ -4855,8 +5056,14 @@ packages:
   package-manager-detector@1.10.0:
     resolution: {integrity: sha512-FlC7wr4YYRfVyk1E3u3qwi7Vh6qVvPowYkHQSDEoSKCN0o0F7w0TzNfJSBb/1rwEQbU3c96Exx/2vMYiCIx+wQ==}
 
+  pako@2.2.0:
+    resolution: {integrity: sha512-zJq6RP/5q+TO2OpFV3FHzlPnFjmkb7Nc99a5SNjJE+uu/PkpChs+NIZSSzbBoD+6kjiISXjfYdwj1ZRQ81dz/w==}
+
   parse-entities@4.0.2:
     resolution: {integrity: sha512-GG2AQYWoLgL877gQIKeRPGO1xF9+eG1ujIb5soS5gPvLQ1y2o8FL90w2QWNdf9I361Mpp7726c+lj3U0qK1uGw==}
+
+  parse-headers@2.0.6:
+    resolution: {integrity: sha512-Tz11t3uKztEW5FEVZnj1ox8GKblWn+PvHY9TmJV5Mll2uHEwRdR/5Li1OlXoECjLYkApdhWy44ocONwXLiKO5A==}
 
   parse-imports-exports@0.2.4:
     resolution: {integrity: sha512-4s6vd6dx1AotCx/RCI2m7t7GCh5bDRUtGNvRfHSP2wbBQdMi67pPe7mtzmgwcaQ8VKK/6IB7Glfyu3qdZJPybQ==}
@@ -4955,6 +5162,10 @@ packages:
 
   queue-microtask@1.2.3:
     resolution: {integrity: sha512-NuaNSa6flKT5JaSYQzJok04JzTL1CA6aGhv5rfLW3PgqA+M2ChpZQnAC8h8i4ZFkBS8X5RqkDBHA7r4hej3K9A==}
+
+  quick-lru@6.1.2:
+    resolution: {integrity: sha512-AAFUA5O1d83pIHEhJwWCq/RQcRukCkn/NSm2QsTEMle5f2hP0ChI2+3Xb051PZCkLryI/Ir1MVKviT2FIloaTQ==}
+    engines: {node: '>=12'}
 
   quickselect@3.0.0:
     resolution: {integrity: sha512-XdjUArbK4Bm5fLLvlm5KpTFOiOThgfWWI4axAZDWg4E/0mKdZyI9tNEfds27qCi1ze/vwTR16kvmmGhRra3c2g==}
@@ -5608,6 +5819,9 @@ packages:
   web-namespaces@2.0.1:
     resolution: {integrity: sha512-bKr1DkiNa2krS7qxNtdrtHAmzuYGFQLiQ13TsorsdT6ULTkPLKuu5+GsFpDlg6JFjUTwX2DyhMPG2be8uPrqsQ==}
 
+  web-worker@1.5.0:
+    resolution: {integrity: sha512-RiMReJrTAiA+mBjGONMnjVDP2u3p9R1vkcGz6gDIrOMT3oGuYwX2WRMYI9ipkphSuE5XKEhydbhNEJh4NY9mlw==}
+
   whatwg-mimetype@3.0.0:
     resolution: {integrity: sha512-nt+N2dzIutVRxARx1nghPKGv1xHikU7HKdfafKkLNLindmPU/ch3U31NOCGGA/dmPcmb1VlofO0vnKAcsm0o/Q==}
     engines: {node: '>=12'}
@@ -5646,6 +5860,9 @@ packages:
       utf-8-validate:
         optional: true
 
+  xml-utils@1.10.2:
+    resolution: {integrity: sha512-RqM+2o1RYs6T8+3DzDSoTRAUfrvaejbVHcp3+thnAtDKo8LskR+HomLajEy5UjTz24rpka7AxVBRR3g2wTUkJA==}
+
   yaml@2.9.1:
     resolution: {integrity: sha512-3NxN8+78OdzbT7C/WjGsyfPAtJaN3FNDsWxv7Y7mcDsT/oOmgW8BpyQQFFBnvZE3j9Y2Sdz1ULFLezL7Eb2yFw==}
     engines: {node: '>= 14.6'}
@@ -5678,6 +5895,9 @@ packages:
 
   zod@4.6.7:
     resolution: {integrity: sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==}
+
+  zstddec@0.2.0:
+    resolution: {integrity: sha512-oyPnDa1X5c13+Y7mA/FDMNJrn4S8UNBe0KCqtDmor40Re7ALrPN6npFwyYVRRh+PqozZQdeg23QtbcamZnG5rA==}
 
   zustand@5.1.0:
     resolution: {integrity: sha512-ciJZlP48M1PTQbVQq81CGVFxHTLpZNrFjKqwjtCU34AWuXTZT/jrF3p9+fI84Cf1eSCMLapxqBy/SNTfwOBuqA==}
@@ -6327,7 +6547,7 @@ snapshots:
       '@types/geojson': 7946.0.16
       pbf: 4.0.2
 
-  '@maplibre/maplibre-gl-style-spec@26.9.0':
+  '@maplibre/maplibre-gl-style-spec@27.6.0':
     dependencies:
       '@mapbox/jsonlint-lines-primitives': 2.0.3
       '@mapbox/unitbezier': 1.0.0
@@ -6673,6 +6893,8 @@ snapshots:
 
   '@oxlint/binding-win32-x64-msvc@1.97.0':
     optional: true
+
+  '@petamoriken/float16@3.9.3': {}
 
   '@pmndrs/scheduler@0.3.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     optionalDependencies:
@@ -8562,6 +8784,17 @@ snapshots:
     dependencies:
       '@types/geojson': 7946.0.16
 
+  geotiff@3.0.5:
+    dependencies:
+      '@petamoriken/float16': 3.9.3
+      lerc: 3.0.0
+      pako: 2.2.0
+      parse-headers: 2.0.6
+      quick-lru: 6.1.2
+      web-worker: 1.5.0
+      xml-utils: 1.10.2
+      zstddec: 0.2.0
+
   get-nonce@1.0.1: {}
 
   get-tsconfig@4.14.6:
@@ -8879,6 +9112,8 @@ snapshots:
       yaml: 2.9.1
     transitivePeerDependencies:
       - '@clack/prompts'
+
+  lerc@3.0.0: {}
 
   levn@0.4.1:
     dependencies:
@@ -9642,6 +9877,8 @@ snapshots:
 
   package-manager-detector@1.10.0: {}
 
+  pako@2.2.0: {}
+
   parse-entities@4.0.2:
     dependencies:
       '@types/unist': 2.0.11
@@ -9651,6 +9888,8 @@ snapshots:
       is-alphanumerical: 2.0.1
       is-decimal: 2.0.1
       is-hexadecimal: 2.0.1
+
+  parse-headers@2.0.6: {}
 
   parse-imports-exports@0.2.4:
     dependencies:
@@ -9723,6 +9962,8 @@ snapshots:
   quansync@1.0.0: {}
 
   queue-microtask@1.2.3: {}
+
+  quick-lru@6.1.2: {}
 
   quickselect@3.0.0: {}
 
@@ -10454,6 +10695,8 @@ snapshots:
 
   web-namespaces@2.0.1: {}
 
+  web-worker@1.5.0: {}
+
   whatwg-mimetype@3.0.0: {}
 
   which@2.0.2:
@@ -10475,6 +10718,8 @@ snapshots:
       strip-ansi: 7.2.0
 
   ws@8.23.0: {}
+
+  xml-utils@1.10.2: {}
 
   yaml@2.9.1: {}
 
@@ -10514,6 +10759,8 @@ snapshots:
   zbsearch@4.0.4: {}
 
   zod@4.6.7: {}
+
+  zstddec@0.2.0: {}
 
   zustand@5.1.0(@types/react@19.3.0)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1)):
     optionalDependencies:

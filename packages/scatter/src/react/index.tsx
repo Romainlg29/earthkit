@@ -1,7 +1,7 @@
 import { useInstance, useInstallPlugin } from '@earthkit/globe/react'
 import { use, useImperativeHandle, useLayoutEffect, useMemo, useRef, type ReactNode, type Ref } from 'react'
 
-import { ScatterContext } from './context.js'
+import { DensityMapContext, ScatterContext } from './context.js'
 import { Scatter as ScatterImpl, type ScatterOptions } from '../Scatter.js'
 import { ScatterDensityMap, validateScatterDensityMapOptions, type ScatterDensityMapOptions } from '../ScatterDensityMap.js'
 import { ScatterFeatureMap, validateScatterFeatureMapOptions, type ScatterFeatureMapOptions } from '../ScatterFeatureMap.js'
@@ -116,14 +116,18 @@ export const Scatter = ({
   }, [scatter, avoid])
   useImperativeHandle(ref, () => scatter, [scatter])
 
-  return <ScatterContext value={scatter}>{children}</ScatterContext>
+  return (
+    <ScatterContext value={scatter}>
+      <DensityMapContext value={scatter}>{children}</DensityMapContext>
+    </ScatterContext>
+  )
 }
 
 /** The props of `<ScatterDensitySource>`: the options of a `ScatterDensityMap`. */
 export type ScatterDensitySourceProps = ScatterDensityMapOptions
 
 /**
- * Places the enclosing `<Scatter>`'s objects from the app's data: one image over `bounds`, or raster `tiles` (land cover,
+ * Places the enclosing `<Scatter>`'s objects, or grows its `<Grass>`, from the app's data: one image over `bounds`, or raster `tiles` (land cover,
  * a forest mask), weighed by a channel or by class `colors`. Its weights multiply the scatter's `density` in place of the
  * procedural patches; slope and elevation still apply. A new map is made when the options change. Each source makes its
  * own map: for several scatters on the same data, share one `ScatterDensityMap` through their `densityMap` prop.
@@ -140,9 +144,9 @@ export type ScatterDensitySourceProps = ScatterDensityMapOptions
  * )
  */
 export const ScatterDensitySource = (props: ScatterDensitySourceProps) => {
-  const scatter = use(ScatterContext)
+  const scatter = use(DensityMapContext)
 
-  if (scatter === null) throw new Error('<ScatterDensitySource> must sit inside <Scatter>.')
+  if (scatter === null) throw new Error('<ScatterDensitySource> must sit inside <Scatter> or <Grass>.')
 
   const key = JSON.stringify(props)
 
@@ -170,7 +174,7 @@ export const ScatterDensitySource = (props: ScatterDensitySourceProps) => {
 export type ScatterFeatureSourceProps = ScatterFeatureMapOptions
 
 /**
- * Places the enclosing `<Scatter>`'s objects inside map features picked by a MapLibre filter expression: the polygons of
+ * Places the enclosing `<Scatter>`'s objects, or grows its `<Grass>`, inside map features picked by a MapLibre filter expression: the polygons of
  * the app's GeoJSON (`data`), or of a map style's source (`source`: vector tiles, PMTiles, GeoJSON), such as those tagged
  * `landuse=forest`. Their `weight` multiplies the scatter's `density` in place of the procedural patches; slope and
  * elevation still apply. A new map is made when the options change (`data` and `source` by identity, so keep them stable
@@ -191,9 +195,9 @@ export type ScatterFeatureSourceProps = ScatterFeatureMapOptions
  * )
  */
 export const ScatterFeatureSource = ({ data, source, filter, weight, outsideWeight, properties }: ScatterFeatureSourceProps) => {
-  const scatter = use(ScatterContext)
+  const scatter = use(DensityMapContext)
 
-  if (scatter === null) throw new Error('<ScatterFeatureSource> must sit inside <Scatter>.')
+  if (scatter === null) throw new Error('<ScatterFeatureSource> must sit inside <Scatter> or <Grass>.')
 
   const options = { data, source, filter, weight, outsideWeight, properties }
 
@@ -258,3 +262,4 @@ export {
   type ScatterGroundTintProps,
   type ScatterWindSwayProps,
 } from './ScatterParts.js'
+export { Grass, type GrassProps } from './Grass.js'

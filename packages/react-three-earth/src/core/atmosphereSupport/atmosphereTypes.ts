@@ -5,6 +5,7 @@ import type { AtmosphereParameters } from '../../atmosphere/AtmosphereParameters
 import type { AtmosphereTextureCache } from '../../atmosphere/AtmosphereTextureCache.js'
 import type { HeightFogOptions } from '../../atmosphere/HeightFog.js'
 import type { NightSkyOptions } from '../../atmosphere/NightSky.js'
+import type { ObjectShadowOptions } from '../../atmosphere/ObjectShadowMap.js'
 
 /**
  * What an `Atmosphere` is built from: its physical parameters, the texture caches and the optional parts.
@@ -56,6 +57,11 @@ export interface AtmosphereOptions {
    */
   heightFog?: HeightFogOptions
   /**
+   * Shadows cast from the sun by meshes with `castShadow` and the map style's 3D buildings (see `ObjectShadowMap`): `{}` for
+   * the defaults. Changeable at run time (`objectShadows.set(...)`). Default: none.
+   */
+  objectShadows?: ObjectShadowOptions
+  /**
    * Light shafts: the sun shadows (clouds) shadow the haze, for every pass this atmosphere builds without saying
    * otherwise (see `AerialPerspectiveOptions.lightShafts`). Read when the passes are built. Default: false.
    */
@@ -92,6 +98,8 @@ export interface AtmosphereFeatures {
   stars: boolean
   /** The height fog is on (`heightFog.enabled`). */
   heightFog: boolean
+  /** Models and buildings cast shadows (`objectShadows.enabled`). */
+  objectShadows: boolean
   /** The sun shadows shade the haze (`lightShafts`). */
   lightShafts: boolean
   /**

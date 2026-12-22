@@ -50,6 +50,9 @@ function App() {
 }
 ```
 
+Rivers and lakes are a second plugin, `<InlandWater>`: from GeoJSON or a map style's vector tiles, with water that runs along
+each river's line, white where the bed drops, and lakes the wind ripples.
+
 - Presets: `map` (flat light blue, as street maps), `calm`, `breeze` (default), `open-ocean`, `storm`, `coastal`.
 - Settings change live, as uniforms: the wind, fetch and swell, the water's temperature, chlorophyll and salinity, or a plain
   `color` for a stylised sea.
@@ -59,9 +62,9 @@ function App() {
 - The terrain source must say where the water is: a quantized-mesh server with the water mask, or `RasterDemSource`
   (heights at or below sea level).
 
-## Agent skill
+## Agent skills
 
-`water`, in `skills/`: the setup, patterns and common mistakes, for coding agents and people.
+`rivers-and-lakes`, `water`, in `skills/`: the setup, patterns and common mistakes, for coding agents and people.
 
 ## License
 

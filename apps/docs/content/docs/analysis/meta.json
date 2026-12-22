@@ -1,0 +1,15 @@
+{
+  "title": "Analysis",
+  "description": "@earthkit/analysis: terrain analysis",
+  "icon": "Binoculars",
+  "root": true,
+  "pages": [
+    "index",
+    "---[BookOpen]Guides---",
+    "...guides",
+    "---[Play]Examples---",
+    "...examples",
+    "---[Braces]Reference---",
+    "...reference"
+  ]
+}

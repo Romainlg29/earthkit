@@ -1,0 +1,15 @@
+{
+  "title": "GeoTIFF",
+  "description": "@earthkit/geotiff: GeoTIFF imagery without a tile server",
+  "icon": "FileImage",
+  "root": true,
+  "pages": [
+    "index",
+    "---[BookOpen]Guides---",
+    "...guides",
+    "---[Play]Examples---",
+    "...examples",
+    "---[Braces]Reference---",
+    "...reference"
+  ]
+}

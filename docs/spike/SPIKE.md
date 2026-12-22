@@ -755,8 +755,7 @@ Deviations from the brief and from MapLibre:
 - A building's ground is the minimum of five samples on a grid of up to 32 cells per tile, not the exact footprint.
 - Fade by zoom is the layer's `fill-extrusion-opacity` by zoom plus the `minzoom` cut, as MapLibre (no extra fade).
 
-Not supported yet: hit-testing the 3D shape, `fill-extrusion-pattern`, `fill-extrusion-translate`, the style `light`,
-shadows.
+Not supported yet: hit-testing the 3D shape, `fill-extrusion-pattern`, `fill-extrusion-translate`, the style `light`.
 
 | Check | Result |
 | --- | --- |
@@ -895,7 +894,7 @@ types and render passes.
   the GPU: the view-space hit is `positionView + (modelViewMatrix · vec4(hit − exit, 0)).xyz`.
 
 Not done from the design: over-relaxed sphere tracing and `alphaToCoverage` edges (simple tracing is enough for
-the example), exact pointer hits (they hit the box), shadows on terrain (the library has no shadow maps), and
+the example), exact pointer hits (they hit the box), shadows on terrain (from outside its box, see Object shadows), and
 shapes on world copies other than the one next to the camera.
 
 | Check (`?fixtures&sdf`, a shape half buried in the fixture peak; SwiftShader) | Result |
@@ -1484,6 +1483,27 @@ It is drawn again when what it holds changed (`DrawnValues`): a shadow's `revisi
 setting, the fade to the flat map), the sun by 1e-4 rad (held until then, so the snapped centres stand still), a texel of
 camera movement in either cascade, or their extents; 30 frames after the last draw at the latest. A shadow without a
 `revision` is drawn every frame. With a 10 m/s wind that is about 5 draws a second instead of 60.
+
+### Object shadows
+
+`ObjectShadowMap` holds what models (`castShadow`) and the style's buildings cast: up to three layers of one depth array
+texture, orthographic along the sun. Not three's `castShadow` on the light: its `ShadowNode` multiplies the light's
+colour, which here carries the sky's light too, it has one map, and turning it on rebuilds every lit shader. The
+reads are in every lit shader behind a uniform branch, for one more texture (13 of 16 for the sea, the most of any).
+
+- **Where**: the cascades start at the nearest caster, not at the camera, so a city seen from 2 km up gets the finest one.
+  Each covers the sphere around its part of the view, 1.2 times over, and stays until the view leaves it. Its centre
+  lies on whole texels.
+- **When**: from the light node's `updateBefore`, inside the scene's render, as three's: matrices are this frame's then, and
+  an app's models may move after `earth.update`. A cascade is drawn when it no longer covers the view, or what it holds
+  changed: its casters' matrices, geometry, materials and versions (`DrawnValues`, without its half-second refresh), or the
+  sun by 1e-4 rad. For a change only, the nearest goes at once and the others one a frame, and the earth is asked for the
+  next one. A mesh that may be animated is drawn in every frame, but asks for none.
+- **Precision**: the shaders get `cascade ← view` matrices multiplied in 64 bits on the CPU and applied to `positionView`.
+- **Edges**: casters draw both faces. three's default, the faces turned from the sun, leaked light along the foot of every
+  wall. The point is moved off its surface by 1.5 texels and towards the sun by 0.75 instead.
+- **Buildings** move their vertices in the shader, so their tiles give their own bounds and count their changes
+  (`setShadowCasterBounds`). Other meshes with a position node are drawn again every frame.
 
 ### Sky layer map
 
@@ -2339,7 +2359,34 @@ camera (a storm's base at 800 m, from the ground at `'high'`: 38 % shows). Drawn
 
 The sun's disc and the Moon still fade by the whole cover: a cloud's opacity comes from its diffuse transmittance and
 never reaches 1, and 1 % of the disc would show through an unbroken deck. The haze, the skylight and the reflections
-(`getSkyRadiance`) keep the overcast's light; reflected gaps are therefore still grey.
+(`getSkyRadiance`) keep the overcast's light. A reflection that draws the clouds itself, from their sky layer map, passes
+`layersDrawn` and mirrors clear sky in the gaps; while the map is not ready it is 0 and the reflection stays overcast.
+
+### Clouds: torn edges
+
+Up close the volume's clouds had smooth, solid outlines, where AllWeatherJS's fray. Their density was already saturated
+(contrast 4) when the detail noise eroded it, so the noise moved a hard edge by a few metres; that noise ends where the
+billows do (94 m), so nothing finer showed; and the light ignored it, so undersides were flat.
+
+The density now stays unsaturated until it is eroded: 0 at the edge, rising past 1 inside, so it doubles as the depth
+in the cloud. The detail noise (1.5 km tile) carves up to 1.5 densities, and a second read of it (0.3 km tile, its point
+bent by the first so round cells draw out into wisps) up to 0.8 either way. What is left is thinned at its edge
+(`VOLUME_EDGE_DENSITY`), so torn edges fade out. The creases between the bumps also lose some of the light and the bumps gather some, about the noise's mean:
+as the noise eats the creases first, what is left gains a little, which makes up for its thinner edges. Stratus takes a quarter of all this: a sheet is smooth.
+
+Each read fades out where its tile is finer than the pixel or the step, and both are skipped deeper inside a cloud than
+the noise could reach (`VOLUME_DETAIL_REACH`), so the second read costs only near the camera and near an edge. The light
+march still ignores the detail, but for the creases.
+
+### Clouds: the gaps the sea mirrors
+
+The sky layer map drew the flat layer, which covers a cumulus field's core in full (the volume's cells cover 60 % at
+most). Under a fair-weather field the map let through 0.2 % of the sky on average where the view showed separate clouds
+with sky between them, so the sea mirrored a closed grey deck. Within the volume's range the map now takes its opacity
+from the volume's own density (`volumeReflectionCover`: eight steps through the layer's height, without the detail
+noise), under the flat layer's light: 26 % on average in the same place, with the high cirrus showing in the gaps. The sun's light
+through a cloud counts by that opacity too. The map is 256 × 256 and redrawn when the clouds, the sun or the ground point under the
+camera move (every frame in flight), so the sea's shader stays as it was. Only the qualities with a volume build this. The ground shadows still draw the core in full.
 
 ### Clouds: the far layer's domes
 
@@ -2410,3 +2457,24 @@ the air between them and the camera. Without one they are drawn white, as on a m
 
 They fade out as the camera comes within about a kilometre of the layer (they read as a sheet up close), are hidden
 inside it, and fade on the way to the flat map. Changing the settings (`setSettings`) updates uniforms only.
+
+### 3D Tiles: the tileset layer
+
+`Tileset` (`src/core/Tileset.ts`, its parts in `src/core/tileset`) is 3DTilesRenderer with its own cache and plugins, one
+renderer per tileset. What real tiles needed on `WebGPURenderer` (checked with photogrammetry, `b3dm`, `i3dm` and `pnts`
+samples and an SPZ capture of 287,000 splats, on SwiftShader: correctness only, never frame times):
+
+- **Materials.** Classic materials become node materials as a tile loads, so three does not convert them on every render
+  object, and shaders are grouped by kind to compile in the background. Lit tiles take the atmosphere's light. Unlit ones
+  (photogrammetry, points, splats) have the light of their capture baked in: they are drawn as a surface facing up would
+  send it back under this sun (`tilesetIllumination.ts`), so they darken at night with the terrain.
+- **Placement.** Everything stays in ECEF at 64 bits. On the flat map each tile moves whole, turned and scaled as an
+  `Anchor` at its centre, rather than bent per vertex as terrain is: buildings stay straight, and raycasts test the matrices
+  drawn. The seams between neighbours are a tile's own curvature (2 cm over 1 km). A tile over 500 km wide is not drawn there.
+- **Points.** WebGPU draws points one pixel wide, so a cloud is instanced quads; raycasts still test the points.
+- **Splats.** three's `GaussianSplat`, with SPZ decoded in a worker. They blend and write no depth, so a second depth-only
+  draw follows them, which the haze and the clouds read. Each tile sorts its own splats; tiles are ordered by their spheres.
+- **Ground.** One raycast per query, kept until tiles change, and none for a camera above the highest top when the caller
+  gives its height (`EarthTilesets.sampleElevation`, `belowMeters`). three's raycast of splats tests every one (13 ms for
+  287,000), so `splatRaycast.ts` walks a coarse grid of them instead, made at the first ray.
+  Draped shapes and styles stay on the terrain: the tiles have no imagery to paint into.

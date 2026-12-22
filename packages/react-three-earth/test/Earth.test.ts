@@ -15,6 +15,7 @@ describe('Earth.inspect', () => {
       date: '2026-11-22T07:00:00.000Z',
       updateMilliseconds: 0,
       terrain: null,
+      tilesets: [],
       imageryLayers: 0,
       camera: null,
       loaded: false,

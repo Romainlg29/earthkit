@@ -10,10 +10,10 @@ instead.
   `/plugin`, `/atmosphere`, `/tiles`, `/vector`, `/geodesy`): the entry files are `src/index.ts`, `src/react/index.tsx`, `src/nodes.ts`,
   `src/rendering.ts`, `src/plugin.ts`, `src/atmosphere/index.ts`, `src/tiles/index.ts`, `src/vector/index.ts` and `src/geodesy.ts`. A new
   export goes in the entry that fits what it is for. Plugin packages split the same way (`@earthkit/water/physics` and `/nodes`,
-  `@earthkit/draw/geometry`, `@earthkit/boats/hull`, `@earthkit/scatter/placement`, `@earthkit/physics/rapier`); an entry is `src/<subpath>.ts` or
+  `@earthkit/draw/geometry`, `@earthkit/boats/hull`, `@earthkit/scatter/placement` and `/grass`, `@earthkit/physics/rapier`); an entry is `src/<subpath>.ts` or
   `src/<subpath>/index.ts`, which is where `validate:skills` looks for it.
-  - `src/core`: vanilla three.js classes (`Earth`, `Terrain`, `Imagery`, `Atmosphere`, `EarthViewControls` and its camera controllers,
-    sources, camera helpers). Exported from `src/index.ts`.
+  - `src/core`: vanilla three.js classes (`Earth`, `Terrain`, `Tileset`, `Imagery`, `Atmosphere`, `EarthViewControls` and its camera controllers,
+    sources, camera helpers). Exported from `src/index.ts`. `src/core/tileset` holds the 3D Tiles layer's parts (placement on both views, node materials, points, splats).
   - `src/react`: R3F v10 components and hooks wrapping the core classes. Exported from `src/react/index.tsx`.
   - `src/atmosphere`: Bruneton 2017 precomputed scattering in TSL, solar ephemeris.
   - `src/tiles`: 3DTilesRenderer plugins; `src/tiles/imagery` is the GPU imagery compositor.
@@ -28,11 +28,24 @@ instead.
   plugin on `@earthkit/draw` and the public API. Ships its skill in `packages/measure/skills/`.
 - `packages/compare`: `@earthkit/compare`, a headless swipe comparison as a plugin on the public API: `before` and
   `after` imagery layers clipped to either side of a line (`Imagery.screenClip`), with a slider handle. Ships its skill.
+- `packages/tracks`: `@earthkit/tracks`, moving objects as a plugin on the public API: tracks smoothed between timed
+  samples (`src/Track.ts`), a clock for playback and live data, instanced models (`GeographicInstances`) and GPU trails
+  (`GeographicLines`). Ships no model. Ships its skill in `packages/tracks/skills/`.
+- `packages/data-layers`: `@earthkit/data-layers`, data drawn over the map as plugins on the public API: `WindParticles` over a
+  `VectorField`, `Arcs`, `FlowLines` (both on `src/LineLayer.ts`), `Columns` and the draped `Graticule`. Ships its skills in
+  `packages/data-layers/skills/`.
+- `packages/analysis`: `@earthkit/analysis`, terrain analysis as plugins on the public API: `Viewshed` and `SunHours` (both on
+  `src/GridAnalysis.ts`: heights read and worked on over frames, painted as a draped layer), `LineOfSight`, `Contours` in the terrain's
+  shader, and the same as plain functions (`src/compute*.ts`). Ships its skill in `packages/analysis/skills/`.
+- `packages/geotiff`: `@earthkit/geotiff`, GeoTIFF imagery as an `ImagerySource` on the public API, over geotiff.js: a worker
+  (`src/geoTiffWorker.ts`) reads the parts in view (`src/GeoTiffReader.ts`) and reprojects them (`src/tilePlan.ts`). Ships its skill in
+  `packages/geotiff/skills/`.
 - `packages/terrain-style`: `@earthkit/terrain-style`, stylised terrain: MapLibre-style expressions over elevation, slope
   and aspect compiled to TSL for a terrain material, with presets. Ships its skill in `packages/terrain-style/skills/`.
 - `packages/water`: `@earthkit/water`, a physically based sea as a plugin on the public API (a terrain shading over
-  `terrainWaterMask`): colour from the water's optics (`src/optics.ts`), gloss and whitecaps from the wind, presets. Ships
-  its skill in `packages/water/skills/`.
+  `terrainWaterMask`): colour from the water's optics (`src/optics.ts`), gloss and whitecaps from the wind, presets. Its `InlandWater`
+  (`src/inland`) draws rivers and lakes from map features through camera-centred flow maps (`flowField.ts`). Ships
+  its skills in `packages/water/skills/`.
 - `packages/boats`: `@earthkit/boats`, boats on an `@earthkit/water` sea as plugins on the public API: a hull that floats
   (`WaveBuoyancy`), moves on its own, and presses the water with its displaced weight (`WavePressure`), so its wake comes
   from the water's interactive waves (`src/hull.ts` for the hull model). Ships no model. Ships its skill in `packages/boats/skills/`.
@@ -45,7 +58,8 @@ instead.
   atmosphere. Ships its skill in `packages/clouds/skills/`.
 - `packages/scatter`: `@earthkit/scatter`, ground scattering as a plugin on the public API: the app's geometry placed per
   terrain tile (or per mesh of an app's `surface`) in a worker (`src/placementTask.ts`) from a seeded block hierarchy over the globe (`src/placement.ts`),
-  drawn instanced per tile and thinned with distance. Ships no objects. Ships its skill in `packages/scatter/skills/`.
+  drawn instanced per tile and thinned with distance. Ships no objects. Its `<Grass>` (`src/grass`, `@earthkit/scatter/grass`) is a plugin of its own: a
+  quadtree of blade chunks around the camera on a `GroundPlane`, stood on the terrain by a top-down map, and a meadow shading past them. Ships its skill in `packages/scatter/skills/`.
 - `packages/weather`: `@earthkit/weather`, one weather setting (cloud cover, wind, haze, fog, rain or snow, from presets)
   mapped onto the public settings of `@earthkit/clouds`, `@earthkit/water`, `AtmosphereParameters.fromAerosol` and the
   height fog; installs nothing. Its rain and snow, lightning and lens droplets are `ScreenEffect`s in `src/effects` (`@earthkit/weather/effects`,
@@ -91,7 +105,7 @@ instead.
   [`.claude/skills/optimize-javascript/SKILL.md`](.claude/skills/optimize-javascript/SKILL.md) for JavaScript/TypeScript and
   [`.claude/skills/optimize-webgpu/SKILL.md`](.claude/skills/optimize-webgpu/SKILL.md) for WebGPU and render code.
 - three is pinned to r187, 3d-tiles-renderer to 0.5.4 and @mapbox/tiny-sdf to 2.3.0: some code overrides their private APIs
-  (`composeRegionsOnGpu.ts`, `ImageOverlayPlugin.ts`, `MapStyleOverlay.setRegionVisible`, `regionVisibility.ts`; `Earth.hasListeners` reads three's `EventDispatcher._listeners`; `releaseFrameBufferTargets` clears `Renderer._frameBufferTargets` and `_quadCache`; `enableBackgroundCompilation` wraps three's `Pipelines.getForRender`, `_releasePipeline`, `_releaseProgram` and `dispose` and the backend's `destroyPipeline` and `@earthkit/clouds` marks the material of an `RTTNode`'s `_quadMesh`; `GlyphProvider.drawLocal` sets TinySDF's untyped `ctx.font` for clusters; `@earthkit/water`'s `computeGroupMilliseconds` reads three's compute timestamp pool and its `c:<call>:<ids>:f<frame>` keys; terrain edits wrap `QuantizedMeshPlugin.parseToMesh` for `quantized_tile_split` (`keepTileSplitsOnSourceHeights`), call `TileBoundingVolume.setRegionData` through `tile.engineData.boundingVolume` and read `tile.internal.loadingState` (`TerrainEditTiles`)). Re-check those when bumping.
+  (`composeRegionsOnGpu.ts`, `ImageOverlayPlugin.ts`, `MapStyleOverlay.setRegionVisible`, `regionVisibility.ts`; `Earth.hasListeners` reads three's `EventDispatcher._listeners`; `releaseFrameBufferTargets` clears `Renderer._frameBufferTargets` and `_quadCache`; `enableBackgroundCompilation` wraps three's `Pipelines.getForRender`, `_releasePipeline`, `_releaseProgram` and `dispose` and the backend's `destroyPipeline` and `@earthkit/clouds` marks the material of an `RTTNode`'s `_quadMesh`; `src/core/tileset/splatMesh.ts` frees `GaussianSplat`'s `_buffers`, `_sort` and `_sphericalHarmonicsComputeNode`; `Tileset` switches 3DTilesRenderer's untyped `accelerateRaycast`; `GlyphProvider.drawLocal` sets TinySDF's untyped `ctx.font` for clusters; `@earthkit/water`'s `computeGroupMilliseconds` reads three's compute timestamp pool and its `c:<call>:<ids>:f<frame>` keys; terrain edits wrap `QuantizedMeshPlugin.parseToMesh` for `quantized_tile_split` (`keepTileSplitsOnSourceHeights`), call `TileBoundingVolume.setRegionData` through `tile.engineData.boundingVolume` and read `tile.internal.loadingState` (`TerrainEditTiles`)). Re-check those when bumping.
 
 ## Lint
 

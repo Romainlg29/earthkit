@@ -148,3 +148,44 @@ export const useInstallPlugin = (plugin: EarthPlugin): void => {
     return () => earth.removePlugin(plugin)
   }, [earth, plugin])
 }
+
+/**
+ * Hands a component's props to a plugin of your own as settings, when their value changes: an object or array written in the
+ * JSX is new on every render, but sets nothing again. A prop left out, or set back to undefined, is the default again.
+ * The settings must survive `JSON.stringify` (numbers, strings, arrays, dates).
+ *
+ * @example
+ * ```tsx
+ * import { useInstallPlugin, useInstance, usePluginSettings } from '@earthkit/globe/react'
+ * import type { EarthPlugin } from '@earthkit/globe/plugin'
+ *
+ * interface RadarSettings { opacity?: number; colors?: string[] }
+ * declare class RadarPlugin implements EarthPlugin {
+ *   readonly name: string
+ *   readonly apiVersion: 1
+ *   install(): void
+ *   setSettings(settings: RadarSettings): void
+ * }
+ *
+ * const DEFAULTS = { opacity: 0.8, colors: ['blue', 'red'] }
+ *
+ * export const Radar = (settings: RadarSettings) => {
+ *   const radar = useInstance(() => new RadarPlugin(), [])
+ *
+ *   useInstallPlugin(radar)
+ *   usePluginSettings(radar, DEFAULTS, settings)
+ *
+ *   return null
+ * }
+ * ```
+ */
+export const usePluginSettings = <Settings extends object>(plugin: { setSettings(settings: Settings): void }, defaults: Settings, settings: Settings): void => {
+  const key = JSON.stringify(settings)
+
+  useLayoutEffect(() => {
+    const given = Object.fromEntries(Object.entries(settings).filter(([, value]) => value !== undefined)) as Partial<Settings>
+
+    plugin.setSettings({ ...defaults, ...given })
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- keyed on the settings' value
+  }, [plugin, key])
+}

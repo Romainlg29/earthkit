@@ -110,6 +110,10 @@ export function FlatBuildings({ url }: { url: string }) {
 }
 ```
 
+### Lit windows at night
+
+`<MapStyleSource windowLights>` lights the windows as the sun sets: see `cities-at-night`.
+
 ### How buildings meet the terrain
 
 Building tiles come from the camera, as labels facing the viewer do: deeper near the camera, past the source's
@@ -152,6 +156,7 @@ clicks must match what is drawn.
 
 The style root `light` is not read: on the globe the scene's lights (the atmosphere's sun, or yours) light the
 buildings, so at night they are dark like the ground; on the flat map MapLibre's default light shades them.
+`<AtmosphereObjectShadows />` inside `<Atmosphere>` makes them cast shadows (`atmosphere-and-sun` skill).
 
 ### MEDIUM: Unsupported properties
 

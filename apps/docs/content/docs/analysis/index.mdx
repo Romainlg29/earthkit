@@ -1,0 +1,27 @@
+---
+title: Overview
+description: 'Terrain analysis.'
+---
+
+Terrain analysis in the browser, from the terrain already loaded: what can be seen from a place, whether two places see each other, how many hours of sunshine the ground gets, how much earth to move to level a plot, and contour lines.
+
+## Installation
+
+```sh
+pnpm add @earthkit/analysis@beta
+```
+
+It needs `@earthkit/globe` and the same three.js and React Three Fiber versions: see [Installation](../globe/start/installation.mdx).
+
+## Entry points
+
+| Import | What it holds |
+| --- | --- |
+| `@earthkit/analysis` | The core, for vanilla three.js and React alike. |
+| `@earthkit/analysis/react` | The React components and hooks. |
+
+## Next
+
+- [Analyse terrain](./guides/analyse-terrain.md): the setup and the patterns, from the skill an agent reads.
+- [Viewshed](./examples/viewshed.mdx): a live example to copy.
+- [Reference](./reference/core.md): every export.

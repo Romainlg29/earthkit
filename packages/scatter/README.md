@@ -43,9 +43,13 @@ const treeGeometry = new ConeGeometry(2, 8, 6).translate(0, 4, 0) // standing on
 </EarthProvider>
 ```
 
+`<Grass>` (`@earthkit/scatter/react`, or `Grass` from `@earthkit/scatter/grass`) grows grass with no model and no data: blades
+around the camera bending in the gusts, and past them a meadow shaded on the ground to the horizon. It stands on the
+terrain, not on a `<Tileset>`: keep it off photogrammetry with a density map.
+
 ## Agent skills
 
-`scatter`, `scatter-objects`, `scatter-rendering`, in `skills/`: the setup, patterns and common mistakes, for coding agents and people.
+`grass`, `scatter`, `scatter-objects`, `scatter-rendering`, in `skills/`: the setup, patterns and common mistakes, for coding agents and people.
 
 ## License
 

@@ -20,6 +20,10 @@ const PLUGINS = [
   { name: 'measure', react: 'ts' },
   { name: 'geocoder', react: 'ts' },
   { name: 'compare', react: 'ts' },
+  { name: 'tracks', react: 'tsx' },
+  { name: 'data-layers', react: 'tsx' },
+  { name: 'analysis', react: 'tsx' },
+  { name: 'geotiff', react: 'tsx' },
   { name: 'terrain-style', react: 'ts' },
   { name: 'water', react: 'tsx' },
   { name: 'boats', react: 'tsx' },
@@ -36,7 +40,7 @@ const PLUGIN_SUBPATHS: Record<string, Record<string, string>> = {
   draw: { geometry: 'geometry/index.ts' },
   boats: { hull: 'hull/index.ts' },
   physics: { rapier: 'rapier.ts' },
-  scatter: { placement: 'placement/index.ts' },
+  scatter: { placement: 'placement/index.ts', grass: 'grass/index.ts' },
 }
 
 const config: NextConfig = {

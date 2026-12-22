@@ -3,7 +3,9 @@
   "pages": [
     "first-globe",
     "city-buildings",
+    "city-at-night",
     "anchors",
+    "tileset",
     "fast-loading"
   ]
 }

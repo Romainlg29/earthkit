@@ -22,7 +22,10 @@ JSON.
 
 - **Terrain and imagery**: quantized-mesh or raster elevation tiles, streamed within a memory budget, with stacked raster
   layers composed on the GPU. Flatten or raise the ground with terrain edits.
-- **Atmosphere**: physically based sky, sun, Moon, stars and haze for any date, computed on the device.
+- **Atmosphere**: physically based sky, sun, Moon, stars and haze for any date, with shadows from buildings and models. Computed
+  on the device.
+- **3D Tiles**: photogrammetry, buildings, point clouds and Gaussian splats, lit and hazed with the terrain, from any tileset or
+  Cesium ion.
 - **Vector map styles**: MapLibre styles on the terrain, with labels, 3D buildings, heatmaps, hillshade, feature queries and
   layer events.
 - **Globe and flat map**: one map, a 2D Web Mercator view, the transition between them, and MapLibre's camera API.
@@ -43,11 +46,15 @@ All packages share one version: keep every `@earthkit/*` package on the same one
 | [`@earthkit/measure`](packages/measure) | [![npm](https://img.shields.io/npm/v/@earthkit/measure/beta?label=)](https://www.npmjs.com/package/@earthkit/measure) | Headless measuring: geodesic distances, areas and elevation profiles |
 | [`@earthkit/geocoder`](packages/geocoder) | [![npm](https://img.shields.io/npm/v/@earthkit/geocoder/beta?label=)](https://www.npmjs.com/package/@earthkit/geocoder) | Headless place search: an accessible combobox hook, Nominatim, Photon, Pelias, MapTiler or your own GeoJSON |
 | [`@earthkit/compare`](packages/compare) | [![npm](https://img.shields.io/npm/v/@earthkit/compare/beta?label=)](https://www.npmjs.com/package/@earthkit/compare) | Headless swipe comparison of two imagery layers or map styles |
+| [`@earthkit/tracks`](packages/tracks) | [![npm](https://img.shields.io/npm/v/@earthkit/tracks/beta?label=)](https://www.npmjs.com/package/@earthkit/tracks) | Moving objects: ships, aircraft or players from timed positions, live or played back, with trails, by the thousand |
+| [`@earthkit/data-layers`](packages/data-layers) | [![npm](https://img.shields.io/npm/v/@earthkit/data-layers/beta?label=)](https://www.npmjs.com/package/@earthkit/data-layers) | Data over the map: wind and current particles, arcs, columns, flow lines, a longitude and latitude grid |
+| [`@earthkit/analysis`](packages/analysis) | [![npm](https://img.shields.io/npm/v/@earthkit/analysis/beta?label=)](https://www.npmjs.com/package/@earthkit/analysis) | Terrain analysis in the browser: viewshed, line of sight, hours of sunshine, cut and fill, contour lines |
+| [`@earthkit/geotiff`](packages/geotiff) | [![npm](https://img.shields.io/npm/v/@earthkit/geotiff/beta?label=)](https://www.npmjs.com/package/@earthkit/geotiff) | GeoTIFF and COG imagery read straight from a file server or the user's disk, reprojected in a worker |
 | [`@earthkit/terrain-style`](packages/terrain-style) | [![npm](https://img.shields.io/npm/v/@earthkit/terrain-style/beta?label=)](https://www.npmjs.com/package/@earthkit/terrain-style) | Stylised terrain: colour by elevation, slope and aspect with MapLibre-style expressions or presets |
-| [`@earthkit/water`](packages/water) | [![npm](https://img.shields.io/npm/v/@earthkit/water/beta?label=)](https://www.npmjs.com/package/@earthkit/water) | A physically based sea: optics, FFT waves, foam, surf and shallows |
+| [`@earthkit/water`](packages/water) | [![npm](https://img.shields.io/npm/v/@earthkit/water/beta?label=)](https://www.npmjs.com/package/@earthkit/water) | A physically based sea: optics, FFT waves, foam, surf and shallows; and rivers that flow and lakes from map data |
 | [`@earthkit/boats`](packages/boats) | [![npm](https://img.shields.io/npm/v/@earthkit/boats/beta?label=)](https://www.npmjs.com/package/@earthkit/boats) | Boats on the sea: hulls that float on the waves and make real wakes and foam trails |
 | [`@earthkit/clouds`](packages/clouds) | [![npm](https://img.shields.io/npm/v/@earthkit/clouds/beta?label=)](https://www.npmjs.com/package/@earthkit/clouds) | A global cloud layer lit and hazed by the atmosphere, procedural or from your coverage data |
-| [`@earthkit/scatter`](packages/scatter) | [![npm](https://img.shields.io/npm/v/@earthkit/scatter/beta?label=)](https://www.npmjs.com/package/@earthkit/scatter) | Ground scattering: forests, rocks or any instanced object placed on the terrain, with levels of detail, impostors, contact shadows, wind and GPU culling on WebGPU |
+| [`@earthkit/scatter`](packages/scatter) | [![npm](https://img.shields.io/npm/v/@earthkit/scatter/beta?label=)](https://www.npmjs.com/package/@earthkit/scatter) | Grass and meadows, and ground scattering: forests, rocks or any instanced object placed on the terrain, with levels of detail, impostors, contact shadows, wind and GPU culling on WebGPU |
 | [`@earthkit/weather`](packages/weather) | [![npm](https://img.shields.io/npm/v/@earthkit/weather/beta?label=)](https://www.npmjs.com/package/@earthkit/weather) | One weather setting (clear to storm, rain, snow, fog) driving the clouds, the sea, the haze, the fog and the rain or snow together |
 | [`@earthkit/controls`](packages/controls) | [![npm](https://img.shields.io/npm/v/@earthkit/controls/beta?label=)](https://www.npmjs.com/package/@earthkit/controls) | Camera controllers: first-person walking, drone flight, orbiting a place or a moving object, and the helpers to write more |
 | [`@earthkit/physics`](packages/physics) | [![npm](https://img.shields.io/npm/v/@earthkit/physics/beta?label=)](https://www.npmjs.com/package/@earthkit/physics) | Solid ground for a physics engine: the terrain around each body as colliders, edits included, with a Rapier adapter |
@@ -145,16 +152,20 @@ same texts.
 
 | Package | Skills |
 | --- | --- |
-| [`@earthkit/globe`](packages/react-three-earth/skills) | `getting-started`, `3d-buildings`, `anchors`, `atmosphere-and-sun`, `camera-and-events`, `coordinates-and-units`, `customize-terrain-shading`, `edit-terrain`, `flat-map-2d`, `heatmap-layers`, `inspect-and-debug`, `map-controls`, `map-labels`, `map-styles`, `query-features-and-layer-events`, `react-hooks-and-frame-loop`, `satellite-and-relief-styles`, `terrain-and-imagery-sources`, `write-a-plugin` |
+| [`@earthkit/globe`](packages/react-three-earth/skills) | `getting-started`, `3d-buildings`, `3d-tiles`, `anchors`, `atmosphere-and-sun`, `camera-and-events`, `cities-at-night`, `coordinates-and-units`, `customize-terrain-shading`, `edit-terrain`, `flat-map-2d`, `heatmap-layers`, `inspect-and-debug`, `map-controls`, `map-labels`, `map-styles`, `query-features-and-layer-events`, `react-hooks-and-frame-loop`, `satellite-and-relief-styles`, `terrain-and-imagery-sources`, `write-a-plugin` |
 | [`@earthkit/draw`](packages/draw/skills) | `draw-features`, `edit-geojson-sources`, `edit-shapes` |
 | [`@earthkit/measure`](packages/measure/skills) | `measure-distances-and-areas` |
 | [`@earthkit/geocoder`](packages/geocoder/skills) | `geocode-places` |
 | [`@earthkit/compare`](packages/compare/skills) | `compare-maps` |
+| [`@earthkit/tracks`](packages/tracks/skills) | `show-moving-objects` |
+| [`@earthkit/data-layers`](packages/data-layers/skills) | `draw-data-layers`, `show-wind-and-currents` |
+| [`@earthkit/analysis`](packages/analysis/skills) | `analyse-terrain` |
+| [`@earthkit/geotiff`](packages/geotiff/skills) | `show-geotiff-imagery` |
 | [`@earthkit/terrain-style`](packages/terrain-style/skills) | `style-terrain` |
-| [`@earthkit/water`](packages/water/skills) | `water` |
+| [`@earthkit/water`](packages/water/skills) | `rivers-and-lakes`, `water` |
 | [`@earthkit/boats`](packages/boats/skills) | `boats` |
 | [`@earthkit/clouds`](packages/clouds/skills) | `clouds` |
-| [`@earthkit/scatter`](packages/scatter/skills) | `scatter`, `scatter-objects`, `scatter-rendering` |
+| [`@earthkit/scatter`](packages/scatter/skills) | `grass`, `scatter`, `scatter-objects`, `scatter-rendering` |
 | [`@earthkit/weather`](packages/weather/skills) | `weather` |
 | [`@earthkit/controls`](packages/controls/skills) | `custom-camera-controller` |
 | [`@earthkit/physics`](packages/physics/skills) | `ground-collision` |

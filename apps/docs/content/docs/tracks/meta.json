@@ -1,0 +1,15 @@
+{
+  "title": "Tracks",
+  "description": "@earthkit/tracks: moving objects and their trails",
+  "icon": "Plane",
+  "root": true,
+  "pages": [
+    "index",
+    "---[BookOpen]Guides---",
+    "...guides",
+    "---[Play]Examples---",
+    "...examples",
+    "---[Braces]Reference---",
+    "...reference"
+  ]
+}

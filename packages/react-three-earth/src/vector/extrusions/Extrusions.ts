@@ -16,18 +16,21 @@ import {
   createExtrusionTile,
   ELEVATION_REFRESH_MILLISECONDS,
   ELEVATION_RETRY_MILLISECONDS,
-  ELEVATION_TOLERANCE_METERS,
   extrusionTileKey,
   fillUnknownGridPoints,
+  growShadow,
   initializeGrid,
   isReady,
+  liftBuildings,
   MINIMUM_ELEVATION_METERS,
   overlaps,
   PYRAMID_INTERVAL_MILLISECONDS,
+  type ExtrusionsInspection,
   type ExtrusionTile,
 } from './extrusionTiles.js'
+import { BuildingWindows } from './BuildingWindows.js'
 
-export { buildingElevations, extrusionTileKey, fillUnknownGridPoints } from './extrusionTiles.js'
+export { buildingElevations, extrusionTileKey, fillUnknownGridPoints, type ExtrusionsInspection } from './extrusionTiles.js'
 
 const UNCLIPPED_PLANE = screenClipPlane(null)
 
@@ -35,6 +38,8 @@ const UNCLIPPED_PLANE = screenClipPlane(null)
 export interface ExtrusionFrame extends SymbolFrame {
   /** Changes whenever the terrain's drawn tiles change (`Terrain.visibleTilesVersion`): the ground is read again then. */
   terrainVersion: number
+  /** Towards the sun in ECEF, or null without an atmosphere (no night then). */
+  sunDirection: Vector3 | null
 }
 
 /** What `Extrusions` needs from its map style overlay. */
@@ -48,18 +53,6 @@ export interface ExtrusionsHost {
   readonly screenClipPlane?: Vector3
   /** Locks a processed building tile in the overlay's tile cache. */
   acquireExtrusionTile(request: TileRequest): Lease<{ bucket: TileBucket }>
-}
-
-export interface ExtrusionsInspection {
-  /** Building tiles the camera asks for, and those drawn (ready ones, plus older ones standing in for tiles still loading). */
-  tilesRequested: number
-  tilesDrawn: number
-  /** Buildings in drawn tiles. */
-  buildings: number
-  /** Terrain height reads still to do: for buildings not yet shown, and for buildings re-reading the ground since the terrain changed (finer tiles, exaggeration). */
-  elevationsPending: number
-  /** Main-thread time of the last frame's update (choosing tiles, reading terrain, heights), in milliseconds. */
-  updateMilliseconds: number
 }
 
 /**
@@ -76,6 +69,8 @@ export class Extrusions implements FlatMorphHost {
   protected readonly host: ExtrusionsHost
   protected readonly tiles = new Map<string, ExtrusionTile>()
   protected readonly materials: ExtrusionMaterials
+  /** The lights in the buildings' windows at night (`MapStyleSource.windowLights`). */
+  readonly windows = new BuildingWindows(() => this.requestFrame?.())
   protected requestedKeys = new Set<string>()
   protected lastPyramidMilliseconds = -Infinity
   protected pyramidDue = true
@@ -167,6 +162,8 @@ export class Extrusions implements FlatMorphHost {
     this.readElevations(frame)
     this.chooseDrawnTiles()
     this.setDrawState(frame.zoom)
+    this.windows.update(this.materials, this.tiles.values(), frame.sunDirection)
+
     const plane = this.host.screenClipPlane ?? UNCLIPPED_PLANE
 
     setScreenClipMask(this.materials.opaque, plane)
@@ -452,24 +449,8 @@ export class Extrusions implements FlatMorphHost {
 
     const grid = fillUnknownGridPoints(tile.grid, tile.gridCells) ?? new Float64Array(tile.grid.length)
     const elevations = buildingElevations(grid, tile.gridCells, extrusions.buildingBounds)
-    const array = attributes.elevation.array as Float32Array
-    const starts = extrusions.buildingVertexStarts
-    let changed = force
 
-    for (let building = 0; building < elevations.length; building++) {
-      const elevation = elevations[building]!
-      const first = starts[building]!
-
-      if (!changed && Math.abs(array[first]! - elevation) < ELEVATION_TOLERANCE_METERS) continue
-
-      changed = true
-      array.fill(elevation, first, starts[building + 1]!)
-    }
-
-    if (changed) {
-      attributes.elevation.needsUpdate = true
-      this.requestFrame?.()
-    }
+    if (liftBuildings(tile, elevations, force)) this.requestFrame?.()
   }
 
   /**
@@ -541,6 +522,8 @@ export class Extrusions implements FlatMorphHost {
       if (!tile.drawn || tile.group === null) continue
 
       const factor = Math.min(1, Math.max(0, cameraZoom - tile.request.zoom))
+
+      growShadow(tile, factor)
 
       for (const layer of tile.layers) {
         const opacity = (layer.opacity + (layer.nextZoomOpacity - layer.opacity) * factor) * layerOpacity

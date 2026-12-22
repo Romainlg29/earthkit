@@ -34,6 +34,8 @@ export interface SymbolTile {
   /** Terrain height per label (NaN until read), and when it was read. */
   heights: Float64Array
   heightReadAt: Float64Array
+  /** This frame: how far above that height each label stands (`symbol-height-offset`), in metres. */
+  raises: Float32Array
   /** The label's fade state from the last placement (null: not placed, duplicate, or not seen yet). */
   fades: Array<SymbolFade | null>
   candidates: LabelCandidate[]
@@ -118,6 +120,7 @@ export const createSymbolTile = (key: string, request: TileRequest, lease: Lease
     up: new Float64Array(0),
     heights: new Float64Array(0),
     heightReadAt: new Float64Array(0),
+    raises: new Float32Array(0),
     fades: [],
     candidates: [],
     projected: new Uint8Array(0),
@@ -241,6 +244,7 @@ const resetTileArrays = (tile: SymbolTile, symbols: SymbolMesh | null): void => 
   tile.up = new Float64Array(count * 3)
   tile.heights = new Float64Array(count).fill(Number.NaN)
   tile.heightReadAt = new Float64Array(count).fill(-Infinity)
+  tile.raises = new Float32Array(count)
   tile.fades = new Array<SymbolFade | null>(count).fill(null)
   tile.projected = new Uint8Array(count)
   tile.screen = new Float32Array(count * 3)

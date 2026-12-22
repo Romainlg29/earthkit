@@ -7,6 +7,7 @@ export {
   getHeightAboveEllipsoidMeters,
   getLocalCameraPosition,
 } from './core/sceneNodes.js'
+export { GroundPlane } from './core/GroundPlane.js'
 export {
   createScreenCameraNodes,
   henyeyGreenstein,

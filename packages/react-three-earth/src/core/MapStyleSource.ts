@@ -14,6 +14,7 @@ import type { StyleDocument, StyleDocumentLayer } from '../vector/worker/styleDo
 import type { FeatureState, SourceFeature } from '../vector/worker/types.js'
 import { toStyleImage, type StyleImageInput, type StyleImageOptions } from '../vector/styleImageInput.js'
 import { readStyleRoot, type StyleRoot } from '../vector/styleRoot.js'
+import { resolveWindowLights, type WindowLights } from '../vector/extrusions/windowLights.js'
 import type { StyleImage } from '../vector/worker/types.js'
 
 /**
@@ -79,6 +80,11 @@ export interface MapStyleSourceOptions {
    * footprints drawn flat into the terrain's textures.
    */
   extrusions?: '3d' | 'draped'
+  /**
+   * Lights the windows of the 3D buildings at night: `true`, or `WindowLights` settings (`{ litShare: 0.6 }`). They come on
+   * as the sun sets, so they need an `Atmosphere`, and show on the globe only. Default: false.
+   */
+  windowLights?: boolean | Partial<WindowLights>
 }
 
 /**
@@ -112,6 +118,8 @@ export class MapStyleSource extends AttributionTracker implements ImagerySource 
   /** `querySourceFeatures` calls with bounds waiting for an `Imagery` layer to use this source. */
   protected readonly overlayWaiters: Array<(overlay: MapStyleOverlay) => void> = []
 
+  protected _windowLights: Readonly<WindowLights> | null = null
+
   constructor(options: MapStyleSourceOptions) {
     super(options.attribution)
     if ((options.url === undefined) === (options.style === undefined)) {
@@ -119,6 +127,7 @@ export class MapStyleSource extends AttributionTracker implements ImagerySource 
     }
 
     this.options = options
+    this.setWindowLights(options.windowLights ?? false)
     const { url, style, baseUrl, requestHeaders, transformRequest, protocols } = options
 
     this.mapStyle = new MapStyle({
@@ -130,6 +139,21 @@ export class MapStyleSource extends AttributionTracker implements ImagerySource 
     })
   }
 
+  /** The lights in the 3D buildings' windows at night, or null (`setWindowLights`). */
+  get windowLights(): Readonly<WindowLights> | null {
+    return this._windowLights
+  }
+
+  /**
+   * Lights the windows of the 3D buildings at night, or leaves them dark with `false`. Settings change in place; the first
+   * time builds the buildings' shaders again.
+   * @example source.setWindowLights({ litShare: 0.6, color: '#ffd9a8' })
+   */
+  setWindowLights(lights: boolean | Partial<WindowLights>): void {
+    this._windowLights = lights === false ? null : resolveWindowLights(lights === true ? {} : lights)
+    for (const overlay of this.overlays) if (overlay.extrusions !== null) overlay.extrusions.windows.lights = this._windowLights
+  }
+
   createOverlay({ opacity }: { opacity: number }): MapStyleOverlay {
     const {
       url: _url,
@@ -138,6 +162,7 @@ export class MapStyleSource extends AttributionTracker implements ImagerySource 
       transformRequest: _transformRequest,
       protocols: _protocols,
       onStyleImageMissing: _onStyleImageMissing,
+      windowLights: _windowLights,
       ...rest
     } = this.options
     const overlay = new MapStyleOverlay({
@@ -148,6 +173,8 @@ export class MapStyleSource extends AttributionTracker implements ImagerySource 
       onSummaryChange: summary => this.setLoadedAttributions(summary.attributions),
       onStyleImageMissing: imageId => this.reportMissingImage(imageId),
     })
+
+    if (overlay.extrusions !== null) overlay.extrusions.windows.lights = this._windowLights
 
     this.pruneDisposedOverlays()
     this.overlays.add(overlay)

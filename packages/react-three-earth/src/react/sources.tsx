@@ -8,12 +8,13 @@ import {
   type RasterTileSourceOptions,
   type MapStyleSourceOptions,
 } from '../core/sources.js'
+import { WmsSource as WmsSourceImpl, WmtsSource as WmtsSourceImpl, type WmsSourceOptions, type WmtsSourceOptions } from '../core/mapServices.js'
 import type { AttributionTracker } from '../core/attribution.js'
 import type { TransformRequest } from '../vector/MapStyle.js'
 import { StyleLayer as StyleLayerImpl, type AnyStyleLayerOptions, type StyleLayerOptions } from '../vector/StyleLayer.js'
 import { GeoJsonSourceContext, ImagerySourceContext, MapStyleSourceContext, TerrainSourceContext, useRegisterSource } from './context.js'
 import { useStyleLayerEvents, type StyleLayerEventProps } from './styleLayerEvents.js'
-import { mapStyleSourceOptions, useStyleUpdates } from './mapStyleSourceSupport.js'
+import { mapStyleSourceOptions, useStyleUpdates, useWindowLights } from './mapStyleSourceSupport.js'
 import { useInstance } from './useInstance.js'
 import { useStableCallback } from './useStableCallback.js'
 import { useWorkerFactory } from './workerFactory.js'
@@ -122,6 +123,67 @@ export const RasterTileSource = ({ url, tileJsonUrl, levels, tileDimensionPixels
 }
 
 /**
+ * The props of `<WmsSource>`: the options of the vanilla `WmsSource`.
+ */
+export type WmsSourceProps = WmsSourceOptions
+
+/**
+ * Imagery from a Web Map Service (WMS). Goes inside `<Imagery>`. A new `parameters` value, such as another `TIME`, loads its
+ * tiles again.
+ *
+ * @example
+ * ```tsx
+ * import { Imagery, WmsSource } from '@earthkit/globe/react'
+ *
+ * export const Radar = ({ time }: { time: string }) => (
+ *   <Imagery opacity={0.7}>
+ *     <WmsSource url="https://example.com/wms" layers="radar" parameters={{ TIME: time }} attribution="© Example weather service" />
+ *   </Imagery>
+ * )
+ * ```
+ */
+export const WmsSource = (props: WmsSourceProps) => {
+  const source = useInstance(() => new WmsSourceImpl(props), [tileOptionsKey(props)])
+
+  useAttribution(source, props.attribution)
+  useRegisterSource(use(ImagerySourceContext), source, 'WmsSource', 'Imagery')
+
+  return null
+}
+
+/**
+ * The props of `<WmtsSource>`: the options of the vanilla `WmtsSource`.
+ */
+export type WmtsSourceProps = WmtsSourceOptions
+
+/**
+ * Imagery from a Web Map Tile Service (WMTS). Goes inside `<Imagery>`. A new `dimensions` value, such as another day, loads its
+ * tiles again.
+ *
+ * @example
+ * ```tsx
+ * import { Imagery, WmtsSource } from '@earthkit/globe/react'
+ *
+ * export const Orthophotos = () => (
+ *   <Imagery>
+ *     <WmtsSource url="https://example.com/wmts" layer="orthophotos" tileMatrixSet="PM" format="image/jpeg" levels={20} />
+ *   </Imagery>
+ * )
+ * ```
+ */
+export const WmtsSource = (props: WmtsSourceProps) => {
+  const source = useInstance(() => new WmtsSourceImpl(props), [tileOptionsKey(props)])
+
+  useAttribution(source, props.attribution)
+  useRegisterSource(use(ImagerySourceContext), source, 'WmtsSource', 'Imagery')
+
+  return null
+}
+
+/** The options that change the tiles, as one string: lists and records are often written inline, new at every render. */
+const tileOptionsKey = <Options extends { attribution?: unknown }>({ attribution: _credit, ...options }: Options): string => JSON.stringify(options)
+
+/**
  * The props of `<MapStyleSource>`: the options of the vanilla `MapStyleSource`, a ref, and the `<StyleLayer>`s and sources inside it.
  */
 export interface MapStyleSourceProps extends MapStyleSourceOptions {
@@ -169,7 +231,7 @@ export const MapStyleSource = ({ ref, createWorker, attribution, onStyleImageMis
           { createWorker: factory, transformRequest: hasTransform ? transform : undefined, onStyleImageMissing: styleImageMissing },
         ),
       ),
-    // url and style are applied below with setStyle; attribution by useAttribution
+    // url and style are applied below with setStyle, windowLights by useWindowLights; attribution by useAttribution
     [
       baseUrl,
       requestHeaders,
@@ -187,6 +249,7 @@ export const MapStyleSource = ({ ref, createWorker, attribution, onStyleImageMis
   )
 
   useStyleUpdates(source, url ?? style, setRetries)
+  useWindowLights(source, options.windowLights)
   useAttribution(source, attribution)
   useImperativeHandle(ref, () => source, [source])
   useRegisterSource(use(ImagerySourceContext), source, 'MapStyleSource', 'Imagery')
