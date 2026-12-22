@@ -79,6 +79,7 @@ export const EXPECTATIONS = {
   ),
   'clouds, ultra': result => [
     ['inside the layer, the volumetric clouds surround the camera (over 20 % of pixels changed by the plugin)', result.inside > 0.2],
+    [`no black dots inside the cloud, where the haze is measured to a point beside the camera (${result.black} black pixels)`, result.black === 0],
     // Measured 34 % under the iterated multiple scattering and 27 % under Hillaire's table (the default): the clouds draw the
     // same, but the haze around them is 3 to 4 levels bluer, and many pixels sit at the check's 20-level line.
     ['from above, they change over 25 % of the ground below the horizon', result.below > 0.25],

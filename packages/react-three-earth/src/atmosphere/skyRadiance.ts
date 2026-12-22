@@ -111,7 +111,9 @@ export const skyRadianceToPoint = (
   const { model } = steps
   const camera = steps.clampToGround(ray.cameraPosition).toVar()
   const point = steps.clampToGround(pointPosition).toConst()
-  const viewDirection = point.sub(camera).normalize().toConst()
+  const offset = point.sub(camera).toConst()
+  // Not `normalize`: a point within half a metre of the camera (a cloud around it) rounds onto it, and 0 / 0 drew black dots.
+  const viewDirection = offset.div(max(offset.length(), 1e-6)).toConst()
   const { radius, radiusTimesCosine } = enterAtmosphere(model, camera, viewDirection)
 
   const coordinates = steps.viewCoordinates({ camera, radius, radiusTimesCosine, viewDirection }, ray.sunDirection)
