@@ -7,7 +7,7 @@
     "dev": "node scripts/guides.ts && node scripts/reference.ts && next dev --webpack",
     "build": "node scripts/guides.ts && node scripts/reference.ts && next build --webpack",
     "preview": "serve out",
-    "typecheck": "next typegen && tsc --noEmit"
+    "typecheck": "next typegen && node ../../node_modules/@typescript/native/bin/tsc --noEmit"
   },
   "dependencies": {
     "@earthkit/baked-atmosphere": "workspace:*",

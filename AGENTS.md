@@ -201,6 +201,10 @@ the sandbox cannot reach tile hosts, so they use `?fixtures`. They run on SwiftS
 rasteriser: they prove correctness, never frame times. On a machine with a GPU (Windows included, no xvfb), set
 `BROWSER_CHECKS_GPU=1` to run them on it, about four times faster. Screenshots land in `apps/playground/test-results/`.
 
+`pnpm typecheck` and `check:examples` run TypeScript 7 (`@typescript/native` in the root `package.json`), about seven times
+faster. The packages keep TypeScript 6 for the tools that need its compiler API: tsdown's declarations, `validate:skills`,
+`scripts/reference.ts` and Next.js. The docs build does not typecheck again.
+
 ## Documenting exports
 
 Every export of a package's entry points has a JSDoc description, and every function, class and component a fenced

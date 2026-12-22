@@ -53,7 +53,7 @@
   },
   "scripts": {
     "build": "tsdown",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "node ../../node_modules/@typescript/native/bin/tsc --noEmit",
     "test": "vitest run",
     "test:changed": "vitest run --changed origin/master --passWithNoTests",
     "validate:skills": "intent validate skills",
