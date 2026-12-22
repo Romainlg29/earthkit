@@ -28,6 +28,9 @@ sources:
   - 'Romainlg29/earthkit:packages/clouds/src/cloudMarch.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cloudNoiseAlongRay.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cloudPass.ts'
+  - 'Romainlg29/earthkit:packages/clouds/src/cloudPassTypes.ts'
+  - 'Romainlg29/earthkit:packages/clouds/src/cloudLayerStack.ts'
+  - 'Romainlg29/earthkit:packages/clouds/src/cirrus.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cloudNodes.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/shell.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/noise.ts'
@@ -134,9 +137,11 @@ export function Weather() {
   `'stratocumulus'` (lumpy sheets about two fifths of it) or `'cumulus'` (heaped clouds up to the full thickness). It
   shapes the clouds seen at a slant and the volume at `'ultra'`; the coverage, shadows and the `'low'` sheet are the
   same for every type. For a low grey overcast, `cloudType: 'stratus'` with a high `coverage`. `'cirrus'` is the
-  odd one: thin ice streaks drawn out east to west, a flat sheet with a small share of the others' optical depth
-  (`CIRRUS_OPTICAL_DEPTH_SHARE`, so the sun shows through and the overcast stays light), never volumetric. Use it for
-  a second, high layer (`altitudeMeters` 8000 to 12 000, `thicknessMeters={0}`); `'varied'` never forms it.
+  odd one: fine ice fibres drawn out along the wind and hooked where they fall, with a small share of the others' optical
+  depth (`CIRRUS_OPTICAL_DEPTH_SHARE`, so the sun shows through and the overcast stays light). At `'high'` and `'ultra'`
+  it is drawn through its thickness (at least 800 m, whatever `thicknessMeters`), so a camera flies up through it; at
+  `'low'` it is a sheet. Never the `'ultra'` volume: `quality="high"` draws the same with less to compile. Use it for a
+  second, high layer (`altitudeMeters` 8000 to 12 000, `thicknessMeters={0}`); `'varied'` never forms it.
 - `showerVisibilityMeters`: rain or snow falling from the thickest cells, as grey shafts from the base to the ground,
   seen from below the layer: how far one sees through it under the cores, metres (1000 to 5000 moderate rain, a few
   hundred heavy snow). Default `Infinity`, none. Weak showers evaporate on the way down. The first finite value builds
@@ -261,13 +266,12 @@ export function TwoDecks() {
 
 The layers sort themselves each frame by distance from the camera's height, so the one nearer the camera is drawn
 over the other: from the ground the low layer hides the high one, from a plane between them each is seen on its own
-side, from space the high one covers the low one. The draw order changes only when the camera crosses a layer's middle
-(the render pipeline is rebuilt then, once). They share the overcast: the atmosphere's `sunOcclusion` is the light both
+side, from space the high one covers the low one. The order is a uniform, so crossing a layer rebuilds nothing. They share the overcast: the atmosphere's `sunOcclusion` is the light both
 let through (`1 - (1 - a) * (1 - b)`), `overcastTopMeters` the higher top, and the last layer uninstalled puts back the
 values from before. Sea reflections show the lowest layer in front.
 
-For fair weather with high cirrus, add `<Clouds name="cirrus" cloudType="cirrus" coverage={0.6} altitudeMeters={9000}
-thicknessMeters={0} />` over a cumulus layer; give it its own `seed` and a stronger `windMetersPerSecond` (jet-stream
+For fair weather with high cirrus, add `<Clouds name="cirrus" cloudType="cirrus" quality="high" coverage={0.4}
+altitudeMeters={9000} thicknessMeters={0} />` over a cumulus layer; give it its own `seed` and a stronger `windMetersPerSecond` (jet-stream
 winds) so it drifts apart from the clouds below.
 
 ### Quality on phones, and volumetric clouds

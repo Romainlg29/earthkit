@@ -6,11 +6,11 @@ let playwright
 try { playwright = load('playwright') } catch { playwright = createRequire(execSync('npm root -g').toString().trim() + '/')('playwright') }
 const [, , name = 'climb', query = 'example=weather&preset=fair', seconds = '20'] = process.argv
 const gpu = process.env.BROWSER_CHECKS_GPU === '1'
-const args = gpu ? ['--enable-unsafe-webgpu', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--force_high_performance_gpu'] : ['--enable-unsafe-webgpu', '--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--enable-features=Vulkan', '--use-vulkan=swiftshader', '--disable-background-timer-throttling']
+const args = gpu ? ['--enable-unsafe-webgpu', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--disable-features=CalculateNativeWinOcclusion', '--force_high_performance_gpu'] : ['--enable-unsafe-webgpu', '--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--enable-features=Vulkan', '--use-vulkan=swiftshader', '--disable-background-timer-throttling']
 const browser = await playwright.chromium.launch({ headless: false, args })
 const page = await browser.newPage({ viewport: gpu ? { width: 1920, height: 1080 } : { width: 320, height: 180 } })
 page.on('console', m => { if (m.type() === 'error' || m.text().includes('Clouds')) console.log('console:', m.text().slice(0, 250)) })
-await page.goto((process.env.PLAYGROUND_URL ?? 'http://localhost:5173') + '/?fixtures&details=0&' + query)
+await page.goto((process.env.PLAYGROUND_URL ?? 'http://localhost:5173') + '/?fixtures&details=0&camera=-60,-7.5,500,500,0,-3&' + query)
 await page.waitForFunction(() => { const i = window.earth?.inspect(); return i?.atmosphere?.ready && i.terrain?.tilesLoaded > 4 && i.shadersCompiling === 0 }, null, { timeout: 400000, polling: 500 })
 const result = await page.evaluate(async ({ seconds, gpu }) => {
   const { earth } = window
@@ -38,7 +38,7 @@ const result = await page.evaluate(async ({ seconds, gpu }) => {
     const own = frames.filter(f => f.leg === leg), sorted = own.map(f => f.milliseconds).sort((a, b) => a - b)
     report[leg] = {
       frames: own.length, median: +sorted[sorted.length >> 1].toFixed(1), p99: +sorted[Math.floor(sorted.length * 0.99)].toFixed(1), worst: +sorted.at(-1).toFixed(1),
-      long: own.filter(f => f.milliseconds > 2 * sorted[sorted.length >> 1]).map(f => `${Math.round(f.height)}m:${f.milliseconds.toFixed(0)}`).slice(0, 25),
+      long: own.filter(f => f.milliseconds > 2 * sorted[sorted.length >> 1]).map(f => `${Math.round(f.height)}m:${f.milliseconds.toFixed(0)}`).slice(0, 60),
       compilingMilliseconds: Math.round(own.reduce((sum, f) => sum + (f.compiling > 0 ? f.milliseconds : 0), 0)),
       compilingFrom: own.filter((f, i) => f.compiling > 0 && !(own[i - 1]?.compiling > 0)).map(f => Math.round(f.height)),
       passesChanged: own.at(-1).registered - own[0].registered,

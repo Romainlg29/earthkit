@@ -10,6 +10,7 @@ import {
   fractional,
   shellCrossing,
 } from './cloudNodes.js'
+import { findCirrus } from './cirrus.js'
 import { composeCloudLayer, stackCloudLayer, type StackedCloudLayer, unstackCloudLayer } from './cloudLayerStack.js'
 import type { CloudLighting } from './cloudLighting.js'
 import type { CloudMarch } from './cloudMarch.js'
@@ -171,7 +172,7 @@ export class CloudPass {
 
   /** A pixel's clouds into `result`: the sheet or the steps through the thickness, their light and haze, then the volume. */
   protected drawClouds(pass: CloudPassFrame, ray: CloudPixelRay, result: Node<'vec4'>): void {
-    const { view, focal, thicknessSteps, farStartKilometers, farJitter } = pass
+    const { focal, thicknessSteps } = pass
     const { scaledCamera, scaledOffset } = pass.view
     const { direction } = ray
     const sceneKilometers = this.sceneKilometers(pass, ray)
@@ -193,7 +194,22 @@ export class CloudPass {
     const sheet = shellCrossing(scaledCamera, scaledOffset, direction.mul(this.shading.inverseRadii))
     const pixel: CloudPixelRay = { ...ray, sceneKilometers, pixelPerKilometer } as CloudPixelRay
 
-    this.findSheet(pass, pixel, { sheet, hit, marchPixels } as CloudSheetFind)
+    const drawLayer = (): void => this.findLayer(pass, pixel, { sheet, hit, marchPixels } as CloudSheetFind)
+
+    if (thicknessSteps > 0) If(this.shading.streaks.greaterThan(0.5), () => findCirrus(this.shading, pass, pixel, hit)).Else(drawLayer)
+    else drawLayer()
+
+    this.shadeHit(pass, pixel, hit, result)
+    if (pass.volumetric) this.addVolume(pass, pixel, result)
+  }
+
+  /** The layer into `found.hit`: its sheet, or the steps through its thickness where that shows. */
+  protected findLayer(pass: CloudPassFrame, pixel: CloudPixelRay, found: CloudSheetFind): void {
+    const { view, thicknessSteps, farStartKilometers, farJitter } = pass
+    const { direction, sceneKilometers, pixelPerKilometer } = pixel
+    const { sheet, hit, marchPixels } = found
+
+    this.findSheet(pass, pixel, found)
     if (thicknessSteps > 0) {
       // Above the layer, a ray can pass over the mid-height shell and still cross the top of the layer, at the limb.
       If(sheet.hits.not().and(view.scaledOffsetTop.greaterThan(0)), () => {
@@ -216,9 +232,6 @@ export class CloudPass {
         )
       })
     }
-
-    this.shadeHit(pass, pixel, hit, result)
-    if (pass.volumetric) this.addVolume(pass, pixel, result)
   }
 
   /** How far the scene is along a pixel's ray, kilometres (1e9 for the sky). */
@@ -333,7 +346,7 @@ export class CloudPass {
           ? distanceKilometers.lessThan(sceneLimitKilometers).and(this.shading.farWeight(distanceKilometers).greaterThan(farJitter!))
           : distanceKilometers.lessThan(sceneLimitKilometers)
         const sampleSheet = (): void => {
-          const density = this.shading.density(point, footprintKilometers).toConst()
+          const density = this.shading.density(point, footprintKilometers, thicknessSteps === 0).toConst()
 
           If(density.greaterThan(0), () => {
             hit.distanceKilometers.assign(distanceKilometers)

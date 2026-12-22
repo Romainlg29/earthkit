@@ -742,6 +742,8 @@ export interface CloudViewNodes {
   scaledOffsetTop: UniformNode<'float', number>
   /** 0 to 1: the flat map and the camera's nearness to the layer fade the clouds (hidden inside it). */
   visibility: UniformNode<'float', number>
+  /** How many steps a layer of cirrus is drawn in: one from so far above that its thickness does not show. */
+  cirrusSteps: UniformNode<'float', number>
   /** 0 to 1: the flat map's fade alone, for the rain shafts, which show right up to the base. */
   morphVisibility: UniformNode<'float', number>
 }

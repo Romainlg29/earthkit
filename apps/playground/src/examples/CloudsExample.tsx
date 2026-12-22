@@ -71,7 +71,7 @@ const LayersAbove = ({ quality, shadows, windMetersPerSecond }: LayerAboveProps)
       key={`cirrus-${quality}`}
       name="cirrus"
       cloudType="cirrus"
-      quality={quality}
+      quality={(quality === 'auto' ? detectCloudQuality() : quality) === 'low' ? 'low' : 'high'}
       coverage={0.3}
       altitudeMeters={9000}
       thicknessMeters={0}
