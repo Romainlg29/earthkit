@@ -53,7 +53,7 @@ Everything changes live, haze included. `@earthkit/postprocessing` is needed onl
 
 Vanilla three.js: `const weather = new Weather({ preset: 'overcast' })`, `new Atmosphere({ parameters:
 weather.createAtmosphereParameters() })`, then `weather.driveClouds(clouds)`, `weather.driveWater(water)`,
-`weather.driveHeightFog(atmosphere)` and `weather.drivePrecipitation(new Precipitation())`; later `weather.setSettings(...)`
+`weather.driveHaze(atmosphere)`, `weather.driveHeightFog(atmosphere)` and `weather.drivePrecipitation(new Precipitation())`; later `weather.setSettings(...)`
 updates them all.
 
 ## Agent skill

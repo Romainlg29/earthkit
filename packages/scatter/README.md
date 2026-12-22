@@ -19,7 +19,7 @@ your object (trees, rocks, anything) standing on the terrain.
 - **On anything**: the terrain, following its exaggeration and edits, or your own meshes (`surface`).
 - **Stable**: the same objects at every zoom and every load, placed in a worker and drawn instanced.
 
-It ships no objects: the geometry is yours.
+Apart from grass, it ships no objects: the geometry is yours.
 
 ```sh
 pnpm add -E @earthkit/scatter@beta @earthkit/globe@beta three@0.187.0

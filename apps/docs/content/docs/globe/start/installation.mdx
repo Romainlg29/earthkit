@@ -29,8 +29,9 @@ pnpm add -D @types/three@0.187.0
 pnpm add @earthkit/baked-atmosphere@beta
 ```
 
-Optional, and used by every example on this site: the sky's textures as a 3 MB file, so a first visit downloads them instead of
-generating them. See [Fast loading](../examples/fast-loading.mdx).
+The sky's textures as a 3 MB file, so a first visit downloads them instead of generating them. Optional in your app, but most
+examples on this site import it: install it to copy them as they are. With Vite, also add it to `optimizeDeps.exclude`
+([bundler setup](../../baked-atmosphere/guides/use-baked-atmosphere.md)). See [Fast loading](../examples/fast-loading.mdx).
 
 ## Entry points
 

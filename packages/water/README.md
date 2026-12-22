@@ -14,8 +14,10 @@ the terrain is water, over the imagery and any terrain style:
   shallows.
 - **Gloss** from the wind: the sea mirrors the sky, the clouds and the sun's glint, which widens as the wind rises.
 - **Waves** from an ocean spectrum, with foam where crests break. They feel the bottom, bend around headlands and break as surf
-  where the depth is known. Computed on the GPU under WebGPU, on the CPU under WebGL 2.
+  where the depth is known.
 - **Boats float**: wave probes read the surface's height and normal back (`water.createProbe()`, `useWaveProbe`).
+- The waves run on the GPU under WebGPU and on the CPU under WebGL 2; the displaced sea mesh, the surf and the probes need
+  WebGPU.
 - On the flat map, the sea takes a map colour.
 
 ```sh
