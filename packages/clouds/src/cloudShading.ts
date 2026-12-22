@@ -41,7 +41,6 @@ import {
   SMALLEST_OCTAVE_PIXELS,
   STRATUS_COVERAGE_GAIN,
   UNRESOLVED_EDGE_WIDTH,
-  VOLUME_CLOUD_OCTAVES,
   VOLUME_COVERAGE_GAIN,
   VOLUME_EDGE_COVERAGE,
   VOLUME_LOWEST_TOP,
@@ -423,7 +422,8 @@ export class CloudShading {
     footprintKilometers: Node<'float'>,
     octaves: number,
   ): { density: Node<'float'>; top: Node<'float'> } {
-    const { value, threshold, shown } = this.cloudNoise(drifted, localCoverage, footprintKilometers, octaves)
+    const { value, shown } = this.cloudNoiseValue(drifted, footprintKilometers, octaves)
+    const threshold = this.coverageThreshold(localCoverage)
     // Where the clouds' octaves are too fine to draw, the noise is its mean, 0.5, and the threshold alone would cut the
     // weather's coverage into hard blobs: the edge widens instead, so far clouds thin out over the weather's partly cloudy areas.
     const edgeWidth = mix(float(UNRESOLVED_EDGE_WIDTH), float(RESOLVED_EDGE_WIDTH), shown).toConst()
@@ -444,15 +444,10 @@ export class CloudShading {
   }
 
   /**
-   * The clouds' noise at a drifted point and its threshold for `localCoverage` (`coverageThreshold`, per pixel): the
-   * clouds are where the value is over the threshold, thicker the further over.
+   * The clouds' noise at a drifted point and the share of its octaves shown there: the clouds are where the value is over
+   * `coverageThreshold`, thicker the further over.
    */
-  cloudNoise(
-    drifted: Node<'vec3'>,
-    localCoverage: Node<'float'>,
-    footprintKilometers: Node<'float'>,
-    octaves: number,
-  ): { value: Node<'float'>; threshold: Node<'float'>; shown: Node<'float'> } {
+  cloudNoiseValue(drifted: Node<'vec3'>, footprintKilometers: Node<'float'>, octaves: number): { value: Node<'float'>; shown: Node<'float'> } {
     // Cirrus' noise squeezed north to south (along the polar axis), so its streaks run east to west away from the poles.
     const streaked = vec3(drifted.x, drifted.y, drifted.z.mul(this.streaks.mul(CIRRUS_STRETCH - 1).add(1)))
     // Octaves are culled between their widths east to west and north to south: fine fibres, with the shimmer of the
@@ -465,31 +460,34 @@ export class CloudShading {
       persistence: CLOUD_PERSISTENCE,
       normalizingOctaves: CLOUD_QUALITY_LEVELS[this.quality()].cloudOctaves,
     })
-    const threshold = float(0.5)
+    // Cirrus' fibres: the noise folded about its mean (ridged), so the clouds are thin strands along its crossings. Spread
+    // back over the same range so the coverage holds: the folded noise crowds near 0 (about half of it within a third of
+    // the spread, for noise within the spread two thirds of the time), which the power evens out.
+    const folded = saturate(abs(cloud.value.sub(0.5)).div(COVERAGE_NOISE_SPREAD))
+    const ridged = float(0.5 + COVERAGE_NOISE_SPREAD).sub(pow(folded, RIDGE_EVENING_POWER).mul(2 * COVERAGE_NOISE_SPREAD))
+
+    return { value: mix(cloud.value, ridged, this.streaks) as unknown as Node<'float'>, shown: cloud.shown }
+  }
+
+  /** The value over which the clouds' noise is a cloud, for the share of the sky covered around a point. */
+  coverageThreshold(localCoverage: Node<'float'>): Node<'float'> {
+    return float(0.5)
       .add(
         float(0.5)
           .sub(localCoverage)
           .mul(2 * COVERAGE_NOISE_SPREAD),
       )
       .toConst() as unknown as Node<'float'>
-    // Cirrus' fibres: the noise folded about its mean (ridged), so the clouds are thin strands along its crossings. Spread
-    // back over the same range so the coverage holds: the folded noise crowds near 0 (about half of it within a third of
-    // the spread, for noise within the spread two thirds of the time), which the power evens out.
-    const folded = saturate(abs(cloud.value.sub(0.5)).div(COVERAGE_NOISE_SPREAD))
-    const ridged = float(0.5 + COVERAGE_NOISE_SPREAD).sub(pow(folded, RIDGE_EVENING_POWER).mul(2 * COVERAGE_NOISE_SPREAD))
-    const value = mix(cloud.value, ridged, this.streaks) as unknown as Node<'float'>
-
-    return { value, threshold, shown: cloud.shown }
   }
 
   /**
    * The layer's clouds over a drifted point, for the volume (`CloudEnvelope`): its share of cover rises from none a little
    * outside the layer's cloud edge to all of it inside, so single clouds stray past the edge and thin out towards it, and
    * the cover averages the layer's; the tops rise from `VOLUME_LOWEST_TOP` outside the edge (two thirds of the thickness at it) to the full thickness in the cores.
+   * `noise` is `cloudNoiseValue` there over `VOLUME_CLOUD_OCTAVES`.
    */
-  volumeEnvelope(drifted: Node<'vec3'>, localCoverage: Node<'float'>, heaping: Node<'float'>, footprintKilometers: Node<'float'>): CloudEnvelope {
-    const { value, threshold } = this.cloudNoise(drifted, localCoverage, footprintKilometers, VOLUME_CLOUD_OCTAVES)
-    const margin = value.sub(threshold).div(COVERAGE_NOISE_SPREAD).toConst()
+  volumeEnvelope(drifted: Node<'vec3'>, noise: Node<'float'>, localCoverage: Node<'float'>, heaping: Node<'float'>): CloudEnvelope {
+    const margin = noise.sub(this.coverageThreshold(localCoverage)).div(COVERAGE_NOISE_SPREAD).toConst()
     // Stratus covers its area in full, with a sharper edge about the same place; from stratocumulus up, the clouds are lumps.
     const lumpiness = smoothstep(0, 0.5, heaping).toConst() as unknown as Node<'float'>
     const coverageGain = mix(float(STRATUS_COVERAGE_GAIN), float(VOLUME_COVERAGE_GAIN), lumpiness)
