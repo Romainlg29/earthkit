@@ -38,7 +38,7 @@ export interface ArcsSettings {
   color?: ColorRepresentation
   /** Default: 2. */
   widthPixels?: number
-  /** Default: 0.9. */
+  /** Default: 1. */
   opacity?: number
   /** How high arcs rise, as a share of the distance they cover. Default: 0.15. */
   heightRatio?: number
@@ -53,7 +53,7 @@ const toColor = new Color()
 const point = { longitudeDegrees: 0, latitudeDegrees: 0 }
 
 /** @internal */
-export const ARCS_DEFAULTS: Required<ArcsSettings> = { color: '#4dabf7', widthPixels: 2, opacity: 0.9, heightRatio: 0.15, flow: null, segments: 64 }
+export const ARCS_DEFAULTS: Required<ArcsSettings> = { color: '#4dabf7', widthPixels: 2, opacity: 1, heightRatio: 0.15, flow: null, segments: 64 }
 
 /**
  * Arcs over the Earth between pairs of places: flights, trade, migration, network traffic. Each follows the great circle

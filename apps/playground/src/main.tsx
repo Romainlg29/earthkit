@@ -5,6 +5,7 @@ import './styles.css'
 
 import { AfterburnerDemo } from './AfterburnerDemo'
 import { AfterburnerExample } from './examples/AfterburnerExample'
+import { AnalysisExample } from './examples/AnalysisExample'
 import { AtmosphereTest } from './AtmosphereTest'
 import { CameraExample } from './examples/CameraExample'
 import { CityExample } from './examples/CityExample'
@@ -68,6 +69,7 @@ const examples = {
   draw: DrawExample,
   shapes: ShapesExample,
   measure: MeasureExample,
+  analysis: AnalysisExample,
   geocoder: GeocoderExample,
   compare: CompareExample,
   controllers: ControllersExample,

@@ -22,7 +22,7 @@ export interface FlowLinesSettings {
   color?: ColorRepresentation
   /** Default: 3. */
   widthPixels?: number
-  /** Default: 0.9. */
+  /** Default: 1. */
   opacity?: number
   /** Metres between two pulses. Default: 1000. */
   spacingMeters?: number
@@ -49,7 +49,7 @@ const color = new Color()
 export const FLOW_LINES_DEFAULTS: Required<FlowLinesSettings> = {
   color: '#4dabf7',
   widthPixels: 3,
-  opacity: 0.9,
+  opacity: 1,
   spacingMeters: 1000,
   speedMetersPerSecond: 300,
   pulseLength: 0.5,

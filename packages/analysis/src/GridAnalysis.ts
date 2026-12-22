@@ -27,6 +27,9 @@ export interface AnalysisArea {
 
 /** Time spent per frame, so the map stays smooth while an analysis runs. */
 const FRAME_BUDGET_MILLISECONDS = 4
+/** On frames that are slow anyway, this share of them, up to `LONGEST_BUDGET_MILLISECONDS`: the result would take minutes otherwise. */
+const FRAME_BUDGET_SHARE = 0.2
+const LONGEST_BUDGET_MILLISECONDS = 50
 /** Terrain keeps loading for a while: seconds without a change before its heights are read again. */
 const QUIET_SECONDS = 0.6
 /** The heights are read again when the camera is this many times nearer than the last time: finer terrain is there. */
@@ -156,7 +159,7 @@ export abstract class GridAnalysis<Result> implements StatefulPlugin<AnalysisSta
     const watching = this.watchTerrain(frame, this.grid)
     const working = this.row !== null || this.steps !== null
 
-    if (working) this.work(frame.earth, this.grid)
+    if (working) this.work(frame.earth, this.grid, Math.min(Math.max(FRAME_BUDGET_MILLISECONDS, frame.deltaSeconds * 1000 * FRAME_BUDGET_SHARE), LONGEST_BUDGET_MILLISECONDS))
 
     return watching || working
   }
@@ -190,8 +193,8 @@ export abstract class GridAnalysis<Result> implements StatefulPlugin<AnalysisSta
   }
 
   /** A frame's share of the work: heights first, then the analysis. */
-  protected work(earth: Earth, grid: ElevationGrid): void {
-    const end = performance.now() + FRAME_BUDGET_MILLISECONDS
+  protected work(earth: Earth, grid: ElevationGrid, budgetMilliseconds: number): void {
+    const end = performance.now() + budgetMilliseconds
 
     if (this.row !== null) {
       const heightAt = createTerrainHeightQuery(earth)

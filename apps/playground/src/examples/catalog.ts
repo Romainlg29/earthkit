@@ -44,6 +44,7 @@ export const catalog: CatalogGroup[] = [
     entries: [
       { title: 'Draw', example: 'draw' },
       { title: 'Measure', example: 'measure' },
+      { title: 'Terrain analysis', example: 'analysis', hint: 'viewshed' },
       { title: 'Shapes and solids', example: 'shapes' },
       { title: 'Compare', example: 'compare' },
       { title: 'Camera helpers', example: 'camera' },

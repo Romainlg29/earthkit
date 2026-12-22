@@ -26,8 +26,8 @@ export interface ContoursSettings {
 export const CONTOURS_DEFAULTS: Required<ContoursSettings> = { intervalMeters: null, majorEvery: 5, color: '#5c3d1e', opacity: 0.7, widthPixels: 1, majorWidthPixels: 2 }
 
 const INTERVALS_METERS = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000]
-/** The interval picked is at least this many pixels of the ground seen from above: steep slopes still show lines apart. */
-const INTERVAL_PIXELS = 1.5
+/** The interval picked is at least what this many pixels cover: a slope of 30 % seen from above then has its lines 10 pixels apart. */
+const INTERVAL_PIXELS = 3
 
 const cameraPosition = new Vector3()
 const geodetic: GeodeticRadians = { longitude: 0, latitude: 0, heightMeters: 0 }
@@ -109,12 +109,12 @@ export class Contours implements EarthPlugin {
   protected update({ earth, camera }: PluginFrame): void {
     if (this.settings.intervalMeters !== null) return
 
-    const wanted = this.readHeight(earth, camera) * this.pixelAngle(earth, camera) * INTERVAL_PIXELS * 10
-    let interval = INTERVALS_METERS[0]!
+    const wanted = this.readHeight(earth, camera) * this.pixelAngle(earth, camera) * INTERVAL_PIXELS
+    let index = 0
 
-    for (let index = 0; index < INTERVALS_METERS.length && interval < wanted; index++) interval = INTERVALS_METERS[index]!
+    while (index < INTERVALS_METERS.length - 1 && INTERVALS_METERS[index]! < wanted) index++
 
-    this.uniforms.interval.value = interval
+    this.uniforms.interval.value = INTERVALS_METERS[index]!
   }
 
   /** How high the camera is above the ground under it. @hot */
