@@ -2424,9 +2424,9 @@ Simulated over random rays with the march's strides and steps back, for clouds o
 the steps outgrew the spacing (clouds of 2 km), and mixed over several cells. The local coverage and its threshold still
 count at each step.
 
-Measured on an M4 at 2880 x 1800, four interleaved rounds, with the first version: the march went from 21.4 to 13.0 ms in
-the weather example and from 37.0 to 23.7 ms under cumulus, with no more pixels changed than between two loads of the
-same code. 64 steps instead of 96 saved 1.7 ms of the frame more, but flattened the far clouds' tops and drew stripes
+Measured on an M4 at 2880 x 1800, interleaved with the old code: the march went from 20.7 to 12.6 ms in the weather
+example and from 37.2 to 22.8 ms under cumulus, with about as many pixels changed as between two loads of the same code.
+64 steps instead of 96 saved 1.7 ms of the frame more, but flattened the far clouds' tops and drew stripes
 on their lit sides, so the steps stayed at 96.
 
 ### Clouds: the volume's steps
