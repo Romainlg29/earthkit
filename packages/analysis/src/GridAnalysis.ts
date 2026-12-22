@@ -1,0 +1,227 @@
+import type { Earth } from '@earthkit/globe'
+import { PLUGIN_API_VERSION, type DrapedLayerHandle, type PluginContext, type PluginFrame, type StatefulPlugin } from '@earthkit/globe/plugin'
+import { Vector3 } from 'three'
+
+import { DrapedRaster } from './DrapedRaster.js'
+import { boundsAround, ElevationGrid } from './ElevationGrid.js'
+import { createTerrainHeightQuery } from './terrainHeightQuery.js'
+
+/** What an analysis over an area shows now. */
+export interface AnalysisState<Result> {
+  /** `'waiting'`: for terrain to load where it is needed. */
+  readonly status: 'idle' | 'waiting' | 'computing' | 'ready'
+  /** From 0 to 1 while computing. */
+  readonly progress: number
+  /** The last result; it stays while a new one is worked out. */
+  readonly result: Result | null
+  /** The heights the result was worked out from. */
+  readonly grid: ElevationGrid | null
+}
+
+/** A square to analyse. */
+export interface AnalysisArea {
+  center: readonly [longitudeDegrees: number, latitudeDegrees: number, ...unknown[]]
+  radiusMeters: number
+  resolution: number
+}
+
+/** Time spent per frame, so the map stays smooth while an analysis runs. */
+const FRAME_BUDGET_MILLISECONDS = 4
+/** Terrain keeps loading for a while: seconds without a change before its heights are read again. */
+const QUIET_SECONDS = 0.6
+/** The heights are read again when the camera is this many times nearer than the last time: finer terrain is there. */
+const NEARER = 0.7
+
+const cameraPosition = new Vector3()
+const areaPosition = new Vector3()
+
+/**
+ * What `Viewshed` and `SunHours` share: heights read from the terrain in view, an analysis spread over frames, and its
+ * picture on the terrain. It runs again when the settings change, and as finer terrain loads.
+ */
+export abstract class GridAnalysis<Result> implements StatefulPlugin<AnalysisState<Result>> {
+  readonly name: string
+  readonly apiVersion = PLUGIN_API_VERSION
+  protected state: AnalysisState<Result> = { status: 'idle', progress: 0, result: null, grid: null }
+  protected readonly listeners = new Set<(state: AnalysisState<Result>) => void>()
+  protected readonly raster = new DrapedRaster()
+  protected handle: DrapedLayerHandle | null = null
+  protected earth: Earth | null = null
+  protected grid: ElevationGrid | null = null
+  protected steps: Generator<number, Result> | null = null
+  /** The next row of heights to read, or null when they are all read. */
+  protected row: number | null = null
+  protected heightsChanged = false
+  protected terrainVersion = -1
+  protected quietSeconds = 0
+  protected sampledDistanceMeters = Infinity
+
+  constructor(name: string) {
+    this.name = name
+  }
+
+  getState = (): AnalysisState<Result> => this.state
+
+  subscribe = (listener: (state: AnalysisState<Result>) => void): (() => void) => {
+    this.listeners.add(listener)
+
+    return () => void this.listeners.delete(listener)
+  }
+
+  install(context: PluginContext): void {
+    this.earth = context.earth
+    this.handle = context.registerDrapedLayer({ id: this.name, premultipliedAlpha: true, bounds: () => this.raster.bounds, draw: inputs => this.raster.draw(inputs) })
+    context.onUpdate(frame => this.update(frame))
+    context.onDispose(() => {
+      this.raster.dispose()
+      this.handle = null
+      this.earth = null
+    })
+    this.restart()
+  }
+
+  /** Reads the terrain and works everything out again. It happens by itself as terrain loads. */
+  refresh(): void {
+    if (this.grid === null) return this.restart()
+
+    this.row = 0
+    this.heightsChanged = true
+    this.steps = null
+    this.earth?.requestFrame()
+  }
+
+  /** The square to analyse, or null for none. */
+  protected abstract readArea(): AnalysisArea | null
+  /** The analysis of a grid: yields its progress. Null while the grid lacks what it needs. */
+  protected abstract analyse(grid: ElevationGrid): Generator<number, Result> | null
+  /** The picture of a result: sRGB red, green, blue and alpha per point. */
+  protected abstract paint(grid: ElevationGrid, result: Result, pixels: Uint8Array): void
+
+  /** Starts over with a new grid, after the settings changed. */
+  protected restart(): void {
+    const area = this.readArea()
+
+    this.steps = null
+    if (area === null) {
+      this.grid = null
+      this.row = null
+      this.clearRaster()
+      this.setState({ status: 'idle', progress: 0, result: null, grid: null })
+
+      return
+    }
+
+    const { center, radiusMeters, resolution } = area
+
+    this.grid = new ElevationGrid({ bounds: boundsAround(center, radiusMeters), columns: resolution, rows: resolution })
+    this.refresh()
+  }
+
+  /** Paints the result held again: a colour changed. */
+  protected repaint(): void {
+    const { grid, result } = this.state
+
+    if (grid === null || result === null) return
+
+    const pixels = new Uint8Array(grid.columns * grid.rows * 4)
+    const before = this.raster.bounds
+
+    this.paint(grid, result, pixels)
+    this.raster.setPicture(pixels, grid.columns, grid.rows, grid.bounds)
+    if (before !== null) this.handle?.invalidate(before)
+
+    this.handle?.invalidate(this.raster.bounds!)
+    this.earth?.requestFrame()
+  }
+
+  protected clearRaster(): void {
+    const { bounds } = this.raster
+
+    this.raster.clear()
+    if (bounds !== null) this.handle?.invalidate(bounds)
+
+    this.earth?.requestFrame()
+  }
+
+  protected setState(change: Partial<AnalysisState<Result>>): void {
+    this.state = { ...this.state, ...change }
+    for (const listener of this.listeners) listener(this.state)
+  }
+
+  /** True while there is work left. */
+  protected update(frame: PluginFrame): boolean {
+    this.raster.startFrame()
+    if (this.grid === null) return false
+
+    const watching = this.watchTerrain(frame, this.grid)
+    const working = this.row !== null || this.steps !== null
+
+    if (working) this.work(frame.earth, this.grid)
+
+    return watching || working
+  }
+
+  /** Has the heights read again when terrain that may be finer, or missing before, has come in. True while it waits for quiet. */
+  protected watchTerrain({ earth, camera, deltaSeconds }: PluginFrame, grid: ElevationGrid): boolean {
+    const version = earth.terrain?.visibleTilesVersion ?? -1
+
+    if (version !== this.terrainVersion) {
+      this.terrainVersion = version
+      this.quietSeconds = 0
+
+      return true
+    }
+
+    if (this.quietSeconds >= QUIET_SECONDS) return false
+
+    this.quietSeconds += deltaSeconds
+    if (this.quietSeconds < QUIET_SECONDS) return true
+
+    const { bounds } = grid
+    const middle = [(bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2] as [number, number]
+    const distance = cameraPosition.setFromMatrixPosition(camera.matrixWorld).distanceTo(earth.camera.toScenePosition(middle, areaPosition))
+
+    if (this.row !== null || (distance > this.sampledDistanceMeters * NEARER && grid.missingShare === 0)) return false
+
+    this.sampledDistanceMeters = Math.min(distance, this.sampledDistanceMeters)
+    this.row = 0
+
+    return true
+  }
+
+  /** A frame's share of the work: heights first, then the analysis. */
+  protected work(earth: Earth, grid: ElevationGrid): void {
+    const end = performance.now() + FRAME_BUDGET_MILLISECONDS
+
+    if (this.row !== null) {
+      const heightAt = createTerrainHeightQuery(earth)
+
+      while (this.row < grid.rows && performance.now() < end) {
+        if (grid.sampleRows(heightAt, this.row, this.row + 1)) this.heightsChanged = true
+
+        this.row++
+      }
+
+      if (this.row < grid.rows) return
+
+      this.row = null
+      if (!this.heightsChanged) return
+
+      this.heightsChanged = false
+      this.steps = this.analyse(grid)
+      this.setState({ status: this.steps === null ? 'waiting' : 'computing', progress: 0 })
+
+      return
+    }
+
+    while (this.steps !== null && performance.now() < end) {
+      const step = this.steps.next()
+
+      if (step.done === true) {
+        this.steps = null
+        this.setState({ status: 'ready', progress: 1, result: step.value, grid })
+        this.repaint()
+      } else if (step.value - this.state.progress >= 0.1) this.setState({ progress: step.value })
+    }
+  }
+}

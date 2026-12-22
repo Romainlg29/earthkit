@@ -45,6 +45,8 @@ export interface GraticuleState {
 
 /** Points looked at along an edge of the screen for the lines that cross it. */
 const EDGE_SAMPLES = 48
+/** The least distance between two labels along an edge: the room their text takes. */
+const LABEL_SPACING_PIXELS = { longitude: 72, latitude: 20 }
 /** Draws after which a region's vertices are no longer in use by the GPU. */
 const RETIRE_FRAMES = 3
 
@@ -196,6 +198,7 @@ export class Graticule implements StatefulPlugin<GraticuleState> {
     const { viewportWidthPixels: width, viewportHeightPixels: height } = earth.camera
     const along = (axis: 'longitude' | 'latitude'): GraticuleLabel[] => {
       const labels: GraticuleLabel[] = []
+      let lastPlace = -Infinity
       const seen = samples.map((sample, index) => {
         const place = (index / EDGE_SAMPLES) * 2 - 1
 
@@ -211,6 +214,12 @@ export class Graticule implements StatefulPlugin<GraticuleState> {
 
         const share = (index + crossing.share) / EDGE_SAMPLES
         const { degrees } = crossing
+        const place = share * (axis === 'longitude' ? width : height)
+
+        // Towards the horizon the lines close up.
+        if (place - lastPlace < LABEL_SPACING_PIXELS[axis]) continue
+
+        lastPlace = place
 
         labels.push({
           text: formatGraticuleAngle(degrees, axis, spacingDegrees),

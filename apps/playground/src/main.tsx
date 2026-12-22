@@ -28,7 +28,9 @@ import { PerformanceExample } from './examples/PerformanceExample'
 import { RenderPassesExample } from './examples/RenderPassesExample'
 import { SdfShapesExample } from './examples/SdfShapesExample'
 import { ShapesExample } from './examples/ShapesExample'
+import { LayersExample } from './examples/LayersExample'
 import { TerrainExample } from './examples/TerrainExample'
+import { TracksExample } from './examples/TracksExample'
 import { WorldLabelsExample } from './examples/WorldLabelsExample'
 import { MapDemo } from './MapDemo'
 import { PrecisionTest } from './PrecisionTest'
@@ -60,6 +62,8 @@ const examples = {
   heatmap: HeatmapExample,
   terrain: TerrainExample,
   overlay: OverlayExample,
+  tracks: TracksExample,
+  layers: LayersExample,
   embedded: EmbeddedExample,
   draw: DrawExample,
   shapes: ShapesExample,

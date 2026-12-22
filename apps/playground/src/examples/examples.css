@@ -566,3 +566,20 @@
     visibility: hidden;
   }
 }
+
+.grid-label {
+  position: absolute;
+  padding: 2px 6px;
+  color: white;
+  font: 11px/1.2 system-ui, sans-serif;
+  text-shadow: 0 0 3px black;
+  pointer-events: none;
+}
+
+.grid-label[data-axis='longitude'] {
+  transform: translate(-50%, -100%);
+}
+
+.grid-label[data-axis='latitude'] {
+  transform: translateY(-50%);
+}

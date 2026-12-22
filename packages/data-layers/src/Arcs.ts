@@ -28,7 +28,7 @@ export interface ArcFlow {
   length?: number
   /** Pulses that arrive each second. Default: 0.4. */
   perSecond?: number
-  /** How much of the arc shows between pulses, 0 to 1. Default: 0.2. */
+  /** How much of the arc shows between pulses, 0 to 1. Default: 0.35. */
   baseOpacity?: number
 }
 
@@ -107,7 +107,7 @@ export class Arcs extends LineLayer<Arc> {
 
     this.lines.setOptions({
       opacity,
-      pulses: flow === null ? null : { period: 1 / Math.max(flow.count ?? 1, 1e-3), length: flow.length ?? 0.4, perSecond: flow.perSecond ?? 0.4, baseOpacity: flow.baseOpacity ?? 0.2 },
+      pulses: flow === null ? null : { period: 1 / Math.max(flow.count ?? 1, 1e-3), length: flow.length ?? 0.4, perSecond: flow.perSecond ?? 0.4, baseOpacity: flow.baseOpacity ?? 0.35 },
     })
     this.redraw()
   }
