@@ -2,6 +2,7 @@ import TinySDF from '@mapbox/tiny-sdf'
 import Pbf from 'pbf'
 
 import { clusterRegistry, isClusterCodePoint } from './clusters.js'
+import { ShelfPacker } from './ShelfPacker.js'
 import type { AtlasGlyphUpdate, AtlasUpdate } from './types.js'
 
 /** Glyph SDFs are drawn at this font size, in pixels (MapLibre's ONE_EM). */
@@ -63,21 +64,15 @@ export const parseGlyphRange = (buffer: ArrayBuffer | Uint8Array): Glyph[] => {
   return glyphs
 }
 
-const ATLAS_WIDTH = 1024
-const ATLAS_MAXIMUM_HEIGHT = 4096
-
 /**
- * Packs glyph bitmaps into one single-channel atlas with a shelf packer, and records what changed so the
- * main thread can mirror it. The atlas only grows (in height): placed glyphs never move, so text meshes
- * made earlier stay valid.
+ * Packs glyph bitmaps into one single-channel atlas, and records what changed so the main thread can mirror it.
  */
-export class GlyphAtlas {
-  width = ATLAS_WIDTH
-  height = 256
-  protected readonly shelves: Array<{ y: number; height: number; x: number }> = []
+export class GlyphAtlas extends ShelfPacker {
   protected readonly updates: AtlasGlyphUpdate[] = []
-  protected sizeChanged = true
-  protected warnedFull = false
+
+  constructor() {
+    super(256)
+  }
 
   /** Places a bitmap; returns its top-left, or null if the atlas is full. */
   add(width: number, height: number, data: Uint8Array): { x: number; y: number } | null {
@@ -105,38 +100,6 @@ export class GlyphAtlas {
     this.sizeChanged = false
 
     return update
-  }
-
-  protected allocate(width: number, height: number): { x: number; y: number } | null {
-    if (width > this.width) return null
-
-    let best: (typeof this.shelves)[number] | undefined
-
-    for (const shelf of this.shelves) {
-      const fits = shelf.height >= height && shelf.height <= height * 1.5 && this.width - shelf.x >= width
-
-      if (fits && (best === undefined || shelf.height < best.height)) best = shelf
-    }
-
-    if (best === undefined) {
-      const top = this.shelves.reduce((bottom, shelf) => Math.max(bottom, shelf.y + shelf.height), 0)
-
-      while (top + height > this.height) {
-        if (this.height * 2 > ATLAS_MAXIMUM_HEIGHT) return null
-
-        this.height *= 2
-        this.sizeChanged = true
-      }
-
-      best = { y: top, height, x: 0 }
-      this.shelves.push(best)
-    }
-
-    const position = { x: best.x, y: best.y }
-
-    best.x += width
-
-    return position
   }
 }
 

@@ -8,6 +8,7 @@ import { compileInBackground, holdBackgroundCompilation, stopCompilingInBackgrou
 import type { Earth } from './Earth.js'
 import { PipelineBuild, type BuiltStep } from './renderPipelineBuild.js'
 import { createFxaaEntry, isCopyOf, PassPresenceNode } from './renderPipelineNodes.js'
+import { discardMultisampledColor } from './multisampledColor.js'
 import { afterRender, createCompiler, disposeAll, releaseFrameBufferTargets, type RendererState } from './renderPipelineSupport.js'
 
 /** Edge antialiasing in the `display` stage. */
@@ -228,6 +229,7 @@ export class EarthRenderPipeline {
    * again when the scene pass or the camera is replaced.
    */
   attach(renderPipeline: RenderPipeline, scenePass: PassNode, camera: Camera): void {
+    discardMultisampledColor(scenePass, renderPipeline.renderer, () => this.earth.requestFrame())
     this.attachInputs(renderPipeline, { color: scenePass.getTextureNode('output'), depth: scenePass.getTextureNode('depth'), camera, scene: scenePass.scene })
   }
 

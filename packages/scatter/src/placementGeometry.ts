@@ -16,10 +16,13 @@ const WGS84_SECOND_ECCENTRICITY_SQUARED = WGS84_ECCENTRICITY_SQUARED / (1 - WGS8
  * const [longitudeRadians, latitudeRadians] = toGeodetic(6_378_137, 0, 0, [0, 0])
  */
 export const toGeodetic = (x: number, y: number, z: number, target: number[]): number[] => {
-  const distanceFromAxis = Math.hypot(x, y)
-  const theta = Math.atan2(z * WGS84_SEMI_MAJOR_AXIS, distanceFromAxis * WGS84_SEMI_MINOR_AXIS)
-  const sine = Math.sin(theta)
-  const cosine = Math.cos(theta)
+  const distanceFromAxis = Math.sqrt(x * x + y * y)
+  // The parametric latitude's sine and cosine, without the angle: this runs for every vertex and every object.
+  const parametricZ = z * WGS84_SEMI_MAJOR_AXIS
+  const parametricAxis = distanceFromAxis * WGS84_SEMI_MINOR_AXIS
+  const parametricLength = Math.sqrt(parametricZ * parametricZ + parametricAxis * parametricAxis)
+  const sine = parametricZ / parametricLength
+  const cosine = parametricAxis / parametricLength
 
   target[0] = Math.atan2(y, x)
   target[1] = Math.atan2(
@@ -38,7 +41,7 @@ export const toGeodetic = (x: number, y: number, z: number, target: number[]): n
 export const ellipsoidHeight = (x: number, y: number, z: number, latitude: number): number => {
   const sine = Math.sin(latitude)
 
-  return Math.hypot(x, y) * Math.cos(latitude) + z * sine - WGS84_SEMI_MAJOR_AXIS * Math.sqrt(1 - WGS84_ECCENTRICITY_SQUARED * sine * sine)
+  return Math.sqrt(x * x + y * y) * Math.cos(latitude) + z * sine - WGS84_SEMI_MAJOR_AXIS * Math.sqrt(1 - WGS84_ECCENTRICITY_SQUARED * sine * sine)
 }
 
 /**

@@ -351,11 +351,11 @@ export class Track {
 
   /** The place and velocity just worked out, as degrees, metres and a heading. @hot */
   protected writeState(target: TrackState): void {
-    const length = Math.hypot(place[0]!, place[1]!, place[2]!)
+    const length = Math.sqrt(place[0]! * place[0]! + place[1]! * place[1]! + place[2]! * place[2]!)
     const x = place[0]! / length
     const y = place[1]! / length
     const z = place[2]! / length
-    const across = Math.hypot(x, y)
+    const across = Math.sqrt(x * x + y * y)
 
     target.longitudeDegrees = Math.atan2(y, x) / DEGREES
     target.latitudeDegrees = Math.atan2(z, across) / DEGREES
@@ -366,7 +366,7 @@ export class Track {
     const east = (-sine * velocity[0]! + cosine * velocity[1]!) / length
     const north = (-z * cosine * velocity[0]! - z * sine * velocity[1]! + across * velocity[2]!) / length
 
-    target.speedMetersPerSecond = Math.hypot(east, north) * (EARTH_MEAN_RADIUS_METERS + place[3]!)
+    target.speedMetersPerSecond = Math.sqrt(east * east + north * north) * (EARTH_MEAN_RADIUS_METERS + place[3]!)
     if (target.speedMetersPerSecond > STANDING_METERS_PER_SECOND) target.headingDegrees = (Math.atan2(east, north) / DEGREES + 360) % 360
   }
 
@@ -404,7 +404,9 @@ export class Track {
 
     this.chord(index, velocity)
 
-    return Math.hypot(velocity[0]!, velocity[1]!, velocity[2]!) * EARTH_MEAN_RADIUS_METERS > STANDING_METERS_PER_SECOND
+    const speed = Math.sqrt(velocity[0]! * velocity[0]! + velocity[1]! * velocity[1]! + velocity[2]! * velocity[2]!)
+
+    return speed * EARTH_MEAN_RADIUS_METERS > STANDING_METERS_PER_SECOND
   }
 
   /** The heading between sample `index` and the next, at its start (0) or end (1); `target` keeps its place. @hot */

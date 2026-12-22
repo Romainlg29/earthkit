@@ -154,7 +154,7 @@ class PlacementPass implements PlacementTally, PlacementResultOptions {
     this.query.highest = request.topmost ? this.highest : null
     this.keepClear =
       avoid !== undefined && avoid !== null && avoid.length > 0
-        ? new ClearanceGrid(avoid, Math.hypot(this.inverse[0]!, this.inverse[3]!, this.inverse[6]!))
+        ? new ClearanceGrid(avoid, Math.sqrt(this.inverse[0]! ** 2 + this.inverse[3]! ** 2 + this.inverse[6]! ** 2))
         : null
     this.footprintRadii = request.footprintRadii ?? NO_FOOTPRINTS
     this.positionKnown = request.surfaces === null && request.topmost

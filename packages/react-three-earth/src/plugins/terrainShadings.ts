@@ -1,5 +1,5 @@
 import type { Node } from 'three/webgpu'
-import { addListener, notifyListeners } from './listeners.js'
+import { DefinitionRegistry } from './DefinitionRegistry.js'
 
 /**
  * What a terrain shading reads, per fragment of a terrain tile: the material's slots as the shadings before it left
@@ -63,12 +63,6 @@ const validateTerrainShading = (definition: TerrainShadingDefinition): void => {
 }
 
 /**
- * Listener of a registry: called after a shading was registered or removed.
- * @internal
- */
-export type TerrainShadingListener = () => void
-
-/**
  * The terrain shadings installed on one `Earth` (`earth.terrainShadings`). Plugins register through
  * `context.registerTerrainShading`; the earth's terrain applies them to its tiles.
  *
@@ -86,52 +80,14 @@ export type TerrainShadingListener = () => void
  * remove()
  * ```
  */
-export class TerrainShadingRegistry {
-  protected readonly definitions = new Map<string, TerrainShadingDefinition>()
-  protected readonly listeners = new Set<TerrainShadingListener>()
-
-  /** Adds a shading. Returns a function that removes it. Throws when the name is taken, stating the fix. */
-  register(definition: TerrainShadingDefinition): () => void {
-    validateTerrainShading(definition)
-    if (this.definitions.has(definition.name)) {
-      throw new Error(`registerTerrainShading: the terrain shading "${definition.name}" is already registered by another plugin; remove that plugin first.`)
-    }
-
-    this.definitions.set(definition.name, definition)
-    this.notify()
-
-    return () => {
-      if (this.definitions.get(definition.name) !== definition) return
-
-      this.definitions.delete(definition.name)
-      this.notify()
-    }
-  }
-
-  get(name: string): TerrainShadingDefinition | undefined {
-    return this.definitions.get(name)
-  }
-
-  has(name: string): boolean {
-    return this.definitions.has(name)
-  }
-
-  get size(): number {
-    return this.definitions.size
+export class TerrainShadingRegistry extends DefinitionRegistry<TerrainShadingDefinition> {
+  constructor() {
+    super({ registry: 'TerrainShadingRegistry', method: 'registerTerrainShading', definition: 'terrain shading' }, validateTerrainShading)
   }
 
   /** The shadings in the order they run: by `order`, then by registration. */
-  ordered(): TerrainShadingDefinition[] {
+  override ordered(): TerrainShadingDefinition[] {
     // Array.prototype.sort is stable, so shadings of the same order keep their registration order.
     return [...this.definitions.values()].sort((left, right) => (left.order ?? 0) - (right.order ?? 0))
-  }
-
-  /** Calls `listener` after each change. Returns a function that removes it. */
-  subscribe(listener: TerrainShadingListener): () => void {
-    return addListener(this.listeners, listener)
-  }
-
-  protected notify(): void {
-    notifyListeners(this.listeners, 'TerrainShadingRegistry')
   }
 }

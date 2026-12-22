@@ -124,7 +124,8 @@ export const noAllocationInHotCode = defineRule(
         const name = callee.property.name
         const owner = callee.object.type === 'Identifier' ? callee.object.name : undefined
 
-        if (owner !== undefined && staticCalls.get(owner)?.has(name)) report(node, `${owner}.${name}`, 'loop with an index over typed arrays or a Map')
+        if (owner === 'Math' && name === 'hypot') report(node, 'Math.hypot', 'take the square root of the sum of squares, ten times faster too')
+        else if (owner !== undefined && staticCalls.get(owner)?.has(name)) report(node, `${owner}.${name}`, 'loop with an index over typed arrays or a Map')
         else if (arrayMethods.has(name) && !(owner !== undefined && staticCalls.has(owner))) {
           report(node, `.${name}()`, 'use an indexed loop over a typed array sized up front')
         }

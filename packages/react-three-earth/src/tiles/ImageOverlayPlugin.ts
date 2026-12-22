@@ -470,8 +470,8 @@ const isPackedView = (attribute: unknown, packed: PackedLayers | undefined): boo
  * with fewer layers than the shared count would otherwise build a shader of its own, without them.
  *
  * The layer UVs share one vertex buffer (an interleaved one), whatever the layer count: WebGPU draws with 8 vertex buffers
- * at most and the terrain's own attributes take 6, so one buffer per layer would leave room for 2 layers only (the draw
- * fails with a third). Repacks only when a slot's attribute changed.
+ * at most and the terrain's own attributes take 4 (`flatPositions.ts` packs three in one), so one buffer per layer would
+ * leave room for 4 layers only (the draw fails with a fifth). Repacks only when a slot's attribute changed.
  *
  * @internal
  */

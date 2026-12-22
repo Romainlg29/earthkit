@@ -143,9 +143,9 @@ export class GamepadInput {
    */
   protected updateEngaged(gamepad: Gamepad): void {
     const { leftStick, rightStick, engaged } = this
-    let next = nextEngaged(engaged, 0, Math.hypot(leftStick.x, leftStick.y))
+    let next = nextEngaged(engaged, 0, Math.sqrt(leftStick.x * leftStick.x + leftStick.y * leftStick.y))
 
-    next = nextEngaged(next, 1, Math.hypot(rightStick.x, rightStick.y))
+    next = nextEngaged(next, 1, Math.sqrt(rightStick.x * rightStick.x + rightStick.y * rightStick.y))
     for (let button = 0; button < Math.min(gamepad.buttons.length, MAXIMUM_BUTTONS); button++) {
       next = nextEngaged(next, button + 2, this.isPressed(button) ? 1 : this.pressure(button))
     }
@@ -184,7 +184,7 @@ const findGamepad = (gamepads: readonly (Gamepad | null)[], index: number | null
 const readStick = (axes: readonly number[], firstAxis: number, deadZone: number, target: GamepadStick): void => {
   const x = axes[firstAxis] ?? 0
   const y = axes[firstAxis + 1] ?? 0
-  const length = Math.hypot(x, y)
+  const length = Math.sqrt(x * x + y * y)
   const scale = length <= deadZone ? 0 : (Math.min(length, 1) - deadZone) / (1 - deadZone) / length
 
   target.x = x * scale

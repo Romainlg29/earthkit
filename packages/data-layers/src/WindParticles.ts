@@ -314,7 +314,7 @@ export class WindParticles implements EarthPlugin {
   protected append(line: GeographicLine, longitudeDegrees: number, latitudeDegrees: number, value: number): void {
     const { heightMeters, heightReference } = this.settings
 
-    this.readColor(Math.hypot(flow.east, flow.north), line)
+    this.readColor(Math.sqrt(flow.east * flow.east + flow.north * flow.north), line)
     vertex.longitudeDegrees = longitudeDegrees
     vertex.latitudeDegrees = latitudeDegrees
     if (heightReference === 'ground') this.groundMeters = readGround(this.earth, longitudeDegrees, latitudeDegrees) ?? this.groundMeters

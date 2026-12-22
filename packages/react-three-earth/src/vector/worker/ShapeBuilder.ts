@@ -450,7 +450,7 @@ export class ShapeBuilder {
     // Miter direction: the bisector of the two normals, scaled so the band keeps its width.
     const bisectorX = incoming.x + outgoing.x
     const bisectorY = incoming.y + outgoing.y
-    const bisectorLength = Math.hypot(bisectorX, bisectorY)
+    const bisectorLength = Math.sqrt(bisectorX * bisectorX + bisectorY * bisectorY)
     const cosine = bisectorLength / 2 // cos of half the turn angle
     const miterScale = bisectorLength > 1e-6 ? 1 / cosine : Infinity
 

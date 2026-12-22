@@ -514,10 +514,13 @@ export class WaveDepthCache {
     const texel = this.sampler.sample(uv).level(float(0))
     const trusted = this.valid.mul(select(inside, float(1), float(0)))
 
-    // Levels come weighted by whether they are known, so filtering blends towards sea level where they are not.
+    // Levels come weighted by whether they are known: divided back, or beside unknown texels a lake far above the sea (or
+    // water far below it) would slide towards sea level. Sea level where none is known.
+    const level = texel.y.div(max(texel.z, 1e-2))
+
     return {
       water: float(1).add(texel.x.sub(1).mul(trusted)) as unknown as Node<'float'>,
-      surfaceMeters: seaLevelOverPlaneMeters.add(texel.y.mul(trusted)) as unknown as Node<'float'>,
+      surfaceMeters: seaLevelOverPlaneMeters.add(level.mul(trusted)) as unknown as Node<'float'>,
       depthMeters: float(UNKNOWN_DEPTH_METERS).add(texel.w.sub(UNKNOWN_DEPTH_METERS).mul(trusted)) as unknown as Node<'float'>,
       known: trusted as unknown as Node<'float'>,
     }

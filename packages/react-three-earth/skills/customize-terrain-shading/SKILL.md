@@ -105,9 +105,9 @@ bands are a `step` instead of a `smoothstep`: `select(terrainSlopeDegrees.greate
 - Elevation is ellipsoidal, not above sea level: the geoid differs by up to about 100 m.
 - Skirts (the strips hanging under tile edges to hide cracks) read their lowered height, so an elevation band
   can show a thin seam of the colour below it where tiles of different detail meet.
-- Reading these nodes adds one vertex attribute to the tile shader. WebGPU guarantees only 8 vertex buffers, and
-  three gives each attribute (every imagery layer's included) its own: with several imagery layers on WebGPU, ask
-  the adapter for a higher `maxVertexBuffers` through the renderer's `requiredLimits`.
+- Reading these nodes adds no vertex buffer: their attribute shares one with the flat map's. A tile draws with at
+  most 5 of the 8 vertex buffers WebGPU guarantees (the imagery layers share one, whatever their number), which leaves
+  room for attributes of your own.
 - The style layer `color-relief` (`satellite-and-relief-styles`) colours by elevation from a `raster-dem`
   source as a draped layer instead; use it when a map style already holds the elevation tiles.
 

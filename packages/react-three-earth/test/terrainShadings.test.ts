@@ -188,6 +188,21 @@ describe('terrain material slots, factory materials and shared nodes', () => {
     expect(materials[0]!.roughnessNode).toBe(materials[1]!.roughnessNode)
     expect(materials[0]!.customProgramCacheKey()).toBe(materials[1]!.customProgramCacheKey())
   })
+
+  it('reads the nodes of a shader once for the tiles that share it, and again when a material asks twice', () => {
+    const set = setOf(glossy)
+    const materials = [new MeshStandardNodeMaterial(), new MeshStandardNodeMaterial(), new MeshStandardNodeMaterial()]
+
+    for (const material of materials) attachTerrainShadings(material, set)
+
+    const read = vi.spyOn(materials[0]!.colorNode!, 'getCacheKey')
+    const keys = materials.map(material => material.customProgramCacheKey())
+
+    expect(new Set(keys).size).toBe(1)
+    expect(read).toHaveBeenCalledTimes(1)
+    materials[0]!.customProgramCacheKey()
+    expect(read).toHaveBeenCalledTimes(2)
+  })
 })
 
 describe('terrain material slots, clones and their bases', () => {

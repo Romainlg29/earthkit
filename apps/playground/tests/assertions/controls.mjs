@@ -91,7 +91,7 @@ export const EXPECTATIONS = {
       'cooperative: a plain wheel leaves the zoom, with a hint',
       result.plainWheelZoomDelta === 0 &&
         result.wheelHint?.opacity === '1' &&
-        /Ctrl \+ scroll/.test(result.wheelHint.text) &&
+        /(Ctrl|⌘) \+ scroll/.test(result.wheelHint.text) &&
         result.wheelHint.role === 'status',
     ],
     ['cooperative: Ctrl + wheel zooms', result.controlWheelZoomDelta > 0.1],

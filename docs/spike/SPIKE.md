@@ -833,7 +833,8 @@ How it works (`src/tiles/RasterDemTerrainPlugin.ts`, `src/tiles/dem/`):
 ```
 
 - **Shader.** `FlatMapPlugin` already converts every vertex to geodetic on load (for `positionFlat`); it now also
-  stores `heightOffset`, the vertex's height along the ellipsoid normal in the mesh frame (12 bytes a vertex). The
+  stores `heightOffset`, the vertex's height along the ellipsoid normal in the mesh frame (12 bytes a vertex; it shares
+  one interleaved buffer with `positionFlat` and `terrainSurface`, so the three take one of WebGPU's 8 vertex buffers). The
   shared `positionNode` adds `heightOffset × (exaggeration − 1)` on the globe and `(flat z + mesh flat centre z) ×
   (exaggeration − 1)` on the map, from per-draw uniforms. At 1 the lift is 0 times the offset: positions are bit for
   bit unchanged (the precision check stays exact). Works for any terrain source, so quantized-mesh terrain gets it too.
@@ -2457,6 +2458,25 @@ the air between them and the camera. Without one they are drawn white, as on a m
 
 They fade out as the camera comes within about a kilometre of the layer (they read as a sheet up close), are hidden
 inside it, and fade on the way to the flat map. Changing the settings (`setSettings`) updates uniforms only.
+
+### Frame cost: where it goes, and what the scene pass leaves behind
+
+Measured on a Mac mini (M4, Chrome, 2880×1800) with the Metal tools: fragment work is nearly the whole frame, vertex work
+under 0.7 ms, JavaScript no bottleneck. So a saving counts when it is per pixel.
+
+- **Sun and Moon disks, refraction.** They show only where the depth buffer is empty, so the sky's branch of
+  `AerialPerspectiveNode` computes them: the ground's pixels no longer pay for them. The disks' edges are widened by the
+  pixel's angle from the camera, not by `fwidth`: a derivative must not sit in a branch.
+- **Multisampled colour.** three stores the scene pass's samples after resolving them, though nothing reads them:
+  32 bytes per pixel with 4 samples of half floats. `discardMultisampledColor` drops them (WebGPU), so a tile-based GPU
+  never writes them and may keep them in tile memory alone. A material that reads the picture under it (`viewportTexture`,
+  `transmission`) copies the target in the middle of the pass, which then resumes from the stored samples: the first such
+  copy turns storing back on for that scene pass.
+- **Program cache keys.** three hashes a material's whole node graph for each new material to find its program. Terrain tiles
+  share their nodes, so `terrainMaterialSlots.ts` keeps the key per set of nodes: 0.4 ms down to 0.02 ms per tile under a sea.
+- **Tried and dropped: the terrain hidden under the wave mesh.** Drawing the mesh first, for the depth test to skip the terrain,
+  and ending the terrain's shader where it discards (WGSL runs a discarded fragment to the end) saved nothing measurable on
+  the M4, and the extra branch may have cost 0.2 ms.
 
 ### 3D Tiles: the tileset layer
 

@@ -389,6 +389,7 @@ export class Geocoder extends EventDispatcher<GeocoderEventMap> implements Earth
       options.limit,
       options.language ?? '',
       proximity === null || proximity === undefined ? null : [proximity[0].toFixed(2), proximity[1].toFixed(2)],
+      options.bounds ?? null,
     ])
 
     if (provider.cacheable === false) return provider.search(query, options)

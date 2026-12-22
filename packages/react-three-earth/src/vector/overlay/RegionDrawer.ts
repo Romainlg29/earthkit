@@ -64,6 +64,8 @@ export class RegionDrawer {
   protected readonly camera = new OrthographicCamera(0, 1, 1, 0, -1, 1)
 
   protected scratch: RenderTarget | null = null
+  /** Whether the renderer made the scratch target's textures (at its first draw). */
+  protected scratchAllocated = false
 
   protected readonly offscreen = new OffscreenLayerPasses(this.scene, this.camera)
 
@@ -226,8 +228,14 @@ export class RegionDrawer {
       this.markForBackgroundCompile(placed)
       const scratch = this.getScratch(output.width)
 
+      const drawnInParts = placed.some(entry => entry.offscreen !== null)
+
+      // Drawn in one pass, the samples are not needed once resolved: writing them back would cost 16 bytes a pixel. Not on
+      // the first draw: three would allocate them for that alone, and a region drawn in parts reads them back.
+      scratch.storeMultisampledColorBuffer = drawnInParts || !this.scratchAllocated
+      this.scratchAllocated = true
       renderer.setRenderTarget(scratch)
-      if (placed.some(entry => entry.offscreen !== null)) this.offscreen.render(renderer, scratch, placed, draw.level)
+      if (drawnInParts) this.offscreen.render(renderer, scratch, placed, draw.level)
       else renderer.render(scene, this.camera)
 
       if (backgroundDrawsSkipped() !== draw.skippedBefore) {
@@ -304,6 +312,7 @@ export class RegionDrawer {
       magFilter: LinearFilter,
     })
     this.scratch.texture.name = 'MapStyleScratch'
+    this.scratchAllocated = false
 
     return this.scratch
   }

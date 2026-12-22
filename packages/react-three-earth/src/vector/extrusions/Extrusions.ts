@@ -5,6 +5,7 @@ import { screenClipPlane, setScreenClipMask } from '../../core/screenClip.js'
 import type { FlatMorphHost } from '../../tiles/FlatMapPlugin.js'
 import type { ViewMorph } from '../../view/ViewMorph.js'
 import { computeViewTilePyramid, tileRowToLatitude } from '../CameraTilePyramid.js'
+import { holdTile, refreshTiles, releaseLeases, tilesOverlap, type LeasedTilesOwner } from '../leasedTiles.js'
 import type { Lease } from '../RefCountedCache.js'
 import type { SymbolFrame } from '../symbols/ScreenSymbols.js'
 import type { ExtrusionMesh, MapStyleSummary, TileBucket, TileRequest } from '../worker/types.js'
@@ -23,7 +24,6 @@ import {
   isReady,
   liftBuildings,
   MINIMUM_ELEVATION_METERS,
-  overlaps,
   PYRAMID_INTERVAL_MILLISECONDS,
   type ExtrusionsInspection,
   type ExtrusionTile,
@@ -68,6 +68,15 @@ export class Extrusions implements FlatMorphHost {
   protected readonly compilationGroup = new BackgroundCompilationGroup()
   protected readonly host: ExtrusionsHost
   protected readonly tiles = new Map<string, ExtrusionTile>()
+  /** What `leasedTiles.ts` holds and refreshes the tiles with. */
+  protected readonly leased: LeasedTilesOwner<ExtrusionTile> = {
+    tiles: this.tiles,
+    acquire: request => this.host.acquireExtrusionTile(request),
+    place: (tile, bucket) => this.setTileExtrusions(tile, bucket?.extrusions ?? null),
+    content: 'buildings',
+    advice: 'the tile decodes',
+  }
+
   protected readonly materials: ExtrusionMaterials
   /** The lights in the buildings' windows at night (`MapStyleSource.windowLights`). */
   readonly windows = new BuildingWindows(() => this.requestFrame?.())
@@ -184,29 +193,7 @@ export class Extrusions implements FlatMorphHost {
 
   /** Processes again the held tiles `matches` selects (their style, data or feature-state changed). Each keeps drawing until the new one arrives. */
   refresh(matches: (request: TileRequest) => boolean): void {
-    for (const tile of this.tiles.values()) {
-      if (!matches(tile.request)) continue
-
-      tile.refresh?.release()
-      const refresh = this.host.acquireExtrusionTile(tile.request)
-
-      tile.refresh = refresh
-      refresh.promise.then(
-        ({ bucket }) => {
-          if (tile.refresh !== refresh || this.tiles.get(tile.key) !== tile) return
-
-          tile.lease.release()
-          tile.lease = refresh
-          tile.refresh = null
-          this.setTileExtrusions(tile, bucket.extrusions ?? null)
-        },
-        () => {
-          if (tile.refresh === refresh) tile.refresh = null
-
-          refresh.release()
-        },
-      )
-    }
+    refreshTiles(this.leased, matches)
   }
 
   dispose(): void {
@@ -259,25 +246,7 @@ export class Extrusions implements FlatMorphHost {
   }
 
   protected addTile(key: string, request: TileRequest): void {
-    const lease = this.host.acquireExtrusionTile(request)
-    const tile = createExtrusionTile(key, request, lease)
-
-    this.tiles.set(key, tile)
-    lease.promise.then(
-      ({ bucket }) => {
-        if (this.tiles.get(key) !== tile || tile.lease !== lease) return
-
-        this.setTileExtrusions(tile, bucket.extrusions ?? null)
-      },
-      error => {
-        if (this.tiles.get(key) !== tile || tile.lease !== lease || (error as Error | undefined)?.name === 'AbortError') return
-
-        console.warn(
-          `MapStyleSource: buildings of tile ${request.z}/${request.x}/${request.y} could not be processed (${(error as Error).message}). Check that the tile decodes; it is retried when it comes back into view.`,
-        )
-        this.setTileExtrusions(tile, null)
-      },
-    )
+    holdTile(this.leased, createExtrusionTile(key, request, this.host.acquireExtrusionTile(request)))
   }
 
   /** Puts a tile's (new) buildings in place. A refresh keeps the terrain grid already read: the ground has not moved. */
@@ -473,7 +442,7 @@ export class Extrusions implements FlatMorphHost {
 
     for (const [key, tile] of this.tiles) {
       const drawn = this.requestedKeys.has(key)
-        ? isReady(tile) && !kept.some(other => other.request.sourceId === tile.request.sourceId && overlaps(tile, other))
+        ? isReady(tile) && !kept.some(other => other.request.sourceId === tile.request.sourceId && tilesOverlap(tile, other))
         : true
 
       tile.drawn = drawn
@@ -496,7 +465,7 @@ export class Extrusions implements FlatMorphHost {
     for (const [key, tile] of this.tiles) {
       if (this.requestedKeys.has(key)) continue
 
-      const keep = isReady(tile) && tile.drawn && waiting.some(other => other.request.sourceId === tile.request.sourceId && overlaps(tile, other))
+      const keep = isReady(tile) && tile.drawn && waiting.some(other => other.request.sourceId === tile.request.sourceId && tilesOverlap(tile, other))
 
       if (keep) {
         kept.push(tile)
@@ -560,9 +529,7 @@ export class Extrusions implements FlatMorphHost {
   }
 
   protected releaseTile(tile: ExtrusionTile): void {
-    tile.lease.release()
-    tile.refresh?.release()
-    tile.refresh = null
+    releaseLeases(tile)
     this.disposeMeshes(tile)
   }
 }

@@ -77,6 +77,7 @@ const expected = {
     [4, 'no-allocation-in-hot-code'],
     [16, 'no-allocation-in-hot-code'],
     [27, 'no-allocation-in-hot-code'],
+    [35, 'no-allocation-in-hot-code'],
   ],
 }
 

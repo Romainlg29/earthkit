@@ -193,7 +193,7 @@ export class GrassGroundMap {
       terrain.exaggeration !== this.drawnExaggeration ||
       plane.version !== this.drawnPlaneVersion ||
       coverage.version !== this.drawnCoverageVersion ||
-      Math.hypot(east - this.centre.x, north - this.centre.y) > slack
+      (east - this.centre.x) * (east - this.centre.x) + (north - this.centre.y) * (north - this.centre.y) > slack * slack
     ) {
       return true
     }

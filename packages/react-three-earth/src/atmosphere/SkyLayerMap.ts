@@ -1,13 +1,13 @@
-import { HalfFloatType, LinearFilter, NoColorSpace, RenderTarget, RGBAFormat, Vector3, type Camera } from 'three'
+import { HalfFloatType, RenderTarget, RGBAFormat, Vector3, type Camera } from 'three'
 import { abs, dot, float, Fn, max, normalize, select, sqrt, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl'
-import { NodeMaterial, QuadMesh, type ArrayCamera, type Node, type Renderer, type UniformNode } from 'three/webgpu'
+import type { Node, NodeMaterial, QuadMesh, Renderer, UniformNode } from 'three/webgpu'
 
 import { compileInBackground } from '../core/backgroundCompilation.js'
 import type { SkyLayerRegistry } from '../plugins/skyLayers.js'
 import type { AtmosphereMapView } from './SunShadowMap.js'
 import { LENGTH_UNIT_METERS } from './AtmosphereModel.js'
 import { DrawnValues } from './DrawnValues.js'
-import { fullScreenTriangleVertex } from './fullScreenPass.js'
+import { configureMapTexture, createMapQuad, drawMap } from './fullScreenPass.js'
 
 /** Texels across the sky layer map (`SkyLayerMap`), which holds the upper hemisphere. */
 export const SKY_LAYER_MAP_SIZE = 256
@@ -88,24 +88,8 @@ export class SkyLayerMap {
   constructor(ellipsoidRadiiMeters: Vector3) {
     this.radiiKilometers = ellipsoidRadiiMeters.clone().divideScalar(LENGTH_UNIT_METERS)
     this.target = new RenderTarget(SKY_LAYER_MAP_SIZE, SKY_LAYER_MAP_SIZE, { depthBuffer: false, format: RGBAFormat, type: HalfFloatType })
-    const map = this.target.texture
-
-    map.name = 'skyLayerMap'
-    map.minFilter = LinearFilter
-    map.magFilter = LinearFilter
-    map.colorSpace = NoColorSpace
-    map.generateMipmaps = false
-    const material = new NodeMaterial()
-
-    material.name = 'SkyLayerMap'
-    material.fragmentNode = vec4(0, 0, 0, 1)
-    // Drawn with the scene's camera (`update`), so the layers' nodes that follow the rendered camera see that one: the
-    // vertices fill the target whatever the camera.
-    material.vertexNode = fullScreenTriangleVertex
-    this.quad = new QuadMesh(material)
-    this.quad.frustumCulled = false
-    this.quad.layers.enableAll()
-    this.quad.name = 'Sky layer map'
+    configureMapTexture(this.target.texture, 'skyLayerMap')
+    this.quad = createMapQuad('SkyLayerMap', 'Sky layer map', vec4(0, 0, 0, 1))
   }
 
   protected get material(): NodeMaterial {
@@ -136,21 +120,7 @@ export class SkyLayerMap {
 
     if (!this.needsDrawing(registry, view, layerKilometers)) return
 
-    const previousTarget = renderer.getRenderTarget()
-    const previousCubeFace = renderer.getActiveCubeFace()
-    const previousMipmapLevel = renderer.getActiveMipmapLevel()
-    const previousAutoClear = renderer.autoClear
-
-    // Every texel is written: no clear needed. While the pass compiles, the draw is skipped and the map keeps its content.
-    renderer.autoClear = false
-    try {
-      renderer.setRenderTarget(this.target)
-      // One view of a multi-view camera: an array camera would draw each of its viewports into the map.
-      renderer.render(this.quad, (camera as ArrayCamera).isArrayCamera ? ((camera as ArrayCamera).cameras[0] ?? camera) : camera)
-    } finally {
-      renderer.autoClear = previousAutoClear
-      renderer.setRenderTarget(previousTarget, previousCubeFace, previousMipmapLevel)
-    }
+    drawMap(renderer, this.target, this.quad, camera)
 
     // Shown once the pass for the current layers has drawn; a change keeps the last ones shown, as they were, until then.
     if (this.built) {

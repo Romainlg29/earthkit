@@ -1,6 +1,6 @@
-import { WGS84_ELLIPSOID } from '3d-tiles-renderer'
 import { Vector3, type Camera } from 'three'
 
+import { earthCenteredToGeodetic, type GeodeticRadians } from '../../core/geodesy.js'
 import type { ViewMorph } from '../../view/ViewMorph.js'
 import { labelPosition } from './labelPosition.js'
 import type { LabelCandidate } from './symbolTiles.js'
@@ -26,8 +26,7 @@ const OCCLUSION_ESTIMATE_SLACK_METERS = 1000
 const MAXIMUM_TERRAIN_HEIGHT_METERS = 9000
 
 const rayPoint = new Vector3()
-// 3d-tiles-renderer's getPositionToCartographic writes this target's `lat`, `lon` and `height`.
-const rayCartographic = { ['lat']: 0, lon: 0, height: 0 }
+const rayPosition: GeodeticRadians = { longitude: 0, latitude: 0, heightMeters: 0 }
 const cameraPoint = new Vector3()
 
 /**
@@ -45,8 +44,8 @@ export const rayHitsTerrain = (
 ): boolean => {
   // The ray's height above the ellipsoid, cheaply: between its ends' heights, less the chord's dip under the curved
   // Earth. Stretches above any summit are skipped without converting the point.
-  const fromHeight = WGS84_ELLIPSOID.getPositionToCartographic(from, rayCartographic).height
-  const toHeight = WGS84_ELLIPSOID.getPositionToCartographic(to, rayCartographic).height
+  const fromHeight = earthCenteredToGeodetic(from.x, from.y, from.z, rayPosition).heightMeters
+  const toHeight = earthCenteredToGeodetic(to.x, to.y, to.z, rayPosition).heightMeters
   const lengthSquared = from.distanceToSquared(to)
   const length = Math.sqrt(lengthSquared)
   let distanceFromLabel = OCCLUSION_FIRST_SAMPLE_METERS
@@ -61,13 +60,13 @@ export const rayHitsTerrain = (
     if (estimate > maximumTerrainHeightMeters + OCCLUSION_ESTIMATE_SLACK_METERS) continue
 
     rayPoint.lerpVectors(from, to, fraction)
-    const cartographic = WGS84_ELLIPSOID.getPositionToCartographic(rayPoint, rayCartographic)
+    const { longitude, latitude, heightMeters } = earthCenteredToGeodetic(rayPoint.x, rayPoint.y, rayPoint.z, rayPosition)
 
-    if (cartographic.height > maximumTerrainHeightMeters) continue
+    if (heightMeters > maximumTerrainHeightMeters) continue
 
-    const ground = sampleTerrainElevation(cartographic.lon, cartographic.lat)
+    const ground = sampleTerrainElevation(longitude, latitude)
 
-    if (ground !== null && ground > cartographic.height + OCCLUSION_MARGIN_METERS) return true
+    if (ground !== null && ground > heightMeters + OCCLUSION_MARGIN_METERS) return true
   }
 
   return false

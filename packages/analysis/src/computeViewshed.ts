@@ -52,7 +52,7 @@ const sweepRay = (sweep: Sweep, toColumn: number, toRow: number): void => {
   const { grid, cells, column, row, eyeMeters, targetHeightMeters, cellMeters, curveMeters } = sweep
   const columnsAway = toColumn - column
   const rowsAway = toRow - row
-  const length = Math.hypot(columnsAway, rowsAway)
+  const length = Math.sqrt(columnsAway * columnsAway + rowsAway * rowsAway)
   const steps = Math.ceil(length / STEP_CELLS)
   let steepest = -Infinity
 

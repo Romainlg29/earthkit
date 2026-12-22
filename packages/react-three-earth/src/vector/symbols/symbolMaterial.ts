@@ -16,6 +16,7 @@ import { attribute, cos, float, Fn, fwidth, int, ivec2, max, select, sin, smooth
 import { sRGBTransferEOTF } from 'three/tsl'
 import { MeshBasicNodeMaterial, type Node } from 'three/webgpu'
 
+import { linearColor } from '../linearColor.js'
 import { compileInBackground, type BackgroundCompilationGroup } from '../../core/backgroundCompilation.js'
 import { prepareScreenClipMask, screenClipFactor, screenClipPlane } from '../../core/screenClip.js'
 import type { SymbolEffectDefinition, SymbolEffectInputs } from '../../plugins/symbolEffects.js'
@@ -189,12 +190,6 @@ export interface SymbolMeshUserData {
   symbolSlotBase?: number
   /** The first slot of the tile's line label glyphs in the glyph state texture. */
   symbolGlyphSlotBase?: number
-}
-
-const linearColor = (name: string) => {
-  const color = attribute<'vec4'>(name, 'vec4')
-
-  return vec4(sRGBTransferEOTF(color.rgb) as unknown as Node<'vec3'>, color.a)
 }
 
 /**

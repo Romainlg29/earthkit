@@ -204,6 +204,18 @@ describe('OrbitTargetController', () => {
     frames(orbit, 60)
     expect(orbit.headingRadians - heading).toBeCloseTo(Math.PI / 2, 6)
   })
+
+  it('keeps a distance set at run time', () => {
+    const { earth, camera } = createEarth(0)
+    const orbit = new OrbitTargetController(earth, { target: [...PARIS, 0], distanceMeters: 300 })
+
+    orbit.setCamera(camera)
+    frames(orbit, 2)
+    orbit.distanceMeters = 900
+    frames(orbit, 120)
+    expect(orbit.distanceMeters).toBe(900)
+    expect(camera.position.distanceTo(toCartesian([...PARIS, 0]))).toBeCloseTo(900, 3)
+  })
 })
 
 describe('input', () => {

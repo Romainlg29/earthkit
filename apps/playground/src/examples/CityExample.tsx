@@ -3,10 +3,11 @@ import type { StyleSpecification } from '@earthkit/globe/vector'
 import { Imagery, MapStyleSource } from '@earthkit/globe/react'
 import { useMemo, useState } from 'react'
 
-import { SelectControl, SwitchControl } from './controls'
+import { SwitchControl } from './controls'
 import { vectorSchema } from './data'
 import { ExampleShell } from './ExampleShell'
-import { FIXTURE_PEAK, flyToPlace, placesFor, type Place } from './places'
+import { PlaceSelect } from './PlaceSelect'
+import { FIXTURE_PEAK, placesFor, type Place } from './places'
 import { TowerCrane } from './TowerCrane'
 
 const CITIES = placesFor(
@@ -76,19 +77,7 @@ export const CityExample = () => {
       objectShadows={shadows ? {} : undefined}
       panel={
         <>
-          {CITIES.length > 1 ? (
-            <SelectControl
-              label="City"
-              value={city.name}
-              options={CITIES.map(place => ({ value: place.name, label: place.name }))}
-              onValueChange={name => {
-                const place = CITIES.find(candidate => candidate.name === name)!
-
-                setCity(place)
-                flyToPlace(earth, place)
-              }}
-            />
-          ) : null}
+          {CITIES.length > 1 ? <PlaceSelect label="City" places={CITIES} earth={earth} onPlaceChange={setCity} /> : null}
           <SwitchControl label="Shadows" checked={shadows} onCheckedChange={setShadows} />
         </>
       }

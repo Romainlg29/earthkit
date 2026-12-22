@@ -43,7 +43,9 @@ export class GeographicRebase {
     const heightMeters = morph === 0 ? geodetic.heightMeters : cameraFlat.z
     const reach = Math.max(MINIMUM_REACH_METERS, REACH_PER_HEIGHT * Math.abs(heightMeters))
     const globeHolds = morph === 1 || this.globe.distanceTo(cameraPosition) <= reach
-    const flatHolds = morph === 0 || Math.hypot(this.flat.x - cameraFlat.x, this.flat.y - cameraFlat.y) <= Math.min(reach, MAXIMUM_FLAT_REACH_METERS)
+    const flatX = this.flat.x - cameraFlat.x
+    const flatY = this.flat.y - cameraFlat.y
+    const flatHolds = morph === 0 || Math.sqrt(flatX * flatX + flatY * flatY) <= Math.min(reach, MAXIMUM_FLAT_REACH_METERS)
 
     if (globeHolds && flatHolds) return false
 

@@ -247,7 +247,7 @@ export class GroundCollision<Collider = unknown> implements EarthPlugin {
     const { position, rangePosition, radiusMeters, range } = tracked
     const slackMeters = this.grid.patchSizeMeters / 4
     // Written so a body at NaN (an exploded simulation) is out of range too.
-    const inRange = Math.hypot(position.x, position.y) < MAXIMUM_DISTANCE_METERS
+    const inRange = Math.sqrt(position.x * position.x + position.y * position.y) < MAXIMUM_DISTANCE_METERS
 
     if (inRange && range !== null && Math.max(Math.abs(position.x - rangePosition.x), Math.abs(position.y - rangePosition.y)) < slackMeters) return
 

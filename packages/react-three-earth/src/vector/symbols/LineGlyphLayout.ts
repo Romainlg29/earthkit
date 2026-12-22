@@ -167,7 +167,7 @@ export class LineGlyphLayout {
     const dx = glyphScratch[last]! - glyphScratch[0]!
     const dy = glyphScratch[last + 1]! - glyphScratch[1]!
 
-    return dx < -UPRIGHT_SLACK * Math.hypot(dx, dy)
+    return dx < -UPRIGHT_SLACK * Math.sqrt(dx * dx + dy * dy)
   }
 
   /**
@@ -245,7 +245,10 @@ export class LineGlyphLayout {
 
         if (to < 0 || to >= this.count || !this.projectPathPoint(to)) return false
 
-        this.walkState[SEGMENT_LENGTH] = Math.hypot(pathScreen[to * 2]! - pathScreen[from * 2]!, pathScreen[to * 2 + 1]! - pathScreen[from * 2 + 1]!)
+        const dx = pathScreen[to * 2]! - pathScreen[from * 2]!
+        const dy = pathScreen[to * 2 + 1]! - pathScreen[from * 2 + 1]!
+
+        this.walkState[SEGMENT_LENGTH] = Math.sqrt(dx * dx + dy * dy)
       }
 
       if (this.walkState[DISTANCE]! <= this.walkState[TRAVELLED]! + this.walkState[SEGMENT_LENGTH]!) return true

@@ -42,8 +42,6 @@ import type { WaveInteraction } from './WaveInteraction.js'
 import type { WaveSurface } from './WaveSurface.js'
 import type { WaveSurfaceNodes } from './waveSurfaceDefinitions.js'
 
-export { WAVE_BREAKING_DEPTH_RATIO } from './depth.js'
-
 /**
  * The sea's surface near the camera as geometry, moved by the waves: rings of cells around a point ahead of the camera,
  * each twice the size of the one inside it (geometry clipmaps), snapping to their own cells so the vertices never swim.
@@ -187,10 +185,9 @@ export class WaveMesh {
       surfSlope: surf => this.surfSlope(surf),
       interactionAt: (plane, spacingMeters) => this.interactionAt(plane, spacingMeters),
     }
-    const material = this.createMaterial(shade)
 
-    this.material = material
-    this.mesh = new Mesh(createRings(resolution, levels), [material])
+    this.material = this.createMaterial(shade)
+    this.mesh = new Mesh(createRings(resolution, levels), [this.material])
     this.mesh.name = 'WaveMesh'
     // The vertices move on the GPU: the bounds on the CPU do not hold them. `update` culls its blocks instead.
     this.mesh.frustumCulled = false
@@ -608,8 +605,7 @@ export class WaveMesh {
     material.emissiveNode = select(frontFacing, emissive ?? vec3(0), underside ?? vec3(0)) as unknown as Node<'vec3'>
     // Seen from below, the surface faces down.
     material.normalNode = transformNormalToView(select(frontFacing, normal, normal.negate()) as unknown as Node<'vec3'>)
-    // Only over water, where it lies after the waves moved it (the terrain's sea gives way by the same map); beyond the
-    // terrain's edge of the mesh (`coverage`), the terrain draws the sea.
+    // Over water only, where the waves moved it (the terrain gives way by the same map), up to its edge (`coverage`).
     material.maskNode = this.coverage(drawnPlane).greaterThan(0.5).and(this.coversWater(drawnPlane))
   }
 
