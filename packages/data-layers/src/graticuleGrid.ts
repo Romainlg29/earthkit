@@ -1,7 +1,11 @@
 /** The distances between lines a graticule picks from, in degrees: round ones, down to a second. */
 const SPACINGS_DEGREES = [30, 15, 10, 5, 2, 1, 30 / 60, 20 / 60, 10 / 60, 5 / 60, 2 / 60, 1 / 60, 30 / 3600, 20 / 3600, 10 / 3600, 5 / 3600, 2 / 3600, 1 / 3600]
 
-/** The closest lines that stay `minimumSpacingPixels` apart at a zoom. */
+/**
+ * The closest lines that stay `minimumSpacingPixels` apart at a zoom.
+ *
+ * @internal
+ */
 export const chooseSpacingDegrees = (zoom: number, minimumSpacingPixels: number): number => {
   const pixelsPerDegree = (512 * 2 ** zoom) / 360
 
@@ -41,7 +45,11 @@ export interface GridCrossing {
   share: number
 }
 
-/** The grid line between two angles, or null when none lies between, or several do (the horizon, a pole). */
+/**
+ * The grid line between two angles, or null when none lies between, or several do (the horizon, a pole).
+ *
+ * @internal
+ */
 export const findGridCrossing = (first: number, second: number, spacingDegrees: number): GridCrossing | null => {
   if (Math.abs(second - first) > Math.min(spacingDegrees * 2, 90)) return null
 

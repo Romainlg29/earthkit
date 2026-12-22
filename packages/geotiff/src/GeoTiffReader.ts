@@ -56,9 +56,9 @@ const readTransform = (image: GeoTIFFImage): PixelTransform => {
   if (image.getGeoKeys()?.GTRasterTypeGeoKey !== PIXEL_IS_POINT) return transform
 
   // Its coordinates are those of the pixels' centres.
-  const [a, b, c, d, e, f] = transform
+  const [xPerColumn, xPerRow, originX, yPerColumn, yPerRow, originY] = transform
 
-  return [a, b, c - (a + b) / 2, d, e, f - (d + e) / 2]
+  return [xPerColumn, xPerRow, originX - (xPerColumn + xPerRow) / 2, yPerColumn, yPerRow, originY - (yPerColumn + yPerRow) / 2]
 }
 
 type DecodedTile = ReturnType<GeoTIFFImage['getTileOrStrip']>
@@ -94,7 +94,11 @@ const readCode = (image: GeoTIFFImage): number | null => {
   return code === undefined || code === USER_DEFINED_CODE ? null : code
 }
 
-/** Reads tiles of a GeoTIFF: the overview that fits, its window, its colours, then the pixels on the tile's grid. */
+/**
+ * Reads tiles of a GeoTIFF: the overview that fits, its window, its colours, then the pixels on the tile's grid.
+ *
+ * @internal
+ */
 export class GeoTiffReader {
   protected constructor(
     readonly header: GeoTiffHeader,
@@ -146,7 +150,9 @@ export class GeoTiffReader {
 
     const colors = await this.readColors(image, [left, top, right, bottom], signal)
 
-    if (mask !== null) applyMask(colors, await mask.readRasters({ window: [left, top, right, bottom], samples: [0], interleave: true, ...(signal && { signal }) }))
+    if (mask !== null) {
+      applyMask(colors, await mask.readRasters({ window: [left, top, right, bottom], samples: [0], interleave: true, ...(signal && { signal }) }))
+    }
 
     const window: PixelWindow = {
       colors,
@@ -166,11 +172,11 @@ export class GeoTiffReader {
 
   protected static async readPyramid(tiff: GeoTIFF): Promise<PyramidLevel[]> {
     const count = await tiff.getImageCount()
-    const images = await Promise.all(Array.from({ length: count }, (_, index) => tiff.getImage(index)))
+    const images = await Promise.all(Array.from({ length: count }, (_unused, index) => tiff.getImage(index)))
 
     cacheDecodedTiles(images)
     const isMask = (image: GeoTIFFImage): boolean => (((image.getFileDirectory().getValue('NewSubfileType') as number | undefined) ?? 0) & MASK_IMAGE) !== 0
-    const masks = new Map(images.filter(isMask).map(image => [image.getWidth(), image]))
+    const masks = new Map(images.filter(image => isMask(image)).map(image => [image.getWidth(), image]))
     const full = images[0]!
 
     return images

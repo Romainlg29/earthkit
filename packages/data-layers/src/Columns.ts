@@ -1,7 +1,18 @@
 import { GeographicInstances, type Earth, type GeographicInstance } from '@earthkit/globe'
 import type { ScreenPosition } from '@earthkit/globe/geodesy'
 import { PLUGIN_API_VERSION, type EarthPlugin, type PluginContext, type PluginFrame } from '@earthkit/globe/plugin'
-import { Color, CylinderGeometry, InstancedMesh, Mesh, Raycaster, Vector2, type Camera, type ColorRepresentation, type Intersection, type Material } from 'three'
+import {
+  Color,
+  CylinderGeometry,
+  InstancedMesh,
+  Mesh,
+  Raycaster,
+  Vector2,
+  type Camera,
+  type ColorRepresentation,
+  type Intersection,
+  type Material,
+} from 'three'
 import { MeshStandardNodeMaterial } from 'three/webgpu'
 
 import { defined } from './defined.js'
@@ -46,7 +57,17 @@ export interface ColumnsOptions extends ColumnsSettings {
 /** How far down a column on the ground reaches, in times its radius, so its foot does not show on a slope. */
 const FOOT_DEPTH = 1
 
-const instance: GeographicInstance = { longitudeDegrees: 0, latitudeDegrees: 0, heightMeters: 0, headingDegrees: 0, pitchDegrees: 0, rollDegrees: 0, scaleX: 1, scaleY: 1, scaleZ: 1 }
+const instance: GeographicInstance = {
+  longitudeDegrees: 0,
+  latitudeDegrees: 0,
+  heightMeters: 0,
+  headingDegrees: 0,
+  pitchDegrees: 0,
+  rollDegrees: 0,
+  scaleX: 1,
+  scaleY: 1,
+  scaleZ: 1,
+}
 const color = new Color()
 
 /** @internal */

@@ -6,7 +6,14 @@ import type { ViewMorph } from '../view/ViewMorph.js'
 import { latitudeToMercatorY, longitudeToMercatorX, mercatorScaleFactor, WEB_MERCATOR_HALF_EXTENT_METERS } from '../view/webMercator.js'
 import { compileInBackground } from './backgroundCompilation.js'
 import { geodeticToEarthCentered } from './geodesy.js'
-import { createGeographicLineMaterial, createGeographicLineUniforms, LINE_SEGMENT_STRIDE, NO_WINDOW, setSegmentAttributes, type GeographicLineUniforms } from './geographicLineMaterial.js'
+import {
+  createGeographicLineMaterial,
+  createGeographicLineUniforms,
+  LINE_SEGMENT_STRIDE,
+  NO_WINDOW,
+  setSegmentAttributes,
+  type GeographicLineUniforms,
+} from './geographicLineMaterial.js'
 import { GeographicRebase } from './geographicRebase.js'
 import { TranslucentPlacement } from './translucentPlacement.js'
 
@@ -205,7 +212,9 @@ export class GeographicLines {
 
   /** A line with room for `capacity` segments (one less than its vertices). Give it vertices with `append`. */
   addLine(capacity: number): GeographicLine {
-    if (!Number.isInteger(capacity) || capacity < 1) throw new Error(`GeographicLines.addLine: capacity must be a whole number of 1 or more segments, got ${capacity}.`)
+    if (!Number.isInteger(capacity) || capacity < 1) {
+      throw new Error(`GeographicLines.addLine: capacity must be a whole number of 1 or more segments, got ${capacity}.`)
+    }
 
     const line = new GeographicLine(this.allocate(capacity), capacity)
 

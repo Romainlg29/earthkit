@@ -31,7 +31,11 @@ const mercatorLatitudeDegrees = (fraction: number): number => Math.atan(Math.sin
 
 const wrapDegrees = (longitude: number): number => ((((longitude + 180) % 360) + 360) % 360) - 180
 
-/** Projects Web Mercator tiles onto the pixels of one file. */
+/**
+ * Projects Web Mercator tiles onto the pixels of one file.
+ *
+ * @internal
+ */
 export class TilePlanner {
   protected readonly inverseTransform: readonly number[]
 
@@ -41,10 +45,10 @@ export class TilePlanner {
     /** The file's own x is a longitude, so a turn of 360° is the same place. */
     protected readonly isGeographic: boolean,
   ) {
-    const [a, b, , d, e] = header.transform
-    const determinant = a * e - b * d
+    const [xPerColumn, xPerRow, , yPerColumn, yPerRow] = header.transform
+    const determinant = xPerColumn * yPerRow - xPerRow * yPerColumn
 
-    this.inverseTransform = [e / determinant, -b / determinant, -d / determinant, a / determinant]
+    this.inverseTransform = [yPerRow / determinant, -xPerRow / determinant, -yPerColumn / determinant, xPerColumn / determinant]
   }
 
   /** The positions in the file of a tile's points, its row counted from the north. */
@@ -80,7 +84,12 @@ export class TilePlanner {
       const alongX = (step / EDGE_SAMPLES) * width
       const alongY = (step / EDGE_SAMPLES) * height
 
-      for (const [pixelX, pixelY] of [[alongX, 0], [alongX, height], [0, alongY], [width, alongY]] as const) {
+      for (const [pixelX, pixelY] of [
+        [alongX, 0],
+        [alongX, height],
+        [0, alongY],
+        [width, alongY],
+      ] as const) {
         const [longitude, latitude] = this.toGeographic(pixelX, pixelY)
 
         // Beside the centre, so a file across the antimeridian keeps its two sides together.
@@ -125,16 +134,18 @@ export class TilePlanner {
   }
 
   protected toPixel([x = Number.NaN, y = Number.NaN]: number[]): [number, number] {
-    const [a, b, c, d] = this.inverseTransform as [number, number, number, number]
+    const [columnPerX, columnPerY, rowPerX, rowPerY] = this.inverseTransform as [number, number, number, number]
     const deltaX = x - this.header.transform[2]
     const deltaY = y - this.header.transform[5]
 
-    return [a * deltaX + b * deltaY, c * deltaX + d * deltaY]
+    return [columnPerX * deltaX + columnPerY * deltaY, rowPerX * deltaX + rowPerY * deltaY]
   }
 
   protected toGeographic(pixelX: number, pixelY: number): [number, number] {
-    const [a, b, c, d, e, f] = this.header.transform
-    const [longitude = Number.NaN, latitude = Number.NaN] = this.projection.inverse([a * pixelX + b * pixelY + c, d * pixelX + e * pixelY + f])
+    const [xPerColumn, xPerRow, originX, yPerColumn, yPerRow, originY] = this.header.transform
+    const x = xPerColumn * pixelX + xPerRow * pixelY + originX
+    const y = yPerColumn * pixelX + yPerRow * pixelY + originY
+    const [longitude = Number.NaN, latitude = Number.NaN] = this.projection.inverse([x, y])
 
     return [longitude, latitude]
   }

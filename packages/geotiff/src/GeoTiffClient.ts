@@ -9,7 +9,11 @@ interface PendingRequest {
 
 const aborted = (): DOMException => new DOMException('GeoTIFF tile no longer wanted', 'AbortError')
 
-/** Asks one file's reader, in a worker of its own or, when `createWorker` is null, on the main thread. */
+/**
+ * Asks one file's reader, in a worker of its own or, when `createWorker` is null, on the main thread.
+ *
+ * @internal
+ */
 export class GeoTiffClient {
   protected readonly pending = new Map<number, PendingRequest>()
   protected readonly worker: Worker | null
@@ -34,7 +38,9 @@ export class GeoTiffClient {
     // A module worker that cannot load (a bundler that does not follow `new URL(…, import.meta.url)`, a CSP) fails here.
     worker.onerror = event => {
       event.preventDefault?.()
-      this.fail(new Error(`its worker stopped (${event.message ?? 'it did not load'}): pass \`createWorker\` for your bundler, or null to read on the main thread.`))
+      this.fail(
+        new Error(`its worker stopped (${event.message ?? 'it did not load'}): pass \`createWorker\` for your bundler, or null to read on the main thread.`),
+      )
     }
     this.send = request => worker.postMessage(request)
   }

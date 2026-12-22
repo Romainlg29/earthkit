@@ -8,7 +8,11 @@ import type { HeightQuery } from './ElevationGrid.js'
  */
 export const DEFAULT_REFRACTION = 0.13
 
-/** The Earth's radius as light bent by the air sees it. @internal */
+/**
+ * The Earth's radius as light bent by the air sees it.
+ *
+ * @internal
+ */
 export const effectiveRadiusMeters = (refraction: number): number => {
   if (!(refraction >= 0 && refraction < 1)) throw new Error(`refraction must be from 0 to below 1 (0.13 for light), got ${refraction}.`)
 
@@ -131,8 +135,16 @@ export const computeLineOfSight = (
 
 const DEGREES = Math.PI / 180
 
-/** A share of the way along the great circle between two positions. @internal */
-export const greatCirclePoint = (from: readonly [number, number], to: readonly [number, number], share: number): [longitudeDegrees: number, latitudeDegrees: number] => {
+/**
+ * A share of the way along the great circle between two positions.
+ *
+ * @internal
+ */
+export const greatCirclePoint = (
+  from: readonly [number, number],
+  to: readonly [number, number],
+  share: number,
+): [longitudeDegrees: number, latitudeDegrees: number] => {
   const angle = greatCircleDistanceMeters([from[0], from[1]], [to[0], to[1]]) / EARTH_MEAN_RADIUS_METERS
 
   if (angle < 1e-12) return [from[0], from[1]]

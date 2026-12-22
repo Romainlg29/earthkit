@@ -28,7 +28,11 @@ const isEmptyPixel = (pixels: RawPixels, offset: number, bands: number): boolean
   return true
 }
 
-/** Values to RGBA bytes: stretched over the range, looked up in the ramp or the palette, clear where there is no data. @hot */
+/**
+ * Values to RGBA bytes: stretched over the range, looked up in the ramp or the palette, clear where there is no data. @hot
+ *
+ * @internal
+ */
 export const colorizePixels = (pixels: RawPixels, count: number): Uint8ClampedArray => {
   const { values, stride, ramp, isPalette } = pixels
   const colors = new Uint8ClampedArray(count * 4)
@@ -65,7 +69,11 @@ export const colorizePixels = (pixels: RawPixels, count: number): Uint8ClampedAr
   return colors
 }
 
-/** Adds an alpha of 255 to RGB bytes. */
+/**
+ * Adds an alpha of 255 to RGB bytes.
+ *
+ * @internal
+ */
 export const opaqueColors = (values: ArrayLike<number>, count: number): Uint8ClampedArray => {
   const colors = new Uint8ClampedArray(count * 4)
 
@@ -79,12 +87,20 @@ export const opaqueColors = (values: ArrayLike<number>, count: number): Uint8Cla
   return colors
 }
 
-/** Clears the pixels the file's transparency mask leaves out. */
+/**
+ * Clears the pixels the file's transparency mask leaves out.
+ *
+ * @internal
+ */
 export const applyMask = (colors: Uint8ClampedArray, mask: ArrayLike<number>): void => {
   for (let pixel = 0; pixel < mask.length; pixel++) if (mask[pixel] === 0) colors[pixel * 4 + 3] = 0
 }
 
-/** A TIFF colour map (16-bit reds, then greens, then blues) as RGBA bytes. */
+/**
+ * A TIFF colour map (16-bit reds, then greens, then blues) as RGBA bytes.
+ *
+ * @internal
+ */
 export const paletteRamp = (colorMap: ArrayLike<number>): Uint8Array => {
   const entries = colorMap.length / 3
   const ramp = new Uint8Array(entries * 4)
@@ -99,7 +115,11 @@ export const paletteRamp = (colorMap: ArrayLike<number>): Uint8Array => {
   return ramp
 }
 
-/** The style's range, or the whole range of the file's integers. */
+/**
+ * The style's range, or the whole range of the file's integers.
+ *
+ * @internal
+ */
 export const resolveValueRange = (style: GeoTiffStyle, bitsPerSample: number, isUnsignedInteger: boolean): readonly [number, number] => {
   if (style.valueRange !== null) return style.valueRange
 

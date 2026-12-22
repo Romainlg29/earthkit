@@ -119,6 +119,7 @@ export class XYZImageryOverlay extends XYZTilesOverlay implements GpuComposedOve
   declare regionImageSource: TiledRegionImageSourceLike | null
   declare imageSource: TileImageSource
   /** Upstream `ImageOverlay.fetch`: goes through 3DTilesRenderer's download queue and `preprocessURL`. */
+  declare projection: { isMercator: boolean }
   declare fetch: (url: string, options?: RequestInit) => Promise<Response>
   declare fetchOptions: RequestInit | undefined
   protected regionComposition: GpuRegionComposition | null = null

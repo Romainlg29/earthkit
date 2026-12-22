@@ -41,6 +41,8 @@ const areaPosition = new Vector3()
 /**
  * What `Viewshed` and `SunHours` share: heights read from the terrain in view, an analysis spread over frames, and its
  * picture on the terrain. It runs again when the settings change, and as finer terrain loads.
+ *
+ * @internal
  */
 export abstract class GridAnalysis<Result> implements StatefulPlugin<AnalysisState<Result>> {
   readonly name: string
@@ -73,7 +75,12 @@ export abstract class GridAnalysis<Result> implements StatefulPlugin<AnalysisSta
 
   install(context: PluginContext): void {
     this.earth = context.earth
-    this.handle = context.registerDrapedLayer({ id: this.name, premultipliedAlpha: true, bounds: () => this.raster.bounds, draw: inputs => this.raster.draw(inputs) })
+    this.handle = context.registerDrapedLayer({
+      id: this.name,
+      premultipliedAlpha: true,
+      bounds: () => this.raster.bounds,
+      draw: inputs => this.raster.draw(inputs),
+    })
     context.onUpdate(frame => this.update(frame))
     context.onDispose(() => {
       this.raster.dispose()
@@ -159,7 +166,13 @@ export abstract class GridAnalysis<Result> implements StatefulPlugin<AnalysisSta
     const watching = this.watchTerrain(frame, this.grid)
     const working = this.row !== null || this.steps !== null
 
-    if (working) this.work(frame.earth, this.grid, Math.min(Math.max(FRAME_BUDGET_MILLISECONDS, frame.deltaSeconds * 1000 * FRAME_BUDGET_SHARE), LONGEST_BUDGET_MILLISECONDS))
+    if (working) {
+      this.work(
+        frame.earth,
+        this.grid,
+        Math.min(Math.max(FRAME_BUDGET_MILLISECONDS, frame.deltaSeconds * 1000 * FRAME_BUDGET_SHARE), LONGEST_BUDGET_MILLISECONDS),
+      )
+    }
 
     return watching || working
   }
@@ -196,27 +209,25 @@ export abstract class GridAnalysis<Result> implements StatefulPlugin<AnalysisSta
   protected work(earth: Earth, grid: ElevationGrid, budgetMilliseconds: number): void {
     const end = performance.now() + budgetMilliseconds
 
-    if (this.row !== null) {
-      const heightAt = createTerrainHeightQuery(earth)
+    if (this.row === null) this.compute(grid, end)
+    else this.readHeights(earth, grid, end)
+  }
 
-      while (this.row < grid.rows && performance.now() < end) {
-        if (grid.sampleRows(heightAt, this.row, this.row + 1)) this.heightsChanged = true
+  protected readHeights(earth: Earth, grid: ElevationGrid, end: number): void {
+    const heightAt = createTerrainHeightQuery(earth)
+    let row = this.row ?? 0
 
-        this.row++
-      }
+    for (; row < grid.rows && performance.now() < end; row++) if (grid.sampleRows(heightAt, row, row + 1)) this.heightsChanged = true
 
-      if (this.row < grid.rows) return
+    this.row = row < grid.rows ? row : null
+    if (this.row !== null || !this.heightsChanged) return
 
-      this.row = null
-      if (!this.heightsChanged) return
+    this.heightsChanged = false
+    this.steps = this.analyse(grid)
+    this.setState({ status: this.steps === null ? 'waiting' : 'computing', progress: 0 })
+  }
 
-      this.heightsChanged = false
-      this.steps = this.analyse(grid)
-      this.setState({ status: this.steps === null ? 'waiting' : 'computing', progress: 0 })
-
-      return
-    }
-
+  protected compute(grid: ElevationGrid, end: number): void {
     while (this.steps !== null && performance.now() < end) {
       const step = this.steps.next()
 

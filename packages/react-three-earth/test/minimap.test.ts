@@ -43,71 +43,74 @@ describe('the overview of a minimap', () => {
   })
 
   it('outlines what the camera shows across the antimeridian, and around a pole', () => {
-    const across = footprintPolygon({ ...view, longitudeDegrees: 179 }, [
+    const outline = footprintPolygon({ ...view, longitudeDegrees: 179 }, [
       [175, 5],
       [-175, 5],
       [-175, -5],
       [175, -5],
     ])
 
-    expect(Math.max(...across.map(([x]) => x)) - Math.min(...across.map(([x]) => x))).toBeCloseTo((10 / 360) * 1024)
+    expect(Math.max(...outline.map(([across]) => across)) - Math.min(...outline.map(([across]) => across))).toBeCloseTo((10 / 360) * 1024)
     const aroundPole = footprintPolygon(
       { ...view, latitudeDegrees: 60 },
-      Array.from({ length: 12 }, (_, index) => [index * 30 - 180, 50] as [number, number]),
+      Array.from({ length: 12 }, (_unused, index) => [index * 30 - 180, 50] as [number, number]),
     )
 
     // The outline, closed along the map's northern edge over its whole width.
-    expect(Math.max(...aroundPole.map(([x]) => x)) - Math.min(...aroundPole.map(([x]) => x))).toBeCloseTo(1024)
+    expect(Math.max(...aroundPole.map(([across]) => across)) - Math.min(...aroundPole.map(([across]) => across))).toBeCloseTo(1024)
     expect(aroundPole).toHaveLength(15)
     expect(footprintPolygon(view, [])).toEqual([])
   })
 })
 
+const calls: string[] = []
+const context = new Proxy({} as Record<string, unknown>, {
+  get:
+    (_target, name) =>
+    (...parameters: unknown[]) =>
+      calls.push(`${String(name)}(${parameters.length})`),
+  set: () => true,
+})
+
+beforeEach(() => {
+  calls.length = 0
+  vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] })
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as never)
+  vi.spyOn(HTMLCanvasElement.prototype, 'clientWidth', 'get').mockReturnValue(200)
+  vi.spyOn(HTMLCanvasElement.prototype, 'clientHeight', 'get').mockReturnValue(100)
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
+
+const start = () => {
+  const { earth, state, camera } = createFakeEarth()
+  const jumpTo = vi.fn()
+
+  Object.assign(camera, {
+    jumpTo,
+    readEllipsoidView: camera.getView,
+    getFootprint: () => [
+      [-5, 5],
+      [5, 5],
+      [5, -5],
+      [-5, -5],
+    ],
+  })
+  const canvas = document.createElement('canvas')
+
+  canvas.setPointerCapture = () => {}
+  const minimap = new MinimapControl({ earth, url: 'https://tiles.test/{z}/{x}/{y}.png' })
+
+  return { earth, state, camera, jumpTo, canvas, minimap, detach: minimap.attachCanvas(canvas) }
+}
+
+const press = (canvas: HTMLCanvasElement, type: string, offsetX: number, offsetY: number) =>
+  canvas.dispatchEvent(Object.assign(new Event(type), { pointerId: 1, button: 0, offsetX, offsetY }))
+
 describe('MinimapControl', () => {
-  const calls: string[] = []
-  const context = new Proxy({} as Record<string, unknown>, {
-    get:
-      (_target, name) =>
-      (...parameters: unknown[]) =>
-        calls.push(`${String(name)}(${parameters.length})`),
-    set: () => true,
-  })
-
-  beforeEach(() => {
-    calls.length = 0
-    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] })
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as never)
-    vi.spyOn(HTMLCanvasElement.prototype, 'clientWidth', 'get').mockReturnValue(200)
-    vi.spyOn(HTMLCanvasElement.prototype, 'clientHeight', 'get').mockReturnValue(100)
-  })
-
-  afterEach(() => {
-    vi.useRealTimers()
-    vi.restoreAllMocks()
-  })
-
-  const start = () => {
-    const { earth, state, camera } = createFakeEarth()
-    const jumpTo = vi.fn()
-
-    Object.assign(camera, {
-      jumpTo,
-      readEllipsoidView: camera.getView,
-      getFootprint: () => [
-        [-5, 5],
-        [5, 5],
-        [5, -5],
-        [-5, -5],
-      ],
-    })
-    const canvas = document.createElement('canvas')
-
-    canvas.setPointerCapture = () => undefined
-    const minimap = new MinimapControl({ earth, url: 'https://tiles.test/{z}/{x}/{y}.png' })
-
-    return { earth, state, camera, jumpTo, canvas, minimap, detach: minimap.attachCanvas(canvas) }
-  }
-
   it('draws once a frame, however often the camera moves, and stops when detached', () => {
     const { earth, state, minimap, detach } = start()
 
@@ -126,9 +129,6 @@ describe('MinimapControl', () => {
     expect(calls.filter(call => call.startsWith('clearRect'))).toHaveLength(2)
   })
 
-  const press = (canvas: HTMLCanvasElement, type: string, offsetX: number, offsetY: number) =>
-    canvas.dispatchEvent(Object.assign(new Event(type), { pointerId: 1, button: 0, offsetX, offsetY }))
-
   it('goes where it is clicked, and pulls the map along when dragged', () => {
     const { camera, jumpTo, canvas } = start()
 
@@ -142,10 +142,12 @@ describe('MinimapControl', () => {
     press(canvas, 'pointerdown', 100, 50)
     press(canvas, 'pointermove', 120, 50)
     press(canvas, 'pointerup', 120, 50)
-    expect(jumpTo.mock.calls[0]![0].center[0]).toBeCloseTo((-20 / 1024) * 360)
+    expect((jumpTo.mock.calls[0] as [{ center: [number, number] }])[0].center[0]).toBeCloseTo((-20 / 1024) * 360)
     expect(camera.easeTo).toHaveBeenCalledTimes(1)
   })
+})
 
+describe('the life of a MinimapControl', () => {
   it('appears with the first view of a camera that never moves', () => {
     const { earth, camera, minimap } = start()
 

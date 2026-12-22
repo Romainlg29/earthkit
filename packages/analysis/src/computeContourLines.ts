@@ -31,12 +31,18 @@ const CASES: ReadonlyArray<ReadonlyArray<readonly [number, number]>> = [
   [[TOP, RIGHT]],
   [[LEFT, RIGHT]],
   [[RIGHT, BOTTOM]],
-  [[LEFT, TOP], [RIGHT, BOTTOM]],
+  [
+    [LEFT, TOP],
+    [RIGHT, BOTTOM],
+  ],
   [[TOP, BOTTOM]],
   [[LEFT, BOTTOM]],
   [[BOTTOM, LEFT]],
   [[BOTTOM, TOP]],
-  [[TOP, RIGHT], [BOTTOM, LEFT]],
+  [
+    [TOP, RIGHT],
+    [BOTTOM, LEFT],
+  ],
   [[BOTTOM, RIGHT]],
   [[RIGHT, LEFT]],
   [[RIGHT, TOP]],
@@ -69,6 +75,18 @@ const crossing = (grid: ElevationGrid, key: number, level: number): [number, num
   return alongRow ? [grid.longitudeAt(column + share), grid.latitudeAt(row)] : [grid.longitudeAt(column), grid.latitudeAt(row + share)]
 }
 
+/** Which corners of a cell stand above a height, as `CASES` counts them; none when one is unknown. */
+const cornersAbove = (heights: Float32Array, index: number, columns: number, level: number): number => {
+  const topLeft = heights[index]!
+  const topRight = heights[index + 1]!
+  const bottomLeft = heights[index + columns]!
+  const bottomRight = heights[index + columns + 1]!
+
+  if (Number.isNaN(topLeft + topRight + bottomLeft + bottomRight)) return 0
+
+  return (topLeft >= level ? 1 : 0) + (topRight >= level ? 2 : 0) + (bottomRight >= level ? 4 : 0) + (bottomLeft >= level ? 8 : 0)
+}
+
 /** The pieces of one height's lines: each side of the grid joined to the one or two it leads to. */
 const linkSides = (grid: ElevationGrid, level: number): Map<number, number[]> => {
   const { columns, rows, heights } = grid
@@ -83,16 +101,8 @@ const linkSides = (grid: ElevationGrid, level: number): Map<number, number[]> =>
   for (let row = 0; row < rows - 1; row++) {
     for (let column = 0; column < columns - 1; column++) {
       const index = row * columns + column
-      const topLeft = heights[index]!
-      const topRight = heights[index + 1]!
-      const bottomLeft = heights[index + columns]!
-      const bottomRight = heights[index + columns + 1]!
 
-      if (Number.isNaN(topLeft + topRight + bottomLeft + bottomRight)) continue
-
-      const above = (topLeft >= level ? 1 : 0) + (topRight >= level ? 2 : 0) + (bottomRight >= level ? 4 : 0) + (bottomLeft >= level ? 8 : 0)
-
-      for (const [from, to] of CASES[above]!) {
+      for (const [from, to] of CASES[cornersAbove(heights, index, columns, level)]!) {
         const fromKey = sideKey(grid, column, row, from)
         const toKey = sideKey(grid, column, row, to)
 
@@ -140,7 +150,10 @@ const follow = (links: Map<number, number[]>, start: number): number[] => {
  * console.log(contours.features.length)
  * ```
  */
-export const computeContourLines = (grid: ElevationGrid, { intervalMeters, majorEvery = 5 }: ContourLinesOptions): FeatureCollection<LineString, ContourLineProperties> => {
+export const computeContourLines = (
+  grid: ElevationGrid,
+  { intervalMeters, majorEvery = 5 }: ContourLinesOptions,
+): FeatureCollection<LineString, ContourLineProperties> => {
   if (!(intervalMeters > 0)) throw new Error(`computeContourLines: intervalMeters must be more than 0, got ${intervalMeters}.`)
 
   let lowest = Infinity

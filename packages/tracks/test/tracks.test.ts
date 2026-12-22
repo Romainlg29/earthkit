@@ -4,7 +4,15 @@ import { describe, expect, it, vi } from 'vitest'
 import { Track, TrackClock, Tracks, type TrackState } from '../src/index.js'
 import { TrackTrails } from '../src/trackTrails.js'
 
-const createState = (): TrackState => ({ longitudeDegrees: 0, latitudeDegrees: 0, heightMeters: 0, headingDegrees: 0, pitchDegrees: 0, rollDegrees: 0, speedMetersPerSecond: 0 })
+const createState = (): TrackState => ({
+  longitudeDegrees: 0,
+  latitudeDegrees: 0,
+  heightMeters: 0,
+  headingDegrees: 0,
+  pitchDegrees: 0,
+  rollDegrees: 0,
+  speedMetersPerSecond: 0,
+})
 
 const readAt = (track: Track, timeSeconds: number): TrackState => {
   const state = createState()
@@ -55,7 +63,9 @@ describe('Track', () => {
     track.add({ timeSeconds: 10, position: [-179, 0] })
     expect(Math.abs(readAt(track, 5).longitudeDegrees)).toBeCloseTo(180, 6)
   })
+})
 
+describe('the samples of a Track', () => {
   it('puts a late sample in its place and replaces one at the same time', () => {
     const track = new Track({ interpolation: 'linear' })
 
@@ -146,7 +156,10 @@ describe('TrackClock', () => {
 })
 
 describe('TrackTrails', () => {
-  const lay = (trails: TrackTrails, trail: ReturnType<TrackTrails['add']>, track: Track, now: number): void => trails.extend(trail, track, createState(), 0, now, trails.begin(now))
+  const lay = (trails: TrackTrails, trail: ReturnType<TrackTrails['add']>, track: Track, now: number): void => {
+    trails.begin(now)
+    trails.extend(trail, track, createState(), now)
+  }
 
   it('covers the seconds behind the clock, playing, jumping and going back', () => {
     const trails = new TrackTrails({ seconds: 100, segments: 10 })

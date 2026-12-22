@@ -8,12 +8,7 @@ import {
   type RasterTileSourceOptions,
   type MapStyleSourceOptions,
 } from '../core/sources.js'
-import {
-  WmsSource as WmsSourceImpl,
-  WmtsSource as WmtsSourceImpl,
-  type WmsSourceOptions,
-  type WmtsSourceOptions,
-} from '../core/mapServices.js'
+import { WmsSource as WmsSourceImpl, WmtsSource as WmtsSourceImpl, type WmsSourceOptions, type WmtsSourceOptions } from '../core/mapServices.js'
 import type { AttributionTracker } from '../core/attribution.js'
 import type { TransformRequest } from '../vector/MapStyle.js'
 import { StyleLayer as StyleLayerImpl, type AnyStyleLayerOptions, type StyleLayerOptions } from '../vector/StyleLayer.js'

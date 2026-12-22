@@ -1,5 +1,22 @@
 import { InterleavedBufferAttribute, Matrix4, Vector2, type BufferGeometry, type InstancedInterleavedBuffer } from 'three'
-import { attribute, cameraNear, cameraProjectionMatrix, clamp, float, fract, max, min, mix, positionGeometry, select, uniform, varying, vec2, vec3, vec4 } from 'three/tsl'
+import {
+  attribute,
+  cameraNear,
+  cameraProjectionMatrix,
+  clamp,
+  float,
+  fract,
+  max,
+  min,
+  mix,
+  positionGeometry,
+  select,
+  uniform,
+  varying,
+  vec2,
+  vec3,
+  vec4,
+} from 'three/tsl'
 import { MeshBasicNodeMaterial, type Node, type UniformNode } from 'three/webgpu'
 
 /** Floats per segment: two ends on the globe with their values, two on the flat map with the width and phase, two colours. */

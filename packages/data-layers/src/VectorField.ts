@@ -91,7 +91,10 @@ export class GridVectorField implements VectorField {
    * A field from the pixels of an image, as wind maps are often served: red holds the flow towards the east, green towards
    * the north; clear pixels hold none. Read the pixels with a 2D canvas (`getImageData`).
    */
-  static fromImage({ data, width, height }: Pick<ImageData, 'data' | 'width' | 'height'>, { eastRange, northRange, bounds }: VectorFieldImageOptions): GridVectorField {
+  static fromImage(
+    { data, width, height }: Pick<ImageData, 'data' | 'width' | 'height'>,
+    { eastRange, northRange, bounds }: VectorFieldImageOptions,
+  ): GridVectorField {
     const count = width * height
     const east = new Float32Array(count)
     const north = new Float32Array(count)

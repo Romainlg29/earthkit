@@ -1,8 +1,8 @@
 import type { Earth as EarthImpl, EarthEventMap } from '@earthkit/globe'
-import { Imagery, RasterTileSource } from '@earthkit/globe/react'
+import { Imagery, RasterTileSource, useInstance } from '@earthkit/globe/react'
 import { TrackClock, type Tracks as TracksImpl } from '@earthkit/tracks'
 import { Tracks, useTrackClock } from '@earthkit/tracks/react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import { ActionButton, ActionButtons, ControlStatus, SliderControl, SwitchControl } from './controls'
 import { satelliteAttribution, satelliteTilesUrl, useFixtures } from './data'
@@ -44,7 +44,7 @@ export const TracksExample = () => {
   const [tracks, setTracks] = useState<TracksImpl | null>(null)
   const [trails, setTrails] = useState(true)
   const [selected, setSelected] = useState<string | null>(null)
-  const clock = useMemo(() => new TrackClock({ range: [0, DAY_SECONDS], timeSeconds: 40_000, rate: 240, loop: true, playing: !useFixtures }), [])
+  const clock = useInstance(() => new TrackClock({ range: [0, DAY_SECONDS], timeSeconds: 40_000, rate: 240, loop: true, playing: !useFixtures }), [])
   const flight = FLIGHTS.find(({ id }) => id === selected)
 
   useEffect(() => {
@@ -82,7 +82,14 @@ export const TracksExample = () => {
       <Imagery>
         <RasterTileSource url={satelliteTilesUrl} levels={useFixtures ? 19 : 15} attribution={satelliteAttribution} />
       </Imagery>
-      <Tracks ref={setTracks} model={aircraft} clock={clock} minimumSizePixels={16} showOutsideSamples={false} trail={trails ? { seconds: 3000, widthPixels: 2 } : null} />
+      <Tracks
+        ref={setTracks}
+        model={aircraft}
+        clock={clock}
+        minimumSizePixels={16}
+        showOutsideSamples={false}
+        trail={trails ? { seconds: 3000, widthPixels: 2 } : null}
+      />
     </ExampleShell>
   )
 }

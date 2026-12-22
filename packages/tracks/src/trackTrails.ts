@@ -28,6 +28,8 @@ export interface Trail {
   line: GeographicLine
   /** The time of its last vertex, a little ahead of the clock; NaN before the first. */
   headSeconds: number
+  /** Added to the track's heights. */
+  heightMeters: number
 }
 
 const vertex: GeographicLineVertex = { longitudeDegrees: 0, latitudeDegrees: 0, heightMeters: 0, value: 0 }
@@ -43,6 +45,8 @@ export class TrackTrails {
   readonly lines: GeographicLines
   protected readonly segments: number
   protected baseSeconds = Number.NaN
+  /** The values start from a new base in this frame, so every trail is laid again. */
+  protected rebased = false
 
   constructor(
     readonly options: TrackTrailOptions,
@@ -66,7 +70,7 @@ export class TrackTrails {
   add(objectColor: ColorRepresentation): Trail {
     // The vertices ahead of the clock and just out of the window need room too.
     const line = this.lines.addLine(this.segments + 4)
-    const trail = { line, headSeconds: Number.NaN }
+    const trail = { line, headSeconds: Number.NaN, heightMeters: 0 }
 
     line.pen.widthPixels = this.options.widthPixels ?? 2
     this.setColor(trail, objectColor)
@@ -85,25 +89,23 @@ export class TrackTrails {
     this.lines.removeLine(trail.line)
   }
 
-  /** Moves the window to the clock's time. True when the values start from a new base: every trail is laid again. @hot */
-  begin(nowSeconds: number): boolean {
-    const rebased = !(Math.abs(nowSeconds - this.baseSeconds) <= MAXIMUM_OFFSET_SECONDS)
+  /** Moves the window to the clock's time: before the frame's `extend`s. @hot */
+  begin(nowSeconds: number): void {
+    this.rebased = !(Math.abs(nowSeconds - this.baseSeconds) <= MAXIMUM_OFFSET_SECONDS)
 
-    if (rebased) this.baseSeconds = nowSeconds
+    if (this.rebased) this.baseSeconds = nowSeconds
 
     const offset = nowSeconds - this.baseSeconds
 
     this.lines.setValueWindow(offset - this.options.seconds, offset)
-
-    return rebased
   }
 
-  /** Lays the trail up to the clock's time. `heightMeters` is added to the track's heights. @hot */
-  extend(trail: Trail, track: Track, state: TrackState, heightMeters: number, nowSeconds: number, again: boolean): void {
+  /** Lays the trail up to the clock's time. @hot */
+  extend(trail: Trail, track: Track, state: TrackState, nowSeconds: number): void {
     const step = this.stepSeconds
     const jumped = !(nowSeconds >= trail.headSeconds - 2 * step && nowSeconds - trail.headSeconds < this.options.seconds)
 
-    if (again || jumped) {
+    if (this.rebased || jumped) {
       const start = Math.max(nowSeconds - this.options.seconds, track.startSeconds)
 
       this.lines.clearLine(trail.line)
@@ -111,7 +113,7 @@ export class TrackTrails {
       // Nothing of the track has passed yet.
       if (!(start <= nowSeconds)) return
 
-      this.append(trail, track, state, heightMeters, start)
+      this.append(trail, track, state, start)
     }
 
     const endSeconds = track.endSeconds + track.extrapolateSeconds
@@ -120,7 +122,7 @@ export class TrackTrails {
       const next = trail.headSeconds + step
 
       // A vertex where the track ends, so it is not drawn past it.
-      this.append(trail, track, state, heightMeters, trail.headSeconds < endSeconds && next > endSeconds ? endSeconds : next)
+      this.append(trail, track, state, trail.headSeconds < endSeconds && next > endSeconds ? endSeconds : next)
     }
   }
 
@@ -133,11 +135,11 @@ export class TrackTrails {
   }
 
   /** @hot */
-  protected append(trail: Trail, track: Track, state: TrackState, heightMeters: number, timeSeconds: number): void {
+  protected append(trail: Trail, track: Track, state: TrackState, timeSeconds: number): void {
     track.read(timeSeconds, state)
     vertex.longitudeDegrees = state.longitudeDegrees
     vertex.latitudeDegrees = state.latitudeDegrees
-    vertex.heightMeters = state.heightMeters + heightMeters
+    vertex.heightMeters = state.heightMeters + trail.heightMeters
     vertex.value = timeSeconds - this.baseSeconds
     this.lines.append(trail.line, vertex)
     trail.headSeconds = timeSeconds

@@ -32,10 +32,16 @@ describe('great circle', () => {
 
 describe('GridVectorField', () => {
   const values = (columns: number, rows: number, read: (column: number, row: number) => number): Float32Array =>
-    Float32Array.from({ length: columns * rows }, (_, index) => read(index % columns, Math.floor(index / columns)))
+    Float32Array.from({ length: columns * rows }, (_unused, index) => read(index % columns, Math.floor(index / columns)))
 
   it('reads between its points, from the north-west', () => {
-    const field = new GridVectorField({ columns: 3, rows: 3, bounds: [0, 0, 2, 2], east: values(3, 3, column => column), north: values(3, 3, (_, row) => row) })
+    const field = new GridVectorField({
+      columns: 3,
+      rows: 3,
+      bounds: [0, 0, 2, 2],
+      east: values(3, 3, column => column),
+      north: values(3, 3, (_column, row) => row),
+    })
     const target = { east: 0, north: 0 }
 
     expect(field.sample(0.5, 1.75, target)).toBe(true)
@@ -104,7 +110,13 @@ describe('FlowLines', () => {
 
   it('cuts long sides and measures along the line', () => {
     const lines = new TestFlowLines({ maximumSegmentMeters: 50_000, heightOffsetMeters: 0 })
-    const vertices = lines.readVertices({ coordinates: [[0, 0], [1, 0], [1, 1]] })
+    const vertices = lines.readVertices({
+      coordinates: [
+        [0, 0],
+        [1, 0],
+        [1, 1],
+      ],
+    })
 
     expect(vertices).toHaveLength(7)
     expect(vertices[6]!.value).toBeCloseTo(2 * 111_195, -2)

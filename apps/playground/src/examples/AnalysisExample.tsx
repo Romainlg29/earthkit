@@ -1,5 +1,13 @@
 import type { Earth as EarthImpl, EarthEventMap } from '@earthkit/globe'
-import { computeCutAndFill, createTerrainHeightQuery, type CutAndFillResult, type LineOfSight as LineOfSightImpl, type Sight, type SunHours as SunHoursImpl, type Viewshed as ViewshedImpl } from '@earthkit/analysis'
+import {
+  computeCutAndFill,
+  createTerrainHeightQuery,
+  type CutAndFillResult,
+  type LineOfSight as LineOfSightImpl,
+  type Sight,
+  type SunHours as SunHoursImpl,
+  type Viewshed as ViewshedImpl,
+} from '@earthkit/analysis'
 import { Contours, LineOfSight, SunHours, useAnalysis, Viewshed } from '@earthkit/analysis/react'
 import { Imagery, RasterTileSource } from '@earthkit/globe/react'
 import { useEffect, useMemo, useState } from 'react'
@@ -80,6 +88,67 @@ const expose = (analysis: ViewshedImpl | SunHoursImpl | LineOfSightImpl | null) 
   if (analysis !== null) (window as unknown as { analysis: unknown }).analysis = analysis
 }
 
+/** The day the sun is followed: the 21st, so June and December are the solstices. */
+const dayOf = (month: number) => new Date(Date.UTC(2026, month, 21, 12))
+
+/** The place looked from or at: it moves where the map is clicked. */
+const usePoint = (earth: EarthImpl | null) => {
+  const [point, setPoint] = useState(CENTER)
+
+  useEffect(() => {
+    const move = ({ geographic }: EarthEventMap['click']) => {
+      if (geographic !== null) setPoint([geographic[0], geographic[1]])
+    }
+
+    earth?.addEventListener('click', move)
+
+    return () => earth?.removeEventListener('click', move)
+  }, [earth])
+
+  return point
+}
+
+/** Levels the ground around the point, for as long as the point stays. */
+const LevelGround = ({ earth, point }: { earth: EarthImpl | null; point: [number, number] }) => {
+  const [leveling, setLeveling] = useState<{ point: [number, number]; result: CutAndFillResult } | null>(null)
+
+  return (
+    <>
+      <ActionButtons label="Level 600 × 600 m at the point">
+        <ActionButton
+          disabled={earth === null}
+          onClick={() => setLeveling({ point, result: computeCutAndFill(plotAround(point), createTerrainHeightQuery(earth!)) })}
+        >
+          Cut and fill
+        </ActionButton>
+      </ActionButtons>
+      {leveling?.point === point ? (
+        <ControlStatus>
+          {`Level at ${Math.round(leveling.result.targetHeightMeters)} m, moving ${Math.round(leveling.result.cutCubicMeters).toLocaleString('en')} m³ of earth.`}
+        </ControlStatus>
+      ) : null}
+    </>
+  )
+}
+
+const MonthSlider = ({ month, onChange }: { month: number; onChange: (month: number) => void }) => (
+  <SliderControl
+    label="Month"
+    value={month}
+    min={0}
+    max={11}
+    step={1}
+    format={value => dayOf(value).toLocaleString('en', { month: 'long' })}
+    onValueChange={onChange}
+  />
+)
+
+const TOOLS = [
+  { value: 'viewshed', label: 'View' },
+  { value: 'sight', label: 'Line of sight' },
+  { value: 'sun', label: 'Sunshine' },
+] as const
+
 /**
  * `?example=analysis`: viewshed, line of sight, hours of sunshine, cut and fill and contours of `@earthkit/analysis`, over the
  * loaded terrain. Click to move the point. `?tool=` picks one.
@@ -87,38 +156,21 @@ const expose = (analysis: ViewshedImpl | SunHoursImpl | LineOfSightImpl | null) 
 export const AnalysisExample = () => {
   const [earth, setEarth] = useState<EarthImpl | null>(null)
   const [tool, setTool] = useState<Tool>(requested ?? 'viewshed')
-  const [point, setPoint] = useState(CENTER)
   const [height, setHeight] = useState(10)
   const [month, setMonth] = useState(11)
   const [contours, setContours] = useState(true)
-  const [leveling, setLeveling] = useState<CutAndFillResult | null>(null)
   const [viewshed, setViewshed] = useState<ViewshedImpl | null>(null)
   const [sunHours, setSunHours] = useState<SunHoursImpl | null>(null)
   const [lineOfSight, setLineOfSight] = useState<LineOfSightImpl | null>(null)
-  const sights = useMemo<Sight[]>(
-    () => [
-      {
-        observer: { position: CENTER, heightAboveGroundMeters: height },
-        target: { position: point === CENTER ? [CENTER[0] + 0.03, CENTER[1] + 0.01] : point },
-      },
-    ],
-    [point, height],
-  )
-  const date = useMemo(() => new Date(Date.UTC(2026, month, 21, 12)), [month])
+  const point = usePoint(earth)
+  // A new array looks along its lines again.
+  const sights = useMemo<Sight[]>(() => {
+    const target: [number, number] = point === CENTER ? [CENTER[0] + 0.03, CENTER[1] + 0.01] : point
+
+    return [{ observer: { position: CENTER, heightAboveGroundMeters: height }, target: { position: target } }]
+  }, [point, height])
 
   useEffect(() => expose({ viewshed, sun: sunHours, sight: lineOfSight }[tool]), [tool, viewshed, sunHours, lineOfSight])
-  useEffect(() => {
-    const move = ({ geographic: position }: EarthEventMap['click']) => {
-      if (position === null) return
-
-      setPoint([position[0], position[1]])
-      setLeveling(null)
-    }
-
-    earth?.addEventListener('click', move)
-
-    return () => earth?.removeEventListener('click', move)
-  }, [earth])
 
   return (
     <ExampleShell
@@ -128,26 +180,9 @@ export const AnalysisExample = () => {
       onEarth={setEarth}
       panel={
         <>
-          <SegmentedControl
-            label="Analysis"
-            value={tool}
-            options={[
-              { value: 'viewshed', label: 'View' },
-              { value: 'sight', label: 'Line of sight' },
-              { value: 'sun', label: 'Sunshine' },
-            ]}
-            onValueChange={(value: Tool) => setTool(value)}
-          />
+          <SegmentedControl label="Analysis" value={tool} options={TOOLS} onValueChange={(value: Tool) => setTool(value)} />
           {tool === 'sun' ? (
-            <SliderControl
-              label="Month"
-              value={month}
-              min={0}
-              max={11}
-              step={1}
-              format={value => new Date(Date.UTC(2026, value, 21)).toLocaleString('en', { month: 'long' })}
-              onValueChange={setMonth}
-            />
+            <MonthSlider month={month} onChange={setMonth} />
           ) : (
             <SliderControl label="Height above the ground" value={height} min={2} max={200} step={2} format={value => `${value} m`} onValueChange={setHeight} />
           )}
@@ -155,16 +190,7 @@ export const AnalysisExample = () => {
           {tool === 'sight' ? <SightStatus lineOfSight={lineOfSight} /> : null}
           {tool === 'sun' ? <SunStatus sunHours={sunHours} position={point} /> : null}
           <SwitchControl label="Contour lines" checked={contours} onCheckedChange={setContours} />
-          <ActionButtons label="Level 600 × 600 m at the point">
-            <ActionButton disabled={earth === null} onClick={() => setLeveling(computeCutAndFill(plotAround(point), createTerrainHeightQuery(earth!)))}>
-              Cut and fill
-            </ActionButton>
-          </ActionButtons>
-          {leveling === null ? null : (
-            <ControlStatus>
-              {`Level at ${Math.round(leveling.targetHeightMeters)} m, moving ${Math.round(leveling.cutCubicMeters).toLocaleString('en')} m³ of earth.`}
-            </ControlStatus>
-          )}
+          <LevelGround earth={earth} point={point} />
         </>
       }
     >
@@ -173,7 +199,7 @@ export const AnalysisExample = () => {
       </Imagery>
       {tool === 'viewshed' ? <Viewshed ref={setViewshed} observer={point} observerHeightMeters={height} radiusMeters={RADIUS_METERS} /> : null}
       {tool === 'sight' ? <LineOfSight ref={setLineOfSight} sights={sights} /> : null}
-      {tool === 'sun' ? <SunHours ref={setSunHours} center={point} radiusMeters={RADIUS_METERS} date={date} /> : null}
+      {tool === 'sun' ? <SunHours ref={setSunHours} center={point} radiusMeters={RADIUS_METERS} date={dayOf(month)} /> : null}
       {contours ? <Contours intervalMeters={useFixtures ? 5 : null} color="#3d2b1a" opacity={0.6} /> : null}
     </ExampleShell>
   )

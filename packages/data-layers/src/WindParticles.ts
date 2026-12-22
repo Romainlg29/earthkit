@@ -1,11 +1,11 @@
 import { GeographicLines, type Earth, type GeographicLine, type GeographicLineVertex } from '@earthkit/globe'
 import { EARTH_MEAN_RADIUS_METERS } from '@earthkit/globe/geodesy'
 import { PLUGIN_API_VERSION, type EarthPlugin, type PluginContext, type PluginFrame } from '@earthkit/globe/plugin'
-import { Color, type Camera, type ColorRepresentation, type PerspectiveCamera } from 'three'
+import { Color, type ColorRepresentation, type PerspectiveCamera } from 'three'
 
 import { defined } from './defined.js'
 import { readGround } from './GroundWatch.js'
-import { readScreenGround, type ScreenGround } from './screenGround.js'
+import { readScreenGround, type ScreenGround, type ScreenView } from './screenGround.js'
 import type { FieldVector, VectorField } from './VectorField.js'
 
 const DEGREES = Math.PI / 180
@@ -164,16 +164,18 @@ export class WindParticles implements EarthPlugin {
   setSettings(settings: WindParticlesSettings): void {
     const { lifeSeconds = 1, tailSeconds = 1, colors = this.settings.colors } = settings
 
-    if (!(lifeSeconds > 0) || !(tailSeconds > 0)) throw new Error(`WindParticles: lifeSeconds and tailSeconds must be more than 0, got ${lifeSeconds} and ${tailSeconds}.`)
+    if (!(lifeSeconds > 0) || !(tailSeconds > 0)) {
+      throw new Error(`WindParticles: lifeSeconds and tailSeconds must be more than 0, got ${lifeSeconds} and ${tailSeconds}.`)
+    }
 
     if (colors.length === 0) throw new Error('WindParticles: colors needs one [metresPerSecond, colour] pair or more.')
 
     Object.assign(this.settings, defined(settings))
     this.ramp = Float64Array.from(
       colors.flatMap(([speed, value]) => {
-        const { r, g, b } = new Color(value)
+        const [red, green, blue] = new Color(value).toArray()
 
-        return [speed, r, g, b]
+        return [speed, red, green, blue]
       }),
     )
     this.lines.setOptions({ opacity: this.settings.opacity })
@@ -182,7 +184,7 @@ export class WindParticles implements EarthPlugin {
 
   /** @hot */
   protected update(frame: PluginFrame): boolean {
-    const { earth, camera, deltaSeconds } = frame
+    const { deltaSeconds } = frame
 
     // A tab that comes back after a while must not find every particle gone at once.
     this.seconds += Math.min(deltaSeconds, 0.1)
@@ -190,23 +192,30 @@ export class WindParticles implements EarthPlugin {
 
     this.followView(frame)
     this.lines.setValueWindow(this.seconds - this.settings.tailSeconds, this.seconds)
-    if (this.fieldValue !== null) this.startParticles(earth, camera)
+    if (this.fieldValue !== null) this.startParticles(frame)
 
     this.lines.update(frame)
 
-    return this.fieldValue !== null || this.particles.some(({ endSeconds }) => endSeconds > this.seconds)
+    return this.fieldValue !== null || this.isAnyAlive()
+  }
+
+  /** Whether a particle still has its tail to draw out. @hot */
+  protected isAnyAlive(): boolean {
+    for (const { endSeconds } of this.particles) if (endSeconds > this.seconds) return true
+
+    return false
   }
 
   /** Has the particles start anew soon when the camera went to another scale, where their ways are too short or too long. @hot */
-  protected followView({ earth, camera }: PluginFrame): void {
-    const metersPerPixel = readScreenGround(earth, camera, 0, 0, center) ? center.distanceMeters * this.pixelAngle(earth, camera) : this.metersPerPixel
+  protected followView(view: ScreenView): void {
+    const metersPerPixel = readScreenGround(view, 0, 0, center) ? center.distanceMeters * this.pixelAngle(view) : this.metersPerPixel
     const ratio = metersPerPixel / this.metersPerPixel
-    const morphed = Math.abs(earth.view.morph - this.morph) > 0.5
+    const morphed = Math.abs(view.earth.view.morph - this.morph) > 0.5
 
     if (!morphed && ratio < ZOOM_CHANGE && ratio > 1 / ZOOM_CHANGE) return
 
     this.metersPerPixel = metersPerPixel
-    this.morph = earth.view.morph
+    this.morph = view.earth.view.morph
     for (const particle of this.particles) particle.endSeconds = Math.min(particle.endSeconds, this.seconds + Math.random() * RESTART_SECONDS)
   }
 
@@ -219,13 +228,13 @@ export class WindParticles implements EarthPlugin {
   }
 
   /** @hot */
-  protected startParticles(earth: Earth, camera: Camera): void {
+  protected startParticles(view: ScreenView): void {
     let starts = 0
 
     // Fresh ones first, over a whole life, so they do not all start and end together.
     const wanted = Math.min(this.count, Math.ceil((this.count * (this.seconds + 0.05)) / this.settings.lifeSeconds))
 
-    for (; this.particles.length < wanted && starts < MAXIMUM_STARTS_PER_FRAME; starts++) this.start(this.addParticle(), earth, camera)
+    for (; this.particles.length < wanted && starts < MAXIMUM_STARTS_PER_FRAME; starts++) this.start(this.addParticle(), view)
 
     for (let checked = 0; checked < this.particles.length && starts < MAXIMUM_STARTS_PER_FRAME; checked++) {
       this.next = (this.next + 1) % this.particles.length
@@ -233,7 +242,7 @@ export class WindParticles implements EarthPlugin {
 
       if (particle.endSeconds > this.seconds) continue
 
-      this.start(particle, earth, camera)
+      this.start(particle, view)
       starts++
     }
   }
@@ -247,11 +256,11 @@ export class WindParticles implements EarthPlugin {
   }
 
   /** Lays a particle's whole way, from a random point of the screen; the shader's window then runs along it. @hot */
-  protected start(particle: Particle, earth: Earth, camera: Camera): void {
+  protected start(particle: Particle, view: ScreenView): void {
     const { lifeSeconds, tailSeconds } = this.settings
 
     this.lines.clearLine(particle.line)
-    if (!this.findStart(earth, camera)) {
+    if (!this.findStart(view)) {
       particle.endSeconds = this.seconds + RETRY_SECONDS
 
       return
@@ -261,7 +270,7 @@ export class WindParticles implements EarthPlugin {
     // Not all the same length, so no beat shows.
     const life = lifeSeconds * (0.6 + Math.random() * 0.8)
     const stepSeconds = life / this.segments
-    const metersPerPixel = ground.distanceMeters * this.pixelAngle(earth, camera)
+    const metersPerPixel = ground.distanceMeters * this.pixelAngle(view)
     // Seconds of the flow per second on the screen.
     const hurry = this.settings.pixelsPerSecond * metersPerPixel
     let { longitudeDegrees, latitudeDegrees } = ground
@@ -283,10 +292,10 @@ export class WindParticles implements EarthPlugin {
   }
 
   /** A random point of the screen where there is a flow, into `ground`. @hot */
-  protected findStart(earth: Earth, camera: Camera): boolean {
+  protected findStart(view: ScreenView): boolean {
     for (let attempt = 0; attempt < TRIES; attempt++) {
       // A little past the edges, for the ways that lead into view.
-      if (!readScreenGround(earth, camera, (Math.random() * 2 - 1) * 1.1, (Math.random() * 2 - 1) * 1.1, ground)) continue
+      if (!readScreenGround(view, (Math.random() * 2 - 1) * 1.1, (Math.random() * 2 - 1) * 1.1, ground)) continue
 
       if (this.fieldValue!.sample(ground.longitudeDegrees, ground.latitudeDegrees, flow)) return true
     }
@@ -326,7 +335,7 @@ export class WindParticles implements EarthPlugin {
   }
 
   /** What a pixel covers a metre away. @hot */
-  protected pixelAngle(earth: Earth, camera: Camera): number {
-    return 2 / ((camera as PerspectiveCamera).projectionMatrix.elements[5]! * Math.max(earth.camera.viewportHeightPixels, 1))
+  protected pixelAngle(view: ScreenView): number {
+    return 2 / ((view.camera as PerspectiveCamera).projectionMatrix.elements[5]! * Math.max(view.earth.camera.viewportHeightPixels, 1))
   }
 }

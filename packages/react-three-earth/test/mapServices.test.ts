@@ -68,7 +68,14 @@ describe('WmtsSource', () => {
     })
     const parameters = query(source.getTileUrl(3, 1, 1))
 
-    expect(Object.fromEntries(parameters)).toMatchObject({ key: 'k', Service: 'WMTS', Request: 'GetTile', TileMatrix: 'EPSG:4326:1', TileRow: '1', TileCol: '3' })
+    expect(Object.fromEntries(parameters)).toMatchObject({
+      key: 'k',
+      Service: 'WMTS',
+      Request: 'GetTile',
+      TileMatrix: 'EPSG:4326:1',
+      TileRow: '1',
+      TileCol: '3',
+    })
   })
 
   it('refuses a template without every placeholder', () => {
@@ -81,7 +88,10 @@ const initialized = async (overlay: XYZImageryOverlay) => {
   await overlay._init()
 
   return overlay as unknown as {
-    imageSource: { getUrl(x: number, y: number, level: number): string; fetchItem(tokens: number[], signal: AbortSignal): Promise<{ image: { width: number } }> }
+    imageSource: {
+      getUrl(x: number, y: number, level: number): string
+      fetchItem(tokens: number[], signal: AbortSignal): Promise<{ image: { width: number } }>
+    }
     hasContent(range: number[]): boolean
     tiling: { maxLevel: number; getTilesInRange(west: number, south: number, east: number, north: number, level: number, normalized: boolean): number[] }
   }

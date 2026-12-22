@@ -4,7 +4,9 @@ import { defineConfig } from 'tsdown'
 const workerUrl = {
   name: 'earthkit-geotiff:worker-url',
   transform(code: string, id: string) {
-    if (id.endsWith('GeoTiffSource.ts')) return code.replace("new URL('./geoTiffWorker.ts', import.meta.url)", "new URL('./geotiff-worker.js', import.meta.url)")
+    if (id.endsWith('GeoTiffSource.ts')) {
+      return code.replace("new URL('./geoTiffWorker.ts', import.meta.url)", "new URL('./geotiff-worker.js', import.meta.url)")
+    }
 
     return null
   },

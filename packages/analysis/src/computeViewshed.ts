@@ -82,7 +82,12 @@ const sweepRay = (sweep: Sweep, toColumn: number, toRow: number): void => {
   }
 }
 
-/** The part of a viewshed that takes long, a ray per edge cell at a time: iterate it, then read its return value. @internal */
+/**
+ * The part of a viewshed that takes long, a ray per edge cell at a time: iterate it, then read its return value.
+ *
+ * @internal
+ */
+// oxlint-disable-next-line func-style -- a generator has no arrow form
 export function* viewshedSteps(grid: ElevationGrid, options: ViewshedOptions): Generator<number, ViewshedResult> {
   const { observer, observerHeightMeters = 1.7, targetHeightMeters = 0, radiusMeters = Infinity, refraction = DEFAULT_REFRACTION } = options
   const { columns, rows } = grid
@@ -90,7 +95,9 @@ export function* viewshedSteps(grid: ElevationGrid, options: ViewshedOptions): G
   const row = grid.rowOf(observer[1])
   const ground = grid.heightAtCell(column, row)
 
-  if (Number.isNaN(ground)) throw new Error('computeViewshed: the ground under the observer is not known; put the observer inside the grid, where terrain is loaded.')
+  if (Number.isNaN(ground)) {
+    throw new Error('computeViewshed: the ground under the observer is not known; put the observer inside the grid, where terrain is loaded.')
+  }
 
   const sweep: Sweep = {
     grid,
@@ -145,7 +152,11 @@ const summarize = (grid: ElevationGrid, cells: Uint8Array): ViewshedResult => {
   return { cells, visibleShare: known === 0 ? 0 : visible / known, visibleAreaSquareMeters }
 }
 
-/** Runs a generator to its end. @internal */
+/**
+ * Runs a generator to its end.
+ *
+ * @internal
+ */
 export const finish = <Result>(steps: Generator<number, Result>): Result => {
   for (;;) {
     const { done, value } = steps.next()

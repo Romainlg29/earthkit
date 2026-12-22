@@ -66,7 +66,7 @@ const colorBytes = (color: ColorRepresentation | null): [number, number, number,
  * const viewshed = new Viewshed({ observerHeightMeters: 30, radiusMeters: 8000 })
  *
  * earth.addPlugin(viewshed)
- * earth.addEventListener('click', ({ position }) => {
+ * earth.addEventListener('click', ({ geographic }) => {
  *   if (position !== null) viewshed.setSettings({ observer: position })
  * })
  * viewshed.subscribe(({ result }) => console.log(result?.visibleShare))

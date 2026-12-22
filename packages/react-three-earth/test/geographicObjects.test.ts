@@ -35,8 +35,8 @@ const frameOf = (camera: PerspectiveCamera, view = new ViewMorph()) => ({
     view,
     camera: { viewportWidthPixels: 900, viewportHeightPixels: 600 },
     atmosphere: null,
-    addEventListener: () => undefined,
-    removeEventListener: () => undefined,
+    addEventListener: () => {},
+    removeEventListener: () => {},
   } as unknown as Earth,
 })
 
@@ -50,9 +50,9 @@ const readLines = (lines: GeographicLines) => {
   return { buffer, uniforms }
 }
 
-describe('GeographicLines', () => {
-  const vertex = (longitudeDegrees: number, latitudeDegrees: number, value = 0) => ({ longitudeDegrees, latitudeDegrees, heightMeters: 0, value })
+const vertex = (longitudeDegrees: number, latitudeDegrees: number, value = 0) => ({ longitudeDegrees, latitudeDegrees, heightMeters: 0, value })
 
+describe('GeographicLines', () => {
   it('places its vertices to the centimetre at ground level, seen from nearby', () => {
     const lines = new GeographicLines()
     const line = lines.addLine(4)
@@ -103,7 +103,9 @@ describe('GeographicLines', () => {
 
     expect(positions[9]! - positions[3]!).toBeCloseTo((2 / 360) * 40_075_016.686, 0)
   })
+})
 
+describe('the lines of a GeographicLines', () => {
   it('gives the room of a removed line to the next', () => {
     const lines = new GeographicLines()
     const first = lines.addLine(10)

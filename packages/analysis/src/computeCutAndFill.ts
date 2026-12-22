@@ -69,7 +69,7 @@ const sound = (rings: readonly (readonly AnalysisPosition[])[], heightAt: Height
 
   for (let row = 0; row < rows; row++) {
     const latitude = south + ((row + 0.5) * height) / rows
-    const area = ((width / columns) * (height / rows) * DEGREES * DEGREES * EARTH_MEAN_RADIUS_METERS ** 2) * Math.cos(latitude * DEGREES)
+    const area = (width / columns) * (height / rows) * DEGREES * DEGREES * EARTH_MEAN_RADIUS_METERS ** 2 * Math.cos(latitude * DEGREES)
 
     for (let column = 0; column < columns; column++) {
       const longitude = west + ((column + 0.5) * width) / columns
@@ -111,7 +111,9 @@ export const computeCutAndFill = (
   heightAt: HeightQuery,
   { targetHeightMeters = null, samples = 128 }: CutAndFillOptions = {},
 ): CutAndFillResult => {
-  if ((rings[0]?.length ?? 0) < 3) throw new Error("computeCutAndFill: pass a polygon's coordinates, [outline, ...holes], with 3 positions or more in the outline.")
+  if ((rings[0]?.length ?? 0) < 3) {
+    throw new Error("computeCutAndFill: pass a polygon's coordinates, [outline, ...holes], with 3 positions or more in the outline.")
+  }
 
   const { heights, areas, areaSquareMeters } = sound(rings, heightAt, Math.max(1, samples))
   let known = 0

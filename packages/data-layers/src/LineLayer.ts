@@ -20,6 +20,8 @@ const segmentDistance = (point: ScreenPosition, from: ScreenPosition, to: Screen
 /**
  * What `Arcs` and `FlowLines` share: items each drawn as one line, laid again when the data, the settings or the ground
  * under them change.
+ *
+ * @internal
  */
 export abstract class LineLayer<Item> implements EarthPlugin {
   readonly name: string

@@ -71,9 +71,27 @@ const NEAR_METERS_PER_PIXEL = 5
 /** Frames between two reads of the ground under objects seen from afar. */
 const FAR_GROUND_FRAMES = 16
 
-const createState = (): TrackState => ({ longitudeDegrees: 0, latitudeDegrees: 0, heightMeters: 0, headingDegrees: 0, pitchDegrees: 0, rollDegrees: 0, speedMetersPerSecond: 0 })
+const createState = (): TrackState => ({
+  longitudeDegrees: 0,
+  latitudeDegrees: 0,
+  heightMeters: 0,
+  headingDegrees: 0,
+  pitchDegrees: 0,
+  rollDegrees: 0,
+  speedMetersPerSecond: 0,
+})
 const trailState = createState()
-const instance: GeographicInstance = { longitudeDegrees: 0, latitudeDegrees: 0, heightMeters: 0, headingDegrees: 0, pitchDegrees: 0, rollDegrees: 0, scaleX: 1, scaleY: 1, scaleZ: 1 }
+const instance: GeographicInstance = {
+  longitudeDegrees: 0,
+  latitudeDegrees: 0,
+  heightMeters: 0,
+  headingDegrees: 0,
+  pitchDegrees: 0,
+  rollDegrees: 0,
+  scaleX: 1,
+  scaleY: 1,
+  scaleZ: 1,
+}
 const cameraPosition = new Vector3()
 const scenePoint = new Vector3()
 const color = new Color()
@@ -358,8 +376,8 @@ export class Tracks implements EarthPlugin {
     const nowSeconds = this.clock.timeSeconds
     const cameraMoved = !this.lastCamera.equals(camera.matrixWorld)
     const placeAll = this.instances.begin(camera, earth.view) || this.placeAll
-    const again = this.trails?.begin(nowSeconds) ?? false
 
+    this.trails?.begin(nowSeconds)
     this.placeAll = false
     this.frame++
     this.lastCamera.copy(camera.matrixWorld)
@@ -373,7 +391,10 @@ export class Tracks implements EarthPlugin {
 
       if (placeMoved || this.hasMoved(object, nowSeconds)) this.place(frame, index, pixelAngle)
 
-      if (object.trail !== null && object.track.sampleCount > 0) this.trails!.extend(object.trail, object.track, trailState, this.groundOffset(object), nowSeconds, again)
+      if (object.trail !== null && object.track.sampleCount > 0) {
+        object.trail.heightMeters = this.groundOffset(object)
+        this.trails!.extend(object.trail, object.track, trailState, nowSeconds)
+      }
     }
 
     this.instances.commit(this.objects.length)

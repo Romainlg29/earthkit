@@ -3,13 +3,7 @@ export { createStore, shallowEqual, type Store, type StoreListener } from './cor
 export { Anchor, type AnchorOptions } from './core/Anchor.js'
 export { AnchorHtml, type AnchorHtmlOptions } from './core/AnchorHtml.js'
 export { GeographicInstances, type GeographicInstance, type GeographicInstancesOptions } from './core/GeographicInstances.js'
-export {
-  GeographicLine,
-  GeographicLines,
-  type GeographicLinePen,
-  type GeographicLinesOptions,
-  type GeographicLineVertex,
-} from './core/GeographicLines.js'
+export { GeographicLine, GeographicLines, type GeographicLinePen, type GeographicLinesOptions, type GeographicLineVertex } from './core/GeographicLines.js'
 export type { ElevatedTuple, GeographicTuple, GroundedTuple } from './core/geographicTuple.js'
 export {
   AttributionTracker,

@@ -3,6 +3,7 @@ import { latitudeDegreesToNormalizedMercatorY, mercatorRowToLatitude, wrapLongit
 
 /** Width of the world at zoom 0, in CSS pixels, as MapLibre counts zooms. */
 const WORLD_PIXELS = 512
+
 /** Levels above a missing tile searched for one to stretch in its place. */
 export const MAXIMUM_ANCESTOR_LEVELS = 4
 

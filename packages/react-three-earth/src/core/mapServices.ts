@@ -114,7 +114,7 @@ export class WmsSource extends AttributionTracker implements ImagerySource {
   constructor(options: WmsSourceOptions) {
     super(options.attribution)
     if (joined(options.layers) === '') {
-      throw new Error('WmsSource: pass at least one layer name in `layers`, as listed in the service\'s capabilities document.')
+      throw new Error("WmsSource: pass at least one layer name in `layers`, as listed in the service's capabilities document.")
     }
 
     this.options = options
@@ -185,7 +185,7 @@ export class WmtsSource extends AttributionTracker implements ImagerySource {
     super(options.attribution)
     const placeholders = [/{TileMatrix}/i, /{TileRow}/i, /{TileCol}/i].filter(placeholder => placeholder.test(options.url))
 
-    if (placeholders.length !== 0 && placeholders.length !== 3) {
+    if (placeholders.length > 0 && placeholders.length !== 3) {
       throw new Error(
         `WmtsSource: a template url needs {TileMatrix}, {TileRow} and {TileCol}, got "${options.url}". For a key-value service, pass its address alone.`,
       )
@@ -213,7 +213,7 @@ export class WmtsSource extends AttributionTracker implements ImagerySource {
 
     const values = new Map([...parameters].map(([name, value]) => [name.toLowerCase(), value]))
 
-    return url.replace(/{([^{}]+)}/g, (placeholder, name: string) => {
+    return url.replaceAll(/{([^{}]+)}/g, (placeholder, name: string) => {
       const value = values.get(name.toLowerCase())
 
       return value === undefined ? placeholder : encodeURIComponent(value)

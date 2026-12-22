@@ -72,7 +72,9 @@ const TILE_ROUTES: FixtureRoute[] = [
 
       response.setHeader('Content-Type', 'image/png')
       response.end(
-        Buffer.from(imageryTile(level, Math.round((west + WEB_MERCATOR_HALF_EXTENT_METERS) / span), Math.round((WEB_MERCATOR_HALF_EXTENT_METERS - north) / span))),
+        Buffer.from(
+          imageryTile(level, Math.round((west + WEB_MERCATOR_HALF_EXTENT_METERS) / span), Math.round((WEB_MERCATOR_HALF_EXTENT_METERS - north) / span)),
+        ),
       )
     },
   },

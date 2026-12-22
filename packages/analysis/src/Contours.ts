@@ -23,7 +23,14 @@ export interface ContoursSettings {
 }
 
 /** @internal */
-export const CONTOURS_DEFAULTS: Required<ContoursSettings> = { intervalMeters: null, majorEvery: 5, color: '#5c3d1e', opacity: 0.7, widthPixels: 1, majorWidthPixels: 2 }
+export const CONTOURS_DEFAULTS: Required<ContoursSettings> = {
+  intervalMeters: null,
+  majorEvery: 5,
+  color: '#5c3d1e',
+  opacity: 0.7,
+  widthPixels: 1,
+  majorWidthPixels: 2,
+}
 
 const INTERVALS_METERS = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000]
 /** The interval picked is at least what this many pixels cover: a slope of 30 % seen from above then has its lines 10 pixels apart. */
@@ -62,6 +69,7 @@ export class Contours implements EarthPlugin {
     width: uniform(1),
     majorWidth: uniform(2),
   }
+
   protected earth: Earth | null = null
 
   constructor({ name = 'contours', ...settings }: ContoursSettings & { name?: string } = {}) {

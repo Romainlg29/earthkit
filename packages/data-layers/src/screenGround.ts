@@ -1,6 +1,6 @@
-import type { Earth } from '@earthkit/globe'
 import { earthCenteredToGeodetic, mercatorXToLongitude, mercatorYToLatitude, type GeodeticRadians } from '@earthkit/globe/geodesy'
-import { Vector3, type Camera } from 'three'
+import type { PluginFrame } from '@earthkit/globe/plugin'
+import { Vector3 } from 'three'
 
 const DEGREES = Math.PI / 180
 const EQUATORIAL_RADIUS_METERS = 6_378_137
@@ -13,6 +13,9 @@ export interface ScreenGround {
   /** From the camera. */
   distanceMeters: number
 }
+
+/** Whose screen: a plugin's frame is one. */
+export type ScreenView = Pick<PluginFrame, 'earth' | 'camera'>
 
 const origin = new Vector3()
 const direction = new Vector3()
@@ -36,8 +39,10 @@ const ellipsoidDistance = (): number => {
  * 1, y up), without the terrain: cheap enough for hundreds a frame. False where the sky shows.
  *
  * @hot
+ *
+ * @internal
  */
-export const readScreenGround = (earth: Earth, camera: Camera, x: number, y: number, target: ScreenGround): boolean => {
+export const readScreenGround = ({ earth, camera }: ScreenView, x: number, y: number, target: ScreenGround): boolean => {
   const { view } = earth
   const flat = view.morph > 0.5
 

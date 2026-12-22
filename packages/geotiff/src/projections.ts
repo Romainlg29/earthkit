@@ -56,10 +56,18 @@ const utm = (zone: number, south: boolean): GeoTiffProjection => {
   }
 }
 
-/** Whether the code's coordinates are longitudes and latitudes, which wrap around the Earth. */
+/**
+ * Whether the code's coordinates are longitudes and latitudes, which wrap around the Earth.
+ *
+ * @internal
+ */
 export const isGeographicCode = (code: number | null): boolean => code !== null && GEOGRAPHIC_CODES.has(code)
 
-/** The built-in projection of an EPSG code, or null for one the app has to give. */
+/**
+ * The built-in projection of an EPSG code, or null for one the app has to give.
+ *
+ * @internal
+ */
 export const projectionOfCode = (code: number | null): GeoTiffProjection | null => {
   if (code === null) return null
 

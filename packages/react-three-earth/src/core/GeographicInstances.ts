@@ -1,4 +1,17 @@
-import { Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, Quaternion, Vector3, type BufferGeometry, type Camera, type Color, type Material, type Object3D } from 'three'
+import {
+  Group,
+  InstancedBufferAttribute,
+  InstancedMesh,
+  Matrix4,
+  Mesh,
+  Quaternion,
+  Vector3,
+  type BufferGeometry,
+  type Camera,
+  type Color,
+  type Material,
+  type Object3D,
+} from 'three'
 
 import type { ViewMorph } from '../view/ViewMorph.js'
 import { Anchor } from './Anchor.js'

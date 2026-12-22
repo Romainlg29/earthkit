@@ -1,13 +1,32 @@
 import { zoomToMercatorMetersPerPixel, WEB_MERCATOR_HALF_EXTENT_METERS } from '@earthkit/globe/geodesy'
 import type { Earth } from '@earthkit/globe'
-import { PLUGIN_API_VERSION, type DrapedLayerDrawInputs, type DrapedLayerHandle, type PluginContext, type PluginFrame, type StatefulPlugin } from '@earthkit/globe/plugin'
-import { BufferAttribute, BufferGeometry, Color, CustomBlending, DoubleSide, Matrix4, Mesh, OneFactor, OneMinusSrcAlphaFactor, Scene, type Camera, type ColorRepresentation } from 'three'
+import {
+  PLUGIN_API_VERSION,
+  type DrapedLayerDrawInputs,
+  type DrapedLayerHandle,
+  type PluginContext,
+  type PluginFrame,
+  type StatefulPlugin,
+} from '@earthkit/globe/plugin'
+import {
+  BufferAttribute,
+  BufferGeometry,
+  Color,
+  CustomBlending,
+  DoubleSide,
+  Matrix4,
+  Mesh,
+  OneFactor,
+  OneMinusSrcAlphaFactor,
+  Scene,
+  type ColorRepresentation,
+} from 'three'
 import { attribute, float, uniform, vec4 } from 'three/tsl'
 import { MeshBasicNodeMaterial } from 'three/webgpu'
 
 import { defined } from './defined.js'
 import { chooseSpacingDegrees, findGridCrossing, formatGraticuleAngle } from './graticuleGrid.js'
-import { readScreenGround, type ScreenGround } from './screenGround.js'
+import { readScreenGround, type ScreenGround, type ScreenView } from './screenGround.js'
 
 /** The settings of `Graticule`, all of which can change while it runs. */
 export interface GraticuleSettings {
@@ -156,7 +175,9 @@ export class Graticule implements StatefulPlugin<GraticuleState> {
     return material
   }
 
-  protected update({ earth, camera }: PluginFrame): void {
+  protected update(frame: PluginFrame): void {
+    const { camera } = frame
+
     this.frame++
     while (this.retired.length > 0 && this.retired[0]!.frame < this.frame - RETIRE_FRAMES) this.retired.shift()!.geometry.dispose()
 
@@ -165,13 +186,13 @@ export class Graticule implements StatefulPlugin<GraticuleState> {
     if (!moved && !this.labelsStale) return
 
     this.lastView.copy(camera.matrixWorld)
-    const spacingDegrees = this.settings.spacingDegrees ?? chooseSpacingDegrees(this.readZoom(earth, camera), this.settings.minimumSpacingPixels)
+    const spacingDegrees = this.settings.spacingDegrees ?? chooseSpacingDegrees(this.readZoom(frame), this.settings.minimumSpacingPixels)
     const spacingChanged = spacingDegrees !== this.state.spacingDegrees
 
     if (this.listeners.size === 0) {
       if (spacingChanged) this.state = { spacingDegrees, labels: [] }
     } else {
-      this.state = { spacingDegrees, labels: this.readLabels(earth, camera, spacingDegrees) }
+      this.state = { spacingDegrees, labels: this.readLabels(frame, spacingDegrees) }
       for (const listener of this.listeners) listener(this.state)
     }
 
@@ -180,10 +201,11 @@ export class Graticule implements StatefulPlugin<GraticuleState> {
   }
 
   /** The zoom at the middle of the screen, or at its bottom when the sky fills it. */
-  protected readZoom(earth: Earth, camera: Camera): number {
+  protected readZoom(view: ScreenView): number {
+    const { earth, camera } = view
     const [middle] = samples as [ScreenGround]
 
-    if (!readScreenGround(earth, camera, 0, 0, middle) && !readScreenGround(earth, camera, 0, -0.9, middle)) return 0
+    if (!readScreenGround(view, 0, 0, middle) && !readScreenGround(view, 0, -0.9, middle)) return 0
 
     const verticalScale = camera.projectionMatrix.elements[5]!
     const metersPerPixel = (2 * middle.distanceMeters) / (verticalScale * Math.max(earth.camera.viewportHeightPixels, 1))
@@ -194,47 +216,46 @@ export class Graticule implements StatefulPlugin<GraticuleState> {
   }
 
   /** The lines that cross the screen's bottom and left edges. */
-  protected readLabels(earth: Earth, camera: Camera, spacingDegrees: number): GraticuleLabel[] {
-    const { viewportWidthPixels: width, viewportHeightPixels: height } = earth.camera
-    const along = (axis: 'longitude' | 'latitude'): GraticuleLabel[] => {
-      const labels: GraticuleLabel[] = []
-      let lastPlace = -Infinity
-      const seen = samples.map((sample, index) => {
-        const place = (index / EDGE_SAMPLES) * 2 - 1
+  protected readLabels(view: ScreenView, spacingDegrees: number): GraticuleLabel[] {
+    return [...this.readEdgeLabels(view, 'longitude', spacingDegrees), ...this.readEdgeLabels(view, 'latitude', spacingDegrees)]
+  }
 
-        return axis === 'longitude' ? readScreenGround(earth, camera, place, -1, sample) : readScreenGround(earth, camera, -1, place, sample)
+  /** The longitudes along the bottom, or the latitudes along the left. */
+  protected readEdgeLabels(view: ScreenView, axis: 'longitude' | 'latitude', spacingDegrees: number): GraticuleLabel[] {
+    const { viewportWidthPixels: width, viewportHeightPixels: height } = view.earth.camera
+    const isBottom = axis === 'longitude'
+    const labels: GraticuleLabel[] = []
+    let lastPlace = -Infinity
+    const seen = samples.map((sample, index) => {
+      const place = (index / EDGE_SAMPLES) * 2 - 1
+
+      return isBottom ? readScreenGround(view, place, -1, sample) : readScreenGround(view, -1, place, sample)
+    })
+
+    for (let index = 0; index < EDGE_SAMPLES; index++) {
+      if (!seen[index]! || !seen[index + 1]!) continue
+
+      const crossing = findGridCrossing(samples[index]![`${axis}Degrees`], samples[index + 1]![`${axis}Degrees`], spacingDegrees)
+
+      if (crossing === null) continue
+
+      const share = (index + crossing.share) / EDGE_SAMPLES
+      const place = share * (isBottom ? width : height)
+
+      // Towards the horizon the lines close up.
+      if (place - lastPlace < LABEL_SPACING_PIXELS[axis]) continue
+
+      lastPlace = place
+
+      labels.push({
+        text: formatGraticuleAngle(crossing.degrees, axis, spacingDegrees),
+        degrees: crossing.degrees,
+        axis,
+        ...(isBottom ? { edge: 'bottom', xPixels: place, yPixels: height } : { edge: 'left', xPixels: 0, yPixels: height - place }),
       })
-
-      for (let index = 0; index < EDGE_SAMPLES; index++) {
-        const first = samples[index]!
-        const second = samples[index + 1]!
-        const crossing = seen[index]! && seen[index + 1]! ? findGridCrossing(first[`${axis}Degrees`], second[`${axis}Degrees`], spacingDegrees) : null
-
-        if (crossing === null) continue
-
-        const share = (index + crossing.share) / EDGE_SAMPLES
-        const { degrees } = crossing
-        const place = share * (axis === 'longitude' ? width : height)
-
-        // Towards the horizon the lines close up.
-        if (place - lastPlace < LABEL_SPACING_PIXELS[axis]) continue
-
-        lastPlace = place
-
-        labels.push({
-          text: formatGraticuleAngle(degrees, axis, spacingDegrees),
-          degrees,
-          axis,
-          edge: axis === 'longitude' ? 'bottom' : 'left',
-          xPixels: axis === 'longitude' ? share * width : 0,
-          yPixels: axis === 'longitude' ? height : (1 - share) * height,
-        })
-      }
-
-      return labels
     }
 
-    return [...along('longitude'), ...along('latitude')]
+    return labels
   }
 
   /** The lines through one region of the terrain. */
@@ -247,7 +268,14 @@ export class Graticule implements StatefulPlugin<GraticuleState> {
     const lines: number[] = []
     const reach = halfTexels + 1
     const addLine = (place: number, vertical: boolean): void => {
-      for (const [end, side] of [[0, -1], [1, -1], [1, 1], [0, -1], [1, 1], [0, 1]] as const) {
+      for (const [end, side] of [
+        [0, -1],
+        [1, -1],
+        [1, 1],
+        [0, -1],
+        [1, 1],
+        [0, 1],
+      ] as const) {
         const across = place + (side * reach) / resolutionPixels
 
         positions.push(vertical ? across : end, vertical ? end : across, 0)

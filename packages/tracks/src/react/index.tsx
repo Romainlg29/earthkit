@@ -52,10 +52,13 @@ export const Tracks = ({ ref, children, name, model, clock, interpolation, extra
   useInstallPlugin(tracks)
   const { minimumSizePixels = 0, scale = 1, heightReference = 'ellipsoid', showOutsideSamples = true } = settings
 
-  useLayoutEffect(() => tracks.setSettings({ minimumSizePixels, scale, heightReference, showOutsideSamples }), [tracks, minimumSizePixels, scale, heightReference, showOutsideSamples])
+  useLayoutEffect(
+    () => tracks.setSettings({ minimumSizePixels, scale, heightReference, showOutsideSamples }),
+    [tracks, minimumSizePixels, scale, heightReference, showOutsideSamples],
+  )
   const trailKey = JSON.stringify(trail)
 
-  // oxlint-disable-next-line react-hooks/exhaustive-deps -- keyed on the trail's value, so an object written in the JSX lays nothing again
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- keyed on the trail's value: an object written in the JSX lays nothing again
   useLayoutEffect(() => tracks.setTrail(trail), [tracks, trailKey])
   useImperativeHandle(ref, () => tracks, [tracks])
 

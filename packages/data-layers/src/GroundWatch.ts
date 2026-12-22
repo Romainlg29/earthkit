@@ -4,7 +4,11 @@ const DEGREES = Math.PI / 180
 /** How often heights are read again while terrain loads, at most. */
 const CHECK_SECONDS = 0.5
 
-/** Tells when the terrain changed enough for heights read from it to be read again. @internal */
+/**
+ * Tells when the terrain changed enough for heights read from it to be read again.
+ *
+ * @internal
+ */
 export class GroundWatch {
   protected version = -1
   protected elapsedSeconds = 0
@@ -36,6 +40,10 @@ export class GroundWatch {
   }
 }
 
-/** The terrain's height at a position, or null where none is loaded. @internal */
+/**
+ * The terrain's height at a position, or null where none is loaded.
+ *
+ * @internal
+ */
 export const readGround = (earth: Earth | null, longitudeDegrees: number, latitudeDegrees: number): number | null =>
   earth?.terrain?.sampleElevation(longitudeDegrees * DEGREES, latitudeDegrees * DEGREES) ?? null

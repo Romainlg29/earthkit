@@ -14,6 +14,7 @@ export interface Flight {
 }
 
 const DEGREES = Math.PI / 180
+
 export const DAY_SECONDS = 86_400
 const CRUISE_METERS = 11_000
 const CRUISE_METERS_PER_SECOND = 245
@@ -48,7 +49,7 @@ const flightSamples = (from: Direction, to: Direction, departureSeconds: number)
   const angle = Math.acos(from[0] * to[0] + from[1] * to[1] + from[2] * to[2])
   const durationSeconds = (angle * 6_371_000) / CRUISE_METERS_PER_SECOND + CLIMB_SECONDS
 
-  return Array.from({ length: SAMPLES_PER_FLIGHT + 1 }, (_, index) => {
+  return Array.from({ length: SAMPLES_PER_FLIGHT + 1 }, (_unused, index) => {
     const share = index / SAMPLES_PER_FLIGHT
     const start = Math.sin((1 - share) * angle) / Math.sin(angle)
     const end = Math.sin(share * angle) / Math.sin(angle)
@@ -74,7 +75,7 @@ export const createFlights = (count: number): Flight[] => {
     direction: direction(geometry.coordinates[0]!, geometry.coordinates[1]!),
   }))
 
-  return Array.from({ length: count }, (_, index) => {
+  return Array.from({ length: count }, (_unused, index) => {
     const from = places[Math.floor(random() * places.length)]!
     const others = places.filter(place => place !== from)
     const to = others[Math.floor(random() * others.length)]!

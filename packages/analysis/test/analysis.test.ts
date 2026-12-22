@@ -30,7 +30,11 @@ const at = (metersEast: number, metersNorth: number): [number, number] => [meter
 
 describe('ElevationGrid', () => {
   it('reads heights between its points, and none outside', () => {
-    const grid = createGrid(1000, 21, ground((east, north) => east * 0.1 + north * 0.2))
+    const grid = createGrid(
+      1000,
+      21,
+      ground((east, north) => east * 0.1 + north * 0.2),
+    )
 
     expect(grid.heightAt(...at(333, -222))).toBeCloseTo(33.3 - 44.4, 1)
     expect(grid.heightAt(...at(1100, 0))).toBeNull()
@@ -63,7 +67,9 @@ describe('computeLineOfSight', () => {
 
   it('finds the hill in the way', () => {
     const hill = ground(east => (Math.abs(east - 1000) < 100 ? 50 : 0))
-    const { visible, obstruction, clearanceMeters } = computeLineOfSight(observer, { position: at(2000, 0), heightAboveGroundMeters: 10 }, hill, { sampleCount: 401 })
+    const { visible, obstruction, clearanceMeters } = computeLineOfSight(observer, { position: at(2000, 0), heightAboveGroundMeters: 10 }, hill, {
+      sampleCount: 401,
+    })
 
     expect(visible).toBe(false)
     expect(obstruction?.distanceMeters).toBeCloseTo(905, -1)
@@ -81,7 +87,11 @@ describe('computeLineOfSight', () => {
 describe('computeViewshed', () => {
   it('hides what lies behind a wall and shows the rest', () => {
     // A wall 20 m high, 500 m east of the observer.
-    const grid = createGrid(1000, 101, ground(east => (Math.abs(east - 500) < 15 ? 20 : 0)))
+    const grid = createGrid(
+      1000,
+      101,
+      ground(east => (Math.abs(east - 500) < 15 ? 20 : 0)),
+    )
     const { cells, visibleShare } = computeViewshed(grid, { observer: CENTER, observerHeightMeters: 2 })
     const cell = (east: number, north: number) => cells[Math.round(grid.rowOf(at(0, north)[1])) * 101 + Math.round(grid.columnOf(at(east, 0)[0]))]
 
@@ -94,14 +104,21 @@ describe('computeViewshed', () => {
   })
 
   it('sees a tall target over the wall', () => {
-    const grid = createGrid(1000, 101, ground(east => (Math.abs(east - 500) < 15 ? 20 : 0)))
+    const grid = createGrid(
+      1000,
+      101,
+      ground(east => (Math.abs(east - 500) < 15 ? 20 : 0)),
+    )
     const { visibleShare } = computeViewshed(grid, { observer: CENTER, observerHeightMeters: 2, targetHeightMeters: 60 })
 
     expect(visibleShare).toBe(1)
   })
 
   it('stops at the radius', () => {
-    const { visibleAreaSquareMeters } = computeViewshed(createGrid(1000, 101, () => 0), { observer: CENTER, observerHeightMeters: 50, radiusMeters: 500 })
+    const { visibleAreaSquareMeters } = computeViewshed(
+      createGrid(1000, 101, () => 0),
+      { observer: CENTER, observerHeightMeters: 50, radiusMeters: 500 },
+    )
 
     expect(visibleAreaSquareMeters / (Math.PI * 500 ** 2)).toBeCloseTo(1, 1)
   })
@@ -118,7 +135,10 @@ describe('sunshine', () => {
   })
 
   it('gives a plain all the daylight', () => {
-    const { hours, daylightHours, meanHours } = computeSunHours(createGrid(1000, 11, () => 0), { date: new Date('2026-03-20T12:00:00Z') })
+    const { hours, daylightHours, meanHours } = computeSunHours(
+      createGrid(1000, 11, () => 0),
+      { date: new Date('2026-03-20T12:00:00Z') },
+    )
 
     expect(daylightHours).toBeCloseTo(12, 0)
     expect(meanHours).toBeCloseTo(daylightHours)
@@ -126,7 +146,11 @@ describe('sunshine', () => {
   })
 
   it('shades the morning west of a wall and the evening east of it', () => {
-    const grid = createGrid(1000, 101, ground(east => (Math.abs(east) < 15 ? 200 : 0)))
+    const grid = createGrid(
+      1000,
+      101,
+      ground(east => (Math.abs(east) < 15 ? 200 : 0)),
+    )
     const { hours, daylightHours } = computeSunHours(grid, { date: new Date('2026-03-20T12:00:00Z'), stepMinutes: 5 })
     const read = (east: number) => hours[50 * 101 + Math.round(grid.columnOf(at(east, 0)[0]))]!
 
@@ -140,10 +164,21 @@ describe('sunshine', () => {
 
 describe('computeCutAndFill', () => {
   const side = 1000 / METERS_PER_DEGREE
-  const plot = [[[0, 0], [side, 0], [side, side], [0, side], [0, 0]]]
+  const plot = [
+    [
+      [0, 0],
+      [side, 0],
+      [side, side],
+      [0, side],
+      [0, 0],
+    ],
+  ]
 
   it('balances a slope at its mean height', () => {
-    const result = computeCutAndFill(plot, ground(east => east * 0.1))
+    const result = computeCutAndFill(
+      plot,
+      ground(east => east * 0.1),
+    )
 
     expect(result.targetHeightMeters).toBeCloseTo(50, 0)
     expect(result.areaSquareMeters / 1e6).toBeCloseTo(1, 2)
@@ -154,7 +189,12 @@ describe('computeCutAndFill', () => {
 
   it('fills to a height given, leaving out a hole and unknown ground', () => {
     const quarter = side / 4
-    const hole = [[quarter, quarter], [quarter * 3, quarter], [quarter * 3, quarter * 3], [quarter, quarter * 3]]
+    const hole = [
+      [quarter, quarter],
+      [quarter * 3, quarter],
+      [quarter * 3, quarter * 3],
+      [quarter, quarter * 3],
+    ]
     const result = computeCutAndFill([plot[0]!, hole], longitude => (longitude < side / 2 ? 10 : null), { targetHeightMeters: 12 })
 
     expect(result.areaSquareMeters / 0.75e6).toBeCloseTo(1, 1)
@@ -166,7 +206,11 @@ describe('computeCutAndFill', () => {
 
 describe('computeContourLines', () => {
   it('joins the lines around a hill into rings', () => {
-    const grid = createGrid(1000, 81, ground((east, north) => 100 - Math.hypot(east, north) / 10))
+    const grid = createGrid(
+      1000,
+      81,
+      ground((east, north) => 100 - Math.hypot(east, north) / 10),
+    )
     const { features } = computeContourLines(grid, { intervalMeters: 20 })
     const rings = features.filter(({ properties }) => properties.heightMeters >= 20 && properties.heightMeters < 100)
 
@@ -182,7 +226,11 @@ describe('computeContourLines', () => {
   })
 
   it('leaves lines open at the edge, whole', () => {
-    const grid = createGrid(1000, 41, ground(east => east / 10))
+    const grid = createGrid(
+      1000,
+      41,
+      ground(east => east / 10),
+    )
     const { features } = computeContourLines(grid, { intervalMeters: 50 })
     const middle = features.filter(({ properties }) => Math.abs(properties.heightMeters) < 100)
 

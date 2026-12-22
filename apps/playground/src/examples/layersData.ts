@@ -30,7 +30,7 @@ export const createColumns = (): Column[] =>
 
 /** Roads out of a town, over the hills. */
 export const createFlowLines = ([longitudeDegrees, latitudeDegrees]: readonly [number, number]): FlowLine[] =>
-  Array.from({ length: 7 }, (_, road) => {
+  Array.from({ length: 7 }, (_empty, road) => {
     const heading = (road / 7) * 2 * Math.PI
 
     return {

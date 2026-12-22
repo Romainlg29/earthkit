@@ -129,6 +129,7 @@ export class MinimapControl extends MapControl<MinimapControlState> {
     const listeners = new AbortController()
 
     for (const type of cameraEvents) this.earth.addEventListener(type, this.requestDraw)
+
     resize.observe(canvas)
     if (this.options.interactive) this.listenToPointer(canvas, listeners.signal)
 
@@ -136,6 +137,7 @@ export class MinimapControl extends MapControl<MinimapControlState> {
 
     return () => {
       for (const type of cameraEvents) this.earth.removeEventListener(type, this.requestDraw)
+
       resize.disconnect()
       listeners.abort()
       unsubscribe()

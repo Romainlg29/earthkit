@@ -54,8 +54,9 @@ const readAt = (window: PixelWindow, x: number, y: number): void => {
   accumulate(window, column + 1 - window.left, row + 1 - window.top, right * down)
 }
 
-/** Writes one row of the tile: `fromX`… walk the grid's row, interpolated between the two lines of points around it. @hot */
-const sampleRow = (window: PixelWindow, plan: TilePlan, target: Uint8ClampedArray, row: number, size: number): void => {
+/** Writes one row of the square tile: `fromX`… walk the grid's row, interpolated between the two lines of points around it. @hot */
+const sampleRow = (window: PixelWindow, plan: TilePlan, target: Uint8ClampedArray, row: number): void => {
+  const size = Math.sqrt(target.length / 4)
   const { gridSize, positions } = plan
   const cells = gridSize - 1
   const alongY = ((row + 0.5) / size) * cells
@@ -71,7 +72,8 @@ const sampleRow = (window: PixelWindow, plan: TilePlan, target: Uint8ClampedArra
     const upper = (cellY * gridSize + cellX) * 2
     const lower = upper + gridSize * 2
     const x =
-      ((positions[upper]! * (1 - right) + positions[upper + 2]! * right) * (1 - down) + (positions[lower]! * (1 - right) + positions[lower + 2]! * right) * down) *
+      ((positions[upper]! * (1 - right) + positions[upper + 2]! * right) * (1 - down) +
+        (positions[lower]! * (1 - right) + positions[lower + 2]! * right) * down) *
       window.scaleX
     const y =
       ((positions[upper + 1]! * (1 - right) + positions[upper + 3]! * right) * (1 - down) +
@@ -94,11 +96,15 @@ const sampleRow = (window: PixelWindow, plan: TilePlan, target: Uint8ClampedArra
   }
 }
 
-/** The tile's RGBA bytes, southern row first; clear where the file has nothing. */
+/**
+ * The tile's RGBA bytes, southern row first; clear where the file has nothing.
+ *
+ * @internal
+ */
 export const samplePixels = (window: PixelWindow, plan: TilePlan, size: number): Uint8ClampedArray<ArrayBuffer> => {
   const target = new Uint8ClampedArray(size * size * 4)
 
-  for (let row = 0; row < size; row++) sampleRow(window, plan, target, row, size)
+  for (let row = 0; row < size; row++) sampleRow(window, plan, target, row)
 
   return target
 }

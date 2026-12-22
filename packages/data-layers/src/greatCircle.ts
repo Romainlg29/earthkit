@@ -26,7 +26,11 @@ const direction = (longitudeDegrees: number, latitudeDegrees: number): [number, 
 
 const dot = (first: readonly number[], second: readonly number[]): number => first[0]! * second[0]! + first[1]! * second[1]! + first[2]! * second[2]!
 
-/** The shortest way round between two positions. Between opposite ends of the Earth, one of the many: over a pole. */
+/**
+ * The shortest way round between two positions. Between opposite ends of the Earth, one of the many: over a pole.
+ *
+ * @internal
+ */
 export const createGreatCircle = (from: LayerPosition, to: LayerPosition): GreatCircle => {
   const start = direction(from[0], from[1])
   const end = direction(to[0], to[1])
@@ -45,7 +49,11 @@ export const createGreatCircle = (from: LayerPosition, to: LayerPosition): Great
   return { angle: Math.acos(cosine), start, along: [along[0] / length, along[1] / length, along[2] / length] }
 }
 
-/** The point a share (0 to 1) of the way along. */
+/**
+ * The point a share (0 to 1) of the way along.
+ *
+ * @internal
+ */
 export const readGreatCircle = ({ angle, start, along }: GreatCircle, share: number, target: GreatCirclePoint): GreatCirclePoint => {
   const cosine = Math.cos(angle * share)
   const sine = Math.sin(angle * share)

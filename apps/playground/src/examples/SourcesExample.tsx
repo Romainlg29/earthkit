@@ -31,7 +31,12 @@ const wms = useFixtures
   : { url: 'https://tiles.maps.eox.at/wms', layers: 'terrain-light', format: 'image/jpeg', attribution: 'Terrain Light by EOX, © OpenStreetMap contributors' }
 /** A day's picture of the Earth by NASA's Terra satellite. */
 const wmts = useFixtures
-  ? { url: `${import.meta.env.BASE_URL}fixtures/imagery/{TileMatrix}/{TileCol}/{TileRow}.png`, layer: 'grid', tileMatrixSet: 'any', attribution: 'Fixture map service' }
+  ? {
+      url: `${import.meta.env.BASE_URL}fixtures/imagery/{TileMatrix}/{TileCol}/{TileRow}.png`,
+      layer: 'grid',
+      tileMatrixSet: 'any',
+      attribution: 'Fixture map service',
+    }
   : {
       url: 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/{Layer}/default/{Time}/{TileMatrixSet}/{TileMatrix}/{TileRow}/{TileCol}.jpg',
       layer: 'MODIS_Terra_CorrectedReflectance_TrueColor',

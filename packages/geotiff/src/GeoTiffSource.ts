@@ -101,7 +101,9 @@ const styleOf = ({ bands = [], valueRange, colorStops, noDataValue, resampling =
 }
 
 const validate = ({ url, data, bands, valueRange, colorStops }: GeoTiffSourceOptions): void => {
-  if ((url === undefined) === (data === undefined)) throw new Error('GeoTiffSource: pass either `url` (the address of the file) or `data` (the file as a Blob).')
+  if ((url === undefined) === (data === undefined)) {
+    throw new Error('GeoTiffSource: pass either `url` (the address of the file) or `data` (the file as a Blob).')
+  }
 
   if (bands !== undefined && bands.length !== 1 && bands.length !== 3) {
     throw new Error(`GeoTiffSource: \`bands\` takes one band, or three for red, green and blue; got ${bands.length}.`)
@@ -200,7 +202,11 @@ export class GeoTiffSource extends AttributionTracker implements ImagerySource {
 
   protected async openWith(client: GeoTiffClient): Promise<TilePlanner> {
     const { url, data, requestHeaders, projection } = this.options
-    const location = { ...(url === undefined ? {} : { url: new URL(url, globalThis.location?.href).href }), ...(data && { data }), ...(requestHeaders && { requestHeaders }) }
+    const location = {
+      ...(url === undefined ? {} : { url: new URL(url, globalThis.location?.href).href }),
+      ...(data && { data }),
+      ...(requestHeaders && { requestHeaders }),
+    }
     const header = await client.open(location, this.style)
 
     return new TilePlanner(header, projection ?? this.builtInProjection(header), projection === undefined && isGeographicCode(header.code))

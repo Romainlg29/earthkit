@@ -72,47 +72,67 @@ interface ShadowPass {
   stepHours: number
 }
 
+/** The way the shadows of one position of the sun run over the grid: lines of cells, each shaded by the one before. */
+interface ShadowSweep {
+  /** Lines in a grid, and cells in a line. */
+  lines: number
+  cells: number
+  cellStride: number
+  /** From the first cell of a line to that of the next, away from the sun. */
+  lineStride: number
+  firstLine: number
+  /** From one line to the one before: the cells moved across, and how much lower the shadow gets. */
+  drift: number
+  fallMeters: number
+}
+
+const createShadowSweep = (grid: ElevationGrid, { azimuthDegrees, elevationDegrees }: SunPosition): ShadowSweep => {
+  const { columns, rows } = grid
+  // Towards the sun, in columns and rows (which count from the north).
+  const toColumn = Math.sin(azimuthDegrees * DEGREES)
+  const toRow = -Math.cos(azimuthDegrees * DEGREES)
+  const alongRows = Math.abs(toRow) >= Math.abs(toColumn)
+  const major = alongRows ? toRow : toColumn
+  const lines = alongRows ? rows : columns
+  const stride = alongRows ? columns : 1
+
+  return {
+    lines,
+    cells: alongRows ? columns : rows,
+    cellStride: alongRows ? 1 : columns,
+    lineStride: major < 0 ? stride : -stride,
+    firstLine: major < 0 ? 0 : (lines - 1) * stride,
+    drift: (alongRows ? toColumn : toRow) / Math.abs(major),
+    fallMeters: (grid.cellMeters(rows >> 1) / Math.abs(major)) * Math.tan(elevationDegrees * DEGREES),
+  }
+}
+
 /**
  * Adds the sunshine of one position of the sun. Each cell takes the shadow of the ground from the cells towards the sun,
  * already done, lowered by the sun's slope: one pass over the grid, however far the shadows reach.
  *
  * @hot
  */
-const addSunshine = ({ grid, shadows, hours, stepHours }: ShadowPass, azimuthDegrees: number, elevationDegrees: number): void => {
-  const { columns, rows, heights } = grid
-  // Towards the sun, in columns and rows (which count from the north).
-  const toColumn = Math.sin(azimuthDegrees * DEGREES)
-  const toRow = -Math.cos(azimuthDegrees * DEGREES)
-  const alongRows = Math.abs(toRow) >= Math.abs(toColumn)
-  const major = alongRows ? toRow : toColumn
-  // For a step of one cell along the major axis: the move across, and how much lower the shadow is.
-  const drift = (alongRows ? toColumn : toRow) / Math.abs(major)
-  const reach = grid.cellMeters(rows >> 1) / Math.abs(major)
-  const fall = reach * Math.tan(elevationDegrees * DEGREES)
-  const outer = alongRows ? rows : columns
-  const inner = alongRows ? columns : rows
-  const outerStride = alongRows ? columns : 1
-  const innerStride = alongRows ? 1 : columns
-  const forward = major < 0
-  const upstream = forward ? -outerStride : outerStride
+const addSunshine = ({ grid, shadows, hours, stepHours }: ShadowPass, sweep: ShadowSweep): void => {
+  const { heights } = grid
+  const { lines, cells, cellStride, lineStride, firstLine, drift, fallMeters } = sweep
 
-  for (let step = 0; step < outer; step++) {
-    const line = (forward ? step : outer - 1 - step) * outerStride
+  for (let step = 0; step < lines; step++) {
+    const line = firstLine + step * lineStride
 
-    for (let cell = 0; cell < inner; cell++) {
-      const index = line + cell * innerStride
+    for (let cell = 0; cell < cells; cell++) {
+      const index = line + cell * cellStride
       const height = heights[index]!
       const from = cell + drift
       let shadow = -Infinity
 
       // Beyond the grid nothing is known to cast a shadow.
-      if (step > 0 && from >= 0 && from <= inner - 1) {
-        const low = Math.min(Math.floor(from), inner - 2)
-        const share = from - low
-        const first = shadows[line + upstream + low * innerStride]!
-        const second = shadows[line + upstream + (low + 1) * innerStride]!
+      if (step > 0 && from >= 0 && from <= cells - 1) {
+        const low = Math.min(Math.floor(from), cells - 2)
+        const first = shadows[line - lineStride + low * cellStride]!
+        const second = shadows[line - lineStride + (low + 1) * cellStride]!
 
-        shadow = first + (second - first) * share - fall
+        shadow = first + (second - first) * (from - low) - fallMeters
       }
 
       if (height >= shadow) hours[index]! += stepHours
@@ -123,7 +143,12 @@ const addSunshine = ({ grid, shadows, hours, stepHours }: ShadowPass, azimuthDeg
   }
 }
 
-/** The part of `computeSunHours` that takes long, one position of the sun at a time. @internal */
+/**
+ * The part of `computeSunHours` that takes long, one position of the sun at a time.
+ *
+ * @internal
+ */
+// oxlint-disable-next-line func-style -- a generator has no arrow form
 export function* sunHoursSteps(grid: ElevationGrid, { date, stepMinutes = 15 }: SunHoursOptions): Generator<number, SunHoursResult> {
   if (!(stepMinutes > 0 && stepMinutes <= 240)) throw new Error(`computeSunHours: stepMinutes must be between 0 and 240, got ${stepMinutes}.`)
 
@@ -135,11 +160,11 @@ export function* sunHoursSteps(grid: ElevationGrid, { date, stepMinutes = 15 }: 
   let daylightHours = 0
 
   for (let step = 0; step < steps; step++) {
-    const { azimuthDegrees, elevationDegrees } = getSunPosition(middle, new Date(dayStart + (step + 0.5) * stepMinutes * 60_000))
+    const sun = getSunPosition(middle, new Date(dayStart + (step + 0.5) * stepMinutes * 60_000))
 
-    if (elevationDegrees > 0) {
+    if (sun.elevationDegrees > 0) {
       daylightHours += pass.stepHours
-      addSunshine(pass, azimuthDegrees, elevationDegrees)
+      addSunshine(pass, createShadowSweep(grid, sun))
     }
 
     yield step / steps

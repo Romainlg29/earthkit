@@ -21,7 +21,11 @@ import type { AnalysisBounds } from './ElevationGrid.js'
 /** Draws after which a region's vertices are no longer in use by the GPU. */
 const RETIRE_FRAMES = 3
 
-/** A picture over an area, one pixel per point of a grid, drawn into the terrain's draped regions. @internal */
+/**
+ * A picture over an area, one pixel per point of a grid, drawn into the terrain's draped regions.
+ *
+ * @internal
+ */
 export class DrapedRaster {
   readonly opacity = uniform(1)
   protected readonly scene = new Scene()
@@ -99,10 +103,7 @@ export class DrapedRaster {
       'position',
       new BufferAttribute(new Float32Array([southWest.x, southWest.y, 0, right, southWest.y, 0, right, northEast.y, 0, southWest.x, northEast.y, 0]), 3),
     )
-    geometry.setAttribute(
-      'uv',
-      new BufferAttribute(new Float32Array([insetX, 1 - insetY, 1 - insetX, 1 - insetY, 1 - insetX, insetY, insetX, insetY]), 2),
-    )
+    geometry.setAttribute('uv', new BufferAttribute(new Float32Array([insetX, 1 - insetY, 1 - insetX, 1 - insetY, 1 - insetX, insetY, insetX, insetY]), 2))
     geometry.setIndex([0, 1, 2, 0, 2, 3])
     this.mesh.geometry = geometry
     this.retired.push({ geometry, frame: this.frame })

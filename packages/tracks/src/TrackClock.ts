@@ -157,7 +157,7 @@ export class TrackClock {
 
     if (nowMilliseconds - this.lastNotificationMilliseconds >= NOTIFICATION_MILLISECONDS) {
       this.lastNotificationMilliseconds = nowMilliseconds
-      if (this.listeners.size > 0) this.change(undefined)
+      if (this.listeners.size > 0) this.notify()
     }
 
     return true
@@ -178,8 +178,13 @@ export class TrackClock {
     return loop
   }
 
-  protected change(change: Partial<TrackClockState> | undefined): void {
-    this.state = { ...this.state, ...change, timeSeconds: this.timeSeconds }
+  protected change(change: Partial<TrackClockState>): void {
+    this.state = { ...this.state, ...change }
+    this.notify()
+  }
+
+  protected notify(): void {
+    this.state = { ...this.state, timeSeconds: this.timeSeconds }
     for (const listener of this.listeners) listener(this.state)
   }
 }

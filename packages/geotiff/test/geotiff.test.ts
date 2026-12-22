@@ -42,22 +42,25 @@ const colorAt = async ({ reader, planner }: Awaited<ReturnType<typeof open>>, lo
 describe('projections', () => {
   // Reference values from PROJ.
   it.each([
-    [32631, 2.2945, 48.8582, 448251.7952, 5411932.6777],
-    [32756, 151.2153, -33.8568, 334900.5697, 6252288.7529],
-    [25832, 6.1, 60.3, 339746.2865, 6688346.2023],
-    [32633, 20.5, 71.2, 697584.0473, 7908688.7084],
-  ])('projects to UTM (EPSG:%i) within a millimetre, and back', (code, longitude, latitude, easting, northing) => {
-    const projection = projectionOfCode(code)!
-    const [x = 0, y = 0] = projection.forward([longitude, latitude])
+    [32631, [2.2945, 48.8582], [448251.7952, 5411932.6777]],
+    [32756, [151.2153, -33.8568], [334900.5697, 6252288.7529]],
+    [25832, [6.1, 60.3], [339746.2865, 6688346.2023]],
+    [32633, [20.5, 71.2], [697584.0473, 7908688.7084]],
+  ] as Array<[number, [number, number], [number, number]]>)(
+    'projects to UTM (EPSG:%i) within a millimetre, and back',
+    (code, [longitude, latitude], [easting, northing]) => {
+      const projection = projectionOfCode(code)!
+      const [x = 0, y = 0] = projection.forward([longitude, latitude])
 
-    expect(x).toBeCloseTo(easting, 3)
-    expect(y).toBeCloseTo(northing, 3)
+      expect(x).toBeCloseTo(easting, 3)
+      expect(y).toBeCloseTo(northing, 3)
 
-    const [longitudeBack, latitudeBack] = projection.inverse([x, y])
+      const [longitudeBack, latitudeBack] = projection.inverse([x, y])
 
-    expect(longitudeBack).toBeCloseTo(longitude, 9)
-    expect(latitudeBack).toBeCloseTo(latitude, 9)
-  })
+      expect(longitudeBack).toBeCloseTo(longitude, 9)
+      expect(latitudeBack).toBeCloseTo(latitude, 9)
+    },
+  )
 
   it('leaves unknown codes to the app', () => {
     expect(projectionOfCode(2154)).toBeNull()
@@ -77,7 +80,7 @@ describe('GeoTiffReader', () => {
     expect(northWest[3]).toBe(255)
     expect(Math.abs(northEast[0]! - northWest[0]!)).toBeGreaterThan(50)
     // The file's corner is outside the disc of its mask, and beyond its edge there is no file.
-    expect((await colorAt(file, -93.0240, 42.0180, 15))![3]).toBe(0)
+    expect((await colorAt(file, -93.024, 42.018, 15))![3]).toBe(0)
     expect(await colorAt(file, -93.2, 42, 13)).toBeNull()
   })
 
@@ -147,7 +150,11 @@ describe('TilePlanner', () => {
   })
 
   it('keeps a file across the antimeridian in one piece', () => {
-    const planner = new TilePlanner({ width: 10, height: 10, code: 32660, transform: [100_000, 0, 200_000, 0, -10_000, 100_000] }, projectionOfCode(32660)!, false)
+    const planner = new TilePlanner(
+      { width: 10, height: 10, code: 32660, transform: [100_000, 0, 200_000, 0, -10_000, 100_000] },
+      projectionOfCode(32660)!,
+      false,
+    )
     const { westDegrees, eastDegrees } = planner.footprint().bounds
 
     expect(westDegrees).toBeGreaterThan(170)
@@ -179,7 +186,7 @@ describe('GeoTiffSource', () => {
   })
 
   it('reports a file it cannot read once, without stopping the map', async () => {
-    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     const overlay = await start({ data: await load('custom-lambert.tif') })
 
     expect(log).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/EPSG:2154\) is not built in: pass `projection`/))
@@ -189,7 +196,16 @@ describe('GeoTiffSource', () => {
   it('states the fix for options that do not fit together', () => {
     expect(() => new GeoTiffSource({})).toThrow(/either `url`.*or `data`/)
     expect(() => new GeoTiffSource({ url: 'a.tif', bands: [0, 1] })).toThrow(/one band, or three/)
-    expect(() => new GeoTiffSource({ url: 'a.tif', colorStops: [[1, 'red'], [0, 'blue']] })).toThrow(/values growing/)
+    expect(
+      () =>
+        new GeoTiffSource({
+          url: 'a.tif',
+          colorStops: [
+            [1, 'red'],
+            [0, 'blue'],
+          ],
+        }),
+    ).toThrow(/values growing/)
   })
 
   it('answers a request that fails with its reason', async () => {
@@ -197,6 +213,6 @@ describe('GeoTiffSource', () => {
     const answer = createRequestAnswerer(response => answers.push(response))
 
     answer({ kind: 'open', id: 4, location: { data: new Blob(['not a TIFF']) }, style: NATURAL })
-    await vi.waitFor(() => expect(answers).toEqual([{ id: 4, error: expect.any(String) }]))
+    await vi.waitFor(() => expect(answers).toMatchObject([{ id: 4, error: expect.stringMatching(/./) as string }]))
   })
 })

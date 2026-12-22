@@ -1,7 +1,7 @@
 import type { TilePlan } from './tilePlan.js'
 
-/** Pixel to file coordinates: `x = a·column + b·row + c`, `y = d·column + e·row + f`. */
-export type PixelTransform = readonly [a: number, b: number, c: number, d: number, e: number, f: number]
+/** Pixel to file coordinates: `x = xPerColumn·column + xPerRow·row + originX`, and `y` alike. */
+export type PixelTransform = readonly [xPerColumn: number, xPerRow: number, originX: number, yPerColumn: number, yPerRow: number, originY: number]
 
 /** What the first image of a file says of it. */
 export interface GeoTiffHeader {

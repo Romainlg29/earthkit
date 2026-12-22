@@ -76,7 +76,9 @@ export const LayersExample = () => {
       {layer === 'wind' ? <WindParticles field={wind} count={4000} widthPixels={2} /> : null}
       {layer === 'arcs' ? <Arcs arcs={arcs} flow={{ count: 2 }} /> : null}
       {layer === 'columns' ? <Columns columns={columns} radiusMeters={60_000} sides={24} /> : null}
-      {layer === 'flow' ? <FlowLines lines={flowLines} spacingMeters={900} speedMetersPerSecond={400} heightOffsetMeters={20} maximumSegmentMeters={150} /> : null}
+      {layer === 'flow' ? (
+        <FlowLines lines={flowLines} spacingMeters={900} speedMetersPerSecond={400} heightOffsetMeters={20} maximumSegmentMeters={150} />
+      ) : null}
     </ExampleShell>
   )
 }

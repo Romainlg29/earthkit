@@ -249,9 +249,13 @@ export class SymbolBuilder {
     }
   }
 
-  protected addLabelData(label: ScreenLabel, box: Box, flags: number, icon?: ScreenLabelIcon): void {
+  protected addIconData(icon?: ScreenLabelIcon): void {
     this.iconBoxes.push(icon?.box.minimumX ?? 0, icon?.box.minimumY ?? 0, icon?.box.maximumX ?? 0, icon?.box.maximumY ?? 0)
     this.iconSizes.push(icon?.sizePixels ?? 0, icon?.nextZoomSizePixels ?? 0)
+  }
+
+  protected addLabelData(label: ScreenLabel, box: Box, flags: number, icon?: ScreenLabelIcon): void {
+    this.addIconData(icon)
     this.anchors.push(label.anchor.x, label.anchor.y)
     this.sizes.push(label.sizePixels, label.nextZoomSizePixels)
     this.boxes.push(box.minimumX, box.minimumY, box.maximumX, box.maximumY)

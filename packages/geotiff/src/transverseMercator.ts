@@ -40,7 +40,11 @@ const conformalTangent = (tangent: number): number => {
   return tangent * Math.hypot(1, sigma) - sigma * Math.hypot(1, tangent)
 }
 
-/** `[longitudeDegrees, latitudeDegrees]` to metres on the plane; NaN too far from the central meridian. */
+/**
+ * `[longitudeDegrees, latitudeDegrees]` to metres on the plane; NaN too far from the central meridian.
+ *
+ * @internal
+ */
 export const transverseMercatorForward = ([longitude, latitude]: [number, number], parameters: TransverseMercatorParameters): [number, number] => {
   const offsetDegrees = ((((longitude - parameters.centralMeridianDegrees + 180) % 360) + 360) % 360) - 180
 
@@ -65,7 +69,11 @@ export const transverseMercatorForward = ([longitude, latitude]: [number, number
   return [parameters.falseEastingMeters + radius * east, parameters.falseNorthingMeters + radius * north]
 }
 
-/** Metres on the plane to `[longitudeDegrees, latitudeDegrees]`. */
+/**
+ * Metres on the plane to `[longitudeDegrees, latitudeDegrees]`.
+ *
+ * @internal
+ */
 export const transverseMercatorInverse = ([easting, northing]: [number, number], parameters: TransverseMercatorParameters): [number, number] => {
   const radius = parameters.scale * RECTIFYING_RADIUS_METERS
   const north = (northing - parameters.falseNorthingMeters) / radius
@@ -88,8 +96,7 @@ export const transverseMercatorInverse = ([easting, northing]: [number, number],
     const estimate = conformalTangent(tangent)
     const squared = ECCENTRICITY * ECCENTRICITY
 
-    tangent +=
-      (((conformal - estimate) / Math.hypot(1, estimate)) * (1 + (1 - squared) * tangent * tangent)) / ((1 - squared) * Math.hypot(1, tangent))
+    tangent += (((conformal - estimate) / Math.hypot(1, estimate)) * (1 + (1 - squared) * tangent * tangent)) / ((1 - squared) * Math.hypot(1, tangent))
   }
 
   const longitude = parameters.centralMeridianDegrees + Math.atan2(Math.sinh(eastAngle), Math.cos(northAngle)) * DEGREES

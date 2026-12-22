@@ -3,7 +3,11 @@ import type { ReaderRequest, ReaderResponse } from './readerMessages.js'
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
-/** Answers the requests for one file, in the worker or, without one, on the main thread. */
+/**
+ * Answers the requests for one file, in the worker or, without one, on the main thread.
+ *
+ * @internal
+ */
 export const createRequestAnswerer = (respond: (response: ReaderResponse, transfer?: Transferable[]) => void): ((request: ReaderRequest) => void) => {
   let reader: Promise<GeoTiffReader> | null = null
   const running = new Map<number, AbortController>()
