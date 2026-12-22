@@ -96,7 +96,7 @@ export interface VolumeMarch {
   textures: CloudNoiseTextures
   coverageAlong: (distanceKilometers: Node<'float'>) => Node<'float'>
   heapingAlong: (distanceKilometers: Node<'float'>) => Node<'float'>
-  noiseAlong: (distanceKilometers: Node<'float'>) => Node<'float'>
+  noiseAlong: (distanceKilometers: Node<'float'>, footprintKilometers: Node<'float'>) => Node<'float'>
   up: Node<'vec3'>
   lights: VolumeLights
   start: Node<'float'>

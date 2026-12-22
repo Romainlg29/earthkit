@@ -2410,12 +2410,18 @@ down onto them) would be skipped there for some step counts and not others, as r
 
 ### Clouds: the cloud noise along a ray
 
-The noise that says where the layer's clouds stand is three octaves of Perlin noise, and reading it at each step was
-about a third of the volume's march (M4, weather example at ultra: 21.5 ms, 13.9 with one octave). Its finest octave's
-cells are a quarter of `cloudSizeMeters` (5 km) and a step about a hundred metres, so `cloudNoiseAlongRay` reads it six
-times per such cell and mixes in a straight line between: an error of 0.9 % of the noise's spread (RMS over random rays;
-four reads leave 1.9 %, three 3.4 %). The local coverage and its threshold still count at each step, and so does the
-billows' and the detail's texture. Stepping back into a cloud carries the line on past its near end, by two steps at most.
+The noise that says where the layer's clouds stand is three octaves of Perlin noise, and reading all three rather than
+one at each step was about a third of the volume's march (M4, weather example at ultra: 21.5 ms against 13.9). Its
+finest octave's cells are a quarter of `cloudSizeMeters` (5 km), and steps run from under a hundred metres on a short ray
+to about 800 m at the far end of a 45 km one. So `cloudNoiseAlongRay` holds a stretch of the ray a sixth of such a cell
+long and mixes in a straight line between its two ends. A step past its far end moves it on by one read; a step further
+than that (a stride, or steps longer than the stretch, as with small clouds) or back before it reads the noise at the
+step itself. So a step never reads the noise twice, however small the clouds.
+
+Simulated over random rays with the march's strides and steps back: 0.20 reads a step over 2 km, 0.26 over 15 km, 0.65
+over 45 km, and an error of 0.8 % of the noise's spread at most (RMS). Reading on by one spacing whatever the step, the first
+version, made 1.4 to 1.6 reads a step where the steps outgrew the spacing (clouds of 2 km), and mixed over several cells.
+The local coverage and its threshold still count at each step.
 
 ### Clouds: the volume's steps
 

@@ -363,7 +363,12 @@ export class CloudMarch {
     If(height.greaterThan(0).and(height.lessThan(1)), () => {
       const coverage = coverageAlong(distance)
       // The layer's clouds here: how much of the sky the 3D noise covers, and how high it may rise.
-      const here = this.shading.volumeEnvelope(drifted, noiseAlong(distance), coverage, heapingAlong(distance).toConst() as unknown as Node<'float'>)
+      const here = this.shading.volumeEnvelope(
+        drifted,
+        noiseAlong(distance, footprintKilometers as unknown as Node<'float'>),
+        coverage,
+        heapingAlong(distance).toConst() as unknown as Node<'float'>,
+      )
 
       envelope.coverage.assign(here.coverage)
       envelope.top.assign(here.top)
