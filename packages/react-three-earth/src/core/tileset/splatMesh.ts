@@ -1,24 +1,22 @@
 // The only module that loads three's splat code: imported when a tileset turns out to hold splats.
 import { BufferAttribute, BufferGeometry, Mesh, type InstancedBufferGeometry } from 'three'
-import { NodeMaterial } from 'three/webgpu'
 import { GLTFGaussianSplatLoaderExtension } from 'three/addons/loaders/GLTFGaussianSplatLoaderExtension.js'
 import { GaussianSplat } from 'three/addons/objects/GaussianSplat.js'
 
 import { setBaseOutputNode } from '../../tiles/wrapFadeNodeMaterial.js'
 import type { SplatAttribute } from './decodeSpz.js'
+import { createSplatDepthMaterial, type SplatBuffers } from './splatDepth.js'
 import { accelerateSplatRaycast } from './splatRaycast.js'
 import { srgbPointOutputNode } from './tilesetNodes.js'
 
 export { GLTFGaussianSplatLoaderExtension }
 
-/** Coverage from which a splat writes depth: low, so that splats which only add up to a solid surface write it too. */
-const DEPTH_COVERAGE = 0.35
 /** GPU bytes per splat besides its harmonics: centre, covariance, colour, view-dependent colour and the sort's buffers. */
 const BYTES_PER_SPLAT = 16 * 4 + 4 * 3
 
 /** The GPU buffers three's `GaussianSplat` (r187) keeps private and never frees. */
 interface SplatInternals {
-  _buffers: Record<string, unknown>
+  _buffers: SplatBuffers & Record<string, unknown>
   _sort: Record<string, unknown>
   _sphericalHarmonicsComputeNode: { dispose(): void } | null
 }
@@ -65,27 +63,12 @@ export const prepareSplats = (splat: GaussianSplat): GaussianSplat => {
   // three sorts blended objects by their geometry's sphere: this one's is the quad all splats share.
   geometry.boundingSphere = splat.boundingSphere
   setBaseOutputNode(material, srgbPointOutputNode)
-  const depthMaterial = new NodeMaterial()
-
-  depthMaterial.vertexNode = material.vertexNode
-  depthMaterial.colorNode = material.colorNode
-  depthMaterial.alphaTest = DEPTH_COVERAGE
-  depthMaterial.transparent = true
-  depthMaterial.colorWrite = false
-  depthMaterial.forceSinglePass = true
-  const depth = new Mesh(geometry, depthMaterial)
+  const depth = new Mesh(geometry, createSplatDepthMaterial((splat as unknown as SplatInternals)._buffers))
 
   depth.name = 'Gaussian splats depth'
   // After the colour of every splat tile, which would be hidden behind the depth of the nearer ones otherwise.
   depth.renderOrder = 1
   depth.raycast = () => {}
-  // On WebGL 2 three gives the splats another vertex shader at their first draw.
-  depth.onBeforeRender = () => {
-    if (depthMaterial.vertexNode === material.vertexNode) return
-
-    depthMaterial.vertexNode = material.vertexNode
-    depthMaterial.needsUpdate = true
-  }
   splat.add(depth)
   accelerateSplatRaycast(splat)
   splat.userData.splatBytes = splatBytes(splat)

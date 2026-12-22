@@ -34,7 +34,9 @@ const LIVE_CHOICES: TilesetChoice[] = [
     name: 'Gaussian splats',
     url: `${cesiumSamples}/GaussianSplats/tower/tileset.json`,
     attribution: 'Splats: Cesium samples',
-    view: { center: [-75.5966, 40.0388, 60], distanceMeters: 120, headingDegrees: 20, pitchDegrees: -20 },
+    view: { center: [-75.5966, 40.0388, 105], distanceMeters: 120, headingDegrees: 20, pitchDegrees: -20 },
+    // The sample stands at 2,815 m over another state.
+    position: [-75.5966, 40.0388, 77],
   },
   {
     name: 'Buildings with properties',
@@ -137,6 +139,7 @@ export const TilesetExample = () => {
         dracoLoader={dracoLoader}
         errorTargetPixels={errorTargetPixels}
         heightOffsetMeters={choice.heightOffsetMeters}
+        position={choice.position}
         onLoad={tileset => {
           const bounds = choice.url === requestedUrl ? tileset.getBounds() : null
 
