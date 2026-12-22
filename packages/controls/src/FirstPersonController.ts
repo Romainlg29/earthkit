@@ -135,9 +135,10 @@ export class FirstPersonController extends LookController {
   protected groundErrorMeters(): number {
     const { terrain, tilesets } = this.earth
     const { longitudeRadians, latitudeRadians } = here
+    const settled = this.settledSeconds >= SETTLED_SECONDS
 
-    // A tileset still loading here may yet stand over the terrain, however well that is known.
-    if (tilesets.loading && tilesets.topAt(longitudeRadians, latitudeRadians) !== null) return Infinity
+    // A tileset may still load here, or be about to, and stand over the terrain, however well that is known.
+    if (!settled && tilesets.topAt(longitudeRadians, latitudeRadians) !== null) return Infinity
 
     return terrain?.sampleElevationErrorMeters(longitudeRadians, latitudeRadians) ?? Infinity
   }

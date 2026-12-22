@@ -110,10 +110,13 @@ describe('FirstPersonController over terrain that loads', () => {
 describe('FirstPersonController over a 3D tileset that loads', () => {
   it('waits for a 3D tileset that loads over terrain it knows', () => {
     const { earth, terrain, camera, walker } = walkOver(900)
-    const tilesets = { ground: null as number | null, loading: true, sampleElevation: () => tilesets.ground, topAt: () => 2000 as number | null }
+    const tilesets = { ground: null as number | null, loading: false, sampleElevation: () => tilesets.ground, topAt: () => 2000 as number | null }
 
     Object.assign(terrain, { ground: 800, errorMeters: 5, loading: false })
     Object.assign(earth, { tilesets })
+    // The tileset asks for its tiles after the camera's first frame there.
+    frames(walker, 1)
+    tilesets.loading = true
     frames(walker, 60)
     expect(heightOf(camera.position)).toBeCloseTo(900, 2)
     Object.assign(tilesets, { ground: 845, loading: false })
