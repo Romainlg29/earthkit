@@ -266,7 +266,7 @@ const changedPrecipitationShare = async (page, name, label, { base = false } = {
     for (let y = 0; y < height * 0.3; y++) for (let x = 0; x < width * 0.9; x++) {
       const i = (y * width + x) * 4
       count++
-      if (Math.abs(luminance(px, i) - luminance(window.precipitationBase, i)) > 2) changed++
+      if (Math.abs(luminance(px, i) - luminance(window.precipitationBase, i)) > 0.5) changed++
     }
     return +(changed / count).toFixed(4)
   `,
@@ -277,8 +277,8 @@ const changedPrecipitationShare = async (page, name, label, { base = false } = {
  * `@earthkit/weather`'s rain and snow (`?example=weather`, no cloud layer so it settles fast): a dry weather draws no
  * pass (they stand by, registered once); rain draws one fused radiance pass whose streaks change the picture; snow keeps the same pass (uniforms only); a
  * downpour with lightning draws the flashes and the drops on the lens; a dry weather again stops them all. The passes
- * registered never change from the first frame: starting the rain compiles nothing. Shares are of sky pixels whose luminance moved over 2 levels from the dry picture
- * (the sea's waves move between any two pictures), against the noise of a second dry picture.
+ * registered never change from the first frame: starting the rain compiles nothing. Shares are of sky pixels whose luminance moved over half a level from the dry picture
+ * (snow barely stands out from an overcast sky; the sea's waves move between any two pictures), against the noise of a second dry picture.
  */
 export const precipitation = async (name, query) => {
   const { page, errors } = await open(`/?fixtures&example=weather&details=0&weather=overcast&cloudLayer=0&date=2026-06-21T13:00:00Z${query}`)
@@ -327,7 +327,11 @@ export const precipitation = async (name, query) => {
 
     return { flashes, bolts }
   })
-  await page.waitForTimeout(4000)
+  // Two more flashes, however slowly the page draws (two seconds at 60 a minute, on average).
+  await page.waitForFunction(before => window.earth.inspect().plugins.lightning?.details.flashes >= before + 2, result.stormFlashesBefore.flashes ?? 0, {
+    timeout: 120_000,
+    polling: 250,
+  })
   result.stormPasses = await passes(page)
   result.stormRegistered = await registered(page)
   result.stormPlugins = await page.evaluate(() => {

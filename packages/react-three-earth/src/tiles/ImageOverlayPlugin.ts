@@ -53,7 +53,8 @@ interface ImageOverlay {
  */
 export interface OverlayParams {
   layerMaps: { value: Array<Texture | null> }
-  layerInfo: { value: ImageOverlay[] }
+  /** Null while the slot's overlay loads on this tile (one added or moved at runtime). */
+  layerInfo: { value: Array<ImageOverlay | null> }
 }
 
 /**
@@ -414,7 +415,7 @@ export class ImageOverlayPlugin extends ImageOverlayPluginBase implements Overla
         for (let index = 0; index < layerInfo.value.length; index++) {
           if (layerInfo.value[index] === this.overlays[index]) continue
 
-          layerInfo.value[index] = null as never
+          layerInfo.value[index] = null
           layerMaps.value[index] = null
         }
 

@@ -93,7 +93,7 @@ const layerOpacity = Array.from({ length: MAX_LAYER_COUNT }, (_value, index) =>
     const layer = params?.layerInfo.value[index]
 
     // A layer of night lights is no part of the ground's colour (`nightLayersEmissionNode` draws it).
-    self.value = layer === undefined || layer.nightLights != null ? 0 : layer.opacity
+    self.value = layer == null || layer.nightLights != null ? 0 : layer.opacity
   }),
 )
 

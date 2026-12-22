@@ -57,13 +57,13 @@ const precipitationPasses = result => [
 /** What rain, snow, drying up and a storm draw. */
 const precipitationDrawn = result => [
   ['the rain streaks the sky (over 0.5 % of its pixels beyond the noise, under 40 %)', result.rain > result.noise + 0.005 && result.rain < 0.4],
-  ['snow streaks it too, on the same pass (uniforms only)', result.snow > result.noise + 0.005 && result.snowKeptPass === true],
+  ['snow dots it (under 10 %), on the same pass (uniforms only)', result.snow > result.noise + 0.005 && result.snow < 0.1 && result.snowKeptPass === true],
   ['drying up restores the sky (within 0.1 % of the noise)', result.dryAgain < result.noise + 0.001],
   [
     'a downpour with lightning adds the flashes and the wet lens, in order after the rain',
     result.stormPasses?.join() === 'precipitation:radiance:-50:fused,lightning:radiance:-40:fused,lens-droplets:radiance:50:unavailable',
   ],
-  ['the lightning flashes (several in 4 s at 60 a minute) and the lens is wet', result.stormPlugins?.flashes > 0 && result.stormPlugins?.wetness > 0.3],
+  ['the lightning flashes and the lens is wet', result.stormPlugins?.flashes > 0 && result.stormPlugins?.wetness > 0.3],
   [
     'at a boltShare of 1, every flash since strikes as a bolt',
     result.stormPlugins?.boltShare === 1 &&
