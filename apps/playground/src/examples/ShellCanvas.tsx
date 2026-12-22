@@ -4,6 +4,7 @@ import {
   Atmosphere,
   AtmosphereHeightFog,
   AtmosphereLightShafts,
+  AtmosphereObjectShadows,
   AtmosphereStandInSky,
   AtmosphereStars,
   Earth,
@@ -93,6 +94,7 @@ export const ShellCanvas = ({
   atmosphereParameters,
   atmosphereSunOcclusion,
   atmosphereHeightFog,
+  objectShadows,
   standInSky = true,
   cinematicLook = true,
   atmosphereLoading,
@@ -121,6 +123,7 @@ export const ShellCanvas = ({
             <AtmosphereStars />
             {standInSky ? <AtmosphereStandInSky /> : null}
             {atmosphereHeightFog ? <AtmosphereHeightFog {...atmosphereHeightFog} /> : null}
+            {objectShadows ? <AtmosphereObjectShadows {...objectShadows} /> : null}
             {lightShafts ? <AtmosphereLightShafts /> : null}
           </Atmosphere>
         ) : (

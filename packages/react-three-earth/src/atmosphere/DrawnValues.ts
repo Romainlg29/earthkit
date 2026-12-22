@@ -15,6 +15,9 @@ export class DrawnValues {
   protected framesAtRest = 0
   protected staleValue = true
 
+  /** @param longestRestFrames Frames the texture may keep its content whatever its values; Infinity when nothing goes uncounted. */
+  constructor(protected readonly longestRestFrames = LONGEST_REST_FRAMES) {}
+
   /** Whether the texture must be drawn again. */
   get stale(): boolean {
     return this.staleValue
@@ -24,7 +27,7 @@ export class DrawnValues {
   begin(): void {
     this.index = 0
     this.framesAtRest++
-    this.staleValue = this.framesAtRest >= LONGEST_REST_FRAMES
+    this.staleValue = this.framesAtRest >= this.longestRestFrames
   }
 
   /** @hot */
