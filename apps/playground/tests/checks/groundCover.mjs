@@ -60,7 +60,7 @@ const waitForGroundAt = (page, longitude, latitude, lowestMeters) =>
 
 /**
  * The grass (`?example=grass`, @earthkit/scatter/grass) with no data: blades stand around the camera in two draw
- * calls, fewer once a map feature fences them in, and none on the flat map.
+ * calls, a density map mows them, the ground past them is shaded as a meadow, and none stands on the flat map.
  */
 export const grassLayer = async (name, query) => {
   const { page, errors } = await open(`/?fixtures&example=grass&details=0&map&date=2026-06-21T10:00:00Z${query}`, SMALL_VIEWPORT)
@@ -72,21 +72,33 @@ export const grassLayer = async (name, query) => {
   await waitForSettledMap(page)
   await waitForGroundAt(page, 20, 5, 800)
   await waitForSettledMap(page)
-  await page.evaluate(() => window.grass.setSettings({ distanceMeters: 140, meadowDistanceMeters: 4000 }))
-  await page.waitForFunction(() => window.grass?.inspect().drawn === true, null, { timeout: 240_000, polling: 500 })
+  // No wind: only what the check changes may move. No meadow either, or mowing would show with no blade drawn.
+  await page.evaluate(() => window.grass.setSettings({ distanceMeters: 140, windSpeedMetersPerSecond: 0 }))
+  await page.waitForFunction(() => window.grass.inspect().drawn, null, { timeout: 240_000, polling: 500 })
   const near = await page.evaluate(() => window.grass.inspect())
   const shown = await capture(page, `grass-${name}`)
 
   await page.evaluate(() => window.grass.setDensityMap({ sample: (_region, size) => Promise.resolve(new Float32Array(size * size)) }))
-  await page.waitForFunction(() => !window.grass.inspect().reading, null, { timeout: 60_000, polling: 250 })
-  const mown = await capture(page, `grass-${name}-mown`)
-  const changed = await changedShare(page, shown, mown)
+  await page.waitForFunction(() => !window.grass.inspect().drawn, null, { timeout: 120_000, polling: 250 })
+  const changed = await changedShare(page, shown, await capture(page, `grass-${name}-mown`))
 
+  await page.evaluate(() => window.grass.setDensityMap(null))
+  await page.waitForFunction(() => window.grass.inspect().drawn, null, { timeout: 120_000, polling: 250 })
+  // Within 5 m no blade is in view: the ground alone, then with the meadow.
+  await page.evaluate(() => window.grass.setSettings({ distanceMeters: 5 }))
+  const ground = await capture(page, `grass-${name}-ground`)
+
+  await page.evaluate(() => window.grass.setSettings({ meadowDistanceMeters: 4000 }))
+  const meadow = await changedShare(page, ground, await capture(page, `grass-${name}-meadow`))
+
+  // Blades again, for the flat map to hide.
+  await page.evaluate(() => window.grass.setSettings({ distanceMeters: 140 }))
+  await page.waitForFunction(() => window.grass.inspect().drawn, null, { timeout: 120_000, polling: 250 })
   await page.evaluate(() => window.earth.setView('2d', { durationSeconds: 0 }))
   await page.waitForFunction(() => window.grass.inspect().drawn === false, null, { timeout: 60_000, polling: 500 }).catch(() => {})
   const flat = await page.evaluate(() => window.grass.inspect())
 
-  results.push({ check: `grass, ${name}`, near, changed, flat, errors })
+  results.push({ check: `grass, ${name}`, near, changed, meadow, flat, errors })
   await page.close()
 }
 

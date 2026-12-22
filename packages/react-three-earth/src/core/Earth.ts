@@ -181,6 +181,7 @@ export class Earth extends Group<EarthEventMap> {
   /** The element `attachPointerEvents` listens to, and how to stop listening. */
   protected pointerTarget: { element: HTMLElement; remove: () => void } | null = null
   protected readonly viewSample: ViewSample = { groundMetersPerPixel: 0, headingDegrees: 0, pitchDegrees: 0 }
+  /** The imagery layers shown as lights at night (`Imagery.nightLights`). */
   protected readonly nightLights = new NightLights({ shadings: this.terrainShadings, imagery: this.imagery, earth: this })
   /** Places the terrain's labels and buildings for `updateSymbols`, with a frame made once and refilled each frame. */
   protected readonly symbolsFrame = new TerrainSymbolsFrame(this.viewportSize, this.view, () => this.requestFrame())
@@ -531,11 +532,10 @@ export class Earth extends Group<EarthEventMap> {
 
     this.symbolsFrame.camera = camera
     this.symbolsFrame.view = view
-    this.symbolsFrame.sunDirection = this.atmosphere?.sunDirectionECEF ?? null
     this.symbolsFrame.deltaSeconds = deltaSeconds
     this.symbolsFrame.timeMilliseconds = timeMilliseconds
 
-    return this.symbolsFrame.update(terrain)
+    return this.symbolsFrame.update(terrain, this.atmosphere?.sunDirectionECEF ?? null)
   }
 
   /** Places the anchors made by `createAnchor` for this frame's morph. */

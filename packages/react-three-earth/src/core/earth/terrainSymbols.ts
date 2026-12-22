@@ -29,8 +29,6 @@ export class TerrainSymbolsFrame {
   view: MapView | null = null
   deltaSeconds = 0
   timeMilliseconds = 0
-  /** Towards the sun in ECEF, or null without an atmosphere: the buildings' windows light up at night. Set before `update`. */
-  sunDirection: Vector3 | null = null
   protected terrain: Terrain | null = null
   protected readonly symbolsBudget = { remaining: 0, milliseconds: 0 }
   protected readonly extrusionsBudget = { remaining: 0, milliseconds: 0 }
@@ -64,11 +62,11 @@ export class TerrainSymbolsFrame {
 
   /**
    * Places the labels and buildings of `terrain` for the camera and view set on this frame. Returns true while they
-   * need another frame.
+   * need another frame. `sunDirection` points to the sun in ECEF (null without an atmosphere): windows light up at night.
    *
    * @hot
    */
-  update(terrain: Terrain): boolean {
+  update(terrain: Terrain, sunDirection: Vector3 | null): boolean {
     const camera = this.camera
     const view = this.view
 
@@ -104,7 +102,7 @@ export class TerrainSymbolsFrame {
     this.extrusionsBudget.milliseconds = EXTRUSION_ELEVATION_MILLISECONDS_PER_FRAME
     frame.elevationBudget = this.extrusionsBudget
     frame.terrainVersion = terrain.visibleTilesVersion
-    frame.sunDirection = this.sunDirection
+    frame.sunDirection = sunDirection
     const extrusionsNeedFrame = terrain.hasExtrusions && terrain.updateExtrusions(frame)
 
     return symbolsNeedFrame || extrusionsNeedFrame
