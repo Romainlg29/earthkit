@@ -87,6 +87,7 @@ interface UpstreamInternals {
 
 /** Upstream's `load-error` event. */
 interface OverlayLoadError {
+  tile: object
   /** The overlay whose texture failed; none for a terrain tile. */
   overlay?: object
   error: unknown
@@ -153,10 +154,10 @@ export class ImageOverlayPlugin extends ImageOverlayPluginBase implements Overla
   /** Main-thread imagery work, per frame and in total. */
   readonly statistics = new ImageryStatistics()
   protected readonly shadings: TerrainShadingSet | null
-  protected readonly failedTextures = new FailedTextureRetry(this as unknown as FailedTextureHost, () => this.requestUpdate())
+  protected readonly failedTextures = new FailedTextureRetry(this as unknown as FailedTextureHost, tile => this.showRestored(tile))
   /** Upstream reports a terrain tile's own failure with the same event, without an overlay. */
-  protected readonly onLoadError = ({ overlay, error }: OverlayLoadError): void => {
-    if (overlay !== undefined) this.failedTextures.report(error)
+  protected readonly onLoadError = ({ tile, overlay, error }: OverlayLoadError): void => {
+    if (overlay !== undefined) this.failedTextures.report(tile, overlay, error)
   }
 
   /** The layer count every tile shader is built for now (`OverlayShaderLayers`). */
@@ -352,6 +353,16 @@ export class ImageOverlayPlugin extends ImageOverlayPluginBase implements Overla
   init(tiles: object): void {
     upstream.init.call(this, tiles)
     this.tiles?.addEventListener('load-error', this.onLoadError)
+  }
+
+  /** Shows a tile's texture that failed at first. Upstream splits a tile for its imagery's detail once, when it loads. */
+  protected showRestored(tile: object): void {
+    this._updateLayers(tile)
+    const scene = this.sceneOf(tile)
+
+    if (scene !== null && !this.pendingTiles.has(tile)) void this.expandVirtualChildren(scene, tile)
+
+    this.requestUpdate()
   }
 
   dispose(): void {

@@ -1,4 +1,4 @@
-import type { Texture } from 'three'
+import { Object3D, type Texture } from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { FailedTextureRetry } from '../src/tiles/imagery/FailedTextureRetry.js'
@@ -13,9 +13,11 @@ interface Info {
   target: Texture | null
 }
 
-/** Two halves of one source tile: two terrain tiles that share it. */
-const LEFT = [0, 0, 0.5, 1]
-const RIGHT = [0.5, 0, 1, 1]
+/** Two parts of one source tile: two terrain tiles that share it. */
+const LEFT = [0, 0, 0.25, 0.5]
+const RIGHT = [0.25, 0, 0.5, 0.5]
+/** A part of another source tile. */
+const OTHER = [0.5, 0, 0.75, 0.5]
 
 beforeEach(() => {
   vi.useFakeTimers({ now: 0 })
@@ -32,7 +34,7 @@ afterEach(() => {
 /** Terrain tiles over a real imagery overlay, whose server answers with `statuses` in turn, then 200. */
 const setUp = async (statuses: number[]) => {
   const requests: number[] = []
-  const overlay = new XYZImageryOverlay({ url: 'https://maps.test/{z}/{x}/{y}.png', levels: 1, projection: 'EPSG:3857' })
+  const overlay = new XYZImageryOverlay({ url: 'https://maps.test/{z}/{x}/{y}.png', levels: 2, projection: 'EPSG:3857' })
   const textures = overlay as unknown as { setResolution(pixels: number): void; lockTexture(range: number[]): Promise<Texture> | Texture }
 
   overlay.compositor = new ImageryCompositor({ budgetMilliseconds: Infinity })
@@ -51,26 +53,26 @@ const setUp = async (statuses: number[]) => {
     overlays: [overlay],
     overlayInfo: new Map([[overlay as object, { tileInfo }]]),
     tileControllers: new Map<object, AbortController>(),
+    tiles: { visibleTiles: new Set<object>() },
     // As upstream: never rejects, and reports a failure.
-    _fetchTileOverlayTexture: async (_tile: object, _overlay: object, info: Info) => {
+    _fetchTileOverlayTexture: async (tile: object, _overlay: object, info: Info) => {
       try {
         info.target = (await overlay.getTexture(info.range as never)) as Texture
       } catch (error) {
         info.failed = true
-        retry.report(error)
+        retry.report(tile, overlay, error)
       }
     },
-    _updateLayers: (tile: object) => void updated.push(tile),
   }
-  const onRestored = vi.fn()
-  const retry = new FailedTextureRetry(host as never, onRestored)
+  const retry = new FailedTextureRetry(host as never, tile => void updated.push(tile))
+  const lock = (range: number[]): void => void Promise.resolve(textures.lockTexture(range)).catch(() => {})
   const addTile = (range: number[]): { tile: object; info: Info } => {
     const tile = {}
     const info: Info = { range, failed: false, target: null }
 
     tileInfo.set(tile, info)
     host.tileControllers.set(tile, new AbortController())
-    Promise.resolve(textures.lockTexture(range)).catch(() => {})
+    lock(range)
     void host._fetchTileOverlayTexture(tile, overlay, info)
 
     return { tile, info }
@@ -83,12 +85,12 @@ const setUp = async (statuses: number[]) => {
     }
   }
 
-  return { requests, retry, host, tileInfo, updated, onRestored, addTile, pass }
+  return { requests, retry, host, tileInfo, updated, lock, addTile, pass }
 }
 
 describe('FailedTextureRetry', () => {
   it('asks again for a source tile two ground textures share, until it arrives, then shows both', async () => {
-    const { requests, updated, onRestored, addTile, pass } = await setUp([503, 503])
+    const { requests, updated, addTile, pass } = await setUp([503, 503])
     const left = addTile(LEFT)
     const right = addTile(RIGHT)
 
@@ -102,19 +104,40 @@ describe('FailedTextureRetry', () => {
     expect(left.info.target).not.toBeNull()
     expect(left.info.range).toEqual(LEFT)
     expect(updated).toEqual([left.tile, right.tile])
-    expect(onRestored).toHaveBeenCalledTimes(2)
     expect(vi.getTimerCount()).toBe(0)
   })
 
-  it('does not ask again for a tile the server does not have', async () => {
-    const { requests, addTile, pass } = await setUp([404])
+  it('never asks again for a tile the server does not have, also when others are asked for again', async () => {
+    const { requests, updated, addTile, pass } = await setUp([404, 503])
 
     addTile(LEFT)
-    await pass(1000)
+    await pass(100)
     expect(vi.getTimerCount()).toBe(0)
-    expect(requests).toHaveLength(1)
+    const other = addTile(OTHER)
+
+    await pass(1000)
+    expect(requests).toHaveLength(3)
+    expect(updated).toEqual([other.tile])
+    expect(vi.getTimerCount()).toBe(0)
   })
 
+  it('is not held back by a terrain tile that failed itself while it locked the same source tile', async () => {
+    const { requests, updated, tileInfo, host, lock, addTile, pass } = await setUp([503])
+    const left = addTile(LEFT)
+    const failed = { internal: { loadingState: -1 } }
+    const info: Info = { range: RIGHT, failed: false, target: null }
+
+    tileInfo.set(failed, info)
+    host.tileControllers.set(failed, new AbortController())
+    lock(RIGHT)
+    await pass(1000)
+    expect(requests).toHaveLength(2)
+    expect(updated).toEqual([left.tile])
+    expect(info.range).toBeNull()
+  })
+})
+
+describe('FailedTextureRetry, when it stops', () => {
   it('gives up on a server that stays down, and starts again when another tile fails', async () => {
     const { requests, addTile, pass } = await setUp(Array.from({ length: 100 }, () => 503))
 
@@ -123,8 +146,9 @@ describe('FailedTextureRetry', () => {
     expect(requests).toHaveLength(7)
     expect(vi.getTimerCount()).toBe(0)
 
-    addTile(LEFT)
-    await pass(100)
+    addTile(RIGHT)
+    await pass(1000)
+    expect(requests).toHaveLength(8)
     expect(vi.getTimerCount()).toBe(1)
   })
 
@@ -155,6 +179,7 @@ describe('ImageOverlayPlugin', () => {
       addEventListener: (type: string, listener: (event: object) => void) => void listeners.set(type, listener),
       removeEventListener: (type: string) => void listeners.delete(type),
       dispatchEvent: () => {},
+      recalculateBytesUsed: () => {},
     }
     const plugin = new ImageOverlayPlugin()
 
@@ -163,6 +188,12 @@ describe('ImageOverlayPlugin', () => {
     expect(vi.getTimerCount()).toBe(0)
     listeners.get('load-error')!({ tile: {}, overlay: {}, error: new Error('imagery') })
     expect(vi.getTimerCount()).toBe(1)
+
+    const expand = vi.spyOn(plugin, 'expandVirtualChildren').mockResolvedValue()
+    const tile = { engineData: { scene: new Object3D() } }
+
+    plugin['showRestored'](tile)
+    expect(expand).toHaveBeenCalledWith(tile.engineData.scene, tile)
     plugin.dispose()
     expect(vi.getTimerCount()).toBe(0)
     expect(listeners.has('load-error')).toBe(false)
