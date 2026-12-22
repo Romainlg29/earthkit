@@ -188,6 +188,32 @@ describe('ObjectShadowMap with a caster that hardly moves', () => {
     expect(turned.filter(draws => draws > 1).length).toBeGreaterThan(0)
     expect(turned.filter(draws => draws > 1).length).toBeLessThan(turned.filter(draws => draws > 0).length)
   })
+
+  it('draws the nearest cascade again within a texel of a slow drift, and for a growing or broken caster', () => {
+    const shadows = new ObjectShadowMap()
+    const view = createScene()
+    const frame = createFrames(shadows, view)
+
+    shadows.set()
+    frame()
+    let meters = 0
+
+    while (frame().length === 0 && meters < 10) {
+      view.box.position.y += 0.01
+      meters += 0.01
+    }
+
+    expect(meters).toBeGreaterThan(0.01)
+    expect(meters).toBeLessThan(1)
+    while (shadows.needsFrame) frame()
+
+    view.box.scale.setScalar(1.5)
+    expect(frame().length).toBeGreaterThan(0)
+    while (shadows.needsFrame) frame()
+
+    view.box.scale.setScalar(Number.NaN)
+    expect(frame().length).toBeGreaterThan(0)
+  })
 })
 
 describe('ObjectShadowMap on demand', () => {

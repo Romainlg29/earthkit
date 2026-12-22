@@ -69,7 +69,10 @@ const EDGE_FADE = 0.1
 const NORMAL_OFFSET_TEXELS = 1.5
 /** The same along the sun's direction. */
 const DEPTH_BIAS_TEXELS = 0.75
-/** How far a caster moves before its shadow is drawn again, in texels: less does not show in a map read over three of them. */
+/**
+ * How far a caster moves along an axis before its shadow is drawn again, in texels: at worst, moved and turned at once, a
+ * corner is off by one, which does not show in a map read over three.
+ */
 const MOVE_TEXELS = 0.25
 
 const slice: CascadeSlice = { centerDepthMeters: 0, radiusMeters: 0 }
@@ -451,8 +454,7 @@ export class ObjectShadowMap {
 
       if (!this.reaches(cascade, caster)) continue
 
-      // One smaller than a texel leaves no shape to see move.
-      cascade.animated ||= caster.animated && (caster.unbounded || caster.sphere.radius * 2 > texelMeters)
+      cascade.animated ||= caster.animated
       followCaster(caster, drawnFrom, texelMeters * MOVE_TEXELS)
     }
 

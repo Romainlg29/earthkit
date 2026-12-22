@@ -45,7 +45,7 @@ One to three depth maps (`cascades`, default 3) follow the camera, each five tim
 
 ## Cost
 
-- A map is drawn again only when the view leaves it, a caster in it moved by a quarter of its texel or changed, or the sun turned by 0.006°. A still
+- A map is drawn again only when the view leaves it, a caster in it moved enough to show (about a quarter of its texel) or changed, or the sun turned by 0.006°. A still
   camera over a still city draws none, whatever the frame rate; rendering on demand gets the frames it needs by itself.
 - A moving caster costs two maps a frame at most: the nearest at once, the wider ones in turn, less often the wider they
   are: their texels are larger. A map redraws every caster in it, so in a city turn `castShadow` off on small things that move.

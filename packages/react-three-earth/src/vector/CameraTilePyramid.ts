@@ -133,6 +133,8 @@ const ALWAYS_SPLIT_BELOW_ZOOM = 2
 const SAMPLES_PER_SIDE = 3
 /** From this zoom a tile (6° wide at most) is flat enough for one direction up. */
 const FLAT_FROM_ZOOM = 6
+/** How far terrain is taken to rise and fall from the ground at the screen centre, in sizes of the tile it stands in. */
+const RELIEF_SHARE = 1.75
 /** The ground kept around the view, as a share of each tile's size: what the camera is about to show has started loading. */
 const MARGIN_SHARE = 0.25
 
@@ -269,7 +271,7 @@ const sampleTile = ({ x, y, z }: PyramidTile, input: CameraTilePyramidInput): vo
 }
 
 /**
- * Whether the tile's ground, raised and lowered as far as terrain may stand, meets the view or its margin.
+ * Whether the tile's ground, raised and lowered as far as its terrain is taken to reach, meets the view or its margin.
  *
  * @hot
  */
@@ -277,14 +279,17 @@ const boundsInView = ({ z }: PyramidTile, { visibleCap, marginMeters = 0 }: Came
   const tileSize = longestSampleEdge() * 2
   // The ground bulges between samples on the globe, and terrain rises above the ellipsoid.
   const bulge = visibleCap === null ? 0 : EARTH_RADIUS_METERS * (1 - Math.cos(Math.min(Math.PI / 2, Math.PI / 2 ** z) / 2))
-  // Up to the highest summit, but no more than the tile's own size, so small tiles near the camera are not kept (and
-  // split) far outside the view.
-  const reach = Math.min(MAXIMUM_TERRAIN_HEIGHT_METERS, tileSize) + bulge
 
-  if (z >= FLAT_FROM_ZOOM) return columnInView(reach, Math.max(marginMeters, tileSize * MARGIN_SHARE))
+  // Up to the highest summit, but no more than the tile's own size allows, so small tiles near the camera are not kept
+  // (and split) far outside the view.
+  if (z >= FLAT_FROM_ZOOM) {
+    const reach = Math.min(MAXIMUM_TERRAIN_HEIGHT_METERS, tileSize * RELIEF_SHARE) + bulge
+
+    return columnInView(reach, Math.max(marginMeters, tileSize * MARGIN_SHARE))
+  }
 
   sphere.setFromPoints(samples)
-  sphere.radius += reach
+  sphere.radius += Math.min(MAXIMUM_TERRAIN_HEIGHT_METERS, tileSize) + bulge
 
   return frustum.intersectsSphere(sphere)
 }

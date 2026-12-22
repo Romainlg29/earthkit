@@ -494,8 +494,9 @@ export class Extrusions implements FlatMorphHost {
    */
   protected setDrawState(cameraZoom: number): void {
     const layerOpacity = this.host.opacity
-    // The bounds are those on the globe: the flat map, and the morph to it, put the buildings elsewhere.
-    const culled = this.view === null || this.view.morph === 0
+    // The bounds are those on the globe, not on the flat map or on the way to it. Until the first draw nothing is left
+    // out: it compiles the shader, and `waitingForFirstCompile` would wait for good for tiles that are out of view.
+    const culled = this.compilationGroup.drawn && (this.view === null || this.view.morph === 0)
 
     for (const tile of this.tiles.values()) {
       if (!tile.drawn || tile.group === null) continue
