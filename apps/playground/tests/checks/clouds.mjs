@@ -35,10 +35,11 @@ const cloudsSettled = page =>
     40,
   )
 // The share of pixels in a box whose luminance moved over 20 levels from the base screenshot (`base: true` keeps
-// this one as the base): what the clouds changed, whatever the ground and haze look like.
+// this one as the base): what the clouds changed, whatever the ground and haze look like. With `brighterThan`, the share
+// over that luminance instead, for white clouds over pale ground.
 const changedShareIn =
   name =>
-  async (page, label, { base = false, top = 0, bottom = 600, left = 0, right = 800 } = {}) => {
+  async (page, label, { base = false, top = 0, bottom = 600, left = 0, right = 800, brighterThan = null } = {}) => {
     // Adding or removing the plugin rebuilds the frame's composite, which compiles in the background (the previous one
     // stays on screen meanwhile): wait until it shows.
     await page.waitForTimeout(100)
@@ -59,7 +60,7 @@ const changedShareIn =
     for (let y = ${top}; y < ${bottom}; y += 2) for (let x = ${left}; x < ${right}; x += 2) {
       const i = (y * width + x) * 4
       count++
-      if (Math.abs(luminance(px, i) - luminance(window.cloudsBase, i)) > 20) changed++
+      if (${brighterThan} !== null ? luminance(px, i) > ${brighterThan} : Math.abs(luminance(px, i) - luminance(window.cloudsBase, i)) > 20) changed++
     }
     return +(changed / count).toFixed(3)
   `,
@@ -115,8 +116,8 @@ const holesFromOrbit = async (page, changedShare) => {
   // Overcast, towards the limb, where the ground is seen at a slant and once cut the clouds away in blocks.
   await setCoverage(page, 1)
   const overcast = {
-    north: await changedShare(page, 'orbit-overcast', { left: 330, right: 470, top: 80, bottom: 140 }),
-    south: await changedShare(page, 'orbit-overcast', { left: 330, right: 470, top: 460, bottom: 520 }),
+    north: await changedShare(page, 'orbit-overcast', { left: 330, right: 470, top: 125, bottom: 165, brighterThan: 200 }),
+    south: await changedShare(page, 'orbit-overcast', { left: 330, right: 470, top: 435, bottom: 475, brighterThan: 200 }),
   }
 
   return { settled, overcast }
