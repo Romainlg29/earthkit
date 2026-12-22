@@ -140,6 +140,35 @@ describe('FirstPersonController', () => {
     frames(walker, 1)
     expect(heightOf(camera.position)).toBeCloseTo(101.7, 3)
   })
+
+  it('does not follow a coarse tile far under the ground while finer ones load', () => {
+    const { earth, camera } = createEarth()
+    const terrain = { ground: -1239, loading: true, sampleElevation: () => terrain.ground }
+
+    ;(earth as unknown as { terrain: object }).terrain = terrain
+    camera.position.copy(toCartesian([...PARIS, 847]))
+    orientCamera(camera, 0, 0)
+    const walker = new FirstPersonController(earth)
+
+    walker.setCamera(camera)
+    frames(walker, 120)
+    expect(heightOf(camera.position)).toBeCloseTo(847, 2)
+    // The frame between a tile and the finer ones it asks for.
+    terrain.loading = false
+    frames(walker, 1)
+    terrain.loading = true
+    frames(walker, 60)
+    expect(heightOf(camera.position)).toBeCloseTo(847, 2)
+    // A slope is followed while tiles stream in.
+    terrain.ground = 840
+    frames(walker, 60)
+    expect(heightOf(camera.position)).toBeCloseTo(841.7, 1)
+    // Loaded, a deep drop is real.
+    terrain.ground = 100
+    terrain.loading = false
+    frames(walker, 180)
+    expect(heightOf(camera.position)).toBeCloseTo(101.7, 1)
+  })
 })
 
 describe('FlyController', () => {

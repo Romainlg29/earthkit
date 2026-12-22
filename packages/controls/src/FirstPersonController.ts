@@ -10,13 +10,17 @@ const north = new Vector3()
 const up = new Vector3()
 const ahead = new Vector3()
 const right = new Vector3()
+/** A drop deeper than this waits for the ground to finish loading: a coarse tile can lie kilometres under the finer ones to come. */
+const LARGE_DROP_METERS = 20
+/** How long nothing must load before a large drop: between a tile and the finer ones it asks for, a frame can go by. */
+const SETTLED_SECONDS = 0.25
 const here: Geodetic = { longitudeRadians: 0, latitudeRadians: 0, heightMeters: 0 }
 
 /**
  * Walking on the terrain, as in a first-person game: `W` `A` `S` `D` walk and strafe (`Shift` runs), the mouse looks
  * (a drag, or every move with `pointerLock`). On a gamepad, the left stick walks, the right one looks and the right bumper
  * or a press on the left stick runs. The eyes stay `eyeHeightMeters` above the ground under them. From
- * high up, the camera comes down to the ground in about a third of a second (`heightFollowPerSecond`).
+ * high up, the camera comes down to the ground in about a third of a second (`heightFollowPerSecond`), once it has loaded.
  *
  * @example
  * ```ts
@@ -35,6 +39,8 @@ export class FirstPersonController extends LookController {
   runMultiplier = 4
   /** How fast the eyes reach their height above new ground (a step, a slope, a fall from the sky), per second. Default: 10. */
   heightFollowPerSecond = 10
+  /** How long the ground has had nothing to load, in seconds. */
+  protected settledSeconds = 0
 
   /** Whether `Shift`, the right bumper or a press on the left stick asks to run. */
   protected get running(): boolean {
@@ -71,6 +77,11 @@ export class FirstPersonController extends LookController {
     if (ground === null) return
 
     const target = ground + this.eyeHeightMeters
+
+    this.settledSeconds = this.earth.terrain?.loading === true || this.earth.tilesets.loading ? 0 : this.settledSeconds + deltaSeconds
+    // Under the real ground, the finer tiles above would be out of view and never load.
+    if (here.heightMeters - target > LARGE_DROP_METERS && this.settledSeconds < SETTLED_SECONDS) return
+
     // Never below the eyes' height, at once; down to it, smoothly.
     const share = here.heightMeters < target ? 1 : 1 - Math.exp(-this.heightFollowPerSecond * deltaSeconds)
 
