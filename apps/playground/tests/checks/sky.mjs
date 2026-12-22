@@ -216,7 +216,6 @@ export const precomputedAtmosphere = async () => {
   const atmosphere = await loaded.page.evaluate(() => ({
     fromPrecomputed: window.earth.atmosphere.loadedFromPrecomputed,
     milliseconds: window.earth.atmosphere.generationTimeMilliseconds,
-    frames: window.earth.atmosphere.generationFrames,
   }))
   // Both screenshots in one canvas: the share of pixels that differ by more than a few levels.
   const comparison = await analysePair(loaded.page, generatedPng, loadedPng, atmosphereComparison())
@@ -227,7 +226,6 @@ export const precomputedAtmosphere = async () => {
     fileBytes: file.length,
     generatedMilliseconds: Math.round(generatedTiming.milliseconds),
     loadedMilliseconds: Math.round(atmosphere.milliseconds),
-    loadedFrames: atmosphere.frames,
     fromPrecomputed: atmosphere.fromPrecomputed,
     ...comparison,
     errors: [...generated.errors, ...loaded.errors],
