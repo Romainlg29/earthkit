@@ -3,10 +3,11 @@ import type { StyleSpecification } from '@earthkit/globe/vector'
 import { Imagery, MapStyleSource } from '@earthkit/globe/react'
 import { useMemo, useState } from 'react'
 
-import { SelectControl } from './controls'
+import { SelectControl, SwitchControl } from './controls'
 import { vectorSchema } from './data'
 import { ExampleShell } from './ExampleShell'
 import { FIXTURE_PEAK, flyToPlace, placesFor, type Place } from './places'
+import { TowerCrane } from './TowerCrane'
 
 const CITIES = placesFor(
   [
@@ -52,44 +53,50 @@ const cityStyle = (): StyleSpecification => {
           'fill-extrusion-color': ['interpolate', ['linear'], buildingHeight, 0, '#e3dacb', 40, '#d2c1a6', 120, '#9fb0c8', 300, '#5f83bb'],
           'fill-extrusion-height': buildingHeight,
           'fill-extrusion-base': buildingBase,
-          'fill-extrusion-opacity': 0.95,
+          'fill-extrusion-opacity': 1,
         },
       },
     ],
   }
 }
 
-/** `?example=city`: 3D buildings in four skylines, flown between with `earth.camera.flyTo`. */
+/** `?example=city`: 3D buildings and a turning crane in four skylines, casting shadows, flown between with `earth.camera.flyTo`. */
 export const CityExample = () => {
   const [earth, setEarth] = useState<EarthImpl | null>(null)
   const [city, setCity] = useState<Place>(CITIES[0]!)
+  const [shadows, setShadows] = useState(true)
   const style = useMemo(cityStyle, [])
 
   return (
     <ExampleShell
       title="3D buildings"
-      description="Buildings from OpenStreetMap stand on the terrain, lit by the sun, tinted by height. Drag to orbit, pinch or scroll to zoom."
+      description="Buildings from OpenStreetMap stand on the terrain, lit by the sun, tinted by height. They and the crane cast shadows: move the time of day to turn them. Drag to orbit, pinch or scroll to zoom."
       camera={CITIES[0]!.view}
       onEarth={setEarth}
+      objectShadows={shadows ? {} : undefined}
       panel={
-        CITIES.length > 1 ? (
-          <SelectControl
-            label="City"
-            value={city.name}
-            options={CITIES.map(place => ({ value: place.name, label: place.name }))}
-            onValueChange={name => {
-              const place = CITIES.find(candidate => candidate.name === name)!
+        <>
+          {CITIES.length > 1 ? (
+            <SelectControl
+              label="City"
+              value={city.name}
+              options={CITIES.map(place => ({ value: place.name, label: place.name }))}
+              onValueChange={name => {
+                const place = CITIES.find(candidate => candidate.name === name)!
 
-              setCity(place)
-              flyToPlace(earth, place)
-            }}
-          />
-        ) : null
+                setCity(place)
+                flyToPlace(earth, place)
+              }}
+            />
+          ) : null}
+          <SwitchControl label="Shadows" checked={shadows} onCheckedChange={setShadows} />
+        </>
       }
     >
       <Imagery>
         <MapStyleSource style={style} />
       </Imagery>
+      <TowerCrane key={city.name} position={city.view.center} />
     </ExampleShell>
   )
 }

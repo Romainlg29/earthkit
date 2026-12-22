@@ -10,6 +10,7 @@ import { DrawnValues } from './DrawnValues.js'
 import { HeightFog } from './HeightFog.js'
 import { MOONLIGHT_MINIMUM_SHARE, NightSky } from './NightSky.js'
 import { SkyLayerMap } from './SkyLayerMap.js'
+import { ObjectShadowMap } from './ObjectShadowMap.js'
 import { SunShadowMap } from './SunShadowMap.js'
 import type { StandInSky } from './StandInSky.js'
 
@@ -263,6 +264,8 @@ export class AtmosphereContext {
    * when they change (`SunShadowMap.update`, called every frame).
    */
   readonly sunShadowMap: SunShadowMap
+  /** The shadows that models and buildings cast, off by default: drawn by the light from within the scene's render. */
+  readonly objectShadows = new ObjectShadowMap()
   /**
    * The sky layers (`earth.skyLayers`) seen from the ground under the camera, which the sky's reflections read: drawn by
    * the earth when they change (`SkyLayerMap.update`, called every frame).
@@ -646,6 +649,7 @@ export class AtmosphereContext {
     this.volumes.clear()
     this.volumeReferences.clear()
     this.sunShadowMap.dispose()
+    this.objectShadows.dispose()
     this.skyLayerMap.dispose()
   }
 }

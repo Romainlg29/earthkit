@@ -18,8 +18,10 @@ export const catalog: CatalogGroup[] = [
     title: 'Terrain and sky',
     entries: [
       { title: 'Terrain and relief', example: 'terrain' },
+      { title: 'Terrain edits', example: 'terrain-edits' },
       { title: 'Sea', example: 'sea' },
       { title: 'Boats and wakes', example: 'boats' },
+      { title: 'Falling crates', example: 'physics', hint: 'physics' },
       { title: 'Clouds', example: 'clouds' },
       { title: 'Weather', example: 'weather' },
       { title: 'Fast loading', example: 'loading', hint: 'sky' },

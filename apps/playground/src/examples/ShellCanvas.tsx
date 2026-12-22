@@ -4,6 +4,7 @@ import {
   Atmosphere,
   AtmosphereHeightFog,
   AtmosphereLightShafts,
+  AtmosphereObjectShadows,
   AtmosphereStandInSky,
   AtmosphereStars,
   Earth,
@@ -82,6 +83,7 @@ export const ShellCanvas = ({
   children,
   terrain,
   exaggeration,
+  terrainEdits,
   createTerrainMaterial,
   terrainKey,
   controls,
@@ -92,6 +94,7 @@ export const ShellCanvas = ({
   atmosphereParameters,
   atmosphereSunOcclusion,
   atmosphereHeightFog,
+  objectShadows,
   standInSky = true,
   cinematicLook = true,
   atmosphereLoading,
@@ -106,7 +109,7 @@ export const ShellCanvas = ({
   >
     <Earth>
       <InitialView view={camera} onEarth={onEarth} />
-      <Terrain key={terrainKey} exaggeration={exaggeration} material={createTerrainMaterial}>
+      <Terrain key={terrainKey} exaggeration={exaggeration} edits={terrainEdits} material={createTerrainMaterial}>
         {terrain ?? (
           <QuantizedMeshSource url={terrainUrl} attribution={terrainAttribution}>
             <QuantizedMeshWaterMask />
@@ -120,6 +123,7 @@ export const ShellCanvas = ({
             <AtmosphereStars />
             {standInSky ? <AtmosphereStandInSky /> : null}
             {atmosphereHeightFog ? <AtmosphereHeightFog {...atmosphereHeightFog} /> : null}
+            {objectShadows ? <AtmosphereObjectShadows {...objectShadows} /> : null}
             {lightShafts ? <AtmosphereLightShafts /> : null}
           </Atmosphere>
         ) : (

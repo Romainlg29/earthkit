@@ -23,6 +23,7 @@ const PLUGINS = [
   { name: 'terrain-style', react: 'ts' },
   { name: 'water', react: 'tsx' },
   { name: 'boats', react: 'tsx' },
+  { name: 'physics', react: 'tsx' },
   { name: 'scatter', react: 'tsx' },
   { name: 'weather', react: 'ts' },
   { name: 'postprocessing', react: 'tsx' },
@@ -34,6 +35,7 @@ const PLUGIN_SUBPATHS: Record<string, Record<string, string>> = {
   water: { physics: 'physics.ts', nodes: 'nodes.ts' },
   draw: { geometry: 'geometry/index.ts' },
   boats: { hull: 'hull/index.ts' },
+  physics: { rapier: 'rapier.ts' },
   scatter: { placement: 'placement/index.ts' },
 }
 

@@ -40,6 +40,34 @@ export const EXPECTATIONS = {
     ],
   ],
   'gallery example, heatmap': result => [['the heat draws', result.heatShare > 0.007]],
+  'gallery example, physics': ({ landed, raised, plugin }) => [
+    ['24 crates fall and lie on the drawn ground, none under it', landed.length === 24 && Math.min(...landed) > 1.5],
+    ['raising the ground 20 m under them lifts them with it', raised.length === 24 && Math.min(...raised) > 1.5],
+    ['every body has ground', JSON.stringify(plugin).includes('"heldBodies":0')],
+  ],
+  'gallery example, terrain-edits': ({ source, flattened, runwayHeightMeters, brush, cleared }) => {
+    const heights = source.map(read => read.sampled)
+    const level = runwayHeightMeters ?? Number.NaN
+
+    return [
+      ['the runway crosses a slope before the edit (the fixture hill falls about 8 m along it)', Math.max(...heights) - Math.min(...heights) > 5],
+      // Every 100 m from -500 to 500 m along the 1200 m runway. Its edges are as sharp as the tile's triangles: one
+      // reaching into the blend band near an end reads a little off the level, so the ends get 50 cm.
+      [
+        'flattened, the tiles read the runway level within 5 cm along its middle 800 m, 50 cm to its ends',
+        flattened.every((read, index) => Math.abs(read.sampled - level) < (index >= 1 && index <= 9 ? 0.05 : 0.5)),
+      ],
+      [
+        'a raycast lands where the tiles read, within 5 cm: taps, controls and markers agree with the drawn ground',
+        flattened.every(read => read.raycast !== null && Math.abs(read.raycast - read.sampled) < 0.05),
+      ],
+      [
+        'a tap with the lowering brush digs the ground under it by 10 to 25 m',
+        brush.before !== null && brush.after !== null && brush.before - brush.after > 10 && brush.before - brush.after < 25.5,
+      ],
+      ['clearing the edits puts the source terrain back', cleared.every((read, index) => Math.abs(read.sampled - source[index].sampled) < 0.05)],
+    ]
+  },
   'gallery example, terrain': result => [
     ['the slider exaggerates the terrain', result.exaggeration === 3],
     [

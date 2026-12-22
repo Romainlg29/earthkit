@@ -22,6 +22,7 @@ const EXAMPLES = {
   'stylised-terrain': load(() => import('@/examples/stylised-terrain')),
   sea: load(() => import('@/examples/sea')),
   boats: load(() => import('@/examples/boats')),
+  'falling-crates': load(() => import('@/examples/falling-crates')),
   'cloud-layer': load(() => import('@/examples/cloud-layer')),
   forest: load(() => import('@/examples/forest')),
   'weather-presets': load(() => import('@/examples/weather-presets')),

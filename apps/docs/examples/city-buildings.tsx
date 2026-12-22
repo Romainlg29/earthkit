@@ -2,6 +2,7 @@ import { prefersWebGLBackend } from '@earthkit/globe/rendering'
 import { type StyleSpecification } from '@earthkit/globe/vector'
 import {
   Atmosphere,
+  AtmosphereObjectShadows,
   AttributionControl,
   Earth,
   EarthProvider,
@@ -61,7 +62,10 @@ export default function CityBuildings() {
             />
           </Imagery>
           <RenderPipeline>
-            <Atmosphere />
+            <Atmosphere>
+              {/* The buildings cast shadows, and so would any mesh with castShadow */}
+              <AtmosphereObjectShadows />
+            </Atmosphere>
           </RenderPipeline>
           <EarthControls />
           <AttributionControl className="example-credits" />

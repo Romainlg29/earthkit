@@ -132,9 +132,9 @@ export function Statue() {
 
 `position` puts its origin there. A tileset that is on the Earth already is moved so that the middle of its foot stands at
 `position`; leave it out to keep the author's place. `heightOffsetMeters` raises it: heights are above the WGS84
-ellipsoid, and data in heights above sea level is off by the geoid (up to 100 m). Neither moves a tileset of the whole Earth (Google's tiles, Cesium OSM Buildings), whose
-`getBounds()` is null too. These, `errorTargetPixels`,
-`memoryBudgetBytes`, `pointSizePixels`, `ground` and `visible` change without a reload.
+ellipsoid, and data in heights above sea level is off by the geoid (up to 100 m). Neither moves a tileset of the whole Earth (Google's
+tiles, Cesium OSM Buildings), whose `getBounds()` is null too. These, `errorTargetPixels`, `memoryBudgetBytes`,
+`pointSizePixels`, `ground` and `visible` change without a reload.
 
 ### Read the building under the pointer
 
@@ -171,6 +171,23 @@ They need nothing more: glTF tiles with `KHR_gaussian_splatting` (plain or SPZ) 
 decoded in a worker; pass `createSplatWorker` when your bundler does not follow
 `new Worker(new URL(…, import.meta.url))` (the file is `@earthkit/globe/splat-worker`), or null for the main thread.
 `pointSizePixels` sizes the points.
+
+### Shadows
+
+`<AtmosphereObjectShadows>` (`atmosphere-and-sun` skill) shades tiles as it shades the ground. Tiles cast none until you set
+three's `castShadow` as they load. Leave it off for photogrammetry, whose own shadows are in its pictures:
+
+```ts
+import { Tileset } from '@earthkit/globe'
+
+const tileset = new Tileset({ url: 'https://example.com/city/tileset.json' })
+
+tileset.tiles.addEventListener('load-model', ({ scene }) => {
+  scene.traverse(object => {
+    object.castShadow = true
+  })
+})
+```
 
 ### Your own material
 

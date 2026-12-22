@@ -152,6 +152,7 @@ clicks must match what is drawn.
 
 The style root `light` is not read: on the globe the scene's lights (the atmosphere's sun, or yours) light the
 buildings, so at night they are dark like the ground; on the flat map MapLibre's default light shades them.
+`<AtmosphereObjectShadows />` inside `<Atmosphere>` makes them cast shadows (`atmosphere-and-sun` skill).
 
 ### MEDIUM: Unsupported properties
 

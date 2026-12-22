@@ -1,6 +1,7 @@
 import type { Earth } from '@earthkit/globe'
 import { Vector3, type Camera } from 'three'
 
+import { GAMEPAD_BUTTONS } from './GamepadInput.js'
 import { clampAboveTerrain, geodeticFromCartesian, type Geodetic } from './geodesy.js'
 import { LookController } from './LookController.js'
 import { localFrameAt } from './orientation.js'
@@ -15,7 +16,8 @@ const here: Geodetic = { longitudeRadians: 0, latitudeRadians: 0, heightMeters: 
 
 /**
  * Free flight, like a drone: `W` `S` fly where the camera looks, `A` `D` sideways, `E` or `Space` up and `Q` or `C`
- * down, `Shift` faster; the mouse looks. The speed grows with the height above the ground, so the same keys cross a
+ * down, `Shift` faster; the mouse looks. On a gamepad, the left stick flies, the right one looks, the right trigger climbs, the
+ * left one descends and the right bumper goes faster. The speed grows with the height above the ground, so the same keys cross a
  * street low down and a country from orbit. It speeds up and slows down smoothly, and stays above the terrain.
  *
  * @example
@@ -49,8 +51,17 @@ export class FlyController extends LookController {
     this.velocity.set(0, 0, 0)
   }
 
+  /** Up (1) or down (-1), from the keys and the triggers. */
+  protected climb(): number {
+    const { keys, gamepad } = this
+    const rise = keys.isHeld('KeyE') || keys.isHeld('Space') ? 1 : gamepad.pressure(GAMEPAD_BUTTONS.rightTrigger)
+    const descent = keys.isHeld('KeyQ') || keys.isHeld('KeyC') ? 1 : gamepad.pressure(GAMEPAD_BUTTONS.leftTrigger)
+
+    return rise - descent
+  }
+
   protected move(camera: Camera, deltaSeconds: number): void {
-    const keys = this.keys
+    const { keys, gamepad } = this
 
     localFrameAt(camera.position, east, north, up)
     const { headingRadians, pitchRadians } = this.view
@@ -65,15 +76,17 @@ export class FlyController extends LookController {
     geodeticFromCartesian(camera.position, here)
     const ground = this.earth.sampleGroundElevation(here.longitudeRadians, here.latitudeRadians) ?? 0
     const heightAboveGround = Math.max(here.heightMeters - ground, 0)
-    const boost = keys.isHeld('ShiftLeft') || keys.isHeld('ShiftRight') ? this.boostMultiplier : 1
+    const boosted = keys.isHeld('ShiftLeft') || keys.isHeld('ShiftRight') || gamepad.isPressed(GAMEPAD_BUTTONS.rightBumper)
+    const boost = boosted ? this.boostMultiplier : 1
     const speed = Math.max(this.minimumSpeedMetersPerSecond, heightAboveGround * this.speedPerHeightPerSecond) * boost
 
-    target
-      .copy(forward)
-      .multiplyScalar(keys.axis('KeyW', 'KeyS'))
-      .addScaledVector(right, keys.axis('KeyD', 'KeyA'))
-      .addScaledVector(up, Math.sign((keys.isHeld('KeyE') || keys.isHeld('Space') ? 1 : 0) - (keys.isHeld('KeyQ') || keys.isHeld('KeyC') ? 1 : 0)))
-    if (target.lengthSq() > 0) target.setLength(speed)
+    const forwardAxis = keys.axis('KeyW', 'KeyS') - gamepad.leftStick.y
+    const sideAxis = keys.axis('KeyD', 'KeyA') + gamepad.leftStick.x
+    const upAxis = this.climb()
+
+    target.copy(forward).multiplyScalar(forwardAxis).addScaledVector(right, sideAxis).addScaledVector(up, upAxis)
+    // A stick pushed part way flies slower; several keys at once fly no faster than one.
+    if (target.lengthSq() > 0) target.setLength(speed * Math.min(Math.hypot(forwardAxis, sideAxis, upAxis), 1))
 
     this.velocity.lerp(target, 1 - Math.exp(-this.accelerationPerSecond * deltaSeconds))
     // Too slow to see: at rest, so a still camera reads still.

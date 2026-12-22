@@ -419,12 +419,14 @@ export class Earth extends Group<EarthEventMap> {
   setAtmosphere(atmosphere: Atmosphere | null): void {
     if (this.atmosphere !== null) {
       this.remove(this.atmosphere.light)
+      this.atmosphere.objectShadows.requestFrame = null
     }
 
     this.atmosphere = atmosphere
     if (atmosphere !== null) {
       this.add(atmosphere.light)
       this.haze.apply(atmosphere)
+      atmosphere.objectShadows.requestFrame = () => this.requestFrame()
     }
 
     this.atmosphereMirror.follow(atmosphere)

@@ -1,5 +1,6 @@
 import { Vector3, type Camera } from 'three'
 
+import { GAMEPAD_BUTTONS } from './GamepadInput.js'
 import { geodeticFromCartesian, type Geodetic } from './geodesy.js'
 import { LookController } from './LookController.js'
 import { localFrameAt } from './orientation.js'
@@ -13,7 +14,8 @@ const here: Geodetic = { longitudeRadians: 0, latitudeRadians: 0, heightMeters: 
 
 /**
  * Walking on the terrain, as in a first-person game: `W` `A` `S` `D` walk and strafe (`Shift` runs), the mouse looks
- * (a drag, or every move with `pointerLock`), and the eyes stay `eyeHeightMeters` above the ground under them. From
+ * (a drag, or every move with `pointerLock`). On a gamepad, the left stick walks, the right one looks and the right bumper
+ * or a press on the left stick runs. The eyes stay `eyeHeightMeters` above the ground under them. From
  * high up, the camera comes down to the ground in about a third of a second (`heightFollowPerSecond`).
  *
  * @example
@@ -34,10 +36,19 @@ export class FirstPersonController extends LookController {
   /** How fast the eyes reach their height above new ground (a step, a slope, a fall from the sky), per second. Default: 10. */
   heightFollowPerSecond = 10
 
+  /** Whether `Shift`, the right bumper or a press on the left stick asks to run. */
+  protected get running(): boolean {
+    const { keys, gamepad } = this
+
+    return (
+      keys.isHeld('ShiftLeft') || keys.isHeld('ShiftRight') || gamepad.isPressed(GAMEPAD_BUTTONS.rightBumper) || gamepad.isPressed(GAMEPAD_BUTTONS.leftStick)
+    )
+  }
+
   protected move(camera: Camera, deltaSeconds: number): void {
-    const keys = this.keys
-    const forwardAxis = keys.axis('KeyW', 'KeyS')
-    const sideAxis = keys.axis('KeyD', 'KeyA')
+    const { keys, gamepad } = this
+    const forwardAxis = keys.axis('KeyW', 'KeyS') - gamepad.leftStick.y
+    const sideAxis = keys.axis('KeyD', 'KeyA') + gamepad.leftStick.x
 
     localFrameAt(camera.position, east, north, up)
     if (forwardAxis !== 0 || sideAxis !== 0) {
@@ -46,8 +57,9 @@ export class FirstPersonController extends LookController {
       // Along the ground, whatever the pitch.
       ahead.copy(north).multiplyScalar(Math.cos(heading)).addScaledVector(east, Math.sin(heading))
       right.copy(east).multiplyScalar(Math.cos(heading)).addScaledVector(north, -Math.sin(heading))
-      const run = keys.isHeld('ShiftLeft') || keys.isHeld('ShiftRight') ? this.runMultiplier : 1
-      const step = (this.walkSpeedMetersPerSecond * run * deltaSeconds) / Math.hypot(forwardAxis, sideAxis)
+      const run = this.running ? this.runMultiplier : 1
+      // A stick pushed part way walks slower; two keys at once walk no faster than one.
+      const step = (this.walkSpeedMetersPerSecond * run * deltaSeconds) / Math.max(Math.hypot(forwardAxis, sideAxis), 1)
 
       camera.position.addScaledVector(ahead, forwardAxis * step).addScaledVector(right, sideAxis * step)
     }

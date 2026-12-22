@@ -36,8 +36,10 @@ function Drone() {
 Vanilla three.js: `new EarthViewControls(earth, { globe: new FlyController(earth) })`, then `setCamera`, `attach` and
 `update` each frame before `earth.update`.
 
-To write your own, extend `LookController` (pointer look and held keys, levelled each frame) and implement `move`, or use
-the helpers on their own: `KeyState`, `PointerLook`, `groundHeightMeters`, `clampAboveTerrain`, `readHeadingPitch`,
+All three follow a gamepad too: sticks move and look, triggers climb and descend (or move closer and farther).
+
+To write your own, extend `LookController` (pointer look, gamepad and held keys, levelled each frame) and implement `move`, or use
+the helpers on their own: `KeyState`, `PointerLook`, `GamepadInput`, `groundHeightMeters`, `clampAboveTerrain`, `readHeadingPitch`,
 `orientCamera`.
 
 ## Agent skills

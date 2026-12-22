@@ -30,11 +30,14 @@ import {
 } from 'three/tsl'
 import type { Node, NodeMaterial } from 'three/webgpu'
 
+import type { GeographicBoundsRadians } from '../core/terrainEdits.js'
 import type { ViewMorph } from '../view/ViewMorph.js'
 import { getTerrainMaterialBase, setTerrainMaterialBase } from './terrainMaterialSlots.js'
 import { setBaseOutputNode } from './wrapFadeNodeMaterial.js'
 import { latitudeToMercatorY, wrapMercatorXNear, WEB_MERCATOR_HALF_EXTENT_METERS } from '../view/webMercator.js'
 import { computeFlatPositions, FLAT_POSITION_ATTRIBUTE, HEIGHT_OFFSET_ATTRIBUTE } from './flatPositions.js'
+import { TerrainEditTiles } from './TerrainEditTiles.js'
+import { forgetTerrainHeightGrid } from './terrainHeights.js'
 
 export { computeFlatPositions, FLAT_POSITION_ATTRIBUTE, HEIGHT_OFFSET_ATTRIBUTE } from './flatPositions.js'
 
@@ -43,9 +46,9 @@ const FLAT_STATE = Symbol('FLAT_STATE')
 /** Per-mesh morph state, read by the shared shader uniforms when the mesh is drawn. */
 interface FlatMeshState {
   /** The mesh's centre in flat coordinates (Web Mercator metres): `positionFlat` is relative to it. */
-  readonly centerXMeters: number
-  readonly centerYMeters: number
-  readonly centerZMeters: number
+  centerXMeters: number
+  centerYMeters: number
+  centerZMeters: number
   /** Takes the mesh's own (globe) vertex positions into its flat frame. Identity on the globe. */
   readonly globeToFlat: Matrix4
   morph: number
@@ -223,7 +226,10 @@ export class FlatMapPlugin implements FlatMorphHost {
   view: ViewMorph | null = null
   /** How much terrain heights are scaled when drawn (see `Terrain.exaggeration`). */
   exaggeration = 1
-  protected tiles: { group: Object3D; forEachLoadedModel(callback: (scene: Object3D, tile: Tile) => void): void } | null = null
+  /** The tile renderer it is registered on. */
+  tiles: { group: Object3D; ellipsoid?: unknown; forEachLoadedModel(callback: (scene: Object3D, tile: Tile) => void): void } | null = null
+  /** Moves the tiles to the ground an app edited, before their flat positions are computed. @internal */
+  readonly terrainEdits = new TerrainEditTiles(this)
 
   init(tiles: NonNullable<FlatMapPlugin['tiles']>): void {
     this.tiles = tiles
@@ -231,8 +237,7 @@ export class FlatMapPlugin implements FlatMorphHost {
   }
 
   processTileModel(scene: Object3D, tile: Tile): void {
-    const region = (tile.boundingVolume as { region?: number[] } | undefined)?.region
-    const referenceLongitude = region === undefined ? null : (region[0]! + region[2]!) / 2
+    const edits = this.terrainEdits.begin(scene, tile)
 
     scene.updateMatrix()
     scene.traverse(object => {
@@ -240,12 +245,23 @@ export class FlatMapPlugin implements FlatMorphHost {
 
       const mesh = object as FlatMesh
 
-      this.prepareMesh(mesh, scene, referenceLongitude)
+      this.terrainEdits.apply(mesh.geometry, this.meshToEarth(mesh, scene), edits)
+      this.prepareMesh(mesh, scene, referenceLongitudeOf(edits.region))
     })
+    this.terrainEdits.finish(tile, edits.heightRange)
   }
 
-  protected prepareMesh(mesh: FlatMesh, scene: Object3D, referenceLongitude: number | null): void {
-    // The mesh's transform up to the tile scene, whose matrix places it in the tile set's frame (ECEF).
+  disposeTile(tile: Tile): void {
+    this.terrainEdits.forget(tile)
+  }
+
+  /**
+   * The mesh's transform up to the tile scene, whose matrix places it in the tile set's frame (ECEF). Shared: read it
+   * before the next call.
+   *
+   * @internal
+   */
+  meshToEarth(mesh: Object3D, scene: Object3D): Matrix4 {
     meshToTileScene.identity()
     for (let node: Object3D | null = mesh; node !== null; node = node.parent) {
       node.updateMatrix()
@@ -253,7 +269,23 @@ export class FlatMapPlugin implements FlatMorphHost {
       if (node === scene) break
     }
 
-    const center = computeFlatPositions(mesh.geometry, meshToTileScene, referenceLongitude)
+    return meshToTileScene
+  }
+
+  /** Brings what was computed from a loaded mesh's vertices up to date after terrain edits moved them. @internal */
+  onMeshMoved(mesh: Mesh, scene: Object3D, region: GeographicBoundsRadians | null): void {
+    const center = computeFlatPositions(mesh.geometry, this.meshToEarth(mesh, scene), referenceLongitudeOf(region))
+    const state = (mesh as FlatMesh)[FLAT_STATE]
+
+    if (state !== undefined) [state.centerXMeters, state.centerYMeters, state.centerZMeters] = center
+
+    forgetTerrainHeightGrid(mesh.geometry)
+    exaggeratedGeometries.get(mesh.geometry)?.geometry.dispose()
+    exaggeratedGeometries.delete(mesh.geometry)
+  }
+
+  protected prepareMesh(mesh: FlatMesh, scene: Object3D, referenceLongitude: number | null): void {
+    const center = computeFlatPositions(mesh.geometry, this.meshToEarth(mesh, scene), referenceLongitude)
 
     enableFlatMorph(mesh, center, this)
     wrapMaterial(mesh.material as Material, mesh.geometry.hasAttribute('normal'))
@@ -308,6 +340,8 @@ export class FlatMapPlugin implements FlatMorphHost {
     return this.tiles?.group ?? null
   }
 }
+
+const referenceLongitudeOf = (region: GeographicBoundsRadians | null): number | null => (region === null ? null : (region.west + region.east) / 2)
 
 /** What a mesh morphed by `enableFlatMorph` follows. */
 export interface FlatMorphHost {

@@ -318,6 +318,8 @@ describe('tiles on the flat map', () => {
     earth.setView('2d', { durationSeconds: 0.5 })
     for (let frame = 0; frame < 60; frame++) {
       internals.placement.dirty = true
+      setCameraView(camera, { center: [-90, 0, 3900], distanceMeters: 500, headingDegrees: 30, pitchDegrees: -30 })
+      camera.updateMatrixWorld()
       earth.update(camera, renderer, 1 / 60)
     }
 
