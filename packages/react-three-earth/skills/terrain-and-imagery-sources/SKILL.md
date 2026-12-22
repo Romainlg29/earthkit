@@ -417,3 +417,4 @@ drawn shading; set each on its own.
 - `earth.inspect().imageryLayers` equals the number of `<Imagery>` layers with at least one source.
 - `earth.inspect().terrain.url` is your terrain root, and `tilesLoaded` grows when you move.
 - Tiles failing to load show as network 404s; check `levels` and the URL template first.
+- A map or imagery tile whose request fails (offline, 5xx, 429) is asked for again after 0.5, 2 and 5 s, loading meanwhile; a 404 is not.

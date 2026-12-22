@@ -3,6 +3,7 @@ import type { RenderTarget, Texture, Vector3 } from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
 
 import type { GeographicBounds } from '../core/camera.js'
+import { createDownloadRetry } from '../core/downloadRetry.js'
 import type { StyleLayerTypeRegistry } from '../plugins/styleLayerTypes.js'
 import type { SymbolEffectRegistry } from '../plugins/symbolEffects.js'
 import { setRegionVisibleBalanced } from '../tiles/regionVisibility.js'
@@ -189,11 +190,11 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
     this.screenSymbols =
       symbols === 'screen' ? new ScreenSymbols(this, symbolFadeDurationSeconds === undefined ? {} : { fadeDurationSeconds: symbolFadeDurationSeconds }) : null
     this.extrusions = (options.extrusions ?? '3d') === '3d' ? new Extrusions(this) : null
+    const retry = createDownloadRetry()
+
     this.buckets = new RefCountedCache<LoadedBucket>({
-      load: (key, signal) => this.loadBucket(key, signal),
-      dispose: loaded => {
-        this.disposeBucket(loaded)
-      },
+      load: (key, signal) => retry(() => this.loadBucket(key, signal), signal),
+      dispose: loaded => void this.disposeBucket(loaded),
       getByteLength: loaded => loaded.bucket.byteLength,
       retainedBytes: retainedTileBytes,
     })

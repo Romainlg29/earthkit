@@ -2,6 +2,7 @@ import { XYZTilesOverlay } from '3d-tiles-renderer/three/plugins'
 import { DataTexture, MathUtils, SRGBColorSpace, Texture } from 'three'
 
 import type { GeographicBounds } from '../../core/camera.js'
+import { createDownloadRetry } from '../../core/downloadRetry.js'
 import { composeRegionsOnGpu, type GpuRegionComposition, type NormalizedRange, type TiledRegionImageSourceLike } from './composeRegionsOnGpu.js'
 import type { ImageryCompositor } from './ImageryCompositor.js'
 import { WEB_MERCATOR_MAX_LATITUDE_DEGREES } from '../../view/webMercatorShared.js'
@@ -56,6 +57,12 @@ interface TileImageSource {
   tiling: { setContentBounds(west: number, south: number, east: number, north: number): void }
   getUrl(x: number, y: number, level: number): string
   fetchItem(tokens: number[], signal: AbortSignal): Promise<Texture>
+  fetchData(url: string, options: RequestInit): Promise<Response>
+}
+
+/** Whether a server that answers so may well answer with the tile a moment later. */
+const isTemporaryFailure = (status: number): boolean => {
+  return status >= 500 || status === 429 || status === 408
 }
 
 /** A tile's texture as upstream makes it: no mipmaps, sRGB. Null becomes one without a picture. */
@@ -127,6 +134,8 @@ export class XYZImageryOverlay extends XYZTilesOverlay implements GpuComposedOve
   protected readonly onTileJson: ((info: TileJsonInfo) => void) | undefined
   /** Whether the app gave `levels`: then the TileJSON's `maxzoom` does not replace them. */
   protected readonly levelsGiven: boolean
+  /** Asks again for tiles whose request failed. A tile the server does not have (404) is not asked for again. */
+  protected readonly retry = createDownloadRetry()
   protected readonly prepare: XYZImageryOverlayOptions['prepare']
   protected bounds: GeographicBounds | undefined
 
@@ -137,7 +146,9 @@ export class XYZImageryOverlay extends XYZTilesOverlay implements GpuComposedOve
     if (getTileUrl !== undefined) this.imageSource.getUrl = getTileUrl
 
     if (loadTile !== undefined) {
-      this.imageSource.fetchItem = async ([x = 0, y = 0, level = 0], signal) => textureOfTile(await loadTile(x, y, level, signal))
+      this.imageSource.fetchItem = async ([x = 0, y = 0, level = 0], signal) => {
+        return textureOfTile(await this.retry(() => loadTile(x, y, level, signal), signal))
+      }
     }
 
     this.tileJsonUrl = tileJsonUrl
@@ -157,9 +168,18 @@ export class XYZImageryOverlay extends XYZTilesOverlay implements GpuComposedOve
     }
 
     await upstream._init.call(this)
+    this.imageSource.fetchData = (url, options) => this.retry(() => this.fetchTile(url, options), options.signal)
     if (this.bounds !== undefined) this.limitToBounds(this.bounds)
 
     if (this.regionImageSource !== null) this.regionComposition = composeRegionsOnGpu(this.regionImageSource, () => this.compositor)
+  }
+
+  protected async fetchTile(url: string, options: RequestInit): Promise<Response> {
+    const response = await this.fetch(url, options)
+
+    if (isTemporaryFailure(response.status)) throw new Error(`RasterTileSource: an imagery tile answered ${response.status}; check its server.`)
+
+    return response
   }
 
   /** Bounds across the antimeridian keep every longitude: upstream's are one interval. */
