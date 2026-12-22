@@ -3,7 +3,7 @@
 // 2017 Eric Bruneton, BSD 3-Clause, notice in THIRD_PARTY_NOTICES.md. The sky lookups of `AtmosphereModel`.
 
 import type { Texture } from 'three'
-import { If, max, select, smoothstep, vec3, vec4 } from 'three/tsl'
+import { If, max, min, select, smoothstep, vec3, vec4 } from 'three/tsl'
 import type { Node } from 'three/webgpu'
 
 import type { AtmosphereModel, AtmosphereTextureSet, RadianceAndTransmittance, ScatteringCoordinates } from './AtmosphereModel.js'
@@ -117,7 +117,10 @@ export const skyRadianceToPoint = (
   const coordinates = steps.viewCoordinates({ camera, radius, radiusTimesCosine, viewDirection }, ray.sunDirection)
   const { viewZenithCosine, sunZenithCosine, viewSunCosine, rayIntersectsGround } = coordinates
   // Behind the camera's entry point (a point in space beyond the atmosphere): nothing in between.
-  const distance = max(point.sub(camera).dot(viewDirection), 0).toConst()
+  const reached = max(point.sub(camera).dot(viewDirection), 0).toConst()
+  // The sea at the horizon can lie a little under the model's sphere: the lookups hold only up to where the ray meets the
+  // ground, at the latest where it runs level. Beyond, they gave speckles just below the horizon.
+  const distance = select(rayIntersectsGround, min(reached, radius.mul(viewZenithCosine).negate()), reached).toConst()
 
   const transmittance = model.getTransmittance(textures.transmittance, { radius, viewZenithCosine, distance, rayIntersectsGround }).toConst()
   const atCamera = steps.getCombinedScattering(textures.scattering, coordinates)
