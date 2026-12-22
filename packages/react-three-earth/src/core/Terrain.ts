@@ -14,10 +14,10 @@ import { TileMaterialReplacementPlugin, type MaterialFactory } from '../tiles/Ti
 import type { BackgroundCompilationGroup } from './backgroundCompilation.js'
 import { SettledSelectionPlugin } from '../tiles/SettledSelectionPlugin.js'
 import { WaterInView } from '../tiles/WaterInView.js'
-import { createTilesScene, prepareLoadedModels, recomposeScene, TERRAIN_LAYER } from './terrainSupport.js'
+import { createTilesScene, extrusionsOf, prepareLoadedModels, recomposeScene, screenSymbolsOf, TERRAIN_LAYER } from './terrainSupport.js'
 import { TilesFadePlugin } from '../tiles/TilesFadePlugin.js'
 import { TerrainShadingSet } from '../tiles/terrainMaterialSlots.js'
-import { sampleTerrainHeight } from '../tiles/terrainHeights.js'
+import { sampleTerrainError, sampleTerrainHeight } from '../tiles/terrainHeights.js'
 import type { TerrainEditSet } from './terrainEdits.js'
 import type { ImageryFrameStatistics } from '../tiles/imagery/ImageryStatistics.js'
 import type { ViewMorph } from '../view/ViewMorph.js'
@@ -430,6 +430,14 @@ export class Terrain implements AttributionProvider {
     return sampleTerrainHeight(this.tiles.visibleTiles, longitudeRadians, latitudeRadians, this.flatMap.exaggeration)
   }
 
+  /**
+   * How far `sampleElevation` may be from the real ground at a position (radians), in metres: kilometres under the coarse
+   * tiles that load first, a few metres once the finest are there. Null where no visible tile covers it.
+   */
+  sampleElevationErrorMeters(longitudeRadians: number, latitudeRadians: number): number | null {
+    return sampleTerrainError(this.tiles.visibleTiles, longitudeRadians, latitudeRadians, this.flatMap.exaggeration)
+  }
+
   /** True when a map style source draws labels that face the viewer. */
   get hasScreenSymbols(): boolean {
     return this.symbols.children.length > 0
@@ -542,7 +550,7 @@ export class Terrain implements AttributionProvider {
 
   /** Imagery textures waiting to be redrawn after an `invalidate` (vector map styles, draped layers), or being redrawn. */
   get imageryRecompositionsPending(): number {
-    let count = 0
+    let count = this.overlays.drapedRecompositionsPending
 
     for (const imagery of this.imagery) {
       for (const overlay of imagery.overlays) {
@@ -551,8 +559,6 @@ export class Terrain implements AttributionProvider {
         if (typeof pending === 'number') count += pending
       }
     }
-
-    count += this.overlays.drapedRecompositionsPending
 
     return count
   }
@@ -594,12 +600,15 @@ export class Terrain implements AttributionProvider {
       }
     }
 
-    const { queued, downloading, parsing } = stats
-
     // A change of shadings compiling before its swap (`warmUps.start`): the frame that shows it is still to come.
     if (this.warmUps.current !== null) return true
 
-    return this.updateRequested || queued + downloading + parsing > 0 || this.imageryCompositionsPending > 0 || this.imageryRecompositionsPending > 0
+    return (
+      this.updateRequested ||
+      stats.queued + stats.downloading + stats.parsing > 0 ||
+      this.imageryCompositionsPending > 0 ||
+      this.imageryRecompositionsPending > 0
+    )
   }
 
   /**
@@ -644,14 +653,6 @@ export class Terrain implements AttributionProvider {
     this.warmUps.disposeAll()
     this.tiles.dispose()
   }
-}
-
-const extrusionsOf = (overlay: unknown): Extrusions | null => {
-  return (overlay as { extrusions?: Extrusions | null }).extrusions ?? null
-}
-
-const screenSymbolsOf = (overlay: unknown): ScreenSymbols | null => {
-  return (overlay as { screenSymbols?: ScreenSymbols | null }).screenSymbols ?? null
 }
 
 const scratchClearColor = new Color()

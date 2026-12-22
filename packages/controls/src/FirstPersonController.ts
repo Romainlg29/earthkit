@@ -10,9 +10,9 @@ const north = new Vector3()
 const up = new Vector3()
 const ahead = new Vector3()
 const right = new Vector3()
-/** A drop deeper than this waits for the ground to finish loading: a coarse tile can lie kilometres under the finer ones to come. */
-const LARGE_DROP_METERS = 20
-/** How long nothing must load before a large drop: between a tile and the finer ones it asks for, a frame can go by. */
+/** Ground known this well, in metres, is walked on at once; finer tiles then move the camera by a step at most. */
+const WALKABLE_ERROR_METERS = 20
+/** How long nothing must load for the ground to be final: between a tile and the finer ones it asks for, a frame can go by. */
 const SETTLED_SECONDS = 0.25
 const here: Geodetic = { longitudeRadians: 0, latitudeRadians: 0, heightMeters: 0 }
 
@@ -20,7 +20,7 @@ const here: Geodetic = { longitudeRadians: 0, latitudeRadians: 0, heightMeters: 
  * Walking on the terrain, as in a first-person game: `W` `A` `S` `D` walk and strafe (`Shift` runs), the mouse looks
  * (a drag, or every move with `pointerLock`). On a gamepad, the left stick walks, the right one looks and the right bumper
  * or a press on the left stick runs. The eyes stay `eyeHeightMeters` above the ground under them. From
- * high up, the camera comes down to the ground smoothly (`heightFollowPerSecond`), in steps while the terrain on the way loads.
+ * high up, the camera comes down to the ground smoothly (`heightFollowPerSecond`), as fast as the terrain under it loads.
  *
  * @example
  * ```ts
@@ -39,8 +39,11 @@ export class FirstPersonController extends LookController {
   runMultiplier = 4
   /** How fast the eyes reach their height above new ground (a step, a slope, a fall from the sky), per second. Default: 10. */
   heightFollowPerSecond = 10
-  /** How long the ground has had nothing to load, in seconds. */
+  /** How long the ground under the camera has been in view with nothing to load, in seconds. */
   protected settledSeconds = 0
+  /** The ground last seen under the camera, in metres, and how far off it may be; null after a jump. */
+  protected lastGroundMeters: number | null = null
+  protected lastErrorMeters = 0
   /** Where the last frame left the camera. */
   protected readonly lastPosition = new Vector3()
 
@@ -57,7 +60,10 @@ export class FirstPersonController extends LookController {
     const { camera, lastPosition } = this
 
     // Moved by something else (a jump, a flight): the ground here has not asked for its tiles yet.
-    if (camera !== null && camera.position.distanceToSquared(lastPosition) > 1) this.settledSeconds = 0
+    if (camera !== null && camera.position.distanceToSquared(lastPosition) > 1) {
+      this.settledSeconds = 0
+      this.lastGroundMeters = null
+    }
 
     super.update(deltaSeconds)
     if (camera !== null) lastPosition.copy(camera.position)
@@ -83,21 +89,38 @@ export class FirstPersonController extends LookController {
     }
 
     geodeticFromCartesian(camera.position, here)
-    const ground = this.earth.sampleGroundElevation(here.longitudeRadians, here.latitudeRadians)
+    const lowest = this.lowestHeight(deltaSeconds)
 
-    // No tile under the camera yet: stay at the height it has.
-    if (ground === null) return
+    if (lowest === null) return
 
-    const target = ground + this.eyeHeightMeters
-
-    this.settledSeconds = this.earth.terrain?.loading === true || this.earth.tilesets.loading ? 0 : this.settledSeconds + deltaSeconds
-    // Under the real ground, the finer tiles above would be out of view and never load.
-    if (here.heightMeters - target > LARGE_DROP_METERS && this.settledSeconds < SETTLED_SECONDS) return
-
+    const target = Math.max(this.lastGroundMeters! + this.eyeHeightMeters, Math.min(lowest, here.heightMeters))
     // Never below the eyes' height, at once; down to it, smoothly.
     const share = here.heightMeters < target ? 1 : 1 - Math.exp(-this.heightFollowPerSecond * deltaSeconds)
 
     localFrameAt(camera.position, east, north, up)
     camera.position.addScaledVector(up, (target - here.heightMeters) * share)
+  }
+
+  /**
+   * How low the camera may come at `here`, in metres, or null before any ground was seen there. Over coarse tiles it stays
+   * above the ground by as much as they may be wrong: once under the real ground, the finer tiles would be out of view, and
+   * never load.
+   */
+  protected lowestHeight(deltaSeconds: number): number | null {
+    const { terrain, tilesets } = this.earth
+    const ground = this.earth.sampleGroundElevation(here.longitudeRadians, here.latitudeRadians)
+
+    this.settledSeconds = ground === null || terrain?.loading === true || tilesets.loading ? 0 : this.settledSeconds + deltaSeconds
+    // High up, the tile straight below can be out of view: the last one seen still holds.
+    if (ground !== null) {
+      this.lastGroundMeters = ground
+      this.lastErrorMeters = terrain?.sampleElevationErrorMeters(here.longitudeRadians, here.latitudeRadians) ?? 0
+    }
+
+    if (this.lastGroundMeters === null) return null
+
+    const marginMeters = this.settledSeconds >= SETTLED_SECONDS || this.lastErrorMeters < WALKABLE_ERROR_METERS ? 0 : this.lastErrorMeters
+
+    return this.lastGroundMeters + this.eyeHeightMeters + marginMeters
   }
 }

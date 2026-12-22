@@ -6,6 +6,7 @@ import { earthCenteredToGeodetic, type GeodeticRadians } from '../core/geodesy.j
 interface TerrainTile {
   boundingVolume?: { region?: number[] }
   engineData?: { scene?: Object3D | null }
+  geometricError?: number
   __depth?: number
 }
 
@@ -82,6 +83,21 @@ export const sampleTerrainHeight = (visibleTiles: Iterable<unknown>, longitudeRa
   if (mesh === null) return null
 
   return sampleMesh(mesh, best.boundingVolume!.region!)
+}
+
+/**
+ * How far the ground of the tile `sampleTerrainHeight` reads may lie from the source's, in metres (its geometric error);
+ * null where no visible tile covers the point.
+ *
+ * @hot
+ */
+export const sampleTerrainError = (visibleTiles: Iterable<unknown>, longitudeRadians: number, latitudeRadians: number, exaggeration = 1): number | null => {
+  query.longitude = longitudeRadians
+  query.latitude = latitudeRadians
+
+  const best = findDeepestTile(visibleTiles)
+
+  return best?.geometricError === undefined ? null : best.geometricError * Math.max(exaggeration, 1)
 }
 
 /**

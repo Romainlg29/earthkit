@@ -1,5 +1,6 @@
 ---
 "@earthkit/controls": patch
+"@earthkit/globe": minor
 ---
 
-`FirstPersonController` waits for the ground to load before a drop of more than 20 m: it followed the coarse tiles that come first, and could stay under the ground.
+`FirstPersonController` no longer sinks under the ground while terrain loads: over coarse tiles it stays above them by as much as they may be wrong, and comes down as finer ones arrive. New: `terrain.sampleElevationErrorMeters(longitudeRadians, latitudeRadians)` says how far `sampleElevation` may be from the real ground.
