@@ -69,6 +69,8 @@ const EDGE_FADE = 0.1
 const NORMAL_OFFSET_TEXELS = 1.5
 /** The same along the sun's direction. */
 const DEPTH_BIAS_TEXELS = 0.75
+/** How far a caster moves before its shadow is drawn again, in texels: less does not show in a map read over three of them. */
+const MOVE_TEXELS = 0.25
 
 const slice: CascadeSlice = { centerDepthMeters: 0, radiusMeters: 0 }
 const range: CascadeRange = { nearMeters: 0, farMeters: 0 }
@@ -77,8 +79,8 @@ const cameraUpScratch = /*#__PURE__*/ new Vector3()
 /**
  * Shadows that objects cast from the sun: every visible mesh with `castShadow` (models, three's flag) and the map style's
  * 3D buildings, onto everything the atmosphere's light shades (`receiveShadow` is not read). One to three depth maps
- * follow the camera, and one is drawn again only when it no longer covers the view, a caster in it moved, or the sun
- * turned. Its settings change at any time and recompile nothing. Off by default. Details: docs/spike/SPIKE.md, "Object shadows".
+ * follow the camera, and one is drawn again only when it no longer covers the view, a caster in it moved enough to show,
+ * or the sun turned. Its settings change at any time and recompile nothing. Off by default. Details: docs/spike/SPIKE.md, "Object shadows".
  *
  * @example
  * ```ts
@@ -440,6 +442,7 @@ export class ObjectShadowMap {
   /** Whether the sun, or the casters that reach the cascade, differ from what it holds. Notes whether one may be animated. @hot */
   protected changed(cascade: Cascade, sunDirection: Vector3): boolean {
     const { drawnFrom, placement } = cascade
+    const texelMeters = (2 * placement.extent) / this.mapSizeValue
 
     cascade.animated = false
     drawnFrom.begin()
@@ -448,8 +451,9 @@ export class ObjectShadowMap {
 
       if (!this.reaches(cascade, caster)) continue
 
-      cascade.animated ||= caster.animated
-      followCaster(caster, drawnFrom)
+      // One smaller than a texel leaves no shape to see move.
+      cascade.animated ||= caster.animated && (caster.unbounded || caster.sphere.radius * 2 > texelMeters)
+      followCaster(caster, drawnFrom, texelMeters * MOVE_TEXELS)
     }
 
     // Ends the list with what is no mesh's id, so that one caster fewer shows.

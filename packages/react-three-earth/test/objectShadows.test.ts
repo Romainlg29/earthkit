@@ -166,6 +166,30 @@ const renderOnDemand = (shadows: ObjectShadowMap, frame: () => string[][]): numb
   return draws
 }
 
+describe('ObjectShadowMap with a caster that hardly moves', () => {
+  it('draws a wide cascade again only once a caster has moved enough to show in it', () => {
+    const shadows = new ObjectShadowMap()
+    const view = createScene()
+    const frame = createFrames(shadows, view)
+    const turned: number[] = []
+
+    shadows.set()
+    frame()
+    // A tenth of a millimetre at the box's corners.
+    view.box.rotation.z += 1e-5
+    expect(frame()).toEqual([])
+    for (let count = 1; count <= 200; count++) {
+      view.box.rotation.z += 1e-3
+      turned.push(frame().length)
+    }
+
+    // The nearest follows the turn; none is left behind for good, however slow it is.
+    expect(turned.filter(draws => draws > 0).length).toBeGreaterThan(10)
+    expect(turned.filter(draws => draws > 1).length).toBeGreaterThan(0)
+    expect(turned.filter(draws => draws > 1).length).toBeLessThan(turned.filter(draws => draws > 0).length)
+  })
+})
+
 describe('ObjectShadowMap on demand', () => {
   it('asks for the frames that bring every cascade up to date, then rests for good', () => {
     const shadows = new ObjectShadowMap()

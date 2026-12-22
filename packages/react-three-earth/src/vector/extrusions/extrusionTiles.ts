@@ -40,7 +40,7 @@ export interface ExtrusionsInspection {
 export interface ExtrusionTile extends LeasedTile {
   loaded: boolean
   extrusions: ExtrusionMesh | null
-  /** Where its buildings stand, for their shadows (`updateShadowBounds`). */
+  /** Where its buildings stand, for their shadows and to draw only the tiles in view (`updateShadowBounds`). */
   shadowBounds: ShadowCasterBounds
   /** Its buildings before the terrain lifts them, at their tallest between zooms. */
   footprint: Box3
@@ -269,9 +269,11 @@ export const buildTileGroup = (tile: ExtrusionTile, extrusions: ExtrusionMesh, m
   for (const layer of extrusions.layers) {
     const geometry = createExtrusionGeometry(attributes, extrusions.indices.subarray(layer.start, layer.start + layer.count))
     const name = `${layer.layerId} ${tile.request.z}/${tile.request.x}/${tile.request.y}`
-    const depth = createExtrusionMesh(geometry, materials.depth, `MapStyleExtrusionDepth ${name}`)
-    const color = createExtrusionMesh(geometry, materials.opaque, `MapStyleExtrusion ${name}`)
+    const depth = createExtrusionMesh(geometry, materials.depth, tile.shadowBounds.box)
+    const color = createExtrusionMesh(geometry, materials.opaque, tile.shadowBounds.box)
 
+    depth.name = `MapStyleExtrusionDepth ${name}`
+    color.name = `MapStyleExtrusion ${name}`
     for (const mesh of [depth, color]) {
       ;(mesh.userData as ExtrusionMeshUserData).extrusionCenterMercatorYMeters = extrusions.originMercatorYMeters
       enableFlatMorph(mesh, center, morphHost)
@@ -302,6 +304,8 @@ const measureFootprint = (tile: ExtrusionTile, extrusions: ExtrusionMesh): void 
 
   tile.footprint.setFromArray(extrusions.positions)
   tile.footprint.max.z += tallestGrowth
+  // Until the ground is read, and for good where it is at 0.
+  tile.shadowBounds.box.copy(tile.footprint)
   tile.shadowZoomFactor = grows ? 0 : null
 }
 

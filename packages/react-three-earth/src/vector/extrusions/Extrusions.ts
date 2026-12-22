@@ -33,6 +33,8 @@ import { BuildingWindows } from './BuildingWindows.js'
 export { buildingElevations, extrusionTileKey, fillUnknownGridPoints, type ExtrusionsInspection } from './extrusionTiles.js'
 
 const UNCLIPPED_PLANE = screenClipPlane(null)
+/** Buildings this far out of view are kept: a tower's shadow falls into it. */
+const SHADOW_MARGIN_METERS = 300
 
 /** What 3D extrusions need from the earth in a frame: the same as labels facing the viewer. */
 export interface ExtrusionFrame extends SymbolFrame {
@@ -227,6 +229,7 @@ export class Extrusions implements FlatMorphHost {
         view: frame.view,
         maximumZoom: this.host.maximumZoom,
         groundHeightMeters: frame.centerHeightMeters,
+        marginMeters: SHADOW_MARGIN_METERS,
       })
 
       for (const source of summary.sources) {
@@ -491,6 +494,8 @@ export class Extrusions implements FlatMorphHost {
    */
   protected setDrawState(cameraZoom: number): void {
     const layerOpacity = this.host.opacity
+    // The bounds are those on the globe: the flat map, and the morph to it, put the buildings elsewhere.
+    const culled = this.view === null || this.view.morph === 0
 
     for (const tile of this.tiles.values()) {
       if (!tile.drawn || tile.group === null) continue
@@ -504,6 +509,7 @@ export class Extrusions implements FlatMorphHost {
         const translucent = opacity < 1
 
         layer.color.material = translucent ? this.materials.translucent : this.materials.opaque
+        layer.color.frustumCulled = layer.depth.frustumCulled = culled
         layer.color.visible = opacity > 0
         layer.depth.visible = translucent && opacity > 0
         const colorData = layer.color.userData as ExtrusionMeshUserData

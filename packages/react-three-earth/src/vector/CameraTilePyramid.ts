@@ -39,6 +39,8 @@ export interface CameraTilePyramidInput {
    * a 512-pixel tile of zoom z is drawn while the camera's zoom is between z and z + 1.
    */
   splitPixels?: number
+  /** Ground kept around the view, in metres, at least a quarter of each tile. Default: 0. */
+  marginMeters?: number
 }
 
 /** The ground seen from a camera above the globe: every point within `angleRadians` (along the surface) of the point below it. */
@@ -129,10 +131,16 @@ const EARTH_RADIUS_METERS = 6_378_137
 /** Below this zoom tiles are too large for nine samples to bound them: they always split. */
 const ALWAYS_SPLIT_BELOW_ZOOM = 2
 const SAMPLES_PER_SIDE = 3
+/** From this zoom a tile (6° wide at most) is flat enough for one direction up. */
+const FLAT_FROM_ZOOM = 6
+/** The ground kept around the view, as a share of each tile's size: what the camera is about to show has started loading. */
+const MARGIN_SHARE = 0.25
 
 const frustum = new Frustum()
 const viewProjection = new Matrix4()
 const sphere = new Sphere()
+const alongRow = new Vector3()
+const columnUp = new Vector3()
 const clip = new Vector4()
 const cameraPosition = new Vector3()
 const samples = Array.from({ length: SAMPLES_PER_SIDE * SAMPLES_PER_SIDE }, () => new Vector3())
@@ -235,7 +243,7 @@ const pixelsOnScreen = (tile: PyramidTile, input: CameraTilePyramidInput): numbe
   if (z < ALWAYS_SPLIT_BELOW_ZOOM) return Infinity
 
   sampleTile(tile, input)
-  if (!boundsInView(count, cap !== null)) return null
+  if (!boundsInView(tile, input)) return null
 
   return projectSamples(input) ? longestScreenEdge() : behindCameraPixels(input)
 }
@@ -261,23 +269,49 @@ const sampleTile = ({ x, y, z }: PyramidTile, input: CameraTilePyramidInput): vo
 }
 
 /**
- * Whether the sphere around the samples, widened for the bulge and terrain, meets the view.
+ * Whether the tile's ground, raised and lowered as far as terrain may stand, meets the view or its margin.
  *
  * @hot
  */
-const boundsInView = (count: number, globe: boolean): boolean => {
-  sphere.setFromPoints(samples)
-  // The ground bulges between samples on the globe, and terrain rises above the ellipsoid.
-  const halfAngle = Math.min(Math.PI / 2, Math.PI / count)
-  // Terrain margin: up to the highest summit, but no more than the tile's own size, so small tiles near the camera
-  // are not kept (and split) far outside the view.
+const boundsInView = ({ z }: PyramidTile, { visibleCap, marginMeters = 0 }: CameraTilePyramidInput): boolean => {
   const tileSize = longestSampleEdge() * 2
+  // The ground bulges between samples on the globe, and terrain rises above the ellipsoid.
+  const bulge = visibleCap === null ? 0 : EARTH_RADIUS_METERS * (1 - Math.cos(Math.min(Math.PI / 2, Math.PI / 2 ** z) / 2))
+  // Up to the highest summit, but no more than the tile's own size, so small tiles near the camera are not kept (and
+  // split) far outside the view.
+  const reach = Math.min(MAXIMUM_TERRAIN_HEIGHT_METERS, tileSize) + bulge
 
-  const margin = Math.min(MAXIMUM_TERRAIN_HEIGHT_METERS, tileSize) + (globe ? EARTH_RADIUS_METERS * (1 - Math.cos(halfAngle / 2)) : 0)
+  if (z >= FLAT_FROM_ZOOM) return columnInView(reach, Math.max(marginMeters, tileSize * MARGIN_SHARE))
 
-  sphere.radius += margin
+  sphere.setFromPoints(samples)
+  sphere.radius += reach
 
   return frustum.intersectsSphere(sphere)
+}
+
+/**
+ * Whether the column over and under the tile's ground meets the view: a sphere around it, as wide as it is high, also
+ * met it from a tile or two beside or behind the camera, half of all tiles in a view of a city.
+ *
+ * @hot
+ */
+const columnInView = (reach: number, margin: number): boolean => {
+  const corner = samples[0]!
+
+  alongRow.subVectors(samples[SAMPLES_PER_SIDE - 1]!, corner)
+  columnUp
+    .subVectors(samples[samples.length - SAMPLES_PER_SIDE]!, corner)
+    .cross(alongRow)
+    .normalize()
+  for (const plane of frustum.planes) {
+    let nearest = -Infinity
+
+    for (const sample of samples) nearest = Math.max(nearest, plane.distanceToPoint(sample))
+
+    if (nearest < -Math.abs(plane.normal.dot(columnUp)) * reach - margin) return false
+  }
+
+  return true
 }
 
 /**
@@ -356,6 +390,8 @@ export interface ViewTilePyramidInput {
   maximumZoom: number
   /** The terrain height at the screen centre, in metres. Default: 0. */
   groundHeightMeters?: number
+  /** Ground kept around the view, in metres (`CameraTilePyramidInput.marginMeters`). Default: 0. */
+  marginMeters?: number
 }
 
 /**
@@ -364,7 +400,7 @@ export interface ViewTilePyramidInput {
  * nearer than the ellipsoid, so deeper. Not meant for frames inside the morph, where the ground is between the two.
  */
 export const computeViewTilePyramid = (input: ViewTilePyramidInput): PyramidTile[] => {
-  const { camera, widthPixels, heightPixels, view, maximumZoom, groundHeightMeters = 0 } = input
+  const { camera, widthPixels, heightPixels, view, maximumZoom, groundHeightMeters = 0, marginMeters } = input
   const flat = view.morph === 1
 
   camera.updateMatrixWorld()
@@ -385,6 +421,7 @@ export const computeViewTilePyramid = (input: ViewTilePyramidInput): PyramidTile
     visibleCap: flat ? null : horizonCap(position),
     cameraHeightMeters: Math.max(1, cameraHeightAboveSurface(view, flat, position) - groundHeightMeters * (flat ? flatHeightScale(view, position) : 1)),
     maximumZoom,
+    marginMeters,
   })
 }
 

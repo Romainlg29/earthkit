@@ -1501,7 +1501,7 @@ reads are in every lit shader behind a uniform branch, for one more texture (13 
   lies on whole texels.
 - **When**: from the light node's `updateBefore`, inside the scene's render, as three's: matrices are this frame's then, and
   an app's models may move after `earth.update`. A cascade is drawn when it no longer covers the view, or what it holds
-  changed: its casters' matrices, geometry, materials and versions (`DrawnValues`, without its half-second refresh), or the
+  changed: where its casters stand (to a quarter of its texel), their geometry, materials and versions (`DrawnValues`, without its half-second refresh), or the
   sun by 1e-4 rad. For a change only, the nearest goes at once and the others one a frame, and the earth is asked for the
   next one. A mesh that may be animated is drawn in every frame, but asks for none.
 - **Precision**: the shaders get `cascade ← view` matrices multiplied in 64 bits on the CPU and applied to `positionView`.
