@@ -2,4 +2,4 @@
 "@earthkit/globe": patch
 ---
 
-Gaussian splats write their depth with less work: each quad is cut to the part that covers enough of a pixel, so the GPU shades no fragment and skips the hidden ones.
+Gaussian splats take less GPU time: their depth is written without a fragment shader, and the faintest ones (under 2 % of a pixel's colour) are thinned out, their sum kept.

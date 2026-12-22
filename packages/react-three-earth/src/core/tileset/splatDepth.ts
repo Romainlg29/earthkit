@@ -1,4 +1,4 @@
-import { NoBlending } from 'three'
+import { BufferAttribute, InstancedBufferGeometry, NoBlending } from 'three'
 import {
   cameraProjectionMatrix,
   cameraViewport,
@@ -21,10 +21,10 @@ import { NodeMaterial, type Node, type StorageBufferNode } from 'three/webgpu'
 
 /** Coverage from which a splat writes depth: low, so that splats which only add up to a solid surface write it too. */
 const DEPTH_COVERAGE = 0.35
-/** Half the side of the square with the area of a circle of radius 1. */
-const SQUARE_HALF_SIDE = Math.sqrt(Math.PI) / 2
-/** Of three's `GaussianSplat` (r187): its quad's half side, the pixels' own variance added to a splat's, the largest splat in pixels. */
-const QUAD_HALF_SIDE = 2
+const OUTLINE_CORNERS = 8
+/** The distance to the corners of the octagon with the area of a circle of radius 1. */
+const OUTLINE_RADIUS = Math.sqrt((2 * Math.PI) / (OUTLINE_CORNERS * Math.sin((2 * Math.PI) / OUTLINE_CORNERS)))
+/** Of three's `GaussianSplat` (r187): the pixels' own variance added to a splat's, and the largest splat in pixels. */
 const PIXEL_VARIANCE = 0.3
 const LARGEST_SPLAT_PIXELS = 1024
 
@@ -36,8 +36,29 @@ export interface SplatBuffers {
   colorRead: StorageBufferNode<'uint'>
 }
 
+/** The outline of `count` splats: an octagon, as a square one showed on lone splats against the sky. */
+export const createSplatDepthGeometry = (count: number): InstancedBufferGeometry => {
+  const geometry = new InstancedBufferGeometry()
+  const corners = new Float32Array(OUTLINE_CORNERS * 3)
+  const triangles: number[] = []
+
+  for (let corner = 0; corner < OUTLINE_CORNERS; corner++) {
+    const angle = ((corner + 0.5) * 2 * Math.PI) / OUTLINE_CORNERS
+
+    corners[corner * 3] = OUTLINE_RADIUS * Math.cos(angle)
+    corners[corner * 3 + 1] = OUTLINE_RADIUS * Math.sin(angle)
+    if (corner >= 2) triangles.push(0, corner - 1, corner)
+  }
+
+  geometry.setAttribute('position', new BufferAttribute(corners, 3))
+  geometry.setIndex(triangles)
+  geometry.instanceCount = count
+
+  return geometry
+}
+
 /**
- * Writes the depth of splats, over the quad three draws them with. Each quad is cut to where its splat covers
+ * Writes the depth of splats, over `createSplatDepthGeometry`. Each outline is cut to where its splat covers
  * `DEPTH_COVERAGE`, so no fragment is discarded: the GPU skips the hidden ones, and shades none.
  */
 export const createSplatDepthMaterial = (buffers: SplatBuffers): NodeMaterial => {
@@ -89,7 +110,7 @@ const splatDepthPosition = ({ centerRead, covarianceARead, covarianceBRead, colo
     const coverage = (unpackUnorm4x8(colorRead.element(instanceIndex)) as unknown as Node<'vec4'>).w.mul(sqrt(max(area, 0).div(widenedArea))).toConst()
     const radius = sqrt(max(log(coverage.div(DEPTH_COVERAGE)).mul(2), 0))
     const largest = min(sqrt(widenedAcross.add(widenedUpward)).reciprocal().mul(LARGEST_SPLAT_PIXELS), 1)
-    const corner = positionGeometry.xy.mul(radius.mul(largest).mul(SQUARE_HALF_SIDE / QUAD_HALF_SIDE)).toConst()
+    const corner = positionGeometry.xy.mul(radius.mul(largest)).toConst()
     const rootAcross = sqrt(widenedAcross).toConst()
     const offsetPixels = vec2(
       corner.x.mul(rootAcross),
