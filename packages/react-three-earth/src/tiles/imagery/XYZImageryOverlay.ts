@@ -1,8 +1,10 @@
 import { XYZTilesOverlay } from '3d-tiles-renderer/three/plugins'
-import type { Texture } from 'three'
+import { DataTexture, MathUtils, SRGBColorSpace, Texture } from 'three'
 
+import type { GeographicBounds } from '../../core/camera.js'
 import { composeRegionsOnGpu, type GpuRegionComposition, type NormalizedRange, type TiledRegionImageSourceLike } from './composeRegionsOnGpu.js'
 import type { ImageryCompositor } from './ImageryCompositor.js'
+import { WEB_MERCATOR_MAX_LATITUDE_DEGREES } from '../../view/webMercatorShared.js'
 import { setRegionVisibleBalanced } from '../regionVisibility.js'
 
 /** An overlay that composes on the GPU when the plugin it is added to gives it a compositor. */
@@ -34,6 +36,37 @@ export type XYZImageryOverlayOptions = ConstructorParameters<typeof XYZTilesOver
   tileJsonUrl?: string
   /** Called once the TileJSON is read, before tiles load (for its attribution). */
   onTileJson?: (info: TileJsonInfo) => void
+  /** Gives each tile's address instead of `url`; rows count from the north. */
+  getTileUrl?: (x: number, y: number, level: number) => string
+  /**
+   * Makes each tile's picture instead of downloading one (pixels read from a file, drawn in a worker…); rows count from the
+   * north, and the bitmap's first row is its southern edge (`imageOrientation: 'flipY'`). Null leaves the tile empty.
+   */
+  loadTile?: (x: number, y: number, level: number, signal: AbortSignal) => Promise<ImageBitmap | null>
+  /** Where there is data: no tile is asked for outside. */
+  bounds?: GeographicBounds
+  /** Runs before any tile loads, for a source that opens its data first: what it resolves with replaces `levels` and `bounds`. */
+  prepare?: () => Promise<{ levels: number; bounds: GeographicBounds }>
+}
+
+/** The parts of upstream's `XYZImageSource` replaced here. */
+interface TileImageSource {
+  url: string
+  levels: number | unknown[]
+  tiling: { setContentBounds(west: number, south: number, east: number, north: number): void }
+  getUrl(x: number, y: number, level: number): string
+  fetchItem(tokens: number[], signal: AbortSignal): Promise<Texture>
+}
+
+/** A tile's texture as upstream makes it: no mipmaps, sRGB. Null becomes one without a picture. */
+const textureOfTile = (bitmap: ImageBitmap | null): Texture => {
+  const texture = bitmap === null ? new DataTexture(new Uint8Array(4), 1, 1) : new Texture(bitmap)
+
+  texture.generateMipmaps = false
+  texture.colorSpace = SRGBColorSpace
+  texture.needsUpdate = true
+
+  return texture
 }
 
 /**
@@ -84,7 +117,7 @@ export class XYZImageryOverlay extends XYZTilesOverlay implements GpuComposedOve
   compositor: ImageryCompositor | null = null
 
   declare regionImageSource: TiledRegionImageSourceLike | null
-  declare imageSource: { url: string; levels: number | unknown[] }
+  declare imageSource: TileImageSource
   /** Upstream `ImageOverlay.fetch`: goes through 3DTilesRenderer's download queue and `preprocessURL`. */
   declare fetch: (url: string, options?: RequestInit) => Promise<Response>
   declare fetchOptions: RequestInit | undefined
@@ -93,9 +126,19 @@ export class XYZImageryOverlay extends XYZTilesOverlay implements GpuComposedOve
   protected readonly onTileJson: ((info: TileJsonInfo) => void) | undefined
   /** Whether the app gave `levels`: then the TileJSON's `maxzoom` does not replace them. */
   protected readonly levelsGiven: boolean
+  protected readonly prepare: XYZImageryOverlayOptions['prepare']
+  protected bounds: GeographicBounds | undefined
 
-  constructor({ tileJsonUrl, onTileJson, ...options }: XYZImageryOverlayOptions) {
+  constructor({ tileJsonUrl, onTileJson, getTileUrl, loadTile, bounds, prepare, ...options }: XYZImageryOverlayOptions) {
     super(options)
+    this.bounds = bounds
+    this.prepare = prepare
+    if (getTileUrl !== undefined) this.imageSource.getUrl = getTileUrl
+
+    if (loadTile !== undefined) {
+      this.imageSource.fetchItem = async ([x = 0, y = 0, level = 0], signal) => textureOfTile(await loadTile(x, y, level, signal))
+    }
+
     this.tileJsonUrl = tileJsonUrl
     this.onTileJson = onTileJson
     this.levelsGiven = options.levels !== undefined
@@ -105,8 +148,28 @@ export class XYZImageryOverlay extends XYZTilesOverlay implements GpuComposedOve
   async _init(): Promise<void> {
     if (this.tileJsonUrl !== undefined) await this.loadTileJson(this.tileJsonUrl)
 
+    if (this.prepare !== undefined) {
+      const { levels, bounds } = await this.prepare()
+
+      this.imageSource.levels = levels
+      this.bounds = bounds
+    }
+
     await upstream._init.call(this)
+    if (this.bounds !== undefined) this.limitToBounds(this.bounds)
+
     if (this.regionImageSource !== null) this.regionComposition = composeRegionsOnGpu(this.regionImageSource, () => this.compositor)
+  }
+
+  /** Bounds across the antimeridian keep every longitude: upstream's are one interval. */
+  protected limitToBounds({ westDegrees, southDegrees, eastDegrees, northDegrees }: GeographicBounds): void {
+    const crosses = westDegrees > eastDegrees || eastDegrees > 180
+    const limit = this.projection.isMercator ? WEB_MERCATOR_MAX_LATITUDE_DEGREES : 90
+    const latitudes = [southDegrees, northDegrees].map(degrees => MathUtils.clamp(degrees, -limit, limit) * MathUtils.DEG2RAD)
+    const west = crosses ? -Math.PI : Math.max(westDegrees, -180) * MathUtils.DEG2RAD
+    const east = crosses ? Math.PI : eastDegrees * MathUtils.DEG2RAD
+
+    this.imageSource.tiling.setContentBounds(west, latitudes[0]!, east, latitudes[1]!)
   }
 
   /**

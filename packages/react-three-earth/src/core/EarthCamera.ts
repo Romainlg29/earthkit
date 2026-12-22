@@ -24,7 +24,7 @@ import { CameraLimitKeeper } from './earthCamera/CameraLimitKeeper.js'
 import { CameraRays } from './earthCamera/CameraRays.js'
 import { CameraTracker } from './earthCamera/CameraTracker.js'
 import { MapViewPlacement, movesCenter } from './earthCamera/MapViewPlacement.js'
-import { readScreenBounds } from './earthCamera/screenBounds.js'
+import { readScreenBounds, readScreenFootprint } from './earthCamera/screenBounds.js'
 import { geographicBoundsOf, isGeographicBounds, type BoundsInput } from './geographicBounds.js'
 import { isOccludedByEllipsoid } from './horizon.js'
 import { type ProjectedPosition, type ScreenPosition } from './projection.js'
@@ -482,6 +482,20 @@ export class EarthCamera {
    */
   getBounds(): GeographicBounds {
     return readScreenBounds({ camera: this, rays: this.rays, requireCamera: () => this.requireCamera(), requireViewport: () => this.requireViewport() })
+  }
+
+  /**
+   * The outline of the ground on screen as positions in order, on the ellipsoid (the map's plane in 2D): four sides when the
+   * camera looks down, cut at the horizon when it looks up, the horizon's circle when the whole globe shows. For an overview
+   * map. Empty where only sky shows.
+   */
+  getFootprint(): GeographicTuple[] {
+    return readScreenFootprint({
+      camera: this,
+      rays: this.rays,
+      requireCamera: () => this.requireCamera(),
+      requireViewport: () => this.requireViewport(),
+    })
   }
 
   /**

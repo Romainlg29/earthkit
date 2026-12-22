@@ -39,6 +39,7 @@ export { PointerInteractions, type PointerInteraction, type PointerInteractionEv
 export { LayerEvents, type LayerEventListener, type LayerEventOptions, type LayerEventType, type LayerPointerEvent } from './core/LayerEvents.js'
 export { Controls, CONTROLS_ATTRIBUTE, MapControl, type ControlsOptions, type ControlStateListener } from './controls/Controls.js'
 export { NavigationControl, type NavigationControlOptions, type NavigationControlState } from './controls/NavigationControl.js'
+export { MinimapControl, type MinimapControlOptions, type MinimapControlState } from './controls/MinimapControl.js'
 export { ScaleControl, type ScaleControlOptions, type ScaleControlState } from './controls/ScaleControl.js'
 export {
   GeolocateControl,
@@ -130,6 +131,7 @@ export {
   type TerrainSource,
   type ImagerySource,
 } from './core/sources.js'
+export { WmsSource, WmtsSource, type MapServiceProjection, type WmsSourceOptions, type WmtsSourceOptions } from './core/mapServices.js'
 export { placeCameraAround, setCameraView, toCartesian, type CameraPlacement, type CameraView, type GeographicBounds } from './core/camera.js'
 export { EarthCamera, type MapView, type MapViewChange } from './core/EarthCamera.js'
 export { type CameraLimits, type LimitedView } from './core/cameraLimits.js'

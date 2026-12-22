@@ -25,6 +25,7 @@ export {
   NavigationFullscreen,
   NavigationGeolocate,
   NavigationGroup,
+  NavigationMinimap,
   NavigationScale,
   NavigationView,
   NavigationZoomIn,
@@ -32,6 +33,7 @@ export {
   type NavigationCompassProps,
   type NavigationFullscreenProps,
   type NavigationGeolocateProps,
+  type NavigationMinimapProps,
   type NavigationScaleProps,
   type NavigationViewProps,
   type NavigationZoomProps,
@@ -49,10 +51,14 @@ export {
   RasterDemSource,
   RasterTileSource,
   StyleLayer,
+  WmsSource,
+  WmtsSource,
   type MapStyleSourceProps,
   type StyleLayerProps,
   type RasterDemSourceProps,
   type RasterTileSourceProps,
+  type WmsSourceProps,
+  type WmtsSourceProps,
 } from './sources.js'
 export { ImageSource, VideoSource, type ImageSourceProps, type VideoSourceProps } from './mediaSources.js'
 export { QuantizedMeshSource, QuantizedMeshWaterMask, type QuantizedMeshSourceProps } from './QuantizedMeshSource.js'
