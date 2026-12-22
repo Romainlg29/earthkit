@@ -1,6 +1,8 @@
+import { bakedAtmosphereTexturesUrl } from '@earthkit/baked-atmosphere'
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
 import {
   Atmosphere,
+  AtmosphereStandInSky,
   AttributionControl,
   Earth,
   EarthControls,
@@ -59,7 +61,9 @@ export default function ArcsAndColumns() {
             />
           </Imagery>
           <RenderPipeline>
-            <Atmosphere />
+            <Atmosphere initialPrecomputedTextures={bakedAtmosphereTexturesUrl}>
+              <AtmosphereStandInSky />
+            </Atmosphere>
           </RenderPipeline>
           <Arcs arcs={routes} flow={{ count: 2, perSecond: 0.3 }} widthPixels={2.5} />
           <Columns columns={people} radiusMeters={80_000} sides={24} />

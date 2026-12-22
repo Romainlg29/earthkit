@@ -1,6 +1,8 @@
+import { bakedAtmosphereTexturesUrl } from '@earthkit/baked-atmosphere'
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
 import {
   Atmosphere,
+  AtmosphereStandInSky,
   AttributionControl,
   Earth,
   EarthProvider,
@@ -31,7 +33,9 @@ export default function Meadow() {
             />
           </Imagery>
           <RenderPipeline>
-            <Atmosphere />
+            <Atmosphere initialPrecomputedTextures={bakedAtmosphereTexturesUrl}>
+              <AtmosphereStandInSky />
+            </Atmosphere>
           </RenderPipeline>
           <Grass bladeHeightMeters={0.5} windSpeedMetersPerSecond={7} />
           <EarthControls />

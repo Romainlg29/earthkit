@@ -49,8 +49,9 @@ real meshes standing on the terrain.
 `<Atmosphere>` is Eric Bruneton's 2017 precomputed atmospheric scattering, ported to TSL. It needs a set of lookup
 textures, generated on the device from `AtmosphereParameters` in SI units. The generation runs in batches timed on the
 GPU, about 4 ms per frame (`generationBudgetMillisecondsPerFrame`), so it does not cause long frames. Until it finishes
-the scene renders with plain sunlight, a flat fallback skylight and no sky. The textures are then stored in IndexedDB, keyed by the parameters,
-so later visits load them instead of generating them. The light scattered more than once comes from Hillaire's (2020)
+`<AtmosphereStandInSky>` shows an approximate sky; without it the scene has plain sunlight and no sky. The textures are then stored in IndexedDB, keyed by the parameters,
+so later visits load them instead of generating them, and a baked file spares even the first visit
+([Fast loading](../examples/fast-loading.mdx)). The light scattered more than once comes from Hillaire's (2020)
 table by default; `AtmosphereParameters.create({ multipleScattering: 'iterated' })` computes Bruneton's orders one by one,
 the reference sky, at three to six times the first visit's generation time.
 

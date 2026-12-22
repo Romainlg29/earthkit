@@ -1,7 +1,9 @@
+import { bakedAtmosphereTexturesUrl } from '@earthkit/baked-atmosphere'
 import { DrawProvider, useDraw } from '@earthkit/draw/react'
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
 import {
   Atmosphere,
+  AtmosphereStandInSky,
   AttributionControl,
   Controls,
   Earth,
@@ -69,7 +71,9 @@ export default function DrawShapes() {
               />
             </Imagery>
             <RenderPipeline>
-              <Atmosphere />
+              <Atmosphere initialPrecomputedTextures={bakedAtmosphereTexturesUrl}>
+                <AtmosphereStandInSky />
+              </Atmosphere>
             </RenderPipeline>
             <EarthControls />
             <Toolbar />

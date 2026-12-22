@@ -4,21 +4,17 @@
 ![status: beta](https://img.shields.io/badge/status-beta-yellow)
 [![docs](https://img.shields.io/badge/docs-earthkit-blue)](https://romainlg29.github.io/earthkit/)
 
-> **Beta:** APIs, defaults and behaviour may still change between `0.1.0-beta.*` releases without a deprecation period.
-> Pin an exact version and read the [release notes](https://github.com/Romainlg29/earthkit/releases) before upgrading. [Docs](https://romainlg29.github.io/earthkit/) · [Playground](https://romainlg29.github.io/earthkit/playground/) ·
-> [Report an issue](https://github.com/Romainlg29/earthkit/issues)
+[Docs](https://romainlg29.github.io/earthkit/docs/clouds/) · [Playground](https://romainlg29.github.io/earthkit/playground/) · Beta: APIs can change between releases, so pin an
+exact version and keep every `@earthkit/*` package on the same one.
 
 Clouds for [`@earthkit/globe`](https://github.com/Romainlg29/earthkit), as a plugin. A cloud layer over the
 whole globe that needs no data:
 
-- the coverage comes from seeded fractal noise, a weather noise (cloudy here, clear there) and a cloud noise shaping
-  single clouds, drifting and reshaping with the wind;
-- under `<Atmosphere>`, the clouds are lit by its sun and sky at their own height (red at sunset), white on top and grey
-  underneath when thick, with a silver lining against the sun, and hazed by the air between them and the camera;
-- optionally, real cloud cover from the app's data: `<CloudCoverageSource url={...} />` (one global image) or
-  `tiles={{ url, zoom }}` (Web Mercator or geographic tiles stitched once);
-- under `<Atmosphere>`, shadows on the ground, the sea and lit models, offset by the sun's slant (`shadows`, default on);
-- seen from orbit, from above them or from the ground under them; they fade out near the layer and on the flat map.
+- procedural cover from seeded noise, drifting and reshaping with the wind, or real cover from an image or tiles
+  (`<CloudCoverageSource>`);
+- lit by the atmosphere's sun and sky at their own height, and hazed by the air in between;
+- volumetric near the camera on desktops, so you can fly through them;
+- shadows on the ground, the sea and lit models (`<CloudShadows>`).
 
 ```sh
 pnpm add -E @earthkit/clouds@beta @earthkit/globe@beta three@0.187.0
@@ -49,19 +45,15 @@ function App() {
 }
 ```
 
-- Settings: `coverage`, `altitudeMeters`, `thicknessMeters`, `densityScale`, `windMetersPerSecond`, `windFollowsDate` (the wind also blows by the earth's `date`, so scrubbing the time of day moves the clouds), `weatherSizeMeters`, `cloudSizeMeters`,
-  `seed`. Changing them updates uniforms only. `<CloudShadows />` inside `<Clouds>` makes them shade the ground (a uniform too).
-- Coverage map: `<Clouds><CloudCoverageSource url="https://example.com/cover.png" /></Clouds>`, or
-  `clouds.setCoverageMap(new CloudCoverageMap({ tiles: { url, zoom: 2 } }))`.
-- `quality`: `'auto'` (default: `'low'` on phones; on desktops `'ultra'`, volumetric clouds near the camera to fly
-  through, dropping to `'high'` if frames near the clouds run under 50 fps), `'ultra'`, `'high'` or `'low'`.
-- Under `<Atmosphere>`, the clouds set its overcast (`sunOcclusion`, `overcastTopMeters`, `drawnCloudShare`) from their
-  cover over the camera while installed: overcast light and haze under them, a clear sky between and above them.
+- Settings (coverage, altitude, thickness, density, wind, sizes, seed) change live, as uniforms.
+- The wind follows the earth's `date`, so scrubbing the time of day moves the clouds. `windFollowsDate={false}` drifts them
+  by frame time only.
+- `quality` is `'auto'` by default: `'low'` on phones, `'ultra'` on desktops, lower if frames run slow.
 - Vanilla: `earth.addPlugin(new Clouds({ coverage: 0.3 }))`, `clouds.setSettings(...)`.
 
 ## Agent skill
 
-`clouds` (in `skills/`): settings, coverage maps, shadows, quality, the flat map, common mistakes.
+`clouds`, in `skills/`: the setup, patterns and common mistakes, for coding agents and people.
 
 ## License
 

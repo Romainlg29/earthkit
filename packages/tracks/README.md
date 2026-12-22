@@ -4,9 +4,8 @@
 ![status: beta](https://img.shields.io/badge/status-beta-yellow)
 [![docs](https://img.shields.io/badge/docs-earthkit-blue)](https://romainlg29.github.io/earthkit/)
 
-> **Beta:** APIs, defaults and behaviour may still change between `0.1.0-beta.*` releases without a deprecation period.
-> Pin an exact version and read the [release notes](https://github.com/Romainlg29/earthkit/releases) before upgrading. [Docs](https://romainlg29.github.io/earthkit/) · [Playground](https://romainlg29.github.io/earthkit/playground/) ·
-> [Report an issue](https://github.com/Romainlg29/earthkit/issues)
+[Docs](https://romainlg29.github.io/earthkit/docs/tracks/) · [Playground](https://romainlg29.github.io/earthkit/playground/) · Beta: APIs can change between releases, so pin an
+exact version and keep every `@earthkit/*` package on the same one.
 
 Moving objects for [`@earthkit/globe`](https://github.com/Romainlg29/earthkit): ships, aircraft, vehicles or players from timed
 positions. They glide between their positions, face the way they go, leave trails, and follow a clock that plays recorded data back or runs
@@ -36,7 +35,7 @@ const clock = new TrackClock({ range: [0, 3600], rate: 60, loop: true })
 
 ## Agent skill
 
-`show-moving-objects` (in `skills/`): live feeds, playback, trails, following, picking and common mistakes.
+`show-moving-objects`, in `skills/`: the setup, patterns and common mistakes, for coding agents and people.
 
 ## License
 

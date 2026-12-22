@@ -4,9 +4,8 @@
 ![status: beta](https://img.shields.io/badge/status-beta-yellow)
 [![docs](https://img.shields.io/badge/docs-earthkit-blue)](https://romainlg29.github.io/earthkit/)
 
-> **Beta:** APIs, defaults and behaviour may still change between `0.1.0-beta.*` releases without a deprecation period.
-> Pin an exact version and read the [release notes](https://github.com/Romainlg29/earthkit/releases) before upgrading. [Docs](https://romainlg29.github.io/earthkit/) · [Playground](https://romainlg29.github.io/earthkit/playground/) ·
-> [Report an issue](https://github.com/Romainlg29/earthkit/issues)
+[Docs](https://romainlg29.github.io/earthkit/docs/controls/) · [Playground](https://romainlg29.github.io/earthkit/playground/) · Beta: APIs can change between releases, so pin an
+exact version and keep every `@earthkit/*` package on the same one.
 
 Camera controllers for [`@earthkit/globe`](https://github.com/Romainlg29/earthkit), built only on its public
 `CameraController` interface: walk the terrain in first person, fly like a drone, or orbit a place or a moving object.
@@ -42,15 +41,9 @@ To write your own, extend `LookController` (pointer look, gamepad and held keys,
 the helpers on their own: `KeyState`, `PointerLook`, `GamepadInput`, `groundHeightMeters`, `clampAboveTerrain`, `readHeadingPitch`,
 `orientCamera`.
 
-## Agent skills
+## Agent skill
 
-The package ships skills for coding agents in `skills/`:
-
-| Skill | Use when |
-| --- | --- |
-| `@earthkit/controls#custom-camera-controller` | an app needs a first-person, drone or orbiting camera, switches cameras, or writes its own controller |
-
-Load one with `npx @tanstack/intent@latest load @earthkit/controls#custom-camera-controller`.
+`custom-camera-controller`, in `skills/`: the setup, patterns and common mistakes, for coding agents and people.
 
 ## License
 

@@ -1,6 +1,8 @@
+import { bakedAtmosphereTexturesUrl } from '@earthkit/baked-atmosphere'
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
 import {
   Atmosphere,
+  AtmosphereStandInSky,
   AttributionControl,
   Earth,
   EarthControls,
@@ -51,7 +53,9 @@ export default function WindMap() {
             />
           </Imagery>
           <RenderPipeline>
-            <Atmosphere />
+            <Atmosphere initialPrecomputedTextures={bakedAtmosphereTexturesUrl}>
+              <AtmosphereStandInSky />
+            </Atmosphere>
           </RenderPipeline>
           <Graticule opacity={0.3} />
           <WindParticles field={wind} widthPixels={2} />

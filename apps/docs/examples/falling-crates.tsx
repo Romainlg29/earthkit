@@ -1,8 +1,10 @@
 import * as RAPIER from '@dimforge/rapier3d-compat'
 import type { RigidBody, World } from '@dimforge/rapier3d-compat'
+import { bakedAtmosphereTexturesUrl } from '@earthkit/baked-atmosphere'
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
 import {
   Atmosphere,
+  AtmosphereStandInSky,
   AttributionControl,
   Controls,
   Earth,
@@ -118,7 +120,9 @@ export default function FallingCrates() {
             <Playfield key={drop} />
           </Suspense>
           <RenderPipeline>
-            <Atmosphere />
+            <Atmosphere initialPrecomputedTextures={bakedAtmosphereTexturesUrl}>
+              <AtmosphereStandInSky />
+            </Atmosphere>
           </RenderPipeline>
           <EarthControls />
           <Controls className="example-panel">

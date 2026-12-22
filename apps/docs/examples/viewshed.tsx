@@ -1,9 +1,11 @@
+import { bakedAtmosphereTexturesUrl } from '@earthkit/baked-atmosphere'
 import type { Viewshed as ViewshedPlugin } from '@earthkit/analysis'
 import { Contours, useAnalysis, Viewshed as ViewshedLayer } from '@earthkit/analysis/react'
 import type { GeographicTuple } from '@earthkit/globe'
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
 import {
   Atmosphere,
+  AtmosphereStandInSky,
   AttributionControl,
   Controls,
   Earth,
@@ -54,7 +56,9 @@ export default function Viewshed() {
             />
           </Imagery>
           <RenderPipeline>
-            <Atmosphere />
+            <Atmosphere initialPrecomputedTextures={bakedAtmosphereTexturesUrl}>
+              <AtmosphereStandInSky />
+            </Atmosphere>
           </RenderPipeline>
           <MoveOnClick onMove={setObserver} />
           <ViewshedLayer ref={setViewshed} observer={observer} observerHeightMeters={10} radiusMeters={4000} />

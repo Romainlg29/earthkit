@@ -47,6 +47,9 @@ importers:
       '@earthkit/analysis':
         specifier: workspace:*
         version: link:../../packages/analysis
+      '@earthkit/baked-atmosphere':
+        specifier: workspace:*
+        version: link:../../packages/baked-atmosphere
       '@earthkit/boats':
         specifier: workspace:*
         version: link:../../packages/boats

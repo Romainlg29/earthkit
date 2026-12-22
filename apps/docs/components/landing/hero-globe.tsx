@@ -1,6 +1,6 @@
 'use client'
 
-import { AtmosphereParameters } from '@earthkit/globe/atmosphere'
+import { bakedAtmosphereTexturesUrl } from '@earthkit/baked-atmosphere'
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
 import { toCartesian } from '@earthkit/globe'
 import { Clouds } from '@earthkit/clouds/react'
@@ -49,10 +49,6 @@ const EARTH_RADIUS_METERS = 6_371_000
 const HORIZON_DIP_DEGREES = MathUtils.radToDeg(Math.acos(EARTH_RADIUS_METERS / (EARTH_RADIUS_METERS + HEIGHT_METERS)))
 // Looking down by the dip puts the horizon at the centre; further down lifts it toward the top
 const PITCH_DEGREES = HORIZON_DIP_DEGREES + (FIELD_OF_VIEW_DEGREES / 2) * LIMB_FROM_CENTRE
-
-// The first screen of the site: Hillaire's multiple-scattering table instead of the iterated orders generates the
-// lookup textures about six times faster on a first visit (later visits load them from IndexedDB either way)
-const ATMOSPHERE_PARAMETERS = AtmosphereParameters.create({ multipleScattering: 'approximated' })
 
 const up = new Vector3()
 const east = new Vector3()
@@ -110,8 +106,8 @@ const TimeLapse = ({ running }: { running: boolean }) => {
 const SETTLE_FRAMES = 12
 
 /**
- * Brings the scene up in stages so no single frame does all the work: the atmosphere's lookup textures first (a few
- * milliseconds of GPU per frame, or a read from IndexedDB on later visits), then the clouds, then a fade in once their shaders have compiled.
+ * Brings the scene up in stages so no single frame does all the work: the atmosphere's lookup textures first (a baked
+ * file, or IndexedDB on later visits), then the clouds, then a fade in once their shaders have compiled.
  */
 const Stages = ({ onReady }: { onReady: () => void }) => {
   const atmosphere = useAtmosphereInstance()
@@ -161,7 +157,7 @@ export default function HeroGlobe({ onReady }: { onReady: () => void }) {
           </Imagery>
           {/* Under the default exposure: a darker, moodier morning that keeps the title readable */}
           <RenderPipeline>
-            <Atmosphere initialParameters={ATMOSPHERE_PARAMETERS} exposure={5}>
+            <Atmosphere initialPrecomputedTextures={bakedAtmosphereTexturesUrl} exposure={5}>
               <AtmosphereStars />
               <AtmosphereStandInSky />
               <Stages onReady={onReady} />

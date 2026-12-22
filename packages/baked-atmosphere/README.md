@@ -4,9 +4,8 @@
 ![status: beta](https://img.shields.io/badge/status-beta-yellow)
 [![docs](https://img.shields.io/badge/docs-earthkit-blue)](https://romainlg29.github.io/earthkit/)
 
-> **Beta:** APIs, defaults and behaviour may still change between `0.1.0-beta.*` releases without a deprecation period.
-> Pin an exact version and read the [release notes](https://github.com/Romainlg29/earthkit/releases) before upgrading. [Docs](https://romainlg29.github.io/earthkit/) · [Playground](https://romainlg29.github.io/earthkit/playground/) ·
-> [Report an issue](https://github.com/Romainlg29/earthkit/issues)
+[Docs](https://romainlg29.github.io/earthkit/docs/baked-atmosphere/) · [Playground](https://romainlg29.github.io/earthkit/playground/) · Beta: APIs can change between releases, so pin an
+exact version and keep every `@earthkit/*` package on the same one.
 
 The default atmosphere's lookup textures for [`@earthkit/globe`](https://github.com/Romainlg29/earthkit), baked into
 one 3 MB file, so that a first visit downloads them instead of generating them (2 to 3 s on a desktop GPU, longer on a
@@ -23,7 +22,9 @@ import { bakedAtmosphereTexturesUrl } from '@earthkit/baked-atmosphere'
   <Canvas>
     <Earth>
       <RenderPipeline>
-        <Atmosphere initialPrecomputedTextures={bakedAtmosphereTexturesUrl} />
+        <Atmosphere initialPrecomputedTextures={bakedAtmosphereTexturesUrl}>
+          <AtmosphereStandInSky /> {/* an approximate sky while the file downloads */}
+        </Atmosphere>
       </RenderPipeline>
     </Earth>
   </Canvas>
@@ -38,3 +39,11 @@ import { bakedAtmosphereTexturesUrl } from '@earthkit/baked-atmosphere'
 - Nothing is fetched until `<Atmosphere>` needs the textures, and only when the IndexedDB cache does not hold them.
 - It serves only the default `AtmosphereParameters` and the `@earthkit/globe` version it was baked with: keep the two
   packages on the same version. For other parameters, export your own file with `atmosphere.exportTextures()`.
+
+## Agent skill
+
+`use-baked-atmosphere`, in `skills/`: the setup, patterns and common mistakes, for coding agents and people.
+
+## License
+
+MIT

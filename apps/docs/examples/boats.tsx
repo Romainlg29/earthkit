@@ -1,7 +1,9 @@
+import { bakedAtmosphereTexturesUrl } from '@earthkit/baked-atmosphere'
 import { compileInBackground, prefersWebGLBackend } from '@earthkit/globe/rendering'
 import { Boat, BoatSpray, BoatWake } from '@earthkit/boats/react'
 import {
   Atmosphere,
+  AtmosphereStandInSky,
   AttributionControl,
   Controls,
   Earth,
@@ -147,7 +149,9 @@ export default function Boats() {
         <Earth>
           <SolentRelief />
           <RenderPipeline>
-            <Atmosphere />
+            <Atmosphere initialPrecomputedTextures={bakedAtmosphereTexturesUrl}>
+              <AtmosphereStandInSky />
+            </Atmosphere>
           </RenderPipeline>
           {/* The seafloor shows through the Solent's shallows, from the elevation's depth */}
           <Water preset="calm">

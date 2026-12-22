@@ -111,6 +111,10 @@ start with `spacingMeters={0.14}` and `distanceMeters={90}`. `grass.inspect()` g
 It avoids water only where the terrain says there is some (a water mask: `<QuantizedMeshWaterMask>`). For rivers from map
 data, keep it out with a `<ScatterFeatureSource weight={0} outsideWeight={1}>`.
 
+### MEDIUM: Grass under photogrammetry
+
+Grass stands on the terrain, never on a `<Tileset>`: where photogrammetry replaces the ground, keep it off with a density map.
+
 ### MEDIUM: Blades expected from high up
 
 From more than `distanceMeters` over the ground only the shaded meadow shows, and on the flat map nothing does.

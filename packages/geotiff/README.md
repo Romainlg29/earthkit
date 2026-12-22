@@ -4,9 +4,8 @@
 ![status: beta](https://img.shields.io/badge/status-beta-yellow)
 [![docs](https://img.shields.io/badge/docs-earthkit-blue)](https://romainlg29.github.io/earthkit/)
 
-> **Beta:** APIs, defaults and behaviour may still change between `0.1.0-beta.*` releases without a deprecation period.
-> Pin an exact version and read the [release notes](https://github.com/Romainlg29/earthkit/releases) before upgrading. [Docs](https://romainlg29.github.io/earthkit/) · [Playground](https://romainlg29.github.io/earthkit/playground/) ·
-> [Report an issue](https://github.com/Romainlg29/earthkit/issues)
+[Docs](https://romainlg29.github.io/earthkit/docs/geotiff/) · [Playground](https://romainlg29.github.io/earthkit/playground/) · Beta: APIs can change between releases, so pin an
+exact version and keep every `@earthkit/*` package on the same one.
 
 GeoTIFF imagery for [`@earthkit/globe`](https://github.com/Romainlg29/earthkit) with no tile server: cloud-optimised files (COG) are read
 straight from where they lie, only the parts in view, in a worker. Pictures, single bands coloured by value, palettes and masks, in degrees, Web
@@ -31,7 +30,7 @@ import { GeoTiffSource } from '@earthkit/geotiff/react'
 
 ## Agent skill
 
-`show-geotiff-imagery` (in `skills/`): colours, projections, servers, making a COG and common mistakes.
+`show-geotiff-imagery`, in `skills/`: the setup, patterns and common mistakes, for coding agents and people.
 
 ## License
 

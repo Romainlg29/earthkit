@@ -1,9 +1,11 @@
+import { bakedAtmosphereTexturesUrl } from '@earthkit/baked-atmosphere'
 import { PhotonProvider } from '@earthkit/geocoder'
 import { GeocoderInput, GeocoderProvider, GeocoderResults, useGeocoder } from '@earthkit/geocoder/react'
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
 import {
   AnchorHtml,
   Atmosphere,
+  AtmosphereStandInSky,
   AttributionControl,
   Controls,
   Earth,
@@ -88,7 +90,9 @@ const SearchMap = () => (
         />
       </Imagery>
       <RenderPipeline>
-        <Atmosphere />
+        <Atmosphere initialPrecomputedTextures={bakedAtmosphereTexturesUrl}>
+          <AtmosphereStandInSky />
+        </Atmosphere>
       </RenderPipeline>
       <EarthControls />
       <SelectedPlace />

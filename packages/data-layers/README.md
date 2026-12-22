@@ -4,9 +4,8 @@
 ![status: beta](https://img.shields.io/badge/status-beta-yellow)
 [![docs](https://img.shields.io/badge/docs-earthkit-blue)](https://romainlg29.github.io/earthkit/)
 
-> **Beta:** APIs, defaults and behaviour may still change between `0.1.0-beta.*` releases without a deprecation period.
-> Pin an exact version and read the [release notes](https://github.com/Romainlg29/earthkit/releases) before upgrading. [Docs](https://romainlg29.github.io/earthkit/) · [Playground](https://romainlg29.github.io/earthkit/playground/) ·
-> [Report an issue](https://github.com/Romainlg29/earthkit/issues)
+[Docs](https://romainlg29.github.io/earthkit/docs/data-layers/) · [Playground](https://romainlg29.github.io/earthkit/playground/) · Beta: APIs can change between releases, so pin an
+exact version and keep every `@earthkit/*` package on the same one.
 
 Data layers for [`@earthkit/globe`](https://github.com/Romainlg29/earthkit): wind and current particles, arcs between places,
 columns, lines whose pulses show the way something flows, and a longitude and latitude grid. All hold on the globe and on the flat map.
@@ -32,7 +31,7 @@ import { Arcs, Columns, Graticule, WindParticles } from '@earthkit/data-layers/r
 
 ## Agent skills
 
-In `skills/`: `draw-data-layers` (arcs, columns, flow lines, the grid) and `show-wind-and-currents` (particles and vector fields).
+`draw-data-layers`, `show-wind-and-currents`, in `skills/`: the setup, patterns and common mistakes, for coding agents and people.
 
 ## License
 

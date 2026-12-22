@@ -30,6 +30,7 @@
       "@earthkit/globe/vector": ["../../packages/react-three-earth/src/vector/index.ts"],
       "@earthkit/globe/geodesy": ["../../packages/react-three-earth/src/geodesy.ts"],
       "@earthkit/globe/react": ["../../packages/react-three-earth/src/react/index.tsx"],
+      "@earthkit/baked-atmosphere": ["../../packages/baked-atmosphere/src/index.ts"],
       "@earthkit/clouds": ["../../packages/clouds/src/index.ts"],
       "@earthkit/clouds/react": ["../../packages/clouds/src/react/index.tsx"],
       "@earthkit/draw": ["../../packages/draw/src/index.ts"],
