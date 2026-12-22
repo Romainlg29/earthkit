@@ -55,8 +55,8 @@ const emittedColor = (color: Node<'vec3'>): Node<'vec3'> => {
   return color.mul(mix(illumination, vec3(flatMapLuminance), tileMorph)) as unknown as Node<'vec3'>
 }
 
-/** The output of points whose colour is linear (glTF). */
+/** The output of points and splats whose colour is linear (glTF, `thinSplats`). */
 export const pointOutputNode = vec4(emittedColor(output.rgb), output.a) as unknown as Node<'vec4'>
 
-/** The output of points and splats whose colour is sRGB (`pnts` tiles, Gaussian splats). */
+/** The output of points whose colour is sRGB (`pnts` tiles). */
 export const srgbPointOutputNode = vec4(emittedColor(sRGBTransferEOTF(clamp(output.rgb, 0, 1)) as unknown as Node<'vec3'>), output.a) as unknown as Node<'vec4'>

@@ -29,12 +29,15 @@ const LIVE_CHOICES: TilesetChoice[] = [
     url: 'https://pelican-public.s3.amazonaws.com/3dtiles/agi-hq/tileset.json',
     attribution: 'Photogrammetry: AGI, Cesium',
     view: { center: [-75.5966, 40.0388, 60], distanceMeters: 420, headingDegrees: 20, pitchDegrees: -30 },
+    heightOffsetMeters: -228,
   },
   {
     name: 'Gaussian splats',
     url: `${cesiumSamples}/GaussianSplats/tower/tileset.json`,
     attribution: 'Splats: Cesium samples',
-    view: { center: [-75.5966, 40.0388, 60], distanceMeters: 120, headingDegrees: 20, pitchDegrees: -20 },
+    view: { center: [-75.5966, 40.0388, 95], distanceMeters: 120, headingDegrees: 20, pitchDegrees: -20 },
+    // The sample stands at 2,815 m over another state.
+    position: [-75.5966, 40.0388, 65],
   },
   {
     name: 'Buildings with properties',
@@ -125,7 +128,7 @@ export const TilesetExample = () => {
       }
     >
       <Imagery>
-        <RasterTileSource url={satelliteTilesUrl} attribution={satelliteAttribution} />
+        <RasterTileSource url={satelliteTilesUrl} levels={useFixtures ? 19 : 15} attribution={satelliteAttribution} />
       </Imagery>
       <Tileset
         ref={tileset => {
@@ -137,10 +140,16 @@ export const TilesetExample = () => {
         dracoLoader={dracoLoader}
         errorTargetPixels={errorTargetPixels}
         heightOffsetMeters={choice.heightOffsetMeters}
+        position={choice.position}
         onLoad={tileset => {
           const bounds = choice.url === requestedUrl ? tileset.getBounds() : null
+          const center = tileset.getCenter()
 
-          if (bounds !== null) void earth?.camera.fitBounds(bounds, { durationSeconds: 0 })
+          if (bounds === null || center === null || earth === null) return
+
+          void earth.camera.fitBounds(bounds, { durationSeconds: 0 })
+          // At its own height: a tileset may stand far over the ground `fitBounds` looks at.
+          earth.camera.jumpTo({ center })
         }}
       />
       <FeaturePicker onPick={setHit} />

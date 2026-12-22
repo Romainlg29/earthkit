@@ -16,7 +16,7 @@ const PARIS: [number, number] = [2.35, 48.86]
 const createEarth = (groundMeters: number | null = 100) => {
   const earth = new Earth()
 
-  ;(earth as unknown as { terrain: object }).terrain = { sampleElevation: () => groundMeters }
+  ;(earth as unknown as { terrain: object }).terrain = { sampleElevation: () => groundMeters, sampleElevationErrorMeters: () => 5 }
   const camera = new PerspectiveCamera(60, 4 / 3, 0.1, 1e8)
 
   return { earth, camera }

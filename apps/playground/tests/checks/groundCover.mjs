@@ -70,9 +70,8 @@ const setGrassReach = (page, distanceMeters, meadowDistanceMeters) =>
  * calls, a density map mows them, the ground past them is shaded as a meadow, and none stands on the flat map.
  */
 export const grassLayer = async (name, query) => {
-  const { page, errors } = await open(`/?fixtures&example=grass&details=0&map&date=2026-06-21T10:00:00Z${query}`, SMALL_VIEWPORT)
+  const { page, errors } = await open(`/?fixtures&example=grass&details=0&date=2026-06-21T10:00:00Z${query}`, SMALL_VIEWPORT)
 
-  // `&map`: the walking camera would drop to the coarse tiles that come first, under the ground that follows.
   // A CPU rasteriser takes seconds a frame for the whole meadow, and tiles load a few a frame.
   await page.waitForFunction(() => window.grass, null, { timeout: 120_000 })
   await setGrassReach(page, 5, 0)
@@ -81,7 +80,8 @@ export const grassLayer = async (name, query) => {
   await waitForSettledMap(page)
   // No meadow, or mowing would show with no blade drawn.
   await setGrassReach(page, 140, 0)
-  await page.waitForFunction(() => window.grass.inspect().drawn, null, { timeout: 240_000, polling: 500 })
+  // The blades come chunk by chunk; the assertion reports too few.
+  await page.waitForFunction(() => window.grass.inspect().blades > 20_000, null, { timeout: 240_000, polling: 500 }).catch(() => {})
   const near = await page.evaluate(() => window.grass.inspect())
   const shown = await capture(page, `grass-${name}`)
 

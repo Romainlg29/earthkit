@@ -3,7 +3,7 @@ import { BufferAttribute, BufferGeometry, Group, Matrix4, Mesh, MeshBasicMateria
 import { describe, expect, it, vi } from 'vitest'
 
 import { computeFlatPositions, FlatMapPlugin } from '../src/tiles/FlatMapPlugin.js'
-import { sampleTerrainHeight } from '../src/tiles/terrainHeights.js'
+import { sampleTerrainError, sampleTerrainHeight } from '../src/tiles/terrainHeights.js'
 import { TERRAIN_SURFACE_ATTRIBUTE } from '../src/tiles/terrainSurface.js'
 import { degrees, hitHeight, summitTile, surfaceOf } from './helpers/viewFixtures.js'
 
@@ -79,6 +79,21 @@ describe('terrain exaggeration', () => {
 })
 
 describe('terrain height reads', () => {
+  it("tells how far the height may be from the ground: the deepest tile's own error", () => {
+    const tile = (size: number, geometricError: number) => ({
+      boundingVolume: { region: [0, 0, degrees(size), degrees(size), 0, 4000] },
+      engineData: { scene: summitTile() },
+      geometricError,
+    })
+    const tiles = [tile(10, 2400), tile(5, 300)]
+
+    expect(sampleTerrainError(tiles, degrees(8), degrees(8))).toBe(2400)
+    expect(sampleTerrainError(tiles, degrees(2), degrees(2))).toBe(300)
+    expect(sampleTerrainError(tiles, degrees(2), degrees(2), 2)).toBe(600)
+    expect(sampleTerrainError(tiles, degrees(2), degrees(2), 0.5)).toBe(300)
+    expect(sampleTerrainError(tiles, degrees(20), degrees(2))).toBeNull()
+  })
+
   it('never reads a skirt wall on a tile edge', () => {
     // A 0.01° square at 3000 m, with a 1000 m skirt along its south edge whose bottom vertices sit a hair off the edge
     // (as float32 positions put them).

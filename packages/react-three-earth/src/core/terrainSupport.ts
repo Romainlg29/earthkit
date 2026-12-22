@@ -4,6 +4,8 @@ import { Scene, type Material, type Object3D } from 'three'
 import { keepTileSplitsOnSourceHeights, type QuantizedMeshPluginLike } from '../tiles/terrainEditSplits.js'
 import type { TerrainEditTiles } from '../tiles/TerrainEditTiles.js'
 import { recomposeTerrainMaterial } from '../tiles/terrainMaterialSlots.js'
+import type { Extrusions } from '../vector/extrusions/Extrusions.js'
+import type { ScreenSymbols } from '../vector/symbols/ScreenSymbols.js'
 
 /** The layer every terrain tile mesh is on (besides layer 0): `Terrain.renderTiles` draws it alone. */
 export const TERRAIN_LAYER = 29
@@ -52,4 +54,14 @@ export const prepareLoadedModels = (tiles: object, { terrainEdits, requestRender
     recomposeScene(scene)
     scene.traverse(object => object.layers.enable(TERRAIN_LAYER))
   })
+}
+
+/** The buildings a map style overlay draws, if any. @internal */
+export const extrusionsOf = (overlay: unknown): Extrusions | null => {
+  return (overlay as { extrusions?: Extrusions | null }).extrusions ?? null
+}
+
+/** The labels a map style overlay draws, if any. @internal */
+export const screenSymbolsOf = (overlay: unknown): ScreenSymbols | null => {
+  return (overlay as { screenSymbols?: ScreenSymbols | null }).screenSymbols ?? null
 }

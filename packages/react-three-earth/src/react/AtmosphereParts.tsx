@@ -154,7 +154,7 @@ export const AtmosphereLightShafts = () => {
 
 /**
  * Reads the haze within 256 km from a small precomputed volume instead of evaluating the atmosphere per pixel while mounted:
- * the same result within about 1/255, for a fraction of the cost. Mounting or unmounting it recompiles the render pipeline's
+ * the same result within a few 1/255, for a fraction of the cost. Mounting or unmounting it recompiles the render pipeline's
  * shader in the background: the screen keeps the old one until the new one is ready, which
  * `useAtmosphere(state => state.aerialPerspectiveVolumeReady)` reports.
  * @example

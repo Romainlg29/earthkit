@@ -171,6 +171,8 @@ top of the tiles. Pass `ground={false}` for tiles to fly through: an underground
 They need nothing more: glTF tiles with `KHR_gaussian_splatting` (plain or SPZ) and point tiles draw as they load. Splats are
 decoded in a worker; pass `createSplatWorker` when your bundler does not follow
 `new Worker(new URL(…, import.meta.url))` (the file is `@earthkit/globe/splat-worker`), or null for the main thread.
+Splats are the costliest tiles to draw: hundreds of blended layers land on each pixel, and 4× MSAA blends each four times.
+On a map that is mostly splats, `antialias: false` on the renderer (FXAA still smooths edges while an atmosphere is drawn) more than halves the frame.
 `pointSizePixels` sizes the points.
 
 ### Shadows

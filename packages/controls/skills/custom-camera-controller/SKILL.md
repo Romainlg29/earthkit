@@ -113,8 +113,11 @@ export function createWalker(earth: Earth) {
 }
 ```
 
-From high up, the camera comes down to the ground in about a third of a second (`heightFollowPerSecond`, 10 per second); it never goes below
-the eyes' height. Where no terrain tile is loaded under it, it keeps its height.
+From high up, the camera comes down to the ground smoothly (`heightFollowPerSecond`, 10 per second); it never goes below the eyes'
+height. Over the coarse tiles that load first, it stays above the ground by as much as they may be wrong
+(`earth.terrain.sampleElevationErrorMeters`), so a long way down goes as fast as the terrain loads; where a 3D
+tileset stands it waits until nothing loads. Looking up on the way down stops it there, since the ground is then out of view. Where no terrain tile was seen under
+it, it keeps its height.
 
 ### Play with a gamepad
 
