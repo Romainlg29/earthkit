@@ -2474,3 +2474,24 @@ under 0.7 ms, JavaScript no bottleneck. So a saving counts when it is per pixel.
   copy turns storing back on for that scene pass.
 - **Program cache keys.** three hashes a material's whole node graph for each new material to find its program. Terrain tiles
   share their nodes, so `terrainMaterialSlots.ts` keeps the key per set of nodes: 0.4 ms down to 0.02 ms per tile under a sea.
+
+### 3D Tiles: the tileset layer
+
+`Tileset` (`src/core/Tileset.ts`, its parts in `src/core/tileset`) is 3DTilesRenderer with its own cache and plugins, one
+renderer per tileset. What real tiles needed on `WebGPURenderer` (checked with photogrammetry, `b3dm`, `i3dm` and `pnts`
+samples and an SPZ capture of 287,000 splats, on SwiftShader: correctness only, never frame times):
+
+- **Materials.** Classic materials become node materials as a tile loads, so three does not convert them on every render
+  object, and shaders are grouped by kind to compile in the background. Lit tiles take the atmosphere's light. Unlit ones
+  (photogrammetry, points, splats) have the light of their capture baked in: they are drawn as a surface facing up would
+  send it back under this sun (`tilesetIllumination.ts`), so they darken at night with the terrain.
+- **Placement.** Everything stays in ECEF at 64 bits. On the flat map each tile moves whole, turned and scaled as an
+  `Anchor` at its centre, rather than bent per vertex as terrain is: buildings stay straight, and raycasts test the matrices
+  drawn. The seams between neighbours are a tile's own curvature (2 cm over 1 km). A tile over 500 km wide is not drawn there.
+- **Points.** WebGPU draws points one pixel wide, so a cloud is instanced quads; raycasts still test the points.
+- **Splats.** three's `GaussianSplat`, with SPZ decoded in a worker. They blend and write no depth, so a second depth-only
+  draw follows them, which the haze and the clouds read. Each tile sorts its own splats; tiles are ordered by their spheres.
+- **Ground.** One raycast per query, kept until tiles change, and none for a camera above the highest top when the caller
+  gives its height (`EarthTilesets.sampleElevation`, `belowMeters`). three's raycast of splats tests every one (13 ms for
+  287,000), so `splatRaycast.ts` walks a coarse grid of them instead, made at the first ray.
+  Draped shapes and styles stay on the terrain: the tiles have no imagery to paint into.

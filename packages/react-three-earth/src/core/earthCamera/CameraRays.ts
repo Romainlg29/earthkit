@@ -7,17 +7,19 @@ import type { EarthCamera } from '../EarthCamera.js'
 import type { ElevatedTuple, GroundedTuple } from '../geographicTuple.js'
 import { wrapLongitudeDegrees, type ScreenPosition } from '../projection.js'
 import type { Terrain } from '../Terrain.js'
+import type { EarthTilesets } from '../tileset/EarthTilesets.js'
 
 /** Height above the ellipsoid a terrain elevation ray starts from. */
 const TERRAIN_RAY_START_HEIGHT_METERS = 100_000
 /** Guesses of the terrain height under a ray on the flat map. */
 const FLAT_MAP_RELIEF_ITERATIONS = 4
 
-/** A terrain raycast kept for the next read of the same ray (`CameraRays.raycastTerrain`). */
+/** A raycast of the ground (the terrain and the tilesets) kept for the next read of the same ray (`CameraRays.raycastTerrain`). */
 interface TerrainRaycast {
-  terrain: Terrain
+  terrain: Terrain | null
   visibleTilesVersion: number
   activeTilesVersion: number
+  tilesetsVersion: number
   origin: Vector3
   direction: Vector3
   hit: Vector3 | null
@@ -43,11 +45,15 @@ const north = new Vector3()
 const up = new Vector3()
 const surfacePoint = new Vector3()
 const flatPoint = new Vector3()
+const tilesetPoint = new Vector3()
 const viewPoint = new Vector3()
 /** What `toScreen` returns, reused: read it before the next call. */
 const screenResult = { inFront: false, inViewport: false }
 // 3d-tiles-renderer's `getPositionToCartographic` writes the fields `lat`, `lon` and `height`
 const cartographic = { ['lat']: 0, lon: 0, height: 0 }
+
+/** Whether there are tilesets to meet (an earth stood in for by a partial object has none). */
+const hasTilesets = (tilesets: EarthTilesets | undefined): tilesets is EarthTilesets => tilesets !== undefined && tilesets.size > 0
 
 /**
  * Screen rays of an `EarthCamera` and where they meet the ground: the terrain, the ellipsoid or the flat map's relief.
@@ -81,12 +87,15 @@ export class CameraRays {
 
   /** `EarthCamera.queryTerrainElevation`. */
   queryTerrainElevation([longitudeDegrees, latitudeDegrees]: GroundedTuple): number | null {
-    const terrain = this.options.earth.terrain
+    const { terrain, tilesets } = this.options.earth
 
-    if (terrain === null) return null
+    if (terrain === null && !hasTilesets(tilesets)) return null
 
     const latitude = MathUtils.degToRad(latitudeDegrees)
     const longitude = MathUtils.degToRad(longitudeDegrees)
+
+    // The tiles of a tileset are moved on the flat map, where the terrain's stay on the globe: each is read on its own.
+    if (hasTilesets(tilesets) && this.options.earth.view.morph !== 0) return this.options.earth.sampleGroundElevation(longitude, latitude)
 
     WGS84_ELLIPSOID.getCartographicToPosition(latitude, longitude, TERRAIN_RAY_START_HEIGHT_METERS, raycaster.ray.origin)
     WGS84_ELLIPSOID.getEastNorthUpAxes(latitude, longitude, east, north, up)
@@ -94,7 +103,7 @@ export class CameraRays {
     const point = this.raycastTerrain(surfacePoint)
 
     // A ray straight down a seam between two tiles can slip between their float32 edges: read the tile's mesh then.
-    if (point === null) return terrain.sampleElevation(longitude, latitude)
+    if (point === null) return terrain?.sampleElevation(longitude, latitude) ?? null
 
     WGS84_ELLIPSOID.getPositionToCartographic(point, cartographic)
 
@@ -157,24 +166,22 @@ export class CameraRays {
     return [MathUtils.radToDeg(cartographic.lon), MathUtils.radToDeg(cartographic.lat)]
   }
 
-  /** The first hit of a ray on the loaded terrain tiles (as on the globe), or null. */
+  /** The first hit of a ray on the loaded terrain tiles (as on the globe) and ground tilesets, or null. */
   intersectTerrain(sceneRay: Ray, target: Vector3): Vector3 | null {
-    if (this.options.earth.terrain === null) return null
-
     raycaster.ray.copy(sceneRay)
 
     return this.raycastTerrain(target)
   }
 
   /**
-   * The first hit of `raycaster`'s ray on the loaded terrain tiles, into `target`, or null. A raycast tests every
+   * The first hit of `raycaster`'s ray on the loaded terrain tiles and the ground tilesets, into `target`, or null. A raycast tests every
    * triangle of the tiles the ray crosses (milliseconds with real terrain), and several readers ask for the same ray
    * each frame: the last ray's hit is kept until the ray or the tiles it tests (active or visible) change.
    */
   raycastTerrain(target: Vector3): Vector3 | null {
-    const terrain = this.options.earth.terrain
+    const { terrain, tilesets } = this.options.earth
 
-    if (terrain === null) {
+    if (terrain === null && !hasTilesets(tilesets)) {
       // Let go of a terrain the earth no longer holds.
       this.lastTerrainRaycast = null
 
@@ -186,8 +193,9 @@ export class CameraRays {
     if (last !== null && this.sameRaycast(last, terrain)) return last.hit === null ? null : target.copy(last.hit)
 
     hits.length = 0
-    raycaster.intersectObject(terrain.object, true, hits)
-    let closest: Intersection | null = null
+    if (terrain !== null) raycaster.intersectObject(terrain.object, true, hits)
+
+    let closest: Intersection | null = hasTilesets(tilesets) ? tilesets.raycastGround(raycaster) : null
 
     for (const hit of hits) if (closest === null || hit.distance < closest.distance) closest = hit
 
@@ -213,6 +221,55 @@ export class CameraRays {
    * above. Null when the ray points above the map's horizon.
    */
   intersectFlatMap(flat: Ray, target: Vector3, followTerrain = true): Vector3 | null {
+    const point = this.intersectRelief(flat, target, followTerrain)
+    const { tilesets, view } = this.options.earth
+
+    if (!followTerrain || !hasTilesets(tilesets)) return point
+
+    raycaster.ray.origin.copy(flat.origin).applyMatrix4(view.flatToEarth)
+    raycaster.ray.direction.copy(flat.direction).transformDirection(view.flatToEarth)
+    const hit = tilesets.raycastGround(raycaster)
+
+    if (hit === null) return point
+
+    tilesetPoint.copy(hit.point).applyMatrix4(view.earthToFlat)
+    if (point !== null && point.distanceToSquared(flat.origin) <= tilesetPoint.distanceToSquared(flat.origin)) return point
+
+    return target.copy(tilesetPoint)
+  }
+
+  /** How far the loaded terrain is under a screen point, without the tilesets; null where none is loaded, and on sky. */
+  distanceToTerrain({ xPixels, yPixels }: ScreenPosition): number | null {
+    const { earth, camera } = this.options
+
+    if (earth.terrain === null) return null
+
+    this.setScreenRay(xPixels, yPixels, ray)
+    if (camera.onFlatMap) {
+      const point = this.intersectRelief(this.toFlatRay(ray, flatRay), flatPoint, true)
+
+      if (point === null) return null
+
+      const { longitudeRadians, latitudeRadians } = earth.view.flatToGeodetic(point)
+      const longitude = MathUtils.degToRad(wrapLongitudeDegrees(MathUtils.radToDeg(longitudeRadians)))
+
+      if (earth.terrain.sampleElevation(longitude, latitudeRadians) === null) return null
+
+      return point.applyMatrix4(earth.view.flatToEarth).distanceTo(ray.origin)
+    }
+
+    raycaster.ray.copy(ray)
+    hits.length = 0
+    raycaster.intersectObject(earth.terrain.object, true, hits)
+    const distance = hits.reduce((nearest, hit) => Math.min(nearest, hit.distance), Infinity)
+
+    hits.length = 0
+
+    return Number.isFinite(distance) ? distance : null
+  }
+
+  /** `intersectFlatMap` on the terrain alone. */
+  protected intersectRelief(flat: Ray, target: Vector3, followTerrain: boolean): Vector3 | null {
     if (flat.direction.z >= 0) return null
 
     const earth = this.options.earth
@@ -245,24 +302,41 @@ export class CameraRays {
     return [wrapLongitudeDegrees(MathUtils.radToDeg(longitudeRadians)), MathUtils.radToDeg(latitudeRadians), heightMeters]
   }
 
-  protected sameRaycast(last: TerrainRaycast, terrain: Terrain): boolean {
+  protected sameRaycast(last: TerrainRaycast, terrain: Terrain | null): boolean {
     const { origin, direction } = raycaster.ray
 
     return (
       last.terrain === terrain &&
-      last.visibleTilesVersion === terrain.visibleTilesVersion &&
-      last.activeTilesVersion === terrain.activeTilesVersion &&
+      last.visibleTilesVersion === (terrain?.visibleTilesVersion ?? 0) &&
+      last.activeTilesVersion === (terrain?.activeTilesVersion ?? 0) &&
+      last.tilesetsVersion === this.tilesetsVersion() &&
       last.origin.equals(origin) &&
       last.direction.equals(direction)
     )
   }
 
-  protected rememberRaycast(last: TerrainRaycast | null, terrain: Terrain, closest: Intersection | null): void {
-    const remembered = last ?? { terrain, visibleTilesVersion: 0, activeTilesVersion: 0, origin: new Vector3(), direction: new Vector3(), hit: null }
+  /** Counts the tilesets' changes, and the view's: their tiles stand elsewhere on the flat map. */
+  protected tilesetsVersion(): number {
+    const { tilesets } = this.options.earth
+
+    return hasTilesets(tilesets) ? tilesets.groundVersion : -1
+  }
+
+  protected rememberRaycast(last: TerrainRaycast | null, terrain: Terrain | null, closest: Intersection | null): void {
+    const remembered = last ?? {
+      terrain,
+      visibleTilesVersion: 0,
+      activeTilesVersion: 0,
+      tilesetsVersion: -1,
+      origin: new Vector3(),
+      direction: new Vector3(),
+      hit: null,
+    }
 
     remembered.terrain = terrain
-    remembered.visibleTilesVersion = terrain.visibleTilesVersion
-    remembered.activeTilesVersion = terrain.activeTilesVersion
+    remembered.visibleTilesVersion = terrain?.visibleTilesVersion ?? 0
+    remembered.activeTilesVersion = terrain?.activeTilesVersion ?? 0
+    remembered.tilesetsVersion = this.tilesetsVersion()
     remembered.origin.copy(raycaster.ray.origin)
     remembered.direction.copy(raycaster.ray.direction)
     remembered.hit = closest === null ? null : (remembered.hit ?? new Vector3()).copy(closest.point)

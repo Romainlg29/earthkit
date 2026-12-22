@@ -32,10 +32,14 @@ export const catalog: CatalogGroup[] = [
     title: 'Map data',
     entries: [
       { title: '3D buildings', example: 'city' },
+      { title: '3D Tiles', example: 'tileset', hint: 'splats' },
       { title: 'Labels in every script', example: 'labels' },
       { title: 'GeoJSON and clusters', example: 'geojson' },
       { title: 'Heatmap', example: 'heatmap' },
       { title: 'Image overlay', example: 'overlay' },
+      { title: 'GeoTIFF, WMS, WMTS', example: 'sources' },
+      { title: 'Moving objects', example: 'tracks' },
+      { title: 'Data layers', example: 'layers', hint: 'wind' },
       { title: 'Search places', example: 'geocoder' },
     ],
   },
@@ -44,6 +48,7 @@ export const catalog: CatalogGroup[] = [
     entries: [
       { title: 'Draw', example: 'draw' },
       { title: 'Measure', example: 'measure' },
+      { title: 'Terrain analysis', example: 'analysis', hint: 'viewshed' },
       { title: 'Shapes and solids', example: 'shapes' },
       { title: 'Compare', example: 'compare' },
       { title: 'Camera helpers', example: 'camera' },

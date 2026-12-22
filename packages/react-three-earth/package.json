@@ -80,6 +80,10 @@
       "types": "./dist/terrain-worker.d.ts",
       "default": "./dist/terrain-worker.js"
     },
+    "./splat-worker": {
+      "types": "./dist/splat-worker.d.ts",
+      "default": "./dist/splat-worker.js"
+    },
     "./package.json": "./package.json"
   },
   "publishConfig": {
@@ -112,7 +116,7 @@
     "3d-tiles-renderer": "0.5.4",
     "@mapbox/tiny-sdf": "2.3.0",
     "@mapbox/vector-tile": "^2.0.5",
-    "@maplibre/maplibre-gl-style-spec": "^26.9.0",
+    "@maplibre/maplibre-gl-style-spec": "^27.6.0",
     "@types/geojson": "^7946.0.16",
     "earcut": "^3.2.4",
     "geojson-vt": "^5.0.4",

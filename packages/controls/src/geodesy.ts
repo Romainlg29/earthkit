@@ -52,8 +52,8 @@ export const geodeticFromCartesian = (position: Vector3, target?: Geodetic): Geo
 }
 
 /**
- * The height of the ground under an ECEF position, in metres above the ellipsoid: the terrain as drawn, from the
- * deepest visible tile (`Terrain.sampleElevation`, no raycast); null where no tile is loaded there, or without terrain.
+ * The height of the ground under an ECEF position, in metres above the ellipsoid: the terrain as drawn or a
+ * tileset standing on it (`Earth.sampleGroundElevation`); null where no tile is loaded there.
  *
  * @example
  * ```ts
@@ -64,13 +64,9 @@ export const geodeticFromCartesian = (position: Vector3, target?: Geodetic): Geo
  * ```
  */
 export const groundHeightMeters = (earth: Earth, position: Vector3): number | null => {
-  const terrain = earth.terrain
-
-  if (terrain === null) return null
-
   geodeticFromCartesian(position, scratch)
 
-  return terrain.sampleElevation(scratch.longitudeRadians, scratch.latitudeRadians)
+  return earth.sampleGroundElevation(scratch.longitudeRadians, scratch.latitudeRadians)
 }
 
 /**
@@ -88,7 +84,9 @@ export const groundHeightMeters = (earth: Earth, position: Vector3): number | nu
  */
 export const clampAboveTerrain = (earth: Earth, camera: Camera, minimumHeightMeters: number): boolean => {
   geodeticFromCartesian(camera.position, scratch)
-  const ground = earth.terrain?.sampleElevation(scratch.longitudeRadians, scratch.latitudeRadians) ?? null
+  // Null then also means "above every top", which must not read as ground at 0 for a camera below the ellipsoid.
+  const belowMeters = scratch.heightMeters >= minimumHeightMeters ? scratch.heightMeters - minimumHeightMeters : undefined
+  const ground = earth.sampleGroundElevation(scratch.longitudeRadians, scratch.latitudeRadians, belowMeters)
   const lowest = (ground ?? 0) + minimumHeightMeters
 
   if (scratch.heightMeters >= lowest) return false

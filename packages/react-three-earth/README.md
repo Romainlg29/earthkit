@@ -223,6 +223,31 @@ The comparison package, `@earthkit/compare`, ships its own:
 | --- | --- |
 | `compare-maps` | two imagery layers or map styles on either side of a swipe slider (before and after, streets and satellite) |
 
+The tracks package, `@earthkit/tracks`, ships its own skill:
+
+| Skill | Use when |
+| --- | --- |
+| `show-moving-objects` | ships, aircraft or players moving from live or recorded positions: playback, trails, following, picking |
+
+The data layers package, `@earthkit/data-layers`, ships its own skills:
+
+| Skill | Use when |
+| --- | --- |
+| `draw-data-layers` | arcs between places, columns as tall as a value, lines with pulses, a longitude and latitude grid |
+| `show-wind-and-currents` | wind or ocean currents as particles, from a grid, a picture or a formula |
+
+The analysis package, `@earthkit/analysis`, ships its own skill:
+
+| Skill | Use when |
+| --- | --- |
+| `analyse-terrain` | what is in view from a place, line of sight, hours of sunshine, cut and fill, contour lines |
+
+The GeoTIFF package, `@earthkit/geotiff`, ships its own skill:
+
+| Skill | Use when |
+| --- | --- |
+| `show-geotiff-imagery` | a GeoTIFF or COG file as imagery: orthophotos, satellite scenes, rasters coloured by value |
+
 The terrain style package, `@earthkit/terrain-style`, ships its own skill:
 
 | Skill | Use when |

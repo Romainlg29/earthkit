@@ -450,6 +450,8 @@ export interface SymbolMesh {
   sizes: Float32Array
   boxes: Float32Array
   paddings: Float32Array
+  /** Per label, `symbol-height-offset` at the tile's zoom and one deeper, in metres (`SYMBOL_ABSOLUTE_HEIGHT`: from sea level, else from the ground). */
+  heightOffsets: Float32Array
   flags: Uint8Array
   layerIndices: Uint16Array
   sortKeys: Float32Array

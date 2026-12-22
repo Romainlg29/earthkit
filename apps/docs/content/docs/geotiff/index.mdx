@@ -1,0 +1,27 @@
+---
+title: Overview
+description: 'GeoTIFF imagery without a tile server.'
+---
+
+GeoTIFF imagery with no tile server: cloud-optimised files (COG) are read straight from where they lie, only the parts in view, in a worker. Pictures, single bands coloured by value, palettes and masks, in degrees, Web Mercator, UTM or any projection proj4 knows.
+
+## Installation
+
+```sh
+pnpm add @earthkit/geotiff@beta
+```
+
+It needs `@earthkit/globe` and the same three.js and React Three Fiber versions: see [Installation](../globe/start/installation.mdx).
+
+## Entry points
+
+| Import | What it holds |
+| --- | --- |
+| `@earthkit/geotiff` | The core, for vanilla three.js and React alike. |
+| `@earthkit/geotiff/react` | The React components and hooks. |
+
+## Next
+
+- [Show GeoTIFF imagery](./guides/show-geotiff-imagery.md): the setup and the patterns, from the skill an agent reads.
+- [A Sentinel-2 scene](./examples/geotiff-scene.mdx): a live example to copy.
+- [Reference](./reference/core.md): every export.

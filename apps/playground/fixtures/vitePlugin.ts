@@ -5,6 +5,7 @@ import type { Plugin } from 'vite'
 import { imageryTile } from './png.ts'
 import { encodeQuantizedMeshTile, layerJson } from './quantizedMesh.ts'
 import { terrariumTile } from './dem.ts'
+import { tilesetJson, tilesetTile } from './tileset.ts'
 import {
   fixtureBuildingStyle,
   fixtureLabelStyle,
@@ -15,6 +16,8 @@ import {
   fixtureStyle,
   vectorTile,
 } from './vectorTiles.ts'
+
+const WEB_MERCATOR_HALF_EXTENT_METERS = 20037508.342789244
 
 interface FixtureState {
   liveWaterColor: string | undefined
@@ -58,6 +61,22 @@ const TILE_ROUTES: FixtureRoute[] = [
 
       response.setHeader('Content-Type', 'image/png')
       response.end(Buffer.from(imageryTile(z, x, y)))
+    },
+  },
+  {
+    // A map service answering `GetMap` in Web Mercator: the imagery tile its bounding box is.
+    pattern: /^\/fixtures\/wms$/,
+    respond: (match, query, response) => {
+      const [west = 0, , east = 0, north = 0] = (query.get('BBOX') ?? '').split(',').map(Number)
+      const span = east - west
+      const level = Math.round(Math.log2((2 * WEB_MERCATOR_HALF_EXTENT_METERS) / span))
+
+      response.setHeader('Content-Type', 'image/png')
+      response.end(
+        Buffer.from(
+          imageryTile(level, Math.round((west + WEB_MERCATOR_HALF_EXTENT_METERS) / span), Math.round((WEB_MERCATOR_HALF_EXTENT_METERS - north) / span)),
+        ),
+      )
     },
   },
   {
@@ -132,12 +151,27 @@ const VECTOR_ROUTES: FixtureRoute[] = [
   },
 ]
 
-const ROUTES = [...TILE_ROUTES, ...STYLE_ROUTES, ...VECTOR_ROUTES]
+/** The 3D Tiles tileset (tileset.ts). A tile it does not have is a 404. */
+const TILESET_ROUTES: FixtureRoute[] = [
+  { pattern: /^\/fixtures\/tileset\/tileset\.json$/, respond: (match, query, response) => sendJson(response, tilesetJson()) },
+  {
+    pattern: /^\/fixtures\/tileset\/([\w-]+)\.glb$/,
+    respond: (match, query, response) => {
+      const tile = tilesetTile(match[1] ?? '')
+
+      response.setHeader('Content-Type', 'model/gltf-binary')
+      response.statusCode = tile === null ? 404 : 200
+      response.end(tile === null ? undefined : Buffer.from(tile))
+    },
+  },
+]
+
+const ROUTES = [...TILE_ROUTES, ...STYLE_ROUTES, ...VECTOR_ROUTES, ...TILESET_ROUTES]
 
 /**
  * Serves synthetic terrain, imagery, elevation and a vector map style under /fixtures/, so the playground runs with
  * no network. The routes are the tables above: `/fixtures/terrain/` (and `terrain-water/` with a sea and its water
- * mask), `imagery/`, `dem/`, `vector/` and `vector-live/`, and the styles `style*.json`.
+ * mask), `imagery/`, `dem/`, `vector/` and `vector-live/`, the 3D Tiles tileset `tileset/`, and the styles `style*.json`.
  */
 export const fixtureTiles = (): Plugin => {
   const state: FixtureState = { liveWaterColor: undefined }
