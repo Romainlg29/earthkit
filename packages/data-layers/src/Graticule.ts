@@ -267,7 +267,7 @@ export class Graticule implements StatefulPlugin<GraticuleState> {
 
       labels.push({
         text: formatGraticuleAngle(crossing.degrees, axis, spacingDegrees),
-        degrees: crossing.degrees,
+        degrees: isBottom ? turnTowards(crossing.degrees, 0) : crossing.degrees,
         axis,
         ...(isBottom ? { edge: 'bottom', xPixels: place, yPixels: height } : { edge: 'left', xPixels: 0, yPixels: height - place }),
       })

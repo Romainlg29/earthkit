@@ -101,6 +101,15 @@ describe('the samples of a Track', () => {
     expect(readAt(track, 400).headingDegrees).toBeCloseTo(90, 3)
     expect(readAt(track, 900).headingDegrees).toBeCloseTo(90, 3)
 
+    // Slowing down to stand after a turn, it does not look back at the leg before.
+    const turning = new Track()
+
+    turning.add({ timeSeconds: 0, position: [0, 0] })
+    turning.add({ timeSeconds: 600, position: [0.05, 0] })
+    turning.add({ timeSeconds: 1200, position: [0.05, 0.05] })
+    turning.add({ timeSeconds: 1800, position: [0.05, 0.05] })
+    for (const time of [1199.5, 1199.99, 1200, 1500]) expect(Math.abs(((readAt(turning, time).headingDegrees + 180) % 360) - 180)).toBeLessThan(15)
+
     const waiting = new Track()
 
     waiting.add({ timeSeconds: 0, position: [0, 0] })
@@ -242,6 +251,17 @@ describe('TrackTrails', () => {
     expect(Math.max(...flatX)).toBeLessThan(33_400)
   })
 
+  it('is laid again when the last position is corrected', () => {
+    const tracks = new Tracks({ model: new Mesh(new BoxGeometry(1, 2, 1), new MeshBasicMaterial()), trail: { seconds: 100, segments: 10 } })
+    const { byId } = tracks as unknown as { byId: Map<string, { trail: { headSeconds: number } }> }
+
+    tracks.addSample('a', { timeSeconds: 0, position: [0, 0] })
+    tracks.addSample('a', { timeSeconds: 50, position: [1, 0] })
+    byId.get('a')!.trail.headSeconds = 50
+    tracks.addSample('a', { timeSeconds: 50, position: [2, 0] })
+    expect(byId.get('a')!.trail.headSeconds).toBeNaN()
+  })
+
   it('is empty before the track starts', () => {
     const trails = new TrackTrails({ seconds: 100 })
     const track = new Track()
@@ -323,6 +343,18 @@ describe('Tracks on the screen', () => {
       update()
       expect(place).toHaveBeenCalledTimes(times)
     }
+  })
+
+  it('leaves an object that is not shown where it is', () => {
+    const tracks = new Tracks({ model, clock: new TrackClock({ playing: false }), heightReference: 'ground', showOutsideSamples: false })
+
+    tracks.addSample('gone', { timeSeconds: -500, position: [0, 0] })
+    const { place, update } = createHost(tracks, 1)
+
+    update()
+    place.mockClear()
+    update()
+    expect(place).not.toHaveBeenCalled()
   })
 
   it('stands on the ground once it is seen, from afar and with the clock stopped too', () => {

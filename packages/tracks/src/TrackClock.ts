@@ -29,13 +29,13 @@ export interface TrackClockState {
   readonly liveDelaySeconds: number | null
 }
 
-/** How often listeners hear of the time passing, at most: ten times a second, enough for a time bar. */
 /** A longer gap between two frames is one nobody watched (a hidden tab, a map at rest): the playback waited too. */
 const LONGEST_TICK_MILLISECONDS = 1000
 
 const withinRange = (timeSeconds: number, range: readonly [number, number] | null): number =>
   range === null ? timeSeconds : Math.min(Math.max(timeSeconds, range[0]), range[1])
 
+/** How often listeners hear of the time passing, at most: ten times a second, enough for a time bar. */
 const NOTIFICATION_MILLISECONDS = 100
 
 const validateRange = (range: TrackClockState['range']): TrackClockState['range'] => {

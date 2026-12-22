@@ -260,7 +260,7 @@ export class Tracks implements EarthPlugin {
     object.placedSeconds = Number.NaN
     // A sample put between others changes the way already gone.
     if (trail !== null) {
-      if (sample.timeSeconds < endSeconds) trail.headSeconds = Number.NaN
+      if (sample.timeSeconds <= endSeconds) trail.headSeconds = Number.NaN
       else trail.staleSeconds = Math.min(trail.staleSeconds, settledSeconds)
     }
 
@@ -509,7 +509,7 @@ export class Tracks implements EarthPlugin {
 
   /** @hot */
   protected isGroundDue(object: TrackedObject): boolean {
-    return this.isGroundStale(object) && this.mayReadGround(object)
+    return object.shown && this.isGroundStale(object) && this.mayReadGround(object)
   }
 
   /** The terrain under an object; the last known where none is loaded. @hot */
