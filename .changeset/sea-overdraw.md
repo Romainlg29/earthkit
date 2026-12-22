@@ -1,5 +1,5 @@
 ---
-'@earthkit/globe': patch
+'@earthkit/globe': minor
 '@earthkit/water': patch
 ---
 
