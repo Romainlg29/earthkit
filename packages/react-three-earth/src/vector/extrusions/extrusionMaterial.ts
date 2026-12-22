@@ -1,6 +1,7 @@
 import { BufferAttribute, BufferGeometry, LessEqualDepth, Mesh, Vector3, type Object3D } from 'three'
 import {
   attribute,
+  bool,
   clamp,
   cosh,
   dot,
@@ -114,6 +115,8 @@ export const createExtrusionMaterials = (clipPlane?: { readonly value: Vector3 }
       material.depthFunc = LessEqualDepth
     }
 
+    // The clip is by screen pixel: a shadow map has others, and the building beyond the line still stands in the sun.
+    material.maskShadowNode = bool(true)
     material.outputNode = vec4(mix(output.rgb, flatColor, flatMorphFactor), output.a)
     prepareScreenClipMask(material, kept)
 

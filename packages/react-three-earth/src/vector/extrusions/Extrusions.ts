@@ -16,11 +16,12 @@ import {
   createExtrusionTile,
   ELEVATION_REFRESH_MILLISECONDS,
   ELEVATION_RETRY_MILLISECONDS,
-  ELEVATION_TOLERANCE_METERS,
   extrusionTileKey,
   fillUnknownGridPoints,
+  growShadow,
   initializeGrid,
   isReady,
+  liftBuildings,
   MINIMUM_ELEVATION_METERS,
   overlaps,
   PYRAMID_INTERVAL_MILLISECONDS,
@@ -448,24 +449,8 @@ export class Extrusions implements FlatMorphHost {
 
     const grid = fillUnknownGridPoints(tile.grid, tile.gridCells) ?? new Float64Array(tile.grid.length)
     const elevations = buildingElevations(grid, tile.gridCells, extrusions.buildingBounds)
-    const array = attributes.elevation.array as Float32Array
-    const starts = extrusions.buildingVertexStarts
-    let changed = force
 
-    for (let building = 0; building < elevations.length; building++) {
-      const elevation = elevations[building]!
-      const first = starts[building]!
-
-      if (!changed && Math.abs(array[first]! - elevation) < ELEVATION_TOLERANCE_METERS) continue
-
-      changed = true
-      array.fill(elevation, first, starts[building + 1]!)
-    }
-
-    if (changed) {
-      attributes.elevation.needsUpdate = true
-      this.requestFrame?.()
-    }
+    if (liftBuildings(tile, elevations, force)) this.requestFrame?.()
   }
 
   /**
@@ -537,6 +522,8 @@ export class Extrusions implements FlatMorphHost {
       if (!tile.drawn || tile.group === null) continue
 
       const factor = Math.min(1, Math.max(0, cameraZoom - tile.request.zoom))
+
+      growShadow(tile, factor)
 
       for (const layer of tile.layers) {
         const opacity = (layer.opacity + (layer.nextZoomOpacity - layer.opacity) * factor) * layerOpacity

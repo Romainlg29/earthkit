@@ -3,10 +3,12 @@ import {
   cameraViewMatrix,
   cameraWorldMatrix,
   dot,
+  float,
   Fn,
   If,
   luminance,
   mix,
+  normalView,
   normalWorld,
   positionView,
   reflect,
@@ -16,7 +18,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl'
-import { AnalyticLightNode, PhysicalLightingModel, type Node, type NodeBuilder } from 'three/webgpu'
+import { AnalyticLightNode, NodeUpdateType, PhysicalLightingModel, type Node, type NodeBuilder, type NodeFrame } from 'three/webgpu'
 import type { DirectLightData } from 'three/src/nodes/lighting/LightsNode.js'
 
 import type { AtmosphereCameraNodes, AtmosphereContext } from './AtmosphereContext.js'
@@ -69,12 +71,29 @@ export class AtmosphereLightNode extends AnalyticLightNode<AtmosphereLight> {
 
     If(roughness.lessThan(SKY_REFLECTION_MAXIMUM_ROUGHNESS), () => {
       const mirror = reflect(offsetWorld.normalize(), normalWorld).toConst()
-      const sky = skyThroughLayers(context.getSkyRadiance(camera, positionKilometers, mirror), context.skyLayerMap, positionKilometers, mirror)
+      // A mirror ray below the layers' reach draws none of them: it keeps the overcast's light.
+      const layersDrawn = select(meetsSkyLayers(context.skyLayerMap, positionKilometers, mirror), float(1), float(0))
+      const clearSky = context.getSkyRadiance(camera, positionKilometers, mirror, layersDrawn)
+      const sky = skyThroughLayers(clearSky, context.skyLayerMap, positionKilometers, mirror)
 
       reflected.assign(mix(sky, evenSky, smoothstep(0, SKY_REFLECTION_MAXIMUM_ROUGHNESS, roughness)))
     })
 
     return reflected as unknown as Node<'vec3'>
+  }
+
+  constructor(light: AtmosphereLight | null = null) {
+    super(light)
+    this.updateBeforeType = NodeUpdateType.RENDER
+  }
+
+  /** Draws the objects' shadows before the scene that shows them, whose matrices are this frame's by now. */
+  override updateBefore(frame: NodeFrame): boolean | undefined {
+    const context = this.light?.atmosphere
+
+    context?.objectShadows.update(frame, context.sunDirection.value, context.opacity.value)
+
+    return undefined
   }
 
   override setupDirect(builder: NodeBuilder): DirectLightData | undefined {
@@ -95,7 +114,9 @@ export class AtmosphereLightNode extends AnalyticLightNode<AtmosphereLight> {
     // What stands between the fragment and the sun (`earth.sunShadows`: clouds) dims the direct light only. Read from the
     // atmosphere's sun shadow map, the same in every lit shader whatever the shadows: registering one recompiles nothing.
     const altitudeKilometers = context.toAtmosphereFrame(positionKilometers).length().sub(context.model.bottomRadiusKilometers)
-    const direct = sun.mul(context.sunShadowMap.transmittance(positionKilometers, altitudeKilometers))
+    const direct = sun
+      .mul(context.sunShadowMap.transmittance(positionKilometers, altitudeKilometers))
+      .mul(context.objectShadows.transmittance(positionView, normalView))
 
     const lighting = builder.context as unknown as {
       irradiance: { addAssign(node: unknown): void }
@@ -151,6 +172,12 @@ export const isMatte = (material: unknown): boolean => {
  */
 const SKY_LAYER_LOWEST_ELEVATION_SINE = -0.05
 
+/** Whether a ray reads the sky layer map: it holds the layers, and the ray does not go down into the ground first. */
+const meetsSkyLayers = (skyLayerMap: SkyLayerMap, positionKilometers: Node<'vec3'>, direction: Node<'vec3'>): Node<'bool'> =>
+  skyLayerMap.active
+    .greaterThan(0.5)
+    .and(dot(direction, positionKilometers.normalize()).greaterThan(SKY_LAYER_LOWEST_ELEVATION_SINE)) as unknown as Node<'bool'>
+
 /**
  * The sky seen from a point along a direction through the sky layers (`earth.skyLayers`: clouds) in front of it:
  * `sky × transmittance + light`, with one read of the sky layer map, skipped for rays into the ground (below
@@ -173,7 +200,7 @@ export const skyThroughLayers = (
   return Fn(() => {
     const seen = vec3(sky).toVar()
 
-    If(skyLayerMap.active.greaterThan(0.5).and(dot(direction, positionKilometers.normalize()).greaterThan(SKY_LAYER_LOWEST_ELEVATION_SINE)), () => {
+    If(meetsSkyLayers(skyLayerMap, positionKilometers, direction), () => {
       const layers = skyLayerMap.radiance(positionKilometers, direction).toConst()
 
       seen.assign(seen.mul(layers.w).add(layers.xyz))
@@ -186,7 +213,7 @@ export const skyThroughLayers = (
 /**
  * The sun, as a light that physically based node materials understand. Its colour and intensity scale
  * the physical result (leave them at white and 1). It points itself: `Atmosphere.update` moves it.
- * It casts no shadows: `castShadow` stays false (setting it warns), since its shading ignores shadow maps.
+ * `castShadow` stays false (setting it warns): objects cast shadows through `Atmosphere.objectShadows`.
  *
  * @example
  * ```ts
@@ -216,7 +243,11 @@ export class AtmosphereLight extends DirectionalLight {
       configurable: true,
       get: () => false,
       set: (value: boolean) => {
-        if (value) console.warn('AtmosphereLight: shadows are not supported; castShadow stays false.')
+        if (value) {
+          console.warn(
+            'AtmosphereLight: castShadow stays false. Turn the shadows on with atmosphere.objectShadows.set() (<AtmosphereObjectShadows> in React) instead.',
+          )
+        }
       },
     })
   }

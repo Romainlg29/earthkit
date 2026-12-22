@@ -408,6 +408,7 @@ export class Earth extends Group<EarthEventMap> {
   setAtmosphere(atmosphere: Atmosphere | null): void {
     if (this.atmosphere !== null) {
       this.remove(this.atmosphere.light)
+      this.atmosphere.objectShadows.requestFrame = null
     }
 
     this.stopMirroringAtmosphere?.()
@@ -416,6 +417,7 @@ export class Earth extends Group<EarthEventMap> {
     if (atmosphere !== null) {
       this.add(atmosphere.light)
       this.haze.apply(atmosphere)
+      atmosphere.objectShadows.requestFrame = () => this.requestFrame()
       this.stopMirroringAtmosphere = atmosphere.store.subscribe(() => this.mirrorAtmosphere())
     }
 

@@ -2,7 +2,7 @@ import { accessibility, gestures } from './accessibility.mjs'
 import { afterburnerChecks, anchors } from './anchors.mjs'
 import { lightShafts } from './atmosphere.mjs'
 import { cloudVolume, hazeLive } from './atmosphereLive.mjs'
-import { BUILDINGS_PITCHED, buildings, screenClip } from './buildings.mjs'
+import { BUILDINGS_PITCHED, buildings, objectShadows, screenClip } from './buildings.mjs'
 import { cameraAndEvents, cameraAnimations } from './camera.mjs'
 import { cloudLayer, precipitation } from './clouds.mjs'
 import { controls, pointerControls } from './controls.mjs'
@@ -103,6 +103,8 @@ export const LIST_CORE = [
   ['buildings/2d', () => buildings('2d', '&atmosphere=0&view=2d&camera=-90,0,3900,1200,20,-90')],
   ['buildings/webgl2', () => buildings('webgl2', `&atmosphere=0&webgl${BUILDINGS_PITCHED}`)],
   ['buildings/strict-mode', () => buildings('strict mode', `&atmosphere=0&strict${BUILDINGS_PITCHED}`)],
+  ['buildings/shadows', () => objectShadows('webgpu', '')],
+  ['buildings/shadows-webgl2', () => objectShadows('webgl2', '&webgl')],
   ['buildings/draped', () => buildings('draped', `&atmosphere=0&extrusions=draped${BUILDINGS_PITCHED}`)],
   // Without the town grid and from zoom 11 (the road-label minzoom), road names win room: along their roads, glyph by glyph.
   ['roads/pitched', () => screenSymbols('road names, pitched', '&atmosphere=0&camera=138.74,35.36,0,12000,0,-30', 'vector')],

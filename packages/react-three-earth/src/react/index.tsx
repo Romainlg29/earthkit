@@ -7,8 +7,10 @@ export {
   AtmosphereAerialPerspectiveVolume,
   AtmosphereHeightFog,
   AtmosphereLightShafts,
+  AtmosphereObjectShadows,
   AtmosphereStandInSky,
   AtmosphereStars,
+  type AtmosphereObjectShadowsProps,
   type AtmosphereStarsProps,
 } from './AtmosphereParts.js'
 export { RenderPipeline, useEarthRenderPipeline, type RenderPipelineProps } from './RenderPipeline.js'
