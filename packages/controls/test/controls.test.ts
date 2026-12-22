@@ -140,7 +140,9 @@ describe('FirstPersonController', () => {
     frames(walker, 1)
     expect(heightOf(camera.position)).toBeCloseTo(101.7, 3)
   })
+})
 
+describe('FirstPersonController over terrain that loads', () => {
   it('does not follow a coarse tile far under the ground while finer ones load', () => {
     const { earth, camera } = createEarth()
     const terrain = { ground: -1239, loading: true, sampleElevation: () => terrain.ground }
@@ -163,6 +165,13 @@ describe('FirstPersonController', () => {
     terrain.ground = 840
     frames(walker, 60)
     expect(heightOf(camera.position)).toBeCloseTo(841.7, 1)
+    // Somewhere else, over a coarse tile that has not asked for its finer ones yet.
+    terrain.loading = false
+    frames(walker, 60)
+    terrain.ground = -1239
+    camera.position.copy(toCartesian([...PARIS, 947]))
+    frames(walker, 1)
+    expect(heightOf(camera.position)).toBeCloseTo(947, 2)
     // Loaded, a deep drop is real.
     terrain.ground = 100
     terrain.loading = false

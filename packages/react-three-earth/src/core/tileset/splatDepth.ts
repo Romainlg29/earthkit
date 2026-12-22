@@ -27,6 +27,8 @@ const OUTLINE_RADIUS = Math.sqrt((2 * Math.PI) / (OUTLINE_CORNERS * Math.sin((2 
 /** Of three's `GaussianSplat` (r187): the pixels' own variance added to a splat's, and the largest splat in pixels. */
 const PIXEL_VARIANCE = 0.3
 const LARGEST_SPLAT_PIXELS = 1024
+/** How far outside the view, in clip space, a splat's centre may lie to be drawn. */
+const CENTER_CLIP_LIMIT = 1.4
 
 /** The storage buffers three's `GaussianSplat` (r187) keeps private: a splat's centre, covariance (six numbers over two) and colour. */
 export interface SplatBuffers {
@@ -59,7 +61,7 @@ export const createSplatDepthGeometry = (count: number): InstancedBufferGeometry
 
 /**
  * Writes the depth of splats, over `createSplatDepthGeometry`. Each outline is cut to where its splat covers
- * `DEPTH_COVERAGE`, so no fragment is discarded: the GPU skips the hidden ones, and shades none.
+ * `DEPTH_COVERAGE`, so no fragment is discarded: the GPU can skip the hidden ones before shading.
  */
 export const createSplatDepthMaterial = (buffers: SplatBuffers): NodeMaterial => {
   const material = new NodeMaterial()
@@ -122,7 +124,11 @@ const splatDepthPosition = ({ centerRead, covarianceARead, covarianceBRead, colo
     const center = cameraProjectionMatrix.mul(viewCenter).toConst()
     const position = center.add(vec4(offsetPixels.mul(2).div(cameraViewport.zw).mul(center.w), 0, 0))
 
-    // Outside the view for one too faint, or behind the camera.
-    return select(coverage.greaterThan(DEPTH_COVERAGE).and(viewCenter.z.lessThan(-0.01)), position, vec4(2, 2, 2, 1))
+    const limit = center.w.mul(CENTER_CLIP_LIMIT)
+    // Those three draws no colour for write no depth.
+    const drawn = viewCenter.z.lessThan(-0.01).and(max(center.x.abs(), center.y.abs()).lessThanEqual(limit))
+
+    // Outside the view for the others, and for one too faint.
+    return select(coverage.greaterThan(DEPTH_COVERAGE).and(drawn), position, vec4(2, 2, 2, 1))
   })() as unknown as Node<'vec4'>
 }

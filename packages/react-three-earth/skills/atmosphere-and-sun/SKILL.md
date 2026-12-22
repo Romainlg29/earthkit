@@ -56,7 +56,7 @@ atmospheric scattering (2017). It provides three things:
 - a post-processing node that draws the sky and sun and hazes distant geometry (aerial perspective). With
   `<AtmosphereAerialPerspectiveVolume />` (a child of `<Atmosphere>`; off by default), geometry within
   256 km reads its haze from a 32 × 32 × 32 volume refilled once per frame (Hillaire 2020) instead of the full model per
-  pixel, within about 1/255 of the exact result: add it to any map seen from near the ground (0.5 ms less of a 5 ms
+  pixel, within a few 1/255 of the exact result: add it to any map seen from near the ground (0.5 ms less of a 5 ms
   frame on an M4 at 2880×1800),
 - a solar ephemeris: the sun's direction is computed from `<EarthProvider date>`. The disk is drawn with limb darkening (darker
   and redder towards its edge), and the sun, the Moon and the stars are lifted by refraction near the horizon (about half

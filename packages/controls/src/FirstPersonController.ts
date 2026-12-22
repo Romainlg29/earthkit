@@ -20,7 +20,7 @@ const here: Geodetic = { longitudeRadians: 0, latitudeRadians: 0, heightMeters: 
  * Walking on the terrain, as in a first-person game: `W` `A` `S` `D` walk and strafe (`Shift` runs), the mouse looks
  * (a drag, or every move with `pointerLock`). On a gamepad, the left stick walks, the right one looks and the right bumper
  * or a press on the left stick runs. The eyes stay `eyeHeightMeters` above the ground under them. From
- * high up, the camera comes down to the ground in about a third of a second (`heightFollowPerSecond`), once it has loaded.
+ * high up, the camera comes down to the ground smoothly (`heightFollowPerSecond`), in steps while the terrain on the way loads.
  *
  * @example
  * ```ts
@@ -41,6 +41,8 @@ export class FirstPersonController extends LookController {
   heightFollowPerSecond = 10
   /** How long the ground has had nothing to load, in seconds. */
   protected settledSeconds = 0
+  /** Where the last frame left the camera. */
+  protected readonly lastPosition = new Vector3()
 
   /** Whether `Shift`, the right bumper or a press on the left stick asks to run. */
   protected get running(): boolean {
@@ -49,6 +51,16 @@ export class FirstPersonController extends LookController {
     return (
       keys.isHeld('ShiftLeft') || keys.isHeld('ShiftRight') || gamepad.isPressed(GAMEPAD_BUTTONS.rightBumper) || gamepad.isPressed(GAMEPAD_BUTTONS.leftStick)
     )
+  }
+
+  override update(deltaSeconds?: number): void {
+    const { camera, lastPosition } = this
+
+    // Moved by something else (a jump, a flight): the ground here has not asked for its tiles yet.
+    if (camera !== null && camera.position.distanceToSquared(lastPosition) > 1) this.settledSeconds = 0
+
+    super.update(deltaSeconds)
+    if (camera !== null) lastPosition.copy(camera.position)
   }
 
   protected move(camera: Camera, deltaSeconds: number): void {

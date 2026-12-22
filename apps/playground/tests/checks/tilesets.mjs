@@ -14,14 +14,27 @@ const tilesetSettled = page =>
     polling: 300,
   })
 
-/** Waits for a frame of the map, then for it to settle: right after a change, `idle` is still that of the frame before. */
+/** Waits for two frames of the map after a change, then for it to settle: until then, `idle` is still that of the view before. */
 const frameSettled = async (page, change, argument) => {
   await page.evaluate(() => {
-    window.framesUpdated = 0
-    window.earth.addEventListener('update', () => window.framesUpdated++)
+    window.framesAfter = apply => {
+      let left = 2
+
+      return new Promise(resolve => {
+        const count = () => {
+          if (--left > 0) return
+
+          window.earth.removeEventListener('update', count)
+          resolve()
+        }
+
+        apply()
+        // After the change, in the same task: a frame before it must not count.
+        window.earth.addEventListener('update', count)
+      })
+    }
   })
-  await page.evaluate(change, argument)
-  await page.waitForFunction(() => window.framesUpdated > 1, null, { timeout: 60_000, polling: 100 })
+  await page.evaluate(`window.framesAfter(() => (${change})(${JSON.stringify(argument)}))`)
   await tilesetSettled(page)
 }
 

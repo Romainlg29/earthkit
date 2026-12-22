@@ -136,7 +136,7 @@ export interface AerialPerspectiveOptions {
   showSun?: boolean
   /**
    * Whether geometry within 256 km reads the haze from a small precomputed volume (`AerialPerspectiveVolume`, refilled
-   * once per frame) instead of evaluating the model per pixel: the same result within about 1/255, for less GPU time
+   * once per frame) instead of evaluating the model per pixel: the same result within a few 1/255, for less GPU time
    * (0.5 ms of a 5 ms frame on an M4 at 2880×1800). False keeps the exact lookup everywhere. Default: the atmosphere's
    * `aerialPerspectiveVolume` (false unless set).
    */
