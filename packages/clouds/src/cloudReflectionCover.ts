@@ -1,6 +1,6 @@
 import type { Node } from 'three/webgpu'
-import { Loop, exp, float, max, saturate, vec3 } from 'three/tsl'
-import { SMALLEST_OCTAVE_PIXELS, VOLUME_EXTINCTION_SCALE, VOLUME_SHAPE_TILE_KILOMETERS, heapedTop } from './cloudNodes.js'
+import { If, Loop, exp, dot, float, max, saturate, select, vec3 } from 'three/tsl'
+import { SMALLEST_OCTAVE_PIXELS, VOLUME_EXTINCTION_SCALE, VOLUME_SHAPE_TILE_KILOMETERS, VOLUME_SMALLEST_COVERAGE, heapedTop } from './cloudNodes.js'
 import type { CloudShading } from './cloudShading.js'
 import { cloudNoiseTextures } from './noise.js'
 
@@ -33,7 +33,8 @@ export const volumeReflectionCover = (shading: CloudShading, ray: ReflectionCove
   const middle = shading.driftedPoint(point)
   const localCoverage = shading.localCoverage(point, middle, footprintKilometers).toConst() as unknown as Node<'float'>
   const heaping = shading.heaping(middle, footprintKilometers).toConst() as unknown as Node<'float'>
-  const driftedDirection = shading.driftedPoint(direction)
+  // Upwards along the ray, whichever way it goes.
+  const driftedDirection = shading.driftedPoint(direction.mul(select(dot(direction, point).lessThan(0), float(-1), float(1))) as unknown as Node<'vec3'>)
   const depth = float(0).toVar()
 
   Loop(REFLECTION_COVER_STEPS, ({ i }) => {
@@ -43,7 +44,10 @@ export const volumeReflectionCover = (shading: CloudShading, ray: ReflectionCove
     const envelope = shading.volumeEnvelope(drifted, localCoverage, heaping, footprintKilometers)
     const noisePoint = drifted.add(vec3(shading.seedOffset.zxy).mul(VOLUME_SHAPE_TILE_KILOMETERS)).toConst() as unknown as Node<'vec3'>
 
-    depth.addAssign(saturate(shading.cloudAt(textures, { noisePoint, height, footprintKilometers }, envelope)))
+    // The view's march reads the same columns only (`CloudMarch.volumeSample`): thinner ones would mirror clouds it does not draw.
+    If(envelope.coverage.greaterThan(VOLUME_SMALLEST_COVERAGE).and(envelope.top.greaterThan(height)), () => {
+      depth.addAssign(saturate(shading.cloudAt(textures, { noisePoint, height, footprintKilometers }, envelope)))
+    })
   })
   const viewDepth = depth
     .mul(stepKilometers)

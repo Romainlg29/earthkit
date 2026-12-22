@@ -158,7 +158,7 @@ export class CloudLighting {
               inVolume,
             )
             const alpha = opacity.mul(this.shading.shadowVisibility).toConst()
-            const fromAbove = select(outside, saturate(density.mul(DOME_TOP_LIGHT_GAIN)), float(0))
+            const fromAbove = select(outside, saturate(opticalDepth.div(max(this.shading.maximumOpticalDepth, 1e-6)).mul(DOME_TOP_LIGHT_GAIN)), float(0))
             const light = vec3(this.light(atmosphere, { point, up, direction, opticalDepth, viewOpticalDepth, alpha, fromAbove, visibility })).toVar()
 
             if (atmosphere !== null && cameraNodes !== null) {
