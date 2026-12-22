@@ -42,13 +42,18 @@ const watchFrameBufferCopies = (renderer: FrameBufferCopier): void => {
   watched.add(renderer)
   const copyFramebufferToTexture = renderer.copyFramebufferToTexture
 
-  renderer.copyFramebufferToTexture = function (this: Renderer, ...parameters: Parameters<typeof copyFramebufferToTexture>) {
+  renderer.copyFramebufferToTexture = function (this: Renderer, ...parameters: Parameters<typeof copyFramebufferToTexture>): void {
     const target = renderer.getRenderTarget() as RenderTarget | null
-    const requestFrame = target === null || target.samples <= 1 || target.storeMultisampledColorBuffer ? undefined : discarding.get(target)
+    const dropped = target !== null && target.samples > 1 && !target.storeMultisampledColorBuffer
+    const requestFrame = dropped ? discarding.get(target) : undefined
 
-    if (target === null || requestFrame === undefined) return copyFramebufferToTexture.apply(this, parameters)
+    if (target === null || requestFrame === undefined) {
+      copyFramebufferToTexture.apply(this, parameters)
 
-    if (keptForCopies.has(target)) return undefined
+      return
+    }
+
+    if (keptForCopies.has(target)) return
 
     keptForCopies.add(target)
     // After this frame: its passes are being recorded with the target as it is.
@@ -57,7 +62,5 @@ const watchFrameBufferCopies = (renderer: FrameBufferCopier): void => {
       target.dispose()
       requestFrame()
     })
-
-    return undefined
   }
 }
