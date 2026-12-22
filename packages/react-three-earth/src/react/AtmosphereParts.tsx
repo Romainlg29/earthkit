@@ -2,6 +2,7 @@ import { useThree } from '@react-three/fiber/extension'
 import { useLayoutEffect } from 'react'
 
 import type { HeightFogOptions } from '../atmosphere/HeightFog.js'
+import type { ObjectShadowOptions } from '../atmosphere/ObjectShadowMap.js'
 import { useAtmospherePart } from './atmosphereContext.js'
 
 /** What `<AtmosphereHeightFog>` uses for a visibility it is not given: a dense fog. */
@@ -76,6 +77,42 @@ export const AtmosphereHeightFog = ({ visibilityMeters = DEFAULT_FOG_VISIBILITY_
   useLayoutEffect(() => {
     return () => {
       atmosphere.heightFog.set({})
+      invalidate()
+    }
+  }, [atmosphere, invalidate])
+
+  return null
+}
+
+/** The settings of `<AtmosphereObjectShadows>`: how far the shadows reach, and how fine they are. */
+export type AtmosphereObjectShadowsProps = Omit<ObjectShadowOptions, 'enabled'>
+
+/**
+ * Makes models and buildings cast shadows from the sun while mounted: every mesh with `castShadow` and the map style's 3D
+ * buildings, onto the terrain, the sea and each other. Mounting it or changing its props recompiles nothing. Read its state
+ * with `useAtmosphere(state => state.objectShadows)`.
+ * @example
+ * ```tsx
+ * import { Atmosphere, AtmosphereObjectShadows } from '@earthkit/globe/react'
+ *
+ * export const Example = () => (
+ *   <Atmosphere>
+ *     <AtmosphereObjectShadows distanceMeters={1000} mapSize={2048} />
+ *   </Atmosphere>
+ * )
+ * ```
+ */
+export const AtmosphereObjectShadows = ({ distanceMeters, mapSize, cascades }: AtmosphereObjectShadowsProps) => {
+  const atmosphere = useAtmospherePart('AtmosphereObjectShadows')
+  const invalidate = useThree(state => state.invalidate)
+
+  useLayoutEffect(() => {
+    atmosphere.objectShadows.set({ distanceMeters, mapSize, cascades })
+    invalidate()
+  }, [atmosphere, distanceMeters, mapSize, cascades, invalidate])
+  useLayoutEffect(() => {
+    return () => {
+      atmosphere.objectShadows.enabled = false
       invalidate()
     }
   }, [atmosphere, invalidate])

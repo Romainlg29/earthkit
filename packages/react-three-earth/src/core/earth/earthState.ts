@@ -197,6 +197,7 @@ export const NO_ATMOSPHERE_FEATURES: AtmosphereFeatures = {
   ready: false,
   stars: false,
   heightFog: false,
+  objectShadows: false,
   lightShafts: false,
   lightShaftsReady: false,
   aerialPerspectiveVolume: false,

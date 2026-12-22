@@ -67,13 +67,27 @@ export const computeFlatPositions = (geometry: BufferGeometry, meshToEarth: Matr
     vertices[index * STRIDE + 2] = flat.flat[index * 3 + 2]! - center[2]
   }
 
+  writeInterleaved(geometry, vertices)
+
+  return center
+}
+
+/** Writes into the buffer that is there when the size matches (terrain edits recompute it), so its GPU buffer stays. */
+const writeInterleaved = (geometry: BufferGeometry, vertices: Float32Array): void => {
+  const existing = geometry.getAttribute(FLAT_POSITION_ATTRIBUTE) as BufferAttribute | InterleavedBufferAttribute | undefined
+
+  if (existing instanceof InterleavedBufferAttribute && existing.data.array.length === vertices.length) {
+    existing.data.array.set(vertices)
+    existing.data.needsUpdate = true
+
+    return
+  }
+
   const buffer = new InterleavedBuffer(vertices, STRIDE)
 
   geometry.setAttribute(FLAT_POSITION_ATTRIBUTE, new InterleavedBufferAttribute(buffer, 3, 0))
   geometry.setAttribute(HEIGHT_OFFSET_ATTRIBUTE, new InterleavedBufferAttribute(buffer, 3, HEIGHT_OFFSET))
   geometry.setAttribute(TERRAIN_SURFACE_ATTRIBUTE, new InterleavedBufferAttribute(buffer, 3, SURFACE_OFFSET))
-
-  return center
 }
 
 type VertexAttribute = BufferAttribute | InterleavedBufferAttribute

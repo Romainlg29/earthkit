@@ -23,6 +23,7 @@ const SECTIONS: Section[] = [
     // getting-started is the Start here pages
     order: [
       'terrain-and-imagery-sources',
+      'edit-terrain',
       'satellite-and-relief-styles',
       'map-styles',
       '3d-buildings',
@@ -48,6 +49,7 @@ const SECTIONS: Section[] = [
   { packageFolder: 'terrain-style', section: 'terrain-style', packageName: '@earthkit/terrain-style', order: ['style-terrain'] },
   { packageFolder: 'water', section: 'water', packageName: '@earthkit/water', order: ['water'] },
   { packageFolder: 'boats', section: 'boats', packageName: '@earthkit/boats', order: ['boats'] },
+  { packageFolder: 'physics', section: 'physics', packageName: '@earthkit/physics', order: ['ground-collision'] },
   { packageFolder: 'clouds', section: 'clouds', packageName: '@earthkit/clouds', order: ['clouds'] },
   { packageFolder: 'scatter', section: 'scatter', packageName: '@earthkit/scatter', order: ['scatter', 'scatter-rendering', 'scatter-objects'] },
   { packageFolder: 'weather', section: 'weather', packageName: '@earthkit/weather', order: ['weather'] },

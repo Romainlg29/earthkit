@@ -152,6 +152,20 @@ export const SECTIONS: Section[] = [
         },
       ],
     },
+    {
+      folder: 'physics',
+      title: 'Physics',
+      react: 'tsx',
+      extra: [
+        {
+          importPath: '@earthkit/physics/rapier',
+          file: 'packages/physics/src/rapier.ts',
+          slug: 'rapier',
+          title: 'Rapier',
+          description: 'The Rapier adapter in @earthkit/physics/rapier.',
+        },
+      ],
+    },
     { folder: 'clouds', title: 'Clouds', react: 'tsx' },
     {
       folder: 'scatter',

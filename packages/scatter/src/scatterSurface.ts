@@ -105,7 +105,44 @@ export const findMesh = (scene: Object3D): Mesh | null => {
   return null
 }
 
-const worldSpheres = new WeakMap<Mesh, Sphere>()
+/**
+ * The version of a mesh's positions: it goes up when terrain edits move them in place.
+ * @internal
+ * @hot
+ */
+export const groundVersion = (mesh: Mesh): number => {
+  const position = mesh.geometry.getAttribute('position') as BufferAttribute | InterleavedBufferAttribute
+
+  return (position as InterleavedBufferAttribute).isInterleavedBufferAttribute
+    ? (position as InterleavedBufferAttribute).data.version
+    : (position as BufferAttribute).version
+}
+
+interface WorldSphere {
+  readonly sphere: Sphere
+  /** `groundVersion` of the mesh it bounds. */
+  readonly version: number
+}
+
+const worldSpheres = new WeakMap<Mesh, WorldSphere>()
+
+const worldSphereOf = (mesh: Mesh): WorldSphere => {
+  const known = worldSpheres.get(mesh)
+  const version = groundVersion(mesh)
+
+  if (known?.version === version) return known
+
+  const geometry = mesh.geometry
+
+  if (geometry.boundingSphere === null) geometry.computeBoundingSphere()
+
+  mesh.updateWorldMatrix(true, false)
+  const measuredSphere = { sphere: geometry.boundingSphere!.clone().applyMatrix4(mesh.matrixWorld), version }
+
+  worldSpheres.set(mesh, measuredSphere)
+
+  return measuredSphere
+}
 
 /**
  * Distance from a point to a terrain mesh's bounding sphere, in metres; 0 inside it. The sphere bounds the mesh as
@@ -113,18 +150,7 @@ const worldSpheres = new WeakMap<Mesh, Sphere>()
  * @internal
  */
 export const distanceToMesh = (mesh: Mesh, point: Vector3, maximumHeightMeters: number, exaggeration: number): number => {
-  let sphere = worldSpheres.get(mesh)
-
-  if (sphere === undefined) {
-    const geometry = mesh.geometry
-
-    if (geometry.boundingSphere === null) geometry.computeBoundingSphere()
-
-    mesh.updateWorldMatrix(true, false)
-    sphere = geometry.boundingSphere!.clone().applyMatrix4(mesh.matrixWorld)
-    worldSpheres.set(mesh, sphere)
-  }
-
+  const { sphere } = worldSphereOf(mesh)
   const lift = Math.abs(exaggeration - 1) * Math.max(0, maximumHeightMeters)
   const centre = sphere.center.distanceTo(point)
 
