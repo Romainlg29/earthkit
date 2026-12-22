@@ -223,6 +223,11 @@ describe('ObjectShadowMap casters', () => {
     // Its image has loaded.
     view.box.material.map.needsUpdate = true
     expect(frame()).toHaveLength(1)
+    // Opaque, its pictures (a video's) change no shadow.
+    view.box.material.alphaTest = 0
+    expect(frame()).toHaveLength(1)
+    view.box.material.map.needsUpdate = true
+    expect(frame()).toEqual([])
     view.box.geometry.setDrawRange(0, 6)
     expect(frame()).toHaveLength(1)
     // Bounds alone make it cast.

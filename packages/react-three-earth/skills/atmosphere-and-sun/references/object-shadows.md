@@ -56,7 +56,7 @@ One to three depth maps (`cascades`, default 3) follow the camera, each five tim
 
 ## Common mistakes
 
-- **The shadow keeps an old shape**: a uniform behind an `opacityNode`, `maskNode` or `alphaTestNode` changed, or vertices were written on the GPU. Call
+- **The shadow keeps an old shape**: a uniform behind an `opacityNode`, `maskNode` or `alphaTestNode` changed, a cut-out texture scrolled (`offset`), or vertices were written on the GPU. Call
   `atmosphere.objectShadows.invalidate()` and `earth.requestFrame()`.
 - **Two views of one scene**: the maps follow the first camera that renders in a frame. A second view far from it has few shadows or none.
 - **No shadow from a model**: `castShadow` is on the group, not its meshes. three does not inherit it.

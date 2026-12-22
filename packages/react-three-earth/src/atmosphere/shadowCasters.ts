@@ -195,8 +195,11 @@ const followMaterial = (material: Material, values: DrawnValues): void => {
   values.follow(material.alphaTest)
   const { map, alphaMap, displacementMap, displacementScale, displacementBias } = material as Partial<MeshStandardMaterial>
 
-  followTexture(map, values)
-  followTexture(alphaMap, values)
+  // Only where their alpha cuts holes: a video on an opaque screen would have its shadow drawn again for every picture.
+  const cutOut = material.alphaTest > 0 || material.alphaHash
+
+  followTexture(cutOut ? map : null, values)
+  followTexture(cutOut ? alphaMap : null, values)
   followTexture(displacementMap, values)
   values.follow(displacementScale ?? 1)
   values.follow(displacementBias ?? 0)
