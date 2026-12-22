@@ -116,6 +116,10 @@ export const SECTIONS: Section[] = [
     { folder: 'measure', title: 'Measure' },
     { folder: 'geocoder', title: 'Geocoder' },
     { folder: 'compare', title: 'Compare' },
+    { folder: 'tracks', title: 'Tracks', react: 'tsx' },
+    { folder: 'data-layers', title: 'Data layers', react: 'tsx' },
+    { folder: 'analysis', title: 'Analysis', react: 'tsx' },
+    { folder: 'geotiff', title: 'GeoTIFF', react: 'tsx' },
     { folder: 'terrain-style', title: 'Terrain style' },
     {
       folder: 'water',

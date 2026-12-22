@@ -202,6 +202,25 @@ describe('EarthCamera bounds and edge cases', () => {
     expect(bounds.southDegrees).toBeLessThan(-83)
   })
 
+  it('outlines the ground on screen in order: four corners, the horizon, or the whole globe', () => {
+    const { earth, camera } = createEarth()
+
+    earth.camera.jumpTo({ center: [180, 0], zoom: 10, headingDegrees: 0, pitchDegrees: -90 })
+    const down = earth.camera.getFootprint()
+
+    // Clockwise from the top left, on both sides of the antimeridian.
+    expect(down[0]![0]).toBeGreaterThan(179)
+    expect(down[0]![1]).toBeGreaterThan(0)
+    expect(down[9]![0]).toBeLessThan(-179)
+
+    setCameraView(camera, { center: [0, 0], distanceMeters: 2000 / Math.sin((10 * Math.PI) / 180), headingDegrees: 0, pitchDegrees: -10 })
+    const latitudes = earth.camera.getFootprint().map(([, latitude]) => latitude)
+
+    expect(Math.max(...latitudes)).toBeGreaterThan(1)
+    earth.camera.jumpTo({ center: [20, 0], distanceMeters: 60_000_000, headingDegrees: 0, pitchDegrees: -90 })
+    expect(earth.camera.getFootprint()).toHaveLength(32)
+  })
+
   it('keeps zoom finite at the poles', () => {
     const { earth } = createEarth()
 

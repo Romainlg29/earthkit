@@ -68,6 +68,10 @@ All packages are versioned together: the same version of each works with the oth
 | [`@earthkit/measure`](packages/measure) | [![npm](https://img.shields.io/npm/v/@earthkit/measure/beta?label=)](https://www.npmjs.com/package/@earthkit/measure) | Headless measuring: geodesic distances, areas and elevation profiles |
 | [`@earthkit/geocoder`](packages/geocoder) | [![npm](https://img.shields.io/npm/v/@earthkit/geocoder/beta?label=)](https://www.npmjs.com/package/@earthkit/geocoder) | Headless place search: an accessible combobox hook, Nominatim, Photon, Pelias, MapTiler or your own GeoJSON |
 | [`@earthkit/compare`](packages/compare) | [![npm](https://img.shields.io/npm/v/@earthkit/compare/beta?label=)](https://www.npmjs.com/package/@earthkit/compare) | Headless swipe comparison of two imagery layers or map styles |
+| [`@earthkit/tracks`](packages/tracks) | [![npm](https://img.shields.io/npm/v/@earthkit/tracks/beta?label=)](https://www.npmjs.com/package/@earthkit/tracks) | Moving objects: ships, aircraft or players from timed positions, live or played back, with trails, by the thousand |
+| [`@earthkit/data-layers`](packages/data-layers) | [![npm](https://img.shields.io/npm/v/@earthkit/data-layers/beta?label=)](https://www.npmjs.com/package/@earthkit/data-layers) | Data over the map: wind and current particles, arcs, columns, flow lines, a longitude and latitude grid |
+| [`@earthkit/analysis`](packages/analysis) | [![npm](https://img.shields.io/npm/v/@earthkit/analysis/beta?label=)](https://www.npmjs.com/package/@earthkit/analysis) | Terrain analysis in the browser: viewshed, line of sight, hours of sunshine, cut and fill, contour lines |
+| [`@earthkit/geotiff`](packages/geotiff) | [![npm](https://img.shields.io/npm/v/@earthkit/geotiff/beta?label=)](https://www.npmjs.com/package/@earthkit/geotiff) | GeoTIFF and COG imagery read straight from a file server or the user's disk, reprojected in a worker |
 | [`@earthkit/terrain-style`](packages/terrain-style) | [![npm](https://img.shields.io/npm/v/@earthkit/terrain-style/beta?label=)](https://www.npmjs.com/package/@earthkit/terrain-style) | Stylised terrain: colour by elevation, slope and aspect with MapLibre-style expressions or presets |
 | [`@earthkit/water`](packages/water) | [![npm](https://img.shields.io/npm/v/@earthkit/water/beta?label=)](https://www.npmjs.com/package/@earthkit/water) | A physically based sea: optics, FFT waves, foam, surf and shallows |
 | [`@earthkit/boats`](packages/boats) | [![npm](https://img.shields.io/npm/v/@earthkit/boats/beta?label=)](https://www.npmjs.com/package/@earthkit/boats) | Boats on the sea: hulls that float on the waves and make real wakes and foam trails |
@@ -315,6 +319,31 @@ npx @tanstack/intent@latest load @earthkit/globe#getting-started
 | `customize-terrain-shading` | custom terrain materials and TSL effects, colouring by elevation, slope and aspect |
 | `write-a-plugin` | extending the library with plugins: `createPluginStore` providers, objects that follow the 2D morph, raymarched SDF shapes, custom style layer types, render passes, draped layers |
 | `inspect-and-debug` | blank or black globe, missing tiles, performance budgets, browser tests |
+
+The tracks package, `@earthkit/tracks`, ships its own skill:
+
+| Skill | Use when |
+| --- | --- |
+| `show-moving-objects` | ships, aircraft or players moving from live or recorded positions: playback, trails, following, picking |
+
+The data layers package, `@earthkit/data-layers`, ships its own skills:
+
+| Skill | Use when |
+| --- | --- |
+| `draw-data-layers` | arcs between places, columns as tall as a value, lines with pulses, a longitude and latitude grid |
+| `show-wind-and-currents` | wind or ocean currents as particles, from a grid, a picture or a formula |
+
+The analysis package, `@earthkit/analysis`, ships its own skill:
+
+| Skill | Use when |
+| --- | --- |
+| `analyse-terrain` | what is in view from a place, line of sight, hours of sunshine, cut and fill, contour lines |
+
+The GeoTIFF package, `@earthkit/geotiff`, ships its own skill:
+
+| Skill | Use when |
+| --- | --- |
+| `show-geotiff-imagery` | a GeoTIFF or COG file as imagery: orthophotos, satellite scenes, rasters coloured by value |
 
 The terrain style package, `@earthkit/terrain-style`, ships its own skill:
 

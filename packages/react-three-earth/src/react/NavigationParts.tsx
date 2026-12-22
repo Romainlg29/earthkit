@@ -1,5 +1,6 @@
-import { useMemo, useSyncExternalStore, type ComponentProps, type ReactNode } from 'react'
+import { useLayoutEffect, useMemo, useRef, useSyncExternalStore, type ComponentProps, type ReactNode } from 'react'
 
+import { MinimapControl as MinimapControlImpl, type MinimapControlOptions } from '../controls/MinimapControl.js'
 import { NavigationControl as NavigationControlImpl, type NavigationControlOptions, type NavigationControlState } from '../controls/NavigationControl.js'
 import {
   useFullscreenControl,
@@ -177,6 +178,54 @@ export const NavigationScale = ({ unit, maximumWidthPixels, locale, style, class
     <div {...attributes} {...scaleProps} className={withClass('earthkit-navigation-scale', className)} style={barStyle}>
       {label}
     </div>
+  )
+}
+
+/** Props of `NavigationMinimap`: canvas attributes and the options of the vanilla `MinimapControl`. */
+export type NavigationMinimapProps = Omit<ComponentProps<'canvas'>, 'role' | 'children' | 'ref'> & Omit<MinimapControlOptions, 'earth'>
+
+/**
+ * An overview map `<canvas role="img" class="earthkit-navigation-minimap">`: the same place from further out, with the part the
+ * camera shows outlined on it. A click goes there and a drag pulls the map along. Give it a size in CSS.
+ * @example
+ * ```tsx
+ * import { Controls, NavigationMinimap } from '@earthkit/globe/react'
+ *
+ * export const Overview = () => (
+ *   <Controls>
+ *     <NavigationMinimap url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" style={{ width: 160, height: 120 }} />
+ *   </Controls>
+ * )
+ * ```
+ */
+export const NavigationMinimap = ({
+  url,
+  maximumTileLevel,
+  tileDimensionPixels,
+  zoomOffset,
+  interactive,
+  durationSeconds,
+  footprintColor,
+  locale,
+  className,
+  'aria-label': label,
+  ...attributes
+}: NavigationMinimapProps) => {
+  const earth = useEarth()
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const options = { url, maximumTileLevel, tileDimensionPixels, zoomOffset, interactive, durationSeconds, footprintColor }
+  const control = useInstance(() => new MinimapControlImpl({ earth, ...options, locale }), [earth, JSON.stringify(options), localeKey(locale)])
+
+  useLayoutEffect(() => (canvasRef.current === null ? undefined : control.attachCanvas(canvasRef.current)), [control])
+
+  return (
+    <canvas
+      {...attributes}
+      ref={canvasRef}
+      role="img"
+      aria-label={label ?? control.getState().accessibleLabel}
+      className={withClass('earthkit-navigation-minimap', className)}
+    />
   )
 }
 

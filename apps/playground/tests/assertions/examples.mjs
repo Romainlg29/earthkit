@@ -90,6 +90,48 @@ export const EXPECTATIONS = {
     ],
     ['the opacity slider hides it', result.radar.hidden.share < result.radar.shown.share * 0.1],
   ],
+  // Data examples: moving objects, data layers, terrain analysis, GeoTIFF and map services.
+  'gallery example, tracks': result => [
+    ['a thousand aircraft fly, and move with the clock', result.tracks.count === 1000 && result.tracks.movedDegrees > 0.2],
+    ['on the flat map they are drawn, and picked where they are', result.tracks.flat.share > 0.001 && result.tracks.flat.distancePixels < 16],
+  ],
+  'gallery example, tracks on the globe': result => [
+    ['aircraft and trails are drawn, and picked where they are', result.globe.share > 0.001 && result.globe.distancePixels < 16],
+  ],
+  'gallery example, layers, wind': result => [['the particles move', result.moving > 0.002]],
+  'gallery example, layers, arcs': result => [['the pulses move, and an arc is picked where it is drawn', result.moving > 0.0005 && result.picked !== null]],
+  'gallery example, layers, columns': result => [['a column is picked where it stands, and nothing moves', result.moving < 0.0002 && result.picked !== null]],
+  'gallery example, layers, flow': result => [
+    ['the numbers of the grid lines stand along the edges', result.gridLabels.length > 3 && result.gridLabels.every(text => /^\d+°/.test(text))],
+    ['the pulses move, and a line is picked where it is drawn', result.moving > 0.0003 && result.picked !== null],
+  ],
+  'gallery example, analysis': result => [
+    [
+      'the viewshed reads all its heights and paints what is in view and what is hidden',
+      result.viewshed.missingShare === 0 &&
+        result.viewshed.visibleShare > 0.02 &&
+        result.viewshed.visibleShare < 0.9 &&
+        result.paint.visible > 0.002 &&
+        result.paint.hidden > 0.03,
+    ],
+    ['the line of sight knows the ground all along', result.sight.complete && result.sight.distanceMeters > 3000 && result.sight.samples > 100],
+    [
+      'the sunshine is a share of the daylight',
+      result.sun.daylightHours > 11 && result.sun.daylightHours < 13 && result.sun.meanHours > 1 && result.sun.meanHours <= result.sun.daylightHours,
+    ],
+    ['cut and fill gives a height and a volume', /Level at \d+ m, moving [\d,]+ m³/.test(result.earthworks)],
+  ],
+  'gallery example, sources': result => [
+    ['the GeoTIFF is drawn', result.sceneShare > 0.02],
+    ['its name floats above it', result.label.text === 'Fixture survey' && result.label.abovePixels > 20],
+    ['the overview map is drawn, and a click on it moves the map', result.minimap > 0.95 && Math.abs(result.longitudeAfter - result.longitudeBefore) > 0.05],
+  ],
+  'gallery example, sources, wms': result => [
+    ['the service alone draws the same map as the basemap, tile on tile', result.withoutBasemap < 0.01 && result.withoutService > 0.1],
+  ],
+  'gallery example, sources, wmts': result => [
+    ['the service alone draws the same map as the basemap, tile on tile', result.withoutBasemap < 0.01 && result.withoutService > 0.1],
+  ],
   // The plugin examples in the gallery's frame.
   'gallery example, sdf': result => [
     ['the sidebar shows the example', result.sdf.sidebar > 0],

@@ -113,6 +113,8 @@ export const skyRadianceToPoint = (
   const point = steps.clampToGround(pointPosition).toConst()
   const viewDirection = point.sub(camera).normalize().toConst()
   const { radius, radiusTimesCosine } = enterAtmosphere(model, camera, viewDirection)
+  // Between two points in space beside the Earth (an arc, a satellite): no air, where the lookups would clamp to some.
+  const missesAtmosphere = radius.greaterThan(model.topRadiusKilometers + 1e-3)
 
   const coordinates = steps.viewCoordinates({ camera, radius, radiusTimesCosine, viewDirection }, ray.sunDirection)
   const { viewZenithCosine, sunZenithCosine, viewSunCosine, rayIntersectsGround } = coordinates
@@ -137,5 +139,8 @@ export const skyRadianceToPoint = (
   // to hide artefacts.
   const mie = steps.extrapolatedSingleMieScattering(vec4(rayleigh, mieRed)).mul(smoothstep(0, 0.01, sunZenithCosine))
 
-  return { radiance: steps.applyPhaseFunctions(rayleigh, mie, viewSunCosine), transmittance }
+  return {
+    radiance: select(missesAtmosphere, vec3(0), steps.applyPhaseFunctions(rayleigh, mie, viewSunCosine)),
+    transmittance: select(missesAtmosphere, vec3(1), transmittance),
+  }
 }

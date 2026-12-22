@@ -28,6 +28,7 @@ export {
   NavigationFullscreen,
   NavigationGeolocate,
   NavigationGroup,
+  NavigationMinimap,
   NavigationScale,
   NavigationView,
   NavigationZoomIn,
@@ -35,6 +36,7 @@ export {
   type NavigationCompassProps,
   type NavigationFullscreenProps,
   type NavigationGeolocateProps,
+  type NavigationMinimapProps,
   type NavigationScaleProps,
   type NavigationViewProps,
   type NavigationZoomProps,
@@ -52,10 +54,14 @@ export {
   RasterDemSource,
   RasterTileSource,
   StyleLayer,
+  WmsSource,
+  WmtsSource,
   type MapStyleSourceProps,
   type StyleLayerProps,
   type RasterDemSourceProps,
   type RasterTileSourceProps,
+  type WmsSourceProps,
+  type WmtsSourceProps,
 } from './sources.js'
 export { ImageSource, VideoSource, type ImageSourceProps, type VideoSourceProps } from './mediaSources.js'
 export { QuantizedMeshSource, QuantizedMeshWaterMask, type QuantizedMeshSourceProps } from './QuantizedMeshSource.js'
@@ -76,7 +82,7 @@ export { useStableCallback } from './useStableCallback.js'
 export { useAtmosphere, useEarth, useEarthControls, useEarthView, useRegisterImagerySource, useRegisterTerrainSource } from './context.js'
 export { useStore, type ReadableStore } from './useStore.js'
 export { createPluginStore, type PluginState, type PluginStore, type PluginStoreHook, type PluginStoreOptions } from './createPluginStore.js'
-export { useEarthCamera, useEarthEvent, useEarthFrame, useEarthLoaded, useInstallPlugin, type UseEarthLoadedOptions } from './hooks.js'
+export { useEarthCamera, useEarthEvent, useEarthFrame, useEarthLoaded, useInstallPlugin, usePluginSettings, type UseEarthLoadedOptions } from './hooks.js'
 export { Anchor, type AnchorProps } from './Anchor.js'
 export { AnchorHtml, type AnchorHtmlProps } from './AnchorHtml.js'
 export { useAnchorDrag, type AnchorDragHandlers, type AnchorPointerEvent, type UseAnchorDragOptions, type UseAnchorDragResult } from './useAnchorDrag.js'

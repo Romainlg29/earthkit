@@ -167,6 +167,11 @@ export function addBall(earth: Earth) {
 }
 ```
 
+Many at once: `GeographicLines` draws thousands of lines of constant width in pixels in one call, with growing, fading or pulsing ends
+(`valueWindow`, `pulses`), and `GeographicInstances` one model in many places. Both take degrees and metres, stay exact to the
+centimetre near the camera, and follow the flat map: call `update` (or `begin`, `setAt`, `commit`) in `onUpdate`. A React wrapper hands
+its props over with `usePluginSettings`, which compares them by value.
+
 On the map the atmosphere's sun fades out, so lit objects turn dark. Add the flat terrain's emission:
 `material.emissiveNode = createFlatMapEmissionNode(material.colorNode, earth.view)` on a node material.
 
@@ -461,27 +466,22 @@ under StrictMode the earth is disposed and reused once at mount, which stops eve
 ### HIGH: A new plugin every render
 `useInstallPlugin(myPlugin())` loses what the plugin built on each render: let a `createPluginStore` provider make it.
 ### HIGH: World positions in a raymarching shader
-
 `cameraPosition` and `positionWorld` are ECEF metres: rays built from them shimmer by half a metre. Use
 `createLocalCameraPositionNode()` and `positionLocal`.
 
 ### HIGH: Placing an object once with `toCartesian`
-
 It stays on the globe while the terrain unrolls into the map. Use `earth.createAnchor` (or call
 `anchor.update(earth.view)` yourself every frame for a `new Anchor`).
 
 ### HIGH: Bare imports in a worker module
-
 `import { … } from 'three'` in a worker module fails in the vector tile worker (no import maps): the type is
 skipped with a warning naming the URL. Use `host`, and bundle anything else into the module.
 
 ### HIGH: Animating a draped layer with `invalidate`
-
 Each `invalidate` queues one redraw per region inside the bounds, under the compositor's budget: calling it
 every frame starves imagery and still lags. Move animation into a render pass or a scene object.
 
 ### MEDIUM: Forgetting `uninstall` work, or heavy work in `onUpdate`
-
 The context undoes what went through it; geometries, materials, textures and workers the plugin created itself need
 `context.onDispose` or `uninstall`. `onUpdate` runs on the main thread every frame, inside the 60 fps budget on a
 Pixel: move per-feature work to a worker or the GPU, and watch `updateMilliseconds` in `earth.inspect().plugins`.
