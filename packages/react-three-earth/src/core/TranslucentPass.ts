@@ -19,6 +19,7 @@ import { MeshBasicNodeMaterial, Node, PassNode, type NodeBuilder, type NodeFrame
 
 import type { RenderPassDefinition } from '../plugins/renderPasses.js'
 import type { Atmosphere } from './Atmosphere.js'
+import { discardMultisampledColor } from './multisampledColor.js'
 import { createScreenCameraNodes, forEachNeighbouringDepth, screenViewDirection, viewZFromDepth } from './screenNodes.js'
 
 /**
@@ -78,8 +79,8 @@ export class TranslucentPassNode extends PassNode {
   protected readonly nearestDepth: RenderTarget & { depthTexture: DepthTexture }
 
   constructor(scene: Object3D, camera: Camera) {
-    // The samples of both are dropped once the colour is resolved: nothing reads them after.
-    super(PassNode.COLOR, scene, camera, { storeMultisampledColorBuffer: false, storeMultisampledDepthBuffer: false })
+    // Nothing reads the depth the colour is drawn with after the pass.
+    super(PassNode.COLOR, scene, camera, { storeMultisampledDepthBuffer: false, resolveDepthBuffer: false })
     this.setLayers(translucentLayers)
     const depthTexture = new DepthTexture(1, 1)
 
@@ -97,6 +98,9 @@ export class TranslucentPassNode extends PassNode {
 
   override setup(builder: NodeBuilder): ReturnType<PassNode['setup']> {
     if (builder.renderer.reversedDepthBuffer) this.nearestDepth.depthTexture.type = FloatType
+
+    // No frame to ask for here: a material reading the picture under it shows from the next frame drawn.
+    discardMultisampledColor(this, builder.renderer, () => {})
 
     return super.setup(builder)
   }

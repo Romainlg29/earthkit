@@ -17,7 +17,8 @@ const isWebGPU = (renderer: FrameBufferCopier): boolean => {
 /**
  * Drops the scene pass's multisampled colour once resolved, which three keeps in memory and writes back every frame by
  * default: with 4 samples, 32 bytes per pixel. Kept again from the first frame a material reads the picture under it
- * (`viewportTexture`, `transmission`), which resumes the pass: that one frame is drawn without what it reads.
+ * (`viewportTexture`, `transmission`), which resumes the pass: that one frame is drawn without what it reads. A pass that
+ * drops its multisampled depth too keeps both from then on.
  *
  * @internal
  */
@@ -59,6 +60,7 @@ const watchFrameBufferCopies = (renderer: FrameBufferCopier): void => {
     // After this frame: its passes are being recorded with the target as it is.
     queueMicrotask(() => {
       target.storeMultisampledColorBuffer = true
+      target.storeMultisampledDepthBuffer = true
       target.dispose()
       requestFrame()
     })

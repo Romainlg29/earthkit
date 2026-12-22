@@ -29,10 +29,13 @@ describe('GroundFollower', () => {
     expect(earth.requestFrame).toHaveBeenCalledTimes(1)
     terrain.visibleTilesVersion++
     expect(frame()).toEqual([4, 5])
-    expect(earth.requestFrame).toHaveBeenCalledTimes(1)
+    expect(earth.requestFrame).toHaveBeenCalledTimes(2)
     expect(frame()).toEqual([0, 1, 2, 3])
     follower.placedAll()
+    earth.requestFrame.mockClear()
+    // Nothing changed: at rest.
     expect(frame()).toEqual([])
+    expect(earth.requestFrame).not.toHaveBeenCalled()
   })
 })
 

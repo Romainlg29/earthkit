@@ -52,14 +52,19 @@ export class GroundFollower {
 
   /** Call it every frame. Asks for the next frame while items wait. @hot */
   update(earth: Earth, deltaSeconds: number, itemCount: number): void {
-    if (this.next === Number.POSITIVE_INFINITY && this.watch.hasChanged(earth, deltaSeconds)) this.next = 0
+    if (this.next === Number.POSITIVE_INFINITY) {
+      if (!this.watch.hasChanged(earth, deltaSeconds)) return
+
+      this.next = 0
+    }
 
     const endMilliseconds = performance.now() + FOLLOW_MILLISECONDS
 
     while (this.next < itemCount && performance.now() < endMilliseconds) this.place(this.next++)
 
-    if (this.next < itemCount) earth.requestFrame()
-    else this.next = Number.POSITIVE_INFINITY
+    // After the last item too: that frame sees whether the ground changed on the way.
+    earth.requestFrame()
+    if (this.next >= itemCount) this.next = Number.POSITIVE_INFINITY
   }
 
   /** The items were all placed: those that waited have no need to. */
