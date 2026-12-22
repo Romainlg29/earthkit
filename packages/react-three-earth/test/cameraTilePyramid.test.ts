@@ -11,7 +11,10 @@ import { createCartographicTarget } from './helpers/cartographicTarget.js'
 const WIDTH = 1000
 const HEIGHT = 650
 
-const pyramidFor = (view: { center: [number, number]; distanceMeters: number; headingDegrees: number; pitchDegrees: number }): PyramidTile[] => {
+const pyramidFor = (
+  view: { center: [number, number]; distanceMeters: number; headingDegrees: number; pitchDegrees: number },
+  limits: { maximumZoom?: number; maximumTiles?: number } = {},
+): PyramidTile[] => {
   const camera = new PerspectiveCamera(60, WIDTH / HEIGHT, 1, 1e8)
 
   setCameraView(camera, view)
@@ -26,6 +29,7 @@ const pyramidFor = (view: { center: [number, number]; distanceMeters: number; he
     visibleCap: horizonCap(cameraPosition),
     cameraHeightMeters: (WGS84_ELLIPSOID.getPositionToCartographic(cameraPosition, createCartographicTarget()) as { height: number }).height,
     maximumZoom: 22,
+    ...limits,
   })
 }
 
@@ -82,6 +86,34 @@ describe('computeCameraTilePyramid, pitched and from afar', () => {
 
     expect(covers(138, 36)).toBe(true)
     expect(covers(-30, 30)).toBe(false)
+  })
+})
+
+describe('computeCameraTilePyramid at its limits', () => {
+  const view = { center: [138.75, 35.4] as [number, number], distanceMeters: 5000, headingDegrees: 30, pitchDegrees: -40 }
+  const count = (tiles: PyramidTile[], zoom: number) => tiles.filter(tile => tile.z === zoom).length
+  const unsplit = (tiles: PyramidTile[]) => tiles.filter(tile => tile.unsplit === true)
+
+  it('spends the tiles it may return near the camera, and tells which it left whole', () => {
+    const free = pyramidFor(view, { maximumTiles: 10_000 })
+    const deepest = Math.max(...free.map(tile => tile.z))
+    const capped = pyramidFor(view, { maximumTiles: Math.round(free.length * 0.8) })
+
+    expect(unsplit(free)).toEqual([])
+    expect(capped.length).toBeLessThan(free.length)
+    expect(count(capped, deepest)).toBe(count(free, deepest))
+    expect(unsplit(capped).length).toBeGreaterThan(0)
+    expect(unsplit(capped).every(tile => tile.z < deepest)).toBe(true)
+    expect(overlapping(capped)).toBe(false)
+  })
+
+  it('tells the tiles the maximum zoom left whole from those small enough on the screen', () => {
+    const maximumZoom = Math.max(...pyramidFor(view).map(tile => tile.z)) - 1
+    const tiles = pyramidFor(view, { maximumZoom })
+
+    expect(unsplit(tiles).length).toBeGreaterThan(0)
+    expect(unsplit(tiles).length).toBeLessThan(count(tiles, maximumZoom))
+    expect(unsplit(tiles).every(tile => tile.z === maximumZoom)).toBe(true)
   })
 })
 

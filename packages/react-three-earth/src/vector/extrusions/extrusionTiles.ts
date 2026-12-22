@@ -180,7 +180,7 @@ export const buildingElevations = (grid: Float64Array, cells: number, bounds: Fl
  * The zoom vector tiles have single buildings with their heights from (OpenMapTiles, OpenFreeMap, MapTiler). One zoom
  * above it they merge each block into one shape without a height, which would stand as a low slab.
  */
-const DETAILED_BUILDINGS_ZOOM = 14
+export const DETAILED_BUILDINGS_ZOOM = 14
 
 /** The zoom a pyramid tile's buildings are read at: its own within what the source has, one deeper where that is where single buildings start. */
 const buildingDataZoom = (zoom: number, sourceMaximumZoom: number): number => {
@@ -201,10 +201,13 @@ export const collectDataTiles = (
   for (const tile of pyramid) {
     if (tile.z < source.minimumZoom) continue
 
-    // No layer draws at this zoom (MapLibre: minzoom inclusive, maxzoom exclusive).
-    if (!sourceLayers.some(layer => tile.z >= layer.minimumZoom && tile.z < layer.maximumZoom)) continue
-
     const z = buildingDataZoom(tile.z, source.maximumZoom)
+    // A tile left whole though the view asks for deeper ones is near: its buildings are styled, and keep their walls, as such.
+    const zoom = tile.unsplit === true ? Math.max(tile.z, z) : tile.z
+
+    // No layer draws at this zoom (MapLibre: minzoom inclusive, maxzoom exclusive).
+    if (!sourceLayers.some(layer => zoom >= layer.minimumZoom && zoom < layer.maximumZoom)) continue
+
     const scale = 2 ** (z - tile.z)
     const perSide = Math.max(1, scale)
 
@@ -214,7 +217,7 @@ export const collectDataTiles = (
       const dataKey = `${z}/${x}/${y}`
       const known = dataTiles.get(dataKey)
 
-      if (known === undefined || known.zoom < tile.z) dataTiles.set(dataKey, { sourceId: source.id, x, y, z, zoom: tile.z, extrusions: true })
+      if (known === undefined || known.zoom < zoom) dataTiles.set(dataKey, { sourceId: source.id, x, y, z, zoom, extrusions: true })
     }
   }
 

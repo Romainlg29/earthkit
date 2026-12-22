@@ -88,11 +88,29 @@ describe('quality: auto, slow frames', () => {
     const info = vi.spyOn(console, 'info').mockImplementation(() => {})
     const { clouds, internals, frames } = nearClouds()
 
-    for (let step = 0; step < CLOUD_ULTRA_RESOLUTION_SCALES.length; step++) frames(1 / 30)
+    for (let step = 0; step < CLOUD_ULTRA_RESOLUTION_SCALES.length; step++) frames(1 / (26 + step * 5))
 
     expect(clouds.quality).toBe('ultra')
     expect(clouds.resolutionScale).toBe(CLOUD_ULTRA_RESOLUTION_SCALES.at(-1))
     expect(internals.adaptive.deciding).toBe(false)
+    info.mockRestore()
+  })
+})
+
+describe('quality: auto, which frames count', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('goes back to the first resolution when lower ones shorten nothing: a display capped at 30 frames per second', () => {
+    stubPointer(false)
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+    const { clouds, internals, frames } = nearClouds()
+
+    for (let step = 0; step < CLOUD_ULTRA_RESOLUTION_SCALES.length; step++) frames(1 / 30)
+
+    expect(clouds.quality).toBe('ultra')
+    expect(clouds.resolutionScale).toBe(CLOUD_ULTRA_RESOLUTION_SCALES[0])
+    expect(internals.adaptive.deciding).toBe(false)
+    expect(info).toHaveBeenLastCalledWith(expect.stringContaining('something else sets the frame rate'))
     info.mockRestore()
   })
 

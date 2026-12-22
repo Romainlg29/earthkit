@@ -302,7 +302,8 @@ several times `'high'` wherever clouds are near the camera. So with `'auto'`, th
 `CLOUD_SLOWEST_FRAME_SECONDS` (50 frames per second) they first draw the volume at a lower resolution
 (`CLOUD_ULTRA_RESOLUTION_SCALES`, a step per 90 slow frames; `clouds.resolutionScale` reads the one in use), and only when
 frames are still over `CLOUD_GIVE_UP_FRAME_SECONDS` (25 frames per second) at the lowest, where the volume costs about
-what `'high'` does, drop to `'high'` for good (`clouds.quality` then reads `'high'`). Each step is logged with
+what `'high'` does, drop to `'high'` for good (`clouds.quality` then reads `'high'`). When the lowest resolution did not
+shorten the frames (a display capped at 30 frames per second, a busy main thread), they go back to the first one and stay. Each step is logged with
 the frame time behind it. Pass `'ultra'` to keep the volume regardless, or `'high'` to skip it and the measuring.
 
 ```ts

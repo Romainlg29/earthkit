@@ -112,7 +112,7 @@ export const CloudsExample = () => {
   const [settings, setSettings] = useState(initialSettings)
   const { coverage, altitudeMeters, densityScale, thicknessMeters, windMetersPerSecond, shadows, cloudType, layersAbove, quality } = settings
   const onChange = (changes: Partial<CloudSettings>) => setSettings(previous => ({ ...previous, ...changes }))
-  // 'auto' resolves to ultra on desktops (dropping to high if too slow) and to low on phones.
+  // 'auto' resolves to ultra on desktops (at a lower resolution, then high, if too slow) and to low on phones.
   const volumetric = (clouds?.quality ?? quality) === 'ultra'
   const style = useMemo(() => rasterBasemapStyle(), [])
   const coverageUrl = useClimateCoverage(settings.mapped)

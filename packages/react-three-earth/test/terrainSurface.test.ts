@@ -78,6 +78,13 @@ describe('terrain exaggeration', () => {
   })
 })
 
+/** A tile from the equator to 10° N, between two longitudes in degrees. */
+const strip = (west: number, east: number, geometricError: number) => ({
+  boundingVolume: { region: [degrees(west), 0, degrees(east), degrees(10), 0, 4000] },
+  engineData: { scene: summitTile() },
+  geometricError,
+})
+
 describe('terrain height reads', () => {
   it("tells how far the height may be from the ground: the deepest tile's own error", () => {
     const tile = (size: number, geometricError: number) => ({
@@ -95,14 +102,9 @@ describe('terrain height reads', () => {
   })
 
   it('reads the deepest tile there, whichever was read before, and follows the tiles on screen as they change', () => {
-    const tile = (west: number, east: number, geometricError: number) => ({
-      boundingVolume: { region: [degrees(west), 0, degrees(east), degrees(10), 0, 4000] },
-      engineData: { scene: summitTile() },
-      geometricError,
-    })
     // A child fading in over a part of its parent, and a neighbour.
-    const child = tile(0, 5, 300)
-    const heights = new TerrainHeights().follow([tile(0, 10, 2400), child, tile(10, 20, 2000)], 0)
+    const child = strip(0, 5, 300)
+    const heights = new TerrainHeights().follow([strip(0, 10, 2400), child, strip(10, 20, 2000)], 0)
     const read = (longitude: number) => heights.error(degrees(longitude), degrees(2))
 
     expect([read(8), read(2), read(8), read(15), read(16), read(2), read(25)]).toEqual([2400, 300, 2400, 2000, 2000, 300, null])
@@ -110,6 +112,19 @@ describe('terrain height reads', () => {
     expect(heights.follow([child], 1).error(degrees(15), degrees(2))).toBeNull()
   })
 
+  it('reads the same height on an edge two tiles share, whichever was read before', () => {
+    const heights = new TerrainHeights().follow([strip(0, 10, 100), strip(10, 20, 200)], 0)
+    const edgeAfter = (longitude: number) => {
+      heights.error(degrees(longitude), degrees(2))
+
+      return heights.error(degrees(10), degrees(2))
+    }
+
+    expect(edgeAfter(15)).toBe(edgeAfter(5))
+  })
+})
+
+describe('terrain height reads on tile edges', () => {
   it('never reads a skirt wall on a tile edge', () => {
     // A 0.01° square at 3000 m, with a 1000 m skirt along its south edge whose bottom vertices sit a hair off the edge
     // (as float32 positions put them).

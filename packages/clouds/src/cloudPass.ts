@@ -90,8 +90,8 @@ export class CloudPass {
   protected readonly march: CloudMarch
   /** Whether the pass draws rain shafts: from the first finite `showerVisibilityMeters` on, off by a uniform after. */
   protected showersBuilt = false
-  /** The clouds before they are rebuilt at full resolution, of the last build; null at a resolution scale of 1. */
-  protected lowResolution: RTTNode | null = null
+  /** What the last build draws at the host's resolution scale and rebuilds at full resolution: the clouds, and the rain shafts. */
+  protected lowResolution: RTTNode[] = []
 
   constructor(host: CloudPassHost) {
     this.host = host
@@ -111,11 +111,12 @@ export class CloudPass {
 
   /** Draws at the host's resolution scale from the next frame on: a resize, nothing compiles. */
   followResolutionScale(): void {
-    this.lowResolution?.setResolutionScale(this.host.resolutionScale())
+    for (const target of this.lowResolution) target.setResolutionScale(this.host.resolutionScale())
   }
 
   /** The render pass: the clouds over the stage's colour (the scene with its sky and haze). */
   build(inputs: RenderPassInputs): Node {
+    this.lowResolution = []
     const pass = this.beginPass(inputs)
     const clouds = this.cloudsNode(pass)
     // 1 once this build's pass has compiled (it compiles in the background), 0 before: one per build, so that an output
@@ -284,6 +285,8 @@ export class CloudPass {
     const scale = temporal ? resolutionScale : SHAFT_RESOLUTION_SCALE
     const lowResolution = rtt(shafts, null, null, { resolutionScale: scale, type: HalfFloatType, depthBuffer: false })
     const shown = uniform(1)
+
+    if (temporal) this.lowResolution.push(lowResolution as unknown as RTTNode)
 
     disposeOnRebuild(lowResolution as unknown as { dispose(): void })
     // Compiled in the background as the clouds' pass is, hidden until then. Reads three r187's RTTNode `_quadMesh`.
@@ -464,7 +467,6 @@ export class CloudPass {
     const { camera, disposeOnRebuild, resolutionScale, temporal, frameOffset } = pass
 
     if (!temporal) {
-      this.lowResolution = null
       this.host.compiling(null)
 
       return clouds
@@ -472,7 +474,7 @@ export class CloudPass {
 
     const lowResolution = rtt(clouds, null, null, { resolutionScale, type: HalfFloatType, depthBuffer: false })
 
-    this.lowResolution = lowResolution as unknown as RTTNode
+    this.lowResolution.push(lowResolution as unknown as RTTNode)
     disposeOnRebuild(lowResolution as unknown as { dispose(): void })
     // The clouds' shader is the largest of the frame (seconds for the driver to compile, tens on WebGL 2): it compiles
     // in the background, and the layer stays clear until it is ready instead of freezing the frame. Reads three r187's

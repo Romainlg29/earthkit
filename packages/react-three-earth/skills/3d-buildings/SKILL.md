@@ -151,7 +151,8 @@ pixels tall keep only their roof. At zoom 12 and below a layer gets what the til
 ### MEDIUM: Clicking a building's roof
 
 Feature queries hit `fill-extrusion` layers by their footprint on the ground, not by the 3D shape: on a pitched
-view a click on a tall roof lands behind the building. Query at its foot, or use `extrusions="draped"` where
+view a click on a tall roof lands behind the building. Where buildings drawn at zoom 13 come from zoom 14 tiles, queries read
+those too, so ids and `setFeatureState` match the building on screen. Query at its foot, or use `extrusions="draped"` where
 clicks must match what is drawn.
 
 ### MEDIUM: Expecting the style's `light`

@@ -241,7 +241,8 @@ export const DEFAULTS: CloudState = {
 
 /**
  * `'low'` on a touch screen (a coarse pointer, as phones and tablets have), `'ultra'` otherwise, `'high'` without a window.
- * With `quality: 'auto'`, the clouds drop from ultra to high if it proves too slow (`CLOUD_SLOWEST_FRAME_SECONDS`).
+ * With `quality: 'auto'`, ultra clouds that prove too slow (`CLOUD_SLOWEST_FRAME_SECONDS`) are drawn at a lower resolution
+ * (`CLOUD_ULTRA_RESOLUTION_SCALES`), and as at high only when that is not enough.
  *
  * @example
  * import { Clouds, detectCloudQuality } from '@earthkit/clouds'

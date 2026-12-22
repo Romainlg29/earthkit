@@ -46,6 +46,14 @@ const vertexB = new Vector3()
 const vertexC = new Vector3()
 const geodetic: GeodeticRadians = { longitude: 0, latitude: 0, heightMeters: 0 }
 
+let latestTerrainVersion = 0
+
+/**
+ * A version no terrain has had before: what keeps heights with the version they were read at never takes those of a
+ * terrain put in another's place.
+ */
+export const nextTerrainVersion = (): number => ++latestTerrainVersion
+
 /** The point being read, set by `TerrainHeights`: scratch, so a read allocates nothing. */
 const query = { longitude: 0, latitude: 0, exaggeration: 1 }
 
@@ -138,7 +146,8 @@ export class TerrainHeights {
   protected tileAt(longitude: number, latitude: number): IndexedTile | null {
     const { last, tiles } = this
 
-    if (last !== null && holds(last, longitude, latitude) && !this.isCovered(last)) return last
+    // On an edge two tiles share, the order of the list decides, not the read before: the same point reads the same height.
+    if (last !== null && holdsInside(last, longitude, latitude) && !this.isCovered(last)) return last
 
     for (let index = 0; index < tiles.length; index++) {
       if (holds(tiles[index]!, longitude, latitude)) return (this.last = tiles[index]!)
@@ -187,6 +196,11 @@ export class TerrainHeights {
 /** @hot */
 const holds = (indexed: IndexedTile, longitude: number, latitude: number): boolean => {
   return longitude >= indexed.west && longitude <= indexed.east && latitude >= indexed.south && latitude <= indexed.north
+}
+
+/** @hot */
+const holdsInside = (indexed: IndexedTile, longitude: number, latitude: number): boolean => {
+  return longitude > indexed.west && longitude < indexed.east && latitude > indexed.south && latitude < indexed.north
 }
 
 /** @hot */

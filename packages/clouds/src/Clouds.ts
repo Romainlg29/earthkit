@@ -528,7 +528,7 @@ export class Clouds implements EarthPlugin {
    * With `quality: 'auto'` at ultra, measures frames drawn with the volume within reach (the camera within
    * `CLOUD_VOLUME_RANGE_METERS` of the layer's top) and steps down while they are too slow (`AdaptiveCloudQuality`). Only
    * frames the clouds asked for count, with no pause longer than `MEASURED_FRAME_LONGEST_SECONDS`, and none before the
-   * first view has loaded. A display capping frames at 30 per second counts as slow: ultra could not hold 60 there either way.
+   * first view has loaded. A display capping frames at 30 per second counts as slow, but gets the first resolution back.
    */
   protected measureFrame(deltaSeconds: number): void {
     if (this.qualityValue !== 'ultra' || this.shading.volumeRangeKilometers.value === 0) return
@@ -545,7 +545,11 @@ export class Clouds implements EarthPlugin {
 
     const slow = `Clouds: frames near the volumetric clouds took ${step.medianMilliseconds.toFixed(1)} ms, so 'auto' now draws them`
 
-    if (step.resolutionScale === null) {
+    if (step.withoutGain) {
+      console.info(
+        `Clouds: frames near the volumetric clouds stayed at ${step.medianMilliseconds.toFixed(1)} ms at a lower resolution, so 'auto' draws them at ${this.resolutionScale} again: something else sets the frame rate.`,
+      )
+    } else if (step.resolutionScale === null) {
       console.info(`${slow} as at 'high'; pass quality="ultra" to keep them volumetric, or quality="high" to skip this.`)
       // The ultra shader with the volume off draws as high does; the pass builds high once it is built again (registered
       // again, or something before it changed).

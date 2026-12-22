@@ -463,6 +463,10 @@ describe('far extrusion tiles', () => {
     expect(requests({ x: 3, y: 5, z: 13 }, 12)).toEqual([[12, 1, 2, 13]])
     expect(requests({ x: 13, y: 21, z: 15 })).toEqual([[14, 6, 10, 15]])
     expect(requests({ x: 3, y: 5, z: 12 })).toEqual([])
+    // Left whole though near the camera: styled at the data's zoom, so its low buildings keep their walls.
+    expect(requests({ x: 3, y: 5, z: 13, unsplit: true })[0]).toEqual([14, 6, 10, 14])
+    expect(requests({ x: 3, y: 5, z: 13, unsplit: true }, 13)).toEqual([[13, 3, 5, 13]])
+    expect(requests({ x: 13, y: 21, z: 15, unsplit: true })).toEqual([[14, 6, 10, 15]])
   })
 
   it('leaves out the low walls of a tile drawn a zoom above its data, and keeps towers whole', async () => {

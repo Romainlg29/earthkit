@@ -226,7 +226,14 @@ export class FeatureQueries {
     const { zoom, z } = tileRequest
     const labelLayers = new Map(
       layers
-        .filter(layer => layer.type === 'symbol' && layer.source === tileRequest.sourceId && layer.isVisibleAtZoom(zoom) && hits.wants(layer.id))
+        .filter(
+          layer =>
+            tileRequest.buildings !== 'only' &&
+            layer.type === 'symbol' &&
+            layer.source === tileRequest.sourceId &&
+            layer.isVisibleAtZoom(zoom) &&
+            hits.wants(layer.id),
+        )
         .map(layer => [layer.id, layer]),
     )
 
@@ -286,7 +293,10 @@ export class FeatureQueries {
   /** The features of one shape layer under the query, clipped to the tile. */
   protected addShapeHits(hits: RenderedHits, queried: QueriedTile, layer: CompiledStyleLayer, clipped: Point[]): void {
     const { tileRequest, tile, unitsPerPixel, toleranceUnits } = queried
-    const { sourceId, zoom } = tileRequest
+    const { sourceId, zoom, buildings } = tileRequest
+
+    if (buildings !== undefined && (buildings === 'only') !== (layer.type === 'fill-extrusion')) return
+
     const hitTest = featureHitTesters.get(layer.type)
     const layerName = this.style.layerNameOf(layer)
 

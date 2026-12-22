@@ -319,6 +319,8 @@ export interface QueryTile extends TileRequest {
   column: number
   /** True for the ring around the tiles under the query: only their labels can reach it. */
   labelsOnly: boolean
+  /** `'only'`: its `fill-extrusion` layers alone answer; `'none'`: every layer but those. Absent: every layer. */
+  buildings?: 'only' | 'none'
 }
 
 /** `queryRenderedFeatures` as the worker answers it. */
