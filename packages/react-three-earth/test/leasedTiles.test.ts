@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { createLeasedTile, holdTile, releaseLeases, type LeasedTile, type LeasedTilesOwner } from '../src/vector/leasedTiles.js'
+import { createLeasedTile, holdTile, refreshTiles, releaseLeases, type LeasedTile, type LeasedTilesOwner } from '../src/vector/leasedTiles.js'
 import { RefCountedCache } from '../src/vector/RefCountedCache.js'
 import type { TileBucket, TileRequest } from '../src/vector/worker/types.js'
 
@@ -60,6 +60,28 @@ describe('a tile of labels or buildings whose download fails', () => {
     expect(placed).toEqual([null])
     expect(loads).toHaveLength(4)
     expect(warn).toHaveBeenCalledOnce()
+  })
+
+  it('takes a refresh that arrives while it waits, once', async () => {
+    const { owner, placed, loads, bucket, cache } = setUp(1)
+
+    await vi.advanceTimersByTimeAsync(100)
+    cache.discard('tile')
+    refreshTiles(owner, () => true)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(placed).toEqual([bucket])
+    expect(loads).toEqual([0, 100])
+  })
+
+  it('is still asked for again when a refresh fails while it waits', async () => {
+    const { owner, placed, loads, bucket, cache } = setUp(2)
+
+    await vi.advanceTimersByTimeAsync(100)
+    cache.discard('tile')
+    refreshTiles(owner, () => true)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(placed).toEqual([bucket])
+    expect(loads).toEqual([0, 100, 500])
   })
 
   it('is left alone once it is out of view', async () => {

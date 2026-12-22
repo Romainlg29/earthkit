@@ -330,7 +330,13 @@ export class PMTilesFetcher implements VectorTileFetcher {
   }
 
   async fetchTile(x: number, y: number, z: number, options?: TileLoadOptions): Promise<Uint8Array | null> {
-    const response = await this.archive.getZxy(z, x, y, options?.signal)
+    const { archive } = this
+    const response = await archive.getZxy(z, x, y, options?.signal).catch((error: unknown) => {
+      // pmtiles keeps a directory whose read failed as failed, for every tile under it: the next tile gets a fresh reader.
+      if (options?.signal?.aborted !== true && this.archive === archive) this.archive = new PMTiles(archive.source)
+
+      throw error
+    })
 
     if (response === undefined || response.data.byteLength === 0) return null
 

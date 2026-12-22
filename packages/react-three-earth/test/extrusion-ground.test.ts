@@ -65,4 +65,13 @@ describe('ground under buildings', () => {
     expect(readAt(6900, 3)).toBe(0)
     expect(extrusions.loading).toBe(false)
   })
+  it('is loading while a tile downloads, but asks for no frames until it arrives', () => {
+    const { extrusions, tile } = groundReads()
+    const frames = extrusions as unknown as { readingGround: boolean }
+
+    expect(frames.readingGround).toBe(true)
+    tile.loaded = false
+    expect(extrusions.loading).toBe(true)
+    expect(frames.readingGround).toBe(false)
+  })
 })

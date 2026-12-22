@@ -129,13 +129,21 @@ export class Extrusions implements FlatMorphHost {
 
   /** True while building tiles the camera asks for are still being processed, or wait for the terrain under them (first read or a re-read after the terrain changed). */
   get loading(): boolean {
-    // Buildings reading the ground again since the terrain changed are still settling.
+    if (this.readingGround) return true
+
+    for (const key of this.requestedKeys) if (this.tiles.get(key)?.loaded !== true) return true
+
+    return false
+  }
+
+  /** True while buildings wait for their first ground, or for a new read of it since the terrain changed: each frame reads some. */
+  protected get readingGround(): boolean {
     if (this.refreshPending) return true
 
     for (const key of this.requestedKeys) {
       const tile = this.tiles.get(key)
 
-      if (tile === undefined || !tile.loaded || (tile.extrusions !== null && !tile.ready)) return true
+      if (tile !== undefined && tile.loaded && tile.extrusions !== null && !tile.ready) return true
     }
 
     return false
@@ -182,8 +190,8 @@ export class Extrusions implements FlatMorphHost {
     setScreenClipMask(this.materials.depth, plane)
     this.statistics.updateMilliseconds = performance.now() - start
 
-    // Buildings waiting for their first ground, or to read it again since the terrain changed (both `loading`), ask for frames.
-    return this.pyramidDue || this.loading
+    // A tile still downloading, or waiting to be asked for again, asks for its frame when it arrives.
+    return this.pyramidDue || this.readingGround
   }
 
   /** The building tiles held, drawn or not, for feature queries. */
