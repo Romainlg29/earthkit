@@ -63,7 +63,7 @@ const precipitationDrawn = result => [
     'a downpour with lightning adds the flashes and the wet lens, in order after the rain',
     result.stormPasses?.join() === 'precipitation:radiance:-50:fused,lightning:radiance:-40:fused,lens-droplets:radiance:50:unavailable',
   ],
-  ['the lightning flashes (several in 4 s at 60 a minute) and the lens is wet', result.stormPlugins?.flashes > 0 && result.stormPlugins?.wetness > 0.3],
+  ['the lightning flashes (60 a minute) and the lens is wet', result.stormPlugins?.flashes > 0 && result.stormPlugins?.wetness > 0.3],
   [
     'at a boltShare of 1, every flash since strikes as a bolt',
     result.stormPlugins?.boltShare === 1 &&
