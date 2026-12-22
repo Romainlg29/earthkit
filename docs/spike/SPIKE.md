@@ -1372,6 +1372,10 @@ outputs, so WebGL2 and WebGPU fill and read it the same way. It is refilled once
 from `AtmosphereContext.getAerialPerspective`, so the model, the ellipsoid mapping and the sun are the same as the exact
 path's. Only perspective cameras.
 
+On an M4 (2880×1800, low views with the horizon, frames of 4.5 to 5.4 ms) it saves 0.5 to 0.6 ms; no pixel differed by more
+than 6/255 on the terrain. In the same views 4× MSAA costs 0.5 ms on top of FXAA, and dropping FXAA instead leaves the edges
+jagged.
+
 ### Ellipsoid mapping
 
 `correctPositionForEllipsoid` moves an Earth-centred position radially so that its distance from the centre minus

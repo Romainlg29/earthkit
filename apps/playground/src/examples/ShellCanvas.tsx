@@ -2,6 +2,7 @@ import { Canvas, useThree } from '@react-three/fiber'
 import { setCameraView, type CameraController, type CameraView, type Earth as EarthImpl } from '@earthkit/globe'
 import {
   Atmosphere,
+  AtmosphereAerialPerspectiveVolume,
   AtmosphereHeightFog,
   AtmosphereLightShafts,
   AtmosphereObjectShadows,
@@ -121,6 +122,7 @@ export const ShellCanvas = ({
         {atmosphere ? (
           <Atmosphere exposure={atmosphereExposure} initialParameters={atmosphereParameters} sunOcclusion={atmosphereSunOcclusion} {...atmosphereLoading}>
             <AtmosphereStars />
+            <AtmosphereAerialPerspectiveVolume />
             {standInSky ? <AtmosphereStandInSky /> : null}
             {atmosphereHeightFog ? <AtmosphereHeightFog {...atmosphereHeightFog} /> : null}
             {objectShadows ? <AtmosphereObjectShadows {...objectShadows} /> : null}
