@@ -199,7 +199,9 @@ last left. So a plugin's sea composes with any terrain style and any imagery.
 
 `mask` (a boolean node, `NodeMaterial.maskNode`) discards the fragments where it is false, so geometry of the plugin's
 own can stand in for the ground there (`@earthkit/water`'s displaced sea mesh near the camera). Combine with the input,
-never replace it: `mask: inputs.mask.and(myMesh.covers(point).not())`.
+never replace it: `mask: inputs.mask.and(myMesh.covers(point).not())`. The terrain's shader ends where it discards; for
+the mask of your own mesh, `endDiscardedFragments(mask)` (`@earthkit/globe/nodes`) does the same under WebGPU, which
+otherwise runs a discarded fragment to the end. Draw the mesh before the terrain (`mesh.renderOrder = -1`) when it lies over it.
 
 ```ts
 import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe/plugin'

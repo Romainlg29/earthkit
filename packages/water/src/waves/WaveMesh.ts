@@ -1,5 +1,6 @@
 import { compileInBackground, enableBackgroundCompilation } from '@earthkit/globe/rendering'
 import { type Terrain } from '@earthkit/globe'
+import { endDiscardedFragments } from '@earthkit/globe/nodes'
 import { Box3, type BufferGeometry, DoubleSide, Frustum, Matrix4, Mesh, Vector2, type Camera, type GeometryGroup } from 'three'
 import { abs, float, frontFacing, max, select, smoothstep, transformNormalToView, uniform, varying, vec3, vec4 } from 'three/tsl'
 import { MeshPhysicalNodeMaterial, type Node, type WebGPURenderer } from 'three/webgpu'
@@ -185,13 +186,14 @@ export class WaveMesh {
       surfSlope: surf => this.surfSlope(surf),
       interactionAt: (plane, spacingMeters) => this.interactionAt(plane, spacingMeters),
     }
-    const material = this.createMaterial(shade)
 
-    this.material = material
-    this.mesh = new Mesh(createRings(resolution, levels), [material])
+    this.material = this.createMaterial(shade)
+    this.mesh = new Mesh(createRings(resolution, levels), [this.material])
     this.mesh.name = 'WaveMesh'
     // The vertices move on the GPU: the bounds on the CPU do not hold them. `update` culls its blocks instead.
     this.mesh.frustumCulled = false
+    // Before the terrain, whose seafloor and sea the depth test then skips under it.
+    this.mesh.renderOrder = -1
     this.mesh.matrixAutoUpdate = false
     this.mesh.visible = false
   }
@@ -606,9 +608,8 @@ export class WaveMesh {
     material.emissiveNode = select(frontFacing, emissive ?? vec3(0), underside ?? vec3(0)) as unknown as Node<'vec3'>
     // Seen from below, the surface faces down.
     material.normalNode = transformNormalToView(select(frontFacing, normal, normal.negate()) as unknown as Node<'vec3'>)
-    // Only over water, where it lies after the waves moved it (the terrain's sea gives way by the same map); beyond the
-    // terrain's edge of the mesh (`coverage`), the terrain draws the sea.
-    material.maskNode = this.coverage(drawnPlane).greaterThan(0.5).and(this.coversWater(drawnPlane))
+    // Over water only, where the waves moved it (the terrain gives way by the same map), up to its edge (`coverage`).
+    material.maskNode = endDiscardedFragments(this.coverage(drawnPlane).greaterThan(0.5).and(this.coversWater(drawnPlane)) as unknown as Node<'bool'>)
   }
 
   /** The interactive waves at a point of the plane (height, slope east and north, foam), or none without them. */

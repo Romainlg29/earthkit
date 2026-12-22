@@ -2,6 +2,7 @@ import type { Material } from 'three'
 import { bool, materialColor, materialEmissive, materialMetalness, materialNormal, materialRoughness, vec4 } from 'three/tsl'
 import type { Node, NodeMaterial } from 'three/webgpu'
 
+import { endDiscardedFragments } from '../core/endDiscardedFragments.js'
 import type { TerrainShadingDefinition, TerrainShadingInputs } from '../plugins/terrainShadings.js'
 
 /**
@@ -360,7 +361,7 @@ const buildSlots = ({ bases, overlay, shadings }: TerrainMaterialState): SlotNod
   for (const definition of definitions) inputs = applyShading(inputs, definition)
 
   // No shading masked: no discard in the shader.
-  return { ...inputs, mask: inputs.mask === KEEP_EVERY_FRAGMENT ? bases.mask : inputs.mask }
+  return { ...inputs, mask: inputs.mask === KEEP_EVERY_FRAGMENT ? bases.mask : endDiscardedFragments(inputs.mask) }
 }
 
 /** The mask shadings start from when the material has none: every fragment kept. */

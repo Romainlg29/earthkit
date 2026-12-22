@@ -403,6 +403,7 @@
         "packages/react-three-earth/src/core/EarthRenderPipeline.ts",
         "packages/react-three-earth/src/core/TranslucentPass.ts",
         "packages/react-three-earth/src/core/backgroundCompilation.ts",
+        "packages/react-three-earth/src/core/endDiscardedFragments.ts",
         "packages/react-three-earth/src/core/featureFilter.ts",
         "packages/react-three-earth/src/core/geodesy.ts",
         "packages/react-three-earth/src/core/projection.ts",
