@@ -470,8 +470,8 @@ describe('far extrusion tiles', () => {
     const style = buildingStyle()
     const [layer] = style.layers
 
-    // 15 and 45 m: three pixels at zoom 13 are 21 m there.
-    Object.assign(layer!.paint, { 'fill-extrusion-height': ['/', ['get', 'height'], 2] })
+    // 10 and 30 m: two pixels at zoom 13 are 14 m there.
+    Object.assign(layer!.paint, { 'fill-extrusion-height': ['/', ['get', 'height'], 3] })
     const processor = await MapStyleProcessor.create(
       { style, baseUrl: 'https://maps.test/style.json', requestHeaders: {}, localFontFamily: 'x', extrusions: true },
       { fetch },

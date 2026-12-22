@@ -22,8 +22,11 @@ interface ExtrusionLayer {
   rebuildKeys: Set<string>
 }
 
-/** Height of the walls left out in tiles read deeper than they are drawn at, in CSS pixels at the zoom they are drawn at. */
-const ROOF_ONLY_PIXELS = 3
+/**
+ * Height of the walls left out in tiles read deeper than they are drawn at, in CSS pixels at the zoom they are drawn at.
+ * At 3 low blocks lose the shaded sides that tell them from the ground, and it saves only 0.4 ms more than 2 (Mac M4).
+ */
+const ROOF_ONLY_PIXELS = 2
 const EARTH_CIRCUMFERENCE_METERS = 2 * Math.PI * WGS84_SEMI_MAJOR_AXIS_METERS
 
 /**

@@ -180,8 +180,7 @@ export class Extrusions implements FlatMorphHost {
     setScreenClipMask(this.materials.depth, plane)
     this.statistics.updateMilliseconds = performance.now() - start
 
-    // Buildings waiting for their first ground, or to read it again since the terrain changed (both `loading`), ask for
-    // frames; retries of points with no terrain under them ride on frames drawn anyway.
+    // Buildings waiting for their first ground, or to read it again since the terrain changed (both `loading`), ask for frames.
     return this.pyramidDue || this.loading
   }
 
@@ -327,17 +326,18 @@ export class Extrusions implements FlatMorphHost {
   }
 
   /**
-   * Whether a read tile's grid is read again now: in full once the terrain changed, or its unknown points (a retry).
+   * Whether a read tile's grid is read again now that the terrain changed: in full, or first its unknown points (a retry).
    *
    * @hot
    */
   protected startsGridPass(tile: ExtrusionTile, frame: ExtrusionFrame): boolean {
-    // Retries of unknown points (every 500 ms) never put off the full refresh, once the terrain has changed.
-    const terrainChanged = tile.gridTerrainVersion !== frame.terrainVersion
+    // The same drawn tiles give the same heights, and leave the same points unknown.
+    if (tile.gridTerrainVersion === frame.terrainVersion) return false
 
-    if (terrainChanged) this.refreshPending = true
+    this.refreshPending = true
 
-    if (terrainChanged && frame.timeMilliseconds - tile.gridRefreshedAt >= ELEVATION_REFRESH_MILLISECONDS) tile.gridRetry = false
+    // Retries of unknown points (every 500 ms) never put off the full refresh.
+    if (frame.timeMilliseconds - tile.gridRefreshedAt >= ELEVATION_REFRESH_MILLISECONDS) tile.gridRetry = false
     else if (frame.timeMilliseconds - tile.gridReadAt >= ELEVATION_RETRY_MILLISECONDS && tile.gridUnknown > 0) tile.gridRetry = true
     else return false
 

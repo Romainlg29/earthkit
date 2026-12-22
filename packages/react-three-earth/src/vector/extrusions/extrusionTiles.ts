@@ -78,7 +78,7 @@ const MAXIMUM_TILE_LEAN = 2e-3
 export const PYRAMID_INTERVAL_MILLISECONDS = 100
 /** The terrain under buildings is read again at most this often, once its drawn tiles have changed (finer terrain). */
 export const ELEVATION_REFRESH_MILLISECONDS = 1000
-/** A grid with points where no terrain was loaded is read again this soon. */
+/** Points where no terrain was loaded are read again this soon, once the drawn tiles have changed. */
 export const ELEVATION_RETRY_MILLISECONDS = 500
 /** As labels: coarse terrain tiles sag below the ellipsoid between their vertices. */
 export const MINIMUM_ELEVATION_METERS = -500
