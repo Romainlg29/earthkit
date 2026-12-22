@@ -97,7 +97,8 @@ export class EarthTilesets implements Iterable<Tileset> {
     if (stopRequests === undefined) return false
 
     stopRequests()
-    this.version++
+    // With its own count, which leaves the sum: `groundVersion` never comes back to a value it had.
+    this.version += tileset.groundVersion + 1
     this.entries.delete(tileset)
     tileset.setView(null)
     this.earth.remove(tileset.object)
@@ -128,12 +129,11 @@ export class EarthTilesets implements Iterable<Tileset> {
     return false
   }
 
-  /** Changes whenever a ray to the ground may answer differently: tiles shown, hidden or moved, a tileset added. */
+  /** Goes up whenever a ray to the ground may answer differently: tiles shown, hidden or moved, a tileset added. */
   get groundVersion(): number {
     let version = this.version
 
-    // Each only goes up, and `version` moves on when one leaves: two states share no sum in practice.
-    for (const tileset of this.entries.keys()) if (tileset.ground) version += tileset.groundVersion
+    for (const tileset of this.entries.keys()) version += tileset.groundVersion
 
     return version
   }
@@ -244,12 +244,23 @@ export class EarthTilesets implements Iterable<Tileset> {
     }
   }
 
-  /** Whether the ground without the tilesets stands before a hit: a hill, or the globe itself. */
+  /** Whether a hill of the terrain, or the globe itself, stands before a hit. */
   protected hiddenByTerrain(screen: ScreenPosition, hit: Intersection): boolean {
     const distance = this.earth.camera.distanceToTerrain(screen)
 
     // A little ground over the foot of a building still leaves the building what one meant to pick.
-    return distance !== null && distance < hit.distance * 0.99 - 1
+    if (distance !== null) return distance < hit.distance * 0.99 - 1
+
+    return this.earth.view.morph !== 1 && this.behindTheGlobe(hit)
+  }
+
+  /** Beyond the horizon, where no terrain is loaded to tell. Not by height: ground below the ellipsoid is common. */
+  protected behindTheGlobe(hit: Intersection): boolean {
+    const { ray } = raycaster
+
+    if (WGS84_ELLIPSOID.intersectRay(ray, groundPoint) === null || groundPoint.distanceTo(ray.origin) > hit.distance) return false
+
+    return WGS84_ELLIPSOID.getPositionToNormal(hit.point, up).dot(ray.direction) > 0
   }
 
   protected aimDown(longitudeRadians: number, latitudeRadians: number, heightMeters: number): void {

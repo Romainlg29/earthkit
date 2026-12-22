@@ -238,28 +238,30 @@ export class CameraRays {
     return target.copy(tilesetPoint)
   }
 
-  /**
-   * How far the terrain is under a screen point, without the tilesets (the globe itself where no tile is loaded), or
-   * null on sky.
-   */
+  /** How far the loaded terrain is under a screen point, without the tilesets; null where none is loaded, and on sky. */
   distanceToTerrain({ xPixels, yPixels }: ScreenPosition): number | null {
     const { earth, camera } = this.options
+
+    if (earth.terrain === null) return null
 
     this.setScreenRay(xPixels, yPixels, ray)
     if (camera.onFlatMap) {
       const point = this.intersectRelief(this.toFlatRay(ray, flatRay), flatPoint, true)
 
-      return point === null ? null : point.applyMatrix4(earth.view.flatToEarth).distanceTo(ray.origin)
+      if (point === null) return null
+
+      const { longitudeRadians, latitudeRadians } = earth.view.flatToGeodetic(point)
+      const longitude = MathUtils.degToRad(wrapLongitudeDegrees(MathUtils.radToDeg(longitudeRadians)))
+
+      if (earth.terrain.sampleElevation(longitude, latitudeRadians) === null) return null
+
+      return point.applyMatrix4(earth.view.flatToEarth).distanceTo(ray.origin)
     }
 
     raycaster.ray.copy(ray)
     hits.length = 0
-    if (earth.terrain !== null) raycaster.intersectObject(earth.terrain.object, true, hits)
-
-    let distance = WGS84_ELLIPSOID.intersectRay(ray, surfacePoint) === null ? Infinity : surfacePoint.distanceTo(ray.origin)
-
-    // The terrain stands above or below the ellipsoid: where it is loaded, it alone answers.
-    if (hits.length > 0) distance = hits.reduce((nearest, hit) => Math.min(nearest, hit.distance), Infinity)
+    raycaster.intersectObject(earth.terrain.object, true, hits)
+    const distance = hits.reduce((nearest, hit) => Math.min(nearest, hit.distance), Infinity)
 
     hits.length = 0
 

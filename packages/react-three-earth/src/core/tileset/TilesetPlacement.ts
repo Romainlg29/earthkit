@@ -41,8 +41,10 @@ interface PlacedTile {
   /** From the globe's frame at the tile's centre to the tileset's frame, inverted: the tile seen from its centre. */
   readonly fromCenter: Matrix4
   flat: boolean
-  /** The placement its world matrices were last worked out for. */
+  /** The placement and the map's view its world matrices were last worked out for, and the copy of the world it is on. */
   placedVersion: number
+  viewVersion: number
+  eastMeters: number
 }
 
 const sphere = new Sphere()
@@ -74,6 +76,8 @@ export class TilesetPlacement {
   dirty = true
   protected readonly tiles = new WeakMap<object, PlacedTile>()
   protected readonly regions = new WeakMap<object, { version: number; region: number[] }>()
+  /** Goes up with the morph and the map's anchor. */
+  protected viewVersion = 0
   protected lastMorph = 0
   protected lastReferenceXMeters = 0
   protected readonly lastFlatToEarth = new Matrix4()
@@ -100,6 +104,8 @@ export class TilesetPlacement {
       fromCenter: new Matrix4(),
       flat: false,
       placedVersion: -1,
+      viewVersion: -1,
+      eastMeters: 0,
     })
   }
 
@@ -115,12 +121,14 @@ export class TilesetPlacement {
     if (!this.dirty && !this.followView(view, morph)) return false
 
     this.dirty = false
-    for (const tile of visibleTiles) this.placeTile(tile, view, morph)
+    let moved = false
+
+    for (const tile of visibleTiles) if (this.placeTile(tile, view, morph)) moved = true
 
     // Active ones off screen too: raycasts test them.
-    for (const tile of activeTiles) if (!visibleTiles.has(tile)) this.placeTile(tile, view, morph)
+    for (const tile of activeTiles) if (!visibleTiles.has(tile) && this.placeTile(tile, view, morph)) moved = true
 
-    return true
+    return moved
   }
 
   /**
@@ -152,7 +160,12 @@ export class TilesetPlacement {
       return changed
     }
 
-    if (morph === this.lastMorph && view.worldCopyReferenceXMeters === this.lastReferenceXMeters && this.lastFlatToEarth.equals(view.flatToEarth)) return false
+    const sameView = morph === this.lastMorph && this.lastFlatToEarth.equals(view.flatToEarth)
+
+    // The reference follows the camera: each tile then tells whether another copy of the world is nearer.
+    if (sameView && view.worldCopyReferenceXMeters === this.lastReferenceXMeters) return false
+
+    if (!sameView) this.viewVersion++
 
     this.lastMorph = morph
     this.lastReferenceXMeters = view.worldCopyReferenceXMeters
@@ -161,39 +174,56 @@ export class TilesetPlacement {
     return true
   }
 
-  /** @hot */
-  protected placeTile(tile: Tile, view: ViewMorph | null, morph: number): void {
+  /**
+   * Places one tile, unless it stands where it should. True when it moved.
+   *
+   * @hot
+   */
+  protected placeTile(tile: Tile, view: ViewMorph | null, morph: number): boolean {
     const { scene } = engineDataOf(tile)
     const placed = this.tiles.get(tile)
 
-    if (scene === null || placed === undefined) return
+    if (scene === null || placed === undefined) return false
 
-    if (view === null || morph === 0) {
-      // The tiles' group moves its children only through their own automatic matrices, which these do without.
-      if (placed.flat || placed.placedVersion !== this.version) {
-        placed.flat = false
-        placed.placedVersion = this.version
-        placed.draw.morph = 0
-        scene.visible = true
-        scene.matrix.copy(placed.matrix)
-        scene.updateMatrixWorld(true)
-      }
-
-      return
-    }
+    if (view === null || morph === 0) return this.placeOnGlobe(scene, placed)
 
     if (placed.version !== this.version) this.measure(tile, placed)
 
     const eastMeters = wrapMercatorXNear(longitudeToMercatorX(placed.longitudeRadians), view.worldCopyReferenceXMeters) - view.anchorMercatorXMeters
+
+    if (placed.flat && placed.placedVersion === this.version && placed.viewVersion === this.viewVersion && placed.eastMeters === eastMeters) return false
+
     const northMeters = latitudeToMercatorY(placed.latitudeRadians) - latitudeToMercatorY(view.anchorLatitudeRadians)
     const tileMorph = unrollMorphAt(morph, Math.sqrt(eastMeters * eastMeters + northMeters * northMeters))
 
     placed.flat = true
+    placed.placedVersion = this.version
+    placed.viewVersion = this.viewVersion
+    placed.eastMeters = eastMeters
     placed.draw.morph = tileMorph
-    scene.visible = placed.radiusMeters < LARGEST_FLAT_TILE_RADIUS_METERS
+    placed.draw.hidden = placed.radiusMeters >= LARGEST_FLAT_TILE_RADIUS_METERS
+    scene.visible = !placed.draw.hidden
     composeFrame(placeOnMap(placed, view, tileMorph, frame), scene.matrix)
     scene.matrix.premultiply(this.inverse).multiply(placed.fromCenter)
     scene.updateMatrixWorld(true)
+
+    return true
+  }
+
+  /** @hot */
+  protected placeOnGlobe(scene: Object3D, placed: PlacedTile): boolean {
+    if (!placed.flat && placed.placedVersion === this.version) return false
+
+    placed.flat = false
+    placed.placedVersion = this.version
+    placed.draw.morph = 0
+    placed.draw.hidden = false
+    scene.visible = true
+    scene.matrix.copy(placed.matrix)
+    // The tiles' group moves its children only through their own automatic matrices, which these do without.
+    scene.updateMatrixWorld(true)
+
+    return true
   }
 
   protected measure(tile: Tile, placed: PlacedTile): void {

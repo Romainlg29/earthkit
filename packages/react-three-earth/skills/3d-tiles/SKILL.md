@@ -26,7 +26,7 @@ requires:
 
 Read `getting-started` first. `<Tileset url>` streams a [3D Tiles](https://github.com/CesiumGS/3d-tiles) tileset: textured
 meshes (photogrammetry, buildings, BIM), instanced models, point clouds and Gaussian splats, in the formats of 3D Tiles
-1.0 (`b3dm`, `i3dm`, `pnts`, `cmpt`) and 1.1 (glTF). Tiles are lit and hazed by `<Atmosphere>`, follow the globe to the
+1.0 (`b3dm`, `i3dm`, `pnts`, `cmpt`) and 1.1 (glTF, implicit tiling; of several contents in one implicit tile, the first). Tiles are lit and hazed by `<Atmosphere>`, follow the globe to the
 flat map, and count as ground: the camera stays above them, and drawing, measuring and pins sit on them.
 
 ## Setup
@@ -131,7 +131,8 @@ export function Statue() {
 
 `position` puts its origin there. A tileset that is on the Earth already is moved so that the middle of its foot stands at
 `position`; leave it out to keep the author's place. `heightOffsetMeters` raises it: heights are above the WGS84
-ellipsoid, and data in heights above sea level is off by the geoid (up to 100 m). These, `errorTargetPixels`,
+ellipsoid, and data in heights above sea level is off by the geoid (up to 100 m). Neither moves a tileset of the whole Earth (Google's tiles, Cesium OSM Buildings), whose
+`getBounds()` is null too. These, `errorTargetPixels`,
 `memoryBudgetBytes`, `pointSizePixels`, `ground` and `visible` change without a reload.
 
 ### Read the building under the pointer
@@ -188,7 +189,8 @@ export function WhiteCity() {
 }
 ```
 
-The callback gets each tile's node material once, as the tile loads; change it, or return another node material. Tiles
+The callback gets each tile's node material once, as the tile loads; change it, or return a new node material. Never return
+the same one twice, since it is disposed with its tile: share nodes and textures of your own instead. Tiles
 already loaded keep theirs: give the tileset a new `key` to change them all.
 
 ### Vanilla
@@ -211,7 +213,7 @@ tileset.dispose() // for good; earth.dispose() does it for those still on the ea
 ### HIGH: The terrain pokes through the tiles
 
 Photogrammetry holds its own ground, a little above or below the terrain's. Raise it with `heightOffsetMeters`, or draw
-the map without `<Terrain>` where the tileset covers the view.
+the map without `<Terrain>` where the tileset covers the view (the only way with a tileset of the whole Earth).
 
 ### HIGH: Loaders or plugins made on every render
 

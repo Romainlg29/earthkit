@@ -22,6 +22,8 @@ export interface TileDrawState {
   readonly tileset: TilesetDrawState
   /** 0 on the globe, 1 on the flat map: how far the unroll has reached the tile. */
   morph: number
+  /** Not drawn on the flat map: too wide to lie on it. Rays pass through it too. */
+  hidden: boolean
 }
 
 /** The draw state of the tile this object belongs to (`setTileDrawState`). */

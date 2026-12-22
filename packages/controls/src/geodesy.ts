@@ -100,7 +100,7 @@ export const groundHeightMeters = (earth: Earth, position: Vector3): number | nu
  */
 export const clampAboveTerrain = (earth: Earth, camera: Camera, minimumHeightMeters: number): boolean => {
   geodeticFromCartesian(camera.position, scratch)
-  const ground = earth.sampleGroundElevation(scratch.longitudeRadians, scratch.latitudeRadians)
+  const ground = earth.sampleGroundElevation(scratch.longitudeRadians, scratch.latitudeRadians, scratch.heightMeters - minimumHeightMeters)
   const lowest = (ground ?? 0) + minimumHeightMeters
 
   if (scratch.heightMeters >= lowest) return false

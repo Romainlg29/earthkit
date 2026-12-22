@@ -6,6 +6,7 @@ import { GaussianSplat } from 'three/addons/objects/GaussianSplat.js'
 
 import { setBaseOutputNode } from '../../tiles/wrapFadeNodeMaterial.js'
 import type { SplatAttribute } from './decodeSpz.js'
+import { accelerateSplatRaycast } from './splatRaycast.js'
 import { srgbPointOutputNode } from './tilesetNodes.js'
 
 export { GLTFGaussianSplatLoaderExtension }
@@ -86,6 +87,7 @@ export const prepareSplats = (splat: GaussianSplat): GaussianSplat => {
     depthMaterial.needsUpdate = true
   }
   splat.add(depth)
+  accelerateSplatRaycast(splat)
   splat.userData.splatBytes = splatBytes(splat)
   geometry.addEventListener('dispose', () => disposeSplatBuffers(splat))
 

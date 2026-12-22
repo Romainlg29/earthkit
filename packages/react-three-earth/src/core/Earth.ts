@@ -652,12 +652,12 @@ export class Earth extends Group<EarthEventMap> {
 
   /**
    * Height of the ground as drawn at a position (radians): the terrain's, or the top of a tileset that counts as ground
-   * where it is higher. Null where neither is loaded. For cameras and moving objects: `queryTerrainElevation` is exact
-   * on the terrain and costs a raycast, this reads the terrain's mesh and casts a ray only where a tileset stands.
+   * where it is higher. Null where neither is loaded. Reads the terrain's mesh, and casts a ray only where a tileset
+   * stands. To keep something above the ground, pass its height as `belowMeters`: no ray is cast from above every top.
    */
-  sampleGroundElevation(longitudeRadians: number, latitudeRadians: number): number | null {
+  sampleGroundElevation(longitudeRadians: number, latitudeRadians: number, belowMeters?: number): number | null {
     const terrain = this.terrain?.sampleElevation(longitudeRadians, latitudeRadians) ?? null
-    const tileset = this.tilesets.sampleElevation(longitudeRadians, latitudeRadians)
+    const tileset = this.tilesets.sampleElevation(longitudeRadians, latitudeRadians, belowMeters)
 
     return terrain === null || tileset === null ? (terrain ?? tileset) : Math.max(terrain, tileset)
   }

@@ -1,84 +1,17 @@
-import { WebGLCoordinateSystem, PerspectiveCamera, Raycaster, Vector3 } from 'three'
-import type { WebGPURenderer } from 'three/webgpu'
+import { type PerspectiveCamera, Raycaster, Vector3 } from 'three'
+import { MeshStandardNodeMaterial, type NodeMaterial } from 'three/webgpu'
+import type { Tile } from '3d-tiles-renderer'
+import { CesiumIonAuthPlugin } from '3d-tiles-renderer/core/plugins'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { tilesetJson, tilesetTile } from '../../../apps/playground/fixtures/tileset.js'
 import { setCameraView, toCartesian } from '../src/core/camera.js'
-import { Earth } from '../src/core/Earth.js'
 import { GlobeController } from '../src/core/GlobeController.js'
-import { Tileset, type TilesetLoadError, type TilesetOptions } from '../src/core/Tileset.js'
+import { Tileset } from '../src/core/Tileset.js'
+import { TilesetPlacement } from '../src/core/tileset/TilesetPlacement.js'
+import type { TilesetLoadError } from '../src/core/tileset/TilesetOptions.js'
+import { SUMMIT, URL_OF_FIXTURE, createEarth, load, renderer, serve, settle, stubBrowser } from './helpers/tilesetFixtures.js'
 
-const URL_OF_FIXTURE = 'https://tiles.test/tileset.json'
-const renderer = {
-  coordinateSystem: WebGLCoordinateSystem,
-  getSize: (target: { set(x: number, y: number): void }) => target.set(800, 600),
-  getPixelRatio: () => 1,
-} as unknown as WebGPURenderer
-const SUMMIT = { longitudeRadians: -Math.PI / 2, latitudeRadians: 0 }
-
-/** The fixture tileset of the playground, changed by `edit`, served from memory. */
-const serve = (edit: (json: ReturnType<typeof tilesetJson>) => object = json => json): void => {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn((url: string | URL) => {
-      const name = String(url).split('/').at(-1)!
-
-      if (name === 'tileset.json') return Promise.resolve(Response.json(edit(tilesetJson())))
-
-      const tile = tilesetTile(name.replace('.glb', ''))
-
-      return Promise.resolve(tile === null ? new Response(null, { status: 404, statusText: 'Not Found' }) : new Response(tile as BodyInit))
-    }),
-  )
-}
-
-/** The fixture without its splats, which need a WebGPU device. */
-const withoutSplats = (json: ReturnType<typeof tilesetJson>): object => {
-  return { ...json, root: { ...json.root, children: json.root.children.filter(({ content }) => content.uri !== 'splats.glb') } }
-}
-
-const createEarth = () => {
-  const earth = new Earth()
-  const camera = new PerspectiveCamera(60, 800 / 600, 1, 1e8)
-
-  setCameraView(camera, { center: [-90, 0, 3900], distanceMeters: 500, headingDegrees: 30, pitchDegrees: -30 })
-  camera.updateMatrixWorld()
-
-  return { earth, camera }
-}
-
-/** Runs frames until nothing of the tileset is loading. */
-const settle = async (earth: Earth, camera: PerspectiveCamera, tileset: Tileset): Promise<void> => {
-  await vi.waitFor(
-    () => {
-      earth.update(camera, renderer, 1 / 60)
-      camera.updateMatrixWorld()
-      expect(tileset.loading).toBe(false)
-    },
-    { timeout: 5000, interval: 5 },
-  )
-  earth.update(camera, renderer, 1 / 60)
-}
-
-const load = async (options: Partial<TilesetOptions> = {}) => {
-  const { earth, camera } = createEarth()
-  const tileset = new Tileset({ url: URL_OF_FIXTURE, fade: false, createSplatWorker: null, ...options })
-
-  earth.addTileset(tileset)
-  await settle(earth, camera, tileset)
-
-  return { earth, camera, tileset }
-}
-
-beforeEach(() => {
-  // 3DTilesRenderer schedules its work on animation frames; GLTFLoader reads the browser's name.
-  vi.stubGlobal('requestAnimationFrame', (callback: (time: number) => void) => setTimeout(() => callback(performance.now()), 0))
-  vi.stubGlobal('cancelAnimationFrame', (id: number) => clearTimeout(id))
-  vi.stubGlobal('self', globalThis)
-  vi.stubGlobal('window', { location: { href: 'https://app.test/' } })
-  vi.spyOn(console, 'warn').mockImplementation(() => {})
-  serve(withoutSplats)
-})
+beforeEach(stubBrowser)
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
@@ -252,5 +185,191 @@ describe('a camera over a tileset', () => {
     tileset.ground = false
     camera.position.copy(toCartesian([-90, 0, 3950]))
     expect(controller.lift(camera)).toBeCloseTo(3950, 3)
+  })
+})
+
+/** Lets everything already asked for arrive. */
+const wait = (milliseconds: number): Promise<void> =>
+  new Promise(resolve => {
+    setTimeout(resolve, milliseconds)
+  })
+const LOW_VIEW = { distanceMeters: 500, headingDegrees: 30, pitchDegrees: -30 }
+
+describe('a root that does not load as expected', () => {
+  it('calls nothing once disposed, even when the root arrives after', async () => {
+    const { earth, camera } = createEarth()
+    const onLoad = vi.fn()
+    const onError = vi.fn()
+    const tileset = new Tileset({ url: URL_OF_FIXTURE, createSplatWorker: null, onLoad, onError })
+
+    earth.addTileset(tileset)
+    earth.update(camera, renderer, 1 / 60)
+    earth.removeTileset(tileset)
+    tileset.dispose()
+    await wait(30)
+    expect(onLoad).not.toHaveBeenCalled()
+    expect(onError).not.toHaveBeenCalled()
+  })
+
+  it('loads nothing more when disposed while still on the earth', () => {
+    const { earth } = createEarth()
+    const tileset = new Tileset({ url: URL_OF_FIXTURE, createSplatWorker: null })
+
+    earth.addTileset(tileset)
+    tileset.dispose()
+    expect(tileset.loading).toBe(false)
+  })
+
+  it('reports a refused sign-in as an error, and never as loaded', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(new Response('{}', { status: 401, statusText: 'Unauthorized' }))),
+    )
+    const onLoad = vi.fn()
+    const onError = vi.fn()
+    const createPlugins = () => [new CesiumIonAuthPlugin({ apiToken: 'expired', assetId: '1' })]
+
+    await load({ url: undefined, createPlugins, onLoad, onError })
+    expect(onError).toHaveBeenCalledTimes(1)
+    expect(onLoad).not.toHaveBeenCalled()
+    expect(vi.mocked(console.warn).mock.calls.flat().join('')).not.toContain('Give it a position')
+  })
+})
+
+describe('a tileset with implicit tiling', () => {
+  it('loads the tiles its subtree lists', async () => {
+    const subtree = {
+      tileAvailability: { constant: 1 },
+      contentAvailability: [{ constant: 1 }],
+      childSubtreeAvailability: { constant: 0 },
+    }
+
+    serve(json => ({
+      ...json,
+      root: {
+        ...json.root,
+        children: undefined,
+        content: { uri: 'buildings.glb?{level}/{x}/{y}' },
+        implicitTiling: { subdivisionScheme: 'QUADTREE', availableLevels: 1, subtreeLevels: 1, subtrees: { uri: 'subtree.json?{level}/{x}/{y}' } },
+      },
+    }))
+    const serveTiles = vi.mocked(fetch).getMockImplementation()!
+
+    vi.mocked(fetch).mockImplementation((url, options) => {
+      const [path = ''] = String(url).split('?')
+
+      return path.endsWith('subtree.json') ? Promise.resolve(Response.json(subtree)) : serveTiles(path, options)
+    })
+    const onError = vi.fn()
+    const { earth } = await load({ onError })
+
+    expect(onError.mock.calls).toEqual([])
+    expect(earth.sampleGroundElevation(SUMMIT.longitudeRadians, SUMMIT.latitudeRadians)).toBeCloseTo(3980, 1)
+  })
+})
+
+describe('a tileset without terrain under it', () => {
+  it('is picked where the ground lies below the ellipsoid', async () => {
+    const { earth, camera, tileset } = await load({ heightOffsetMeters: -4000 })
+
+    setCameraView(camera, { center: [-90, 0, -100], ...LOW_VIEW })
+    camera.updateMatrixWorld()
+    await settle(earth, camera, tileset)
+    expect(earth.pickTileset(earth.project([-90 - 120 / 111_320, 0, -70])!)).not.toBeNull()
+  })
+
+  it('is not picked through the globe', async () => {
+    const { earth, camera } = await load()
+    const hit = { distance: 1.2e7, point: toCartesian([90, 0, 0]) }
+
+    // From the other side of the Earth, looking at its centre.
+    setCameraView(camera, { center: [-90, 0, 0], distanceMeters: 1e6, headingDegrees: 0, pitchDegrees: -90 })
+    camera.updateMatrixWorld()
+    earth.update(camera, renderer, 1 / 60)
+    vi.spyOn([...earth.tilesets][0]!, 'raycast').mockReturnValue(hit as never)
+    expect(earth.pickTileset({ xPixels: 400, yPixels: 300 })).toBeNull()
+  })
+})
+
+describe('a tileset of the whole Earth', () => {
+  const wholeEarth = { region: [-Math.PI, -Math.PI / 2, Math.PI, Math.PI / 2, 0, 9000] }
+
+  it('has no bounds to fly to, counts as ground, and stays where it is', async () => {
+    serve(json => ({
+      ...json,
+      root: { boundingVolume: wholeEarth, geometricError: 1e6, refine: 'ADD', children: [{ ...json.root, children: [] }] },
+    }))
+    const { earth, tileset } = await load({ heightOffsetMeters: 50 })
+
+    expect(tileset.getBounds()).toBeNull()
+    expect(tileset.getCenter()).toBeNull()
+    expect(earth.sampleGroundElevation(SUMMIT.longitudeRadians, SUMMIT.latitudeRadians)).toBeCloseTo(3980, 1)
+    expect(vi.mocked(console.warn).mock.calls.flat().join('')).toContain('whole Earth')
+  })
+})
+
+describe('tiles on the flat map', () => {
+  const loadFlat = async () => {
+    const { earth, camera, tileset } = await load()
+
+    earth.setView('2d', { durationSeconds: 0 })
+    earth.update(camera, renderer, 1 / 60)
+    earth.camera.jumpTo({ center: [-90, 0, 3900], distanceMeters: 500, headingDegrees: 0, pitchDegrees: -60 })
+    await settle(earth, camera, tileset)
+    earth.update(camera, renderer, 1 / 60)
+
+    return { earth, camera, tileset }
+  }
+
+  it('stand still while the camera pans', async () => {
+    const { earth, camera, tileset } = await loadFlat()
+    const version = tileset.groundVersion
+
+    for (let frame = 0; frame < 5; frame++) {
+      camera.position.x += 0.5
+      camera.updateMatrixWorld()
+      earth.update(camera, renderer, 1 / 60)
+    }
+
+    expect(tileset.groundVersion).toBe(version)
+  })
+
+  it('are placed when they turn active off screen, which no visibility event tells', async () => {
+    const { earth, camera, tileset } = await loadFlat()
+    const [tile] = tileset.tiles.activeTiles as Set<Tile>
+    const apply = vi.spyOn(TilesetPlacement.prototype, 'apply')
+    const placeTile = vi.spyOn(TilesetPlacement.prototype as unknown as { placeTile(tile: Tile): boolean }, 'placeTile')
+
+    earth.update(camera, renderer, 1 / 60)
+    expect(apply).toHaveBeenCalledTimes(1)
+    expect(placeTile).not.toHaveBeenCalled()
+    tileset.tiles.setTileActive(tile!, false)
+    tileset.tiles.setTileActive(tile!, true)
+    earth.update(camera, renderer, 1 / 60)
+    expect(placeTile.mock.calls.map(([placed]) => placed)).toContain(tile)
+  })
+})
+
+describe('Tileset.material', () => {
+  it('replaces the material of each tile', async () => {
+    const made: NodeMaterial[] = []
+    const material = () => {
+      made.push(new MeshStandardNodeMaterial({ color: 'white' }))
+
+      return made.at(-1)!
+    }
+    const { earth } = await load({ material })
+    const hit = earth.pickTileset(earth.project([-90, 0, 3980])!)!
+
+    expect(made).toContain((hit.object as unknown as { material: NodeMaterial }).material)
+  })
+
+  it('refuses one material for several tiles, saying why', async () => {
+    const shared = new MeshStandardNodeMaterial()
+    const onError = vi.fn<(failure: TilesetLoadError) => void>()
+
+    await load({ material: () => shared, onError })
+    expect(onError.mock.calls[0]![0].error.message).toContain('Return a new one per call')
   })
 })

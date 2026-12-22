@@ -2427,5 +2427,7 @@ samples and an SPZ capture of 287,000 splats, on SwiftShader: correctness only, 
 - **Points.** WebGPU draws points one pixel wide, so a cloud is instanced quads; raycasts still test the points.
 - **Splats.** three's `GaussianSplat`, with SPZ decoded in a worker. They blend and write no depth, so a second depth-only
   draw follows them, which the haze and the clouds read. Each tile sorts its own splats; tiles are ordered by their spheres.
-- **Ground.** One raycast per query, kept until tiles change, and none where the camera is above the highest top
-  (`EarthTilesets.sampleElevation`). Draped shapes and styles stay on the terrain: the tiles have no imagery to paint into.
+- **Ground.** One raycast per query, kept until tiles change, and none for a camera above the highest top when the caller
+  gives its height (`EarthTilesets.sampleElevation`, `belowMeters`). three's raycast of splats tests every one (13 ms for
+  287,000), so `splatRaycast.ts` walks a coarse grid of them instead, made at the first ray.
+  Draped shapes and styles stay on the terrain: the tiles have no imagery to paint into.

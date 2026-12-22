@@ -1,6 +1,7 @@
 import { useImperativeHandle, useLayoutEffect, type Ref } from 'react'
 
-import { Tileset as TilesetImpl, type TilesetOptions } from '../core/Tileset.js'
+import { Tileset as TilesetImpl } from '../core/Tileset.js'
+import type { TilesetOptions } from '../core/tileset/TilesetOptions.js'
 import { useEarth } from './context.js'
 import { useInstance } from './useInstance.js'
 import { useStableCallback } from './useStableCallback.js'

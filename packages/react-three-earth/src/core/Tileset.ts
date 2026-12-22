@@ -1,8 +1,7 @@
 import type { Tile } from '3d-tiles-renderer'
+import { ImplicitTilingPlugin } from '3d-tiles-renderer/core/plugins'
 import { GLTFExtensionsPlugin } from '3d-tiles-renderer/three/plugins'
-import { MathUtils, Matrix4, Sphere, type Camera, type Intersection, type Object3D, type Raycaster } from 'three'
-import type { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js'
-import type { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js'
+import { MathUtils, Matrix4, Sphere, Vector3, type Camera, type Intersection, type Object3D, type Raycaster } from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
 
 import { SettledSelectionPlugin } from '../tiles/SettledSelectionPlugin.js'
@@ -18,7 +17,8 @@ import { TilesetMaterialsPlugin, type TilesetMaterialCallback } from './tileset/
 import { engineDataOf, measureRegion, TilesetPlacement } from './tileset/TilesetPlacement.js'
 import { isGeoreferenced, tilesetMatrix } from './tileset/tilesetPlacementMatrix.js'
 import { TilesetRenderer, WHOLE_EARTH_RADIUS_METERS } from './tileset/TilesetRenderer.js'
-import { TilesetDrawState } from './tileset/tilesetState.js'
+import { TilesetDrawState, tileDrawStateOf } from './tileset/tilesetState.js'
+import type { TilesetLoadError, TilesetOptions } from './tileset/TilesetOptions.js'
 import { tilesetIllumination } from './tileset/tilesetIllumination.js'
 import { explainLoadError } from './tileset/explainLoadError.js'
 import { createSplatWorker, SplatDecoder } from './tileset/SplatDecoder.js'
@@ -28,66 +28,6 @@ const MEGABYTE_BYTES = 2 ** 20
 /** 3DTilesRenderer's `rootLoadingState` values (its `UNLOADED` and `LOADING` constants). */
 const ROOT_UNLOADED = 0
 const ROOT_LOADING = 2
-
-/** A tile or the tileset's root that did not load. */
-export interface TilesetLoadError {
-  error: Error
-  /** What failed to load. */
-  url: string
-}
-
-/**
- * How a `Tileset` is loaded, placed and drawn.
- */
-export interface TilesetOptions {
-  /** The `tileset.json` to load. Leave it out when a plugin of `createPlugins` gives it (Cesium ion). */
-  url?: string
-  /**
-   * 3DTilesRenderer plugins for this tileset, made once: authentication (`CesiumIonAuthPlugin`,
-   * `GoogleCloudAuthPlugin`), or your own.
-   */
-  createPlugins?: () => readonly object[]
-  /** Options of every `fetch`: headers, credentials. */
-  fetchOptions?: RequestInit
-  /** Screen-space error in pixels a tile may show before its finer tiles load: lower is sharper. Default: 16. */
-  errorTargetPixels?: number
-  /** GPU memory for the tileset's geometry, textures and splats, in bytes, apart from the terrain's. Default: 300 MB. */
-  memoryBudgetBytes?: number
-  /** Cross-fade tiles as they swap level of detail. Splats swap at once. Default: true. */
-  fade?: boolean
-  /** Decodes Draco-compressed tiles. Yours to configure and dispose; shared by any number of tilesets. */
-  dracoLoader?: DRACOLoader
-  /** Decodes KTX2 textures (call its `detectSupport` first). Yours to dispose. */
-  ktx2Loader?: KTX2Loader
-  /** Decodes Meshopt-compressed tiles: `MeshoptDecoder` of `three/addons/libs/meshopt_decoder.module.js`. */
-  meshoptDecoder?: unknown
-  /** Starts the worker that decodes Gaussian splats; null decodes on the main thread. Default: `createSplatWorker`. */
-  createSplatWorker?: (() => Worker) | null
-  /**
-   * Where the tileset stands. One in coordinates of its own (a splat or photogrammetry capture; x east, y north, z up)
-   * needs it: its origin goes there. One already on the Earth is moved so the middle of its foot stands there.
-   */
-  position?: GeographicTuple | null
-  /** Turns the tileset clockwise from north, in degrees. Default: 0. */
-  headingDegrees?: number
-  /** Raises the tileset, for data whose heights are above sea level and not the ellipsoid. Default: 0. */
-  heightOffsetMeters?: number
-  /** Changes or replaces each tile's material as it loads. */
-  material?: TilesetMaterialCallback
-  /** Size of the points of a point cloud, in CSS pixels. Default: 3. */
-  pointSizePixels?: number
-  /**
-   * Whether it counts as ground: the camera stays above it, and the pointer, `earth.unproject`, drawing, measuring and
-   * anchors at `'terrain'` height meet it as they meet the terrain. Default: true.
-   */
-  ground?: boolean
-  /** Credits, shown with those the tileset's plugins report. */
-  attribution?: AttributionInput
-  /** Called when the tileset's root has loaded, so its place and `getBounds()` are known. */
-  onLoad?: (tileset: Tileset) => void
-  /** Called for each tile that fails to load, instead of the console's error. */
-  onError?: (error: TilesetLoadError) => void
-}
 
 /** What a tileset reads each frame. `Earth.update` passes it. */
 export interface TilesetFrame {
@@ -103,10 +43,11 @@ interface TilesEvents {
 
 const IDENTITY = new Matrix4()
 const sphere = new Sphere()
+const litPoint = new Vector3()
 const hits: Intersection[] = []
 
 /**
- * A 3D Tiles layer: photogrammetry, buildings, point clouds or Gaussian splats, in any format 3D Tiles 1.0 and 1.1 hold.
+ * A 3D Tiles layer: photogrammetry, buildings, point clouds or Gaussian splats, in the formats of 3D Tiles 1.0 and 1.1.
  * Tiles are lit and hazed by the atmosphere, follow the globe to the flat map, and count as ground.
  *
  * @example
@@ -125,8 +66,6 @@ const hits: Intersection[] = []
 export class Tileset implements AttributionProvider {
   /** The tiles renderer underneath (3DTilesRenderer's `TilesRenderer`), for what this class leaves out. */
   readonly tiles: TilesetRenderer
-  /** Whether it counts as ground (`TilesetOptions.ground`). */
-  ground = true
   onLoad: ((tileset: Tileset) => void) | null = null
   onError: ((error: TilesetLoadError) => void) | null = null
   /** Called for each material as a tile loads (`TilesetOptions.material`). Tiles already loaded keep theirs. */
@@ -138,6 +77,9 @@ export class Tileset implements AttributionProvider {
   protected readonly materials: TilesetMaterialsPlugin
   protected readonly splatDecoder: SplatDecoder
   protected readonly cache: TilesetCache
+  protected groundValue = true
+  protected errorTargetPixelsValue = 16
+  protected activeTilesVersion = -1
   protected positionValue: GeographicTuple | null = null
   protected headingDegreesValue = 0
   protected heightOffsetMetersValue = 0
@@ -206,12 +148,15 @@ export class Tileset implements AttributionProvider {
       new GLTFExtensionsPlugin({
         metadata: true,
         rtc: true,
+        // The loaders are the app's.
+        autoDispose: false,
         dracoLoader: dracoLoader ?? null,
         ktxLoader: ktx2Loader ?? null,
         meshoptDecoder: meshoptDecoder ?? null,
         plugins: splatLoaderExtensions(this.splatDecoder),
       } as never),
     )
+    tiles.registerPlugin(new ImplicitTilingPlugin())
     tiles.registerPlugin(this.materials)
     if (fade) tiles.registerPlugin(new TilesFadePlugin())
 
@@ -258,13 +203,23 @@ export class Tileset implements AttributionProvider {
     this.requestFrame()
   }
 
+  /** Whether it counts as ground (`TilesetOptions.ground`). */
+  get ground(): boolean {
+    return this.groundValue
+  }
+
+  set ground(value: boolean) {
+    this.groundValue = value
+    this.groundVersionValue++
+  }
+
   /** Screen-space error target in pixels (`TilesetOptions.errorTargetPixels`). Applies without a reload. */
   get errorTargetPixels(): number {
-    return this.tiles.errorTarget
+    return this.errorTargetPixelsValue
   }
 
   set errorTargetPixels(value: number) {
-    this.tiles.errorTarget = value
+    this.errorTargetPixelsValue = value
     this.requestFrame()
   }
 
@@ -364,11 +319,14 @@ export class Tileset implements AttributionProvider {
     return this.tiles.root !== null && this.tiles.root !== undefined
   }
 
-  /** The box around the whole tileset, for `earth.camera.fitBounds`. Null before `onLoad`, or in no place on Earth. */
+  /**
+   * The box around the whole tileset, for `earth.camera.fitBounds`. Null before `onLoad`, for a tileset in no place on
+   * the Earth, and for one of the whole Earth.
+   */
   getBounds(): GeographicBounds | null {
     const region = this.region()
 
-    if (region === null) return null
+    if (region === null || this.spansTheEarth) return null
 
     const [west, south, east, north] = region as [number, number, number, number, number, number]
 
@@ -384,7 +342,7 @@ export class Tileset implements AttributionProvider {
   getCenter(): ElevatedTuple | null {
     const region = this.region()
 
-    if (region === null) return null
+    if (region === null || this.spansTheEarth) return null
 
     const [west, south, east, north, bottom] = region as [number, number, number, number, number, number]
 
@@ -432,7 +390,9 @@ export class Tileset implements AttributionProvider {
     raycaster.intersectObject(this.object, true, hits)
     let closest: Intersection | null = null
 
-    for (const hit of hits) if (closest === null || hit.distance < closest.distance) closest = hit
+    for (const hit of hits) {
+      if (tileDrawStateOf(hit.object)?.hidden !== true && (closest === null || hit.distance < closest.distance)) closest = hit
+    }
 
     hits.length = 0
 
@@ -441,7 +401,7 @@ export class Tileset implements AttributionProvider {
 
   /** True while its root or tiles are loading, or a loaded tile waits for the next `update`. */
   get loading(): boolean {
-    if (!this.visible) return false
+    if (!this.visible || this.disposed) return false
 
     const { stats, rootLoadingState, isLoading } = this.tiles as unknown as {
       stats: { queued: number; downloading: number; parsing: number }
@@ -460,7 +420,7 @@ export class Tileset implements AttributionProvider {
 
   /** True while tiles are shown but none has been drawn yet: their first shader compiles in the background. */
   get waitingForFirstCompile(): boolean {
-    return this.visible && this.materials.waiting(this.tiles.visibleTiles as Iterable<Tile>)
+    return this.visible && !this.disposed && this.materials.waiting(this.tiles.visibleTiles as Iterable<Tile>)
   }
 
   /** Calls `listener` whenever the tileset needs another frame. `Earth.addTileset` does. Returns a function that removes it. */
@@ -485,10 +445,17 @@ export class Tileset implements AttributionProvider {
     if (this.disposed || !this.visible) return
 
     this.followCamera(camera, renderer)
+    // Every frame: a sign-in plugin may set its own once it knows the asset.
+    this.tiles.errorTarget = this.errorTargetPixelsValue
     this.tiles.update()
+    if (this.tiles.activeTilesVersion !== this.activeTilesVersion) {
+      this.activeTilesVersion = this.tiles.activeTilesVersion
+      this.placement.dirty = true
+    }
+
     if (this.placement.apply(this.tiles.visibleTiles as Set<Tile>, this.tiles.activeTiles as Set<Tile>, this.view)) this.groundVersionValue++
 
-    this.updateDrawState(atmosphere)
+    this.updateDrawState(atmosphere, camera)
     if (this.attributionsStale && this.refreshAttributions()) for (const listener of this.attributionListeners) listener()
   }
 
@@ -500,7 +467,7 @@ export class Tileset implements AttributionProvider {
     this.tiles.setResolutionFromRenderer(camera, renderer as never)
   }
 
-  protected updateDrawState(atmosphere: Atmosphere | null): void {
+  protected updateDrawState(atmosphere: Atmosphere | null, camera: Camera): void {
     const { drawState, view } = this
 
     drawState.hasAtmosphere = atmosphere !== null
@@ -508,10 +475,19 @@ export class Tileset implements AttributionProvider {
     // The map's lamp: from the north-west, high, as hill shading is drawn.
     if (view !== null) drawState.flatLightDirection.set(-0.4, 0.4, 0.82).transformDirection(view.anchorFrame)
 
-    if (this.tiles.getBoundingSphere(sphere)) tilesetIllumination(atmosphere, sphere.center.applyMatrix4(this.placement.matrix), drawState.illumination)
+    if (!this.tiles.getBoundingSphere(sphere)) return
+
+    // A tileset of the whole Earth is lit as it is where the camera is.
+    if (this.spansTheEarth) litPoint.setFromMatrixPosition(camera.matrixWorld)
+    else litPoint.copy(sphere.center).applyMatrix4(this.placement.matrix)
+
+    tilesetIllumination(atmosphere, litPoint, drawState.illumination)
   }
 
   protected onRootLoaded(): void {
+    // A sign-in that failed ends here too, without a root: `load-error` told of it.
+    if (this.disposed || !this.ready) return
+
     if (this.region() === null) {
       console.warn(
         'Tileset: this tileset is in coordinates of its own, not on the Earth, so it is drawn nowhere. ' +
@@ -520,7 +496,10 @@ export class Tileset implements AttributionProvider {
     }
 
     this.place()
-    this.onLoad?.(this)
+    // Apart: 3DTilesRenderer drops the root when a listener throws.
+    queueMicrotask(() => {
+      if (!this.disposed) this.onLoad?.(this)
+    })
   }
 
   /** Puts the tiles where `position`, `headingDegrees` and `heightOffsetMeters` say, once the root tells where they were. */
@@ -529,13 +508,7 @@ export class Tileset implements AttributionProvider {
 
     const { group } = this.tiles
 
-    this.placement.setMatrix(
-      tilesetMatrix(sphere.center, measureRegion(engineDataOf(this.tiles.root as Tile).boundingVolume, IDENTITY)[4]!, {
-        position: this.positionValue,
-        headingDegrees: this.headingDegreesValue,
-        heightOffsetMeters: this.heightOffsetMetersValue,
-      }),
-    )
+    this.placement.setMatrix(this.spansTheEarth ? this.unmovedMatrix() : this.placedMatrix(sphere.center))
     group.matrix.copy(this.placement.matrix)
     group.matrixWorldNeedsUpdate = true
     group.updateWorldMatrix(true, false)
@@ -543,8 +516,28 @@ export class Tileset implements AttributionProvider {
     this.requestFrame()
   }
 
+  protected placedMatrix(center: Vector3): Matrix4 {
+    return tilesetMatrix(center, measureRegion(engineDataOf(this.tiles.root as Tile).boundingVolume, IDENTITY)[4]!, {
+      position: this.positionValue,
+      headingDegrees: this.headingDegreesValue,
+      heightOffsetMeters: this.heightOffsetMetersValue,
+    })
+  }
+
+  /** A tileset of the whole Earth stays where it is: moving it whole would raise one side and sink the other. */
+  protected unmovedMatrix(): Matrix4 {
+    if (this.positionValue !== null || this.headingDegreesValue !== 0 || this.heightOffsetMetersValue !== 0) {
+      console.warn(
+        'Tileset: position, headingDegrees and heightOffsetMeters do nothing for a tileset of the whole Earth. ' +
+          'Leave them out, and leave out <Terrain> if it pokes through the tiles.',
+      )
+    }
+
+    return IDENTITY
+  }
+
   protected reportError(failure: TilesetLoadError): void {
-    if (failure.error.name === 'AbortError') return
+    if (this.disposed || failure.error.name === 'AbortError') return
 
     if (this.onError !== null) {
       this.onError(failure)

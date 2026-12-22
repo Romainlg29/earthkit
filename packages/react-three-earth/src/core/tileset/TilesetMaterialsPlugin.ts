@@ -20,11 +20,12 @@ import { BackgroundCompilationGroup, compileInBackground } from '../backgroundCo
 import { createPointCloud } from './pointCloud.js'
 import { groundNormalNode, litOutputNode, unlitOutputNode } from './tilesetNodes.js'
 import { setTileDrawState, type TilesetDrawState } from './tilesetState.js'
-import type { TilesetPlacement } from './TilesetPlacement.js'
+import { engineDataOf, type TilesetPlacement } from './TilesetPlacement.js'
 
 /**
- * Changes a tile's material as it loads: edit the node material it is given, or return another one. Called once per
- * material of each tile, with one of the meshes it is on.
+ * Changes a tile's material as it loads: edit the node material it is given, or return a new one. Called once per
+ * material of each tile, with one of the meshes it is on. Never return the same material twice: it is disposed with
+ * its tile. Nodes and textures of your own may be shared.
  *
  * @example
  * ```ts
@@ -64,6 +65,8 @@ export class TilesetMaterialsPlugin {
   /** The tiles that hold something to draw. */
   protected readonly drawnTiles = new WeakSet<Tile>()
 
+  protected readonly finished = new WeakSet<NodeMaterial>()
+
   constructor(
     protected readonly placement: TilesetPlacement,
     protected readonly drawState: TilesetDrawState,
@@ -76,13 +79,13 @@ export class TilesetMaterialsPlugin {
     for (const group of this.compilationGroups.values()) if (group.drawn) return false
 
     // A tile may hold nothing to draw: an empty model compiles no shader to wait for.
-    for (const tile of visibleTiles) if (this.drawnTiles.has(tile)) return true
+    for (const tile of visibleTiles) if (this.drawnTiles.has(tile) && engineDataOf(tile).scene?.visible === true) return true
 
     return false
   }
 
   processTileModel(scene: Object3D, tile: Tile): void {
-    const draw = { tileset: this.drawState, morph: 0 }
+    const draw = { tileset: this.drawState, morph: 0, hidden: false }
     const converted = new Map<Material, NodeMaterial>()
     const clouds: Points[] = []
 
@@ -149,6 +152,13 @@ export class TilesetMaterialsPlugin {
   protected finish(object: Object3D, material: NodeMaterial): NodeMaterial {
     const result = this.customize()?.(material, object) ?? material
 
+    if (this.finished.has(result)) {
+      throw new Error(
+        'Tileset: material returned the same material for two tiles, and each is disposed with its tile. Return a new one per call, sharing its nodes.',
+      )
+    }
+
+    this.finished.add(result)
     setBaseOutputNode(result, result.outputNode ?? litOutputNode)
     if (result !== material && (object as Mesh).material === material) (object as Mesh).material = result
 

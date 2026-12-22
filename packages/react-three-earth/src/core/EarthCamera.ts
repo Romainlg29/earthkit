@@ -517,8 +517,8 @@ export class EarthCamera {
   }
 
   /**
-   * How far the terrain (or the globe where none is loaded) is under a screen point, in metres, tilesets left out.
-   * Null on sky.
+   * How far the loaded terrain is under a screen point, in metres, tilesets left out. Null where none is loaded, and
+   * on sky.
    */
   distanceToTerrain(screen: ScreenPosition): number | null {
     return this.rays.distanceToTerrain(screen)
