@@ -32,9 +32,14 @@ markers and a physically based atmosphere, on WebGPU with three's WebGL 2 fallba
 | `@earthkit/compare` | A swipe between two imagery layers. |
 | `@earthkit/terrain-style` | Stylised terrain from expressions over elevation, slope and aspect. |
 | `@earthkit/water` | A physically based sea. |
+| `@earthkit/boats` | Boats that float on that sea and leave wakes. |
 | `@earthkit/clouds` | A global cloud layer, lit by the atmosphere. |
 | `@earthkit/scatter` | Your own models scattered over the ground: trees, rocks, grass. |
-| `@earthkit/weather` | One weather setting that drives the clouds, the sea and the haze. |
+| `@earthkit/weather` | One weather setting that drives the clouds, the sea, the haze and the rain or snow. |
+| `@earthkit/controls` | Walking, drone flight and orbiting, by keyboard, mouse or gamepad. |
+| `@earthkit/physics` | Solid ground for a physics engine, with a Rapier adapter. |
+| `@earthkit/postprocessing` | Bloom, colour grading, a vignette, and a base class for your own effects. |
+| `@earthkit/baked-atmosphere` | The default sky's textures in a file, for a faster first visit. |
 
 Each plugin is built only on the globe's public API, so anything they do, your app can do too.
 

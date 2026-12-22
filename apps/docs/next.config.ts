@@ -66,6 +66,7 @@ const config: NextConfig = {
       '@earthkit/globe/tiles$': library('react-three-earth/src/tiles/index.ts'),
       '@earthkit/globe/vector$': library('react-three-earth/src/vector/index.ts'),
       '@earthkit/globe/geodesy$': library('react-three-earth/src/geodesy.ts'),
+      '@earthkit/baked-atmosphere$': library('baked-atmosphere/src/index.ts'),
       '@earthkit/weather/effects/react$': library('weather/src/effects/react.tsx'),
       '@earthkit/weather/effects$': library('weather/src/effects/index.ts'),
       ...Object.fromEntries(

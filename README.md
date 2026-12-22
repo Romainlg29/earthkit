@@ -11,10 +11,8 @@ imagery composed on the GPU, and a physically based atmosphere. Built to be exte
 coding agents: it ships its own agent skills, units are in every name, and `earth.inspect()` returns
 JSON.
 
-> **Beta.** `0.1.0-beta.0` is the first beta, after eight alphas. The 3D globe, the flat map, vector map styles and the
-> plugins are usable today, but APIs, defaults and behaviour may still change between `0.1.0-beta.*` releases without a
-> deprecation period. Pin an exact version, read the [release notes](https://github.com/Romainlg29/earthkit/releases) before upgrading, and
-> [open an issue](https://github.com/Romainlg29/earthkit/issues) when something breaks or feels wrong. See [SPIKE.md](docs/spike/SPIKE.md) for what was measured.
+> **Beta.** Usable today, but APIs, defaults and behaviour can still change between `0.1.0-beta.*` releases. Pin an exact
+> version and read the [release notes](https://github.com/Romainlg29/earthkit/releases) before upgrading.
 
 **[Read the docs](https://romainlg29.github.io/earthkit/)**, with live examples, or [try the playground](https://romainlg29.github.io/earthkit/playground/), every example in one page (needs a WebGPU browser; it also runs on phones).
 
@@ -22,42 +20,21 @@ JSON.
 
 ## Features
 
-- **WebGPU first**, with three's WebGL2 fallback, through `WebGPURenderer` and TSL node materials.
-- **Terrain** from quantized-mesh tilesets (Re:Earth Terrain, Cesium World Terrain, self-hosted) or raster-dem
-  elevation tiles (Terrarium, Mapbox Terrain-RGB, MapTiler Terrain), streamed by
-  [3DTilesRendererJS](https://github.com/NASA-AMMOS/3DTilesRendererJS) within a memory budget.
-- **Imagery** from any XYZ raster server, decoded off the main thread and composed onto terrain tiles on
-  the GPU within a per-frame time budget. Layers stack and fade at no cost.
-- **Atmosphere**: our own TSL port of Bruneton's precomputed scattering. Sky, sunlight, aerial perspective
-  and a solar ephemeris, with lookup textures generated on the device (2 to 3 s on a desktop GPU), or loaded from a
-  baked file. No network requests of its own.
-- **Fast first load**: a stand-in sky, on by default, drawn from the first frame while the real one gets ready, the
-  baked default sky from [`@earthkit/baked-atmosphere`](packages/baked-atmosphere), and `useEarthLoaded()` /
-  `earth.whenLoaded()` to know when the first view has loaded (or suspend with `useEarthLoaded({ suspend: true })`). See
-  [Fast first load](#fast-first-load).
-- **No frozen frames**: what changes after the first frame compiles in the background while the map keeps moving:
-  imagery layers and terrain shadings added or removed, map style layers (fills, lines, labels, 3D buildings), the
-  sea, the clouds and their shadows, scattered objects, the spray, and the frame's composite when the atmosphere or
-  the screen effects change. A new haze, the stand-in sky and reloading the atmosphere's textures apply live, keeping
-  the sky on screen while the new textures load. Large GeoJSON goes to the worker in pieces, the clouds' noise is
-  generated in a worker, and cloud coverage maps load without a main-thread stall.
-- **Centimetre precision anywhere on Earth**: the scene is ECEF metres and model-view matrices are computed
-  in 64-bit on the CPU.
-- **Vector map styles**: MapLibre styles (vector tiles, XYZ, TileJSON, PMTiles, GeoJSON with clusters) draped on the
-  terrain, with labels that collide and fade, 3D buildings from `fill-extrusion` layers, heatmaps, hillshade and colour
-  relief, and `queryRenderedFeatures` with layer events.
-- **Globe and flat map**: a flat 2D Web Mercator map like MapLibre's, a transition between globe and map, and MapLibre's
-  camera API (`jumpTo`, `easeTo`, `flyTo`, `fitBounds`) with headless map controls.
-- **Cameras**: the globe and flat map controllers are our own, and any `CameraController` plugs into `<EarthControls>`.
-  [`@earthkit/controls`](packages/controls) adds walking, drone flight and orbiting a place or a moving object.
-- **Anchors**: your own HTML, or three.js children, at a place on the globe and the flat map, unstyled; they sit on the
-  terrain, hide behind the horizon and fade behind ridges.
+- **Terrain and imagery**: quantized-mesh or raster elevation tiles, streamed within a memory budget, with stacked raster
+  layers composed on the GPU. Flatten or raise the ground with terrain edits.
+- **Atmosphere**: physically based sky, sun, Moon, stars and haze for any date, computed on the device.
+- **Vector map styles**: MapLibre styles on the terrain, with labels, 3D buildings, heatmaps, hillshade, feature queries and
+  layer events.
+- **Globe and flat map**: one map, a 2D Web Mercator view, the transition between them, and MapLibre's camera API.
+- **Your content**: HTML or three.js objects anchored to a place, with centimetre precision anywhere on Earth.
+- **Smooth**: tiles decode in workers and shaders compile in the background, so adding a layer does not freeze a frame.
+- **WebGPU first**, with a WebGL 2 fallback, and it runs on phones.
 - **React and vanilla are equal**: every component has a three.js class of the same name.
-- **Agent-first**: [skills](#agent-skills) shipped in the package, JSON `inspect()`, errors that say the fix.
+- **Made for coding agents**: [skills](#agent-skills) in every package, `earth.inspect()` as JSON, errors that say the fix.
 
 ## Packages
 
-All packages are versioned together: the same version of each works with the others.
+All packages share one version: keep every `@earthkit/*` package on the same one.
 
 | Package | Version | What it does |
 | --- | --- | --- |
@@ -77,47 +54,31 @@ All packages are versioned together: the same version of each works with the oth
 | [`@earthkit/postprocessing`](packages/postprocessing) | [![npm](https://img.shields.io/npm/v/@earthkit/postprocessing/beta?label=)](https://www.npmjs.com/package/@earthkit/postprocessing) | Screen effects as plugins: bloom, colour grading, vignette, and a base class for your own |
 | [`@earthkit/baked-atmosphere`](packages/baked-atmosphere) | [![npm](https://img.shields.io/npm/v/@earthkit/baked-atmosphere/beta?label=)](https://www.npmjs.com/package/@earthkit/baked-atmosphere) | The default sky's lookup textures baked into a 3 MB file, so a first visit skips generating them |
 
-Each package's README has its own quick start, and each ships [agent skills](#agent-skills).
-
 ## Install
 
 ```sh
 pnpm add -E @earthkit/globe@beta three@0.187.0 @react-three/fiber@10.0.0-alpha.6 @react-three/tsl@10.0.0-alpha.6 react react-dom
 ```
 
-ESM only, ES2024: the packages ship no CommonJS and no polyfills, so use a bundler that handles ES modules and
-target ES2024 or newer.
+- three is pinned to r187 and React Three Fiber to v10. Vanilla three.js needs only `@earthkit/globe` and `three@0.187.0`.
+- ES modules only, ES2024: use a bundler.
+- `-E` saves the exact beta version rather than a range.
 
-three is pinned to r187 and React Three Fiber to v10. Vanilla three.js only needs `@earthkit/globe`
-and `three@0.187.0`.
-
-The `beta` tag installs the latest beta, and `-E` saves its exact version (`"@earthkit/globe": "0.1.0-beta.0"`)
-rather than a range: APIs can still change between betas. Keep every `@earthkit/*` package on the same version.
-
-## Quick start (React Three Fiber)
+## Quick start
 
 ```tsx
-import { Canvas, useThree } from '@react-three/fiber'
+import { Canvas } from '@react-three/fiber'
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
-import { setCameraView } from '@earthkit/globe'
-import { Atmosphere, AttributionControl, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, RenderPipeline } from '@earthkit/globe/react'
-import { useLayoutEffect } from 'react'
-
-/** Starts the camera over Mount Fuji. R3F's default camera sits at the centre of the Earth. */
-function InitialView() {
-  const camera = useThree(state => state.camera)
-  useLayoutEffect(() => {
-    setCameraView(camera, { center: [138.7274, 35.3606, 2000], distanceMeters: 60_000, headingDegrees: -40, pitchDegrees: -25 })
-  }, [camera])
-  return null
-}
+import { Atmosphere, AtmosphereStandInSky, AttributionControl, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, RenderPipeline } from '@earthkit/globe/react'
 
 export function App() {
   return (
-    <EarthProvider date={new Date('2026-11-22T07:00:00Z')}>
+    <EarthProvider
+      date={new Date('2026-11-22T07:00:00Z')}
+      initialView={{ center: [138.7274, 35.3606], zoom: 11, headingDegrees: -40, pitchDegrees: -25 }}
+    >
       <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ near: 1, far: 1e8 }} dpr={[1, 2]}>
         <Earth>
-          <InitialView />
           <Terrain>
             <QuantizedMeshSource url="https://terrain.reearth.land/cesium-mesh/ellipsoid/" attribution="Terrain: Re:Earth Terrain, Mapterhorn" />
           </Terrain>
@@ -128,7 +89,9 @@ export function App() {
             />
           </Imagery>
           <RenderPipeline>
-            <Atmosphere />
+            <Atmosphere>
+              <AtmosphereStandInSky />
+            </Atmosphere>
           </RenderPipeline>
           <EarthControls />
           <AttributionControl style={{ position: 'absolute', right: 0, bottom: 0, background: '#fffc' }} />
@@ -139,242 +102,64 @@ export function App() {
 }
 ```
 
-The canvas needs a sized parent (`html, body, #root { height: 100%; margin: 0 }`). Every source takes an `attribution`, and `<AttributionControl />` renders them all as unstyled HTML (compact on small screens; place it with a `style` or `className`, the library ships no CSS); tile providers such as OpenStreetMap require visible credit.
+The canvas needs a sized parent (`html, body, #root { height: 100%; margin: 0 }`). Tile providers such as OpenStreetMap
+require visible credit: `<AttributionControl />` shows every source's `attribution`.
 
-## Quick start (vanilla three.js)
-
-```ts
-import { AgXToneMapping, PerspectiveCamera, Scene, Timer } from 'three'
-import { pass } from 'three/tsl'
-import { RenderPipeline, WebGPURenderer } from 'three/webgpu'
-import { Atmosphere, Earth, EarthViewControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, setCameraView } from '@earthkit/globe'
-import { prefersWebGLBackend } from '@earthkit/globe/rendering'
-
-const renderer = new WebGPURenderer({ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() })
-renderer.setSize(innerWidth, innerHeight)
-document.body.append(renderer.domElement)
-await renderer.init()
-
-const scene = new Scene()
-const camera = new PerspectiveCamera(60, innerWidth / innerHeight, 1, 1e8)
-setCameraView(camera, { center: [138.7274, 35.3606], distanceMeters: 60_000, pitchDegrees: -25 })
-
-const earth = new Earth()
-earth.connect(renderer) // 64-bit model-view matrices
-scene.add(earth)
-
-const terrain = new Terrain({ sources: [new QuantizedMeshSource({ url: 'https://terrain.reearth.land/cesium-mesh/ellipsoid/' })] })
-earth.setTerrain(terrain)
-earth.addImagery(new Imagery({ sources: [new RasterTileSource({ url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png' })] }))
-
-const atmosphere = new Atmosphere()
-atmosphere.install(renderer)
-earth.setAtmosphere(atmosphere)
-renderer.toneMapping = AgXToneMapping
-renderer.toneMappingExposure = 10
-const scenePass = pass(scene, camera)
-const pipeline = new RenderPipeline(renderer)
-pipeline.outputNode = atmosphere.createAerialPerspective(scenePass.getTextureNode('output'), scenePass.getTextureNode('depth'), camera)
-
-// Pan, zoom and turn on the globe and the flat map, with the keyboard, touch and box zoom.
-const controls = new EarthViewControls(earth)
-controls.setCamera(camera)
-controls.attach(renderer.domElement)
-
-const timer = new Timer()
-renderer.setAnimationLoop(() => {
-  timer.update()
-  controls.update(timer.getDelta())
-  earth.update(camera, renderer) // load tiles, aim the sun
-  pipeline.render()
-})
-```
+No React? See the [vanilla three.js quick start](https://romainlg29.github.io/earthkit/docs/globe/start/quick-start/#the-same-globe-in-vanilla-threejs).
 
 ## Fast first load
 
-Out of the box, the atmosphere generates its lookup textures on the device the first time (then caches them in
-IndexedDB). Meanwhile a stand-in sky shows from the first frame, then fades into the real one. Two more pieces make
-the first visit look finished sooner:
+On a first visit the GPU generates the sky's lookup textures, 2 to 3 s on a desktop and longer on a phone.
+[`@earthkit/baked-atmosphere`](packages/baked-atmosphere) downloads them instead, and a stand-in sky shows from the first
+frame:
 
 ```tsx
 import { bakedAtmosphereTexturesUrl } from '@earthkit/baked-atmosphere'
-import { Atmosphere, useEarthLoaded, RenderPipeline } from '@earthkit/globe/react'
-import { useEffect } from 'react'
+import { Atmosphere, AtmosphereStandInSky, RenderPipeline } from '@earthkit/globe/react'
 
-/** Removes the page's splash once terrain, imagery, the sky, the plugins and the shaders are ready. */
-function HideSplashWhenLoaded() {
-  const loaded = useEarthLoaded()
-  useEffect(() => {
-    if (loaded) document.getElementById('splash')?.remove()
-  }, [loaded])
-  return null
-}
-
-/** Place inside <Earth>. */
-export function FastFirstLoad() {
-  return (
-    <>
-      <RenderPipeline>
-        <Atmosphere initialPrecomputedTextures={bakedAtmosphereTexturesUrl} />
-      </RenderPipeline>
-      <HideSplashWhenLoaded />
-    </>
-  )
-}
+export const Sky = () => (
+  <RenderPipeline>
+    <Atmosphere initialPrecomputedTextures={bakedAtmosphereTexturesUrl}>
+      <AtmosphereStandInSky />
+    </Atmosphere>
+  </RenderPipeline>
+)
 ```
 
-- `precomputedTextures` loads the default sky's textures from a 3 MB file instead of generating them. The file in
-  `@earthkit/baked-atmosphere` serves the default parameters only; for others, write your own with
-  `atmosphere.exportTextures()`.
-- The stand-in sky is an approximate sky and haze, computed on the CPU in a few milliseconds. It is on by default;
-  `standInSky={false}` (or `new Atmosphere({ standInSky: false })`) turns it off, and the sky then appears once its
-  textures are ready.
-- `useEarthLoaded()` turns true once the first view has loaded; `useEarthLoaded({ suspend: true })` suspends instead,
-  for a `<Suspense>` placed inside `<Earth>`. In vanilla, `await earth.whenLoaded()`.
-
-## Tips
-
-- **Terrarium and the sea**: Terrarium on AWS stops holding the seafloor past zoom 10 near most coasts, so
-  `@earthkit/water`'s shallows would turn to deep water as the camera comes close. Keep them with
-  `<RasterDemSource encoding="terrarium" flattenBelowSeaLevel seafloorMaximumZoom={10} …>`.
-- **Clouds and the time of day**: `@earthkit/clouds`' wind follows the earth's date, so scrubbing the time of day moves the
-  clouds as far as the wind would carry them, and back again. `windFollowsDate={false}` drifts them by frame time
-  only.
-- **Your own camera**: `<EarthControls globe={controller}>` takes any `CameraController`, such as the walking, flying
-  and orbiting ones from `@earthkit/controls` (`useCameraController` builds one per `<Earth>`).
-
-## API at a glance
-
-| React (`@earthkit/globe/react`) | Vanilla (`@earthkit/globe`) | Role |
-| --- | --- | --- |
-| `<EarthProvider date>` | `new Earth({ date })`, `connect`, `update`, `inspect` | root; ECEF metres; drives the sun |
-| `<Terrain exaggeration errorTargetPixels memoryBudgetBytes material …>` | `new Terrain({ sources, … })` | the ground, one terrain source; `exaggeration` scales heights |
-| `<QuantizedMeshSource url attribution>` | `new QuantizedMeshSource({ url, attribution })` | quantized-mesh terrain |
-| `<RasterDemSource url encoding flattenBelowSeaLevel seafloorMaximumZoom attribution>` | `new RasterDemSource({ url, encoding, … })` | terrain from raster-dem tiles (Terrarium, Terrain-RGB) |
-| `<Imagery opacity>` | `new Imagery({ sources, opacity })` | a raster layer; layers stack |
-| `<RasterTileSource url levels tileDimensionPixels projection attribution>` | `new RasterTileSource({ … })` | XYZ raster tiles |
-| `<Atmosphere exposure initialParameters initialPrecomputedTextures>` with `<AtmosphereStars>`, `<AtmosphereHeightFog>`, `<AtmosphereLightShafts>`, `<AtmosphereAerialPerspectiveVolume>`, `<AtmosphereStandInSky>`; `useAtmosphere(selector)` | `new Atmosphere({ parameters, precomputedTextures, standInSky })`, `install`, `createAerialPerspective`, `exportTextures` | sky, sun, haze; baked textures; features are children |
-| `<EarthControls enableDamping globe flatMap>` with `EarthControlsKeyboard`, `EarthControlsBoxZoom`, `EarthControlsDoubleClickZoom`, `EarthControlsCooperativeGestures` inside; `useEarthControls(selector)` | `new EarthViewControls(earth, { globe, flatMap })`, `GlobeController`, `FlatMapController`, `PointerCameraController` | pan, zoom, turn; bring your own `CameraController` |
-| `<AttributionControl className compact customAttribution>`, `useAttributionControl()` | `new AttributionControl({ earth, container, compact })` (`getState`, `subscribe`), `appendAttribution`, `earth.getAttributions()` | credit line, unstyled, compact on small screens |
-| `<AnchorHtml position>`, `<Anchor position>`, `useAnchorDrag()` | `new AnchorHtml({ element, position })`, `anchorHtml.addTo(earth, container)`, `earth.createAnchor(position)` | your HTML or three.js objects at a place; unstyled, drag with a hook |
-| `useEarth`, `useEarthView`, `useEarthFrame`, `useEarthLoaded` | `earth.whenLoaded()`, `earth.loaded` | hooks; when the first view has loaded |
-| | `setCameraView`, `toCartesian`, `AtmosphereParameters` | helpers |
-
-Units are SI and spelled out in names: `heightMeters`, `memoryBudgetBytes`,
-`imageryCompositionBudgetMilliseconds`, `longitudeDegrees`.
-
-## Inspect
-
-```ts
-earth.inspect()
-// {
-//   date: '2026-11-22T07:00:00.000Z',
-//   terrain: { url, tilesLoaded, tilesVisible, tilesDownloading, tilesParsing, memoryUsedBytes, memoryBudgetBytes,
-//              imageryTilesComposited, imageryMainThreadMilliseconds, imageryCompositionsPending, … },
-//   imageryLayers: 1,
-//   atmosphere: { ready: true, generationTimeMilliseconds: 812 },
-// }
-```
-
-Plain JSON, cheap to poll: for HUDs, devtools, tests and agents.
+`useEarthLoaded()`, or `await earth.whenLoaded()` in vanilla, says when the first view is ready, to remove a splash screen.
+Later visits read the textures from IndexedDB. More in [Fast loading](https://romainlg29.github.io/earthkit/docs/globe/examples/fast-loading/).
 
 ## Agent skills
 
-The package ships [Agent Skills](https://agentskills.io) in [`packages/react-three-earth/skills/`](packages/react-three-earth/skills/), versioned with the code and
-validated in CI (every TypeScript example is typechecked against the source). Wire them into your agent
-(`AGENTS.md`, `CLAUDE.md`, Cursor rules…) with [TanStack Intent](https://github.com/TanStack/intent):
+Every package ships [Agent Skills](https://agentskills.io), versioned with the code; CI typechecks their examples. Wire them into
+your agent with [TanStack Intent](https://github.com/TanStack/intent):
 
 ```sh
 npx @tanstack/intent@latest install          # once per project
-npx @tanstack/intent@latest list             # see the skills of installed packages
+npx @tanstack/intent@latest list             # the skills of the installed packages
 npx @tanstack/intent@latest load @earthkit/globe#getting-started
 ```
 
-| Skill | Use when |
+Without Intent, point your agent at `node_modules/@earthkit/<package>/skills/<name>/SKILL.md`. The docs site's Guides are the
+same texts.
+
+| Package | Skills |
 | --- | --- |
-| `getting-started` | building a globe from scratch, in React or vanilla |
-| `coordinates-and-units` | placing objects or the camera at a longitude, latitude and height |
-| `camera-and-events` | MapLibre-style centre and zoom, `jumpTo`, `easeTo` / `flyTo` / `fitBounds`, padding, bounds, project / unproject, clicks with their position, `initialView`, URL hash, events |
-| `anchors` | HTML and three.js children at a place, popups the app draws, draggable pins, terrain and horizon occlusion |
-| `map-controls` | headless hooks for zoom buttons, compass, scale bar, geolocate, fullscreen, 2D / 3D toggle; translated labels, phone use, keyboard and screen readers |
-| `terrain-and-imagery-sources` | choosing terrain (quantized-mesh, raster-dem) and imagery providers, stacking layers, custom sources |
-| `edit-terrain` | flattening a runway or a pad into a hillside, raising and lowering ground with a brush |
-| `map-styles` | MapLibre vector styles: sources, fonts, sprite patterns, `addImage`, GeoJSON and clusters, `invalidate` after data changes |
-| `map-labels` | labels facing the viewer or on the ground, collision, priorities, fades, reading labels in tests |
-| `3d-buildings` | 3D buildings from `fill-extrusion` layers: heights, colours, standing on terrain, the flat map |
-| `heatmap-layers` | point density as a MapLibre heatmap: weight, radius, intensity, colour ramp, heat to points by zoom |
-| `satellite-and-relief-styles` | satellite imagery, hillshade and colour relief in a MapLibre style (`raster`, `raster-dem`) |
-| `query-features-and-layer-events` | `queryRenderedFeatures`, `querySourceFeatures`, layer click / enter / leave events, cursor, hover feature-state |
-| `flat-map-2d` | a flat 2D map (Web Mercator, like MapLibre) and the globe-to-map transition |
-| `atmosphere-and-sun` | sky, time of day, exposure, haze, custom post-processing |
-| `react-hooks-and-frame-loop` | Earth state in React UI, per-frame code, scheduler order, `frameloop="demand"` |
-| `customize-terrain-shading` | custom terrain materials and TSL effects, colouring by elevation, slope and aspect |
-| `write-a-plugin` | extending the library with plugins: `createPluginStore` providers, objects that follow the 2D morph, raymarched SDF shapes, custom style layer types, render passes, draped layers |
-| `inspect-and-debug` | blank or black globe, missing tiles, performance budgets, browser tests |
-
-The terrain style package, `@earthkit/terrain-style`, ships its own skill:
-
-| Skill | Use when |
-| --- | --- |
-| `style-terrain` | a stylised globe with no imagery: colouring the ground by elevation, slope and aspect with expressions or presets, legends |
-
-The water package, `@earthkit/water`, ships its own skill:
-
-| Skill | Use when |
-| --- | --- |
-| `water` | a sea that looks real or like a map: colour from the water's optics, gloss and whitecaps from the wind, shallow water, presets |
-
-The boats package, `@earthkit/boats`, ships its own skill:
-
-| Skill | Use when |
-| --- | --- |
-| `boats` | boats or ships on the sea: hulls that float, move on their own or follow a track, and make a Kelvin wake, a foam trail and a breaking bow wave |
-
-The clouds package, `@earthkit/clouds`, ships its own skill:
-
-| Skill | Use when |
-| --- | --- |
-| `clouds` | clouds over the globe, procedural or from a coverage image or tiles: coverage, height, thickness, wind, lit by the atmosphere's sun and hazed |
-
-The scatter package, `@earthkit/scatter`, ships its own skills:
-
-| Skill | Use when |
-| --- | --- |
-| `scatter` | many copies of your object on the terrain (forests, rocks): placed by slope, elevation and patches with no data, seeded, thinned with distance |
-| `scatter-rendering` | scattered objects that should cost less or look better afar: levels of detail with a dithered crossfade, octahedral impostors, a ground tint to the horizon, contact shadows, wind sway, a foliage material |
-| `scatter-objects` | reading scattered objects back: objects near a point, tile placed and removed events, a random number per object in materials |
-
-The weather package, `@earthkit/weather`, ships its own skill:
-
-| Skill | Use when |
-| --- | --- |
-| `weather` | one weather setting (clear, fair, hazy, overcast, storm, rain, snow, foggy) driving the clouds, the sea's wind and foam, the atmosphere's haze and fog, and the rain or snow together |
-
-The postprocessing package, `@earthkit/postprocessing`, ships its own skill:
-
-| Skill | Use when |
-| --- | --- |
-| `add-screen-effects` | bloom, colour grading, a vignette, or a full-screen effect of your own added and removed at runtime |
-
-The controls package, `@earthkit/controls`, ships its own skill:
-
-| Skill | Use when |
-| --- | --- |
-| `custom-camera-controller` | a first-person, drone or orbiting camera (following a moving object), from keys, mouse or gamepad, switching cameras, or a camera controller of your own |
-
-The physics package, `@earthkit/physics`, ships its own skill:
-
-| Skill | Use when |
-| --- | --- |
-| `ground-collision` | cars, characters or crates that stand on the terrain with Rapier or another physics engine |
-
-The baked atmosphere package, `@earthkit/baked-atmosphere`, ships its own skill:
-
-| Skill | Use when |
-| --- | --- |
-| `use-baked-atmosphere` | the default sky should show on a first visit without generating its lookup textures |
-
-Without Intent, point your agent at `node_modules/@earthkit/globe/skills/<name>/SKILL.md`.
+| [`@earthkit/globe`](packages/react-three-earth/skills) | `getting-started`, `3d-buildings`, `anchors`, `atmosphere-and-sun`, `camera-and-events`, `coordinates-and-units`, `customize-terrain-shading`, `edit-terrain`, `flat-map-2d`, `heatmap-layers`, `inspect-and-debug`, `map-controls`, `map-labels`, `map-styles`, `query-features-and-layer-events`, `react-hooks-and-frame-loop`, `satellite-and-relief-styles`, `terrain-and-imagery-sources`, `write-a-plugin` |
+| [`@earthkit/draw`](packages/draw/skills) | `draw-features`, `edit-geojson-sources`, `edit-shapes` |
+| [`@earthkit/measure`](packages/measure/skills) | `measure-distances-and-areas` |
+| [`@earthkit/geocoder`](packages/geocoder/skills) | `geocode-places` |
+| [`@earthkit/compare`](packages/compare/skills) | `compare-maps` |
+| [`@earthkit/terrain-style`](packages/terrain-style/skills) | `style-terrain` |
+| [`@earthkit/water`](packages/water/skills) | `water` |
+| [`@earthkit/boats`](packages/boats/skills) | `boats` |
+| [`@earthkit/clouds`](packages/clouds/skills) | `clouds` |
+| [`@earthkit/scatter`](packages/scatter/skills) | `scatter`, `scatter-objects`, `scatter-rendering` |
+| [`@earthkit/weather`](packages/weather/skills) | `weather` |
+| [`@earthkit/controls`](packages/controls/skills) | `custom-camera-controller` |
+| [`@earthkit/physics`](packages/physics/skills) | `ground-collision` |
+| [`@earthkit/postprocessing`](packages/postprocessing/skills) | `add-screen-effects` |
+| [`@earthkit/baked-atmosphere`](packages/baked-atmosphere/skills) | `use-baked-atmosphere` |
 
 ## Inspiration
 
@@ -394,17 +179,16 @@ earthkit ships none of their code.
 
 ## Contributing
 
-Contributions are welcome, from people and from coding agents alike. Every pull request is reviewed before it is
-merged. Read [CONTRIBUTING.md](CONTRIBUTING.md) for how to set up, run the checks and add a changeset, and
-[AGENTS.md](AGENTS.md) for the repository's layout and rules. Bugs and ideas go in
-[issues](https://github.com/Romainlg29/earthkit/issues).
+All pull requests are welcome, from AI or human, and above all bug fixes and performance work. Tokens left over at the end of
+the month? Spend them here: point your agent at [AGENTS.md](AGENTS.md), pick an [issue](https://github.com/Romainlg29/earthkit/issues)
+or a slow path, and open a pull request.
+
+[CONTRIBUTING.md](CONTRIBUTING.md) says how to set up, what to run and how to add a changeset.
 
 ```sh
 pnpm install
-pnpm dev          # playground on http://localhost:5173 (?fixtures for offline synthetic tiles)
-pnpm typecheck
-pnpm test         # unit tests (vitest); pnpm test:changed runs only those your branch reaches
-pnpm build
+pnpm dev     # the playground on http://localhost:5173 (?fixtures works offline)
+pnpm test
 ```
 
 ## License

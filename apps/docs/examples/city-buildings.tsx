@@ -1,7 +1,9 @@
+import { bakedAtmosphereTexturesUrl } from '@earthkit/baked-atmosphere'
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
 import { type StyleSpecification } from '@earthkit/globe/vector'
 import {
   Atmosphere,
+  AtmosphereStandInSky,
   AttributionControl,
   Earth,
   EarthProvider,
@@ -61,7 +63,9 @@ export default function CityBuildings() {
             />
           </Imagery>
           <RenderPipeline>
-            <Atmosphere />
+            <Atmosphere initialPrecomputedTextures={bakedAtmosphereTexturesUrl}>
+              <AtmosphereStandInSky />
+            </Atmosphere>
           </RenderPipeline>
           <EarthControls />
           <AttributionControl className="example-credits" />

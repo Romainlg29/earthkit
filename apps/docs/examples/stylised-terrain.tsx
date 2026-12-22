@@ -1,5 +1,17 @@
+import { bakedAtmosphereTexturesUrl } from '@earthkit/baked-atmosphere'
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
-import { Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, RasterDemSource, RenderPipeline, Terrain } from '@earthkit/globe/react'
+import {
+  Atmosphere,
+  AtmosphereStandInSky,
+  AttributionControl,
+  Controls,
+  Earth,
+  EarthProvider,
+  EarthControls,
+  RasterDemSource,
+  RenderPipeline,
+  Terrain,
+} from '@earthkit/globe/react'
 import type { TerrainStylePreset } from '@earthkit/terrain-style'
 import { useTerrainStyle } from '@earthkit/terrain-style/react'
 import { Canvas } from '@react-three/fiber'
@@ -27,7 +39,9 @@ export default function StylisedTerrain() {
             />
           </Terrain>
           <RenderPipeline>
-            <Atmosphere />
+            <Atmosphere initialPrecomputedTextures={bakedAtmosphereTexturesUrl}>
+              <AtmosphereStandInSky />
+            </Atmosphere>
           </RenderPipeline>
           <EarthControls />
           <Controls className="example-panel">

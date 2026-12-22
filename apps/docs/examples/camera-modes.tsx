@@ -1,9 +1,11 @@
+import { bakedAtmosphereTexturesUrl } from '@earthkit/baked-atmosphere'
 import { FirstPersonController, FlyController, OrbitTargetController } from '@earthkit/controls'
 import { useCameraController } from '@earthkit/controls/react'
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
 import { type CameraController, type GeographicTuple, type Earth as EarthInstance } from '@earthkit/globe'
 import {
   Atmosphere,
+  AtmosphereStandInSky,
   AttributionControl,
   Controls,
   Earth,
@@ -79,7 +81,9 @@ export default function CameraModes() {
             />
           </Imagery>
           <RenderPipeline>
-            <Atmosphere />
+            <Atmosphere initialPrecomputedTextures={bakedAtmosphereTexturesUrl}>
+              <AtmosphereStandInSky />
+            </Atmosphere>
           </RenderPipeline>
           {/* A controller is read on mount: the key remounts the controls when the mode changes */}
           {create === null ? <EarthControls key="map" /> : <CustomControls key={mode} create={create} />}

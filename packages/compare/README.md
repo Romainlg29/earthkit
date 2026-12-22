@@ -4,9 +4,8 @@
 ![status: beta](https://img.shields.io/badge/status-beta-yellow)
 [![docs](https://img.shields.io/badge/docs-earthkit-blue)](https://romainlg29.github.io/earthkit/)
 
-> **Beta:** APIs, defaults and behaviour may still change between `0.1.0-beta.*` releases without a deprecation period.
-> Pin an exact version and read the [release notes](https://github.com/Romainlg29/earthkit/releases) before upgrading. [Docs](https://romainlg29.github.io/earthkit/) · [Playground](https://romainlg29.github.io/earthkit/playground/) ·
-> [Report an issue](https://github.com/Romainlg29/earthkit/issues)
+[Docs](https://romainlg29.github.io/earthkit/docs/compare/) · [Playground](https://romainlg29.github.io/earthkit/playground/) · Beta: APIs can change between releases, so pin an
+exact version and keep every `@earthkit/*` package on the same one.
 
 Headless swipe comparison for [`@earthkit/globe`](https://github.com/Romainlg29/earthkit), like
 maplibre-gl-compare: `before` imagery layers or map styles on one side of a line across the canvas, `after` layers on
@@ -45,15 +44,9 @@ function App() {
 Vanilla three.js: `earth.addPlugin(new Compare({ before: [streets], after: [satellite] }))`, then
 `compare.attachHandle(element)`.
 
-## Agent skills
+## Agent skill
 
-The package ships skills for coding agents in `skills/`:
-
-| Skill | Use when |
-| --- | --- |
-| `@earthkit/compare#compare-maps` | an app compares two imagery layers or map styles with a swipe slider |
-
-Load one with `npx @tanstack/intent@latest load @earthkit/compare#compare-maps`.
+`compare-maps`, in `skills/`: the setup, patterns and common mistakes, for coding agents and people.
 
 ## License
 

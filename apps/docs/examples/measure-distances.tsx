@@ -1,7 +1,9 @@
+import { bakedAtmosphereTexturesUrl } from '@earthkit/baked-atmosphere'
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
 import {
   AnchorHtml,
   Atmosphere,
+  AtmosphereStandInSky,
   AttributionControl,
   Controls,
   Earth,
@@ -81,7 +83,9 @@ export default function MeasureDistances() {
               />
             </Imagery>
             <RenderPipeline>
-              <Atmosphere />
+              <Atmosphere initialPrecomputedTextures={bakedAtmosphereTexturesUrl}>
+                <AtmosphereStandInSky />
+              </Atmosphere>
             </RenderPipeline>
             <EarthControls />
             <Labels />

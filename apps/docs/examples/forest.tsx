@@ -1,6 +1,8 @@
+import { bakedAtmosphereTexturesUrl } from '@earthkit/baked-atmosphere'
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
 import {
   Atmosphere,
+  AtmosphereStandInSky,
   AttributionControl,
   Earth,
   EarthProvider,
@@ -40,7 +42,9 @@ export default function Forest() {
             />
           </Imagery>
           <RenderPipeline>
-            <Atmosphere />
+            <Atmosphere initialPrecomputedTextures={bakedAtmosphereTexturesUrl}>
+              <AtmosphereStandInSky />
+            </Atmosphere>
           </RenderPipeline>
           {/* Placement rules are settings: density, patches, slope and height limits, scale and tilt */}
           <Scatter name="trees" geometry={treeGeometry} material={treeMaterial}>

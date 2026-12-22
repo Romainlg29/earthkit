@@ -496,4 +496,4 @@ The pass runs in an `EarthRenderPipeline` attached with the scene pass (`<Render
 
 - Sky pixels are blue in daylight, terrain far away is hazed, and the console has no warnings.
 - `earth.inspect().atmosphere.ready` is true.
-- Not available yet: stars, moon, shadow length. Clouds come from `@earthkit/clouds` (its `clouds` skill).
+- Clouds come from `@earthkit/clouds` (its `clouds` skill).

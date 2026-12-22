@@ -206,4 +206,4 @@ The skills are part of the public API. When you change a public name, a default,
    on its own (for example a Playwright script).
 3. New features that an app developer would ask an agent about get a section in an existing skill, or a
    new `skills/<task-name>/SKILL.md` with a "Use when…" description, Setup / Core Patterns / Common
-   Mistakes / Completion sections, under 500 lines. List it in the README's skills table.
+   Mistakes / Completion sections, under 500 lines. List it in the README's skills table, and keep READMEs short: what it is, a quick start, a link to the docs.

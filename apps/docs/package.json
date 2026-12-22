@@ -10,6 +10,7 @@
     "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {
+    "@earthkit/baked-atmosphere": "workspace:*",
     "@earthkit/clouds": "workspace:*",
     "@earthkit/compare": "workspace:*",
     "@earthkit/controls": "workspace:*",

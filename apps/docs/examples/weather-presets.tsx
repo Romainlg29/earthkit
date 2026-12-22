@@ -63,6 +63,7 @@ export default function WeatherPresets() {
           {/* The haze loads its lookup textures aside and swaps them in: no remount, no shader compile */}
           <WeatherProvider preset={preset}>
             <RenderPipeline>
+              {/* No baked file here: each weather has its own haze, so its sky generates behind the stand-in, then stays cached */}
               <Atmosphere>
                 <AtmosphereStars />
                 <AtmosphereStandInSky />

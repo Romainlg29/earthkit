@@ -23,11 +23,20 @@ pnpm add -D @types/three@0.187.0
   error: check with `pnpm why three`.
 </Callout>
 
+## A faster first visit
+
+```sh
+pnpm add @earthkit/baked-atmosphere@beta
+```
+
+Optional, and used by every example on this site: the sky's textures as a 3 MB file, so a first visit downloads them instead of
+generating them. See [Fast loading](../examples/fast-loading.mdx).
+
 ## Entry points
 
 | Import | What it holds |
 | --- | --- |
-| `@earthkit/globe` | The vanilla classes (`Earth`, `Terrain`, `Imagery`, `Atmosphere`, `EarthControls`, the sources) and helpers such as `setCameraView` and `toCartesian`. |
+| `@earthkit/globe` | The vanilla classes (`Earth`, `Terrain`, `Imagery`, `Atmosphere`, `EarthViewControls`, the sources) and helpers such as `setCameraView` and `toCartesian`. |
 | `@earthkit/globe/react` | The React components and hooks of the same names (`<Earth>`, `useEarthCamera`). |
 
 `<Earth>` imported from the root entry is a three.js `Group` class, not a component: take components from

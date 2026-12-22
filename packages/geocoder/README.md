@@ -4,9 +4,8 @@
 ![status: beta](https://img.shields.io/badge/status-beta-yellow)
 [![docs](https://img.shields.io/badge/docs-earthkit-blue)](https://romainlg29.github.io/earthkit/)
 
-> **Beta:** APIs, defaults and behaviour may still change between `0.1.0-beta.*` releases without a deprecation period.
-> Pin an exact version and read the [release notes](https://github.com/Romainlg29/earthkit/releases) before upgrading. [Docs](https://romainlg29.github.io/earthkit/) · [Playground](https://romainlg29.github.io/earthkit/playground/) ·
-> [Report an issue](https://github.com/Romainlg29/earthkit/issues)
+[Docs](https://romainlg29.github.io/earthkit/docs/geocoder/) · [Playground](https://romainlg29.github.io/earthkit/playground/) · Beta: APIs can change between releases, so pin an
+exact version and keep every `@earthkit/*` package on the same one.
 
 Headless place search for [`@earthkit/globe`](https://github.com/Romainlg29/earthkit): the user types
 "Chamonix", picks a result with the arrow keys or a tap, and the camera flies there. A plugin built only on the
@@ -57,13 +56,9 @@ Vanilla three.js: `earth.addPlugin(geocoder)`, then `geocoder.setQuery(input.val
 - **Selection**: fits the camera to the place's extent or flies to its point.
 - **Reverse geocoding**: `reverseOnClick` names what is under each click.
 
-## Agent skills
+## Agent skill
 
-| Skill | Use when |
-| --- | --- |
-| `@earthkit/geocoder#geocode-places` | an app needs a place search box, providers, or reverse geocoding |
-
-Load it with `npx @tanstack/intent@latest load @earthkit/geocoder#geocode-places`.
+`geocode-places`, in `skills/`: the setup, patterns and common mistakes, for coding agents and people.
 
 ## License
 

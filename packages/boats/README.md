@@ -4,9 +4,8 @@
 ![status: beta](https://img.shields.io/badge/status-beta-yellow)
 [![docs](https://img.shields.io/badge/docs-earthkit-blue)](https://romainlg29.github.io/earthkit/)
 
-> **Beta:** APIs, defaults and behaviour may still change between `0.1.0-beta.*` releases without a deprecation period.
-> Pin an exact version and read the [release notes](https://github.com/Romainlg29/earthkit/releases) before upgrading. [Docs](https://romainlg29.github.io/earthkit/) · [Playground](https://romainlg29.github.io/earthkit/playground/?example=boats) ·
-> [Report an issue](https://github.com/Romainlg29/earthkit/issues)
+[Docs](https://romainlg29.github.io/earthkit/docs/boats/) · [Playground](https://romainlg29.github.io/earthkit/playground/?example=boats) · Beta: APIs can change between releases, so pin an
+exact version and keep every `@earthkit/*` package on the same one.
 
 Boats for an [`@earthkit/water`](../water) sea:
 
@@ -44,4 +43,8 @@ import { Water, WaterWaveMesh, WaterWaves } from '@earthkit/water/react'
 
 ## Agent skill
 
-The package ships the `boats` skill (TanStack Intent format) in `skills/`.
+`boats`, in `skills/`: the setup, patterns and common mistakes, for coding agents and people.
+
+## License
+
+MIT
