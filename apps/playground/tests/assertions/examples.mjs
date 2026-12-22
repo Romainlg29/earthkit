@@ -111,8 +111,8 @@ export const EXPECTATIONS = {
       result.viewshed.missingShare === 0 &&
         result.viewshed.visibleShare > 0.02 &&
         result.viewshed.visibleShare < 0.9 &&
-        result.paint.green > 0.01 &&
-        result.paint.red > 0.01,
+        result.paint.visible > 0.002 &&
+        result.paint.hidden > 0.03,
     ],
     ['the line of sight knows the ground all along', result.sight.complete && result.sight.distanceMeters > 3000 && result.sight.samples > 100],
     [

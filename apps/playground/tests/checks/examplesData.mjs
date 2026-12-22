@@ -108,12 +108,13 @@ export const analysisExample = () =>
   galleryExample('analysis', '', async page => {
     await waitForResult(page)
     // The fixture's ground is smooth: from close to it, the Earth's own curve hides what is over a kilometre away.
+    // Blue and magenta, which nothing else on the green fixture map is.
     await page.evaluate(() => {
       window.resultBefore = window.analysis.getState().result
-      window.analysis.setSettings({ observerHeightMeters: 0.05 })
+      window.analysis.setSettings({ observerHeightMeters: 0.05, visibleColor: '#0000ff', hiddenColor: '#ff00ff', opacity: 1 })
     })
     await page.waitForFunction(() => window.analysis.getState().result !== window.resultBefore, null, { timeout: 60_000, polling: 200 })
-    await waitForResult(page)
+    await page.waitForTimeout(3000) // the picture is drawn into the terrain over the next frames
     const viewshed = await page.evaluate(() => {
       const { result, grid } = window.analysis.getState()
 
@@ -123,12 +124,13 @@ export const analysisExample = () =>
       page,
       await page.screenshot(),
       `
-let green = 0, red = 0
+let visible = 0, hidden = 0
 for (let i = 0; i < px.length; i += 4) {
-  if (px[i + 1] > px[i] + 25 && px[i + 1] > px[i + 2] + 25) green++
-  if (px[i] > px[i + 1] + 25 && px[i] > px[i + 2] + 25) red++
+  if (px[i + 2] < px[i + 1] + 60) continue
+  if (px[i] > px[i + 1] + 60) hidden++
+  else visible++
 }
-return { green: green / (width * height), red: red / (width * height) }
+return { visible: visible / (width * height), hidden: hidden / (width * height) }
       `,
     )
 
