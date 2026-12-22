@@ -19,6 +19,31 @@ export const effectiveRadiusMeters = (refraction: number): number => {
   return EARTH_MEAN_RADIUS_METERS / (1 - refraction)
 }
 
+const DEGREES = Math.PI / 180
+
+/**
+ * A share of the way along the great circle between two positions.
+ */
+const greatCirclePoint = (
+  from: readonly [number, number],
+  to: readonly [number, number],
+  share: number,
+): [longitudeDegrees: number, latitudeDegrees: number] => {
+  const angle = greatCircleDistanceMeters([from[0], from[1]], [to[0], to[1]]) / EARTH_MEAN_RADIUS_METERS
+
+  if (angle < 1e-12) return [from[0], from[1]]
+
+  const start = Math.sin((1 - share) * angle) / Math.sin(angle)
+  const end = Math.sin(share * angle) / Math.sin(angle)
+  const fromAcross = Math.cos(from[1] * DEGREES) * start
+  const toAcross = Math.cos(to[1] * DEGREES) * end
+  const x = fromAcross * Math.cos(from[0] * DEGREES) + toAcross * Math.cos(to[0] * DEGREES)
+  const y = fromAcross * Math.sin(from[0] * DEGREES) + toAcross * Math.sin(to[0] * DEGREES)
+  const z = Math.sin(from[1] * DEGREES) * start + Math.sin(to[1] * DEGREES) * end
+
+  return [Math.atan2(y, x) / DEGREES, Math.atan2(z, Math.hypot(x, y)) / DEGREES]
+}
+
 /** An end of a line of sight. */
 export interface SightPoint {
   position: readonly [longitudeDegrees: number, latitudeDegrees: number, ...unknown[]]
@@ -131,31 +156,4 @@ export const computeLineOfSight = (
   }
 
   return { visible: obstruction === null, complete, distanceMeters, obstruction, clearanceMeters, samples }
-}
-
-const DEGREES = Math.PI / 180
-
-/**
- * A share of the way along the great circle between two positions.
- *
- * @internal
- */
-export const greatCirclePoint = (
-  from: readonly [number, number],
-  to: readonly [number, number],
-  share: number,
-): [longitudeDegrees: number, latitudeDegrees: number] => {
-  const angle = greatCircleDistanceMeters([from[0], from[1]], [to[0], to[1]]) / EARTH_MEAN_RADIUS_METERS
-
-  if (angle < 1e-12) return [from[0], from[1]]
-
-  const start = Math.sin((1 - share) * angle) / Math.sin(angle)
-  const end = Math.sin(share * angle) / Math.sin(angle)
-  const fromAcross = Math.cos(from[1] * DEGREES) * start
-  const toAcross = Math.cos(to[1] * DEGREES) * end
-  const x = fromAcross * Math.cos(from[0] * DEGREES) + toAcross * Math.cos(to[0] * DEGREES)
-  const y = fromAcross * Math.sin(from[0] * DEGREES) + toAcross * Math.sin(to[0] * DEGREES)
-  const z = Math.sin(from[1] * DEGREES) * start + Math.sin(to[1] * DEGREES) * end
-
-  return [Math.atan2(y, x) / DEGREES, Math.atan2(z, Math.hypot(x, y)) / DEGREES]
 }

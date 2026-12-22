@@ -1,4 +1,4 @@
-import { useInstance, useInstallPlugin } from '@earthkit/globe/react'
+import { useInstance, useInstallPlugin, usePluginSettings } from '@earthkit/globe/react'
 import { useImperativeHandle, useLayoutEffect, useSyncExternalStore, type Ref } from 'react'
 
 import { Contours as ContoursImpl, CONTOURS_DEFAULTS, type ContoursSettings } from '../Contours.js'
@@ -8,19 +8,6 @@ import { createSunHoursDefaults, SunHours as SunHoursImpl, type SunHoursSettings
 import type { SunHoursResult } from '../computeSunHours.js'
 import type { ViewshedResult } from '../computeViewshed.js'
 import { Viewshed as ViewshedImpl, VIEWSHED_DEFAULTS, type ViewshedSettings } from '../Viewshed.js'
-
-const defined = <Settings extends object>(settings: Settings): Partial<Settings> =>
-  Object.fromEntries(Object.entries(settings).filter(([, value]) => value !== undefined)) as Partial<Settings>
-
-/** Applies settings when their value changes (an object written in the JSX is new on every render); one left out is the default again. */
-const useSettings = <Settings extends object>(plugin: { setSettings(settings: Settings): void }, defaults: Settings, settings: Settings): void => {
-  const key = JSON.stringify(settings)
-
-  useLayoutEffect(() => {
-    plugin.setSettings({ ...defaults, ...defined(settings) })
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- keyed on the settings' value
-  }, [plugin, key])
-}
 
 /** The props of `<Viewshed>`: the settings and a `ref` to the plugin. */
 export interface ViewshedProps extends ViewshedSettings {
@@ -50,7 +37,7 @@ export const Viewshed = ({ name, ref, ...settings }: ViewshedProps) => {
   const viewshed = useInstance(() => new ViewshedImpl({ name }), [name])
 
   useInstallPlugin(viewshed)
-  useSettings(viewshed, VIEWSHED_DEFAULTS, settings)
+  usePluginSettings(viewshed, VIEWSHED_DEFAULTS, settings)
   useImperativeHandle(ref, () => viewshed, [viewshed])
 
   return null
@@ -90,7 +77,7 @@ export const SunHours = ({ name, ref, ...settings }: SunHoursProps) => {
   const sunHours = useInstance(() => new SunHoursImpl({ name }), [name])
 
   useInstallPlugin(sunHours)
-  useSettings(sunHours, SUN_HOURS_DEFAULTS, settings)
+  usePluginSettings(sunHours, SUN_HOURS_DEFAULTS, settings)
   useImperativeHandle(ref, () => sunHours, [sunHours])
 
   return null
@@ -129,7 +116,7 @@ export const LineOfSight = ({ name, sights, ref, ...settings }: LineOfSightProps
   const lineOfSight = useInstance(() => new LineOfSightImpl({ name }), [name])
 
   useInstallPlugin(lineOfSight)
-  useSettings(lineOfSight, LINE_OF_SIGHT_DEFAULTS, settings)
+  usePluginSettings(lineOfSight, LINE_OF_SIGHT_DEFAULTS, settings)
   useLayoutEffect(() => lineOfSight.setSights(sights), [lineOfSight, sights])
   useImperativeHandle(ref, () => lineOfSight, [lineOfSight])
 
@@ -164,7 +151,7 @@ export const Contours = ({ name, ref, ...settings }: ContoursProps) => {
   const contours = useInstance(() => new ContoursImpl({ name }), [name])
 
   useInstallPlugin(contours)
-  useSettings(contours, CONTOURS_DEFAULTS, settings)
+  usePluginSettings(contours, CONTOURS_DEFAULTS, settings)
   useImperativeHandle(ref, () => contours, [contours])
 
   return null

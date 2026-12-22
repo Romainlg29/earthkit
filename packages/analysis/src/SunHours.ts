@@ -35,9 +35,6 @@ export const createSunHoursDefaults = (): Required<SunHoursSettings> => ({
 
 const LOOK_SETTINGS = new Set(['colors', 'opacity'])
 
-/** What tells two values of a setting apart: arrays and dates are new objects in every render. */
-const settingKey = (value: unknown): unknown => (value instanceof Date ? value.getTime() : Array.isArray(value) ? value.join() : value)
-
 /**
  * The hours of direct sunshine the ground gets in a day, painted on the terrain: where to build, plant, camp or put solar
  * panels. Its state holds the hours of every point. A plugin: install it with `earth.addPlugin`.
@@ -67,16 +64,7 @@ export class SunHours extends GridAnalysis<SunHoursResult> {
   setSettings(settings: SunHoursSettings): void {
     if (settings.colors?.length === 0) throw new Error('SunHours: colors needs one colour or more.')
 
-    const changed = Object.entries(settings).filter(
-      ([key, value]) => value !== undefined && settingKey(value) !== settingKey(this.settings[key as keyof SunHoursSettings]),
-    )
-
-    if (changed.length === 0) return
-
-    Object.assign(this.settings, Object.fromEntries(changed))
-    this.raster.opacity.value = this.settings.opacity
-    if (changed.every(([key]) => LOOK_SETTINGS.has(key))) this.repaint()
-    else this.restart()
+    this.applySettings(this.settings, settings, LOOK_SETTINGS)
   }
 
   /** The hours at a place in the last result, or null outside it. */

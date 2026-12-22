@@ -6,7 +6,7 @@ description: >
   collision across the screen, priorities (symbol-sort-key, text-allow-overlap, text-ignore-placement), variable
   anchors (text-variable-anchor), icons from the sprite (icon-image), labels hidden behind mountains, fades
   (symbolFadeDurationSeconds), right-to-left Arabic and Hebrew names, Hindi and Thai, vertical CJK
-  (text-writing-mode), reading the labels on the screen in tests (earth.terrain.getScreenLabels), custom label
+  (text-writing-mode), labels raised above the ground (symbol-height-offset, symbol-height-anchor), reading the labels on the screen in tests (earth.terrain.getScreenLabels), custom label
   looks from a plugin (registerSymbolEffect: neon, glow, outline, gradient text), and what labels do not do yet.
 metadata:
   purpose: 'Covers screen-space labels: the symbols option, placement and fades, getScreenLabels and inspect().terrain.symbols, symbol effects from plugins, and current limits.'
@@ -34,6 +34,7 @@ sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/plugins/symbolEffects.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/symbols/symbolMaterial.ts'
   - 'Romainlg29/earthkit:apps/playground/src/symbolEffects/neonLabels.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/screenSymbolTile.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/labels.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/labelPlacement.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/bidi.ts'
@@ -124,6 +125,27 @@ export function GroundLabels() {
   only when both the text and icon flags allow it, where MapLibre decides icon and text apart.
 - `earth.queryRenderedFeatures`, layer events and hover hit them by their box on the screen
   (`query-features-and-layer-events`).
+
+### Labels above the ground
+
+`symbol-height-offset` (metres, MapLibre's) raises point labels and icons: over a roof, a mast or a mountain top. By default
+the height is above the terrain under the point; `symbol-height-anchor: 'absolute'` measures it from sea level, for aircraft
+or airspace. Both take expressions, so each feature can bring its own height.
+
+```tsx
+import { StyleLayer } from '@earthkit/globe/react'
+
+export const TowerNames = () => (
+  <StyleLayer
+    id="tower-names"
+    type="symbol"
+    source="towers"
+    layout={{ 'text-field': ['get', 'name'], 'symbol-height-offset': ['get', 'height'] }}
+  />
+)
+```
+
+They collide, fade and hide behind mountains like the others. Road names and draped labels stay on the ground.
 
 ### Arabic, Hebrew and other right-to-left names
 

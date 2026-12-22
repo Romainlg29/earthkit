@@ -41,6 +41,9 @@ importers:
 
   apps/docs:
     dependencies:
+      '@earthkit/analysis':
+        specifier: workspace:*
+        version: link:../../packages/analysis
       '@earthkit/boats':
         specifier: workspace:*
         version: link:../../packages/boats
@@ -53,12 +56,18 @@ importers:
       '@earthkit/controls':
         specifier: workspace:*
         version: link:../../packages/controls
+      '@earthkit/data-layers':
+        specifier: workspace:*
+        version: link:../../packages/data-layers
       '@earthkit/draw':
         specifier: workspace:*
         version: link:../../packages/draw
       '@earthkit/geocoder':
         specifier: workspace:*
         version: link:../../packages/geocoder
+      '@earthkit/geotiff':
+        specifier: workspace:*
+        version: link:../../packages/geotiff
       '@earthkit/globe':
         specifier: workspace:*
         version: link:../../packages/react-three-earth
@@ -74,6 +83,9 @@ importers:
       '@earthkit/terrain-style':
         specifier: workspace:*
         version: link:../../packages/terrain-style
+      '@earthkit/tracks':
+        specifier: workspace:*
+        version: link:../../packages/tracks
       '@earthkit/water':
         specifier: workspace:*
         version: link:../../packages/water

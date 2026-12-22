@@ -38,6 +38,9 @@ const NEARER = 0.7
 const cameraPosition = new Vector3()
 const areaPosition = new Vector3()
 
+/** What tells two values of a setting apart: arrays and dates are new objects in every render. */
+const settingKey = (value: unknown): unknown => (value instanceof Date ? value.getTime() : Array.isArray(value) ? value.join() : value)
+
 /**
  * What `Viewshed` and `SunHours` share: heights read from the terrain in view, an analysis spread over frames, and its
  * picture on the terrain. It runs again when the settings change, and as finer terrain loads.
@@ -98,6 +101,18 @@ export abstract class GridAnalysis<Result> implements StatefulPlugin<AnalysisSta
     this.heightsChanged = true
     this.steps = null
     this.earth?.requestFrame()
+  }
+
+  /** Takes the settings whose value changed. Those in `look` change the picture only: nothing is worked out again. */
+  protected applySettings<Settings extends { opacity: number }>(settings: Settings, change: Partial<Settings>, look: ReadonlySet<string>): void {
+    const changed = Object.entries(change).filter(([key, value]) => value !== undefined && settingKey(value) !== settingKey(settings[key as keyof Settings]))
+
+    if (changed.length === 0) return
+
+    Object.assign(settings, Object.fromEntries(changed))
+    this.raster.opacity.value = settings.opacity
+    if (changed.every(([key]) => look.has(key))) this.repaint()
+    else this.restart()
   }
 
   /** The square to analyse, or null for none. */

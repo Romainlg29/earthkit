@@ -28,6 +28,18 @@ instead.
   plugin on `@earthkit/draw` and the public API. Ships its skill in `packages/measure/skills/`.
 - `packages/compare`: `@earthkit/compare`, a headless swipe comparison as a plugin on the public API: `before` and
   `after` imagery layers clipped to either side of a line (`Imagery.screenClip`), with a slider handle. Ships its skill.
+- `packages/tracks`: `@earthkit/tracks`, moving objects as a plugin on the public API: tracks smoothed between timed
+  samples (`src/Track.ts`), a clock for playback and live data, instanced models (`GeographicInstances`) and GPU trails
+  (`GeographicLines`). Ships no model. Ships its skill in `packages/tracks/skills/`.
+- `packages/data-layers`: `@earthkit/data-layers`, data drawn over the map as plugins on the public API: `WindParticles` over a
+  `VectorField`, `Arcs`, `FlowLines` (both on `src/LineLayer.ts`), `Columns` and the draped `Graticule`. Ships its skills in
+  `packages/data-layers/skills/`.
+- `packages/analysis`: `@earthkit/analysis`, terrain analysis as plugins on the public API: `Viewshed` and `SunHours` (both on
+  `src/GridAnalysis.ts`: heights read and worked on over frames, painted as a draped layer), `LineOfSight`, `Contours` in the terrain's
+  shader, and the same as plain functions (`src/compute*.ts`). Ships its skill in `packages/analysis/skills/`.
+- `packages/geotiff`: `@earthkit/geotiff`, GeoTIFF imagery as an `ImagerySource` on the public API, over geotiff.js: a worker
+  (`src/geoTiffWorker.ts`) reads the parts in view (`src/GeoTiffReader.ts`) and reprojects them (`src/tilePlan.ts`). Ships its skill in
+  `packages/geotiff/skills/`.
 - `packages/terrain-style`: `@earthkit/terrain-style`, stylised terrain: MapLibre-style expressions over elevation, slope
   and aspect compiled to TSL for a terrain material, with presets. Ships its skill in `packages/terrain-style/skills/`.
 - `packages/water`: `@earthkit/water`, a physically based sea as a plugin on the public API (a terrain shading over

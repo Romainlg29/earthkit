@@ -67,7 +67,7 @@ const colorBytes = (color: ColorRepresentation | null): [number, number, number,
  *
  * earth.addPlugin(viewshed)
  * earth.addEventListener('click', ({ geographic }) => {
- *   if (position !== null) viewshed.setSettings({ observer: position })
+ *   if (geographic !== null) viewshed.setSettings({ observer: geographic })
  * })
  * viewshed.subscribe(({ result }) => console.log(result?.visibleShare))
  * ```
@@ -82,14 +82,7 @@ export class Viewshed extends GridAnalysis<ViewshedResult> {
 
   /** Changes some settings; the others stay. Colours and opacity alone work nothing out again. */
   setSettings(settings: ViewshedSettings): void {
-    const changed = Object.entries(settings).filter(([key, value]) => value !== undefined && value !== this.settings[key as keyof ViewshedSettings])
-
-    if (changed.length === 0) return
-
-    Object.assign(this.settings, Object.fromEntries(changed))
-    this.raster.opacity.value = this.settings.opacity
-    if (changed.every(([key]) => LOOK_SETTINGS.has(key))) this.repaint()
-    else this.restart()
+    this.applySettings(this.settings, settings, LOOK_SETTINGS)
   }
 
   protected readArea(): AnalysisArea | null {

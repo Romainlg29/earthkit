@@ -1,0 +1,15 @@
+{
+  "title": "Data layers",
+  "description": "@earthkit/data-layers: wind, arcs, columns and flows",
+  "icon": "ChartColumn",
+  "root": true,
+  "pages": [
+    "index",
+    "---[BookOpen]Guides---",
+    "...guides",
+    "---[Play]Examples---",
+    "...examples",
+    "---[Braces]Reference---",
+    "...reference"
+  ]
+}

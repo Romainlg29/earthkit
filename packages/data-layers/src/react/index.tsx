@@ -1,23 +1,12 @@
-import { useInstance, useInstallPlugin } from '@earthkit/globe/react'
+import { useInstance, useInstallPlugin, usePluginSettings } from '@earthkit/globe/react'
 import { useImperativeHandle, useLayoutEffect, useSyncExternalStore, type Ref } from 'react'
 
 import { ARCS_DEFAULTS, Arcs as ArcsImpl, type Arc, type ArcsSettings } from '../Arcs.js'
 import { COLUMNS_DEFAULTS, Columns as ColumnsImpl, type Column, type ColumnsOptions } from '../Columns.js'
-import { defined } from '../defined.js'
 import { FLOW_LINES_DEFAULTS, FlowLines as FlowLinesImpl, type FlowLine, type FlowLinesSettings } from '../FlowLines.js'
 import { GRATICULE_DEFAULTS, Graticule as GraticuleImpl, type GraticuleLabel, type GraticuleSettings } from '../Graticule.js'
 import type { VectorField } from '../VectorField.js'
 import { WIND_PARTICLES_DEFAULTS, WindParticles as WindParticlesImpl, type WindParticlesOptions } from '../WindParticles.js'
-
-/** Applies settings when their value changes (an object written in the JSX is new on every render); one left out is the default again. */
-const useSettings = <Settings extends object>(plugin: { setSettings(settings: Settings): void }, defaults: Settings, settings: Settings): void => {
-  const key = JSON.stringify(settings)
-
-  useLayoutEffect(() => {
-    plugin.setSettings({ ...defaults, ...defined(settings) })
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- keyed on the settings' value
-  }, [plugin, key])
-}
 
 /** The props of `<Arcs>`: the settings, the arcs and a `ref` to the plugin. */
 export interface ArcsProps extends ArcsSettings {
@@ -51,7 +40,7 @@ export const Arcs = ({ name, arcs: data, ref, ...settings }: ArcsProps) => {
   const arcs = useInstance(() => new ArcsImpl({ name }), [name])
 
   useInstallPlugin(arcs)
-  useSettings(arcs, ARCS_DEFAULTS, settings)
+  usePluginSettings(arcs, ARCS_DEFAULTS, settings)
   useLayoutEffect(() => arcs.setArcs(data), [arcs, data])
   useImperativeHandle(ref, () => arcs, [arcs])
 
@@ -90,7 +79,7 @@ export const FlowLines = ({ name, lines, ref, ...settings }: FlowLinesProps) => 
   const flowLines = useInstance(() => new FlowLinesImpl({ name }), [name])
 
   useInstallPlugin(flowLines)
-  useSettings(flowLines, FLOW_LINES_DEFAULTS, settings)
+  usePluginSettings(flowLines, FLOW_LINES_DEFAULTS, settings)
   useLayoutEffect(() => flowLines.setLines(lines), [flowLines, lines])
   useImperativeHandle(ref, () => flowLines, [flowLines])
 
@@ -128,7 +117,7 @@ export const Columns = ({ name, sides, material, columns: data, ref, ...settings
   const columns = useInstance(() => new ColumnsImpl({ name, sides, material }), [name, sides, material])
 
   useInstallPlugin(columns)
-  useSettings(columns, COLUMNS_DEFAULTS, settings)
+  usePluginSettings(columns, COLUMNS_DEFAULTS, settings)
   useLayoutEffect(() => columns.setColumns(data), [columns, data])
   useImperativeHandle(ref, () => columns, [columns])
 
@@ -164,7 +153,7 @@ export const WindParticles = ({ name, count, segments, field, ref, ...settings }
   const particles = useInstance(() => new WindParticlesImpl({ name, count, segments }), [name, count, segments])
 
   useInstallPlugin(particles)
-  useSettings(particles, WIND_PARTICLES_DEFAULTS, settings)
+  usePluginSettings(particles, WIND_PARTICLES_DEFAULTS, settings)
   useLayoutEffect(() => particles.setField(field), [particles, field])
   useImperativeHandle(ref, () => particles, [particles])
 
@@ -198,7 +187,7 @@ export const Graticule = ({ name, ref, ...settings }: GraticuleProps) => {
   const graticule = useInstance(() => new GraticuleImpl({ name }), [name])
 
   useInstallPlugin(graticule)
-  useSettings(graticule, GRATICULE_DEFAULTS, settings)
+  usePluginSettings(graticule, GRATICULE_DEFAULTS, settings)
   useImperativeHandle(ref, () => graticule, [graticule])
 
   return null
