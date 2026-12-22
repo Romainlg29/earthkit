@@ -1,6 +1,13 @@
 import type { Node } from 'three/webgpu'
 import { If, Loop, exp, dot, float, max, saturate, select, vec3 } from 'three/tsl'
-import { SMALLEST_OCTAVE_PIXELS, VOLUME_EXTINCTION_SCALE, VOLUME_SHAPE_TILE_KILOMETERS, VOLUME_SMALLEST_COVERAGE, heapedTop } from './cloudNodes.js'
+import {
+  SMALLEST_OCTAVE_PIXELS,
+  VOLUME_CLOUD_OCTAVES,
+  VOLUME_EXTINCTION_SCALE,
+  VOLUME_SHAPE_TILE_KILOMETERS,
+  VOLUME_SMALLEST_COVERAGE,
+  heapedTop,
+} from './cloudNodes.js'
 import type { CloudShading } from './cloudShading.js'
 import { cloudNoiseTextures } from './noise.js'
 
@@ -41,7 +48,8 @@ export const volumeReflectionCover = (shading: CloudShading, ray: ReflectionCove
     // A constant before the noise reads: their loops count with an `i` of their own.
     const height = float(i).add(0.5).div(REFLECTION_COVER_STEPS).toConst() as unknown as Node<'float'>
     const drifted = middle.add(driftedDirection.mul(height.sub(0.5).mul(chordKilometers))).toConst() as unknown as Node<'vec3'>
-    const envelope = shading.volumeEnvelope(drifted, localCoverage, heaping, footprintKilometers)
+    const { value: noise } = shading.cloudNoiseValue(drifted, footprintKilometers, VOLUME_CLOUD_OCTAVES)
+    const envelope = shading.volumeEnvelope(drifted, noise, localCoverage, heaping)
     const noisePoint = drifted.add(vec3(shading.seedOffset.zxy).mul(VOLUME_SHAPE_TILE_KILOMETERS)).toConst() as unknown as Node<'vec3'>
 
     // The view's march reads the same columns only (`CloudMarch.volumeSample`): thinner ones would mirror clouds it does not draw.
