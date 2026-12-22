@@ -26,7 +26,12 @@ const ENTRIES: Record<string, Record<string, string>> = {
     '@earthkit/physics/react': 'react/index.tsx',
     '@earthkit/physics/rapier': 'rapier.ts',
   },
-  scatter: { '@earthkit/scatter': 'index.ts', '@earthkit/scatter/react': 'react/index.tsx', '@earthkit/scatter/placement': 'placement/index.ts' },
+  scatter: {
+    '@earthkit/scatter': 'index.ts',
+    '@earthkit/scatter/react': 'react/index.tsx',
+    '@earthkit/scatter/placement': 'placement/index.ts',
+    '@earthkit/scatter/grass': 'grass/index.ts',
+  },
   clouds: { '@earthkit/clouds': 'index.ts', '@earthkit/clouds/react': 'react/index.tsx' },
   postprocessing: { '@earthkit/postprocessing': 'index.ts', '@earthkit/postprocessing/react': 'react/index.tsx' },
 }

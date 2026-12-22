@@ -44,6 +44,8 @@ interface ImageOverlay {
   premultipliedAlpha?: boolean
   /** The part of the canvas the layer keeps (`Imagery.screenClip`, from `screenClipPlane`). Default: all of it. */
   screenClipPlane?: Vector3
+  /** How brightly the layer shines at night, in place of its colour (`Imagery.nightLights`). Default: null, an ordinary layer. */
+  nightLights?: number | null
 }
 
 /**

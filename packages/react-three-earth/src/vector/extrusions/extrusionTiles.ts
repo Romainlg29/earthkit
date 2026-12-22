@@ -22,6 +22,19 @@ const up = new Vector3()
 const origin = new Vector3()
 const frameMatrix = new Matrix4()
 
+/** What `Extrusions.inspect` tells. */
+export interface ExtrusionsInspection {
+  /** Building tiles the camera asks for, and those drawn (ready ones, plus older ones standing in for tiles still loading). */
+  tilesRequested: number
+  tilesDrawn: number
+  /** Buildings in drawn tiles. */
+  buildings: number
+  /** Terrain height reads still to do: for buildings not yet shown, and for buildings re-reading the ground since the terrain changed (finer tiles, exaggeration). */
+  elevationsPending: number
+  /** Main-thread time of the last frame's update (choosing tiles, reading terrain, heights), in milliseconds. */
+  updateMilliseconds: number
+}
+
 /** One building tile: its meshes and the terrain under it. */
 export interface ExtrusionTile {
   key: string

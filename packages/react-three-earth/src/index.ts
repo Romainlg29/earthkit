@@ -133,6 +133,8 @@ export {
   type ImageSourceOptions,
   type VideoSourceOptions,
   type MapStyleSourceOptions,
+  DEFAULT_WINDOW_LIGHTS,
+  type WindowLights,
   type QuantizedMeshSourceOptions,
   type RasterDemSourceOptions,
   type RasterTileSourceOptions,

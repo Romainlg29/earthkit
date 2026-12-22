@@ -12,6 +12,7 @@ const load = (module: () => Promise<{ default: ComponentType }>): ComponentType 
 const EXAMPLES = {
   'first-globe': load(() => import('@/examples/first-globe')),
   'city-buildings': load(() => import('@/examples/city-buildings')),
+  'city-at-night': load(() => import('@/examples/city-at-night')),
   anchors: load(() => import('@/examples/anchors')),
   tileset: load(() => import('@/examples/tileset')),
   'fast-loading': load(() => import('@/examples/fast-loading')),
@@ -30,6 +31,8 @@ const EXAMPLES = {
   'falling-crates': load(() => import('@/examples/falling-crates')),
   'cloud-layer': load(() => import('@/examples/cloud-layer')),
   forest: load(() => import('@/examples/forest')),
+  meadow: load(() => import('@/examples/meadow')),
+  'flowing-river': load(() => import('@/examples/flowing-river')),
   'weather-presets': load(() => import('@/examples/weather-presets')),
   'screen-effects': load(() => import('@/examples/screen-effects')),
   'camera-modes': load(() => import('@/examples/camera-modes')),

@@ -25,10 +25,12 @@ import {
   MINIMUM_ELEVATION_METERS,
   overlaps,
   PYRAMID_INTERVAL_MILLISECONDS,
+  type ExtrusionsInspection,
   type ExtrusionTile,
 } from './extrusionTiles.js'
+import { BuildingWindows } from './BuildingWindows.js'
 
-export { buildingElevations, extrusionTileKey, fillUnknownGridPoints } from './extrusionTiles.js'
+export { buildingElevations, extrusionTileKey, fillUnknownGridPoints, type ExtrusionsInspection } from './extrusionTiles.js'
 
 const UNCLIPPED_PLANE = screenClipPlane(null)
 
@@ -36,6 +38,8 @@ const UNCLIPPED_PLANE = screenClipPlane(null)
 export interface ExtrusionFrame extends SymbolFrame {
   /** Changes whenever the terrain's drawn tiles change (`Terrain.visibleTilesVersion`): the ground is read again then. */
   terrainVersion: number
+  /** Towards the sun in ECEF, or null without an atmosphere (no night then). */
+  sunDirection: Vector3 | null
 }
 
 /** What `Extrusions` needs from its map style overlay. */
@@ -49,18 +53,6 @@ export interface ExtrusionsHost {
   readonly screenClipPlane?: Vector3
   /** Locks a processed building tile in the overlay's tile cache. */
   acquireExtrusionTile(request: TileRequest): Lease<{ bucket: TileBucket }>
-}
-
-export interface ExtrusionsInspection {
-  /** Building tiles the camera asks for, and those drawn (ready ones, plus older ones standing in for tiles still loading). */
-  tilesRequested: number
-  tilesDrawn: number
-  /** Buildings in drawn tiles. */
-  buildings: number
-  /** Terrain height reads still to do: for buildings not yet shown, and for buildings re-reading the ground since the terrain changed (finer tiles, exaggeration). */
-  elevationsPending: number
-  /** Main-thread time of the last frame's update (choosing tiles, reading terrain, heights), in milliseconds. */
-  updateMilliseconds: number
 }
 
 /**
@@ -77,6 +69,8 @@ export class Extrusions implements FlatMorphHost {
   protected readonly host: ExtrusionsHost
   protected readonly tiles = new Map<string, ExtrusionTile>()
   protected readonly materials: ExtrusionMaterials
+  /** The lights in the buildings' windows at night (`MapStyleSource.windowLights`). */
+  readonly windows = new BuildingWindows(() => this.requestFrame?.())
   protected requestedKeys = new Set<string>()
   protected lastPyramidMilliseconds = -Infinity
   protected pyramidDue = true
@@ -168,6 +162,8 @@ export class Extrusions implements FlatMorphHost {
     this.readElevations(frame)
     this.chooseDrawnTiles()
     this.setDrawState(frame.zoom)
+    this.windows.update(this.materials, this.tiles.values(), frame.sunDirection)
+
     const plane = this.host.screenClipPlane ?? UNCLIPPED_PLANE
 
     setScreenClipMask(this.materials.opaque, plane)

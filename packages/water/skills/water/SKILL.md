@@ -491,7 +491,7 @@ create the plugin once.
 
 ### MEDIUM: Two water plugins
 
-The name (`'water'`) is unique on an earth: a second `Water` throws. Give each its own `name` only to layer two (the last wins).
+The name (`'water'`) is unique on an earth: a second `Water` throws. Rivers are `<InlandWater>`: see `rivers-and-lakes`.
 
 ## Completion
 

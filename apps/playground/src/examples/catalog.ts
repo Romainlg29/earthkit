@@ -26,12 +26,15 @@ export const catalog: CatalogGroup[] = [
       { title: 'Weather', example: 'weather' },
       { title: 'Fast loading', example: 'loading', hint: 'sky' },
       { title: 'Trees and rocks', example: 'scatter' },
+      { title: 'Grass and meadows', example: 'grass' },
+      { title: 'Rivers and lakes', example: 'rivers' },
     ],
   },
   {
     title: 'Map data',
     entries: [
       { title: '3D buildings', example: 'city' },
+      { title: 'Cities at night', example: 'night' },
       { title: '3D Tiles', example: 'tileset', hint: 'splats' },
       { title: 'Labels in every script', example: 'labels' },
       { title: 'GeoJSON and clusters', example: 'geojson' },
