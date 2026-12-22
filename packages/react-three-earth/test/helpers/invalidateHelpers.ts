@@ -46,8 +46,6 @@ export class TestOverlay extends MapStyleOverlay {
   readonly tileImages = new Map<string, string[]>()
   /** What the fake worker answers to the next image change. */
   nextImageChange: ImageChange = { rebuild: true, backgroundPatternByZoom: [], missingBackgroundImages: [] }
-  /** How many of the next tile loads fail. */
-  failures = 0
   /** When set, tile loads wait for `releaseHeldTiles`. */
   holdTiles = false
   protected heldTiles: Array<() => void> = []
@@ -73,8 +71,6 @@ export class TestOverlay extends MapStyleOverlay {
         const key = bucketKey(request)
 
         this.processed.push(key)
-        if (this.failures-- > 0) throw new Error('answered 503')
-
         const version = this.serverVersions.get(key) ?? 1 // read when the request is made, as a fetch would
 
         if (this.holdTiles) {

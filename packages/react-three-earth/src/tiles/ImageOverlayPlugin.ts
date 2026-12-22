@@ -18,6 +18,7 @@ import type { DrapedLayerRegistry, RegisteredDrapedLayer } from '../plugins/drap
 import type { StyleLayerTypeRegistry } from '../plugins/styleLayerTypes.js'
 import type { SymbolEffectRegistry } from '../plugins/symbolEffects.js'
 import { DrapedLayerOverlay } from './imagery/DrapedLayerOverlay.js'
+import { FailedTextureRetry, type FailedTextureHost } from './imagery/FailedTextureRetry.js'
 import { GeoreferencedImageOverlay } from './imagery/GeoreferencedImageOverlay.js'
 import { ImageryCompositor } from './imagery/ImageryCompositor.js'
 import { ImageryStatistics } from './imagery/ImageryStatistics.js'
@@ -78,9 +79,24 @@ interface UpstreamInternals {
   addOverlay(overlay: object, order?: number | null): void
   deleteOverlay(overlay: object): void
   dispose(): void
+  init(tiles: object): void
   _updateLayers(tile: object): void
   _initTileSceneOverlayInfo(scene: Object3D, tile: object, overlay?: object | object[]): Promise<unknown>
   expandVirtualChildren(scene: Object3D, tile: object): Promise<void>
+}
+
+/** Upstream's `load-error` event. */
+interface OverlayLoadError {
+  /** The overlay whose texture failed; none for a terrain tile. */
+  overlay?: object
+  error: unknown
+}
+
+/** The events of the tiles renderer the plugin is registered with. */
+interface TilesEvents {
+  dispatchEvent(event: { type: string }): void
+  addEventListener(type: 'load-error', listener: (event: OverlayLoadError) => void): void
+  removeEventListener(type: 'load-error', listener: (event: OverlayLoadError) => void): void
 }
 
 const upstream = ImageOverlayPluginBase.prototype as unknown as UpstreamInternals
@@ -122,7 +138,7 @@ export class ImageOverlayPlugin extends ImageOverlayPluginBase implements Overla
   declare meshParams: WeakMap<Object3D, OverlayParams>
   /** Upstream's tiles with overlay state. */
   declare processedTiles: Set<{ engineData?: { scene?: Object3D | null } }>
-  declare tiles: { dispatchEvent(event: { type: string }): void } | null
+  declare tiles: TilesEvents | null
   /** Upstream's per-overlay state; only `order` is read here. */
   declare overlayInfo: Map<object, { order: number }>
   declare overlays: object[]
@@ -137,6 +153,12 @@ export class ImageOverlayPlugin extends ImageOverlayPluginBase implements Overla
   /** Main-thread imagery work, per frame and in total. */
   readonly statistics = new ImageryStatistics()
   protected readonly shadings: TerrainShadingSet | null
+  protected readonly failedTextures = new FailedTextureRetry(this as unknown as FailedTextureHost, () => this.requestUpdate())
+  /** Upstream reports a terrain tile's own failure with the same event, without an overlay. */
+  protected readonly onLoadError = ({ overlay, error }: OverlayLoadError): void => {
+    if (overlay !== undefined) this.failedTextures.report(error)
+  }
+
   /** The layer count every tile shader is built for now (`OverlayShaderLayers`). */
   protected shaderLayers = 0
   /** A larger count waiting for its shaders to compile, or 0. */
@@ -327,7 +349,14 @@ export class ImageOverlayPlugin extends ImageOverlayPluginBase implements Overla
     if (isGpuComposedOverlay(overlay) && overlay.compositor === this.compositor) overlay.compositor = null
   }
 
+  init(tiles: object): void {
+    upstream.init.call(this, tiles)
+    this.tiles?.addEventListener('load-error', this.onLoadError)
+  }
+
   dispose(): void {
+    this.tiles?.removeEventListener('load-error', this.onLoadError)
+    this.failedTextures.dispose()
     this.unsubscribeDrapedLayers?.()
     this.unsubscribeDrapedLayers = null
     upstream.dispose.call(this)

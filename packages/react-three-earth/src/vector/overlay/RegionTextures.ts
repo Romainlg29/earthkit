@@ -186,9 +186,9 @@ export class RegionTextures {
   }
 
   /**
-   * Locks the region's buckets, one lease per distinct tile. A missing tile (404) is an empty bucket. Any other failure,
-   * once the bucket cache has tried again, fails the region: 3DTilesRenderer reports a load error, and the ground stays
-   * bare there until its tile loads again. Leases, not keys, so an `invalidate` meanwhile cannot make a release hit the new entry.
+   * Locks the region's buckets, one lease per distinct tile. A missing tile (404) is an empty bucket. Any other failure
+   * fails the region, so `ImageOverlayPlugin` asks for it again (`FailedTextureRetry`), rather than caching a hole. Leases, not
+   * keys, so an `invalidate` meanwhile cannot make a release hit the new entry.
    */
   protected acquireBuckets(tiles: readonly RegionTile[]): Map<string, Lease<LoadedBucket>> {
     const leases = new Map<string, Lease<LoadedBucket>>()
