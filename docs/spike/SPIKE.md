@@ -2418,10 +2418,16 @@ long and mixes in a straight line between its two ends. A step past its far end 
 than that (a stride, or steps longer than the stretch, as with small clouds) or back before it reads the noise at the
 step itself. So a step never reads the noise twice, however small the clouds.
 
-Simulated over random rays with the march's strides and steps back: 0.20 reads a step over 2 km, 0.26 over 15 km, 0.65
-over 45 km, and an error of 0.8 % of the noise's spread at most (RMS). Reading on by one spacing whatever the step, the first
-version, made 1.4 to 1.6 reads a step where the steps outgrew the spacing (clouds of 2 km), and mixed over several cells.
-The local coverage and its threshold still count at each step.
+Simulated over random rays with the march's strides and steps back, for clouds of 20 km: 0.19 reads a step over 2 km,
+0.24 over 15 km, 0.63 over 45 km, and an error of 0.5 % of `COVERAGE_NOISE_SPREAD` at most (RMS). Clouds of 6 km read
+0.42, 0.69 and 0.98. Reading on by one spacing whatever the step, the first version, made 1.4 to 1.6 reads a step where
+the steps outgrew the spacing (clouds of 2 km), and mixed over several cells. The local coverage and its threshold still
+count at each step.
+
+Measured on an M4 at 2880 x 1800, four interleaved rounds, with the first version: the march went from 21.4 to 13.0 ms in
+the weather example and from 37.0 to 23.7 ms under cumulus, with no more pixels changed than between two loads of the
+same code. 64 steps instead of 96 saved 1.7 ms of the frame more, but flattened the far clouds' tops and drew stripes
+on their lit sides, so the steps stayed at 96.
 
 ### Clouds: the volume's steps
 
