@@ -18,6 +18,9 @@ import {
   type RegionWork,
 } from '../mapStyleOverlaySupport.js'
 
+/** How long the tiles of a region that failed are kept: a little longer than the longest wait of `FailedTextureRetry`. */
+const KEPT_BUCKETS_MILLISECONDS = 70_000
+
 /** A region texture drawn now, with its key. */
 interface DrawnRegion {
   key: string
@@ -57,6 +60,8 @@ export class RegionTextures {
   /** First loads in flight, by region key. */
   protected readonly loadingRegions = new Map<string, RegionWork>()
 
+  /** Lets go of the tiles kept for regions that failed, by region key. */
+  protected readonly releaseKept = new Map<string, () => void>()
   /** Redraws in flight, by region key. */
   protected readonly recompositions = new Map<string, Recomposition>()
 
@@ -205,6 +210,10 @@ export class RegionTextures {
 
     this.loadingRegions.set(key, work)
     const leases = this.acquireBuckets(tiles)
+    let failed = false
+
+    // This try holds them now.
+    this.releaseKept.get(key)?.()
 
     try {
       const buckets = await abortable(Promise.all(tiles.map(tile => leases.get(tile.key)!.promise)), signal)
@@ -221,12 +230,37 @@ export class RegionTextures {
       }
 
       return target
+    } catch (error) {
+      failed = !signal.aborted
+
+      throw error
     } finally {
       if (this.loadingRegions.get(key) === work) this.loadingRegions.delete(key)
 
       this.waitedRegions.delete(key)
-      for (const lease of leases.values()) lease.release()
+      if (failed) this.keepBuckets(key, leases, signal)
+      else for (const lease of leases.values()) lease.release()
     }
+  }
+
+  /**
+   * Keeps the tiles of a region that failed, but for those that failed themselves, until it is asked for again: a region
+   * draws dozens, and with a few in ten failing would never have them all at once.
+   */
+  protected keepBuckets(key: string, leases: ReadonlyMap<string, Lease<LoadedBucket>>, signal: AbortSignal): void {
+    const release = (): void => {
+      clearTimeout(timer)
+      for (const lease of leases.values()) lease.release()
+
+      if (this.releaseKept.get(key) === release) this.releaseKept.delete(key)
+    }
+    const timer = setTimeout(release, KEPT_BUCKETS_MILLISECONDS)
+
+    for (const lease of leases.values()) lease.promise.catch(() => lease.release())
+
+    // A new try lets go of the region first, and asks for it again in the same turn of the event loop.
+    signal.addEventListener('abort', () => setTimeout(release), { once: true })
+    this.releaseKept.set(key, release)
   }
 
   /** Draws a region's first texture through the compositor's queue. */
