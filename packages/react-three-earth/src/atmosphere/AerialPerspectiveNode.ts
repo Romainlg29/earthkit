@@ -341,18 +341,21 @@ export class AerialPerspectiveNode extends Node {
    * the nearest geometry beside it, over the sky `behind`. Why: docs/spike/SPIKE.md, "Aerial perspective and the depth buffer".
    */
   protected overSky(pass: AerialPerspectivePass, pixel: AerialPerspectivePixel, behind: Node<'vec3'>): Node<'vec3'> {
-    const { colorNode } = this
     const { cameraNodes, screenCamera } = pass
     const { worldDirection, viewDirection } = pixel
-    const coverage = colorNode.a.toConst()
-    const front = colorNode.rgb.toVar()
-    const neighbourKilometers = this.nearestNeighbourKilometers(viewDirection, screenCamera.near, screenCamera.far)
+    const coverage = this.colorNode.a.toConst()
+    const front = this.colorNode.rgb.toVar()
 
-    If(coverage.greaterThan(0).and(neighbourKilometers.lessThan(NO_NEIGHBOUR_KILOMETERS)), () => {
-      const between = this.context.getAerialPerspective(cameraNodes, worldDirection, neighbourKilometers)
-      const foggedFront = this.fogged(colorNode.rgb, { cameraNodes, worldDirection, distanceKilometers: neighbourKilometers }, coverage)
+    // Empty sky, most of it, reads no depth beside it.
+    If(coverage.greaterThan(0), () => {
+      const neighbourKilometers = this.nearestNeighbourKilometers(viewDirection, screenCamera.near, screenCamera.far)
 
-      front.assign(foggedFront.mul(between.transmittance).add(between.radiance.mul(coverage)))
+      If(neighbourKilometers.lessThan(NO_NEIGHBOUR_KILOMETERS), () => {
+        const between = this.context.getAerialPerspective(cameraNodes, worldDirection, neighbourKilometers)
+
+        front.assign(this.fogged(front, { cameraNodes, worldDirection, distanceKilometers: neighbourKilometers }, coverage))
+        front.assign(front.mul(between.transmittance).add(between.radiance.mul(coverage)))
+      })
     })
 
     return front.add(behind.mul(float(1).sub(coverage)))

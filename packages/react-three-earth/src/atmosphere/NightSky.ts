@@ -438,8 +438,12 @@ export class NightSky {
     return Fn(() => {
       const radiance = vec3(0).toVar()
 
-      If(this.airglowIntensity.greaterThan(0), () => {
-        const along = position.dot(direction).toConst()
+      const along = position.dot(direction).toConst()
+      // Darkness at the ray's lowest point (the camera, for rays climbing away from it): none by day, which skips the rest.
+      const lowest = position.add(direction.mul(max(along.negate(), 0))).normalize()
+      const darkness = smoothstep(0, -AIRGLOW_FULL_DARKNESS_SUN_ELEVATION_SINE, lowest.dot(sunDirection).negate()).toConst()
+
+      If(this.airglowIntensity.greaterThan(0).and(darkness.greaterThan(0)), () => {
         const squaredRadius = position.dot(position).toConst()
         // Distance along the ray, from the camera, to where it leaves (`exit`) or enters (`entry`) a sphere; the ray's
         // closest approach to the centre decides whether it meets it at all.
@@ -472,9 +476,6 @@ export class NightSky {
         )
         const fromAbove = transmittance.mul(10 ** (0.4 * AIRGLOW_EXTINCTION_MAGNITUDES_PER_AIR_MASS))
         const extinction = select(squaredRadius.lessThan(((inner + outer) / 2) ** 2), fromBelow, fromAbove)
-        // Darkness at the ray's lowest point (the camera, for rays climbing away from it).
-        const lowest = position.add(direction.mul(max(along.negate(), 0))).normalize()
-        const darkness = smoothstep(0, -AIRGLOW_FULL_DARKNESS_SUN_ELEVATION_SINE, lowest.dot(sunDirection).negate())
         const sunLuminance = sunIrradiance.dot(vec3(0.2126, 0.7152, 0.0722))
 
         radiance.assign(
