@@ -514,27 +514,17 @@ export const LIGHT_STEPS = 6
 /** @internal */
 const LIGHT_STEP_GROWTH = 1.9
 
-/**
- * Past this distance from the camera, kilometres, the light march takes `FAR_LIGHT_STEPS` steps over the same reach.
- *
- * @internal
- */
-export const VOLUME_FULL_LIGHT_MARCH_KILOMETERS = 12
-/** @internal */
-export const FAR_LIGHT_STEPS = 2
 /** @internal */
 const VOLUME_LIGHT_MARCH_KILOMETERS = 2.5
 
 /**
- * Where the light march's step `index` of `steps` starts, kilometres from the lit point: the same geometric spacing at
- * any step count, so the far march's two steps end where the near march's second and sixth do.
+ * Where the light march's step `index` starts, kilometres from the lit point: geometric spacing. The same steps at any
+ * distance: with two of them past 12 km the clouds there came out brighter, behind a sharp line, to save 0.2 ms (Mac M4).
  *
  * @internal
  */
-export const lightStepStartKilometers = (index: number, steps: number): number => {
-  const whole = LIGHT_STEP_GROWTH ** LIGHT_STEPS
-
-  return (VOLUME_LIGHT_MARCH_KILOMETERS * (whole ** (index / steps) - 1)) / (whole - 1)
+export const lightStepStartKilometers = (index: number): number => {
+  return (VOLUME_LIGHT_MARCH_KILOMETERS * (LIGHT_STEP_GROWTH ** index - 1)) / (LIGHT_STEP_GROWTH ** LIGHT_STEPS - 1)
 }
 
 /**

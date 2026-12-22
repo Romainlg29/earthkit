@@ -2313,7 +2313,8 @@ from above still reflects as the flat layer does.
 ### Clouds: the volume's light
 
 The light march towards the sun takes geometric steps along the ray (lightweightvk_ai): six, each 1.9 times longer,
-reaching 2.5 km, so a point sees the head above it. The far march takes two steps over the same reach.
+reaching 2.5 km, so a point sees the head above it. It takes them at any distance: two steps past 12 km drew a sharp
+line where the clouds turned brighter, and saved about 0.2 ms of an 11.7 ms pass (Mac M4, Retina, 40 km view).
 The phase has three lobes (0.5 at g 0.8, 0.4 at g -0.25, 0.1 at g 0.97); the narrow one is the silver lining of thin
 cloud against the sun. What looked flat before was the light scattered past the octaves (isotropic) reaching too deep
 and the sky lighting the bases nearly as much as the tops: the remainder's optical depth scale went from 1/8 to 1/4,
