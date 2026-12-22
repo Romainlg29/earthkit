@@ -506,20 +506,21 @@ export const loopBound = (count: number): UniformNode<'int', number> => {
 
 /**
  * The steps towards the sun from each lit point in the volume, each `LIGHT_STEP_GROWTH` times longer than the one before
- * (geometric steps along the ray, as in lightweightvk_ai), and how far they reach, kilometres.
+ * (geometric steps along the ray, as in lightweightvk_ai). Three with these lengths light as sixteen do within 2 %, as six
+ * of 1.9 did; two and four come out too dark (docs/spike/SPIKE.md, "Clouds: the volume's light").
  *
  * @internal
  */
-export const LIGHT_STEPS = 6
+export const LIGHT_STEPS = 3
 /** @internal */
-const LIGHT_STEP_GROWTH = 1.9
+const LIGHT_STEP_GROWTH = 3.6
 
 /** @internal */
 const VOLUME_LIGHT_MARCH_KILOMETERS = 2.5
 
 /**
- * Where the light march's step `index` starts, kilometres from the lit point: geometric spacing. The same steps at any
- * distance: with two of them past 12 km the clouds there came out brighter, behind a sharp line, to save 0.2 ms (Mac M4).
+ * Where the light march's step `index` starts, kilometres from the lit point: geometric spacing, the same at any distance
+ * from the camera (fewer steps past 12 km drew a sharp line where the light changed).
  *
  * @internal
  */

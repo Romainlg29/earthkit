@@ -157,6 +157,6 @@ describe('the light march', () => {
 
     expect(starts[0]).toBe(0)
     expect(starts[3]).toBeCloseTo(2.5, 9)
-    expect((starts[2]! - starts[1]!) / (starts[1]! - starts[0]!)).toBeCloseTo(1.9, 9)
+    expect((starts[2]! - starts[1]!) / (starts[1]! - starts[0]!)).toBeCloseTo(3.6, 9)
   })
 })
