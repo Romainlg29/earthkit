@@ -20,6 +20,11 @@ const ALPHA_SAMPLES = new Set([1, 2])
 const UNSIGNED_INTEGER = 1
 /** A smaller image is good enough until its pixels are this much larger than the tile's. */
 const OVERVIEW_TOLERANCE = 1.2
+/** The file is downloaded in blocks of this size, the last ones kept: neighbouring tiles share them. */
+const BLOCK_BYTES = 65_536
+const CACHED_BLOCKS = 256
+/** Decoded tiles of the file kept: each covers several of the map's. */
+const CACHED_DECODED_TILES = 32
 /** Pixels read for one tile at most: more only happens in a file without overviews, seen from afar. */
 const MAXIMUM_WINDOW_PIXELS = 4096 * 4096
 
@@ -56,6 +61,32 @@ const readTransform = (image: GeoTIFFImage): PixelTransform => {
   return [a, b, c - (a + b) / 2, d, e, f - (d + e) / 2]
 }
 
+type DecodedTile = ReturnType<GeoTIFFImage['getTileOrStrip']>
+
+/** Keeps the file's last decoded tiles, whichever of its images they are from. */
+const cacheDecodedTiles = (images: readonly GeoTIFFImage[]): void => {
+  const decoded = new Map<string, DecodedTile>()
+
+  for (const [index, image] of images.entries()) {
+    const decode = image.getTileOrStrip.bind(image)
+
+    // Without the caller's signal: another tile may wait for the same one.
+    image.getTileOrStrip = (x, y, sample, decoder) => {
+      const key = `${index}/${x}/${y}/${sample}`
+      const known = decoded.get(key)
+      const tile = known ?? decode(x, y, sample, decoder)
+
+      decoded.delete(key)
+      decoded.set(key, tile)
+      if (known === undefined) tile.catch(() => decoded.delete(key))
+
+      if (decoded.size > CACHED_DECODED_TILES) decoded.delete(decoded.keys().next().value!)
+
+      return tile
+    }
+  }
+}
+
 const readCode = (image: GeoTIFFImage): number | null => {
   const keys = image.getGeoKeys()
   const code = (keys?.ProjectedCSTypeGeoKey ?? keys?.GeographicTypeGeoKey) as number | undefined
@@ -73,7 +104,9 @@ export class GeoTiffReader {
   ) {}
 
   static async open(location: GeoTiffLocation, style: GeoTiffStyle): Promise<GeoTiffReader> {
-    const tiff = location.data === undefined ? await fromUrl(location.url!, { headers: { ...location.requestHeaders } }) : await fromBlob(location.data)
+    // geotiff.js reads the two block options, which its types leave out.
+    const remote = { headers: { ...location.requestHeaders }, blockSize: BLOCK_BYTES, cacheSize: CACHED_BLOCKS }
+    const tiff = location.data === undefined ? await fromUrl(location.url!, remote) : await fromBlob(location.data)
     const pyramid = await GeoTiffReader.readPyramid(tiff)
     const { image } = pyramid[0]!
     const directory = image.getFileDirectory()
@@ -134,6 +167,8 @@ export class GeoTiffReader {
   protected static async readPyramid(tiff: GeoTIFF): Promise<PyramidLevel[]> {
     const count = await tiff.getImageCount()
     const images = await Promise.all(Array.from({ length: count }, (_, index) => tiff.getImage(index)))
+
+    cacheDecodedTiles(images)
     const isMask = (image: GeoTIFFImage): boolean => (((image.getFileDirectory().getValue('NewSubfileType') as number | undefined) ?? 0) & MASK_IMAGE) !== 0
     const masks = new Map(images.filter(isMask).map(image => [image.getWidth(), image]))
     const full = images[0]!

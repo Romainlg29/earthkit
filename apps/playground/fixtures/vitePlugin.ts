@@ -16,6 +16,8 @@ import {
   vectorTile,
 } from './vectorTiles.ts'
 
+const WEB_MERCATOR_HALF_EXTENT_METERS = 20037508.342789244
+
 interface FixtureState {
   liveWaterColor: string | undefined
 }
@@ -58,6 +60,20 @@ const TILE_ROUTES: FixtureRoute[] = [
 
       response.setHeader('Content-Type', 'image/png')
       response.end(Buffer.from(imageryTile(z, x, y)))
+    },
+  },
+  {
+    // A map service answering `GetMap` in Web Mercator: the imagery tile its bounding box is.
+    pattern: /^\/fixtures\/wms$/,
+    respond: (match, query, response) => {
+      const [west = 0, , east = 0, north = 0] = (query.get('BBOX') ?? '').split(',').map(Number)
+      const span = east - west
+      const level = Math.round(Math.log2((2 * WEB_MERCATOR_HALF_EXTENT_METERS) / span))
+
+      response.setHeader('Content-Type', 'image/png')
+      response.end(
+        Buffer.from(imageryTile(level, Math.round((west + WEB_MERCATOR_HALF_EXTENT_METERS) / span), Math.round((WEB_MERCATOR_HALF_EXTENT_METERS - north) / span))),
+      )
     },
   },
   {

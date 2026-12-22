@@ -118,10 +118,11 @@ describe('GeographicLines', () => {
 
   it('asks for frames while pulses run', () => {
     const lines = new GeographicLines({ pulses: { period: 10, perSecond: 1 } })
-    const line = lines.addLine(1)
     const frame = frameOf(cameraAbove(0, 0, 1000))
 
     expect(lines.update(frame)).toBe(false)
+    const line = lines.addLine(1)
+
     lines.append(line, vertex(0, 0))
     lines.append(line, vertex(1, 0))
     expect(lines.update(frame)).toBe(true)

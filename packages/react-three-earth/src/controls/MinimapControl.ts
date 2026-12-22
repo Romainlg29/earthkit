@@ -158,10 +158,22 @@ export class MinimapControl extends MapControl<MinimapControlState> {
 
   protected attach(): void {
     for (const type of CAMERA_EVENTS) this.earth.addEventListener(type, this.update)
+
+    if (!this.earth.camera.ready) this.earth.addEventListener('update', this.onFirstView)
   }
 
   protected detach(): void {
     for (const type of CAMERA_EVENTS) this.earth.removeEventListener(type, this.update)
+
+    this.earth.removeEventListener('update', this.onFirstView)
+  }
+
+  /** The camera got its view, which is no move: nothing else would tell. */
+  protected onFirstView = (): void => {
+    if (!this.earth.camera.ready) return
+
+    this.earth.removeEventListener('update', this.onFirstView)
+    this.update()
   }
 
   protected computeState(): MinimapControlState {

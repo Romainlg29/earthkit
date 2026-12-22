@@ -1,4 +1,3 @@
-import { createRequestAnswerer } from './answerRequests.js'
 import type { GeoTiffHeader, GeoTiffLocation, GeoTiffStyle, ReaderRequest, ReaderResponse } from './readerMessages.js'
 import type { TilePlan } from './tilePlan.js'
 
@@ -21,7 +20,10 @@ export class GeoTiffClient {
   constructor(createWorker: (() => Worker) | null) {
     this.worker = createWorker?.() ?? null
     if (this.worker === null) {
-      this.send = createRequestAnswerer(response => this.receive(response))
+      // Loaded only here: the reader and its decoders weigh a megabyte, which the worker has of its own.
+      const answerer = import('./answerRequests.js').then(({ createRequestAnswerer }) => createRequestAnswerer(response => this.receive(response)))
+
+      this.send = request => void answerer.then(answer => answer(request))
 
       return
     }

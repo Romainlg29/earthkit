@@ -34,6 +34,7 @@ export const catalog: CatalogGroup[] = [
       { title: 'GeoJSON and clusters', example: 'geojson' },
       { title: 'Heatmap', example: 'heatmap' },
       { title: 'Image overlay', example: 'overlay' },
+      { title: 'GeoTIFF, WMS, WMTS', example: 'sources' },
       { title: 'Moving objects', example: 'tracks' },
       { title: 'Data layers', example: 'layers', hint: 'wind' },
       { title: 'Search places', example: 'geocoder' },

@@ -31,6 +31,7 @@ import { SdfShapesExample } from './examples/SdfShapesExample'
 import { ShapesExample } from './examples/ShapesExample'
 import { LayersExample } from './examples/LayersExample'
 import { TerrainExample } from './examples/TerrainExample'
+import { SourcesExample } from './examples/SourcesExample'
 import { TracksExample } from './examples/TracksExample'
 import { WorldLabelsExample } from './examples/WorldLabelsExample'
 import { MapDemo } from './MapDemo'
@@ -63,6 +64,7 @@ const examples = {
   heatmap: HeatmapExample,
   terrain: TerrainExample,
   overlay: OverlayExample,
+  sources: SourcesExample,
   tracks: TracksExample,
   layers: LayersExample,
   embedded: EmbeddedExample,

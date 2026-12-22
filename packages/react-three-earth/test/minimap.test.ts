@@ -146,6 +146,24 @@ describe('MinimapControl', () => {
     expect(camera.easeTo).toHaveBeenCalledTimes(1)
   })
 
+  it('appears with the first view of a camera that never moves', () => {
+    const { earth, camera, minimap } = start()
+
+    Object.assign(camera, { ready: false })
+    const late = new MinimapControl({ earth, url: 'https://tiles.test/{z}/{x}/{y}.png' })
+    const changed = vi.fn()
+
+    late.subscribe(changed)
+    earth.dispatchEvent({ type: 'update' } as never)
+    expect(late.getState().visible).toBe(false)
+    Object.assign(camera, { ready: true })
+    earth.dispatchEvent({ type: 'update' } as never)
+    expect(late.getState().visible).toBe(true)
+    earth.dispatchEvent({ type: 'update' } as never)
+    expect(changed).toHaveBeenCalledTimes(1)
+    minimap.dispose()
+  })
+
   it('needs a tile template', () => {
     expect(() => new MinimapControl({ earth: createFakeEarth().earth, url: 'https://tiles.test/' })).toThrow(/{z}, {x} and {y}/)
   })

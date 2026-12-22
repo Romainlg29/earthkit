@@ -583,3 +583,15 @@
 .grid-label[data-axis='latitude'] {
   transform: translateY(-50%);
 }
+
+.example-minimap {
+  position: absolute;
+  bottom: 40px;
+  right: 60px;
+  width: 180px;
+  height: 130px;
+  border: 1px solid rgb(255 255 255 / 60%);
+  border-radius: 6px;
+  background: #1d2333;
+  cursor: grab;
+}
