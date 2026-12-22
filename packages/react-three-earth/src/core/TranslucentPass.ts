@@ -4,6 +4,7 @@ import {
   DoubleSide,
   FloatType,
   Layers,
+  NoBlending,
   RedFormat,
   RenderTarget,
   UnsignedByteType,
@@ -40,8 +41,11 @@ translucentLayers.set(TRANSLUCENT_LAYER)
 
 const savedClearColor = new Color()
 
-/** Writes the nearest face's depth and no colour, after the colour is drawn (see `TranslucentPassNode`). */
-const depthOnlyMaterial = new MeshBasicNodeMaterial({ colorWrite: false, side: DoubleSide })
+/**
+ * Writes the nearest face's depth and no colour, after the colour is drawn (see `TranslucentPassNode`). Without blending:
+ * WebGPU refuses one that reads an alpha its target does not have.
+ */
+const depthOnlyMaterial = new MeshBasicNodeMaterial({ colorWrite: false, side: DoubleSide, blending: NoBlending })
 
 depthOnlyMaterial.name = 'TranslucentDepthOnly'
 

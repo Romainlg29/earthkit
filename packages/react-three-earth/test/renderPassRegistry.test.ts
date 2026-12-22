@@ -1,4 +1,4 @@
-import { Mesh, Scene, type RenderTarget, type Vector2 } from 'three'
+import { Mesh, NoBlending, Scene, type RenderTarget, type Vector2 } from 'three'
 import { float, vec4 } from 'three/tsl'
 import type { Node, NodeFrame, PassNode } from 'three/webgpu'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -129,7 +129,7 @@ describe('translucent pass, the translucent layer', () => {
     const pass = new TranslucentPassNode(scene, createCamera())
     const colorTarget = pass.renderTarget
     let target: RenderTarget | null = null
-    const drawn: Array<{ target: RenderTarget | null; material: string | undefined; clears: boolean }> = []
+    const drawn: Array<{ target: RenderTarget | null; material: string | undefined; blending: number | undefined; clears: boolean }> = []
     const renderer = {
       autoClear: true,
       getOutputRenderTarget: () => null,
@@ -141,15 +141,15 @@ describe('translucent pass, the translucent layer', () => {
       getClearColor: () => {},
       getClearAlpha: () => 1,
       setClearColor: () => {},
-      render: () => void drawn.push({ target, material: scene.overrideMaterial?.name, clears: renderer.autoClear }),
+      render: () => void drawn.push({ target, material: scene.overrideMaterial?.name, blending: scene.overrideMaterial?.blending, clears: renderer.autoClear }),
     }
 
     pass.updateBefore({ renderer } as unknown as NodeFrame)
     const depthTarget = drawn[1]?.target
 
     expect(drawn).toEqual([
-      { target: colorTarget, material: undefined, clears: true },
-      { target: depthTarget, material: 'TranslucentDepthOnly', clears: true },
+      { target: colorTarget, material: undefined, blending: undefined, clears: true },
+      { target: depthTarget, material: 'TranslucentDepthOnly', blending: NoBlending, clears: true },
     ])
     expect(depthTarget).not.toBe(colorTarget)
     expect([depthTarget?.width, depthTarget?.height, depthTarget?.samples]).toEqual([8, 6, 0])
