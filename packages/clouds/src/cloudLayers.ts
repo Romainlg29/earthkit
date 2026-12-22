@@ -3,10 +3,10 @@ import { type Atmosphere, type Earth } from '@earthkit/globe'
 import { MathUtils, type Vector3 } from 'three'
 import { CLOUD_TYPE_HEAPING, cloudSunOcclusion, type CloudState, typeDensityScale } from './cloudSettings.js'
 import type { Clouds } from './Clouds.js'
-import { heapedTopShare, LAYER_ORDER_MARGIN_METERS, OVERCAST_FADE_END_METERS, OVERCAST_FADE_START_METERS } from './cloudNodes.js'
+import { heapedTopShare, OVERCAST_FADE_END_METERS, OVERCAST_FADE_START_METERS } from './cloudNodes.js'
 
 /**
- * The render pass's order among the radiance passes, for the cloud layer nearest the camera's height (the others run before).
+ * The render passes' order among the radiance passes, for every cloud layer: which one is in front is a uniform (`composeCloudLayer`).
  *
  * @internal
  */
@@ -204,28 +204,4 @@ const applyOvercast = (atmosphere: Atmosphere, { layers, cameraHeightMeters }: O
   atmosphere.sunOcclusion = 1 - through
   atmosphere.drawnCloudShare = through < 1 ? 1 - (1 - undrawnThrough) / (1 - through) : 0
   atmosphere.overcastTopMeters = Number.isFinite(topMeters) ? topMeters : anyTop
-}
-
-/**
- * The render pass order for `layer` among the earth's cloud layers, the farthest from the camera's height first; null
- * while the camera is within `LAYER_ORDER_MARGIN_METERS` of the middle between it and another.
- *
- * @internal
- */
-export const passOrderFor = (earth: Earth, layer: Clouds, cameraHeight: number): number | null => {
-  const distance = (other: Clouds): number => Math.abs(cameraHeight - other.layerMiddleMeters())
-  const mine = distance(layer)
-  let nearer = 0
-
-  for (const other of layersOf(earth)) {
-    if (other === layer) continue
-
-    const theirs = distance(other)
-
-    if (theirs < mine || (theirs === mine && other.name < layer.name)) nearer++
-
-    if (Math.abs(theirs - mine) < LAYER_ORDER_MARGIN_METERS && theirs !== mine) return null
-  }
-
-  return CLOUD_PASS_ORDER - nearer
 }

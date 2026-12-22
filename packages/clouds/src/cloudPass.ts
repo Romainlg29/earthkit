@@ -1,10 +1,8 @@
 import type { Node, RTTNode, TextureNode, UniformNode } from 'three/webgpu'
-import { type Atmosphere } from '@earthkit/globe'
 import { CLOUD_QUALITY_LEVELS, CLOUD_VOLUME_FADE_SHARE, type CloudState } from './cloudSettings.js'
 import { HalfFloatType, type Material, type PerspectiveCamera, Vector2 } from 'three'
 import {
   type CloudHit,
-  type CloudViewNodes,
   type CloudVolume,
   DOME_TOP_LIGHT_GAIN,
   VOLUME_REPROJECTION_DEPTH_KILOMETERS,
@@ -12,8 +10,10 @@ import {
   fractional,
   shellCrossing,
 } from './cloudNodes.js'
+import { composeCloudLayer, stackCloudLayer, type StackedCloudLayer, unstackCloudLayer } from './cloudLayerStack.js'
 import type { CloudLighting } from './cloudLighting.js'
 import type { CloudMarch } from './cloudMarch.js'
+import type { CloudPassFrame, CloudPixelRay, CloudRayAim, CloudSheetFind } from './cloudPassTypes.js'
 import type { CloudPassHost } from './cloudPassHost.js'
 import type { CloudShading } from './cloudShading.js'
 import { CloudTemporalNode, cloudFrameOffset } from './temporal.js'
@@ -24,58 +24,13 @@ import { type RenderPassInputs } from '@earthkit/globe/plugin'
 import { compileInBackground } from '@earthkit/globe/rendering'
 import { createScreenCameraNodes, interleavedGradientNoise, screenViewDirection, viewToWorldDirection, viewZFromDepth } from '@earthkit/globe/nodes'
 
-/**
- * One build's render-pass inputs and the nodes that hold for every pixel of it.
- *
- * @internal
- */
-export interface CloudPassFrame extends RenderPassInputs {
-  projectionMatrixInverse: Node<'mat4'>
-  worldMatrix: Node<'mat4'>
-  near: Node<'float'>
-  far: Node<'float'>
-  view: CloudViewNodes
-  focal: Node<'float'>
-  alongRay: ReturnType<Atmosphere['createAerialPerspectiveAlongRay']> | null
-  thicknessSteps: number
-  volumetricSteps: number
-  resolutionScale: number
-  temporal: boolean
-  frameOffset: UniformNode<'vec2', Vector2>
-  jitter: Node<'float'>
-  volumetric: boolean
-  farStartKilometers: Node<'float'>
-  farJitter: Node<'float'> | null
-}
-
-/**
- * A pixel's ray: where on the screen it is cast, its direction in view and world axes, how far the scene is along it,
- * and a pixel's width at one kilometre.
- *
- * @internal
- */
-export interface CloudPixelRay {
-  rayCoordinates: Node<'vec2'>
-  viewDirection: Node<'vec3'>
-  direction: Node<'vec3'>
-  sceneKilometers: Node<'float'>
-  pixelPerKilometer: Node<'float'>
-}
-
-/** Where a pixel's ray is cast on the screen and its direction in view axes. */
-type CloudRayAim = Pick<CloudPixelRay, 'rayCoordinates' | 'viewDirection'>
-
 /** Where the shafts' frames are reprojected, kilometres along the ray. */
 const SHAFT_REPROJECTION_KILOMETERS = 4
 /** The shafts' resolution where the clouds are drawn at full resolution (`'low'`): soft, so half loses nothing. */
 const SHAFT_RESOLUTION_SCALE = 0.5
 
-/** What the sheet finds: where the ray meets the mid-height shell, the cloud there, and the pixels to step through. */
-interface CloudSheetFind {
-  sheet: { hits: Node<'bool'>; near: Node<'float'>; far: Node<'float'> }
-  hit: CloudHit
-  marchPixels: Node<'float'>
-}
+/** The last cloud pass registered, numbered from 1. */
+let lastSequence = 0
 
 /**
  * The clouds' render pass: the sheet or the steps through the layer's thickness, the volume at the `'ultra'` quality,
@@ -90,6 +45,9 @@ export class CloudPass {
   protected readonly march: CloudMarch
   /** Whether the pass draws rain shafts: from the first finite `showerVisibilityMeters` on, off by a uniform after. */
   protected showersBuilt = false
+  /** The registration's place among the earth's cloud layers (`registered`), and the scene depths it is composed over. */
+  protected sequence = 0
+  protected readonly stackedOver = new Set<object>()
   /** What the last build draws at the host's resolution scale and rebuilds at full resolution: the clouds, and the rain shafts. */
   protected lowResolution: RTTNode[] = []
 
@@ -107,6 +65,19 @@ export class CloudPass {
     this.showersBuilt = true
 
     return true
+  }
+
+  /** The pass is registered, again or for the first time: it is composed after every layer registered before. */
+  registered(): void {
+    this.unregistered()
+    this.sequence = ++lastSequence
+  }
+
+  /** The pass left the screen: layers built from now on are not composed with it. */
+  unregistered(): void {
+    for (const depth of this.stackedOver) unstackCloudLayer(depth, this)
+
+    this.stackedOver.clear()
   }
 
   /** Draws at the host's resolution scale from the next frame on: a resize, nothing compiles. */
@@ -526,9 +497,26 @@ export class CloudPass {
     return distanceKilometers as unknown as Node<'float'>
   }
 
-  /** The clouds over the stage's colour; at a lower resolution, none in front of terrain before the layer. */
+  /**
+   * The clouds over the stage's colour, among the other layers' (`composeCloudLayer`), with their rain shafts, which hang
+   * under them, in front.
+   */
   protected composite(pass: CloudPassFrame, layer: Node<'vec4'>, layerShown: UniformNode<'float', number>, shafts: Node<'vec4'> | null): Node {
-    const { color, depth, projectionMatrixInverse, worldMatrix, near, far, view, temporal, focal } = pass
+    const { color, depth, camera } = pass
+    const masked = this.maskedLayer(pass, layer, layerShown)
+    // A variable: the layers composed after this one read it too.
+    const clouds = (shafts === null ? masked : over(vec4(shafts).toVar() as unknown as Node<'vec4'>, masked)).toVar() as unknown as Node<'vec4'>
+    const stacked: StackedCloudLayer = { sequence: this.sequence, clouds, baseMeters: () => this.host.baseMeters() }
+    const earlier = stackCloudLayer(depth, this, stacked)
+
+    this.stackedOver.add(depth)
+
+    return Fn(() => composeCloudLayer(color, stacked, earlier, camera))()
+  }
+
+  /** The clouds once their pass has compiled; at a lower resolution, none in front of terrain before the layer. */
+  protected maskedLayer(pass: CloudPassFrame, layer: Node<'vec4'>, layerShown: UniformNode<'float', number>): Node<'vec4'> {
+    const { depth, projectionMatrixInverse, worldMatrix, near, far, view, temporal, focal } = pass
 
     return Fn(() => {
       // Until the low-resolution pass has compiled its target holds the renderer's clear colour, not clouds.
@@ -554,14 +542,10 @@ export class CloudPass {
         })
       }
 
-      const clouded = vec4(color.rgb.mul(float(1).sub(cloud.a)).add(cloud.rgb), color.a.add(cloud.a.mul(float(1).sub(color.a))))
-
-      if (shafts === null) return clouded
-
-      // The shafts hang under the layer, in front of its clouds.
-      const veil = vec4(shafts).toConst()
-
-      return vec4(clouded.rgb.mul(float(1).sub(veil.a)).add(veil.rgb), clouded.a.add(veil.a.mul(float(1).sub(clouded.a))))
-    })()
+      return cloud
+    })() as unknown as Node<'vec4'>
   }
 }
+
+/** Premultiplied `front` over `back`. */
+const over = (front: Node<'vec4'>, back: Node<'vec4'>): Node<'vec4'> => front.add(back.mul(float(1).sub(front.a))) as unknown as Node<'vec4'>

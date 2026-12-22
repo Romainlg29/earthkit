@@ -274,7 +274,7 @@ describe('stacked cloud layers, failures and order', () => {
     expect(registrations.skyLayers).toEqual(['clouds'])
   })
 
-  it('draw the layer farthest from the camera first, and reflect the lowest in front', () => {
+  it('keep their passes as the camera climbs past them (building them again stutters), and reflect the lowest in front', () => {
     const atmosphere: FakeAtmosphere = { sunOcclusion: 0, overcastTopMeters: 8000, sunDirectionECEF: new Vector3(1, 0, 0) }
     const earth = { requestFrame: () => {}, atmosphere, date: new Date(0) }
     const camera = groundCamera()
@@ -285,15 +285,15 @@ describe('stacked cloud layers, failures and order', () => {
     const lowInstalled = install(low, atmosphere, { earth, camera, registrations })
 
     expect(registrations.skyLayers).toEqual(['clouds', 'high'])
-    highInstalled.update()
-    lowInstalled.update()
-    // From the ground, the high layer runs first and the low one covers it.
-    expect(registrations.passes.get('high')!).toBeLessThan(registrations.passes.get('clouds')!)
-    // From above both, the other way.
-    camera.position.set(6_378_137 + 20_000, 0, 0)
-    highInstalled.update()
-    lowInstalled.update()
-    expect(registrations.passes.get('clouds')!).toBeLessThan(registrations.passes.get('high')!)
+    const register = vi.spyOn(registrations.passes, 'set')
+
+    for (const heightMeters of [0, 1500, 3900, 6500, 20_000, 2000]) {
+      camera.position.set(6_378_137 + heightMeters, 0, 0)
+      highInstalled.update()
+      lowInstalled.update()
+    }
+
+    expect(register).not.toHaveBeenCalled()
   })
 })
 

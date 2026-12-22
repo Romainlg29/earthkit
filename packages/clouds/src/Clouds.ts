@@ -27,7 +27,6 @@ import {
   type CloudOvercastRequest,
   fillOvercastRequest,
   joinOvercast,
-  passOrderFor,
   layersOf,
   leaveOvercast,
   orderSkyLayers,
@@ -79,9 +78,8 @@ export class Clouds implements EarthPlugin {
   protected coverageMapFailed = false
   /** Removes the sun shadow registered once `shadows` was on (turning it off keeps it registered, off by a uniform). */
   protected removeShadow: (() => void) | null = null
-  /** The render pass's registration and its order among the earth's cloud layers (`followLayerOrder`). */
+  /** The render pass's registration. */
   protected removePass: (() => void) | null = null
-  protected passOrder = CLOUD_PASS_ORDER
   /** The sky layer's registration (`orderSkyLayers`). */
   protected removeSkyLayer: (() => void) | null = null
   /** The wind's angle when the map loaded: the map drifts by the angle since. */
@@ -113,6 +111,7 @@ export class Clouds implements EarthPlugin {
     createViewNodes: camera => this.createViewNodes(camera),
     quality: () => this.qualityValue,
     resolutionScale: () => this.resolutionScale,
+    baseMeters: () => this.stateValue.altitudeMeters,
     built: atmosphere => this.onScreen.built(atmosphere),
     compiling: material => this.onScreen.compile(material),
     compiled: material => {
@@ -305,32 +304,13 @@ export class Clouds implements EarthPlugin {
     if (joinOvercast(atmosphere, this, request)) this.earth?.requestFrame()
   }
 
-  /** Registers the render pass at `passOrder`, in place of the one before, with rain shafts once it has rained. */
+  /** Registers the render pass, in place of the one before, with rain shafts once it has rained. */
   protected registerPass(context: PluginContext): void {
     // A pass registered again leaves the screen until its own build shows.
     this.removePass?.()
     this.onScreen.reset()
-    this.removePass = context.registerRenderPass({ name: this.name, stage: 'radiance', order: this.passOrder, build: inputs => this.pass.build(inputs) })
-  }
-
-  /**
-   * With several cloud layers on the earth (each a `Clouds` with its own `name` and altitude), draws the farthest from the
-   * camera's height first, so that the nearer ones cover it: from below, the high layer behind the low one; from above,
-   * the other way. The order changes only when the camera passes the middle between two layers, and then rebuilds the
-   * render pipeline once. With one layer, it never changes.
-   */
-  protected followLayerOrder(context: PluginContext): void {
-    const earth = this.earth
-
-    if (earth === null || this.removePass === null) return
-
-    const order = passOrderFor(earth, this, getHeightAboveEllipsoidMeters(this.cameraPositionMeters))
-
-    // Near the middle between two layers the order holds, so a camera hovering there does not rebuild the pipeline each frame.
-    if (order === null || order === this.passOrder) return
-
-    this.passOrder = order
-    this.registerPass(context)
+    this.pass.registered()
+    this.removePass = context.registerRenderPass({ name: this.name, stage: 'radiance', order: CLOUD_PASS_ORDER, build: inputs => this.pass.build(inputs) })
   }
 
   /** Whether the clouds are installed on an earth. */
@@ -410,7 +390,6 @@ export class Clouds implements EarthPlugin {
     this.context = context
     if (this.coverageMapValue !== null && this.shading.mapWeight.value === 0 && !this.coverageMapFailed) this.loadCoverageMap(this.coverageMapValue, context)
 
-    this.passOrder = CLOUD_PASS_ORDER
     // Throws on a name already taken (a second layer without its own `name`): before joining the earth's layers.
     this.registerPass(context)
     layersOf(earth).add(this)
@@ -424,6 +403,7 @@ export class Clouds implements EarthPlugin {
       layersOf(earth).delete(this)
       // The context removes this layer's own registrations; the others' sky layers keep their order.
       this.removePass = null
+      this.pass.unregistered()
       this.removeSkyLayer = null
       this.reflectionCamera = null
       this.askedForFrame = false
@@ -475,7 +455,6 @@ export class Clouds implements EarthPlugin {
     camera.updateMatrixWorld()
     this.cameraPositionMeters.setFromMatrixPosition(camera.matrixWorld)
     this.followOvercast(this.stateValue.overcast ? atmosphere : null)
-    this.followLayerOrder(context)
     const showing = this.morphVisibility > 0 && this.lastVisibility > 0 && this.stateValue.coverage > 0
 
     // Not before the first view has loaded: parsing and composing its tiles slows frames the clouds do not cost. (Tiles

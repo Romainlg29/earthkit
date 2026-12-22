@@ -96,12 +96,6 @@ export const setInverseRadii = (target: Vector3, altitudeKilometers: number, pow
  * @internal
  */
 export const OVERCAST_FADE_START_METERS = 20_000
-/**
- * How far past the middle between two cloud layers the camera goes before their draw order flips.
- *
- * @internal
- */
-export const LAYER_ORDER_MARGIN_METERS = 50
 /** @internal */
 export const OVERCAST_FADE_END_METERS = 200_000
 
