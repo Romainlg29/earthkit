@@ -88,16 +88,6 @@ export const heapedDensity = (
   { textures, noisePoint, height, evolving, thicknessKilometers, footprintKilometers }: HeapedCloudPoint,
   { coverage, top, size, upNoise, heaping }: CloudEnvelope,
 ): Node<'float'> => {
-  // Billows a quarter of the stratus' lumps across: the cauliflower a cell's surface shows.
-  const lumps = texture3D(
-    textures.shape,
-    noisePoint
-      .div(VOLUME_SHAPE_TILE_KILOMETERS * HEAPED_BILLOW_TILE_SHARE)
-      .add(evolving)
-      .add(0.19),
-  )
-    .level(float(0))
-    .r.toConst()
   // Stratocumulus (0) to cumulus (1): broad cells with flat tops, or towers rising from their cores to rounded heads.
   const cumulus = saturate(heaping.mul(2).sub(1)).toConst()
   const columnPoint = noisePoint.sub(upNoise.mul(height.mul(thicknessKilometers).mul(VOLUME_CELL_VERTICALITY))).toConst()
@@ -121,23 +111,41 @@ export const heapedDensity = (
     float(1).sub(smoothstep(cellTop.mul(mix(float(STRATOCUMULUS_TOP_NARROWING), float(CUMULUS_TOP_NARROWING), cumulus)), cellTop, height)),
   )
 
-  // Billows finer than the pixel or the step would only shimmer: they fade to the noise's mean, which keeps the cover.
-  const shownLumps = mix(
-    float(SHAPE_NOISE_MEAN),
-    lumps,
-    saturate(
-      float(VOLUME_SHAPE_TILE_KILOMETERS * HEAPED_BILLOW_TILE_SHARE * NOISE_FADE_TILE_SHARE)
-        .div(footprintKilometers)
-        .sub(1),
-    ),
-  )
-  const rise = saturate(height.sub(cellBase).div(max(cellTop.sub(cellBase), 1e-3)))
-  const erosion = float(1)
-    .sub(shownLumps)
-    .mul(VOLUME_CELL_EROSION)
-    .mul(mix(float(HEAPED_BASE_EROSION_SHARE), float(HEAPED_TOP_EROSION_SHARE), rise))
+  const uncarved = profile.mul(strength).toConst()
+  const density = float(0).toVar()
 
-  return max(profile.mul(strength).sub(erosion).mul(VOLUME_DENSITY_CONTRAST), 0) as unknown as Node<'float'>
+  // The billows only carve: outside the cells (most of what a ray crosses in a cumulus field) they are not read.
+  If(uncarved.greaterThan(0), () => {
+    // Billows a quarter of the stratus' lumps across: the cauliflower a cell's surface shows.
+    const lumps = texture3D(
+      textures.shape,
+      noisePoint
+        .div(VOLUME_SHAPE_TILE_KILOMETERS * HEAPED_BILLOW_TILE_SHARE)
+        .add(evolving)
+        .add(0.19),
+    )
+      .level(float(0))
+      .r.toConst()
+    // Billows finer than the pixel or the step would only shimmer: they fade to the noise's mean, which keeps the cover.
+    const shownLumps = mix(
+      float(SHAPE_NOISE_MEAN),
+      lumps,
+      saturate(
+        float(VOLUME_SHAPE_TILE_KILOMETERS * HEAPED_BILLOW_TILE_SHARE * NOISE_FADE_TILE_SHARE)
+          .div(footprintKilometers)
+          .sub(1),
+      ),
+    )
+    const rise = saturate(height.sub(cellBase).div(max(cellTop.sub(cellBase), 1e-3)))
+    const erosion = float(1)
+      .sub(shownLumps)
+      .mul(VOLUME_CELL_EROSION)
+      .mul(mix(float(HEAPED_BASE_EROSION_SHARE), float(HEAPED_TOP_EROSION_SHARE), rise))
+
+    density.assign(max(uncarved.sub(erosion).mul(VOLUME_DENSITY_CONTRAST), 0))
+  })
+
+  return density as unknown as Node<'float'>
 }
 
 /**

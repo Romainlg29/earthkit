@@ -26,6 +26,7 @@ import {
   HEIGHT_FIELD_NORMAL_PIXELS,
   HEIGHT_FIELD_NORMAL_SHORTEST_KILOMETERS,
 } from './cloudNodes.js'
+import { cloudNoiseAlongRay } from './cloudNoiseAlongRay.js'
 import type { CloudShading } from './cloudShading.js'
 import { type CloudRaySpan } from './cloudShading.js'
 import { cloudDetail } from './cloudVolumeShape.js'
@@ -238,6 +239,7 @@ export class CloudMarch {
     const textures = cloudNoiseTextures()
     const coverageAlong = this.shading.weatherAlongRay(span)
     const heapingAlong = this.shading.heapingAlongRay(span)
+    const noiseAlong = cloudNoiseAlongRay(this.shading, span)
     const halfway = start.add(end).mul(0.5).toConst()
     // The light at the ray's middle, at mid-height: the same over the volume.
     const middle = cameraKilometers.add(direction.mul(halfway)).toConst()
@@ -273,6 +275,7 @@ export class CloudMarch {
       textures,
       coverageAlong,
       heapingAlong,
+      noiseAlong,
       up,
       lights,
       start,
@@ -332,7 +335,7 @@ export class CloudMarch {
 
   /** Where a step of the volumetric march lies, and the layer's clouds there (`volumeEnvelope`). */
   protected volumeSample(march: VolumeMarch): VolumeSample {
-    const { start, length, share, nearShare, shareStep, cameraKilometers, direction, pixelPerKilometer, coverageAlong, heapingAlong } = march
+    const { start, length, share, nearShare, shareStep, cameraKilometers, direction, pixelPerKilometer, coverageAlong, heapingAlong, noiseAlong } = march
     const distance = start.add(length.mul(share.mul(nearShare).add(share.mul(share).mul(1 - nearShare)))).toConst()
     const step = length
       .mul(share.mul(2 * (1 - nearShare)).add(nearShare))
@@ -360,7 +363,12 @@ export class CloudMarch {
     If(height.greaterThan(0).and(height.lessThan(1)), () => {
       const coverage = coverageAlong(distance)
       // The layer's clouds here: how much of the sky the 3D noise covers, and how high it may rise.
-      const here = this.shading.volumeEnvelope(drifted, coverage, heapingAlong(distance).toConst() as unknown as Node<'float'>, footprintKilometers)
+      const here = this.shading.volumeEnvelope(
+        drifted,
+        noiseAlong(distance, footprintKilometers as unknown as Node<'float'>),
+        coverage,
+        heapingAlong(distance).toConst() as unknown as Node<'float'>,
+      )
 
       envelope.coverage.assign(here.coverage)
       envelope.top.assign(here.top)
