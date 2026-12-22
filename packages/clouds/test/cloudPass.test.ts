@@ -19,7 +19,7 @@ interface BuiltClouds {
 describe('CloudPass.followResolutionScale', () => {
   it('draws the rain shafts at the resolution of the clouds they hang from', () => {
     const { adaptive, pass } = new Clouds({ quality: 'ultra' }) as unknown as BuiltClouds
-    const inputs = { color: vec4(0), depth: float(1), camera: new PerspectiveCamera(), atmosphere: null, disposeOnRebuild: () => {} }
+    const inputs = { color: vec4(0), depth: float(1), camera: new PerspectiveCamera(), atmosphere: null, disposeOnRebuild: () => {}, requestFrame: () => {} }
 
     pass.followShowers({ showerVisibilityMeters: 2000 })
     pass.build(inputs as unknown as RenderPassInputs)

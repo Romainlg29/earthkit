@@ -173,9 +173,13 @@ export class ScreenSymbols {
     return waitingForFirstDraw(this.compilationGroup, this.object)
   }
 
-  /** True while symbol tiles the camera asks for are still being processed. */
+  /** True while symbol tiles the camera asks for are still being processed, or wait to take over from older ones. */
   get loading(): boolean {
-    for (const key of this.requestedKeys) if (this.tiles.get(key)?.loaded !== true) return true
+    for (const key of this.requestedKeys) {
+      const tile = this.tiles.get(key)
+
+      if (tile === undefined || !tile.loaded || tile.arriving) return true
+    }
 
     return false
   }

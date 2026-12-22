@@ -56,7 +56,7 @@ const createRunner = (labels: ChosenTiles) => {
   const camera = new PerspectiveCamera(50, 1, 10, 1e8)
   let timeMilliseconds = 1000
 
-  return async (readsPerFrame: number): Promise<void> => {
+  return async (readsPerFrame: number): Promise<boolean> => {
     const surface = labels.tile(far)?.surface
 
     if (surface !== undefined && surface.length > 0) {
@@ -64,7 +64,7 @@ const createRunner = (labels: ChosenTiles) => {
       camera.lookAt(0, 0, 0)
     }
 
-    labels.update({
+    const needsFrame = labels.update({
       camera,
       widthPixels: 800,
       heightPixels: 800,
@@ -80,6 +80,8 @@ const createRunner = (labels: ChosenTiles) => {
     } satisfies SymbolFrame)
     timeMilliseconds += FRAME_MILLISECONDS
     await Promise.resolve()
+
+    return needsFrame
   }
 }
 
@@ -109,6 +111,26 @@ describe('label tiles that change places', () => {
       expect(shownNames(labels), `frame ${frame}`).toEqual(names)
     }
 
+    expect(labels.tile(far)).toBeUndefined()
+    expect(labels.tile(near)?.drawn).toBe(true)
+  })
+
+  it.each([1, 512])('change places at rest too, drawing only the frames asked for (%i reads each)', async readsPerFrame => {
+    const labels = await createLabels()
+    const runFrame = createRunner(labels)
+
+    for (let frame = 0; frame < 60; frame++) await runFrame(512)
+
+    labels.wanted = [near]
+    labels.summaryChanged()
+    // The frame that asks for the tile, then the one it asks for when it arrives.
+    await runFrame(readsPerFrame)
+    let frames = 0
+
+    while ((await runFrame(readsPerFrame)) && frames < 100) frames++
+
+    expect(frames).toBeLessThan(60)
+    expect(labels.loading).toBe(false)
     expect(labels.tile(far)).toBeUndefined()
     expect(labels.tile(near)?.drawn).toBe(true)
   })

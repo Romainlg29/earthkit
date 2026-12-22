@@ -369,7 +369,7 @@ export function screenEffects(): EarthPlugin {
 }
 ```
 
-- `build({ color, depth, camera, scene, atmosphere, disposeOnRebuild })` returns the stage's new colour node (`scene`: what
+- `build({ color, depth, camera, scene, atmosphere, disposeOnRebuild, requestFrame })` returns the stage's new colour node (`scene`: what
   the scene pass draws, or null). It runs on a rebuild only if its inputs changed (a pass added before it, the atmosphere,
   the camera) or it was registered again; never per frame: animate through uniforms. A build that throws is skipped. The
   new output compiles in the background, the old one skipping a removed pass: free its targets through `disposeOnRebuild`.

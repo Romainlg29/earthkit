@@ -45,6 +45,8 @@ export interface RenderPassInputs {
    * with timing `'unavailable'`, the rest as `'fused'`.
    */
   disposeOnRebuild(resource: RenderPassResource): void
+  /** Asks for another frame where frames are drawn on demand, for a pass that has more to draw (`earth.requestFrame`). */
+  requestFrame(): void
 }
 
 /**

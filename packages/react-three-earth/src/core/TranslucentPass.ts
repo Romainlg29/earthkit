@@ -82,7 +82,12 @@ export class TranslucentPassNode extends PassNode {
   /** The nearest faces' depth. One sample per pixel: drawn into the colour's multisampled target it took twice the colour's time. */
   protected readonly nearestDepth: RenderTarget & { depthTexture: DepthTexture }
 
-  constructor(scene: Object3D, camera: Camera) {
+  /** `requestFrame`: asks for another frame, once a material that reads the picture under it can be drawn with it. */
+  constructor(
+    scene: Object3D,
+    camera: Camera,
+    protected readonly requestFrame: () => void = () => {},
+  ) {
     // Nothing reads the depth the colour is drawn with after the pass.
     super(PassNode.COLOR, scene, camera, { storeMultisampledDepthBuffer: false, resolveDepthBuffer: false })
     this.setLayers(translucentLayers)
@@ -103,8 +108,7 @@ export class TranslucentPassNode extends PassNode {
   override setup(builder: NodeBuilder): ReturnType<PassNode['setup']> {
     if (builder.renderer.reversedDepthBuffer) this.nearestDepth.depthTexture.type = FloatType
 
-    // No frame to ask for here: a material reading the picture under it shows from the next frame drawn.
-    discardMultisampledColor(this, builder.renderer, () => {})
+    discardMultisampledColor(this, builder.renderer, this.requestFrame)
 
     return super.setup(builder)
   }
@@ -315,14 +319,14 @@ export const TRANSLUCENT_RENDER_PASS: RenderPassDefinition = {
   name: TRANSLUCENT_RENDER_PASS_NAME,
   stage: 'radiance',
   order: -Number.MAX_SAFE_INTEGER,
-  build: ({ color, depth, camera, atmosphere, scene, disposeOnRebuild }) => {
+  build: ({ color, depth, camera, atmosphere, scene, disposeOnRebuild, requestFrame }) => {
     if (scene === null) {
       throw new Error(
         'the translucent pass draws the scene again: attach the pipeline with attach(renderPipeline, scenePass, camera), or give attachInputs a scene',
       )
     }
 
-    const pass = new TranslucentPassNode(scene, camera)
+    const pass = new TranslucentPassNode(scene, camera, requestFrame)
 
     disposeOnRebuild(pass)
 
