@@ -1,7 +1,7 @@
 import type { Node, UniformNode } from 'three/webgpu'
 import { type Atmosphere } from '@earthkit/globe'
-import { CLOUD_QUALITY_LEVELS, CLOUD_VOLUME_FADE_SHARE, type CloudQuality, type CloudState } from './cloudSettings.js'
-import { type Camera, HalfFloatType, type Material, type PerspectiveCamera, Vector2 } from 'three'
+import { CLOUD_QUALITY_LEVELS, CLOUD_VOLUME_FADE_SHARE, type CloudState } from './cloudSettings.js'
+import { type HalfFloatType, type Material, type PerspectiveCamera, Vector2 } from 'three'
 import {
   type CloudHit,
   type CloudViewNodes,
@@ -14,35 +14,15 @@ import {
 } from './cloudNodes.js'
 import type { CloudLighting } from './cloudLighting.js'
 import type { CloudMarch } from './cloudMarch.js'
+import type { CloudPassHost } from './cloudPassHost.js'
 import type { CloudShading } from './cloudShading.js'
 import { CloudTemporalNode, cloudFrameOffset } from './temporal.js'
 import { rainShafts } from './rainShafts.js'
 import { Fn, If, abs, dot, float, isBackgroundDepth, max, min, rtt, saturate, screenSize, screenUV, select, sqrt, uniform, vec3, vec4 } from 'three/tsl'
 import { type RenderPassInputs } from '@earthkit/globe/plugin'
-import { type TextureNode } from 'three/webgpu'
+import type { RTTNode, TextureNode } from 'three/webgpu'
 import { compileInBackground } from '@earthkit/globe/rendering'
 import { createScreenCameraNodes, interleavedGradientNoise, screenViewDirection, viewToWorldDirection, viewZFromDepth } from '@earthkit/globe/nodes'
-
-/**
- * What `CloudPass` reads from its `Clouds`: the layer's shading, lighting and marches, the camera's nodes per build, the
- * quality, and when the pass's material compiles.
- *
- * @internal
- */
-export interface CloudPassHost {
-  shading: CloudShading
-  lighting: CloudLighting
-  march: CloudMarch
-  createViewNodes: (camera: Camera) => CloudViewNodes
-  quality: () => CloudQuality
-  /** The pass is built, under this atmosphere (not on screen yet). */
-  built: (atmosphere: Atmosphere | null) => void
-  /** The material compiling in the background (null for none), and the one that has compiled. */
-  compiling: (material: Material | null) => void
-  compiled: (material: Material) => void
-  /** The shafts' pass compiled: frames to show and settle them. */
-  showersCompiled: () => void
-}
 
 /**
  * One build's render-pass inputs and the nodes that hold for every pixel of it.
@@ -110,6 +90,8 @@ export class CloudPass {
   protected readonly march: CloudMarch
   /** Whether the pass draws rain shafts: from the first finite `showerVisibilityMeters` on, off by a uniform after. */
   protected showersBuilt = false
+  /** The clouds before they are rebuilt at full resolution, of the last build; null at a resolution scale of 1. */
+  protected lowResolution: RTTNode | null = null
 
   constructor(host: CloudPassHost) {
     this.host = host
@@ -125,6 +107,11 @@ export class CloudPass {
     this.showersBuilt = true
 
     return true
+  }
+
+  /** Draws at the host's resolution scale from the next frame on: a resize, nothing compiles. */
+  followResolutionScale(): void {
+    this.lowResolution?.setResolutionScale(this.host.resolutionScale())
   }
 
   /** The render pass: the clouds over the stage's colour (the scene with its sky and haze). */
@@ -154,7 +141,8 @@ export class CloudPass {
     // The projection's vertical scale: one over the tangent of half the field of view.
     const focal = uniform(1).onRenderUpdate(() => camera.projectionMatrix.elements[5])
     const alongRay = atmosphere?.createAerialPerspectiveAlongRay(camera) ?? null
-    const { thicknessSteps, volumetricSteps, resolutionScale } = CLOUD_QUALITY_LEVELS[this.host.quality()]
+    const { thicknessSteps, volumetricSteps } = CLOUD_QUALITY_LEVELS[this.host.quality()]
+    const resolutionScale = this.host.resolutionScale()
     // Drawn at a lower resolution and rebuilt from the frames before: the rays and the steps move a little each frame.
     const temporal = resolutionScale < 1
     const frameOffset = uniform(new Vector2()).onFrameUpdate(
@@ -476,6 +464,7 @@ export class CloudPass {
     const { camera, disposeOnRebuild, resolutionScale, temporal, frameOffset } = pass
 
     if (!temporal) {
+      this.lowResolution = null
       this.host.compiling(null)
 
       return clouds
@@ -483,6 +472,7 @@ export class CloudPass {
 
     const lowResolution = rtt(clouds, null, null, { resolutionScale, type: HalfFloatType, depthBuffer: false })
 
+    this.lowResolution = lowResolution as unknown as RTTNode
     disposeOnRebuild(lowResolution as unknown as { dispose(): void })
     // The clouds' shader is the largest of the frame (seconds for the driver to compile, tens on WebGL 2): it compiles
     // in the background, and the layer stays clear until it is ready instead of freezing the frame. Reads three r187's

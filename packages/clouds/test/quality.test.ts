@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { CLOUD_FRAME_SAMPLES, CLOUD_SLOWEST_FRAME_SECONDS, Clouds, detectCloudQuality, framesTooSlow } from '../src/index.js'
+import {
+  CLOUD_FRAME_SAMPLES,
+  CLOUD_QUALITY_LEVELS,
+  CLOUD_ULTRA_RESOLUTION_SCALES,
+  CLOUD_SLOWEST_FRAME_SECONDS,
+  Clouds,
+  detectCloudQuality,
+  framesTooSlow,
+} from '../src/index.js'
 
 const stubPointer = (coarse: boolean): void => {
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)' && coarse }))
@@ -8,11 +16,25 @@ const stubPointer = (coarse: boolean): void => {
 /** The protected parts the adaptive quality reads and writes. */
 interface AdaptiveClouds {
   qualityValue: string
-  adaptiveQuality: boolean
-  frameSamples: number[]
+  adaptive: { deciding: boolean; samples: number[] }
+  pass: { followResolutionScale(): void }
   shading: { volumeRangeKilometers: { value: number } }
   cameraPositionMeters: { set(x: number, y: number, z: number): void }
   measureFrame(deltaSeconds: number): void
+}
+
+/** Automatic clouds a kilometre up, within reach of the volume, and what draws a decision's worth of frames there. */
+const nearClouds = () => {
+  const clouds = new Clouds()
+  const internals = clouds as unknown as AdaptiveClouds
+
+  internals.shading.volumeRangeKilometers.value = 50
+  internals.cameraPositionMeters.set(6_378_137 + 1000, 0, 0)
+  const frames = (seconds: number): void => {
+    for (let frame = 0; frame < CLOUD_FRAME_SAMPLES; frame++) internals.measureFrame(seconds)
+  }
+
+  return { clouds, internals, frames }
 }
 
 describe('quality: auto', () => {
@@ -35,28 +57,38 @@ describe('quality: auto', () => {
     expect(framesTooSlow(Array.from({ length: 9 }, () => CLOUD_SLOWEST_FRAME_SECONDS * 1.5))).toBe(true)
   })
 
-  it('drops to high for good after slow frames near the clouds, and keeps ultra after fast ones', () => {
+  it('draws ultra at lower resolutions while frames near the clouds are slow, then as at high for good', () => {
     stubPointer(false)
     const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+    const { clouds, internals, frames } = nearClouds()
+    const followed = vi.spyOn(internals.pass, 'followResolutionScale')
 
-    for (const [frameSeconds, expected] of [
-      [1 / 30, 'high'],
-      [1 / 120, 'ultra'],
-    ] as const) {
-      const clouds = new Clouds()
-      const internals = clouds as unknown as AdaptiveClouds
-
+    for (const scale of CLOUD_ULTRA_RESOLUTION_SCALES) {
       expect(clouds.quality).toBe('ultra')
-      internals.shading.volumeRangeKilometers.value = 50
-      internals.cameraPositionMeters.set(6_378_137 + 1000, 0, 0)
-      for (let frame = 0; frame < CLOUD_FRAME_SAMPLES; frame++) internals.measureFrame(frameSeconds)
-
-      expect(clouds.quality).toBe(expected)
-      expect(internals.adaptiveQuality).toBe(false)
-      if (expected === 'high') expect(internals.shading.volumeRangeKilometers.value).toBe(0)
+      expect(clouds.resolutionScale).toBe(scale)
+      frames(1 / 30)
     }
 
-    expect(info).toHaveBeenCalledTimes(1)
+    expect(clouds.quality).toBe('high')
+    expect(clouds.resolutionScale).toBe(CLOUD_QUALITY_LEVELS.high.resolutionScale)
+    expect(internals.adaptive.deciding).toBe(false)
+    expect(internals.shading.volumeRangeKilometers.value).toBe(0)
+    expect(followed).toHaveBeenCalledTimes(CLOUD_ULTRA_RESOLUTION_SCALES.length)
+    expect(info).toHaveBeenCalledTimes(CLOUD_ULTRA_RESOLUTION_SCALES.length)
+    info.mockRestore()
+  })
+
+  it('keeps the first resolution that is fast enough', () => {
+    stubPointer(false)
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+    const { clouds, internals, frames } = nearClouds()
+
+    frames(1 / 30)
+    frames(1 / 120)
+    expect(clouds.quality).toBe('ultra')
+    expect(clouds.resolutionScale).toBe(CLOUD_ULTRA_RESOLUTION_SCALES[1])
+    expect(internals.adaptive.deciding).toBe(false)
+    expect(CLOUD_ULTRA_RESOLUTION_SCALES[0]).toBe(CLOUD_QUALITY_LEVELS.ultra.resolutionScale)
     info.mockRestore()
   })
 
@@ -70,7 +102,7 @@ describe('quality: auto', () => {
     internals.measureFrame(1 / 30)
     internals.cameraPositionMeters.set(6_378_137 + 1000, 0, 0)
     internals.measureFrame(3)
-    expect(internals.frameSamples).toEqual([])
-    expect((new Clouds({ quality: 'ultra' }) as unknown as AdaptiveClouds).adaptiveQuality).toBe(false)
+    expect(internals.adaptive.samples).toEqual([])
+    expect((new Clouds({ quality: 'ultra' }) as unknown as AdaptiveClouds).adaptive.deciding).toBe(false)
   })
 })

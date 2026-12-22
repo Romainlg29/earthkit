@@ -8,7 +8,6 @@ import { type CloudCoverageMap, mappedCoverage } from './CloudCoverageMap.js'
 import { createCloudNoiseWorker, generateCloudNoise } from './noise.js'
 import { WGS84_EQUATORIAL_RADIUS_METERS } from './shell.js'
 import {
-  CLOUD_FRAME_SAMPLES,
   CLOUD_QUALITY_LEVELS,
   CLOUD_VOLUME_RANGE_METERS,
   type CloudOptions,
@@ -20,7 +19,6 @@ import {
   cloudDriftMeters,
   cloudVolumeStatus,
   detectCloudQuality,
-  framesTooSlow,
   resolveCloudState,
 } from './cloudSettings.js'
 import { type CloudViewNodes, EVOLUTION_PERIOD, EVOLUTION_RATE, SETTLE_FRAMES, VOLUME_SMALLEST_THICKNESS_KILOMETERS } from './cloudNodes.js'
@@ -41,6 +39,7 @@ import { CloudMarch } from './cloudMarch.js'
 import { CloudPass } from './cloudPass.js'
 import { CloudRevision } from './cloudRevision.js'
 import { CloudsOnScreen } from './cloudsOnScreen.js'
+import { AdaptiveCloudQuality } from './adaptiveQuality.js'
 import { type CloudViewer, createCloudViewNodes, layerNearFade } from './cloudViewNodes.js'
 
 const scratchSun = new Vector3()
@@ -68,10 +67,8 @@ export class Clouds implements EarthPlugin {
   protected qualityValue: CloudQuality
   /** `CloudOptions.createNoiseWorker`. */
   protected readonly createNoiseWorker: (() => Worker) | null
-  /** Whether `'auto'` picked ultra, which drops to high if frames near the clouds run slow. */
-  protected adaptiveQuality: boolean
-  /** Frame times measured near the clouds, seconds, while `adaptiveQuality` decides. */
-  protected frameSamples: number[] = []
+  /** Lowers ultra if frames near the clouds run slow, when `'auto'` picked it. */
+  protected readonly adaptive: AdaptiveCloudQuality
   /** Whether the clouds asked for the frame being drawn (wind, settling): only then is its time a real frame's. */
   protected askedForFrame = false
   /** The rendered camera's atmosphere nodes `reflectionRadiance` shares across materials, for the atmosphere they came from. */
@@ -115,6 +112,7 @@ export class Clouds implements EarthPlugin {
     march: this.march,
     createViewNodes: camera => this.createViewNodes(camera),
     quality: () => this.qualityValue,
+    resolutionScale: () => this.resolutionScale,
     built: atmosphere => this.onScreen.built(atmosphere),
     compiling: material => this.onScreen.compile(material),
     compiled: material => {
@@ -159,7 +157,7 @@ export class Clouds implements EarthPlugin {
     this.name = name
     this.createNoiseWorker = createNoiseWorker
     this.qualityValue = quality === 'auto' ? detectCloudQuality() : quality
-    this.adaptiveQuality = quality === 'auto' && this.qualityValue === 'ultra'
+    this.adaptive = new AdaptiveCloudQuality(quality === 'auto' && this.qualityValue === 'ultra')
     this.setSettings(settings)
   }
 
@@ -181,6 +179,11 @@ export class Clouds implements EarthPlugin {
   /** The quality level the clouds draw at: `CloudOptions.quality` with `'auto'` resolved. */
   get quality(): CloudQuality {
     return this.qualityValue
+  }
+
+  /** The share of the screen's width and height the clouds are drawn at: the quality's, or lower once `'auto'` found that too slow. */
+  get resolutionScale(): number {
+    return this.qualityValue === 'ultra' ? this.adaptive.resolutionScale : CLOUD_QUALITY_LEVELS[this.qualityValue].resolutionScale
   }
 
   /** The settings as given, as passed to the constructor or `setSettings`. */
@@ -477,9 +480,9 @@ export class Clouds implements EarthPlugin {
 
     // Not before the first view has loaded: parsing and composing its tiles slows frames the clouds do not cost. (Tiles
     // loading later, as the camera moves, are counted: they may never stop while it does.)
-    if (this.adaptiveQuality && showing && this.askedForFrame && earth.loaded && !this.onScreen.compiling) this.measureFrame(deltaSeconds)
+    if (this.adaptive.deciding && showing && this.askedForFrame && earth.loaded && !this.onScreen.compiling) this.measureFrame(deltaSeconds)
 
-    const settling = this.settleFrames > 0 && CLOUD_QUALITY_LEVELS[this.qualityValue].resolutionScale < 1
+    const settling = this.settleFrames > 0 && this.resolutionScale < 1
 
     this.drawingSettleFrame = settling
     if (this.settleFrames > 0) this.settleFrames--
@@ -523,10 +526,9 @@ export class Clouds implements EarthPlugin {
 
   /**
    * With `quality: 'auto'` at ultra, measures frames drawn with the volume within reach (the camera within
-   * `CLOUD_VOLUME_RANGE_METERS` of the layer's top); after `CLOUD_FRAME_SAMPLES` of them, drops to high for good if they
-   * were too slow (`framesTooSlow`), or stops measuring. Only frames the clouds asked for count, with no pause longer
-   * than `MEASURED_FRAME_LONGEST_SECONDS`, and none before the first view has loaded. A display capping frames at 30 per
-   * second counts as slow: ultra could not hold 60 there either way.
+   * `CLOUD_VOLUME_RANGE_METERS` of the layer's top) and steps down while they are too slow (`AdaptiveCloudQuality`). Only
+   * frames the clouds asked for count, with no pause longer than `MEASURED_FRAME_LONGEST_SECONDS`, and none before the
+   * first view has loaded. A display capping frames at 30 per second counts as slow: ultra could not hold 60 there either way.
    */
   protected measureFrame(deltaSeconds: number): void {
     if (this.qualityValue !== 'ultra' || this.shading.volumeRangeKilometers.value === 0) return
@@ -537,24 +539,25 @@ export class Clouds implements EarthPlugin {
 
     if (!(deltaSeconds > 0 && deltaSeconds < MEASURED_FRAME_LONGEST_SECONDS)) return
 
-    this.frameSamples.push(deltaSeconds)
-    if (this.frameSamples.length < CLOUD_FRAME_SAMPLES) return
+    const step = this.adaptive.measure(deltaSeconds)
 
-    const slow = framesTooSlow(this.frameSamples)
-    const medianMilliseconds = [...this.frameSamples].sort((first, second) => first - second)[this.frameSamples.length >> 1]! * 1000
+    if (step === null) return
 
-    this.frameSamples = []
-    // Either way, decided: a fast GPU keeps ultra without measuring again.
-    this.adaptiveQuality = false
-    if (!slow) return
+    const slow = `Clouds: frames near the volumetric clouds took ${step.medianMilliseconds.toFixed(1)} ms, so 'auto' now draws them`
 
-    console.info(
-      `Clouds: frames near the volumetric clouds took ${medianMilliseconds.toFixed(1)} ms, so 'auto' now draws them as at 'high'; pass quality="ultra" to keep them volumetric, or quality="high" to skip this.`,
-    )
-    // The ultra shader with the volume off draws as high does; the pass builds high once it is built again (registered
-    // again, or something before it changed).
-    this.qualityValue = 'high'
-    this.followVolumeRange()
+    if (step.resolutionScale === null) {
+      console.info(`${slow} as at 'high'; pass quality="ultra" to keep them volumetric, or quality="high" to skip this.`)
+      // The ultra shader with the volume off draws as high does; the pass builds high once it is built again (registered
+      // again, or something before it changed).
+      this.qualityValue = 'high'
+      this.followVolumeRange()
+    } else {
+      console.info(
+        `${slow} at ${step.resolutionScale} of the screen's width and height; pass quality="ultra" to keep ${CLOUD_QUALITY_LEVELS.ultra.resolutionScale}.`,
+      )
+    }
+
+    this.pass.followResolutionScale()
     this.requestSettledFrames()
   }
 
