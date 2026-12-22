@@ -20,6 +20,7 @@ import { isPlausible, type AtmosphereTextures } from '../atmosphere/AtmosphereTe
 import { getSunDirectionECEF } from '../atmosphere/ephemeris.js'
 import { HeightFog } from '../atmosphere/HeightFog.js'
 import { NightSky } from '../atmosphere/NightSky.js'
+import type { ObjectShadowMap } from '../atmosphere/ObjectShadowMap.js'
 import { StandInSky } from '../atmosphere/StandInSky.js'
 import { createScreenCameraNodes, screenViewDirection, viewToWorldDirection } from './screenNodes.js'
 import { createStore, type Store } from './store.js'
@@ -139,6 +140,7 @@ export class Atmosphere {
       ready: this.context.texturesReady.value === 1,
       stars: this.starIntensity > 0,
       heightFog: this.context.heightFog.enabled,
+      objectShadows: this.context.objectShadows.enabled,
       lightShafts: this._lightShafts,
       lightShaftsReady: drawn === null || drawn.lightShafts === this._lightShafts,
       aerialPerspectiveVolume: this._aerialPerspectiveVolume,
@@ -163,6 +165,7 @@ export class Atmosphere {
     moonlightIntensity,
     aerialPerspectiveVolume = false,
     heightFog,
+    objectShadows = { enabled: false },
     lightShafts = false,
     standInSky = true,
   }: AtmosphereOptions = {}) {
@@ -185,6 +188,8 @@ export class Atmosphere {
     this.precomputed = new PrecomputedTextures(precomputedTextures ?? null, parameters)
     this.hazeStaging = new HazeStaging(this.context)
     this.context.heightFog.onChange = () => this.syncStore()
+    this.objectShadows.set(objectShadows)
+    this.objectShadows.onChange = () => this.syncStore()
     this.store = createStore(this.computeFeatures())
   }
 
@@ -205,8 +210,7 @@ export class Atmosphere {
    * link.click()
    */
   async exportTextures(): Promise<ArrayBuffer> {
-    const renderer = this.renderer
-    const ready = this.ready
+    const { renderer, ready } = this
 
     if (ready === null || renderer === null) {
       throw new Error('Atmosphere: exportTextures needs the atmosphere installed on a renderer (inside <Atmosphere>, or after install).')
@@ -350,6 +354,14 @@ export class Atmosphere {
   /** The height fog: its settings change at any time (`atmosphere.heightFog.set({ visibilityMeters: 500 })`). */
   get heightFog(): HeightFog {
     return this.context.heightFog
+  }
+
+  /**
+   * The shadows that meshes with `castShadow` and the map style's 3D buildings cast from the sun, off by default:
+   * `atmosphere.objectShadows.set({ distanceMeters: 1000 })` turns them on, and their settings change at any time.
+   */
+  get objectShadows(): ObjectShadowMap {
+    return this.context.objectShadows
   }
 
   /** Unit vector towards the sun in ECEF, as of the last `update`. Read-only. */
@@ -574,7 +586,7 @@ export class Atmosphere {
    * the sun's elevation at the camera (see `NightSky.updateAdaptation`). Cheap. With `standInSky`, also refills the
    * stand-in for the camera and fades it out once the lookup textures are ready.
    *
-   * @returns True while the stand-in sky fades, when the host should render another frame.
+   * @returns True while the stand-in sky fades or a shadow is still to be drawn, when the host should render another frame.
    */
   update(camera: Camera, date: Date): boolean {
     const sunDirection = getSunDirectionECEF(date, this.context.sunDirection.value)
@@ -589,13 +601,15 @@ export class Atmosphere {
     this.light.updateMatrixWorld()
     const standInSky = this.context.standInSky
 
-    if (standInSky === null || !standInSky.active) return false
+    const shadowsWait = this.objectShadows.needsFrame
+
+    if (standInSky === null || !standInSky.active) return shadowsWait
 
     const { ellipsoidRadiiMeters, bottomRadiusMeters } = this.parameters
     const sunZenithCosine = StandInSky.sunZenithCosine(cameraPosition, ellipsoidRadiiMeters, sunDirection)
     const modelPosition = correctPositionForEllipsoid(cameraPosition, ellipsoidRadiiMeters, bottomRadiusMeters, modelPositionScratch)
 
-    return standInSky.update(modelPosition, sunZenithCosine, this.context.texturesReady.value === 1)
+    return standInSky.update(modelPosition, sunZenithCosine, this.context.texturesReady.value === 1) || shadowsWait
   }
 
   /**

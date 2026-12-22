@@ -755,8 +755,7 @@ Deviations from the brief and from MapLibre:
 - A building's ground is the minimum of five samples on a grid of up to 32 cells per tile, not the exact footprint.
 - Fade by zoom is the layer's `fill-extrusion-opacity` by zoom plus the `minzoom` cut, as MapLibre (no extra fade).
 
-Not supported yet: hit-testing the 3D shape, `fill-extrusion-pattern`, `fill-extrusion-translate`, the style `light`,
-shadows.
+Not supported yet: hit-testing the 3D shape, `fill-extrusion-pattern`, `fill-extrusion-translate`, the style `light`.
 
 | Check | Result |
 | --- | --- |
@@ -895,7 +894,7 @@ types and render passes.
   the GPU: the view-space hit is `positionView + (modelViewMatrix · vec4(hit − exit, 0)).xyz`.
 
 Not done from the design: over-relaxed sphere tracing and `alphaToCoverage` edges (simple tracing is enough for
-the example), exact pointer hits (they hit the box), shadows on terrain (the library has no shadow maps), and
+the example), exact pointer hits (they hit the box), shadows on terrain (from outside its box, see Object shadows), and
 shapes on world copies other than the one next to the camera.
 
 | Check (`?fixtures&sdf`, a shape half buried in the fixture peak; SwiftShader) | Result |
@@ -1484,6 +1483,26 @@ It is drawn again when what it holds changed (`DrawnValues`): a shadow's `revisi
 setting, the fade to the flat map), the sun by 1e-4 rad (held until then, so the snapped centres stand still), a texel of
 camera movement in either cascade, or their extents; 30 frames after the last draw at the latest. A shadow without a
 `revision` is drawn every frame. With a 10 m/s wind that is about 5 draws a second instead of 60.
+
+### Object shadows
+
+`ObjectShadowMap` holds what models (`castShadow`) and the style's buildings cast: up to three layers of one depth array
+texture, orthographic along the sun. Not three's `castShadow` on the light: its `ShadowNode` multiplies the light's
+colour, which here carries the sky's light too, it has one map, and turning it on rebuilds every lit shader. The
+reads are in every lit shader behind a uniform branch, for one more texture (13 of 16 for the sea, the most of any).
+
+- **Where**: the cascades start at the nearest caster, not at the camera, so a city seen from 2 km up gets the finest one.
+  Each covers the sphere around its part of the view, 1.2 times over, and stays until the view leaves it. Its centre
+  lies on whole texels.
+- **When**: from the light node's `updateBefore`, inside the scene's render, as three's: matrices are this frame's then, and
+  an app's models may move after `earth.update`. A cascade is drawn when it no longer covers the view, or what it holds
+  changed: its casters' matrices, geometry, versions (`DrawnValues`), or the sun by 1e-4 rad. For a change only, the
+  nearest goes at once and the others one a frame.
+- **Precision**: the shaders get `cascade ← view` matrices multiplied in 64 bits on the CPU and applied to `positionView`.
+- **Edges**: casters draw both faces. three's default, the faces turned from the sun, leaked light along the foot of every
+  wall. The point is moved off its surface by 1.5 texels and towards the sun by 0.75 instead.
+- **Buildings** move their vertices in the shader, so their tiles give their own bounds and count their changes
+  (`setShadowCasterBounds`). Other meshes with a position node are drawn again every frame.
 
 ### Sky layer map
 

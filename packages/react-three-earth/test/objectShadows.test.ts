@@ -1,0 +1,229 @@
+import { BoxGeometry, Group, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, Vector3, WebGPUCoordinateSystem } from 'three'
+import type { NodeFrame, Renderer } from 'three/webgpu'
+import { describe, expect, it, vi } from 'vitest'
+
+import { ObjectShadowMap } from '../src/atmosphere/ObjectShadowMap.js'
+import { CascadePlacement, cascadeRange, cascadeSlice } from '../src/atmosphere/shadowCascades.js'
+
+const EARTH_RADIUS_METERS = 6_371_000
+const SUN = new Vector3(1, 0.5, 0.2).normalize()
+
+/** A renderer that notes what each draw was given. */
+const recordingRenderer = () => {
+  const drawn: string[][] = []
+  const render = vi.fn((scene: Scene) => {
+    const names: string[] = []
+
+    for (const child of scene.children) child.traverse(object => void names.push(object.name))
+
+    drawn.push(names)
+  })
+  const nothing = (): void => {}
+  const renderer = {
+    coordinateSystem: WebGPUCoordinateSystem,
+    reversedDepthBuffer: false,
+    getRenderTarget: () => null,
+    getActiveCubeFace: () => 0,
+    getActiveMipmapLevel: () => 0,
+    getRenderObjectFunction: () => null,
+    getPixelRatio: () => 1,
+    getMRT: () => null,
+    getClearColor: (target: unknown) => target,
+    getClearAlpha: () => 1,
+    getScissorTest: () => false,
+    setMRT: nothing,
+    setRenderObjectFunction: nothing,
+    setClearColor: nothing,
+    setRenderTarget: nothing,
+    setPixelRatio: nothing,
+    setScissorTest: nothing,
+    render,
+  }
+
+  return { renderer: renderer as unknown as Renderer, drawn }
+}
+
+/** A box of 20 m, 100 m in front of a camera that stands on the Earth's surface and looks north. */
+const createScene = () => {
+  const camera = new PerspectiveCamera(60, 4 / 3, 1, 1e8)
+
+  camera.up.set(1, 0, 0)
+  camera.position.set(EARTH_RADIUS_METERS, 0, 0)
+  camera.lookAt(EARTH_RADIUS_METERS, 0, 1000)
+  camera.updateMatrixWorld()
+  const scene = new Scene()
+  const box = new Mesh(new BoxGeometry(20, 20, 20), new MeshBasicMaterial())
+
+  box.name = 'box'
+  box.castShadow = true
+  box.position.set(EARTH_RADIUS_METERS, 0, 100)
+  scene.add(box)
+  scene.updateMatrixWorld()
+
+  return { camera, scene, box }
+}
+
+/** Runs frames of a scene through a shadow map; each call gives the draws of one frame. */
+const createFrames = (shadows: ObjectShadowMap, { camera, scene }: { camera: PerspectiveCamera; scene: Scene }) => {
+  const { renderer, drawn } = recordingRenderer()
+  let frameId = 0
+
+  return (sun = SUN, opacity = 1): string[][] => {
+    drawn.length = 0
+    scene.updateMatrixWorld()
+    camera.updateMatrixWorld()
+    shadows.update({ renderer, scene, camera, frameId: frameId++ } as unknown as NodeFrame, sun, opacity)
+
+    return [...drawn]
+  }
+}
+
+describe('ObjectShadowMap', () => {
+  it('draws nothing while off', () => {
+    const shadows = new ObjectShadowMap()
+
+    expect(createFrames(shadows, createScene())()).toEqual([])
+    expect(shadows.strength.value).toBe(0)
+  })
+
+  it('draws every cascade once, then rests while nothing moves', () => {
+    const shadows = new ObjectShadowMap()
+    const frame = createFrames(shadows, createScene())
+
+    shadows.set()
+    expect(frame()).toEqual([['box'], ['box'], ['box']])
+    expect(shadows.strength.value).toBe(1)
+    expect(frame()).toEqual([])
+    expect(shadows.needsFrame).toBe(false)
+  })
+
+  it('draws a moving caster in the nearest cascade at once and in one other a frame, until all show it', () => {
+    const shadows = new ObjectShadowMap()
+    const view = createScene()
+    const frame = createFrames(shadows, view)
+
+    shadows.set()
+    frame()
+    view.box.position.y += 5
+    expect(frame()).toHaveLength(2)
+    expect(shadows.needsFrame).toBe(true)
+    expect(frame()).toHaveLength(1)
+    expect(shadows.needsFrame).toBe(false)
+    expect(frame()).toEqual([])
+  })
+
+  it('draws again when a caster goes, or the sun turns', () => {
+    const shadows = new ObjectShadowMap()
+    const view = createScene()
+    const other = view.box.clone()
+
+    other.position.y += 30
+    view.scene.add(other)
+    const frame = createFrames(shadows, view)
+
+    shadows.set({ cascades: 1 })
+    expect(frame()).toEqual([['box', 'box']])
+    other.visible = false
+    expect(frame()).toEqual([['box']])
+    expect(
+      frame(
+        SUN.clone()
+          .add(new Vector3(0, 0.01, 0))
+          .normalize(),
+      ),
+    ).toHaveLength(1)
+  })
+})
+
+describe('ObjectShadowMap casters and settings', () => {
+  it('leaves out casters whose shadow falls outside, and draws a model with its parts once', () => {
+    const shadows = new ObjectShadowMap()
+    const view = createScene()
+    const model = new Group()
+    const body = view.box.clone()
+    const wing = view.box.clone()
+    const distant = view.box.clone()
+
+    body.name = 'body'
+    wing.name = 'wing'
+    distant.name = 'distant'
+    wing.position.set(0, 10, 0)
+    body.add(wing)
+    model.add(body)
+    distant.position.y += 50_000
+    view.scene.add(model, distant)
+    shadows.set({ cascades: 1 })
+    expect(createFrames(shadows, view)()).toEqual([['box', 'body', 'wing']])
+    expect(shadows.inspect().casters).toBe(4)
+  })
+
+  it('has no shadows at night, on the flat map or without a caster', () => {
+    const shadows = new ObjectShadowMap()
+    const view = createScene()
+    const frame = createFrames(shadows, view)
+
+    shadows.set()
+    expect(frame(new Vector3(-1, 0, 0))).toEqual([])
+    expect(frame(SUN, 0)).toEqual([])
+    view.box.castShadow = false
+    expect(frame()).toEqual([])
+    expect(shadows.strength.value).toBe(0)
+  })
+
+  it('refuses settings it cannot draw, stating the range', () => {
+    const shadows = new ObjectShadowMap()
+
+    expect(() => shadows.set({ cascades: 4 })).toThrow('cascades must be 1, 2 or 3')
+    expect(() => shadows.set({ mapSize: 0.5 })).toThrow('mapSize must be a whole number of texels')
+    expect(() => shadows.set({ distanceMeters: -1 })).toThrow('distanceMeters must be a positive number')
+    expect(shadows.enabled).toBe(false)
+  })
+})
+
+describe('shadow cascades', () => {
+  const projection = new PerspectiveCamera(60, 16 / 9, 1, 1e8).projectionMatrix
+  const range = (index: number, startMeters = 0) => cascadeRange(index, { count: 3, startMeters, distanceMeters: 1500 }, { nearMeters: 0, farMeters: 0 })
+
+  it('covers the view from the nearest caster to the reach without a gap', () => {
+    for (const start of [0, 2000]) {
+      expect(range(0, start).nearMeters).toBe(start)
+      expect(range(1, start).nearMeters).toBeLessThan(range(0, start).farMeters)
+      expect(range(2, start).nearMeters).toBeLessThan(range(1, start).farMeters)
+    }
+
+    expect(range(2).farMeters).toBeCloseTo(1500)
+  })
+
+  it('holds every corner of its part of the view', () => {
+    const inverse = new Matrix4().copy(projection).invert()
+
+    for (const index of [0, 1, 2]) {
+      const { nearMeters, farMeters } = range(index, 50)
+      const { centerDepthMeters, radiusMeters } = cascadeSlice(projection, { nearMeters, farMeters }, { centerDepthMeters: 0, radiusMeters: 0 })
+      const center = new Vector3(0, 0, -centerDepthMeters)
+
+      for (const depth of [nearMeters, farMeters]) {
+        const corner = new Vector3(1, 1, 0.5).applyMatrix4(inverse)
+
+        corner.multiplyScalar(-depth / corner.z)
+        expect(corner.distanceTo(center)).toBeLessThanOrEqual(radiusMeters * (1 + 1e-9))
+      }
+    }
+  })
+
+  it('keeps its texels in place as it follows the view, and its size while that fits', () => {
+    const placement = new CascadePlacement()
+    const center = new Vector3(EARTH_RADIUS_METERS, 0, 0)
+
+    placement.place(center, 100, SUN, 1024)
+    const { extent, centerU } = placement
+    const texel = (2 * extent) / 1024
+
+    expect(placement.covers(center, 100)).toBe(true)
+    center.addScaledVector(placement.axisU, 50.3)
+    expect(placement.covers(center, 100)).toBe(false)
+    placement.place(center, 104, SUN, 1024)
+    expect(placement.extent).toBe(extent)
+    expect(Math.abs((placement.centerU - centerU) / texel - Math.round((placement.centerU - centerU) / texel))).toBeLessThan(1e-3)
+  })
+})

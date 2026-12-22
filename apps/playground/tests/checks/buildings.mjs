@@ -158,5 +158,64 @@ export const screenClip = async (name, query, side) => {
   results.push({ check: `screen clip, ${name}`, ...halves, errors })
 }
 
+const SHADOW_CHANGES = `
+  let darker = 0, brighter = 0
+  for (let i = 0; i < firstPixels.length; i += 4) {
+    const change = secondPixels[i] + secondPixels[i + 1] + secondPixels[i + 2] - firstPixels[i] - firstPixels[i + 1] - firstPixels[i + 2]
+    if (change < -90) darker++
+    if (change > 45) brighter++
+  }
+  const pixels = width * height
+  return { darkerShare: +(darker / pixels).toFixed(4), brighterShare: +(brighter / pixels).toFixed(4) }
+`
+
+/**
+ * Object shadows (`atmosphere.objectShadows`): turned on at a low afternoon sun, the fixture block's buildings darken the
+ * ground and each other, nothing gets brighter, and a still view draws no shadow map again.
+ */
+export const objectShadows = async (name, query) => {
+  const { page, errors } = await open(`/?fixtures&stats=0&atmosphereBudget=Infinity&map=buildings&date=2026-06-21T22:00:00Z${BUILDINGS_PITCHED}${query}`)
+
+  await waitForSettledMap(page, { requireIdle: true })
+  await page.waitForTimeout(1500)
+  const before = await page.screenshot()
+
+  await page.evaluate(() => {
+    window.earth.atmosphere.objectShadows.set()
+    window.earth.requestFrame()
+  })
+  // The casters' own shader compiles in the background first.
+  await page.waitForFunction(
+    () => {
+      const { atmosphere } = window.earth
+
+      return atmosphere.objectShadows.inspect().cascadesDrawnTotal >= 3 && !atmosphere.objectShadows.needsFrame && window.earth.inspect().idle
+    },
+    null,
+    { timeout: 120_000, polling: 300 },
+  )
+  await page.waitForTimeout(1500)
+  const after = await page.screenshot()
+
+  writeFileSync(new URL(`object-shadows-${name}.png`, OUT), after)
+  const facts = await page.evaluate(async () => {
+    const shadows = window.earth.atmosphere.objectShadows
+    const drawnBefore = shadows.inspect().cascadesDrawnTotal
+
+    for (let frame = 0; frame < 10; frame++) {
+      window.earth.requestFrame()
+      await new Promise(resolve => {
+        requestAnimationFrame(resolve)
+      })
+    }
+
+    return { casters: shadows.inspect().casters, drawnWhileStill: shadows.inspect().cascadesDrawnTotal - drawnBefore }
+  })
+  const changes = await analysePair(page, before, after, SHADOW_CHANGES)
+
+  await page.close()
+  results.push({ check: `object shadows, ${name}`, ...facts, ...changes, errors })
+}
+
 // Pitched from the south-west, close: walls, roofs, the courtyard and the glass tower.
 export const BUILDINGS_PITCHED = '&camera=-90,0,3900,700,20,-25'

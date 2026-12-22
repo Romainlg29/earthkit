@@ -38,6 +38,17 @@ export const EXPECTATIONS = {
     ['the courtyard shows the ground through its hole (screen centre)', result.center[0] - result.center[1] < 40],
   ],
   '3d buildings, 2d': result => [...standing(result), ['buildings draw on the flat map', result.redShare > 0.005]],
+  ...Object.fromEntries(
+    ['webgpu', 'webgl2'].map(name => [
+      `object shadows, ${name}`,
+      result => [
+        ['the buildings cast', result.casters > 0],
+        ['the ground and walls behind them darken (3 to 30 % of the pixels)', result.darkerShare > 0.03 && result.darkerShare < 0.3],
+        ['nothing gets brighter', result.brighterShare < 0.002],
+        ['a still view draws no cascade again, but for one refresh of each', result.drawnWhileStill <= 3],
+      ],
+    ]),
+  ),
   '3d buildings, draped': result => [
     ['nothing stands in 3D', result.inspection === null],
     ['footprints are drawn on the ground instead', result.redShare > 0.004 && result.redShare < 0.02],
