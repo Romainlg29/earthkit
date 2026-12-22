@@ -6,8 +6,10 @@ import {
   Matrix4,
   Mesh,
   MeshBasicMaterial,
+  type OrthographicCamera,
   PerspectiveCamera,
   Scene,
+  Texture,
   Vector3,
   WebGPUCoordinateSystem,
 } from 'three'
@@ -216,6 +218,11 @@ describe('ObjectShadowMap casters', () => {
     frame()
     view.box.material = new MeshBasicMaterial({ alphaTest: 0.5 })
     expect(frame()).toHaveLength(1)
+    view.box.material.map = new Texture()
+    expect(frame()).toHaveLength(1)
+    // Its image has loaded.
+    view.box.material.map.needsUpdate = true
+    expect(frame()).toHaveLength(1)
     view.box.geometry.setDrawRange(0, 6)
     expect(frame()).toHaveLength(1)
     // Bounds alone make it cast.
@@ -239,6 +246,48 @@ describe('ObjectShadowMap casters', () => {
     view.box.position.z = 5000
     shadows.set({ cascades: 1 })
     expect(createFrames(shadows, view)()[0]).toContain('box')
+  })
+})
+
+describe('ObjectShadowMap depth and transitions', () => {
+  it('keeps its depth fine with a mesh never culled far towards the sun', () => {
+    const farthest = (elsewhere: boolean): number => {
+      const shadows = new ObjectShadowMap()
+      const view = createScene()
+      const { renderer } = recordingRenderer()
+      let far = 0
+
+      renderer.render = ((_scene: Scene, camera: OrthographicCamera) => {
+        far = camera.far
+      }) as unknown as Renderer['render']
+      if (elsewhere) {
+        const mesh = view.box.clone()
+
+        mesh.frustumCulled = false
+        mesh.position.addScaledVector(SUN, 3e6).add(new Vector3(0, 0, 1e6))
+        view.scene.add(mesh)
+        view.scene.updateMatrixWorld()
+      }
+
+      shadows.set({ cascades: 1 })
+      shadows.update({ renderer, scene: view.scene, camera: view.camera, frameId: 0 } as unknown as NodeFrame, SUN, 1)
+
+      return far
+    }
+
+    expect(farthest(true)).toBeCloseTo(farthest(false), 0)
+  })
+
+  it('draws every cascade again once the globe is whole, and holds no mesh on the flat map', () => {
+    const shadows = new ObjectShadowMap()
+    const frame = createFrames(shadows, createScene())
+
+    shadows.set()
+    frame(SUN, 0.5)
+    frame(SUN, 0.5)
+    expect(frame(SUN, 1)).toHaveLength(3)
+    expect(frame(SUN, 0)).toEqual([])
+    expect(shadows.inspect().casters).toBe(0)
   })
 })
 

@@ -9,6 +9,8 @@ import {
   type InstancedMesh,
   type Material,
   type Matrix4,
+  type MeshStandardMaterial,
+  type Texture,
   type Object3D,
   type SkinnedMesh,
 } from 'three'
@@ -179,11 +181,25 @@ const createCaster = (mesh: Mesh): ShadowCaster => {
   return { mesh, root: mesh, sphere: new Sphere(), distanceMeters: 0, unbounded: false, animated: false, revision: 0 }
 }
 
-/** What draws a material differently in a depth map. @hot */
+/** A texture's version goes up when its image loads. @hot */
+const followTexture = (texture: Texture | null | undefined, values: DrawnValues): void => {
+  values.follow(texture?.id ?? -1)
+  values.follow(texture?.version ?? 0)
+}
+
+/** What draws a material differently in a depth map: three raises `version` for few of them. @hot */
 const followMaterial = (material: Material, values: DrawnValues): void => {
   values.follow(material.id)
   values.follow(material.version)
   values.follow(material.visible ? 1 : 0)
+  values.follow(material.alphaTest)
+  const { map, alphaMap, displacementMap, displacementScale, displacementBias } = material as Partial<MeshStandardMaterial>
+
+  followTexture(map, values)
+  followTexture(alphaMap, values)
+  followTexture(displacementMap, values)
+  values.follow(displacementScale ?? 1)
+  values.follow(displacementBias ?? 0)
 }
 
 /** Follows everything of a caster that its shadow shows, but for what `animated` stands for. @internal @hot */

@@ -133,6 +133,8 @@ export class ObjectShadowMap {
   protected lastFrameId = -1
   protected readonly reach: CascadeReach = { count: 0, startMeters: 0, distanceMeters: 0 }
   protected waiting = false
+  /** The atmosphere's opacity in the last update: below 1 while the globe unrolls into the flat map. */
+  protected opacity = 1
   protected readonly statistics: ObjectShadowInspection = { casters: 0, cascadesDrawn: 0, cascadesDrawnTotal: 0, updateMilliseconds: 0 }
 
   constructor() {
@@ -188,7 +190,10 @@ export class ObjectShadowMap {
   set distanceMeters(value: number) {
     if (!Number.isFinite(value) || value <= 0) throw new Error(`Object shadows: distanceMeters must be a positive number of metres, got ${String(value)}.`)
 
+    if (this.distanceMetersValue === value) return
+
     this.distanceMetersValue = value
+    this.requestFrame?.()
   }
 
   get mapSize(): number {
@@ -240,8 +245,8 @@ export class ObjectShadowMap {
   }
 
   /**
-   * Draws every cascade again in the next frame, for a change the shadows cannot see by themselves: the pixels of an alpha
-   * map, or vertices written straight into a GPU buffer. Then ask for a frame (`earth.requestFrame()`) when rendering on demand.
+   * Draws every cascade again in the next frame, for a change the shadows cannot see by themselves: a uniform behind an
+   * `opacityNode`, or vertices written straight into a GPU buffer. Then ask for a frame (`earth.requestFrame()`) when rendering on demand.
    */
   invalidate(): void {
     for (const cascade of this.maps) {
@@ -271,12 +276,17 @@ export class ObjectShadowMap {
     const start = performance.now()
     // One view of a multi-view camera: they are a few centimetres apart.
     const viewer = (camera as ArrayCamera).isArrayCamera ? ((camera as ArrayCamera).cameras[0] ?? camera) : camera
-    const sunSine = cameraUpScratch.setFromMatrixPosition(viewer.matrixWorld).normalize().dot(sunDirection)
 
     this.statistics.cascadesDrawn = 0
+    this.setOpacity(opacity)
     this.waiting = false
-    this.strength.value = sunSine > LOWEST_SUN_SINE ? opacity : 0
-    if (this.strength.value === 0) return
+    this.strength.value = cameraUpScratch.setFromMatrixPosition(viewer.matrixWorld).normalize().dot(sunDirection) > LOWEST_SUN_SINE ? opacity : 0
+    if (this.strength.value === 0) {
+      this.casters.clear()
+      this.statistics.casters = 0
+
+      return
+    }
 
     this.casters.collect(scene, viewer)
     this.statistics.casters = this.casters.length
@@ -415,6 +425,13 @@ export class ObjectShadowMap {
     return nearest * viewCornerCosine(camera.projectionMatrix)
   }
 
+  /** Drawn while the flat map still rolled up, a building's shadow is that of its bent shape: all again once it is whole. @hot */
+  protected setOpacity(opacity: number): void {
+    if (opacity === 1 && this.opacity < 1) this.invalidate()
+
+    this.opacity = opacity
+  }
+
   /** Whether the caster can shade something in the cascade. @hot */
   protected reaches({ placement }: Cascade, caster: ShadowCaster): boolean {
     return caster.unbounded || placement.reaches(caster.sphere.center, caster.sphere.radius)
@@ -484,7 +501,11 @@ export class ObjectShadowMap {
 
       if (!this.reaches(cascade, caster)) continue
 
-      top = Math.max(top, caster.sphere.center.dot(placement.light) + caster.sphere.radius)
+      // Not for a mesh that is never culled and stands elsewhere: the depth would span the way to it, too coarse for the rest.
+      if (placement.reaches(caster.sphere.center, caster.sphere.radius)) {
+        top = Math.max(top, caster.sphere.center.dot(placement.light) + caster.sphere.radius)
+      }
+
       // Its root's children come with it, and follow each other in the list.
       if (caster.root === previousRoot) continue
 

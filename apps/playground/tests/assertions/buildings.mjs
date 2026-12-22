@@ -45,7 +45,7 @@ export const EXPECTATIONS = {
         ['the buildings cast', result.casters > 0],
         ['the ground and walls behind them darken (3 to 30 % of the pixels)', result.darkerShare > 0.03 && result.darkerShare < 0.3],
         ['nothing gets brighter', result.brighterShare < 0.002],
-        ['a still view draws no cascade again, but for one refresh of each', result.drawnWhileStill <= 3],
+        ['a still view draws no cascade again', result.drawnWhileStill === 0],
       ],
     ]),
   ),
