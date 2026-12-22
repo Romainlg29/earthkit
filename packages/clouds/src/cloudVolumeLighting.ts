@@ -28,7 +28,7 @@ import {
 } from './cloudNodes.js'
 import type { CloudShading } from './cloudShading.js'
 import { If, dot, exp, float, max, min, mix, saturate, vec3 } from 'three/tsl'
-import { type VolumeColumn, type VolumeLights, type VolumeMarch } from './cloudMarchTypes.js'
+import { type LitVolumeColumn, type VolumeColumn, type VolumeLights, type VolumeMarch } from './cloudMarchTypes.js'
 
 const scatteredLight = (opticalDepth: Node<'float'>, phases: Node<'float'>[]): Node<'float'> => {
   let sum: Node<'float'> = float(0)
@@ -116,9 +116,13 @@ export class CloudVolumeLighting {
 
         If(lightHeight.greaterThan(0).and(lightHeight.lessThan(envelope.top)).and(sunDepth.mul(columnExtinction).lessThan(VOLUME_OPAQUE_LIGHT_DEPTH)), () => {
           sunDepth.addAssign(
-            this.shading
-              .cloudAt(textures, { noisePoint: noisePoint.add(sunDrifted.mul(middleKilometers)), height: lightHeight, footprintKilometers }, envelope)
-              .mul(far - near),
+            saturate(
+              this.shading.cloudAt(
+                textures,
+                { noisePoint: noisePoint.add(sunDrifted.mul(middleKilometers)), height: lightHeight, footprintKilometers },
+                envelope,
+              ),
+            ).mul(far - near),
           )
         })
       }
@@ -133,7 +137,7 @@ export class CloudVolumeLighting {
   }
 
   /** The sun, the Moon, the sky and the ground's light a step scatters, with the cloud above it at the clouds' mean density. */
-  inScatteredLight(march: VolumeMarch, column: VolumeColumn, density: Node<'float'>, sunDepth: Node<'float'>): Node<'vec3'> {
+  inScatteredLight(march: VolumeMarch, column: LitVolumeColumn, density: Node<'float'>, sunDepth: Node<'float'>): Node<'vec3'> {
     const { up } = march
     const { sun, sky, moon, sunDirection, moonLit, sunCosine, moonCosine, sunScatteringCosine, moonScatteringCosine, sunPhases, moonPhases } = march.lights
     const { height, envelope, columnExtinction } = column
@@ -189,7 +193,7 @@ export class CloudVolumeLighting {
     If(moonLit, () => {
       inScattered.addAssign(moon.mul(scatteredLight(moonDepth, moonPhases).mul(powderFor(moonScatteringCosine))))
     })
-    inScattered.mulAssign(CLOUD_ALBEDO)
+    inScattered.mulAssign(column.creases.mul(CLOUD_ALBEDO))
 
     return inScattered as unknown as Node<'vec3'>
   }

@@ -582,7 +582,7 @@ export class Clouds implements EarthPlugin {
    * The clouds along a ray from any point, as the sky layer that materials reflecting the sky read
    * (`earth.skyLayers.radiance`, a sea's reflection): their light premultiplied by their coverage (rgb) and the share of
    * the sky behind them they let through (a), to compose as `sky * a + rgb`. The flat layer's shading at one point of
-   * the mid-height shell, hazed by the air in between; call it from a material drawn with the scene's camera, near which
+   * the mid-height shell, hazed by the air in between, as opaque as the volume's clouds are along the ray at `'ultra'`; call it from a material drawn with the scene's camera, near which
    * the point lies. Rays into the ground see none; detail is kept to about 1/250 of the distance.
    */
   reflectionRadiance(inputs: SkyLayerInputs): Node<'vec4'> {

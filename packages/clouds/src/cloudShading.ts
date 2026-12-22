@@ -353,6 +353,11 @@ export class CloudShading {
     return this.cloudField(drifted, this.localCoverage(point, drifted, footprintKilometers), footprintKilometers, cloudOctaves)
   }
 
+  /** Whether the quality draws the volume at all, read when a shader is built: the others leave it, and its textures, out. */
+  get drawsVolume(): boolean {
+    return CLOUD_QUALITY_LEVELS[this.quality()].volumetricSteps > 0
+  }
+
   /** How many octaves of the clouds' noise the quality draws, read when a shader is built. */
   get cloudOctaves(): number {
     return CLOUD_QUALITY_LEVELS[this.quality()].cloudOctaves
@@ -552,7 +557,10 @@ export class CloudShading {
     return { value: sum.div(amplitudes).mul(NOISE_GAIN).add(0.5), shown: shown.div(amplitudes) }
   }
 
-  /** The clouds' density at a point of the noise, at a height in the layer, before erosion: docs/spike/SPIKE.md, "Clouds: the volume's shape". */
+  /**
+   * The clouds' density at a point of the noise, at a height in the layer, before the detail noise: 0 outside, and rising
+   * past 1 (the densest, which callers saturate to) with the depth inside. docs/spike/SPIKE.md, "Clouds: the volume's shape".
+   */
   cloudAt(textures: CloudNoiseTextures, { noisePoint, height, footprintKilometers }: CloudPoint, envelope: CloudEnvelope): Node<'float'> {
     const { lumpiness } = envelope
     const evolving = vec3(0, 0, this.evolution.mul(0.5))
