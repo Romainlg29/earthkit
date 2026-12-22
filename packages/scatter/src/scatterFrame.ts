@@ -22,7 +22,6 @@ import {
   distanceToMesh,
   distanceToSphere,
   findMesh,
-  forgetDistance,
   frustum,
   groundVersion,
   groupInverse,
@@ -261,7 +260,6 @@ export abstract class ScatterFrame extends ScatterMeshes {
       const terrainMesh = held?.terrainMesh ?? findMesh(scene)
 
       if (held !== undefined && held.groundVersion !== groundVersion(held.terrainMesh)) {
-        forgetDistance(held.terrainMesh)
         this.disposeTile(tile)
       }
 

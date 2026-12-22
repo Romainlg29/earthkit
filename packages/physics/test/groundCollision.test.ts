@@ -177,7 +177,9 @@ describe('the patches of a GroundCollision, as the terrain changes', () => {
     settle(ground)
     expect(patches.size).toBe(before.length)
   })
+})
 
+describe('the patches of a GroundCollision, as time runs', () => {
   it('take turns while the ground changes every frame', () => {
     const { patches, physics } = recordingPhysics()
     const terrain = new FakeTerrain(() => 1000)
@@ -192,6 +194,27 @@ describe('the patches of a GroundCollision, as the terrain changes', () => {
 
     // Each was read again in the last round
     expect(Math.min(...[...patches.values()].map(patch => patch.heightsMeters[0]!))).toBeGreaterThan(patches.size - 1)
+  })
+
+  it('follow the ground beside patches that never load', () => {
+    const { physics } = recordingPhysics()
+    const halfLoaded =
+      (heightMeters: number): Elevation =>
+      longitude =>
+        longitude > ORIGIN[0] * DEGREES + 1e-6 ? null : heightMeters
+    const terrain = new FakeTerrain(halfLoaded(1000))
+    const { ground } = createGround(terrain, physics, { budgetMilliseconds: 0 })
+    // West of the ground's edge, near enough to want the patches beyond it
+    const crate = bodyAt(-40, 5, 0.5)
+
+    ground.track(crate.body, { radiusMeters: 60 })
+    settle(ground)
+    for (let frame = 0; frame < 60; frame++) {
+      terrain.set(halfLoaded(1005))
+      ground.frameUpdate()
+    }
+
+    expect(crate.position.z).toBeCloseTo(5.5, 1)
   })
 
   it('go with the plugin, and the bodies are let go', () => {
@@ -261,7 +284,7 @@ describe('the bodies of a GroundCollision', () => {
     settle(ground)
     expect(resting.position.z).toBeCloseTo(8.5, 2)
     expect(flying.position.z).toBe(300)
-    expect(standing.position.z).toBeCloseTo(8, 2)
+    expect(standing.position.z).toBeCloseTo(7.99, 2)
     expect(inTunnel.position.z).toBe(-30)
   })
 })

@@ -3,7 +3,7 @@ import type { Tile } from '3d-tiles-renderer'
 import { Mesh, type BufferGeometry, type Matrix4, type Object3D } from 'three'
 
 import type { GeographicBoundsRadians, TerrainEditSet } from '../core/terrainEdits.js'
-import { applyTerrainEdits, type HeightRangeMeters, type TileEdits } from './terrainEditApplication.js'
+import { applyTerrainEdits, editsOver, type HeightRangeMeters, type TileEdits } from './terrainEditApplication.js'
 import { TERRAIN_SOURCE_POSITION_ATTRIBUTE } from './terrainEditSource.js'
 import { forgetTileScene, rememberTileScene } from './terrainEditSplits.js'
 
@@ -33,11 +33,15 @@ const tileRegion = (tile: Tile): GeographicBoundsRadians | null => {
   return region === undefined ? null : { west: region[0]!, south: region[1]!, east: region[2]!, north: region[3]! }
 }
 
+/** Whether two lists hold the same edit sets in the same order; a set never changes once made. */
+const sameEdits = (first: readonly TerrainEditSet[], second: readonly TerrainEditSet[]): boolean =>
+  first.length === second.length && first.every((editSet, index) => editSet === second[index])
+
 /** Moves tiles to the edited ground as they load, and again when the edits change. */
 export class TerrainEditTiles {
   /** The edits the tiles show, oldest first. */
   editSets: readonly TerrainEditSet[] = []
-  /** The edits each tile scene was last moved to, to catch up scenes still loading when they changed. */
+  /** The edits over each tile scene it was last moved to: other edits changing leave the tile alone. */
   protected readonly shown = new WeakMap<Object3D, readonly TerrainEditSet[]>()
   protected readonly host: TerrainEditHost
 
@@ -51,9 +55,12 @@ export class TerrainEditTiles {
     // remembering it would keep it alive as long as the tile.
     if ((tile as EditableTile).internal?.loadingState !== TILE_UNLOADED) rememberTileScene(tile, scene)
 
-    this.shown.set(scene, this.editSets)
+    const region = tileRegion(tile)
+    const editSets = editsOver(region, this.editSets)
 
-    return { editSets: this.editSets, region: tileRegion(tile), heightRange: { minimumMeters: Infinity, maximumMeters: -Infinity } }
+    this.shown.set(scene, editSets)
+
+    return { editSets, region, heightRange: { minimumMeters: Infinity, maximumMeters: -Infinity } }
   }
 
   /** Moves a mesh to the edits; returns whether it changed. Costs nothing without edits. */
@@ -85,7 +92,7 @@ export class TerrainEditTiles {
   }
 
   /**
-   * Shows `editSets` on the loaded tiles, on the main thread: every tile whose region overlaps an edit set, old or new.
+   * Shows `editSets` on the loaded tiles, on the main thread: every tile under an edit set that came or went.
    * Tiles that load later take them on load. Returns the number of meshes that changed.
    */
   show(editSets: readonly TerrainEditSet[]): number {
@@ -105,9 +112,7 @@ export class TerrainEditTiles {
    * was not listed as loaded then). Call it on `load-model`. Returns the number of meshes that changed.
    */
   catchUp(scene: Object3D, tile: Tile): number {
-    const shown = this.shown.get(scene)
-
-    return shown === undefined || shown === this.editSets ? 0 : this.reapply(scene, tile)
+    return this.shown.has(scene) ? this.reapply(scene, tile) : 0
   }
 
   forget(tile: Tile): void {
@@ -115,6 +120,10 @@ export class TerrainEditTiles {
   }
 
   protected reapply(scene: Object3D, tile: Tile): number {
+    const shown = this.shown.get(scene)
+
+    if (shown !== undefined && sameEdits(shown, editsOver(tileRegion(tile), this.editSets))) return 0
+
     const edits = this.begin(scene, tile)
     let changed = 0
 

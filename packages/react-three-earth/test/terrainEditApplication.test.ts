@@ -1,10 +1,12 @@
+import type { Tile } from '3d-tiles-renderer'
 import type { Matrix4 } from 'three'
 import { BufferAttribute, BufferGeometry, Mesh, Object3D } from 'three'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { earthCenteredToGeodetic, geodeticToEarthCentered, type GeodeticRadians } from '../src/geodesy.js'
 import { TerrainEditSet } from '../src/index.js'
 import { applyTerrainEdits } from '../src/tiles/terrainEditApplication.js'
+import { TerrainEditTiles } from '../src/tiles/TerrainEditTiles.js'
 import { TERRAIN_SOURCE_ELEVATION_ATTRIBUTE, TERRAIN_SOURCE_NORMAL_ATTRIBUTE, TERRAIN_SOURCE_POSITION_ATTRIBUTE } from '../src/tiles/terrainEditSource.js'
 import { forgetTileScene, keepTileSplitsOnSourceHeights, rememberTileScene } from '../src/tiles/terrainEditSplits.js'
 import { TERRAIN_ELEVATION_ATTRIBUTE } from '../src/tiles/terrainSurface.js'
@@ -367,5 +369,39 @@ describe('terrain edits over floored seafloor', () => {
     applyTerrainEdits(geometry, meshToEarth, { editSets: [], region: null })
     expect(elevation.array).toEqual(trueHeights)
     expect(geometry.getAttribute(TERRAIN_SOURCE_ELEVATION_ATTRIBUTE)).toBeUndefined()
+  })
+})
+
+describe('TerrainEditTiles', () => {
+  it('leaves a tile alone when edits elsewhere change, and moves it when its own do', () => {
+    const { mesh, meshToEarth } = slopedTile()
+    const west = ORIGIN_LONGITUDE * DEGREES - 5 * STEP_LONGITUDE
+    const south = ORIGIN_LATITUDE * DEGREES - 5 * STEP_LATITUDE
+    const region = [west, south, west + 10 * STEP_LONGITUDE, south + 10 * STEP_LATITUDE, 300, 500]
+    const tile = { boundingVolume: { region } } as unknown as Tile
+    const edits = new TerrainEditTiles({
+      tiles: { forEachLoadedModel: callback => callback(mesh, tile) },
+      meshToEarth: () => meshToEarth,
+      onMeshMoved: vi.fn<() => void>(),
+    })
+    const ring = [
+      [-50, -50],
+      [50, -50],
+      [0, 50],
+    ] as const
+    const elsewhere = new TerrainEditSet({
+      origin: [ORIGIN_LONGITUDE + 1, ORIGIN_LATITUDE],
+      edits: [{ type: 'flatten', ring, heightMeters: 0, blendWidthMeters: 10 }],
+    })
+    const position = mesh.geometry.getAttribute('position') as BufferAttribute
+
+    expect(edits.show([pad])).toBe(1)
+    const { version } = position
+
+    expect(edits.show([pad, elsewhere])).toBe(0)
+    expect(edits.show([pad])).toBe(0)
+    expect(position.version).toBe(version)
+    expect(edits.show([elsewhere])).toBe(1)
+    expect(position.version).toBeGreaterThan(version)
   })
 })

@@ -63,7 +63,7 @@ const TEXTURE_COORDINATE_KEY_STEPS = 2 ** 20
  * the true height is edited too. Returns true when the positions changed, edited or put back to the source.
  */
 export const applyTerrainEdits = (geometry: BufferGeometry, meshToEarth: Matrix4, { editSets, region, heightRange }: TileEdits): boolean => {
-  const relevant = region === null ? editSets : editSets.filter(editSet => overlaps(editSet.geographicBounds, region))
+  const relevant = editsOver(region, editSets)
   const position = attributeOf(geometry, 'position')
 
   if (position === undefined) return false
@@ -93,6 +93,10 @@ export const applyTerrainEdits = (geometry: BufferGeometry, meshToEarth: Matrix4
 
   return true
 }
+
+/** The edit sets that may move a tile, by its region; all of them for a tile without one. */
+export const editsOver = (region: GeographicBoundsRadians | null, editSets: readonly TerrainEditSet[]): readonly TerrainEditSet[] =>
+  region === null ? editSets : editSets.filter(editSet => overlaps(editSet.geographicBounds, region))
 
 const overlaps = (first: GeographicBoundsRadians, second: GeographicBoundsRadians): boolean =>
   first.west <= second.east && first.east >= second.west && first.south <= second.north && first.north >= second.south

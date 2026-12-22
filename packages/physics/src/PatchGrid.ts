@@ -142,9 +142,13 @@ export class PatchGrid<Collider> {
     if (entry?.stale === true && entry.patch === null) this.read(ground, entry)
   }
 
-  /** Reads waiting patches, those with no ground first, until `deadlineMilliseconds` (`performance.now()`); one at least. */
+  /**
+   * Reads waiting patches, those with no ground first, until `deadlineMilliseconds` (`performance.now()`). At least one with
+   * ground and one without, so patches at the edge of the loaded terrain never keep the others on old ground.
+   */
   refresh(ground: GroundSampler, deadlineMilliseconds: number): void {
-    if (this.refreshWhere(ground, deadlineMilliseconds, true)) this.refreshWhere(ground, deadlineMilliseconds, false)
+    this.refreshWhere(ground, deadlineMilliseconds, true)
+    this.refreshWhere(ground, deadlineMilliseconds, false)
   }
 
   /** Removes every collider. */
@@ -155,8 +159,8 @@ export class PatchGrid<Collider> {
     this.staleCount = 0
   }
 
-  /** Reads the waiting patches that have (or lack) ground; false once out of time. */
-  protected refreshWhere(ground: GroundSampler, deadlineMilliseconds: number, missing: boolean): boolean {
+  /** Reads the waiting patches that have (or lack) ground, one at least. */
+  protected refreshWhere(ground: GroundSampler, deadlineMilliseconds: number, missing: boolean): void {
     for (const [key, entry] of this.entries) {
       if (!entry.stale || (entry.patch === null) !== missing) continue
 
@@ -164,10 +168,8 @@ export class PatchGrid<Collider> {
       // Last in turn now: while tiles keep loading, every patch goes stale each frame and the budget reads only a few.
       this.entries.delete(key)
       this.entries.set(key, entry)
-      if (performance.now() >= deadlineMilliseconds) return false
+      if (performance.now() >= deadlineMilliseconds) return
     }
-
-    return true
   }
 
   protected read(ground: GroundSampler, entry: PatchEntry<Collider>): void {

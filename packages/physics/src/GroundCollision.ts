@@ -279,7 +279,7 @@ export class GroundCollision<Collider = unknown> implements EarthPlugin {
       // Well under the ground (in a tunnel, or fallen through): not the ground's to lift.
       if (heightBefore < -SUNK_TOLERANCE_METERS) continue
 
-      const missingMeters = Math.min(Math.max(heightBefore, 0), clearanceMeters) - (position.z - patchUpMeters(after, position.x, position.y))
+      const missingMeters = Math.min(heightBefore, clearanceMeters) - (position.z - patchUpMeters(after, position.x, position.y))
 
       if (missingMeters <= 0) continue
 
