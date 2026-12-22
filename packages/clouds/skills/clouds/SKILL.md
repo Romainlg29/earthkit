@@ -26,6 +26,7 @@ sources:
   - 'Romainlg29/earthkit:packages/clouds/src/cloudViewNodes.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cloudMarchTypes.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cloudMarch.ts'
+  - 'Romainlg29/earthkit:packages/clouds/src/cloudNoiseAlongRay.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cloudPass.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cloudNodes.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/shell.ts'

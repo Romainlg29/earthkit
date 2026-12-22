@@ -2408,6 +2408,15 @@ in a row start striding again. Each stride still reads the clouds' columns, but 
 A stride never jumps past the ray's last step: a thin cloud at the end of the ray (a flat layer's clouds, looking
 down onto them) would be skipped there for some step counts and not others, as rings around the camera.
 
+### Clouds: the cloud noise along a ray
+
+The noise that says where the layer's clouds stand is three octaves of Perlin noise, and reading it at each step was
+about a third of the volume's march (M4, weather example at ultra: 21.5 ms, 13.9 with one octave). Its finest octave's
+cells are a quarter of `cloudSizeMeters` (5 km) and a step about a hundred metres, so `cloudNoiseAlongRay` reads it six
+times per such cell and mixes in a straight line between: an error of 0.9 % of the noise's spread (RMS over random rays;
+four reads leave 1.9 %, three 3.4 %). The local coverage and its threshold still count at each step, and so does the
+billows' and the detail's texture. Stepping back into a cloud carries the line on past its near end, by two steps at most.
+
 ### Clouds: the volume's steps
 
 The steps spread over the ray, shorter near the camera: at a share u of the ray, the distance is
