@@ -380,7 +380,7 @@ Point-placed labels no longer go into region textures: they stand upright on the
   vanish at the seams. `CameraTilePyramid.ts` picks symbol tiles from the camera instead, as MapLibre's source
   cache: a quadtree from zoom 0, culled by the visible cap of the globe (exact nearest-point test, a degree of
   slack and room for 9 km summits past the horizon) and, from zoom 6, the column its terrain may fill against each plane
-  of the view (a sphere around the tile kept as many again beside and behind the camera), split while a tile's half-edge spans more
+  of the view (a sphere around the tile kept a sixth more, beside and behind the camera), split while a tile's half-edge spans more
   than 512 px. Tiles reaching behind the camera estimate their size from their distance, floored at the
   camera's height, so a view along the ground stops at about 80 tiles instead of splitting to zoom 21 underfoot.
   Capped at 128 tiles. Past the data's maximum zoom a tile overzooms its parent's data. The tiles are reused by

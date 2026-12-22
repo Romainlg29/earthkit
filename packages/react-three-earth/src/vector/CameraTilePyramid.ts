@@ -296,7 +296,7 @@ const boundsInView = ({ z }: PyramidTile, { visibleCap, marginMeters = 0 }: Came
 
 /**
  * Whether the column over and under the tile's ground meets the view: a sphere around it, as wide as it is high, also
- * met it from a tile or two beside or behind the camera, half of all tiles in a view of a city.
+ * met it from beside or behind the camera, for one tile in six.
  *
  * @hot
  */
