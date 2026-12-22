@@ -164,6 +164,7 @@ once a frame at most on hover. Properties come from the tiles, so treat them as 
 With `ground` (the default), `earth.unproject`, `queryTerrainElevation`, `sampleGroundElevation`, an `<AnchorHtml>` without
 a height, the vertices of `@earthkit/draw` and `@earthkit/measure`, and the cameras of `@earthkit/controls` all meet the
 top of the tiles. Pass `ground={false}` for tiles to fly through: an underground model, a building seen from inside.
+`@earthkit/physics` does not see tiles: its bodies stand on the terrain only.
 
 ### Gaussian splats and point clouds
 
@@ -174,17 +175,20 @@ decoded in a worker; pass `createSplatWorker` when your bundler does not follow
 
 ### Shadows
 
-`<AtmosphereObjectShadows>` (`atmosphere-and-sun` skill) shades tiles as it shades the ground. Tiles cast none until you set
-three's `castShadow` as they load. Leave it off for photogrammetry, whose own shadows are in its pictures:
+`<AtmosphereObjectShadows>` (`atmosphere-and-sun` skill) shades mesh tiles as it shades the ground; splats and points take no
+shadow. Mesh tiles cast one once you set three's `castShadow` as they load. Leave it off for photogrammetry, whose own
+shadows are in its pictures, and for splats and points, which cannot cast. Tiles out of view cast nothing.
 
 ```ts
 import { Tileset } from '@earthkit/globe'
+import { Mesh } from 'three'
+import { MeshStandardNodeMaterial } from 'three/webgpu'
 
 const tileset = new Tileset({ url: 'https://example.com/city/tileset.json' })
 
 tileset.tiles.addEventListener('load-model', ({ scene }) => {
   scene.traverse(object => {
-    object.castShadow = true
+    if (object instanceof Mesh && object.material instanceof MeshStandardNodeMaterial) object.castShadow = true
   })
 })
 ```
@@ -232,6 +236,7 @@ tileset.dispose() // for good; earth.dispose() does it for those still on the ea
 
 Photogrammetry holds its own ground, a little above or below the terrain's. Raise it with `heightOffsetMeters`, or draw
 the map without `<Terrain>` where the tileset covers the view (the only way with a tileset of the whole Earth).
+A terrain edit can also lower the ground under it (`edit-terrain` skill).
 
 ### HIGH: Loaders or plugins made on every render
 
