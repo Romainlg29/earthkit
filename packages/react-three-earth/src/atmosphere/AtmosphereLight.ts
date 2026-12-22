@@ -3,6 +3,7 @@ import {
   cameraViewMatrix,
   cameraWorldMatrix,
   dot,
+  float,
   Fn,
   If,
   luminance,
@@ -70,7 +71,10 @@ export class AtmosphereLightNode extends AnalyticLightNode<AtmosphereLight> {
 
     If(roughness.lessThan(SKY_REFLECTION_MAXIMUM_ROUGHNESS), () => {
       const mirror = reflect(offsetWorld.normalize(), normalWorld).toConst()
-      const sky = skyThroughLayers(context.getSkyRadiance(camera, positionKilometers, mirror), context.skyLayerMap, positionKilometers, mirror)
+      // A mirror ray below the layers' reach draws none of them: it keeps the overcast's light.
+      const layersDrawn = select(meetsSkyLayers(context.skyLayerMap, positionKilometers, mirror), float(1), float(0))
+      const clearSky = context.getSkyRadiance(camera, positionKilometers, mirror, layersDrawn)
+      const sky = skyThroughLayers(clearSky, context.skyLayerMap, positionKilometers, mirror)
 
       reflected.assign(mix(sky, evenSky, smoothstep(0, SKY_REFLECTION_MAXIMUM_ROUGHNESS, roughness)))
     })
@@ -168,6 +172,12 @@ export const isMatte = (material: unknown): boolean => {
  */
 const SKY_LAYER_LOWEST_ELEVATION_SINE = -0.05
 
+/** Whether a ray reads the sky layer map: it holds the layers, and the ray does not go down into the ground first. */
+const meetsSkyLayers = (skyLayerMap: SkyLayerMap, positionKilometers: Node<'vec3'>, direction: Node<'vec3'>): Node<'bool'> =>
+  skyLayerMap.active
+    .greaterThan(0.5)
+    .and(dot(direction, positionKilometers.normalize()).greaterThan(SKY_LAYER_LOWEST_ELEVATION_SINE)) as unknown as Node<'bool'>
+
 /**
  * The sky seen from a point along a direction through the sky layers (`earth.skyLayers`: clouds) in front of it:
  * `sky × transmittance + light`, with one read of the sky layer map, skipped for rays into the ground (below
@@ -190,7 +200,7 @@ export const skyThroughLayers = (
   return Fn(() => {
     const seen = vec3(sky).toVar()
 
-    If(skyLayerMap.active.greaterThan(0.5).and(dot(direction, positionKilometers.normalize()).greaterThan(SKY_LAYER_LOWEST_ELEVATION_SINE)), () => {
+    If(meetsSkyLayers(skyLayerMap, positionKilometers, direction), () => {
       const layers = skyLayerMap.radiance(positionKilometers, direction).toConst()
 
       seen.assign(seen.mul(layers.w).add(layers.xyz))

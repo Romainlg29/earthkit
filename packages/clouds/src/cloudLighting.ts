@@ -13,8 +13,9 @@ import {
   lightOnTop,
   shellCrossing,
 } from './cloudNodes.js'
+import { type ReflectionCoverRay, volumeReflectionCover } from './cloudReflectionCover.js'
 import type { CloudShading } from './cloudShading.js'
-import { Fn, If, abs, dot, exp, float, max, mix, pow, saturate, select, smoothstep, sqrt, vec3, vec4 } from 'three/tsl'
+import { Fn, If, abs, bool, dot, exp, float, max, mix, pow, saturate, select, smoothstep, sqrt, vec3, vec4 } from 'three/tsl'
 import { type SkyLayerInputs, type SunShadowInputs } from '@earthkit/globe/plugin'
 
 /**
@@ -147,14 +148,18 @@ export class CloudLighting {
           const footprintKilometers = max(distanceKilometers.mul(REFLECTION_DETAIL_SHARE), 0.05).div(incidence)
           const density = this.shading.density(point, footprintKilometers).toConst()
 
-          If(density.greaterThan(0), () => {
-            const opticalDepth = density.mul(this.shading.maximumOpticalDepth).toConst()
-            const viewOpticalDepth = opticalDepth.div(incidence).toConst()
-            const alpha = cloudOpacity(viewOpticalDepth).mul(this.shading.shadowVisibility).toConst()
-            const fromAbove = select(outside, saturate(density.mul(DOME_TOP_LIGHT_GAIN)), float(0))
-            const light = vec3(
-              this.light(atmosphere, { point, up, direction, opticalDepth, viewOpticalDepth, alpha, fromAbove, visibility: this.shading.shadowVisibility }),
-            ).toVar()
+          // The volume's single clouds reach past the flat layer's outline, and leave gaps inside it: they ask on their own.
+          const inVolume = this.shading.drawsVolume ? this.shading.volumeRangeKilometers.greaterThan(distanceKilometers) : bool(false)
+
+          If(density.greaterThan(0).or(inVolume), () => {
+            const { opticalDepth, viewOpticalDepth, opacity, visibility } = this.reflectedDepth(
+              { point, direction, incidence, footprintKilometers, distanceKilometers },
+              density,
+              inVolume,
+            )
+            const alpha = opacity.mul(this.shading.shadowVisibility).toConst()
+            const fromAbove = select(outside, saturate(opticalDepth.div(max(this.shading.maximumOpticalDepth, 1e-6)).mul(DOME_TOP_LIGHT_GAIN)), float(0))
+            const light = vec3(this.light(atmosphere, { point, up, direction, opticalDepth, viewOpticalDepth, alpha, fromAbove, visibility })).toVar()
 
             if (atmosphere !== null && cameraNodes !== null) {
               const from = {
@@ -174,6 +179,39 @@ export class CloudLighting {
 
       return result
     })() as unknown as Node<'vec4'>
+  }
+
+  /**
+   * How deep and how opaque the clouds are along a reflected ray, and how much of the light through them shows: the flat
+   * layer's, or the volume's within its range. The light through a cloud counts by its share of the sky, which the flat
+   * layer takes as all of it.
+   */
+  protected reflectedDepth(
+    ray: ReflectionCoverRay & { distanceKilometers: Node<'float'> },
+    density: Node<'float'>,
+    inVolume: Node<'bool'>,
+  ): { opticalDepth: Node<'float'>; viewOpticalDepth: Node<'float'>; opacity: Node<'float'>; visibility: Node<'float'> } {
+    const opticalDepth = density.mul(this.shading.maximumOpticalDepth).toVar()
+    const opacity = cloudOpacity(opticalDepth.div(ray.incidence) as unknown as Node<'float'>).toVar()
+    const visibility = this.shading.shadowVisibility.toVar()
+
+    if (this.shading.drawsVolume) {
+      If(inVolume, () => {
+        const volume = volumeReflectionCover(this.shading, ray)
+        const near = float(1).sub(this.shading.farWeight(ray.distanceKilometers)).toConst()
+
+        opacity.assign(mix(opacity, volume.opacity, near))
+        visibility.mulAssign(mix(1, volume.opacity, near))
+        opticalDepth.assign(mix(opticalDepth, max(opticalDepth, volume.opticalDepth), near))
+      })
+    }
+
+    return { opticalDepth, viewOpticalDepth: opticalDepth.div(ray.incidence).toConst(), opacity, visibility } as unknown as {
+      opticalDepth: Node<'float'>
+      viewOpticalDepth: Node<'float'>
+      opacity: Node<'float'>
+      visibility: Node<'float'>
+    }
   }
 
   /**
