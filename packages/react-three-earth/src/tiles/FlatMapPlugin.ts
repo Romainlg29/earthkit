@@ -3,6 +3,7 @@ import {
   BufferAttribute,
   BufferGeometry,
   InstancedBufferGeometry,
+  MathUtils,
   Matrix4,
   Mesh,
   Vector2,
@@ -105,6 +106,18 @@ const flatPosition = attribute(FLAT_POSITION_ATTRIBUTE, 'vec3')
  */
 const UNROLL_FRONT_WIDTH = 0.35
 const UNROLL_REACH_METERS = 1.5 * WEB_MERCATOR_HALF_EXTENT_METERS
+
+/**
+ * `flatMorphFactor` on the CPU, for a thing drawn rigid: how far the point this far from the anchor (Web Mercator metres)
+ * has unrolled, at the view's `morph`.
+ *
+ * @internal
+ */
+export const unrollMorphAt = (morph: number, distanceMeters: number): number => {
+  const distance = Math.min(distanceMeters / UNROLL_REACH_METERS, 1)
+
+  return MathUtils.smoothstep((morph * (1 + UNROLL_FRONT_WIDTH) - distance) / UNROLL_FRONT_WIDTH, 0, 1)
+}
 const distanceFromAnchorMeters = flatPosition.xy.add(centerFromAnchorUniform).length()
 const distanceFromAnchor = distanceFromAnchorMeters.div(UNROLL_REACH_METERS).min(1)
 const localMorph = smoothstep(

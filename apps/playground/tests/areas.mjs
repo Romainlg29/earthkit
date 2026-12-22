@@ -36,6 +36,7 @@ export const AREAS = [
   'water',
   'clouds',
   'scatter',
+  'tilesets',
   'style-root',
   'screen-clip',
   'examples',

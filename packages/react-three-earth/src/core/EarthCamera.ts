@@ -1,4 +1,4 @@
-import { MathUtils, Vector3, type Camera } from 'three'
+import { MathUtils, Ray, Vector3, type Camera } from 'three'
 
 import { wrapMercatorXNear } from '../view/webMercator.js'
 import { toCartesian, type GeographicBounds } from './camera.js'
@@ -504,16 +504,29 @@ export class EarthCamera {
 
   /**
    * The geographic position `[longitudeDegrees, latitudeDegrees, heightMeters]` under a screen point (CSS pixels from
-   * the canvas's top-left corner), on the loaded terrain, or on the ellipsoid (the map's plane in 2D) where none is
+   * the canvas's top-left corner), on the loaded terrain or a tileset that counts as ground, or on the ellipsoid (the map's plane in 2D) where none is
    * loaded. Null when the point shows sky.
    */
   unproject(screen: ScreenPosition): ElevatedTuple | null {
     return this.rays.unproject(screen)
   }
 
+  /** The ray in the scene from the camera through a screen point (CSS pixels from the canvas's top-left corner), into `target`. */
+  screenRay({ xPixels, yPixels }: ScreenPosition, target = new Ray()): Ray {
+    return this.rays.setScreenRay(xPixels, yPixels, target)
+  }
+
+  /**
+   * How far the terrain (or the globe where none is loaded) is under a screen point, in metres, tilesets left out.
+   * Null on sky.
+   */
+  distanceToTerrain(screen: ScreenPosition): number | null {
+    return this.rays.distanceToTerrain(screen)
+  }
+
   /**
    * Ellipsoidal height of the loaded terrain at a position, in metres, at the level of detail loaded there.
-   * Null without terrain, or where no tile is loaded yet.
+   * The top of a tileset that counts as ground (`Tileset.ground`) where one stands. Null where no tile is loaded.
    */
   queryTerrainElevation(position: GroundedTuple): number | null {
     return this.rays.queryTerrainElevation(position)

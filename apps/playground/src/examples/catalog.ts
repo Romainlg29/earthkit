@@ -30,6 +30,7 @@ export const catalog: CatalogGroup[] = [
     title: 'Map data',
     entries: [
       { title: '3D buildings', example: 'city' },
+      { title: '3D Tiles', example: 'tileset', hint: 'splats' },
       { title: 'Labels in every script', example: 'labels' },
       { title: 'GeoJSON and clusters', example: 'geojson' },
       { title: 'Heatmap', example: 'heatmap' },

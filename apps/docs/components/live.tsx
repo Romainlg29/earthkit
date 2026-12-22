@@ -13,6 +13,7 @@ const EXAMPLES = {
   'first-globe': load(() => import('@/examples/first-globe')),
   'city-buildings': load(() => import('@/examples/city-buildings')),
   anchors: load(() => import('@/examples/anchors')),
+  tileset: load(() => import('@/examples/tileset')),
   'fast-loading': load(() => import('@/examples/fast-loading')),
   'draw-shapes': load(() => import('@/examples/draw-shapes')),
   'measure-distances': load(() => import('@/examples/measure-distances')),

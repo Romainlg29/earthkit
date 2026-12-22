@@ -1,9 +1,8 @@
-import { WGS84_ELLIPSOID } from '3d-tiles-renderer'
-import { MathUtils, Matrix4, Object3D, Quaternion, Vector3 } from 'three'
+import { MathUtils, Object3D, Quaternion, Vector3 } from 'three'
 
 import type { ViewMorph } from '../view/ViewMorph.js'
-import { mercatorScaleFactor, wrapMercatorXNear } from '../view/webMercator.js'
 import type { ElevatedTuple, GeographicTuple } from './geographicTuple.js'
+import { placeOnMap, type MapFrame } from './mapFrame.js'
 
 /**
  * How an `Anchor` is oriented: the heading of its frame.
@@ -13,15 +12,9 @@ export interface AnchorOptions {
   headingDegrees?: number
 }
 
-const east = new Vector3()
-const north = new Vector3()
-const up = new Vector3()
-const basis = new Matrix4()
 const headingRotation = new Quaternion()
-const globePosition = new Vector3()
-const globeQuaternion = new Quaternion()
-const flatPosition = new Vector3()
-const flatQuaternion = new Quaternion()
+const place = { longitudeRadians: 0, latitudeRadians: 0, heightMeters: 0 }
+const frame: MapFrame = { position: new Vector3(), quaternion: new Quaternion(), scale: 1 }
 const Z_AXIS = new Vector3(0, 0, 1)
 
 /**
@@ -75,32 +68,16 @@ export class Anchor extends Object3D {
    */
   update(view: ViewMorph | null): void {
     const [longitudeDegrees, latitudeDegrees, heightMeters] = this.geographicPosition
-    const longitude = MathUtils.degToRad(longitudeDegrees)
-    const latitude = MathUtils.degToRad(latitudeDegrees)
 
+    place.longitudeRadians = MathUtils.degToRad(longitudeDegrees)
+    place.latitudeRadians = MathUtils.degToRad(latitudeDegrees)
+    place.heightMeters = heightMeters
+    placeOnMap(place, view, view?.morph ?? 0, frame)
     headingRotation.setFromAxisAngle(Z_AXIS, -MathUtils.degToRad(this.headingDegrees))
-
-    WGS84_ELLIPSOID.getCartographicToPosition(latitude, longitude, heightMeters, globePosition)
-    WGS84_ELLIPSOID.getEastNorthUpAxes(latitude, longitude, east, north, up)
-    globeQuaternion.setFromRotationMatrix(basis.makeBasis(east, north, up)).multiply(headingRotation)
-
-    const morph = view?.morph ?? 0
-
-    if (view === null || morph === 0) {
-      this.position.copy(globePosition)
-      this.quaternion.copy(globeQuaternion)
-      this.scale.setScalar(1)
-    } else {
-      view.geodeticToFlat(longitude, latitude, heightMeters, flatPosition)
-      flatPosition.x = wrapMercatorXNear(flatPosition.x, view.worldCopyReferenceXMeters)
-      flatPosition.applyMatrix4(view.flatToEarth)
-      flatQuaternion.setFromRotationMatrix(view.anchorFrame).multiply(headingRotation)
-      this.position.lerpVectors(globePosition, flatPosition, morph)
-      this.quaternion.slerpQuaternions(globeQuaternion, flatQuaternion, morph)
-      // The flat map's scale at this latitude, so children keep their size against the terrain.
-      this.scale.setScalar(MathUtils.lerp(1, view.scale * mercatorScaleFactor(latitude), morph))
-    }
-
+    this.position.copy(frame.position)
+    this.quaternion.copy(frame.quaternion).multiply(headingRotation)
+    // The flat map's scale at this latitude, so children keep their size against the terrain.
+    this.scale.setScalar(frame.scale)
     this.updateMatrix()
     this.matrixWorldNeedsUpdate = true
   }

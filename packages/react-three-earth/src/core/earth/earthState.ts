@@ -34,6 +34,22 @@ export interface EarthOptions {
   cameraLimits?: CameraLimits
 }
 
+/** One 3D Tiles layer in `Earth.inspect()`. */
+export interface TilesetInspection {
+  /** The root tileset's address, without its query, which may hold a token. */
+  url: string
+  visible: boolean
+  /** True once the root has loaded. */
+  ready: boolean
+  tilesLoaded: number
+  tilesVisible: number
+  tilesDownloading: number
+  tilesParsing: number
+  tilesFailed: number
+  memoryUsedBytes: number
+  memoryBudgetBytes: number
+}
+
 /** A JSON snapshot of what the Earth is doing, for agents and devtools. */
 export interface EarthInspection {
   date: string
@@ -67,6 +83,8 @@ export interface EarthInspection {
     extrusions: ExtrusionsInspection | null
   }
   imageryLayers: number
+  /** The 3D Tiles layers (`earth.tilesets`), in the order they were added. */
+  tilesets: TilesetInspection[]
   /** `earth.camera.getView()`, or null before the first `update`. */
   camera: MapView | null
   /** True once the first view finished loading (the `load` event fired). */

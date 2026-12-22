@@ -30,18 +30,20 @@ export const isNearEarthCenter = (camera: Camera | null): boolean => {
 }
 
 /**
- * `Earth.isLoading`: terrain tiles or imagery loading or waiting, plugins loading, shaders compiling in the background
+ * `Earth.isLoading`: tilesets, terrain tiles or imagery loading or waiting, plugins loading, shaders compiling in the background
  * (once `compilationRenderer` is set), or the atmosphere generating.
  *
  * @internal
  */
-export const earthIsLoading = ({ terrain, plugins, atmosphere }: Earth, compilationRenderer: WebGPURenderer | null): boolean => {
-  if (terrain?.loading === true) return true
+export const earthIsLoading = ({ terrain, tilesets, plugins, atmosphere }: Earth, compilationRenderer: WebGPURenderer | null): boolean => {
+  if (terrain?.loading === true || tilesets.loading) return true
 
   if (plugins.loading) return true
 
   // Shaders compiling in the background: what they draw is not on screen yet.
-  if (compilationRenderer !== null && (backgroundCompilationsPending() > 0 || terrain?.waitingForFirstCompile === true)) return true
+  if (compilationRenderer !== null && (backgroundCompilationsPending() > 0 || terrain?.waitingForFirstCompile === true || tilesets.waitingForFirstCompile)) {
+    return true
+  }
 
   // A failed generation leaves the atmosphere off for good: it must not hold `idle` back.
   return atmosphere !== null && atmosphere.generating && atmosphere.context.texturesReady.value !== 1

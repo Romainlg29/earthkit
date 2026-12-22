@@ -53,7 +53,7 @@ export class FirstPersonController extends LookController {
     }
 
     geodeticFromCartesian(camera.position, here)
-    const ground = this.earth.terrain?.sampleElevation(here.longitudeRadians, here.latitudeRadians) ?? null
+    const ground = this.earth.sampleGroundElevation(here.longitudeRadians, here.latitudeRadians)
 
     // No tile under the camera yet: stay at the height it has.
     if (ground === null) return

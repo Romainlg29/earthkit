@@ -80,6 +80,10 @@
       "types": "./dist/terrain-worker.d.ts",
       "default": "./dist/terrain-worker.js"
     },
+    "./splat-worker": {
+      "types": "./dist/splat-worker.d.ts",
+      "default": "./dist/splat-worker.js"
+    },
     "./package.json": "./package.json"
   },
   "publishConfig": {
