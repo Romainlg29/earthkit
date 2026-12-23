@@ -1,7 +1,8 @@
 import type { UniformNode } from 'three/webgpu'
 import { type Camera, Matrix4, Vector3 } from 'three'
+import { MOST_CIRRUS_STEPS } from './cirrus.js'
 import type { CloudShading } from './cloudShading.js'
-import { type CloudState } from './cloudSettings.js'
+import { type CloudState, drawnThicknessMeters } from './cloudSettings.js'
 import { type CloudViewNodes } from './cloudNodes.js'
 import { cloudNearFade } from './shell.js'
 import { getHeightAboveEllipsoidMeters } from '@earthkit/globe/nodes'
@@ -24,14 +25,19 @@ export interface CloudViewer {
 
 const scratchPosition = new Vector3()
 
+/** From farther above cirrus than this, metres, its thickness and the trails of its ice span a few pixels. */
+const CIRRUS_THICKNESS_REACH_METERS = 200_000
+
 /**
  * How much of the layer shows to a camera at this height above the ellipsoid, 0 to 1: a flat sheet fades within about a
  * kilometre of it, above or below, and inside it; volumetric clouds stay, to fly through.
  *
  * @internal
  */
-export const layerNearFade = (shading: CloudShading, { altitudeMeters, thicknessMeters }: CloudState, heightMeters: number): number =>
-  shading.volumeRangeKilometers.value > 0 ? 1 : cloudNearFade(Math.max(altitudeMeters - heightMeters, heightMeters - altitudeMeters - thicknessMeters, 0))
+export const layerNearFade = (shading: CloudShading, state: CloudState, heightMeters: number): number =>
+  shading.volumeRangeKilometers.value > 0 || (shading.drawsThickness && shading.streaks.value > 0)
+    ? 1
+    : cloudNearFade(Math.max(state.altitudeMeters - heightMeters, heightMeters - state.altitudeMeters - drawnThicknessMeters(state), 0))
 
 /**
  * The uniforms that follow the camera a pipeline renders with, made per build so that each pipeline (or earth) keeps
@@ -50,6 +56,7 @@ export const createCloudViewNodes = (camera: Camera, viewer: CloudViewer): Cloud
     scaledCameraTop: uniform(new Vector3()),
     scaledOffsetTop: uniform(0),
     visibility: uniform(1),
+    cirrusSteps: uniform(1),
     morphVisibility: uniform(1),
   }
   const scale = (target: Vector3, position: Vector3, inverse: Vector3): number =>
@@ -79,6 +86,7 @@ export const createCloudViewNodes = (camera: Camera, viewer: CloudViewer): Cloud
     nodes.scaledOffsetTop.value = scale(nodes.scaledCameraTop.value, position, viewer.shading.inverseTopRadii.value)
     const height = getHeightAboveEllipsoidMeters(position)
 
+    nodes.cirrusSteps.value = height - viewer.state().altitudeMeters > CIRRUS_THICKNESS_REACH_METERS ? 1 : MOST_CIRRUS_STEPS
     nodes.morphVisibility.value = viewer.morphVisibility()
     nodes.visibility.value = nodes.morphVisibility.value * layerNearFade(viewer.shading, viewer.state(), height)
     // Raining under the base, the shafts show (and want their frames) though the clouds fade near it.

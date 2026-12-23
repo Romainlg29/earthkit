@@ -28,6 +28,9 @@ sources:
   - 'Romainlg29/earthkit:packages/clouds/src/cloudMarch.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cloudNoiseAlongRay.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cloudPass.ts'
+  - 'Romainlg29/earthkit:packages/clouds/src/cloudPassTypes.ts'
+  - 'Romainlg29/earthkit:packages/clouds/src/cloudLayerStack.ts'
+  - 'Romainlg29/earthkit:packages/clouds/src/cirrus.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cloudNodes.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/shell.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/noise.ts'
@@ -134,9 +137,11 @@ export function Weather() {
   `'stratocumulus'` (lumpy sheets about two fifths of it) or `'cumulus'` (heaped clouds up to the full thickness). It
   shapes the clouds seen at a slant and the volume at `'ultra'`; the coverage, shadows and the `'low'` sheet are the
   same for every type. For a low grey overcast, `cloudType: 'stratus'` with a high `coverage`. `'cirrus'` is the
-  odd one: thin ice streaks drawn out east to west, a flat sheet with a small share of the others' optical depth
-  (`CIRRUS_OPTICAL_DEPTH_SHARE`, so the sun shows through and the overcast stays light), never volumetric. Use it for
-  a second, high layer (`altitudeMeters` 8000 to 12 000, `thicknessMeters={0}`); `'varied'` never forms it.
+  odd one: fine ice fibres drawn out along the wind and hooked where they fall, with a small share of the others' optical
+  depth (`CIRRUS_OPTICAL_DEPTH_SHARE`, so the sun shows through and the overcast stays light). At `'high'` and `'ultra'`
+  it is drawn through its thickness (at least 800 m, whatever `thicknessMeters`), so a camera flies up through it, and near the horizon its fibres run together into soft patches; at
+  `'low'` it is a sheet. Never the `'ultra'` volume: `quality="high"` draws the same with less to compile. Use it for a
+  second, high layer (`altitudeMeters` 8000 to 12 000, `thicknessMeters={0}`); `'varied'` never forms it.
 - `showerVisibilityMeters`: rain or snow falling from the thickest cells, as grey shafts from the base to the ground,
   seen from below the layer: how far one sees through it under the cores, metres (1000 to 5000 moderate rain, a few
   hundred heavy snow). Default `Infinity`, none. Weak showers evaporate on the way down. The first finite value builds
@@ -144,7 +149,7 @@ export function Weather() {
   precipitation on the low layer.
 - `shadows`: whether the clouds shade the ground from the sun (see below). Default true on the plugin; in React it is the `<CloudShadows />` child, off without it.
 
-Changing the settings updates uniforms only (but for the first rain shafts). Outside React: `clouds.setSettings({ ...clouds.settings, coverage: 0.8 })`;
+Changing the settings compiles nothing again (but for the first rain shafts, and the first time `shadows` is turned on). Outside React: `clouds.setSettings({ ...clouds.settings, coverage: 0.8 })`;
 `setSettings` replaces all settings, so spread the current ones. Out-of-range values throw an error stating the fix and
 change nothing. `clouds.state` has the resolved settings, and `earth.inspect().plugins.clouds` the same plus the quality.
 
@@ -235,7 +240,7 @@ While installed, the clouds set three values of the atmosphere every frame: `sun
 camera (the coverage map's there once loaded, else `coverage`, less what thin clouds let through: `cloudSunOcclusion`),
 `overcastTopMeters` to their top, and `drawnCloudShare` to how much of them shows. Under them the haze and the skylight
 on the ground turn an overcast's flat grey, while the sky stays clear in the gaps between the clouds; where they do not
-show (still compiling, or faded out within about a kilometre of the layer at `'low'` and `'high'`) the sky turns grey
+show (still compiling, or faded out within about a kilometre of the layer at `'low'` and `'high'`, cirrus at `'high'` excepted) the sky turns grey
 instead. Above their top the sky is clear; from space it all fades out. Uninstalling puts the values back. Do not set
 them yourself while the clouds are installed. To set them yourself (or from `@earthkit/weather`), pass
 `overcast={false}`, which puts back the values from before; set `atmosphere.drawnCloudShare = 1` too, or the sky between
@@ -259,15 +264,14 @@ export function TwoDecks() {
 }
 ```
 
-The layers sort themselves each frame by distance from the camera's height, so the one nearer the camera is drawn
-over the other: from the ground the low layer hides the high one, from a plane between them each is seen on its own
-side, from space the high one covers the low one. The draw order changes only when the camera crosses a layer's middle
-(the render pipeline is rebuilt then, once). They share the overcast: the atmosphere's `sunOcclusion` is the light both
+The layers sort themselves each frame by their bases: the lower one is drawn over the higher one until the camera is
+above the higher one's base, then under it. From the ground the low layer hides the high one, from a plane between them each is seen on its own
+side, from space the high one covers the low one. The order is a uniform, so crossing a layer rebuilds nothing. They share the overcast: the atmosphere's `sunOcclusion` is the light both
 let through (`1 - (1 - a) * (1 - b)`), `overcastTopMeters` the higher top, and the last layer uninstalled puts back the
 values from before. Sea reflections show the lowest layer in front.
 
-For fair weather with high cirrus, add `<Clouds name="cirrus" cloudType="cirrus" coverage={0.6} altitudeMeters={9000}
-thicknessMeters={0} />` over a cumulus layer; give it its own `seed` and a stronger `windMetersPerSecond` (jet-stream
+For fair weather with high cirrus, add `<Clouds name="cirrus" cloudType="cirrus" quality="high" coverage={0.4}
+altitudeMeters={9000} thicknessMeters={0} />` over a cumulus layer; give it its own `seed` and a stronger `windMetersPerSecond` (jet-stream
 winds) so it drifts apart from the clouds below.
 
 ### Quality on phones, and volumetric clouds
@@ -278,7 +282,7 @@ touch screen, ultra otherwise (below). See `CLOUD_QUALITY_LEVELS`. Octaves
 finer than a few pixels are skipped either way, so the layer costs least from far away.
 
 At `'high'` and `'ultra'` the clouds are drawn at half the screen's width and height (a quarter of the pixels, its
-`resolutionScale`) and rebuilt at full resolution from the frames before: each frame offsets the rays and the steps a
+`resolutionScale`; cirrus at a third) and rebuilt at full resolution from the frames before: each frame offsets the rays and the steps a
 little, and each pixel blends in what it showed the frame before, moved with the camera. While the view or the settings
 change (or tiles load in front of them), the earth draws about 32 more frames for the clouds to settle, then stops. A fast turn can leave a soft edge on
 a cloud for a few frames; `'low'` draws every pixel every frame. At these two the clouds' shader (the largest of the frame)
@@ -317,7 +321,7 @@ const volumetric = new Clouds({ quality: 'ultra' })
 
 A flat layer reads as a sheet up close, so the clouds fade out as the camera comes within about a kilometre of
 the layer (`CLOUD_FADE_END_METERS` to `CLOUD_FADE_START_METERS`), above or below it, and are hidden inside it (not at
-`'ultra'`, whose clouds are volumes to fly through). They also fade out on the way to the flat map (`earth.setView('2d')`).
+`'ultra'`, whose clouds are volumes to fly through, nor for cirrus at `'high'`, which is drawn through its thickness). They also fade out on the way to the flat map (`earth.setView('2d')`).
 
 ## Common Mistakes
 
@@ -357,7 +361,7 @@ over the other, not mixed in one volume.
 - Under `<Atmosphere>`, cloud tops are white by day and red at sunset, bases grey from below, far clouds hazed.
 - On the flat map, no clouds.
 - From a plane looking at the horizon, clouds stand up from the layer with greyer flanks; with `thicknessMeters={0}`
-  they lie flat.
+  they lie flat (cirrus keeps 800 m).
 - Under `<Atmosphere>` and partly cloudy skies, the ground shows darker patches near the clouds, offset away from the
   sun; without `<CloudShadows />` it does not.
 - With a `<CloudCoverageSource>`, `clouds.inspect().coverageMap` is `'loaded'` and the clouds follow the map.

@@ -1,35 +1,6 @@
 import type { Node } from 'three/webgpu'
-import {
-  Break,
-  If,
-  Loop,
-  abs,
-  asin,
-  atan,
-  float,
-  max,
-  min,
-  mix,
-  mx_noise_float,
-  pow,
-  saturate,
-  select,
-  sin,
-  smoothstep,
-  texture,
-  uniform,
-  vec2,
-  vec3,
-} from 'three/tsl'
-import {
-  CIRRUS_STRETCH,
-  CLOUD_MAXIMUM_OPTICAL_DEPTH,
-  CLOUD_QUALITY_LEVELS,
-  CLOUD_VOLUME_FADE_SHARE,
-  type CloudQuality,
-  DEFAULTS,
-  RIDGE_EVENING_POWER,
-} from './cloudSettings.js'
+import { Break, If, Loop, asin, atan, float, max, min, mix, mx_noise_float, saturate, select, sin, smoothstep, texture, uniform, vec2, vec3 } from 'three/tsl'
+import { CLOUD_MAXIMUM_OPTICAL_DEPTH, CLOUD_QUALITY_LEVELS, CLOUD_VOLUME_FADE_SHARE, type CloudQuality, DEFAULTS } from './cloudSettings.js'
 import {
   CLOUD_PERSISTENCE,
   type CloudEnvelope,
@@ -52,9 +23,10 @@ import {
   loopBound,
   shellCrossing,
 } from './cloudNodes.js'
+import { cirrusField } from './cirrus.js'
 import { COVERAGE_NOISE_SPREAD, weatherCoverageMean } from './shell.js'
 import { DataTexture, LinearFilter, Vector3 } from 'three'
-import { CLOUD_TYPE_HEAPING, type CloudState, typeDensityScale } from './cloudSettings.js'
+import { CLOUD_TYPE_HEAPING, type CloudState, drawnThicknessMeters, typeDensityScale } from './cloudSettings.js'
 import {
   DOME_EDGE_HEIGHT_SHARE,
   DOME_RISE_GAIN,
@@ -92,6 +64,8 @@ export interface CloudRaySpan {
   start: Node<'float'>
   end: Node<'float'>
   pixelPerKilometer: Node<'float'>
+  /** A ray no longer than this, kilometres, reads what changes slowly along it once, halfway, instead of three times. Default: never. */
+  readOnceKilometers?: number
 }
 
 /**
@@ -196,7 +170,7 @@ export class CloudShading {
   /** Sets the uniforms from resolved settings: the layer's shells, its cover and density, the clouds' sizes, type and seed. */
   applyState(state: CloudState): void {
     const baseKilometers = state.altitudeMeters / 1000
-    const thicknessKilometers = state.thicknessMeters / 1000
+    const thicknessKilometers = drawnThicknessMeters(state) / 1000
 
     setInverseRadii(this.inverseRadii.value, baseKilometers + thicknessKilometers / 2, 1)
     setInverseRadii(this.inverseSquaredRadii.value, baseKilometers + thicknessKilometers / 2, 2)
@@ -242,7 +216,7 @@ export class CloudShading {
 
   /** A field that changes slowly over the globe along a ray from `start` to `end`: read at both ends and halfway, and mixed between. */
   alongRay(
-    { cameraKilometers, direction, start, end, pixelPerKilometer }: CloudRaySpan,
+    { cameraKilometers, direction, start, end, pixelPerKilometer, readOnceKilometers }: CloudRaySpan,
     sample: (point: Node<'vec3'>, drifted: Node<'vec3'>, footprintKilometers: Node<'float'>) => Node<'float'>,
   ): (distanceKilometers: Node<'float'>) => Node<'float'> {
     const sampleAt = (distanceKilometers: Node<'float'>): Node<'float'> => {
@@ -256,14 +230,22 @@ export class CloudShading {
     const middle = float(0).toVar()
     const last = float(0).toVar()
     const halfway = start.add(end).mul(0.5).toConst()
+    const nearest = readOnceKilometers === undefined ? start : select(end.sub(start).lessThan(readOnceKilometers), halfway, start).toConst()
 
     Loop(loopBound(3), ({ i }) => {
       // A constant before the reads: their own noise loops count with an `i` of their own, which would shadow this one.
-      const distanceKilometers = select(i.equal(0), start, select(i.equal(1), halfway, end)).toConst() as unknown as Node<'float'>
+      const distanceKilometers = select(i.equal(0), nearest, select(i.equal(1), halfway, end)).toConst() as unknown as Node<'float'>
       const value = sampleAt(distanceKilometers).toConst()
 
       If(i.equal(0), () => {
         first.assign(value)
+        if (readOnceKilometers !== undefined) {
+          If(end.sub(start).lessThan(readOnceKilometers), () => {
+            middle.assign(value)
+            last.assign(value)
+            Break()
+          })
+        }
       })
         .ElseIf(i.equal(1), () => {
           middle.assign(value)
@@ -356,18 +338,36 @@ export class CloudShading {
    * The cloud's density at a point of the shell, 0 to 1, from two fractal noises over the globe: the weather spreads the
    * coverage (cloudy here, clear there, around `coverage` on average), and the clouds' own noise, thresholded by that
    * local coverage, shapes single clouds with cores thicker than their edges. Octaves finer than
-   * `SMALLEST_OCTAVE_PIXELS` pixels are left out, so it does not shimmer and from far away costs few noise reads.
+   * `SMALLEST_OCTAVE_PIXELS` pixels are left out, so it does not shimmer and from far away costs few noise
+   * reads. Cirrus has its own field (`cirrusField`), left out where the caller draws it itself (`mayBeCirrus` false).
    */
-  density(point: Node<'vec3'>, footprintKilometers: Node<'float'>): Node<'float'> {
+  density(point: Node<'vec3'>, footprintKilometers: Node<'float'>, mayBeCirrus = true): Node<'float'> {
     const drifted = this.driftedPoint(point)
     const { cloudOctaves } = CLOUD_QUALITY_LEVELS[this.quality()]
+    const localCoverage = this.localCoverage(point, drifted, footprintKilometers).toConst() as unknown as Node<'float'>
 
-    return this.cloudField(drifted, this.localCoverage(point, drifted, footprintKilometers), footprintKilometers, cloudOctaves)
+    // Two fields in the shader only where either may be read: each inlines several fractal noises.
+    if (!mayBeCirrus) return this.cloudField(drifted, localCoverage, footprintKilometers, cloudOctaves)
+
+    const density = float(0).toVar()
+
+    If(this.streaks.greaterThan(0.5), () => {
+      density.assign(cirrusField(this, { drifted, localCoverage, footprintKilometers }).density)
+    }).Else(() => {
+      density.assign(this.cloudField(drifted, localCoverage, footprintKilometers, cloudOctaves))
+    })
+
+    return density as unknown as Node<'float'>
   }
 
   /** Whether the quality draws the volume at all, read when a shader is built: the others leave it, and its textures, out. */
   get drawsVolume(): boolean {
     return CLOUD_QUALITY_LEVELS[this.quality()].volumetricSteps > 0
+  }
+
+  /** Whether the quality draws the layer's thickness: a sheet otherwise. */
+  get drawsThickness(): boolean {
+    return CLOUD_QUALITY_LEVELS[this.quality()].thicknessSteps > 0
   }
 
   /** How many octaves of the clouds' noise the quality draws, read when a shader is built. */
@@ -461,25 +461,13 @@ export class CloudShading {
    * `coverageThreshold`, thicker the further over.
    */
   cloudNoiseValue(drifted: Node<'vec3'>, footprintKilometers: Node<'float'>, octaves: number): { value: Node<'float'>; shown: Node<'float'> } {
-    // Cirrus' noise squeezed north to south (along the polar axis), so its streaks run east to west away from the poles.
-    const streaked = vec3(drifted.x, drifted.y, drifted.z.mul(this.streaks.mul(CIRRUS_STRETCH - 1).add(1)))
-    // Octaves are culled between their widths east to west and north to south: fine fibres, with the shimmer of the
-    // narrowest left to the octaves' fade.
-    const streakedFootprint = footprintKilometers.mul(this.streaks.mul(Math.sqrt(CIRRUS_STRETCH) - 1).add(1))
-    const cloud = this.fractalNoise(streaked.div(this.cloudSizeKilometers).add(this.seedOffset.yzx), this.cloudSizeKilometers, streakedFootprint, {
+    return this.fractalNoise(drifted.div(this.cloudSizeKilometers).add(this.seedOffset.yzx), this.cloudSizeKilometers, footprintKilometers, {
       octaves,
       offset: 100,
       evolution: 1,
       persistence: CLOUD_PERSISTENCE,
       normalizingOctaves: CLOUD_QUALITY_LEVELS[this.quality()].cloudOctaves,
     })
-    // Cirrus' fibres: the noise folded about its mean (ridged), so the clouds are thin strands along its crossings. Spread
-    // back over the same range so the coverage holds: the folded noise crowds near 0 (about half of it within a third of
-    // the spread, for noise within the spread two thirds of the time), which the power evens out.
-    const folded = saturate(abs(cloud.value.sub(0.5)).div(COVERAGE_NOISE_SPREAD))
-    const ridged = float(0.5 + COVERAGE_NOISE_SPREAD).sub(pow(folded, RIDGE_EVENING_POWER).mul(2 * COVERAGE_NOISE_SPREAD))
-
-    return { value: mix(cloud.value, ridged, this.streaks) as unknown as Node<'float'>, shown: cloud.shown }
   }
 
   /** The value over which the clouds' noise is a cloud, for the share of the sky covered around a point. */

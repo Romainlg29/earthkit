@@ -39,8 +39,8 @@ export interface CloudSettings {
    * The kind of cloud the layer forms (`CLOUD_TYPES`): `'stratus'` (a low, flat, smooth sheet a fifth of `thicknessMeters`
    * thick), `'stratocumulus'` (lumpy sheets about two fifths of it), `'cumulus'` (heaped clouds rising up to the full
    * thickness), or `'varied'`: each of those three over regions about half `weatherSizeMeters` across, blending into one
-   * another, mostly heaped (stratus the rarest). Seen at a slant and at the `'ultra'` quality. `'cirrus'` draws thin ice streaks drawn out east to west, a
-   * flat sheet that lets most light through (`CIRRUS_OPTICAL_DEPTH_SHARE`), never volumetric: for a high layer
+   * another, mostly heaped (stratus the rarest). Seen at a slant and at the `'ultra'` quality. `'cirrus'` is
+   * thin ice drawn out along the wind, never thinner than 800 m, that lets most light through, for a high layer
    * (`altitudeMeters` 8000 to 12 000) over another. Default: `'varied'`.
    */
   cloudType?: CloudType | 'varied'
@@ -99,20 +99,30 @@ export type CloudType = (typeof CLOUD_TYPES)[number]
  */
 export const CLOUD_TYPE_HEAPING: Record<CloudType, number> = { cirrus: 0, stratus: 0, stratocumulus: 0.5, cumulus: 1 }
 
+/**
+ * The thinnest a layer of cirrus is drawn, metres, `thicknessMeters` 0 included: ice crystals fall for hundreds of metres.
+ *
+ * @internal
+ */
+export const CIRRUS_THINNEST_METERS = 800
+
+/**
+ * The most of the screen's width and height cirrus is drawn at where clouds are rebuilt from the frames before.
+ *
+ * @internal
+ */
+export const CIRRUS_RESOLUTION_SCALE = 1 / 3
+
+/**
+ * How thick a layer is drawn, metres.
+ *
+ * @internal
+ */
+export const drawnThicknessMeters = ({ cloudType, thicknessMeters }: Pick<CloudState, 'cloudType' | 'thicknessMeters'>): number =>
+  cloudType === 'cirrus' ? Math.max(thicknessMeters, CIRRUS_THINNEST_METERS) : thicknessMeters
+
 /** Cirrus' optical depth against the other types' at the same `densityScale`: thin ice that lets most light through. */
 export const CIRRUS_OPTICAL_DEPTH_SHARE = 0.025
-/**
- * How much narrower cirrus' noise is north to south than east to west: streaks along the high winds.
- *
- * @internal
- */
-export const CIRRUS_STRETCH = 4
-/**
- * Evens out cirrus' folded noise (its median, about a third of the spread, to a half) so its cover matches `coverage`.
- *
- * @internal
- */
-export const RIDGE_EVENING_POWER = 0.64
 
 /** What the clouds cost: `'ultra'` for volumetric clouds near the camera (opt-in), `'high'` on desktops, `'low'` on phones. */
 export type CloudQuality = 'ultra' | 'high' | 'low'

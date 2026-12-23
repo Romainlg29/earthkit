@@ -21,6 +21,8 @@ export interface CloudPassHost {
   quality: () => CloudQuality
   /** The share of the screen's width and height to draw the clouds at now. */
   resolutionScale: () => number
+  /** The layer's base, metres above the ellipsoid. */
+  baseMeters: () => number
   /** The pass is built, under this atmosphere (not on screen yet). */
   built: (atmosphere: Atmosphere | null) => void
   /** The material compiling in the background (null for none), and the one that has compiled. */

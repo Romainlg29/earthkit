@@ -2436,6 +2436,32 @@ example and from 37.2 to 22.8 ms under cumulus, with about as many pixels change
 64 steps instead of 96 saved 1.7 ms of the frame more, but flattened the far clouds' tops and drew stripes
 on their lit sides, so the steps stayed at 96.
 
+### Clouds: cirrus
+
+Cirrus used to be the clouds' noise folded about its mean on a flat sheet: thin lines like cracks, gone when the camera
+came level with them. It has its own field now (`cirrusField`): soft patches, plus fibres read along the wind (a point of
+the unit circle of longitudes, so they close around the globe) and across it (kilometres north, about 17 times finer),
+bent north and south by two slow swirls. The squares of the two weights add up to 1, so the sum spreads as the other
+types' noise and `coverage` holds.
+
+The layer is stepped through (`marchCirrus`, 3 to 8 steps by the ray's length, one from 200 km above): the ice at one place fills a share of the
+thickness, at a height that wanders, and trails 7 km behind as it falls, which draws the hooks. The two to nine noise
+reads sit in one loop with one call: as three loops, which compilers inline, the software renderer lost its device while
+compiling. The patches are read first: the swirls and fibres only where the patches come near enough to the threshold for them
+to matter, and only down to the octave that shows. It is drawn at a third of the screen's width and height, not half: soft as it is, the
+frames rebuilt together hide it. On an M4 at 1920x1080 the first version (8 even steps, all reads) cost 4.6 ms a frame more than the sheet. This
+one, before the change below, cost 0.6 ms more on average (0.9 ms on the median). At that resolution the dither shows as a comb in slanted
+rays, so it moves the samples by half a step, and rays over six times the thickness long keep no detail finer than two steps: near the horizon that is
+usually the patches alone, without fibres.
+
+### Clouds: the order of the layers
+
+The nearest layer has to be drawn last. The passes used to be registered again in the new order when the camera
+crossed between two layers, which rebuilt both node graphs and their pipelines: two frames of 333 to 460 ms and 220 to
+275 ms at each crossing (RTX 3050 Ti, 1920x1080). Now they stay registered in one order, and each pass composes itself
+with those before it (`composeCloudLayer`): it takes the light of the layers in front of it off the colour, and puts it
+back over its own. Which are in front is a uniform.
+
 ### Clouds: the volume's steps
 
 The steps spread over the ray, shorter near the camera: at a share u of the ray, the distance is

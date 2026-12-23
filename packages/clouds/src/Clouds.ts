@@ -8,6 +8,7 @@ import { type CloudCoverageMap, mappedCoverage } from './CloudCoverageMap.js'
 import { createCloudNoiseWorker, generateCloudNoise } from './noise.js'
 import { WGS84_EQUATORIAL_RADIUS_METERS } from './shell.js'
 import {
+  CIRRUS_RESOLUTION_SCALE,
   CLOUD_QUALITY_LEVELS,
   CLOUD_VOLUME_RANGE_METERS,
   type CloudOptions,
@@ -19,6 +20,7 @@ import {
   cloudDriftMeters,
   cloudVolumeStatus,
   detectCloudQuality,
+  drawnThicknessMeters,
   resolveCloudState,
 } from './cloudSettings.js'
 import { type CloudViewNodes, EVOLUTION_PERIOD, EVOLUTION_RATE, SETTLE_FRAMES, VOLUME_SMALLEST_THICKNESS_KILOMETERS } from './cloudNodes.js'
@@ -27,7 +29,6 @@ import {
   type CloudOvercastRequest,
   fillOvercastRequest,
   joinOvercast,
-  passOrderFor,
   layersOf,
   leaveOvercast,
   orderSkyLayers,
@@ -79,9 +80,8 @@ export class Clouds implements EarthPlugin {
   protected coverageMapFailed = false
   /** Removes the sun shadow registered once `shadows` was on (turning it off keeps it registered, off by a uniform). */
   protected removeShadow: (() => void) | null = null
-  /** The render pass's registration and its order among the earth's cloud layers (`followLayerOrder`). */
+  /** The render pass's registration. */
   protected removePass: (() => void) | null = null
-  protected passOrder = CLOUD_PASS_ORDER
   /** The sky layer's registration (`orderSkyLayers`). */
   protected removeSkyLayer: (() => void) | null = null
   /** The wind's angle when the map loaded: the map drifts by the angle since. */
@@ -113,6 +113,7 @@ export class Clouds implements EarthPlugin {
     createViewNodes: camera => this.createViewNodes(camera),
     quality: () => this.qualityValue,
     resolutionScale: () => this.resolutionScale,
+    baseMeters: () => this.stateValue.altitudeMeters,
     built: atmosphere => this.onScreen.built(atmosphere),
     compiling: material => this.onScreen.compile(material),
     compiled: material => {
@@ -181,9 +182,14 @@ export class Clouds implements EarthPlugin {
     return this.qualityValue
   }
 
-  /** The share of the screen's width and height the clouds are drawn at: the quality's, or lower once `'auto'` found that too slow. */
+  /**
+   * The share of the screen's width and height the clouds are drawn at: the quality's, or lower for cirrus, which is soft,
+   * and once `'auto'` found that too slow. 1 (`'low'`) stays 1.
+   */
   get resolutionScale(): number {
-    return this.qualityValue === 'ultra' ? this.adaptive.resolutionScale : CLOUD_QUALITY_LEVELS[this.qualityValue].resolutionScale
+    const scale = this.qualityValue === 'ultra' ? this.adaptive.resolutionScale : CLOUD_QUALITY_LEVELS[this.qualityValue].resolutionScale
+
+    return this.stateValue.cloudType === 'cirrus' && scale < 1 ? Math.min(scale, CIRRUS_RESOLUTION_SCALE) : scale
   }
 
   /** The settings as given, as passed to the constructor or `setSettings`. */
@@ -199,7 +205,7 @@ export class Clouds implements EarthPlugin {
   /**
    * Replaces the settings: those left out take their defaults. To change one, spread the current ones:
    * `clouds.setSettings({ ...clouds.settings, coverage: 0.8 })`. Throws, stating the fix, on a value out of range
-   * (nothing changes then). Updates uniforms only.
+   * (nothing changes then). Compiles nothing again, but for the first rain shafts and the first `shadows`.
    */
   setSettings(settings: CloudSettings): void {
     const state = resolveCloudState(settings)
@@ -213,6 +219,7 @@ export class Clouds implements EarthPlugin {
     this.stateValue = state
     this.shading.applyState(state)
     this.followVolumeRange()
+    this.pass.followResolutionScale()
     this.settleFrames = SETTLE_FRAMES
     if (this.context !== null) this.followShadowSetting(this.context)
 
@@ -305,32 +312,13 @@ export class Clouds implements EarthPlugin {
     if (joinOvercast(atmosphere, this, request)) this.earth?.requestFrame()
   }
 
-  /** Registers the render pass at `passOrder`, in place of the one before, with rain shafts once it has rained. */
+  /** Registers the render pass, in place of the one before, with rain shafts once it has rained. */
   protected registerPass(context: PluginContext): void {
     // A pass registered again leaves the screen until its own build shows.
     this.removePass?.()
     this.onScreen.reset()
-    this.removePass = context.registerRenderPass({ name: this.name, stage: 'radiance', order: this.passOrder, build: inputs => this.pass.build(inputs) })
-  }
-
-  /**
-   * With several cloud layers on the earth (each a `Clouds` with its own `name` and altitude), draws the farthest from the
-   * camera's height first, so that the nearer ones cover it: from below, the high layer behind the low one; from above,
-   * the other way. The order changes only when the camera passes the middle between two layers, and then rebuilds the
-   * render pipeline once. With one layer, it never changes.
-   */
-  protected followLayerOrder(context: PluginContext): void {
-    const earth = this.earth
-
-    if (earth === null || this.removePass === null) return
-
-    const order = passOrderFor(earth, this, getHeightAboveEllipsoidMeters(this.cameraPositionMeters))
-
-    // Near the middle between two layers the order holds, so a camera hovering there does not rebuild the pipeline each frame.
-    if (order === null || order === this.passOrder) return
-
-    this.passOrder = order
-    this.registerPass(context)
+    this.pass.registered()
+    this.removePass = context.registerRenderPass({ name: this.name, stage: 'radiance', order: CLOUD_PASS_ORDER, build: inputs => this.pass.build(inputs) })
   }
 
   /** Whether the clouds are installed on an earth. */
@@ -340,7 +328,7 @@ export class Clouds implements EarthPlugin {
 
   /** The middle of the layer's height, metres above the ellipsoid. */
   layerMiddleMeters(): number {
-    return this.stateValue.altitudeMeters + this.stateValue.thicknessMeters / 2
+    return this.stateValue.altitudeMeters + drawnThicknessMeters(this.stateValue) / 2
   }
 
   /** Whether the sky layer (reflections) is registered. */
@@ -410,7 +398,6 @@ export class Clouds implements EarthPlugin {
     this.context = context
     if (this.coverageMapValue !== null && this.shading.mapWeight.value === 0 && !this.coverageMapFailed) this.loadCoverageMap(this.coverageMapValue, context)
 
-    this.passOrder = CLOUD_PASS_ORDER
     // Throws on a name already taken (a second layer without its own `name`): before joining the earth's layers.
     this.registerPass(context)
     layersOf(earth).add(this)
@@ -424,6 +411,7 @@ export class Clouds implements EarthPlugin {
       layersOf(earth).delete(this)
       // The context removes this layer's own registrations; the others' sky layers keep their order.
       this.removePass = null
+      this.pass.unregistered()
       this.removeSkyLayer = null
       this.reflectionCamera = null
       this.askedForFrame = false
@@ -475,7 +463,6 @@ export class Clouds implements EarthPlugin {
     camera.updateMatrixWorld()
     this.cameraPositionMeters.setFromMatrixPosition(camera.matrixWorld)
     this.followOvercast(this.stateValue.overcast ? atmosphere : null)
-    this.followLayerOrder(context)
     const showing = this.morphVisibility > 0 && this.lastVisibility > 0 && this.stateValue.coverage > 0
 
     // Not before the first view has loaded: parsing and composing its tiles slows frames the clouds do not cost. (Tiles

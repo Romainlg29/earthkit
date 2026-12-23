@@ -96,12 +96,6 @@ export const setInverseRadii = (target: Vector3, altitudeKilometers: number, pow
  * @internal
  */
 export const OVERCAST_FADE_START_METERS = 20_000
-/**
- * How far past the middle between two cloud layers the camera goes before their draw order flips.
- *
- * @internal
- */
-export const LAYER_ORDER_MARGIN_METERS = 50
 /** @internal */
 export const OVERCAST_FADE_END_METERS = 200_000
 
@@ -748,6 +742,8 @@ export interface CloudViewNodes {
   scaledOffsetTop: UniformNode<'float', number>
   /** 0 to 1: the flat map and the camera's nearness to the layer fade the clouds (hidden inside it). */
   visibility: UniformNode<'float', number>
+  /** The most steps a layer of cirrus is drawn in: one from so far above that its thickness does not show. */
+  cirrusSteps: UniformNode<'float', number>
   /** 0 to 1: the flat map's fade alone, for the rain shafts, which show right up to the base. */
   morphVisibility: UniformNode<'float', number>
 }
