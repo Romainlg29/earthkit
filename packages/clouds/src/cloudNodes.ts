@@ -698,7 +698,7 @@ export const diffuseTransmittance = (opticalDepth: Node<'float'>): Node<'float'>
 }
 
 /**
- * How fast the light that diffuses through a flat deck takes over with the optical depth under its top: slowly enough
+ * How fast the light that diffuses through a flat deck, or cumulus around the camera, takes over with the optical depth under its top: slowly enough
  * that the relief of its top stays.
  *
  * @internal

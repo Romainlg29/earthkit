@@ -188,7 +188,7 @@ export class CloudVolumeLighting {
     })
     // The octaves and the skylight fade out some twenty optical depths in, which left the inside of a deck black and
     // its base dim: the light that diffuses down through it adds to them. Less near its top, whose relief they set, and in
-    // cumulus only close to the camera, once in the cloud (docs/spike/SPIKE.md, "Clouds: inside a deck").
+    // cumulus only a few hundred metres around the camera, all that shows from inside one (docs/spike/SPIKE.md, "Clouds: inside a deck").
     const insideCumulus = exp(column.distance.div(-CUMULUS_INSIDE_REACH_KILOMETERS)).toConst()
 
     If(max(float(1).sub(cumulusShare), insideCumulus).greaterThan(0.01), () => {
