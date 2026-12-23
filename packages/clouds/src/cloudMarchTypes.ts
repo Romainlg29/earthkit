@@ -10,11 +10,11 @@ import type { cloudNoiseTextures } from './noise.js'
  */
 export interface CloudThicknessRay {
   direction: Node<'vec3'>
-  /** Where the march may start, kilometres (past the volume at the ultra quality), and where the scene stops it. */
+  /** Where the march may start, kilometres (past the volume), and where the scene stops it. */
   startKilometers: Node<'float'>
   sceneKilometers: Node<'float'>
-  /** At the ultra quality, the pixel's share of the fade band the far layer has taken over; null below. */
-  farJitter: Node<'float'> | null
+  /** The pixel's share of the fade band the far layer has taken over. */
+  farJitter: Node<'float'>
   pixelPerKilometer: Node<'float'>
   /** How many pixels the thickness spans along the ray, and the most steps through it. */
   thicknessPixels: Node<'float'>

@@ -130,7 +130,8 @@ describe('Clouds.setCoverageMap', () => {
     const context = fakeContext()
 
     clouds.install(context)
-    expect(context.loading).toHaveLength(1)
+    // The map, and the volume's noise.
+    expect(context.loading).toHaveLength(2)
     await Promise.all(context.loading)
     expect(clouds.inspect().coverageMap).toBe('loaded')
     clouds.setCoverageMap(null)
@@ -174,8 +175,9 @@ describe('Clouds.setCoverageMap', () => {
 })
 
 describe('Clouds volume', () => {
-  it('generates the 3D noise when installed at ultra, tracked as loading, then turns the volume on', async () => {
-    const clouds = new Clouds({ quality: 'ultra' })
+  it('generates the 3D noise when installed, tracked as loading, then turns the volume on', async () => {
+    // The lowest quality: every one draws a volume.
+    const clouds = new Clouds({ quality: 'low' })
 
     expect(clouds.inspect().volume).toBe('generating')
     const context = fakeContext()
@@ -189,15 +191,6 @@ describe('Clouds volume', () => {
     clouds.setSettings({ ...clouds.settings, thicknessMeters: 1500 })
     expect(clouds.inspect().volume).toBe('on')
   }, 20_000)
-
-  it('generates nothing below ultra', () => {
-    const clouds = new Clouds({ quality: 'high' })
-    const context = fakeContext()
-
-    clouds.install(context)
-    expect(context.loading).toHaveLength(0)
-    expect(clouds.inspect().volume).toBe('off')
-  })
 })
 
 describe('CloudCoverageMap conversion', () => {

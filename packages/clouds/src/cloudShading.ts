@@ -312,7 +312,7 @@ export class CloudShading {
   }
 
   /**
-   * At the `'ultra'` quality, how much the far layer counts at `distanceKilometers` from the camera: 0 within the volume,
+   * How much the far layer counts at `distanceKilometers` from the camera: 0 within the volume,
    * rising to 1 over its last `CLOUD_VOLUME_FADE_SHARE`; the volume counts the rest.
    */
   farWeight(distanceKilometers: Node<'float'>): Node<'float'> {
@@ -323,7 +323,7 @@ export class CloudShading {
   }
 
   /**
-   * At the `'ultra'` quality, how far a pixel's volume reaches, kilometres: where `farWeight` comes to its `jitter`, past
+   * How far a pixel's volume reaches, kilometres: where `farWeight` comes to its `jitter`, past
    * which the far layer draws in that pixel. Thinning the volume with `farWeight` instead kept thick clouds opaque almost
    * to the end of the range, a sharp line around the camera.
    */
@@ -358,16 +358,6 @@ export class CloudShading {
     })
 
     return density as unknown as Node<'float'>
-  }
-
-  /** Whether the quality draws the volume at all, read when a shader is built: the others leave it, and its textures, out. */
-  get drawsVolume(): boolean {
-    return CLOUD_QUALITY_LEVELS[this.quality()].volumetricSteps > 0
-  }
-
-  /** Whether the quality draws the layer's thickness: a sheet otherwise. */
-  get drawsThickness(): boolean {
-    return CLOUD_QUALITY_LEVELS[this.quality()].thicknessSteps > 0
   }
 
   /** How many octaves of the clouds' noise the quality draws, read when a shader is built. */

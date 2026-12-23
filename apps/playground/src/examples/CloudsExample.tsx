@@ -40,6 +40,13 @@ const useClimateCoverage = (mapped: boolean): string | null => {
   return mapped ? url : null
 }
 
+/** The layers above are drawn at `'high'` at most, and on phones by themselves, so that a slow one drops their volume too. */
+const qualityAbove = (quality: CloudQuality | 'auto'): CloudQuality | 'auto' => {
+  if (quality === 'low') return 'low'
+
+  return quality === 'auto' && detectCloudQuality() === 'low' ? 'auto' : 'high'
+}
+
 interface LayerAboveProps {
   quality: CloudQuality | 'auto'
   shadows: boolean
@@ -47,8 +54,8 @@ interface LayerAboveProps {
 }
 
 /**
- * The layers a sky stacks over the low clouds: patches of small altocumulus puffs in the middle (at most `'high'`, so the
- * frame pays for one volume; `'low'` on phones), and thin cirrus high up, each blown faster than the one below.
+ * The layers a sky stacks over the low clouds: patches of small altocumulus puffs in the middle (at most `'high'`: their
+ * volume shows from farther), and thin cirrus high up, each blown faster than the one below.
  */
 const LayersAbove = ({ quality, shadows, windMetersPerSecond }: LayerAboveProps) => (
   <>
@@ -56,7 +63,7 @@ const LayersAbove = ({ quality, shadows, windMetersPerSecond }: LayerAboveProps)
       key={`altocumulus-${quality}`}
       name="altocumulus"
       cloudType="stratocumulus"
-      quality={(quality === 'auto' ? detectCloudQuality() : quality) === 'low' ? 'low' : 'high'}
+      quality={qualityAbove(quality)}
       coverage={0.25}
       altitudeMeters={5500}
       thicknessMeters={400}
@@ -71,7 +78,7 @@ const LayersAbove = ({ quality, shadows, windMetersPerSecond }: LayerAboveProps)
       key={`cirrus-${quality}`}
       name="cirrus"
       cloudType="cirrus"
-      quality={(quality === 'auto' ? detectCloudQuality() : quality) === 'low' ? 'low' : 'high'}
+      quality={qualityAbove(quality)}
       coverage={0.4}
       altitudeMeters={9000}
       thicknessMeters={0}
@@ -112,8 +119,6 @@ export const CloudsExample = () => {
   const [settings, setSettings] = useState(initialSettings)
   const { coverage, altitudeMeters, densityScale, thicknessMeters, windMetersPerSecond, shadows, cloudType, layersAbove, quality } = settings
   const onChange = (changes: Partial<CloudSettings>) => setSettings(previous => ({ ...previous, ...changes }))
-  // 'auto' resolves to ultra on desktops (at a lower resolution, then high, if too slow) and to low on phones.
-  const volumetric = (clouds?.quality ?? quality) === 'ultra'
   const style = useMemo(() => rasterBasemapStyle(), [])
   const coverageUrl = useClimateCoverage(settings.mapped)
 
@@ -132,7 +137,12 @@ export const CloudsExample = () => {
       onEarth={setEarth}
       panel={
         <>
-          <CloudsChoices earth={earth} settings={settings} volumetric={volumetric} onChange={onChange} />
+          <CloudsChoices
+            earth={earth}
+            settings={settings}
+            quality={clouds?.quality ?? (quality === 'auto' ? detectCloudQuality() : quality)}
+            onChange={onChange}
+          />
           <CloudsSliders settings={settings} onChange={onChange} />
         </>
       }

@@ -78,7 +78,7 @@ export default function WeatherPresets() {
               <WeatherClouds />
             </Clouds>
             {/* The preset's layer above the low clouds (cirrus, altostratus): nothing drawn when it has none */}
-            <Clouds name="above" quality={detectCloudQuality() === 'low' ? 'low' : 'high'} seed={2}>
+            <Clouds name="above" quality={detectCloudQuality() === 'low' ? 'auto' : 'high'} seed={2}>
               <WeatherClouds layer={1} />
             </Clouds>
             <Water preset="open-ocean">

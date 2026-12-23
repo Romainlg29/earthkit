@@ -13,7 +13,7 @@ import {
 export * from './noiseVoxels.js'
 
 /**
- * Tileable 3D noise for the volumetric clouds (`quality: 'ultra'`), generated once per page on the CPU, in a worker: the
+ * Tileable 3D noise for the volumetric clouds, generated once per page on the CPU, in a worker: the
  * library ships no texture and fetches none. The shape noise (`CLOUD_SHAPE_NOISE_SIZE`³ texels) is Perlin-Worley, for
  * rounded cauliflower heads; the detail noise (`CLOUD_DETAIL_NOISE_SIZE`³) is Worley in three octaves, eroding the
  * edges into wisps. Both repeat seamlessly along each axis, so the shader tiles them over the globe at any scale.

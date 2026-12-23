@@ -43,7 +43,7 @@ import {
 import { CloudVolumeLighting } from './cloudVolumeLighting.js'
 
 /**
- * The marches through the clouds: through the layer's thickness (a height field) and, at the `'ultra'` quality, through
+ * The marches through the clouds: through the layer's thickness (a height field) and through
  * the volume near the camera, over `CloudShading`'s cloud field.
  *
  * @internal
@@ -109,11 +109,8 @@ export class CloudMarch {
         const density = field.density.toConst()
         // How far above the cloud's dome the step is: inside it when not positive.
         const gap = heightKilometers.sub(field.top.mul(this.shading.thicknessKilometers).mul(heapedTop(heapingAlong(distanceKilometers)))).toConst()
-        // At the ultra quality, in the fade band, only the pixels where the far layer has taken over from the volume see it.
-        const counts =
-          farJitter === null
-            ? density.greaterThan(MARCH_SMALLEST_DENSITY)
-            : density.greaterThan(MARCH_SMALLEST_DENSITY).and(this.shading.farWeight(distanceKilometers).greaterThan(farJitter))
+        // In the fade band, only the pixels where the far layer has taken over from the volume see it.
+        const counts = density.greaterThan(MARCH_SMALLEST_DENSITY).and(this.shading.farWeight(distanceKilometers).greaterThan(farJitter))
 
         If(gap.lessThanEqual(0).and(counts), () => {
           If(i.equal(0).or(previousGap.lessThanEqual(0)), () => {
@@ -205,8 +202,8 @@ export class CloudMarch {
   }
 
   /**
-   * The volumetric clouds along a pixel's ray from `enter` to `leave` (kilometres, within the volume's range), at the
-   * `'ultra'` quality: steps that lengthen with the distance, each reading the clouds' density in 3D, the layer's own
+   * The volumetric clouds along a pixel's ray from `enter` to `leave` (kilometres, within the volume's range):
+   * steps that lengthen with the distance, each reading the clouds' density in 3D, the layer's own
    * clouds (the same weather and the same coarse noise, so the volume and the far layer draw the same clouds) setting the
    * cover and height of single clouds that the 3D noise forms. Each step is lit by the sun and the Moon through the cloud
    * above it, with the light scattered many times approximated in octaves, by the sky and by the ground; it writes the light gathered,
