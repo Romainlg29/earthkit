@@ -148,6 +148,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.publish.outputs.version }}
         run: |
+          if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then echo "v$VERSION is already released."; exit 0; fi
           prerelease=false
           case "$VERSION" in *-*) prerelease=true ;; esac
           gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \

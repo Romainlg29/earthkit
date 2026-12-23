@@ -4,8 +4,9 @@
 import { execFileSync } from 'node:child_process'
 import { appendFileSync, existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 
-import { packages, readPackedManifest, releaseDirectory, root, shell } from './releasePackages.mjs'
+import { packages, releaseDirectory, root, shell, toPublishedManifest } from './releasePackages.mjs'
 
 const dryRun = process.argv.includes('--dry-run')
 const provenance = process.argv.includes('--provenance')
@@ -29,27 +30,30 @@ const isOnNpm = (name, version) => {
   }
 }
 
-/** Throws when a tarball is not the repository's package: another name or version, scripts, or dependencies it does not declare. */
-const checkTarball = ({ manifest, tarball }) => {
-  const packed = readPackedManifest(tarball)
+const readTarball = (options, tarball, ...members) =>
+  execFileSync('tar', [options, tarball, ...members], { cwd: releaseDirectory, shell, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
 
-  if (packed.name !== manifest.name || packed.version !== manifest.version) {
-    throw new Error(`${tarball} holds ${packed.name}@${packed.version}, not ${manifest.name}@${manifest.version}.`)
+/**
+ * Throws when a tarball is not the package the repository describes. npm obeys the packed package.json (`publishConfig` can
+ * send the publish elsewhere) and takes the last one it finds under any folder, so the paths are checked too.
+ */
+const checkTarball = ({ manifest, tarball }) => {
+  const paths = readTarball('-tzf', tarball).trim().split(/\r?\n/)
+  // The first letter of each line is the entry's type: `-` for a file
+  const hasOnlyFiles = readTarball('-tvzf', tarball)
+    .trim()
+    .split(/\r?\n/)
+    .every(line => line.startsWith('-'))
+  const isUnexpected = path => !/^package\/[\w./@-]+$/.test(path) || /(^|\/)(\.\.?|node_modules)\//.test(path) || path.endsWith('.gyp')
+
+  if (!hasOnlyFiles || paths.some(path => isUnexpected(path)) || new Set(paths.map(path => path.toLowerCase())).size !== paths.length) {
+    throw new Error(`${tarball} holds links, repeated paths, bundled dependencies, a native build or files outside package/.`)
   }
 
-  if (packed.scripts !== undefined) throw new Error(`${tarball} has scripts, which would run on the machines that install it.`)
+  const packed = JSON.parse(readTarball('-xOzf', tarball, 'package/package.json'))
 
-  for (const field of ['dependencies', 'optionalDependencies', 'peerDependencies']) {
-    const declared = manifest[field] ?? {}
-    const found = packed[field] ?? {}
-
-    for (const name of new Set([...Object.keys(declared), ...Object.keys(found)])) {
-      const isWorkspaceRange = declared[name]?.startsWith('workspace:') && found[name] !== undefined && !found[name].startsWith('workspace:')
-
-      if (found[name] !== declared[name] && !isWorkspaceRange) {
-        throw new Error(`${tarball} has ${name}@${found[name]} in its ${field}, and the repository ${declared[name]}.`)
-      }
-    }
+  if (!isDeepStrictEqual(packed, toPublishedManifest(manifest))) {
+    throw new Error(`The package.json in ${tarball} is not the repository's, without its scripts and devDependencies.`)
   }
 }
 
@@ -82,7 +86,7 @@ for (const { manifest, tarball } of packages) {
     continue
   }
 
-  const args = ['publish', tarball, '--access', 'public', '--tag', distTag, '--ignore-scripts']
+  const args = ['publish', tarball, '--access', 'public', '--tag', distTag, '--ignore-scripts', '--registry', 'https://registry.npmjs.org/']
 
   if (provenance) args.push('--provenance')
 
@@ -95,5 +99,6 @@ for (const { manifest, tarball } of packages) {
 
 console.log(published.length > 0 ? `Published${dryRun ? ' (dry run)' : ''} under "${distTag}": ${published.join(', ')}` : 'Nothing to publish.')
 if (process.env.GITHUB_OUTPUT) {
-  appendFileSync(process.env.GITHUB_OUTPUT, `published=${published.length > 0 && !dryRun}\nversion=${version}\n`)
+  // Also when a re-run finds them all on npm: the GitHub release may still be missing
+  appendFileSync(process.env.GITHUB_OUTPUT, `published=${!dryRun}\nversion=${version}\n`)
 }

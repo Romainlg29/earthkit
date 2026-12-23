@@ -1,5 +1,4 @@
 // The public packages, and where `pack.mjs` leaves their tarballs for `publish.mjs`.
-import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -18,6 +17,5 @@ export const packages = readdirSync(join(root, 'packages'))
   .filter(({ manifest }) => !manifest.private)
   .map(entry => ({ ...entry, tarball: `${entry.manifest.name.replace('@', '').replace('/', '-')}-${entry.manifest.version}.tgz` }))
 
-/** The package.json inside a tarball of the release folder. */
-export const readPackedManifest = tarball =>
-  JSON.parse(execFileSync('tar', ['-xOzf', tarball, 'package/package.json'], { cwd: releaseDirectory, shell, encoding: 'utf8' }))
+/** What npm gets of a package.json: scripts would run on the machines that install it, and dev dependencies are of no use there. */
+export const toPublishedManifest = ({ scripts, devDependencies, ...manifest }) => manifest

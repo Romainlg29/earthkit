@@ -12,7 +12,8 @@ peerDependencyRules:
     '@aeronautic/core>three': '0.187'
     '@aeronautic/afterburner>three': '0.187'
 
-# Supply chain rules (https://pnpm.io/supply-chain-security), checked when a version is resolved, so when the lockfile changes.
+# Supply chain rules (https://pnpm.io/supply-chain-security), checked when pnpm resolves a version, not by
+# `--frozen-lockfile`: review a lockfile someone else changed.
 # A hijacked release is usually found and unpublished within hours: only take versions at least 3 days old (in minutes)
 minimumReleaseAge: 4320
 # Refuse a version published with weaker proof of its origin than an earlier one (provenance, trusted publisher)
