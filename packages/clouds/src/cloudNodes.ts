@@ -186,6 +186,13 @@ export const VOLUME_SMALLEST_THICKNESS_KILOMETERS = 0.1
  */
 export const VOLUME_NEAR_STEP_SHARE = 0.3
 /**
+ * The longest step the volume's march starts from near the camera, kilometres: about what they are looking up or down through the layer. Longer
+ * when looking level, they shaded the cloud around the camera in lines along the horizon.
+ *
+ * @internal
+ */
+export const VOLUME_NEAR_STEP_KILOMETERS = 0.02
+/**
  * The volume's steps along a short ray are about this long at least, kilometres, and at least this many.
  *
  * @internal

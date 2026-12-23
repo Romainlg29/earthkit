@@ -103,7 +103,7 @@ export interface VolumeMarch {
   length: Node<'float'>
   steps: Node<'float'>
   shareStep: Node<'float'>
-  nearShare: number
+  nearShare: Node<'float'>
   sunDrifted: Node<'vec3'>
   sunRise: Node<'float'>
   transmittance: Node<'float'>
