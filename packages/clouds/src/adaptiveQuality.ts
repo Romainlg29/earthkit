@@ -26,8 +26,10 @@ export interface CloudQualityStep {
   /** Whether to draw the volume from now on. */
   volume: boolean
   medianMilliseconds: number
-  /** A lower resolution, or leaving the volume out, shortened nothing: something else sets the frame rate. */
+  /** Leaving the volume out shortened nothing: something else sets the frame rate, and it comes back. */
   withoutGain: boolean
+  /** A lower resolution shortened nothing, so this finer one comes back. */
+  finerAgain: boolean
 }
 
 /**
@@ -40,7 +42,11 @@ export const cloudQualityMessage = (step: CloudQualityStep, quality: CloudQualit
   const resolution = `at ${step.resolutionScale.toFixed(2)} of the screen's width and height`
 
   if (step.withoutGain) {
-    return `Clouds: drawing less of the clouds did not shorten the frames (${milliseconds}), so something else sets the frame rate: 'auto' draws their volume ${resolution}.`
+    return `Clouds: frames near the clouds stayed at ${milliseconds} without their volume, so something else sets the frame rate: 'auto' draws it again, ${resolution}.`
+  }
+
+  if (step.finerAgain) {
+    return `Clouds: a lower resolution did not shorten the frames any further (${milliseconds}), so 'auto' draws the volumetric clouds ${resolution}.`
   }
 
   if (step.volume) {
@@ -141,7 +147,10 @@ export class AdaptiveCloudQuality {
     return { ...this.step(median), withoutGain: true }
   }
 
-  /** Too quick to give the volume up: it stays on screen, drawn as finely as costs nothing, and the measuring ends. */
+  /**
+   * Too quick to give the volume up: it stays on screen, drawn as finely as costs nothing, and the measuring ends. Where the
+   * display's refresh hides what a lower resolution saves, that may leave the GPU little to spare.
+   */
   protected settleOnFinest(median: number): CloudQualityStep | null {
     const finest = this.finestAsFast()
 
@@ -150,7 +159,7 @@ export class AdaptiveCloudQuality {
 
     this.scaleIndex = finest
 
-    return { ...this.step(median), withoutGain: true }
+    return { ...this.step(median), finerAgain: true }
   }
 
   /** The finest resolution whose frames were no longer than the lowest's: lowering it had gained nothing. */
@@ -161,6 +170,6 @@ export class AdaptiveCloudQuality {
   }
 
   protected step(median: number): CloudQualityStep {
-    return { resolutionScale: this.resolutionScale, volume: !this.withoutVolume, medianMilliseconds: median * 1000, withoutGain: false }
+    return { resolutionScale: this.resolutionScale, volume: !this.withoutVolume, medianMilliseconds: median * 1000, withoutGain: false, finerAgain: false }
   }
 }
