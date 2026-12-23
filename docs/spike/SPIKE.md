@@ -2420,6 +2420,13 @@ never reaches 1, and 1 % of the disc would show through an unbroken deck. The ha
 (`getSkyRadiance`) keep the overcast's light. A reflection that draws the clouds itself, from their sky layer map, passes
 `layersDrawn` and mirrors clear sky in the gaps; while the map is not ready it is 0 and the reflection stays overcast.
 
+Near the horizon the gap is not clear: the ray runs for tens of kilometres through air the deck shades. With that air lit by
+the sun, the sky between the ground and the farthest clouds was a pale line in a storm (244 of 255, 219 above and below).
+`getOvercastHorizonHaze` lights it by the deck up to the deck's top, as the terrain's and the clouds' haze is, fully up to 6°
+of elevation and not at all from 17°. The line then reads 220; in fair weather the sky there changes by 3 levels at most.
+Under any overcast it costs those sky pixels one haze lookup, two by moonlight, as far terrain does; not timed on a GPU. A camera below the
+ellipsoid keeps some of the line, by geometry about 0.15° at 20 m above the ground, and a sea's mirror (`getSkyRadiance`) still shows the sunlit haze in the gaps.
+
 ### Clouds: torn edges
 
 Up close the volume's clouds had smooth, solid outlines, where AllWeatherJS's fray. Their density was already saturated

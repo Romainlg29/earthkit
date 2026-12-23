@@ -272,7 +272,7 @@ light on surfaces is left to the sun shadows, which know where the clouds are. A
 (`atmosphere.overcastTopMeters`, default 8000) sees the sky clear again, while the ground under it stays overcast.
 
 `@earthkit/clouds` sets both, and `atmosphere.drawnCloudShare` (0 to 1: how much of its clouds shows, so the sky stays
-clear in the gaps, mirrored too): leave the prop unset then. Without it, set it yourself (a uniform), with a sun shadow for the ground:
+clear in the gaps, but for the deck-lit haze near the horizon, and in mirrors): leave the prop unset then. Without it, set it yourself (a uniform), with a sun shadow for the ground:
 
 ```tsx
 import { Atmosphere } from '@earthkit/globe/react'

@@ -82,6 +82,10 @@ const precipitationDrawn = result => [
 
 /** check name → assertions on its result, each [description, passes]. */
 export const EXPECTATIONS = {
+  'clouds, storm horizon': result => [
+    ['no pale line where the sky shows between the ground and the clouds (under 10 levels brighter; 4.9, and 22 before)', result.pale < 10],
+    ['nor a dark one (under 10)', result.dark < 10],
+  ],
   'clouds, in motion': result => [
     ['clouds keep their edges in flight (under 800 pixels off the picture at rest; 164, and 2,123 before)', result.changed < 800],
   ],

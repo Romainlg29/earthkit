@@ -5,6 +5,7 @@ import { cloudVolume, hazeLive } from './atmosphereLive.mjs'
 import { BUILDINGS_PITCHED, buildings, objectShadows, screenClip } from './buildings.mjs'
 import { cameraAndEvents, cameraAnimations } from './camera.mjs'
 import { overcastDeck } from './cloudDeck.mjs'
+import { stormHorizon } from './cloudHorizon.mjs'
 import { cloudsInMotion } from './cloudMotion.mjs'
 import { cloudLayer, precipitation } from './clouds.mjs'
 import { controls, pointerControls } from './controls.mjs'
@@ -155,6 +156,7 @@ export const LIST_CORE = [
   ['clouds/ultra', () => cloudVolume()],
   ['clouds/deck', () => overcastDeck()],
   ['clouds/motion', () => cloudsInMotion()],
+  ['clouds/horizon', () => stormHorizon()],
   ['clouds/light-shafts', () => lightShafts()],
   ['exaggeration/raster-dem', () => terrainExaggeration('raster-dem', '&terrain=dem&exaggeration=2')],
   ['exaggeration/quantized-mesh', () => terrainExaggeration('quantized-mesh', '&exaggeration=2')],
