@@ -78,8 +78,8 @@ const PI = Math.PI
  * differ too much to mix (and reach 0 near 1e-38): the segment is integrated instead, closer to the truth.
  */
 const LEAST_DIVIDED_TRANSMITTANCE = 1e-6
-/** Steps of that integral: eight are no closer. */
-const SEGMENT_STEPS = 4
+/** Steps of that integral. Four do up close; along the limb, over hundreds of kilometres, eight are about three times closer. */
+const SEGMENT_STEPS = 8
 
 const toVec3 = (vector: { x: number; y: number; z: number }, scale = 1): Vec3Node => {
   return vec3(vector.x * scale, vector.y * scale, vector.z * scale)
@@ -386,7 +386,7 @@ export class AtmosphereModel {
     return min(transmittance, vec3(1))
   }
 
-  /** Transmittance over a segment without the lookup texture, by the trapezoidal rule: for air so thick that few steps do. */
+  /** Transmittance over a segment without the lookup texture, by the trapezoidal rule. */
   protected integrateTransmittance(radius: FloatNode, viewZenithCosine: FloatNode, distance: FloatNode): Vec3Node {
     const stepLength = distance.div(SEGMENT_STEPS).toConst()
     const opticalDepth = vec3(0).toVar()

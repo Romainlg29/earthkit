@@ -1728,7 +1728,7 @@ numbers and fingerprints of the textures.
 
 Transmittance in thick haze: `AtmosphereModel.getTransmittance` divides two lookups of the transmittance to the top of the
 atmosphere. Near level at 4 km of visibility that optical depth passes 87, the 32-bit texel is 0 and the haze over 20 m
-came out black (blue lost first). Where the divisor is under 1e-6 the segment is now integrated in four steps: on a CPU port of
+came out black (blue lost first). Where the divisor is under 1e-6 the segment is now integrated in eight steps: on a CPU port of
 the lookup over 5000 rays, the mean error went from 5e-2 to 2e-3 at 4 km and from 1.4e-3 to 5e-4 at 40 km. A higher limit
 is closer still, but more pixels integrate. The default air's textures changed by under 0.04 %, so its version stayed.
 
