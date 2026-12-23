@@ -84,6 +84,7 @@ const precipitationDrawn = result => [
 export const EXPECTATIONS = {
   'clouds, flat deck': result => [
     ['inside a flat deck, the light that diffuses down through it shows (mean luminance over 130; 205, and 70 without it)', result.insideLuminance > 130],
+    ['and inside cumulus the light around the camera (over 130; 186, and 76 without it)', result.insideCumulusLuminance > 130],
     ['a dark cross in front of the deck shows (over 1,500 pixels darker; 2,283)', result.darker > 1500],
     ['with no lighter fringe around it, where the clouds stopped short of it (under 50 pixels; 0, and 1,083 before)', result.lighter < 50],
     ['a glass pane on the translucent layer in front of the deck shows (over 3,000 orange pixels; 4,450)', result.glassInFront > 3000],

@@ -3,6 +3,7 @@ import { type Atmosphere } from '@earthkit/globe'
 /** The light scattered many times at an optical depth into the cloud, octave by octave, with each octave's phase. */
 import {
   CLOUD_ALBEDO,
+  CUMULUS_INSIDE_REACH_KILOMETERS,
   DEEP_LIGHT_DEPTH_SCALE,
   LIGHT_STEPS,
   MULTIPLE_SCATTERING_OCTAVES,
@@ -186,9 +187,11 @@ export class CloudVolumeLighting {
       inScattered.addAssign(moon.mul(scatteredLight(moonDepth, moonPhases).mul(powderFor(moonScatteringCosine))))
     })
     // The octaves and the skylight fade out some twenty optical depths in, which left the inside of a deck black and
-    // its base dim: the light that diffuses down through it adds to them. Less near its top, whose relief they set, and
-    // not in cumulus, lit through their sides (docs/spike/SPIKE.md, "Clouds: inside a deck").
-    If(cumulusShare.lessThan(1), () => {
+    // its base dim: the light that diffuses down through it adds to them. Less near its top, whose relief they set, and in
+    // cumulus only a few hundred metres around the camera, all that shows from inside one (docs/spike/SPIKE.md, "Clouds: inside a deck").
+    const insideCumulus = exp(column.distance.div(-CUMULUS_INSIDE_REACH_KILOMETERS)).toConst()
+
+    If(max(float(1).sub(cumulusShare), insideCumulus).greaterThan(0.01), () => {
       const depthAbove = aboveKilometers.mul(meanExtinction).toConst()
       const depthBelow = height.mul(this.shading.thicknessKilometers).mul(meanExtinction)
       const underTop = float(1)
@@ -196,7 +199,7 @@ export class CloudVolumeLighting {
         .toConst()
       // Between the lumps of a stratocumulus deck, its upper part is seen from above: the light keeps to the lower one.
       const underLumps = mix(float(1), float(1).sub(smoothstep(0.2, 0.8, height.div(envelope.top))), envelope.lumpiness)
-      const deepShare = underTop.mul(underTop).mul(underLumps).mul(float(1).sub(cumulusShare))
+      const deepShare = underTop.mul(underTop).mul(mix(underLumps, insideCumulus, cumulusShare))
       const inside = diffuseLightInside(depthAbove, depthBelow as unknown as Node<'float'>).mul(deepShare)
 
       inScattered.addAssign(onTop.add(moon.mul(max(dot(up, moonDirection), 0))).mul(inside))
