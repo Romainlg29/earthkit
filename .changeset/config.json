@@ -1,6 +1,6 @@
 {
   "$schema": "https://unpkg.com/@changesets/config@3.1.1/schema.json",
-  "changelog": "@changesets/cli/changelog",
+  "changelog": "../scripts/changelog.mjs",
   "commit": false,
   "fixed": [["@earthkit/*"]],
   "linked": [],
@@ -8,6 +8,7 @@
   "baseBranch": "master",
   "updateInternalDependencies": "patch",
   "ignore": [],
+  "changedFilePatterns": ["src/**"],
   "___experimentalUnsafeOptions_WILL_CHANGE_IN_PATCH": { "onlyUpdatePeerDependentsWhenOutOfRange": true },
   "privatePackages": { "version": false, "tag": false }
 }

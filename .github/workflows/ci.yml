@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # The pull request's merge commit and its base, for the docs step to compare
+          # The pull request's merge commit and its base, for the changeset and docs steps to compare
           fetch-depth: 2
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1, version from packageManager
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -30,6 +30,10 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # A change to a package's source needs a line in its changelog: `pnpm changeset`, or `pnpm changeset --empty` when it
+      # changes nothing for users
+      - if: github.event_name == 'pull_request'
+        run: pnpm changeset status --since=HEAD^1
       # tsrs. Before the docs build: both write apps/docs/.next
       - run: pnpm typecheck
       # The docs site, beside the steps below: built when the pull request changes it or a dependency, otherwise the pages
@@ -48,8 +52,9 @@ jobs:
       - run: pnpm format:check
       # oxlint, type-aware, zero warnings (.oxlintrc.json)
       - run: pnpm lint
-      # The earthkit lint plugin's own tests
+      # The earthkit lint plugin's own tests, and the release notes'
       - run: pnpm test:lint-plugin
+      - run: pnpm test:scripts
       # jscpd (clones of 8 lines or 70 tokens) and knip (unused files, exports, dependencies), against baselines that only shrink
       - run: pnpm duplication
       - run: pnpm dead-code

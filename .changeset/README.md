@@ -2,7 +2,15 @@
 
 Every pull request that changes what a published package does adds a changeset: run `pnpm changeset`, pick the
 packages, the bump (patch, minor, major) and write one line for the changelog. Docs-only or playground-only changes
-need none.
+need none. CI refuses a change under a package's `src` without one: when it changes nothing for users (a refactor), add
+an empty one with `pnpm changeset --empty`.
+
+## Changelogs
+
+Each package has its own `CHANGELOG.md`, shipped in its npm package. `pnpm version-packages` (what the "Version packages"
+pull request runs) writes it from the changesets, each with a link to its pull request (`scripts/changelog.mjs`), and says
+so where a package only took the others' version. The GitHub release's notes come from the same files, package by package,
+with what several packages share listed once: `node scripts/releaseNotes.mjs <version>` prints them.
 
 ## Releasing
 
@@ -17,7 +25,7 @@ Only the maintainer publishes. The Release workflow (`.github/workflows/release.
    at first: nothing checks it but you. `scripts/publish.mjs` takes only the `dist` folders from it, and each package's
    `package.json`, skills and README from the repository, then publishes every package whose version is not on npm yet
    through npm's trusted publishing (OIDC, with provenance): no npm token is stored anywhere. Once they are on npm, the
-   last job tags the commit `vX.Y.Z` and creates the GitHub release, marked as a prerelease for any prerelease version
+   last job tags the commit `vX.Y.Z` and creates the GitHub release with the changelogs' notes, marked as a prerelease for any prerelease version
    (`-alpha.N`, `-beta.N`).
 
 Nothing is published before the `publish` job, so a failed run can be run again. `scripts/publish.mjs` skips versions
