@@ -1,5 +1,9 @@
 # @earthkit/data-layers
 
+## 0.1.0-beta.4
+
+No changes: released with the other `@earthkit` packages.
+
 ## 0.1.0-beta.3
 
 No changes: released with the other `@earthkit` packages.
