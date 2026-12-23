@@ -2521,6 +2521,12 @@ rays' eight offsets: at 0.618 a frame it moved by only 0.056 each time an offset
 a grid of dots one low-resolution pixel apart. It moves by 0.577 now, which is 0.618 over eight frames. A short ray (up or down through the layer) takes
 fewer steps, about one per `VOLUME_SHORTEST_STEP_KILOMETERS`.
 
+That `a` was a fixed 0.3, so the first steps grew with the ray: 20 m looking up or down through a layer, over 200 m level with it at
+`'high'`. Inside a cloud, or in its mist, such a step takes one read for all the cloud around the camera, and where it passed 100 m the march
+switched to quarters: thin straight lines and a band along the horizon, 13 of 255 across. `a` is now lowered so that the steps start
+at 20 m at most (`VOLUME_NEAR_STEP_KILOMETERS`) and lengthen from there, with the far ones up to a sixth longer. With the clouds in the same place the lines are gone and the rest
+of the view looks the same (seen at `'high'`; at `'low'` the third step already passes 100 m).
+
 Level with the clouds a ray crosses tens of kilometres of the layer, so steps grow past half a kilometre and single ones drew
 fur along the edges, and comb lines on the sides. Where a whole step lands in a cloud the march now goes back and walks
 into it in quarters of a step (`VOLUME_CLOUD_STEP_PARTS`) until four in a row are empty, 48 quarters a ray at most. Whole steps and quarters read the same detail: with a

@@ -18,6 +18,7 @@ import {
   VOLUME_FEWEST_STEPS,
   VOLUME_LONGEST_CLOUD_STEP_KILOMETERS,
   VOLUME_MOST_CLOUD_STEP_PARTS,
+  VOLUME_NEAR_STEP_KILOMETERS,
   VOLUME_NEAR_STEP_SHARE,
   VOLUME_OPAQUE_TRANSMITTANCE,
   VOLUME_SHAPE_TILE_KILOMETERS,
@@ -286,7 +287,8 @@ export class CloudMarch {
       length,
       steps,
       shareStep,
-      nearShare: VOLUME_NEAR_STEP_SHARE,
+      // They start short level with the layer too: longer, the mist around the camera changed shade along a line.
+      nearShare: min(steps.mul(VOLUME_NEAR_STEP_KILOMETERS).div(length), VOLUME_NEAR_STEP_SHARE).toConst(),
       sunDrifted,
       sunRise,
       transmittance,
@@ -354,9 +356,9 @@ export class CloudMarch {
   /** Where a step of the volumetric march lies, and the layer's clouds there (`volumeEnvelope`). */
   protected volumeSample(march: VolumeMarch): VolumeSample {
     const { start, length, share, nearShare, shareStep, cameraKilometers, direction, pixelPerKilometer, coverageAlong, heapingAlong, noiseAlong, part } = march
-    const distance = start.add(length.mul(share.mul(nearShare).add(share.mul(share).mul(1 - nearShare)))).toConst()
+    const distance = start.add(length.mul(share.mul(nearShare).add(share.mul(share).mul(float(1).sub(nearShare))))).toConst()
     const wholeStep = length
-      .mul(share.mul(2 * (1 - nearShare)).add(nearShare))
+      .mul(share.mul(float(2).sub(nearShare.mul(2))).add(nearShare))
       .mul(shareStep)
       .toConst()
     const step = wholeStep.mul(part).toConst()
