@@ -30,7 +30,7 @@ export const drawWithDistances = (
 ): { lowResolution: RTTNode; distances: TextureNode } => {
   const options = { resolutionScale, type: HalfFloatType, depthBuffer: false, count: 2 } as RenderTargetOptions
   const lowResolution = rtt(outputStruct(clouds, min(kilometers, NO_CLOUD_KILOMETERS)) as unknown as Node<'vec4'>, null, null, options) as unknown as RTTNode
-  const target = lowResolution.renderTarget.textures[1]!
+  const target = lowResolution.renderTarget!.textures[1]!
 
   target.format = RedFormat
   target.minFilter = NearestFilter
