@@ -10,6 +10,8 @@ const packageDirectory = process.cwd()
 const workspaceDirectory = resolve(packageDirectory, '../..')
 const require = createRequire(join(packageDirectory, 'package.json'))
 const ts = require('typescript')
+// TypeScript 7 checks several times faster, and 6 still parses the comments: 7 has a different compiler API
+const compiler = join(workspaceDirectory, 'node_modules/@typescript/native/bin/tsc')
 
 /** Maps each `@earthkit/<name>[/subpath]` import to its source file, from the packages' `exports`. */
 const sourceCandidates = (packageName, key) => {
@@ -132,7 +134,7 @@ writeFileSync(
   }),
 )
 
-const tsc = spawnSync(process.execPath, [require.resolve('typescript/bin/tsc'), '--noEmit', '-p', configPath], { encoding: 'utf8' })
+const tsc = spawnSync(process.execPath, [compiler, '--noEmit', '-p', configPath], { encoding: 'utf8' })
 const output = (tsc.stdout + tsc.stderr).replaceAll(/example\d+\.tsx/g, name => `${name} (${origins.get(name)})`)
 
 rmSync(examplesDirectory, { recursive: true, force: true })
