@@ -302,7 +302,7 @@ export class AerialPerspectiveNode extends Node {
     // The covered share shows the deck's underside, unless drawn clouds cover it: the sky stays clear in their gaps.
     const undrawnOcclusion = seenOcclusion.mul(float(1).sub(this.context.drawnCloudShare)).toConst()
     const deck = cameraNodes.overcastRadiance ?? this.context.getOvercastRadiance(cameraNodes.positionKilometers)
-    const skyRadiance = mix(clearSky, deck, undrawnOcclusion).toConst()
+    const skyRadiance = mix(clearSky, deck.mul(this.context.undrawnDeckBrightness), undrawnOcclusion).toConst()
     // The Moon and the stars, seen through the air.
     const sunIrradiance = model.solarIrradianceWattsPerSquareMeterNanometer.mul(this.context.sunLuminanceFactor).toConst()
     const nightSky = this.context.nightSky

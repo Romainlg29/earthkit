@@ -116,6 +116,9 @@ export class CloudShading {
   /** 1 while the clouds are installed: an effect that reads them (`createTransmittanceAlongRay`) may outlive them. */
   readonly installed = uniform(0)
 
+  /** The share of this layer behind clouds nearer the camera that are not drawn: those show there as the atmosphere's deck. */
+  readonly undrawnInFront = uniform(0)
+
   /** 1 while `shadows` is on: the sun shadow is read only then. */
   readonly shadowsOn = uniform(1)
 

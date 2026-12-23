@@ -1,7 +1,9 @@
 import { getHeightAboveEllipsoidMeters, type TranslucentOnScreen } from '@earthkit/globe/nodes'
 import { type Camera, Vector3 } from 'three'
 import type { Node, UniformNode } from 'three/webgpu'
-import { Fn, exp, float, max, uniform, vec3, vec4 } from 'three/tsl'
+import { Fn, exp, float, max, mix, uniform, vec3, vec4 } from 'three/tsl'
+import type { CloudPassFrame } from './cloudPassTypes.js'
+import type { CloudShading } from './cloudShading.js'
 
 /**
  * A cloud layer in one build of a render pipeline: what it draws, premultiplied, and where it stands.
@@ -151,3 +153,18 @@ export const composeCloudLayer = (
  * @internal
  */
 export const over = (front: Node<'vec4'>, back: Node<'vec4'>): Node<'vec4'> => front.add(back.mul(float(1).sub(front.a))) as unknown as Node<'vec4'>
+
+/**
+ * Turns `clouds` (premultiplied) towards the grey of the nearer clouds that do not show, by the share of them those hide:
+ * a bright upper deck would otherwise shine through a low one that is no longer drawn.
+ *
+ * @internal
+ */
+export const hideBehindUndrawn = ({ undrawnInFront }: CloudShading, { atmosphere, view }: CloudPassFrame, clouds: Node<'vec4'>): void => {
+  if (atmosphere === null) return
+
+  const { context } = atmosphere
+  const deck = context.getOvercastRadiance(view.cameraKilometers).mul(context.undrawnDeckBrightness)
+
+  clouds.rgb.assign(mix(clouds.rgb, deck.mul(clouds.a), undrawnInFront))
+}

@@ -1,6 +1,4 @@
-import type { PluginContext } from '@earthkit/globe/plugin'
-import type { CloudsOnScreen } from '../src/cloudsOnScreen.js'
-import { PerspectiveCamera, Vector3 } from 'three'
+import { Vector3 } from 'three'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
@@ -12,6 +10,7 @@ import {
   meanClampedCoverage,
   weatherCoverageMean,
 } from '../src/index.js'
+import { atmosphereUnder, compile, type FakeAtmosphere, groundCamera, install, type Registrations } from './installClouds.js'
 
 const compilations = vi.hoisted(() => ({ pending: 0 }))
 
@@ -19,63 +18,6 @@ vi.mock('@earthkit/globe/rendering', async importOriginal => ({
   ...(await importOriginal<object>()),
   backgroundCompilationsPending: () => compilations.pending,
 }))
-
-interface FakeAtmosphere {
-  sunOcclusion: number
-  overcastTopMeters: number
-  drawnCloudShare?: number
-  sunDirectionECEF: Vector3
-}
-
-interface Registrations {
-  passes: Map<string, number>
-  skyLayers: string[]
-}
-
-const install = (
-  clouds: Clouds,
-  atmosphere: FakeAtmosphere,
-  {
-    earth = { requestFrame: () => {}, atmosphere, date: new Date(0) },
-    camera = groundCamera(),
-    registrations = { passes: new Map(), skyLayers: [] } as Registrations,
-  } = {},
-): { update: () => void; dispose: () => void } => {
-  let update = (): void => {}
-  let dispose = (): void => {}
-  const context = {
-    earth,
-    apiVersion: 1,
-    registerSunShadow: () => () => {},
-    registerSkyLayer: ({ name }: { name: string }) => {
-      registrations.skyLayers.push(name)
-
-      return () => registrations.skyLayers.splice(registrations.skyLayers.indexOf(name), 1)
-    },
-    trackLoading: () => {},
-    registerRenderPass: ({ name, order }: { name: string; order: number }) => {
-      registrations.passes.set(name, order)
-
-      return () => registrations.passes.delete(name)
-    },
-    onUpdate: (callback: (frame: { deltaSeconds: number; morph: number; camera: PerspectiveCamera }) => boolean) =>
-      void (update = () => void callback({ deltaSeconds: 0, morph: 0, camera })),
-    onDispose: (callback: () => void) => void (dispose = callback),
-  } as unknown as PluginContext
-
-  clouds.install(context)
-
-  return { update: () => update(), dispose: () => dispose() }
-}
-
-/** On the ground at the equator, under the clouds. */
-const groundCamera = (): PerspectiveCamera => {
-  const camera = new PerspectiveCamera()
-
-  camera.position.set(6_378_237, 0, 0)
-
-  return camera
-}
 
 describe('Clouds install', () => {
   it('lets an effect that outlives the clouds shine through once they are gone', () => {
@@ -124,10 +66,6 @@ describe('Clouds overcast', () => {
     expect(atmosphere.drawnCloudShare).toBe(0.25)
   })
 })
-
-const atmosphereUnder = (): FakeAtmosphere => ({ sunOcclusion: 0, overcastTopMeters: 8000, drawnCloudShare: 0, sunDirectionECEF: new Vector3(1, 0, 0) })
-/** As a build whose low-resolution pass is ready. */
-const compile = (clouds: Clouds): void => (clouds as unknown as { onScreen: CloudsOnScreen }).onScreen.built(null)
 
 describe('the drawn share of the clouds', () => {
   afterEach(() => void (compilations.pending = 0))

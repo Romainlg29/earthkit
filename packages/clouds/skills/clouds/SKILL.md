@@ -269,7 +269,7 @@ camera (the coverage map's there once loaded, else `coverage`, less what thin cl
 `overcastTopMeters` to their top, and `drawnCloudShare` to how much of them shows. Under them the haze and the skylight
 on the ground turn an overcast's flat grey, while the sky stays clear in the gaps between the clouds, but for that haze near the horizon; where they do not
 show (still compiling, or a flat sheet faded out within about a kilometre of it) the sky turns grey
-instead. Above their top the sky is clear; from space it all fades out. Uninstalling puts the values back. Do not set
+instead, as dark as their thickness makes them (`atmosphere.context.undrawnDeckBrightness`), and an upper layer drawn behind them darkens with it. Above their top the sky is clear; from space it all fades out. Uninstalling puts the values back. Do not set
 them yourself while the clouds are installed. To set them yourself (or from `@earthkit/weather`), pass
 `overcast={false}`, which puts back the values from before; set `atmosphere.drawnCloudShare = 1` too, or the sky between
 the clouds turns grey.
@@ -295,7 +295,7 @@ export function TwoDecks() {
 The layers sort themselves each frame by their bases: the lower one is drawn over the higher one until the camera is
 above the higher one's base, then under it. From the ground the low layer hides the high one, from a plane between them each is seen on its own
 side, from space the high one covers the low one. The order is a uniform, so crossing a layer rebuilds nothing. They share the overcast: the atmosphere's `sunOcclusion` is the light both
-let through (`1 - (1 - a) * (1 - b)`), `overcastTopMeters` the higher top, and the last layer uninstalled puts back the
+let through (`1 - (1 - a) * (1 - b)`; between the two only the upper one's, the lower one's fading out over the last 500 m under its top), `overcastTopMeters` the higher top, and the last layer uninstalled puts back the
 values from before. Sea reflections show the lowest layer in front.
 
 For fair weather with high cirrus, add `<Clouds name="cirrus" cloudType="cirrus" highestQuality="high" coverage={0.4}

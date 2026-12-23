@@ -225,6 +225,11 @@ export class AtmosphereContext {
   readonly sunOcclusion: UniformNode<'float', number> = uniform(0)
   /** 0 to 1: how much of `sunOcclusion` is clouds drawn over the sky (`Atmosphere.drawnCloudShare`), which hide it themselves. */
   readonly drawnCloudShare: UniformNode<'float', number> = uniform(0)
+  /**
+   * How bright the clouds that nothing draws show in the sky, against `getOvercastRadiance`: 1 (the default) for a deck of
+   * middling thickness, less for a thick one. `@earthkit/clouds` sets it, so the sky keeps its light while its clouds do not show.
+   */
+  readonly undrawnDeckBrightness: UniformNode<'float', number> = uniform(1)
   /** Top of that deck above the ellipsoid, kilometres: a camera above it sees the sky and the haze clear. */
   readonly overcastTopKilometers: UniformNode<'float', number> = uniform(DEFAULT_OVERCAST_TOP_METERS / 1000)
   /** The share of the sky the clouds leave open (`1 - sunOcclusion`), seen from under them: moonlight, the fog's sunlight. */
@@ -589,7 +594,11 @@ export class AtmosphereContext {
     // Under an overcast, the covered share of the sky is the deck's underside, unless drawn clouds cover it.
     const undrawnOcclusion = this.sunOcclusion.mul(float(1).sub(this.drawnCloudShare.mul(layersDrawn)))
 
-    return select(ready, mix(clear, this.getOvercastRadiance(positionKilometers), undrawnOcclusion), unattenuated.mul(FALLBACK_SKY_SHARE / Math.PI))
+    return select(
+      ready,
+      mix(clear, this.getOvercastRadiance(positionKilometers).mul(this.undrawnDeckBrightness), undrawnOcclusion),
+      unattenuated.mul(FALLBACK_SKY_SHARE / Math.PI),
+    )
   }
 
   /**

@@ -1,9 +1,10 @@
 import { getHeightAboveEllipsoidMeters } from '@earthkit/globe/nodes'
 import { type Atmosphere, type Earth } from '@earthkit/globe'
+import { OVERCAST_DIFFUSE_TRANSMITTANCE } from '@earthkit/globe/atmosphere'
 import { MathUtils, type Vector3 } from 'three'
-import { CLOUD_TYPE_HEAPING, cloudSunOcclusion, type CloudState, typeDensityScale, drawnThicknessMeters } from './cloudSettings.js'
+import { CLOUD_MAXIMUM_OPTICAL_DEPTH, CLOUD_TYPE_HEAPING, cloudSunOcclusion, type CloudState, typeDensityScale, drawnThicknessMeters } from './cloudSettings.js'
 import type { Clouds } from './Clouds.js'
-import { heapedTopShare, OVERCAST_FADE_END_METERS, OVERCAST_FADE_START_METERS } from './cloudNodes.js'
+import { diffuseTransmittanceShare, heapedTopShare, OVERCAST_FADE_END_METERS, OVERCAST_FADE_START_METERS } from './cloudNodes.js'
 
 /**
  * The render passes' order among the radiance passes, for every cloud layer: which one is in front is a uniform (`composeCloudLayer`).
@@ -36,10 +37,26 @@ export const layersOf = (earth: Earth): Set<Clouds> => {
  */
 export interface CloudOvercastRequest {
   sunOcclusion: number
+  baseMeters: number
   topMeters: number
   cameraHeightMeters: number
   drawnShare: number
+  /** The light of the layer's underside against the atmosphere's own deck. */
+  brightness: number
+  /** The layer's uniform for the share of it that the clouds between the camera and it, not drawn, hide. */
+  readonly undrawnInFront: { value: number }
 }
+
+/** @internal */
+export const createOvercastRequest = (undrawnInFront: { value: number }): CloudOvercastRequest => ({
+  undrawnInFront,
+  sunOcclusion: 0,
+  baseMeters: 0,
+  topMeters: 0,
+  cameraHeightMeters: 0,
+  drawnShare: 0,
+  brightness: 1,
+})
 
 /**
  * Fills in what a layer with this state, covering `cover` of the sky over the camera, asks for (all but `drawnShare`).
@@ -57,8 +74,13 @@ export const fillOvercastRequest = (request: CloudOvercastRequest, state: CloudS
   const nearness = 1 - MathUtils.smoothstep(metersAboveTop, OVERCAST_FADE_START_METERS, OVERCAST_FADE_END_METERS)
 
   request.sunOcclusion = cloudSunOcclusion(cover, typeDensityScale(densityScale, cloudType)) * nearness
+  request.baseMeters = altitudeMeters
   request.topMeters = topMeters
   request.cameraHeightMeters = metersAboveTop + topMeters
+  // The more of the sky the clouds cover, the more of them are as thick as they get.
+  const opticalDepth = CLOUD_MAXIMUM_OPTICAL_DEPTH * typeDensityScale(densityScale, cloudType) * (0.5 + 0.5 * cover)
+
+  request.brightness = Math.min(diffuseTransmittanceShare(opticalDepth) / OVERCAST_DIFFUSE_TRANSMITTANCE, 1)
 }
 
 /**
@@ -109,8 +131,8 @@ const skyLayerOrderByEarth = new WeakMap<Earth, string[]>()
  * @internal
  */
 interface OvercastEntry {
-  before: { sunOcclusion: number; overcastTopMeters: number; drawnCloudShare: number }
-  layers: Map<Clouds, { sunOcclusion: number; topMeters: number; drawnShare: number }>
+  before: { sunOcclusion: number; overcastTopMeters: number; drawnCloudShare: number; undrawnDeckBrightness: number }
+  layers: Map<Clouds, CloudOvercastRequest>
   /** The camera's height when a layer last joined, metres above the ellipsoid. */
   cameraHeightMeters: number
 }
@@ -124,31 +146,27 @@ const overcastByAtmosphere = new WeakMap<Atmosphere, OvercastEntry>()
  * @internal
  */
 export const joinOvercast = (atmosphere: Atmosphere, layer: Clouds, request: CloudOvercastRequest): boolean => {
-  const { sunOcclusion, topMeters, cameraHeightMeters, drawnShare } = request
   const occlusionBefore = atmosphere.sunOcclusion
   const drawnBefore = atmosphere.drawnCloudShare
   let entry = overcastByAtmosphere.get(atmosphere)
 
   if (entry === undefined) {
     entry = {
-      before: { sunOcclusion: atmosphere.sunOcclusion, overcastTopMeters: atmosphere.overcastTopMeters, drawnCloudShare: atmosphere.drawnCloudShare },
+      before: {
+        sunOcclusion: atmosphere.sunOcclusion,
+        overcastTopMeters: atmosphere.overcastTopMeters,
+        drawnCloudShare: atmosphere.drawnCloudShare,
+        undrawnDeckBrightness: atmosphere.context.undrawnDeckBrightness.value,
+      },
       layers: new Map(),
-      cameraHeightMeters,
+      cameraHeightMeters: request.cameraHeightMeters,
     }
     overcastByAtmosphere.set(atmosphere, entry)
   }
 
-  entry.cameraHeightMeters = cameraHeightMeters
-  const joined = entry.layers.get(layer)
-
-  if (joined === undefined) entry.layers.set(layer, { sunOcclusion, topMeters, drawnShare })
-  else {
-    // In place: this runs every frame.
-    joined.sunOcclusion = sunOcclusion
-    joined.topMeters = topMeters
-    joined.drawnShare = drawnShare
-  }
-
+  entry.cameraHeightMeters = request.cameraHeightMeters
+  // Each layer's own object, which it fills in place every frame.
+  entry.layers.set(layer, request)
   applyOvercast(atmosphere, entry)
 
   return Math.abs(atmosphere.sunOcclusion - occlusionBefore) > 1e-3 || Math.abs(atmosphere.drawnCloudShare - drawnBefore) > 1e-3
@@ -161,8 +179,12 @@ export const joinOvercast = (atmosphere: Atmosphere, layer: Clouds, request: Clo
  */
 export const leaveOvercast = (atmosphere: Atmosphere, layer: Clouds): void => {
   const entry = overcastByAtmosphere.get(atmosphere)
+  const request = entry?.layers.get(layer)
 
-  if (entry === undefined || !entry.layers.delete(layer)) return
+  if (entry === undefined || request === undefined) return
+
+  entry.layers.delete(layer)
+  request.undrawnInFront.value = 0
 
   if (entry.layers.size > 0) {
     applyOvercast(atmosphere, entry)
@@ -173,36 +195,59 @@ export const leaveOvercast = (atmosphere: Atmosphere, layer: Clouds): void => {
   atmosphere.sunOcclusion = entry.before.sunOcclusion
   atmosphere.overcastTopMeters = entry.before.overcastTopMeters
   atmosphere.drawnCloudShare = entry.before.drawnCloudShare
+  atmosphere.context.undrawnDeckBrightness.value = entry.before.undrawnDeckBrightness
   overcastByAtmosphere.delete(atmosphere)
 }
 
+/** Heights over which a layer's shade leaves the sky of a camera climbing past its top, metres: as the atmosphere's own does. */
+const SHADE_FADE_METERS = 500
+
 /**
- * Under at least one layer's top, only the layers over the camera shade its sky (one between two decks sees the upper
- * one's grey, not the lower one's); above them all, every layer does, fading out towards space.
+ * Under the highest layer's top, only the layers over the camera shade its sky (one between two decks sees the upper
+ * one's grey, not the lower one's); above them all, every layer does, for the ground below. A layer passed on the way up
+ * fades out over the last of its thickness: dropped at its top, the haze and the sky changed in a single frame.
  *
  * @internal
  */
 const applyOvercast = (atmosphere: Atmosphere, { layers, cameraHeightMeters }: OvercastEntry): void => {
-  let under = false
+  let highestTopMeters = -Infinity
+  let anyTopMeters = -Infinity
 
-  for (const { topMeters } of layers.values()) if (topMeters > cameraHeightMeters) under = true
+  for (const { sunOcclusion, topMeters } of layers.values()) {
+    anyTopMeters = Math.max(anyTopMeters, topMeters)
+    if (sunOcclusion > 1e-4) highestTopMeters = Math.max(highestTopMeters, topMeters)
+  }
 
+  const above = MathUtils.smoothstep(cameraHeightMeters, highestTopMeters, highestTopMeters + SHADE_FADE_METERS)
+  // The atmosphere fades the highest one itself, by `overcastTopMeters`.
+  const shareOver = ({ baseMeters, topMeters }: CloudOvercastRequest): number =>
+    topMeters >= highestTopMeters ? 1 : 1 - MathUtils.smoothstep(cameraHeightMeters, Math.max(topMeters - SHADE_FADE_METERS, baseMeters), topMeters)
   let through = 1
   // What the clouds that do not show (faded near the camera, still compiling) would let through on their own.
   let undrawnThrough = 1
-  let topMeters = -Infinity
-  let anyTop = -Infinity
+  let undrawnShade = 0
+  let undrawnLight = 0
 
-  for (const { sunOcclusion, topMeters: top, drawnShare } of layers.values()) {
-    if (under && top <= cameraHeightMeters) continue
+  for (const layer of layers.values()) {
+    const shade = layer.sunOcclusion * Math.max(shareOver(layer), above)
+    const undrawn = shade * (1 - layer.drawnShare)
 
-    through *= 1 - sunOcclusion
-    undrawnThrough *= 1 - sunOcclusion * (1 - drawnShare)
-    anyTop = Math.max(anyTop, top)
-    if (sunOcclusion > 1e-4) topMeters = Math.max(topMeters, top)
+    through *= 1 - shade
+    undrawnThrough *= 1 - undrawn
+    undrawnShade += undrawn
+    undrawnLight += undrawn * layer.brightness
+
+    let seenThrough = 1
+
+    for (const lower of layers.values()) {
+      if (lower.baseMeters < layer.baseMeters) seenThrough *= 1 - lower.sunOcclusion * shareOver(lower) * (1 - lower.drawnShare)
+    }
+
+    layer.undrawnInFront.value = 1 - seenThrough
   }
 
   atmosphere.sunOcclusion = 1 - through
   atmosphere.drawnCloudShare = through < 1 ? 1 - (1 - undrawnThrough) / (1 - through) : 0
-  atmosphere.overcastTopMeters = Number.isFinite(topMeters) ? topMeters : anyTop
+  atmosphere.context.undrawnDeckBrightness.value = undrawnShade > 0 ? undrawnLight / undrawnShade : 1
+  atmosphere.overcastTopMeters = Number.isFinite(highestTopMeters) ? highestTopMeters : anyTopMeters
 }
