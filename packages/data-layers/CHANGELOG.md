@@ -1,0 +1,15 @@
+# @earthkit/data-layers
+
+## 0.1.0-beta.1
+
+### Minor Changes
+
+- New package: data over the globe and the flat map. `WindParticles` over a `GridVectorField` (weather grids, or a picture with u and v) or a field of your
+  own, `Arcs`, `Columns`, `FlowLines` with pulses, and a draped `Graticule` with `useGraticuleLabels` for its numbers. ([#417](https://github.com/Romainlg29/earthkit/pull/417))
+
+### Patch Changes
+
+- Flow lines and columns on the ground follow loading terrain a few milliseconds per frame, each lifted in its place, instead of all of them being laid again in one frame (over 30 ms with 3000 lines). ([#422](https://github.com/Romainlg29/earthkit/pull/422))
+- One conversion from Earth-centred positions to latitude, longitude and height, about 2.5 times faster, shared by the terrain, the labels, drawing and the camera controllers; square roots instead of `Math.hypot` in per-frame code. ([#414](https://github.com/Romainlg29/earthkit/pull/414))
+- The package includes its `CHANGELOG.md`. ([#428](https://github.com/Romainlg29/earthkit/pull/428))
+- `Tracks.remove` and `setColor` take the same time however many objects there are. The `Graticule` draws every second, fourth… line in regions far towards the horizon, where thousands of them ran together into one tint. ([#422](https://github.com/Romainlg29/earthkit/pull/422))

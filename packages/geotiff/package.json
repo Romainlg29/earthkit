@@ -1,6 +1,6 @@
 {
   "name": "@earthkit/geotiff",
-  "version": "0.1.0-beta.0",
+  "version": "0.1.0-beta.1",
   "description": "Cloud-optimised GeoTIFF imagery for @earthkit/globe: read by range requests, reprojected and draped on the terrain",
   "keywords": [
     "earthkit",

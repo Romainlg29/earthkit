@@ -1,5 +1,19 @@
 # @earthkit/controls
 
+## 0.1.0-beta.1
+
+### Minor Changes
+
+- Gamepads: `FirstPersonController`, `FlyController` and `OrbitTargetController` follow the first connected gamepad with the standard layout. The left stick moves, the right one looks or turns, the right bumper goes faster, and the triggers climb and descend, or move closer and farther in an orbit. `controller.gamepad.enabled = false` turns it off. `GamepadInput` and `GAMEPAD_BUTTONS` are exported for your own controllers. ([#411](https://github.com/Romainlg29/earthkit/pull/411))
+- `<Tileset url>` (vanilla `Tileset`, `earth.addTileset`) draws a 3D Tiles tileset (1.0 and 1.1, implicit tiling included): photogrammetry, buildings, point clouds and Gaussian splats, lit and hazed by the atmosphere, on the globe and the flat map. It counts as ground: the camera stays above it, and the pointer, drawing, measuring, anchors and the cameras of `@earthkit/controls` meet it as they meet the terrain (`earth.sampleGroundElevation`). `earth.pickTileset(screen)` reads the feature under a point with its properties. Cesium ion and other sign-ins go through `createPlugins`, and `inspect().tilesets` reports what loaded. ([#416](https://github.com/Romainlg29/earthkit/pull/416))
+
+### Patch Changes
+
+- One conversion from Earth-centred positions to latitude, longitude and height, about 2.5 times faster, shared by the terrain, the labels, drawing and the camera controllers; square roots instead of `Math.hypot` in per-frame code. ([#414](https://github.com/Romainlg29/earthkit/pull/414))
+- `OrbitTargetController.distanceMeters` can be set at run time: the camera eased back to the distance it had before. ([#414](https://github.com/Romainlg29/earthkit/pull/414))
+- The package includes its `CHANGELOG.md`. ([#428](https://github.com/Romainlg29/earthkit/pull/428))
+- `FirstPersonController` no longer sinks under the ground while terrain loads: over coarse tiles it stays above them by as much as they may be wrong, and comes down as finer ones arrive. New: `terrain.sampleElevationErrorMeters(longitudeRadians, latitudeRadians)` says how much the ground there may still move as finer tiles load. ([#420](https://github.com/Romainlg29/earthkit/pull/420))
+
 ## 0.1.0-beta.0
 
 ### Minor Changes

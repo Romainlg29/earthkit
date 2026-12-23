@@ -1,5 +1,22 @@
 # @earthkit/scatter
 
+## 0.1.0-beta.1
+
+### Minor Changes
+
+- Grass and meadows: `<Grass>` (`@earthkit/scatter/react`) and the `Grass` plugin (`@earthkit/scatter/grass`) draw wind-blown blades around the camera and shade the ground past them as the same meadow, with no model and no data. `<ScatterFeatureSource>` and `<ScatterDensitySource>` work inside `<Grass>` too. ([#415](https://github.com/Romainlg29/earthkit/pull/415))
+- Terrain edits: `TerrainEditSet` describes ground flattened inside a polygon, with a blend band, or raised and lowered by a
+  grid of height deltas, in a local east-north frame. `Terrain.setTerrainEdits` and `<Terrain edits>` move the vertices of
+  the loaded tiles they touch, so drawing, raycasts, `sampleElevation`, markers, terrain shading and the flat map all follow
+  the edited ground, and `@earthkit/scatter` places its objects again on the tiles that moved. `sampleEditedHeightMeters` computes the same heights without three.js, for workers and servers. New
+  skill: `edit-terrain`. ([#411](https://github.com/Romainlg29/earthkit/pull/411))
+
+### Patch Changes
+
+- One conversion from Earth-centred positions to latitude, longitude and height, about 2.5 times faster, shared by the terrain, the labels, drawing and the camera controllers; square roots instead of `Math.hypot` in per-frame code. ([#414](https://github.com/Romainlg29/earthkit/pull/414))
+- The package includes its `CHANGELOG.md`. ([#428](https://github.com/Romainlg29/earthkit/pull/428))
+- A `ScatterImpostor` takes 11 MB instead of 25 MB at the defaults: its colour atlas is 8-bit sRGB instead of half float, and its bake's depth buffers go once it is baked. ([#409](https://github.com/Romainlg29/earthkit/pull/409))
+
 ## 0.1.0-beta.0
 
 ### Minor Changes
