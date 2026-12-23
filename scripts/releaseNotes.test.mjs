@@ -66,5 +66,6 @@ void test('links on the first paragraph, never on a code fence or a list', () =>
     getReleaseLine({ summary: 'One\ntwo:\n```ts\ncode\n\nmore\n```\n\nEnd', commit }),
     new RegExp(`^- One\\n  two:${link}\\n  \`\`\`ts\\n  code\\n\\n  more\\n  \`\`\`\\n\\n  End$`),
   )
+  assert.match(getReleaseLine({ summary: 'One\n**two**', commit }), new RegExp(`^- One\\n  \\*\\*two\\*\\*${link}$`))
   assert.match(getReleaseLine({ summary: 'One\ntwo:\n- item', commit }), new RegExp(`^- One\\n  two:${link}\\n  - item$`))
 })
