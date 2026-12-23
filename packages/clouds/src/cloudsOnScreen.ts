@@ -27,8 +27,8 @@ export class CloudsOnScreen {
     this.atmosphere = atmosphere
   }
 
-  /** The material the build compiles in the background, null for none. */
-  compile(material: Material | null): void {
+  /** The material the build compiles in the background. */
+  compile(material: Material): void {
     this.compilingMaterial = material
   }
 

@@ -35,13 +35,18 @@ export const createTilesScene = (): Scene => {
 }
 
 /**
- * Gives a terrain's tiles their memory, and a parse queue of their own that holds a frame for a few milliseconds at most
- * (`FrameBudgetQueue`), less once the first view has loaded.
+ * Gives a terrain's tiles their memory, and a parse queue of their own that starts no more tiles in a frame once a few
+ * milliseconds have passed (`FrameBudgetQueue`), fewer once the first view has loaded.
  *
  * @internal
  */
 export const budgetTiles = (tiles: object, memoryBudgetBytes: number): void => {
-  const renderer = tiles as { lruCache: LRUCache; parseQueue: PriorityQueue; addEventListener(type: 'tiles-load-end', listener: () => void): void }
+  const renderer = tiles as {
+    stats: { queued: number; downloading: number; parsing: number }
+    lruCache: LRUCache
+    parseQueue: PriorityQueue
+    addEventListener(type: 'tiles-load-end', listener: () => void): void
+  }
   const queue = new FrameBudgetQueue()
 
   renderer.lruCache.maxBytesSize = memoryBudgetBytes
@@ -50,7 +55,12 @@ export const budgetTiles = (tiles: object, memoryBudgetBytes: number): void => {
   queue.maxJobs = renderer.parseQueue.maxJobs
   queue.priorityCallback = renderer.parseQueue.priorityCallback
   renderer.parseQueue = queue
-  renderer.addEventListener('tiles-load-end', () => queue.startMoving())
+  renderer.addEventListener('tiles-load-end', () => {
+    const { queued, downloading, parsing } = renderer.stats
+
+    // It also fires while every tile is between its download's headers and its parsing: the first load is not over then.
+    if (queued + downloading + parsing === 0) queue.startMoving()
+  })
 }
 
 /**

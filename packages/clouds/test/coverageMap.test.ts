@@ -191,6 +191,17 @@ describe('Clouds volume', () => {
     clouds.setSettings({ ...clouds.settings, thicknessMeters: 1500 })
     expect(clouds.inspect().volume).toBe('on')
   }, 20_000)
+
+  it('generates the noise only once a layer has a volume', () => {
+    const clouds = new Clouds({ cloudType: 'cirrus' })
+    const context = fakeContext()
+
+    clouds.install(context)
+    expect(context.loading).toHaveLength(0)
+    clouds.setSettings({ cloudType: 'cumulus' })
+    clouds.setSettings({ cloudType: 'stratus' })
+    expect(context.loading).toHaveLength(1)
+  })
 })
 
 describe('CloudCoverageMap conversion', () => {

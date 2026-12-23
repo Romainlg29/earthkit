@@ -40,12 +40,8 @@ const useClimateCoverage = (mapped: boolean): string | null => {
   return mapped ? url : null
 }
 
-/** The layers above are drawn at `'high'` at most, and on phones by themselves, so that a slow one drops their volume too. */
-const qualityAbove = (quality: CloudQuality | 'auto'): CloudQuality | 'auto' => {
-  if (quality === 'low') return 'low'
-
-  return quality === 'auto' && detectCloudQuality() === 'low' ? 'auto' : 'high'
-}
+/** The layers above are drawn at `'high'` at most: an example named ultra shows the finest volume in the low clouds. */
+const qualityAbove = (quality: CloudQuality | 'auto'): CloudQuality | 'auto' => (quality === 'ultra' ? 'high' : quality)
 
 interface LayerAboveProps {
   quality: CloudQuality | 'auto'
@@ -64,6 +60,7 @@ const LayersAbove = ({ quality, shadows, windMetersPerSecond }: LayerAboveProps)
       name="altocumulus"
       cloudType="stratocumulus"
       quality={qualityAbove(quality)}
+      highestQuality="high"
       coverage={0.25}
       altitudeMeters={5500}
       thicknessMeters={400}
@@ -79,6 +76,7 @@ const LayersAbove = ({ quality, shadows, windMetersPerSecond }: LayerAboveProps)
       name="cirrus"
       cloudType="cirrus"
       quality={qualityAbove(quality)}
+      highestQuality="high"
       coverage={0.4}
       altitudeMeters={9000}
       thicknessMeters={0}

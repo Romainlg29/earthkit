@@ -40,7 +40,7 @@ import { CloudMarch } from './cloudMarch.js'
 import { CloudPass } from './cloudPass.js'
 import { CloudRevision } from './cloudRevision.js'
 import { CloudsOnScreen } from './cloudsOnScreen.js'
-import { AdaptiveCloudQuality } from './adaptiveQuality.js'
+import { AdaptiveCloudQuality, lowerCloudQuality } from './adaptiveQuality.js'
 import { type CloudViewer, createCloudViewNodes, layerNearFade } from './cloudViewNodes.js'
 
 const scratchSun = new Vector3()
@@ -137,9 +137,8 @@ export class Clouds implements EarthPlugin {
   protected readonly onScreen = new CloudsOnScreen()
   /** True once the volume's 3D noise is generated. */
   protected volumeNoiseReady = false
-  /** Whether `'auto'` gave the volume up for good, as frames near it stayed too slow. */
-  protected volumeGivenUp = false
-  /** Frames still to draw so that the clouds rebuilt from the frames before converge (at a resolution scale under 1). */
+  protected volumeNoiseRequested = false
+  /** Frames still to draw so that the clouds rebuilt from the frames before converge. */
   protected settleFrames = 0
   /** The camera's position in the frame being drawn, ECEF metres: the clouds over it set the atmosphere's overcast. */
   protected readonly cameraPositionMeters = new Vector3()
@@ -150,16 +149,20 @@ export class Clouds implements EarthPlugin {
   /** Whether the frame being drawn is one of those: any other frame (tiles loading, the app's own changes) starts them. */
   protected drawingSettleFrame = false
 
-  constructor({ name = 'clouds', quality = 'auto', createNoiseWorker = createCloudNoiseWorker, ...settings }: CloudOptions = {}) {
+  constructor({ name = 'clouds', quality = 'auto', highestQuality = 'ultra', createNoiseWorker = createCloudNoiseWorker, ...settings }: CloudOptions = {}) {
     if (typeof name !== 'string' || name.length === 0) throw new Error('Clouds: give it a non-empty `name`, or leave it out for "clouds".')
 
     if (quality !== 'auto' && !Object.hasOwn(CLOUD_QUALITY_LEVELS, quality)) {
       throw new Error(`Clouds: quality must be 'auto', 'ultra', 'high' or 'low', got ${String(quality)}.`)
     }
 
+    if (!Object.hasOwn(CLOUD_QUALITY_LEVELS, highestQuality)) {
+      throw new Error(`Clouds: highestQuality must be 'ultra', 'high' or 'low', got ${String(highestQuality)}.`)
+    }
+
     this.name = name
     this.createNoiseWorker = createNoiseWorker
-    this.qualityValue = quality === 'auto' ? detectCloudQuality() : quality
+    this.qualityValue = quality === 'auto' ? lowerCloudQuality(detectCloudQuality(), highestQuality) : quality
     this.adaptive = new AdaptiveCloudQuality(this.qualityValue, quality === 'auto')
     this.setSettings(settings)
   }
@@ -223,7 +226,10 @@ export class Clouds implements EarthPlugin {
     this.followVolumeRange()
     this.pass.followResolutionScale()
     this.settleFrames = SETTLE_FRAMES
-    if (this.context !== null) this.followShadowSetting(this.context)
+    if (this.context !== null) {
+      this.generateVolumeNoise(this.context)
+      this.followShadowSetting(this.context)
+    }
 
     if (this.pass.followShowers(state) && this.context !== null) this.registerPass(this.context)
 
@@ -232,13 +238,16 @@ export class Clouds implements EarthPlugin {
     this.earth?.requestFrame()
   }
 
+  /** Whether the settings ask for a volume: neither cirrus, which has its own thickness, nor a flat sheet. */
+  protected get hasVolume(): boolean {
+    const { cloudType, thicknessMeters } = this.stateValue
+
+    return cloudType !== 'cirrus' && thicknessMeters / 1000 >= VOLUME_SMALLEST_THICKNESS_KILOMETERS
+  }
+
   /** Turns the volume on once its noise is ready, unless the layer is a flat sheet or cirrus, or `'auto'` gave it up. */
   protected followVolumeRange(): void {
-    const volumetric =
-      !this.volumeGivenUp &&
-      this.volumeNoiseReady &&
-      this.stateValue.cloudType !== 'cirrus' &&
-      this.stateValue.thicknessMeters / 1000 >= VOLUME_SMALLEST_THICKNESS_KILOMETERS
+    const volumetric = !this.adaptive.withoutVolume && this.volumeNoiseReady && this.hasVolume
 
     this.shading.volumeRangeKilometers.value = volumetric ? CLOUD_VOLUME_RANGE_METERS / 1000 : 0
   }
@@ -403,6 +412,7 @@ export class Clouds implements EarthPlugin {
     // Throws on a name already taken (a second layer without its own `name`): before joining the earth's layers.
     this.registerPass(context)
     layersOf(earth).add(this)
+    this.volumeNoiseRequested = false
     this.generateVolumeNoise(context)
     orderSkyLayers(earth)
     this.followShadowSetting(context)
@@ -429,9 +439,10 @@ export class Clouds implements EarthPlugin {
     })
   }
 
-  /** Starts the volume's noise: until it is ready (under a second), the clouds draw as they do far away. */
+  /** Starts the volume's noise, for the first settings with a volume: until it is ready (under a second), the clouds draw as they do far away. */
   protected generateVolumeNoise(context: PluginContext): void {
-    if (!this.volumeNoiseReady) {
+    if (!this.volumeNoiseReady && !this.volumeNoiseRequested && this.hasVolume) {
+      this.volumeNoiseRequested = true
       context.trackLoading(
         generateCloudNoise(undefined, this.createNoiseWorker).then(
           () => {
@@ -516,10 +527,10 @@ export class Clouds implements EarthPlugin {
    * With `quality: 'auto'`, measures frames drawn with the volume within reach (the camera within
    * `CLOUD_VOLUME_RANGE_METERS` of the layer's top) and steps down while they are too slow (`AdaptiveCloudQuality`). Only
    * frames the clouds asked for count, with no pause longer than `MEASURED_FRAME_LONGEST_SECONDS`, and none before the
-   * first view has loaded. A display capping frames at 30 per second counts as slow, but gets the first resolution back.
+   * first view has loaded. A display capping frames at 30 per second counts as slow, but gets the volume back.
    */
   protected measureFrame(deltaSeconds: number): void {
-    if (this.shading.volumeRangeKilometers.value === 0) return
+    if (this.shading.volumeRangeKilometers.value === 0 && !(this.adaptive.withoutVolume && this.hasVolume)) return
 
     const { altitudeMeters, thicknessMeters } = this.stateValue
 
@@ -535,18 +546,17 @@ export class Clouds implements EarthPlugin {
 
     if (step.withoutGain) {
       console.info(
-        `Clouds: frames near the volumetric clouds stayed at ${step.medianMilliseconds.toFixed(1)} ms at a lower resolution, so something else seems to set the frame rate: 'auto' tries ${this.resolutionScale} again.`,
+        `Clouds: frames near the clouds stayed at ${step.medianMilliseconds.toFixed(1)} ms without their volume, so something else sets the frame rate: 'auto' draws it again.`,
       )
-    } else if (step.resolutionScale === null) {
+    } else if (!step.volume) {
       console.info(`${slow} without their volume; pass quality="${this.qualityValue}" to keep it.`)
-      this.volumeGivenUp = true
-      this.followVolumeRange()
     } else {
       console.info(
         `${slow} at ${step.resolutionScale.toFixed(2)} of the screen's width and height; pass quality="${this.qualityValue}" to keep ${CLOUD_QUALITY_LEVELS[this.qualityValue].resolutionScale.toFixed(2)}.`,
       )
     }
 
+    this.followVolumeRange()
     this.pass.followResolutionScale()
     this.requestSettledFrames()
   }
@@ -562,7 +572,7 @@ export class Clouds implements EarthPlugin {
       ...this.stateValue,
       quality: this.qualityValue,
       coverageMap,
-      volume: cloudVolumeStatus(this.volumeGivenUp, this.volumeNoiseReady, this.shading.volumeRangeKilometers.value),
+      volume: cloudVolumeStatus(this.adaptive.withoutVolume, this.volumeNoiseReady, this.shading.volumeRangeKilometers.value),
     }
   }
 

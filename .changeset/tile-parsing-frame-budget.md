@@ -2,4 +2,4 @@
 '@earthkit/globe': patch
 ---
 
-Turning or panning the camera drops fewer frames while terrain loads: parsing tiles takes a few milliseconds of a frame at most, where up to five tiles could start in one.
+Turning or panning the camera drops fewer frames while terrain loads: no more tiles start parsing in a frame once a few milliseconds have passed, where up to five could.

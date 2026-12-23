@@ -1,13 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   CLOUD_FRAME_SAMPLES,
-  CLOUD_GIVE_UP_FRAME_SECONDS,
-  CLOUD_LOW_RESOLUTION_SCALES,
   CLOUD_ULTRA_RESOLUTION_SCALES,
   CLOUD_SLOWEST_FRAME_SECONDS,
   Clouds,
   detectCloudQuality,
   framesTooSlow,
+  type CloudOptions,
 } from '../src/index.js'
 
 const stubPointer = (coarse: boolean): void => {
@@ -16,7 +15,8 @@ const stubPointer = (coarse: boolean): void => {
 
 /** The protected parts the adaptive quality reads and writes. */
 interface AdaptiveClouds {
-  qualityValue: string
+  volumeNoiseReady: boolean
+  followVolumeRange(): void
   adaptive: { deciding: boolean; samples: number[] }
   pass: { followResolutionScale(): void }
   shading: { volumeRangeKilometers: { value: number } }
@@ -25,11 +25,12 @@ interface AdaptiveClouds {
 }
 
 /** Automatic clouds a kilometre up, within reach of the volume, and what draws a decision's worth of frames there. */
-const nearClouds = () => {
-  const clouds = new Clouds()
+const nearClouds = (options: CloudOptions = {}) => {
+  const clouds = new Clouds(options)
   const internals = clouds as unknown as AdaptiveClouds
 
-  internals.shading.volumeRangeKilometers.value = 50
+  internals.volumeNoiseReady = true
+  internals.followVolumeRange()
   internals.cameraPositionMeters.set(6_378_137 + 1000, 0, 0)
   const frames = (seconds: number): void => {
     for (let frame = 0; frame < CLOUD_FRAME_SAMPLES; frame++) internals.measureFrame(seconds)
@@ -60,90 +61,78 @@ describe('quality: auto', () => {
 })
 
 describe('quality: auto, slow frames', () => {
-  afterEach(() => vi.unstubAllGlobals())
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
 
-  it('draws ultra at lower resolutions while frames near the clouds are very slow, then without their volume for good', () => {
-    stubPointer(false)
-    const info = vi.spyOn(console, 'info').mockImplementation(() => {})
-    const { clouds, internals, frames } = nearClouds()
+  /** What the clouds draw after windows of frames of these times, milliseconds: the volume's resolution, or none. */
+  const after = (device: 'phone' | 'desktop', milliseconds: readonly number[], options: CloudOptions = {}) => {
+    stubPointer(device === 'phone')
+    vi.spyOn(console, 'info').mockImplementation(() => {})
+    const { clouds, internals, frames } = nearClouds(options)
+
+    for (const time of milliseconds) {
+      expect(internals.adaptive.deciding).toBe(true)
+      frames(time / 1000)
+    }
+
+    const volume = clouds.inspect().volume === 'off' ? 'none' : clouds.resolutionScale
+
+    return internals.adaptive.deciding ? { trying: volume } : volume
+  }
+  const [half, third, quarter] = CLOUD_ULTRA_RESOLUTION_SCALES
+
+  it('keeps the first resolution where frames are quick, and lowers it only as far as needed', () => {
+    expect(after('desktop', [16])).toBe(half)
+    expect(after('desktop', [30, 18])).toBe(third)
+    expect(after('desktop', [40, 30, 18])).toBe(quarter)
+    expect(after('phone', [16])).toBe(third)
+    expect(after('phone', [28, 18])).toBe(quarter)
+  })
+
+  it('still too slow at the lowest resolution, draws a round without the volume to compare', () => {
+    expect(after('desktop', [60, 50, 45])).toEqual({ trying: 'none' })
+    expect(after('phone', [40, 25])).toEqual({ trying: 'none' })
+  })
+
+  it('gives the volume up where frames are shorter without it: under 25 per second on desktops, 50 on phones', () => {
+    expect(after('desktop', [60, 50, 45, 20])).toBe('none')
+    expect(after('desktop', [38, 33, 30, 18])).toBe(quarter)
+    expect(after('phone', [40, 25, 16])).toBe('none')
+  })
+
+  it('tells a phone the volume slows to every other refresh from a display capped at 30 per second', () => {
+    // Both show 33 ms at each resolution: only the volume's absence tells them apart.
+    expect(after('phone', [33.3, 33.3, 16.7])).toBe('none')
+    expect(after('phone', [33.3, 33.3, 33.3])).toBe(third)
+    expect(after('desktop', [60, 60, 60, 60])).toBe(half)
+  })
+
+  it('changes nothing but uniforms and target sizes, which the pass follows', () => {
+    stubPointer(true)
+    vi.spyOn(console, 'info').mockImplementation(() => {})
+    const { internals, frames } = nearClouds()
     const followed = vi.spyOn(internals.pass, 'followResolutionScale')
 
-    for (const [step, scale] of CLOUD_ULTRA_RESOLUTION_SCALES.entries()) {
-      expect(clouds.quality).toBe('ultra')
-      expect(clouds.resolutionScale).toBe(scale)
-      frames(CLOUD_GIVE_UP_FRAME_SECONDS * (1.6 - step * 0.2))
-    }
-
-    expect(clouds.inspect().volume).toBe('off')
-    expect(clouds.resolutionScale).toBe(CLOUD_ULTRA_RESOLUTION_SCALES[0])
-    expect(internals.adaptive.deciding).toBe(false)
+    frames(0.04)
+    frames(0.04)
     expect(internals.shading.volumeRangeKilometers.value).toBe(0)
-    expect(followed).toHaveBeenCalledTimes(CLOUD_ULTRA_RESOLUTION_SCALES.length)
-    expect(info).toHaveBeenCalledTimes(CLOUD_ULTRA_RESOLUTION_SCALES.length)
-    info.mockRestore()
+    expect(followed).toHaveBeenCalledTimes(2)
   })
 
-  it('keeps the volume on phones only where frames stay quick at the lowest resolution', () => {
-    const info = vi.spyOn(console, 'info').mockImplementation(() => {})
-    const phoneAfter = (milliseconds: readonly number[]) => {
-      stubPointer(true)
-      const { clouds, frames } = nearClouds()
-
-      for (const time of milliseconds) frames(time / 1000)
-
-      return [clouds.quality, clouds.inspect().volume, clouds.resolutionScale]
-    }
-    const [first, lowest] = CLOUD_LOW_RESOLUTION_SCALES
-
-    expect(phoneAfter([16])).toEqual(['low', 'generating', first])
-    expect(phoneAfter([28, 18])).toEqual(['low', 'generating', lowest])
-    expect(phoneAfter([40, 25])).toEqual(['low', 'off', first])
-    expect(phoneAfter([33, 33, 33])).toEqual(['low', 'generating', first])
-    info.mockRestore()
-  })
-
-  it('keeps the volume on desktops at the lowest resolution, unless frames are very slow', () => {
+  it('caps what auto picks at highestQuality, which slow frames still lower', () => {
     stubPointer(false)
-    const info = vi.spyOn(console, 'info').mockImplementation(() => {})
-    const { clouds, internals, frames } = nearClouds()
-
-    for (let step = 0; step < CLOUD_ULTRA_RESOLUTION_SCALES.length; step++) frames(1 / (26 + step * 5))
-
-    expect(clouds.quality).toBe('ultra')
-    expect(clouds.resolutionScale).toBe(CLOUD_ULTRA_RESOLUTION_SCALES.at(-1))
-    expect(internals.adaptive.deciding).toBe(false)
-    info.mockRestore()
+    expect(new Clouds({ highestQuality: 'high' }).quality).toBe('high')
+    expect(after('desktop', [30, 18], { highestQuality: 'high' })).toBe(quarter)
+    stubPointer(true)
+    expect(new Clouds({ highestQuality: 'high' }).quality).toBe('low')
+    expect(() => new Clouds({ highestQuality: 'best' as 'high' })).toThrow(/highestQuality must be/)
   })
 })
 
 describe('quality: auto, which frames count', () => {
   afterEach(() => vi.unstubAllGlobals())
-
-  /** The clouds after windows of frames of these times, milliseconds, and whether they still measure. */
-  const after = (milliseconds: readonly number[]) => {
-    stubPointer(false)
-    const info = vi.spyOn(console, 'info').mockImplementation(() => {})
-    const { clouds, internals, frames } = nearClouds()
-
-    for (const time of milliseconds) frames(time / 1000)
-
-    info.mockRestore()
-
-    return [clouds.inspect().volume === 'off' ? 'no volume' : clouds.quality, clouds.resolutionScale, internals.adaptive.deciding]
-  }
-
-  it('goes back to the first resolution when lower ones shorten nothing: a capped display, a busy main thread', () => {
-    const [first] = CLOUD_ULTRA_RESOLUTION_SCALES
-
-    expect(after([33, 33, 33])).toEqual(['ultra', first, true])
-    expect(after([33, 33, 33, 33])).toEqual(['ultra', first, false])
-    expect(after([60, 60, 60, 60])).toEqual(['ultra', first, false])
-  })
-
-  it('returns to the lowest resolution when the first proves slower: the view had grown heavier meanwhile', () => {
-    expect(after([22, 30, 25, 45])).toEqual(['ultra', CLOUD_ULTRA_RESOLUTION_SCALES.at(-1), false])
-    expect(after([45, 60, 50, 90])).toEqual(['no volume', CLOUD_ULTRA_RESOLUTION_SCALES[0], false])
-  })
 
   it('measures nothing far above the clouds, nor gaps between frames, nor an explicit quality', () => {
     stubPointer(false)

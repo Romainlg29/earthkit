@@ -6,7 +6,7 @@ import { CloudCoverageMap, type CloudCoverageMapOptions } from '../CloudCoverage
 import { Clouds as CloudsImpl } from '../Clouds.js'
 import { type CloudOptions } from '../cloudSettings.js'
 
-/** The props of `<Clouds>`: the `CloudOptions` (the settings, `name`, `quality`, `createNoiseWorker`) and a `ref` to the plugin. */
+/** The props of `<Clouds>`: the `CloudOptions` (the settings, `name`, `quality`, `highestQuality`, `createNoiseWorker`) and a `ref` to the plugin. */
 export interface CloudsProps extends Omit<CloudOptions, 'shadows'> {
   /** The `Clouds` plugin, for `clouds.state` or `setSettings` outside React. */
   ref?: Ref<CloudsImpl>
@@ -16,7 +16,7 @@ export interface CloudsProps extends Omit<CloudOptions, 'shadows'> {
 
 /**
  * A global cloud layer inside `<Earth>`, drawn by the `<RenderPipeline>` (without one no cloud pass runs): installs a `Clouds` plugin while mounted and applies its props as they change
- * (uniforms only, no rebuild). `name`, `quality` and `createNoiseWorker` are read once. With no props it draws procedural clouds; a
+ * (uniforms only, no rebuild). `name`, `quality`, `highestQuality` and `createNoiseWorker` are read once. With no props it draws procedural clouds; a
  * `<CloudCoverageSource>` child draws real cover instead, and `<CloudShadows>` makes the clouds shade the ground.
  *
  * @example
@@ -33,8 +33,8 @@ export interface CloudsProps extends Omit<CloudOptions, 'shadows'> {
  *   </Earth>
  * )
  */
-export const Clouds = ({ ref, name, quality, createNoiseWorker, children, ...settings }: CloudsProps) => {
-  const clouds = useInstance(() => new CloudsImpl({ name, quality, createNoiseWorker, shadows: false, ...settings }), [])
+export const Clouds = ({ ref, name, quality, highestQuality, createNoiseWorker, children, ...settings }: CloudsProps) => {
+  const clouds = useInstance(() => new CloudsImpl({ name, quality, highestQuality, createNoiseWorker, shadows: false, ...settings }), [])
 
   useInstallPlugin(clouds)
   const key = JSON.stringify(settings)

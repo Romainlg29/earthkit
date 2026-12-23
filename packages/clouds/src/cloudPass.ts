@@ -449,7 +449,21 @@ export class CloudPass {
 
     disposeOnRebuild(rebuilt)
 
-    return rebuilt as unknown as Node<'vec4'>
+    // No cloud anywhere (a clear preset's second layer): once compiled, neither pass draws. They read this a frame late, so
+    // the output is read from the second clouded frame on, never stale.
+    let wasDrawn = true
+    const drawing = uniform(1).onFrameUpdate(() => {
+      const drawn = layerShown.value === 0 || this.shading.coverage.value > 0
+      const shown = drawn && wasDrawn
+
+      lowResolution.autoUpdate = drawn
+      rebuilt.active = drawn
+      wasDrawn = drawn
+
+      return shown ? 1 : 0
+    })
+
+    return vec4(rebuilt as unknown as Node<'vec4'>).mul(drawing) as unknown as Node<'vec4'>
   }
 
   // Reprojected at the layer's mid-height shell, where most of the clouds' light comes from. The volume's clouds are

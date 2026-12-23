@@ -268,7 +268,7 @@ side, from space the high one covers the low one. The order is a uniform, so cro
 let through (`1 - (1 - a) * (1 - b)`), `overcastTopMeters` the higher top, and the last layer uninstalled puts back the
 values from before. Sea reflections show the lowest layer in front.
 
-For fair weather with high cirrus, add `<Clouds name="cirrus" cloudType="cirrus" quality="high" coverage={0.4}
+For fair weather with high cirrus, add `<Clouds name="cirrus" cloudType="cirrus" highestQuality="high" coverage={0.4}
 altitudeMeters={9000} thicknessMeters={0} />` over a cumulus layer; give it its own `seed` and a stronger `windMetersPerSecond` (jet-stream
 winds) so it drifts apart from the clouds below.
 
@@ -304,11 +304,15 @@ to generate it on the main thread, a row at a time. If the worker fails to load,
 
 With `'auto'`, the clouds measure the first `CLOUD_FRAME_SAMPLES` (90) frames drawn once compiled, with the volume within
 reach. While their median is slower than `CLOUD_SLOWEST_FRAME_SECONDS` (50 frames per second) they step down through
-`CLOUD_ULTRA_RESOLUTION_SCALES` (`CLOUD_LOW_RESOLUTION_SCALES` on phones). Frames still slow at the lowest one (over
-`CLOUD_GIVE_UP_FRAME_SECONDS`, 25 frames per second, at ultra; still under 50 on phones) end the volume for good:
-`clouds.inspect().volume` reads `'off'`. When the lower resolutions did not shorten the frames (a display capped at 30 frames
-per second, a busy main thread), they go back to the first one, and stay there unless it proves slower. No step compiles
-anything. Each is logged with the frame time behind it. Name a quality to skip the measuring and keep its volume.
+`CLOUD_ULTRA_RESOLUTION_SCALES` (`CLOUD_LOW_RESOLUTION_SCALES` at `'high'` and on phones). Still slow at the lowest one, they draw
+90 frames without the volume to compare. No shorter (a display capped at 30 frames per second, a busy main thread): the volume
+comes back at the first resolution. Shorter: it stays off for good if frames with it were under 25 per second
+(`CLOUD_GIVE_UP_FRAME_SECONDS`), or under 50 on phones, and `clouds.inspect().volume` reads `'off'`. No step compiles anything.
+Each is logged with the frame time behind it.
+
+Naming a quality skips the measuring and keeps its volume however slow, so leave `'auto'` on phones. `highestQuality="high"` caps
+what `'auto'` picks, for a second layer. A flat sheet (`thicknessMeters` under 100) costs least. Each layer keeps the frames
+it is rebuilt from: two half-float pictures of the screen's size (about 47 MB on a 1170 × 2532 phone), and two more for rain shafts.
 
 ```ts
 import { Clouds } from '@earthkit/clouds'

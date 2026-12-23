@@ -25,8 +25,8 @@ export interface CloudPassHost {
   baseMeters: () => number
   /** The pass is built, under this atmosphere (not on screen yet). */
   built: (atmosphere: Atmosphere | null) => void
-  /** The material compiling in the background (null for none), and the one that has compiled. */
-  compiling: (material: Material | null) => void
+  /** The material compiling in the background and the one that has compiled. */
+  compiling: (material: Material) => void
   compiled: (material: Material) => void
   /** The shafts' pass compiled: frames to show and settle them. */
   showersCompiled: () => void

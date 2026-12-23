@@ -13,7 +13,7 @@ whole globe that needs no data:
 - procedural cover from seeded noise, drifting and reshaping with the wind, or real cover from an image or tiles
   (`<CloudCoverageSource>`);
 - lit by the atmosphere's sun and sky at their own height, and hazed by the air in between;
-- volumetric near the camera on desktops, so you can fly through them;
+- volumetric near the camera, so you can fly through them;
 - shadows on the ground, the sea and lit models (`<CloudShadows>`).
 
 ```sh

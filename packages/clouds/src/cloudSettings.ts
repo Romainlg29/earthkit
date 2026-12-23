@@ -80,6 +80,11 @@ export interface CloudOptions extends CloudSettings {
    */
   quality?: CloudQuality | 'auto'
   /**
+   * The finest quality `'auto'` picks, read once: `'high'` for a second layer above others, so that a desktop does not pay
+   * for two finest volumes, while slow devices still lower it. Default: `'ultra'`.
+   */
+  highestQuality?: CloudQuality
+  /**
    * Starts the worker that generates the volume's 3D noise, read once. Default: `createCloudNoiseWorker`, the
    * package's own, which bundlers that follow `new Worker(new URL(…, import.meta.url))` (Vite, webpack 5, Rollup) load.
    * Pass a factory for your bundler's worker, or null to generate the noise on the main thread (about a second, a row at
@@ -257,7 +262,8 @@ export const DEFAULTS: CloudState = {
  * @example
  * import { Clouds, detectCloudQuality } from '@earthkit/clouds'
  *
- * earth.addPlugin(new Clouds({ quality: detectCloudQuality() }))
+ * // A named quality keeps its resolution and its volume however slow the frames: pass 'auto' to let them drop.
+ * const clouds = new Clouds({ quality: 'auto', coverage: detectCloudQuality() === 'low' ? 0.4 : 0.6 })
  */
 export const detectCloudQuality = (): CloudQuality => {
   const query = (globalThis as { matchMedia?: (query: string) => { matches: boolean } }).matchMedia
@@ -278,13 +284,13 @@ export const CLOUD_SLOWEST_FRAME_SECONDS = 1 / 50
  */
 export const CLOUD_ULTRA_RESOLUTION_SCALES: readonly number[] = [0.5, 1 / 3, 0.25]
 /**
- * The resolution scales `quality: 'auto'` tries on phones (`'low'`), likewise. At the last one the volume is given up for
- * frames over `CLOUD_SLOWEST_FRAME_SECONDS`, unless the lower one shortened nothing (a display capped at 30 per second).
+ * The resolution scales `quality: 'auto'` tries at `'high'` and on phones (`'low'`), likewise. Phones give the volume up
+ * for frames still over `CLOUD_SLOWEST_FRAME_SECONDS` at the last one, if they are shorter without it.
  */
 export const CLOUD_LOW_RESOLUTION_SCALES: readonly number[] = [1 / 3, 0.25]
 /**
  * The median frame time, seconds, above which `quality: 'auto'` gives ultra's volume up once it is at the lowest
- * of `CLOUD_ULTRA_RESOLUTION_SCALES`: 25 frames per second. When the lower ones shortened nothing, the first is kept instead.
+ * of `CLOUD_ULTRA_RESOLUTION_SCALES`: 25 frames per second. When frames are no shorter without it, it comes back at the first.
  */
 export const CLOUD_GIVE_UP_FRAME_SECONDS = 1 / 25
 /** How many frames near the clouds `quality: 'auto'` measures before deciding whether they are too slow. */
