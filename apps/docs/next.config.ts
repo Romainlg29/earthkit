@@ -103,7 +103,8 @@ const config: NextConfig = {
       ),
     }
 
-    // The globes run in the browser only (`ssr: false`), so the server's build leaves out the libraries they import
+    // The globes run in the browser only, so the server's build leaves out their libraries. "Cannot find module 'three'" (or
+    // '@earthkit/globe') means a server component imports one: load it with `dynamic(…, { ssr: false })`
     if (isServer) {
       webpackConfig.plugins.push(new webpack.IgnorePlugin({ resourceRegExp: /^(?:@earthkit|@react-three|@dimforge|three)(?:\/|$)/ }))
     }
