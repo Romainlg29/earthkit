@@ -146,7 +146,8 @@ A linter cannot judge what a comment says. In every review, read each new or cha
 ## Releases
 
 The packages publish to npm under the `@earthkit` scope (`@earthkit/globe`, `@earthkit/draw`, …) with changesets. A
-pull request that changes a published package adds one (`pnpm changeset`); see [.changeset/README.md](.changeset/README.md).
+pull request that changes a published package adds one (`pnpm changeset`, or `pnpm changeset --empty` when users see no
+difference: CI checks), and its text becomes the package's `CHANGELOG.md` and the release notes; see [.changeset/README.md](.changeset/README.md).
 Never publish from a local machine.
 
 `pnpm-workspace.yaml` holds the supply chain rules for dependencies: a new version waits 3 days, one published with weaker

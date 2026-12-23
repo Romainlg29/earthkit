@@ -24,6 +24,7 @@
     "atmosphere.bin.gz",
     "skills",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
   "exports": {
