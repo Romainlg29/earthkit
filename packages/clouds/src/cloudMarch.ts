@@ -306,7 +306,7 @@ export class CloudMarch {
 
   /** One step of the volumetric march: through clear air in strides, through a cloud's column step by step, inside the cloud in parts of one. */
   protected volumeStep(march: VolumeMarch): void {
-    const { transmittance, index, steps, share, jitter, shareStep, advance, stride, clearSteps, part, emptyParts } = march
+    const { transmittance, index, steps, share, jitter, shareStep, advance, stride, clearSteps, part, emptyParts, partsLeft } = march
 
     If(transmittance.lessThan(VOLUME_OPAQUE_TRANSMITTANCE).or(share.greaterThanEqual(1)), () => {
       Break()
@@ -325,18 +325,26 @@ export class CloudMarch {
     }).Else(() => {
       If(inColumn.greaterThan(0), () => {
         clearSteps.assign(0)
-      }).Else(() => {
-        clearSteps.addAssign(1)
-        part.assign(1)
-        emptyParts.assign(1)
-        If(clearSteps.greaterThanEqual(VOLUME_CLEAR_STEPS_BEFORE_STRIDE), () => {
-          stride.assign(VOLUME_CLEAR_STRIDE)
-        })
       })
+        .ElseIf(part.lessThan(1), () => {
+          emptyParts.addAssign(1)
+        })
+        .Else(() => {
+          clearSteps.addAssign(1)
+          emptyParts.assign(1)
+          If(clearSteps.greaterThanEqual(VOLUME_CLEAR_STEPS_BEFORE_STRIDE), () => {
+            stride.assign(VOLUME_CLEAR_STRIDE)
+          })
+        })
       advance.assign(max(min(stride, steps.sub(1).sub(index)), 1))
+      If(part.lessThan(1), () => {
+        advance.assign(part)
+        partsLeft.subAssign(1)
+      })
       If(inColumn.greaterThan(0), () => {
         this.sampleColumn(march, sample)
       })
+      part.assign(select(emptyParts.lessThan(VOLUME_CLOUD_STEP_PARTS).and(partsLeft.greaterThan(0)), part, 1))
       index.addAssign(advance)
       share.assign(index.add(jitter).mul(shareStep))
     })
@@ -417,11 +425,6 @@ export class CloudMarch {
         this.erodeLumps(march, { ...sample, columnExtinction, noisePoint }, lumps)
       }).Else(() => {
         emptyParts.addAssign(1)
-      })
-      If(part.lessThan(1), () => {
-        advance.assign(part)
-        partsLeft.subAssign(1)
-        part.assign(select(emptyParts.lessThan(VOLUME_CLOUD_STEP_PARTS).and(partsLeft.greaterThan(0)), part, 1))
       })
     })
   }
