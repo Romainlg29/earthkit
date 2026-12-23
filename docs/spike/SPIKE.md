@@ -2444,10 +2444,11 @@ the unit circle of longitudes, so they close around the globe) and across it (ki
 bent north and south by two slow swirls. The squares of the two weights add up to 1, so the sum spreads as the other
 types' noise and `coverage` holds.
 
-The layer is stepped through (`marchCirrus`, 8 steps, one from 200 km above): the ice at one place fills a share of the
+The layer is stepped through (`marchCirrus`, 3 to 8 steps by the ray's length, one from 200 km above): the ice at one place fills a share of the
 thickness, at a height that wanders, and trails 7 km behind as it falls, which draws the hooks. The nine or ten noise
 reads sit in one loop with one call: as three loops, which compilers inline, the software renderer lost its device while
-compiling. Fibres are only read where the patches come near enough to the threshold for them to matter.
+compiling. The patches are read first: the swirls and fibres only where the patches come near enough to the threshold for them
+to matter, and only down to the octave that shows.
 
 ### Clouds: the order of the layers
 

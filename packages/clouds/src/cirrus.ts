@@ -12,16 +12,24 @@ import { depthSlackKilometers, shellPixel } from './shellPixel.js'
  * @internal
  */
 export const MOST_CIRRUS_STEPS = 8
+/** The fewest steps where the thickness shows, and how far apart they stand before a ray takes more, kilometres. */
+const FEWEST_CIRRUS_STEPS = 3
+const CIRRUS_STEP_KILOMETERS = 1.5
+/** How much closer together a ray's first steps stand than its last (`marchCirrus`), and the length that takes it all, kilometres. */
+const CIRRUS_STEP_GROWTH = 12
+const CIRRUS_GROWTH_KILOMETERS = 120
+/** How long a ray through the layer reads the coverage once: it changes over hundreds of kilometres. */
+const COVERAGE_ONCE_KILOMETERS = 30
 /** Where the fibres are read: along the wind (a point of the unit circle of longitudes) and across it (kilometres north). */
 const EARTH_RADIUS_KILOMETERS = 6371
 /** The fibres' coarsest octave, as shares of `cloudSizeMeters`: long along the wind, narrow across it. */
 const FIBRE_LENGTH_SHARE = 1
 const FIBRE_WIDTH_SHARE = 0.06
-/** The noise reads, in their order: two slow swirls, then the patches' octaves, then the fibres'. */
+/** The noise reads, in their order: the patches' octaves, then, where there may be ice, two slow swirls and the fibres' octaves. */
 const SWIRLS = 2
 const PATCH_OCTAVES = 3
 const FIBRE_OCTAVES = 5
-const FIRST_FIBRE = SWIRLS + PATCH_OCTAVES
+const FIRST_FIBRE = PATCH_OCTAVES + SWIRLS
 const PATCH_PERSISTENCE = 0.5
 const FIBRE_PERSISTENCE = 0.72
 /** How far the swirls bend the fibres north and south, and how wide they are, as shares of `cloudSizeMeters`: the wide, then the narrow one. */
@@ -75,30 +83,35 @@ export const cirrusField = (shading: CloudShading, at: CirrusPoint): { density: 
   // tens of seconds to compile on a software renderer.
   Loop(loopBound(FIRST_FIBRE + FIBRE_OCTAVES), ({ i }) => {
     const index = float(i).toConst()
-    const swirls = index.lessThan(SWIRLS).toConst()
     const isFibre = index.greaterThanEqual(FIRST_FIBRE).toConst()
+    const swirls = index.greaterThanEqual(PATCH_OCTAVES).and(isFibre.not()).toConst()
+    const firstSwirl = index.equal(PATCH_OCTAVES).toConst()
 
+    // The fibres add at most their weight: where even that stays clear, neither they nor their swirls are read.
+    If(firstSwirl.and(margin.lessThan(-FIBRE_WEIGHT / COVERAGE_NOISE_SPREAD / 2)), () => {
+      Break()
+    })
     If(index.equal(FIRST_FIBRE), () => {
-      // The fibres add at most their weight: where even that stays clear, they are not read.
-      If(margin.lessThan(-FIBRE_WEIGHT / COVERAGE_NOISE_SPREAD / 2), () => {
-        Break()
-      })
       frequency.assign(1)
       amplitude.assign(FIBRE_WEIGHT * fractalScale(FIBRE_OCTAVES, FIBRE_PERSISTENCE))
     })
-    const swirlSize = size.mul(select(index.equal(0), SWIRL_SIZES[0], SWIRL_SIZES[1]))
-    const patchPoint = drifted.div(select(swirls, swirlSize, size)).mul(frequency)
+    const octaveKilometers = select(isFibre, width.mul(2), size).div(frequency)
+    const shown = saturate(octaveKilometers.div(footprintKilometers.mul(SMALLEST_OCTAVE_PIXELS)).sub(1)).toConst()
+
+    // The octaves left are finer still.
+    If(isFibre.and(shown.lessThanEqual(0)), () => {
+      Break()
+    })
+    const swirlSize = size.mul(select(firstSwirl, SWIRL_SIZES[0], SWIRL_SIZES[1]))
+    const patchPoint = select(swirls, drifted.div(swirlSize), drifted.div(size).mul(frequency))
     const bent = alongFibres.add(vec3(0, 0, bend.mul(size).div(width))).mul(frequency)
     const corner = shading.seedOffset.yzx.add(vec3(index.mul(17.13), index.mul(31.71), index.mul(7.37).add(shading.evolution.mul(select(isFibre, 0, 0.5)))))
     const noise = mx_noise_float(select(isFibre, bent, patchPoint).add(corner)).toConst()
 
     If(swirls, () => {
-      bend.addAssign(noise.mul(select(index.equal(0), SWIRL_REACHES[0], SWIRL_REACHES[1])))
+      bend.addAssign(noise.mul(select(firstSwirl, SWIRL_REACHES[0], SWIRL_REACHES[1])))
       wander.addAssign(noise.mul(STRAND_WANDER))
     }).Else(() => {
-      const octaveKilometers = select(isFibre, width.mul(2), size).div(frequency)
-      const shown = saturate(octaveKilometers.div(footprintKilometers.mul(SMALLEST_OCTAVE_PIXELS)).sub(1))
-
       margin.addAssign(noise.mul(shown).mul(amplitude))
       frequency.mulAssign(2)
       amplitude.mulAssign(select(isFibre, FIBRE_PERSISTENCE, PATCH_PERSISTENCE))
@@ -142,7 +155,8 @@ const marchCirrus = (shading: CloudShading, ray: CirrusRay, hit: CloudHit): void
   const length = end.sub(start).toConst()
 
   If(length.greaterThan(0), () => {
-    const coverageAlong = shading.weatherAlongRay(ray)
+    const coverageAlong = shading.weatherAlongRay({ ...ray, readOnceKilometers: COVERAGE_ONCE_KILOMETERS })
+    const growth = saturate(length.div(CIRRUS_GROWTH_KILOMETERS)).mul(CIRRUS_STEP_GROWTH).toConst()
     const depth = float(0).toVar()
     const weightedDistance = float(0).toVar()
 
@@ -151,9 +165,12 @@ const marchCirrus = (shading: CloudShading, ray: CirrusRay, hit: CloudHit): void
         Break()
       })
       const share = float(i).add(jitter).div(steps).toConst()
-      // Distances a share u of the ray away: (u + 3 u²) / 4, so a step there is (1 + 6 u) / 4 of an even one.
-      const distance = start.add(length.mul(share.add(share.mul(share).mul(3)).div(4))).toConst() as unknown as Node<'float'>
-      const step = length.mul(share.mul(6).add(1).div(4)).div(steps).toConst()
+      // Distances a share u of the ray away: (u + g u²) / (1 + g), so a step there is (1 + 2 g u) / (1 + g) of an even one.
+      const distance = start.add(length.mul(share.add(share.mul(share).mul(growth)).div(growth.add(1)))).toConst() as unknown as Node<'float'>
+      const step = length
+        .mul(share.mul(growth).mul(2).add(1).div(growth.add(1)))
+        .div(steps)
+        .toConst()
       const point = cameraKilometers.add(direction.mul(distance)).toConst() as unknown as Node<'vec3'>
       const radius = point.length()
       const height = saturate(radius.sub(radius.div(point.mul(shading.inverseBaseRadii).length())).div(shading.thicknessKilometers)).toConst()
@@ -201,7 +218,7 @@ const marchCirrus = (shading: CloudShading, ray: CirrusRay, hit: CloudHit): void
  * @internal
  */
 export const findCirrus = (shading: CloudShading, pass: CloudPassFrame, pixel: CloudPixelRay & { depthOffsetPixels: number }, hit: CloudHit): void => {
-  const { cameraKilometers, cirrusSteps: steps } = pass.view
+  const { cameraKilometers, cirrusSteps } = pass.view
   const { direction, sceneKilometers, pixelPerKilometer } = pixel
   const slab = shading.slabSegment(pass.view, direction)
 
@@ -210,6 +227,7 @@ export const findCirrus = (shading: CloudShading, pass: CloudPassFrame, pixel: C
     const seen = shellPixel({ cameraKilometers, direction, distanceKilometers: start, pixelPerKilometer }, shading.inverseSquaredRadii)
     const slackKilometers = depthSlackKilometers(seen, pass.view.scaledOffsetTop.greaterThan(0), pixel.depthOffsetPixels)
     const end = min(slab.leave, sceneKilometers.add(slackKilometers)).toConst()
+    const steps = min(cirrusSteps, max(end.sub(start).div(CIRRUS_STEP_KILOMETERS).ceil(), FEWEST_CIRRUS_STEPS)).toConst() as unknown as Node<'float'>
     const jitter = select(steps.greaterThan(1), pass.jitter, 0.5) as unknown as Node<'float'>
 
     marchCirrus(shading, { cameraKilometers, direction, start, end, pixelPerKilometer, jitter, steps }, hit)

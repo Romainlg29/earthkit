@@ -64,6 +64,8 @@ export interface CloudRaySpan {
   start: Node<'float'>
   end: Node<'float'>
   pixelPerKilometer: Node<'float'>
+  /** A ray no longer than this, kilometres, reads what changes slowly along it once instead of three times. Default: never. */
+  readOnceKilometers?: number
 }
 
 /**
@@ -214,7 +216,7 @@ export class CloudShading {
 
   /** A field that changes slowly over the globe along a ray from `start` to `end`: read at both ends and halfway, and mixed between. */
   alongRay(
-    { cameraKilometers, direction, start, end, pixelPerKilometer }: CloudRaySpan,
+    { cameraKilometers, direction, start, end, pixelPerKilometer, readOnceKilometers }: CloudRaySpan,
     sample: (point: Node<'vec3'>, drifted: Node<'vec3'>, footprintKilometers: Node<'float'>) => Node<'float'>,
   ): (distanceKilometers: Node<'float'>) => Node<'float'> {
     const sampleAt = (distanceKilometers: Node<'float'>): Node<'float'> => {
@@ -236,6 +238,13 @@ export class CloudShading {
 
       If(i.equal(0), () => {
         first.assign(value)
+        if (readOnceKilometers !== undefined) {
+          If(end.sub(start).lessThan(readOnceKilometers), () => {
+            middle.assign(value)
+            last.assign(value)
+            Break()
+          })
+        }
       })
         .ElseIf(i.equal(1), () => {
           middle.assign(value)
