@@ -2469,6 +2469,13 @@ start + length (a u + (1 - a) u²), and a step there is length (a + 2 (1 - a) u)
 own share of a step, so their banding becomes a fine, even grain. A short ray (up or down through the layer) takes
 fewer steps, about one per `VOLUME_SHORTEST_STEP_KILOMETERS`.
 
+### Clouds: a volume at every quality
+
+`'high'` used to draw the height field alone and `'low'` a sheet, so a phone's clouds were cut-outs and a second layer at
+`'high'` vanished as the camera reached it. The volume's cost follows pixels times steps, so the lower qualities draw it in 64 and
+40 steps at a third of the width and height (a ninth of the pixels) instead of 96 at half. At 32 steps cloud edges showed
+a fur of single steps. `'auto'` ends a slow volume by its range, a uniform, so nothing compiles again.
+
 ### Clouds: the volume's shape
 
 The clouds' density at a point of the noise, at a height in the layer, before erosion (Schneider 2015, 2017): the
@@ -2510,8 +2517,16 @@ and dense clouds stand up from the layer. Under `<Atmosphere>` they are lit by i
 sunset), bright on top and grey underneath as thick cloud is, with a silver lining against the sun, and hazed by
 the air between them and the camera. Without one they are drawn white, as on a map.
 
-They fade out as the camera comes within about a kilometre of the layer (they read as a sheet up close), are hidden
-inside it, and fade on the way to the flat map. Changing the settings (`setSettings`) updates uniforms only.
+Without a volume (a flat sheet) they fade out as the camera comes within about a kilometre of the layer and are hidden
+inside it. They fade on the way to the flat map. Changing the settings (`setSettings`) updates uniforms only.
+
+### Tile parsing: a budget per frame
+
+3DTilesRenderer starts up to five parse jobs in one animation frame. Past the source's last level a job cuts a child out of its
+parent's mesh on the main thread (2 ms for 2,000 triangles, 9 ms for 8,000 on a server CPU), so turning the camera in the
+weather example dropped frames (55 over 34 ms in a flight on an M4, none with a shader built). `FrameBudgetQueue` starts
+no more once 4 ms have passed (12 ms until the first view has loaded). Clipping only the triangles of the child's
+quadrant saved a third at 8,000 triangles and nothing at 2,000: not kept.
 
 ### Frame cost: where it goes, and what the scene pass leaves behind
 

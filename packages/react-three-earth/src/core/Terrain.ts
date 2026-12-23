@@ -14,7 +14,7 @@ import { TileMaterialReplacementPlugin, type MaterialFactory } from '../tiles/Ti
 import type { BackgroundCompilationGroup } from './backgroundCompilation.js'
 import { SettledSelectionPlugin } from '../tiles/SettledSelectionPlugin.js'
 import { WaterInView } from '../tiles/WaterInView.js'
-import { createTilesScene, extrusionsOf, prepareLoadedModels, recomposeScene, screenSymbolsOf, TERRAIN_LAYER } from './terrainSupport.js'
+import { budgetTiles, createTilesScene, extrusionsOf, prepareLoadedModels, recomposeScene, screenSymbolsOf, TERRAIN_LAYER } from './terrainSupport.js'
 import { TilesFadePlugin } from '../tiles/TilesFadePlugin.js'
 import { TerrainShadingSet } from '../tiles/terrainMaterialSlots.js'
 import { nextTerrainVersion, TerrainHeights } from '../tiles/terrainHeights.js'
@@ -192,8 +192,7 @@ export class Terrain implements AttributionProvider {
 
     if (errorTargetPixels !== undefined) this.tiles.errorTarget = errorTargetPixels
 
-    this.tiles.lruCache.maxBytesSize = memoryBudgetBytes
-    this.tiles.lruCache.minBytesSize = memoryBudgetBytes * 0.75
+    budgetTiles(this.tiles, memoryBudgetBytes)
     this.exaggeration = exaggeration
   }
 

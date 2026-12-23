@@ -1,6 +1,7 @@
-import type { Tile } from '3d-tiles-renderer'
+import type { LRUCache, PriorityQueue, Tile } from '3d-tiles-renderer'
 import { Scene, type Material, type Object3D } from 'three'
 
+import { FrameBudgetQueue } from '../tiles/FrameBudgetQueue.js'
 import { keepTileSplitsOnSourceHeights, type QuantizedMeshPluginLike } from '../tiles/terrainEditSplits.js'
 import type { TerrainEditTiles } from '../tiles/TerrainEditTiles.js'
 import { recomposeTerrainMaterial } from '../tiles/terrainMaterialSlots.js'
@@ -31,6 +32,25 @@ export const createTilesScene = (): Scene => {
   scene.matrixWorldAutoUpdate = false
 
   return scene
+}
+
+/**
+ * Gives a terrain's tiles their memory, and a parse queue of their own that holds a frame for a few milliseconds at most
+ * (`FrameBudgetQueue`), less once the first view has loaded.
+ *
+ * @internal
+ */
+export const budgetTiles = (tiles: object, memoryBudgetBytes: number): void => {
+  const renderer = tiles as { lruCache: LRUCache; parseQueue: PriorityQueue; addEventListener(type: 'tiles-load-end', listener: () => void): void }
+  const queue = new FrameBudgetQueue()
+
+  renderer.lruCache.maxBytesSize = memoryBudgetBytes
+  renderer.lruCache.minBytesSize = memoryBudgetBytes * 0.75
+
+  queue.maxJobs = renderer.parseQueue.maxJobs
+  queue.priorityCallback = renderer.parseQueue.priorityCallback
+  renderer.parseQueue = queue
+  renderer.addEventListener('tiles-load-end', () => queue.startMoving())
 }
 
 /**
