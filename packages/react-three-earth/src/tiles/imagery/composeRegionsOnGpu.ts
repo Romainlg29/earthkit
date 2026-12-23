@@ -39,7 +39,7 @@ export interface TiledRegionImageSourceLike {
 const BOUNDS_EPSILON = 1e-10
 
 /** Calls back with every source tile covering the range at the level (clamped to the tiling's levels). */
-const forEachTileInBounds = (
+export const forEachTileInBounds = (
   range: NormalizedRange,
   level: number,
   tiling: TilingSchemeLike,

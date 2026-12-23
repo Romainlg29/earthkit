@@ -1,3 +1,5 @@
+import { isMissingPicture } from './XYZImageryOverlay.js'
+
 /** How long failed ground textures wait before each new try, all of them together. */
 const RETRY_DELAYS_MILLISECONDS = [500, 2000, 5000, 15_000, 30_000, 60_000]
 /** Promise turns after which 3DTilesRenderer's cache has let go of what was released: the region, then its source tiles. */
@@ -16,6 +18,8 @@ interface TextureOverlay {
   /** A promise, unless the texture is there already. */
   lockTexture(range: number[]): unknown
   releaseTexture(range: number[]): void
+  /** Holds the source tiles that did not fail. Returns what lets go of them. */
+  keepImages?(range: number[]): () => void
 }
 
 /** What `FailedTextureRetry` reads of upstream's `ImageOverlayPlugin`, whose private methods it calls. */
@@ -39,6 +43,8 @@ interface FailedTexture {
   overlay: TextureOverlay & object
   info: TileTexture
   range: number[]
+  /** Lets go of its source tiles that did not fail. */
+  releaseKept: (() => void) | undefined
 }
 
 /**
@@ -68,8 +74,7 @@ export class FailedTextureRetry {
 
   /** Call it when the texture of an overlay on a terrain tile fails (`load-error`). */
   report(tile: object, overlay: object, error: unknown): void {
-    // The answer was no picture: a 404.
-    if ((error as Error | undefined)?.name === 'InvalidStateError') {
+    if (isMissingPicture(error)) {
       const info = this.host.overlayInfo.get(overlay)?.tileInfo.get(tile)
 
       if (info !== undefined) this.missing.add(info)
@@ -106,7 +111,12 @@ export class FailedTextureRetry {
     // No frame runs meanwhile, so no tile is shown, hidden or let go while it locks nothing.
     for (let turn = 0; turn < RELEASE_TURNS; turn++) await Promise.resolve()
 
-    await Promise.allSettled(textures.map(texture => this.load(texture)))
+    const loads = textures.map(texture => this.load(texture))
+
+    // The new tries hold them now.
+    for (const { releaseKept } of textures) releaseKept?.()
+
+    await Promise.allSettled(loads)
     this.running = false
     const givesUp = this.tries === RETRY_DELAYS_MILLISECONDS.length
 
@@ -132,8 +142,9 @@ export class FailedTextureRetry {
 
         info.failed = false
         info.range = null
+        if (!unused) textures.push({ tile, overlay, info, range, releaseKept: overlay.keepImages?.(range) })
+
         overlay.releaseTexture(range)
-        if (!unused) textures.push({ tile, overlay, info, range })
       }
     }
 

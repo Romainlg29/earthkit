@@ -16,6 +16,8 @@ interface Info {
 /** Two parts of one source tile: two terrain tiles that share it. */
 const LEFT = [0, 0, 0.25, 0.5]
 const RIGHT = [0.25, 0, 0.5, 0.5]
+/** A part of two source tiles, side by side. */
+const BOTH = [0.25, 0, 0.75, 0.5]
 /** A part of another source tile. */
 const OTHER = [0.5, 0, 0.75, 0.5]
 
@@ -32,17 +34,19 @@ afterEach(() => {
 })
 
 /** Terrain tiles over a real imagery overlay, whose server answers with `statuses` in turn, then 200. */
-const setUp = async (statuses: number[]) => {
+const setUp = async (statuses: Array<number | Promise<number>>) => {
   const requests: number[] = []
   const overlay = new XYZImageryOverlay({ url: 'https://maps.test/{z}/{x}/{y}.png', levels: 2, projection: 'EPSG:3857' })
   const textures = overlay as unknown as { setResolution(pixels: number): void; lockTexture(range: number[]): Promise<Texture> | Texture }
 
   overlay.compositor = new ImageryCompositor({ budgetMilliseconds: Infinity })
-  overlay.fetch = () => {
+  overlay.fetch = async (_url, options) => {
     requests.push(Date.now())
-    const status = statuses.shift() ?? 200
+    const status = (await statuses.shift()) ?? 200
 
-    return Promise.resolve(new Response(status === 200 ? 'picture' : null, { status }))
+    options?.signal?.throwIfAborted()
+
+    return new Response(status === 200 ? 'picture' : null, { status })
   }
 
   await overlay._init()
@@ -118,6 +122,33 @@ describe('FailedTextureRetry', () => {
     await pass(1000)
     expect(requests).toHaveLength(3)
     expect(updated).toEqual([other.tile])
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('asks only for the source tiles that failed, not for those that arrived, still load or do not exist', async () => {
+    const { requests, updated, addTile, pass } = await setUp([200, 503])
+    const both = addTile(BOTH)
+
+    await pass(1000)
+    expect(requests).toHaveLength(3)
+    expect(updated).toEqual([both.tile])
+
+    const arrivesLater = new Promise<number>(resolve => {
+      setTimeout(() => resolve(200), 800)
+    })
+    const slow = await setUp([503, arrivesLater])
+    const late = slow.addTile(BOTH)
+
+    await slow.pass(1500)
+    expect(slow.requests).toHaveLength(3)
+    expect(slow.updated).toEqual([late.tile])
+
+    const mixed = await setUp([503, 404])
+
+    mixed.addTile(BOTH)
+    await mixed.pass(100_000)
+    expect(mixed.requests).toHaveLength(3)
+    expect(mixed.updated).toEqual([])
     expect(vi.getTimerCount()).toBe(0)
   })
 
