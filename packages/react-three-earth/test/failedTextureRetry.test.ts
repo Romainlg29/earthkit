@@ -89,7 +89,7 @@ const setUp = async (statuses: Array<number | Promise<number>>) => {
     }
   }
 
-  return { requests, retry, host, tileInfo, updated, lock, addTile, pass }
+  return { overlay, requests, retry, host, tileInfo, updated, lock, addTile, pass }
 }
 
 describe('FailedTextureRetry', () => {
@@ -125,13 +125,34 @@ describe('FailedTextureRetry', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
+  it('is not held back by a terrain tile that failed itself while it locked the same source tile', async () => {
+    const { requests, updated, tileInfo, host, lock, addTile, pass } = await setUp([503])
+    const left = addTile(LEFT)
+    const failed = { internal: { loadingState: -1 } }
+    const info: Info = { range: RIGHT, failed: false, target: null }
+
+    tileInfo.set(failed, info)
+    host.tileControllers.set(failed, new AbortController())
+    lock(RIGHT)
+    await pass(1000)
+    expect(requests).toHaveLength(2)
+    expect(updated).toEqual([left.tile])
+    expect(info.range).toBeNull()
+  })
+})
+
+describe('FailedTextureRetry, over several source tiles', () => {
   it('asks only for the source tiles that failed, not for those that arrived, still load or do not exist', async () => {
-    const { requests, updated, addTile, pass } = await setUp([200, 503])
+    const { requests, updated, addTile, pass, overlay } = await setUp([200, 503])
     const both = addTile(BOTH)
 
     await pass(1000)
     expect(requests).toHaveLength(3)
     expect(updated).toEqual([both.tile])
+    // Nothing holds them but the texture.
+    ;(overlay as unknown as { releaseTexture(range: number[]): void }).releaseTexture(BOTH)
+    await pass(50)
+    expect(Object.keys((overlay.imageSource as unknown as { cache: object }).cache)).toEqual([])
 
     const arrivesLater = new Promise<number>(resolve => {
       setTimeout(() => resolve(200), 800)
@@ -150,21 +171,6 @@ describe('FailedTextureRetry', () => {
     expect(mixed.requests).toHaveLength(3)
     expect(mixed.updated).toEqual([])
     expect(vi.getTimerCount()).toBe(0)
-  })
-
-  it('is not held back by a terrain tile that failed itself while it locked the same source tile', async () => {
-    const { requests, updated, tileInfo, host, lock, addTile, pass } = await setUp([503])
-    const left = addTile(LEFT)
-    const failed = { internal: { loadingState: -1 } }
-    const info: Info = { range: RIGHT, failed: false, target: null }
-
-    tileInfo.set(failed, info)
-    host.tileControllers.set(failed, new AbortController())
-    lock(RIGHT)
-    await pass(1000)
-    expect(requests).toHaveLength(2)
-    expect(updated).toEqual([left.tile])
-    expect(info.range).toBeNull()
   })
 })
 
