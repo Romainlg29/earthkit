@@ -8,7 +8,7 @@ const PAGE_THREE = '/@id/three/webgpu'
 const PAGE_TSL = '/@id/three/tsl'
 
 // A dark cross of thin bars 60 m in front of the camera, square to it: long edges against the clouds.
-const addCross = page =>
+export const addCross = page =>
   page.evaluate(async three => {
     const { BoxGeometry, Group, Mesh, MeshBasicMaterial, Vector3 } = await import(three)
     const cross = new Group()
@@ -27,6 +27,7 @@ const addCross = page =>
     cross.quaternion.copy(window.camera.quaternion)
     cross.position.copy(window.camera.position).add(new Vector3(0, 0, -60).applyQuaternion(window.camera.quaternion))
     scene.add(cross)
+    window.cross = cross
     window.earth.requestFrame()
   }, PAGE_THREE)
 

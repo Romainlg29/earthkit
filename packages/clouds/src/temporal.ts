@@ -42,9 +42,8 @@ const NEIGHBOURS = [
   [-1, -1],
 ] as const
 
-/** The rays that tell whether an object's edge crosses the ones around a pixel: the nearest, and the corners. */
-export const EDGE_RAYS = [
-  [0, 0],
+/** The directions of the rays at the corners around a pixel. */
+export const CORNERS = [
   [1, 1],
   [-1, 1],
   [1, -1],
@@ -216,14 +215,17 @@ export class CloudTemporalNode extends Node {
         return min(here, there).greaterThan(max(here, there).mul(SAME_SCENE_SHARE)).toConst() as unknown as Node<'bool'>
       }
 
+      const offset = aligned.div(texel).sub(nearest).toConst()
+      // The colours around were read between rays, up to two away on the side the pixel is off the nearest: an edge there
+      // counts too, or a turn leaves dots of cloud on an object. The next rays on that side weigh most: a thin object hides there.
+      const side = offset.sign().toConst()
+      const reached = [vec2(0), vec2(side.x, 0), vec2(0, side.y), ...CORNERS.map(([x, y]) => side.mul(0.5).add(vec2(x, y).mul(1.5)))]
       let edge: Node<'bool'> = bool(false)
 
-      for (const [x, y] of EDGE_RAYS) edge = edge.or(isSameSide(nearest.add(vec2(x, y)) as unknown as Node<'vec2'>).not()) as unknown as Node<'bool'>
+      for (const ray of reached) edge = edge.or(isSameSide(nearest.add(ray) as unknown as Node<'vec2'>).not()) as unknown as Node<'bool'>
 
       // Most clouds' own edges end here, with no object by them.
       If(edge, () => {
-        const offset = aligned.div(texel).sub(nearest).toConst()
-
         this.blendOwnSide({ nearest, offset, texel } as unknown as RaysAround, isSameSide, around)
       })
     })
