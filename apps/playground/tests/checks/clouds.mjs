@@ -24,7 +24,7 @@ const setCoverage = (page, coverage) =>
 const setInstalled = (page, installed) =>
   page.evaluate(installed => (installed ? window.earth.addPlugin(window.clouds) : window.earth.removePlugin(window.clouds)), installed)
 // The clouds are rebuilt over about 32 frames after a change, which can take longer than a fixed wait on WebGL 2.
-const cloudsSettled = page =>
+const cloudsSettled = (page, frames = 40) =>
   page.evaluate(
     frames =>
       new Promise(resolve => {
@@ -32,7 +32,7 @@ const cloudsSettled = page =>
 
         next()
       }),
-    40,
+    frames,
   )
 // The share of pixels in a box whose luminance moved over 20 levels from the base screenshot (`base: true` keeps
 // this one as the base): what the clouds changed, whatever the ground and haze look like. With `brighterThan`, the share
@@ -181,7 +181,9 @@ const cloudsInOrbit = async (query, changedShare) => {
   await orbit.page.evaluate(() => window.clouds.setCoverageMap(null))
   await orbit.page.evaluate(() => window.earth.setView('2d', { durationSeconds: 0 }))
   await orbit.page.waitForTimeout(500)
-  // The flat map is all ground: a tile sharpening between the two pictures would count as cloud.
+  // The flat map is all ground: a tile sharpening between the two pictures would count as cloud. The terrain only knows
+  // it has tiles to load once a frame has drawn the new view.
+  await cloudsSettled(orbit.page, 3)
   await orbit.page.waitForFunction(() => !window.earth.terrain.loading, null, { timeout: 480_000, polling: 500 })
   await setInstalled(orbit.page, false)
   await changedShare(orbit.page, 'flat-none', { base: true })
