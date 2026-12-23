@@ -2376,7 +2376,8 @@ Everywhere in cumulus, it paled the grey-blue bases and flanks they show from ou
 2,300 m in the storm preset, about 110 in fair weather's. From inside a cloud nothing past a few hundred metres shows, so the light now fades in cumulus with the distance
 from the camera (`CUMULUS_INSIDE_REACH_KILOMETERS`, e-folding over 200 m) and not with height, as no lumps are seen from above there: 190 and 194 in the storm, about 180 in fair
 weather, and `'varied'` clouds blend the two by how heaped they are. It goes by the distance alone, so a base or a
-flank within a few hundred metres pales a little from clear air too: fair clouds average 0.08 of 255 apart from about 900 m under their base, and 1 at most from 50 and 150 m under it.
+flank within a few hundred metres pales a little from clear air too: fair clouds looked at from
+900 m under their base average 0.3 of 255 apart, 0.6 from 400 m, and 9 from 50 m, where the base fills the view.
 
 ### Clouds: silhouettes
 

@@ -290,7 +290,7 @@ export const CLOUD_ULTRA_RESOLUTION_SCALES: readonly number[] = [0.5, 1 / 3, 0.2
 export const CLOUD_LOW_RESOLUTION_SCALES: readonly number[] = [1 / 3, 0.25]
 /**
  * The median frame time, seconds, above which `quality: 'auto'` gives ultra's volume up once it is at the lowest
- * of `CLOUD_ULTRA_RESOLUTION_SCALES`: 25 frames per second. When frames are no shorter without it, it comes back.
+ * of `CLOUD_ULTRA_RESOLUTION_SCALES`: 25 frames per second. Only then does it draw a few seconds without the volume to compare.
  */
 export const CLOUD_GIVE_UP_FRAME_SECONDS = 1 / 25
 /** How many frames near the clouds `quality: 'auto'` measures before deciding whether they are too slow. */
