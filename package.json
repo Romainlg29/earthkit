@@ -23,7 +23,7 @@
     "format:check": "oxfmt --check"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=22.15"
   },
   "packageManager": "pnpm@10.28.0",
   "devDependencies": {

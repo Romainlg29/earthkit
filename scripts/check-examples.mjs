@@ -53,6 +53,9 @@ const checkedPatterns = configuration.overrides
   .map(glob => globToRegExp(glob))
 const isChecked = file => checkedPatterns.some(pattern => pattern.test(relative(workspaceDirectory, file).replaceAll('\\', '/')))
 
+/** A path from the workspace's root, with slashes. */
+const toRelative = path => relative(workspaceDirectory, path).replaceAll('\\', '/')
+
 /** The files under `directory` that `accepts` takes, by path. */
 const listFiles = (directory, accepts) =>
   existsSync(directory)
@@ -117,7 +120,8 @@ const readSkillExamples = file => {
   for (let start = 0; start < lines.length; start++) {
     const opening = /^( {0,3})(`{3,}|~{3,})(.*)$/.exec(lines[start])
 
-    if (opening === null) continue
+    // A backtick after the opening's own is inline code, not a fence
+    if (opening === null || (opening[2].startsWith('`') && opening[3].includes('`'))) continue
 
     const [, indent, marker, information] = opening
     const isClosing = line => /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line)?.[1].startsWith(marker) === true
@@ -194,48 +198,31 @@ const runCompiler = configurationPath =>
   new Promise((settle, fail) => {
     const child = spawn(process.execPath, [compiler, '--noEmit', '--pretty', 'false', '-p', configurationPath], { cwd: workspaceDirectory })
     let output = ''
-
     const collect = text => (output += text)
 
     child.stdout.setEncoding('utf8').on('data', collect)
     child.stderr.setEncoding('utf8').on('data', collect)
     child.on('error', fail)
-    child.on('close', () => settle(output))
+    child.on('close', (status, signal) => {
+      // Errors without a file (a wrong option) or a compiler that was stopped: the examples were not checked
+      if (signal !== null || /^error TS/m.test(output)) fail(new Error(`tsrs could not check the examples (${signal ?? status}):\n${output}`))
+      else settle(output)
+    })
   })
 
-/** Writes a kind's examples beside their package, so they import what it installs, checks them and returns the errors. */
-const checkKind = async ({ name, label, listFiles: listDocumented, readExamples, compilerOptions, isIgnored, lineOf }) => {
-  const origins = new Map()
-
-  for (const folder of packageFolders) {
-    const directory = join(packagesDirectory, folder, '.examples', name)
-
-    mkdirSync(directory, { recursive: true })
-
-    for (const file of listDocumented(folder)) {
-      for (const example of readExamples(file)) {
-        const path = join(directory, `example${origins.size}.${example.extension}`)
-
-        writeFileSync(path, example.code)
-        origins.set(relative(workspaceDirectory, path).replaceAll('\\', '/'), { ...example, file: relative(workspaceDirectory, file).replaceAll('\\', '/') })
-      }
-    }
-  }
-
-  if (origins.size === 0) throw new Error(`No ${label} found: check how scripts/check-examples.mjs lists them.`)
-
+/** Checks the example files at `examplePaths` in one program and returns the compiler's errors in them. */
+const checkProgram = async (name, examplePaths, compilerOptions) => {
   // A type error on purpose: tsrs stops before the types at some errors, and one that is ignored here would hide all the rest
   const sentinel = `.examples/${name}-sentinel.ts`
-
-  writeFileSync(join(workspaceDirectory, sentinel), 'export const sentinel: string = 0\n')
   const configurationPath = join(workspaceDirectory, '.examples', `${name}.json`)
 
+  writeFileSync(join(workspaceDirectory, sentinel), 'export const sentinel: string = 0\n')
   writeFileSync(
     configurationPath,
     JSON.stringify({
       extends: '../tsconfig.base.json',
       compilerOptions: { ...compilerOptions, paths: Object.fromEntries(paths) },
-      files: [sentinel, ...origins.keys()].map(path => `../${path}`),
+      files: [sentinel, ...examplePaths].map(path => `../${path}`),
     }),
   )
   const output = await runCompiler(configurationPath)
@@ -246,17 +233,46 @@ const checkKind = async ({ name, label, listFiles: listDocumented, readExamples,
     message,
   }))
 
-  const errors = diagnostics
-    .filter(diagnostic => origins.has(diagnostic.path) && !isIgnored(diagnostic))
-    .map(({ path, line, code, message }) => {
+  return { diagnostics, typesChecked: diagnostics.some(diagnostic => diagnostic.path === sentinel), output }
+}
+
+/** Writes a kind's examples beside their package, so they import what it installs, checks them and returns the errors. */
+const checkKind = async ({ name, label, listFiles: listDocumented, readExamples, compilerOptions, isIgnored, lineOf }) => {
+  const origins = new Map()
+  // One program for every package, except those whose examples declare globals: the other packages' would see them
+  const programs = new Map([[name, []]])
+
+  for (const folder of packageFolders) {
+    const directory = join(packagesDirectory, folder, '.examples', name)
+    const examples = listDocumented(folder).flatMap(file => readExamples(file).map(example => ({ ...example, file: toRelative(file) })))
+    const program = examples.some(example => /\bdeclare\s+(?:global|module)\b/.test(example.code)) ? `${name}-${folder}` : name
+
+    mkdirSync(directory, { recursive: true })
+    if (!programs.has(program)) programs.set(program, [])
+
+    for (const example of examples) {
+      const path = join(directory, `example${origins.size}.${example.extension}`)
+
+      writeFileSync(path, example.code)
+      origins.set(toRelative(path), example)
+      programs.get(program).push(toRelative(path))
+    }
+  }
+
+  if (origins.size === 0) throw new Error(`No ${label} found: check how scripts/check-examples.mjs lists them.`)
+
+  const results = await Promise.all(Array.from(programs, ([program, examplePaths]) => checkProgram(program, examplePaths, compilerOptions)))
+  const errors = results.flatMap(({ diagnostics, typesChecked, output }) => {
+    const found = diagnostics.filter(diagnostic => origins.has(diagnostic.path) && !isIgnored(diagnostic))
+
+    if (found.length === 0 && !typesChecked) throw new Error(`The types of the ${label} were not checked:\n${output}`)
+
+    return found.map(({ path, line, code, message }) => {
       const origin = origins.get(path)
 
       return `${origin.file}:${lineOf(origin, line)} - TS${code}: ${message}`
     })
-
-  if (errors.length === 0 && !diagnostics.some(diagnostic => diagnostic.path === sentinel)) {
-    throw new Error(`The types of the ${label} were not checked:\n${output}`)
-  }
+  })
 
   return { errors, summary: `${origins.size} ${label}` }
 }
@@ -276,7 +292,7 @@ try {
 
   if (errors.length > 0) {
     console.error(errors.join('\n'))
-    console.error(`${errors.length} errors in the examples. Fix them, or mark a fence \`ts no-check\` if it cannot compile on its own.`)
+    console.error(`Errors in the examples: ${errors.length}. Fix them, or mark a fence \`ts no-check\` if it cannot compile on its own.`)
     process.exitCode = 1
   } else {
     console.log(`${results.map(result => result.summary).join(' and ')} typecheck.`)
