@@ -1,15 +1,7 @@
 import type { Node, RTTNode, TextureNode, UniformNode } from 'three/webgpu'
 import { CLOUD_QUALITY_LEVELS, CLOUD_VOLUME_FADE_SHARE, type CloudState } from './cloudSettings.js'
 import { HalfFloatType, type Material, type PerspectiveCamera, Vector2 } from 'three'
-import {
-  type CloudHit,
-  type CloudVolume,
-  DOME_TOP_LIGHT_GAIN,
-  VOLUME_REPROJECTION_DEPTH_KILOMETERS,
-  cloudOpacity,
-  fractional,
-  shellCrossing,
-} from './cloudNodes.js'
+import { type CloudHit, type CloudVolume, DOME_TOP_LIGHT_GAIN, VOLUME_REPROJECTION_DEPTH_KILOMETERS, cloudOpacity, shellCrossing } from './cloudNodes.js'
 import { findCirrus } from './cirrus.js'
 import { composeCloudLayer, over, stackCloudLayer, type StackedCloudLayer } from './cloudLayerStack.js'
 import type { CloudLighting } from './cloudLighting.js'
@@ -17,7 +9,7 @@ import type { CloudMarch } from './cloudMarch.js'
 import type { CloudPassFrame, CloudPixelRay, CloudRayAim, CloudSheetFind } from './cloudPassTypes.js'
 import type { CloudPassHost } from './cloudPassHost.js'
 import type { CloudShading } from './cloudShading.js'
-import { CloudTemporalNode, cloudFrameOffset, type CloudSceneDistance } from './temporal.js'
+import { CloudTemporalNode, cloudFrameJitter, cloudFrameOffset, type CloudSceneDistance } from './temporal.js'
 import { DEPTH_SAMPLE_OFFSET_PIXELS, depthSlackKilometers, shellPixel } from './shellPixel.js'
 import { rainShafts } from './rainShafts.js'
 import { Fn, If, float, isBackgroundDepth, max, min, property, rtt, saturate, screenSize, screenUV, select, uniform, vec3, vec4 } from 'three/tsl'
@@ -115,7 +107,7 @@ export class CloudPass {
     const resolutionScale = this.host.resolutionScale()
     // Drawn at a lower resolution and rebuilt from the frames before: the rays and the steps move a little each frame.
     const frameOffset = uniform(new Vector2()).onFrameUpdate(({ frameId }, self) => void cloudFrameOffset(frameId, self.value))
-    const frameShare = uniform(0).onFrameUpdate(({ frameId }) => fractional((frameId % 64) * 0.618034))
+    const frameShare = uniform(0).onFrameUpdate(({ frameId }) => cloudFrameJitter(frameId))
     // Moved by a share each frame, so that the frames rebuilt together see different steps.
     const jitter = interleavedGradientNoise(frameShare)
     // The clouds near the camera are a volume, and the layer is only drawn beyond, where the volume

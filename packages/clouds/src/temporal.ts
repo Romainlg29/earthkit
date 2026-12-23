@@ -2,6 +2,7 @@ import { createScreenCameraNodes, screenViewDirection, viewToWorldDirection, typ
 import { HalfFloatType, LinearFilter, Matrix3, Matrix4, RenderTarget, Vector2, Vector3, type Camera, type PerspectiveCamera } from 'three'
 import { bool, dot, exp, float, Fn, int, getScreenPosition, If, max, min, mix, screenUV, texture, uniform, vec2, vec4 } from 'three/tsl'
 import { Node, NodeMaterial, NodeUpdateType, QuadMesh, RendererUtils, type NodeBuilder, type NodeFrame, type TextureNode } from 'three/webgpu'
+import { fractional } from './cloudNodes.js'
 
 /** The share of the history kept each frame where it is valid: about the last ten frames count. */
 const CLOUD_HISTORY_WEIGHT = 0.9
@@ -331,6 +332,21 @@ export const cloudFrameOffset = (frame: number, target = new Vector2()): Vector2
 
   return target.set(halton(index, 2) - 0.5, halton(index, 3) - 0.5)
 }
+
+/**
+ * How much further into a step the march starts each frame. The rays' offset comes back every eight frames: over those
+ * it must move on by the golden ratio's share, or each offset would keep about the same start and draw a grid of dots.
+ */
+const JITTER_FRAME_STEP = (4 + 0.618034) / 8
+
+/**
+ * Internal: how far into a step the clouds' march starts in a frame, from 0 to 1, on top of each pixel's own share.
+ *
+ * @example
+ * // no-check
+ * // Usage sketch: const start = cloudFrameJitter(frameNumber)
+ */
+export const cloudFrameJitter = (frame: number): number => fractional((frame % 1024) * JITTER_FRAME_STEP)
 
 const halton = (index: number, base: number): number => {
   let result = 0
