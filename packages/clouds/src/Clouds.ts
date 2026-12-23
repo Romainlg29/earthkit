@@ -8,6 +8,7 @@ import { type CloudCoverageMap, mappedCoverage } from './CloudCoverageMap.js'
 import { createCloudNoiseWorker, generateCloudNoise } from './noise.js'
 import { WGS84_EQUATORIAL_RADIUS_METERS } from './shell.js'
 import {
+  CIRRUS_RESOLUTION_SCALE,
   CLOUD_QUALITY_LEVELS,
   CLOUD_VOLUME_RANGE_METERS,
   type CloudOptions,
@@ -181,9 +182,14 @@ export class Clouds implements EarthPlugin {
     return this.qualityValue
   }
 
-  /** The share of the screen's width and height the clouds are drawn at: the quality's, or lower once `'auto'` found that too slow. */
+  /**
+   * The share of the screen's width and height the clouds are drawn at: the quality's, or lower for cirrus, which is soft,
+   * and once `'auto'` found that too slow. 1 (`'low'`) stays 1.
+   */
   get resolutionScale(): number {
-    return this.qualityValue === 'ultra' ? this.adaptive.resolutionScale : CLOUD_QUALITY_LEVELS[this.qualityValue].resolutionScale
+    const scale = this.qualityValue === 'ultra' ? this.adaptive.resolutionScale : CLOUD_QUALITY_LEVELS[this.qualityValue].resolutionScale
+
+    return this.stateValue.cloudType === 'cirrus' && scale < 1 ? Math.min(scale, CIRRUS_RESOLUTION_SCALE) : scale
   }
 
   /** The settings as given, as passed to the constructor or `setSettings`. */
@@ -213,6 +219,7 @@ export class Clouds implements EarthPlugin {
     this.stateValue = state
     this.shading.applyState(state)
     this.followVolumeRange()
+    this.pass.followResolutionScale()
     this.settleFrames = SETTLE_FRAMES
     if (this.context !== null) this.followShadowSetting(this.context)
 

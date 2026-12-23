@@ -2445,10 +2445,11 @@ bent north and south by two slow swirls. The squares of the two weights add up t
 types' noise and `coverage` holds.
 
 The layer is stepped through (`marchCirrus`, 3 to 8 steps by the ray's length, one from 200 km above): the ice at one place fills a share of the
-thickness, at a height that wanders, and trails 7 km behind as it falls, which draws the hooks. The three to ten noise
+thickness, at a height that wanders, and trails 7 km behind as it falls, which draws the hooks. The two to nine noise
 reads sit in one loop with one call: as three loops, which compilers inline, the software renderer lost its device while
 compiling. The patches are read first: the swirls and fibres only where the patches come near enough to the threshold for them
-to matter, and only down to the octave that shows.
+to matter, and only down to the octave that shows. It is drawn at a third of the screen's width and height, not half: soft as it is, the
+frames rebuilt together hide it. On an M4 at 1920x1080 the first version (8 even steps, all reads) cost 4.6 ms a frame more than the sheet.
 
 ### Clouds: the order of the layers
 

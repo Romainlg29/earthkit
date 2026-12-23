@@ -107,6 +107,13 @@ export const CLOUD_TYPE_HEAPING: Record<CloudType, number> = { cirrus: 0, stratu
 export const CIRRUS_THINNEST_METERS = 800
 
 /**
+ * The most of the screen's width and height cirrus is drawn at where clouds are rebuilt from the frames before.
+ *
+ * @internal
+ */
+export const CIRRUS_RESOLUTION_SCALE = 1 / 3
+
+/**
  * How thick a layer is drawn, metres.
  *
  * @internal

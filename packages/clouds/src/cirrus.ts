@@ -2,7 +2,7 @@ import type { Node } from 'three/webgpu'
 import { Break, If, Loop, asin, clamp, exp, float, max, min, mix, mx_noise_float, saturate, select, vec3 } from 'three/tsl'
 import type { CloudPassFrame, CloudPixelRay } from './cloudPassTypes.js'
 import type { CloudRaySpan, CloudShading } from './cloudShading.js'
-import { type CloudHit, NOISE_GAIN, SMALLEST_OCTAVE_PIXELS, loopBound } from './cloudNodes.js'
+import { type CloudHit, type CloudViewNodes, NOISE_GAIN, SMALLEST_OCTAVE_PIXELS, loopBound } from './cloudNodes.js'
 import { COVERAGE_NOISE_SPREAD } from './shell.js'
 import { depthSlackKilometers, shellPixel } from './shellPixel.js'
 
@@ -27,7 +27,7 @@ const FIBRE_LENGTH_SHARE = 1
 const FIBRE_WIDTH_SHARE = 0.06
 /** The noise reads, in their order: the patches' octaves, then, where there may be ice, two slow swirls and the fibres' octaves. */
 const SWIRLS = 2
-const PATCH_OCTAVES = 3
+const PATCH_OCTAVES = 2
 const FIBRE_OCTAVES = 5
 const FIRST_FIBRE = PATCH_OCTAVES + SWIRLS
 const PATCH_PERSISTENCE = 0.5
@@ -143,6 +143,29 @@ interface CirrusRay extends CloudRaySpan {
   /** The pixel's share of a step, moved each frame, and how many steps. */
   jitter: Node<'float'>
   steps: Node<'float'>
+  view: CloudViewNodes
+}
+
+/**
+ * How high in the layer a ray is at a distance, 0 to 1. From the camera's own height over the base, which is in double
+ * precision, and the way from there: more exact than the difference of two radii of thousands of kilometres, and without
+ * their square roots.
+ */
+const heightAlongRay = (shading: CloudShading, view: CloudViewNodes, direction: Node<'vec3'>): ((distanceKilometers: Node<'float'>) => Node<'float'>) => {
+  const scaledDirection = direction.mul(shading.inverseBaseRadii).toConst()
+  const directionSquared = scaledDirection.dot(scaledDirection).toConst()
+  const alongTwice = view.scaledCameraBase.dot(scaledDirection).mul(2).toConst()
+  const scale = float(EARTH_RADIUS_KILOMETERS / 2)
+    .div(shading.thicknessKilometers)
+    .toConst()
+
+  return distance =>
+    saturate(
+      distance
+        .mul(alongTwice.add(distance.mul(directionSquared)))
+        .add(view.scaledOffsetBase)
+        .mul(scale),
+    ) as unknown as Node<'float'>
 }
 
 /**
@@ -151,7 +174,7 @@ interface CirrusRay extends CloudRaySpan {
  * hundreds of kilometres along the layer.
  */
 const marchCirrus = (shading: CloudShading, ray: CirrusRay, hit: CloudHit): void => {
-  const { cameraKilometers, direction, start, end, pixelPerKilometer, jitter, steps } = ray
+  const { cameraKilometers, direction, start, end, pixelPerKilometer, jitter, steps, view } = ray
   const length = end.sub(start).toConst()
 
   If(length.greaterThan(0), () => {
@@ -159,8 +182,12 @@ const marchCirrus = (shading: CloudShading, ray: CirrusRay, hit: CloudHit): void
     // The count before it is rounded: the detail left out follows it, so that none shows a ring where the count changes.
     const evenSteps = clamp(length.div(CIRRUS_STEP_KILOMETERS), min(steps, FEWEST_CIRRUS_STEPS), steps).toConst()
     const growth = saturate(length.div(CIRRUS_GROWTH_KILOMETERS)).mul(CIRRUS_STEP_GROWTH).toConst()
+    // How many of the finest details a step may span: fewer on long rays, whose far steps would show as a ripple.
+    const detail = mix(SMALLEST_OCTAVE_PIXELS * 2, SMALLEST_OCTAVE_PIXELS, saturate(length.div(CIRRUS_GROWTH_KILOMETERS))).toConst()
     const depth = float(0).toVar()
     const weightedDistance = float(0).toVar()
+
+    const heightAlong = heightAlongRay(shading, view, direction)
 
     Loop(loopBound(MOST_CIRRUS_STEPS), ({ i }) => {
       If(float(i).greaterThanEqual(steps), () => {
@@ -174,15 +201,8 @@ const marchCirrus = (shading: CloudShading, ray: CirrusRay, hit: CloudHit): void
         .div(steps)
         .toConst()
       const point = cameraKilometers.add(direction.mul(distance)).toConst() as unknown as Node<'vec3'>
-      const radius = point.length()
-      const height = saturate(radius.sub(radius.div(point.mul(shading.inverseBaseRadii).length())).div(shading.thicknessKilometers)).toConst()
-      const footprintKilometers = max(
-        distance.mul(pixelPerKilometer),
-        step
-          .mul(steps)
-          .div(evenSteps)
-          .div(SMALLEST_OCTAVE_PIXELS * 2),
-      ).toConst() as unknown as Node<'float'>
+      const height = heightAlong(distance).toConst()
+      const footprintKilometers = max(distance.mul(pixelPerKilometer), step.mul(steps).div(evenSteps).div(detail)).toConst() as unknown as Node<'float'>
       const fallen = float(1).sub(height)
       const { density, strandHeight } = cirrusField(shading, {
         drifted: shading.driftedPoint(point),
@@ -238,6 +258,6 @@ export const findCirrus = (shading: CloudShading, pass: CloudPassFrame, pixel: C
     const steps = min(cirrusSteps, max(end.sub(start).div(CIRRUS_STEP_KILOMETERS).ceil(), FEWEST_CIRRUS_STEPS)).toConst() as unknown as Node<'float'>
     const jitter = select(steps.greaterThan(1), pass.jitter, 0.5) as unknown as Node<'float'>
 
-    marchCirrus(shading, { cameraKilometers, direction, start, end, pixelPerKilometer, jitter, steps }, hit)
+    marchCirrus(shading, { cameraKilometers, direction, start, end, pixelPerKilometer, jitter, steps, view: pass.view }, hit)
   })
 }
