@@ -3,6 +3,7 @@ import { renderOutput, select, uniform, vec4 } from 'three/tsl'
 import { RendererUtils, type Node, type PassNode, type RenderPipeline, type UniformNode } from 'three/webgpu'
 
 import { sortRenderPasses, type RegisteredRenderPass, type RenderPassInspection, type RenderPassResource } from '../plugins/renderPasses.js'
+import { TRANSLUCENT_RENDER_PASS, forgetTranslucentOnScreen } from './TranslucentPass.js'
 import type { Atmosphere } from './Atmosphere.js'
 import { compileInBackground, holdBackgroundCompilation, stopCompilingInBackground } from './backgroundCompilation.js'
 import type { Earth } from './Earth.js'
@@ -435,6 +436,8 @@ export class EarthRenderPipeline {
     this.buildingComposite = null
     const atmosphere = this._atmosphere
     const passes = this.collectPasses()
+
+    if (!passes.some(({ definition }) => definition === TRANSLUCENT_RENDER_PASS)) forgetTranslucentOnScreen(depth)
 
     this.hideRemovedPasses(passes)
     const build = new PipelineBuild({

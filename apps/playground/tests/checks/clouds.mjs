@@ -412,9 +412,46 @@ const addCross = page =>
     window.earth.requestFrame()
   }, PAGE_THREE)
 
+// An orange glass pane on the translucent layer, square to the camera at `distanceMeters`, as large on the screen at any.
+const addGlass = (page, distanceMeters) =>
+  page.evaluate(
+    async ({ three, distanceMeters }) => {
+      const { Mesh, MeshBasicMaterial, PlaneGeometry, Vector3 } = await import(three)
+      let scene = window.earth
+
+      while (scene.parent) scene = scene.parent
+
+      window.glass?.removeFromParent()
+      const size = distanceMeters * 0.3
+      const glass = new Mesh(new PlaneGeometry(size, size), new MeshBasicMaterial({ color: 0xff6000, transparent: true, opacity: 0.86, depthWrite: false }))
+
+      window.glass = glass
+      glass.layers.set(30)
+      glass.quaternion.copy(window.camera.quaternion)
+      glass.position.copy(window.camera.position).add(new Vector3(0, 0, -distanceMeters).applyQuaternion(window.camera.quaternion))
+      window.releaseGlass ??= window.earth.renderPasses.retainTranslucentPass()
+      scene.add(glass)
+      window.earth.requestFrame()
+    },
+    { three: PAGE_THREE, distanceMeters },
+  )
+const glassPixels = async (page, label) => {
+  await page.waitForFunction(() => window.earth.renderPasses.isBuilt('translucent') && window.earth.inspect().shadersCompiling === 0, null, {
+    timeout: 300_000,
+    polling: 250,
+  })
+  await cloudsSettled(page)
+  const png = await page.screenshot()
+
+  writeFileSync(new URL(`clouds-deck-glass-${label}.png`, OUT), png)
+
+  return analyse(page, png, 'let orange = 0; for (let i = 0; i < px.length; i += 4) if (px[i] - px[i + 2] > 60) orange++; return orange')
+}
+
 /**
  * A flat overcast deck (`clouds/deck`): from inside it the picture is lit by the light that diffuses down through the
- * cloud, not black; from under it, an object in front of the clouds keeps them up to its silhouette.
+ * cloud, not black; from under it, an object in front of the clouds keeps them up to its silhouette, and a glass pane shows
+ * in front of them but not behind.
  */
 export const overcastDeck = async () => {
   const query = '/?fixtures&example=clouds&details=0&date=2026-06-21T18:00:00Z&cloudType=stratus&cloudQuality=high'
@@ -470,6 +507,12 @@ export const overcastDeck = async () => {
   `,
   )
 
+  await addGlass(under.page, 60)
+  const glassInFront = await glassPixels(under.page, 'front')
+
+  await addGlass(under.page, 12_000)
+  const glassBehind = await glassPixels(under.page, 'behind')
+
   await under.page.close()
-  results.push({ check: 'clouds, flat deck', insideLuminance, ...silhouette, errors: [...inside.errors, ...under.errors] })
+  results.push({ check: 'clouds, flat deck', insideLuminance, ...silhouette, glassInFront, glassBehind, errors: [...inside.errors, ...under.errors] })
 }

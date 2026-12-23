@@ -15,7 +15,14 @@ import { rainShafts } from './rainShafts.js'
 import { Fn, If, float, isBackgroundDepth, max, min, property, rtt, saturate, screenSize, screenUV, select, uniform, vec3, vec4 } from 'three/tsl'
 import { type RenderPassInputs } from '@earthkit/globe/plugin'
 import { compileInBackground } from '@earthkit/globe/rendering'
-import { createScreenCameraNodes, interleavedGradientNoise, screenViewDirection, viewToWorldDirection, viewZFromDepth } from '@earthkit/globe/nodes'
+import {
+  createScreenCameraNodes,
+  getTranslucentOnScreen,
+  interleavedGradientNoise,
+  screenViewDirection,
+  viewToWorldDirection,
+  viewZFromDepth,
+} from '@earthkit/globe/nodes'
 
 /** Where the shafts' frames are reprojected, kilometres along the ray. */
 const SHAFT_REPROJECTION_KILOMETERS = 4
@@ -508,11 +515,21 @@ export class CloudPass {
       clouds: shafts === null ? masked : over(vec4(shafts).toVar() as unknown as Node<'vec4'>, masked),
       drawn: property('vec4') as unknown as Node<'vec4'>,
       baseMeters: () => this.host.baseMeters(),
+      startKilometers: () => this.startKilometers(pass),
+      drawnStartKilometers: property('float') as unknown as Node<'float'>,
       isRegistered: () => this.sequence === sequence,
     }
     const earlier = stackCloudLayer(depth, this, stacked)
 
-    return composeCloudLayer(color, stacked, earlier, camera)
+    return composeCloudLayer(color, stacked, { earlier, translucent: getTranslucentOnScreen(depth), camera })
+  }
+
+  /** How far along a pixel's ray the layer starts, kilometres: 0 inside it, past everything where the ray misses it. */
+  protected startKilometers({ view, projectionMatrixInverse, worldMatrix }: CloudPassFrame): Node<'float'> {
+    const direction = viewToWorldDirection(screenViewDirection(screenUV, projectionMatrixInverse), worldMatrix)
+    const slab = this.shading.slabSegment(view, direction)
+
+    return select(slab.hits, slab.enter, float(1e9)) as unknown as Node<'float'>
   }
 
   /** The clouds once their pass has compiled; none in front of terrain before the layer. */
