@@ -334,8 +334,8 @@ export const cloudFrameOffset = (frame: number, target = new Vector2()): Vector2
 }
 
 /**
- * How much further into a step the march starts each frame. The rays' offset comes back every eight frames: over
- * eight frames this moves on by the golden ratio's share too, or each offset would keep about the same start and draw a grid of dots.
+ * How much further into a step the march starts each frame. The rays' offset comes back every eight frames: over those
+ * it must move on by the golden ratio's share, or each offset would keep about the same start and draw a grid of dots.
  */
 const JITTER_FRAME_STEP = (4 + 0.618034) / 8
 
