@@ -5,6 +5,7 @@ import { OUT, analyse, analysePair, open, results } from './harness.mjs'
 
 /** The playground's own three, as Vite serves it to a script in the page. */
 const PAGE_THREE = '/@id/three/webgpu'
+const PAGE_TSL = '/@id/three/tsl'
 
 // A dark cross of thin bars 60 m in front of the camera, square to it: long edges against the clouds.
 const addCross = page =>
@@ -85,6 +86,52 @@ const meanLuminance = async (page, file) => {
   )
 }
 
+// What the clouds let through from each distance, metres, as `createTransmittanceAlongRay` tells a material: read from a
+// pane drawn alone into a target of its own.
+const transmittances = (page, distances) =>
+  page.evaluate(
+    async ({ three, tsl, distances }) => {
+      const { FloatType, Mesh, MeshBasicNodeMaterial, PlaneGeometry, RenderTarget, Scene, Vector3 } = await import(three)
+      const { positionView, vec4 } = await import(tsl)
+      const { camera, clouds, earth } = window
+      const material = new MeshBasicNodeMaterial()
+      const through = clouds.createTransmittanceAlongRay(camera)(positionView.length())
+
+      material.fragmentNode = vec4(through, 0, 0, 1)
+      const pane = new Mesh(new PlaneGeometry(1, 1), material)
+      const target = new RenderTarget(8, 8, { type: FloatType })
+      const alone = new Scene()
+      let scene = earth
+
+      while (scene.parent) scene = scene.parent
+
+      // The renderer is only handed to what it draws.
+      const renderer = await new Promise(resolve => {
+        pane.onBeforeRender = resolve
+        pane.position.copy(camera.position).add(new Vector3(0, 0, -2000).applyQuaternion(camera.quaternion))
+        scene.add(pane)
+        earth.requestFrame()
+      })
+      const values = []
+
+      alone.add(pane)
+      pane.quaternion.copy(camera.quaternion)
+      for (const distance of distances) {
+        pane.scale.setScalar(distance * 4)
+        pane.position.copy(camera.position).add(new Vector3(0, 0, -distance).applyQuaternion(camera.quaternion))
+        renderer.setRenderTarget(target)
+        renderer.render(alone, camera)
+        renderer.setRenderTarget(null)
+        const pixels = await renderer.readRenderTargetPixelsAsync(target, 4, 4, 1, 1)
+
+        values.push(+pixels[0].toFixed(4))
+      }
+
+      return values
+    },
+    { three: PAGE_THREE, tsl: PAGE_TSL, distances },
+  )
+
 // From inside the deck, then 900 m higher from inside a storm's towering cumulus.
 const seenFromInside = async () => {
   const { page, errors } = await open(`${QUERY}&camera=-75,-3,1100,100,20,2`, VIEWPORT)
@@ -93,6 +140,7 @@ const seenFromInside = async () => {
   await setDeck(page)
   await cloudsSettled(page)
   const insideLuminance = await meanLuminance(page, 'clouds-deck-inside.png')
+  const through = await transmittances(page, [3, 6, 30])
 
   await page.evaluate(() => {
     const { camera, clouds } = window
@@ -106,7 +154,7 @@ const seenFromInside = async () => {
 
   await page.close()
 
-  return { insideLuminance, insideCumulusLuminance, errors }
+  return { insideLuminance, insideCumulusLuminance, through, errors }
 }
 
 /**

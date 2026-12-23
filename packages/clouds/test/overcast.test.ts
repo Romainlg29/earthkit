@@ -77,6 +77,20 @@ const groundCamera = (): PerspectiveCamera => {
   return camera
 }
 
+describe('Clouds install', () => {
+  it('lets an effect that outlives the clouds shine through once they are gone', () => {
+    const clouds = new Clouds()
+    const { installed } = (clouds as unknown as { shading: { installed: { value: number } } }).shading
+
+    expect(installed.value).toBe(0)
+    const { dispose } = install(clouds, { sunOcclusion: 0, overcastTopMeters: 0, sunDirectionECEF: new Vector3(1, 0, 0) })
+
+    expect(installed.value).toBe(1)
+    dispose()
+    expect(installed.value).toBe(0)
+  })
+})
+
 describe('Clouds overcast', () => {
   it('hides their cover of the sky, less what thin clouds let through', () => {
     expect(cloudSunOcclusion(0, 1)).toBe(0)

@@ -180,7 +180,7 @@ export interface CloudEnvelope {
  */
 export const VOLUME_SMALLEST_THICKNESS_KILOMETERS = 0.1
 /**
- * The volume's first steps against its mean step: the steps lengthen from there to 2 - this at the far end.
+ * The volume's first steps against its mean step, at most: the steps lengthen from there to 2 - this at the far end.
  *
  * @internal
  */
