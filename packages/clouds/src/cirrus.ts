@@ -15,10 +15,10 @@ export const MOST_CIRRUS_STEPS = 8
 /** The fewest steps where the thickness shows, and how far apart they stand before a ray takes more, kilometres. */
 const FEWEST_CIRRUS_STEPS = 3
 const CIRRUS_STEP_KILOMETERS = 1.5
-/** How much closer together a ray's first steps stand than its last (`marchCirrus`), and the length that takes it all, kilometres. */
+/** How fast the steps lengthen along a long ray (`g` in `marchCirrus`), and the length that takes it all, kilometres. */
 const CIRRUS_STEP_GROWTH = 12
 const CIRRUS_GROWTH_KILOMETERS = 120
-/** How long a ray through the layer reads the coverage once: it changes over hundreds of kilometres. */
+/** How long a ray through the layer reads the coverage once: it changes over tens of kilometres at its finest. */
 const COVERAGE_ONCE_KILOMETERS = 30
 /** Where the fibres are read: along the wind (a point of the unit circle of longitudes) and across it (kilometres north). */
 const EARTH_RADIUS_KILOMETERS = 6371
@@ -140,7 +140,7 @@ interface CirrusPoint {
 
 /** A pixel's ray through a layer of cirrus. */
 interface CirrusRay extends CloudRaySpan {
-  /** The pixel's share of a step, moved each frame, and the most steps. */
+  /** The pixel's share of a step, moved each frame, and how many steps. */
   jitter: Node<'float'>
   steps: Node<'float'>
 }
@@ -156,6 +156,8 @@ const marchCirrus = (shading: CloudShading, ray: CirrusRay, hit: CloudHit): void
 
   If(length.greaterThan(0), () => {
     const coverageAlong = shading.weatherAlongRay({ ...ray, readOnceKilometers: COVERAGE_ONCE_KILOMETERS })
+    // The count before it is rounded: the detail left out follows it, so that none shows a ring where the count changes.
+    const evenSteps = clamp(length.div(CIRRUS_STEP_KILOMETERS), min(steps, FEWEST_CIRRUS_STEPS), steps).toConst()
     const growth = saturate(length.div(CIRRUS_GROWTH_KILOMETERS)).mul(CIRRUS_STEP_GROWTH).toConst()
     const depth = float(0).toVar()
     const weightedDistance = float(0).toVar()
@@ -174,7 +176,13 @@ const marchCirrus = (shading: CloudShading, ray: CirrusRay, hit: CloudHit): void
       const point = cameraKilometers.add(direction.mul(distance)).toConst() as unknown as Node<'vec3'>
       const radius = point.length()
       const height = saturate(radius.sub(radius.div(point.mul(shading.inverseBaseRadii).length())).div(shading.thicknessKilometers)).toConst()
-      const footprintKilometers = max(distance.mul(pixelPerKilometer), step.div(SMALLEST_OCTAVE_PIXELS * 2)).toConst() as unknown as Node<'float'>
+      const footprintKilometers = max(
+        distance.mul(pixelPerKilometer),
+        step
+          .mul(steps)
+          .div(evenSteps)
+          .div(SMALLEST_OCTAVE_PIXELS * 2),
+      ).toConst() as unknown as Node<'float'>
       const fallen = float(1).sub(height)
       const { density, strandHeight } = cirrusField(shading, {
         drifted: shading.driftedPoint(point),

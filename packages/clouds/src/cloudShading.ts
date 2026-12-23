@@ -64,7 +64,7 @@ export interface CloudRaySpan {
   start: Node<'float'>
   end: Node<'float'>
   pixelPerKilometer: Node<'float'>
-  /** A ray no longer than this, kilometres, reads what changes slowly along it once instead of three times. Default: never. */
+  /** A ray no longer than this, kilometres, reads what changes slowly along it once, halfway, instead of three times. Default: never. */
   readOnceKilometers?: number
 }
 
@@ -230,10 +230,11 @@ export class CloudShading {
     const middle = float(0).toVar()
     const last = float(0).toVar()
     const halfway = start.add(end).mul(0.5).toConst()
+    const nearest = readOnceKilometers === undefined ? start : select(end.sub(start).lessThan(readOnceKilometers), halfway, start).toConst()
 
     Loop(loopBound(3), ({ i }) => {
       // A constant before the reads: their own noise loops count with an `i` of their own, which would shadow this one.
-      const distanceKilometers = select(i.equal(0), start, select(i.equal(1), halfway, end)).toConst() as unknown as Node<'float'>
+      const distanceKilometers = select(i.equal(0), nearest, select(i.equal(1), halfway, end)).toConst() as unknown as Node<'float'>
       const value = sampleAt(distanceKilometers).toConst()
 
       If(i.equal(0), () => {
