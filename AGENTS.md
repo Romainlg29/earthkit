@@ -149,6 +149,11 @@ The packages publish to npm under the `@earthkit` scope (`@earthkit/globe`, `@ea
 pull request that changes a published package adds one (`pnpm changeset`); see [.changeset/README.md](.changeset/README.md).
 Never publish from a local machine.
 
+`pnpm-workspace.yaml` holds the supply chain rules for dependencies: a new version waits 3 days, one published with weaker
+proof of origin than before is refused, and no dependency runs a script at install. When one blocks an update, check the
+package before adding an exception, and name the exact version. Pin actions to a full commit SHA, and never give a job that
+runs dependencies' code `id-token: write`.
+
 ## Checks
 
 Run before pushing. CI runs all of these on every pull request except the browser checks, which are local only, so
@@ -200,6 +205,16 @@ and run the checks with `NODE_PATH="$(npm root -g)"` in front. The browser check
 the sandbox cannot reach tile hosts, so they use `?fixtures`. They run on SwiftShader, a CPU
 rasteriser: they prove correctness, never frame times. On a machine with a GPU (Windows included, no xvfb), set
 `BROWSER_CHECKS_GPU=1` to run them on it, about four times faster. Screenshots land in `apps/playground/test-results/`.
+
+`pnpm typecheck`, `check:examples` and the builds' type declarations run tsrs, the Oxc team's Rust port of TypeScript 7
+(root `package.json`), about 20 times faster than TypeScript 6; oxlint uses its `tsrs-lint` for the type-aware rules. The
+packages keep TypeScript 6 for the tools that need its compiler API: `validate:skills`, `scripts/reference.ts`, Next.js and
+editors. When a type error looks wrong, compare with `npx -p typescript@7 tsc --noEmit` in the package's folder. tsdown calls
+its tsrs support experimental: when you bump tsrs or tsdown, compare `dist/**/*.d.ts` with a build on `generator: 'tsc'`.
+
+The docs build does not typecheck. CI builds the site on a pull request only when `apps/docs`, a dependency, a package's
+`package.json` or a workflow changed, and otherwise only generates its pages from the skills and doc comments
+(`pnpm --filter docs generate`). The Pages workflow builds it on every push to master, before it deploys.
 
 ## Documenting exports
 

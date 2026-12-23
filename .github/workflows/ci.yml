@@ -22,27 +22,43 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0, version from packageManager
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+          # The pull request's merge commit and its base, for the docs step to compare
+          fetch-depth: 2
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1, version from packageManager
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # tsrs. Before the docs build: both write apps/docs/.next
       - run: pnpm typecheck
+      # The docs site, beside the steps below: built when the pull request changes it or a dependency, otherwise the pages
+      # from the skills and doc comments are only generated. On master, pages.yml builds it. The conditions are in the script
+      # because a `wait` step takes no `if`
+      - id: docs
+        background: true
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ]; then exit 0; fi
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && git diff --quiet HEAD^1 HEAD -- apps/docs pnpm-lock.yaml 'packages/*/package.json' .github/workflows; then
+            pnpm --filter docs generate
+          else
+            pnpm --filter docs build
+          fi
       # oxfmt: the one formatter; run `pnpm format` to fix
       - run: pnpm format:check
       # oxlint, type-aware, zero warnings (.oxlintrc.json)
       - run: pnpm lint
       # The earthkit lint plugin's own tests
       - run: pnpm test:lint-plugin
-      - run: pnpm test
       # jscpd (clones of 8 lines or 70 tokens) and knip (unused files, exports, dependencies), against baselines that only shrink
       - run: pnpm duplication
       - run: pnpm dead-code
-      # Frontmatter, size limits, links, and every TypeScript example in the skills typechecked against the source
-      - run: pnpm -r --if-present validate:skills
-      # Every @example in a package's JSDoc typechecked against the source
-      - run: pnpm -r --if-present check:examples
-      - run: pnpm build
-      # The docs site, with its live examples built from the libraries' source
-      - run: pnpm --filter docs build
+      - run: pnpm test
+      - parallel:
+          # Frontmatter, size limits, links, and every TypeScript example in the skills typechecked against the source
+          - run: pnpm -r --if-present validate:skills
+          # Every @example in a package's JSDoc typechecked against the source
+          - run: pnpm -r --if-present check:examples
+          - run: pnpm build
+      - name: Wait for the docs
+        wait: docs

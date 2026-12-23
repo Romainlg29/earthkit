@@ -39,7 +39,7 @@ export default defineConfig({
   format: 'esm',
   target: 'es2024',
   platform: 'browser',
-  dts: true,
+  dts: { generator: 'tsrs' },
   clean: true,
   plugins: [workerUrl],
   // Not minified, so the published code reads as it is (agents and humans read node_modules)

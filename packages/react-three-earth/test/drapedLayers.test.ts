@@ -15,7 +15,7 @@ const widthOf = (texture: Texture) => (texture.image as { width: number }).width
 afterEach(() => vi.restoreAllMocks())
 /** A compositor that records queued renders and runs them on demand, with a fake renderer. */
 const recordingCompositor = () => {
-  const compositor = new ImageryCompositor()
+  const compositor = new ImageryCompositor({ budgetMilliseconds: Infinity })
   const jobs: Array<{
     target: RenderTarget
     render: CompositionRenderer

@@ -150,7 +150,7 @@ describe('getCompositeDraws', () => {
 
 describe('ImageryCompositor', () => {
   it('draws queued compositions into their targets and restores the renderer', async () => {
-    const compositor = new ImageryCompositor()
+    const compositor = new ImageryCompositor({ budgetMilliseconds: Infinity })
     const { renderer, rendered, fake } = fakeRenderer()
     const target = compositor.createTarget(256)
     const result = compositor.enqueue(target, [{ texture: new Texture(), minimumX: 0, minimumY: 0, maximumX: 1, maximumY: 1 }])
@@ -166,7 +166,7 @@ describe('ImageryCompositor', () => {
   })
 
   it('resets the renderer after each custom render, so one that changes autoClear or MRT does not leak into the next', async () => {
-    const compositor = new ImageryCompositor()
+    const compositor = new ImageryCompositor({ budgetMilliseconds: Infinity })
     const { renderer, fake } = fakeRenderer()
     const seen: Array<{ autoClear: boolean; mrt: object | null }> = []
     const leaky = (next: WebGPURenderer) => {
@@ -200,7 +200,7 @@ describe('ImageryCompositor', () => {
   })
 
   it('drops a composition whose tile was released before it ran', async () => {
-    const compositor = new ImageryCompositor()
+    const compositor = new ImageryCompositor({ budgetMilliseconds: Infinity })
     const controller = new AbortController()
     const result = compositor.enqueue(compositor.createTarget(4), [], controller.signal)
 
@@ -212,7 +212,7 @@ describe('ImageryCompositor', () => {
 
 describe('composeRegionsOnGpu, composing ranges and freeing targets', () => {
   it('composes a range covered by several tiles on the GPU and frees the target when the cache drops it', async () => {
-    const compositor = new ImageryCompositor()
+    const compositor = new ImageryCompositor({ budgetMilliseconds: Infinity })
     const { region, upstreamDispose } = regionSource()
 
     composeRegionsOnGpu(region, () => compositor)
@@ -242,7 +242,7 @@ describe('composeRegionsOnGpu, composing ranges and freeing targets', () => {
   })
 
   it('frees the target when the tile is released while its composition is queued', async () => {
-    const compositor = new ImageryCompositor()
+    const compositor = new ImageryCompositor({ budgetMilliseconds: Infinity })
     const { region } = regionSource()
 
     composeRegionsOnGpu(region, () => compositor)
@@ -265,7 +265,7 @@ describe('composeRegionsOnGpu, composing ranges and freeing targets', () => {
 
 describe('composeRegionsOnGpu, exact covers and preloads', () => {
   it('shows the source tile itself when it covers the range exactly, without disposing it', async () => {
-    const compositor = new ImageryCompositor()
+    const compositor = new ImageryCompositor({ budgetMilliseconds: Infinity })
     const { region, source, upstreamDispose } = regionSource()
 
     composeRegionsOnGpu(region, () => compositor)
@@ -314,7 +314,7 @@ describe('composeRegionsOnGpu, exact covers and preloads', () => {
 
 describe('composeRegionsOnGpu, waited-for regions and the canvas fallback', () => {
   it('queues a region as waited for when it is waited for before its source tiles arrive', async () => {
-    const compositor = new ImageryCompositor()
+    const compositor = new ImageryCompositor({ budgetMilliseconds: Infinity })
     const enqueue = vi.spyOn(compositor, 'enqueue')
     const { region } = regionSource()
     let arrive = () => {}
@@ -345,7 +345,7 @@ describe('composeRegionsOnGpu, waited-for regions and the canvas fallback', () =
 
 describe('ImageryCompositor source textures', () => {
   it('frees a source tile’s GPU copy once no queued composition uses it', () => {
-    const compositor = new ImageryCompositor()
+    const compositor = new ImageryCompositor({ budgetMilliseconds: Infinity })
     const shared = new Texture()
     const disposed = vi.fn()
 
@@ -364,7 +364,7 @@ describe('ImageryCompositor source textures', () => {
   })
 
   it('asks for a frame when a composition is queued', () => {
-    const compositor = new ImageryCompositor()
+    const compositor = new ImageryCompositor({ budgetMilliseconds: Infinity })
     const onQueued = vi.fn()
 
     compositor.onQueued = onQueued

@@ -1,7 +1,17 @@
-# Keeps the pinned action SHAs current
+# Keeps the pinned action SHAs current, in one pull request a month
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: monthly
+    # A hijacked release is usually found within days
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ['*']
+    ignore:
+      # v2 needs changesets 3
+      - dependency-name: changesets/action
+        update-types: ['version-update:semver-major']

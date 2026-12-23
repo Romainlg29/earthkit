@@ -6,19 +6,25 @@ need none.
 
 ## Releasing
 
-Only the maintainer publishes. The Release workflow (`.github/workflows/release.yml`) has two halves:
+Only the maintainer publishes. The Release workflow (`.github/workflows/release.yml`) opens the version pull request, and publishes when you run it:
 
 1. On every push to `master`, it opens or updates a "Version packages" pull request that applies the pending
    changesets: new versions and changelogs.
 2. Merge that pull request when you want to release.
-3. Run the Release workflow by hand (Actions → Release → Run workflow) on `master`, then approve the run in the `npm`
-   environment. With no changeset left pending, it runs the checks and builds, then `scripts/publish.mjs` publishes
-   every package whose version is not on npm yet, through npm's trusted publishing (OIDC, with provenance): no npm
-   token is stored anywhere. Once they are on npm, it tags the commit `vX.Y.Z` and creates the GitHub release, marked as
-   a prerelease for any prerelease version (`-alpha.N`, `-beta.N`).
+3. Run the Release workflow by hand (Actions → Release → Run workflow) on `master`. With no changeset left pending, its
+   `build` job runs the checks and builds every package. It can only read the repository.
+4. Approve the `publish` job in the `npm` environment. The built code is on the run's page (the `built` artifact) to look
+   at first: nothing checks it but you. `scripts/publish.mjs` takes only the `dist` folders from it, and each package's
+   `package.json`, skills and README from the repository, then publishes every package whose version is not on npm yet
+   through npm's trusted publishing (OIDC, with provenance): no npm token is stored anywhere. Once they are on npm, the
+   last job tags the commit `vX.Y.Z` and creates the GitHub release, marked as a prerelease for any prerelease version
+   (`-alpha.N`, `-beta.N`).
 
-A failed run publishes nothing until its publish step, so it can be run again. `scripts/publish.mjs` skips versions
-already on npm, so a run that failed halfway through the packages finishes the rest when run again.
+Nothing is published before the `publish` job, so a failed run can be run again. `scripts/publish.mjs` skips versions
+already on npm, so re-running a `publish` job that failed halfway finishes the rest (within 7 days, while the build is kept).
+
+Keep the `publish` job free of installs and caches: whatever code runs in it can publish under our name. The 2026 TanStack
+compromise went through a poisoned dependency cache restored by such a job.
 
 ### One-time setup
 
