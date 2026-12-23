@@ -1,5 +1,5 @@
 import type { Node } from 'three/webgpu'
-import { Break, If, Loop, asin, clamp, exp, float, max, min, mix, mx_noise_float, saturate, select, vec3 } from 'three/tsl'
+import { Break, If, Loop, asin, clamp, exp, float, max, min, mix, mx_noise_float, saturate, select, smoothstep, vec3 } from 'three/tsl'
 import type { CloudPassFrame, CloudPixelRay } from './cloudPassTypes.js'
 import type { CloudRaySpan, CloudShading } from './cloudShading.js'
 import { type CloudHit, type CloudViewNodes, NOISE_GAIN, SMALLEST_OCTAVE_PIXELS, loopBound } from './cloudNodes.js'
@@ -18,6 +18,10 @@ const CIRRUS_STEP_KILOMETERS = 1.5
 /** How fast the steps lengthen along a long ray (`g` in `marchCirrus`), and the length that takes it all, kilometres. */
 const CIRRUS_STEP_GROWTH = 12
 const CIRRUS_GROWTH_KILOMETERS = 120
+/** The lengths of the rays, kilometres, over which details finer than two steps fade out (`marchCirrus`). */
+const CIRRUS_SOFTENING_KILOMETERS = [1.6, 5] as const
+/** How much of a step the dither moves the samples: all of it shows as a comb at a third of the resolution. */
+const CIRRUS_JITTER = 0.5
 /** How long a ray through the layer reads the coverage once: it changes over tens of kilometres at its finest. */
 const COVERAGE_ONCE_KILOMETERS = 30
 /** Where the fibres are read: along the wind (a point of the unit circle of longitudes) and across it (kilometres north). */
@@ -182,8 +186,12 @@ const marchCirrus = (shading: CloudShading, ray: CirrusRay, hit: CloudHit): void
     // The count before it is rounded: the detail left out follows it, so that none shows a ring where the count changes.
     const evenSteps = clamp(length.div(CIRRUS_STEP_KILOMETERS), min(steps, FEWEST_CIRRUS_STEPS), steps).toConst()
     const growth = saturate(length.div(CIRRUS_GROWTH_KILOMETERS)).mul(CIRRUS_STEP_GROWTH).toConst()
-    // How many of the finest details a step may span: fewer on long rays, whose far steps would show as a ripple.
-    const detail = mix(SMALLEST_OCTAVE_PIXELS * 2, SMALLEST_OCTAVE_PIXELS, saturate(length.div(CIRRUS_GROWTH_KILOMETERS))).toConst()
+    // How much finer than a step the details left may be. Slanted rays keep none under two steps: they would show as a ripple.
+    const detail = mix(
+      SMALLEST_OCTAVE_PIXELS * 2,
+      SMALLEST_OCTAVE_PIXELS / 2,
+      smoothstep(CIRRUS_SOFTENING_KILOMETERS[0], CIRRUS_SOFTENING_KILOMETERS[1], length),
+    ).toConst()
     const depth = float(0).toVar()
     const weightedDistance = float(0).toVar()
 
@@ -256,7 +264,7 @@ export const findCirrus = (shading: CloudShading, pass: CloudPassFrame, pixel: C
     const slackKilometers = depthSlackKilometers(seen, pass.view.scaledOffsetTop.greaterThan(0), pixel.depthOffsetPixels)
     const end = min(slab.leave, sceneKilometers.add(slackKilometers)).toConst()
     const steps = min(cirrusSteps, max(end.sub(start).div(CIRRUS_STEP_KILOMETERS).ceil(), FEWEST_CIRRUS_STEPS)).toConst() as unknown as Node<'float'>
-    const jitter = select(steps.greaterThan(1), pass.jitter, 0.5) as unknown as Node<'float'>
+    const jitter = select(steps.greaterThan(1), pass.jitter.sub(0.5).mul(CIRRUS_JITTER).add(0.5), 0.5) as unknown as Node<'float'>
 
     marchCirrus(shading, { cameraKilometers, direction, start, end, pixelPerKilometer, jitter, steps, view: pass.view }, hit)
   })

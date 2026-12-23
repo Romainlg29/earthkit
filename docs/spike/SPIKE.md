@@ -2449,7 +2449,9 @@ thickness, at a height that wanders, and trails 7 km behind as it falls, which d
 reads sit in one loop with one call: as three loops, which compilers inline, the software renderer lost its device while
 compiling. The patches are read first: the swirls and fibres only where the patches come near enough to the threshold for them
 to matter, and only down to the octave that shows. It is drawn at a third of the screen's width and height, not half: soft as it is, the
-frames rebuilt together hide it. On an M4 at 1920x1080 the first version (8 even steps, all reads) cost 4.6 ms a frame more than the sheet.
+frames rebuilt together hide it. On an M4 at 1920x1080 the first version (8 even steps, all reads) cost 4.6 ms a frame more than the sheet. This
+one costs 0.6 ms more. At that resolution the dither shows as a comb in slanted rays, so it moves the samples by half a step, and rays over
+5 km keep no detail finer than two steps.
 
 ### Clouds: the order of the layers
 
