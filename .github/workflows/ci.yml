@@ -22,19 +22,28 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The pull request's merge commit and its base, for the docs step to compare
+          fetch-depth: 2
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1, version from packageManager
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # TypeScript 7 (@typescript/native). Before the docs build: both write apps/docs/.next
+      # tsrs. Before the docs build: both write apps/docs/.next
       - run: pnpm typecheck
-      # The docs site, with its live examples built from the libraries' source, beside the steps below. On master, pages.yml
-      # does. The condition is in the script because a `wait` step takes no `if`
+      # The docs site, beside the steps below: built when the pull request changes it or a dependency, otherwise the pages
+      # from the skills and doc comments are only generated. On master, pages.yml builds it. The conditions are in the script
+      # because a `wait` step takes no `if`
       - id: docs
         background: true
-        run: '[ "$GITHUB_EVENT_NAME" = push ] || pnpm --filter docs build'
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ]; then exit 0; fi
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && git diff --quiet HEAD^1 HEAD -- apps/docs pnpm-lock.yaml 'packages/*/package.json' .github/workflows; then
+            pnpm --filter docs generate
+          else
+            pnpm --filter docs build
+          fi
       # oxfmt: the one formatter; run `pnpm format` to fix
       - run: pnpm format:check
       # oxlint, type-aware, zero warnings (.oxlintrc.json)
@@ -51,5 +60,5 @@ jobs:
           # Every @example in a package's JSDoc typechecked against the source
           - run: pnpm -r --if-present check:examples
           - run: pnpm build
-      - name: Wait for the docs build
+      - name: Wait for the docs
         wait: docs

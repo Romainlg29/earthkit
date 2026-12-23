@@ -10,8 +10,8 @@ const packageDirectory = process.cwd()
 const workspaceDirectory = resolve(packageDirectory, '../..')
 const require = createRequire(join(packageDirectory, 'package.json'))
 const ts = require('typescript')
-// TypeScript 7 checks several times faster, and 6 still parses the comments: 7 has a different compiler API
-const compiler = join(workspaceDirectory, 'node_modules/@typescript/native/bin/tsc')
+// tsrs checks many times faster than TypeScript 6, which still parses the comments: tsrs has no such API
+const compiler = join(workspaceDirectory, 'node_modules/tsrs/bin/tsrs')
 
 /** Maps each `@earthkit/<name>[/subpath]` import to its source file, from the packages' `exports`. */
 const sourceCandidates = (packageName, key) => {

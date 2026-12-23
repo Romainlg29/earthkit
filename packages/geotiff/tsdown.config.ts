@@ -17,7 +17,7 @@ export default defineConfig({
   format: 'esm',
   target: 'es2024',
   platform: 'browser',
-  dts: true,
+  dts: { generator: 'tsrs' },
   clean: true,
   deps: { neverBundle: [/^@earthkit\/globe(\/.*)?$/, /^three(\/.*)?$/, 'react'] },
   plugins: [workerUrl],
