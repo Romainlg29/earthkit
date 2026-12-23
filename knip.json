@@ -6,13 +6,14 @@
       "ignore": ["tools/oxlint-earthkit/test/fixtures/**"],
       "ignoreDependencies": ["jscpd"]
     },
-    "packages/*": {},
+    "packages/*": { "ignoreDependencies": ["@tanstack/intent"] },
     "apps/playground": {
       "entry": ["src/main.tsx", "src/examples/*.tsx", "tests/*.mjs", "tests/assertions/*.mjs"]
     },
     "apps/docs": {},
     "packages/baked-atmosphere": {
-      "entry": ["scripts/bake.mjs"]
+      "entry": ["scripts/bake.mjs"],
+      "ignoreDependencies": ["@tanstack/intent"]
     }
   }
 }

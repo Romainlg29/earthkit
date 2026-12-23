@@ -2,15 +2,14 @@
 // package). The block is the code, with or without a fence, and imports what it uses; `earth` is declared unless it declares its own.
 // `// no-check` as the first line (or a `no-check` fence) skips a block; only the first fence of a tag is checked.
 import { spawnSync } from 'node:child_process'
-import { createRequire } from 'node:module'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 
+import ts from 'typescript'
+
 const packageDirectory = process.cwd()
 const workspaceDirectory = resolve(packageDirectory, '../..')
-const require = createRequire(join(packageDirectory, 'package.json'))
-const ts = require('typescript')
-// tsrs checks many times faster than TypeScript 6, which still parses the comments: tsrs has no such API
+// The comments are parsed by the root's TypeScript 6: tsrs and TypeScript 7 have no such API
 const compiler = join(workspaceDirectory, 'node_modules/tsrs/bin/tsrs')
 
 /** Maps each `@earthkit/<name>[/subpath]` import to its source file, from the packages' `exports`. */
