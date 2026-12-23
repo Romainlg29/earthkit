@@ -139,7 +139,7 @@ export function Weather() {
   same for every type. For a low grey overcast, `cloudType: 'stratus'` with a high `coverage`. `'cirrus'` is the
   odd one: fine ice fibres drawn out along the wind and hooked where they fall, with a small share of the others' optical
   depth (`CIRRUS_OPTICAL_DEPTH_SHARE`, so the sun shows through and the overcast stays light). At `'high'` and `'ultra'`
-  it is drawn through its thickness (at least 800 m, whatever `thicknessMeters`), so a camera flies up through it; at
+  it is drawn through its thickness (at least 800 m, whatever `thicknessMeters`), so a camera flies up through it, and near the horizon its fibres run together into soft patches; at
   `'low'` it is a sheet. Never the `'ultra'` volume: `quality="high"` draws the same with less to compile. Use it for a
   second, high layer (`altitudeMeters` 8000 to 12 000, `thicknessMeters={0}`); `'varied'` never forms it.
 - `showerVisibilityMeters`: rain or snow falling from the thickest cells, as grey shafts from the base to the ground,
@@ -149,7 +149,7 @@ export function Weather() {
   precipitation on the low layer.
 - `shadows`: whether the clouds shade the ground from the sun (see below). Default true on the plugin; in React it is the `<CloudShadows />` child, off without it.
 
-Changing the settings updates uniforms only (but for the first rain shafts). Outside React: `clouds.setSettings({ ...clouds.settings, coverage: 0.8 })`;
+Changing the settings compiles nothing again (but for the first rain shafts). Outside React: `clouds.setSettings({ ...clouds.settings, coverage: 0.8 })`;
 `setSettings` replaces all settings, so spread the current ones. Out-of-range values throw an error stating the fix and
 change nothing. `clouds.state` has the resolved settings, and `earth.inspect().plugins.clouds` the same plus the quality.
 

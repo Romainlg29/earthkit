@@ -18,8 +18,8 @@ const CIRRUS_STEP_KILOMETERS = 1.5
 /** How fast the steps lengthen along a long ray (`g` in `marchCirrus`), and the length that takes it all, kilometres. */
 const CIRRUS_STEP_GROWTH = 12
 const CIRRUS_GROWTH_KILOMETERS = 120
-/** The lengths of the rays, kilometres, over which details finer than two steps fade out (`marchCirrus`). */
-const CIRRUS_SOFTENING_KILOMETERS = [1.6, 5] as const
+/** How slanted the rays are, as lengths over the layer's thickness, over which details finer than two steps fade out (`marchCirrus`). */
+const CIRRUS_SOFTENING_SLANTS = [2, 6] as const
 /** How much of a step the dither moves the samples: all of it shows as a comb at a third of the resolution. */
 const CIRRUS_JITTER = 0.5
 /** How long a ray through the layer reads the coverage once: it changes over tens of kilometres at its finest. */
@@ -186,11 +186,11 @@ const marchCirrus = (shading: CloudShading, ray: CirrusRay, hit: CloudHit): void
     // The count before it is rounded: the detail left out follows it, so that none shows a ring where the count changes.
     const evenSteps = clamp(length.div(CIRRUS_STEP_KILOMETERS), min(steps, FEWEST_CIRRUS_STEPS), steps).toConst()
     const growth = saturate(length.div(CIRRUS_GROWTH_KILOMETERS)).mul(CIRRUS_STEP_GROWTH).toConst()
-    // How much finer than a step the details left may be. Slanted rays keep none under two steps: they would show as a ripple.
+    // How much finer than a step the details left may be. Slanted rays keep none under two steps, often no fibre: they would show as a ripple.
     const detail = mix(
       SMALLEST_OCTAVE_PIXELS * 2,
       SMALLEST_OCTAVE_PIXELS / 2,
-      smoothstep(CIRRUS_SOFTENING_KILOMETERS[0], CIRRUS_SOFTENING_KILOMETERS[1], length),
+      smoothstep(CIRRUS_SOFTENING_SLANTS[0], CIRRUS_SOFTENING_SLANTS[1], length.div(shading.thicknessKilometers)),
     ).toConst()
     const depth = float(0).toVar()
     const weightedDistance = float(0).toVar()
