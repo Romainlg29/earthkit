@@ -49,7 +49,7 @@
     "typecheck": "node ../../node_modules/tsrs/bin/tsrs --noEmit",
     "test": "vitest run",
     "test:changed": "vitest run --changed origin/master --passWithNoTests",
-    "validate:skills": "intent validate skills",
+    "validate:skills": "node ../../scripts/validate-skills.mjs",
     "check:examples": "node ../../scripts/check-examples.mjs"
   },
   "dependencies": {
@@ -65,7 +65,7 @@
     "react": "~19.3.1",
     "three": "0.187.0",
     "tsdown": "^0.23.7",
-    "typescript": "~6.0.2",
+    "typescript": "~7.0.2",
     "vitest": "^5.1.1"
   },
   "peerDependencies": {

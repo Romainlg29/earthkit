@@ -165,7 +165,7 @@ pnpm format      # oxfmt, the one formatter (CI runs `pnpm format:check`); lint 
 pnpm typecheck
 pnpm lint        # oxlint, type-aware, zero warnings; `pnpm lint --fix` applies the safe fixes
 pnpm duplication && pnpm dead-code   # jscpd and knip: fail on a finding the baselines (.jscpd-baseline.json, .knip-baseline.json) do not hold
-pnpm test        # about 10 s; `pnpm test:changed` runs only the unit tests the branch's changes reach
+pnpm test        # about 30 s, every package in one run (vitest.config.ts); `pnpm test:changed` runs only the unit tests the branch's changes reach
 pnpm -r --if-present validate:skills
 pnpm -r --if-present check:examples   # every @example in the JSDoc typechecks (a package with the script)
 pnpm build
@@ -209,7 +209,8 @@ rasteriser: they prove correctness, never frame times. On a machine with a GPU (
 
 `pnpm typecheck`, `check:examples` and the builds' type declarations run tsrs, the Oxc team's Rust port of TypeScript 7
 (root `package.json`), about 20 times faster than TypeScript 6; oxlint uses its `tsrs-lint` for the type-aware rules. The
-packages keep TypeScript 6 for the tools that need its compiler API: `validate:skills`, `scripts/reference.ts`, Next.js and
+packages have TypeScript 7.0 for `validate:skills`, which reads an API that 7.1 moved (it fails rather than skip the examples);
+the root and the apps keep TypeScript 6 for its compiler API: `check:examples`, `scripts/reference.ts`, Next.js and
 editors. When a type error looks wrong, compare with `npx -p typescript@7 tsc --noEmit` in the package's folder. tsdown calls
 its tsrs support experimental: when you bump tsrs or tsdown, compare `dist/**/*.d.ts` with a build on `generator: 'tsc'`.
 
