@@ -1,7 +1,7 @@
 import { getHeightAboveEllipsoidMeters } from '@earthkit/globe/nodes'
 import { type Atmosphere, type Earth } from '@earthkit/globe'
 import { MathUtils, type Vector3 } from 'three'
-import { CLOUD_TYPE_HEAPING, cloudSunOcclusion, type CloudState, typeDensityScale } from './cloudSettings.js'
+import { CLOUD_TYPE_HEAPING, cloudSunOcclusion, type CloudState, typeDensityScale, drawnThicknessMeters } from './cloudSettings.js'
 import type { Clouds } from './Clouds.js'
 import { heapedTopShare, OVERCAST_FADE_END_METERS, OVERCAST_FADE_START_METERS } from './cloudNodes.js'
 
@@ -48,9 +48,10 @@ export interface CloudOvercastRequest {
  * @hot
  */
 export const fillOvercastRequest = (request: CloudOvercastRequest, state: CloudState, cover: number, cameraPositionMeters: Vector3): void => {
-  const { densityScale, altitudeMeters, thicknessMeters, cloudType } = state
-  // A set type's clouds stop at its top; varied ones may reach the layer's.
-  const topMeters = altitudeMeters + thicknessMeters * (cloudType === 'varied' ? 1 : heapedTopShare(CLOUD_TYPE_HEAPING[cloudType]))
+  const { densityScale, altitudeMeters, cloudType } = state
+  // A set type's clouds stop at its top; varied ones may reach the layer's, and cirrus fills it.
+  const topMeters =
+    altitudeMeters + drawnThicknessMeters(state) * (cloudType === 'varied' || cloudType === 'cirrus' ? 1 : heapedTopShare(CLOUD_TYPE_HEAPING[cloudType]))
   // The cover over the camera says little of the ground seen from space: it fades out on the way there.
   const metersAboveTop = cameraPositionMeters.lengthSq() === 0 ? 0 : getHeightAboveEllipsoidMeters(cameraPositionMeters) - topMeters
   const nearness = 1 - MathUtils.smoothstep(metersAboveTop, OVERCAST_FADE_START_METERS, OVERCAST_FADE_END_METERS)

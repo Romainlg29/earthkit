@@ -2,7 +2,7 @@ import type { UniformNode } from 'three/webgpu'
 import { type Camera, Matrix4, Vector3 } from 'three'
 import { MOST_CIRRUS_STEPS } from './cirrus.js'
 import type { CloudShading } from './cloudShading.js'
-import { type CloudState } from './cloudSettings.js'
+import { type CloudState, drawnThicknessMeters } from './cloudSettings.js'
 import { type CloudViewNodes } from './cloudNodes.js'
 import { cloudNearFade } from './shell.js'
 import { getHeightAboveEllipsoidMeters } from '@earthkit/globe/nodes'
@@ -25,8 +25,8 @@ export interface CloudViewer {
 
 const scratchPosition = new Vector3()
 
-/** From farther above cirrus than this, metres, its thickness is under a few pixels. */
-const CIRRUS_THICKNESS_REACH_METERS = 60_000
+/** From farther above cirrus than this, metres, its thickness and the trails of its ice span a few pixels. */
+const CIRRUS_THICKNESS_REACH_METERS = 200_000
 
 /**
  * How much of the layer shows to a camera at this height above the ellipsoid, 0 to 1: a flat sheet fades within about a
@@ -34,10 +34,10 @@ const CIRRUS_THICKNESS_REACH_METERS = 60_000
  *
  * @internal
  */
-export const layerNearFade = (shading: CloudShading, { altitudeMeters }: CloudState, heightMeters: number): number =>
+export const layerNearFade = (shading: CloudShading, state: CloudState, heightMeters: number): number =>
   shading.volumeRangeKilometers.value > 0 || (shading.drawsThickness && shading.streaks.value > 0)
     ? 1
-    : cloudNearFade(Math.max(altitudeMeters - heightMeters, heightMeters - altitudeMeters - shading.thicknessKilometers.value * 1000, 0))
+    : cloudNearFade(Math.max(state.altitudeMeters - heightMeters, heightMeters - state.altitudeMeters - drawnThicknessMeters(state), 0))
 
 /**
  * The uniforms that follow the camera a pipeline renders with, made per build so that each pipeline (or earth) keeps

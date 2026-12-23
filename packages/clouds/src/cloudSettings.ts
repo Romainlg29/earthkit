@@ -99,6 +99,21 @@ export type CloudType = (typeof CLOUD_TYPES)[number]
  */
 export const CLOUD_TYPE_HEAPING: Record<CloudType, number> = { cirrus: 0, stratus: 0, stratocumulus: 0.5, cumulus: 1 }
 
+/**
+ * The thinnest a layer of cirrus is drawn, metres, `thicknessMeters` 0 included: ice crystals fall for hundreds of metres.
+ *
+ * @internal
+ */
+export const CIRRUS_THINNEST_METERS = 800
+
+/**
+ * How thick a layer is drawn, metres.
+ *
+ * @internal
+ */
+export const drawnThicknessMeters = ({ cloudType, thicknessMeters }: Pick<CloudState, 'cloudType' | 'thicknessMeters'>): number =>
+  cloudType === 'cirrus' ? Math.max(thicknessMeters, CIRRUS_THINNEST_METERS) : thicknessMeters
+
 /** Cirrus' optical depth against the other types' at the same `densityScale`: thin ice that lets most light through. */
 export const CIRRUS_OPTICAL_DEPTH_SHARE = 0.025
 

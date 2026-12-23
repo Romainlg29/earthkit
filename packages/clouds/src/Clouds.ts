@@ -19,6 +19,7 @@ import {
   cloudDriftMeters,
   cloudVolumeStatus,
   detectCloudQuality,
+  drawnThicknessMeters,
   resolveCloudState,
 } from './cloudSettings.js'
 import { type CloudViewNodes, EVOLUTION_PERIOD, EVOLUTION_RATE, SETTLE_FRAMES, VOLUME_SMALLEST_THICKNESS_KILOMETERS } from './cloudNodes.js'
@@ -320,7 +321,7 @@ export class Clouds implements EarthPlugin {
 
   /** The middle of the layer's height, metres above the ellipsoid. */
   layerMiddleMeters(): number {
-    return this.stateValue.altitudeMeters + this.stateValue.thicknessMeters / 2
+    return this.stateValue.altitudeMeters + drawnThicknessMeters(this.stateValue) / 2
   }
 
   /** Whether the sky layer (reflections) is registered. */

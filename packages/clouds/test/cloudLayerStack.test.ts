@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
-import { isLayerInFront } from '../src/cloudLayerStack.js'
+import { PerspectiveCamera } from 'three'
+import type { Node } from 'three/webgpu'
+import { property, sin, uniform, vec4 } from 'three/tsl'
+import { PassPresenceNode } from '../../react-three-earth/src/core/renderPipelineNodes.js'
+import { generateFragmentShader } from '../../react-three-earth/test/helpers/generateFragmentShader.js'
+import { composeCloudLayer, isLayerInFront, stackCloudLayer, type StackedCloudLayer } from '../src/cloudLayerStack.js'
 
 const layer = (sequence: number, altitudeMeters: number) => ({ sequence, baseMeters: () => altitudeMeters })
 
@@ -23,5 +28,46 @@ describe('isLayerInFront', () => {
     const second = layer(2, 2000)
 
     for (const height of [0, 5000]) expect(isLayerInFront(first, second, height)).not.toBe(isLayerInFront(second, first, height))
+  })
+})
+
+const stacked = (sequence: number, clouds: Node, isRegistered = () => true): StackedCloudLayer => ({
+  sequence,
+  clouds: clouds as Node<'vec4'>,
+  drawn: property('vec4') as unknown as Node<'vec4'>,
+  baseMeters: () => sequence * 1000,
+  isRegistered,
+})
+
+describe('composeCloudLayer', () => {
+  it('draws each layer once, though the layers after it read it and each pass sits in its presence branch', () => {
+    const camera = new PerspectiveCamera()
+    const layers = [1, 2, 3].map(sequence => stacked(sequence, sin(vec4(sequence * 1111))))
+    let color: Node = vec4(0.5)
+
+    for (const [index, layer] of layers.entries()) {
+      color = new PassPresenceNode(uniform(1), composeCloudLayer(color as Node<'vec4'>, layer, layers.slice(0, index), camera), color)
+    }
+
+    const shader = generateFragmentShader(color)
+
+    expect(shader.split('sin(').length - 1).toBe(layers.length)
+  })
+})
+
+describe('stackCloudLayer', () => {
+  it('gives the layers composed before one, without those registered again or gone', () => {
+    const depth = {}
+    const low = {}
+    const first = stacked(1, vec4(0))
+    let registered = true
+    const second = stacked(2, vec4(0), () => registered)
+    const third = stacked(3, vec4(0))
+
+    expect(stackCloudLayer(depth, low, first)).toEqual([])
+    expect(stackCloudLayer(depth, {}, second)).toEqual([first])
+    registered = false
+    expect(stackCloudLayer(depth, {}, third)).toEqual([first])
+    expect(stackCloudLayer({}, {}, third)).toEqual([])
   })
 })

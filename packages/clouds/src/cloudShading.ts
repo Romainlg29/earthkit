@@ -23,10 +23,10 @@ import {
   loopBound,
   shellCrossing,
 } from './cloudNodes.js'
-import { CIRRUS_THINNEST_METERS, cirrusField } from './cirrus.js'
+import { cirrusField } from './cirrus.js'
 import { COVERAGE_NOISE_SPREAD, weatherCoverageMean } from './shell.js'
 import { DataTexture, LinearFilter, Vector3 } from 'three'
-import { CLOUD_TYPE_HEAPING, type CloudState, typeDensityScale } from './cloudSettings.js'
+import { CLOUD_TYPE_HEAPING, type CloudState, drawnThicknessMeters, typeDensityScale } from './cloudSettings.js'
 import {
   DOME_EDGE_HEIGHT_SHARE,
   DOME_RISE_GAIN,
@@ -168,7 +168,7 @@ export class CloudShading {
   /** Sets the uniforms from resolved settings: the layer's shells, its cover and density, the clouds' sizes, type and seed. */
   applyState(state: CloudState): void {
     const baseKilometers = state.altitudeMeters / 1000
-    const thicknessKilometers = Math.max(state.thicknessMeters, state.cloudType === 'cirrus' ? CIRRUS_THINNEST_METERS : 0) / 1000
+    const thicknessKilometers = drawnThicknessMeters(state) / 1000
 
     setInverseRadii(this.inverseRadii.value, baseKilometers + thicknessKilometers / 2, 1)
     setInverseRadii(this.inverseSquaredRadii.value, baseKilometers + thicknessKilometers / 2, 2)

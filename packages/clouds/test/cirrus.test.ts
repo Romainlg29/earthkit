@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { Clouds, type CloudQuality } from '../src/index.js'
-import { CIRRUS_THINNEST_METERS } from '../src/cirrus.js'
+import { CIRRUS_THINNEST_METERS } from '../src/cloudSettings.js'
 import { layerNearFade } from '../src/cloudViewNodes.js'
 import type { CloudShading } from '../src/cloudShading.js'
 

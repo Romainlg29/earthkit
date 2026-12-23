@@ -4,6 +4,7 @@ import type { CloudPassFrame, CloudPixelRay } from './cloudPassTypes.js'
 import type { CloudRaySpan, CloudShading } from './cloudShading.js'
 import { type CloudHit, NOISE_GAIN, SMALLEST_OCTAVE_PIXELS, loopBound } from './cloudNodes.js'
 import { COVERAGE_NOISE_SPREAD } from './shell.js'
+import { depthSlackKilometers, shellPixel } from './shellPixel.js'
 
 /**
  * The most steps through a layer of cirrus: thin ice, whose fibres show more than its depth.
@@ -11,12 +12,6 @@ import { COVERAGE_NOISE_SPREAD } from './shell.js'
  * @internal
  */
 export const MOST_CIRRUS_STEPS = 8
-/**
- * The thinnest a layer of cirrus is drawn, metres, a flat sheet (`thicknessMeters` 0) included: ice crystals fall for hundreds of metres.
- *
- * @internal
- */
-export const CIRRUS_THINNEST_METERS = 800
 /** Where the fibres are read: along the wind (a point of the unit circle of longitudes) and across it (kilometres north). */
 const EARTH_RADIUS_KILOMETERS = 6371
 /** The fibres' coarsest octave, as shares of `cloudSizeMeters`: long along the wind, narrow across it. */
@@ -170,11 +165,12 @@ const marchCirrus = (shading: CloudShading, ray: CirrusRay, hit: CloudHit): void
         footprintKilometers,
         trailKilometers: fallen.mul(fallen).mul(TRAIL_KILOMETERS) as unknown as Node<'float'>,
       })
-      // The ice fills a share of the thickness about its height there, and the whole of it upwards adds up to the density.
+      // The ice fills a share of the thickness about its height there, and the whole of it upwards adds up to the density,
+      // which a single step takes as it is.
       const away = height.sub(mix(float(STRAND_THICKNESS), float(1 - STRAND_THICKNESS), strandHeight)).div(STRAND_THICKNESS)
+      const profile = exp(away.mul(away).negate()).div(STRAND_THICKNESS * Math.sqrt(Math.PI))
       const here = density
-        .mul(exp(away.mul(away).negate()))
-        .div(STRAND_THICKNESS * Math.sqrt(Math.PI))
+        .mul(select(steps.greaterThan(1), profile, 1))
         .mul(step)
         .div(shading.thicknessKilometers)
         .toConst()
@@ -200,18 +196,20 @@ const marchCirrus = (shading: CloudShading, ray: CirrusRay, hit: CloudHit): void
 }
 
 /**
- * A pixel's cirrus into `hit`, up to the scene: in one step from far above, where the thickness does not show (`cirrusSteps`).
+ * A pixel's cirrus into `hit`, up to the scene (whose depth is read up to `depthOffsetPixels` away): in one step from far above, where the thickness does not show (`cirrusSteps`).
  *
  * @internal
  */
-export const findCirrus = (shading: CloudShading, pass: CloudPassFrame, pixel: CloudPixelRay, hit: CloudHit): void => {
+export const findCirrus = (shading: CloudShading, pass: CloudPassFrame, pixel: CloudPixelRay & { depthOffsetPixels: number }, hit: CloudHit): void => {
   const { cameraKilometers, cirrusSteps: steps } = pass.view
   const { direction, sceneKilometers, pixelPerKilometer } = pixel
   const slab = shading.slabSegment(pass.view, direction)
 
   If(slab.hits.and(slab.leave.greaterThan(0)), () => {
-    const start = max(slab.enter, 0).toConst()
-    const end = min(slab.leave, sceneKilometers).toConst()
+    const start = max(slab.enter, 0).toConst() as unknown as Node<'float'>
+    const seen = shellPixel({ cameraKilometers, direction, distanceKilometers: start, pixelPerKilometer }, shading.inverseSquaredRadii)
+    const slackKilometers = depthSlackKilometers(seen, pass.view.scaledOffsetTop.greaterThan(0), pixel.depthOffsetPixels)
+    const end = min(slab.leave, sceneKilometers.add(slackKilometers)).toConst()
     const jitter = select(steps.greaterThan(1), pass.jitter, 0.5) as unknown as Node<'float'>
 
     marchCirrus(shading, { cameraKilometers, direction, start, end, pixelPerKilometer, jitter, steps }, hit)

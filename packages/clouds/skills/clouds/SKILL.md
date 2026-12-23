@@ -240,7 +240,7 @@ While installed, the clouds set three values of the atmosphere every frame: `sun
 camera (the coverage map's there once loaded, else `coverage`, less what thin clouds let through: `cloudSunOcclusion`),
 `overcastTopMeters` to their top, and `drawnCloudShare` to how much of them shows. Under them the haze and the skylight
 on the ground turn an overcast's flat grey, while the sky stays clear in the gaps between the clouds; where they do not
-show (still compiling, or faded out within about a kilometre of the layer at `'low'` and `'high'`) the sky turns grey
+show (still compiling, or faded out within about a kilometre of the layer at `'low'` and `'high'`, cirrus at `'high'` excepted) the sky turns grey
 instead. Above their top the sky is clear; from space it all fades out. Uninstalling puts the values back. Do not set
 them yourself while the clouds are installed. To set them yourself (or from `@earthkit/weather`), pass
 `overcast={false}`, which puts back the values from before; set `atmosphere.drawnCloudShare = 1` too, or the sky between
@@ -264,8 +264,8 @@ export function TwoDecks() {
 }
 ```
 
-The layers sort themselves each frame by distance from the camera's height, so the one nearer the camera is drawn
-over the other: from the ground the low layer hides the high one, from a plane between them each is seen on its own
+The layers sort themselves each frame by their bases: the lower one is drawn over the higher one until the camera is
+above the higher one's base, then under it. From the ground the low layer hides the high one, from a plane between them each is seen on its own
 side, from space the high one covers the low one. The order is a uniform, so crossing a layer rebuilds nothing. They share the overcast: the atmosphere's `sunOcclusion` is the light both
 let through (`1 - (1 - a) * (1 - b)`), `overcastTopMeters` the higher top, and the last layer uninstalled puts back the
 values from before. Sea reflections show the lowest layer in front.
@@ -321,7 +321,7 @@ const volumetric = new Clouds({ quality: 'ultra' })
 
 A flat layer reads as a sheet up close, so the clouds fade out as the camera comes within about a kilometre of
 the layer (`CLOUD_FADE_END_METERS` to `CLOUD_FADE_START_METERS`), above or below it, and are hidden inside it (not at
-`'ultra'`, whose clouds are volumes to fly through). They also fade out on the way to the flat map (`earth.setView('2d')`).
+`'ultra'`, whose clouds are volumes to fly through, nor for cirrus at `'high'`, which is drawn through its thickness). They also fade out on the way to the flat map (`earth.setView('2d')`).
 
 ## Common Mistakes
 
@@ -361,7 +361,7 @@ over the other, not mixed in one volume.
 - Under `<Atmosphere>`, cloud tops are white by day and red at sunset, bases grey from below, far clouds hazed.
 - On the flat map, no clouds.
 - From a plane looking at the horizon, clouds stand up from the layer with greyer flanks; with `thicknessMeters={0}`
-  they lie flat.
+  they lie flat (cirrus keeps 800 m).
 - Under `<Atmosphere>` and partly cloudy skies, the ground shows darker patches near the clouds, offset away from the
   sun; without `<CloudShadows />` it does not.
 - With a `<CloudCoverageSource>`, `clouds.inspect().coverageMap` is `'loaded'` and the clouds follow the map.

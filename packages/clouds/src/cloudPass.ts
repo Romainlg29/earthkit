@@ -11,7 +11,7 @@ import {
   shellCrossing,
 } from './cloudNodes.js'
 import { findCirrus } from './cirrus.js'
-import { composeCloudLayer, stackCloudLayer, type StackedCloudLayer, unstackCloudLayer } from './cloudLayerStack.js'
+import { composeCloudLayer, over, stackCloudLayer, type StackedCloudLayer } from './cloudLayerStack.js'
 import type { CloudLighting } from './cloudLighting.js'
 import type { CloudMarch } from './cloudMarch.js'
 import type { CloudPassFrame, CloudPixelRay, CloudRayAim, CloudSheetFind } from './cloudPassTypes.js'
@@ -20,7 +20,7 @@ import type { CloudShading } from './cloudShading.js'
 import { CloudTemporalNode, cloudFrameOffset } from './temporal.js'
 import { DEPTH_SAMPLE_OFFSET_PIXELS, depthSlackKilometers, shellPixel } from './shellPixel.js'
 import { rainShafts } from './rainShafts.js'
-import { Fn, If, float, isBackgroundDepth, max, min, rtt, saturate, screenSize, screenUV, select, uniform, vec3, vec4 } from 'three/tsl'
+import { Fn, If, float, isBackgroundDepth, max, min, property, rtt, saturate, screenSize, screenUV, select, uniform, vec3, vec4 } from 'three/tsl'
 import { type RenderPassInputs } from '@earthkit/globe/plugin'
 import { compileInBackground } from '@earthkit/globe/rendering'
 import { createScreenCameraNodes, interleavedGradientNoise, screenViewDirection, viewToWorldDirection, viewZFromDepth } from '@earthkit/globe/nodes'
@@ -46,9 +46,8 @@ export class CloudPass {
   protected readonly march: CloudMarch
   /** Whether the pass draws rain shafts: from the first finite `showerVisibilityMeters` on, off by a uniform after. */
   protected showersBuilt = false
-  /** The registration's place among the earth's cloud layers (`registered`), and the scene depths it is composed over. */
+  /** The registration's place among the cloud layers (`registered`), 0 while there is none. */
   protected sequence = 0
-  protected readonly stackedOver = new Set<object>()
   /** What the last build draws at the host's resolution scale and rebuilds at full resolution: the clouds, and the rain shafts. */
   protected lowResolution: RTTNode[] = []
 
@@ -70,15 +69,12 @@ export class CloudPass {
 
   /** The pass is registered, again or for the first time: it is composed after every layer registered before. */
   registered(): void {
-    this.unregistered()
     this.sequence = ++lastSequence
   }
 
   /** The pass left the screen: layers built from now on are not composed with it. */
   unregistered(): void {
-    for (const depth of this.stackedOver) unstackCloudLayer(depth, this)
-
-    this.stackedOver.clear()
+    this.sequence = 0
   }
 
   /** Draws at the host's resolution scale from the next frame on: a resize, nothing compiles. */
@@ -196,8 +192,11 @@ export class CloudPass {
 
     const drawLayer = (): void => this.findLayer(pass, pixel, { sheet, hit, marchPixels } as CloudSheetFind)
 
-    if (thicknessSteps > 0) If(this.shading.streaks.greaterThan(0.5), () => findCirrus(this.shading, pass, pixel, hit)).Else(drawLayer)
-    else drawLayer()
+    if (thicknessSteps > 0) {
+      If(this.shading.streaks.greaterThan(0.5), () => findCirrus(this.shading, pass, { ...pixel, depthOffsetPixels: this.depthOffsetPixels(pass) }, hit)).Else(
+        drawLayer,
+      )
+    } else drawLayer()
 
     this.shadeHit(pass, pixel, hit, result)
     if (pass.volumetric) this.addVolume(pass, pixel, result)
@@ -517,14 +516,17 @@ export class CloudPass {
   protected composite(pass: CloudPassFrame, layer: Node<'vec4'>, layerShown: UniformNode<'float', number>, shafts: Node<'vec4'> | null): Node {
     const { color, depth, camera } = pass
     const masked = this.maskedLayer(pass, layer, layerShown)
-    // A variable: the layers composed after this one read it too.
-    const clouds = (shafts === null ? masked : over(vec4(shafts).toVar() as unknown as Node<'vec4'>, masked)).toVar() as unknown as Node<'vec4'>
-    const stacked: StackedCloudLayer = { sequence: this.sequence, clouds, baseMeters: () => this.host.baseMeters() }
+    const { sequence } = this
+    const stacked: StackedCloudLayer = {
+      sequence,
+      clouds: shafts === null ? masked : over(vec4(shafts).toVar() as unknown as Node<'vec4'>, masked),
+      drawn: property('vec4') as unknown as Node<'vec4'>,
+      baseMeters: () => this.host.baseMeters(),
+      isRegistered: () => this.sequence === sequence,
+    }
     const earlier = stackCloudLayer(depth, this, stacked)
 
-    this.stackedOver.add(depth)
-
-    return Fn(() => composeCloudLayer(color, stacked, earlier, camera))()
+    return composeCloudLayer(color, stacked, earlier, camera)
   }
 
   /** The clouds once their pass has compiled; at a lower resolution, none in front of terrain before the layer. */
@@ -559,6 +561,3 @@ export class CloudPass {
     })() as unknown as Node<'vec4'>
   }
 }
-
-/** Premultiplied `front` over `back`. */
-const over = (front: Node<'vec4'>, back: Node<'vec4'>): Node<'vec4'> => front.add(back.mul(float(1).sub(front.a))) as unknown as Node<'vec4'>

@@ -236,7 +236,7 @@ describe('stacked cloud layers', () => {
     first.update()
     second.update()
     expect(atmosphere.sunOcclusion).toBeCloseTo(cloudSunOcclusion(1, CIRRUS_OPTICAL_DEPTH_SHARE), 3)
-    expect(atmosphere.overcastTopMeters).toBe(9000)
+    expect(atmosphere.overcastTopMeters).toBe(9800) // cirrus is drawn 800 m thick
     // Disposed in install order, the second puts back the values from before.
     first.dispose()
     second.update()
