@@ -109,6 +109,8 @@ export interface VolumeMarch {
   transmittance: Node<'float'>
   radiance: Node<'vec3'>
   weightedDistance: Node<'float'>
+  /** `CloudVolume.seenKilometers`. */
+  seenKilometers: Node<'float'>
   weights: Node<'float'>
   index: Node<'float'>
   share: Node<'float'>

@@ -23,6 +23,8 @@ export interface CloudPassFrame extends RenderPassInputs {
   frameOffset: UniformNode<'vec2', Vector2>
   jitter: Node<'float'>
   farStartKilometers: Node<'float'>
+  /** How far along the ray the clouds a pixel shows are, kilometres (`NO_CLOUD_KILOMETERS` for none): set as they are drawn. */
+  cloudKilometers: Node<'float'>
 }
 
 /**

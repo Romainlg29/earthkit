@@ -149,6 +149,8 @@ export interface CloudVolume {
   transmittance: Node<'float'>
   /** The mean distance of its light, kilometres: where it is hazed from. */
   distanceKilometers: Node<'float'>
+  /** How far the cloud a pixel mostly shows is, kilometres: where half of what is behind stops coming through, or its last cloud. */
+  seenKilometers: Node<'float'>
 }
 
 /**
@@ -183,13 +185,6 @@ export const VOLUME_SMALLEST_THICKNESS_KILOMETERS = 0.1
  * @internal
  */
 export const VOLUME_NEAR_STEP_SHARE = 0.3
-/**
- * How far past where a ray enters the layer the volume's clouds are taken to be, for reprojecting them into the frame
- * before, kilometres: about where the march through them becomes opaque.
- *
- * @internal
- */
-export const VOLUME_REPROJECTION_DEPTH_KILOMETERS = 1.5
 /**
  * The volume's steps along a short ray are about this long at least, kilometres, and at least this many.
  *

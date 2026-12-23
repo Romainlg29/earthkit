@@ -82,6 +82,9 @@ const precipitationDrawn = result => [
 
 /** check name → assertions on its result, each [description, passes]. */
 export const EXPECTATIONS = {
+  'clouds, in motion': result => [
+    ['clouds keep their edges in flight (under 800 pixels off the picture at rest; 164, and 2,123 before)', result.changed < 800],
+  ],
   'clouds, flat deck': result => [
     ['inside a flat deck, the light that diffuses down through it shows (mean luminance over 130; 205, and 70 without it)', result.insideLuminance > 130],
     ['and inside cumulus the light around the camera (over 130; 186, and 76 without it)', result.insideCumulusLuminance > 130],

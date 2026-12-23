@@ -2388,6 +2388,16 @@ blends and clamps the history to those on its own side. The depth is only read w
 sky or the inside of a deck costs nothing more; a cloud's own edge costs six depth reads, and the nine rays are only blended where one of five
 saw something else. A sliver thinner than a low-resolution pixel may find no ray on its side, and keeps the blend and its history; one of 2 or 3 pixels at a slant can slip between the five rays and keep a faint fringe. Not timed on a GPU yet. The rain shafts are rebuilt the same way.
 
+### Clouds: in motion
+
+The rebuild has to know how far away a pixel's clouds are to find them in the frame before. It took the layer's entry point plus 1.5 km, so from
+inside a layer every cloud was at 1.5 km: in flight the history of the farther ones missed, was clamped to the low-resolution
+frame, and their edges turned to steps that vanished once the camera stood still. The clouds' pass now also writes the distance of the cloud each ray mostly shows
+(`CloudVolume.seenKilometers`, half float, a second target), and the rebuild takes the nearest of five rays, so that an edge goes with its cloud and not with the sky.
+At 9 m a frame among cumulus (`clouds/motion`), 164 pixels of 144,000 are over 12 of 255 off the picture at rest, against 2,123; in the mist of a cloud, 114 against 1,013.
+Two things failed first: the mean distance, which mist around the camera pulls away from the cloud seen through it, and true distances under 1.5 km, which differ from pixel to
+pixel in mist and left its grain (8,485 pixels). Nearer clouds are still taken to be 1.5 km away. Not timed on a GPU: a second target at the clouds' resolution, and five reads per pixel.
+
 ### Clouds: see-through objects
 
 The clouds go by the opaque depth, so they were drawn over the translucent layer (`TRANSLUCENT_LAYER`), which is composed
