@@ -2491,7 +2491,9 @@ back over its own. Which are in front is a uniform.
 
 The steps spread over the ray, shorter near the camera: at a share u of the ray, the distance is
 start + length (a u + (1 - a) u²), and a step there is length (a + 2 (1 - a) u) / steps. Each pixel offsets them by its
-own share of a step, so their banding becomes a fine, even grain. A short ray (up or down through the layer) takes
+own share of a step, so their banding becomes a fine, even grain. That share also moves each frame, and must not keep step with the
+rays' eight offsets: at 0.618 a frame it moved by only 0.056 each time an offset came back, so the frames blended together never averaged out and left
+a grid of dots one low-resolution pixel apart. It moves by 0.577 now, which is 0.618 over eight frames. A short ray (up or down through the layer) takes
 fewer steps, about one per `VOLUME_SHORTEST_STEP_KILOMETERS`.
 
 Level with the clouds a ray crosses tens of kilometres of the layer, so steps grow past half a kilometre and single ones drew

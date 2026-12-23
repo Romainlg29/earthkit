@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { CLOUD_QUALITY_LEVELS } from '../src/index.js'
-import { cloudFrameOffset } from '../src/temporal.js'
+import { cloudFrameJitter, cloudFrameOffset } from '../src/temporal.js'
 
 describe('Clouds temporal upscaling', () => {
   it('offsets the rays within their pixel, differently each frame over eight frames', () => {
@@ -18,6 +18,21 @@ describe('Clouds temporal upscaling', () => {
     const mean = offsets.reduce((sum, offset) => sum + offset.x + offset.y, 0) / 16
 
     expect(Math.abs(mean)).toBeLessThan(0.1)
+  })
+
+  it('starts the march elsewhere each time an offset comes back, so that the frames blended together average the steps', () => {
+    /** The widest part of a step that none of these frames starts in. */
+    const widestGap = (frames: number[]): number => {
+      const starts = frames.map(frame => cloudFrameJitter(frame)).toSorted((first, second) => first - second)
+
+      return Math.max(...starts.map((start, index) => (starts[index + 1] ?? starts[0]! + 1) - start))
+    }
+
+    for (let offset = 0; offset < 8; offset++) {
+      expect(widestGap([0, 8, 16, 24].map(frame => frame + offset))).toBeLessThan(0.4)
+    }
+
+    expect(widestGap([0, 1, 2, 3, 4, 5, 6, 7])).toBeLessThan(0.2)
   })
 
   it('draws fewer pixels than the screen has at every quality: the pass always rebuilds from the frames before', () => {
