@@ -2370,7 +2370,12 @@ on the deck, with `T` the far layer's `diffuseTransmittance` over the whole dept
 deck's base from 500 m 175 instead of 132. It comes in with the square of `1 - exp(-τ_above / 16)`, or the tops lost their
 relief (tried at 1/4, and without the square). Stratocumulus was black inside too (0 at 1,150 m in the overcast preset, 215 now), but its lumps
 are seen from above well under the envelope's top: there the light also fades with height (from 0.2 to 0.8 of the top), or the whole deck
-turned white. Not in cumulus (`'varied'` clouds, short of full cumulus, get a share): it paled their grey-blue bases and flanks, and they are not black inside (80 to 145).
+turned white.
+
+Everywhere in cumulus, it paled the grey-blue bases and flanks they show from outside. Left out, they stayed dark inside: 82 to 85 at 2,000 and
+2,300 m in the storm preset, about 110 in fair weather's. From inside a cloud nothing past a few hundred metres shows, so the light now fades in cumulus with the distance
+from the camera (`CUMULUS_INSIDE_REACH_KILOMETERS`, e-folding over 200 m) and not with height, as no lumps are seen from above there: 190 and 194 in the storm, about 180 in fair
+weather, and the fair clouds seen from 600 m stay the same to the eye (0.08 of 255 apart on average).
 
 ### Clouds: silhouettes
 

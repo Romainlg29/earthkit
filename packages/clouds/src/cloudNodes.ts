@@ -706,6 +706,14 @@ export const diffuseTransmittance = (opticalDepth: Node<'float'>): Node<'float'>
 export const DEEP_LIGHT_DEPTH_SCALE = 1 / 16
 
 /**
+ * How far from the camera cumulus still take the light that diffuses through them, kilometres: past the few hundred metres
+ * seen from inside one, it would pale the grey bases and flanks they show from outside.
+ *
+ * @internal
+ */
+export const CUMULUS_INSIDE_REACH_KILOMETERS = 0.2
+
+/**
  * The light in every direction inside a flat deck, as a share of the light falling on its top: the two-stream solution
  * over a dark ground, about even at the top and falling in a line, not exponentially, to half of what the deck lets through.
  *
