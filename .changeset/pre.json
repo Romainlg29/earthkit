@@ -273,6 +273,7 @@
     "terrain-water-level",
     "terrain-water-mask",
     "terrarium-seafloor-zoom",
+    "thick-haze-near-level",
     "tile-meshes-no-copy",
     "tile-parsing-frame-budget",
     "tiles-hot-paths",

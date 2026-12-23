@@ -1,5 +1,9 @@
 # @earthkit/geocoder
 
+## 0.1.0-beta.2
+
+No changes: released with the other `@earthkit` packages.
+
 ## 0.1.0-beta.1
 
 ### Patch Changes
