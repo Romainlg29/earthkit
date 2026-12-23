@@ -2,7 +2,14 @@ import { XYZTilesOverlay } from '3d-tiles-renderer/three/plugins'
 import { DataTexture, MathUtils, SRGBColorSpace, Texture } from 'three'
 
 import type { GeographicBounds } from '../../core/camera.js'
-import { composeRegionsOnGpu, type GpuRegionComposition, type NormalizedRange, type TiledRegionImageSourceLike } from './composeRegionsOnGpu.js'
+import {
+  composeRegionsOnGpu,
+  forEachTileInBounds,
+  type GpuRegionComposition,
+  type NormalizedRange,
+  type TiledRegionImageSourceLike,
+  type TilingSchemeLike,
+} from './composeRegionsOnGpu.js'
 import type { ImageryCompositor } from './ImageryCompositor.js'
 import { WEB_MERCATOR_MAX_LATITUDE_DEGREES } from '../../view/webMercatorShared.js'
 import { setRegionVisibleBalanced } from '../regionVisibility.js'
@@ -53,10 +60,26 @@ export type XYZImageryOverlayOptions = ConstructorParameters<typeof XYZTilesOver
 interface TileImageSource {
   url: string
   levels: number | unknown[]
-  tiling: { setContentBounds(west: number, south: number, east: number, north: number): void }
+  tiling: TilingSchemeLike & { setContentBounds(west: number, south: number, east: number, north: number): void }
   getUrl(x: number, y: number, level: number): string
   fetchItem(tokens: number[], signal: AbortSignal): Promise<Texture>
+  fetchData(url: string, options: RequestInit): Promise<Response>
+  has(...tokens: number[]): boolean
+  lock(...tokens: number[]): unknown
+  release(...tokens: number[]): void
 }
+
+/** Whether a server that answers so may well answer with the tile a moment later. */
+const isTemporaryFailure = (status: number): boolean => {
+  return status >= 500 || status === 429 || status === 408
+}
+
+/**
+ * Whether a tile failed because the answer was no picture: a 404.
+ *
+ * @internal
+ */
+export const isMissingPicture = (error: unknown): boolean => (error as Error | undefined)?.name === 'InvalidStateError'
 
 /** A tile's texture as upstream makes it: no mipmaps, sRGB. Null becomes one without a picture. */
 const textureOfTile = (bitmap: ImageBitmap | null): Texture => {
@@ -129,6 +152,8 @@ export class XYZImageryOverlay extends XYZTilesOverlay implements GpuComposedOve
   protected readonly levelsGiven: boolean
   protected readonly prepare: XYZImageryOverlayOptions['prepare']
   protected bounds: GeographicBounds | undefined
+  /** Tiles whose last download failed, but for those the server does not have. */
+  protected readonly failedImages = new Set<string>()
 
   constructor({ tileJsonUrl, onTileJson, getTileUrl, loadTile, bounds, prepare, ...options }: XYZImageryOverlayOptions) {
     super(options)
@@ -157,9 +182,60 @@ export class XYZImageryOverlay extends XYZTilesOverlay implements GpuComposedOve
     }
 
     await upstream._init.call(this)
+    this.imageSource.fetchData = (url, options) => this.fetchTile(url, options)
+    this.noteFailedImages(this.imageSource)
     if (this.bounds !== undefined) this.limitToBounds(this.bounds)
 
     if (this.regionImageSource !== null) this.regionComposition = composeRegionsOnGpu(this.regionImageSource, () => this.compositor)
+  }
+
+  /** Upstream takes any answer for a picture: a failure of the server is told apart here, so its tile is asked for again. */
+  protected async fetchTile(url: string, options: RequestInit): Promise<Response> {
+    const response = await this.fetch(url, options)
+
+    if (isTemporaryFailure(response.status)) throw new Error(`RasterTileSource: an imagery tile answered ${response.status}; check its server.`)
+
+    return response
+  }
+
+  protected noteFailedImages(imageSource: TileImageSource): void {
+    const fetchItem = imageSource.fetchItem.bind(imageSource)
+
+    imageSource.fetchItem = async (tokens, signal) => {
+      const key = tokens.join('_')
+
+      this.failedImages.delete(key)
+      try {
+        return await fetchItem(tokens, signal)
+      } catch (error) {
+        if (!isMissingPicture(error) && !signal.aborted) this.failedImages.add(key)
+
+        throw error
+      }
+    }
+  }
+
+  /**
+   * Holds the tiles of a texture that failed, but for those that failed themselves, so asking for it again downloads only
+   * these. Returns what lets go of them, to call once it is asked for again.
+   *
+   * @internal
+   */
+  keepImages(range: NormalizedRange): () => void {
+    const { imageSource } = this
+    const kept: number[][] = []
+
+    forEachTileInBounds(range, upstream.calculateLevel.call(this, range), imageSource.tiling, (...tokens) => {
+      if (this.failedImages.has(tokens.join('_')) || !imageSource.has(...tokens)) return
+
+      // A tile the server does not have is held as the failure it is.
+      void Promise.resolve(imageSource.lock(...tokens)).catch(() => {})
+      kept.push(tokens)
+    })
+
+    return () => {
+      for (const tokens of kept) if (imageSource.has(...tokens)) imageSource.release(...tokens)
+    }
   }
 
   /** Bounds across the antimeridian keep every longitude: upstream's are one interval. */
