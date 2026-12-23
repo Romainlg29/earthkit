@@ -267,7 +267,7 @@ without their volume. With two layers, multiply both.
 While installed, the clouds set three values of the atmosphere every frame: `sunOcclusion` from their cover over the
 camera (the coverage map's there once loaded, else `coverage`, less what thin clouds let through: `cloudSunOcclusion`),
 `overcastTopMeters` to their top, and `drawnCloudShare` to how much of them shows. Under them the haze and the skylight
-on the ground turn an overcast's flat grey, while the sky stays clear in the gaps between the clouds; where they do not
+on the ground turn an overcast's flat grey, while the sky stays clear in the gaps between the clouds, but for that haze near the horizon; where they do not
 show (still compiling, or a flat sheet faded out within about a kilometre of it) the sky turns grey
 instead. Above their top the sky is clear; from space it all fades out. Uninstalling puts the values back. Do not set
 them yourself while the clouds are installed. To set them yourself (or from `@earthkit/weather`), pass

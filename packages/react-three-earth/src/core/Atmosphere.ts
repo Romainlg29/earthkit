@@ -326,8 +326,8 @@ export class Atmosphere {
 
   /**
    * How much of the clouds `sunOcclusion` describes is drawn over the sky, 0 (none, the default) to 1 (all of it). The
-   * background shows a deck's flat grey for the rest only, so the sky, the stars and the sky a sea mirrors stay clear between drawn clouds; the
-   * haze and the light on surfaces take the whole overcast either way. `@earthkit/clouds` sets it while installed.
+   * background shows a deck's flat grey for the rest only, so the sky a sea mirrors stays clear between drawn clouds, as do the stars and
+   * the sky but for the haze near the horizon; the haze and the light on surfaces take the whole overcast either way. `@earthkit/clouds` sets it while installed.
    */
   get drawnCloudShare(): number {
     return this.context.drawnCloudShare.value

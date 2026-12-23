@@ -168,6 +168,10 @@ export const getOvercastSkyIlluminance = (sky: number, sunOnHorizontal: number, 
   return sky + (overcast - sky) * sunOcclusion
 }
 
+/** Sines of the elevations up to which an overcast's haze covers the sky fully, and from which not at all: higher, gaps are clear. */
+const HORIZON_HAZE_FULL_SINE = 0.1
+const HORIZON_HAZE_END_SINE = 0.3
+
 /** Default top of the cloud deck `sunOcclusion` describes, metres: a camera above it sees the clear sky (`overcastTopMeters`). */
 export const DEFAULT_OVERCAST_TOP_METERS = 8000
 
@@ -455,6 +459,21 @@ export class AtmosphereContext {
    * @param distanceKilometers Distance from the camera to the point.
    */
   getAerialPerspective(camera: AtmosphereCameraNodes, worldDirection: Node<'vec3'>, distanceKilometers: Node<'float'>): AerialPerspectiveNodes {
+    const { transmittance, clear, overcast } = this.getHaze(camera, worldDirection, distanceKilometers)
+    const ready = this.texturesReady.greaterThan(0.5)
+
+    return {
+      transmittance: select(ready, transmittance, vec3(1)),
+      radiance: select(ready, mix(clear, overcast, this.getSeenOcclusion(camera)), vec3(0)),
+    }
+  }
+
+  /** The air up to a distance: its transmittance, and its light under a clear sky and under an unbroken deck. */
+  protected getHaze(
+    camera: AtmosphereCameraNodes,
+    worldDirection: Node<'vec3'>,
+    distanceKilometers: Node<'float'>,
+  ): { transmittance: Node<'vec3'>; clear: Node<'vec3'>; overcast: Node<'vec3'> } {
     const { positionKilometers, atmospherePosition, directionRotation } = camera
     const distance = distanceKilometers.toConst()
     const viewDirectionModel = directionRotation.mul(worldDirection)
@@ -464,7 +483,6 @@ export class AtmosphereContext {
     const farPoint = this.toAtmosphereFrame(positionKilometers.add(worldDirection.mul(distance)))
     const point = mix(nearPoint, farPoint, smoothstep(10, 20, distance))
     const between = this.model.getSkyRadianceToPoint(this.textures, atmospherePosition, point, directionRotation.mul(this.sunDirection))
-    const ready = this.texturesReady.greaterThan(0.5)
     const moonlit = this.whenMoonlit(
       () => this.model.getSkyRadianceToPoint(this.textures, atmospherePosition, point, directionRotation.mul(this.nightSky.moonDirection)).radiance,
     )
@@ -473,10 +491,37 @@ export class AtmosphereContext {
     const clear = between.radiance.add(moonlit).mul(this.skyLuminanceFactor)
     const overcast = (camera.overcastRadiance ?? this.getOvercastRadiance(positionKilometers)).mul(vec3(1).sub(transmittance))
 
-    return {
-      transmittance: select(ready, transmittance, vec3(1)),
-      radiance: select(ready, mix(clear, overcast, this.getSeenOcclusion(camera)), vec3(0)),
-    }
+    return { transmittance, clear, overcast }
+  }
+
+  /**
+   * What an overcast changes in the clear sky's light near the horizon, to add to it: the air under the deck is lit by the
+   * deck, as the haze over the terrain and the clouds is. Without it the sky between them is a pale line.
+   *
+   * @internal
+   */
+  getOvercastHorizonHaze(camera: AtmosphereCameraNodes, worldDirection: Node<'vec3'>): Node<'vec3'> {
+    return Fn(() => {
+      const change = vec3(0).toVar()
+      const radius = camera.atmospherePosition.length().toConst()
+      const direction = camera.directionRotation.mul(worldDirection)
+      const elevationSine = camera.atmospherePosition.dot(direction).div(radius).toConst()
+      const share = this.getSeenOcclusion(camera)
+        .mul(float(1).sub(smoothstep(HORIZON_HAZE_FULL_SINE, HORIZON_HAZE_END_SINE, elevationSine)))
+        .toConst()
+
+      If(share.greaterThan(0), () => {
+        const along = radius.mul(elevationSine).toConst()
+        const topRadius = this.overcastTopKilometers.add(this.model.bottomRadiusKilometers)
+        // As (top - r) (top + r): float32 rounds each radius' square to 4 km².
+        const climbSquared = topRadius.sub(radius).mul(topRadius.add(radius))
+        const { clear, overcast } = this.getHaze(camera, worldDirection, along.mul(along).add(climbSquared).max(0).sqrt().sub(along))
+
+        change.assign(overcast.sub(clear).mul(share))
+      })
+
+      return change
+    })() as Node<'vec3'>
   }
 
   /**
