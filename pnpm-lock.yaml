@@ -14,6 +14,9 @@ importers:
       '@stylistic/eslint-plugin':
         specifier: ^6.1.0
         version: 6.1.0(eslint@10.16.0(jiti@2.7.0))(oxlint@1.98.0)
+      '@tanstack/intent':
+        specifier: 0.5.6
+        version: 0.5.6
       eslint:
         specifier: ^10.16.0
         version: 10.16.0(jiti@2.7.0)
@@ -316,9 +319,6 @@ importers:
       '@react-three/fiber':
         specifier: 10.0.0-alpha.6
         version: 10.0.0-alpha.6(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0)
-      '@tanstack/intent':
-        specifier: 0.5.6
-        version: 0.5.6
       '@types/geojson':
         specifier: ^7946.0.16
         version: 7946.0.16
@@ -343,9 +343,6 @@ importers:
       tsdown:
         specifier: ^0.23.7
         version: 0.23.7(oxc-resolver@11.25.0)(tsrs@7.1.0)(typescript@7.0.2)
-      typescript:
-        specifier: ~7.0.2
-        version: 7.0.2
       vitest:
         specifier: ^5.1.1
         version: 5.1.1(@types/node@26.6.6)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
@@ -355,9 +352,6 @@ importers:
       '@earthkit/globe':
         specifier: workspace:*
         version: link:../react-three-earth
-      '@tanstack/intent':
-        specifier: 0.5.6
-        version: 0.5.6
       '@types/node':
         specifier: ^26.6.6
         version: 26.6.6
@@ -370,9 +364,6 @@ importers:
       tsdown:
         specifier: ^0.23.7
         version: 0.23.7(oxc-resolver@11.25.0)(tsrs@7.1.0)(typescript@7.0.2)
-      typescript:
-        specifier: ~7.0.2
-        version: 7.0.2
       vitest:
         specifier: ^5.1.1
         version: 5.1.1(@types/node@26.6.6)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
@@ -388,9 +379,6 @@ importers:
       '@react-three/fiber':
         specifier: 10.0.0-alpha.6
         version: 10.0.0-alpha.6(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0)
-      '@tanstack/intent':
-        specifier: 0.5.6
-        version: 0.5.6
       '@types/react':
         specifier: ^19.3.0
         version: 19.3.0
@@ -415,9 +403,6 @@ importers:
       tsdown:
         specifier: ^0.23.7
         version: 0.23.7(oxc-resolver@11.25.0)(tsrs@7.1.0)(typescript@7.0.2)
-      typescript:
-        specifier: ~7.0.2
-        version: 7.0.2
       vitest:
         specifier: ^5.1.1
         version: 5.1.1(@types/node@26.6.6)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
@@ -430,9 +415,6 @@ importers:
       '@react-three/fiber':
         specifier: 10.0.0-alpha.6
         version: 10.0.0-alpha.6(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0)
-      '@tanstack/intent':
-        specifier: 0.5.6
-        version: 0.5.6
       '@types/react':
         specifier: ^19.3.0
         version: 19.3.0
@@ -457,9 +439,6 @@ importers:
       tsdown:
         specifier: ^0.23.7
         version: 0.23.7(oxc-resolver@11.25.0)(tsrs@7.1.0)(typescript@7.0.2)
-      typescript:
-        specifier: ~7.0.2
-        version: 7.0.2
       vitest:
         specifier: ^5.1.1
         version: 5.1.1(@types/node@26.6.6)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
@@ -472,9 +451,6 @@ importers:
       '@react-three/fiber':
         specifier: 10.0.0-alpha.6
         version: 10.0.0-alpha.6(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0)
-      '@tanstack/intent':
-        specifier: 0.5.6
-        version: 0.5.6
       '@types/react':
         specifier: ^19.3.0
         version: 19.3.0
@@ -496,9 +472,6 @@ importers:
       tsdown:
         specifier: ^0.23.7
         version: 0.23.7(oxc-resolver@11.25.0)(tsrs@7.1.0)(typescript@7.0.2)
-      typescript:
-        specifier: ~7.0.2
-        version: 7.0.2
       vitest:
         specifier: ^5.1.1
         version: 5.1.1(@types/node@26.6.6)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
@@ -511,9 +484,6 @@ importers:
       '@react-three/fiber':
         specifier: 10.0.0-alpha.6
         version: 10.0.0-alpha.6(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0)
-      '@tanstack/intent':
-        specifier: 0.5.6
-        version: 0.5.6
       '@types/react':
         specifier: ^19.3.0
         version: 19.3.0
@@ -535,9 +505,6 @@ importers:
       tsdown:
         specifier: ^0.23.7
         version: 0.23.7(oxc-resolver@11.25.0)(tsrs@7.1.0)(typescript@7.0.2)
-      typescript:
-        specifier: ~7.0.2
-        version: 7.0.2
       vitest:
         specifier: ^5.1.1
         version: 5.1.1(@types/node@26.6.6)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
@@ -550,9 +517,6 @@ importers:
       '@react-three/fiber':
         specifier: 10.0.0-alpha.6
         version: 10.0.0-alpha.6(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0)
-      '@tanstack/intent':
-        specifier: 0.5.6
-        version: 0.5.6
       '@types/react':
         specifier: ^19.3.0
         version: 19.3.0
@@ -574,9 +538,6 @@ importers:
       tsdown:
         specifier: ^0.23.7
         version: 0.23.7(oxc-resolver@11.25.0)(tsrs@7.1.0)(typescript@7.0.2)
-      typescript:
-        specifier: ~7.0.2
-        version: 7.0.2
       vitest:
         specifier: ^5.1.1
         version: 5.1.1(@types/node@26.6.6)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
@@ -596,9 +557,6 @@ importers:
       '@react-three/fiber':
         specifier: 10.0.0-alpha.6
         version: 10.0.0-alpha.6(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0)
-      '@tanstack/intent':
-        specifier: 0.5.6
-        version: 0.5.6
       '@types/react':
         specifier: ^19.3.0
         version: 19.3.0
@@ -620,9 +578,6 @@ importers:
       tsdown:
         specifier: ^0.23.7
         version: 0.23.7(oxc-resolver@11.25.0)(tsrs@7.1.0)(typescript@7.0.2)
-      typescript:
-        specifier: ~7.0.2
-        version: 7.0.2
       vitest:
         specifier: ^5.1.1
         version: 5.1.1(@types/node@26.6.6)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
@@ -639,9 +594,6 @@ importers:
       '@react-three/fiber':
         specifier: 10.0.0-alpha.6
         version: 10.0.0-alpha.6(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0)
-      '@tanstack/intent':
-        specifier: 0.5.6
-        version: 0.5.6
       '@types/react':
         specifier: ^19.3.0
         version: 19.3.0
@@ -660,9 +612,6 @@ importers:
       tsdown:
         specifier: ^0.23.7
         version: 0.23.7(oxc-resolver@11.25.0)(tsrs@7.1.0)(typescript@7.0.2)
-      typescript:
-        specifier: ~7.0.2
-        version: 7.0.2
       vitest:
         specifier: ^5.1.1
         version: 5.1.1(@types/node@26.6.6)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
@@ -679,9 +628,6 @@ importers:
       '@react-three/fiber':
         specifier: 10.0.0-alpha.6
         version: 10.0.0-alpha.6(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0)
-      '@tanstack/intent':
-        specifier: 0.5.6
-        version: 0.5.6
       '@types/node':
         specifier: ^26.6.6
         version: 26.6.6
@@ -706,9 +652,6 @@ importers:
       tsdown:
         specifier: ^0.23.7
         version: 0.23.7(oxc-resolver@11.25.0)(tsrs@7.1.0)(typescript@7.0.2)
-      typescript:
-        specifier: ~7.0.2
-        version: 7.0.2
       vitest:
         specifier: ^5.1.1
         version: 5.1.1(@types/node@26.6.6)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
@@ -731,9 +674,6 @@ importers:
       '@react-three/fiber':
         specifier: 10.0.0-alpha.6
         version: 10.0.0-alpha.6(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0)
-      '@tanstack/intent':
-        specifier: 0.5.6
-        version: 0.5.6
       '@types/react':
         specifier: ^19.3.0
         version: 19.3.0
@@ -752,9 +692,6 @@ importers:
       tsdown:
         specifier: ^0.23.7
         version: 0.23.7(oxc-resolver@11.25.0)(tsrs@7.1.0)(typescript@7.0.2)
-      typescript:
-        specifier: ~7.0.2
-        version: 7.0.2
       vitest:
         specifier: ^5.1.1
         version: 5.1.1(@types/node@26.6.6)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
@@ -770,9 +707,6 @@ importers:
       '@react-three/fiber':
         specifier: 10.0.0-alpha.6
         version: 10.0.0-alpha.6(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0)
-      '@tanstack/intent':
-        specifier: 0.5.6
-        version: 0.5.6
       '@types/react':
         specifier: ^19.3.0
         version: 19.3.0
@@ -797,9 +731,6 @@ importers:
       tsdown:
         specifier: ^0.23.7
         version: 0.23.7(oxc-resolver@11.25.0)(tsrs@7.1.0)(typescript@7.0.2)
-      typescript:
-        specifier: ~7.0.2
-        version: 7.0.2
       vitest:
         specifier: ^5.1.1
         version: 5.1.1(@types/node@26.6.6)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
@@ -812,9 +743,6 @@ importers:
       '@react-three/fiber':
         specifier: 10.0.0-alpha.6
         version: 10.0.0-alpha.6(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0)
-      '@tanstack/intent':
-        specifier: 0.5.6
-        version: 0.5.6
       '@types/react':
         specifier: ^19.3.0
         version: 19.3.0
@@ -833,9 +761,6 @@ importers:
       tsdown:
         specifier: ^0.23.7
         version: 0.23.7(oxc-resolver@11.25.0)(tsrs@7.1.0)(typescript@7.0.2)
-      typescript:
-        specifier: ~7.0.2
-        version: 7.0.2
       vitest:
         specifier: ^5.1.1
         version: 5.1.1(@types/node@26.6.6)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
@@ -882,9 +807,6 @@ importers:
       '@react-three/tsl':
         specifier: 10.0.0-alpha.6
         version: 10.0.0-alpha.6(@react-three/fiber@10.0.0-alpha.6(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0))(@types/react@19.3.0)(react@19.3.1)(three@0.187.0)(use-sync-external-store@1.7.0(react@19.3.1))
-      '@tanstack/intent':
-        specifier: 0.5.6
-        version: 0.5.6
       '@types/react':
         specifier: ^19.3.0
         version: 19.3.0
@@ -909,9 +831,6 @@ importers:
       tsdown:
         specifier: ^0.23.7
         version: 0.23.7(oxc-resolver@11.25.0)(tsrs@7.1.0)(typescript@7.0.2)
-      typescript:
-        specifier: ~7.0.2
-        version: 7.0.2
       vitest:
         specifier: ^5.1.1
         version: 5.1.1(@types/node@26.6.6)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
@@ -924,9 +843,6 @@ importers:
       '@react-three/fiber':
         specifier: 10.0.0-alpha.6
         version: 10.0.0-alpha.6(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0)
-      '@tanstack/intent':
-        specifier: 0.5.6
-        version: 0.5.6
       '@types/react':
         specifier: ^19.3.0
         version: 19.3.0
@@ -951,9 +867,6 @@ importers:
       tsdown:
         specifier: ^0.23.7
         version: 0.23.7(oxc-resolver@11.25.0)(tsrs@7.1.0)(typescript@7.0.2)
-      typescript:
-        specifier: ~7.0.2
-        version: 7.0.2
       vitest:
         specifier: ^5.1.1
         version: 5.1.1(@types/node@26.6.6)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
@@ -966,9 +879,6 @@ importers:
       '@react-three/fiber':
         specifier: 10.0.0-alpha.6
         version: 10.0.0-alpha.6(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0)
-      '@tanstack/intent':
-        specifier: 0.5.6
-        version: 0.5.6
       '@types/react':
         specifier: ^19.3.0
         version: 19.3.0
@@ -987,9 +897,6 @@ importers:
       tsdown:
         specifier: ^0.23.7
         version: 0.23.7(oxc-resolver@11.25.0)(tsrs@7.1.0)(typescript@7.0.2)
-      typescript:
-        specifier: ~7.0.2
-        version: 7.0.2
       vitest:
         specifier: ^5.1.1
         version: 5.1.1(@types/node@26.6.6)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
@@ -1002,9 +909,6 @@ importers:
       '@react-three/fiber':
         specifier: 10.0.0-alpha.6
         version: 10.0.0-alpha.6(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0)
-      '@tanstack/intent':
-        specifier: 0.5.6
-        version: 0.5.6
       '@types/react':
         specifier: ^19.3.0
         version: 19.3.0
@@ -1026,9 +930,6 @@ importers:
       tsdown:
         specifier: ^0.23.7
         version: 0.23.7(oxc-resolver@11.25.0)(tsrs@7.1.0)(typescript@7.0.2)
-      typescript:
-        specifier: ~7.0.2
-        version: 7.0.2
       vitest:
         specifier: ^5.1.1
         version: 5.1.1(@types/node@26.6.6)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
@@ -1041,9 +942,6 @@ importers:
       '@react-three/fiber':
         specifier: 10.0.0-alpha.6
         version: 10.0.0-alpha.6(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0)
-      '@tanstack/intent':
-        specifier: 0.5.6
-        version: 0.5.6
       '@types/react':
         specifier: ^19.3.0
         version: 19.3.0
@@ -1068,9 +966,6 @@ importers:
       tsdown:
         specifier: ^0.23.7
         version: 0.23.7(oxc-resolver@11.25.0)(tsrs@7.1.0)(typescript@7.0.2)
-      typescript:
-        specifier: ~7.0.2
-        version: 7.0.2
       vitest:
         specifier: ^5.1.1
         version: 5.1.1(@types/node@26.6.6)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
@@ -1092,9 +987,6 @@ importers:
       '@react-three/fiber':
         specifier: 10.0.0-alpha.6
         version: 10.0.0-alpha.6(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0)
-      '@tanstack/intent':
-        specifier: 0.5.6
-        version: 0.5.6
       '@types/react':
         specifier: ^19.3.0
         version: 19.3.0
@@ -1119,9 +1011,6 @@ importers:
       tsdown:
         specifier: ^0.23.7
         version: 0.23.7(oxc-resolver@11.25.0)(tsrs@7.1.0)(typescript@7.0.2)
-      typescript:
-        specifier: ~7.0.2
-        version: 7.0.2
       vitest:
         specifier: ^5.1.1
         version: 5.1.1(@types/node@26.6.6)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
@@ -10927,6 +10816,7 @@ snapshots:
       '@typescript/typescript-sunos-x64': 7.0.2
       '@typescript/typescript-win32-arm64': 7.0.2
       '@typescript/typescript-win32-x64': 7.0.2
+    optional: true
 
   unbash@6.0.6: {}
 

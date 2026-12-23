@@ -60,10 +60,10 @@ jobs:
       - run: pnpm dead-code
       - run: pnpm test
       - parallel:
-          # Frontmatter, size limits, links, and every TypeScript example in the skills typechecked against the source
-          - run: pnpm -r --if-present validate:skills
-          # Every @example in a package's JSDoc typechecked against the source
-          - run: pnpm -r --if-present check:examples
+          # The skills' frontmatter, size limits and links
+          - run: pnpm validate:skills
+          # Every example in the skills and every @example in the JSDoc, typechecked against the source
+          - run: pnpm check:examples
           - run: pnpm build
       - name: Wait for the docs
         wait: docs

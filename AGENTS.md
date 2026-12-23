@@ -11,7 +11,7 @@ instead.
   `src/rendering.ts`, `src/plugin.ts`, `src/atmosphere/index.ts`, `src/tiles/index.ts`, `src/vector/index.ts` and `src/geodesy.ts`. A new
   export goes in the entry that fits what it is for. Plugin packages split the same way (`@earthkit/water/physics` and `/nodes`,
   `@earthkit/draw/geometry`, `@earthkit/boats/hull`, `@earthkit/scatter/placement` and `/grass`, `@earthkit/physics/rapier`); an entry is `src/<subpath>.ts` or
-  `src/<subpath>/index.ts`, which is where `validate:skills` looks for it.
+  `src/<subpath>/index.ts`, which is where `check:examples` looks for it.
   - `src/core`: vanilla three.js classes (`Earth`, `Terrain`, `Tileset`, `Imagery`, `Atmosphere`, `EarthViewControls` and its camera controllers,
     sources, camera helpers). Exported from `src/index.ts`. `src/core/tileset` holds the 3D Tiles layer's parts (placement on both views, node materials, points, splats).
   - `src/react`: R3F v10 components and hooks wrapping the core classes. Exported from `src/react/index.tsx`.
@@ -98,7 +98,7 @@ instead.
   sets a property of its parent's class (`<Terrain>` the earth's terrain); the React layer only wires them to R3F (scheduler,
   render pipeline, context). A component inside `<Canvas>` that needs the instance reads it from the provider.
 - Composable JSX: layers hold source components (`<Terrain><QuantizedMeshSource /></Terrain>`).
-- Every export of the entry points has a JSDoc description and, for a function, class, component or hook, a fenced `@example` with its imports (`jsdoc-js/require-jsdoc` and `require-example` in `.oxlintrc.json`, per file list: add the files of a package you document). `pnpm check:examples` (per package) typechecks them against the source; `@internal` marks an export that is not public.
+- Every export of the entry points has a JSDoc description and, for a function, class, component or hook, a fenced `@example` with its imports (`jsdoc-js/require-jsdoc` and `require-example` in `.oxlintrc.json`, per file list: add the files of a package you document). `pnpm check:examples` typechecks them against the source; `@internal` marks an export that is not public.
 - Errors and warnings state the fix (`<RasterTileSource> must sit inside <Imagery>`).
 - The library makes no network request of its own; every URL comes from the app.
 - Performance floor: 60 fps on a Pixel, constant 60 fps on an iPhone. When writing or optimizing hot paths, follow
@@ -165,9 +165,9 @@ pnpm format      # oxfmt, the one formatter (CI runs `pnpm format:check`); lint 
 pnpm typecheck
 pnpm lint        # oxlint, type-aware, zero warnings; `pnpm lint --fix` applies the safe fixes
 pnpm duplication && pnpm dead-code   # jscpd and knip: fail on a finding the baselines (.jscpd-baseline.json, .knip-baseline.json) do not hold
-pnpm test        # about 30 s, every package in one run (vitest.config.ts); `pnpm test:changed` runs only the unit tests the branch's changes reach
-pnpm -r --if-present validate:skills
-pnpm -r --if-present check:examples   # every @example in the JSDoc typechecks (a package with the script)
+pnpm test        # about 20 s, every package in one run (vitest.config.ts); `pnpm test:changed` runs only the unit tests the branch's changes reach
+pnpm validate:skills   # the skills' frontmatter, size and links
+pnpm check:examples    # every @example in the JSDoc and every example in the skills typechecks
 pnpm build
 pnpm dev &   # then:
 xvfb-run -a node apps/playground/tests/run.mjs && node apps/playground/tests/assert-results.mjs
@@ -209,8 +209,7 @@ rasteriser: they prove correctness, never frame times. On a machine with a GPU (
 
 `pnpm typecheck`, `check:examples` and the builds' type declarations run tsrs, the Oxc team's Rust port of TypeScript 7
 (root `package.json`), about 20 times faster than TypeScript 6; oxlint uses its `tsrs-lint` for the type-aware rules. The
-packages have TypeScript 7.0 for `validate:skills`, which reads an API that 7.1 moved (it fails rather than skip the examples);
-the root and the apps keep TypeScript 6 for its compiler API: `check:examples`, `scripts/reference.ts`, Next.js and
+root and the apps keep TypeScript 6 for its compiler API: `check:examples`, `scripts/reference.ts`, Next.js and
 editors. When a type error looks wrong, compare with `npx -p typescript@7 tsc --noEmit` in the package's folder. tsdown calls
 its tsrs support experimental: when you bump tsrs or tsdown, compare `dist/**/*.d.ts` with a build on `generator: 'tsc'`.
 
@@ -232,7 +231,7 @@ The skills are part of the public API. When you change a public name, a default,
 
 1. Update every skill that mentions it (`grep -r <name> packages/react-three-earth/skills`). Each skill
    lists the files it is derived from under `sources:` in its frontmatter.
-2. Run `pnpm -r --if-present validate:skills`: it typechecks every TypeScript example
+2. Run `pnpm validate:skills` and `pnpm check:examples`: the second typechecks every TypeScript example
    against the source, so a renamed export fails here. Mark a fence `no-check` only when it cannot compile
    on its own (for example a Playwright script).
 3. New features that an app developer would ask an agent about get a section in an existing skill, or a

@@ -9,5 +9,5 @@
 ## Checklist
 
 - [ ] A changeset (`pnpm changeset`) if a published package's behaviour changes, an empty one (`--empty`) if its `src` changes with no effect for users; none for docs, playground or tests only
-- [ ] Skills updated if a public name, default, prop or behaviour changed (`pnpm -r --if-present validate:skills`)
+- [ ] Skills updated if a public name, default, prop or behaviour changed (`pnpm validate:skills && pnpm check:examples`)
 - [ ] Written by or with a coding agent (say which, and what you reviewed yourself)
