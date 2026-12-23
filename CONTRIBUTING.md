@@ -39,7 +39,7 @@ so there is no need to run the whole suite locally again and again.
 
 ```sh
 pnpm typecheck
-pnpm test:changed                       # the unit tests your branch's changes reach (pnpm test runs them all, about 10 s)
+pnpm test:changed                       # the unit tests your branch's changes reach (pnpm test runs them all, about 30 s)
 pnpm -r --if-present validate:skills    # when you touched a skill or a public name it mentions
 pnpm build
 ```
