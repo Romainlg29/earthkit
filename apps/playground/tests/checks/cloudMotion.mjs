@@ -1,16 +1,18 @@
 import { writeFileSync } from 'node:fs'
 
+import { addCross } from './cloudDeck.mjs'
 import { cloudsSettled, ready } from './clouds.mjs'
 import { OUT, analysePair, open, results } from './harness.mjs'
 
 const FRAMES = 36
 
-// `FRAMES` frames that end at the page's first view, `stepMeters` apart sideways and ahead, and the last one's picture: read as
+// `FRAMES` frames that end at the page's first view, `stepMeters` apart sideways and ahead, turning by `turnDegrees` each with
+// the cross of `addCross`, if any, held before the camera, and the last one's picture: read as
 // it is drawn, since a WebGPU canvas is blank once shown and a screenshot would draw more frames, at rest.
-const flyIn = async (page, stepMeters) => {
+const flyIn = async (page, stepMeters, turnDegrees = 0) => {
   const picture = await page.evaluate(
-    async ({ stepMeters, frames }) => {
-      const { camera, earth } = window
+    async ({ stepMeters, turnDegrees, frames }) => {
+      const { camera, cross, earth } = window
       const { position } = camera
       const Vector = position.constructor
       const up = position.clone().normalize()
@@ -18,6 +20,8 @@ const flyIn = async (page, stepMeters) => {
       const course = new Vector().crossVectors(up, right).addScaledVector(right, 0.35).normalize()
 
       window.endPosition ??= position.clone()
+      window.endQuaternion ??= camera.quaternion.clone()
+      const turn = camera.quaternion.clone()
       const canvas = document.querySelector('canvas')
       const copy = new OffscreenCanvas(canvas.width, canvas.height)
       const context = copy.getContext('2d')
@@ -31,7 +35,11 @@ const flyIn = async (page, stepMeters) => {
 
       for (let frame = 1; frame <= frames; frame++) {
         position.copy(window.endPosition).addScaledVector(course, (frame - frames) * stepMeters)
+        turn.setFromAxisAngle(up, ((frame - frames) * turnDegrees * Math.PI) / 180)
+        camera.quaternion.copy(window.endQuaternion).premultiply(turn)
         camera.updateMatrixWorld()
+        cross?.quaternion.copy(camera.quaternion)
+        cross?.position.copy(position).add(new Vector(0, 0, -60).applyQuaternion(camera.quaternion))
         earth.requestFrame()
         await new Promise(resolve => {
           window.requestAnimationFrame(() => setTimeout(resolve, 0))
@@ -43,7 +51,7 @@ const flyIn = async (page, stepMeters) => {
 
       return Array.from(bytes)
     },
-    { stepMeters, frames: FRAMES },
+    { stepMeters, turnDegrees, frames: FRAMES },
   )
 
   return Buffer.from(picture)
@@ -80,6 +88,28 @@ export const cloudsInMotion = async () => {
   `,
   )
 
+  // Turning with a black cross held in front of the clouds: none of them shows on it.
+  await addCross(page)
+  await flyIn(page, 0, 3)
+  const turning = await flyIn(page, 0, 3)
+  const crossStill = await flyIn(page, 0)
+
+  writeFileSync(new URL('clouds-motion-cross.png', OUT), turning)
+  const onCross = await analysePair(
+    page,
+    crossStill,
+    turning,
+    `
+    let crossPixels = 0, cloudOnCross = 0
+    for (let i = 0; i < firstPixels.length; i += 4) {
+      if (firstPixels[i + 1] >= 12) continue
+      crossPixels++
+      if (secondPixels[i + 1] > 20) cloudOnCross++
+    }
+    return { crossPixels, cloudOnCross }
+  `,
+  )
+
   await page.close()
-  results.push({ check: 'clouds, in motion', changed, errors })
+  results.push({ check: 'clouds, in motion', changed, ...onCross, errors })
 }

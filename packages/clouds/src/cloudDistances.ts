@@ -1,7 +1,7 @@
 import { HalfFloatType, NearestFilter, RedFormat, type RenderTargetOptions } from 'three'
 import { max, min, outputStruct, rtt, texture, vec2 } from 'three/tsl'
 import type { Node, RTTNode, TextureNode } from 'three/webgpu'
-import { type CloudRaysRead, EDGE_RAYS } from './temporal.js'
+import { type CloudRaysRead, CORNERS } from './temporal.js'
 
 /**
  * The distance drawn where a ray meets no cloud, kilometres, and the longest one: past every cloud seen from orbit, and
@@ -48,7 +48,7 @@ export const drawWithDistances = (
 export const nearestCloudKilometers = (distances: TextureNode, { aligned, texel }: CloudRaysRead): Node<'float'> => {
   let nearest = distances.sample(aligned).x as unknown as Node<'float'>
 
-  for (const [x, y] of EDGE_RAYS.slice(1)) nearest = min(nearest, distances.sample(aligned.add(texel.mul(vec2(x, y)))).x) as unknown as Node<'float'>
+  for (const [x, y] of CORNERS) nearest = min(nearest, distances.sample(aligned.add(texel.mul(vec2(x, y)))).x) as unknown as Node<'float'>
 
   return max(nearest, NEAREST_REPROJECTION_KILOMETERS) as unknown as Node<'float'>
 }

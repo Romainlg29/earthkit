@@ -87,7 +87,8 @@ export const EXPECTATIONS = {
     ['nor a dark one (under 10)', result.dark < 10],
   ],
   'clouds, in motion': result => [
-    ['clouds keep their edges in flight (under 800 pixels off the picture at rest; 164, and 2,123 before)', result.changed < 800],
+    ['clouds keep their edges in flight (under 800 pixels off the picture at rest; 164 to 225, and 2,123 before)', result.changed < 800],
+    ['a turn leaves no dots of cloud on an object before them (under 10 pixels; 3, and 76 before)', result.crossPixels > 1000 && result.cloudOnCross < 10],
   ],
   'clouds, flat deck': result => [
     ['inside a flat deck, the light that diffuses down through it shows (mean luminance over 130; 205, and 70 without it)', result.insideLuminance > 130],

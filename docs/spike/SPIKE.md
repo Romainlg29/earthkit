@@ -2385,8 +2385,9 @@ The clouds are drawn at a third or half of the resolution, each ray up to the sc
 sky beside it lost its clouds: a stepped outline, sky blue since the sky between drawn clouds stays clear. The rebuild
 (`CloudTemporalNode.keepToOneSide`) now compares the scene's distance at the pixel with the one each low-resolution ray around it met, and
 blends and clamps the history to those on its own side. The depth is only read where the coverage around the pixel changes by over 0.06, so a clear
-sky or the inside of a deck costs nothing more; a cloud's own edge costs six depth reads, and the nine rays are only blended where one of five
-saw something else. A sliver thinner than a low-resolution pixel may find no ray on its side, and keeps the blend and its history; one of 2 or 3 pixels at a slant can slip between the five rays and keep a faint fringe. Not timed on a GPU yet. The rain shafts are rebuilt the same way.
+sky or the inside of a deck costs nothing more; a cloud's own edge costs eight depth reads, and the nine rays are only blended where one of seven
+saw something else: the nearest, the next on each axis on the pixel's side, and the corners of all that the blend reads, two rays away on that
+side. Looked for one ray away only, a turn of 3° a frame left pale dots of cloud on an object, near its edges (76 pixels of a cross, 3 now). A sliver thinner than a low-resolution pixel may find no ray on its side, and keeps the blend and its history; one of a few pixels at a slant can slip between the seven rays and keep a faint fringe. Not timed on a GPU yet. The rain shafts are rebuilt the same way.
 
 ### Clouds: in motion
 
