@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   check:
-    name: Workflow scan and dependency review
+    name: Workflow scan and dependency audit
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -37,7 +37,6 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/zizmor"
           "$RUNNER_TEMP/zizmor/bin/pip" install --quiet --require-hashes --no-deps --only-binary :all: -r "$RUNNER_TEMP/zizmor.txt"
           "$RUNNER_TEMP/zizmor/bin/zizmor" .github
-      # Fails on a dependency the pull request adds that is malware or has a known vulnerability
-      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
-        with:
-          fail-on-severity: high
+      # npm's advisories, malware included, for every package in the lockfile
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1, version from packageManager
+      - run: pnpm audit --audit-level high
