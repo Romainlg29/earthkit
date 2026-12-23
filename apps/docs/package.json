@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "node scripts/guides.ts && node scripts/reference.ts && next dev --webpack",
-    "build": "node scripts/guides.ts && node scripts/reference.ts && next build --webpack",
+    "build": "node scripts/guides.ts && node scripts/reference.ts && node --max-semi-space-size=128 node_modules/next/dist/bin/next build --webpack",
     "generate": "node scripts/guides.ts && node scripts/reference.ts",
     "preview": "serve out",
     "typecheck": "next typegen && node ../../node_modules/tsrs/bin/tsrs --noEmit"
