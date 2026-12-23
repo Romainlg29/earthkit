@@ -221,7 +221,7 @@ export class CloudMarch {
 
     If(end.greaterThan(start), () => {
       const march = this.beginVolumeMarch(view, ray, { cameraKilometers, direction, start, end, pixelPerKilometer })
-      const { radiance, transmittance, weightedDistance, weights } = march
+      const { radiance, transmittance, weightedDistance, seenKilometers, weights } = march
 
       Loop(maximumSteps + VOLUME_STEP_BACK_BUDGET + VOLUME_MOST_CLOUD_STEP_PARTS, () => {
         this.volumeStep(march)
@@ -229,6 +229,7 @@ export class CloudMarch {
       volume.radiance.assign(radiance)
       volume.transmittance.assign(transmittance)
       volume.distanceKilometers.assign(weightedDistance.div(max(weights, 1e-6)))
+      volume.seenKilometers.assign(seenKilometers)
     })
   }
 
@@ -256,7 +257,6 @@ export class CloudMarch {
     const transmittance = float(1).toVar()
     const radiance = vec3(0).toVar()
     const weightedDistance = float(0).toVar()
-    const weights = float(0).toVar()
     // Through clear air the march strides `VOLUME_CLEAR_STRIDE` steps at a time and steps back into a cloud it lands in, never
     // past the ray's last step. Why: docs/spike/SPIKE.md, "Clouds: striding through clear air".
     const index = float(0).toVar()
@@ -292,7 +292,8 @@ export class CloudMarch {
       transmittance,
       radiance,
       weightedDistance,
-      weights,
+      seenKilometers: float(0).toVar(),
+      weights: float(0).toVar(),
       index,
       share,
       stride,
@@ -448,7 +449,7 @@ export class CloudMarch {
 
   /** The light a step scatters towards the camera and the share of the light behind it that it lets through. */
   protected scatterStep(march: VolumeMarch, column: LitVolumeColumn, density: Node<'float'>, extinction: Node<'float'>): void {
-    const { transmittance, radiance, weightedDistance, weights } = march
+    const { transmittance, radiance, weightedDistance, seenKilometers, weights } = march
     const { step, distance } = column
     const stepTransmittance = exp(extinction.mul(step).negate()).toConst()
     // Each step's share of the light, integrated over the step: exact for a constant density.
@@ -462,6 +463,8 @@ export class CloudMarch {
     radiance.addAssign(inScattered.mul(absorbed))
     weightedDistance.addAssign(distance.mul(absorbed))
     weights.addAssign(absorbed)
+    // Not the mean, which thin cloud around the camera pulls away from what shows through it.
+    seenKilometers.assign(select(transmittance.greaterThan(0.5), distance, seenKilometers))
     transmittance.mulAssign(stepTransmittance)
   }
 }

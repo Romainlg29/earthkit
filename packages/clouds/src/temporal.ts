@@ -7,11 +7,14 @@ import { fractional } from './cloudNodes.js'
 /** The share of the history kept each frame where it is valid: about the last ten frames count. */
 const CLOUD_HISTORY_WEIGHT = 0.9
 
-/**
- * Where a pixel's clouds are, for reprojecting them into the previous frame: kilometres along its ray (world axes, unit),
- * built in the shader that reads it.
- */
-export type CloudReprojectionDistance = (direction: Node<'vec3'>) => Node<'float'>
+/** This frame's low-resolution rays by a pixel: where on the screen they are read, and one's size. */
+export interface CloudRaysRead {
+  readonly aligned: Node<'vec2'>
+  readonly texel: Node<'vec2'>
+}
+
+/** Where a pixel's clouds are, for reprojecting them into the previous frame: kilometres along its ray, built in the shader that reads it. */
+export type CloudReprojectionDistance = (rays: CloudRaysRead) => Node<'float'>
 
 /** How far the scene is at a place on the screen (0 to 1), in any unit, built in the shader that reads it. */
 export type CloudSceneDistance = (coordinates: Node<'vec2'>) => Node<'float'>
@@ -38,8 +41,9 @@ const NEIGHBOURS = [
   [1, -1],
   [-1, -1],
 ] as const
+
 /** The rays that tell whether an object's edge crosses the ones around a pixel: the nearest, and the corners. */
-const EDGE_RAYS = [
+export const EDGE_RAYS = [
   [0, 0],
   [1, 1],
   [-1, 1],
@@ -171,7 +175,7 @@ export class CloudTemporalNode extends Node {
         const { projectionMatrixInverse, worldMatrix } = this.screenCamera
         const direction = viewToWorldDirection(screenViewDirection(coordinates, projectionMatrixInverse), worldMatrix).toConst()
         // The cloud's point, from the previous camera, in its view axes: then where it was on the screen.
-        const fromPrevious = this.cameraMotionKilometers.add(direction.mul(this.reprojectionDistance(direction)))
+        const fromPrevious = this.cameraMotionKilometers.add(direction.mul(this.reprojectionDistance({ aligned, texel } as unknown as CloudRaysRead)))
         const previousView = this.previousViewRotation.mul(fromPrevious).toConst()
         const previous = getScreenPosition(previousView, this.previousProjection).toConst()
         const inside = previous.x

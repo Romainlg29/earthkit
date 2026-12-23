@@ -5,6 +5,7 @@ import { cloudVolume, hazeLive } from './atmosphereLive.mjs'
 import { BUILDINGS_PITCHED, buildings, objectShadows, screenClip } from './buildings.mjs'
 import { cameraAndEvents, cameraAnimations } from './camera.mjs'
 import { overcastDeck } from './cloudDeck.mjs'
+import { cloudsInMotion } from './cloudMotion.mjs'
 import { cloudLayer, precipitation } from './clouds.mjs'
 import { controls, pointerControls } from './controls.mjs'
 import { drawing, editing } from './drawing.mjs'
@@ -153,6 +154,7 @@ export const LIST_CORE = [
   ['tilesets/webgl2', () => tilesetLayer('webgl2', '&webgl&atmosphere=0')],
   ['clouds/ultra', () => cloudVolume()],
   ['clouds/deck', () => overcastDeck()],
+  ['clouds/motion', () => cloudsInMotion()],
   ['clouds/light-shafts', () => lightShafts()],
   ['exaggeration/raster-dem', () => terrainExaggeration('raster-dem', '&terrain=dem&exaggeration=2')],
   ['exaggeration/quantized-mesh', () => terrainExaggeration('quantized-mesh', '&exaggeration=2')],

@@ -1,7 +1,7 @@
 import type { Node, RTTNode, TextureNode, UniformNode } from 'three/webgpu'
 import { CLOUD_QUALITY_LEVELS, CLOUD_VOLUME_FADE_SHARE, type CloudState } from './cloudSettings.js'
 import { HalfFloatType, type Material, type PerspectiveCamera, Vector2 } from 'three'
-import { type CloudHit, type CloudVolume, DOME_TOP_LIGHT_GAIN, VOLUME_REPROJECTION_DEPTH_KILOMETERS, cloudOpacity, shellCrossing } from './cloudNodes.js'
+import { type CloudHit, type CloudVolume, DOME_TOP_LIGHT_GAIN, cloudOpacity, shellCrossing } from './cloudNodes.js'
 import { findCirrus } from './cirrus.js'
 import { composeCloudLayer, over, stackCloudLayer, type StackedCloudLayer } from './cloudLayerStack.js'
 import type { CloudLighting } from './cloudLighting.js'
@@ -10,6 +10,7 @@ import type { CloudPassFrame, CloudPixelRay, CloudRayAim, CloudSheetFind } from 
 import type { CloudPassHost } from './cloudPassHost.js'
 import type { CloudShading } from './cloudShading.js'
 import { CloudTemporalNode, cloudFrameJitter, cloudFrameOffset, type CloudSceneDistance } from './temporal.js'
+import { drawWithDistances, nearestCloudKilometers, NO_CLOUD_KILOMETERS } from './cloudDistances.js'
 import { DEPTH_SAMPLE_OFFSET_PIXELS, depthSlackKilometers, shellPixel } from './shellPixel.js'
 import { rainShafts } from './rainShafts.js'
 import { Fn, If, float, isBackgroundDepth, max, min, property, rtt, saturate, screenSize, screenUV, select, uniform, vec3, vec4 } from 'three/tsl'
@@ -136,6 +137,7 @@ export class CloudPass {
       frameOffset,
       jitter,
       farStartKilometers,
+      cloudKilometers: property('float'),
     } as unknown as CloudPassFrame
   }
 
@@ -149,6 +151,8 @@ export class CloudPass {
       const viewDirection = screenViewDirection(rayCoordinates, projectionMatrixInverse).toConst()
       const direction = viewToWorldDirection(viewDirection, worldMatrix).toConst()
       const result = vec4(0).toVar()
+
+      pass.cloudKilometers.assign(NO_CLOUD_KILOMETERS)
 
       If(visibility.greaterThan(0).and(this.shading.coverage.greaterThan(0)), () => {
         this.drawClouds(pass, { rayCoordinates, viewDirection, direction } as unknown as CloudPixelRay, result as unknown as Node<'vec4'>)
@@ -387,18 +391,18 @@ export class CloudPass {
         }),
       )
     })
-    const hazeKilometers = hit.distanceKilometers
 
     If(alpha.greaterThan(0), () => {
       const hazed = vec3(light).toVar()
 
       if (alongRay !== null) {
-        const air = alongRay(hazeKilometers.mul(1000), direction)
+        const air = alongRay(hit.distanceKilometers.mul(1000), direction)
 
         hazed.assign(light.mul(air.transmittance).add(air.radiance.mul(alpha)))
       }
 
       result.assign(vec4(hazed, alpha))
+      pass.cloudKilometers.assign(hit.distanceKilometers)
     })
   }
 
@@ -408,7 +412,12 @@ export class CloudPass {
     const { visibility } = pass.view
     const { direction, sceneKilometers, pixelPerKilometer } = pixel
     // The volume in front of the far layer: its light, and the share of what is behind it that it lets through.
-    const volume: CloudVolume = { radiance: vec3(0).toVar(), transmittance: float(1).toVar(), distanceKilometers: float(0).toVar() }
+    const volume: CloudVolume = {
+      radiance: vec3(0).toVar(),
+      transmittance: float(1).toVar(),
+      distanceKilometers: float(0).toVar(),
+      seenKilometers: float(0).toVar(),
+    }
 
     If(this.shading.volumeRangeKilometers.greaterThan(0), () => {
       const slab = this.shading.slabSegment(view, direction)
@@ -431,6 +440,9 @@ export class CloudPass {
         hazed.assign(hazed.mul(air.transmittance).add(air.radiance.mul(volumeAlpha)))
       }
 
+      const behindAlpha = volume.transmittance.mul(result.a)
+
+      pass.cloudKilometers.assign(select(volumeAlpha.greaterThanEqual(behindAlpha), volume.seenKilometers, pass.cloudKilometers))
       result.assign(vec4(result.rgb.mul(float(1).sub(volumeAlpha)).add(hazed), result.a.add(volumeAlpha.mul(float(1).sub(result.a)))))
     })
   }
@@ -438,9 +450,9 @@ export class CloudPass {
   /** The clouds as the pass shows them: rebuilt from the frames before. */
   protected layerNode(pass: CloudPassFrame, clouds: Node<'vec4'>, layerShown: UniformNode<'float', number>): Node<'vec4'> {
     const { camera, disposeOnRebuild, resolutionScale, frameOffset } = pass
-    const lowResolution = rtt(clouds, null, null, { resolutionScale, type: HalfFloatType, depthBuffer: false })
+    const { lowResolution, distances } = drawWithDistances(clouds, pass.cloudKilometers, resolutionScale)
 
-    this.lowResolution.push(lowResolution as unknown as RTTNode)
+    this.lowResolution.push(lowResolution)
     disposeOnRebuild(lowResolution as unknown as { dispose(): void })
     // The clouds' shader is the largest of the frame (seconds for the driver to compile, tens on WebGL 2): it compiles
     // in the background, and the layer stays clear until it is ready instead of freezing the frame. Reads three r187's
@@ -461,7 +473,7 @@ export class CloudPass {
     }
 
     const rebuilt = new CloudTemporalNode(lowResolution as unknown as TextureNode, camera, frameOffset as unknown as Node<'vec2'>, {
-      reprojectionDistance: direction => this.reprojectionDistance(pass, direction),
+      reprojectionDistance: rays => nearestCloudKilometers(distances, rays),
       sceneDistance: this.sceneDistance(pass),
     })
 
@@ -482,24 +494,6 @@ export class CloudPass {
     })
 
     return vec4(rebuilt as unknown as Node<'vec4'>).mul(drawing) as unknown as Node<'vec4'>
-  }
-
-  // Reprojected at the layer's mid-height shell, where most of the clouds' light comes from. The volume's clouds are
-  // nearer: a little past where the ray enters the layer (inside it, a little ahead of the camera), within its range.
-  protected reprojectionDistance(pass: CloudPassFrame, direction: Node<'vec3'>): Node<'float'> {
-    const { view } = pass
-    const { scaledCamera, scaledOffset } = pass.view
-    const sheet = shellCrossing(scaledCamera, scaledOffset, direction.mul(this.shading.inverseRadii))
-    const sheetKilometers = select(scaledOffset.greaterThan(0), sheet.near, sheet.far)
-    const distanceKilometers = select(sheet.hits.and(sheetKilometers.greaterThan(0)), max(sheetKilometers, 1), float(1e5)).toVar()
-
-    const slab = this.shading.slabSegment(view, direction)
-
-    If(this.shading.volumeRangeKilometers.greaterThan(0).and(slab.hits).and(slab.enter.lessThan(this.shading.volumeRangeKilometers)), () => {
-      distanceKilometers.assign(min(distanceKilometers, max(slab.enter, 0).add(VOLUME_REPROJECTION_DEPTH_KILOMETERS)))
-    })
-
-    return distanceKilometers as unknown as Node<'float'>
   }
 
   /**
