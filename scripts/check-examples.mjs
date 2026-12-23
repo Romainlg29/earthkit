@@ -204,9 +204,10 @@ const runCompiler = configurationPath =>
     child.stderr.setEncoding('utf8').on('data', collect)
     child.on('error', fail)
     child.on('close', (status, signal) => {
-      // Errors without a file or in the configuration (a wrong option) or a compiler that was stopped: the examples were not checked
-      if (signal !== null || /^(?:.+\.json\(\d+,\d+\): )?error TS/m.test(output))
-        fail(new Error(`tsrs could not check the examples (${signal ?? status}):\n${output}`))
+      // Errors without a file or in the configuration (a wrong option), or a compiler that was stopped: the examples were not checked
+      const failed = signal !== null || /^(?:.+\.json\(\d+,\d+\): )?error TS/m.test(output)
+
+      if (failed) fail(new Error(`tsrs could not check the examples (${signal ?? status}):\n${output}`))
       else settle(output)
     })
   })
