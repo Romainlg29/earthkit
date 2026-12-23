@@ -29,6 +29,8 @@ sources:
   - 'Romainlg29/earthkit:packages/clouds/src/cloudNoiseAlongRay.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cloudPass.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cloudPassTypes.ts'
+  - 'Romainlg29/earthkit:packages/clouds/src/cloudDistances.ts'
+  - 'Romainlg29/earthkit:packages/clouds/src/cloudTransmittance.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cloudLayerStack.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cirrus.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cloudNodes.ts'
@@ -231,6 +233,34 @@ The shadow costs one texture read per lit pixel, plus the map's pass each frame 
 `<CloudShadows />` mounted and unmounted again (`shadows` on the plugin) is a uniform: it compiles nothing (clouds installed with it off register their shadow when it is first turned on). Without an atmosphere there are no shadows (nothing is sunlit).
 `<AtmosphereLightShafts />` inside `<Atmosphere>` lets the shadows fall on the haze too: shafts of light between the clouds at sunset, dimmer
 haze under an overcast, for twelve more shadow map reads per pixel (see the globe's `atmosphere-and-sun` skill).
+
+### Effects inside the clouds
+
+Opaque objects fade into the clouds by their depth, and see-through ones on `TRANSLUCENT_LAYER` are drawn behind or in front of
+them, fading over about 300 m. An effect that must fade within metres inside a cloud (a jet's vapor, a nozzle's glow) is drawn after the
+clouds, in a render pass of the app's own (`order` over the clouds' -100), and multiplies its light by what they let through. Added to the
+scene without depth instead, it is covered by the clouds behind it:
+
+```ts
+import { Clouds } from '@earthkit/clouds'
+import type { Camera } from 'three'
+import { color, positionView } from 'three/tsl'
+import { AdditiveBlending, MeshBasicNodeMaterial } from 'three/webgpu'
+
+declare const clouds: Clouds
+declare const camera: Camera
+
+const through = clouds.createTransmittanceAlongRay(camera)
+const glow = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: AdditiveBlending })
+
+glow.colorNode = color(0xff8040).mul(through(positionView.length()))
+```
+
+Multiply colour and opacity for premultiplied light. Each call reads the clouds 6 times: call it once per pixel, not at every step of a
+march. The ray is the rendered pixel's, so per vertex pass its direction too:
+`varying(through(positionView.length(), positionWorld.sub(cameraPosition).normalize()))`. The 6 reads suit an effect within a few hundred
+metres; farther, raise `{ steps }` so that the distance over `steps` stays under the size of a cloud. It is 1 where the clouds draw
+without their volume. With two layers, multiply both.
 
 ### Overcast light under the clouds
 

@@ -39,6 +39,16 @@ export interface CloudVolumeRay {
 }
 
 /**
+ * A cloud's density once the detail noise has eaten into it, 0 to 1, and how its creases are lit (`LitVolumeColumn`).
+ *
+ * @internal
+ */
+export interface ErodedDensity {
+  density: Node<'float'>
+  creases: Node<'float'>
+}
+
+/**
  * What the thickness march found: where along the ray, how dense, between steps how long.
  *
  * @internal
@@ -121,6 +131,27 @@ export interface VolumeMarch {
   emptyParts: Node<'float'>
   partsLeft: Node<'float'>
 }
+
+/**
+ * What `CloudMarch.volumeSample` reads of a march, whichever steps it takes.
+ *
+ * @internal
+ */
+export type VolumeSampling = Pick<
+  VolumeMarch,
+  | 'cameraKilometers'
+  | 'coverageAlong'
+  | 'direction'
+  | 'heapingAlong'
+  | 'length'
+  | 'nearShare'
+  | 'noiseAlong'
+  | 'part'
+  | 'pixelPerKilometer'
+  | 'share'
+  | 'shareStep'
+  | 'start'
+>
 
 /**
  * A step of the volumetric march: where it is, and the layer's clouds there.

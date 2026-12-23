@@ -39,10 +39,12 @@ import {
   type CloudThicknessFind,
   type CloudThicknessRay,
   type CloudVolumeRay,
+  type ErodedDensity,
   type LitVolumeColumn,
   type VolumeColumn,
   type VolumeMarch,
   type VolumeSample,
+  type VolumeSampling,
 } from './cloudMarchTypes.js'
 import { CloudVolumeLighting } from './cloudVolumeLighting.js'
 
@@ -354,7 +356,7 @@ export class CloudMarch {
   }
 
   /** Where a step of the volumetric march lies, and the layer's clouds there (`volumeEnvelope`). */
-  protected volumeSample(march: VolumeMarch): VolumeSample {
+  volumeSample(march: VolumeSampling): VolumeSample {
     const { start, length, share, nearShare, shareStep, cameraKilometers, direction, pixelPerKilometer, coverageAlong, heapingAlong, noiseAlong, part } = march
     const distance = start.add(length.mul(share.mul(nearShare).add(share.mul(share).mul(float(1).sub(nearShare))))).toConst()
     const wholeStep = length
@@ -405,13 +407,20 @@ export class CloudMarch {
     return { distance, step, height, drifted, footprintKilometers, envelope, inColumn } as unknown as VolumeSample
   }
 
+  /** A sample's densest extinction, and where it reads the noise. */
+  columnAt(sample: VolumeSample): VolumeColumn {
+    const columnExtinction = this.shading.volumeExtinction.div(heapedTop(sample.envelope.heaping)).toConst()
+    const noisePoint = sample.drifted.add(this.shading.seedOffset.zxy.mul(VOLUME_SHAPE_TILE_KILOMETERS)).toConst()
+
+    return { ...sample, columnExtinction, noisePoint } as unknown as VolumeColumn
+  }
+
   /** A step in a cloud's column: its lumps from the shape noise, then eroded and lit where there are any, and how far to move on. */
   protected sampleColumn(march: VolumeMarch, sample: VolumeSample): void {
     const { textures, index, jitter, advance, part, emptyParts, partsLeft } = march
-    const { step, height, drifted, envelope, footprintKilometers } = sample
-    const columnExtinction = this.shading.volumeExtinction.div(heapedTop(envelope.heaping)).toConst()
-    const noisePoint = drifted.add(this.shading.seedOffset.zxy.mul(VOLUME_SHAPE_TILE_KILOMETERS)).toConst()
-    const lumps = this.shading.cloudAt(textures, { noisePoint, height, footprintKilometers }, envelope).toConst()
+    const { step, envelope } = sample
+    const column = this.columnAt(sample)
+    const lumps = this.shading.cloudAt(textures, column, envelope).toConst()
 
     If(lumps.greaterThan(0).and(part.equal(1)).and(partsLeft.greaterThan(0)).and(step.greaterThan(VOLUME_LONGEST_CLOUD_STEP_KILOMETERS)), () => {
       // A whole step landed in the cloud: back to just after the one before (no further than the ray's start), and on in
@@ -425,24 +434,30 @@ export class CloudMarch {
     }).Else(() => {
       If(lumps.greaterThan(0), () => {
         emptyParts.assign(0)
-        this.erodeLumps(march, { ...sample, columnExtinction, noisePoint }, lumps)
+        this.erodeLumps(march, column, lumps)
       }).Else(() => {
         emptyParts.addAssign(1)
       })
     })
   }
 
-  /** The lumps eroded by the detail noise into the step's density and extinction, then lit where they show. */
-  protected erodeLumps(march: VolumeMarch, column: VolumeColumn, lumps: Node<'float'>): void {
-    const { textures } = march
-    const { noisePoint, height, envelope, footprintKilometers, columnExtinction } = column
+  /** The lumps eroded by the detail noise: the cloud's density there, and how its creases are lit. */
+  erodedDensity({ textures }: Pick<VolumeMarch, 'textures'>, column: VolumeColumn, lumps: Node<'float'>): ErodedDensity {
+    const { noisePoint, height, envelope, footprintKilometers } = column
     const evolved = noisePoint.add(vec3(0, this.shading.evolution.mul(VOLUME_DETAIL_TILE_KILOMETERS), 0)).toConst()
     const { erosion, creases } = cloudDetail({ textures, noisePoint: evolved, height, footprintKilometers }, envelope, lumps)
     // The noise's bumps add at most what is there: the density still starts from 0 at the outline.
     const eroded = saturate(lumps.sub(max(erosion, lumps.negate()))).toConst()
     // Thin where it starts, so that the torn edges fade out as wisps.
-    const density = eroded.mul(mix(float(VOLUME_EDGE_DENSITY), float(1), eroded)).toConst()
-    const extinction = density.mul(columnExtinction).toConst()
+    const density = eroded.mul(mix(float(VOLUME_EDGE_DENSITY), float(1), eroded)).toConst() as unknown as Node<'float'>
+
+    return { density, creases }
+  }
+
+  /** The step's density and extinction, then its light where it shows. */
+  protected erodeLumps(march: VolumeMarch, column: VolumeColumn, lumps: Node<'float'>): void {
+    const { density, creases } = this.erodedDensity(march, column, lumps)
+    const extinction = density.mul(column.columnExtinction).toConst()
 
     If(extinction.greaterThan(0), () => {
       this.scatterStep(march, { ...column, creases }, density, extinction)

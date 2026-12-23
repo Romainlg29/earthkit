@@ -113,6 +113,9 @@ export class CloudShading {
   /** The clouds' fade on the way to the flat map, for their shadows (the light stays on until the map is flat). */
   readonly shadowVisibility = uniform(1)
 
+  /** 1 while the clouds are installed: an effect that reads them (`createTransmittanceAlongRay`) may outlive them. */
+  readonly installed = uniform(0)
+
   /** 1 while `shadows` is on: the sun shadow is read only then. */
   readonly shadowsOn = uniform(1)
 

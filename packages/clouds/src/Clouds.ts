@@ -37,6 +37,7 @@ import {
 import { CloudShading, PLACEHOLDER_TEXTURE } from './cloudShading.js'
 import { CloudLighting } from './cloudLighting.js'
 import { CloudMarch } from './cloudMarch.js'
+import { type CloudTransmittanceAlongRay, type CloudTransmittanceOptions, createTransmittanceAlongRay } from './cloudTransmittance.js'
 import { CloudPass } from './cloudPass.js'
 import { CloudRevision } from './cloudRevision.js'
 import { CloudsOnScreen } from './cloudsOnScreen.js'
@@ -411,6 +412,7 @@ export class Clouds implements EarthPlugin {
 
     // Throws on a name already taken (a second layer without its own `name`): before joining the earth's layers.
     this.registerPass(context)
+    this.shading.installed.value = 1
     layersOf(earth).add(this)
     this.volumeNoiseRequested = false
     this.generateVolumeNoise(context)
@@ -433,6 +435,7 @@ export class Clouds implements EarthPlugin {
 
       if (this.context === context) {
         this.context = null
+        this.shading.installed.value = 0
         // The context removes the shadow itself.
         this.removeShadow = null
       }
@@ -578,6 +581,30 @@ export class Clouds implements EarthPlugin {
   /** The uniforms that follow the camera a pipeline renders with, made per build (`createCloudViewNodes`). */
   protected createViewNodes(camera: Camera): CloudViewNodes {
     return createCloudViewNodes(camera, this.viewer)
+  }
+
+  /**
+   * How much of an effect's light the clouds in front of it let through, for effects drawn after the clouds, in a
+   * render pass of the app's own: call the returned function in the effect's shader and multiply its light by it
+   * (premultiplied: colour and opacity). It reads the volumetric clouds, within `CLOUD_VOLUME_RANGE_METERS`; without their volume it is 1. Each call
+   * reads them `steps` times: call it once per pixel, or per vertex with the ray's direction. With several layers, multiply theirs.
+   *
+   * @example
+   * import { Clouds } from '@earthkit/clouds'
+   * import type { Camera } from 'three'
+   * import { color, positionView } from 'three/tsl'
+   * import { AdditiveBlending, MeshBasicNodeMaterial } from 'three/webgpu'
+   *
+   * declare const clouds: Clouds
+   * declare const camera: Camera
+   *
+   * const through = clouds.createTransmittanceAlongRay(camera)
+   * const glow = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: AdditiveBlending })
+   *
+   * glow.colorNode = color(0xff8040).mul(through(positionView.length()))
+   */
+  createTransmittanceAlongRay(camera: Camera, options: CloudTransmittanceOptions = {}): CloudTransmittanceAlongRay {
+    return createTransmittanceAlongRay({ march: this.march, shading: this.shading, view: this.createViewNodes(camera) }, camera, options)
   }
 
   /**
