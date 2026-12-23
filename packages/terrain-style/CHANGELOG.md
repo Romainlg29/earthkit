@@ -1,5 +1,11 @@
 # @earthkit/terrain-style
 
+## 0.1.0-beta.1
+
+### Patch Changes
+
+- The package includes its `CHANGELOG.md`. ([#428](https://github.com/Romainlg29/earthkit/pull/428))
+
 ## 0.1.0-beta.0
 
 ### Minor Changes

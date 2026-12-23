@@ -1,0 +1,12 @@
+# @earthkit/physics
+
+## 0.1.0-beta.1
+
+### Minor Changes
+
+- New package `@earthkit/physics`: solid ground for a physics engine. A `GroundCollision` plugin (and `<GroundCollision>` in `@earthkit/physics/react`) reads the terrain around each body it tracks into patches of heights in a local frame (x east, y north, z up, metres), and reads them again when finer tiles load or the ground is edited. A body is held until the ground under it is loaded, and lifted when the ground rises into it. `@earthkit/physics/rapier` has the adapter for Rapier; `GroundPhysics` is the interface for another engine. New skill: `ground-collision`. ([#411](https://github.com/Romainlg29/earthkit/pull/411))
+
+### Patch Changes
+
+- One conversion from Earth-centred positions to latitude, longitude and height, about 2.5 times faster, shared by the terrain, the labels, drawing and the camera controllers; square roots instead of `Math.hypot` in per-frame code. ([#414](https://github.com/Romainlg29/earthkit/pull/414))
+- The package includes its `CHANGELOG.md`. ([#428](https://github.com/Romainlg29/earthkit/pull/428))

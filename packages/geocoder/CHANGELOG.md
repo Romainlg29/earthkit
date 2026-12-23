@@ -1,5 +1,12 @@
 # @earthkit/geocoder
 
+## 0.1.0-beta.1
+
+### Patch Changes
+
+- Errors no longer include the request's query, which may hold an API key, and a search after the `bounds` changed asks the service again instead of answering from the cache. ([#414](https://github.com/Romainlg29/earthkit/pull/414))
+- The package includes its `CHANGELOG.md`. ([#428](https://github.com/Romainlg29/earthkit/pull/428))
+
 ## 0.1.0-beta.0
 
 ### Minor Changes

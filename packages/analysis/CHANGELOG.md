@@ -1,0 +1,13 @@
+# @earthkit/analysis
+
+## 0.1.0-beta.1
+
+### Minor Changes
+
+- New package: terrain analysis in the browser. `Viewshed`, `LineOfSight`, `SunHours` and `Contours` work over a few frames and draw on the terrain;
+  `computeViewshed`, `computeLineOfSight`, `computeSunHours`, `computeCutAndFill` and `computeContourLines` (GeoJSON) do the same at once. ([#417](https://github.com/Romainlg29/earthkit/pull/417))
+
+### Patch Changes
+
+- One conversion from Earth-centred positions to latitude, longitude and height, about 2.5 times faster, shared by the terrain, the labels, drawing and the camera controllers; square roots instead of `Math.hypot` in per-frame code. ([#414](https://github.com/Romainlg29/earthkit/pull/414))
+- The package includes its `CHANGELOG.md`. ([#428](https://github.com/Romainlg29/earthkit/pull/428))

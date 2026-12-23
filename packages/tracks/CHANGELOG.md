@@ -1,0 +1,15 @@
+# @earthkit/tracks
+
+## 0.1.0-beta.1
+
+### Minor Changes
+
+- New package: moving objects from timed positions. `Tracks` glides thousands of ships, aircraft or players between their samples in one
+  instanced draw per mesh, with their heading, GPU trails, picking and a target for `earth.camera.follow`. `TrackClock` plays recorded data back, both
+  ways, or runs a little behind live data. `<Tracks>`, `<TrackedObject>` and `useTrackClock` in `@earthkit/tracks/react`. ([#417](https://github.com/Romainlg29/earthkit/pull/417))
+
+### Patch Changes
+
+- One conversion from Earth-centred positions to latitude, longitude and height, about 2.5 times faster, shared by the terrain, the labels, drawing and the camera controllers; square roots instead of `Math.hypot` in per-frame code. ([#414](https://github.com/Romainlg29/earthkit/pull/414))
+- The package includes its `CHANGELOG.md`. ([#428](https://github.com/Romainlg29/earthkit/pull/428))
+- `Tracks.remove` and `setColor` take the same time however many objects there are. The `Graticule` draws every second, fourth… line in regions far towards the horizon, where thousands of them ran together into one tint. ([#422](https://github.com/Romainlg29/earthkit/pull/422))

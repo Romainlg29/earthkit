@@ -1,6 +1,6 @@
 {
   "name": "@earthkit/data-layers",
-  "version": "0.1.0-beta.0",
+  "version": "0.1.0-beta.1",
   "description": "Data layers for @earthkit/globe: arcs, columns, flow lines, wind and current particles, and a latitude and longitude grid",
   "keywords": [
     "earthkit",
