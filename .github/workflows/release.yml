@@ -70,12 +70,14 @@ jobs:
         with:
           persist-credentials: false
       - name: Refuse while changesets are pending
-        # Before the install, so no dependency's code can get around it. In pre mode, changesets stay in the folder once released; pre.json lists those
+        # Before the install, so no dependency's code can get around it. In pre mode, changesets stay in the folder once released; pre.json lists those.
+        # An empty changeset names no package: it opens no version pull request, so it holds nothing back
         run: |
           node -e '
             const fs = require("fs");
             const pre = fs.existsSync(".changeset/pre.json") ? JSON.parse(fs.readFileSync(".changeset/pre.json", "utf8")) : { changesets: [] };
             const pending = fs.readdirSync(".changeset").filter((f) => f.endsWith(".md") && f !== "README.md")
+              .filter((f) => !/^---\s*---/.test(fs.readFileSync(`.changeset/${f}`, "utf8")))
               .map((f) => f.slice(0, -3)).filter((id) => !pre.changesets.includes(id));
             if (pending.length) {
               console.log(`::error::${pending.length} changesets are pending: merge the "Version packages" pull request first.`);
@@ -145,7 +147,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           package-manager-cache: false

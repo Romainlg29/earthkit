@@ -16,9 +16,9 @@ const linkToChange = commit => {
 export const getReleaseLine = ({ summary, commit }) => {
   const lines = summary.trim().split(/\r?\n/)
   const link = linkToChange(commit)
-  // At the end of the first paragraph: the last line may close a list or a code block
-  const paragraphEnd = lines.findIndex((line, index) => index > 0 && line.trim() === '')
-  const last = paragraphEnd === -1 && !/^\s*(?:```|[-*|])/.test(lines.at(-1)) ? lines.length - 1 : Math.max(paragraphEnd - 1, 0)
+  // On the first paragraph's last line: a link after a code fence would leave the block open
+  const paragraphEnd = lines.findIndex((line, index) => index > 0 && /^\s*(?:$|```|~~~|[-*+|>#]|\d+\.\s)/.test(line))
+  const last = (paragraphEnd === -1 ? lines.length : paragraphEnd) - 1
 
   lines[last] += link
 

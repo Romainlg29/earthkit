@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { test } from 'node:test'
 
 import { getReleaseLine } from './changelog.mjs'
@@ -18,8 +19,8 @@ void test('lists each package, and once what several packages share', () => {
 
   assert.equal(
     notes,
-    '## @earthkit/globe\n\n### Minor Changes\n\n- Globe only\n\n### Patch Changes\n\n- Fix\n\n' +
-      '## Several packages\n\n### Minor Changes\n\n- **globe, water**: Shared\n\n  Second paragraph',
+    '## Several packages\n\n### Minor Changes\n\n- **globe, water**: Shared\n\n  Second paragraph\n\n' +
+      '## @earthkit/globe\n\n### Minor Changes\n\n- Globe only\n\n### Patch Changes\n\n- Fix',
   )
 })
 
@@ -37,4 +38,33 @@ void test('stays under the size GitHub accepts, cut between two entries', () => 
 
 void test('indents a changeset under its bullet', () => {
   assert.equal(getReleaseLine({ summary: 'One\nline\n\n- item\n' }), '- One\n  line\n\n  - item')
+})
+
+void test('lists a shared entry under its biggest bump', () => {
+  const notes = writeReleaseNotes(
+    [changelog('@earthkit/globe', '### Patch Changes\n\n- Shared'), changelog('@earthkit/water', '### Minor Changes\n\n- Shared')],
+    '1.1.0',
+  )
+
+  assert.equal(notes, '## Several packages\n\n### Minor Changes\n\n- **All packages**: Shared')
+})
+
+void test('leaves out patch changes first when the notes are too long', () => {
+  const body = `### Minor Changes\n\n- Feature\n\n### Patch Changes\n\n- ${'x'.repeat(125_000)}`
+
+  assert.equal(
+    writeReleaseNotes([changelog('@earthkit/globe', body)], '1.1.0'),
+    "## @earthkit/globe\n\n### Minor Changes\n\n- Feature\n\nThe rest is in each package's `CHANGELOG.md`.",
+  )
+})
+
+void test('links on the first paragraph, never on a code fence or a list', () => {
+  const commit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
+  const link = String.raw` \(\[.+\]\(https://.+\)\)`
+
+  assert.match(
+    getReleaseLine({ summary: 'One\ntwo:\n```ts\ncode\n\nmore\n```\n\nEnd', commit }),
+    new RegExp(`^- One\\n  two:${link}\\n  \`\`\`ts\\n  code\\n\\n  more\\n  \`\`\`\\n\\n  End$`),
+  )
+  assert.match(getReleaseLine({ summary: 'One\ntwo:\n- item', commit }), new RegExp(`^- One\\n  two:${link}\\n  - item$`))
 })

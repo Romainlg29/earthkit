@@ -9,8 +9,8 @@ an empty one with `pnpm changeset --empty`.
 
 Each package has its own `CHANGELOG.md`, shipped in its npm package. `pnpm version-packages` (what the "Version packages"
 pull request runs) writes it from the changesets, each with a link to its pull request (`scripts/changelog.mjs`), and says
-so where a package only took the others' version. The GitHub release's notes come from the same files, package by package,
-with what several packages share listed once: `node scripts/releaseNotes.mjs <version>` prints them.
+so where a package only took the others' version. The GitHub release's notes come from the same files, with what several packages
+share listed once: `node scripts/releaseNotes.mjs <version>` prints them.
 
 ## Releasing
 
@@ -19,7 +19,7 @@ Only the maintainer publishes. The Release workflow (`.github/workflows/release.
 1. On every push to `master`, it opens or updates a "Version packages" pull request that applies the pending
    changesets: new versions and changelogs.
 2. Merge that pull request when you want to release.
-3. Run the Release workflow by hand (Actions → Release → Run workflow) on `master`. With no changeset left pending, its
+3. Run the Release workflow by hand (Actions → Release → Run workflow) on `master`. With no changeset left pending (empty ones aside), its
    `build` job runs the checks and builds every package. It can only read the repository.
 4. Approve the `publish` job in the `npm` environment. The built code is on the run's page (the `built` artifact) to look
    at first: nothing checks it but you. `scripts/publish.mjs` takes only the `dist` folders from it, and each package's
