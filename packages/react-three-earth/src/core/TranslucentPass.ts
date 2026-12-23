@@ -214,6 +214,13 @@ const translucentByDepth = new WeakMap<object, TranslucentOnScreen>()
 export const getTranslucentOnScreen = (depth: object): TranslucentOnScreen | null => translucentByDepth.get(depth) ?? null
 
 /**
+ * An output over the scene of this `depth` is built without the translucent pass: the passes after it read none.
+ *
+ * @internal
+ */
+export const forgetTranslucentOnScreen = (depth: object): void => void translucentByDepth.delete(depth)
+
+/**
  * What a `TranslucentCompositeNode` composites: the stage's colour and depth, the translucent pass's colour and
  * depth, the camera, and the atmosphere that hazes the translucent faces (null for none).
  *
@@ -297,6 +304,8 @@ export class TranslucentCompositeNode extends Node {
     const { colorNode, depthNode, translucentColorNode, translucentDepthNode, onScreen } = this
 
     return Fn(() => {
+      // GLSL leaves a variable undefined until it is written.
+      onScreen?.color.assign(vec4(0))
       const behind = vec4(colorNode).toVar()
       const front = vec4(translucentColorNode).toConst()
 

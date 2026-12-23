@@ -5,7 +5,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { Earth } from '../src/core/Earth.js'
 import { EarthRenderPipeline } from '../src/core/EarthRenderPipeline.js'
-import { TRANSLUCENT_LAYER, TRANSLUCENT_RENDER_PASS_NAME, TranslucentCompositeNode, TranslucentPassNode } from '../src/core/TranslucentPass.js'
+import {
+  TRANSLUCENT_LAYER,
+  TRANSLUCENT_RENDER_PASS_NAME,
+  TranslucentCompositeNode,
+  TranslucentPassNode,
+  getTranslucentOnScreen,
+} from '../src/core/TranslucentPass.js'
 import { RenderPassRegistry } from '../src/plugins/renderPasses.js'
 import { createCamera, fakeRenderPipeline, fakeScenePass, passOutput } from './helpers/renderPassesHelpers.js'
 
@@ -102,6 +108,28 @@ describe('translucent pass, holds and the scene pass', () => {
 
     expect(outputNode).toBe(color)
     expect(pipeline.inspect()[0]).toMatchObject({ active: false, error: expect.stringContaining('attach(renderPipeline, scenePass, camera)') as string })
+    pipeline.dispose()
+  })
+})
+
+describe('translucent pass, what it drew', () => {
+  it('is there for the passes after it while the pass is built, and gone once an output is built without it', () => {
+    const earth = new Earth()
+    const color = vec4(0, 0, 0, 1) as unknown as Node
+    const depth = float(1) as unknown as Node
+    const pipeline = new EarthRenderPipeline(earth)
+    const inputs = { color, depth, camera: createCamera(), scene: new Scene() }
+    const release = earth.renderPasses.retainTranslucentPass()
+
+    pipeline.buildOutput(inputs)
+    const drawn = getTranslucentOnScreen(depth)
+
+    expect(drawn).not.toBeNull()
+    pipeline.buildOutput(inputs)
+    expect(getTranslucentOnScreen(depth)).toBe(drawn)
+    release()
+    pipeline.buildOutput(inputs)
+    expect(getTranslucentOnScreen(depth)).toBeNull()
     pipeline.dispose()
   })
 })
