@@ -1,5 +1,11 @@
 # @earthkit/clouds
 
+## 0.1.0-beta.3
+
+### Patch Changes
+
+- The inside of a cloud deck (`stratus` and `stratocumulus`: the rain, snow and overcast presets) is no longer black: light now diffuses down through it, so it reads as an even pale grey, and its base is lighter from below. Clouds behind an object, an aircraft or a ridge, now reach its silhouette: the stepped sky-blue outline around it is gone, for the rain shafts too. ([#437](https://github.com/Romainlg29/earthkit/pull/437))
+
 ## 0.1.0-beta.2
 
 No changes: released with the other `@earthkit` packages.
