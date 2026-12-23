@@ -205,7 +205,7 @@ export class Clouds implements EarthPlugin {
   /**
    * Replaces the settings: those left out take their defaults. To change one, spread the current ones:
    * `clouds.setSettings({ ...clouds.settings, coverage: 0.8 })`. Throws, stating the fix, on a value out of range
-   * (nothing changes then). Compiles nothing again.
+   * (nothing changes then). Compiles nothing again, but for the first rain shafts and the first `shadows`.
    */
   setSettings(settings: CloudSettings): void {
     const state = resolveCloudState(settings)
