@@ -1,6 +1,6 @@
 import { writeFileSync } from 'node:fs'
 
-import { OUT, analyse, open, results } from './harness.mjs'
+import { OUT, analyse, analysePair, open, results } from './harness.mjs'
 
 // No wind, so nothing moves between the screenshots that are compared. Not waiting for idle: tiles near the horizon
 // under the clouds can keep streaming for minutes on a CPU rasteriser.
@@ -384,4 +384,92 @@ export const precipitation = async (name, query) => {
   result.dryAgainPasses = await passes(page)
   await page.close()
   results.push(result)
+}
+
+/** The playground's own three, as Vite serves it to a script in the page. */
+const PAGE_THREE = '/@id/three/webgpu'
+
+// A dark cross of thin bars 60 m in front of the camera, square to it: long edges against the clouds.
+const addCross = page =>
+  page.evaluate(async three => {
+    const { BoxGeometry, Group, Mesh, MeshBasicMaterial, Vector3 } = await import(three)
+    const cross = new Group()
+    const material = new MeshBasicMaterial({ color: 0x000000 })
+    let scene = window.earth
+
+    while (scene.parent) scene = scene.parent
+
+    for (const angle of [0.2, 0.2 + Math.PI / 2]) {
+      const bar = new Mesh(new BoxGeometry(30, 2, 0.1), material)
+
+      bar.rotation.z = angle
+      cross.add(bar)
+    }
+
+    cross.quaternion.copy(window.camera.quaternion)
+    cross.position.copy(window.camera.position).add(new Vector3(0, 0, -60).applyQuaternion(window.camera.quaternion))
+    scene.add(cross)
+    window.earth.requestFrame()
+  }, PAGE_THREE)
+
+/**
+ * A flat overcast deck (`clouds/deck`): from inside it the picture is lit by the light that diffuses down through the
+ * cloud, not black; from under it, an object in front of the clouds keeps them up to its silhouette.
+ */
+export const overcastDeck = async () => {
+  const query = '/?fixtures&example=clouds&details=0&date=2026-06-21T18:00:00Z&cloudType=stratus&cloudQuality=high'
+  const viewport = { width: 480, height: 300 }
+  const deck = page =>
+    page.evaluate(() =>
+      window.clouds.setSettings({ ...window.clouds.settings, windMetersPerSecond: 0, coverage: 1, altitudeMeters: 700, thicknessMeters: 2500 }),
+    )
+  const inside = await open(`${query}&camera=-75,-3,1100,100,20,2`, viewport)
+
+  await ready(inside.page)
+  await deck(inside.page)
+  await cloudsSettled(inside.page)
+  const insidePng = await inside.page.screenshot()
+
+  writeFileSync(new URL('clouds-deck-inside.png', OUT), insidePng)
+  const insideLuminance = await analyse(
+    inside.page,
+    insidePng,
+    `
+    let sum = 0
+    for (let i = 0; i < px.length; i += 4) sum += 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]
+    return +(sum / (width * height)).toFixed(1)
+  `,
+  )
+
+  await inside.page.close()
+  const under = await open(`${query}&camera=-75,-3,500,100,20,25`, viewport)
+
+  await ready(under.page)
+  await deck(under.page)
+  await cloudsSettled(under.page)
+  const without = await under.page.screenshot()
+
+  await addCross(under.page)
+  await cloudsSettled(under.page)
+  const withCross = await under.page.screenshot()
+
+  writeFileSync(new URL('clouds-deck-silhouette.png', OUT), withCross)
+  // The pixels the cross made lighter than the clouds behind it were: it is black, so only a fringe is.
+  const silhouette = await analysePair(
+    under.page,
+    without,
+    withCross,
+    `
+    let darker = 0, lighter = 0
+    for (let i = 0; i < firstPixels.length; i += 4) {
+      const change = secondPixels[i + 1] - firstPixels[i + 1]
+      if (change < -40) darker++
+      if (change > 8) lighter++
+    }
+    return { darker, lighter }
+  `,
+  )
+
+  await under.page.close()
+  results.push({ check: 'clouds, flat deck', insideLuminance, ...silhouette, errors: [...inside.errors, ...under.errors] })
 }

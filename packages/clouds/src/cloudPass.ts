@@ -17,7 +17,7 @@ import type { CloudMarch } from './cloudMarch.js'
 import type { CloudPassFrame, CloudPixelRay, CloudRayAim, CloudSheetFind } from './cloudPassTypes.js'
 import type { CloudPassHost } from './cloudPassHost.js'
 import type { CloudShading } from './cloudShading.js'
-import { CloudTemporalNode, cloudFrameOffset } from './temporal.js'
+import { CloudTemporalNode, cloudFrameOffset, type CloudSceneDistance } from './temporal.js'
 import { DEPTH_SAMPLE_OFFSET_PIXELS, depthSlackKilometers, shellPixel } from './shellPixel.js'
 import { rainShafts } from './rainShafts.js'
 import { Fn, If, float, isBackgroundDepth, max, min, property, rtt, saturate, screenSize, screenUV, select, uniform, vec3, vec4 } from 'three/tsl'
@@ -27,6 +27,9 @@ import { createScreenCameraNodes, interleavedGradientNoise, screenViewDirection,
 
 /** Where the shafts' frames are reprojected, kilometres along the ray. */
 const SHAFT_REPROJECTION_KILOMETERS = 4
+
+/** Terrain past this distance and the sky behind it count as one side of an edge when the clouds are rebuilt, metres. */
+const SCENE_REACH_METERS = 100_000
 
 /** The last cloud pass registered, numbered from 1. */
 let lastSequence = 0
@@ -231,6 +234,20 @@ export class CloudPass {
     return select(isBackgroundDepth(sceneDepth), float(1e9), viewZ.div(viewDirection.z).div(1000)).toConst() as unknown as Node<'float'>
   }
 
+  /** The scene's distance along the view for the rebuild, metres, the same for all that is past the clouds' reach. */
+  protected sceneDistance({ depth, near, far }: CloudPassFrame): CloudSceneDistance | null {
+    const depthTexture = depth as unknown as Partial<TextureNode>
+
+    if (typeof depthTexture.sample !== 'function') return null
+
+    return coordinates => {
+      const sceneDepth = depthTexture.sample!(coordinates).x.toConst() as unknown as Node<'float'>
+      const meters = min(viewZFromDepth(sceneDepth, near, far).negate(), SCENE_REACH_METERS)
+
+      return select(isBackgroundDepth(sceneDepth), float(SCENE_REACH_METERS), meters) as unknown as Node<'float'>
+    }
+  }
+
   /**
    * The rain shafts under the layer, premultiplied, in their own pass: drawn and rebuilt as the clouds are, but composed
    * over the terrain in front of the layer too, where the clouds' pass draws nothing.
@@ -266,9 +283,10 @@ export class CloudPass {
     }
 
     // Reprojected a few kilometres out, where most of the shafts' light comes from.
-    const rebuilt = new CloudTemporalNode(lowResolution as unknown as TextureNode, camera, frameOffset as unknown as Node<'vec2'>, () =>
-      float(SHAFT_REPROJECTION_KILOMETERS),
-    )
+    const rebuilt = new CloudTemporalNode(lowResolution as unknown as TextureNode, camera, frameOffset as unknown as Node<'vec2'>, {
+      reprojectionDistance: () => float(SHAFT_REPROJECTION_KILOMETERS),
+      sceneDistance: this.sceneDistance(pass),
+    })
 
     disposeOnRebuild(rebuilt)
 
@@ -443,9 +461,10 @@ export class CloudPass {
       })
     }
 
-    const rebuilt = new CloudTemporalNode(lowResolution as unknown as TextureNode, camera, frameOffset as unknown as Node<'vec2'>, direction =>
-      this.reprojectionDistance(pass, direction),
-    )
+    const rebuilt = new CloudTemporalNode(lowResolution as unknown as TextureNode, camera, frameOffset as unknown as Node<'vec2'>, {
+      reprojectionDistance: direction => this.reprojectionDistance(pass, direction),
+      sceneDistance: this.sceneDistance(pass),
+    })
 
     disposeOnRebuild(rebuilt)
 

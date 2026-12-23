@@ -3,6 +3,7 @@ import { type Atmosphere } from '@earthkit/globe'
 /** The light scattered many times at an optical depth into the cloud, octave by octave, with each octave's phase. */
 import {
   CLOUD_ALBEDO,
+  DEEP_LIGHT_DEPTH_SCALE,
   LIGHT_STEPS,
   MULTIPLE_SCATTERING_OCTAVES,
   REMAINING_SCATTERING_DEPTH_SCALE,
@@ -23,6 +24,7 @@ import {
   VOLUME_POWDER_DENSITY_SCALE,
   VOLUME_SKY_DEPTH_SCALE,
   cloudPhase,
+  diffuseLightInside,
 } from './cloudNodes.js'
 import type { CloudShading } from './cloudShading.js'
 import { If, dot, exp, float, max, min, mix, saturate, vec3 } from 'three/tsl'
@@ -133,7 +135,8 @@ export class CloudVolumeLighting {
   /** The sun, the Moon, the sky and the ground's light a step scatters, with the cloud above it at the clouds' mean density. */
   inScatteredLight(march: VolumeMarch, column: LitVolumeColumn, density: Node<'float'>, sunDepth: Node<'float'>): Node<'vec3'> {
     const { up } = march
-    const { sun, sky, moon, sunDirection, moonLit, sunCosine, moonCosine, sunScatteringCosine, moonScatteringCosine, sunPhases, moonPhases } = march.lights
+    const { sun, sky, moon, sunDirection, moonDirection, moonLit, sunCosine, moonCosine, sunScatteringCosine, moonScatteringCosine, sunPhases, moonPhases } =
+      march.lights
     const { height, envelope, columnExtinction } = column
     const aboveKilometers = envelope.top.sub(height).mul(this.shading.thicknessKilometers)
     // Past the steps, the clouds' mean density under their cover: a low light crosses the gaps between them.
@@ -187,6 +190,22 @@ export class CloudVolumeLighting {
     If(moonLit, () => {
       inScattered.addAssign(moon.mul(scatteredLight(moonDepth, moonPhases).mul(powderFor(moonScatteringCosine))))
     })
+    // The octaves and the skylight fade out within some fifty metres, which left the inside of a flat deck black and its
+    // base dim: the light that diffuses down through it adds to them there. Less near its top, whose relief they set, and not in
+    // heaped clouds, lit through their sides (docs/spike/SPIKE.md, "Clouds: inside a flat deck").
+    const depthAbove = aboveKilometers.mul(meanExtinction).toConst()
+    const depthBelow = height.mul(this.shading.thicknessKilometers).mul(meanExtinction)
+    const underTop = float(1)
+      .sub(exp(depthAbove.mul(-DEEP_LIGHT_DEPTH_SCALE)))
+      .toConst()
+    const deepShare = underTop.mul(underTop).mul(float(1).sub(envelope.lumpiness))
+    const inside = diffuseLightInside(depthAbove, depthBelow as unknown as Node<'float'>).mul(deepShare)
+    const onTop = sun
+      .mul(max(dot(up, sunDirection), 0))
+      .add(sky)
+      .add(moon.mul(max(dot(up, moonDirection), 0)))
+
+    inScattered.addAssign(onTop.mul(inside))
     inScattered.mulAssign(column.creases.mul(CLOUD_ALBEDO))
 
     return inScattered as unknown as Node<'vec3'>
