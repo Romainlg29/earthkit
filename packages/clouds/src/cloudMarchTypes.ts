@@ -117,6 +117,7 @@ export interface VolumeMarch {
   clearSteps: Node<'float'>
   part: Node<'float'>
   emptyParts: Node<'float'>
+  partsLeft: Node<'float'>
 }
 
 /**

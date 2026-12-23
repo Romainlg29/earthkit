@@ -2471,7 +2471,8 @@ fewer steps, about one per `VOLUME_SHORTEST_STEP_KILOMETERS`.
 
 Level with the clouds a ray crosses tens of kilometres of the layer, so steps grow past half a kilometre and single ones drew
 fur along the edges, and comb lines on the sides. Where a whole step lands in a cloud the march now goes back and walks
-into it in quarters of a step (`VOLUME_CLOUD_STEP_PARTS`) until four in a row are empty. A ray ends a few of those later, as clouds are opaque, so 64 steps
+into it in quarters of a step (`VOLUME_CLOUD_STEP_PARTS`) until four in a row are empty, 48 quarters a ray at most. Whole steps and quarters read the same detail: with a
+step's own, a whole one met clouds its quarters did not find, and went back to them until the ray ran out of steps. A ray ends a few of those later, as clouds are opaque, so 64 steps
 look like 400 even ones. The history is clamped to the 3 by 3 pixels around, not to a cross, which had cut soft edges off.
 
 ### Clouds: a volume at every quality

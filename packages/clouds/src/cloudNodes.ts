@@ -215,12 +215,14 @@ export const VOLUME_CLEAR_STEPS_BEFORE_STRIDE = 2
 export const VOLUME_CLOUD_STEP_PARTS = 4
 /** @internal */
 export const VOLUME_LONGEST_CLOUD_STEP_KILOMETERS = 0.1
+/** The most parts along a ray: past them (a long way through thin cloud) steps are whole again, so the ray still reaches its end. @internal */
+export const VOLUME_MOST_CLOUD_STEP_PARTS = 48
 /**
- * Iterations past the most steps, for the steps back where a stride lands in a cloud and for the parts of steps in one.
+ * Iterations past the most steps and parts, for the steps back where a stride lands in a cloud.
  *
  * @internal
  */
-export const VOLUME_STEP_BACK_BUDGET = 72
+export const VOLUME_STEP_BACK_BUDGET = 24
 /**
  * The march ends once this little of the light from behind gets through.
  *
