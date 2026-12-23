@@ -306,12 +306,13 @@ With `'auto'`, the clouds measure the first `CLOUD_FRAME_SAMPLES` (90) frames dr
 reach. While their median is slower than `CLOUD_SLOWEST_FRAME_SECONDS` (50 frames per second) they step down through
 `CLOUD_ULTRA_RESOLUTION_SCALES` (`CLOUD_LOW_RESOLUTION_SCALES` at `'high'` and on phones). Still slow at the lowest one, they draw
 90 frames without the volume to compare. No shorter (a display capped at 30 frames per second, a busy main thread): the volume
-comes back at the first resolution. Shorter: it stays off for good if frames with it were under 25 per second
+comes back, at the finest resolution that was as fast. Shorter: it stays off for good if frames with it were under 25 per second
 (`CLOUD_GIVE_UP_FRAME_SECONDS`), or under 50 on phones, and `clouds.inspect().volume` reads `'off'`. No step compiles anything.
 Each is logged with the frame time behind it.
 
 Naming a quality skips the measuring and keeps its volume however slow, so leave `'auto'` on phones. `highestQuality="high"` caps
-what `'auto'` picks, for a second layer. A flat sheet (`thicknessMeters` under 100) costs least. Each layer keeps the frames
+what `'auto'` picks, for a second layer. Layers on `'auto'` measure the same frames and step down together, so a slow device may
+drop several volumes where one would do. A flat sheet (`thicknessMeters` under 100) costs least. Each layer keeps the frames
 it is rebuilt from: two half-float pictures of the screen's size (about 47 MB on a 1170 × 2532 phone), and two more for rain shafts.
 
 ```ts

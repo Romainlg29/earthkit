@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
+import { budgetTiles } from '../src/core/terrainSupport.js'
 import { FrameBudgetQueue } from '../src/tiles/FrameBudgetQueue.js'
 
 /** A queue whose jobs each take `jobMilliseconds` of a fake clock, run by hand a frame at a time. */
@@ -58,5 +59,29 @@ describe('FrameBudgetQueue', () => {
     for (let index = 0; index < 6; index++) await frame()
 
     expect([...started].sort((first, second) => first - second)).toEqual(Array.from({ length: 12 }, (_value, job) => job))
+  })
+})
+
+describe('budgetTiles', () => {
+  it('ends the first load only once no tile is left, though its end is announced early and once', () => {
+    const listeners = new Map<string, () => void>()
+    const tiles = {
+      stats: { queued: 0, downloading: 0, parsing: 1 },
+      lruCache: {},
+      parseQueue: { maxJobs: 5, priorityCallback: null } as unknown as FrameBudgetQueue,
+      addEventListener: (type: string, listener: () => void) => listeners.set(type, listener),
+    }
+
+    budgetTiles(tiles, 1000)
+    const startMoving = vi.spyOn(tiles.parseQueue, 'startMoving')
+
+    listeners.get('update-after')!()
+    listeners.get('tiles-load-end')!()
+    listeners.get('update-after')!()
+    expect(startMoving).not.toHaveBeenCalled()
+    tiles.stats.parsing = 0
+    listeners.get('update-after')!()
+    listeners.get('update-after')!()
+    expect(startMoving).toHaveBeenCalledTimes(1)
   })
 })

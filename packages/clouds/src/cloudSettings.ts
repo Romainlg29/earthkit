@@ -290,7 +290,7 @@ export const CLOUD_ULTRA_RESOLUTION_SCALES: readonly number[] = [0.5, 1 / 3, 0.2
 export const CLOUD_LOW_RESOLUTION_SCALES: readonly number[] = [1 / 3, 0.25]
 /**
  * The median frame time, seconds, above which `quality: 'auto'` gives ultra's volume up once it is at the lowest
- * of `CLOUD_ULTRA_RESOLUTION_SCALES`: 25 frames per second. When frames are no shorter without it, it comes back at the first.
+ * of `CLOUD_ULTRA_RESOLUTION_SCALES`: 25 frames per second. When frames are no shorter without it, it comes back.
  */
 export const CLOUD_GIVE_UP_FRAME_SECONDS = 1 / 25
 /** How many frames near the clouds `quality: 'auto'` measures before deciding whether they are too slow. */
@@ -419,15 +419,15 @@ const checkCloudFlags = (state: CloudState): void => {
 export const MAXIMUM_SEED = 2 ** 31 - 1
 
 /**
- * The volume's state for `Clouds.inspect`: `'off'` once `'auto'` gave it up, `'generating'` while its noise is generated,
- * `'flat'` for a layer too thin for one (no range), `'on'`.
+ * The volume's state for `Clouds.inspect`: `'flat'` for a layer whose settings ask for none, `'off'` while `'auto'` draws
+ * without it, `'generating'` while its noise is generated, `'on'`.
  *
  * @internal
  */
-export const cloudVolumeStatus = (givenUp: boolean, noiseReady: boolean, rangeKilometers: number): 'off' | 'generating' | 'flat' | 'on' => {
-  if (givenUp) return 'off'
+export const cloudVolumeStatus = (hasVolume: boolean, withoutVolume: boolean, noiseReady: boolean): 'off' | 'generating' | 'flat' | 'on' => {
+  if (!hasVolume) return 'flat'
 
-  if (!noiseReady) return 'generating'
+  if (withoutVolume) return 'off'
 
-  return rangeKilometers > 0 ? 'on' : 'flat'
+  return noiseReady ? 'on' : 'generating'
 }

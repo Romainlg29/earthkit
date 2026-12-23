@@ -1,5 +1,6 @@
 import {
   CLOUD_FRAME_SAMPLES,
+  CLOUD_QUALITY_LEVELS,
   CLOUD_GIVE_UP_FRAME_SECONDS,
   CLOUD_LOW_RESOLUTION_SCALES,
   CLOUD_SLOWEST_FRAME_SECONDS,
@@ -25,8 +26,28 @@ export interface CloudQualityStep {
   /** Whether to draw the volume from now on. */
   volume: boolean
   medianMilliseconds: number
-  /** What was tried last shortened nothing: something else sets the frame rate, and the clouds get it all back. */
+  /** Leaving the volume out shortened nothing: something else sets the frame rate, and it comes back. */
   withoutGain: boolean
+}
+
+/**
+ * What the console says of a step.
+ *
+ * @internal
+ */
+export const cloudQualityMessage = (step: CloudQualityStep, quality: CloudQuality): string => {
+  const milliseconds = `${step.medianMilliseconds.toFixed(1)} ms`
+  const resolution = `at ${step.resolutionScale.toFixed(2)} of the screen's width and height`
+
+  if (step.withoutGain) {
+    return `Clouds: frames near the clouds stayed at ${milliseconds} without their volume, so something else sets the frame rate: 'auto' draws it again, ${resolution}.`
+  }
+
+  if (step.volume) {
+    return `Clouds: 'auto' now draws the volumetric clouds ${resolution} (frames took ${milliseconds}); pass quality="${quality}" to keep ${CLOUD_QUALITY_LEVELS[quality].resolutionScale.toFixed(2)}.`
+  }
+
+  return `Clouds: frames near the volumetric clouds took ${milliseconds}, so 'auto' tries without their volume; pass quality="${quality}" to keep it.`
 }
 
 /** A change gains something when its median frame time is under this share of the other's. */
@@ -53,12 +74,14 @@ export class AdaptiveCloudQuality {
   deciding: boolean
   /** Whether the volume is off, tried or given up. */
   withoutVolume = false
+  /** The frames the round without the volume may still ask for: twice what it measures, as some are not counted. */
+  comparingFrames = 0
   protected readonly samples: number[] = []
   protected scaleIndex = 0
   protected readonly scales: readonly number[]
   protected readonly giveUpSeconds: number
-  /** The median at the lowest resolution, seconds, once the volume is off to compare. */
-  protected lowestMedian = 0
+  /** The median at each resolution tried so far, seconds. */
+  protected readonly medians: number[] = []
 
   /** `automatic`: whether `'auto'` picked the quality; one the app asked for keeps its resolution and its volume. */
   constructor(quality: CloudQuality, automatic: boolean) {
@@ -93,30 +116,30 @@ export class AdaptiveCloudQuality {
       return null
     }
 
-    if (this.scaleIndex < this.scales.length - 1) {
-      this.scaleIndex++
-
-      return this.step(median)
+    this.medians.push(median)
+    if (this.scaleIndex < this.scales.length - 1) this.scaleIndex++
+    else {
+      this.withoutVolume = true
+      this.comparingFrames = CLOUD_FRAME_SAMPLES * 2
     }
 
-    this.lowestMedian = median
-
-    return this.setVolume(false, 0, median)
-  }
-
-  /** The volume is given up if frames are shorter without it and too slow with it; else it comes back. */
-  protected judgeWithoutVolume(median: number): CloudQualityStep | null {
-    this.deciding = false
-    if (median >= this.lowestMedian * GAIN_SHARE) return { ...this.setVolume(true, 0, median), withoutGain: true }
-
-    return this.lowestMedian > this.giveUpSeconds ? null : this.setVolume(true, this.scales.length - 1, median)
-  }
-
-  protected setVolume(shown: boolean, scaleIndex: number, median: number): CloudQualityStep {
-    this.withoutVolume = !shown
-    this.scaleIndex = scaleIndex
-
     return this.step(median)
+  }
+
+  /** The volume is given up if frames are shorter without it and too slow with it; else it comes back, as fine as costs nothing. */
+  protected judgeWithoutVolume(median: number): CloudQualityStep | null {
+    const lowestMedian = this.medians.at(-1)!
+    const withoutGain = median >= lowestMedian * GAIN_SHARE
+
+    this.deciding = false
+    this.comparingFrames = 0
+    if (!withoutGain && lowestMedian > this.giveUpSeconds) return null
+
+    this.withoutVolume = false
+    // A finer resolution whose frames were no longer than the lowest's: lowering it had gained nothing.
+    if (withoutGain) this.scaleIndex = this.medians.findIndex(tried => lowestMedian >= tried * GAIN_SHARE)
+
+    return { ...this.step(median), withoutGain }
   }
 
   protected step(median: number): CloudQualityStep {

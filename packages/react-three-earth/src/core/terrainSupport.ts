@@ -45,7 +45,7 @@ export const budgetTiles = (tiles: object, memoryBudgetBytes: number): void => {
     stats: { queued: number; downloading: number; parsing: number }
     lruCache: LRUCache
     parseQueue: PriorityQueue
-    addEventListener(type: 'tiles-load-end', listener: () => void): void
+    addEventListener(type: 'tiles-load-end' | 'update-after', listener: () => void): void
   }
   const queue = new FrameBudgetQueue()
 
@@ -55,12 +55,22 @@ export const budgetTiles = (tiles: object, memoryBudgetBytes: number): void => {
   queue.maxJobs = renderer.parseQueue.maxJobs
   queue.priorityCallback = renderer.parseQueue.priorityCallback
   renderer.parseQueue = queue
-  renderer.addEventListener('tiles-load-end', () => {
+  let ended = false
+  const startMovingOnceLoaded = (): void => {
     const { queued, downloading, parsing } = renderer.stats
 
-    // It also fires while every tile is between its download's headers and its parsing: the first load is not over then.
-    if (queued + downloading + parsing === 0) queue.startMoving()
+    if (!ended || queued + downloading + parsing > 0) return
+
+    ended = false
+    queue.startMoving()
+  }
+
+  // The end is also announced, and then not again, while every tile left is between its download's headers and its parsing.
+  renderer.addEventListener('tiles-load-end', () => {
+    ended = true
+    startMovingOnceLoaded()
   })
+  renderer.addEventListener('update-after', startMovingOnceLoaded)
 }
 
 /**

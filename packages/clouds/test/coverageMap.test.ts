@@ -198,7 +198,9 @@ describe('Clouds volume', () => {
 
     clouds.install(context)
     expect(context.loading).toHaveLength(0)
+    expect(clouds.inspect().volume).toBe('flat')
     clouds.setSettings({ cloudType: 'cumulus' })
+    expect(clouds.inspect().volume).toBe('generating')
     clouds.setSettings({ cloudType: 'stratus' })
     expect(context.loading).toHaveLength(1)
   })

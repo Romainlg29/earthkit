@@ -40,7 +40,7 @@ import { CloudMarch } from './cloudMarch.js'
 import { CloudPass } from './cloudPass.js'
 import { CloudRevision } from './cloudRevision.js'
 import { CloudsOnScreen } from './cloudsOnScreen.js'
-import { AdaptiveCloudQuality, lowerCloudQuality } from './adaptiveQuality.js'
+import { AdaptiveCloudQuality, cloudQualityMessage, lowerCloudQuality } from './adaptiveQuality.js'
 import { type CloudViewer, createCloudViewNodes, layerNearFade } from './cloudViewNodes.js'
 
 const scratchSun = new Vector3()
@@ -486,7 +486,7 @@ export class Clouds implements EarthPlugin {
     this.drawingSettleFrame = settling
     if (this.settleFrames > 0) this.settleFrames--
 
-    this.askedForFrame = showing && (windMetersPerSecond !== 0 || settling)
+    this.askedForFrame = showing && (windMetersPerSecond !== 0 || settling || this.comparing)
 
     return this.askedForFrame
   }
@@ -523,6 +523,18 @@ export class Clouds implements EarthPlugin {
     this.shading.sunDirection.value.copy(scratchSun)
   }
 
+  /** Whether `'auto'` still needs frames without the volume to compare: on a still screen too, or it would stay off. */
+  protected get comparing(): boolean {
+    return this.adaptive.comparingFrames > 0 && this.hasVolume && this.withinVolumeReach
+  }
+
+  /** Whether the camera is low enough for the volume to draw. */
+  protected get withinVolumeReach(): boolean {
+    const { altitudeMeters, thicknessMeters } = this.stateValue
+
+    return getHeightAboveEllipsoidMeters(this.cameraPositionMeters) - altitudeMeters - thicknessMeters <= CLOUD_VOLUME_RANGE_METERS
+  }
+
   /**
    * With `quality: 'auto'`, measures frames drawn with the volume within reach (the camera within
    * `CLOUD_VOLUME_RANGE_METERS` of the layer's top) and steps down while they are too slow (`AdaptiveCloudQuality`). Only
@@ -532,9 +544,9 @@ export class Clouds implements EarthPlugin {
   protected measureFrame(deltaSeconds: number): void {
     if (this.shading.volumeRangeKilometers.value === 0 && !(this.adaptive.withoutVolume && this.hasVolume)) return
 
-    const { altitudeMeters, thicknessMeters } = this.stateValue
+    if (!this.withinVolumeReach) return
 
-    if (getHeightAboveEllipsoidMeters(this.cameraPositionMeters) - altitudeMeters - thicknessMeters > CLOUD_VOLUME_RANGE_METERS) return
+    if (this.adaptive.comparingFrames > 0) this.adaptive.comparingFrames--
 
     if (!(deltaSeconds > 0 && deltaSeconds < MEASURED_FRAME_LONGEST_SECONDS)) return
 
@@ -542,28 +554,15 @@ export class Clouds implements EarthPlugin {
 
     if (step === null) return
 
-    const slow = `Clouds: frames near the volumetric clouds took ${step.medianMilliseconds.toFixed(1)} ms, so 'auto' now draws them`
-
-    if (step.withoutGain) {
-      console.info(
-        `Clouds: frames near the clouds stayed at ${step.medianMilliseconds.toFixed(1)} ms without their volume, so something else sets the frame rate: 'auto' draws it again.`,
-      )
-    } else if (!step.volume) {
-      console.info(`${slow} without their volume; pass quality="${this.qualityValue}" to keep it.`)
-    } else {
-      console.info(
-        `${slow} at ${step.resolutionScale.toFixed(2)} of the screen's width and height; pass quality="${this.qualityValue}" to keep ${CLOUD_QUALITY_LEVELS[this.qualityValue].resolutionScale.toFixed(2)}.`,
-      )
-    }
-
+    console.info(cloudQualityMessage(step, this.qualityValue))
     this.followVolumeRange()
     this.pass.followResolutionScale()
     this.requestSettledFrames()
   }
 
   /**
-   * The settings, the quality, the coverage map's state, and the volume's: `'off'` once `'auto'` gave it up, `'generating'`
-   * while its noise is generated, `'flat'` for a layer too thin for one, `'on'`.
+   * The settings, the quality, the coverage map's state, and the volume's: `'flat'` for cirrus or a layer too thin for one,
+   * `'off'` while `'auto'` draws without it, `'generating'` while its noise is generated, `'on'`.
    */
   inspect(): CloudState & { quality: CloudQuality; coverageMap: 'none' | 'loading' | 'loaded' | 'failed'; volume: 'off' | 'generating' | 'flat' | 'on' } {
     const coverageMap = this.coverageMapValue === null ? 'none' : this.shading.mapWeight.value > 0 ? 'loaded' : this.coverageMapFailed ? 'failed' : 'loading'
@@ -572,7 +571,7 @@ export class Clouds implements EarthPlugin {
       ...this.stateValue,
       quality: this.qualityValue,
       coverageMap,
-      volume: cloudVolumeStatus(this.adaptive.withoutVolume, this.volumeNoiseReady, this.shading.volumeRangeKilometers.value),
+      volume: cloudVolumeStatus(this.hasVolume, this.adaptive.withoutVolume, this.volumeNoiseReady),
     }
   }
 
