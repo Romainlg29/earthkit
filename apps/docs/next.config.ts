@@ -5,9 +5,18 @@ import { fileURLToPath } from 'node:url'
 // GitHub Pages serves a project site under /<repository>/, and the workflow says which. Locally it is the root.
 const basePath = (process.env.BASE_PATH ?? '/').replace(/\/$/, '')
 
-/** The part of webpack's configuration the docs change: how modules resolve. */
-interface WebpackResolveConfiguration {
+/** The part of webpack's configuration the docs change. */
+interface WebpackConfiguration {
+  cache: unknown
+  plugins: object[]
   resolve: { alias: Record<string, string | false | string[]>; extensionAlias?: Record<string, string[]> }
+}
+
+/** What Next.js passes beside webpack's configuration, as far as the docs read it. */
+interface WebpackContext {
+  dev: boolean
+  isServer: boolean
+  webpack: { IgnorePlugin: new (options: { resourceRegExp: RegExp }) => object }
 }
 
 /** A package's source, so the live examples always run the code in the tree, not a build. */
@@ -45,6 +54,9 @@ const PLUGIN_SUBPATHS: Record<string, Record<string, string>> = {
 
 const config: NextConfig = {
   output: 'export',
+  // Only `out` is published: the server's code runs once, to write the pages
+  experimental: { serverMinification: false },
+  outputFileTracingExcludes: { '*': ['**/*'] },
   basePath,
   // Every page is a folder with an index.html, which any static host serves
   trailingSlash: true,
@@ -59,7 +71,10 @@ const config: NextConfig = {
   },
   // webpack, not Turbopack: the libraries' source imports './Earth.js' for './Earth.ts', which only webpack's
   // extensionAlias maps (Turbopack has no equivalent yet)
-  webpack: (webpackConfig: WebpackResolveConfiguration) => {
+  webpack: (webpackConfig: WebpackConfiguration, { dev, isServer, webpack }: WebpackContext) => {
+    // Writing the cache takes 12 s and 1.4 GB, and CI does not keep it
+    if (!dev) webpackConfig.cache = false
+
     webpackConfig.resolve.extensionAlias = { '.js': ['.ts', '.tsx', '.js'] }
     webpackConfig.resolve.alias = {
       ...webpackConfig.resolve.alias,
@@ -87,6 +102,14 @@ const config: NextConfig = {
         ]),
       ),
     }
+
+    // The globes run in the browser only (`ssr: false`), so the server's build leaves out the libraries they import
+    if (isServer) {
+      webpackConfig.plugins.push(new webpack.IgnorePlugin({ resourceRegExp: /^(?:@earthkit|@react-three|@dimforge|three)(?:\/|$)/ }))
+    }
+
+    // With `outputFileTracingExcludes`: no list of the files a Node server would need
+    webpackConfig.plugins = webpackConfig.plugins.filter(plugin => plugin.constructor.name !== 'TraceEntryPointsPlugin')
 
     return webpackConfig
   },

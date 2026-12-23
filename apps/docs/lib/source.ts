@@ -1,13 +1,20 @@
 import { llms, loader } from 'fumadocs-core/source'
 import { lucideIconsPlugin } from 'fumadocs-core/source/lucide-icons'
 import { metaSchema, pageSchema } from 'fumadocs-core/source/schema'
+import { rehypeCodeDefaultOptions } from 'fumadocs-core/mdx-plugins'
+import { applyMdxPreset } from 'fumadocs-mdx/config'
 import { defineDocs } from 'fumadocs-mdx/macro'
 
 import { siteUrl } from './shared'
 
 const docs = defineDocs({
   dir: 'content/docs',
-  docs: { schema: pageSchema, postprocess: { includeProcessedMarkdown: true } },
+  docs: {
+    schema: pageSchema,
+    // Shiki's WebAssembly engine highlights the code 4 times faster than the default JavaScript one, with the same result
+    mdxOptions: applyMdxPreset({ rehypeCodeOptions: { ...rehypeCodeDefaultOptions, engine: 'oniguruma' } }),
+    postprocess: { includeProcessedMarkdown: true },
+  },
   meta: { schema: metaSchema },
 })
 
