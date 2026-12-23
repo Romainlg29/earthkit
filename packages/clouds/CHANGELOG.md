@@ -1,5 +1,21 @@
 # @earthkit/clouds
 
+## 0.1.0-beta.4
+
+### Minor Changes
+
+- `clouds.createTransmittanceAlongRay(camera)` tells an effect's shader how much of its light the clouds in front of it let through, so that glows, vapor and particles drawn after the clouds fade inside them. ([#446](https://github.com/Romainlg29/earthkit/pull/446))
+
+### Patch Changes
+
+- With `quality: 'auto'`, the volumetric clouds no longer vanish for a few seconds on desktops that draw them at 25 frames per second or more: only slower ones still try a round without them. ([#443](https://github.com/Romainlg29/earthkit/pull/443))
+- The clouds no longer show a faint grid of dots and hatching up close: the frames blended together now sample the cloud at evenly spread depths. ([#439](https://github.com/Romainlg29/earthkit/pull/439))
+- Turning the camera no longer leaves pale dots of cloud on an object in front of the clouds, near its edges. ([#448](https://github.com/Romainlg29/earthkit/pull/448))
+- Inside a cloud or its mist, thin straight lines and a band no longer show along the horizon. ([#445](https://github.com/Romainlg29/earthkit/pull/445))
+- Clouds keep their edges while the camera flies: from among or inside them, far edges no longer turn to steps until it stands still. ([#444](https://github.com/Romainlg29/earthkit/pull/444))
+- Cumulus are no longer dark when the camera is inside one, as in the `storm` and `fair` weather: the light that diffuses through them now shows around the camera. From more than a few hundred metres away they look the same. ([#442](https://github.com/Romainlg29/earthkit/pull/442))
+- See-through objects on `TRANSLUCENT_LAYER` no longer vanish against clouds: `@earthkit/clouds` draws its clouds behind them or over them by their distance. Within a layer's heights, an object fades into its clouds over about 300 m. `getTranslucentOnScreen` (`@earthkit/globe/nodes`) gives a render pass of your own what that layer drew at the pixel. ([#441](https://github.com/Romainlg29/earthkit/pull/441))
+
 ## 0.1.0-beta.3
 
 ### Patch Changes
