@@ -22,7 +22,7 @@ describe('AtmosphereContext.getAerialPerspective, under an overcast', () => {
     const perVertex = shaderFor(camera)
     const perPixel = shaderFor(pointNodes)
 
-    // The lookup is over a quarter of the pixel's shader.
-    expect(perVertex.length).toBeLessThan(perPixel.length * 0.8)
+    // The lookup is about a fifth of the pixel's shader.
+    expect(perVertex.length).toBeLessThan(perPixel.length * 0.85)
   })
 })

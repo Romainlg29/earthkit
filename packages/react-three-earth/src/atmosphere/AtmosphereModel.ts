@@ -73,6 +73,14 @@ export interface SunAndSkyIrradiance {
 
 const PI = Math.PI
 
+/**
+ * The least transmittance to the top of the atmosphere that `getTransmittance` divides by. Under it the texture's texels
+ * differ too much to mix (and reach 0 near 1e-38): the segment is integrated instead, closer to the truth.
+ */
+const LEAST_DIVIDED_TRANSMITTANCE = 1e-6
+/** Steps of that integral: eight are no closer. */
+const SEGMENT_STEPS = 4
+
 const toVec3 = (vector: { x: number; y: number; z: number }, scale = 1): Vec3Node => {
   return vec3(vector.x * scale, vector.y * scale, vector.z * scale)
 }
@@ -349,33 +357,48 @@ export class AtmosphereModel {
 
   /** Transmittance between a point and the point `distance` further along the ray. */
   getTransmittance(transmittanceTexture: Texture, ray: TransmittanceRay): Vec3Node {
-    const { radius, viewZenithCosine, distance, rayIntersectsGround } = ray
+    const { rayIntersectsGround } = ray
+    // Held here: read inside `integrateTransmittance`'s loop, a caller's expression of its own loop index would take this one's.
+    const radius = ray.radius.toConst()
+    const viewZenithCosine = ray.viewZenithCosine.toConst()
+    const distance = ray.distance.toConst()
     const endRadius = this.radiusAlongRay(radius, viewZenithCosine, distance).toConst()
     const endViewZenithCosine = this.clampCosine(radius.mul(viewZenithCosine).add(distance).div(endRadius)).toConst()
+    const farther = vec3(0).toVar()
+    const nearer = vec3(0).toVar()
     const transmittance = vec3(0).toVar()
 
     If(rayIntersectsGround, () => {
-      transmittance.assign(
-        this.safeDivide(
-          this.getTransmittanceToTopAtmosphereBoundary(transmittanceTexture, endRadius, endViewZenithCosine.negate()),
-          this.getTransmittanceToTopAtmosphereBoundary(transmittanceTexture, radius, viewZenithCosine.negate()),
-        ),
-      )
+      farther.assign(this.getTransmittanceToTopAtmosphereBoundary(transmittanceTexture, endRadius, endViewZenithCosine.negate()))
+      nearer.assign(this.getTransmittanceToTopAtmosphereBoundary(transmittanceTexture, radius, viewZenithCosine.negate()))
     }).Else(() => {
-      transmittance.assign(
-        this.safeDivide(
-          this.getTransmittanceToTopAtmosphereBoundary(transmittanceTexture, radius, viewZenithCosine),
-          this.getTransmittanceToTopAtmosphereBoundary(transmittanceTexture, endRadius, endViewZenithCosine),
-        ),
-      )
+      farther.assign(this.getTransmittanceToTopAtmosphereBoundary(transmittanceTexture, radius, viewZenithCosine))
+      nearer.assign(this.getTransmittanceToTopAtmosphereBoundary(transmittanceTexture, endRadius, endViewZenithCosine))
+    })
+
+    // Level rays in thick haze: both lookups underflow, and their ratio drew black and coloured patches on what is close.
+    If(min(nearer.r, min(nearer.g, nearer.b)).lessThan(LEAST_DIVIDED_TRANSMITTANCE), () => {
+      transmittance.assign(this.integrateTransmittance(radius, viewZenithCosine, distance))
+    }).Else(() => {
+      transmittance.assign(farther.div(nearer))
     })
 
     return min(transmittance, vec3(1))
   }
 
-  /** Ratio of two transmittances; 0 where both are vanishingly small, instead of 0 / 0. */
-  protected safeDivide(numerator: Vec3Node, denominator: Vec3Node): Vec3Node {
-    return numerator.div(max(denominator, vec3(1e-30)))
+  /** Transmittance over a segment without the lookup texture, by the trapezoidal rule: for air so thick that few steps do. */
+  protected integrateTransmittance(radius: FloatNode, viewZenithCosine: FloatNode, distance: FloatNode): Vec3Node {
+    const stepLength = distance.div(SEGMENT_STEPS).toConst()
+    const opticalDepth = vec3(0).toVar()
+
+    Loop({ start: 0, end: SEGMENT_STEPS, type: 'int', condition: '<=' }, ({ i }) => {
+      const altitude = this.radiusAlongRay(radius, viewZenithCosine, float(i).mul(stepLength)).sub(this.bottomRadiusKilometers).toConst()
+      const weight = select(i.equal(0).or(i.equal(SEGMENT_STEPS)), float(0.5), float(1))
+
+      opticalDepth.addAssign(this.getExtinctionCoefficient(altitude).mul(weight).mul(stepLength))
+    })
+
+    return exp(opticalDepth.negate())
   }
 
   /** Transmittance to the sun, faded by the fraction of the sun disk above the horizon. */

@@ -66,3 +66,17 @@ export const lightShafts = async () => {
     errors: [...without.errors, ...withShafts.errors],
   })
 }
+
+/**
+ * Thick haze (`?test=atmosphere&visibility=4000`): the shaders' transmittance over 20 and 200 m, along rays within about 3° of
+ * level, against its integral on the CPU. The lookups underflow there, which once drew black and coloured patches up close.
+ */
+export const thickHaze = async () => {
+  const { page, errors } = await open('/?test=atmosphere&visibility=4000')
+
+  await page.waitForFunction(() => window.atmosphereTest !== undefined, null, { timeout: 300_000, polling: 250 })
+  const { shortPathError, error } = await page.evaluate(() => window.atmosphereTest)
+
+  await page.close()
+  results.push({ check: 'thick haze over short paths', shortPathError, errors: error === undefined ? errors : [...errors, error] })
+}

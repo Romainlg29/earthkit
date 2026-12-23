@@ -1,6 +1,6 @@
 import { accessibility, gestures } from './accessibility.mjs'
 import { afterburnerChecks, anchors } from './anchors.mjs'
-import { lightShafts } from './atmosphere.mjs'
+import { lightShafts, thickHaze } from './atmosphere.mjs'
 import { cloudVolume, hazeLive } from './atmosphereLive.mjs'
 import { BUILDINGS_PITCHED, buildings, objectShadows, screenClip } from './buildings.mjs'
 import { cameraAndEvents, cameraAnimations } from './camera.mjs'
@@ -33,6 +33,7 @@ export const LIST_CORE = [
   ['map/atmosphere-on', () => map(true)],
   ['map/height-fog', () => heightFog()],
   ['map/precomputed-atmosphere', () => precomputedAtmosphere()],
+  ['map/thick-haze', () => thickHaze()],
   ['map/haze-live', () => hazeLive()],
   ['map/stand-in-sky', () => standInSky()],
   ['map/shading-after-draw', () => shadingAfterDraw()],
