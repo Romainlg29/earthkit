@@ -28,6 +28,8 @@ export interface CloudQualityStep {
   medianMilliseconds: number
   /** Leaving the volume out shortened nothing: something else sets the frame rate, and it comes back. */
   withoutGain: boolean
+  /** A lower resolution shortened nothing, so this finer one comes back. */
+  finerAgain: boolean
 }
 
 /**
@@ -41,6 +43,10 @@ export const cloudQualityMessage = (step: CloudQualityStep, quality: CloudQualit
 
   if (step.withoutGain) {
     return `Clouds: frames near the clouds stayed at ${milliseconds} without their volume, so something else sets the frame rate: 'auto' draws it again, ${resolution}.`
+  }
+
+  if (step.finerAgain) {
+    return `Clouds: a lower resolution did not shorten the frames any further (${milliseconds}), so 'auto' draws the volumetric clouds ${resolution}.`
   }
 
   if (step.volume) {
@@ -63,9 +69,9 @@ const AUTO_STEPS: Readonly<Record<CloudQuality, { scales: readonly number[]; giv
 
 /**
  * Decides, for `quality: 'auto'`, how the volumetric clouds are drawn on this GPU, from the times of frames drawn near them.
- * Each `CLOUD_FRAME_SAMPLES` too slow by their median lower the resolution (`AUTO_STEPS`). Still slow at the lowest, it
- * draws a round without the volume, the only way to tell a slow GPU from a capped display or a busy main thread: frame
- * times step by a display's refresh, so a lower resolution may show no gain on a GPU that the volume does slow.
+ * Each `CLOUD_FRAME_SAMPLES` too slow by their median lower the resolution (`AUTO_STEPS`). Slow enough at the lowest to give
+ * the volume up, it draws a round without it, the only way to tell a slow GPU from a capped display or a busy main thread:
+ * frame times step by a display's refresh, so a lower resolution may show no gain on a GPU that the volume does slow.
  *
  * @internal
  */
@@ -118,6 +124,7 @@ export class AdaptiveCloudQuality {
 
     this.medians.push(median)
     if (this.scaleIndex < this.scales.length - 1) this.scaleIndex++
+    else if (median <= this.giveUpSeconds) return this.settleOnFinest(median)
     else {
       this.withoutVolume = true
       this.comparingFrames = CLOUD_FRAME_SAMPLES * 2
@@ -126,23 +133,43 @@ export class AdaptiveCloudQuality {
     return this.step(median)
   }
 
-  /** The volume is given up if frames are shorter without it and too slow with it; else it comes back, as fine as costs nothing. */
+  /** The volume is given up if frames are shorter without it; else it comes back, as fine as costs nothing. */
   protected judgeWithoutVolume(median: number): CloudQualityStep | null {
-    const lowestMedian = this.medians.at(-1)!
-    const withoutGain = median >= lowestMedian * GAIN_SHARE
+    const withoutGain = median >= this.medians.at(-1)! * GAIN_SHARE
 
     this.deciding = false
     this.comparingFrames = 0
-    if (!withoutGain && lowestMedian > this.giveUpSeconds) return null
+    if (!withoutGain) return null
 
     this.withoutVolume = false
-    // A finer resolution whose frames were no longer than the lowest's: lowering it had gained nothing.
-    if (withoutGain) this.scaleIndex = this.medians.findIndex(tried => lowestMedian >= tried * GAIN_SHARE)
+    this.scaleIndex = this.finestAsFast()
 
-    return { ...this.step(median), withoutGain }
+    return { ...this.step(median), withoutGain: true }
+  }
+
+  /**
+   * Too quick to give the volume up: it stays on screen, drawn as finely as costs nothing, and the measuring ends. Where the
+   * display's refresh hides what a lower resolution saves, that may leave the GPU little to spare.
+   */
+  protected settleOnFinest(median: number): CloudQualityStep | null {
+    const finest = this.finestAsFast()
+
+    this.deciding = false
+    if (finest === this.scaleIndex) return null
+
+    this.scaleIndex = finest
+
+    return { ...this.step(median), finerAgain: true }
+  }
+
+  /** The finest resolution whose frames were no longer than the lowest's: lowering it had gained nothing. */
+  protected finestAsFast(): number {
+    const lowestMedian = this.medians.at(-1)!
+
+    return this.medians.findIndex(tried => lowestMedian >= tried * GAIN_SHARE)
   }
 
   protected step(median: number): CloudQualityStep {
-    return { resolutionScale: this.resolutionScale, volume: !this.withoutVolume, medianMilliseconds: median * 1000, withoutGain: false }
+    return { resolutionScale: this.resolutionScale, volume: !this.withoutVolume, medianMilliseconds: median * 1000, withoutGain: false, finerAgain: false }
   }
 }

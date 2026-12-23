@@ -98,7 +98,6 @@ describe('quality: auto, slow frames', () => {
 
   it('gives the volume up where frames are shorter without it: under 25 per second on desktops, 50 on phones', () => {
     expect(after('desktop', [60, 50, 45, 20])).toBe('none')
-    expect(after('desktop', [38, 33, 30, 18])).toBe(quarter)
     expect(after('phone', [40, 25, 16])).toBe('none')
   })
 
@@ -110,8 +109,14 @@ describe('quality: auto, slow frames', () => {
   })
 
   it('brings the volume back at the finest resolution that was as fast as the lowest', () => {
-    expect(after('desktop', [50, 33.3, 33.3, 33.3])).toBe(third)
+    expect(after('desktop', [60, 45, 45, 45])).toBe(third)
     expect(after('phone', [33.3, 25, 25])).toBe(quarter)
+  })
+
+  it('never takes the volume off the screen on a desktop that draws it at 25 frames per second or more', () => {
+    expect(after('desktop', [38, 33, 28])).toBe(quarter)
+    expect(after('desktop', [50, 33.3, 33.3])).toBe(third)
+    expect(after('desktop', [33.3, 33.3, 33.3])).toBe(half)
   })
 
   it('asks for the frames of the round without the volume while nothing moves, and no more', () => {

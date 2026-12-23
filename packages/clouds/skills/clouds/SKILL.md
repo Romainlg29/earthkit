@@ -304,10 +304,10 @@ to generate it on the main thread, a row at a time. If the worker fails to load,
 
 With `'auto'`, the clouds measure the first `CLOUD_FRAME_SAMPLES` (90) frames drawn once compiled, with the volume within
 reach. While their median is slower than `CLOUD_SLOWEST_FRAME_SECONDS` (50 frames per second) they step down through
-`CLOUD_ULTRA_RESOLUTION_SCALES` (`CLOUD_LOW_RESOLUTION_SCALES` at `'high'` and on phones). Still slow at the lowest one, they draw
-90 frames without the volume to compare. No shorter (a display capped at 30 frames per second, a busy main thread): the volume
-comes back, at the finest resolution that was as fast. Shorter: it stays off for good if frames with it were under 25 per second
-(`CLOUD_GIVE_UP_FRAME_SECONDS`), or under 50 on phones, and `clouds.inspect().volume` reads `'off'`. No step compiles anything.
+`CLOUD_ULTRA_RESOLUTION_SCALES` (`CLOUD_LOW_RESOLUTION_SCALES` at `'high'` and on phones). Still slow at the lowest one, but
+at 25 per second or more (`CLOUD_GIVE_UP_FRAME_SECONDS`), they keep the finest resolution that was as fast. Under 25, or under 50 on
+phones, they draw 90 frames without the volume to compare: it is off the screen for those few seconds. No shorter (a display capped
+low, a busy main thread): it comes back. Shorter: it stays off for good, and `clouds.inspect().volume` reads `'off'`. No step compiles anything.
 Each is logged with the frame time behind it;
 nothing more is logged when the volume stays off.
 
