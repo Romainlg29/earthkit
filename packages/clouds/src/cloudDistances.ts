@@ -4,11 +4,12 @@ import type { Node, RTTNode, TextureNode } from 'three/webgpu'
 import { type CloudRaysRead, EDGE_RAYS } from './temporal.js'
 
 /**
- * The distance drawn where a ray meets no cloud, kilometres: far, and within half float's range.
+ * The distance drawn where a ray meets no cloud, kilometres, and the longest one: past every cloud seen from orbit, and
+ * just within half float's range (65,504).
  *
  * @internal
  */
-export const NO_CLOUD_KILOMETERS = 10_000
+export const NO_CLOUD_KILOMETERS = 65_000
 
 /**
  * Clouds nearer than this are reprojected from here, kilometres: the mist around the camera has no edge to follow, and its
@@ -28,7 +29,7 @@ export const drawWithDistances = (
   resolutionScale: number,
 ): { lowResolution: RTTNode; distances: TextureNode } => {
   const options = { resolutionScale, type: HalfFloatType, depthBuffer: false, count: 2 } as RenderTargetOptions
-  const lowResolution = rtt(outputStruct(clouds, kilometers) as unknown as Node<'vec4'>, null, null, options) as unknown as RTTNode
+  const lowResolution = rtt(outputStruct(clouds, min(kilometers, NO_CLOUD_KILOMETERS)) as unknown as Node<'vec4'>, null, null, options) as unknown as RTTNode
   const target = lowResolution.renderTarget.textures[1]!
 
   target.format = RedFormat
