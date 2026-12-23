@@ -27,7 +27,7 @@ import {
   diffuseLightInside,
 } from './cloudNodes.js'
 import type { CloudShading } from './cloudShading.js'
-import { If, dot, exp, float, max, min, mix, saturate, vec3 } from 'three/tsl'
+import { If, dot, exp, float, max, min, mix, saturate, smoothstep, vec3 } from 'three/tsl'
 import { type LitVolumeColumn, type VolumeColumn, type VolumeLights, type VolumeMarch } from './cloudMarchTypes.js'
 
 const scatteredLight = (opticalDepth: Node<'float'>, phases: Node<'float'>[]): Node<'float'> => {
@@ -138,18 +138,14 @@ export class CloudVolumeLighting {
     const { sun, sky, moon, sunDirection, moonDirection, moonLit, sunCosine, moonCosine, sunScatteringCosine, moonScatteringCosine, sunPhases, moonPhases } =
       march.lights
     const { height, envelope, columnExtinction } = column
+    // 0 for stratus and stratocumulus, 1 for cumulus.
+    const cumulusShare = saturate(envelope.heaping.mul(2).sub(1)).toConst()
     const aboveKilometers = envelope.top.sub(height).mul(this.shading.thicknessKilometers)
     // Past the steps, the clouds' mean density under their cover: a low light crosses the gaps between them.
     const meanExtinction = columnExtinction.mul(
       envelope.coverage
         .mul(envelope.coverage)
-        .mul(
-          mix(
-            float(VOLUME_MEAN_DENSITY),
-            mix(float(STRATOCUMULUS_MEAN_DENSITY), float(CUMULUS_MEAN_DENSITY), saturate(envelope.heaping.mul(2).sub(1))),
-            envelope.lumpiness,
-          ),
-        ),
+        .mul(mix(float(VOLUME_MEAN_DENSITY), mix(float(STRATOCUMULUS_MEAN_DENSITY), float(CUMULUS_MEAN_DENSITY), cumulusShare), envelope.lumpiness)),
     )
     // The whole path at the mean density, on top of the steps: counting their reach twice deepens the shade of thick
     // cloud under a low sun, which the remainder's calibration assumes (docs/spike/SPIKE.md, "Clouds: the volume's light").
@@ -176,36 +172,35 @@ export class CloudVolumeLighting {
     // The ground lights the bases from below with the sun and sky it reflects (Hillaire 2016), dimmed by the cloud
     // under the point: what keeps a thick cloud's base grey rather than the sky's blue.
     const groundShare = exp(height.mul(this.shading.thicknessKilometers).mul(meanExtinction).mul(-VOLUME_SKY_DEPTH_SCALE)).mul(VOLUME_GROUND_ALBEDO / Math.PI)
+    const onTop = sun
+      .mul(max(dot(up, sunDirection), 0))
+      .add(sky)
+      .toConst()
     const inScattered = sun
       .mul(scatteredLight(sunDepth, sunPhases).mul(powderFor(sunScatteringCosine)))
       .add(sky.mul(skyShare.mul(1 / Math.PI)))
-      .add(
-        sun
-          .mul(max(dot(up, sunDirection), 0))
-          .add(sky)
-          .mul(groundShare),
-      )
+      .add(onTop.mul(groundShare))
       .toVar()
 
     If(moonLit, () => {
       inScattered.addAssign(moon.mul(scatteredLight(moonDepth, moonPhases).mul(powderFor(moonScatteringCosine))))
     })
-    // The octaves and the skylight fade out within some fifty metres, which left the inside of a flat deck black and its
-    // base dim: the light that diffuses down through it adds to them there. Less near its top, whose relief they set, and not in
-    // heaped clouds, lit through their sides (docs/spike/SPIKE.md, "Clouds: inside a flat deck").
-    const depthAbove = aboveKilometers.mul(meanExtinction).toConst()
-    const depthBelow = height.mul(this.shading.thicknessKilometers).mul(meanExtinction)
-    const underTop = float(1)
-      .sub(exp(depthAbove.mul(-DEEP_LIGHT_DEPTH_SCALE)))
-      .toConst()
-    const deepShare = underTop.mul(underTop).mul(float(1).sub(envelope.lumpiness))
-    const inside = diffuseLightInside(depthAbove, depthBelow as unknown as Node<'float'>).mul(deepShare)
-    const onTop = sun
-      .mul(max(dot(up, sunDirection), 0))
-      .add(sky)
-      .add(moon.mul(max(dot(up, moonDirection), 0)))
+    // The octaves and the skylight fade out some twenty optical depths in, which left the inside of a deck black and
+    // its base dim: the light that diffuses down through it adds to them. Less near its top, whose relief they set, and
+    // not in cumulus, lit through their sides (docs/spike/SPIKE.md, "Clouds: inside a deck").
+    If(cumulusShare.lessThan(1), () => {
+      const depthAbove = aboveKilometers.mul(meanExtinction).toConst()
+      const depthBelow = height.mul(this.shading.thicknessKilometers).mul(meanExtinction)
+      const underTop = float(1)
+        .sub(exp(depthAbove.mul(-DEEP_LIGHT_DEPTH_SCALE)))
+        .toConst()
+      // Between the lumps of a stratocumulus deck, its upper part is seen from above: the light keeps to the lower one.
+      const underLumps = mix(float(1), float(1).sub(smoothstep(0.2, 0.8, height.div(envelope.top))), envelope.lumpiness)
+      const deepShare = underTop.mul(underTop).mul(underLumps).mul(float(1).sub(cumulusShare))
+      const inside = diffuseLightInside(depthAbove, depthBelow as unknown as Node<'float'>).mul(deepShare)
 
-    inScattered.addAssign(onTop.mul(inside))
+      inScattered.addAssign(onTop.add(moon.mul(max(dot(up, moonDirection), 0))).mul(inside))
+    })
     inScattered.mulAssign(column.creases.mul(CLOUD_ALBEDO))
 
     return inScattered as unknown as Node<'vec3'>

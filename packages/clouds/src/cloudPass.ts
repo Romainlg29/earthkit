@@ -234,7 +234,7 @@ export class CloudPass {
     return select(isBackgroundDepth(sceneDepth), float(1e9), viewZ.div(viewDirection.z).div(1000)).toConst() as unknown as Node<'float'>
   }
 
-  /** The scene's distance along the view for the rebuild, metres, the same for all that is past the clouds' reach. */
+  /** The scene's distance along the view for the rebuild, metres, the same for all past `SCENE_REACH_METERS`. */
   protected sceneDistance({ depth, near, far }: CloudPassFrame): CloudSceneDistance | null {
     const depthTexture = depth as unknown as Partial<TextureNode>
 

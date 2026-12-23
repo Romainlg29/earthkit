@@ -1,6 +1,6 @@
 import { createScreenCameraNodes, screenViewDirection, viewToWorldDirection, type ScreenCameraNodes } from '@earthkit/globe/nodes'
 import { HalfFloatType, LinearFilter, Matrix3, Matrix4, RenderTarget, Vector2, Vector3, type Camera, type PerspectiveCamera } from 'three'
-import { dot, exp, float, Fn, int, getScreenPosition, If, max, min, mix, screenUV, select, texture, uniform, vec2, vec4 } from 'three/tsl'
+import { bool, dot, exp, float, Fn, int, getScreenPosition, If, max, min, mix, screenUV, texture, uniform, vec2, vec4 } from 'three/tsl'
 import { Node, NodeMaterial, NodeUpdateType, QuadMesh, RendererUtils, type NodeBuilder, type NodeFrame, type TextureNode } from 'three/webgpu'
 
 /** The share of the history kept each frame where it is valid: about the last ten frames count. */
@@ -27,13 +27,19 @@ export interface CloudRebuildDistances {
 const EDGE_COVERAGE_CHANGE = 0.06
 /** Two pixels see the same thing when the nearer is at least this share of the other's distance. */
 const SAME_SCENE_SHARE = 0.7
-/** What a low-resolution pixel on another side of an edge still counts, so that a pixel with none of its own keeps a colour. */
-const OTHER_SIDE_WEIGHT = 1e-4
 const NEIGHBOURS = [
   [1, 0],
   [-1, 0],
   [0, 1],
   [0, -1],
+  [1, 1],
+  [-1, 1],
+  [1, -1],
+  [-1, -1],
+] as const
+/** The rays that tell whether an object's edge crosses the ones around a pixel: the nearest, and the corners. */
+const EDGE_RAYS = [
+  [0, 0],
   [1, 1],
   [-1, 1],
   [1, -1],
@@ -45,6 +51,13 @@ interface CloudsAround {
   current: Node<'vec4'>
   lowest: Node<'vec4'>
   highest: Node<'vec4'>
+}
+
+/** The low-resolution pixels around a pixel: the nearest's centre, the pixel from it (in their pixels), and their size. */
+interface RaysAround {
+  nearest: Node<'vec2'>
+  offset: Node<'vec2'>
+  texel: Node<'vec2'>
 }
 
 const drawingBufferSize = new Vector2()
@@ -188,40 +201,56 @@ export class CloudTemporalNode extends Node {
 
     if (sceneDistance === null) return
 
-    const { current, lowest, highest } = around
-
-    If(highest.a.sub(lowest.a).greaterThan(EDGE_COVERAGE_CHANGE), () => {
+    If(around.highest.a.sub(around.lowest.a).greaterThan(EDGE_COVERAGE_CHANGE), () => {
       const here = sceneDistance(coordinates).toConst()
       const nearest = aligned.div(texel).floor().add(0.5).toConst()
-      const sum = vec4(0).toVar()
-      const weights = float(0).toVar()
-      const ownLowest = vec4(highest).toVar()
-      const ownHighest = vec4(lowest).toVar()
-      const others = float(0).toVar()
-
-      for (const [x, y] of [[0, 0], ...NEIGHBOURS] as const) {
-        const center = nearest.add(vec2(x, y)).toConst()
-        const clouds = this.lowResolution.sample(center.mul(texel)).toConst()
-        // Where this frame's ray of that low-resolution pixel met the scene.
+      // Whether the ray of the low-resolution pixel at `center` met this frame what the pixel sees.
+      const isSameSide = (center: Node<'vec2'>): Node<'bool'> => {
         const there = sceneDistance(center.add(this.frameOffset).mul(texel) as unknown as Node<'vec2'>).toConst()
-        const same = min(here, there).greaterThan(max(here, there).mul(SAME_SCENE_SHARE)).toConst()
-        const away = aligned.div(texel).sub(center).toConst()
-        const weight = exp(dot(away, away).mul(-2))
-          .mul(select(same, float(1), float(OTHER_SIDE_WEIGHT)))
-          .toConst()
+
+        return min(here, there).greaterThan(max(here, there).mul(SAME_SCENE_SHARE)).toConst() as unknown as Node<'bool'>
+      }
+
+      let edge: Node<'bool'> = bool(false)
+
+      for (const [x, y] of EDGE_RAYS) edge = edge.or(isSameSide(nearest.add(vec2(x, y)) as unknown as Node<'vec2'>).not()) as unknown as Node<'bool'>
+
+      // Most clouds' own edges end here, with no object by them.
+      If(edge, () => {
+        const offset = aligned.div(texel).sub(nearest).toConst()
+
+        this.blendOwnSide({ nearest, offset, texel } as unknown as RaysAround, isSameSide, around)
+      })
+    })
+  }
+
+  /** The clouds of the rays on the pixel's own side into `around`; left as they are when there is none (a sliver). */
+  protected blendOwnSide({ nearest, offset, texel }: RaysAround, isSameSide: (center: Node<'vec2'>) => Node<'bool'>, around: CloudsAround): void {
+    const { current, lowest, highest } = around
+    const sum = vec4(0).toVar()
+    const weights = float(0).toVar()
+    const ownLowest = vec4(highest).toVar()
+    const ownHighest = vec4(lowest).toVar()
+
+    for (const [x, y] of [[0, 0], ...NEIGHBOURS] as const) {
+      const center = nearest.add(vec2(x, y)).toConst()
+
+      If(isSameSide(center as unknown as Node<'vec2'>), () => {
+        const clouds = this.lowResolution.sample(center.mul(texel)).toConst()
+        const away = offset.sub(vec2(x, y)).toConst()
+        const weight = exp(dot(away, away).mul(-2)).toConst()
 
         sum.addAssign(clouds.mul(weight))
         weights.addAssign(weight)
-        ownLowest.assign(select(same, min(ownLowest, clouds), ownLowest))
-        ownHighest.assign(select(same, max(ownHighest, clouds), ownHighest))
-        others.addAssign(select(same, float(0), float(1)))
-      }
-
-      If(others.greaterThan(0), () => {
-        current.assign(sum.div(weights))
-        lowest.assign(min(ownLowest, current))
-        highest.assign(max(ownHighest, current))
+        ownLowest.assign(min(ownLowest, clouds))
+        ownHighest.assign(max(ownHighest, clouds))
       })
+    }
+
+    If(weights.greaterThan(0), () => {
+      current.assign(sum.div(weights))
+      lowest.assign(min(ownLowest, current))
+      highest.assign(max(ownHighest, current))
     })
   }
 

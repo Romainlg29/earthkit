@@ -2361,16 +2361,17 @@ density near the tops, at the volume's deep inside. The skylight and the ground'
 purpose: the cloud above (and, for the ground's light, below) dims them three times faster, which is most of what turns the bases grey-blue. Measured on the fixtures at 10:00 local: from below 138 to 224 (bases grey-blue, sunlit
 lumps white), from above the 98th percentile 233 against 236 before (the tops as white).
 
-### Clouds: inside a flat deck
+### Clouds: inside a deck
 
 Three times denser, the volume went black inside a rain deck: at 780 and 950 m in the rain preset the picture's mean was
 about 5 of 255. The octaves, their remainder and the skylight all fall exponentially with the optical depth (up to about 96), and
-their light is gone some fifty metres in. Real cloud barely absorbs: light diffuses down through it, and falls about in a line. `diffuseLightInside`
+their light is gone some twenty optical depths in. Real cloud barely absorbs: light diffuses down through it, and falls about in a line. `diffuseLightInside`
 adds that light, the two-stream (Eddington) mean radiance over a dark ground, `T (2 + 3(1-g)τ_below) / 4π` of the light
 on the deck, with `T` the far layer's `diffuseTransmittance` over the whole depth. The same views now read 200 and about 225, and the rain
 deck's base from 500 m 175 instead of 132. It comes in with the square of `1 - exp(-τ_above / 16)`, or the tops lost their
-relief (tried at 1/4, and without the square). Flat decks only (`1 - lumpiness`): on cumulus it paled the grey-blue bases and flanks, and
-they are not black inside (80 to 145), as the light also comes in through their sides.
+relief (tried at 1/4, and without the square). Stratocumulus was black inside too (0 at 1,150 m in the overcast preset, 215 now), but its lumps
+are seen from above well under the envelope's top: there the light also fades with height (from 0.2 to 0.8 of the top), or the whole deck
+turned white. Not in cumulus: it paled their grey-blue bases and flanks, and they are not black inside (80 to 145).
 
 ### Clouds: silhouettes
 
@@ -2378,8 +2379,8 @@ The clouds are drawn at a third or half of the resolution, each ray up to the sc
 sky beside it lost its clouds: a stepped outline, sky blue since the sky between drawn clouds stays clear. The rebuild
 (`CloudTemporalNode.keepToOneSide`) now compares the scene's distance at the pixel with the one each low-resolution ray around it met, and
 blends and clamps the history to those on its own side. The depth is only read where the coverage around the pixel changes by over 0.06, so a clear
-sky or the inside of a deck costs nothing more. A sliver thinner than a low-resolution pixel may find no ray on its side,
-and keeps the blend. The rain shafts are rebuilt the same way.
+sky or the inside of a deck costs nothing more; a cloud's own edge costs six depth reads, and the nine rays are only blended where one of five
+saw something else. A sliver thinner than a low-resolution pixel may find no ray on its side, and keeps the blend and its history. Not timed on a GPU yet. The rain shafts are rebuilt the same way.
 
 ### Clouds: the clear sky between them
 
