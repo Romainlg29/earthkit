@@ -1,6 +1,6 @@
 import { BoxGeometry, Group, Mesh, MeshBasicMaterial, Scene, type Material } from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   BackgroundCompilationGroup,
   backgroundCompilationsPending,
@@ -82,13 +82,18 @@ const renderer = () => {
 }
 const unused = () => ({ usedTimes: 0, vertexProgram: { usedTimes: 0 }, fragmentProgram: { usedTimes: 0 } })
 
+// The count is the page's: one left pending would show in the next test file's earths
+afterEach(() => {
+  if (backgroundCompilationsPending() > 0) throw new Error('Finish every pipeline the test started.')
+})
+
 describe('background compilation, creating pipelines', () => {
   it('waits for the renderer to be initialised', () => {
     expect(enableBackgroundCompilation({} as WebGPURenderer)).toBe(false)
   })
 
-  it('creates the pipelines of marked materials asynchronously and leaves the others as they were', () => {
-    const { renderer, pipelines, calls } = fakeRenderer()
+  it('creates the pipelines of marked materials asynchronously and leaves the others as they were', async () => {
+    const { renderer, pipelines, calls, pipelineOf } = fakeRenderer()
     const marked = new MeshBasicMaterial()
     const plain = new MeshBasicMaterial()
 
@@ -110,6 +115,10 @@ describe('background compilation, creating pipelines', () => {
     expect(calls[3]).toBe(compileAsyncPromises)
     expect(compileAsyncPromises).toHaveLength(1)
     expect(calls).toHaveLength(4)
+    pipelineOf.get(marked)!.finish()
+    await new Promise(resolve => {
+      setTimeout(resolve, 0)
+    })
   })
 
   it('calls onReady once, when the pipeline is done', async () => {

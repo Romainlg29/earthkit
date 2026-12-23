@@ -20,7 +20,7 @@ const listTests = (folder: string): string[] =>
     )
 
 /** A file that replaces a module for the whole worker, or measures its memory, needs a process of its own. */
-const needsIsolation = (file: string): boolean => /\bvi\.(?:mock|doMock|resetModules)\b|expectNoAllocations/.test(readFileSync(file, 'utf8'))
+const needsIsolation = (source: string): boolean => /\bvi\.(?:mock|doMock|resetModules)\b|expectNoAllocations/.test(source)
 
 const readEnvironment = async (folder: string): Promise<string> => {
   const path = `packages/${folder}/vitest.config.ts`
@@ -44,15 +44,26 @@ const tests = (
       .map(async folder => {
         const environment = await readEnvironment(folder)
 
-        return listTests(folder).map(file => ({ file, environment, isolated: needsIsolation(file) }))
+        return listTests(folder).map(file => {
+          const source = readFileSync(file, 'utf8')
+
+          // Vitest replaces a worker, and the modules it loaded, when the next file needs another environment: a file that
+          // names its own goes with its kind
+          return { file, environment: /@vitest-environment\s+([\w-]+)/.exec(source)?.[1] ?? environment, isolated: needsIsolation(source) }
+        })
       }),
   )
 ).flat()
 
+const unknown = tests.find(({ environment }) => environment !== 'node' && environment !== 'happy-dom')
+
+if (unknown !== undefined) throw new Error(`${unknown.file} runs in ${unknown.environment}: add a project for it in the root vitest.config.ts.`)
+
 const createProject = (environment: 'node' | 'happy-dom', isolated: boolean): TestProjectConfiguration => ({
   extends: true,
   test: {
-    name: isolated ? `${environment} isolated` : environment,
+    // Projects run in the order of their names: the isolated ones, slow and few, before the last, so none is left to run alone
+    name: isolated ? `isolated ${environment}` : environment,
     environment,
     include: tests.filter(entry => entry.environment === environment && entry.isolated === isolated).map(({ file }) => file),
     isolate: isolated,
@@ -63,6 +74,8 @@ const createProject = (environment: 'node' | 'happy-dom', isolated: boolean): Te
 export default defineConfig({
   resolve: { alias: earthkitAliases() },
   test: {
+    // Vitest leaves a core free for its own process, which has little to do once the files are transformed
+    ...(process.env.CI === undefined ? {} : { maxWorkers: '100%' }),
     projects: [createProject('node', false), createProject('happy-dom', false), createProject('node', true), createProject('happy-dom', true)],
   },
 })

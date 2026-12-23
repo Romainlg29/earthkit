@@ -54,8 +54,9 @@ describe('cloud noise generation', () => {
     const detail = new Uint8Array(CLOUD_DETAIL_NOISE_SIZE ** 3)
 
     fillCloudNoise(shape, detail)
-    expect(textures.shape.image.data).toEqual(shape)
-    expect(textures.detail.image.data).toEqual(detail)
+    // Compared in a loop: `toEqual` takes seconds on arrays of this size
+    expect(shape.findIndex((value, index) => value !== textures.shape.image.data![index])).toBe(-1)
+    expect(detail.findIndex((value, index) => value !== textures.detail.image.data![index])).toBe(-1)
     // About a second of noise, twice: the default 5 s can run out on a loaded machine.
   }, 30_000)
 })

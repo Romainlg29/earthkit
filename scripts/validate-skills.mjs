@@ -1,17 +1,23 @@
-// Checks a package's skills (`pnpm validate:skills`, run from the package): `intent validate`, which only warns when it cannot
-// typecheck their examples, made to fail then. It needs TypeScript 7.0 or 6 in the package: 7.1 moved the API it reads.
-import { spawnSync } from 'node:child_process'
+// Checks every package's skills (`pnpm validate:skills`): frontmatter, size, links and packaging, with `intent validate`.
+// `pnpm check:examples` typechecks their examples, in seconds: intent reads three.js again for each package, so TypeScript is
+// hidden from it here, and it warns that it did not typecheck.
+import { registerHooks } from 'node:module'
+import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 
-const { status, stdout, stderr, error } = spawnSync('intent validate skills', { encoding: 'utf8', shell: true })
+const workspaceDirectory = resolve(import.meta.dirname, '..')
+const command = join(workspaceDirectory, 'node_modules/@tanstack/intent/dist/cli.mjs')
 
-process.stdout.write(stdout ?? '')
-process.stderr.write(stderr ?? '')
+registerHooks({
+  resolve: (specifier, context, nextResolve) => {
+    if (/^(?:@typescript\/)?typescript/.test(specifier)) throw new Error('Hidden by scripts/validate-skills.mjs.')
 
-if (error !== undefined) throw error
+    return nextResolve(specifier, context)
+  },
+})
+process.chdir(workspaceDirectory)
 
-if (`${stdout}${stderr}`.includes('were not typechecked')) {
-  console.error("The skills' examples were not typechecked: see the warning above.")
-  process.exit(1)
-}
+const { main } = await import(pathToFileURL(command).href)
 
-process.exit(status ?? 1)
+process.exitCode = await main(['validate'])
+console.log('`pnpm check:examples` typechecks the examples.')
