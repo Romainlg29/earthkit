@@ -698,6 +698,30 @@ export const diffuseTransmittance = (opticalDepth: Node<'float'>): Node<'float'>
 }
 
 /**
+ * How fast the light that diffuses through a flat deck takes over with the optical depth under its top: slowly enough
+ * that the relief of its top stays.
+ *
+ * @internal
+ */
+export const DEEP_LIGHT_DEPTH_SCALE = 1 / 16
+
+/**
+ * The light in every direction inside a flat deck, as a share of the light falling on its top: the two-stream solution
+ * over a dark ground, about even at the top and falling in a line, not exponentially, to half of what the deck lets through.
+ *
+ * @internal
+ */
+export const diffuseLightInside = (depthAbove: Node<'float'>, depthBelow: Node<'float'>): Node<'float'> => {
+  const through = diffuseTransmittance(depthAbove.add(depthBelow) as unknown as Node<'float'>)
+
+  return depthBelow
+    .mul(3 * (1 - CLOUD_ASYMMETRY))
+    .add(2)
+    .mul(through)
+    .div(4 * Math.PI) as unknown as Node<'float'>
+}
+
+/**
  * What a cloud hides of what is behind it, from its optical depth along the view: light through it diffusely (two-stream)
  * counts as hidden only in part, so thin cloud veils the ground instead of darkening it; thick cloud hides it all.
  *

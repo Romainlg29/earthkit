@@ -2343,10 +2343,8 @@ tens: a far shaft may rain under slightly different cover than its cloud); it ra
 `ln 50 / showerVisibilityMeters` (Koschmieder) times that share, times streaks (Perlin noise, 0.6 km across, six times taller down the fall) and a fade
 that lets weak rain evaporate before the ground. Light: the irradiance at the base over the camera, through the cell above
 at four times its depth (a raining cell is thicker than the mean), times 0.4 of a white diffuser's (drops scatter forward).
-They have their own low-resolution pass (half resolution at `'low'`, which has no frames to rebuild from), composed over
-the terrain in front of the layer too, where the clouds' pass draws nothing; with no depth-aware upsampling, a ridge
-against the sky keeps a halo about a low-resolution pixel wide. The pass renders only while it rains under the base. At `'low'` the steps are not dithered (no frames
-to rebuild the dither from: it showed as grain), so the shafts show their 10 slices as soft bands.
+They have their own low-resolution pass, composed over
+the terrain in front of the layer too, where the clouds' pass draws nothing. The pass renders only while it rains under the base.
 They fade on the flat map only, not near the base as the clouds do: the rain presets' bases are 600 to 800 m up. Through the fixtures' haze they darken the horizon by about 30 levels at a visibility of 1.5 km. Not
 drawn from above the base yet. The weather maps its rate: rain 0.25 R^0.63 per km, snow about 1.3 S^0.7.
 
@@ -2361,6 +2359,27 @@ envelope's top to the volume's at the base (the square of the depth share): the 
 density near the tops, at the volume's deep inside. The skylight and the ground's light keep the full, denser mean on
 purpose: the cloud above (and, for the ground's light, below) dims them three times faster, which is most of what turns the bases grey-blue. Measured on the fixtures at 10:00 local: from below 138 to 224 (bases grey-blue, sunlit
 lumps white), from above the 98th percentile 233 against 236 before (the tops as white).
+
+### Clouds: inside a deck
+
+Three times denser, the volume went black inside a rain deck: at 780 and 950 m in the rain preset the picture's mean was
+about 5 of 255. The octaves, their remainder and the skylight all fall exponentially with the optical depth (up to about 96), and
+their light is gone some twenty optical depths in. Real cloud barely absorbs: light diffuses down through it, and falls about in a line. `diffuseLightInside`
+adds that light, the two-stream (Eddington) mean radiance over a dark ground, `T (2 + 3(1-g)τ_below) / 4π` of the light
+on the deck, with `T` the far layer's `diffuseTransmittance` over the whole depth. The same views now read 200 and about 225, and the rain
+deck's base from 500 m 175 instead of 132. It comes in with the square of `1 - exp(-τ_above / 16)`, or the tops lost their
+relief (tried at 1/4, and without the square). Stratocumulus was black inside too (0 at 1,150 m in the overcast preset, 215 now), but its lumps
+are seen from above well under the envelope's top: there the light also fades with height (from 0.2 to 0.8 of the top), or the whole deck
+turned white. Not in cumulus (`'varied'` clouds, short of full cumulus, get a share): it paled their grey-blue bases and flanks, and they are not black inside (80 to 145).
+
+### Clouds: silhouettes
+
+The clouds are drawn at a third or half of the resolution, each ray up to the scene's depth. Blended across an object's edge, the
+sky beside it lost its clouds: a stepped outline, sky blue since the sky between drawn clouds stays clear. The rebuild
+(`CloudTemporalNode.keepToOneSide`) now compares the scene's distance at the pixel with the one each low-resolution ray around it met, and
+blends and clamps the history to those on its own side. The depth is only read where the coverage around the pixel changes by over 0.06, so a clear
+sky or the inside of a deck costs nothing more; a cloud's own edge costs six depth reads, and the nine rays are only blended where one of five
+saw something else. A sliver thinner than a low-resolution pixel may find no ray on its side, and keeps the blend and its history; one of 2 or 3 pixels at a slant can slip between the five rays and keep a faint fringe. Not timed on a GPU yet. The rain shafts are rebuilt the same way.
 
 ### Clouds: the clear sky between them
 
