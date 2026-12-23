@@ -59,7 +59,8 @@ export const dimSkyUnderOvercast = (result: SunAndSkyIlluminance, positionMeters
 
 /**
  * Sunlight and skylight at any ECEF point, on the CPU: for placing lights, effects drawn with their own shaders, or
- * exposure. The shader counterpart is `AtmosphereContext.getSunAndSkyIlluminance`, which also adds moonlight. Units are
+ * exposure (cap it: this light falls to nothing at night, and the night sky is drawn for an exposure of about 10). The shader
+ * counterpart is `AtmosphereContext.getSunAndSkyIlluminance`, which also adds moonlight. Units are
  * the atmosphere's scaled luminance (divide by `AtmosphereParameters.getLuminanceScale` for lux), colours linear RGB.
  * Sunlight is integrated here in double precision as the GPU precomputes it, so it is available at once; skylight is
  * read from the GPU's irradiance lookup texture once it is generated (`readBack`).

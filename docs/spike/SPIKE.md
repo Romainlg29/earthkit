@@ -1726,6 +1726,12 @@ and a larger budget when the app has headroom.
 `node apps/playground/tests/atmosphere.mjs [webgl] [cache]` (with `pnpm dev` running, under xvfb) prints these
 numbers and fingerprints of the textures.
 
+Transmittance in thick haze: `AtmosphereModel.getTransmittance` divides two lookups of the transmittance to the top of the
+atmosphere. Near level at 4 km of visibility that optical depth passes 87, the 32-bit texel is 0 and the haze over 20 m
+came out black (blue lost first). Where the divisor is under 1e-6 the segment is now integrated in eight steps: on a CPU port of
+the lookup over 5000 rays, the mean error went from 5e-2 to 2e-3 at 4 km and from 1.4e-3 to 5e-4 at 40 km. A higher limit
+is closer still, but more pixels integrate. The default air's textures changed by under 0.04 %, so its version stayed.
+
 Where the generation time goes (WebGPU on SwiftShader, each unit timed alone, defaults): the scattering density of each
 order about 4.2 s (8 zenith samples), the multiple scattering of each order about 1.7 s, single scattering 1.8 s, and
 everything else (transmittance, irradiance, copies) under 0.5 s together. Shader compilation is not a factor: generating

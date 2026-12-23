@@ -9,6 +9,7 @@ export const EXPECTATIONS = {
     ['its uniforms take the hazier extinction', result.hazyExtinction > result.clearExtinction * 3],
     ['the picture turns greyer', result.hazy.saturation < result.clear.saturation - 0.02],
   ],
+  'thick haze over short paths': result => [['the haze over 20 and 200 m is within 1 % of its integral', result.shortPathError < 0.01]],
   'light shafts under the clouds': result => [
     ['the clouds shade the haze over the ground (over 3 % darker with light shafts)', result.withLuminance < result.withoutLuminance * 0.97],
     ['no black frame (under 5 % black pixels)', result.blackShare < 0.05],

@@ -150,11 +150,22 @@ describe('isPlausible', () => {
   })
 })
 
+describe('createAtmosphereCacheKey in thick air', () => {
+  it('sets apart the textures of thick haze, whose stored ones lost thin paths, and keeps those of clearer air', () => {
+    const keyAt = (visibilityMeters: number): string => createAtmosphereCacheKey(AtmosphereParameters.fromVisibility(visibilityMeters), true)
+
+    expect(keyAt(4000)).toContain('"thickAir":1')
+    expect(keyAt(10_000)).toContain('"thickAir":1')
+    expect(keyAt(40_000)).not.toContain('thickAir')
+    expect(createAtmosphereCacheKey(new AtmosphereParameters(), true)).not.toContain('thickAir')
+  })
+})
+
 describe('ATMOSPHERE_PRECOMPUTE_VERSION', () => {
   // Cached lookup textures are keyed by this version. When these files change, decide whether the
   // generated textures change: if they do, bump ATMOSPHERE_PRECOMPUTE_VERSION; either way, record the new
   // hash and version here.
-  const recorded = { version: 3, sourceHash: '5963f0b2' }
+  const recorded = { version: 3, sourceHash: '9947b4b3' }
 
   it('is reviewed whenever the code that generates the lookup textures changes', () => {
     const source = [
