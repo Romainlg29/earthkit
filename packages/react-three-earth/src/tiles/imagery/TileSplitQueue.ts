@@ -21,6 +21,11 @@ export class TileSplitQueue {
     this.now = now
   }
 
+  /** How many tiles wait. */
+  get size(): number {
+    return this.waiting.size
+  }
+
   /** The first view has loaded: from now on tiles wait their turn. Before, nothing moves, and sooner is better. */
   defer(): void {
     this.deferring = true

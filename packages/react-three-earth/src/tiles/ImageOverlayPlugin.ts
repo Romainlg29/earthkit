@@ -508,6 +508,11 @@ export class ImageOverlayPlugin extends ImageOverlayPluginBase implements Overla
     this.splits.defer()
   }
 
+  /** How many loaded tiles still wait to be split for their imagery's detail (`deferSplits`). */
+  get splitsPending(): number {
+    return this.splits.size
+  }
+
   disposeTile(tile: object): void {
     this.splits.remove(tile)
     upstream.disposeTile.call(this, tile)

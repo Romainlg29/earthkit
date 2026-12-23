@@ -181,7 +181,8 @@ const cloudsInOrbit = async (query, changedShare) => {
   await orbit.page.evaluate(() => window.clouds.setCoverageMap(null))
   await orbit.page.evaluate(() => window.earth.setView('2d', { durationSeconds: 0 }))
   await orbit.page.waitForTimeout(500)
-  await ready(orbit.page)
+  // The flat map is all ground: a tile sharpening between the two pictures would count as cloud.
+  await orbit.page.waitForFunction(() => !window.earth.terrain.loading, null, { timeout: 480_000, polling: 500 })
   await setInstalled(orbit.page, false)
   await changedShare(orbit.page, 'flat-none', { base: true })
   await setInstalled(orbit.page, true)

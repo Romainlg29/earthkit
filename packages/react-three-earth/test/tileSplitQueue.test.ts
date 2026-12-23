@@ -42,6 +42,7 @@ describe('TileSplitQueue', () => {
       for (const tile of tiles) expect(queue.add(scene, tile)).toBe(true)
 
       expect(split).toHaveLength(0)
+      expect(queue.size).toBe(5)
       expect(queue.run()).toBe(true)
       expect(split).toHaveLength(perFrame)
       while (queue.run());
