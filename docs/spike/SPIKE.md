@@ -2469,6 +2469,18 @@ start + length (a u + (1 - a) u²), and a step there is length (a + 2 (1 - a) u)
 own share of a step, so their banding becomes a fine, even grain. A short ray (up or down through the layer) takes
 fewer steps, about one per `VOLUME_SHORTEST_STEP_KILOMETERS`.
 
+Level with the clouds a ray crosses tens of kilometres of the layer, so steps grow past half a kilometre and single ones drew
+fur along the edges, and comb lines on the sides. Where a whole step lands in a cloud the march now goes back and walks
+into it in quarters of a step (`VOLUME_CLOUD_STEP_PARTS`) until four in a row are empty, 48 quarters a ray at most. Whole steps and quarters read the same detail: with a
+step's own, a whole one met clouds its quarters did not find, and went back to them until the ray ran out of steps. A ray ends a few of those later, as clouds are opaque, so 64 steps
+look like 400 even ones. The history is clamped to the 3 by 3 pixels around, not to a cross, which had cut soft edges off.
+
+### Clouds: a volume at every quality
+
+`'high'` used to draw the height field alone and `'low'` a sheet, so a phone's clouds were cut-outs and a second layer at
+`'high'` vanished as the camera reached it. The volume's cost follows pixels times steps, so the lower qualities draw it in 64 and
+40 steps at a third of the width and height (a ninth of the pixels) instead of 96 at half. `'auto'` ends a slow volume by its range, a uniform, so nothing compiles again.
+
 ### Clouds: the volume's shape
 
 The clouds' density at a point of the noise, at a height in the layer, before erosion (Schneider 2015, 2017): the
@@ -2510,8 +2522,20 @@ and dense clouds stand up from the layer. Under `<Atmosphere>` they are lit by i
 sunset), bright on top and grey underneath as thick cloud is, with a silver lining against the sun, and hazed by
 the air between them and the camera. Without one they are drawn white, as on a map.
 
-They fade out as the camera comes within about a kilometre of the layer (they read as a sheet up close), are hidden
-inside it, and fade on the way to the flat map. Changing the settings (`setSettings`) updates uniforms only.
+Without a volume (a flat sheet) they fade out as the camera comes within about a kilometre of the layer and are hidden
+inside it. They fade on the way to the flat map. Changing the settings (`setSettings`) updates uniforms only.
+
+### Tile parsing: a budget per frame
+
+3DTilesRenderer starts up to five parse jobs in one animation frame. Past the source's last level a job cuts a child out of its
+parent's mesh on the main thread (2 ms for 2,000 triangles, 9 ms for 8,000 on a server CPU), so turning the camera in the
+weather example dropped frames (55 over 34 ms in a flight on an M4, none with a shader built). `FrameBudgetQueue` starts
+no more once 4 ms have passed (12 ms until the first view has loaded). Clipping only the triangles of the child's
+quadrant saved a third at 8,000 triangles and nothing at 2,000: not kept.
+
+That alone changed nothing measurable: the imagery overlays also split a loaded tile in four for their detail (about 6 ms),
+after the job's first `await`, where the queue does not see it. Once the first view has loaded `TileSplitQueue` keeps those
+for the next frames, 4 ms each and one tile at least; the tile is drawn whole meanwhile.
 
 ### Frame cost: where it goes, and what the scene pass leaves behind
 

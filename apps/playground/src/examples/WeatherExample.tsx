@@ -1,6 +1,5 @@
 import type { Earth as EarthImpl } from '@earthkit/globe'
 import { Imagery, MapStyleSource, QuantizedMeshSource, QuantizedMeshWaterMask, RasterDemSource } from '@earthkit/globe/react'
-import { detectCloudQuality } from '@earthkit/clouds'
 import { CloudShadows, Clouds } from '@earthkit/clouds/react'
 import { Water, WaterSeafloor, WaterWaveMesh, WaterWaves } from '@earthkit/water/react'
 import type { WeatherPreset, WeatherSettings } from '@earthkit/weather'
@@ -67,7 +66,7 @@ export const WeatherExample = () => {
               <WeatherClouds />
             </Clouds>
             {/* The preset's layer above the low clouds (cirrus, altostratus): nothing drawn when it has none */}
-            <Clouds name="above" quality={detectCloudQuality() === 'low' ? 'low' : 'high'} seed={2}>
+            <Clouds name="above" highestQuality="high" seed={2}>
               <WeatherClouds layer={1} />
             </Clouds>
           </>

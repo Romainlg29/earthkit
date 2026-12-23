@@ -1,6 +1,7 @@
-import type { Tile } from '3d-tiles-renderer'
+import type { LRUCache, PriorityQueue, Tile } from '3d-tiles-renderer'
 import { Scene, type Material, type Object3D } from 'three'
 
+import { FrameBudgetQueue } from '../tiles/FrameBudgetQueue.js'
 import { keepTileSplitsOnSourceHeights, type QuantizedMeshPluginLike } from '../tiles/terrainEditSplits.js'
 import type { TerrainEditTiles } from '../tiles/TerrainEditTiles.js'
 import { recomposeTerrainMaterial } from '../tiles/terrainMaterialSlots.js'
@@ -31,6 +32,46 @@ export const createTilesScene = (): Scene => {
   scene.matrixWorldAutoUpdate = false
 
   return scene
+}
+
+/**
+ * Gives a terrain's tiles their memory, and a parse queue of their own that starts no more tiles in a frame once a few
+ * milliseconds have passed (`FrameBudgetQueue`), fewer once the first view has loaded: `overlays` splits them over the frames then.
+ *
+ * @internal
+ */
+export const budgetTiles = (tiles: object, overlays: { deferSplits(): void }, memoryBudgetBytes: number): void => {
+  const renderer = tiles as {
+    stats: { queued: number; downloading: number; parsing: number }
+    lruCache: LRUCache
+    parseQueue: PriorityQueue
+    addEventListener(type: 'tiles-load-end' | 'update-after', listener: () => void): void
+  }
+  const queue = new FrameBudgetQueue()
+
+  renderer.lruCache.maxBytesSize = memoryBudgetBytes
+  renderer.lruCache.minBytesSize = memoryBudgetBytes * 0.75
+
+  queue.maxJobs = renderer.parseQueue.maxJobs
+  queue.priorityCallback = renderer.parseQueue.priorityCallback
+  renderer.parseQueue = queue
+  let ended = false
+  const startMovingOnceLoaded = (): void => {
+    const { queued, downloading, parsing } = renderer.stats
+
+    if (!ended || queued + downloading + parsing > 0) return
+
+    ended = false
+    queue.startMoving()
+    overlays.deferSplits()
+  }
+
+  // The end is also announced, and then not again, while every tile left is between its download's headers and its parsing.
+  renderer.addEventListener('tiles-load-end', () => {
+    ended = true
+    startMovingOnceLoaded()
+  })
+  renderer.addEventListener('update-after', startMovingOnceLoaded)
 }
 
 /**

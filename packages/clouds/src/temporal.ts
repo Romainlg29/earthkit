@@ -111,6 +111,10 @@ export class CloudTemporalNode extends Node {
         [-1, 0],
         [0, 1],
         [0, -1],
+        [1, 1],
+        [-1, 1],
+        [1, -1],
+        [-1, -1],
       ] as const) {
         const neighbour = low.sample(aligned.add(texel.mul(vec2(x, y))))
 

@@ -61,7 +61,8 @@ const inspectTerrain = (terrain: Terrain | null, fromStyle: boolean): EarthInspe
     tilesLoaded: tiles.stats.loaded,
     tilesVisible: tiles.visibleTiles.size,
     tilesDownloading: tiles.stats.downloading,
-    tilesParsing: tiles.stats.parsing,
+    // A tile that waits to be split is still to show its detail, as one being parsed is.
+    tilesParsing: tiles.stats.parsing + terrain.overlays.splitsPending,
     memoryUsedBytes: tiles.lruCache.cachedBytes,
     memoryBudgetBytes: tiles.lruCache.maxBytesSize,
     ...inspectImagery(terrain),

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { CLOUD_QUALITY_LEVELS, Clouds } from '../src/index.js'
+import { CLOUD_QUALITY_LEVELS } from '../src/index.js'
 import { cloudNoiseSlices, detailNoise, periodicPerlin, periodicWorley, shapeNoise, stretchVoxels } from '../src/noise.js'
 
 describe('volumetric noise', () => {
@@ -36,13 +36,13 @@ describe('volumetric noise', () => {
   })
 })
 
-describe('ultra quality', () => {
-  it('is opt-in: volumetric steps only at ultra, never picked by auto', () => {
-    expect(CLOUD_QUALITY_LEVELS.ultra.volumetricSteps).toBeGreaterThan(0)
-    expect(CLOUD_QUALITY_LEVELS.high.volumetricSteps).toBe(0)
-    expect(CLOUD_QUALITY_LEVELS.low.volumetricSteps).toBe(0)
-    expect(new Clouds({ quality: 'ultra' }).quality).toBe('ultra')
-    expect(new Clouds().quality).not.toBe('ultra')
+describe('quality levels', () => {
+  it('each draw a volume, in fewer steps the lower they are', () => {
+    const { ultra, high, low } = CLOUD_QUALITY_LEVELS
+
+    expect(ultra.volumetricSteps).toBeGreaterThan(high.volumetricSteps)
+    expect(high.volumetricSteps).toBeGreaterThan(low.volumetricSteps)
+    expect(low.volumetricSteps).toBeGreaterThan(0)
   })
 })
 

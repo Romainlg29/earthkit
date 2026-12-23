@@ -207,7 +207,18 @@ export const VOLUME_CLEAR_STRIDE = 3
 /** @internal */
 export const VOLUME_CLEAR_STEPS_BEFORE_STRIDE = 2
 /**
- * Iterations past the most steps, for the step backs where a stride lands in a cloud.
+ * Inside a cloud each step is cut into this many, where it is longer than `VOLUME_LONGEST_CLOUD_STEP_KILOMETERS`: level with
+ * the clouds steps grow past half a kilometre, and whole ones drew fur along their edges.
+ *
+ * @internal
+ */
+export const VOLUME_CLOUD_STEP_PARTS = 4
+/** @internal */
+export const VOLUME_LONGEST_CLOUD_STEP_KILOMETERS = 0.1
+/** The most parts along a ray: past them (a long way through thin cloud) steps are whole again, so the ray still reaches its end. @internal */
+export const VOLUME_MOST_CLOUD_STEP_PARTS = 48
+/**
+ * Iterations past the most steps and parts, for the steps back where a stride lands in a cloud.
  *
  * @internal
  */

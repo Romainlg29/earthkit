@@ -20,12 +20,9 @@ export interface CloudPassFrame extends RenderPassInputs {
   thicknessSteps: number
   volumetricSteps: number
   resolutionScale: number
-  temporal: boolean
   frameOffset: UniformNode<'vec2', Vector2>
   jitter: Node<'float'>
-  volumetric: boolean
   farStartKilometers: Node<'float'>
-  farJitter: Node<'float'> | null
 }
 
 /**

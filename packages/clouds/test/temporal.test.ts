@@ -20,9 +20,7 @@ describe('Clouds temporal upscaling', () => {
     expect(Math.abs(mean)).toBeLessThan(0.1)
   })
 
-  it('draws a quarter of the pixels at high and ultra, every pixel at low', () => {
-    expect(CLOUD_QUALITY_LEVELS.high.resolutionScale).toBe(0.5)
-    expect(CLOUD_QUALITY_LEVELS.ultra.resolutionScale).toBe(0.5)
-    expect(CLOUD_QUALITY_LEVELS.low.resolutionScale).toBe(1)
+  it('draws fewer pixels than the screen has at every quality: the pass always rebuilds from the frames before', () => {
+    for (const { resolutionScale } of Object.values(CLOUD_QUALITY_LEVELS)) expect(resolutionScale).toBeLessThan(1)
   })
 })

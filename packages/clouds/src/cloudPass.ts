@@ -27,14 +27,12 @@ import { createScreenCameraNodes, interleavedGradientNoise, screenViewDirection,
 
 /** Where the shafts' frames are reprojected, kilometres along the ray. */
 const SHAFT_REPROJECTION_KILOMETERS = 4
-/** The shafts' resolution where the clouds are drawn at full resolution (`'low'`): soft, so half loses nothing. */
-const SHAFT_RESOLUTION_SCALE = 0.5
 
 /** The last cloud pass registered, numbered from 1. */
 let lastSequence = 0
 
 /**
- * The clouds' render pass: the sheet or the steps through the layer's thickness, the volume at the `'ultra'` quality,
+ * The clouds' render pass: the sheet or the steps through the layer's thickness, the volume near the camera,
  * drawn at a lower resolution and rebuilt from the frames before (`CloudTemporalNode`), over the stage's colour.
  *
  * @internal
@@ -113,18 +111,13 @@ export class CloudPass {
     const { thicknessSteps, volumetricSteps } = CLOUD_QUALITY_LEVELS[this.host.quality()]
     const resolutionScale = this.host.resolutionScale()
     // Drawn at a lower resolution and rebuilt from the frames before: the rays and the steps move a little each frame.
-    const temporal = resolutionScale < 1
-    const frameOffset = uniform(new Vector2()).onFrameUpdate(
-      ({ frameId }, self) => void (temporal ? cloudFrameOffset(frameId, self.value) : self.value.set(0, 0)),
-    )
-    const frameShare = uniform(0).onFrameUpdate(({ frameId }) => (temporal ? fractional((frameId % 64) * 0.618034) : 0))
+    const frameOffset = uniform(new Vector2()).onFrameUpdate(({ frameId }, self) => void cloudFrameOffset(frameId, self.value))
+    const frameShare = uniform(0).onFrameUpdate(({ frameId }) => fractional((frameId % 64) * 0.618034))
     // Moved by a share each frame, so that the frames rebuilt together see different steps.
     const jitter = interleavedGradientNoise(frameShare)
-    // At the ultra quality, the clouds near the camera are a volume, and the layer is only drawn beyond, where the volume
+    // The clouds near the camera are a volume, and the layer is only drawn beyond, where the volume
     // fades into it.
-    const volumetric = volumetricSteps > 0
-    const farStartKilometers = volumetric ? this.shading.volumeRangeKilometers.mul(1 - CLOUD_VOLUME_FADE_SHARE) : float(0)
-    const farJitter = volumetric ? jitter : null
+    const farStartKilometers = this.shading.volumeRangeKilometers.mul(1 - CLOUD_VOLUME_FADE_SHARE)
 
     return {
       ...inputs,
@@ -138,22 +131,19 @@ export class CloudPass {
       thicknessSteps,
       volumetricSteps,
       resolutionScale,
-      temporal,
       frameOffset,
       jitter,
-      volumetric,
       farStartKilometers,
-      farJitter,
     } as unknown as CloudPassFrame
   }
 
   /** The clouds alone, premultiplied: their light and their coverage. */
   protected cloudsNode(pass: CloudPassFrame): Node<'vec4'> {
-    const { projectionMatrixInverse, worldMatrix, temporal, frameOffset } = pass
+    const { projectionMatrixInverse, worldMatrix, frameOffset } = pass
     const { visibility } = pass.view
 
     return Fn(() => {
-      const rayCoordinates = temporal ? screenUV.add(frameOffset.div(screenSize)) : screenUV
+      const rayCoordinates = screenUV.add(frameOffset.div(screenSize))
       const viewDirection = screenViewDirection(rayCoordinates, projectionMatrixInverse).toConst()
       const direction = viewToWorldDirection(viewDirection, worldMatrix).toConst()
       const result = vec4(0).toVar()
@@ -168,7 +158,7 @@ export class CloudPass {
 
   /** A pixel's clouds into `result`: the sheet or the steps through the thickness, their light and haze, then the volume. */
   protected drawClouds(pass: CloudPassFrame, ray: CloudPixelRay, result: Node<'vec4'>): void {
-    const { focal, thicknessSteps } = pass
+    const { focal } = pass
     const { scaledCamera, scaledOffset } = pass.view
     const { direction } = ray
     const sceneKilometers = this.sceneKilometers(pass, ray)
@@ -192,57 +182,50 @@ export class CloudPass {
 
     const drawLayer = (): void => this.findLayer(pass, pixel, { sheet, hit, marchPixels } as CloudSheetFind)
 
-    if (thicknessSteps > 0) {
-      If(this.shading.streaks.greaterThan(0.5), () => findCirrus(this.shading, pass, { ...pixel, depthOffsetPixels: this.depthOffsetPixels(pass) }, hit)).Else(
-        drawLayer,
-      )
-    } else drawLayer()
+    If(this.shading.streaks.greaterThan(0.5), () => findCirrus(this.shading, pass, { ...pixel, depthOffsetPixels: this.depthOffsetPixels() }, hit)).Else(
+      drawLayer,
+    )
 
     this.shadeHit(pass, pixel, hit, result)
-    if (pass.volumetric) this.addVolume(pass, pixel, result)
+    this.addVolume(pass, pixel, result)
   }
 
   /** The layer into `found.hit`: its sheet, or the steps through its thickness where that shows. */
   protected findLayer(pass: CloudPassFrame, pixel: CloudPixelRay, found: CloudSheetFind): void {
-    const { view, thicknessSteps, farStartKilometers, farJitter } = pass
+    const { view, thicknessSteps, farStartKilometers, jitter } = pass
     const { direction, sceneKilometers, pixelPerKilometer } = pixel
     const { sheet, hit, marchPixels } = found
 
     this.findSheet(pass, pixel, found)
-    if (thicknessSteps > 0) {
-      // Above the layer, a ray can pass over the mid-height shell and still cross the top of the layer, at the limb.
-      If(sheet.hits.not().and(view.scaledOffsetTop.greaterThan(0)), () => {
-        marchPixels.assign(1e6)
-      })
-      // One march in the shader, for both cases: it is the costly part to compile.
-      If(marchPixels.greaterThan(0), () => {
-        this.march.marchThickness(
-          view,
-          {
-            direction,
-            startKilometers: farStartKilometers,
-            farJitter,
-            sceneKilometers,
-            pixelPerKilometer,
-            thicknessPixels: marchPixels,
-            maximumSteps: thicknessSteps,
-          },
-          hit,
-        )
-      })
-    }
+    // Above the layer, a ray can pass over the mid-height shell and still cross the top of the layer, at the limb.
+    If(sheet.hits.not().and(view.scaledOffsetTop.greaterThan(0)), () => {
+      marchPixels.assign(1e6)
+    })
+    // One march in the shader, for both cases: it is the costly part to compile.
+    If(marchPixels.greaterThan(0), () => {
+      this.march.marchThickness(
+        view,
+        {
+          direction,
+          startKilometers: farStartKilometers,
+          farJitter: jitter,
+          sceneKilometers,
+          pixelPerKilometer,
+          thicknessPixels: marchPixels,
+          maximumSteps: thicknessSteps,
+        },
+        hit,
+      )
+    })
   }
 
   /** How far the scene is along a pixel's ray, kilometres (1e9 for the sky). */
-  protected sceneKilometers(pass: CloudPassFrame, { rayCoordinates, viewDirection }: CloudRayAim, sampleDepthAtRay = pass.temporal): Node<'float'> {
+  protected sceneKilometers(pass: CloudPassFrame, { rayCoordinates, viewDirection }: CloudRayAim): Node<'float'> {
     const { depth, near, far } = pass
     // At a lower resolution, the scene's depth is read where this pixel's ray goes: as given, it would be read by the
     // low-resolution pixel's coordinates, from the wrong place in the full-resolution depth.
     const depthTexture = depth as unknown as Partial<TextureNode>
-    const sceneDepth = (sampleDepthAtRay && typeof depthTexture.sample === 'function'
-      ? depthTexture.sample(rayCoordinates).x
-      : depth
-    ).toConst() as unknown as Node<'float'>
+    const sceneDepth = (typeof depthTexture.sample === 'function' ? depthTexture.sample(rayCoordinates).x : depth).toConst() as unknown as Node<'float'>
     const viewZ = viewZFromDepth(sceneDepth, near, far)
 
     return select(isBackgroundDepth(sceneDepth), float(1e9), viewZ.div(viewDirection.z).div(1000)).toConst() as unknown as Node<'float'>
@@ -253,23 +236,20 @@ export class CloudPass {
    * over the terrain in front of the layer too, where the clouds' pass draws nothing.
    */
   protected shaftsNode(pass: CloudPassFrame): Node<'vec4'> {
-    const { camera, disposeOnRebuild, resolutionScale, temporal, frameOffset, projectionMatrixInverse, worldMatrix, view, jitter, atmosphere, alongRay } = pass
+    const { camera, disposeOnRebuild, resolutionScale, frameOffset, projectionMatrixInverse, worldMatrix, view, jitter, atmosphere, alongRay } = pass
     const shafts = Fn(() => {
-      const rayCoordinates = temporal ? screenUV.add(frameOffset.div(screenSize)) : screenUV
+      const rayCoordinates = screenUV.add(frameOffset.div(screenSize))
       const viewDirection = screenViewDirection(rayCoordinates, projectionMatrixInverse).toConst()
       const direction = viewToWorldDirection(viewDirection, worldMatrix).toConst()
-      const sceneKilometers = this.sceneKilometers(pass, { rayCoordinates, viewDirection } as unknown as CloudPixelRay, true)
+      const sceneKilometers = this.sceneKilometers(pass, { rayCoordinates, viewDirection } as unknown as CloudPixelRay)
 
-      // Without frames to rebuild from, a dither would stay as grain: the steps sit mid-way instead.
-      return rainShafts(this.shading, { view, direction, sceneKilometers, jitter: temporal ? jitter : float(0.5), atmosphere, alongRay })
+      return rainShafts(this.shading, { view, direction, sceneKilometers, jitter, atmosphere, alongRay })
     })() as unknown as Node<'vec4'>
 
-    // At every quality at a lower resolution: without the clouds' frames to rebuild from (`'low'`), at half.
-    const scale = temporal ? resolutionScale : SHAFT_RESOLUTION_SCALE
-    const lowResolution = rtt(shafts, null, null, { resolutionScale: scale, type: HalfFloatType, depthBuffer: false })
+    const lowResolution = rtt(shafts, null, null, { resolutionScale, type: HalfFloatType, depthBuffer: false })
     const shown = uniform(1)
 
-    if (temporal) this.lowResolution.push(lowResolution as unknown as RTTNode)
+    this.lowResolution.push(lowResolution as unknown as RTTNode)
 
     disposeOnRebuild(lowResolution as unknown as { dispose(): void })
     // Compiled in the background as the clouds' pass is, hidden until then. Reads three r187's RTTNode `_quadMesh`.
@@ -286,13 +266,11 @@ export class CloudPass {
     }
 
     // Reprojected a few kilometres out, where most of the shafts' light comes from.
-    const rebuilt = temporal
-      ? new CloudTemporalNode(lowResolution as unknown as TextureNode, camera, frameOffset as unknown as Node<'vec2'>, () =>
-          float(SHAFT_REPROJECTION_KILOMETERS),
-        )
-      : null
+    const rebuilt = new CloudTemporalNode(lowResolution as unknown as TextureNode, camera, frameOffset as unknown as Node<'vec2'>, () =>
+      float(SHAFT_REPROJECTION_KILOMETERS),
+    )
 
-    if (rebuilt !== null) disposeOnRebuild(rebuilt)
+    disposeOnRebuild(rebuilt)
 
     // Rendered only while it rains under the base: dry, or above it, neither pass draws. The passes read this a frame
     // late (before the frame's uniforms), so the output is read from the second raining frame on, never stale.
@@ -302,30 +280,27 @@ export class CloudPass {
       const drawn = raining && rainedBefore
 
       lowResolution.autoUpdate = raining
-      if (rebuilt !== null) rebuilt.active = raining
+      rebuilt.active = raining
 
       rainedBefore = raining
 
       return drawn ? shown.value : 0
     })
 
-    // The render target's own node, not a sampled copy, so this shader draws it (a copy has no update of its own).
-    lowResolution.uvNode = screenUV
-
-    return vec4((rebuilt ?? lowResolution) as unknown as Node<'vec4'>).mul(drawing) as unknown as Node<'vec4'>
+    return vec4(rebuilt as unknown as Node<'vec4'>).mul(drawing) as unknown as Node<'vec4'>
   }
 
   /**
    * How far the scene's depth may be read from the ray, in pixels of the target drawn. At a lower resolution, the depth
    * is the nearest full-resolution pixel's: at the highest scale, as `'auto'` may lower it without building again.
    */
-  protected depthOffsetPixels({ temporal }: CloudPassFrame): number {
-    return temporal ? CLOUD_QUALITY_LEVELS[this.host.quality()].resolutionScale * (Math.SQRT1_2 + DEPTH_SAMPLE_OFFSET_PIXELS) : DEPTH_SAMPLE_OFFSET_PIXELS
+  protected depthOffsetPixels(): number {
+    return CLOUD_QUALITY_LEVELS[this.host.quality()].resolutionScale * (Math.SQRT1_2 + DEPTH_SAMPLE_OFFSET_PIXELS)
   }
 
   /** Where the ray meets the mid-height shell: the sheet's cloud into `hit`, or how many pixels to step through the thickness. */
   protected findSheet(pass: CloudPassFrame, pixel: CloudPixelRay, found: CloudSheetFind): void {
-    const { thicknessSteps, volumetric, farJitter } = pass
+    const { jitter } = pass
     const { cameraKilometers, scaledOffset } = pass.view
     const { direction, sceneKilometers, pixelPerKilometer } = pixel
     const { sheet, hit, marchPixels } = found
@@ -338,14 +313,12 @@ export class CloudPass {
       If(distanceKilometers.greaterThan(0), () => {
         const seen = shellPixel({ cameraKilometers, direction, distanceKilometers, pixelPerKilometer }, this.shading.inverseSquaredRadii)
         const { point, up, incidence, slant, footprintKilometers } = seen
-        const sceneLimitKilometers = sceneKilometers.add(depthSlackKilometers(seen, outside, this.depthOffsetPixels(pass))).toConst()
-        // At the ultra quality, the far layer takes over from the volume pixel by pixel across the fade band, so a cloud it
+        const sceneLimitKilometers = sceneKilometers.add(depthSlackKilometers(seen, outside, this.depthOffsetPixels())).toConst()
+        // The far layer takes over from the volume pixel by pixel across the fade band, so a cloud it
         // finds there never hides the clouds behind it from the pixels where the volume still counts.
-        const inFront = volumetric
-          ? distanceKilometers.lessThan(sceneLimitKilometers).and(this.shading.farWeight(distanceKilometers).greaterThan(farJitter!))
-          : distanceKilometers.lessThan(sceneLimitKilometers)
+        const inFront = distanceKilometers.lessThan(sceneLimitKilometers).and(this.shading.farWeight(distanceKilometers).greaterThan(jitter))
         const sampleSheet = (): void => {
-          const density = this.shading.density(point, footprintKilometers, thicknessSteps === 0).toConst()
+          const density = this.shading.density(point, footprintKilometers, false).toConst()
 
           If(density.greaterThan(0), () => {
             hit.distanceKilometers.assign(distanceKilometers)
@@ -358,17 +331,14 @@ export class CloudPass {
           })
         }
 
-        if (thicknessSteps === 0) If(inFront, sampleSheet)
-        else {
-          // How far apart on the screen the layer's base and top are along this pixel, in pixels: its thickness only
-          // shows at a slant, close enough.
-          const thicknessPixels = this.shading.thicknessKilometers.mul(slant).div(incidence).div(footprintKilometers)
+        // How far apart on the screen the layer's base and top are along this pixel, in pixels: its thickness only
+        // shows at a slant, close enough.
+        const thicknessPixels = this.shading.thicknessKilometers.mul(slant).div(incidence).div(footprintKilometers)
 
-          // Terrain in front of the mid-height shell may still stand in the layer (a mountain): clouds can hide its slopes.
-          If(inFront.and(thicknessPixels.lessThan(2)), sampleSheet).Else(() => {
-            marchPixels.assign(max(thicknessPixels, 2))
-          })
-        }
+        // Terrain in front of the mid-height shell may still stand in the layer (a mountain): clouds can hide its slopes.
+        If(inFront.and(thicknessPixels.lessThan(2)), sampleSheet).Else(() => {
+          marchPixels.assign(max(thicknessPixels, 2))
+        })
       })
     })
   }
@@ -390,7 +360,7 @@ export class CloudPass {
         this.lighting.light(atmosphere, {
           point: hit.point,
           up,
-          normal: pass.thicknessSteps > 0 ? hit.normal : up,
+          normal: hit.normal,
           direction,
           opticalDepth: hit.opticalDepth,
           viewOpticalDepth: hit.viewOpticalDepth,
@@ -415,7 +385,7 @@ export class CloudPass {
     })
   }
 
-  /** At the ultra quality, the volume in front of the far layer over `result`. */
+  /** The volume in front of the far layer over `result`. */
   protected addVolume(pass: CloudPassFrame, pixel: CloudPixelRay, result: Node<'vec4'>): void {
     const { atmosphere, view, alongRay, volumetricSteps, jitter } = pass
     const { visibility } = pass.view
@@ -448,16 +418,9 @@ export class CloudPass {
     })
   }
 
-  /** The clouds as the pass shows them: rebuilt from the frames before at a lower resolution, or as drawn. */
+  /** The clouds as the pass shows them: rebuilt from the frames before. */
   protected layerNode(pass: CloudPassFrame, clouds: Node<'vec4'>, layerShown: UniformNode<'float', number>): Node<'vec4'> {
-    const { camera, disposeOnRebuild, resolutionScale, temporal, frameOffset } = pass
-
-    if (!temporal) {
-      this.host.compiling(null)
-
-      return clouds
-    }
-
+    const { camera, disposeOnRebuild, resolutionScale, frameOffset } = pass
     const lowResolution = rtt(clouds, null, null, { resolutionScale, type: HalfFloatType, depthBuffer: false })
 
     this.lowResolution.push(lowResolution as unknown as RTTNode)
@@ -486,25 +449,37 @@ export class CloudPass {
 
     disposeOnRebuild(rebuilt)
 
-    return rebuilt as unknown as Node<'vec4'>
+    // No cloud anywhere (a clear preset's second layer): once compiled, neither pass draws. They read this a frame late, so
+    // the output is read from the second clouded frame on, never stale.
+    let wasDrawn = true
+    const drawing = uniform(1).onFrameUpdate(() => {
+      const drawn = layerShown.value === 0 || this.shading.coverage.value > 0
+      const shown = drawn && wasDrawn
+
+      lowResolution.autoUpdate = drawn
+      rebuilt.active = drawn
+      wasDrawn = drawn
+
+      return shown ? 1 : 0
+    })
+
+    return vec4(rebuilt as unknown as Node<'vec4'>).mul(drawing) as unknown as Node<'vec4'>
   }
 
   // Reprojected at the layer's mid-height shell, where most of the clouds' light comes from. The volume's clouds are
   // nearer: a little past where the ray enters the layer (inside it, a little ahead of the camera), within its range.
   protected reprojectionDistance(pass: CloudPassFrame, direction: Node<'vec3'>): Node<'float'> {
-    const { view, volumetric } = pass
+    const { view } = pass
     const { scaledCamera, scaledOffset } = pass.view
     const sheet = shellCrossing(scaledCamera, scaledOffset, direction.mul(this.shading.inverseRadii))
     const sheetKilometers = select(scaledOffset.greaterThan(0), sheet.near, sheet.far)
     const distanceKilometers = select(sheet.hits.and(sheetKilometers.greaterThan(0)), max(sheetKilometers, 1), float(1e5)).toVar()
 
-    if (volumetric) {
-      const slab = this.shading.slabSegment(view, direction)
+    const slab = this.shading.slabSegment(view, direction)
 
-      If(this.shading.volumeRangeKilometers.greaterThan(0).and(slab.hits).and(slab.enter.lessThan(this.shading.volumeRangeKilometers)), () => {
-        distanceKilometers.assign(min(distanceKilometers, max(slab.enter, 0).add(VOLUME_REPROJECTION_DEPTH_KILOMETERS)))
-      })
-    }
+    If(this.shading.volumeRangeKilometers.greaterThan(0).and(slab.hits).and(slab.enter.lessThan(this.shading.volumeRangeKilometers)), () => {
+      distanceKilometers.assign(min(distanceKilometers, max(slab.enter, 0).add(VOLUME_REPROJECTION_DEPTH_KILOMETERS)))
+    })
 
     return distanceKilometers as unknown as Node<'float'>
   }
@@ -529,33 +504,31 @@ export class CloudPass {
     return composeCloudLayer(color, stacked, earlier, camera)
   }
 
-  /** The clouds once their pass has compiled; at a lower resolution, none in front of terrain before the layer. */
+  /** The clouds once their pass has compiled; none in front of terrain before the layer. */
   protected maskedLayer(pass: CloudPassFrame, layer: Node<'vec4'>, layerShown: UniformNode<'float', number>): Node<'vec4'> {
-    const { depth, projectionMatrixInverse, worldMatrix, near, far, view, temporal, focal } = pass
+    const { depth, projectionMatrixInverse, worldMatrix, near, far, view, focal } = pass
 
     return Fn(() => {
       // Until the low-resolution pass has compiled its target holds the renderer's clear colour, not clouds.
       const cloud = vec4(layer).mul(layerShown).toVar()
 
-      if (temporal) {
-        // The low-resolution clouds spill a pixel over the edges of terrain in front of them: none in front of the layer.
-        const viewDirection = screenViewDirection(screenUV, projectionMatrixInverse).toConst()
-        const direction = viewToWorldDirection(viewDirection, worldMatrix).toConst()
+      // The low-resolution clouds spill a pixel over the edges of terrain in front of them: none in front of the layer.
+      const viewDirection = screenViewDirection(screenUV, projectionMatrixInverse).toConst()
+      const direction = viewToWorldDirection(viewDirection, worldMatrix).toConst()
 
-        If(isBackgroundDepth(depth).not(), () => {
-          const viewZ = viewZFromDepth(depth, near, far)
-          const sceneKilometers = viewZ.div(viewDirection.z).div(1000)
-          const slab = this.shading.slabSegment(view, direction)
-          const pixelPerKilometer = float(2).div(focal.mul(screenSize.y))
-          const ray = { cameraKilometers: view.cameraKilometers, direction, distanceKilometers: slab.enter, pixelPerKilometer }
-          const seen = shellPixel(ray, this.shading.inverseSquaredRadii)
-          const slackKilometers = depthSlackKilometers(seen, view.scaledOffsetTop.greaterThan(0), DEPTH_SAMPLE_OFFSET_PIXELS)
+      If(isBackgroundDepth(depth).not(), () => {
+        const viewZ = viewZFromDepth(depth, near, far)
+        const sceneKilometers = viewZ.div(viewDirection.z).div(1000)
+        const slab = this.shading.slabSegment(view, direction)
+        const pixelPerKilometer = float(2).div(focal.mul(screenSize.y))
+        const ray = { cameraKilometers: view.cameraKilometers, direction, distanceKilometers: slab.enter, pixelPerKilometer }
+        const seen = shellPixel(ray, this.shading.inverseSquaredRadii)
+        const slackKilometers = depthSlackKilometers(seen, view.scaledOffsetTop.greaterThan(0), DEPTH_SAMPLE_OFFSET_PIXELS)
 
-          If(slab.hits.not().or(sceneKilometers.add(slackKilometers).lessThan(slab.enter)), () => {
-            cloud.assign(vec4(0))
-          })
+        If(slab.hits.not().or(sceneKilometers.add(slackKilometers).lessThan(slab.enter)), () => {
+          cloud.assign(vec4(0))
         })
-      }
+      })
 
       return cloud
     })() as unknown as Node<'vec4'>

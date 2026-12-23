@@ -180,7 +180,7 @@ const Sky = () => (
 ```
 
 Each `<Clouds>` is one more render pass every frame: cheap while it has no cover, but not free. Draw the layers above at
-`quality="high"` at most (one volume a frame is enough) and `'low'` on phones (`detectCloudQuality()`), and give each its own
+`highestQuality="high"` (their volume shows from farther away; `'auto'` still lowers it on slow devices), and give each its own
 `seed` so its cloudy regions do not line up with the layer below. Only the low clouds' cover dims a sea with no cloud
 shadows. Vanilla: `weather.driveClouds(clouds, { layer: 1 })`, or `cloudSettingsForWeather(state, 1)`.
 

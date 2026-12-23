@@ -15,7 +15,7 @@ import {
 } from './cloudNodes.js'
 import { type ReflectionCoverRay, volumeReflectionCover } from './cloudReflectionCover.js'
 import type { CloudShading } from './cloudShading.js'
-import { Fn, If, abs, bool, dot, exp, float, max, mix, pow, saturate, select, smoothstep, sqrt, vec3, vec4 } from 'three/tsl'
+import { Fn, If, abs, dot, exp, float, max, mix, pow, saturate, select, smoothstep, sqrt, vec3, vec4 } from 'three/tsl'
 import { type SkyLayerInputs, type SunShadowInputs } from '@earthkit/globe/plugin'
 
 /**
@@ -149,7 +149,7 @@ export class CloudLighting {
           const density = this.shading.density(point, footprintKilometers).toConst()
 
           // The volume's single clouds reach past the flat layer's outline, and leave gaps inside it: they ask on their own.
-          const inVolume = this.shading.drawsVolume ? this.shading.volumeRangeKilometers.greaterThan(distanceKilometers) : bool(false)
+          const inVolume = this.shading.volumeRangeKilometers.greaterThan(distanceKilometers)
 
           If(density.greaterThan(0).or(inVolume), () => {
             const { opticalDepth, viewOpticalDepth, opacity, visibility } = this.reflectedDepth(
@@ -195,16 +195,14 @@ export class CloudLighting {
     const opacity = cloudOpacity(opticalDepth.div(ray.incidence) as unknown as Node<'float'>).toVar()
     const visibility = this.shading.shadowVisibility.toVar()
 
-    if (this.shading.drawsVolume) {
-      If(inVolume, () => {
-        const volume = volumeReflectionCover(this.shading, ray)
-        const near = float(1).sub(this.shading.farWeight(ray.distanceKilometers)).toConst()
+    If(inVolume, () => {
+      const volume = volumeReflectionCover(this.shading, ray)
+      const near = float(1).sub(this.shading.farWeight(ray.distanceKilometers)).toConst()
 
-        opacity.assign(mix(opacity, volume.opacity, near))
-        visibility.mulAssign(mix(1, volume.opacity, near))
-        opticalDepth.assign(mix(opticalDepth, max(opticalDepth, volume.opticalDepth), near))
-      })
-    }
+      opacity.assign(mix(opacity, volume.opacity, near))
+      visibility.mulAssign(mix(1, volume.opacity, near))
+      opticalDepth.assign(mix(opticalDepth, max(opticalDepth, volume.opticalDepth), near))
+    })
 
     return { opticalDepth, viewOpticalDepth: opticalDepth.div(ray.incidence).toConst(), opacity, visibility } as unknown as {
       opticalDepth: Node<'float'>

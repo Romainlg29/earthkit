@@ -35,7 +35,7 @@ const CIRRUS_THICKNESS_REACH_METERS = 200_000
  * @internal
  */
 export const layerNearFade = (shading: CloudShading, state: CloudState, heightMeters: number): number =>
-  shading.volumeRangeKilometers.value > 0 || (shading.drawsThickness && shading.streaks.value > 0)
+  shading.volumeRangeKilometers.value > 0 || shading.streaks.value > 0
     ? 1
     : cloudNearFade(Math.max(state.altitudeMeters - heightMeters, heightMeters - state.altitudeMeters - drawnThicknessMeters(state), 0))
 

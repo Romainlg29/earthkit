@@ -1,5 +1,5 @@
 import type { Node } from 'three/webgpu'
-import { Break, If, Loop, abs, ceil, clamp, cross, dot, exp, float, int, max, min, mix, normalize, saturate, select, sqrt, vec3 } from 'three/tsl'
+import { Break, If, Loop, abs, ceil, clamp, cross, dot, exp, float, floor, int, max, min, mix, normalize, saturate, select, sqrt, vec3 } from 'three/tsl'
 import {
   type CloudEnvelope,
   type CloudHit,
@@ -12,9 +12,12 @@ import {
   SMALLEST_OCTAVE_PIXELS,
   VOLUME_CLEAR_STEPS_BEFORE_STRIDE,
   VOLUME_CLEAR_STRIDE,
+  VOLUME_CLOUD_STEP_PARTS,
   VOLUME_DETAIL_TILE_KILOMETERS,
   VOLUME_EDGE_DENSITY,
   VOLUME_FEWEST_STEPS,
+  VOLUME_LONGEST_CLOUD_STEP_KILOMETERS,
+  VOLUME_MOST_CLOUD_STEP_PARTS,
   VOLUME_NEAR_STEP_SHARE,
   VOLUME_OPAQUE_TRANSMITTANCE,
   VOLUME_SHAPE_TILE_KILOMETERS,
@@ -43,7 +46,7 @@ import {
 import { CloudVolumeLighting } from './cloudVolumeLighting.js'
 
 /**
- * The marches through the clouds: through the layer's thickness (a height field) and, at the `'ultra'` quality, through
+ * The marches through the clouds: through the layer's thickness (a height field) and through
  * the volume near the camera, over `CloudShading`'s cloud field.
  *
  * @internal
@@ -109,11 +112,8 @@ export class CloudMarch {
         const density = field.density.toConst()
         // How far above the cloud's dome the step is: inside it when not positive.
         const gap = heightKilometers.sub(field.top.mul(this.shading.thicknessKilometers).mul(heapedTop(heapingAlong(distanceKilometers)))).toConst()
-        // At the ultra quality, in the fade band, only the pixels where the far layer has taken over from the volume see it.
-        const counts =
-          farJitter === null
-            ? density.greaterThan(MARCH_SMALLEST_DENSITY)
-            : density.greaterThan(MARCH_SMALLEST_DENSITY).and(this.shading.farWeight(distanceKilometers).greaterThan(farJitter))
+        // In the fade band, only the pixels where the far layer has taken over from the volume see it.
+        const counts = density.greaterThan(MARCH_SMALLEST_DENSITY).and(this.shading.farWeight(distanceKilometers).greaterThan(farJitter))
 
         If(gap.lessThanEqual(0).and(counts), () => {
           If(i.equal(0).or(previousGap.lessThanEqual(0)), () => {
@@ -205,8 +205,8 @@ export class CloudMarch {
   }
 
   /**
-   * The volumetric clouds along a pixel's ray from `enter` to `leave` (kilometres, within the volume's range), at the
-   * `'ultra'` quality: steps that lengthen with the distance, each reading the clouds' density in 3D, the layer's own
+   * The volumetric clouds along a pixel's ray from `enter` to `leave` (kilometres, within the volume's range):
+   * steps that lengthen with the distance, each reading the clouds' density in 3D, the layer's own
    * clouds (the same weather and the same coarse noise, so the volume and the far layer draw the same clouds) setting the
    * cover and height of single clouds that the 3D noise forms. Each step is lit by the sun and the Moon through the cloud
    * above it, with the light scattered many times approximated in octaves, by the sky and by the ground; it writes the light gathered,
@@ -223,7 +223,7 @@ export class CloudMarch {
       const march = this.beginVolumeMarch(view, ray, { cameraKilometers, direction, start, end, pixelPerKilometer })
       const { radiance, transmittance, weightedDistance, weights } = march
 
-      Loop(maximumSteps + VOLUME_STEP_BACK_BUDGET, () => {
+      Loop(maximumSteps + VOLUME_STEP_BACK_BUDGET + VOLUME_MOST_CLOUD_STEP_PARTS, () => {
         this.volumeStep(march)
       })
       volume.radiance.assign(radiance)
@@ -250,7 +250,6 @@ export class CloudMarch {
     const length = end.sub(start).toConst()
     const steps = clamp(ceil(length.div(VOLUME_SHORTEST_STEP_KILOMETERS)), Math.min(VOLUME_FEWEST_STEPS, maximumSteps), maximumSteps).toConst()
     const shareStep = float(1).div(steps).toConst()
-    const nearShare = VOLUME_NEAR_STEP_SHARE
     // The light's direction in the drifted noise, and how fast a path towards it climbs through the layer, per kilometre.
     const sunDrifted = this.shading.driftedPoint(lights.sunDirection).toConst()
     const sunRise = dot(up, lights.sunDirection).div(this.shading.thicknessKilometers).toConst()
@@ -266,6 +265,11 @@ export class CloudMarch {
     // The steps the march took to reach this sample: a sample reached by a stride is only a probe.
     const advance = float(1).toVar()
     const clearSteps = float(0).toVar()
+    // The share of a step the march moves by: less than one inside a cloud (`VOLUME_CLOUD_STEP_PARTS`), until as many parts were empty.
+    const part = float(1).toVar()
+    // 0 right after a sample that was lit, so that a step cut into parts is not counted twice.
+    const emptyParts = float(1).toVar()
+    const partsLeft = float(VOLUME_MOST_CLOUD_STEP_PARTS).toVar()
 
     return {
       cameraKilometers,
@@ -282,7 +286,7 @@ export class CloudMarch {
       length,
       steps,
       shareStep,
-      nearShare,
+      nearShare: VOLUME_NEAR_STEP_SHARE,
       sunDrifted,
       sunRise,
       transmittance,
@@ -294,14 +298,17 @@ export class CloudMarch {
       stride,
       advance,
       clearSteps,
+      part,
+      emptyParts,
+      partsLeft,
     } as unknown as VolumeMarch
   }
 
-  /** One step of the volumetric march: through clear air in strides, through cloud step by step. */
+  /** One step of the volumetric march: through clear air in strides, through a cloud's column step by step, inside the cloud in parts of one. */
   protected volumeStep(march: VolumeMarch): void {
-    const { transmittance, index, steps, share, jitter, shareStep, advance, stride, clearSteps } = march
+    const { transmittance, index, steps, share, jitter, shareStep, advance, stride, clearSteps, part, emptyParts, partsLeft } = march
 
-    If(transmittance.lessThan(VOLUME_OPAQUE_TRANSMITTANCE).or(index.greaterThanEqual(steps)), () => {
+    If(transmittance.lessThan(VOLUME_OPAQUE_TRANSMITTANCE).or(share.greaterThanEqual(1)), () => {
       Break()
     })
     const sample = this.volumeSample(march)
@@ -318,29 +325,42 @@ export class CloudMarch {
     }).Else(() => {
       If(inColumn.greaterThan(0), () => {
         clearSteps.assign(0)
-      }).Else(() => {
-        clearSteps.addAssign(1)
-        If(clearSteps.greaterThanEqual(VOLUME_CLEAR_STEPS_BEFORE_STRIDE), () => {
-          stride.assign(VOLUME_CLEAR_STRIDE)
-        })
       })
+        .ElseIf(part.lessThan(1), () => {
+          emptyParts.addAssign(1)
+        })
+        .Else(() => {
+          clearSteps.addAssign(1)
+          emptyParts.assign(1)
+          If(clearSteps.greaterThanEqual(VOLUME_CLEAR_STEPS_BEFORE_STRIDE), () => {
+            stride.assign(VOLUME_CLEAR_STRIDE)
+          })
+        })
       advance.assign(max(min(stride, steps.sub(1).sub(index)), 1))
-      index.addAssign(advance)
-      share.assign(index.add(jitter).mul(shareStep))
+      If(part.lessThan(1), () => {
+        advance.assign(part)
+        partsLeft.subAssign(1)
+      })
       If(inColumn.greaterThan(0), () => {
         this.sampleColumn(march, sample)
       })
+      part.assign(select(emptyParts.lessThan(VOLUME_CLOUD_STEP_PARTS).and(partsLeft.greaterThan(0)), part, 1))
+      index.addAssign(advance)
+      share.assign(index.add(jitter).mul(shareStep))
     })
   }
 
   /** Where a step of the volumetric march lies, and the layer's clouds there (`volumeEnvelope`). */
   protected volumeSample(march: VolumeMarch): VolumeSample {
-    const { start, length, share, nearShare, shareStep, cameraKilometers, direction, pixelPerKilometer, coverageAlong, heapingAlong, noiseAlong } = march
+    const { start, length, share, nearShare, shareStep, cameraKilometers, direction, pixelPerKilometer, coverageAlong, heapingAlong, noiseAlong, part } = march
     const distance = start.add(length.mul(share.mul(nearShare).add(share.mul(share).mul(1 - nearShare)))).toConst()
-    const step = length
+    const wholeStep = length
       .mul(share.mul(2 * (1 - nearShare)).add(nearShare))
       .mul(shareStep)
       .toConst()
+    const step = wholeStep.mul(part).toConst()
+    // The same detail whether a step is whole or a part: else a whole one could meet a cloud its parts do not find, again and again.
+    const cloudStep = select(wholeStep.greaterThan(VOLUME_LONGEST_CLOUD_STEP_KILOMETERS), wholeStep.div(VOLUME_CLOUD_STEP_PARTS), wholeStep)
     const point = cameraKilometers.add(direction.mul(distance)).toConst()
     const radius = point.length()
     const height = radius
@@ -348,7 +368,7 @@ export class CloudMarch {
       .div(this.shading.thicknessKilometers)
       .toConst()
     const drifted = this.shading.driftedPoint(point).toConst()
-    const footprintKilometers = max(distance.mul(pixelPerKilometer), step.div(SMALLEST_OCTAVE_PIXELS)).toConst()
+    const footprintKilometers = max(distance.mul(pixelPerKilometer), cloudStep.div(SMALLEST_OCTAVE_PIXELS)).toConst()
     // The layer's clouds here (`volumeEnvelope`), only read in the layer.
     const envelope: CloudEnvelope = {
       coverage: float(0).toVar(),
@@ -382,16 +402,30 @@ export class CloudMarch {
     return { distance, step, height, drifted, footprintKilometers, envelope, inColumn } as unknown as VolumeSample
   }
 
-  /** A step in a cloud's column: its lumps from the shape noise, then eroded and lit where there are any. */
+  /** A step in a cloud's column: its lumps from the shape noise, then eroded and lit where there are any, and how far to move on. */
   protected sampleColumn(march: VolumeMarch, sample: VolumeSample): void {
-    const { textures } = march
-    const { height, drifted, envelope, footprintKilometers } = sample
+    const { textures, index, jitter, advance, part, emptyParts, partsLeft } = march
+    const { step, height, drifted, envelope, footprintKilometers } = sample
     const columnExtinction = this.shading.volumeExtinction.div(heapedTop(envelope.heaping)).toConst()
     const noisePoint = drifted.add(this.shading.seedOffset.zxy.mul(VOLUME_SHAPE_TILE_KILOMETERS)).toConst()
     const lumps = this.shading.cloudAt(textures, { noisePoint, height, footprintKilometers }, envelope).toConst()
 
-    If(lumps.greaterThan(0), () => {
-      this.erodeLumps(march, { ...sample, columnExtinction, noisePoint }, lumps)
+    If(lumps.greaterThan(0).and(part.equal(1)).and(partsLeft.greaterThan(0)).and(step.greaterThan(VOLUME_LONGEST_CLOUD_STEP_KILOMETERS)), () => {
+      // A whole step landed in the cloud: back to just after the one before (no further than the ray's start), and on in
+      // parts, this one left out. Not back over a step that was lit whole.
+      const back = min(floor(index.add(jitter).mul(VOLUME_CLOUD_STEP_PARTS)), VOLUME_CLOUD_STEP_PARTS - 1)
+
+      part.assign(1 / VOLUME_CLOUD_STEP_PARTS)
+      advance.assign(select(emptyParts.equal(0), 0, back.div(-VOLUME_CLOUD_STEP_PARTS)))
+      emptyParts.assign(0)
+      partsLeft.subAssign(1)
+    }).Else(() => {
+      If(lumps.greaterThan(0), () => {
+        emptyParts.assign(0)
+        this.erodeLumps(march, { ...sample, columnExtinction, noisePoint }, lumps)
+      }).Else(() => {
+        emptyParts.addAssign(1)
+      })
     })
   }
 
