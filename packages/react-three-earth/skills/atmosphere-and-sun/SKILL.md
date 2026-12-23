@@ -467,7 +467,7 @@ tests pass `generationBudgetMillisecondsPerFrame={Infinity}`; on a real GPU it i
 The aerial perspective hazes a pixel by its depth. Transparent meshes and screen labels write none: over the ground
 they take the ground's haze, and against the sky they are drawn over it, unhazed but for their edges, so a
 see-through face crossing the horizon changes shade along it. Put see-through solids on `TRANSLUCENT_LAYER` instead:
-they are drawn after the atmosphere, hazed at their own distance and hidden behind nearer ground.
+they are drawn after the atmosphere, hazed at their own distance and hidden behind nearer ground. `@earthkit/clouds` draws its clouds behind or over them by distance; any other object that writes no depth vanishes against the clouds behind it (or set `depthWrite: true` on nearly opaque glass). A render pass of your own finds them with `getTranslucentOnScreen(depth)` (`@earthkit/globe/nodes`).
 
 ```ts
 import { TRANSLUCENT_LAYER, TRANSLUCENT_RENDER_PASS_NAME } from '@earthkit/globe/rendering'

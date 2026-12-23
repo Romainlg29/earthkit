@@ -2381,6 +2381,14 @@ blends and clamps the history to those on its own side. The depth is only read w
 sky or the inside of a deck costs nothing more; a cloud's own edge costs six depth reads, and the nine rays are only blended where one of five
 saw something else. A sliver thinner than a low-resolution pixel may find no ray on its side, and keeps the blend and its history; one of 2 or 3 pixels at a slant can slip between the five rays and keep a faint fringe. Not timed on a GPU yet. The rain shafts are rebuilt the same way.
 
+### Clouds: see-through objects
+
+The clouds go by the opaque depth, so they were drawn over the translucent layer (`TRANSLUCENT_LAYER`), which is composed
+first. Composing it after the clouds would only turn the fault round, seen from above a deck. The translucent pass now leaves its light and distance in shader
+variables (`getTranslucentOnScreen`), and `composeCloudLayer` treats them as one more layer, in front of the clouds that start past it, pixel by pixel. Inside a
+layer the clouds are both before and behind the object, and only their sum is known: its share in front fades over 300 m. Objects off that layer still
+vanish, as nothing says where they are.
+
 ### Clouds: the clear sky between them
 
 The atmosphere's overcast (`sunOcclusion`) also turned the background sky towards the deck's flat grey by the cover over

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 
 import { PerspectiveCamera } from 'three'
 import type { Node } from 'three/webgpu'
-import { property, sin, uniform, vec4 } from 'three/tsl'
+import type { TranslucentOnScreen } from '@earthkit/globe/nodes'
+import { float, property, sin, uniform, vec4 } from 'three/tsl'
 import { PassPresenceNode } from '../../react-three-earth/src/core/renderPipelineNodes.js'
 import { generateFragmentShader } from '../../react-three-earth/test/helpers/generateFragmentShader.js'
 import { composeCloudLayer, isLayerInFront, stackCloudLayer, type StackedCloudLayer } from '../src/cloudLayerStack.js'
@@ -36,17 +37,24 @@ const stacked = (sequence: number, clouds: Node, isRegistered = () => true): Sta
   clouds: clouds as Node<'vec4'>,
   drawn: property('vec4') as unknown as Node<'vec4'>,
   baseMeters: () => sequence * 1000,
+  startKilometers: () => float(sequence),
+  drawnStartKilometers: property('float') as unknown as Node<'float'>,
   isRegistered,
 })
 
 describe('composeCloudLayer', () => {
-  it('draws each layer once, though the layers after it read it and each pass sits in its presence branch', () => {
+  const translucent = { color: vec4(0.1, 0.2, 0.3, 0.5), distanceMeters: float(500) } as unknown as TranslucentOnScreen
+
+  it.each([
+    ['alone', null],
+    ['with see-through objects', translucent],
+  ])('draws each layer once, though the layers after it read it and each pass sits in its presence branch: %s', (_name, translucent) => {
     const camera = new PerspectiveCamera()
     const layers = [1, 2, 3].map(sequence => stacked(sequence, sin(vec4(sequence * 1111))))
     let color: Node = vec4(0.5)
 
     for (const [index, layer] of layers.entries()) {
-      color = new PassPresenceNode(uniform(1), composeCloudLayer(color as Node<'vec4'>, layer, layers.slice(0, index), camera), color)
+      color = new PassPresenceNode(uniform(1), composeCloudLayer(color as Node<'vec4'>, layer, { earlier: layers.slice(0, index), translucent, camera }), color)
     }
 
     const shader = generateFragmentShader(color)

@@ -1,4 +1,10 @@
-export { TranslucentCompositeNode, TranslucentPassNode, type TranslucentCompositeOptions } from './core/TranslucentPass.js'
+export {
+  TranslucentCompositeNode,
+  TranslucentPassNode,
+  getTranslucentOnScreen,
+  type TranslucentCompositeOptions,
+  type TranslucentOnScreen,
+} from './core/TranslucentPass.js'
 export {
   createFlatMapEmissionNode,
   createLocalCameraPositionNode,

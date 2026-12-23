@@ -1,7 +1,7 @@
-import { getHeightAboveEllipsoidMeters } from '@earthkit/globe/nodes'
+import { getHeightAboveEllipsoidMeters, type TranslucentOnScreen } from '@earthkit/globe/nodes'
 import { type Camera, Vector3 } from 'three'
 import type { Node, UniformNode } from 'three/webgpu'
-import { Fn, float, max, uniform, vec3, vec4 } from 'three/tsl'
+import { Fn, exp, float, max, uniform, vec3, vec4 } from 'three/tsl'
 
 /**
  * A cloud layer in one build of a render pipeline: what it draws, premultiplied, and where it stands.
@@ -18,9 +18,15 @@ export interface StackedCloudLayer {
    */
   readonly drawn: Node<'vec4'>
   readonly baseMeters: () => number
+  /** How far along the pixel's ray the layer starts, kilometres, built in the shader that reads it, and that once composed (as `drawn`). */
+  readonly startKilometers: () => Node<'float'>
+  readonly drawnStartKilometers: Node<'float'>
   /** False once the layer's pass has left the screen or was registered again. */
   readonly isRegistered: () => boolean
 }
+
+/** How far into a layer a see-through object is still mostly in front of its clouds, kilometres: the ones around it hide it little by little. */
+const TRANSLUCENT_FADE_KILOMETERS = 0.3
 
 /** Where a layer stands among the others. */
 type LayerPlace = Pick<StackedCloudLayer, 'sequence' | 'baseMeters'>
@@ -69,30 +75,61 @@ const inFrontUniform = (layer: StackedCloudLayer, other: StackedCloudLayer, came
     return isLayerInFront(layer, other, cameraHeightMeters) ? 1 : 0
   })
 
+/** Something composed before a layer, premultiplied: another layer, or the see-through objects. */
+interface ComposedBefore {
+  readonly drawn: Node<'vec4'>
+  /** The layer it is, null for the see-through objects. */
+  readonly layer: StackedCloudLayer | null
+}
+
+/** How much of the see-through objects is in front of a layer at the pixel, 0 to 1: all where it starts past them. */
+const translucentShareInFront = ({ distanceMeters }: TranslucentOnScreen, layer: StackedCloudLayer): Node<'float'> =>
+  exp(max(distanceMeters.div(1000).sub(layer.drawnStartKilometers), 0).div(-TRANSLUCENT_FADE_KILOMETERS)) as unknown as Node<'float'>
+
 /**
- * `layer` over the stage's colour, which already holds the layers in `earlier`: behind those in front of it for the
- * camera, over the others. Their light is taken off the colour and put back over this layer's, which holds as long as no
- * other pass changes the colour between two layers.
+ * `layer` over the stage's colour, which already holds the layers in `earlier` and the see-through objects: behind those in
+ * front of it for the camera, over the others. Their light is taken off the colour and put back over this layer's, which
+ * holds as long as no other pass changes the colour between two layers.
  *
  * @internal
  */
-export const composeCloudLayer = (color: Node<'vec4'>, layer: StackedCloudLayer, earlier: readonly StackedCloudLayer[], camera: Camera): Node<'vec4'> =>
+export const composeCloudLayer = (
+  color: Node<'vec4'>,
+  layer: StackedCloudLayer,
+  { earlier, translucent, camera }: { earlier: readonly StackedCloudLayer[]; translucent: TranslucentOnScreen | null; camera: Camera },
+): Node<'vec4'> =>
   Fn(() => {
     // The colour first: it draws the earlier layers, which leave their clouds in `drawn`.
     const composed = vec4(color).toVar()
     const clouds = vec4(layer.clouds).toVar()
 
     layer.drawn.assign(clouds)
-    // What the earlier layers in front of this one add to the colour, and the share they let through.
+    const before: ComposedBefore[] = earlier.map(other => ({ drawn: other.drawn, layer: other }))
+
+    if (translucent !== null) {
+      layer.drawnStartKilometers.assign(layer.startKilometers())
+      before.push({ drawn: translucent.color, layer: null })
+    }
+
+    /** How much of `first` is in front of `second`, 0 to 1; a null layer is the see-through objects, of which there is one. */
+    const shareInFront = (first: StackedCloudLayer | null, second: StackedCloudLayer | null): Node<'float'> => {
+      if (first !== null && second !== null) return inFrontUniform(first, second, camera)
+
+      if (second !== null) return translucentShareInFront(translucent!, second)
+
+      return float(1).sub(translucentShareInFront(translucent!, first!)) as unknown as Node<'float'>
+    }
+
+    // What those in front of this layer add to the colour, and the share they let through.
     const frontLight = vec3(0).toVar()
     const frontThrough = float(1).toVar()
 
-    for (const other of earlier) {
-      const front = inFrontUniform(other, layer, camera)
+    for (const other of before) {
+      const front = shareInFront(other.layer, layer)
       let through: Node<'float'> = float(1)
 
-      for (const nearer of earlier) {
-        if (nearer !== other) through = through.mul(float(1).sub(nearer.drawn.a.mul(inFrontUniform(nearer, other, camera)))) as unknown as Node<'float'>
+      for (const nearer of before) {
+        if (nearer !== other) through = through.mul(float(1).sub(nearer.drawn.a.mul(shareInFront(nearer.layer, other.layer)))) as unknown as Node<'float'>
       }
 
       frontLight.addAssign(other.drawn.rgb.mul(through).mul(front))
@@ -100,7 +137,7 @@ export const composeCloudLayer = (color: Node<'vec4'>, layer: StackedCloudLayer,
     }
 
     const through = float(1).sub(clouds.a)
-    const behind = earlier.length === 0 ? composed.rgb : max(composed.rgb.sub(frontLight), 0)
+    const behind = before.length === 0 ? composed.rgb : max(composed.rgb.sub(frontLight), 0)
 
     return vec4(
       behind.mul(through).add(clouds.rgb.mul(frontThrough)).add(frontLight),
