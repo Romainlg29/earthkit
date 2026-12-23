@@ -36,11 +36,11 @@ export const createTilesScene = (): Scene => {
 
 /**
  * Gives a terrain's tiles their memory, and a parse queue of their own that starts no more tiles in a frame once a few
- * milliseconds have passed (`FrameBudgetQueue`), fewer once the first view has loaded.
+ * milliseconds have passed (`FrameBudgetQueue`), fewer once the first view has loaded: `overlays` splits them over the frames then.
  *
  * @internal
  */
-export const budgetTiles = (tiles: object, memoryBudgetBytes: number): void => {
+export const budgetTiles = (tiles: object, overlays: { deferSplits(): void }, memoryBudgetBytes: number): void => {
   const renderer = tiles as {
     stats: { queued: number; downloading: number; parsing: number }
     lruCache: LRUCache
@@ -63,6 +63,7 @@ export const budgetTiles = (tiles: object, memoryBudgetBytes: number): void => {
 
     ended = false
     queue.startMoving()
+    overlays.deferSplits()
   }
 
   // The end is also announced, and then not again, while every tile left is between its download's headers and its parsing.

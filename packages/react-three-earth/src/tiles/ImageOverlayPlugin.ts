@@ -22,7 +22,9 @@ import { FailedTextureRetry, type FailedTextureHost } from './imagery/FailedText
 import { GeoreferencedImageOverlay } from './imagery/GeoreferencedImageOverlay.js'
 import { ImageryCompositor } from './imagery/ImageryCompositor.js'
 import { ImageryStatistics } from './imagery/ImageryStatistics.js'
+import { TileSplitQueue } from './imagery/TileSplitQueue.js'
 import { isGpuComposedOverlay } from './imagery/XYZImageryOverlay.js'
+import { setFlatAttributesAside } from './flatPositions.js'
 import { attachTerrainShadings, type TerrainShadingSet } from './terrainMaterialSlots.js'
 import { MAXIMUM_TERRAIN_LAYERS, refreshOverlayShaderLayers, wrapOverlaysNodeMaterial, type OverlayShaderLayers } from './wrapOverlaysNodeMaterial.js'
 
@@ -81,6 +83,7 @@ interface UpstreamInternals {
   dispose(): void
   init(tiles: object): void
   _updateLayers(tile: object): void
+  disposeTile(tile: object): void
   _initTileSceneOverlayInfo(scene: Object3D, tile: object, overlay?: object | object[]): Promise<unknown>
   expandVirtualChildren(scene: Object3D, tile: object): Promise<void>
 }
@@ -183,11 +186,14 @@ export class ImageOverlayPlugin extends ImageOverlayPluginBase implements Overla
   }
 
   /**
-   * Ends the statistics frame, then draws queued compositions within the budget. Call once per frame,
+   * Ends the statistics frame, splits waiting tiles, then draws queued compositions, each within a budget. Call once per frame,
    * before rendering the scene. While compositions remain, it asks for another frame (`needs-update`).
    */
   composeImagery(renderer: WebGPURenderer): void {
     this.statistics.endFrame()
+    // The split tiles are selected, and any left split, by the next update.
+    if (this.splits.run()) this.requestUpdate()
+
     const startMilliseconds = performance.now()
     const count = this.compositor.render(renderer)
 
@@ -486,9 +492,31 @@ export class ImageOverlayPlugin extends ImageOverlayPluginBase implements Overla
     return this.statistics.measure('layerSetupMilliseconds', () => upstream._initTileSceneOverlayInfo.call(this, scene, tile, overlay))
   }
 
-  // Upstream's implementation is `async` but never awaits, so this measures all of it.
+  /** The tiles to split, once `deferSplits` was called. */
+  protected readonly splits = new TileSplitQueue((scene, tile) => {
+    // Upstream's implementation is `async` but never awaits, so this measures all of it.
+    this.statistics.measure('tileSplittingMilliseconds', () => {
+      const putBack = setFlatAttributesAside(scene)
+
+      void upstream.expandVirtualChildren.call(this, scene, tile)
+      putBack()
+    })
+  })
+
+  /** Splits tiles over the frames from now on: the first view has loaded, and the camera may be moving. */
+  deferSplits(): void {
+    this.splits.defer()
+  }
+
+  disposeTile(tile: object): void {
+    this.splits.remove(tile)
+    upstream.disposeTile.call(this, tile)
+  }
+
   expandVirtualChildren(scene: Object3D, tile: object): Promise<void> {
-    return this.statistics.measure('tileSplittingMilliseconds', () => upstream.expandVirtualChildren.call(this, scene, tile))
+    if (this.splits.add(scene, tile)) this.requestUpdate()
+
+    return Promise.resolve()
   }
 }
 

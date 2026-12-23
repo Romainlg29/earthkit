@@ -72,7 +72,9 @@ describe('budgetTiles', () => {
       addEventListener: (type: string, listener: () => void) => listeners.set(type, listener),
     }
 
-    budgetTiles(tiles, 1000)
+    const deferSplits = vi.fn()
+
+    budgetTiles(tiles, { deferSplits }, 1000)
     const startMoving = vi.spyOn(tiles.parseQueue, 'startMoving')
 
     listeners.get('update-after')!()
@@ -83,5 +85,6 @@ describe('budgetTiles', () => {
     listeners.get('update-after')!()
     listeners.get('update-after')!()
     expect(startMoving).toHaveBeenCalledTimes(1)
+    expect(deferSplits).toHaveBeenCalledTimes(1)
   })
 })

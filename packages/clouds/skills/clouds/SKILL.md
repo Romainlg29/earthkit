@@ -308,7 +308,8 @@ reach. While their median is slower than `CLOUD_SLOWEST_FRAME_SECONDS` (50 frame
 90 frames without the volume to compare. No shorter (a display capped at 30 frames per second, a busy main thread): the volume
 comes back, at the finest resolution that was as fast. Shorter: it stays off for good if frames with it were under 25 per second
 (`CLOUD_GIVE_UP_FRAME_SECONDS`), or under 50 on phones, and `clouds.inspect().volume` reads `'off'`. No step compiles anything.
-Each is logged with the frame time behind it.
+Each is logged with the frame time behind it;
+nothing more is logged when the volume stays off.
 
 Naming a quality skips the measuring and keeps its volume however slow, so leave `'auto'` on phones. `highestQuality="high"` caps
 what `'auto'` picks, for a second layer. Layers on `'auto'` measure the same frames and step down together, so a slow device may

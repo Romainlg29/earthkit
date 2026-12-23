@@ -1,5 +1,5 @@
 // The flat-map attributes of a terrain mesh, computed on the CPU in double precision when it loads (`FlatMapPlugin`).
-import { InterleavedBuffer, InterleavedBufferAttribute, Matrix3, type BufferAttribute, type BufferGeometry, type Matrix4 } from 'three'
+import { InterleavedBuffer, InterleavedBufferAttribute, Matrix3, Mesh, type BufferAttribute, type BufferGeometry, type Matrix4, type Object3D } from 'three'
 
 import { earthCenteredToSurface, type GeodeticSurfacePosition } from '../core/geodesy.js'
 import {
@@ -228,4 +228,33 @@ const growBox = ({ flat, minimum, maximum }: FlatPositions, index: number): void
   if (flatZ < minimum[2]) minimum[2] = flatZ
 
   if (flatZ > maximum[2]) maximum[2] = flatZ
+}
+
+const FLAT_ATTRIBUTES = [FLAT_POSITION_ATTRIBUTE, HEIGHT_OFFSET_ATTRIBUTE, TERRAIN_SURFACE_ATTRIBUTE]
+
+/**
+ * Takes the attributes `computeFlatPositions` wrote off a tile's meshes while the tile is split: its pieces get their own as
+ * they load, and cutting these up too would double the work. Returns what puts them back.
+ *
+ * @internal
+ */
+export const setFlatAttributesAside = (scene: Object3D): (() => void) => {
+  const aside: { geometry: BufferGeometry; name: string; attribute: ReturnType<BufferGeometry['getAttribute']> }[] = []
+
+  scene.traverse(object => {
+    if (!(object instanceof Mesh)) return
+
+    const geometry = object.geometry as BufferGeometry
+
+    for (const name of FLAT_ATTRIBUTES) {
+      if (!geometry.hasAttribute(name)) continue
+
+      aside.push({ geometry, name, attribute: geometry.getAttribute(name) })
+      geometry.deleteAttribute(name)
+    }
+  })
+
+  return () => {
+    for (const { geometry, name, attribute } of aside) geometry.setAttribute(name, attribute)
+  }
 }

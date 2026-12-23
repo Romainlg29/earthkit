@@ -207,11 +207,20 @@ export const VOLUME_CLEAR_STRIDE = 3
 /** @internal */
 export const VOLUME_CLEAR_STEPS_BEFORE_STRIDE = 2
 /**
- * Iterations past the most steps, for the step backs where a stride lands in a cloud.
+ * Inside a cloud each step is cut into this many, where it is longer than `VOLUME_LONGEST_CLOUD_STEP_KILOMETERS`: level with
+ * the clouds steps grow past half a kilometre, and whole ones drew fur along their edges.
  *
  * @internal
  */
-export const VOLUME_STEP_BACK_BUDGET = 24
+export const VOLUME_CLOUD_STEP_PARTS = 4
+/** @internal */
+export const VOLUME_LONGEST_CLOUD_STEP_KILOMETERS = 0.1
+/**
+ * Iterations past the most steps, for the steps back where a stride lands in a cloud and for the parts of steps in one.
+ *
+ * @internal
+ */
+export const VOLUME_STEP_BACK_BUDGET = 72
 /**
  * The march ends once this little of the light from behind gets through.
  *

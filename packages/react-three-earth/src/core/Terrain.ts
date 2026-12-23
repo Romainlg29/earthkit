@@ -192,7 +192,7 @@ export class Terrain implements AttributionProvider {
 
     if (errorTargetPixels !== undefined) this.tiles.errorTarget = errorTargetPixels
 
-    budgetTiles(this.tiles, memoryBudgetBytes)
+    budgetTiles(this.tiles, this.overlays, memoryBudgetBytes)
     this.exaggeration = exaggeration
   }
 

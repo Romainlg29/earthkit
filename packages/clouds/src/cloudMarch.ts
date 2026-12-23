@@ -12,9 +12,11 @@ import {
   SMALLEST_OCTAVE_PIXELS,
   VOLUME_CLEAR_STEPS_BEFORE_STRIDE,
   VOLUME_CLEAR_STRIDE,
+  VOLUME_CLOUD_STEP_PARTS,
   VOLUME_DETAIL_TILE_KILOMETERS,
   VOLUME_EDGE_DENSITY,
   VOLUME_FEWEST_STEPS,
+  VOLUME_LONGEST_CLOUD_STEP_KILOMETERS,
   VOLUME_NEAR_STEP_SHARE,
   VOLUME_OPAQUE_TRANSMITTANCE,
   VOLUME_SHAPE_TILE_KILOMETERS,
@@ -263,6 +265,9 @@ export class CloudMarch {
     // The steps the march took to reach this sample: a sample reached by a stride is only a probe.
     const advance = float(1).toVar()
     const clearSteps = float(0).toVar()
+    // The share of a step the march moves by: less than one inside a cloud (`VOLUME_CLOUD_STEP_PARTS`), until as many parts were empty.
+    const part = float(1).toVar()
+    const emptyParts = float(0).toVar()
 
     return {
       cameraKilometers,
@@ -291,14 +296,16 @@ export class CloudMarch {
       stride,
       advance,
       clearSteps,
+      part,
+      emptyParts,
     } as unknown as VolumeMarch
   }
 
-  /** One step of the volumetric march: through clear air in strides, through cloud step by step. */
+  /** One step of the volumetric march: through clear air in strides, through a cloud's column step by step, inside the cloud in parts of one. */
   protected volumeStep(march: VolumeMarch): void {
     const { transmittance, index, steps, share, jitter, shareStep, advance, stride, clearSteps } = march
 
-    If(transmittance.lessThan(VOLUME_OPAQUE_TRANSMITTANCE).or(index.greaterThanEqual(steps)), () => {
+    If(transmittance.lessThan(VOLUME_OPAQUE_TRANSMITTANCE).or(share.greaterThanEqual(1)), () => {
       Break()
     })
     const sample = this.volumeSample(march)
@@ -322,21 +329,22 @@ export class CloudMarch {
         })
       })
       advance.assign(max(min(stride, steps.sub(1).sub(index)), 1))
-      index.addAssign(advance)
-      share.assign(index.add(jitter).mul(shareStep))
       If(inColumn.greaterThan(0), () => {
         this.sampleColumn(march, sample)
       })
+      index.addAssign(advance)
+      share.assign(index.add(jitter).mul(shareStep))
     })
   }
 
   /** Where a step of the volumetric march lies, and the layer's clouds there (`volumeEnvelope`). */
   protected volumeSample(march: VolumeMarch): VolumeSample {
-    const { start, length, share, nearShare, shareStep, cameraKilometers, direction, pixelPerKilometer, coverageAlong, heapingAlong, noiseAlong } = march
+    const { start, length, share, nearShare, shareStep, cameraKilometers, direction, pixelPerKilometer, coverageAlong, heapingAlong, noiseAlong, part } = march
     const distance = start.add(length.mul(share.mul(nearShare).add(share.mul(share).mul(1 - nearShare)))).toConst()
     const step = length
       .mul(share.mul(2 * (1 - nearShare)).add(nearShare))
       .mul(shareStep)
+      .mul(part)
       .toConst()
     const point = cameraKilometers.add(direction.mul(distance)).toConst()
     const radius = point.length()
@@ -379,16 +387,30 @@ export class CloudMarch {
     return { distance, step, height, drifted, footprintKilometers, envelope, inColumn } as unknown as VolumeSample
   }
 
-  /** A step in a cloud's column: its lumps from the shape noise, then eroded and lit where there are any. */
+  /** A step in a cloud's column: its lumps from the shape noise, then eroded and lit where there are any, and how far to move on. */
   protected sampleColumn(march: VolumeMarch, sample: VolumeSample): void {
-    const { textures } = march
-    const { height, drifted, envelope, footprintKilometers } = sample
+    const { textures, index, advance, part, emptyParts } = march
+    const { step, height, drifted, envelope, footprintKilometers } = sample
     const columnExtinction = this.shading.volumeExtinction.div(heapedTop(envelope.heaping)).toConst()
     const noisePoint = drifted.add(this.shading.seedOffset.zxy.mul(VOLUME_SHAPE_TILE_KILOMETERS)).toConst()
     const lumps = this.shading.cloudAt(textures, { noisePoint, height, footprintKilometers }, envelope).toConst()
 
-    If(lumps.greaterThan(0), () => {
-      this.erodeLumps(march, { ...sample, columnExtinction, noisePoint }, lumps)
+    If(lumps.greaterThan(0).and(part.equal(1)).and(step.greaterThan(VOLUME_LONGEST_CLOUD_STEP_KILOMETERS)), () => {
+      // A whole step landed in the cloud: back to just after the one before, and on in parts, this one left out.
+      part.assign(1 / VOLUME_CLOUD_STEP_PARTS)
+      advance.assign(max(part.sub(1), index.negate()))
+      emptyParts.assign(0)
+    }).Else(() => {
+      If(lumps.greaterThan(0), () => {
+        emptyParts.assign(0)
+        this.erodeLumps(march, { ...sample, columnExtinction, noisePoint }, lumps)
+      }).Else(() => {
+        emptyParts.addAssign(1)
+      })
+      If(part.lessThan(1), () => {
+        advance.assign(part)
+        part.assign(select(emptyParts.lessThan(VOLUME_CLOUD_STEP_PARTS), part, 1))
+      })
     })
   }
 
