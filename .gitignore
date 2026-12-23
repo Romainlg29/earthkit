@@ -1,6 +1,6 @@
 node_modules
 dist
-/release
+/built
 .env
 .env.local
 *.log

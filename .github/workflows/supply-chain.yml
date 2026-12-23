@@ -27,11 +27,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Script injection, excessive permissions, unpinned actions, cache poisoning
-      - uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
-        with:
-          version: 1.33.1
-          advanced-security: false
+      # Script injection, excessive permissions, unpinned actions, cache poisoning. The wheel is pinned by its hash
+      - name: Scan the workflows with zizmor
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ZIZMOR: zizmor==1.33.1 --hash=sha256:49eb92a95347e7da58c3123e4d5b297dbb6fe8ecc328e9db68df14c08e25e151
+        run: |
+          echo "$ZIZMOR" > "$RUNNER_TEMP/zizmor.txt"
+          python3 -m venv "$RUNNER_TEMP/zizmor"
+          "$RUNNER_TEMP/zizmor/bin/pip" install --quiet --require-hashes --no-deps --only-binary :all: -r "$RUNNER_TEMP/zizmor.txt"
+          "$RUNNER_TEMP/zizmor/bin/zizmor" .github
       # Fails on a dependency the pull request adds that is malware or has a known vulnerability
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:

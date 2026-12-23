@@ -2,13 +2,13 @@ name: Release
 
 # - version (every push to master): opens or updates the "Version packages" pull request from the pending changesets.
 #   It can write to the repository and never touches npm.
-# - pack, publish, github-release (run by hand: Actions → Release → Run workflow, on master): publish every @earthkit
+# - build, publish, github-release (run by hand: Actions → Release → Run workflow, on master): publish every @earthkit
 #   package whose version is not on npm yet, then tag the commit and create the GitHub release.
 #
 # The guards, from GitHub's side to npm's:
 # - no job here reads or writes the Actions cache, so a poisoned cache entry cannot reach a release
-# - pack runs the dependencies' code (install, tests, build) and can only read the repository; publish can reach npm and
-#   runs no dependency's code: it checks pack's tarballs against the repository and hands them to npm
+# - build runs the dependencies' code (install, tests, build) and can only read the repository; publish can reach npm and
+#   runs no dependency's code: it takes only the `dist` folders from build, and the rest of each package from the repository
 # - both only run for the maintainer's own dispatch, and publish waits in the `npm` environment for the maintainer's approval
 # - npm trusted publishing (OIDC) publishes with provenance, so no npm token is stored anywhere
 #
@@ -58,8 +58,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
 
-  pack:
-    name: Check, build and pack
+  build:
+    name: Check and build
     if: >-
       github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' &&
       github.repository == 'Romainlg29/earthkit' && github.actor == 'Romainlg29' && github.triggering_actor == 'Romainlg29'
@@ -69,14 +69,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
-          package-manager-cache: false
-      - run: pnpm install --frozen-lockfile
       - name: Refuse while changesets are pending
-        # In pre mode, changesets stay in the folder once released; pre.json lists those
+        # Before the install, so no dependency's code can get around it. In pre mode, changesets stay in the folder once released; pre.json lists those
         run: |
           node -e '
             const fs = require("fs");
@@ -87,21 +81,26 @@ jobs:
               console.log(`::error::${pending.length} changesets are pending: merge the "Version packages" pull request first.`);
               process.exit(1);
             }'
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
-      - run: node scripts/pack.mjs
       # Download it from the run's page to read what is about to be published, before approving
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: tarballs
-          path: release/*.tgz
+          name: built
+          path: packages/*/dist
           if-no-files-found: error
           retention-days: 7
 
   publish:
     name: Publish to npm
-    needs: pack
+    needs: build
     if: >-
       github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' &&
       github.repository == 'Romainlg29/earthkit' && github.actor == 'Romainlg29' && github.triggering_actor == 'Romainlg29'
@@ -129,10 +128,10 @@ jobs:
           registry-url: https://registry.npmjs.org
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: tarballs
-          path: release
+          name: built
+          path: built
       - id: publish
-        run: node scripts/publish.mjs --provenance
+        run: node scripts/publish.mjs --provenance --built built
 
   github-release:
     name: Tag and GitHub release
