@@ -40,7 +40,7 @@ export interface MapStyleOverlayOptions {
   maximumZoom?: number
   /** Starts the worker. Default: the worker shipped with the library. Pass `null` to process on the main thread. Keep it stable (not an inline arrow in JSX), or the source reloads. */
   createWorker?: (() => Worker) | null
-  /** Unused processed tiles kept for reuse, in bytes. Default: 32 MB. */
+  /** Unused processed tiles kept for reuse, in bytes. Default: 32 MB. Tiles kept for a ground texture that failed, until its next try, come on top. */
   retainedTileBytes?: number
   /** Sprite sheet to load: 2 for the `@2x` sheet. Default: 2 on high-density screens (`devicePixelRatio` > 1), else 1. */
   spritePixelRatio?: number
