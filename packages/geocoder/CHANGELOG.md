@@ -1,5 +1,11 @@
 # @earthkit/geocoder
 
+## 0.1.0-beta.7
+
+### Patch Changes
+
+- Match plain-text searches such as `tromso` and `lodz` to `Tromsø` and `Łódź` in GeoJSON features while keeping the original names in results. ([#464](https://github.com/Romainlg29/earthkit/pull/464))
+
 ## 0.1.0-beta.6
 
 No changes: released with the other `@earthkit` packages.

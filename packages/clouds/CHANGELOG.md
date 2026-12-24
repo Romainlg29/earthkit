@@ -1,5 +1,11 @@
 # @earthkit/clouds
 
+## 0.1.0-beta.7
+
+### Patch Changes
+
+- Rain and snow shafts stop at about sea level where the ground has not loaded yet. They used to carry on underground and turn everything below the horizon pale until the terrain arrived. ([#466](https://github.com/Romainlg29/earthkit/pull/466))
+
 ## 0.1.0-beta.6
 
 ### Patch Changes

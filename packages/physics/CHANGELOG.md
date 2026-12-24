@@ -1,5 +1,9 @@
 # @earthkit/physics
 
+## 0.1.0-beta.7
+
+No changes: released with the other `@earthkit` packages.
+
 ## 0.1.0-beta.6
 
 No changes: released with the other `@earthkit` packages.

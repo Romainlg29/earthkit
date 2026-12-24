@@ -1,5 +1,11 @@
 # @earthkit/terrain-style
 
+## 0.1.0-beta.7
+
+### Minor Changes
+
+- Add `round`, `floor` and `ceil` to terrain style expressions. `round` rounds halves away from zero, matching MapLibre, on both the CPU and GPU paths. ([#465](https://github.com/Romainlg29/earthkit/pull/465))
+
 ## 0.1.0-beta.6
 
 No changes: released with the other `@earthkit` packages.
