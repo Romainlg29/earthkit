@@ -2440,7 +2440,7 @@ A layer counts as one over the others from 5 % of `sunOcclusion`, so an upper de
 Under 25 fps `quality: 'auto'` gives up the volume, and a flat sheet fades out within 1.5 km of the camera. The background then stood in for it with
 `getOvercastRadiance`, a deck of middling thickness, brighter than rain's; and the upper deck, still drawn, covered even that. From
 500 m the top half of the sky went from 171 (of 255) to 192. `AtmosphereContext.undrawnDeckBrightness` darkens the stand-in by the
-layers' own optical depth, and `hideBehindUndrawn` turns an upper layer towards it by the share of it the lower ones hide: 183 now. Both
+layers' own optical depth, and `hideBehindUndrawn` turns an upper layer towards it by the share of it the lower ones hide: 182 now. Both
 give way to the haze near the horizon, by the air up to the deck: darker than that haze, they would meet the far terrain in a step. `storm`, one deck, reads 176 against 177.
 
 ### Clouds: torn edges
