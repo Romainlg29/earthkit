@@ -7,7 +7,7 @@ description: >
   under them, flying through volumetric clouds, the same clouds every load (seed), clouds on phones
   (quality), real cloud cover from a satellite image,
   a weather map or raster tiles (CloudCoverageSource, CloudCoverageMap), cloud shadows on the ground, the sea and
-  buildings (CloudShadows).
+  buildings (CloudShadows), the cloud around an aircraft (createProbe).
 metadata:
   purpose: 'Documents @earthkit/clouds: the Clouds plugin and <Clouds> component, its settings and quality levels, how it draws (a shell in the radiance stage) and how it composes with the atmosphere and the flat map.'
   type: framework
@@ -31,6 +31,8 @@ sources:
   - 'Romainlg29/earthkit:packages/clouds/src/cloudPassTypes.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cloudDistances.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cloudTransmittance.ts'
+  - 'Romainlg29/earthkit:packages/clouds/src/cloudProbe.ts'
+  - 'Romainlg29/earthkit:packages/clouds/src/cloudWind.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cloudLayerStack.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cirrus.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cloudNodes.ts'
@@ -261,6 +263,44 @@ march. The ray is the rendered pixel's, so per vertex pass its direction too:
 `varying(through(positionView.length(), positionWorld.sub(cameraPosition).normalize()))`. The 6 reads suit an effect within a few hundred
 metres; farther, raise `{ steps }` so that the distance over `steps` stays under the size of a cloud. It is 1 where the clouds draw
 without their volume. With two layers, multiply both.
+
+### The cloud around a point
+
+`clouds.createProbe()` reads the drawn volume at one point that moves, on the CPU: whether an aircraft is in a cloud, how
+thick it is there, and the light to give its vapor or smoke so that they match the cloud.
+
+```tsx
+import { useCloudsInstance } from '@earthkit/clouds/react'
+import { useFrame } from '@react-three/fiber'
+import { useEffect, useRef, type RefObject } from 'react'
+import type { CloudProbe } from '@earthkit/clouds'
+import type { Object3D } from 'three'
+
+// Inside <Clouds>
+export function CloudAround({ aircraft }: { aircraft: RefObject<Object3D | null> }) {
+  const clouds = useCloudsInstance()
+  const probe = useRef<CloudProbe | null>(null)
+
+  useEffect(() => {
+    const created = clouds.createProbe()
+    probe.current = created
+    return () => created.dispose()
+  }, [clouds])
+  useFrame(() => {
+    if (!probe.current || !aircraft.current) return
+    probe.current.position.setFromMatrixPosition(aircraft.current.matrixWorld)
+    const { extinctionPerMeter, sunTransmittance, radiance } = probe.current.reading
+    // Fog the effect by exp(-extinctionPerMeter * d), dim its sun by sunTransmittance, light it all round by radiance.
+  })
+  return null
+}
+```
+
+`reading` is updated in place, a frame or two late: clear air (0, 1 and black) until `isReady`, outside the clouds, and where
+no volume is drawn (cirrus, a flat sheet, `'auto'` without it, the flat map). `sunTransmittance` counts the clouds over a point under them
+too. `radiance` (linear RGB, the atmosphere's units) leaves the sun's beam out and fades to 0 at the clouds' top: keep the brighter of
+it and the skylight over π. With two layers, probe each: add the extinctions, multiply the sun's shares. Each probe
+draws two pixels a frame, so share one among effects that are close together.
 
 ### Overcast light under the clouds
 

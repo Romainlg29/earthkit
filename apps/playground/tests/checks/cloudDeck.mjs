@@ -133,6 +133,35 @@ const transmittances = (page, distances) =>
     { three: PAGE_THREE, tsl: PAGE_TSL, distances },
   )
 
+// What `clouds.createProbe` reads at heights above the camera, metres, in the clear, in cloud and under it.
+const probed = (page, heights) =>
+  page.evaluate(async heights => {
+    const { camera, clouds, earth } = window
+    const up = camera.position.clone().normalize()
+    const readings = []
+
+    for (const height of heights) {
+      // One each: a reading of the point before may still be landing.
+      const probe = clouds.createProbe()
+      const { reading } = probe
+
+      probe.position.copy(camera.position).addScaledVector(up, height)
+      for (let attempt = 0; attempt < 600 && !probe.isReady; attempt++) {
+        earth.requestFrame()
+        await new Promise(resolve => {
+          setTimeout(resolve, 100)
+        })
+      }
+
+      if (!probe.isReady) throw new Error(`the cloud probe read nothing at ${height} m`)
+
+      readings.push({ height, extinction: reading.extinctionPerMeter, sun: reading.sunTransmittance, radiance: reading.radiance.y })
+      probe.dispose()
+    }
+
+    return readings
+  }, heights)
+
 // From inside the deck, then 900 m higher from inside a storm's towering cumulus.
 const seenFromInside = async () => {
   const { page, errors } = await open(`${QUERY}&camera=-75,-3,1100,100,20,2`, VIEWPORT)
@@ -142,6 +171,8 @@ const seenFromInside = async () => {
   await cloudsSettled(page)
   const insideLuminance = await meanLuminance(page, 'clouds-deck-inside.png')
   const through = await transmittances(page, [3, 6, 30])
+  // Inside, under the deck and over it.
+  const probe = await probed(page, [0, -600, 4000])
 
   await page.evaluate(() => {
     const { camera, clouds } = window
@@ -155,7 +186,7 @@ const seenFromInside = async () => {
 
   await page.close()
 
-  return { insideLuminance, insideCumulusLuminance, through, errors }
+  return { insideLuminance, insideCumulusLuminance, through, probe, errors }
 }
 
 /**

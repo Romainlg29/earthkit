@@ -6,7 +6,6 @@ import type { Node } from 'three/webgpu'
 
 import { type CloudCoverageMap, mappedCoverage } from './CloudCoverageMap.js'
 import { createCloudNoiseWorker, generateCloudNoise } from './noise.js'
-import { WGS84_EQUATORIAL_RADIUS_METERS } from './shell.js'
 import {
   CIRRUS_RESOLUTION_SCALE,
   CLOUD_QUALITY_LEVELS,
@@ -17,13 +16,12 @@ import {
   type CloudState,
   DEFAULTS,
   MEASURED_FRAME_LONGEST_SECONDS,
-  cloudDriftMeters,
   cloudVolumeStatus,
   detectCloudQuality,
   drawnThicknessMeters,
   resolveCloudState,
 } from './cloudSettings.js'
-import { type CloudViewNodes, EVOLUTION_PERIOD, EVOLUTION_RATE, SETTLE_FRAMES, VOLUME_SMALLEST_THICKNESS_KILOMETERS } from './cloudNodes.js'
+import { type CloudViewNodes, SETTLE_FRAMES, VOLUME_SMALLEST_THICKNESS_KILOMETERS } from './cloudNodes.js'
 import {
   CLOUD_PASS_ORDER,
   createOvercastRequest,
@@ -39,6 +37,8 @@ import { CloudLighting } from './cloudLighting.js'
 import { CloudMarch } from './cloudMarch.js'
 import { type CloudTransmittanceAlongRay, type CloudTransmittanceOptions, createTransmittanceAlongRay } from './cloudTransmittance.js'
 import { CloudPass } from './cloudPass.js'
+import { CloudWind } from './cloudWind.js'
+import { type CloudProbe, CloudProbes } from './cloudProbe.js'
 import { CloudRevision } from './cloudRevision.js'
 import { CloudsOnScreen } from './cloudsOnScreen.js'
 import { AdaptiveCloudQuality, cloudQualityMessage, lowerCloudQuality } from './adaptiveQuality.js'
@@ -127,13 +127,9 @@ export class Clouds implements EarthPlugin {
   protected morphVisibility = 1
   /** The clouds' visibility in the last frame drawn, 0 to 1: frames are only asked for while they show. */
   protected lastVisibility = 1
-  protected windAngleRadians = 0
+  protected readonly wind = new CloudWind()
   /** The changes their sun shadow and their reflection show. */
   protected readonly revision = new CloudRevision()
-  /** The earth's date at the last update, milliseconds since 1970 (NaN before the first): `windFollowsDate` drifts by its change. */
-  protected lastDateMilliseconds = Number.NaN
-  /** How far the wind carried the clouds by frame time since the date last changed, metres (`cloudDriftMeters`). */
-  protected freeDriftMeters = 0
   /** Whether the clouds have compiled and show yet: until then, the atmosphere's sky stands in for them. */
   protected readonly onScreen = new CloudsOnScreen()
   /** True once the volume's 3D noise is generated. */
@@ -147,6 +143,8 @@ export class Clouds implements EarthPlugin {
   protected overcastAtmosphere: Atmosphere | null = null
   /** What the clouds ask of that atmosphere's overcast, filled in place each frame. */
   protected readonly overcastRequest = createOvercastRequest(this.shading)
+  /** The probes that read these clouds (`createProbe`). */
+  protected readonly probes = new CloudProbes({ shading: this.shading, march: this.march, requestFrame: () => this.earth?.requestFrame() })
   /** Whether the frame being drawn is one of those: any other frame (tiles loading, the app's own changes) starts them. */
   protected drawingSettleFrame = false
 
@@ -370,13 +368,13 @@ export class Clouds implements EarthPlugin {
 
     if (map === null || this.shading.mapWeight.value < 0.5 || position.lengthSq() === 0) return coverage
 
-    return mappedCoverage(map, position, this.windAngleRadians - this.mapLoadAngleRadians, coverage)
+    return mappedCoverage(map, position, this.wind.angleRadians - this.mapLoadAngleRadians, coverage)
   }
 
   /** Sets the coverage map's drift uniforms: the wind's angle since the map loaded. Call it when either angle changes. */
   protected updateMapWind(): void {
-    this.shading.mapWindCosine.value = Math.cos(this.windAngleRadians - this.mapLoadAngleRadians)
-    this.shading.mapWindSine.value = Math.sin(this.windAngleRadians - this.mapLoadAngleRadians)
+    this.shading.mapWindCosine.value = Math.cos(this.wind.angleRadians - this.mapLoadAngleRadians)
+    this.shading.mapWindSine.value = Math.sin(this.wind.angleRadians - this.mapLoadAngleRadians)
   }
 
   /** Loads `map` and shows it, unless another map (or none) was set meanwhile. */
@@ -388,7 +386,7 @@ export class Clouds implements EarthPlugin {
         this.shading.coverageTexture.value = texture
         this.shading.mapWeight.value = 1
         // The map drifts with the wind from now on, not by however far the wind has turned since the install.
-        this.mapLoadAngleRadians = this.windAngleRadians
+        this.mapLoadAngleRadians = this.wind.angleRadians
         this.updateMapWind()
         this.requestSettledFrames()
       },
@@ -422,6 +420,7 @@ export class Clouds implements EarthPlugin {
     context.onDispose(() => {
       this.followOvercast(null)
       this.onScreen.reset()
+      this.probes.release()
       layersOf(earth).delete(this)
       // The context removes this layer's own registrations; the others' sky layers keep their order.
       this.removePass = null
@@ -429,8 +428,7 @@ export class Clouds implements EarthPlugin {
       this.removeSkyLayer = null
       this.reflectionCamera = null
       this.askedForFrame = false
-      this.lastDateMilliseconds = Number.NaN
-      this.freeDriftMeters = 0
+      this.wind.reset()
       if (this.earth === earth) this.earth = null
 
       if (this.context === context) {
@@ -464,13 +462,14 @@ export class Clouds implements EarthPlugin {
   }
 
   /** One frame: the wind's drift, the fade to the flat map, the sun, the overcast and the quality; true while it animates. @hot */
-  protected update(earth: Earth, context: PluginContext, { deltaSeconds, morph, camera }: PluginFrame): boolean {
+  protected update(earth: Earth, context: PluginContext, { deltaSeconds, morph, camera, renderer }: PluginFrame): boolean {
     const { windMetersPerSecond } = this.stateValue
 
-    this.followWind(earth, deltaSeconds)
+    if (this.wind.advance(this.shading, this.stateValue, earth, deltaSeconds)) this.updateMapWind()
+
     this.morphVisibility = 1 - morph
     this.shading.shadowVisibility.value = this.morphVisibility
-    this.revision.follow(this.shading, this.stateValue, this.windAngleRadians)
+    this.revision.follow(this.shading, this.stateValue, this.wind.angleRadians)
     const atmosphere = earth.atmosphere
 
     if (atmosphere !== null) this.followSun(atmosphere)
@@ -478,6 +477,7 @@ export class Clouds implements EarthPlugin {
     camera.updateMatrixWorld()
     this.cameraPositionMeters.setFromMatrixPosition(camera.matrixWorld)
     this.followOvercast(this.stateValue.overcast ? atmosphere : null)
+    this.probes.update(renderer, atmosphere, this.morphVisibility)
     const showing = this.morphVisibility > 0 && this.lastVisibility > 0 && this.stateValue.coverage > 0
 
     // Not before the first view has loaded: parsing and composing its tiles slows frames the clouds do not cost. (Tiles
@@ -492,30 +492,6 @@ export class Clouds implements EarthPlugin {
     this.askedForFrame = showing && (windMetersPerSecond !== 0 || settling || this.comparing)
 
     return this.askedForFrame
-  }
-
-  /** Moves the clouds by the wind over the frame, or with the earth's date, and reshapes them as they drift. @hot */
-  protected followWind(earth: Earth, deltaSeconds: number): void {
-    const { windMetersPerSecond, windFollowsDate, cloudSizeMeters } = this.stateValue
-    const dateMilliseconds = earth.date.getTime()
-    const dateChanged =
-      windFollowsDate && Number.isFinite(this.lastDateMilliseconds) && Number.isFinite(dateMilliseconds) && dateMilliseconds !== this.lastDateMilliseconds
-    const dateChangeSeconds = dateChanged ? (dateMilliseconds - this.lastDateMilliseconds) / 1000 : null
-    const advanceMeters = cloudDriftMeters(windMetersPerSecond, deltaSeconds, dateChangeSeconds, this.freeDriftMeters)
-
-    this.freeDriftMeters = windFollowsDate && !dateChanged ? this.freeDriftMeters + advanceMeters : 0
-    this.lastDateMilliseconds = dateMilliseconds
-    // Nothing to move while the wind is still or the frame has no usable time: the uniforms already hold the angle.
-    if (advanceMeters !== 0) {
-      this.windAngleRadians = (this.windAngleRadians + advanceMeters / WGS84_EQUATORIAL_RADIUS_METERS) % (2 * Math.PI)
-      this.shading.windCosine.value = Math.cos(this.windAngleRadians)
-      this.shading.windSine.value = Math.sin(this.windAngleRadians)
-      this.updateMapWind()
-      // Signed by the time (the drift against the wind's direction), so the clouds unform as the date goes back. Kept within [0, EVOLUTION_PERIOD).
-      const evolution = (this.shading.evolution.value + (advanceMeters * Math.sign(windMetersPerSecond) * EVOLUTION_RATE) / cloudSizeMeters) % EVOLUTION_PERIOD
-
-      this.shading.evolution.value = evolution < 0 ? evolution + EVOLUTION_PERIOD : evolution
-    }
   }
 
   /** Points the clouds' light at the atmosphere's sun; a turn of it settles the frames rebuilt from the ones before. @hot */
@@ -605,6 +581,25 @@ export class Clouds implements EarthPlugin {
    */
   createTransmittanceAlongRay(camera: Camera, options: CloudTransmittanceOptions = {}): CloudTransmittanceAlongRay {
     return createTransmittanceAlongRay({ march: this.march, shading: this.shading, view: this.createViewNodes(camera) }, camera, options)
+  }
+
+  /**
+   * A probe that reads these clouds at a point you move: how thick the cloud is there, how much sun reaches it and the
+   * light around it, on the CPU, a frame or two late. It reads the volume wherever it is drawn (none for cirrus, a flat
+   * sheet, or where `'auto'` gave it up: clear air). Dispose it when done. With several layers, make one on each: add
+   * their extinctions, multiply their sun's shares and keep the brighter radiance.
+   *
+   * @example
+   * import { Clouds } from '@earthkit/clouds'
+   *
+   * declare const clouds: Clouds
+   *
+   * const probe = clouds.createProbe()
+   *
+   * probe.position.set(6_380_137, 0, 0)
+   */
+  createProbe(): CloudProbe {
+    return this.probes.create()
   }
 
   /**

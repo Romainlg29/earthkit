@@ -99,6 +99,12 @@ export const EXPECTATIONS = {
       'createTransmittanceAlongRay fades an effect inside the deck with its distance, exponentially (3, 6 and 30 m: 0.56, 0.31, 0.003)',
       result.through[0] > 0.4 && result.through[0] < 0.7 && Math.abs(result.through[1] - result.through[0] ** 2) < 0.05 && result.through[2] < 0.02,
     ],
+    [
+      'createProbe reads the same thickness at the camera (0.19 per metre), with no sun left and light around it',
+      Math.abs(Math.exp(-3 * result.probe[0].extinction) - result.through[0]) < 0.02 && result.probe[0].sun < 0.01 && result.probe[0].radiance > 0.02,
+    ],
+    ['under the deck, clear air and no sun', result.probe[1].extinction === 0 && result.probe[1].sun < 0.05 && result.probe[1].radiance === 0],
+    ['over it, clear air in full sun', result.probe[2].extinction === 0 && result.probe[2].sun === 1 && result.probe[2].radiance === 0],
     ['a dark cross in front of the deck shows (over 1,500 pixels darker; 2,283)', result.darker > 1500],
     ['with no lighter fringe around it, where the clouds stopped short of it (under 50 pixels; 0, and 1,083 before)', result.lighter < 50],
     ['a glass pane on the translucent layer in front of the deck shows (over 3,000 orange pixels; 4,450)', result.glassInFront > 3000],
