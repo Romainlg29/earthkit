@@ -182,8 +182,7 @@ const logicNode = (node: LogicNode): TslNode => {
 
 type RoundingOperator = 'round' | 'floor' | 'ceil'
 
-const isRoundingOperator = (operator: MathNode['operator']): operator is RoundingOperator =>
-  operator === 'round' || operator === 'floor' || operator === 'ceil'
+const isRoundingOperator = (operator: MathNode['operator']): operator is RoundingOperator => operator === 'round' || operator === 'floor' || operator === 'ceil'
 
 const roundingNode = (operator: RoundingOperator, first: TslNode): TslNode => {
   switch (operator) {
