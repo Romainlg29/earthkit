@@ -432,8 +432,8 @@ export class Terrain implements AttributionProvider {
 
   /**
    * How far along a raycaster's ray it first meets the loaded terrain, as drawn on the globe (tiles off screen count), in
-   * scene units; the point is written to `target`. Infinity where it meets none. Allocates nothing, unlike three's
-   * `raycaster.intersectObject(terrain.object)`.
+   * scene units; the point is written to `target`. Infinity where it meets none. For rays cast every frame:
+   * three's `raycaster.intersectObject(terrain.object)` allocates objects for every tile.
    */
   raycast(raycaster: Raycaster, target: Vector3): number {
     return raycastTerrainTiles(this.tiles, this.flatMap, raycaster, target)

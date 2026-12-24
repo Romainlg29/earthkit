@@ -19,7 +19,7 @@ import type { FlatMapPlugin } from './FlatMapPlugin.js'
 
 /** What 3DTilesRenderer keeps on a tile that a raycast reads. */
 interface RaycastTile {
-  engineData?: { scene?: Object3D | null }
+  engineData?: { scene?: Object3D | null; boundingVolume?: { intersectsRay(ray: Ray): boolean } | null }
   traversal?: { used?: boolean }
 }
 
@@ -34,6 +34,8 @@ const cast = {
 /** The mesh's ray, its axes permuted and sheared so that it runs along z (Woop, Benthin and Wald, 2013). */
 const shear = { kx: 0, ky: 1, kz: 2, x: 0, y: 0, z: 1, originX: 0, originY: 0, originZ: 0 }
 
+/** The ray in the tile group's frame, where tiles keep their bounding volumes. */
+const groupRay = new Ray()
 const localRay = new Ray()
 const directionAxes = new Float64Array(3)
 const originAxes = new Float64Array(3)
@@ -56,7 +58,11 @@ export const raycastTerrainTiles = (tiles: EarthTilesRenderer, flatMap: FlatMapP
   cast.distance = Infinity
   try {
     if (hasTileRaycast(tiles, flatMap)) raycastGroup(tiles.group)
-    else for (const tile of tiles.activeTiles as Set<Tile>) raycastTile(tile)
+    else {
+      if (flatMap.exaggeration !== 1) groupRay.copy(raycaster.ray).applyMatrix4(inverseMatrix.copy(tiles.group.matrixWorld).invert())
+
+      for (const tile of tiles.activeTiles as Set<Tile>) raycastTile(tile)
+    }
   } finally {
     // Scratch that outlives the terrain would keep its whole tile tree.
     cast.raycaster = null as unknown as Raycaster
@@ -84,6 +90,10 @@ const raycastTile = (tile: Tile): void => {
   const { engineData, traversal } = tile as unknown as RaycastTile
 
   if (traversal?.used !== true || engineData?.scene == null) return
+
+  // An exaggerated mesh is copied to be tested: only for the tiles the ray crosses. Others have their bounding sphere,
+  // tested without the numbers three's own test allocates.
+  if (cast.flatMap.exaggeration !== 1 && engineData.boundingVolume?.intersectsRay(groupRay) === false) return
 
   cast.tile = tile
   raycastObject(engineData.scene)
@@ -134,7 +144,10 @@ const raycastMesh = (mesh: Mesh): void => {
  * raycast, against the heights as drawn when they are exaggerated.
  */
 const raycastStock = (object: Object3D): void => {
-  if (!cast.flatMap.raycastTile(cast.tile, object, cast.raycaster, stockHits)) object.raycast(cast.raycaster, stockHits)
+  // `raycastTile` goes through the whole subtree, which `raycastObject` visits already: only a mesh needs its heights.
+  if (!(object as Mesh).isMesh || !cast.flatMap.raycastTile(cast.tile, object, cast.raycaster, stockHits)) {
+    object.raycast(cast.raycaster, stockHits)
+  }
 
   keepStockHits()
 }

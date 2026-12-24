@@ -1,5 +1,6 @@
 import {
   BackSide,
+  Box3,
   BufferAttribute,
   BufferGeometry,
   DoubleSide,
@@ -11,6 +12,7 @@ import {
   Vector3,
   type Intersection,
   type Object3D,
+  type Ray,
   type Side,
 } from 'three'
 import { describe, expect, it, vi } from 'vitest'
@@ -217,5 +219,29 @@ describe('raycastTerrainTiles, meshes it cannot read itself', () => {
     expect(() => raycastTerrainTiles(tiles, flatMap, raycaster, new Vector3())).toThrow('broken mesh')
     mesh.raycast = () => {}
     expect(raycastTerrainTiles(tiles, flatMap, raycaster, new Vector3())).toBe(Infinity)
+  })
+})
+
+describe('raycastTerrainTiles, exaggerated', () => {
+  it('reads the exaggerated heights of the tiles the ray crosses only', () => {
+    const exaggerated = new FlatMapPlugin()
+    const { group, activeTiles, tiles } = createTiles(DoubleSide)
+
+    vi.spyOn(exaggerated, 'exaggeration', 'get').mockReturnValue(3)
+    const read = vi.spyOn(exaggerated, 'raycastGeometry')
+
+    for (const tile of activeTiles as Set<{ engineData: { scene: Group & { children: Mesh[] }; boundingVolume?: object } }>) {
+      const bounds = new Box3()
+
+      tile.engineData.scene.children[0]!.geometry.computeBoundingBox()
+      bounds.copy(tile.engineData.scene.children[0]!.geometry.boundingBox!).translate(tile.engineData.scene.position)
+      tile.engineData.boundingVolume = { intersectsRay: (ray: Ray) => ray.intersectsBox(bounds) }
+    }
+
+    const raycaster = new Raycaster()
+
+    raycaster.set(new Vector3(-50, -50, 500).applyMatrix4(group.matrixWorld), new Vector3(0, 0, -1).transformDirection(group.matrixWorld))
+    expect(raycastTerrainTiles(tiles, exaggerated, raycaster, new Vector3())).toBeLessThan(Infinity)
+    expect(read).toHaveBeenCalledTimes(1)
   })
 })
