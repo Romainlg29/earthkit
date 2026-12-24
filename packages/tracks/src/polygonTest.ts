@@ -1,9 +1,40 @@
-/** Bands of latitude at most: a band holds the few edges a position there can cross, however many the outline has. */
+/** Bands of latitude at most: a position is tested against the edges of its band only. */
 const MOST_BANDS = 256
 /** Numbers held per edge: its south and north latitude, its longitude in the south, and the longitude it gains per degree north. */
 const STRIDE = 4
 
 type Ring = readonly (readonly number[])[]
+
+/** The way from one longitude to the next: the short one, and as written for half a turn (0 to 180 goes east). */
+const stepDegrees = (from: number, to: number): number => {
+  const step = to - from
+
+  return Math.abs(step) <= 180 ? step : step - 360 * Math.round(step / 360)
+}
+
+/** The whole turn a side of an outline makes along a parallel, or 0. */
+const wholeTurnDegrees = (ring: Ring, index: number): number => {
+  const from = ring[index - 1]!
+  const to = ring[index % ring.length]!
+  const step = to[0]! - from[0]!
+
+  return Math.abs(step) === 360 && from[1] === to[1] ? step : 0
+}
+
+/** Whether an outline goes a whole turn one way and back, as a box around the world does. One alone joins 180 to -180, at no distance. */
+const goesAroundAndBack = (ring: Ring): boolean => {
+  let turns = 0
+  let isTurned = false
+
+  for (let index = 1; index < ring.length; index++) {
+    const turn = wholeTurnDegrees(ring, index)
+
+    turns += turn
+    isTurned ||= turn !== 0
+  }
+
+  return isTurned && turns === 0
+}
 
 /** A GeoJSON `Polygon` or `MultiPolygon` geometry. */
 export type PolygonGeometry =
@@ -23,6 +54,8 @@ export class PolygonTest {
   northDegrees = -Infinity
   protected edges = new Float64Array(STRIDE * 64)
   protected edgeCount = 0
+  /** The latitude the outlines of one polygon that go round the Earth are closed at; 0 before the first. */
+  protected poleDegrees = 0
   protected bandCount = 1
   protected bandsPerDegree = 0
   /** Where each band's edges start in `bandEdges`. */
@@ -33,8 +66,8 @@ export class PolygonTest {
     this.westDegrees = this.southDegrees = Infinity
     this.eastDegrees = this.northDegrees = -Infinity
     this.edgeCount = 0
-    if (type === 'Polygon') for (const ring of coordinates) this.addRing(ring)
-    else for (const polygon of coordinates) for (const ring of polygon) this.addRing(ring)
+    if (type === 'Polygon') this.addPolygon(coordinates)
+    else for (const polygon of coordinates) this.addPolygon(polygon)
 
     this.sortIntoBands()
   }
@@ -62,11 +95,17 @@ export class PolygonTest {
     return (crossings & 1) === 1
   }
 
+  protected addPolygon(rings: readonly Ring[]): void {
+    this.poleDegrees = 0
+    for (const ring of rings) this.addRing(ring)
+  }
+
   /** Adds an outline, with its longitudes each the short way from the one before. */
   protected addRing(ring: Ring): void {
     if (ring.length < 3) return
 
     const first = this.edgeCount
+    const keepsWholeTurns = goesAroundAndBack(ring)
     const startLongitude = ring[0]![0]!
     const startLatitude = ring[0]![1]!
     let longitude = startLongitude
@@ -78,7 +117,8 @@ export class PolygonTest {
     for (let index = 1; index <= ring.length; index++) {
       const position = ring[index % ring.length]!
       const nextLatitude = position[1]!
-      const nextLongitude = position[0]! - 360 * Math.round((position[0]! - longitude) / 360)
+      const wholeTurn = keepsWholeTurns ? wholeTurnDegrees(ring, index) : 0
+      const nextLongitude = longitude + (wholeTurn === 0 ? stepDegrees(ring[index - 1]![0]!, position[0]!) : wholeTurn)
 
       if (!Number.isFinite(nextLongitude) || !Number.isFinite(nextLatitude)) {
         throw new Error(`queryVolume: a polygon needs finite positions, got [${position.join(', ')}].`)
@@ -95,9 +135,11 @@ export class PolygonTest {
     }
 
     // An outline that goes round the Earth holds the pole on its side: closed along the meridian it starts at,
-    // past the pole for the pole itself to be inside.
+    // past the pole for the pole itself to be inside. Two of one polygon share a pole, and leave the band between them.
     if (Math.abs(longitude - startLongitude) > 180) {
-      const pole = latitudes < 0 ? -91 : 91
+      if (this.poleDegrees === 0) this.poleDegrees = latitudes < 0 ? -91 : 91
+
+      const pole = this.poleDegrees
 
       this.addEdge(longitude, latitude, longitude, pole)
       this.addEdge(startLongitude, pole, startLongitude, startLatitude)
@@ -108,7 +150,7 @@ export class PolygonTest {
     this.placeRing(first, west, east)
   }
 
-  /** Moves an outline by whole turns to start from -180 to 180, and repeats one past 180 a turn to the west. */
+  /** Moves an outline by whole turns to start from -180 to 180, and repeats it to the west for each turn it has past 180. */
   protected placeRing(first: number, west: number, east: number): void {
     const turn = -360 * Math.floor((west + 180) / 360)
     const end = this.edgeCount
@@ -117,12 +159,16 @@ export class PolygonTest {
 
     this.westDegrees = Math.min(this.westDegrees, west + turn)
     this.eastDegrees = Math.max(this.eastDegrees, east + turn)
-    if (east + turn < 180) return
+    for (let copyEast = east + turn, from = first; copyEast >= 180; copyEast -= 360) {
+      const start = this.edgeCount
 
-    this.reserve(end + end - first)
-    this.edges.copyWithin(end * STRIDE, first * STRIDE, end * STRIDE)
-    this.edgeCount = end + end - first
-    for (let edge = end; edge < this.edgeCount; edge++) this.edges[edge * STRIDE + 2]! -= 360
+      this.reserve(start + end - first)
+      this.edges.copyWithin(start * STRIDE, from * STRIDE, start * STRIDE)
+      this.edgeCount = start + end - first
+      for (let edge = start; edge < this.edgeCount; edge++) this.edges[edge * STRIDE + 2]! -= 360
+
+      from = start
+    }
   }
 
   protected addEdge(fromLongitude: number, fromLatitude: number, toLongitude: number, toLatitude: number): void {

@@ -191,6 +191,84 @@ describe('a polygon round the Earth', () => {
     }
 
     expect(find({ polygon: { type: 'MultiPolygon', coordinates } }, positions)).toEqual([0, 1, 2, 3, 4])
+    // A side on the antimeridian, written both ways.
+    expect(
+      inside(
+        [
+          [
+            [170, 0],
+            [180, 0],
+            [-180, 5],
+            [180, 10],
+            [170, 10],
+            [170, 0],
+          ],
+        ],
+        [175, 5],
+        [-175, 5],
+        [0, 5],
+      ),
+    ).toEqual([0])
+  })
+
+  it('goes the way written along half a turn or a whole one', () => {
+    const boxOf = (west: number, east: number, south: number, north: number): Array<[number, number]> => [
+      [west, south],
+      [east, south],
+      [east, north],
+      [west, north],
+      [west, south],
+    ]
+    const positions = [
+      [90, 5],
+      [-90, 5],
+      [90, 50],
+      [-90, 50],
+    ] as Array<[number, number]>
+
+    for (const [box, expected] of [
+      [boxOf(0, 180, 0, 10), [0]],
+      [boxOf(-180, 0, 0, 10), [1]],
+      [boxOf(-180, 180, 0, 10), [0, 1]],
+      [boxOf(-180, 180, -90, 90), [0, 1, 2, 3]],
+    ] as const) {
+      expect(inside([box], ...positions)).toEqual(expected)
+      expect(inside([box.toReversed()], ...positions)).toEqual(expected)
+    }
+  })
+})
+
+describe('an outline that goes round the Earth', () => {
+  it('keeps the band between two outlines round the Earth, and what lies more than a turn from the start', () => {
+    const round = (latitude: number) => [0, 90, 180, 270, 360].map((longitude): [number, number] => [longitude, latitude])
+    const pole = [
+      [178, 70],
+      [-90, 70],
+      [0, 70],
+      [90, 70],
+      [170, 70],
+      [-170, 60],
+    ] as Array<[number, number]>
+
+    expect(inside([round(10), round(-10)], [90, 5], [-90, -5], [90, 50], [90, -50])).toEqual([0, 1])
+    // Closed as GeoJSON asks, by the same meridian written the other way.
+    expect(
+      inside(
+        [
+          [
+            [-180, 60],
+            [-90, 60],
+            [0, 60],
+            [90, 60],
+            [180, 60],
+            [-180, 60],
+          ],
+        ],
+        [5, 70],
+        [5, 50],
+      ),
+    ).toEqual([0])
+    expect(inside([pole], [-175, 64], [-173, 62], [-172, 62], [-172, 80], [0, 69])).toEqual([0, 1, 3])
   })
 
   it('holds the pole its outline goes round', () => {

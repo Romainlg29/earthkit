@@ -26,7 +26,8 @@ export interface BoxVolume extends GeographicBounds, HeightLimits {}
 
 /**
  * A region of any outline between two heights: an airspace, a country. Sides run straight in longitude and latitude, as GeoJSON
- * says, and the short way round: one of more than 180 degrees needs points between. A position right on a side may count either way.
+ * says, and the short way round: one of more than 180 degrees needs points between, except in a four-cornered box around the
+ * world. A position right on a side may count either way.
  */
 export interface PolygonVolume extends HeightLimits {
   /** A GeoJSON `Polygon`, with its holes, or `MultiPolygon`: the `geometry` of a feature. */

@@ -189,6 +189,12 @@ describe.each([10_000, 100_000, 1_000_000])('polygons, %i positions', count => {
   for (const sectorCount of [1, 10, 100, 1000]) {
     test(`an update of the positions, then ${sectorCount} sectors`, async ({ bench }) => {
       const sectors = SECTORS.slice(0, sectorCount)
+
+      grid.build()
+      for (const { volume, box } of sectors.slice(0, 50)) {
+        if (grid.query(volume, box, target) !== queryVolume(volume, traffic, target)) throw new Error('The grid and the scan disagree.')
+      }
+
       const options = { time: 200, iterations: 8, warmupTime: 50, warmupIterations: 2 }
 
       await bench('built grid', () => {
