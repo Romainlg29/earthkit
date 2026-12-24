@@ -46,6 +46,7 @@ export default defineConfig({
       { find: /^@earthkit\/globe\/tiles$/, replacement: library('tiles/index.ts') },
       { find: /^@earthkit\/globe\/vector$/, replacement: library('vector/index.ts') },
       { find: /^@earthkit\/globe\/geodesy$/, replacement: library('geodesy.ts') },
+      { find: /^@earthkit\/globe\/query$/, replacement: library('query/index.ts') },
       { find: /^@earthkit\/draw\/react$/, replacement: drawLibrary('react/index.ts') },
       { find: /^@earthkit\/draw$/, replacement: drawLibrary('index.ts') },
       { find: /^@earthkit\/draw\/geometry$/, replacement: drawLibrary('geometry/index.ts') },

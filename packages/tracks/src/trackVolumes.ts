@@ -1,5 +1,5 @@
-import { PositionGrid } from './PositionGrid.js'
-import type { GeographicVolume } from './queryVolume.js'
+import { PositionGrid, type GeographicVolume } from '@earthkit/globe/query'
+
 import type { TrackState } from './Track.js'
 
 /**

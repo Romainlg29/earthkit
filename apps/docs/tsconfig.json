@@ -29,6 +29,7 @@
       "@earthkit/globe/tiles": ["../../packages/react-three-earth/src/tiles/index.ts"],
       "@earthkit/globe/vector": ["../../packages/react-three-earth/src/vector/index.ts"],
       "@earthkit/globe/geodesy": ["../../packages/react-three-earth/src/geodesy.ts"],
+      "@earthkit/globe/query": ["../../packages/react-three-earth/src/query/index.ts"],
       "@earthkit/globe/react": ["../../packages/react-three-earth/src/react/index.tsx"],
       "@earthkit/baked-atmosphere": ["../../packages/baked-atmosphere/src/index.ts"],
       "@earthkit/clouds": ["../../packages/clouds/src/index.ts"],

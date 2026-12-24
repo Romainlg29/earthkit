@@ -7,8 +7,8 @@ instead.
 ## Layout
 
 - `packages/react-three-earth`: the library. Names are exported by subpath (`@earthkit/globe`, `/react`, `/nodes`, `/rendering`,
-  `/plugin`, `/atmosphere`, `/tiles`, `/vector`, `/geodesy`): the entry files are `src/index.ts`, `src/react/index.tsx`, `src/nodes.ts`,
-  `src/rendering.ts`, `src/plugin.ts`, `src/atmosphere/index.ts`, `src/tiles/index.ts`, `src/vector/index.ts` and `src/geodesy.ts`. A new
+  `/plugin`, `/atmosphere`, `/tiles`, `/vector`, `/geodesy`, `/query`): the entry files are `src/index.ts`, `src/react/index.tsx`, `src/nodes.ts`,
+  `src/rendering.ts`, `src/plugin.ts`, `src/atmosphere/index.ts`, `src/tiles/index.ts`, `src/vector/index.ts`, `src/geodesy.ts` and `src/query/index.ts`. A new
   export goes in the entry that fits what it is for. Plugin packages split the same way (`@earthkit/water/physics` and `/nodes`,
   `@earthkit/draw/geometry`, `@earthkit/boats/hull`, `@earthkit/scatter/placement` and `/grass`, `@earthkit/physics/rapier`); an entry is `src/<subpath>.ts` or
   `src/<subpath>/index.ts`, which is where `check:examples` looks for it.

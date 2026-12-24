@@ -31,6 +31,7 @@ export default defineConfig({
     tiles: 'src/tiles/index.ts',
     vector: 'src/vector/index.ts',
     geodesy: 'src/geodesy.ts',
+    query: 'src/query/index.ts',
     'vector-worker': 'src/vector/worker/vectorTileWorker.ts',
     'plugin-worker': 'src/plugins/pluginWorker.ts',
     'terrain-worker': 'src/tiles/dem/rasterDemWorker.ts',

@@ -16,14 +16,12 @@ sources:
   - 'Romainlg29/earthkit:packages/tracks/src/Track.ts'
   - 'Romainlg29/earthkit:packages/tracks/src/TrackClock.ts'
   - 'Romainlg29/earthkit:packages/tracks/src/trackTrails.ts'
-  - 'Romainlg29/earthkit:packages/tracks/src/queryVolume.ts'
-  - 'Romainlg29/earthkit:packages/tracks/src/polygonTest.ts'
-  - 'Romainlg29/earthkit:packages/tracks/src/PositionGrid.ts'
   - 'Romainlg29/earthkit:packages/tracks/src/react/index.tsx'
   - 'Romainlg29/earthkit:apps/playground/src/examples/TracksExample.tsx'
 requires:
   - '@earthkit/globe#getting-started'
   - '@earthkit/globe#coordinates-and-units'
+  - '@earthkit/globe#query-positions-in-a-volume'
 ---
 
 # Show moving objects
@@ -139,8 +137,8 @@ export const followOnClick = (earth: Earth, tracks: Tracks) => {
 
 ### Find the objects in a volume
 
-`tracks.queryVolume(volume)` gives the ids of the objects in a volume at the clock's time: a longitude-latitude box between
-two heights, or a sphere (`center`, `radiusMeters`, in a straight line). A box whose west is greater than its east crosses the
+`tracks.queryVolume(volume)` gives the ids of the objects in a volume at the clock's time: a longitude-latitude box or
+a polygon between two heights, or a sphere (`center`, `radiusMeters`, in a straight line). A box whose west is greater than its east crosses the
 antimeridian. Heights are above the `heightReference`, as in `getState`: with `'ground'`, a sphere
 measures as if the terrain were flat.
 
@@ -154,29 +152,19 @@ export const countCruisingOverFrance = (aircraft: Tracks): number =>
   aircraft.queryVolume({ westDegrees: -5, southDegrees: 42, eastDegrees: 9, northDegrees: 51, minimumHeightMeters: 8000 }, ids).length
 ```
 
-A region of any outline, such as an airspace, is a GeoJSON `Polygon` or `MultiPolygon` geometry between two heights. Holes are outside. Its sides run
-straight in longitude and latitude, not along great circles, and the short way round: put points along a side of more than 180°
-(a four-cornered box from -180 to 180 needs none; in one with points along it, put them on both long sides).
+A region of any outline, such as an airspace, is a GeoJSON `Polygon` or `MultiPolygon` geometry between two heights. Holes are outside. For
+how its sides run, see the `query-positions-in-a-volume` skill of `@earthkit/globe`:
 
 ```ts
-import type { PolygonGeometry, Tracks } from '@earthkit/tracks'
+import type { PolygonGeometry } from '@earthkit/globe/query'
+import type { Tracks } from '@earthkit/tracks'
 
 export const findInAirspace = (aircraft: Tracks, polygon: PolygonGeometry, floorMeters: number, ceilingMeters: number): string[] =>
   aircraft.queryVolume({ polygon, minimumHeightMeters: floorMeters, maximumHeightMeters: ceilingMeters })
 ```
 
-For positions the app holds itself, up to millions and without a `Tracks`, the `queryVolume` function searches one typed array per
-coordinate and writes indices:
-
-```ts
-import { queryVolume, type PositionColumns } from '@earthkit/tracks'
-
-export const findNear = (positions: PositionColumns, center: [number, number, number], found: Uint32Array): Uint32Array =>
-  found.subarray(0, queryVolume({ center, radiusMeters: 50_000 }, positions, found))
-```
-
-Both test every object: there is no index to update as they move. A `Tracks` first works out where each one is, some 0.3 ms per
-thousand on the machine it was measured on: with many thousands, query a few times a second rather than every frame.
+Every object is tested, once it is worked out where each one is, some 0.3 ms per thousand on the machine it was measured on: with
+many thousands, query a few times a second rather than every frame.
 
 #### Many volumes at once
 
@@ -184,28 +172,15 @@ To know which sector each aircraft is in, or watch hundreds of geofences, give a
 positions once and sorts them into a grid:
 
 ```ts
-import type { GeographicVolume, Tracks } from '@earthkit/tracks'
+import type { GeographicVolume } from '@earthkit/globe/query'
+import type { Tracks } from '@earthkit/tracks'
 
 /** One list of ids per sector, in the order of the sectors; the ids in no order. */
 export const findPerSector = (aircraft: Tracks, sectors: GeographicVolume[]): string[][] => aircraft.queryVolumes(sectors)
 ```
 
-A `PositionGrid` does the same for typed arrays. It pays from about 6 volumes per update of the positions (a dozen with 10,000 positions,
-ninety with 1000); below that `queryVolume` is faster. Call `update` after every change of the positions:
-
-```ts
-import { PositionGrid, type GeographicVolume, type PositionColumns } from '@earthkit/tracks'
-
-const grid = new PositionGrid({ cellDegrees: 2 })
-
-export const countPerSector = (positions: PositionColumns, sectors: GeographicVolume[], found: Uint32Array): number[] => {
-  grid.update(positions)
-
-  return sectors.map(sector => grid.query(sector, found))
-}
-```
-
-`pnpm --filter @earthkit/tracks bench` measures one against the other.
+The volumes, and the same search for positions the app holds in typed arrays without a `Tracks`, are in `@earthkit/globe/query`: see
+the `query-positions-in-a-volume` skill.
 
 ### Heights
 

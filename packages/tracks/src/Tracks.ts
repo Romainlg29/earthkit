@@ -1,9 +1,9 @@
 import { GeographicInstances, type CameraTarget, type GeographicInstance, type GroundedTuple } from '@earthkit/globe'
 import type { ScreenPosition } from '@earthkit/globe/geodesy'
 import { PLUGIN_API_VERSION, type EarthPlugin, type PluginContext, type PluginFrame } from '@earthkit/globe/plugin'
+import { VolumeTest, type GeographicVolume } from '@earthkit/globe/query'
 import { Box3, Color, Matrix4, Sphere, Vector3, type ColorRepresentation, type Object3D, type PerspectiveCamera } from 'three'
 
-import { VolumeTest, type GeographicVolume } from './queryVolume.js'
 import { Track, type TrackInterpolation, type TrackSample, type TrackState } from './Track.js'
 import { TrackClock } from './TrackClock.js'
 import { TrackVolumes } from './trackVolumes.js'
@@ -430,7 +430,8 @@ export class Tracks implements EarthPlugin {
    *
    * @example
    * ```ts
-   * import type { GeographicVolume, Tracks } from '@earthkit/tracks'
+   * import type { GeographicVolume } from '@earthkit/globe/query'
+   * import type { Tracks } from '@earthkit/tracks'
    *
    * declare const aircraft: Tracks
    * declare const sectors: Map<string, GeographicVolume>

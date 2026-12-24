@@ -152,7 +152,7 @@ same texts.
 
 | Package | Skills |
 | --- | --- |
-| [`@earthkit/globe`](packages/react-three-earth/skills) | `getting-started`, `3d-buildings`, `3d-tiles`, `anchors`, `atmosphere-and-sun`, `camera-and-events`, `cities-at-night`, `coordinates-and-units`, `customize-terrain-shading`, `edit-terrain`, `flat-map-2d`, `heatmap-layers`, `inspect-and-debug`, `map-controls`, `map-labels`, `map-styles`, `query-features-and-layer-events`, `react-hooks-and-frame-loop`, `satellite-and-relief-styles`, `terrain-and-imagery-sources`, `write-a-plugin` |
+| [`@earthkit/globe`](packages/react-three-earth/skills) | `getting-started`, `3d-buildings`, `3d-tiles`, `anchors`, `atmosphere-and-sun`, `camera-and-events`, `cities-at-night`, `coordinates-and-units`, `customize-terrain-shading`, `edit-terrain`, `flat-map-2d`, `heatmap-layers`, `inspect-and-debug`, `map-controls`, `map-labels`, `map-styles`, `query-features-and-layer-events`, `query-positions-in-a-volume`, `react-hooks-and-frame-loop`, `satellite-and-relief-styles`, `terrain-and-imagery-sources`, `write-a-plugin` |
 | [`@earthkit/draw`](packages/draw/skills) | `draw-features`, `edit-geojson-sources`, `edit-shapes` |
 | [`@earthkit/measure`](packages/measure/skills) | `measure-distances-and-areas` |
 | [`@earthkit/geocoder`](packages/geocoder/skills) | `geocode-places` |

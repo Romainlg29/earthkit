@@ -97,6 +97,14 @@ export const SECTIONS: Section[] = [
         title: 'Geodesy',
         description: 'Coordinates, projections and zoom helpers in @earthkit/globe/geodesy.',
       },
+      {
+        importPath: '@earthkit/globe/query',
+        file: 'packages/react-three-earth/src/query/index.ts',
+        slug: 'query',
+        requireDocumentation: true,
+        title: 'Query',
+        description: 'Searches positions in a box, a sphere or a polygon, in @earthkit/globe/query.',
+      },
     ],
   },
   ...[

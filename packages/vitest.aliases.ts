@@ -12,6 +12,7 @@ const ENTRIES: Record<string, Record<string, string>> = {
     '@earthkit/globe/tiles': 'tiles/index.ts',
     '@earthkit/globe/vector': 'vector/index.ts',
     '@earthkit/globe/geodesy': 'geodesy.ts',
+    '@earthkit/globe/query': 'query/index.ts',
   },
   water: {
     '@earthkit/water': 'index.ts',
