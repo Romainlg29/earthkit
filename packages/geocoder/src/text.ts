@@ -1,10 +1,22 @@
+// These letters have no canonical decomposition into a base letter and a combining mark.
+const latinFolds = new Map([
+  ['ø', 'o'],
+  ['ł', 'l'],
+  ['đ', 'd'],
+  ['ß', 'ss'],
+  ['æ', 'ae'],
+  ['œ', 'oe'],
+  ['ı', 'i'],
+])
+
 /**
- * Lower case, accents and other combining marks removed, spaces collapsed: `'Genève '` → `'geneve'`.
+ * Lowercases search text, removes combining marks, folds letters such as ø and ß to o and ss, and collapses spaces.
  *
  * @example
  * ```ts
  * import { normalizeText } from '@earthkit/geocoder'
  * normalizeText('Genève ') // 'geneve'
+ * normalizeText('Tromsø') // 'tromso'
  * ```
  */
 export const normalizeText = (text: string): string => {
@@ -12,6 +24,7 @@ export const normalizeText = (text: string): string => {
     .normalize('NFD')
     .replaceAll(/\p{M}/gu, '')
     .toLowerCase()
+    .replaceAll(/[øłđßæœı]/g, letter => latinFolds.get(letter) ?? letter)
     .replaceAll(/[\s\-‐-―_'’.,]+/g, ' ')
     .trim()
 }
