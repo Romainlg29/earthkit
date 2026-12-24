@@ -26,7 +26,7 @@ import {
 import { type CloudViewNodes, EVOLUTION_PERIOD, EVOLUTION_RATE, SETTLE_FRAMES, VOLUME_SMALLEST_THICKNESS_KILOMETERS } from './cloudNodes.js'
 import {
   CLOUD_PASS_ORDER,
-  type CloudOvercastRequest,
+  createOvercastRequest,
   fillOvercastRequest,
   joinOvercast,
   layersOf,
@@ -146,7 +146,7 @@ export class Clouds implements EarthPlugin {
   /** The atmosphere whose overcast the clouds set while installed, with the earth's other layers. */
   protected overcastAtmosphere: Atmosphere | null = null
   /** What the clouds ask of that atmosphere's overcast, filled in place each frame. */
-  protected readonly overcastRequest: CloudOvercastRequest = { sunOcclusion: 0, topMeters: 0, cameraHeightMeters: 0, drawnShare: 0 }
+  protected readonly overcastRequest = createOvercastRequest(this.shading)
   /** Whether the frame being drawn is one of those: any other frame (tiles loading, the app's own changes) starts them. */
   protected drawingSettleFrame = false
 

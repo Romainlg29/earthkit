@@ -3,7 +3,7 @@ import { CLOUD_QUALITY_LEVELS, CLOUD_VOLUME_FADE_SHARE, type CloudState } from '
 import { HalfFloatType, type Material, type PerspectiveCamera, Vector2 } from 'three'
 import { type CloudHit, type CloudVolume, DOME_TOP_LIGHT_GAIN, cloudOpacity, shellCrossing } from './cloudNodes.js'
 import { findCirrus } from './cirrus.js'
-import { composeCloudLayer, over, stackCloudLayer, type StackedCloudLayer } from './cloudLayerStack.js'
+import { composeCloudLayer, hideBehindUndrawn, over, stackCloudLayer, type StackedCloudLayer } from './cloudLayerStack.js'
 import type { CloudLighting } from './cloudLighting.js'
 import type { CloudMarch } from './cloudMarch.js'
 import type { CloudPassFrame, CloudPixelRay, CloudRayAim, CloudSheetFind } from './cloudPassTypes.js'
@@ -156,6 +156,7 @@ export class CloudPass {
 
       If(visibility.greaterThan(0).and(this.shading.coverage.greaterThan(0)), () => {
         this.drawClouds(pass, { rayCoordinates, viewDirection, direction } as unknown as CloudPixelRay, result as unknown as Node<'vec4'>)
+        hideBehindUndrawn(this.shading, pass, direction as unknown as Node<'vec3'>, result as unknown as Node<'vec4'>)
       })
 
       return result

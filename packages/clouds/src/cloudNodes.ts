@@ -700,6 +700,13 @@ export const diffuseTransmittance = (opticalDepth: Node<'float'>): Node<'float'>
 }
 
 /**
+ * `diffuseTransmittance` on the CPU.
+ *
+ * @internal
+ */
+export const diffuseTransmittanceShare = (opticalDepth: number): number => 1 / (1 + opticalDepth * 0.75 * (1 - CLOUD_ASYMMETRY))
+
+/**
  * How fast the light that diffuses through a flat deck, or cumulus around the camera, takes over with the optical depth under its top: slowly enough
  * that the relief of its top stays.
  *

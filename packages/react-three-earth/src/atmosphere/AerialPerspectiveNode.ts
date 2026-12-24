@@ -293,16 +293,18 @@ export class AerialPerspectiveNode extends Node {
     const seenOcclusion = this.context.getSeenOcclusion(cameraNodes).toConst()
     const openSky = float(1).sub(seenOcclusion).toConst()
     const sun = sky.transmittance.mul(model.solarRadiance).mul(this.context.sunLuminanceFactor).mul(sunDisk).mul(openSky)
+    const horizonHaze = this.context.getOvercastHorizonHaze(cameraNodes, worldDirection).toConst()
     const clearSky = sky.radiance
       .mul(litShare)
       .add(this.context.getMoonlitSkyRadiance(cameraPosition, viewDirectionModel, directionRotation, true))
       .mul(skyLuminanceFactor)
-      .add(this.context.getOvercastHorizonHaze(cameraNodes, worldDirection).mul(litShare))
+      .add(horizonHaze.rgb.mul(litShare))
       .max(0)
     // The covered share shows the deck's underside, unless drawn clouds cover it: the sky stays clear in their gaps.
     const undrawnOcclusion = seenOcclusion.mul(float(1).sub(this.context.drawnCloudShare)).toConst()
     const deck = cameraNodes.overcastRadiance ?? this.context.getOvercastRadiance(cameraNodes.positionKilometers)
-    const skyRadiance = mix(clearSky, deck, undrawnOcclusion).toConst()
+    // Near the horizon the air in front of that deck, lit by it, takes over: the terrain's haze meets the sky at the same grey.
+    const skyRadiance = mix(clearSky, deck.mul(mix(this.context.undrawnDeckBrightness, 1, horizonHaze.a)), undrawnOcclusion).toConst()
     // The Moon and the stars, seen through the air.
     const sunIrradiance = model.solarIrradianceWattsPerSquareMeterNanometer.mul(this.context.sunLuminanceFactor).toConst()
     const nightSky = this.context.nightSky
