@@ -12,6 +12,8 @@ export class DrawnValues {
   protected readonly held: number[] = []
   protected readonly current: number[] = []
   protected index = 0
+  /** How far each number of a place (`followPlace`) may move before the texture is drawn again. */
+  placeToleranceMeters = 0
   protected framesAtRest = 0
   protected staleValue = true
 
@@ -37,6 +39,19 @@ export class DrawnValues {
     this.current[this.index++] = value
     // Not `>`: a NaN on either side counts as a change.
     if (held === undefined || !(Math.abs(value - held) <= tolerance)) this.staleValue = true
+  }
+
+  /** Follows a place, metres, within `placeToleranceMeters`. In an array: V8 allocates each fraction handed to a function it does not inline. @hot */
+  followPlace(values: Float64Array): void {
+    const tolerance = this.placeToleranceMeters
+
+    for (let index = 0; index < values.length; index++) {
+      const value = values[index]!
+      const held = this.held[this.index]
+
+      this.current[this.index++] = value
+      if (held === undefined || !(Math.abs(value - held) <= tolerance)) this.staleValue = true
+    }
   }
 
   /** The texture now holds the values followed since `begin`. @hot */

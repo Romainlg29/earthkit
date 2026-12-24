@@ -8,19 +8,27 @@ import { CollisionGrid, SymbolPlacement } from '../src/vector/symbols/SymbolPlac
 import { radialAnchorOffset, textOffsetForAnchor, variableAnchorShifts } from '../src/vector/worker/labels.js'
 import { candidate } from './helpers/symbolFixtures.js'
 
+const hits = (grid: CollisionGrid, box: number[]): boolean => {
+  grid.box.set(box)
+
+  return grid.hits()
+}
+
 describe('CollisionGrid', () => {
   it('finds boxes overlapping across cells, and none that only touch', () => {
     const grid = new CollisionGrid(64)
 
     grid.reset(500, 300)
-    grid.insert(50, 50, 150, 80)
-    expect(grid.hits(140, 70, 200, 90)).toBe(true)
-    expect(grid.hits(150, 50, 200, 80)).toBe(false)
+    grid.box.set([50, 50, 150, 80])
+    grid.insert()
+    expect(hits(grid, [140, 70, 200, 90])).toBe(true)
+    expect(hits(grid, [150, 50, 200, 80])).toBe(false)
     // Boxes partly off the screen are clamped into the grid.
-    grid.insert(-50, -50, 10, 10)
-    expect(grid.hits(-10, -10, 0, 0)).toBe(true)
+    grid.box.set([-50, -50, 10, 10])
+    grid.insert()
+    expect(hits(grid, [-10, -10, 0, 0])).toBe(true)
     grid.reset(500, 300)
-    expect(grid.hits(140, 70, 200, 90)).toBe(false)
+    expect(hits(grid, [140, 70, 200, 90])).toBe(false)
   })
 })
 

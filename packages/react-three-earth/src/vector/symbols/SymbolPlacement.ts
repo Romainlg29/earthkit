@@ -93,6 +93,11 @@ export class CollisionGrid {
   /** Four numbers per box; the first `boxCount * 4` are live. */
   protected readonly boxes: number[] = []
   protected boxCount = 0
+  /**
+   * The box `hits` and `insert` take: minimum x, minimum y, maximum x, maximum y, in pixels. Not arguments: V8 allocates
+   * each fraction handed to a function it does not inline.
+   */
+  readonly box = new Float64Array(4)
 
   constructor(cellSizePixels = 64) {
     this.cellSizePixels = cellSizePixels
@@ -113,8 +118,13 @@ export class CollisionGrid {
     this.boxCount = 0
   }
 
-  /** True when the box overlaps a box already inserted. */
-  hits(minimumX: number, minimumY: number, maximumX: number, maximumY: number): boolean {
+  /** True when `box` overlaps a box already inserted. @hot */
+  hits(): boolean {
+    const { box } = this
+    const minimumX = box[0]!
+    const minimumY = box[1]!
+    const maximumX = box[2]!
+    const maximumY = box[3]!
     const lastColumn = this.columns - 1
     const lastRow = this.rows - 1
     const cellSizePixels = this.cellSizePixels
@@ -141,7 +151,13 @@ export class CollisionGrid {
     return false
   }
 
-  insert(minimumX: number, minimumY: number, maximumX: number, maximumY: number): void {
+  /** Inserts `box`. @hot */
+  insert(): void {
+    const { box } = this
+    const minimumX = box[0]!
+    const minimumY = box[1]!
+    const maximumX = box[2]!
+    const maximumY = box[3]!
     const index = this.boxCount * 4
 
     this.boxCount++
@@ -311,23 +327,56 @@ export class SymbolPlacement {
     return false
   }
 
+  /** @hot */
   protected hitsPlaced(candidate: PlacementCandidate): boolean {
-    const boxes = candidate.boxes
+    const { boxes } = candidate
 
-    if (boxes === null) return this.grid.hits(candidate.minimumXPixels, candidate.minimumYPixels, candidate.maximumXPixels, candidate.maximumYPixels)
+    if (boxes === null) {
+      this.takeBounds(candidate)
+
+      return this.grid.hits()
+    }
 
     for (let index = 0; index < boxes.length; index += 4) {
-      if (this.grid.hits(boxes[index]!, boxes[index + 1]!, boxes[index + 2]!, boxes[index + 3]!)) return true
+      this.takeBox(boxes, index)
+      if (this.grid.hits()) return true
     }
 
     return false
   }
 
+  /** @hot */
   protected insertBoxes(candidate: PlacementCandidate): void {
-    const boxes = candidate.boxes
+    const { boxes } = candidate
 
-    if (boxes === null) this.grid.insert(candidate.minimumXPixels, candidate.minimumYPixels, candidate.maximumXPixels, candidate.maximumYPixels)
-    else for (let index = 0; index < boxes.length; index += 4) this.grid.insert(boxes[index]!, boxes[index + 1]!, boxes[index + 2]!, boxes[index + 3]!)
+    if (boxes === null) {
+      this.takeBounds(candidate)
+      this.grid.insert()
+
+      return
+    }
+
+    for (let index = 0; index < boxes.length; index += 4) {
+      this.takeBox(boxes, index)
+      this.grid.insert()
+    }
+  }
+
+  /** Hands a candidate's bounds to the grid. @hot */
+  protected takeBounds(candidate: PlacementCandidate): void {
+    const { box } = this.grid
+
+    box[0] = candidate.minimumXPixels
+    box[1] = candidate.minimumYPixels
+    box[2] = candidate.maximumXPixels
+    box[3] = candidate.maximumYPixels
+  }
+
+  /** Hands the box at `index` of a candidate's `boxes` to the grid. @hot */
+  protected takeBox(boxes: ArrayLike<number>, index: number): void {
+    const { box } = this.grid
+
+    for (let side = 0; side < 4; side++) box[side] = boxes[index + side]!
   }
 
   /** The nearest fade state of the same key within the tolerance, skipping those claimed in `placement`. */
