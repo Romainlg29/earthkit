@@ -139,14 +139,15 @@ export const followOnClick = (earth: Earth, tracks: Tracks) => {
 
 `tracks.queryVolume(volume)` gives the ids of the objects in a volume at the clock's time: a longitude-latitude box between
 two heights, or a sphere (`center`, `radiusMeters`, in a straight line). A box whose west is greater than its east crosses the
-antimeridian. Heights are above the `heightReference`, as in `getState`.
+antimeridian. Heights are above the `heightReference`, as in `getState`: with `'ground'`, a sphere
+measures as if the terrain were flat.
 
 ```ts
 import type { Tracks } from '@earthkit/tracks'
 
 const ids: string[] = []
 
-/** Reuses one array, so it can run every frame. */
+/** Reuses one array: nothing to collect when it runs often. */
 export const countCruisingOverFrance = (aircraft: Tracks): number =>
   aircraft.queryVolume({ westDegrees: -5, southDegrees: 42, eastDegrees: 9, northDegrees: 51, minimumHeightMeters: 8000 }, ids).length
 ```
@@ -161,7 +162,8 @@ export const findNear = (positions: PositionColumns, center: [number, number, nu
   found.subarray(0, queryVolume({ center, radiusMeters: 50_000 }, positions, found))
 ```
 
-Both test every object: there is no index to update as they move. `pnpm --filter @earthkit/tracks bench` measures it against a grid,
+Both test every object: there is no index to update as they move. A `Tracks` first works out where each one is, some 0.3 ms per
+thousand on the machine it was measured on: with many thousands, query a few times a second rather than every frame. `pnpm --filter @earthkit/tracks bench` measures it against a grid,
 which only pays past several queries per update of the positions.
 
 ### Heights

@@ -3,12 +3,13 @@ import { geodeticToEarthCentered } from '@earthkit/globe/geodesy'
 
 const DEGREES = Math.PI / 180
 /**
- * Under the ellipsoid's smallest radius of curvature (6 335 km), by more than any height below it. Two places whose verticals
- * are an angle apart are then at least `2 * radius * sin(angle / 2)` apart in a straight line.
+ * Under the ellipsoid's smallest radius of curvature (6 335 km). Two places at or above it whose verticals are an angle
+ * apart are then at least `2 * radius * sin(angle / 2)` apart in a straight line; below it, the depth comes off the radius.
  */
 const SMALLEST_CURVATURE_RADIUS_METERS = 6_300_000
-/** Keeps what lies on a limit of longitude in, past rounding, in degrees: a tenth of a millimetre. */
+/** Keeps what lies on a limit in: a smoothed level flight is a rounding error off its height. Under a millimetre. */
 const ROUNDING_DEGREES = 1e-9
+const ROUNDING_METERS = 1e-6
 
 /** A longitude-latitude box between two heights. West greater than east crosses the antimeridian. */
 export interface BoxVolume extends GeographicBounds {
@@ -142,7 +143,9 @@ export class VolumeTest {
   protected setBox(box: BoxVolume): void {
     const { westDegrees, southDegrees, eastDegrees, northDegrees, minimumHeightMeters = -Infinity, maximumHeightMeters = Infinity } = box
 
-    if (![westDegrees, southDegrees, eastDegrees, northDegrees].every(value => Number.isFinite(value))) {
+    const isFinite = Number.isFinite(westDegrees) && Number.isFinite(southDegrees) && Number.isFinite(eastDegrees) && Number.isFinite(northDegrees)
+
+    if (!isFinite) {
       throw new Error(
         `queryVolume: a box needs finite westDegrees, southDegrees, eastDegrees and northDegrees, got ${westDegrees}, ${southDegrees}, ${eastDegrees} and ${northDegrees}.`,
       )
@@ -159,16 +162,16 @@ export class VolumeTest {
 
     this.isSphere = false
     this.setLongitudes(westDegrees + halfWidth, halfWidth)
-    this.south = southDegrees
-    this.north = northDegrees
-    this.lowest = minimumHeightMeters
-    this.highest = maximumHeightMeters
+    this.setLimits(southDegrees, northDegrees, minimumHeightMeters, maximumHeightMeters)
   }
 
   protected setSphere({ center, radiusMeters }: SphereVolume): void {
-    const [longitudeDegrees, latitudeDegrees, heightMeters = 0] = center
+    const longitudeDegrees = center[0]
+    const latitudeDegrees = center[1]
+    const heightMeters = center[2] ?? 0
+    const isFinite = Number.isFinite(longitudeDegrees) && Number.isFinite(latitudeDegrees) && Number.isFinite(heightMeters)
 
-    if (![longitudeDegrees, latitudeDegrees, heightMeters].every(value => Number.isFinite(value)) || !(radiusMeters >= 0)) {
+    if (!isFinite || !(radiusMeters >= 0)) {
       throw new Error(`queryVolume: a sphere needs a finite center and a radiusMeters of 0 or more, got [${center.join(', ')}] and ${radiusMeters}.`)
     }
 
@@ -178,21 +181,28 @@ export class VolumeTest {
     this.centerY = point[1]!
     this.centerZ = point[2]!
     this.squaredRadius = radiusMeters * radiusMeters
-    this.lowest = heightMeters - radiusMeters
-    this.highest = heightMeters + radiusMeters
-    this.setBoxAround(longitudeDegrees, latitudeDegrees, radiusMeters)
+    this.setBoxAround(longitudeDegrees, latitudeDegrees, heightMeters, radiusMeters)
   }
 
   /** The longitudes and latitudes a sphere can reach; all longitudes when it holds a pole. */
-  protected setBoxAround(longitudeDegrees: number, latitudeDegrees: number, radiusMeters: number): void {
-    const reach = 2 * Math.asin(Math.min(1, radiusMeters / (2 * SMALLEST_CURVATURE_RADIUS_METERS)))
+  protected setBoxAround(longitudeDegrees: number, latitudeDegrees: number, heightMeters: number, radiusMeters: number): void {
+    const lowest = heightMeters - radiusMeters
+    const curvatureRadius = SMALLEST_CURVATURE_RADIUS_METERS + Math.min(0, lowest)
+    // Down to the Earth's core, any direction is within reach.
+    const reach = curvatureRadius > 0 ? 2 * Math.asin(Math.min(1, radiusMeters / (2 * curvatureRadius))) : Math.PI
     const reachDegrees = reach / DEGREES + ROUNDING_DEGREES
     const holdsPole = Math.abs(latitudeDegrees) + reachDegrees >= 90
     const halfWidth = holdsPole ? 180 : Math.asin(Math.min(1, Math.sin(reach) / Math.cos(latitudeDegrees * DEGREES))) / DEGREES
 
-    this.south = latitudeDegrees - reachDegrees
-    this.north = latitudeDegrees + reachDegrees
+    this.setLimits(latitudeDegrees - reachDegrees, latitudeDegrees + reachDegrees, lowest, heightMeters + radiusMeters)
     this.setLongitudes(longitudeDegrees, halfWidth)
+  }
+
+  protected setLimits(southDegrees: number, northDegrees: number, lowestMeters: number, highestMeters: number): void {
+    this.south = southDegrees - ROUNDING_DEGREES
+    this.north = northDegrees + ROUNDING_DEGREES
+    this.lowest = lowestMeters - ROUNDING_METERS
+    this.highest = highestMeters + ROUNDING_METERS
   }
 
   protected setLongitudes(middleDegrees: number, halfWidthDegrees: number): void {
@@ -227,6 +237,7 @@ const volumeTest = new VolumeTest()
  * )
  * console.log(found.subarray(0, count)) // [0]
  * ```
+ * @hot
  */
 export const queryVolume = (volume: GeographicVolume, positions: PositionColumns, target: Uint32Array): number => {
   const { longitudesDegrees, latitudesDegrees, heightsMeters, count = longitudesDegrees.length } = positions

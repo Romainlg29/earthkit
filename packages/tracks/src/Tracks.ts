@@ -409,13 +409,9 @@ export class Tracks implements EarthPlugin {
 
       if (!this.isShownAt(track, timeSeconds)) continue
 
-      // Placed at this very time, its state is right as it is; one that moved too little to see is not placed again.
-      const isPlaced = object.placedSeconds === timeSeconds
-      const state = isPlaced ? object.state : queryState
-
-      if (!isPlaced) track.read(timeSeconds, state)
-
-      if (volumeTest.contains(state.longitudeDegrees, state.latitudeDegrees, state.heightMeters)) target[found++] = object.id
+      // Not the state it was placed with: an object that moved too little to see is not placed again.
+      track.read(timeSeconds, queryState)
+      if (volumeTest.contains(queryState.longitudeDegrees, queryState.latitudeDegrees, queryState.heightMeters)) target[found++] = object.id
     }
 
     target.length = found

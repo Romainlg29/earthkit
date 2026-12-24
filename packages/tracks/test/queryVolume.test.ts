@@ -72,6 +72,20 @@ describe('queryVolume in a box', () => {
     expect(find({ ...across, westDegrees: -180, eastDegrees: 180 }, positions)).toHaveLength(positions.length)
   })
 
+  it('searches single precision columns', () => {
+    const { longitudesDegrees, latitudesDegrees, heightsMeters } = columnsOf([
+      [2.35, 48.86, 9000],
+      [20, 48, 9000],
+    ])
+    const single = {
+      longitudesDegrees: Float32Array.from(longitudesDegrees),
+      latitudesDegrees: Float32Array.from(latitudesDegrees),
+      heightsMeters: Float32Array.from(heightsMeters),
+    }
+
+    expect(queryVolume(france, single, new Uint32Array(2))).toBe(1)
+  })
+
   it('leaves out positions with a NaN and those past count', () => {
     const positions = columnsOf([
       [2, 48, 0],
@@ -120,6 +134,15 @@ describe('queryVolume in a sphere', () => {
     }
   })
 
+  it('finds what is deep below the ellipsoid', () => {
+    const center = [0, 21.454183, -700_000] as const
+    const hypocentre = [0.977309, 21.461385, -700_000] as const
+
+    expect(distanceMeters(center, hypocentre)).toBeLessThan(100_000)
+    expect(find({ center, radiusMeters: 100_000 }, [hypocentre])).toEqual([0])
+    expect(find({ center, radiusMeters: 6_500_000 }, [[180, -80, -6_300_000]])).toEqual([0])
+  })
+
   it('finds the center itself with no radius', () => {
     expect(
       find({ center: [12.3, 45.6, 789], radiusMeters: 0 }, [
@@ -142,10 +165,10 @@ describe('what queryVolume refuses', () => {
   })
 })
 
-describe('Tracks.queryVolume', () => {
-  const model = new Mesh(new BoxGeometry(1, 2, 1), new MeshBasicMaterial())
-  const box = { westDegrees: 0, southDegrees: -1, eastDegrees: 1, northDegrees: 1 }
+const model = new Mesh(new BoxGeometry(1, 2, 1), new MeshBasicMaterial())
+const box = { westDegrees: 0, southDegrees: -1, eastDegrees: 1, northDegrees: 1 }
 
+describe('Tracks.queryVolume', () => {
   it('finds objects where they are at the time of the clock', () => {
     const clock = new TrackClock({ playing: false })
     const tracks = new Tracks({ model, clock, interpolation: 'linear' })
@@ -168,6 +191,41 @@ describe('Tracks.queryVolume', () => {
     expect(tracks.queryVolume({ center: [0.5, 0, 9000], radiusMeters: 1000 })).toEqual(['crossing'])
     clock.seek(30)
     expect(tracks.queryVolume(box)).toEqual(['parked'])
+  })
+})
+
+describe('what Tracks.queryVolume keeps right', () => {
+  it('finds an object by its samples of now, however they came since it was drawn', () => {
+    const tracks = new Tracks({ model, clock: new TrackClock({ playing: false, timeSeconds: 5 }) })
+    const track = tracks.add('a')
+    const { objects } = tracks as unknown as { objects: Array<{ placedSeconds: number }> }
+
+    objects[0]!.placedSeconds = 5
+    track.add({ timeSeconds: 0, position: [50, 40, 1000] })
+    expect(tracks.queryVolume(box)).toEqual([])
+    expect(tracks.queryVolume({ center: [50, 40, 1000], radiusMeters: 10 })).toEqual(['a'])
+    tracks.addSample('a', { timeSeconds: 5, position: [0.5, 0, 0] })
+    expect(tracks.queryVolume(box)).toEqual(['a'])
+  })
+
+  it('keeps a level flight in at a limit of its own height, and an object parked on a side of the box', () => {
+    const clock = new TrackClock({ playing: false })
+    const tracks = new Tracks({ model, clock })
+    const heightMeters = 11_277.6
+
+    for (let sample = 0, timeSeconds = 1.8e9; sample < 40; sample++, timeSeconds += 5 + ((sample * 7) % 11)) {
+      tracks.addSample('level', { timeSeconds, position: [sample * 0.01, 0.5, heightMeters] })
+    }
+
+    for (let step = 0; step < 3000; step++) {
+      clock.seek(1.8e9 + step * 0.1037)
+      expect(tracks.queryVolume({ ...box, minimumHeightMeters: heightMeters, maximumHeightMeters: heightMeters })).toEqual(['level'])
+    }
+
+    for (let latitude = -90; latitude <= 90; latitude++) {
+      tracks.add('parked', { samples: [{ timeSeconds: 0, position: [7, latitude] }] })
+      expect(tracks.queryVolume({ westDegrees: 6, southDegrees: latitude, eastDegrees: 8, northDegrees: latitude })).toEqual(['parked'])
+    }
   })
 
   it('leaves out objects hidden outside their samples', () => {
