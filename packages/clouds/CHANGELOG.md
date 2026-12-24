@@ -1,5 +1,11 @@
 # @earthkit/clouds
 
+## 0.1.0-beta.6
+
+### Patch Changes
+
+- Thin clouds and cloud edges near the camera no longer show fine parallel lines a few pixels apart, clearest at a low exposure, nor do rain shafts along their lower edges. Each pixel's steps now start at a random share of a step instead of a regular pattern's. ([#452](https://github.com/Romainlg29/earthkit/pull/452))
+
 ## 0.1.0-beta.5
 
 ### Patch Changes

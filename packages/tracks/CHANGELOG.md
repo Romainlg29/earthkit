@@ -1,5 +1,11 @@
 # @earthkit/tracks
 
+## 0.1.0-beta.6
+
+### Minor Changes
+
+- `Tracks.queryVolume` lists the objects in a volume at the clock's time: a longitude-latitude box or a GeoJSON polygon between two heights, or a sphere. `Tracks.queryVolumes` does it for many volumes in one call, such as which sector each aircraft is in: with thousands of objects, a hundred take little longer than one. ([#453](https://github.com/Romainlg29/earthkit/pull/453))
+
 ## 0.1.0-beta.5
 
 No changes: released with the other `@earthkit` packages.
