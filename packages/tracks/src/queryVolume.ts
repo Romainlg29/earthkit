@@ -1,6 +1,8 @@
 import type { GeographicBounds } from '@earthkit/globe'
 import { geodeticToEarthCentered } from '@earthkit/globe/geodesy'
 
+import { PolygonTest, type PolygonGeometry } from './polygonTest.js'
+
 const DEGREES = Math.PI / 180
 /**
  * Under the ellipsoid's smallest radius of curvature (6 335 km). Two places at or above it whose verticals are an angle
@@ -11,12 +13,25 @@ const SMALLEST_CURVATURE_RADIUS_METERS = 6_300_000
 const ROUNDING_DEGREES = 1e-9
 const ROUNDING_METERS = 1e-6
 
-/** A longitude-latitude box between two heights. West greater than east crosses the antimeridian. */
-export interface BoxVolume extends GeographicBounds {
+/** The heights a volume lies between. */
+export interface HeightLimits {
   /** Default: no lower limit. */
   minimumHeightMeters?: number
   /** Default: no upper limit. */
   maximumHeightMeters?: number
+}
+
+/** A longitude-latitude box between two heights. West greater than east crosses the antimeridian. */
+export interface BoxVolume extends GeographicBounds, HeightLimits {}
+
+/**
+ * A region of any outline between two heights: an airspace, a country. Sides run straight in longitude and latitude, as GeoJSON
+ * says, and the short way round: one of more than 180 degrees needs points between, except in a four-cornered box around the
+ * world. A position right on a side may count either way.
+ */
+export interface PolygonVolume extends HeightLimits {
+  /** A GeoJSON `Polygon`, with its holes, or `MultiPolygon`: the `geometry` of a feature. */
+  polygon: PolygonGeometry
 }
 
 /** Everything within a straight-line distance of a point. */
@@ -26,8 +41,8 @@ export interface SphereVolume {
   radiusMeters: number
 }
 
-/** What `queryVolume` and `Tracks.queryVolume` search: a box or a sphere, its limits included. */
-export type GeographicVolume = BoxVolume | SphereVolume
+/** What `queryVolume` and `Tracks.queryVolume` search: a box or a sphere, its limits included, or a polygon. */
+export type GeographicVolume = BoxVolume | SphereVolume | PolygonVolume
 
 /** Positions as one array per coordinate, the fastest to search. A position with a NaN is in no volume. */
 export interface PositionColumns {
@@ -42,7 +57,7 @@ export interface PositionColumns {
 const point = new Float64Array(3)
 
 /**
- * A volume made ready to test positions: a box for all, then the distance for a sphere.
+ * A volume made ready to test positions: a box for all, then the distance for a sphere or the outline of a polygon.
  *
  * @internal
  */
@@ -53,7 +68,8 @@ export class VolumeTest {
   protected north = 0
   protected lowest = 0
   protected highest = 0
-  protected isSphere = false
+  protected shape: 'box' | 'sphere' | 'polygon' = 'box'
+  protected readonly polygon = new PolygonTest()
   protected centerX = 0
   protected centerY = 0
   protected centerZ = 0
@@ -61,6 +77,7 @@ export class VolumeTest {
 
   set(volume: GeographicVolume): this {
     if ('radiusMeters' in volume) this.setSphere(volume)
+    else if ('polygon' in volume) this.setPolygon(volume)
     else this.setBox(volume)
 
     return this
@@ -76,7 +93,7 @@ export class VolumeTest {
       heightMeters >= this.lowest &&
       heightMeters <= this.highest &&
       (across <= this.halfWidth || Math.abs(across - 360) <= this.halfWidth) &&
-      (!this.isSphere || this.isWithinRadius(longitudeDegrees, latitudeDegrees, heightMeters))
+      (this.shape === 'box' || this.isWithinShape(longitudeDegrees, latitudeDegrees, heightMeters))
     )
   }
 
@@ -84,7 +101,7 @@ export class VolumeTest {
   search(positions: PositionColumns, target: Uint32Array): number {
     const found = this.searchBox(positions, target)
 
-    return this.isSphere ? this.keepWithinRadius(positions, target, found) : found
+    return this.shape === 'box' ? found : this.keepWithinShape(positions, target, found)
   }
 
   /**
@@ -118,16 +135,23 @@ export class VolumeTest {
   }
 
   /** @hot */
-  protected keepWithinRadius({ longitudesDegrees, latitudesDegrees, heightsMeters }: PositionColumns, target: Uint32Array, count: number): number {
+  protected keepWithinShape({ longitudesDegrees, latitudesDegrees, heightsMeters }: PositionColumns, target: Uint32Array, count: number): number {
     let found = 0
 
     for (let candidate = 0; candidate < count; candidate++) {
       const index = target[candidate]!
 
-      if (this.isWithinRadius(longitudesDegrees[index]!, latitudesDegrees[index]!, heightsMeters[index]!)) target[found++] = index
+      if (this.isWithinShape(longitudesDegrees[index]!, latitudesDegrees[index]!, heightsMeters[index]!)) target[found++] = index
     }
 
     return found
+  }
+
+  /** @hot */
+  protected isWithinShape(longitudeDegrees: number, latitudeDegrees: number, heightMeters: number): boolean {
+    if (this.shape === 'polygon') return this.polygon.contains(longitudeDegrees, latitudeDegrees)
+
+    return this.isWithinRadius(longitudeDegrees, latitudeDegrees, heightMeters)
   }
 
   /** @hot */
@@ -141,7 +165,7 @@ export class VolumeTest {
   }
 
   protected setBox(box: BoxVolume): void {
-    const { westDegrees, southDegrees, eastDegrees, northDegrees, minimumHeightMeters = -Infinity, maximumHeightMeters = Infinity } = box
+    const { westDegrees, southDegrees, eastDegrees, northDegrees } = box
 
     const isFinite = Number.isFinite(westDegrees) && Number.isFinite(southDegrees) && Number.isFinite(eastDegrees) && Number.isFinite(northDegrees)
 
@@ -153,16 +177,26 @@ export class VolumeTest {
 
     if (!(southDegrees <= northDegrees)) throw new Error(`queryVolume: southDegrees (${southDegrees}) must not be above northDegrees (${northDegrees}).`)
 
-    if (!(minimumHeightMeters <= maximumHeightMeters)) {
-      throw new Error(`queryVolume: minimumHeightMeters (${minimumHeightMeters}) must not be above maximumHeightMeters (${maximumHeightMeters}).`)
-    }
-
     const width = eastDegrees - westDegrees
     const halfWidth = width >= 360 ? 180 : (width - 360 * Math.floor(width / 360)) / 2
 
-    this.isSphere = false
+    this.shape = 'box'
     this.setLongitudes(westDegrees + halfWidth, halfWidth)
-    this.setLimits(southDegrees, northDegrees, minimumHeightMeters, maximumHeightMeters)
+    this.setLimits(southDegrees, northDegrees)
+    this.setHeights(box)
+  }
+
+  protected setPolygon(volume: PolygonVolume): void {
+    const { polygon } = this
+
+    this.shape = 'polygon'
+    polygon.set(volume.polygon)
+    const halfWidth = Math.min(180, (polygon.eastDegrees - polygon.westDegrees) / 2)
+
+    // Without an outline the limits stay at infinity, and nothing is between them.
+    this.setLongitudes(halfWidth >= 0 ? polygon.westDegrees + halfWidth : 0, halfWidth)
+    this.setLimits(polygon.southDegrees, polygon.northDegrees)
+    this.setHeights(volume)
   }
 
   protected setSphere({ center, radiusMeters }: SphereVolume): void {
@@ -176,7 +210,7 @@ export class VolumeTest {
     }
 
     geodeticToEarthCentered(longitudeDegrees * DEGREES, latitudeDegrees * DEGREES, heightMeters, point)
-    this.isSphere = true
+    this.shape = 'sphere'
     this.centerX = point[0]!
     this.centerY = point[1]!
     this.centerZ = point[2]!
@@ -194,15 +228,24 @@ export class VolumeTest {
     const holdsPole = Math.abs(latitudeDegrees) + reachDegrees >= 90
     const halfWidth = holdsPole ? 180 : Math.asin(Math.min(1, Math.sin(reach) / Math.cos(latitudeDegrees * DEGREES))) / DEGREES
 
-    this.setLimits(latitudeDegrees - reachDegrees, latitudeDegrees + reachDegrees, lowest, heightMeters + radiusMeters)
+    this.setLimits(latitudeDegrees - reachDegrees, latitudeDegrees + reachDegrees)
+    this.lowest = lowest - ROUNDING_METERS
+    this.highest = heightMeters + radiusMeters + ROUNDING_METERS
     this.setLongitudes(longitudeDegrees, halfWidth)
   }
 
-  protected setLimits(southDegrees: number, northDegrees: number, lowestMeters: number, highestMeters: number): void {
+  protected setLimits(southDegrees: number, northDegrees: number): void {
     this.south = southDegrees - ROUNDING_DEGREES
     this.north = northDegrees + ROUNDING_DEGREES
-    this.lowest = lowestMeters - ROUNDING_METERS
-    this.highest = highestMeters + ROUNDING_METERS
+  }
+
+  protected setHeights({ minimumHeightMeters = -Infinity, maximumHeightMeters = Infinity }: HeightLimits): void {
+    if (!(minimumHeightMeters <= maximumHeightMeters)) {
+      throw new Error(`queryVolume: minimumHeightMeters (${minimumHeightMeters}) must not be above maximumHeightMeters (${maximumHeightMeters}).`)
+    }
+
+    this.lowest = minimumHeightMeters - ROUNDING_METERS
+    this.highest = maximumHeightMeters + ROUNDING_METERS
   }
 
   protected setLongitudes(middleDegrees: number, halfWidthDegrees: number): void {
@@ -214,9 +257,9 @@ export class VolumeTest {
 const volumeTest = new VolumeTest()
 
 /**
- * Finds the positions in a volume (the aircraft over a region between two heights, everything within 50 km of a point), for
+ * Finds the positions in a volume (the aircraft over a region between two heights, everything within 50 km of a point, the ships in a zone), for
  * positions the app holds itself, up to millions. Writes their indices into `target`, in order, and returns how many. It tests
- * every position, so there is no index to keep as they move, and allocates nothing. For objects in a `Tracks`, use its own
+ * every position, so there is no index to keep as they move, and allocates nothing per position. For objects in a `Tracks`, use its own
  * `queryVolume`.
  *
  * @param target - As long as the positions searched: any number of them can be in the volume.

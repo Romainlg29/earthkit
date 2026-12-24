@@ -2,25 +2,8 @@ import { geodeticToEarthCentered } from '@earthkit/globe/geodesy'
 import { BoxGeometry, Mesh, MeshBasicMaterial } from 'three'
 import { describe, expect, it } from 'vitest'
 
-import { queryVolume, TrackClock, Tracks, type GeographicVolume } from '../src/index.js'
-
-const createRandom = (seed: number) => () => {
-  seed = (seed * 16_807) % 2_147_483_647
-
-  return seed / 2_147_483_647
-}
-
-const columnsOf = (positions: ReadonlyArray<readonly [number, number, number]>) => ({
-  longitudesDegrees: Float64Array.from(positions, position => position[0]),
-  latitudesDegrees: Float64Array.from(positions, position => position[1]),
-  heightsMeters: Float64Array.from(positions, position => position[2]),
-})
-
-const find = (volume: GeographicVolume, positions: ReadonlyArray<readonly [number, number, number]>): number[] => {
-  const target = new Uint32Array(positions.length)
-
-  return [...target.subarray(0, queryVolume(volume, columnsOf(positions), target))]
-}
+import { queryVolume, TrackClock, Tracks } from '../src/index.js'
+import { columnsOf, createRandom, find } from './findInVolume.js'
 
 const toCartesian = ([longitude, latitude, height]: readonly [number, number, number]): Float64Array => {
   const target = new Float64Array(3)
@@ -195,6 +178,21 @@ describe('Tracks.queryVolume', () => {
     expect(tracks.queryVolume(box)).toEqual(['crossing', 'parked'])
     expect(tracks.queryVolume({ ...box, minimumHeightMeters: 100 })).toEqual(['crossing'])
     expect(tracks.queryVolume({ center: [0.5, 0, 9000], radiusMeters: 1000 })).toEqual(['crossing'])
+    expect(
+      tracks.queryVolume({
+        polygon: {
+          type: 'Polygon',
+          coordinates: [
+            [
+              [0, -1],
+              [1, -1],
+              [0.5, 1],
+            ],
+          ],
+        },
+        minimumHeightMeters: 100,
+      }),
+    ).toEqual(['crossing'])
     clock.seek(30)
     expect(tracks.queryVolume(box)).toEqual(['parked'])
   })
