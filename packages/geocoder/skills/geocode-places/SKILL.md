@@ -141,6 +141,9 @@ extra `parameters`.
 | `MapTilerProvider` | `https://api.maptiler.com/geocoding` | yes | yes | `key`, `countryCodes`; reads Mapbox v5 answers too |
 | `GeoJSONProvider` | none: in memory | yes | yes | the app's own features; `nameProperty`, `searchProperties`, `description` |
 
+`GeoJSONProvider` normalizes both the query and the indexed text. A search for `tromso` finds `Tromsø`, and
+`strasse` matches `Straße`. Results keep the original spelling.
+
 ```ts
 import { GeoJSONProvider, Geocoder, NominatimProvider, PhotonProvider } from '@earthkit/geocoder'
 import type { FeatureCollection } from 'geojson'

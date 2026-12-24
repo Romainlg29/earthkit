@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { normalizeText } from '../src/index.js'
+import { GeoJSONProvider, normalizeText } from '../src/index.js'
 import { local } from './helpers/places.js'
 
 describe('normalizeText', () => {
@@ -8,10 +8,28 @@ describe('normalizeText', () => {
     expect(normalizeText('  Genève-Cornavin ')).toBe('geneve cornavin')
     expect(normalizeText("L'Aiguille du Midi")).toBe('l aiguille du midi')
   })
+
+  it('folds Latin letters that do not decompose into a base letter and a mark', () => {
+    expect(normalizeText('Tromsø')).toBe('tromso')
+    expect(normalizeText('Đà Nẵng')).toBe('da nang')
+    expect(normalizeText('Straße')).toBe('strasse')
+    expect(normalizeText('Łódź')).toBe('lodz')
+    expect(normalizeText('Ærøskøbing')).toBe('aeroskobing')
+    expect(normalizeText('Cœur')).toBe('coeur')
+    expect(normalizeText('Iğdır')).toBe('igdir')
+  })
 })
 
 describe('GeoJSONProvider', () => {
   const options = { limit: 10, autocomplete: true }
+
+  it('finds Tromsø by its ASCII spelling and keeps the original name', async () => {
+    const provider = new GeoJSONProvider({
+      features: [{ type: 'Feature', properties: { name: 'Tromsø' }, geometry: { type: 'Point', coordinates: [18.96, 69.65] } }],
+    })
+
+    expect((await provider.search('tromso', options))[0]?.name).toBe('Tromsø')
+  })
 
   it('finds names without accents or case, the closest match first', async () => {
     const results = await local().search('mont', options)
