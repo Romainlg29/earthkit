@@ -1,6 +1,6 @@
 # @earthkit/analysis
 
-[![npm](https://img.shields.io/npm/v/@earthkit/analysis/beta?label=npm&color=cb3837)](https://www.npmjs.com/package/@earthkit/analysis)
+[![npm](https://img.shields.io/npm/v/@earthkit/analysis?label=npm&color=cb3837)](https://www.npmjs.com/package/@earthkit/analysis)
 ![status: beta](https://img.shields.io/badge/status-beta-yellow)
 [![docs](https://img.shields.io/badge/docs-earthkit-blue)](https://romainlg29.github.io/earthkit/)
 
@@ -12,7 +12,7 @@ see each other, how many hours of sunshine the ground gets, how much earth to mo
 already loaded, in the browser.
 
 ```sh
-pnpm add -E @earthkit/analysis@beta @earthkit/globe@beta three@0.187.0
+pnpm add -E @earthkit/analysis @earthkit/globe three@0.187.0
 ```
 
 ```tsx no-check

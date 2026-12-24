@@ -1,6 +1,6 @@
 # @earthkit/controls
 
-[![npm](https://img.shields.io/npm/v/@earthkit/controls/beta?label=npm&color=cb3837)](https://www.npmjs.com/package/@earthkit/controls)
+[![npm](https://img.shields.io/npm/v/@earthkit/controls?label=npm&color=cb3837)](https://www.npmjs.com/package/@earthkit/controls)
 ![status: beta](https://img.shields.io/badge/status-beta-yellow)
 [![docs](https://img.shields.io/badge/docs-earthkit-blue)](https://romainlg29.github.io/earthkit/)
 
@@ -18,7 +18,7 @@ Touch gestures, box zoom and the map's accessibility keep working around them.
 | `OrbitTargetController` | drag turns around the target, wheel closer or farther; follows a moving target, `autoRotateRadiansPerSecond` |
 
 ```sh
-pnpm add -E @earthkit/controls@beta @earthkit/globe@beta three@0.187.0
+pnpm add -E @earthkit/controls @earthkit/globe three@0.187.0
 ```
 
 ```tsx no-check

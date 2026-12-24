@@ -1,6 +1,6 @@
 # @earthkit/draw
 
-[![npm](https://img.shields.io/npm/v/@earthkit/draw/beta?label=npm&color=cb3837)](https://www.npmjs.com/package/@earthkit/draw)
+[![npm](https://img.shields.io/npm/v/@earthkit/draw?label=npm&color=cb3837)](https://www.npmjs.com/package/@earthkit/draw)
 ![status: beta](https://img.shields.io/badge/status-beta-yellow)
 [![docs](https://img.shields.io/badge/docs-earthkit-blue)](https://romainlg29.github.io/earthkit/)
 
@@ -12,7 +12,7 @@ strings, polygons and shapes on the globe and the flat map, as GeoJSON. It is a 
 public API, and it ships no UI: your app draws the toolbar.
 
 ```sh
-pnpm add -E @earthkit/draw@beta @earthkit/globe@beta three@0.187.0
+pnpm add -E @earthkit/draw @earthkit/globe three@0.187.0
 ```
 
 ```tsx no-check

@@ -1,6 +1,6 @@
 # @earthkit/scatter
 
-[![npm](https://img.shields.io/npm/v/@earthkit/scatter/beta?label=npm&color=cb3837)](https://www.npmjs.com/package/@earthkit/scatter)
+[![npm](https://img.shields.io/npm/v/@earthkit/scatter?label=npm&color=cb3837)](https://www.npmjs.com/package/@earthkit/scatter)
 ![status: beta](https://img.shields.io/badge/status-beta-yellow)
 [![docs](https://img.shields.io/badge/docs-earthkit-blue)](https://romainlg29.github.io/earthkit/)
 
@@ -22,7 +22,7 @@ your object (trees, rocks, anything) standing on the terrain.
 Apart from grass, it ships no objects: the geometry is yours.
 
 ```sh
-pnpm add -E @earthkit/scatter@beta @earthkit/globe@beta three@0.187.0
+pnpm add -E @earthkit/scatter @earthkit/globe three@0.187.0
 ```
 
 ```tsx no-check

@@ -1,6 +1,6 @@
 # @earthkit/baked-atmosphere
 
-[![npm](https://img.shields.io/npm/v/@earthkit/baked-atmosphere/beta?label=npm&color=cb3837)](https://www.npmjs.com/package/@earthkit/baked-atmosphere)
+[![npm](https://img.shields.io/npm/v/@earthkit/baked-atmosphere?label=npm&color=cb3837)](https://www.npmjs.com/package/@earthkit/baked-atmosphere)
 ![status: beta](https://img.shields.io/badge/status-beta-yellow)
 [![docs](https://img.shields.io/badge/docs-earthkit-blue)](https://romainlg29.github.io/earthkit/)
 
@@ -12,7 +12,7 @@ one 3 MB file, so that a first visit downloads them instead of generating them (
 phone). It lives in its own package to keep `@earthkit/globe` small.
 
 ```sh
-pnpm add -E @earthkit/baked-atmosphere@beta @earthkit/globe@beta three@0.187.0
+pnpm add -E @earthkit/baked-atmosphere @earthkit/globe three@0.187.0
 ```
 
 ```tsx no-check

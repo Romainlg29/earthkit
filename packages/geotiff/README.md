@@ -1,6 +1,6 @@
 # @earthkit/geotiff
 
-[![npm](https://img.shields.io/npm/v/@earthkit/geotiff/beta?label=npm&color=cb3837)](https://www.npmjs.com/package/@earthkit/geotiff)
+[![npm](https://img.shields.io/npm/v/@earthkit/geotiff?label=npm&color=cb3837)](https://www.npmjs.com/package/@earthkit/geotiff)
 ![status: beta](https://img.shields.io/badge/status-beta-yellow)
 [![docs](https://img.shields.io/badge/docs-earthkit-blue)](https://romainlg29.github.io/earthkit/)
 
@@ -12,7 +12,7 @@ straight from where they lie, only the parts in view, in a worker. Pictures, sin
 Mercator, UTM or any projection proj4 knows.
 
 ```sh
-pnpm add -E @earthkit/geotiff@beta @earthkit/globe@beta three@0.187.0
+pnpm add -E @earthkit/geotiff @earthkit/globe three@0.187.0
 ```
 
 ```tsx no-check

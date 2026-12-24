@@ -32,7 +32,7 @@ It does not step the engine, and it depends on none: you pass in the Rapier modu
 ## Setup
 
 ```sh
-pnpm add @earthkit/physics@beta @dimforge/rapier3d-compat
+pnpm add @earthkit/physics @dimforge/rapier3d-compat
 ```
 
 ```tsx

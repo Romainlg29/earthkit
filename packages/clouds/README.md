@@ -1,6 +1,6 @@
 # @earthkit/clouds
 
-[![npm](https://img.shields.io/npm/v/@earthkit/clouds/beta?label=npm&color=cb3837)](https://www.npmjs.com/package/@earthkit/clouds)
+[![npm](https://img.shields.io/npm/v/@earthkit/clouds?label=npm&color=cb3837)](https://www.npmjs.com/package/@earthkit/clouds)
 ![status: beta](https://img.shields.io/badge/status-beta-yellow)
 [![docs](https://img.shields.io/badge/docs-earthkit-blue)](https://romainlg29.github.io/earthkit/)
 
@@ -17,7 +17,7 @@ whole globe that needs no data:
 - shadows on the ground, the sea and lit models (`<CloudShadows>`).
 
 ```sh
-pnpm add -E @earthkit/clouds@beta @earthkit/globe@beta three@0.187.0
+pnpm add -E @earthkit/clouds @earthkit/globe three@0.187.0
 ```
 
 ```tsx no-check

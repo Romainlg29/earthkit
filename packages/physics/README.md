@@ -1,6 +1,6 @@
 # @earthkit/physics
 
-[![npm](https://img.shields.io/npm/v/@earthkit/physics/beta?label=npm&color=cb3837)](https://www.npmjs.com/package/@earthkit/physics)
+[![npm](https://img.shields.io/npm/v/@earthkit/physics?label=npm&color=cb3837)](https://www.npmjs.com/package/@earthkit/physics)
 ![status: beta](https://img.shields.io/badge/status-beta-yellow)
 [![docs](https://img.shields.io/badge/docs-earthkit-blue)](https://romainlg29.github.io/earthkit/)
 
@@ -15,7 +15,7 @@ Solid ground for a physics engine on an [`@earthkit/globe`](https://github.com/R
 - An adapter for [Rapier](https://rapier.rs), and a two-method interface for any other engine. The package depends on neither.
 
 ```sh
-pnpm add -E @earthkit/physics@beta @earthkit/globe@beta three@0.187.0
+pnpm add -E @earthkit/physics @earthkit/globe three@0.187.0
 pnpm add @dimforge/rapier3d-compat
 ```
 
