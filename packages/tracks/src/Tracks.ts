@@ -3,6 +3,7 @@ import type { ScreenPosition } from '@earthkit/globe/geodesy'
 import { PLUGIN_API_VERSION, type EarthPlugin, type PluginContext, type PluginFrame } from '@earthkit/globe/plugin'
 import { Box3, Color, Matrix4, Sphere, Vector3, type ColorRepresentation, type Object3D, type PerspectiveCamera } from 'three'
 
+import { VolumeTest, type GeographicVolume } from './queryVolume.js'
 import { Track, type TrackInterpolation, type TrackSample, type TrackState } from './Track.js'
 import { TrackClock } from './TrackClock.js'
 import { TrackTrails, type Trail, type TrackTrailOptions } from './trackTrails.js'
@@ -87,6 +88,8 @@ const createState = (): TrackState => ({
   speedMetersPerSecond: 0,
 })
 const trailState = createState()
+const queryState = createState()
+const volumeTest = new VolumeTest()
 const instance: GeographicInstance = {
   longitudeDegrees: 0,
   latitudeDegrees: 0,
@@ -380,6 +383,46 @@ export class Tracks implements EarthPlugin {
     return nearest
   }
 
+  /**
+   * The ids of the objects in a volume at the clock's time, written into `target` from its start: a longitude-latitude box
+   * between two heights, or a sphere. Heights are above the setting's `heightReference`, as in `getState`. Objects hidden
+   * outside their samples (`showOutsideSamples: false`) are left out.
+   *
+   * @example
+   * ```ts
+   * import type { Tracks } from '@earthkit/tracks'
+   *
+   * declare const aircraft: Tracks
+   *
+   * const overFrance = aircraft.queryVolume({ westDegrees: -5, southDegrees: 42, eastDegrees: 9, northDegrees: 51, minimumHeightMeters: 8000 })
+   * const nearParis = aircraft.queryVolume({ center: [2.35, 48.86], radiusMeters: 50_000 })
+   * console.log(overFrance.length, nearParis)
+   * ```
+   */
+  queryVolume(volume: GeographicVolume, target: string[] = []): string[] {
+    const { timeSeconds } = this.clock
+    let found = 0
+
+    volumeTest.set(volume)
+    for (const object of this.objects) {
+      const { track } = object
+
+      if (!this.isShownAt(track, timeSeconds)) continue
+
+      // Placed at this very time, its state is right as it is; one that moved too little to see is not placed again.
+      const isPlaced = object.placedSeconds === timeSeconds
+      const state = isPlaced ? object.state : queryState
+
+      if (!isPlaced) track.read(timeSeconds, state)
+
+      if (volumeTest.contains(state.longitudeDegrees, state.latitudeDegrees, state.heightMeters)) target[found++] = object.id
+    }
+
+    target.length = found
+
+    return target
+  }
+
   protected changed(): void {
     this.placeAll = true
     this.context?.earth.requestFrame()
@@ -475,10 +518,9 @@ export class Tracks implements EarthPlugin {
     const { state, track } = object
     const { settings, clock } = this
     const { timeSeconds } = clock
-    const hasSamples = track.read(timeSeconds, state)
-    const within = timeSeconds >= track.startSeconds && timeSeconds <= track.endSeconds + track.extrapolateSeconds
 
-    object.shown = hasSamples && (within || settings.showOutsideSamples)
+    track.read(timeSeconds, state)
+    object.shown = this.isShownAt(track, timeSeconds)
     object.placedSeconds = timeSeconds
     if (object.shown && settings.heightReference === 'ground') this.readGround(frame, object)
 
@@ -498,6 +540,13 @@ export class Tracks implements EarthPlugin {
     instance.scaleY = scale
     instance.scaleZ = scale
     this.instances.setAt(index, instance)
+  }
+
+  /** Whether a track has a place to show at a time. @hot */
+  protected isShownAt(track: Track, timeSeconds: number): boolean {
+    if (track.sampleCount === 0) return false
+
+    return this.settings.showOutsideSamples || (timeSeconds >= track.startSeconds && timeSeconds <= track.endSeconds + track.extrapolateSeconds)
   }
 
   /** Where an object was last placed, into `scenePosition`. @hot */
