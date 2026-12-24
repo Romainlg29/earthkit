@@ -237,7 +237,6 @@ const volumeTest = new VolumeTest()
  * )
  * console.log(found.subarray(0, count)) // [0]
  * ```
- * @hot
  */
 export const queryVolume = (volume: GeographicVolume, positions: PositionColumns, target: Uint32Array): number => {
   const { longitudesDegrees, latitudesDegrees, heightsMeters, count = longitudesDegrees.length } = positions
