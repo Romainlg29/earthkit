@@ -114,7 +114,7 @@ const mathNode = (node: MathNode): TslNode => {
   const [first, second] = operands as [TslNode, TslNode]
   const rest = operands.slice(1)
 
-  if (['round', 'floor', 'ceil'].includes(node.operator)) return roundingNode(node.operator, first)
+  if (isRoundingOperator(node.operator)) return roundingNode(node.operator, first)
 
   switch (node.operator) {
     case '+':
@@ -180,14 +180,19 @@ const logicNode = (node: LogicNode): TslNode => {
   return operands.slice(1).reduce((result, value) => (isAll ? result.and(value) : result.or(value)), first)
 }
 
-const roundingNode = (operator: MathNode['operator'], first: TslNode): TslNode => {
+type RoundingOperator = 'round' | 'floor' | 'ceil'
+
+const isRoundingOperator = (operator: MathNode['operator']): operator is RoundingOperator =>
+  operator === 'round' || operator === 'floor' || operator === 'ceil'
+
+const roundingNode = (operator: RoundingOperator, first: TslNode): TslNode => {
   switch (operator) {
     case 'round':
       // MapLibre rounds halves away from zero, unlike WGSL round.
       return shaderFunctions.floor(shaderFunctions.abs(first).add(0.5)).mul(shaderFunctions.sign(first))
     case 'floor':
       return shaderFunctions.floor(first)
-    default:
+    case 'ceil':
       return shaderFunctions.ceil(first)
   }
 }
