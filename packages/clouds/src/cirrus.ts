@@ -20,7 +20,7 @@ const CIRRUS_STEP_GROWTH = 12
 const CIRRUS_GROWTH_KILOMETERS = 120
 /** How slanted the rays are, as lengths over the layer's thickness, over which details finer than two steps fade out (`marchCirrus`). */
 const CIRRUS_SOFTENING_SLANTS = [2, 6] as const
-/** How much of a step the dither moves the samples: all of it shows as a comb at a third of the resolution. */
+/** How much of a step the dither moves the samples: all of it showed as a comb at a third of the resolution. */
 const CIRRUS_JITTER = 0.5
 /** How long a ray through the layer reads the coverage once: it changes over tens of kilometres at its finest. */
 const COVERAGE_ONCE_KILOMETERS = 30

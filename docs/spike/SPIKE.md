@@ -2527,7 +2527,7 @@ reads sit in one loop with one call: as three loops, which compilers inline, the
 compiling. The patches are read first: the swirls and fibres only where the patches come near enough to the threshold for them
 to matter, and only down to the octave that shows. It is drawn at a third of the screen's width and height, not half: soft as it is, the
 frames rebuilt together hide it. On an M4 at 1920x1080 the first version (8 even steps, all reads) cost 4.6 ms a frame more than the sheet. This
-one, before the change below, cost 0.6 ms more on average (0.9 ms on the median). At that resolution the dither shows as a comb in slanted
+one, before the change below, cost 0.6 ms more on average (0.9 ms on the median). At that resolution the dither, then in a regular pattern, showed as a comb in slanted
 rays, so it moves the samples by half a step, and rays over six times the thickness long keep no detail finer than two steps: near the horizon that is
 usually the patches alone, without fibres.
 
@@ -2547,7 +2547,8 @@ own share of a step, so their banding becomes a fine grain. That share is a hash
 gradient noise, whose neighbours follow each other along straight lines: what is left of the newest frame in the rebuild (a tenth of it) drew
 parallel lines 3.1 and 3.7 pixels apart at half resolution, 2 levels strong on thin clouds by an exposure of 1.5 (the default 10 hides most of it near white).
 In a simulation of the rebuild the hash leaves lines a fifth as strong, for a grain a quarter stronger; 64 by 64 blue noise did no better, and the
-R2 sequence kept lines as strong. The rain shafts, stepped by the same share, lost the comb along their lower edges too. The share also moves each frame, and must not keep step with the
+R2 sequence kept lines as strong. The rain shafts, stepped by the same share, lost the comb along their lower edges too, and
+the fade from the volume to the far layer, which compares the same share, looks the same from 7 km up. The share also moves each frame, and must not keep step with the
 rays' eight offsets: at 0.618 a frame it moved by only 0.056 each time an offset came back, so the frames blended together never averaged out and left
 a grid of dots one low-resolution pixel apart. It moves by 0.577 now, which is 0.618 over eight frames. A short ray (up or down through the layer) takes
 fewer steps, about one per `VOLUME_SHORTEST_STEP_KILOMETERS`.
