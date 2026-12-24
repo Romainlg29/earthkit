@@ -88,3 +88,15 @@ export class Anchor extends Object3D {
     this.removeFromParent()
   }
 }
+
+/**
+ * Places the anchors made by `Earth.createAnchor` for this frame's morph, and forgets the disposed ones.
+ *
+ * @internal
+ */
+export const updateAnchors = (anchors: Set<Anchor>, view: ViewMorph): void => {
+  for (const anchor of anchors) {
+    if (anchor.isDisposed) anchors.delete(anchor)
+    else anchor.update(view)
+  }
+}

@@ -12,7 +12,7 @@ import { SymbolEffectRegistry } from '../plugins/symbolEffects.js'
 import { TerrainShadingRegistry } from '../plugins/terrainShadings.js'
 import type { StyleRoot } from '../vector/styleRoot.js'
 import { ViewMorph, type ViewMode, type ViewTransitionOptions } from '../view/ViewMorph.js'
-import { Anchor, type AnchorOptions } from './Anchor.js'
+import { Anchor, updateAnchors, type AnchorOptions } from './Anchor.js'
 import type { Atmosphere } from './Atmosphere.js'
 import { collectAttributions } from './attribution.js'
 import { enableBackgroundCompilation, onBackgroundCompilationSettled, releaseUnusedPipelines } from './backgroundCompilation.js'
@@ -161,8 +161,8 @@ export class Earth extends Group<EarthEventMap> {
   protected readonly viewportSize = new Vector2()
   protected readonly imagery = new Set<Imagery>()
   protected readonly attributions = new EarthAttributions(() => this.dispatchEvent({ type: 'attributionchange' }))
-  /** `performance.now()` at the last `update()`, for the morph's clock. */
-  protected lastUpdateTimestamp: number | null = null
+  /** `performance.now()` at the last `update()`, for the morph's clock. NaN before the first: a field that only holds numbers is not boxed. */
+  protected lastUpdateTimestamp = Number.NaN
   /** The ellipsoid view `updateSymbols` read in this update, for `sampleView` (null outside an update, or when it read none). */
   protected frameEllipsoidView: MapView | null = null
   /** Whether the camera moved while nobody listened to `viewStore`. */
@@ -454,22 +454,20 @@ export class Earth extends Group<EarthEventMap> {
    */
   update(camera: Camera, renderer: WebGPURenderer, deltaSeconds?: number): boolean {
     const now = performance.now()
-    const delta = deltaSeconds ?? (this.lastUpdateTimestamp === null ? 0 : (now - this.lastUpdateTimestamp) / 1000)
+    const delta = deltaSeconds ?? (Number.isNaN(this.lastUpdateTimestamp) ? 0 : (now - this.lastUpdateTimestamp) / 1000)
 
     this.lastUpdateTimestamp = now
     this.frameEllipsoidView = null
-    this.prepareFrame(camera, renderer, now)
+    this.prepareFrame(camera, renderer)
     // Before the morph and the tiles, so they follow this frame's camera.
     const animating = this.camera.advanceAnimation(delta)
 
-    // After the animation and the controls (which ran before this update), so every move keeps to the limits. Not
-    // before the camera is placed: a fresh camera inside the Earth would be moved out, and a style's start view lost.
-    if (this.camera.hasLimits && this.pendingInitialView === null && !this.cameraUnplaced()) this.camera.applyLimits()
+    this.applyCameraLimits()
 
-    const morphing = this.view.update(camera, Math.min(delta, 0.1))
+    const morphing = this.view.transitioning && this.view.update(camera, Math.min(delta, 0.1))
 
     this.view.updateWorldCopies(camera)
-    this.updateAnchors()
+    updateAnchors(this.anchors, this.view)
     this.terrain?.update(camera, renderer)
     this.tilesets.update(camera, renderer)
     const atmosphereNeedsFrame = this.updateAtmosphere(camera)
@@ -483,7 +481,8 @@ export class Earth extends Group<EarthEventMap> {
 
     // After the plugins, so the shadows' own uniforms (the clouds' wind) are this frame's.
     this.drawAtmosphereMaps(camera, renderer)
-    this.dispatchEvent({ type: 'update' })
+    if (this.hasListeners('update')) this.dispatchEvent({ type: 'update' })
+
     this.frameEllipsoidView = null
     this.lastUpdateMilliseconds = performance.now() - now
 
@@ -491,12 +490,18 @@ export class Earth extends Group<EarthEventMap> {
     return morphing || this.view.transitioning || cameraMoved || animating || pluginsNeedFrame || symbolsNeedFrame || atmosphereNeedsFrame
   }
 
+  /** Keeps the camera within its limits: after the animation and the controls (which ran before this update), so every move does. */
+  protected applyCameraLimits(): void {
+    // Not before the camera is placed: a fresh camera inside the Earth would be moved out, and a style's start view lost.
+    if (this.camera.hasLimits && this.pendingInitialView === null && !this.cameraUnplaced()) this.camera.applyLimits()
+  }
+
   /** The renderer's size and background compilation, this frame's camera, and the initial view once the camera is known. */
-  protected prepareFrame(camera: Camera, renderer: WebGPURenderer, now: number): void {
+  protected prepareFrame(camera: Camera, renderer: WebGPURenderer): void {
     renderer.getSize(this.viewportSize)
     if (this.backgroundCompilationRenderer !== renderer && enableBackgroundCompilation(renderer)) this.watchBackgroundCompilation(renderer)
 
-    if (this.backgroundCompilationRenderer === renderer) releaseUnusedPipelines(renderer, now)
+    if (this.backgroundCompilationRenderer === renderer) releaseUnusedPipelines(renderer, this.lastUpdateTimestamp)
 
     this.camera.setCamera(camera)
     this.camera.setViewportSize(this.viewportSize.x, this.viewportSize.y)
@@ -539,14 +544,6 @@ export class Earth extends Group<EarthEventMap> {
     this.symbolsFrame.setTime(deltaSeconds, timeMilliseconds)
 
     return this.symbolsFrame.update(terrain, this.atmosphere?.sunDirectionECEF ?? null)
-  }
-
-  /** Places the anchors made by `createAnchor` for this frame's morph. */
-  protected updateAnchors(): void {
-    for (const anchor of this.anchors) {
-      if (anchor.isDisposed) this.anchors.delete(anchor)
-      else anchor.update(this.view)
-    }
   }
 
   /** Mirrors this frame's status and camera into the stores, touching them only when something changed. */
