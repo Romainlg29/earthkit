@@ -1,6 +1,6 @@
 {
   "name": "@earthkit/tracks",
-  "version": "0.1.0-beta.5",
+  "version": "0.1.0-beta.6",
   "description": "Moving objects for @earthkit/globe: ships, aircraft or players from timed positions, smoothed, drawn by the thousand, with trails and a playback clock",
   "keywords": [
     "earthkit",
