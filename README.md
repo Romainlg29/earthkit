@@ -1,5 +1,9 @@
 # earthkit
 
+[![The earthkit trailer: from orbit to Mont Blanc, wind, boats, clouds, New York at dusk and flights over Europe](docs/trailer.webp)](https://romainlg29.github.io/earthkit/trailer.mp4)
+
+**[Watch the full trailer](https://romainlg29.github.io/earthkit/trailer.mp4)** (48 s, with sound). <sub>Imagery: [Sentinel-2 cloudless](https://s2maps.eu) by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2016 & 2017). Map data: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, OpenFreeMap, OpenMapTiles. Terrain: Re:Earth Terrain, Mapterhorn, Mapzen Terrain Tiles on AWS. Flights, wind and clouds are simulated.</sub>
+
 [![npm](https://img.shields.io/npm/v/@earthkit/globe/beta?label=%40earthkit%2Fglobe&color=cb3837)](https://www.npmjs.com/package/@earthkit/globe)
 ![status: beta](https://img.shields.io/badge/status-beta-yellow)
 [![CI](https://github.com/Romainlg29/earthkit/actions/workflows/ci.yml/badge.svg)](https://github.com/Romainlg29/earthkit/actions/workflows/ci.yml)
@@ -15,8 +19,6 @@ JSON.
 > version and read the [release notes](https://github.com/Romainlg29/earthkit/releases) before upgrading.
 
 **[Read the docs](https://romainlg29.github.io/earthkit/)**, with live examples, or [try the playground](https://romainlg29.github.io/earthkit/playground/), every example in one page (needs a WebGPU browser; it also runs on phones).
-
-![Mount Fuji with atmosphere](docs/spike/map-atmosphere-on.png)
 
 ## Features
 
