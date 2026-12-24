@@ -1,4 +1,5 @@
 import { accessibility, gestures } from './accessibility.mjs'
+import { frameAllocations } from './allocations.mjs'
 import { afterburnerChecks, anchors } from './anchors.mjs'
 import { lightShafts, thickHaze } from './atmosphere.mjs'
 import { cloudVolume, hazeLive } from './atmosphereLive.mjs'
@@ -40,6 +41,8 @@ export const LIST_CORE = [
   ['map/haze-live', () => hazeLive()],
   ['map/stand-in-sky', () => standInSky()],
   ['map/shading-after-draw', () => shadingAfterDraw()],
+  ['allocations/at-rest', () => frameAllocations('at rest', '', { moving: false })],
+  ['allocations/moving', () => frameAllocations('camera turning', '&map=relief&camera=138.75,35.42,0,15000,-20,-60', { moving: true })],
   ['2d/atmosphere-off', () => map(false, '2d')],
   ['2d/atmosphere-on', () => map(true, '2d')],
   ['vector/overview', () => vectorMap('overview', '')],

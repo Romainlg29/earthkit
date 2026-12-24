@@ -95,6 +95,17 @@ const createLayerMaterial = (): MeshBasicNodeMaterial => {
   return new MeshBasicNodeMaterial({ transparent: true, blending: NormalBlending, depthTest: false, depthWrite: false, side: DoubleSide })
 }
 
+// Not three's `fromArray`: V8 stores arrays from a worker message as generic elements, and once `fromArray` has read one, every
+// matrix it reads is converted to generic elements too, so each number written to a matrix is then a heap allocation.
+
+/** @hot */
+const setSpin = (target: Vector3, weights: RasterPaint['spinWeights'] | undefined): Vector3 =>
+  weights === undefined ? target.set(1, 0, 0) : target.set(weights[0], weights[1], weights[2])
+
+/** @hot */
+const setColor = (target: Vector4, color: HillshadePaint['accentColor'] | undefined): Vector4 =>
+  color === undefined ? target.set(0, 0, 0, 0) : target.set(color[0], color[1], color[2], color[3])
+
 /**
  * `raster` layers: MapLibre's raster program (hue rotation, saturation, contrast, brightness), in sRGB space as
  * MapLibre computes it, then converted to linear for the region pass.
@@ -106,7 +117,7 @@ export const createRasterMaterial = (): MeshBasicNodeMaterial => {
   })
   const size = uniform(new Vector2(1, 1)).onObjectUpdate(({ object }, self) => self.value.copy(valuesOf(object).textureSize ?? self.value.set(1, 1)))
   const opacity = uniform(1).onObjectUpdate(({ object }) => paint(object)?.opacity ?? 0)
-  const spin = uniform(new Vector3(1, 0, 0)).onObjectUpdate(({ object }, self) => self.value.fromArray(paint(object)?.spinWeights ?? [1, 0, 0]))
+  const spin = uniform(new Vector3(1, 0, 0)).onObjectUpdate(({ object }, self) => setSpin(self.value, paint(object)?.spinWeights))
   const brightnessMinimum = uniform(0).onObjectUpdate(({ object }) => paint(object)?.brightnessMinimum ?? 0)
   const brightnessMaximum = uniform(1).onObjectUpdate(({ object }) => paint(object)?.brightnessMaximum ?? 1)
   const saturation = uniform(0).onObjectUpdate(({ object }) => paint(object)?.saturationFactor ?? 0)
@@ -163,8 +174,8 @@ const hillshadePaint = (object: Object3D | null | undefined) => valuesOf(object)
 const createHillshadeLight = (index: number) => ({
   direction: uniform(0).onObjectUpdate(({ object }) => hillshadePaint(object)?.directionsRadians[index] ?? 0),
   altitude: uniform(0).onObjectUpdate(({ object }) => hillshadePaint(object)?.altitudesRadians[index] ?? 0),
-  shadow: uniform(new Vector4()).onObjectUpdate(({ object }, self) => self.value.fromArray(hillshadePaint(object)?.shadowColors[index] ?? [0, 0, 0, 0])),
-  highlight: uniform(new Vector4()).onObjectUpdate(({ object }, self) => self.value.fromArray(hillshadePaint(object)?.highlightColors[index] ?? [0, 0, 0, 0])),
+  shadow: uniform(new Vector4()).onObjectUpdate(({ object }, self) => setColor(self.value, hillshadePaint(object)?.shadowColors[index])),
+  highlight: uniform(new Vector4()).onObjectUpdate(({ object }, self) => setColor(self.value, hillshadePaint(object)?.highlightColors[index])),
 })
 
 type HillshadeLight = ReturnType<typeof createHillshadeLight>
@@ -175,7 +186,7 @@ const createHillshadeUniforms = () => {
   const exaggeration = uniform(0.5).onObjectUpdate(({ object }) => paint(object)?.exaggeration ?? 0.5)
   const slopeScale = uniform(1).onObjectUpdate(({ object }) => paint(object)?.slopeScale ?? 1)
   const nearest = uniform(0).onObjectUpdate(({ object }) => (paint(object)?.nearest === true ? 1 : 0))
-  const accent = uniform(new Vector4()).onObjectUpdate(({ object }, self) => self.value.fromArray(paint(object)?.accentColor ?? [0, 0, 0, 0]))
+  const accent = uniform(new Vector4()).onObjectUpdate(({ object }, self) => setColor(self.value, paint(object)?.accentColor))
   const lightCount = uniform(1).onObjectUpdate(({ object }) => paint(object)?.directionsRadians.length ?? 1)
   const lights = Array.from({ length: MAXIMUM_HILLSHADE_LIGHTS }, (_light, index) => createHillshadeLight(index))
 

@@ -5,7 +5,7 @@
 
 import { Color, Texture, Vector3 } from 'three'
 import { attribute, float, Fn, fwidth, If, materialColor, modelViewProjection, smoothstep, step, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl'
-import type { Node, NodeBuilder, NodeMaterial } from 'three/webgpu'
+import type { Node, NodeBuilder, NodeMaterial, UniformNode } from 'three/webgpu'
 
 import { screenClipFactor, screenClipPlane } from '../core/screenClip.js'
 import { reinterpretType } from '../core/types.js'
@@ -56,27 +56,32 @@ const layerMap = Array.from({ length: MAX_LAYER_COUNT }, (_value, index) => {
   return node
 })
 
+/**
+ * A yes or no per layer for the shader, written as 1 or 0: three keeps a uniform group's values in one array, and a boolean in it
+ * makes V8 box every number written to any uniform group, so each uniform that changes would allocate.
+ */
+const layerFlags = (read: (params: OverlayParams | undefined, index: number) => boolean): UniformNode<'bool', number>[] =>
+  Array.from({ length: MAX_LAYER_COUNT }, (_value, index) => {
+    const node = uniform('bool') as unknown as UniformNode<'bool', number>
+
+    node.value = 0
+    node.onObjectUpdate(({ material }) => (read((material as OverlayNodeMaterial)[OVERLAY_PARAMS], index) ? 1 : 0))
+
+    return node
+  })
+
 // Layer UVs have v = 0 at the south edge; three r187 samples an ImageBitmap decoded with imageOrientation 'flipY'
 // (a tile covered by one imagery tile) and a render target (an `ImageryCompositor` composite) with v = 0 at the top
 // on both backends, so v flips for them. Canvas textures (upstream CPU composition) need no flip.
-const layerMapFlipY = Array.from({ length: MAX_LAYER_COUNT }, (_value, index) =>
-  uniform('bool').onObjectUpdate(({ material }, self) => {
-    const { [OVERLAY_PARAMS]: params } = material as OverlayNodeMaterial
-    const map = params?.layerMaps.value[index]
+const layerMapFlipY = layerFlags((params, index) => {
+  const map = params?.layerMaps.value[index]
 
-    self.value = map?.image instanceof ImageBitmap || map?.isRenderTargetTexture === true
-  }),
-)
+  return map?.image instanceof ImageBitmap || map?.isRenderTargetTexture === true
+})
 
 // Whether the slot holds a layer with a texture for this tile (upstream's `LAYER_i_EXISTS`): a shader keeps the slots
 // it was built with after a layer goes (see `OverlayShaderLayers`), and an empty one skips at a uniform branch.
-const layerPresent = Array.from({ length: MAX_LAYER_COUNT }, (_value, index) =>
-  uniform('bool').onObjectUpdate(({ material }, self) => {
-    const { [OVERLAY_PARAMS]: params } = material as OverlayNodeMaterial
-
-    self.value = params?.layerMaps.value[index] != null && params.layerInfo.value[index] != null
-  }),
-)
+const layerPresent = layerFlags((params, index) => params?.layerMaps.value[index] != null && params.layerInfo.value[index] != null)
 
 const layerColor = Array.from({ length: MAX_LAYER_COUNT }, (_value, index) =>
   uniform('color').onObjectUpdate(({ material }, { value }) => {
@@ -107,30 +112,12 @@ const layerNightLight = Array.from({ length: MAX_LAYER_COUNT }, (_value, index) 
   }),
 )
 
-const layerAlphaMask = Array.from({ length: MAX_LAYER_COUNT }, (_value, index) =>
-  uniform('bool').onObjectUpdate(({ material }, self) => {
-    const { [OVERLAY_PARAMS]: params } = material as OverlayNodeMaterial
+const layerAlphaMask = layerFlags((params, index) => params?.layerInfo.value[index]?.alphaMask ?? false)
 
-    self.value = params?.layerInfo.value[index]?.alphaMask ?? false
-  }),
-)
-
-const layerAlphaInvert = Array.from({ length: MAX_LAYER_COUNT }, (_value, index) =>
-  uniform('bool').onObjectUpdate(({ material }, self) => {
-    const { [OVERLAY_PARAMS]: params } = material as OverlayNodeMaterial
-
-    self.value = params?.layerInfo.value[index]?.alphaInvert ?? false
-  }),
-)
+const layerAlphaInvert = layerFlags((params, index) => params?.layerInfo.value[index]?.alphaInvert ?? false)
 
 // Layers drawn with premultiplied alpha (a draped layer that asks for it): their colour is already multiplied.
-const layerPremultipliedAlpha = Array.from({ length: MAX_LAYER_COUNT }, (_value, index) =>
-  uniform('bool').onObjectUpdate(({ material }, self) => {
-    const { [OVERLAY_PARAMS]: params } = material as OverlayNodeMaterial
-
-    self.value = params?.layerInfo.value[index]?.premultipliedAlpha ?? false
-  }),
-)
+const layerPremultipliedAlpha = layerFlags((params, index) => params?.layerInfo.value[index]?.premultipliedAlpha ?? false)
 
 // The part of the canvas each layer keeps (`Imagery.screenClip`), as a half-plane over the screen's UV.
 const layerScreenClip = Array.from({ length: MAX_LAYER_COUNT }, (_value, index) =>
