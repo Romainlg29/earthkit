@@ -25,6 +25,9 @@ const east = new Vector3()
 const north = new Vector3()
 const up = new Vector3()
 const radians: GeodeticRadians = { longitude: 0, latitude: 0, heightMeters: 0 }
+/** A camera just lifted reads a few nanometres low: it must not count as moved again, frame after frame. */
+const HEIGHT_TOLERANCE_METERS = 1e-6
+
 const scratch: Geodetic = { longitudeRadians: 0, latitudeRadians: 0, heightMeters: 0 }
 
 /**
@@ -89,7 +92,7 @@ export const clampAboveTerrain = (earth: Earth, camera: Camera, minimumHeightMet
   const ground = earth.sampleGroundElevation(scratch.longitudeRadians, scratch.latitudeRadians, belowMeters)
   const lowest = (ground ?? 0) + minimumHeightMeters
 
-  if (scratch.heightMeters >= lowest) return false
+  if (scratch.heightMeters >= lowest - HEIGHT_TOLERANCE_METERS) return false
 
   getEastNorthUpAxes(camera.position, east, north, up)
   camera.position.addScaledVector(up, lowest - scratch.heightMeters)

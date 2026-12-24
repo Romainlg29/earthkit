@@ -2,7 +2,7 @@ import { GeographicLines, type GeographicLine, type GeographicLineVertex, type G
 import type { PluginFrame } from '@earthkit/globe/plugin'
 import { Color, type ColorRepresentation } from 'three'
 
-import type { Track, TrackState } from './Track.js'
+import type { TimeHolder, Track, TrackState } from './Track.js'
 
 /** The trail each object leaves behind. */
 export interface TrackTrailOptions {
@@ -44,6 +44,8 @@ export interface Trail {
 /** What a time loses as a 32-bit value counted from the base. */
 const TIME_TOLERANCE_SECONDS = 0.02
 
+/** Scratch: a track's start and end. */
+const span = new Float64Array(2)
 const vertex: GeographicLineVertex = { longitudeDegrees: 0, latitudeDegrees: 0, heightMeters: 0, value: 0 }
 const color = new Color()
 
@@ -115,14 +117,15 @@ export class TrackTrails {
   }
 
   /** Lays the trail up to the clock's time. @hot */
-  extend(trail: Trail, track: Track, state: TrackState, nowSeconds: number): void {
+  extend(trail: Trail, track: Track, state: TrackState, { timeSeconds: nowSeconds }: TimeHolder): void {
     const step = this.stepSeconds
 
     this.takeBack(trail)
+    track.readSpan(span)
     const jumped = !(nowSeconds >= trail.headSeconds - 2 * step && nowSeconds - trail.headSeconds < this.options.seconds)
 
     if (this.rebased || jumped) {
-      const start = Math.max(nowSeconds - this.options.seconds, track.startSeconds)
+      const start = Math.max(nowSeconds - this.options.seconds, span[0]!)
 
       this.lines.clearLine(trail.line)
       trail.headSeconds = Number.NaN
@@ -132,7 +135,7 @@ export class TrackTrails {
       this.append(trail, track, state, start)
     }
 
-    const endSeconds = track.endSeconds + track.extrapolateSeconds
+    const endSeconds = span[1]!
 
     while (trail.headSeconds < nowSeconds) {
       const next = trail.headSeconds + step

@@ -217,7 +217,7 @@ describe('TrackClock', () => {
 describe('TrackTrails', () => {
   const lay = (trails: TrackTrails, trail: ReturnType<TrackTrails['add']>, track: Track, now: number): void => {
     trails.begin(now, null)
-    trails.extend(trail, track, createState(), now)
+    trails.extend(trail, track, createState(), { timeSeconds: now })
   }
 
   it('covers the seconds behind the clock, playing, jumping and going back', () => {

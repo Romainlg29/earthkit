@@ -2,6 +2,7 @@ import { WGS84_ELLIPSOID } from '3d-tiles-renderer'
 import { MathUtils, Matrix4, Vector3, type Camera } from 'three'
 
 import type { GeographicTuple } from './geographicTuple.js'
+import { placeOnGlobe, type GeodeticPlace } from './placeOnGlobe.js'
 
 /**
  * Where `setCameraView` puts a camera: the point looked at and the camera's distance, heading and pitch.
@@ -119,6 +120,9 @@ export const placeCameraAround = (camera: Camera, placement: Readonly<CameraPlac
   camera.updateMatrixWorld()
 }
 
+/** Scratch: the numbers go in an object, as V8 allocates each fraction passed to a function it does not inline. */
+const place: GeodeticPlace = { longitudeRadians: 0, latitudeRadians: 0, heightMeters: 0 }
+
 /**
  * Converts geographic coordinates to ECEF meters (WGS84).
  *
@@ -130,6 +134,10 @@ export const placeCameraAround = (camera: Camera, placement: Readonly<CameraPlac
  * console.log(summit.length())
  * ```
  */
-export const toCartesian = ([longitudeDegrees, latitudeDegrees, heightMeters = 0]: GeographicTuple, result = new Vector3()): Vector3 => {
-  return WGS84_ELLIPSOID.getCartographicToPosition(MathUtils.degToRad(latitudeDegrees), MathUtils.degToRad(longitudeDegrees), heightMeters, result)
+export const toCartesian = (position: GeographicTuple, result = new Vector3()): Vector3 => {
+  place.longitudeRadians = MathUtils.degToRad(position[0])
+  place.latitudeRadians = MathUtils.degToRad(position[1])
+  place.heightMeters = position[2] ?? 0
+
+  return placeOnGlobe(place, result)
 }

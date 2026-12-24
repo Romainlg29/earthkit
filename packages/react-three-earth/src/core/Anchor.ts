@@ -2,7 +2,7 @@ import { MathUtils, Object3D, Quaternion, Vector3 } from 'three'
 
 import type { ViewMorph } from '../view/ViewMorph.js'
 import type { ElevatedTuple, GeographicTuple } from './geographicTuple.js'
-import { placeOnMap, type MapFrame } from './mapFrame.js'
+import { placeOnMap, turnToHeading, type MapFrame } from './mapFrame.js'
 
 /**
  * How an `Anchor` is oriented: the heading of its frame.
@@ -12,10 +12,8 @@ export interface AnchorOptions {
   headingDegrees?: number
 }
 
-const headingRotation = new Quaternion()
 const place = { longitudeRadians: 0, latitudeRadians: 0, heightMeters: 0 }
 const frame: MapFrame = { position: new Vector3(), quaternion: new Quaternion(), scale: 1 }
-const Z_AXIS = new Vector3(0, 0, 1)
 
 /**
  * An `Object3D` at a geographic position, oriented east-north-up (x east, y north, z up, in metres), that stays on its spot through the
@@ -65,19 +63,20 @@ export class Anchor extends Object3D {
   /**
    * Places the anchor for the view's current morph. `Earth.update` calls it every frame for anchors it
    * created; call it yourself for an anchor you made with `new Anchor`.
+   *
+   * @hot
    */
   update(view: ViewMorph | null): void {
-    const [longitudeDegrees, latitudeDegrees, heightMeters] = this.geographicPosition
+    const { geographicPosition } = this
 
-    place.longitudeRadians = MathUtils.degToRad(longitudeDegrees)
-    place.latitudeRadians = MathUtils.degToRad(latitudeDegrees)
-    place.heightMeters = heightMeters
+    place.longitudeRadians = MathUtils.degToRad(geographicPosition[0])
+    place.latitudeRadians = MathUtils.degToRad(geographicPosition[1])
+    place.heightMeters = geographicPosition[2]
     placeOnMap(place, view, view?.morph ?? 0, frame)
-    headingRotation.setFromAxisAngle(Z_AXIS, -MathUtils.degToRad(this.headingDegrees))
     this.position.copy(frame.position)
-    this.quaternion.copy(frame.quaternion).multiply(headingRotation)
+    this.quaternion.copy(turnToHeading(frame.quaternion, this))
     // The flat map's scale at this latitude, so children keep their size against the terrain.
-    this.scale.setScalar(frame.scale)
+    this.scale.x = this.scale.y = this.scale.z = frame.scale
     this.updateMatrix()
     this.matrixWorldNeedsUpdate = true
   }
