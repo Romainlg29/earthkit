@@ -71,6 +71,18 @@ describe('evaluateTerrainExpression', () => {
     expect(evaluateTerrainExpression(['+', ['*', ['elevation'], 2], ['%', 7, 4], ['-', 1]], { elevation: 10 })).toBe(22)
     expect(hex(evaluateTerrainExpression(['rgb', 255, ['/', ['elevation'], 10], 0], { elevation: 1280 }))).toBe('#ff8000')
   })
+
+  it('rounds halves away from zero, and floors and ceils', () => {
+    expect(evaluateTerrainExpression(['round', ['elevation']], { elevation: 2.5 })).toBe(3)
+    expect(evaluateTerrainExpression(['round', ['elevation']], { elevation: -2.5 })).toBe(-3)
+    expect(evaluateTerrainExpression(['round', ['elevation']], { elevation: 3 })).toBe(3)
+    expect(evaluateTerrainExpression(['floor', ['elevation']], { elevation: 2.9 })).toBe(2)
+    expect(evaluateTerrainExpression(['floor', ['elevation']], { elevation: -2.1 })).toBe(-3)
+    expect(evaluateTerrainExpression(['floor', ['elevation']], { elevation: -3 })).toBe(-3)
+    expect(evaluateTerrainExpression(['ceil', ['elevation']], { elevation: 2.1 })).toBe(3)
+    expect(evaluateTerrainExpression(['ceil', ['elevation']], { elevation: -2.9 })).toBe(-2)
+    expect(evaluateTerrainExpression(['ceil', ['elevation']], { elevation: 3 })).toBe(3)
+  })
 })
 
 describe('parseTerrainExpression', () => {
@@ -135,6 +147,9 @@ describe('compiling to TSL', () => {
     squareRoot: ['sqrt', ['slope']],
     sine: ['sin', ['aspect']],
     cosine: ['cos', ['aspect']],
+    round: ['round', ['elevation']],
+    floor: ['floor', ['elevation']],
+    ceil: ['ceil', ['elevation']],
     lessOrEqual: ['case', ['<=', ['slope'], 30], 1, 0],
     equal: ['case', ['==', ['slope'], 30], 1, 0],
     notEqual: ['case', ['!=', ['slope'], 30], 1, 0],

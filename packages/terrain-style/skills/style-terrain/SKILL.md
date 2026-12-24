@@ -74,7 +74,7 @@ The colour is a MapLibre-style expression. Inputs, per pixel:
 | `['water']` | 1 on sea and lakes, 0 on land, between along coasts: the terrain source's water mask (see below) |
 
 Operators: `step`, `interpolate` (`['linear']` or `['exponential', base]`), `case`, `all`, `any`, `!`, `<`, `<=`,
-`>`, `>=`, `==`, `!=`, `+`, `-`, `*`, `/`, `%`, `^`, `min`, `max`, `abs`, `sqrt`, `sin`, `cos`, `rgb`. Colours are CSS
+`>`, `>=`, `==`, `!=`, `+`, `-`, `*`, `/`, `%`, `^`, `min`, `max`, `abs`, `sqrt`, `sin`, `cos`, `round`, `floor`, `ceil`, `rgb`. Colours are CSS
 strings (`'#cccccc'`, `'rgb(…)'`, `'white'`), blended in sRGB as MapLibre does. Outputs can be expressions themselves,
 which is how two inputs combine:
 

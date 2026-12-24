@@ -32,7 +32,7 @@ export type TerrainValueType = 'number' | 'color' | 'boolean'
 /** An sRGB colour, each channel from 0 to 1. */
 export type TerrainColor = readonly [red: number, green: number, blue: number]
 
-const MATH_OPERATORS = ['+', '-', '*', '/', '%', 'min', 'max', 'abs', '^', 'sqrt', 'sin', 'cos'] as const
+const MATH_OPERATORS = ['+', '-', '*', '/', '%', 'min', 'max', 'abs', '^', 'sqrt', 'sin', 'cos', 'round', 'floor', 'ceil'] as const
 const COMPARISON_OPERATORS = ['<', '<=', '>', '>=', '==', '!='] as const
 
 type MathOperator = (typeof MATH_OPERATORS)[number]
@@ -169,7 +169,7 @@ const parseStops = (items: readonly TerrainExpression[], start: number, path: st
   return stops
 }
 
-const UNARY_MATH_OPERATORS = new Set<string>(['abs', 'sqrt', 'sin', 'cos'])
+const UNARY_MATH_OPERATORS = new Set<string>(['abs', 'sqrt', 'sin', 'cos', 'round', 'floor', 'ceil'])
 const VARIADIC_MATH_OPERATORS = new Set<string>(['+', '*', 'min', 'max'])
 
 const checkMathArity = (operator: MathOperator, operandCount: number, path: string): void => {
