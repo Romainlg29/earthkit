@@ -1,5 +1,5 @@
 import { terrainAspectDegrees, terrainElevationMeters, terrainSlopeDegrees, terrainSlopePercent, terrainWaterMask } from '@earthkit/globe/nodes'
-import { abs, clamp, cos, float, max, min, mix, pow, select, sin, sqrt, sRGBTransferEOTF, vec3 } from 'three/tsl'
+import { abs, ceil, clamp, cos, float, floor, max, min, mix, pow, select, sign, sin, sqrt, sRGBTransferEOTF, vec3 } from 'three/tsl'
 import type { Node } from 'three/webgpu'
 
 import { isParsedTerrainExpression, parseTerrainExpression, type TerrainExpression, type TerrainExpressionNode, type TerrainInput } from './expression.js'
@@ -29,14 +29,17 @@ type TslOperand = TslNode | number
 
 interface ShaderFunctions {
   abs(value: TslNode): TslNode
+  ceil(value: TslNode): TslNode
   clamp(value: TslNode, low: number, high: number): TslNode
   cos(value: TslNode): TslNode
   float(value: number): TslNode
+  floor(value: TslNode): TslNode
   max(left: TslNode, right: TslNode): TslNode
   min(left: TslNode, right: TslNode): TslNode
   mix(from: TslNode, to: TslNode, factor: TslNode): TslNode
   pow(base: TslOperand, exponent: TslOperand): TslNode
   select(condition: TslNode, whenTrue: TslNode, whenFalse: TslNode): TslNode
+  sign(value: TslNode): TslNode
   sin(value: TslNode): TslNode
   sqrt(value: TslNode): TslNode
   sRGBTransferEOTF(value: TslNode): TslNode
@@ -45,14 +48,17 @@ interface ShaderFunctions {
 
 const shaderFunctions = {
   abs,
+  ceil,
   clamp,
   cos,
   float,
+  floor,
   max,
   min,
   mix,
   pow,
   select,
+  sign,
   sin,
   sqrt,
   sRGBTransferEOTF,
@@ -134,6 +140,15 @@ const mathNode = (node: MathNode): TslNode => {
       return shaderFunctions.sin(first)
     case 'cos':
       return shaderFunctions.cos(first)
+    case 'round':
+      // MapLibre rounds halves away from zero, unlike WGSL round.
+      return shaderFunctions
+        .floor(shaderFunctions.abs(first).add(0.5))
+        .mul(shaderFunctions.sign(first))
+    case 'floor':
+      return shaderFunctions.floor(first)
+    case 'ceil':
+      return shaderFunctions.ceil(first)
   }
 
   throw new Error('TerrainStyle: unreachable expression node.')
