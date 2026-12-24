@@ -86,6 +86,7 @@ export const EXPECTATIONS = {
     ['no pale line where the sky shows between the ground and the clouds (under 10 levels brighter; 4.9, and 22 before)', result.pale < 10],
     ['nor a dark one (under 10)', result.dark < 10],
     ['from inside the storm, no step along the horizon (under 2 levels; 0 to 0.4, and 5.6 before)', result.insideStep < 2],
+    ['rain stops at sea level where no ground has loaded (the foot of the picture over 5 warmer than the horizon; 10, and 1 before)', result.rainWarmth > 5],
   ],
   'clouds, in motion': result => [
     ['clouds keep their edges in flight (under 800 pixels off the picture at rest; 164 to 225, and 2,123 before)', result.changed < 800],

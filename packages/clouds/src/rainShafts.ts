@@ -1,13 +1,26 @@
 import type { Node } from 'three/webgpu'
 import { type Atmosphere } from '@earthkit/globe'
-import { Fn, If, Loop, dot, exp, float, length, max, min, mx_noise_float, saturate, select, smoothstep, vec3, vec4 } from 'three/tsl'
-import { CLOUD_ALBEDO, UNLIT_BASE, type CloudViewNodes, diffuseTransmittance, lightOnTop, loopBound, shellCrossing } from './cloudNodes.js'
+import { Fn, If, Loop, dot, exp, float, length, max, min, mx_noise_float, saturate, select, smoothstep, sqrt, vec3, vec4 } from 'three/tsl'
+import {
+  CLOUD_ALBEDO,
+  EARTH_RADIUS_KILOMETERS,
+  UNLIT_BASE,
+  type CloudViewNodes,
+  diffuseTransmittance,
+  lightOnTop,
+  loopBound,
+  shellCrossing,
+} from './cloudNodes.js'
 import type { CloudShading } from './cloudShading.js'
 
 /** Samples along a ray under the base: the shafts are kilometres wide, so a few, dithered and rebuilt over frames, find them. */
 const SHAFT_STEPS = 10
 /** How far from the camera shafts are drawn, kilometres: beyond, the haze has hidden them. */
 const SHAFT_RANGE_KILOMETERS = 40
+/** Where the rain ends without a ground, kilometres under the ellipsoid: below any ocean, which lies up to 107 m under it (south of India). */
+const LOWEST_SEA_KILOMETERS = 0.11
+/** A scene farther than this is the sky, kilometres. */
+const SKY_KILOMETERS = 1e8
 /** The cloud field is read this coarse under the base, kilometres a pixel: cells, not their small lumps, rain. */
 const SHAFT_FOOTPRINT_KILOMETERS = 0.4
 /** The cloud's density over which it rains, and where the rain is at its heaviest. */
@@ -54,7 +67,9 @@ export const rainShafts = (shading: CloudShading, { view, direction, sceneKilome
     If(shading.showerExtinction.greaterThan(0).and(scaledOffsetBase.lessThan(0)).and(visibility.greaterThan(0)), () => {
       const base = shellCrossing(scaledCameraBase, scaledOffsetBase, direction.mul(shading.inverseBaseRadii))
       // Upwards it meets the base; downwards the ground, the scene.
-      const end = min(min(sceneKilometers, select(base.hits, base.far, float(SHAFT_RANGE_KILOMETERS))), SHAFT_RANGE_KILOMETERS).toConst()
+      const reach = min(select(base.hits, base.far, float(SHAFT_RANGE_KILOMETERS)), SHAFT_RANGE_KILOMETERS)
+      // Until the ground there has loaded, the lowest sea stands for it: carried on underground, the rain paled that part of the view.
+      const end = min(select(sceneKilometers.lessThan(SKY_KILOMETERS), sceneKilometers, seaLevelKilometers(shading, view, direction)), reach).toConst()
       const lit = shaftLight(shading, cameraKilometers, atmosphere)
       const transmittance = float(1).toVar()
       const radiance = vec3(0).toVar()
@@ -111,6 +126,23 @@ export const rainShafts = (shading: CloudShading, { view, direction, sceneKilome
 
     return result
   })() as unknown as Node<'vec4'>
+}
+
+/** How far along a ray from under the base the lowest sea is, kilometres; past any shaft where the ray misses it, or from below it. */
+const seaLevelKilometers = (shading: CloudShading, { cameraKilometers, scaledOffsetBase }: CloudViewNodes, direction: Node<'vec3'>): Node<'float'> => {
+  // From the offset the CPU found in double precision: the camera's own position in 32 bits is off by half a metre.
+  const heightKilometers = shading.baseKilometers
+    .add(scaledOffsetBase.mul(EARTH_RADIUS_KILOMETERS / 2))
+    .add(LOWEST_SEA_KILOMETERS)
+    .toConst()
+  const fall = dot(direction, cameraKilometers.mul(shading.inverseSquaredRadii).normalize()).negate().toConst()
+  const discriminant = fall
+    .mul(fall)
+    .sub(heightKilometers.mul(2 / EARTH_RADIUS_KILOMETERS))
+    .toConst()
+  const meets = fall.greaterThan(0).and(discriminant.greaterThan(0)).and(heightKilometers.greaterThan(0))
+
+  return select(meets, heightKilometers.mul(2).div(fall.add(sqrt(max(discriminant, 0)))), float(SKY_KILOMETERS)) as unknown as Node<'float'>
 }
 
 /** The light falling on the rain from the base above the camera, before the cloud there dims it: grey without an atmosphere. */

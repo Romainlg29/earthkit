@@ -2,7 +2,7 @@ import type { Node } from 'three/webgpu'
 import { Break, If, Loop, asin, clamp, exp, float, max, min, mix, mx_noise_float, saturate, select, smoothstep, vec3 } from 'three/tsl'
 import type { CloudPassFrame, CloudPixelRay } from './cloudPassTypes.js'
 import type { CloudRaySpan, CloudShading } from './cloudShading.js'
-import { type CloudHit, type CloudViewNodes, NOISE_GAIN, SMALLEST_OCTAVE_PIXELS, loopBound } from './cloudNodes.js'
+import { type CloudHit, type CloudViewNodes, NOISE_GAIN, SMALLEST_OCTAVE_PIXELS, loopBound, EARTH_RADIUS_KILOMETERS } from './cloudNodes.js'
 import { COVERAGE_NOISE_SPREAD } from './shell.js'
 import { depthSlackKilometers, shellPixel } from './shellPixel.js'
 
@@ -24,8 +24,6 @@ const CIRRUS_SOFTENING_SLANTS = [2, 6] as const
 const CIRRUS_JITTER = 0.5
 /** How long a ray through the layer reads the coverage once: it changes over tens of kilometres at its finest. */
 const COVERAGE_ONCE_KILOMETERS = 30
-/** Where the fibres are read: along the wind (a point of the unit circle of longitudes) and across it (kilometres north). */
-const EARTH_RADIUS_KILOMETERS = 6371
 /** The fibres' coarsest octave, as shares of `cloudSizeMeters`: long along the wind, narrow across it. */
 const FIBRE_LENGTH_SHARE = 1
 const FIBRE_WIDTH_SHARE = 0.06

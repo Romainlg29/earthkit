@@ -34,9 +34,46 @@ const stepInsideStorm = async page => {
   )
 }
 
+// From 640 m in the rain, with the ground hidden as before it has loaded, how much warmer (red over blue) the foot of the
+// picture is: the rain in front of it, if it carries on underground, is as blue-grey there as at the horizon.
+const warmthUnderRain = async page => {
+  await page.evaluate(() => {
+    const { camera, earth } = window
+
+    earth.terrain.object.visible = false
+    window.setWeatherSettings({ preset: 'rain', windSpeedMetersPerSecond: 0 })
+    camera.position.addScaledVector(camera.position.clone().normalize(), -1660)
+    camera.updateMatrixWorld()
+  })
+  // The rain preset draws a second layer, whose shaders are asked for a few frames later, and loads its own haze.
+  await cloudsSettled(page, 4)
+  await page.waitForFunction(() => window.earth.inspect().shadersCompiling === 0 && window.earth.atmosphere?.generating === false, null, {
+    timeout: 240_000,
+    polling: 500,
+  })
+  await cloudsSettled(page, 24)
+  const png = await page.screenshot()
+
+  writeFileSync(new URL('clouds-rain-no-ground.png', OUT), png)
+
+  return analyse(
+    page,
+    png,
+    `
+    const warmth = (from, to) => {
+      let sum = 0
+      for (let y = from; y < to; y++) for (let x = 110; x < 330; x++) sum += px[(y * width + x) * 4] - px[(y * width + x) * 4 + 2]
+      return sum / ((to - from) * 220)
+    }
+    return +(warmth(height - 30, height) - warmth((height * 0.52) | 0, (height * 0.6) | 0)).toFixed(1)
+  `,
+  )
+}
+
 /**
  * The horizon under a storm (`clouds/horizon`), from 800 m, level: the strip of sky between the ground and the farthest clouds
  * is hazed by the deck's light as they are, not a pale line lit by the sun. From inside it, the horizon does not show.
+ * And rain where no ground has loaded yet.
  */
 export const stormHorizon = async () => {
   const { page, errors } = await open('/?fixtures&example=weather&weather=storm&details=0&date=2026-06-21T18:00:00Z&camera=-75,-3,800,100,100,0', {
@@ -44,6 +81,9 @@ export const stormHorizon = async () => {
     height: 240,
   })
 
+  // At once: a slow load otherwise lets the wind drift a gap between the clouds over the camera.
+  await page.waitForFunction(() => window.setWeatherSettings !== undefined, null, { timeout: 60_000 })
+  await page.evaluate(() => window.setWeatherSettings({ preset: 'storm', windSpeedMetersPerSecond: 0 }))
   await page.waitForFunction(
     () => {
       const { atmosphere, shadersCompiling, terrain } = window.earth?.inspect() ?? {}
@@ -85,7 +125,8 @@ export const stormHorizon = async () => {
   )
 
   const insideStep = await stepInsideStorm(page)
+  const rainWarmth = await warmthUnderRain(page)
 
   await page.close()
-  results.push({ check: 'clouds, storm horizon', ...lines, insideStep, errors })
+  results.push({ check: 'clouds, storm horizon', ...lines, insideStep, rainWarmth, errors })
 }
