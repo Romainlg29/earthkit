@@ -424,8 +424,9 @@ export class Tracks implements EarthPlugin {
 
   /**
    * The ids of the objects in each of many volumes at the clock's time, such as which sector each aircraft is in: one list per
-   * volume, written into `target`, its ids in no order. Works out where the objects are once and sorts them into a grid, so a
-   * hundred volumes take little longer than one. Otherwise as `queryVolume`.
+   * volume, written into `target`, its ids in no order. Works out where the objects are once and sorts them into a grid: with
+   * thousands of objects, a hundred volumes take little longer than one. Otherwise as `queryVolume`. When a volume is wrong it
+   * throws, with the lists of those before it written.
    *
    * @example
    * ```ts

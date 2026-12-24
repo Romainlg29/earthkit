@@ -80,7 +80,9 @@ describe('PositionGrid', () => {
     expect(() => new PositionGrid({ cellDegrees: 0 })).toThrow(/cellDegrees must be from 0.25 to 90, got 0/)
     const grid = new PositionGrid()
 
-    expect(() => grid.update({ ...columnsOf([[0, 0, 0]]), count: 2 })).toThrow(/at least 2 values, the shortest holds 1/)
+    expect(() => grid.update({ ...columnsOf([[0, 0, 0]]), count: 2 })).toThrow(
+      /PositionGrid.update: the position arrays must hold at least 2 values, the shortest holds 1/,
+    )
     grid.update(columnsOf([[0, 0, 0]]))
     expect(() => grid.query({ center: [0, 0], radiusMeters: 1 }, new Uint32Array(0))).toThrow(/target must hold at least 1 values/)
   })

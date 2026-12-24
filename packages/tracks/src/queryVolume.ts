@@ -262,10 +262,13 @@ const volumeTest = new VolumeTest()
  *
  * @internal
  */
-export const countPositions = ({ longitudesDegrees, latitudesDegrees, heightsMeters, count = longitudesDegrees.length }: PositionColumns): number => {
+export const countPositions = (
+  { longitudesDegrees, latitudesDegrees, heightsMeters, count = longitudesDegrees.length }: PositionColumns,
+  caller: string,
+): number => {
   const shortest = Math.min(longitudesDegrees.length, latitudesDegrees.length, heightsMeters.length)
 
-  if (count > shortest) throw new Error(`queryVolume: the position arrays must hold at least ${count} values, the shortest holds ${shortest}.`)
+  if (count > shortest) throw new Error(`${caller}: the position arrays must hold at least ${count} values, the shortest holds ${shortest}.`)
 
   return count
 }
@@ -296,7 +299,7 @@ export const countPositions = ({ longitudesDegrees, latitudesDegrees, heightsMet
  * ```
  */
 export const queryVolume = (volume: GeographicVolume, positions: PositionColumns, target: Uint32Array): number => {
-  const count = countPositions(positions)
+  const count = countPositions(positions, 'queryVolume')
 
   if (count > target.length) throw new Error(`queryVolume: target must hold at least ${count} values, it holds ${target.length}.`)
 

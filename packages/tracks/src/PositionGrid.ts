@@ -8,7 +8,7 @@ const LAYER_COUNT = 6
 
 /** The options of a `PositionGrid`. */
 export interface PositionGridOptions {
-  /** How wide and high a cell is, from 0.25 to 90. About the size of the regions asked for, or a little under. Default: 2. */
+  /** How wide and high a cell is, from 0.25 to 90. Small cells cost memory and time at every update, however few the positions: go under 1 for a million of them only. Default: 2. */
   cellDegrees?: number
 }
 
@@ -20,9 +20,9 @@ const layerAt = (heightMeters: number): number => clamp(Math.floor(heightMeters 
 
 /**
  * Positions sorted into cells of longitude, latitude and height, to look for them in many volumes at once: which sector each
- * aircraft is in, a thousand geofences. Sorting costs as much as some six calls of `queryVolume` (a dozen for 10,000 positions or
- * fewer), again each time the positions change: for fewer volumes than that, use `queryVolume`. For objects in a `Tracks`, use
- * its `queryVolumes`.
+ * aircraft is in, a thousand geofences. Sorting them, again each time they change, costs as much as some six calls of
+ * `queryVolume` for 100,000 positions or more, a dozen for 10,000 and ninety for 1000: for fewer volumes use that. For
+ * objects in a `Tracks`, use its `queryVolumes`.
  *
  * @example
  * ```ts
@@ -63,7 +63,7 @@ export class PositionGrid {
 
   /** Sorts positions into the cells, in place of those before. The arrays are read again by `query`: call this after changing them. */
   update(positions: PositionColumns): void {
-    const count = countPositions(positions)
+    const count = countPositions(positions, 'PositionGrid.update')
 
     if (count > this.sorted.length) {
       const length = Math.max(count, this.sorted.length * 2)
@@ -113,7 +113,9 @@ export class PositionGrid {
 
   /** @hot */
   protected cellAt(longitudeDegrees: number, latitudeDegrees: number, heightMeters: number): number {
-    const cell = (this.rowAt(latitudeDegrees) * this.columnCount + (this.columnAt(longitudeDegrees) % this.columnCount)) * LAYER_COUNT + layerAt(heightMeters)
+    const cell =
+      (this.rowAt(latitudeDegrees) * this.columnCount + ((this.columnAt(longitudeDegrees) + this.columnCount) % this.columnCount)) * LAYER_COUNT +
+      layerAt(heightMeters)
 
     return cell >= 0 ? cell : this.starts.length - 2
   }

@@ -190,8 +190,8 @@ import type { GeographicVolume, Tracks } from '@earthkit/tracks'
 export const findPerSector = (aircraft: Tracks, sectors: GeographicVolume[]): string[][] => aircraft.queryVolumes(sectors)
 ```
 
-A `PositionGrid` does the same for typed arrays. It pays from about 6 volumes per update of the positions (a dozen with 10,000 positions
-or fewer); below that `queryVolume` is faster. Call `update` after every change of the positions:
+A `PositionGrid` does the same for typed arrays. It pays from about 6 volumes per update of the positions (a dozen with 10,000 positions,
+ninety with 1000); below that `queryVolume` is faster. Call `update` after every change of the positions:
 
 ```ts
 import { PositionGrid, type GeographicVolume, type PositionColumns } from '@earthkit/tracks'
