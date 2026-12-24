@@ -142,9 +142,7 @@ const mathNode = (node: MathNode): TslNode => {
       return shaderFunctions.cos(first)
     case 'round':
       // MapLibre rounds halves away from zero, unlike WGSL round.
-      return shaderFunctions
-        .floor(shaderFunctions.abs(first).add(0.5))
-        .mul(shaderFunctions.sign(first))
+      return shaderFunctions.floor(shaderFunctions.abs(first).add(0.5)).mul(shaderFunctions.sign(first))
     case 'floor':
       return shaderFunctions.floor(first)
     case 'ceil':
