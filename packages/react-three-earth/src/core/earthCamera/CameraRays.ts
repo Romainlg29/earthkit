@@ -1,5 +1,5 @@
 import { WGS84_ELLIPSOID } from '3d-tiles-renderer'
-import { MathUtils, Ray, Raycaster, Vector2, Vector3, type Camera, type Intersection } from 'three'
+import { MathUtils, Ray, Raycaster, Vector2, Vector3, type Camera } from 'three'
 
 import { mercatorScaleFactor, WEB_MERCATOR_HALF_EXTENT_METERS } from '../../view/webMercator.js'
 import type { Earth } from '../Earth.js'
@@ -38,7 +38,6 @@ export interface CameraRaysOptions {
 const ray = new Ray()
 const flatRay = new Ray()
 const raycaster = new Raycaster()
-const hits: Intersection[] = []
 const pointer = new Vector2()
 const east = new Vector3()
 const north = new Vector3()
@@ -46,6 +45,7 @@ const up = new Vector3()
 const surfacePoint = new Vector3()
 const flatPoint = new Vector3()
 const tilesetPoint = new Vector3()
+const terrainPoint = new Vector3()
 const viewPoint = new Vector3()
 /** What `toScreen` returns, reused: read it before the next call. */
 const screenResult = { inFront: false, inViewport: false }
@@ -192,17 +192,15 @@ export class CameraRays {
 
     if (last !== null && this.sameRaycast(last, terrain)) return last.hit === null ? null : target.copy(last.hit)
 
-    hits.length = 0
-    if (terrain !== null) raycaster.intersectObject(terrain.object, true, hits)
+    const terrainDistance = terrain === null ? Infinity : terrain.raycast(raycaster, terrainPoint)
+    const tilesetHit = hasTilesets(tilesets) ? tilesets.raycastGround(raycaster) : null
+    let closest = terrainDistance === Infinity ? null : terrainPoint
 
-    let closest: Intersection | null = hasTilesets(tilesets) ? tilesets.raycastGround(raycaster) : null
+    if (tilesetHit !== null && tilesetHit.distance <= terrainDistance) closest = tilesetHit.point
 
-    for (const hit of hits) if (closest === null || hit.distance < closest.distance) closest = hit
-
-    hits.length = 0
     this.rememberRaycast(last, terrain, closest)
 
-    return closest === null ? null : target.copy(closest.point)
+    return closest === null ? null : target.copy(closest)
   }
 
   /** A scene ray in flat coordinates (Web Mercator metres, z the scaled height). */
@@ -259,11 +257,7 @@ export class CameraRays {
     }
 
     raycaster.ray.copy(ray)
-    hits.length = 0
-    raycaster.intersectObject(earth.terrain.object, true, hits)
-    const distance = hits.reduce((nearest, hit) => Math.min(nearest, hit.distance), Infinity)
-
-    hits.length = 0
+    const distance = earth.terrain.raycast(raycaster, terrainPoint)
 
     return Number.isFinite(distance) ? distance : null
   }
@@ -322,7 +316,7 @@ export class CameraRays {
     return hasTilesets(tilesets) ? tilesets.groundVersion : -1
   }
 
-  protected rememberRaycast(last: TerrainRaycast | null, terrain: Terrain | null, closest: Intersection | null): void {
+  protected rememberRaycast(last: TerrainRaycast | null, terrain: Terrain | null, closest: Vector3 | null): void {
     const remembered = last ?? {
       terrain,
       visibleTilesVersion: 0,
@@ -339,7 +333,7 @@ export class CameraRays {
     remembered.tilesetsVersion = this.tilesetsVersion()
     remembered.origin.copy(raycaster.ray.origin)
     remembered.direction.copy(raycaster.ray.direction)
-    remembered.hit = closest === null ? null : (remembered.hit ?? new Vector3()).copy(closest.point)
+    remembered.hit = closest === null ? null : (remembered.hit ?? new Vector3()).copy(closest)
     this.lastTerrainRaycast = remembered
   }
 }

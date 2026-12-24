@@ -1,5 +1,5 @@
 import { WGS84_ELLIPSOID } from '3d-tiles-renderer'
-import { MathUtils, Raycaster, Vector3, type Camera, type Intersection } from 'three'
+import { MathUtils, Raycaster, Vector3, type Camera } from 'three'
 
 import { holdContainerPosition, releaseContainerPosition } from './containerPosition.js'
 import type { Earth } from './Earth.js'
@@ -356,7 +356,7 @@ export const isBehindHorizon = (frame: ScreenOverlayFrame, point: Vector3): bool
 }
 
 const raycaster = new Raycaster()
-const hits: Intersection[] = []
+const hitPoint = new Vector3()
 const toPoint = new Vector3()
 
 /**
@@ -385,13 +385,7 @@ export const isBehindTerrain = (frame: ScreenOverlayFrame, point: Vector3, toler
 
   if (terrain === null || view.morph !== 0) return false
 
-  hits.length = 0
-  raycaster.intersectObject(terrain.object, true, hits)
-  const hidden = hits.length > 0
-
-  hits.length = 0
-
-  return hidden
+  return terrain.raycast(raycaster, hitPoint) !== Infinity
 }
 
 const east = new Vector3()

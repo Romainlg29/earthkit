@@ -1,5 +1,5 @@
 import { WGS84_ELLIPSOID } from '3d-tiles-renderer'
-import { Mesh, PerspectiveCamera, Vector3, type Intersection, type Raycaster } from 'three'
+import { Mesh, PerspectiveCamera, Vector3, type Raycaster } from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -30,17 +30,11 @@ const angleDifference = (firstAngle: number, secondAngle: number) => ((((firstAn
  */
 const attachCountingTerrain = (earth: Earth, heightMeters = 0) => {
   const ground = new Mesh()
-  const raycast = vi.fn((raycaster: Raycaster, intersects: Intersection[]) => {
-    const point = new Vector3()
-
-    if (WGS84_ELLIPSOID.intersectRay(raycaster.ray, point) === null) return
-
-    intersects.push({ distance: raycaster.ray.origin.distanceTo(point), point, object: ground } as Intersection)
+  const raycast = vi.fn((raycaster: Raycaster, target: Vector3) => {
+    return WGS84_ELLIPSOID.intersectRay(raycaster.ray, target) === null ? Infinity : raycaster.ray.origin.distanceTo(target)
   })
-
-  ground.raycast = raycast
   const sampleElevation = vi.fn((_longitudeRadians: number, _latitudeRadians: number) => heightMeters)
-  const terrain = { object: ground, visibleTilesVersion: 0, activeTilesVersion: 0, sampleElevation }
+  const terrain = { object: ground, visibleTilesVersion: 0, activeTilesVersion: 0, raycast, sampleElevation }
 
   earth.terrain = terrain as unknown as Terrain
 

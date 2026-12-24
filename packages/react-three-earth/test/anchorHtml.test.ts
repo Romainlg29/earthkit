@@ -35,7 +35,14 @@ afterEach(() => {
 })
 /** A terrain with no tiles: raycasts find nothing, but elements following it still spend their budget. */
 const withEmptyTerrain = (earth: Earth): void => {
-  ;(earth as unknown as { terrain: object }).terrain = { object: new Group(), loading: false, sampleElevation: () => null, update() {}, dispose() {} }
+  ;(earth as unknown as { terrain: object }).terrain = {
+    object: new Group(),
+    loading: false,
+    raycast: () => Infinity,
+    sampleElevation: () => null,
+    update() {},
+    dispose() {},
+  }
 }
 /** Runs earth.update with the clock moved on by a 60 fps frame each time. */
 const frames = (earth: Earth, camera: PerspectiveCamera, count: number, move: (frame: number) => void = () => {}) => {
@@ -242,6 +249,7 @@ describe('terrain checks while loading and hidden', () => {
     ;(earth as unknown as { terrain: object }).terrain = {
       object: new Group(),
       loading: true,
+      raycast: () => Infinity,
       sampleElevation: () => null,
       tiles: { stats: { loaded: 3 }, visibleTiles: new Set() },
       update() {},
