@@ -2543,7 +2543,11 @@ back over its own. Which are in front is a uniform.
 
 The steps spread over the ray, shorter near the camera: at a share u of the ray, the distance is
 start + length (a u + (1 - a) u²), and a step there is length (a + 2 (1 - a) u) / steps. Each pixel offsets them by its
-own share of a step, so their banding becomes a fine, even grain. That share also moves each frame, and must not keep step with the
+own share of a step, so their banding becomes a fine grain. That share is a hash of the pixel (`pixelStepShare`). It was interleaved
+gradient noise, whose neighbours follow each other along straight lines: what is left of the newest frame in the rebuild (a tenth of it) drew
+parallel lines 3.1 and 3.7 pixels apart at half resolution, 2 levels strong on thin clouds by an exposure of 1.5 (the default 10 hides most of it near white).
+In a simulation of the rebuild the hash leaves lines a fifth as strong, for a grain a quarter stronger; 64 by 64 blue noise did no better, and the
+R2 sequence kept lines as strong. The rain shafts, stepped by the same share, lost the comb along their lower edges too. The share also moves each frame, and must not keep step with the
 rays' eight offsets: at 0.618 a frame it moved by only 0.056 each time an offset came back, so the frames blended together never averaged out and left
 a grid of dots one low-resolution pixel apart. It moves by 0.577 now, which is 0.618 over eight frames. A short ray (up or down through the layer) takes
 fewer steps, about one per `VOLUME_SHORTEST_STEP_KILOMETERS`.
